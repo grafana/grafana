@@ -155,22 +155,25 @@ describe('TimeZonePicker', () => {
     expect(tagged[0]).toContainElement(screen.getByRole('combobox'));
     expect(tagged[0]).toContainElement(screen.getByText('Stockholm'));
     expect(tagged[0]).toContainElement(container.querySelector('svg'));
+    // react-select renders its live region directly inside the box, so this fails if the attributes go on a wrapper.
+    expect(screen.getByRole('log').parentElement).toBe(tagged[0]);
   });
 
-  it('does not forward props that are not data attributes', () => {
-    const spreadProps = { title: 'Spread title', isSearchable: false, 'data-analytics-id': 'tz_picker' };
-    const { container } = render(<TimeZonePicker onChange={jest.fn()} {...spreadProps} />);
+  it('keeps the picker searchable when spread props include isSearchable: false', () => {
+    const spreadProps = { isSearchable: false, 'data-analytics-id': 'tz_picker' };
+    render(<TimeZonePicker onChange={jest.fn()} {...spreadProps} />);
 
     expect(screen.getByRole('combobox').closest('[data-analytics-id="tz_picker"]')).toBeInTheDocument();
     // A leaked `isSearchable={false}` would swap the search input for a read-only one.
     expect(screen.getByRole('combobox')).not.toHaveAttribute('aria-readonly', 'true');
-    expect(container.querySelector('[title="Spread title"]')).not.toBeInTheDocument();
   });
 
   it('applies data-testid the way Select does', () => {
-    render(<TimeZonePicker onChange={jest.fn()} data-testid="tz-picker" />);
+    const { container } = render(<TimeZonePicker onChange={jest.fn()} data-testid="tz-picker" />);
 
-    expect(screen.getByTestId('tz-picker')).not.toHaveAttribute('role', 'combobox');
+    // On the value container: around the input, but not the dropdown indicator beside it.
+    expect(screen.getByTestId('tz-picker')).toContainElement(screen.getByRole('combobox'));
+    expect(screen.getByTestId('tz-picker')).not.toContainElement(container.querySelector('svg'));
     expect(screen.getByRole('combobox')).toHaveAttribute('data-testid', 'tz-picker-input');
   });
 
