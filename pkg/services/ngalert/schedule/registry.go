@@ -102,7 +102,9 @@ type alertRulesRegistry struct {
 	ruleSequenceFingerprints map[string]uint64
 	rules                    map[models.AlertRuleKey]*models.AlertRule
 	folderTitles             map[models.FolderKey]string
-	mu                       sync.RWMutex
+	// minRuleInterval is the floor applied to every rule's interval in set.
+	minRuleInterval time.Duration
+	mu              sync.RWMutex
 }
 
 // all returns all rules in the registry.
@@ -124,12 +126,20 @@ func (r *alertRulesRegistry) get(k models.AlertRuleKey) *models.AlertRule {
 
 // set replaces all rules in the registry. Rules belonging to a sequence are
 // enriched with synthetic group names, sequential indices, and the sequence's
-// interval (no-op when sequences is empty). Returns the difference between
-// the previous and the new version of the registry.
+// interval (no-op when sequences is empty). Intervals below minRuleInterval are
+// raised to it. Both happen before the rules are published, because readers
+// access the stored pointers without holding the lock. Returns the difference
+// between the previous and the new version of the registry.
 func (r *alertRulesRegistry) set(rules []*models.AlertRule, folders map[models.FolderKey]string, ruleSequences []models.SchedulableRuleSequence) diff {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	models.EnrichRulesWithSequenceMembership(rules, ruleSequences)
+	minInterval := int64(r.minRuleInterval.Seconds())
+	for _, rule := range rules {
+		if rule.IntervalSeconds < minInterval {
+			rule.IntervalSeconds = minInterval
+		}
+	}
 	rulesMap := make(map[models.AlertRuleKey]*models.AlertRule)
 	for _, rule := range rules {
 		rulesMap[rule.GetKey()] = rule
@@ -295,8 +305,14 @@ func (r ruleWithFolder) Fingerprint() fingerprint {
 	writeQuery := func() {
 		// The order of queries is not important as they represent an expression tree.
 		// Therefore, the order of elements should not change the hash. Sort by RefID because it is the unique key.
+		var thresholdRef string
+		isThreshold := false
 		for i, q := range rule.Data {
 			keys[i] = q.RefID
+			if q.RefID == rule.Condition {
+				cq := q
+				thresholdRef, isThreshold, _ = cq.ThresholdReferenceVar()
+			}
 		}
 		sub := keys[:len(rule.Data)]
 		sort.Strings(sub)
@@ -308,7 +324,15 @@ func (r ruleWithFolder) Fingerprint() fingerprint {
 					writeString(q.QueryType)
 					writeInt(int64(q.RelativeTimeRange.From))
 					writeInt(int64(q.RelativeTimeRange.To))
-					writeBytes(q.Model)
+					// The rule's condition decides its state, and a threshold expression passes its input's labels
+					// through unchanged. So nothing about a threshold condition's own model can change the state
+					// cache ID, except which upstream query it reads from (its "expression" field), which is hashed
+					// instead of the model in that case.
+					if q.RefID == rule.Condition && isThreshold {
+						writeString(thresholdRef)
+					} else {
+						writeBytes(q.Model)
+					}
 					break
 				}
 			}

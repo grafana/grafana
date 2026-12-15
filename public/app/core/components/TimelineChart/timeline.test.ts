@@ -3,8 +3,7 @@ import uPlot from 'uplot';
 import { getDefaultTimeRange, createTheme } from '@grafana/data';
 import { VisibilityMode } from '@grafana/schema';
 
-import { getConfig, type TimelineCoreOptions, shouldDrawYValue } from './timeline';
-import { TimelineMode } from './utils';
+import { getConfig, type TimelineCoreOptions, shouldDrawYValue, TimelineMode } from './timeline';
 
 jest.mock('uplot');
 
@@ -206,6 +205,25 @@ describe('StateTimeline uPlot integration', () => {
           expect(rect).toHaveBeenCalledTimes(1);
         });
       });
+    });
+  });
+
+  describe('field config lookup', () => {
+    it('reads the field config of the series being drawn, using the same 1-based index as getValueColor', () => {
+      const getFieldConfig = jest.fn(() => ({}));
+      const getValueColor = jest.fn(() => '#fff');
+      const { drawClear, drawPaths } = getConfig(
+        buildTestCoreOptions({ numSeries: 2, getFieldConfig, getValueColor, formatValue: () => 'foo' })
+      );
+      const mockUplot = buildMockUplotInstance([[0], [1]]);
+
+      drawClear(mockUplot);
+      drawPaths(mockUplot, 1, 0, 1);
+      callOrientCallback(mockUplot);
+
+      expect(getValueColor).toHaveBeenCalledWith(1, 1);
+      expect(getFieldConfig).toHaveBeenCalledWith(1);
+      expect(getFieldConfig).not.toHaveBeenCalledWith(0);
     });
   });
 

@@ -71,14 +71,14 @@ func TestWithAuthenticationExchangesForCaller(t *testing.T) {
 	}{
 		{
 			name:        "user is exchanged on behalf of",
-			ctx:         identity.WithRequester(context.Background(), &identity.StaticRequester{Namespace: "stacks-1", IDToken: "user-id-token"}),
+			ctx:         identity.WithRequester(t.Context(), &identity.StaticRequester{Namespace: "stacks-1", IDToken: "user-id-token"}),
 			wantSubject: "user-id-token",
 			wantNS:      "stacks-1",
 		},
 		{
 			// A service identity has no token, so Grafana's own service token is used.
 			name:   "service identity uses Grafana's token",
-			ctx:    identity.WithServiceIdentityContext(context.Background(), 1),
+			ctx:    identity.WithServiceIdentityContext(t.Context(), 1),
 			wantNS: "stacks-1",
 		},
 	} {
@@ -107,7 +107,7 @@ func TestWithAuthenticationExchangesForCaller(t *testing.T) {
 		client, err := WithAuthentication(inner, "", []string{"example.grafana.app"}, exchanger)
 		require.NoError(t, err)
 
-		ctx := identity.WithRequester(context.Background(), &identity.StaticRequester{Namespace: "stacks-1", IDToken: "user-id-token"})
+		ctx := identity.WithRequester(t.Context(), &identity.StaticRequester{Namespace: "stacks-1", IDToken: "user-id-token"})
 		_, err = client.CallRoute(ctx, pluginv3.CallRouteRequest_builder{Group: new("example.grafana.app"), Namespace: new("stacks-1")}.Build())
 		require.NoError(t, err)
 		require.Len(t, exchanged, 1)
@@ -120,7 +120,7 @@ func TestWithAuthenticationExchangesForCaller(t *testing.T) {
 		client, err := WithAuthentication(inner, "example-app", []string{"example.grafana.app"}, exchanger)
 		require.NoError(t, err)
 
-		ctx := identity.WithRequester(context.Background(), &identity.StaticRequester{Namespace: "stacks-1", IDToken: "user-id-token"})
+		ctx := identity.WithRequester(t.Context(), &identity.StaticRequester{Namespace: "stacks-1", IDToken: "user-id-token"})
 		_, err = client.CallRoute(ctx, pluginv3.CallRouteRequest_builder{Group: new("other.grafana.app"), Namespace: new("stacks-1")}.Build())
 		require.ErrorContains(t, err, "is not served by this plugin")
 		require.Empty(t, exchanged)
@@ -133,7 +133,7 @@ func TestWithAuthenticationExchangesForCaller(t *testing.T) {
 		client, err := WithAuthentication(inner, "example-app", []string{"example.grafana.app"}, exchanger)
 		require.NoError(t, err)
 
-		ctx := identity.WithRequester(context.Background(), &identity.StaticRequester{Namespace: "stacks-1"})
+		ctx := identity.WithRequester(t.Context(), &identity.StaticRequester{Namespace: "stacks-1"})
 		_, err = client.CallRoute(ctx, pluginv3.CallRouteRequest_builder{Group: new("example.grafana.app"), Namespace: new("stacks-1")}.Build())
 		require.ErrorContains(t, err, "caller access or ID token is required")
 		require.Empty(t, exchanged)
@@ -157,4 +157,16 @@ func (c *recordingClientV3) CallRoute(ctx context.Context, _ *pluginv3.CallRoute
 
 func (c *recordingClientV3) ConvertObjects(context.Context, *pluginv3.ConvertObjectsRequest) (*pluginv3.ConvertObjectsResponse, error) {
 	return &pluginv3.ConvertObjectsResponse{}, nil
+}
+
+func (c *recordingClientV3) QueryChunkedData(context.Context, *pluginv3.QueryChunkedDataRequest) (grpc.ServerStreamingClient[pluginv3.QueryChunkedDataResponse], error) {
+	panic("unimplemented")
+}
+
+func (c *recordingClientV3) CheckHealth(context.Context, *pluginv3.CheckHealthRequest) (*pluginv3.CheckHealthResponse, error) {
+	panic("unimplemented")
+}
+
+func (c *recordingClientV3) CollectMetrics(context.Context, *pluginv3.CollectMetricsRequest) (*pluginv3.CollectMetricsResponse, error) {
+	panic("unimplemented")
 }

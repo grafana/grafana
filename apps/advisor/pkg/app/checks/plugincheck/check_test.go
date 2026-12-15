@@ -11,7 +11,6 @@ import (
 	"github.com/grafana/grafana/apps/advisor/pkg/app/checks"
 	"github.com/grafana/grafana/pkg/plugins"
 	"github.com/grafana/grafana/pkg/plugins/repo"
-	"github.com/grafana/grafana/pkg/services/pluginsintegration/managedplugins"
 	"github.com/grafana/grafana/pkg/services/pluginsintegration/pluginchecker"
 	"github.com/grafana/grafana/pkg/services/pluginsintegration/pluginstore"
 	"github.com/grafana/grafana/pkg/services/pluginsintegration/provisionedplugins"
@@ -23,7 +22,6 @@ func TestRun(t *testing.T) {
 		plugins            []pluginstore.Plugin
 		pluginInfo         []repo.PluginInfo
 		pluginPreinstalled []string
-		pluginManaged      []string
 		pluginProvisioned  []provisionedplugins.Plugin
 		pluginErrors       []*plugins.Error
 		expectedFailures   []advisor.CheckReportFailure
@@ -93,17 +91,6 @@ func TestRun(t *testing.T) {
 			},
 			pluginPreinstalled: []string{"plugin3"},
 			expectedFailures:   []advisor.CheckReportFailure{},
-		},
-		{
-			name: "Managed plugin",
-			plugins: []pluginstore.Plugin{
-				{JSONData: plugins.JSONData{ID: "plugin4", Name: "Plugin 4", Info: plugins.Info{Version: "1.0.0"}}},
-			},
-			pluginInfo: []repo.PluginInfo{
-				{Status: "deprecated", Slug: "plugin4", Version: "1.1.0"}, // This should be ignored
-			},
-			pluginManaged:    []string{"plugin4"},
-			expectedFailures: []advisor.CheckReportFailure{},
 		},
 		{
 			name: "Provisioned plugin",
@@ -188,20 +175,19 @@ func TestRun(t *testing.T) {
 				pluginInfo: tt.pluginInfo,
 			}
 			pluginPreinstall := &mockPluginPreinstall{pinned: tt.pluginPreinstalled}
-			managedPlugins := &mockManagedPlugins{managed: tt.pluginManaged}
 			provisionedPlugins := &mockProvisionedPlugins{provisioned: tt.pluginProvisioned}
-			updateChecker := pluginchecker.ProvideService(managedPlugins, provisionedPlugins, pluginPreinstall)
+			updateChecker := pluginchecker.ProvideService(provisionedPlugins, pluginPreinstall)
 			pluginErrorResolver := &mockPluginErrorResolver{pluginErrors: tt.pluginErrors}
 			check := New(pluginStore, pluginRepo, updateChecker, pluginErrorResolver, "12.0.0")
 
-			items, err := check.Items(context.Background())
+			items, err := check.Items(t.Context())
 			assert.NoError(t, err)
 			failures := []advisor.CheckReportFailure{}
-			err = check.Init(context.Background())
+			err = check.Init(t.Context())
 			assert.NoError(t, err)
 			for _, step := range check.Steps() {
 				for _, item := range items {
-					stepFailures, err := step.Run(context.Background(), logging.DefaultLogger, &advisor.CheckSpec{}, item)
+					stepFailures, err := step.Run(t.Context(), logging.DefaultLogger, &advisor.CheckSpec{}, item)
 					assert.NoError(t, err)
 					if len(stepFailures) > 0 {
 						failures = append(failures, stepFailures...)
@@ -221,7 +207,7 @@ func TestCheck_Item(t *testing.T) {
 		check := &check{
 			PluginStore: pluginStore,
 		}
-		item, err := check.Item(context.Background(), "invalid-uid")
+		item, err := check.Item(t.Context(), "invalid-uid")
 		assert.NoError(t, err)
 		assert.Nil(t, item)
 	})
@@ -264,15 +250,6 @@ func (m *mockPluginPreinstall) IsPinned(pluginID string) bool {
 		}
 	}
 	return false
-}
-
-type mockManagedPlugins struct {
-	managedplugins.Manager
-	managed []string
-}
-
-func (m *mockManagedPlugins) ManagedPlugins(ctx context.Context) []string {
-	return m.managed
 }
 
 type mockProvisionedPlugins struct {

@@ -1,14 +1,12 @@
-import { type DataFrame, FieldConfigProperty, PanelPlugin, type PanelOptionsSupplier } from '@grafana/data';
+import { FieldConfigProperty, PanelPlugin, type PanelOptionsSupplier } from '@grafana/data';
 import { t } from '@grafana/i18n';
 
 import { defaultCodeOptions, defaultOptions, type Options, RenderMode } from '../panelcfg.gen';
 
 import { TextNGPanel } from './TextNGPanel';
 import { hasRenderableData, MAX_RENDERED_ROWS } from './renderContent';
+import { textSuggestionsSupplier } from './suggestions';
 import { textPanelMigrationHandler } from './textPanelMigrationHandler';
-import { isTextNewFeaturesEnabled } from './utils';
-
-const showForData = (_options: Options, data?: DataFrame[]) => isTextNewFeaturesEnabled() && hasRenderableData(data);
 
 export const textNGPanelOptions: PanelOptionsSupplier<Options> = (builder) => {
   const category = [t('textng.category-text', 'Text')];
@@ -49,7 +47,7 @@ export const textNGPanelOptions: PanelOptionsSupplier<Options> = (builder) => {
         },
       ],
     },
-    showIf: showForData,
+    showIf: (_options, data) => hasRenderableData(data),
   });
 
   builder.addNumberInput({
@@ -66,7 +64,7 @@ export const textNGPanelOptions: PanelOptionsSupplier<Options> = (builder) => {
       max: MAX_RENDERED_ROWS,
       integer: true,
     },
-    showIf: (options, data) => showForData(options, data) && options.renderMode === RenderMode.PerRow,
+    showIf: (options, data) => hasRenderableData(data) && options.renderMode === RenderMode.PerRow,
   });
 };
 
@@ -81,10 +79,8 @@ const SUPPORTED_FIELD_CONFIGS = new Set<FieldConfigProperty>([
 export const plugin = new PanelPlugin<Options>(TextNGPanel)
   .setPanelOptions(textNGPanelOptions)
   .setMigrationHandler(textPanelMigrationHandler)
-  .setSuggestionsSupplier(() => []);
+  .setSuggestionsSupplier(textSuggestionsSupplier);
 
-if (isTextNewFeaturesEnabled()) {
-  plugin.useFieldConfig({
-    disableStandardOptions: Object.values(FieldConfigProperty).filter((id) => !SUPPORTED_FIELD_CONFIGS.has(id)),
-  });
-}
+plugin.useFieldConfig({
+  disableStandardOptions: Object.values(FieldConfigProperty).filter((id) => !SUPPORTED_FIELD_CONFIGS.has(id)),
+});

@@ -18,6 +18,7 @@ import (
 	annotation_ac "github.com/grafana/grafana/pkg/services/annotations/accesscontrol"
 	"github.com/grafana/grafana/pkg/services/annotations/testutil"
 	"github.com/grafana/grafana/pkg/services/dashboards"
+	rulestore "github.com/grafana/grafana/pkg/services/ngalert/store/rules"
 	"github.com/grafana/grafana/pkg/services/sqlstore"
 	"github.com/grafana/grafana/pkg/services/tag"
 	"github.com/grafana/grafana/pkg/services/tag/tagimpl"
@@ -39,7 +40,7 @@ func TestIntegrationAnnotations(t *testing.T) {
 	cfg := setting.NewCfg()
 	cfg.AnnotationMaximumTagsLength = 60
 
-	store := NewXormStore(cfg, log.New("annotation.test"), sql, tagimpl.ProvideService(sql), prometheus.NewRegistry())
+	store := NewXormStore(cfg, log.New("annotation.test"), sql, tagimpl.ProvideService(sql), rulestore.SetupStoreForTesting(t, sql), prometheus.NewRegistry())
 
 	testUser := &user.SignedInUser{
 		OrgID: 1,
@@ -53,7 +54,7 @@ func TestIntegrationAnnotations(t *testing.T) {
 
 	t.Run("Testing annotation create, read, update and delete", func(t *testing.T) {
 		t.Cleanup(func() {
-			err := sql.WithDbSession(context.Background(), func(dbSession *db.Session) error {
+			err := sql.WithDbSession(context.WithoutCancel(t.Context()), func(dbSession *db.Session) error {
 				_, err := dbSession.Exec("DELETE FROM annotation WHERE 1=1")
 				if err != nil {
 					return err
@@ -95,7 +96,7 @@ func TestIntegrationAnnotations(t *testing.T) {
 			Tags:         []string{"outage", "error", "type:outage", "server:server-1"},
 			Data:         simplejson.NewFromAny(map[string]any{"data1": "I am a cool data", "data2": "I am another cool data"}),
 		}
-		err = store.Add(context.Background(), annotation)
+		err = store.Add(t.Context(), annotation)
 		require.NoError(t, err)
 		assert.Greater(t, annotation.ID, int64(0))
 		assert.Equal(t, annotation.Epoch, annotation.EpochEnd)
@@ -111,7 +112,7 @@ func TestIntegrationAnnotations(t *testing.T) {
 			EpochEnd:     20,
 			Tags:         []string{"outage", "type:outage", "server:server-1", "error"},
 		}
-		err = store.Add(context.Background(), annotation2)
+		err = store.Add(t.Context(), annotation2)
 		require.NoError(t, err)
 		assert.Greater(t, annotation2.ID, int64(0))
 		assert.Equal(t, int64(20), annotation2.Epoch)
@@ -125,7 +126,7 @@ func TestIntegrationAnnotations(t *testing.T) {
 			Epoch:  15,
 			Tags:   []string{"deploy"},
 		}
-		err = store.Add(context.Background(), organizationAnnotation1)
+		err = store.Add(t.Context(), organizationAnnotation1)
 		require.NoError(t, err)
 		assert.Greater(t, organizationAnnotation1.ID, int64(0))
 
@@ -137,12 +138,12 @@ func TestIntegrationAnnotations(t *testing.T) {
 			Epoch:  17,
 			Tags:   []string{"rollback"},
 		}
-		err = store.Add(context.Background(), organizationAnnotation2)
+		err = store.Add(t.Context(), organizationAnnotation2)
 		require.NoError(t, err)
 		assert.Greater(t, organizationAnnotation2.ID, int64(0))
 
 		t.Run("Can query for annotation by dashboard id", func(t *testing.T) {
-			items, err := store.Get(context.Background(), annotations.ItemQuery{
+			items, err := store.Get(t.Context(), annotations.ItemQuery{
 				OrgID:        1,
 				DashboardID:  dashboard.ID, // nolint: staticcheck
 				From:         0,
@@ -165,7 +166,7 @@ func TestIntegrationAnnotations(t *testing.T) {
 		})
 
 		t.Run("Can query for annotation by dashboard uid", func(t *testing.T) {
-			items, err := store.Get(context.Background(), annotations.ItemQuery{
+			items, err := store.Get(t.Context(), annotations.ItemQuery{
 				OrgID:        1,
 				DashboardUID: dashboard.UID,
 				From:         0,
@@ -195,7 +196,7 @@ func TestIntegrationAnnotations(t *testing.T) {
 			Epoch:  17,
 			Tags:   []string{strings.Repeat("a", int(cfg.AnnotationMaximumTagsLength+1))},
 		}
-		err = store.Add(context.Background(), badAnnotation)
+		err = store.Add(t.Context(), badAnnotation)
 		require.Error(t, err)
 		require.ErrorIs(t, err, annotations.ErrBaseTagLimitExceeded)
 
@@ -210,12 +211,12 @@ func TestIntegrationAnnotations(t *testing.T) {
 				}
 			}
 
-			err := store.AddMany(context.Background(), items)
+			err := store.AddMany(t.Context(), items)
 
 			require.NoError(t, err)
 			query := annotations.ItemQuery{OrgID: 100, SignedInUser: testUser}
 			accRes := &annotation_ac.AccessResources{CanAccessOrgAnnotations: true}
-			inserted, err := store.Get(context.Background(), query, accRes)
+			inserted, err := store.Get(t.Context(), query, accRes)
 			require.NoError(t, err)
 			assert.Len(t, inserted, count)
 			for _, ins := range inserted {
@@ -239,16 +240,16 @@ func TestIntegrationAnnotations(t *testing.T) {
 			items[1].Tags = []string{"type:test", "env:prod"}
 			items[2].Tags = []string{"env:prod"}
 
-			err := store.AddMany(context.Background(), items)
+			err := store.AddMany(t.Context(), items)
 
 			require.NoError(t, err)
 			query := annotations.ItemQuery{OrgID: 101, SignedInUser: testUser}
 			accRes := &annotation_ac.AccessResources{CanAccessOrgAnnotations: true}
-			inserted, err := store.Get(context.Background(), query, accRes)
+			inserted, err := store.Get(t.Context(), query, accRes)
 			require.NoError(t, err)
 			assert.Len(t, inserted, count)
 
-			tags, err := store.GetTags(context.Background(), annotations.TagsQuery{OrgID: 101})
+			tags, err := store.GetTags(t.Context(), annotations.TagsQuery{OrgID: 101})
 			require.NoError(t, err)
 			assert.ElementsMatch(t, []*annotations.TagsDTO{
 				{Tag: "env:prod", Count: 2},
@@ -257,7 +258,7 @@ func TestIntegrationAnnotations(t *testing.T) {
 		})
 
 		t.Run("Can query for annotation by id", func(t *testing.T) {
-			items, err := store.Get(context.Background(), annotations.ItemQuery{
+			items, err := store.Get(t.Context(), annotations.ItemQuery{
 				OrgID:        1,
 				AnnotationID: annotation2.ID,
 				SignedInUser: testUser,
@@ -275,7 +276,7 @@ func TestIntegrationAnnotations(t *testing.T) {
 			accRes := &annotation_ac.AccessResources{
 				Dashboards: map[string]int64{dashboard.UID: 1},
 			}
-			items, err := store.Get(context.Background(), annotations.ItemQuery{
+			items, err := store.Get(t.Context(), annotations.ItemQuery{
 				OrgID:        1,
 				DashboardID:  1, // nolint: staticcheck
 				DashboardUID: dashboard.UID,
@@ -291,7 +292,7 @@ func TestIntegrationAnnotations(t *testing.T) {
 			accRes := &annotation_ac.AccessResources{
 				Dashboards: map[string]int64{dashboard.UID: 1},
 			}
-			items, err := store.Get(context.Background(), annotations.ItemQuery{
+			items, err := store.Get(t.Context(), annotations.ItemQuery{
 				OrgID:        1,
 				DashboardID:  1, // nolint: staticcheck
 				DashboardUID: dashboard.UID,
@@ -308,7 +309,7 @@ func TestIntegrationAnnotations(t *testing.T) {
 			accRes := &annotation_ac.AccessResources{
 				Dashboards: map[string]int64{dashboard.UID: 1},
 			}
-			items, err := store.Get(context.Background(), annotations.ItemQuery{
+			items, err := store.Get(t.Context(), annotations.ItemQuery{
 				OrgID:        1,
 				DashboardID:  1, // nolint: staticcheck
 				DashboardUID: dashboard.UID,
@@ -325,7 +326,7 @@ func TestIntegrationAnnotations(t *testing.T) {
 			accRes := &annotation_ac.AccessResources{
 				Dashboards: map[string]int64{dashboard.UID: 1},
 			}
-			items, err := store.Get(context.Background(), annotations.ItemQuery{
+			items, err := store.Get(t.Context(), annotations.ItemQuery{
 				OrgID:        1,
 				DashboardID:  1, // nolint: staticcheck
 				DashboardUID: dashboard.UID,
@@ -340,7 +341,7 @@ func TestIntegrationAnnotations(t *testing.T) {
 
 		t.Run("Should find two annotations using partial match", func(t *testing.T) {
 			accRes := &annotation_ac.AccessResources{CanAccessOrgAnnotations: true}
-			items, err := store.Get(context.Background(), annotations.ItemQuery{
+			items, err := store.Get(t.Context(), annotations.ItemQuery{
 				OrgID:        1,
 				From:         1,
 				To:           25,
@@ -356,7 +357,7 @@ func TestIntegrationAnnotations(t *testing.T) {
 			accRes := &annotation_ac.AccessResources{
 				Dashboards: map[string]int64{dashboard.UID: 1},
 			}
-			items, err := store.Get(context.Background(), annotations.ItemQuery{
+			items, err := store.Get(t.Context(), annotations.ItemQuery{
 				OrgID:        1,
 				DashboardID:  1, // nolint: staticcheck
 				DashboardUID: dashboard.UID,
@@ -381,11 +382,11 @@ func TestIntegrationAnnotations(t *testing.T) {
 			accRes := &annotation_ac.AccessResources{
 				Dashboards: map[string]int64{dashboard.UID: 1},
 			}
-			items, err := store.Get(context.Background(), query, accRes)
+			items, err := store.Get(t.Context(), query, accRes)
 			require.NoError(t, err)
 
 			annotationId := items[0].ID
-			err = store.Update(context.Background(), &annotations.Item{
+			err = store.Update(t.Context(), &annotations.Item{
 				ID:    annotationId,
 				OrgID: 1,
 				Text:  "something new",
@@ -393,7 +394,7 @@ func TestIntegrationAnnotations(t *testing.T) {
 			})
 			require.NoError(t, err)
 
-			items, err = store.Get(context.Background(), query, accRes)
+			items, err = store.Get(t.Context(), query, accRes)
 			require.NoError(t, err)
 
 			assert.Equal(t, annotationId, items[0].ID)
@@ -416,11 +417,11 @@ func TestIntegrationAnnotations(t *testing.T) {
 			accRes := &annotation_ac.AccessResources{
 				Dashboards: map[string]int64{dashboard.UID: 1},
 			}
-			items, err := store.Get(context.Background(), query, accRes)
+			items, err := store.Get(t.Context(), query, accRes)
 			require.NoError(t, err)
 
 			annotationId := items[0].ID
-			err = store.Update(context.Background(), &annotations.Item{
+			err = store.Update(t.Context(), &annotations.Item{
 				ID:    annotationId,
 				OrgID: 1,
 				Text:  "something new",
@@ -428,7 +429,7 @@ func TestIntegrationAnnotations(t *testing.T) {
 			})
 			require.NoError(t, err)
 
-			items, err = store.Get(context.Background(), query, accRes)
+			items, err = store.Get(t.Context(), query, accRes)
 			require.NoError(t, err)
 
 			assert.Equal(t, annotationId, items[0].ID)
@@ -449,11 +450,11 @@ func TestIntegrationAnnotations(t *testing.T) {
 			accRes := &annotation_ac.AccessResources{
 				Dashboards: map[string]int64{dashboard.UID: 1},
 			}
-			items, err := store.Get(context.Background(), query, accRes)
+			items, err := store.Get(t.Context(), query, accRes)
 			require.NoError(t, err)
 
 			annotationId := items[0].ID
-			err = store.Update(context.Background(), &annotations.Item{
+			err = store.Update(t.Context(), &annotations.Item{
 				ID:    annotationId,
 				OrgID: 1,
 				Text:  "something new",
@@ -461,7 +462,7 @@ func TestIntegrationAnnotations(t *testing.T) {
 			})
 			require.NoError(t, err)
 
-			items, err = store.Get(context.Background(), query, accRes)
+			items, err = store.Get(t.Context(), query, accRes)
 			require.NoError(t, err)
 
 			assert.Equal(t, annotationId, items[0].ID)
@@ -470,7 +471,7 @@ func TestIntegrationAnnotations(t *testing.T) {
 			assert.Greater(t, items[0].Updated, items[0].Created)
 
 			var linkedTags []string
-			err = sql.WithDbSession(context.Background(), func(dbSession *db.Session) error {
+			err = sql.WithDbSession(t.Context(), func(dbSession *db.Session) error {
 				return dbSession.SQL(
 					"SELECT tag.key FROM annotation_tag JOIN tag ON tag.id = annotation_tag.tag_id WHERE annotation_tag.annotation_id = ?",
 					annotationId,
@@ -493,12 +494,12 @@ func TestIntegrationAnnotations(t *testing.T) {
 			accRes := &annotation_ac.AccessResources{
 				Dashboards: map[string]int64{dashboard.UID: 1},
 			}
-			items, err := store.Get(context.Background(), query, accRes)
+			items, err := store.Get(t.Context(), query, accRes)
 			require.NoError(t, err)
 
 			annotationId := items[0].ID
 			data := simplejson.NewFromAny(map[string]any{"data": "I am a data", "data2": "I am also a data"})
-			err = store.Update(context.Background(), &annotations.Item{
+			err = store.Update(t.Context(), &annotations.Item{
 				ID:    annotationId,
 				OrgID: 1,
 				Text:  "something new",
@@ -507,7 +508,7 @@ func TestIntegrationAnnotations(t *testing.T) {
 			})
 			require.NoError(t, err)
 
-			items, err = store.Get(context.Background(), query, accRes)
+			items, err = store.Get(t.Context(), query, accRes)
 			require.NoError(t, err)
 
 			assert.Equal(t, annotationId, items[0].ID)
@@ -529,14 +530,14 @@ func TestIntegrationAnnotations(t *testing.T) {
 			accRes := &annotation_ac.AccessResources{
 				Dashboards: map[string]int64{dashboard.UID: 1},
 			}
-			items, err := store.Get(context.Background(), query, accRes)
+			items, err := store.Get(t.Context(), query, accRes)
 			require.NoError(t, err)
 
 			annotationId := items[0].ID
-			err = store.Delete(context.Background(), &annotations.DeleteParams{ID: annotationId, OrgID: 1})
+			err = store.Delete(t.Context(), &annotations.DeleteParams{ID: annotationId, OrgID: 1})
 			require.NoError(t, err)
 
-			items, err = store.Get(context.Background(), query, accRes)
+			items, err = store.Get(t.Context(), query, accRes)
 			require.NoError(t, err)
 			assert.Empty(t, items)
 		})
@@ -553,7 +554,7 @@ func TestIntegrationAnnotations(t *testing.T) {
 				Tags:         []string{"test"},
 				PanelID:      20,
 			}
-			err = store.Add(context.Background(), annotation3)
+			err = store.Add(t.Context(), annotation3)
 			require.NoError(t, err)
 
 			accRes := &annotation_ac.AccessResources{
@@ -567,14 +568,14 @@ func TestIntegrationAnnotations(t *testing.T) {
 				AnnotationID: annotation3.ID,
 				SignedInUser: testUser,
 			}
-			items, err := store.Get(context.Background(), query, accRes)
+			items, err := store.Get(t.Context(), query, accRes)
 			require.NoError(t, err)
 
 			// nolint:staticcheck
-			err = store.Delete(context.Background(), &annotations.DeleteParams{DashboardID: items[0].DashboardID, PanelID: items[0].PanelID, OrgID: 1})
+			err = store.Delete(t.Context(), &annotations.DeleteParams{DashboardID: items[0].DashboardID, PanelID: items[0].PanelID, OrgID: 1})
 			require.NoError(t, err)
 
-			items, err = store.Get(context.Background(), query, accRes)
+			items, err = store.Get(t.Context(), query, accRes)
 			require.NoError(t, err)
 			assert.Empty(t, items)
 		})
@@ -590,7 +591,7 @@ func TestIntegrationAnnotations(t *testing.T) {
 				Tags:         []string{"test"},
 				PanelID:      20,
 			}
-			err = store.Add(context.Background(), annotation3)
+			err = store.Add(t.Context(), annotation3)
 			require.NoError(t, err)
 
 			accRes := &annotation_ac.AccessResources{
@@ -604,20 +605,20 @@ func TestIntegrationAnnotations(t *testing.T) {
 				AnnotationID: annotation3.ID,
 				SignedInUser: testUser,
 			}
-			items, err := store.Get(context.Background(), query, accRes)
+			items, err := store.Get(t.Context(), query, accRes)
 			require.NoError(t, err)
 
 			// nolint:staticcheck
-			err = store.Delete(context.Background(), &annotations.DeleteParams{DashboardUID: *items[0].DashboardUID, PanelID: items[0].PanelID, OrgID: 1})
+			err = store.Delete(t.Context(), &annotations.DeleteParams{DashboardUID: *items[0].DashboardUID, PanelID: items[0].PanelID, OrgID: 1})
 			require.NoError(t, err)
 
-			items, err = store.Get(context.Background(), query, accRes)
+			items, err = store.Get(t.Context(), query, accRes)
 			require.NoError(t, err)
 			assert.Empty(t, items)
 		})
 
 		t.Run("Should find tags by key", func(t *testing.T) {
-			result, err := store.GetTags(context.Background(), annotations.TagsQuery{
+			result, err := store.GetTags(t.Context(), annotations.TagsQuery{
 				OrgID: 1,
 				Tag:   "SeRvEr", // Use mixed-case to test LIKE case-insensitivity
 			})
@@ -628,7 +629,7 @@ func TestIntegrationAnnotations(t *testing.T) {
 		})
 
 		t.Run("Should find tags by value", func(t *testing.T) {
-			result, err := store.GetTags(context.Background(), annotations.TagsQuery{
+			result, err := store.GetTags(t.Context(), annotations.TagsQuery{
 				OrgID: 1,
 				Tag:   "Outage", // Use mixed-case to test LIKE case-insensitivity
 			})
@@ -649,14 +650,14 @@ func TestIntegrationAnnotations(t *testing.T) {
 				Epoch:   30,
 				Tags:    []string{"alert-only", "server:server-1"},
 			}
-			require.NoError(t, store.Add(context.Background(), alertAnnotation))
+			require.NoError(t, store.Add(t.Context(), alertAnnotation))
 			t.Cleanup(func() {
-				require.NoError(t, store.Delete(context.Background(),
+				require.NoError(t, store.Delete(context.WithoutCancel(t.Context()),
 					&annotations.DeleteParams{ID: alertAnnotation.ID, OrgID: 1}))
 			})
 
 			byTag := func(query annotations.TagsQuery) map[string]int64 {
-				result, err := store.GetTags(context.Background(), query)
+				result, err := store.GetTags(t.Context(), query)
 				require.NoError(t, err)
 				counts := map[string]int64{}
 				for _, tag := range result.Tags {
@@ -682,7 +683,7 @@ func TestIntegrationAnnotations(t *testing.T) {
 		})
 
 		t.Run("Should not find tags in other org", func(t *testing.T) {
-			result, err := store.GetTags(context.Background(), annotations.TagsQuery{
+			result, err := store.GetTags(t.Context(), annotations.TagsQuery{
 				OrgID: 0,
 				Tag:   "server-1",
 			})
@@ -691,7 +692,7 @@ func TestIntegrationAnnotations(t *testing.T) {
 		})
 
 		t.Run("Should not find tags that do not exist", func(t *testing.T) {
-			result, err := store.GetTags(context.Background(), annotations.TagsQuery{
+			result, err := store.GetTags(t.Context(), annotations.TagsQuery{
 				OrgID: 0,
 				Tag:   "unknown:tag",
 			})
@@ -768,7 +769,7 @@ func benchmarkFindTags(b *testing.B, numAnnotations int) {
 			TagID:        int64(1),
 		})
 	}
-	err := sql.WithDbSession(context.Background(), func(sess *sqlstore.DBSession) error {
+	err := sql.WithDbSession(b.Context(), func(sess *sqlstore.DBSession) error {
 		batchSize := 1000
 		numOfBatches := numAnnotations / batchSize
 		for i := range numOfBatches {
@@ -797,12 +798,12 @@ func benchmarkFindTags(b *testing.B, numAnnotations int) {
 		Tags:         []string{"outage", "error", "type:outage", "server:server-1"},
 		Data:         simplejson.NewFromAny(map[string]any{"data1": "I am a cool data", "data2": "I am another cool data"}),
 	}
-	err = store.Add(context.Background(), &annotationWithTheTag)
+	err = store.Add(b.Context(), &annotationWithTheTag)
 	require.NoError(b, err)
 
 	b.ResetTimer()
 	for range b.N {
-		result, err := store.GetTags(context.Background(), annotations.TagsQuery{
+		result, err := store.GetTags(b.Context(), annotations.TagsQuery{
 			OrgID: 1,
 			Tag:   "outage",
 		})

@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	"github.com/grafana/grafana/pkg/services/ngalert/models"
 	v1 "github.com/grafana/grafana/pkg/services/ngalert/notifier/legacy_storage/v1"
 )
@@ -56,7 +57,7 @@ func TestDeleteReceiver(t *testing.T) {
 	}{
 		{
 			name:        "should remove receiver if exists",
-			receiverUID: NameToUid("receiver1"),
+			receiverUID: string(v1.ReceiverUID("receiver1")),
 			assert: func(t *testing.T, rev *ConfigRevision) {
 				_, exists := rev.Config.Receivers[v1.ReceiverUID("receiver1")]
 				require.False(t, exists)
@@ -64,14 +65,14 @@ func TestDeleteReceiver(t *testing.T) {
 		},
 		{
 			name:        "should do nothing if receiver does not exist",
-			receiverUID: NameToUid("not-existing"),
+			receiverUID: string(v1.ReceiverUID("not-existing")),
 			assert: func(t *testing.T, rev *ConfigRevision) {
 				require.Equal(t, getConfigRevisionForTest(), rev)
 			},
 		},
 		{
 			name:        "should remove a receiver with multiple integrations",
-			receiverUID: NameToUid("dupe-receiver"),
+			receiverUID: string(v1.ReceiverUID("dupe-receiver")),
 			assert: func(t *testing.T, rev *ConfigRevision) {
 				_, exists := rev.Config.Receivers[v1.ReceiverUID("dupe-receiver")]
 				require.False(t, exists)
@@ -103,10 +104,10 @@ func TestCreateReceiver(t *testing.T) {
 		{
 			name: "should error if receiver already exists by UID",
 			receiver: &models.Receiver{
-				UID:  NameToUid("receiver1"),
+				UID:  string(v1.ReceiverUID("receiver1")),
 				Name: "New receiver name",
 			},
-			expectedError: models.ErrReceiverExists,
+			expectedError: models.ErrReceiverUidExists,
 		},
 		{
 			name: "should error if receiver already exists by name",
@@ -149,9 +150,9 @@ func TestCreateReceiver(t *testing.T) {
 		{
 			name: "should add the receiver to configuration and set integrations UID",
 			receiver: &models.Receiver{
-				UID:        "some-uid",
-				Name:       "receiver2",
-				Provenance: "test",
+				UID:     "some-uid",
+				Name:    "receiver2",
+				Manager: models.ProvenanceToManagerProperties(models.ProvenanceAPI),
 				Integrations: []*models.Integration{
 					{
 						Config:   cfgSchema,
@@ -163,17 +164,19 @@ func TestCreateReceiver(t *testing.T) {
 			expectedError: nil,
 			assertResponse: func(t *testing.T, rev *ConfigRevision, receiver *models.Receiver) {
 				t.Helper()
-				postable, exists := rev.Config.Receivers[v1.ReceiverUID("receiver2")]
-				require.True(t, exists, "receiver was not added to the configuration")
+				_, exists := rev.Config.Receivers[v1.ReceiverUID("receiver2")]
+				require.False(t, exists, "receiver was added to the configuration under named-generated UID")
+				postable, exists := rev.Config.Receivers["some-uid"]
+				require.True(t, exists, "receiver was not added to the configuration under its given UID")
 				require.Len(t, postable.GrafanaManagedReceivers, 1)
 				require.Equal(t, receiver.Name, postable.Name)
 				require.NotEmpty(t, postable.GrafanaManagedReceivers[0].UID)
 				require.JSONEq(t, string(postable.GrafanaManagedReceivers[0].Settings), rawCfg.Config)
 
 				assert.Equal(t, models.ResourceOriginGrafana, receiver.Origin)
-				assert.Equal(t, NameToUid("receiver2"), receiver.UID)
+				assert.Equal(t, "some-uid", receiver.UID)
 				assert.Equal(t, postable.GrafanaManagedReceivers[0].UID, receiver.Integrations[0].UID)
-				assert.EqualValues(t, "test", receiver.Provenance)
+				assert.Equal(t, models.ProvenanceAPI, receiver.Provenance())
 			},
 		},
 	}
@@ -206,7 +209,7 @@ func TestUpdateReceiver(t *testing.T) {
 		{
 			name: "should error if receiver does not exists by UID",
 			receiver: &models.Receiver{
-				UID:  NameToUid("receiver2"),
+				UID:  string(v1.ReceiverUID("receiver2")),
 				Name: "receiver1",
 			},
 			expectedError: models.ErrReceiverNotFound,
@@ -214,7 +217,7 @@ func TestUpdateReceiver(t *testing.T) {
 		{
 			name: "should fail if integration UID is not valid",
 			receiver: &models.Receiver{
-				UID:  NameToUid("receiver1"),
+				UID:  string(v1.ReceiverUID("receiver1")),
 				Name: "receiver1",
 				Integrations: []*models.Integration{
 					{
@@ -229,7 +232,7 @@ func TestUpdateReceiver(t *testing.T) {
 		{
 			name: "should fail if integration UID already exists",
 			receiver: &models.Receiver{
-				UID:  NameToUid("receiver1"),
+				UID:  string(v1.ReceiverUID("receiver1")),
 				Name: "receiver1",
 				Integrations: []*models.Integration{
 					{
@@ -244,9 +247,9 @@ func TestUpdateReceiver(t *testing.T) {
 		{
 			name: "should update the existing receiver",
 			receiver: &models.Receiver{
-				UID:        NameToUid("receiver1"),
-				Name:       "receiver-new",
-				Provenance: "test",
+				UID:     string(v1.ReceiverUID("receiver1")),
+				Name:    "receiver-new",
+				Manager: models.ProvenanceToManagerProperties(models.ProvenanceAPI),
 				Integrations: []*models.Integration{
 					{
 						Config:   cfgSchema,
@@ -257,10 +260,11 @@ func TestUpdateReceiver(t *testing.T) {
 			expectedError: nil,
 			assertResponse: func(t *testing.T, rev *ConfigRevision, receiver *models.Receiver) {
 				t.Helper()
-				postable, exists := rev.Config.Receivers[v1.ReceiverUID("receiver-new")]
-				require.True(t, exists, "receiver was not found in the configuration")
-				_, oldStillExists := rev.Config.Receivers[v1.ReceiverUID("receiver1")]
-				require.False(t, oldStillExists, "the receiver should have moved from its old name-derived key")
+				// Renaming no longer moves the entry: UID is independent of name and stays stable.
+				postable, exists := rev.Config.Receivers[v1.ReceiverUID("receiver1")]
+				require.True(t, exists, "the receiver should still be stored under its original (unchanged) UID")
+				require.Equal(t, "receiver-new", postable.Name)
+				require.NotContainsf(t, rev.Config.Receivers, string(v1.ReceiverUID("receiver-new")), "receiver was added to the configuration under named-generated UID")
 
 				require.Len(t, postable.GrafanaManagedReceivers, 1)
 				require.Equal(t, receiver.Name, postable.Name)
@@ -268,8 +272,8 @@ func TestUpdateReceiver(t *testing.T) {
 				require.JSONEq(t, string(postable.GrafanaManagedReceivers[0].Settings), rawCfg.Config)
 
 				assert.Equal(t, postable.GrafanaManagedReceivers[0].UID, receiver.Integrations[0].UID)
-				assert.Equal(t, NameToUid("receiver-new"), receiver.UID)
-				assert.EqualValues(t, "test", receiver.Provenance)
+				assert.Equal(t, string(v1.ReceiverUID("receiver1")), receiver.UID)
+				assert.Equal(t, models.ProvenanceAPI, receiver.Provenance())
 			},
 		},
 	}
@@ -301,11 +305,11 @@ func TestGetReceiver(t *testing.T) {
 
 	t.Run("should return receiver if exists", func(t *testing.T) {
 		expected := &models.Receiver{
-			UID:        NameToUid("receiver1"),
-			Name:       "receiver1",
-			Provenance: models.Provenance("test"),
-			Origin:     models.ResourceOriginGrafana,
-			Version:    "665b906a0c3b3676",
+			UID:     string(v1.ReceiverUID("receiver1")),
+			Name:    "receiver1",
+			Manager: models.ProvenanceToManagerProperties(models.ProvenanceAPI),
+			Origin:  models.ResourceOriginGrafana,
+			Version: "665b906a0c3b3676",
 			Integrations: []*models.Integration{
 				{
 					UID:            "integration-uid-1",
@@ -316,10 +320,10 @@ func TestGetReceiver(t *testing.T) {
 			},
 		}
 		rev := getConfigRevisionForTest()
-		rev.AssignReceiverProvenances(map[string]models.Provenance{
-			"integration-uid-1": "test",
+		rev.AssignReceiverManagers(map[string]utils.ManagerProperties{
+			"integration-uid-1": models.ProvenanceToManagerProperties(models.ProvenanceAPI),
 		})
-		result, err := rev.GetReceiver(NameToUid("receiver1"))
+		result, err := rev.GetReceiver(string(v1.ReceiverUID("receiver1")))
 		require.NoError(t, err)
 		require.Equal(t, expected, result)
 	})
@@ -329,35 +333,117 @@ func TestGetReceivers(t *testing.T) {
 	rev := getConfigRevisionForTest()
 
 	t.Run("should return all receivers with correct provenance", func(t *testing.T) {
-		rev.AssignReceiverProvenances(map[string]models.Provenance{
-			"integration-uid-1": "test",
-			"integration-uid-2": "some",
+		rev.AssignReceiverManagers(map[string]utils.ManagerProperties{
+			"integration-uid-1": models.ProvenanceToManagerProperties(models.ProvenanceAPI),
+			"integration-uid-2": models.ProvenanceToManagerProperties(models.ProvenanceFile),
 		})
 		receivers, err := rev.GetReceivers(nil)
 		require.NoError(t, err)
 		require.Len(t, receivers, len(rev.Config.Receivers))
 		for _, r := range receivers {
-			assert.Equalf(t, NameToUid(r.Name), r.UID, "receiver UID should be function of receiver name")
+			assert.Equalf(t, string(v1.ReceiverUID(r.Name)), r.UID, "receiver UID should be function of receiver name")
 			assert.Equal(t, r.Origin, models.ResourceOriginGrafana)
 			if r.Name == "receiver1" {
-				assert.EqualValues(t, "test", r.Provenance)
+				assert.Equal(t, models.ProvenanceAPI, r.Provenance())
 			} else if r.Name == "dupe-receiver" && r.Integrations[0].UID == "integration-uid-2" {
-				assert.EqualValues(t, "some", r.Provenance)
+				assert.Equal(t, models.ProvenanceFile, r.Provenance())
 			} else {
-				assert.Empty(t, r.Provenance)
+				assert.Empty(t, r.Provenance())
 			}
 		}
 	})
-	t.Run("should filter by uids", func(t *testing.T) {
+	t.Run("should filter by names", func(t *testing.T) {
 		receivers, err := rev.GetReceivers([]string{"not-found-1", "not-found-2"})
 		require.NoError(t, err)
 		require.Empty(t, receivers)
-		receivers, err = rev.GetReceivers([]string{NameToUid("receiver1")})
+		receivers, err = rev.GetReceivers([]string{"receiver1"})
 		require.NoError(t, err)
 		require.Len(t, receivers, 1)
-		expected, err := rev.GetReceiver(NameToUid("receiver1"))
+		expected, err := rev.GetReceiver(receivers[0].UID)
 		require.NoError(t, err)
 		require.Equal(t, expected, receivers[0])
+	})
+}
+
+func TestAssignReceiverManagers(t *testing.T) {
+	terraform := utils.ManagerProperties{Kind: utils.ManagerKindTerraform, Identity: "workspace"}
+
+	t.Run("should assign the manager of the first integration with a provenance", func(t *testing.T) {
+		rev := getConfigRevisionForTest()
+		rev.AssignReceiverManagers(map[string]utils.ManagerProperties{
+			"integration-uid-1": models.ProvenanceToManagerProperties(models.ProvenanceAPI),
+			"integration-uid-2": {}, // unknown kind is skipped
+			"integration-uid-3": terraform,
+		})
+
+		assert.Equal(t, utils.ManagerProperties{Kind: utils.ManagerKindClassicAPI}, rev.Config.Receivers[v1.ReceiverUID("receiver1")].Manager) //nolint:staticcheck
+		assert.Equal(t, models.ProvenanceAPI, rev.Config.Receivers[v1.ReceiverUID("receiver1")].Provenance())
+		assert.Equal(t, terraform, rev.Config.Receivers[v1.ReceiverUID("dupe-receiver")].Manager)
+		assert.Equal(t, models.ProvenanceAPI, rev.Config.Receivers[v1.ReceiverUID("dupe-receiver")].Provenance())
+
+		// The manager is carried over to the domain receiver.
+		r, err := rev.GetReceiver(string(v1.ReceiverUID("dupe-receiver")))
+		require.NoError(t, err)
+		assert.Equal(t, terraform, r.Manager)
+		assert.Equal(t, models.ProvenanceAPI, r.Provenance())
+	})
+
+	t.Run("receivers without a stored manager have no manager", func(t *testing.T) {
+		rev := getConfigRevisionForTest()
+		stale := rev.Config.Receivers[v1.ReceiverUID("receiver1")]
+		stale.Manager = models.ProvenanceToManagerProperties(models.ProvenanceFile)
+		rev.Config.Receivers[v1.ReceiverUID("receiver1")] = stale
+
+		rev.AssignReceiverManagers(nil)
+
+		for _, uid := range []v1.ResourceUID{v1.ReceiverUID("receiver1"), v1.ReceiverUID("dupe-receiver")} {
+			assert.Equal(t, utils.ManagerProperties{}, rev.Config.Receivers[uid].Manager)
+			assert.Equal(t, models.ProvenanceNone, rev.Config.Receivers[uid].Provenance())
+		}
+	})
+
+	t.Run("an integration with a provenance wins over managers that map to none", func(t *testing.T) {
+		plugin := utils.ManagerProperties{Kind: utils.ManagerKindPlugin, Identity: "my-plugin"}
+		grafana := utils.ManagerProperties{Kind: utils.ManagerKindGrafana, Identity: "grafana"}
+		classicFile := models.ProvenanceToManagerProperties(models.ProvenanceFile)
+		fileProvisioning := utils.ManagerProperties{Kind: utils.ManagerKindFileProvisioning, Identity: "bootstrap"}
+
+		// dupe-receiver has integration-uid-2 followed by integration-uid-3.
+		testCases := []struct {
+			name           string
+			first, second  utils.ManagerProperties
+			wantManager    utils.ManagerProperties
+			wantProvenance models.Provenance
+		}{
+			{"plugin then classic file", plugin, classicFile, classicFile, models.ProvenanceFile},
+			{"plugin then file-provisioning", plugin, fileProvisioning, fileProvisioning, models.ProvenanceFile},
+			{"grafana then file-provisioning", grafana, fileProvisioning, fileProvisioning, models.ProvenanceFile},
+			{"plugin then terraform", plugin, terraform, terraform, models.ProvenanceAPI},
+			{"file-provisioning then plugin", fileProvisioning, plugin, fileProvisioning, models.ProvenanceFile},
+			{"only managers without a provenance keeps the first", plugin, grafana, plugin, models.ProvenanceNone},
+			{"unknown then plugin", utils.ManagerProperties{}, plugin, plugin, models.ProvenanceNone},
+		}
+		for _, tc := range testCases {
+			t.Run(tc.name, func(t *testing.T) {
+				rev := getConfigRevisionForTest()
+				rev.AssignReceiverManagers(map[string]utils.ManagerProperties{
+					"integration-uid-2": tc.first,
+					"integration-uid-3": tc.second,
+				})
+
+				r, err := rev.GetReceiver(string(v1.ReceiverUID("dupe-receiver")))
+				require.NoError(t, err)
+				assert.Equal(t, tc.wantManager, r.Manager)
+				assert.Equal(t, tc.wantProvenance, r.Provenance())
+			})
+		}
+	})
+
+	t.Run("imported receivers get the converted-prometheus manager", func(t *testing.T) {
+		rev := getConfigRevisionForTest()
+		r := rev.Config.Receivers[v1.ReceiverUID("receiver1")]
+		require.Equal(t, utils.ManagerProperties{Kind: utils.ManagerKindClassicConvertedPrometheus}, //nolint:staticcheck
+			GetReceiverManager(nil, &r, models.ResourceOriginImported))
 	})
 }
 

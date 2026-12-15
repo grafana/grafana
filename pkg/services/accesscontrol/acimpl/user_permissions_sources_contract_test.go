@@ -1,7 +1,6 @@
 package acimpl
 
 import (
-	"context"
 	"fmt"
 	"testing"
 	"time"
@@ -19,7 +18,7 @@ import (
 // multiplicity across sources, rather than reducing the result to an action map.
 func seedContractSources(t *testing.T, sql db.DB) {
 	t.Helper()
-	require.NoError(t, sql.WithDbSession(context.Background(), func(sess *db.Session) error {
+	require.NoError(t, sql.WithDbSession(t.Context(), func(sess *db.Session) error {
 		for i, source := range []string{"direct", "team", "basic", "other-team", "other-org"} {
 			now := time.Now()
 			role := accesscontrol.Role{Name: "managed:" + source, UID: source, OrgID: 1, Created: now, Updated: now}
@@ -89,7 +88,7 @@ func TestIntegrationGetUserPermissions_ContractRequesterSources(t *testing.T) {
 				{"global-only-mapped-namespace", user.SignedInUser{UserID: 7, OrgID: 0, OrgRole: org.RoleViewer, Namespace: "org-0"}, []accesscontrol.Permission{baseline}},
 			} {
 				t.Run(tc.name, func(t *testing.T) {
-					got, err := s.GetUserPermissions(context.Background(), &tc.requester, accesscontrol.Options{})
+					got, err := s.GetUserPermissions(t.Context(), &tc.requester, accesscontrol.Options{})
 					require.NoError(t, err)
 					require.ElementsMatch(t, tc.want, got)
 				})
@@ -154,7 +153,7 @@ func TestIntegrationGetUserPermissions_ContractSourceCacheClear(t *testing.T) {
 			s := setupTestEnv(t, false)
 			s.cfg.RBAC.PermissionCache = cache
 			seedContractSources(t, s.sql)
-			ctx := context.Background()
+			ctx := t.Context()
 			requester := &user.SignedInUser{UserID: 7, OrgID: 1, OrgRole: org.RoleViewer, TeamIDs: []int64{10}} //nolint:staticcheck // Preserve numeric legacy RBAC membership in the cache contract.
 			baseline := accesscontrol.Permission{Action: "folders:read", Scope: "folders:uid:sharedwithme"}
 			a := accesscontrol.Permission{Action: "dashboards:read", Scope: "dashboards:uid:shared"}
@@ -171,14 +170,23 @@ func TestIntegrationGetUserPermissions_ContractSourceCacheClear(t *testing.T) {
 				return err
 			}))
 			if cache {
-				check(accesscontrol.Options{}, []accesscontrol.Permission{baseline, a, a, a})
+				if LegacyUserPermissionsEnabled(ctx) {
+					// AuthZ bypasses the combined basic-role cache, not the team or direct caches.
+					check(accesscontrol.Options{}, []accesscontrol.Permission{baseline, b, a, a})
+				} else {
+					check(accesscontrol.Options{}, []accesscontrol.Permission{baseline, a, a, a})
+				}
 			} else {
 				check(accesscontrol.Options{}, []accesscontrol.Permission{baseline, b, b, b})
 			}
 			s.ClearUserPermissionCache(requester)
 			if cache {
-				// Clear refreshes the direct contribution, not the shared team or basic-role caches.
-				check(accesscontrol.Options{}, []accesscontrol.Permission{baseline, b, a, a})
+				if LegacyUserPermissionsEnabled(ctx) {
+					check(accesscontrol.Options{}, []accesscontrol.Permission{baseline, b, b, a})
+				} else {
+					// Local readers still cache the basic-role contribution as well as teams.
+					check(accesscontrol.Options{}, []accesscontrol.Permission{baseline, b, a, a})
+				}
 			} else {
 				check(accesscontrol.Options{}, []accesscontrol.Permission{baseline, b, b, b})
 			}

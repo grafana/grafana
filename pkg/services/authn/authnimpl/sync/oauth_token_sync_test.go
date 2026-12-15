@@ -132,7 +132,7 @@ func TestOAuthTokenSync_SyncOAuthTokenHook(t *testing.T) {
 				features:          featuremgmt.WithFeatures(),
 			}
 
-			ctx := context.Background()
+			ctx := t.Context()
 			reqCtx := context.WithValue(ctx, ctxkey.Key{}, &contextmodel.ReqContext{UserToken: nil})
 
 			err := sync.SyncOauthTokenHook(reqCtx, tt.identity, nil)

@@ -80,7 +80,7 @@ func newIdentityRequiredScheme(t *testing.T) *runtime.Scheme {
 
 	dsProvider, leProvider := initIdentityRequiredMigrator(t)
 	scheme := runtime.NewScheme()
-	require.NoError(t, RegisterConversions(scheme, dsProvider, leProvider))
+	require.NoError(t, RegisterConversions(scheme, dsProvider, leProvider, nil))
 	return scheme
 }
 
@@ -109,7 +109,7 @@ func TestMigrate_WithoutIdentityWritesNilDatasourceType(t *testing.T) {
 
 	dash := newDatasourceByNameV0Dashboard("org-2").Spec.Object
 
-	ctx := request.WithNamespace(context.Background(), "org-2")
+	ctx := request.WithNamespace(t.Context(), "org-2")
 	require.NoError(t, migration.Migrate(ctx, dash, schemaversion.LATEST_VERSION))
 
 	panels, ok := dash["panels"].([]interface{})
@@ -167,7 +167,7 @@ func TestConvertDashboard_V0_to_V1_DatasourceProviderGetsDashboardNamespaceAndSe
 			migration.ResetForTesting()
 			migration.Initialize(dsProvider, leProvider, migration.DefaultCacheTTL)
 			scheme := runtime.NewScheme()
-			require.NoError(t, RegisterConversions(scheme, dsProvider, leProvider))
+			require.NoError(t, RegisterConversions(scheme, dsProvider, leProvider, nil))
 
 			var v1Dash dashv1.Dashboard
 			require.NoError(t, scheme.Convert(newDatasourceByNameV0Dashboard(tt.namespace), &v1Dash, nil))

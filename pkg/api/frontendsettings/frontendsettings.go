@@ -15,6 +15,7 @@ import (
 	contextmodel "github.com/grafana/grafana/pkg/services/contexthandler/model"
 	"github.com/grafana/grafana/pkg/services/folder"
 	"github.com/grafana/grafana/pkg/services/licensing"
+	"github.com/grafana/grafana/pkg/services/navtree"
 	"github.com/grafana/grafana/pkg/services/publicdashboards"
 	"github.com/grafana/grafana/pkg/setting"
 )
@@ -133,20 +134,18 @@ func GetBaseFrontendSettings(reqCtx *contextmodel.ReqContext, cfg *setting.Cfg, 
 			EnabledFeatures: license.EnabledFeatures(),
 		},
 
-		FeatureToggles:                   make(map[string]bool),
-		AnonymousEnabled:                 cfg.Anonymous.Enabled,
-		AnonymousDeviceLimit:             cfg.Anonymous.DeviceLimit,
-		RendererDefaultImageWidth:        cfg.RendererDefaultImageWidth,
-		RendererDefaultImageHeight:       cfg.RendererDefaultImageHeight,
-		RendererDefaultImageScale:        cfg.RendererDefaultImageScale,
-		Http2Enabled:                     cfg.Protocol == setting.HTTP2Scheme || cfg.Protocol == setting.SocketHTTP2Scheme,
-		GrafanaJavascriptAgent:           cfg.GrafanaJavascriptAgent,
-		PluginCatalogURL:                 cfg.PluginCatalogURL,
-		PluginAdminEnabled:               cfg.PluginAdminEnabled,
-		PluginAdminExternalManageEnabled: cfg.PluginAdminEnabled && cfg.PluginAdminExternalManageEnabled,
-		PluginCatalogHiddenPlugins:       cfg.PluginCatalogHiddenPlugins,
-		PluginCatalogManagedPlugins:      []string{},
-
+		FeatureToggles:                      make(map[string]bool),
+		AnonymousEnabled:                    cfg.Anonymous.Enabled,
+		AnonymousDeviceLimit:                cfg.Anonymous.DeviceLimit,
+		RendererDefaultImageWidth:           cfg.RendererDefaultImageWidth,
+		RendererDefaultImageHeight:          cfg.RendererDefaultImageHeight,
+		RendererDefaultImageScale:           cfg.RendererDefaultImageScale,
+		Http2Enabled:                        cfg.Protocol == setting.HTTP2Scheme || cfg.Protocol == setting.SocketHTTP2Scheme,
+		GrafanaJavascriptAgent:              cfg.GrafanaJavascriptAgent,
+		PluginCatalogURL:                    cfg.PluginCatalogURL,
+		PluginAdminEnabled:                  cfg.PluginAdminEnabled,
+		PluginAdminExternalManageEnabled:    cfg.PluginAdminEnabled && cfg.PluginAdminExternalManageEnabled,
+		PluginCatalogHiddenPlugins:          cfg.PluginCatalogHiddenPlugins,
 		PluginCatalogPreinstalledPlugins:    append(cfg.PreinstallPluginsAsync, cfg.PreinstallPluginsSync...),
 		PluginCatalogPreinstalledAutoUpdate: cfg.PreinstallAutoUpdate,
 		ExpressionsEnabled:                  cfg.ExpressionsEnabled,
@@ -226,6 +225,11 @@ func GetBaseFrontendSettings(reqCtx *contextmodel.ReqContext, cfg *setting.Cfg, 
 		frontendSettings.GeomapDefaultBaseLayerConfig = &cfg.GeomapDefaultBaseLayerConfig
 	}
 
+	// The key ends up in every page's boot data, so keep it off pages that can't show a map, like the login page
+	if reqCtx.IsSignedIn || reqCtx.AllowAnonymous || reqCtx.IsPublicDashboardView() || isSnapshotRoute(reqCtx, cfg) {
+		frontendSettings.GeomapCartoApiKey = cfg.GeomapCartoAPIKey
+	}
+
 	if !cfg.GeomapEnableCustomBaseLayers {
 		frontendSettings.GeomapDisableCustomBaseLayer = true
 	}
@@ -238,6 +242,8 @@ func GetBaseFrontendSettings(reqCtx *contextmodel.ReqContext, cfg *setting.Cfg, 
 		frontendSettings.PluginsCDNBaseURL = cdnBaseURL
 	}
 
+	frontendSettings.Navigation = ReadNavigationSettings(cfg)
+
 	// Set the kubernetes namespace
 
 	// [TODO] Restore namespace in the frontend service from baggage or context
@@ -249,9 +255,29 @@ func isSupportBundlesEnabled(cfg *setting.Cfg) bool {
 	return cfg.SectionWithEnvOverrides("support_bundles").Key("enabled").MustBool(true)
 }
 
+// Snapshot pages need no sign-in, so a logged-out visitor viewing one matches none of the identity checks
+func isSnapshotRoute(reqCtx *contextmodel.ReqContext, cfg *setting.Cfg) bool {
+	if !cfg.SnapshotEnabled || reqCtx.Req == nil || reqCtx.Req.URL == nil {
+		return false
+	}
+	path := strings.TrimPrefix(reqCtx.Req.URL.Path, cfg.AppSubURL)
+	return strings.HasPrefix(path, "/dashboard/snapshot/") || strings.HasPrefix(path, "/dashboard-solo/snapshot/")
+}
+
 func getShortCommitHash(commitHash string, maxLength int) string {
 	if len(commitHash) > maxLength {
 		return commitHash[:maxLength]
 	}
 	return commitHash
+}
+
+// ReadNavigationSettings reads the operator nav placement overrides, with the
+// same parser the server-built tree uses. The frontend service sends these in
+// its own slim settings as well, since the client-built nav tree reads them at
+// boot.
+func ReadNavigationSettings(cfg *setting.Cfg) dtos.FrontendSettingsNavigationDTO {
+	return dtos.FrontendSettingsNavigationDTO{
+		AppSections:        navtree.ParseNavigationPlacements(cfg.Raw.Section("navigation.app_sections")),
+		AppStandalonePages: navtree.ParseNavigationPlacements(cfg.Raw.Section("navigation.app_standalone_pages")),
+	}
 }

@@ -1,6 +1,7 @@
 import { HttpResponse, delay, http } from 'msw';
-import { render, screen, waitFor } from 'test/test-utils';
+import { act, render, screen, waitFor } from 'test/test-utils';
 
+import { locationService } from '@grafana/runtime';
 import { mockComboboxRect } from '@grafana/test-utils';
 import { PROVISIONING_API_BASE as BASE } from '@grafana/test-utils/handlers';
 import server from '@grafana/test-utils/server';
@@ -10,17 +11,34 @@ import {
   type RepositorySpec,
   type SecureValues,
 } from 'app/api/clients/provisioning/v0alpha1';
+import { appEvents } from 'app/core/app_events';
+import {
+  AnnoKeyManagerAllowsEdits,
+  AnnoKeyManagerIdentity,
+  AnnoKeyManagerKind,
+  ManagerKind,
+} from 'app/features/apiserver/types';
+import { ShowConfirmModalEvent } from 'app/types/events';
 
+import { PROVISIONING_URL } from '../constants';
 import { setupProvisioningMswServer } from '../mocks/server';
 
 import { ConfigForm } from './ConfigForm';
 
 setupProvisioningMswServer();
 
-jest.mock('@grafana/runtime', () => ({
-  ...jest.requireActual('@grafana/runtime'),
-  reportInteraction: jest.fn(),
-}));
+jest.mock('@grafana/runtime', () => {
+  const actual = jest.requireActual('@grafana/runtime');
+  return {
+    ...actual,
+    // Read the singleton at call time: each render swaps it, and FormPrompt has to
+    // block the same history the router navigates.
+    get locationService() {
+      return actual.locationService;
+    },
+    reportInteraction: jest.fn(),
+  };
+});
 
 const gitlabConnection: Connection = {
   metadata: { name: 'gitlab-conn' },
@@ -190,5 +208,130 @@ describe('ConfigForm', () => {
     await user.click(saveButton);
 
     await waitFor(() => expect(bodies.put).toBeDefined());
+  });
+
+  describe('delete', () => {
+    it('redirects without the unsaved changes prompt when the form has edits', async () => {
+      let deletedName: string | undefined;
+      server.use(
+        http.delete(`${BASE}/repositories/:name`, ({ params }) => {
+          deletedName = params.name as string;
+          return HttpResponse.json({});
+        })
+      );
+      const publishSpy = jest.spyOn(appEvents, 'publish');
+      const { user } = setup(buildRepository(false));
+
+      // Deleting discards the form, so pending edits must not block the redirect.
+      const titleInput = await screen.findByRole('textbox', { name: /Title/ });
+      await user.clear(titleInput);
+      await user.type(titleInput, 'Renamed');
+
+      await user.click(screen.getByRole('button', { name: /Delete/ }));
+      await user.click(screen.getByRole('menuitem', { name: /remove resources/i }));
+
+      const confirmEvent = publishSpy.mock.calls
+        .map(([event]) => event)
+        .find((event): event is ShowConfirmModalEvent => event instanceof ShowConfirmModalEvent);
+      await act(async () => {
+        await confirmEvent?.payload.onConfirm?.();
+      });
+
+      await waitFor(() => expect(deletedName).toBe('repo-1'));
+      expect(screen.queryByText('Leave page?')).not.toBeInTheDocument();
+      await waitFor(() => expect(locationService.getHistory().location.pathname).toBe(PROVISIONING_URL));
+    });
+  });
+
+  describe('externally managed repositories (read-only)', () => {
+    const managedRepository = (annotations: Record<string, string>): Repository => ({
+      ...buildRepository(false),
+      metadata: { name: 'repo-1', annotations },
+    });
+
+    const terraformRepository = () =>
+      managedRepository({ [AnnoKeyManagerKind]: ManagerKind.Terraform, [AnnoKeyManagerIdentity]: 'terraform' });
+
+    // buildRepository is already sync-disabled, so this is the leftover of a cleared
+    // bootstrap_path; the running variant overrides it.
+    const bootstrapRepository = (isRunning = false): Repository => {
+      const repo = managedRepository({
+        [AnnoKeyManagerKind]: ManagerKind.FileProvisioning,
+        [AnnoKeyManagerIdentity]: 'bootstrap',
+      });
+      return { ...repo, spec: { ...repo.spec!, sync: { ...repo.spec!.sync, enabled: isRunning } } };
+    };
+
+    it('shows a read-only banner', async () => {
+      setup(terraformRepository());
+
+      expect(await screen.findByText(/managed externally/i)).toBeInTheDocument();
+    });
+
+    // Save is also disabled while the connection list is in flight, so settle first to prove it is
+    // the read-only gate holding it rather than a transient loading state.
+    it('keeps Save disabled after the form has settled', async () => {
+      setup(terraformRepository());
+      await screen.findByText(/managed externally/i);
+
+      const saveButton = await screen.findByRole('button', { name: /Save/ });
+      await waitFor(() => expect(saveButton).toBeDisabled());
+    });
+
+    // defaults.ini tells the operator that clearing bootstrap_path keeps the repository "for
+    // you to remove", and the admin UI is the only place most of them will look.
+    it('keeps Delete available on a bootstrap repository whose path was cleared', async () => {
+      setup(bootstrapRepository());
+
+      expect(await screen.findByRole('button', { name: /Delete/ })).toBeInTheDocument();
+      expect(screen.getByText(/managed externally/i)).toBeInTheDocument();
+    });
+
+    it('does not render Delete while the bootstrap repository is still configured', async () => {
+      setup(bootstrapRepository(true));
+
+      expect(await screen.findByText(/managed externally/i)).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /Delete/ })).not.toBeInTheDocument();
+    });
+
+    it('does not render the Delete button', async () => {
+      setup(terraformRepository());
+      await screen.findByText(/managed externally/i);
+
+      expect(screen.queryByRole('button', { name: /Delete/ })).not.toBeInTheDocument();
+    });
+
+    it('stays editable for an unmanaged repository', async () => {
+      setup(buildRepository(false));
+
+      const saveButton = await screen.findByRole('button', { name: /Save/ });
+      await waitFor(() => expect(saveButton).toBeEnabled());
+      expect(screen.queryByText(/managed externally/i)).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /Delete/ })).toBeInTheDocument();
+    });
+
+    it('stays editable when the manager allows edits', async () => {
+      setup(
+        managedRepository({
+          [AnnoKeyManagerKind]: ManagerKind.Terraform,
+          [AnnoKeyManagerIdentity]: 'terraform',
+          [AnnoKeyManagerAllowsEdits]: 'true',
+        })
+      );
+
+      const saveButton = await screen.findByRole('button', { name: /Save/ });
+      await waitFor(() => expect(saveButton).toBeEnabled());
+      expect(screen.queryByText(/managed externally/i)).not.toBeInTheDocument();
+    });
+
+    // Unlike a dashboard, a repository has no edit flow that writes back through its manager:
+    // this form is the only editor, so being provisioned makes it read-only here too.
+    it('is read-only for a repository provisioned by another repository', async () => {
+      setup(managedRepository({ [AnnoKeyManagerKind]: ManagerKind.Repo, [AnnoKeyManagerIdentity]: 'some-repo' }));
+
+      const saveButton = await screen.findByRole('button', { name: /Save/ });
+      await waitFor(() => expect(saveButton).toBeDisabled());
+      expect(screen.getByText(/managed externally/i)).toBeInTheDocument();
+    });
   });
 });

@@ -14,6 +14,7 @@ import (
 	"github.com/prometheus/alertmanager/pkg/labels"
 	"github.com/prometheus/common/model"
 
+	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	"github.com/grafana/grafana/pkg/services/ngalert/api/tooling/definitions"
 	"github.com/grafana/grafana/pkg/services/ngalert/models"
 	"github.com/grafana/grafana/pkg/services/ngalert/notifier/legacy_storage/v1/store"
@@ -90,10 +91,24 @@ func ReceiversToModel(in []*store.ReceiverDB) map[ResourceUID]PostableApiReceive
 		if receiver == nil {
 			continue
 		}
-		m := NewReceiver(receiver.Name, PostableGrafanaReceiverDBsToModel(receiver.GrafanaManagedReceivers), models.ProvenanceNone)
+		m := ReceiverToModel(*receiver)
 		out[m.UID] = m
 	}
 	return out
+}
+
+func ReceiverToModel(receiver store.ReceiverDB) PostableApiReceiver {
+	return NewReceiver(ResolveReceiverUID(receiver.UID, receiver.Name), receiver.Name, PostableGrafanaReceiverDBsToModel(receiver.GrafanaManagedReceivers), models.ProvenanceNone)
+}
+
+// ResolveReceiverUID is the one place a receiver's UID is derived from its name: a legacy row
+// saved before UID persistence existed has none, so it falls back to the deterministic identity
+// it has always resolved to. Mirrors timeIntervalUIDOrFallback.
+func ResolveReceiverUID(persistedUID, name string) ResourceUID {
+	if persistedUID != "" {
+		return ResourceUID(persistedUID)
+	}
+	return ReceiverUID(name)
 }
 
 func PostableGrafanaReceiverDBsToModel(in []*store.PostableGrafanaReceiverDB) []*PostableGrafanaReceiver {
@@ -249,7 +264,16 @@ func InhibitionRulesToModel(in store.ManagedInhibitionRulesDB) map[ResourceUID]I
 }
 
 func InhibitionRuleToModel(in store.InhibitionRuleDB) InhibitionRule {
-	return NewInhibitionRule(in.Name, MatchersToModel(in.SourceMatchers), MatchersToModel(in.TargetMatchers), in.Equal, models.Provenance(in.Provenance))
+	ir := NewInhibitionRule(in.Name, MatchersToModel(in.SourceMatchers), MatchersToModel(in.TargetMatchers), in.Equal, models.Provenance(in.Provenance))
+	// Rules stored before the manager fields existed only carry a provenance, from which
+	// NewInhibitionRule derives the manager.
+	if in.ManagerKind != "" {
+		ir.Manager = utils.ManagerProperties{
+			Kind:     utils.ParseManagerKindString(in.ManagerKind),
+			Identity: in.ManagerIdentity,
+		}
+	}
+	return ir
 }
 
 func MatchersToModel(in common.Matchers) []Matcher {
@@ -279,6 +303,7 @@ func ExtraConfigToModel(in store.ExtraConfigurationDB) ExtraConfiguration {
 		Identifier:         in.Identifier,
 		TemplateFiles:      maps.Clone(in.TemplateFiles),
 		AlertmanagerConfig: in.AlertmanagerConfig,
+		ManagedBy:          in.ManagedBy,
 	}
 }
 
@@ -344,6 +369,7 @@ func PostableApiReceiverToDB(in *PostableApiReceiver) *store.ReceiverDB {
 		return nil
 	}
 	return &store.ReceiverDB{
+		UID:                     string(in.UID),
 		Name:                    in.Name,
 		GrafanaManagedReceivers: PostableGrafanaReceiversToDB(in.GrafanaManagedReceivers),
 	}
@@ -469,13 +495,20 @@ func InhibitionRuleToDB(in InhibitionRule) (*store.InhibitionRuleDB, error) {
 	if err != nil {
 		errs = append(errs, fmt.Errorf("invalid target matchers: %w", err))
 	}
-	return &store.InhibitionRuleDB{
+	out := &store.InhibitionRuleDB{
 		Name:           string(in.UID),
 		SourceMatchers: sourceMatchers,
 		TargetMatchers: targetMatchers,
 		Equal:          slices.Clone(in.Equal),
-		Provenance:     string(in.Provenance),
-	}, errors.Join(errs...)
+		Provenance:     string(in.Provenance()),
+	}
+	// Only store the manager when the provenance cannot express it, so that rules managed through
+	// provenance alone keep their existing stored form.
+	if in.Manager.Kind != utils.ManagerKindUnknown && in.Manager != models.ProvenanceToManagerProperties(in.Provenance()) {
+		out.ManagerKind = string(in.Manager.Kind)
+		out.ManagerIdentity = in.Manager.Identity
+	}
+	return out, errors.Join(errs...)
 }
 
 func MatchersToDB(in []Matcher) (common.Matchers, error) {
@@ -536,6 +569,7 @@ func ExtraConfigToDB(in ExtraConfiguration) store.ExtraConfigurationDB {
 		Identifier:         in.Identifier,
 		TemplateFiles:      maps.Clone(in.TemplateFiles),
 		AlertmanagerConfig: in.AlertmanagerConfig,
+		ManagedBy:          in.ManagedBy,
 	}
 }
 
@@ -559,7 +593,7 @@ func PostableMimirReceiverToPostableGrafanaReceiver(r compat.Receiver) (*Postabl
 		}
 		integrations = append(integrations, integration)
 	}
-	return new(NewReceiver(r.Name, integrations, models.ProvenanceNone)), nil
+	return new(NewReceiver(ReceiverUID(r.Name), r.Name, integrations, models.ProvenanceNone)), nil
 }
 
 // MimirIntegrationConfigToPostableGrafanaReceiver converts a Mimir integration configuration to a PostableGrafanaReceiver. All settings are unencrypted. Needs to be encrypted later.

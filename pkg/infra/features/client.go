@@ -11,6 +11,8 @@ import (
 
 const (
 	// FeaturesProviderAudience is the default audience for Feature Flag service
+	//
+	// Deprecated: MTFF (features.grafana.app) will be removed. Use an OFREP provider instead.
 	FeaturesProviderAudience = "features.grafana.app"
 
 	// ClientUserAgentPrefix marks a User-Agent as having been set by this
@@ -45,6 +47,8 @@ type HTTPClientOptions struct {
 // The namespace specifies the identity scope for token exchange (e.g., "stack-123").
 // Use "*" for multi-tenant services that operate across multiple namespaces.
 // Note: This controls authentication scope, not which features can be evaluated.
+//
+// Deprecated: MTFF (features.grafana.app) will be removed, and token exchange with it.
 type TokenExchangeConfig struct {
 	TokenExchanger authlib.TokenExchanger
 	Namespace      string   // Identity scope for token exchange
@@ -129,6 +133,8 @@ func createTokenExchangeMiddleware(config TokenExchangeConfig) sdkhttpclient.Mid
 
 // CreateAuthenticatedHTTPClient creates an HTTP client with token exchange authentication.
 // Use this client to connect to Feature Flag service
+//
+// Deprecated: MTFF (features.grafana.app) will be removed, and token exchange with it.
 func CreateAuthenticatedHTTPClient(
 	authConfig TokenExchangeConfig,
 	opts HTTPClientOptions,

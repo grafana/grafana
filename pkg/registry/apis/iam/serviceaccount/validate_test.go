@@ -1,13 +1,13 @@
 package serviceaccount
 
 import (
-	"context"
 	"strings"
 	"testing"
 
-	"github.com/stretchr/testify/require"
-
 	"github.com/grafana/authlib/types"
+	"github.com/stretchr/testify/require"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+
 	iamv0alpha1 "github.com/grafana/grafana/apps/iam/pkg/apis/iam/v0alpha1"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/services/serviceaccounts"
@@ -31,7 +31,7 @@ func TestValidateOnCreate(t *testing.T) {
 			},
 			requester: &identity.StaticRequester{
 				Type:    types.TypeUser,
-				OrgRole: identity.RoleAdmin,
+				OrgRole: types.RoleAdmin,
 			},
 			expectError: false,
 		},
@@ -45,7 +45,7 @@ func TestValidateOnCreate(t *testing.T) {
 			},
 			requester: &identity.StaticRequester{
 				Type:    types.TypeUser,
-				OrgRole: identity.RoleAdmin,
+				OrgRole: types.RoleAdmin,
 			},
 			expectError:   true,
 			errorContains: "service account must have a title",
@@ -60,7 +60,7 @@ func TestValidateOnCreate(t *testing.T) {
 			},
 			requester: &identity.StaticRequester{
 				Type:    types.TypeUser,
-				OrgRole: identity.RoleAdmin,
+				OrgRole: types.RoleAdmin,
 			},
 			expectError:   true,
 			errorContains: "invalid role",
@@ -75,7 +75,7 @@ func TestValidateOnCreate(t *testing.T) {
 			},
 			requester: &identity.StaticRequester{
 				Type:    types.TypeUser,
-				OrgRole: identity.RoleAdmin,
+				OrgRole: types.RoleAdmin,
 			},
 			expectError:   true,
 			errorContains: "protected prefix",
@@ -90,7 +90,7 @@ func TestValidateOnCreate(t *testing.T) {
 			},
 			requester: &identity.StaticRequester{
 				Type:    types.TypeUser,
-				OrgRole: identity.RoleAdmin,
+				OrgRole: types.RoleAdmin,
 			},
 			expectError:   true,
 			errorContains: "protected prefix",
@@ -105,7 +105,7 @@ func TestValidateOnCreate(t *testing.T) {
 			},
 			requester: &identity.StaticRequester{
 				Type:    types.TypeUser,
-				OrgRole: identity.RoleViewer,
+				OrgRole: types.RoleViewer,
 			},
 			expectError:   true,
 			errorContains: "cannot assign a role higher than user's role",
@@ -121,7 +121,7 @@ func TestValidateOnCreate(t *testing.T) {
 			},
 			requester: &identity.StaticRequester{
 				Type:    types.TypeAccessPolicy,
-				OrgRole: identity.RoleAdmin,
+				OrgRole: types.RoleAdmin,
 			},
 			expectError: false,
 		},
@@ -136,7 +136,7 @@ func TestValidateOnCreate(t *testing.T) {
 			},
 			requester: &identity.StaticRequester{
 				Type:    types.TypeAccessPolicy,
-				OrgRole: identity.RoleAdmin,
+				OrgRole: types.RoleAdmin,
 			},
 			expectError:   true,
 			errorContains: "title of external service accounts must start with " + serviceaccounts.ExtSvcPrefix,
@@ -152,7 +152,7 @@ func TestValidateOnCreate(t *testing.T) {
 			},
 			requester: &identity.StaticRequester{
 				Type:    types.TypeAccessPolicy,
-				OrgRole: identity.RoleAdmin,
+				OrgRole: types.RoleAdmin,
 			},
 			expectError:   true,
 			errorContains: "title of external service accounts must end with test",
@@ -168,7 +168,7 @@ func TestValidateOnCreate(t *testing.T) {
 			},
 			requester: &identity.StaticRequester{
 				Type:    types.TypeUser,
-				OrgRole: identity.RoleAdmin,
+				OrgRole: types.RoleAdmin,
 			},
 			expectError:   true,
 			errorContains: "only service identities can create external service accounts",
@@ -184,17 +184,64 @@ func TestValidateOnCreate(t *testing.T) {
 			},
 			requester: &identity.StaticRequester{
 				Type:    types.TypeAccessPolicy,
-				OrgRole: identity.RoleAdmin,
+				OrgRole: types.RoleAdmin,
 			},
 			expectError:   true,
 			errorContains: "external service accounts must have role None",
+		},
+		{
+			name: "numeric name is rejected",
+			serviceAccount: &iamv0alpha1.ServiceAccount{
+				ObjectMeta: metav1.ObjectMeta{Name: "1"},
+				Spec: iamv0alpha1.ServiceAccountSpec{
+					Title: "Chosen UID",
+					Role:  iamv0alpha1.ServiceAccountOrgRoleViewer,
+				},
+			},
+			requester: &identity.StaticRequester{
+				Type:    types.TypeUser,
+				OrgRole: types.RoleAdmin,
+			},
+			expectError:   true,
+			errorContains: "name must not be a number",
+		},
+		{
+			name: "numeric name with leading zeros is rejected",
+			serviceAccount: &iamv0alpha1.ServiceAccount{
+				ObjectMeta: metav1.ObjectMeta{Name: "01"},
+				Spec: iamv0alpha1.ServiceAccountSpec{
+					Title: "Chosen UID",
+					Role:  iamv0alpha1.ServiceAccountOrgRoleViewer,
+				},
+			},
+			requester: &identity.StaticRequester{
+				Type:    types.TypeUser,
+				OrgRole: types.RoleAdmin,
+			},
+			expectError:   true,
+			errorContains: "name must not be a number",
+		},
+		{
+			name: "name that only contains a digit among other characters is allowed",
+			serviceAccount: &iamv0alpha1.ServiceAccount{
+				ObjectMeta: metav1.ObjectMeta{Name: "sa-1"},
+				Spec: iamv0alpha1.ServiceAccountSpec{
+					Title: "Chosen UID",
+					Role:  iamv0alpha1.ServiceAccountOrgRoleViewer,
+				},
+			},
+			requester: &identity.StaticRequester{
+				Type:    types.TypeUser,
+				OrgRole: types.RoleAdmin,
+			},
+			expectError: false,
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			ctx := identity.WithRequester(
-				context.Background(),
+				t.Context(),
 				tt.requester,
 			)
 
@@ -237,7 +284,7 @@ func TestValidateOnUpdate(t *testing.T) {
 			updated: sa("Renamed Service Account", iamv0alpha1.ServiceAccountOrgRoleEditor, ""),
 			requester: &identity.StaticRequester{
 				Type:    types.TypeUser,
-				OrgRole: identity.RoleAdmin,
+				OrgRole: types.RoleAdmin,
 			},
 			expectError: false,
 		},
@@ -247,7 +294,7 @@ func TestValidateOnUpdate(t *testing.T) {
 			updated: sa("", iamv0alpha1.ServiceAccountOrgRoleViewer, ""),
 			requester: &identity.StaticRequester{
 				Type:    types.TypeUser,
-				OrgRole: identity.RoleAdmin,
+				OrgRole: types.RoleAdmin,
 			},
 			expectError:   true,
 			errorContains: "service account must have a title",
@@ -258,7 +305,7 @@ func TestValidateOnUpdate(t *testing.T) {
 			updated: sa("Test Service Account", "InvalidRole", ""),
 			requester: &identity.StaticRequester{
 				Type:    types.TypeUser,
-				OrgRole: identity.RoleAdmin,
+				OrgRole: types.RoleAdmin,
 			},
 			expectError:   true,
 			errorContains: "invalid role",
@@ -269,7 +316,7 @@ func TestValidateOnUpdate(t *testing.T) {
 			updated: sa(strings.TrimSuffix(serviceaccounts.ExtSvcPrefix, "-")+"test", iamv0alpha1.ServiceAccountOrgRoleViewer, ""),
 			requester: &identity.StaticRequester{
 				Type:    types.TypeUser,
-				OrgRole: identity.RoleAdmin,
+				OrgRole: types.RoleAdmin,
 			},
 			expectError:   true,
 			errorContains: "protected prefix",
@@ -280,7 +327,7 @@ func TestValidateOnUpdate(t *testing.T) {
 			updated: sa("ExtSvc-test", iamv0alpha1.ServiceAccountOrgRoleViewer, ""),
 			requester: &identity.StaticRequester{
 				Type:    types.TypeUser,
-				OrgRole: identity.RoleAdmin,
+				OrgRole: types.RoleAdmin,
 			},
 			expectError:   true,
 			errorContains: "protected prefix",
@@ -291,7 +338,7 @@ func TestValidateOnUpdate(t *testing.T) {
 			updated: sa("Test Service Account", iamv0alpha1.ServiceAccountOrgRoleAdmin, ""),
 			requester: &identity.StaticRequester{
 				Type:    types.TypeUser,
-				OrgRole: identity.RoleEditor,
+				OrgRole: types.RoleEditor,
 			},
 			expectError:   true,
 			errorContains: "cannot assign a role higher than user's role",
@@ -302,7 +349,7 @@ func TestValidateOnUpdate(t *testing.T) {
 			updated: sa("Renamed Service Account", iamv0alpha1.ServiceAccountOrgRoleAdmin, ""),
 			requester: &identity.StaticRequester{
 				Type:    types.TypeUser,
-				OrgRole: identity.RoleEditor,
+				OrgRole: types.RoleEditor,
 			},
 			expectError: false,
 		},
@@ -312,7 +359,7 @@ func TestValidateOnUpdate(t *testing.T) {
 			updated: sa(serviceaccounts.ExtSvcPrefix+"test", iamv0alpha1.ServiceAccountOrgRoleNone, "test"),
 			requester: &identity.StaticRequester{
 				Type:    types.TypeAccessPolicy,
-				OrgRole: identity.RoleAdmin,
+				OrgRole: types.RoleAdmin,
 			},
 			expectError:   true,
 			errorContains: "plugin of a service account cannot be changed",
@@ -323,7 +370,7 @@ func TestValidateOnUpdate(t *testing.T) {
 			updated: sa("Test Service Account", iamv0alpha1.ServiceAccountOrgRoleViewer, ""),
 			requester: &identity.StaticRequester{
 				Type:    types.TypeAccessPolicy,
-				OrgRole: identity.RoleAdmin,
+				OrgRole: types.RoleAdmin,
 			},
 			expectError:   true,
 			errorContains: "plugin of a service account cannot be changed",
@@ -334,7 +381,7 @@ func TestValidateOnUpdate(t *testing.T) {
 			updated: sa(serviceaccounts.ExtSvcPrefix+"test", iamv0alpha1.ServiceAccountOrgRoleNone, "test"),
 			requester: &identity.StaticRequester{
 				Type:    types.TypeAccessPolicy,
-				OrgRole: identity.RoleAdmin,
+				OrgRole: types.RoleAdmin,
 			},
 			expectError: false,
 		},
@@ -344,7 +391,7 @@ func TestValidateOnUpdate(t *testing.T) {
 			updated: sa(serviceaccounts.ExtSvcPrefix+"test", iamv0alpha1.ServiceAccountOrgRoleNone, ""),
 			requester: &identity.StaticRequester{
 				Type:    types.TypeAccessPolicy,
-				OrgRole: identity.RoleAdmin,
+				OrgRole: types.RoleAdmin,
 			},
 			expectError: false,
 		},
@@ -354,7 +401,7 @@ func TestValidateOnUpdate(t *testing.T) {
 			updated: sa("invalid-prefix-test", iamv0alpha1.ServiceAccountOrgRoleNone, "test"),
 			requester: &identity.StaticRequester{
 				Type:    types.TypeAccessPolicy,
-				OrgRole: identity.RoleAdmin,
+				OrgRole: types.RoleAdmin,
 			},
 			expectError:   true,
 			errorContains: "title of an external service account cannot be changed",
@@ -365,7 +412,7 @@ func TestValidateOnUpdate(t *testing.T) {
 			updated: sa(serviceaccounts.ExtSvcPrefix+"wrong-suffix", iamv0alpha1.ServiceAccountOrgRoleNone, "test"),
 			requester: &identity.StaticRequester{
 				Type:    types.TypeAccessPolicy,
-				OrgRole: identity.RoleAdmin,
+				OrgRole: types.RoleAdmin,
 			},
 			expectError:   true,
 			errorContains: "title of an external service account cannot be changed",
@@ -376,7 +423,7 @@ func TestValidateOnUpdate(t *testing.T) {
 			updated: sa(serviceaccounts.ExtSvcPrefix+"test", iamv0alpha1.ServiceAccountOrgRoleNone, "test"),
 			requester: &identity.StaticRequester{
 				Type:    types.TypeUser,
-				OrgRole: identity.RoleAdmin,
+				OrgRole: types.RoleAdmin,
 			},
 			expectError:   true,
 			errorContains: "only service identities can update external service accounts",
@@ -387,7 +434,7 @@ func TestValidateOnUpdate(t *testing.T) {
 			updated: sa(serviceaccounts.ExtSvcPrefix+"test", iamv0alpha1.ServiceAccountOrgRoleViewer, "test"),
 			requester: &identity.StaticRequester{
 				Type:    types.TypeAccessPolicy,
-				OrgRole: identity.RoleAdmin,
+				OrgRole: types.RoleAdmin,
 			},
 			expectError:   true,
 			errorContains: "external service accounts must have role None",
@@ -397,7 +444,7 @@ func TestValidateOnUpdate(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			ctx := identity.WithRequester(
-				context.Background(),
+				t.Context(),
 				tt.requester,
 			)
 
@@ -423,7 +470,7 @@ func TestValidateOnUpdate_NoRequester(t *testing.T) {
 		},
 	}
 
-	err := ValidateOnUpdate(context.Background(), serviceAccount, serviceAccount)
+	err := ValidateOnUpdate(t.Context(), serviceAccount, serviceAccount)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "no identity found")
 }
@@ -436,7 +483,7 @@ func TestValidateOnCreate_NoRequester(t *testing.T) {
 		},
 	}
 
-	err := ValidateOnCreate(context.Background(), serviceAccount)
+	err := ValidateOnCreate(t.Context(), serviceAccount)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "no identity found")
 }

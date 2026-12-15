@@ -1,5 +1,5 @@
 import { css, cx } from '@emotion/css';
-import { Fragment, useId, useState } from 'react';
+import { useId, useState } from 'react';
 import { usePrevious } from 'react-use';
 
 import {
@@ -13,7 +13,7 @@ import {
   type GrafanaTheme2,
 } from '@grafana/data';
 import { Trans, t } from '@grafana/i18n';
-import { Button, Field, IconButton, Select, useStyles2 } from '@grafana/ui';
+import { Box, Button, Field, IconButton, Select, useStyles2 } from '@grafana/ui';
 import { FieldNamePicker } from '@grafana/ui/internal';
 import { LayerName } from 'app/core/components/Layers/LayerName';
 
@@ -132,8 +132,8 @@ export const SeriesEditor = ({
       )}
 
       {selectedIdx >= 0 && series != null && (
-        <Fragment key={formKey}>
-          <Field label={t('xychart.series-editor.label-frame', 'Frame')}>
+        <Box key={formKey} display="flex" direction="column" gap={2} marginBottom={2}>
+          <Field label={t('xychart.series-editor.label-frame', 'Frame')} noMargin>
             <Select
               inputId={frameInputId}
               placeholder={
@@ -163,7 +163,7 @@ export const SeriesEditor = ({
               }}
             />
           </Field>
-          <Field label={t('xychart.series-editor.label-x-field', 'X field')}>
+          <Field label={t('xychart.series-editor.label-x-field', 'X field')} noMargin>
             <FieldNamePicker
               id={xFieldInputId}
               value={series.x?.matcher.options as string}
@@ -201,7 +201,7 @@ export const SeriesEditor = ({
               }}
             />
           </Field>
-          <Field label={t('xychart.series-editor.label-y-field', 'Y field')}>
+          <Field label={t('xychart.series-editor.label-y-field', 'Y field')} noMargin>
             <FieldNamePicker
               id={yFieldInputId}
               value={series.y?.matcher?.options as string}
@@ -240,7 +240,7 @@ export const SeriesEditor = ({
               }}
             />
           </Field>
-          <Field label={t('xychart.series-editor.label-size-field', 'Size field')}>
+          <Field label={t('xychart.series-editor.label-size-field', 'Size field')} noMargin>
             <FieldNamePicker
               id={sizeFieldInputId}
               value={series.size?.matcher?.options as string}
@@ -277,7 +277,7 @@ export const SeriesEditor = ({
               }}
             />
           </Field>
-          <Field label={t('xychart.series-editor.label-color-field', 'Color field')}>
+          <Field label={t('xychart.series-editor.label-color-field', 'Color field')} noMargin>
             <FieldNamePicker
               id={colorFieldInputId}
               value={series.color?.matcher?.options as string}
@@ -314,7 +314,7 @@ export const SeriesEditor = ({
               }}
             />
           </Field>
-        </Fragment>
+        </Box>
       )}
     </>
   );
