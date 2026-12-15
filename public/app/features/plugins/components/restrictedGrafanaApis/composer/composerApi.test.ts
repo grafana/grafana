@@ -136,7 +136,7 @@ describe('presentation', () => {
 
   it('closes the sidebar opened for Composer when the user toggles Composer off', async () => {
     const scene = mountDashboard();
-    requestComposerEnter(DASHBOARD, { float: true });
+    requestComposerEnter(DASHBOARD, { float: true, opensSidebar: true });
     await composerApi.enter(DASHBOARD);
     expect(sidebarPresentation()).toBe('floating');
 
@@ -145,6 +145,20 @@ describe('presentation', () => {
 
     expect(scene.state.mode).toBe('view');
     expect(publish).toHaveBeenCalledWith(expect.any(CloseExtensionSidebarEvent));
+  });
+
+  it('leaves the sidebar open on toolbar exit if Composer showed in one already open', async () => {
+    const scene = mountDashboard();
+    requestComposerEnter(DASHBOARD, { float: true });
+    await composerApi.enter(DASHBOARD);
+    expect(sidebarPresentation()).toBe('floating');
+
+    const publish = jest.spyOn(appEvents, 'publish');
+    scene.leaveComposer();
+
+    expect(scene.state.mode).toBe('view');
+    expect(sidebarPresentation()).toBe('docked');
+    expect(publish).not.toHaveBeenCalledWith(expect.any(CloseExtensionSidebarEvent));
   });
 
   it.each(['docked', 'floating'] as const)('leaves an already open %s sidebar open on toolbar exit', async (layout) => {
@@ -165,7 +179,7 @@ describe('presentation', () => {
   it('leaves the sidebar open on toolbar exit if the user docked it during Composer', async () => {
     const scene = mountDashboard();
     const publish = jest.spyOn(appEvents, 'publish');
-    requestComposerEnter(DASHBOARD, { float: true });
+    requestComposerEnter(DASHBOARD, { float: true, opensSidebar: true });
     await composerApi.enter(DASHBOARD);
     setExtensionSidebarPresentation('docked');
 

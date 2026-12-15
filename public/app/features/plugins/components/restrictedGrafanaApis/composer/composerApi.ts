@@ -16,6 +16,7 @@ import {
 import { canEnterComposer } from 'app/features/dashboard-scene/composer/composerAccess';
 import {
   addComposerEnterRequestListener,
+  didComposerEnterRequestOpenSidebar,
   settleComposerEnterRequest,
 } from 'app/features/dashboard-scene/composer/composerEntryRequests';
 import {
@@ -66,8 +67,10 @@ export const composerApi: ComposerAPI = {
       settleComposerEnterRequest(uid);
       throw error;
     }
-    // Only a request that opened the sidebar sets the override. An already open sidebar can float without it.
-    const openedForComposer = presentation === 'floating' && isExtensionSidebarFloatingOverridden();
+    // Only a request that floated the sidebar sets the override. An already open sidebar can float without it.
+    const floatedForComposer = presentation === 'floating' && isExtensionSidebarFloatingOverridden();
+    // A sidebar another extension had open stays open after Composer, with Assistant in it.
+    const openedForComposer = floatedForComposer && didComposerEnterRequestOpenSidebar(uid);
     if (presentation === 'floating') {
       const { signal } = session;
       const stopOnClose = onExtensionSidebarClosed(() => session.exit('sidebar_closed'));
@@ -85,7 +88,7 @@ export const composerApi: ComposerAPI = {
       );
     }
     // The session takes the request's override over, so a sidebar the picker floated never docks in between.
-    settleComposerEnterRequest(uid, { keepFloating: openedForComposer });
+    settleComposerEnterRequest(uid, { keepFloating: floatedForComposer });
     return session;
   },
 };

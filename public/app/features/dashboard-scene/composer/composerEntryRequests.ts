@@ -62,9 +62,10 @@ let outstanding: { target: ComposerTarget; timer: ReturnType<typeof setTimeout> 
  * A request that floats the extension sidebar until Composer takes over, so a sidebar the picker opens never
  * paints docked first. A session that starts floating keeps the override on; a failure, expiry or teardown
  * turns it off, so the user is never left with an empty floating box. If the user docks the sidebar while it
- * waits, the override is off and the entry still goes ahead, docked.
+ * waits, the override is off and the entry still goes ahead, docked. `opensSidebar` is whether the sidebar was
+ * closed before the request, rather than open with another extension that Assistant then replaced.
  */
-let floated: { target: ComposerTarget } | undefined;
+let floated: { target: ComposerTarget; opensSidebar: boolean } | undefined;
 
 /**
  * Registers a listener for Composer entry requests on the document types in `options.resources`, or on
@@ -107,10 +108,14 @@ export function getSupportedComposerResources(): readonly ComposerResource[] {
 /**
  * Asks Assistant to enter Composer on `target`, if a listener supports its resource; returns whether the
  * request stands (false when nobody supports it, or the listener declined it at once). With `float`, the
- * extension sidebar floats from now until the session takes over or the request ends. With `assistantEdit`, it is
- * for the Assistant's own edit, which Grafana opened in Editing.
+ * extension sidebar floats from now until the session takes over or the request ends; with `opensSidebar` too, the
+ * sidebar was closed and opens for this request. With `assistantEdit`, it is for the Assistant's own edit, which
+ * Grafana opened in Editing.
  */
-export function requestComposerEnter(target: ComposerTarget, { float = false, assistantEdit = false } = {}): boolean {
+export function requestComposerEnter(
+  target: ComposerTarget,
+  { float = false, assistantEdit = false, opensSidebar = false } = {}
+): boolean {
   const request: ComposerEnterRequest = { assistantEdit };
   const listener = [...listeners].find(([, resources]) => resources.has(target.resource))?.[0];
   const hold = !listener && !registered && getSupportedComposerResources().includes(target.resource);
@@ -120,7 +125,7 @@ export function requestComposerEnter(target: ComposerTarget, { float = false, as
   clearPendingComposerEnterRequest();
   outstanding = { target, timer: setTimeout(clearPendingComposerEnterRequest, PENDING_REQUEST_TTL_MS) };
   if (float) {
-    floated = { target };
+    floated = { target, opensSidebar };
     setExtensionSidebarFloatingOverride(true);
   }
   notifyChange();
@@ -178,6 +183,14 @@ export function settleComposerEnterRequest(uid: string, { keepFloating = false }
     dropOutstanding();
     notifyChange();
   }
+}
+
+/**
+ * Whether the request still floating the sidebar for `uid` opened it from closed. False once the request is
+ * settled, and for one that showed Assistant in a sidebar already open with another extension.
+ */
+export function didComposerEnterRequestOpenSidebar(uid: string): boolean {
+  return floated?.target.uid === uid && floated.opensSidebar;
 }
 
 function releaseFloatedSidebar(): void {

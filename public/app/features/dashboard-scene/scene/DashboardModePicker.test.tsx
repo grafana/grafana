@@ -21,6 +21,7 @@ import { ComposerSession } from '../composer/ComposerSession';
 import { canEnterComposer } from '../composer/composerAccess';
 import {
   addComposerEnterRequestListener,
+  didComposerEnterRequestOpenSidebar,
   getPendingComposerEnterTarget,
   PENDING_REQUEST_TTL_MS,
   resetComposerEnterRequestsForTests,
@@ -58,11 +59,15 @@ const ASSISTANT = 'grafana-assistant-app';
 const TITLE = 'Grafana Assistant';
 const FLAGS = { dashboardNewLayouts: true, 'grafana.dashboardPreviewMode': true, 'grafana.dashboardComposer': true };
 
-function sidebarContext(assistant: 'available' | 'missing', docked = false): ExtensionSidebarContextType {
-  const assistantId = getComponentIdFromComponentMeta(ASSISTANT, TITLE);
+/** With `docked` true, Assistant's sidebar is open; with a component id, that component's is. */
+function sidebarContext(
+  assistant: 'available' | 'missing',
+  docked: boolean | string = false
+): ExtensionSidebarContextType {
+  const dockedComponentId = docked === true ? getComponentIdFromComponentMeta(ASSISTANT, TITLE) : docked || undefined;
   return {
-    isOpen: docked,
-    dockedComponentId: docked ? assistantId : undefined,
+    isOpen: dockedComponentId !== undefined,
+    dockedComponentId,
     setDockedComponentId: jest.fn(),
     availableComponents:
       assistant === 'available'
@@ -288,6 +293,23 @@ it('opens a closed Assistant sidebar already floating and hands the request to A
   expect(layoutWhenOpened).toEqual(['floating']);
   expect(assistant).toHaveBeenCalledWith({ resource: 'dashboard', uid: 'picker-test' }, { assistantEdit: false });
   expect(sidebarPresentation()).toBe('floating');
+  expect(didComposerEnterRequestOpenSidebar('picker-test')).toBe(true);
+});
+
+it("floats Assistant in place of another extension's open sidebar, which Composer did not open", async () => {
+  const pathfinderId = getComponentIdFromComponentMeta('grafana-pathfinder-app', 'Interactive learning');
+  jest.mocked(useExtensionSidebarContext).mockReturnValue(sidebarContext('available', pathfinderId));
+  const publish = jest.spyOn(appEvents, 'publish');
+  const { user } = renderPicker();
+
+  await user.click(composerItem()!);
+
+  const opened = publish.mock.calls
+    .map(([event]) => event)
+    .filter((event) => event instanceof OpenExtensionSidebarEvent);
+  expect(opened.map((event) => event.payload)).toEqual([{ pluginId: ASSISTANT, componentTitle: TITLE }]);
+  expect(sidebarPresentation()).toBe('floating');
+  expect(didComposerEnterRequestOpenSidebar('picker-test')).toBe(false);
 });
 
 it('asks a listening Assistant straight away without reopening its docked sidebar', async () => {

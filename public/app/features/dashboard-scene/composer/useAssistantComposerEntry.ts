@@ -36,7 +36,7 @@ export function useAssistantComposerEntry(
         return;
       }
       // The request floats the closed sidebar before it opens, so its first paint is never the docked column.
-      if (requestComposerEnter(target, { float: true, assistantEdit })) {
+      if (requestComposerEnter(target, { float: true, assistantEdit, opensSidebar: dockedComponentId === undefined })) {
         appEvents.publish(new OpenExtensionSidebarEvent({ pluginId: ASSISTANT_APP_ID, componentTitle }));
       }
     },
