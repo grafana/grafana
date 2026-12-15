@@ -134,7 +134,7 @@ func TestSQLService(t *testing.T) {
 		pl, err := s.BuildPipeline(t.Context(), req)
 		require.NoError(t, err)
 
-		rsp, err := s.ExecutePipeline(context.Background(), time.Now(), pl)
+		rsp, err := s.ExecutePipeline(t.Context(), time.Now(), pl)
 		require.NoError(t, err)
 
 		var sqlErr *sql.ErrorWithCategory
