@@ -23,12 +23,20 @@ import {
 const TAB_SELECTOR = '[role="tab"]';
 /** The dashboard controls (time picker, refresh, save, share, variables) stay usable in Composer. */
 const CONTROLS_SELECTOR = `[data-testid="${selectors.pages.Dashboard.Controls}"]`;
+/** The hover actions are portalled into the dashboard container, sometimes over a different panel. */
+const PANEL_ACTIONS_SELECTOR = `[data-testid="${selectors.components.EditActionsPopover.container}"]`;
 /** The dashboard body's scroll container in the sidebar layout, a sibling of the overlay. */
 const BODY_SCROLLER_SELECTOR = `[data-testid="${selectors.components.DashboardSidebarSplitter.bodyContainer}"]`;
 /** The extension sidebar, docked or floating: never part of the document Composer annotates. */
 const EXTENSION_SIDEBAR_SELECTOR = '[data-extension-sidebar]';
-/** What keeps its own cursor in Composer: the dashboard controls, and the pins and anchors on the overlay. */
-const OWN_CURSORS = [CONTROLS_SELECTOR, `${CONTROLS_SELECTOR} *`, '[data-composer-capture-exclude] *'].join(', ');
+/** Dashboard controls, hover actions and Composer's own controls keep their cursors. */
+const OWN_CURSORS = [
+  CONTROLS_SELECTOR,
+  `${CONTROLS_SELECTOR} *`,
+  PANEL_ACTIONS_SELECTOR,
+  `${PANEL_ACTIONS_SELECTOR} *`,
+  '[data-composer-capture-exclude] *',
+].join(', ');
 /** A drawn rectangle smaller than this, in CSS pixels on either side, is ignored. */
 const MIN_REGION_SIZE = 8;
 /** How far from the pointer the pick hint sits. */
@@ -94,9 +102,9 @@ const EMPTY_LAYOUT: Layout = {
  * window in the capture phase before anything underneath sees them, so panel drag, graph drag-to-zoom,
  * menus and links never start. With Select on, a click picks the element under it and a press that moves
  * 8px draws a region, or selects the elements it covers when the pick asks for that; with Screenshot, a drag
- * draws a region and a click does nothing. Tab headers and the dashboard controls stay usable. Above the layer sit the
- * annotation pins and the anchors the plugin portals its editor into. All positions are relative to this
- * layer and re-measured on scroll, resize and layout changes.
+ * draws a region and a click does nothing. Tab headers, panel actions and dashboard controls stay usable.
+ * Above the layer sit the annotation pins and the anchors the plugin portals its editor into. All positions
+ * are relative to this layer and re-measured on scroll, resize and layout changes.
  */
 export function ComposerOverlay({
   session,
@@ -664,7 +672,9 @@ export function ComposerOverlay({
      * The point check covers a target the band does not contain, such as the overlay's own layer.
      */
     const onBody = (event: MouseEvent): event is MouseEvent & { target: Element } =>
-      isOnDocumentBody(event.target) && !isOverControls(event.clientX, event.clientY);
+      isOnDocumentBody(event.target) &&
+      (paused || capturing || !event.target.closest(PANEL_ACTIONS_SELECTOR)) &&
+      !isOverControls(event.clientX, event.clientY);
 
     /** With Select, a variable's control is picked whole, like a panel: its value picker does not open. */
     const variableAt = (target: EventTarget | null): HTMLElement | null => {
@@ -884,7 +894,7 @@ export function ComposerOverlay({
       if (!variable && (!onBody(event) || isUsableTab(event.target))) {
         return;
       }
-      // Legends, links and panel menus never respond to a click while Composer is open.
+      // Keep clicks meant for Composer away from legends and links in the panel.
       event.preventDefault();
       event.stopPropagation();
       if (swallowClickRef.current) {
@@ -964,8 +974,7 @@ export function ComposerOverlay({
     boxFor,
   ]);
 
-  // The cursor says what a press does: a crosshair while Select is on, the arrow otherwise, since nothing in
-  // the document body responds to a click. Set on the container, so the dashboard controls keep theirs.
+  // Show the active tool's cursor on the dashboard content, leaving interactive controls alone.
   useEffect(() => {
     const container = rootRef.current?.parentElement;
     if (!container) {

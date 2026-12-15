@@ -1,12 +1,15 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { render as renderWithProviders } from 'test/test-utils';
 
 import { createTheme } from '@grafana/data';
 import { locationService } from '@grafana/runtime';
-import { CustomVariable, SceneVariableSet, VizPanel, dataLayers, sceneGraph } from '@grafana/scenes';
+import { CustomVariable, SceneVariableSet, VizPanel, VizPanelMenu, dataLayers, sceneGraph } from '@grafana/scenes';
 import { setTestFlags } from '@grafana/test-utils/unstable';
 
 import { type DashboardScene } from '../scene/DashboardScene';
+import { EditActionsLayoutProvider } from '../scene/edit-actions-popover/EditActionsLayoutContext';
+import { PanelActionsWrapper } from '../scene/edit-actions-popover/PanelActionsPopover';
 import { DashboardGridItem } from '../scene/layout-default/DashboardGridItem';
 import { TabItem } from '../scene/layout-tabs/TabItem';
 import { TabsLayoutManager } from '../scene/layout-tabs/TabsLayoutManager';
@@ -46,6 +49,12 @@ if (typeof window.PointerEvent === 'undefined') {
   window.PointerEvent = PointerEventPolyfill as unknown as typeof PointerEvent;
 }
 
+const composerFlags = {
+  dashboardNewLayouts: true,
+  'grafana.dashboardPreviewMode': true,
+  'grafana.dashboardComposer': true,
+};
+
 let deactivate = () => {};
 let panelRoot: HTMLElement | undefined;
 const originalElementsFromPoint = document.elementsFromPoint;
@@ -59,7 +68,7 @@ let bodyRect: typeof contentRect | undefined;
 let sidebarRect = { left: 0, top: 0, width: 0, height: 0 };
 
 beforeEach(() => {
-  setTestFlags({ dashboardNewLayouts: true, 'grafana.dashboardPreviewMode': true, 'grafana.dashboardComposer': true });
+  setTestFlags(composerFlags);
   locationService.replace('/d/overlay-test');
   panelRect = { left: 100, top: 200, width: 400, height: 300 };
   contentRect = { left: 0, top: 0, width: 1024, height: 768 };
@@ -169,7 +178,7 @@ function makeScrollable(element: HTMLElement, { top = 0, height = 500, contentHe
  * The dashboard body's scroll container beside the overlay, holding the panel, as the sidebar layout
  * renders it: the body scrolls in it while the overlay stays put.
  */
-function mountDashboardBody(): HTMLElement {
+function mountDashboardBody(): HTMLDivElement {
   const body = document.createElement('div');
   body.setAttribute('data-testid', 'data-testid DashboardSidebarSplitter body container');
   const overlayRoot = screen.getByTestId('dashboard-composer-overlay').closest('[data-composer-capture-exclude]');
@@ -1844,6 +1853,29 @@ describe('hover pass-through', () => {
 
     expect(seen.pointermove).toHaveBeenCalledTimes(1);
     expect(document.querySelector('[data-testid="dashboard-composer-overlay"] > div')).toBeInTheDocument();
+  });
+
+  it('opens the menu from the panel hover actions without marking the panel underneath for removal', async () => {
+    setTestFlags({ ...composerFlags, 'grafana.panelActionsPopover': true });
+    const { scene, session, startPick } = setup();
+    const container = mountDashboardBody();
+    const [panel] = scene.state.body.getVizPanels();
+    panel.setState({ menu: new VizPanelMenu({ items: [{ text: 'Inspect' }] }) });
+    const { user } = renderWithProviders(
+      <EditActionsLayoutProvider containerRef={{ current: container }} isDocked={false} isHidden>
+        <PanelActionsWrapper panel={panel}>
+          <div>Latency</div>
+        </PanelActionsWrapper>
+      </EditActionsLayoutProvider>
+    );
+    act(() => session.setTool('remove'));
+    startPick();
+
+    await userEvent.hover(screen.getByText('Latency'));
+    await user.click(await within(container).findByRole('button', { name: 'More actions' }));
+
+    expect(await screen.findByRole('menuitem', { name: 'Inspect' })).toBeInTheDocument();
+    expect(session.getOverlayState().picking).toBe(true);
   });
 
   it('moves the outline to what scrolls under a still pointer', async () => {
