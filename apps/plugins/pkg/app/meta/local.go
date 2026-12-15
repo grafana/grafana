@@ -12,6 +12,12 @@ const (
 	defaultLocalTTL = 1 * time.Hour
 )
 
+// InstalledProvider resolves metadata from the plugins currently installed in this process.
+type InstalledProvider interface {
+	Provider
+	PluginRefs(context.Context) []PluginRef
+}
+
 // LocalProvider retrieves plugin metadata for locally installed plugins.
 // It uses the plugin store to access plugins that have already been loaded.
 type LocalProvider struct {
@@ -38,10 +44,22 @@ func (p *LocalProvider) GetMeta(ctx context.Context, ref PluginRef) (*Result, er
 		return nil, ErrMetaNotFound
 	}
 
+	if ref.Version == "" {
+		ref.Version = plugin.Info.Version
+	}
 	moduleHash := p.moduleHashCalc.ModuleHash(ctx, ref.ID, ref.Version)
 	spec := pluginStorePluginToMeta(plugin, moduleHash)
 	return &Result{
 		Meta: spec,
 		TTL:  defaultLocalTTL,
 	}, nil
+}
+
+func (p *LocalProvider) PluginRefs(ctx context.Context) []PluginRef {
+	installed := p.store.Plugins(ctx)
+	refs := make([]PluginRef, 0, len(installed))
+	for _, plugin := range installed {
+		refs = append(refs, PluginRef{ID: plugin.ID, Version: plugin.Info.Version})
+	}
+	return refs
 }
