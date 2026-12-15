@@ -2,6 +2,7 @@ package libraryelements
 
 import (
 	"encoding/json"
+	"math"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -9,7 +10,54 @@ import (
 
 	dashv0 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v0alpha1"
 	dashv1 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v1"
+	dashv1beta1 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v1beta1"
 )
+
+func TestLibraryPanelQueryRoundTrip(t *testing.T) {
+	targets := []any{map[string]any{
+		"refId":            "A",
+		"resultAssertions": map[string]any{"maxFrames": int64(2), "futureOption": true},
+	}}
+	beta := &dashv1beta1.LibraryPanel{Spec: dashv1beta1.LibraryPanelSpec{
+		Title: "Library", Panel: map[string]any{"type": "timeseries", "targets": targets},
+	}}
+	spec, err := json.Marshal(beta.Spec)
+	require.NoError(t, err)
+	require.Empty(t, dashv1.ValidateLibraryPanelSpec(spec))
+	require.Empty(t, ValidateLibraryPanelStorageFields(beta.Spec))
+
+	alpha, err := LibraryPanelToV0Alpha1(beta)
+	require.NoError(t, err)
+	got, err := LibraryPanelToV1Beta1(alpha)
+	require.NoError(t, err)
+	require.Equal(t, targets, got.Spec.Panel["targets"])
+}
+
+func TestLibraryPanelQueryLimit(t *testing.T) {
+	for _, tc := range []struct {
+		limit any
+		valid bool
+	}{
+		{int64(math.MinInt64), true}, {int64(math.MaxInt64), true}, {float64(42), true}, {"42", true},
+		{1.5, false}, {float64(-9223372036854775809), false}, {float64(1 << 63), false},
+		{"9223372036854775808", false}, {nil, false},
+	} {
+		beta := &dashv1beta1.LibraryPanel{Spec: dashv1beta1.LibraryPanelSpec{
+			Title: "Library", Panel: map[string]any{"type": "text", "targets": []any{
+				map[string]any{"refId": "A", "maxDataPoints": tc.limit},
+			}},
+		}}
+		errs := ValidateLibraryPanelStorageFields(beta.Spec)
+		if tc.valid {
+			require.Empty(t, errs, "limit: %v", tc.limit)
+			_, err := LibraryPanelToV0Alpha1(beta)
+			require.NoError(t, err, "limit: %v", tc.limit)
+		} else {
+			require.Len(t, errs, 1, "limit: %v", tc.limit)
+			require.Equal(t, "spec.panel.targets[0].maxDataPoints", errs[0].Field)
+		}
+	}
+}
 
 func TestCanonicalLibraryPanelSpecRoundTrip(t *testing.T) {
 	const model = `{

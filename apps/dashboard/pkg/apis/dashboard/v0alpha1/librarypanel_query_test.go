@@ -12,8 +12,8 @@ import (
 
 func TestLibraryPanelQueryKeepsAlphaContract(t *testing.T) {
 	for _, input := range []string{
-		`{}`,
-		`{"refId":"A","datasource":"$source","hide":false,"intervalMs":1.5,"extra":{"unset":null}}`,
+		`{"refId":"A","datasource":"$source","intervalMs":1.5,"extra":{"unset":null}}`,
+		`{"refId":"A","datasource":"prom","maxDataPoints":"42"}`,
 		`{"refId":"B","datasource":{"uid":"u","type":"prometheus","apiVersion":"v0alpha1"},"maxDataPoints":23}`,
 		`{"refId":"A","hide":"not a boolean"}`,
 		`{"maxDataPoints":"not a number"}`,
@@ -36,12 +36,26 @@ func TestLibraryPanelQueryKeepsAlphaContract(t *testing.T) {
 	require.Equal(t, data.DataQuery{}.OpenAPIModelName(), LibraryPanelQuery{}.OpenAPIModelName())
 }
 
+func TestLibraryPanelQueryPreservesExplicitAndOmittedFields(t *testing.T) {
+	for _, input := range []string{
+		`{}`,
+		`{"refId":"A","resultAssertions":{"maxFrames":2,"futureOption":true},"timeRange":{"from":"now-5m","extra":42}}`,
+		`{"refId":"B","hide":false,"maxDataPoints":0,"intervalMs":0}`,
+	} {
+		var query LibraryPanelQuery
+		require.NoError(t, json.Unmarshal([]byte(input), &query))
+		got, err := json.Marshal(query)
+		require.NoError(t, err)
+		require.JSONEq(t, input, string(got))
+	}
+}
+
 func TestLibraryPanelQueryCopyPreservesPluginIntegers(t *testing.T) {
 	const n = int64(9007199254740993)
 	var original LibraryPanelQuery
 	require.NoError(t, json.Unmarshal([]byte(`{"refId":"A","maxDataPoints":9007199254740993,"plugin":{"ids":[9007199254740993,-9007199254740993,9223372036854775807,-9223372036854775808]}}`), &original))
 	clone := original.DeepCopy()
-	original.PluginFields.Object["plugin"].(map[string]any)["ids"].([]any)[0] = int64(0)
+	original.Fields.Object["plugin"].(map[string]any)["ids"].([]any)[0] = int64(0)
 	output, err := json.Marshal(clone)
 	require.NoError(t, err)
 	var stored struct {

@@ -3,7 +3,9 @@ package libraryelements
 import (
 	"encoding/json"
 	"maps"
+	"math"
 	"slices"
+	"strconv"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	kjson "k8s.io/apimachinery/pkg/util/json"
@@ -50,9 +52,31 @@ func ValidateLibraryPanelStorageFields(spec dashv1beta1.LibraryPanelSpec) field.
 	targets, _ := spec.Panel["targets"].([]any)
 	for i, target := range targets {
 		query, _ := target.(map[string]any)
-		checkDatasource(query["datasource"], panelPath.Child("targets").Index(i).Child("datasource"))
+		path := panelPath.Child("targets").Index(i)
+		checkDatasource(query["datasource"], path.Child("datasource"))
+		if limit, ok := query["maxDataPoints"]; ok && !validQueryLimit(limit) {
+			errs = append(errs, field.Invalid(path.Child("maxDataPoints"), field.OmitValueType{}, "must be a 64-bit integer"))
+		}
 	}
 	return errs
+}
+
+// Unlike the panel-level option, the SDK query limit is an int64. Legacy
+// queries may also encode the integer as a string.
+func validQueryLimit(value any) bool {
+	switch n := value.(type) {
+	case int64, int:
+		return true
+	case float64:
+		// An overflowing integer can round to either boundary. Exact
+		// MinInt64 arrives as int64, not as a rounded JSON number.
+		return n > math.MinInt64 && n < 1<<63 && n == math.Trunc(n)
+	case string:
+		_, err := strconv.ParseInt(n, 10, 64)
+		return err == nil
+	default:
+		return false
+	}
 }
 
 // Alpha uses typed grid and datasource structs. Accepting other nested fields

@@ -126,7 +126,8 @@ func TestIntegrationLibraryPanelBetaGitSyncMode5(t *testing.T) {
 	const queryID = int64(9007199254740993)
 	targets := []any{map[string]any{
 		"refId": "A", "expr": "up", "queryID": queryID,
-		"pluginOptions": map[string]any{"ids": []any{-queryID, queryID}},
+		"resultAssertions": map[string]any{"maxFrames": int64(2), "futureOption": true},
+		"pluginOptions":    map[string]any{"ids": []any{-queryID, queryID}},
 	}}
 	require.NoError(t, unstructured.SetNestedSlice(saved.Object, targets, "spec", "panel", "targets"))
 	updated, err := json.Marshal(saved.Object)

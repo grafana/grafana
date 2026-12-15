@@ -156,13 +156,17 @@ func TestIntegrationLibraryPanelBetaAcrossStorageModes(t *testing.T) {
 			})
 			t.Run("preserve plugin settings across create and update", func(t *testing.T) {
 				const id = int64(9007199254740993)
+				targets := []any{map[string]any{
+					"refId": "A", "queryIDs": []any{id, -id}, "maxDataPoints": int64(500),
+					"resultAssertions": map[string]any{"maxFrames": int64(2), "futureOption": true},
+				}}
 				in := &unstructured.Unstructured{Object: map[string]any{
 					"apiVersion": dashv1beta1.APIVERSION, "kind": "LibraryPanel",
 					"metadata": map[string]any{"name": "panel-integers"},
 					"spec": map[string]any{"title": "Library", "panel": map[string]any{
 						"type": "text", "options": map[string]any{"counter": id}, "futureCounter": id,
 						"title": "Display", "panelTitle": false, "additionalProperties": []any{id},
-						"targets": []any{map[string]any{"refId": "A", "queryIDs": []any{id, -id}}},
+						"targets": targets,
 					}},
 				}}
 				_, err := beta.Resource.Create(t.Context(), in, metav1.CreateOptions{FieldValidation: metav1.FieldValidationStrict})
@@ -179,7 +183,7 @@ func TestIntegrationLibraryPanelBetaAcrossStorageModes(t *testing.T) {
 					require.Equal(t, false, panel["panelTitle"])
 					require.Equal(t, []any{id}, panel["additionalProperties"])
 					require.Equal(t, map[string]any{"counter": id}, panel["options"])
-					require.Equal(t, []any{map[string]any{"refId": "A", "queryIDs": []any{id, -id}}}, panel["targets"])
+					require.Equal(t, targets, panel["targets"])
 					return got
 				}
 				stored := check(id)
@@ -525,6 +529,8 @@ func TestIntegrationLibraryPanelBetaRejectsInvalidStorageFields(t *testing.T) {
 		{"unknown-grid", `{"title":"Panel","panel":{"type":"text","gridPos":{"unit":"px"}}}`, "spec.panel.gridPos.unit"},
 		{"unknown-datasource", `{"title":"Panel","panel":{"type":"text","datasource":{"uid":"source","extra":"keep"}}}`, "spec.panel.datasource.extra"},
 		{"unknown-target-source", `{"title":"Panel","panel":{"type":"text","targets":[{"refId":"A","datasource":{"uid":"source","extra":"keep"}}]}}`, "spec.panel.targets[0].datasource.extra"},
+		{"fractional-query-limit", `{"title":"Panel","panel":{"type":"text","targets":[{"refId":"A"},{"refId":"B","maxDataPoints":1.5}]}}`, "spec.panel.targets[1].maxDataPoints"},
+		{"overflow-query-limit", `{"title":"Panel","panel":{"type":"text","targets":[{"refId":"A","maxDataPoints":-9223372036854775809}]}}`, "spec.panel.targets[0].maxDataPoints"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var panel unstructured.Unstructured

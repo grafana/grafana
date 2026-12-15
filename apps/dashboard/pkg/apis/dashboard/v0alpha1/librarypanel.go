@@ -88,40 +88,43 @@ func (LibraryPanelSpec) OpenAPIModelName() string {
 	return OpenAPIPrefix + "LibraryPanelSpec"
 }
 
-// LibraryPanelQuery keeps the alpha query contract, but stores plugin-owned
-// fields like dashboard JSON. The SDK query decodes and deep-copies them via float64.
+// LibraryPanelQuery validates known fields with the SDK but stores the original
+// query. Re-encoding the typed SDK value drops unknown nested fields and adds defaults.
 // +k8s:openapi-gen=false
 // +k8s:deepcopy-gen=true
 type LibraryPanelQuery struct {
-	data.CommonQueryProperties `json:",inline"`
-	PluginFields               common.Unstructured `json:"-"`
+	Fields common.Unstructured `json:"-"`
 }
 
 func (LibraryPanelQuery) OpenAPIModelName() string { return data.DataQuery{}.OpenAPIModelName() }
 
 func (q *LibraryPanelQuery) UnmarshalJSON(b []byte) error {
-	var fields common.Unstructured
-	if err := fields.UnmarshalJSON(b); err != nil {
-		return err
-	}
 	var typed data.DataQuery
 	if err := typed.UnmarshalJSON(b); err != nil {
 		return err
 	}
-	var schema data.DataQuery
-	for key := range fields.Object {
-		if _, known := schema.Get(key); known {
-			delete(fields.Object, key)
-		}
+	var fields common.Unstructured
+	if err := fields.UnmarshalJSON(b); err != nil {
+		return err
 	}
-	*q = LibraryPanelQuery{CommonQueryProperties: typed.CommonQueryProperties, PluginFields: fields}
+	// Alpha clients expect an object and an integer even when a legacy
+	// model uses strings. Leave already structured values untouched.
+	if uid, ok := fields.Object["datasource"].(string); ok {
+		ref := map[string]any{"type": ""}
+		if uid != "" {
+			ref["uid"] = uid
+		}
+		fields.Object["datasource"] = ref
+	}
+	if _, ok := fields.Object["maxDataPoints"].(string); ok {
+		fields.Object["maxDataPoints"] = typed.MaxDataPoints
+	}
+	q.Fields = fields
 	return nil
 }
 
 func (q LibraryPanelQuery) MarshalJSON() ([]byte, error) {
-	query := data.NewDataQuery(q.PluginFields.Object)
-	query.CommonQueryProperties = q.CommonQueryProperties
-	return query.MarshalJSON()
+	return q.Fields.MarshalJSON()
 }
 
 // +k8s:deepcopy-gen=true
