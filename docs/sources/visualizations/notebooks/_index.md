@@ -76,9 +76,9 @@ PDF exports retain the rendered visualizations.
 ### Duplicate a notebook
 
 Duplicate a notebook to reuse its blocks, tags, and time settings without changing the original.
-You need permission to create notebooks.
+This requires the permission to create notebooks.
 
-To duplicate a notebook, choose either option:
+To duplicate a notebook, do one of the following:
 
 - On the **Notebooks** page, open **More actions** on the notebook's row and click **Duplicate**.
 - In an open notebook, open **More actions** in the toolbar and click **Duplicate**.
