@@ -10,7 +10,7 @@ import type { DashboardScene } from '../scene/DashboardScene';
 import { type ComposerDocument } from './ComposerDocument';
 import { DashboardComposerDocument } from './DashboardComposerDocument';
 import { canEnterComposer } from './composerAccess';
-import { type Box, clamp01, overlapsDashboardActions } from './composerGeometry';
+import { type Box, clamp01, overlapsDashboardActions, visibleControls } from './composerGeometry';
 import { CAPTURE_TIMEOUT_MS, failed, renderRegionImage } from './regionCapture';
 import {
   type ApplyOutcome,
@@ -64,7 +64,10 @@ interface StoredRegion {
    * stays on the controls.
    */
   fixed: boolean;
-  /** Drawn starting on the controls: seen through the whole overlay, since its top is above the scroller's. */
+  /**
+   * Drawn starting on the controls: seen through the whole overlay and not clipped under the controls, since it
+   * covers them itself.
+   */
   onControls: boolean;
 }
 
@@ -626,13 +629,16 @@ export class ComposerSession<Spec = ComposerDashboardSpec> implements ComposerSe
     const { tabKeys, tabPath, timeRange } = this.document.regionContext();
     const regionId = `region-${generateUUID()}`;
     const scrollerTop = getVisibleBounds(getRegionScroller(root)).top;
+    // The controls sit above the scroller in the sidebar layout, but inside it, sticky, where the page itself
+    // scrolls: there the scroller's top is the viewport's, above the controls.
+    const controlsBottom = Math.max(scrollerTop, visibleControls(root.parentElement)?.bottom ?? -Infinity);
     const fixed = rect.top + rect.height <= scrollerTop;
     const origin = getContentOrigin(getRegionFrame(root, { fixed }));
     this.regions.set(regionId, {
       box: { left: rect.left - origin.left, top: rect.top - origin.top, width: rect.width, height: rect.height },
       tabKeys,
       fixed,
-      onControls: rect.top < scrollerTop,
+      onControls: rect.top < controlsBottom,
     });
 
     // Normalised to the visible part of the dashboard.

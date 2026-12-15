@@ -2242,6 +2242,26 @@ describe('dashboard controls', () => {
     expect(anchor).toHaveStyle({ left: '714px', top: '14px' });
   });
 
+  it('draws a screenshot started on the controls over them when the page itself scrolls', async () => {
+    const { session, startPick, annotate } = setup();
+    // No body scroller beside the overlay: the page scrolls, so the scroller's top is the viewport's.
+    const { save } = mountControls();
+    act(() => session.setTool('screenshot'));
+    const pick = startPick();
+
+    fireEvent.pointerDown(save, { clientX: 100, clientY: 20, button: 0 });
+    fireEvent.pointerMove(save, { clientX: 400, clientY: 300 });
+    fireEvent.pointerUp(save, { clientX: 400, clientY: 300 });
+    // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- the drag above resolves a region
+    const { ref } = (await pick) as { ref: { kind: 'region'; regionId: string } };
+    annotate([item({ id: 'r', ref, point: { x: 1, y: 0 } })]);
+
+    const outline = screen.getByTestId('composer-annotation-outline-r');
+    expect(outline).toHaveStyle({ top: '20px', height: '280px' });
+    expect(outline.style.clipPath).toBe('');
+    expect(screen.getByRole('button', { name: 'Comment 1' })).toBeInTheDocument();
+  });
+
   it('keeps a drag that runs up over the controls a drag, though only a sliver of it shows below them', () => {
     const { session, startPick } = setup();
     mountControls();

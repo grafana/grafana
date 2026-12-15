@@ -11,9 +11,11 @@ import { FLOATING_DRAG_HANDLE_ATTRIBUTE } from 'app/core/components/AppChrome/Ex
 import { type ComposerSession } from './ComposerSession';
 import {
   type Box,
+  CONTROLS_SELECTOR,
   DATA_LAYER_CONTROL_SELECTOR,
   overlapsDashboardActions,
   VARIABLE_CONTROL_SELECTOR,
+  visibleControls,
 } from './composerGeometry';
 import {
   type ComposerAnnotation,
@@ -26,8 +28,6 @@ import {
 } from './types';
 
 const TAB_SELECTOR = '[role="tab"]';
-/** The dashboard controls (time picker, refresh, save, share, variables) stay usable in Composer. */
-const CONTROLS_SELECTOR = `[data-testid="${selectors.pages.Dashboard.Controls}"]`;
 /** The dashboard body's scroll container in the sidebar layout, a sibling of the overlay. */
 const BODY_SCROLLER_SELECTOR = `[data-testid="${selectors.components.DashboardSidebarSplitter.bodyContainer}"]`;
 /** The extension sidebar, docked or floating: never part of the document Composer annotates. */
@@ -1262,35 +1262,6 @@ function pinTail(box: Box, { point, state }: Pick<ComposerAnnotation, 'point' | 
   return {
     left: clamp(box.left + point.x * box.width, 0, Math.max(0, overlay.width - size)),
     top: clamp(box.top + point.y * box.height, size, Math.max(size, overlay.height)),
-  };
-}
-
-/** The `overflow` values that clip what lies outside a box. */
-const CLIPPING_OVERFLOW = new Set(['auto', 'scroll', 'hidden', 'clip']);
-
-/**
- * The part of the dashboard controls that shows. DashboardControlsChrome caps the height of a long variable list
- * and scrolls the controls inside it, so what lies outside the chrome is clipped away, to the app header or the
- * dashboard under it. Where the controls' parent does not clip (an embedded dashboard, panel edit, or a wrapper
- * without a box of its own such as `display: contents`) they show as measured.
- */
-function visibleControls(container: HTMLElement | null | undefined) {
-  const element = container?.querySelector(CONTROLS_SELECTOR);
-  if (!element) {
-    return undefined;
-  }
-  const { top, bottom, left, right } = element.getBoundingClientRect();
-  const parent = element.parentElement;
-  const style = parent ? getComputedStyle(parent) : undefined;
-  const clipsX = Boolean(style && CLIPPING_OVERFLOW.has(style.overflowX));
-  const clipsY = Boolean(style && CLIPPING_OVERFLOW.has(style.overflowY));
-  const bounds = parent && (clipsX || clipsY) ? parent.getBoundingClientRect() : undefined;
-  return {
-    element,
-    top: bounds && clipsY ? Math.max(top, bounds.top) : top,
-    bottom: bounds && clipsY ? Math.min(bottom, bounds.bottom) : bottom,
-    left: bounds && clipsX ? Math.max(left, bounds.left) : left,
-    right: bounds && clipsX ? Math.min(right, bounds.right) : right,
   };
 }
 
