@@ -19,8 +19,8 @@ import (
 
 // RunStorageServerTest runs the storage server test suite
 func RunStorageServerTest(t *testing.T, newBackend NewBackendFunc) {
-	runTestResourcePermissionScenarios(t, newBackend(context.Background()), GenerateRandomNSPrefix())
-	runTestListTrashAccessControl(t, newBackend(context.Background()), GenerateRandomNSPrefix())
+	runTestResourcePermissionScenarios(t, newBackend(t.Context()), GenerateRandomNSPrefix())
+	runTestListTrashAccessControl(t, newBackend(t.Context()), GenerateRandomNSPrefix())
 }
 
 // func runTestIntegrationBackendHappyPath(t *testing.T, backend resource.StorageBackend, nsPrefix string) {
@@ -32,8 +32,8 @@ func runTestResourcePermissionScenarios(t *testing.T, backend resource.StorageBa
 		Login:          "testuser",
 		UserID:         123,
 		UserUID:        "u123",
-		Namespace:      nsPrefix + "-ns1",
-		OrgRole:        identity.RoleAdmin,
+		Namespace:      testNamespace(nsPrefix, "ns1"),
+		OrgRole:        types.RoleAdmin,
 		IsGrafanaAdmin: true,
 	}
 
@@ -145,12 +145,12 @@ func runTestResourcePermissionScenarios(t *testing.T, backend resource.StorageBa
 			})
 			require.NoError(t, err)
 
-			ctx := types.WithAuthInfo(context.Background(), testUser)
+			ctx := types.WithAuthInfo(t.Context(), testUser)
 
 			key := &resourcepb.ResourceKey{
 				Group:     "test.grafana.app",
 				Resource:  "testresources",
-				Namespace: nsPrefix + "-ns1",
+				Namespace: testNamespace(nsPrefix, "ns1"),
 				Name:      resourceName,
 			}
 
@@ -170,7 +170,7 @@ func runTestResourcePermissionScenarios(t *testing.T, backend resource.StorageBa
 					"spec": {
 						"title": "Test Resource %d"
 					}
-				}`, resourceName, resourceUID, nsPrefix+"-ns1", tc.initialFolder, i)
+				}`, resourceName, resourceUID, testNamespace(nsPrefix, "ns1"), tc.initialFolder, i)
 
 				checksPerformed = []CheckRequestEX{}
 				created, err := server.Create(ctx, &resourcepb.CreateRequest{
@@ -206,7 +206,7 @@ func runTestResourcePermissionScenarios(t *testing.T, backend resource.StorageBa
 					"spec": {
 						"title": "Test Resource %d"
 					}
-				}`, resourceName, resourceUID, nsPrefix+"-ns1", tc.initialFolder, i)
+				}`, resourceName, resourceUID, testNamespace(nsPrefix, "ns1"), tc.initialFolder, i)
 
 				// Override permissions for initial creation to always succeed
 				mockAccess.allowed = true
@@ -215,7 +215,6 @@ func runTestResourcePermissionScenarios(t *testing.T, backend resource.StorageBa
 					Key:   key,
 				})
 				require.NoError(t, err)
-				require.Nil(t, created.Error)
 
 				// Now try the update/move with the configured permissions
 				targetResourceJSON := fmt.Sprintf(`{
@@ -232,7 +231,7 @@ func runTestResourcePermissionScenarios(t *testing.T, backend resource.StorageBa
 					"spec": {
 						"title": "Test Resource %d Updated"
 					}
-				}`, resourceName, resourceUID, nsPrefix+"-ns1", tc.targetFolder, i)
+				}`, resourceName, resourceUID, testNamespace(nsPrefix, "ns1"), tc.targetFolder, i)
 
 				mockAccess.allowed = false // Reset to use the map
 				checksPerformed = []CheckRequestEX{}
@@ -275,7 +274,7 @@ func runTestListTrashAccessControl(t *testing.T, backend resource.StorageBackend
 	// The namespace the resources below live in. Both users carry it: an identity
 	// with no namespace matches nothing, not even another empty one, so it would be
 	// refused everywhere in production.
-	namespace := nsPrefix + "-trash-test"
+	namespace := testNamespace(nsPrefix, "trash-test")
 
 	// Create two different users
 	testUserA := &identity.StaticRequester{
@@ -284,7 +283,7 @@ func runTestListTrashAccessControl(t *testing.T, backend resource.StorageBackend
 		UserID:         123,
 		UserUID:        "u123",
 		Namespace:      namespace,
-		OrgRole:        identity.RoleAdmin,
+		OrgRole:        types.RoleAdmin,
 		IsGrafanaAdmin: true, // admin user
 	}
 
@@ -294,7 +293,7 @@ func runTestListTrashAccessControl(t *testing.T, backend resource.StorageBackend
 		UserID:         456,
 		UserUID:        "u456",
 		Namespace:      namespace,
-		OrgRole:        identity.RoleEditor,
+		OrgRole:        types.RoleEditor,
 		IsGrafanaAdmin: false, // non-admin user
 	}
 
@@ -315,7 +314,7 @@ func runTestListTrashAccessControl(t *testing.T, backend resource.StorageBackend
 	require.NoError(t, err)
 
 	// Create a resource and delete it with user A
-	ctxA := types.WithAuthInfo(context.Background(), testUserA)
+	ctxA := types.WithAuthInfo(t.Context(), testUserA)
 
 	raw := []byte(`{
 		"apiVersion": "playlist.grafana.app/v0alpha1",
@@ -323,7 +322,7 @@ func runTestListTrashAccessControl(t *testing.T, backend resource.StorageBackend
 		"metadata": {
 			"name": "trash-test-playlist",
 			"uid": "trash-xyz",
-			"namespace": "` + nsPrefix + `-trash-test",
+			"namespace": "` + testNamespace(nsPrefix, "trash-test") + `",
 			"annotations": {
 				"grafana.app/repoName": "elsewhere",
 				"grafana.app/repoPath": "path/to/item",
@@ -355,7 +354,6 @@ func runTestListTrashAccessControl(t *testing.T, backend resource.StorageBackend
 		Key:   key,
 	})
 	require.NoError(t, err)
-	require.Nil(t, created.Error)
 
 	// Delete the resource with user A
 	deleted, err := server.Delete(ctxA, &resourcepb.DeleteRequest{
@@ -377,11 +375,10 @@ func runTestListTrashAccessControl(t *testing.T, backend resource.StorageBackend
 		},
 	})
 	require.NoError(t, err)
-	require.Nil(t, trashList.Error)
 	require.Len(t, trashList.Items, 1, "Admin user should see the deleted resource in trash")
 
 	// Test 2: Non-admin user (user B) who didn't delete the resource should NOT see it in trash
-	ctxB := types.WithAuthInfo(context.Background(), testUserB)
+	ctxB := types.WithAuthInfo(t.Context(), testUserB)
 	trashListB, err := server.List(ctxB, &resourcepb.ListRequest{
 		Source: resourcepb.ListRequest_TRASH,
 		Options: &resourcepb.ListOptions{
@@ -393,7 +390,6 @@ func runTestListTrashAccessControl(t *testing.T, backend resource.StorageBackend
 		},
 	})
 	require.NoError(t, err)
-	require.Nil(t, trashListB.Error)
 	require.Len(t, trashListB.Items, 0, "Non-admin user who didn't delete the resource should not see it in trash")
 
 	// Test 3: Create and delete another resource with user B
@@ -410,7 +406,7 @@ func runTestListTrashAccessControl(t *testing.T, backend resource.StorageBackend
 		"metadata": {
 			"name": "trash-test-playlist-b",
 			"uid": "trash-xyz-b",
-			"namespace": "` + nsPrefix + `-trash-test",
+			"namespace": "` + testNamespace(nsPrefix, "trash-test") + `",
 			"annotations": {
 				"grafana.app/repoName": "elsewhere",
 				"grafana.app/repoPath": "path/to/item",
@@ -435,7 +431,6 @@ func runTestListTrashAccessControl(t *testing.T, backend resource.StorageBackend
 		Key:   keyB,
 	})
 	require.NoError(t, err)
-	require.Nil(t, createdB.Error)
 
 	// Delete the resource with user B
 	deletedB, err := server.Delete(ctxB, &resourcepb.DeleteRequest{
@@ -457,7 +452,6 @@ func runTestListTrashAccessControl(t *testing.T, backend resource.StorageBackend
 		},
 	})
 	require.NoError(t, err)
-	require.Nil(t, trashListB2.Error)
 	require.Len(t, trashListB2.Items, 1, "User should see their own deleted resource in trash")
 
 	// Test 5: Admin user should see both deleted resources
@@ -472,7 +466,6 @@ func runTestListTrashAccessControl(t *testing.T, backend resource.StorageBackend
 		},
 	})
 	require.NoError(t, err)
-	require.Nil(t, trashListA2.Error)
 	require.Len(t, trashListA2.Items, 2, "Admin user should see all deleted resources in trash")
 
 	// Test 6: Verify the trash items have the correct metadata

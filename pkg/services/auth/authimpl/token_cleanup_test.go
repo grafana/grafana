@@ -1,7 +1,6 @@
 package authimpl
 
 import (
-	"context"
 	"fmt"
 	"testing"
 	"time"
@@ -27,7 +26,7 @@ func TestIntegrationUserAuthTokenCleanup(t *testing.T) {
 
 	insertToken := func(ctx *testContext, token string, prev string, createdAt, rotatedAt int64) {
 		ut := userAuthToken{AuthToken: token, PrevAuthToken: prev, CreatedAt: createdAt, RotatedAt: rotatedAt, UserAgent: "", ClientIp: ""}
-		err := ctx.sqlstore.WithDbSession(context.Background(), func(sess *db.Session) error {
+		err := ctx.sqlstore.WithDbSession(t.Context(), func(sess *db.Session) error {
 			_, err := sess.Insert(&ut)
 			require.Nil(t, err)
 			return nil
@@ -53,7 +52,7 @@ func TestIntegrationUserAuthTokenCleanup(t *testing.T) {
 			insertToken(ctx, fmt.Sprintf("newA%d", i), fmt.Sprintf("newB%d", i), from.Unix(), from.Unix())
 		}
 
-		affected, err := ctx.tokenService.deleteExpiredTokens(context.Background(), 168*time.Hour, 30*24*time.Hour)
+		affected, err := ctx.tokenService.deleteExpiredTokens(t.Context(), 168*time.Hour, 30*24*time.Hour)
 		require.Nil(t, err)
 		require.Equal(t, int64(3), affected)
 	})
@@ -74,7 +73,7 @@ func TestIntegrationUserAuthTokenCleanup(t *testing.T) {
 			insertToken(ctx, fmt.Sprintf("newA%d", i), fmt.Sprintf("newB%d", i), from.Unix(), fromRotate.Unix())
 		}
 
-		affected, err := ctx.tokenService.deleteExpiredTokens(context.Background(), 7*24*time.Hour, 30*24*time.Hour)
+		affected, err := ctx.tokenService.deleteExpiredTokens(t.Context(), 7*24*time.Hour, 30*24*time.Hour)
 		require.Nil(t, err)
 		require.Equal(t, int64(3), affected)
 	})
@@ -90,7 +89,7 @@ func TestIntegrationOrphanedExternalSessionsCleanup(t *testing.T) {
 
 	insertExternalSession := func(ctx *testContext, id int64) {
 		es := &auth.ExternalSession{ID: id, UserAuthID: 1, UserID: 1}
-		err := ctx.sqlstore.WithDbSession(context.Background(), func(sess *db.Session) error {
+		err := ctx.sqlstore.WithDbSession(t.Context(), func(sess *db.Session) error {
 			_, err := sess.Insert(es)
 			require.Nil(t, err)
 			return nil
@@ -100,7 +99,7 @@ func TestIntegrationOrphanedExternalSessionsCleanup(t *testing.T) {
 
 	insertAuthToken := func(ctx *testContext, token string, externalSessionId int64) {
 		ut := userAuthToken{AuthToken: token, PrevAuthToken: fmt.Sprintf("old%s", token), ExternalSessionId: externalSessionId}
-		err := ctx.sqlstore.WithDbSession(context.Background(), func(sess *db.Session) error {
+		err := ctx.sqlstore.WithDbSession(t.Context(), func(sess *db.Session) error {
 			_, err := sess.Insert(&ut)
 			require.Nil(t, err)
 			return nil
@@ -121,12 +120,12 @@ func TestIntegrationOrphanedExternalSessionsCleanup(t *testing.T) {
 		insertAuthToken(ctx, "token2", 2)
 
 		// delete orphaned external sessions
-		err := ctx.tokenService.deleteOrphanedExternalSessions(context.Background())
+		err := ctx.tokenService.deleteOrphanedExternalSessions(t.Context())
 		require.NoError(t, err)
 
 		// verify that only the orphaned external session is deleted
 		var count int64
-		err = ctx.sqlstore.WithDbSession(context.Background(), func(sess *db.Session) error {
+		err = ctx.sqlstore.WithDbSession(t.Context(), func(sess *db.Session) error {
 			count, err = sess.Count(&auth.ExternalSession{})
 			require.Nil(t, err)
 			return nil

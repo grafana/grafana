@@ -1,7 +1,6 @@
 package provisioning
 
 import (
-	"context"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -39,7 +38,7 @@ func TestIntegrationProvisioning_ConflictOnConditionalUpdateOfMissing(t *testing
 
 	// Update a name that was never created. create-on-update on a missing key with a
 	// resourceVersion set must return Conflict.
-	_, err := helper.Repositories.Resource.Update(context.Background(), obj, metav1.UpdateOptions{})
+	_, err := helper.Repositories.Resource.Update(t.Context(), obj, metav1.UpdateOptions{})
 	require.Error(t, err)
 	statusErr := helper.AsStatusError(err)
 	require.Equal(t, metav1.StatusReasonConflict, statusErr.Status().Reason,

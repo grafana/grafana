@@ -15,7 +15,7 @@ import {
 import { alertRuleApi } from '../../../api/alertRuleApi';
 import { isGranted } from '../../../hooks/abilities/abilityUtils';
 import { useRuleAdministrationAbility } from '../../../hooks/abilities/rules/rulerRuleAbilities';
-import { GRAFANA_RULES_SOURCE_NAME } from '../../../utils/datasource';
+import { GRAFANA_RULES_SOURCE_NAME } from '../../../utils/constants';
 import { stringifyErrorLike } from '../../../utils/misc';
 
 import { ComparisonDrawer } from './version-history/ComparisonDrawer';
@@ -27,15 +27,6 @@ const { useGetAlertVersionHistoryQuery } = alertRuleApi;
 interface AlertVersionHistoryProps {
   rule: RulerGrafanaRuleDTO;
 }
-
-/** List of (top level) properties to exclude from being shown in human readable summary of version changes */
-export const grafanaAlertPropertiesToIgnore: Array<keyof GrafanaRuleDefinition> = [
-  'id',
-  'uid',
-  'updated',
-  'updated_by',
-  'version',
-];
 
 /**
  * Render the version history of a given Grafana managed alert rule, showing different edits

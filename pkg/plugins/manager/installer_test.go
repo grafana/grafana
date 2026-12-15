@@ -75,7 +75,7 @@ func TestPluginManager_Add_Remove(t *testing.T) {
 		}
 
 		inst := New(&config.PluginManagementCfg{}, pluginfakes.NewFakePluginRegistry(), loader, pluginRepo, fs, storage.SimpleDirNameGeneratorFunc, &pluginfakes.FakeAuthService{}, &pluginfakes.FakeRBACCleaner{})
-		err := inst.Add(context.Background(), pluginID, v1, testCompatOpts())
+		err := inst.Add(t.Context(), pluginID, v1, testCompatOpts())
 		require.NoError(t, err)
 
 		t.Run("Won't add if already exists", func(t *testing.T) {
@@ -85,7 +85,7 @@ func TestPluginManager_Add_Remove(t *testing.T) {
 				},
 			}
 
-			err = inst.Add(context.Background(), pluginID, v1, testCompatOpts())
+			err = inst.Add(t.Context(), pluginID, v1, testCompatOpts())
 			require.Equal(t, plugins.DuplicateError{
 				PluginID: pluginV1.ID,
 			}, err)
@@ -103,7 +103,7 @@ func TestPluginManager_Add_Remove(t *testing.T) {
 				},
 			}
 			inst := New(&config.PluginManagementCfg{}, pluginfakes.NewFakePluginRegistry(), loader, pluginRepo, fs, storage.SimpleDirNameGeneratorFunc, &pluginfakes.FakeAuthService{}, &pluginfakes.FakeRBACCleaner{})
-			err := inst.Add(context.Background(), pluginID, v1, plugins.NewAddOpts(v1, runtime.GOOS, runtime.GOARCH, url))
+			err := inst.Add(t.Context(), pluginID, v1, plugins.NewAddOpts(v1, runtime.GOOS, runtime.GOARCH, url))
 			require.NoError(t, err)
 		})
 
@@ -142,7 +142,7 @@ func TestPluginManager_Add_Remove(t *testing.T) {
 				}, nil
 			}
 
-			err = inst.Add(context.Background(), pluginID, v2, testCompatOpts())
+			err = inst.Add(t.Context(), pluginID, v2, testCompatOpts())
 			require.NoError(t, err)
 		})
 
@@ -182,7 +182,7 @@ func TestPluginManager_Add_Remove(t *testing.T) {
 				}, nil
 			}
 
-			err = inst.Add(context.Background(), pluginID, v2, plugins.NewAddOpts(v2, runtime.GOOS, runtime.GOARCH, url))
+			err = inst.Add(t.Context(), pluginID, v2, plugins.NewAddOpts(v2, runtime.GOOS, runtime.GOARCH, url))
 			require.NoError(t, err)
 			require.True(t, getPluginArchiveByURLCalled)
 		})
@@ -202,7 +202,7 @@ func TestPluginManager_Add_Remove(t *testing.T) {
 				},
 			}
 
-			err = inst.Remove(context.Background(), pluginID, v2)
+			err = inst.Remove(t.Context(), pluginID, v2)
 			require.NoError(t, err)
 
 			require.Equal(t, []string{pluginID}, unloadedPlugins)
@@ -210,7 +210,7 @@ func TestPluginManager_Add_Remove(t *testing.T) {
 			t.Run("Won't remove if not exists", func(t *testing.T) {
 				inst.pluginRegistry = pluginfakes.NewFakePluginRegistry()
 
-				err = inst.Remove(context.Background(), pluginID, v2)
+				err = inst.Remove(t.Context(), pluginID, v2)
 				require.Equal(t, plugins.ErrPluginNotInstalled, err)
 			})
 		})
@@ -228,14 +228,14 @@ func TestPluginManager_Add_Remove(t *testing.T) {
 		}
 
 		pm := New(&config.PluginManagementCfg{}, reg, &pluginfakes.FakeLoader{}, &pluginfakes.FakePluginRepo{}, &pluginfakes.FakePluginStorage{}, storage.SimpleDirNameGeneratorFunc, &pluginfakes.FakeAuthService{}, &pluginfakes.FakeRBACCleaner{})
-		err := pm.Add(context.Background(), p.ID, "3.2.0", testCompatOpts())
+		err := pm.Add(t.Context(), p.ID, "3.2.0", testCompatOpts())
 		require.ErrorIs(t, err, plugins.ErrInstallCorePlugin)
 
-		err = pm.Add(context.Background(), testPluginID, "", testCompatOpts())
+		err = pm.Add(t.Context(), testPluginID, "", testCompatOpts())
 		require.Equal(t, plugins.ErrInstallCorePlugin, err)
 
 		t.Run("Can't uninstall core plugin", func(t *testing.T) {
-			err = pm.Remove(context.Background(), p.ID, p.Info.Version)
+			err = pm.Remove(t.Context(), p.ID, p.Info.Version)
 			require.Equal(t, plugins.ErrUninstallCorePlugin, err)
 		})
 	})
@@ -293,7 +293,7 @@ func TestPluginManager_Add_Remove(t *testing.T) {
 		}
 
 		inst := New(&config.PluginManagementCfg{}, pluginfakes.NewFakePluginRegistry(), loader, pluginRepo, fs, storage.SimpleDirNameGeneratorFunc, &pluginfakes.FakeAuthService{}, &pluginfakes.FakeRBACCleaner{})
-		err := inst.Add(context.Background(), p3, "", testCompatOpts())
+		err := inst.Add(t.Context(), p3, "", testCompatOpts())
 		require.NoError(t, err)
 		require.Equal(t, []string{p1Zip, p2Zip, p3Zip}, loadedPaths)
 	})
@@ -345,7 +345,7 @@ func TestPluginManager_Add_Remove(t *testing.T) {
 		}
 
 		inst := New(&config.PluginManagementCfg{}, pluginfakes.NewFakePluginRegistry(), loader, pluginRepo, fs, storage.SimpleDirNameGeneratorFunc, &pluginfakes.FakeAuthService{}, &pluginfakes.FakeRBACCleaner{})
-		err := inst.Add(context.Background(), p1, "", testCompatOpts())
+		err := inst.Add(t.Context(), p1, "", testCompatOpts())
 		require.NoError(t, err)
 		require.Equal(t, []string{p2Zip, p1Zip}, loadedPaths)
 	})
@@ -393,7 +393,7 @@ func TestPluginManager_Add_Remove(t *testing.T) {
 		}
 
 		inst := New(&config.PluginManagementCfg{}, reg, loader, pluginRepo, fs, storage.SimpleDirNameGeneratorFunc, &pluginfakes.FakeAuthService{}, &pluginfakes.FakeRBACCleaner{})
-		err := inst.Add(context.Background(), testPluginID, "", testCompatOpts())
+		err := inst.Add(t.Context(), testPluginID, "", testCompatOpts())
 		require.NoError(t, err)
 		require.Equal(t, []string{"test-plugin.zip"}, loadedPaths)
 	})
@@ -458,7 +458,7 @@ func TestPluginManager_Add_Remove(t *testing.T) {
 		}
 
 		inst := New(&config.PluginManagementCfg{}, pluginfakes.NewFakePluginRegistry(), loader, pluginRepo, fs, storage.SimpleDirNameGeneratorFunc, &pluginfakes.FakeAuthService{}, &pluginfakes.FakeRBACCleaner{})
-		err := inst.Add(context.Background(), parentPluginID, "", plugins.NewAddOpts("10.0.0", runtime.GOOS, runtime.GOARCH, parentURL))
+		err := inst.Add(t.Context(), parentPluginID, "", plugins.NewAddOpts("10.0.0", runtime.GOOS, runtime.GOARCH, parentURL))
 		require.NoError(t, err)
 		require.Equal(t, []string{"dependency-plugin.zip", "parent-plugin.zip"}, loadedPaths)
 		require.True(t, urlMethodCalled)
@@ -502,7 +502,7 @@ func TestPluginInstaller_Removal(t *testing.T) {
 
 	t.Run("LocalFS plugin removal succeeds via installer.Remove", func(t *testing.T) {
 		pluginDir := filepath.Join(tmpDir, "localfs-plugin")
-		err := os.MkdirAll(pluginDir, 0750)
+		err := os.MkdirAll(pluginDir, 0o750)
 		require.NoError(t, err)
 
 		pluginJSON := `{
@@ -513,7 +513,7 @@ func TestPluginInstaller_Removal(t *testing.T) {
 				"version": "1.0.0"
 			}
 		}`
-		err = os.WriteFile(filepath.Join(pluginDir, "plugin.json"), []byte(pluginJSON), 0644)
+		err = os.WriteFile(filepath.Join(pluginDir, "plugin.json"), []byte(pluginJSON), 0o644)
 		require.NoError(t, err)
 
 		localFS := plugins.NewLocalFS(pluginDir)
@@ -538,7 +538,7 @@ func TestPluginInstaller_Removal(t *testing.T) {
 		require.NoError(t, err)
 
 		inst := New(&config.PluginManagementCfg{}, registry, loader, &pluginfakes.FakePluginRepo{}, &pluginfakes.FakePluginStorage{}, storage.SimpleDirNameGeneratorFunc, &pluginfakes.FakeAuthService{}, &pluginfakes.FakeRBACCleaner{})
-		err = inst.Remove(context.Background(), "localfs-plugin", "1.0.0")
+		err = inst.Remove(t.Context(), "localfs-plugin", "1.0.0")
 		require.NoError(t, err)
 
 		_, err = os.Stat(pluginDir)
@@ -547,7 +547,7 @@ func TestPluginInstaller_Removal(t *testing.T) {
 
 	t.Run("StaticFS plugin removal is skipped via installer.Remove", func(t *testing.T) {
 		pluginDir := filepath.Join(tmpDir, "staticfs-plugin")
-		err := os.MkdirAll(pluginDir, 0750)
+		err := os.MkdirAll(pluginDir, 0o750)
 		require.NoError(t, err)
 
 		pluginJSON := `{
@@ -558,7 +558,7 @@ func TestPluginInstaller_Removal(t *testing.T) {
 				"version": "1.0.0"
 			}
 		}`
-		err = os.WriteFile(filepath.Join(pluginDir, "plugin.json"), []byte(pluginJSON), 0644)
+		err = os.WriteFile(filepath.Join(pluginDir, "plugin.json"), []byte(pluginJSON), 0o644)
 		require.NoError(t, err)
 
 		localFS := plugins.NewLocalFS(pluginDir)
@@ -586,7 +586,7 @@ func TestPluginInstaller_Removal(t *testing.T) {
 		require.NoError(t, err)
 
 		inst := New(&config.PluginManagementCfg{}, registry, loader, &pluginfakes.FakePluginRepo{}, &pluginfakes.FakePluginStorage{}, storage.SimpleDirNameGeneratorFunc, &pluginfakes.FakeAuthService{}, &pluginfakes.FakeRBACCleaner{})
-		err = inst.Remove(context.Background(), "staticfs-plugin", "1.0.0")
+		err = inst.Remove(t.Context(), "staticfs-plugin", "1.0.0")
 		require.NoError(t, err)
 
 		_, err = os.Stat(pluginDir)
@@ -595,7 +595,7 @@ func TestPluginInstaller_Removal(t *testing.T) {
 
 	t.Run("CleanupPluginRBAC is called during plugin removal", func(t *testing.T) {
 		pluginDir := filepath.Join(tmpDir, "rbac-cleanup-plugin")
-		err := os.MkdirAll(pluginDir, 0750)
+		err := os.MkdirAll(pluginDir, 0o750)
 		require.NoError(t, err)
 
 		pluginJSON := `{
@@ -606,7 +606,7 @@ func TestPluginInstaller_Removal(t *testing.T) {
 				"version": "1.0.0"
 			}
 		}`
-		err = os.WriteFile(filepath.Join(pluginDir, "plugin.json"), []byte(pluginJSON), 0644)
+		err = os.WriteFile(filepath.Join(pluginDir, "plugin.json"), []byte(pluginJSON), 0o644)
 		require.NoError(t, err)
 
 		localFS := plugins.NewLocalFS(pluginDir)
@@ -636,7 +636,7 @@ func TestPluginInstaller_Removal(t *testing.T) {
 		}
 
 		inst := New(&config.PluginManagementCfg{}, registry, loader, &pluginfakes.FakePluginRepo{}, &pluginfakes.FakePluginStorage{}, storage.SimpleDirNameGeneratorFunc, &pluginfakes.FakeAuthService{}, rbacCleaner)
-		err = inst.Remove(context.Background(), "rbac-cleanup-plugin", "1.0.0")
+		err = inst.Remove(t.Context(), "rbac-cleanup-plugin", "1.0.0")
 		require.NoError(t, err)
 
 		require.Equal(t, []string{"rbac-cleanup-plugin"}, cleanedUpPluginIDs)
@@ -644,7 +644,7 @@ func TestPluginInstaller_Removal(t *testing.T) {
 
 	t.Run("CleanupPluginRBAC error does not fail plugin removal", func(t *testing.T) {
 		pluginDir := filepath.Join(tmpDir, "rbac-cleanup-error-plugin")
-		err := os.MkdirAll(pluginDir, 0750)
+		err := os.MkdirAll(pluginDir, 0o750)
 		require.NoError(t, err)
 
 		pluginJSON := `{
@@ -655,7 +655,7 @@ func TestPluginInstaller_Removal(t *testing.T) {
 				"version": "1.0.0"
 			}
 		}`
-		err = os.WriteFile(filepath.Join(pluginDir, "plugin.json"), []byte(pluginJSON), 0644)
+		err = os.WriteFile(filepath.Join(pluginDir, "plugin.json"), []byte(pluginJSON), 0o644)
 		require.NoError(t, err)
 
 		localFS := plugins.NewLocalFS(pluginDir)
@@ -683,7 +683,7 @@ func TestPluginInstaller_Removal(t *testing.T) {
 		}
 
 		inst := New(&config.PluginManagementCfg{}, registry, loader, &pluginfakes.FakePluginRepo{}, &pluginfakes.FakePluginStorage{}, storage.SimpleDirNameGeneratorFunc, &pluginfakes.FakeAuthService{}, rbacCleaner)
-		err = inst.Remove(context.Background(), "rbac-cleanup-error-plugin", "1.0.0")
+		err = inst.Remove(t.Context(), "rbac-cleanup-error-plugin", "1.0.0")
 		require.NoError(t, err)
 
 		_, err = os.Stat(pluginDir)
@@ -734,7 +734,7 @@ func TestPluginInstaller_RemoveUnloadsNestedChildrenBeforeParent(t *testing.T) {
 		},
 	})
 
-	require.NoError(t, inst.Remove(context.Background(), "parent-app", "1.0.0"))
+	require.NoError(t, inst.Remove(t.Context(), "parent-app", "1.0.0"))
 	require.Equal(t, []string{"child-panel", "parent-app"}, unloaded)
 	require.Equal(t, 1, parentRemoved)
 	require.Equal(t, 0, childRemoved)
@@ -814,7 +814,7 @@ func TestPluginInstaller_UpdateKeepsRBACAndExternalService(t *testing.T) {
 				},
 			})
 
-			err := inst.Add(context.Background(), "parent-app", "2.0.0", plugins.NewAddOpts("10.0.0", runtime.GOOS, runtime.GOARCH, tc.url))
+			err := inst.Add(t.Context(), "parent-app", "2.0.0", plugins.NewAddOpts("10.0.0", runtime.GOOS, runtime.GOARCH, tc.url))
 			require.NoError(t, err)
 
 			require.Equal(t, []string{"child-panel", "parent-app"}, unloaded)
@@ -873,7 +873,7 @@ func TestPluginInstaller_UpdateInstallsBeforeUnloading(t *testing.T) {
 		}
 	}
 	update := func(s *setup) error {
-		return s.inst.Add(context.Background(), pluginID, "2.0.0", testCompatOpts())
+		return s.inst.Add(t.Context(), pluginID, "2.0.0", testCompatOpts())
 	}
 
 	t.Run("previous version in another plugins path is removed", func(t *testing.T) {

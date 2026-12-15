@@ -1,5 +1,4 @@
 import { useCallback } from 'react';
-import { useNavigate } from 'react-router-dom-v5-compat';
 
 import { t, Trans } from '@grafana/i18n';
 import { reportInteraction } from '@grafana/runtime';
@@ -22,13 +21,14 @@ type DeleteAction = 'remove-resources' | 'keep-resources';
 interface Props {
   name: string;
   repository: Repository;
-  redirectTo?: string;
+  /** Runs once the repository is gone. The caller owns the navigation so it can drop
+   * its own state first. */
+  onDeleted?: () => void;
 }
 
-export function DeleteRepositoryButton({ name, repository, redirectTo }: Props) {
+export function DeleteRepositoryButton({ name, repository, onDeleted }: Props) {
   const [deleteRepository, deleteRequest] = useDeleteRepositoryMutation();
   const [replaceRepository, replaceRequest] = useReplaceRepositoryMutation();
-  const navigate = useNavigate();
 
   const performDelete = useCallback(
     async (deleteAction: DeleteAction) => {
@@ -66,13 +66,17 @@ export function DeleteRepositoryButton({ name, repository, redirectTo }: Props) 
         workflows: repository?.spec?.workflows ?? [],
       });
 
-      await deleteRepository({ name });
-
-      if (redirectTo) {
-        navigate(redirectTo);
+      try {
+        // unwrap for the same reason as the PUT above: a failed delete must not look
+        // like a success to the caller, which is about to drop the page.
+        await deleteRepository({ name }).unwrap();
+      } catch {
+        return;
       }
+
+      onDeleted?.();
     },
-    [deleteRepository, replaceRepository, name, repository, redirectTo, navigate]
+    [deleteRepository, replaceRepository, name, repository, onDeleted]
   );
 
   const showDeleteWithResourcesModal = useCallback(() => {

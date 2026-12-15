@@ -7,7 +7,7 @@ import { type Alert } from 'app/types/unified-alerting';
 
 import { type CombinedRuleWithLocation } from '../../../../types/unified-alerting';
 import { AlertInstances } from '../AlertInstances';
-import { getStyles } from '../UnifiedAlertList';
+import { getStyles } from '../styles';
 import { type UnifiedAlertListOptions } from '../types';
 import { filterAlerts } from '../util';
 

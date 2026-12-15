@@ -3,6 +3,7 @@ package v0alpha1
 import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
+	"github.com/grafana/grafana-app-sdk/resource"
 	common "github.com/grafana/grafana/pkg/apimachinery/apis/common/v0alpha1"
 )
 
@@ -13,11 +14,13 @@ type Settings struct {
 	metav1.TypeMeta   `json:",inline"`
 	metav1.ObjectMeta `json:"metadata,omitempty"`
 
-	Spec SettingsSpec `json:"spec,omitempty"`
+	// Spec is the plugin's settings (its jsonData). An object that exists is
+	// enabled, so creating it installs the plugin and deleting it removes it.
+	Spec common.Unstructured `json:"spec,omitempty"`
 
 	// Secure values allows setting values that are never shown to users.
 	// The returned properties are only the names of the configured values.
-	Secure common.InlineSecureValues `json:"secure,omitzero,omitempty"`
+	Secure resource.InlineSecureValues `json:"secure,omitzero,omitempty"`
 }
 
 func (Settings) OpenAPIModelName() string {
@@ -34,16 +37,6 @@ type SettingsList struct {
 
 func (SettingsList) OpenAPIModelName() string {
 	return OpenAPIPrefix + "SettingsList"
-}
-
-type SettingsSpec struct {
-	Enabled  bool                `json:"enabled"`
-	Pinned   bool                `json:"pinned"`
-	JsonData common.Unstructured `json:"jsonData,omitzero"`
-}
-
-func (SettingsSpec) OpenAPIModelName() string {
-	return OpenAPIPrefix + "SettingsSpec"
 }
 
 // +k8s:deepcopy-gen=true

@@ -18,6 +18,7 @@ import (
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	ac "github.com/grafana/grafana/pkg/services/accesscontrol"
+	"github.com/grafana/grafana/pkg/services/accesscontrol/shadow"
 	"github.com/grafana/grafana/pkg/services/authz/zanzana/common"
 	"github.com/grafana/grafana/pkg/services/authz/zanzana/legacyscopes"
 	"github.com/grafana/grafana/pkg/services/user"
@@ -37,6 +38,30 @@ func (c *verbErroringZanzanaClient) List(_ context.Context, req *authzv1.ListReq
 	return c.allResp, nil
 }
 
+type panickingSearchListClient struct {
+	fakeZanzanaClient
+	skipCache bool
+}
+
+func (c *panickingSearchListClient) List(_ context.Context, req *authzv1.ListRequest) (*authzv1.ListResponse, error) {
+	c.skipCache = req.GetOptions().GetSkipcache()
+	panic("Zanzana list panic")
+}
+
+func TestSearchShadowRecoversZanzanaWorkerPanic(t *testing.T) {
+	client := &panickingSearchListClient{}
+	users := &usertest.FakeUserService{ExpectedSearchUsers: user.SearchUserQueryResult{
+		Users: []*user.UserSearchHitDTO{{ID: 3, UID: "target"}},
+	}}
+	resolver := NewZanzanaPermissionResolver(client, users, nil, false)
+	caller := &identity.StaticRequester{OrgID: 1}
+
+	got, err := resolver.SearchUsersPermissions(shadow.WithContext(t.Context()), caller, 1, ac.SearchOptions{Action: "dashboards:read"})
+	require.ErrorContains(t, err, "shadow Zanzana user search panicked")
+	require.Nil(t, got)
+	require.True(t, client.skipCache)
+}
+
 func TestListAllWithPrefix_SkipsFailingAction(t *testing.T) {
 	client := &verbErroringZanzanaClient{
 		failVerb: utils.VerbCreate,
@@ -51,7 +76,7 @@ func TestListAllWithPrefix_SkipsFailingAction(t *testing.T) {
 		OrgID:   1,
 	}
 
-	perms, err := r.listAllWithPrefix(context.Background(), claims.OrgNamespaceFormatter(usr.GetOrgID()), usr.GetUID(), nil, "", "")
+	perms, err := r.listAllWithPrefix(t.Context(), claims.OrgNamespaceFormatter(usr.GetOrgID()), usr.GetUID(), nil, "", "")
 	require.NoError(t, err)
 
 	require.Contains(t, permScopes(perms, "dashboards:read"), ac.Scope("dashboards", "*"))
@@ -71,7 +96,7 @@ func TestResolveCurrentUserPermissions_UsesRequesterNamespace(t *testing.T) {
 		Namespace: "stacks-123",
 	}
 
-	_, err := r.ResolveCurrentUserPermissions(context.Background(), usr, false)
+	_, err := r.ResolveCurrentUserPermissions(t.Context(), usr, false)
 	require.NoError(t, err)
 	require.Equal(t, "stacks-123", client.info.GetNamespace())
 	require.Empty(t, client.listCalls)
@@ -87,7 +112,7 @@ func TestResolveCurrentUserPermissions_DerivesNamespaceFromOrgWhenRequesterNames
 		OrgID:   2,
 	}
 
-	_, err := r.ResolveCurrentUserPermissions(context.Background(), usr, false)
+	_, err := r.ResolveCurrentUserPermissions(t.Context(), usr, false)
 	require.NoError(t, err)
 	require.Equal(t, claims.OrgNamespaceFormatter(int64(2)), client.info.GetNamespace())
 	require.Empty(t, client.listCalls)
@@ -137,13 +162,19 @@ func legacyFilter(perms []ac.Permission, action, scope string) []ac.Permission {
 
 // zanzanaResolve runs the Zanzana list → legacy permission mapping for one action.
 func zanzanaResolve(resp *authzv1.ListResponse, action, scope string) ([]ac.Permission, error) {
-	group, resource, subresource, verb := common.TranslateActionToListParams(action)
-	if group == "" || resource == "" {
-		return nil, nil
+	r := &ZanzanaPermissionResolver{client: &fakeZanzanaClient{listResp: resp}}
+	if strings.HasPrefix(action, "annotations:") {
+		r.client = &annotationListClient{organization: resp}
 	}
-	fake := &fakeZanzanaClient{listResp: resp}
-	r := &ZanzanaPermissionResolver{client: fake}
-	return r.listPermissions(context.Background(), "org:1", "user:parity", nil, group, resource, subresource, verb, action, scope)
+	var permissions []ac.Permission
+	for _, entry := range common.TranslateActionToListParams(action) {
+		perms, err := r.listPermissions(context.Background(), "org:1", "user:parity", nil, entry.Group, entry.Resource, entry.Subresource, entry.Verb, action, scope)
+		if err != nil {
+			return nil, err
+		}
+		permissions = append(permissions, perms...)
+	}
+	return permissions, nil
 }
 
 func TestSearchPermissionsForIdentity_NoActionOrPrefix_ListsAllSupportedActions(t *testing.T) {
@@ -155,7 +186,7 @@ func TestSearchPermissionsForIdentity_NoActionOrPrefix_ListsAllSupportedActions(
 	r := &ZanzanaPermissionResolver{client: fake}
 
 	result, err := r.searchPermissionsForIdentity(
-		context.Background(),
+		t.Context(),
 		claims.OrgNamespaceFormatter(1),
 		42,
 		"user-uid",
@@ -189,7 +220,7 @@ func TestSearchPermissionsForIdentity_WithAction_DoesNotListAll(t *testing.T) {
 	r := &ZanzanaPermissionResolver{client: fake}
 
 	result, err := r.searchPermissionsForIdentity(
-		context.Background(),
+		t.Context(),
 		claims.OrgNamespaceFormatter(1),
 		42,
 		"user-uid",
@@ -204,7 +235,10 @@ func TestSearchPermissionsForIdentity_WithAction_DoesNotListAll(t *testing.T) {
 }
 
 func TestListPermissions_ScopeFilter_AppliesToFolderScopes(t *testing.T) {
-	group, resource, subresource, verb := common.TranslateActionToListParams("dashboards:read")
+	entries := common.TranslateActionToListParams("dashboards:read")
+	require.Len(t, entries, 1)
+	entry := entries[0]
+	group, resource, subresource, verb := entry.Group, entry.Resource, entry.Subresource, entry.Verb
 	fake := &fakeZanzanaClient{
 		listResp: &authzv1.ListResponse{
 			Folders: []string{"keep-me", "drop-me"},
@@ -213,7 +247,7 @@ func TestListPermissions_ScopeFilter_AppliesToFolderScopes(t *testing.T) {
 	r := &ZanzanaPermissionResolver{client: fake}
 
 	perms, err := r.listPermissions(
-		context.Background(),
+		t.Context(),
 		"org:1",
 		"user:1",
 		nil,
@@ -234,7 +268,10 @@ func TestListPermissions_ScopeFilter_AppliesToFolderScopes(t *testing.T) {
 // Scope filter edge cases not covered by TestLegacyZanzanaParity (dashboard-namespace filter
 // with All=true; UID prefix must not false-positive).
 func TestListPermissions_ScopeFilter_IncludesWildcardGrants(t *testing.T) {
-	group, resource, subresource, verb := common.TranslateActionToListParams("dashboards:read")
+	entries := common.TranslateActionToListParams("dashboards:read")
+	require.Len(t, entries, 1)
+	entry := entries[0]
+	group, resource, subresource, verb := entry.Group, entry.Resource, entry.Subresource, entry.Verb
 
 	t.Run("All=true keeps dashboards wildcard when scope is dashboards namespace", func(t *testing.T) {
 		fake := &fakeZanzanaClient{
@@ -243,7 +280,7 @@ func TestListPermissions_ScopeFilter_IncludesWildcardGrants(t *testing.T) {
 		r := &ZanzanaPermissionResolver{client: fake}
 
 		perms, err := r.listPermissions(
-			context.Background(),
+			t.Context(),
 			"org:1",
 			"user:1",
 			nil,
@@ -271,7 +308,7 @@ func TestListPermissions_ScopeFilter_IncludesWildcardGrants(t *testing.T) {
 		r := &ZanzanaPermissionResolver{client: fake}
 
 		perms, err := r.listPermissions(
-			context.Background(),
+			t.Context(),
 			"org:1",
 			"user:1",
 			nil,
@@ -291,7 +328,10 @@ func TestListPermissions_ScopeFilter_IncludesWildcardGrants(t *testing.T) {
 }
 
 func TestListPermissions_ScopeFilter_WildcardScopeQuery(t *testing.T) {
-	group, resource, subresource, verb := common.TranslateActionToListParams("dashboards:read")
+	entries := common.TranslateActionToListParams("dashboards:read")
+	require.Len(t, entries, 1)
+	entry := entries[0]
+	group, resource, subresource, verb := entry.Group, entry.Resource, entry.Subresource, entry.Verb
 
 	t.Run("wildcard query scope matches only wildcards, not individual items", func(t *testing.T) {
 		fake := &fakeZanzanaClient{
@@ -305,7 +345,7 @@ func TestListPermissions_ScopeFilter_WildcardScopeQuery(t *testing.T) {
 		// Filter by dashboards:uid:* — legacy semantics: match "dashboards:uid:*", "dashboards:*", "*"
 		// but NOT individual dashboards:uid:<name>.
 		perms, err := r.listPermissions(
-			context.Background(),
+			t.Context(),
 			"org:1",
 			"user:1",
 			nil,
@@ -327,7 +367,7 @@ func TestListPermissions_ScopeFilter_WildcardScopeQuery(t *testing.T) {
 		r := &ZanzanaPermissionResolver{client: fake}
 
 		perms, err := r.listPermissions(
-			context.Background(),
+			t.Context(),
 			"org:1",
 			"user:1",
 			nil,
@@ -360,7 +400,7 @@ func TestSearchPermissionsForIdentity_ServiceAccount_SubjectType(t *testing.T) {
 	r := &ZanzanaPermissionResolver{client: fake}
 
 	_, err := r.searchPermissionsForIdentity(
-		context.Background(),
+		t.Context(),
 		claims.OrgNamespaceFormatter(1),
 		42,
 		"sa-uid-123",
@@ -382,7 +422,7 @@ func TestSearchPermissionsForIdentity_User_SubjectType(t *testing.T) {
 	r := &ZanzanaPermissionResolver{client: fake}
 
 	_, err := r.searchPermissionsForIdentity(
-		context.Background(),
+		t.Context(),
 		claims.OrgNamespaceFormatter(1),
 		42,
 		"user-uid-456",
@@ -408,7 +448,7 @@ func TestSearchPermissionsForIdentity_UnsupportedAction_ReturnsEmpty(t *testing.
 	r := &ZanzanaPermissionResolver{client: fake}
 
 	result, err := r.searchPermissionsForIdentity(
-		context.Background(),
+		t.Context(),
 		claims.OrgNamespaceFormatter(1),
 		42,
 		"user-uid",
@@ -436,7 +476,7 @@ func TestSearchPermissionsForIdentity_ActionPrefix_FiltersToMatchingActions(t *t
 	r := &ZanzanaPermissionResolver{client: fake}
 
 	result, err := r.searchPermissionsForIdentity(
-		context.Background(),
+		t.Context(),
 		claims.OrgNamespaceFormatter(1),
 		42,
 		"user-uid",
@@ -470,7 +510,7 @@ func TestSearchPermissionsForIdentity_ActionPrefix_WithScope(t *testing.T) {
 	r := &ZanzanaPermissionResolver{client: fake}
 
 	result, err := r.searchPermissionsForIdentity(
-		context.Background(),
+		t.Context(),
 		claims.OrgNamespaceFormatter(1),
 		42,
 		"user-uid",
@@ -503,7 +543,7 @@ func TestSearchAllUsers_NoActionOrPrefix_ReturnsEmpty(t *testing.T) {
 	r := &ZanzanaPermissionResolver{client: fake}
 
 	result, err := r.searchAllUsers(
-		context.Background(),
+		t.Context(),
 		nil, // signedInUser not needed — early return
 		1,
 		claims.OrgNamespaceFormatter(1),
@@ -526,7 +566,7 @@ func TestSearchPermissionsForIdentity_UsesSelectedNamespace(t *testing.T) {
 	r := &ZanzanaPermissionResolver{client: fake}
 
 	_, err := r.searchPermissionsForIdentity(
-		context.Background(),
+		t.Context(),
 		"org-7", // selected namespace
 		42,
 		"user-uid",
@@ -550,7 +590,7 @@ func TestSearchPermissionsForIdentity_ResultKeyedByUserID(t *testing.T) {
 	r := &ZanzanaPermissionResolver{client: fake}
 
 	result, err := r.searchPermissionsForIdentity(
-		context.Background(),
+		t.Context(),
 		claims.OrgNamespaceFormatter(1),
 		99, // userID
 		"user-uid",
@@ -571,7 +611,7 @@ func TestSearchPermissionsForIdentity_EmptyResult_OmitsUserKey(t *testing.T) {
 	r := &ZanzanaPermissionResolver{client: fake}
 
 	result, err := r.searchPermissionsForIdentity(
-		context.Background(),
+		t.Context(),
 		claims.OrgNamespaceFormatter(1),
 		99,
 		"user-uid",
@@ -779,7 +819,7 @@ func TestResolveCurrentUserPermissions_PassesTeamsAsContextualGroups(t *testing.
 			cap := &userPermissionsZanzanaClient{}
 			r := NewZanzanaPermissionResolver(cap, &usertest.FakeUserService{}, nil, tc.useExternalGroups)
 
-			_, err := r.ResolveCurrentUserPermissions(context.Background(), newReq([]string{"stored-team"}, []string{"team_a", "everyone"}), false)
+			_, err := r.ResolveCurrentUserPermissions(t.Context(), newReq([]string{"stored-team"}, []string{"team_a", "everyone"}), false)
 			require.NoError(t, err)
 			require.NotNil(t, cap.info)
 			require.Equal(t, tc.wantTeams, cap.info.GetGroups())
@@ -1021,7 +1061,7 @@ func (c *datasourceSubresourceZanzanaClient) List(_ context.Context, req *authzv
 func TestListAllWithPrefix_KeepsDatasourceSubresourcesSeparate(t *testing.T) {
 	r := NewZanzanaPermissionResolver(&datasourceSubresourceZanzanaClient{}, &usertest.FakeUserService{}, nil, false)
 	usr := &identity.StaticRequester{Type: claims.TypeUser, UserID: 1, UserUID: "u1", OrgID: 1}
-	perms, err := r.listAllWithPrefix(context.Background(), claims.OrgNamespaceFormatter(usr.GetOrgID()), usr.GetUID(), nil, "", "")
+	perms, err := r.listAllWithPrefix(t.Context(), claims.OrgNamespaceFormatter(usr.GetOrgID()), usr.GetUID(), nil, "", "")
 	require.NoError(t, err)
 	for action, uid := range map[string]string{
 		"datasources:read":          "base-only",
@@ -1047,7 +1087,7 @@ func TestSearchUsersPermissions_KeepsDatasourceSubresourcesSeparate(t *testing.T
 		"datasources:query":         "query-only",
 	} {
 		t.Run(action, func(t *testing.T) {
-			perms, err := r.SearchUsersPermissions(context.Background(), usr, 1, ac.SearchOptions{UserID: 1, Action: action})
+			perms, err := r.SearchUsersPermissions(t.Context(), usr, 1, ac.SearchOptions{UserID: 1, Action: action})
 			require.NoError(t, err)
 			require.Equal(t, []ac.Permission{{Action: action, Scope: "datasources:uid:" + uid}}, perms[1])
 		})

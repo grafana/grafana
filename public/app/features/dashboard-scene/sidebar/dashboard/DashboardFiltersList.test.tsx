@@ -15,6 +15,7 @@ import { appEvents } from 'app/core/app_events';
 import { ShowConfirmModalEvent } from 'app/types/events';
 
 import { DashboardScene } from '../../scene/DashboardScene';
+import { DashboardInteractions } from '../../utils/interactions';
 import { toControlSourceRef } from '../../utils/predefinedVariables';
 import { activateFullSceneTree } from '../../utils/test-utils';
 
@@ -32,6 +33,7 @@ jest.mock('../../utils/interactions', () => ({
     editActorFirstChange: jest.fn(),
     addFilterButtonClicked: jest.fn(),
     variableActionButtonClicked: jest.fn(),
+    variablesReordered: jest.fn(),
   },
 }));
 
@@ -201,6 +203,18 @@ describe('<DashboardFiltersList />', () => {
 
         const aboveNames = Array.from(elements.aboveListItems()).map((item) => item.textContent);
         expect(aboveNames).toEqual(['visibleFilter2', 'visibleFilter1']);
+      });
+
+      test('reports a filter reorder as an edit pane variables reorder', async () => {
+        jest.mocked(DashboardInteractions.variablesReordered).mockClear();
+        const { visibleFilter1, visibleFilter2 } = buildTestFilters();
+        const { container, findByText, elements } = renderFiltersList([visibleFilter1, visibleFilter2]);
+
+        await dragItem(container, findByText, 0, 'down');
+
+        expect(elements.variableSet.state.variables).toEqual([visibleFilter2, visibleFilter1]);
+        expect(DashboardInteractions.variablesReordered).toHaveBeenCalledTimes(1);
+        expect(DashboardInteractions.variablesReordered).toHaveBeenCalledWith({ source: 'edit_pane' });
       });
 
       test('drag-reorder does not move non-filter variables from their original positions', async () => {

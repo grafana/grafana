@@ -1,33 +1,23 @@
 import { type ComponentType } from 'react';
 
 import { t } from '@grafana/i18n';
-import { withErrorBoundary } from '@grafana/ui';
 
-import { logError } from '../../../../Analytics';
+import { createExtensionSlot } from '../../../../utils/extensionSlot';
 
 export interface RuleViewerExtensionProps {
   ruleUid: string;
 }
 
-let InternalRulePageEnrichmentSection: ComponentType<RuleViewerExtensionProps> | null = null;
-
-export const RulePageEnrichmentSectionExtension: ComponentType<RuleViewerExtensionProps> = (props) => {
-  if (!InternalRulePageEnrichmentSection) {
-    return null;
-  }
-
-  const WrappedComponent = withErrorBoundary(InternalRulePageEnrichmentSection, {
-    title: t(
+const slot = createExtensionSlot<RuleViewerExtensionProps>({
+  getTitle: () =>
+    t(
       'alerting.enrichment.error-boundary.rule-viewer-section-extension',
       'Rule Viewer Enrichment Section failed to load'
     ),
-    style: 'alertbox',
-    errorLogger: logError,
-  });
+});
 
-  return <WrappedComponent {...props} />;
-};
+export const RulePageEnrichmentSectionExtension: ComponentType<RuleViewerExtensionProps> = slot.Slot;
 
 export function addRulePageEnrichmentSection(component: ComponentType<RuleViewerExtensionProps>) {
-  InternalRulePageEnrichmentSection = component;
+  slot.register(component);
 }

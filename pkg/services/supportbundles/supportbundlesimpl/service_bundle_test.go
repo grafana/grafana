@@ -4,7 +4,6 @@ import (
 	"archive/tar"
 	"bytes"
 	"compress/gzip"
-	"context"
 	"errors"
 	"io"
 	"testing"
@@ -46,12 +45,12 @@ func TestService_bundleCreate(t *testing.T) {
 	s.bundleRegistry.RegisterSupportItemCollector(collector)
 	s.bundleRegistry.RegisterSupportItemCollector(disabledCollector)
 
-	createdBundle, err := s.store.Create(context.Background(), &user.SignedInUser{UserID: 1, Login: "bob"})
+	createdBundle, err := s.store.Create(t.Context(), &user.SignedInUser{UserID: 1, Login: "bob"})
 	require.NoError(t, err)
 
-	s.startBundleWork(context.Background(), []string{collector.UID, disabledCollector.UID}, createdBundle.UID)
+	s.startBundleWork(t.Context(), []string{collector.UID, disabledCollector.UID}, createdBundle.UID)
 
-	bundle, err := s.get(context.Background(), createdBundle.UID)
+	bundle, err := s.get(t.Context(), createdBundle.UID)
 	require.NoError(t, err)
 
 	assert.Equal(t, createdBundle.UID, bundle.UID)
@@ -76,12 +75,12 @@ func TestService_bundleEncryptDecrypt(t *testing.T) {
 	collector := basicCollector(cfg)
 	s.bundleRegistry.RegisterSupportItemCollector(collector)
 
-	createdBundle, err := s.store.Create(context.Background(), &user.SignedInUser{UserID: 1, Login: "bob"})
+	createdBundle, err := s.store.Create(t.Context(), &user.SignedInUser{UserID: 1, Login: "bob"})
 	require.NoError(t, err)
 
-	s.startBundleWork(context.Background(), []string{collector.UID}, createdBundle.UID)
+	s.startBundleWork(t.Context(), []string{collector.UID}, createdBundle.UID)
 
-	bundle, err := s.get(context.Background(), createdBundle.UID)
+	bundle, err := s.get(t.Context(), createdBundle.UID)
 	require.NoError(t, err)
 
 	assert.Equal(t, createdBundle.UID, bundle.UID)
@@ -109,12 +108,12 @@ func TestService_bundleEncryptDecryptMultipleRecipients(t *testing.T) {
 	collector := basicCollector(cfg)
 	s.bundleRegistry.RegisterSupportItemCollector(collector)
 
-	createdBundle, err := s.store.Create(context.Background(), &user.SignedInUser{UserID: 1, Login: "bob"})
+	createdBundle, err := s.store.Create(t.Context(), &user.SignedInUser{UserID: 1, Login: "bob"})
 	require.NoError(t, err)
 
-	s.startBundleWork(context.Background(), []string{collector.UID}, createdBundle.UID)
+	s.startBundleWork(t.Context(), []string{collector.UID}, createdBundle.UID)
 
-	bundle, err := s.get(context.Background(), createdBundle.UID)
+	bundle, err := s.get(t.Context(), createdBundle.UID)
 	require.NoError(t, err)
 
 	assert.Equal(t, createdBundle.UID, bundle.UID)

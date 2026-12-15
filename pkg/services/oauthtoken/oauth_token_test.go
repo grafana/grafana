@@ -1,7 +1,6 @@
 package oauthtoken
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"testing"
@@ -332,7 +331,7 @@ func TestIntegration_TryTokenRefresh(t *testing.T) {
 					UseRefreshToken: true,
 				}
 
-				_ = env.store.WithDbSession(context.Background(), func(sess *db.Session) error {
+				_ = env.store.WithDbSession(t.Context(), func(sess *db.Session) error {
 					_, err := sess.Exec(`INSERT INTO server_lock (operation_uid, last_execution, version) VALUES (?, ?, ?)`, "oauth-refresh-token-1234-1", time.Now().Add(2*time.Second).Unix(), 0)
 					return err
 				})
@@ -357,7 +356,7 @@ func TestIntegration_TryTokenRefresh(t *testing.T) {
 					UseRefreshToken: true,
 				}
 
-				_ = env.store.WithDbSession(context.Background(), func(sess *db.Session) error {
+				_ = env.store.WithDbSession(t.Context(), func(sess *db.Session) error {
 					_, err := sess.Exec(`INSERT INTO server_lock (operation_uid, last_execution, version) VALUES (?, ?, ?)`, "oauth-refresh-token-1234-1", time.Now().Add(2*time.Second).Unix(), 0)
 					return err
 				})
@@ -398,7 +397,7 @@ func TestIntegration_TryTokenRefresh(t *testing.T) {
 			)
 
 			// token refresh
-			actualToken, err := env.service.TryTokenRefresh(context.Background(), tt.identity, tt.refreshMetadata)
+			actualToken, err := env.service.TryTokenRefresh(t.Context(), tt.identity, tt.refreshMetadata)
 
 			if tt.expectedErr != nil {
 				assert.ErrorIs(t, err, tt.expectedErr)
@@ -482,7 +481,7 @@ func TestOAuthTokenSync_needTokenRefresh(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			needsTokenRefresh := needTokenRefresh(context.Background(), tt.token)
+			needsTokenRefresh := needTokenRefresh(t.Context(), tt.token)
 
 			assert.Equal(t, tt.expectedTokenRefreshFlag, needsTokenRefresh)
 		})
@@ -517,7 +516,7 @@ func TestIntegration_TryTokenRefresh_LockWaitBudget(t *testing.T) {
 				ExpiresAt:    expiredToken.Expiry,
 			}, nil).Once()
 
-			_ = store.WithDbSession(context.Background(), func(sess *db.Session) error {
+			_ = store.WithDbSession(t.Context(), func(sess *db.Session) error {
 				_, err := sess.Exec(`INSERT INTO server_lock (operation_uid, last_execution, version) VALUES (?, ?, ?)`, "oauth-refresh-token-1234-1", time.Now().Add(2*time.Second).Unix(), 0)
 				return err
 			})
@@ -538,7 +537,7 @@ func TestIntegration_TryTokenRefresh_LockWaitBudget(t *testing.T) {
 			)
 
 			start := time.Now()
-			_, err := service.TryTokenRefresh(context.Background(),
+			_, err := service.TryTokenRefresh(t.Context(),
 				&authn.Identity{ID: "1234", Type: claims.TypeUser, AuthenticatedBy: login.GenericOAuthModule},
 				&TokenRefreshMetadata{ExternalSessionID: 1, AuthModule: login.GenericOAuthModule})
 			elapsed := time.Since(start)
@@ -829,7 +828,7 @@ func TestIntegration_GetCurrentOAuthToken(t *testing.T) {
 				features,
 			)
 
-			actualToken := env.service.GetCurrentOAuthToken(context.Background(), tt.identity, tt.sessionToken)
+			actualToken := env.service.GetCurrentOAuthToken(t.Context(), tt.identity, tt.sessionToken)
 
 			if tt.expectedToken == nil {
 				assert.Nil(t, actualToken)
@@ -920,7 +919,7 @@ func TestGetExternalSession_DelegatedUser(t *testing.T) {
 				}
 				service := &Service{sessionService: sessionService}
 
-				session, err := service.getExternalSession(context.Background(), usr, 1, nil)
+				session, err := service.getExternalSession(t.Context(), usr, 1, nil)
 
 				if tt.expectedErr != nil {
 					require.ErrorIs(t, err, tt.expectedErr)
@@ -958,7 +957,7 @@ func TestGetCurrentOAuthToken_DelegatedUser(t *testing.T) {
 
 	// OAuthTokenMiddleware passes the user.SignedInUser that the context handler derives from the identity.
 	usr := delegatedUser(login.ExtendedJWTModule, assistantServiceIdentity).SignedInUser()
-	token := service.GetCurrentOAuthToken(context.Background(), usr, nil)
+	token := service.GetCurrentOAuthToken(t.Context(), usr, nil)
 
 	require.NotNil(t, token)
 	assert.Equal(t, unexpiredTokenWithoutRefreshWithIDToken.AccessToken, token.AccessToken)

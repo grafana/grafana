@@ -13,12 +13,15 @@ const esModules = [
   'delaunator',
   'get-user-locale',
   'internmap',
+  'is-any-array',
   'robust-predicates',
   'leven',
   'nanoid',
   'marked',
   'memoize',
+  'memoize-one',
   'mimic-function',
+  'ml-regression-polynomial',
   'monaco-promql',
   'react-calendar',
   '@kusto/monaco-kusto',
@@ -42,7 +45,83 @@ const esModules = [
   '@ver0/deep-equal',
   '@marcbachmann/cel-js',
   'yaml',
+  // ESM-only dependencies of @grafana/plugin-docs-parser and hast-util-to-jsx-runtime
+  '@grafana/plugin-docs-parser',
+  'bail',
+  'ccount',
+  'collapse-white-space',
+  'comma-separated-tokens',
+  'decode-named-character-reference',
+  'devlop',
+  'entities',
+  'escape-string-regexp',
+  'estree-util-is-identifier-name',
+  'hast-util-embedded',
+  'hast-util-from-parse5',
+  'hast-util-has-property',
+  'hast-util-is-body-ok-link',
+  'hast-util-is-element',
+  'hast-util-minify-whitespace',
+  'hast-util-parse-selector',
+  'hast-util-phrasing',
+  'hast-util-raw',
+  'hast-util-sanitize',
+  'hast-util-to-jsx-runtime',
+  'hast-util-to-mdast',
+  'hast-util-to-parse5',
+  'hast-util-to-text',
+  'hast-util-whitespace',
+  'hastscript',
+  'html-void-elements',
+  'is-plain-obj',
+  'longest-streak',
+  'lowlight',
+  'markdown-table',
+  'mdast-util-find-and-replace',
+  'mdast-util-from-markdown',
+  'mdast-util-gfm',
+  'mdast-util-phrasing',
+  'mdast-util-to-hast',
+  'mdast-util-to-markdown',
+  'mdast-util-to-string',
+  'micromark',
+  'parse5',
+  'property-information',
+  'rehype-highlight',
+  'rehype-minify-whitespace',
+  'rehype-sanitize',
+  'remark-gfm',
+  'remark-parse',
+  'remark-rehype',
+  'space-separated-tokens',
+  'trim-lines',
+  'trim-trailing-lines',
+  'trough',
+  'unified',
+  'unist-util-is',
+  'unist-util-position',
+  'unist-util-stringify-position',
+  'unist-util-visit',
+  'unist-util-visit-parents',
+  'vfile',
+  'web-namespaces',
+  'zwitch',
 ].join('|');
+
+// Keep these options in line with createSwcRule in scripts/rspack/rspack.common.ts so tests
+// compile code the same way as the production build (for example, swc's default
+// useDefineForClassFields: true, which tsconfig's es2018 target would otherwise turn off).
+function swcTransform(parser) {
+  return [
+    require.resolve('@swc/jest'),
+    {
+      jsc: {
+        parser,
+        transform: { react: { runtime: 'automatic' } },
+      },
+    },
+  ];
+}
 
 module.exports = {
   verbose: false,
@@ -55,7 +134,9 @@ module.exports = {
     customExportConditions: ['@grafana-app/source', 'browser'],
   },
   transform: {
-    '^.+\\.(ts|tsx|js|jsx|mjs)$': [require.resolve('ts-jest')],
+    '^.+\\.ts$': swcTransform({ syntax: 'typescript' }),
+    '^.+\\.tsx$': swcTransform({ syntax: 'typescript', tsx: true }),
+    '^.+\\.(js|jsx|mjs)$': swcTransform({ syntax: 'ecmascript', jsx: true }),
   },
   transformIgnorePatterns: [
     // Transform listed ESM packages at the top level or nested under another package
@@ -85,7 +166,7 @@ module.exports = {
   moduleNameMapper: {
     '\\.(svg|png|jpg)': '<rootDir>/public/test/mocks/images.ts',
     '\\.css': '<rootDir>/public/test/mocks/style.ts',
-    'react-inlinesvg': '<rootDir>/public/test/mocks/react-inlinesvg.tsx',
+    '^react-inlinesvg$': '<rootDir>/public/test/mocks/react-inlinesvg.tsx',
     // resolve directly as monaco and kusto don't have main property in package.json which jest needs
     '^monaco-editor$': 'monaco-editor/esm/vs/editor/editor.api.js',
     '@kusto/monaco-kusto': '@kusto/monaco-kusto/release/esm/monaco.contribution.js',
@@ -105,7 +186,6 @@ module.exports = {
   testPathIgnorePatterns: [
     '/node_modules/',
     // Decoupled plugins run their own tests so ignoring them here.
-    '<rootDir>/public/app/plugins/datasource/azuremonitor',
     '<rootDir>/public/app/plugins/datasource/grafana-testdata-datasource',
     '<rootDir>/public/app/plugins/datasource/graphite',
   ],

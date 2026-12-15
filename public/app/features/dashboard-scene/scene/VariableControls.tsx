@@ -15,21 +15,20 @@ import {
   useSceneObjectState,
 } from '@grafana/scenes';
 import { useElementSelection, useStyles2 } from '@grafana/ui';
-import { isDashboardNewLayoutsEnabled } from 'app/features/dashboard/api/utils';
 import { isFullDashboardEditing } from 'app/features/dashboard-scene/scene/types/dashboard';
+import { isDashboardNewLayoutsEnabled } from 'app/features/dashboard/api/utils';
 
 import { duplicateVariable } from '../actions/variable/duplicateVariable';
 import { removeVariable } from '../actions/variable/removeVariable';
 import { isVariableEditable } from '../settings/variables/utils';
 import { getPredefinedOrigin } from '../utils/predefinedVariables';
-import { removeOptedInPredefinedVariable } from '../utils/removeOptedInPredefinedVariable';
+import { getPredefinedDependentNames, removeOptedInPredefinedVariable } from '../utils/removeOptedInPredefinedVariable';
 import { filterSectionRepeatLocalVariables } from '../variables/utils';
 
 import { DashboardScene } from './DashboardScene';
 import { VariableDescriptionTooltip } from './VariableDescriptionTooltip';
 import { EditActionsPopover } from './edit-actions-popover/EditActionsPopover';
 import { VariableEditActions } from './edit-actions-popover/VariableEditActions';
-import { useTrackDashboardVariableValueChange } from './useTrackDashboardVariableValueChange';
 
 // The editor modal only renders after an explicit edit action, so keep the large
 // variable editors tree out of the initial dashboard bundle.
@@ -89,11 +88,10 @@ export function VariableValueSelectWrapper({ variable, inMenu, isEditing, isEdit
   const predefinedOrigin = getPredefinedOrigin(state.origin);
   // Snapshot and system variables stay dimmed. Opted-in global and folder variables stay full strength so the value can still be changed.
   const isReadOnlyControl = Boolean(isEditingNewLayouts) && !isVariableEditable(variable) && !predefinedOrigin;
-  const { markUserInitiated } = useTrackDashboardVariableValueChange(variable);
 
   const onClickEditVariable = useCallback(() => {
     const dashboard = sceneGraph.getAncestor(variable, DashboardScene);
-    dashboard.state.sidebar.selectObject(variable);
+    dashboard.state.sidebar.openElementSettings(variable);
   }, [variable]);
 
   const [isEditorOpen, setIsEditorOpen] = useState(false);
@@ -117,11 +115,20 @@ export function VariableValueSelectWrapper({ variable, inMenu, isEditing, isEdit
     void removeOptedInPredefinedVariable(variable);
   }, [variable]);
 
+  const { variables: siblingVariables } = sceneGraph.getVariables(variable).useState();
+  const requiredBy = useMemo(
+    () => (predefinedOrigin ? getPredefinedDependentNames(variable) : []),
+    // siblingVariables: dependents change when the injected set does.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [variable, predefinedOrigin, siblingVariables]
+  );
+
   const editActions = useMemo(
     () => (
       <VariableEditActions
         variable={variable}
         removeOnly={Boolean(predefinedOrigin)}
+        requiredBy={requiredBy}
         onClickEdit={onClickEditVariable}
         onClickEditQuery={onClickEditVariableQuery}
         onClickDuplicate={onClickDuplicateVariable}
@@ -131,6 +138,7 @@ export function VariableValueSelectWrapper({ variable, inMenu, isEditing, isEdit
     [
       variable,
       predefinedOrigin,
+      requiredBy,
       onClickDeleteVariable,
       onClickDuplicateVariable,
       onClickEditVariableQuery,
@@ -138,10 +146,6 @@ export function VariableValueSelectWrapper({ variable, inMenu, isEditing, isEdit
       onClickRemovePredefined,
     ]
   );
-
-  const onPointerDown = () => {
-    markUserInitiated();
-  };
 
   const editorModal = isEditorOpen ? (
     <Suspense fallback={null}>
@@ -163,7 +167,11 @@ export function VariableValueSelectWrapper({ variable, inMenu, isEditing, isEdit
     return (
       <>
         {editorModal}
-        <EditActionsPopover disabled={!isVariableEditable(variable) && !predefinedOrigin} content={editActions}>
+        <EditActionsPopover
+          keyboardAccessible
+          disabled={!isVariableEditable(variable) && !predefinedOrigin}
+          content={editActions}
+        >
           <div
             className={cx(
               styles.switchMenuContainer,
@@ -174,7 +182,6 @@ export function VariableValueSelectWrapper({ variable, inMenu, isEditing, isEdit
             data-testid={selectors.pages.Dashboard.SubMenu.submenuItem}
             data-dashboard-element-key={variable.state.key}
             data-dashboard-element-type="variable"
-            onPointerDown={onPointerDown}
           >
             <div className={styles.switchControl}>
               <variable.Component model={variable} />
@@ -194,7 +201,11 @@ export function VariableValueSelectWrapper({ variable, inMenu, isEditing, isEdit
     return (
       <>
         {editorModal}
-        <EditActionsPopover disabled={!isVariableEditable(variable) && !predefinedOrigin} content={editActions}>
+        <EditActionsPopover
+          keyboardAccessible
+          disabled={!isVariableEditable(variable) && !predefinedOrigin}
+          content={editActions}
+        >
           <div
             className={cx(
               styles.verticalContainer,
@@ -205,7 +216,6 @@ export function VariableValueSelectWrapper({ variable, inMenu, isEditing, isEdit
             data-testid={selectors.pages.Dashboard.SubMenu.submenuItem}
             data-dashboard-element-key={variable.state.key}
             data-dashboard-element-type="variable"
-            onPointerDown={onPointerDown}
           >
             <VariableLabel
               variable={variable}
@@ -222,7 +232,11 @@ export function VariableValueSelectWrapper({ variable, inMenu, isEditing, isEdit
   return (
     <>
       {editorModal}
-      <EditActionsPopover disabled={!isVariableEditable(variable) && !predefinedOrigin} content={editActions}>
+      <EditActionsPopover
+        keyboardAccessible
+        disabled={!isVariableEditable(variable) && !predefinedOrigin}
+        content={editActions}
+      >
         <div
           className={cx(
             styles.container,
@@ -233,7 +247,6 @@ export function VariableValueSelectWrapper({ variable, inMenu, isEditing, isEdit
           data-testid={selectors.pages.Dashboard.SubMenu.submenuItem}
           data-dashboard-element-key={variable.state.key}
           data-dashboard-element-type="variable"
-          onPointerDown={onPointerDown}
         >
           <VariableLabel variable={variable} className={cx(isSelectable && styles.labelSelectable, styles.label)} />
           <variable.Component model={variable} />

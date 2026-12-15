@@ -10,16 +10,18 @@ A container for multiple `ToolbarButton`s. Provides automatic overflow behaviour
 This example shows how to use several buttons in a `ToolbarButtonRow`.
 
 ```jsx
+import { ButtonGroup, ToolbarButton, ToolbarButtonRow } from '@grafana/ui';
+
 <ToolbarButtonRow>
   <ToolbarButton variant="default" iconOnly={false} isOpen={false}>
     Last 6 hours
   </ToolbarButton>
   <ButtonGroup>
-    <ToolbarButton icon="search-minus" variant="default" />
-    <ToolbarButton icon="search-plus" variant="default" />
+    <ToolbarButton icon="search-minus" variant="default" tooltip="Zoom out" />
+    <ToolbarButton icon="search-plus" variant="default" tooltip="Zoom in" />
   </ButtonGroup>
-  <ToolbarButton icon="sync" isOpen={false} variant="primary" />
-</ToolbarButtonRow>
+  <ToolbarButton icon="sync" variant="primary" tooltip="Refresh" />
+</ToolbarButtonRow>;
 ```
 
 <ArgTypes of={ToolbarButtonRow} />

@@ -1,7 +1,6 @@
-// ol-mapbox-style and geotiff fail to parse under jest; stub them so the real
+// ol-mapbox-style fails to parse under jest; stub it so the real
 // layer registry (and everything it transitively imports) can still load.
 jest.mock('ol-mapbox-style', () => ({}));
-jest.mock('geotiff', () => ({}));
 
 import LayerGroup from 'ol/layer/Group';
 import TileLayer from 'ol/layer/Tile';

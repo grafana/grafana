@@ -104,17 +104,17 @@ export const WithActionAndRemoveButton: StoryFn<typeof Alert> = (args) => {
 WithActionAndRemoveButton.args = {
   title: 'Multiple actions',
   severity: 'info',
-  action: (
-    <Button variant="primary" onClick={action('Action button clicked')}>
-      View docs
-    </Button>
-  ),
+  action: <Button onClick={action('Action button clicked')}>View docs</Button>,
   onRemove: action('Remove button clicked'),
   buttonContent: 'Dismiss',
 };
 
 export const Toast: StoryFn<typeof Alert> = (args) => {
-  return <Alert {...args}>To use as a toast, set the elevated and onRemove props.</Alert>;
+  return (
+    <Alert {...args}>
+      Grafana renders toasts like this when you publish an appEvent, so do not render Alert yourself for a toast.
+    </Alert>
+  );
 };
 
 Toast.args = {

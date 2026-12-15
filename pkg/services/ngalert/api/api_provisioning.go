@@ -13,6 +13,7 @@ import (
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	"github.com/grafana/grafana/pkg/infra/log"
 	contextmodel "github.com/grafana/grafana/pkg/services/contexthandler/model"
+	"github.com/grafana/grafana/pkg/services/dashboards"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/services/folder"
 	. "github.com/grafana/grafana/pkg/services/ngalert/api/compat"
@@ -248,8 +249,8 @@ func (srv *ProvisioningSrv) RoutePutTemplate(c *contextmodel.ReqContext, body de
 		Content: body.Template,
 		Kind:    v1.TemplateKindGrafana,
 		ResourceMetadata: v1.ResourceMetadata{
-			Provenance: determineProvenance(c),
-			Version:    body.ResourceVersion,
+			Manager: alerting_models.ProvenanceToManagerProperties(determineProvenance(c)),
+			Version: body.ResourceVersion,
 		},
 	}
 	modified, err := srv.templates.UpsertTemplate(c.Req.Context(), c.GetOrgID(), tmpl)
@@ -309,7 +310,7 @@ func (srv *ProvisioningSrv) RouteGetMuteTimingsExport(c *contextmodel.ReqContext
 
 func (srv *ProvisioningSrv) RoutePostMuteTiming(c *contextmodel.ReqContext, mt definitions.MuteTimeInterval) response.Response {
 	ti := MuteTimeIntervalToModel(mt)
-	ti.Provenance = determineProvenance(c)
+	ti.Manager = alerting_models.ProvenanceToManagerProperties(determineProvenance(c))
 	created, err := srv.muteTimings.CreateMuteTiming(c.Req.Context(), ti, c.GetOrgID())
 	if err != nil {
 		return response.ErrOrFallback(http.StatusInternalServerError, "failed to create mute timing", err)
@@ -327,7 +328,7 @@ func (srv *ProvisioningSrv) RoutePutMuteTiming(c *contextmodel.ReqContext, mt de
 		mt.UID = name
 	}
 	ti := MuteTimeIntervalToModel(mt)
-	ti.Provenance = determineProvenance(c)
+	ti.Manager = alerting_models.ProvenanceToManagerProperties(determineProvenance(c))
 	updated, err := srv.muteTimings.UpdateMuteTiming(c.Req.Context(), ti, c.GetOrgID())
 	if err != nil {
 		return response.ErrOrFallback(http.StatusInternalServerError, "failed to update mute timing", err)
@@ -379,7 +380,7 @@ func (srv *ProvisioningSrv) RoutePostAlertRule(c *contextmodel.ReqContext, ar de
 	manager := determineManagerProperties(c)
 	createdAlertRule, err := srv.alertRules.CreateAlertRule(c.Req.Context(), c.SignedInUser, upstreamModel, manager)
 	if errors.Is(err, alerting_models.ErrAlertRuleFailedValidation) {
-		return ErrResp(http.StatusBadRequest, err, "")
+		return validationErrResp(err)
 	}
 	if err != nil {
 		if errors.Is(err, rulestore.ErrOptimisticLock) {
@@ -414,7 +415,7 @@ func (srv *ProvisioningSrv) RoutePutAlertRule(c *contextmodel.ReqContext, ar def
 		return response.Empty(http.StatusNotFound)
 	}
 	if errors.Is(err, alerting_models.ErrAlertRuleFailedValidation) {
-		return ErrResp(http.StatusBadRequest, err, "")
+		return validationErrResp(err)
 	}
 	if err != nil {
 		if errors.Is(err, rulestore.ErrOptimisticLock) {
@@ -485,7 +486,7 @@ func (srv *ProvisioningSrv) RouteGetAlertRulesExport(c *contextmodel.ReqContext)
 func (srv *ProvisioningSrv) RouteGetAlertRuleGroupExport(c *contextmodel.ReqContext, folder string, group string) response.Response {
 	g, err := srv.alertRules.GetAlertRuleGroupWithFolderFullpath(c.Req.Context(), c.SignedInUser, folder, group)
 	if err != nil {
-		return response.ErrOrFallback(http.StatusInternalServerError, "failed to get alert rule group", err)
+		return exportLookupError("failed to get alert rule group", err)
 	}
 
 	e, err := AlertingFileExportFromAlertRuleGroupWithFolderFullpath([]alerting_models.AlertRuleGroupWithFolderFullpath{g})
@@ -503,7 +504,7 @@ func (srv *ProvisioningSrv) RouteGetAlertRuleExport(c *contextmodel.ReqContext, 
 		if errors.Is(err, alerting_models.ErrAlertRuleNotFound) {
 			return ErrResp(http.StatusNotFound, err, "")
 		}
-		return response.ErrOrFallback(http.StatusInternalServerError, "failed to get alert rules", err)
+		return exportLookupError("failed to get alert rules", err)
 	}
 
 	e, err := AlertingFileExportFromAlertRuleGroupWithFolderFullpath([]alerting_models.AlertRuleGroupWithFolderFullpath{
@@ -514,6 +515,14 @@ func (srv *ProvisioningSrv) RouteGetAlertRuleExport(c *contextmodel.ReqContext, 
 	}
 
 	return exportResponse(c, e)
+}
+
+// exportLookupError keeps a missing rule folder a 500; the folder error carries its own 404.
+func exportLookupError(message string, err error) response.Response {
+	if errors.Is(err, dashboards.ErrFolderNotFound) {
+		return response.Error(http.StatusInternalServerError, message, err)
+	}
+	return response.ErrOrFallback(http.StatusInternalServerError, message, err)
 }
 
 func (srv *ProvisioningSrv) RoutePutAlertRuleGroup(c *contextmodel.ReqContext, ag definitions.AlertRuleGroup, folderUID string, group string) response.Response {
@@ -529,7 +538,7 @@ func (srv *ProvisioningSrv) RoutePutAlertRuleGroup(c *contextmodel.ReqContext, a
 	changeMessage := ""
 	err = srv.alertRules.ReplaceRuleGroup(c.Req.Context(), c.SignedInUser, groupModel, manager, changeMessage)
 	if errors.Is(err, alerting_models.ErrAlertRuleFailedValidation) {
-		return ErrResp(http.StatusBadRequest, err, "")
+		return validationErrResp(err)
 	}
 	if errors.Is(err, rulestore.ErrOptimisticLock) {
 		return ErrResp(http.StatusConflict, err, "")
