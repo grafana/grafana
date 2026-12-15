@@ -34,13 +34,12 @@ var (
 )
 
 type MetaStorage struct {
-	metaManager       *meta.ProviderManager
-	localMetaProvider meta.InstalledProvider
-	client            *pluginsv0alpha1.PluginClient
-	clientFactory     func(context.Context) (*pluginsv0alpha1.PluginClient, error)
-	clientErr         error
-	clientOnce        sync.Once
-	logger            logging.Logger
+	metaManager   *meta.ProviderManager
+	client        *pluginsv0alpha1.PluginClient
+	clientFactory func(context.Context) (*pluginsv0alpha1.PluginClient, error)
+	clientErr     error
+	clientOnce    sync.Once
+	logger        logging.Logger
 
 	gr             schema.GroupResource
 	tableConverter rest.TableConvertor
@@ -138,23 +137,14 @@ func (s *MetaStorage) List(ctx context.Context, options *internalversion.ListOpt
 
 	logger := s.logger.WithContext(ctx).With(append([]any{"requestNamespace", ns.Value}, meta.CallerLogArgs(ctx)...)...)
 
-	listStart := time.Now()
-	var plugins *pluginsv0alpha1.PluginList
-	if s.localMetaProvider != nil {
-		plugins = &pluginsv0alpha1.PluginList{}
-		for _, ref := range s.localMetaProvider.PluginRefs(ctx) {
-			plugins.Items = append(plugins.Items, pluginsv0alpha1.Plugin{
-				ObjectMeta: metav1.ObjectMeta{Name: ref.ID, Namespace: ns.Value},
-				Spec:       pluginsv0alpha1.PluginSpec{Id: ref.ID, Version: ref.Version},
-			})
-		}
-	} else {
-		pluginClient, clientErr := s.getClient(ctx)
-		if clientErr != nil {
-			return nil, apierrors.NewInternalError(fmt.Errorf("failed to get plugin client: %w", clientErr))
-		}
-		plugins, err = pluginClient.ListAll(ctx, ns.Value, resource.ListOptions{})
+	pluginClient, err := s.getClient(ctx)
+	if err != nil {
+		logger.Error("Failed to get plugin client", "error", err)
+		return nil, apierrors.NewInternalError(fmt.Errorf("failed to get plugin client: %w", err))
 	}
+
+	listStart := time.Now()
+	plugins, err := pluginClient.ListAll(ctx, ns.Value, resource.ListOptions{})
 	listDuration := time.Since(listStart)
 	if err != nil {
 		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
@@ -164,7 +154,7 @@ func (s *MetaStorage) List(ctx context.Context, options *internalversion.ListOpt
 		}
 		return nil, wrapStorageError(fmt.Errorf("failed to list plugins: %w", err), "list", s.gr, "")
 	}
-	logger.Debug("Listed plugins", "count", len(plugins.Items), "duration", listDuration.Milliseconds())
+	logger.Debug("Listed plugins from storage", "count", len(plugins.Items), "duration", listDuration.Milliseconds())
 
 	defer func() {
 		duration := time.Since(start)
@@ -177,16 +167,12 @@ func (s *MetaStorage) List(ctx context.Context, options *internalversion.ListOpt
 	// metadata lookup failed.
 	results := make([]*pluginsv0alpha1.Meta, len(plugins.Items))
 
-	getMeta := s.metaManager.GetMeta
-	if s.localMetaProvider != nil {
-		getMeta = s.localMetaProvider.GetMeta
-	}
 	metaFetchStart := time.Now()
 	g, gCtx := errgroup.WithContext(ctx)
 	g.SetLimit(10)
 	for i, plugin := range plugins.Items {
 		g.Go(func() error {
-			result, err := getMeta(gCtx, meta.PluginRef{
+			result, err := s.metaManager.GetMeta(gCtx, meta.PluginRef{
 				ID:       plugin.Spec.Id,
 				Version:  plugin.Spec.Version,
 				ParentID: plugin.Spec.ParentId,
@@ -262,29 +248,30 @@ func (s *MetaStorage) Get(ctx context.Context, name string, options *metav1.GetO
 
 	logger := s.logger.WithContext(ctx).With(append([]any{"requestNamespace", ns.Value}, meta.CallerLogArgs(ctx)...)...)
 
-	plugin := &pluginsv0alpha1.Plugin{
-		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: ns.Value},
-		Spec:       pluginsv0alpha1.PluginSpec{Id: name},
+	pluginClient, err := s.getClient(ctx)
+	if err != nil {
+		logger.Error("Failed to get plugin client", "error", err)
+		return nil, apierrors.NewInternalError(fmt.Errorf("failed to get plugin client: %w", err))
 	}
-	var result *meta.Result
-	if s.localMetaProvider != nil {
-		result, err = s.localMetaProvider.GetMeta(ctx, meta.PluginRef{ID: name})
-	} else {
-		pluginClient, clientErr := s.getClient(ctx)
-		if clientErr != nil {
-			return nil, apierrors.NewInternalError(fmt.Errorf("failed to get plugin client: %w", clientErr))
+
+	plugin, err := pluginClient.Get(ctx, resource.Identifier{
+		Namespace: ns.Value,
+		Name:      name,
+	})
+	if err != nil {
+		// Only classify context errors; other errors (e.g. NotFound) already carry the right status.
+		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+			logger.Warn("Get plugin request ended before completion", "name", name, "error", err)
+			return nil, wrapStorageError(fmt.Errorf("failed to get plugin: %w", err), "get", s.gr, name)
 		}
-		plugin, err = pluginClient.Get(ctx, resource.Identifier{Namespace: ns.Value, Name: name})
-		if err != nil {
-			if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
-				return nil, wrapStorageError(fmt.Errorf("failed to get plugin: %w", err), "get", s.gr, name)
-			}
-			return nil, err
-		}
-		result, err = s.metaManager.GetMeta(ctx, meta.PluginRef{
-			ID: plugin.Spec.Id, Version: plugin.Spec.Version, ParentID: plugin.Spec.ParentId,
-		})
+		return nil, err
 	}
+
+	result, err := s.metaManager.GetMeta(ctx, meta.PluginRef{
+		ID:       plugin.Spec.Id,
+		Version:  plugin.Spec.Version,
+		ParentID: plugin.Spec.ParentId,
+	})
 	if err != nil {
 		if errors.Is(err, meta.ErrMetaNotFound) {
 			gr := schema.GroupResource{
