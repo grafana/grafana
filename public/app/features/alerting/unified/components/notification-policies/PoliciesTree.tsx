@@ -9,7 +9,7 @@ import { useContactPointsWithStatus } from 'app/features/alerting/unified/compon
 import { AlertGroupAction, ContactPointAction } from 'app/features/alerting/unified/hooks/abilities/types';
 import { type FormAmRoute } from 'app/features/alerting/unified/types/amroutes';
 import { addUniqueIdentifierToRoute } from 'app/features/alerting/unified/utils/amroutes';
-import { getErrorCode, stringifyErrorLike } from 'app/features/alerting/unified/utils/misc';
+import { stringifyErrorLike } from 'app/features/alerting/unified/utils/misc';
 import {
   type AlertmanagerGroup,
   type ObjectMatcher,
@@ -24,7 +24,7 @@ import { useAlertmanager } from '../../state/AlertmanagerContext';
 import { type ContactPointsState } from '../../types/alerting';
 import { CONTACT_POINTS_STATE_INTERVAL_MS } from '../../utils/constants';
 import { ROOT_ROUTE_NAME } from '../../utils/k8s/constants';
-import { ERROR_NEWER_CONFIGURATION } from '../../utils/k8s/errors';
+import { ERROR_NEWER_CONFIGURATION, getErrorCode } from '../../utils/k8s/errors';
 import { routeAdapter } from '../../utils/routeAdapter';
 
 import { alertmanagerApi } from './../../api/alertmanagerApi';

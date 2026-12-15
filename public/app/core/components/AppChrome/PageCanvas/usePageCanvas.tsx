@@ -34,15 +34,22 @@ export function usePageCanvas(enabled: boolean, chromeState: AppChromeState): Pa
     () => (title ? { setCanvas, page: { title } } : { setCanvas }),
     [setCanvas, title]
   );
+  // The model's callbacks belong to the mounted component: without it there is no canvas until it sets one again.
+  if (!enabled && model !== null) {
+    setModel(null);
+  }
+  return { canvas: enabled ? model : null, pane: enabled ? <PageCanvasPlugin props={props} /> : null };
+}
+
+/**
+ * A component of its own, so the extension hook only runs while the canvas is on: the hook loads the app plugin
+ * metas, which a signed-out user must not request.
+ */
+function PageCanvasPlugin({ props }: { props: PageCanvasProps }) {
   const { components } = usePluginComponents<PageCanvasProps>({
     extensionPointId: PluginExtensionPoints.PageCanvas,
   });
-  const pane = enabled ? renderLimitedComponents({ props, components, limit: 1, pluginId: ASSISTANT_APP_ID }) : null;
-  // The model's callbacks belong to the mounted component: a remount starts with no canvas until it sets one.
-  if (pane === null && model !== null) {
-    setModel(null);
-  }
-  return { canvas: pane === null ? null : model, pane };
+  return renderLimitedComponents({ props, components, limit: 1, pluginId: ASSISTANT_APP_ID });
 }
 
 /**

@@ -7,7 +7,7 @@ import { Trans, t } from '@grafana/i18n';
 import { config, getDataSourceInstance } from '@grafana/runtime';
 import { Alert, Button, FilterInput, MultiSelect, Select, useStyles2 } from '@grafana/ui';
 import { RangeSliderG14 as RangeSlider } from '@grafana/ui/unstable';
-import { mapNumbertoTimeInSlider, mapQueriesToHeadings } from 'app/core/utils/richHistory';
+import { getSortOrderOptions, mapNumbertoTimeInSlider, mapQueriesToHeadings } from 'app/core/utils/richHistory';
 import {
   type SortOrder,
   type RichHistorySearchFilters,
@@ -15,7 +15,6 @@ import {
 } from 'app/core/utils/richHistoryTypes';
 import { type RichHistoryQuery } from 'app/types/explore';
 
-import { getSortOrderOptions } from './RichHistory';
 import RichHistoryCard from './RichHistoryCard';
 import { useSeedRichHistoryFilters } from './useSeedRichHistoryFilters';
 

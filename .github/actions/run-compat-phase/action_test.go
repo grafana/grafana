@@ -1,7 +1,9 @@
 package compatphase
 
 import (
+	"bytes"
 	_ "embed"
+	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
@@ -59,6 +61,7 @@ done
 
 	for _, tc := range []struct {
 		name            string
+		version         string
 		edition         string
 		ossTags         string
 		enterpriseTags  string
@@ -66,29 +69,34 @@ done
 		want            string
 	}{
 		{
-			name: "Enterprise selects the newest common stable tag", edition: "enterprise",
+			name: "Enterprise selects the newest common stable tag", version: "14.0.0-pre", edition: "enterprise",
 			ossTags: "v13.4.9 v13.4.11 v13.4.10", enterpriseTags: "v13.4.10 v13.4.12 v13.4.9",
 			want: "v13.4.10",
 		},
 		{
-			name: "Enterprise keeps the release branch while the tag is missing", edition: "enterprise",
+			name: "Enterprise keeps the release branch while the tag is missing", version: "14.0.0-pre", edition: "enterprise",
 			ossTags: "v13.4.0 v13.3.3", enterpriseTags: "v13.3.3 v13.4.0-rc1",
 			want: "release-13.4.0",
 		},
 		{
-			name: "OSS can use its stable tag immediately", edition: "oss",
+			name: "Enterprise uses the release branch during the branch-off", version: "13.4.0-pre", edition: "enterprise",
+			ossTags: "v13.3.3 v13.4.0-rc1", enterpriseTags: "v13.3.3 v13.4.0-rc1",
+			want: "release-13.4.0",
+		},
+		{
+			name: "OSS can use its stable tag immediately", version: "14.0.0-pre", edition: "oss",
 			ossTags: "v13.4.0 v13.4.1-rc1", enterpriseError: true,
 			want: "v13.4.0",
 		},
 		{
-			name: "Enterprise lookup errors fail the resolver", edition: "enterprise",
+			name: "Enterprise lookup errors fail the resolver", version: "14.0.0-pre", edition: "enterprise",
 			ossTags: "v13.4.0", enterpriseError: true,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
 			refFile := filepath.Join(dir, "output")
-			require.NoError(t, os.WriteFile(filepath.Join(dir, "package.json"), []byte(`{"version":"14.0.0-pre"}`), 0o600))
+			require.NoError(t, os.WriteFile(filepath.Join(dir, "package.json"), fmt.Appendf(nil, `{"version":%q}`, tc.version), 0o600))
 			cmd := exec.CommandContext(t.Context(), "bash", "--noprofile", "--norc")
 			cmd.Dir = dir
 			cmd.Stdin = strings.NewReader(resolver)
@@ -164,9 +172,15 @@ func TestPhaseRunner(t *testing.T) {
 			summary := filepath.Join(dir, "summary.md")
 			log := filepath.Join(dir, "phase.log")
 			require.NoError(t, os.WriteFile(summary, nil, 0o600))
-			olderBinaries, scenario, sameBuild := binaries, tc.name, "1"
+			newerCheckout, newerBinaries, olderBinaries := checkout, binaries, binaries
+			scenario, sameBuild := tc.name, "1"
 			if tc.distinctBinary {
+				newerBinaries = t.TempDir()
 				olderBinaries, scenario, sameBuild = older, "pass", "0"
+				newerCheckout = filepath.Join(dir, "newer-checkout")
+				require.NoError(t, os.MkdirAll(filepath.Join(newerCheckout, "pkg", "tests", "compat", "unifiedstorage"), 0o750))
+				require.NoError(t, os.WriteFile(filepath.Join(newerBinaries, "smoke.test"), binary, 0o750))
+				require.NoError(t, os.WriteFile(filepath.Join(newerBinaries, "unifiedstorage.test"), binary, 0o750))
 			}
 
 			// Match the Bash options GitHub Actions uses for the inline step.
@@ -174,8 +188,8 @@ func TestPhaseRunner(t *testing.T) {
 			cmd.Stdin = strings.NewReader(action.Runs.Steps[0].Run)
 			cmd.Env = append(os.Environ(),
 				"CHECKOUT="+checkout,
-				"NEWER_CHECKOUT="+checkout,
-				"NEWER_BINARIES="+binaries,
+				"NEWER_CHECKOUT="+newerCheckout,
+				"NEWER_BINARIES="+newerBinaries,
 				"OLDER_BINARIES="+olderBinaries,
 				"GRAFANA_COMPAT_ROLE=older",
 				"TEST=TestCompatSetup",
@@ -186,7 +200,20 @@ func TestPhaseRunner(t *testing.T) {
 			)
 			output, runErr := cmd.CombinedOutput()
 			require.Contains(t, string(output), "--- PASS: TestCompatSetup")
-			require.Contains(t, string(output), "same build="+sameBuild)
+			smokeOutput := phaseOutput(t, filepath.Join(dir, "phase-smoke.json"))
+			require.Contains(t, smokeOutput, "same build="+sameBuild+" role=older")
+			if tc.distinctBinary {
+				olderSmoke, err := filepath.EvalSymlinks(filepath.Join(olderBinaries, "smoke.test"))
+				require.NoError(t, err)
+				require.Contains(t, smokeOutput, "executable="+olderSmoke+"\n")
+
+				newerOnlyOutput := phaseOutput(t, filepath.Join(dir, "phase-unifiedstorage.json"))
+				require.Contains(t, newerOnlyOutput, "same build=1 role=newer")
+				require.Contains(t, newerOnlyOutput, filepath.Join("newer-checkout", "pkg", "tests", "compat", "unifiedstorage"))
+				newerOnly, err := filepath.EvalSymlinks(filepath.Join(newerBinaries, "unifiedstorage.test"))
+				require.NoError(t, err)
+				require.Contains(t, newerOnlyOutput, "executable="+newerOnly+"\n")
+			}
 			written, err := os.ReadFile(summary)
 			require.NoError(t, err)
 			if tc.ownership == "" {
@@ -210,4 +237,17 @@ func TestPhaseRunner(t *testing.T) {
 			}
 		})
 	}
+}
+
+func phaseOutput(t *testing.T, path string) string {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	require.NoError(t, err)
+	var output strings.Builder
+	for line := range bytes.Lines(data) {
+		var event struct{ Output string }
+		require.NoError(t, json.Unmarshal(line, &event))
+		output.WriteString(event.Output)
+	}
+	return output.String()
 }
