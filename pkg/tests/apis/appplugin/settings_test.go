@@ -468,23 +468,39 @@ func setupHelperFull(t *testing.T, mode rest.DualWriterMode, manifestFile string
 
 // testAppSetup changes the test app before Grafana loads it.
 type testAppSetup struct {
-	autoEnabled bool
 	// manifestFile is a testdata manifest to install.
 	manifestFile string
 	// manifest is installed as the app's manifest, in place of manifestFile.
 	manifest []byte
 	// routes are added to the app's plugin.json.
 	routes []map[string]any
+	// noBackend loads the app without its backend, which has no binary to
+	// start, so the plugin store registers it.
+	noBackend bool
+	// autoEnabled marks the app auto-enabled in its plugin.json.
+	autoEnabled bool
+	// noSettingsAPI keeps the test on the original plugin routes without router middleware.
+	noSettingsAPI   bool
+	pluginMetadata  bool
+	noMetadataRoles bool
+	noPluginRecord  bool
 }
 
 func setupHelperWithPlugin(t *testing.T, mode rest.DualWriterMode, setup testAppSetup, extraFeatures ...string) *apis.K8sTestHelper {
 	t.Helper()
+	setup.pluginMetadata = setup.pluginMetadata || (!setup.noSettingsAPI && slices.Contains(extraFeatures, featuremgmt.FlagApppluginsProxyLegacyAPIs))
 	manifestFile := setup.manifestFile
 	withManifest := manifestFile != ""
 
 	// The settings API alone enables the router, which serves both the settings
 	// and the manifest APIs.
-	features := append(slices.Clone(extraFeatures), featuremgmt.FlagApppluginsRegisterAPIServer)
+	features := slices.Clone(extraFeatures)
+	if !setup.noSettingsAPI {
+		features = append(features, featuremgmt.FlagApppluginsRegisterAPIServer)
+	}
+	if setup.pluginMetadata && !setup.noMetadataRoles {
+		features = append(features, featuremgmt.FlagPluginStoreServiceLoading)
+	}
 
 	baseOpts := testinfra.GrafanaOpts{
 		DisableAnonymous:                 true,
@@ -496,6 +512,9 @@ func setupHelperWithPlugin(t *testing.T, mode rest.DualWriterMode, setup testApp
 				DualWriterMode: mode,
 			},
 		},
+	}
+	if setup.pluginMetadata {
+		baseOpts.APIServerRuntimeConfig = "plugins.grafana.app/v0alpha1=true"
 	}
 
 	// Create the grafana dir, then copy the test-app plugin into its plugins directory
@@ -520,7 +539,7 @@ func setupHelperWithPlugin(t *testing.T, mode rest.DualWriterMode, setup testApp
 		require.NoError(t, os.WriteFile(manifestDst, manifest, 0o600)) //nolint:gosec // the copy of the plugin this test made
 	}
 
-	if setup.routes != nil || setup.autoEnabled {
+	if setup.routes != nil || setup.noBackend || setup.autoEnabled {
 		pluginJSON := filepath.Join(testAppDst, "plugin.json")
 		raw, err := os.ReadFile(pluginJSON) //nolint:gosec // the copy of plugin.json this test made
 		require.NoError(t, err)
@@ -528,6 +547,10 @@ func setupHelperWithPlugin(t *testing.T, mode rest.DualWriterMode, setup testApp
 		require.NoError(t, json.Unmarshal(raw, &plugin))
 		if setup.routes != nil {
 			plugin["routes"] = setup.routes
+		}
+		if setup.noBackend {
+			plugin["backend"] = false
+			delete(plugin, "executable")
 		}
 		if setup.autoEnabled {
 			plugin["autoEnabled"] = true
@@ -544,5 +567,44 @@ func setupHelperWithPlugin(t *testing.T, mode rest.DualWriterMode, setup testApp
 		},
 	})
 	t.Cleanup(func() { helper.Shutdown() })
+	if setup.pluginMetadata && !setup.noPluginRecord {
+		if setup.noMetadataRoles {
+			namespace := helper.Namespacer(helper.Org1.Admin.Identity.GetOrgID())
+			value, err := json.Marshal(map[string]any{
+				"apiVersion": "plugins.grafana.app/v0alpha1", "kind": "Plugin",
+				"metadata": map[string]any{"name": testAppID, "namespace": namespace},
+				"spec":     map[string]any{"id": testAppID, "version": "1.0.0"},
+			})
+			require.NoError(t, err)
+			ctx := identity.WithServiceIdentityContext(t.Context(), helper.Org1.Admin.Identity.GetOrgID())
+			_, err = helper.GetEnv().ResourceClient.Create(ctx, &resourcepb.CreateRequest{
+				Key:   &resourcepb.ResourceKey{Group: "plugins.grafana.app", Resource: "plugins", Namespace: namespace, Name: testAppID},
+				Value: value,
+			})
+			require.NoError(t, err)
+		} else {
+			client := helper.GetResourceClient(apis.ResourceClientArgs{User: helper.Org1.Admin, GVR: schema.GroupVersionResource{
+				Group: "plugins.grafana.app", Version: "v0alpha1", Resource: "plugins",
+			}})
+			_, err := client.Resource.Create(t.Context(), &unstructured.Unstructured{Object: map[string]any{
+				"apiVersion": "plugins.grafana.app/v0alpha1", "kind": "Plugin",
+				"metadata": map[string]any{"name": testAppID},
+				"spec":     map[string]any{"id": testAppID, "version": "1.0.0"},
+			}}, metav1.CreateOptions{})
+			require.NoError(t, err)
+		}
+	}
+	if !setup.noSettingsAPI {
+		// Grafana can accept requests before the router has loaded the plugin's API.
+		require.EventuallyWithT(t, func(c *assert.CollectT) {
+			rsp := apis.DoRequest(helper, apis.RequestParams{User: helper.Org1.Admin, Path: "/apis/" + testAppID + "/v0alpha1"}, &metav1.APIResourceList{})
+			if !assert.Equal(c, http.StatusOK, rsp.Response.StatusCode, string(rsp.Body)) {
+				return
+			}
+			assert.True(c, slices.ContainsFunc(rsp.Result.APIResources, func(resource metav1.APIResource) bool {
+				return resource.Name == "app"
+			}))
+		}, 30*time.Second, 100*time.Millisecond)
+	}
 	return helper
 }

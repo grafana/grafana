@@ -858,6 +858,10 @@ const (
 	// Register the proxy endpoints
 	FlagApppluginsHandleProxyRequests = "appplugins.handleProxyRequests"
 
+	// FlagApppluginsProxyLegacyAPIs
+	// Serve legacy app plugin settings, health, resources, and proxy endpoints from the app plugin settings API. Requires router middleware, appplugins.registerAPIServer, and the plugins.grafana.app metadata API
+	FlagApppluginsProxyLegacyAPIs = "appplugins.proxyLegacyAPIs"
+
 	// FlagAlertingIgnorePendingForNoDataAndError
 	// Makes NoData and Error alerts fire immediately, without 'pending' stage
 	FlagAlertingIgnorePendingForNoDataAndError = "alertingIgnorePendingForNoDataAndError"
