@@ -11,6 +11,7 @@ import (
 	"k8s.io/client-go/dynamic"
 
 	dashv0 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v0alpha1"
+	dashv2beta1 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v2beta1"
 	folders "github.com/grafana/grafana/apps/folder/pkg/apis/folder/v1"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	grafanarest "github.com/grafana/grafana/pkg/apiserver/rest"
@@ -19,6 +20,7 @@ import (
 	"github.com/grafana/grafana/pkg/services/dashboards"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/services/folder"
+	"github.com/grafana/grafana/pkg/services/folder/cascadedelete"
 	"github.com/grafana/grafana/pkg/services/org"
 	"github.com/grafana/grafana/pkg/setting"
 	"github.com/grafana/grafana/pkg/tests/apis"
@@ -120,6 +122,54 @@ func TestIntegrationFolderCascadeControllerInProcess(t *testing.T) {
 		require.Len(t, rf.in(t, "inproc-rp-keep"), 1, "a rule in another folder must survive")
 		require.True(t, panelExists("inproc-rp-keep-panel"), "a panel in another folder must survive")
 		require.NotNil(t, e.getFolder("inproc-rp-keep"))
+	})
+
+	t.Run("notebooks are deleted with the folder", func(t *testing.T) {
+		e, helper := newEnvWithHelper(t, testinfra.GrafanaOpts{
+			EnableFeatureToggles: []string{featuremgmt.FlagFolderAsyncCascadeDeleteThroughController, featuremgmt.FlagDashboardNotebooks},
+		})
+		dyn, err := dynamic.NewForConfig(helper.NewAdminRestConfig())
+		require.NoError(t, err)
+		notebooks := dyn.Resource(dashv2beta1.NotebookResourceInfo.GroupVersionResource()).Namespace(e.ns)
+		createNotebook := func(folderUID, name string) {
+			t.Helper()
+			_, err := notebooks.Create(t.Context(), &unstructured.Unstructured{Object: map[string]any{
+				"apiVersion": dashv2beta1.NotebookResourceInfo.GroupVersion().String(), "kind": "Notebook",
+				"metadata": map[string]any{"name": name, "annotations": map[string]any{utils.AnnoKeyFolder: folderUID}},
+				"spec": map[string]any{
+					"title":    name,
+					"elements": map[string]any{},
+					"layout":   map[string]any{"kind": "NotebookLayout", "spec": map[string]any{"cells": []any{}}},
+				},
+			}}, metav1.CreateOptions{})
+			require.NoError(t, err)
+		}
+		notebookExists := func(name string) bool {
+			t.Helper()
+			_, err := notebooks.Get(t.Context(), name, metav1.GetOptions{})
+			if err != nil {
+				require.True(t, apierrors.IsNotFound(err), "unexpected error: %v", err)
+			}
+			return err == nil
+		}
+
+		e.createFolder("inproc-nb", "")
+		e.createFolder("inproc-nb-keep", "")
+		createNotebook("inproc-nb", "inproc-nb-notebook")
+		createNotebook("inproc-nb-keep", "inproc-nb-keep-notebook")
+		poll(t, func() bool {
+			_, n, err := cascadedelete.NewSearchChildLister(helper.GetEnv().ResourceClient).
+				ListChildren(e.ctx, e.ns, "inproc-nb", cascadedelete.ChildNotebook, 0, 1)
+			return err == nil && n == 1
+		})
+
+		zero := int64(0)
+		require.NoError(t, e.folders.Delete(e.ctx, "inproc-nb", metav1.DeleteOptions{GracePeriodSeconds: &zero}))
+		poll(t, func() bool { return e.getFolder("inproc-nb") == nil })
+
+		require.False(t, notebookExists("inproc-nb-notebook"), "a notebook was left behind after the folder was deleted")
+		require.True(t, notebookExists("inproc-nb-keep-notebook"), "a notebook in another folder must survive")
+		require.NotNil(t, e.getFolder("inproc-nb-keep"))
 	})
 
 	t.Run("deletes do not wait for a re-list at any level", func(t *testing.T) {

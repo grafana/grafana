@@ -34,6 +34,7 @@ const (
 	ChildDashboard    ChildKind = "dashboards"
 	ChildLibraryPanel ChildKind = "librarypanels"
 	ChildVariable     ChildKind = "variables"
+	ChildNotebook     ChildKind = "notebooks"
 	// ChildAlertRule is opt-in via Reconciler.Handlers; a lister may return one child named after the
 	// folder, and deleting it removes all the folder's rules at once.
 	ChildAlertRule ChildKind = "alertrules"
