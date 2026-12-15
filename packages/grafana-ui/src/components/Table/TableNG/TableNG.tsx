@@ -98,6 +98,7 @@ export function TableNG(props: TableNGProps) {
         // Only top-level filters save unique ids, so nested frames skip them.
         cacheFieldUniqueIds([frame]);
       }
+      // Some app plugins construct fields without the display processors that table cells expect.
       const fields = frame.fields.some((field) => !field.display)
         ? frame.fields.map((field) =>
             field.display
