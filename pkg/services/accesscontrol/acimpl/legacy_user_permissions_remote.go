@@ -42,28 +42,34 @@ func NewLegacyUserPermissionsRouter(embedded, remote legacyclient.LegacyUserPerm
 	return &LegacyUserPermissionsRouter{embedded: embedded, remote: remote}, nil
 }
 
+const (
+	legacyDestinationEmbedded = "embedded"
+	legacyDestinationRemote   = "remote"
+)
+
 // forContext selects the destination with the flag context of the request.
 // Shadow calls run with a detached context, so callers must select before they
 // schedule a shadow call.
-func (r *LegacyUserPermissionsRouter) forContext(ctx context.Context) legacyclient.LegacyUserPermissionsClient {
-	destination, client := "embedded", r.embedded
+func (r *LegacyUserPermissionsRouter) forContext(ctx context.Context) (legacyclient.LegacyUserPermissionsClient, string) {
+	destination, client := legacyDestinationEmbedded, r.embedded
 	// The remote service cannot read the caller's uncommitted transaction.
 	inTransaction := false
 	if session, ok := ctx.Value(sqlstore.ContextSessionKey{}).(*sqlstore.DBSession); ok && session != nil {
 		inTransaction = true
 	}
 	if !inTransaction && LegacyUserPermissionsRemoteEnabled(ctx) {
-		destination, client = "remote", r.remote
+		destination, client = legacyDestinationRemote, r.remote
 	}
 	trace.SpanFromContext(ctx).SetAttributes(
 		attribute.String("legacy_user_permissions.destination", destination),
 		attribute.Bool("legacy_user_permissions.in_transaction", inTransaction),
 	)
-	return client
+	return client, destination
 }
 
 func (r *LegacyUserPermissionsRouter) LegacyGetUserPermissions(ctx context.Context, caller types.AuthInfo, req legacyclient.LegacyGetUserPermissionsRequest) (legacyclient.LegacyGetUserPermissionsResponse, error) {
-	return r.forContext(ctx).LegacyGetUserPermissions(ctx, caller, req)
+	client, _ := r.forContext(ctx)
+	return client.LegacyGetUserPermissions(ctx, caller, req)
 }
 
 func (r *LegacyUserPermissionsRouter) LegacySearchUsersPermissions(ctx context.Context, caller types.AuthInfo, req legacyclient.LegacySearchUsersPermissionsRequest) (legacyclient.LegacySearchUsersPermissionsResponse, error) {
@@ -71,12 +77,12 @@ func (r *LegacyUserPermissionsRouter) LegacySearchUsersPermissions(ctx context.C
 }
 
 // resolveLegacyUserPermissionsClient selects the router destination in the
-// request context. Other clients are returned unchanged.
-func resolveLegacyUserPermissionsClient(ctx context.Context, client legacyclient.LegacyUserPermissionsClient) legacyclient.LegacyUserPermissionsClient {
+// request context. Other clients are embedded and are returned unchanged.
+func resolveLegacyUserPermissionsClient(ctx context.Context, client legacyclient.LegacyUserPermissionsClient) (legacyclient.LegacyUserPermissionsClient, string) {
 	if router, ok := client.(*LegacyUserPermissionsRouter); ok {
 		return router.forContext(ctx)
 	}
-	return client
+	return client, legacyDestinationEmbedded
 }
 
 // SetRemoteLegacyUserPermissionsClient routes enumeration to the remote client

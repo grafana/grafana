@@ -9,6 +9,8 @@ import (
 
 	"github.com/grafana/authlib/types"
 	"github.com/open-feature/go-sdk/openfeature"
+	"github.com/prometheus/client_golang/prometheus"
+	"github.com/prometheus/client_golang/prometheus/testutil"
 	"github.com/stretchr/testify/require"
 
 	ac "github.com/grafana/grafana/pkg/services/accesscontrol"
@@ -125,6 +127,14 @@ func TestLegacyUserPermissionsRemoteRouting(t *testing.T) {
 			if tc.compared != "" {
 				// The shadow reports a mismatch, because local and the fake clients differ.
 				waitForShadow(t, s.legacyShadow, "error")
+				shadowLabel := "legacy"
+				if tc.compared == "remote" {
+					shadowLabel = "mt"
+				}
+				for _, implementation := range []string{"current", shadowLabel} {
+					require.Equal(t, 1, testutil.CollectAndCount(s.legacyShadow.duration.WithLabelValues(implementation).(prometheus.Histogram)), implementation)
+				}
+				require.Equal(t, 2, testutil.CollectAndCount(s.legacyShadow.duration))
 			}
 			for _, client := range []*recordingLegacyClient{embedded, remote} {
 				gets, _ := client.calls()
