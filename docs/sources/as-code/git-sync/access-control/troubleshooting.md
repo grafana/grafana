@@ -65,3 +65,9 @@ Refer to [Control how changes are written in Git Sync](https://grafana.com/docs/
 **Solution:** In the repository settings in Grafana, clear **Enable push to synchronized branch** and keep **Enable pull request option when saving** selected.
 
 Refer to [Protect your branch](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/git-sync/access-control/permissions-git/#protect-your-branch) for more information.
+
+## Repository health check can't read branch protection rules
+
+**Cause:** When **Enable push to synchronized branch** is selected on GitHub, the health check reads the branch protection rules and repository rulesets for the configured branch. If GitHub rejects either request, for example because the authentication credentials can't read them, the check fails with `failed to check branch protection for branch "<branch>"` or `failed to check repository rulesets for branch "<branch>"`, followed by the error from GitHub.
+
+**Solution:** Update the authentication credentials so that they can read branch protection rules and repository rulesets for the repository. Then run the health check again.
