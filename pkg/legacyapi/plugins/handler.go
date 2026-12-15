@@ -7,17 +7,23 @@ import (
 	"strings"
 
 	"github.com/grafana/grafana/pkg/legacyapi/internal/upstream"
+	"github.com/grafana/grafana/pkg/services/pluginsintegration/pluginaccesscontrol"
 )
 
 // Handler answers legacy app plugin calls from the app settings API.
 type Handler struct {
-	// AppSubURL preserves the deployment prefix in legacy navigation URLs.
-	AppSubURL string
 	// API serves app settings API requests. Handler passes it copies of the
 	// legacy request with their path changed, so it must authenticate them as
 	// the caller of the legacy endpoint: from the request's context or its
 	// headers.
 	API http.Handler
+	// SettingsWriteChecker checks the caller's scoped plugins:write permission.
+	// Gateways can use pluginaccesscontrol.NewSettingsWriteCheckerWithClient.
+	SettingsWriteChecker pluginaccesscontrol.AppAccessChecker
+	// SettingsWriteAPI uses service credentials (such as an access token) for
+	// the read/create/update/delete sequence after SettingsWriteChecker allows it.
+	// It must replace the caller's credentials before forwarding over HTTP.
+	SettingsWriteAPI http.Handler
 	// MetadataAPI can use a service identity to read public plugin metadata.
 	// When nil, metadata is read through API as the caller.
 	MetadataAPI http.Handler
@@ -26,7 +32,7 @@ type Handler struct {
 	MetadataFallback http.Handler
 }
 
-// Serve delegates authorization to the APIs as the caller of the legacy request.
+// Serve checks legacy settings writes and forwards other calls as the caller.
 func (h *Handler) Serve(w http.ResponseWriter, r *http.Request, namespace string, call Call) {
 	if err := call.validate(); err != nil || namespace == "" {
 		upstream.WriteError(w, http.StatusBadRequest, "Invalid plugin request")

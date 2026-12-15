@@ -19,10 +19,10 @@ exist, even when none are saved, and deleting them is an error. Legacy storage
 keeps its enabled flag, which `create` sets and `delete` clears with the
 `jsonData` and secure values kept.
 
-The in-process legacy settings POST adapter retains the scoped `plugins:write`
-permission for its settings read/create/update/delete operations. It marks those
-requests in context, and the settings authorizer checks the caller with the write
-checker. Direct settings API requests retain the permissions above.
+The shared legacy settings POST adapter checks the caller's scoped `plugins:write`
+permission before accessing settings with a service-authenticated upstream. This
+also works across HTTP from a standalone gateway. The settings API does not need
+an in-process legacy context marker, and direct API permissions remain unchanged.
 
 While the API is alpha, unified storage objects saved with the earlier wrapped spec
 (`enabled` next to `jsonData`) are not migrated or converted on read. They are served as

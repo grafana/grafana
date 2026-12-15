@@ -11,8 +11,10 @@ import (
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	legacyplugins "github.com/grafana/grafana/pkg/legacyapi/plugins"
 	"github.com/grafana/grafana/pkg/plugins"
+	"github.com/grafana/grafana/pkg/services/accesscontrol/actest"
 	contextmodel "github.com/grafana/grafana/pkg/services/contexthandler/model"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
+	"github.com/grafana/grafana/pkg/services/pluginsintegration/pluginaccesscontrol"
 	"github.com/grafana/grafana/pkg/services/pluginsintegration/pluginstore"
 	"github.com/grafana/grafana/pkg/setting"
 	"github.com/grafana/grafana/pkg/web"
@@ -40,7 +42,6 @@ func TestAppSettingsAPIAvailability(t *testing.T) {
 				featuremgmt.FlagApppluginsHandleProxyRequests: true,
 			})
 			cfg := setting.NewCfg()
-			cfg.AppSubURL = "/grafana"
 			if tc.standalone {
 				cfg.Target = []string{"router"}
 			}
@@ -54,9 +55,6 @@ func TestAppSettingsAPIAvailability(t *testing.T) {
 				hs.clientConfigProvider = nil
 			}
 			require.Equal(t, tc.want, hs.appSettingsAPI() != nil)
-			if tc.want {
-				require.Equal(t, "/grafana", hs.appSettingsAPI().AppSubURL)
-			}
 			if tc.want && !tc.proxyDisabled {
 				return
 			}
@@ -143,7 +141,7 @@ func TestAppSettingsAPIMetadataIdentity(t *testing.T) {
 				w.WriteHeader(http.StatusForbidden)
 				_, _ = w.Write([]byte(`{"message":"App access denied"}`))
 			})}
-			hs := &HTTPServer{Cfg: setting.NewCfg(), Features: featuremgmt.WithFeatures(), clientConfigProvider: provider,
+			hs := &HTTPServer{Cfg: setting.NewCfg(), Features: featuremgmt.WithFeatures(), clientConfigProvider: provider, AccessControl: &actest.FakeAccessControl{ExpectedEvaluate: false},
 				namespacer: func(orgID int64) string {
 					require.Equal(t, int64(2), orgID)
 					return "stacks-2"
@@ -154,13 +152,41 @@ func TestAppSettingsAPIMetadataIdentity(t *testing.T) {
 			w := httptest.NewRecorder()
 			hs.appSettingsAPI().Serve(w, r, "stacks-2", legacyplugins.Call{PluginID: "test-app", Subresource: legacyplugins.Settings})
 			require.Equal(t, http.StatusForbidden, w.Code, w.Body.String())
-			require.Equal(t, []string{
-				"/apis/plugins.grafana.app/v0alpha1/namespaces/stacks-2/metas/test-app",
-				"/apis/test-app/v0alpha1/namespaces/stacks-2/app/instance",
-			}, paths)
+			expected := []string{"/apis/plugins.grafana.app/v0alpha1/namespaces/stacks-2/metas/test-app"}
+			if method == http.MethodGet {
+				expected = append(expected, "/apis/test-app/v0alpha1/namespaces/stacks-2/app/instance")
+			}
+			require.Equal(t, expected, paths)
 			requester, err := identity.GetRequester(r.Context())
 			require.NoError(t, err)
 			require.Same(t, caller, requester)
 		})
 	}
+}
+
+func TestAppSettingsAPIWriteIdentity(t *testing.T) {
+	featuremgmt.WithEnabledFlags(t, featuremgmt.FlagApppluginsRegisterAPIServer)
+	caller := &identity.StaticRequester{OrgID: 2, Namespace: "stacks-2", UserUID: "writer"}
+	provider := &pluginIdentityConfigProvider{serve: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		service, err := identity.GetRequester(r.Context())
+		require.NoError(t, err)
+		require.True(t, identity.IsServiceIdentity(r.Context()))
+		require.Equal(t, int64(2), service.GetOrgID())
+		require.Equal(t, "stacks-2", service.GetNamespace())
+		require.Equal(t, []string{"plugins:id:test-app"}, service.GetPermissions()[pluginaccesscontrol.ActionWrite])
+		require.ElementsMatch(t, []string{"test-app/app:get", "test-app/app:create", "test-app/app:update", "test-app/app:delete"}, service.GetTokenPermissions())
+		uid, ok := identity.MetadataIdentityUIDFrom(r.Context())
+		require.True(t, ok)
+		require.Equal(t, caller.GetUID(), uid)
+		w.WriteHeader(http.StatusOK)
+	})}
+	hs := &HTTPServer{Cfg: setting.NewCfg(), Features: featuremgmt.WithFeatures(), clientConfigProvider: provider, namespacer: func(int64) string { return "stacks-2" }}
+	r := httptest.NewRequest(http.MethodPut, "/apis/test-app/v0alpha1/namespaces/stacks-2/app/instance", nil)
+	r = r.WithContext(identity.WithRequester(r.Context(), caller))
+	w := httptest.NewRecorder()
+	hs.appSettingsAPI().SettingsWriteAPI.ServeHTTP(w, r)
+	require.Equal(t, http.StatusOK, w.Code)
+	original, err := identity.GetRequester(r.Context())
+	require.NoError(t, err)
+	require.Same(t, caller, original)
 }

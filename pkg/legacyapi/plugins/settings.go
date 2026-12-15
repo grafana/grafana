@@ -110,7 +110,7 @@ func (h *Handler) pluginMetadata(r *http.Request, namespace, pluginID string) (*
 			}
 		}
 	}
-	result.DefaultNavURL = path.Join(h.AppSubURL, result.DefaultNavURL)
+	result.DefaultNavURL = path.Join(requestSubURL(r), result.DefaultNavURL)
 	return result, nil
 }
 
@@ -130,6 +130,10 @@ func (h *Handler) serveSettings(w http.ResponseWriter, r *http.Request, namespac
 	if r.Method == http.MethodPost {
 		if plugin.Type != "app" {
 			upstream.WriteError(w, http.StatusBadRequest, "Plugin is not an app")
+			return
+		}
+		if err := h.authorizeSettingsWrite(r, namespace, plugin.ID); err != nil {
+			writeSettingsError(w, err)
 			return
 		}
 		var cmd struct {

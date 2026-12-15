@@ -10,15 +10,6 @@ import (
 	"github.com/grafana/grafana/pkg/services/pluginsintegration/pluginaccesscontrol"
 )
 
-type legacySettingsWriteKey struct{}
-
-// WithLegacySettingsWrite preserves the legacy settings POST permission when its
-// adapter reads, creates or deletes settings. The API still checks the caller's
-// settings write permission; direct API requests keep their normal permissions.
-func WithLegacySettingsWrite(ctx context.Context, pluginID string) context.Context {
-	return context.WithValue(ctx, legacySettingsWriteKey{}, pluginID)
-}
-
 func (b *Builder) GetAuthorizer() authorizer.Authorizer {
 	return b.authorizer
 }
@@ -44,14 +35,6 @@ func newSettingsAuthorizer(pluginID string, appAccess pluginaccesscontrol.AppAcc
 			user, err := identity.GetRequester(ctx)
 			if err != nil {
 				return authorizer.DecisionDeny, "valid user is required", err
-			}
-			if legacyPlugin, _ := ctx.Value(legacySettingsWriteKey{}).(string); legacyPlugin == pluginID &&
-				attr.GetResource() == apppluginV0.APP_RESOURCE_NAME && attr.GetSubresource() == "" &&
-				(attr.GetName() == "instance" || (attr.GetName() == "" && attr.GetVerb() == "create")) {
-				if writeChecker == nil {
-					return authorizer.DecisionDeny, "no settings write checker is configured", nil
-				}
-				return writeChecker(ctx, user, pluginID)
 			}
 			if attr.GetResource() == apppluginV0.APP_RESOURCE_NAME && attr.GetSubresource() == "" && !attr.IsReadOnly() {
 				checker := writeChecker

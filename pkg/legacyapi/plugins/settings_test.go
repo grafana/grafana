@@ -1,13 +1,16 @@
 package plugins
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
+	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/stretchr/testify/require"
+	"k8s.io/apiserver/pkg/authorization/authorizer"
 )
 
 const metadataPath = "/apis/plugins.grafana.app/v0alpha1/namespaces/default/metas/my-app"
@@ -36,7 +39,10 @@ func serveSettings(t *testing.T, api http.Handler, method, body string) *httptes
 	call, ok := ParsePath(r.URL.Path)
 	require.True(t, ok)
 	w := httptest.NewRecorder()
-	(&Handler{API: api}).Serve(w, r, "default", call)
+	r = r.WithContext(identity.WithRequester(r.Context(), &identity.StaticRequester{OrgID: 1, Namespace: "default"}))
+	(&Handler{API: api, SettingsWriteAPI: api, SettingsWriteChecker: func(context.Context, identity.Requester, string) (authorizer.Decision, string, error) {
+		return authorizer.DecisionAllow, "", nil
+	}}).Serve(w, r, "default", call)
 	return w
 }
 
@@ -219,8 +225,8 @@ func TestSettingsNavigationSubpath(t *testing.T) {
 				}
 			})
 			w := httptest.NewRecorder()
-			r := httptest.NewRequest(http.MethodGet, "/api/plugins/my-app/settings", nil)
-			(&Handler{API: api, AppSubURL: "/grafana"}).Serve(w, r, "default", Call{PluginID: "my-app", Subresource: Settings})
+			r := httptest.NewRequest(http.MethodGet, "/grafana/api/plugins/my-app/settings", nil)
+			(&Handler{API: api}).Serve(w, r, "default", Call{PluginID: "my-app", Subresource: Settings})
 			require.Equal(t, http.StatusOK, w.Code, w.Body.String())
 			require.Equal(t, tc.want, decode(t, w)["defaultNavUrl"])
 		})

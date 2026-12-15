@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"net/http"
 	"path"
+	"strings"
 
+	authnlib "github.com/grafana/authlib/authn"
 	"github.com/open-feature/go-sdk/openfeature"
 
 	pluginsv0alpha1 "github.com/grafana/grafana/apps/plugins/pkg/apis/plugins/v0alpha1"
@@ -15,7 +17,7 @@ import (
 	"github.com/grafana/grafana/pkg/router"
 	contextmodel "github.com/grafana/grafana/pkg/services/contexthandler/model"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
-	"github.com/grafana/grafana/pkg/services/pluginsintegration/pluginroute/appsettings"
+	"github.com/grafana/grafana/pkg/services/pluginsintegration/pluginaccesscontrol"
 	"github.com/grafana/grafana/pkg/web"
 )
 
@@ -43,11 +45,7 @@ func (hs *HTTPServer) appSettingsAPIHandler(sub legacyplugins.Subresource) web.H
 		if sub == legacyplugins.Resources || sub == legacyplugins.Proxy {
 			call.Path = web.Params(c.Req)["*"]
 		}
-		r := c.Req
-		if sub == legacyplugins.Settings && r.Method == http.MethodPost {
-			r = r.WithContext(appsettings.WithLegacySettingsWrite(ctx, pluginID))
-		}
-		h.Serve(c.Resp, r, hs.namespacer(c.GetOrgID()), call)
+		h.Serve(c.Resp, c.Req, hs.namespacer(c.GetOrgID()), call)
 		if sub == legacyplugins.Settings && c.Req.Method == http.MethodPost && c.Resp.Status() == http.StatusOK {
 			hs.pluginContextProvider.InvalidateSettingsCache(ctx, pluginID)
 		}
@@ -63,8 +61,30 @@ func (hs *HTTPServer) appSettingsAPI() *legacyplugins.Handler {
 		return nil
 	}
 	return &legacyplugins.Handler{
-		AppSubURL: hs.Cfg.AppSubURL,
-		API:       http.HandlerFunc(hs.clientConfigProvider.DirectlyServeHTTP),
+		API:                  http.HandlerFunc(hs.clientConfigProvider.DirectlyServeHTTP),
+		SettingsWriteChecker: pluginaccesscontrol.NewSettingsWriteChecker(hs.AccessControl),
+		SettingsWriteAPI: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			caller, err := identity.GetRequester(r.Context())
+			if err != nil {
+				http.Error(w, "Missing request identity", http.StatusUnauthorized)
+				return
+			}
+			ctx := identity.WithOriginalIdentityUID(r.Context(), caller.GetUID())
+			ctx = identity.WithServiceIdentityContext(ctx, caller.GetOrgID(), func(service *identity.StaticRequester) {
+				service.Namespace = hs.namespacer(caller.GetOrgID())
+				pluginID := strings.Split(strings.TrimPrefix(r.URL.Path, "/apis/"), "/")[0]
+				service.AccessTokenClaims = &authnlib.Claims[authnlib.AccessTokenClaims]{Rest: authnlib.AccessTokenClaims{
+					Permissions: []string{pluginID + "/app:get", pluginID + "/app:create", pluginID + "/app:update", pluginID + "/app:delete"},
+				}}
+				scope := pluginaccesscontrol.ScopeProvider.GetResourceScope(pluginID)
+				service.Permissions = map[int64]map[string][]string{caller.GetOrgID(): {
+					pluginaccesscontrol.ActionAppAccess: {scope},
+					pluginaccesscontrol.ActionWrite:     {scope},
+					pluginaccesscontrol.ActionInstall:   {},
+				}}
+			})
+			hs.clientConfigProvider.DirectlyServeHTTP(w, r.WithContext(ctx))
+		}),
 		MetadataFallback: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			plugin, ok := hs.pluginStore.Plugin(r.Context(), path.Base(r.URL.Path))
 			if !ok {

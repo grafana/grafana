@@ -63,7 +63,7 @@ func (h *Handler) updateSettings(r *http.Request, namespace, pluginID string, en
 	}
 	path := SettingsPath(namespace, pluginID)
 	if !enabled {
-		rsp, err := upstream.Do(h.API, r, http.MethodDelete, path, nil, nil)
+		rsp, err := upstream.Do(h.SettingsWriteAPI, r, http.MethodDelete, path, nil, nil)
 		if err != nil {
 			return err
 		}
@@ -72,7 +72,7 @@ func (h *Handler) updateSettings(r *http.Request, namespace, pluginID string, en
 		}
 		return nil
 	}
-	rsp, err := upstream.Do(h.API, r, http.MethodGet, path, nil, nil)
+	rsp, err := upstream.Do(h.SettingsWriteAPI, r, http.MethodGet, path, nil, nil)
 	if err != nil {
 		return err
 	}
@@ -114,7 +114,7 @@ func (h *Handler) updateSettings(r *http.Request, namespace, pluginID string, en
 	if err != nil {
 		return err
 	}
-	rsp, err = upstream.Do(h.API, r, method, path, nil, body)
+	rsp, err = upstream.Do(h.SettingsWriteAPI, r, method, path, nil, body)
 	if err != nil {
 		return err
 	}
