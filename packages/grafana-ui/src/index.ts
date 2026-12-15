@@ -196,6 +196,8 @@ export { VizLegend } from './components/VizLegend/VizLegend';
 export { VizLegendListItem } from './components/VizLegend/VizLegendListItem';
 
 export { Alert, type AlertVariant } from './components/Alert/Alert';
+export { Banner, type BannerProps, type BannerThemeColor, type BannerVariant } from './components/Banner/Banner';
+export { BannerActionButton, type BannerActionButtonProps } from './components/BannerActionButton/BannerActionButton';
 export { Collapse, ControlledCollapse } from './components/Collapse/Collapse';
 export { CollapsableSection } from './components/Collapse/CollapsableSection';
 export { DataLinkButton } from './components/DataLinks/DataLinkButton';
@@ -263,13 +265,14 @@ export { RangeSlider } from './components/Slider/RangeSlider';
 export { Form } from './components/Forms/Form';
 export { sharedInputStyle } from './components/Forms/commonStyles';
 export { InputControl } from './components/InputControl';
+export { Button, type ButtonVariant, type ButtonProps } from './components/Button/Button';
+export { clearButtonStyles } from './components/Button/StyledButton.styles';
+export { LinkButton } from './components/LinkButton/LinkButton';
 export {
-  Button,
-  LinkButton,
-  type ButtonVariant,
-  type ButtonProps,
-  clearButtonStyles,
-} from './components/Button/Button';
+  GradientButton,
+  type GradientButtonProps,
+  type GradientButtonFill,
+} from './components/GradientButton/GradientButton';
 export { ButtonGroup } from './components/Button/ButtonGroup';
 export { InlineButton, type InlineButtonProps } from './components/Button/InlineButton';
 export { ToolbarButton } from './components/ToolbarButton/ToolbarButton';

@@ -240,7 +240,7 @@ func TestApplyForwardIDHeader(t *testing.T) {
 		req, err := http.NewRequest(http.MethodGet, "/", nil)
 		require.NoError(t, err)
 
-		ApplyForwardIDHeader(context.Background(), req, &identity.StaticRequester{IDToken: "signed-id-token"}, nil)
+		ApplyForwardIDHeader(t.Context(), req, &identity.StaticRequester{IDToken: "signed-id-token"}, nil)
 		require.Equal(t, "signed-id-token", req.Header.Get(IDHeaderName))
 	})
 
@@ -249,7 +249,7 @@ func TestApplyForwardIDHeader(t *testing.T) {
 		require.NoError(t, err)
 		deriver := &fakeIDTokenDeriver{}
 
-		ApplyForwardIDHeader(context.Background(), req, &identity.StaticRequester{
+		ApplyForwardIDHeader(t.Context(), req, &identity.StaticRequester{
 			Type: claims.TypeUser, AccessToken: "obo-access-token",
 		}, deriver)
 		require.Equal(t, "derived-obo-access-token", req.Header.Get(IDHeaderName))
@@ -262,7 +262,7 @@ func TestApplyForwardIDHeader(t *testing.T) {
 		req.Header.Set(IDHeaderName, "attacker-supplied-or-stale")
 		deriver := &fakeIDTokenDeriver{err: errors.New("auth-api unreachable")}
 
-		ApplyForwardIDHeader(context.Background(), req, &identity.StaticRequester{
+		ApplyForwardIDHeader(t.Context(), req, &identity.StaticRequester{
 			Type: claims.TypeUser, AccessToken: "obo-access-token",
 		}, deriver)
 		require.NotContains(t, req.Header, IDHeaderName)
@@ -273,7 +273,7 @@ func TestApplyForwardIDHeader(t *testing.T) {
 		require.NoError(t, err)
 		req.Header.Set(IDHeaderName, "attacker-supplied-or-stale")
 
-		ApplyForwardIDHeader(context.Background(), req, nil, &fakeIDTokenDeriver{})
+		ApplyForwardIDHeader(t.Context(), req, nil, &fakeIDTokenDeriver{})
 		require.NotContains(t, req.Header, IDHeaderName)
 	})
 
@@ -282,7 +282,7 @@ func TestApplyForwardIDHeader(t *testing.T) {
 		require.NoError(t, err)
 		req.Header.Set(IDHeaderName, "attacker-supplied-or-stale")
 
-		ApplyForwardIDHeader(context.Background(), req, &identity.StaticRequester{Type: claims.TypeUser}, &fakeIDTokenDeriver{})
+		ApplyForwardIDHeader(t.Context(), req, &identity.StaticRequester{Type: claims.TypeUser}, &fakeIDTokenDeriver{})
 		require.NotContains(t, req.Header, IDHeaderName)
 	})
 }

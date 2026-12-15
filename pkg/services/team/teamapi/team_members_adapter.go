@@ -18,6 +18,7 @@ import (
 
 	iamv0alpha1 "github.com/grafana/grafana/apps/iam/pkg/apis/iam/v0alpha1"
 	"github.com/grafana/grafana/pkg/api/response"
+	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/services/apiserver"
 	contextmodel "github.com/grafana/grafana/pkg/services/contexthandler/model"
 	"github.com/grafana/grafana/pkg/services/team"
@@ -99,11 +100,16 @@ func (tapi *TeamAPI) setTeamMembershipsViaK8s(
 		return response.Error(http.StatusNotFound, fmt.Sprintf("users not found: %v", missing), nil)
 	}
 
+	// The route authorized teams.permissions:write, but the caller may lack
+	// teams:write, which the Update would otherwise require. Mirrors the legacy
+	// SQL path, which needed no teams:write.
+	svcCtx := serviceWriteContext(ctx, c)
+
 	// Read-modify-write on Team.Spec.Members. Team-sync reconciles members in
 	// the background, so a 409 from a concurrent writer is expected; refresh
 	// and retry.
 	retryErr := retry.RetryOnConflict(retry.DefaultRetry, func() error {
-		teamObj, err := teamClient.Get(ctx, resource.Identifier{
+		teamObj, err := teamClient.Get(svcCtx, resource.Identifier{
 			Namespace: c.Namespace,
 			Name:      teamDTO.UID,
 		})
@@ -117,7 +123,7 @@ func (tapi *TeamAPI) setTeamMembershipsViaK8s(
 		}
 		teamObj.Spec.Members = newMembers
 
-		_, err = teamClient.Update(ctx, teamObj, resource.UpdateOptions{})
+		_, err = teamClient.Update(svcCtx, teamObj, resource.UpdateOptions{})
 		return err
 	})
 	if retryErr != nil {
@@ -150,8 +156,13 @@ func (tapi *TeamAPI) addCreatorAsAdminViaK8s(c *contextmodel.ReqContext, teamUID
 		return fmt.Errorf("team client not available: %w", err)
 	}
 
+	// The creator may lack write access to the new team, which the Update would
+	// otherwise require. Mirrors the legacy SQL path, which adds the creator
+	// without a permission check.
+	svcCtx := serviceWriteContext(ctx, c)
+
 	return retry.RetryOnConflict(retry.DefaultRetry, func() error {
-		teamObj, err := teamClient.Get(ctx, resource.Identifier{
+		teamObj, err := teamClient.Get(svcCtx, resource.Identifier{
 			Namespace: c.Namespace,
 			Name:      teamUID,
 		})
@@ -166,9 +177,16 @@ func (tapi *TeamAPI) addCreatorAsAdminViaK8s(c *contextmodel.ReqContext, teamUID
 			External:   false,
 		})
 
-		_, err = teamClient.Update(ctx, teamObj, resource.UpdateOptions{})
+		_, err = teamClient.Update(svcCtx, teamObj, resource.UpdateOptions{})
 		return err
 	})
+}
+
+// serviceWriteContext runs a team write as the namespace's service identity while
+// keeping the caller as createdBy/updatedBy.
+func serviceWriteContext(ctx context.Context, c *contextmodel.ReqContext) context.Context {
+	svcCtx := identity.WithServiceIdentityForSingleNamespaceContext(ctx, c.Namespace)
+	return identity.WithOriginalIdentityUID(svcCtx, c.GetUID())
 }
 
 // resolveDesiredMembers maps the caller's email lists to UIDs and the

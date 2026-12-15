@@ -2,7 +2,7 @@ import { produce } from 'immer';
 import { HttpResponse, http } from 'msw';
 import { Route, Routes } from 'react-router-dom-v5-compat';
 import { clickSelectOption } from 'test/helpers/selectOptionInTest';
-import { render, screen, testWithFeatureToggles, userEvent, waitFor, within } from 'test/test-utils';
+import { render, screen, userEvent, waitFor, within } from 'test/test-utils';
 import { byLabelText, byRole, byTestId } from 'testing-library-selector';
 
 import { DEFAULT_ROUTING_TREE_NAME_ALIAS, USER_DEFINED_TREE_NAME } from '@grafana/alerting';
@@ -703,13 +703,11 @@ describe('Notification policy tree rendering', () => {
   });
 });
 
-describe('alertingNavigationV2', () => {
+describe('notification configuration navigation', () => {
   beforeAll(() => {
     setupDataSources(...Object.values(dataSources));
     grantUserPermissions([AccessControlAction.AlertingNotificationsExternalRead, ...PERMISSIONS_NOTIFICATION_POLICIES]);
   });
-
-  testWithFeatureToggles({ enable: ['alertingNavigationV2'] });
 
   it('Should render MultiplePoliciesView', async () => {
     render(

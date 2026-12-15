@@ -32,7 +32,7 @@ func TestAuthorizer_Authorize(t *testing.T) {
 	userABC := &identity.StaticRequester{
 		UserUID: "abc",
 		Groups:  []string{"XYZ"},
-		OrgRole: identity.RoleViewer,
+		OrgRole: authlib.RoleViewer,
 		AccessTokenClaims: &authn.Claims[authn.AccessTokenClaims]{
 			Rest: authn.AccessTokenClaims{
 				DelegatedPermissions: []string{"group/stars:*", "group/preferences:*", "group/ns:*"},
@@ -63,7 +63,7 @@ func TestAuthorizer_Authorize(t *testing.T) {
 	orgAdmin := &identity.StaticRequester{
 		UserUID: "admin",
 		Groups:  []string{}, // not a member of any team
-		OrgRole: identity.RoleAdmin,
+		OrgRole: authlib.RoleAdmin,
 		AccessTokenClaims: &authn.Claims[authn.AccessTokenClaims]{
 			Rest: authn.AccessTokenClaims{
 				DelegatedPermissions: []string{"group/preferences:*"},
@@ -285,7 +285,7 @@ func TestAuthorizer_Authorize(t *testing.T) {
 				name: "org admin",
 				user: &identity.StaticRequester{
 					UserUID: "abc",
-					OrgRole: identity.RoleAdmin,
+					OrgRole: authlib.RoleAdmin,
 					AccessTokenClaims: &authn.Claims[authn.AccessTokenClaims]{
 						Rest: authn.AccessTokenClaims{
 							DelegatedPermissions: []string{"group/ns:create"},
@@ -523,7 +523,7 @@ func TestAuthorizer_Authorize(t *testing.T) {
 			}
 			for _, check := range tt.check {
 				t.Run(check.name, func(t *testing.T) {
-					ctx := context.Background()
+					ctx := t.Context()
 					if check.user != nil {
 						ctx = identity.WithRequester(ctx, check.user)
 					}
@@ -554,7 +554,7 @@ func TestAuthorizer_TeamAccessClient(t *testing.T) {
 	adminNotInTeam := &identity.StaticRequester{
 		UserUID: "admin-not-in-team",
 		Groups:  []string{}, // not a member of any team
-		OrgRole: identity.RoleAdmin,
+		OrgRole: authlib.RoleAdmin,
 		AccessTokenClaims: &authn.Claims[authn.AccessTokenClaims]{
 			Rest: authn.AccessTokenClaims{
 				DelegatedPermissions: []string{"group/preferences:*"},
@@ -567,7 +567,7 @@ func TestAuthorizer_TeamAccessClient(t *testing.T) {
 			AccessClient: authlib.FixedAccessClient(true),
 			Resource:     resource,
 		}
-		ctx := identity.WithRequester(context.Background(), adminNotInTeam)
+		ctx := identity.WithRequester(t.Context(), adminNotInTeam)
 		d, _, err := authz.Authorize(ctx, authorizer.AttributesRecord{
 			Verb:            "get",
 			APIGroup:        "group",
@@ -584,7 +584,7 @@ func TestAuthorizer_TeamAccessClient(t *testing.T) {
 			AccessClient: authlib.FixedAccessClient(false),
 			Resource:     resource,
 		}
-		ctx := identity.WithRequester(context.Background(), adminNotInTeam)
+		ctx := identity.WithRequester(t.Context(), adminNotInTeam)
 		d, reason, err := authz.Authorize(ctx, authorizer.AttributesRecord{
 			Verb:            "get",
 			APIGroup:        "group",

@@ -1,7 +1,6 @@
 package authchecks
 
 import (
-	"context"
 	"errors"
 	"testing"
 
@@ -18,7 +17,7 @@ func TestCheck_ID(t *testing.T) {
 }
 
 func TestCheck_Items(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 
 	t.Run("Success", func(t *testing.T) {
 		mockService := ssosettingstests.NewMockService(t)
@@ -59,7 +58,7 @@ func TestCheck_Items(t *testing.T) {
 }
 
 func TestCheck_Item(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 	providerID := "google"
 
 	t.Run("Success", func(t *testing.T) {

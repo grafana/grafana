@@ -20,6 +20,7 @@ import { ShowConfirmModalEvent } from 'app/types/events';
 
 import { edit } from '../../actions/utils/edit';
 import { ConditionalRenderingGroup } from '../../conditional-rendering/group/ConditionalRenderingGroup';
+import { type SceneQuestion } from '../../questions/types';
 import { serializeTab } from '../../serialization/layoutSerializers/TabsLayoutSerializer';
 import { getElements } from '../../serialization/layoutSerializers/utils';
 import { SectionFiltersSet } from '../../settings/variables/SectionFiltersSet';
@@ -35,6 +36,7 @@ import { DashboardGridItem } from '../layout-default/DashboardGridItem';
 import { RowsLayoutManager } from '../layout-rows/RowsLayoutManager';
 import { clearClipboard } from '../layouts-shared/paste';
 import { scrollCanvasElementIntoView } from '../layouts-shared/scrollCanvasElementIntoView';
+import { getLayoutSwitchCallbacks } from '../layouts-shared/utils';
 import { type BulkActionElement } from '../types/BulkActionElement';
 import { type DashboardDropTarget } from '../types/DashboardDropTarget';
 import { isDashboardLayoutGrid } from '../types/DashboardLayoutGrid';
@@ -53,6 +55,8 @@ export interface TabItemState extends SceneObjectState {
   isDropTarget?: boolean;
   conditionalRendering?: ConditionalRenderingGroup;
   repeatByVariable?: string;
+  /** Questions viewers can run on the panels in this tab, offered by plugins in the tab's controls */
+  questions?: SceneQuestion[];
   repeatedTabs?: TabItem[];
   /** Marks object as a repeated object and a key pointer to source object */
   repeatSourceKey?: string;
@@ -148,15 +152,13 @@ export class TabItem
   }
 
   public switchLayout(layout: DashboardLayoutManager, skipUndo?: boolean) {
-    const currentLayout = this.state.layout;
-
-    const perform = () => {
+    const setLayout = (layout: DashboardLayoutManager) => {
       this.setState({ layout });
       this.publishEvent(new NewSceneObjectAddedEvent(this), true);
     };
 
     if (skipUndo) {
-      perform();
+      setLayout(layout);
       return;
     }
 
@@ -164,11 +166,7 @@ export class TabItem
       meta: { actionId: 'layout.switch', scope: 'tab' },
       description: t('dashboard.edit-actions.switch-layout-tab', 'Switch layout'),
       source: this,
-      perform,
-      undo: () => {
-        this.setState({ layout: currentLayout });
-        this.publishEvent(new NewSceneObjectAddedEvent(this), true);
-      },
+      ...getLayoutSwitchCallbacks(this.state.layout, layout, setLayout),
     });
   }
 

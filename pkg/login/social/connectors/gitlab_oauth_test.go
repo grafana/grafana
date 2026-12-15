@@ -1,7 +1,6 @@
 package connectors
 
 import (
-	"context"
 	"crypto/rsa"
 	"encoding/base64"
 	"encoding/json"
@@ -263,7 +262,7 @@ func TestSocialGitlab_UserInfo(t *testing.T) {
 			}
 
 			provider.info.ApiUrl = ts.URL + apiURI
-			actualResult, err := provider.UserInfo(context.Background(), ts.Client(), token)
+			actualResult, err := provider.UserInfo(t.Context(), ts.Client(), token)
 			if tt.ExpectedError != nil {
 				require.ErrorIs(t, err, tt.ExpectedError)
 				return
@@ -419,7 +418,7 @@ func TestSocialGitlab_extractFromToken(t *testing.T) {
 		}
 		t.Run(tc.name, func(t *testing.T) {
 			// Create a test client with a dummy token
-			client := oauth2.NewClient(context.Background(), &tokenSource{accessToken: "dummy_access_token"})
+			client := oauth2.NewClient(t.Context(), &tokenSource{accessToken: "dummy_access_token"})
 
 			s := mustNewGitLabProvider(t,
 				&social.OAuthInfo{
@@ -457,7 +456,7 @@ func TestSocialGitlab_extractFromToken(t *testing.T) {
 			idToken := fmt.Sprintf("%s.%s.%s", headerEncoded, payloadEncoded, signatureEncoded)
 
 			token = token.WithExtra(map[string]any{"id_token": idToken})
-			data, err := s.extractFromToken(context.Background(), client, token)
+			data, err := s.extractFromToken(t.Context(), client, token)
 			if tc.wantErrMessage != "" {
 				require.Error(t, err)
 				assert.Contains(t, err.Error(), tc.wantErrMessage)
@@ -526,7 +525,7 @@ func TestSocialGitlab_GetGroupsNextPage(t *testing.T) {
 
 	// Call getGroups and verify that it returns all groups
 	expectedGroups := []string{"admins", "editors", "viewers", "serveradmins"}
-	actualGroups := s.getGroups(context.Background(), mockServer.Client())
+	actualGroups := s.getGroups(t.Context(), mockServer.Client())
 	assert.Equal(t, expectedGroups, actualGroups)
 	assert.Equal(t, 2, calls)
 }
@@ -706,7 +705,7 @@ func TestSocialGitlab_Validate(t *testing.T) {
 				tc.requester = &user.SignedInUser{IsGrafanaAdmin: false}
 			}
 
-			err := s.Validate(context.Background(), tc.settings, ssoModels.SSOSettings{}, tc.requester)
+			err := s.Validate(t.Context(), tc.settings, ssoModels.SSOSettings{}, tc.requester)
 			if tc.wantErr != nil {
 				require.ErrorIs(t, err, tc.wantErr)
 				return
@@ -785,7 +784,7 @@ func TestSocialGitlab_Reload(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			s := mustNewGitLabProvider(t, tc.info, &setting.Cfg{}, nil, ssosettingstests.NewFakeService(), featuremgmt.WithFeatures(), nil)
 
-			err := s.Reload(context.Background(), tc.settings)
+			err := s.Reload(t.Context(), tc.settings)
 			if tc.expectError {
 				require.Error(t, err)
 				return
@@ -883,7 +882,7 @@ func TestSocialGitlab_extractFromToken_WithIDTokenValidation(t *testing.T) {
 			client := &http.Client{}
 
 			// Extract from token
-			data, err := s.extractFromToken(context.Background(), client, token)
+			data, err := s.extractFromToken(t.Context(), client, token)
 
 			if tc.wantError != nil {
 				require.ErrorContains(t, err, tc.wantError.Error())

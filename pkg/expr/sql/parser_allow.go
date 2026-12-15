@@ -117,8 +117,11 @@ func allowedNode(node sqlparser.SQLNode) (b bool) {
 	case *sqlparser.ComparisonExpr:
 		return
 
-	case *sqlparser.ConvertExpr, *sqlparser.ConvertType:
+	case *sqlparser.ConvertExpr:
 		return
+
+	case *sqlparser.ConvertType:
+		return !strings.EqualFold(v.Type, "binary")
 
 	case *sqlparser.CollateExpr:
 		return
@@ -232,7 +235,7 @@ func allowedFunction(f *sqlparser.FuncExpr) (b bool) {
 	// Aggregation functions
 	case "sum", "avg", "count", "min", "max":
 		return
-	case "stddev", "std", "stddev_pop", "stddev_sample":
+	case "stddev", "std", "stddev_pop", "stddev_samp":
 		return
 	case "variance", "var_pop", "var_samp":
 		return

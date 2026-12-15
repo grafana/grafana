@@ -4,7 +4,7 @@ import { getColumnIdx, waitForTableLoad } from './table-utils';
 
 const DASHBOARD_UID = '8100236d-603c-421e-a21b-2a0b0ea4eaa3';
 
-test.use({ openFeature: { flags: { 'table.refresh': true, 'table.refreshNewFeatures': true } } });
+test.use({ openFeature: { flags: { 'table.refresh': true } } });
 
 test.describe('Panels test: Table - Footer', { tag: ['@panels', '@table'] }, () => {
   test('Footer affected by filtering', async ({ gotoDashboardPage, selectors, page }) => {

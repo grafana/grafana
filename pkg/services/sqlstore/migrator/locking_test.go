@@ -1,7 +1,6 @@
 package migrator
 
 import (
-	"context"
 	"testing"
 	"time"
 
@@ -38,7 +37,7 @@ func TestRunMigrationsWithLockingSingleConnection(t *testing.T) {
 		Columns: []*Column{{Name: "id", Type: DB_Int}},
 	}))
 
-	require.NoError(t, mg.RunMigrations(context.Background(), true, 0))
+	require.NoError(t, mg.RunMigrations(t.Context(), true, 0))
 }
 
 func TestInTransactionFailsFastWhenPoolExhausted(t *testing.T) {

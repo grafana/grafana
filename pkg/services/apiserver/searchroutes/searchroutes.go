@@ -166,7 +166,11 @@ func BuildForServedGroupVersions(
 				if kind.Scope != namespacedScope {
 					continue
 				}
-				resourceName := resource.ManifestResourceName(kind)
+				// Without a resource name the route would mount at the group root.
+				if kind.Resource == "" {
+					continue
+				}
+				resourceName := kind.Resource
 				gvr := gv.WithResource(resourceName)
 				if mounted[gvr] {
 					continue
@@ -223,6 +227,20 @@ func BuildGlobalHybridSearch(
 	auth authorizer.Authorizer,
 	defaultResourcePairs ...string,
 ) []builder.GroupVersionRoutes {
+	return BuildGlobalHybridSearchWithDelegate(tracer, index, builders, installers, auth, nil, defaultResourcePairs...)
+}
+
+// BuildGlobalHybridSearchWithDelegate lets the caller dispatch explicit targets
+// to a backend that owns their authorization.
+func BuildGlobalHybridSearchWithDelegate(
+	tracer tracing.Tracer,
+	index resourcepb.ResourceIndexClient,
+	builders []builder.APIGroupBuilder,
+	installers []appsdkapiserver.AppInstaller,
+	auth authorizer.Authorizer,
+	delegate searchapi.GlobalHybridSearchDelegate,
+	defaultResourcePairs ...string,
+) []builder.GroupVersionRoutes {
 	if index == nil {
 		return nil
 	}
@@ -239,7 +257,7 @@ func BuildGlobalHybridSearch(
 	}
 	handler := searchapi.NewHybridHandler(index, tracer)
 	gv := schema.GroupVersion{Group: searchv0.GROUP, Version: searchv0.VERSION}
-	return toGroupVersionRoutes(map[schema.GroupVersion][]searchapi.Route{gv: {handler.GlobalHybridSearchRoute(targets, globalHybridSearchKinds(manifests), auth, defaultResources)}})
+	return toGroupVersionRoutes(map[schema.GroupVersion][]searchapi.Route{gv: {handler.GlobalHybridSearchRoute(targets, globalHybridSearchKinds(manifests), auth, defaultResources, delegate)}})
 }
 
 // globalHybridSearchKinds names the results from every version, so a process

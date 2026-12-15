@@ -5,12 +5,6 @@ import { expectPreviewOfValuesToBe } from './helpers/assertions';
 import { addNewCustomVariable, importVariableTestDashboard, saveAndGotoDashboardUrl } from './helpers/flows';
 
 test.use({
-  featureToggles: {
-    dashboardUndoRedo: true,
-  },
-});
-
-test.use({
   viewport: { width: 1920, height: 1080 },
 });
 

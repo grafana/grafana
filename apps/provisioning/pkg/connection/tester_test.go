@@ -1,7 +1,6 @@
 package connection
 
 import (
-	"context"
 	"fmt"
 	"net/http"
 	"testing"
@@ -251,7 +250,7 @@ func TestTestConnection(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			factory := tt.setupFactory(t)
 			tester := NewSimpleConnectionTester(factory)
-			results, err := tester.TestConnection(context.Background(), tt.connection)
+			results, err := tester.TestConnection(t.Context(), tt.connection)
 
 			if tt.expectedError != nil {
 				require.Error(t, err)
@@ -295,7 +294,7 @@ func TestTester_TestConnection(t *testing.T) {
 	factory.EXPECT().Build(mock.Anything, mock.Anything).Return(mockConn, nil)
 
 	tester := NewSimpleConnectionTester(factory)
-	results, err := tester.TestConnection(context.Background(), connection)
+	results, err := tester.TestConnection(t.Context(), connection)
 	require.NoError(t, err)
 	require.NotNil(t, results)
 	require.Equal(t, http.StatusOK, results.Code)

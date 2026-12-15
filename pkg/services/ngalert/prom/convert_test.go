@@ -4,15 +4,18 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"math"
 	"testing"
 	"time"
 
+	"github.com/grafana/grafana-plugin-sdk-go/data"
 	prommodel "github.com/prometheus/common/model"
 	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v3"
 
 	"github.com/grafana/grafana/pkg/expr"
 	"github.com/grafana/grafana/pkg/expr/mathexp"
+	"github.com/grafana/grafana/pkg/infra/tracing"
 	"github.com/grafana/grafana/pkg/services/datasources"
 	"github.com/grafana/grafana/pkg/services/ngalert/models"
 )
@@ -543,12 +546,58 @@ func TestCreateMathNode(t *testing.T) {
 
 	require.Equal(t, "prometheus_math", model["refId"])
 	require.Equal(t, string(expr.QueryTypeMath), model["type"])
-	require.Equal(t, "is_number($query) || is_nan($query) || is_inf($query)", model["expression"])
+	require.Equal(t, "is_number($query) || 1", model["expression"])
 
 	ds := model["datasource"].(map[string]interface{})
 	require.Equal(t, expr.DatasourceUID, ds["name"])
 	require.Equal(t, expr.DatasourceType, ds["type"])
 	require.Equal(t, expr.DatasourceUID, ds["uid"])
+}
+
+func TestMathNodeExpression(t *testing.T) {
+	node, err := createMathNode()
+	require.NoError(t, err)
+	var model map[string]any
+	require.NoError(t, json.Unmarshal(node.Model, &model))
+	e, err := mathexp.New(model["expression"].(string))
+	require.NoError(t, err)
+
+	number := func(labels data.Labels, f float64) mathexp.Number {
+		n := mathexp.NewNumber("", labels)
+		n.SetValue(&f)
+		return n
+	}
+	evaluate := func(values ...mathexp.Value) mathexp.Results {
+		vars := mathexp.Vars{queryRefID: mathexp.Results{Values: values}}
+		res, err := e.Execute(prometheusMathRefID, vars, tracing.InitializeTracerForTest())
+		require.NoError(t, err)
+		return res
+	}
+
+	t.Run("every returned series is alerting, whatever its value", func(t *testing.T) {
+		for _, v := range []float64{0, -1, 1, math.NaN(), math.Inf(1), math.Inf(-1)} {
+			res := evaluate(number(data.Labels{"a": "x"}, v))
+			require.Len(t, res.Values, 1, "value %v", v)
+			require.Equal(t, data.Labels{"a": "x"}, res.Values[0].GetLabels(), "value %v", v)
+			require.Equal(t, 1.0, *res.Values[0].(mathexp.Number).GetFloat64Value(), "value %v", v)
+		}
+	})
+
+	t.Run("series whose labels are a subset of another's give one result each", func(t *testing.T) {
+		res := evaluate(
+			number(data.Labels{"a": "x"}, 1),
+			number(data.Labels{"a": "x", "b": "y"}, 1),
+		)
+		require.Len(t, res.Values, 2)
+		require.Equal(t, data.Labels{"a": "x"}, res.Values[0].GetLabels())
+		require.Equal(t, data.Labels{"a": "x", "b": "y"}, res.Values[1].GetLabels())
+	})
+
+	t.Run("no data stays no data", func(t *testing.T) {
+		res := evaluate(mathexp.NewNoData())
+		require.Len(t, res.Values, 1)
+		require.IsType(t, mathexp.NoData{}, res.Values[0])
+	})
 }
 
 func TestCreateThresholdNode(t *testing.T) {
@@ -615,7 +664,7 @@ func TestPrometheusRulesToGrafana_NodesInRules(t *testing.T) {
 		var model map[string]interface{}
 		err = json.Unmarshal(result.Rules[0].Data[1].Model, &model)
 		require.NoError(t, err)
-		require.Equal(t, "is_number($query) || is_nan($query) || is_inf($query)", model["expression"])
+		require.Equal(t, "is_number($query) || 1", model["expression"])
 		// The math expression should be parsed successfully
 		_, err = mathexp.New(model["expression"].(string))
 		require.NoError(t, err)
@@ -943,6 +992,108 @@ func TestPrometheusRulesToGrafana_UID(t *testing.T) {
 			require.Nil(t, grafanaGroup)
 		})
 	})
+}
+
+func TestPrometheusRulesToGrafana_UIDLabelIsNotKeptInRuleLabels(t *testing.T) {
+	const pinnedUID = "pinned-rule-uid"
+
+	converter, err := NewConverter(Config{
+		DatasourceUID:   "datasource-uid",
+		DatasourceType:  datasources.DS_PROMETHEUS,
+		DefaultInterval: 2 * time.Minute,
+	})
+	require.NoError(t, err)
+
+	convert := func(t *testing.T, rule PrometheusRule) models.AlertRule {
+		t.Helper()
+		// The converter writes the merged labels back into the rule's label map, so give it a copy.
+		rule.Labels = maps.Clone(rule.Labels)
+		group := PrometheusRuleGroup{
+			Name:   "test-group",
+			Labels: map[string]string{"team": "alerting"},
+			Rules:  []PrometheusRule{rule},
+		}
+		grafanaGroup, err := converter.PrometheusRulesToGrafana(1, "namespace-uid", group)
+		require.NoError(t, err)
+		require.Len(t, grafanaGroup.Rules, 1)
+		return grafanaGroup.Rules[0]
+	}
+
+	withUIDLabel := func(rule PrometheusRule, uid string) PrometheusRule {
+		rule.Labels = maps.Clone(rule.Labels)
+		rule.Labels[ruleUIDLabel] = uid
+		return rule
+	}
+
+	expectedLabels := withInternalLabel(map[string]string{
+		"severity": "critical",
+		"team":     "alerting",
+	})
+
+	testCases := []struct {
+		name string
+		rule PrometheusRule
+	}{
+		{
+			name: "alerting rule",
+			rule: PrometheusRule{
+				Alert:  "high-cpu",
+				Expr:   "cpu_usage > 80",
+				Labels: map[string]string{"severity": "critical"},
+			},
+		},
+		{
+			name: "recording rule",
+			rule: PrometheusRule{
+				Record: "cpu_usage:avg",
+				Expr:   "avg(cpu_usage)",
+				Labels: map[string]string{"severity": "critical"},
+			},
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Run("the label sets the rule UID", func(t *testing.T) {
+				rule := convert(t, withUIDLabel(tc.rule, pinnedUID))
+				require.Equal(t, pinnedUID, rule.UID)
+			})
+
+			t.Run("the label is not in the rule labels", func(t *testing.T) {
+				rule := convert(t, withUIDLabel(tc.rule, pinnedUID))
+				require.Equal(t, expectedLabels, rule.Labels)
+			})
+
+			t.Run("the label is kept in the original rule definition", func(t *testing.T) {
+				rule := convert(t, withUIDLabel(tc.rule, pinnedUID))
+				require.NotNil(t, rule.Metadata.PrometheusStyleRule)
+
+				var original PrometheusRule
+				require.NoError(t, yaml.Unmarshal([]byte(rule.Metadata.PrometheusStyleRule.OriginalRuleDefinition), &original))
+				require.Equal(t, pinnedUID, original.Labels[ruleUIDLabel])
+			})
+
+			t.Run("pinning the current UID converts to the same rule apart from its metadata", func(t *testing.T) {
+				unpinned := convert(t, tc.rule)
+				pinned := convert(t, withUIDLabel(tc.rule, unpinned.UID))
+
+				// Metadata holds the original rule definition, which differs by the label. It is not
+				// part of the scheduler's rule fingerprint, so pinning keeps the rule's alert state.
+				unpinned.Metadata = models.AlertRuleMetadata{}
+				pinned.Metadata = models.AlertRuleMetadata{}
+				require.Equal(t, unpinned, pinned)
+			})
+
+			t.Run("without the label the UID is generated and the labels are unchanged", func(t *testing.T) {
+				rule := convert(t, tc.rule)
+
+				generatedUID, err := getUID(1, "namespace-uid", "test-group", 0, PrometheusRule{})
+				require.NoError(t, err)
+				require.Equal(t, generatedUID, rule.UID)
+				require.Equal(t, expectedLabels, rule.Labels)
+			})
+		})
+	}
 }
 
 func TestPrometheusRulesToGrafana_KeepOriginalRuleDefinition(t *testing.T) {

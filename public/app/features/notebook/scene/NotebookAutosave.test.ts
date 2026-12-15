@@ -1055,6 +1055,17 @@ describe('NotebookAutosave', () => {
     });
   });
 
+  describe('getSpecAsSaved', () => {
+    it("keeps the saved time range while a reader's own is on screen", () => {
+      const scene = buildScene();
+      scene.activate()();
+
+      scene.state.$timeRange.onTimeRangeChange(rangeUtil.convertRawToRange({ from: 'now-1h', to: 'now' }));
+
+      expect(scene.autosave.getSpecAsSaved().timeSettings.from).toBe('now-6h');
+    });
+  });
+
   describe('discardViewOnlyTimeChanges', () => {
     /** A notebook that has been read and closed, so autosave has a baseline and has stopped. */
     function readAndClose(scene: NotebookScene) {

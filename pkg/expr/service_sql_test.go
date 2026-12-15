@@ -68,7 +68,7 @@ func TestSQLService(t *testing.T) {
 		pl, err := s.BuildPipeline(t.Context(), req)
 		require.NoError(t, err)
 
-		res, err := s.ExecutePipeline(context.Background(), time.Now(), pl)
+		res, err := s.ExecutePipeline(t.Context(), time.Now(), pl)
 		require.NoError(t, err)
 
 		inputFrame.RefID = "B"
@@ -88,7 +88,7 @@ func TestSQLService(t *testing.T) {
 		pl, err := s.BuildPipeline(t.Context(), req)
 		require.NoError(t, err)
 
-		rsp, err := s.ExecutePipeline(context.Background(), time.Now(), pl)
+		rsp, err := s.ExecutePipeline(t.Context(), time.Now(), pl)
 		require.NoError(t, err)
 
 		require.Error(t, rsp.Responses["B"].Error, "should return invalid sql error")
@@ -108,7 +108,7 @@ func TestSQLService(t *testing.T) {
 		pl, err := s.BuildPipeline(t.Context(), req)
 		require.NoError(t, err)
 
-		rsp, err := s.ExecutePipeline(context.Background(), time.Now(), pl)
+		rsp, err := s.ExecutePipeline(t.Context(), time.Now(), pl)
 		require.NoError(t, err)
 
 		require.Error(t, rsp.Responses["B"].Error, "should return sql error on parsing")
@@ -190,7 +190,7 @@ func TestSQLServiceErrors(t *testing.T) {
 		pl, err := s.BuildPipeline(t.Context(), req)
 		require.NoError(t, err)
 
-		rsp, err := s.ExecutePipeline(context.Background(), time.Now(), pl)
+		rsp, err := s.ExecutePipeline(t.Context(), time.Now(), pl)
 		require.NoError(t, err)
 
 		require.Error(t, rsp.Responses["tsMultiNoType"].Error, "should return conversion error on DS response")
@@ -246,65 +246,48 @@ func TestSQLServiceErrors(t *testing.T) {
 	})
 }
 
-func TestSQLServiceNullableTime(t *testing.T) {
-	// Some data sources, such as OpenSearch and InfluxDB Flux, send a typed
-	// time series frame whose time field is nullable. Math and Reduce accept it.
-	t0, t1 := time.Unix(1, 0), time.Unix(2, 0)
-
-	run := func(t *testing.T, frameType data.FrameType, times []*time.Time) backend.Responses {
-		t.Helper()
-		frame := data.NewFrame("",
-			data.NewField("time", nil, times),
-			data.NewField("value", data.Labels{"host": "a"}, []*float64{new(1.0), new(2.0)}),
-		).SetMeta(&data.FrameMeta{Type: frameType})
-
-		queries := []Query{
-			{
-				RefID:      "A",
-				DataSource: &datasources.DataSource{OrgID: 1, UID: "test", Type: "test"},
-				JSON:       json.RawMessage(`{ "datasource": { "uid": "1" }, "intervalMs": 1000, "maxDataPoints": 1000 }`),
-				TimeRange:  AbsoluteTimeRange{},
-			},
-			{
-				RefID:      "B",
-				DataSource: dataSourceModel(),
-				JSON:       json.RawMessage(`{ "datasource": { "uid": "__expr__", "type": "__expr__"}, "type": "sql", "expression": "SELECT time, __value__, host FROM A ORDER BY time" }`),
-				TimeRange:  AbsoluteTimeRange{},
-			},
-		}
-		s, req := newMockQueryService(map[string]backend.DataResponse{"A": {Frames: data.Frames{frame}}}, queries)
-		s.features = featuremgmt.WithFeatures(featuremgmt.FlagSqlExpressions)
-
-		pl, err := s.BuildPipeline(t.Context(), req)
-		require.NoError(t, err)
-		rsp, err := s.ExecutePipeline(context.Background(), time.Now(), pl)
-		require.NoError(t, err)
-		return rsp.Responses
+func TestSQLServiceNumericMultiRowFrameErrors(t *testing.T) {
+	resp := map[string]backend.DataResponse{
+		"A": {Frames: data.Frames{
+			data.NewFrame("",
+				data.NewField("up", data.Labels{"job": "a"}, []float64{1.0}),
+			).SetMeta(&data.FrameMeta{Type: data.FrameTypeNumericMulti}),
+			data.NewFrame("",
+				data.NewField("up", data.Labels{"job": "b"}, []float64{2.0, 3.0}),
+			).SetMeta(&data.FrameMeta{Type: data.FrameTypeNumericMulti}),
+		}},
+	}
+	queries := []Query{
+		{
+			RefID:      "A",
+			DataSource: &datasources.DataSource{OrgID: 1, UID: "test", Type: "test"},
+			JSON:       json.RawMessage(`{ "datasource": { "uid": "1" }, "intervalMs": 1000, "maxDataPoints": 1000 }`),
+			TimeRange:  AbsoluteTimeRange{},
+		},
+		{
+			RefID:      "B",
+			DataSource: dataSourceModel(),
+			JSON:       json.RawMessage(`{ "datasource": { "uid": "__expr__", "type": "__expr__"}, "type": "sql", "expression": "SELECT * FROM A" }`),
+			TimeRange:  AbsoluteTimeRange{},
+		},
 	}
 
-	for _, frameType := range []data.FrameType{data.FrameTypeTimeSeriesMulti, data.FrameTypeTimeSeriesWide} {
-		t.Run(string(frameType)+" with nullable time returns rows", func(t *testing.T) {
-			res := run(t, frameType, []*time.Time{&t0, &t1})["B"]
-			require.NoError(t, res.Error)
-			require.Len(t, res.Frames, 1)
+	s, req := newMockQueryService(resp, queries)
+	s.features = featuremgmt.WithFeatures(featuremgmt.FlagSqlExpressions)
+	pl, err := s.BuildPipeline(t.Context(), req)
+	require.NoError(t, err)
 
-			expected := data.NewFrame("B",
-				data.NewField("time", nil, []time.Time{t0, t1}),
-				data.NewField(SQLValueFieldName, nil, []*float64{new(1.0), new(2.0)}),
-				data.NewField("host", nil, []*string{new("a"), new("a")}),
-			)
-			expected.RefID = "B"
-			if diff := cmp.Diff(expected, res.Frames[0], data.FrameTestCompareOptions()...); diff != "" {
-				require.FailNowf(t, "Result mismatch (-want +got):%s", diff)
-			}
-		})
+	rsp, err := s.ExecutePipeline(t.Context(), time.Now(), pl)
+	require.NoError(t, err)
 
-		t.Run(string(frameType)+" with a null time returns an error that names the input", func(t *testing.T) {
-			err := run(t, frameType, []*time.Time{&t0, nil})["A"].Error
-			require.ErrorContains(t, err, "query [A]")
-			require.ErrorContains(t, err, `time field "time" has a null value at row 1`)
-		})
-	}
+	require.ErrorContains(t, rsp.Responses["A"].Error, `field "up" has 2 rows`)
+	var sqlErr *sql.ErrorWithCategory
+	require.ErrorAs(t, rsp.Responses["A"].Error, &sqlErr)
+	require.Equal(t, sql.ErrCategoryInputConversion, sqlErr.Category())
+
+	require.ErrorAs(t, rsp.Responses["B"].Error, &sqlErr)
+	require.Equal(t, sql.ErrCategoryDependency, sqlErr.Category())
+	require.Empty(t, rsp.Responses["B"].Frames)
 }
 
 func TestSQLServiceNullFromJSONFunction(t *testing.T) {
@@ -353,7 +336,7 @@ func TestSQLServiceNullFromJSONFunction(t *testing.T) {
 	pl, err := s.BuildPipeline(t.Context(), req)
 	require.NoError(t, err)
 
-	res, err := s.ExecutePipeline(context.Background(), time.Now(), pl)
+	res, err := s.ExecutePipeline(t.Context(), time.Now(), pl)
 	require.NoError(t, err)
 
 	require.NoError(t, res.Responses["B"].Error)
@@ -433,7 +416,7 @@ func TestSQLServiceDataSourcePanic(t *testing.T) {
 			pl, err := s.BuildPipeline(t.Context(), req)
 			require.NoError(t, err)
 
-			res, err := s.ExecutePipeline(context.Background(), time.Now(), pl)
+			res, err := s.ExecutePipeline(t.Context(), time.Now(), pl)
 			require.NoError(t, err)
 
 			require.ErrorIs(t, res.Responses["A"].Error, PanicError)
@@ -452,6 +435,67 @@ func TestSQLServiceDataSourcePanic(t *testing.T) {
 			var sqlErr *sql.ErrorWithCategory
 			require.ErrorAs(t, res.Responses["T"].Error, &sqlErr)
 			require.Equal(t, sql.ErrCategoryDependency, sqlErr.Category())
+		})
+	}
+}
+
+func TestSQLServiceNullableTime(t *testing.T) {
+	// Some data sources, such as OpenSearch and InfluxDB Flux, send a typed
+	// time series frame whose time field is nullable. Math and Reduce accept it.
+	t0, t1 := time.Unix(1, 0), time.Unix(2, 0)
+
+	run := func(t *testing.T, frameType data.FrameType, times []*time.Time) backend.Responses {
+		t.Helper()
+		frame := data.NewFrame("",
+			data.NewField("time", nil, times),
+			data.NewField("value", data.Labels{"host": "a"}, []*float64{new(1.0), new(2.0)}),
+		).SetMeta(&data.FrameMeta{Type: frameType})
+
+		queries := []Query{
+			{
+				RefID:      "A",
+				DataSource: &datasources.DataSource{OrgID: 1, UID: "test", Type: "test"},
+				JSON:       json.RawMessage(`{ "datasource": { "uid": "1" }, "intervalMs": 1000, "maxDataPoints": 1000 }`),
+				TimeRange:  AbsoluteTimeRange{},
+			},
+			{
+				RefID:      "B",
+				DataSource: dataSourceModel(),
+				JSON:       json.RawMessage(`{ "datasource": { "uid": "__expr__", "type": "__expr__"}, "type": "sql", "expression": "SELECT time, __value__, host FROM A ORDER BY time" }`),
+				TimeRange:  AbsoluteTimeRange{},
+			},
+		}
+		s, req := newMockQueryService(map[string]backend.DataResponse{"A": {Frames: data.Frames{frame}}}, queries)
+		s.features = featuremgmt.WithFeatures(featuremgmt.FlagSqlExpressions)
+
+		pl, err := s.BuildPipeline(t.Context(), req)
+		require.NoError(t, err)
+		rsp, err := s.ExecutePipeline(context.Background(), time.Now(), pl)
+		require.NoError(t, err)
+		return rsp.Responses
+	}
+
+	for _, frameType := range []data.FrameType{data.FrameTypeTimeSeriesMulti, data.FrameTypeTimeSeriesWide} {
+		t.Run(string(frameType)+" with nullable time returns rows", func(t *testing.T) {
+			res := run(t, frameType, []*time.Time{&t0, &t1})["B"]
+			require.NoError(t, res.Error)
+			require.Len(t, res.Frames, 1)
+
+			expected := data.NewFrame("B",
+				data.NewField("time", nil, []time.Time{t0, t1}),
+				data.NewField(SQLValueFieldName, nil, []*float64{new(1.0), new(2.0)}),
+				data.NewField("host", nil, []*string{new("a"), new("a")}),
+			)
+			expected.RefID = "B"
+			if diff := cmp.Diff(expected, res.Frames[0], data.FrameTestCompareOptions()...); diff != "" {
+				require.FailNowf(t, "Result mismatch (-want +got):%s", diff)
+			}
+		})
+
+		t.Run(string(frameType)+" with a null time returns an error that names the input", func(t *testing.T) {
+			err := run(t, frameType, []*time.Time{&t0, nil})["A"].Error
+			require.ErrorContains(t, err, "query [A]")
+			require.ErrorContains(t, err, `time field "time" has a null value at row 1`)
 		})
 	}
 }

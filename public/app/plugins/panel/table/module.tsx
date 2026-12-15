@@ -15,6 +15,7 @@ import { TableCellOptionEditor } from './TableCellOptionEditor';
 import { TablePanel } from './TablePanel';
 import { tableMigrationHandler, tablePanelChangedHandler } from './migrations';
 import { type FieldConfig, type Options } from './panelcfg.gen';
+import { getTableQuickEdits } from './quickEdits';
 import { tableSuggestionsSupplier } from './suggestions';
 
 function getTableNoValuePlaceholder(): string {
@@ -46,10 +47,7 @@ export const plugin = new PanelPlugin<Options, FieldConfig>(TablePanel)
       addTableCustomConfig(builder, {
         filters: () => {
           const client = getFeatureFlagClient();
-          return (
-            !client.getBooleanValue(FlagKeys.TableRefresh, false) ||
-            !client.getBooleanValue(FlagKeys.TableRefreshNewFeatures, false)
-          );
+          return !client.getBooleanValue(FlagKeys.TableRefresh, false);
         },
         wrapHeaderText: true,
         hideFields: true,
@@ -156,6 +154,7 @@ export const plugin = new PanelPlugin<Options, FieldConfig>(TablePanel)
     addTableCustomPanelOptions(builder);
   })
   .setSuggestionsSupplier(tableSuggestionsSupplier)
+  .setQuickEdits(getTableQuickEdits)
   .setPanelInteractions({
     interactions: [
       {
