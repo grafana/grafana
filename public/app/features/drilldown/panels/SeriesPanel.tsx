@@ -18,7 +18,6 @@ import { PanelRenderer } from '@grafana/runtime';
 import { BarAlignment, GraphDrawStyle, LegendDisplayMode, StackingMode, TooltipDisplayMode } from '@grafana/schema';
 import { Icon, LinkButton, PanelChrome, Text, useStyles2 } from '@grafana/ui';
 
-import { RelaxedBadge } from './RelaxedBadge';
 import { type PanelSeries } from './panelClient';
 import { type PanelState } from './usePanelSeries';
 
@@ -68,7 +67,7 @@ export function SeriesPanel({
 
   return (
     <PanelChrome
-      title={<PanelTitle icon={icon} title={title} state={state} />}
+      title={<PanelTitle icon={icon} title={title} />}
       subtitle={subtitle}
       loadingState={state.status === 'loading' ? LoadingState.Loading : undefined}
       statusMessage={state.status === 'error' || state.status === 'unknown' ? state.message : undefined}
@@ -92,14 +91,13 @@ export function SeriesPanel({
 }
 
 /** The panel title: its signal icon and name. */
-export function PanelTitle({ icon, title, state }: { icon: IconName; title: string; state?: PanelState }) {
+export function PanelTitle({ icon, title }: { icon: IconName; title: string }) {
   const styles = useStyles2(getTitleStyles);
 
   return (
     <span className={styles.title}>
       <Icon name={icon} />
       {title}
-      {state && <RelaxedBadge state={state} />}
     </span>
   );
 }

@@ -123,25 +123,6 @@ describe('useSignalTargets', () => {
           { key: 'asserts_request_type', value: 'client_connections', operator: '!=', kind: 'label' },
           { key: 'asserts_request_type', value: 'logger', operator: '!=', kind: 'label' },
         ],
-        // Without the site, then without the namespace.
-        alternatives: [
-          [
-            { key: 'job', value: 'shop/banking', operator: '=', kind: 'label' },
-            { key: 'service', value: '', operator: '=', kind: 'label' },
-            { key: 'asserts_env', value: 'prod', operator: '=', kind: 'label' },
-            { key: 'namespace', value: 'shop', operator: '=', kind: 'label' },
-            { key: 'asserts_request_type', value: 'client_connections', operator: '!=', kind: 'label' },
-            { key: 'asserts_request_type', value: 'logger', operator: '!=', kind: 'label' },
-          ],
-          [
-            { key: 'job', value: 'shop/banking', operator: '=', kind: 'label' },
-            { key: 'service', value: '', operator: '=', kind: 'label' },
-            { key: 'asserts_env', value: 'prod', operator: '=', kind: 'label' },
-            { key: 'asserts_site', value: 'us-east', operator: '=', kind: 'label' },
-            { key: 'asserts_request_type', value: 'client_connections', operator: '!=', kind: 'label' },
-            { key: 'asserts_request_type', value: 'logger', operator: '!=', kind: 'label' },
-          ],
-        ],
       },
     });
     expect(targets?.get(2)?.log).toMatchObject({ filters: [{ key: 'service_name', value: 'payments' }] });
@@ -309,7 +290,7 @@ describe('useSignalTargets', () => {
       });
     });
 
-    it('adds the workload stream as the last logs selector, and names the profiles by the workload', async () => {
+    it('names the profiles by the workload and leaves the logs selector as the config gave it', async () => {
       workloadMock.mockResolvedValue(workload);
       namesMock.mockResolvedValue(['grafana-router/operator', 'ebpf/grafana-router/router']);
 
@@ -321,95 +302,7 @@ describe('useSignalTargets', () => {
         })
       );
       const targets = result.current.status === 'ready' ? result.current.targets.get(3) : undefined;
-      expect(targets?.log).toMatchObject({
-        alternatives: [
-          [label('service', 'grafana-router')],
-          [label('cluster', 'ops-eu-south-0'), label('namespace', 'grafana-router'), label('container', 'router')],
-        ],
-        steps: [{ kind: 'full' }, { kind: 'rename' }, { kind: 'workload' }],
-      });
-    });
-
-    it('keeps the env on the workload stream, and does not add a second cluster', async () => {
-      workloadMock.mockResolvedValue(workload);
-      configsMock.mockResolvedValue({
-        ...loaded,
-        log: { status: 'ok', configs: [mapping('loki', 'loki-1', { job: 'job', asserts_env: 'env' })] },
-      });
-
-      const { result } = renderHook(() => useSignalTargets('kg-1', [router]));
-
-      await waitFor(() =>
-        expect(result.current.status === 'ready' && result.current.targets.get(3)?.log).toMatchObject({
-          alternatives: expect.arrayContaining([
-            [
-              label('cluster', 'ops-eu-south-0'),
-              label('namespace', 'grafana-router'),
-              label('container', 'router'),
-              label('env', 'ops-eu-south-0'),
-            ],
-          ]),
-        })
-      );
-
-      configsMock.mockResolvedValue({
-        ...loaded,
-        log: { status: 'ok', configs: [mapping('loki', 'loki-1', { job: 'job', asserts_env: 'cluster' })] },
-      });
-      const again = renderHook(() => useSignalTargets('kg-1', [router]));
-
-      await waitFor(() =>
-        expect(again.result.current.status === 'ready' && again.result.current.targets.get(3)?.log).toMatchObject({
-          alternatives: expect.arrayContaining([
-            [label('cluster', 'ops-eu-south-0'), label('namespace', 'grafana-router'), label('container', 'router')],
-          ]),
-        })
-      );
-    });
-
-    it('does not require a cluster label the config did not map when the env is mapped and a cluster is chosen', async () => {
-      workloadMock.mockResolvedValue({ ...workload, cluster: undefined });
-      configsMock.mockResolvedValue({
-        ...loaded,
-        log: { status: 'ok', configs: [mapping('loki', 'loki-1', { job: 'job', asserts_env: 'k8s_cluster_name' })] },
-      });
-
-      const { result } = renderHook(() => useSignalTargets('kg-1', [router], {}, { cluster: 'ops-eu-south-0' }));
-
-      await waitFor(() =>
-        expect(result.current.status === 'ready' && result.current.targets.get(3)?.log).toMatchObject({
-          alternatives: expect.arrayContaining([
-            [
-              label('namespace', 'grafana-router'),
-              label('container', 'router'),
-              label('k8s_cluster_name', 'ops-eu-south-0'),
-            ],
-          ]),
-        })
-      );
-      const log = result.current.status === 'ready' ? result.current.targets.get(3)?.log : undefined;
-      const workloadStep = log?.status === 'resolved' ? log.alternatives?.at(-1) : undefined;
-      expect(workloadStep?.map((filter) => filter.key)).not.toContain('cluster');
-    });
-
-    it('keeps the selectors the target already had before the workload stream', async () => {
-      configsMock.mockResolvedValue({
-        ...loaded,
-        log: { status: 'ok', configs: [mapping('loki', 'loki-1', { job: 'job' })] },
-      });
-      workloadMock.mockResolvedValue(workload);
-
-      const { result } = renderHook(() => useSignalTargets('kg-1', [router]));
-
-      await waitFor(() =>
-        expect(result.current.status === 'ready' && result.current.targets.get(3)?.log).toMatchObject({
-          filters: [label('job', 'grafana-router')],
-          alternatives: [
-            [label('service_name', 'grafana-router')],
-            [label('cluster', 'ops-eu-south-0'), label('namespace', 'grafana-router'), label('container', 'router')],
-          ],
-        })
-      );
+      expect(targets?.log).toMatchObject({ filters: [label('service_name', 'grafana-router')] });
     });
 
     it('leaves the targets as the config gave them when the service runs on no workload', async () => {
@@ -418,7 +311,7 @@ describe('useSignalTargets', () => {
       await waitFor(() => expect(workloadMock).toHaveBeenCalled());
       await waitFor(() => expect(result.current.status).toBe('ready'));
       const targets = result.current.status === 'ready' ? result.current.targets.get(3) : undefined;
-      expect(targets?.log).toMatchObject({ alternatives: [[label('service', 'grafana-router')]] });
+      expect(targets?.log).toMatchObject({ filters: [label('service_name', 'grafana-router')] });
       expect(targets?.profile).toMatchObject({ filters: [label('service_name', 'grafana-router')] });
     });
 

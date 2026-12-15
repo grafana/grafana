@@ -1,4 +1,4 @@
-import { mapEntityToFilters, mapEntityToRoledFilters } from './mapEntityToFilters';
+import { mapEntityToFilters, mapEntityToRoledFilters, uniqueFilters } from './mapEntityToFilters';
 import { type TelemetryConfig } from './telemetryTypes';
 
 const entity = {
@@ -116,5 +116,20 @@ describe('mapEntityToRoledFilters', () => {
     expect(mapEntityToRoledFilters(mapping, entity).map(({ filter }) => filter)).toEqual(
       mapEntityToFilters(mapping, entity)
     );
+  });
+});
+
+describe('uniqueFilters', () => {
+  it('keeps each distinct filter once, in order', () => {
+    const a = { key: 'cluster', value: 'ops', operator: '=' as const, kind: 'label' as const };
+    const b = { key: 'x', value: '1', operator: '=' as const, kind: 'label' as const };
+
+    expect(uniqueFilters([a, b, { ...a }])).toEqual([a, b]);
+  });
+
+  it('keeps filters that differ in operator, value or kind', () => {
+    const a = { key: 'k', value: 'v', operator: '=' as const, kind: 'label' as const };
+
+    expect(uniqueFilters([a, { ...a, operator: '!=' }, { ...a, value: 'w' }, { ...a, kind: 'field' }])).toHaveLength(4);
   });
 });

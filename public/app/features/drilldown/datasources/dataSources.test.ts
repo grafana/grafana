@@ -33,7 +33,6 @@ describe('withChosenDataSources', () => {
     configName: 'config',
     datasourceUid,
     filters,
-    alternatives: [filters],
   });
   const targets = {
     log: resolved('loki-1'),
@@ -42,7 +41,7 @@ describe('withChosenDataSources', () => {
     metric: { status: 'resolved', datasourceUid: 'prom-1', filters } as MetricsTarget,
   };
 
-  it('moves each chosen signal onto its data source and keeps the filters and alternatives', () => {
+  it('moves each chosen signal onto its data source and keeps the filters', () => {
     const result = withChosenDataSources(targets, {
       logs: 'loki-2',
       traces: 'tempo-2',

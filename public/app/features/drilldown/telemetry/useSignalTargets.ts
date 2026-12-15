@@ -16,15 +16,7 @@ import { NO_SCOPE, type ScopeChoice } from '../scope/scope';
 
 import { fetchProfileServiceNames } from './pyroscopeLabelValues';
 import { withProfileServiceName } from './resolveProfileServiceName';
-import {
-  extraStep,
-  resolveSignalTargets,
-  type SignalTarget,
-  type SignalTargets,
-  withKept,
-} from './resolveSignalTargets';
-import { workloadLogFilters } from './serviceIdentity';
-import { distinctSteps, type PlannedStep } from './stepPlan';
+import { resolveSignalTargets, type SignalTargets } from './resolveSignalTargets';
 import { fetchTelemetryConfigs } from './telemetryClient';
 import { type AllSignalConfigs } from './telemetryTypes';
 
@@ -63,27 +55,6 @@ async function metricsDatasources(setting: PrometheusSetting): Promise<Record<st
 function failedConfigs(message: string): AllSignalConfigs {
   const failed = { status: 'error' as const, message };
   return { log: failed, trace: failed, profile: failed, metric: failed };
-}
-
-// The workload's stream goes after the selectors the target already has, as the last thing logs try.
-function withWorkloadLogs(target: SignalTarget, workload: KgWorkload | undefined): SignalTarget {
-  if (target.status !== 'resolved' || workload === undefined) {
-    return target;
-  }
-  const own: PlannedStep[] = [target.filters, ...(target.alternatives ?? [])].map((filters, index) => ({
-    filters,
-    meta: target.steps?.[index] ?? { kind: 'full', dropped: [] },
-  }));
-  const [first, ...rest] = distinctSteps([
-    ...own,
-    ...workloadLogFilters(workload).map((filters) =>
-      extraStep('workload', target.filters, withKept(filters, target.keep ?? []))
-    ),
-  ]);
-  const alternatives = rest.map((step) => step.filters);
-  return alternatives.length > 0
-    ? { ...target, alternatives, steps: [first, ...rest].map((step) => step.meta) }
-    : target;
 }
 
 /**
@@ -159,7 +130,7 @@ export function useSignalTargets(
     return Object.fromEntries(uids.map((uid, index) => [uid, lists[index]]));
   }, [profileUidKey, range]);
 
-  // An instrumented service has none of the Kubernetes labels its logs and profiles carry, so the workload it runs on
+  // An instrumented service has none of the Kubernetes labels its profiles carry, so the workload it runs on
   // is asked for. A Kubernetes entity is that workload already. A string key keeps the lookups from rerunning when
   // only the array identity changes.
   const instrumentedKey = useMemo(
@@ -200,7 +171,7 @@ export function useSignalTargets(
         resolved.profile.status === 'resolved' ? names.value?.[resolved.profile.datasourceUid] : undefined,
         workload
       );
-      targets.set(entity.id, { ...resolved, log: withWorkloadLogs(resolved.log, workload), profile });
+      targets.set(entity.id, { ...resolved, profile });
     }
     return { status: 'ready', targets };
   }, [withoutNames, names.value, workloads.value]);

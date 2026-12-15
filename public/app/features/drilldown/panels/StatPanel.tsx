@@ -61,7 +61,7 @@ export function StatPanel({
 
   return (
     <PanelChrome
-      title={<PanelTitle icon={icon} title={title} state={state} />}
+      title={<PanelTitle icon={icon} title={title} />}
       loadingState={state.status === 'loading' ? LoadingState.Loading : undefined}
       statusMessage={state.status === 'error' || state.status === 'unknown' ? state.message : undefined}
       actions={

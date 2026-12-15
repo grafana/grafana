@@ -1,8 +1,7 @@
 import { type KgEntity } from '../kg/kgTypes';
 import { NO_SCOPE, type ScopeChoice } from '../scope/scope';
-import { type FilterRole, type TargetFilter } from '../telemetry/mapEntityToFilters';
+import { type FilterRole, type RoledMapped, type TargetFilter, uniqueFilters } from '../telemetry/mapEntityToFilters';
 import { withScope } from '../telemetry/resolveSignalTargets';
-import { planSteps, type RoledFilter, type StepMeta } from '../telemetry/stepPlan';
 
 import { type PrometheusSetting } from './metricsClient';
 
@@ -14,11 +13,6 @@ export type MetricsTarget =
       status: 'resolved';
       datasourceUid: string;
       filters: TargetFilter[];
-      /** Selectors to try, in order, when `filters` find nothing. Left out when there are none. */
-      alternatives?: TargetFilter[][];
-      /** What each of `filters` and then the alternatives changes from the full label set, in the same order. */
-      steps?: StepMeta[];
-      /** The steps metrics would add with more labels, which the Query steps drawer lists. */
     }
   // No Prometheus datasource is set up for this service.
   | { status: 'not-configured' }
@@ -37,7 +31,7 @@ const text = (value: string | number | undefined): string | undefined => {
 
 const regexEscape = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-const label = (key: string, operator: TargetFilter['operator'], value: string, role?: FilterRole): RoledFilter => ({
+const label = (key: string, operator: TargetFilter['operator'], value: string, role?: FilterRole): RoledMapped => ({
   filter: { key, value, operator, kind: 'label' },
   role,
 });
@@ -49,7 +43,7 @@ const label = (key: string, operator: TargetFilter['operator'], value: string, r
  * none. An `asserts_site` or `namespace` the entity does not have is left out, which also matches series that
  * carry one.
  */
-function metricFilters(entity: MetricsEntity): RoledFilter[] | undefined {
+function metricFilters(entity: MetricsEntity): RoledMapped[] | undefined {
   const job = text(entity.properties.job);
   if (job === undefined) {
     return undefined;
@@ -99,15 +93,7 @@ export function resolveMetricsTarget(
 
   if (datasourceUid) {
     const roled = withScope(mapped, 'metric', chosen);
-    const [first, ...rest] = planSteps('metric', roled);
-    const alternatives = rest.map((step) => step.filters);
-    return {
-      status: 'resolved',
-      datasourceUid,
-      filters: first.filters,
-      ...(alternatives.length > 0 && { alternatives }),
-      steps: [first, ...rest].map((step) => step.meta),
-    };
+    return { status: 'resolved', datasourceUid, filters: uniqueFilters(roled.map(({ filter }) => filter)) };
   }
   return setting.status === 'error' ? { status: 'unknown', message: setting.message } : { status: 'not-configured' };
 }

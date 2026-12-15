@@ -54,47 +54,16 @@ describe('resolveMetricsTarget', () => {
     ]);
   });
 
-  it('tries the selector again without the site, then without the namespace, keeping the cluster and the job', () => {
-    const job = label('job', '=', 'shop/banking');
-    const service = label('service', '=~', '|banking');
-    const env = label('asserts_env', '=', 'prod');
-    const site = label('asserts_site', '=', 'us-east');
-    const namespace = label('namespace', '=', 'shop');
-
-    expect(resolveMetricsTarget(named, datasources, instrumented)).toMatchObject({
-      alternatives: [
-        [job, service, env, namespace, ...notServiceTraffic],
-        [job, service, env, site, ...notServiceTraffic],
-      ],
-      steps: [{ kind: 'full' }, { kind: 'drop' }, { kind: 'drop' }],
-    });
-  });
-
-  it('names the filter each step leaves out', () => {
-    const target = resolveMetricsTarget(named, datasources, instrumented);
-
-    expect(target).toMatchObject({
-      steps: [{}, { dropped: [label('asserts_site', '=', 'us-east')] }, { dropped: [label('namespace', '=', 'shop')] }],
-    });
-  });
-
-  it('has no namespace step for a service with no namespace', () => {
-    const target = resolveMetricsTarget(named, datasources, { ...instrumented, namespace: undefined });
-
-    expect(target).toMatchObject({ steps: [{ kind: 'full' }, { kind: 'drop' }] });
-    expect(target.status === 'resolved' ? target.alternatives : []).toHaveLength(1);
-  });
-
-  it('adds the chosen cluster and swaps its field in a step, since metrics name the cluster two ways', () => {
-    const target = resolveMetricsTarget(named, datasources, instrumented, { cluster: 'prod' });
-    const job = label('job', '=', 'shop/banking');
-
-    expect(target).toMatchObject({
+  it('adds the chosen cluster in the service_cluster label, which metrics name the cluster by', () => {
+    expect(resolveMetricsTarget(named, datasources, instrumented, { cluster: 'prod' })).toMatchObject({
       filters: expect.arrayContaining([label('service_cluster', '=', 'prod')]),
     });
-    expect(target.status === 'resolved' ? target.alternatives : []).toContainEqual(
-      expect.arrayContaining([job, label('cluster', '=', 'prod')])
-    );
+  });
+
+  it('sends the cluster once when the chosen cluster repeats a filter of the service', () => {
+    const target = resolveMetricsTarget(named, datasources, instrumented, { cluster: 'prod', namespace: 'shop' });
+
+    expect(target.status === 'resolved' ? target.filters.filter((one) => one.key === 'namespace') : []).toHaveLength(1);
   });
 
   it('selects a Kubernetes workload, which has no service property, by an empty service label', () => {

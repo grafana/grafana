@@ -8,7 +8,7 @@ import { type TargetFilter } from '../telemetry/mapEntityToFilters';
 import { type ServiceTargets } from '../telemetry/useSignalTargets';
 
 import { ServicePanels } from './ServicePanels';
-import { type PanelState, type PanelStates } from './usePanelSeries';
+import { type PanelStates } from './usePanelSeries';
 
 const NAMES: Record<string, string> = {
   'tempo-1': 'Tempo Ops',
@@ -112,100 +112,19 @@ describe('ServicePanels', () => {
     );
   });
 
-  describe('the link of a panel that tried several selectors', () => {
+  it('opens each app on every filter of the target, whatever the panel found', async () => {
     const both = [label('resource.service.name', 'banking'), label('span.service_name', 'banking')];
-    const identity = [label('resource.service.name', 'banking')];
-    const traceTarget = { ...resolved('tempo-1', ...both), alternatives: [identity] };
-    const dataFrom = (selector: string): PanelState => ({
-      status: 'data',
-      series: [{ name: 'ok', times: [1], values: [2] }],
-      selector,
-    });
-    const TRACES = '/a/grafana-exploretraces-app/explore?var-ds=tempo-1&from=now-1h&to=now&var-primarySignal=true';
+    await renderPanels(
+      <ServicePanels
+        targets={{ ...targets, trace: resolved('tempo-1', ...both) }}
+        states={states({ traces: { status: 'data', series: [{ name: 'ok', times: [1], values: [2] }] } })}
+      />
+    );
 
-    it('opens the app on the selector that found the data, not on the config selector that found none', async () => {
-      await renderPanels(
-        <ServicePanels
-          targets={{ ...targets, trace: traceTarget }}
-          states={states({ traces: dataFrom('resource.service.name="banking"') })}
-        />
-      );
-
-      expect(screen.getByRole('link', { name: 'View traces' })).toHaveAttribute(
-        'href',
-        `${TRACES}&var-filters=resource.service.name%7C%3D%7Cbanking`
-      );
-    });
-
-    it('opens the app on the config selector when that is the one that found the data', async () => {
-      await renderPanels(
-        <ServicePanels
-          targets={{ ...targets, trace: traceTarget }}
-          states={states({ traces: dataFrom('resource.service.name="banking", span.service_name="banking"') })}
-        />
-      );
-
-      expect(screen.getByRole('link', { name: 'View traces' })).toHaveAttribute(
-        'href',
-        `${TRACES}&var-filters=resource.service.name%7C%3D%7Cbanking&var-filters=span.service_name%7C%3D%7Cbanking`
-      );
-    });
-
-    it('opens the app on the config selector when the panel found nothing', async () => {
-      await renderPanels(<ServicePanels targets={{ ...targets, trace: traceTarget }} states={states()} />);
-
-      expect(screen.getByRole('link', { name: 'View traces' })).toHaveAttribute(
-        'href',
-        `${TRACES}&var-filters=resource.service.name%7C%3D%7Cbanking&var-filters=span.service_name%7C%3D%7Cbanking`
-      );
-    });
-
-    it('follows the selector that found the logs', async () => {
-      await renderPanels(
-        <ServicePanels
-          targets={{
-            ...targets,
-            log: { ...resolved('loki-1', label('job', 'banking')), alternatives: [[label('service_name', 'banking')]] },
-          }}
-          states={states({ logs: dataFrom('service_name="banking"') })}
-        />
-      );
-
-      expect(screen.getByRole('link', { name: 'View logs' })).toHaveAttribute(
-        'href',
-        '/a/grafana-lokiexplore-app/explore/service/banking/logs?var-ds=loki-1&from=now-1h&to=now&var-filters=service_name%7C%3D%7C__CV%CE%A9__banking%2Cbanking&var-levels=detected_level%7C%3D%7Cerror'
-      );
-    });
-
-    it('does not follow the selector of a panel that failed', async () => {
-      await renderPanels(
-        <ServicePanels
-          targets={{ ...targets, trace: traceTarget }}
-          states={states({
-            traces: { status: 'error', message: 'tempo down', selector: 'resource.service.name="banking"' },
-          })}
-        />
-      );
-
-      expect(screen.getByRole('link', { name: 'View traces' })).toHaveAttribute(
-        'href',
-        `${TRACES}&var-filters=resource.service.name%7C%3D%7Cbanking&var-filters=span.service_name%7C%3D%7Cbanking`
-      );
-    });
-
-    it('falls back to the config selector for a selector it does not know', async () => {
-      await renderPanels(
-        <ServicePanels
-          targets={{ ...targets, trace: traceTarget }}
-          states={states({ traces: dataFrom('something="else"') })}
-        />
-      );
-
-      expect(screen.getByRole('link', { name: 'View traces' })).toHaveAttribute(
-        'href',
-        `${TRACES}&var-filters=resource.service.name%7C%3D%7Cbanking&var-filters=span.service_name%7C%3D%7Cbanking`
-      );
-    });
+    expect(screen.getByRole('link', { name: 'View traces' })).toHaveAttribute(
+      'href',
+      '/a/grafana-exploretraces-app/explore?var-ds=tempo-1&from=now-1h&to=now&var-primarySignal=true&var-filters=resource.service.name%7C%3D%7Cbanking&var-filters=span.service_name%7C%3D%7Cbanking'
+    );
   });
 
   it('has no link for a signal that is not set up or whose configs did not load', async () => {
@@ -249,29 +168,6 @@ describe('ServicePanels', () => {
       expect(
         await screen.findByText(
           'No latency series match job="shop/banking", service=~"|banking", asserts_request_type!="logger" in the Prom Ops data source in this time range'
-        )
-      ).toBeInTheDocument();
-    });
-
-    it('names every selector the panel tried, in order', async () => {
-      await renderPanels(
-        <ServicePanels
-          targets={targets}
-          states={states({
-            logs: { status: 'empty', tried: ['job="banking"', 'service_name="banking-svc"'] },
-            traces: { status: 'empty', tried: ['resource.service.name="b"', 'resource.service.name="c"'] },
-          })}
-        />
-      );
-
-      expect(
-        await screen.findByText(
-          'No log lines match job="banking" or service_name="banking-svc" in the Loki Ops data source in this time range'
-        )
-      ).toBeInTheDocument();
-      expect(
-        await screen.findByText(
-          'No spans match resource.service.name="b" or resource.service.name="c" in the Tempo Ops data source in this time range'
         )
       ).toBeInTheDocument();
     });

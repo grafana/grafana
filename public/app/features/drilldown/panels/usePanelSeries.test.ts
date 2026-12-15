@@ -36,10 +36,6 @@ function resolved(datasourceUid: string, ...filters: TargetFilter[]) {
   return { status: 'resolved' as const, configName: 'config', datasourceUid, filters };
 }
 
-function withAlternatives(datasourceUid: string, filters: TargetFilter[], ...alternatives: TargetFilter[][]) {
-  return { status: 'resolved' as const, configName: 'config', datasourceUid, filters, alternatives };
-}
-
 function targets(overrides: Partial<ServiceTargets> = {}): ServiceTargets {
   return {
     trace: resolved('tempo-1', label('resource.service.name', 'banking')),
@@ -50,11 +46,7 @@ function targets(overrides: Partial<ServiceTargets> = {}): ServiceTargets {
   };
 }
 
-const identity = [label('service_name', 'banking-svc')];
-const config = [label('job', 'banking')];
-
 const data = (name: string): PanelResult => ({ status: 'data', series: [{ name, times: [1], values: [2] }] });
-const found = (name: string, selector: string) => ({ ...data(name), selector });
 
 function deferred() {
   let resolve: (result: PanelResult) => void = () => {};
@@ -86,10 +78,10 @@ describe('usePanelSeries', () => {
     await waitFor(() => expect(result.current.profiles.status).toBe('data'));
 
     expect(result.current).toMatchObject({
-      traces: found('ok', 'resource.service.name="banking"'),
-      metrics: found('p95', 'service="banking"'),
-      logs: found('errors', 'service_name="banking"'),
-      profiles: found('cpu', 'service_name="banking"'),
+      traces: data('ok'),
+      metrics: data('p95'),
+      logs: data('errors'),
+      profiles: data('cpu'),
     });
     expect(traces).toHaveBeenCalledWith(
       'tempo-1',
@@ -151,14 +143,9 @@ describe('usePanelSeries', () => {
 
     await waitFor(() => expect(result.current.profiles.status).toBe('data'));
     await waitFor(() => expect(result.current.traces.status).toBe('error'));
-    expect(result.current.logs).toEqual({
-      status: 'error',
-      message: 'loki down',
-      httpStatus: 502,
-      selector: 'service_name="banking"',
-    });
+    expect(result.current.logs).toEqual({ status: 'error', message: 'loki down', httpStatus: 502 });
     expect(result.current.traces).toEqual({ status: 'error', message: 'unexpected' });
-    expect(result.current.metrics).toMatchObject(found('p95', 'service="banking"'));
+    expect(result.current.metrics).toMatchObject(data('p95'));
   });
 
   it('loads a panel again when its query changes, showing loading rather than the earlier answer, and aborts the earlier request', async () => {
@@ -167,7 +154,7 @@ describe('usePanelSeries', () => {
     const { result, rerender } = renderHook(({ current }) => usePanelSeries(current, range), {
       initialProps: { current: targets() },
     });
-    await waitFor(() => expect(result.current.profiles).toMatchObject(found('first', 'service_name="banking"')));
+    await waitFor(() => expect(result.current.profiles).toMatchObject(data('first')));
     const firstSignal = profiles.mock.calls[0][3];
 
     rerender({ current: targets({ profile: resolved('pyro-1', label('service_name', 'ebpf/shop/banking')) }) });
@@ -181,7 +168,7 @@ describe('usePanelSeries', () => {
       expect.any(AbortSignal)
     );
     await act(async () => second.resolve(data('second')));
-    expect(result.current.profiles).toMatchObject(found('second', 'service_name="ebpf/shop/banking"'));
+    expect(result.current.profiles).toMatchObject(data('second'));
     expect(traces).toHaveBeenCalledTimes(1);
   });
 
@@ -193,10 +180,10 @@ describe('usePanelSeries', () => {
     });
 
     rerender({ current: targets({ profile: resolved('pyro-1', label('service_name', 'other')) }) });
-    await waitFor(() => expect(result.current.profiles).toMatchObject(found('current', 'service_name="other"')));
+    await waitFor(() => expect(result.current.profiles).toMatchObject(data('current')));
     await act(async () => stale.resolve(data('stale')));
 
-    expect(result.current.profiles).toMatchObject(found('current', 'service_name="other"'));
+    expect(result.current.profiles).toMatchObject(data('current'));
   });
 
   it('ignores an error that arrives after its query was replaced', async () => {
@@ -209,10 +196,10 @@ describe('usePanelSeries', () => {
     });
 
     rerender({ current: targets({ profile: resolved('pyro-1', label('service_name', 'other')) }) });
-    await waitFor(() => expect(result.current.profiles).toMatchObject(found('current', 'service_name="other"')));
+    await waitFor(() => expect(result.current.profiles).toMatchObject(data('current')));
     await act(async () => failStale(new Error('late failure')));
 
-    expect(result.current.profiles).toMatchObject(found('current', 'service_name="other"'));
+    expect(result.current.profiles).toMatchObject(data('current'));
   });
 
   it('does not load again for new target objects that hold the same datasource and filters', async () => {
@@ -239,49 +226,8 @@ describe('usePanelSeries', () => {
     expect(traces.mock.calls[1][2]).toEqual({ startMs: 1_700_000_100_000, endMs: 1_700_003_700_000 });
   });
 
-  describe('selectors to try in order', () => {
+  describe('one query per signal', () => {
     const empty: PanelResult = { status: 'empty' };
-
-    it('tries the next selector when one finds nothing, and keeps the data of the first that has some', async () => {
-      logs.mockResolvedValueOnce(empty).mockResolvedValueOnce(data('errors'));
-
-      const { result } = renderHook(() =>
-        usePanelSeries(targets({ log: withAlternatives('loki-1', config, identity) }), range)
-      );
-
-      await waitFor(() => expect(result.current.logs.status).toBe('data'));
-      expect(result.current.logs).toMatchObject(found('errors', 'service_name="banking-svc"'));
-      expect(logs.mock.calls.map((call) => call[1])).toEqual([
-        'sum(count_over_time({job="banking"} | detected_level="error" [60s]))',
-        'sum(count_over_time({service_name="banking-svc"} | detected_level="error" [60s]))',
-      ]);
-    });
-
-    it('says which step found the data, and the steps tried up to it', async () => {
-      logs.mockResolvedValueOnce(empty).mockResolvedValueOnce(data('errors'));
-      const named = {
-        ...withAlternatives('loki-1', config, identity),
-        steps: [
-          { kind: 'full' as const, dropped: [] },
-          { kind: 'drop' as const, dropped: [label('namespace', 'shop')] },
-        ],
-      };
-
-      const { result } = renderHook(() => usePanelSeries(targets({ log: named }), range));
-
-      await waitFor(() => expect(result.current.logs.status).toBe('data'));
-      expect(result.current.logs).toMatchObject({
-        step: {
-          index: 1,
-          meta: { kind: 'drop', dropped: [label('namespace', 'shop')] },
-          selector: 'service_name="banking-svc"',
-          tried: [
-            { kind: 'full', dropped: [] },
-            { kind: 'drop', dropped: [label('namespace', 'shop')] },
-          ],
-        },
-      });
-    });
 
     it('sends a filter that appears twice once', async () => {
       const twice = [label('job', 'banking'), label('cluster', 'ops'), label('cluster', 'ops')];
@@ -294,75 +240,33 @@ describe('usePanelSeries', () => {
       );
     });
 
-    it('does not ask for the next selector once one has data', async () => {
-      const { result } = renderHook(() =>
-        usePanelSeries(targets({ trace: withAlternatives('tempo-1', config, identity) }), range)
-      );
-
-      await waitFor(() => expect(result.current.traces.status).toBe('data'));
-      expect(traces).toHaveBeenCalledTimes(1);
-      expect(result.current.traces).toMatchObject({ selector: 'job="banking"' });
-    });
-
-    it('stops at an error and shows it with the selector that failed', async () => {
+    it('asks each datasource once, and shows an error with its message', async () => {
       profiles.mockResolvedValueOnce({ status: 'error', message: 'pyroscope down', httpStatus: 502 });
 
-      const { result } = renderHook(() =>
-        usePanelSeries(targets({ profile: withAlternatives('pyro-1', config, identity) }), range)
-      );
+      const { result } = renderHook(() => usePanelSeries(targets(), range));
 
       await waitFor(() => expect(result.current.profiles.status).toBe('error'));
-      expect(result.current.profiles).toEqual({
-        status: 'error',
-        message: 'pyroscope down',
-        httpStatus: 502,
-        selector: 'job="banking"',
-      });
+      expect(result.current.profiles).toEqual({ status: 'error', message: 'pyroscope down', httpStatus: 502 });
       expect(profiles).toHaveBeenCalledTimes(1);
     });
 
-    it('is empty, with every selector it asked for in order, when none has data', async () => {
+    it('is empty when the datasource has no data for the selector, after one request', async () => {
       traces.mockResolvedValue(empty);
 
-      const { result } = renderHook(() =>
-        usePanelSeries(targets({ trace: withAlternatives('tempo-1', config, identity) }), range)
-      );
+      const { result } = renderHook(() => usePanelSeries(targets(), range));
 
       await waitFor(() => expect(result.current.traces.status).toBe('empty'));
-      expect(result.current.traces).toEqual({
-        status: 'empty',
-        tried: ['job="banking"', 'service_name="banking-svc"'],
-      });
-    });
-
-    it('asks a query once when an alternative builds the same query as the config', async () => {
-      traces.mockResolvedValue(empty);
-
-      const { result } = renderHook(() =>
-        usePanelSeries(targets({ trace: withAlternatives('tempo-1', config, config) }), range)
-      );
-
-      await waitFor(() => expect(result.current.traces.status).toBe('empty'));
-      expect(traces).toHaveBeenCalledTimes(1);
-      expect(result.current.traces).toEqual({ status: 'empty', tried: ['job="banking"'] });
-    });
-
-    it('skips an alternative that gives no query', async () => {
-      const { result } = renderHook(() =>
-        usePanelSeries(targets({ trace: withAlternatives('tempo-1', config, [field('pod', 'x')]) }), range)
-      );
-
-      await waitFor(() => expect(result.current.traces.status).toBe('data'));
+      expect(result.current.traces).toEqual({ status: 'empty' });
       expect(traces).toHaveBeenCalledTimes(1);
     });
 
-    it('loads again when the alternatives change', async () => {
+    it('loads again when the filters change', async () => {
       const { result, rerender } = renderHook(({ current }) => usePanelSeries(current, range), {
-        initialProps: { current: targets({ trace: withAlternatives('tempo-1', config, identity) }) },
+        initialProps: { current: targets() },
       });
       await waitFor(() => expect(result.current.traces.status).toBe('data'));
 
-      rerender({ current: targets({ trace: withAlternatives('tempo-1', config, [label('other', 'x')]) }) });
+      rerender({ current: targets({ trace: resolved('tempo-1', label('other', 'x')) }) });
 
       expect(result.current.traces).toEqual({ status: 'loading' });
       await waitFor(() => expect(result.current.traces.status).toBe('data'));
@@ -373,14 +277,14 @@ describe('usePanelSeries', () => {
   describe('a log stream with lines and no error lines', () => {
     const zero: PanelResult = { status: 'data', series: [{ name: 'errors', times: [1, 2], values: [0, 0] }] };
 
-    it('counts as zero errors, from the selector whose stream has lines', async () => {
+    it('counts as zero errors, when the stream has lines', async () => {
       logs.mockResolvedValue({ status: 'empty' });
       quiet.mockResolvedValue(zero);
 
       const { result } = renderHook(() => usePanelSeries(targets(), range));
 
       await waitFor(() => expect(result.current.logs.status).toBe('data'));
-      expect(result.current.logs).toMatchObject({ ...zero, selector: 'service_name="banking"' });
+      expect(result.current.logs).toEqual(zero);
       expect(quiet).toHaveBeenCalledWith('loki-1', '{service_name="banking"}', range, expect.any(AbortSignal));
     });
 
@@ -398,28 +302,24 @@ describe('usePanelSeries', () => {
       expect(quiet.mock.calls[0][1]).toBe('{service_name="banking"} | pod="b-1"');
     });
 
-    it('goes on to the next selector when the stream has no line, and is empty when none has', async () => {
+    it('is empty when the stream has no line either', async () => {
       logs.mockResolvedValue({ status: 'empty' });
 
-      const { result } = renderHook(() =>
-        usePanelSeries(targets({ log: withAlternatives('loki-1', config, identity) }), range)
-      );
+      const { result } = renderHook(() => usePanelSeries(targets(), range));
 
       await waitFor(() => expect(result.current.logs.status).toBe('empty'));
-      expect(quiet).toHaveBeenCalledTimes(2);
-      expect(result.current.logs).toEqual({ status: 'empty', tried: ['job="banking"', 'service_name="banking-svc"'] });
+      expect(quiet).toHaveBeenCalledTimes(1);
+      expect(result.current.logs).toEqual({ status: 'empty' });
     });
 
     it('stops at an error from the lines query', async () => {
       logs.mockResolvedValue({ status: 'empty' });
       quiet.mockResolvedValue({ status: 'error', message: 'loki down' });
 
-      const { result } = renderHook(() =>
-        usePanelSeries(targets({ log: withAlternatives('loki-1', config, identity) }), range)
-      );
+      const { result } = renderHook(() => usePanelSeries(targets(), range));
 
       await waitFor(() => expect(result.current.logs.status).toBe('error'));
-      expect(result.current.logs).toEqual({ status: 'error', message: 'loki down', selector: 'job="banking"' });
+      expect(result.current.logs).toEqual({ status: 'error', message: 'loki down' });
       expect(logs).toHaveBeenCalledTimes(1);
     });
 

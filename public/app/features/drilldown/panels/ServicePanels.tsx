@@ -13,7 +13,7 @@ import { SeriesPanel } from './SeriesPanel';
 import { StatPanel } from './StatPanel';
 import { LOG_PANEL_LEVEL } from './panelQueries';
 import { selectorText } from './selectorText';
-import { type PanelState, type PanelStates } from './usePanelSeries';
+import { type PanelStates } from './usePanelSeries';
 
 export interface ServicePanelsProps {
   targets: ServiceTargets;
@@ -27,26 +27,13 @@ type Target = ServiceTargets['log'] | ServiceTargets['metric'];
 const RAW = { interpolation: { escapeValue: false } };
 
 // A signal opens its drilldown app once the service has a target for it. A target that is not resolved has nothing
-// to open the app on. The app opens on the selector that found the data, because the config's own selector can be
-// the one that found nothing, such as a span.service_name that the spans do not carry, and the app would show none.
-function linkTo(app: SignalApp, target: Target, state: PanelState, options?: LinkOptions): string | undefined {
-  if (target.status !== 'resolved') {
-    return undefined;
-  }
-  const alternatives = 'alternatives' in target ? (target.alternatives ?? []) : [];
-  const matched =
-    state.status === 'data' && state.selector !== undefined
-      ? alternatives.find((filters) => selectorText(filters) === state.selector)
-      : undefined;
-  return buildServiceLink(app, matched ? { ...target, filters: matched } : target, options);
+// to open the app on.
+function linkTo(app: SignalApp, target: Target, options?: LinkOptions): string | undefined {
+  return target.status === 'resolved' ? buildServiceLink(app, target, options) : undefined;
 }
 
-// What the panel asked its datasource for, so an empty panel says which selectors found nothing. A panel that tried
-// several names all of them, and one that was not asked says the selector its target holds.
-function selectorOf(target: Target, state: PanelState): string | undefined {
-  if (state.status === 'empty' && state.tried && state.tried.length > 0) {
-    return state.tried.join(' or ');
-  }
+// What the panel asked its datasource for, so an empty panel says which selector found nothing.
+function selectorOf(target: Target): string | undefined {
   return target.status === 'resolved' && target.filters.length > 0 ? selectorText(target.filters) : undefined;
 }
 
@@ -174,10 +161,10 @@ const formatCores = (value: number) => String(Number(value.toFixed(2)));
 export function ServicePanels({ targets, states }: ServicePanelsProps) {
   const styles = useStyles2(getStyles);
   const names = useDataSourceNames(targets);
-  const traces = selectorOf(targets.trace, states.traces);
-  const metrics = selectorOf(targets.metric, states.metrics);
-  const logs = selectorOf(targets.log, states.logs);
-  const profiles = selectorOf(targets.profile, states.profiles);
+  const traces = selectorOf(targets.trace);
+  const metrics = selectorOf(targets.metric);
+  const logs = selectorOf(targets.log);
+  const profiles = selectorOf(targets.profile);
 
   return (
     <div className={styles.container}>
@@ -197,7 +184,7 @@ export function ServicePanels({ targets, states }: ServicePanelsProps) {
             }}
             emptyText={tracesEmptyText(traces, sourceOf(targets.trace, names))}
             openLabel={t('drilldown.panels.traces-open', 'View traces')}
-            openUrl={linkTo('traces', targets.trace, states.traces)}
+            openUrl={linkTo('traces', targets.trace)}
           />
         </div>
         <StatPanel
@@ -208,7 +195,7 @@ export function ServicePanels({ targets, states }: ServicePanelsProps) {
           format={format('s')}
           emptyText={metricsEmptyText(metrics, sourceOf(targets.metric, names))}
           openLabel={t('drilldown.panels.metrics-open', 'View metrics')}
-          openUrl={linkTo('metrics', targets.metric, states.metrics)}
+          openUrl={linkTo('metrics', targets.metric)}
         />
         <StatPanel
           title={t('drilldown.panels.logs-title', 'Logs')}
@@ -219,7 +206,7 @@ export function ServicePanels({ targets, states }: ServicePanelsProps) {
           tone={(value) => (value > 0 ? 'error' : 'neutral')}
           emptyText={logsEmptyText(logs, sourceOf(targets.log, names))}
           openLabel={t('drilldown.panels.logs-open', 'View logs')}
-          openUrl={linkTo('logs', targets.log, states.logs, { level: LOG_PANEL_LEVEL })}
+          openUrl={linkTo('logs', targets.log, { level: LOG_PANEL_LEVEL })}
         />
         <div className={styles.profiles}>
           <StatPanel
@@ -230,7 +217,7 @@ export function ServicePanels({ targets, states }: ServicePanelsProps) {
             format={formatCores}
             emptyText={profilesEmptyText(profiles, sourceOf(targets.profile, names))}
             openLabel={t('drilldown.panels.profiles-open', 'View profiles')}
-            openUrl={linkTo('profiles', targets.profile, states.profiles)}
+            openUrl={linkTo('profiles', targets.profile)}
           />
         </div>
       </div>

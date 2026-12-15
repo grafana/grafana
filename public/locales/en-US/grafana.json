@@ -9351,10 +9351,6 @@
       "profiles-empty-source": "No CPU profiles in the {{source}} data source in this time range",
       "profiles-open": "View profiles",
       "profiles-title": "Profiles",
-      "relaxed": "Relaxed query",
-      "relaxed-dropped": "Left out: {{filters}}",
-      "relaxed-kept": "Sent: {{selector}}",
-      "relaxed-tried": "Steps tried: {{steps}}",
       "traces-empty": "No spans in this time range",
       "traces-empty-for": "No spans match {{selector}} in this time range",
       "traces-empty-for-source": "No spans match {{selector}} in the {{source}} data source in this time range",
@@ -9421,13 +9417,6 @@
       "traces-description": "Find slow and failing requests across services.",
       "traces-open": "View all traces",
       "traces-title": "Traces"
-    },
-    "steps": {
-      "name-drop": "Without {{keys}}",
-      "name-full": "Full label set",
-      "name-identity": "Service identity",
-      "name-rename": "Use {{field}} for {{label}}",
-      "name-workload": "Workload log stream"
     }
   },
   "embed": {

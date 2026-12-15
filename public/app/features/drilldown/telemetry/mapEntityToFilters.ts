@@ -2,7 +2,7 @@ import { type KgEntity } from '../kg/kgTypes';
 
 import { type TelemetryConfig } from './telemetryTypes';
 
-/** What a filter says about the service, which decides whether a query step may swap its field or leave it out. */
+/** What a filter says about the service, which decides how the page scope is added to it. */
 export type FilterRole = 'service_name' | 'env' | 'cluster' | 'namespace';
 
 export interface TargetFilter {
@@ -74,6 +74,17 @@ function mapProperties(
 export function mapEntityToRoledFilters(config: TelemetryConfig, entity: MappableEntity): RoledMapped[] {
   const data = mappingData(entity);
   return [...mapProperties(config.labelMapping, data, 'label'), ...mapProperties(config.fieldMapping, data, 'field')];
+}
+
+const sameFilter = (a: TargetFilter, b: TargetFilter) =>
+  a.key === b.key && a.operator === b.operator && a.value === b.value && a.kind === b.kind;
+
+/** The filters with each distinct one once, in order, so a label chosen on the page that repeats the env is sent once. */
+export function uniqueFilters(filters: readonly TargetFilter[]): TargetFilter[] {
+  return filters.reduce<TargetFilter[]>(
+    (kept, filter) => (kept.some((other) => sameFilter(other, filter)) ? kept : [...kept, filter]),
+    []
+  );
 }
 
 /** The label filters, then the field filters, that a telemetry config implies for an entity. */
