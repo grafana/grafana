@@ -35,6 +35,7 @@ import { useKeyNavigationListener } from 'app/features/search/hooks/useSearchKey
 import { DataSourceList } from './DataSourceList';
 import { DataSourceLogo, DataSourceLogoPlaceHolder } from './DataSourceLogo';
 import { DataSourceModal } from './DataSourceModal';
+import { INTERACTION_EVENT_NAME, INTERACTION_ITEM } from './interaction';
 import { useDataSourcePickerValue } from './useDataSourcePickerValue';
 import { type DataSourceListFilterProps, findDataSource, getListFilters, isDataSourceMatch } from './utils';
 
