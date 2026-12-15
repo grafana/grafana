@@ -62,8 +62,10 @@ type UseCommentsAnchor = (anchorId: string) => CommentsAnchor | undefined;
 
 interface CommentsImplementation {
   Provider: ComponentType<CommentsProviderProps>;
+  /** The boxes, bubbles and rail beside the anchors */
+  Layer?: ComponentType;
   useAnchor: UseCommentsAnchor;
-  /** Where the comments panel shows, in the page's sidebar. */
+  /** The comments panel, for a pane of the page's sidebar, which is under the provider. */
   PanelSlot?: ComponentType;
   /** Whether a provider with comments is mounted, so the page may offer the panel. */
   usePanelAvailable?: () => boolean;
@@ -120,8 +122,18 @@ export function useCommentsPanelAvailable(): boolean {
 }
 
 /**
+ * The boxes of the comments, beside their anchors. Put it right after the document, under the provider: the
+ * room the boxes ask of the page is the room of the element it is in. Renders nothing in OSS, without a
+ * provider, and on the PDF render route.
+ */
+export function CommentsLayer() {
+  const Layer = internal?.Layer;
+  return Layer && !isRenderRoute() ? <Layer /> : null;
+}
+
+/**
  * The comments panel, for the pane of a sidebar the page opens. It shows the comments of the nearest
- * `CommentsProvider` on the page, wherever that is relative to the sidebar.
+ * `CommentsProvider` above it, so the sidebar must be under the one the document is under.
  */
 export function CommentsPanelSlot() {
   const Slot = internal?.PanelSlot;
