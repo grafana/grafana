@@ -2591,6 +2591,35 @@ describe('dashboard controls', () => {
     });
   });
 
+  it('marks nothing with Remove on a drag from the controls onto a panel, and marks on the next click', async () => {
+    const { session, startPick } = setup();
+    mountDashboardBody();
+    act(() => session.setTool('remove'));
+    const pick = startPick();
+    const settled = jest.fn();
+    pick.then(settled);
+    const { controls, save } = mountControls();
+    // A press and release on different elements click their nearest common ancestor.
+    const common = controls.parentElement!;
+    expect(common.contains(panelRoot!)).toBe(true);
+
+    fireEvent.pointerDown(save, { clientX: 100, clientY: 30, button: 0 });
+    fireEvent.pointerMove(window, { clientX: 200, clientY: 350 });
+    expect(screen.queryByTestId('composer-region-draft')).not.toBeInTheDocument();
+    fireEvent.pointerUp(panelRoot!, { clientX: 200, clientY: 350 });
+    fireEvent.click(common, { clientX: 200, clientY: 350 });
+    await act(async () => {});
+
+    expect(settled).not.toHaveBeenCalled();
+    expect(session.getOverlayState().picking).toBe(true);
+
+    fireEvent.pointerDown(panelRoot!, { clientX: 200, clientY: 350, button: 0 });
+    fireEvent.pointerUp(panelRoot!, { clientX: 200, clientY: 350 });
+    fireEvent.click(panelRoot!, { clientX: 200, clientY: 350 });
+
+    await expect(pick).resolves.toMatchObject({ ref: { kind: 'panel', panelId: 3 }, tool: 'remove' });
+  });
+
   it('leaves a press on the controls that moves less than 8px to the control', async () => {
     const { startPick } = setup();
     const settled = jest.fn();

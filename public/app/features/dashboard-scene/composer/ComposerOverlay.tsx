@@ -564,12 +564,13 @@ export function ComposerOverlay({
   /** A drag that started on the controls has ended: the click it would end in must not reach a control. */
   const swallowControlsClickRef = useRef(false);
 
-  // Presses on the controls reach them, but one that moves 8px or more becomes a region drag from the
-  // press point, like a drag on the body. The controls receive the pointer here, not the blocking layer,
-  // so this listens on the window, in the capture phase to get there first.
+  // Presses on the controls reach them, but one that moves 8px or more becomes a drag from the press point,
+  // like a drag on the body. The controls receive the pointer here, not the blocking layer, so this listens
+  // on the window, in the capture phase to get there first.
   useEffect(() => {
-    // Only Select and Screenshot drag.
-    if (!picking || paused || capturing || !drags(tool)) {
+    // Select and Screenshot draw a region from a drag. With Remove a drag draws and marks nothing, but its click,
+    // which may land on the body, is still swallowed. Text picks nothing on a click: its presses stay the controls'.
+    if (!picking || paused || capturing || !(drags(tool) || tool === 'remove')) {
       return;
     }
     /** `closingMenu`: made while a menu or picker opened from the panel actions showed, so it only closes it. */
@@ -597,7 +598,7 @@ export function ComposerOverlay({
         }
         press.dragged = true;
         // One that closed a menu draws and picks nothing, like a drag with Remove; its click is still swallowed.
-        dragStartRef.current = { x: press.x, y: press.y, moved: true, region: !press.closingMenu };
+        dragStartRef.current = { x: press.x, y: press.y, moved: true, region: drags(tool) && !press.closingMenu };
         // Undo what the press began on the control it started on, such as focus or an open menu.
         const focused = document.activeElement;
         if (focused instanceof HTMLElement && rootRef.current?.parentElement?.contains(focused)) {
