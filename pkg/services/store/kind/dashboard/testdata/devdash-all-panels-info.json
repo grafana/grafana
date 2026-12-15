@@ -7,32 +7,19 @@
   ],
   "datasource": [
     {
-      "uid": "default.uid",
-      "type": "default.type"
+      "type": "grafana-testdata-datasource"
     }
   ],
   "panels": [
     {
       "id": 0,
       "title": "Annotation list",
-      "type": "annolist",
-      "datasource": [
-        {
-          "uid": "default.uid",
-          "type": "default.type"
-        }
-      ]
+      "type": "annolist"
     },
     {
       "id": 0,
       "title": "News panel",
-      "type": "news",
-      "datasource": [
-        {
-          "uid": "default.uid",
-          "type": "default.type"
-        }
-      ]
+      "type": "news"
     },
     {
       "id": 0,
@@ -40,21 +27,14 @@
       "type": "barchart",
       "datasource": [
         {
-          "uid": "default.uid",
-          "type": "default.type"
+          "type": "grafana-testdata-datasource"
         }
       ]
     },
     {
       "id": 0,
       "title": "Stat",
-      "type": "stat",
-      "datasource": [
-        {
-          "uid": "default.uid",
-          "type": "default.type"
-        }
-      ]
+      "type": "stat"
     },
     {
       "id": 0,
@@ -62,8 +42,7 @@
       "type": "gauge",
       "datasource": [
         {
-          "uid": "default.uid",
-          "type": "default.type"
+          "type": "grafana-testdata-datasource"
         }
       ]
     },
@@ -73,8 +52,7 @@
       "type": "timeseries",
       "datasource": [
         {
-          "uid": "default.uid",
-          "type": "default.type"
+          "type": "grafana-testdata-datasource"
         }
       ]
     },
@@ -84,8 +62,7 @@
       "type": "bargauge",
       "datasource": [
         {
-          "uid": "default.uid",
-          "type": "default.type"
+          "type": "grafana-testdata-datasource"
         }
       ]
     },
@@ -95,8 +72,7 @@
       "type": "table",
       "datasource": [
         {
-          "uid": "default.uid",
-          "type": "default.type"
+          "type": "grafana-testdata-datasource"
         }
       ]
     },
@@ -106,8 +82,7 @@
       "type": "piechart",
       "datasource": [
         {
-          "uid": "default.uid",
-          "type": "default.type"
+          "type": "grafana-testdata-datasource"
         }
       ]
     },
@@ -117,8 +92,7 @@
       "type": "heatmap",
       "datasource": [
         {
-          "uid": "default.uid",
-          "type": "default.type"
+          "type": "grafana-testdata-datasource"
         }
       ]
     },
@@ -128,43 +102,24 @@
       "type": "logs",
       "datasource": [
         {
-          "uid": "default.uid",
-          "type": "default.type"
+          "type": "grafana-testdata-datasource"
         }
       ]
     },
     {
       "id": 0,
       "title": "",
-      "type": "text",
-      "datasource": [
-        {
-          "uid": "default.uid",
-          "type": "default.type"
-        }
-      ]
+      "type": "text"
     },
     {
       "id": 0,
       "title": "",
-      "type": "text",
-      "datasource": [
-        {
-          "uid": "default.uid",
-          "type": "default.type"
-        }
-      ]
+      "type": "text"
     },
     {
       "id": 0,
       "title": "Histogram",
-      "type": "histogram",
-      "datasource": [
-        {
-          "uid": "default.uid",
-          "type": "default.type"
-        }
-      ]
+      "type": "histogram"
     },
     {
       "id": 0,
@@ -172,21 +127,14 @@
       "type": "state-timeline",
       "datasource": [
         {
-          "uid": "default.uid",
-          "type": "default.type"
+          "type": "grafana-testdata-datasource"
         }
       ]
     },
     {
       "id": 0,
       "title": "Alert list",
-      "type": "alertlist",
-      "datasource": [
-        {
-          "uid": "default.uid",
-          "type": "default.type"
-        }
-      ]
+      "type": "alertlist"
     },
     {
       "id": 0,
@@ -194,21 +142,14 @@
       "type": "geomap",
       "datasource": [
         {
-          "uid": "default.uid",
-          "type": "default.type"
+          "type": "grafana-testdata-datasource"
         }
       ]
     },
     {
       "id": 0,
       "title": "Dashboard list",
-      "type": "dashlist",
-      "datasource": [
-        {
-          "uid": "default.uid",
-          "type": "default.type"
-        }
-      ]
+      "type": "dashlist"
     }
   ],
   "schemaVersion": 0,

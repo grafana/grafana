@@ -352,7 +352,7 @@ const (
 	FlagDashboardLibrary = "dashboardLibrary"
 
 	// FlagSuggestedDashboards
-	// Displays datasource provisioned and community dashboards in dashboard empty page, only when coming from datasource configuration page
+	// Displays data source provisioned and community dashboards in dashboard empty page, only when coming from data source configuration page
 	FlagSuggestedDashboards = "suggestedDashboards"
 
 	// FlagDashboardValidatorApp
@@ -390,6 +390,10 @@ const (
 	// FlagAuthzLegacyUserPermissionsSearch
 	// Route user permission searches through embedded AuthZ.
 	FlagAuthzLegacyUserPermissionsSearch = "authz.legacyUserPermissionsSearch"
+
+	// FlagAuthzLegacyUserPermissionsSearchShadow
+	// Compare local user permission searches with embedded AuthZ when authz.legacyUserPermissionsSearch is enabled.
+	FlagAuthzLegacyUserPermissionsSearchShadow = "authz.legacyUserPermissionsSearchShadow"
 
 	// FlagAuthzLegacyUserPermissionsShadow
 	// Compare local permissions with embedded AuthZ in the background when authz.legacyUserPermissions is enabled.
@@ -490,10 +494,6 @@ const (
 	// FlagAlertingRuleQuality
 	// Enable the alert quality tab, which surfaces the health of your alert rules and recommends actions to improve them.
 	FlagAlertingRuleQuality = "alerting.ruleQuality"
-
-	// FlagAlertingRuleQualityTeamPolicies
-	// Enable team-scoped alert rule quality policies, one per team, alongside the org policy.
-	FlagAlertingRuleQualityTeamPolicies = "alerting.ruleQualityTeamPolicies"
 
 	// FlagLokiLabelNamesQueryApi
 	// Defaults to using the Loki `/labels` API instead of `/series`
@@ -1089,4 +1089,8 @@ const (
 	// FlagGrafanaBootdataAnalytics
 	// Enable tracking of bootdata property access
 	FlagGrafanaBootdataAnalytics = "grafana.bootdataAnalytics"
+
+	// FlagDatasourcesJsonQueryDataFormat
+	// Requests the JSON data frame wire format from backend plugins for unary QueryData
+	FlagDatasourcesJsonQueryDataFormat = "datasources.jsonQueryDataFormat"
 )

@@ -42,6 +42,17 @@ func (a *AccessControl) buildLegacyCheckRequest(
 				Permissions: permissions,
 			},
 		}
+	} else if user.IsIdentityType(types.TypeAccessPolicy) {
+		if user.GetOrgID() < 1 || user.GetIdentifier() == "" {
+			return legacyclient.LegacyCheckRequest{}, errors.New("access policy legacy check requires an organization and policy UID")
+		}
+		internal = &legacyclient.LegacyInternalIdentity{
+			AccessPolicy: &legacyclient.LegacyAccessPolicyIdentity{
+				UID:              user.GetIdentifier(),
+				TokenPermissions: slices.Clone(user.GetTokenPermissions()),
+				AllowedActions:   slices.Sorted(maps.Keys(user.GetPermissions())),
+			},
+		}
 	}
 
 	if internal != nil {
@@ -57,7 +68,14 @@ func (a *AccessControl) buildLegacyCheckRequest(
 			return legacyclient.LegacyCheckRequest{}, errors.New("internal legacy check requires a concrete target namespace")
 		}
 
+		var requesterOrgID *int64
+		if internal.AccessPolicy != nil {
+			orgID := user.GetOrgID()
+			requesterOrgID = &orgID
+		}
+
 		return legacyclient.LegacyCheckRequest{
+			RequesterOrgID:      requesterOrgID,
 			Namespace:           parsedNamespace.Value,
 			InternalIdentity:    internal,
 			Evaluator:           evaluator,

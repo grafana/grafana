@@ -383,8 +383,9 @@ func (b *manifestBuilder) routeHandler(gv schema.GroupVersion, route manifestrou
 		}
 
 		if resource != "" {
-			parent := &pluginv3.RouteResource{}
+			parent := &pluginv3.ResourceObject{}
 			parent.SetResource(resource)
+			parent.SetKind(route.Kind.Kind)
 			parent.SetName(name)
 			if parentObj != nil {
 				raw, err := json.Marshal(parentObj)
@@ -401,7 +402,7 @@ func (b *manifestBuilder) routeHandler(gv schema.GroupVersion, route manifestrou
 				parent.SetRaw(raw)
 				parent.SetDecryptedSecureValues(sv)
 			}
-			info.Parent = parent
+			info.Resource = parent
 		}
 
 		// The caller's identity reaches the plugin only as the access token the

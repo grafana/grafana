@@ -20,9 +20,9 @@ import (
 // controller only acts on what the re-list surfaces.
 //
 // HistoricJobs are read-only through the API, so they cannot be created
-// directly; instead a Job is created directly (referencing a repository that
-// does not exist) so it fails fast and is archived into a HistoricJob — no
-// repository resource involved. With a short history_expiration, that
+// directly; instead a Job is created directly against a repository with sync
+// disabled, so it runs and is archived into a HistoricJob. With a short
+// history_expiration, that
 // HistoricJob must then be swept by the listing-driven cleanup.
 func TestIntegrationProvisioningNATSHistoricJob_CleanedViaListing(t *testing.T) {
 	helper := sharedHelper(t)
@@ -33,11 +33,12 @@ func TestIntegrationProvisioningNATSHistoricJob_CleanedViaListing(t *testing.T) 
 		GVR:       provisioning.HistoricJobResourceInfo.GroupVersionResource(),
 	})
 
-	// Create a Job directly against a non-existent repository so the driver
-	// fails it fast and archives it — producing a HistoricJob without a repo.
-	helper.CreatePullJob(t, "nats-historicjob-src", "ghost-repo")
+	// Create a Job directly against a repository with sync disabled, so the
+	// driver runs it and archives it — producing a HistoricJob.
+	helper.CreateLocalRepo(t, common.TestRepo{Name: "nats-historicjob-repo", SkipSync: true})
+	helper.CreatePullJob(t, "nats-historicjob-src", "nats-historicjob-repo")
 
-	// The failed job must first be archived into a HistoricJob and then removed
+	// The job must first be archived into a HistoricJob and then removed
 	// by the re-list-driven cleanup. A single loop tracks that we observed the
 	// archived job at least once (so an always-empty list can't pass trivially)
 	// and that the list has since drained. This tolerates the short retention
