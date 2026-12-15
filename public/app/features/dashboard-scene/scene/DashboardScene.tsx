@@ -1062,15 +1062,24 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
     if (trigger !== 'restore' && startsEditing) {
       this.startEditPeriod(source);
     }
+    const { openPane, selectionContext } = this.state.sidebar.state;
+    // The View panel pane belongs to the expanded panel, which stays expanded in Composer. Its panel view opens
+    // it only on mount and reads fan-out and toggles from that instance, so it stays open as it is, with
+    // nothing saved to restore on the way out.
+    const viewPanelPane =
+      mode === 'composer' && this.state.viewPanel && openPane?.getId() === 'view-panel-pane' ? openPane : undefined;
     if (previous === 'edit') {
-      this._sidebarBeforeViewing = {
-        openPane: this.state.sidebar.state.openPane,
-        selectionContext: this.state.sidebar.state.selectionContext,
-      };
+      this._sidebarBeforeViewing = viewPanelPane ? undefined : { openPane, selectionContext };
     }
-    this.state.sidebar.closePane();
+    if (!viewPanelPane) {
+      this.state.sidebar.closePane();
+    }
     this.setState({ mode });
     this.applyDashboardMode();
+    // Leaving Editing turns selection off, which also closes the open pane.
+    if (viewPanelPane && !this.state.sidebar.state.openPane) {
+      this.state.sidebar.setState({ openPane: viewPanelPane });
+    }
     if (mode === 'edit') {
       this.restoreSidebarAfterViewing();
     }

@@ -16,6 +16,7 @@ import { TabItem } from '../scene/layout-tabs/TabItem';
 import { TabsLayoutManager } from '../scene/layout-tabs/TabsLayoutManager';
 import { transformSceneToSaveModelSchemaV2 } from '../serialization/transformSceneToSaveModelSchemaV2';
 import { DashboardStateChangedEvent } from '../sidebar/events';
+import { matchesViewPanel } from '../solo/matchesViewPanel';
 import { isRepeatCloneOrChildOf } from '../utils/clone';
 import { getPanelIdForVizPanel } from '../utils/utils-panels';
 import { dashboardV2SpecSchema } from '../v2schema/dashboardV2Schema';
@@ -90,15 +91,22 @@ export class DashboardComposerDocument implements ComposerDocument<ComposerDashb
         events.layoutChanged();
       }
     });
-    // Switching tabs mounts other panels and shows other regions without a definition change.
+    // Switching tabs, expanding a panel or going back to the dashboard mounts other panels and shows other
+    // regions without a definition change.
     const tabChanged = this.scene.subscribeToEvent(SceneObjectStateChangedEvent, ({ payload }) => {
       if (payload.changedObject instanceof TabsLayoutManager && 'currentTabSlug' in payload.partialUpdate) {
+        events.layoutChanged();
+      }
+    });
+    const viewChanged = this.scene.subscribeToState((next, prev) => {
+      if (next.viewPanel !== prev.viewPanel) {
         events.layoutChanged();
       }
     });
     return () => {
       stateChanged.unsubscribe();
       tabChanged.unsubscribe();
+      viewChanged.unsubscribe();
       this.events = undefined;
     };
   }
@@ -277,7 +285,15 @@ export class DashboardComposerDocument implements ComposerDocument<ComposerDashb
       return false;
     }
     const panel = this.findPanel(ref.panelId);
-    return !panel || isInHiddenTab(panel);
+    if (!panel) {
+      return true;
+    }
+    // In panel view only the expanded panel shows, whichever tab holds it.
+    if (this.scene.state.viewPanel) {
+      const viewed = this.findViewedPanel();
+      return !viewed || getPanelIdForVizPanel(viewed) !== ref.panelId;
+    }
+    return isInHiddenTab(panel);
   }
 
   /** Resolves the dashboard variable whose control has `key`, pointing at its top-right corner. */
@@ -299,20 +315,20 @@ export class DashboardComposerDocument implements ComposerDocument<ComposerDashb
   /** Resolves the panel rendered under a `data-viz-panel-key` DOM root. */
   public resolveElementPick(key: string, point: ElementPoint = ORIGIN): ElementPick | null {
     const found = sceneGraph.findObject(this.scene, (obj) => obj.state.key === key);
-    if (!(found instanceof VizPanel)) {
+    const panel = found ? findDashboardPanel(found) : undefined;
+    if (!panel) {
       return null;
     }
     // A repeat resolves to its source panel, which shares the id.
-    const panelId = getPanelIdForVizPanel(found);
-    if (!Number.isFinite(panelId)) {
-      return null;
-    }
-    const source = this.findPanel(panelId) ?? found;
+    const panelId = getPanelIdForVizPanel(panel);
+    const source = this.findPanel(panelId) ?? panel;
+    // The pin of a fan-out chart's pick is drawn on the grid of charts, the expanded panel's root.
+    const at = found === panel ? point : toRootPoint(key, this.findElementRoot({ kind: 'panel', panelId }), point);
     return {
       ref: { kind: 'panel', panelId },
       label: source.state.title || t('dashboard.composer.untitled-panel', 'Panel {{panelId}}', { panelId }),
       tabPath: getTabPath(source),
-      point: { x: clamp01(point.x), y: clamp01(point.y) },
+      point: { x: clamp01(at.x), y: clamp01(at.y) },
     };
   }
 
@@ -321,25 +337,57 @@ export class DashboardComposerDocument implements ComposerDocument<ComposerDashb
     return ref.kind === 'panel' ? this.findPanel(ref.panelId)?.state.key : undefined;
   }
 
-  public regionContext(): { tabKeys: string[]; tabPath: string[]; timeRange: RegionPick['timeRange'] } {
-    const tabs = getSelectedTabChain(this.scene);
+  public regionContext(): {
+    tabKeys: string[];
+    view?: string;
+    tabPath: string[];
+    timeRange: RegionPick['timeRange'];
+  } {
     const timeRange = sceneGraph.getTimeRange(this.scene);
+    const range = {
+      from: String(timeRange.state.from),
+      to: String(timeRange.state.to),
+      timezone: timeRange.getTimeZone(),
+    };
+    const view = this.getView();
+    if (view) {
+      // An expanded panel shows whichever tab is selected, so the tabs that hold it place the region.
+      const viewed = this.findViewedPanel();
+      return { tabKeys: [], view, tabPath: viewed ? getTabPath(viewed) : [], timeRange: range };
+    }
+    const tabs = getSelectedTabChain(this.scene);
     return {
       tabKeys: tabs.map((tab) => tab.state.key ?? ''),
       tabPath: tabs.map((tab) => tab.state.title ?? ''),
-      timeRange: {
-        from: String(timeRange.state.from),
-        to: String(timeRange.state.to),
-        timezone: timeRange.getTimeZone(),
-      },
+      timeRange: range,
     };
   }
 
-  public isRegionShown(tabKeys: string[]): boolean {
-    return tabKeys.every((key) => {
-      const tab = sceneGraph.findObject(this.scene, (obj) => obj.state.key === key);
-      return tab instanceof TabItem && isSelectedTab(tab);
-    });
+  public isRegionShown(tabKeys: string[], view?: string): boolean {
+    return (
+      view === this.getView() &&
+      tabKeys.every((key) => {
+        const tab = sceneGraph.findObject(this.scene, (obj) => obj.state.key === key);
+        return tab instanceof TabItem && isSelectedTab(tab);
+      })
+    );
+  }
+
+  /**
+   * The panel view shown now, by the expanded panel's path id, so `?viewPanel=3` and `?viewPanel=panel-3` are the
+   * same view. Undefined on the whole dashboard.
+   */
+  private getView(): string | undefined {
+    const { viewPanel } = this.scene.state;
+    return viewPanel ? (this.findViewedPanel()?.getPathId() ?? viewPanel) : undefined;
+  }
+
+  /** The panel expanded in panel view, matched as the panel view matches it. */
+  private findViewedPanel(): VizPanel | undefined {
+    const { viewPanel } = this.scene.state;
+    return viewPanel
+      ? this.scene.state.body.getVizPanels().find((panel) => matchesViewPanel(panel, viewPanel))
+      : undefined;
   }
 
   public findIntersectingElements(rect: Box, container: HTMLElement | null): Array<{ ref: ElementRef; label: string }> {
@@ -403,6 +451,32 @@ export class DashboardComposerDocument implements ComposerDocument<ComposerDashb
       .getVizPanels()
       .find((panel) => !isRepeatCloneOrChildOf(panel) && getPanelIdForVizPanel(panel) === panelId);
   }
+}
+
+/**
+ * The dashboard panel `obj` draws: `obj` itself, or for a fan-out chart (a panel of its own under the expanded
+ * panel's scene context) the expanded panel.
+ */
+function findDashboardPanel(obj: SceneObject): VizPanel | undefined {
+  for (let current: SceneObject | undefined = obj; current; current = current.parent) {
+    if (current instanceof VizPanel && current.state.key && Number.isFinite(getPanelIdForVizPanel(current))) {
+      return current;
+    }
+  }
+  return undefined;
+}
+
+/** `point` inside the element whose panel key is `key`, as a point inside `root`, which holds it. */
+function toRootPoint(key: string, root: HTMLElement | null, point: ElementPoint): ElementPoint {
+  const inner = document.querySelector(`[data-viz-panel-key="${CSS.escape(key)}"]`)?.getBoundingClientRect();
+  const outer = root?.getBoundingClientRect();
+  if (!inner || !outer || outer.width <= 0 || outer.height <= 0) {
+    return point;
+  }
+  return {
+    x: (inner.left + point.x * inner.width - outer.left) / outer.width,
+    y: (inner.top + point.y * inner.height - outer.top) / outer.height,
+  };
 }
 
 /** The selected tab at each level of nested tabs under the dashboard body, outermost first. */

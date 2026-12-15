@@ -17,7 +17,7 @@ import { transformSaveModelToScene } from '../serialization/transformSaveModelTo
 
 import { DashboardModePicker } from './DashboardModePicker';
 import { type DashboardScene } from './DashboardScene';
-import { getDashboardMode } from './dashboardModes';
+import { getDashboardMode, getPickerMode } from './dashboardModes';
 
 jest.mock('@grafana/runtime', () => ({
   ...jest.requireActual('@grafana/runtime'),
@@ -115,6 +115,22 @@ it('when a panel is expanded, Composer opens and closes without leaving panel vi
 
   await user.click(button);
   expect(getDashboardMode(scene.state)).toBe('view');
+  expect(scene.state.viewPanel).toBe('panel-1');
+});
+
+it('when a panel is expanded, switches Composer to Editing from the mode dropdown shown while Composer is on', async () => {
+  const { scene, user } = renderPicker((dashboard) => dashboard.urlSync?.updateFromUrl({ viewPanel: 'panel-1' }));
+  assistant.mockImplementationOnce(({ uid }) => {
+    ComposerSession.enter(scene);
+    settleComposerEnterRequest(uid);
+  });
+
+  await user.click(screen.getByRole('button', { name: 'Composer' }));
+  await user.click(screen.getByRole('button', { name: 'Dashboard mode: Viewing' }));
+  await user.click(screen.getByRole('menuitemradio', { name: /Editing/ }));
+
+  expect(getDashboardMode(scene.state)).toBe('composer');
+  expect(getPickerMode(scene.state)).toBe('edit');
   expect(scene.state.viewPanel).toBe('panel-1');
 });
 

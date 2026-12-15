@@ -21,6 +21,7 @@ import { isFullDashboardEditing } from '../scene/types/dashboard';
 import { transformSaveModelToScene } from '../serialization/transformSaveModelToScene';
 import { transformSceneToSaveModel } from '../serialization/transformSceneToSaveModel';
 import { getDashboardResourceText } from '../sidebar/codePaneUtils';
+import { ViewPanelSidePane } from '../solo/ViewPanelSidePane';
 import { findVizPanelByKey } from '../utils/findVizPanel';
 import { DashboardInteractions } from '../utils/interactions';
 import { resolveMultiValueOperatorsOnActivate } from '../utils/resolveMultiValueOperatorsOnActivate';
@@ -428,6 +429,28 @@ describe('entering and leaving Composer', () => {
     const session = enter(scene);
     scene.exitEditMode({ skipConfirm: true });
     expect(session.signal.aborted).toBe(true);
+  });
+});
+
+describe('over an expanded panel', () => {
+  it.each(['view', 'edit'] as const)('keeps the View panel pane the panel opened, over %s and after exit', (from) => {
+    const scene = setup();
+    scene.setState({ viewPanel: 'panel-1' });
+    if (from === 'edit') {
+      scene.setDashboardMode('edit');
+    }
+    const pane = new ViewPanelSidePane({ panelRef: findVizPanelByKey(scene, 'panel-1')!.getRef() });
+    scene.state.sidebar.openPane(pane);
+    // Compared by identity: the panel view reads fan-out and toggles from this instance, not from a copy.
+    const paneIsOpen = () => scene.state.sidebar.state.openPane === pane;
+
+    const session = ComposerSession.enter(scene);
+    expect(getDashboardMode(scene.state)).toBe('composer');
+    expect(paneIsOpen()).toBe(true);
+
+    session.exit();
+    expect(getDashboardMode(scene.state)).toBe(from);
+    expect(paneIsOpen()).toBe(true);
   });
 });
 

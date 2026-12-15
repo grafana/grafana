@@ -60,7 +60,9 @@ export function FanoutPanel({
 
   return (
     <ElementSelectionContext.Provider value={selectionContext}>
-      <div style={style}>
+      {/* The expanded panel's own root is not rendered while it fans out: the grid takes its key, so lookups of
+          the panel's root (Composer's pins and highlights, and the panels a region covers) find the charts. */}
+      <div style={style} data-viz-panel-key={panel.state.key}>
         {groups.map((group, index) => {
           const dataNode = new SceneDataNode({
             data: {

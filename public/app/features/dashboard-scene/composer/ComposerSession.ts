@@ -59,6 +59,8 @@ interface StoredRegion {
   box: Box;
   /** The tabs that were selected when it was drawn; it is shown only while all of them still are. */
   tabKeys: string[];
+  /** The element shown on its own when it was drawn (an expanded panel); it is shown only while that one still is. */
+  view?: string;
   /**
    * Drawn wholly on the dashboard controls, which do not scroll: kept relative to the overlay instead, so it
    * stays on the controls.
@@ -662,7 +664,7 @@ export class ComposerSession<Spec = ComposerDashboardSpec> implements ComposerSe
       return null;
     }
     const rootRect = root.getBoundingClientRect();
-    const { tabKeys, tabPath, timeRange } = this.document.regionContext();
+    const { tabKeys, view, tabPath, timeRange } = this.document.regionContext();
     const regionId = `region-${generateUUID()}`;
     const scrollerTop = getVisibleBounds(getRegionScroller(root)).top;
     // The controls sit above the scroller in the sidebar layout, but inside it, sticky, where the page itself
@@ -673,6 +675,7 @@ export class ComposerSession<Spec = ComposerDashboardSpec> implements ComposerSe
     this.regions.set(regionId, {
       box: { left: rect.left - origin.left, top: rect.top - origin.top, width: rect.width, height: rect.height },
       tabKeys,
+      view,
       fixed,
       onControls: rect.top < controlsBottom,
     });
@@ -876,8 +879,8 @@ export class ComposerSession<Spec = ComposerDashboardSpec> implements ComposerSe
     return Boolean(this.findElementRoot(ref));
   }
 
-  private isRegionShown({ tabKeys }: StoredRegion): boolean {
-    return this.document.isRegionShown(tabKeys);
+  private isRegionShown({ tabKeys, view }: StoredRegion): boolean {
+    return this.document.isRegionShown(tabKeys, view);
   }
 
   /** The region in viewport coordinates, or null when it is unknown or its tab is not selected. */

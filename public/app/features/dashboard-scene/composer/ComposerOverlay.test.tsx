@@ -9,6 +9,7 @@ import { setTestFlags } from '@grafana/test-utils/unstable';
 import { type DashboardScene } from '../scene/DashboardScene';
 import { isComposerMode } from '../scene/dashboardModes';
 import { DashboardGridItem } from '../scene/layout-default/DashboardGridItem';
+import { DefaultGridLayoutManager } from '../scene/layout-default/DefaultGridLayoutManager';
 import { TabItem } from '../scene/layout-tabs/TabItem';
 import { TabsLayoutManager } from '../scene/layout-tabs/TabsLayoutManager';
 import { transformSaveModelToScene } from '../serialization/transformSaveModelToScene';
@@ -142,6 +143,20 @@ function setup(configure?: (scene: DashboardScene) => void, { optionalTool = fal
   };
   const annotate = (items: ComposerAnnotation[]) => act(() => session.setAnnotations(items));
   return { scene, session, startPick, annotate };
+}
+
+/** Moves panel 3 onto the second of two tabs, with the first one selected, and expands it. */
+function expandPanelOnUnselectedTab(scene: DashboardScene) {
+  const latency = new VizPanel({ key: 'panel-3', title: 'Latency', pluginId: 'text' });
+  scene.setState({
+    body: new TabsLayoutManager({
+      tabs: [
+        new TabItem({ title: 'Overview' }),
+        new TabItem({ title: 'Details', layout: DefaultGridLayoutManager.fromVizPanels([latency]) }),
+      ],
+    }),
+    viewPanel: 'panel-3',
+  });
 }
 
 const nextFrame = () => act(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
@@ -617,6 +632,17 @@ describe('annotations', () => {
       expect(scrollIntoView).toHaveBeenCalledWith({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
     });
 
+    it('scrolls to an expanded panel whose tab is not the selected one', () => {
+      const { session, annotate } = setup(expandPanelOnUnselectedTab);
+      annotate([item()]);
+      const scrollIntoView = jest.fn();
+      panelRoot!.scrollIntoView = scrollIntoView;
+
+      session.revealAnnotation('a');
+
+      expect(scrollIntoView).toHaveBeenCalledWith({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
+    });
+
     it('does not animate when the user prefers reduced motion', () => {
       const { session, annotate } = setup();
       annotate([item()]);
@@ -950,6 +976,39 @@ describe('regions', () => {
     act(() => tabs.switchToTab(overview));
     await nextFrame();
     expect(screen.getByRole('button', { name: 'Comment 1' })).toBeInTheDocument();
+  });
+
+  it("names the expanded panel's tab and shows only while that panel is expanded", async () => {
+    const { scene, startPick, annotate } = setup(expandPanelOnUnselectedTab);
+    const pick = startPick();
+    drag({ x: 150, y: 250 }, { x: 350, y: 450 }, true);
+    const region = await pick;
+    expect(region).toMatchObject({ label: 'Region', tabPath: ['Details'] });
+    // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- resolved as a region above
+    const { ref } = region as { ref: { kind: 'region'; regionId: string } };
+    annotate([item({ id: 'r', ref, point: { x: 1, y: 0 } })]);
+    expect(screen.getByRole('button', { name: 'Comment 1' })).toBeInTheDocument();
+
+    act(() => scene.setState({ viewPanel: undefined }));
+    await nextFrame();
+    expect(screen.queryByRole('button', { name: 'Comment 1' })).not.toBeInTheDocument();
+    expect(screen.queryByTestId('composer-annotation-outline-r')).not.toBeInTheDocument();
+
+    act(() => scene.setState({ viewPanel: 'panel-3' }));
+    await nextFrame();
+    expect(screen.getByRole('button', { name: 'Comment 1' })).toBeInTheDocument();
+  });
+
+  it('hides a region drawn on the dashboard while a panel is expanded', async () => {
+    const { scene, startPick, annotate } = setup();
+    const { ref } = await drawRegion(startPick);
+    annotate([item({ id: 'r', ref, point: { x: 1, y: 0 } })]);
+    expect(screen.getByRole('button', { name: 'Comment 1' })).toBeInTheDocument();
+
+    act(() => scene.setState({ viewPanel: 'panel-3' }));
+    await nextFrame();
+
+    expect(screen.queryByRole('button', { name: 'Comment 1' })).not.toBeInTheDocument();
   });
 
   it('passes clicks on tab headers through, so other tabs can be annotated', () => {
