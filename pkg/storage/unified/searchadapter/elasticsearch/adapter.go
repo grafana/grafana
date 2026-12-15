@@ -3,6 +3,7 @@ package elasticsearch
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/base32"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -27,7 +28,7 @@ import (
 	"github.com/grafana/grafana/pkg/storage/unified/search/enginequery"
 )
 
-// One configured collection. This prototype has no rebuild or cleanup scheduler.
+// One configured resource kind and namespace. Grafana chooses which generation to use.
 type elasticsearchAdapter struct {
 	enginepb.UnimplementedSearchEngineServer
 	scope        *enginepb.IndexScope
@@ -36,28 +37,22 @@ type elasticsearchAdapter struct {
 	indexOptions ElasticsearchAdapterOptions
 }
 
-// ElasticsearchAdapterOptions selects one index and its logical schema.
+// ElasticsearchAdapterOptions selects one logical index and its schema.
 type ElasticsearchAdapterOptions struct {
 	Endpoint         string
-	Index            string
 	Key              resource.NamespacedResource
-	Generation       string // Optional; when set, only accept this generation.
 	SchemaRevision   string
 	Fields           resource.SearchFieldsProvider
 	SelectableFields []string
 }
-
-var elasticsearchIndexName = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]*$`)
 
 func newElasticsearchAdapter(opts ElasticsearchAdapterOptions) (*elasticsearchAdapter, error) {
 	endpoint, err := url.Parse(opts.Endpoint)
 	if err != nil || endpoint.Hostname() == "" || (endpoint.Scheme != "http" && endpoint.Scheme != "https") || endpoint.User != nil || endpoint.RawQuery != "" || endpoint.Fragment != "" || (endpoint.Path != "" && endpoint.Path != "/") {
 		return nil, fmt.Errorf("expected an Elasticsearch HTTP(S) origin without user info")
 	}
-	if !elasticsearchIndexName.MatchString(opts.Index) {
-		return nil, fmt.Errorf("expected one Elasticsearch index name")
-	}
-	if opts.Key.Namespace == "" || opts.Key.Group == "" || opts.Key.Resource == "" || opts.Key.IsGlobal() || opts.SchemaRevision == "" {
+	if opts.Key.IsGlobal() || opts.SchemaRevision == "" ||
+		!indexNamePart.MatchString(opts.Key.Namespace) || !indexNamePart.MatchString(opts.Key.Group) || !indexNamePart.MatchString(opts.Key.Resource) {
 		return nil, fmt.Errorf("expected one namespaced resource kind and schema revision")
 	}
 	builder, err := newElasticsearchQueryBuilder(opts.Fields, opts.Key, opts.SelectableFields)
@@ -66,12 +61,12 @@ func newElasticsearchAdapter(opts ElasticsearchAdapterOptions) (*elasticsearchAd
 	}
 	return &elasticsearchAdapter{
 		scope: &enginepb.IndexScope{Namespace: opts.Key.Namespace, Indexes: []*enginepb.IndexReference{{
-			Group: opts.Key.Group, Resource: opts.Key.Resource, Generation: opts.Generation, SchemaRevision: opts.SchemaRevision,
+			Group: opts.Key.Group, Resource: opts.Key.Resource, SchemaRevision: opts.SchemaRevision,
 		}}},
 		builder:      builder,
 		indexOptions: opts,
 		backend: &NativeBackend{
-			Client: &http.Client{Timeout: 30 * time.Second, Transport: http.DefaultTransport.(*http.Transport).Clone()}, Endpoint: strings.TrimRight(opts.Endpoint, "/"), Index: opts.Index,
+			Client: &http.Client{Timeout: 30 * time.Second, Transport: http.DefaultTransport.(*http.Transport).Clone()}, Endpoint: strings.TrimRight(opts.Endpoint, "/"),
 			Order: []Sort{{Field: elasticsearchDocumentIDField}},
 		},
 	}, nil
@@ -115,24 +110,58 @@ func elasticsearchRPCError(err error) error {
 	return status.Error(codes.Unavailable, "Elasticsearch did not return complete results")
 }
 
-func (s *elasticsearchAdapter) checkScope(scope *enginepb.IndexScope) (string, error) {
+type indexTarget struct {
+	name, generation string
+}
+
+func (s *elasticsearchAdapter) indexForScope(scope *enginepb.IndexScope) (indexTarget, error) {
 	if scope.GetNamespace() != s.scope.Namespace {
-		return "", status.Error(codes.PermissionDenied, "namespace outside configured index scope")
+		return indexTarget{}, status.Error(codes.PermissionDenied, "namespace outside configured index scope")
 	}
-	if len(scope.GetIndexes()) != 1 || len(scope.GetRequiredFeatures()) != 0 {
-		return "", status.Error(codes.FailedPrecondition, "unsupported index scope or required feature")
+	if len(scope.GetIndexes()) != 1 {
+		return indexTarget{}, status.Error(codes.FailedPrecondition, "expected one index reference")
 	}
 	ref, want := scope.GetIndexes()[0], s.scope.Indexes[0]
 	generation := ref.GetGeneration()
-	if ref.GetGroup() != want.Group || ref.GetResource() != want.Resource || ref.GetSchemaRevision() != want.SchemaRevision ||
-		generation == "" || (want.Generation != "" && generation != want.Generation) {
-		return "", status.Error(codes.FailedPrecondition, "unsupported index scope")
+	if ref.GetGroup() != want.Group || ref.GetResource() != want.Resource || ref.GetSchemaRevision() != want.SchemaRevision || generation == "" {
+		return indexTarget{}, status.Error(codes.FailedPrecondition, "unsupported index scope")
 	}
-	return generation, nil
+	for _, feature := range scope.GetRequiredFeatures() {
+		if feature != enginepb.FeatureIndexGenerations {
+			return indexTarget{}, status.Error(codes.FailedPrecondition, "unsupported required feature")
+		}
+	}
+	name, err := generationIndexName(scope.Namespace, ref)
+	if err != nil {
+		return indexTarget{}, err
+	}
+	return indexTarget{name: name, generation: generation}, nil
+}
+
+var indexNamePart = regexp.MustCompile(`^[a-z0-9][a-z0-9.-]*$`)
+
+func generationIndexName(namespace string, ref *enginepb.IndexReference) (string, error) {
+	const prefix = "grafana-"
+	const maxIndexNameBytes = 255
+	remaining := maxIndexNameBytes - len(prefix) - len(namespace) - len(ref.Group) - len(ref.Resource) - 3
+	generation := ref.Generation
+	if len(generation) > remaining {
+		return "", status.Error(codes.InvalidArgument, "Elasticsearch index name exceeds 255 bytes")
+	}
+	if !indexNamePart.MatchString(generation) {
+		encoding := base32.StdEncoding.WithPadding(base32.NoPadding)
+		if 1+encoding.EncodedLen(len(generation)) > remaining {
+			return "", status.Error(codes.InvalidArgument, "Elasticsearch index name exceeds 255 bytes")
+		}
+		// An encoded generation starts with a dot so it cannot collide with a literal one.
+		generation = "." + strings.ToLower(encoding.EncodeToString([]byte(generation)))
+	}
+	// Underscores separate components unambiguously, even when a component contains hyphens.
+	return prefix + strings.Join([]string{namespace, ref.Group, ref.Resource, generation}, "_"), nil
 }
 
 func (s *elasticsearchAdapter) SearchCandidates(ctx context.Context, req *enginepb.SearchCandidatesRequest) (*enginepb.SearchCandidatesResponse, error) {
-	generation, err := s.checkScope(req.IndexScope)
+	target, err := s.indexForScope(req.IndexScope)
 	if err != nil {
 		return nil, err
 	}
@@ -159,9 +188,10 @@ func (s *elasticsearchAdapter) SearchCandidates(ctx context.Context, req *engine
 	if err != nil {
 		return nil, err
 	}
-	if err := s.requireIndex(ctx, generation); err != nil {
+	if err := s.requireIndex(ctx, target); err != nil {
 		return nil, err
 	}
+	backend.Index = target.name
 	result, err := backend.Search(ctx, enginequery.Request{
 		Size: int(req.WindowSize), Fields: append(fields.names, resource.SEARCH_FIELD_RV_STRING), SearchAfter: prepared.cursor, Reverse: prepared.reverse,
 	})
@@ -176,7 +206,7 @@ func (s *elasticsearchAdapter) SearchCandidates(ctx context.Context, req *engine
 }
 
 func (s *elasticsearchAdapter) ReadDocuments(ctx context.Context, req *enginepb.ReadDocumentsRequest) (*enginepb.ReadDocumentsResponse, error) {
-	generation, err := s.checkScope(req.IndexScope)
+	target, err := s.indexForScope(req.IndexScope)
 	if err != nil {
 		return nil, err
 	}
@@ -202,9 +232,10 @@ func (s *elasticsearchAdapter) ReadDocuments(ctx context.Context, req *enginepb.
 			return nil, err
 		}
 	}
-	if err := s.requireIndex(ctx, generation); err != nil {
+	if err := s.requireIndex(ctx, target); err != nil {
 		return nil, err
 	}
+	backend.Index = target.name
 	var result enginequery.Result
 	if req.Query != nil {
 		result, err = backend.Lookup(ctx, enginequery.LookupRequest{IDs: ids, Fields: append(fields.names, resource.SEARCH_FIELD_RV_STRING)})

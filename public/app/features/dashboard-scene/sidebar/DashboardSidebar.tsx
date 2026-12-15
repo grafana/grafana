@@ -12,8 +12,8 @@ import {
   type StateCommittedPayload,
 } from '@grafana/scenes';
 import { type ElementSelectionContextItem, type ElementSelectionOnSelectOptions } from '@grafana/ui';
-import { getLayoutType } from 'app/features/dashboard/utils/tracking';
 import { isDashboardReviewing, isFullDashboardEditing } from 'app/features/dashboard-scene/scene/types/dashboard';
+import { getLayoutType } from 'app/features/dashboard/utils/tracking';
 
 import { getPendingChangesHistory, type PendingChangesHistory } from '../lifecycle/pendingChangePreview';
 import {

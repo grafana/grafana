@@ -44,10 +44,10 @@ import {
   LifecycleDraft,
   ManagerKind,
 } from 'app/features/apiserver/types';
+import { setDesktopViewport, setMobileViewport } from 'app/features/dashboard-scene/utils/mobileViewportTestUtils';
 import { getDashboardSrv } from 'app/features/dashboard/services/DashboardSrv';
 import { type DashboardModel } from 'app/features/dashboard/state/DashboardModel';
 import { type DecoratedRevisionModel } from 'app/features/dashboard/types/revisionModels';
-import { setDesktopViewport, setMobileViewport } from 'app/features/dashboard-scene/utils/mobileViewportTestUtils';
 import { dashboardWatcher } from 'app/features/live/dashboard/dashboardWatcher';
 import { DashboardEventAction } from 'app/features/live/dashboard/types';
 import { TABLE_TRANSFORMATIONS_OWNER } from 'app/features/table/constants';
@@ -4186,6 +4186,58 @@ describe('DashboardScene', () => {
   });
 
   describe('setPredefinedVariables', () => {
+    it('loads options for replacements after the variable set has been active before', async () => {
+      const scene = buildTestScene({ $variables: new SceneVariableSet({ variables: [] }) });
+      const variableSet = sceneGraph.getVariables(scene);
+      const globalVar = (query: string) =>
+        [
+          {
+            kind: 'CustomVariable' as const,
+            spec: {
+              name: 'globalVar',
+              current: { text: 'a', value: 'a' },
+              query,
+              origin: toControlSourceRef({ type: 'global' }),
+            },
+          },
+        ] as VariableKind[];
+
+      scene.setPredefinedVariables(globalVar('a,b'));
+      // Deactivating records the variable's value by name, as leaving and revisiting the dashboard does.
+      variableSet.activate()();
+
+      scene.setPredefinedVariables(globalVar('a,b,c'));
+      const deactivate = variableSet.activate();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      const variable = variableSet.getByName('globalVar') as MultiValueVariable;
+      expect(variable.state.options.map((option) => option.value)).toEqual(['a', 'b', 'c']);
+      deactivate();
+    });
+
+    it('registers one activation handler for repeated calls while the variable set is inactive', () => {
+      const scene = buildTestScene({ $variables: new SceneVariableSet({ variables: [] }) });
+      const variableSet = sceneGraph.getVariables(scene);
+      const globalVar = [
+        {
+          kind: 'CustomVariable' as const,
+          spec: {
+            name: 'globalVar',
+            current: { text: 'a', value: 'a' },
+            query: 'a,b',
+            origin: toControlSourceRef({ type: 'global' }),
+          },
+        },
+      ] as VariableKind[];
+      const addActivationHandler = jest.spyOn(variableSet, 'addActivationHandler');
+
+      scene.setPredefinedVariables(globalVar);
+      scene.setPredefinedVariables(globalVar);
+      scene.setPredefinedVariables(globalVar);
+
+      expect(addActivationHandler).toHaveBeenCalledTimes(1);
+    });
+
     it('should replace previous predefined variables on subsequent calls', () => {
       const scene = buildTestScene({ $variables: new SceneVariableSet({ variables: [] }) });
       const existingVarCount = sceneGraph.getVariables(scene).state.variables.length;

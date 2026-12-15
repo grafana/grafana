@@ -438,7 +438,8 @@ describe('v2 dashboard API', () => {
       expect(mockPut.mock.calls[0][1].metadata.labels).toEqual({});
     });
 
-    it('does not add the extension labels when draft mode is off', async () => {
+    it('asks the extension for labels even when its cached isEnabled() is false', async () => {
+      // Another admin may have turned draft mode on since this page read the setting
       registerDraftDashboardExtension({
         isEnabled: () => false,
         getCreateLabels,
@@ -448,9 +449,24 @@ describe('v2 dashboard API', () => {
       const api = new K8sDashboardV2API();
       await api.saveDashboard({ dashboard: defaultDashboardV2Spec(), k8s: {} });
 
+      expect(getCreateLabels).toHaveBeenCalledTimes(1);
+      expect(mockPost.mock.calls[0][1].metadata.labels).toEqual({ [LabelKeyLifecycle]: LifecycleDraft });
+    });
+
+    it('does not add labels when the extension returns none', async () => {
+      registerDraftDashboardExtension({
+        isEnabled: () => false,
+        getCreateLabels,
+        DraftBadge: () => null,
+        SaveAndPublishButton: () => null,
+      });
+      getCreateLabels.mockResolvedValueOnce({});
+      const api = new K8sDashboardV2API();
+      await api.saveDashboard({ dashboard: defaultDashboardV2Spec(), k8s: {} });
+
+      expect(getCreateLabels).toHaveBeenCalledTimes(1);
       expect(mockPost).toHaveBeenCalledTimes(1);
       expect(mockPost.mock.calls[0][1].metadata.labels).toBeUndefined();
-      expect(getCreateLabels).not.toHaveBeenCalled();
     });
 
     it('leaves the caller labels untouched when saving published fails', async () => {

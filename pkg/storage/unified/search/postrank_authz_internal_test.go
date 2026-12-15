@@ -23,8 +23,13 @@ type memoryQueryBackend struct {
 	hits     []*queryHit
 	requests []queryRequest
 	onLookup func()
-	failAt   string
-	err      error
+	// onSearch runs once after a search has ranked its hits.
+	onSearch func()
+	// inlineAuthz returns authorization metadata with the ranking when a
+	// window asks for it.
+	inlineAuthz bool
+	failAt      string
+	err         error
 }
 
 func (b *memoryQueryBackend) failure(ctx context.Context, operation string) error {
@@ -62,9 +67,22 @@ func (b *memoryQueryBackend) Search(ctx context.Context, req queryRequest) (quer
 		if len(req.Fields) > 0 {
 			candidate.Fields = hit.Fields
 		}
+		if req.AuthzMetadata && b.inlineAuthz {
+			folder, _ := hit.Fields[resource.SEARCH_FIELD_FOLDER].(string)
+			candidate.Authz = &authzMetadata{Folder: folder}
+		}
 		result.Hits = append(result.Hits, &candidate)
 	}
+	if b.onSearch != nil {
+		b.onSearch()
+		b.onSearch = nil
+	}
 	return result, nil
+}
+
+// remove deletes a document from the backend, as if it left the index.
+func (b *memoryQueryBackend) remove(name string) {
+	b.hits = slices.DeleteFunc(b.hits, func(hit *queryHit) bool { return hit.Cursor[0] == name })
 }
 
 func (b *memoryQueryBackend) ReadAuthzMetadata(ctx context.Context, ids []string) (queryMetadata, error) {
@@ -157,6 +175,92 @@ func TestPostRankSearchWithQueryBackend(t *testing.T) {
 		hits, err := runner.run(ctx, verbAccessClient{}, req, queryRequest{}, nil, &resourcepb.ResourceSearchResponse{}, nil)
 		require.NoError(t, err)
 		require.Equal(t, []string{"doc-04", "doc-08", "doc-12"}, queryHitNames(hits))
+	})
+}
+
+// A hit removed between ranking and authorization must not consume the offset
+// or count towards a total, even when its window returned its metadata.
+func TestPostRankSearchSkipsHitsRemovedAfterRanking(t *testing.T) {
+	t.Run("offset", func(t *testing.T) {
+		ctx, runner, backend, req := newMemoryPostRankSearch(t)
+		backend.inlineAuthz = true
+		backend.onSearch = func() { backend.remove("doc-00") }
+		req.Limit, req.Offset = 1, 1
+		hits, err := runner.run(ctx, verbAccessClient{}, req, queryRequest{}, nil, &resourcepb.ResourceSearchResponse{}, nil)
+		require.NoError(t, err)
+		require.Equal(t, []string{"doc-08"}, queryHitNames(hits))
+	})
+
+	t.Run("exact count", func(t *testing.T) {
+		ctx, runner, backend, req := newMemoryPostRankSearch(t)
+		runner.key = resource.GlobalSearchKey("default")
+		runner.config.ExactCountThreshold = 13
+		runner.config.OverFetchFactor, runner.config.MaxWindow = 13, 13
+		backend.inlineAuthz = true
+		backend.onSearch = func() { backend.remove("doc-04") }
+		req.Limit = 1
+		response := &resourcepb.ResourceSearchResponse{}
+		hits, err := runner.run(ctx, verbAccessClient{}, req, queryRequest{}, nil, response, nil)
+		require.NoError(t, err)
+		require.Equal(t, []string{"doc-00"}, queryHitNames(hits))
+		require.True(t, response.TotalHitsExact)
+		require.Equal(t, int64(3), response.TotalHits)
+	})
+
+	t.Run("exact count eligible requests read metadata separately", func(t *testing.T) {
+		// The threshold is below the total, so the count is not exact, but the
+		// request was eligible before its first window reported the total.
+		for _, threshold := range []int{5, 13} {
+			ctx, runner, backend, req := newMemoryPostRankSearch(t)
+			runner.key = resource.GlobalSearchKey("default")
+			runner.config.ExactCountThreshold = threshold
+			runner.config.OverFetchFactor, runner.config.MaxWindow = 13, 13
+			backend.inlineAuthz = true
+			req.Limit = 1
+			_, err := runner.run(ctx, verbAccessClient{}, req, queryRequest{}, nil, &resourcepb.ResourceSearchResponse{}, nil)
+			require.NoError(t, err)
+			require.NotEmpty(t, backend.requests)
+			for _, r := range backend.requests {
+				require.False(t, r.AuthzMetadata, "threshold=%d", threshold)
+			}
+		}
+	})
+
+	t.Run("count only", func(t *testing.T) {
+		ctx, runner, backend, req := newMemoryPostRankSearch(t)
+		runner.config.MaxCandidates, runner.config.MaxWindow = 13, 13
+		backend.inlineAuthz = true
+		backend.onSearch = func() { backend.remove("doc-04") }
+		req.Limit = 0
+		response := &resourcepb.ResourceSearchResponse{}
+		_, err := runner.run(ctx, verbAccessClient{}, req, queryRequest{}, nil, response, nil)
+		require.NoError(t, err)
+		require.Equal(t, int64(3), response.TotalHits)
+	})
+
+	t.Run("first window without offset reads metadata with its ranking", func(t *testing.T) {
+		ctx, runner, backend, req := newMemoryPostRankSearch(t)
+		backend.inlineAuthz = true
+		req.Limit = 1
+		hits, err := runner.run(ctx, verbAccessClient{}, req, queryRequest{}, nil, &resourcepb.ResourceSearchResponse{}, nil)
+		require.NoError(t, err)
+		require.Equal(t, []string{"doc-00"}, queryHitNames(hits))
+		require.True(t, backend.requests[0].AuthzMetadata)
+	})
+
+	t.Run("cursor windows read metadata separately", func(t *testing.T) {
+		ctx, runner, backend, req := newMemoryPostRankSearch(t)
+		backend.inlineAuthz = true
+		req.Limit = 1
+		req.SearchAfter = []string{"doc-00"}
+		hits, err := runner.run(ctx, verbAccessClient{}, req, queryRequest{SearchAfter: queryCursor{"doc-00"}}, nil, &resourcepb.ResourceSearchResponse{}, nil)
+		require.NoError(t, err)
+		require.Equal(t, []string{"doc-04"}, queryHitNames(hits))
+		for _, r := range backend.requests {
+			if len(r.SearchAfter) > 0 {
+				require.False(t, r.AuthzMetadata)
+			}
+		}
 	})
 }
 

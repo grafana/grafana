@@ -431,15 +431,16 @@ describe('SaveDashboardDrawer', () => {
     });
 
     it('When variable has error show save variables warning', async () => {
+      const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
       const { dashboard, openAndRender } = setup();
 
+      // Scenes reports a constant that references itself as a variable error
       sceneGraph.getVariables(dashboard).setState({
         variables: [
           new ConstantVariable({
             name: 'constant',
             type: 'constant',
-            value: 'new value',
-            error: new Error('Some error'),
+            value: 'new value $constant',
           }),
         ],
       });
@@ -457,6 +458,7 @@ describe('SaveDashboardDrawer', () => {
       // unchecking the save variables checkbox should hide the alert
       await userEvent.click(ui.saveVariablesCheckbox.get());
       expect(ui.variablesWarningAlert.query()).not.toBeInTheDocument();
+      warn.mockRestore();
     });
 
     it('Should update diff when including time range is', async () => {
@@ -815,14 +817,14 @@ describe('SaveDashboardDrawer', () => {
       expect(dashboard.isDraft()).toBe(false);
     });
 
-    it('keeps a draft a draft when it is saved with Save', async () => {
+    it('keeps a draft a draft when it is saved with Save as draft', async () => {
       registerDraftMode(true);
       const { dashboard, openAndRender } = setup({ meta: draftMeta });
       dashboard.setState({ title: 'New title' });
       await openAndRender();
       mockSaveDashboard();
 
-      await userEvent.click(await screen.findByTestId(selectors.components.Drawer.DashboardSaveDrawer.saveButton));
+      await userEvent.click(await screen.findByRole('button', { name: 'Save as draft' }));
 
       await waitFor(() => expect(saveDashboardMutationMock).toHaveBeenCalledTimes(1));
       expect(saveDashboardMutationMock.mock.calls[0][0].publish).toBe(false);
@@ -847,7 +849,7 @@ describe('SaveDashboardDrawer', () => {
       expect(dashboard.isDraft()).toBe(false);
     });
 
-    it('keeps a draft a draft when Save is overwritten after a version mismatch', async () => {
+    it('keeps a draft a draft when Save as draft is overwritten after a version mismatch', async () => {
       registerDraftMode(true);
       const { dashboard, openAndRender } = setup({ meta: draftMeta });
       dashboard.setState({ title: 'New title' });
@@ -871,7 +873,9 @@ describe('SaveDashboardDrawer', () => {
       dashboard.setState({ title: 'New title' });
       await openAndRender();
 
-      expect(await screen.findByTestId(selectors.components.Drawer.DashboardSaveDrawer.saveButton)).toBeInTheDocument();
+      expect(await screen.findByTestId(selectors.components.Drawer.DashboardSaveDrawer.saveButton)).toHaveTextContent(
+        /^Save$/
+      );
       expect(screen.queryByRole('button', { name: 'Save and publish' })).not.toBeInTheDocument();
     });
 
@@ -881,7 +885,8 @@ describe('SaveDashboardDrawer', () => {
       await openAndRender({ saveAsCopy: true });
       mockSaveDashboard();
 
-      await userEvent.click(await screen.findByRole('button', { name: 'Save and publish' }));
+      expect(await screen.findByRole('button', { name: 'Save as draft' })).toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', { name: 'Save and publish' }));
 
       await waitFor(() => expect(saveDashboardMutationMock).toHaveBeenCalledTimes(1));
       expect(saveDashboardMutationMock.mock.calls[0][0].publish).toBe(true);
@@ -893,6 +898,9 @@ describe('SaveDashboardDrawer', () => {
       await openAndRender({ saveAsCopy: true });
 
       expect(await screen.findByText('Save dashboard copy')).toBeInTheDocument();
+      expect(screen.getByTestId(selectors.components.Drawer.DashboardSaveDrawer.saveButton)).toHaveTextContent(
+        /^Save$/
+      );
       expect(screen.queryByRole('button', { name: 'Save and publish' })).not.toBeInTheDocument();
     });
   });

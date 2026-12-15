@@ -17,8 +17,7 @@ func TestToAPIErrorRuleRejection(t *testing.T) {
 		RuleUID:       "uid",
 		FolderUID:     "folder",
 		Title:         "title",
-		Policy:        "team-a",
-		MissingFields: []string{"annotations.summary"},
+		MissingFields: []ngmodels.RuleRejectionMissingField{{Field: "annotations.summary", Policies: []ngmodels.RuleRejectionPolicy{{Name: "Platform", UID: "team-a"}}}},
 	}
 	rejection := &ngmodels.RuleRejection{Message: "1 of 1 alert rules do not meet an alert rule quality policy", Details: []ngmodels.RuleRejectionDetail{detail, detail}}
 
@@ -36,8 +35,7 @@ func TestToAPIErrorRuleRejection(t *testing.T) {
 			"ruleUID": "uid",
 			"folderUID": "folder",
 			"title": "title",
-			"policy": "team-a",
-			"missingFields": ["annotations.summary"]
+			"missingFields": [{"field": "annotations.summary", "policies": [{"name": "Platform", "uid": "team-a"}]}]
 		}`, cause.Message)
 	}
 }

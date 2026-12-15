@@ -1,8 +1,6 @@
 import { initTemplateSrv } from 'test/helpers/initTemplateSrv';
 
 import { DataLinkBuiltInVars, FieldType, toDataFrame, VariableOrigin } from '@grafana/data';
-import { FlagKeys } from '@grafana/runtime/internal';
-import { setTestFlags } from '@grafana/test-utils/unstable';
 
 import { RenderMode } from '../panelcfg.gen';
 
@@ -27,14 +25,6 @@ describe('getTextVariableSuggestions', () => {
     initTemplateSrv('hello', []);
   });
 
-  beforeEach(() => {
-    setTestFlags({ [FlagKeys.GrafanaNewTextPanel]: true });
-  });
-
-  afterAll(() => {
-    setTestFlags({});
-  });
-
   it.each([
     ['Once', RenderMode.Once],
     ['an undefined render mode', undefined],
@@ -49,14 +39,6 @@ describe('getTextVariableSuggestions', () => {
 
   it('leaves out the row timestamp when rendering once', () => {
     expect(valuesOf(RenderMode.Once)).not.toContain(DataLinkBuiltInVars.valueTime);
-  });
-
-  it('keeps the suggestions unchanged when the grafana.newTextPanel flag is off', () => {
-    setTestFlags({ [FlagKeys.GrafanaNewTextPanel]: false });
-    const values = valuesOf(RenderMode.Once);
-
-    expect(values).toEqual(expect.arrayContaining(['__data.fields.cpu', DataLinkBuiltInVars.valueTime]));
-    expect(values.some((value) => value.includes(':reduce:'))).toBe(false);
   });
 
   it('keeps row macros unchanged when rendering every row', () => {

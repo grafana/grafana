@@ -7,6 +7,7 @@ import { selectors } from '@grafana/e2e-selectors';
 import { t } from '@grafana/i18n';
 import { Sidebar, useSidebar, useStyles2, useTheme2 } from '@grafana/ui';
 
+import { NotebookCreatePageButton } from '../../export/NotebookCreatePageButton';
 import { type NotebookScene } from '../NotebookScene';
 
 import { NotebookOutline } from './NotebookOutline';
@@ -68,6 +69,13 @@ export function NotebookSidebar({ scene, stickyTop, scrollingChromeHeight = 0 }:
         )}
         <Sidebar.Toolbar>
           <div className={styles.viewGroup}>
+            {scene.state.uid && (
+              <NotebookCreatePageButton
+                uid={scene.state.uid}
+                getSpec={async () => scene.autosave.getSpecAsSaved()}
+                flushPendingChanges={() => scene.autosave.awaitPendingSave()}
+              />
+            )}
             <Sidebar.Button
               icon="list-ui-alt"
               onClick={() => setIsOutlineOpen(!isOutlineOpen)}
@@ -99,6 +107,9 @@ const getStyles = (theme: GrafanaTheme2) => ({
     position: 'sticky',
     alignSelf: 'flex-start',
     flexShrink: 0,
+    // A sticky rail is its own stacking context, so the Sidebar's z-index inside it counts for nothing out here:
+    // without this, the comment boxes (just under the navbar's level) float over an open pane.
+    zIndex: theme.zIndex.navbarFixed,
     '@media print': {
       display: 'none',
     },

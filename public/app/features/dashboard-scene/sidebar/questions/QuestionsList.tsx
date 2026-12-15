@@ -8,9 +8,10 @@ import { OptionsPaneCategoryDescriptor } from 'app/features/dashboard/components
 import { OptionsPaneItemDescriptor } from 'app/features/dashboard/components/PanelEditor/OptionsPaneItemDescriptor';
 
 import { type SceneQuestion } from '../../questions/types';
-import { getQuestionLabel } from '../../questions/utils';
+import { getQuestionLabel, isInControlsMenu, withQuestionPlacement } from '../../questions/utils';
 import { useCanEditQuestions } from '../../scene/DashboardControlsExtensionPoint';
-import { DraggableListItems } from '../dashboard/DraggableList';
+import { DashboardInteractions } from '../../utils/interactions';
+import { DraggableList, DraggableListItems } from '../dashboard/DraggableList';
 import { SidebarAddButton } from '../dashboard/SidebarAddButton';
 import { toDraggableListItemActions } from '../dashboard/helpers';
 import { SidebarCategoryType } from '../types';
@@ -77,46 +78,93 @@ export function QuestionsList({ owner, ownerKind }: { owner: QuestionsOwner; own
   const { DragDropContext, Droppable } = useDragAndDrop();
   const { questions } = owner.useState();
   const droppableId = `${CATEGORY_IDS[ownerKind]}-list`;
+  const controlsMenuDroppableId = `${droppableId}-controls-menu`;
+  const hasControlsMenu = ownerKind === 'dashboard';
 
-  const items = useMemo(
-    () =>
-      (questions ?? []).map((question, index): QuestionItem => ({
-        ...question,
-        state: { key: String(index), name: getQuestionLabel(question) },
-      })),
-    [questions]
-  );
+  const { above, controlsMenu } = useMemo(() => {
+    const items = (questions ?? []).map((question, index): QuestionItem => ({
+      ...question,
+      state: { key: String(index), name: getQuestionLabel(question) },
+    }));
+    return hasControlsMenu
+      ? { above: items.filter((item) => !isInControlsMenu(item)), controlsMenu: items.filter(isInControlsMenu) }
+      : { above: items, controlsMenu: [] };
+  }, [questions, hasControlsMenu]);
 
   const actions = toDraggableListItemActions<QuestionItem>(
-    (item) => openEditQuestionPane(owner, ownerKind, Number(item.state.key)),
-    (item) => duplicateQuestion(owner, ownerKind, Number(item.state.key)),
-    (item) =>
+    (item) => {
+      openEditQuestionPane(owner, ownerKind, Number(item.state.key));
+      DashboardInteractions.trackQuestionAction('settings', ownerKind, 'edit_pane');
+    },
+    (item) => {
+      duplicateQuestion(owner, ownerKind, Number(item.state.key));
+      DashboardInteractions.trackQuestionAction('duplicate', ownerKind, 'edit_pane');
+    },
+    (item) => {
       new QuestionEdit({
         ownerRef: owner.getRef(),
         ownerKind,
         questionIndex: Number(item.state.key),
-      }).onConfirmDelete()
+      }).onConfirmDelete();
+      // Reported on click, as the sidebar header reports its delete.
+      DashboardInteractions.trackDeleteDashboardElement('question', 'edit_pane');
+    }
   );
 
   const onDragEnd = useCallback(
     ({ source, destination }: DropResult) => {
-      if (destination && destination.index !== source.index) {
-        questionActions.move({ owner, from: source.index, to: destination.index });
+      if (!destination || (source.droppableId === destination.droppableId && source.index === destination.index)) {
+        return;
       }
+
+      const lists = { [droppableId]: [...above], [controlsMenuDroppableId]: [...controlsMenu] };
+      const [moved] = lists[source.droppableId].splice(source.index, 1);
+      lists[destination.droppableId].splice(destination.index, 0, moved);
+
+      const toQuestion = ({ state: _, ...question }: QuestionItem): SceneQuestion => question;
+      questionActions.reorder({
+        owner,
+        next: hasControlsMenu
+          ? [
+              ...lists[droppableId].map((item) => withQuestionPlacement(toQuestion(item), false)),
+              ...lists[controlsMenuDroppableId].map((item) => withQuestionPlacement(toQuestion(item), true)),
+            ]
+          : lists[droppableId].map(toQuestion),
+      });
+      DashboardInteractions.questionsReordered({ source: 'edit_pane', scope: ownerKind });
     },
-    [owner]
+    [owner, ownerKind, above, controlsMenu, droppableId, controlsMenuDroppableId, hasControlsMenu]
   );
 
   return (
     <DragDropContext onDragEnd={onDragEnd}>
-      <Droppable droppableId={droppableId} direction="vertical">
-        {(provided) => (
-          <div ref={provided.innerRef} {...provided.droppableProps}>
-            <DraggableListItems items={items} testId={droppableId} renderItemLabel={renderItemLabel} {...actions} />
-            {provided.placeholder}
-          </div>
-        )}
-      </Droppable>
+      {hasControlsMenu ? (
+        <>
+          <DraggableList
+            items={above}
+            droppableId={droppableId}
+            title={t('dashboard.sidebar.questions.title-above-dashboard', 'Above dashboard')}
+            renderItemLabel={renderItemLabel}
+            {...actions}
+          />
+          <DraggableList
+            items={controlsMenu}
+            droppableId={controlsMenuDroppableId}
+            title={t('dashboard.sidebar.questions.title-controls-menu', 'Controls menu')}
+            renderItemLabel={renderItemLabel}
+            {...actions}
+          />
+        </>
+      ) : (
+        <Droppable droppableId={droppableId} direction="vertical">
+          {(provided) => (
+            <div ref={provided.innerRef} {...provided.droppableProps}>
+              <DraggableListItems items={above} testId={droppableId} renderItemLabel={renderItemLabel} {...actions} />
+              {provided.placeholder}
+            </div>
+          )}
+        </Droppable>
+      )}
     </DragDropContext>
   );
 }
@@ -138,7 +186,10 @@ function QuestionsCategoryTitle({ title }: { title: string }) {
 }
 
 function AddQuestionButton({ owner, ownerKind }: { owner: QuestionsOwner; ownerKind: QuestionsOwnerKind }) {
-  const onAdd = useCallback(() => openAddQuestionPane(owner, ownerKind), [owner, ownerKind]);
+  const onAdd = useCallback(() => {
+    openAddQuestionPane(owner, ownerKind);
+    DashboardInteractions.addQuestionButtonClicked({ source: 'edit_pane', scope: ownerKind });
+  }, [owner, ownerKind]);
 
   return <SidebarAddButton onAdd={onAdd} tooltip={t('dashboard.sidebar.questions.add-question', 'Add question')} />;
 }

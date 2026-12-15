@@ -13,9 +13,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.opentelemetry.io/otel/trace/noop"
+	"google.golang.org/genproto/googleapis/rpc/errdetails"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/types/known/durationpb"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apiserver/pkg/authorization/authorizer"
@@ -210,6 +212,18 @@ func TestHybridSearchValidation(t *testing.T) {
 		{"unknown language", func(q *searchv0.HybridSearchQuery) {
 			q.Filters = []searchv0.HybridSearchFilter{{Field: "language", Values: []string{"cypher"}}}
 		}, "filters[0].values[0]"},
+		{"empty lifecycle", func(q *searchv0.HybridSearchQuery) {
+			q.Filters = []searchv0.HybridSearchFilter{{Field: "lifecycle"}}
+		}, "filters[0].values"},
+		{"multiple lifecycle values", func(q *searchv0.HybridSearchQuery) {
+			q.Filters = []searchv0.HybridSearchFilter{{Field: "lifecycle", Values: []string{"draft", "all"}}}
+		}, "filters[0].values"},
+		{"unsupported lifecycle", func(q *searchv0.HybridSearchQuery) {
+			q.Filters = []searchv0.HybridSearchFilter{{Field: "lifecycle", Values: []string{"published"}}}
+		}, "filters[0].values[0]"},
+		{"duplicate lifecycle", func(q *searchv0.HybridSearchQuery) {
+			q.Filters = []searchv0.HybridSearchFilter{{Field: "lifecycle", Values: []string{"draft"}}, {Field: "lifecycle", Values: []string{"all"}}}
+		}, "filters[1].field"},
 		{"combined filter value limit", func(q *searchv0.HybridSearchQuery) {
 			q.Filters = []searchv0.HybridSearchFilter{{Field: "uid", Values: make([]string, 600)}, {Field: "folder", Values: make([]string, 401)}}
 		}, "filters"},
@@ -243,7 +257,7 @@ func TestHybridSearchLongQueriesReturnConciseErrors(t *testing.T) {
 		{"global", func(h *HybridHandler) http.HandlerFunc {
 			return h.GlobalHybridSearchFor(nil, nil, authorizer.AuthorizerFunc(func(context.Context, authorizer.Attributes) (authorizer.Decision, string, error) {
 				return authorizer.DecisionAllow, "", nil
-			}), []searchv0.HybridSearchResource{{Group: testKind.group, Resource: testKind.resource}})
+			}), []searchv0.HybridSearchResource{{Group: testKind.group, Resource: testKind.resource}}, nil)
 		}},
 	} {
 		for _, tc := range []struct {
@@ -339,10 +353,48 @@ func TestHybridSearchDashboardFiltersAreResourceScoped(t *testing.T) {
 			for _, extra := range []searchv0.HybridSearchFilter{
 				{Field: "datasource_uid", Values: []string{"ds"}},
 				{Field: "language", Values: []string{"promql"}},
+				{Field: "lifecycle", Values: []string{"draft"}},
 			} {
 				q.Filters = []searchv0.HybridSearchFilter{extra}
 				_, errs = TranslateHybridSearchQuery(q, gvr, "default")
 				assert.NotEmpty(t, errs, extra.Field)
+			}
+		})
+	}
+}
+
+func TestClusterHybridSearchRejectsDashboardLifecycle(t *testing.T) {
+	q := hybridQuery()
+	q.Filters = []searchv0.HybridSearchFilter{{Field: "lifecycle", Values: []string{"draft"}}}
+	req, errs := translateResourceHybridSearchQuery(q, dashboardsGVR, "", true)
+	require.Nil(t, req)
+	require.Len(t, errs, 1)
+	assert.Equal(t, "filters[0].field", errs[0].Field)
+}
+
+func TestHybridSearchDashboardLifecycleHTTP(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		values []string
+	}{
+		{name: "omitted"},
+		{name: "draft", values: []string{"draft"}},
+		{name: "all", values: []string{"all"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			q := hybridQuery()
+			if tc.values != nil {
+				q.Filters = []searchv0.HybridSearchFilter{{Field: "lifecycle", Values: tc.values}}
+			}
+			client := &fakeHybridIndexClient{response: &resourcepb.HybridSearchResponse{}}
+			h := NewHybridHandler(client, noop.NewTracerProvider().Tracer(""))
+			w := doHybridRequest(h.HybridSearchFor(testKind), hybridBody(t, q), "default", "default")
+			require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+			require.NotNil(t, client.request)
+			if tc.values == nil {
+				assert.Empty(t, client.request.Filters)
+			} else {
+				assert.Equal(t, []*resourcepb.Requirement{{Key: "lifecycle", Operator: "in", Values: tc.values}}, client.request.Filters)
 			}
 		})
 	}
@@ -381,6 +433,31 @@ func TestHybridSearchBackendErrors(t *testing.T) {
 				assert.Contains(t, w.Body.String(), tc.publicMessage)
 				assert.NotContains(t, w.Body.String(), "backend rejected the request")
 			}
+		})
+	}
+}
+
+func TestHybridSearchRetryAfter(t *testing.T) {
+	withDelay := func(code codes.Code, d time.Duration) error {
+		st, err := status.New(code, "embed query").WithDetails(&errdetails.RetryInfo{RetryDelay: durationpb.New(d)})
+		require.NoError(t, err)
+		return st.Err()
+	}
+	for _, tc := range []struct {
+		name     string
+		err      error
+		wantCode int
+		want     string
+	}{
+		{name: "throttled", err: withDelay(codes.ResourceExhausted, 1500*time.Millisecond), wantCode: http.StatusTooManyRequests, want: "2"},
+		{name: "unavailable", err: withDelay(codes.Unavailable, 30*time.Second), wantCode: http.StatusServiceUnavailable, want: "30"},
+		{name: "no delay", err: status.Error(codes.Unavailable, "down"), wantCode: http.StatusServiceUnavailable},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := NewHybridHandler(&fakeHybridIndexClient{err: tc.err}, noop.NewTracerProvider().Tracer(""))
+			w := doHybridRequest(h.HybridSearchFor(testKind), hybridBody(t, hybridQuery()), "default", "default")
+			assert.Equal(t, tc.wantCode, w.Code, w.Body.String())
+			assert.Equal(t, tc.want, w.Header().Get("Retry-After"))
 		})
 	}
 }

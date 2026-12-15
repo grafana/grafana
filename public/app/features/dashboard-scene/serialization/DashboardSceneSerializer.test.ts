@@ -1,4 +1,10 @@
-import { type AdHocFiltersVariable, type MultiValueVariable, sceneGraph, SceneRefreshPicker } from '@grafana/scenes';
+import {
+  type AdHocFiltersVariable,
+  CustomVariable,
+  type MultiValueVariable,
+  sceneGraph,
+  SceneRefreshPicker,
+} from '@grafana/scenes';
 import { type Dashboard, type VariableModel } from '@grafana/schema';
 import {
   type Spec as DashboardV2Spec,
@@ -25,6 +31,7 @@ import { DASHBOARD_SCHEMA_VERSION } from 'app/features/dashboard/state/Dashboard
 import { buildPanelEditScene } from '../panel-edit/PanelEditor';
 import { type DashboardScene } from '../scene/DashboardScene';
 import { findVizPanelByKey } from '../utils/findVizPanel';
+import { toControlSourceRef } from '../utils/predefinedVariables';
 import { getTestDashboardSceneFromSaveModel } from '../utils/test-utils';
 
 import { V1DashboardSerializer, V2DashboardSerializer } from './DashboardSceneSerializer';
@@ -518,6 +525,58 @@ describe('DashboardSceneSerializer', () => {
       expect(result.hasChanges).toBe(true);
       expect(result.diffCount).toBe(0);
       expect(result.hasPredefinedVariablesChanges).toBe(true);
+    });
+
+    describe('global/folder variable values', () => {
+      function setupWithPredefinedValue(value: string) {
+        const dashboard = setupV2();
+        dashboard.setState({
+          meta: {
+            ...dashboard.state.meta,
+            k8s: {
+              ...dashboard.state.meta.k8s,
+              annotations: {
+                ...dashboard.state.meta.k8s?.annotations,
+                [AnnoKeyUseCrossDashboardVariables]: '{"global":"all","folder":"none"}',
+              },
+            },
+          },
+        });
+        const variables = sceneGraph.getVariables(dashboard);
+        variables.setState({
+          variables: [
+            new CustomVariable({
+              name: 'env',
+              query: 'dev,prod',
+              value,
+              text: value,
+              origin: toControlSourceRef({ type: 'global', defaultCurrent: { text: 'dev', value: 'dev' } }),
+            }),
+            ...variables.state.variables,
+          ],
+        });
+        dashboard.onEnterEditMode();
+        return dashboard;
+      }
+
+      it('offers to save a changed value without marking the dashboard as changed', () => {
+        const result = setupWithPredefinedValue('prod').getDashboardChanges(false, false);
+
+        expect(result.hasVariableValueChanges).toBe(true);
+        expect(result.hasChanges).toBe(false);
+        expect(result.hasPredefinedVariablesChanges).toBe(false);
+      });
+
+      it('counts as a change when saving variable values', () => {
+        const result = setupWithPredefinedValue('prod').getDashboardChanges(false, true);
+
+        expect(result.hasChanges).toBe(true);
+        expect(result.hasPredefinedVariablesChanges).toBe(true);
+      });
+
+      it('does not offer to save a value that matches the default', () => {
+        expect(setupWithPredefinedValue('dev').getDashboardChanges(false, true).hasVariableValueChanges).toBe(false);
+      });
     });
 
     it('Can detect refresh changed', () => {

@@ -100,7 +100,7 @@ func newStoredCustomAPIs(deps PluginDependencies, ttl time.Duration) (*storedCus
 	// The groups have no plugin settings for the legacy app-access check.
 	// The router has authenticated the caller, and the kind authorizer and
 	// storage decide the rest.
-	deps.AccessControl = pluginManifestAccessControl{}
+	deps.AccessControl = nonPluginAccessControl{}
 	c := &storedCustomAPIs{deps: deps, ttl: ttl, now: time.Now, cache: cache}
 	c.read = c.readStoredDefinitions
 	return c, nil
@@ -246,6 +246,18 @@ func (p unreachablePlugin) ConvertObjects(context.Context, *pluginv3.ConvertObje
 }
 
 func (p unreachablePlugin) CallRoute(context.Context, *pluginv3.CallRouteRequest) (grpc.ServerStreamingClient[pluginv3.CallRouteResponse], error) {
+	return nil, p.err()
+}
+
+func (p unreachablePlugin) QueryChunkedData(context.Context, *pluginv3.QueryChunkedDataRequest) (grpc.ServerStreamingClient[pluginv3.QueryChunkedDataResponse], error) {
+	return nil, p.err()
+}
+
+func (p unreachablePlugin) CheckHealth(context.Context, *pluginv3.CheckHealthRequest) (*pluginv3.CheckHealthResponse, error) {
+	return nil, p.err()
+}
+
+func (p unreachablePlugin) CollectMetrics(context.Context, *pluginv3.CollectMetricsRequest) (*pluginv3.CollectMetricsResponse, error) {
 	return nil, p.err()
 }
 
@@ -468,7 +480,7 @@ func authorizeCustomAPI(req *http.Request, writeRole authlibtypes.RoleType, owne
 	// Session-authenticated middleware calls have no access token to check.
 	if requester.GetAccessToken() != "" {
 		verb, ok := rbac.ActionVerb(info.Verb)
-		if !ok || !authz.CheckServicePermissions(requester, info.APIGroup, info.Resource, verb).Allowed {
+		if !ok || !authz.CheckServicePermissions(requester, info.APIGroup, info.Resource, "", verb).Allowed {
 			return false, "the calling service lacks delegated permission for this action"
 		}
 	}
@@ -543,7 +555,7 @@ func (l *customAPIsLoader) sourceStatuses() []sourceStatus {
 	return nil
 }
 
-func (l *customAPIsLoader) counters() []loaderCounter {
+func (l *customAPIsLoader) counters() []LoaderCounter {
 	if s, ok := l.RoutesLoader.(loaderStatus); ok {
 		return s.counters()
 	}
@@ -557,7 +569,7 @@ func (l *customAPIsLoader) shadowedGroups() []shadowedGroup {
 	return nil
 }
 
-func (l *customAPIsLoader) durations() []loaderDuration {
+func (l *customAPIsLoader) durations() []LoaderDuration {
 	if s, ok := l.RoutesLoader.(loaderDurations); ok {
 		return s.durations()
 	}
@@ -579,13 +591,13 @@ type customAPIsSource interface {
 
 func (l *customAPIsLoader) CustomAPIs() CustomAPIs { return l.apis }
 
-// withCustomAPIs wraps loader to serve custom.grafana.app and the runtime
+// WithCustomAPIs wraps loader to serve custom.grafana.app and the runtime
 // groups when [router] custom_apis_enabled is set: by the standalone router,
 // or by the router in Grafana's middleware mode. Grafana declares the
 // definitions' roles either way, since the standalone router authorizes the
 // definitions through the AuthZ service, which reads the stack's roles from
 // Grafana's database. roles is nil in the standalone router.
-func withCustomAPIs(ctx context.Context, cfg *setting.Cfg, deps PluginDependencies, roles ac.Service, loader RoutesLoader) (RoutesLoader, error) {
+func WithCustomAPIs(ctx context.Context, cfg *setting.Cfg, deps PluginDependencies, roles ac.Service, loader RoutesLoader) (RoutesLoader, error) {
 	section := cfg.SectionWithEnvOverrides(routerSection)
 	if !section.Key(customAPIsEnabledKey).MustBool(false) {
 		return loader, nil

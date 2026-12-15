@@ -35,11 +35,13 @@ export const DashboardPrompt = memo(({ dashboard }: DashboardPromptProps) => {
 
   useEffect(() => {
     const handleUnload = (event: BeforeUnloadEvent) => {
-      if (ignoreChanges(dashboard)) {
+      // A library panel edit is not a dashboard change, so ignoreChanges() would skip it.
+      const unpublishedLibraryPanel = dashboard.state.editPanel?.hasUnsavedLibraryPanelChanges();
+      if (!unpublishedLibraryPanel && ignoreChanges(dashboard)) {
         return;
       }
 
-      if (hasChangesToLose(dashboard)) {
+      if (unpublishedLibraryPanel || hasChangesToLose(dashboard)) {
         event.preventDefault();
         // No browser actually displays this message anymore.
         // But Chrome requires it to be defined else the popup won't show.

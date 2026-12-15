@@ -36,7 +36,7 @@ func TestCoreAppsLoader(t *testing.T) {
 		backends, err := loader.Load(t.Context())
 		require.NoError(t, err)
 		require.Len(t, backends, 1)
-		require.Equal(t, sourceCore, backends[0].Source())
+		require.Equal(t, SourceCore, backends[0].Source())
 		require.Equal(t, "advisor.grafana.app", backends[0].Group().Name)
 
 		// A plugin may not claim it.
