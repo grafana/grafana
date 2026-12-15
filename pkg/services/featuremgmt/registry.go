@@ -63,7 +63,7 @@ var (
 			Name:        "canvasPanelNesting",
 			Description: "Allow elements nesting",
 			Stage:       FeatureStageExperimental,
-			Generate:    Generate{LegacyFrontend: true, React: true},
+			Generate:    Generate{React: true},
 			Owner:       grafanaDatavizSquad,
 			Expression:  "false",
 		},
@@ -755,6 +755,14 @@ var (
 			Expression:  "false",
 		},
 		{
+			Name:        "dashboard.notebookFolders",
+			Description: "Lets notebooks be organized in folders: a folder tree in the notebooks list, moving notebooks, and a folder picker when creating one",
+			Stage:       FeatureStageExperimental,
+			Generate:    Generate{React: true},
+			Owner:       grafanaSharingSquad,
+			Expression:  "false",
+		},
+		{
 			Name:        "dashboard.notebookComments",
 			Description: "Enables commenting on Notebook cells",
 			Stage:       FeatureStageExperimental,
@@ -765,6 +773,14 @@ var (
 		{
 			Name:        "dashboard.notebookAnnotations",
 			Description: "Copies the annotations a dashboard panel shows into a notebook when the panel is added to it",
+			Stage:       FeatureStageExperimental,
+			Generate:    Generate{React: true},
+			Owner:       grafanaSharingSquad,
+			Expression:  "false",
+		},
+		{
+			Name:        "dashboard.notebookCreatePage",
+			Description: "Adds a Create page action to notebooks that asks Grafana Assistant to build a Page telling the notebook's story",
 			Stage:       FeatureStageExperimental,
 			Generate:    Generate{React: true},
 			Owner:       grafanaSharingSquad,
@@ -846,7 +862,7 @@ var (
 			Name:        "canvasPanelPanZoom",
 			Description: "Allow pan and zoom in canvas panel",
 			Stage:       FeatureStagePublicPreview,
-			Generate:    Generate{LegacyFrontend: true, React: true},
+			Generate:    Generate{React: true},
 			Owner:       grafanaDatavizSquad,
 			Expression:  "false",
 		},
@@ -1082,8 +1098,8 @@ var (
 		},
 		{
 			Name:        "suggestedDashboards",
-			Description: "Displays datasource provisioned and community dashboards in dashboard empty page, only when coming from datasource configuration page",
-			Stage:       FeatureStageExperimental,
+			Description: "Displays data source provisioned and community dashboards in dashboard empty page, only when coming from data source configuration page",
+			Stage:       FeatureStagePublicPreview,
 			Owner:       grafanaSharingSquad,
 			Generate:    Generate{LegacyGo: true, LegacyFrontend: true, React: true},
 			Expression:  "false",
@@ -1131,7 +1147,7 @@ var (
 		{
 			Name:        "suggestedDashboardsAssistantButton",
 			Description: "Enables the 'Customize with Assistant' button on suggested dashboard cards",
-			Stage:       FeatureStageExperimental,
+			Stage:       FeatureStagePublicPreview,
 			Owner:       grafanaSharingSquad,
 			Generate:    Generate{LegacyFrontend: true, React: true}, // legacy frontend for old naming convention
 			Expression:  "false",
@@ -1336,7 +1352,7 @@ var (
 			Description:  "Allows authenticated API calls in actions",
 			Stage:        FeatureStagePublicPreview,
 			Owner:        grafanaDatavizSquad,
-			Generate:     Generate{LegacyFrontend: true, React: true},
+			Generate:     Generate{React: true},
 			HideFromDocs: true,
 			Expression:   "false",
 		},
@@ -1500,6 +1516,15 @@ var (
 			HideFromDocs: true,
 			Expression:   "false",
 			Generate:     Generate{LegacyGo: true, LegacyFrontend: true},
+		},
+		{
+			Name:         "alerting.optimizer",
+			Description:  "Enable published findings in the Optimizer tab on the alert quality page.",
+			Stage:        FeatureStageExperimental,
+			Owner:        grafanaAlertingSquad,
+			HideFromDocs: true,
+			Expression:   "false",
+			Generate:     Generate{React: true},
 		},
 		{
 			Name:         "alerting.ruleReviews",
@@ -3148,7 +3173,7 @@ var (
 		},
 		{
 			Name:        "cujTracking",
-			Description: "Enables Critical User Journey (CUJ) tracking",
+			Description: "Deprecated: replaced by grafana.cujTracking. Enables Critical User Journey (CUJ) tracking",
 			Stage:       FeatureStageExperimental,
 			Generate:    Generate{LegacyFrontend: true, React: true},
 			Owner:       grafanaDashboardsSquad,
@@ -3648,7 +3673,7 @@ var (
 		{
 			Name:        "grafana.panelOptionInterpolation",
 			Description: "Enables setting panel field config options from dashboard variable expressions on v2 dashboards",
-			Stage:       FeatureStageExperimental,
+			Stage:       FeatureStagePublicPreview,
 			Owner:       grafanaDashboardsSquad,
 			Expression:  "false",
 			Generate:    Generate{React: true},
@@ -3722,6 +3747,15 @@ var (
 			Owner:       grafanaDataSourcesPlugins,
 			Expression:  "false",
 			Generate:    Generate{Go: true},
+		},
+
+		{
+			Name:        "grafana.cujTracking",
+			Description: "Enables Critical User Journey (CUJ) tracking",
+			Stage:       FeatureStageExperimental,
+			Owner:       grafanaDashboardsSquad,
+			Expression:  "false",
+			Generate:    Generate{React: true},
 		},
 
 		// tl;dr: name your new flag `component.featureName`, specify Go and/or React generation targets, and use with OpenFeature!

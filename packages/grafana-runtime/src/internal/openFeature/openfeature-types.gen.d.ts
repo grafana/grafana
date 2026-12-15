@@ -49,8 +49,10 @@ declare module "@openfeature/core" {
     | "dashboards.disableLiveSaveNotices"
     | "disableScriptedDashboards"
     | "dashboard.notebooks"
+    | "dashboard.notebookFolders"
     | "dashboard.notebookComments"
     | "dashboard.notebookAnnotations"
+    | "dashboard.notebookCreatePage"
     | "grafana.dashboardComposer"
     | "grafana.savedDashboardViews"
     | "grafana.dashboardPreviewMode"
@@ -92,6 +94,7 @@ declare module "@openfeature/core" {
     | "alertingEnrichmentAssistantInvestigations"
     | "alerting.dataSourceManagedRouteProxy"
     | "alerting.manualAssistantInvestigation"
+    | "alerting.optimizer"
     | "alerting.ruleReviews"
     | "alerting.ruleQuality"
     | "alerting.ruleQualityTeamPolicies"
@@ -223,7 +226,8 @@ declare module "@openfeature/core" {
     | "grafana.logsInfiniteScrollTop"
     | "grafana.dashboardQuestions"
     | "grafana.bootdataAnalytics"
-    | "grafana.pluginCatalogDocs";
+    | "grafana.pluginCatalogDocs"
+    | "grafana.cujTracking";
   export type NumberFlagKey = never;
   export type StringFlagKey = never;
   export type ObjectFlagKey =

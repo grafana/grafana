@@ -194,6 +194,21 @@
     },
     {
       "metadata": {
+        "name": "alerting.optimizer",
+        "resourceVersion": "1796993708309",
+        "creationTimestamp": "2026-12-11T12:55:08Z"
+      },
+      "spec": {
+        "description": "Enable published findings in the Optimizer tab on the alert quality page.",
+        "stage": "experimental",
+        "codeowner": "@grafana/alerting-squad",
+        "frontend": true,
+        "hideFromDocs": true,
+        "expression": "false"
+      }
+    },
+    {
+      "metadata": {
         "name": "alerting.remoteSmtpDisabled",
         "resourceVersion": "1796124820692",
         "creationTimestamp": "2026-12-01T11:33:40Z"
@@ -1747,11 +1762,14 @@
     {
       "metadata": {
         "name": "cujTracking",
-        "resourceVersion": "1789554268270",
-        "creationTimestamp": "2026-07-01T14:26:10Z"
+        "resourceVersion": "1796936592860",
+        "creationTimestamp": "2026-07-01T14:26:10Z",
+        "annotations": {
+          "grafana.app/updatedTimestamp": "2026-12-10 21:03:12.860836 +0000 UTC"
+        }
       },
       "spec": {
-        "description": "Enables Critical User Journey (CUJ) tracking",
+        "description": "Deprecated: replaced by grafana.cujTracking. Enables Critical User Journey (CUJ) tracking",
         "stage": "experimental",
         "codeowner": "@grafana/dashboards-squad",
         "frontend": true,
@@ -1796,6 +1814,34 @@
         "description": "Enables commenting on Notebook cells",
         "stage": "experimental",
         "codeowner": "@grafana/sharing-squad",
+        "expression": "false"
+      }
+    },
+    {
+      "metadata": {
+        "name": "dashboard.notebookCreatePage",
+        "resourceVersion": "1795016557296",
+        "creationTimestamp": "2026-11-18T15:42:37Z"
+      },
+      "spec": {
+        "description": "Adds a Create page action to notebooks that asks Grafana Assistant to build a Page telling the notebook's story",
+        "stage": "experimental",
+        "codeowner": "@grafana/sharing-squad",
+        "frontend": true,
+        "expression": "false"
+      }
+    },
+    {
+      "metadata": {
+        "name": "dashboard.notebookFolders",
+        "resourceVersion": "1797265042395",
+        "creationTimestamp": "2026-12-14T16:17:22Z"
+      },
+      "spec": {
+        "description": "Lets notebooks be organized in folders: a folder tree in the notebooks list, moving notebooks, and a folder picker when creating one",
+        "stage": "experimental",
+        "codeowner": "@grafana/sharing-squad",
+        "frontend": true,
         "expression": "false"
       }
     },
@@ -3256,6 +3302,20 @@
     },
     {
       "metadata": {
+        "name": "grafana.cujTracking",
+        "resourceVersion": "1796936592860",
+        "creationTimestamp": "2026-12-10T21:03:12Z"
+      },
+      "spec": {
+        "description": "Enables Critical User Journey (CUJ) tracking",
+        "stage": "experimental",
+        "codeowner": "@grafana/dashboards-squad",
+        "frontend": true,
+        "expression": "false"
+      }
+    },
+    {
+      "metadata": {
         "name": "grafana.customDashboardTemplates",
         "resourceVersion": "1794931415420",
         "creationTimestamp": "2026-06-24T18:36:50Z",
@@ -3990,15 +4050,15 @@
     {
       "metadata": {
         "name": "grafana.panelOptionInterpolation",
-        "resourceVersion": "1793617385996",
+        "resourceVersion": "1797007669132",
         "creationTimestamp": "2026-10-21T11:10:06Z",
         "annotations": {
-          "grafana.app/updatedTimestamp": "2026-11-02 11:03:05.996802 +0000 UTC"
+          "grafana.app/updatedTimestamp": "2026-12-11 16:47:49.132786 +0000 UTC"
         }
       },
       "spec": {
         "description": "Enables setting panel field config options from dashboard variable expressions on v2 dashboards",
-        "stage": "experimental",
+        "stage": "preview",
         "codeowner": "@grafana/dashboards-squad",
         "frontend": true,
         "expression": "false"
@@ -6997,12 +7057,15 @@
     {
       "metadata": {
         "name": "suggestedDashboards",
-        "resourceVersion": "1789554268270",
-        "creationTimestamp": "2025-11-07T13:38:59Z"
+        "resourceVersion": "1796891213797",
+        "creationTimestamp": "2025-11-07T13:38:59Z",
+        "annotations": {
+          "grafana.app/updatedTimestamp": "2026-12-10 08:26:53.797295 +0000 UTC"
+        }
       },
       "spec": {
-        "description": "Displays datasource provisioned and community dashboards in dashboard empty page, only when coming from datasource configuration page",
-        "stage": "experimental",
+        "description": "Displays data source provisioned and community dashboards in dashboard empty page, only when coming from data source configuration page",
+        "stage": "preview",
         "codeowner": "@grafana/sharing-squad",
         "expression": "false"
       }
@@ -7010,12 +7073,15 @@
     {
       "metadata": {
         "name": "suggestedDashboardsAssistantButton",
-        "resourceVersion": "1789554268270",
-        "creationTimestamp": "2026-03-12T16:18:10Z"
+        "resourceVersion": "1796891213797",
+        "creationTimestamp": "2026-03-12T16:18:10Z",
+        "annotations": {
+          "grafana.app/updatedTimestamp": "2026-12-10 08:26:53.797295 +0000 UTC"
+        }
       },
       "spec": {
         "description": "Enables the 'Customize with Assistant' button on suggested dashboard cards",
-        "stage": "experimental",
+        "stage": "preview",
         "codeowner": "@grafana/sharing-squad",
         "frontend": true,
         "expression": "false"

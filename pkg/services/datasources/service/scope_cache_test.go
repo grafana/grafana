@@ -13,12 +13,11 @@ import (
 	"github.com/grafana/grafana/pkg/services/accesscontrol"
 	"github.com/grafana/grafana/pkg/services/accesscontrol/acimpl"
 	"github.com/grafana/grafana/pkg/services/datasources"
+	"github.com/grafana/grafana/pkg/util/testutil"
 )
 
 func TestIntegrationDataSourceScopeInvalidation(t *testing.T) {
-	if testing.Short() {
-		t.Skip("requires SQL")
-	}
+	testutil.SkipIntegrationTestInShortMode(t)
 	for _, operation := range []string{"create", "rename", "delete"} {
 		for _, rollback := range []bool{false, true} {
 			name := operation + "/commit"

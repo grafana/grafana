@@ -17,12 +17,12 @@ import { VizPanel } from '@grafana/scenes';
 import { Icon, usePanelContext, useStyles2 } from '@grafana/ui';
 import { CardButton } from 'app/core/components/CardButton';
 import { LS_VISUALIZATION_SELECT_TAB_KEY } from 'app/core/constants';
-import { toggleVizPicker } from 'app/features/dashboard/components/PanelEditor/state/reducers';
-import { VisualizationSelectPaneTab } from 'app/features/dashboard/components/PanelEditor/types';
-import { getDashboardSrv } from 'app/features/dashboard/services/DashboardSrv';
 import { isDashboardSceneLike, type DashboardSceneLike } from 'app/features/dashboard-scene/scene/types/dashboard';
 import { findVizPanelByKey } from 'app/features/dashboard-scene/utils/findVizPanel';
 import { getVizPanelKeyForPanelId } from 'app/features/dashboard-scene/utils/utils-panels';
+import { toggleVizPicker } from 'app/features/dashboard/components/PanelEditor/state/reducers';
+import { VisualizationSelectPaneTab } from 'app/features/dashboard/components/PanelEditor/types';
+import { getDashboardSrv } from 'app/features/dashboard/services/DashboardSrv';
 import { useDispatch } from 'app/types/store';
 
 import { changePanelPlugin } from '../state/actions';

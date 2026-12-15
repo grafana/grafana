@@ -29,21 +29,6 @@ func TestIntegrationPluginsIntegrationDiscovery(t *testing.T) {
 						},
 						"scope": "Namespaced",
 						"singularResource": "meta",
-						"subresources": [
-							{
-								"responseKind": {
-									"group": "",
-									"kind": "Meta",
-									"version": ""
-								},
-								"subresource": "status",
-								"verbs": [
-									"get",
-									"patch",
-									"update"
-								]
-							}
-						],
 						"verbs": [
 							"get",
 							"list"
