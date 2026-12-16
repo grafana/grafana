@@ -92,7 +92,7 @@ To create a cross-dashboard variable from a dashboard, follow these steps:
 
 1. Navigate to the dashboard you want to update.
 1. Select **Editing** in the dashboard mode drop-down list.
-1. Click the **Add new element** icon in the sidebar and select **Variable**.
+1. Click the **Add new element** icon in the toolbar and select **Variable**.
 
    You can also click the **Add** (plus sign) icon at the top of the dashboard and select **Variable**.
 
