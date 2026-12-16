@@ -43,7 +43,6 @@ export function ExtensionSidebar() {
     presentation,
     dockSide,
     extensionSidebarWidth,
-    extensionSidebarHeight,
     floatingExtensionSidebarWidth,
     setFloatingExtensionSidebarWidth,
     floatingHeightOptions,
@@ -59,26 +58,22 @@ export function ExtensionSidebar() {
   const pluginId = dockedComponentId ? getComponentMetaFromComponentId(dockedComponentId)?.pluginId : undefined;
   const canDragToFloat =
     !floating && resolveExtensionSidebarPresentation('floating', canFloatExtensionSidebar(), pluginId) === 'floating';
-  // The drag reaches the left and bottom docks only while their flag is on.
+  // The drag reaches the left dock only while its flag is on.
   const floatingPreview = useFloatingDrag(floating ? wrapper : null, {
     dockWidth: extensionSidebarWidth,
-    dockHeight: extensionSidebarHeight,
     onDock: dockExtensionSidebar,
     canDockLeft: canPlaceExtensionSidebar,
-    canDockBottom: canPlaceExtensionSidebar,
     canCollapse: canCollapseFloatingExtensionSidebar,
     onCollapse: collapseFloatingExtensionSidebar,
   });
-  // Docking on another edge needs what floating needs, and the left and bottom docks need their flag too.
+  // Docking on the other edge needs what floating needs, and the left dock needs its flag too.
   const dockedPreview = useDockedDrag(canDragToFloat ? wrapper : null, {
     dockSide,
     dockWidth: extensionSidebarWidth,
-    dockHeight: extensionSidebarHeight,
     floatingWidth: floatingExtensionSidebarWidth,
     onFloat: floatExtensionSidebar,
     onDock: dockExtensionSidebar,
     canDockLeft: canPlaceExtensionSidebar,
-    canDockBottom: canPlaceExtensionSidebar,
   });
   const edgeActionPreview = floatingPreview ?? dockedPreview;
   const { components, isLoading } = usePluginComponents<ExtensionSidebarComponentProps>({
@@ -121,7 +116,6 @@ export function ExtensionSidebar() {
       className={cx(
         styles.sidebarWrapper,
         !floating && dockSide === 'left' && styles.sidebarWrapperDockedLeft,
-        !floating && dockSide === 'bottom' && styles.sidebarWrapperDockedBottom,
         floating && styles.sidebarWrapperFloating,
         (floating || canDragToFloat) && styles.sidebarWrapperDraggable
       )}
@@ -200,10 +194,6 @@ function previewBox(
     // Mirrors the right dock: the gap is on the nav's side, and the corner there is square.
     return { top, left: left + gap, width: width - gap, height: height - gap, borderTopLeftRadius: 0 };
   }
-  if (side === 'bottom') {
-    // Inset on both sides and at the bottom, as the docked strip is, in line with the page's card above it.
-    return { top, left: left + gap, width: width - 2 * gap, height: height - gap };
-  }
   // Flush with the window's top-right corner, so that corner is square.
   return { top, left, width: width - gap, height: height - gap, borderTopRightRadius: 0 };
 }
@@ -249,19 +239,6 @@ const getStyles = (theme: GrafanaTheme2) => {
       visualRefreshEnabled && {
         border: `1px solid ${theme.colors.border.weak}`,
         marginLeft: theme.spacing(0.5),
-      }
-    ),
-    // Docked at the bottom, the border faces the page above. With the visual refresh it is inset as the page's card
-    // is, so their left and right edges line up.
-    sidebarWrapperDockedBottom: css(
-      {
-        borderLeft: 'none',
-        borderTop: `1px solid ${theme.colors.border.weak}`,
-      },
-      visualRefreshEnabled && {
-        border: `1px solid ${theme.colors.border.weak}`,
-        marginLeft: theme.spacing(0.5),
-        width: `calc(100% - ${theme.spacing(1)})`,
       }
     ),
     // The extension draws the floating surface itself; core adds no background, border or shadow.

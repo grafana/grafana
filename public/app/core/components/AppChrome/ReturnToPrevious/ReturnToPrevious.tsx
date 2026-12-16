@@ -13,12 +13,10 @@ import { DismissableButton } from './DismissableButton';
 export interface ReturnToPreviousProps {
   title: string;
   href: string;
-  /** How much of the window's bottom edge something else takes, such as the Assistant docked there; it stays above. */
-  bottomInset?: number;
 }
 
-export const ReturnToPrevious = ({ href, title, bottomInset = 0 }: ReturnToPreviousProps) => {
-  const styles = useStyles2(getStyles, bottomInset);
+export const ReturnToPrevious = ({ href, title }: ReturnToPreviousProps) => {
+  const styles = useStyles2(getStyles);
   const { chrome } = useGrafana();
 
   const handleOnClick = useCallback(() => {
@@ -40,7 +38,7 @@ export const ReturnToPrevious = ({ href, title, bottomInset = 0 }: ReturnToPrevi
     </div>
   );
 };
-const getStyles = (theme: GrafanaTheme2, bottomInset: number) => ({
+const getStyles = (theme: GrafanaTheme2) => ({
   returnToPrevious: css({
     label: 'return-to-previous',
     display: 'flex',
@@ -49,7 +47,7 @@ const getStyles = (theme: GrafanaTheme2, bottomInset: number) => ({
     transform: 'translateX(-50%)',
     zIndex: theme.zIndex.tooltip,
     position: 'fixed',
-    bottom: bottomInset > 0 ? `calc(${theme.spacing.x4} + ${bottomInset}px)` : theme.spacing.x4,
+    bottom: theme.spacing.x4,
     boxShadow: theme.flags.visualDesignRefresh ? theme.shadows.z2 : theme.shadows.z3,
   }),
 });

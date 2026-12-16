@@ -51,7 +51,7 @@ import {
 /** Long enough that the pointer crossing the button on its way elsewhere does not open the menu. */
 const MENU_OPEN_DELAY_MS = 300;
 
-/** Where the Assistant shows: docked on either side of the page or below it, or floating over it. */
+/** Where the Assistant shows: docked on either side of the page, or floating over it. */
 type AssistantLayout = ExtensionSidebarPlacement;
 
 /**
@@ -75,7 +75,7 @@ type ChoiceSource = Extract<ExtensionSidebarPlacementSource, 'chat_menu' | 'shor
  * while the Assistant already shows there, a shortcut hides it, and the next press shows it there again. The
  * browser's own ⌘1-9 switches tabs, so the shortcuts add ⌥.
  */
-const LAYOUT_SHORTCUT_DIGITS: Record<AssistantLayout, number> = { left: 1, right: 2, bottom: 3, floating: 4 };
+const LAYOUT_SHORTCUT_DIGITS: Record<AssistantLayout, number> = { left: 1, right: 2, floating: 4 };
 const POP_OUT_SHORTCUT_DIGIT = 5;
 /** The digit after ⌘⌥⇧ that arranges the window, in the menu's order. Fixed, so it means the same everywhere. */
 const PRESET_SHORTCUT_DIGITS: Record<ArrangePreset, number> = {
@@ -129,8 +129,8 @@ interface Props {
 
 /**
  * The top bar's Chat button. A click shows or hides the Assistant. While `grafana.extensionSidebarPlacements` and
- * floating's flag are on, hovering the button, or pressing Down arrow on it, opens a menu that moves the Assistant to the left,
- * right or bottom of the page, floats it, or, while the Assistant can, opens it in a new window, and presets that
+ * floating's flag are on, hovering the button, or pressing Down arrow on it, opens a menu that moves the Assistant to the left
+ * or right of the page, floats it, or, while the Assistant can, opens it in a new window, and presets that
  * arrange the nav and the Assistant together. Choosing a layout, or a preset that shows the Assistant, shows it if it
  * is hidden. A layout's shortcut, pressed while the Assistant already shows in that layout, hides it instead.
  */
@@ -351,11 +351,7 @@ export function AssistantChatButton({ assistantComponentId, isOpen, icon, classN
                       icon={option.icon}
                       role="menuitemradio"
                       ariaChecked={isLayoutShown && layout === option.value}
-                      className={cx(
-                        styles.item,
-                        option.iconTurned && styles.itemIconTurned,
-                        isLayoutShown && layout === option.value && styles.itemSelected
-                      )}
+                      className={cx(styles.item, isLayoutShown && layout === option.value && styles.itemSelected)}
                       component={getShortcutHint({ digit: LAYOUT_SHORTCUT_DIGITS[option.value], shift: false })}
                       onClick={() => moveTo(option.value, 'chat_menu')}
                     />
@@ -422,21 +418,12 @@ interface LayoutOption {
   value: AssistantLayout;
   label: string;
   icon: IconName;
-  /** Shows the icon turned a quarter clockwise. */
-  iconTurned?: boolean;
 }
 
 function getLayoutOptions(): LayoutOption[] {
   return [
     { value: 'left', label: t('navigation.assistant-toolbar-button.left', 'Left'), icon: 'web-section-alt' },
     { value: 'right', label: t('navigation.assistant-toolbar-button.right', 'Right'), icon: 'web-section' },
-    // Grafana has no icon with the panel at the bottom; the right one, turned, puts it there in the same glyph.
-    {
-      value: 'bottom',
-      label: t('navigation.assistant-toolbar-button.bottom', 'Bottom'),
-      icon: 'web-section',
-      iconTurned: true,
-    },
     {
       value: 'floating',
       label: t('navigation.assistant-toolbar-button.floating', 'Floating'),
@@ -547,12 +534,6 @@ const getStyles = (theme: GrafanaTheme2) => ({
     },
     '@media (forced-colors: active)': {
       outline: '1px solid Highlight',
-    },
-  }),
-  // The item's leading icon: `Menu.Item` lays it out first in its row.
-  itemIconTurned: css({
-    '& > div > svg:first-child': {
-      transform: 'rotate(90deg)',
     },
   }),
   itemEnd: css({

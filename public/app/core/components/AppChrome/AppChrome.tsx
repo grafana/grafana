@@ -3,7 +3,6 @@ import { useBooleanFlagValue } from '@openfeature/react-sdk';
 import classNames from 'clsx';
 import { Resizable } from 're-resizable';
 import { lazy, type PropsWithChildren, Suspense, useEffect } from 'react';
-import { useWindowSize } from 'react-use';
 
 import { type GrafanaTheme2, store } from '@grafana/data';
 import { Trans } from '@grafana/i18n';
@@ -26,19 +25,13 @@ import { AppChromeMenu } from './AppChromeMenu';
 import { type AppChromeService, DOCKED_LOCAL_STORAGE_KEY } from './AppChromeService';
 import { ExtensionSidebar } from './ExtensionSidebar/ExtensionSidebar';
 import { useExtensionSidebarContext } from './ExtensionSidebar/ExtensionSidebarProvider';
-import {
-  getMaxExtensionSidebarHeight,
-  MAX_EXTENSION_SIDEBAR_WIDTH,
-  MIN_EXTENSION_SIDEBAR_HEIGHT,
-  MIN_EXTENSION_SIDEBAR_WIDTH,
-} from './ExtensionSidebar/constants';
+import { MAX_EXTENSION_SIDEBAR_WIDTH, MIN_EXTENSION_SIDEBAR_WIDTH } from './ExtensionSidebar/constants';
 import { LazyFeatureControlFloating } from './FeatureControl/LazyFeatureControl';
 import { MegaMenu } from './MegaMenu/MegaMenu';
 import { MENU_WIDTH, SCOPES_PANEL_WIDTH } from './MegaMenu/menuWidth';
 import { useApplyMegaMenuWidth } from './MegaMenu/useApplyMegaMenuWidth';
 import { useNavFlagExposures } from './MegaMenu/useNavFlagExposures';
 import { useMegaMenuFocusHelper } from './MegaMenu/utils';
-import { PageAreaEndsAboveDockContext } from './PageAreaEnd';
 import { isPageCovered, PAGE_CANVAS_PANE_ID, PageCanvasFrame } from './PageCanvas/PageCanvasFrame';
 import { PageCanvasJoinContext } from './PageCanvas/PageCanvasJoin';
 import { usePageCanvas } from './PageCanvas/usePageCanvas';
@@ -66,8 +59,6 @@ export function AppChrome({ children }: Props) {
     isOpen: isExtensionSidebarOpen,
     extensionSidebarWidth,
     setExtensionSidebarWidth,
-    extensionSidebarHeight,
-    setExtensionSidebarHeight,
     floatingExtensionSidebarWidth,
     presentation: extensionSidebarPresentation,
     dockSide: extensionSidebarDockSide,
@@ -76,8 +67,6 @@ export function AppChrome({ children }: Props) {
   const isExtensionSidebarFloating = isExtensionSidebarOpen && extensionSidebarPresentation === 'floating';
   const isExtensionSidebarDockedLeft =
     isExtensionSidebarOpen && !isExtensionSidebarFloating && extensionSidebarDockSide === 'left';
-  const isExtensionSidebarDockedBottom =
-    isExtensionSidebarOpen && !isExtensionSidebarFloating && extensionSidebarDockSide === 'bottom';
   // Floating, the sidebar sits above drawers, so an open drawer must not hide it from keyboard and screen reader users.
   const floatingSidebarAttributes = isExtensionSidebarFloating ? { [DRAWER_INSIDE_ATTRIBUTE]: '' } : {};
   const state = chrome.useState();
@@ -117,13 +106,11 @@ export function AppChrome({ children }: Props) {
     extensionSidebarWidth,
     floatingExtensionSidebarWidth,
     navOffset,
-    extensionSidebarHeight,
     showSidePanel ? SIDE_PANEL_WIDTH : undefined,
     visualRefreshEnabled
   );
   const dragStyles = useStyles2(getDragStyles, 'middle');
   const isSmallScreen = !useMediaQueryMinWidth('sm');
-  const { height: windowHeight } = useWindowSize();
 
   useResponsiveDockedMegaMenu(chrome);
   useMegaMenuFocusHelper(state.megaMenuOpen, state.megaMenuDocked, state.megaMenuPeek);
@@ -148,25 +135,16 @@ export function AppChrome({ children }: Props) {
       isExtensionSidebarOpen &&
       !isSmallScreen &&
       !isExtensionSidebarFloating &&
-      !isExtensionSidebarDockedLeft &&
-      !isExtensionSidebarDockedBottom,
+      !isExtensionSidebarDockedLeft,
     // Docked on the left, the sidebar takes its width from the start of the page, after the nav.
     [contentSizeStyles.contentDockedLeft]: !state.chromeless && !isSmallScreen && isExtensionSidebarDockedLeft,
-    // Docked at the bottom, it takes its height from the page's bottom instead, so the page ends above it.
-    [contentSizeStyles.contentDockedBottom]: !state.chromeless && !isSmallScreen && isExtensionSidebarDockedBottom,
   });
 
-  // The page learns whether a canvas strip sits on it and whether the sidebar is docked below it, where the page keeps
-  // its card's bottom edge in view.
-  const pageEndsAboveDock = !state.chromeless && !isSmallScreen && isExtensionSidebarDockedBottom;
-  const pageChildren = (
-    <PageAreaEndsAboveDockContext.Provider value={pageEndsAboveDock}>
-      {pageCanvasEnabled ? (
-        <PageCanvasJoinContext.Provider value={pageCanvas !== null}>{children}</PageCanvasJoinContext.Provider>
-      ) : (
-        children
-      )}
-    </PageAreaEndsAboveDockContext.Provider>
+  // The page learns whether a canvas strip sits on it.
+  const pageChildren = pageCanvasEnabled ? (
+    <PageCanvasJoinContext.Provider value={pageCanvas !== null}>{children}</PageCanvasJoinContext.Provider>
+  ) : (
+    children
   );
 
   const renderPage = (covered: boolean) => (
@@ -297,60 +275,27 @@ export function AppChrome({ children }: Props) {
                 <ExtensionSidebar />
               </div>
             ) : (
-              // Docked on any edge and floating share this container so the extension never remounts: it stays
+              // Docked on either side and floating share this container so the extension never remounts: it stays
               // after the page in the DOM, so the tab order does not change either. Floating only restyles it and
-              // turns off resizing; docking on the left moves it next to the nav, resized from its right edge, and
-              // docking at the bottom moves it below the page, past the nav, resized from its top edge.
+              // turns off resizing; docking on the left moves it next to the nav, resized from its right edge.
               <Resizable
                 className={cx(styles.sidebarContainer, {
                   [styles.sidebarContainerDockedLeft]: isExtensionSidebarDockedLeft,
-                  [styles.sidebarContainerDockedBottom]: isExtensionSidebarDockedBottom,
-                  // One key: with no side panel the two classes are the same, and a second key would overwrite the first.
-                  [isExtensionSidebarDockedBottom
-                    ? contentSizeStyles.sidebarAfterNavAndPanel
-                    : contentSizeStyles.sidebarAfterNav]:
-                    isExtensionSidebarDockedLeft || isExtensionSidebarDockedBottom,
+                  [contentSizeStyles.sidebarAfterNav]: isExtensionSidebarDockedLeft,
                   [styles.sidebarContainerFloatingBar]: isExtensionSidebarFloating,
                   [contentSizeStyles.floatingWidth]: isExtensionSidebarFloating,
                   [styles.sidebarContainerHidden]: isExtensionSidebarFloatingHidden,
                 })}
-                // Docked at the bottom it spans the page; on a side, the page's full height.
-                size={
-                  isExtensionSidebarDockedBottom
-                    ? { width: 'auto', height: extensionSidebarHeight }
-                    : { width: extensionSidebarWidth, height: 'auto' }
-                }
+                size={{ width: extensionSidebarWidth, height: 'auto' }}
                 enable={
-                  isExtensionSidebarFloating
-                    ? false
-                    : isExtensionSidebarDockedLeft
-                      ? { right: true }
-                      : isExtensionSidebarDockedBottom
-                        ? { top: true }
-                        : { left: true }
+                  isExtensionSidebarFloating ? false : isExtensionSidebarDockedLeft ? { right: true } : { left: true }
                 }
-                onResize={(_evt, _direction, ref) => {
-                  const { width, height } = ref.getBoundingClientRect();
-                  if (isExtensionSidebarDockedBottom) {
-                    setExtensionSidebarHeight(height);
-                  } else {
-                    setExtensionSidebarWidth(width);
-                  }
-                }}
-                handleClasses={{
-                  left: dragStyles.dragHandleVertical,
-                  right: dragStyles.dragHandleVertical,
-                  top: dragStyles.dragHandleHorizontal,
-                }}
-                handleStyles={{ left: { left: -7 }, right: { right: -7 }, top: { top: -7 } }}
-                // Floating has its own, lower minimum; an inline min-width would override `floatingWidth`. Docked at
-                // the bottom, the width follows the page and only the height is bounded.
-                minWidth={
-                  isExtensionSidebarFloating || isExtensionSidebarDockedBottom ? undefined : MIN_EXTENSION_SIDEBAR_WIDTH
-                }
-                maxWidth={isExtensionSidebarDockedBottom ? undefined : MAX_EXTENSION_SIDEBAR_WIDTH}
-                minHeight={isExtensionSidebarDockedBottom ? MIN_EXTENSION_SIDEBAR_HEIGHT : undefined}
-                maxHeight={isExtensionSidebarDockedBottom ? getMaxExtensionSidebarHeight(windowHeight) : undefined}
+                onResize={(_evt, _direction, ref) => setExtensionSidebarWidth(ref.getBoundingClientRect().width)}
+                handleClasses={{ left: dragStyles.dragHandleVertical, right: dragStyles.dragHandleVertical }}
+                handleStyles={{ left: { left: -7 }, right: { right: -7 } }}
+                // Floating has its own, lower minimum; an inline min-width would override `floatingWidth`.
+                minWidth={isExtensionSidebarFloating ? undefined : MIN_EXTENSION_SIDEBAR_WIDTH}
+                maxWidth={MAX_EXTENSION_SIDEBAR_WIDTH}
                 {...floatingSidebarAttributes}
               >
                 <ExtensionSidebar />
@@ -370,12 +315,7 @@ export function AppChrome({ children }: Props) {
       {!state.chromeless && <LazyFeatureControlFloating />}
       {scopesMegaMenuEnabled && <AutoOpenMegaMenuForScopedContent chrome={chrome} />}
       {shouldShowReturnToPrevious && state.returnToPrevious && (
-        <ReturnToPrevious
-          href={state.returnToPrevious.href}
-          title={state.returnToPrevious.title}
-          // Docked at the bottom, the Assistant takes the window's bottom edge; the button stays above it.
-          bottomInset={pageEndsAboveDock ? extensionSidebarHeight : 0}
-        />
+        <ReturnToPrevious href={state.returnToPrevious.href} title={state.returnToPrevious.title} />
       )}
     </div>
   );
@@ -621,11 +561,6 @@ const getStyles = (theme: GrafanaTheme2, headerLevels: number, headerHeight: num
       top: headerLevels * headerHeight,
       right: 'auto',
     }),
-    // Below the page, up to the window's right edge; its `left` comes from `getContentSizeStyles`, its height inline.
-    sidebarContainerDockedBottom: css({
-      top: 'auto',
-      right: 0,
-    }),
     // A panel anchored to the bottom right: content-driven height, no chrome of its own.
     // Its width comes from `getContentSizeStyles`.
     sidebarContainerFloatingBar: css({
@@ -664,7 +599,6 @@ const getContentSizeStyles = (
   extensionSidebarWidth = 0,
   floatingExtensionSidebarWidth = 0,
   navOffset = '0px',
-  extensionSidebarHeight = 0,
   sidePanelWidth?: string,
   visualRefreshEnabled = false
 ) => {
@@ -689,17 +623,9 @@ const getContentSizeStyles = (
     sidebarAfterNav: css({
       left: navOffset,
     }),
-    // The side panel runs the page's full height, so a sidebar docked at the bottom starts after it, as the page does.
-    sidebarAfterNavAndPanel: css({
-      left: pageOffset,
-    }),
     // The side panel moves over for a sidebar docked on the left.
     sidePanelAfterSidebar: css({
       left: `calc(${navOffset} + ${extensionSidebarWidth}px${sidePanelWidth && visualRefreshEnabled ? ` + ${theme.spacing(0.5)}` : ''})`,
-    }),
-    // The page keeps its width and ends where the sidebar starts, rather than scrolling under it.
-    contentDockedBottom: css({
-      maxHeight: `calc(100% - ${extensionSidebarHeight}px) !important`,
     }),
     floatingWidth: css({
       // `Resizable` sets width inline.

@@ -8,7 +8,7 @@ import { type ExtensionSidebarDockSide } from './extensionSidebarLayout';
 /**
  * Put this attribute on an element inside the extension sidebar to make it the handle that moves it. Floating,
  * it moves the container (pointer drag, arrow keys, Home or double-click to reset); docked, dragging it onto the
- * page floats the sidebar there, and onto another edge of the page docks it there.
+ * page floats the sidebar there, and onto the page's other side docks it there.
  */
 export const FLOATING_DRAG_HANDLE_ATTRIBUTE = 'data-extension-floating-drag-handle';
 
@@ -24,8 +24,7 @@ const DRAG_THRESHOLD = 4;
 const SNAP_DISTANCE = 48;
 /**
  * A drag whose pointer reaches this close to the page content's left or right edge, or that keeps pushing this far
- * past where the box stopped at it, docks the sidebar on that side when let go. At the bottom edge, only the
- * pointer's closeness docks: pushing the box past where it stopped there collapses it.
+ * past where the box stopped at it, docks the sidebar on that side when let go.
  */
 const EDGE_ACTION_DISTANCE = 32;
 /** How far toward the page the docked sidebar's handle must be pulled before letting go floats it. */
@@ -67,11 +66,11 @@ interface Placement extends Offset {
 
 /**
  * What letting go would do, and where the sidebar would end up, in viewport coordinates: docked, collapsed at the
- * bottom edge, or, dragged from the docked sidebar, floating at the pointer or docked on another edge.
+ * bottom edge, or, dragged from the docked sidebar, floating at the pointer or docked on the other side.
  */
 export interface EdgeActionPreview {
   action: 'dock' | 'collapse' | 'float';
-  /** For `dock`: the edge of the page the sidebar docks on. */
+  /** For `dock`: the side of the page the sidebar docks on. */
   side?: ExtensionSidebarDockSide;
   top: number;
   left: number;
@@ -80,41 +79,27 @@ export interface EdgeActionPreview {
 }
 
 interface FloatingDragOptions {
-  /** The docked sidebar's width on a side, for the preview. */
+  /** The docked sidebar's width, for the preview. */
   dockWidth: number;
-  /** The docked sidebar's height at the bottom, for the preview. */
-  dockHeight: number;
   onDock: (side: ExtensionSidebarDockSide) => void;
   /** Whether pushing against the left edge docks there; while not, it only moves the box. */
   canDockLeft: () => boolean;
-  /** Whether taking the pointer to the bottom edge docks there; while not, it only moves or collapses the box. */
-  canDockBottom: () => boolean;
   /** Whether there is anything to collapse; while not, pushing against the bottom edge only moves the box. */
   canCollapse: () => boolean;
   onCollapse: () => void;
 }
 
 interface DockedDragOptions {
-  /** The edge the sidebar is docked on. */
+  /** The side the sidebar is docked on. */
   dockSide: ExtensionSidebarDockSide;
-  /** The docked sidebar's width on a side, for the preview of docking on a side. */
+  /** The docked sidebar's width, for the preview of docking on the other side. */
   dockWidth: number;
-  /** The docked sidebar's height at the bottom, for the preview of docking there. */
-  dockHeight: number;
   /** The floating container's width, for the float preview. */
   floatingWidth: number;
   onFloat: () => void;
   onDock: (side: ExtensionSidebarDockSide) => void;
   /** Whether taking the pointer to the left edge docks there; while not, the drag floats the sidebar there. */
   canDockLeft: () => boolean;
-  /** Whether taking the pointer to the bottom edge docks there; while not, the drag floats the sidebar there. */
-  canDockBottom: () => boolean;
-}
-
-/** How big the docked sidebar is: its width on a side, its height at the bottom. */
-interface DockSize {
-  width: number;
-  height: number;
 }
 
 /** The room the docked sidebar shares with the page, in viewport coordinates; `left` is past the docked nav. */
@@ -160,8 +145,7 @@ function reportMoved(method: 'drag' | 'reset', anchor: Anchor): void {
  * stays where it is let go, unless that is near an edge of the page content: then it glides to that edge,
  * inset as far as the default place is from the bottom. Pushing it against the right edge of the page docks
  * the sidebar instead, against the left edge (while `canDockLeft`) docks it there, and against the bottom edge
- * collapses it, unless the pointer itself reaches the bottom edge (while `canDockBottom`), which docks it at the
- * bottom: the returned preview shows the result while the drag keeps pushing, and letting go calls `onDock`
+ * collapses it: the returned preview shows the result while the drag keeps pushing, and letting go calls `onDock`
  * with the side or, after snapping to the bottom, `onCollapse`. The
  * arrow keys move it in steps without snapping, docking or collapsing. Left in the top half of the
  * page, it keeps its top edge and grows downward; in the bottom half, it keeps its bottom edge and grows
@@ -171,14 +155,14 @@ function reportMoved(method: 'drag' | 'reset', anchor: Anchor): void {
  */
 export function useFloatingDrag(
   element: HTMLElement | null,
-  { dockWidth, dockHeight, onDock, canDockLeft, canDockBottom, canCollapse, onCollapse }: FloatingDragOptions
+  { dockWidth, onDock, canDockLeft, canCollapse, onCollapse }: FloatingDragOptions
 ): EdgeActionPreview | null {
   const offsetRef = useRef<Offset>(ORIGIN);
   const chosenRef = useRef<Placement>(DEFAULT_PLACEMENT);
   const [preview, setPreview] = useState<EdgeActionPreview | null>(null);
   // The listeners are attached once per element, so they read the latest options through a ref.
-  const optionsRef = useRef({ dockWidth, dockHeight, onDock, canDockLeft, canDockBottom, canCollapse, onCollapse });
-  optionsRef.current = { dockWidth, dockHeight, onDock, canDockLeft, canDockBottom, canCollapse, onCollapse };
+  const optionsRef = useRef({ dockWidth, onDock, canDockLeft, canCollapse, onCollapse });
+  optionsRef.current = { dockWidth, onDock, canDockLeft, canCollapse, onCollapse };
 
   const apply = useCallback(
     (next: Offset) => {
@@ -315,19 +299,11 @@ export function useFloatingDrag(
       const requested = { x: drag.from.x + dx, y: drag.from.y + dy };
       apply(requested);
       const pushedPast = { x: requested.x - offsetRef.current.x, y: requested.y - offsetRef.current.y };
-      const { dockWidth: width, dockHeight: height, canDockLeft: dockableLeft } = optionsRef.current;
-      const { canDockBottom: dockableBottom, canCollapse: collapsible } = optionsRef.current;
-      const next = edgeActionPreviewAt(
-        element,
-        event,
-        pushedPast,
-        { width, height },
-        {
-          left: dockableLeft(),
-          bottom: dockableBottom(),
-          collapse: collapsible(),
-        }
-      );
+      const { dockWidth, canDockLeft: dockableLeft, canCollapse: collapsible } = optionsRef.current;
+      const next = edgeActionPreviewAt(element, event, pushedPast, dockWidth, {
+        left: dockableLeft(),
+        collapse: collapsible(),
+      });
       // The collapse preview follows the box along the bottom edge; a dock preview never moves.
       if (next?.action !== drag.action || next?.side !== drag.side || next?.action === 'collapse') {
         drag.action = next?.action;
@@ -429,24 +405,24 @@ export function useFloatingDrag(
 }
 
 /**
- * Floats the docked extension sidebar by its drag handle, or docks it on another edge of the page. The docked sidebar
- * stays put while the drag goes on; once the pointer is pulled a little toward the page from where it was grabbed
- * (left of it when docked on the right, right of it when docked on the left, above it when docked at the bottom), or
- * past the sidebar's edge that faces the page, the returned preview shows the floating container at the pointer, and
- * letting go then calls `onFloat`, after which the floating container mounts where the preview was, `floatingWidth`
- * wide. Once the pointer reaches another edge of the page content (left, right or bottom), as close as the floating
- * drag docks from, the preview shows the sidebar docked there instead, and letting go calls `onDock` with that edge.
- * The right edge always docks; the left one only while `canDockLeft`, and the bottom one only while `canDockBottom`.
- * Letting go short of either does nothing. The keyboard path is the extension's own layout control.
+ * Floats the docked extension sidebar by its drag handle, or docks it on the other side of the page. The docked
+ * sidebar stays put while the drag goes on; once the pointer is pulled a little toward the page from where it was
+ * grabbed (left of it when docked on the right, right of it when docked on the left), or past the sidebar's edge that
+ * faces the page, the returned preview shows the floating container at the pointer, and letting go then calls
+ * `onFloat`, after which the floating container mounts where the preview was, `floatingWidth` wide. Once the pointer
+ * reaches the other side of the page content, as close as the floating drag docks from, the preview shows the sidebar
+ * docked there instead, and letting go calls `onDock` with that side. The right edge always docks; the left one only
+ * while `canDockLeft`. Letting go short of either does nothing. The keyboard path is the extension's own layout
+ * control.
  */
 export function useDockedDrag(
   element: HTMLElement | null,
-  { dockSide, dockWidth, dockHeight, floatingWidth, onFloat, onDock, canDockLeft, canDockBottom }: DockedDragOptions
+  { dockSide, dockWidth, floatingWidth, onFloat, onDock, canDockLeft }: DockedDragOptions
 ): EdgeActionPreview | null {
   const [preview, setPreview] = useState<EdgeActionPreview | null>(null);
   // The listeners are attached once per element and side, so they read the latest options through a ref.
-  const optionsRef = useRef({ dockWidth, dockHeight, floatingWidth, onFloat, onDock, canDockLeft, canDockBottom });
-  optionsRef.current = { dockWidth, dockHeight, floatingWidth, onFloat, onDock, canDockLeft, canDockBottom };
+  const optionsRef = useRef({ dockWidth, floatingWidth, onFloat, onDock, canDockLeft });
+  optionsRef.current = { dockWidth, floatingWidth, onFloat, onDock, canDockLeft };
 
   useEffect(() => {
     if (!element) {
@@ -477,11 +453,10 @@ export function useDockedDrag(
       }
       drag.dragging = true;
       element.setAttribute('data-dragging', '');
-      const { dockWidth: width, dockHeight: height, floatingWidth: floatWidth } = optionsRef.current;
-      const { canDockLeft: dockableLeft, canDockBottom: dockableBottom } = optionsRef.current;
-      const otherSide = otherDockSideAt(event, dockSide, { left: dockableLeft(), bottom: dockableBottom() });
+      const { dockWidth: width, floatingWidth: floatWidth, canDockLeft: dockableLeft } = optionsRef.current;
+      const otherSide = otherDockSideAt(event, dockSide, { left: dockableLeft() });
       const next = otherSide
-        ? dockPreview(otherSide, { width, height }, areaWithSidebar(element))
+        ? dockPreview(otherSide, width, areaWithSidebar(element))
         : floatPreviewAt(element, event, drag, floatWidth, dockSide);
       // The float preview follows the pointer; a dock preview only changes with its edge.
       const sameDock = next?.action === 'dock' && drag.preview?.action === 'dock' && next.side === drag.preview.side;
@@ -553,7 +528,6 @@ function floatPreviewAt(
   const pulled = {
     left: pointer.clientX - start.x >= FLOAT_PULL_DISTANCE || pointer.clientX >= sidebarRight,
     right: start.x - pointer.clientX >= FLOAT_PULL_DISTANCE || pointer.clientX <= rect.left,
-    bottom: start.y - pointer.clientY >= FLOAT_PULL_DISTANCE || pointer.clientY <= rect.top,
   }[dockSide];
   if (!pulled) {
     return null;
@@ -576,27 +550,19 @@ function floatPreviewAt(
 }
 
 /**
- * The edge letting go would dock the docked sidebar on: another one than it is docked on, and allowed by `can`, once
- * the pointer is within `EDGE_ACTION_DISTANCE` of that edge of the page content or past it; the nearest, in a corner.
- * The right edge is always allowed. On the left, that edge is the content's, past the docked nav; on the right and at
- * the bottom, the page's.
+ * The side letting go would dock the docked sidebar on: the other one than it is docked on, while allowed by `can`,
+ * once the pointer is within `EDGE_ACTION_DISTANCE` of that edge of the page content or past it. The right edge is
+ * always allowed. On the left, that edge is the content's, past the docked nav; on the right, the page's.
  */
 function otherDockSideAt(
-  pointer: { clientX: number; clientY: number },
+  pointer: { clientX: number },
   dockSide: ExtensionSidebarDockSide,
-  can: { left: boolean; bottom: boolean }
+  can: { left: boolean }
 ): ExtensionSidebarDockSide | undefined {
-  const page = pageRect();
-  const distances: Record<ExtensionSidebarDockSide, number> = {
-    left: pointer.clientX - contentEdges().left,
-    right: page.right - pointer.clientX,
-    bottom: page.bottom - pointer.clientY,
-  };
-  const allowed: Record<ExtensionSidebarDockSide, boolean> = { left: can.left, right: true, bottom: can.bottom };
-  const reached = (['left', 'right', 'bottom'] as const).filter(
-    (side) => side !== dockSide && allowed[side] && distances[side] < EDGE_ACTION_DISTANCE
-  );
-  return reached.sort((a, b) => distances[a] - distances[b])[0];
+  if (dockSide === 'right') {
+    return can.left && pointer.clientX - contentEdges().left < EDGE_ACTION_DISTANCE ? 'left' : undefined;
+  }
+  return pageRect().right - pointer.clientX < EDGE_ACTION_DISTANCE ? 'right' : undefined;
 }
 
 /**
@@ -614,26 +580,12 @@ function areaWithSidebar(sidebar: HTMLElement): DockArea {
   };
 }
 
-/**
- * The sidebar docked on `side` of `area`: `size.width` wide on the left, past the docked nav, or on the right; or
- * `size.height` tall at the bottom, across the whole area.
- */
-function dockPreview(side: ExtensionSidebarDockSide, size: DockSize, area: DockArea): EdgeActionPreview {
+/** The sidebar docked on `side` of `area`, `dockWidth` wide: on the left, past the docked nav, or on the right. */
+function dockPreview(side: ExtensionSidebarDockSide, dockWidth: number, area: DockArea): EdgeActionPreview {
   const height = area.bottom - area.top;
-  const width = Math.min(size.width, area.right - area.left);
+  const width = Math.min(dockWidth, area.right - area.left);
   if (side === 'left') {
     return { action: 'dock', side, top: area.top, left: area.left, width, height };
-  }
-  if (side === 'bottom') {
-    const stripHeight = Math.min(size.height, height);
-    return {
-      action: 'dock',
-      side,
-      top: area.bottom - stripHeight,
-      left: area.left,
-      width: area.right - area.left,
-      height: stripHeight,
-    };
   }
   return { action: 'dock', side, top: area.top, left: area.right - width, width, height };
 }
@@ -651,21 +603,19 @@ function dropToPlacement(element: HTMLElement, drop: { left: number; top: number
 }
 
 /**
- * What letting go would do: dock when the drag pushes toward the page's right edge, its left edge while `can.left`,
- * or, while `can.bottom`, when the pointer reaches its bottom edge; collapse when it pushes toward the bottom edge
- * short of that (the harder push in a corner); or nothing. A drag pushes a side edge when the pointer is near it, or
- * when it keeps going after the box has stopped at it: a large box stops long before the pointer gets there. It
- * pushes the bottom edge to collapse only by keeping going, and to dock there only by taking the pointer to it,
- * further than a collapse needs: so a drag that goes all the way down docks rather than collapses. `pushedPast` is
- * how far the drag has gone beyond where the box stopped. The left edge is the content's, past the docked nav, where
- * the sidebar docks. The collapse preview lines up with the bottom of the box.
+ * What letting go would do: dock when the drag pushes toward the page's right edge, or its left edge while
+ * `can.left`; collapse when it pushes toward the bottom edge (the harder push in a corner); or nothing. A drag pushes
+ * a side edge when the pointer is near it, or when it keeps going after the box has stopped at it: a large box stops
+ * long before the pointer gets there. It pushes the bottom edge only by keeping going. `pushedPast` is how far the
+ * drag has gone beyond where the box stopped. The left edge is the content's, past the docked nav, where the sidebar
+ * docks. The collapse preview lines up with the bottom of the box.
  */
 function edgeActionPreviewAt(
   element: HTMLElement,
-  pointer: { clientX: number; clientY: number },
+  pointer: { clientX: number },
   pushedPast: Offset,
-  dockSize: DockSize,
-  can: { left: boolean; bottom: boolean; collapse: boolean }
+  dockWidth: number,
+  can: { left: boolean; collapse: boolean }
 ): EdgeActionPreview | null {
   const page = pageRect();
   const contentLeft = contentEdges().left;
@@ -673,16 +623,14 @@ function edgeActionPreviewAt(
     Math.max(EDGE_ACTION_DISTANCE - pointerToEdge, past - EDGE_ACTION_DISTANCE);
   const pushRight = push(page.right - pointer.clientX, pushedPast.x);
   const pushLeft = can.left ? push(pointer.clientX - contentLeft, -pushedPast.x) : -Infinity;
-  const pushBottom = can.bottom ? EDGE_ACTION_DISTANCE - (page.bottom - pointer.clientY) : -Infinity;
-  // With the pointer at the bottom edge, the drag docks there instead.
-  const pushDown = can.collapse && pushBottom <= 0 ? pushedPast.y - COLLAPSE_PUSH_DISTANCE : -Infinity;
-  const pushDock = Math.max(pushRight, pushLeft, pushBottom);
+  const pushDown = can.collapse ? pushedPast.y - COLLAPSE_PUSH_DISTANCE : -Infinity;
+  const pushDock = Math.max(pushRight, pushLeft);
   if (Math.max(pushDock, pushDown) <= 0) {
     return null;
   }
   if (pushDock >= pushDown) {
-    const side = pushBottom > Math.max(pushRight, pushLeft) ? 'bottom' : pushLeft > pushRight ? 'left' : 'right';
-    return dockPreview(side, dockSize, { left: contentLeft, top: page.top, right: page.right, bottom: page.bottom });
+    const side = pushLeft > pushRight ? 'left' : 'right';
+    return dockPreview(side, dockWidth, { left: contentLeft, top: page.top, right: page.right, bottom: page.bottom });
   }
   const rect = measureWithHandles(element);
   const bottom = rect.top + rect.height;

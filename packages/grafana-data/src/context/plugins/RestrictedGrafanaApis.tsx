@@ -117,12 +117,17 @@ export interface ExtensionSidebarAPI {
    */
   trackPopOut?(popIn: () => void): () => void;
   /**
-   * Where the extension's sidebar shows, or opens while it is closed: docked on the `left`, `right` or `bottom` edge
-   * of the page, or `floating` over it. The same placement core's top bar menu shows. Only an extension that can float
-   * moves; any other always docks on the right.
+   * Where the extension's sidebar shows, or opens while it is closed: docked on the `left` or `right` edge of the
+   * page, or `floating` over it. The same placement core's top bar menu shows. Only an extension that can float
+   * moves; any other always docks on the right. Never `bottom` any more: the type keeps it so code written against an
+   * earlier version still compiles.
    */
   getPlacement?(): 'left' | 'right' | 'bottom' | 'floating';
-  /** Moves the sidebar there, for every page, as core's top bar menu does. */
+  /**
+   * Moves the sidebar there, for every page, as core's top bar menu does.
+   *
+   * `bottom` is deprecated: core no longer docks the sidebar at the bottom, and docks it on the right instead.
+   */
   setPlacement?(placement: 'left' | 'right' | 'bottom' | 'floating'): void;
   /** Calls `listener` whenever the placement may have changed, from any control. Returns the unsubscribe. */
   subscribeToPlacement?(listener: () => void): () => void;

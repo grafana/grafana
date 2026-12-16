@@ -359,27 +359,20 @@ describe('extensionSidebarLayout', () => {
       expect(resolveExtensionSidebarDockSide('right', true, ASSISTANT)).toBe('right');
     });
 
-    it('remembers the bottom for every page, like the sides', () => {
-      setExtensionSidebarDockSide('bottom');
-      expect(store.get(DOCK_SIDE_KEY)).toBe('bottom');
+    it('docks on the right for a stored bottom, which core no longer docks at', () => {
+      setTestFlags({ [FLOATING_FLAG]: true, [PLACEMENTS_FLAG]: true });
+      store.set(PRESENTATION_KEY, 'docked');
+      store.set(DOCK_SIDE_KEY, 'bottom');
 
-      resetExtensionSidebarPresentationForTests({ keepStorage: true });
-
-      expect(getRequestedExtensionSidebarDockSide()).toBe('bottom');
-    });
-
-    it('applies the bottom only while the sidebar can float, and only to a plugin that supports floating', () => {
-      expect(resolveExtensionSidebarDockSide('bottom', true, ASSISTANT)).toBe('bottom');
-      expect(resolveExtensionSidebarDockSide('bottom', false, ASSISTANT)).toBe('right');
-      expect(resolveExtensionSidebarDockSide('bottom', true, 'grafana-pathfinder-app')).toBe('right');
-      expect(resolveExtensionSidebarDockSide('bottom', true, undefined)).toBe('right');
+      expect(getRequestedExtensionSidebarDockSide()).toBe('right');
+      expect(getExtensionSidebarPlacement(ASSISTANT)).toBe('right');
     });
   });
 
   describe('the placement', () => {
     afterEach(() => setTestFlags({}));
 
-    it.each(['left', 'right', 'bottom', 'floating'] as const)(
+    it.each(['left', 'right', 'floating'] as const)(
       'moves the sidebar %s in one call, which the Assistant then shows in',
       (placement) => {
         setTestFlags({ [FLOATING_FLAG]: true, [PLACEMENTS_FLAG]: true });
@@ -398,7 +391,7 @@ describe('extensionSidebarLayout', () => {
       setExtensionSidebarPlacement('left', 'shortcut');
       setExtensionSidebarPlacement('left', 'chat_menu');
       setExtensionSidebarPlacement('floating', 'drag');
-      setExtensionSidebarPlacement('bottom', 'plugin');
+      setExtensionSidebarPlacement('right', 'plugin');
 
       const placementChanges = jest
         .mocked(reportInteraction)
@@ -414,7 +407,7 @@ describe('extensionSidebarLayout', () => {
         ],
         [
           'grafana_extension_sidebar_placement_changed',
-          { placement: 'bottom', previous_placement: 'floating', source: 'plugin' },
+          { placement: 'right', previous_placement: 'floating', source: 'plugin' },
         ],
       ]);
     });
@@ -427,14 +420,14 @@ describe('extensionSidebarLayout', () => {
         seen.push(`${getRequestedExtensionSidebarPresentation()} ${getRequestedExtensionSidebarDockSide()}`)
       );
 
-      setExtensionSidebarPlacement('bottom', 'chat_menu');
+      setExtensionSidebarPlacement('left', 'chat_menu');
 
-      expect(seen).toEqual(['floating bottom', 'docked bottom']);
+      expect(seen).toEqual(['floating left', 'docked left']);
     });
 
     it('is the right, docked, for a plugin that cannot float or while the flag is off', () => {
       setTestFlags({ [FLOATING_FLAG]: true, [PLACEMENTS_FLAG]: true });
-      setExtensionSidebarPlacement('bottom', 'chat_menu');
+      setExtensionSidebarPlacement('left', 'chat_menu');
       expect(getExtensionSidebarPlacement('grafana-pathfinder-app')).toBe('right');
 
       setTestFlags({});

@@ -196,7 +196,7 @@ describe('AssistantChatButton', () => {
 
     const menu = await openMenuWithKeyboard(user, openButton());
 
-    expect(itemNames(menu, 'Move Assistant')).toEqual(['Left', 'Right', 'Bottom', 'Floating']);
+    expect(itemNames(menu, 'Move Assistant')).toEqual(['Left', 'Right', 'Floating']);
   });
 
   it('checks the layout the Assistant shows in, and none while it is closed', async () => {
@@ -204,12 +204,12 @@ describe('AssistantChatButton', () => {
     await user.click(openButton());
 
     const shownMenu = await openMenuWithKeyboard(user, closeButton());
-    expect(itemNames(shownMenu, 'Move Assistant')).toEqual(['Left', 'Right', 'Bottom', 'Floating (checked)']);
+    expect(itemNames(shownMenu, 'Move Assistant')).toEqual(['Left', 'Right', 'Floating (checked)']);
     await user.keyboard('{Escape}');
 
     await user.click(closeButton());
     const closedMenu = await openMenuWithKeyboard(user, openButton());
-    expect(itemNames(closedMenu, 'Move Assistant')).toEqual(['Left', 'Right', 'Bottom', 'Floating']);
+    expect(itemNames(closedMenu, 'Move Assistant')).toEqual(['Left', 'Right', 'Floating']);
   });
 
   it('says whether the menu shows with aria-expanded, and whether the Assistant does with aria-pressed', async () => {
@@ -291,17 +291,28 @@ describe('AssistantChatButton', () => {
     expect(await screen.findByRole('menu', { name: 'Grafana Assistant layout' })).toBeInTheDocument();
   });
 
-  it('draws the placements in one frame: Bottom is Right turned, Floating a panel inside it', async () => {
+  it('draws the placements in one frame: Floating is a panel inside it', async () => {
     const { user } = renderButtons();
     const menu = await openMenuWithKeyboard(user, openButton());
     const icon = (name: string) => within(menu).getByRole('menuitemradio', { name }).querySelector('svg');
 
     expect(icon('Left')).toHaveAttribute('data-testid', 'icon-web-section-alt');
     expect(icon('Right')).toHaveAttribute('data-testid', 'icon-web-section');
-    expect(icon('Bottom')).toHaveAttribute('data-testid', 'icon-web-section');
-    expect(getComputedStyle(icon('Bottom')!).transform).toBe('rotate(90deg)');
-    expect(getComputedStyle(icon('Right')!).transform).toBe('');
     expect(icon('Floating')).toHaveAttribute('data-testid', 'icon-gf-floating-panel');
+  });
+
+  it('checks Right for the Assistant stored at the bottom, which core no longer docks at', async () => {
+    const stored: Record<string, string> = {
+      'grafana.navigation.extensionSidebarPresentation': 'docked',
+      'grafana.navigation.extensionSidebarDockSide': 'bottom',
+    };
+    jest.mocked(store.get).mockImplementation((key: string) => stored[key]);
+    const { user } = renderButtons();
+    await user.click(openButton());
+
+    const menu = await openMenuWithKeyboard(user, closeButton());
+
+    expect(itemNames(menu, 'Move Assistant')).toEqual(['Left', 'Right (checked)', 'Floating']);
   });
 
   it('checks the placement the user stored over the floating default', async () => {
@@ -315,7 +326,7 @@ describe('AssistantChatButton', () => {
 
     const menu = await openMenuWithKeyboard(user, closeButton());
 
-    expect(itemNames(menu, 'Move Assistant')).toEqual(['Left (checked)', 'Right', 'Bottom', 'Floating']);
+    expect(itemNames(menu, 'Move Assistant')).toEqual(['Left (checked)', 'Right', 'Floating']);
   });
 
   it('opens the layout menu on hover without moving focus', async () => {
@@ -330,7 +341,6 @@ describe('AssistantChatButton', () => {
   it.each([
     ['Left', 'left'],
     ['Right', 'right'],
-    ['Bottom', 'bottom'],
   ] as const)('docks the Assistant on the %s, showing it if hidden', async (label, side) => {
     const { user } = renderButtons();
 
@@ -420,7 +430,7 @@ describe('AssistantChatButton', () => {
     expect(presets(menu)).toEqual(['Assistant and page', 'Page only (checked)']);
   });
 
-  it.each(['Left', 'Right', 'Bottom', 'Floating'] as const)(
+  it.each(['Left', 'Right', 'Floating'] as const)(
     'docks and opens the nav and shows the Assistant where it was moved, under one name: %s',
     async (layout) => {
       const presetName = 'Navigation, Assistant and page';
@@ -438,7 +448,7 @@ describe('AssistantChatButton', () => {
     }
   );
 
-  it.each(['Left', 'Right', 'Bottom', 'Floating'] as const)(
+  it.each(['Left', 'Right', 'Floating'] as const)(
     'closes the nav and shows the Assistant where it was moved, under one name: %s',
     async (layout) => {
       const presetName = 'Assistant and page';
@@ -493,7 +503,7 @@ describe('AssistantChatButton', () => {
       const { user } = renderButtons();
       const menu = await openMenuWithKeyboard(user, openButton());
       // The last of the ways to move the Assistant.
-      expect(itemNames(menu, 'Move Assistant')).toEqual(['Left', 'Right', 'Bottom', 'Floating', 'Pop out']);
+      expect(itemNames(menu, 'Move Assistant')).toEqual(['Left', 'Right', 'Floating', 'Pop out']);
       await user.keyboard('{Escape}');
 
       await chooseFromMenu(user, openButton(), 'Pop out');
@@ -508,7 +518,7 @@ describe('AssistantChatButton', () => {
       const stop = trackExtensionSidebarPopOut(popIn);
       const { user } = renderButtons();
       const menu = await openMenuWithKeyboard(user, openButton());
-      expect(itemNames(menu, 'Move Assistant')).toEqual(['Left', 'Right', 'Bottom', 'Floating', 'Pop out (checked)']);
+      expect(itemNames(menu, 'Move Assistant')).toEqual(['Left', 'Right', 'Floating', 'Pop out (checked)']);
       await user.keyboard('{Escape}');
 
       await chooseFromMenu(user, openButton(), 'Right');
@@ -612,11 +622,11 @@ describe('AssistantChatButton', () => {
       const { user } = renderButtons();
 
       await chooseFromMenu(user, openButton(), 'Left');
-      await user.keyboard('{Control>}{Alt>}3{/Alt}{/Control}');
+      await user.keyboard('{Control>}{Alt>}2{/Alt}{/Control}');
 
       expect(reported('grafana_extension_sidebar_placement_changed')).toEqual([
         { placement: 'left', previous_placement: 'floating', source: 'chat_menu' },
-        { placement: 'bottom', previous_placement: 'left', source: 'shortcut' },
+        { placement: 'right', previous_placement: 'left', source: 'shortcut' },
       ]);
     });
 
@@ -688,8 +698,10 @@ describe('AssistantChatButton', () => {
           shiftKey,
         });
 
-      // `fireEvent` returns false once a listener prevents the default. Nothing can open a new window here.
+      // `fireEvent` returns false once a listener prevents the default. Nothing can open a new window here, and 3
+      // docked the Assistant at the bottom, where core no longer docks it.
       expect(press(5, false)).toBe(true);
+      expect(press(3, false)).toBe(true);
       expect(press(4, true)).toBe(true);
       expect(press(2, false)).toBe(false);
     });

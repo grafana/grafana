@@ -75,8 +75,8 @@ export function canFloatExtensionSidebar(): boolean {
 }
 
 /**
- * Whether the user may dock the sidebar on the left or at the bottom, move it from the Chat button's menu, and pop
- * it up: `grafana.extensionSidebarPlacements`, on top of floating's flag, which the other edges need.
+ * Whether the user may dock the sidebar on the left, move it from the Chat button's menu, and pop it out:
+ * `grafana.extensionSidebarPlacements`, on top of floating's flag, which the left edge needs.
  */
 export function canPlaceExtensionSidebar(): boolean {
   return (
@@ -158,10 +158,10 @@ export function getRequestedExtensionSidebarPresentation(): ExtensionSidebarPres
 }
 
 /**
- * Which edge of the page content the docked sidebar sits on. `left` puts it between the nav and the page, and
- * `bottom` below the page, past the nav. Both need `canPlaceExtensionSidebar()`.
+ * Which edge of the page content the docked sidebar sits on. `left` puts it between the nav and the page, and needs
+ * `canPlaceExtensionSidebar()`.
  */
-export type ExtensionSidebarDockSide = 'left' | 'right' | 'bottom';
+export type ExtensionSidebarDockSide = 'left' | 'right';
 
 const DOCK_SIDE_LOCAL_STORAGE_KEY = 'grafana.navigation.extensionSidebarDockSide';
 
@@ -169,8 +169,8 @@ let requestedDockSide: ExtensionSidebarDockSide | undefined;
 
 function loadRequestedDockSide(): ExtensionSidebarDockSide {
   try {
-    const stored = store.get(DOCK_SIDE_LOCAL_STORAGE_KEY);
-    return stored === 'left' || stored === 'bottom' ? stored : 'right';
+    // Anything else, such as the `bottom` core no longer docks at, docks on the right.
+    return store.get(DOCK_SIDE_LOCAL_STORAGE_KEY) === 'left' ? 'left' : 'right';
   } catch {
     // Blocked storage throws on access; dock where the sidebar always docked.
     return 'right';
