@@ -625,7 +625,7 @@ export interface NotebookCommentsLoadedProperties extends EventProperty {
   canWrite: boolean;
 }
 
-export interface NotebookCommentComposeStartedProperties extends EventProperty {
+export interface NotebookCommentNewThreadStartedProperties extends EventProperty {
   /** Identifier and join key for this notebook. */
   notebookUid: string;
 }
@@ -644,8 +644,6 @@ export interface NotebookCommentReplyPostedProperties extends EventProperty {
   surface: NotebookCommentSurface;
   /** Characters in the reply. */
   length: number;
-  /** Replies the thread had before this one, so the first reply is 0. */
-  replyIndex: number;
 }
 
 export interface NotebookCommentEditedProperties extends EventProperty {

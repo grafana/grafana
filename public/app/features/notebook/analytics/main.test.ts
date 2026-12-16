@@ -442,7 +442,7 @@ describe('NotebookAnalytics comment events', () => {
         () => NotebookAnalytics.commentsLoaded('nb-1', 2, 1, 5, true),
         { openThreadCount: 2, resolvedThreadCount: 1, commentCount: 5, canWrite: true },
       ],
-      ['grafana_notebook_comment_compose_started', () => NotebookAnalytics.commentComposeStarted('nb-1'), {}],
+      ['grafana_notebook_comment_new_thread_started', () => NotebookAnalytics.commentNewThreadStarted('nb-1'), {}],
       [
         'grafana_notebook_comment_thread_created',
         () => NotebookAnalytics.commentThreadCreated('nb-1', 12),
@@ -450,8 +450,8 @@ describe('NotebookAnalytics comment events', () => {
       ],
       [
         'grafana_notebook_comment_reply_posted',
-        () => NotebookAnalytics.commentReplyPosted('nb-1', 'panel', 4, 0),
-        { surface: 'panel', length: 4, replyIndex: 0 },
+        () => NotebookAnalytics.commentReplyPosted('nb-1', 'panel', 4),
+        { surface: 'panel', length: 4 },
       ],
       [
         'grafana_notebook_comment_edited',

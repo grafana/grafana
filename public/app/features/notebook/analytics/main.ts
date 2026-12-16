@@ -22,7 +22,7 @@ import {
   type NotebookBlockInsertVia,
   type NotebookCellAddedFromAddToNotebookProperties,
   type NotebookCommentsLoadedProperties,
-  type NotebookCommentComposeStartedProperties,
+  type NotebookCommentNewThreadStartedProperties,
   type NotebookCommentThreadCreatedProperties,
   type NotebookCommentReplyPostedProperties,
   type NotebookCommentEditedProperties,
@@ -150,12 +150,12 @@ const createAutosaveRetriedEvent = createNotebookEvent<NotebookAutosaveRetriedPr
 const createIncidentActionCompletedEvent =
   createNotebookEvent<NotebookIncidentActionCompletedProperties>('incident_action_completed');
 
-/** Fired once per notebook view, when its comments first arrive. The denominator for every other comment event. */
+/** Fired once per notebook view that has comments, when they first arrive. Not for a notebook with none, nor for one whose first comment turns up later. */
 const createCommentsLoadedEvent = createNotebookEvent<NotebookCommentsLoadedProperties>('comments_loaded');
 
 /** Fired when the add-comment button opens the box for a first comment on a cell. Pairs with `comment_thread_created` for abandonment. */
-const createCommentComposeStartedEvent =
-  createNotebookEvent<NotebookCommentComposeStartedProperties>('comment_compose_started');
+const createCommentNewThreadStartedEvent =
+  createNotebookEvent<NotebookCommentNewThreadStartedProperties>('comment_new_thread_started');
 
 /** Fired once a first comment on a cell has been saved. */
 const createCommentThreadCreatedEvent =
@@ -383,16 +383,16 @@ export const NotebookAnalytics = {
     createCommentsLoadedEvent({ notebookUid, openThreadCount, resolvedThreadCount, commentCount, canWrite });
   },
 
-  commentComposeStarted(notebookUid: string): void {
-    createCommentComposeStartedEvent({ notebookUid });
+  commentNewThreadStarted(notebookUid: string): void {
+    createCommentNewThreadStartedEvent({ notebookUid });
   },
 
   commentThreadCreated(notebookUid: string, length: number): void {
     createCommentThreadCreatedEvent({ notebookUid, length });
   },
 
-  commentReplyPosted(notebookUid: string, surface: NotebookCommentSurface, length: number, replyIndex: number): void {
-    createCommentReplyPostedEvent({ notebookUid, surface, length, replyIndex });
+  commentReplyPosted(notebookUid: string, surface: NotebookCommentSurface, length: number): void {
+    createCommentReplyPostedEvent({ notebookUid, surface, length });
   },
 
   commentEdited(notebookUid: string, surface: NotebookCommentSurface, isRoot: boolean, length: number): void {
