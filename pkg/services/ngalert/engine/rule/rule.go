@@ -182,15 +182,25 @@ type Rule struct {
 	editor  EditorFlags
 }
 
-// Key is the rule's storage key. It has no kind: an alert rule and a recording rule may share it, so use Kind or
-// EvalUnit to tell them apart.
+// Key is the rule's storage key. It has no kind: an alert rule and a recording rule may share it, so use RuleKey,
+// Kind or EvalUnit to tell them apart.
 func (r *Rule) Key() models.AlertRuleKey { return r.key }
-func (r *Rule) OrgID() int64             { return r.key.OrgID }
-func (r *Rule) UID() string              { return r.key.UID }
-func (r *Rule) Version() int64           { return r.version }
-func (r *Rule) Title() string            { return r.title }
-func (r *Rule) FolderUID() string        { return r.folderUID }
-func (r *Rule) FolderTitle() string      { return r.folderTitle }
+
+// RuleKey is the rule's key with its kind, as rule state keys rules.
+func (r *Rule) RuleKey() models.RuleKey {
+	t := models.RuleTypeAlerting
+	if r.kind == KindRecording {
+		t = models.RuleTypeRecording
+	}
+	return models.RuleKey{OrgID: r.key.OrgID, Type: t, UID: r.key.UID}
+}
+
+func (r *Rule) OrgID() int64        { return r.key.OrgID }
+func (r *Rule) UID() string         { return r.key.UID }
+func (r *Rule) Version() int64      { return r.version }
+func (r *Rule) Title() string       { return r.title }
+func (r *Rule) FolderUID() string   { return r.folderUID }
+func (r *Rule) FolderTitle() string { return r.folderTitle }
 
 // LegacyID is the SQL row ID. It only breaks ordering ties and labels state history.
 func (r *Rule) LegacyID() int64 { return r.legacyID }

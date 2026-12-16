@@ -127,6 +127,12 @@ func TestEvalUnitSeparatesKindsSharingAUID(t *testing.T) {
 	assert.Equal(t, "1/recordingrule/test-uid", r.EvalUnit().String())
 }
 
+func TestRuleKeyMatchesModel(t *testing.T) {
+	for _, src := range []*models.AlertRule{testAlertRule(), testRecordingRule()} {
+		assert.Equal(t, src.GetRuleKey(), decodeSingle(t, src).RuleKey())
+	}
+}
+
 func TestDecodeEditorFlagsAndImported(t *testing.T) {
 	src := testAlertRule()
 	src.Metadata.EditorSettings = models.EditorSettings{SimplifiedQueryAndExpressionsSection: true, SimplifiedNotificationsSection: true}
