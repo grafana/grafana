@@ -19,7 +19,13 @@ import { type PanelRange } from '../panels/panelClient';
 import { ServiceCard } from '../services/ServiceCard';
 
 import { discoverLabels } from './discoverLabels';
-import { DISCOVER_LABEL_PARAM, DISCOVER_SIGNAL_PARAM, fallbackChoices, labelParam } from './fallbackParams';
+import {
+  alertsSource,
+  DISCOVER_LABEL_PARAM,
+  DISCOVER_SIGNAL_PARAM,
+  fallbackChoices,
+  labelParam,
+} from './fallbackParams';
 import { labelOptions } from './labelOptions';
 import { MAX_VALUES, type OtherSignalNote, resolveDatasourceUids, useFallbackServices } from './useFallbackServices';
 
@@ -103,7 +109,14 @@ export function FallbackServices({ range }: FallbackServicesProps) {
   const [search, setSearch] = useState('');
   const { signal, labels } = fallbackChoices(query);
   const names = signalLabels();
-  const state = useFallbackServices({ range, signal, labels, datasourceChoices, search });
+  const state = useFallbackServices({
+    range,
+    signal,
+    labels,
+    datasourceChoices,
+    search,
+    alertmanagerUid: alertsSource(query),
+  });
   const choicesKey = JSON.stringify(datasourceChoices);
   // The data source the signal reads: the one chosen, else the org default. None leaves the picker empty.
   const reading = useAsync(() => resolveDatasourceUids(JSON.parse(choicesKey)), [choicesKey]);

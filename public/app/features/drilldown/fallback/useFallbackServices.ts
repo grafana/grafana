@@ -9,10 +9,12 @@ import { type ServiceTargets } from '../telemetry/useSignalTargets';
 
 import { buildFallbackTargets } from './buildTargets';
 import { type DiscoveredServices, discoverServices } from './discoverServices';
+import { type FiringAlert, fetchFiringAlerts, topAlerts } from './firingAlerts';
 import { translateServiceLabel } from './labelMap';
+import { orderValues } from './orderServices';
 
-/** How many services are shown at once. A data source can hold thousands, and each shown service runs four queries. */
-export const SERVICES_SHOWN = 10;
+/** How many services are shown at once, as many as the Knowledge Graph's list. Each shown service runs four queries. */
+export const SERVICES_SHOWN = 3;
 /** The most values read from a data source. Prometheus stops at the same number. */
 export const MAX_VALUES = 10_000;
 
@@ -52,6 +54,8 @@ export interface UseFallbackServicesOptions {
   datasourceChoices: DataSourceChoices;
   /** Only the services whose value contains this text are listed, ignoring case. */
   search: string;
+  /** The Alertmanager whose firing alerts decide which services come first. */
+  alertmanagerUid: string;
 }
 
 async function defaultUidOfType(type: string): Promise<string | undefined> {
@@ -104,8 +108,9 @@ export async function discoverAll(
 /**
  * The services a data source holds under a label, as targets the service panels read. It lists the values of the
  * label in the chosen signal's data source, and reads the values of the other signals' labels so each shown service
- * is matched against what every data source holds for it. The first `SERVICES_SHOWN` values that contain the search
- * are shown.
+ * is matched against what every data source holds for it. The `SERVICES_SHOWN` values that contain the search are shown,
+ * the services the most urgent firing alerts name first. An Alertmanager that does not answer leaves the order as the
+ * data source lists it.
  */
 export function useFallbackServices({
   range,
@@ -113,15 +118,22 @@ export function useFallbackServices({
   labels,
   datasourceChoices,
   search,
+  alertmanagerUid,
 }: UseFallbackServicesOptions): FallbackServicesState {
   const choicesKey = JSON.stringify(datasourceChoices);
   const labelsKey = JSON.stringify(labels);
   const { startMs, endMs } = range;
 
-  const discovered = useAsync(
-    () => discoverAll(JSON.parse(choicesKey), JSON.parse(labelsKey), { startMs, endMs }),
-    [choicesKey, labelsKey, startMs, endMs]
-  );
+  // The alerts are read with the values, so the services are listed once, in their order, and do not move when the
+  // alerts arrive.
+  const discovered = useAsync(async () => {
+    const [discovery, firing] = await Promise.all([
+      discoverAll(JSON.parse(choicesKey), JSON.parse(labelsKey), { startMs, endMs }),
+      fetchFiringAlerts(alertmanagerUid).catch(() => undefined),
+    ]);
+    const urgent: FiringAlert[] = firing?.status === 'ok' ? topAlerts(firing.alerts, Infinity) : [];
+    return { ...discovery, urgent };
+  }, [choicesKey, labelsKey, startMs, endMs, alertmanagerUid]);
 
   return useMemo((): FallbackServicesState => {
     if (discovered.loading) {
@@ -130,7 +142,7 @@ export function useFallbackServices({
     if (discovered.error || discovered.value === undefined) {
       return { status: 'error', message: discovered.error?.message ?? '' };
     }
-    const { uids, answers } = discovered.value;
+    const { uids, answers, urgent } = discovered.value;
     const own = answers[signal];
     if (own === undefined) {
       return { status: 'ready', services: [], matching: 0, capped: false, notes: { [signal]: 'no-data-source' } };
@@ -139,11 +151,11 @@ export function useFallbackServices({
       return { status: 'error', message: own.message };
     }
 
-    const listed = own.values.slice(0, MAX_VALUES);
+    const used: Record<Signal, string> = JSON.parse(labelsKey);
+    const listed = orderValues(own.values.slice(0, MAX_VALUES), { signal, label: used[signal], alerts: urgent });
     const needle = search.trim().toLowerCase();
     const matching = needle === '' ? listed : listed.filter((value) => value.toLowerCase().includes(needle));
 
-    const used: Record<Signal, string> = JSON.parse(labelsKey);
     const valuesBySignal: Partial<Record<Signal, readonly string[]>> = {};
     const notes: Partial<Record<Signal, OtherSignalNote>> = {};
     for (const one of SIGNALS) {

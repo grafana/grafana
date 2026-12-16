@@ -105,7 +105,14 @@ describe('FallbackServices', () => {
       labels: { metrics: 'job', logs: 'service_name', traces: 'resource.service.name', profiles: 'service_name' },
       datasourceChoices: {},
       search: '',
+      alertmanagerUid: 'grafana',
     });
+  });
+
+  it('orders the services by the alerts of the Alertmanager the URL names', async () => {
+    await renderServices(ready(), '?var-alerts-source=am-uid');
+
+    expect(hookMock).toHaveBeenCalledWith(expect.objectContaining({ alertmanagerUid: 'am-uid' }));
   });
 
   it('reads the signal, the labels and the data source from the URL', async () => {

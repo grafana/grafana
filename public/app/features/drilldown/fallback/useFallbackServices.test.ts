@@ -6,6 +6,7 @@ import { getDataSourceInstanceList, getDefaultDataSourceInstanceListItem } from 
 import { type Signal } from '../datasources/dataSources';
 
 import { type DiscoveredServices, discoverServices } from './discoverServices';
+import { type FiringAlert, fetchFiringAlerts } from './firingAlerts';
 import { MAX_VALUES, resolveDatasourceUids, SERVICES_SHOWN, useFallbackServices } from './useFallbackServices';
 
 jest.mock('@grafana/runtime', () => ({
@@ -14,8 +15,10 @@ jest.mock('@grafana/runtime', () => ({
   getDefaultDataSourceInstanceListItem: jest.fn(),
 }));
 jest.mock('./discoverServices', () => ({ discoverServices: jest.fn() }));
+jest.mock('./firingAlerts', () => ({ ...jest.requireActual('./firingAlerts'), fetchFiringAlerts: jest.fn() }));
 
 const discoverMock = jest.mocked(discoverServices);
+const alertsMock = jest.mocked(fetchFiringAlerts);
 const listMock = jest.mocked(getDataSourceInstanceList);
 const defaultItemMock = jest.mocked(getDefaultDataSourceInstanceListItem);
 
@@ -56,12 +59,14 @@ function render(overrides: Partial<Parameters<typeof useFallbackServices>[0]> = 
       labels: { ...labels },
       datasourceChoices: {},
       search: '',
+      alertmanagerUid: 'grafana',
       ...overrides,
     })
   );
 }
 
 beforeEach(() => {
+  alertsMock.mockReset().mockResolvedValue({ status: 'ok', alerts: [] });
   discoverMock.mockReset();
   listMock.mockReset();
   // Each test starts on a stack where every type has an org default. Tests of a type without one say so.
@@ -185,7 +190,7 @@ describe('useFallbackServices', () => {
     expect(result.current.matching).toBe(2);
   });
 
-  it('shows at most ten services and counts all that match', async () => {
+  it('shows at most three services and counts all that match', async () => {
     answers({ 'prom-1': ok(...Array.from({ length: 25 }, (_, n) => `ns/service-${String(n).padStart(2, '0')}`)) });
 
     const { result } = render();
@@ -259,12 +264,27 @@ describe('useFallbackServices', () => {
     answers({ 'prom-1': ok('shop/banking') });
 
     const { rerender } = renderHook((props) => useFallbackServices(props), {
-      initialProps: { range, signal: 'metrics' as Signal, labels: { ...labels }, datasourceChoices: {}, search: '' },
+      initialProps: {
+        range,
+        signal: 'metrics' as Signal,
+        labels: { ...labels },
+        datasourceChoices: {},
+        search: '',
+        alertmanagerUid: 'grafana',
+      },
     });
     await waitFor(() => expect(discoverMock).toHaveBeenCalledTimes(4));
 
-    rerender({ range, signal: 'metrics', labels: { ...labels }, datasourceChoices: {}, search: 'bank' });
+    rerender({
+      range,
+      signal: 'metrics',
+      labels: { ...labels },
+      datasourceChoices: {},
+      search: 'bank',
+      alertmanagerUid: 'grafana',
+    });
     expect(discoverMock).toHaveBeenCalledTimes(4);
+    expect(alertsMock).toHaveBeenCalledTimes(1);
 
     rerender({
       range,
@@ -272,7 +292,62 @@ describe('useFallbackServices', () => {
       labels: { ...labels, metrics: 'service' },
       datasourceChoices: {},
       search: 'bank',
+      alertmanagerUid: 'grafana',
     });
     await waitFor(() => expect(discoverMock).toHaveBeenCalledTimes(8));
+  });
+
+  describe('order', () => {
+    const alert = (service: string, severity: string, namespace?: string): FiringAlert => ({
+      fingerprint: `${service}-${severity}`,
+      alertname: 'HighErrors',
+      severity,
+      service,
+      namespace,
+      startsAt: '2026-12-15T10:00:00Z',
+    });
+
+    async function shown(overrides: Partial<Parameters<typeof useFallbackServices>[0]> = {}) {
+      const { result } = render(overrides);
+      await waitFor(() => expect(result.current.status).toBe('ready'));
+      if (result.current.status !== 'ready') {
+        throw new Error('not ready');
+      }
+      return result.current.services.map((service) => service.value);
+    }
+
+    beforeEach(() => {
+      answers({
+        'prom-1': ok('__internal__', '<aggregated>', 'shop/auth', 'shop/banking', 'shop/cart', 'shop/search'),
+      });
+    });
+
+    it('lists the services the most urgent alerts name first, then the rest, then the placeholder values', async () => {
+      alertsMock.mockResolvedValue({
+        status: 'ok',
+        alerts: [alert('search', 'info', 'shop'), alert('cart', 'critical', 'shop')],
+      });
+
+      await expect(shown()).resolves.toEqual(['shop/cart', 'shop/search', 'shop/auth']);
+      await expect(shown({ search: '_' })).resolves.toEqual(['__internal__']);
+    });
+
+    it('keeps the order of the data source when there are no alerts, with the placeholder values last', async () => {
+      await expect(shown()).resolves.toEqual(['shop/auth', 'shop/banking', 'shop/cart']);
+    });
+
+    it('keeps the order of the data source when the Alertmanager fails or does not answer', async () => {
+      alertsMock.mockResolvedValue({ status: 'error', message: 'down' });
+      await expect(shown()).resolves.toEqual(['shop/auth', 'shop/banking', 'shop/cart']);
+
+      alertsMock.mockRejectedValue(new Error('aborted'));
+      await expect(shown()).resolves.toEqual(['shop/auth', 'shop/banking', 'shop/cart']);
+    });
+
+    it('reads the alerts of the Alertmanager it is given', async () => {
+      await shown({ alertmanagerUid: 'am-uid' });
+
+      expect(alertsMock).toHaveBeenCalledWith('am-uid');
+    });
   });
 });
