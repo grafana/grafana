@@ -1,19 +1,13 @@
 /**
- * Requests to enter Composer from Grafana itself: over the Assistant's own edit it opened in Editing, and from the
- * notebook mode switch.
+ * Requests for Assistant to enter Composer. Grafana cannot start a session itself.
+ * Assistant registers which documents it can enter. A request goes to the first listener that supports that document.
+ * A request nobody supports is never sent.
  *
- * Core cannot start a session itself: the Assistant plugin owns the chat and the presentation. Its listeners
- * say which document types they enter Composer on, and Grafana offers Composer only for those: a request
- * goes straight to the first listener that supports its resource, and a request nobody supports is never
- * made.
+ * Before Assistant has registered on this page, Grafana assumes dashboards when the composer API exists.
+ * A dashboard request waits up to `PENDING_REQUEST_TTL_MS` while the sidebar opens.
+ * The first listener that supports dashboards gets it once. Otherwise it is dropped.
  *
- * Until Assistant first registers in this page lifetime (a fresh load with its sidebar closed: it registers
- * only once one of its roots has mounted), Grafana assumes dashboards when Assistant can have the `composer`
- * API at all, and holds a dashboard request for up to `PENDING_REQUEST_TTL_MS` while the sidebar it opens
- * loads. The first listener to register gets it, once, if it supports dashboards; otherwise it is released.
- *
- * Process-wide on purpose: there is one plugin registration per page, and the API object it
- * backs is a module singleton too.
+ * There is one registration per page, same as the API object.
  */
 
 import { config } from '@grafana/runtime';

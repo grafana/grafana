@@ -53,13 +53,14 @@ interface ComposerEnterOptions {
    */
   presentation?: 'floating' | 'none';
   /**
-   * Starts the session with no tool selected, and lets `setTool(null)` clear it later. With no tool the
-   * dashboard is in the mode it would be in without Composer, Viewing or Editing with every manual edit surface,
-   * and only the pins and the tools bar are Composer's. Selecting a tool puts the dashboard in Composer over that
-   * mode; clearing it takes the dashboard out again. Such a session outlives the dashboard's mode changes:
-   * leaving Composer any other way (a manual edit entry point, Discard) only clears the tool. Only `exit`,
-   * navigation, flag-off and, with 'floating', closing the sidebar end it. Dashboards only, on a core with
-   * `optionalToolSessions`. Omitted, the session starts with Select, and leaving Composer by any path ends it.
+   * Opens with no tool selected. `setTool(null)` clears it later.
+   * The dashboard stays in Viewing or Editing, with its usual edits and shortcuts.
+   * Only the pins and the tools bar belong to Composer.
+   * Selecting a tool enters Composer. Clearing the tool leaves it.
+   * Discard, or opening an editor, only clears the tool. The session stays open.
+   * The session ends on exit, navigation, the flag turning off, or closing a floating sidebar.
+   * Dashboards only.
+   * Without this option the session starts on Select, and leaving Composer ends it.
    */
   optionalTool?: boolean;
 }
@@ -68,7 +69,7 @@ export type ComposerEnterCheck = { ok: true } | { ok: false; reason: 'no_documen
 
 export interface ComposerAPI {
   readonly version: 1;
-  /** This core takes `optionalTool` in `enter`. Absent on older cores. */
+  /** Dashboard sessions can open with no tool. */
   readonly optionalToolSessions: true;
   /**
    * Whether Composer can start on `target`, or on the mounted dashboard when it is omitted. 'no_document'
@@ -303,16 +304,17 @@ export interface ComposerSessionAPI<Spec = ComposerDashboardSpec> {
   /** The tools this session offers, in display order. */
   readonly tools: readonly ComposerTool[];
   /**
-   * The tool picks use. 'select' at entry. Null while a session entered with `optionalTool` has none selected:
-   * the dashboard works as it does without Composer, and `pickElement` resolves null at once.
+   * The tool in use. 'select' when the session opens.
+   * Null when a session opened with `optionalTool` has no tool selected.
+   * The dashboard then works as usual, and `pickElement` returns null right away.
    */
   readonly tool: ComposerTool | null;
   /**
-   * Changes the tool. A pending pick stays pending and continues with the new tool. Null, on a session entered
-   * with `optionalTool`, clears the tool and cancels a pending pick; on any other session it is ignored. On such
-   * a session, a tool that would put the dashboard in Composer when it cannot enter now (a panel editor or
-   * settings is open) is refused, and the tool stays as it was. Core clears the tool itself when the dashboard
-   * leaves Composer some other way.
+   * Switches the tool. A pick that is already waiting continues with the new tool.
+   * Null clears the tool and cancels that pick, but only on a session opened with `optionalTool`.
+   * Other sessions ignore null.
+   * A tool is refused when Composer cannot be entered, such as while the panel editor or settings are open. The current tool stays.
+   * Core also clears the tool when the dashboard leaves Composer some other way.
    */
   setTool(tool: ComposerTool | null): void;
   /** Fires when the tool changes, with null when it is cleared. Returns an unsubscribe. */
@@ -407,10 +409,10 @@ export interface ComposerSessionAPI<Spec = ComposerDashboardSpec> {
   readSpec(): Promise<{ spec: Spec; revision: number }>;
   applySpec(spec: Spec, opts: ComposerApplyOptions): Promise<ApplyOutcome<Spec>>;
   /**
-   * Whether the dashboard is in Editing, where Composer writes. Over Viewing, an `applySpec` first switches
-   * the dashboard to Editing, as an Assistant edit from Viewing starts Agent editing. With no tool selected, the
-   * user may edit by hand meanwhile, and a write prepared before such an edit is refused as 'stale'. False
-   * while a panel editor or settings is open, and once the session has ended.
+   * True in Editing, where Composer can write.
+   * From Viewing, `applySpec` switches to Editing first, the same way an Assistant edit from Viewing starts editing.
+   * With no tool selected, the user can edit by hand. A write prepared before that edit is refused as stale.
+   * False while the panel editor or settings are open, and after the session has ended.
    */
   readonly canWrite: boolean;
   /** Fires when `canWrite` changes (Viewing and Editing switched). Returns an unsubscribe. */
