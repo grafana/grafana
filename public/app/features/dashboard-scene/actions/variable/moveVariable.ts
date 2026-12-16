@@ -6,6 +6,7 @@ import {
   type SceneVariable,
   SceneVariableSet,
   sceneUtils,
+  isRepeatCloneOrChildOf,
 } from '@grafana/scenes';
 
 import { RowItem } from '../../scene/layout-rows/RowItem';
@@ -36,6 +37,8 @@ export function resolveVariableMoveTarget(target: VariableMoveTarget): VariableM
 
 export function isMovableVariable(variable: SceneVariable): boolean {
   return (
+    // Repeat clones are rebuilt from their source on every edit, so changes made through them are lost.
+    !isRepeatCloneOrChildOf(variable) &&
     isVariableEditable(variable) &&
     !(variable instanceof LocalValueVariable) &&
     !sceneUtils.isAdHocVariable(variable) &&

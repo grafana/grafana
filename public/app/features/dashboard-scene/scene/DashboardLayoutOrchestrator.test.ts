@@ -573,6 +573,21 @@ describe('dragging a variable onto the canvas', () => {
     expect(dashboard.state.sidebar.state.undoStack).toHaveLength(0);
   });
 
+  it.each([
+    ['Escape', () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))],
+    ['pointercancel', () => document.body.dispatchEvent(new MouseEvent('pointercancel'))],
+  ])('cancels the drag on %s', async (_, cancel) => {
+    const { env, dashboard, orchestrator } = setupVariableDrag();
+
+    orchestrator.startDraggingVariable(env);
+    cancel();
+    expect(orchestrator.isDragging()).toBe(false);
+
+    pointUnder([SECTION_DROP_TARGET_KEY_ATTR, 'row-1']);
+    await release();
+    expect(env.parent).toBe(dashboard.state.$variables);
+  });
+
   it('cancels the move when dropped back on the sidebar', async () => {
     const { env, dashboard, orchestrator } = setupVariableDrag();
 

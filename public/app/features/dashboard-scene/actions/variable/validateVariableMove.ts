@@ -4,6 +4,7 @@ import {
   type SceneVariable,
   SceneVariableSet,
   VizPanel,
+  getClosest,
   sceneGraph,
   sceneUtils,
 } from '@grafana/scenes';
@@ -44,6 +45,17 @@ export function validateVariableMove(variable: SceneVariable, rawTarget: Variabl
       error: t(
         'dashboard-scene.move-variable.name-conflict',
         'A variable named {{name}} already exists in {{target}}.',
+        { name, target: targetLabel, interpolation: { escapeValue: false } }
+      ),
+      warnings,
+    };
+  }
+
+  if (isSectionOwner(target) && target.state.repeatByVariable === name) {
+    return {
+      error: t(
+        'dashboard-scene.move-variable.repeat-by-self',
+        '{{target}} repeats by ${{name}}, so ${{name}} cannot be moved into it.',
         { name, target: targetLabel, interpolation: { escapeValue: false } }
       ),
       warnings,
@@ -197,14 +209,7 @@ function describeDependent(obj: SceneObject): string {
 }
 
 function findClosestPanel(obj: SceneObject): VizPanel | undefined {
-  let current: SceneObject | undefined = obj;
-  while (current) {
-    if (current instanceof VizPanel) {
-      return current;
-    }
-    current = current.parent;
-  }
-  return undefined;
+  return getClosest(obj, (o) => (o instanceof VizPanel ? o : undefined));
 }
 
 function findUnresolvedDependencies(variable: SceneVariable, target: SceneObject): string[] {
@@ -214,27 +219,21 @@ function findUnresolvedDependencies(variable: SceneVariable, target: SceneObject
     if (dep === variable.state.name || dep.startsWith('__')) {
       continue;
     }
-    const found = lookupVariableFrom(target, dep);
-    if (!found) {
+    // Names that aren't variables anywhere are data source macros such as $timeFilter, not dependencies.
+    if (!sceneGraph.lookupVariable(dep, target) && isVariableNameInDashboard(target, dep)) {
       unresolved.push(dep);
     }
   }
   return unresolved;
 }
 
-function lookupVariableFrom(start: SceneObject, name: string): SceneVariable | undefined {
-  let current: SceneObject | undefined = start;
-  while (current) {
-    const set = current.state.$variables;
-    if (set instanceof SceneVariableSet) {
-      const found = set.getByName(name);
-      if (found) {
-        return found;
-      }
-    }
-    current = current.parent;
-  }
-  return undefined;
+function isVariableNameInDashboard(obj: SceneObject, name: string): boolean {
+  const dashboard = getDashboardSceneFor(obj);
+  const hasName = (o: SceneObject) => {
+    const set = o.state.$variables;
+    return set instanceof SceneVariableSet && set.getByName(name) !== undefined;
+  };
+  return hasName(dashboard) || sceneGraph.findAllObjects(dashboard, hasName).length > 0;
 }
 
 function hasSameNameAbove(variable: SceneVariable, target: SceneObject): boolean {

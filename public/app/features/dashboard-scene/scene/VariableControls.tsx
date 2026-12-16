@@ -30,7 +30,7 @@ import { DashboardScene } from './DashboardScene';
 import { VariableDescriptionTooltip } from './VariableDescriptionTooltip';
 import { EditActionsPopover } from './edit-actions-popover/EditActionsPopover';
 import { VariableEditActions } from './edit-actions-popover/VariableEditActions';
-import { useVariableDragToMove } from './useVariableDragToMove';
+import { useVariableDragToMove, VARIABLE_DRAG_HANDLE_CLASS } from './useVariableDragToMove';
 
 // The editor modal only renders after an explicit edit action, so keep the large
 // variable editors tree out of the initial dashboard bundle.
@@ -196,7 +196,7 @@ export function VariableValueSelectWrapper({ variable, inMenu, isEditing, isEdit
               layout={'vertical'}
               className={cx(
                 isSelectable && styles.labelSelectable,
-                isDraggableLabel && styles.labelDraggable,
+                isDraggableLabel && cx(styles.labelDraggable, VARIABLE_DRAG_HANDLE_CLASS),
                 styles.switchLabel
               )}
             />
@@ -230,7 +230,10 @@ export function VariableValueSelectWrapper({ variable, inMenu, isEditing, isEdit
             <VariableLabel
               variable={variable}
               layout={'vertical'}
-              className={cx(isSelectable && styles.labelSelectable, isDraggableLabel && styles.labelDraggable)}
+              className={cx(
+                isSelectable && styles.labelSelectable,
+                isDraggableLabel && cx(styles.labelDraggable, VARIABLE_DRAG_HANDLE_CLASS)
+              )}
             />
             <variable.Component model={variable} />
           </div>
@@ -263,7 +266,7 @@ export function VariableValueSelectWrapper({ variable, inMenu, isEditing, isEdit
             variable={variable}
             className={cx(
               isSelectable && styles.labelSelectable,
-              isDraggableLabel && styles.labelDraggable,
+              isDraggableLabel && cx(styles.labelDraggable, VARIABLE_DRAG_HANDLE_CLASS),
               styles.label
             )}
           />

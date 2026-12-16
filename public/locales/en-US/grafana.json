@@ -8186,6 +8186,7 @@
       "items-and-more": "{{listed}} and {{remaining}} more",
       "lost-references": "Moving ${{name}} to {{target}} breaks references outside it in: {{items}}.",
       "name-conflict": "A variable named {{name}} already exists in {{target}}.",
+      "repeat-by-self": "{{target}} repeats by ${{name}}, so ${{name}} cannot be moved into it.",
       "shadowed-by-section": "A section inside {{target}} has its own {{name}} variable, which will keep overriding the moved one there.",
       "shadows-ancestor": "A variable named {{name}} already exists above {{target}}. The moved variable will override it there.",
       "unresolved-dependencies": "${{name}} depends on {{deps}}, which is not available in {{target}}.",

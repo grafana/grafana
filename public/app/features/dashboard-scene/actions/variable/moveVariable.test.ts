@@ -13,7 +13,7 @@ import { TabItem } from '../../scene/layout-tabs/TabItem';
 import { TabsLayoutManager } from '../../scene/layout-tabs/TabsLayoutManager';
 import { activateFullSceneTree } from '../../utils/test-utils';
 
-import { insertVariableAt, moveVariable, reorderVariable } from './moveVariable';
+import { insertVariableAt, isMovableVariable, moveVariable, reorderVariable } from './moveVariable';
 import { requestVariableMove } from './requestVariableMove';
 import { validateVariableMove } from './validateVariableMove';
 
@@ -144,6 +144,19 @@ describe('moveVariable', () => {
     expect(env.parent).toBe(dashboard.state.$variables);
   });
 
+  it('does not move variables shown in a repeat clone, because the clone is rebuilt from its source', () => {
+    const cloneVar = new CustomVariable({ name: 'env', query: 'a' });
+    const clone = new RowItem({
+      title: 'Clone',
+      repeatSourceKey: 'source-row',
+      $variables: new SceneVariableSet({ variables: [cloneVar] }),
+      layout: AutoGridLayoutManager.createEmpty(),
+    });
+
+    expect(isMovableVariable(cloneVar)).toBe(false);
+    expect(clone.state.$variables?.state.variables).toEqual([cloneVar]);
+  });
+
   describe('reorderVariable', () => {
     it('moves a variable within its own set as one undoable edit', () => {
       const a = new CustomVariable({ name: 'a', query: 'a' });
@@ -244,6 +257,23 @@ describe('moveVariable', () => {
       expect(validateVariableMove(env, rowA).warnings[0]).toBe(
         'Moving $env to Row A breaks references outside it in: panel "p0 $env", panel "p1 $env", panel "p2 $env", panel "p3 $env", panel "p4 $env" and 2 more.'
       );
+    });
+
+    it('blocks moving a variable into the section that repeats by it', () => {
+      const server = new CustomVariable({ name: 'server', query: 'a,b' });
+      const { rowA } = setup({ dashboardVars: [server] });
+      rowA.setState({ repeatByVariable: 'server' });
+
+      expect(validateVariableMove(server, rowA).error).toBe(
+        'Row A repeats by $server, so $server cannot be moved into it.'
+      );
+    });
+
+    it('does not report data source macros as missing dependencies', () => {
+      const host = new CustomVariable({ name: 'host', query: '$timeFilter' });
+      const { rowA } = setup({ dashboardVars: [host] });
+
+      expect(validateVariableMove(host, rowA).warnings).toEqual([]);
     });
 
     it('has no warnings when only panels inside the target use the variable', () => {

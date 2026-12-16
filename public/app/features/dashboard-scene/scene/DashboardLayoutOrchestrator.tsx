@@ -27,6 +27,7 @@ import { isSectionOwner, resolveVariableMoveTarget, type VariableDropPosition } 
 import { requestVariableMove } from '../actions/variable/requestVariableMove';
 import { getVariableMoveTargetLabel } from '../actions/variable/validateVariableMove';
 import { ObjectsReorderedOnCanvasEvent, DashboardStateChangedEvent } from '../sidebar/events';
+import { dashboardSceneGraph } from '../utils/dashboardSceneGraph';
 import { DashboardInteractions } from '../utils/interactions';
 import { getDefaultVizPanel, getLayoutForObject } from '../utils/utils';
 
@@ -229,8 +230,9 @@ export class DashboardLayoutOrchestrator extends SceneObjectBase<DashboardLayout
   }
 
   /**
-   * Starts dragging a variable from the edit pane onto the canvas. Dropping on a row or tab moves the variable
-   * into that section; dropping elsewhere on the dashboard moves it to the dashboard level.
+   * Starts dragging a variable (from its control's label). Dropping on another variable control inserts it next to
+   * that control, reordering within the same scope; dropping on a row or tab moves it into that section, and
+   * dropping elsewhere on the dashboard moves it to the dashboard level.
    */
   public startDraggingVariable(variable: SceneVariable): void {
     this._finalizeVariableDrag();
@@ -242,11 +244,20 @@ export class DashboardLayoutOrchestrator extends SceneObjectBase<DashboardLayout
     this._dragOffsetY = -16;
     document.body.addEventListener('pointermove', this._onVariableDragPointerMove, true);
     document.body.addEventListener('pointerup', this._onVariableDragPointerUp, true);
+    document.body.addEventListener('pointercancel', this.cancelVariableDrag, true);
+    document.addEventListener('keydown', this._onVariableDragKeyDown, true);
   }
 
-  public cancelVariableDrag(): void {
+  public cancelVariableDrag = (): void => {
     this._finalizeVariableDrag();
-  }
+  };
+
+  private _onVariableDragKeyDown = (evt: KeyboardEvent): void => {
+    if (evt.key === 'Escape') {
+      evt.stopPropagation();
+      this.cancelVariableDrag();
+    }
+  };
 
   private _onVariableDragPointerMove = (evt: PointerEvent): void => {
     const drag = this._variableDrag;
@@ -303,7 +314,7 @@ export class DashboardLayoutOrchestrator extends SceneObjectBase<DashboardLayout
     this._finalizeVariableDrag();
 
     if (drop) {
-      // Let the edit pane list finish its own drag end before the variable leaves it.
+      // Defer so the drop doesn't re-render the controls while the pointerup is still being dispatched.
       requestAnimationFrame(() => requestVariableMove(variable, drop.target, drop.position));
     }
   };
@@ -331,6 +342,8 @@ export class DashboardLayoutOrchestrator extends SceneObjectBase<DashboardLayout
   private _finalizeVariableDrag(): void {
     document.body.removeEventListener('pointermove', this._onVariableDragPointerMove, true);
     document.body.removeEventListener('pointerup', this._onVariableDragPointerUp, true);
+    document.body.removeEventListener('pointercancel', this.cancelVariableDrag, true);
+    document.removeEventListener('keydown', this._onVariableDragKeyDown, true);
     if (!this._variableDrag) {
       return;
     }
@@ -414,7 +427,7 @@ export class DashboardLayoutOrchestrator extends SceneObjectBase<DashboardLayout
           continue;
         }
         const obj = sceneGraph.findObject(dashboard, (o) => o.state.key === key);
-        const owner = obj ? this._findSectionOwner(obj) : undefined;
+        const owner = dashboardSceneGraph.findSectionOwner(obj ?? undefined);
         if (owner) {
           return resolveVariableMoveTarget(owner);
         }
@@ -422,17 +435,6 @@ export class DashboardLayoutOrchestrator extends SceneObjectBase<DashboardLayout
     }
 
     return dashboard;
-  }
-
-  private _findSectionOwner(obj: SceneObject): SceneObject | undefined {
-    let current: SceneObject | undefined = obj;
-    while (current) {
-      if (isSectionOwner(current)) {
-        return current;
-      }
-      current = current.parent;
-    }
-    return undefined;
   }
 
   private _stopDraggingSync(evt: PointerEvent) {

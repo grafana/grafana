@@ -9,6 +9,9 @@ import { isFullDashboardEditing } from './types/dashboard';
 
 const DRAG_THRESHOLD_PX = 5;
 
+/** Class marking a variable's own label as its drag handle. Picker internals (options, switches) also use labels. */
+export const VARIABLE_DRAG_HANDLE_CLASS = 'dashboard-variable-drag-handle';
+
 /**
  * Lets a variable control be dragged by its label onto a row, tab or the dashboard to move the variable there.
  * Small pointer movements stay clicks, so selecting the variable and focusing its picker keep working.
@@ -20,7 +23,11 @@ export function useVariableDragToMove(variable: SceneVariable) {
 
   return useCallback(
     (evt: ReactPointerEvent) => {
-      if (evt.button !== 0 || !(evt.target instanceof Element) || !evt.target.closest('label')) {
+      if (
+        evt.button !== 0 ||
+        !(evt.target instanceof Element) ||
+        !evt.target.closest(`.${VARIABLE_DRAG_HANDLE_CLASS}`)
+      ) {
         return;
       }
       if (!isMovableVariable(variable) || !isFullDashboardEditing(getDashboardSceneFor(variable).state)) {
@@ -41,6 +48,8 @@ export function useVariableDragToMove(variable: SceneVariable) {
       const cleanup = () => {
         document.body.removeEventListener('pointermove', onMove, true);
         document.body.removeEventListener('pointerup', cleanup, true);
+        // Touch and pen presses end in pointercancel when the browser takes over to scroll.
+        document.body.removeEventListener('pointercancel', cleanup, true);
         cleanupRef.current = null;
       };
 
@@ -48,6 +57,7 @@ export function useVariableDragToMove(variable: SceneVariable) {
       cleanupRef.current = cleanup;
       document.body.addEventListener('pointermove', onMove, true);
       document.body.addEventListener('pointerup', cleanup, true);
+      document.body.addEventListener('pointercancel', cleanup, true);
     },
     [variable]
   );

@@ -6,14 +6,16 @@ import { activateFullSceneTree } from '../utils/test-utils';
 
 import { DashboardScene } from './DashboardScene';
 import { AutoGridLayoutManager } from './layout-auto-grid/AutoGridLayoutManager';
-import { useVariableDragToMove } from './useVariableDragToMove';
+import { useVariableDragToMove, VARIABLE_DRAG_HANDLE_CLASS } from './useVariableDragToMove';
 
 function Control({ variable }: { variable: SceneVariable }) {
   const onPointerDown = useVariableDragToMove(variable);
   return (
     <div onPointerDown={onPointerDown}>
-      <label>{variable.state.name}</label>
+      <label className={VARIABLE_DRAG_HANDLE_CLASS}>{variable.state.name}</label>
       <input aria-label="picker" />
+      {/* Picker internals such as multi-select options and switches render their own labels. */}
+      <label>option</label>
     </div>
   );
 }
@@ -56,6 +58,25 @@ describe('useVariableDragToMove', () => {
 
     pointerDown(getByText('env'));
     document.body.dispatchEvent(new MouseEvent('pointerup'));
+    moveTo(30);
+    expect(startDraggingVariable).not.toHaveBeenCalled();
+    deactivate();
+  });
+
+  it('ignores drags that start on a label inside the picker', () => {
+    const { startDraggingVariable, getByText, deactivate } = setup();
+
+    pointerDown(getByText('option'));
+    moveTo(30);
+    expect(startDraggingVariable).not.toHaveBeenCalled();
+    deactivate();
+  });
+
+  it('stops tracking the press when the browser cancels it', () => {
+    const { startDraggingVariable, getByText, deactivate } = setup();
+
+    pointerDown(getByText('env'));
+    document.body.dispatchEvent(new MouseEvent('pointercancel'));
     moveTo(30);
     expect(startDraggingVariable).not.toHaveBeenCalled();
     deactivate();

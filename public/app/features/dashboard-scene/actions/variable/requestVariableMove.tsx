@@ -1,9 +1,9 @@
 import { AppEvents } from '@grafana/data';
-import { t } from '@grafana/i18n';
 import { type SceneVariable } from '@grafana/scenes';
 import { appEvents } from 'app/core/app_events';
-import { ShowConfirmModalEvent } from 'app/types/events';
+import { ShowModalReactEvent } from 'app/types/events';
 
+import { MoveVariableConfirmModal } from './MoveVariableConfirmModal';
 import {
   isMovableVariable,
   moveVariable,
@@ -47,17 +47,14 @@ export function requestVariableMove(
   }
 
   appEvents.publish(
-    new ShowConfirmModalEvent({
-      title: t('dashboard-scene.move-variable.confirm-title', 'Move variable'),
-      text: t('dashboard-scene.move-variable.confirm-text', 'Move ${{name}} to {{target}}?', {
+    new ShowModalReactEvent({
+      component: MoveVariableConfirmModal,
+      props: {
         name: variable.state.name,
         target: getVariableMoveTargetLabel(target),
-        interpolation: { escapeValue: false },
-      }),
-      text2: warnings.join('\n'),
-      yesText: t('dashboard-scene.move-variable.confirm-yes', 'Move'),
-      yesButtonVariant: 'primary',
-      onConfirm: () => moveVariable({ variable, target, position }),
+        warnings,
+        onConfirm: () => moveVariable({ variable, target, position }),
+      },
     })
   );
 }
