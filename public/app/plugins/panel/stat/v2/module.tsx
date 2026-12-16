@@ -4,7 +4,7 @@ import { BigValueColorMode, BigValueGraphMode, BigValueTextMode, PercentChangeCo
 import { commonOptionsBuilder } from '@grafana/ui';
 
 import { statPanelChangedHandler } from '../StatMigrations';
-import { addStandardDataReduceOptions, addOrientationOption } from '../common';
+import { addStandardDataReduceOptions } from '../common';
 import { defaultOptions } from '../panelcfg.gen';
 import { statPresetsSupplier } from '../presets';
 import { getStatQuickEdits } from '../quickEdits';
@@ -25,7 +25,6 @@ export const plugin = new PanelPlugin<StatV2Options>(StatPanel)
     const mainCategory = [t('stat.category-stat-styles', 'Stat styles')];
 
     addStandardDataReduceOptions(builder);
-    addOrientationOption(builder, mainCategory);
     commonOptionsBuilder.addTextSizeOptions(builder, { withTitle: true, withValue: true, withPercentChange: true });
 
     builder

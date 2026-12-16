@@ -9,6 +9,7 @@ import {
   getFieldDisplayValues,
   type NumericRange,
   type PanelProps,
+  VizOrientation,
 } from '@grafana/data';
 import { findNumericFieldMinMax } from '@grafana/data/internal';
 import { BigValueGraphMode } from '@grafana/schema';
@@ -22,6 +23,7 @@ import { getComparisonContent, resolveComparison } from './comparison/comparison
 import { getComparisonColor, getComparisonLabels } from './comparison/comparisonLabels';
 import { getComparisonInput } from './comparison/getComparisonInput';
 import { StatLayout } from './layout/StatLayout';
+import { getSeriesLayout } from './layout/seriesLayout';
 import { resolveLayout, resolveSize } from './layout/typeSpec';
 import { type StatV2Options } from './types';
 
@@ -44,7 +46,7 @@ export const StatPanel = memo(
         valueProps: VizRepeaterRenderValueProps<FieldDisplay, DisplayValueAlignmentFactors>,
         menuProps: DataLinksContextMenuApi
       ): JSX.Element => {
-        const { value, width, height } = valueProps;
+        const { value, width, height, index, count, columns } = valueProps;
         const { openMenu, targetClassName } = menuProps;
         const size = resolveSize(options.size);
         const comparison = resolveComparison(options, size);
@@ -54,11 +56,15 @@ export const StatPanel = memo(
           : theme.colors.text.primary;
         const input = comparison.form === 'off' ? undefined : getComparisonInput(value, theme, timeZone, timeRange);
 
+        const series = getSeriesLayout(size, resolveLayout(size, options.layout), count);
+
         return (
           <StatLayout
             value={value.display}
             size={size}
-            format={resolveLayout(size, options.layout)}
+            format={series.format}
+            chartPlacement={series.chartPlacement}
+            divider={{ left: index % columns > 0, top: index >= columns }}
             width={width}
             height={height}
             onClick={openMenu}
@@ -120,6 +126,19 @@ export const StatPanel = memo(
       [renderComponent]
     );
 
+    const getLayout = useCallback(
+      (count: number) => {
+        const size = resolveSize(options.size);
+        const { orientation, minWidth, minHeight, wrap } = getSeriesLayout(
+          size,
+          resolveLayout(size, options.layout),
+          count
+        );
+        return { orientation, minVizWidth: minWidth, minVizHeight: minHeight, wrap };
+      },
+      [options.size, options.layout]
+    );
+
     const getValues = useCallback((): FieldDisplay[] => {
       let globalRange: NumericRange | undefined = undefined;
 
@@ -163,10 +182,10 @@ export const StatPanel = memo(
         width={width}
         height={height}
         source={data}
-        itemSpacing={3}
+        itemSpacing={0}
         renderCounter={renderCounter}
-        autoGrid={true}
-        orientation={options.orientation}
+        getLayout={getLayout}
+        orientation={VizOrientation.Vertical}
       />
     );
   }
