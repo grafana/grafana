@@ -7,6 +7,11 @@ interface PercentageBarProps {
   percent: number;
 }
 
+// Values under 1% keep a decimal, otherwise they would all read as 0% or 1%
+function formatPercent(percent: number) {
+  return percent >= 1 || percent === 0 ? Math.round(percent) : Math.max(0.1, Math.round(percent * 10) / 10);
+}
+
 export const PercentageBar = ({ percent }: PercentageBarProps) => {
   const styles = useStyles2(getStyles);
 
@@ -16,7 +21,7 @@ export const PercentageBar = ({ percent }: PercentageBarProps) => {
         <div className={styles.fill} style={{ width: `${Math.min(100, Math.max(0, percent))}%` }} />
       </div>
       <Text color="secondary" tabular variant="bodySmall">
-        {percent}%
+        {formatPercent(percent)}%
       </Text>
     </div>
   );
