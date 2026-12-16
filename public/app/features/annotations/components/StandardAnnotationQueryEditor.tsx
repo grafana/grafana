@@ -222,9 +222,10 @@ export default memo(function StandardAnnotationQueryEditor({
     try {
       // Use new async updateAnnotationFromSavedQuery that returns properly prepared annotation
       const preparedAnnotation = await updateAnnotationFromSavedQuery(annotation, replacedQuery);
-      // Resolve the ref so a template variable such as ${ds} matches the data source it points to
+      // A template variable such as ${ds} keeps the variable as its uid, and the data source it points to in rawRef
+      const replacedSettings = await getDataSourceInstanceSettings(preparedAnnotation.datasource);
       const replacedDatasourceUid =
-        (await getDataSourceInstanceSettings(preparedAnnotation.datasource))?.uid ?? preparedAnnotation.datasource?.uid;
+        replacedSettings?.rawRef?.uid ?? replacedSettings?.uid ?? preparedAnnotation.datasource?.uid;
       const switchesDatasource = replacedDatasourceUid !== datasource.uid;
       // updateAnnotationFromSavedQuery already prepared the annotation, so the datasource change must not prepare it again
       skipNextVerificationRef.current = switchesDatasource;

@@ -67,10 +67,13 @@ jest.mock('./AnnotationResultMapper', () => ({
 
 jest.mock('@grafana/runtime', () => ({
   ...jest.requireActual('@grafana/runtime'),
-  // Resolves the ${ds} template variable to the data source it points to
-  getDataSourceInstanceSettings: jest.fn(async (ref?: DataSourceRef | null) =>
-    ref ? { uid: ref.uid === '${ds}' ? 'postgres-uid' : ref.uid } : undefined
-  ),
+  // Like the real lookup, a template variable keeps the variable as its uid and points to the data source in rawRef
+  getDataSourceInstanceSettings: jest.fn(async (ref?: DataSourceRef | null) => {
+    if (!ref) {
+      return undefined;
+    }
+    return ref.uid === '${ds}' ? { uid: '${ds}', rawRef: { uid: 'postgres-uid' } } : { uid: ref.uid };
+  }),
 }));
 
 describe('StandardAnnotationQueryEditor', () => {
