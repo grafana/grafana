@@ -3,13 +3,14 @@ import { of } from 'rxjs';
 
 import { type AnnotationQuery, type DataSourceApi, type DataSourceInstanceSettings } from '@grafana/data';
 import { type PromQuery } from '@grafana/prometheus';
-import { type DataQuery } from '@grafana/schema';
+import { type DataQuery, type DataSourceRef } from '@grafana/schema';
 import { getDashboardSrv } from 'app/features/dashboard/services/DashboardSrv';
 
 import { executeAnnotationQuery } from '../executeAnnotationQuery';
 import { updateAnnotationFromSavedQuery, getDataQueryFromAnnotationForSavedQueries } from '../utils/savedQueryUtils';
 
 import { AnnotationQueryEditorActionsWrapper } from './AnnotationQueryEditorActionsWrapper';
+import { AnnotationFieldMapper } from './AnnotationResultMapper';
 import StandardAnnotationQueryEditor, { type Props as EditorProps } from './StandardAnnotationQueryEditor';
 
 const setup = (customProps: Partial<EditorProps>) => {
@@ -58,6 +59,18 @@ jest.mock('../standardAnnotationSupport', () => ({
 
 jest.mock('./AnnotationQueryEditorActionsWrapper', () => ({
   AnnotationQueryEditorActionsWrapper: jest.fn(({ children }) => children),
+}));
+
+jest.mock('./AnnotationResultMapper', () => ({
+  AnnotationFieldMapper: jest.fn(() => null),
+}));
+
+jest.mock('@grafana/runtime', () => ({
+  ...jest.requireActual('@grafana/runtime'),
+  // Resolves the ${ds} template variable to the data source it points to
+  getDataSourceInstanceSettings: jest.fn(async (ref?: DataSourceRef | null) =>
+    ref ? { uid: ref.uid === '${ds}' ? 'postgres-uid' : ref.uid } : undefined
+  ),
 }));
 
 describe('StandardAnnotationQueryEditor', () => {
@@ -668,6 +681,48 @@ describe('StandardAnnotationQueryEditor', () => {
 
       expect(executeAnnotationQueryMock).toHaveBeenCalledTimes(1);
       expect(executeAnnotationQueryMock.mock.calls[0][2]).toEqual(expect.objectContaining({ target: newTarget }));
+    });
+
+    it('runs the query with the new mappings when a mapping changes', async () => {
+      render(renderEditor(annotation));
+      await act(async () => {});
+      executeAnnotationQueryMock.mockClear();
+
+      const mapperCalls = (AnnotationFieldMapper as unknown as jest.Mock).mock.calls;
+      const { change } = mapperCalls[mapperCalls.length - 1][0];
+      const mappings = { text: { value: 'message' } };
+
+      await act(async () => {
+        change(mappings);
+      });
+
+      expect(executeAnnotationQueryMock).toHaveBeenCalledTimes(1);
+      expect(executeAnnotationQueryMock.mock.calls[0][2]).toEqual(expect.objectContaining({ mappings }));
+    });
+
+    it.each([
+      ['the same data source', { uid: 'postgres-uid', type: 'grafana-postgresql-datasource' }],
+      ['a template variable that points to the same data source', { uid: '${ds}' }],
+    ])('runs the replaced query when it uses %s', async (_, replacedDatasource) => {
+      const replacedAnnotation = {
+        ...annotation,
+        datasource: replacedDatasource,
+        target: { refId: 'A', rawSql: 'SELECT 2' },
+      } as unknown as AnnotationQuery;
+      (updateAnnotationFromSavedQuery as jest.Mock).mockResolvedValue(replacedAnnotation);
+
+      render(renderEditor(annotation));
+      await act(async () => {});
+      executeAnnotationQueryMock.mockClear();
+
+      const wrapperCalls = (AnnotationQueryEditorActionsWrapper as jest.Mock).mock.calls;
+      const { onQueryReplace } = wrapperCalls[wrapperCalls.length - 1][0];
+      await act(async () => {
+        await onQueryReplace({ refId: 'A', datasource: replacedDatasource });
+      });
+
+      expect(executeAnnotationQueryMock).toHaveBeenCalledTimes(1);
+      expect(executeAnnotationQueryMock.mock.calls[0][2]).toEqual(replacedAnnotation);
     });
   });
 });

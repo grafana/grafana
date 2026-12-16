@@ -11,6 +11,7 @@ import {
 } from '@grafana/data';
 import { selectors } from '@grafana/e2e-selectors';
 import { Trans, t } from '@grafana/i18n';
+import { getDataSourceInstanceSettings } from '@grafana/runtime';
 import { type DataQuery } from '@grafana/schema';
 import { Alert, type AlertVariant, Button, Space, Spinner } from '@grafana/ui';
 import { getDashboardSrv } from 'app/features/dashboard/services/DashboardSrv';
@@ -221,7 +222,10 @@ export default memo(function StandardAnnotationQueryEditor({
     try {
       // Use new async updateAnnotationFromSavedQuery that returns properly prepared annotation
       const preparedAnnotation = await updateAnnotationFromSavedQuery(annotation, replacedQuery);
-      const switchesDatasource = preparedAnnotation.datasource?.uid !== datasource.uid;
+      // Resolve the ref so a template variable such as ${ds} matches the data source it points to
+      const replacedDatasourceUid =
+        (await getDataSourceInstanceSettings(preparedAnnotation.datasource))?.uid ?? preparedAnnotation.datasource?.uid;
+      const switchesDatasource = replacedDatasourceUid !== datasource.uid;
       // updateAnnotationFromSavedQuery already prepared the annotation, so the datasource change must not prepare it again
       skipNextVerificationRef.current = switchesDatasource;
       updateAnnotation(preparedAnnotation);
