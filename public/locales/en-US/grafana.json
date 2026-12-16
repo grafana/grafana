@@ -12956,8 +12956,9 @@
       "reset": "Reset",
       "search-placeholder": "Search field names and values",
       "show-all-values": "Show all {{total}} values",
-      "show-fewer-values": "Show fewer values",
+      "show-fewer-values": "Show top {{total}} only",
       "show-values": "Show values",
+      "values-shown": "Showing {{shown}} of {{total}} values",
       "view-all": "All {{total}}",
       "view-displayed": "Displayed {{total}}"
     },
