@@ -464,10 +464,12 @@ func (s *Storage) ensureParentFolderWritable(ctx context.Context, obj, previous 
 // obj for deletion, or would miss what lands there. A folder being deleted cannot move either.
 //
 // Folders other than parent are read as the service identity, so folders the caller cannot see still
-// count. A folder that is gone or a chain that loops ends the walk and allows the write; any other
-// read failure returns a retryable error, as the tree could not be checked. A dual-write copy of a create or
-// update legacy storage already accepted is not checked: legacy is the source of truth then, and rejecting the copy
-// would leave the two stores apart.
+// count. How a walk that stops early ends is up to folders.ClassifyTerminatingWalkError. A dual-write
+// copy of a create or update legacy storage already accepted is not checked: legacy is the source of
+// truth then, and rejecting the copy would leave the two stores apart.
+//
+// The check is not atomic with the write: one that passes just before a delete starts still lands, and
+// the cascade finds it when it lists the folder again.
 func (s *Storage) checkFolderTreesNotTerminating(ctx context.Context, obj, parent, previous utils.GrafanaMetaAccessor) error {
 	if grafanarest.IsMirroredUpdate(ctx) || grafanarest.IsMirroredCreate(ctx) {
 		return nil
@@ -519,27 +521,23 @@ func (s *Storage) checkFolderTreesNotTerminating(ctx context.Context, obj, paren
 	// backend failure on the other.
 	var walkErrs []error
 	if parent != nil {
-		terminating, _, err := folders.FindTerminating(ctx, parent, read)
+		terminating, err := folders.FindTerminating(ctx, parent, read)
 		if terminating != "" {
 			return reject(parent.GetName(), terminating)
 		}
 		walkErrs = append(walkErrs, err)
 	}
 	if leavesFolder {
-		old, err := read(ctx, previous.GetFolder())
-		if err == nil {
-			var terminating string
-			terminating, _, err = folders.FindTerminating(ctx, old, read)
-			if terminating != "" {
-				return reject(old.GetName(), terminating)
-			}
+		terminating, err := folders.FindTerminatingFrom(ctx, previous.GetFolder(), read)
+		if terminating != "" {
+			return reject(previous.GetFolder(), terminating)
 		}
 		walkErrs = append(walkErrs, err)
 	}
 
 	span.SetAttributes(attribute.Int("folder_reads", reads))
 	for _, walkErr := range walkErrs {
-		if err := folders.TerminatingCheckError(walkErr); err != nil {
+		if err := folders.ClassifyTerminatingWalkError(walkErr); err != nil {
 			span.SetAttributes(attribute.String("outcome", "unavailable"))
 			logging.FromContext(ctx).Warn("Could not check whether the folder tree is being deleted", "error", walkErr)
 			return err

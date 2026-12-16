@@ -1814,8 +1814,12 @@ func TestEnsureParentFolderWritable(t *testing.T) {
 	t.Run("one span per write records the reads the check added", func(t *testing.T) {
 		recorder := tracetest.NewSpanRecorder()
 		previousTracer := tracer
-		tracer = sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder)).Tracer("test")
-		t.Cleanup(func() { tracer = previousTracer })
+		provider := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder))
+		tracer = provider.Tracer("test")
+		t.Cleanup(func() {
+			tracer = previousTracer
+			require.NoError(t, provider.Shutdown(context.WithoutCancel(t.Context())))
+		})
 		attrs := func(span sdktrace.ReadOnlySpan) map[string]any {
 			out := map[string]any{}
 			for _, kv := range span.Attributes() {

@@ -33,47 +33,72 @@ func IsTerminating(obj utils.GrafanaMetaAccessor) bool {
 type FolderReader func(ctx context.Context, name string) (utils.GrafanaMetaAccessor, error)
 
 // FindTerminating returns the first terminating folder among start and its ancestors, or "" when there
-// is none, along with how many folders it inspected (start included). Descendants are not marked when a
-// cascade starts, so only the ancestors show whether a folder is being deleted.
+// is none. Descendants are not marked when a cascade starts, so only the ancestors show whether a folder
+// is being deleted.
 //
-// A non-nil error means the walk stopped early, on a failed read or a cycle, without finding one.
-func FindTerminating(ctx context.Context, start utils.GrafanaMetaAccessor, read FolderReader) (string, int, error) {
+// A non-nil error means the walk stopped early, on a failed read or a cycle, without finding one;
+// ClassifyTerminatingWalkError says what that means for the write.
+func FindTerminating(ctx context.Context, start utils.GrafanaMetaAccessor, read FolderReader) (string, error) {
 	seen := map[string]bool{}
 	current := start
-	inspected := 0
 	for {
-		inspected++
 		seen[current.GetName()] = true
 		if IsTerminating(current) {
-			return current.GetName(), inspected, nil
+			return current.GetName(), nil
 		}
 		parent := current.GetFolder()
 		if isRootFolder(parent) {
-			return "", inspected, nil
+			return "", nil
 		}
 		if seen[parent] {
-			return "", inspected, fmt.Errorf("%w at %q", ErrCyclicFolderReference, parent)
+			return "", fmt.Errorf("%w at %q", errCyclicFolderReference, parent)
 		}
 		next, err := read(ctx, parent)
 		if err != nil {
-			return "", inspected, fmt.Errorf("reading folder %q: %w", parent, err)
+			return "", fmt.Errorf("reading folder %q: %w", parent, err)
 		}
 		current = next
 	}
 }
 
-// ErrCyclicFolderReference is returned by FindTerminating for a folder chain that loops.
-var ErrCyclicFolderReference = errors.New("cyclic folder reference")
+// FindTerminatingFrom is FindTerminating starting from the folder called name, which it reads first.
+func FindTerminatingFrom(ctx context.Context, name string, read FolderReader) (string, error) {
+	start, err := read(ctx, name)
+	if err != nil {
+		return "", fmt.Errorf("reading folder %q: %w", name, err)
+	}
+	return FindTerminating(ctx, start, read)
+}
 
-// TerminatingCheckError is the outcome of a write whose FindTerminating walk stopped early with err. A
-// folder that is gone or a chain that loops cannot hold a delete in progress above it, so the write is
-// allowed (nil). Any other failure means the tree could not be checked, which returns a retryable
-// error rather than letting the write race a delete.
-func TerminatingCheckError(err error) error {
-	if err == nil || apierrors.IsNotFound(err) || errors.Is(err, ErrCyclicFolderReference) {
+var errCyclicFolderReference = errors.New("cyclic folder reference")
+
+// terminatingRetryAfterSeconds is the delay a 503 suggests; clients such as client-go only retry one
+// that suggests a delay.
+const terminatingRetryAfterSeconds = 1
+
+// ClassifyTerminatingWalkError is the outcome of a write whose FindTerminating walk stopped early with
+// err:
+//   - nil when nothing above can hold a delete in progress: a folder that is gone, a chain that loops,
+//     or a read refused for a reason a retry would not change;
+//   - the request's own cancellation or deadline, unchanged;
+//   - otherwise a retryable 503, as the tree could not be checked and the write must not race a delete.
+func ClassifyTerminatingWalkError(err error) error {
+	if err == nil || apierrors.IsNotFound(err) || errors.Is(err, errCyclicFolderReference) {
 		return nil
 	}
-	return apierrors.NewServiceUnavailable("could not check whether the folder tree is being deleted")
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return err
+	}
+	var status apierrors.APIStatus
+	if errors.As(err, &status) {
+		code := status.Status().Code
+		if code < 500 && code != 429 {
+			return nil
+		}
+	}
+	unavailable := apierrors.NewServiceUnavailable("could not check whether the folder tree is being deleted")
+	unavailable.ErrStatus.Details = &metav1.StatusDetails{RetryAfterSeconds: terminatingRetryAfterSeconds}
+	return unavailable
 }
 
 // CauseTypeFolderTerminating marks a write rejected because its folder tree is being deleted, so clients

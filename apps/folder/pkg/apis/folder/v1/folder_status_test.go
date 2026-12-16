@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -143,10 +144,9 @@ func TestFindTerminating(t *testing.T) {
 		tree := chain()
 		markTerminatingLabel(tree["c"])
 		read, asked := reader(t, tree, "", nil)
-		name, inspected, err := FindTerminating(t.Context(), folderMeta(t, tree["c"]), read)
+		name, err := FindTerminating(t.Context(), folderMeta(t, tree["c"]), read)
 		require.NoError(t, err)
 		require.Equal(t, "c", name)
-		require.Equal(t, 1, inspected)
 		require.Empty(t, *asked)
 	})
 
@@ -154,27 +154,25 @@ func TestFindTerminating(t *testing.T) {
 		tree := chain()
 		markTerminatingLabel(tree["a"])
 		read, asked := reader(t, tree, "", nil)
-		name, inspected, err := FindTerminating(t.Context(), folderMeta(t, tree["c"]), read)
+		name, err := FindTerminating(t.Context(), folderMeta(t, tree["c"]), read)
 		require.NoError(t, err)
 		require.Equal(t, "a", name)
-		require.Equal(t, 3, inspected)
 		require.Equal(t, []string{"b", "a"}, *asked)
 	})
 
 	t.Run("nothing terminating", func(t *testing.T) {
 		tree := chain()
 		read, _ := reader(t, tree, "", nil)
-		name, inspected, err := FindTerminating(t.Context(), folderMeta(t, tree["c"]), read)
+		name, err := FindTerminating(t.Context(), folderMeta(t, tree["c"]), read)
 		require.NoError(t, err)
 		require.Empty(t, name)
-		require.Equal(t, 3, inspected)
 	})
 
 	t.Run("stops at general", func(t *testing.T) {
 		tree := chain()
 		tree["a"].Annotations = map[string]string{utils.AnnoKeyFolder: "general"}
 		read, asked := reader(t, tree, "", nil)
-		name, _, err := FindTerminating(t.Context(), folderMeta(t, tree["c"]), read)
+		name, err := FindTerminating(t.Context(), folderMeta(t, tree["c"]), read)
 		require.NoError(t, err)
 		require.Empty(t, name)
 		require.NotContains(t, *asked, "general")
@@ -185,10 +183,9 @@ func TestFindTerminating(t *testing.T) {
 		markTerminatingLabel(tree["a"])
 		readErr := errors.New("boom")
 		read, _ := reader(t, tree, "a", readErr)
-		name, inspected, err := FindTerminating(t.Context(), folderMeta(t, tree["c"]), read)
+		name, err := FindTerminating(t.Context(), folderMeta(t, tree["c"]), read)
 		require.ErrorIs(t, err, readErr)
 		require.Empty(t, name)
-		require.Equal(t, 2, inspected)
 	})
 
 	t.Run("cycle ends the walk", func(t *testing.T) {
@@ -197,11 +194,59 @@ func TestFindTerminating(t *testing.T) {
 			"c": terminatingTestFolder("c", "b"),
 		}
 		read, asked := reader(t, tree, "", nil)
-		name, _, err := FindTerminating(t.Context(), folderMeta(t, tree["c"]), read)
-		require.ErrorIs(t, err, ErrCyclicFolderReference)
+		name, err := FindTerminating(t.Context(), folderMeta(t, tree["c"]), read)
+		require.ErrorIs(t, err, errCyclicFolderReference)
 		require.Empty(t, name)
 		require.Equal(t, []string{"b"}, *asked)
 	})
+}
+
+func TestFindTerminatingFrom(t *testing.T) {
+	a := terminatingTestFolder("a", "")
+	markTerminatingLabel(a)
+	tree := map[string]*Folder{"a": a, "b": terminatingTestFolder("b", "a")}
+	read := func(_ context.Context, name string) (utils.GrafanaMetaAccessor, error) {
+		f, ok := tree[name]
+		if !ok {
+			return nil, apierrors.NewNotFound(FolderResourceInfo.GroupResource(), name)
+		}
+		return folderMeta(t, f), nil
+	}
+
+	name, err := FindTerminatingFrom(t.Context(), "b", read)
+	require.NoError(t, err)
+	require.Equal(t, "a", name, "the named folder is read first, then the walk goes up")
+
+	_, err = FindTerminatingFrom(t.Context(), "gone", read)
+	require.True(t, apierrors.IsNotFound(err), "got %v", err)
+}
+
+func TestClassifyTerminatingWalkError(t *testing.T) {
+	gr := FolderResourceInfo.GroupResource()
+	for name, tt := range map[string]struct {
+		err   error
+		check func(t *testing.T, got error)
+	}{
+		"a walk that finished":  {err: nil, check: func(t *testing.T, got error) { require.NoError(t, got) }},
+		"a folder that is gone": {err: fmt.Errorf("reading: %w", apierrors.NewNotFound(gr, "a")), check: func(t *testing.T, got error) { require.NoError(t, got) }},
+		"a chain that loops":    {err: fmt.Errorf("%w at %q", errCyclicFolderReference, "a"), check: func(t *testing.T, got error) { require.NoError(t, got) }},
+		"a request that ended":  {err: fmt.Errorf("reading: %w", context.Canceled), check: func(t *testing.T, got error) { require.ErrorIs(t, got, context.Canceled) }},
+		"a client-side refusal": {err: apierrors.NewForbidden(gr, "a", errors.New("no")), check: func(t *testing.T, got error) { require.NoError(t, got) }},
+		"storage that is down": {err: fmt.Errorf("reading: %w", apierrors.NewServiceUnavailable("down")), check: func(t *testing.T, got error) {
+			requireRetryable(t, got)
+		}},
+		"an error without a status": {err: errors.New("connection reset"), check: func(t *testing.T, got error) { requireRetryable(t, got) }},
+	} {
+		t.Run(name, func(t *testing.T) { tt.check(t, ClassifyTerminatingWalkError(tt.err)) })
+	}
+}
+
+func requireRetryable(t *testing.T, err error) {
+	t.Helper()
+	require.True(t, apierrors.IsServiceUnavailable(err), "got %v", err)
+	seconds, ok := apierrors.SuggestsClientDelay(err)
+	require.True(t, ok, "clients only retry a 503 that suggests a delay")
+	require.Positive(t, seconds)
 }
 
 func TestNewTerminatingError(t *testing.T) {

@@ -585,6 +585,7 @@ func (b *FolderAPIBuilder) Mutate(ctx context.Context, a admission.Attributes, _
 		}
 		f.Spec.Title = strings.Trim(f.Spec.Title, " ")
 		if verb == admission.Create {
+			serverOwnTerminatingLabel(f, nil)
 			applyCascadeDeleteFinalizerOnCreate(f, folderAsyncCascadeDeleteEnabled(ctx))
 			return nil
 		}
@@ -593,7 +594,7 @@ func (b *FolderAPIBuilder) Mutate(ctx context.Context, a admission.Attributes, _
 			return fmt.Errorf("old obj is not folders.Folder")
 		}
 		preserveCascadeDeleteFinalizerOnUpdate(f, old)
-		preserveTerminatingLabelOnUpdate(f, old)
+		serverOwnTerminatingLabel(f, old)
 		return nil
 	}
 	return nil
@@ -627,9 +628,6 @@ func (b *FolderAPIBuilder) Validate(ctx context.Context, a admission.Attributes,
 
 	switch a.GetOperation() {
 	case admission.Create:
-		if err := validateTerminatingLabel(f, nil); err != nil {
-			return err
-		}
 		if err := validateOwnerReferencesOnManagedFolder(f, nil); err != nil {
 			return err
 		}
@@ -641,9 +639,6 @@ func (b *FolderAPIBuilder) Validate(ctx context.Context, a admission.Attributes,
 		old, ok := a.GetOldObject().(*foldersv1.Folder)
 		if !ok {
 			return fmt.Errorf("obj is not folders.Folder")
-		}
-		if err := validateTerminatingLabel(f, old); err != nil {
-			return err
 		}
 		if err := validateOwnerReferencesOnManagedFolder(f, old); err != nil {
 			return err

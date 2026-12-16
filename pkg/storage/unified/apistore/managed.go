@@ -179,8 +179,9 @@ func isManagerRelease(obj, previous utils.GrafanaMetaAccessor) bool {
 	return !managed && wasManaged && !hasManagerAnnotation
 }
 
-// isMarkForDeleteOnly ignores the annotations that prepareObjectForUpdate sets itself. The manager
-// and source annotations must not change. Blobs are not checked here: only the serializer can read them,
+// isMarkForDeleteOnly reports a write that only starts a delete, or that only adds or removes the folder
+// terminating label, as a sync cascade does when it starts and when it fails. It ignores the
+// annotations that prepareObjectForUpdate sets itself. The manager and source annotations must not change. Blobs are not checked here: only the serializer can read them,
 // so checkManagerOnUpdate compares them.
 func isMarkForDeleteOnly(obj, previous utils.GrafanaMetaAccessor) bool {
 	if !maps.Equal(mapWithout(obj.GetLabels(), utils.LabelKeyFolderTerminating), mapWithout(previous.GetLabels(), utils.LabelKeyFolderTerminating)) {
