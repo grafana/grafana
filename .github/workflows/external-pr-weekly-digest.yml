@@ -31,7 +31,7 @@ permissions: {}
 env:
   # community-triage logic version this repo is pinned to. Bump deliberately;
   # re-resolve with: git ls-remote https://github.com/grafana/community-triage main
-  TRIAGE_REF: d071c29a38a459e5235de345c485fccab0595f23 # trufflehog:ignore
+  TRIAGE_REF: b546bc2ca13302eaad3b2804fe314b5a72626232 # trufflehog:ignore
   STALE_THRESHOLD_DAYS: ${{ inputs.stale_days || 30 }}
 
 concurrency:

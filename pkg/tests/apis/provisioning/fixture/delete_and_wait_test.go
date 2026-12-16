@@ -1,4 +1,4 @@
-package common
+package fixture
 
 import (
 	"context"
@@ -192,8 +192,8 @@ func (f *flakyJobsClient) List(context.Context, metav1.ListOptions) (*unstructur
 }
 
 func TestWaitForJobsToFinish(t *testing.T) {
-	newHelper := func(client dynamic.ResourceInterface) *ProvisioningTestHelper {
-		return &ProvisioningTestHelper{Jobs: &apis.K8sResourceClient{Resource: client}}
+	newHelper := func(client dynamic.ResourceInterface) *Helper {
+		return &Helper{Jobs: &apis.K8sResourceClient{Resource: client}}
 	}
 
 	t.Run("a failed list is retried", func(t *testing.T) {

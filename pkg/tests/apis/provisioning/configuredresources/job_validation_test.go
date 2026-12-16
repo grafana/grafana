@@ -1,4 +1,4 @@
-package jobs
+package configuredresources
 
 import (
 	"fmt"
@@ -6,12 +6,12 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 
 	provisioning "github.com/grafana/grafana/apps/provisioning/pkg/apis/provisioning/v0alpha1"
 	"github.com/grafana/grafana/pkg/tests/apis/provisioning/common"
-	"github.com/grafana/grafana/pkg/tests/testinfra"
 )
 
 // TestIntegrationProvisioning_JobValidationConfiguredResources verifies that the job admission
@@ -20,23 +20,13 @@ import (
 // while kinds outside the active set (unknown or declared-but-disabled) are rejected. This mirrors
 // the config-driven settings test added alongside the supported-resource set.
 func TestIntegrationProvisioning_JobValidationConfiguredResources(t *testing.T) {
-	helper := common.RunGrafana(t, func(opts *testinfra.GrafanaOpts) {
-		// example.grafana.app/Example is added purely through config (it need not be served:
-		// admission validates the configured descriptor without discovery). playlist is declared
-		// but disabled, so it must not be accepted for export.
-		opts.ProvisioningResources = []string{
-			"folder.grafana.app/Folder:folder",
-			"dashboard.grafana.app/Dashboard:folder",
-			"example.grafana.app/Example",
-			"playlist.grafana.app/Playlist:disabled",
-		}
-	})
+	helper := sharedHelper(t)
 
-	// The job admission validator only requires a non-empty repository name; it does not check
-	// repository existence (that happens later, in the jobs connector / worker). Creating Job
-	// objects directly through the resource client exercises admission in isolation, so no real
-	// repository is needed.
+	// Creating a Job needs an existing repository, because admission authorizes the job against
+	// it. The repository is never synced. Creating Job objects directly through the resource
+	// client exercises admission without the jobs connector.
 	const repo = "job-validation-configured-resources"
+	helper.CreateLocalRepo(t, common.TestRepo{Name: repo, SyncTarget: "folder", Workflows: []string{"write"}, SkipSync: true})
 
 	tests := []struct {
 		name         string
@@ -141,10 +131,11 @@ func TestIntegrationProvisioning_JobValidationConfiguredResources(t *testing.T) 
 
 			_, err := helper.Jobs.Resource.Create(t.Context(), jobObj, metav1.CreateOptions{})
 			if tt.wantAccepted {
-				require.NoError(t, err, "job referencing a configured kind should pass admission")
-				// Best-effort cleanup: the job controller reconciles the new job concurrently, so a
-				// delete can race with a status update. Admission acceptance is the assertion here.
-				_ = helper.Jobs.Resource.Delete(t.Context(), name, metav1.DeleteOptions{})
+				// Spec validation runs before the authorizer. An Invalid error would be spec validation failed instead. The config-added kind is not served,
+				// so the authorizer refuses the job.
+				require.Error(t, err, "the authorizer should refuse a kind that is not served")
+				require.True(t, apierrors.IsForbidden(err), "job referencing a configured kind should pass validation and be refused by the authorizer, got: %v", err)
+				require.Contains(t, err.Error(), "examples.example.grafana.app is forbidden")
 				return
 			}
 

@@ -135,8 +135,8 @@ github.com/googleapis/enterprise-certificate-proxy v0.3.20 h1:t/xL64VUoN69MuMRQu
 github.com/googleapis/enterprise-certificate-proxy v0.3.20/go.mod h1:L3D/IQExI6LqEjBdXcZQ1WluSgigQmSwBboFstVPM4w=
 github.com/googleapis/gax-go/v2 v2.24.1 h1:AtqTN21IXMMWo99LiEVAiBfNNQmO40d8xUfZI640mc0=
 github.com/googleapis/gax-go/v2 v2.24.1/go.mod h1:bWeBei0NVwaNZKb2y1HUBS7gLXIF3/Tu3pq7j8D2Tb0=
-github.com/grafana/authlib v0.0.0-20261211011153-4b874a68d322 h1:GRnf3qBiiuIFOj5I5zmOROXgTiiHIw0BbMSRi5sWLpU=
-github.com/grafana/authlib v0.0.0-20261211011153-4b874a68d322/go.mod h1:D8ymEizlkmbjzrPkHlfOcDrv84/a8aYyzkpKBCKCmzA=
+github.com/grafana/authlib v0.0.0-20261215163247-eb72f3808904 h1:PFhju3oz8X+bNdLfzRmsiSp8rBPSlSYf6nROxaLqPSI=
+github.com/grafana/authlib v0.0.0-20261215163247-eb72f3808904/go.mod h1:sCuwbSUWVNbarc0ujergZigaeY4zsawOaSUu+ZtMrAE=
 github.com/grafana/authlib/types v0.0.0-20261211011153-4b874a68d322 h1:p0u6WhCxi8J29KEAAydlnMyRJuQ8CywmL54Yex8Ph/E=
 github.com/grafana/authlib/types v0.0.0-20261211011153-4b874a68d322/go.mod h1:iF7SaqGTzHn5LHUVaxuuVn1PW3F8HYEF+d3bl/aSZ10=
 github.com/grafana/dskit v0.0.0-20260907092321-7585a53bb600 h1:rwDtKOQ5KHVRRenS+nvAwPbyUsJM4oDUtiXpX5YPrOA=
