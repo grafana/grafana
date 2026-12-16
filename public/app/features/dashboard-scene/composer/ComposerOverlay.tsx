@@ -346,6 +346,20 @@ export function ComposerOverlay({
       cancelDrag();
       return;
     }
+    window.addEventListener('blur', cancelDrag);
+    window.addEventListener('scroll', cancelDrag, { capture: true, passive: true });
+    return () => {
+      window.removeEventListener('blur', cancelDrag);
+      window.removeEventListener('scroll', cancelDrag, { capture: true });
+    };
+  }, [picking, cancelDrag]);
+
+  // A tool stays selected between picks, such as while a comment is written, so Escape clears it then too.
+  const clearsToolOnEscape = session.optionalTool && tool !== null;
+  useEffect(() => {
+    if (!picking && !clearsToolOnEscape) {
+      return;
+    }
     // Escape cancels a drag. Otherwise it clears the tool of a session that can have none, which Assistant shows
     // as its Pointer, and does nothing on any other: a stray key press must not end the session. It is still
     // swallowed before any other Escape handler (exit edit, close view panel) sees it, except inside an
@@ -359,19 +373,13 @@ export function ComposerOverlay({
       event.stopPropagation();
       if (dragStartRef.current) {
         cancelDrag();
-      } else if (session.optionalTool) {
+      } else if (clearsToolOnEscape) {
         session.setTool(null);
       }
     };
     window.addEventListener('keydown', onKeyDown, true);
-    window.addEventListener('blur', cancelDrag);
-    window.addEventListener('scroll', cancelDrag, { capture: true, passive: true });
-    return () => {
-      window.removeEventListener('keydown', onKeyDown, true);
-      window.removeEventListener('blur', cancelDrag);
-      window.removeEventListener('scroll', cancelDrag, { capture: true });
-    };
-  }, [picking, cancelDrag, session]);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [picking, clearsToolOnEscape, cancelDrag, session]);
 
   /**
    * The rectangle between the press and the pointer, in viewport coordinates, clamped to the overlay (the

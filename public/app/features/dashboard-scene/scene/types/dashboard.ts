@@ -120,7 +120,7 @@ export function isArrangingPlan(state: Pick<DashboardSceneState, 'planning'>): b
 
 /**
  * Whether rows, tabs and panels can be dragged, and panels resized. Over Composer's Editing they can: Composer's
- * overlay holds presses while a pick is pending, so by hand it is for when none is (Select turned off).
+ * overlay holds presses while a pick is pending, so by hand it is for when none is (the Pointer tool).
  */
 export function canArrangeLayout(
   state: Pick<DashboardSceneState, 'mode' | 'isEditing' | 'planning' | 'composerEditing'>

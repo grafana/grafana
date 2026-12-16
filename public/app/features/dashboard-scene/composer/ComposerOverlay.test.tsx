@@ -255,6 +255,23 @@ describe('picking', () => {
     expect(session.isClosed).toBe(false);
   });
 
+  it('clears the tool on Escape with no pick pending, such as while a comment is written', async () => {
+    const { scene, session } = setup(undefined, { optionalTool: true });
+    act(() => session.setTool('select'));
+    expect(session.getOverlayState().picking).toBe(false);
+
+    const escape = fireEvent.keyDown(window, { key: 'Escape' });
+    await act(async () => {});
+
+    expect(escape).toBe(false);
+    expect(session.tool).toBeNull();
+    expect(isComposerMode(scene.state)).toBe(false);
+    expect(session.isClosed).toBe(false);
+
+    // With no tool selected, Escape is the dashboard's again.
+    expect(fireEvent.keyDown(window, { key: 'Escape' })).toBe(true);
+  });
+
   it('cancels a drag on Escape and keeps Composer open', async () => {
     const { session, startPick } = setup();
     const resolved = jest.fn();
