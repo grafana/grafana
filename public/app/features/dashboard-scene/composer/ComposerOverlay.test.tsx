@@ -7,6 +7,7 @@ import { CustomVariable, SceneVariableSet, VizPanel, dataLayers, sceneGraph } fr
 import { setTestFlags } from '@grafana/test-utils/unstable';
 
 import { type DashboardScene } from '../scene/DashboardScene';
+import { isComposerMode } from '../scene/dashboardModes';
 import { DashboardGridItem } from '../scene/layout-default/DashboardGridItem';
 import { TabItem } from '../scene/layout-tabs/TabItem';
 import { TabsLayoutManager } from '../scene/layout-tabs/TabsLayoutManager';
@@ -229,6 +230,29 @@ describe('picking', () => {
     expect(session.isClosed).toBe(false);
     expect(session.getOverlayState().picking).toBe(true);
     expect(scene.state.mode).toBe(modeBefore);
+  });
+
+  it('clears the tool on Escape, after cancelling a drag first, on a session that can have no tool', async () => {
+    const { scene, session, startPick } = setup(undefined, { optionalTool: true });
+    act(() => session.setTool('select'));
+    const pick = startPick();
+    const overlay = screen.getByTestId('dashboard-composer-overlay');
+    fireEvent.pointerDown(overlay, { clientX: 150, clientY: 250, button: 0, shiftKey: true });
+    fireEvent.pointerMove(overlay, { clientX: 350, clientY: 450 });
+
+    fireEvent.keyDown(window, { key: 'Escape' });
+    await act(async () => {});
+    expect(screen.queryByTestId('composer-region-draft')).not.toBeInTheDocument();
+    expect(session.tool).toBe('select');
+
+    const escape = fireEvent.keyDown(window, { key: 'Escape' });
+    await act(async () => {});
+
+    expect(escape).toBe(false);
+    expect(session.tool).toBeNull();
+    await expect(pick).resolves.toBeNull();
+    expect(isComposerMode(scene.state)).toBe(false);
+    expect(session.isClosed).toBe(false);
   });
 
   it('cancels a drag on Escape and keeps Composer open', async () => {

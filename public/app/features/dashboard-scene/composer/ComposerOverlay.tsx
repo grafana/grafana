@@ -346,8 +346,9 @@ export function ComposerOverlay({
       cancelDrag();
       return;
     }
-    // Escape cancels a drag and otherwise does nothing: a stray key press must not end the session. It is
-    // still swallowed before any other Escape handler (exit edit, close view panel) sees it, except inside an
+    // Escape cancels a drag. Otherwise it clears the tool of a session that can have none, which Assistant shows
+    // as its Pointer, and does nothing on any other: a stray key press must not end the session. It is still
+    // swallowed before any other Escape handler (exit edit, close view panel) sees it, except inside an
     // annotation anchor: that Escape belongs to the plugin's editor.
     const onKeyDown = (event: KeyboardEvent) => {
       const fromAnchor = event.target instanceof Node && anchorHostRef.current?.contains(event.target);
@@ -356,7 +357,11 @@ export function ComposerOverlay({
       }
       event.preventDefault();
       event.stopPropagation();
-      cancelDrag();
+      if (dragStartRef.current) {
+        cancelDrag();
+      } else if (session.optionalTool) {
+        session.setTool(null);
+      }
     };
     window.addEventListener('keydown', onKeyDown, true);
     window.addEventListener('blur', cancelDrag);
@@ -366,7 +371,7 @@ export function ComposerOverlay({
       window.removeEventListener('blur', cancelDrag);
       window.removeEventListener('scroll', cancelDrag, { capture: true });
     };
-  }, [picking, cancelDrag]);
+  }, [picking, cancelDrag, session]);
 
   /**
    * The rectangle between the press and the pointer, in viewport coordinates, clamped to the overlay (the
@@ -701,7 +706,7 @@ export function ComposerOverlay({
   // Presses, clicks and drags on the document body are Composer's; pointer moves and the wheel pass through.
   // On the window in the capture phase, so nothing underneath sees a press it would start a drag from.
   useEffect(() => {
-    // With no pick pending (Select turned off) the body works as it does outside Composer: drag and drop,
+    // With no pick pending (the plugin's Pointer tool) the body works as it does outside Composer: drag and drop,
     // menus and links. A paused or capturing overlay still holds it, so a turn or a screenshot is not disturbed.
     if (!picking && !paused && !capturing) {
       return undefined;
