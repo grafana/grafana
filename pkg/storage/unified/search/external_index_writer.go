@@ -19,11 +19,12 @@ import (
 )
 
 const (
-	externalIndexWriterTTL     = time.Minute
-	externalIndexBuildTimeout  = 10 * time.Minute
-	externalIndexWriteBatch    = 100
-	externalIndexRetryInterval = 5 * time.Second
-	externalIndexRetryLimit    = 1000
+	externalIndexWriterTTL      = time.Minute
+	externalIndexBuildTimeout   = 10 * time.Minute
+	externalIndexWriteBatch     = 100
+	externalIndexRetryInterval  = 5 * time.Second
+	externalIndexRetryLimit     = 1000
+	externalIndexRepairInterval = time.Hour
 )
 
 var (
@@ -40,7 +41,7 @@ type externalIndexWriter struct {
 }
 
 func (b *routedSearchBackend) MaintainExternalIndex(ctx context.Context, storage resource.KVBackend, key resource.NamespacedResource,
-	build func(context.Context, resource.ResourceIndex) (int64, error), apply resource.ExternalIndexApplyFunc) error {
+	build func(context.Context, resource.ResourceIndex) (int64, error), apply resource.ExternalIndexApplyFunc, reconcile resource.ExternalIndexReconcileFunc) error {
 	retry := time.NewTicker(externalIndexWriterTTL / 3)
 	defer retry.Stop()
 	for ctx.Err() == nil && b.enabled(key.Namespace) {
@@ -57,14 +58,14 @@ func (b *routedSearchBackend) MaintainExternalIndex(ctx context.Context, storage
 			return err
 		}
 		return writer.withRenewal(ctx, func(ctx context.Context) error {
-			return b.runExternalIndexWriter(ctx, storage, key, writer, build, apply)
+			return b.runExternalIndexWriter(ctx, storage, key, writer, build, apply, reconcile)
 		})
 	}
 	return ctx.Err()
 }
 
 func (b *routedSearchBackend) runExternalIndexWriter(ctx context.Context, storage resource.KVBackend, key resource.NamespacedResource, writer *externalIndexWriter,
-	build func(context.Context, resource.ResourceIndex) (int64, error), apply resource.ExternalIndexApplyFunc) error {
+	build func(context.Context, resource.ResourceIndex) (int64, error), apply resource.ExternalIndexApplyFunc, reconcile resource.ExternalIndexReconcileFunc) error {
 	lost := make(chan struct{}, 1)
 	noteLoss := func() {
 		select {
@@ -142,28 +143,36 @@ func (b *routedSearchBackend) runExternalIndexWriter(ctx context.Context, storag
 	defer checkFlag.Stop()
 	retryUpdates := time.NewTicker(externalIndexRetryInterval)
 	defer retryUpdates.Stop()
+	periodicRepair := time.NewTicker(externalIndexRepairInterval)
+	defer periodicRepair.Stop()
+	repair := externalIndexRepairSchedule{retryBackoff: backoff.New(ctx, backoff.Config{
+		MinBackoff: externalIndexRetryInterval, MaxBackoff: time.Minute,
+	})}
 	for {
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
 		case <-lost:
 			logger.Warn("external search may have missed resource updates")
+			repair.requested = true
+		case <-periodicRepair.C:
+			repair.requested = true
 		case <-checkFlag.C:
 			if !b.enabled(key.Namespace) {
 				return nil
 			}
 		case <-retryUpdates.C:
-			names := make([]string, 0, min(len(pending), externalIndexWriteBatch))
-			for name := range pending {
-				names = append(names, name)
-				if len(names) == externalIndexWriteBatch {
-					break
-				}
-			}
-			if len(names) > 0 {
-				if err := applyNames(ctx, names); err != nil {
+			if repair.ready(time.Now()) {
+				index := grpcIndexWithWriteContext{grpcSearchIndex: writer.backend.index, ctx: ctx}
+				retry, err := repairExternalIndex(ctx, index, reconcile, applyNames, logger)
+				if err != nil {
 					return err
 				}
+				repair.finished(time.Now(), retry)
+				continue
+			}
+			if err := retryExternalIndexUpdates(ctx, pending, applyNames); err != nil {
+				return err
 			}
 		case first, ok := <-keys:
 			if !ok {
@@ -174,6 +183,61 @@ func (b *routedSearchBackend) runExternalIndexWriter(ctx context.Context, storag
 			}
 		}
 	}
+}
+
+func retryExternalIndexUpdates(ctx context.Context, pending map[string]struct{}, apply func(context.Context, []string) error) error {
+	if len(pending) == 0 {
+		return nil
+	}
+	names := make([]string, 0, min(len(pending), externalIndexWriteBatch))
+	for name := range pending {
+		names = append(names, name)
+		if len(names) == externalIndexWriteBatch {
+			break
+		}
+	}
+	return apply(ctx, names)
+}
+
+type externalIndexRepairSchedule struct {
+	requested    bool
+	notBefore    time.Time
+	retryBackoff *backoff.Backoff
+}
+
+func (s *externalIndexRepairSchedule) ready(now time.Time) bool {
+	return s.requested && !now.Before(s.notBefore)
+}
+
+func (s *externalIndexRepairSchedule) finished(now time.Time, retry bool) {
+	s.requested = retry
+	delay := externalIndexRetryInterval
+	if retry {
+		delay = s.retryBackoff.NextDelay()
+	} else {
+		s.retryBackoff.Reset()
+	}
+	// Let the writer drain notifications before another scan, even after a slow repair.
+	s.notBefore = now.Add(delay)
+}
+
+func repairExternalIndex(ctx context.Context, index resource.ResourceIndex, reconcile resource.ExternalIndexReconcileFunc, apply func(context.Context, []string) error, logger log.Logger) (retry bool, err error) {
+	scanCtx, cancel := context.WithTimeout(ctx, externalIndexBuildTimeout)
+	names, err := reconcile(scanCtx, index)
+	cancel()
+	if err != nil {
+		if ctx.Err() != nil || errors.Is(err, resource.ErrListDocumentRefsUnsupported) {
+			return false, ctx.Err()
+		}
+		logger.Warn("could not compare external search index with storage; will retry", "error", err)
+		return true, nil
+	}
+	for chunk := range slices.Chunk(names, externalIndexWriteBatch) {
+		if err := apply(ctx, chunk); err != nil {
+			return false, err
+		}
+	}
+	return false, nil
 }
 
 // Give known failures two more attempts without waiting on newer notifications.

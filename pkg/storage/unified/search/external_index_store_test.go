@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"iter"
+	"maps"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -13,6 +15,7 @@ import (
 	"time"
 
 	"github.com/grafana/authlib/types"
+	"github.com/grafana/dskit/backoff"
 	natsserver "github.com/nats-io/nats-server/v2/server"
 	"github.com/nats-io/nats.go"
 	"github.com/stretchr/testify/require"
@@ -150,7 +153,7 @@ func TestReplicasSearchPublishedExternalIndexWithoutWriting(t *testing.T) {
 }
 
 func TestExternalIndexFollowsWritesThroughNATS(t *testing.T) {
-	ctx, cancel := context.WithTimeout(t.Context(), 25*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 40*time.Second)
 	defer cancel()
 	const namespace = "default"
 	ctx = types.WithAuthInfo(ctx, &identity.StaticRequester{
@@ -259,7 +262,7 @@ func TestExternalIndexFollowsWritesThroughNATS(t *testing.T) {
 		}
 	}
 	readsEnabled.Store(true)
-	requestCtx, stopRequest := context.WithCancel(ctx)
+	requestCtx, stopRequest := context.WithCancel(context.WithValue(ctx, externalIndexWriterReadKey{}, true))
 	resp, err := first.Search(requestCtx, query("Startup"))
 	stopRequest()
 	require.Nil(t, resp)
@@ -382,9 +385,65 @@ func TestExternalIndexFollowsWritesThroughNATS(t *testing.T) {
 	require.Equal(t, moved.ResourceVersion, upsert.ResourceVersion)
 	require.Equal(t, "private", upsert.Folder)
 	check("Startup", moved.ResourceVersion)
+
+	unchanged := create("unchanged-dashboard", "Unchanged dashboard")
+	waitWrite("unchanged-dashboard")
+	bus.dropWrites.Store(true)
+	missed := create("missed-dashboard", "Missed dashboard")
+	renamed, err := storageServer.Update(ctx, &resourcepb.UpdateRequest{
+		Key: docKey("startup-dashboard"), Value: body("startup-dashboard", "Repaired dashboard", "private"), ResourceVersion: moved.ResourceVersion,
+	})
+	require.NoError(t, err)
+	_, err = storageServer.Delete(ctx, &resourcepb.DeleteRequest{Key: docKey("queued-dashboard"), ResourceVersion: queued.ResourceVersion})
+	require.NoError(t, err)
+	bus.dropWrites.Store(false)
+	check("Missed", 0)
+	check("Startup", moved.ResourceVersion)
+	check("Queued", queued.ResourceVersion)
+	bodyReads := store.bodyReads.Load()
+	engine.failNextScan.Store(true)
+	select {
+	case onReconnect := <-bus.reconnected:
+		onReconnect()
+	case <-ctx.Done():
+		t.Fatal("the writer did not register a reconnect callback")
+	}
+	select {
+	case req := <-writes:
+		require.Equal(t, state.Active.Generation, req.IndexScope.Indexes[0].Generation)
+		require.Len(t, req.Writes, 3)
+		require.Equal(t, "missed-dashboard", req.Writes[0].Key.Name)
+		require.NotNil(t, req.Writes[0].GetUpsert())
+		require.Equal(t, "queued-dashboard", req.Writes[1].Key.Name)
+		require.NotNil(t, req.Writes[1].GetDelete())
+		require.Equal(t, "startup-dashboard", req.Writes[2].Key.Name)
+		require.NotNil(t, req.Writes[2].GetUpsert())
+	case <-ctx.Done():
+		t.Fatal("the writer did not retry the failed scan after reconnect")
+	}
+	require.False(t, engine.failNextScan.Load(), "repair must have recovered after the first scan failed")
+	require.EqualValues(t, 2, store.bodyReads.Load()-bodyReads, "only the changed live resources need body reads")
+	check("Missed", missed.ResourceVersion)
+	check("Repaired", renamed.ResourceVersion)
+	check("Startup", 0)
+	check("Queued", 0)
+	check("Unchanged", unchanged.ResourceVersion)
 	count := 0
 	engine.generations.Range(func(_, _ any) bool { count++; return true })
 	require.Equal(t, 1, count)
+}
+
+func TestExternalIndexRepairWaitsAfterCompletion(t *testing.T) {
+	schedule := externalIndexRepairSchedule{requested: true, retryBackoff: backoff.New(t.Context(), backoff.Config{
+		MinBackoff: externalIndexRetryInterval, MaxBackoff: time.Minute,
+	})}
+	started := time.Now()
+	require.True(t, schedule.ready(started))
+	finished := started.Add(time.Minute)
+	schedule.finished(finished, false)
+	schedule.requested = true
+	require.False(t, schedule.ready(finished))
+	require.True(t, schedule.ready(finished.Add(externalIndexRetryInterval)))
 }
 
 func TestExternalIndexCatchUpBoundsRetries(t *testing.T) {
@@ -432,7 +491,7 @@ func TestExternalIndexSelectionDoesNotClaimWriter(t *testing.T) {
 	require.NoError(t, backend.MaintainExternalIndex(ctx, nil, key, func(context.Context, resource.ResourceIndex) (int64, error) {
 		t.Fatal("the writer must not build when external search is disabled")
 		return 0, nil
-	}, nil))
+	}, nil, nil))
 	state, err = readExternalIndexState(ctx, store, key)
 	require.NoError(t, err)
 	require.Nil(t, state)
@@ -703,11 +762,18 @@ type externalIndexPublicationObserver struct {
 	published    chan struct{}
 	once         sync.Once
 	skipNextBody atomic.Bool
+	bodyReads    atomic.Int64
 }
 
+type externalIndexWriterReadKey struct{}
+
 func (s *externalIndexPublicationObserver) BatchGet(ctx context.Context, section string, keys []string) iter.Seq2[kv.KeyValue, error] {
-	if section == kv.DataSection && s.skipNextBody.Swap(false) {
-		return func(func(kv.KeyValue, error) bool) {}
+	// The resource servers also fetch bodies for watches, independently of indexing.
+	if section == kv.DataSection && ctx.Value(externalIndexWriterReadKey{}) != nil {
+		s.bodyReads.Add(int64(len(keys)))
+		if s.skipNextBody.Swap(false) {
+			return func(func(kv.KeyValue, error) bool) {}
+		}
 	}
 	return s.KV.BatchGet(ctx, section, keys)
 }
@@ -728,9 +794,11 @@ func (s *externalIndexPublicationObserver) Batch(ctx context.Context, section st
 }
 
 type externalIndexTestBus struct {
-	conn       *nats.Conn
-	subscribed chan string
-	received   chan struct{}
+	conn        *nats.Conn
+	subscribed  chan string
+	received    chan struct{}
+	reconnected chan func()
+	dropWrites  atomic.Bool
 }
 
 func newExternalIndexTestBus(t *testing.T) *externalIndexTestBus {
@@ -743,16 +811,19 @@ func newExternalIndexTestBus(t *testing.T) *externalIndexTestBus {
 	conn, err := nats.Connect(server.ClientURL())
 	require.NoError(t, err)
 	t.Cleanup(conn.Close)
-	return &externalIndexTestBus{conn: conn, subscribed: make(chan string, 1), received: make(chan struct{}, 1)}
+	return &externalIndexTestBus{conn: conn, subscribed: make(chan string, 1), received: make(chan struct{}, 1), reconnected: make(chan func(), 1)}
 }
 
 func (*externalIndexTestBus) Enabled() bool { return true }
 
 func (b *externalIndexTestBus) Publish(_ context.Context, subject string, data []byte) error {
+	if b.dropWrites.Load() {
+		return nil
+	}
 	return b.conn.Publish(subject, data)
 }
 
-func (b *externalIndexTestBus) Subscribe(_ context.Context, subject string, handler func(string, []byte), _ func()) (resource.Subscription, error) {
+func (b *externalIndexTestBus) Subscribe(_ context.Context, subject string, handler func(string, []byte), onReconnect func()) (resource.Subscription, error) {
 	_, namespace, resourceType, _ := resourcewatch.ParseSubject(subject)
 	track := namespace == "default" && resourceType == "dashboards"
 	sub, err := b.conn.Subscribe(subject, func(msg *nats.Msg) {
@@ -772,6 +843,10 @@ func (b *externalIndexTestBus) Subscribe(_ context.Context, subject string, hand
 		case b.subscribed <- subject:
 		default:
 		}
+		select {
+		case b.reconnected <- onReconnect:
+		default:
+		}
 	}
 	return externalIndexTestSubscription{Subscription: sub, conn: b.conn}, nil
 }
@@ -787,8 +862,9 @@ func (s externalIndexTestSubscription) WaitReady(ctx context.Context) error {
 
 type externalIndexTestEngine struct {
 	enginepb.UnimplementedSearchEngineServer
-	generations sync.Map // generation → *grpcTestEngine
-	afterWrite  func(context.Context, *enginepb.WriteDocumentsRequest) error
+	generations  sync.Map // generation → *grpcTestEngine
+	afterWrite   func(context.Context, *enginepb.WriteDocumentsRequest) error
+	failNextScan atomic.Bool
 }
 
 func (e *externalIndexTestEngine) EnsureIndex(ctx context.Context, req *enginepb.EnsureIndexRequest) (*emptypb.Empty, error) {
@@ -837,6 +913,26 @@ func (e *externalIndexTestEngine) ReadDocuments(ctx context.Context, req *engine
 		return nil, err
 	}
 	return index.ReadDocuments(ctx, req)
+}
+
+func (e *externalIndexTestEngine) ListDocumentRefs(req *enginepb.ListDocumentRefsRequest, stream enginepb.SearchEngine_ListDocumentRefsServer) error {
+	index, err := e.index(req.GetIndexScope())
+	if err != nil {
+		return err
+	}
+	index.mu.Lock()
+	refs := make([]*enginepb.DocumentRef, 0, len(index.docs))
+	for _, name := range slices.Sorted(maps.Keys(index.docs)) {
+		refs = append(refs, &enginepb.DocumentRef{Name: name, ResourceVersion: index.docs[name].GetUpsert().GetResourceVersion()})
+	}
+	index.mu.Unlock()
+	if err := stream.Send(&enginepb.ListDocumentRefsResponse{Refs: refs}); err != nil {
+		return err
+	}
+	if e.failNextScan.Swap(false) {
+		return status.Error(codes.Unavailable, "temporary adapter scan error")
+	}
+	return nil
 }
 
 func newExternalIndexSQLiteKV(t *testing.T) kv.KV {

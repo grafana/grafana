@@ -673,15 +673,7 @@ func (s *searchServer) reconcileResourceType(ctx context.Context, index Resource
 	if err := checkRepairTarget(key, src); err != nil {
 		return repairResult{}, err
 	}
-	diff := newRefDiff()
-	_, err := s.storage.ListIterator(ctx, &resourcepb.ListRequest{
-		KeysOnly: true,
-		Options: &resourcepb.ListOptions{
-			Key: &resourcepb.ResourceKey{Namespace: src.Namespace, Group: src.Group, Resource: src.Resource},
-		},
-	}, func(it ListIterator) error {
-		return diff.walk(index.ListDocumentRefs(ctx, groupResourceOf(src)), it)
-	})
+	diff, err := s.diffLiveDocumentRefs(ctx, index, src)
 	if err != nil {
 		return repairResult{}, err
 	}
@@ -695,6 +687,20 @@ func (s *searchServer) reconcileResourceType(ctx context.Context, index Resource
 	slices.Sort(inIndex)
 
 	return s.reindex(ctx, index, src, missing, inIndex)
+}
+
+// Only compare indexes that do not hold trash documents for this resource type.
+func (s *searchServer) diffLiveDocumentRefs(ctx context.Context, index ResourceIndex, src NamespacedResource) (*refDiff, error) {
+	diff := newRefDiff()
+	_, err := s.storage.ListIterator(ctx, &resourcepb.ListRequest{
+		KeysOnly: true,
+		Options: &resourcepb.ListOptions{
+			Key: &resourcepb.ResourceKey{Namespace: src.Namespace, Group: src.Group, Resource: src.Resource},
+		},
+	}, func(it ListIterator) error {
+		return diff.walk(index.ListDocumentRefs(ctx, groupResourceOf(src)), it)
+	})
+	return diff, err
 }
 
 // refDiff is what differs between the index and a listing of storage.

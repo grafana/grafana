@@ -21,6 +21,7 @@ import (
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/emptypb"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 
 	"github.com/grafana/grafana/pkg/storage/unified/resource"
 	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
@@ -270,6 +271,53 @@ func TestGRPCSearchBackendCancelsBuildWrites(t *testing.T) {
 	}
 	require.EqualValues(t, 1, writes.Load())
 	require.Nil(t, backend.GetIndex(key))
+}
+
+func TestGRPCSearchIndexDocumentRefsStreamErrors(t *testing.T) {
+	key := externalDashboardKey("default")
+	for _, tc := range []struct {
+		name        string
+		engine      enginepb.SearchEngineServer
+		next        int
+		code        codes.Code
+		unsupported bool
+	}{
+		{name: "older adapter", engine: &grpcTestEngine{}, code: codes.Unimplemented, unsupported: true},
+		{name: "error after a page", engine: &failingDocumentRefsEngine{code: codes.Unavailable}, next: 1, code: codes.Unavailable},
+		{name: "unimplemented after a page", engine: &failingDocumentRefsEngine{code: codes.Unimplemented}, next: 1, code: codes.Unimplemented},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			idx := &grpcSearchIndex{key: key, scope: grpcTestScope(key), client: newQueryTestClient(t, tc.engine)}
+			var names []string
+			var terminal error
+			for ref, err := range idx.ListDocumentRefs(t.Context(), schema.GroupResource{Group: key.Group, Resource: key.Resource}) {
+				if err != nil {
+					terminal = err
+					break
+				}
+				names = append(names, ref.Name)
+			}
+			require.Len(t, names, tc.next)
+			require.Equal(t, tc.code, status.Code(terminal))
+			if tc.unsupported {
+				require.ErrorIs(t, terminal, resource.ErrListDocumentRefsUnsupported)
+			} else {
+				require.NotErrorIs(t, terminal, resource.ErrListDocumentRefsUnsupported)
+			}
+		})
+	}
+}
+
+type failingDocumentRefsEngine struct {
+	enginepb.UnimplementedSearchEngineServer
+	code codes.Code
+}
+
+func (e *failingDocumentRefsEngine) ListDocumentRefs(_ *enginepb.ListDocumentRefsRequest, stream enginepb.SearchEngine_ListDocumentRefsServer) error {
+	if err := stream.Send(&enginepb.ListDocumentRefsResponse{Refs: []*enginepb.DocumentRef{{Name: "dashboard", ResourceVersion: 10}}}); err != nil {
+		return err
+	}
+	return status.Error(e.code, "scan failed after first page")
 }
 
 func TestGRPCSearchBackendRequiresFreshGenerationAfterFailedBuild(t *testing.T) {

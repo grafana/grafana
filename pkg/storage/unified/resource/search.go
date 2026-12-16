@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"hash/fnv"
 	"iter"
+	"maps"
 	"math/rand/v2"
 	"net/http"
 	"slices"
@@ -424,6 +425,9 @@ type DocumentRef struct {
 	// holds no readable version, which a caller treats as out of date.
 	RV int64
 }
+
+// ErrListDocumentRefsUnsupported means the adapter has not implemented the scan RPC.
+var ErrListDocumentRefsUnsupported = errors.New("index does not support listing document references")
 
 type BuildFn func(index ResourceIndex) (int64, error)
 
@@ -1089,11 +1093,14 @@ type externalSearchBackend interface {
 	// MaintainExternalIndex owns the writer lease and watch. Build returns the
 	// initial listing's resource version; apply writes verified changes and returns names to retry.
 	MaintainExternalIndex(ctx context.Context, storage KVBackend, key NamespacedResource,
-		build func(context.Context, ResourceIndex) (int64, error), apply ExternalIndexApplyFunc) error
+		build func(context.Context, ResourceIndex) (int64, error), apply ExternalIndexApplyFunc, reconcile ExternalIndexReconcileFunc) error
 }
 
 // ExternalIndexApplyFunc returns keys to reread. A write error stops the writer because a batch may have partially applied.
 type ExternalIndexApplyFunc func(context.Context, ResourceIndex, []string) ([]string, error)
+
+// ExternalIndexReconcileFunc finds names to reread without changing the index.
+type ExternalIndexReconcileFunc func(context.Context, ResourceIndex) ([]string, error)
 
 // ErrExternalSearchIndexPending signals that an eligible search needs its first shared generation.
 var ErrExternalSearchIndexPending = status.Error(codes.Unavailable, "no external search generation has been published")
@@ -1124,7 +1131,17 @@ func (s *searchServer) startExternalIndexMaintenance(ctx context.Context, backen
 		apply := func(ctx context.Context, index ResourceIndex, names []string) ([]string, error) {
 			return s.applyExternalIndexUpdates(ctx, index, key, names)
 		}
-		if err := backend.MaintainExternalIndex(ctx, storage, key, build, apply); err != nil && ctx.Err() == nil {
+		reconcile := func(ctx context.Context, index ResourceIndex) ([]string, error) {
+			diff, err := s.diffLiveDocumentRefs(ctx, index, key)
+			if err != nil {
+				return nil, err
+			}
+			names := slices.AppendSeq(diff.outdated, maps.Keys(diff.onlyStored))
+			names = slices.AppendSeq(names, maps.Keys(diff.onlyIndexed))
+			slices.Sort(names)
+			return names, nil
+		}
+		if err := backend.MaintainExternalIndex(ctx, storage, key, build, apply, reconcile); err != nil && ctx.Err() == nil {
 			logger.Warn("external search index writer stopped", "error", err)
 		}
 	}()
