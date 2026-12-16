@@ -3150,9 +3150,6 @@
     }
   },
   "public/app/plugins/panel/geomap/editor/StyleEditor.tsx": {
-    "@grafana/require-no-margin": {
-      "count": 14
-    },
     "@typescript-eslint/consistent-type-assertions": {
       "count": 12
     }

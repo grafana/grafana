@@ -1621,6 +1621,10 @@
         "rules-error": "Failed to load recording rules",
         "search-issues": "Change the search to see results"
       },
+      "redirect": {
+        "dropped-filters": "The following filters are no longer supported and were removed: {{keys}}",
+        "loading": "Redirecting…"
+      },
       "routing": {
         "default-policy": "Default policy",
         "delivered-to": "Delivered to",
@@ -7788,6 +7792,7 @@
         "discard": "Discard",
         "keep-working": "Keep working",
         "save": "Save",
+        "save-as-copy": "Save as copy",
         "stop-and-leave": "Stop and leave",
         "stop-and-switch": "Stop and switch",
         "text": {
