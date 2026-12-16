@@ -6,7 +6,7 @@ import {
   type SearchDashboardsAndFoldersApiArg,
 } from '@grafana/api-clients/rtkq/dashboard/v0alpha1';
 import { t } from '@grafana/i18n';
-import { dashboardAPIv0alpha1 } from 'app/api/clients/dashboard/v0alpha1';
+import { dashboardAPIv0alpha1, type FolderChildrenArgs } from 'app/api/clients/dashboard/v0alpha1';
 import { getMessageFromError } from 'app/core/utils/errors';
 import { type DashboardViewItemWithUIItems, type DashboardsTreeItem } from 'app/features/browse-dashboards/types';
 import { type ManagedResourceItem } from 'app/features/provisioning/utils/managedResource';
@@ -34,38 +34,7 @@ export interface UseFoldersQueryProps {
 const rootFolderToken = 'general';
 const sharedWithMeFolderToken = 'sharedwithme';
 
-interface FolderChildrenArgs {
-  folder: string;
-  permission: SearchDashboardsAndFoldersApiArg['permission'];
-  include?: 'pathToCreatable';
-}
-
-const folderChildrenAPI = dashboardAPIv0alpha1.injectEndpoints({
-  endpoints: (build) => ({
-    /**
-     * One cache entry per parent folder, holding every page loaded so far. Only the offset varies between pages,
-     * so the fixed filters stay out of the cache key.
-     */
-    searchFolderChildren: build.infiniteQuery<DashboardSearchResults, FolderChildrenArgs, number>({
-      infiniteQueryOptions: {
-        initialPageParam: 0,
-        getNextPageParam: (lastPage, _allPages, lastOffset) => {
-          const nextOffset = lastOffset + lastPage.hits.length;
-          // Post-rank authorization can fill a page only partially and still have rows to give, so a short page is
-          // not the end. totalHits is exact or an overcount, so reaching it is.
-          return lastPage.hits.length === 0 || nextOffset >= lastPage.totalHits ? undefined : nextOffset;
-        },
-      },
-      query: ({ queryArg, pageParam }) => ({
-        url: '/search',
-        params: { ...queryArg, type: 'folder', sort: 'title', limit: PAGE_SIZE, offset: pageParam },
-      }),
-      providesTags: ['Search'],
-    }),
-  }),
-});
-
-const { searchFolderChildren } = folderChildrenAPI.endpoints;
+const { searchFolderChildren } = dashboardAPIv0alpha1.endpoints;
 
 type FolderChildrenSelector = ReturnType<typeof searchFolderChildren.select>;
 type FolderChildrenRequest = {
