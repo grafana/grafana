@@ -1191,6 +1191,7 @@ github.com/grafana/grafana-plugin-sdk-go v0.299.0/go.mod h1:mITeU2ZM+dZgBBwERdV9
 github.com/grafana/grafana-plugin-sdk-go v0.300.0/go.mod h1:jn0STRnbD8hy+AKde9EE9QzLyulzq+4BkYc82+3R6KA=
 github.com/grafana/grafana-plugin-sdk-go/v3 v3.0.0-20261216182832-fbf2d9258dbd h1:O7UbqERv8uqrn/KsR2n6tDBwyUThAfkJlERiedSia6g=
 github.com/grafana/grafana-plugin-sdk-go/v3 v3.0.0-20261216182832-fbf2d9258dbd/go.mod h1:l39+YZLqhZyiOfq2TPSF4KTvo/DBa2WVg5yf4uyK3Y0=
+github.com/grafana/grafana-plugin-sdk-go/v3 v3.0.0-20261216184222-b3adef7cdcb6/go.mod h1:l39+YZLqhZyiOfq2TPSF4KTvo/DBa2WVg5yf4uyK3Y0=
 github.com/grafana/grafana-prometheus-datasource/pkg/promlib v0.0.18/go.mod h1:kQTcZL+iotYO1NcHD2lUxJtguxMvrnTi7XSLW4c3T7U=
 github.com/grafana/nanogit v1.4.0/go.mod h1:Qgtv/BgRfVis/xhv6H35AY/aYLrzZFPn8rRwdVuR55E=
 github.com/grafana/nanogit v1.7.0/go.mod h1:qO3mxnZfV46b+Lc8ePwH3M2q8+/TNAF7kOJMEb5FlSE=
