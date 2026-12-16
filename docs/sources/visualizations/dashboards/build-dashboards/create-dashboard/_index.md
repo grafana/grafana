@@ -374,7 +374,7 @@ To use Assistant tools, follow these steps:
 Closing Assistant tools doesn't save or discard your changes.
 While Assistant tools are open, dashboard keyboard shortcuts and the edit pane aren't available.
 
-For more information, refer to [Point at dashboards with Assistant tools](https://grafana.com/docs/grafana-cloud/platform/grafana-assistant/platform/assistant-tools/) in the Grafana Assistant documentation.
+For more information, refer to [Point at dashboards with Assistant tools](https://grafana.com/docs/grafana-cloud/platform/grafana-assistant/guides/dashboarding/#point-at-dashboards-with-assistant-tools) in the Grafana Assistant documentation.
 
 ## Panel layouts
 
