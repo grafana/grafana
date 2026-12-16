@@ -13,6 +13,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/selection"
+	"k8s.io/apimachinery/pkg/util/uuid"
 	"k8s.io/apiserver/pkg/registry/rest"
 	"k8s.io/apiserver/pkg/util/dryrun"
 	"k8s.io/client-go/dynamic"
@@ -87,8 +88,8 @@ func newCascadeDeleteStorage(store grafanarest.Storage, searcher resourcepb.Reso
 }
 
 // cascadeCollectionDeleter rejects collection deletes, which the registry runs item by item without
-// cascadeDeleteStorage.Delete: all of them while async cascade delete is on, otherwise forced ones and
-// any selecting a folder the cascade controller finishes.
+// cascadeDeleteStorage.Delete: all of them while async cascade delete is on, otherwise forced ones, any
+// selecting a folder the cascade controller finishes, and any selecting a folder under one being deleted.
 type cascadeCollectionDeleter struct {
 	lister rest.Lister
 	inner  rest.CollectionDeleter
@@ -373,14 +374,15 @@ func (s *cascadeDeleteStorage) cascadeDelete(ctx context.Context, user identity.
 		}
 	}
 
-	if markErr := s.markTerminating(ctx, name, deleteOptions); markErr != nil {
+	token, markErr := s.markTerminating(ctx, walked, deleteOptions)
+	if markErr != nil {
 		if s.walkedGone(ctx, walked, markErr, requested) {
 			return nil, false, nil
 		}
 		return nil, false, markErr
 	}
 	// The stamp now blocks every write under the folder, so a walk that fails must not leave it behind.
-	defer s.unmarkTerminatingOnFailure(ctx, walked, deleteOptions, &err)
+	defer s.unmarkTerminatingOnFailure(ctx, walked, token, deleteOptions, &err)
 
 	// The stamp changes resourceVersion itself; retain the UID pin, but do not
 	// apply the caller's pre-stamp version to the final delete.
@@ -868,14 +870,23 @@ func (s *cascadeDeleteStorage) terminatingAncestor(ctx context.Context, ns authl
 	if terminating != "" {
 		return terminating, nil
 	}
-	if err != nil {
-		logger := logging.FromContext(ctx).With("folder", name, "parent", parentUID, "error", err)
-		if foldersv1.ClassifyTerminatingWalkError(err) == nil {
-			// A parent that is gone is expected here, so it is not worth a warning.
-			logger.Debug("Stopped checking the folders above early")
-		} else {
-			logger.Warn("Could not check whether a folder above is being deleted")
-		}
+	if err == nil {
+		return "", nil
+	}
+	logger := logging.FromContext(ctx).With("folder", name, "parent", parentUID, "error", err)
+	switch {
+	case ctx.Err() != nil:
+		// The request ended, not the storage, whatever status the read turned that into.
+		logger.Debug("Folder ancestor check ended with the request")
+		return "", ctx.Err()
+	case apierrors.IsUnauthorized(err) || apierrors.IsForbidden(err):
+		// Allowed, but a refused service-identity read turns the check off everywhere.
+		logger.Warn("The folder ancestor check could not read a folder as the service identity")
+	case foldersv1.ClassifyTerminatingWalkError(err) == nil:
+		// A parent that is gone is expected here, so it is not worth a warning.
+		logger.Debug("Stopped checking the folders above early")
+	default:
+		logger.Warn("Could not check whether a folder above is being deleted")
 	}
 	return "", err
 }
@@ -971,10 +982,16 @@ func (s *cascadeDeleteStorage) checkFolderDeleteAccess(ctx context.Context, user
 // does not actually mutate folders.
 //
 // The label is a lock held by one walk: a folder that already has it is refused with a conflict rather
-// than shared, so the walk that stamped it is the only one that may remove it. The update re-reads the
-// stored folder on a write conflict, so the check is atomic with the stamp.
-func (s *cascadeDeleteStorage) markTerminating(ctx context.Context, name string, options *metav1.DeleteOptions) error {
+// than shared. The update re-reads the stored folder on a write conflict, so the check is atomic with
+// the stamp. The stamp also writes a token for this walk, which it returns: only a label carrying that
+// token is this walk's to remove, even if the label was cleared and another walk stamped it since.
+func (s *cascadeDeleteStorage) markTerminating(ctx context.Context, walked *foldersv1.Folder, options *metav1.DeleteOptions) (string, error) {
+	name := walked.Name
+	token := string(uuid.NewUUID())
+	// refused records that the last attempt was turned down before writing, so nothing was stored.
+	refused := false
 	objInfo := rest.DefaultUpdatedObjectInfo(nil, func(_ context.Context, newObj, oldObj runtime.Object) (runtime.Object, error) {
+		refused = true
 		// Updates may retry against a replacement; check the current stored object
 		// on every attempt before stamping or allowing any cascade work.
 		if err := checkDeletePreconditions(oldObj, options); err != nil {
@@ -999,6 +1016,8 @@ func (s *cascadeDeleteStorage) markTerminating(ctx context.Context, name string,
 		}
 		labels[utils.LabelKeyFolderTerminating] = utils.LabelValueFolderTerminating
 		meta.SetLabels(labels)
+		meta.SetAnnotation(utils.AnnoKeyFolderTerminatingWalk, token)
+		refused = false
 		return obj, nil
 	})
 
@@ -1007,7 +1026,12 @@ func (s *cascadeDeleteStorage) markTerminating(ctx context.Context, name string,
 		updateOpts.DryRun = options.DryRun
 	}
 	_, _, err := s.Update(ctx, name, objInfo, nil, nil, false, updateOpts)
-	return err
+	if err != nil && !refused && (options == nil || !dryrun.IsDryRun(options.DryRun)) {
+		// The write may have been stored even though the call failed, which would leave a label no
+		// walk is behind. The token makes the removal a no-op otherwise.
+		s.removeTerminatingLabel(ctx, walked, token)
+	}
+	return token, err
 }
 
 // errFolderAlreadyTerminating refuses a sync delete of a folder another one is walking. A label no walk
@@ -1023,14 +1047,20 @@ func errFolderAlreadyTerminating(name string) error {
 // unmarkTerminatingTimeout bounds the label removal after a failed walk, which runs past the request.
 const unmarkTerminatingTimeout = 10 * time.Second
 
-// unmarkTerminatingOnFailure removes the terminating label markTerminating stamped on walked when the
-// walk failed, best effort. It runs after the request may have been cancelled, so it gets its own
-// deadline, and it leaves alone a folder that replaced walked under the same name. A dry run stamped
-// nothing. markTerminating lets only one walk hold a label, so the label is this walk's own.
-func (s *cascadeDeleteStorage) unmarkTerminatingOnFailure(ctx context.Context, walked *foldersv1.Folder, options *metav1.DeleteOptions, walkErr *error) {
+// unmarkTerminatingOnFailure removes the terminating label this walk stamped on walked when the walk
+// failed. A dry run stamped nothing.
+func (s *cascadeDeleteStorage) unmarkTerminatingOnFailure(ctx context.Context, walked *foldersv1.Folder, token string, options *metav1.DeleteOptions, walkErr *error) {
 	if *walkErr == nil || dryrun.IsDryRun(options.DryRun) {
 		return
 	}
+	s.removeTerminatingLabel(ctx, walked, token)
+}
+
+// removeTerminatingLabel removes the terminating label and its token from walked, best effort, if the
+// label is still the one this walk stamped: the folder is not one that replaced walked under the same
+// name, and the label carries this walk's token. It runs after the request may have been cancelled, so
+// it gets its own deadline.
+func (s *cascadeDeleteStorage) removeTerminatingLabel(ctx context.Context, walked *foldersv1.Folder, token string) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), unmarkTerminatingTimeout)
 	defer cancel()
 	objInfo := rest.DefaultUpdatedObjectInfo(nil, func(_ context.Context, newObj, oldObj runtime.Object) (runtime.Object, error) {
@@ -1038,8 +1068,8 @@ func (s *cascadeDeleteStorage) unmarkTerminatingOnFailure(ctx context.Context, w
 		if err != nil {
 			return nil, err
 		}
-		if meta.GetUID() != walked.GetUID() {
-			return nil, errFolderReplaced
+		if meta.GetUID() != walked.GetUID() || meta.GetAnnotation(utils.AnnoKeyFolderTerminatingWalk) != token {
+			return nil, errNotThisWalksLabel
 		}
 		obj := oldObj.DeepCopyObject()
 		meta, err = utils.MetaAccessor(obj)
@@ -1049,15 +1079,18 @@ func (s *cascadeDeleteStorage) unmarkTerminatingOnFailure(ctx context.Context, w
 		labels := meta.GetLabels()
 		delete(labels, utils.LabelKeyFolderTerminating)
 		meta.SetLabels(labels)
+		annotations := meta.GetAnnotations()
+		delete(annotations, utils.AnnoKeyFolderTerminatingWalk)
+		meta.SetAnnotations(annotations)
 		return obj, nil
 	})
 	_, _, err := s.Update(ctx, walked.Name, objInfo, nil, nil, false, &metav1.UpdateOptions{})
-	if err != nil && !apierrors.IsNotFound(err) && !errors.Is(err, errFolderReplaced) {
+	if err != nil && !apierrors.IsNotFound(err) && !errors.Is(err, errNotThisWalksLabel) {
 		logging.FromContext(ctx).Warn("Could not remove the terminating label after a failed cascade delete", "folder", walked.Name, "error", err)
 	}
 }
 
-var errFolderReplaced = errors.New("folder was replaced")
+var errNotThisWalksLabel = errors.New("the terminating label is not this walk's")
 
 // childFolders returns the UIDs of all direct child folders of parentUID, paging through the search
 // results.

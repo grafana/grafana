@@ -14,6 +14,7 @@ import (
 	"github.com/bwmarrin/snowflake"
 	authlib "github.com/grafana/authlib/types"
 	"github.com/stretchr/testify/require"
+	"go.opentelemetry.io/otel/codes"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 	"google.golang.org/grpc"
@@ -1811,6 +1812,16 @@ func TestEnsureParentFolderWritable(t *testing.T) {
 		requireTerminating(t, err, "f", false)
 	})
 
+	unavailableOn := func(store *folderReadStore, name string) {
+		read := store.read
+		store.read = func(ctx context.Context, req *resourcepb.ReadRequest) (*resourcepb.ReadResponse, error) {
+			if req.Key.Name == name {
+				return nil, grpcstatus.Error(grpccodes.Unavailable, "storage unavailable")
+			}
+			return read(ctx, req)
+		}
+	}
+
 	t.Run("one span per write records the reads the check added", func(t *testing.T) {
 		recorder := tracetest.NewSpanRecorder()
 		previousTracer := tracer
@@ -1830,7 +1841,7 @@ func TestEnsureParentFolderWritable(t *testing.T) {
 		checkSpans := func() []sdktrace.ReadOnlySpan {
 			var out []sdktrace.ReadOnlySpan
 			for _, span := range recorder.Ended() {
-				if span.Name() == "apistore.checkFolderTerminating" {
+				if span.Name() == "apistore.checkFolderTreesNotTerminating" {
 					out = append(out, span)
 				}
 			}
@@ -1861,6 +1872,32 @@ func TestEnsureParentFolderWritable(t *testing.T) {
 			"outcome":            "rejected",
 			"terminating_folder": "a",
 		}, attrs(spans[1]))
+
+		s, _ = newStorage(t, folder("a", ""), folder("b", "a"), folder("c", "b"))
+		unavailableOn(s.store.(*folderReadStore), "b")
+		_, err = s.prepareObjectForStorage(ctx, dashboardIn(t, "c"))
+		require.True(t, apierrors.IsServiceUnavailable(err), "got %v", err)
+		spans = checkSpans()
+		require.Len(t, spans, 3)
+		require.Equal(t, "unavailable", attrs(spans[2])["outcome"])
+		require.Equal(t, codes.Error, spans[2].Status().Code, "a check that could not finish is an error")
+
+		s, _ = newStorage(t, folder("a", ""), folder("b", "a"), folder("c", "b"))
+		requestCtx, cancel := context.WithCancel(ctx)
+		read := s.store.(*folderReadStore).read
+		s.store.(*folderReadStore).read = func(ctx context.Context, req *resourcepb.ReadRequest) (*resourcepb.ReadResponse, error) {
+			if req.Key.Name == "b" {
+				// The client goes away mid-walk; a remote read then fails with a gRPC Canceled status.
+				cancel()
+				return nil, grpcstatus.Error(grpccodes.Canceled, "context canceled")
+			}
+			return read(ctx, req)
+		}
+		_, err = s.prepareObjectForStorage(requestCtx, dashboardIn(t, "c"))
+		require.ErrorIs(t, err, context.Canceled)
+		spans = checkSpans()
+		require.Len(t, spans, 4)
+		require.Equal(t, "canceled", attrs(spans[3])["outcome"], "a request that ended is not a storage failure")
 	})
 
 	t.Run("a dual-write copy of a create legacy storage accepted is not rejected", func(t *testing.T) {
@@ -1868,16 +1905,6 @@ func TestEnsureParentFolderWritable(t *testing.T) {
 		_, err := s.prepareObjectForStorage(grafanarest.WithMirroredCreate(ctx), dashboardIn(t, "c"))
 		require.NoError(t, err)
 	})
-
-	unavailableOn := func(store *folderReadStore, name string) {
-		read := store.read
-		store.read = func(ctx context.Context, req *resourcepb.ReadRequest) (*resourcepb.ReadResponse, error) {
-			if req.Key.Name == name {
-				return nil, grpcstatus.Error(grpccodes.Unavailable, "storage unavailable")
-			}
-			return read(ctx, req)
-		}
-	}
 
 	t.Run("a backend error reading a folder above returns a retryable error", func(t *testing.T) {
 		s, _ := newStorage(t, folder("a", ""), folder("b", "a"), folder("c", "b"))

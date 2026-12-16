@@ -40,6 +40,10 @@ const (
 	LabelValueFolderTerminating = "true"
 )
 
+// AnnoKeyFolderTerminatingWalk holds a token for the synchronous cascade delete that stamped
+// LabelKeyFolderTerminating, so the walk only ever removes a label it stamped itself.
+const AnnoKeyFolderTerminatingWalk = "grafana.app/folder-terminating-walk"
+
 // AnnoKeyKubectlLastAppliedConfig is the annotation kubectl writes with the entire previous config
 const AnnoKeyKubectlLastAppliedConfig = "kubectl.kubernetes.io/last-applied-configuration"
 

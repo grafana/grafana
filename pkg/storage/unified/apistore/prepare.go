@@ -11,6 +11,7 @@ import (
 
 	authlib "github.com/grafana/authlib/types"
 	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/trace"
 	apiequality "k8s.io/apimachinery/pkg/api/equality"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -485,7 +486,7 @@ func (s *Storage) checkFolderTreesNotTerminating(ctx context.Context, obj, paren
 	if moving {
 		operation = "move"
 	}
-	ctx, span := tracer.Start(ctx, "apistore.checkFolderTerminating", trace.WithAttributes(
+	ctx, span := tracer.Start(ctx, "apistore.checkFolderTreesNotTerminating", trace.WithAttributes(
 		attribute.String("resource", s.gr.String()),
 		attribute.String("operation", operation),
 	))
@@ -537,18 +538,37 @@ func (s *Storage) checkFolderTreesNotTerminating(ctx context.Context, obj, paren
 
 	span.SetAttributes(attribute.Int("folder_reads", reads))
 	for _, walkErr := range walkErrs {
+		if walkErr != nil && ctx.Err() != nil {
+			// The request ended, not the storage, whatever status the read turned that into: no warning
+			// for every disconnecting client.
+			span.SetAttributes(attribute.String("outcome", "canceled"))
+			logging.FromContext(ctx).Debug("Folder tree check ended with the request", "error", walkErr)
+			return ctx.Err()
+		}
 		if err := folders.ClassifyTerminatingWalkError(walkErr); err != nil {
 			span.SetAttributes(attribute.String("outcome", "unavailable"))
+			span.SetStatus(codes.Error, "could not check the folder tree")
+			span.RecordError(walkErr)
 			logging.FromContext(ctx).Warn("Could not check whether the folder tree is being deleted", "error", walkErr)
 			return err
 		}
-		if walkErr != nil {
-			// A folder that is gone is expected, for example when moving out of a deleted folder.
-			logging.FromContext(ctx).Debug("Stopped checking the folder tree early", "error", walkErr)
-		}
+		logFolderTreeCheckStopped(ctx, walkErr)
 	}
 	span.SetAttributes(attribute.String("outcome", "allowed"))
 	return nil
+}
+
+// logFolderTreeCheckStopped logs a walk that stopped early but allows the write. A folder that is gone
+// is expected, for example when moving out of a deleted folder. A refused service-identity read is not:
+// it would turn the check off everywhere, so it is a warning.
+func logFolderTreeCheckStopped(ctx context.Context, walkErr error) {
+	switch {
+	case walkErr == nil:
+	case apierrors.IsUnauthorized(walkErr) || apierrors.IsForbidden(walkErr):
+		logging.FromContext(ctx).Warn("The folder tree check could not read a folder as the service identity", "error", walkErr)
+	default:
+		logging.FromContext(ctx).Debug("Stopped checking the folder tree early", "error", walkErr)
+	}
 }
 
 func (s *Storage) ensureRepoManagedByParentFolder(ctx context.Context, obj utils.GrafanaMetaAccessor) error {

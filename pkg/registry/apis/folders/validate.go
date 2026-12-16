@@ -85,16 +85,28 @@ func validateOwnerReferencesOnManagedFolder(obj *folders.Folder, old *folders.Fo
 // An update that omits it keeps it, so a client rewriting a folder cannot end the protection while a
 // sync cascade still walks its tree. Setting it to "false" removes it, the way to recover a folder a
 // failed cascade left marked.
+//
+// The walk's token (utils.AnnoKeyFolderTerminatingWalk) goes with the label and is server-owned too.
 func serverOwnTerminatingLabel(f, old *folders.Folder) {
 	wasTerminating := old != nil && old.Labels[utils.LabelKeyFolderTerminating] == utils.LabelValueFolderTerminating
 	if !wasTerminating || f.Labels[utils.LabelKeyFolderTerminating] == "false" {
 		delete(f.Labels, utils.LabelKeyFolderTerminating)
+		delete(f.Annotations, utils.AnnoKeyFolderTerminatingWalk)
 		return
 	}
 	if f.Labels == nil {
 		f.Labels = map[string]string{}
 	}
 	f.Labels[utils.LabelKeyFolderTerminating] = utils.LabelValueFolderTerminating
+	token, ok := old.Annotations[utils.AnnoKeyFolderTerminatingWalk]
+	if !ok {
+		delete(f.Annotations, utils.AnnoKeyFolderTerminatingWalk)
+		return
+	}
+	if f.Annotations == nil {
+		f.Annotations = map[string]string{}
+	}
+	f.Annotations[utils.AnnoKeyFolderTerminatingWalk] = token
 }
 
 // the k6 app manages its own subfolders through a service account, so only

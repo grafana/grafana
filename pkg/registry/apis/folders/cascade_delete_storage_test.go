@@ -485,6 +485,8 @@ type fakeFolderStorage struct {
 	beforeUpdate func(name string)
 	// beforeDelete runs at the start of Delete, to simulate a concurrent change.
 	beforeDelete func()
+	// failAfterUpdate fails an update by name after it is stored, as a write whose response is lost.
+	failAfterUpdate map[string]error
 	// beforeGet runs at the start of Get, to count reads.
 	beforeGet     func(name string)
 	deleteOptions *metav1.DeleteOptions
@@ -801,6 +803,10 @@ func (f *fakeFolderStorage) Update(ctx context.Context, name string, objInfo res
 	f.existing[name] = updated
 	if updated.Labels[utils.LabelKeyFolderTerminating] == utils.LabelValueFolderTerminating {
 		f.stamped = append(f.stamped, name)
+	}
+	if err := f.failAfterUpdate[name]; err != nil {
+		delete(f.failAfterUpdate, name)
+		return nil, false, err
 	}
 	return updated, false, nil
 }
@@ -1509,32 +1515,40 @@ func TestCascadeDelete_FailedWalkRemovesTheTerminatingLabel(t *testing.T) {
 
 func TestCascadeDelete_UnmarkTerminatingOnFailureGuards(t *testing.T) {
 	walkErr := errors.New("walk failed")
-	labelled := func(uid string) *foldersv1.Folder {
+	labelled := func(uid, token string) *foldersv1.Folder {
 		f := newFolder("f")
 		f.UID = apitypes.UID(uid)
 		f.Labels = map[string]string{utils.LabelKeyFolderTerminating: utils.LabelValueFolderTerminating}
+		f.Annotations = map[string]string{utils.AnnoKeyFolderTerminatingWalk: token}
 		return f
+	}
+	unmark := func(t *testing.T, stored *foldersv1.Folder, options *metav1.DeleteOptions) *fakeFolderStorage {
+		store := &fakeFolderStorage{existing: map[string]*foldersv1.Folder{"f": stored}}
+		s := &cascadeDeleteStorage{Storage: store}
+		s.unmarkTerminatingOnFailure(ctxWithNamespace(), labelled("uid-1", "walk-1"), "walk-1", options, &walkErr)
+		return store
 	}
 
 	t.Run("a dry run removes nothing", func(t *testing.T) {
-		store := &fakeFolderStorage{existing: map[string]*foldersv1.Folder{"f": labelled("uid-1")}}
-		s := &cascadeDeleteStorage{Storage: store}
-		s.unmarkTerminatingOnFailure(ctxWithNamespace(), labelled("uid-1"), &metav1.DeleteOptions{DryRun: []string{metav1.DryRunAll}}, &walkErr)
+		store := unmark(t, labelled("uid-1", "walk-1"), &metav1.DeleteOptions{DryRun: []string{metav1.DryRunAll}})
 		require.Zero(t, store.updates)
 	})
 
 	t.Run("a folder that replaced the walked one keeps its label", func(t *testing.T) {
-		store := &fakeFolderStorage{existing: map[string]*foldersv1.Folder{"f": labelled("uid-2")}}
-		s := &cascadeDeleteStorage{Storage: store}
-		s.unmarkTerminatingOnFailure(ctxWithNamespace(), labelled("uid-1"), &metav1.DeleteOptions{}, &walkErr)
+		store := unmark(t, labelled("uid-2", "walk-1"), &metav1.DeleteOptions{})
 		require.Equal(t, utils.LabelValueFolderTerminating, store.existing["f"].Labels[utils.LabelKeyFolderTerminating])
 	})
 
-	t.Run("the walked folder loses its label", func(t *testing.T) {
-		store := &fakeFolderStorage{existing: map[string]*foldersv1.Folder{"f": labelled("uid-1")}}
-		s := &cascadeDeleteStorage{Storage: store}
-		s.unmarkTerminatingOnFailure(ctxWithNamespace(), labelled("uid-1"), &metav1.DeleteOptions{}, &walkErr)
+	t.Run("a label another walk stamped keeps it", func(t *testing.T) {
+		store := unmark(t, labelled("uid-1", "walk-2"), &metav1.DeleteOptions{})
+		require.Equal(t, utils.LabelValueFolderTerminating, store.existing["f"].Labels[utils.LabelKeyFolderTerminating])
+		require.Equal(t, "walk-2", store.existing["f"].Annotations[utils.AnnoKeyFolderTerminatingWalk])
+	})
+
+	t.Run("the walk's own label goes, with its token", func(t *testing.T) {
+		store := unmark(t, labelled("uid-1", "walk-1"), &metav1.DeleteOptions{})
 		require.NotContains(t, store.existing["f"].Labels, utils.LabelKeyFolderTerminating)
+		require.NotContains(t, store.existing["f"].Annotations, utils.AnnoKeyFolderTerminatingWalk)
 	})
 }
 
@@ -1561,6 +1575,34 @@ func TestCascadeDelete_OneSyncWalkHoldsAFolderAtATime(t *testing.T) {
 		require.Len(t, status.Status().Details.Causes, 1)
 		require.Equal(t, foldersv1.CauseTypeFolderTerminating, status.Status().Details.Causes[0].Type)
 		require.Empty(t, store.deleted)
+		require.Equal(t, utils.LabelValueFolderTerminating, store.existing["root"].Labels[utils.LabelKeyFolderTerminating])
+	})
+
+	t.Run("a stamp write that was stored but failed leaves no label", func(t *testing.T) {
+		setKubernetesFolderCascadeDeleteToggle(t, true)
+		store := &fakeFolderStorage{existing: map[string]*foldersv1.Folder{"root": newFolder("root")}}
+		store.failAfterUpdate = map[string]error{"root": errors.New("response lost")}
+		s, _ := newDashboardCascade(store, &fakeCascadeSearcher{})
+
+		_, _, err := s.Delete(ctxWithNamespace(), "root", nil, forceDelete())
+		require.Error(t, err)
+		require.NotContains(t, store.existing["root"].Labels, utils.LabelKeyFolderTerminating)
+		require.NotContains(t, store.existing["root"].Annotations, utils.AnnoKeyFolderTerminatingWalk)
+	})
+
+	t.Run("a walk that fails leaves the label of a walk that took the folder after it was cleared", func(t *testing.T) {
+		setKubernetesFolderCascadeDeleteToggle(t, true)
+		store := &fakeFolderStorage{existing: map[string]*foldersv1.Folder{"root": newFolder("root")}}
+		searcher := &fakeCascadeSearcher{dashboardsByFolder: map[string][]string{"root": {"dash-1"}}}
+		s, dyn := newDashboardCascade(store, searcher, unstructuredDashboard("default", "dash-1"))
+		dyn.PrependReactor("delete", "dashboards", func(k8stesting.Action) (bool, runtime.Object, error) {
+			// Meanwhile someone cleared the label and another walk stamped the folder again.
+			store.existing["root"].Annotations[utils.AnnoKeyFolderTerminatingWalk] = "other-walk"
+			return true, nil, errors.New("delete failed")
+		})
+
+		_, _, err := s.Delete(ctxWithNamespace(), "root", nil, forceDelete())
+		require.Error(t, err)
 		require.Equal(t, utils.LabelValueFolderTerminating, store.existing["root"].Labels[utils.LabelKeyFolderTerminating])
 	})
 
@@ -2643,6 +2685,23 @@ func TestCascadeDelete_RejectsDeleteUnderTerminatingAncestor(t *testing.T) {
 
 		_, _, err := s.Delete(ctxWithNamespace(), "child", nil, &metav1.DeleteOptions{})
 		require.True(t, apierrors.IsServiceUnavailable(err), "got %v", err)
+		require.Empty(t, store.deleted)
+	})
+
+	t.Run("a request that ends mid-check returns its own cancellation, not a 503", func(t *testing.T) {
+		setCascadeToggles(t, false, false)
+		store := tree()
+		ctx, cancel := context.WithCancel(ctxWithNamespace())
+		store.beforeGet = func(name string) {
+			if name == "grand" {
+				cancel()
+				store.getErr = map[string]error{"grand": apierrors.NewInternalError(errors.New("canceled"))}
+			}
+		}
+		s := &cascadeDeleteStorage{Storage: store}
+
+		_, _, err := s.Delete(ctx, "child", nil, &metav1.DeleteOptions{})
+		require.ErrorIs(t, err, context.Canceled)
 		require.Empty(t, store.deleted)
 	})
 

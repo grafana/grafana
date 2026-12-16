@@ -1086,10 +1086,26 @@ func TestFolderAPIBuilder_Mutate_TerminatingLabel(t *testing.T) {
 		return obj
 	}
 
+	withToken := func(f *folders.Folder, token string) *folders.Folder {
+		f.Annotations = map[string]string{utils.AnnoKeyFolderTerminatingWalk: token}
+		return f
+	}
+
 	t.Run("a create drops it, so an exported folder can be applied again", func(t *testing.T) {
 		setCascadeToggles(t, false, false)
-		got := mutate(t, admission.Create, folderWith(map[string]string{"other": "x", utils.LabelKeyFolderTerminating: utils.LabelValueFolderTerminating}), nil)
+		got := mutate(t, admission.Create, withToken(folderWith(map[string]string{"other": "x", utils.LabelKeyFolderTerminating: utils.LabelValueFolderTerminating}), "walk-1"), nil)
 		require.Equal(t, map[string]string{"other": "x"}, got.Labels)
+		require.NotContains(t, got.Annotations, utils.AnnoKeyFolderTerminatingWalk)
+	})
+
+	t.Run("an update keeps the walk's token and cannot change it", func(t *testing.T) {
+		got := mutate(t, admission.Update, withToken(folderWith(nil), "forged"), withToken(folderWith(terminating()), "walk-1"))
+		require.Equal(t, "walk-1", got.Annotations[utils.AnnoKeyFolderTerminatingWalk])
+	})
+
+	t.Run("clearing the label clears the token", func(t *testing.T) {
+		got := mutate(t, admission.Update, withToken(folderWith(map[string]string{utils.LabelKeyFolderTerminating: "false"}), "walk-1"), withToken(folderWith(terminating()), "walk-1"))
+		require.NotContains(t, got.Annotations, utils.AnnoKeyFolderTerminatingWalk)
 	})
 
 	t.Run("an update cannot add it", func(t *testing.T) {
