@@ -44,13 +44,13 @@ type authzClientSettings struct {
 const defaultLegacyUserPermissionsTimeout = 5 * time.Second
 
 // readLegacyUserPermissionsClientSettings reads the connection that only legacy
-// permission enumeration uses. It works in both client modes. It returns nil
-// when legacy_user_permissions_remote_address is not set.
+// permission enumeration uses. It works in both client modes. An empty
+// remoteAddress means that legacy_user_permissions_remote_address is not set.
 func readLegacyUserPermissionsClientSettings(cfg *setting.Cfg) (*authzClientSettings, error) {
 	authzSection := cfg.SectionWithEnvOverrides("authorization")
 	address := authzSection.Key("legacy_user_permissions_remote_address").MustString("")
 	if address == "" {
-		return nil, nil
+		return &authzClientSettings{}, nil
 	}
 	grpcClientAuthSection := cfg.SectionWithEnvOverrides("grpc_client_authentication")
 	s := &authzClientSettings{
@@ -66,8 +66,10 @@ func readLegacyUserPermissionsClientSettings(cfg *setting.Cfg) (*authzClientSett
 		tokenNamespace:    grpcClientAuthSection.Key("token_namespace").MustString("stacks-" + cfg.StackID),
 		tokenExchangeURL:  grpcClientAuthSection.Key("token_exchange_url").MustString(""),
 	}
+	// Report which key is missing, but never the token value.
 	if s.token == "" || s.tokenExchangeURL == "" {
-		return nil, fmt.Errorf("authorization: legacy_user_permissions_remote_address %q requires [grpc_client_authentication] token and token_exchange_url", address)
+		return nil, fmt.Errorf("authorization: legacy_user_permissions_remote_address %q requires [grpc_client_authentication] token (set: %t) and token_exchange_url %q",
+			address, s.token != "", s.tokenExchangeURL)
 	}
 	return s, nil
 }

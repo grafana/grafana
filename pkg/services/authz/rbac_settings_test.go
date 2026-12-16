@@ -84,7 +84,7 @@ func TestReadLegacyUserPermissionsClientSettings(t *testing.T) {
 		want *authzClientSettings
 		err  string
 	}{
-		{name: "not configured", ini: auth},
+		{name: "not configured", ini: auth, want: &authzClientSettings{}},
 		{
 			name: "defaults",
 			ini:  auth + "[authorization]\nlegacy_user_permissions_remote_address = authz:10000\n",
@@ -105,7 +105,12 @@ func TestReadLegacyUserPermissionsClientSettings(t *testing.T) {
 		{
 			name: "missing token",
 			ini:  "[authorization]\nlegacy_user_permissions_remote_address = authz:10000\n",
-			err:  `authorization: legacy_user_permissions_remote_address "authz:10000" requires [grpc_client_authentication] token and token_exchange_url`,
+			err:  `authorization: legacy_user_permissions_remote_address "authz:10000" requires [grpc_client_authentication] token (set: false) and token_exchange_url ""`,
+		},
+		{
+			name: "missing token exchange URL",
+			ini:  "[grpc_client_authentication]\ntoken = test-token\n[authorization]\nlegacy_user_permissions_remote_address = authz:10000\n",
+			err:  `authorization: legacy_user_permissions_remote_address "authz:10000" requires [grpc_client_authentication] token (set: true) and token_exchange_url ""`,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

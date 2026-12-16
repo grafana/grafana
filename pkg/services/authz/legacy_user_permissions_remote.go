@@ -55,8 +55,11 @@ func configureRemoteLegacyUserPermissionsClient(service accesscontrol.Service, r
 // it, the result is fallback: the RBAC connection in cloud mode, nil in inproc mode.
 func remoteLegacyUserPermissionsClient(cfg *setting.Cfg, tracer trace.Tracer, reg prometheus.Registerer, fallback legacyclient.LegacyUserPermissionsClient) (legacyclient.LegacyUserPermissionsClient, error) {
 	settings, err := readLegacyUserPermissionsClientSettings(cfg)
-	if err != nil || settings == nil {
-		return fallback, err
+	if err != nil {
+		return nil, err
+	}
+	if settings.remoteAddress == "" {
+		return fallback, nil
 	}
 	conn, err := newRemoteAuthzConn(settings, reg, "authz_server_legacy_user_permissions_client_request_duration_seconds")
 	if err != nil {
