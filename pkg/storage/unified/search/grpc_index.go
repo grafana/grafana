@@ -215,12 +215,10 @@ func (i *grpcSearchIndex) ListDocumentRefs(ctx context.Context, gr schema.GroupR
 		defer cancel()
 		firstPage := true
 		fail := func(err error) {
-			if firstPage {
-				if status.Code(err) == codes.Unimplemented {
-					err = errors.Join(resource.ErrListDocumentRefsUnsupported, err)
-				} else if externalIndexRejectedByAdapter(err) {
-					err = errors.Join(errExternalIndexNotReusable, err)
-				}
+			if firstPage && status.Code(err) == codes.Unimplemented {
+				err = errors.Join(resource.ErrListDocumentRefsUnsupported, err)
+			} else if externalIndexRejectedByAdapter(err) {
+				err = errors.Join(errExternalIndexNotReusable, err)
 			}
 			yield(resource.DocumentRef{}, err)
 		}

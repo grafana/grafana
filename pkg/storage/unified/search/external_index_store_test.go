@@ -667,7 +667,12 @@ func TestExternalIndexWriterReusesActiveGeneration(t *testing.T) {
 	case <-ctx.Done():
 		t.Fatal("first writer did not publish", ctx.Err())
 	}
-	<-bus.subscribed
+	select {
+	case subject := <-bus.subscribed:
+		require.Equal(t, "us.watch.v1.dashboard.grafana.app.default.dashboards", subject)
+	case <-ctx.Done():
+		t.Fatal("first writer did not subscribe to dashboard notifications", ctx.Err())
+	}
 	before, err := readExternalIndexState(ctx, store, key)
 	require.NoError(t, err)
 	require.Equal(t, before.Active.Generation, before.Writer.Token, "the first writer uses its lease token as the generation, like older writers")
@@ -832,6 +837,78 @@ func testExternalIndexRebuildAfterHandoff(t *testing.T, indexMissing bool) {
 	require.Equal(t, created.ResourceVersion, got)
 	cancel()
 	require.ErrorIs(t, <-result, context.Canceled)
+}
+
+func TestExternalIndexWriterChecksNotificationLossDuringReplacement(t *testing.T) {
+	for _, loseDuringBuild := range []bool{false, true} {
+		name := "loss before build"
+		if loseDuringBuild {
+			name = "loss during build"
+		}
+		t.Run(name, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+			defer cancel()
+			key := externalDashboardKey("default")
+			store := newTestBadgerKV(t)
+			engine := &externalIndexTestEngine{}
+			first, second := newExternalIndexTestReplica(t, engine), newExternalIndexTestReplica(t, engine)
+			writer, err := first.acquireExternalIndexWriter(ctx, store, key)
+			require.NoError(t, err)
+			buildExternalIndexTestGeneration(t, ctx, writer, 30)
+			require.NoError(t, writer.publish(ctx))
+			require.NoError(t, writer.release(ctx))
+
+			observed := &externalIndexPublicationObserver{KV: store, published: make(chan struct{})}
+			next, err := second.acquireExternalIndexWriter(ctx, observed, key)
+			require.NoError(t, err)
+			require.True(t, next.backend.ready.Load(), "the successor must try to reuse the generation")
+			watch := &externalIndexTestLossWatch{}
+			result := make(chan error, 1)
+			go func() {
+				result <- second.runExternalIndexWriter(ctx, watch, key, next, func(context.Context, resource.ResourceIndex) (int64, error) {
+					if loseDuringBuild {
+						watch.onLost()
+					}
+					return 45, nil
+				}, func(context.Context, resource.ResourceIndex, []string) ([]string, error) {
+					// Report loss and reject the old generation on the writer's
+					// goroutine so the loss is still queued when fallback starts.
+					watch.onLost()
+					return nil, status.Error(codes.FailedPrecondition, "old index is missing")
+				}, func(context.Context, resource.ResourceIndex) ([]string, error) {
+					return nil, nil
+				})
+			}()
+			if loseDuringBuild {
+				require.ErrorContains(t, <-result, "may have missed resource updates during the build")
+				state, err := readExternalIndexState(ctx, store, key)
+				require.NoError(t, err)
+				require.Equal(t, writer.backend.index.scope.Indexes[0].Generation, state.Active.Generation)
+				return
+			}
+			select {
+			case <-observed.published:
+			case err := <-result:
+				t.Fatalf("loss reported before the build blocked publication: %v", err)
+			case <-ctx.Done():
+				t.Fatal("the replacement did not publish", ctx.Err())
+			}
+			cancel()
+			require.ErrorIs(t, <-result, context.Canceled)
+		})
+	}
+}
+
+type externalIndexTestLossWatch struct {
+	resource.KVBackend
+	onLost func()
+}
+
+func (s *externalIndexTestLossWatch) WatchWrittenKeysForResource(_ context.Context, key resource.NamespacedResource, onLost func()) (<-chan *resource.WrittenEvent, error) {
+	s.onLost = onLost
+	keys := make(chan *resource.WrittenEvent, 1)
+	keys <- &resource.WrittenEvent{Key: &resourcepb.ResourceKey{Namespace: key.Namespace, Group: key.Group, Resource: key.Resource, Name: "dashboard"}}
+	return keys, nil
 }
 
 func TestExternalIndexWriterReplacesIncompatibleGeneration(t *testing.T) {

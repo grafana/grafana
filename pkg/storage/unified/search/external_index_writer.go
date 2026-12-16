@@ -128,6 +128,11 @@ func (b *routedSearchBackend) runExternalIndexWriter(ctx context.Context, storag
 		}
 		writer.backend = backend
 		clear(pending)
+		// The replacement snapshot covers losses reported before this build.
+		select {
+		case <-lost:
+		default:
+		}
 	}
 	buildCtx, cancel := context.WithTimeout(ctx, externalIndexBuildTimeout)
 	defer cancel()
