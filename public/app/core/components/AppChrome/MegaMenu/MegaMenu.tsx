@@ -428,6 +428,8 @@ const getStyles = (theme: GrafanaTheme2, visualRefreshEnabled: boolean) => {
     scrollArea: css({
       flex: 1,
       minHeight: 0,
+      // In the row-direction pane, so it can't grow to its content's width and push the scroll bar out of view.
+      minWidth: 0,
     }),
     // The divider between the navigation and the plugin section, drawn under the resize handle's hover band. Its
     // height gives it a wider gap than the footer divider's: this one separates two sections, not a footer.

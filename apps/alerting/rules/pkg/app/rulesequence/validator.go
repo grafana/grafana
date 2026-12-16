@@ -3,6 +3,7 @@ package rulesequence
 import (
 	"context"
 	"fmt"
+	"reflect"
 	"slices"
 
 	model "github.com/grafana/grafana/apps/alerting/rules/pkg/apis/alerting/v1beta1"
@@ -14,6 +15,13 @@ import (
 func ValidateWrite(cfg config.RuntimeConfig) validation.ValidateFunc[*model.RuleSequence] {
 	return func(ctx context.Context, req validation.Request[*model.RuleSequence]) error {
 		r := req.Object
+
+		// Once deletion has started, finalizers are removed with a write that keeps the spec. By then
+		// the referenced rules or the folder may already be gone, and rejecting that write would keep
+		// the sequence from ever being deleted.
+		if r.GetDeletionTimestamp() != nil && req.OldObject != nil && reflect.DeepEqual(r.Spec, req.OldObject.Spec) {
+			return nil
+		}
 
 		sourceProv := r.GetProvenanceStatus()
 		if !slices.Contains(model.AcceptedProvenanceStatuses, sourceProv) {
@@ -62,7 +70,7 @@ func validateFolder(ctx context.Context, cfg config.RuntimeConfig, r *model.Rule
 // not already a member of another sequence.
 func validateMembers(ctx context.Context, cfg config.RuntimeConfig, r *model.RuleSequence, folderUID string) error {
 	// Without a resolver every rule is treated as unowned; a nil map reads as not found.
-	var recordingMemberships, alertMemberships map[string]config.RuleSequenceMembership
+	var recordingMemberships, alertMemberships map[string]string
 	if cfg.ResolveSequenceMemberships != nil {
 		var err error
 		recordingMemberships, alertMemberships, err = cfg.ResolveSequenceMemberships(ctx, r.Namespace, refUIDs(r.Spec.RecordingRules), refUIDs(r.Spec.AlertRules))
@@ -95,8 +103,8 @@ func validateMembers(ctx context.Context, cfg config.RuntimeConfig, r *model.Rul
 		if wantRecording {
 			memberships = recordingMemberships
 		}
-		if m := memberships[ruleUID]; m.Found && m.SequenceUID != "" && m.SequenceUID != r.Name {
-			return fmt.Errorf("rule %q already belongs to rule sequence %q", ruleUID, m.SequenceUID)
+		if seq, ok := memberships[ruleUID]; ok && seq != r.Name {
+			return fmt.Errorf("rule %q already belongs to rule sequence %q", ruleUID, seq)
 		}
 		return nil
 	}

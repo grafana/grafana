@@ -294,6 +294,7 @@ export const HIDDEN_NAV_ITEMS = new Set<string>([
   '/a/grafana-adaptivelogs-app/segments',
   '/a/grafana-adaptivelogs-app/patterns',
   '/a/grafana-adaptivelogs-app/exemptions',
+  '/a/grafana-adaptivelogs-app/archives',
 
   '/a/grafana-adaptivetraces-app/policies',
 
