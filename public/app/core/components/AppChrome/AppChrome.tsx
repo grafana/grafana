@@ -63,21 +63,26 @@ export function AppChrome({ children }: Props) {
   const megaMenuPeekAndDock = useFlagGrafanaMegaMenuPeekAndDock();
   useApplyMegaMenuWidth();
   const {
-    isOpen: isExtensionSidebarOpen,
+    slots: extensionSidebarSlots,
     extensionSidebarWidth,
     setExtensionSidebarWidth,
     extensionSidebarHeight,
     setExtensionSidebarHeight,
     floatingExtensionSidebarWidth,
-    presentation: extensionSidebarPresentation,
-    dockSide: extensionSidebarDockSide,
     floatingHidden: isExtensionSidebarFloatingHidden,
   } = useExtensionSidebarContext();
-  const isExtensionSidebarFloating = isExtensionSidebarOpen && extensionSidebarPresentation === 'floating';
-  const isExtensionSidebarDockedLeft =
-    isExtensionSidebarOpen && !isExtensionSidebarFloating && extensionSidebarDockSide === 'left';
-  const isExtensionSidebarDockedBottom =
-    isExtensionSidebarOpen && !isExtensionSidebarFloating && extensionSidebarDockSide === 'bottom';
+  // One sidebar is open at most, so it is the only one the container below holds.
+  const openSidebars = [
+    extensionSidebarSlots.left,
+    extensionSidebarSlots.right,
+    extensionSidebarSlots.bottom,
+    ...extensionSidebarSlots.floating,
+  ].filter((entry) => entry !== undefined);
+  const isExtensionSidebarOpen = openSidebars.length > 0;
+  const extensionSidebarSlot = openSidebars[0]?.slot;
+  const isExtensionSidebarFloating = extensionSidebarSlot === 'floating';
+  const isExtensionSidebarDockedLeft = extensionSidebarSlot === 'left';
+  const isExtensionSidebarDockedBottom = extensionSidebarSlot === 'bottom';
   // Floating, the sidebar sits above drawers, so an open drawer must not hide it from keyboard and screen reader users.
   const floatingSidebarAttributes = isExtensionSidebarFloating ? { [DRAWER_INSIDE_ATTRIBUTE]: '' } : {};
   const state = chrome.useState();
@@ -283,79 +288,84 @@ export function AppChrome({ children }: Props) {
             renderPage(false)
           )}
           {!state.chromeless &&
-            isExtensionSidebarOpen &&
-            (isSmallScreen ? (
-              <div
-                className={cx(
-                  styles.sidebarContainerFloating,
-                  isExtensionSidebarFloating && [styles.sidebarContainerFloatingBar, contentSizeStyles.floatingWidth],
-                  isExtensionSidebarFloatingHidden && styles.sidebarContainerHidden
-                )}
-                data-testid={EXTENSION_SIDEBAR_FLOATING_TESTID}
-                {...floatingSidebarAttributes}
-              >
-                <ExtensionSidebar />
-              </div>
-            ) : (
-              // Docked on any edge and floating share this container so the extension never remounts: it stays
-              // after the page in the DOM, so the tab order does not change either. Floating only restyles it and
-              // turns off resizing; docking on the left moves it next to the nav, resized from its right edge, and
-              // docking at the bottom moves it below the page, past the nav, resized from its top edge.
-              <Resizable
-                className={cx(styles.sidebarContainer, {
-                  [styles.sidebarContainerDockedLeft]: isExtensionSidebarDockedLeft,
-                  [styles.sidebarContainerDockedBottom]: isExtensionSidebarDockedBottom,
-                  // One key: with no side panel the two classes are the same, and a second key would overwrite the first.
-                  [isExtensionSidebarDockedBottom
-                    ? contentSizeStyles.sidebarAfterNavAndPanel
-                    : contentSizeStyles.sidebarAfterNav]:
-                    isExtensionSidebarDockedLeft || isExtensionSidebarDockedBottom,
-                  [styles.sidebarContainerFloatingBar]: isExtensionSidebarFloating,
-                  [contentSizeStyles.floatingWidth]: isExtensionSidebarFloating,
-                  [styles.sidebarContainerHidden]: isExtensionSidebarFloatingHidden,
-                })}
-                // Docked at the bottom it spans the page; on a side, the page's full height.
-                size={
-                  isExtensionSidebarDockedBottom
-                    ? { width: 'auto', height: extensionSidebarHeight }
-                    : { width: extensionSidebarWidth, height: 'auto' }
-                }
-                enable={
-                  isExtensionSidebarFloating
-                    ? false
-                    : isExtensionSidebarDockedLeft
-                      ? { right: true }
-                      : isExtensionSidebarDockedBottom
-                        ? { top: true }
-                        : { left: true }
-                }
-                onResize={(_evt, _direction, ref) => {
-                  const { width, height } = ref.getBoundingClientRect();
-                  if (isExtensionSidebarDockedBottom) {
-                    setExtensionSidebarHeight(height);
-                  } else {
-                    setExtensionSidebarWidth(width);
+            openSidebars.map((_sidebar, index) =>
+              isSmallScreen ? (
+                <div
+                  key={index}
+                  className={cx(
+                    styles.sidebarContainerFloating,
+                    isExtensionSidebarFloating && [styles.sidebarContainerFloatingBar, contentSizeStyles.floatingWidth],
+                    isExtensionSidebarFloatingHidden && styles.sidebarContainerHidden
+                  )}
+                  data-testid={EXTENSION_SIDEBAR_FLOATING_TESTID}
+                  {...floatingSidebarAttributes}
+                >
+                  <ExtensionSidebar />
+                </div>
+              ) : (
+                // Docked on any edge and floating share this container so the extension never remounts: it stays
+                // after the page in the DOM, so the tab order does not change either. Floating only restyles it and
+                // turns off resizing; docking on the left moves it next to the nav, resized from its right edge, and
+                // docking at the bottom moves it below the page, past the nav, resized from its top edge.
+                <Resizable
+                  key={index}
+                  className={cx(styles.sidebarContainer, {
+                    [styles.sidebarContainerDockedLeft]: isExtensionSidebarDockedLeft,
+                    [styles.sidebarContainerDockedBottom]: isExtensionSidebarDockedBottom,
+                    // One key: with no side panel the two classes are the same, and a second key would overwrite the first.
+                    [isExtensionSidebarDockedBottom
+                      ? contentSizeStyles.sidebarAfterNavAndPanel
+                      : contentSizeStyles.sidebarAfterNav]:
+                      isExtensionSidebarDockedLeft || isExtensionSidebarDockedBottom,
+                    [styles.sidebarContainerFloatingBar]: isExtensionSidebarFloating,
+                    [contentSizeStyles.floatingWidth]: isExtensionSidebarFloating,
+                    [styles.sidebarContainerHidden]: isExtensionSidebarFloatingHidden,
+                  })}
+                  // Docked at the bottom it spans the page; on a side, the page's full height.
+                  size={
+                    isExtensionSidebarDockedBottom
+                      ? { width: 'auto', height: extensionSidebarHeight }
+                      : { width: extensionSidebarWidth, height: 'auto' }
                   }
-                }}
-                handleClasses={{
-                  left: dragStyles.dragHandleVertical,
-                  right: dragStyles.dragHandleVertical,
-                  top: dragStyles.dragHandleHorizontal,
-                }}
-                handleStyles={{ left: { left: -7 }, right: { right: -7 }, top: { top: -7 } }}
-                // Floating has its own, lower minimum; an inline min-width would override `floatingWidth`. Docked at
-                // the bottom, the width follows the page and only the height is bounded.
-                minWidth={
-                  isExtensionSidebarFloating || isExtensionSidebarDockedBottom ? undefined : MIN_EXTENSION_SIDEBAR_WIDTH
-                }
-                maxWidth={isExtensionSidebarDockedBottom ? undefined : MAX_EXTENSION_SIDEBAR_WIDTH}
-                minHeight={isExtensionSidebarDockedBottom ? MIN_EXTENSION_SIDEBAR_HEIGHT : undefined}
-                maxHeight={isExtensionSidebarDockedBottom ? getMaxExtensionSidebarHeight(windowHeight) : undefined}
-                {...floatingSidebarAttributes}
-              >
-                <ExtensionSidebar />
-              </Resizable>
-            ))}
+                  enable={
+                    isExtensionSidebarFloating
+                      ? false
+                      : isExtensionSidebarDockedLeft
+                        ? { right: true }
+                        : isExtensionSidebarDockedBottom
+                          ? { top: true }
+                          : { left: true }
+                  }
+                  onResize={(_evt, _direction, ref) => {
+                    const { width, height } = ref.getBoundingClientRect();
+                    if (isExtensionSidebarDockedBottom) {
+                      setExtensionSidebarHeight(height);
+                    } else {
+                      setExtensionSidebarWidth(width);
+                    }
+                  }}
+                  handleClasses={{
+                    left: dragStyles.dragHandleVertical,
+                    right: dragStyles.dragHandleVertical,
+                    top: dragStyles.dragHandleHorizontal,
+                  }}
+                  handleStyles={{ left: { left: -7 }, right: { right: -7 }, top: { top: -7 } }}
+                  // Floating has its own, lower minimum; an inline min-width would override `floatingWidth`. Docked at
+                  // the bottom, the width follows the page and only the height is bounded.
+                  minWidth={
+                    isExtensionSidebarFloating || isExtensionSidebarDockedBottom
+                      ? undefined
+                      : MIN_EXTENSION_SIDEBAR_WIDTH
+                  }
+                  maxWidth={isExtensionSidebarDockedBottom ? undefined : MAX_EXTENSION_SIDEBAR_WIDTH}
+                  minHeight={isExtensionSidebarDockedBottom ? MIN_EXTENSION_SIDEBAR_HEIGHT : undefined}
+                  maxHeight={isExtensionSidebarDockedBottom ? getMaxExtensionSidebarHeight(windowHeight) : undefined}
+                  {...floatingSidebarAttributes}
+                >
+                  <ExtensionSidebar />
+                </Resizable>
+              )
+            )}
         </div>
       </div>
       {/* A peek opens a closed docked menu over the page. The overlay stays mounted while docked, so the menu opens in it
