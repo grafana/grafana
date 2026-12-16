@@ -163,7 +163,7 @@ Now that you've created a basic dashboard, you can augment it with more options,
 - [Navigate using the content outline](#navigate-using-the-content-outline): Learn how to quickly navigate to any dashboard element with the content outline.
 - [Edit a dashboard](#edit-a-dashboard): Learn how to edit a dashboard.
 - [Undo and redo changes](#undo-and-redo-changes): Learn how to revert and reinstate changes while you edit.
-- [Point at a dashboard with Composer](#point-at-a-dashboard-with-composer): Learn how to comment on dashboard elements and send the comments to Grafana Assistant.
+- [Point at a dashboard with Assistant tools](#point-at-a-dashboard-with-assistant-tools): Learn how to comment on dashboard elements and send the comments to Grafana Assistant.
 
 ### The sidebar and toolbar
 
@@ -343,37 +343,38 @@ Keep the following undo and redo behavior in mind:
 - **History resets in a new session**: You can't undo changes from a previous edit session, even if you haven't saved them.
 - **Limited history**: Grafana keeps up to 100 changes in the history. When the limit is reached, the oldest changes are removed first.
 
-### Point at a dashboard with Composer
+### Point at a dashboard with Assistant tools
 
-Composer lets you point at panels, variables, regions, and text on a dashboard, add a comment to each one, and send the comments to Grafana Assistant together.
+Assistant tools let you point at panels, variables, regions, and text on a dashboard, add a comment to each one, and send the comments to Grafana Assistant together.
 In **Viewing**, Assistant answers questions about what you pointed at.
 In **Editing**, Assistant edits the unsaved dashboard, and you can undo, redo, and save its changes as usual.
 
 {{< admonition type="note" >}}
-Composer requires the `grafana.dashboardComposer` and `dashboardNewLayouts` feature toggles, and Grafana Assistant.
+Assistant tools require the `grafana.dashboardComposer` and `dashboardNewLayouts` feature toggles, and Grafana Assistant.
 `dashboardNewLayouts` is on by default; `grafana.dashboardComposer` is off by default.
 For more information, refer to [Configure feature toggles](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/setup-grafana/configure-grafana/feature-toggles/).
 {{< /admonition >}}
 
-Composer is available on saved dashboards that you have permission to edit.
-It isn't available in panel edit, panel view, dashboard settings, or snapshots.
+Assistant tools are available on saved dashboards that you have permission to edit.
+They aren't available in panel edit, panel view, dashboard settings, or snapshots.
 
-To use Composer, follow these steps:
+To use Assistant tools, follow these steps:
 
 1. Navigate to the dashboard you want to work on.
-1. Click **Composer** next to the dashboard mode drop-down list.
+1. Click the Assistant tools button next to the dashboard mode drop-down list.
 
+   The button shows a gradient icon, and its tooltip reads **Point at anything and ask the Assistant.**
    If Assistant is closed, it opens as a floating window.
 
-1. Choose a tool from the Composer toolbar, and then click or drag on the dashboard to pick an element.
+1. Choose a tool from the toolbar that appears beside Assistant, and then click or drag on the dashboard to pick an element.
 1. Enter a comment and press **Enter**.
 1. Click **Send** in the Assistant chat input.
-1. To leave Composer, click **Composer** again or close Assistant.
+1. To close Assistant tools, click the Assistant tools button again or close Assistant.
 
-Leaving Composer doesn't save or discard your changes.
-While Composer is open, dashboard keyboard shortcuts and the edit pane aren't available.
+Closing Assistant tools doesn't save or discard your changes.
+While Assistant tools are open, dashboard keyboard shortcuts and the edit pane aren't available.
 
-For more information, refer to [Point at dashboards with Composer](https://grafana.com/docs/grafana-cloud/platform/grafana-assistant/platform/composer/) in the Grafana Assistant documentation.
+For more information, refer to [Point at dashboards with Assistant tools](https://grafana.com/docs/grafana-cloud/platform/grafana-assistant/platform/assistant-tools/) in the Grafana Assistant documentation.
 
 ## Panel layouts
 
