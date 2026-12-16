@@ -5170,6 +5170,24 @@
       }
     }
   },
+  "browse-resources": {
+    "feedback": {
+      "find": "Couldn’t find something",
+      "layout": "Prefer classic",
+      "missing": "Missing feature",
+      "other": "Other",
+      "question": "Why did you switch back?",
+      "skip": "Skip",
+      "slow": "Too slow",
+      "thanks": "Thanks for helping improve Resources!"
+    },
+    "redirect": {
+      "dashboards": "Dashboards now open in Resources.",
+      "feedback": "Give feedback",
+      "notebooks": "Notebooks now open in Resources.",
+      "switch-to-classic-view": "Switch to classic view"
+    }
+  },
   "candlestick": {
     "additional-fields-options": {
       "label-ignore": "Ignore",
@@ -18061,11 +18079,15 @@
     "editor": {
       "aria-label-content": "Text content",
       "aria-label-mode": "Text mode: {{mode}}",
+      "css-file": "CSS",
+      "css-size-warning": "Only the first 100,000 characters of CSS are applied. This limit also applies after variable expansion.",
+      "edit-file": "Edit file",
       "feedback": "Give feedback",
       "footer-line-numbers": "Line numbers",
       "format-bold": "B",
       "format-heading": "H",
       "format-italic": "I",
+      "formatting-actions": "Formatting actions",
       "language-plaintext": "Plain text",
       "mode-code": "Code",
       "mode-html": "HTML",

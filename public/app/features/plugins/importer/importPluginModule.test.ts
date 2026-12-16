@@ -12,7 +12,6 @@ jest.mock('../sandbox/sandboxPluginLoaderRegistry', () => ({
 const baseInfo = {
   path: 'public/plugins/test-plugin/module.js',
   pluginId: 'test-plugin',
-  pluginName: 'Test Plugin',
   loadingStrategy: PluginLoadingStrategy.script,
 };
 

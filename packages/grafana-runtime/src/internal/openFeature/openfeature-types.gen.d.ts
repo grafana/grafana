@@ -165,6 +165,7 @@ declare module "@openfeature/core" {
     | "grafana.panelEditNextFeedbackEvent"
     | "grafana.visualDesignRefresh"
     | "dashboard.vectorSearch"
+    | "grafana.browseResourcesRedirect"
     | "grafana.cmdkHybridSearch"
     | "grafana.cmdkHybridSearchSkipRerank"
     | "grafana.cmdkDashboardTags"

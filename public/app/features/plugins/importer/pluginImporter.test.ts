@@ -62,6 +62,29 @@ describe('pluginImporter', () => {
   });
 
   describe('importPanel', () => {
+    it('loads a panel without consulting legacy settings flags', async () => {
+      jest.spyOn(importPluginModule, 'importPluginModule').mockResolvedValue({ plugin: { ...panelPlugin } });
+      const meta = {
+        ...panelPlugin,
+        angular: { detected: true },
+        angularDetected: true,
+        hasUpdate: true,
+        latestVersion: '2.0.0',
+      };
+
+      const result = await pluginImporter.importPanel(meta);
+
+      expect(result).toEqual({ ...panelPlugin, meta });
+    });
+
+    it('rejects an Angular datasource based on its module exports', async () => {
+      jest.spyOn(importPluginModule, 'importPluginModule').mockResolvedValue({ Datasource: jest.fn(), ConfigCtrl: {} });
+
+      await expect(pluginImporter.importDataSource({ ...dataSourcePlugin })).rejects.toThrow(
+        'Angular plugins are not supported'
+      );
+    });
+
     it('should import a panel plugin successfully with fallbackLoadingStrategy', async () => {
       const spy = jest
         .spyOn(importPluginModule, 'importPluginModule')
@@ -74,7 +97,6 @@ describe('pluginImporter', () => {
         version: '1.0.0',
         loadingStrategy: 'fetch',
         pluginId: 'test-plugin',
-        pluginName: 'Test Plugin',
         moduleHash: 'cc3e6f370520e1efc6043f1874d735fabc710d4b',
         translations: { 'en-US': 'public/plugins/test-plugin/locales/en-US/test-plugin.json' },
       });
@@ -94,7 +116,6 @@ describe('pluginImporter', () => {
         version: '1.0.0',
         loadingStrategy: 'fetch',
         pluginId: 'test-plugin',
-        pluginName: 'Test Plugin',
         moduleHash: 'cc3e6f370520e1efc6043f1874d735fabc710d4b',
         translations: { 'en-US': 'public/plugins/test-plugin/locales/en-US/test-plugin.json' },
       });
@@ -115,7 +136,6 @@ describe('pluginImporter', () => {
         version: '1.0.0',
         loadingStrategy: 'script',
         pluginId: 'test-plugin',
-        pluginName: 'Test Plugin',
         moduleHash: 'cc3e6f370520e1efc6043f1874d735fabc710d4b',
         translations: { 'en-US': 'public/plugins/test-plugin/locales/en-US/test-plugin.json' },
       });
@@ -134,7 +154,6 @@ describe('pluginImporter', () => {
         version: '1.0.0',
         loadingStrategy: 'fetch',
         pluginId: 'test-plugin',
-        pluginName: 'Test Plugin',
         moduleHash: 'cc3e6f370520e1efc6043f1874d735fabc710d4b',
         translations: { 'en-US': 'public/plugins/test-plugin/locales/en-US/test-plugin.json' },
       });
@@ -162,7 +181,6 @@ describe('pluginImporter', () => {
         version: '1.0.0',
         loadingStrategy: 'fetch',
         pluginId: 'test-plugin',
-        pluginName: 'Test Plugin',
         moduleHash: 'cc3e6f370520e1efc6043f1874d735fabc710d4b',
         translations: { 'en-US': 'public/plugins/test-plugin/locales/en-US/test-plugin.json' },
       });
@@ -182,7 +200,6 @@ describe('pluginImporter', () => {
         version: '1.0.0',
         loadingStrategy: 'fetch',
         pluginId: 'test-plugin',
-        pluginName: 'Test Plugin',
         moduleHash: 'cc3e6f370520e1efc6043f1874d735fabc710d4b',
         translations: { 'en-US': 'public/plugins/test-plugin/locales/en-US/test-plugin.json' },
       });
@@ -217,7 +234,6 @@ describe('pluginImporter', () => {
         version: '1.0.0',
         loadingStrategy: 'script',
         pluginId: 'test-plugin',
-        pluginName: 'Test Plugin',
         moduleHash: 'cc3e6f370520e1efc6043f1874d735fabc710d4b',
         translations: { 'en-US': 'public/plugins/test-plugin/locales/en-US/test-plugin.json' },
       });
@@ -237,7 +253,6 @@ describe('pluginImporter', () => {
         version: '1.0.0',
         loadingStrategy: 'fetch',
         pluginId: 'test-plugin',
-        pluginName: 'Test Plugin',
         moduleHash: 'cc3e6f370520e1efc6043f1874d735fabc710d4b',
         translations: { 'en-US': 'public/plugins/test-plugin/locales/en-US/test-plugin.json' },
       });
@@ -269,7 +284,6 @@ describe('pluginImporter', () => {
         version: '1.0.0',
         loadingStrategy: 'fetch',
         pluginId: 'test-plugin',
-        pluginName: 'Test Plugin',
         moduleHash: 'cc3e6f370520e1efc6043f1874d735fabc710d4b',
         translations: { 'en-US': 'public/plugins/test-plugin/locales/en-US/test-plugin.json' },
       });
@@ -331,7 +345,6 @@ describe('pluginImporter', () => {
         version: '1.0.0',
         loadingStrategy: 'script',
         pluginId: 'test-plugin',
-        pluginName: 'Test Plugin',
         moduleHash: 'cc3e6f370520e1efc6043f1874d735fabc710d4b',
         translations: { 'en-US': 'public/plugins/test-plugin/locales/en-US/test-plugin.json' },
       });
@@ -378,7 +391,6 @@ describe('pluginImporter', () => {
         version: '1.0.0',
         loadingStrategy: 'fetch',
         pluginId: 'test-plugin',
-        pluginName: 'Test Plugin',
         moduleHash: 'cc3e6f370520e1efc6043f1874d735fabc710d4b',
         translations: { 'en-US': 'public/plugins/test-plugin/locales/en-US/test-plugin.json' },
       });
@@ -458,7 +470,6 @@ describe('pluginImporter', () => {
         version: '1.0.0',
         loadingStrategy: 'fetch',
         pluginId: 'test-plugin',
-        pluginName: 'Test Plugin',
         moduleHash: 'cc3e6f370520e1efc6043f1874d735fabc710d4b',
         translations: { 'en-US': 'public/plugins/test-plugin/locales/en-US/test-plugin.json' },
       });
@@ -480,7 +491,6 @@ describe('pluginImporter', () => {
         version: '1.0.0',
         loadingStrategy: 'fetch',
         pluginId: 'test-plugin',
-        pluginName: 'Test Plugin',
         moduleHash: 'cc3e6f370520e1efc6043f1874d735fabc710d4b',
         translations: { 'en-US': 'public/plugins/test-plugin/locales/en-US/test-plugin.json' },
       });

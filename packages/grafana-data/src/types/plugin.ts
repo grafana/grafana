@@ -89,16 +89,11 @@ export interface PluginMeta<T extends KeyValue = {}> {
   enabled?: boolean;
   autoEnabled?: boolean;
   defaultNavUrl?: string;
-  hasUpdate?: boolean;
   enterprise?: boolean;
-  latestVersion?: string;
-  pinned?: boolean;
   signature?: PluginSignatureStatus;
   signatureType?: PluginSignatureType;
   signatureOrg?: string;
   live?: boolean;
-  angular?: AngularMeta;
-  angularDetected?: boolean;
   loadingStrategy?: PluginLoadingStrategy;
   extensions?: PluginExtensions;
   moduleHash?: string;
