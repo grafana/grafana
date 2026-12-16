@@ -1539,12 +1539,6 @@ func TestCascadeDelete_UnmarkTerminatingOnFailureGuards(t *testing.T) {
 		require.Equal(t, utils.LabelValueFolderTerminating, store.existing["f"].Labels[utils.LabelKeyFolderTerminating])
 	})
 
-	t.Run("a label another walk stamped keeps it", func(t *testing.T) {
-		store := unmark(t, labelled("uid-1", "walk-2"), &metav1.DeleteOptions{})
-		require.Equal(t, utils.LabelValueFolderTerminating, store.existing["f"].Labels[utils.LabelKeyFolderTerminating])
-		require.Equal(t, "walk-2", store.existing["f"].Annotations[utils.AnnoKeyFolderTerminatingWalk])
-	})
-
 	t.Run("the walk's own label goes, with its token", func(t *testing.T) {
 		store := unmark(t, labelled("uid-1", "walk-1"), &metav1.DeleteOptions{})
 		require.NotContains(t, store.existing["f"].Labels, utils.LabelKeyFolderTerminating)
@@ -1590,7 +1584,7 @@ func TestCascadeDelete_OneSyncWalkHoldsAFolderAtATime(t *testing.T) {
 		require.NotContains(t, store.existing["root"].Annotations, utils.AnnoKeyFolderTerminatingWalk)
 	})
 
-	t.Run("a walk that fails leaves the label of a walk that took the folder after it was cleared", func(t *testing.T) {
+	t.Run("a walk that fails leaves a label another walk stamped since", func(t *testing.T) {
 		setKubernetesFolderCascadeDeleteToggle(t, true)
 		store := &fakeFolderStorage{existing: map[string]*foldersv1.Folder{"root": newFolder("root")}}
 		searcher := &fakeCascadeSearcher{dashboardsByFolder: map[string][]string{"root": {"dash-1"}}}

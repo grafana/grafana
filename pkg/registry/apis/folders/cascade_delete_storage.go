@@ -1028,8 +1028,9 @@ func (s *cascadeDeleteStorage) markTerminating(ctx context.Context, walked *fold
 	_, _, err := s.Update(ctx, name, objInfo, nil, nil, false, updateOpts)
 	if err != nil && !refused && (options == nil || !dryrun.IsDryRun(options.DryRun)) {
 		// The write may have been stored even though the call failed, which would leave a label no
-		// walk is behind. The token makes the removal a no-op otherwise.
-		s.removeTerminatingLabel(ctx, walked, token)
+		// walk is behind. The token makes the removal a no-op otherwise. The request is already failing,
+		// so it gets a short budget.
+		s.removeTerminatingLabel(ctx, walked, token, undoStampTimeout)
 	}
 	return token, err
 }
@@ -1045,7 +1046,11 @@ func errFolderAlreadyTerminating(name string) error {
 }
 
 // unmarkTerminatingTimeout bounds the label removal after a failed walk, which runs past the request.
-const unmarkTerminatingTimeout = 10 * time.Second
+// undoStampTimeout bounds undoing a stamp write that failed, in a request that is already failing.
+const (
+	unmarkTerminatingTimeout = 10 * time.Second
+	undoStampTimeout         = 2 * time.Second
+)
 
 // unmarkTerminatingOnFailure removes the terminating label this walk stamped on walked when the walk
 // failed. A dry run stamped nothing.
@@ -1053,15 +1058,15 @@ func (s *cascadeDeleteStorage) unmarkTerminatingOnFailure(ctx context.Context, w
 	if *walkErr == nil || dryrun.IsDryRun(options.DryRun) {
 		return
 	}
-	s.removeTerminatingLabel(ctx, walked, token)
+	s.removeTerminatingLabel(ctx, walked, token, unmarkTerminatingTimeout)
 }
 
 // removeTerminatingLabel removes the terminating label and its token from walked, best effort, if the
 // label is still the one this walk stamped: the folder is not one that replaced walked under the same
 // name, and the label carries this walk's token. It runs after the request may have been cancelled, so
-// it gets its own deadline.
-func (s *cascadeDeleteStorage) removeTerminatingLabel(ctx context.Context, walked *foldersv1.Folder, token string) {
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), unmarkTerminatingTimeout)
+// it gets its own deadline, timeout.
+func (s *cascadeDeleteStorage) removeTerminatingLabel(ctx context.Context, walked *foldersv1.Folder, token string, timeout time.Duration) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), timeout)
 	defer cancel()
 	objInfo := rest.DefaultUpdatedObjectInfo(nil, func(_ context.Context, newObj, oldObj runtime.Object) (runtime.Object, error) {
 		meta, err := utils.MetaAccessor(oldObj)
