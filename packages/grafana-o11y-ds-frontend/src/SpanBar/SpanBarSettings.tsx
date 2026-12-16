@@ -26,14 +26,14 @@ export const DURATION = 'Duration';
 export const TAG = 'Tag';
 export const SERVICE = 'Service';
 export const SPAN_KIND = 'Span kind';
-export const INSTRUMENTATION_SCOPE = 'Instrumentation scope';
+export const LIBRARY_NAME = 'Library name';
 
 interface Props extends DataSourcePluginOptionsEditorProps<SpanBarOptionsData> {}
 
 export default function SpanBarSettings({ options, onOptionsChange }: Props) {
   const styles = useStyles2(getStyles);
   const selectOptions = [NONE, DURATION, TAG].map(toOption);
-  const colorByOptions = [SERVICE, SPAN_KIND, INSTRUMENTATION_SCOPE, TAG].map(toOption);
+  const colorByOptions = [SERVICE, SPAN_KIND, LIBRARY_NAME, TAG].map(toOption);
 
   return (
     <div className={css({ width: '100%' })}>

@@ -111,12 +111,12 @@ You can choose one of three options:
 
 The **Color by** setting chooses what sets the color of each span in the trace view and its overview:
 
-| Name                      | Description                                                                                                                                                                                                |
-| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Service**               | _(Default)_ Colors each span by its service.                                                                                                                                                               |
-| **Span kind**             | Colors each span by its kind, such as client, server, or internal.                                                                                                                                         |
-| **Instrumentation scope** | Colors each span by the instrumentation library that created it, such as `opentelemetry.instrumentation.sqlalchemy`.                                                                                       |
-| **Tag**                   | Colors each span by the value of a tag, such as `db.system`. You must also specify the tag key. A span's attributes and resources are searched for the key, and a span without it keeps its service color. |
+| Name             | Description                                                                                                                                                                                                |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Service**      | _(Default)_ Colors each span by its service.                                                                                                                                                               |
+| **Span kind**    | Colors each span by its kind, such as client, server, or internal.                                                                                                                                         |
+| **Library name** | Colors each span by the library that created it, the Library Name in the span details, such as `opentelemetry.instrumentation.sqlalchemy`.                                                                 |
+| **Tag**          | Colors each span by the value of a tag, such as `db.system`. You must also specify the tag key. A span's attributes and resources are searched for the key, and a span without it keeps its service color. |
 
 For example, with **Color by** set to **Tag** and the tag key `db.system`, the database and cache calls of a service stand out from its own spans, while they still report under that service.
 

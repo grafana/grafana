@@ -1,4 +1,4 @@
-import { INSTRUMENTATION_SCOPE, SERVICE, SPAN_KIND, TAG } from '@grafana/o11y-ds-frontend';
+import { LIBRARY_NAME, SERVICE, SPAN_KIND, TAG } from '@grafana/o11y-ds-frontend';
 
 import { type TraceProcess, type TraceSpan } from '../types/trace';
 
@@ -75,8 +75,8 @@ describe('getSpanColorKey', () => {
     expect(getSpanColorKey(querySpan, { colorBy: SPAN_KIND })).toBe('client');
   });
 
-  it('uses the instrumentation scope, then the service', () => {
-    const colorBy = { colorBy: INSTRUMENTATION_SCOPE };
+  it('uses the library name, then the service', () => {
+    const colorBy = { colorBy: LIBRARY_NAME };
     expect(getSpanColorKey(querySpan, colorBy)).toBe('opentelemetry.instrumentation.sqlalchemy');
     expect(getSpanColorKey(ownSpan, colorBy)).toBe('checkout');
   });
