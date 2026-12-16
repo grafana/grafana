@@ -78,7 +78,7 @@ export class DashboardComposerDocument implements ComposerDocument<ComposerDashb
 
   public attach(session: ComposerSession): boolean {
     this.session = session;
-    return this.scene.enterComposerMode(session, { pointer: session.followsPointer });
+    return this.scene.enterComposerMode(session, { optionalTool: session.optionalTool });
   }
 
   public start(events: ComposerDocumentEvents): () => void {
@@ -112,7 +112,7 @@ export class DashboardComposerDocument implements ComposerDocument<ComposerDashb
     }
   }
 
-  public changeTool(tool: ComposerTool): boolean {
+  public changeTool(tool: ComposerTool | null): boolean {
     return this.scene.setComposerTool(tool);
   }
 

@@ -217,16 +217,16 @@ describe('where Assistant enters Composer by itself', () => {
     expect(screen.getByRole('button', { name: 'Dashboard mode: Viewing' })).toBeInTheDocument();
 
     act(() => {
-      ComposerSession.enter(scene, { pointer: true }).setTool('select');
+      ComposerSession.enter(scene, { optionalTool: true }).setTool('select');
     });
 
     expect(getDashboardMode(scene.state)).toBe('composer');
     expect(composerItem()).not.toBeInTheDocument();
   });
 
-  it('switches Viewing to Editing with Pointer as it does without Composer, keeping the session', async () => {
+  it('switches Viewing to Editing with no tool as it does without Composer, keeping the session', async () => {
     const { user, scene } = await openPicker((dashboard) => {
-      ComposerSession.enter(dashboard, { pointer: true });
+      ComposerSession.enter(dashboard, { optionalTool: true });
     });
 
     await user.click(screen.getByRole('menuitemradio', { name: /Editing/ }));
@@ -236,9 +236,9 @@ describe('where Assistant enters Composer by itself', () => {
   });
 });
 
-it('offers no Composer button while a Pointer session is open', () => {
+it('offers no Composer button while a session with an optional tool is open', () => {
   renderPicker((scene) => {
-    ComposerSession.enter(scene, { pointer: true });
+    ComposerSession.enter(scene, { optionalTool: true });
   });
   expect(composerItem()).not.toBeInTheDocument();
 });

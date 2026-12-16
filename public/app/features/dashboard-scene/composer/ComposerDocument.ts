@@ -47,11 +47,11 @@ export interface ComposerDocument<Spec, Session = unknown> {
   /** Takes the scene out of its Composer state. The scene then closes the session. */
   detach(): void;
   /**
-   * Called before a Pointer session's tool changes (see `ComposerEnterOptions.pointer`): any tool but Pointer
-   * puts the scene in its Composer state, Pointer takes it out. False when the scene cannot enter it now; the tool
-   * then stays as it was. Absent: the document offers no Pointer, and a session on it starts with Select.
+   * Called before the tool of a session entered with `optionalTool` changes: selecting a tool puts the scene in
+   * its Composer state, clearing it (null) takes the scene out. False when the scene cannot enter it now; the tool
+   * then stays as it was. Absent: a session on this document always has a tool, starting with Select.
    */
-  changeTool?(tool: ComposerTool): boolean;
+  changeTool?(tool: ComposerTool | null): boolean;
   /** Whether a write may land now. Absent: always, while the session is open. */
   canWrite?(): boolean;
   /** Fires when `canWrite` changes. Returns the unsubscribe. */

@@ -296,8 +296,8 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
   private _sidebarActivation?: CancelActivationHandler;
   private _assistantWrites = 0;
   /**
-   * The open Composer session and the mode Composer was last entered from. A Pointer session
-   * (`session.followsPointer`) is kept across modes; any other is set only while mode is `composer`.
+   * The open Composer session and the mode Composer was last entered from. A session whose tool is optional
+   * (`session.optionalTool`) is kept across modes; any other is set only while mode is `composer`.
    */
   private _composer?: { session: ComposerSession; modeBefore: DashboardMode };
   private _modePickerShown = false;
@@ -667,8 +667,8 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
       }
     });
     // Composer owns the keyboard while active: no dashboard shortcut can edit around it. Leaving the
-    // mode by any path (exit, discard, a manual-edit entry point) closes the session, except a Pointer
-    // session, which goes back to Pointer and stays open.
+    // mode by any path (exit, discard, a manual-edit entry point) closes the session, except one whose tool
+    // is optional, which clears its tool and stays open.
     const composerSubscription = this.subscribeToState((state, previousState) => {
       const active = isComposerMode(state);
       if (active === isComposerMode(previousState)) {
@@ -681,8 +681,8 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
       }
       bindKeys();
       const session = this._composer?.session;
-      if (session?.followsPointer) {
-        session.followPointer();
+      if (session?.optionalTool) {
+        session.clearTool();
       } else {
         this.closeComposerSession('mode_change');
       }
@@ -1073,19 +1073,19 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
    * Enters Composer for `session`, over the mode it is entered from; every manual edit surface is hidden.
    * From Editing it writes inside the edit session, as unsaved changes with native undo. From Viewing it
    * starts no edit session until the user (`setComposerEditing`) or an Assistant edit switches it to Editing.
-   * With `pointer` the session starts with Pointer and the dashboard stays as it is until another tool is
-   * chosen (`setComposerTool`).
+   * With `optionalTool` the session starts with no tool and the dashboard stays as it is until a tool is
+   * selected (`setComposerTool`).
    */
-  public enterComposerMode(session: ComposerSession, { pointer = false } = {}): boolean {
+  public enterComposerMode(session: ComposerSession, { optionalTool = false } = {}): boolean {
     if (this._composer || !dashboardComposerEnabled()) {
       return false;
     }
     const modeBefore = getDashboardMode(this.state);
-    if (!pointer && !this.switchToComposerMode()) {
+    if (!optionalTool && !this.switchToComposerMode()) {
       return false;
     }
     this._composer = { session, modeBefore };
-    if (pointer) {
+    if (optionalTool) {
       // Nothing in the state changed, so the overlay needs a render to mount.
       this.forceRender();
     } else {
@@ -1105,16 +1105,16 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
   }
 
   /**
-   * A Pointer session's tool is about to change: Pointer leaves Composer for the mode it is over, any other tool
-   * enters Composer over the mode the dashboard is in. False when Composer cannot be entered now (a panel editor
-   * or settings is open), so the tool stays.
+   * The tool of a session whose tool is optional is about to change: clearing it (null) leaves Composer for the
+   * mode it is over, and selecting one enters Composer over the mode the dashboard is in. False when Composer
+   * cannot be entered now (a panel editor or settings is open), so the tool stays.
    */
-  public setComposerTool(tool: ComposerTool): boolean {
+  public setComposerTool(tool: ComposerTool | null): boolean {
     const composer = this._composer;
-    if (!composer?.session.followsPointer) {
+    if (!composer?.session.optionalTool) {
       return true;
     }
-    if (tool === 'pointer') {
+    if (tool === null) {
       this.exitComposerMode();
       return true;
     }
@@ -1139,14 +1139,14 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
 
   /**
    * Leaves Composer for the mode it is over: Editing, or what it was entered from. Never saves or discards. A
-   * Pointer session stays open, so `reason` is noted only for any other.
+   * session whose tool is optional stays open, so `reason` is noted only for any other.
    */
   public exitComposerMode(reason?: ComposerExitReason) {
     if (!isComposerMode(this.state)) {
       return;
     }
     const session = this._composer?.session;
-    if (reason && !session?.followsPointer) {
+    if (reason && !session?.optionalTool) {
       session?.noteExitReason(reason);
     }
     const modeBefore = this._composer?.modeBefore;
@@ -1162,19 +1162,20 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
   }
 
   /**
-   * Whether the open Composer session may write: only over Editing. A Pointer session out of Composer writes in
-   * Editing as well, except while a manual edit surface that replaces the dashboard (panel editor, settings) is open.
+   * Whether the open Composer session may write: only over Editing. A session with no tool selected, out of
+   * Composer, writes in Editing as well, except while a manual edit surface that replaces the dashboard (panel
+   * editor, settings) is open.
    */
   public canComposerWrite(): boolean {
     if (isComposerMode(this.state)) {
       return isComposerEditing(this.state);
     }
-    return this.pointerSessionCanWrite() && getDashboardMode(this.state) === 'edit';
+    return this.toollessSessionCanWrite() && getDashboardMode(this.state) === 'edit';
   }
 
-  private pointerSessionCanWrite(): boolean {
+  private toollessSessionCanWrite(): boolean {
     const { editPanel, editview, planning } = this.state;
-    return Boolean(this._composer?.session.followsPointer) && !editPanel && !editview && !planning;
+    return Boolean(this._composer?.session.optionalTool) && !editPanel && !editview && !planning;
   }
 
   /**
@@ -1232,8 +1233,8 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
       return false;
     }
     if (!isComposerMode(this.state)) {
-      // A Pointer session over Viewing: the edit opens Editing, as an Assistant edit does without Composer.
-      if (!this.pointerSessionCanWrite()) {
+      // A session with no tool selected, over Viewing: the edit opens Editing.
+      if (!this.toollessSessionCanWrite()) {
         return false;
       }
       if (!this.state.isEditing && !this.onEnterEditMode('assistant', 'assistant')) {
@@ -1295,7 +1296,7 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
     );
   }
 
-  /** The open session: any while in Composer, and a Pointer session in any mode. */
+  /** The open session: any while in Composer, and one whose tool is optional in any mode. */
   public getComposerSession(): ComposerSession | undefined {
     return this._composer?.session;
   }
@@ -1319,8 +1320,8 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
       composer.session.noteExitReason(reason);
     }
     composer.session.close();
-    // Out of Composer nothing in the state changes when a Pointer session ends, so the overlay needs a render to go.
-    if (composer.session.followsPointer && this.isActive) {
+    // Out of Composer nothing in the state changes when such a session ends, so the overlay needs a render to go.
+    if (composer.session.optionalTool && this.isActive) {
       this.forceRender();
     }
   }

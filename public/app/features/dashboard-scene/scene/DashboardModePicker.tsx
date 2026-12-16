@@ -165,7 +165,7 @@ function useComposerOption(dashboard: DashboardScene) {
   const entry = useAssistantComposerEntry('dashboard');
   const pending = useSyncExternalStore(subscribeToComposerEnterRequests, getPendingComposerEnterTarget);
   const autoEntered = useSyncExternalStore(subscribeToComposerEnterRequests, getAutoEnteredComposerResources);
-  if (autoEntered.includes('dashboard') || dashboard.getComposerSession()?.followsPointer) {
+  if (autoEntered.includes('dashboard') || dashboard.getComposerSession()?.optionalTool) {
     return undefined;
   }
   if (getDashboardMode(dashboard.state) === 'composer') {

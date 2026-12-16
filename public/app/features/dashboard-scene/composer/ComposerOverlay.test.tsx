@@ -95,7 +95,7 @@ afterEach(() => {
   setTestFlags({});
 });
 
-function setup(configure?: (scene: DashboardScene) => void, { pointer = false } = {}) {
+function setup(configure?: (scene: DashboardScene) => void, { optionalTool = false } = {}) {
   const scene = transformSaveModelToScene({
     dashboard: {
       title: 'Overlay',
@@ -121,7 +121,7 @@ function setup(configure?: (scene: DashboardScene) => void, { pointer = false } 
   });
   configure?.(scene);
   deactivate = scene.activate();
-  const session = ComposerSession.enter(scene, { pointer });
+  const session = ComposerSession.enter(scene, { optionalTool });
 
   // A stand-in for the rendered VizPanel root under the pointer.
   panelRoot = document.createElement('div');
@@ -184,15 +184,15 @@ describe('cursors', () => {
   const coveredContainer = () =>
     screen.getByTestId('dashboard-composer-overlay').closest('[data-composer-capture-exclude]')!.parentElement!;
 
-  it('leaves the dashboard its own cursors with Pointer, and sets the tool cursor once another is chosen', () => {
-    const { session, startPick } = setup(undefined, { pointer: true });
+  it('leaves the dashboard its own cursors with no tool, and sets the tool cursor once one is selected', () => {
+    const { session, startPick } = setup(undefined, { optionalTool: true });
     expect(coveredContainer().classList).toHaveLength(0);
 
     act(() => session.setTool('select'));
     void startPick();
     expect(coveredContainer().classList.length).toBeGreaterThan(0);
 
-    act(() => session.setTool('pointer'));
+    act(() => session.setTool(null));
     expect(coveredContainer().classList).toHaveLength(0);
   });
 });

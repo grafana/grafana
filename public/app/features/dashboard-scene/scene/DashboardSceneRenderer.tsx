@@ -48,7 +48,7 @@ export function DashboardSceneRenderer({ model }: SceneComponentProps<DashboardS
     uid,
     title,
   } = model.useState();
-  // A Pointer session is open in any mode, with its pins and tools bar over the dashboard.
+  // A session with no tool selected stays open in any mode, with its pins and tools bar over the dashboard.
   const composerSession = model.getComposerSession();
 
   const scopesServices = useScopesServices();

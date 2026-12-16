@@ -112,13 +112,13 @@ it('refuses notebook targets, never resolving them to the mounted dashboard', as
   await expect(composerApi.enter(notebook)).rejects.toThrow('unsupported');
 });
 
-it('enters a Pointer session when asked, which closing the sidebar still ends', async () => {
+it('enters a session with no tool when asked, which closing the sidebar still ends', async () => {
   const scene = mountDashboard();
-  expect(composerApi.pointerSessions).toBe(true);
+  expect(composerApi.optionalToolSessions).toBe(true);
 
-  const session = await composerApi.enter(DASHBOARD, { pointer: true });
+  const session = await composerApi.enter(DASHBOARD, { optionalTool: true });
 
-  expect(session.tool).toBe('pointer');
+  expect(session.tool).toBeNull();
   expect(getDashboardMode(scene.state)).toBe('view');
   expect(scene.getComposerSession()).toBe(session);
 

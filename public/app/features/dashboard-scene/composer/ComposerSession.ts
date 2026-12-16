@@ -37,9 +37,6 @@ import {
 /** Every tool, in the order the plugin shows them. */
 const TOOLS: readonly ComposerTool[] = ['select', 'screenshot', 'text', 'remove'];
 
-/** The tools of a session entered with `pointer`, which leads with Pointer. */
-const POINTER_TOOLS: readonly ComposerTool[] = ['pointer', ...TOOLS];
-
 /** Line boxes kept per text highlight; the quote, not the drawing, is what the plugin sends. */
 const MAX_TEXT_RECTS = 20;
 
@@ -90,8 +87,8 @@ export interface ComposerOverlayState {
   picking: boolean;
   /** Which pick is pending: an element (any tool) or a region only; null when none is. */
   pickMode: 'element' | 'region' | null;
-  /** What a press does during an element pick. */
-  tool: ComposerTool;
+  /** What a press does during an element pick; null while no tool is selected. */
+  tool: ComposerTool | null;
   /** What a Select drag picks during the pending element pick: see `PickElementOptions.drag`. */
   drag: NonNullable<PickElementOptions['drag']>;
   /** A region capture is running: picking and tab switching wait for it. */
@@ -148,27 +145,27 @@ export class ComposerSession<Spec = ComposerDashboardSpec> implements ComposerSe
   private anchorHost: HTMLElement | null = null;
   /** The container the plugin portals its tools bar into; the overlay places it. */
   private toolsHost: HTMLDivElement | null = null;
-  private readonly toolListeners = new Set<(tool: ComposerTool) => void>();
+  private readonly toolListeners = new Set<(tool: ComposerTool | null) => void>();
   private requestMeasure?: () => void;
   private readonly cleanups: Array<() => void> = [];
-  /** Entered with `pointer` on a document that supports it: see `ComposerEnterOptions.pointer`. */
-  private readonly offersPointer: boolean;
+  /** Entered with `optionalTool` on a document that supports it: see `ComposerEnterOptions.optionalTool`. */
+  private readonly toolOptional: boolean;
 
   /** Enters Composer on `scene`. Throws when it cannot, with the reason `canEnterComposer` gives. */
-  public static enter(scene: DashboardScene | null, { pointer = false } = {}): ComposerSession {
+  public static enter(scene: DashboardScene | null, { optionalTool = false } = {}): ComposerSession {
     const check = canEnterComposer(scene);
     if (!check.ok || !scene) {
       throw new Error(`Composer is not available: ${check.ok ? 'no_document' : check.reason}`);
     }
-    return ComposerSession.open(new DashboardComposerDocument(scene), { pointer });
+    return ComposerSession.open(new DashboardComposerDocument(scene), { optionalTool });
   }
 
   /** Enters Composer on `document`, whose own checks have passed. Throws when its scene refuses. */
   public static open<S>(
     document: ComposerDocument<S, ComposerSession<S>>,
-    { pointer = false } = {}
+    { optionalTool = false } = {}
   ): ComposerSession<S> {
-    const session = new ComposerSession<S>(document, pointer && document.changeTool !== undefined);
+    const session = new ComposerSession<S>(document, optionalTool && document.changeTool !== undefined);
     if (!document.attach(session)) {
       throw new Error('Composer is not available: unsupported');
     }
@@ -178,11 +175,11 @@ export class ComposerSession<Spec = ComposerDashboardSpec> implements ComposerSe
 
   private constructor(
     private readonly document: ComposerDocument<Spec, ComposerSession<Spec>>,
-    offersPointer: boolean
+    toolOptional: boolean
   ) {
-    this.offersPointer = offersPointer;
-    if (offersPointer) {
-      this.overlayState = { ...INITIAL_OVERLAY_STATE, tool: 'pointer' };
+    this.toolOptional = toolOptional;
+    if (toolOptional) {
+      this.overlayState = { ...INITIAL_OVERLAY_STATE, tool: null };
     }
     this.target = document.target;
     this.closed = new Promise((resolve) => {
@@ -214,12 +211,12 @@ export class ComposerSession<Spec = ComposerDashboardSpec> implements ComposerSe
   }
 
   public get tools(): readonly ComposerTool[] {
-    return this.offersPointer ? POINTER_TOOLS : TOOLS;
+    return TOOLS;
   }
 
-  /** @internal Whether this session leads with Pointer and outlives the dashboard's mode changes. */
-  public get followsPointer(): boolean {
-    return this.offersPointer;
+  /** @internal Whether this session can have no tool selected, and so outlives the dashboard's mode changes. */
+  public get optionalTool(): boolean {
+    return this.toolOptional;
   }
 
   /**
@@ -230,42 +227,43 @@ export class ComposerSession<Spec = ComposerDashboardSpec> implements ComposerSe
     return true;
   }
 
-  public get tool(): ComposerTool {
+  public get tool(): ComposerTool | null {
     return this.overlayState.tool;
   }
 
-  public setTool(tool: ComposerTool): void {
-    if (this.ended || !this.tools.includes(tool) || tool === this.overlayState.tool) {
+  public setTool(tool: ComposerTool | null): void {
+    const allowed = tool === null ? this.toolOptional : this.tools.includes(tool);
+    if (this.ended || !allowed || tool === this.overlayState.tool) {
       return;
     }
-    // With Pointer the document leaves Composer, and with any other tool it enters it, which it may refuse.
-    if (this.offersPointer && !this.document.changeTool?.(tool)) {
+    // Clearing the tool takes the document out of Composer, and selecting one puts it in, which it may refuse.
+    if (this.toolOptional && !this.document.changeTool?.(tool)) {
       return;
     }
-    // Leaving Composer may already have switched the tool back to Pointer (`followPointer`).
+    // Leaving Composer may already have cleared the tool (`clearTool`).
     if (tool !== this.overlayState.tool) {
       this.applyTool(tool);
     }
   }
 
-  /** @internal The document left Composer some other way, so a Pointer session goes back to Pointer. */
-  public followPointer(): void {
-    if (!this.ended && this.offersPointer && this.overlayState.tool !== 'pointer') {
-      this.applyTool('pointer');
+  /** @internal The document left Composer some other way, so a session with an optional tool clears it. */
+  public clearTool(): void {
+    if (!this.ended && this.toolOptional && this.overlayState.tool !== null) {
+      this.applyTool(null);
     }
   }
 
-  private applyTool(tool: ComposerTool) {
+  private applyTool(tool: ComposerTool | null) {
     // A selection begun with the Text tool must not survive into a tool that blocks it.
     window.getSelection()?.removeAllRanges();
     this.setOverlayState({ tool });
-    if (tool === 'pointer') {
+    if (tool === null) {
       this.cancelPick();
     }
     this.toolListeners.forEach((listener) => listener(tool));
   }
 
-  public onToolChange(listener: (tool: ComposerTool) => void): () => void {
+  public onToolChange(listener: (tool: ComposerTool | null) => void): () => void {
     if (this.ended) {
       return () => {};
     }
@@ -337,7 +335,7 @@ export class ComposerSession<Spec = ComposerDashboardSpec> implements ComposerSe
     drag: ComposerOverlayState['drag']
   ): Promise<PickResult> {
     this.cancelPick();
-    if (this.ended || this.overlayState.paused || this.overlayState.tool === 'pointer' || signal.aborted) {
+    if (this.ended || this.overlayState.paused || this.overlayState.tool === null || signal.aborted) {
       return Promise.resolve(null);
     }
     return new Promise((resolve) => {

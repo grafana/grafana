@@ -164,7 +164,7 @@ describe('DashboardSceneRenderer Composer', () => {
 
   afterEach(() => act(() => setTestFlags({})));
 
-  it('shows the Composer overlay over Viewing for as long as a Pointer session is open', async () => {
+  it('shows the Composer overlay over Viewing for as long as a session with no tool is open', async () => {
     const dashboard = new DashboardScene({
       uid: 'abc',
       title: 'System metrics',
@@ -180,7 +180,7 @@ describe('DashboardSceneRenderer Composer', () => {
 
     let session: ComposerSession | undefined;
     act(() => {
-      session = ComposerSession.enter(dashboard, { pointer: true });
+      session = ComposerSession.enter(dashboard, { optionalTool: true });
     });
 
     expect(await screen.findByTestId('dashboard-composer-overlay')).toBeInTheDocument();

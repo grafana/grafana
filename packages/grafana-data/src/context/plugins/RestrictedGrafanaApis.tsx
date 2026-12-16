@@ -28,15 +28,15 @@ export interface DashboardMutationAPI {
  */
 interface ComposerAPI {
   readonly version: 1;
-  /** This Grafana takes `pointer` in `enter` and `autoEnters` in `onEnterRequested`. */
-  readonly pointerSessions?: true;
+  /** This Grafana takes `optionalTool` in `enter` and `autoEnters` in `onEnterRequested`. */
+  readonly optionalToolSessions?: true;
   canEnter(target?: {
     resource: 'dashboard' | 'notebook';
     uid: string;
   }): { ok: true } | { ok: false; reason: 'no_document' | 'no_permission' | 'unsupported' };
   enter(
     target?: { resource: 'dashboard' | 'notebook'; uid: string },
-    options?: { presentation?: 'floating' | 'none'; pointer?: boolean }
+    options?: { presentation?: 'floating' | 'none'; optionalTool?: boolean }
   ): Promise<unknown>;
   /**
    * Without `options`, the listener enters Composer on dashboards only. Return `false` from the listener to

@@ -42,9 +42,9 @@ export interface ComposerEnterRequestOptions {
    */
   resources?: ComposerResource[];
   /**
-   * The listener's plugin enters Composer by itself, with `pointer`, whenever its sidebar shows on a document of
-   * these types, so Grafana offers no Composer button of its own (the dashboard toolbar's toggle). Requests still
-   * come for the Assistant's own edit.
+   * The listener's plugin enters Composer by itself, with `optionalTool`, whenever its sidebar shows on a document
+   * of these types, so Grafana offers no Composer button of its own (the dashboard toolbar's toggle). Requests
+   * still come for the Assistant's own edit.
    */
   autoEnters?: boolean;
 }
@@ -59,23 +59,23 @@ interface ComposerEnterOptions {
    */
   presentation?: 'floating' | 'none';
   /**
-   * Starts the session with the Pointer tool, which `tools` then offers first. While Pointer is in use the
+   * Starts the session with no tool selected, and lets `setTool(null)` clear it later. With no tool the
    * dashboard is in the mode it would be in without Composer, Viewing or Editing with every manual edit surface,
-   * and only the pins and the tools bar are Composer's. Choosing another tool puts the dashboard in Composer
-   * over that mode; choosing Pointer takes it out again. Such a session outlives the dashboard's mode changes:
-   * leaving Composer any other way (a manual edit entry point, Discard) only switches it back to Pointer. Only
-   * `exit`, navigation, flag-off and, with 'floating', closing the sidebar end it. Dashboards only, on a core
-   * with `pointerSessions`. Omitted, the session starts with Select, and leaving Composer by any path ends it.
+   * and only the pins and the tools bar are Composer's. Selecting a tool puts the dashboard in Composer over that
+   * mode; clearing it takes the dashboard out again. Such a session outlives the dashboard's mode changes:
+   * leaving Composer any other way (a manual edit entry point, Discard) only clears the tool. Only `exit`,
+   * navigation, flag-off and, with 'floating', closing the sidebar end it. Dashboards only, on a core with
+   * `optionalToolSessions`. Omitted, the session starts with Select, and leaving Composer by any path ends it.
    */
-  pointer?: boolean;
+  optionalTool?: boolean;
 }
 
 export type ComposerEnterCheck = { ok: true } | { ok: false; reason: 'no_document' | 'no_permission' | 'unsupported' };
 
 export interface ComposerAPI {
   readonly version: 1;
-  /** This core takes `pointer` in `enter` and `autoEnters` in `onEnterRequested`. Absent on older cores. */
-  readonly pointerSessions: true;
+  /** This core takes `optionalTool` in `enter` and `autoEnters` in `onEnterRequested`. Absent on older cores. */
+  readonly optionalToolSessions: true;
   /**
    * Whether Composer can start on `target`, or on the mounted dashboard when it is omitted. 'no_document'
    * when that document is not the one mounted. A notebook is supported only on its own route; one rendered
@@ -134,10 +134,9 @@ export interface ElementPoint {
  * draws a region, or picks the elements it covers when the pick asks for that (`PickElementOptions.drag`).
  * 'text' lets the browser select text inside an element and picks it on release. 'remove' picks an element
  * on click, to mark it for removal, and draws nothing on drag. 'screenshot' draws a region on drag, for
- * `captureRegion`, and ignores a click. 'pointer', offered by a session entered with `pointer`, picks nothing: the
- * dashboard works as it does without Composer, and `pickElement` resolves null at once.
+ * `captureRegion`, and ignores a click.
  */
-export type ComposerTool = 'pointer' | 'select' | 'text' | 'remove' | 'screenshot';
+export type ComposerTool = 'select' | 'text' | 'remove' | 'screenshot';
 
 export interface PickElementOptions {
   /**
@@ -310,17 +309,21 @@ export interface ComposerSessionAPI<Spec = ComposerDashboardSpec> {
 
   /** The tools this session offers, in display order. */
   readonly tools: readonly ComposerTool[];
-  /** The tool picks use. 'select' at entry, or 'pointer' for a session entered with `pointer`. */
-  readonly tool: ComposerTool;
   /**
-   * Changes the tool. A pending pick stays pending and continues with the new tool; Pointer cancels it. On a
-   * session entered with `pointer`, a tool that would put the dashboard in Composer when it cannot enter now
-   * (a panel editor or settings is open) is refused, and the tool stays as it was. Core switches such a session
-   * back to Pointer itself when the dashboard leaves Composer some other way.
+   * The tool picks use. 'select' at entry. Null while a session entered with `optionalTool` has none selected:
+   * the dashboard works as it does without Composer, and `pickElement` resolves null at once.
    */
-  setTool(tool: ComposerTool): void;
-  /** Fires when the tool changes. Returns an unsubscribe. */
-  onToolChange(listener: (tool: ComposerTool) => void): () => void;
+  readonly tool: ComposerTool | null;
+  /**
+   * Changes the tool. A pending pick stays pending and continues with the new tool. Null, on a session entered
+   * with `optionalTool`, clears the tool and cancels a pending pick; on any other session it is ignored. On such
+   * a session, a tool that would put the dashboard in Composer when it cannot enter now (a panel editor or
+   * settings is open) is refused, and the tool stays as it was. Core clears the tool itself when the dashboard
+   * leaves Composer some other way.
+   */
+  setTool(tool: ComposerTool | null): void;
+  /** Fires when the tool changes, with null when it is cleared. Returns an unsubscribe. */
+  onToolChange(listener: (tool: ComposerTool | null) => void): () => void;
   /**
    * A container over the visible part of the dashboard body, for the plugin to portal its tools bar into. It
    * takes no pointer events itself and is left out of hit-testing and region captures, so whatever the
@@ -412,7 +415,7 @@ export interface ComposerSessionAPI<Spec = ComposerDashboardSpec> {
   applySpec(spec: Spec, opts: ComposerApplyOptions): Promise<ApplyOutcome<Spec>>;
   /**
    * Whether the dashboard is in Editing, where Composer writes. Over Viewing, an `applySpec` first switches
-   * the dashboard to Editing, as an Assistant edit from Viewing starts Agent editing. With Pointer in use, the
+   * the dashboard to Editing, as an Assistant edit from Viewing starts Agent editing. With no tool selected, the
    * user may edit by hand meanwhile, and a write prepared before such an edit is refused as 'stale'. False
    * while a panel editor or settings is open, and once the session has ended.
    */

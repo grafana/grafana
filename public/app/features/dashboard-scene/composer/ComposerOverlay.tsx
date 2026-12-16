@@ -1034,10 +1034,10 @@ export function ComposerOverlay({
 
   // The cursor says what a press does: a crosshair while Select is on, the arrow otherwise, since nothing in
   // the document body responds to a click. Set on the container, so the dashboard controls keep theirs. With
-  // Pointer the dashboard works as it does without Composer, so it keeps its own cursors too.
+  // no tool selected the dashboard works as it does without Composer, so it keeps its own cursors too.
   useEffect(() => {
     const container = rootRef.current?.parentElement;
-    if (!container || (tool === 'pointer' && !paused && !capturing)) {
+    if (!container || (tool === null && !paused && !capturing)) {
       return;
     }
     const active = picking && !paused && !capturing;
@@ -1406,11 +1406,12 @@ function containsPoint(box: Box, x: number, y: number): boolean {
   return x >= box.left && x <= box.left + box.width && y >= box.top && y <= box.top + box.height;
 }
 
-/** Which hint shows over the document body: Select's depends on what a drag picks. */
-function hintAt(tool: ComposerTool, drag: 'region' | 'elements', overElement: boolean): HintCopy | null {
+/** Which hint shows over the document body: Select's depends on what a drag picks. None without a tool. */
+function hintAt(tool: ComposerTool | null, drag: 'region' | 'elements', overElement: boolean): HintCopy | null {
+  if (tool === null) {
+    return null;
+  }
   switch (tool) {
-    case 'pointer':
-      return null;
     case 'select':
       return overElement ? 'element' : drag === 'elements' ? 'elements' : 'region';
     case 'screenshot':
@@ -1423,12 +1424,13 @@ function hintAt(tool: ComposerTool, drag: 'region' | 'elements', overElement: bo
 
 /**
  * Which hint shows over a variable's or a layer's control. Text, which picks nothing there, shows none before
- * this. Pointer picks nothing anywhere, so it leaves the hint to `hintAt`.
+ * this. With no tool nothing is picked anywhere, so the hint is left to `hintAt`.
  */
-function controlHint(tool: ComposerTool, drag: 'region' | 'elements', layer: boolean): HintCopy | undefined {
+function controlHint(tool: ComposerTool | null, drag: 'region' | 'elements', layer: boolean): HintCopy | undefined {
+  if (tool === null) {
+    return undefined;
+  }
   switch (tool) {
-    case 'pointer':
-      return undefined;
     case 'remove':
       return 'remove';
     case 'screenshot':
@@ -1443,7 +1445,7 @@ function controlHint(tool: ComposerTool, drag: 'region' | 'elements', layer: boo
 }
 
 /** Whether a press with `tool` can become a drag. */
-function drags(tool: ComposerTool): boolean {
+function drags(tool: ComposerTool | null): boolean {
   return tool === 'select' || tool === 'screenshot';
 }
 
@@ -1861,7 +1863,7 @@ function isDataLayer(ref: ElementRef): boolean {
 }
 
 /** `pick` marked with the tool that made it, when that is Remove: the other tools' picks carry no mark. */
-function withTool(pick: ElementPick, tool: ComposerTool): ElementPick {
+function withTool(pick: ElementPick, tool: ComposerTool | null): ElementPick {
   return tool === 'remove' ? { ...pick, tool } : pick;
 }
 
