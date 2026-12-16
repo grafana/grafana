@@ -55,17 +55,20 @@ export function getRegistryNamespace(name: string): string | null | undefined {
  * Registry plugin, and a failed lookup is remembered so the names are not requested again.
  */
 export async function prefetchRegistryNamespaces(names: Iterable<string>): Promise<void> {
-  const missing = [...new Set(names)].filter(
-    (name) => !namespaces.has(name) && !inFlight.has(name) && !failed.has(name)
-  );
-  if (!missing.length || !(await isRegistryAvailable())) {
+  const unique = [...new Set(names)];
+  if (!unique.length || !(await isRegistryAvailable())) {
+    return;
+  }
+
+  // Checked after waiting, so that concurrent calls do not both request the same names.
+  const missing = unique.filter((name) => !namespaces.has(name) && !inFlight.has(name) && !failed.has(name));
+  if (!missing.length) {
     return;
   }
 
   missing.forEach((name) => inFlight.add(name));
   try {
     const response = await lookupAttributes(missing);
-    console.log(response);
     missing.forEach((name) => namespaces.set(name, toNamespace(response.attributes?.[name])));
   } catch {
     missing.forEach((name) => failed.add(name));
