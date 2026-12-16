@@ -37,7 +37,11 @@ function sidebarContext(assistant: 'available' | 'loading'): ExtensionSidebarCon
     assistant === 'available'
       ? new Map([[ASSISTANT, { addedComponents: [{ title: TITLE, targets: [], description: '' }], addedLinks: [] }]])
       : new Map();
-  return { dockedComponentId: undefined, availableComponents: components } as unknown as ExtensionSidebarContextType;
+  return {
+    dockedComponentId: undefined,
+    isComponentOpen: () => false,
+    availableComponents: components,
+  } as unknown as ExtensionSidebarContextType;
 }
 
 /** The page asking once: the marker is set for `dash-1` until taken. */
