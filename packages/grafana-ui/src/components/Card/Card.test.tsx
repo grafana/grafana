@@ -73,6 +73,40 @@ describe('Card', () => {
     expect(screen.getByRole('button', { name: 'Test Heading' })).toHaveAccessibleDescription('Custom description');
   });
 
+  it('renders no heading element unless the heading sets "as"', () => {
+    render(
+      <Card noMargin href="#details">
+        <Card.Heading>Title</Card.Heading>
+      </Card>
+    );
+    expect(screen.queryByRole('heading')).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Title' })).toBeInTheDocument();
+  });
+
+  it.each([
+    { name: 'link', props: { href: '#details' } },
+    { name: 'button', props: { onClick: jest.fn() } },
+  ])('wraps the $name in a heading element when the heading sets "as"', ({ name, props }) => {
+    render(
+      <Card noMargin {...props}>
+        <Card.Heading as="h3">Title</Card.Heading>
+      </Card>
+    );
+    const heading = screen.getByRole('heading', { level: 3, name: 'Title' });
+    expect(heading).toContainElement(screen.getByRole(name, { name: 'Title' }));
+  });
+
+  it('keeps the radio of a selectable card inside the heading element', () => {
+    render(
+      <Card noMargin isSelected={false} onClick={jest.fn()}>
+        <Card.Heading as="h3">Title</Card.Heading>
+      </Card>
+    );
+    const heading = screen.getByRole('heading', { level: 3, name: 'Title' });
+    expect(heading).toContainElement(screen.getByRole('button', { name: 'Title' }));
+    expect(heading).toContainElement(screen.getByRole('radio', { name: 'Title' }));
+  });
+
   it('skips the heading link while the card is disabled', async () => {
     const user = userEvent.setup();
     const onClick = jest.fn();
