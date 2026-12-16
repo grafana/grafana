@@ -192,6 +192,43 @@ func TestNewAPIService_WiresLegacyTeamStore(t *testing.T) {
 	require.Equal(t, features, b.features)
 }
 
+func TestNewAPIService_AuthorizesTeams(t *testing.T) {
+	client := &fakeAccessClient{checkFunc: func(_ context.Context, _ authlib.AuthInfo, req authlib.CheckRequest, _ string) (authlib.CheckResponse, error) {
+		require.Equal(t, "teams", req.Resource)
+		require.Equal(t, "stacks-123", req.Namespace)
+		require.Equal(t, "team-a", req.Name)
+		require.Empty(t, req.Subresource)
+		return authlib.CheckResponse{Allowed: req.Verb == "get" || req.Verb == "get_permissions"}, nil
+	}}
+	b := NewAPIService(client, nil, legacysql.NewDatabaseProvider(nil),
+		ProvideNoopRoleBindingApiInstaller(), ProvideNoopRoleApiInstaller(),
+		ProvideNoopGlobalRoleApiInstaller(), ProvideNoopTeamLBACApiInstaller(),
+		nil, prometheus.NewRegistry(), nil, nil, tracing.InitializeTracerForTest(),
+		resourcepermission.NewMappersRegistry(), nil, Features{TeamsAPI: true},
+	)
+
+	for _, typ := range []authlib.IdentityType{authlib.TypeUser, authlib.TypeAccessPolicy} {
+		ctx := identity.WithRequester(t.Context(), &identity.StaticRequester{Type: typ, Namespace: "stacks-123"})
+		for _, tc := range []struct {
+			verb, name, subresource string
+			want                    authorizer.Decision
+		}{
+			{"list", "", "", authorizer.DecisionAllow},
+			{"get", "team-a", "", authorizer.DecisionAllow},
+			{"get", "team-a", "members", authorizer.DecisionAllow},
+			{"create", "team-a", "addmember", authorizer.DecisionDeny},
+			{"delete", "team-a", "", authorizer.DecisionDeny},
+		} {
+			decision, _, err := b.GetAuthorizer().Authorize(ctx, authorizer.AttributesRecord{
+				ResourceRequest: true, APIGroup: iamv0.GROUP, Resource: "teams",
+				Namespace: "stacks-123", Name: tc.name, Verb: tc.verb, Subresource: tc.subresource,
+			})
+			require.NoError(t, err)
+			require.Equal(t, tc.want, decision, "%s %s teams/%s", typ, tc.verb, tc.subresource)
+		}
+	}
+}
+
 func TestNewAPIService_ServesTeamLBACForSubjectWithoutTeamAPI(t *testing.T) {
 	b := NewAPIService(nil, nil, legacysql.NewDatabaseProvider(nil),
 		ProvideNoopRoleBindingApiInstaller(), ProvideNoopRoleApiInstaller(),
