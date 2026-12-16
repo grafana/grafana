@@ -3,6 +3,7 @@ package search
 import (
 	"context"
 	"fmt"
+	"io"
 	"maps"
 	"net"
 	"slices"
@@ -21,6 +22,7 @@ import (
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/emptypb"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 
 	"github.com/grafana/grafana/pkg/storage/unified/resource"
 	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
@@ -47,9 +49,10 @@ func TestGRPCSearchBackendRoutesBuildUpdateAndSearch(t *testing.T) {
 	t.Cleanup(func() { require.NoError(t, conn.Close()) })
 	metrics := resource.ProvideIndexMetrics(nil)
 	var enabled atomic.Bool
+	client := &writeDeadlineClient{SearchEngineClient: enginepb.NewSearchEngineClient(conn), t: t}
 	backend := &routedSearchBackend{
 		SearchBackend: bleve,
-		engine:        enginepb.NewSearchEngineClient(conn),
+		engine:        client,
 		registry:      registry,
 		postRank:      PostRankAuthzConfig{MaxWindow: 2},
 		metrics:       metrics,
@@ -134,8 +137,13 @@ func TestGRPCSearchBackendRoutesBuildUpdateAndSearch(t *testing.T) {
 	service.mu.Unlock()
 	require.Equal(t, 1, batches, "the invalid update must not reach the adapter")
 	next.Doc.Fields = nil
-	rv, err = remote.UpdateIndex(ctx)
-	require.NoError(t, err)
+	requestCtx, cancelRequest := context.WithCancel(ctx)
+	defer cancelRequest()
+	client.onWrite = cancelRequest
+	rv, err = remote.UpdateIndex(requestCtx)
+	client.onWrite = nil
+	require.ErrorIs(t, requestCtx.Err(), context.Canceled)
+	require.NoError(t, err, "request cancellation must not interrupt a submitted write")
 	require.EqualValues(t, 10, fromRV)
 	require.EqualValues(t, 11, rv)
 	query.Query = "Renamed"
@@ -214,6 +222,133 @@ func TestGRPCSearchIndexBatchesWrites(t *testing.T) {
 	require.Empty(t, service.docs)
 }
 
+func TestGRPCSearchBackendCancelsBuildWrites(t *testing.T) {
+	ctx, waitCancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer waitCancel()
+	buildCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	started, cancelled := make(chan struct{}), make(chan struct{})
+	var writes atomic.Int64
+	engine := &externalIndexTestEngine{afterWrite: func(ctx context.Context, _ *enginepb.WriteDocumentsRequest) error {
+		if writes.Add(1) != 1 {
+			return nil
+		}
+		close(started)
+		<-ctx.Done()
+		close(cancelled)
+		return ctx.Err()
+	}}
+	key := externalDashboardKey("default")
+	backend, err := newGRPCSearchBackend(newQueryTestClient(t, engine), key, "cancel-test", resource.NewSearchFieldsRegistry(nil, nil, nil), PostRankAuthzConfig{}, nil)
+	require.NoError(t, err)
+	docKey := &resourcepb.ResourceKey{Namespace: key.Namespace, Group: key.Group, Resource: key.Resource, Name: "dashboard"}
+	result := make(chan error, 1)
+	go func() {
+		_, err := backend.BuildIndex(buildCtx, key, 0, "test", func(index resource.ResourceIndex) (int64, error) {
+			// Two writes to the same key are sent in separate batches.
+			return 30, index.BulkIndex(&resource.BulkIndexRequest{Items: []*resource.BulkIndexItem{
+				{Action: resource.ActionIndex, Doc: &resource.IndexableDocument{Key: docKey, Title: "Dashboard"}},
+				{Action: resource.ActionDelete, Key: docKey},
+			}})
+		}, nil, false, time.Time{}, 0, resource.BuildIndexOptions{})
+		result <- err
+	}()
+	select {
+	case <-started:
+	case <-ctx.Done():
+		t.Fatal("the first write did not reach the adapter")
+	}
+	cancel()
+	select {
+	case <-cancelled:
+	case <-ctx.Done():
+		t.Fatal("the adapter write did not observe build cancellation")
+	}
+	select {
+	case err := <-result:
+		require.Equal(t, codes.Canceled, status.Code(err))
+	case <-ctx.Done():
+		t.Fatal("the build did not stop")
+	}
+	require.EqualValues(t, 1, writes.Load())
+	require.Nil(t, backend.GetIndex(key))
+}
+
+func TestGRPCSearchIndexDocumentRefsStreamErrors(t *testing.T) {
+	key := externalDashboardKey("default")
+	for _, tc := range []struct {
+		name        string
+		engine      enginepb.SearchEngineServer
+		next        int
+		code        codes.Code
+		unsupported bool
+	}{
+		{name: "older adapter", engine: &grpcTestEngine{}, code: codes.Unimplemented, unsupported: true},
+		{name: "error after a page", engine: &failingDocumentRefsEngine{code: codes.Unavailable}, next: 1, code: codes.Unavailable},
+		{name: "unimplemented after a page", engine: &failingDocumentRefsEngine{code: codes.Unimplemented}, next: 1, code: codes.Unimplemented},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			idx := &grpcSearchIndex{key: key, scope: grpcTestScope(key), client: newQueryTestClient(t, tc.engine)}
+			var names []string
+			var terminal error
+			for ref, err := range idx.ListDocumentRefs(t.Context(), schema.GroupResource{Group: key.Group, Resource: key.Resource}) {
+				if err != nil {
+					terminal = err
+					break
+				}
+				names = append(names, ref.Name)
+			}
+			require.Len(t, names, tc.next)
+			require.Equal(t, tc.code, status.Code(terminal))
+			if tc.unsupported {
+				require.ErrorIs(t, terminal, resource.ErrListDocumentRefsUnsupported)
+			} else {
+				require.NotErrorIs(t, terminal, resource.ErrListDocumentRefsUnsupported)
+			}
+		})
+	}
+}
+
+func TestGRPCSearchIndexDocumentRefsReadsStatusAfterSendEOF(t *testing.T) {
+	key := externalDashboardKey("default")
+	idx := &grpcSearchIndex{
+		key: key, scope: grpcTestScope(key),
+		client: enginepb.NewSearchEngineClient(searchEngineConn{documentRefsEOFConn{}}),
+	}
+	var terminal error
+	for _, err := range idx.ListDocumentRefs(t.Context(), schema.GroupResource{Group: key.Group, Resource: key.Resource}) {
+		terminal = err
+	}
+	require.Equal(t, codes.Unimplemented, status.Code(terminal))
+	require.ErrorIs(t, terminal, resource.ErrListDocumentRefsUnsupported)
+}
+
+type documentRefsEOFConn struct{ grpc.ClientConnInterface }
+
+func (documentRefsEOFConn) NewStream(context.Context, *grpc.StreamDesc, string, ...grpc.CallOption) (grpc.ClientStream, error) {
+	return documentRefsEOFStream{}, nil
+}
+
+type documentRefsEOFStream struct{ grpc.ClientStream }
+
+func (documentRefsEOFStream) SendMsg(any) error { return io.EOF }
+func (documentRefsEOFStream) CloseSend() error  { return io.EOF }
+func (documentRefsEOFStream) RecvMsg(any) error {
+	return status.Error(codes.Unimplemented, "older adapter")
+}
+
+type failingDocumentRefsEngine struct {
+	enginepb.UnimplementedSearchEngineServer
+	code codes.Code
+}
+
+func (e *failingDocumentRefsEngine) ListDocumentRefs(_ *enginepb.ListDocumentRefsRequest, stream enginepb.SearchEngine_ListDocumentRefsServer) error {
+	if err := stream.Send(&enginepb.ListDocumentRefsResponse{Refs: []*enginepb.DocumentRef{{Name: "dashboard", ResourceVersion: 10}}}); err != nil {
+		return err
+	}
+	return status.Error(e.code, "scan failed after first page")
+}
+
 func TestGRPCSearchBackendRequiresFreshGenerationAfterFailedBuild(t *testing.T) {
 	key := resource.NamespacedResource{Namespace: "default", Group: dashboardGroup, Resource: dashboardResource}
 	registry := resource.NewSearchFieldsRegistry(nil, nil, nil)
@@ -241,12 +376,16 @@ type writeDeadlineClient struct {
 	enginepb.SearchEngineClient
 	t        *testing.T
 	previous context.Context
+	onWrite  func()
 }
 
 func (c *writeDeadlineClient) WriteDocuments(ctx context.Context, req *enginepb.WriteDocumentsRequest, opts ...grpc.CallOption) (*emptypb.Empty, error) {
 	c.t.Helper()
 	_, hasDeadline := ctx.Deadline()
 	require.True(c.t, hasDeadline)
+	if c.onWrite != nil {
+		c.onWrite()
+	}
 	require.NoError(c.t, ctx.Err())
 	if c.previous != nil {
 		require.ErrorIs(c.t, c.previous.Err(), context.Canceled)

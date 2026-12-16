@@ -2,6 +2,8 @@ package search
 
 import (
 	"context"
+	"errors"
+	"io"
 	"iter"
 	"math"
 	"strings"
@@ -123,7 +125,20 @@ var (
 	errReadOnlyExternalIndex = status.Error(codes.FailedPrecondition, "published external index opened for reading only")
 )
 
+type grpcIndexWithWriteContext struct {
+	*grpcSearchIndex
+	ctx context.Context
+}
+
+func (i grpcIndexWithWriteContext) BulkIndex(req *resource.BulkIndexRequest) error {
+	return i.bulkIndex(i.ctx, req)
+}
+
 func (i *grpcSearchIndex) BulkIndex(req *resource.BulkIndexRequest) error {
+	return i.bulkIndex(context.Background(), req)
+}
+
+func (i *grpcSearchIndex) bulkIndex(ctx context.Context, req *resource.BulkIndexRequest) error {
 	if i.writer == nil {
 		return errReadOnlyExternalIndex
 	}
@@ -137,8 +152,11 @@ func (i *grpcSearchIndex) BulkIndex(req *resource.BulkIndexRequest) error {
 		return err
 	}
 	for _, batch := range batches {
-		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
-		_, err := i.writer.Client.WriteDocuments(ctx, batch)
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		writeCtx, cancel := context.WithTimeout(ctx, time.Minute)
+		_, err := i.writer.Client.WriteDocuments(writeCtx, batch)
 		cancel()
 		if err != nil {
 			// The previous RPC may still complete and overwrite a newer write.
@@ -162,6 +180,7 @@ func (i *grpcSearchIndex) UpdateIndex(ctx context.Context) (int64, error) {
 	if i.update == nil {
 		return rv, nil
 	}
+	// Request-driven updates must not leave the cached index with an uncertain write on cancellation.
 	next, _, err := i.update(ctx, i, rv)
 	if err != nil {
 		return rv, err
@@ -186,8 +205,53 @@ func (*grpcSearchIndex) ListManagedObjects(context.Context, *resourcepb.ListMana
 func (*grpcSearchIndex) CountManagedObjects(context.Context, *resource.SearchStats) ([]*resourcepb.CountManagedObjectsResponse_ResourceCount, error) {
 	return nil, errGRPCUnsupported
 }
-func (*grpcSearchIndex) ListDocumentRefs(context.Context, schema.GroupResource) iter.Seq2[resource.DocumentRef, error] {
-	return func(yield func(resource.DocumentRef, error) bool) { yield(resource.DocumentRef{}, errGRPCUnsupported) }
+func (i *grpcSearchIndex) ListDocumentRefs(ctx context.Context, gr schema.GroupResource) iter.Seq2[resource.DocumentRef, error] {
+	return func(yield func(resource.DocumentRef, error) bool) {
+		if gr.Group != i.key.Group || gr.Resource != i.key.Resource {
+			yield(resource.DocumentRef{}, status.Error(codes.InvalidArgument, "resource is outside the configured index"))
+			return
+		}
+		ctx, cancel := context.WithCancel(ctx)
+		defer cancel()
+		firstPage := true
+		fail := func(err error) {
+			if firstPage && status.Code(err) == codes.Unimplemented {
+				err = errors.Join(resource.ErrListDocumentRefsUnsupported, err)
+			}
+			yield(resource.DocumentRef{}, err)
+		}
+		stream, err := i.client.ListDocumentRefs(ctx, &enginepb.ListDocumentRefsRequest{IndexScope: i.scope})
+		if err != nil {
+			fail(err)
+			return
+		}
+		var lastName string
+		for {
+			page, err := stream.Recv()
+			if errors.Is(err, io.EOF) {
+				if ctx.Err() != nil {
+					yield(resource.DocumentRef{}, ctx.Err())
+				}
+				return
+			}
+			if err != nil {
+				fail(err)
+				return
+			}
+			firstPage = false
+			for _, ref := range page.GetRefs() {
+				name, rv := ref.GetName(), ref.GetResourceVersion()
+				if name <= lastName || strings.Contains(name, "/") || rv < 0 {
+					yield(resource.DocumentRef{}, status.Error(codes.DataLoss, "adapter returned an invalid or unordered document reference"))
+					return
+				}
+				lastName = name
+				if !yield(resource.DocumentRef{Name: name, RV: rv}, nil) {
+					return
+				}
+			}
+		}
+	}
 }
 func (*grpcSearchIndex) DocumentTypes() ([]schema.GroupResource, error) {
 	return nil, errGRPCUnsupported

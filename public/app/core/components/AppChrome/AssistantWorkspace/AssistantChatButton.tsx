@@ -121,7 +121,6 @@ type MenuOpenedBy = 'hover' | 'keyboard';
 
 interface Props {
   assistantComponentId: string;
-  /** Whether the Assistant shows; held hidden by a page, it reads as closed. */
   isOpen: boolean;
   icon: ReactElement;
   className?: string;
@@ -267,7 +266,6 @@ export function AssistantChatButton({ assistantComponentId, isOpen, icon, classN
     }
   };
 
-  // Held hidden by a page reads as hidden, so this shows it; opening releases the page's hold.
   const onClick = (event: MouseEvent<HTMLButtonElement>) => {
     setMenuOpenedBy(undefined);
     // Only a pointer click pauses hover: Enter or Space leave no pointer on the button to leave and resume it.
