@@ -2680,30 +2680,12 @@ var (
 			Generate:        Generate{LegacyGo: true, LegacyFrontend: true},
 		},
 		{
-			Name:         "flameGraph.tableNg",
-			Description:  "Renders the flame graph's top table using TableNG instead of the legacy Table",
-			Stage:        FeatureStageGeneralAvailability,
-			Owner:        grafanaObservabilityTracesAndProfilingSquad,
-			HideFromDocs: true,
-			Generate:     Generate{React: true},
-			Expression:   "true",
-		},
-		{
 			Name:        "inlineLogDetailsNoScrolls",
 			Description: "Enables an inline version of Log Details that creates no new scrolls",
 			Stage:       FeatureStageGeneralAvailability,
 			Owner:       grafanaObservabilityLogsSquad,
 			Expression:  "true",
 			Generate:    Generate{LegacyFrontend: true, React: true}, // legacy frontend for old naming convention
-		},
-		{
-			Name:         "logsTablePanelNG",
-			Description:  "Enables the logs tableNG panel to replace existing tableRT",
-			Stage:        FeatureStageGeneralAvailability,
-			Owner:        grafanaObservabilityLogsSquad,
-			HideFromDocs: true,
-			Expression:   "true",
-			Generate:     Generate{LegacyFrontend: true, React: true}, // legacy frontend for old naming convention
 		},
 		{
 			Name:         "plugins.useMTPluginSettings",
@@ -3106,15 +3088,6 @@ var (
 			Generate:    Generate{React: true},
 		},
 		{
-			Name:         "table.inspectDataTableNG",
-			Description:  "Enables TableNG in the panel inspector's Data tab, replacing the legacy Table (TableRT)",
-			Stage:        FeatureStageGeneralAvailability,
-			Owner:        grafanaDatavizSquad,
-			HideFromDocs: true,
-			Expression:   "true",
-			Generate:     Generate{React: true},
-		},
-		{
 			Name:         "dataviz.experimentalColorSchemes",
 			Description:  "Enables additional experimental color schemes for visualizations.",
 			Stage:        FeatureStageExperimental,
@@ -3383,15 +3356,6 @@ var (
 			Owner:       grafanaDataSourcesPlugins,
 			Generate:    Generate{LegacyGo: true},
 			Expression:  "false",
-		},
-		{
-			Name:         "rawPrometheus.tableNg",
-			Description:  "Renders the raw Prometheus query results table using TableNG instead of the legacy Table",
-			Stage:        FeatureStageGeneralAvailability,
-			Owner:        grafanaDataSourcesPlugins,
-			HideFromDocs: true,
-			Generate:     Generate{React: true},
-			Expression:   "true",
 		},
 		{
 			Name:         "datasources.queryGateway",
