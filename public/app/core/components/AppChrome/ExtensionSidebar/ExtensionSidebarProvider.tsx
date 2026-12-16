@@ -38,7 +38,6 @@ import {
   type ExtensionSidebarDockSide,
   type ExtensionSidebarPresentation,
   type FloatingExtensionSidebarHeightOptions,
-  getEffectiveExtensionSidebarPresentation,
   getExtensionSidebarPlacement,
   getFloatingExtensionSidebarHeightOptions,
   getRequestedExtensionSidebarDockSide,
@@ -50,6 +49,7 @@ import {
   releaseFloatingExtensionSidebarHolds,
   resolveExtensionSidebarDockSide,
   setFloatingExtensionSidebarHeightOptions,
+  setOpenExtensionSidebarPlacementSource,
   subscribeToExtensionSidebarPresentation,
 } from './extensionSidebarLayout';
 import { reduce, type SlotAction, type SlotEnv, type SlotList } from './extensionSidebarSlots';
@@ -321,6 +321,13 @@ export const ExtensionSidebarContextProvider = ({ children }: ExtensionSidebarCo
       }),
     [dispatch]
   );
+  useLayoutEffect(() => {
+    setOpenExtensionSidebarPlacementSource(
+      (pluginId) =>
+        latest.current.find((entry) => getComponentMetaFromComponentId(entry.componentId)?.pluginId === pluginId)?.slot
+    );
+    return () => setOpenExtensionSidebarPlacementSource(undefined);
+  }, []);
   const flagsSeen = useRef({ canFloat, canPlace });
   useEffect(() => {
     if (flagsSeen.current.canFloat !== canFloat || flagsSeen.current.canPlace !== canPlace) {
@@ -429,15 +436,16 @@ export const ExtensionSidebarContextProvider = ({ children }: ExtensionSidebarCo
     // we either want to track opened events, or closed events when we have a previous component
     if (opened || storedComponentMeta) {
       const pluginId = (opened ? componentMeta : storedComponentMeta)?.pluginId;
+      const placement = getExtensionSidebarPlacement(pluginId);
       reportInteraction('grafana_extension_sidebar_changed', {
         opened: opened,
         componentTitle: (opened ? componentMeta : storedComponentMeta)?.componentTitle,
         pluginId,
         fromLocalstorage: storedComponentId === dockedComponentId,
         // Read here rather than from state, so a layout switch alone does not report an open or close.
-        presentation: getEffectiveExtensionSidebarPresentation(pluginId),
+        presentation: placement === 'floating' ? 'floating' : 'docked',
         // Where it opened or closed: `presentation` alone does not say which edge a docked sidebar was on.
-        placement: getExtensionSidebarPlacement(pluginId),
+        placement,
       });
     }
     if (dockedComponentId) {

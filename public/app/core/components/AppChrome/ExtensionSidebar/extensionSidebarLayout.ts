@@ -287,10 +287,26 @@ export function setExtensionSidebarDockSide(
 export type ExtensionSidebarPlacement = ExtensionSidebarDockSide | 'floating';
 
 /**
- * Where `pluginId`'s sidebar shows, or opens while it is closed. The one place the presentation and the dock side
- * combine, for core's own controls and the extension's alike.
+ * Where the open sidebars show, which the provider registers: the slot an open sidebar holds is the only truth for
+ * where it is. `undefined` for a plugin whose sidebar is not open.
+ */
+let openPlacementSource: ((pluginId: string | undefined) => ExtensionSidebarPlacement | undefined) | undefined;
+
+/** @internal Registered by `ExtensionSidebarContextProvider`; `undefined` unregisters it. */
+export function setOpenExtensionSidebarPlacementSource(source: typeof openPlacementSource): void {
+  openPlacementSource = source;
+}
+
+/**
+ * Where `pluginId`'s sidebar shows while it is open, and where it opens while it is closed. The one place the
+ * presentation and the dock side combine, for core's own controls and the extension's alike.
  */
 export function getExtensionSidebarPlacement(pluginId: string | undefined): ExtensionSidebarPlacement {
+  return openPlacementSource?.(pluginId) ?? getResolvedExtensionSidebarPlacement(pluginId);
+}
+
+/** Where the picks, the flags and the override put `pluginId`'s sidebar, whether it is open or not. */
+function getResolvedExtensionSidebarPlacement(pluginId: string | undefined): ExtensionSidebarPlacement {
   if (getEffectiveExtensionSidebarPresentation(pluginId) === 'floating') {
     return 'floating';
   }
@@ -343,7 +359,7 @@ export function setExtensionSidebarPlacement(
   source: ExtensionSidebarPlacementSource,
   pluginId: string = DEFAULT_LAYOUT_PLUGIN
 ): void {
-  const previous = getExtensionSidebarPlacement(pluginId);
+  const previous = getResolvedExtensionSidebarPlacement(pluginId);
   if (placement === 'floating') {
     setExtensionSidebarPresentation('floating', pluginId);
   } else {
@@ -351,7 +367,7 @@ export function setExtensionSidebarPlacement(
     setExtensionSidebarDockSide(placement, pluginId);
     setExtensionSidebarPresentation('docked', pluginId);
   }
-  const next = getExtensionSidebarPlacement(pluginId);
+  const next = getResolvedExtensionSidebarPlacement(pluginId);
   if (next !== previous) {
     reportInteraction('grafana_extension_sidebar_placement_changed', {
       placement: next,
@@ -541,6 +557,7 @@ export function popInExtensionSidebar(): void {
 /** @internal Resets the layout between tests; `keepStorage` stands for a new page load. */
 export function resetExtensionSidebarPresentationForTests({ keepStorage = false } = {}): void {
   picks.clear();
+  openPlacementSource = undefined;
   floatingOverride = false;
   if (!keepStorage) {
     store.delete(PRESENTATION_LOCAL_STORAGE_KEY);

@@ -18,6 +18,7 @@ import {
   setExtensionSidebarDockSide,
   setExtensionSidebarPresentation,
   setFloatingExtensionSidebarHeightOptions,
+  getExtensionSidebarPlacement,
 } from './extensionSidebarLayout';
 import {
   EXTENSION_SIDEBAR_DOCKED_LOCAL_STORAGE_KEY,
@@ -953,6 +954,27 @@ describe('ExtensionSidebarProvider', () => {
 
       act(() => setExtensionSidebarFloatingOverride(false));
       expect(screen.getByTestId('where')).toHaveTextContent('left');
+    });
+
+    it('tells whatever acts right after a move where the sidebar is, and reports the slot it opened in', async () => {
+      await renderOpen('grafana-assistant-app');
+      act(() => setExtensionSidebarPresentation('docked'));
+
+      act(() => {
+        setExtensionSidebarDockSide('bottom');
+        expect(getExtensionSidebarPlacement('grafana-assistant-app')).toBe('bottom');
+      });
+
+      act(() => getAppEvents().publish(new CloseExtensionSidebarEvent()));
+      act(() =>
+        getAppEvents().publish(
+          new OpenExtensionSidebarEvent({ pluginId: 'grafana-assistant-app', componentTitle: mockComponent.title })
+        )
+      );
+      expect(reportInteraction).toHaveBeenLastCalledWith(
+        'grafana_extension_sidebar_changed',
+        expect.objectContaining({ opened: true, presentation: 'docked', placement: 'bottom' })
+      );
     });
 
     it('docks where the user picks while the override floats it, once the override ends', async () => {
