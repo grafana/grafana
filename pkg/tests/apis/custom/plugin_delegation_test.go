@@ -29,7 +29,7 @@ import (
 
 	"github.com/grafana/grafana-plugin-sdk-go/v4/auth"
 	pluginproto "github.com/grafana/grafana-plugin-sdk-go/v4/genproto/v3/plugin"
-	v3plugin "github.com/grafana/grafana-plugin-sdk-go/v4/plugin"
+	sdkplugin "github.com/grafana/grafana-plugin-sdk-go/v4/plugin"
 	v3grpcplugin "github.com/grafana/grafana-plugin-sdk-go/v4/plugin/grpcplugin"
 	"github.com/grafana/grafana-plugin-sdk-go/v4/routes"
 
@@ -322,7 +322,7 @@ func (b delegateBackend) ClientV3(context.Context) (v3grpcplugin.Client, bool) {
 // registry, served over gRPC in this process.
 func registerDelegatePlugin(t *testing.T, helper *apis.K8sTestHelper, plugin *fakeDelegatePlugin) {
 	t.Helper()
-	client, stop, err := v3grpcplugin.NewInProcessClient(v3plugin.Handlers{
+	client, stop, err := v3grpcplugin.NewInProcessClient(sdkplugin.Handlers{
 		Admission:    plugin,
 		RouteHandler: routes.NewRouteHandler(plugin),
 	}, v3grpcplugin.ServiceOptions{

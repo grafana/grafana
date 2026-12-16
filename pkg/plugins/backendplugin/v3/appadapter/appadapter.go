@@ -4,8 +4,8 @@
 //
 // It is a copy of grafana-app-sdk's plugin/appadapter on the v3 protocol types
 // of grafana-plugin-sdk-go/v4. Grafana uses it for core apps that are still
-// written as an app-sdk App; apps written against plugin-sdk-go/v3 handlers do
-// not need it.
+// written as an app-sdk App; apps written against grafana-plugin-sdk-go/v4
+// handlers do not need it.
 package appadapter
 
 import (

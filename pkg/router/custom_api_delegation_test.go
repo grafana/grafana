@@ -20,7 +20,7 @@ import (
 
 	"github.com/grafana/grafana-plugin-sdk-go/v4/auth"
 	pluginproto "github.com/grafana/grafana-plugin-sdk-go/v4/genproto/v3/plugin"
-	v3plugin "github.com/grafana/grafana-plugin-sdk-go/v4/plugin"
+	sdkplugin "github.com/grafana/grafana-plugin-sdk-go/v4/plugin"
 	v3grpcplugin "github.com/grafana/grafana-plugin-sdk-go/v4/plugin/grpcplugin"
 	"github.com/grafana/grafana-plugin-sdk-go/v4/routes"
 
@@ -92,7 +92,7 @@ func (p *fakeDelegatePlugin) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 func (p *fakeDelegatePlugin) client(t *testing.T) v3grpcplugin.Client {
 	t.Helper()
-	client, stop, err := v3grpcplugin.NewInProcessClient(v3plugin.Handlers{
+	client, stop, err := v3grpcplugin.NewInProcessClient(sdkplugin.Handlers{
 		Admission:    p,
 		RouteHandler: routes.NewRouteHandler(p),
 	}, v3grpcplugin.ServiceOptions{

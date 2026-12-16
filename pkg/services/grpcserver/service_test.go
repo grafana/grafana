@@ -26,7 +26,7 @@ import (
 
 	"github.com/grafana/grafana-plugin-sdk-go/v4/auth"
 	pluginproto "github.com/grafana/grafana-plugin-sdk-go/v4/genproto/v3/plugin"
-	v3plugin "github.com/grafana/grafana-plugin-sdk-go/v4/plugin"
+	sdkplugin "github.com/grafana/grafana-plugin-sdk-go/v4/plugin"
 	"github.com/grafana/grafana-plugin-sdk-go/v4/plugin/grpcplugin"
 	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/modules"
@@ -107,7 +107,7 @@ func TestCoreAppsGRPCAuthentication(t *testing.T) {
 	opts := grpcplugin.ServiceOptions{
 		Authentication: auth.Settings{Authenticator: authn.NewAccessTokenAuthenticator(authn.NewAccessTokenVerifier(authn.VerifierConfig{AllowedAudiences: []string{group}}, keyRetriever))},
 	}
-	handlers := v3plugin.Handlers{Conversion: coreAppsIdentityServer{}, RouteHandler: coreAppsIdentityServer{}}
+	handlers := sdkplugin.Handlers{Conversion: coreAppsIdentityServer{}, RouteHandler: coreAppsIdentityServer{}}
 	require.NoError(t, grpcplugin.RegisterServices(svc.GetServer(), handlers, opts))
 	require.NoError(t, services.StartAndAwaitRunning(ctx, svc))
 	t.Cleanup(func() {
