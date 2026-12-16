@@ -432,7 +432,10 @@ export function toClockSeconds(size: number, decimals: DecimalCount): FormattedV
 export function toDateTimeValueFormatter(pattern: string, todayPattern?: string): ValueFormatter {
   return (value: number, decimals: DecimalCount, scaledDecimals: DecimalCount, timeZone?: TimeZone): FormattedValue => {
     if (todayPattern) {
-      if (dateTime().isSame(value, 'day')) {
+      const isSameDayInTimeZone =
+        dateTimeFormat(value, { format: 'YYYY-MM-DD', timeZone }) ===
+        dateTimeFormat(Date.now(), { format: 'YYYY-MM-DD', timeZone });
+      if (isSameDayInTimeZone) {
         return {
           text: dateTimeFormat(value, { format: todayPattern, timeZone }),
         };
