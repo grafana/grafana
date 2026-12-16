@@ -37,12 +37,12 @@ import (
 	"k8s.io/client-go/util/retry"
 
 	pluginproto "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/v3/plugin"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/routes"
 	secretv1beta1 "github.com/grafana/grafana/apps/secret/pkg/apis/secret/v1beta1"
 	"github.com/grafana/grafana/apps/secret/pkg/decrypt"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	searchv0 "github.com/grafana/grafana/pkg/apis/search/v0alpha1"
-	"github.com/grafana/grafana/pkg/plugins/backendplugin/v3/httpadapter"
 	"github.com/grafana/grafana/pkg/plugins/definition"
 	"github.com/grafana/grafana/pkg/registry/apis/secret"
 	"github.com/grafana/grafana/pkg/registry/apis/secret/clock"
@@ -95,12 +95,11 @@ func TestIntegrationPluginsOverRouter(t *testing.T) {
 	pluginServer := grpc.NewServer()
 	var routeCalls atomic.Int32
 	var receivedSecureValues atomic.Value
-	var receivedRoute atomic.Value // httpadapter.RouteInfo
-	pluginproto.RegisterRouteServiceServer(pluginServer, httpadapter.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if info, ok := httpadapter.RouteInfoFromContext(r.Context()); ok {
-			receivedRoute.Store(info)
-		}
-		parent := httpadapter.ResourceFromContext(r.Context())
+	var receivedRoute atomic.Value // *pluginproto.CallRouteRequest
+	pluginproto.RegisterRouteServiceServer(pluginServer, routes.NewRouteHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		req := routes.RequestFromContext(r.Context())
+		receivedRoute.Store(req)
+		parent := req.GetResource()
 		secureValues := parent.GetDecryptedSecureValues()
 		if secureValues == nil {
 			secureValues = map[string]string{}
@@ -375,9 +374,9 @@ func TestIntegrationPluginsOverRouter(t *testing.T) {
 				code, _ := call(tc.method, tc.path)
 				require.Equal(t, http.StatusOK, code)
 				require.Equal(t, before+1, routeCalls.Load(), "the route reached the plugin")
-				info := receivedRoute.Load().(httpadapter.RouteInfo)
-				require.Equal(t, tc.route, info.Path)
-				require.Equal(t, tc.namespace, info.Namespace)
+				req := receivedRoute.Load().(*pluginproto.CallRouteRequest)
+				require.Equal(t, tc.route, req.GetPath())
+				require.Equal(t, tc.namespace, req.GetNamespace())
 			})
 		}
 

@@ -6,7 +6,6 @@ import (
 	"google.golang.org/grpc"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 
-	pluginproto "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/v3/plugin"
 	clientv3 "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
 	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
 )
@@ -14,35 +13,9 @@ import (
 // The offline clients stand in for dependencies BuildOpenAPI needs to register
 // routes but that are only called while serving requests.
 
-var _ clientv3.Client = offlineClientV3{}
-
 // offlineClientV3 satisfies dependencies used by admission, conversion, and
 // custom routes without starting the plugin backend.
-type offlineClientV3 struct{}
-
-func (offlineClientV3) AdmissionReview(context.Context, *pluginproto.AdmissionReviewRequest) (*pluginproto.AdmissionReviewResponse, error) {
-	return nil, errOffline
-}
-
-func (offlineClientV3) CallRoute(context.Context, *pluginproto.CallRouteRequest) (grpc.ServerStreamingClient[pluginproto.CallRouteResponse], error) {
-	return nil, errOffline
-}
-
-func (offlineClientV3) ConvertObjects(context.Context, *pluginproto.ConvertObjectsRequest) (*pluginproto.ConvertObjectsResponse, error) {
-	return nil, errOffline
-}
-
-func (offlineClientV3) QueryChunkedData(context.Context, *pluginproto.QueryChunkedDataRequest) (grpc.ServerStreamingClient[pluginproto.QueryChunkedDataResponse], error) {
-	return nil, errOffline
-}
-
-func (offlineClientV3) CheckHealth(context.Context, *pluginproto.CheckHealthRequest) (*pluginproto.CheckHealthResponse, error) {
-	return nil, errOffline
-}
-
-func (offlineClientV3) CollectMetrics(context.Context, *pluginproto.CollectMetricsRequest) (*pluginproto.CollectMetricsResponse, error) {
-	return nil, errOffline
-}
+var offlineClientV3 = clientv3.ClientFunc(func(context.Context) (clientv3.Client, error) { return nil, errOffline })
 
 var errOffline = apierrors.NewServiceUnavailable("the plugin backend is not running")
 

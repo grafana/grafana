@@ -63,6 +63,8 @@ var _ clientv3.Client = (*client)(nil)
 //
 // It is a transition path: the operator is expected to move to gRPC.
 type client struct {
+	// The legacy HTTP operator serves no data queries, health or metrics.
+	clientv3.UnimplementedClient
 	base             *url.URL
 	client           *http.Client
 	maxResponseBytes int64
@@ -490,18 +492,6 @@ func (c *client) CallRoute(ctx context.Context, in *pluginproto.CallRouteRequest
 		return nil, errRouteRedirect(resp)
 	}
 	return newHTTPRouteStream(ctx, resp), nil
-}
-
-func (c *client) QueryChunkedData(context.Context, *pluginproto.QueryChunkedDataRequest) (grpc.ServerStreamingClient[pluginproto.QueryChunkedDataResponse], error) {
-	return nil, status.Error(codes.Unimplemented, "the legacy HTTP operator does not support QueryChunkedData")
-}
-
-func (c *client) CheckHealth(context.Context, *pluginproto.CheckHealthRequest) (*pluginproto.CheckHealthResponse, error) {
-	return nil, status.Error(codes.Unimplemented, "the legacy HTTP operator does not support CheckHealth")
-}
-
-func (c *client) CollectMetrics(context.Context, *pluginproto.CollectMetricsRequest) (*pluginproto.CollectMetricsResponse, error) {
-	return nil, status.Error(codes.Unimplemented, "the legacy HTTP operator does not support CollectMetrics")
 }
 
 // isRedirect matches the responses the router's proxies refuse to relay. A 304

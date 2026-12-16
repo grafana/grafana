@@ -11,9 +11,6 @@ import (
 	"github.com/grafana/authlib/authn"
 	authzlib "github.com/grafana/authlib/authz"
 	authlibtypes "github.com/grafana/authlib/types"
-	"google.golang.org/grpc"
-	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/status"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apiserver/pkg/endpoints/request"
@@ -206,6 +203,7 @@ func pluginServiceIdentity(requester identity.Requester) string {
 // directAppClient calls an app in this process directly, as a plugin client
 // would call it over gRPC. The definitions app has no routes.
 type directAppClient struct {
+	clientv3.UnimplementedClient
 	admission  *appadapter.AdmissionAdapter
 	conversion *appadapter.ConversionAdapter
 }
@@ -218,22 +216,6 @@ func (c *directAppClient) AdmissionReview(ctx context.Context, in *pluginproto.A
 
 func (c *directAppClient) ConvertObjects(ctx context.Context, in *pluginproto.ConvertObjectsRequest) (*pluginproto.ConvertObjectsResponse, error) {
 	return c.conversion.ConvertObjects(ctx, in)
-}
-
-func (c *directAppClient) CallRoute(context.Context, *pluginproto.CallRouteRequest) (grpc.ServerStreamingClient[pluginproto.CallRouteResponse], error) {
-	return nil, status.Error(codes.Unimplemented, "custom.grafana.app serves no routes")
-}
-
-func (c *directAppClient) QueryChunkedData(context.Context, *pluginproto.QueryChunkedDataRequest) (grpc.ServerStreamingClient[pluginproto.QueryChunkedDataResponse], error) {
-	return nil, status.Error(codes.Unimplemented, "custom.grafana.app does not support QueryChunkedData")
-}
-
-func (c *directAppClient) CheckHealth(context.Context, *pluginproto.CheckHealthRequest) (*pluginproto.CheckHealthResponse, error) {
-	return nil, status.Error(codes.Unimplemented, "custom.grafana.app does not support CheckHealth")
-}
-
-func (c *directAppClient) CollectMetrics(context.Context, *pluginproto.CollectMetricsRequest) (*pluginproto.CollectMetricsResponse, error) {
-	return nil, status.Error(codes.Unimplemented, "custom.grafana.app does not support CollectMetrics")
 }
 
 // storedDefinitions is the definitions app's Store: it reads the stored

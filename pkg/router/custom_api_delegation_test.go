@@ -22,7 +22,7 @@ import (
 	pluginproto "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/v3/plugin"
 	v3plugin "github.com/grafana/grafana-plugin-sdk-go/v3/plugin"
 	v3grpcplugin "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
-	"github.com/grafana/grafana/pkg/plugins/backendplugin/v3/httpadapter"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/routes"
 
 	customv0alpha1 "github.com/grafana/grafana/apps/custom/pkg/apis/custom/v0alpha1"
 	"github.com/grafana/grafana/apps/custom/pkg/manifests"
@@ -82,19 +82,19 @@ func (p *fakeDelegatePlugin) AdmissionReview(_ context.Context, req *pluginproto
 }
 
 func (p *fakeDelegatePlugin) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	info, _ := httpadapter.RouteInfoFromContext(r.Context())
+	req := routes.RequestFromContext(r.Context())
 	p.mu.Lock()
-	p.routes = append(p.routes, r.Method+" "+info.Path)
+	p.routes = append(p.routes, r.Method+" "+req.GetPath())
 	p.mu.Unlock()
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]string{"plugin": testDelegatePlugin, "namespace": info.Namespace})
+	_ = json.NewEncoder(w).Encode(map[string]string{"plugin": testDelegatePlugin, "namespace": req.GetNamespace()})
 }
 
 func (p *fakeDelegatePlugin) client(t *testing.T) v3grpcplugin.Client {
 	t.Helper()
 	client, stop, err := v3grpcplugin.NewInProcessClient(v3plugin.Handlers{
 		Admission:    p,
-		RouteHandler: httpadapter.NewServer(p),
+		RouteHandler: routes.NewRouteHandler(p),
 	}, v3grpcplugin.ServiceOptions{
 		Authentication: auth.Settings{InsecureSkipAuthentication: true},
 	})
