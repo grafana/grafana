@@ -1132,7 +1132,7 @@ func (s *searchServer) startExternalIndexMaintenance(ctx context.Context, backen
 			return s.applyExternalIndexUpdates(ctx, index, key, names)
 		}
 		reconcile := func(ctx context.Context, index ResourceIndex) ([]string, error) {
-			diff, err := s.diffLiveDocumentRefs(ctx, index, key)
+			diff, err := s.diffLiveDocumentRefs(ctx, index, key, true)
 			if err != nil {
 				return nil, err
 			}

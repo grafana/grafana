@@ -673,7 +673,7 @@ func (s *searchServer) reconcileResourceType(ctx context.Context, index Resource
 	if err := checkRepairTarget(key, src); err != nil {
 		return repairResult{}, err
 	}
-	diff, err := s.diffLiveDocumentRefs(ctx, index, src)
+	diff, err := s.diffLiveDocumentRefs(ctx, index, src, false)
 	if err != nil {
 		return repairResult{}, err
 	}
@@ -690,8 +690,9 @@ func (s *searchServer) reconcileResourceType(ctx context.Context, index Resource
 }
 
 // Only compare indexes that do not hold trash documents for this resource type.
-func (s *searchServer) diffLiveDocumentRefs(ctx context.Context, index ResourceIndex, src NamespacedResource) (*refDiff, error) {
+func (s *searchServer) diffLiveDocumentRefs(ctx context.Context, index ResourceIndex, src NamespacedResource, includeNewer bool) (*refDiff, error) {
 	diff := newRefDiff()
+	diff.includeNewer = includeNewer
 	_, err := s.storage.ListIterator(ctx, &resourcepb.ListRequest{
 		KeysOnly: true,
 		Options: &resourcepb.ListOptions{
@@ -708,8 +709,9 @@ type refDiff struct {
 	// Names seen on one side only so far, with their version.
 	onlyIndexed map[string]int64
 	onlyStored  map[string]int64
-	// Indexed at an older version than storage holds.
-	outdated []string
+	// Indexed at a version that needs a fresh read from storage.
+	outdated     []string
+	includeNewer bool
 }
 
 func newRefDiff() *refDiff {
@@ -792,10 +794,10 @@ func (d *refDiff) stored(name string, rv int64) {
 	d.onlyStored[name] = rv
 }
 
-// compare leaves a newer indexed version alone: a later change may already be
-// indexed.
+// Global repair leaves a newer indexed version alone; an external repair
+// rereads any mismatch because imports can restore an older version.
 func (d *refDiff) compare(name string, indexedRV, storedRV int64) {
-	if indexedRV < storedRV {
+	if indexedRV < storedRV || (d.includeNewer && indexedRV > storedRV) {
 		d.outdated = append(d.outdated, name)
 	}
 }

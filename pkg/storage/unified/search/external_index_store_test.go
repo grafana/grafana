@@ -184,8 +184,9 @@ func TestExternalIndexFollowsWritesThroughNATS(t *testing.T) {
 	created := create("startup-dashboard", "Startup dashboard")
 	built, resumeBuild := make(chan struct{}), make(chan struct{})
 	queuedWrite, resumeQueuedWrite := make(chan struct{}), make(chan struct{})
+	retryScan, resumeRetryScan := make(chan struct{}), make(chan struct{})
 	writes := make(chan *enginepb.WriteDocumentsRequest, 8)
-	var writeCount atomic.Int64
+	var writeCount, scanCount atomic.Int64
 	engine := &externalIndexTestEngine{afterWrite: func(ctx context.Context, req *enginepb.WriteDocumentsRequest) error {
 		var started, resume chan struct{}
 		switch writeCount.Add(1) {
@@ -195,11 +196,8 @@ func TestExternalIndexFollowsWritesThroughNATS(t *testing.T) {
 			started, resume = queuedWrite, resumeQueuedWrite
 		}
 		if started != nil {
-			close(started)
-			select {
-			case <-resume:
-			case <-ctx.Done():
-				return ctx.Err()
+			if err := waitForExternalIndexTestGate(ctx, started, resume); err != nil {
+				return err
 			}
 		}
 		select {
@@ -208,6 +206,11 @@ func TestExternalIndexFollowsWritesThroughNATS(t *testing.T) {
 		case <-ctx.Done():
 			return ctx.Err()
 		}
+	}, beforeScan: func(ctx context.Context) error {
+		if scanCount.Add(1) == 2 {
+			return waitForExternalIndexTestGate(ctx, retryScan, resumeRetryScan)
+		}
+		return nil
 	}}
 	selectable, revisions, providers, err := resource.SearchFieldsForManifests(dashboardapp.LocalManifest().ManifestData)
 	require.NoError(t, err)
@@ -397,8 +400,14 @@ func TestExternalIndexFollowsWritesThroughNATS(t *testing.T) {
 	_, err = storageServer.Delete(ctx, &resourcepb.DeleteRequest{Key: docKey("queued-dashboard"), ResourceVersion: queued.ResourceVersion})
 	require.NoError(t, err)
 	bus.dropWrites.Store(false)
+	indexed, err := engine.index(&enginepb.IndexScope{Indexes: []*enginepb.IndexReference{{Generation: state.Active.Generation}}})
+	require.NoError(t, err)
+	// Simulate a restore that leaves a higher version in the index than in storage.
+	indexed.mu.Lock()
+	indexed.docs["startup-dashboard"].GetUpsert().ResourceVersion = renamed.ResourceVersion + 1
+	indexed.mu.Unlock()
 	check("Missed", 0)
-	check("Startup", moved.ResourceVersion)
+	check("Startup", renamed.ResourceVersion+1)
 	check("Queued", queued.ResourceVersion)
 	bodyReads := store.bodyReads.Load()
 	engine.failNextScan.Store(true)
@@ -408,6 +417,14 @@ func TestExternalIndexFollowsWritesThroughNATS(t *testing.T) {
 	case <-ctx.Done():
 		t.Fatal("the writer did not register a reconnect callback")
 	}
+	wait(retryScan, "scan retry after the first scan failed")
+	require.Empty(t, writes, "the incomplete scan must not apply any repairs")
+	require.Equal(t, bodyReads, store.bodyReads.Load(), "the incomplete scan must not read any bodies")
+	liveDuringScan := create("during-scan-dashboard", "During scan dashboard")
+	require.NotNil(t, waitWrite("during-scan-dashboard").GetUpsert(), "live updates must not wait for the scan")
+	check("During scan", liveDuringScan.ResourceVersion)
+	bodyReads = store.bodyReads.Load()
+	close(resumeRetryScan)
 	select {
 	case req := <-writes:
 		require.Equal(t, state.Active.Generation, req.IndexScope.Indexes[0].Generation)
@@ -433,12 +450,23 @@ func TestExternalIndexFollowsWritesThroughNATS(t *testing.T) {
 	require.Equal(t, 1, count)
 }
 
+func waitForExternalIndexTestGate(ctx context.Context, started, resume chan struct{}) error {
+	close(started)
+	select {
+	case <-resume:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
 func TestExternalIndexRepairWaitsAfterCompletion(t *testing.T) {
 	schedule := externalIndexRepairSchedule{requested: true, retryBackoff: backoff.New(t.Context(), backoff.Config{
 		MinBackoff: externalIndexRetryInterval, MaxBackoff: time.Minute,
 	})}
 	started := time.Now()
 	require.True(t, schedule.ready(started))
+	schedule.requested = false
 	finished := started.Add(time.Minute)
 	schedule.finished(finished, false)
 	schedule.requested = true
@@ -864,6 +892,7 @@ type externalIndexTestEngine struct {
 	enginepb.UnimplementedSearchEngineServer
 	generations  sync.Map // generation → *grpcTestEngine
 	afterWrite   func(context.Context, *enginepb.WriteDocumentsRequest) error
+	beforeScan   func(context.Context) error
 	failNextScan atomic.Bool
 }
 
@@ -916,6 +945,11 @@ func (e *externalIndexTestEngine) ReadDocuments(ctx context.Context, req *engine
 }
 
 func (e *externalIndexTestEngine) ListDocumentRefs(req *enginepb.ListDocumentRefsRequest, stream enginepb.SearchEngine_ListDocumentRefsServer) error {
+	if e.beforeScan != nil {
+		if err := e.beforeScan(stream.Context()); err != nil {
+			return err
+		}
+	}
 	index, err := e.index(req.GetIndexScope())
 	if err != nil {
 		return err

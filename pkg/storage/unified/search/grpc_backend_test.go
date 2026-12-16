@@ -3,6 +3,7 @@ package search
 import (
 	"context"
 	"fmt"
+	"io"
 	"maps"
 	"net"
 	"slices"
@@ -306,6 +307,34 @@ func TestGRPCSearchIndexDocumentRefsStreamErrors(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestGRPCSearchIndexDocumentRefsReadsStatusAfterSendEOF(t *testing.T) {
+	key := externalDashboardKey("default")
+	idx := &grpcSearchIndex{
+		key: key, scope: grpcTestScope(key),
+		client: enginepb.NewSearchEngineClient(searchEngineConn{documentRefsEOFConn{}}),
+	}
+	var terminal error
+	for _, err := range idx.ListDocumentRefs(t.Context(), schema.GroupResource{Group: key.Group, Resource: key.Resource}) {
+		terminal = err
+	}
+	require.Equal(t, codes.Unimplemented, status.Code(terminal))
+	require.ErrorIs(t, terminal, resource.ErrListDocumentRefsUnsupported)
+}
+
+type documentRefsEOFConn struct{ grpc.ClientConnInterface }
+
+func (documentRefsEOFConn) NewStream(context.Context, *grpc.StreamDesc, string, ...grpc.CallOption) (grpc.ClientStream, error) {
+	return documentRefsEOFStream{}, nil
+}
+
+type documentRefsEOFStream struct{ grpc.ClientStream }
+
+func (documentRefsEOFStream) SendMsg(any) error { return io.EOF }
+func (documentRefsEOFStream) CloseSend() error  { return io.EOF }
+func (documentRefsEOFStream) RecvMsg(any) error {
+	return status.Error(codes.Unimplemented, "older adapter")
 }
 
 type failingDocumentRefsEngine struct {
