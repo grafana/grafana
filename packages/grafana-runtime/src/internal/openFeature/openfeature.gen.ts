@@ -1610,10 +1610,10 @@ export const useFlagGrafanaDashboardSidebarExplicitOpen = (options?: ReactFlagEv
  *
  * **Details:**
  * - flag key: `grafana.dashboardVariablesMigration`
- * - default value: `false`
+ * - default value: `true`
  */
 export const useFlagGrafanaDashboardVariablesMigration = (options?: ReactFlagEvaluationOptions): boolean => {
-  return useFlag("grafana.dashboardVariablesMigration", false, options).value;
+  return useFlag("grafana.dashboardVariablesMigration", true, options).value;
 };
 
 /**
