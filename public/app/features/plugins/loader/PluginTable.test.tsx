@@ -47,3 +47,12 @@ it('preserves plugin-provided actions', () => {
   render(<PluginTable {...props} getActions={() => []} />);
   expect(screen.getByText('Legacy table')).toBeInTheDocument();
 });
+
+it('keeps field reducers from adding a footer to a plugin table', () => {
+  setTestFlags({ [FlagKeys.GrafanaDeprecationsV14]: true });
+  const data = toDataFrame({
+    fields: [{ name: 'value', values: [1], config: { custom: { footer: { reducers: ['sum'] } } } }],
+  });
+  render(<PluginTable {...props} data={data} />);
+  expect(screen.getByText('Legacy table')).toBeInTheDocument();
+});

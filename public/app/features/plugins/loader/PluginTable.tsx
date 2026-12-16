@@ -15,6 +15,10 @@ export function PluginTable(props: ComponentProps<typeof Table>) {
     return <Table {...props} />;
   }
 
+  if (props.data.fields.some((field) => field.config.custom?.footer?.reducers?.length)) {
+    return <Table {...props} />;
+  }
+
   return (
     <div style={{ width: props.width, height: props.height }}>
       <Suspense fallback={null}>
