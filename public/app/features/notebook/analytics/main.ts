@@ -21,7 +21,7 @@ import {
   type NotebookBlockInsertedProperties,
   type NotebookBlockInsertVia,
   type NotebookCellAddedFromAddToNotebookProperties,
-  type NotebookCommentLoadedProperties,
+  type NotebookCommentsLoadedProperties,
   type NotebookCommentComposeStartedProperties,
   type NotebookCommentThreadCreatedProperties,
   type NotebookCommentReplyPostedProperties,
@@ -373,8 +373,14 @@ export const NotebookAnalytics = {
     createIncidentActionCompletedEvent({ notebookUid, action });
   },
 
-  commentsLoaded(props: NotebookCommentsLoadedProperties): void {
-    createCommentsLoadedEvent(props);
+  commentsLoaded(
+    notebookUid: string,
+    openThreadCount: number,
+    resolvedThreadCount: number,
+    commentCount: number,
+    canWrite: boolean
+  ): void {
+    createCommentsLoadedEvent({ notebookUid, openThreadCount, resolvedThreadCount, commentCount, canWrite });
   },
 
   commentComposeStarted(notebookUid: string): void {
@@ -397,8 +403,14 @@ export const NotebookAnalytics = {
     createCommentDeletedEvent({ notebookUid, surface, isRoot, replyCount });
   },
 
-  commentThreadResolutionChanged(props: NotebookCommentThreadResolutionChangedProperties): void {
-    createCommentThreadResolutionChangedEvent(props);
+  commentThreadResolutionChanged(
+    notebookUid: string,
+    surface: NotebookCommentSurface,
+    resolved: boolean,
+    replyCount: number,
+    ageSeconds: number
+  ): void {
+    createCommentThreadResolutionChangedEvent({ notebookUid, surface, resolved, replyCount, ageSeconds });
   },
 
   commentPanelOpened(notebookUid: string, openThreadCount: number, resolvedThreadCount: number): void {

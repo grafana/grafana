@@ -439,14 +439,7 @@ describe('NotebookAnalytics comment events', () => {
     const cases: Array<[string, () => void, Record<string, unknown>]> = [
       [
         'grafana_notebook_comments_loaded',
-        () =>
-          NotebookAnalytics.commentsLoaded({
-            notebookUid: 'nb-1',
-            openThreadCount: 2,
-            resolvedThreadCount: 1,
-            commentCount: 5,
-            canWrite: true,
-          }),
+        () => NotebookAnalytics.commentsLoaded('nb-1', 2, 1, 5, true),
         { openThreadCount: 2, resolvedThreadCount: 1, commentCount: 5, canWrite: true },
       ],
       ['grafana_notebook_comment_compose_started', () => NotebookAnalytics.commentComposeStarted('nb-1'), {}],
@@ -472,14 +465,7 @@ describe('NotebookAnalytics comment events', () => {
       ],
       [
         'grafana_notebook_comment_thread_resolution_changed',
-        () =>
-          NotebookAnalytics.commentThreadResolutionChanged({
-            notebookUid: 'nb-1',
-            surface: 'panel',
-            resolved: true,
-            replyCount: 1,
-            ageSeconds: 60,
-          }),
+        () => NotebookAnalytics.commentThreadResolutionChanged('nb-1', 'panel', true, 1, 60),
         { surface: 'panel', resolved: true, replyCount: 1, ageSeconds: 60 },
       ],
       [
