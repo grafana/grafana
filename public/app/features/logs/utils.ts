@@ -196,6 +196,8 @@ export const checkLogsFromTimeMachine = (logRow: LogRowModel): string | undefine
 export const escapeUnescapedString = (string: string) =>
   string.replace(/\\r\\n|\\n|\\t|\\r/g, (match: string) => (match.slice(1) === 't' ? '\t' : '\n'));
 
+export const NEWLINES_REGEX = /(\r\n|\n|\r)/g;
+
 function getDataframeFieldValues(log: LogRowModel): Record<string, string> {
   return getDataframeFields(log).reduce<Record<string, string>>((acc, field) => {
     acc[field.keys[0]] = field.values[0];

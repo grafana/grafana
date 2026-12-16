@@ -352,7 +352,7 @@ const (
 	FlagDashboardLibrary = "dashboardLibrary"
 
 	// FlagSuggestedDashboards
-	// Displays datasource provisioned and community dashboards in dashboard empty page, only when coming from datasource configuration page
+	// Displays data source provisioned and community dashboards in dashboard empty page, only when coming from data source configuration page
 	FlagSuggestedDashboards = "suggestedDashboards"
 
 	// FlagDashboardValidatorApp
@@ -494,10 +494,6 @@ const (
 	// FlagAlertingRuleQuality
 	// Enable the alert quality tab, which surfaces the health of your alert rules and recommends actions to improve them.
 	FlagAlertingRuleQuality = "alerting.ruleQuality"
-
-	// FlagAlertingRuleQualityTeamPolicies
-	// Enable team-scoped alert rule quality policies, one per team, alongside the org policy.
-	FlagAlertingRuleQualityTeamPolicies = "alerting.ruleQualityTeamPolicies"
 
 	// FlagLokiLabelNamesQueryApi
 	// Defaults to using the Loki `/labels` API instead of `/series`
@@ -1093,4 +1089,12 @@ const (
 	// FlagGrafanaBootdataAnalytics
 	// Enable tracking of bootdata property access
 	FlagGrafanaBootdataAnalytics = "grafana.bootdataAnalytics"
+
+	// FlagDatasourcesJsonQueryDataFormat
+	// Requests the JSON data frame wire format from backend plugins for unary QueryData
+	FlagDatasourcesJsonQueryDataFormat = "datasources.jsonQueryDataFormat"
+
+	// FlagAlertingPrometheusConversionRuleSequences
+	// Writes rule groups imported through the Prometheus conversion API through the rules API, with a rule sequence for each group that has a recording rule
+	FlagAlertingPrometheusConversionRuleSequences = "alerting.prometheusConversionRuleSequences"
 )

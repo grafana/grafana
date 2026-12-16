@@ -32,7 +32,7 @@ with the legacy store in `Options.Settings.LegacyStore`.
 The caller owns authentication and must populate `identity.Requester` in the
 request context. The handler then checks namespace access, plugin access, and
 manifest kind policies. Resource and folder permissions remain enforced by
-unified storage. The router declares manifest roles and resolves wildcard settings
+unified storage. The router declares manifest roles and resolves default settings
 storage configuration at startup. Other callers must provision roles and configure
 their dual-write service for the plugin's settings resource before constructing a
 handler.

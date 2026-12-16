@@ -459,16 +459,7 @@
     "schemas": {
       "SettingsSpec": {
         "type": "object",
-        "properties": {
-          "enabled": {
-            "description": "can be executed",
-            "type": "boolean"
-          },
-          "jsonData": {
-            "type": "object",
-            "additionalProperties": true
-          }
-        }
+        "additionalProperties": true
       },
       "com.github.grafana.grafana-app-sdk.resource.InlineSecureValue": {
         "type": "object",
@@ -607,9 +598,7 @@
           "metadata": {
             "name": "instance"
           },
-          "spec": {
-            "enabled": true
-          }
+          "spec": {}
         },
         "x-kubernetes-group-version-kind": [
           {
@@ -655,22 +644,6 @@
             "version": "v0alpha1"
           }
         ]
-      },
-      "com.github.grafana.grafana.pkg.apis.appplugin.v0alpha1.SettingsSpec": {
-        "type": "object",
-        "required": [
-          "enabled",
-          "jsonData"
-        ],
-        "properties": {
-          "enabled": {
-            "type": "boolean",
-            "default": false
-          },
-          "jsonData": {
-            "$ref": "#/components/schemas/com.github.grafana.grafana.pkg.apimachinery.apis.common.v0alpha1.Unstructured"
-          }
-        }
       },
       "io.k8s.apimachinery.pkg.apis.meta.v1.APIResource": {
         "description": "APIResource specifies the name of a resource and whether it is namespaced.",

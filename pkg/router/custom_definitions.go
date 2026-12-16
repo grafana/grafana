@@ -108,7 +108,7 @@ func authorizeDefinitions(req *http.Request, access authlibtypes.AccessClient) (
 		if !ok {
 			return false, fmt.Sprintf("verb %q cannot be granted to an access policy", info.Verb), nil
 		}
-		if authzlib.CheckServicePermissions(requester, info.APIGroup, info.Resource, verb).Allowed {
+		if authzlib.CheckServicePermissions(requester, info.APIGroup, info.Resource, "", verb).Allowed {
 			return true, "", nil
 		}
 		return false, fmt.Sprintf("access policy does not grant %s/%s:%s", info.APIGroup, info.Resource, verb), nil
@@ -222,6 +222,18 @@ func (c *directAppClient) ConvertObjects(ctx context.Context, in *pluginv3.Conve
 
 func (c *directAppClient) CallRoute(context.Context, *pluginv3.CallRouteRequest) (grpc.ServerStreamingClient[pluginv3.CallRouteResponse], error) {
 	return nil, status.Error(codes.Unimplemented, "custom.grafana.app serves no routes")
+}
+
+func (c *directAppClient) QueryChunkedData(context.Context, *pluginv3.QueryChunkedDataRequest) (grpc.ServerStreamingClient[pluginv3.QueryChunkedDataResponse], error) {
+	return nil, status.Error(codes.Unimplemented, "custom.grafana.app does not support QueryChunkedData")
+}
+
+func (c *directAppClient) CheckHealth(context.Context, *pluginv3.CheckHealthRequest) (*pluginv3.CheckHealthResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "custom.grafana.app does not support CheckHealth")
+}
+
+func (c *directAppClient) CollectMetrics(context.Context, *pluginv3.CollectMetricsRequest) (*pluginv3.CollectMetricsResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "custom.grafana.app does not support CollectMetrics")
 }
 
 // storedDefinitions is the definitions app's Store: it reads the stored

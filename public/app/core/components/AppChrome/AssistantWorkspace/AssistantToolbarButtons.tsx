@@ -77,7 +77,7 @@ export function AssistantToolbarButtons() {
   const workspaceEnabled = useFlagAssistantFullscreenWorkspace();
   const pageCanvasEnabled = useFlagGrafanaAssistantPageCanvas();
   const isSmallScreen = !useMediaQueryMinWidth('sm');
-  const { availableComponents, dockedComponentId, floatingHidden } = useExtensionSidebarContext();
+  const { availableComponents, dockedComponentId } = useExtensionSidebarContext();
   // The top bar also renders outside a router, so the location comes from the location service.
   const location = useObservable(locationService.getLocationObservable(), locationService.getLocation());
   const onWorkspace = isAssistantWorkspacePath(location.pathname);
@@ -86,8 +86,7 @@ export function AssistantToolbarButtons() {
   const assistantComponentId = assistantComponentTitle
     ? getComponentIdFromComponentMeta(ASSISTANT_APP_ID, assistantComponentTitle)
     : undefined;
-  // Held hidden, the sidebar reads as closed, so the button shows it instead of closing it unseen.
-  const isOpen = assistantComponentId !== undefined && dockedComponentId === assistantComponentId && !floatingHidden;
+  const isOpen = assistantComponentId !== undefined && dockedComponentId === assistantComponentId;
 
   useRememberPageBeforeWorkspace(workspaceEnabled, location, onWorkspace);
   useCollapseMegaMenuOnWorkspace(workspaceEnabled && onWorkspace);
@@ -172,11 +171,10 @@ function useRememberPageBeforeWorkspace(
   location: { pathname: string; search: string; hash: string },
   onWorkspace: boolean
 ) {
-  const { dockedComponentId, setDockedComponentId, floatingHidden } = useExtensionSidebarContext();
+  const { dockedComponentId, setDockedComponentId } = useExtensionSidebarContext();
   const previousPathname = useRef(location.pathname);
   const { pathname, search, hash } = location;
-  const assistantDocked =
-    !floatingHidden && getComponentMetaFromComponentId(dockedComponentId ?? '')?.pluginId === ASSISTANT_APP_ID;
+  const assistantDocked = getComponentMetaFromComponentId(dockedComponentId ?? '')?.pluginId === ASSISTANT_APP_ID;
 
   useEffect(() => {
     const leftWorkspace = isAssistantWorkspacePath(previousPathname.current) && !onWorkspace;
