@@ -12951,6 +12951,7 @@
       "log-level": "Log level",
       "log-line-body": "Log line body",
       "no-displayed-fields": "No fields are displayed",
+      "no-matching-fields": "No fields match your search",
       "no-matching-values": "No matching values",
       "no-values": "No values",
       "remove-field": "Remove {{field}}",

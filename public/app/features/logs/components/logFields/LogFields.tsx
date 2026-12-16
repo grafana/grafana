@@ -49,20 +49,20 @@ export const LogFields = ({
   }
   // Same condition as the level checkbox in the current field selector
   const hasLevel = logLevelActive !== undefined && toggleLevel !== undefined;
+  const query = searchValue.trim().toLowerCase();
   const groups = useMemo(() => {
-    const allGroups = groupLogFields(fields, suggestedFields, hasLevel);
-    if (view === 'all') {
-      return allGroups;
-    }
-    return allGroups
+    return groupLogFields(fields, suggestedFields, hasLevel)
       .map((group) => ({
         ...group,
-        fields: group.fields.filter((field) =>
-          field.type === 'level' ? logLevelActive : activeFields.includes(field.name)
-        ),
+        fields: group.fields.filter((field) => {
+          if (view === 'displayed' && !(field.type === 'level' ? logLevelActive : activeFields.includes(field.name))) {
+            return false;
+          }
+          return !query || field.label.toLowerCase().includes(query);
+        }),
       }))
       .filter((group) => group.fields.length > 0);
-  }, [activeFields, fields, hasLevel, logLevelActive, suggestedFields, view]);
+  }, [activeFields, fields, hasLevel, logLevelActive, query, suggestedFields, view]);
 
   return (
     <Stack direction="column" gap={1} height="100%">
@@ -86,7 +86,11 @@ export const LogFields = ({
             />
           )}
           {groups.length === 0 && (
-            <Text color="secondary">{t('logs.log-fields.no-displayed-fields', 'No fields are displayed')}</Text>
+            <Text color="secondary">
+              {query
+                ? t('logs.log-fields.no-matching-fields', 'No fields match your search')
+                : t('logs.log-fields.no-displayed-fields', 'No fields are displayed')}
+            </Text>
           )}
           <LogFieldGroups
             activeFields={activeFields}
