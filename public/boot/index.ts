@@ -213,21 +213,16 @@ function loadBootData(): Promise<{ redirect: string } | BootApiResponse> {
 }
 
 async function fetchUser(): Promise<CurrentUserInfo | undefined> {
-  // Without a namespace we can't target the endpoint, so treat as anonymous
-  // and let the app render its unauthenticated flow.
-  const namespace = window.grafanaBootData?.settings?.namespace;
-  if (!namespace) {
-    return undefined;
-  }
+  const resp = await fetch('/apis/iam.grafana.app/v0alpha1/whoami');
 
-  // TODO... once it is widely deployed, this should be replaced with /apis/iam.grafana.app/v0alpha1/whoami
-  const resp = await fetch(`/apis/iam.grafana.app/v0alpha1/namespaces/${namespace}/users/~`);
   if (resp.status === 401) {
     return undefined;
   }
+
   if (!resp.ok) {
-    throw new Error(`Unexpected /users/~ response: ${resp.status}`);
+    throw new Error(`Unexpected whoami response: ${resp.status}`);
   }
+
   return resp.json();
 }
 
