@@ -160,7 +160,7 @@ func ProvideAuthZClients(
 		}
 
 		// Register the server
-		server := rbac.NewService(
+		server, err := rbac.NewService(
 			sql,
 			folderStore,
 			legacy.NewLegacySQLStores(sql),
@@ -179,7 +179,11 @@ func ProvideAuthZClients(
 		).WithLegacyScopeResolvers(
 			scopeResolvers,
 			apirequest.GetNamespaceMapper(cfg),
-		).WithLegacyTokenPermissions(
+		)
+		if err != nil {
+			return nil, err
+		}
+		server = server.WithLegacyTokenPermissions(
 			rbac.NewTokenPermissionExpander(
 				acService,
 				permissionRegistry,

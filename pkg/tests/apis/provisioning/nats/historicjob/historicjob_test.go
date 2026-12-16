@@ -36,7 +36,11 @@ func TestIntegrationProvisioningNATSHistoricJob_CleanedViaListing(t *testing.T) 
 	// Create a Job directly against a repository with sync disabled, so the
 	// driver runs it and archives it — producing a HistoricJob.
 	helper.CreateLocalRepo(t, common.TestRepo{Name: "nats-historicjob-repo", SkipSync: true})
-	helper.CreatePullJob(t, "nats-historicjob-src", "nats-historicjob-repo")
+	helper.CreateJob(t, provisioning.JobSpec{
+		Action:     provisioning.JobActionPull,
+		Repository: "nats-historicjob-repo",
+		Pull:       &provisioning.SyncJobOptions{},
+	})
 
 	// The job must first be archived into a HistoricJob and then removed
 	// by the re-list-driven cleanup. A single loop tracks that we observed the
