@@ -18,11 +18,11 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apiserver/pkg/endpoints/request"
 
-	"github.com/grafana/grafana-plugin-sdk-go/v3/auth"
-	pluginproto "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/v3/plugin"
-	v3plugin "github.com/grafana/grafana-plugin-sdk-go/v3/plugin"
-	v3grpcplugin "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
-	"github.com/grafana/grafana-plugin-sdk-go/v3/routes"
+	"github.com/grafana/grafana-plugin-sdk-go/v4/auth"
+	pluginproto "github.com/grafana/grafana-plugin-sdk-go/v4/genproto/v3/plugin"
+	v3plugin "github.com/grafana/grafana-plugin-sdk-go/v4/plugin"
+	v3grpcplugin "github.com/grafana/grafana-plugin-sdk-go/v4/plugin/grpcplugin"
+	"github.com/grafana/grafana-plugin-sdk-go/v4/routes"
 
 	customv0alpha1 "github.com/grafana/grafana/apps/custom/pkg/apis/custom/v0alpha1"
 	"github.com/grafana/grafana/apps/custom/pkg/manifests"

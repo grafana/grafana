@@ -31,7 +31,7 @@ import (
 	"k8s.io/kube-openapi/pkg/common"
 
 	"github.com/grafana/grafana-app-sdk/app"
-	clientv3 "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
+	clientv3 "github.com/grafana/grafana-plugin-sdk-go/v4/plugin/grpcplugin"
 	"github.com/grafana/grafana/apps/secret/pkg/decrypt"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	appsdkapiserver "github.com/grafana/grafana/pkg/apiserver/appsdk"

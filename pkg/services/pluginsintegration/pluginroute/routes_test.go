@@ -24,8 +24,8 @@ import (
 
 	"github.com/grafana/grafana-app-sdk/app"
 	manifestroutes "github.com/grafana/grafana-app-sdk/routes"
-	pluginproto "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/v3/plugin"
-	clientv3 "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
+	pluginproto "github.com/grafana/grafana-plugin-sdk-go/v4/genproto/v3/plugin"
+	clientv3 "github.com/grafana/grafana-plugin-sdk-go/v4/plugin/grpcplugin"
 	"github.com/grafana/grafana/apps/secret/pkg/decrypt"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/plugins/definition"

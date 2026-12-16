@@ -27,7 +27,7 @@ import (
 	"github.com/grafana/grafana-app-sdk/app"
 	"github.com/grafana/grafana-app-sdk/logging"
 	"github.com/grafana/grafana-app-sdk/resource"
-	clientv3 "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
+	clientv3 "github.com/grafana/grafana-plugin-sdk-go/v4/plugin/grpcplugin"
 
 	customv0alpha1 "github.com/grafana/grafana/apps/custom/pkg/apis/custom/v0alpha1"
 	"github.com/grafana/grafana/apps/custom/pkg/manifests"

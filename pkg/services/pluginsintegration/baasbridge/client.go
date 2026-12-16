@@ -39,8 +39,8 @@ import (
 	"k8s.io/apiserver/pkg/endpoints/request"
 
 	"github.com/grafana/grafana-app-sdk/app"
-	pluginproto "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/v3/plugin"
-	clientv3 "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
+	pluginproto "github.com/grafana/grafana-plugin-sdk-go/v4/genproto/v3/plugin"
+	clientv3 "github.com/grafana/grafana-plugin-sdk-go/v4/plugin/grpcplugin"
 )
 
 // defaultMaxResponseBytes bounds a webhook response when no limit is given.

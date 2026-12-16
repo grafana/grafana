@@ -3,15 +3,15 @@
 // services the App implements.
 //
 // It is a copy of grafana-app-sdk's plugin/appadapter on the v3 protocol types
-// of grafana-plugin-sdk-go/v3. Grafana uses it for core apps that are still
+// of grafana-plugin-sdk-go/v4. Grafana uses it for core apps that are still
 // written as an app-sdk App; apps written against plugin-sdk-go/v3 handlers do
 // not need it.
 package appadapter
 
 import (
 	"github.com/grafana/grafana-app-sdk/app"
-	pluginproto "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/v3/plugin"
-	"github.com/grafana/grafana-plugin-sdk-go/v3/plugin"
+	pluginproto "github.com/grafana/grafana-plugin-sdk-go/v4/genproto/v3/plugin"
+	"github.com/grafana/grafana-plugin-sdk-go/v4/plugin"
 )
 
 // Handlers returns the admission, conversion and route adapters for a, plus any

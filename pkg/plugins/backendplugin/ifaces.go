@@ -4,7 +4,7 @@ import (
 	"context"
 
 	"github.com/grafana/grafana-plugin-sdk-go/backend"
-	v3 "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
+	v3 "github.com/grafana/grafana-plugin-sdk-go/v4/plugin/grpcplugin"
 	"github.com/grafana/grafana/pkg/plugins/log"
 )
 

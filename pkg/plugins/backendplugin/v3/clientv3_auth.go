@@ -6,7 +6,7 @@ import (
 
 	authnlib "github.com/grafana/authlib/authn"
 
-	v3grpcplugin "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
+	v3grpcplugin "github.com/grafana/grafana-plugin-sdk-go/v4/plugin/grpcplugin"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 )
 

@@ -15,7 +15,7 @@ import (
 	"google.golang.org/grpc"
 
 	"github.com/grafana/grafana-plugin-sdk-go/backend/grpcplugin"
-	v3grpcplugin "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
+	v3grpcplugin "github.com/grafana/grafana-plugin-sdk-go/v4/plugin/grpcplugin"
 	"github.com/grafana/grafana/pkg/plugins/backendplugin"
 	"github.com/grafana/grafana/pkg/plugins/log"
 )
