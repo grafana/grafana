@@ -72,7 +72,6 @@ describe('getExploreExtensionConfigs', () => {
 
     it('is hidden on mobile, even with permission', () => {
       contextSrvMock.hasPermission.mockReturnValue(true);
-      setTestFlags({ 'grafana.mobileEditDeprecation': true });
       setMobileViewport();
 
       expect(addToDashboardExtension()?.configure?.(undefined)).toBeUndefined();

@@ -192,6 +192,9 @@ func (b *Builder) UpdateAPIGroupInfo(apiGroupInfo *genericapiserver.APIGroupInfo
 	if err != nil {
 		return err
 	}
+	if legacy, ok := b.opts.LegacyStore.(interface{ setAutoEnabled(bool) }); ok {
+		legacy.setAutoEnabled(b.pluginJSON.AutoEnabled)
+	}
 	var settingsStorage grafanarest.Storage = unified
 	if b.opts.LegacyStore != nil && opts.DualWriteBuilder != nil {
 		settingsStorage, err = opts.DualWriteBuilder(settingsRI.GroupResource(), b.opts.LegacyStore, unified)
@@ -199,6 +202,7 @@ func (b *Builder) UpdateAPIGroupInfo(apiGroupInfo *genericapiserver.APIGroupInfo
 			return err
 		}
 	}
+	settingsStorage = &lifecycleStorage{Storage: settingsStorage, pluginID: b.pluginJSON.ID, autoEnabled: b.pluginJSON.AutoEnabled}
 	// The subresources are served by SubresourceHandler.
 	served := rest.Storage(settingsStorage)
 	if b.opts.ReadOnly {

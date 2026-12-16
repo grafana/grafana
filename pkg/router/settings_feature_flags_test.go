@@ -123,7 +123,7 @@ func TestSTAppSettingsFeatureFlags(t *testing.T) {
 				require.Equal(t, http.StatusNotFound, res.Code, res.Body.String())
 				require.Empty(t, proxyPaths)
 			}
-			obj.Spec.JsonData.Object["origin"] = "updated"
+			obj.Spec.Object["origin"] = "updated"
 			body, err := json.Marshal(obj)
 			require.NoError(t, err)
 			res = serve("PUT", item+"?dryRun=All", string(body))
