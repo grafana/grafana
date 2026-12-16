@@ -43,11 +43,8 @@ import {
   getFloatingExtensionSidebarHeightOptions,
   getRequestedExtensionSidebarDockSide,
   getRequestedExtensionSidebarPresentation,
-  holdFloatingExtensionSidebar,
   isExtensionSidebarFloatingOverridden,
-  isFloatingExtensionSidebarHeld,
   notifyExtensionSidebarClosed,
-  releaseFloatingExtensionSidebarHolds,
   resolveExtensionSidebarDockSide,
   resolveExtensionSidebarPresentation,
   setFloatingExtensionSidebarHeightOptions,
@@ -132,11 +129,6 @@ export type ExtensionSidebarContextType = {
    * Which edge of the page the sidebar docks on. Only applies while `presentation` is `docked`.
    */
   dockSide: ExtensionSidebarDockSide;
-  /**
-   * The open sidebar floats but a page holds it hidden (see `useHoldFloatingExtensionSidebar`): it stays mounted,
-   * not shown, and reads as closed to the toolbar, so opening it shows it.
-   */
-  floatingHidden: boolean;
 
   props?: Record<string, unknown>;
 };
@@ -157,19 +149,10 @@ const ExtensionSidebarContext = createContext<ExtensionSidebarContextType>({
   setFloatingExtensionSidebarHeight: () => {},
   presentation: 'docked',
   dockSide: 'right',
-  floatingHidden: false,
 });
 
 export function useExtensionSidebarContext() {
   return useContext(ExtensionSidebarContext);
-}
-
-/**
- * While `active`, holds a floating sidebar hidden: for a page whose own Assistant prompt stands in for it. Opening
- * the sidebar, including the page handing its prompt to the Assistant, releases the hold and shows it.
- */
-export function useHoldFloatingExtensionSidebar(active: boolean): void {
-  useEffect(() => (active ? holdFloatingExtensionSidebar() : undefined), [active]);
 }
 
 interface ExtensionSidebarContextProps {
@@ -194,7 +177,6 @@ export const ExtensionSidebarContextProvider = ({ children }: ExtensionSidebarCo
     subscribeToExtensionSidebarPresentation,
     getRequestedExtensionSidebarDockSide
   );
-  const floatingHeld = useSyncExternalStore(subscribeToExtensionSidebarPresentation, isFloatingExtensionSidebarHeld);
   const storedDockedPluginId = store.get(EXTENSION_SIDEBAR_DOCKED_LOCAL_STORAGE_KEY);
   const [extensionSidebarWidth, setExtensionSidebarWidth] = useLocalStorage(
     EXTENSION_SIDEBAR_WIDTH_LOCAL_STORAGE_KEY,
@@ -285,7 +267,6 @@ export const ExtensionSidebarContextProvider = ({ children }: ExtensionSidebarCo
     dockedPluginId,
     floatingOverridden
   );
-  const floatingHidden = dockedComponentId !== undefined && presentation === 'floating' && floatingHeld;
 
   useEffect(() => {
     if (isLoading) {
@@ -308,10 +289,6 @@ export const ExtensionSidebarContextProvider = ({ children }: ExtensionSidebarCo
 
   const setDockedComponentWithProps = useCallback(
     (componentId: string | undefined, props?: Record<string, unknown>) => {
-      // Any request to open it shows a floating sidebar a page holds hidden.
-      if (componentId !== undefined) {
-        releaseFloatingExtensionSidebarHolds();
-      }
       setProps(props);
       setDockedComponentId(componentId);
     },
@@ -346,8 +323,7 @@ export const ExtensionSidebarContextProvider = ({ children }: ExtensionSidebarCo
         currentComponentMeta?.pluginId === event.payload.pluginId &&
         currentComponentMeta?.componentTitle === event.payload.componentTitle;
 
-      // Open but held hidden, it reads as closed, so a toggle shows it.
-      if (isCurrentlyOpen && !floatingHidden) {
+      if (isCurrentlyOpen) {
         closeSidebarHandler();
       } else {
         openSidebarHandler(event);
@@ -362,7 +338,7 @@ export const ExtensionSidebarContextProvider = ({ children }: ExtensionSidebarCo
       closeSubscription.unsubscribe();
       toggleSubscription.unsubscribe();
     };
-  }, [setDockedComponentWithProps, availableComponents, dockedComponentId, floatingHidden]);
+  }, [setDockedComponentWithProps, availableComponents, dockedComponentId]);
 
   // Closing the sidebar, or replacing its component, ends what lived in it (a Composer session).
   const shownComponentId = useRef(dockedComponentId);
@@ -445,7 +421,6 @@ export const ExtensionSidebarContextProvider = ({ children }: ExtensionSidebarCo
           height === undefined ? removeStoredFloatingHeight() : setStoredFloatingHeight(height),
         presentation,
         dockSide: resolveExtensionSidebarDockSide(requestedDockSide, canPlace, dockedPluginId),
-        floatingHidden,
         props,
       }}
     >
