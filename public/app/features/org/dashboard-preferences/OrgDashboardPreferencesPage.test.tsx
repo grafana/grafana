@@ -294,6 +294,61 @@ describe('OrgDashboardPreferencesPage', () => {
       expect(screen.queryByRole('button', { name: 'Save preferences' })).not.toBeInTheDocument();
     });
 
+    it('a save pinned to a deleted tier reloads it, and the next save creates it', async () => {
+      // A reset field pins the patch to the tier's resourceVersion, and a pinned patch never creates the tier.
+      let deleted = false;
+      let pinnedTo: unknown;
+      server.use(
+        // Once the tier is deleted, the default handlers answer: a 404, then a save that creates it.
+        http.get(`${DASHBOARD_PREFERENCES_URL}/:name`, () =>
+          deleted
+            ? undefined
+            : HttpResponse.json({
+                apiVersion: 'dashboard.grafana.app/v2beta1',
+                kind: 'DashboardPreferences',
+                metadata: { name: 'namespace', namespace: 'default', resourceVersion: '1' },
+                spec: { reset: ['dashboard.cursorSync'] },
+              })
+        ),
+        http.patch(
+          `${DASHBOARD_PREFERENCES_URL}/:name`,
+          async ({ request }) => {
+            pinnedTo = ((await request.json()) as { metadata?: unknown }).metadata;
+            deleted = true;
+            return HttpResponse.json(
+              { kind: 'Status', apiVersion: 'v1', metadata: {}, status: 'Failure', code: 404 },
+              { status: 404 }
+            );
+          },
+          { once: true }
+        )
+      );
+      const { user } = renderPage();
+
+      await user.click(await screen.findByRole('radio', { name: 'Tooltip' }));
+      await user.click(screen.getByRole('button', { name: 'Save preferences' }));
+      await waitFor(() => expect(screen.getByRole('radio', { name: 'Off' })).toBeChecked());
+      expect(pinnedTo).toEqual({ resourceVersion: '1' });
+      expect(screen.queryByRole('button', { name: 'Save preferences' })).not.toBeInTheDocument();
+
+      await user.click(screen.getByRole('radio', { name: 'Tooltip' }));
+      await save(user);
+
+      expect(mockDashboardPreferences.namespace).toEqual({ dashboard: { cursorSync: 'Tooltip' } });
+    });
+
+    it('shows an error when the first load fails', async () => {
+      server.use(
+        http.get(`${DASHBOARD_PREFERENCES_URL}/:name`, () =>
+          HttpResponse.json({ message: 'unavailable' }, { status: 500 })
+        )
+      );
+      renderPage();
+
+      expect(await screen.findByText('Failed to load dashboard preferences')).toBeInTheDocument();
+      expect(screen.queryByLabelText(/^Preload panels/)).not.toBeInTheDocument();
+    });
+
     it('reverting a field clears it', async () => {
       setMockDashboardPreferences('namespace', { dashboard: { preload: true, cursorSync: 'Crosshair' } });
       const { user } = renderPage();
@@ -379,13 +434,24 @@ describe('OrgDashboardPreferencesPage', () => {
       expect(mockDashboardPreferences.namespace).toEqual({ dashboard: { autoRefreshIntervals: ['1m'] } });
     });
 
-    it('offers auto when it is one of the intervals', async () => {
-      setMockDashboardPreferences('namespace', { dashboard: { autoRefreshIntervals: ['auto', '1m'] } });
+    it('rejects auto as a refresh interval before saving', async () => {
+      setMockDashboardPreferences('namespace', { dashboard: { autoRefreshIntervals: ['1m'] } });
+      const patches: string[] = [];
+      server.events.on('request:start', ({ request }) => {
+        if (request.method === 'PATCH') {
+          patches.push(request.url);
+        }
+      });
       const { user } = renderPage();
 
-      await user.click(await screen.findByLabelText(/^Auto refresh/));
+      await user.type(await screen.findByLabelText(/^Refresh intervals/), 'auto{enter}');
+      await user.click(screen.getByRole('button', { name: 'Save preferences' }));
 
-      expect(screen.getAllByRole('option').map((option) => option.textContent)).toContain('auto');
+      expect(
+        await screen.findByText('auto is not a valid refresh interval, or is below the minimum refresh interval')
+      ).toBeInTheDocument();
+      expect(patches).toEqual([]);
+      server.events.removeAllListeners();
     });
 
     it('keeps field errors when a later 422 names no field', async () => {

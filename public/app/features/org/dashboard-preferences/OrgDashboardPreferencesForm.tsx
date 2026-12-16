@@ -25,6 +25,7 @@ import {
   fieldForErrorPath,
   getGrafanaDefaults,
   isAllowedRefresh,
+  isAllowedRefreshInterval,
   type PreferenceField,
   type PreferenceValues,
   rebaseOnSave,
@@ -38,7 +39,7 @@ export interface OrgDashboardPreferencesFormProps {
   orgName: string;
   readOnly: boolean;
   onSaved: () => void;
-  /** Called after a conflict, so the page reloads the tier and remounts the form with it. */
+  /** Called after a conflict or a deleted tier, so the page reloads the tier and remounts the form with it. */
   onConflict: () => void;
 }
 
@@ -117,7 +118,7 @@ export function OrgDashboardPreferencesForm({
     // Like the API, judge only intervals this edit adds, so a raised minimum doesn't block other fields.
     const storedIntervals = saved.autoRefreshIntervals ?? [];
     const invalid = (values.autoRefreshIntervals ?? []).find(
-      (interval) => !storedIntervals.includes(interval) && !isAllowedRefresh(interval)
+      (interval) => !storedIntervals.includes(interval) && !isAllowedRefreshInterval(interval)
     );
     if (invalid) {
       setErrors((current) => ({
@@ -145,7 +146,8 @@ export function OrgDashboardPreferencesForm({
       const fieldErrors = readFieldErrors(error);
       if (fieldErrors) {
         setErrors(fieldErrors);
-      } else if (isFetchError(error) && error.status === 409) {
+      } else if (isFetchError(error) && (error.status === 409 || (error.status === 404 && patch.metadata))) {
+        // A patch pinned to a resourceVersion gets a 404 once the tier is deleted, rather than creating it.
         onConflict();
       }
     }

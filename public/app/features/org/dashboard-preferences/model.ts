@@ -139,3 +139,7 @@ const toMs = (interval: string): number | undefined => {
 // interval when a minimum is configured, and getValidIntervals reads a minimum fixed at startup.
 export const isAllowedRefresh = (interval: string): boolean =>
   interval === AutoRefreshInterval || (toMs(interval) !== undefined && contextSrv.isAllowedInterval(interval));
+
+// The time picker adds its own Auto option, so the API rejects `auto` as an interval.
+export const isAllowedRefreshInterval = (interval: string): boolean =>
+  interval !== AutoRefreshInterval && isAllowedRefresh(interval);

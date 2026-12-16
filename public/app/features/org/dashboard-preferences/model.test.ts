@@ -8,6 +8,7 @@ import {
   fieldForErrorPath,
   getGrafanaDefaults,
   isAllowedRefresh,
+  isAllowedRefreshInterval,
   rebaseOnSave,
   toPreferenceValues,
 } from './model';
@@ -177,5 +178,22 @@ describe('isAllowedRefresh', () => {
   it('accepts auto, as the API does', () => {
     config.minRefreshInterval = '10s';
     expect(isAllowedRefresh('auto')).toBe(true);
+  });
+});
+
+describe('isAllowedRefreshInterval', () => {
+  const original = config.minRefreshInterval;
+  afterEach(() => {
+    config.minRefreshInterval = original;
+  });
+
+  it('rejects auto, as the API does for intervals', () => {
+    expect(isAllowedRefreshInterval('auto')).toBe(false);
+  });
+
+  it('applies the same minimum as isAllowedRefresh', () => {
+    config.minRefreshInterval = '10s';
+    expect(isAllowedRefreshInterval('5s')).toBe(false);
+    expect(isAllowedRefreshInterval('1m')).toBe(true);
   });
 });
