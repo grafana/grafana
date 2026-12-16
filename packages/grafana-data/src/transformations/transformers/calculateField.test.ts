@@ -1114,6 +1114,30 @@ describe('calculateField transformer w/ timeseries', () => {
     });
   });
 
+  it('calculates cumulative mean ignoring nulls and undefined values', async () => {
+    const cfg = {
+      id: DataTransformerID.calculateField,
+      options: {
+        mode: CalculateFieldMode.CumulativeFunctions,
+        cumulative: {
+          field: 'x',
+          reducer: ReducerID.mean,
+        },
+      },
+    };
+
+    const series = toDataFrame({
+      fields: [{ name: 'x', type: FieldType.number, values: [null, 10, null, undefined, 20] }],
+    });
+
+    await expect(transformDataFrame([cfg], [series])).toEmitValuesWith((received) => {
+      const data = received[0][0];
+
+      expect(data.fields.length).toEqual(2);
+      expect(data.fields[1].values).toEqual([0, 10, 10, 10, 15]);
+    });
+  });
+
   it('calculates trailing moving average with nulls', async () => {
     const cfg = {
       id: DataTransformerID.calculateField,
