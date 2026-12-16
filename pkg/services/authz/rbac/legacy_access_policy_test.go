@@ -84,7 +84,8 @@ func TestLegacyCheckAccessPolicyParity(t *testing.T) {
 							}
 							return []string{"folders:uid:allowed"}, nil
 						}), "folders:read"))
-					service := NewTestService("unused", nil, nil).WithLegacyScopeResolvers(acimpl.ProvideScopeResolverRegistry(ac), types.OrgNamespaceFormatter)
+					service, scopeResolverErr := NewTestService("unused", nil, nil).WithLegacyScopeResolvers(acimpl.ProvideScopeResolverRegistry(ac), types.OrgNamespaceFormatter)
+					require.NoError(t, scopeResolverErr)
 					service.store, service.permissionStore = nil, nil
 					registry := permreg.ProvidePermissionRegistry()
 					require.NoError(t, registry.RegisterPermission("action:only", ""))
@@ -138,7 +139,8 @@ func (c *accessPolicyCheckClient) LegacyCheck(ctx context.Context, req legacycli
 }
 
 func TestLegacyCheckAccessPolicyValidation(t *testing.T) {
-	service := NewTestService("unused", nil, nil).WithLegacyScopeResolvers(nil, types.OrgNamespaceFormatter)
+	service, scopeResolverErr := NewTestService("unused", nil, nil).WithLegacyScopeResolvers(nil, types.OrgNamespaceFormatter)
+	require.NoError(t, scopeResolverErr)
 	service.store, service.permissionStore = nil, nil
 	registry := permreg.ProvidePermissionRegistry()
 	require.NoError(t, registry.RegisterPermission("folders:read", "folders:uid:"))
@@ -199,9 +201,10 @@ func TestLegacyCheckAccessPolicyTokenGrants(t *testing.T) {
 	roles := &acmock.Mock{GetRoleByNameFunc: func(context.Context, int64, string) (*accesscontrol.RoleDTO, error) {
 		return nil, accesscontrol.ErrRoleNotFound
 	}}
-	service := NewTestService("unused", nil, nil).
-		WithLegacyScopeResolvers(nil, types.OrgNamespaceFormatter).
-		WithLegacyTokenPermissions(NewTokenPermissionExpander(roles, registry, NewMapperRegistry(), log.NewNopLogger()))
+	service, scopeResolverErr := NewTestService("unused", nil, nil).
+		WithLegacyScopeResolvers(nil, types.OrgNamespaceFormatter)
+	require.NoError(t, scopeResolverErr)
+	service = service.WithLegacyTokenPermissions(NewTokenPermissionExpander(roles, registry, NewMapperRegistry(), log.NewNopLogger()))
 	client := newEmbeddedLegacyCheckTestClient(t, service)
 	for _, tc := range []struct {
 		name           string
