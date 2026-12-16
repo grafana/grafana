@@ -4,6 +4,7 @@ import * as React from 'react';
 import { DataHoverClearEvent, DataHoverEvent } from '@grafana/data';
 import { LegendDisplayMode } from '@grafana/schema';
 
+import { useTheme2 } from '../../themes/ThemeContext';
 import { SeriesVisibilityChangeMode, usePanelContext } from '../PanelChrome';
 
 import { VizLegendList } from './VizLegendList';
@@ -26,7 +27,7 @@ export function VizLegend<T>({
   sortDesc,
   onLabelClick,
   onToggleSort,
-  placement,
+  placement: placementProp,
   className,
   itemRenderer,
   readonly,
@@ -35,6 +36,9 @@ export function VizLegend<T>({
   filterAction,
   overflow,
 }: LegendProps<T>) {
+  const theme = useTheme2();
+  // VizLayout moves a right legend below the plot under this breakpoint, so draw it as a bottom legend too
+  const placement = document.body.clientWidth < theme.breakpoints.values.lg ? 'bottom' : placementProp;
   const { eventBus, onToggleSeriesVisibility, onToggleLegendSort } = usePanelContext();
 
   const onMouseOver = useCallback(

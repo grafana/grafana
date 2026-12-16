@@ -297,4 +297,19 @@ describe('VizLegend', () => {
       expect(input.map((i) => i.label)).toEqual(['B', 'A', 'C']);
     });
   });
+
+  describe('right placement and the lg breakpoint', () => {
+    afterEach(() => {
+      Object.defineProperty(document.body, 'clientWidth', { value: 0, configurable: true });
+    });
+
+    it.each([
+      { clientWidth: 2000, display: 'block' },
+      { clientWidth: 100, display: 'inline-block' },
+    ])('draws $display entries at a body width of $clientWidth', ({ clientWidth, display }) => {
+      Object.defineProperty(document.body, 'clientWidth', { value: clientWidth, configurable: true });
+      renderWithContext(<VizLegend displayMode={LegendDisplayMode.List} items={[makeItem('A')]} placement="right" />);
+      expect(screen.getByRole('listitem')).toHaveStyle({ display });
+    });
+  });
 });
