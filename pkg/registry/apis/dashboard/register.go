@@ -141,6 +141,7 @@ type DashboardsAPIBuilder struct {
 	dashboardActivityChannel    live.DashboardActivityChannel
 	isStandalone                bool // skips any handling including anything to do with legacy storage
 	lifecycleExtras             DashboardLifecycleExtras
+	notebookDeleteExtras        NotebookDeleteExtras
 	conversionMetrics           *conversion.Metrics
 }
 
@@ -170,6 +171,7 @@ func RegisterAPIService(
 	configProvider configprovider.ConfigProvider,
 	folderService folder.Service,
 	lifecycleExtras DashboardLifecycleExtras,
+	notebookDeleteExtras NotebookDeleteExtras,
 ) *DashboardsAPIBuilder {
 	cfg, err := configProvider.Get(context.Background())
 	if err != nil {
@@ -214,6 +216,7 @@ func RegisterAPIService(
 		homeDashboard:            home.NewHomeDashboardSupport(cfg),
 		conversionMetrics:        conversion.NewMetrics(),
 		lifecycleExtras:          lifecycleExtras,
+		notebookDeleteExtras:     notebookDeleteExtras,
 	}
 
 	builder.search.lifecycleExtras = lifecycleExtras
@@ -256,7 +259,7 @@ func RegisterAPIService(
 	return builder
 }
 
-func NewAPIService(ac authlib.AccessClient, folderClientProvider client.K8sHandlerProvider, datasourceProvider schemaversion.DataSourceIndexProvider, libraryElementProvider schemaversion.LibraryElementIndexProvider, resourcePermissions *rpclient.Client, search *SearchHandler, unified resource.ResourceClient, settingService settingservice.Service, lifecycleExtras DashboardLifecycleExtras) *DashboardsAPIBuilder {
+func NewAPIService(ac authlib.AccessClient, folderClientProvider client.K8sHandlerProvider, datasourceProvider schemaversion.DataSourceIndexProvider, libraryElementProvider schemaversion.LibraryElementIndexProvider, resourcePermissions *rpclient.Client, search *SearchHandler, unified resource.ResourceClient, settingService settingservice.Service, lifecycleExtras DashboardLifecycleExtras, notebookDeleteExtras NotebookDeleteExtras) *DashboardsAPIBuilder {
 	migration.Initialize(datasourceProvider, libraryElementProvider, migration.DefaultCacheTTL)
 	// The handler is built by the caller, so the standalone path has to wire the lifecycle in as well.
 	if search != nil {
@@ -267,6 +270,7 @@ func NewAPIService(ac authlib.AccessClient, folderClientProvider client.K8sHandl
 		settingService:       settingService,
 		accessClient:         ac,
 		lifecycleExtras:      lifecycleExtras,
+		notebookDeleteExtras: notebookDeleteExtras,
 		dashboardService:     &dashsvc.DashboardServiceImpl{}, // for validation helpers only
 		folderClientProvider: folderClientProvider,
 		resourcePermissions:  resourcePermissions,
@@ -440,14 +444,19 @@ func (b *DashboardsAPIBuilder) Validate(ctx context.Context, a admission.Attribu
 	// FlagDashboardNotebooks is gated per request in GetAuthorizer. When the
 	// feature is disabled the authorizer denies the request (403) before
 	// admission runs, so this case only fires when notebooks are enabled.
-	// Create/Update enforce the notebook-only layout; delete/connect need no
-	// validation.
+	// Create/Update enforce the notebook-only layout, and Update refuses user
+	// edits to a notebook being deleted; delete/connect need no validation.
 	case dashv2beta1.NotebookResourceInfo.GroupVersionResource().Resource:
 		switch op {
 		case admission.Create, admission.Update:
 			notebook, ok := a.GetObject().(*dashv2beta1.Notebook)
 			if !ok {
 				return fmt.Errorf("expected notebook")
+			}
+			if old, ok := a.GetOldObject().(*dashv2beta1.Notebook); ok && op == admission.Update {
+				if err := validateTerminatingNotebookUpdate(ctx, old); err != nil {
+					return err
+				}
 			}
 			return validateNotebook(notebook)
 		default:
@@ -1309,9 +1318,10 @@ func (b *DashboardsAPIBuilder) UpdateAPIGroupInfo(apiGroupInfo *genericapiserver
 	if err != nil {
 		return err
 	}
+	nbStore.DeleteStrategy = notebookDeleteStrategy{RESTDeleteStrategy: nbStore.DeleteStrategy, extras: b.notebookDeleteExtras}
 
 	notebookStorage := apiGroupInfo.VersionedResourcesStorageMap[dashv2beta1.VERSION]
-	notebookStorage[dashv2beta1.NotebookResourceInfo.StoragePath()] = nbStore
+	notebookStorage[dashv2beta1.NotebookResourceInfo.StoragePath()] = notebookStore{Store: nbStore, extras: b.notebookDeleteExtras, access: b.accessClient}
 
 	// Dashboard preferences storage is always registered so FlagGrafanaDashboardPreferences can be
 	// evaluated per request; see GetAuthorizer.
