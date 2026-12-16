@@ -110,10 +110,12 @@ describe('sanitizeRuleForExport — labels', () => {
     expect(metadata.labels?.['grafana.app/folder']).toBe('folder-uid-1');
   });
 
-  it('strips grafana.com/group and grafana.com/group-index', () => {
+  // Kept so a PUT of the exported manifest keeps the rule in its group; a POST that renames the rule
+  // is a copy flow and strips these itself.
+  it('keeps grafana.com/group and grafana.com/group-index', () => {
     const { metadata } = sanitizeRuleForExport(fullAlertRule());
-    expect(metadata.labels).not.toHaveProperty('grafana.com/group');
-    expect(metadata.labels).not.toHaveProperty('grafana.com/group-index');
+    expect(metadata.labels?.['grafana.com/group']).toBe('my-group');
+    expect(metadata.labels?.['grafana.com/group-index']).toBe('2');
   });
 
   it('preserves user-defined labels', () => {
@@ -182,7 +184,7 @@ describe('sanitizeRuleForExport — recording rules', () => {
     expect(out.metadata).not.toHaveProperty('uid');
     expect(out.metadata).not.toHaveProperty('namespace');
     expect(out.metadata.annotations).not.toHaveProperty('grafana.app/provenance');
-    expect(out.metadata.labels).not.toHaveProperty('grafana.com/group');
+    expect(out.metadata.labels?.['grafana.com/group']).toBe('my-group');
   });
 });
 

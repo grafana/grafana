@@ -8,9 +8,6 @@ interface RuleResource {
   status?: unknown;
 }
 
-/** Labels the server owns; a POST with them returns 403. */
-const SERVER_OWNED_LABELS = new Set(['grafana.com/group', 'grafana.com/group-index']);
-
 /**
  * Annotations the server owns. The same keys can appear under `grafana.app/` (current) or `grafana.com/` (legacy)
  * prefixes; both forms are stripped. The `source` family is a prefix match (`sourceHash`, `sourcePath`, …).
@@ -45,9 +42,9 @@ function isServerOwnedAnnotation(key: string): boolean {
 }
 
 /**
- * Strips server-populated metadata, status, and server-owned labels/annotations from a rule so the result
- * POSTs cleanly to another instance. Keeps `metadata.name` so the export round-trips as the same rule under
- * PUT — a caller that wants a copy can drop the name itself.
+ * Strips server-populated metadata, status, and server-owned annotations from a rule so the result PUTs
+ * cleanly against the same rule on another instance. Keeps `metadata.name` and the group labels so the
+ * export round-trips without ungrouping — a caller that wants a copy drops the name and group labels itself.
  *
  * Shared across the single-rule export, folder export, import, restore, and the rule-form manifest
  * generator so every sanitizer-dependent flow strips the same set of fields.
@@ -57,7 +54,10 @@ export function sanitizeRuleForExport<Rule extends RuleResource>(
 ): Pick<Rule, 'apiVersion' | 'kind' | 'spec'> & { metadata: ObjectMeta } {
   const { name, labels, annotations } = rule.metadata ?? {};
 
-  const cleanLabels = Object.fromEntries(Object.entries(labels ?? {}).filter(([key]) => !SERVER_OWNED_LABELS.has(key)));
+  // `grafana.com/group` and `grafana.com/group-index` are kept as-is: a PUT without them ungroups the
+  // rule, defeating the round-trip. The backend rejects a POST that sets them without opting in, so a
+  // copy-flow that renames the rule must strip them itself.
+  const cleanLabels = labels ?? {};
 
   const cleanAnnotations = Object.fromEntries(
     Object.entries(annotations ?? {}).filter(([key]) => !isServerOwnedAnnotation(key))
