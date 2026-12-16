@@ -29,7 +29,7 @@ function callPluginProxy<T>(
 
   return lastValueFrom(
     getBackendSrv().fetch<T>({
-      url: `${endpoint.url}/${routePath.replace(/^\/+/, '')}`,
+      url: `${endpoint.url}/${routePath}`,
       method,
       headers,
       data,
