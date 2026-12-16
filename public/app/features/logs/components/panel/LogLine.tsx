@@ -1,4 +1,3 @@
-import { css } from '@emotion/css';
 import {
   type CSSProperties,
   memo,
@@ -12,9 +11,8 @@ import {
 } from 'react';
 import Highlighter from 'react-highlight-words';
 import { useIntersection } from 'react-use';
-import tinycolor from 'tinycolor2';
 
-import { findHighlightChunksInText, type GrafanaTheme2, LogsDedupStrategy, type TimeRange } from '@grafana/data';
+import { findHighlightChunksInText, LogsDedupStrategy, type TimeRange } from '@grafana/data';
 import { t } from '@grafana/i18n';
 import { Button, Icon, Tooltip } from '@grafana/ui';
 
@@ -29,14 +27,9 @@ import { InlineLogLineDetails } from './LogLineDetails';
 import { LogLineMenu } from './LogLineMenu';
 import { useLogIsPermalinked, useLogIsPinned, useLogListContext } from './LogListContext';
 import { useLogListSearchContext } from './LogListSearchContext';
+import { type LogLineStyles } from './logLineStyles';
 import { getNormalizedFieldName, type LogListModel } from './processing';
-import {
-  FIELD_GAP_MULTIPLIER,
-  getLogLineDOMHeight,
-  type LogFieldDimension,
-  type LogLineVirtualization,
-  DEFAULT_LINE_HEIGHT,
-} from './virtualization';
+import { getLogLineDOMHeight, type LogFieldDimension, type LogLineVirtualization } from './virtualization';
 
 export interface Props {
   displayedFields: string[];
