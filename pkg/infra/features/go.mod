@@ -4,7 +4,7 @@ go 1.27.5
 
 require (
 	github.com/cespare/xxhash/v2 v2.3.0
-	github.com/grafana/authlib v0.0.0-20261211011153-4b874a68d322
+	github.com/grafana/authlib v0.0.0-20261215163247-eb72f3808904
 	github.com/grafana/grafana-plugin-sdk-go v0.303.3
 	github.com/open-feature/go-sdk v1.17.2
 	github.com/open-feature/go-sdk-contrib/providers/ofrep v0.1.7

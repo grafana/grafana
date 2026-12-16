@@ -9,7 +9,7 @@ require (
 	github.com/go-jose/go-jose/v4 v4.1.9
 	github.com/gobwas/glob v0.2.3
 	github.com/google/go-cmp v0.7.0
-	github.com/grafana/authlib v0.0.0-20261211011153-4b874a68d322
+	github.com/grafana/authlib v0.0.0-20261215163247-eb72f3808904
 	github.com/grafana/authlib/types v0.0.0-20261211011153-4b874a68d322
 	github.com/grafana/grafana-app-sdk v0.66.0
 	github.com/grafana/grafana-plugin-sdk-go v0.303.3

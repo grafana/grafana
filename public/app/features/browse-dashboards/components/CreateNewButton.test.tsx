@@ -122,8 +122,7 @@ describe('NewActionsButton', () => {
     expect(screen.getByRole('menuitem', { name: 'New folder' })).toBeInTheDocument();
   });
 
-  it('should hide New dashboard but keep Import dashboard and New folder on mobile when mobileEditDeprecation is enabled', async () => {
-    setTestFlags({ 'grafana.mobileEditDeprecation': true });
+  it('should hide New dashboard but keep Import dashboard and New folder on mobile', async () => {
     setMobileViewport();
     const { user } = render(
       <CreateNewButton canCreateDashboard canCreateFolder parentFolder={mockParentFolder} isReadOnlyRepo={false} />
