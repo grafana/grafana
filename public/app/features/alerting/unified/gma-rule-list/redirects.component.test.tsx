@@ -39,7 +39,7 @@ function currentLocation(): string {
 }
 
 async function waitForNavigation(): Promise<void> {
-  await waitFor(() => expect(currentLocation()).not.toBe('/alerting/list'));
+  await waitFor(() => expect(currentLocation()).not.toMatch(/^\/alerting\/list\b/));
 }
 
 describe('RedirectOldListPage', () => {
