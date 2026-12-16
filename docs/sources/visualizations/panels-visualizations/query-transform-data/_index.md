@@ -256,8 +256,8 @@ Use the Saved queries page to compose a new query or update a query you've alrea
 1. Click **Run query** to preview the current query, or press `Ctrl + Enter` or `Cmd + Enter` while editing.
 1. Click **Save** to persist your query and metadata.
 
-Editing an existing query runs it automatically when the editor opens.
-New queries don't run until you request a preview.
+Opening the editor and changing fields don't start the first run. Click **Run query** or use its keyboard shortcut to start it.
+After the first run, some data source editors run the query again when you change a field.
 Running a query doesn't save your edits, and **Cancel** on an in-flight run stops execution without saving or discarding the edits.
 If you leave an editor with unsaved changes, Grafana asks you to confirm that you want to discard them.
 Saving an edit updates the stored query for everyone who can access it.
@@ -270,6 +270,17 @@ If a history entry contains multiple queries, this action uses its first query.
 This option also requires the `queryHistory.recentQueriesUI` feature toggle.
 To start a new query in Explore, click **New query in Explore**.
 If the edit drawer can't embed your data source's query editor, click **Edit in Explore** to edit the saved query there.
+
+#### Preview and select a saved query in a picker
+
+From Explore or a dashboard query editor, open the **Saved queries** picker and choose a query from the list.
+On narrow screens, click **Filters** to expand the additional filters or **Back to query list** to choose another query.
+
+1. (Optional) Click **Preview results** to run the query using the current editor's time range and variable values. A preview doesn't add a query to the editor or change the saved query.
+1. Click **Select query** to add it to your current editor.
+
+To change the saved query, click **Edit saved query**. Grafana opens the edit drawer on the Saved queries page in a new tab and leaves your picker open.
+When you return after saving an edit, the picker keeps the query selected and clears outdated results without running the query again. To inspect the updated results, click **Preview results** again. You can also click **Select query** without previewing.
 
 #### Preview query results
 
