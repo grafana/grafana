@@ -56,8 +56,9 @@ export function sanitizeRuleForExport<Rule extends RuleResource>(
 
   // `grafana.com/group` and `grafana.com/group-index` are kept as-is: a PUT without them ungroups the
   // rule, defeating the round-trip. The backend rejects a POST that sets them without opting in, so a
-  // copy-flow that renames the rule must strip them itself.
-  const cleanLabels = labels ?? {};
+  // copy-flow that renames the rule must strip them itself -- spread into a fresh object so that
+  // stripping doesn't reach back into the cached rule.
+  const cleanLabels = { ...(labels ?? {}) };
 
   const cleanAnnotations = Object.fromEntries(
     Object.entries(annotations ?? {}).filter(([key]) => !isServerOwnedAnnotation(key))

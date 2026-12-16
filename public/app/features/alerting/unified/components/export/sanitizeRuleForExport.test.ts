@@ -122,6 +122,16 @@ describe('sanitizeRuleForExport — labels', () => {
     const { metadata } = sanitizeRuleForExport(fullAlertRule());
     expect(metadata.labels?.team).toBe('api');
   });
+
+  // The copy flow is expected to mutate the sanitized output to drop the group labels; that mutation
+  // must not reach back into the source rule (which is often an RTK-cached object).
+  it('returns a labels object that does not alias the source rule', () => {
+    const rule = fullAlertRule();
+    const { metadata } = sanitizeRuleForExport(rule);
+    expect(metadata.labels).not.toBe(rule.metadata.labels);
+    delete metadata.labels?.['grafana.com/group'];
+    expect(rule.metadata.labels?.['grafana.com/group']).toBe('my-group');
+  });
 });
 
 describe('sanitizeRuleForExport — annotations', () => {
