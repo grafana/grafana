@@ -30,6 +30,7 @@ import { DashboardScene } from './DashboardScene';
 import { VariableDescriptionTooltip } from './VariableDescriptionTooltip';
 import { EditActionsPopover } from './edit-actions-popover/EditActionsPopover';
 import { VariableEditActions } from './edit-actions-popover/VariableEditActions';
+import { VARIABLE_MENU_CONTROL_ATTR } from './types/DashboardDropTarget';
 import { useVariableDragToMove, VARIABLE_DRAG_HANDLE_CLASS } from './useVariableDragToMove';
 
 // The editor modal only renders after an explicit edit action, so keep the large
@@ -186,6 +187,7 @@ export function VariableValueSelectWrapper({ variable, inMenu, isEditing, isEdit
             data-testid={selectors.pages.Dashboard.SubMenu.submenuItem}
             data-dashboard-element-key={variable.state.key}
             data-dashboard-element-type="variable"
+            {...{ [VARIABLE_MENU_CONTROL_ATTR]: true }}
             onPointerDown={onDragPointerDown}
           >
             <div className={styles.switchControl}>
@@ -225,6 +227,7 @@ export function VariableValueSelectWrapper({ variable, inMenu, isEditing, isEdit
             data-testid={selectors.pages.Dashboard.SubMenu.submenuItem}
             data-dashboard-element-key={variable.state.key}
             data-dashboard-element-type="variable"
+            {...{ [VARIABLE_MENU_CONTROL_ATTR]: true }}
             onPointerDown={onDragPointerDown}
           >
             <VariableLabel

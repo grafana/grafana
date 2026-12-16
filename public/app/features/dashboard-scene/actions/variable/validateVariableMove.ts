@@ -5,6 +5,7 @@ import {
   SceneVariableSet,
   VizPanel,
   getClosest,
+  isRepeatCloneOrChildOf,
   sceneGraph,
   sceneUtils,
 } from '@grafana/scenes';
@@ -51,12 +52,18 @@ export function validateVariableMove(variable: SceneVariable, rawTarget: Variabl
     };
   }
 
-  if (isSectionOwner(target) && target.state.repeatByVariable === name) {
+  const brokenRepeats = findRepeatsBrokenByMove(variable, target);
+  if (brokenRepeats.length > 0) {
     return {
       error: t(
-        'dashboard-scene.move-variable.repeat-by-self',
-        '{{target}} repeats by ${{name}}, so ${{name}} cannot be moved into it.',
-        { name, target: targetLabel, interpolation: { escapeValue: false } }
+        'dashboard-scene.move-variable.breaks-repeat',
+        '${{name}} cannot be moved to {{target}} because these sections repeat by it: {{sections}}.',
+        {
+          name,
+          target: targetLabel,
+          sections: formatItemList(brokenRepeats.map((s) => quoteTitle(getVariableMoveTargetLabel(s)))),
+          interpolation: { escapeValue: false },
+        }
       ),
       warnings,
     };
@@ -124,21 +131,32 @@ function isUnder(obj: SceneObject, target: SceneObject): boolean {
   return false;
 }
 
-/** True if, walking up from `obj`, a different variable with the same name is found before the root. */
-function isShadowedBeforeRoot(obj: SceneObject, variable: SceneVariable): boolean {
+/** True if `obj` resolves `name` to `variable` today but won't once the variable lives in `target`. */
+function losesVariable(obj: SceneObject, variable: SceneVariable, target: SceneObject): boolean {
+  return sceneGraph.lookupVariable(variable.state.name, obj) === variable && !isUnder(obj, target);
+}
+
+/**
+ * Rows and tabs don't list their repeat variable as a dependency, and they look it up from
+ * their parent layout rather than their own set, so they are checked separately.
+ */
+function findRepeatsBrokenByMove(variable: SceneVariable, target: SceneObject): Array<RowItem | TabItem> {
+  const dashboard = getDashboardSceneFor(variable);
   const name = variable.state.name;
-  let current: SceneObject | undefined = obj;
-  while (current) {
-    const set = current.state.$variables;
-    if (set instanceof SceneVariableSet) {
-      const found = set.getByName(name);
-      if (found && found !== variable) {
-        return true;
-      }
+  const broken: Array<RowItem | TabItem> = [];
+  sceneGraph.findAllObjects(dashboard, (obj) => {
+    if (
+      isSectionOwner(obj) &&
+      obj.state.repeatByVariable === name &&
+      !isRepeatCloneOrChildOf(obj) &&
+      obj.parent &&
+      losesVariable(obj.parent, variable, target)
+    ) {
+      broken.push(obj);
     }
-    current = current.parent;
-  }
-  return false;
+    return false;
+  });
+  return broken;
 }
 
 function findReferencesLostByMove(variable: SceneVariable, target: SceneObject) {
@@ -152,7 +170,7 @@ function findReferencesLostByMove(variable: SceneVariable, target: SceneObject) 
   // A Set, so repeat clones and several queries in one panel are listed once.
   const lost = new Set<string>();
   for (const obj of dependents) {
-    if (!isUnder(obj, target) && !isShadowedBeforeRoot(obj, variable)) {
+    if (losesVariable(obj, variable, target)) {
       lost.add(describeDependent(obj));
     }
   }

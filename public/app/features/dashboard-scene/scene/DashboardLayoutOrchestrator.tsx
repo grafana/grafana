@@ -26,6 +26,7 @@ import { reorderAutoGridItems } from '../actions/layout/reorderAutoGridItems';
 import { isSectionOwner, resolveVariableMoveTarget, type VariableDropPosition } from '../actions/variable/moveVariable';
 import { requestVariableMove } from '../actions/variable/requestVariableMove';
 import { getVariableMoveTargetLabel } from '../actions/variable/validateVariableMove';
+import { isSceneVariable } from '../settings/variables/utils';
 import { ObjectsReorderedOnCanvasEvent, DashboardStateChangedEvent } from '../sidebar/events';
 import { dashboardSceneGraph } from '../utils/dashboardSceneGraph';
 import { DashboardInteractions } from '../utils/interactions';
@@ -43,6 +44,7 @@ import {
   AUTO_GRID_ITEM_DROP_TARGET_ATTR,
   DASHBOARD_DROP_TARGET_KEY_ATTR,
   SECTION_DROP_TARGET_KEY_ATTR,
+  VARIABLE_MENU_CONTROL_ATTR,
   type DashboardDropTarget,
   isDashboardDropTarget,
 } from './types/DashboardDropTarget';
@@ -84,24 +86,40 @@ interface VariableDragState {
   highlighted: SceneObject | null;
 }
 
+/** A vertical line between controls in the bar, or a horizontal one between items of the controls menu. */
 interface VariableDropIndicator {
+  orientation: 'vertical' | 'horizontal';
   left: number;
   top: number;
-  height: number;
+  /** Length of the line */
+  length: number;
 }
 
 interface VariableDrop {
   target: SceneObject;
+  /** The section under the pointer, which differs from `target` for repeat clones */
+  hovered?: SceneObject;
   position?: VariableDropPosition;
   indicator?: VariableDropIndicator;
 }
 
 function isSameIndicator(a?: VariableDropIndicator, b?: VariableDropIndicator): boolean {
-  return a?.left === b?.left && a?.top === b?.top && a?.height === b?.height;
+  return a?.orientation === b?.orientation && a?.left === b?.left && a?.top === b?.top && a?.length === b?.length;
 }
 
-function isSceneVariableLike(obj: SceneObject): obj is SceneVariable {
-  return 'getValue' in obj && 'type' in obj.state;
+/** Dropping on the dragged variable's own control does nothing, even after hovering other controls. */
+const OWN_CONTROL = 'own-control';
+
+/** Wider than the gaps between controls, so crossing a gap keeps the insertion point. */
+const INDICATOR_KEEP_DISTANCE = 24;
+
+/** True while the pointer is in a gap next to the indicator, rather than elsewhere in the same scope. */
+function isAlongIndicator(indicator: VariableDropIndicator, x: number, y: number): boolean {
+  const [along, across, start, line] =
+    indicator.orientation === 'vertical'
+      ? [y, x, indicator.top, indicator.left]
+      : [x, y, indicator.left, indicator.top];
+  return along >= start && along <= start + indicator.length && Math.abs(across - line) <= INDICATOR_KEEP_DISTANCE;
 }
 
 export type TabDragState = {
@@ -274,7 +292,7 @@ export class DashboardLayoutOrchestrator extends SceneObjectBase<DashboardLayout
     // Dropping in its own scope without a new position does nothing, so show nothing.
     const effectiveTarget = drop && (!isSameScope || drop.position) ? drop.target : null;
 
-    const highlighted = effectiveTarget && !isSameScope ? effectiveTarget : null;
+    const highlighted = effectiveTarget && !isSameScope ? (drop?.hovered ?? effectiveTarget) : null;
     if (highlighted !== drag.highlighted) {
       this._setVariableTargetHighlight(drag.highlighted, false);
       this._setVariableTargetHighlight(highlighted, true);
@@ -331,10 +349,9 @@ export class DashboardLayoutOrchestrator extends SceneObjectBase<DashboardLayout
       drag.position &&
       indicator &&
       drop.target === drag.target &&
-      this._lastCursorY >= indicator.top &&
-      this._lastCursorY <= indicator.top + indicator.height
+      isAlongIndicator(indicator, this._lastCursorX, this._lastCursorY)
     ) {
-      return { target: drag.target, position: drag.position, indicator };
+      return { ...drop, position: drag.position, indicator };
     }
     return drop;
   }
@@ -372,22 +389,29 @@ export class DashboardLayoutOrchestrator extends SceneObjectBase<DashboardLayout
       (el) =>
         el.getAttribute('data-dashboard-element-type') === 'variable' && el.getAttribute('data-dashboard-element-key')
     );
-    const nextToControl = control ? this._getDropNextToControl(control, clientX) : null;
+    const nextToControl = control ? this._getDropNextToControl(control, clientX, clientY) : null;
+    if (nextToControl === OWN_CONTROL) {
+      return null;
+    }
     if (nextToControl) {
       return nextToControl;
     }
 
-    return { target: this._getVariableTargetFromElements(elementsUnderPoint) };
+    return this._getVariableTargetFromElements(elementsUnderPoint);
   }
 
   /** Dropping on a variable control inserts before or after it, in that control's scope. */
-  private _getDropNextToControl(control: Element, clientX: number): VariableDrop | null {
+  private _getDropNextToControl(
+    control: Element,
+    clientX: number,
+    clientY: number
+  ): VariableDrop | typeof OWN_CONTROL | null {
     const dashboard = this._getDashboard();
     const key = control.getAttribute('data-dashboard-element-key');
     const anchor = sceneGraph.findObject(dashboard, (o) => o.state.key === key);
     const set = anchor?.parent;
     const owner = set instanceof SceneVariableSet ? set.parent : undefined;
-    if (!anchor || !owner || !isSceneVariableLike(anchor)) {
+    if (!anchor || !owner || !isSceneVariable(anchor)) {
       return null;
     }
 
@@ -402,20 +426,45 @@ export class DashboardLayoutOrchestrator extends SceneObjectBase<DashboardLayout
           ? targetSet.getByName(anchor.state.name)
           : undefined;
 
-    if (!sourceAnchor || sourceAnchor === dragged) {
-      return { target };
+    if (sourceAnchor === dragged) {
+      return OWN_CONTROL;
+    }
+    const hovered = isSectionOwner(owner) ? owner : undefined;
+    if (!sourceAnchor) {
+      return { target, hovered };
     }
 
     const rect = control.getBoundingClientRect();
+    if (control.hasAttribute(VARIABLE_MENU_CONTROL_ATTR)) {
+      const side = clientY > rect.top + rect.height / 2 ? 'after' : 'before';
+      return {
+        target,
+        hovered,
+        position: { anchor: sourceAnchor, side },
+        indicator: {
+          orientation: 'horizontal',
+          left: rect.left,
+          top: side === 'after' ? rect.bottom : rect.top,
+          length: rect.width,
+        },
+      };
+    }
+
     const side = clientX > rect.left + rect.width / 2 ? 'after' : 'before';
     return {
       target,
+      hovered,
       position: { anchor: sourceAnchor, side },
-      indicator: { left: side === 'after' ? rect.right : rect.left, top: rect.top, height: rect.height },
+      indicator: {
+        orientation: 'vertical',
+        left: side === 'after' ? rect.right : rect.left,
+        top: rect.top,
+        length: rect.height,
+      },
     };
   }
 
-  private _getVariableTargetFromElements(elementsUnderPoint: Element[]): SceneObject {
+  private _getVariableTargetFromElements(elementsUnderPoint: Element[]): VariableDrop {
     const dashboard = this._getDashboard();
     const keyAttrs = [SECTION_DROP_TARGET_KEY_ATTR, DASHBOARD_DROP_TARGET_KEY_ATTR, 'data-tab-activation-key'];
 
@@ -429,12 +478,12 @@ export class DashboardLayoutOrchestrator extends SceneObjectBase<DashboardLayout
         const obj = sceneGraph.findObject(dashboard, (o) => o.state.key === key);
         const owner = dashboardSceneGraph.findSectionOwner(obj ?? undefined);
         if (owner) {
-          return resolveVariableMoveTarget(owner);
+          return { target: resolveVariableMoveTarget(owner), hovered: owner };
         }
       }
     }
 
-    return dashboard;
+    return { target: dashboard };
   }
 
   private _stopDraggingSync(evt: PointerEvent) {
@@ -1320,11 +1369,21 @@ function DragPreviewRenderer({ model }: SceneComponentProps<DashboardLayoutOrche
     ? createPortal(
         <div
           className={styles.variableDropIndicator}
-          style={{
-            left: variableDropIndicator.left - 1,
-            top: variableDropIndicator.top,
-            height: variableDropIndicator.height,
-          }}
+          style={
+            variableDropIndicator.orientation === 'vertical'
+              ? {
+                  left: variableDropIndicator.left - 1,
+                  top: variableDropIndicator.top,
+                  width: 2,
+                  height: variableDropIndicator.length,
+                }
+              : {
+                  left: variableDropIndicator.left,
+                  top: variableDropIndicator.top - 1,
+                  width: variableDropIndicator.length,
+                  height: 2,
+                }
+          }
         />,
         document.body
       )
@@ -1375,7 +1434,6 @@ const getPreviewStyles = (theme: GrafanaTheme2) => ({
   }),
   variableDropIndicator: css({
     position: 'fixed',
-    width: 2,
     background: theme.colors.primary.main,
     borderRadius: theme.shape.radius.default,
     pointerEvents: 'none',

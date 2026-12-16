@@ -11,6 +11,8 @@ import { RowItem } from '../../scene/layout-rows/RowItem';
 import { RowsLayoutManager } from '../../scene/layout-rows/RowsLayoutManager';
 import { TabItem } from '../../scene/layout-tabs/TabItem';
 import { TabsLayoutManager } from '../../scene/layout-tabs/TabsLayoutManager';
+import { dropPredefinedVariableNamed } from '../../settings/variables/utils';
+import { toControlSourceRef } from '../../utils/predefinedVariables';
 import { activateFullSceneTree } from '../../utils/test-utils';
 
 import { insertVariableAt, isMovableVariable, moveVariable, reorderVariable } from './moveVariable';
@@ -157,6 +159,38 @@ describe('moveVariable', () => {
     expect(clone.state.$variables?.state.variables).toEqual([cloneVar]);
   });
 
+  function predefined(name: string) {
+    return new CustomVariable({ name, query: 'global', origin: toControlSourceRef({ type: 'global' }) });
+  }
+
+  it('lands next to a same-name predefined variable it was dropped on, and replaces it', () => {
+    const a = new CustomVariable({ name: 'a', query: 'a' });
+    const globalEnv = predefined('env');
+    const env = new CustomVariable({ name: 'env', query: 'x' });
+    const { rowA } = setup({ dashboardVars: [env], rowAVars: new SceneVariableSet({ variables: [globalEnv, a] }) });
+
+    moveVariable({ variable: env, target: rowA, position: { anchor: globalEnv, side: 'before' } });
+
+    expect((rowA.state.$variables as SceneVariableSet).state.variables).toEqual([env, a]);
+  });
+
+  it('takes predefined variables re-injected into ancestor sets back out on undo', () => {
+    const globalEnv = predefined('env');
+    const local = new CustomVariable({ name: 'local', query: 'a' });
+    const { dashboardSet, rowB, sidebar } = setup({
+      dashboardVars: [globalEnv],
+      rowAVars: new SceneVariableSet({ variables: [local] }),
+    });
+    // Stashed as if a dashboard $env had shadowed it and was then removed without re-injecting it.
+    dropPredefinedVariableNamed(dashboardSet, 'env');
+
+    moveVariable({ variable: local, target: rowB });
+    expect(dashboardSet.state.variables).toEqual([globalEnv]);
+
+    sidebar.undoAction();
+    expect(dashboardSet.state.variables).toEqual([]);
+  });
+
   describe('reorderVariable', () => {
     it('moves a variable within its own set as one undoable edit', () => {
       const a = new CustomVariable({ name: 'a', query: 'a' });
@@ -265,8 +299,46 @@ describe('moveVariable', () => {
       rowA.setState({ repeatByVariable: 'server' });
 
       expect(validateVariableMove(server, rowA).error).toBe(
-        'Row A repeats by $server, so $server cannot be moved into it.'
+        '$server cannot be moved to Row A because these sections repeat by it: "Row A".'
       );
+    });
+
+    it('blocks moving a variable out of reach of another section that repeats by it', () => {
+      const server = new CustomVariable({ name: 'server', query: 'a,b' });
+      const { rowA, rowB } = setup({ dashboardVars: [server] });
+      rowA.setState({ repeatByVariable: 'server' });
+
+      expect(validateVariableMove(server, rowB).error).toBe(
+        '$server cannot be moved to Row B because these sections repeat by it: "Row A".'
+      );
+    });
+
+    it('allows moving a variable into a section that contains the row repeating by it', () => {
+      const server = new CustomVariable({ name: 'server', query: 'a,b' });
+      const repeated = rowWith('Repeated', []);
+      repeated.setState({ repeatByVariable: 'server' });
+      const tab = new TabItem({ title: 'Tab', layout: new RowsLayoutManager({ rows: [repeated] }) });
+      const dashboard = new DashboardScene({
+        isEditing: true,
+        $variables: new SceneVariableSet({ variables: [server] }),
+        body: new TabsLayoutManager({ tabs: [tab] }),
+      });
+      deactivate = activateFullSceneTree(dashboard);
+
+      expect(validateVariableMove(server, tab)).toEqual({ warnings: [] });
+    });
+
+    it('does not list references that never resolved to the moved variable', () => {
+      const local = new CustomVariable({ name: 'local', query: 'a' });
+      const { rowB } = setup({
+        rowAVars: new SceneVariableSet({ variables: [local] }),
+        rowBPanels: [panelUsing('uses $local')],
+      });
+      const rowC = rowWith('Row C', [panelUsing('also $local')]);
+      const layout = rowB.parent as RowsLayoutManager;
+      layout.setState({ rows: [...layout.state.rows, rowC] });
+
+      expect(validateVariableMove(local, rowC).warnings).toEqual([]);
     });
 
     it('does not report data source macros as missing dependencies', () => {

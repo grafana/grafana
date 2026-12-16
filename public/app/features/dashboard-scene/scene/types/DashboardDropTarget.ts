@@ -9,6 +9,9 @@ export const DASHBOARD_DROP_TARGET_KEY_ATTR = 'data-dashboard-drop-target-key';
 /** Marks the whole area of a row or tab, so things other than grid items (e.g. variables) can be dropped on it */
 export const SECTION_DROP_TARGET_KEY_ATTR = 'data-section-drop-target-key';
 
+/** Marks variable controls stacked in the controls menu, so a dragged variable is inserted above or below them */
+export const VARIABLE_MENU_CONTROL_ATTR = 'data-variable-menu-control';
+
 export interface DashboardDropTarget extends SceneObject {
   isDashboardDropTarget: Readonly<true>;
   setIsDropTarget?(isDropTarget: boolean): void;

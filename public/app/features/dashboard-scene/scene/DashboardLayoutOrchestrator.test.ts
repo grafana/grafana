@@ -14,7 +14,11 @@ import { RowItem } from './layout-rows/RowItem';
 import { RowsLayoutManager } from './layout-rows/RowsLayoutManager';
 import { TabItem } from './layout-tabs/TabItem';
 import { TabsLayoutManager } from './layout-tabs/TabsLayoutManager';
-import { DASHBOARD_DROP_TARGET_KEY_ATTR, SECTION_DROP_TARGET_KEY_ATTR } from './types/DashboardDropTarget';
+import {
+  DASHBOARD_DROP_TARGET_KEY_ATTR,
+  SECTION_DROP_TARGET_KEY_ATTR,
+  VARIABLE_MENU_CONTROL_ATTR,
+} from './types/DashboardDropTarget';
 
 jest.mock('../actions/layout/moveGridItem', () => ({
   moveGridItem: jest.fn(),
@@ -493,11 +497,18 @@ describe('dragging a variable onto the canvas', () => {
     return new Promise((resolve) => requestAnimationFrame(resolve));
   }
 
-  /** A variable control 100px wide at x = 0, like the ones in the controls bar. */
-  function pointOverControl(variable: SceneVariable) {
+  function move(clientX: number, clientY = 0) {
+    document.body.dispatchEvent(new MouseEvent('pointermove', { bubbles: true, clientX, clientY }));
+  }
+
+  /** A variable control 100px wide and 32px high at (0, 0), like the ones in the controls bar. */
+  function pointOverControl(variable: SceneVariable, { inMenu = false } = {}) {
     const el = document.createElement('div');
     el.setAttribute('data-dashboard-element-type', 'variable');
     el.setAttribute('data-dashboard-element-key', variable.state.key!);
+    if (inMenu) {
+      el.setAttribute(VARIABLE_MENU_CONTROL_ATTR, 'true');
+    }
     el.getBoundingClientRect = () => ({ left: 0, right: 100, width: 100, top: 0, bottom: 32, height: 32 }) as DOMRect;
     document.elementsFromPoint = jest.fn(() => [el]);
   }
@@ -571,6 +582,66 @@ describe('dragging a variable onto the canvas', () => {
 
     expect(env.parent).toBe(dashboard.state.$variables);
     expect(dashboard.state.sidebar.state.undoStack).toHaveLength(0);
+  });
+
+  it('does nothing when dropped back on its own control after hovering another one', async () => {
+    const { env, dashboard, orchestrator } = setupVariableDrag();
+    const region = new CustomVariable({ name: 'region', query: 'eu' });
+    const set = dashboard.state.$variables as SceneVariableSet;
+    set.setState({ variables: [env, region] });
+
+    orchestrator.startDraggingVariable(env);
+    pointOverControl(region);
+    move(80);
+    pointOverControl(env);
+    move(80);
+    await release(80);
+
+    expect(set.state.variables).toEqual([env, region]);
+    expect(dashboard.state.sidebar.state.undoStack).toHaveLength(0);
+  });
+
+  it('inserts above or below controls menu items based on the vertical position', async () => {
+    const { env, dashboard, orchestrator } = setupVariableDrag();
+    const region = new CustomVariable({ name: 'region', query: 'eu' });
+    const set = dashboard.state.$variables as SceneVariableSet;
+    set.setState({ variables: [env, region] });
+
+    orchestrator.startDraggingVariable(env);
+    pointOverControl(region, { inMenu: true });
+    move(10, 30);
+    expect(orchestrator.state.variableDropIndicator).toEqual({
+      orientation: 'horizontal',
+      left: 0,
+      top: 32,
+      length: 100,
+    });
+
+    document.body.dispatchEvent(new MouseEvent('pointerup', { bubbles: true, clientX: 10, clientY: 30 }));
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+
+    expect(set.state.variables).toEqual([region, env]);
+  });
+
+  it('highlights the repeat clone under the pointer, and moves the variable into its source', async () => {
+    const { env, row, orchestrator } = setupVariableDrag();
+    const clone = new RowItem({
+      key: 'row-1-clone-1',
+      repeatSourceKey: 'row-1',
+      title: 'Clone',
+      layout: AutoGridLayoutManager.createEmpty(),
+    });
+    row.setState({ repeatedRows: [clone] });
+
+    orchestrator.startDraggingVariable(env);
+    pointUnder([SECTION_DROP_TARGET_KEY_ATTR, 'row-1-clone-1']);
+    move(0);
+    expect(clone.state.isDropTarget).toBe(true);
+    expect(row.state.isDropTarget).toBeFalsy();
+
+    await release();
+    expect(clone.state.isDropTarget).toBe(false);
+    expect(env.parent).toBe(row.state.$variables);
   });
 
   it.each([

@@ -15,6 +15,8 @@ import {
   dropPredefinedVariableNamed,
   isVariableEditable,
   restoreUnshadowedPredefinedVariables,
+  restoreVariableSetSnapshots,
+  snapshotVariableSetsAlongPath,
 } from '../../settings/variables/utils';
 import { getRepeatSourceObject } from '../../utils/clone';
 import { DashboardInteractions } from '../../utils/interactions';
@@ -113,6 +115,8 @@ export function moveVariable({ variable, target: rawTarget, position }: MoveVari
 
   const dashboard = getDashboardSceneFor(source);
   const sourceVarsBefore = [...source.state.variables];
+  // Leaving the source can re-inject shadowed predefined variables into ancestor sets, which undo must take back out.
+  const sourcePathSnapshots = snapshotVariableSetsAlongPath(variable);
   const originalTargetSet = target.state.$variables;
   // Reused across redo so the variable keeps a stable parent.
   const targetSet =
@@ -134,8 +138,11 @@ export function moveVariable({ variable, target: rawTarget, position }: MoveVari
 
       variable.clearParent();
       dropPredefinedVariableNamed(targetSet, name);
-      const targetVars = targetVarsBefore.filter((v) => !(v.state.name === name && isPredefinedOrigin(v.state.origin)));
-      targetSet.setState({ variables: insertVariableAt(targetVars, variable, position) });
+      // Insert before dropping the shadowed predefined variable, since it may be the drop anchor.
+      const targetVars = insertVariableAt(targetVarsBefore, variable, position).filter(
+        (v) => !(v.state.name === name && isPredefinedOrigin(v.state.origin))
+      );
+      targetSet.setState({ variables: targetVars });
       if (hideAfter !== hideBefore) {
         variable.setState({ hide: hideAfter });
       }
@@ -155,7 +162,7 @@ export function moveVariable({ variable, target: rawTarget, position }: MoveVari
         variable.setState({ hide: hideBefore });
       }
       variable.clearParent();
-      source.setState({ variables: sourceVarsBefore });
+      restoreVariableSetSnapshots(sourcePathSnapshots);
     },
   });
 
