@@ -45,7 +45,7 @@ export function TopNavBarMenu({ node: nodePlain, detail, children }: TopNavBarMe
 /** A menu row for a nav node: a link when it has a url, otherwise a button running its onClick. */
 export function NavMenuItem({ item }: { item: NavModelItem }) {
   return item.url ? (
-    <MenuItem url={item.url} label={item.text} icon={item.icon} target={item.target} />
+    <MenuItem url={item.url} label={item.text} icon={item.icon} target={item.target} onClick={item.onClick} />
   ) : (
     <MenuItem icon={item.icon} onClick={item.onClick} label={item.text} />
   );

@@ -13,6 +13,7 @@ import { ProfileMenu } from '../TopBar/ProfileMenu';
 
 import { MegaMenuFooterLink, MegaMenuFooterRow } from './MegaMenuFooterRow';
 import { MegaMenuLearnMenu } from './MegaMenuLearnMenu';
+import { enrichWithInteractionTracking } from './utils';
 
 const ORG_LIST_STYLES = { maxHeight: '60vh', overflowY: 'auto' } as const;
 
@@ -57,6 +58,7 @@ export function MegaMenuUtilityFooter({ onNavigate }: Props) {
           icon="cog"
           label={t('navigation.megamenu.admin', 'Admin')}
           href={locationUtil.assureBaseUrl(adminNode.url ?? '/admin')}
+          onClick={enrichWithInteractionTracking(adminNode, false).onClick}
         />
       )}
       <MegaMenuLearnMenu />

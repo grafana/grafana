@@ -3,7 +3,7 @@ import { testWithStarsUser } from 'test/helpers/testWithStarsUser';
 import { act, render, screen } from 'test/test-utils';
 
 import { type NavModelItem, OrgRole } from '@grafana/data';
-import { setBackendSrv } from '@grafana/runtime';
+import { reportInteraction, setBackendSrv } from '@grafana/runtime';
 import { setupMockServer } from '@grafana/test-utils/server';
 import { setTestFlags } from '@grafana/test-utils/unstable';
 import { backendSrv } from 'app/core/services/backend_srv';
@@ -29,6 +29,10 @@ jest.mock('../ExtensionSidebar/ExtensionSidebarProvider', () => {
   };
 });
 
+jest.mock('@grafana/runtime', () => ({
+  ...jest.requireActual('@grafana/runtime'),
+  reportInteraction: jest.fn(),
+}));
 jest.mock('../OrganizationSwitcher/OrganizationSwitcher', () => ({ OrganizationSwitcher: () => null }));
 jest.mock('../OrganizationSwitcher/useOrganizations', () => ({ useOrganizations: jest.fn() }));
 jest.mock('app/features/search/service/searcher');
@@ -134,6 +138,28 @@ describe('MegaMenu top nav footer', () => {
     await user.click(await screen.findByRole('menuitem', { name: 'Change theme' }));
 
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports clicks on Admin and the Knowledge Base like the navigation rows it replaces', async () => {
+    setTestFlags(FOOTER_FLAGS);
+    const { user } = renderMenu(customisableNavTree, { [knowledgeBase.id]: knowledgeBase });
+    // jsdom cannot follow the links
+    const keepPage = (e: Event) => e.preventDefault();
+    document.addEventListener('click', keepPage);
+
+    await user.click(await screen.findByRole('link', { name: 'Admin' }));
+    expect(reportInteraction).toHaveBeenCalledWith(
+      'grafana_navigation_item_clicked',
+      expect.objectContaining({ path: adminNode.url })
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Learn' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Knowledge Base' }));
+    expect(reportInteraction).toHaveBeenCalledWith(
+      'grafana_navigation_item_clicked',
+      expect.objectContaining({ path: '/a/grafana-knowledgebase-app' })
+    );
+    document.removeEventListener('click', keepPage);
   });
 
   it.each([

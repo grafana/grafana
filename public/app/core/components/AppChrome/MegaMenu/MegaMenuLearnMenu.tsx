@@ -1,6 +1,6 @@
-import { locationUtil } from '@grafana/data';
+import { type IconName, locationUtil } from '@grafana/data';
 import { t } from '@grafana/i18n';
-import { Dropdown, Menu, MenuItem } from '@grafana/ui';
+import { Dropdown, Menu } from '@grafana/ui';
 import { KNOWLEDGEBASE_APP_ID, PATHFINDER_APP_ID } from 'app/core/appPluginIds';
 import { useSelector } from 'app/types/store';
 
@@ -12,7 +12,7 @@ import { NavMenuItem, TopNavBarMenu } from '../TopBar/TopNavBarMenu';
 import { useHelpNode } from '../TopBar/useHelpNode';
 
 import { MegaMenuFooterRow } from './MegaMenuFooterRow';
-import { KNOWLEDGEBASE_NAV_ID } from './utils';
+import { KNOWLEDGEBASE_NAV_ID, enrichWithInteractionTracking } from './utils';
 
 const DOCS_AND_SUPPORT_IDS = ['documentation', 'support'];
 
@@ -26,7 +26,15 @@ export function MegaMenuLearnMenu() {
   const docsAndSupport = DOCS_AND_SUPPORT_IDS.flatMap((id) => helpItems.filter((item) => item.id === id));
   const otherItems = helpItems.filter((item) => !DOCS_AND_SUPPORT_IDS.includes(item.id ?? ''));
   const hasLearningApps = Boolean(pathfinderId) || hasKnowledgeBase;
-  const appUrl = (appId: string, path = '') => locationUtil.assureBaseUrl(`/a/${appId}${path}`);
+  const appItem = (id: string, text: string, icon: IconName, appId: string, path = '') => (
+    <NavMenuItem
+      key={id}
+      item={enrichWithInteractionTracking(
+        { id, text, icon, url: locationUtil.assureBaseUrl(`/a/${appId}${path}`) },
+        false
+      )}
+    />
+  );
 
   if (!hasLearningApps && helpItems.length === 0) {
     return null;
@@ -37,27 +45,29 @@ export function MegaMenuLearnMenu() {
       <>
         {pathfinderId && (
           <>
-            <MenuItem
-              url={appUrl(pathfinderId)}
-              label={t('navigation.megamenu.interactive-learning', 'Interactive Learning')}
-              icon="book-open"
-            />
-            {pathfinderId === PATHFINDER_APP_ID && (
-              <MenuItem
-                url={appUrl(pathfinderId, '/browse?view=all')}
-                label={t('navigation.megamenu.my-learning', 'My Learning')}
-                icon="graduation-cap"
-              />
+            {appItem(
+              'interactive-learning',
+              t('navigation.megamenu.interactive-learning', 'Interactive Learning'),
+              'book-open',
+              pathfinderId
             )}
+            {pathfinderId === PATHFINDER_APP_ID &&
+              appItem(
+                'my-learning',
+                t('navigation.megamenu.my-learning', 'My Learning'),
+                'graduation-cap',
+                pathfinderId,
+                '/browse?view=all'
+              )}
           </>
         )}
-        {hasKnowledgeBase && (
-          <MenuItem
-            url={appUrl(KNOWLEDGEBASE_APP_ID)}
-            label={t('navigation.megamenu.knowledge-base', 'Knowledge Base')}
-            icon="document-info"
-          />
-        )}
+        {hasKnowledgeBase &&
+          appItem(
+            'knowledge-base',
+            t('navigation.megamenu.knowledge-base', 'Knowledge Base'),
+            'document-info',
+            KNOWLEDGEBASE_APP_ID
+          )}
         {hasLearningApps && docsAndSupport.length > 0 && <Menu.Divider />}
         {docsAndSupport.map((item) => (
           <NavMenuItem item={item} key={item.id} />

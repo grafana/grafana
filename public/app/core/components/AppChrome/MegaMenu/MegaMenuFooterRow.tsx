@@ -44,11 +44,12 @@ export function MegaMenuFooterLink({
   label,
   icon,
   href,
-}: Pick<MegaMenuFooterRowProps, 'label' | 'icon'> & { href: string }) {
+  onClick,
+}: Pick<MegaMenuFooterRowProps, 'label' | 'icon'> & { href: string; onClick?: () => void }) {
   const styles = useStyles2(getStyles);
 
   return (
-    <Link className={styles.row} href={href}>
+    <Link className={styles.row} href={href} onClick={onClick}>
       <RowContent label={label} icon={icon} />
     </Link>
   );
