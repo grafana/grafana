@@ -5,21 +5,28 @@ import { useMedia } from 'react-use';
 
 import { type GrafanaTheme2, type NavModelItem } from '@grafana/data';
 import { Trans, t } from '@grafana/i18n';
+import { useFlagGrafanaPluginCatalogDocs } from '@grafana/runtime/internal';
 import { Alert, Box, Stack, TabContent, TextLink, useStyles2 } from '@grafana/ui';
 import { Page } from 'app/core/components/Page/Page';
 import { AppNotificationSeverity } from 'app/types/appNotifications';
 
+import { docsTabAvailable } from '../analytics/main';
 import { Loader } from '../components/Loader';
 import { PluginDetailsBody } from '../components/PluginDetailsBody';
 import { PluginDetailsDisabledError } from '../components/PluginDetailsDisabledError';
 import { PluginDetailsPanel } from '../components/PluginDetailsPanel';
 import { PluginDetailsSignature } from '../components/PluginDetailsSignature';
+import { useDocsVersion } from '../hooks/useDocsVersion';
 import { usePluginDetailsTabs } from '../hooks/usePluginDetailsTabs';
 import { usePluginPageExtensions } from '../hooks/usePluginPageExtensions';
 import { useGetSingle, useFetchStatus, useFetchDetailsStatus, useGetPluginInsights } from '../state/hooks';
+import { PluginTabIds } from '../types';
 
 import { PluginDetailsCanvasExternalizationNotice } from './PluginDetailsCanvasExternalizationNotice';
 import { PluginDetailsDeprecatedWarning } from './PluginDetailsDeprecatedWarning';
+import { PluginDocsProvider } from './PluginDocs/PluginDocsContext';
+import { PluginDocsNavBox } from './PluginDocs/PluginDocsNav';
+import { getDocsEventBase, takePendingDocsSource } from './PluginDocs/tracking';
 
 export type Props = {
   // The ID of the plugin
@@ -52,8 +59,39 @@ export function PluginDetailsPage({
   useGetPluginInsights(pluginId, plugin?.isInstalled ? plugin?.installedVersion : plugin?.latestVersion);
 
   const isNarrowScreen = useMedia('(max-width: 600px)');
-  const { navModel, activePageId } = usePluginDetailsTabs(plugin, queryParams.get('page'), isNarrowScreen);
-  const { actions, info, subtitle } = usePluginPageExtensions(plugin);
+  const {
+    navModel,
+    activePageId,
+    loading: isLoadingTabs,
+  } = usePluginDetailsTabs(plugin, queryParams.get('page'), isNarrowScreen);
+  const { actions, info, subtitle } = usePluginPageExtensions(plugin, activePageId);
+  const isCatalogDocsEnabled = useFlagGrafanaPluginCatalogDocs();
+  const docsVersion = useDocsVersion(plugin);
+  const docsTabItem = navModel.children?.find((tab) => tab.id === PluginTabIds.DOCUMENTATION);
+  const docsTabReportedFor = React.useRef<string | undefined>(undefined);
+
+  React.useEffect(() => {
+    docsTabReportedFor.current = undefined;
+  }, [pluginId]);
+
+  React.useEffect(() => {
+    if (!plugin || !docsVersion || !docsTabItem || isLoadingTabs || docsTabReportedFor.current === plugin.id) {
+      return;
+    }
+    docsTabReportedFor.current = plugin.id;
+    docsTabAvailable({
+      ...getDocsEventBase(plugin, docsVersion.version),
+      active_tab: activePageId,
+      kind: docsVersion.kind === 'newer-only' ? 'newer_only' : 'docs',
+    });
+  }, [plugin, docsVersion, docsTabItem, isLoadingTabs, activePageId]);
+
+  // a click that left the tab before its page rendered must not label a later page view
+  React.useEffect(() => {
+    if (activePageId !== PluginTabIds.DOCUMENTATION) {
+      takePendingDocsSource();
+    }
+  }, [activePageId]);
   const { isLoading: isFetchLoading } = useFetchStatus();
   const { isLoading: isFetchDetailsLoading } = useFetchDetailsStatus();
   const styles = useStyles2(getStyles);
@@ -83,26 +121,55 @@ export function PluginDetailsPage({
     );
   }
 
+  const isDocsPage = activePageId === PluginTabIds.DOCUMENTATION && isCatalogDocsEnabled && Boolean(docsVersion);
+  const docsViewerVersion = isDocsPage && docsVersion?.kind === 'docs' ? docsVersion.version : undefined;
+  const docsTab = docsTabItem?.url
+    ? { url: docsTabItem.url, active: isDocsPage, hasInAppDocs: docsVersion?.kind === 'docs' }
+    : undefined;
+
+  const body = (
+    <Stack gap={4} justifyContent="space-between" direction={{ xs: 'column-reverse', sm: 'row' }}>
+      <Page.Contents>
+        <TabContent className={styles.tabContent}>
+          <PluginDetailsSignature plugin={plugin} className={styles.alert} />
+          <PluginDetailsDisabledError plugin={plugin} className={styles.alert} />
+          <PluginDetailsDeprecatedWarning plugin={plugin} className={styles.alert} />
+          <PluginDetailsCanvasExternalizationNotice plugin={plugin} className={styles.alert} />
+          <PluginDetailsBody
+            queryParams={Object.fromEntries(queryParams)}
+            plugin={plugin}
+            pageId={activePageId}
+            info={info}
+            showDetails={isNarrowScreen}
+            docsTab={docsTab}
+          />
+        </TabContent>
+      </Page.Contents>
+      {!isNarrowScreen &&
+        (docsViewerVersion ? (
+          <div className={styles.docsNav}>
+            <PluginDocsNavBox />
+          </div>
+        ) : (
+          <PluginDetailsPanel pluginExtentionsInfo={info} plugin={plugin} docsTab={docsTab} />
+        ))}
+    </Stack>
+  );
+
   return (
     <Page navId={navId} pageNav={navModel} actions={actions} subTitle={subtitle}>
-      <Stack gap={4} justifyContent="space-between" direction={{ xs: 'column-reverse', sm: 'row' }}>
-        <Page.Contents>
-          <TabContent className={styles.tabContent}>
-            <PluginDetailsSignature plugin={plugin} className={styles.alert} />
-            <PluginDetailsDisabledError plugin={plugin} className={styles.alert} />
-            <PluginDetailsDeprecatedWarning plugin={plugin} className={styles.alert} />
-            <PluginDetailsCanvasExternalizationNotice plugin={plugin} className={styles.alert} />
-            <PluginDetailsBody
-              queryParams={Object.fromEntries(queryParams)}
-              plugin={plugin}
-              pageId={activePageId}
-              info={info}
-              showDetails={isNarrowScreen}
-            />
-          </TabContent>
-        </Page.Contents>
-        {!isNarrowScreen && <PluginDetailsPanel pluginExtentionsInfo={info} plugin={plugin} />}
-      </Stack>
+      {docsViewerVersion ? (
+        <PluginDocsProvider
+          pluginId={plugin.id}
+          version={docsViewerVersion}
+          isInstalled={plugin.isInstalled && Boolean(plugin.installedVersion)}
+          tracking={getDocsEventBase(plugin, docsViewerVersion)}
+        >
+          {body}
+        </PluginDocsProvider>
+      ) : (
+        body
+      )}
     </Page>
   );
 }
@@ -121,6 +188,17 @@ const getStyles = (theme: GrafanaTheme2) => {
     tabContent: css({
       paddingLeft: '5px',
       width: '100%',
+      // lets wide content such as docs tables scroll instead of pushing the details panel off screen
+      minWidth: 0,
+    }),
+    docsNav: css({
+      position: 'sticky',
+      top: theme.spacing(2),
+      alignSelf: 'flex-start',
+      flexShrink: 0,
+      width: '250px',
+      maxHeight: `calc(100vh - ${theme.spacing(16)})`,
+      overflowY: 'auto',
     }),
   };
 };
