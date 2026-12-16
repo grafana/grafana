@@ -40,7 +40,7 @@ export function RedirectOldListPage() {
   );
 }
 
-/** UIDs map to themselves for hand-edited URLs; a name wins over an equal UID. `undefined` when loading fails. */
+/** `undefined` when loading fails. */
 async function getDataSourceUidsByName(): Promise<Map<string, string> | undefined> {
   try {
     // The old list resolved names against every data source type.
@@ -49,10 +49,7 @@ async function getDataSourceUidsByName(): Promise<Map<string, string> | undefine
       DATA_SOURCE_TIMEOUT_MS,
       () => new Error('Timed out loading data sources for the /alerting/list redirect')
     );
-    return new Map([
-      ...dataSources.map(({ uid }): [string, string] => [uid, uid]),
-      ...dataSources.map(({ name, uid }): [string, string] => [name, uid]),
-    ]);
+    return new Map(dataSources.map(({ name, uid }) => [name, uid]));
   } catch (error) {
     getLogger('features.alerting').logWarning('Failed to load data sources for /alerting/list redirect', {
       error: String(error),

@@ -32,6 +32,10 @@ describe('applyLegacyParams', () => {
     );
   });
 
+  it('reads alertState=alerting, from older links, as firing', () => {
+    expect(apply({}, 'alertState=alerting')).toEqual(getFilter({ ruleState: PromAlertingRuleState.Firing }));
+  });
+
   it('ignores values the old list does not know', () => {
     expect(apply({}, 'alertState=bogus&ruleType=bogus')).toEqual(getFilter({}));
   });

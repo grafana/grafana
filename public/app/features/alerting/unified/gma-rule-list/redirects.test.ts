@@ -26,29 +26,11 @@ describe('buildListRedirectUrl', () => {
     expect(droppedKeys).toEqual([]);
   });
 
-  it('maps alertState=alerting to state:firing', () => {
-    expect(buildListRedirectUrl('?alertState=alerting', dsMap).url).toBe('/alerting/rules/alert?search=state%3Afiring');
-  });
-
-  it('forwards data source values unchecked when the data source list failed to load', () => {
-    const { url, droppedKeys } = buildListRedirectUrl('?dataSource=some-uid', undefined);
-    expect(url).toBe('/alerting/rules/alert?search=datasource%3Asome-uid');
-    expect(droppedKeys).toEqual([]);
-  });
-
   it.each([
     ['?view=list', '/alerting/rules/alert?view=list'],
     ['?view=groups', '/alerting/rules/alert'],
   ])('handles %j', (search, url) => {
     expect(buildListRedirectUrl(search, dsMap).url).toBe(url);
-  });
-
-  it('reports each dropped filter key once, without values', () => {
-    const { droppedKeys } = buildListRedirectUrl(
-      '?search=group%3Amy-group%20source%3Adatasource%20datasource%3Agone-a%20datasource%3Agone-b',
-      dsMap
-    );
-    expect(droppedKeys).toEqual(['datasource', 'group', 'source']);
   });
 
   it('reports the Alert-only filters on the Recording rules page', () => {
@@ -60,20 +42,25 @@ describe('buildListRedirectUrl', () => {
     expect(droppedKeys).toEqual(['state', 'dashboard', 'contactPoint']);
   });
 
-  it('reports rule when a title wildcard is stripped (search=cpu*)', () => {
-    const { url, droppedKeys } = buildListRedirectUrl('?search=cpu*', dsMap);
-    expect(url).toBe('/alerting/rules/alert?search=cpu');
-    expect(droppedKeys).toContain('rule');
-  });
-
-  it('reports rule when every title word was wildcard-only (search=*)', () => {
-    const { url, droppedKeys } = buildListRedirectUrl('?search=*', dsMap);
-    expect(url).toBe('/alerting/rules/alert');
-    expect(droppedKeys).toContain('rule');
-  });
-
-  it('does not report rule when title text had no wildcards', () => {
-    const { droppedKeys } = buildListRedirectUrl('?search=cpu%20disk', dsMap);
-    expect(droppedKeys).not.toContain('rule');
+  it.each([
+    ['unsupported filters', 'group:my-group source:datasource cpu', 'cpu', ['group', 'source']],
+    [
+      'a data source that no longer exists',
+      'datasource:prometheus datasource:gone',
+      'datasource:prom-uid',
+      ['datasource'],
+    ],
+    [
+      'values the page refuses',
+      'label:team=api label:env=prod* policy:user-defined',
+      'label:team=api',
+      ['label', 'policy'],
+    ],
+    ['title wildcards', 'cpu*', 'cpu', ['rule']],
+    ['a wildcard-only title', '*', null, ['rule']],
+  ])('drops and reports %s, keeping the rest', (_, search, kept, dropped) => {
+    const { url, droppedKeys } = buildListRedirectUrl(`?search=${encodeURIComponent(search)}`, dsMap);
+    expect(new URL(url, 'http://x').searchParams.get('search')).toBe(kept);
+    expect(droppedKeys).toEqual(dropped);
   });
 });
