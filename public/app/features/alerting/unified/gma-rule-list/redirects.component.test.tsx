@@ -70,15 +70,24 @@ describe('RedirectOldListPage', () => {
     expect(currentLocation()).toBe('/alerting/rules/alert');
   });
 
-  it('keeps the data source value unchecked when the data source list fails to load', async () => {
+  it('drops and reports the data source filter when the data source list fails to load', async () => {
     dsListPromise = Promise.reject(new Error('backend down'));
     // Rejected before the component attaches its handler.
     dsListPromise.catch(() => {});
+    const publish = jest.spyOn(appEvents, 'publish').mockImplementation(() => {});
+    try {
+      renderAt('/alerting/list?dataSource=Prometheus&search=cpu');
 
-    renderAt('/alerting/list?dataSource=prometheus');
-
-    await waitForNavigation();
-    expect(currentLocation()).toBe('/alerting/rules/alert?search=datasource%3Aprometheus');
+      await waitForNavigation();
+      expect(currentLocation()).toBe('/alerting/rules/alert?search=cpu');
+      expect(publish).toHaveBeenCalledWith(
+        expect.objectContaining({
+          payload: ['The following filters are no longer supported and were removed: datasource'],
+        })
+      );
+    } finally {
+      publish.mockRestore();
+    }
   });
 
   it('shows one warning that names the dropped filters, also under StrictMode', async () => {

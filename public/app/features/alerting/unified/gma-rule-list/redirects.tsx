@@ -27,7 +27,7 @@ export function RedirectOldListPage() {
   const { search, hash } = useLocation();
   const { loading, value: dataSourceUids } = useAsync(getDataSourceUidsByName, []);
 
-  if (loading) {
+  if (loading || !dataSourceUids) {
     return <LoadingPlaceholder text={t('alerting.gma-rule-list.redirect.loading', 'Redirecting…')} />;
   }
 
@@ -40,8 +40,8 @@ export function RedirectOldListPage() {
   );
 }
 
-/** `undefined` when loading fails. */
-async function getDataSourceUidsByName(): Promise<Map<string, string> | undefined> {
+/** Empty when loading fails, so every data source filter is dropped and reported. */
+async function getDataSourceUidsByName(): Promise<Map<string, string>> {
   try {
     // The old list resolved names against every data source type.
     const dataSources = await withTimeout(
@@ -54,7 +54,7 @@ async function getDataSourceUidsByName(): Promise<Map<string, string> | undefine
     getLogger('features.alerting').logWarning('Failed to load data sources for /alerting/list redirect', {
       error: String(error),
     });
-    return undefined;
+    return new Map();
   }
 }
 
@@ -81,18 +81,14 @@ function DroppedFiltersToast({ droppedKeys }: { droppedKeys: string[] }) {
   return null;
 }
 
-/** Without `dataSourceUids`, data source values go through unchecked. */
 export function buildListRedirectUrl(
   locationSearch: string,
-  dataSourceUids: ReadonlyMap<string, string> | undefined
+  dataSourceUids: ReadonlyMap<string, string>
 ): { url: string; droppedKeys: string[] } {
   const params = new URLSearchParams(locationSearch);
   const filter = applyLegacyParams(getSearchFilterFromQuery(params.get('search') ?? ''), params);
 
-  const { kind, query, droppedKeys } = convertLegacyFilter(
-    filter,
-    dataSourceUids ?? new Map(filter.dataSourceNames.map((ref) => [ref, ref]))
-  );
+  const { kind, query, droppedKeys } = convertLegacyFilter(filter, dataSourceUids);
 
   const outParams = new URLSearchParams();
   if (query) {
