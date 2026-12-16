@@ -69,9 +69,17 @@ export const TeamPreferences = ({ team }: Props) => {
     sunday: t('teams.team-preferences.week-start-sunday', 'Sunday'),
     monday: t('teams.team-preferences.week-start-monday', 'Monday'),
   };
+  // A second save waits for the first and the preferences it stored.
+  const saving = update.isLoading || preferences.isFetching;
   const save = (field: 'theme' | 'homeDashboardUID' | 'timezone' | 'weekStart' | 'language') =>
     canWrite
-      ? (value: string) => run(updatePreferences({ name, patch: { spec: { [field]: value } } }).unwrap())
+      ? (value: string) =>
+          // A row closes once the preferences are read again, so that it shows what the server stored.
+          run(
+            updatePreferences({ name, patch: { spec: { [field]: value } } })
+              .unwrap()
+              .then(() => preferences.refetch().unwrap())
+          )
       : undefined;
   const themeLabel = t('shared-preferences.fields.theme-label', 'Interface theme');
   const homeDashboardLabel = t('shared-preferences.fields.home-dashboard-label', 'Home Dashboard');
@@ -86,7 +94,7 @@ export const TeamPreferences = ({ team }: Props) => {
           value={values.theme ?? ''}
           display={themeOptions.find((option) => option.value === (values.theme ?? ''))?.label ?? values.theme}
           onSave={save('theme')}
-          busy={update.isLoading}
+          busy={saving}
           renderEditor={({ value, onChange, disabled }) => (
             <Combobox
               aria-label={themeLabel}
@@ -104,7 +112,7 @@ export const TeamPreferences = ({ team }: Props) => {
           // The UID stands in while the title loads, or when it cannot be found.
           display={values.homeDashboardUID ? (homeDashboard ?? values.homeDashboardUID) : defaultLabel}
           onSave={save('homeDashboardUID')}
-          busy={update.isLoading}
+          busy={saving}
           renderEditor={({ value, onChange, disabled }) => (
             <DashboardPicker
               aria-label={homeDashboardLabel}
@@ -125,7 +133,7 @@ export const TeamPreferences = ({ team }: Props) => {
           value={values.timezone ?? ''}
           display={values.timezone ? (getTimeZoneInfo(values.timezone, now)?.name ?? values.timezone) : defaultLabel}
           onSave={save('timezone')}
-          busy={update.isLoading}
+          busy={saving}
           renderEditor={({ value, onChange, disabled }) => (
             <TimeZonePicker
               includeInternal={true}
@@ -141,7 +149,7 @@ export const TeamPreferences = ({ team }: Props) => {
           value={values.weekStart ?? ''}
           display={values.weekStart && isWeekStart(values.weekStart) ? weekStartLabels[values.weekStart] : defaultLabel}
           onSave={save('weekStart')}
-          busy={update.isLoading}
+          busy={saving}
           renderEditor={({ value, onChange, disabled }) => (
             <WeekStartPicker
               value={isWeekStart(value) ? value : undefined}
@@ -156,7 +164,7 @@ export const TeamPreferences = ({ team }: Props) => {
           value={values.language ?? ''}
           display={languageOptions.find((option) => option.value === (values.language ?? ''))?.label ?? values.language}
           onSave={save('language')}
-          busy={update.isLoading}
+          busy={saving}
           renderEditor={({ value, onChange, disabled }) => (
             <Combobox
               aria-label={languageLabel}

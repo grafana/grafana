@@ -85,6 +85,46 @@ describe('TeamPreferences', () => {
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument());
   });
 
+  it('keeps the row open until the saved preference has been read again', async () => {
+    setWriteAccess(true);
+    let stored = 'dark';
+    let releaseRead = () => {};
+    let holdRead = false;
+    server.use(
+      http.get(PREFS_URL, async () => {
+        if (holdRead) {
+          await new Promise<void>((resolve) => {
+            releaseRead = resolve;
+          });
+        }
+        return HttpResponse.json({
+          metadata: {},
+          items: [{ metadata: { name: `team-${team.uid}` }, spec: { theme: stored } }],
+        });
+      }),
+      http.patch(`${PREFS_URL}/:name`, ({ params }) => {
+        stored = 'light';
+        holdRead = true;
+        return HttpResponse.json({ metadata: { name: params.name }, spec: { theme: stored } });
+      })
+    );
+    const { user } = render(<TeamPreferences team={team} />);
+
+    await user.click(await screen.findByRole('button', { name: 'Edit Interface theme' }));
+    await user.click(screen.getByRole('combobox', { name: 'Interface theme' }));
+    await user.click(await screen.findByRole('option', { name: 'Light' }));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    // The patch has succeeded, but the preferences are still being read again.
+    await waitFor(() => expect(holdRead).toBe(true));
+    expect(screen.getByRole('button', { name: 'Save' })).toBeInTheDocument();
+
+    releaseRead();
+
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument());
+    expect(within(screen.getByRole('row', { name: /^Interface theme/ })).getByText('Light')).toBeInTheDocument();
+  });
+
   it('explains when the preferences cannot be viewed', async () => {
     setWriteAccess(false);
     server.use(http.get(PREFS_URL, () => HttpResponse.json({ message: 'forbidden' }, { status: 403 })));
