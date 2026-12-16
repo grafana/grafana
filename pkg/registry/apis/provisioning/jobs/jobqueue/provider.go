@@ -45,6 +45,8 @@ type Config struct {
 	SyncResourceTimeout time.Duration
 	// AllowImageRendering embeds dashboard screenshots in pull request comments.
 	AllowImageRendering bool
+	// FolderCountsEnabled lets migrate keep the UIDs of folders whose whole subtree is migrated.
+	FolderCountsEnabled bool
 }
 
 // Dependencies are the services the job queue is built from. They differ
@@ -171,6 +173,7 @@ func newWorkers(cfg Config, deps Dependencies, metrics jobs.JobMetrics) []jobs.W
 		migrate.NewNamespaceCleaner(deps.Clients),
 		migrateExportWorker,
 		syncWorker,
+		cfg.FolderCountsEnabled,
 	)
 	pullRequestWorker := pullrequest.NewPullRequestWorker(
 		pullrequest.NewEvaluator(deps.ScreenshotRenderer, resources.NewParserFactory(deps.Clients), deps.PullRequestURLs, deps.Registry),

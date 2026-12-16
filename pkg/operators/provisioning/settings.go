@@ -84,6 +84,7 @@ func (c *ProvisioningRunner) JobQueueConfig() jobqueue.Config {
 		MaxSyncWorkers:       operatorSec.Key("max_sync_workers").MustInt(10),
 		MaxFileSize:          c.Cfg.ProvisioningMaxFileSize,
 		SyncResourceTimeout:  c.Cfg.ProvisioningSyncResourceTimeout,
+		FolderCountsEnabled:  c.Cfg.ProvisioningFolderCountsEnabled,
 	}
 }
 

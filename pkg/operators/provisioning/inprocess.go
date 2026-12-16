@@ -253,6 +253,7 @@ func serverJobQueueConfig(cfg *setting.Cfg) jobqueue.Config {
 		MaxFileSize:          cfg.ProvisioningMaxFileSize,
 		SyncResourceTimeout:  cfg.ProvisioningSyncResourceTimeout,
 		AllowImageRendering:  cfg.ProvisioningAllowImageRendering,
+		FolderCountsEnabled:  cfg.ProvisioningFolderCountsEnabled,
 	}
 }
 

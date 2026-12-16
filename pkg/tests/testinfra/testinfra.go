@@ -971,6 +971,12 @@ func createGrafDir(t *testing.T, tmpDir string, opts GrafanaOpts) (string, strin
 		_, err = provisioningSect.NewKey("max_file_size", fmt.Sprintf("%d", *opts.ProvisioningMaxFileSize))
 		require.NoError(t, err)
 	}
+	if opts.ProvisioningFolderCountsEnabled {
+		provisioningSect, err := getOrCreateSection("provisioning")
+		require.NoError(t, err)
+		_, err = provisioningSect.NewKey("folder_counts_enabled", "true")
+		require.NoError(t, err)
+	}
 	if opts.ProvisioningControllerResyncInterval > 0 {
 		provisioningSect, err := getOrCreateSection("provisioning")
 		require.NoError(t, err)
@@ -1235,6 +1241,7 @@ type GrafanaOpts struct {
 	ProvisioningMaxRepositories           int64
 	ProvisioningMaxIncrementalChanges     *int
 	ProvisioningMaxFileSize               *int64
+	ProvisioningFolderCountsEnabled       bool
 	ProvisioningWebhookRateLimitRPS       int
 	ProvisioningWebhookTrustedIPHeader    string
 	// ProvisioningControllerResyncInterval overrides [provisioning]

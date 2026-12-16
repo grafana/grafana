@@ -69,7 +69,7 @@ func runExportTest(t *testing.T, mockItems []unstructured.Unstructured, setupPro
 		Branch: "feature/branch",
 	}
 
-	err := ExportResources(t.Context(), options, resourceClients, repoResources, mockProgress, false)
+	err := ExportResources(t.Context(), options, resourceClients, repoResources, mockProgress, false, nil)
 
 	mockProgress.AssertExpectations(t)
 	repoResources.AssertExpectations(t)
@@ -670,7 +670,7 @@ func TestExportResources_GenerateNewUIDs(t *testing.T) {
 		Branch: "feature/branch",
 	}
 
-	err := ExportResources(t.Context(), options, resourceClients, repoResources, mockProgress, true)
+	err := ExportResources(t.Context(), options, resourceClients, repoResources, mockProgress, true, nil)
 	require.NoError(t, err)
 
 	mockProgress.AssertExpectations(t)
@@ -709,7 +709,7 @@ func TestExportResources_GenerateNewUIDs_UniquePerResource(t *testing.T) {
 		Branch: "feature/branch",
 	}
 
-	err := ExportResources(t.Context(), options, resourceClients, repoResources, mockProgress, true)
+	err := ExportResources(t.Context(), options, resourceClients, repoResources, mockProgress, true, nil)
 	require.NoError(t, err)
 
 	require.Len(t, generatedNames, 2, "should have written 2 resources")
