@@ -78,7 +78,13 @@ export const TeamPreferences = ({ team }: Props) => {
           run(
             updatePreferences({ name, patch: { spec: { [field]: value } } })
               .unwrap()
-              .then(() => preferences.refetch().unwrap())
+              // The save already succeeded, so a failed read leaves the row to show the cached value.
+              .then(() =>
+                preferences
+                  .refetch()
+                  .unwrap()
+                  .catch(() => undefined)
+              )
           )
       : undefined;
   const themeLabel = t('shared-preferences.fields.theme-label', 'Interface theme');

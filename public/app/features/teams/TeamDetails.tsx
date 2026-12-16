@@ -41,7 +41,13 @@ export function TeamDetails({ team }: Props) {
               updateTeamCommand: { name: team.name, email: team.email ?? '', [field]: value.trim() },
             })
               .unwrap()
-              .then(() => stored.refetch().unwrap())
+              // The save already succeeded, so a failed read leaves the row to show the cached value.
+              .then(() =>
+                stored
+                  .refetch()
+                  .unwrap()
+                  .catch(() => undefined)
+              )
           )
       : undefined;
 
