@@ -805,8 +805,10 @@ func (f *fakeFolderStorage) Update(ctx context.Context, name string, objInfo res
 	}
 	if f.replayUpdate[name] {
 		delete(f.replayUpdate, name)
-		f.existing[name] = obj.(*foldersv1.Folder)
-		if obj, err = objInfo.UpdatedObject(ctx, f.existing[name]); err != nil {
+		stored := obj.(*foldersv1.Folder).DeepCopy()
+		stored.ResourceVersion += "-stored" // the store bumps it, as a real write does
+		f.existing[name] = stored
+		if obj, err = objInfo.UpdatedObject(ctx, stored); err != nil {
 			return nil, false, err
 		}
 	}
@@ -1111,6 +1113,8 @@ func TestCascadeDelete_StampChecksPreparedIdentity(t *testing.T) {
 					recorded = append(recorded, string(f.UID))
 					if f.Name == target {
 						store.beforeUpdate = func(ctx context.Context, info rest.UpdatedObjectInfo) error {
+							// Only the stamp is interleaved; the undo that may follow is not.
+							store.beforeUpdate = nil
 							if retry {
 								_, err := info.UpdatedObject(ctx, original)
 								require.NoError(t, err, "first update attempt sees the recorded identity")
@@ -1738,6 +1742,23 @@ func TestCascadeDelete_OneSyncWalkHoldsAFolderAtATime(t *testing.T) {
 		_, _, err := s.Delete(ctxWithNamespace(), "root", nil, forceDelete())
 		require.NoError(t, err, "the walk's own label is not another walk's")
 		require.Equal(t, []string{"root"}, store.deleted)
+	})
+
+	t.Run("a replayed stamp that fails its precondition is still undone", func(t *testing.T) {
+		// The replay sees the version the stored stamp bumped, so a delete pinned to the old one fails;
+		// the stamp it stored must not stay.
+		setKubernetesFolderCascadeDeleteToggle(t, true)
+		root := newFolder("root")
+		root.ResourceVersion = "1"
+		store := &fakeFolderStorage{existing: map[string]*foldersv1.Folder{"root": root}}
+		store.replayUpdate = map[string]bool{"root": true}
+		s, _ := newDashboardCascade(store, &fakeCascadeSearcher{})
+		options := forceDelete()
+		options.Preconditions = &metav1.Preconditions{ResourceVersion: ptr.To("1")}
+
+		_, _, err := s.Delete(ctxWithNamespace(), "root", nil, options)
+		require.Error(t, err)
+		require.NotContains(t, store.existing["root"].Labels, utils.LabelKeyFolderTerminating)
 	})
 
 	t.Run("a stamp that failed before writing is not undone", func(t *testing.T) {

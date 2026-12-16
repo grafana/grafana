@@ -1028,11 +1028,11 @@ func (s *cascadeDeleteStorage) checkFolderDeleteAccess(ctx context.Context, user
 func (s *cascadeDeleteStorage) markTerminating(ctx context.Context, walked *foldersv1.Folder, checkParent bool, parentUID string, options *metav1.DeleteOptions) (string, error) {
 	name := walked.Name
 	token := string(uuid.NewUUID())
-	// wrote records that the last attempt handed the store a stamped folder, which it may have stored
-	// even if the call fails.
+	// wrote records that an attempt handed the store a stamped folder, which it may have stored even if
+	// the call fails. It stays set: a later attempt can fail after an earlier one was stored, for example
+	// on a precondition the stored stamp itself changed. The token makes an unneeded undo a no-op.
 	wrote := false
 	objInfo := rest.DefaultUpdatedObjectInfo(nil, func(_ context.Context, newObj, oldObj runtime.Object) (runtime.Object, error) {
-		wrote = false
 		// Updates may retry against a replacement; check the current stored object
 		// on every attempt before stamping or allowing any cascade work.
 		if err := checkDeletePreconditions(oldObj, options); err != nil {
