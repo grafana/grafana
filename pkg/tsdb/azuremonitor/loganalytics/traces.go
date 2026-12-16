@@ -8,13 +8,12 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/grafana/grafana/pkg/tsdb/azuremonitor/featureflags"
+	"github.com/grafana/grafana-plugin-sdk-go/backend"
+	"github.com/grafana/grafana-plugin-sdk-go/backend/log"
 	"github.com/grafana/grafana/pkg/tsdb/azuremonitor/kinds/dataquery"
 	"github.com/grafana/grafana/pkg/tsdb/azuremonitor/macros"
 	"github.com/grafana/grafana/pkg/tsdb/azuremonitor/types"
 	"github.com/grafana/grafana/pkg/tsdb/azuremonitor/utils"
-	"github.com/grafana/grafana-plugin-sdk-go/backend"
-	"github.com/grafana/grafana-plugin-sdk-go/backend/log"
 )
 
 type TraceQueries struct {
@@ -208,7 +207,7 @@ func buildAppInsightsQuery(ctx context.Context, query backend.DataQuery, dsInfo 
 	resources := azureTracesTarget.Resources
 	var discoveredResources []string
 	if query.QueryType == string(dataquery.AzureQueryTypeTraceExemplar) {
-		if dsInfo.Settings.SubscriptionId == "" && featureflags.IsEnabled(ctx, featureflags.ExemplarSubscriptionDiscovery, false) {
+		if dsInfo.Settings.SubscriptionId == "" && isExemplarSubscriptionDiscoveryEnabled(ctx) {
 			operationID := ""
 			if azureTracesTarget.OperationId != nil {
 				operationID = *azureTracesTarget.OperationId

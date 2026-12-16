@@ -9,7 +9,18 @@ import (
 	"github.com/grafana/grafana-plugin-sdk-go/backend/log"
 
 	"github.com/grafana/grafana/pkg/tsdb/azuremonitor/types"
+	"github.com/open-feature/go-sdk/openfeature"
 )
+
+// Same flag name the standalone plugin uses. It is not registered in pkg/services/featuremgmt because
+// that registry requires lowerCamelCase segments, so the flag is evaluated purely through OpenFeature.
+const exemplarSubscriptionDiscoveryFlag = "grafana-azure-monitor-datasource.exemplar-subscription-discovery"
+
+// Defaults to off when the flag cannot be evaluated, in which case exemplar queries use the
+// default subscription.
+func isExemplarSubscriptionDiscoveryEnabled(ctx context.Context) bool {
+	return openfeature.NewDefaultClient().Boolean(ctx, exemplarSubscriptionDiscoveryFlag, false, openfeature.TransactionContext(ctx))
+}
 
 // discoverTraceSubscription returns the subscription that holds operationID in an Application Insights
 // component, and the resources that subscription's correlation listed. It asks subscription-scope

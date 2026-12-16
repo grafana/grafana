@@ -16,13 +16,13 @@ import (
 	"github.com/google/go-cmp/cmp"
 	"github.com/stretchr/testify/require"
 
-	"github.com/grafana/grafana/pkg/tsdb/azuremonitor/featureflags"
-	"github.com/grafana/grafana/pkg/tsdb/azuremonitor/kinds/dataquery"
-	"github.com/grafana/grafana/pkg/tsdb/azuremonitor/types"
 	"github.com/grafana/grafana-plugin-sdk-go/backend"
 	"github.com/grafana/grafana-plugin-sdk-go/backend/httpclient"
 	"github.com/grafana/grafana-plugin-sdk-go/backend/log"
-	"github.com/grafana/grafana-plugin-sdk-go/config"
+	"github.com/grafana/grafana/pkg/tsdb/azuremonitor/kinds/dataquery"
+	"github.com/grafana/grafana/pkg/tsdb/azuremonitor/types"
+	"github.com/open-feature/go-sdk/openfeature"
+	"github.com/open-feature/go-sdk/openfeature/memprovider"
 )
 
 func TestBuildAppInsightsQuery(t *testing.T) {
@@ -1435,28 +1435,24 @@ func TestBuildAppInsightsQuery_ExemplarFlagOff(t *testing.T) {
 	}
 }
 
-// stubExemplarDiscoveryFlag serves the exemplar discovery flag from an OFREP endpoint, as a Grafana
-// host does, and returns a context whose Grafana configuration advertises that endpoint. Each test
-// gets its own namespace, which is part of the flag cache key, so cached results are not shared.
+// openfeatureTestMutex serializes tests around the process-global provider swap.
+var openfeatureTestMutex sync.Mutex
+
+// stubExemplarDiscoveryFlag registers an in-memory OpenFeature provider with the exemplar
+// subscription discovery flag set for the duration of the test and returns the context to query with.
 func stubExemplarDiscoveryFlag(t *testing.T, enabled bool) context.Context {
 	t.Helper()
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		if !strings.HasSuffix(r.URL.Path, "/"+featureflags.ExemplarSubscriptionDiscovery) {
-			w.WriteHeader(http.StatusNotFound)
-			_ = json.NewEncoder(w).Encode(map[string]any{"key": featureflags.ExemplarSubscriptionDiscovery, "errorCode": "FLAG_NOT_FOUND"})
-			return
-		}
-		_ = json.NewEncoder(w).Encode(map[string]any{"key": featureflags.ExemplarSubscriptionDiscovery, "value": enabled, "reason": "STATIC", "variant": "default"})
-	}))
-	t.Cleanup(srv.Close)
-
-	cfg := config.NewGrafanaCfg(map[string]string{
-		config.OpenFeatureProviderURL:  srv.URL,
-		config.OpenFeatureProviderType: "ofrep",
+	openfeatureTestMutex.Lock()
+	provider := memprovider.NewInMemoryProvider(map[string]memprovider.InMemoryFlag{
+		exemplarSubscriptionDiscoveryFlag: {Key: exemplarSubscriptionDiscoveryFlag, DefaultVariant: "default", Variants: map[string]any{"default": enabled}},
 	})
-	ctx := config.WithGrafanaConfig(context.Background(), cfg)
-	return backend.WithPluginContext(ctx, backend.PluginContext{Namespace: t.Name()})
+	require.NoError(t, openfeature.SetProviderAndWait(provider))
+	t.Cleanup(func() {
+		// Not require.NoError: a FailNow here would skip the unlock and deadlock the package.
+		_ = openfeature.SetProviderAndWait(openfeature.NoopProvider{})
+		openfeatureTestMutex.Unlock()
+	})
+	return context.Background()
 }
 
 // With the flag on, a data source that has a default subscription keeps the default-subscription
