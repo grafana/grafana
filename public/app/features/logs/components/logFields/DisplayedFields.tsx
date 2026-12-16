@@ -111,7 +111,10 @@ function getStyles(theme: GrafanaTheme2) {
       display: 'flex',
       gap: theme.spacing(1),
       marginBottom: theme.spacing(0.5),
+      // Content-sized, capped at the sidebar width so a long name gets an ellipsis
+      maxWidth: '100%',
       padding: theme.spacing(0.25, 1),
+      width: 'fit-content',
     }),
     rowDragging: css({
       background: theme.colors.background.secondary,
