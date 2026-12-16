@@ -513,7 +513,7 @@ func TestTrashListServicePermissionErrors(t *testing.T) {
 					if path == "store" {
 						require.Nil(t, resp)
 						respErr := rpcErrorResult(t, err)
-						require.Equal(t, int32(http.StatusInternalServerError), respErr.GetCode())
+						require.Equal(t, int32(http.StatusForbidden), respErr.GetCode())
 						require.Contains(t, respErr.GetMessage(), "dashboard.grafana.app/dashboards:set_permissions")
 					} else {
 						require.ErrorIs(t, err, ErrServiceCannotDelegate)

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"net/http"
 	"strconv"
 	"strings"
 	"time"
@@ -15,6 +16,7 @@ import (
 	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/trace"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	"github.com/grafana/authlib/authz"
 	claims "github.com/grafana/authlib/types"
@@ -113,7 +115,28 @@ func missingServicePermissionError(serviceCall bool, group, resource, subresourc
 	if subresource != "" {
 		resource += "/" + subresource
 	}
-	return fmt.Errorf("%w: %s/%s:%s", missing, group, resource, verb)
+	return &servicePermissionError{missing: missing, permission: fmt.Sprintf("%s/%s:%s", group, resource, verb)}
+}
+
+// servicePermissionError reports a missing service permission. It is an
+// APIStatus error so it maps to Forbidden wherever it is converted, while
+// errors.Is still matches the sentinel it wraps.
+type servicePermissionError struct {
+	missing    error
+	permission string
+}
+
+func (e *servicePermissionError) Error() string { return e.missing.Error() + ": " + e.permission }
+
+func (e *servicePermissionError) Unwrap() error { return e.missing }
+
+func (e *servicePermissionError) Status() metav1.Status {
+	return metav1.Status{
+		Status:  metav1.StatusFailure,
+		Code:    http.StatusForbidden,
+		Reason:  metav1.StatusReasonForbidden,
+		Message: e.Error(),
+	}
 }
 
 func recordServicePermissionFailure(counter *prometheus.CounterVec, group, resource, verb string, serviceCall, exempt bool) {
