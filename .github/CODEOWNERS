@@ -101,7 +101,7 @@
 /apps/alerting/ @grafana/alerting-squad
 /apps/quotas/ @grafana/grafana-search-and-storage
 /apps/live/ @grafana/grafana-app-platform-squad
-/apps/dashboard/ @grafana/grafana-app-platform-squad @grafana/dashboards-squad
+/apps/dashboard/ @grafana/grafana-backend-services-squad @grafana/dashboards-squad
 /apps/folder/ @grafana/grafana-app-platform-squad
 /apps/playlist/ @grafana/grafana-app-platform-squad
 /apps/plugins/ @grafana/grafana-catalog
@@ -181,9 +181,9 @@
 /pkg/services/cleanup/ @grafana/grafana-backend-services-squad
 /pkg/services/contexthandler/ @grafana/grafana-app-platform-squad
 /pkg/services/correlations/ @grafana/dataviz-squad
-/pkg/services/dashboardimport/ @grafana/grafana-app-platform-squad
-/pkg/services/dashboards/ @grafana/grafana-app-platform-squad
-/pkg/services/dashboardversion/ @grafana/grafana-app-platform-squad
+/pkg/services/dashboardimport/ @grafana/grafana-backend-services-squad
+/pkg/services/dashboards/ @grafana/grafana-backend-services-squad
+/pkg/services/dashboardversion/ @grafana/grafana-backend-services-squad
 /pkg/services/encryption/ @grafana/grafana-operator-experience-squad
 /pkg/services/folder/ @grafana/grafana-search-and-storage
 /pkg/services/folderreconcile/ @grafana/grafana-search-and-storage
@@ -1111,6 +1111,7 @@ playwright.storybook.config.ts @grafana/grafana-frontend-platform
 /public/app/features/query/ @grafana/dashboards-squad
 /public/app/features/sandbox/ @grafana/grafana-frontend-platform
 /public/app/features/browse-dashboards/ @grafana/grafana-frontend-navigation
+/public/app/features/browse-resources/ @grafana/grafana-frontend-navigation
 /public/app/features/search/ @grafana/grafana-frontend-navigation
 /public/app/features/serviceaccounts/ @grafana/identity-squad
 /public/app/features/teams/ @grafana/identity-squad
@@ -1329,6 +1330,7 @@ embed.go @grafana/grafana-as-code
 /pkg/registry/apis/query @grafana/grafana-datasources-core-services
 /pkg/registry/apis/secret @grafana/grafana-operator-experience-squad
 /pkg/registry/apis/userstorage @grafana/grafana-app-platform-squad @grafana/grafana-catalog
+/pkg/registry/apis/dashboard/ @grafana/grafana-backend-services-squad
 /pkg/registry/apis/dashboard/search.go @grafana/grafana-search-and-storage
 /pkg/registry/apis/dashboard/search_test.go @grafana/grafana-search-and-storage
 /pkg/registry/apps/advisor @grafana/grafana-catalog
