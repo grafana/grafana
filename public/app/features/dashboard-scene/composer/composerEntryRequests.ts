@@ -152,8 +152,8 @@ export function getPendingComposerEnterTarget(): ComposerTarget | undefined {
 }
 
 /**
- * Calls `listener` when a request starts or ends, or the supported document types change.
- * Returns an unsubscribe. For `useSyncExternalStore`.
+ * Calls `listener` when a request starts or ends, or the supported document types change. Returns an
+ * unsubscribe. For `useSyncExternalStore`.
  */
 export function subscribeToComposerEnterRequests(listener: () => void): () => void {
   changeListeners.add(listener);

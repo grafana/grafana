@@ -232,7 +232,7 @@ export class ComposerSession<Spec = ComposerDashboardSpec> implements ComposerSe
   }
 
   public setTool(tool: ComposerTool | null): void {
-    const allowed = tool === null ? this.toolOptional : this.tools.includes(tool);
+    const allowed = tool === null ? this.toolOptional : TOOLS.includes(tool);
     if (this.ended || !allowed || tool === this.overlayState.tool) {
       return;
     }

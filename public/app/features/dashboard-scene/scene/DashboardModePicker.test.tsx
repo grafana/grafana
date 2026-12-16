@@ -31,7 +31,7 @@ jest.mock('../saving/createDetectChangesWorker', () => ({
 const FLAGS = { dashboardNewLayouts: true, 'grafana.dashboardPreviewMode': true, 'grafana.dashboardComposer': true };
 
 let deactivate = () => {};
-/** Assistant listening for entry requests on dashboards. */
+/** Assistant listening for entry requests, on dashboards only (registered without options). */
 let assistant: jest.Mock;
 let stopAssistant = () => {};
 
@@ -100,7 +100,7 @@ it('renders nothing when dashboard preview mode is off', () => {
   expect(screen.queryByRole('button', { name: /^Dashboard mode:/ })).not.toBeInTheDocument();
 });
 
-it('lists only Viewing and Editing in the mode menu', async () => {
+it('no longer lists Composer in the mode menu', async () => {
   await openPicker();
   expect(screen.getAllByRole('menuitemradio').map((item) => item.textContent)).toEqual([
     'ViewingView and explore the dashboard.',
