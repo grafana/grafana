@@ -17,7 +17,17 @@ import {
   toLokiLabelName,
 } from '../crossSignalConfig';
 
+import { SERVICE_NAME } from './constants/span';
 import { type Trace, type TraceSpan } from './types/trace';
+
+const PLACEHOLDER_SERVICE_NAMES = new Set([
+  'OTLPResourceNoServiceName',
+  'missing-service-name',
+  'empty-service-name',
+  'service-name-wrong-type',
+  'null-process-and-service-name',
+  'unknown',
+]);
 
 export function getTraceToLogsSpanQuery(
   span: TraceSpan,
@@ -51,7 +61,7 @@ export function getTraceToLogsTraceQuery(
     return { query: undefined, tags: '' };
   }
 
-  const allTags = getSpanTags(rootSpan);
+  const allTags = logsDataSourceSettings?.type === 'loki' ? getLokiSpanTags(rootSpan) : getSpanTags(rootSpan);
   return getTraceToLogsQuery(
     allTags,
     logsDataSourceSettings,
@@ -164,7 +174,7 @@ function getServiceNames(allTags: TraceToLogsTag[], processServiceName?: string)
 
 function addServiceNames(names: Set<string>, tags: TraceToLogsTag[], processServiceName?: string) {
   for (const tag of tags) {
-    const name = tag.key === 'service.name' ? getLokiTagValue(tag) : undefined;
+    const name = tag.key === SERVICE_NAME ? getLokiTagValue(tag) : undefined;
     if (name) {
       names.add(name);
     }
@@ -187,22 +197,21 @@ function getLokiTraceTags(rootTags: TraceToLogsTag[], traceSpans: TraceSpan[], t
     const labelName = labelNames.get(tag.key);
     if (labelName !== undefined) {
       const values = valuesByLabel.get(labelName) ?? new Set<string>();
-      const value = getLokiTagValue(tag);
-      valuesByLabel.set(labelName, value ? values.add(value) : values);
+      valuesByLabel.set(labelName, values.add(getLokiTagValue(tag)));
     }
   }
 
+  const rootMatchers = getLokiMatchers(valuesByLabel);
   const serviceNames = new Set<string>();
   const lastSpanWithLabel = new Map<string, number>();
   traceSpans.forEach((span, spanIndex) => {
-    const spanTags = getSpanTags(span);
+    const spanTags = getLokiSpanTags(span);
     addServiceNames(serviceNames, spanTags, span.process.serviceName);
     for (const tag of spanTags) {
       const labelName = labelNames.get(tag.key);
       const values = labelName === undefined ? undefined : valuesByLabel.get(labelName);
-      const value = values ? getLokiTagValue(tag, span.process.serviceName) : undefined;
-      if (labelName !== undefined && values && value) {
-        values.add(value);
+      if (labelName !== undefined && values) {
+        values.add(getLokiTagValue(tag));
         lastSpanWithLabel.set(labelName, spanIndex);
       }
     }
@@ -213,19 +222,29 @@ function getLokiTraceTags(rootTags: TraceToLogsTag[], traceSpans: TraceSpan[], t
     }
   });
 
-  const matchers = Array.from(valuesByLabel, ([labelName, values]) => {
+  const matchers = getLokiMatchers(valuesByLabel);
+  return { matchers: matchers.length > 0 ? matchers : rootMatchers, serviceNames: [...serviceNames] };
+}
+
+function getLokiMatchers(valuesByLabel: Map<string, Set<string>>) {
+  return Array.from(valuesByLabel, ([labelName, values]) => {
     const labelValues = [...values];
     return labelValues.length === 1
       ? `${labelName}="${escapeLokiString(labelValues[0])}"`
       : `${labelName}=~"${labelValues.map(escapeLokiRegexValue).join('|')}"`;
   });
-
-  return { matchers: matchers.length > 0 ? matchers : undefined, serviceNames: [...serviceNames] };
 }
 
-function getLokiTagValue({ key, value }: TraceToLogsTag, processServiceName?: string) {
-  const text = String(value ?? '');
-  return key === 'service.name' && !text ? processServiceName : text;
+function getLokiSpanTags(span: TraceSpan): TraceToLogsTag[] {
+  const tags = getSpanTags(span).filter((tag) => getLokiTagValue(tag));
+  const { serviceName } = span.process;
+  const useProcessName =
+    serviceName && !PLACEHOLDER_SERVICE_NAMES.has(serviceName) && !tags.some(({ key }) => key === SERVICE_NAME);
+  return useProcessName ? [{ key: SERVICE_NAME, value: serviceName }, ...tags] : tags;
+}
+
+function getLokiTagValue({ value }: TraceToLogsTag) {
+  return typeof value === 'string' ? value : String(value ?? '');
 }
 
 function escapeRegExp(value: string): string {

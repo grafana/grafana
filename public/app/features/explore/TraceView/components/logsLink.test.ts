@@ -239,13 +239,15 @@ describe('getTraceToLogsQuery loki alternatives', () => {
     const { query } = getTraceToLogsTraceQuery(trace, lokiSettings, defaultOptions);
     const queries = query as LokiQuery[];
 
-    expect(queries[0].expr).toBe('{cluster="cluster1"} | logfmt | json | drop __error__ | trace_id="7946b05c2e2e4e5a"');
+    expect(queries[0].expr).toBe(
+      '{service_name=~"checkout|payments", cluster="cluster1"} | logfmt | json | drop __error__ | trace_id="7946b05c2e2e4e5a"'
+    );
     expect(queries[0].refId).toBe('t2l:default:trace_id');
     expect(queries.find((q) => q.refId === 't2l:job:trace_id')?.expr).toBe(
       '{job=~"(.*/)?(checkout|payments)"} | logfmt | json | drop __error__ | trace_id="7946b05c2e2e4e5a"'
     );
     expect(queries.at(-1)).toEqual({
-      expr: '{cluster="cluster1"} |= "7946b05c2e2e4e5a"',
+      expr: '{service_name=~"checkout|payments", cluster="cluster1"} |= "7946b05c2e2e4e5a"',
       refId: 't2l:line-contains',
     });
   });
@@ -363,7 +365,10 @@ describe('getTraceToLogsTraceQuery loki tags', () => {
     });
     const trace = createTrace([root, createServiceSpan('order', 'checkout', 'root', 'otel-demo')]);
 
-    const { tags } = getTraceToLogsTraceQuery(trace, lokiSettings, defaultOptions);
+    const { tags } = getTraceToLogsTraceQuery(trace, lokiSettings, {
+      ...defaultOptions,
+      tags: [{ key: 'hostname' }, { key: 'service.namespace' }],
+    });
 
     expect(tags).toBe('hostname="host1"');
   });
@@ -414,12 +419,18 @@ describe('getTraceToLogsTraceQuery loki tags', () => {
   });
 
   const missingValues = ['', null, undefined];
+  const missingServiceNames = [
+    { name: 'no', nameTags: [] },
+    { name: 'an empty', nameTags: [{ key: 'service.name', value: '' }] },
+    { name: 'a null', nameTags: [{ key: 'service.name', value: null }] },
+    { name: 'an undefined', nameTags: [{ key: 'service.name', value: undefined }] },
+  ];
 
-  it.each(missingValues)('collects job service names from the process of a span with service.name %p', (value) => {
+  it.each(missingServiceNames)('uses the process name of a span with $name service.name', ({ nameTags }) => {
     const unnamed = createSpan({
       spanID: 'unnamed',
       references: [{ refType: 'CHILD_OF', traceID, spanID: 'root' }],
-      process: { serviceName: 'payments', tags: [{ key: 'service.name', value }] },
+      process: { serviceName: 'payments', tags: nameTags },
     });
     const trace = createTrace([
       createServiceSpan('root', 'checkout'),
@@ -431,19 +442,20 @@ describe('getTraceToLogsTraceQuery loki tags', () => {
     const queries = query as LokiQuery[];
     const jobQuery = queries.find((q) => q.refId === 't2l:job:trace_id');
 
-    expect(queries[0].expr.startsWith('{service_name=~"checkout|payments"} ')).toBe(true);
-    expect(jobQuery?.expr.startsWith('{job=~"(.*/)?(checkout|payments)"}')).toBe(true);
+    expect(queries[0].expr).toBe(
+      `{service_name=~"checkout|payments"} | logfmt | json | drop __error__ | trace_id="${traceID}"`
+    );
+    expect(jobQuery?.expr).toBe(
+      `{job=~"(.*/)?(checkout|payments)"} | logfmt | json | drop __error__ | trace_id="${traceID}"`
+    );
   });
 
-  it.each(missingValues)('uses the process service name when the root span service.name is %p', (value) => {
+  it.each(missingServiceNames)('uses the process name of a root span with $name service.name', ({ nameTags }) => {
     const root = createSpan({
       spanID: 'root',
       process: {
         serviceName: 'load-generator',
-        tags: [
-          { key: 'service.name', value },
-          { key: 'service.namespace', value: 'otel-demo' },
-        ],
+        tags: [...nameTags, { key: 'service.namespace', value: 'otel-demo' }],
       },
     });
     const trace = createTrace([root, createServiceSpan('order', 'checkout', 'root', 'otel-demo')]);
@@ -451,6 +463,81 @@ describe('getTraceToLogsTraceQuery loki tags', () => {
     const { tags } = getTraceToLogsTraceQuery(trace, lokiSettings, defaultOptions);
 
     expect(tags).toBe('service_name=~"load-generator|checkout", service_namespace="otel-demo"');
+  });
+
+  describe('when the process name and service.name differ', () => {
+    const createProcessSpan = (spanID: string, serviceName: string, tags: TraceSpan['tags'], parentSpanID?: string) =>
+      createSpan({
+        spanID,
+        references: parentSpanID ? [{ refType: 'CHILD_OF', traceID, spanID: parentSpanID }] : [],
+        process: { serviceName, tags },
+      });
+    const namespace = { key: 'service.namespace', value: 'otel-demo' };
+
+    it('uses the process names for the configured label', () => {
+      const trace = createTrace([
+        createProcessSpan('root', 'gateway', []),
+        createProcessSpan('order', 'checkout', [], 'root'),
+      ]);
+
+      const { tags } = getTraceToLogsTraceQuery(trace, lokiSettings, {
+        ...defaultOptions,
+        tags: [{ key: 'service.name', value: 'app' }],
+      });
+
+      expect(tags).toBe('app=~"gateway|checkout"');
+    });
+
+    it.each([
+      { dataSource: 'Tempo', placeholder: 'OTLPResourceNoServiceName' },
+      { dataSource: 'Jaeger', placeholder: 'missing-service-name' },
+      { dataSource: 'Jaeger', placeholder: 'empty-service-name' },
+      { dataSource: 'Jaeger', placeholder: 'service-name-wrong-type' },
+      { dataSource: 'Jaeger', placeholder: 'null-process-and-service-name' },
+      { dataSource: 'Zipkin', placeholder: 'unknown' },
+    ])('leaves out service.name when a span only has the $dataSource placeholder $placeholder', ({ placeholder }) => {
+      const unnamedChild = createTrace([
+        createServiceSpan('root', 'checkout', undefined, 'otel-demo'),
+        createProcessSpan('unnamed', placeholder, [namespace], 'root'),
+      ]);
+      const unnamedRoot = createTrace([
+        createProcessSpan('unnamed', placeholder, [namespace]),
+        createServiceSpan('order', 'checkout', 'unnamed', 'otel-demo'),
+      ]);
+
+      for (const trace of [unnamedChild, unnamedRoot]) {
+        expect(getTraceToLogsTraceQuery(trace, lokiSettings, defaultOptions).tags).toBe(
+          'service_namespace="otel-demo"'
+        );
+      }
+    });
+
+    it('prefers a service.name tag over the process name, even when it equals a placeholder', () => {
+      const trace = createTrace([createProcessSpan('root', 'gateway', [{ key: 'service.name', value: 'unknown' }])]);
+
+      const { tags } = getTraceToLogsTraceQuery(trace, lokiSettings, defaultOptions);
+
+      expect(tags).toBe('service_name="unknown"');
+    });
+
+    it('uses the process name of the root when the spans share no tag', () => {
+      const trace = createTrace([
+        createProcessSpan('root', 'say "hi"', []),
+        createProcessSpan('unnamed', 'unknown', [], 'root'),
+      ]);
+
+      const { tags } = getTraceToLogsTraceQuery(trace, lokiSettings, defaultOptions);
+
+      expect(tags).toBe(String.raw`service_name="say \"hi\""`);
+    });
+
+    it('builds no query when an empty service.name is the only tag', () => {
+      const trace = createTrace([
+        createProcessSpan('root', 'OTLPResourceNoServiceName', [{ key: 'service.name', value: '' }]),
+      ]);
+
+      expect(getTraceToLogsTraceQuery(trace, lokiSettings, defaultOptions)).toEqual({ query: undefined, tags: '' });
+    });
   });
 
   it.each(missingValues)('leaves out tags that a span has with value %p', (value) => {
@@ -501,6 +588,16 @@ const splunkSettings = {
   name: 'Splunk',
   type: 'grafana-splunk-datasource',
 } as DataSourceInstanceSettings<DataSourceJsonData>;
+
+describe('getTraceToLogsTraceQuery Splunk tags', () => {
+  it('does not add the process name of the root span', () => {
+    const trace = { traceID: '7946b05c2e2e4e5a', spans: [createSpan()], processes: {} } as unknown as Trace;
+
+    const { tags } = getTraceToLogsTraceQuery(trace, splunkSettings, defaultOptions);
+
+    expect(tags).toBe('cluster="cluster1" hostname="hostname1" service_namespace="namespace1"');
+  });
+});
 
 describe('getTraceToLogsQuery Splunk custom query', () => {
   const tags = [{ key: 'cluster', value: 'cluster1' }];
