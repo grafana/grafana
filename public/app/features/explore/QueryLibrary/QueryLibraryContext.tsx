@@ -1,6 +1,6 @@
 import { createContext, type Dispatch, type ReactNode, type SetStateAction, useContext } from 'react';
 
-import { type CoreApp } from '@grafana/data';
+import { type CoreApp, type ScopedVars, type TimeRange, type TimeZone } from '@grafana/data';
 import { type DataQuery } from '@grafana/schema';
 import { type SavedQuery } from 'app/features/explore/QueryLibrary/types';
 
@@ -23,6 +23,12 @@ export type RenderSavedQueryButtonsOptions = {
   onSelectQueries?: OnSelectQueriesType;
 };
 
+export interface QueryLibraryPreviewContext {
+  timeRange?: TimeRange;
+  timeZone?: TimeZone;
+  scopedVars?: ScopedVars;
+}
+
 export type QueryLibraryDrawerOptions = {
   datasourceFilters?: string[];
   onSelectQuery?: OnSelectQueryType;
@@ -34,6 +40,7 @@ export type QueryLibraryDrawerOptions = {
     context?: string;
     highlightQuery?: string;
     description?: string;
+    previewContext?: QueryLibraryPreviewContext;
   };
   query?: DataQuery;
 };
@@ -123,6 +130,7 @@ export type QueryLibraryContextType = {
   /** Template variable overrides keyed by unresolved variable string (for example `${var}`) */
   templateVariableOverrides: Record<string, string>;
   setTemplateVariableOverrides: (overrides: Record<string, string>) => void;
+  previewContext?: QueryLibraryPreviewContext;
   /** True when the modal was opened from outside (e.g. "Save query" from panel editor/Explore) to save a new query */
   openedToSaveQuery: boolean;
 };

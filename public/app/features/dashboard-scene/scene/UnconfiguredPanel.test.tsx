@@ -356,7 +356,16 @@ describe('UnconfiguredPanelComp', () => {
         await user.click(screen.getByRole('button', { name: /use saved query/i }));
 
         expect(mockOpenDrawer).toHaveBeenCalledWith(
-          expect.objectContaining({ options: { context: 'unconfigured-panel' } })
+          expect.objectContaining({
+            options: {
+              context: 'unconfigured-panel',
+              previewContext: {
+                timeRange: expect.objectContaining({ from: expect.anything(), to: expect.anything() }),
+                timeZone: undefined,
+                scopedVars: { __sceneObject: expect.anything() },
+              },
+            },
+          })
         );
       });
 

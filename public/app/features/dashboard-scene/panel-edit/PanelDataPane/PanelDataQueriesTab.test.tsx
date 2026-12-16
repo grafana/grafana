@@ -390,6 +390,10 @@ describe('PanelDataQueriesTab', () => {
         onSelectQuery: expect.any(Function),
         options: {
           context: CoreApp.PanelEditor,
+          previewContext: expect.objectContaining({
+            timeRange: expect.objectContaining({ from: expect.anything(), to: expect.anything() }),
+            scopedVars: { __sceneObject: expect.anything() },
+          }),
         },
       });
     });

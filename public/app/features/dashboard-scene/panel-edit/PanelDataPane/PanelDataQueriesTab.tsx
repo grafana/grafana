@@ -522,14 +522,20 @@ export function PanelDataQueriesTabRendered({ model }: SceneComponentProps<Panel
             {queryLibraryEnabled && canReadQueries && (
               <Button
                 icon="plus"
-                onClick={() =>
+                onClick={() => {
+                  const time = sceneGraph.getTimeRange(model.state.panelRef.resolve()).state;
                   openQueryLibraryDrawer({
                     onSelectQuery: onSelectQueryFromLibrary,
                     options: {
                       context: CoreApp.PanelEditor,
+                      previewContext: {
+                        timeRange: time.value,
+                        timeZone: time.timeZone,
+                        scopedVars: model.getPanelContext(),
+                      },
                     },
-                  })
-                }
+                  });
+                }}
                 variant="secondary"
                 data-testid={selectors.components.QueryTab.addQueryFromLibrary}
               >

@@ -1,5 +1,6 @@
 import { CoreApp } from '@grafana/data';
 import { t } from '@grafana/i18n';
+import { sceneGraph } from '@grafana/scenes';
 import { Menu, Tooltip } from '@grafana/ui';
 import { useQueryLibraryContext } from 'app/features/explore/QueryLibrary/QueryLibraryContext';
 import { hasSavedQueryReadPermissions } from 'app/features/explore/QueryLibrary/utils/identity';
@@ -11,7 +12,8 @@ import {
   trackAddQuery,
   trackOpenSavedQueryPicker,
 } from '../../tracking';
-import { useDatasourceContext, useQueryEditorUIContext } from '../QueryEditorContext';
+import { useDatasourceContext, usePanelContext, useQueryEditorUIContext } from '../QueryEditorContext';
+import { getPanelScopedVars } from '../utils';
 
 import { getCardSource, useAddAndSelectQuery, useAddNewQuery } from './useAddCardActions';
 
@@ -25,6 +27,7 @@ interface AddQueryMenuItemsProps {
 export function AddQueryMenuItems({ afterId, onAdd, source }: AddQueryMenuItemsProps) {
   const cardSource = source ?? getCardSource(afterId);
   const { dsSettings } = useDatasourceContext();
+  const { panel } = usePanelContext();
   const { setPendingExpression, setPendingSavedQuery } = useQueryEditorUIContext();
   const { openDrawer, queryLibraryEnabled } = useQueryLibraryContext();
   const addAndSelectQuery = useAddAndSelectQuery(afterId, onAdd);
@@ -48,12 +51,20 @@ export function AddQueryMenuItems({ afterId, onAdd, source }: AddQueryMenuItemsP
             trackOpenSavedQueryPicker(cardSource);
             setPendingSavedQuery({ insertAfter: afterId ?? '' });
             onAdd?.();
+            const time = sceneGraph.getTimeRange(panel).state;
             openDrawer({
               onSelectQuery: (query) => {
                 trackAddQuery('saved_query', cardSource);
                 addAndSelectQuery(query);
               },
-              options: { context: CoreApp.PanelEditor },
+              options: {
+                context: CoreApp.PanelEditor,
+                previewContext: {
+                  timeRange: time.value,
+                  timeZone: time.timeZone,
+                  scopedVars: getPanelScopedVars(panel),
+                },
+              },
             });
           }}
         />

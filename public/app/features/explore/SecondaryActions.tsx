@@ -8,7 +8,7 @@ import { useFlagQueryHistoryRecentQueriesUI } from '@grafana/runtime/internal';
 import { ToolbarButton, useTheme2 } from '@grafana/ui';
 
 import { useQueriesDrawerContext } from './QueriesDrawer/QueriesDrawerContext';
-import { useQueryLibraryContext } from './QueryLibrary/QueryLibraryContext';
+import { type QueryLibraryPreviewContext, useQueryLibraryContext } from './QueryLibrary/QueryLibraryContext';
 import { type OnSelectQueriesType, type OnSelectQueryType } from './QueryLibrary/types';
 import { hasSavedQueryReadPermissions } from './QueryLibrary/utils/identity';
 import { RecentQueriesModal } from './RecentQueries/RecentQueriesModal';
@@ -17,6 +17,7 @@ type Props = {
   addQueryRowButtonDisabled?: boolean;
   addQueryRowButtonHidden?: boolean;
   queryInspectorButtonActive?: boolean;
+  previewContext?: QueryLibraryPreviewContext;
 
   onClickAddQueryRowButton: () => void;
   onClickQueryInspectorButton: () => void;
@@ -45,6 +46,7 @@ export function SecondaryActions({
   onSelectQueriesFromLibrary,
   onReplaceQueriesFromLibrary,
   queryInspectorButtonActive,
+  previewContext,
 }: Props) {
   const theme = useTheme2();
   const styles = getStyles(theme);
@@ -77,7 +79,7 @@ export function SecondaryActions({
                 openQueryLibraryDrawer({
                   onSelectQuery: onSelectQueryFromLibrary,
                   onSelectQueries: onSelectQueriesFromLibrary,
-                  options: { context: CoreApp.Explore },
+                  options: { context: CoreApp.Explore, previewContext },
                 })
               }
               icon={recentQueriesUI ? 'book-open' : 'plus'}

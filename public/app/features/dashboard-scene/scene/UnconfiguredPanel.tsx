@@ -6,7 +6,7 @@ import { AppEvents, CoreApp, type GrafanaTheme2, PanelPlugin, type PanelProps } 
 import { selectors } from '@grafana/e2e-selectors';
 import { Trans, t } from '@grafana/i18n';
 import { locationService } from '@grafana/runtime';
-import { sceneGraph, sceneUtils } from '@grafana/scenes';
+import { SafeSerializableSceneObject, sceneGraph, sceneUtils } from '@grafana/scenes';
 import {
   Button,
   type ButtonVariant,
@@ -93,6 +93,7 @@ export function UnconfiguredPanelComp(props: PanelProps) {
   };
 
   const onUseSavedQuery = () => {
+    const time = dashboard ? sceneGraph.getTimeRange(dashboard).state : undefined;
     openDrawer({
       onSelectQuery: async (query, title) => {
         if (!(dashboard instanceof DashboardScene)) {
@@ -128,7 +129,17 @@ export function UnconfiguredPanelComp(props: PanelProps) {
           ]);
         }
       },
-      options: { context: 'unconfigured-panel' },
+      options: {
+        context: 'unconfigured-panel',
+        previewContext:
+          dashboard && time
+            ? {
+                timeRange: time.value,
+                timeZone: time.timeZone,
+                scopedVars: { __sceneObject: new SafeSerializableSceneObject(dashboard) },
+              }
+            : undefined,
+      },
     });
   };
 

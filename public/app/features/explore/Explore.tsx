@@ -742,6 +742,7 @@ export class Explore extends PureComponent<Props, ExploreState> {
                           getQueryEditorInsertion={this.queryEditorInsertion.registrarFor}
                         />
                         <SecondaryActions
+                          previewContext={{ timeRange: this.props.range, timeZone: this.props.timeZone }}
                           // do not allow people to add queries with potentially different datasources in correlations editor mode
                           addQueryRowButtonDisabled={
                             isLive ||
