@@ -216,7 +216,7 @@ func (c *ProvisioningRunner) routerREST() (*runner.RemoteClients, *rest.Config, 
 		return nil, nil, err
 	}
 	if c.routerConfig == nil {
-		if c.routerConfig, err = remote.RouterRESTConfig(c.routerURLKey()); err != nil {
+		if c.routerConfig, err = remote.RouterRESTConfig("router_url"); err != nil {
 			return nil, nil, err
 		}
 	}
@@ -334,20 +334,12 @@ func (c *ProvisioningRunner) ControllerInformer(gvr schema.GroupVersionResource)
 	}, nil
 }
 
-func (c *ProvisioningRunner) routerURLKey() string {
-	sec := c.Cfg.SectionWithEnvOverrides("operator")
-	if sec.Key("router_url").String() == "" && sec.Key("aggregated_server_url").String() != "" {
-		return "aggregated_server_url"
-	}
-	return "router_url"
-}
-
 func (c *ProvisioningRunner) ProvisioningClient() (*client.Clientset, error) {
 	if c.provisioningClient != nil {
 		return c.provisioningClient, nil
 	}
 
-	config, err := c.Clients.RESTConfig(c.routerURLKey(), provisioning.GROUP)
+	config, err := c.Clients.RESTConfig("router_url", provisioning.GROUP)
 	if err != nil {
 		return nil, err
 	}
