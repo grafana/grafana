@@ -21,7 +21,6 @@ import (
 func (r *GrafanaRouter) authenticate(w http.ResponseWriter, req *http.Request) (*http.Request, identity.Requester) {
 	info, _ := identity.GetRequester(req.Context())
 	if info != nil {
-		setCaller(req, info)
 		return req, info
 	}
 

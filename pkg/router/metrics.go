@@ -247,6 +247,7 @@ func (m *routerMetrics) instrument(gr *GrafanaRouter, w http.ResponseWriter, req
 		outcome requestOutcome
 	}{rec: statusRecorder{ResponseWriter: w, status: http.StatusOK}}
 	rec, outcome := &state.rec, &state.outcome
+	outcome.caller, _ = identity.GetRequester(req.Context())
 	// When the handler reads request info, it is parsed here for the verb
 	// label, and kept on the outcome and in the context so the handler doesn't
 	// parse the request again. Otherwise the verb is the HTTP method, which is

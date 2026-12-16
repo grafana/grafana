@@ -144,6 +144,9 @@ func TestRequestMetricsCallerLabel(t *testing.T) {
 	require.Equal(t, http.StatusNoContent, instrumented(svc, "/apis/test-app/v1/namespaces/ns/things"))
 	require.Equal(t, 1.0, testutil.ToFloat64(svc.metrics.requests.WithLabelValues("test-app", "list", routeBackend, "204", "user")))
 
+	require.Equal(t, http.StatusBadRequest, instrumented(svc, "/apis//v1/things"))
+	require.Equal(t, 1.0, testutil.ToFloat64(svc.metrics.requests.WithLabelValues(noGroupLabel, "get", routeInvalid, "400", "user")))
+
 	req := httptest.NewRequest(http.MethodGet, "/apis/test-app/v1/namespaces/ns/things", nil)
 	svc.metrics.instrumentRequest(svc.router, httptest.NewRecorder(), req)
 	require.Equal(t, 1.0, testutil.ToFloat64(svc.metrics.requests.WithLabelValues("test-app", "list", routeUnauthenticated, "401", "unknown")))
