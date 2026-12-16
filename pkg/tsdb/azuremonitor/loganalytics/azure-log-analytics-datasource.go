@@ -827,7 +827,7 @@ func getCorrelationWorkspaces(ctx context.Context, baseResource string, resource
 	if baseURL.Host == "" {
 		return nil, fmt.Errorf("invalid Azure Monitor URL: missing host")
 	}
-	correlationUrl := withCorrelationAPIVersion(baseURL.JoinPath(baseResource, "providers", "microsoft.insights", "transactions", operationId))
+	correlationURL := baseURL.JoinPath(baseResource, "providers", "microsoft.insights", "transactions", operationId)
 
 	callCorrelationAPI := func(requestURL string) (AzureCorrelationAPIResponse, error) {
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, requestURL, nil)
@@ -881,34 +881,8 @@ func getCorrelationWorkspaces(ctx context.Context, baseResource string, resource
 		return data, nil
 	}
 
-	var nextLink *string
-	var correlationResponse AzureCorrelationAPIResponse
-
-	correlationResponse, err = callCorrelationAPI(correlationUrl)
-	if err != nil {
+	if err := followCorrelationPages(baseURL, correlationURL, callCorrelationAPI); err != nil {
 		return nil, err
-	}
-	nextLink = correlationResponse.Properties.NextLink
-
-	seen := map[string]bool{correlationUrl: true}
-	for pages := 1; nextLink != nil && *nextLink != ""; pages++ {
-		if pages >= maxCorrelationPages {
-			return nil, backend.DownstreamError(fmt.Errorf("correlation for the trace has more than %d pages", maxCorrelationPages))
-		}
-		next, err := rebaseNextLink(baseURL, *nextLink)
-		if err != nil {
-			return nil, err
-		}
-		target := withCorrelationAPIVersion(next)
-		if seen[target] {
-			return nil, backend.DownstreamError(fmt.Errorf("correlation pages loop back to %s", target))
-		}
-		seen[target] = true
-		correlationResponse, err = callCorrelationAPI(target)
-		if err != nil {
-			return nil, err
-		}
-		nextLink = correlationResponse.Properties.NextLink
 	}
 
 	// Remove the base element as that's where the query is run anyway
@@ -932,6 +906,37 @@ func withCorrelationAPIVersion(u *url.URL) string {
 
 // maxCorrelationPages bounds how many pages one trace's correlation response may return.
 const maxCorrelationPages = 100
+
+// followCorrelationPages requests first and then each nextLink the responses return, until a
+// response has none. Every request carries one api-version. A link back to a page already
+// requested, a malformed link, or more than maxCorrelationPages pages is a downstream error,
+// since each comes from the service's response. Errors from fetch are returned unchanged.
+func followCorrelationPages(baseURL, first *url.URL, fetch func(requestURL string) (AzureCorrelationAPIResponse, error)) error {
+	target := withCorrelationAPIVersion(first)
+	seen := map[string]bool{target: true}
+	for pages := 1; ; pages++ {
+		page, err := fetch(target)
+		if err != nil {
+			return err
+		}
+		nextLink := page.Properties.NextLink
+		if nextLink == nil || *nextLink == "" {
+			return nil
+		}
+		if pages >= maxCorrelationPages {
+			return backend.DownstreamError(fmt.Errorf("correlation for the trace has more than %d pages", maxCorrelationPages))
+		}
+		next, err := rebaseNextLink(baseURL, *nextLink)
+		if err != nil {
+			return backend.DownstreamError(err)
+		}
+		target = withCorrelationAPIVersion(next)
+		if seen[target] {
+			return backend.DownstreamError(fmt.Errorf("correlation pages loop back to %s", target))
+		}
+		seen[target] = true
+	}
+}
 
 // rebaseNextLink keeps the path and query of an ARM nextLink and places them on the
 // Azure Monitor service URL, so the request goes through the same data source client.

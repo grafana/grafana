@@ -8,12 +8,13 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/grafana/grafana-plugin-sdk-go/backend"
-	"github.com/grafana/grafana-plugin-sdk-go/backend/log"
+	"github.com/grafana/grafana/pkg/tsdb/azuremonitor/featureflags"
 	"github.com/grafana/grafana/pkg/tsdb/azuremonitor/kinds/dataquery"
 	"github.com/grafana/grafana/pkg/tsdb/azuremonitor/macros"
 	"github.com/grafana/grafana/pkg/tsdb/azuremonitor/types"
 	"github.com/grafana/grafana/pkg/tsdb/azuremonitor/utils"
+	"github.com/grafana/grafana-plugin-sdk-go/backend"
+	"github.com/grafana/grafana-plugin-sdk-go/backend/log"
 )
 
 type TraceQueries struct {
@@ -205,13 +206,32 @@ func buildAppInsightsQuery(ctx context.Context, query backend.DataQuery, dsInfo 
 	resultFormat := ParseResultFormat(azureTracesTarget.ResultFormat, dataquery.AzureQueryTypeAzureTraces)
 
 	resources := azureTracesTarget.Resources
+	var discoveredResources []string
 	if query.QueryType == string(dataquery.AzureQueryTypeTraceExemplar) {
-		subscription, err := utils.GetFirstSubscriptionOrDefault(ctx, dsInfo, logger)
-		if err != nil {
-			errorMessage := fmt.Errorf("failed to retrieve subscription for trace exemplars query: %w", err)
-			return nil, utils.ApplySourceFromError(errorMessage, err)
+		if dsInfo.Settings.SubscriptionId == "" && featureflags.IsEnabled(ctx, featureflags.ExemplarSubscriptionDiscovery, false) {
+			operationID := ""
+			if azureTracesTarget.OperationId != nil {
+				operationID = *azureTracesTarget.OperationId
+			}
+			subscription, foundResources, discoverErr := discoverTraceSubscription(ctx, dsInfo, operationID, logger)
+			if discoverErr != nil {
+				return nil, utils.ApplySourceFromError(
+					fmt.Errorf("failed to locate a subscription for trace exemplar: %w", discoverErr),
+					discoverErr,
+				)
+			}
+			// The subscription stays the query base, as on the default-subscription path. The components
+			// the walk already listed are used below, so correlation is not called again.
+			resources = []string{fmt.Sprintf("/subscriptions/%s", subscription)}
+			discoveredResources = foundResources
+		} else {
+			subscription, err := utils.GetFirstSubscriptionOrDefault(ctx, dsInfo, logger)
+			if err != nil {
+				errorMessage := fmt.Errorf("failed to retrieve subscription for trace exemplars query: %w", err)
+				return nil, utils.ApplySourceFromError(errorMessage, err)
+			}
+			resources = []string{fmt.Sprintf("/subscriptions/%s", subscription)}
 		}
-		resources = []string{fmt.Sprintf("/subscriptions/%s", subscription)}
 	}
 
 	if len(resources) == 0 {
@@ -232,10 +252,17 @@ func buildAppInsightsQuery(ctx context.Context, query backend.DataQuery, dsInfo 
 	operationId := ""
 	if queryJSONModel.AzureTraces.OperationId != nil && *queryJSONModel.AzureTraces.OperationId != "" {
 		operationId = *queryJSONModel.AzureTraces.OperationId
-		resourcesMap, err = getCorrelationWorkspaces(ctx, resourceOrWorkspace, resourcesMap, dsInfo, operationId)
-		if err != nil {
-			errorMessage := fmt.Errorf("failed to retrieve correlation resources for operation ID - %s: %s", operationId, err)
-			return nil, utils.ApplySourceFromError(errorMessage, err)
+		if discoveredResources != nil {
+			for _, resource := range discoveredResources {
+				resourcesMap[strings.ToLower(resource)] = true
+			}
+			delete(resourcesMap, strings.ToLower(resourceOrWorkspace))
+		} else {
+			resourcesMap, err = getCorrelationWorkspaces(ctx, resourceOrWorkspace, resourcesMap, dsInfo, operationId)
+			if err != nil {
+				errorMessage := fmt.Errorf("failed to retrieve correlation resources for operation ID - %s: %s", operationId, err)
+				return nil, utils.ApplySourceFromError(errorMessage, err)
+			}
 		}
 	}
 

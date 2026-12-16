@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -1395,5 +1396,48 @@ func TestGetCorrelationWorkspaces_NextLinkWithAPIVersion(t *testing.T) {
 		_, err := getCorrelationWorkspaces(context.Background(), "/subscriptions/sub", map[string]bool{}, dsInfoFor(svr), "op")
 		require.ErrorContains(t, err, "correlation pages loop back to")
 		require.Equal(t, 1, hits, "no request is sent for the repeated page")
+	})
+}
+
+func TestFollowCorrelationPages(t *testing.T) {
+	baseURL, err := url.Parse("https://management.azure.com")
+	require.NoError(t, err)
+	first := baseURL.JoinPath("subscriptions", "sub", "providers", "microsoft.insights", "transactions", "op")
+	link := func(s string) *string { return &s }
+
+	t.Run("a nextLink without api-version gets exactly one", func(t *testing.T) {
+		var requested []string
+		err := followCorrelationPages(baseURL, first, func(requestURL string) (AzureCorrelationAPIResponse, error) {
+			requested = append(requested, requestURL)
+			var next *string
+			if len(requested) == 1 {
+				next = link("https://management.azure.com/page-2?$skiptoken=abc")
+			}
+			return AzureCorrelationAPIResponse{Properties: AzureCorrelationAPIResponseProperties{NextLink: next}}, nil
+		})
+		require.NoError(t, err)
+		require.Len(t, requested, 2)
+		for _, r := range requested {
+			u, err := url.Parse(r)
+			require.NoError(t, err)
+			require.Equal(t, []string{"2019-10-17-preview"}, u.Query()["api-version"], r)
+		}
+		require.Contains(t, requested[1], "/page-2?")
+	})
+
+	t.Run("a malformed nextLink is a downstream error", func(t *testing.T) {
+		err := followCorrelationPages(baseURL, first, func(string) (AzureCorrelationAPIResponse, error) {
+			return AzureCorrelationAPIResponse{Properties: AzureCorrelationAPIResponseProperties{NextLink: link("https://management.azure.com/%zz")}}, nil
+		})
+		require.ErrorContains(t, err, "invalid correlation nextLink")
+		require.True(t, backend.IsDownstreamError(err))
+	})
+
+	t.Run("an error from fetch is returned unchanged", func(t *testing.T) {
+		fetchErr := errors.New("fetch failed")
+		err := followCorrelationPages(baseURL, first, func(string) (AzureCorrelationAPIResponse, error) {
+			return AzureCorrelationAPIResponse{}, fetchErr
+		})
+		require.Same(t, fetchErr, err)
 	})
 }
