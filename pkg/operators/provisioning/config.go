@@ -3,7 +3,6 @@ package provisioning
 import (
 	"context"
 	"fmt"
-	"net/http"
 	"time"
 
 	"github.com/grafana/authlib/authn"
@@ -14,7 +13,6 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/kubernetes/scheme"
 	"k8s.io/client-go/rest"
-	"k8s.io/client-go/util/flowcontrol"
 
 	"github.com/grafana/grafana/pkg/infra/tracing"
 	"github.com/grafana/grafana/pkg/operators/runner"
@@ -62,8 +60,6 @@ type RunnerOption func(ctx context.Context, r *ProvisioningRunner) error
 type ProvisioningRunner struct {
 	*runner.Runtime
 	routerConfig         *rest.Config
-	routerTLS            rest.TLSClientConfig
-	routerExchanger      authn.TokenExchanger
 	settingService       settingservice.Service
 	provisioningClient   *client.Clientset
 	provisioningRESTCfg  *rest.Config
@@ -215,50 +211,17 @@ func (c *ProvisioningRunner) RepositoryValidator() (repository.Validator, error)
 	return c.repositoryValidator, nil
 }
 
-// RouterConfig is the client config for the router at [operator] router_url. Each token names
-// the API group of its request, or the router's discovery group for root discovery. Copy it
-// before a change.
-func (c *ProvisioningRunner) RouterConfig() (*rest.Config, error) {
-	if c.routerConfig != nil {
-		return c.routerConfig, nil
-	}
-
+func (c *ProvisioningRunner) routerREST() (*runner.RemoteClients, *rest.Config, error) {
 	remote, err := runner.Remote(c.Clients)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	routerURL := c.Cfg.SectionWithEnvOverrides("operator").Key(c.routerURLKey()).String()
-	if routerURL == "" {
-		return nil, fmt.Errorf("router_url is required in [operator] section")
+	if c.routerConfig == nil {
+		if c.routerConfig, err = remote.RouterRESTConfig(c.routerURLKey()); err != nil {
+			return nil, nil, err
+		}
 	}
-	tlsConfig, err := remote.TLSConfig()
-	if err != nil {
-		return nil, fmt.Errorf("failed to get TLS configuration: %w", err)
-	}
-	tlsConfigForTransport, err := rest.TLSConfigFor(&rest.Config{TLSClientConfig: tlsConfig})
-	if err != nil {
-		return nil, fmt.Errorf("failed to convert TLS config for transport: %w", err)
-	}
-	tokenExchangeClient, err := remote.TokenExchangeClient()
-	if err != nil {
-		return nil, fmt.Errorf("failed to create token exchange client: %w", err)
-	}
-
-	c.routerConfig = &rest.Config{
-		APIPath:       "/apis",
-		Host:          routerURL,
-		WrapTransport: router.NewClientTransportWrapper(tokenExchangeClient),
-		Transport: &http.Transport{
-			MaxConnsPerHost:     100,
-			MaxIdleConns:        100,
-			MaxIdleConnsPerHost: 100,
-			TLSClientConfig:     tlsConfigForTransport,
-		},
-		RateLimiter: flowcontrol.NewFakeAlwaysRateLimiter(),
-	}
-	c.routerTLS = tlsConfig
-	c.routerExchanger = tokenExchangeClient
-	return c.routerConfig, nil
+	return remote, c.routerConfig, nil
 }
 
 // SettingService reads the setting service through the router.
@@ -266,14 +229,18 @@ func (c *ProvisioningRunner) SettingService() (settingservice.Service, error) {
 	if c.settingService != nil {
 		return c.settingService, nil
 	}
-	routerConfig, err := c.RouterConfig()
+	remote, routerConfig, err := c.routerREST()
+	if err != nil {
+		return nil, err
+	}
+	tlsConfig, err := remote.TLSConfig()
 	if err != nil {
 		return nil, err
 	}
 	settingService, err := settingservice.New(settingservice.Config{
 		URL:             routerConfig.Host,
 		WrapTransport:   routerConfig.WrapTransport,
-		TLSClientConfig: c.routerTLS,
+		TLSClientConfig: tlsConfig,
 		ServiceName:     "provisioning",
 	})
 	if err != nil {
@@ -291,7 +258,15 @@ func (c *ProvisioningRunner) ClientFactory() (resources.ClientFactory, error) {
 		return c.clients, nil
 	}
 
-	routerConfig, err := c.RouterConfig()
+	remote, routerConfig, err := c.routerREST()
+	if err != nil {
+		return nil, err
+	}
+	tlsConfig, err := remote.TLSConfig()
+	if err != nil {
+		return nil, err
+	}
+	tokenExchangeClient, err := remote.TokenExchangeClient()
 	if err != nil {
 		return nil, err
 	}
@@ -302,8 +277,8 @@ func (c *ProvisioningRunner) ClientFactory() (resources.ClientFactory, error) {
 	c.manifestWatcher, err = resources.NewRemoteManifestWatcher(supportedResourceProvider, c.Registerer, resource.ManifestWatcherConfig{
 		DiscoveryURL:      routerConfig.Host,
 		DiscoveryAudience: router.DiscoveryGroup,
-		Exchanger:         c.routerExchanger,
-		TLS:               &c.routerTLS,
+		Exchanger:         tokenExchangeClient,
+		TLS:               &tlsConfig,
 		PollInterval:      time.Minute,
 		Log:               c.Cfg.Logger,
 	})
