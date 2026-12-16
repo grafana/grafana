@@ -1621,7 +1621,12 @@ func (b *DashboardsAPIBuilder) GetOpenAPIDefinitions() common.GetOpenAPIDefiniti
 		// This fix must be applied here so structured-merge-diff uses the correct schema
 		// For some reason this issue occurs with both the kubernetes-generated openAPI sourced from go, _and_ the OpenAPI from the AppManifest
 		// TODO: @IfSentient this should really be addressed in the app-sdk's generation, or work out what about this particular CUE value is broken
+		// The keys are the model names the generated definitions are registered under; the
+		// import path form is the name the manifest definitions use.
 		for _, defKey := range []string{
+			dashv2alpha1.DashboardAnnotationQuerySpec{}.OpenAPIModelName(),
+			dashv2beta1.DashboardAnnotationQuerySpec{}.OpenAPIModelName(),
+			dashv2.DashboardAnnotationQuerySpec{}.OpenAPIModelName(),
 			"github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v2alpha1.DashboardAnnotationQuerySpec",
 			"github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v2beta1.DashboardAnnotationQuerySpec",
 			"github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v2.DashboardAnnotationQuerySpec",
