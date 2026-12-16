@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -236,9 +237,19 @@ func TestClassifyTerminatingWalkError(t *testing.T) {
 			requireRetryable(t, got)
 		}},
 		"an error without a status": {err: errors.New("connection reset"), check: func(t *testing.T, got error) { requireRetryable(t, got) }},
+		"a read the storage canceled": {err: fmt.Errorf("reading: %w", statusWithCode(499)), check: func(t *testing.T, got error) {
+			requireRetryable(t, got)
+		}},
+		"a read that timed out": {err: statusWithCode(http.StatusRequestTimeout), check: func(t *testing.T, got error) { requireRetryable(t, got) }},
 	} {
 		t.Run(name, func(t *testing.T) { tt.check(t, ClassifyTerminatingWalkError(tt.err)) })
 	}
+}
+
+// statusWithCode is a status error as storage reads return them, with only a code, for codes the
+// apierrors constructors do not build.
+func statusWithCode(code int32) error {
+	return &apierrors.StatusError{ErrStatus: metav1.Status{Status: metav1.StatusFailure, Code: code}}
 }
 
 func requireRetryable(t *testing.T, err error) {

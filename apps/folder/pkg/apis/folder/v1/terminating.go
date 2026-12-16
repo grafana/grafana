@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"slices"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -76,10 +77,21 @@ var errCyclicFolderReference = errors.New("cyclic folder reference")
 // that suggests a delay.
 const terminatingRetryAfterSeconds = 1
 
+// retryableStatusCode reports a status a later read may not repeat: a server error, a rate limit, a
+// timeout, or a read the storage canceled (gRPC Canceled becomes 499) while the request is still on.
+func retryableStatusCode(code int32) bool {
+	return code >= http.StatusInternalServerError || code == http.StatusTooManyRequests ||
+		code == http.StatusRequestTimeout || code == statusClientClosedRequest
+}
+
+// statusClientClosedRequest is the non-standard 499 that a canceled gRPC call maps to.
+const statusClientClosedRequest = 499
+
 // ClassifyTerminatingWalkError is the outcome of a write whose FindTerminating walk stopped early with
 // err:
 //   - nil when nothing above can hold a delete in progress: a folder that is gone, a chain that loops,
-//     or a read refused for a reason a retry would not change;
+//     or a read refused for a reason a retry would not change (a 4xx other than those
+//     retryableStatusCode lists);
 //   - the request's own cancellation or deadline, unchanged;
 //   - otherwise a retryable 503, as the tree could not be checked and the write must not race a delete.
 func ClassifyTerminatingWalkError(err error) error {
@@ -90,11 +102,8 @@ func ClassifyTerminatingWalkError(err error) error {
 		return err
 	}
 	var status apierrors.APIStatus
-	if errors.As(err, &status) {
-		code := status.Status().Code
-		if code < 500 && code != 429 {
-			return nil
-		}
+	if errors.As(err, &status) && !retryableStatusCode(status.Status().Code) {
+		return nil
 	}
 	unavailable := apierrors.NewServiceUnavailable("could not check whether the folder tree is being deleted")
 	unavailable.ErrStatus.Details = &metav1.StatusDetails{RetryAfterSeconds: terminatingRetryAfterSeconds}
