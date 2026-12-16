@@ -18,6 +18,7 @@ import (
 	"github.com/grafana/grafana/pkg/registry/apis/folders"
 	"github.com/grafana/grafana/pkg/services/apiserver"
 	keysapi "github.com/grafana/grafana/pkg/services/apiserver/keys"
+	"github.com/grafana/grafana/pkg/services/authn"
 	"github.com/grafana/grafana/pkg/setting"
 	"github.com/grafana/grafana/pkg/storage/legacysql"
 	"github.com/grafana/grafana/pkg/storage/unified/resource"
@@ -44,6 +45,7 @@ func ProvideService(
 	tracer tracing.Tracer,
 	unified resource.ResourceClient,
 	sqlStore db.DB,
+	authnService authn.Service,
 ) *Service {
 	// The folder API's startup value, so the controller runs whenever the pending-deletion resource it
 	// recovers from was registered. A later change needs a restart.
@@ -62,6 +64,7 @@ func ProvideService(
 		Keys:         keysapi.NewGRPCLister(unified, foldersv1.FolderResourceInfo.GroupVersionResource()),
 		LegacyDB:     legacysql.NewDatabaseProvider(sqlStore),
 		RegisterWake: folderAPI.CascadeWaker().Register,
+		ActAs:        newInProcessActAs(authnService),
 	})
 	op.Name = ServiceName
 	return &Service{Service: inprocess.New(op, cfg, registry, awaitStart, opts)}
