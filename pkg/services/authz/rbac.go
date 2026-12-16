@@ -141,8 +141,10 @@ func ProvideAuthZClients(
 			return nil, errors.New("embedded user permission loader is not configured")
 		}
 		sql := legacysql.NewDatabaseProvider(db)
+		invalidatorSetter, canInvalidateLegacyPermissions := acService.(accesscontrol.UserPermissionCacheInvalidatorSetter)
 		rbacSettings := rbac.Settings{
-			CacheTTL: authCfg.cacheTTL,
+			CacheTTL:                    authCfg.cacheTTL,
+			EnableLegacyPermissionCache: canInvalidateLegacyPermissions,
 		}
 		if cfg != nil {
 			rbacSettings.AnonOrgRole = cfg.Anonymous.OrgRole
@@ -237,9 +239,9 @@ func ProvideAuthZClients(
 			}
 		}
 
-		if configurable, ok := acService.(accesscontrol.UserPermissionCacheInvalidatorSetter); ok {
+		if canInvalidateLegacyPermissions {
 			namespace := apirequest.GetNamespaceMapper(cfg)
-			configurable.SetUserPermissionCacheInvalidator(
+			invalidatorSetter.SetUserPermissionCacheInvalidator(
 				func(ctx context.Context, requester identity.Requester) error {
 					return server.InvalidateLegacyUserPermissions(ctx, namespace(requester.GetOrgID()), requester)
 				},

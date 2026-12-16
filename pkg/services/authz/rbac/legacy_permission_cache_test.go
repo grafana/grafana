@@ -21,6 +21,64 @@ import (
 	"github.com/grafana/grafana/pkg/services/user"
 )
 
+func TestLegacyPermissionCacheRequiresInvalidationWiring(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		settings   Settings
+		wantCached bool
+	}{
+		{
+			name:     "standalone defaults to uncached grants",
+			settings: Settings{CacheTTL: time.Minute},
+		},
+		{
+			name:       "embedded with invalidation caches grants",
+			settings:   Settings{CacheTTL: time.Minute, EnableLegacyPermissionCache: true},
+			wantCached: true,
+		},
+		{
+			name:     "zero TTL still disables caching",
+			settings: Settings{EnableLegacyPermissionCache: true},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fixture := NewTestService("checked-user", []accesscontrol.Permission{
+				{Action: "dashboards:read", Scope: "dashboards:uid:dashboard"},
+			}, nil)
+			permissions := &legacyPermissionStore{PermissionStore: fixture.permissionStore}
+			service := NewService(nil, fixture.folderStore, fixture.identityStore, permissions,
+				nil, nil, legacyActionResolver{}, fixture.logger, fixture.tracer, nil,
+				cache.NewLocalCache(cache.Config{Expiry: time.Minute, CleanupInterval: time.Minute}), tc.settings)
+			service.store = fixture.store
+			ctx := legacyCheckContext(t)
+			req := legacyPermissionRequest("user:checked-user", "dashboards:read", "dashboards:uid:dashboard")
+			check := func(wantAllowed bool, wantQueries int) {
+				t.Helper()
+				resp, err := service.LegacyCheck(ctx, req)
+				require.NoError(t, err)
+				require.Empty(t, resp.GetError())
+				require.Equal(t, wantAllowed, resp.GetAllowed())
+				require.Len(t, permissions.queries, wantQueries)
+			}
+
+			check(true, 1)
+			queries := 2
+			if tc.wantCached {
+				queries = 1
+			}
+			check(true, queries)
+
+			fixture.store.(*fakeStore).userPermissions = nil
+			if tc.wantCached {
+				require.NoError(t, service.InvalidateLegacyUserPermissions(ctx, req.Namespace,
+					&user.SignedInUser{UserID: 1, OrgID: 12}))
+			}
+			// Standalone must observe revocations without an invalidation callback or TTL wait.
+			check(false, queries+1)
+		})
+	}
+}
+
 func TestLegacyPermissionCacheSharedByPrimaryAndShadow(t *testing.T) {
 	for _, tc := range []struct {
 		name      string

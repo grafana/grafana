@@ -88,6 +88,9 @@ type Settings struct {
 	// CacheTTL is the time to live for the permission cache entries.
 	// Set to 0 to disable caching.
 	CacheTTL time.Duration
+	// EnableLegacyPermissionCache requires permission mutations to invalidate
+	// legacy grants. Standalone servers have no such wiring and must leave it off.
+	EnableLegacyPermissionCache bool
 	// LocalFolderCacheTTL, when non-zero, adds an in-memory L1 cache in front
 	// of the remote folder cache to reduce round-trips and deserialization cost.
 	LocalFolderCacheTTL time.Duration
@@ -110,6 +113,12 @@ func NewService(
 	if settings.AnonOrgRole == "" {
 		settings.AnonOrgRole = "Viewer"
 	}
+
+	var legacyPermissionCacheTTL time.Duration
+	if settings.EnableLegacyPermissionCache {
+		legacyPermissionCacheTTL = settings.CacheTTL
+	}
+
 	return &Service{
 		store:                    store.NewStore(sql, tracer),
 		folderStore:              folderStore,
@@ -125,8 +134,8 @@ func NewService(
 		mapper:                   NewMapperRegistry(),
 		idCache:                  newCacheWrap[store.UserIdentifiers](cache, logger, tracer, longCacheTTL),
 		permCache:                newCacheWrap[map[string]bool](cache, logger, tracer, settings.CacheTTL),
-		legacyPermCache:          newCacheWrap[[]string](cache, logger, tracer, settings.CacheTTL),
-		legacyPermRevisions:      newLegacyPermissionCacheRevisions(cache, settings.CacheTTL),
+		legacyPermCache:          newCacheWrap[[]string](cache, logger, tracer, legacyPermissionCacheTTL),
+		legacyPermRevisions:      newLegacyPermissionCacheRevisions(cache, legacyPermissionCacheTTL),
 		permDenialCache:          newCacheWrap[bool](cache, logger, tracer, settings.CacheTTL),
 		userTeamCache:            newCacheWrap[[]int64](cache, logger, tracer, settings.CacheTTL),
 		basicRoleCache:           newCacheWrap[store.BasicRole](cache, logger, tracer, settings.CacheTTL),
