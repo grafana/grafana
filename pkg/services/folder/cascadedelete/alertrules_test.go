@@ -2,9 +2,12 @@ package cascadedelete
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"testing"
 
+	authnlib "github.com/grafana/authlib/authn"
+	claims "github.com/grafana/authlib/types"
 	"github.com/stretchr/testify/require"
 	"k8s.io/apiserver/pkg/endpoints/request"
 
@@ -32,11 +35,13 @@ func (f *fakeRules) ListAlertRuleUIDsInFolder(ctx context.Context, orgID int64, 
 type fakeContents struct {
 	ns, folder, queryName string
 	authorized            error
+	user                  identity.Requester
 }
 
 func (f *fakeContents) DeleteInFolder(ctx context.Context, namespace, folderUID string, user identity.Requester) error {
 	f.ns, f.folder = namespace, folderUID
 	f.queryName = sqldriver.QueryName(ctx)
+	f.user = user
 	f.authorized = folder.RequireUncheckedDeleteAuthorized(ctx, 1, user, []string{folderUID})
 	return nil
 }
@@ -72,6 +77,45 @@ func TestAlertRuleHandler_DeletesThroughTheUncheckedCleaner(t *testing.T) {
 	require.Equal(t, "a", contents.folder)
 	require.Equal(t, "folder.cascade.alert_rules.delete", contents.queryName)
 	require.NoError(t, contents.authorized, "the delete is marked as authorized for this folder")
+}
+
+func TestAlertRuleHandler_CreditsTheRequesterWhenTheReconcileHasOne(t *testing.T) {
+	t.Run("the requester", func(t *testing.T) {
+		contents := &fakeContents{}
+		h := NewAlertRuleHandler(&fakeRules{}, contents)
+		subject := &authnlib.TokenExchangeSubject{Sub: "user:42", Identifier: "user-uid", Type: "user", Namespace: "stacks-1"}
+		ctx := withRequester(t.Context(), subject, (&taggingActAs{}).actAs)
+
+		_, err := h.Deleter.Delete(ctx, "stacks-1", "a", Child{Kind: ChildAlertRule, Name: "a"})
+		require.NoError(t, err)
+		require.Equal(t, "user-uid", contents.user.GetIdentifier())
+		id, err := contents.user.GetInternalID()
+		require.NoError(t, err)
+		require.Equal(t, int64(42), id)
+		require.Equal(t, "stacks-1", contents.user.GetNamespace())
+		require.NoError(t, contents.authorized, "the authorization marker names the same identity")
+	})
+
+	t.Run("nothing when the requester cannot be acted as", func(t *testing.T) {
+		contents := &fakeContents{}
+		h := NewAlertRuleHandler(&fakeRules{}, contents)
+		subject := &authnlib.TokenExchangeSubject{Sub: "user:42", Identifier: "user-uid", Type: "user", Namespace: "stacks-1"}
+		boom := errors.New("user not found")
+		ctx := withRequester(t.Context(), subject, (&taggingActAs{err: boom}).actAs)
+
+		_, err := h.Deleter.Delete(ctx, "stacks-1", "a", Child{Kind: ChildAlertRule, Name: "a"})
+		require.ErrorIs(t, err, boom)
+		require.Nil(t, contents.user, "the rules are kept, as the other kinds are")
+	})
+
+	t.Run("the service without one", func(t *testing.T) {
+		contents := &fakeContents{}
+		h := NewAlertRuleHandler(&fakeRules{}, contents)
+
+		_, err := h.Deleter.Delete(t.Context(), "stacks-1", "a", Child{Kind: ChildAlertRule, Name: "a"})
+		require.NoError(t, err)
+		require.True(t, contents.user.IsIdentityType(claims.TypeAccessPolicy))
+	})
 }
 
 func TestAlertRuleHandler_RejectsAnInvalidNamespace(t *testing.T) {

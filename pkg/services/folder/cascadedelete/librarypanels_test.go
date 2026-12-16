@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	authnlib "github.com/grafana/authlib/authn"
 	"github.com/stretchr/testify/require"
 	"go.opentelemetry.io/otel"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
@@ -189,4 +190,21 @@ func TestCascadePanelModeLookupFailureKeepsFinalizer(t *testing.T) {
 	require.ErrorIs(t, err, failure)
 	require.False(t, res.Released)
 	require.Contains(t, m.get("a").Finalizers, folders.CascadeDeleteFinalizer)
+}
+
+func TestCascadePanelDeleteRefusedRequesterLeavesTheRow(t *testing.T) {
+	// Legacy and dual-write panels are deleted in the database, not through the transport that acts as
+	// the requester, so a refusal must stop the delete before the panel's storage is even looked up.
+	boom := errors.New("missing grafana-id-token:sign")
+	looked := false
+	h := NewLibraryPanelHandler(func(context.Context) (*legacysql.LegacyDatabaseHelper, error) {
+		looked = true
+		return nil, errors.New("unexpected")
+	}, nil, nil, nil, 0, 0)
+	subject := &authnlib.TokenExchangeSubject{Sub: "user:42", Identifier: "u-42", Type: "user", Namespace: "stacks-1"}
+	ctx := withRequester(t.Context(), subject, (&taggingActAs{err: boom}).actAs)
+
+	_, err := h.Deleter.Delete(ctx, "stacks-1", "a", Child{Kind: ChildLibraryPanel, Name: "p1"})
+	require.ErrorIs(t, err, boom)
+	require.False(t, looked, "nothing is read or deleted in the database")
 }

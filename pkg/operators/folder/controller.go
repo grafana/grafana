@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	authnlib "github.com/grafana/authlib/authn"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
@@ -14,6 +15,7 @@ import (
 	"k8s.io/client-go/tools/cache"
 
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
+	"github.com/grafana/grafana/pkg/clientauth"
 	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/infra/nats"
 	"github.com/grafana/grafana/pkg/operators/runner"
@@ -100,6 +102,31 @@ func pendingRecoveryEnabled(cfg *setting.Cfg) bool {
 	return cfg.SectionWithEnvOverrides("operator").Key("pending_deletion_recovery").MustBool(true)
 }
 
+func deleteAsRequesterEnabled(cfg *setting.Cfg) bool {
+	return cfg.SectionWithEnvOverrides("operator").Key("delete_as_requester").MustBool(false)
+}
+
+// requesterActAs is how the controller deletes a folder's contents as their requester, or nil to
+// delete them as itself. The standalone operator exchanges its token for one on behalf of the
+// requester, which needs its access policy to hold grafana-id-token:sign, so it stays off until a
+// deployment has granted that. The transport exchanges again for each delete; the exchange up front
+// catches a refusal before alert rules, which are deleted in the database, go as the requester.
+func requesterActAs(cfg *setting.Cfg, in *InProcessDeps, exchanger authnlib.TokenExchanger) cascadedelete.ActAs {
+	if !deleteAsRequesterEnabled(cfg) || in != nil {
+		return nil
+	}
+	return func(ctx context.Context, subject *authnlib.TokenExchangeSubject) (func(context.Context) context.Context, error) {
+		if _, err := exchanger.Exchange(ctx, authnlib.TokenExchangeRequest{
+			Audiences: []string{folderGVR.Group},
+			Namespace: subject.Namespace,
+			Subject:   subject,
+		}); err != nil {
+			return nil, fmt.Errorf("act on behalf of %s: %w", subject.Sub, err)
+		}
+		return func(ctx context.Context) context.Context { return clientauth.WithOnBehalfOf(ctx, subject) }, nil
+	}
+}
+
 // build wires the controller. in is nil for a standalone operator.
 func build(rt *runner.Runtime, in *InProcessDeps) (*runner.Parts, error) {
 	restClient, err := runner.RESTClient(rt.Clients, "folders_server_url", folderGVR.Group)
@@ -120,6 +147,24 @@ func build(rt *runner.Runtime, in *InProcessDeps) (*runner.Parts, error) {
 			cascadedelete.WithPendingRecovery(cascadedelete.NewPendingClient(folders)),
 			cascadedelete.WithPendingMetrics(rt.Registerer),
 		)
+	}
+
+	var exchanger authnlib.TokenExchanger
+	if in == nil && deleteAsRequesterEnabled(rt.Cfg) {
+		remote, err := runner.Remote(rt.Clients)
+		if err != nil {
+			return nil, err
+		}
+		if exchanger, err = remote.TokenExchangeClient(); err != nil {
+			return nil, fmt.Errorf("delete_as_requester: %w", err)
+		}
+	}
+	if actAs := requesterActAs(rt.Cfg, in, exchanger); actAs != nil {
+		controllerOptions = append(controllerOptions, cascadedelete.WithActAsRequester(actAs))
+		rt.Logger.Info("folder contents are deleted as the user who requested the delete")
+	} else if deleteAsRequesterEnabled(rt.Cfg) {
+		// Deleting only some kinds as the user would attribute the cascade partly to the service.
+		rt.Logger.Warn("delete_as_requester is not supported in-process yet; deleting folder contents as the service")
 	}
 
 	if in != nil {
