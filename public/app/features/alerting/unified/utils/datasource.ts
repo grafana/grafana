@@ -5,6 +5,7 @@ import {
   type SupportedExternalRulesSourceType,
   isAlertManagerWithConfigAPI,
   isDataSourceManagingAlerts,
+  isSupportedExternalPrometheusFlavoredRulesSourceType,
   isSupportedExternalRulesSourceType,
 } from '@grafana/alerting/internal';
 import { type DataSourceInstanceSettings, type DataSourceJsonData, type DataSourceSettings } from '@grafana/data';
@@ -17,6 +18,7 @@ import {
   type RulesSource,
   type RulesSourceIdentifier,
 } from 'app/types/unified-alerting';
+import { type AlertDataQuery, type AlertQuery } from 'app/types/unified-alerting-dto';
 import grafanaIconSvg from 'img/grafana_icon.svg';
 
 import { hasAnyPermission } from '../hooks/abilities/abilityUtils';
@@ -259,6 +261,34 @@ export function getDefaultOrFirstCompatibleDataSource(): DataSourceInstanceSetti
   const defaultIsCompatible = defaultDataSource?.meta.alerting ?? false;
 
   return defaultIsCompatible ? defaultDataSource : getFirstCompatibleDataSource();
+}
+
+export function getInstantFromDataQuery(query: AlertQuery<AlertDataQuery>): boolean | undefined {
+  const dataSourceUID = query.datasourceUid ?? query.model.datasource?.uid;
+  if (!dataSourceUID) {
+    return undefined;
+  }
+
+  // find the datasource type from the UID
+  const type = getDataSourceSrv().getInstanceSettings(dataSourceUID)?.type;
+  if (!type) {
+    return undefined;
+  }
+
+  // if the datasource is not a supported prometheus flavor or loki, return "undefined"
+  if (!isSupportedExternalRulesSourceType(type)) {
+    return undefined;
+  }
+
+  const { model } = query;
+
+  // if the datasource is prometheus or loki, instant is defined in the model, or defaults to true
+  const isInstantForPrometheus = 'instant' in model && model.instant !== undefined ? model.instant : true;
+  const isInstantForLoki = 'queryType' in model && model.queryType !== undefined ? model.queryType === 'instant' : true;
+
+  const isPrometheusFlavoredDataSourceType = isSupportedExternalPrometheusFlavoredRulesSourceType(type);
+  const isInstant = isPrometheusFlavoredDataSourceType ? isInstantForPrometheus : isInstantForLoki;
+  return isInstant;
 }
 
 export function ruleIdentifierToRuleSourceIdentifier(ruleIdentifier: RuleIdentifier): RulesSourceIdentifier {

@@ -27,9 +27,10 @@ import {
   shouldLoadMore,
 } from '../infiniteScrollUtils';
 
-import { getStyles, LogLine } from './LogLine';
+import { LogLine } from './LogLine';
 import { LogLineMessage } from './LogLineMessage';
 import { useLogListContext } from './LogListContext';
+import { getStyles } from './logLineStyles';
 import { type LogListModel } from './processing';
 import { type LogLineVirtualization } from './virtualization';
 

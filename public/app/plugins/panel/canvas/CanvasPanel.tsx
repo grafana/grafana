@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { Component } from 'react';
-import { ReplaySubject, Subscription } from 'rxjs';
+import { Subscription } from 'rxjs';
 
 import { type PanelProps } from '@grafana/data';
 import { locationService } from '@grafana/runtime';
@@ -10,6 +10,7 @@ import { type ElementState } from 'app/features/canvas/runtime/element';
 import { Scene } from 'app/features/canvas/runtime/scene';
 import { PanelEditEnteredEvent, PanelEditExitedEvent } from 'app/types/events';
 
+import { activePanelSubject } from './activePanel';
 import { SetBackground } from './components/SetBackground';
 import { InlineEdit } from './editor/inline/InlineEdit';
 import { type Options } from './panelcfg.gen';
@@ -39,8 +40,6 @@ let canvasInstances: CanvasPanel[] = [];
 let activeCanvasPanel: CanvasPanel | undefined = undefined;
 let isInlineEditOpen = false;
 let isSetBackgroundOpen = false;
-
-export const activePanelSubject = new ReplaySubject<SelectionAction>(1);
 
 export class CanvasPanel extends Component<Props, State> {
   declare context: React.ContextType<typeof PanelContextRoot>;

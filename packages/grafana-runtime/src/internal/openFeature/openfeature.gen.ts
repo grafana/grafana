@@ -192,6 +192,8 @@ export const FlagKeys = {
   GrafanaAssistantPageCanvas: "grafana.assistantPageCanvas",
   /** Enable tracking of bootdata property access */
   GrafanaBootdataAnalytics: "grafana.bootdataAnalytics",
+  /** Redirects the Dashboards and Notebooks lists to Browse resources when the app is available */
+  GrafanaBrowseResourcesRedirect: "grafana.browseResourcesRedirect",
   /** Shows dashboard tags in the command palette */
   GrafanaCmdkDashboardTags: "grafana.cmdkDashboardTags",
   /** Uses the hybrid (lexical + semantic) search endpoint as the dashboard search backend in the command palette */
@@ -1427,6 +1429,17 @@ export const useFlagGrafanaAssistantPageCanvas = (options?: ReactFlagEvaluationO
  */
 export const useFlagGrafanaBootdataAnalytics = (options?: ReactFlagEvaluationOptions): boolean => {
   return useFlag("grafana.bootdataAnalytics", false, options).value;
+};
+
+/**
+ * Redirects the Dashboards and Notebooks lists to Browse resources when the app is available
+ *
+ * **Details:**
+ * - flag key: `grafana.browseResourcesRedirect`
+ * - default value: `false`
+ */
+export const useFlagGrafanaBrowseResourcesRedirect = (options?: ReactFlagEvaluationOptions): boolean => {
+  return useFlag("grafana.browseResourcesRedirect", false, options).value;
 };
 
 /**
