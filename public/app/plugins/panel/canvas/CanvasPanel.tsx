@@ -40,8 +40,6 @@ let activeCanvasPanel: CanvasPanel | undefined = undefined;
 let isInlineEditOpen = false;
 let isSetBackgroundOpen = false;
 
-export const activePanelSubject = new ReplaySubject<SelectionAction>(1);
-
 export class CanvasPanel extends Component<Props, State> {
   declare context: React.ContextType<typeof PanelContextRoot>;
   static contextType = PanelContextRoot;
