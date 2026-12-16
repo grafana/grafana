@@ -670,6 +670,16 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
     // mode by any path (exit, discard, a manual-edit entry point) closes the session, except one whose tool
     // is optional, which clears its tool and stays open.
     const composerSubscription = this.subscribeToState((state, previousState) => {
+      // Panel view hides Composer's tools bar, so a tool selected on the dashboard can't stay on there.
+      if (
+        state.viewPanel &&
+        !previousState.viewPanel &&
+        isComposerMode(state) &&
+        this._composer?.session.optionalTool
+      ) {
+        this.exitComposerMode();
+        return;
+      }
       const active = isComposerMode(state);
       if (active === isComposerMode(previousState)) {
         return;

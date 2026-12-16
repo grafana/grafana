@@ -928,6 +928,7 @@ describe('sessions with an optional tool', () => {
   it.each([
     ['a manual edit entry point', (scene: DashboardScene) => scene.openFullEditor()],
     ['Discard', (scene: DashboardScene) => scene.exitEditMode({ skipConfirm: true })],
+    ['opening panel view', (scene: DashboardScene) => scene.setState({ viewPanel: 'panel-1' })],
   ])('clears the tool and stays open when %s leaves Composer', (_name, leave) => {
     const scene = setup();
     const session = enterWithoutTool(scene);
