@@ -4,7 +4,13 @@ import { useMergeRefs } from '@floating-ui/react';
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 import { useDebounce, useMeasure } from 'react-use';
 
-import { type DataFrame, type GrafanaTheme2, type InterpolateFunction, type VariableSuggestion } from '@grafana/data';
+import {
+  type DataFrame,
+  type GrafanaTheme2,
+  type InterpolateFunction,
+  textUtil,
+  type VariableSuggestion,
+} from '@grafana/data';
 import { t } from '@grafana/i18n';
 import {
   Alert,
@@ -251,12 +257,21 @@ export function TextNGEditor({
     [showPreview, previewSource, mode, series, renderMode, rowWindow, format, replaceVariables]
   );
 
-  const { html: previewHtml, filtered: filteredMarkup } = useMemo(
+  const { html: previewHtml, filtered: transformFiltered } = useMemo(
     () =>
       mode === TextMode.Code
         ? { html: '', filtered: [] }
         : transformContentWithReport(mode, interpolatedContent, config.disableSanitizeHtml),
     [mode, interpolatedContent]
+  );
+
+  const hasData = Boolean(series?.length);
+  // TextSandbox still sanitizes protected content (any data or custom CSS) when sanitization is turned off.
+  const sandboxSanitizes =
+    config.disableSanitizeHtml && mode !== TextMode.Code && (hasData || renderedCSS !== undefined);
+  const filteredMarkup = useMemo(
+    () => (sandboxSanitizes ? textUtil.sanitizeTextPanelContentWithReport(previewHtml).filtered : transformFiltered),
+    [sandboxSanitizes, previewHtml, transformFiltered]
   );
 
   let editorLanguage: CodeMirrorEditorLanguage | undefined;
@@ -362,7 +377,7 @@ export function TextNGEditor({
         <TextNGHtmlView
           html={previewHtml}
           css={renderedCSS}
-          hasData={Boolean(series?.length)}
+          hasData={hasData}
           minHeight={previewFillHeight}
           consent={consent}
           className={cx('markdown-html', styles.fullHeight)}
