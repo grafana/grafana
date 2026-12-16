@@ -249,6 +249,18 @@ func (p unreachablePlugin) CallRoute(context.Context, *pluginv3.CallRouteRequest
 	return nil, p.err()
 }
 
+func (p unreachablePlugin) QueryChunkedData(context.Context, *pluginv3.QueryChunkedDataRequest) (grpc.ServerStreamingClient[pluginv3.QueryChunkedDataResponse], error) {
+	return nil, p.err()
+}
+
+func (p unreachablePlugin) CheckHealth(context.Context, *pluginv3.CheckHealthRequest) (*pluginv3.CheckHealthResponse, error) {
+	return nil, p.err()
+}
+
+func (p unreachablePlugin) CollectMetrics(context.Context, *pluginv3.CollectMetricsRequest) (*pluginv3.CollectMetricsResponse, error) {
+	return nil, p.err()
+}
+
 // backend builds the backend of one runtime group. Its key is derived from
 // the manifest and plugin, so it changes exactly when the group does.
 func (c *storedCustomAPIs) backend(api manifests.API) (*customAPIBackend, error) {
@@ -468,7 +480,7 @@ func authorizeCustomAPI(req *http.Request, writeRole authlibtypes.RoleType, owne
 	// Session-authenticated middleware calls have no access token to check.
 	if requester.GetAccessToken() != "" {
 		verb, ok := rbac.ActionVerb(info.Verb)
-		if !ok || !authz.CheckServicePermissions(requester, info.APIGroup, info.Resource, verb).Allowed {
+		if !ok || !authz.CheckServicePermissions(requester, info.APIGroup, info.Resource, "", verb).Allowed {
 			return false, "the calling service lacks delegated permission for this action"
 		}
 	}

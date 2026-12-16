@@ -9,7 +9,14 @@ import {
   type TopLevelGrafanaRuleDTOField,
 } from 'app/types/unified-alerting-dto';
 
-import { grafanaAlertPropertiesToIgnore } from '../AlertVersionHistory';
+/** List of (top level) properties to exclude from being shown in human readable summary of version changes */
+const grafanaAlertPropertiesToIgnore: Array<keyof GrafanaRuleDefinition> = [
+  'id',
+  'uid',
+  'updated',
+  'updated_by',
+  'version',
+];
 
 interface SpecialUidsDisplayMapEntry {
   name: string;

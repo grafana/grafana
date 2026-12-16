@@ -255,6 +255,15 @@ describe('v0alpha1SettingsMapper', () => {
     expect(v0alpha1SettingsMapper(myOrgTestAppMeta.spec, myOrgTestAppSettings).moduleHash).toStrictEqual('fake hash');
   });
 
+  it.each([
+    { autoEnabled: false, enabled: false },
+    { autoEnabled: true, enabled: true },
+  ])('maps an app without settings to enabled=$enabled when autoEnabled=$autoEnabled', ({ autoEnabled, enabled }) => {
+    const spec = { ...myOrgTestAppMeta.spec, pluginJson: { ...myOrgTestAppMeta.spec.pluginJson, autoEnabled } };
+
+    expect(v0alpha1SettingsMapper(spec)).toMatchObject({ enabled, jsonData: {}, secureJsonFields: {} });
+  });
+
   it('should map secureJsonFields correctly', () => {
     expect(v0alpha1SettingsMapper(myOrgTestAppMeta.spec, myOrgTestAppSettings).secureJsonFields).toStrictEqual({
       apiKey: true,
