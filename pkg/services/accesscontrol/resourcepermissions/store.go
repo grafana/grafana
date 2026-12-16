@@ -83,8 +83,7 @@ func (s *store) DeleteResourcePermissions(ctx context.Context, orgID int64, cmd 
 		if err := deletePermissions(sess, permissionIDs); err != nil {
 			return err
 		}
-		sess.PublishAfterCommit(&accesscontrol.OrgPermissionsChanged{OrgID: orgID})
-		return nil
+		return err
 	})
 
 	return err
@@ -268,7 +267,6 @@ func (s *store) setTeamResourcePermission(
 		}
 	}
 
-	sess.PublishAfterCommit(&accesscontrol.OrgPermissionsChanged{OrgID: orgID})
 	return permission, nil
 }
 
@@ -315,7 +313,6 @@ func (s *store) setBuiltInResourcePermission(
 		}
 	}
 
-	sess.PublishAfterCommit(&accesscontrol.OrgPermissionsChanged{OrgID: orgID})
 	return permission, nil
 }
 

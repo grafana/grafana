@@ -50,8 +50,8 @@ func (s *embeddedLegacyCheckServer) legacyShadowCheck(ctx context.Context, req *
 		}
 	}()
 
-	// Shadow exercises the same AuthZ caches as authoritative LegacyCheck calls.
-	// These are independent of the deprecated local AccessControl caches.
+	// Shadow and authoritative LegacyCheck share their dedicated AuthZ entries,
+	// isolated from ordinary Check and deprecated AccessControl caches.
 	return s.service.legacyCheck(ctx, req)
 }
 

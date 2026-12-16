@@ -67,15 +67,13 @@ type Service struct {
 	sf *singleflight.Group
 
 	// Cache for user permissions, user team memberships and user basic roles
-	idCache             cacheWrap[store.UserIdentifiers]
-	permCache           cacheWrap[map[string]bool]
-	legacyPermCache     cacheWrap[[]string]
-	legacyPermRevisions *legacyPermissionCacheRevisions
-	permDenialCache     cacheWrap[bool]
-	userTeamCache       cacheWrap[[]int64]
-	basicRoleCache      cacheWrap[store.BasicRole]
-	folderCache         cacheWrap[folderTree]
-	teamIDCache         cacheWrap[map[int64]string]
+	idCache         cacheWrap[store.UserIdentifiers]
+	permCache       cacheWrap[map[string]bool]
+	permDenialCache cacheWrap[bool]
+	userTeamCache   cacheWrap[[]int64]
+	basicRoleCache  cacheWrap[store.BasicRole]
+	folderCache     cacheWrap[folderTree]
+	teamIDCache     cacheWrap[map[int64]string]
 }
 
 type UserPermissionsResolver interface {
@@ -88,9 +86,6 @@ type Settings struct {
 	// CacheTTL is the time to live for the permission cache entries.
 	// Set to 0 to disable caching.
 	CacheTTL time.Duration
-	// EnableLegacyPermissionCache requires permission mutations to invalidate
-	// legacy grants. Standalone servers have no such wiring and must leave it off.
-	EnableLegacyPermissionCache bool
 	// LocalFolderCacheTTL, when non-zero, adds an in-memory L1 cache in front
 	// of the remote folder cache to reduce round-trips and deserialization cost.
 	LocalFolderCacheTTL time.Duration
@@ -113,12 +108,6 @@ func NewService(
 	if settings.AnonOrgRole == "" {
 		settings.AnonOrgRole = "Viewer"
 	}
-
-	var legacyPermissionCacheTTL time.Duration
-	if settings.EnableLegacyPermissionCache {
-		legacyPermissionCacheTTL = settings.CacheTTL
-	}
-
 	return &Service{
 		store:                    store.NewStore(sql, tracer),
 		folderStore:              folderStore,
@@ -134,8 +123,6 @@ func NewService(
 		mapper:                   NewMapperRegistry(),
 		idCache:                  newCacheWrap[store.UserIdentifiers](cache, logger, tracer, longCacheTTL),
 		permCache:                newCacheWrap[map[string]bool](cache, logger, tracer, settings.CacheTTL),
-		legacyPermCache:          newCacheWrap[[]string](cache, logger, tracer, legacyPermissionCacheTTL),
-		legacyPermRevisions:      newLegacyPermissionCacheRevisions(cache, legacyPermissionCacheTTL),
 		permDenialCache:          newCacheWrap[bool](cache, logger, tracer, settings.CacheTTL),
 		userTeamCache:            newCacheWrap[[]int64](cache, logger, tracer, settings.CacheTTL),
 		basicRoleCache:           newCacheWrap[store.BasicRole](cache, logger, tracer, settings.CacheTTL),

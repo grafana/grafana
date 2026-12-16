@@ -165,7 +165,6 @@ func ProvideOSSService(
 
 // Service is the service implementing role based access control.
 type Service struct {
-	invalidatePermissions     accesscontrol.UserPermissionCacheInvalidator
 	actionResolver            accesscontrol.ActionResolver
 	cache                     *localcache.CacheService
 	cfg                       *setting.Cfg
@@ -196,17 +195,6 @@ func (s *Service) SetUserPermissionsClient(client accesscontrol.UserPermissionsC
 	s.userPermissionsClient = client
 }
 
-func (s *Service) SetUserPermissionCacheInvalidator(invalidate accesscontrol.UserPermissionCacheInvalidator) {
-	s.invalidatePermissions = invalidate
-}
-
-func (s *Service) invalidateUserPermissionCache(ctx context.Context, user identity.Requester, options accesscontrol.Options) error {
-	if !options.ReloadCache || s.invalidatePermissions == nil {
-		return nil
-	}
-	return s.invalidatePermissions(ctx, user)
-}
-
 func (s *Service) GetUsageStats(_ context.Context) map[string]any {
 	return map[string]any{
 		"stats.oss.accesscontrol.enabled.count": 1,
@@ -215,10 +203,6 @@ func (s *Service) GetUsageStats(_ context.Context) map[string]any {
 
 // GetUserPermissions returns user permissions based on built-in roles
 func (s *Service) GetUserPermissions(ctx context.Context, user identity.Requester, options accesscontrol.Options) ([]accesscontrol.Permission, error) {
-	if err := s.invalidateUserPermissionCache(ctx, user, options); err != nil {
-		return nil, fmt.Errorf("invalidating AuthZ permission cache: %w", err)
-	}
-
 	ctx, span := tracer.Start(ctx, "accesscontrol.acimpl.GetUserPermissions")
 	defer span.End()
 
@@ -252,10 +236,6 @@ func (s *Service) GetUserPermissions(ctx context.Context, user identity.Requeste
 
 // GetLocalUserPermissions evaluates effective local permissions without delegating back to AuthZ.
 func (s *Service) GetLocalUserPermissions(ctx context.Context, user identity.Requester, options accesscontrol.Options) ([]accesscontrol.Permission, error) {
-	if err := s.invalidateUserPermissionCache(ctx, user, options); err != nil {
-		return nil, fmt.Errorf("invalidating AuthZ permission cache: %w", err)
-	}
-
 	ctx, span := tracer.Start(ctx, "accesscontrol.acimpl.GetLocalUserPermissions")
 	defer span.End()
 
@@ -634,12 +614,6 @@ func (s *Service) getCachedTeamsPermissions(ctx context.Context, user identity.R
 }
 
 func (s *Service) ClearUserPermissionCache(user identity.Requester) {
-	if s.invalidatePermissions != nil {
-		if err := s.invalidatePermissions(context.Background(), user); err != nil {
-			s.log.Error("Failed to invalidate AuthZ permission cache", "error", err)
-		}
-	}
-
 	accesscontrol.ClearManagedPermissionCache(s.cache.ExclusiveDelete, accesscontrol.GetUserDirectPermissionCacheKey(user))
 	s.cache.ExclusiveDelete(accesscontrol.GetZanzanaUserPermissionCacheKey(user))
 }

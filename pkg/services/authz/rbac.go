@@ -25,8 +25,6 @@ import (
 	"google.golang.org/grpc/keepalive"
 	"k8s.io/client-go/rest"
 
-	"github.com/grafana/grafana/pkg/apimachinery/identity"
-	"github.com/grafana/grafana/pkg/bus"
 	"github.com/grafana/grafana/pkg/clientauth"
 	"github.com/grafana/grafana/pkg/infra/db"
 	"github.com/grafana/grafana/pkg/infra/log"
@@ -142,11 +140,8 @@ func ProvideAuthZClients(
 			return nil, errors.New("embedded user permission loader is not configured")
 		}
 		sql := legacysql.NewDatabaseProvider(db)
-		invalidatorSetter, canInvalidateLegacyPermissions := acService.(accesscontrol.UserPermissionCacheInvalidatorSetter)
-		permissionEvents, canInvalidateSharedPermissions := db.(interface{ Bus() bus.Bus })
 		rbacSettings := rbac.Settings{
-			CacheTTL:                    authCfg.cacheTTL,
-			EnableLegacyPermissionCache: canInvalidateLegacyPermissions && canInvalidateSharedPermissions,
+			CacheTTL: authCfg.cacheTTL,
 		}
 		if cfg != nil {
 			rbacSettings.AnonOrgRole = cfg.Anonymous.OrgRole
@@ -239,21 +234,6 @@ func ProvideAuthZClients(
 			); err != nil {
 				return nil, err
 			}
-		}
-
-		if canInvalidateLegacyPermissions {
-			namespace := apirequest.GetNamespaceMapper(cfg)
-			invalidatorSetter.SetUserPermissionCacheInvalidator(
-				func(ctx context.Context, requester identity.Requester) error {
-					return server.InvalidateLegacyUserPermissions(ctx, namespace(requester.GetOrgID()), requester)
-				},
-			)
-		}
-		if rbacSettings.EnableLegacyPermissionCache {
-			namespace := apirequest.GetNamespaceMapper(cfg)
-			permissionEvents.Bus().AddEventListener(func(ctx context.Context, event *accesscontrol.OrgPermissionsChanged) error {
-				return server.InvalidateLegacyOrgPermissions(ctx, namespace(event.OrgID), event.OrgID)
-			})
 		}
 
 		configureUserPermissionsClient(acService, rbacClient, cfg.IDUseExternalGroupsForGroupsClaim)

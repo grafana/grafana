@@ -335,7 +335,7 @@ func internalLegacyRequest(profile legacyclient.LegacyInternalIdentityProfile, e
 	}
 }
 
-func TestLegacyCheckShadowSharesAuthZMetadata(t *testing.T) {
+func TestLegacyCheckPrimaryAndShadowShareMetadata(t *testing.T) {
 	for _, tc := range []struct {
 		name        string
 		firstShadow bool
@@ -422,9 +422,6 @@ func TestLegacyCheckShadowSharesAuthZMetadata(t *testing.T) {
 				}
 				check(secondContext, updated)
 				req.SkipCache = false
-				// Cached denials reload metadata as well as grants.
-				updated.metadataCalls = 6
-				updated.membershipCalls = 3
 				check(firstContext, updated)
 			})
 		})
@@ -446,9 +443,9 @@ func TestLegacyCheckShadowCacheIsolation(t *testing.T) {
 		wantMembershipCalls int
 	}{
 		{name: "first subject", orgID: 12, userID: 1, uid: "first-user", wantStoreCalls: 3, wantMembershipCalls: 1},
-		{name: "repeated subject", orgID: 12, userID: 1, uid: "first-user", wantStoreCalls: 3, wantMembershipCalls: 1},
-		{name: "different subject", orgID: 12, userID: 2, uid: "second-user", wantStoreCalls: 6, wantMembershipCalls: 2},
-		{name: "different namespace", orgID: 13, userID: 1, uid: "first-user", wantStoreCalls: 9, wantMembershipCalls: 3},
+		{name: "repeated subject", orgID: 12, userID: 1, uid: "first-user", wantStoreCalls: 4, wantMembershipCalls: 1},
+		{name: "different subject", orgID: 12, userID: 2, uid: "second-user", wantStoreCalls: 7, wantMembershipCalls: 2},
+		{name: "different namespace", orgID: 13, userID: 1, uid: "first-user", wantStoreCalls: 10, wantMembershipCalls: 3},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			metadata.userID = &store.UserIdentifiers{ID: tc.userID, UID: tc.uid}

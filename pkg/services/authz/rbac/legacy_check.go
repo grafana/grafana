@@ -10,7 +10,6 @@ import (
 
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
-	"google.golang.org/protobuf/proto"
 
 	"k8s.io/apiserver/pkg/endpoints/request"
 
@@ -89,6 +88,11 @@ func (s *Service) withLegacyCheckInstrumentation(
 }
 
 func (s *Service) legacyCheck(ctx context.Context, req *authzextv1.LegacyCheckRequest) (*authzextv1.LegacyCheckResponse, error) {
+	service := s.withLegacyCheckCaches()
+	return service.evaluateLegacyCheck(ctx, req)
+}
+
+func (s *Service) evaluateLegacyCheck(ctx context.Context, req *authzextv1.LegacyCheckRequest) (*authzextv1.LegacyCheckResponse, error) {
 	span := trace.SpanFromContext(ctx)
 
 	// TODO: Complete in subsequent PRs:
@@ -137,13 +141,11 @@ func (s *Service) legacyCheck(ctx context.Context, req *authzextv1.LegacyCheckRe
 	}
 	span.SetAttributes(attribute.Int("action_count", len(actions)))
 
-	permissionCacheHit := false
 	scopeRequest := legacyScopeRequest{
-		namespace:          ns,
-		identityType:       idType,
-		userUID:            userUID,
-		skipCache:          req.GetSkipCache(),
-		permissionCacheHit: &permissionCacheHit,
+		namespace:    ns,
+		identityType: idType,
+		userUID:      userUID,
+		skipCache:    req.GetSkipCache(),
 	}
 
 	if req.GetTeamIds() != nil {
@@ -181,14 +183,6 @@ func (s *Service) legacyCheck(ctx context.Context, req *authzextv1.LegacyCheckRe
 		req.GetSkipScopeResolution(),
 		args.scopeRequest,
 	)
-	// Like Check, retry a cached denial with fresh grants so newly granted access
-	// does not have to wait for the permission cache TTL. SkipCache bounds this to one retry.
-	if !allowed && permissionCacheHit && !req.GetSkipCache() {
-		freshRequest := proto.Clone(req).(*authzextv1.LegacyCheckRequest)
-		freshRequest.SkipCache = true
-
-		return s.legacyCheck(ctx, freshRequest)
-	}
 	if err != nil {
 		code := authzextv1.LegacyCheckErrorCode_LEGACY_CHECK_ERROR_CODE_UNSPECIFIED
 		if errors.Is(err, accesscontrol.ErrScopeResourceNotFound) {
@@ -254,20 +248,23 @@ func legacyRequesterOrgID(req *authzextv1.LegacyCheckRequest, namespace types.Na
 // implicit grants that are not stored in the permission store.
 func (s *Service) getLegacyIdentityPermissions(
 	ctx context.Context,
-	req legacyScopeRequest,
+	ns types.NamespaceInfo,
+	idType types.IdentityType,
+	userUID string,
 	actions []string,
+	skipCache bool,
+	teamIDs []int64,
 ) (map[string][]string, error) {
-	ns := req.namespace
 	permissions := make(map[string][]string, len(actions))
 	query := store.PermissionsQuery{}
-	switch req.identityType {
+	switch idType {
 	case types.TypeUser, types.TypeServiceAccount:
-		identifiers, err := s.getUserIdentifiers(ctx, ns, req.userUID, req.skipCache)
+		identifiers, err := s.getUserIdentifiers(ctx, ns, userUID, skipCache)
 		if err != nil {
 			return nil, fmt.Errorf("could not get user identifiers: %w", err)
 		}
 
-		query, err = s.getLegacyUserPermissionQuery(ctx, ns, identifiers, req.skipCache, req.teamIDs)
+		query, err = s.getLegacyUserPermissionQuery(ctx, ns, identifiers, skipCache, teamIDs)
 		if err != nil {
 			return nil, fmt.Errorf("could not get legacy user permission query: %w", err)
 		}
@@ -279,7 +276,7 @@ func (s *Service) getLegacyIdentityPermissions(
 		// Local evaluation authenticates the render service with the Admin org role.
 		query.Role = string(org.RoleAdmin)
 	default:
-		return nil, fmt.Errorf("unsupported identity type: %s", req.identityType)
+		return nil, fmt.Errorf("unsupported identity type: %s", idType)
 	}
 
 	for _, action := range actions {
@@ -289,15 +286,14 @@ func (s *Service) getLegacyIdentityPermissions(
 			actionQuery.ActionSets = s.actionResolver.ResolveAction(action)
 		}
 
-		scopes, cacheHit, err := s.getLegacyPermissionScopes(ctx, ns, actionQuery, req.skipCache)
+		grants, err := s.permissionStore.GetUserPermissions(ctx, ns, actionQuery)
 		if err != nil {
 			return nil, fmt.Errorf("could not get user permissions: %w", err)
 		}
-		if cacheHit && req.permissionCacheHit != nil {
-			*req.permissionCacheHit = true
-		}
-		if len(scopes) > 0 {
-			permissions[action] = scopes
+		// Modern Kubernetes checks normalize scopes. Legacy evaluators need
+		// the original strings, including empty scopes on action-only grants.
+		for _, grant := range grants {
+			permissions[action] = append(permissions[action], grant.Scope)
 		}
 
 		if action == folder.ActionFoldersRead {
