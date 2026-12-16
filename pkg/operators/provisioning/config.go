@@ -16,7 +16,6 @@ import (
 	"k8s.io/client-go/rest"
 	"k8s.io/client-go/util/flowcontrol"
 
-	"github.com/grafana/grafana/pkg/clientauth"
 	"github.com/grafana/grafana/pkg/infra/tracing"
 	"github.com/grafana/grafana/pkg/operators/runner"
 	"github.com/grafana/grafana/pkg/router"
@@ -246,13 +245,9 @@ func (c *ProvisioningRunner) RouterConfig() (*rest.Config, error) {
 	}
 
 	c.routerConfig = &rest.Config{
-		APIPath: "/apis",
-		Host:    routerURL,
-		WrapTransport: clientauth.NewTokenExchangeTransportWrapper(
-			tokenExchangeClient,
-			clientauth.NewRequestGroupAudienceProvider(router.DiscoveryGroup),
-			clientauth.NewStaticNamespaceProvider(clientauth.WildcardNamespace),
-		),
+		APIPath:       "/apis",
+		Host:          routerURL,
+		WrapTransport: router.NewClientTransportWrapper(tokenExchangeClient),
 		Transport: &http.Transport{
 			MaxConnsPerHost:     100,
 			MaxIdleConns:        100,
