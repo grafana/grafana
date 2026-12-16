@@ -123,11 +123,7 @@ Keep the following actions tooltip behavior in mind:
 
 ### Quick edits
 
-{{< admonition type="note" >}}
-Quick edits is an experimental feature. Grafana Labs offers limited support, and breaking changes might occur before the feature becomes generally available.
-
-To try it, enable the `grafana.panelQuickEdits` feature toggle in your Grafana configuration file or contact Support.
-{{< /admonition >}}
+<!-- Quick edits are behind the `grafana.panelQuickEdits` feature toggle. -->
 
 Quick edits let you change a panel's most-changed visualization options from the dashboard, without opening the panel editor.
 Each quick edit opens a card next to the panel with the same controls as the panel editor, so the panel stays in view while you change it.
