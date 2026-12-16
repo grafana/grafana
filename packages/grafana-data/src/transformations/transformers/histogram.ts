@@ -568,14 +568,14 @@ export function incrRound(num: number, incr: number) {
  * @internal
  */
 export function incrRoundUp(num: number, incr: number) {
-  return Math.ceil(num / incr) * incr;
+  return Math.ceil(roundDecimals(num / incr, 9)) * incr;
 }
 
 /**
  * @internal
  */
 export function incrRoundDn(num: number, incr: number) {
-  return Math.floor(num / incr) * incr;
+  return Math.floor(roundDecimals(num / incr, 9)) * incr;
 }
 
 function histogram(

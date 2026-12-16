@@ -1128,4 +1128,17 @@ describe('joinHistograms', () => {
       }).toEqual(tc.expected);
     });
   });
+
+  it('places decimal boundary values into their own buckets without float floor drift', () => {
+    const decimalSeries = toDataFrame({
+      fields: [{ name: 'Value', type: FieldType.number, values: [0.2, 0.3, 0.4, 0.6, 0.7] }],
+    });
+
+    const out = buildHistogram([decimalSeries], { bucketSize: 0.1 });
+    expect(out).not.toBeNull();
+    const frame = histogramFieldsToFrame(out!);
+
+    expect(frame.fields[0].values).toEqual([0.2, 0.3, 0.4, 0.6, 0.7]);
+    expect(frame.fields[2].values).toEqual([1, 1, 1, 1, 1]);
+  });
 });
