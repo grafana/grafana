@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -2423,4 +2424,99 @@ func TestKeepCommittedGrantPermissions(t *testing.T) {
 		dw := &DualReadWriter{repo: rw}
 		require.ErrorIs(t, dw.keepCommittedGrantPermissions(t.Context(), newParsed(DashboardKind, nil), path, ""), assert.AnError)
 	})
+}
+
+func TestMoveFile_GrantPermissions(t *testing.T) {
+	config := &provisioning.Repository{
+		ObjectMeta: metav1.ObjectMeta{Name: "test-repo", Namespace: "default"},
+		Spec: provisioning.RepositorySpec{
+			Type:      provisioning.GitHubRepositoryType,
+			Workflows: []provisioning.Workflow{provisioning.WriteWorkflow, provisioning.BranchWorkflow},
+			Sync:      provisioning.SyncOptions{Enabled: true},
+			GitHub:    &provisioning.GitHubRepositoryConfig{Branch: "main"},
+		},
+	}
+	grant := `"annotations": {"grafana.app/grant-permissions": "default"},`
+	file := func(annotations string) []byte {
+		return []byte(`{
+			"apiVersion": "dashboard.grafana.app/v1",
+			"kind": "Dashboard",
+			"metadata": {` + annotations + `"name": "dash-uid"},
+			"spec": {"title": "Dashboard"}
+		}`)
+	}
+
+	// The original file is parsed from the configured branch for authorization, but the request
+	// must follow the branch being written.
+	for _, tt := range []struct {
+		name               string
+		onMain, onFeature  string
+		wantGrantInNewFile bool
+	}{
+		{name: "the branch removed the request", onMain: grant, onFeature: "", wantGrantInNewFile: false},
+		{name: "the branch added the request", onMain: "", onFeature: grant, wantGrantInNewFile: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			rw := repository.NewMockReaderWriter(t)
+			rw.On("Config").Return(config).Maybe()
+			accessMock := auth.NewMockAccessChecker(t)
+			accessMock.On("Check", mock.Anything, mock.Anything, mock.Anything).Return(nil).Maybe()
+			fm := NewFolderManager(rw, nil, NewEmptyFolderTree(), FolderKind)
+			mockParser := NewMockParser(t)
+			mockClient := &MockDynamicResourceInterface{}
+			mockClient.On("Get", mock.Anything, mock.Anything, mock.Anything, mock.Anything).
+				Return(nil, apierrors.NewNotFound(DashboardResource.GroupResource(), "dash-uid")).Maybe()
+			mockClient.On("Create", mock.Anything, mock.Anything, mock.Anything, mock.Anything).
+				Return(&unstructured.Unstructured{}, nil).Maybe()
+
+			parsedFrom := func(info *repository.FileInfo) *ParsedResource {
+				obj, _, _, err := ParseFileResource(t.Context(), info)
+				require.NoError(t, err)
+				meta, err := utils.MetaAccessor(obj)
+				require.NoError(t, err)
+				return &ParsedResource{
+					Info:   info,
+					Obj:    obj,
+					Meta:   meta,
+					GVK:    DashboardKind,
+					Client: mockClient,
+					Repo:   provisioning.ResourceRepositoryInfo{Name: "test-repo", Type: provisioning.GitHubRepositoryType},
+				}
+			}
+
+			onMain := &repository.FileInfo{Path: "old/dash.json", Data: file(tt.onMain)}
+			onFeature := &repository.FileInfo{Path: "old/dash.json", Ref: "feature", Data: file(tt.onFeature)}
+			rw.On("Read", mock.Anything, "old/dash.json", "").Return(onMain, nil)
+			rw.On("Read", mock.Anything, "old/dash.json", "feature").Return(onFeature, nil)
+			mockParser.On("Parse", mock.Anything, onMain).Return(parsedFrom(onMain), nil)
+
+			// The UI sends the stored dashboard, which never carries the request.
+			newContent := file("")
+			destination := &repository.FileInfo{Data: newContent, Path: "dash.json", Ref: "feature"}
+			mockParser.On("Parse", mock.Anything, destination).Return(parsedFrom(destination), nil)
+
+			var written []byte
+			rw.On("Delete", mock.Anything, "old/dash.json", "feature", "move").Return(nil)
+			rw.On("Create", mock.Anything, "dash.json", "feature", mock.Anything, "move").
+				Return(nil).
+				Run(func(args mock.Arguments) { written = args.Get(3).([]byte) })
+
+			dw := &DualReadWriter{
+				repo:       rw,
+				parser:     mockParser,
+				folders:    fm,
+				authorizer: NewAuthorizer(config, rw, accessMock, authTestClients(t), fm),
+			}
+			_, err := dw.MoveResource(t.Context(), DualWriteOptions{
+				OriginalPath: "old/dash.json",
+				Path:         "dash.json",
+				Ref:          "feature",
+				Data:         newContent,
+				Message:      "move",
+			})
+			require.NoError(t, err)
+			require.NotEmpty(t, written)
+			require.Equal(t, tt.wantGrantInNewFile, strings.Contains(string(written), utils.AnnoKeyGrantPermissions))
+		})
+	}
 }

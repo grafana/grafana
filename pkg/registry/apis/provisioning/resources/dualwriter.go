@@ -690,10 +690,10 @@ func (r *DualReadWriter) moveFile(ctx context.Context, opts DualWriteOptions) (*
 		if newParsed.Repo.Type.AllowsSecureValues() {
 			keepPlaintextSecureValues(parsed.Obj, newParsed.Obj)
 		}
-		// Only dashboard files can ask for default permissions: Git Sync grants them to folders itself,
-		// and other kinds have none, so their next create would fail with the request.
-		if newParsed.GVK.GroupKind() == DashboardKind.GroupKind() {
-			keepGrantPermissions(parsed.Obj, newParsed.Obj)
+		// parsed is read from the configured branch for authorization; the request must come from
+		// the ref being written, so a branch that added or removed it keeps its own choice.
+		if err := r.keepCommittedGrantPermissions(ctx, newParsed, opts.OriginalPath, opts.Ref); err != nil {
+			return nil, err
 		}
 	}
 
@@ -938,7 +938,9 @@ func (r *DualReadWriter) keepCommittedSecureValues(ctx context.Context, parsed *
 }
 
 // keepCommittedGrantPermissions restores the committed request for default permissions of a
-// dashboard when the update leaves it out (see keepGrantPermissions).
+// dashboard when the update leaves it out (see keepGrantPermissions). Only dashboard files can
+// ask for it: Git Sync grants folders the defaults itself, and other kinds have none, so their
+// next create would fail with the request.
 func (r *DualReadWriter) keepCommittedGrantPermissions(ctx context.Context, parsed *ParsedResource, path, ref string) error {
 	if parsed.GVK.GroupKind() != DashboardKind.GroupKind() {
 		return nil
