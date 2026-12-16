@@ -371,7 +371,7 @@ describe('setDashboardPanelContext', () => {
       await context.onAnnotationCreate!({ from: 100, to: 200, description: 'save it', tags: ['t'] });
 
       expect(postFn).toHaveBeenCalledWith(
-        '/apis/annotation.grafana.app/v0alpha1/namespaces/stack-1/annotations',
+        '/apis/annotation.grafana.app/v1beta1/namespaces/stack-1/annotations',
         expect.objectContaining({
           kind: 'Annotation',
           spec: expect.objectContaining({
@@ -438,7 +438,7 @@ describe('setDashboardPanelContext', () => {
       expect(getFn).not.toHaveBeenCalled();
       expect(putFn).not.toHaveBeenCalled();
       expect(patchFn).toHaveBeenCalledWith(
-        '/apis/annotation.grafana.app/v0alpha1/namespaces/stack-1/annotations/event-id-123',
+        '/apis/annotation.grafana.app/v1beta1/namespaces/stack-1/annotations/event-id-123',
         expect.objectContaining({
           spec: expect.objectContaining({ text: 'updated' }),
         }),
@@ -495,7 +495,7 @@ describe('setDashboardPanelContext', () => {
       await context.onAnnotationDelete!('123');
 
       expect(deleteFn).toHaveBeenCalledWith(
-        '/apis/annotation.grafana.app/v0alpha1/namespaces/stack-1/annotations/a-123',
+        '/apis/annotation.grafana.app/v1beta1/namespaces/stack-1/annotations/a-123',
         undefined,
         { showSuccessAlert: false }
       );

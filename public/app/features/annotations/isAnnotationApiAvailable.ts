@@ -1,4 +1,4 @@
-import { ANNOTATION_API_GROUP } from 'app/api/clients/annotation/v0alpha1/types';
+import { ANNOTATION_API_GROUP } from 'app/api/clients/annotation/v1beta1/types';
 import { getAPIGroupVersions } from 'app/features/apiserver/discovery';
 
 // Resolved once per page load. The set of registered API groups is effectively
