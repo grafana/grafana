@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/grafana/dskit/backoff"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 
 	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/storage/unified/resource"
@@ -32,12 +33,11 @@ var (
 	errExternalIndexWriterLost = errors.New("external search index writer lost ownership")
 )
 
-// The writer is bound to a fresh concrete index. A write that reaches the
-// adapter after takeover can only affect this writer's own generation.
 type externalIndexWriter struct {
-	backend *grpcSearchBackend
-	store   kv.KV
-	mu      sync.Mutex
+	backend    *grpcSearchBackend
+	store      kv.KV
+	leaseToken string
+	mu         sync.Mutex
 }
 
 func (b *routedSearchBackend) MaintainExternalIndex(ctx context.Context, storage resource.KVBackend, key resource.NamespacedResource,
@@ -57,9 +57,15 @@ func (b *routedSearchBackend) MaintainExternalIndex(ctx context.Context, storage
 		if err != nil {
 			return err
 		}
-		return writer.withRenewal(ctx, func(ctx context.Context) error {
+		err = writer.withRenewal(ctx, func(ctx context.Context) error {
 			return b.runExternalIndexWriter(ctx, storage, key, writer, build, apply, reconcile)
 		})
+		releaseCtx, stop := context.WithTimeout(context.WithoutCancel(ctx), externalIndexWriterTTL/6)
+		defer stop()
+		if releaseErr := writer.release(releaseCtx); releaseErr != nil && !errors.Is(releaseErr, errExternalIndexWriterLost) {
+			log.New("external-search-writer").Warn("could not release external search writer", "namespace", key.Namespace, "error", releaseErr)
+		}
+		return err
 	}
 	return ctx.Err()
 }
@@ -73,18 +79,10 @@ func (b *routedSearchBackend) runExternalIndexWriter(ctx context.Context, storag
 		default:
 		}
 	}
-	// Subscribe before listing so writes during the build can be applied before publication.
+	// Subscribe before listing so changes during a build or repair are not missed.
 	keys, err := storage.WatchWrittenKeysForResource(ctx, key, noteLoss)
 	if err != nil {
 		return fmt.Errorf("watch external search index writes: %w", err)
-	}
-	buildCtx, cancel := context.WithTimeout(ctx, externalIndexBuildTimeout)
-	defer cancel()
-	_, err = writer.backend.BuildIndex(buildCtx, key, -1, "external build", func(index resource.ResourceIndex) (int64, error) {
-		return build(buildCtx, index)
-	}, nil, false, time.Time{}, 0, resource.BuildIndexOptions{})
-	if err != nil {
-		return fmt.Errorf("build external search generation: %w", err)
 	}
 	logger := log.New("external-search-writer").New("namespace", key.Namespace)
 	pending := make(map[string]struct{})
@@ -107,38 +105,65 @@ func (b *routedSearchBackend) runExternalIndexWriter(ctx context.Context, storag
 		}
 		return nil
 	}
+	reusedActive := writer.backend.ready.Load()
+	if reusedActive {
+		// Without a metadata scan the successor cannot recover notifications
+		// missed between subscriptions. Older adapters need a fresh build.
+		if err := writer.checkReconciliation(ctx); errors.Is(err, resource.ErrListDocumentRefsUnsupported) {
+			idx := writer.backend.index
+			idx.scope.Indexes[0].Generation = writer.leaseToken
+			idx.rv.Store(0)
+			writer.backend.ready.Store(false)
+			reusedActive = false
+		} else if err != nil {
+			return fmt.Errorf("check external search reconciliation: %w", err)
+		}
+	}
+	if !reusedActive {
+		buildCtx, cancel := context.WithTimeout(ctx, externalIndexBuildTimeout)
+		defer cancel()
+		_, err := writer.backend.BuildIndex(buildCtx, key, -1, "external build", func(index resource.ResourceIndex) (int64, error) {
+			return build(buildCtx, index)
+		}, nil, false, time.Time{}, 0, resource.BuildIndexOptions{})
+		if err != nil {
+			return fmt.Errorf("build external search generation: %w", err)
+		}
+		if err := catchUpExternalIndex(buildCtx, key, keys, pending, applyNames); err != nil {
+			return err
+		}
+		if !b.enabled(key.Namespace) {
+			return nil
+		}
+		select {
+		case <-lost:
+			return fmt.Errorf("external search may have missed resource updates during the build")
+		default:
+		}
+		if err := writer.publish(buildCtx); err != nil {
+			return err
+		}
+		cancel()
+	}
+	return b.followPublishedExternalIndex(ctx, key, keys, lost, pending, applyNames, func(scanCtx context.Context) ([]string, error) {
+		return reconcile(scanCtx, writer.backend.index)
+	}, logger, reusedActive)
+}
+
+func catchUpExternalIndex(ctx context.Context, key resource.NamespacedResource, keys <-chan *resource.WrittenEvent, pending map[string]struct{}, apply func(context.Context, []string) error) error {
 	// Bound catch-up to notifications already queued when the snapshot finished.
 	// Later notifications can arrive continuously and are applied by the live loop.
 	for buffered := len(keys); buffered > 0; {
 		n := min(buffered, externalIndexWriteBatch)
-		if err := applyExternalIndexNotifications(buildCtx, key, keys, nil, n, applyNames); err != nil {
+		if err := applyExternalIndexNotifications(ctx, key, keys, nil, n, apply); err != nil {
 			return err
 		}
 		buffered -= n
 	}
-	if err := retryExternalIndexCatchUp(buildCtx, pending, applyNames); err != nil {
-		return err
-	}
-	if !b.enabled(key.Namespace) {
-		return nil
-	}
-	select {
-	case <-lost:
-		return fmt.Errorf("external search may have missed resource updates during the build")
-	default:
-	}
-	if err := writer.publish(buildCtx); err != nil {
-		return err
-	}
-	cancel()
-
-	return b.followPublishedExternalIndex(ctx, key, keys, lost, pending, applyNames, func(scanCtx context.Context) ([]string, error) {
-		return reconcile(scanCtx, writer.backend.index)
-	}, logger)
+	return retryExternalIndexCatchUp(ctx, pending, apply)
 }
 
 func (b *routedSearchBackend) followPublishedExternalIndex(ctx context.Context, key resource.NamespacedResource, keys <-chan *resource.WrittenEvent, lost <-chan struct{}, pending map[string]struct{},
-	apply func(context.Context, []string) error, scan func(context.Context) ([]string, error), logger log.Logger) error {
+	apply func(context.Context, []string) error, scan func(context.Context) ([]string, error), logger log.Logger, repairOnStart bool) error {
 	ctx, cancel := context.WithCancel(ctx)
 	var scans sync.WaitGroup
 	defer func() {
@@ -152,7 +177,8 @@ func (b *routedSearchBackend) followPublishedExternalIndex(ctx context.Context, 
 	defer retryUpdates.Stop()
 	periodicRepair := time.NewTicker(externalIndexRepairInterval)
 	defer periodicRepair.Stop()
-	repair := externalIndexRepairSchedule{retryBackoff: backoff.New(ctx, backoff.Config{
+	// Notifications during a writer gap are not replayed.
+	repair := externalIndexRepairSchedule{requested: repairOnStart, retryBackoff: backoff.New(ctx, backoff.Config{
 		MinBackoff: externalIndexRetryInterval, MaxBackoff: time.Minute,
 	})}
 	type scanResult struct {
@@ -323,21 +349,28 @@ func (b *routedSearchBackend) acquireExternalIndexWriter(ctx context.Context, st
 		return nil, errExternalIndexWriterHeld
 	}
 
-	generation := rand.Text()
-	backend, err := newGRPCSearchBackend(b.engine, key, generation, b.registry, b.postRank, b.metrics)
+	token := rand.Text()
+	backend, err := newGRPCSearchBackend(b.engine, key, token, b.registry, b.postRank, b.metrics)
 	if err != nil {
 		return nil, err
 	}
 	// Old adapters can accept a generation while still writing to a fixed index.
 	backend.index.scope.RequiredFeatures = []string{enginepb.FeatureIndexGenerations}
-	head.state.Writer = &externalIndexLease{Generation: generation, ExpiresAtMillis: now + externalIndexWriterTTL.Milliseconds()}
+	ref := backend.index.scope.Indexes[0]
+	if active := head.state.Active; head.state.Writer == nil && active != nil && active.SchemaRevision == ref.SchemaRevision {
+		// Expiry alone cannot rule out in-flight writes to the previous index.
+		ref.Generation = active.Generation
+		backend.index.rv.Store(active.BuildResourceVersion)
+		backend.ready.Store(true)
+	}
+	head.state.Writer = &externalIndexLease{Token: token, ExpiresAtMillis: now + externalIndexWriterTTL.Milliseconds()}
 	if err := appendExternalIndexState(ctx, store, key, head); err != nil {
 		if errors.Is(err, kv.ErrKeyAlreadyExists) {
 			return nil, errExternalIndexWriterHeld
 		}
 		return nil, err
 	}
-	return &externalIndexWriter{backend: backend, store: store}, nil
+	return &externalIndexWriter{backend: backend, store: store, leaseToken: token}, nil
 }
 
 func (w *externalIndexWriter) withRenewal(ctx context.Context, run func(context.Context) error) error {
@@ -373,8 +406,38 @@ func (w *externalIndexWriter) withRenewal(ctx context.Context, run func(context.
 	return err
 }
 
+func (w *externalIndexWriter) checkReconciliation(ctx context.Context) error {
+	ctx, cancel := context.WithTimeout(ctx, externalIndexWriterTTL/6)
+	defer cancel()
+	idx := w.backend.index
+	for _, err := range idx.ListDocumentRefs(ctx, schema.GroupResource{Group: idx.key.Group, Resource: idx.key.Resource}) {
+		return err
+	}
+	return nil
+}
+
 func (w *externalIndexWriter) renew(ctx context.Context) error {
-	return w.advance(ctx, nil)
+	return w.advance(ctx, func(state *externalIndexState, now int64) bool {
+		state.Writer.ExpiresAtMillis = now + externalIndexWriterTTL.Milliseconds()
+		return true
+	})
+}
+
+// Release allows reuse only after the writer has stopped and all submitted writes are known to have completed.
+func (w *externalIndexWriter) release(ctx context.Context) error {
+	idx := w.backend.index
+	idx.writeMu.Lock()
+	defer idx.writeMu.Unlock()
+	if !w.backend.ready.Load() || idx.writeFailed {
+		return nil
+	}
+	return w.advance(ctx, func(state *externalIndexState, _ int64) bool {
+		if state.Active == nil || state.Active.Generation != idx.scope.Indexes[0].Generation {
+			return false
+		}
+		state.Writer = nil
+		return true
+	})
 }
 
 func (w *externalIndexWriter) publish(ctx context.Context) error {
@@ -392,12 +455,18 @@ func (w *externalIndexWriter) publish(ctx context.Context) error {
 	if err := validatePublishedExternalIndex(active); err != nil {
 		return err
 	}
-	return w.advance(ctx, active)
+	return w.advance(ctx, func(state *externalIndexState, _ int64) bool {
+		if state.Active != nil && state.Active.Generation == active.Generation {
+			return false
+		}
+		state.Active = active
+		return true
+	})
 }
 
 // Expiry makes another writer eligible to claim ownership. A transition that
 // checked the lease before expiry can still win if takeover hasn't committed.
-func (w *externalIndexWriter) advance(ctx context.Context, active *publishedExternalIndex) error {
+func (w *externalIndexWriter) advance(ctx context.Context, transition func(*externalIndexState, int64) bool) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 
@@ -411,16 +480,11 @@ func (w *externalIndexWriter) advance(ctx context.Context, active *publishedExte
 		return err
 	}
 	lease := head.state.Writer
-	if lease == nil || lease.Generation != idx.scope.Indexes[0].Generation || now >= lease.ExpiresAtMillis {
+	if lease == nil || lease.Token != w.leaseToken || now >= lease.ExpiresAtMillis {
 		return errExternalIndexWriterLost
 	}
-	if active == nil {
-		lease.ExpiresAtMillis = now + externalIndexWriterTTL.Milliseconds()
-	} else {
-		if current := head.state.Active; current != nil && current.Generation == active.Generation {
-			return nil
-		}
-		head.state.Active = active
+	if !transition(&head.state, now) {
+		return nil
 	}
 	err = appendExternalIndexState(ctx, w.store, idx.key, head)
 	if errors.Is(err, kv.ErrKeyAlreadyExists) {
