@@ -6,7 +6,7 @@ import { type SceneComponentProps, SceneObjectBase, dataLayers } from '@grafana/
 import { Spinner } from '@grafana/ui';
 
 import { DashboardAnnotationsDataLayer } from '../scene/DashboardAnnotationsDataLayer';
-import { NEW_ANNOTATION_NAME } from '../scene/DashboardDataLayerSet';
+import { DashboardDataLayerSet, NEW_ANNOTATION_NAME } from '../scene/DashboardDataLayerSet';
 import { type DashboardScene } from '../scene/DashboardScene';
 import { dashboardSceneGraph } from '../utils/dashboardSceneGraph';
 import { getDashboardSceneFor } from '../utils/utils';
@@ -39,6 +39,27 @@ export class AnnotationsEditView extends SceneObjectBase<AnnotationsEditViewStat
   }
 
   protected _urlSync = new EditListViewSceneUrlSync(this);
+
+  // Query edits only refresh the preview in the query editor, so the dashboard runs the edited layer once when the
+  // user leaves it instead of on every keystroke.
+  private _layerWithQueryEdits: dataLayers.AnnotationsDataLayer | undefined;
+
+  public constructor(state: AnnotationsEditViewState) {
+    super(state);
+
+    this.addActivationHandler(() => {
+      const sub = this.subscribeToState((newState, prevState) => {
+        if (newState.editIndex !== prevState.editIndex) {
+          this._runLayerWithQueryEdits();
+        }
+      });
+
+      return () => {
+        sub.unsubscribe();
+        this._runLayerWithQueryEdits();
+      };
+    });
+  }
 
   private get _dashboard(): DashboardScene {
     return getDashboardSceneFor(this);
@@ -125,7 +146,28 @@ export class AnnotationsEditView extends SceneObjectBase<AnnotationsEditViewStat
 
   public onUpdate = (annotation: AnnotationQuery, editIndex: number) => {
     const layer = this.getDataLayer(editIndex);
+    this._setLayerState(layer, annotation);
 
+    if (layer === this._layerWithQueryEdits) {
+      this._layerWithQueryEdits = undefined;
+    }
+
+    //need to rerun the layer to update the query and
+    //see the annotation on the panel
+    layer.runLayer();
+  };
+
+  public onQueryUpdate = (annotation: AnnotationQuery, editIndex: number) => {
+    const layer = this.getDataLayer(editIndex);
+    this._setLayerState(layer, annotation);
+
+    if (this._layerWithQueryEdits && this._layerWithQueryEdits !== layer) {
+      this._runLayerWithQueryEdits();
+    }
+    this._layerWithQueryEdits = layer;
+  };
+
+  private _setLayerState(layer: dataLayers.AnnotationsDataLayer, annotation: AnnotationQuery) {
     layer.setState({
       name: annotation.name,
       isEnabled: Boolean(annotation.enable),
@@ -133,9 +175,17 @@ export class AnnotationsEditView extends SceneObjectBase<AnnotationsEditViewStat
       placement: annotation.placement,
       query: annotation,
     });
+  }
 
-    //need to rerun the layer to update the query and
-    //see the annotation on the panel
-    layer.runLayer();
-  };
+  private _runLayerWithQueryEdits() {
+    const layer = this._layerWithQueryEdits;
+    this._layerWithQueryEdits = undefined;
+
+    // The layer may have been deleted since it was edited. Its own layer set is used because this view can already be
+    // detached from the dashboard when it deactivates.
+    const layerSet = layer?.parent;
+    if (layer && layerSet instanceof DashboardDataLayerSet && layerSet.state.annotationLayers.includes(layer)) {
+      layer.runLayer();
+    }
+  }
 }
