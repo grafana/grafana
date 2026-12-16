@@ -118,7 +118,7 @@ func (srv TestingApiSrv) RouteTestGrafanaRuleConfig(c *contextmodel.ReqContext, 
 	transitions, err := manager.ProcessEvalResults(
 		c.Req.Context(),
 		now,
-		rule,
+		engineRule,
 		results,
 		state.GetRuleExtraLabels(engineRule, folder.Fullpath, includeFolder),
 		nil,

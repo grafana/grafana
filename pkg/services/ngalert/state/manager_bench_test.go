@@ -38,6 +38,7 @@ func BenchmarkProcessEvalResults(b *testing.B) {
 	sut := state.NewManager(cfg, state.NewNoopPersister())
 	now := time.Now().UTC()
 	rule := makeBenchRule()
+	engineRule := state.EngineRuleForTest(&rule)
 	results := makeBenchResults(100)
 	labels := map[string]string{}
 
@@ -45,7 +46,7 @@ func BenchmarkProcessEvalResults(b *testing.B) {
 	b.ResetTimer()
 
 	for range b.N {
-		ans, _ = sut.ProcessEvalResults(b.Context(), now, &rule, results, labels, nil)
+		ans, _ = sut.ProcessEvalResults(b.Context(), now, engineRule, results, labels, nil)
 	}
 
 	b.StopTimer()

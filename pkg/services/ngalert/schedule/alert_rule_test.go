@@ -774,7 +774,7 @@ func TestRuleRoutine(t *testing.T) {
 			sender := NewSyncAlertsSenderMock()
 			sch, _, _, _ := createSchedule(t, make(chan time.Time, 1), sender, clock.NewMock())
 
-			_, _ = sch.stateManager.ProcessEvalResults(t.Context(), sch.clock.Now(), rule, genEvalResults(sch.clock.Now()), nil, nil)
+			_, _ = sch.stateManager.ProcessEvalResults(t.Context(), sch.clock.Now(), engineRule(rule), genEvalResults(sch.clock.Now()), nil, nil)
 			expectedStates := sch.stateManager.GetStatesForRuleUID(t.Context(), rule.OrgID, rule.UID)
 			require.NotEmpty(t, expectedStates)
 
@@ -799,7 +799,7 @@ func TestRuleRoutine(t *testing.T) {
 			sender := NewSyncAlertsSenderMock()
 			sch, _, _, _ := createSchedule(t, make(chan time.Time, 1), sender, clock.NewMock())
 
-			_, _ = sch.stateManager.ProcessEvalResults(t.Context(), sch.clock.Now(), rule, genEvalResults(sch.clock.Now()), nil, nil)
+			_, _ = sch.stateManager.ProcessEvalResults(t.Context(), sch.clock.Now(), engineRule(rule), genEvalResults(sch.clock.Now()), nil, nil)
 			require.NotEmpty(t, sch.stateManager.GetStatesForRuleUID(t.Context(), rule.OrgID, rule.UID))
 
 			factory := ruleFactoryFromScheduler(sch)
@@ -823,7 +823,7 @@ func TestRuleRoutine(t *testing.T) {
 			sender.EXPECT().Send(mock.Anything, mock.Anything, mock.Anything).Times(1)
 			sch, _, _, _ := createSchedule(t, make(chan time.Time, 1), sender, clock.NewMock())
 
-			_, _ = sch.stateManager.ProcessEvalResults(t.Context(), sch.clock.Now(), rule, genEvalResults(sch.clock.Now()), nil, nil)
+			_, _ = sch.stateManager.ProcessEvalResults(t.Context(), sch.clock.Now(), engineRule(rule), genEvalResults(sch.clock.Now()), nil, nil)
 			require.NotEmpty(t, sch.stateManager.GetStatesForRuleUID(t.Context(), rule.OrgID, rule.UID))
 
 			factory := ruleFactoryFromScheduler(sch)
@@ -902,8 +902,8 @@ func TestRuleRoutine(t *testing.T) {
 			require.Greaterf(t, expectedToBeSent, 0, "State manager was expected to return at least one state that can be expired")
 
 			{
-				ruleInfo.Update(&Evaluation{rule: rule, folderTitle: folderTitle})
-				ruleInfo.Update(&Evaluation{rule: rule, folderTitle: folderTitle}) // second time just to make sure that previous messages were handled
+				ruleInfo.Update(&Evaluation{rule: rule, engine: engineRule(rule), folderTitle: folderTitle})
+				ruleInfo.Update(&Evaluation{rule: rule, engine: engineRule(rule), folderTitle: folderTitle}) // second time just to make sure that previous messages were handled
 
 				actualStates := sch.stateManager.GetStatesForRuleUID(t.Context(), rule.OrgID, rule.UID)
 				require.Len(t, actualStates, len(states))
@@ -912,7 +912,8 @@ func TestRuleRoutine(t *testing.T) {
 			}
 
 			{
-				ruleInfo.Update(&Evaluation{rule: models.CopyRule(rule, gen.WithTitle(util.GenerateShortUID())), folderTitle: folderTitle})
+				updatedRule := models.CopyRule(rule, gen.WithTitle(util.GenerateShortUID()))
+				ruleInfo.Update(&Evaluation{rule: updatedRule, engine: engineRule(updatedRule), folderTitle: folderTitle})
 
 				// Finish processing the rule change and sending its resolved alerts before inspecting state.
 				synctest.Wait()
@@ -968,7 +969,7 @@ func TestRuleRoutine(t *testing.T) {
 
 				// Send update before first evaluation - same rule, same fingerprint
 				// This should not reset state since fingerprint is the same
-				ruleInfo.Update(&Evaluation{rule: rule, folderTitle: folderTitle})
+				ruleInfo.Update(&Evaluation{rule: rule, engine: engineRule(rule), folderTitle: folderTitle})
 
 				// Finish the unchanged-rule update before verifying that its state is retained.
 				synctest.Wait()
@@ -1001,7 +1002,7 @@ func TestRuleRoutine(t *testing.T) {
 				// Send update before first eval, with a changed alert rule title.
 				// This should reset state and send resolved alerts
 				updatedRule := models.CopyRule(rule, gen.WithTitle(util.GenerateShortUID()))
-				ruleInfo.Update(&Evaluation{rule: updatedRule, folderTitle: folderTitle})
+				ruleInfo.Update(&Evaluation{rule: updatedRule, engine: engineRule(updatedRule), folderTitle: folderTitle})
 
 				// Wait for sender to be called (which happens when state is cleared and resolved alerts are sent)
 

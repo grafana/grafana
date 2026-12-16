@@ -20,6 +20,7 @@ import (
 	"github.com/grafana/grafana/pkg/services/datasources"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/services/ngalert/api/tooling/definitions"
+	"github.com/grafana/grafana/pkg/services/ngalert/engine/rule"
 	"github.com/grafana/grafana/pkg/services/ngalert/eval"
 	"github.com/grafana/grafana/pkg/services/ngalert/metrics"
 	ngmodels "github.com/grafana/grafana/pkg/services/ngalert/models"
@@ -272,7 +273,7 @@ func (a *alertRule) Run() error {
 
 			a.logger.Info("Clearing the state of the rule because it was updated", "isPaused", ctx.rule.IsPaused, "fingerprint", fp)
 			// clear the state. So the next evaluation will start from the scratch.
-			a.resetState(grafanaCtx, ctx.rule, ctx.rule.IsPaused)
+			a.resetState(grafanaCtx, ctx.engine, ctx.rule.IsPaused)
 			a.currentFingerprint = fp
 		// evalCh - used by the scheduler to signal that evaluation is needed.
 		case ctx, ok := <-a.evalCh:
@@ -317,7 +318,7 @@ func (a *alertRule) Run() error {
 					// lingers in DB and won't be cleaned up until next alert rule update.
 					needReset = needReset || (!firstEvalDone && isPaused)
 					if needReset {
-						a.resetState(grafanaCtx, ctx.rule, isPaused)
+						a.resetState(grafanaCtx, ctx.engine, isPaused)
 					}
 
 					firstEvalDone = true
@@ -481,7 +482,7 @@ func (a *alertRule) evaluate(ctx context.Context, e *Evaluation, span trace.Span
 	_, procErr := a.stateManager.ProcessEvalResults(
 		ctx,
 		e.scheduledAt,
-		e.rule,
+		e.engine,
 		results,
 		state.GetRuleExtraLabels(e.engine, e.folderTitle, !a.disableGrafanaFolder),
 		func(ctx context.Context, statesToSend state.StateTransitions) {
@@ -525,12 +526,12 @@ func (a *alertRule) expireAndSend(ctx context.Context, states []state.StateTrans
 	}
 }
 
-func (a *alertRule) resetState(ctx context.Context, rule *ngmodels.AlertRule, isPaused bool) {
+func (a *alertRule) resetState(ctx context.Context, r *rule.Rule, isPaused bool) {
 	reason := ngmodels.StateReasonUpdated
 	if isPaused {
 		reason = ngmodels.StateReasonPaused
 	}
-	states := a.stateManager.ResetStateByRuleUID(ctx, rule, reason)
+	states := a.stateManager.ResetStateByRuleUID(ctx, r, reason)
 	a.expireAndSend(ctx, states)
 }
 

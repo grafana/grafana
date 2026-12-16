@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/grafana/grafana/pkg/services/ngalert/engine/rule"
 	"github.com/grafana/grafana/pkg/services/ngalert/models"
 	history_model "github.com/grafana/grafana/pkg/services/ngalert/state/historian/model"
 	"github.com/grafana/grafana/pkg/services/screenshot"
@@ -100,14 +101,14 @@ func (f *FakeHistorian) Record(ctx context.Context, rule history_model.RuleMeta,
 // NotAvailableImageService is a service that returns ErrScreenshotsUnavailable.
 type NotAvailableImageService struct{}
 
-func (s *NotAvailableImageService) NewImage(_ context.Context, _ *models.AlertRule) (*models.Image, error) {
+func (s *NotAvailableImageService) NewImageForRule(_ context.Context, _ *rule.Rule) (*models.Image, error) {
 	return nil, screenshot.ErrScreenshotsUnavailable
 }
 
 // NoopImageService is a no-op image service.
 type NoopImageService struct{}
 
-func (s *NoopImageService) NewImage(_ context.Context, _ *models.AlertRule) (*models.Image, error) {
+func (s *NoopImageService) NewImageForRule(_ context.Context, _ *rule.Rule) (*models.Image, error) {
 	return &models.Image{}, nil
 }
 
@@ -121,7 +122,7 @@ type CountingImageService struct {
 	Err    error
 }
 
-func (c *CountingImageService) NewImage(_ context.Context, _ *models.AlertRule) (*models.Image, error) {
+func (c *CountingImageService) NewImageForRule(_ context.Context, _ *rule.Rule) (*models.Image, error) {
 	c.mtx.Lock()
 	defer c.mtx.Unlock()
 	c.Called += 1

@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/grafana/grafana/pkg/services/ngalert/engine/rule"
 	"github.com/grafana/grafana/pkg/services/ngalert/models"
 	history_model "github.com/grafana/grafana/pkg/services/ngalert/state/historian/model"
 )
@@ -67,5 +68,5 @@ type Historian interface {
 //
 //go:generate mockgen -destination=image_mock.go -package=state github.com/grafana/grafana/pkg/services/ngalert/state ImageCapturer
 type ImageCapturer interface {
-	NewImage(ctx context.Context, r *models.AlertRule) (*models.Image, error)
+	NewImageForRule(ctx context.Context, r *rule.Rule) (*models.Image, error)
 }

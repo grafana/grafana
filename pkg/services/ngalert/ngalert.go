@@ -446,7 +446,7 @@ func (ng *AlertNG) init() error {
 		ExternalURL:                    appUrl,
 		DisableExecution:               !ng.Cfg.UnifiedAlerting.ExecuteAlerts,
 		InstanceStore:                  ng.InstanceStore,
-		Images:                         ng.ImageService,
+		Images:                         imageService,
 		Clock:                          clk,
 		Historian:                      history,
 		MaxStateSaveConcurrency:        ng.Cfg.UnifiedAlerting.MaxStateSaveConcurrency,

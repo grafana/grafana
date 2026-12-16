@@ -42,7 +42,7 @@ type backtestingEvaluator interface {
 }
 
 type stateManager interface {
-	ProcessEvalResults(context.Context, time.Time, *models.AlertRule, eval.Results, data.Labels, state.Sender) (state.StateTransitions, error)
+	ProcessEvalResults(context.Context, time.Time, *enginerule.Rule, eval.Results, data.Labels, state.Sender) (state.StateTransitions, error)
 	schedule.RuleStateProvider
 }
 
@@ -189,7 +189,7 @@ func (e *Engine) Test(ctx context.Context, user identity.Requester, rule *models
 				builder.AddWarn(warn)
 			}
 		}
-		states, err := stateMgr.ProcessEvalResults(ruleCtx, currentTime, rule, results, extraLabels, nil)
+		states, err := stateMgr.ProcessEvalResults(ruleCtx, currentTime, engineRule, results, extraLabels, nil)
 		if err != nil {
 			return false, err
 		}
@@ -256,7 +256,7 @@ func newBacktestingEvaluator(ctx context.Context, evalFactory eval.EvaluatorFact
 // NoopImageService is a no-op image service.
 type NoopImageService struct{}
 
-func (s *NoopImageService) NewImage(_ context.Context, _ *models.AlertRule) (*models.Image, error) {
+func (s *NoopImageService) NewImageForRule(_ context.Context, _ *enginerule.Rule) (*models.Image, error) {
 	return &models.Image{}, nil
 }
 

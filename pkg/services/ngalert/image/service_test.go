@@ -13,6 +13,7 @@ import (
 
 	"github.com/grafana/grafana/pkg/components/imguploader"
 	"github.com/grafana/grafana/pkg/infra/log"
+	"github.com/grafana/grafana/pkg/services/ngalert/engine/rule"
 	"github.com/grafana/grafana/pkg/services/ngalert/models"
 	"github.com/grafana/grafana/pkg/services/ngalert/store"
 	"github.com/grafana/grafana/pkg/services/screenshot"
@@ -123,6 +124,31 @@ func TestScreenshotImageService(t *testing.T) {
 			PanelID:      new(int64(1))})
 		require.NoError(t, err)
 		assert.Equal(t, expected, *image)
+	})
+
+	t.Run("engine rule asks for the same screenshot as its stored rule", func(t *testing.T) {
+		expected := models.Image{Path: "baz.png", URL: "https://example.com/baz.png"}
+		cache.EXPECT().Get(gomock.Any(), "he399rFDBPI=").Return(expected, true)
+
+		r := rule.Decode([]*models.AlertRule{{
+			OrgID:        1,
+			UID:          "baz",
+			DashboardUID: new("baz"),
+			PanelID:      new(int64(1)),
+		}}, nil, nil, rule.DecodeOptions{})[0]
+		image, err := s.NewImageForRule(ctx, r)
+		require.NoError(t, err)
+		assert.Equal(t, expected, *image)
+	})
+
+	t.Run("engine rule without a dashboard panel has no image", func(t *testing.T) {
+		noDashboard := rule.Decode([]*models.AlertRule{{OrgID: 1, UID: "no-dash"}}, nil, nil, rule.DecodeOptions{})[0]
+		_, err := s.NewImageForRule(ctx, noDashboard)
+		require.ErrorIs(t, err, models.ErrNoDashboard)
+
+		noPanel := rule.Decode([]*models.AlertRule{{OrgID: 1, UID: "no-panel", DashboardUID: new("quux")}}, nil, nil, rule.DecodeOptions{})[0]
+		_, err = s.NewImageForRule(ctx, noPanel)
+		require.ErrorIs(t, err, models.ErrNoPanel)
 	})
 
 	t.Run("error is returned when timeout is exceeded", func(t *testing.T) {

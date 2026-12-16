@@ -14,3 +14,13 @@ func decodeRule(r *models.AlertRule, features featuremgmt.FeatureToggles) *rule.
 	}
 	return rule.Decode([]*models.AlertRule{r}, nil, nil, rule.DecodeOptions{Features: features})[0]
 }
+
+// EngineRuleForTest is decodeRule with no features, for the package's external tests.
+func EngineRuleForTest(r *models.AlertRule) *rule.Rule {
+	return decodeRule(r, nil)
+}
+
+// testStateRule is what ProcessEvalResults reads from r.
+func testStateRule(r *models.AlertRule) *stateRule {
+	return newStateRule(decodeRule(r, nil))
+}
