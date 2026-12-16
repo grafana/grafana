@@ -1436,9 +1436,10 @@ func withEngine(items []readyToRunItem) []readyToRunItem {
 	return items
 }
 
-// engineRule decodes r on its own, without sequences.
+// engineRule decodes r on its own, without sequences, with the feature toggles of the test scheduler so its
+// routing labels match the scheduler's.
 func engineRule(r *models.AlertRule) *rule.Rule {
-	return rule.Decode([]*models.AlertRule{r}, nil, nil, rule.DecodeOptions{})[0]
+	return rule.Decode([]*models.AlertRule{r}, nil, nil, rule.DecodeOptions{Features: featuremgmt.WithFeatures()})[0]
 }
 
 func withQueryForState(t *testing.T, evalResult eval.State) models.AlertRuleMutator {
