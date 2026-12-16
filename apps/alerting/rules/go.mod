@@ -3,7 +3,7 @@ module github.com/grafana/grafana/apps/alerting/rules
 go 1.27.5
 
 require (
-	github.com/getkin/kin-openapi v0.153.0
+	github.com/getkin/kin-openapi v0.154.0
 	github.com/grafana/grafana-app-sdk v0.66.0
 	github.com/grafana/grafana-app-sdk/logging v0.66.0
 	github.com/prometheus/common v0.74.0
