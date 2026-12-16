@@ -38,7 +38,6 @@ replace (
 	github.com/grafana/grafana/apps/custom => ../custom
 	github.com/grafana/grafana/apps/dashboard => ../dashboard
 	github.com/grafana/grafana/apps/dashvalidator => ../dashvalidator
-	github.com/grafana/grafana/apps/example => ../example
 	github.com/grafana/grafana/apps/folder => ../folder
 	github.com/grafana/grafana/apps/iam => ../iam
 	github.com/grafana/grafana/apps/live => ../live

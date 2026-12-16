@@ -6,9 +6,9 @@ package resource
 //go:generate sh -c "cd ../../../.. && bash pkg/storage/unified/resource/generate_manifests.sh"
 
 import (
-	"github.com/grafana/grafana-app-sdk/app"
-
 	alerting_historian "github.com/grafana/alerting/apps/historian/pkg/apis"
+
+	"github.com/grafana/grafana-app-sdk/app"
 	advisor "github.com/grafana/grafana/apps/advisor/pkg/apis"
 	alerting_notifications "github.com/grafana/grafana/apps/alerting/notifications/pkg/apis"
 	alerting_rules "github.com/grafana/grafana/apps/alerting/rules/pkg/apis/manifestdata"
@@ -19,7 +19,6 @@ import (
 	dashboard "github.com/grafana/grafana/apps/dashboard/pkg/apis"
 	dashvalidator "github.com/grafana/grafana/apps/dashvalidator/pkg/apis/manifestdata"
 	dashvalidator1 "github.com/grafana/grafana/apps/dashvalidator/pkg/generated/manifestdata"
-	example "github.com/grafana/grafana/apps/example/pkg/apis/manifestdata"
 	folder "github.com/grafana/grafana/apps/folder/pkg/apis/manifestdata"
 	iam "github.com/grafana/grafana/apps/iam/pkg/apis"
 	live "github.com/grafana/grafana/apps/live/pkg/apis/manifestdata"
