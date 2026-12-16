@@ -490,7 +490,8 @@ export function ComposerOverlay({
     setHintCopy(null);
   }, []);
 
-  // 12px down-right of the pointer, flipped left or up near the viewport's right or bottom edge.
+  // 12px down-right of the pointer, flipped left or up near the right or bottom edge of the overlay or the viewport,
+  // whichever is nearer.
   const positionHint = useCallback(() => {
     const element = hintRef.current;
     const pointer = hintPointerRef.current;
@@ -500,13 +501,15 @@ export function ComposerOverlay({
     }
     const rootRect = root.getBoundingClientRect();
     const { width, height } = element.getBoundingClientRect();
+    const right = Math.min(window.innerWidth, rootRect.right);
+    const bottom = Math.min(window.innerHeight, rootRect.bottom);
     let x = pointer.x + HINT_OFFSET;
     let y = pointer.y + HINT_OFFSET;
-    if (x + width > window.innerWidth) {
-      x = pointer.x - HINT_OFFSET - width;
+    if (x + width > right) {
+      x = Math.max(rootRect.left, pointer.x - HINT_OFFSET - width);
     }
-    if (y + height > window.innerHeight) {
-      y = pointer.y - HINT_OFFSET - height;
+    if (y + height > bottom) {
+      y = Math.max(rootRect.top, pointer.y - HINT_OFFSET - height);
     }
     element.style.transform = `translate(${Math.round(x - rootRect.left)}px, ${Math.round(y - rootRect.top)}px)`;
   }, []);
@@ -1066,9 +1069,7 @@ export function ComposerOverlay({
       : session.scrollsUnderControls(ref)
         ? clipBelowControls(box, layout.controlsBottom)
         : box;
-  const hoverBox =
-    hovered &&
-    (hovered.inBody ? clipBelowControls(hovered.box, layout.controlsBottom) : clipToControls(hovered.box, layout));
+  const hoverBox = hovered && clipHover(hovered, layout);
   // Select can still pick individual variables and layers, which get their own outlines.
   const draftBox = draft && dragSelectsElements ? clipBelowControls(draft, layout.controlsBottom) : draft;
   const highlightBox =
@@ -1148,7 +1149,7 @@ export function ComposerOverlay({
           <div className={cx(styles.box, styles.hover)} style={hoverBox} data-testid="composer-hover" />
         )}
         {covered.map(({ box, inBody }, index) => {
-          const shown = inBody ? clipBelowControls(box, layout.controlsBottom) : clipToControls(box, layout);
+          const shown = clipHover({ box, inBody }, layout);
           return (
             shown && (
               <div
@@ -1222,6 +1223,9 @@ export function ComposerOverlay({
  * Stretches the overlay over everything its container lays out, including content that overflows the
  * container, so outlines and pins of regions further down are never cut short. Writes only on change, and
  * leaves the overlay itself out of the measurement so its own size never feeds back into it.
+ *
+ * `min-width` and `min-height` are set only when the content is larger than the container, so a page scrollbar
+ * shrinking the container does not leave the overlay overflowing it and keep that scrollbar showing.
  */
 function coverContent(root: HTMLElement) {
   const container = root.parentElement;
@@ -1237,8 +1241,8 @@ function coverContent(root: HTMLElement) {
     height = Math.max(height, child.offsetTop + Math.max(child.offsetHeight, child.scrollHeight));
     width = Math.max(width, child.offsetLeft + Math.max(child.offsetWidth, child.scrollWidth));
   }
-  const minHeight = `${Math.ceil(height)}px`;
-  const minWidth = `${Math.ceil(width)}px`;
+  const minHeight = height > container.clientHeight ? `${Math.ceil(height)}px` : '';
+  const minWidth = width > container.clientWidth ? `${Math.ceil(width)}px` : '';
   if (root.style.minHeight !== minHeight) {
     root.style.minHeight = minHeight;
   }
@@ -1295,6 +1299,32 @@ function clipToControls(box: Box, { controlsTop, controlsBottom }: Pick<Layout, 
   // The side that is not clipped keeps room for the outline.
   const inset = (cut: number) => (cut > 0 ? cut : -OUTLINE_BLEED);
   return { ...box, clipPath: `inset(${inset(above)}px -${OUTLINE_BLEED}px ${inset(below)}px -${OUTLINE_BLEED}px)` };
+}
+
+/**
+ * A box with the part past the overlay's right and bottom edges cut off, so an element only partly in view does not
+ * stretch the page's scrollable area beneath the overlay, which would scroll the view. Returned as it is until the
+ * overlay has been measured; null when none of it lies inside.
+ */
+function clipToOverlay(box: Box, { width, height }: Pick<Layout, 'width' | 'height'>): Box | null {
+  if (width <= 0 || height <= 0) {
+    return box;
+  }
+  const fitWidth = Math.min(box.width, width - box.left);
+  const fitHeight = Math.min(box.height, height - box.top);
+  if (fitWidth <= 0 || fitHeight <= 0) {
+    return null;
+  }
+  return fitWidth === box.width && fitHeight === box.height ? box : { ...box, width: fitWidth, height: fitHeight };
+}
+
+/** The outline Select, Text and Remove draw under the pointer, kept inside the overlay and clear of the controls. */
+function clipHover({ box, inBody }: { box: Box; inBody: boolean }, layout: Layout) {
+  const inside = clipToOverlay(box, layout);
+  if (!inside) {
+    return null;
+  }
+  return inBody ? clipBelowControls(inside, layout.controlsBottom) : clipToControls(inside, layout);
 }
 
 /** A dashboard body box with the part under the sticky controls clipped off; null when they cover all of it. */
