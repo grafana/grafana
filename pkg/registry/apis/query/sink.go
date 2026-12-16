@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"strconv"
 	"sync"
@@ -70,7 +71,8 @@ func useGzip(req *http.Request) bool {
 // writeTracker remembers whether anything was written to the response, which is what commits its status.
 type writeTracker struct {
 	http.ResponseWriter
-	wrote bool
+	wrote   bool
+	gzipErr error // Flush cannot return an error to the chunk writer.
 }
 
 func (t *writeTracker) WriteHeader(code int) {
@@ -102,9 +104,11 @@ type gzipResponseWriter struct {
 
 func (g *gzipResponseWriter) Write(b []byte) (int, error) { return g.gz.Write(b) }
 
-// Flush implements [http.Flusher]. An error of the compressor is kept by it and returned by the next Write.
 func (g *gzipResponseWriter) Flush() {
-	_ = g.gz.Flush()
+	if err := g.gz.Flush(); err != nil {
+		g.gzipErr = fmt.Errorf("flush gzip stream: %w", err)
+		return
+	}
 	g.writeTracker.Flush()
 }
 
@@ -137,9 +141,15 @@ func (s *streamSink) end() {
 	if s.gz == nil {
 		return
 	}
-	_ = s.gz.Close()
+	defer s.release()
+	if s.w.gzipErr != nil {
+		return
+	}
+	if err := s.gz.Close(); err != nil {
+		s.w.gzipErr = fmt.Errorf("close gzip stream: %w", err)
+		return
+	}
 	s.w.Flush()
-	s.release()
 }
 
 func (s *streamSink) release() {
@@ -176,7 +186,10 @@ func (s *streamSink) OnChunk(chunk *pluginv2.QueryChunkedDataResponse) error {
 			ErrorSource: backend.ErrorSource(chunk.ErrorSource),
 		}
 	}
-	return s.writer.OnChunk(chunk)
+	if err := s.writer.OnChunk(chunk); err != nil {
+		return err
+	}
+	return s.w.gzipErr
 }
 
 // finish completes a successful stream, and returns the status of the response for the metrics: the one that
