@@ -12,10 +12,7 @@ import {
   dashboardAPIv2beta1,
 } from 'app/api/clients/dashboard/v2beta1';
 import { AutoRefreshInterval, contextSrv } from 'app/core/services/context_srv';
-import { type DashboardDataDTO } from 'app/types/dashboard';
 import { dispatch } from 'app/types/store';
-
-import { transformCursorSyncV2ToV1 } from './transformToV1TypesUtils';
 
 /** The merged dashboard preferences a new dashboard starts from, reduced to values it can use. */
 export interface CreationPreferences {
@@ -142,24 +139,6 @@ export async function fetchCreationPreferences(folderUid?: string): Promise<Crea
   } catch (err) {
     console.warn('Failed to load dashboard preferences for a new dashboard', err);
     return {};
-  }
-}
-
-export function applyCreationPreferencesV1(dashboard: DashboardDataDTO, preferences: CreationPreferences) {
-  if (preferences.preload !== undefined) {
-    dashboard.preload = preferences.preload;
-  }
-  if (preferences.autoRefresh !== undefined) {
-    dashboard.refresh = preferences.autoRefresh;
-  }
-  if (preferences.autoRefreshIntervals) {
-    dashboard.timepicker = { ...dashboard.timepicker, refresh_intervals: preferences.autoRefreshIntervals };
-  }
-  if (preferences.timeRange) {
-    dashboard.time = { ...preferences.timeRange };
-  }
-  if (preferences.cursorSync) {
-    dashboard.graphTooltip = transformCursorSyncV2ToV1(preferences.cursorSync);
   }
 }
 

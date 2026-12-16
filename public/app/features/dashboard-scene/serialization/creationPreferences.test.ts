@@ -2,26 +2,17 @@ import { HttpResponse, http } from 'msw';
 
 import { config, setBackendSrv } from '@grafana/runtime';
 import { FlagKeys } from '@grafana/runtime/internal';
-import { defaultDashboard, DashboardCursorSync as DashboardCursorSyncV1 } from '@grafana/schema';
 import { defaultSpec } from '@grafana/schema/apis/dashboard.grafana.app/v2';
 import { DASHBOARD_PREFERENCES_MERGED_URL } from '@grafana/test-utils/handlers';
 import server, { setupMockServer } from '@grafana/test-utils/server';
 import { getFolderFixtures, setMockDashboardPreferences, setTestFlags } from '@grafana/test-utils/unstable';
 import { backendSrv } from 'app/core/services/backend_srv';
 import { configureStore } from 'app/store/configureStore';
-import { type DashboardDataDTO } from 'app/types/dashboard';
 
-import {
-  applyCreationPreferencesV1,
-  applyCreationPreferencesV2,
-  fetchCreationPreferences,
-  toCreationPreferences,
-} from './creationPreferences';
+import { applyCreationPreferencesV2, fetchCreationPreferences, toCreationPreferences } from './creationPreferences';
 
 setBackendSrv(backendSrv);
 setupMockServer();
-
-const newV1Dashboard = (): DashboardDataDTO => ({ ...defaultDashboard, title: 'New dashboard', uid: '' });
 
 describe('toCreationPreferences', () => {
   const originalMinRefreshInterval = config.minRefreshInterval;
@@ -97,48 +88,6 @@ describe('toCreationPreferences', () => {
     config.minRefreshInterval = '1m';
 
     expect(toCreationPreferences({ autoRefresh: '' })).toEqual({ autoRefresh: '' });
-  });
-});
-
-describe('applyCreationPreferencesV1', () => {
-  it('writes each preference to its v1 save model field', () => {
-    const dashboard = newV1Dashboard();
-
-    applyCreationPreferencesV1(dashboard, {
-      preload: true,
-      autoRefresh: '30s',
-      autoRefreshIntervals: ['30s', '1m'],
-      timeRange: { from: 'now-1h', to: 'now' },
-      cursorSync: 'Crosshair',
-    });
-
-    expect(dashboard).toMatchObject({
-      preload: true,
-      refresh: '30s',
-      timepicker: { refresh_intervals: ['30s', '1m'] },
-      time: { from: 'now-1h', to: 'now' },
-      graphTooltip: 1,
-    });
-  });
-
-  it.each([
-    { cursorSync: 'Off' as const, graphTooltip: DashboardCursorSyncV1.Off },
-    { cursorSync: 'Crosshair' as const, graphTooltip: DashboardCursorSyncV1.Crosshair },
-    { cursorSync: 'Tooltip' as const, graphTooltip: DashboardCursorSyncV1.Tooltip },
-  ])('maps cursor sync $cursorSync to graphTooltip $graphTooltip', ({ cursorSync, graphTooltip }) => {
-    const dashboard = newV1Dashboard();
-
-    applyCreationPreferencesV1(dashboard, { cursorSync });
-
-    expect(dashboard.graphTooltip).toBe(graphTooltip);
-  });
-
-  it('leaves the dashboard unchanged when no tier sets anything', () => {
-    const dashboard = newV1Dashboard();
-
-    applyCreationPreferencesV1(dashboard, {});
-
-    expect(dashboard).toEqual(newV1Dashboard());
   });
 });
 

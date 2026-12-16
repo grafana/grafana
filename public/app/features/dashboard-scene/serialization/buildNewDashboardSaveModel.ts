@@ -21,15 +21,9 @@ import { type DashboardDTO } from 'app/types/dashboard';
 
 import { contextSrv } from '../../../core/services/context_srv';
 
-import {
-  applyCreationPreferencesV1,
-  applyCreationPreferencesV2,
-  fetchCreationPreferences,
-} from './creationPreferences';
+import { applyCreationPreferencesV2, fetchCreationPreferences } from './creationPreferences';
 
 export async function buildNewDashboardSaveModel(urlFolderUid?: string): Promise<DashboardDTO> {
-  // Started first so it overlaps the datasource lookup, when there is one.
-  const creationPreferences = fetchCreationPreferences(urlFolderUid);
   let variablesList = defaultDashboard.templating?.list;
 
   if (getFeatureFlagClient().getBooleanValue(FlagKeys.NewDashboardWithFiltersAndGroupBy, false)) {
@@ -93,14 +87,12 @@ export async function buildNewDashboardSaveModel(urlFolderUid?: string): Promise
     data.meta.folderUid = urlFolderUid;
   }
 
-  applyCreationPreferencesV1(data.dashboard, await creationPreferences);
-
   return data;
 }
 
 export async function buildNewDashboardSaveModelV2(
   urlFolderUid?: string,
-  { seedPreferences = true }: { seedPreferences?: boolean } = {}
+  { seedPreferences = false }: { seedPreferences?: boolean } = {}
 ): Promise<DashboardWithAccessInfo<DashboardV2Spec>> {
   // Started first so it overlaps the datasource lookup, when there is one.
   const creationPreferences = seedPreferences ? fetchCreationPreferences(urlFolderUid) : undefined;

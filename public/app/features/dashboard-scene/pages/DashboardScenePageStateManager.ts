@@ -1279,7 +1279,7 @@ export class DashboardScenePageStateManagerV2 extends DashboardScenePageStateMan
     try {
       switch (route) {
         case DashboardRoutes.New:
-          rsp = await buildNewDashboardSaveModelV2(urlFolderUid);
+          rsp = await buildNewDashboardSaveModelV2(urlFolderUid, { seedPreferences: true });
           break;
         case DashboardRoutes.Provisioning: {
           return await this.loadProvisioningDashboard(slug || '', uid);
@@ -1591,9 +1591,7 @@ export class UnifiedDashboardScenePageStateManager extends DashboardScenePageSta
     preview: PendingChangePreview,
     route: DashboardRoutes
   ): Promise<DashboardWithAccessInfo<DashboardV2Spec>> {
-    // Not seeded from dashboard preferences: the proposal replaces the spec, and this one is only the
-    // blank dashboard that Save measures the proposal's changes from.
-    const created = await buildNewDashboardSaveModelV2(undefined, { seedPreferences: false });
+    const created = await buildNewDashboardSaveModelV2();
     preview.newDashboard = structuredClone(created.spec);
     if (route === DashboardRoutes.Embedded) {
       // Embedded like a saved dashboard in that route: view-only, so it can't be edited or saved there.
