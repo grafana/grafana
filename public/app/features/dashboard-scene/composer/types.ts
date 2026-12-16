@@ -41,12 +41,6 @@ export interface ComposerEnterRequestOptions {
    * listener supports. Omitted, the listener supports dashboards only.
    */
   resources?: ComposerResource[];
-  /**
-   * The listener's plugin enters Composer by itself, with `optionalTool`, whenever its sidebar shows on a document
-   * of these types, so Grafana offers no Composer button of its own (the dashboard toolbar's toggle). Requests
-   * still come for the Assistant's own edit.
-   */
-  autoEnters?: boolean;
 }
 
 interface ComposerEnterOptions {
@@ -74,7 +68,7 @@ export type ComposerEnterCheck = { ok: true } | { ok: false; reason: 'no_documen
 
 export interface ComposerAPI {
   readonly version: 1;
-  /** This core takes `optionalTool` in `enter` and `autoEnters` in `onEnterRequested`. Absent on older cores. */
+  /** This core takes `optionalTool` in `enter`. Absent on older cores. */
   readonly optionalToolSessions: true;
   /**
    * Whether Composer can start on `target`, or on the mounted dashboard when it is omitted. 'no_document'
@@ -290,7 +284,6 @@ interface ComposerSaveOutcome {
  */
 export type ComposerExitReason =
   | 'sidebar_closed'
-  | 'toolbar_button'
   | 'mode_change'
   | 'manual_edit'
   | 'navigation'

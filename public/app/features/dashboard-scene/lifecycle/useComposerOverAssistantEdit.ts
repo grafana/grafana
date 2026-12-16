@@ -6,7 +6,7 @@ import { takeComposerRequestOverAssistantEdit } from './pendingChangesSave';
 
 /**
  * Asks the Assistant to enter Composer over the edit Grafana opened for it on this dashboard, once: as the mode
- * picker does, opening the Assistant sidebar when it is closed so a listener can register. Waits until the sidebar
+ * notebook mode switch does, opening the Assistant sidebar when it is closed so a listener can register. Waits until the sidebar
  * knows the Assistant's component, which a fresh load learns only after the page shows. If the user has left
  * Editing by then, the request is dropped rather than made over Viewing, and so is one a session already open
  * (one Assistant entered by itself) covers.

@@ -701,7 +701,7 @@ export function ComposerOverlay({
   // Presses, clicks and drags on the document body are Composer's; pointer moves and the wheel pass through.
   // On the window in the capture phase, so nothing underneath sees a press it would start a drag from.
   useEffect(() => {
-    // With no pick pending (the plugin's Pointer tool) the body works as it does outside Composer: drag and drop,
+    // With no pick pending (Select turned off) the body works as it does outside Composer: drag and drop,
     // menus and links. A paused or capturing overlay still holds it, so a turn or a screenshot is not disturbed.
     if (!picking && !paused && !capturing) {
       return undefined;

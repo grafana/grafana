@@ -98,7 +98,7 @@ function PanelActionsPopoverWrapper({
   const { hasOpenOverlay, setOverlayOpen } = usePanelActionsOverlays();
   // Read in the same render as the menu closing, so opening the picker from the menu never lets the popover close.
   const isGroupByPickerOpen = useIsGroupByPickerOpen(panel);
-  // In Composer the panel actions work only with the Pointer tool, between turns and captures. Otherwise the overlay
+  // In Composer the panel actions work only with Select turned off, between turns and captures. Otherwise the overlay
   // takes presses on them, so they are hidden rather than shown unresponsive, which also closes what they opened.
   const isHeldByComposer = useComposerHoldsBody(dashboard);
 

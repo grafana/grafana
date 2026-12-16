@@ -104,7 +104,7 @@ it('waits until the sidebar knows the Assistant, then asks once', () => {
 it('drops the request when a session is already open, such as one Assistant entered by itself', () => {
   jest.mocked(useExtensionSidebarContext).mockReturnValue(sidebarContext('available'));
   const listener = jest.fn();
-  const stop = addComposerEnterRequestListener(listener, { autoEnters: true });
+  const stop = addComposerEnterRequestListener(listener);
 
   renderHook(() => useComposerOverAssistantEdit(TARGET.uid, true, true));
 

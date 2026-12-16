@@ -1273,29 +1273,6 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
     }
   }
 
-  /**
-   * Turns Composer off (its toolbar button), back to the mode it is over. Ending the session stops a running
-   * turn, so while one runs it asks first: Keep working stays in Composer. Never saves or discards.
-   */
-  public leaveComposer() {
-    if (!this.getComposerSession()?.assistantWorking) {
-      this.exitComposerMode('toolbar_button');
-      return;
-    }
-    appEvents.publish(
-      new ShowConfirmModalEvent({
-        title: t('dashboard-scene.dashboard-scene.modal.title.leave-composer', 'Leave Composer?'),
-        text: t(
-          'dashboard-scene.dashboard-scene.modal.text.leave-composer',
-          'Assistant is still making changes to this dashboard. Leaving Composer stops it. Changes it has already made stay.'
-        ),
-        yesText: t('dashboard-scene.dashboard-scene.modal.stop-and-leave', 'Stop and leave'),
-        noText: t('dashboard-scene.dashboard-scene.modal.keep-working', 'Keep working'),
-        onConfirm: () => this.exitComposerMode('toolbar_button'),
-      })
-    );
-  }
-
   /** The open session: any while in Composer, and one whose tool is optional in any mode. */
   public getComposerSession(): ComposerSession | undefined {
     return this._composer?.session;

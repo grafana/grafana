@@ -25,6 +25,12 @@ import { resolveMultiValueOperatorsOnActivate } from '../utils/resolveMultiValue
 
 import { ComposerSession } from './ComposerSession';
 import { canEnterComposer } from './composerAccess';
+import {
+  addComposerEnterRequestListener,
+  getPendingComposerEnterTarget,
+  requestComposerEnter,
+  resetComposerEnterRequestsForTests,
+} from './composerEntryRequests';
 
 // The Assistant's sidebar: the plugin that may float.
 const sidebarPresentation = () => getEffectiveExtensionSidebarPresentation('grafana-assistant-app');
@@ -370,6 +376,20 @@ describe('entering and leaving Composer', () => {
     expect(getDashboardMode(scene.state)).not.toBe('composer');
   });
 
+  it('drops a request to enter Composer that Assistant has not taken yet when the scene deactivates', () => {
+    setup();
+    addComposerEnterRequestListener(jest.fn());
+    requestComposerEnter({ resource: 'dashboard', uid: 'composer-test' }, { float: true });
+    expect(sidebarPresentation()).toBe('floating');
+
+    deactivate();
+    deactivate = () => {};
+
+    expect(getPendingComposerEnterTarget()).toBeUndefined();
+    expect(sidebarPresentation()).toBe('docked');
+    resetComposerEnterRequestsForTests();
+  });
+
   it('aborts when the Composer flag is turned off and keeps unsaved edits', async () => {
     const scene = setup();
     const session = enter(scene);
@@ -412,7 +432,6 @@ describe('entering and leaving Composer', () => {
 describe('why a session ended', () => {
   it.each([
     ['the plugin', (_scene: DashboardScene, session: ComposerSession) => session.exit(), 'plugin_exit'],
-    ['the toolbar button', (scene: DashboardScene) => scene.leaveComposer(), 'toolbar_button'],
     ['the mode picker', (scene: DashboardScene) => scene.setDashboardMode('view', 'picker'), 'mode_change'],
     ['openFullEditor', (scene: DashboardScene) => scene.openFullEditor(), 'manual_edit'],
     [
@@ -453,10 +472,10 @@ describe('why a session ended', () => {
     const scene = setup();
     const session = enter(scene);
 
-    session.noteExitReason('toolbar_button');
+    session.noteExitReason('manual_edit');
     session.exit('sidebar_closed');
 
-    expect(session.signal.reason).toBe('toolbar_button');
+    expect(session.signal.reason).toBe('manual_edit');
   });
 });
 

@@ -1,5 +1,6 @@
 /**
- * Requests to enter Composer from Grafana's own UI (the dashboard mode picker, the notebook mode switch).
+ * Requests to enter Composer from Grafana itself: over the Assistant's own edit it opened in Editing, and from the
+ * notebook mode switch.
  *
  * Core cannot start a session itself: the Assistant plugin owns the chat and the presentation. Its listeners
  * say which document types they enter Composer on, and Grafana offers Composer only for those: a request
@@ -11,7 +12,7 @@
  * API at all, and holds a dashboard request for up to `PENDING_REQUEST_TTL_MS` while the sidebar it opens
  * loads. The first listener to register gets it, once, if it supports dashboards; otherwise it is released.
  *
- * Process-wide on purpose: there is one picker and one plugin registration per page, and the API object it
+ * Process-wide on purpose: there is one plugin registration per page, and the API object it
  * backs is a module singleton too.
  */
 
@@ -42,13 +43,9 @@ export const PENDING_REQUEST_TTL_MS = 10_000;
 
 /** Each live listener with the document types it enters Composer on, in registration order. */
 const listeners = new Map<EnterRequestListener, ReadonlySet<ComposerResource>>();
-/** The listeners whose plugin enters Composer by itself (`autoEnters`). */
-const autoEntering = new Set<EnterRequestListener>();
 const changeListeners = new Set<() => void>();
 /** The union of the listeners' resources, kept as one array between changes for `useSyncExternalStore`. */
 let supported: readonly ComposerResource[] = NONE;
-/** The same for the auto-entering listeners' resources. */
-let autoEntered: readonly ComposerResource[] = NONE;
 /**
  * Whether any listener has registered in this page lifetime. From then on only the declared resources count:
  * once every listener has unsubscribed, nothing is supported, and Grafana does not go back to assuming
@@ -63,7 +60,7 @@ let held: { target: ComposerTarget; request: ComposerEnterRequest; at: number } 
  */
 let outstanding: { target: ComposerTarget; timer: ReturnType<typeof setTimeout> } | undefined;
 /**
- * A request that floats the extension sidebar until Composer takes over, so a sidebar the picker opens never
+ * A request that floats the extension sidebar until Composer takes over, so a sidebar a request opens never
  * paints docked first. A session that starts floating keeps the override on; a failure, expiry or teardown
  * turns it off, so the user is never left with an empty floating box. If the user docks the sidebar while it
  * waits, the override is off and the entry still goes ahead, docked.
@@ -87,28 +84,14 @@ export function addComposerEnterRequestListener(
   const before = getSupportedComposerResources();
   listeners.delete(listener);
   listeners.set(listener, new Set(valid));
-  if (options?.autoEnters === true) {
-    autoEntering.add(listener);
-  } else {
-    autoEntering.delete(listener);
-  }
   registered = true;
   updateSupported(before);
   deliverHeldRequest(listener, new Set(valid));
   return () => {
-    autoEntering.delete(listener);
     if (listeners.delete(listener)) {
       updateSupported(getSupportedComposerResources());
     }
   };
-}
-
-/**
- * The document types some listener's plugin enters Composer on by itself, so Grafana offers no Composer button for
- * them. Stable between changes.
- */
-export function getAutoEnteredComposerResources(): readonly ComposerResource[] {
-  return autoEntered;
 }
 
 /**
@@ -169,7 +152,7 @@ export function getPendingComposerEnterTarget(): ComposerTarget | undefined {
 }
 
 /**
- * Calls `listener` when a request starts or ends, or the supported or auto-entered document types change.
+ * Calls `listener` when a request starts or ends, or the supported document types change.
  * Returns an unsubscribe. For `useSyncExternalStore`.
  */
 export function subscribeToComposerEnterRequests(listener: () => void): () => void {
@@ -223,23 +206,15 @@ function updateSupported(before: readonly ComposerResource[]): void {
   if (union.length !== supported.length || union.some((resource, index) => resource !== supported[index])) {
     supported = union.length > 0 ? union : NONE;
   }
-  const autoUnion = COMPOSER_RESOURCES.filter((resource) =>
-    [...autoEntering].some((listener) => listeners.get(listener)?.has(resource))
-  );
-  const autoChanged =
-    autoUnion.length !== autoEntered.length || autoUnion.some((resource, index) => resource !== autoEntered[index]);
-  if (autoChanged) {
-    autoEntered = autoUnion.length > 0 ? autoUnion : NONE;
-  }
   const after = getSupportedComposerResources();
-  if (after !== before || autoChanged) {
+  if (after !== before) {
     notifyChange();
   }
 }
 
 /**
  * Hands the held request to the first listener to register, once. One that does not support its resource
- * releases it instead: the sidebar stops floating and the picker shows what the dashboard is in.
+ * releases it instead: the sidebar stops floating.
  */
 function deliverHeldRequest(listener: EnterRequestListener, resources: ReadonlySet<ComposerResource>): void {
   const request = held;
@@ -256,7 +231,7 @@ function deliverHeldRequest(listener: EnterRequestListener, resources: ReadonlyS
 
 /**
  * Hands `target` to `listener`. A listener that returns `false` declines it: the request ends at once (its
- * sidebar stops floating for it, and the picker or switch stops showing it pending) and is offered to nobody else.
+ * sidebar stops floating for it, and the notebook switch stops showing it pending) and is offered to nobody else.
  * Anything else leaves it outstanding until an entry attempt settles it or it expires. Returns whether the
  * request stands.
  */
@@ -289,8 +264,6 @@ function canAssistantHaveComposerApi(): boolean {
 export function resetComposerEnterRequestsForTests(): void {
   clearPendingComposerEnterRequest();
   listeners.clear();
-  autoEntering.clear();
   supported = NONE;
-  autoEntered = NONE;
   registered = false;
 }

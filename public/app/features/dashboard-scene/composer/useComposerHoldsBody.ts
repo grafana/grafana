@@ -5,8 +5,8 @@ import type { DashboardScene } from '../scene/DashboardScene';
 const noop = () => {};
 
 /**
- * Whether Composer's overlay holds presses on the dashboard body: while a pick is pending (any tool but the plugin's
- * Pointer tool, which is Select turned off), while the session is paused for a turn, and while a capture renders.
+ * Whether Composer's overlay holds presses on the dashboard body: while a pick is pending (any tool but Select
+ * turned off), while the session is paused for a turn, and while a capture renders.
  * Otherwise the body works as it does outside Composer.
  */
 export function useComposerHoldsBody(dashboard: DashboardScene): boolean {
