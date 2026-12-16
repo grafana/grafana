@@ -215,7 +215,7 @@ function getLokiTraceTags(rootTags: TraceToLogsTag[], traceSpans: TraceSpan[], t
   const matchers = Array.from(valuesByLabel, ([labelName, values]) => {
     const labelValues = [...values];
     return labelValues.length === 1
-      ? `${labelName}="${labelValues[0]}"`
+      ? `${labelName}="${escapeLokiString(labelValues[0])}"`
       : `${labelName}=~"${labelValues.map(escapeLokiRegexValue).join('|')}"`;
   });
 
@@ -231,8 +231,12 @@ function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
+function escapeLokiString(value: string): string {
+  return value.replace(/[\\"]/g, '\\$&').replace(/\n/g, '\\n');
+}
+
 function escapeLokiRegexValue(value: string): string {
-  return escapeRegExp(value).replace(/[\\"]/g, '\\$&').replace(/\n/g, '\\n');
+  return escapeLokiString(escapeRegExp(value));
 }
 
 /** Field-name pairs used when probing which structured id labels exist in logs. */

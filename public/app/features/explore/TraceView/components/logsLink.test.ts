@@ -396,6 +396,23 @@ describe('getTraceToLogsTraceQuery loki tags', () => {
     expect(tags).toBe(String.raw`service_name=~"api\\.gateway|orders\\(v2\\)|say \"hi\"|win\\\\svc|nightly\nbatch"`);
   });
 
+  it.each([
+    { name: 'a dot', serviceName: 'api.gateway', expected: 'service_name="api.gateway"' },
+    { name: 'parentheses', serviceName: 'orders(v2)', expected: 'service_name="orders(v2)"' },
+    { name: 'quotes', serviceName: 'say "hi"', expected: String.raw`service_name="say \"hi\""` },
+    { name: 'a backslash', serviceName: String.raw`win\svc`, expected: String.raw`service_name="win\\svc"` },
+    { name: 'a newline', serviceName: 'nightly\nbatch', expected: String.raw`service_name="nightly\nbatch"` },
+  ])('escapes string but not regex characters in a single tag value with $name', ({ serviceName, expected }) => {
+    const trace = createTrace([
+      createServiceSpan('root', serviceName),
+      createServiceSpan('order', serviceName, 'root'),
+    ]);
+
+    const { tags } = getTraceToLogsTraceQuery(trace, lokiSettings, defaultOptions);
+
+    expect(tags).toBe(expected);
+  });
+
   it('collects job service names from the tags and process of every span', () => {
     const unnamed = createSpan({
       spanID: 'unnamed',
