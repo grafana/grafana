@@ -40,6 +40,7 @@ import { changePanelState } from '../state/explorePane';
 
 import memoizedTraceCriticalPath from './components/CriticalPath';
 import { AdaptiveTracesRestoredBanner } from './components/TracePageHeader/AdaptiveTracesRestoredBanner';
+import { type SpanColorBy } from './components/TracePageHeader/SpanColorByPicker';
 import { TracePageHeader } from './components/TracePageHeader/TracePageHeader';
 import TraceTimelineViewer from './components/TraceTimelineViewer';
 import { spanHasAdaptiveTraceRestoredTag } from './components/TraceTimelineViewer/SpanBarRow';
@@ -191,7 +192,13 @@ export function TraceView(props: Props) {
   const traceToMetricsOptions = traceToMetrics?.tracesToMetrics;
   const traceToProfilesData: TraceToProfilesData | undefined = instanceSettings?.jsonData;
   const traceToProfilesOptions = traceToProfilesData?.tracesToProfiles;
-  const spanBarOptions: SpanBarOptionsData | undefined = instanceSettings?.jsonData;
+  const spanBarOptionsData: SpanBarOptionsData | undefined = instanceSettings?.jsonData;
+  // The trace view's Color by picker overrides the data source's default for this view.
+  const [spanColorBy, setSpanColorBy] = useState<SpanColorBy>();
+  const spanBarOptions = useMemo(
+    () => (spanColorBy ? { ...spanBarOptionsData?.spanBar, ...spanColorBy } : spanBarOptionsData?.spanBar),
+    [spanBarOptionsData, spanColorBy]
+  );
 
   const logsUid = traceToLogsOptions?.datasourceUid;
   const metricsUid = traceToMetricsOptions?.datasourceUid;
@@ -361,7 +368,8 @@ export function TraceView(props: Props) {
             datasourceName={datasourceName}
             datasourceUid={datasourceUid}
             setHeaderHeight={setHeaderHeight}
-            spanBarOptions={spanBarOptions?.spanBar}
+            spanBarOptions={spanBarOptions}
+            onSpanColorByChange={setSpanColorBy}
             app={exploreId ? CoreApp.Explore : app}
             updateNextViewRangeTime={updateNextViewRangeTime}
             updateViewRangeTime={updateViewRangeTime}
@@ -376,7 +384,7 @@ export function TraceView(props: Props) {
             traceToProfilesOptions={traceToProfilesOptions}
             datasourceType={datasourceType}
             datasourceUid={datasourceUid}
-            spanBarOptions={spanBarOptions?.spanBar}
+            spanBarOptions={spanBarOptions}
             traceTimeline={traceTimeline}
             updateNextViewRangeTime={updateNextViewRangeTime}
             updateViewRangeTime={updateViewRangeTime}

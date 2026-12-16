@@ -69,6 +69,7 @@ import { formatSummaryDuration } from '../utils/date';
 import { getServiceColorKey, getServiceDisplayName } from '../utils/service-name';
 
 import TracePageSearchBar from './SearchBar/TracePageSearchBar';
+import { type SpanColorBy, SpanColorByPicker } from './SpanColorByPicker';
 import SpanGraph from './SpanGraph';
 import { TraceBanner } from './TraceBanner/TraceBanner';
 import { findTraceBanner, HttpStatusClass } from './TraceBanner/findTraceBanner';
@@ -109,6 +110,7 @@ export type TracePageHeaderProps = {
   /** Trace-level related-logs link (no span id filter). */
   logsLinkModel?: LinkModel;
   spanBarOptions?: SpanBarOptions;
+  onSpanColorByChange?: (colorBy: SpanColorBy) => void;
 };
 
 export const TracePageHeader = memo((props: TracePageHeaderProps) => {
@@ -133,6 +135,7 @@ export const TracePageHeader = memo((props: TracePageHeaderProps) => {
     hideHeaderDetails = false,
     logsLinkModel,
     spanBarOptions,
+    onSpanColorByChange,
   } = props;
 
   const styles = useStyles2(getStyles);
@@ -515,19 +518,24 @@ export const TracePageHeader = memo((props: TracePageHeaderProps) => {
           {trace && (
             <div className={styles.searchAndPillsRow}>
               <TraceFilterPills trace={trace} search={search} setSearch={setSearch} />
-              <TracePageSearchBar
-                trace={trace}
-                search={search}
-                spanFilterMatches={spanFilterMatches}
-                setShowSpanFilterMatchesOnly={(showMatchesOnly: boolean) =>
-                  setSearch({ ...search, matchesOnly: showMatchesOnly })
-                }
-                focusedSpanIndexForSearch={focusedSpanIndexForSearch}
-                setFocusedSpanIndexForSearch={setFocusedSpanIndexForSearch}
-                setFocusedSpanIdForSearch={setFocusedSpanIdForSearch}
-                datasourceType={datasourceType}
-                showSpanFilters={showSpanFilters}
-              />
+              <div className={styles.searchAndPillsRowEnd}>
+                {onSpanColorByChange && (
+                  <SpanColorByPicker trace={trace} spanBarOptions={spanBarOptions} onChange={onSpanColorByChange} />
+                )}
+                <TracePageSearchBar
+                  trace={trace}
+                  search={search}
+                  spanFilterMatches={spanFilterMatches}
+                  setShowSpanFilterMatchesOnly={(showMatchesOnly: boolean) =>
+                    setSearch({ ...search, matchesOnly: showMatchesOnly })
+                  }
+                  focusedSpanIndexForSearch={focusedSpanIndexForSearch}
+                  setFocusedSpanIndexForSearch={setFocusedSpanIndexForSearch}
+                  setFocusedSpanIdForSearch={setFocusedSpanIdForSearch}
+                  datasourceType={datasourceType}
+                  showSpanFilters={showSpanFilters}
+                />
+              </div>
             </div>
           )}
         </div>
@@ -767,6 +775,11 @@ const getStyles = (theme: GrafanaTheme2) => {
       gap: theme.spacing(2),
       width: '100%',
       marginTop: theme.spacing(0.5),
+    }),
+    searchAndPillsRowEnd: css({
+      display: 'flex',
+      alignItems: 'center',
+      gap: theme.spacing(2),
     }),
   };
 };

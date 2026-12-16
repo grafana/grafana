@@ -9878,6 +9878,12 @@
       "summary-count-aria_other": "{{count}} aggregated spans",
       "tooltip-adaptive-traces-restored": "Recovered by Adaptive Traces."
     },
+    "span-color-by": {
+      "attributes": "Attributes",
+      "label": "Color by",
+      "service": "Service",
+      "span-kind": "Span kind"
+    },
     "span-detail": {
       "attribute-category": {
         "other": "Other"
