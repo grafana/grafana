@@ -100,32 +100,31 @@ it('renders nothing when dashboard preview mode is off', () => {
   expect(screen.queryByRole('button', { name: /^Dashboard mode:/ })).not.toBeInTheDocument();
 });
 
-it('when a panel is expanded, Composer opens and closes without leaving panel view', async () => {
-  const { scene, user } = renderPicker((dashboard) => dashboard.urlSync?.updateFromUrl({ viewPanel: 'panel-1' }));
-  assistant.mockImplementationOnce(({ uid }) => {
-    ComposerSession.enter(scene);
-    settleComposerEnterRequest(uid);
+it('when a panel is expanded, a tool turns Composer on and off without leaving panel view', () => {
+  const { scene } = renderPicker((dashboard) => dashboard.urlSync?.updateFromUrl({ viewPanel: 'panel-1' }));
+  let session: ComposerSession | undefined;
+  act(() => {
+    session = ComposerSession.enter(scene, { optionalTool: true });
   });
-
-  const button = screen.getByRole('button', { name: 'Composer' });
   expect(screen.queryByRole('button', { name: /^Dashboard mode:/ })).not.toBeInTheDocument();
-  await user.click(button);
-  expect(button).toHaveAttribute('aria-pressed', 'true');
-  expect(scene.state.viewPanel).toBe('panel-1');
 
-  await user.click(button);
+  act(() => session?.setTool('select'));
+  expect(getDashboardMode(scene.state)).toBe('composer');
+  expect(scene.state.viewPanel).toBe('panel-1');
+  expect(screen.getByRole('button', { name: 'Dashboard mode: Viewing' })).toBeInTheDocument();
+
+  act(() => session?.setTool(null));
   expect(getDashboardMode(scene.state)).toBe('view');
   expect(scene.state.viewPanel).toBe('panel-1');
+  expect(screen.queryByRole('button', { name: /^Dashboard mode:/ })).not.toBeInTheDocument();
 });
 
-it('when a panel is expanded, switches Composer to Editing from the mode dropdown shown while Composer is on', async () => {
+it('when a panel is expanded, switches Composer to Editing from the mode dropdown shown while a tool is selected', async () => {
   const { scene, user } = renderPicker((dashboard) => dashboard.urlSync?.updateFromUrl({ viewPanel: 'panel-1' }));
-  assistant.mockImplementationOnce(({ uid }) => {
-    ComposerSession.enter(scene);
-    settleComposerEnterRequest(uid);
+  act(() => {
+    ComposerSession.enter(scene, { optionalTool: true }).setTool('select');
   });
 
-  await user.click(screen.getByRole('button', { name: 'Composer' }));
   await user.click(screen.getByRole('button', { name: 'Dashboard mode: Viewing' }));
   await user.click(screen.getByRole('menuitemradio', { name: /Editing/ }));
 
