@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strings"
 	"testing"
 	"time"
 
@@ -304,10 +303,6 @@ func TestGoldenStateTimeline(t *testing.T) {
 	}
 }
 
-// goldenSequenceGroup is the sentinel group name of the golden-sequence sequence: its prefix and UID, padded
-// with '*' to 200 characters.
-var goldenSequenceGroup = "sequence_for_uid_golden-sequence" + strings.Repeat("*", 168)
-
 // Each tick lists "<instance> <previous state> <state> starts=… ends=… resolved=…", with times relative to
 // the first tick.
 var (
@@ -356,8 +351,10 @@ func TestGoldenRuleMeta(t *testing.T) {
 			ID: 42, OrgID: 1, UID: "golden-uid", Title: "golden alert", Group: "golden-group",
 			NamespaceUID: "golden-folder", DashboardUID: "golden-dashboard", PanelID: 7, Condition: "B",
 		}},
+		// State history used to write a stored sequence's members under the sequence's padded group name. It
+		// now writes the group the rule was saved in.
 		{"stored sequence member", func() *enginerule.Rule { return decodeGoldenSequenceMember(goldenStateRule()) }, model.RuleMeta{
-			ID: 42, OrgID: 1, UID: "golden-uid", Title: "golden alert", Group: goldenSequenceGroup,
+			ID: 42, OrgID: 1, UID: "golden-uid", Title: "golden alert", Group: "golden-group",
 			NamespaceUID: "golden-folder", Condition: "B",
 		}},
 		{"recording rule", func() *enginerule.Rule {

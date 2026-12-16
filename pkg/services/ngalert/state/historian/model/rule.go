@@ -41,23 +41,12 @@ func NewRuleMeta(r *rule.Rule, logger log.Logger) RuleMeta {
 		OrgID:        r.OrgID(),
 		UID:          r.UID(),
 		Title:        r.Title(),
-		Group:        historyGroup(r),
+		Group:        r.Display().Group, //nolint:staticcheck // state history still labels entries with the rule's group
 		NamespaceUID: r.FolderUID(),
 		DashboardUID: dashUID,
 		PanelID:      panelID,
 		Condition:    r.Condition(),
 	}
-}
-
-// historyGroup keeps the group that state history wrote before it read engine rules: members of a stored
-// sequence are written under the sequence's group name, not the group they were saved in.
-func historyGroup(r *rule.Rule) string {
-	if s := r.Sequence(); s != nil && s.Source == rule.SequenceFromStore {
-		if g, err := models.NewRuleSequenceGroup(s.ID); err == nil {
-			return g.String()
-		}
-	}
-	return r.Display().Group //nolint:staticcheck // state history still labels entries with the legacy group
 }
 
 func WithRuleData(ctx context.Context, rule RuleMeta) context.Context {
