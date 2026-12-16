@@ -101,6 +101,7 @@ github.com/google/flatbuffers v25.12.19+incompatible h1:haMV2JRRJCe1998HeW/p0X9U
 github.com/google/flatbuffers v25.12.19+incompatible/go.mod h1:1AeVuKshWv4vARoZatz6mlQ0JxURH0Kv5+zNeJKJCa8=
 github.com/google/gnostic-models v0.7.1 h1:SisTfuFKJSKM5CPZkffwi6coztzzeYUhc3v4yxLWH8c=
 github.com/google/gnostic-models v0.7.1/go.mod h1:whL5G0m6dmc5cPxKc5bdKdEN3UjI7OUGxBlw57miDrQ=
+github.com/google/go-cmp v0.6.0/go.mod h1:17dUlkBOakJ0+DkrSSNjCkIjxS6bF9zb3elmeNGIjoY=
 github.com/google/go-cmp v0.7.0 h1:wk8382ETsv4JYUZwIsn6YpYiWiBsYLSJiTsyBybVuN8=
 github.com/google/go-cmp v0.7.0/go.mod h1:pXiqmnSA92OHEEa9HXL2W4E7lf9JzCmGVUdgjX3N/iU=
 github.com/google/go-querystring v1.2.0 h1:yhqkPbu2/OH+V9BfpCVPZkNmUXhb2gBxJArfhIxNtP0=
@@ -122,8 +123,8 @@ github.com/grafana/grafana-app-sdk/logging v0.66.0 h1:jwL+jC5gX+LM6vSUxM2XTLZprI
 github.com/grafana/grafana-app-sdk/logging v0.66.0/go.mod h1:+peJPbmKDacDxwnLQE/BrbuRtj94elCFpsNceYToQlc=
 github.com/grafana/grafana-plugin-sdk-go v0.303.3 h1:y+7srYQh/ifsEP8V8aqMDqcPTgh3Txvd6ElcFK1gYAk=
 github.com/grafana/grafana-plugin-sdk-go v0.303.3/go.mod h1:RcLmeqT/wCdyFqOF35Qqfcz3ZB6i4OwvFtvqIj2SnWk=
-github.com/grafana/grafana-plugin-sdk-go/v4 v4.0.0-20261216162714-4e1046efbdb3 h1:g/S+GDnh8eD2VQ6eRFwITAjXyjDdULASUgh3w2NGTjM=
-github.com/grafana/grafana-plugin-sdk-go/v4 v4.0.0-20261216162714-4e1046efbdb3/go.mod h1:7rfONIycXiHUpPLhu4DLmF57YqUVidueY3Nm0YINdus=
+github.com/grafana/grafana-plugin-sdk-go/v3 v3.0.0-20261216182832-fbf2d9258dbd h1:O7UbqERv8uqrn/KsR2n6tDBwyUThAfkJlERiedSia6g=
+github.com/grafana/grafana-plugin-sdk-go/v3 v3.0.0-20261216182832-fbf2d9258dbd/go.mod h1:l39+YZLqhZyiOfq2TPSF4KTvo/DBa2WVg5yf4uyK3Y0=
 github.com/grafana/otel-profiling-go v0.7.0 h1:Q6CBLSgAnYmNQNNrj4ipG0S/K/K8iazA9E4kYRzZf0I=
 github.com/grafana/otel-profiling-go v0.7.0/go.mod h1:Gt7LHg3HEfBoU8ZVArhqYaiA65EjcBe3nd3+arX6eMY=
 github.com/grafana/pyroscope-go/godeltaprof v0.1.12 h1:X6OemT2WcLtxdmNukEQuIp0c+efWVI/tBTd0oeWeDHI=

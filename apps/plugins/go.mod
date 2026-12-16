@@ -132,6 +132,7 @@ require (
 	github.com/google/flatbuffers v25.12.19+incompatible // indirect
 	github.com/google/gnostic-models v0.7.1 // indirect
 	github.com/google/go-cmp v0.7.0 // indirect
+	github.com/google/go-querystring v1.2.0 // indirect
 	github.com/google/uuid v1.6.0 // indirect
 	github.com/grafana/alerting v0.0.0-20261211175303-39c729eaf8b7 // indirect
 	github.com/grafana/dataplane/sdata v0.0.10 // indirect
@@ -139,7 +140,7 @@ require (
 	github.com/grafana/grafana-aws-sdk v1.5.5 // indirect
 	github.com/grafana/grafana-azure-sdk-go/v2 v2.4.1 // indirect
 	github.com/grafana/grafana-plugin-sdk-go v0.303.3 // indirect
-	github.com/grafana/grafana-plugin-sdk-go/v4 v4.0.0-20261216162714-4e1046efbdb3 // indirect
+	github.com/grafana/grafana-plugin-sdk-go/v3 v3.0.0-20261216182832-fbf2d9258dbd // indirect
 	github.com/grafana/grafana/pkg/infra/features v0.0.0 // indirect
 	github.com/grafana/grafana/pkg/infra/log v0.0.0 // indirect
 	github.com/grafana/otel-profiling-go v0.7.0 // indirect

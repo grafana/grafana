@@ -14,7 +14,7 @@ require (
 	github.com/grafana/authlib/types v0.0.0-20261211011153-4b874a68d322
 	github.com/grafana/grafana-app-sdk v0.66.0
 	github.com/grafana/grafana-plugin-sdk-go v0.303.3
-	github.com/grafana/grafana-plugin-sdk-go/v4 v4.0.0-20261216162714-4e1046efbdb3
+	github.com/grafana/grafana-plugin-sdk-go/v3 v3.0.0-20261216182832-fbf2d9258dbd
 	github.com/grafana/grafana/pkg/apimachinery v0.0.0-20260424202308-770920975880
 	github.com/hashicorp/go-hclog v1.6.3
 	github.com/hashicorp/go-plugin v1.8.0
@@ -65,6 +65,7 @@ require (
 	github.com/golang/protobuf v1.5.4 // indirect
 	github.com/google/flatbuffers v25.12.19+incompatible // indirect
 	github.com/google/gnostic-models v0.7.1 // indirect
+	github.com/google/go-querystring v1.2.0 // indirect
 	github.com/google/uuid v1.6.0 // indirect
 	github.com/grafana/dskit v0.0.0-20260907092321-7585a53bb600 // indirect
 	github.com/grafana/grafana-app-sdk/logging v0.66.0 // indirect
