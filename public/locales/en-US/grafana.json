@@ -13910,14 +13910,10 @@
       "label": "Administration"
     },
     "assistant-toolbar-button": {
-      "arrange-window": "Arrange window",
-      "assistant-page": "Assistant and page",
       "floating": "Floating",
       "left": "Left",
       "menu": "Grafana Assistant layout",
       "move": "Move Assistant",
-      "navigation-assistant-page": "Navigation, Assistant and page",
-      "page-only": "Page only",
       "pop-out": "Pop out",
       "right": "Right"
     },
