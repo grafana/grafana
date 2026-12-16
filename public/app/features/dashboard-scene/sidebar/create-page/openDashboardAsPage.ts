@@ -4,7 +4,7 @@ import { t } from '@grafana/i18n';
 import { type DashboardScene } from '../../scene/DashboardScene';
 
 import { buildDashboardPageSource } from './pageContext';
-import { type DashboardPageKind } from './types';
+import { type DashboardPageKind, type DashboardPageRequest, type DashboardPageSource } from './types';
 
 const DASHBOARD_PAGE_ORIGIN = 'grafana/dashboard-create-page';
 
@@ -12,8 +12,9 @@ const DASHBOARD_PAGE_ORIGIN = 'grafana/dashboard-create-page';
  * What the Assistant opens with. The dashboard item lets its dashboard tools find the saved dashboard; the structured
  * item is the dashboard as it is on screen, with unsaved edits, the time range and the variable values.
  */
-function dashboardPageContext(dashboard: DashboardScene): ChatContextItem[] {
+function dashboardPageContext(dashboard: DashboardScene, kind: DashboardPageKind): ChatContextItem[] {
   const source = buildDashboardPageSource(dashboard);
+  const data: DashboardPageSource & { request: DashboardPageRequest } = { ...source, request: { kind } };
 
   return [
     createAssistantContextItem('dashboard', {
@@ -27,25 +28,19 @@ function dashboardPageContext(dashboard: DashboardScene): ChatContextItem[] {
         title: source.title,
       }),
       icon: 'apps',
-      data: source,
+      data,
     }),
   ];
 }
 
-// The Assistant picks the dashboard-story-page Skill from the prompt. It never auto-sends a request that names a
-// Skill, so the prompt names a Page instead.
+// Not translated: the Assistant picks its Page skill from this wording, and a translation could lose the word "Page"
+// that the routing depends on. The skill reads the format from the attached request, not from this text.
 function dashboardPagePrompt(kind: DashboardPageKind): string {
   switch (kind) {
     case 'presentation':
-      return t(
-        'dashboard.sidebar.create-page.prompt-presentation',
-        'Create a presentation Page from this dashboard: slides with speaker notes for a meeting.'
-      );
+      return 'Create a presentation Page from this dashboard: slides with speaker notes for a meeting.';
     case 'exec-summary':
-      return t(
-        'dashboard.sidebar.create-page.prompt-exec-summary',
-        'Create an executive summary Page from this dashboard for leadership.'
-      );
+      return 'Create an executive summary Page from this dashboard for leadership.';
   }
 }
 
@@ -55,7 +50,7 @@ export function dashboardPageAssistantProps(dashboard: DashboardScene, kind: Das
     origin: DASHBOARD_PAGE_ORIGIN,
     mode: 'assistant',
     prompt: dashboardPagePrompt(kind),
-    context: dashboardPageContext(dashboard),
+    context: dashboardPageContext(dashboard, kind),
     autoSend: true,
   };
 }

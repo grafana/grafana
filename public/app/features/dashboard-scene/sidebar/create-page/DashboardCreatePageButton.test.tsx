@@ -138,8 +138,10 @@ describe('DashboardCreatePageButton', () => {
     expect(sourceItem.type).toBe('structured');
     expect(sourceItem.params.data).toMatchObject({
       kind: 'dashboard',
+      version: 1,
       uid: 'dash-uid',
-      url: 'https://grafana.example/d/dash-uid?from=now-6h&to=now&timezone=browser',
+      liveUrl: 'https://grafana.example/d/dash-uid?from=now-6h&to=now&timezone=browser',
+      request: { kind: 'presentation' },
     });
     expect(sourceItem.params.data.panels.map(({ id, title }: { id: number; title: string }) => [id, title])).toEqual([
       [1, 'Latency'],
@@ -154,9 +156,9 @@ describe('DashboardCreatePageButton', () => {
     await user.click(await screen.findByRole('menuitem', { name: 'Executive summary' }));
 
     expect(openAssistant).toHaveBeenCalledTimes(1);
-    expect(openAssistant.mock.calls[0][0].prompt).toBe(
-      'Create an executive summary Page from this dashboard for leadership.'
-    );
+    const props = openAssistant.mock.calls[0][0];
+    expect(props.prompt).toBe('Create an executive summary Page from this dashboard for leadership.');
+    expect(props.context[1].params.data.request).toEqual({ kind: 'exec-summary' });
   });
 
   it('hides the button from users who cannot create pages', async () => {

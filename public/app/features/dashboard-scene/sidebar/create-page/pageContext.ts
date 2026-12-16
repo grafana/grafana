@@ -12,22 +12,23 @@ import {
   type VizPanel,
 } from '@grafana/scenes';
 
+import { ConditionalRenderingGroup } from '../../conditional-rendering/group/ConditionalRenderingGroup';
 import { type DashboardScene } from '../../scene/DashboardScene';
+import { AutoGridItem } from '../../scene/layout-auto-grid/AutoGridItem';
+import { DashboardGridItem } from '../../scene/layout-default/DashboardGridItem';
+import { RowRepeaterBehavior } from '../../scene/layout-default/RowRepeaterBehavior';
 import { isRowItem, isTabItem } from '../../scene/types/LayoutItemTypeGuards';
 import { vizPanelToPanel } from '../../serialization/transformSceneToSaveModel';
 import { isRepeatCloneOrChildOf } from '../../utils/clone';
 import { getDashboardUrl } from '../../utils/getDashboardUrl';
 import { getPanelIdForVizPanel } from '../../utils/utils-panels';
 
-import { type DashboardPagePanel, type DashboardPageSource } from './types';
-
-const SECTION_SEPARATOR = ' / ';
-
-interface PageSection {
-  key: string;
-  kind: 'row' | 'tab';
-  title: string;
-}
+import {
+  DASHBOARD_PAGE_SOURCE_VERSION,
+  type DashboardPagePanel,
+  type DashboardPageSection,
+  type DashboardPageSource,
+} from './types';
 
 export interface PagePanelEntry {
   panel: VizPanel;
@@ -35,7 +36,7 @@ export interface PagePanelEntry {
   key: string;
   title: string;
   /** Outermost first. */
-  sections: PageSection[];
+  sections: DashboardPageSection[];
 }
 
 /**
@@ -67,18 +68,18 @@ export function buildDashboardPageSource(dashboard: DashboardScene): DashboardPa
   const { uid, title, meta, isEditing, isDirty } = dashboard.state;
   const timeRange = getTimeRange(dashboard);
   const variables = getVariableValues(dashboard);
+  const viewParams = getViewParams(dashboard);
+  const toUrl = (updateQuery: SceneObjectUrlValues) =>
+    getDashboardUrl({ uid, slug: meta.slug, currentQueryParams: '', updateQuery, absolute: true });
 
   return {
     kind: 'dashboard',
+    version: DASHBOARD_PAGE_SOURCE_VERSION,
     uid: uid ?? '',
     title,
-    url: getDashboardUrl({
-      uid,
-      slug: meta.slug,
-      currentQueryParams: '',
-      updateQuery: getViewParams(dashboard),
-      absolute: true,
-    }),
+    // The Page shows the data of one window, so its link pins that window. Auto-refresh would move it.
+    url: toUrl({ ...viewParams, from: String(timeRange.fromMs), to: String(timeRange.toMs), refresh: undefined }),
+    liveUrl: toUrl(viewParams),
     folderUid: meta.folderUid,
     folderTitle: meta.folderTitle,
     isEditing: Boolean(isEditing),
@@ -90,15 +91,57 @@ export function buildDashboardPageSource(dashboard: DashboardScene): DashboardPa
 }
 
 function toPagePanel({ panel, id, key, title, sections }: PagePanelEntry): DashboardPagePanel {
+  const gridItem = panel.parent;
+
   return {
     id,
     key,
     title,
     type: panel.state.pluginId,
-    section: sections.length > 0 ? sections.map((section) => section.title).join(SECTION_SEPARATOR) : undefined,
+    sections,
+    repeat: getPanelRepeat(panel),
+    hidden: isConditionallyHidden(panel) || undefined,
     variables: getSectionVariableValues(panel),
-    definition: vizPanelToPanel(panel),
+    // The grid item holds the panel's repeat settings.
+    definition: vizPanelToPanel(panel, undefined, false, gridItem instanceof DashboardGridItem ? gridItem : undefined),
   };
+}
+
+function getPanelRepeat(panel: VizPanel): string | undefined {
+  const item = panel.parent;
+  if (item instanceof DashboardGridItem || item instanceof AutoGridItem) {
+    return item.state.variableName || undefined;
+  }
+  return undefined;
+}
+
+function getSectionRepeat(section: SceneObject): string | undefined {
+  if (section instanceof SceneGridRow) {
+    const repeater = section.state.$behaviors?.find(
+      (behavior): behavior is RowRepeaterBehavior => behavior instanceof RowRepeaterBehavior
+    );
+    return repeater?.state.variableName;
+  }
+  const { state } = section;
+  return 'repeatByVariable' in state && typeof state.repeatByVariable === 'string' && state.repeatByVariable
+    ? state.repeatByVariable
+    : undefined;
+}
+
+// The panel's own rule sits on its auto-grid item, and the rules of the rows and tabs around it hide everything inside.
+// A rule is evaluated while its row or tab is active, so a section the viewer hasn't opened keeps its last result.
+function isConditionallyHidden(panel: VizPanel): boolean {
+  for (let parent: SceneObject | undefined = panel.parent; parent; parent = parent.parent) {
+    const { state } = parent;
+    if (
+      'conditionalRendering' in state &&
+      state.conditionalRendering instanceof ConditionalRenderingGroup &&
+      !state.conditionalRendering.state.result
+    ) {
+      return true;
+    }
+  }
+  return false;
 }
 
 /** The variables the panel's rows and tabs define. The closest set wins, as it does when the panel interpolates. */
@@ -128,18 +171,27 @@ function getSectionVariableValues(panel: VizPanel): DashboardPagePanel['variable
   return variables.length > 0 ? readVariableValues(variables) : undefined;
 }
 
-function getSections(panel: VizPanel): PageSection[] {
-  const sections: PageSection[] = [];
+function getSections(panel: VizPanel): DashboardPageSection[] {
+  const sections: DashboardPageSection[] = [];
 
   for (let parent: SceneObject | undefined = panel.parent; parent; parent = parent.parent) {
     const key = parent.state.key;
     if (!key) {
       continue;
     }
-    if (isTabItem(parent)) {
-      sections.unshift({ key, kind: 'tab', title: interpolateText(parent, getStateTitle(parent)) });
-    } else if ((isRowItem(parent) && !isHeaderHidden(parent)) || parent instanceof SceneGridRow) {
-      sections.unshift({ key, kind: 'row', title: interpolateText(parent, getStateTitle(parent)) });
+    const kind = isTabItem(parent)
+      ? 'tab'
+      : (isRowItem(parent) && !isHeaderHidden(parent)) || parent instanceof SceneGridRow
+        ? 'row'
+        : undefined;
+    if (kind) {
+      const repeat = getSectionRepeat(parent);
+      sections.unshift({
+        key,
+        kind,
+        title: interpolateText(parent, getStateTitle(parent)),
+        ...(repeat && { repeat }),
+      });
     }
   }
 

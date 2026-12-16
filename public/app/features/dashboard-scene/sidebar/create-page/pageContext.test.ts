@@ -4,17 +4,24 @@ import {
   AdHocFiltersVariable,
   CustomVariable,
   LocalValueVariable,
+  SceneGridLayout,
+  SceneGridRow,
   SceneRefreshPicker,
   SceneTimeRange,
   SceneVariableSet,
   VizPanel,
 } from '@grafana/scenes';
 
+import { ConditionalRenderingVariable } from '../../conditional-rendering/conditions/ConditionalRenderingVariable';
+import { ConditionalRenderingGroup } from '../../conditional-rendering/group/ConditionalRenderingGroup';
 import { DashboardControls } from '../../scene/DashboardControls';
 import { DashboardScene } from '../../scene/DashboardScene';
 import { AutoGridItem } from '../../scene/layout-auto-grid/AutoGridItem';
 import { AutoGridLayout } from '../../scene/layout-auto-grid/AutoGridLayout';
 import { AutoGridLayoutManager } from '../../scene/layout-auto-grid/AutoGridLayoutManager';
+import { DashboardGridItem } from '../../scene/layout-default/DashboardGridItem';
+import { DefaultGridLayoutManager } from '../../scene/layout-default/DefaultGridLayoutManager';
+import { RowRepeaterBehavior } from '../../scene/layout-default/RowRepeaterBehavior';
 import { RowItem } from '../../scene/layout-rows/RowItem';
 import { RowsLayoutManager } from '../../scene/layout-rows/RowsLayoutManager';
 import { TabItem } from '../../scene/layout-tabs/TabItem';
@@ -120,15 +127,18 @@ describe('buildDashboardPageSource', () => {
 
   afterEach(() => {
     config.appUrl = originalAppUrl;
+    jest.useRealTimers();
   });
 
   it('describes the dashboard, time range and variable values as the user sees them', () => {
+    jest.useFakeTimers({ now: new Date('2026-12-16T12:00:00Z') });
     const { dashboard } = buildDashboard();
 
     const context = buildDashboardPageSource(dashboard);
 
     expect(context).toMatchObject({
       kind: 'dashboard',
+      version: 1,
       uid: 'dash-uid',
       title: 'Checkout',
       folderUid: 'folder-uid',
@@ -136,14 +146,174 @@ describe('buildDashboardPageSource', () => {
       isEditing: false,
       hasUnsavedChanges: false,
     });
-    expect(context.url).toBe('https://grafana.example/d/dash-uid?from=now-6h&to=now&timezone=utc&var-env=prod');
-    expect(context.timeRange).toMatchObject({ from: 'now-6h', to: 'now', timezone: 'utc' });
-    expect(context.timeRange.toMs - context.timeRange.fromMs).toBe(6 * 60 * 60 * 1000);
+    expect(context.url).toBe(
+      'https://grafana.example/d/dash-uid?from=1797400800000&to=1797422400000&timezone=utc&var-env=prod'
+    );
+    expect(context.liveUrl).toBe('https://grafana.example/d/dash-uid?from=now-6h&to=now&timezone=utc&var-env=prod');
+    expect(context.timeRange).toEqual({
+      from: 'now-6h',
+      to: 'now',
+      fromMs: 1797400800000,
+      toMs: 1797422400000,
+      timezone: 'utc',
+    });
     expect(context.variables).toEqual({ env: 'prod' });
-    expect(context.panels.map(({ id, type, section }) => ({ id, type, section }))).toEqual([
-      { id: 1, type: 'timeseries', section: 'Overview / Latency prod' },
-      { id: 2, type: 'stat', section: 'Overview / Latency prod' },
-      { id: 3, type: 'logs', section: 'Logs' },
+    expect(context.panels.map(({ id, type, sections }) => ({ id, type, sections }))).toEqual([
+      {
+        id: 1,
+        type: 'timeseries',
+        sections: [
+          { key: 'tab-overview', kind: 'tab', title: 'Overview' },
+          { key: 'row-latency', kind: 'row', title: 'Latency prod' },
+        ],
+      },
+      {
+        id: 2,
+        type: 'stat',
+        sections: [
+          { key: 'tab-overview', kind: 'tab', title: 'Overview' },
+          { key: 'row-latency', kind: 'row', title: 'Latency prod' },
+        ],
+      },
+      { id: 3, type: 'logs', sections: [{ key: 'tab-logs', kind: 'tab', title: 'Logs' }] },
+    ]);
+  });
+
+  it('says which panels, rows and tabs repeat, and by which variable', () => {
+    const env = new CustomVariable({ name: 'env', query: 'prod,dev', value: 'prod', text: 'prod' });
+    const inRepeatedRow = new VizPanel({ key: 'panel-1', title: 'Requests', pluginId: 'timeseries' });
+    const repeatedAutoGrid = new VizPanel({ key: 'panel-2', title: 'Pods', pluginId: 'stat' });
+    const dashboard = new DashboardScene({
+      uid: 'dash-uid',
+      $variables: new SceneVariableSet({ variables: [env] }),
+      body: new TabsLayoutManager({
+        tabs: [
+          new TabItem({
+            key: 'tab-env',
+            title: 'Env',
+            repeatByVariable: 'env',
+            layout: new RowsLayoutManager({
+              rows: [
+                new RowItem({
+                  key: 'row-region',
+                  title: 'Region',
+                  repeatByVariable: 'region',
+                  layout: grid(inRepeatedRow),
+                }),
+              ],
+            }),
+          }),
+          new TabItem({
+            key: 'tab-pods',
+            title: 'Pods',
+            layout: new AutoGridLayoutManager({
+              layout: new AutoGridLayout({
+                children: [new AutoGridItem({ body: repeatedAutoGrid, variableName: 'pod' })],
+              }),
+            }),
+          }),
+        ],
+      }),
+    });
+    activateFullSceneTree(dashboard);
+
+    const { panels } = buildDashboardPageSource(dashboard);
+
+    expect(panels.map(({ title, repeat, sections }) => ({ title, repeat, sections }))).toEqual([
+      {
+        title: 'Requests',
+        repeat: undefined,
+        sections: [
+          { key: 'tab-env', kind: 'tab', title: 'Env', repeat: 'env' },
+          { key: 'row-region', kind: 'row', title: 'Region', repeat: 'region' },
+        ],
+      },
+      { title: 'Pods', repeat: 'pod', sections: [{ key: 'tab-pods', kind: 'tab', title: 'Pods' }] },
+    ]);
+  });
+
+  it('keeps the repeat settings of a panel and a row in a grid layout', () => {
+    const panel = new VizPanel({ key: 'panel-1', title: 'Requests', pluginId: 'timeseries' });
+    const dashboard = new DashboardScene({
+      uid: 'dash-uid',
+      body: new DefaultGridLayoutManager({
+        grid: new SceneGridLayout({
+          children: [
+            new SceneGridRow({
+              key: 'row-1',
+              title: 'Cluster',
+              $behaviors: [new RowRepeaterBehavior({ variableName: 'cluster' })],
+              children: [
+                new DashboardGridItem({
+                  body: panel,
+                  variableName: 'pod',
+                  maxPerRow: 4,
+                  repeatDirection: 'h',
+                }),
+              ],
+            }),
+          ],
+        }),
+      }),
+    });
+
+    const [entry] = buildDashboardPageSource(dashboard).panels;
+
+    expect(entry.repeat).toBe('pod');
+    expect(entry.sections).toEqual([{ key: 'row-1', kind: 'row', title: 'Cluster', repeat: 'cluster' }]);
+    expect(entry.definition).toMatchObject({ repeat: 'pod', maxPerRow: 4, repeatDirection: 'h' });
+  });
+
+  it('marks the panels a show/hide rule hides from the viewer', () => {
+    const shown = new VizPanel({ key: 'panel-1', title: 'Shown', pluginId: 'stat' });
+    const inHiddenRow = new VizPanel({ key: 'panel-2', title: 'In hidden row', pluginId: 'stat' });
+    const hiddenItself = new VizPanel({ key: 'panel-3', title: 'Hidden itself', pluginId: 'stat' });
+    const showOnlyForDev = () =>
+      new ConditionalRenderingGroup({
+        condition: 'and',
+        visibility: 'show',
+        conditions: [
+          new ConditionalRenderingVariable({ variable: 'env', operator: '=', value: 'dev', result: undefined }),
+        ],
+        result: true,
+        renderHidden: false,
+      });
+    const dashboard = new DashboardScene({
+      uid: 'dash-uid',
+      $variables: new SceneVariableSet({
+        variables: [new CustomVariable({ name: 'env', query: 'prod,dev', value: 'prod', text: 'prod' })],
+      }),
+      body: new RowsLayoutManager({
+        rows: [
+          new RowItem({
+            key: 'row-shown',
+            title: 'Shown',
+            layout: new AutoGridLayoutManager({
+              layout: new AutoGridLayout({
+                children: [
+                  new AutoGridItem({ body: shown }),
+                  new AutoGridItem({ body: hiddenItself, conditionalRendering: showOnlyForDev() }),
+                ],
+              }),
+            }),
+          }),
+          new RowItem({
+            key: 'row-dev',
+            title: 'Dev only',
+            conditionalRendering: showOnlyForDev(),
+            layout: grid(inHiddenRow),
+          }),
+        ],
+      }),
+    });
+    activateFullSceneTree(dashboard);
+
+    const { panels } = buildDashboardPageSource(dashboard);
+
+    expect(panels.map(({ title, hidden }) => ({ title, hidden }))).toEqual([
+      { title: 'Shown', hidden: undefined },
+      { title: 'Hidden itself', hidden: true },
+      { title: 'In hidden row', hidden: true },
     ]);
   });
 
@@ -253,7 +423,7 @@ describe('buildDashboardPageSource', () => {
     expect(context.panels[0].variables).toBeUndefined();
   });
 
-  it('keeps the open tab and auto-refresh in the link', () => {
+  it('keeps the open tab in both links and auto-refresh in the live one', () => {
     const dashboard = new DashboardScene({
       uid: 'dash-uid',
       controls: new DashboardControls({ refreshPicker: new SceneRefreshPicker({ refresh: '30s' }) }),
@@ -267,10 +437,14 @@ describe('buildDashboardPageSource', () => {
     });
     activateFullSceneTree(dashboard);
 
-    const params = new URL(buildDashboardPageSource(dashboard).url).searchParams;
+    const { url, liveUrl } = buildDashboardPageSource(dashboard);
+    const params = new URL(url).searchParams;
+    const liveParams = new URL(liveUrl).searchParams;
 
     expect(params.get('dtab')).toBe('logs');
-    expect(params.get('refresh')).toBe('30s');
+    expect(params.has('refresh')).toBe(false);
+    expect(liveParams.get('dtab')).toBe('logs');
+    expect(liveParams.get('refresh')).toBe('30s');
   });
 
   it('carries edits that are not saved yet in the panel definition', () => {
