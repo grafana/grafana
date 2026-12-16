@@ -76,7 +76,6 @@ function sidebarContext(assistant: 'available' | 'missing', docked = false): Ext
     setFloatingExtensionSidebarHeight: jest.fn(),
     presentation: 'docked',
     dockSide: 'right',
-    floatingHidden: false,
   };
 }
 
