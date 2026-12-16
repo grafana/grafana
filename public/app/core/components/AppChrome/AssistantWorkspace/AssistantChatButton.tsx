@@ -14,12 +14,10 @@ import {
   useRole,
 } from '@floating-ui/react';
 import {
-  type ComponentType,
   type KeyboardEvent,
   type MouseEvent,
   type ReactElement,
   useCallback,
-  useEffect,
   useId,
   useState,
   useSyncExternalStore,
@@ -29,14 +27,12 @@ import { type GrafanaTheme2 } from '@grafana/data';
 import { t } from '@grafana/i18n';
 import { type IconName, Menu, ToolbarButton, getPortalContainer, useStyles2 } from '@grafana/ui';
 import { ASSISTANT_APP_ID } from 'app/core/appPluginIds';
-import { getModKey } from 'app/core/utils/browser';
 
 import { useExtensionSidebarContext } from '../ExtensionSidebar/ExtensionSidebarProvider';
 import {
   canPlaceExtensionSidebar,
   canPopOutExtensionSidebar,
   type ExtensionSidebarPlacement,
-  type ExtensionSidebarPlacementSource,
   getExtensionSidebarPlacement,
   isExtensionSidebarPoppedOut,
   popInExtensionSidebar,
@@ -50,43 +46,6 @@ const MENU_OPEN_DELAY_MS = 300;
 
 /** Where the Assistant shows: docked on either side of the page, or floating over it. */
 type AssistantLayout = ExtensionSidebarPlacement;
-
-/** Where a layout was chosen: the menu, or one of the keyboard shortcuts. */
-type ChoiceSource = Extract<ExtensionSidebarPlacementSource, 'chat_menu' | 'shortcut'>;
-
-/**
- * The digit after ⌘⌥ (Ctrl+Alt elsewhere) that moves the Assistant, in the menu's order; Pop out follows on 5. Pressed
- * while the Assistant already shows there, a shortcut hides it, and the next press shows it there again. The
- * browser's own ⌘1-9 switches tabs, so the shortcuts add ⌥.
- */
-const LAYOUT_SHORTCUT_DIGITS: Record<AssistantLayout, number> = { left: 1, right: 2, floating: 4 };
-const POP_OUT_SHORTCUT_DIGIT = 5;
-
-const isApplePlatform = () => getModKey() === '⌘';
-
-/** As a macOS menu writes it, `⌘⌥1`, to keep the hint short; spelled out elsewhere. */
-function formatLayoutShortcut(digit: number): string {
-  return isApplePlatform() ? `⌘⌥${digit}` : `Ctrl+Alt+${digit}`;
-}
-
-const isTextEntry = (target: EventTarget | null) =>
-  target instanceof HTMLElement &&
-  (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName));
-
-/** The layout shortcut's digit a key press makes, if any. Read from the key's position, as ⌥ changes the character. */
-function readLayoutShortcut(event: globalThis.KeyboardEvent): number | undefined {
-  const apple = isApplePlatform();
-  const modifier = apple ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
-  if (!modifier || !event.altKey || event.shiftKey || event.repeat || event.defaultPrevented) {
-    return undefined;
-  }
-  // Elsewhere Ctrl+Alt is AltGr, which types characters on many keyboards, so text fields keep it.
-  if (!apple && isTextEntry(event.target)) {
-    return undefined;
-  }
-  const digit = Number(/^Digit([1-5])$/.exec(event.code)?.[1]);
-  return Number.isNaN(digit) ? undefined : digit;
-}
 
 /** How the open menu was opened: by hover it leaves focus where it is, with Down arrow it takes it. */
 type MenuOpenedBy = 'hover' | 'keyboard';
@@ -103,8 +62,7 @@ interface Props {
  * The top bar's Chat button. A click shows or hides the Assistant. While `grafana.extensionSidebarPlacements` and
  * floating's flag are on, hovering the button, or pressing Down arrow on it, opens a menu that moves the Assistant to the left
  * or right of the page, floats it, or, while the Assistant can, opens it in a new window. Choosing a layout shows the
- * Assistant if it is hidden. A layout's shortcut, pressed while the Assistant already shows in that layout, hides it
- * instead.
+ * Assistant if it is hidden.
  */
 export function AssistantChatButton({ assistantComponentId, isOpen, icon, className }: Props) {
   const styles = useStyles2(getStyles);
@@ -146,18 +104,12 @@ export function AssistantChatButton({ assistantComponentId, isOpen, icon, classN
     }
   };
 
-  // Closed as the Chat button closes it, its own window included.
-  const hide = () => {
-    setMenuOpenedBy(undefined);
-    setDockedComponentId(undefined);
-  };
-
-  const moveTo = (next: AssistantLayout, source: ChoiceSource) => {
+  const moveTo = (next: AssistantLayout) => {
     setMenuOpenedBy(undefined);
     if (poppedOut) {
       popInExtensionSidebar();
     }
-    setExtensionSidebarPlacement(next, source);
+    setExtensionSidebarPlacement(next, 'chat_menu');
     show();
   };
 
@@ -172,32 +124,6 @@ export function AssistantChatButton({ assistantComponentId, isOpen, icon, classN
 
   // A layout reads as current only while the Assistant shows in it; closed, or in its own window, none does.
   const isLayoutShown = isOpen && !poppedOut;
-
-  /** Whether the shortcut does anything, so a key it ignores keeps its own meaning. */
-  const onShortcut = (digit: number): boolean => {
-    if (digit === POP_OUT_SHORTCUT_DIGIT) {
-      if (poppedOut && isOpen) {
-        hide();
-        return true;
-      }
-      if (!canPopOutExtensionSidebar()) {
-        return false;
-      }
-      openInNewWindow();
-      return true;
-    }
-    const shortcutLayout = getLayoutOptions().find((option) => LAYOUT_SHORTCUT_DIGITS[option.value] === digit);
-    if (!shortcutLayout) {
-      return false;
-    }
-    // In its own window the Assistant is in none of the page's layouts, so its layout's shortcut brings it back.
-    if (isLayoutShown && layout === shortcutLayout.value) {
-      hide();
-    } else {
-      moveTo(shortcutLayout.value, 'shortcut');
-    }
-    return true;
-  };
 
   const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
     if (event.key === 'ArrowDown' && canChangeLayout) {
@@ -218,7 +144,6 @@ export function AssistantChatButton({ assistantComponentId, isOpen, icon, classN
 
   return (
     <>
-      {canChangeLayout && <LayoutShortcuts onShortcut={onShortcut} />}
       <ToolbarButton
         ref={setButtonElement}
         icon={icon}
@@ -290,9 +215,8 @@ export function AssistantChatButton({ assistantComponentId, isOpen, icon, classN
                       icon={option.icon}
                       role="menuitemradio"
                       ariaChecked={isLayoutShown && layout === option.value}
-                      className={cx(styles.item, isLayoutShown && layout === option.value && styles.itemSelected)}
-                      component={getShortcutHint(LAYOUT_SHORTCUT_DIGITS[option.value])}
-                      onClick={() => moveTo(option.value, 'chat_menu')}
+                      className={cx(isLayoutShown && layout === option.value && styles.itemSelected)}
+                      onClick={() => moveTo(option.value)}
                     />
                   ))}
                   {(poppedOut || canPopOutExtensionSidebar()) && (
@@ -302,8 +226,7 @@ export function AssistantChatButton({ assistantComponentId, isOpen, icon, classN
                       icon="external-link-alt"
                       role="menuitemradio"
                       ariaChecked={poppedOut}
-                      className={cx(styles.item, poppedOut && styles.itemSelected)}
-                      component={getShortcutHint(POP_OUT_SHORTCUT_DIGIT)}
+                      className={cx(poppedOut && styles.itemSelected)}
                       onClick={openInNewWindow}
                     />
                   )}
@@ -315,26 +238,6 @@ export function AssistantChatButton({ assistantComponentId, isOpen, icon, classN
       )}
     </>
   );
-}
-
-interface LayoutShortcutsProps {
-  /** Returns whether the shortcut did anything. */
-  onShortcut: (digit: number) => boolean;
-}
-
-/** Listens for the layout shortcuts anywhere on the page while the menu can change the layout. */
-function LayoutShortcuts({ onShortcut }: LayoutShortcutsProps) {
-  useEffect(() => {
-    const onKeyDown = (event: globalThis.KeyboardEvent) => {
-      const shortcut = readLayoutShortcut(event);
-      if (shortcut !== undefined && onShortcut(shortcut)) {
-        event.preventDefault();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [onShortcut]);
-  return null;
 }
 
 interface LayoutOption {
@@ -362,36 +265,9 @@ function useAssistantLayout(): AssistantLayout {
   );
 }
 
-/** An item's shortcut at its end, small and dimmed, lined up down the menu. */
-function ShortcutHint({ digit }: { digit: number }) {
-  const styles = useStyles2(getStyles);
-  return (
-    <span className={cx(styles.itemEnd, styles.shortcutHint)} aria-hidden>
-      {formatLayoutShortcut(digit)}
-    </span>
-  );
-}
-
-// `Menu.Item` renders its `component` without props, so each hint is a component of its own, made once.
-const shortcutHints = new Map<number, ComponentType>();
-function getShortcutHint(digit: number): ComponentType {
-  let Hint = shortcutHints.get(digit);
-  if (!Hint) {
-    Hint = function LayoutShortcutHint() {
-      return <ShortcutHint digit={digit} />;
-    };
-    shortcutHints.set(digit, Hint);
-  }
-  return Hint;
-}
-
 const getStyles = (theme: GrafanaTheme2) => ({
   menu: css({
     zIndex: theme.zIndex.portal,
-  }),
-  // Room on the right for the shortcut.
-  item: css({
-    paddingRight: theme.spacing(7),
   }),
   // The current layout, marked as the nav marks the current page: its active-item background, label and icon colours,
   // and a medium label. It stays marked under the pointer.
@@ -407,16 +283,5 @@ const getStyles = (theme: GrafanaTheme2) => ({
     '@media (forced-colors: active)': {
       outline: '1px solid Highlight',
     },
-  }),
-  itemEnd: css({
-    position: 'absolute',
-    right: theme.spacing(1.5),
-    top: '50%',
-    transform: 'translateY(-50%)',
-  }),
-  shortcutHint: css({
-    ...theme.typography.bodySmall,
-    color: theme.colors.text.disabled,
-    marginLeft: theme.spacing(0.5),
   }),
 });

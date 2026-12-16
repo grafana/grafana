@@ -233,11 +233,8 @@ export function getFloatingExtensionSidebarPlacement(): ExtensionSidebarPlacemen
   return getExtensionSidebarPlacement(FLOATING_EXTENSION_SIDEBAR_PLUGINS[0]);
 }
 
-/**
- * What moved the sidebar: the Chat button's menu, one of its keyboard shortcuts, the extension through the restricted
- * API, or a drag of the sidebar itself.
- */
-export type ExtensionSidebarPlacementSource = 'chat_menu' | 'shortcut' | 'plugin' | 'drag';
+/** What moved the sidebar: the Chat button's menu, the extension through the restricted API, or a drag of the sidebar. */
+export type ExtensionSidebarPlacementSource = 'chat_menu' | 'plugin' | 'drag';
 
 /**
  * Moves the sidebar, for every page: floating over the page, or docked on that edge. Reports the move once, with what

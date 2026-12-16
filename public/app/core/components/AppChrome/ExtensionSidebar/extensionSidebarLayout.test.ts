@@ -388,7 +388,7 @@ describe('extensionSidebarLayout', () => {
     it('reports each move once, with what made it, and nothing when the sidebar stays where it is', () => {
       setTestFlags({ [FLOATING_FLAG]: true, [PLACEMENTS_FLAG]: true });
 
-      setExtensionSidebarPlacement('left', 'shortcut');
+      setExtensionSidebarPlacement('left', 'chat_menu');
       setExtensionSidebarPlacement('left', 'chat_menu');
       setExtensionSidebarPlacement('floating', 'drag');
       setExtensionSidebarPlacement('right', 'plugin');
@@ -399,7 +399,7 @@ describe('extensionSidebarLayout', () => {
       expect(placementChanges).toEqual([
         [
           'grafana_extension_sidebar_placement_changed',
-          { placement: 'left', previous_placement: 'floating', source: 'shortcut' },
+          { placement: 'left', previous_placement: 'floating', source: 'chat_menu' },
         ],
         [
           'grafana_extension_sidebar_placement_changed',

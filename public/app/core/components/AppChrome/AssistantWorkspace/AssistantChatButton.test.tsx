@@ -407,50 +407,6 @@ describe('AssistantChatButton', () => {
       act(() => stop());
     });
 
-    it('brings the Assistant back from its own window with a layout shortcut', async () => {
-      const popIn = jest.fn();
-      const stop = trackExtensionSidebarPopOut(popIn);
-      const { user } = renderButtons();
-
-      await user.keyboard('{Control>}{Alt>}1{/Alt}{/Control}');
-
-      expect(popIn).toHaveBeenCalledTimes(1);
-      expect(placementNow()).toEqual({ presentation: 'docked', side: 'left' });
-      act(() => stop());
-    });
-
-    it('opens the Assistant in a new window with ctrl+alt+5', async () => {
-      const onPopOut = jest.fn();
-      const unsubscribe = subscribeToExtensionSidebarPopOut(onPopOut);
-      const { user } = renderButtons();
-
-      await user.keyboard('{Control>}{Alt>}5{/Alt}{/Control}');
-
-      expect(onPopOut).toHaveBeenCalledTimes(1);
-      expect(closeButton()).toBeInTheDocument();
-      unsubscribe();
-    });
-
-    it('closes the Assistant in its own window when ctrl+alt+5 is pressed again, without bringing it back first', async () => {
-      const popIn = jest.fn();
-      let stop: (() => void) | undefined;
-      // As the Assistant does: asked to pop out, it opens its window and tracks it.
-      const unsubscribe = subscribeToExtensionSidebarPopOut(() => {
-        stop = trackExtensionSidebarPopOut(popIn);
-      });
-      const { user } = renderButtons();
-
-      await user.keyboard('{Control>}{Alt>}5{/Alt}{/Control}');
-      expect(closeButton()).toBeInTheDocument();
-
-      await user.keyboard('{Control>}{Alt>}5{/Alt}{/Control}');
-
-      expect(openButton()).toBeInTheDocument();
-      expect(popIn).not.toHaveBeenCalled();
-      act(() => stop?.());
-      unsubscribe();
-    });
-
     it('offers no new window while nothing can open one', async () => {
       const { user } = renderButtons();
 
@@ -468,97 +424,50 @@ describe('AssistantChatButton', () => {
         .mock.calls.filter(([name]) => name === event)
         .map(([, properties]) => properties);
 
-    it('reports a layout chosen from the menu apart from one chosen with a shortcut', async () => {
+    it('reports each layout chosen from the menu', async () => {
       const { user } = renderButtons();
 
       await chooseFromMenu(user, openButton(), 'Left');
-      await user.keyboard('{Control>}{Alt>}2{/Alt}{/Control}');
+      await chooseFromMenu(user, closeButton(), 'Right');
 
       expect(reported('grafana_extension_sidebar_placement_changed')).toEqual([
         { placement: 'left', previous_placement: 'floating', source: 'chat_menu' },
-        { placement: 'right', previous_placement: 'left', source: 'shortcut' },
+        { placement: 'right', previous_placement: 'left', source: 'chat_menu' },
       ]);
     });
   });
 
-  describe('shortcuts', () => {
-    it('moves the Assistant with ctrl+alt and the digit of its layout, showing it', async () => {
-      const { user } = renderButtons();
+  it('does nothing on ctrl+alt or ctrl+alt+shift with a digit, which moved the Assistant or arranged the window', () => {
+    const onPopOut = jest.fn();
+    const unsubscribe = subscribeToExtensionSidebarPopOut(onPopOut);
+    renderButtons();
+    const press = (digit: number, shiftKey: boolean) =>
+      fireEvent.keyDown(document.body, {
+        code: `Digit${digit}`,
+        key: `${digit}`,
+        ctrlKey: true,
+        altKey: true,
+        shiftKey,
+      });
 
-      await user.keyboard('{Control>}{Alt>}2{/Alt}{/Control}');
+    // `fireEvent` returns false once a listener prevents the default.
+    for (const digit of [1, 2, 3, 4, 5]) {
+      expect(press(digit, false)).toBe(true);
+      expect(press(digit, true)).toBe(true);
+    }
 
-      expect(placementNow()).toEqual({ presentation: 'docked', side: 'right' });
-      expect(closeButton()).toBeInTheDocument();
+    expect(placementNow()).toEqual({ presentation: 'floating', side: 'right' });
+    expect(openButton()).toBeInTheDocument();
+    expect(onPopOut).not.toHaveBeenCalled();
+    unsubscribe();
+  });
 
-      await user.keyboard('{Control>}{Alt>}4{/Alt}{/Control}');
+  it('shows no shortcut beside the layouts', async () => {
+    const { user } = renderButtons();
 
-      expect(getRequestedExtensionSidebarPresentation()).toBe('floating');
-      expect(closeButton()).toBeInTheDocument();
-    });
+    const menu = await openMenuWithKeyboard(user, openButton());
 
-    it('hides the Assistant when the shortcut of the layout it shows in is pressed again, and shows it there on the next press', async () => {
-      const { user } = renderButtons();
-
-      await user.keyboard('{Control>}{Alt>}1{/Alt}{/Control}');
-      expect(placementNow()).toEqual({ presentation: 'docked', side: 'left' });
-      expect(closeButton()).toBeInTheDocument();
-
-      await user.keyboard('{Control>}{Alt>}1{/Alt}{/Control}');
-      expect(openButton()).toBeInTheDocument();
-
-      await user.keyboard('{Control>}{Alt>}1{/Alt}{/Control}');
-      expect(placementNow()).toEqual({ presentation: 'docked', side: 'left' });
-      expect(closeButton()).toBeInTheDocument();
-    });
-
-    it('leaves a digit with no layout to the page', () => {
-      renderButtons();
-      const press = (digit: number, shiftKey: boolean) =>
-        fireEvent.keyDown(document.body, {
-          code: `Digit${digit}`,
-          key: `${digit}`,
-          ctrlKey: true,
-          altKey: true,
-          shiftKey,
-        });
-
-      // `fireEvent` returns false once a listener prevents the default. Nothing can open a new window here, 3 docked
-      // the Assistant at the bottom, where core no longer docks it, and Shift arranged the window.
-      expect(press(5, false)).toBe(true);
-      expect(press(3, false)).toBe(true);
-      expect(press(2, true)).toBe(true);
-      expect(press(2, false)).toBe(false);
-    });
-
-    it('shows each shortcut beside its layout', async () => {
-      const { user } = renderButtons();
-
-      const menu = await openMenuWithKeyboard(user, openButton());
-
-      expect(within(menu).getByRole('menuitemradio', { name: 'Right' })).toHaveTextContent('Ctrl+Alt+2');
-    });
-
-    it('leaves ctrl+alt with a digit to a text field, where it types a character on some keyboards', async () => {
-      const { user } = renderButtons();
-      const field = document.createElement('textarea');
-      document.body.appendChild(field);
-      field.focus();
-
-      await user.keyboard('{Control>}{Alt>}2{/Alt}{/Control}');
-
-      expect(placementNow().presentation).not.toBe('docked');
-      expect(openButton()).toBeInTheDocument();
-      field.remove();
-    });
-
-    it('are off on the Assistant Workspace page, where Exit Workspace replaces the Chat button', async () => {
-      const { user } = renderButtons(`/a/${ASSISTANT_PLUGIN_ID}/workspace`);
-      expect(screen.getByRole('button', { name: 'Exit Workspace' })).toBeInTheDocument();
-
-      await user.keyboard('{Control>}{Alt>}2{/Alt}{/Control}');
-
-      expect(placementNow()).toEqual({ presentation: 'floating', side: 'right' });
-    });
+    expect(within(menu).getByRole('menuitemradio', { name: 'Right' })).toHaveTextContent(/^Right$/);
   });
 
   it('offers no layout menu while the sidebar cannot float, and keeps the Chat tooltip instead', async () => {
@@ -572,15 +481,12 @@ describe('AssistantChatButton', () => {
     expect(openButton()).not.toHaveAttribute('aria-haspopup');
   });
 
-  it('offers no layout menu or shortcuts while the placements flag is off, though the sidebar can float', async () => {
+  it('offers no layout menu while the placements flag is off, though the sidebar can float', async () => {
     await setFlags({ [FULLSCREEN_WORKSPACE_FLAG]: true, [FLOATING_FLAG]: true });
     const { user } = renderButtons();
 
     await user.hover(openButton());
     expect(await screen.findByRole('tooltip')).toHaveTextContent('Open Chat');
     expect(screen.queryByRole('menu')).not.toBeInTheDocument();
-
-    await user.keyboard('{Control>}{Alt>}1{/Alt}{/Control}');
-    expect(placementNow()).toEqual({ presentation: 'floating', side: 'right' });
   });
 });
