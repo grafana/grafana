@@ -1004,6 +1004,30 @@ describe('sessions with an optional tool', () => {
     expect(scene.state.title).toBe('Theirs');
   });
 
+  it.each([
+    [
+      'leaving Editing',
+      (scene: DashboardScene) => scene.exitEditMode({ skipConfirm: true, restoreInitialState: true }),
+    ],
+    ['staying in Editing', (scene: DashboardScene) => scene.discardChangesAndKeepEditing()],
+  ])('refuses a write read before a discard %s', async (_, discard) => {
+    const scene = setup();
+    const session = enterWithoutTool(scene);
+    const first = await retitled(session, 'Through Composer');
+    expect((await session.applySpec(first.spec, { signal: live(), baseRevision: first.revision })).status).toBe(
+      'applied'
+    );
+    const { spec, revision } = await session.readSpec();
+
+    discard(scene);
+    expect(scene.state.title).toBe('Original title');
+
+    const outcome = await session.applySpec(spec, { signal: live(), baseRevision: revision });
+    expect(outcome.status).toBe('stale');
+    expect(scene.state.title).toBe('Original title');
+    expect(session.signal.aborted).toBe(false);
+  });
+
   it('ends with exit, leaving Composer and the dashboard in the mode it is over', () => {
     const scene = setup();
     const session = enterWithoutTool(scene);
@@ -1043,6 +1067,8 @@ describe('sessions with an optional tool', () => {
 
       expect(scene.state.title).toBe('Assistant mutation');
       expect(getDashboardMode(scene.state)).toBe(withoutComposer);
+      // Composer's flag is on in both, so an Assistant edit over Viewing opens Editing, not Agent editing.
+      expect(withoutComposer).toBe('edit');
       expect(scene.getComposerSession()).toBe(session);
       expect(session.tool).toBeNull();
       expect(session.signal.aborted).toBe(false);

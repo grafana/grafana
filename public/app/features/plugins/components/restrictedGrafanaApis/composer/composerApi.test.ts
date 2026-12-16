@@ -217,6 +217,17 @@ describe('presentation', () => {
     expect(sidebarPresentation()).toBe('docked');
   });
 
+  it('refuses an entry whose sidebar closed while the session loaded', async () => {
+    const scene = mountDashboard();
+    const entering = composerApi.enter(DASHBOARD, { optionalTool: true });
+
+    notifyExtensionSidebarClosed();
+
+    await expect(entering).rejects.toThrow('the sidebar closed');
+    expect(scene.getComposerSession()).toBeUndefined();
+    expect(sidebarPresentation()).toBe('docked');
+  });
+
   it('ends a session the user docked when the sidebar closes', async () => {
     mountDashboard();
     const session = await composerApi.enter(DASHBOARD);

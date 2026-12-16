@@ -1599,6 +1599,8 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
       this.setState({ ...initialState, isEditing: false, mode: undefined, composerEditing: undefined });
       restoreAdHocTransformations(this, adHocTransformations, this._initialAdHocTransformations);
       this.restoreSerializerAnnotationsFromInitialState();
+      // A Composer session stays open over Viewing, and a write it read before the discard must come back stale.
+      this.publishEvent(new DashboardStateChangedEvent({ source: this }), true);
       appEvents.publish(new DashboardDiscardedEvent());
       DashboardInteractions.dashboardEditDiscarded();
     } else {
@@ -1740,6 +1742,8 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
 
     this.restoreSerializerAnnotationsFromInitialState();
     this._changeTracker.startTrackingChanges();
+    // An open Composer session must refuse a write it read before the discard.
+    this.publishEvent(new DashboardStateChangedEvent({ source: this }), true);
   }
 
   /**

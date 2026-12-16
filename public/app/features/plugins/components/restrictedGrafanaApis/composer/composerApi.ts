@@ -55,15 +55,24 @@ export const composerApi: ComposerAPI = {
       throw new Error(`Composer is not available: ${resolved.refusal.ok ? 'no_document' : resolved.refusal.reason}`);
     }
     let session: ComposerSessionAPI;
+    // Closing the sidebar ends a floating session, including while it loads, when nothing listens for the close yet.
+    let closedWhileLoading = false;
+    const stopWatchingLoad =
+      presentation === 'floating' ? onExtensionSidebarClosed(() => (closedWhileLoading = true)) : () => {};
     try {
       // The session pulls in the scene serializers, so it loads on first use rather than with every plugin.
       const { ComposerSession } = await import(
         /* webpackChunkName: "dashboard-composer-session" */ 'app/features/dashboard-scene/composer/ComposerSession'
       );
+      if (closedWhileLoading) {
+        throw new Error('Composer is not available: the sidebar closed');
+      }
       session = ComposerSession.enter(resolved.scene, { optionalTool: optionalTool === true });
     } catch (error) {
       settleComposerEnterRequest(uid);
       throw error;
+    } finally {
+      stopWatchingLoad();
     }
     // The sidebar is the host's concern, not the session's. Composer is a mode of the Assistant, not a
     // layout: a sidebar the picker opened floating stays floating, one already open keeps its layout, the
