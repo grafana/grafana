@@ -1,4 +1,5 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 
 import { selectors } from '@grafana/e2e-selectors';
 
@@ -95,6 +96,101 @@ describe('RadioButtonGroup', () => {
     expect(screen.getByTestId(selectors.components.RadioButton.option('candles'))).toBeInTheDocument();
     expect(screen.getByTestId(selectors.components.RadioButton.option('volume'))).toBeInTheDocument();
     expect(screen.getByTestId(selectors.components.RadioButton.option('both'))).toBeInTheDocument();
+  });
+
+  describe('onClick', () => {
+    const options = [
+      { label: 'A', value: 'a' },
+      { label: 'B', value: 'b' },
+    ];
+
+    it('is called for Space on the checked option when the browser sends no click', () => {
+      const onClick = jest.fn();
+      const onAncestorClick = jest.fn();
+      render(
+        <div onClick={onAncestorClick}>
+          <RadioButtonGroup options={options} value="a" onClick={onClick} />
+        </div>
+      );
+      const radio = screen.getByRole('radio', { name: 'A' });
+
+      // Chrome sends only the key events for Space on a checked radio. user-event would also send a click.
+      // eslint-disable-next-line testing-library/prefer-user-event
+      fireEvent.keyDown(radio, { key: ' ' });
+      // eslint-disable-next-line testing-library/prefer-user-event
+      fireEvent.keyUp(radio, { key: ' ' });
+
+      expect(onClick).toHaveBeenCalledTimes(1);
+      expect(onClick).toHaveBeenCalledWith('a');
+      expect(onAncestorClick).toHaveBeenCalledTimes(1);
+    });
+
+    it('is not called when the Space keydown was cancelled', () => {
+      const onClick = jest.fn();
+      render(
+        <div onKeyDownCapture={(event) => event.preventDefault()}>
+          <RadioButtonGroup options={options} value="a" onClick={onClick} />
+        </div>
+      );
+      const radio = screen.getByRole('radio', { name: 'A' });
+
+      // eslint-disable-next-line testing-library/prefer-user-event
+      fireEvent.keyDown(radio, { key: ' ' });
+      // eslint-disable-next-line testing-library/prefer-user-event
+      fireEvent.keyUp(radio, { key: ' ' });
+
+      expect(onClick).not.toHaveBeenCalled();
+    });
+
+    it('is not called when Space was pressed somewhere else and released on the checked option', () => {
+      const onClick = jest.fn();
+      render(<RadioButtonGroup options={options} value="a" onClick={onClick} />);
+
+      // eslint-disable-next-line testing-library/prefer-user-event
+      fireEvent.keyUp(screen.getByRole('radio', { name: 'A' }), { key: ' ' });
+
+      expect(onClick).not.toHaveBeenCalled();
+    });
+
+    it('is called once for Space on the checked option when the browser also sends a click', async () => {
+      const onClick = jest.fn();
+      const onChange = jest.fn();
+      render(<RadioButtonGroup options={options} value="a" onClick={onClick} onChange={onChange} />);
+
+      // user-event clicks a checked radio on Space, as Firefox does.
+      screen.getByRole('radio', { name: 'A' }).focus();
+      await userEvent.keyboard(' ');
+
+      expect(onClick).toHaveBeenCalledTimes(1);
+      expect(onClick).toHaveBeenCalledWith('a');
+      expect(onChange).not.toHaveBeenCalled();
+    });
+
+    it('is called once with onChange for Space on an unchecked option', async () => {
+      const onClick = jest.fn();
+      const onChange = jest.fn();
+      render(<RadioButtonGroup options={options} value="a" onClick={onClick} onChange={onChange} />);
+
+      screen.getByRole('radio', { name: 'B' }).focus();
+      await userEvent.keyboard(' ');
+
+      expect(onClick).toHaveBeenCalledTimes(1);
+      expect(onClick).toHaveBeenCalledWith('b');
+      expect(onChange).toHaveBeenCalledWith('b');
+    });
+
+    it('is not called for Space when the group is disabled', () => {
+      const onClick = jest.fn();
+      render(<RadioButtonGroup options={options} value="a" disabled onClick={onClick} />);
+      const radio = screen.getByRole('radio', { name: 'A' });
+
+      // eslint-disable-next-line testing-library/prefer-user-event
+      fireEvent.keyDown(radio, { key: ' ' });
+      // eslint-disable-next-line testing-library/prefer-user-event
+      fireEvent.keyUp(radio, { key: ' ' });
+
+      expect(onClick).not.toHaveBeenCalled();
+    });
   });
 });
 

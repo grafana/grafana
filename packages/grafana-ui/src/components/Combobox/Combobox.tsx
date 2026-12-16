@@ -97,6 +97,12 @@ interface ComboboxStaticProps<T extends string | number> extends Pick<
    * observe open state.
    */
   onIsOpenChange?: (isOpen: boolean) => void;
+
+  /**
+   * Called every time someone picks an option by click or Enter, including the option that's already selected.
+   * `onChange` doesn't always report a pick of the option that's already selected.
+   */
+  onOptionSelect?: (option: ComboboxOption<T>) => void;
 }
 
 interface ClearableProps<T extends string | number> {
@@ -148,6 +154,11 @@ export type ComboboxProps<T extends string | number> = ComboboxBaseProps<T> & Au
 
 const noop = () => {};
 
+const SELECTION_TYPES = new Set<string>([
+  useCombobox.stateChangeTypes.ItemClick,
+  useCombobox.stateChangeTypes.InputKeyDownEnter,
+]);
+
 /**
  * A performant and accessible combobox component that supports both synchronous and asynchronous options loading. It provides type-ahead filtering, keyboard navigation, and virtual scrolling for handling large datasets efficiently.
  * Replaces the Select component, and has better performance.
@@ -182,6 +193,7 @@ export const Combobox = <T extends string | number>(props: ComboboxProps<T>) => 
     isOpen: isOpenProp,
     onIsOpenChange: onIsOpenChangeProp,
     loading: loadingProp,
+    onOptionSelect,
     ...restProps
   } = props;
   const dataAttributes = pickDataAttributes(restProps);
@@ -329,8 +341,20 @@ export const Combobox = <T extends string | number>(props: ComboboxProps<T>) => 
 
     onIsOpenChange: onIsOpenChangeHandler,
 
-    onStateChange: ({ inputValue: newInputValue, type, selectedItem: newSelectedItem }) => {
+    onStateChange: (changes) => {
+      const { inputValue: newInputValue, type } = changes;
       setShowFocusRing(isKeyboardEvent(type));
+
+      if (onOptionSelect && SELECTION_TYPES.has(type)) {
+        // Downshift leaves selectedItem out of the changes when the pick didn't change it. It also leaves it
+        // out when Enter closes the menu with no option highlighted, which isn't a pick.
+        const repicked =
+          type === useCombobox.stateChangeTypes.ItemClick || filteredOptions[highlightedIndex] === selectedItem;
+        const picked = 'selectedItem' in changes ? changes.selectedItem : repicked ? selectedItem : null;
+        if (picked) {
+          onOptionSelect(picked);
+        }
+      }
 
       switch (type) {
         case useCombobox.stateChangeTypes.InputChange: {

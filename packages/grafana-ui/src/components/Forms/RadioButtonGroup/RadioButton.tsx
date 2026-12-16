@@ -1,5 +1,5 @@
 import { css } from '@emotion/css';
-import { forwardRef, useId, type HTMLProps } from 'react';
+import { forwardRef, useId, useRef, type HTMLProps } from 'react';
 
 import { type GrafanaTheme2 } from '@grafana/data';
 import { type StringSelector, selectors } from '@grafana/e2e-selectors';
@@ -40,6 +40,9 @@ export const RadioButton = forwardRef<HTMLInputElement, RadioButtonProps>(
       fullWidth,
       title,
       'aria-label': ariaLabel,
+      onKeyDown,
+      onKeyUp,
+      onBlur,
       ...rest
     },
     ref
@@ -47,6 +50,7 @@ export const RadioButton = forwardRef<HTMLInputElement, RadioButtonProps>(
     const styles = useStyles2(getRadioButtonStyles, size, fullWidth);
     const id = useId();
     const adjustedTitle = title ?? ariaLabel;
+    const spacePressedRef = useRef(false);
 
     const inputRadioButton = (
       <input
@@ -55,6 +59,31 @@ export const RadioButton = forwardRef<HTMLInputElement, RadioButtonProps>(
         className={styles.radio}
         onChange={onChange}
         onClick={onClick}
+        onKeyDown={(event) => {
+          onKeyDown?.(event);
+          if (event.key === ' ') {
+            spacePressedRef.current = !event.defaultPrevented;
+          }
+        }}
+        onKeyUp={(event) => {
+          onKeyUp?.(event);
+          if (event.key !== ' ') {
+            return;
+          }
+          const pressedHere = spacePressedRef.current;
+          spacePressedRef.current = false;
+          // Some browsers, such as Chrome, fire no click when Space is pressed on a radio that's already
+          // checked, and Firefox does. Cancel the browser's click and send one ourselves, so every browser
+          // fires exactly one click that bubbles like a mouse click.
+          if (pressedHere && active && !disabled && !event.defaultPrevented) {
+            event.preventDefault();
+            event.currentTarget.click();
+          }
+        }}
+        onBlur={(event) => {
+          spacePressedRef.current = false;
+          onBlur?.(event);
+        }}
         disabled={disabled}
         id={id}
         checked={active}
