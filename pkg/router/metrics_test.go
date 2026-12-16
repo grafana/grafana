@@ -378,6 +378,25 @@ func TestRequestMetricsAuthenticationFailures(t *testing.T) {
 	require.Equal(t, uint64(1), requestCount(t, svc, unknownGroupLabel, "list", routeUnauthenticated, "401", "unknown"))
 }
 
+func TestRequestMetricsTokenCaller(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) }))
+	t.Cleanup(upstream.Close)
+	svc := metricsService(t, "test-app", upstream.URL)
+	svc.router.authn = tokenAuthenticatorFunc(func(context.Context, string) (identity.Requester, error) {
+		return &identity.StaticRequester{
+			Type:              types.TypeAccessPolicy,
+			UserUID:           "provisioning",
+			Namespace:         "*",
+			AccessTokenClaims: &authnlib.Claims[authnlib.AccessTokenClaims]{Rest: authnlib.AccessTokenClaims{ServiceIdentity: "provisioning.grafana.app"}},
+		}, nil
+	})
+
+	req := httptest.NewRequest(http.MethodGet, "/apis/test-app/v1/namespaces/ns/things", nil)
+	req.Header.Set("X-Access-Token", "token")
+	svc.metrics.instrumentRequest(svc.router, httptest.NewRecorder(), req)
+	require.Equal(t, uint64(1), requestCount(t, svc, "test-app", "list", routeBackend, "204", "provisioning.grafana.app"))
+}
+
 func TestRejectedWatchesAreCounted(t *testing.T) {
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) }))
 	t.Cleanup(upstream.Close)
