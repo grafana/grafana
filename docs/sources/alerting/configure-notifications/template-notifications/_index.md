@@ -21,6 +21,8 @@ weight: 450
 
 You can use notification templates to change the title, message, and format of notifications.
 
+Legacy templates come from an imported or auto-synced Alertmanager configuration. They show a **Legacy** badge and remain supported. Templates without the badge are Grafana templates. For more information, refer to [Import Alertmanager configuration to Grafana-managed notifications](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/import-alertmanager-configuration/).
+
 Grafana integrations provide `default.title` for notification titles and `default.message` for notification messages. Both defaults display common alert details. Legacy integrations use Alertmanager defaults instead.
 
 You can also create a notification template to customize the content and format of your notification messages. For example:
@@ -67,7 +69,7 @@ The notification message would look like this:
 {{< admonition type="note" >}}
 Information you add to a notification template appears only in the notification message.
 
-Instead, you should [use annotations or labels](/docs/grafana/<GRAFANA_VERSION>/alerting/alerting-rules/templates/) to add information directly to the alert, ensuring it's also visible in the alert state and alert history within Grafana. You can then print the new alert annotation or label in notification templates.
+[Use annotations or labels](/docs/grafana/<GRAFANA_VERSION>/alerting/alerting-rules/templates/) to add information directly to the alert, ensuring it's also visible in the alert state and alert history within Grafana. You can then print the new alert annotation or label in notification templates.
 {{< /admonition >}}
 
 ## Select a notification template for a contact point

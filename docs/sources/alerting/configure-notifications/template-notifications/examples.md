@@ -419,6 +419,8 @@ Including a dashboard link in the notification helps responders quickly navigate
 
 Use these examples with Grafana integrations. They use extended alert fields or `time.Now`, which aren't available in Legacy templates.
 
+Use one of the following methods to include a dashboard link with the correct time range in the alert notification:
+
 1. You can [link the alert rule to a panel](/docs/grafana/<GRAFANA_VERSION>/alerting/alerting-rules/link-alert-rules-to-panels/). The integration supplies `DashboardURL` and `PanelURL` on each alert.
 
    ```go

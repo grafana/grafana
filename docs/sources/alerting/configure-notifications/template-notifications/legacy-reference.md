@@ -21,6 +21,8 @@ weight: 102
 
 Use this reference for templates of kind `mimir` in Grafana Alertmanager. Legacy integrations (`v0mimir1` and `v0mimir2`) render these templates. For kind `grafana`, refer to the [Grafana notification template reference](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/template-notifications/reference/).
 
+Legacy templates come from an [imported](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/import-alertmanager-configuration/) or auto-synced Alertmanager configuration. They show a **Legacy** badge and remain supported. For more information, refer to [Template kinds](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/template-notifications/#template-kinds).
+
 ## Mimir compatibility
 
 Grafana supports Legacy templates and integrations from Grafana Mimir through **3.0.x**. Mimir 3.1 and later may use newer versions of Prometheus Alertmanager. Those versions may provide functions, defaults, or integration settings that Grafana Alertmanager doesn't support.
