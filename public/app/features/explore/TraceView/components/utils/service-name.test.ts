@@ -1,4 +1,4 @@
-import { SERVICE, SPAN_KIND, TAG } from '@grafana/o11y-ds-frontend';
+import { INSTRUMENTATION_SCOPE, SERVICE, SPAN_KIND, TAG } from '@grafana/o11y-ds-frontend';
 
 import { type TraceProcess, type TraceSpan } from '../types/trace';
 
@@ -60,6 +60,7 @@ describe('getSpanColorKey', () => {
   const makeSpan = (fields: Partial<TraceSpan>) => fields as TraceSpan;
   const querySpan = makeSpan({
     kind: 'client',
+    instrumentationLibraryName: 'opentelemetry.instrumentation.sqlalchemy',
     tags: [{ key: 'db.system', value: 'postgresql' }],
     process: { serviceName: 'checkout', tags: [{ key: 'host.name', value: 'node-1' }] },
   });
@@ -72,6 +73,12 @@ describe('getSpanColorKey', () => {
 
   it('uses the span kind', () => {
     expect(getSpanColorKey(querySpan, { colorBy: SPAN_KIND })).toBe('client');
+  });
+
+  it('uses the instrumentation scope, then the service', () => {
+    const colorBy = { colorBy: INSTRUMENTATION_SCOPE };
+    expect(getSpanColorKey(querySpan, colorBy)).toBe('opentelemetry.instrumentation.sqlalchemy');
+    expect(getSpanColorKey(ownSpan, colorBy)).toBe('checkout');
   });
 
   it('uses a span attribute, then a resource attribute, then the service', () => {

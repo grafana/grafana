@@ -3,7 +3,7 @@ import { useId, useMemo } from 'react';
 
 import { type GrafanaTheme2 } from '@grafana/data';
 import { t } from '@grafana/i18n';
-import { SERVICE, SPAN_KIND, type SpanBarOptions, TAG } from '@grafana/o11y-ds-frontend';
+import { INSTRUMENTATION_SCOPE, SERVICE, SPAN_KIND, type SpanBarOptions, TAG } from '@grafana/o11y-ds-frontend';
 import { Combobox, type ComboboxOption, useStyles2 } from '@grafana/ui';
 
 import { type Trace } from '../types/trace';
@@ -51,6 +51,10 @@ export function SpanColorByPicker({ trace, spanBarOptions, onChange }: Props) {
     return [
       { label: t('explore.span-color-by.service', 'Service'), value: SERVICE },
       { label: t('explore.span-color-by.span-kind', 'Span kind'), value: SPAN_KIND },
+      {
+        label: t('explore.span-color-by.instrumentation-scope', 'Instrumentation scope'),
+        value: INSTRUMENTATION_SCOPE,
+      },
       ...tagOptions,
     ];
   }, [trace, colorTag]);
@@ -58,8 +62,8 @@ export function SpanColorByPicker({ trace, spanBarOptions, onChange }: Props) {
   let value = SERVICE;
   if (colorTag) {
     value = TAG_VALUE_PREFIX + colorTag;
-  } else if (spanBarOptions?.colorBy === SPAN_KIND) {
-    value = SPAN_KIND;
+  } else if (spanBarOptions?.colorBy === SPAN_KIND || spanBarOptions?.colorBy === INSTRUMENTATION_SCOPE) {
+    value = spanBarOptions.colorBy;
   }
 
   return (

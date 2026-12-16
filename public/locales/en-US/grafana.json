@@ -9880,6 +9880,7 @@
     },
     "span-color-by": {
       "attributes": "Attributes",
+      "instrumentation-scope": "Instrumentation scope",
       "label": "Color by",
       "service": "Service",
       "span-kind": "Span kind"

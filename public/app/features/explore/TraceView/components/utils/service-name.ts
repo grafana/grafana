@@ -1,5 +1,5 @@
 import { type TraceKeyValuePair } from '@grafana/data';
-import { SPAN_KIND, type SpanBarOptions, TAG } from '@grafana/o11y-ds-frontend';
+import { INSTRUMENTATION_SCOPE, SPAN_KIND, type SpanBarOptions, TAG } from '@grafana/o11y-ds-frontend';
 
 import { type TraceProcess, type TraceSpan } from '../types/trace';
 
@@ -40,12 +40,15 @@ export function findSpanTagValue(span: TraceSpan, key: string): string | undefin
 
 /**
  * Returns the key that sets a span's color, as the span bar options choose it.
- * A span that lacks the chosen span kind or tag keeps its service color.
+ * A span that lacks the chosen span kind, instrumentation scope, or tag keeps its service color.
  */
 export function getSpanColorKey(span: TraceSpan, spanBarOptions: SpanBarOptions | undefined): string {
   const colorBy = spanBarOptions?.colorBy;
   if (colorBy === SPAN_KIND && span.kind) {
     return span.kind;
+  }
+  if (colorBy === INSTRUMENTATION_SCOPE && span.instrumentationLibraryName) {
+    return span.instrumentationLibraryName;
   }
   const colorTag = spanBarOptions?.colorTag?.trim() ?? '';
   if (colorBy === TAG && colorTag !== '') {
