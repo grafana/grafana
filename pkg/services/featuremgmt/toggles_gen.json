@@ -3026,7 +3026,7 @@
         "name": "flameGraph.tableNg",
         "resourceVersion": "1795040338225",
         "creationTimestamp": "2026-08-13T19:21:31Z",
-        "deletionTimestamp": "2026-12-16T22:44:31Z",
+        "deletionTimestamp": "2026-12-16T22:56:30Z",
         "annotations": {
           "grafana.app/updatedTimestamp": "2026-11-18 22:18:58.225136 +0000 UTC"
         }
@@ -5394,8 +5394,7 @@
       "metadata": {
         "name": "logsTablePanelNG",
         "resourceVersion": "1789554268270",
-        "creationTimestamp": "2026-03-24T11:30:23Z",
-        "deletionTimestamp": "2026-12-16T22:44:31Z"
+        "creationTimestamp": "2026-03-24T11:30:23Z"
       },
       "spec": {
         "description": "Enables the logs tableNG panel to replace existing tableRT",
@@ -6413,7 +6412,7 @@
         "name": "rawPrometheus.tableNg",
         "resourceVersion": "1795040338225",
         "creationTimestamp": "2026-08-13T20:46:09Z",
-        "deletionTimestamp": "2026-12-16T22:44:31Z",
+        "deletionTimestamp": "2026-12-16T22:56:30Z",
         "annotations": {
           "grafana.app/updatedTimestamp": "2026-11-18 22:18:58.225136 +0000 UTC"
         }
@@ -7142,7 +7141,7 @@
         "name": "table.inspectDataTableNG",
         "resourceVersion": "1795039264932",
         "creationTimestamp": "2026-08-12T18:20:19Z",
-        "deletionTimestamp": "2026-12-16T22:44:31Z",
+        "deletionTimestamp": "2026-12-16T22:56:30Z",
         "annotations": {
           "grafana.app/updatedTimestamp": "2026-11-18 22:01:04.932465 +0000 UTC"
         }

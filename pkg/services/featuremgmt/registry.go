@@ -2688,6 +2688,15 @@ var (
 			Generate:    Generate{LegacyFrontend: true, React: true}, // legacy frontend for old naming convention
 		},
 		{
+			Name:         "logsTablePanelNG",
+			Description:  "Enables the logs tableNG panel to replace existing tableRT",
+			Stage:        FeatureStageGeneralAvailability,
+			Owner:        grafanaObservabilityLogsSquad,
+			HideFromDocs: true,
+			Expression:   "true",
+			Generate:     Generate{LegacyFrontend: true, React: true}, // legacy frontend for old naming convention
+		},
+		{
 			Name:         "plugins.useMTPluginSettings",
 			Description:  "Enables plugins setting from new apis",
 			Stage:        FeatureStageExperimental,

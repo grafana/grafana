@@ -338,6 +338,8 @@ export const FlagKeys = {
   LibraryelementsKubernetesLibraryPanels: "libraryelements.kubernetesLibraryPanels",
   /** Connects Grafana Live to the live.grafana.app websocket instead of /api/live/ws */
   LiveUseAPIServerWebsocket: "live.useAPIServerWebsocket",
+  /** Enables the logs tableNG panel to replace existing tableRT */
+  LogsTablePanelNG: "logsTablePanelNG",
   /** Changes logs responses from Loki to be compliant with the dataplane specification. */
   LokiLogsDataplane: "lokiLogsDataplane",
   /** Use stream shards to split queries into smaller subqueries */
@@ -2222,6 +2224,17 @@ export const useFlagLibraryelementsKubernetesLibraryPanels = (options?: ReactFla
  */
 export const useFlagLiveUseAPIServerWebsocket = (options?: ReactFlagEvaluationOptions): boolean => {
   return useFlag("live.useAPIServerWebsocket", false, options).value;
+};
+
+/**
+ * Enables the logs tableNG panel to replace existing tableRT
+ *
+ * **Details:**
+ * - flag key: `logsTablePanelNG`
+ * - default value: `true`
+ */
+export const useFlagLogsTablePanelNG = (options?: ReactFlagEvaluationOptions): boolean => {
+  return useFlag("logsTablePanelNG", true, options).value;
 };
 
 /**

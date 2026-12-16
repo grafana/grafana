@@ -1073,6 +1073,11 @@ export interface FeatureToggles {
   */
   inlineLogDetailsNoScrolls?: boolean;
   /**
+  * Enables the logs tableNG panel to replace existing tableRT
+  * @default true
+  */
+  logsTablePanelNG?: boolean;
+  /**
   * Enables the splash screen modal for introducing new Grafana features on first session
   * @default false
   */

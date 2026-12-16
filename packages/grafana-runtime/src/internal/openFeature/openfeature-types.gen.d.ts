@@ -145,6 +145,7 @@ declare module "@openfeature/core" {
     | "grafana.scenesFlickeringFix"
     | "grafana.viewPanelPane"
     | "inlineLogDetailsNoScrolls"
+    | "logsTablePanelNG"
     | "plugins.useMTPluginSettings"
     | "splashScreen"
     | "enableColorblindSafePanelOptions"

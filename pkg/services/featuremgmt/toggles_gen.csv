@@ -310,6 +310,7 @@ Created,Name,Stage,Owner,requiresDevMode,RequiresRestart,FrontendOnly
 2026-06-17,grafana.viewPanelPane,preview,@grafana/dashboards-squad,false,false,true
 2026-04-09,datasourcesApiServerEnableHealthEndpointRedirect,experimental,@grafana/grafana-datasources-core-services,false,false,false
 2026-03-11,inlineLogDetailsNoScrolls,GA,@grafana/observability-logs,false,false,true
+2026-03-24,logsTablePanelNG,GA,@grafana/observability-logs,false,false,true
 2026-05-08,plugins.useMTPluginSettings,experimental,@grafana/grafana-frontend-platform,false,false,true
 2026-03-27,splashScreen,preview,@grafana/grafana-frontend-platform,false,false,true
 2026-03-27,streamingForwardTeamHeadersTempo,privatePreview,@grafana/data-sources-plugins,false,false,false
