@@ -1,4 +1,4 @@
-import { type Operation } from 'fast-json-patch';
+import { applyPatch, type Operation } from 'fast-json-patch';
 import { of } from 'rxjs';
 
 import { type CurrentUserDTO, OrgRole, type PluginMeta } from '@grafana/data';
@@ -15,6 +15,7 @@ import { getPluginMetaFromCache, refetchPluginMeta } from '../pluginMeta/plugins
 import { clockPanelMetaOnPrem, myOrgTestAppMeta, v0alpha1Response } from '../pluginMeta/test-fixtures/v0alpha1Response';
 import { getCacheKey } from '../pluginUtils';
 
+import { getPluginSettings } from './getPluginSettings';
 import { legacyMyOrgTestAppSettings } from './test-fixtures/legacy.settings';
 import { clockPanelOnPremPluginMeta, myOrgTestAppSettings, testdataPluginMeta } from './test-fixtures/v0alpha1Response';
 import { type Settings as v0alpha1Settings } from './types';
@@ -79,11 +80,194 @@ describe('settings', () => {
     });
 
     describe('updateAppPluginSettings', () => {
+      it.each([
+        {
+          name: 'flat settings',
+          spec: { apiUrl: 'https://old.example.com' },
+          expectedSpec: { apiUrl: 'https://example.com' },
+        },
+        { name: 'empty settings', spec: {}, expectedSpec: { apiUrl: 'https://example.com' } },
+        {
+          name: 'flat settings with a boolean enabled field',
+          spec: { enabled: false, apiUrl: 'https://old.example.com' },
+          expectedSpec: { apiUrl: 'https://example.com' },
+        },
+        {
+          name: 'wrapped settings without jsonData',
+          spec: { enabled: false },
+          expectedSpec: { enabled: true, jsonData: { apiUrl: 'https://example.com' } },
+        },
+        {
+          name: 'wrapped settings',
+          spec: { enabled: false, jsonData: { apiUrl: 'https://old.example.com' } },
+          expectedSpec: { enabled: true, jsonData: { apiUrl: 'https://example.com' } },
+        },
+      ])('preserves the read format when updating $name and caches the response', async ({ spec, expectedSpec }) => {
+        const stored = {
+          ...myOrgTestAppSettings,
+          spec,
+        };
+        backendSrv.get = jest.fn().mockResolvedValue(stored);
+        backendSrv.patch = jest.fn().mockImplementation(async (_url: string, patch: Operation[]) => {
+          expect(patch[0]).toEqual({ op: 'test', path: '/metadata/resourceVersion', value: '' });
+          const updated = applyPatch(stored, patch, true, false).newDocument;
+          expect(updated).toEqual({
+            ...stored,
+            spec: expectedSpec,
+          });
+          return updated;
+        });
+
+        const response = await updateAppPluginSettings(myOrgTestAppSettings.metadata.name, {
+          enabled: true,
+          pinned: true,
+          jsonData: { apiUrl: 'https://example.com' },
+        });
+
+        expect(backendSrv.patch).toHaveBeenCalledWith(
+          '/apis/myorg-test-app/v0alpha1/namespaces/default/app/instance',
+          expect.any(Array),
+          { validatePath: true, headers: { 'Content-Type': 'application/json-patch+json' } }
+        );
+        expect(response.enabled).toBe(true);
+        expect(response.jsonData).toStrictEqual({ apiUrl: 'https://example.com' });
+        expect(await getPluginSettings(myOrgTestAppSettings.metadata.name)).toEqual(response);
+      });
+
+      it.each([
+        { name: 'enabling an app', data: { enabled: true }, expectedSpec: { enabled: true } },
+        {
+          name: 'configuring an app',
+          data: { jsonData: { apiUrl: 'https://example.com' } },
+          expectedSpec: { enabled: false, jsonData: { apiUrl: 'https://example.com' } },
+        },
+        { name: 'preserving empty data', data: { jsonData: {} }, expectedSpec: { enabled: false } },
+      ])('preserves the wrapped format when $name without jsonData', async ({ data, expectedSpec }) => {
+        const stored = { ...myOrgTestAppSettings, spec: { enabled: false } };
+        backendSrv.get = jest.fn().mockResolvedValue(stored);
+        backendSrv.patch = jest.fn().mockImplementation(async (_url: string, patch: Operation[]) => {
+          const updated = applyPatch(stored, patch, true, false).newDocument;
+          expect(updated).toEqual({ ...stored, spec: expectedSpec });
+          return updated;
+        });
+
+        const response = await updateAppPluginSettings(myOrgTestAppSettings.metadata.name, data);
+
+        expect(backendSrv.patch).toHaveBeenCalledTimes(1);
+        expect(response.enabled).toBe(expectedSpec.enabled);
+        expect(response.jsonData).toEqual(expectedSpec.jsonData ?? {});
+      });
+
+      describe('when the settings are flat', () => {
+        const flat = { ...myOrgTestAppSettings, spec: { apiUrl: 'https://example.com', enabled: 'plugin setting' } };
+
+        beforeEach(() => {
+          backendSrv.get = jest.fn().mockResolvedValue(flat);
+          backendSrv.delete = jest.fn().mockResolvedValue({});
+        });
+
+        it.each([
+          { name: 'omitted jsonData', data: { enabled: false } },
+          { name: 'empty jsonData', data: { enabled: false, jsonData: {} } },
+        ])('deletes the settings when disabling with $name', async ({ data }) => {
+          const response = await updateAppPluginSettings(myOrgTestAppSettings.metadata.name, data);
+
+          expect(backendSrv.delete).toHaveBeenCalledWith(
+            '/apis/myorg-test-app/v0alpha1/namespaces/default/app/instance'
+          );
+          expect(backendSrv.patch).not.toHaveBeenCalled();
+          expect(response.enabled).toBe(false);
+          expect(response.jsonData).toEqual({});
+        });
+
+        it('reads the settings as disabled after they are deleted', async () => {
+          await updateAppPluginSettings(myOrgTestAppSettings.metadata.name, { enabled: false });
+
+          const response = await getPluginSettings(myOrgTestAppSettings.metadata.name);
+          expect(response.enabled).toBe(false);
+          expect(backendSrv.get).toHaveBeenCalledTimes(1);
+        });
+
+        it('does not delete the settings of an auto-enabled app', async () => {
+          const autoEnabled = { ...myOrgTestAppMeta, spec: { ...myOrgTestAppMeta.spec } };
+          autoEnabled.spec.pluginJson = { ...myOrgTestAppMeta.spec.pluginJson, autoEnabled: true };
+          refetchPluginMetaMock.mockResolvedValue(autoEnabled);
+          backendSrv.patch = jest.fn().mockImplementation(async (_url: string, patch: Operation[]) => {
+            return applyPatch(flat, patch, true, false).newDocument;
+          });
+
+          const response = await updateAppPluginSettings(myOrgTestAppSettings.metadata.name, { enabled: false });
+
+          expect(backendSrv.delete).not.toHaveBeenCalled();
+          expect(response.enabled).toBe(true);
+          expect(response.jsonData).toEqual({ apiUrl: 'https://example.com', enabled: 'plugin setting' });
+        });
+      });
+
+      describe('when the settings do not exist', () => {
+        const notFound = { status: 404, data: { message: 'not found' } };
+
+        beforeEach(() => {
+          backendSrv.get = jest.fn().mockRejectedValue(notFound);
+        });
+
+        it('creates the settings, which enables the app', async () => {
+          backendSrv.post = jest.fn().mockImplementation(async (_url: string, body: v0alpha1Settings) => ({
+            ...body,
+            metadata: { ...body.metadata, resourceVersion: '1' },
+          }));
+
+          const response = await updateAppPluginSettings(myOrgTestAppSettings.metadata.name, {
+            jsonData: { apiUrl: 'https://example.com' },
+            secureJsonData: { apiKey: 'new-key' },
+          });
+
+          expect(backendSrv.post).toHaveBeenCalledWith('/apis/myorg-test-app/v0alpha1/namespaces/default/app', {
+            apiVersion: 'myorg-test-app/v0alpha1',
+            kind: 'Settings',
+            metadata: { name: 'instance' },
+            spec: { apiUrl: 'https://example.com' },
+            secure: { apiKey: { create: 'new-key' } },
+          });
+          expect(response.enabled).toBe(true);
+          expect(response.jsonData).toEqual({ apiUrl: 'https://example.com' });
+        });
+
+        it('does nothing when disabling', async () => {
+          const response = await updateAppPluginSettings(myOrgTestAppSettings.metadata.name, { enabled: false });
+
+          expect(backendSrv.post).not.toHaveBeenCalled();
+          expect(backendSrv.delete).not.toHaveBeenCalled();
+          expect(backendSrv.patch).not.toHaveBeenCalled();
+          expect(response.enabled).toBe(false);
+        });
+      });
+
+      it('updates secure values without changing the flat spec', async () => {
+        const stored = { ...myOrgTestAppSettings, spec: { jsonData: { pluginSetting: true } } };
+        backendSrv.get = jest.fn().mockResolvedValue(stored);
+        backendSrv.patch = jest.fn().mockImplementation(async (_url: string, patch: Operation[]) => {
+          const updated = applyPatch(stored, patch, true, false).newDocument;
+          expect(updated).toEqual({
+            ...stored,
+            secure: { ...stored.secure, apiKey: { create: 'new-key' } },
+          });
+          return updated;
+        });
+
+        const response = await updateAppPluginSettings(myOrgTestAppSettings.metadata.name, {
+          secureJsonData: { apiKey: 'new-key' },
+        });
+
+        expect(backendSrv.patch).toHaveBeenCalledTimes(1);
+        expect(response.jsonData).toEqual({ jsonData: { pluginSetting: true } });
+      });
+
       it('should update settings from new apis', async () => {
         // stored value
         backendSrv.get = jest.fn().mockResolvedValue({
           ...myOrgTestAppSettings,
-          spec: { enabled: true, pinned: true, jsonData: { apiUrl: 'https://www.grafana.com/' } },
+          spec: { enabled: true, jsonData: { apiUrl: 'https://www.grafana.com/' } },
           secure: {
             apiKey: { name: 'some-secret-apiKey' },
             password: { name: 'some-secret-password' },
@@ -93,7 +277,7 @@ describe('settings', () => {
         // value after patch
         backendSrv.patch = jest.fn().mockResolvedValue({
           ...myOrgTestAppSettings,
-          spec: { enabled: false, pinned: false, jsonData: { apiUrl: 'https://grafana.com/' } },
+          spec: { enabled: false, jsonData: { apiUrl: 'https://grafana.com/' } },
           secure: {
             apiKey: { name: 'some-secret-apiKey' },
             newKey: { name: 'some-secret-newKey' },
@@ -111,7 +295,6 @@ describe('settings', () => {
         expect(response).toMatchObject({
           ...legacyMyOrgTestAppSettings,
           enabled: false,
-          pinned: false,
           jsonData: { apiUrl: 'https://grafana.com/' },
           secureJsonFields: { apiKey: true, newKey: true },
         });
@@ -163,7 +346,6 @@ describe('settings', () => {
       });
 
       describe('when the caller passes a partial update', () => {
-        // Shaped like the server's response: the MT spec has no pinned field.
         const stored = {
           ...myOrgTestAppSettings,
           metadata: { ...myOrgTestAppSettings.metadata, resourceVersion: '42' },
@@ -250,7 +432,7 @@ describe('settings', () => {
         // stored value
         backendSrv.get = jest.fn().mockResolvedValue({
           ...myOrgTestAppSettings,
-          spec: { enabled: true, pinned: true, jsonData: { apiUrl: 'https://www.grafana.com/' } },
+          spec: { enabled: true, jsonData: { apiUrl: 'https://www.grafana.com/' } },
           secure: {
             apiKey: { name: 'some-secret-apiKey' },
             password: { name: 'some-secret-password' },
@@ -260,7 +442,7 @@ describe('settings', () => {
         // value after patch
         backendSrv.patch = jest.fn().mockResolvedValue({
           ...myOrgTestAppSettings,
-          spec: { enabled: false, pinned: false, jsonData: { apiUrl: 'https://grafana.com/' } },
+          spec: { enabled: false, jsonData: { apiUrl: 'https://grafana.com/' } },
           secure: {
             apiKey: { name: 'some-secret-apiKey' },
             newKey: { name: 'some-secret-newKey' },
@@ -281,7 +463,6 @@ describe('settings', () => {
 
         expect(before).not.toBe(cached);
         expect(response?.enabled).toBe(cached.spec.enabled);
-        expect(response?.pinned).toBe(cached.spec.pinned);
         expect(response?.jsonData).toBe(cached.spec.jsonData);
         expect(cached?.secure).toEqual({
           apiKey: { name: 'some-secret-apiKey' },
@@ -355,7 +536,7 @@ describe('settings', () => {
     });
 
     describe('updateAppPluginSettings', () => {
-      it('should update settings from new apis', async () => {
+      it('always sends wrapped settings to the legacy API', async () => {
         backendSrv.post = jest.fn().mockResolvedValue(undefined);
 
         const response = await updateAppPluginSettings(myOrgTestAppSettings.metadata.name, {
@@ -450,10 +631,27 @@ describe('settings', () => {
         await expect(discoveredPreferredVersion()).resolves.toBe('v1');
       });
 
+      it('asks the server again after enabling wrapped settings without jsonData', async () => {
+        backendSrv.get = jest.fn().mockResolvedValue({ ...storedSettings, spec: { enabled: false } });
+
+        await updateAppPluginSettings(cachedGroup.group, { enabled: true });
+
+        await expect(discoveredPreferredVersion()).resolves.toBe('v1');
+      });
+
       it('keeps the cached answer when the update sets the stored enabled value', async () => {
         await updateAppPluginSettings(cachedGroup.group, { enabled: true });
 
         await expect(discoveredPreferredVersion()).resolves.toBe('v0alpha1');
+      });
+
+      it('asks the server again after disabling flat settings deletes them', async () => {
+        backendSrv.get = jest.fn().mockResolvedValue({ ...storedSettings, spec: { apiUrl: 'https://example.com' } });
+        backendSrv.delete = jest.fn().mockResolvedValue({});
+
+        await updateAppPluginSettings(cachedGroup.group, { enabled: false });
+
+        await expect(discoveredPreferredVersion()).resolves.toBe('v1');
       });
 
       it('keeps the cached answer when the update omits enabled', async () => {
