@@ -89,16 +89,25 @@ export function placementFor(pluginId: string | undefined, env: SlotEnv): Slot {
     : resolveExtensionSidebarDockSide(dockSide, env.canPlace, pluginId);
 }
 
-/** Puts `entry` in its slot, taking it over from what holds it. `undefined` when its slot is not available. */
-function admit(list: SlotList, entry: SlotEntry, env: SlotEnv): SlotList | undefined {
+/**
+ * Puts `entry` in its slot, taking it over from what holds it: as the newest, or with `inPlace` where it already is
+ * in the list. `undefined` when its slot is not available.
+ */
+function admit(list: SlotList, entry: SlotEntry, env: SlotEnv, inPlace = false): SlotList | undefined {
   const handler = registry[entry.slot];
   if (!handler.available(pluginOf(entry.componentId), env)) {
     return undefined;
   }
-  const holders = list.filter((other) => other.slot === entry.slot);
+  const index = list.findIndex((other) => other.componentId === entry.componentId);
+  const others = list.filter((other) => other.componentId !== entry.componentId);
+  const holders = others.filter((other) => other.slot === entry.slot);
   const verdict: Admit = holders.length < handler.capacity ? { kind: 'place' } : handler.admit(entry, holders, env);
-  const kept = verdict.kind === 'evict' ? list.filter((other) => !verdict.ids.includes(other.componentId)) : list;
-  return [...kept, entry];
+  const kept = verdict.kind === 'evict' ? others.filter((other) => !verdict.ids.includes(other.componentId)) : others;
+  if (!inPlace || index < 0) {
+    return [...kept, entry];
+  }
+  const at = list.slice(0, index).filter((other) => kept.includes(other)).length;
+  return [...kept.slice(0, at), entry, ...kept.slice(at)];
 }
 
 /**
@@ -114,14 +123,24 @@ function open(list: SlotList, entry: SlotEntry, env: SlotEnv, policy: SlotPolicy
   return placed && placed.slice(Math.max(0, placed.length - policy.cap));
 }
 
+/** Puts `entry` in `slot`, as the newest or in place; unchanged if nothing takes it there. */
+function relocate(list: SlotList, entry: SlotEntry, slot: Slot, env: SlotEnv, inPlace = false): SlotList {
+  return admit(list, { ...entry, slot }, env, inPlace) ?? list;
+}
+
 export type SlotAction =
   | { type: 'open'; componentId: string; props?: Record<string, unknown> }
   /** Without an id, whatever is open. */
   | { type: 'close'; componentId?: string }
+  /** The user or the plugin moved `pluginId`'s sidebar: to `to`, which its picks now resolve to. */
+  | { type: 'move'; pluginId: string; to: Slot }
   /** The plugins' offers are known: whatever they do not offer closes. */
   | { type: 'offered'; isOffered: (componentId: string) => boolean }
   /** The sidebars a page load had open, oldest first. */
-  | { type: 'restore'; componentIds: string[] };
+  | { type: 'restore'; componentIds: string[] }
+  /** A flag changed: every sidebar goes where its picks now put it. */
+  | { type: 'env' }
+  | { type: 'override'; on: boolean };
 
 function apply(list: SlotList, action: SlotAction, env: SlotEnv, policy: SlotPolicy): SlotList {
   switch (action.type) {
@@ -131,6 +150,20 @@ function apply(list: SlotList, action: SlotAction, env: SlotEnv, policy: SlotPol
     }
     case 'close':
       return list.filter((entry) => action.componentId !== undefined && entry.componentId !== action.componentId);
+    case 'move':
+      return list
+        .filter((entry) => pluginOf(entry.componentId) === action.pluginId)
+        .reduce((acc, entry) => {
+          // While the override floats it, the sidebar stays put: a move only changes the picks, which the end of the
+          // override reads. A slot that is not available yet under these flags falls back to where the picks put it.
+          if (env.override && canFloatHere(action.pluginId, env)) {
+            return acc;
+          }
+          const slot = registry[action.to].available(action.pluginId, env)
+            ? action.to
+            : placementFor(action.pluginId, env);
+          return relocate(acc, entry, slot, env);
+        }, list);
     case 'offered':
       return list.filter((entry) => action.isOffered(entry.componentId));
     case 'restore':
@@ -138,6 +171,23 @@ function apply(list: SlotList, action: SlotAction, env: SlotEnv, policy: SlotPol
         const slot = placementFor(pluginOf(componentId), env);
         return open(acc, { componentId, slot }, env, policy) ?? acc;
       }, []);
+    case 'env':
+      return list.reduce<SlotList>((acc, entry) => {
+        const slot = placementFor(pluginOf(entry.componentId), env);
+        return open(acc, { ...entry, slot }, env, policy) ?? acc;
+      }, []);
+    case 'override': {
+      const next = { ...env, override: action.on };
+      // In place, so the override changes where a sidebar shows and nothing about which is newest.
+      return list.reduce((acc, entry) => {
+        const pluginId = pluginOf(entry.componentId);
+        if (!canFloatHere(pluginId, { ...next, override: true })) {
+          return acc;
+        }
+        const slot = action.on ? 'floating' : placementFor(pluginId, next);
+        return slot === entry.slot ? acc : relocate(acc, entry, slot, next, true);
+      }, list);
+    }
   }
 }
 
