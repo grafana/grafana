@@ -14,11 +14,11 @@ import {
 import { type ComposerResource, type ComposerTarget } from './types';
 
 /**
- * How Grafana asks Assistant to enter Composer (over the Assistant's own edit, from the notebook mode switch)
- * on a `resource`. Undefined while Assistant has registered no sidebar to show, or no listener of its enters
- * Composer on that document type; re-renders when that changes. The request opens the sidebar if needed and
- * hands Assistant the target; core never enters Composer itself. With `assistantEdit`, the request is for the
- * Assistant's own edit, which Grafana opened in Editing.
+ * How Grafana asks Assistant to enter Composer on a `resource`.
+ * Used for Assistant's own edit, and for the notebook mode switch.
+ * Undefined until Assistant has a sidebar to show and a listener for that document. Updates when that changes.
+ * The request opens the sidebar if needed and passes the target. Grafana does not enter Composer itself.
+ * With `assistantEdit`, the request is for the edit Grafana just opened in Editing.
  */
 export function useAssistantComposerEntry(
   resource: ComposerResource

@@ -296,8 +296,9 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
   private _sidebarActivation?: CancelActivationHandler;
   private _assistantWrites = 0;
   /**
-   * The open Composer session and the mode Composer was last entered from. A session whose tool is optional
-   * (`session.optionalTool`) is kept across modes; any other is set only while mode is `composer`.
+   * The open Composer session, and the mode Composer was last entered from.
+   * A session with an optional tool stays open in any mode.
+   * Any other session exists only while the mode is Composer.
    */
   private _composer?: { session: ComposerSession; modeBefore: DashboardMode };
   private _modePickerShown = false;
@@ -666,9 +667,9 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
         this.applyDashboardMode();
       }
     });
-    // Composer owns the keyboard while active: no dashboard shortcut can edit around it. Leaving the
-    // mode by any path (exit, discard, a manual-edit entry point) closes the session, except one whose tool
-    // is optional, which clears its tool and stays open.
+    // While Composer is the dashboard mode, dashboard shortcuts are off.
+    // Leaving that mode closes the session.
+    // A session with an optional tool stays open and only clears its tool.
     const composerSubscription = this.subscribeToState((state, previousState) => {
       // Panel view hides Composer's tools bar, so a tool selected on the dashboard can't stay on there.
       if (
@@ -1080,11 +1081,10 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
   }
 
   /**
-   * Enters Composer for `session`, over the mode it is entered from; every manual edit surface is hidden.
-   * From Editing it writes inside the edit session, as unsaved changes with native undo. From Viewing it
-   * starts no edit session until the user (`setComposerEditing`) or an Assistant edit switches it to Editing.
-   * With `optionalTool` the session starts with no tool and the dashboard stays as it is until a tool is
-   * selected (`setComposerTool`).
+   * Enters Composer for `session`, on top of the current mode. Manual editing is hidden.
+   * From Editing, writes stay in the edit session, with the usual undo.
+   * From Viewing, editing starts only when the user or an Assistant edit switches to Editing.
+   * With `optionalTool`, the session starts with no tool and the dashboard stays as it is until `setComposerTool`.
    */
   public enterComposerMode(session: ComposerSession, { optionalTool = false } = {}): boolean {
     if (this._composer || !dashboardComposerEnabled()) {
@@ -1115,9 +1115,10 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
   }
 
   /**
-   * The tool of a session whose tool is optional is about to change: clearing it (null) leaves Composer for the
-   * mode it is over, and selecting one enters Composer over the mode the dashboard is in. False when Composer
-   * cannot be entered now (a panel editor or settings is open), so the tool stays.
+   * The optional tool is about to change.
+   * Null leaves Composer and returns to the mode underneath.
+   * A tool enters Composer on top of the current mode.
+   * Returns false when Composer cannot be entered, such as while the panel editor or settings are open. The tool stays.
    */
   public setComposerTool(tool: ComposerTool | null): boolean {
     const composer = this._composer;
@@ -1148,8 +1149,9 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
   }
 
   /**
-   * Leaves Composer for the mode it is over: Editing, or what it was entered from. Never saves or discards. A
-   * session whose tool is optional stays open, so `reason` is noted only for any other.
+   * Leaves Composer for Editing, or for the mode it was entered from.
+   * Does not save or discard.
+   * A session with an optional tool stays open. `reason` is recorded only for other sessions.
    */
   public exitComposerMode(reason?: ComposerExitReason) {
     if (!isComposerMode(this.state)) {
@@ -1172,9 +1174,8 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
   }
 
   /**
-   * Whether the open Composer session may write: only over Editing. A session with no tool selected, out of
-   * Composer, writes in Editing as well, except while a manual edit surface that replaces the dashboard (panel
-   * editor, settings) is open.
+   * Whether the open session may write. That requires Editing.
+   * A session with no tool selected can also write in Editing, unless the panel editor, settings, or a plan is open.
    */
   public canComposerWrite(): boolean {
     if (isComposerMode(this.state)) {
