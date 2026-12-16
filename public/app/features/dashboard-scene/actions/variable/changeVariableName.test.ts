@@ -152,6 +152,26 @@ describe('changeVariableName', () => {
     expectVariables(dashboardSet, [shared]);
   });
 
+  it('hides the dashboard global variable again after an opt-in change recreates it', async () => {
+    fetchPredefinedVariablesMock.mockResolvedValue([globalVariable('env'), globalVariable('region')]);
+    const { rowLocal, dashboardSet, dashboard } = buildRowScene('env');
+    await dashboard.setUseCrossDashboardVariables({ global: ['env'], folder: 'none' });
+    dropShadowedPredefinedVariables(rowLocal, 'env');
+
+    changeVariableName({ source: rowLocal, oldValue: 'env', newValue: 'other' });
+    await dashboard.setUseCrossDashboardVariables({ global: ['env', 'region'], folder: 'none' });
+    dashboard.state.sidebar.undoAction();
+
+    expect(rowLocal.state.name).toBe('env');
+    expect(variableNames(dashboardSet)).toEqual([['region', 'global']]);
+
+    dashboard.state.sidebar.redoAction();
+    expect(variableNames(dashboardSet)).toEqual([
+      ['env', 'global'],
+      ['region', 'global'],
+    ]);
+  });
+
   it('keeps a dashboard global variable the row variable never hid when the rename is undone', () => {
     const { rowLocal, dashboardSet, dashboard } = buildRowScene('env');
     const [shared] = dashboardSet.state.variables;
