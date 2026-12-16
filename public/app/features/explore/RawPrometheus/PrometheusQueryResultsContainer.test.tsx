@@ -1,15 +1,15 @@
 import { OpenFeatureProvider } from '@openfeature/react-sdk';
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 
 import { FieldType, InternalTimeZones, toDataFrame, LoadingState } from '@grafana/data';
-import { FlagKeys } from '@grafana/runtime/internal';
-import { getTestFeatureFlagClient, setTestFlags } from '@grafana/test-utils/unstable';
+import { mockBoundingClientRect } from '@grafana/test-utils';
+import { getTestFeatureFlagClient } from '@grafana/test-utils/unstable';
 import { getTemplateSrv } from 'app/features/templating/template_srv';
 
 import { PrometheusQueryResultsContainer } from './PrometheusQueryResultsContainer';
 
 function getTable(): HTMLElement {
-  return screen.getAllByRole('table')[0];
+  return screen.getByRole('grid');
 }
 
 function getTableToggle(): HTMLElement {
@@ -71,32 +71,14 @@ const renderContainer = (propOverrides = {}) =>
 
 describe('PrometheusQueryResultsContainer', () => {
   beforeAll(() => {
+    mockBoundingClientRect({ width: 800, height: 600 });
     getTemplateSrv();
-  });
-
-  beforeEach(async () => {
-    // Keep the toggle at off so the legacy Table path (the one under test here) renders.
-    // See RawPrometheusContainerPure.test.tsx for the rawPrometheus.tableNg=true coverage.
-    // setTestFlags fires OpenFeature events that update React state; wrap in act() since a
-    // component from the previous test may still be mounted when this runs.
-    await act(async () => {
-      setTestFlags({ [FlagKeys.RawPrometheusTableNg]: false });
-    });
-  });
-
-  afterEach(async () => {
-    await act(async () => {
-      setTestFlags({});
-    });
   });
 
   it('should render table with data and toggle when showRawPrometheus is true', async () => {
     renderContainer({ showRawPrometheus: true });
 
-    // Wait for lazy-loaded component to render
-    await waitFor(() => {
-      expect(screen.queryAllByRole('table').length).toBe(1);
-    });
+    expect(await screen.findByRole('radio', { name: 'Raw' })).toBeChecked();
 
     // Toggle should be visible
     expect(screen.queryAllByRole('radio').length).toBeGreaterThan(0);
@@ -120,7 +102,7 @@ describe('PrometheusQueryResultsContainer', () => {
 
     // Wait for lazy-loaded component to render
     await waitFor(() => {
-      expect(screen.queryAllByRole('table').length).toBe(1);
+      expect(screen.queryAllByRole('grid').length).toBe(1);
     });
 
     // Toggle should NOT be visible
@@ -168,7 +150,7 @@ describe('PrometheusQueryResultsContainer', () => {
     );
 
     await waitFor(() => {
-      expect(screen.queryAllByRole('table').length).toBe(1);
+      expect(screen.queryAllByRole('grid').length).toBe(1);
     });
   });
 

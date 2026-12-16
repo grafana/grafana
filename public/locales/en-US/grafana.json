@@ -5174,6 +5174,24 @@
       }
     }
   },
+  "browse-resources": {
+    "feedback": {
+      "find": "Couldn’t find something",
+      "layout": "Prefer classic",
+      "missing": "Missing feature",
+      "other": "Other",
+      "question": "Why did you switch back?",
+      "skip": "Skip",
+      "slow": "Too slow",
+      "thanks": "Thanks for helping improve Resources!"
+    },
+    "redirect": {
+      "dashboards": "Dashboards now open in Resources.",
+      "feedback": "Give feedback",
+      "notebooks": "Notebooks now open in Resources.",
+      "switch-to-classic-view": "Switch to classic view"
+    }
+  },
   "candlestick": {
     "additional-fields-options": {
       "label-ignore": "Ignore",
@@ -6358,6 +6376,8 @@
       "variable-adhoc-enable-group-by": "Change variable group by option",
       "variable-allow-custom-value": "Change variable allow custom values",
       "variable-constant-value": "Change variable value",
+      "variable-create-folder": "Create folder variable",
+      "variable-create-global": "Create global variable",
       "variable-custom-all-value": "Change variable custom all value",
       "variable-datasource": "Change variable data source",
       "variable-datasource-name-filter": "Change variable name filter",
@@ -7127,6 +7147,27 @@
         },
         "remove": "Remove",
         "required-by": "Required by {{names}}",
+        "scope": {
+          "changed-while-creating": "Created {{name}}, but the variable changed while it was being created, so this dashboard was not opted in to it.",
+          "create-description": "Creates the variable now. Save the dashboard to keep it opted in here.",
+          "create-folder": "Create folder variable",
+          "create-global": "Create global variable",
+          "creating": "Creating...",
+          "dashboard": "Dashboard",
+          "dashboard-description": "Only this dashboard uses it",
+          "folder": "Folder",
+          "folder-description": "Dashboards in {{folder}} can use it",
+          "folder-note": "Saved to {{folder}}.",
+          "global": "Global",
+          "global-description": "Any dashboard can use it",
+          "global-note": "Saved for the whole organization.",
+          "keep-on-dashboard": "Keep on this dashboard",
+          "label": "Scope",
+          "name-taken-folder": "{{folder}} already has a variable named {{name}}",
+          "name-taken-global": "A global variable named {{name}} already exists",
+          "name-taken-in-dashboard-folder": "This folder already has a variable named {{name}}, which this dashboard would use instead of a global one",
+          "not-added": "Created {{name}}, but it could not be added to this dashboard. The dashboard keeps its own copy."
+        },
         "selection-options": {
           "allow-custom-values": "Allow custom values",
           "allow-custom-values-description": "Enables users to enter values",
@@ -15032,9 +15073,38 @@
       "text-disabled": "Disabled"
     },
     "plugin-docs": {
+      "breadcrumb-label": "Documentation breadcrumb",
+      "callout": {
+        "caution": "Caution",
+        "important": "Important",
+        "note": "Note",
+        "tip": "Tip",
+        "warning": "Warning"
+      },
+      "copy-code": "Copy code",
+      "empty": {
+        "title": "No documentation is available for this version"
+      },
+      "error": {
+        "title": "Failed to load the documentation"
+      },
+      "grafana-com-link": "View the documentation on grafana.com",
+      "loading": "Loading documentation...",
+      "nav-heading": "Documentation",
+      "nav-version": "Version {{version}}",
       "newer-only": {
         "link": "View the documentation on grafana.com",
         "title": "Documentation is available for a newer version of this plugin"
+      },
+      "not-found": {
+        "link": "Go to the documentation home",
+        "title": "Page not found"
+      },
+      "unsupported": {
+        "title": "This documentation needs a newer version of Grafana to be shown here"
+      },
+      "video": {
+        "play": "Play video: {{title}}"
       }
     },
     "plugin-enterprise-badge": {
@@ -17523,6 +17593,25 @@
       "label-none": "None",
       "label-value": "Value"
     },
+    "comparison": {
+      "basis": "over {{duration}}",
+      "down": "Down",
+      "start": "Starting value: {{value}}",
+      "tooltip-down": "Down",
+      "tooltip-flat": "No change",
+      "tooltip-up": "Up",
+      "up": "Up"
+    },
+    "comparison-options": {
+      "label-full": "Full",
+      "label-off": "Off",
+      "label-short": "Short"
+    },
+    "comparison-value-options": {
+      "label-absolute": "Absolute",
+      "label-both": "Both",
+      "label-percent": "Percent"
+    },
     "description-graph-mode": "Stat panel graph / sparkline mode",
     "description-text-mode": "Control if name and value is displayed or just name",
     "graph-mode": {
@@ -17538,6 +17627,8 @@
     "name-color-modcolor-mode-options": {
       "label": "Color mode"
     },
+    "name-comparison": "Comparison",
+    "name-comparison-value": "Comparison value",
     "name-graph-mode": "Graph mode",
     "name-layout": "Layout",
     "name-show-percent-change": "Show percent change",
@@ -18015,11 +18106,15 @@
     "editor": {
       "aria-label-content": "Text content",
       "aria-label-mode": "Text mode: {{mode}}",
+      "css-file": "CSS",
+      "css-size-warning": "Only the first 100,000 characters of CSS are applied. This limit also applies after variable expansion.",
+      "edit-file": "Edit file",
       "feedback": "Give feedback",
       "footer-line-numbers": "Line numbers",
       "format-bold": "B",
       "format-heading": "H",
       "format-italic": "I",
+      "formatting-actions": "Formatting actions",
       "language-plaintext": "Plain text",
       "mode-code": "Code",
       "mode-html": "HTML",

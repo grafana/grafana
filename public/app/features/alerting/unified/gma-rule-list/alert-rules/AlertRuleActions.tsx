@@ -24,6 +24,7 @@ import { isK8sEntityProvisioned } from 'app/features/alerting/unified/utils/k8s/
 import { type GrafanaRuleIdentifier } from 'app/types/unified-alerting';
 
 import { grafanaRulesNav } from '../../utils/navigation';
+import { RulePluginLinkMenuItems } from '../rule-row/RulePluginLinkMenuItems';
 
 import { useAlertRuleAbilities } from './useAlertRuleAbilities';
 
@@ -151,6 +152,7 @@ export function AlertRuleActions({ rule }: AlertRuleActionsProps) {
           />
         </>
       )}
+      <RulePluginLinkMenuItems rule={rule} />
     </Menu>
   );
 
