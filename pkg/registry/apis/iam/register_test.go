@@ -14,11 +14,13 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/grpc"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/runtime/serializer"
+	"k8s.io/apimachinery/pkg/selection"
 	"k8s.io/apiserver/pkg/authorization/authorizer"
 	k8srequest "k8s.io/apiserver/pkg/endpoints/request"
 	"k8s.io/apiserver/pkg/registry/rest"
@@ -32,6 +34,7 @@ import (
 	iamv0 "github.com/grafana/grafana/apps/iam/pkg/apis/iam/v0alpha1"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	legacyiamv0 "github.com/grafana/grafana/pkg/apis/iam/v0alpha1"
+	"github.com/grafana/grafana/pkg/apiserver/appsdk"
 	grafanaregistry "github.com/grafana/grafana/pkg/apiserver/registry/generic"
 	grafanarest "github.com/grafana/grafana/pkg/apiserver/rest"
 	"github.com/grafana/grafana/pkg/configprovider"
@@ -44,6 +47,8 @@ import (
 	"github.com/grafana/grafana/pkg/registry/apis/iam/sso"
 	"github.com/grafana/grafana/pkg/registry/apis/iam/user"
 	"github.com/grafana/grafana/pkg/registry/apis/iam/userpermissions"
+	"github.com/grafana/grafana/pkg/services/accesscontrol/actest"
+	"github.com/grafana/grafana/pkg/services/apiserver"
 	"github.com/grafana/grafana/pkg/services/apiserver/appinstaller"
 	"github.com/grafana/grafana/pkg/services/apiserver/auth/authorizer/storewrapper"
 	"github.com/grafana/grafana/pkg/services/apiserver/builder"
@@ -51,6 +56,8 @@ import (
 	"github.com/grafana/grafana/pkg/services/apiserver/versionpolicy"
 	"github.com/grafana/grafana/pkg/services/dashboards/dashboardpreferences"
 	"github.com/grafana/grafana/pkg/services/dashboards/dashboardpreferences/dashboardpreferencestest"
+	"github.com/grafana/grafana/pkg/services/org"
+	"github.com/grafana/grafana/pkg/services/org/orgtest"
 	settingsvc "github.com/grafana/grafana/pkg/services/setting"
 	"github.com/grafana/grafana/pkg/setting"
 	"github.com/grafana/grafana/pkg/storage/legacysql"
@@ -101,6 +108,62 @@ func TestGetAPIRoutes_UserPermissionsGate(t *testing.T) {
 				require.NotEqual(t, "whoami/permissions", route.Path)
 			}
 			require.Equal(t, tt.want, foundLegacy)
+		})
+	}
+}
+
+type noopAPIRegistrar struct{}
+
+func (noopAPIRegistrar) RegisterAPI(builder.APIGroupBuilder)      {}
+func (noopAPIRegistrar) RegisterAppInstaller(appsdk.AppInstaller) {}
+
+func TestRegisterAPIService_UserSearchUsesTenantHiddenUsers(t *testing.T) {
+	cfg := &setting.Cfg{HiddenUsers: map[string]struct{}{"startup-hidden": {}}}
+	hidden := map[string]struct{}{"tenant-hidden": {}}
+	cfgProvider, err := configprovider.ProvideService(&setting.Cfg{HiddenUsers: hidden})
+	require.NoError(t, err)
+
+	for _, tc := range []struct {
+		name    string
+		unified bool
+	}{
+		{name: "legacy"},
+		{name: "unified", unified: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			mode := dualwrite.NewMockService(t)
+			mode.EXPECT().ReadFromUnified(mock.Anything, iamv0.UserResourceInfo.GroupResource()).Return(tc.unified, nil).Once()
+			index := resource.NewMockResourceClient(t)
+			orgService := orgtest.NewMockService(t)
+			if tc.unified {
+				index.EXPECT().Search(mock.Anything, mock.Anything).Run(func(_ context.Context, req *resourcepb.ResourceSearchRequest, _ ...grpc.CallOption) {
+					filters := req.GetOptions().GetFields()
+					require.Len(t, filters, 1)
+					require.Equal(t, "login", filters[0].GetKey())
+					require.Equal(t, string(selection.NotIn), filters[0].GetOperator())
+					require.Equal(t, []string{"tenant-hidden"}, filters[0].GetValues())
+				}).Return(&resourcepb.ResourceSearchResponse{ResultFormat: resourcepb.ResourceSearchRequest_FIELD_VALUES}, nil).Once()
+			} else {
+				orgService.On("SearchOrgUsers", mock.Anything, mock.Anything).Run(func(args mock.Arguments) {
+					q := args.Get(1).(*org.SearchOrgUsersQuery)
+					require.True(t, q.ExcludeHiddenUsers)
+					require.Equal(t, hidden, q.HiddenUsers)
+				}).Return(&org.SearchOrgUsersQueryResult{}, nil).Once()
+			}
+
+			b, err := RegisterAPIService(cfg, Features{UsersAPI: true}, cfgProvider, noopAPIRegistrar{},
+				nil, nil, actest.FakeAccessControl{}, nil, nil, nil, prometheus.NewRegistry(),
+				ProvideNoopRoleApiInstaller(), ProvideNoopGlobalRoleApiInstaller(), ProvideNoopTeamLBACApiInstaller(),
+				tracing.NewNoopTracerService(), ProvideNoopRoleBindingApiInstaller(), nil, nil, nil,
+				mode, index, orgService, nil, nil, apiserver.WithoutRestConfig, resourcepermission.NewMappersRegistry(),
+				nil, nil, nil, nil,
+			)
+			require.NoError(t, err)
+
+			ctx := identity.WithRequester(t.Context(), &identity.StaticRequester{Type: authlib.TypeUser, UserUID: "viewer", OrgID: 1, Namespace: "default"})
+			rr := httptest.NewRecorder()
+			b.userSearchHandler.DoSearch(rr, httptest.NewRequestWithContext(ctx, http.MethodGet, "/searchUsers?query=tenant", nil))
+			require.Equal(t, http.StatusOK, rr.Code, rr.Body.String())
 		})
 	}
 }

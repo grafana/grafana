@@ -192,9 +192,6 @@ func RegisterAPIService(
 		logger:                            log.New("iam.apis"),
 		dual:                              dual,
 		unified:                           unified,
-		userSearchClient: dualwrite.NewSelector[user.SearchBackend](dual, iamv0.UserResourceInfo.GroupResource(),
-			legacyUserSearch{lookup: standaloneUserSearch{store}, search: user.NewUserLegacySearchClient(orgService, tracing, cfg, nil)},
-			user.NewUnifiedSearchClient(unified, cfg, nil)),
 		teamSearchClient: dualwrite.NewSelector[team.SearchBackend](dual, iamv0.TeamResourceInfo.GroupResource(),
 			team.NewLegacyTeamSearchClient(legacyTeamSearchService(teamService), tracing), team.NewUnifiedSearchClient(unified)),
 		resourcePermissionsSearchHandler: newResourcePermissionsSearchHandler(resourcePermsSearchBackend, resourcePermsSearchAuthorizer),
@@ -212,6 +209,9 @@ func RegisterAPIService(
 		features:        features,
 		userPreferences: dashboardpreferences.ProvideUserCleaner(restConfig),
 	}
+	builder.userSearchClient = dualwrite.NewSelector[user.SearchBackend](dual, iamv0.UserResourceInfo.GroupResource(),
+		legacyUserSearch{lookup: standaloneUserSearch{store}, search: user.NewUserLegacySearchClient(orgService, tracing, cfg, builder.hiddenUsers)},
+		user.NewUnifiedSearchClient(unified, cfg, builder.hiddenUsers))
 	builder.userSearchHandler = user.NewSearchHandler(tracing, builder.userSearchClient, accessClient, user.NewLoginStoreAuthLabels(authInfoStore))
 	builder.teamSearchHandler = team.NewSearchHandler(tracing, builder.teamSearchClient, accessClient)
 
