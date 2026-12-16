@@ -359,13 +359,18 @@ export interface ComposerSessionAPI<Spec = ComposerDashboardSpec> {
    */
   onAnnotationHover(listener: (id: string | null) => void): () => void;
   /**
-   * A stable, zero-size container for the plugin to portal its editor or a read-only preview into. Works
+   * A stable, one-pixel container for the plugin to portal its editor or a read-only preview into. Works
    * for active and staged items alike. It sits at the pin's visual centre (half a pin right of and above
-   * the tail on the item's point, clamped to the viewport), so a popover placed beside it sits beside the
-   * pin, and it follows scroll, resize and layout like the pin. An active item's anchor (the open editor)
-   * stays at the nearest visible edge while its element is scrolled away or under the sticky controls; a
-   * staged item's is hidden (`display: none`) then. Core does no collision handling and never reads, styles
-   * or clears its content. Null when the item is not set or does not resolve.
+   * the tail on the item's point), clamped to the viewport and to at least one spacing step below the sticky
+   * controls, so a popover placed beside it sits beside the pin, and it follows scroll, resize and layout
+   * like the pin. That includes a variable's or a layer's pin, whose editor opens below the controls, not
+   * beside it. The container sits in a host that clips what lies above the controls, so an editor never
+   * covers them, and Floating UI treats the host as the boundary a popover flips within. An active item's
+   * anchor (the open editor) stays at the nearest visible edge while its element is scrolled away or under
+   * the sticky controls; a staged item's is hidden (`display: none`) then. The container takes no pointer
+   * events, since it sits over the pin: content that should take them sets `pointer-events: auto`. Core does
+   * no collision handling of its own and never reads, styles or clears the content. Null when the item is
+   * not set or does not resolve.
    */
   getAnnotationAnchor(id: string): HTMLElement | null;
   /**

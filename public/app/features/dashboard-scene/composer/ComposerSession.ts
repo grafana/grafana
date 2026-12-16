@@ -10,7 +10,7 @@ import type { DashboardScene } from '../scene/DashboardScene';
 import { type ComposerDocument } from './ComposerDocument';
 import { DashboardComposerDocument } from './DashboardComposerDocument';
 import { canEnterComposer } from './composerAccess';
-import { type Box, clamp01 } from './composerGeometry';
+import { type Box, clamp01, overlapsDashboardActions, visibleControls } from './composerGeometry';
 import { CAPTURE_TIMEOUT_MS, failed, renderRegionImage } from './regionCapture';
 import {
   type ApplyOutcome,
@@ -46,9 +46,6 @@ const MAX_TEXT_CLONES = 50;
 /** Left out of region captures: Composer's own layer and the extension sidebar. */
 const CAPTURE_EXCLUDE_SELECTOR = '[data-composer-capture-exclude], [data-extension-sidebar]';
 
-/** The dashboard's own buttons (time picker, refresh, share, mode): a region over them is not captured. */
-const DASHBOARD_ACTIONS_SELECTOR = '[data-dashboard-actions]';
-
 /** The dashboard body's scroll container in the sidebar layout, a sibling of the overlay. */
 const BODY_SCROLLER_SELECTOR = `[data-testid="${selectors.components.DashboardSidebarSplitter.bodyContainer}"]`;
 
@@ -67,7 +64,10 @@ interface StoredRegion {
    * stays on the controls.
    */
   fixed: boolean;
-  /** Drawn starting on the controls: seen through the whole overlay, since its top is above the scroller's. */
+  /**
+   * Drawn starting on the controls: seen through the whole overlay and not clipped under the controls, since it
+   * covers them itself.
+   */
   onControls: boolean;
 }
 
@@ -335,7 +335,7 @@ export class ComposerSession<Spec = ComposerDashboardSpec> implements ComposerSe
     if (!rect || !isFullyVisible(rect, getVisibleBounds(getRegionView(overlay, region)))) {
       return failed('not_visible');
     }
-    if (overlapsAny(rect, container.querySelectorAll(DASHBOARD_ACTIONS_SELECTOR))) {
+    if (overlapsDashboardActions(rect, container)) {
       return failed('controls');
     }
 
@@ -472,8 +472,9 @@ export class ComposerSession<Spec = ComposerDashboardSpec> implements ComposerSe
     if (!anchor) {
       anchor = document.createElement('div');
       anchor.dataset.composerAnnotationAnchor = id;
-      // Zero-sized so the plugin's content lays itself out from this point; the overlay sets left/top.
-      Object.assign(anchor.style, { position: 'absolute', width: '0', height: '0', pointerEvents: 'auto' });
+      // Floating UI only observes movement of non-empty anchors. The body scrolls beside the overlay.
+      // The pixel sits over the pin's centre, so it lets the pointer through; the content takes it back itself.
+      Object.assign(anchor.style, { position: 'absolute', width: '1px', height: '1px', pointerEvents: 'none' });
       this.anchors.set(id, anchor);
       this.anchorHost?.appendChild(anchor);
       this.requestMeasure?.();
@@ -649,13 +650,16 @@ export class ComposerSession<Spec = ComposerDashboardSpec> implements ComposerSe
     const { tabKeys, tabPath, timeRange } = this.document.regionContext();
     const regionId = `region-${generateUUID()}`;
     const scrollerTop = getVisibleBounds(getRegionScroller(root)).top;
+    // The controls sit above the scroller in the sidebar layout, but inside it, sticky, where the page itself
+    // scrolls: there the scroller's top is the viewport's, above the controls.
+    const controlsBottom = Math.max(scrollerTop, visibleControls(root.parentElement)?.bottom ?? -Infinity);
     const fixed = rect.top + rect.height <= scrollerTop;
     const origin = getContentOrigin(getRegionFrame(root, { fixed }));
     this.regions.set(regionId, {
       box: { left: rect.left - origin.left, top: rect.top - origin.top, width: rect.width, height: rect.height },
       tabKeys,
       fixed,
-      onControls: rect.top < scrollerTop,
+      onControls: rect.top < controlsBottom,
     });
 
     // Normalised to the visible part of the dashboard.
@@ -678,6 +682,14 @@ export class ComposerSession<Spec = ComposerDashboardSpec> implements ComposerSe
       intersects: this.document.findIntersectingElements(rect, root.parentElement),
       timeRange,
     };
+  }
+
+  /** @internal Variables, layers and regions drawn from the controls can cover the controls themselves. */
+  public scrollsUnderControls(ref: ElementRef): boolean {
+    if (ref.kind === 'region') {
+      return !this.regions.get(ref.regionId)?.onControls;
+    }
+    return ref.kind !== 'variable' && ref.kind !== 'annotation';
   }
 
   /** @internal Where an annotation's element sits relative to the overlay: see `findAnnotationRoot`. */
@@ -891,23 +903,6 @@ export class ComposerSession<Spec = ComposerDashboardSpec> implements ComposerSe
 function textSignature(ref: ElementRef, point: ElementPoint, rects: ElementRect[]): string {
   const fields = Object.entries(ref).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
   return JSON.stringify([fields, point.x, point.y, rects.map(({ x, y, width, height }) => [x, y, width, height])]);
-}
-
-function overlapsAny(rect: Box, elements: Iterable<Element>): boolean {
-  for (const element of elements) {
-    const bounds = element.getBoundingClientRect();
-    if (
-      bounds.width > 0 &&
-      bounds.height > 0 &&
-      rect.left < bounds.right &&
-      rect.left + rect.width > bounds.left &&
-      rect.top < bounds.bottom &&
-      rect.top + rect.height > bounds.top
-    ) {
-      return true;
-    }
-  }
-  return false;
 }
 
 function isFullyVisible(rect: Box, visible: { top: number; bottom: number }): boolean {

@@ -814,7 +814,7 @@ func (service *AlertRuleService) noopUpdateChangesManager(ctx context.Context, r
 	}
 	// The legacy API can only send the coarse classic manager, so a Terraform or kubectl rule arrives as
 	// classic-api-provisioning. That is the same manager seen through the legacy API, not a change.
-	// A release never matches: managers such as plugin or file-provisioning also map to provenance none.
+	// A release never matches: managers such as plugin also map to provenance none, and file-provisioning maps to file.
 	if manager.Kind != utils.ManagerKindUnknown && models.ProvenanceMatchesManager(models.ManagerPropertiesToProvenance(manager), storedManager) {
 		return false, nil
 	}

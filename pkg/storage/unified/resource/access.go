@@ -86,8 +86,8 @@ var ErrServiceCannotDelegate = errors.New("this service's token has no delegated
 // ErrServicePermissionMissing distinguishes a service denial from a user denial.
 var ErrServicePermissionMissing = errors.New("this service's token has no permission for the resource")
 
-func checkServiceTokenPermissions(id claims.AuthInfo, group, resource, verb string) error {
-	res := authz.CheckServicePermissions(id, group, resource, verb)
+func checkServiceTokenPermissions(id claims.AuthInfo, group, resource, subresource, verb string) error {
+	res := authz.CheckServicePermissions(id, group, resource, subresource, verb)
 	if res.Allowed {
 		return nil
 	}
@@ -98,17 +98,20 @@ func checkServiceTokenPermissions(id claims.AuthInfo, group, resource, verb stri
 		return nil
 	}
 
-	return missingServicePermissionError(res.ServiceCall, group, resource, verb)
+	return missingServicePermissionError(res.ServiceCall, group, resource, subresource, verb)
 }
 
 func isTokenlessCaller(id claims.AuthInfo) bool {
 	return id.GetAccessToken() == "" && len(id.GetTokenPermissions()) == 0 && len(id.GetTokenDelegatedPermissions()) == 0
 }
 
-func missingServicePermissionError(serviceCall bool, group, resource, verb string) error {
+func missingServicePermissionError(serviceCall bool, group, resource, subresource, verb string) error {
 	missing := ErrServiceCannotDelegate
 	if serviceCall {
 		missing = ErrServicePermissionMissing
+	}
+	if subresource != "" {
+		resource += "/" + subresource
 	}
 	return fmt.Errorf("%w: %s/%s:%s", missing, group, resource, verb)
 }
@@ -121,8 +124,8 @@ func recordServicePermissionFailure(counter *prometheus.CounterVec, group, resou
 	counter.WithLabelValues(group, resource, verb, mode, strconv.FormatBool(exempt)).Inc()
 }
 
-func (c authzLimitedClient) checkServicePermission(ctx context.Context, id claims.AuthInfo, group, resource, verb string) error {
-	err := checkServiceTokenPermissions(id, group, resource, verb)
+func (c authzLimitedClient) checkServicePermission(ctx context.Context, id claims.AuthInfo, group, resource, subresource, verb string) error {
+	err := checkServiceTokenPermissions(id, group, resource, subresource, verb)
 	if err == nil {
 		return nil
 	}
@@ -139,9 +142,10 @@ func (c authzLimitedClient) checkServicePermission(ctx context.Context, id claim
 		"error", err,
 		"group", group,
 		"resource", resource,
+		"subresource", subresource,
 		"verb", verb,
 		"subject", id.GetSubject(),
-		"required_permission", fmt.Sprintf("%s/%s:%s", group, resource, verb),
+		"required_permission", fmt.Sprintf("%s/%s:%s", group, strings.TrimSuffix(resource+"/"+subresource, "/"), verb),
 	)
 	return err
 }
@@ -190,7 +194,7 @@ func (s *searchServer) checkSearchServicePermissions(ctx context.Context, req *r
 		if !req.IsDeleted && req.Permission == int64(dashboardaccess.PERMISSION_CREATE) && group == "folder.grafana.app" && name == "folders" {
 			group, name, resourceVerb = "dashboard.grafana.app", "dashboards", utils.VerbCreate
 		}
-		if err := s.checkSearchServicePermission(ctx, id, group, name, resourceVerb); err != nil {
+		if err := s.checkSearchServicePermission(ctx, id, group, name, "", resourceVerb); err != nil {
 			if !global {
 				return nil, nil, err
 			}
@@ -207,7 +211,7 @@ func (s *searchServer) checkSearchServicePermissions(ctx context.Context, req *r
 		return nil, skipped, errors.New("the global search covers no type whose results this server checks against the user")
 	}
 	for _, resource := range req.Federated {
-		if err := s.checkSearchServicePermission(ctx, id, resource.Group, resource.Resource, utils.VerbGet); err != nil {
+		if err := s.checkSearchServicePermission(ctx, id, resource.Group, resource.Resource, "", utils.VerbGet); err != nil {
 			return nil, skipped, err
 		}
 	}
@@ -232,8 +236,8 @@ func (s *searchServer) logUncheckedGlobalType(ctx context.Context, groupResource
 		"group_resource", groupResource)
 }
 
-func (s *searchServer) checkSearchServicePermission(ctx context.Context, id claims.AuthInfo, group, resource, verb string) error {
-	err := checkServiceTokenPermissions(id, group, resource, verb)
+func (s *searchServer) checkSearchServicePermission(ctx context.Context, id claims.AuthInfo, group, resource, subresource, verb string) error {
+	err := checkServiceTokenPermissions(id, group, resource, subresource, verb)
 	if err == nil {
 		return nil
 	}
@@ -241,21 +245,21 @@ func (s *searchServer) checkSearchServicePermission(ctx context.Context, id clai
 	if access, ok := s.access.(interface{ IsCompatibleWithRBAC(string, string) bool }); ok {
 		exempt = !access.IsCompatibleWithRBAC(group, resource)
 	}
-	s.recordSearchServicePermissionFailure(ctx, id, group, resource, verb, err, exempt)
+	s.recordSearchServicePermissionFailure(ctx, id, group, resource, subresource, verb, err, exempt)
 	if exempt {
 		return nil
 	}
 	return err
 }
 
-func (s *searchServer) recordSearchServicePermissionFailure(ctx context.Context, id claims.AuthInfo, group, resource, verb string, err error, exempt bool) {
+func (s *searchServer) recordSearchServicePermissionFailure(ctx context.Context, id claims.AuthInfo, group, resource, subresource, verb string, err error, exempt bool) {
 	recordServicePermissionFailure(s.indexMetrics.SearchServicePermissionFailures, group, resource, verb, !errors.Is(err, ErrServiceCannotDelegate), exempt)
 	if exempt {
 		return
 	}
 	s.log.FromContext(ctx).Warn("Search service permission check failed", "error", err,
-		"group", group, "resource", resource, "verb", verb, "subject", id.GetSubject(),
-		"required_permission", fmt.Sprintf("%s/%s:%s", group, resource, verb))
+		"group", group, "resource", resource, "subresource", subresource, "verb", verb, "subject", id.GetSubject(),
+		"required_permission", fmt.Sprintf("%s/%s:%s", group, strings.TrimSuffix(resource+"/"+subresource, "/"), verb))
 }
 
 // batchSizeBucket keeps the batch size out of the label value, which would
@@ -386,7 +390,7 @@ func (c authzLimitedClient) Check(ctx context.Context, id claims.AuthInfo, req c
 		return claims.CheckResponse{Allowed: false}, claims.ErrNamespaceMismatch
 	}
 
-	if err := c.checkServicePermission(ctx, id, req.Group, req.Resource, req.Verb); err != nil {
+	if err := c.checkServicePermission(ctx, id, req.Group, req.Resource, req.Subresource, req.Verb); err != nil {
 		span.SetStatus(codes.Error, err.Error())
 		span.RecordError(err)
 		return claims.CheckResponse{Allowed: false}, err
@@ -427,7 +431,7 @@ func (c authzLimitedClient) Compile(ctx context.Context, id claims.AuthInfo, req
 		return nil, claims.NoopZookie{}, claims.ErrNamespaceMismatch
 	}
 
-	if err := c.checkServicePermission(ctx, id, req.Group, req.Resource, req.Verb); err != nil {
+	if err := c.checkServicePermission(ctx, id, req.Group, req.Resource, req.Subresource, req.Verb); err != nil {
 		span.SetStatus(codes.Error, err.Error())
 		span.RecordError(err)
 		return nil, claims.NoopZookie{}, err
@@ -486,14 +490,14 @@ func (c authzLimitedClient) BatchCheck(ctx context.Context, id claims.AuthInfo, 
 		return claims.BatchCheckResponse{}, claims.ErrNamespaceMismatch
 	}
 
-	// Once per group, resource and verb: a page of hits repeats the same combination.
-	seen := make(map[string]struct{}, len(req.Checks))
+	// Once per group, resource, subresource and verb: a page of hits repeats the same combination.
+	seen := make(map[[4]string]struct{}, len(req.Checks))
 	var itemsToCheck []claims.BatchCheckItem
 	for _, item := range req.Checks {
-		key := item.Group + "/" + item.Resource + ":" + item.Verb
+		key := [4]string{item.Group, item.Resource, item.Subresource, item.Verb}
 		if _, dup := seen[key]; !dup {
 			seen[key] = struct{}{}
-			if err := c.checkServicePermission(ctx, id, item.Group, item.Resource, item.Verb); err != nil {
+			if err := c.checkServicePermission(ctx, id, item.Group, item.Resource, item.Subresource, item.Verb); err != nil {
 				span.SetStatus(codes.Error, err.Error())
 				span.RecordError(err)
 				return claims.BatchCheckResponse{}, err
