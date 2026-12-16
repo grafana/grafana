@@ -53,9 +53,48 @@ var userAccessControlChecks = []accessControlCheck{
 	{action: "users.roles:read", group: iamv0.GROUP, resource: "rolebindings", verb: utils.VerbList},
 }
 
-// AuthLabelProvider resolves the most recently used auth module per user.
+// AuthLabelProvider returns the most recent auth module per user, keyed by hit name (user UID).
 type AuthLabelProvider interface {
+	GetAuthModules(ctx context.Context, namespace string, hits []iamv0.GetSearchUsersUserHit) (map[string]string, error)
+}
+
+type loginStoreAuthLabels struct {
+	store interface {
+		GetUsersRecentlyUsedLabel(ctx context.Context, query login.GetUserLabelsQuery) (map[int64]string, error)
+	}
+}
+
+// NewLoginStoreAuthLabels adapts a reader keyed by legacy user ID; hits without an internal ID are skipped.
+func NewLoginStoreAuthLabels(store interface {
 	GetUsersRecentlyUsedLabel(ctx context.Context, query login.GetUserLabelsQuery) (map[int64]string, error)
+}) AuthLabelProvider {
+	if store == nil {
+		return nil
+	}
+	return loginStoreAuthLabels{store: store}
+}
+
+func (p loginStoreAuthLabels) GetAuthModules(ctx context.Context, _ string, hits []iamv0.GetSearchUsersUserHit) (map[string]string, error) {
+	ids := make([]int64, 0, len(hits))
+	for _, hit := range hits {
+		if hit.InternalId > 0 {
+			ids = append(ids, hit.InternalId)
+		}
+	}
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	modules, err := p.store.GetUsersRecentlyUsedLabel(ctx, login.GetUserLabelsQuery{UserIDs: ids})
+	if err != nil {
+		return nil, err
+	}
+	result := make(map[string]string, len(modules))
+	for _, hit := range hits {
+		if module, ok := modules[hit.InternalId]; ok {
+			result[hit.Name] = module
+		}
+	}
+	return result, nil
 }
 
 type SearchHandler struct {
@@ -298,7 +337,7 @@ func (s *SearchHandler) DoSearch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	s.addAuthLabels(ctx, result.Hits)
+	s.addAuthLabels(ctx, query.Namespace, result.Hits)
 
 	if queryParams.Get("accesscontrol") == "true" && s.accessClient != nil {
 		if err := s.stampAccessControl(ctx, requester, result.Hits); err != nil {
@@ -399,29 +438,19 @@ func (s *SearchHandler) stampAccessControl(ctx context.Context, requester identi
 	return nil
 }
 
-func (s *SearchHandler) addAuthLabels(ctx context.Context, hits []iamv0.GetSearchUsersUserHit) {
+func (s *SearchHandler) addAuthLabels(ctx context.Context, namespace string, hits []iamv0.GetSearchUsersUserHit) {
 	if s.authLabel == nil || len(hits) == 0 {
 		return
 	}
 
-	ids := make([]int64, 0, len(hits))
-	for _, hit := range hits {
-		if hit.InternalId > 0 {
-			ids = append(ids, hit.InternalId)
-		}
-	}
-	if len(ids) == 0 {
-		return
-	}
-
-	modules, err := s.authLabel.GetUsersRecentlyUsedLabel(ctx, login.GetUserLabelsQuery{UserIDs: ids})
+	modules, err := s.authLabel.GetAuthModules(ctx, namespace, hits)
 	if err != nil {
 		s.log.Warn("failed to get user auth labels", "error", err)
 		return
 	}
 
 	for i := range hits {
-		if module, ok := modules[hits[i].InternalId]; ok {
+		if module, ok := modules[hits[i].Name]; ok {
 			hits[i].AuthLabels = []string{login.GetAuthProviderLabel(module)}
 		}
 	}
