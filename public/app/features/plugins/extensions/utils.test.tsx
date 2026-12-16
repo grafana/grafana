@@ -6,7 +6,7 @@ import { config, type AppPluginConfig } from '@grafana/runtime';
 import { clearAppPluginMetas, setAppPluginMetas } from '@grafana/runtime/internal';
 import { setTestFlags } from '@grafana/test-utils/unstable';
 import { appEvents } from 'app/core/app_events';
-import { ShowModalReactEvent } from 'app/types/events';
+import { CloseExtensionSidebarEvent, ShowModalReactEvent } from 'app/types/events';
 
 import { deepFreeze } from './deepFreeze';
 import { log } from './logs/log';
@@ -21,6 +21,7 @@ import {
   getAppPluginConfigs,
   getExtensionPointPluginMeta,
   getMutationObserverProxy,
+  addedLinkToExtensionLink,
   writableProxy,
   isMutationObserverProxy,
   isReadOnlyProxy,
@@ -1616,6 +1617,34 @@ describe('Plugin Extensions / Utils', () => {
         addedComponents: [{ title: 'Component 1', targets: [mockExtensionPointId] }],
         addedLinks: [{ title: 'Link 1', targets: [mockExtensionPointId] }],
       });
+    });
+  });
+
+  describe('closeSidebar helper', () => {
+    it('names the plugin whose link closed the sidebar', () => {
+      const published: unknown[] = [];
+      jest.spyOn(appEvents, 'publish').mockImplementation((event) => {
+        published.push(event);
+      });
+      const addedLink = {
+        pluginId: 'grafana-pathfinder-app',
+        extensionPointId: 'grafana/extension-sidebar/v0-alpha',
+        title: 'Close',
+        onClick: (_event: unknown, helpers: { closeSidebar: () => void }) => helpers.closeSidebar(),
+      };
+      const link = addedLinkToExtensionLink(
+        'grafana-pathfinder-app',
+        addedLink.extensionPointId,
+        addedLink,
+        undefined,
+        log,
+        {}
+      );
+
+      link.onClick?.();
+
+      expect(published).toEqual([expect.any(CloseExtensionSidebarEvent)]);
+      expect(published[0]).toMatchObject({ payload: { pluginId: 'grafana-pathfinder-app' } });
     });
   });
 });

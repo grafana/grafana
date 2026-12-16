@@ -225,3 +225,23 @@ export function reduce(
   const next = check(apply(list, action, env, policy), env, policy);
   return isSame(next, list) ? list : next;
 }
+
+/** The open sidebars by where they show. */
+export interface SlotView {
+  left?: SlotEntry;
+  right?: SlotEntry;
+  bottom?: SlotEntry;
+  floating: SlotEntry[];
+}
+
+export function selectByLocation(list: SlotList): SlotView {
+  const view: SlotView = { floating: [] };
+  for (const entry of list) {
+    if (entry.slot === 'floating') {
+      view.floating.push(entry);
+    } else {
+      view[entry.slot] = entry;
+    }
+  }
+  return view;
+}
