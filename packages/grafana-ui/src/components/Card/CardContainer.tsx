@@ -121,6 +121,9 @@ export const getCardContainerStyles = (
       borderRadius: theme.shape.radius.lg,
       marginBottom: theme.spacing(noMargin ? 0 : 1),
       pointerEvents: disabled ? 'none' : 'auto',
+      // The title and description span flexible grid tracks, so a card in a narrow row can shrink below
+      // its longest word. Break the word so the text stays inside the card.
+      overflowWrap: 'anywhere',
       [theme.transitions.handleMotion('no-preference', 'reduce')]: {
         transition: theme.transitions.create(['background-color', 'box-shadow', 'border-color', 'color'], {
           duration: theme.transitions.duration.short,

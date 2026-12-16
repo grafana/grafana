@@ -187,6 +187,29 @@ export const InsideAListItem: StoryFn<typeof Card> = (args) => {
 };
 
 /**
+ * Cards in a narrow row keep their text inside the card. A word longer than the card breaks across lines.
+ */
+export const InANarrowRow: StoryFn<typeof Card> = () => {
+  const items = [
+    { heading: 'Register an application', description: 'Automatically group similar errors and assess criticality' },
+    { heading: 'Review recommendations', description: 'Check the recommendations for each configuration' },
+    { heading: 'Enjoy out-of-the-box insights', description: 'Insights appear as soon as data arrives' },
+  ];
+  return (
+    <div style={{ width: 400 }}>
+      <Stack direction="row" gap={2}>
+        {items.map(({ heading, description }) => (
+          <Card key={heading} noMargin href="#">
+            <Card.Heading>{heading}</Card.Heading>
+            <Card.Description>{description}</Card.Description>
+          </Card>
+        ))}
+      </Stack>
+    </div>
+  );
+};
+
+/**
  * Cards can also be rendered with media content such as icons or images. Such elements need to be wrapped in `Card.Figure` component.
  */
 export const WithMediaElements: StoryFn<typeof Card> = (args) => {
