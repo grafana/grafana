@@ -139,16 +139,17 @@ func LoadDatasourceLookup(ctx context.Context, orgID int64, sql db.DB) (Datasour
 	rows := make([]*DatasourceQueryResult, 0)
 
 	if err := sql.WithDbSession(ctx, func(sess *db.Session) error {
+		// Standalone search servers may run without the legacy data_source table.
+		exists, err := sess.IsTableExist("data_source")
+		if err != nil || !exists {
+			return err
+		}
+
 		sess.Table("data_source").
 			Where("org_id = ?", orgID).
 			Cols("uid", "name", "type", "is_default")
 
-		err := sess.Find(&rows)
-		if err != nil {
-			return err
-		}
-
-		return nil
+		return sess.Find(&rows)
 	}); err != nil {
 		return nil, err
 	}

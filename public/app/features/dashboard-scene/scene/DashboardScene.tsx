@@ -39,6 +39,7 @@ import { appEvents } from 'app/core/app_events';
 import { type ScrollRefElement } from 'app/core/components/NativeScrollbar';
 import { LS_PANEL_COPY_KEY, LS_STYLES_COPY_KEY } from 'app/core/constants';
 import { getNavModel } from 'app/core/selectors/navModel';
+import { contextSrv } from 'app/core/services/context_srv';
 import { sortedDeepCloneWithoutNulls } from 'app/core/utils/object';
 import {
   keepRowInViewWhileLayoutSettles,
@@ -92,7 +93,11 @@ import {
   recordPendingChange,
   startRecordingPendingChanges,
 } from '../lifecycle/pendingChangesHistory';
-import { discardScenePendingChanges, getPendingChangesDiff } from '../lifecycle/pendingChangesSave';
+import {
+  discardScenePendingChanges,
+  getPendingChangesDiff,
+  savesPendingChanges,
+} from '../lifecycle/pendingChangesSave';
 import { createMutationClient } from '../mutation-api/clientBridge';
 import { DashboardSceneChangeTracker } from '../saving/DashboardSceneChangeTracker';
 import { type DashboardChangeInfo, isNewDashboard } from '../saving/shared';
@@ -108,6 +113,7 @@ import { resolveLegacyDatasourceNames } from '../serialization/resolveLegacyData
 import {
   createSceneVariablesFromVariableKinds,
   transformSaveModelSchemaV2ToScene,
+  withUniqueElementIds,
 } from '../serialization/transformSaveModelSchemaV2ToScene';
 import { buildGridItemForPanel, transformSaveModelToScene } from '../serialization/transformSaveModelToScene';
 import { gridItemToPanel } from '../serialization/transformSceneToSaveModel';
@@ -1174,7 +1180,7 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
   /** Asks to save or discard unsaved changes, then runs `done`; Cancel skips it. */
   private offerToSaveComposerEdits(done: () => void) {
     this.clearDirtyIfUnchanged();
-    if (!this.state.isDirty || this.managedResourceCannotBeEdited()) {
+    if (!this.state.isDirty) {
       done();
       return;
     }
@@ -1396,7 +1402,7 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
       return;
     }
 
-    if (!this.state.isDirty || skipConfirm || !hasActualSaveChanges(this) || this.managedResourceCannotBeEdited()) {
+    if (!this.state.isDirty || skipConfirm || !hasActualSaveChanges(this)) {
       this.exitEditModeConfirmed(restoreInitialState || this.state.isDirty);
       return;
     }
@@ -1447,7 +1453,14 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
   }
 
   private showUnsavedChangesDialog(onSaveSuccess: () => void, onDiscard: () => void) {
-    const canSave = Boolean(this.state.meta.canSave);
+    // A managed dashboard that cannot be edited has no save over the original: its save form only exports
+    // JSON and never reports success, so Save would leave what follows undone. The prompt offers a copy
+    // instead. Pending changes are saved through their plugin, which reports it.
+    const copyOnly = this.managedResourceCannotBeEdited() && !savesPendingChanges(this);
+    const canSave = copyOnly ? contextSrv.hasEditPermissionInFolders : Boolean(this.state.meta.canSave);
+    const saveText = copyOnly
+      ? t('dashboard-scene.dashboard-scene.modal.save-as-copy', 'Save as copy')
+      : t('dashboard-scene.dashboard-scene.modal.save', 'Save');
 
     appEvents.publish(
       new ShowConfirmModalEvent({
@@ -1456,15 +1469,13 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
           'dashboard-scene.dashboard-scene.modal.text.save-changes-question',
           'Do you want to save your changes?'
         ),
-        altActionText: canSave ? t('dashboard-scene.dashboard-scene.modal.save', 'Save') : undefined,
+        altActionText: canSave ? saveText : undefined,
         noText: t('dashboard-scene.dashboard-scene.modal.cancel', 'Cancel'),
         yesText: t('dashboard-scene.dashboard-scene.modal.discard', 'Discard'),
         yesButtonVariant: 'destructive',
         onAltAction: canSave
           ? () => {
-              this.openSaveDrawer({
-                onSaveSuccess,
-              });
+              this.openSaveDrawer(copyOnly ? { saveAsCopy: true, onSaveSuccess } : { onSaveSuccess });
             }
           : undefined,
         onConfirm: onDiscard,
@@ -2403,9 +2414,12 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
     meta?: DashboardMeta | DashboardWithAccessInfo<DashboardV2Spec>['metadata'],
     apiVersion?: string
   ): void {
-    this.serializer.initializeElementMapping(saveModel);
-    this.serializer.initializeDSReferencesMapping(saveModel);
-    const sortedModel = sortedDeepCloneWithoutNulls(saveModel);
+    // Callers that reload a dashboard pass the spec from the API. Give colliding element ids the same
+    // new values the scene was built with, or the element mapping saves two panels as one.
+    const model = saveModel && isDashboardV2Spec(saveModel) ? withUniqueElementIds(saveModel) : saveModel;
+    this.serializer.initializeElementMapping(model);
+    this.serializer.initializeDSReferencesMapping(model);
+    const sortedModel = sortedDeepCloneWithoutNulls(model);
     this.serializer.initialSaveModel = sortedModel;
     this.serializer.metadata = meta;
     this.serializer.apiVersion = apiVersion;

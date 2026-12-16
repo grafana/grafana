@@ -181,6 +181,36 @@ describe('<EditActionsPopover />', () => {
 
         expect(elements.queryPopoverContent()).not.toBeInTheDocument();
       });
+
+      test('floating content that shows hides, and once enabled again shows only on the next hover', async () => {
+        jest.useFakeTimers();
+        const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+        const tree = (disabled: boolean) => (
+          <EditActionsPopover showOutsideEditMode disabled={disabled} content={<span>popover-actions</span>}>
+            <div data-testid="reference-child">panel</div>
+          </EditActionsPopover>
+        );
+        const { rerender } = render(tree(false));
+        await user.hover(screen.getByTestId('reference-child'));
+        act(() => {
+          jest.advanceTimersByTime(WAIT_FOR_MOUSE_REST_DURATION_MS);
+        });
+        expect(screen.getByText('popover-actions')).toBeInTheDocument();
+
+        rerender(tree(true));
+        expect(screen.queryByText('popover-actions')).not.toBeInTheDocument();
+        rerender(tree(false));
+        expect(screen.queryByText('popover-actions')).not.toBeInTheDocument();
+
+        await act(async () => {
+          await user.unhover(screen.getByTestId('reference-child'));
+          await user.hover(screen.getByTestId('reference-child'));
+        });
+        act(() => {
+          jest.advanceTimersByTime(WAIT_FOR_MOUSE_REST_DURATION_MS);
+        });
+        expect(screen.getByText('popover-actions')).toBeInTheDocument();
+      });
     });
   });
 
