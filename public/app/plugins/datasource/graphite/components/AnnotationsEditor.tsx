@@ -8,12 +8,10 @@ import { type GraphiteDatasource } from '../datasource';
 import { type GraphiteQuery, type GraphiteOptions } from '../types';
 
 export const AnnotationEditor = (props: QueryEditorProps<GraphiteDatasource, GraphiteQuery, GraphiteOptions>) => {
-  const { query, onChange, onRunQuery } = props;
+  const { query, onChange } = props;
   const [target, setTarget] = useState<string>(query.target ?? '');
   const [tags, setTags] = useState<string[]>(query.tags ?? []);
   const updateValue = <K extends keyof GraphiteQuery, V extends GraphiteQuery[K]>(key: K, val: V) => {
-    // Blurring the target input without typing commits the same value, which needs no new query
-    const changed = key === 'target' ? (query.target ?? '') !== val : true;
     if (key === 'tags') {
       onChange({
         ...query,
@@ -28,10 +26,6 @@ export const AnnotationEditor = (props: QueryEditorProps<GraphiteDatasource, Gra
         fromAnnotations: true,
         textEditor: true,
       });
-    }
-    // The annotation editor only runs the query when asked, so refresh its preview once an edit is committed
-    if (changed) {
-      onRunQuery();
     }
   };
 
