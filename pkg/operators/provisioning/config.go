@@ -17,7 +17,6 @@ import (
 	"github.com/grafana/grafana/pkg/infra/tracing"
 	"github.com/grafana/grafana/pkg/operators/runner"
 	"github.com/grafana/grafana/pkg/router"
-	"github.com/grafana/grafana/pkg/services/apiserver"
 	settingservice "github.com/grafana/grafana/pkg/services/setting"
 	"github.com/grafana/grafana/pkg/setting"
 	"github.com/grafana/grafana/pkg/storage/unified/resource"
@@ -285,7 +284,7 @@ func (c *ProvisioningRunner) ClientFactory() (resources.ClientFactory, error) {
 	if err != nil {
 		return nil, fmt.Errorf("failed to create manifest watcher: %w", err)
 	}
-	c.clients = resources.NewClientFactory(NewDirectConfigProvider(routerConfig), supportedResourceProvider)
+	c.clients = resources.NewClientFactoryForConfig(routerConfig, supportedResourceProvider)
 	return c.clients, nil
 }
 
@@ -663,20 +662,6 @@ func setupDecryptService(cfg *setting.Cfg, tracer tracing.Tracer, tokenExchangeC
 	}
 
 	return decryptSvc, nil
-}
-
-// directConfigProvider is a simple RestConfigProvider that always returns the same rest.Config
-// it implements apiserver.RestConfigProvider
-type directConfigProvider struct {
-	cfg *rest.Config
-}
-
-func NewDirectConfigProvider(cfg *rest.Config) apiserver.RestConfigProvider {
-	return &directConfigProvider{cfg: cfg}
-}
-
-func (r *directConfigProvider) GetRestConfig(ctx context.Context) (*rest.Config, error) {
-	return r.cfg, nil
 }
 
 func defaultConnectionTypes(extras []connection.Extra) []string {

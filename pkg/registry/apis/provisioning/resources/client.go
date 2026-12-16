@@ -339,6 +339,18 @@ func NewClientFactory(configProvider apiserver.RestConfigProvider, supportedReso
 	}
 }
 
+func NewClientFactoryForConfig(config *rest.Config, supportedResourceProvider SupportedResourceProvider) ClientFactory {
+	return NewClientFactory(staticConfigProvider{config: config}, supportedResourceProvider)
+}
+
+type staticConfigProvider struct {
+	config *rest.Config
+}
+
+func (p staticConfigProvider) GetRestConfig(context.Context) (*rest.Config, error) {
+	return p.config, nil
+}
+
 // activeResources returns only the active resources. Disabled resources are declared (and
 // surfaced on the settings endpoint) but are not acted on by the pipeline.
 func activeResources(all []SupportedResource) []SupportedResource {
