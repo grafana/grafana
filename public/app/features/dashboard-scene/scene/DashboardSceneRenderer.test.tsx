@@ -20,15 +20,13 @@ import { AutoGridLayoutManager } from './layout-auto-grid/AutoGridLayoutManager'
 
 setPluginLinksHook(() => ({ links: [], isLoading: false }));
 
-describe('DashboardSceneRenderer browser title', () => {
-  beforeAll(() => {
-    const plugin = getPanelPlugin({ id: 'text', skipDataQuery: true }, () => <div>Panel content</div>);
-    setPluginImportUtils({
-      importPanelPlugin: () => Promise.resolve(plugin),
-      getPanelPluginFromCache: () => plugin,
-    });
-  });
+const textPlugin = getPanelPlugin({ id: 'text', skipDataQuery: true }, () => <div>Panel content</div>);
+setPluginImportUtils({
+  importPanelPlugin: () => Promise.resolve(textPlugin),
+  getPanelPluginFromCache: () => textPlugin,
+});
 
+describe('DashboardSceneRenderer browser title', () => {
   function setup(items: AutoGridItem[], variables: CustomVariable[] = []) {
     const dashboard = new DashboardScene({
       uid: 'abc',
@@ -164,18 +162,23 @@ describe('DashboardSceneRenderer Composer', () => {
 
   afterEach(() => act(() => setTestFlags({})));
 
-  it('shows the Composer overlay over Viewing for as long as a session with no tool is open', async () => {
+  function setup(items: AutoGridItem[] = []) {
     const dashboard = new DashboardScene({
       uid: 'abc',
       title: 'System metrics',
       editable: true,
       meta: { canEdit: true, canSave: true },
-      body: new AutoGridLayoutManager({ layout: new AutoGridLayout({ children: [] }) }),
+      body: new AutoGridLayoutManager({ layout: new AutoGridLayout({ children: items }) }),
     });
     render(<dashboard.Component model={dashboard} />, {
       historyOptions: { initialEntries: ['/d/abc/system-metrics'] },
       preloadedState: { navIndex: { 'dashboards/browse': { id: 'dashboards/browse', text: 'Dashboards' } } },
     });
+    return dashboard;
+  }
+
+  it('shows the Composer overlay over Viewing for as long as a session with no tool is open', async () => {
+    const dashboard = setup();
     expect(screen.queryByTestId('dashboard-composer-overlay')).not.toBeInTheDocument();
 
     let session: ComposerSession | undefined;
@@ -190,5 +193,24 @@ describe('DashboardSceneRenderer Composer', () => {
       session?.exit();
     });
     expect(screen.queryByTestId('dashboard-composer-overlay')).not.toBeInTheDocument();
+  });
+
+  it('hides the Composer overlay in panel view, where its tools cannot work, and shows it again back on the dashboard', async () => {
+    const dashboard = setup([
+      new AutoGridItem({ body: new VizPanel({ key: 'panel-1', title: 'CPU', pluginId: 'text' }) }),
+    ]);
+    let session: ComposerSession | undefined;
+    act(() => {
+      session = ComposerSession.enter(dashboard, { optionalTool: true });
+    });
+    expect(await screen.findByTestId('dashboard-composer-overlay')).toBeInTheDocument();
+
+    act(() => dashboard.urlSync?.updateFromUrl({ viewPanel: 'panel-1' }));
+    await waitFor(() => expect(screen.queryByTestId('dashboard-composer-overlay')).not.toBeInTheDocument());
+    expect(dashboard.state.viewPanel).toBe('panel-1');
+    expect(dashboard.getComposerSession()).toBe(session);
+
+    act(() => dashboard.urlSync?.updateFromUrl({ viewPanel: null }));
+    expect(await screen.findByTestId('dashboard-composer-overlay')).toBeInTheDocument();
   });
 });
