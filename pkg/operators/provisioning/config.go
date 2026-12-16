@@ -58,7 +58,6 @@ type RunnerOption func(ctx context.Context, r *ProvisioningRunner) error
 // provisioning operators need: their apiserver clients, factories and extras.
 type ProvisioningRunner struct {
 	*runner.Runtime
-	routerConfig         *rest.Config
 	settingService       settingservice.Service
 	provisioningClient   *client.Clientset
 	provisioningRESTCfg  *rest.Config
@@ -210,25 +209,16 @@ func (c *ProvisioningRunner) RepositoryValidator() (repository.Validator, error)
 	return c.repositoryValidator, nil
 }
 
-func (c *ProvisioningRunner) routerREST() (*runner.RemoteClients, *rest.Config, error) {
-	remote, err := runner.Remote(c.Clients)
-	if err != nil {
-		return nil, nil, err
-	}
-	if c.routerConfig == nil {
-		if c.routerConfig, err = remote.RouterRESTConfig("router_url"); err != nil {
-			return nil, nil, err
-		}
-	}
-	return remote, c.routerConfig, nil
-}
-
 // SettingService reads the setting service through the router.
 func (c *ProvisioningRunner) SettingService() (settingservice.Service, error) {
 	if c.settingService != nil {
 		return c.settingService, nil
 	}
-	remote, routerConfig, err := c.routerREST()
+	remote, err := runner.Remote(c.Clients)
+	if err != nil {
+		return nil, err
+	}
+	routerConfig, err := remote.RouterRESTConfig()
 	if err != nil {
 		return nil, err
 	}
@@ -257,7 +247,11 @@ func (c *ProvisioningRunner) ClientFactory() (resources.ClientFactory, error) {
 		return c.clients, nil
 	}
 
-	remote, routerConfig, err := c.routerREST()
+	remote, err := runner.Remote(c.Clients)
+	if err != nil {
+		return nil, err
+	}
+	routerConfig, err := remote.RouterRESTConfig()
 	if err != nil {
 		return nil, err
 	}
