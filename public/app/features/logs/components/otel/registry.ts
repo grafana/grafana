@@ -1,6 +1,6 @@
 import { lastValueFrom } from 'rxjs';
 
-import { config, getBackendSrv, isAppPluginInstalled } from '@grafana/runtime';
+import { config, getBackendSrv, isAppPluginEnabled } from '@grafana/runtime';
 
 const OTEL_SCHEMA_REGISTRY_PLUGIN_ID = 'grafana-otelschemaregistry-app';
 
@@ -19,7 +19,7 @@ const failed = new Set<string>();
 let registryAvailable: Promise<boolean> | undefined;
 
 function isRegistryAvailable(): Promise<boolean> {
-  registryAvailable ??= isAppPluginInstalled(OTEL_SCHEMA_REGISTRY_PLUGIN_ID).catch(() => false);
+  registryAvailable ??= isAppPluginEnabled(OTEL_SCHEMA_REGISTRY_PLUGIN_ID);
   return registryAvailable;
 }
 
@@ -43,7 +43,7 @@ function toNamespace(candidates: Array<{ namespace?: string }> | undefined): str
 
 /**
  * Returns the semantic convention namespace of an attribute, null when the registry does not know it, or undefined
- * when the registry has no answer (not installed, lookup failed or not finished). Reads synchronously so that
+ * when the registry has no answer (not installed or disabled, lookup failed or not finished). Reads synchronously so that
  * consumers never render a different grouping after the first paint.
  */
 export function getRegistryNamespace(name: string): string | null | undefined {
@@ -51,8 +51,8 @@ export function getRegistryNamespace(name: string): string | null | undefined {
 }
 
 /**
- * Resolves the namespaces of the given attribute names ahead of time. It is a no-op without the OTel Schema
- * Registry plugin, and a failed lookup is remembered so the names are not requested again.
+ * Resolves the namespaces of the given attribute names ahead of time. It is a no-op unless the OTel Schema
+ * Registry plugin is installed and enabled, and a failed lookup is remembered so the names are not requested again.
  */
 export async function prefetchRegistryNamespaces(names: Iterable<string>): Promise<void> {
   const unique = [...new Set(names)];

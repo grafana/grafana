@@ -1,20 +1,24 @@
 import { of, throwError } from 'rxjs';
 
-import { type AppPluginConfig } from '@grafana/data';
-
 const PLUGIN_ID = 'grafana-otelschemaregistry-app';
 const LOOKUP_URL = '/apis/otelschemaregistry.ext.grafana.app/v0alpha1/namespaces/default/lookup';
 
 type LookupResponse = Record<string, Array<{ name: string; namespace?: string }>>;
 
 // The module keeps its cache at module level, so each test loads a fresh copy of it.
-async function loadRegistry({ installed = true, fetch }: { installed?: boolean; fetch: jest.Mock }) {
+async function loadRegistry({
+  enabled = true,
+  fetch,
+  get = jest.fn().mockResolvedValue({ type: 'app', enabled }),
+}: {
+  enabled?: boolean;
+  fetch: jest.Mock;
+  get?: jest.Mock;
+}) {
   jest.resetModules();
   const { setBackendSrv } = await import('@grafana/runtime');
-  const { setAppPluginMetas } = await import('@grafana/runtime/internal');
 
-  setBackendSrv({ fetch } as unknown as Parameters<typeof setBackendSrv>[0]);
-  setAppPluginMetas(installed ? { [PLUGIN_ID]: { id: PLUGIN_ID } as AppPluginConfig } : {});
+  setBackendSrv({ fetch, get } as unknown as Parameters<typeof setBackendSrv>[0]);
 
   return import('./registry');
 }
@@ -114,9 +118,33 @@ describe('OTel schema registry namespaces', () => {
     expect(getRegistryNamespace('k8s_pod_name')).toBeUndefined();
   });
 
-  it('makes no request when the plugin is not installed', async () => {
+  it('checks the plugin settings of the schema registry app once for all lookups', async () => {
+    const get = jest.fn().mockResolvedValue({ type: 'app', enabled: true });
+    const fetch = respondWith({ k8s_pod_name: [{ name: 'k8s.pod.name', namespace: 'k8s' }] });
+    const { prefetchRegistryNamespaces } = await loadRegistry({ fetch, get });
+
+    await prefetchRegistryNamespaces(['k8s_pod_name']);
+    await prefetchRegistryNamespaces(['db_system']);
+
+    expect(get).toHaveBeenCalledTimes(1);
+    expect(get.mock.calls[0][0]).toBe(`/api/plugins/${PLUGIN_ID}/settings`);
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('makes no request when the plugin is installed but disabled', async () => {
     const fetch = respondWith({});
-    const { getRegistryNamespace, prefetchRegistryNamespaces } = await loadRegistry({ installed: false, fetch });
+    const { getRegistryNamespace, prefetchRegistryNamespaces } = await loadRegistry({ enabled: false, fetch });
+
+    await prefetchRegistryNamespaces(['k8s_pod_name']);
+
+    expect(fetch).not.toHaveBeenCalled();
+    expect(getRegistryNamespace('k8s_pod_name')).toBeUndefined();
+  });
+
+  it('makes no request when the plugin settings cannot be read', async () => {
+    const fetch = respondWith({});
+    const get = jest.fn().mockRejectedValue({ status: 403, data: {} });
+    const { getRegistryNamespace, prefetchRegistryNamespaces } = await loadRegistry({ fetch, get });
 
     await prefetchRegistryNamespaces(['k8s_pod_name']);
 

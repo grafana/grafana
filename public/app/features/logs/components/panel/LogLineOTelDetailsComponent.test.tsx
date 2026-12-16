@@ -4,7 +4,6 @@ import { of } from 'rxjs';
 
 import {
   dateTime,
-  type AppPluginConfig,
   FieldType,
   LogsSortOrder,
   toDataFrame,
@@ -13,7 +12,6 @@ import {
   type TimeRange,
 } from '@grafana/data';
 import { getDataSourceInstance, setBackendSrv } from '@grafana/runtime';
-import { setAppPluginMetas } from '@grafana/runtime/internal';
 
 import { OTEL_LOG_LINE_ATTRIBUTES_FIELD_NAME } from '../fieldSelector/logFields';
 import { createLogLine } from '../mocks/logRow';
@@ -288,11 +286,11 @@ describe('LogLineDetailsOTelComponent', () => {
     expect(screen.queryByText('field=synthetic-attributes-value')).not.toBeInTheDocument();
   });
   describe('with categories from the OTel schema registry', () => {
-    const PLUGIN_ID = 'grafana-otelschemaregistry-app';
-
     async function loadRegistryNamespaces(attributes: Record<string, Array<{ name: string; namespace: string }>>) {
-      setAppPluginMetas({ [PLUGIN_ID]: { id: PLUGIN_ID } as AppPluginConfig });
-      setBackendSrv({ fetch: () => of({ data: { attributes } }) } as unknown as Parameters<typeof setBackendSrv>[0]);
+      setBackendSrv({
+        get: () => Promise.resolve({ type: 'app', enabled: true }),
+        fetch: () => of({ data: { attributes } }),
+      } as unknown as Parameters<typeof setBackendSrv>[0]);
       await prefetchRegistryNamespaces(Object.keys(attributes));
     }
 
