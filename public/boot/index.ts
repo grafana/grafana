@@ -212,7 +212,7 @@ function loadBootData(): Promise<{ redirect: string } | BootApiResponse> {
   });
 }
 
-async function fetchUser(): Promise<CurrentUserInfo | undefined> {
+async function fetchWhoami(): Promise<CurrentUserInfo | undefined> {
   const resp = await fetch('/apis/iam.grafana.app/v0alpha1/whoami');
 
   if (resp.status === 401) {
@@ -297,21 +297,21 @@ async function initBootDataFromLegacy() {
 async function initBootDataFromMT() {
   await rotateExpiredSession();
 
-  const display = await fetchUser();
-  if (display) {
+  const whoami = await fetchWhoami();
+  if (whoami) {
     window.grafanaBootData.user = {
       ...window.grafanaBootData.user,
       isSignedIn: true,
-      id: display.internalId ?? 0,
-      uid: display.identity?.name ?? '',
-      name: display.displayName,
-      email: display.email ?? '',
-      login: display.username ?? '',
-      authenticatedBy: display.authenticatedBy ?? '',
+      id: whoami.internalId ?? 0,
+      uid: whoami.identity?.name ?? '',
+      name: whoami.displayName,
+      email: whoami.email ?? '',
+      login: whoami.username ?? '',
+      authenticatedBy: whoami.authenticatedBy ?? '',
       orgId: 1,
-      gravatarUrl: display.avatarURL ?? '',
+      gravatarUrl: whoami.avatarURL ?? '',
       // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
-      orgRole: (display.role as OrgRole) ?? '',
+      orgRole: (whoami.role as OrgRole) ?? '',
     };
   } else {
     window.grafanaBootData.user = {
