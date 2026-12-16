@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"regexp"
 	"strings"
 	"sync"
@@ -1210,4 +1211,189 @@ func BenchmarkEncodeQuery(b *testing.B) {
 			b.Fatal(err)
 		}
 	}
+}
+
+func TestGetCorrelationWorkspaces_FollowsNextLink(t *testing.T) {
+	var page2Hits int
+	svr := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if strings.Contains(r.URL.Path, "page-2") {
+			page2Hits++
+			_ = json.NewEncoder(w).Encode(AzureCorrelationAPIResponse{
+				Properties: AzureCorrelationAPIResponseProperties{
+					Resources: []string{"/subscriptions/sub/resourceGroups/rg/providers/Microsoft.Insights/components/r2"},
+				},
+			})
+			return
+		}
+		// An absolute nextLink, as ARM returns it, pointing at the same service.
+		next := "https://management.azure.com" + "/page-2?$skiptoken=abc"
+		_ = json.NewEncoder(w).Encode(AzureCorrelationAPIResponse{
+			Properties: AzureCorrelationAPIResponseProperties{
+				Resources: []string{"/subscriptions/sub/resourceGroups/rg/providers/Microsoft.Insights/components/r1"},
+				NextLink:  &next,
+			},
+		})
+	}))
+	defer svr.Close()
+
+	dsInfo := types.DatasourceInfo{
+		Services: map[string]types.DatasourceService{
+			"Azure Monitor": {URL: svr.URL, HTTPClient: svr.Client()},
+		},
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	got, err := getCorrelationWorkspaces(ctx, "/subscriptions/sub", map[string]bool{}, dsInfo, "op")
+	require.NoError(t, err)
+	require.Equal(t, 1, page2Hits)
+	_, ok := got["/subscriptions/sub/resourcegroups/rg/providers/microsoft.insights/components/r2"]
+	require.True(t, ok, "second page resource missing: %#v", got)
+}
+
+func TestGetCorrelationWorkspaces_PageCapAndRepeatedLink(t *testing.T) {
+	t.Run("correlation that never ends is an error at the page cap", func(t *testing.T) {
+		var hits int
+		svr := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			hits++
+			// An absolute nextLink. The client keeps its path and places it on the service URL.
+			next := "https://" + r.Host + fmt.Sprintf("/page-%d", hits+1)
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(AzureCorrelationAPIResponse{
+				Properties: AzureCorrelationAPIResponseProperties{NextLink: &next},
+			})
+		}))
+		defer svr.Close()
+
+		dsInfo := types.DatasourceInfo{
+			Services: map[string]types.DatasourceService{
+				"Azure Monitor": {URL: svr.URL, HTTPClient: svr.Client()},
+			},
+		}
+		_, err := getCorrelationWorkspaces(context.Background(), "/subscriptions/sub", map[string]bool{}, dsInfo, "op")
+		require.ErrorContains(t, err, fmt.Sprintf("correlation for the trace has more than %d pages", maxCorrelationPages))
+		require.True(t, backend.IsDownstreamError(err))
+		require.Equal(t, maxCorrelationPages, hits, "the request stops at the cap")
+	})
+
+	t.Run("correlation pages that loop are an error", func(t *testing.T) {
+		var hits int
+		svr := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			hits++
+			next := "https://management.azure.com/page-2"
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(AzureCorrelationAPIResponse{
+				Properties: AzureCorrelationAPIResponseProperties{NextLink: &next},
+			})
+		}))
+		defer svr.Close()
+
+		dsInfo := types.DatasourceInfo{
+			Services: map[string]types.DatasourceService{
+				"Azure Monitor": {URL: svr.URL, HTTPClient: svr.Client()},
+			},
+		}
+		_, err := getCorrelationWorkspaces(context.Background(), "/subscriptions/sub", map[string]bool{}, dsInfo, "op")
+		require.ErrorContains(t, err, "correlation pages loop back to")
+		require.Equal(t, 2, hits, "the request stops at the first repeated page")
+	})
+}
+
+func TestRebaseNextLink(t *testing.T) {
+	const next = "https://management.azure.com/subscriptions/sub/providers/microsoft.insights/transactions/op?api-version=2019-10-17-preview&$skipToken=abc"
+
+	tests := []struct {
+		name       string
+		serviceURL string
+		want       string
+	}{
+		{
+			name:       "service URL without a path",
+			serviceURL: "https://management.azure.com",
+			want:       "https://management.azure.com/subscriptions/sub/providers/microsoft.insights/transactions/op?api-version=2019-10-17-preview&$skipToken=abc",
+		},
+		{
+			name:       "service URL with a path keeps it",
+			serviceURL: "https://proxy.example.com/azuremonitor",
+			want:       "https://proxy.example.com/azuremonitor/subscriptions/sub/providers/microsoft.insights/transactions/op?api-version=2019-10-17-preview&$skipToken=abc",
+		},
+		{
+			name:       "service URL with a trailing slash does not double it",
+			serviceURL: "https://proxy.example.com/azuremonitor/",
+			want:       "https://proxy.example.com/azuremonitor/subscriptions/sub/providers/microsoft.insights/transactions/op?api-version=2019-10-17-preview&$skipToken=abc",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			baseURL, err := url.Parse(tt.serviceURL)
+			require.NoError(t, err)
+			got, err := rebaseNextLink(baseURL, next)
+			require.NoError(t, err)
+			require.Equal(t, tt.want, got.String())
+		})
+	}
+}
+
+// ARM nextLinks usually carry their own api-version. Sending a second one makes ARM answer 400,
+// so every request must carry exactly one.
+func TestGetCorrelationWorkspaces_NextLinkWithAPIVersion(t *testing.T) {
+	const wantAPIVersion = "2019-10-17-preview"
+	resource := func(name string) string {
+		return "/subscriptions/sub/resourceGroups/rg/providers/Microsoft.Insights/components/" + name
+	}
+	newServer := func(t *testing.T, hits *int, nextFor func(r *http.Request) *string) *httptest.Server {
+		svr := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			*hits++
+			if got := r.URL.Query()["api-version"]; len(got) != 1 || got[0] != wantAPIVersion {
+				http.Error(w, fmt.Sprintf("want exactly one api-version %q, got %v", wantAPIVersion, got), http.StatusBadRequest)
+				return
+			}
+			name := "r1"
+			if strings.Contains(r.URL.Path, "page-2") {
+				name = "r2"
+			}
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(AzureCorrelationAPIResponse{
+				Properties: AzureCorrelationAPIResponseProperties{
+					Resources: []string{resource(name)},
+					NextLink:  nextFor(r),
+				},
+			})
+		}))
+		t.Cleanup(svr.Close)
+		return svr
+	}
+	dsInfoFor := func(svr *httptest.Server) types.DatasourceInfo {
+		return types.DatasourceInfo{
+			Services: map[string]types.DatasourceService{
+				"Azure Monitor": {URL: svr.URL, HTTPClient: svr.Client()},
+			},
+		}
+	}
+
+	t.Run("a nextLink that carries api-version is followed with one api-version", func(t *testing.T) {
+		var hits int
+		svr := newServer(t, &hits, func(r *http.Request) *string {
+			if strings.Contains(r.URL.Path, "page-2") {
+				return nil
+			}
+			next := "https://management.azure.com/page-2?$skiptoken=abc&api-version=" + wantAPIVersion
+			return &next
+		})
+		got, err := getCorrelationWorkspaces(context.Background(), "/subscriptions/sub", map[string]bool{}, dsInfoFor(svr), "op")
+		require.NoError(t, err)
+		require.Equal(t, 2, hits)
+		require.Contains(t, got, strings.ToLower(resource("r2")), "second page resource missing: %#v", got)
+	})
+
+	t.Run("a nextLink back to the first page is caught on the first repeat", func(t *testing.T) {
+		var hits int
+		svr := newServer(t, &hits, func(r *http.Request) *string {
+			next := "https://management.azure.com" + r.URL.Path + "?api-version=" + wantAPIVersion
+			return &next
+		})
+		_, err := getCorrelationWorkspaces(context.Background(), "/subscriptions/sub", map[string]bool{}, dsInfoFor(svr), "op")
+		require.ErrorContains(t, err, "correlation pages loop back to")
+		require.Equal(t, 1, hits, "no request is sent for the repeated page")
+	})
 }
