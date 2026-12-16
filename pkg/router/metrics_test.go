@@ -120,8 +120,8 @@ func TestCallerLabel(t *testing.T) {
 		requester identity.Requester
 		want      string
 	}{
-		"no requester":                   {nil, unknownCallerLabel},
-		"no identity type":               {&identity.StaticRequester{}, unknownCallerLabel},
+		"no requester":                   {nil, "unknown"},
+		"no identity type":               {&identity.StaticRequester{}, "unknown"},
 		"user":                           {&identity.StaticRequester{Type: types.TypeUser, UserUID: "u"}, "user"},
 		"service account":                {&identity.StaticRequester{Type: types.TypeServiceAccount, UserUID: "sa"}, "service-account"},
 		"access policy":                  {withServiceIdentity(types.TypeAccessPolicy, ""), "access-policy"},
@@ -146,7 +146,7 @@ func TestRequestMetricsCallerLabel(t *testing.T) {
 
 	req := httptest.NewRequest(http.MethodGet, "/apis/test-app/v1/namespaces/ns/things", nil)
 	svc.metrics.instrumentRequest(svc.router, httptest.NewRecorder(), req)
-	require.Equal(t, 1.0, testutil.ToFloat64(svc.metrics.requests.WithLabelValues("test-app", "list", routeUnauthenticated, "401", unknownCallerLabel)))
+	require.Equal(t, 1.0, testutil.ToFloat64(svc.metrics.requests.WithLabelValues("test-app", "list", routeUnauthenticated, "401", "unknown")))
 }
 
 func TestRequestMetricsRouteLabel(t *testing.T) {

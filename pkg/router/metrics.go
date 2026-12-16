@@ -29,8 +29,6 @@ const unknownGroupLabel = "unknown"
 // never empty. Their route label tells them apart.
 const noGroupLabel = "none"
 
-const unknownCallerLabel = "unknown"
-
 // routerMetrics is the router's request and event instrumentation. Like the
 // Kubernetes apiserver, it counts every request, but keeps long-running
 // requests (watches) out of the duration histogram and the in-flight gauge,
@@ -348,7 +346,7 @@ func (m *routerMetrics) instrument(gr *GrafanaRouter, w http.ResponseWriter, req
 
 func callerLabel(requester identity.Requester) string {
 	if requester == nil || requester.GetIdentityType() == "" {
-		return unknownCallerLabel
+		return "unknown"
 	}
 	if ids := requester.GetExtra()[authn.ServiceIdentityKey]; len(ids) > 0 && ids[0] != "" {
 		return ids[0]
