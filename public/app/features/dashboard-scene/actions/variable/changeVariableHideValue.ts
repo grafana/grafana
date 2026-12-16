@@ -11,8 +11,13 @@ interface ChangeVariableHideValueActionProps {
 
 export function changeVariableHideValue({ source, oldValue, newValue }: ChangeVariableHideValueActionProps) {
   const variableSet = source.parent;
-  const variablesBeforeChange =
-    variableSet instanceof SceneVariableSet ? [...(variableSet.state.variables ?? [])] : undefined;
+  // Components that show or hide variables subscribe to the set, not the variable. Copies the
+  // current list: opting in to a global or folder variable changes it without an undo step.
+  const notifyVariableSet = () => {
+    if (variableSet instanceof SceneVariableSet) {
+      variableSet.setState({ variables: [...variableSet.state.variables] });
+    }
+  };
 
   edit({
     meta: { actionId: 'variable.changeDisplay' },
@@ -20,16 +25,11 @@ export function changeVariableHideValue({ source, oldValue, newValue }: ChangeVa
     source,
     perform: () => {
       source.setState({ hide: newValue });
-      // Updating the variables set since components that show/hide variables subscribe to the variable set, not the individual variables.
-      if (variableSet instanceof SceneVariableSet) {
-        variableSet.setState({ variables: [...(variableSet.state.variables ?? [])] });
-      }
+      notifyVariableSet();
     },
     undo: () => {
       source.setState({ hide: oldValue });
-      if (variableSet instanceof SceneVariableSet && variablesBeforeChange) {
-        variableSet.setState({ variables: variablesBeforeChange });
-      }
+      notifyVariableSet();
     },
   });
 }
