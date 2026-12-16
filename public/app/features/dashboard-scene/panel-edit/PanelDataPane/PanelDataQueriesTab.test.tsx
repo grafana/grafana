@@ -20,6 +20,7 @@ import {
 import { getPanelPlugin } from '@grafana/data/test';
 import { selectors } from '@grafana/e2e-selectors';
 import { config } from '@grafana/runtime';
+import { setTestFlags } from '@grafana/test-utils/unstable';
 import { contextSrv } from 'app/core/services/context_srv';
 import { PANEL_EDIT_LAST_USED_DATASOURCE } from 'app/features/dashboard/utils/dashboard';
 import { ExpressionQueryType } from 'app/features/expressions/types';
@@ -32,7 +33,7 @@ import { type DashboardLayoutManager } from '../../scene/types/DashboardLayoutMa
 import { transformSaveModelSchemaV2ToScene } from '../../serialization/transformSaveModelSchemaV2ToScene';
 import { transformSaveModelToScene } from '../../serialization/transformSaveModelToScene';
 import { findVizPanelByKey } from '../../utils/findVizPanel';
-import { activateSceneObjectAndParentTree } from '../../utils/utils';
+import { activateSceneObjectAndParentTree, getDashboardSceneFor } from '../../utils/utils';
 import { buildPanelEditScene } from '../PanelEditor';
 import {
   testDashboard,
@@ -344,11 +345,13 @@ describe('PanelDataQueriesTab', () => {
     mockQueryLibraryEnabled.mockReturnValue(false);
     mockContextSrv.hasPermission.mockReturnValue(false);
     mockContextSrv.user.isSignedIn = true;
+    setTestFlags({ queryEditorNext: false });
   });
 
   afterEach(() => {
     deactivators.forEach((deactivate) => deactivate());
     deactivators = [];
+    setTestFlags({});
   });
 
   describe('Add from saved queries button', () => {
@@ -495,6 +498,25 @@ describe('PanelDataQueriesTab', () => {
       expect(modelMock.onQueriesChange).toHaveBeenCalledWith([]);
     });
 
+    it('counts an edit from a query row toward the panel editor close event', async () => {
+      const modelMock = await createModelMock();
+      const recordQueryEdit = jest.spyOn(getDashboardSceneFor(modelMock).state.editPanel!, 'recordQueryEdit');
+      ds1Mock.components = {
+        QueryEditor: ({ query, onChange }) => (
+          <button onClick={() => onChange({ ...query, queryType: 'edited' })}>Edit query</button>
+        ),
+      };
+      try {
+        render(<PanelDataQueriesTabRendered model={modelMock} />);
+
+        await userEvent.click(await screen.findByRole('button', { name: 'Edit query' }));
+
+        expect(recordQueryEdit).toHaveBeenCalledTimes(1);
+      } finally {
+        delete ds1Mock.components;
+      }
+    });
+
     it('renders add expression button when datasource meta.backend is true', async () => {
       // arrange
       const modelMock = await createModelMock();
@@ -601,16 +623,13 @@ describe('PanelDataQueriesTab', () => {
           throw new Error('Expected datasource settings');
         }
 
-        await queriesTab.onChangeDataSource(
-          {
-            ...settings,
-            uid: instance2SettingsMock.uid,
-            type: instance2SettingsMock.type,
-          },
-          [{ refId: 'A' }]
-        );
+        await queriesTab.onChangeDataSource({
+          ...settings,
+          uid: instance2SettingsMock.uid,
+          type: instance2SettingsMock.type,
+        });
 
-        expect(queriesTab.queryRunner.state.queries).toEqual([{ refId: 'A' }]);
+        expect(queriesTab.queryRunner.state.queries).toEqual([expect.objectContaining({ refId: 'A' })]);
         expect(queriesTab.queryRunner.isDataReadyToDisplay()).toBe(false);
       });
 
@@ -618,10 +637,10 @@ describe('PanelDataQueriesTab', () => {
         const { queriesTab, panel } = await setupScene('panel-1');
         panel.state.$data?.activate();
 
-        await queriesTab.onChangeDataSource(
-          { type: 'grafana-prometheus-datasource', uid: 'gdev-prometheus' } as DataSourceInstanceSettings,
-          []
-        );
+        await queriesTab.onChangeDataSource({
+          type: 'grafana-prometheus-datasource',
+          uid: 'gdev-prometheus',
+        } as DataSourceInstanceSettings);
 
         expect(data.store.setObject).toHaveBeenCalledTimes(2);
         expect(data.store.setObject).toHaveBeenLastCalledWith('grafana.dashboards.panelEdit.lastUsedDatasource', {

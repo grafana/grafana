@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"math"
 	"net/http/httptest"
 	"testing"
 
@@ -15,6 +17,7 @@ import (
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/apiserver/rest"
 	"github.com/grafana/grafana/pkg/infra/tracing"
+	"github.com/grafana/grafana/pkg/registry/apis/iam/common"
 	legacyuser "github.com/grafana/grafana/pkg/services/user"
 	"github.com/grafana/grafana/pkg/setting"
 	"github.com/grafana/grafana/pkg/storage/legacysql/dualwrite"
@@ -33,7 +36,7 @@ func TestUserSearchModeChanges(t *testing.T) {
 		}}
 	}
 	selector := dualwrite.NewSelector(dualwrite.ProvideServiceForTests(cfg), gr, backend("legacy"), backend("unified"))
-	handler := NewSearchHandler(tracing.NewNoopTracerService(), selector, nil)
+	handler := NewSearchHandler(tracing.NewNoopTracerService(), selector, nil, nil)
 
 	for _, tt := range []struct {
 		mode rest.DualWriterMode
@@ -62,12 +65,26 @@ func TestUserSearchModeChanges(t *testing.T) {
 func TestUserSearchPagination(t *testing.T) {
 	for _, tt := range []struct {
 		url    string
-		page   int64
+		limit  int64
 		offset int64
+		status int
 	}{
-		{url: "/searchUsers?limit=10", page: 1},
-		{url: "/searchUsers?limit=10&page=3", page: 3, offset: 20},
-		{url: "/searchUsers?limit=10&offset=15&page=4", page: 2, offset: 15},
+		{url: "/searchUsers?limit=10", limit: 10},
+		{url: "/searchUsers?limit=10&page=3", limit: 10, offset: 20},
+		{url: "/searchUsers?limit=10&offset=15&page=4", limit: 10, offset: 15},
+		{url: "/searchUsers?limit=2&page=2", limit: 2, offset: 2},
+		{url: "/searchUsers?limit=0&page=2", limit: common.DefaultListLimit, offset: common.DefaultListLimit},
+		{url: "/searchUsers?limit=-3", limit: common.DefaultListLimit},
+		{url: "/searchUsers?limit=&page=&offset=", limit: common.DefaultListLimit},
+		{url: "/searchUsers?limit=10&page=0", limit: 10},
+		{url: "/searchUsers?limit=10&page=-4", limit: 10},
+		{url: "/searchUsers?limit=10&offset=-5", limit: 10},
+		{url: "/searchUsers?limit=1&offset=9223372036854775807", limit: 1, offset: math.MaxInt64},
+		{url: "/searchUsers?limit=1000&page=9223372036854775807", status: 400},
+		{url: "/searchUsers?limit=abc", status: 400},
+		{url: "/searchUsers?offset=1.5", status: 400},
+		{url: "/searchUsers?page=x", status: 400},
+		{url: fmt.Sprintf("/searchUsers?limit=%d", common.MaxListLimit+1), status: 400},
 	} {
 		t.Run(tt.url, func(t *testing.T) {
 			var got SearchQuery
@@ -75,16 +92,19 @@ func TestUserSearchPagination(t *testing.T) {
 				got = query
 				return iamv0.NewGetSearchUsersResponse(), nil
 			}}
-			handler := NewSearchHandler(tracing.NewNoopTracerService(), selectorForBackend(backend), nil)
+			handler := NewSearchHandler(tracing.NewNoopTracerService(), selectorForBackend(backend), nil, nil)
 			req := httptest.NewRequest("GET", tt.url, nil)
 			req = req.WithContext(identity.WithRequester(req.Context(), &legacyuser.SignedInUser{Namespace: "stacks-1"}))
 			w := httptest.NewRecorder()
 
 			handler.DoSearch(w, req)
 
+			if tt.status != 0 {
+				require.Equal(t, tt.status, w.Code)
+				return
+			}
 			require.Equal(t, 200, w.Code)
-			require.Equal(t, int64(10), got.Limit)
-			require.Equal(t, tt.page, got.Page)
+			require.Equal(t, tt.limit, got.Limit)
 			require.Equal(t, tt.offset, got.Offset)
 			require.Equal(t, []string{"login"}, got.Sort)
 		})
@@ -132,7 +152,7 @@ func TestUserSearchSelectionError(t *testing.T) {
 		return nil, nil
 	}}
 	selector := dualwrite.NewSelector[SearchBackend](reader, iamv0.UserResourceInfo.GroupResource(), backend, backend)
-	handler := NewSearchHandler(tracing.NewNoopTracerService(), selector, nil)
+	handler := NewSearchHandler(tracing.NewNoopTracerService(), selector, nil, nil)
 	ctx := identity.WithRequester(t.Context(), &legacyuser.SignedInUser{Namespace: "stacks-1", IsGrafanaAdmin: true})
 	req := httptest.NewRequest("GET", "/searchUsers", nil).WithContext(ctx)
 	w := httptest.NewRecorder()
@@ -161,7 +181,7 @@ func TestUserSearchDoesNotFallback(t *testing.T) {
 			}}
 		}
 		selector := dualwrite.NewSelector(dualwrite.ProvideServiceForTests(cfg), iamv0.UserResourceInfo.GroupResource(), backend(&legacyCalls), backend(&unifiedCalls))
-		handler := NewSearchHandler(tracing.NewNoopTracerService(), selector, nil)
+		handler := NewSearchHandler(tracing.NewNoopTracerService(), selector, nil, nil)
 		req := httptest.NewRequest("GET", "/searchUsers", nil)
 		req = req.WithContext(identity.WithRequester(req.Context(), &legacyuser.SignedInUser{Namespace: "stacks-1"}))
 		w := httptest.NewRecorder()

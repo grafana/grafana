@@ -226,6 +226,7 @@ describe('promote header wiring', () => {
 
     expect(headers).toHaveLength(1);
     expect(headers[0].get('X-Grafana-Alerting-Promote')).toBe('true');
+    expect(headers[0].get('X-Grafana-Alerting-Import-Source')).toBe('wizard');
   });
 
   it('omits the promote header when staging (no promote)', async () => {
@@ -335,6 +336,7 @@ describe('rules import wiring', () => {
     expect(headers.get('X-Grafana-Alerting-Notification-Settings')).toBe(JSON.stringify({ policy: 'team-a' }));
     // The imported rules stay editable in the UI.
     expect(headers.has('X-Disable-Provenance')).toBe(true);
+    expect(headers.get('X-Grafana-Alerting-Import-Source')).toBe('wizard');
   });
 
   it('leaves out the notification settings header for the default routing tree', async () => {
@@ -363,6 +365,35 @@ describe('filterRulerRulesConfig', () => {
 
     expect(result).toEqual({
       filteredConfig: { ns: [{ name: 'group', rules: [dataSourceRule] }] },
+      someRulesAreSkipped: true,
+    });
+  });
+
+  it('only exempts alerting rules in the actual legacy Synthetics group', () => {
+    const synthetics = mockRulerAlertingRule({ alert: 'Renamed', labels: { namespace: 'synthetic_monitoring' } });
+    const hasOrigin = mockRulerAlertingRule({ alert: 'Edited', labels: { __grafana_origin: 'plugin/other' } });
+    const hasIntegrationLabel = mockRulerAlertingRule({
+      alert: 'Edited integration label',
+      labels: { namespace: 'integrations-edit' },
+    });
+    const recording = { record: 'instance_job_severity:probe_success:mean5m', expr: 'avg(probe_success)' };
+    const excludedRecording = { ...recording, labels: { namespace: 'synthetic_monitoring' } };
+
+    const result = filterRulerRulesConfig({
+      synthetic_monitoring: [
+        {
+          name: 'default',
+          rules: [synthetics, hasOrigin, hasIntegrationLabel, recording, excludedRecording, mockGrafanaRulerRule()],
+        },
+        { name: 'other', rules: [synthetics, hasOrigin, hasIntegrationLabel] },
+      ],
+      other: [{ name: 'default', rules: [synthetics, hasOrigin, hasIntegrationLabel] }],
+    });
+
+    expect(result).toEqual({
+      filteredConfig: {
+        synthetic_monitoring: [{ name: 'default', rules: [synthetics, hasOrigin, hasIntegrationLabel, recording] }],
+      },
       someRulesAreSkipped: true,
     });
   });

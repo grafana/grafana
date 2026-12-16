@@ -4,47 +4,61 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useState,
   useMemo,
   useRef,
   useSyncExternalStore,
 } from 'react';
-import { useAsync, useLocalStorage } from 'react-use';
+import { useAsync, useLocalStorage, useWindowSize } from 'react-use';
 
 import { PluginExtensionPoints, store } from '@grafana/data';
 import { getAppEvents, reportInteraction, usePluginLinks, locationService } from '@grafana/runtime';
-import { useFlagGrafanaExtensionSidebarFloating } from '@grafana/runtime/internal';
+import {
+  useFlagGrafanaExtensionSidebarFloating,
+  useFlagGrafanaExtensionSidebarPlacements,
+} from '@grafana/runtime/internal';
 import { type ExtensionPointPluginMeta } from 'app/features/plugins/extensions/appUtils';
 import { getExtensionPointPluginMeta } from 'app/features/plugins/extensions/utils';
 import { CloseExtensionSidebarEvent, OpenExtensionSidebarEvent, ToggleExtensionSidebarEvent } from 'app/types/events';
 
 import {
+  DEFAULT_EXTENSION_SIDEBAR_HEIGHT,
   DEFAULT_EXTENSION_SIDEBAR_WIDTH,
   DEFAULT_FLOATING_EXTENSION_SIDEBAR_WIDTH,
+  getMaxExtensionSidebarHeight,
+  getMaxFloatingExtensionSidebarHeight,
   MAX_EXTENSION_SIDEBAR_WIDTH,
+  MIN_EXTENSION_SIDEBAR_HEIGHT,
   MIN_EXTENSION_SIDEBAR_WIDTH,
   MAX_FLOATING_EXTENSION_SIDEBAR_WIDTH,
   MIN_FLOATING_EXTENSION_SIDEBAR_WIDTH,
 } from './constants';
 import {
+  type ExtensionSidebarDockSide,
   type ExtensionSidebarPresentation,
+  type FloatingExtensionSidebarHeightOptions,
   getEffectiveExtensionSidebarPresentation,
+  getExtensionSidebarPlacement,
+  getFloatingExtensionSidebarHeightOptions,
+  getRequestedExtensionSidebarDockSide,
   getRequestedExtensionSidebarPresentation,
-  holdFloatingExtensionSidebar,
   isExtensionSidebarFloatingOverridden,
-  isFloatingExtensionSidebarHeld,
   notifyExtensionSidebarClosed,
-  releaseFloatingExtensionSidebarHolds,
+  resolveExtensionSidebarDockSide,
   resolveExtensionSidebarPresentation,
+  setFloatingExtensionSidebarHeightOptions,
   subscribeToExtensionSidebarPresentation,
 } from './extensionSidebarLayout';
 import { EXTENSION_SIDEBAR_DOCKED_LOCAL_STORAGE_KEY, getComponentMetaFromComponentId } from './extensionSidebarUtils';
 
 const EXTENSION_SIDEBAR_WIDTH_LOCAL_STORAGE_KEY = 'grafana.navigation.extensionSidebarWidth';
+const EXTENSION_SIDEBAR_HEIGHT_LOCAL_STORAGE_KEY = 'grafana.navigation.extensionSidebarHeight';
 const FLOATING_EXTENSION_SIDEBAR_WIDTH_LOCAL_STORAGE_KEY = 'grafana.navigation.extensionSidebarFloatingWidth';
+const FLOATING_EXTENSION_SIDEBAR_HEIGHT_LOCAL_STORAGE_KEY = 'grafana.navigation.extensionSidebarFloatingHeight';
 const PERMITTED_EXTENSION_SIDEBAR_PLUGINS = [
   'grafana-assistant-app',
-  'grafana-assistant-onboarding-app',
+  'grafana-assistantonboarding-app',
   'grafana-dash-app',
   // The docs plugin ID is transitioning from grafana-grafanadocsplugin-app to grafana-pathfinder-app.
   // Support both until that migration is complete.
@@ -79,6 +93,14 @@ export type ExtensionSidebarContextType = {
    */
   setExtensionSidebarWidth: (width: number) => void;
   /**
+   * The height of the extension sidebar docked at the bottom, kept apart from the width it docks on a side with.
+   */
+  extensionSidebarHeight: number;
+  /**
+   * Set the height of the extension sidebar docked at the bottom.
+   */
+  setExtensionSidebarHeight: (height: number) => void;
+  /**
    * The width of the floating sidebar, kept apart from the docked width.
    */
   floatingExtensionSidebarWidth: number;
@@ -87,15 +109,26 @@ export type ExtensionSidebarContextType = {
    */
   setFloatingExtensionSidebarWidth: (width: number) => void;
   /**
+   * The heights the floating sidebar's extension lets core resize it between, or `null` while it lets core resize
+   * none: core then shows no top or corner handle.
+   */
+  floatingHeightOptions: FloatingExtensionSidebarHeightOptions | null;
+  /**
+   * The floating sidebar's height once the user resized it, within `floatingHeightOptions` and the window; `undefined`
+   * before, or while the extension lets core resize none, and the extension's own height applies.
+   */
+  floatingExtensionSidebarHeight: number | undefined;
+  /** Set the floating sidebar's height; `undefined` goes back to the extension's own. */
+  setFloatingExtensionSidebarHeight: (height: number | undefined) => void;
+  /**
    * How the open sidebar is laid out. `floating` takes no width from the page; the container and the
    * extension component stay mounted when this changes.
    */
   presentation: ExtensionSidebarPresentation;
   /**
-   * The open sidebar floats but a page holds it hidden (see `useHoldFloatingExtensionSidebar`): it stays mounted,
-   * not shown, and reads as closed to the toolbar, so opening it shows it.
+   * Which edge of the page the sidebar docks on. Only applies while `presentation` is `docked`.
    */
-  floatingHidden: boolean;
+  dockSide: ExtensionSidebarDockSide;
 
   props?: Record<string, unknown>;
 };
@@ -107,22 +140,19 @@ const ExtensionSidebarContext = createContext<ExtensionSidebarContextType>({
   availableComponents: new Map(),
   extensionSidebarWidth: DEFAULT_EXTENSION_SIDEBAR_WIDTH,
   setExtensionSidebarWidth: () => {},
+  extensionSidebarHeight: DEFAULT_EXTENSION_SIDEBAR_HEIGHT,
+  setExtensionSidebarHeight: () => {},
   floatingExtensionSidebarWidth: DEFAULT_FLOATING_EXTENSION_SIDEBAR_WIDTH,
   setFloatingExtensionSidebarWidth: () => {},
+  floatingHeightOptions: null,
+  floatingExtensionSidebarHeight: undefined,
+  setFloatingExtensionSidebarHeight: () => {},
   presentation: 'docked',
-  floatingHidden: false,
+  dockSide: 'right',
 });
 
 export function useExtensionSidebarContext() {
   return useContext(ExtensionSidebarContext);
-}
-
-/**
- * While `active`, holds a floating sidebar hidden: for a page whose own Assistant prompt stands in for it. Opening
- * the sidebar, including the page handing its prompt to the Assistant, releases the hold and shows it.
- */
-export function useHoldFloatingExtensionSidebar(active: boolean): void {
-  useEffect(() => (active ? holdFloatingExtensionSidebar() : undefined), [active]);
 }
 
 interface ExtensionSidebarContextProps {
@@ -141,7 +171,12 @@ export const ExtensionSidebarContextProvider = ({ children }: ExtensionSidebarCo
   );
   // Turning the flag off docks a sidebar the user floated; the override (Composer) floats it regardless.
   const canFloat = useFlagGrafanaExtensionSidebarFloating();
-  const floatingHeld = useSyncExternalStore(subscribeToExtensionSidebarPresentation, isFloatingExtensionSidebarHeld);
+  // The left and bottom docks need their own flag on top of floating's.
+  const canPlace = useFlagGrafanaExtensionSidebarPlacements() && canFloat;
+  const requestedDockSide = useSyncExternalStore(
+    subscribeToExtensionSidebarPresentation,
+    getRequestedExtensionSidebarDockSide
+  );
   const storedDockedPluginId = store.get(EXTENSION_SIDEBAR_DOCKED_LOCAL_STORAGE_KEY);
   const [extensionSidebarWidth, setExtensionSidebarWidth] = useLocalStorage(
     EXTENSION_SIDEBAR_WIDTH_LOCAL_STORAGE_KEY,
@@ -151,6 +186,20 @@ export const ExtensionSidebarContextProvider = ({ children }: ExtensionSidebarCo
     FLOATING_EXTENSION_SIDEBAR_WIDTH_LOCAL_STORAGE_KEY,
     DEFAULT_FLOATING_EXTENSION_SIDEBAR_WIDTH
   );
+  const [extensionSidebarHeight, setExtensionSidebarHeight] = useLocalStorage(
+    EXTENSION_SIDEBAR_HEIGHT_LOCAL_STORAGE_KEY,
+    DEFAULT_EXTENSION_SIDEBAR_HEIGHT
+  );
+  // Absent until the user resizes the floating height, so the extension's own height applies until then.
+  const [storedFloatingHeight, setStoredFloatingHeight, removeStoredFloatingHeight] = useLocalStorage<number>(
+    FLOATING_EXTENSION_SIDEBAR_HEIGHT_LOCAL_STORAGE_KEY
+  );
+  const floatingHeightOptions = useSyncExternalStore(
+    subscribeToExtensionSidebarPresentation,
+    getFloatingExtensionSidebarHeightOptions
+  );
+  // The bottom dock's limit follows the window, so shrinking it never leaves the page less than half.
+  const { height: windowHeight } = useWindowSize();
 
   const [currentPath, setCurrentPath] = useState(locationService.getLocation().pathname);
 
@@ -211,13 +260,13 @@ export const ExtensionSidebarContextProvider = ({ children }: ExtensionSidebarCo
     }
   }
   const [dockedComponentId, setDockedComponentId] = useState<string | undefined>(defaultDockedComponentId);
+  const dockedPluginId = getComponentMetaFromComponentId(dockedComponentId ?? '')?.pluginId;
   const presentation: ExtensionSidebarPresentation = resolveExtensionSidebarPresentation(
     requestedPresentation,
     canFloat,
-    getComponentMetaFromComponentId(dockedComponentId ?? '')?.pluginId,
+    dockedPluginId,
     floatingOverridden
   );
-  const floatingHidden = dockedComponentId !== undefined && presentation === 'floating' && floatingHeld;
 
   useEffect(() => {
     if (isLoading) {
@@ -240,10 +289,6 @@ export const ExtensionSidebarContextProvider = ({ children }: ExtensionSidebarCo
 
   const setDockedComponentWithProps = useCallback(
     (componentId: string | undefined, props?: Record<string, unknown>) => {
-      // Any request to open it shows a floating sidebar a page holds hidden.
-      if (componentId !== undefined) {
-        releaseFloatingExtensionSidebarHolds();
-      }
       setProps(props);
       setDockedComponentId(componentId);
     },
@@ -278,8 +323,7 @@ export const ExtensionSidebarContextProvider = ({ children }: ExtensionSidebarCo
         currentComponentMeta?.pluginId === event.payload.pluginId &&
         currentComponentMeta?.componentTitle === event.payload.componentTitle;
 
-      // Open but held hidden, it reads as closed, so a toggle shows it.
-      if (isCurrentlyOpen && !floatingHidden) {
+      if (isCurrentlyOpen) {
         closeSidebarHandler();
       } else {
         openSidebarHandler(event);
@@ -294,7 +338,7 @@ export const ExtensionSidebarContextProvider = ({ children }: ExtensionSidebarCo
       closeSubscription.unsubscribe();
       toggleSubscription.unsubscribe();
     };
-  }, [setDockedComponentWithProps, availableComponents, dockedComponentId, floatingHidden]);
+  }, [setDockedComponentWithProps, availableComponents, dockedComponentId]);
 
   // Closing the sidebar, or replacing its component, ends what lived in it (a Composer session).
   const shownComponentId = useRef(dockedComponentId);
@@ -305,6 +349,9 @@ export const ExtensionSidebarContextProvider = ({ children }: ExtensionSidebarCo
       notifyExtensionSidebarClosed();
     }
   }, [dockedComponentId]);
+  // The sizes were the shown extension's. A layout cleanup runs before the next extension's effects, where it declares
+  // its own; the close notice above runs after them, so clearing there would drop that declaration.
+  useLayoutEffect(() => () => setFloatingExtensionSidebarHeightOptions(null), [dockedComponentId]);
 
   // update the stored docked component id when it changes
   useEffect(() => {
@@ -326,6 +373,8 @@ export const ExtensionSidebarContextProvider = ({ children }: ExtensionSidebarCo
         fromLocalstorage: storedComponentId === dockedComponentId,
         // Read here rather than from state, so a layout switch alone does not report an open or close.
         presentation: getEffectiveExtensionSidebarPresentation(pluginId),
+        // Where it opened or closed: `presentation` alone does not say which edge a docked sidebar was on.
+        placement: getExtensionSidebarPlacement(pluginId),
       });
     }
     if (dockedComponentId) {
@@ -347,6 +396,11 @@ export const ExtensionSidebarContextProvider = ({ children }: ExtensionSidebarCo
           MAX_EXTENSION_SIDEBAR_WIDTH
         ),
         setExtensionSidebarWidth,
+        extensionSidebarHeight: Math.min(
+          Math.max(extensionSidebarHeight ?? DEFAULT_EXTENSION_SIDEBAR_HEIGHT, MIN_EXTENSION_SIDEBAR_HEIGHT),
+          getMaxExtensionSidebarHeight(windowHeight)
+        ),
+        setExtensionSidebarHeight,
         floatingExtensionSidebarWidth: Math.min(
           Math.max(
             floatingExtensionSidebarWidth ?? DEFAULT_FLOATING_EXTENSION_SIDEBAR_WIDTH,
@@ -355,8 +409,18 @@ export const ExtensionSidebarContextProvider = ({ children }: ExtensionSidebarCo
           MAX_FLOATING_EXTENSION_SIDEBAR_WIDTH
         ),
         setFloatingExtensionSidebarWidth,
+        floatingHeightOptions,
+        floatingExtensionSidebarHeight:
+          floatingHeightOptions && typeof storedFloatingHeight === 'number'
+            ? Math.min(
+                Math.max(storedFloatingHeight, floatingHeightOptions.minHeight),
+                getMaxFloatingExtensionSidebarHeight(windowHeight)
+              )
+            : undefined,
+        setFloatingExtensionSidebarHeight: (height) =>
+          height === undefined ? removeStoredFloatingHeight() : setStoredFloatingHeight(height),
         presentation,
-        floatingHidden,
+        dockSide: resolveExtensionSidebarDockSide(requestedDockSide, canPlace, dockedPluginId),
         props,
       }}
     >

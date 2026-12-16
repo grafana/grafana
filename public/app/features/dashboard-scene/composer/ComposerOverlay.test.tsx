@@ -197,30 +197,38 @@ describe('picking', () => {
     });
   });
 
-  it('leaves Composer on Escape', async () => {
+  it('keeps Composer open on Escape', async () => {
     const { scene, session, startPick } = setup();
-    const pick = startPick();
+    const modeBefore = scene.state.mode;
+    const resolved = jest.fn();
+    startPick().then(resolved);
 
-    fireEvent.keyDown(window, { key: 'Escape' });
+    const escape = fireEvent.keyDown(window, { key: 'Escape' });
+    await act(async () => {});
 
-    await expect(pick).resolves.toBeNull();
-    expect(session.isClosed).toBe(true);
-    expect(scene.state.mode).toBe('view');
+    expect(escape).toBe(false); // swallowed, so exit edit and close view panel do not see it either
+    expect(resolved).not.toHaveBeenCalled();
+    expect(session.isClosed).toBe(false);
+    expect(session.getOverlayState().picking).toBe(true);
+    expect(scene.state.mode).toBe(modeBefore);
   });
 
-  it('cancels a drag on the first Escape and leaves Composer on the next', async () => {
+  it('cancels a drag on Escape and keeps Composer open', async () => {
     const { session, startPick } = setup();
-    const pick = startPick();
+    const resolved = jest.fn();
+    startPick().then(resolved);
     const overlay = screen.getByTestId('dashboard-composer-overlay');
     fireEvent.pointerDown(overlay, { clientX: 150, clientY: 250, button: 0, shiftKey: true });
     fireEvent.pointerMove(overlay, { clientX: 350, clientY: 450 });
+    expect(screen.getByTestId('composer-region-draft')).toBeInTheDocument();
 
     fireEvent.keyDown(window, { key: 'Escape' });
+    fireEvent.keyDown(window, { key: 'Escape' });
+    await act(async () => {});
+
+    expect(screen.queryByTestId('composer-region-draft')).not.toBeInTheDocument();
+    expect(resolved).not.toHaveBeenCalled();
     expect(session.isClosed).toBe(false);
-
-    fireEvent.keyDown(window, { key: 'Escape' });
-    await expect(pick).resolves.toBeNull();
-    expect(session.isClosed).toBe(true);
   });
 
   it('leaves Escape and pointer events inside an annotation anchor to the plugin', async () => {
@@ -242,9 +250,17 @@ describe('picking', () => {
     expect(resolved).not.toHaveBeenCalled();
     expect(session.getOverlayState().picking).toBe(true);
 
-    fireEvent.keyDown(document.body, { key: 'Escape' });
+    const outside = fireEvent.keyDown(document.body, { key: 'Escape' });
+    await act(async () => {});
+
+    expect(outside).toBe(false); // outside the anchor the overlay still swallows it, and stays open
+    expect(resolved).not.toHaveBeenCalled();
+    expect(session.isClosed).toBe(false);
+
+    act(() => {
+      session.exit();
+    });
     await expect(pick).resolves.toBeNull();
-    expect(session.isClosed).toBe(true);
   });
 });
 
@@ -447,6 +463,8 @@ describe('annotations', () => {
     // (28px) pin right of and above the tail.
     expect(pin).toHaveStyle({ left: '200px', top: '350px' });
     expect(anchor).toHaveStyle({ position: 'absolute', left: '214px', top: '336px' });
+    // It sits over the pin, so a click or hover on the pin's centre must reach the pin.
+    expect(anchor).toHaveStyle({ pointerEvents: 'none' });
 
     // Follows the element like the pin does.
     panelRect = { ...panelRect, top: 50 };
@@ -1872,17 +1890,32 @@ describe('hover pass-through', () => {
     expect(seen.mousedown).not.toHaveBeenCalled();
   });
 
-  it('keeps blocking presses and clicks while Select is off, and still passes moves', () => {
+  it('passes presses and clicks to the document while no pick is pending, so it works as outside Composer', () => {
     setup();
+    const { plot, seen } = panelInContainer();
+
+    const pressed = fireEvent.pointerDown(plot, { clientX: 200, clientY: 350, button: 0 });
+    fireEvent.mouseDown(plot, { clientX: 200, clientY: 350, button: 0 });
+    fireEvent.click(plot, { clientX: 200, clientY: 350 });
+    fireEvent.pointerMove(plot, { clientX: 210, clientY: 360 });
+
+    expect(pressed).toBe(true);
+    expect(seen.pointerdown).toHaveBeenCalledTimes(1);
+    expect(seen.mousedown).toHaveBeenCalledTimes(1);
+    expect(seen.click).toHaveBeenCalledTimes(1);
+    expect(seen.pointermove).toHaveBeenCalledTimes(1);
+  });
+
+  it('holds presses again while paused, even with no pick pending', () => {
+    const { session } = setup();
+    act(() => session.setPaused(true));
     const { plot, seen } = panelInContainer();
 
     fireEvent.pointerDown(plot, { clientX: 200, clientY: 350, button: 0 });
     fireEvent.click(plot, { clientX: 200, clientY: 350 });
-    fireEvent.pointerMove(plot, { clientX: 210, clientY: 360 });
 
     expect(seen.pointerdown).not.toHaveBeenCalled();
     expect(seen.click).not.toHaveBeenCalled();
-    expect(seen.pointermove).toHaveBeenCalledTimes(1);
   });
 
   it('lets the wheel scroll', () => {
@@ -2098,6 +2131,20 @@ describe('annotations and data layers', () => {
   });
 });
 
+/**
+ * A stand-in for DashboardControlsChrome around `controls`: it clips its overflow, as the chrome does while it
+ * caps and scrolls a long variable list, and it sits from `top` to `bottom`.
+ */
+function wrapInChrome(controls: HTMLElement, { top = 0, bottom = 64 } = {}) {
+  const chrome = document.createElement('div');
+  chrome.style.overflowY = 'auto';
+  controls.replaceWith(chrome);
+  chrome.appendChild(controls);
+  const rect = controls.getBoundingClientRect();
+  chrome.getBoundingClientRect = () => ({ ...rect, top, bottom, y: top, height: bottom - top });
+  return chrome;
+}
+
 describe('dashboard controls', () => {
   function mountControls() {
     const container = screen.getByTestId('dashboard-composer-overlay').parentElement!.parentElement!;
@@ -2110,6 +2157,170 @@ describe('dashboard controls', () => {
     return { controls, save };
   }
   const blocker = () => screen.getByTestId('dashboard-composer-overlay');
+
+  it('clips the hover outline where a panel scrolls under the controls', () => {
+    const { startPick } = setup();
+    mountControls();
+    panelRect = { left: 100, top: 20, width: 400, height: 300 };
+    startPick();
+
+    fireEvent.pointerMove(blocker(), { clientX: 250, clientY: 100 });
+
+    expect(screen.getByTestId('composer-hover')).toHaveStyle({ clipPath: 'inset(44px -4px -4px)' });
+  });
+
+  it('limits a Select drag to the visible controls height when the variable list scrolls', () => {
+    const { session } = setup();
+    wrapInChrome(mountControls().controls, { bottom: 48 });
+    act(() => {
+      session.pickElement(new AbortController().signal, { drag: 'elements' });
+    });
+
+    fireEvent.pointerDown(blocker(), { clientX: 300, clientY: 60, button: 0 });
+    fireEvent.pointerMove(blocker(), { clientX: 100, clientY: 20 });
+
+    expect(screen.getByTestId('composer-region-draft')).toHaveStyle({ clipPath: 'inset(28px -4px -4px)' });
+  });
+
+  it('does not take the part of the controls scrolled out of their chrome for the controls', () => {
+    const { startPick } = setup();
+    startPick();
+    const { controls, save } = mountControls();
+    // The chrome starts 30px down: the controls above that are scrolled up under the app header.
+    wrapInChrome(controls, { top: 30 });
+    const header = document.createElement('button');
+    document.body.appendChild(header);
+
+    fireEvent.pointerDown(header, { clientX: 100, clientY: 10, button: 0 });
+    fireEvent.pointerMove(window, { clientX: 100, clientY: 120 });
+    expect(screen.queryByTestId('composer-region-draft')).not.toBeInTheDocument();
+    fireEvent.pointerUp(header, { clientX: 100, clientY: 120 });
+
+    fireEvent.pointerDown(save, { clientX: 100, clientY: 40, button: 0 });
+    fireEvent.pointerMove(window, { clientX: 100, clientY: 140 });
+    expect(screen.getByTestId('composer-region-draft')).toBeInTheDocument();
+    header.remove();
+  });
+
+  it('measures the controls as they are when their parent does not clip them', () => {
+    const { startPick } = setup();
+    const { controls } = mountControls();
+    // A wrapper without a box of its own, which would cut the controls to nothing if its rect counted.
+    const wrapper = document.createElement('div');
+    wrapper.style.display = 'contents';
+    controls.replaceWith(wrapper);
+    wrapper.appendChild(controls);
+    const rect = controls.getBoundingClientRect();
+    wrapper.getBoundingClientRect = () => ({ ...rect, top: 0, bottom: 0, y: 0, height: 0 });
+    panelRect = { left: 100, top: 20, width: 400, height: 300 };
+    startPick();
+
+    fireEvent.pointerMove(blocker(), { clientX: 250, clientY: 100 });
+
+    expect(screen.getByTestId('composer-hover')).toHaveStyle({ clipPath: 'inset(44px -4px -4px)' });
+  });
+
+  it('keeps the pin of a screenshot dragged up to the controls, held just below them', async () => {
+    const { session, startPick, annotate } = setup();
+    mountControls();
+    act(() => session.setTool('screenshot'));
+    const pick = startPick();
+
+    fireEvent.pointerDown(blocker(), { clientX: 500, clientY: 200, button: 0 });
+    fireEvent.pointerMove(blocker(), { clientX: 700, clientY: 30 });
+    fireEvent.pointerUp(blocker(), { clientX: 700, clientY: 30 });
+    // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- the drag above resolves a region
+    const { ref } = (await pick) as { ref: { kind: 'region'; regionId: string } };
+    annotate([item({ id: 'r', ref, point: { x: 1, y: 0 } })]);
+    const anchor = session.getAnnotationAnchor('r');
+    await nextFrame();
+
+    // The region starts where the controls end, so a pin on its top-right corner would sit on them: its tail is
+    // held a pin's height (28px) below them instead, and the open editor's anchor follows the pin.
+    expect(screen.getByTestId('composer-annotation-outline-r')).toHaveStyle({ top: '64px', height: '136px' });
+    expect(screen.getByRole('button', { name: 'Comment 1' })).toHaveStyle({ left: '700px', top: '92px' });
+    expect(anchor).toHaveStyle({ left: '714px', top: '14px' });
+  });
+
+  it('draws a screenshot started on the controls over them when the page itself scrolls', async () => {
+    const { session, startPick, annotate } = setup();
+    // No body scroller beside the overlay: the page scrolls, so the scroller's top is the viewport's.
+    const { save } = mountControls();
+    act(() => session.setTool('screenshot'));
+    const pick = startPick();
+
+    fireEvent.pointerDown(save, { clientX: 100, clientY: 20, button: 0 });
+    fireEvent.pointerMove(save, { clientX: 400, clientY: 300 });
+    fireEvent.pointerUp(save, { clientX: 400, clientY: 300 });
+    // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- the drag above resolves a region
+    const { ref } = (await pick) as { ref: { kind: 'region'; regionId: string } };
+    annotate([item({ id: 'r', ref, point: { x: 1, y: 0 } })]);
+
+    const outline = screen.getByTestId('composer-annotation-outline-r');
+    expect(outline).toHaveStyle({ top: '20px', height: '280px' });
+    expect(outline.style.clipPath).toBe('');
+    expect(screen.getByRole('button', { name: 'Comment 1' })).toBeInTheDocument();
+  });
+
+  it('keeps a drag that runs up over the controls a drag, though only a sliver of it shows below them', () => {
+    const { session, startPick } = setup();
+    mountControls();
+    act(() => session.setTool('screenshot'));
+    startPick();
+
+    fireEvent.pointerDown(blocker(), { clientX: 500, clientY: 69, button: 0 });
+    fireEvent.pointerMove(blocker(), { clientX: 500, clientY: 20 });
+
+    expect(screen.getByTestId('composer-region-draft')).toHaveStyle({ top: '64px', height: '5px', width: '0px' });
+  });
+
+  it.each(['up', 'down'])(
+    'keeps the draft and screenshot below the time picker when dragging %s',
+    async (direction) => {
+      const { session, startPick } = setup();
+      const { save } = mountControls();
+      save.setAttribute('data-dashboard-actions', '');
+      act(() => session.setTool('screenshot'));
+      const pick = startPick();
+      const top = { clientX: 700, clientY: 30 };
+      const bottom = { clientX: 500, clientY: 200 };
+      const [from, to] = direction === 'up' ? [bottom, top] : [top, bottom];
+      const target = direction === 'up' ? blocker() : save;
+
+      fireEvent.pointerDown(target, { ...from, button: 0 });
+      fireEvent.pointerMove(target, to);
+      expect(screen.getByTestId('composer-region-draft')).toHaveStyle({ top: '64px', height: '136px' });
+      fireEvent.pointerUp(target, to);
+
+      await expect(pick).resolves.toMatchObject({
+        ref: { kind: 'region' },
+        rect: { x: 500 / 1024, y: 64 / 768, width: 200 / 1024, height: 136 / 768 },
+      });
+    }
+  );
+
+  it('clips a scrolled screenshot and keeps its open editor below the controls', async () => {
+    const { session, annotate } = setup();
+    mountControls();
+    const body = mountDashboardBody();
+    bodyRect = { left: 0, top: 64, width: 1024, height: 704 };
+    const region = session.createRegionPick({ left: 150, top: 120, width: 300, height: 150 });
+    if (!region) {
+      throw new Error('Expected a region on the mounted overlay');
+    }
+    annotate([item({ ref: region.ref, point: region.point })]);
+    const anchor = session.getAnnotationAnchor('a');
+    expect(screen.getByRole('button', { name: 'Comment 1' })).toHaveStyle({ top: '120px' });
+
+    body.scrollTop = 100;
+    fireEvent.scroll(body);
+    await nextFrame();
+
+    expect(screen.getByTestId('composer-annotation-outline-a')).toHaveStyle({ clipPath: 'inset(44px -4px -4px)' });
+    expect(screen.queryByRole('button', { name: 'Comment 1' })).not.toBeInTheDocument();
+    expect(anchor?.parentElement).toHaveStyle({ top: '64px', overflowY: 'clip' });
+    expect(anchor).toHaveStyle({ top: '8px', width: '1px', height: '1px' });
+  });
 
   it('clips an outline where its panel scrolls under the controls, and hides a pin that would sit on them', () => {
     const { annotate } = setup();
@@ -2138,7 +2349,8 @@ describe('dashboard controls', () => {
     expect(screen.queryByRole('button', { name: /^Comment/ })).not.toBeInTheDocument();
     // The open editor stays in view, a spacing step below the controls; a staged preview has no pin to show beside.
     expect(open).not.toHaveStyle({ display: 'none' });
-    expect(open).toHaveStyle({ top: '72px' });
+    expect(open?.parentElement).toHaveStyle({ top: '64px' });
+    expect(open).toHaveStyle({ top: '8px' });
     expect(staged).toHaveStyle({ display: 'none' });
   });
 
@@ -2217,6 +2429,35 @@ describe('dashboard controls', () => {
     });
   });
 
+  it('marks nothing with Remove on a drag from the controls onto a panel, and marks on the next click', async () => {
+    const { session, startPick } = setup();
+    mountDashboardBody();
+    act(() => session.setTool('remove'));
+    const pick = startPick();
+    const settled = jest.fn();
+    pick.then(settled);
+    const { controls, save } = mountControls();
+    // A press and release on different elements click their nearest common ancestor.
+    const common = controls.parentElement!;
+    expect(common.contains(panelRoot!)).toBe(true);
+
+    fireEvent.pointerDown(save, { clientX: 100, clientY: 30, button: 0 });
+    fireEvent.pointerMove(window, { clientX: 200, clientY: 350 });
+    expect(screen.queryByTestId('composer-region-draft')).not.toBeInTheDocument();
+    fireEvent.pointerUp(panelRoot!, { clientX: 200, clientY: 350 });
+    fireEvent.click(common, { clientX: 200, clientY: 350 });
+    await act(async () => {});
+
+    expect(settled).not.toHaveBeenCalled();
+    expect(session.getOverlayState().picking).toBe(true);
+
+    fireEvent.pointerDown(panelRoot!, { clientX: 200, clientY: 350, button: 0 });
+    fireEvent.pointerUp(panelRoot!, { clientX: 200, clientY: 350 });
+    fireEvent.click(panelRoot!, { clientX: 200, clientY: 350 });
+
+    await expect(pick).resolves.toMatchObject({ ref: { kind: 'panel', panelId: 3 }, tool: 'remove' });
+  });
+
   it('leaves a press on the controls that moves less than 8px to the control', async () => {
     const { startPick } = setup();
     const settled = jest.fn();
@@ -2249,15 +2490,17 @@ describe('dashboard controls', () => {
     expect(save).not.toHaveFocus();
   });
 
-  it('keeps pins drawn over the controls clickable', async () => {
+  it('keeps the pin of a region drawn from the controls clickable', async () => {
     const { session, startPick, annotate } = setup();
+    mountDashboardBody();
+    bodyRect = { left: 0, top: 64, width: 1024, height: 704 };
+    const { controls } = mountControls();
     const pick = startPick();
-    fireEvent.pointerDown(blocker(), { clientX: 150, clientY: 40, button: 0 });
-    fireEvent.pointerMove(blocker(), { clientX: 350, clientY: 200 });
-    fireEvent.pointerUp(blocker(), { clientX: 350, clientY: 200 });
+    fireEvent.pointerDown(controls, { clientX: 150, clientY: 40, button: 0 });
+    fireEvent.pointerMove(window, { clientX: 350, clientY: 200 });
+    fireEvent.pointerUp(window, { clientX: 350, clientY: 200 });
     // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- the drag above resolves a region
     const { ref } = (await pick) as { ref: { kind: 'region'; regionId: string } };
-    mountControls();
     annotate([item({ id: 'r', ref, point: { x: 1, y: 0 } })]);
     const listener = jest.fn();
     session.onAnnotationClick(listener);
@@ -2442,6 +2685,127 @@ describe('variables', () => {
     // Tail on the top-right corner (220, 10), held a pin's height inside the overlay's top edge.
     expect(screen.getByRole('button', { name: 'Comment 1' })).toHaveStyle({ left: '220px', top: '28px' });
   });
+
+  it('clips a variable the controls show half of, and draws nothing once they scroll it out of sight', async () => {
+    let scene: DashboardScene | undefined;
+    const { annotate } = setup((s) => {
+      withVariable(s);
+      scene = s;
+    });
+    const control = mountVariableControl(scene!).label.parentElement!;
+    // The capped chrome shows the controls down to 48px: the variable, from 10px to 50px, is cut off below.
+    wrapInChrome(control.parentElement!, { bottom: 48 });
+    annotate([item({ id: 'v', ref: { kind: 'variable', name: 'env' }, point: { x: 1, y: 0 } })]);
+
+    expect(screen.getByTestId('composer-annotation-outline-v')).toHaveStyle({ clipPath: 'inset(-4px -4px 2px -4px)' });
+    expect(screen.getByRole('button', { name: 'Comment 1' })).toBeInTheDocument();
+
+    // Scrolled on, it lies below the visible controls, over the dashboard body.
+    const rect = control.getBoundingClientRect();
+    control.getBoundingClientRect = () => ({ ...rect, top: 100, bottom: 140, y: 100 });
+    fireEvent.scroll(window);
+    await nextFrame();
+
+    expect(screen.queryByTestId('composer-annotation-outline-v')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Comment 1' })).not.toBeInTheDocument();
+  });
+
+  it("hides a variable's pin once the controls scroll its top-right corner out of sight, while the rest shows", () => {
+    let scene: DashboardScene | undefined;
+    const { annotate } = setup((s) => {
+      withVariable(s);
+      scene = s;
+    });
+    const control = mountVariableControl(scene!).label.parentElement!;
+    // The controls have scrolled inside their chrome, which shows them from 20px: the variable, from 10px to 50px,
+    // is cut off above, where its pin's point is.
+    wrapInChrome(control.parentElement!, { top: 20 });
+    annotate([item({ id: 'v', ref: { kind: 'variable', name: 'env' }, point: { x: 1, y: 0 } })]);
+
+    expect(screen.getByTestId('composer-annotation-outline-v')).toHaveStyle({ clipPath: 'inset(10px -4px -4px -4px)' });
+    expect(screen.queryByRole('button', { name: 'Comment 1' })).not.toBeInTheDocument();
+  });
+
+  it.each([
+    { where: 'in view', top: 10, kinds: ['panel', 'variable'] },
+    { where: 'scrolled out of sight', top: 100, kinds: ['panel'] },
+  ])('picks what a Select drag covers with a variable $where in the controls', async ({ top, kinds }) => {
+    let scene: DashboardScene | undefined;
+    const { session } = setup((s) => {
+      withVariable(s);
+      scene = s;
+    });
+    mountDashboardBody();
+    const control = mountVariableControl(scene!).label.parentElement!;
+    wrapInChrome(control.parentElement!, { bottom: 48 });
+    const rect = control.getBoundingClientRect();
+    control.getBoundingClientRect = () => ({ ...rect, top, bottom: top + 40, y: top });
+    let pick: Promise<unknown> = Promise.resolve();
+    act(() => {
+      pick = session.pickElement(new AbortController().signal, { drag: 'elements' });
+    });
+    const overlay = screen.getByTestId('dashboard-composer-overlay');
+
+    // From the body up over the controls, so the drag reaches the variable's box wherever it has scrolled to.
+    fireEvent.pointerDown(overlay, { clientX: 300, clientY: 350, button: 0 });
+    fireEvent.pointerMove(overlay, { clientX: 10, clientY: 20 });
+    expect(screen.getAllByTestId('composer-drag-covered')).toHaveLength(kinds.length);
+    fireEvent.pointerUp(overlay, { clientX: 10, clientY: 20 });
+
+    // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- the drag above resolves elements
+    const { elements } = (await pick) as { elements: Array<{ ref: { kind: string } }> };
+    expect(elements.map(({ ref }) => ref.kind).sort()).toEqual(kinds);
+  });
+
+  it('moves the outline to the variable under a still pointer when the controls scroll', async () => {
+    let scene: DashboardScene | undefined;
+    const { startPick } = setup((s) => {
+      withVariable(s);
+      scene = s;
+    });
+    startPick();
+    const { value } = mountVariableControl(scene!);
+    const control = value.parentElement!;
+    document.elementsFromPoint = () => [value];
+    fireEvent.pointerMove(value, { clientX: 50, clientY: 30 });
+    expect(screen.getByTestId('composer-hover')).toHaveStyle({ top: '10px' });
+
+    // The controls scroll: the variable moves up under the pointer, which has not moved.
+    const rect = control.getBoundingClientRect();
+    control.getBoundingClientRect = () => ({ ...rect, top: 2, bottom: 42, y: 2 });
+    fireEvent.scroll(control.parentElement!);
+    await nextFrame();
+    expect(screen.getByTestId('composer-hover')).toHaveStyle({ top: '2px' });
+
+    // Scrolled on, nothing in the controls is under it: the dashboard behind them is not what it points at.
+    document.elementsFromPoint = () => [];
+    fireEvent.scroll(control.parentElement!);
+    await nextFrame();
+    expect(screen.queryByTestId('composer-hover')).not.toBeInTheDocument();
+  });
+
+  it('outlines no variable that something else covers under a still pointer when the controls scroll', async () => {
+    let scene: DashboardScene | undefined;
+    const { startPick } = setup((s) => {
+      withVariable(s);
+      scene = s;
+    });
+    startPick();
+    const { value } = mountVariableControl(scene!);
+    const control = value.parentElement!;
+    document.elementsFromPoint = () => [value];
+    fireEvent.pointerMove(value, { clientX: 50, clientY: 30 });
+    expect(screen.getByTestId('composer-hover')).toBeInTheDocument();
+
+    // The controls scroll a menu, a pin or another control over the variable: a move there would hit that, not the
+    // variable, so the scroll does not outline the variable either.
+    const cover = document.createElement('div');
+    control.parentElement!.appendChild(cover);
+    document.elementsFromPoint = () => [cover, value];
+    fireEvent.scroll(control.parentElement!);
+    await nextFrame();
+    expect(screen.queryByTestId('composer-hover')).not.toBeInTheDocument();
+  });
 });
 
 describe('pick hint', () => {
@@ -2523,6 +2887,18 @@ describe('pick hint', () => {
     move(210, 360);
     frame();
     expect(hint()).toBeInTheDocument();
+  });
+
+  it('hides when a turn starts, though the pointer has not moved', () => {
+    const { session, startPick } = setup();
+    startPick();
+    move(200, 350);
+    frame();
+    expect(hint()).toBeInTheDocument();
+
+    act(() => session.setWorking(true));
+
+    expect(hint()).not.toBeInTheDocument();
   });
 
   it('does not show without a pending pick or during a capture', () => {

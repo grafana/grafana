@@ -20,7 +20,7 @@ func SetupRBACRole(t *testing.T, db db.DB, user *user.SignedInUser) *accesscontr
 	t.Helper()
 
 	var role *accesscontrol.Role
-	err := db.WithDbSession(context.Background(), func(sess *sqlstore.DBSession) error {
+	err := db.WithDbSession(t.Context(), func(sess *sqlstore.DBSession) error {
 		role = &accesscontrol.Role{
 			OrgID:   user.OrgID,
 			UID:     "test_role",
@@ -52,7 +52,7 @@ func SetupRBACRole(t *testing.T, db db.DB, user *user.SignedInUser) *accesscontr
 func SetupRBACPermission(t *testing.T, db db.DB, role *accesscontrol.Role, user *user.SignedInUser) {
 	t.Helper()
 
-	err := db.WithDbSession(context.Background(), func(sess *sqlstore.DBSession) error {
+	err := db.WithDbSession(t.Context(), func(sess *sqlstore.DBSession) error {
 		if _, err := sess.Exec("DELETE FROM permission WHERE role_id = ?", role.ID); err != nil {
 			return err
 		}
@@ -108,7 +108,7 @@ func CreateDashboard(t *testing.T, svc dashboards.DashboardService, cmd dashboar
 		OrgID:     cmd.OrgID,
 		Dashboard: dash,
 	}
-	result, err := svc.SaveDashboard(context.Background(), dto, true)
+	result, err := svc.SaveDashboard(t.Context(), dto, true)
 	require.NoError(t, err)
 	require.NotNil(t, result)
 

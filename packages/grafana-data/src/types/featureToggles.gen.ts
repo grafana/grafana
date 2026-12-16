@@ -34,11 +34,6 @@ export interface FeatureToggles {
   */
   lokiExperimentalStreaming?: boolean;
   /**
-  * Allow elements nesting
-  * @default false
-  */
-  canvasPanelNesting?: boolean;
-  /**
   * Enables cross-account querying in CloudWatch datasources
   * @default true
   */
@@ -280,11 +275,6 @@ export interface FeatureToggles {
   */
   disableScriptedDashboards?: boolean;
   /**
-  * Enables undo/redo in dynamic dashboards
-  * @default false
-  */
-  dashboardUndoRedo?: boolean;
-  /**
   * Enables viewing non-applicable drilldowns on a panel level
   * @default false
   */
@@ -309,11 +299,6 @@ export interface FeatureToggles {
   * @default false
   */
   reportRenderBinding?: boolean;
-  /**
-  * Allow pan and zoom in canvas panel
-  * @default false
-  */
-  canvasPanelPanZoom?: boolean;
   /**
   * Enables shared crosshair in table panel
   * @default false
@@ -380,16 +365,6 @@ export interface FeatureToggles {
   */
   sqlExpressionsCodeMirror?: boolean;
   /**
-  * Enable grafana's embedded kube-aggregator
-  * @default false
-  */
-  kubernetesAggregator?: boolean;
-  /**
-  * Enable CAP token based authentication in grafana's embedded kube-aggregator
-  * @default false
-  */
-  kubernetesAggregatorCapTokenAuth?: boolean;
-  /**
   * Enables the use of scope filters in Grafana
   * @default false
   */
@@ -430,22 +405,12 @@ export interface FeatureToggles {
   */
   playlistsRBAC?: boolean;
   /**
-  * Enables Saved queries (query library) RBAC permissions
-  * @default true
-  */
-  savedQueriesRBAC?: boolean;
-  /**
-  * Enables the new Saved queries (query library) modal experience
-  * @default true
-  */
-  newSavedQueriesExperience?: boolean;
-  /**
   * Displays datasource provisioned dashboards in dashboard empty page, only when coming from datasource configuration page
   * @default false
   */
   dashboardLibrary?: boolean;
   /**
-  * Displays datasource provisioned and community dashboards in dashboard empty page, only when coming from datasource configuration page
+  * Displays data source provisioned and community dashboards in dashboard empty page, only when coming from data source configuration page
   * @default false
   */
   suggestedDashboards?: boolean;
@@ -479,11 +444,6 @@ export interface FeatureToggles {
   * @default false
   */
   alertingAlertListPanelEnhancements?: boolean;
-  /**
-  * Enables the new Alerting navigation structure with improved menu grouping
-  * @default true
-  */
-  alertingNavigationV2?: boolean;
   /**
   * Disables the ability to send alerts to an external Alertmanager datasource.
   * @default false
@@ -550,11 +510,6 @@ export interface FeatureToggles {
   * @default true
   */
   prometheusAzureOverrideAudience?: boolean;
-  /**
-  * Allows authenticated API calls in actions
-  * @default false
-  */
-  vizActionsAuth?: boolean;
   /**
   * Uses Prometheus rules as the primary source of truth for ruler-enabled data sources
   * @default false
@@ -963,11 +918,6 @@ export interface FeatureToggles {
   */
   awsDatasourcesHttpProxy?: boolean;
   /**
-  * Show transformation quick-start cards in empty transformations state
-  * @default false
-  */
-  transformationsEmptyPlaceholder?: boolean;
-  /**
   * Enable TTL plugin instance manager
   * @default false
   */
@@ -999,7 +949,7 @@ export interface FeatureToggles {
   queryWithAssistant?: boolean;
   /**
   * Enables next generation query editor experience
-  * @default false
+  * @default true
   */
   queryEditorNext?: boolean;
   /**
@@ -1188,7 +1138,7 @@ export interface FeatureToggles {
   */
   ['alerting.syncExternalAlertmanager']?: boolean;
   /**
-  * Enables Critical User Journey (CUJ) tracking
+  * Deprecated: replaced by grafana.cujTracking. Enables Critical User Journey (CUJ) tracking
   * @default false
   */
   cujTracking?: boolean;

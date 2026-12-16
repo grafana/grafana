@@ -17,6 +17,7 @@ For anyone who reviews code for the Grafana backend, get a basic understanding o
 - [Communication](/contribute/backend/communication.md)
 - [Database](/contribute/backend/database.md)
 - [HTTP API](/pkg/api/README.md)
+- [Operators](/pkg/operators/README.md)
 
 ## Guidelines for contributors who make or review large changes to the backend
 

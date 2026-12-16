@@ -15,12 +15,18 @@ import { transformSaveModelToScene } from '../serialization/transformSaveModelTo
 import { DashboardModelCompatibilityWrapper } from '../utils/DashboardModelCompatibilityWrapper';
 import { findVizPanelByKey } from '../utils/findVizPanel';
 import { activateFullSceneTree } from '../utils/test-utils';
-import * as utils from '../utils/utils';
+import { getDashboardSceneFor } from '../utils/utils';
 
 import { PanelOptionsPane } from './PanelOptionsPane';
 import { testDashboard } from './testfiles/testDashboard';
 
-jest.spyOn(utils, 'getDashboardSceneFor').mockReturnValue(new DashboardScene({}));
+jest.mock('../utils/utils', () =>
+  jest
+    .requireActual('test/helpers/partialMock')
+    .partialMock(jest.requireActual('../utils/utils'), { getDashboardSceneFor: jest.fn() })
+);
+
+jest.mocked(getDashboardSceneFor).mockReturnValue(new DashboardScene({}));
 
 const pluginWithFieldConfig = getPanelPlugin({
   id: 'TestPanel',
@@ -39,22 +45,6 @@ jest.mock('@grafana/runtime', () => ({
   ...jest.requireActual('@grafana/runtime'),
   getPluginImportUtils: () => ({
     getPanelPluginFromCache: jest.fn(() => pluginToLoad ?? pluginWithFieldConfig),
-  }),
-}));
-
-jest.mock('@grafana/runtime/internal', () => ({
-  ...jest.requireActual('@grafana/runtime/internal'),
-  useListedPanelPluginMetas: jest.fn().mockReturnValue({
-    loading: false,
-    error: undefined,
-    value: [
-      {
-        id: 'TestPanel',
-        name: 'Test Panel',
-        sort: 0,
-        info: { logos: { small: '' } },
-      },
-    ],
   }),
 }));
 
@@ -336,6 +326,28 @@ describe('PanelOptionsPane', () => {
 
       expect(mockOnFieldConfigChange).not.toHaveBeenCalled();
     });
+  });
+
+  it.each([
+    ['hidden-panel', 'Hidden visualization'],
+    ['missing-panel', 'Panel plugin not found (missing-panel)'],
+  ])('shows the correct editor heading for %s', async (pluginId, heading) => {
+    const { optionsPane, panel } = setupTest('panel-1');
+    const meta = {
+      ...pluginWithFieldConfig.meta,
+      id: 'hidden-panel',
+      name: 'Hidden visualization',
+      info: { ...pluginWithFieldConfig.meta.info, logos: { small: '/img/panel.svg', large: '/img/panel.svg' } },
+      hideFromList: true,
+    };
+    setPanelPluginMetas({ [meta.id]: meta });
+    try {
+      panel.setState({ pluginId });
+      render(<optionsPane.Component model={optionsPane} />);
+      expect(await screen.findByRole('heading', { name: heading })).toBeInTheDocument();
+    } finally {
+      setPanelPluginMetas({});
+    }
   });
 
   describe('Show only overrides button', () => {

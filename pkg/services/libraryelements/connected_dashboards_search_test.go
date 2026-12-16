@@ -51,7 +51,7 @@ func TestSearchConnectedDashboardsFinder_GetDashboardsByLibraryPanelUID(t *testi
 		},
 	}
 	finder := &SearchConnectedDashboardsFinder{Searcher: searcher}
-	ctx := apirequest.WithNamespace(context.Background(), "org-5")
+	ctx := apirequest.WithNamespace(t.Context(), "org-5")
 
 	results, err := finder.GetDashboardsByLibraryPanelUID(ctx, "test-library-panel", 5)
 	require.NoError(t, err)
@@ -69,7 +69,7 @@ func TestSearchConnectedDashboardsFinder_GetDashboardsByLibraryPanelUID(t *testi
 func TestSearchConnectedDashboardsFinder_GetDashboardsByLibraryPanelUID_Error(t *testing.T) {
 	wantErr := assert.AnError
 	finder := &SearchConnectedDashboardsFinder{Searcher: &fakeResourceIndexClient{err: wantErr}}
-	ctx := apirequest.WithNamespace(context.Background(), "org-5")
+	ctx := apirequest.WithNamespace(t.Context(), "org-5")
 
 	_, err := finder.GetDashboardsByLibraryPanelUID(ctx, "test-library-panel", 5)
 	assert.ErrorIs(t, err, wantErr)
@@ -78,7 +78,7 @@ func TestSearchConnectedDashboardsFinder_GetDashboardsByLibraryPanelUID_Error(t 
 func TestSearchConnectedDashboardsFinder_GetDashboardsByLibraryPanelUID_MissingNamespace(t *testing.T) {
 	finder := &SearchConnectedDashboardsFinder{Searcher: &fakeResourceIndexClient{}}
 
-	_, err := finder.GetDashboardsByLibraryPanelUID(context.Background(), "test-library-panel", 5)
+	_, err := finder.GetDashboardsByLibraryPanelUID(t.Context(), "test-library-panel", 5)
 	assert.Error(t, err)
 }
 
@@ -87,7 +87,7 @@ func TestSearchConnectedDashboardsFinder_GetDashboardsByLibraryPanelUID_EmptyNam
 	// rather than search unscoped across every tenant.
 	searcher := &fakeResourceIndexClient{}
 	finder := &SearchConnectedDashboardsFinder{Searcher: searcher}
-	ctx := apirequest.WithNamespace(context.Background(), "")
+	ctx := apirequest.WithNamespace(t.Context(), "")
 
 	_, err := finder.GetDashboardsByLibraryPanelUID(ctx, "test-library-panel", 5)
 	assert.Error(t, err)

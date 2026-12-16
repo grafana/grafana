@@ -39,7 +39,7 @@ const getPageNav = (config?: SSOProvider): NavModelItem => {
 /**
  * Separate the Page logic from the Content logic for easier testing.
  */
-export const ProviderConfigPage = () => {
+const ProviderConfigPage = () => {
   const dispatch = useDispatch();
   const { isLoading, providers } = useSelector((store) => store.authConfig);
   const { provider = '' } = useParams();

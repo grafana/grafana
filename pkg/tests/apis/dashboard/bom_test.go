@@ -1,7 +1,6 @@
 package dashboards
 
 import (
-	"context"
 	"encoding/json"
 	"testing"
 
@@ -32,7 +31,7 @@ func TestIntegrationDashboard_BOMs(t *testing.T) {
 	t.Cleanup(helper.Shutdown)
 
 	t.Run("v0alpha1 dashboard with BOMs in spec - CREATE", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		client := helper.GetResourceClient(apis.ResourceClientArgs{
 			User: helper.Org1.Admin,
 			GVR:  dashv0.DashboardResourceInfo.GroupVersionResource(),
@@ -96,7 +95,7 @@ func TestIntegrationDashboard_BOMs(t *testing.T) {
 	})
 
 	t.Run("v0alpha1 dashboard - UPDATE and PATCH with BOMs", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		client := helper.GetResourceClient(apis.ResourceClientArgs{
 			User: helper.Org1.Admin,
 			GVR:  dashv0.DashboardResourceInfo.GroupVersionResource(),
@@ -155,7 +154,7 @@ func TestIntegrationDashboard_BOMs(t *testing.T) {
 	})
 
 	t.Run("v1 dashboard with BOMs - CREATE and PATCH", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		client := helper.GetResourceClient(apis.ResourceClientArgs{
 			User: helper.Org1.Admin,
 			GVR:  dashv1.DashboardResourceInfo.GroupVersionResource(),
@@ -218,7 +217,7 @@ func TestIntegrationDashboard_BOMs(t *testing.T) {
 	})
 
 	t.Run("v2alpha1 dashboard with BOMs in title and description", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		client := helper.GetResourceClient(apis.ResourceClientArgs{
 			User: helper.Org1.Admin,
 			GVR:  dashv2alpha1.DashboardResourceInfo.GroupVersionResource(),
@@ -253,7 +252,7 @@ func TestIntegrationDashboard_BOMs(t *testing.T) {
 	})
 
 	t.Run("v2beta1 dashboard with BOMs in title and description", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		client := helper.GetResourceClient(apis.ResourceClientArgs{
 			User: helper.Org1.Admin,
 			GVR:  dashv2beta1.DashboardResourceInfo.GroupVersionResource(),
@@ -295,7 +294,7 @@ func TestIntegrationDashboard_BOMs(t *testing.T) {
 		// 4. Mutation hook should strip BOMs during PATCH
 		// 5. Validation should pass
 
-		ctx := context.Background()
+		ctx := t.Context()
 		client := helper.GetResourceClient(apis.ResourceClientArgs{
 			User: helper.Org1.Admin,
 			GVR:  dashv0.DashboardResourceInfo.GroupVersionResource(),
@@ -372,7 +371,7 @@ func TestIntegrationDashboard_BOMs(t *testing.T) {
 	})
 
 	t.Run("verify JSON marshaling produces no BOMs", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		client := helper.GetResourceClient(apis.ResourceClientArgs{
 			User: helper.Org1.Admin,
 			GVR:  dashv0.DashboardResourceInfo.GroupVersionResource(),

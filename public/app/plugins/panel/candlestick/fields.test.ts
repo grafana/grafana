@@ -5,6 +5,21 @@ import { type Options, VizDisplayMode } from './panelcfg.gen';
 
 const theme = createTheme();
 
+// prepareCandlestickFields mutates the frame it is handed: it pushes synthesized fields onto
+// it and writes `state` back onto each one, so every test needs a frame of its own.
+const ohlcvFrame = () =>
+  toDataFrame({
+    fields: [
+      { name: 'time', values: [1, 2, 3] },
+      { name: 'low', values: [4, 5, 6] },
+      { name: 'high', values: [7, 8, 9] },
+      { name: 'open', values: [4, 5, 6] },
+      { name: 'close', values: [7, 8, 9] },
+      { name: 'volume', values: [70, 80, 90] },
+      { name: 'extra', values: [10, 20, 30] },
+    ],
+  });
+
 describe('Candlestick data', () => {
   const options = {} as Options;
 
@@ -61,15 +76,7 @@ describe('Candlestick data', () => {
       options,
       theme
     );
-    expect(info?.names).toMatchInlineSnapshot(`
-      {
-        "close": "Next open",
-        "high": "MAX",
-        "low": "min",
-        "open": "a",
-        "volume": "v",
-      }
-    `);
+    expect(info?.names).toEqual({ open: 'a', high: 'MAX', low: 'min', close: 'Next open', volume: 'v' });
   });
 
   it('will support simple timeseries (poorly)', () => {
@@ -92,27 +99,20 @@ describe('Candlestick data', () => {
       theme
     )!;
 
-    expect(info.open).toBeDefined();
-    expect(info.open).toEqual(info.high);
-    expect(info.open).toEqual(info.low);
-    expect(info.open).not.toEqual(info.close);
-    expect(info.names.close).toMatchInlineSnapshot(`"Next open"`);
+    expect(info.names).toEqual({ open: 'value', high: 'value', low: 'value', close: 'Next open' });
 
-    // Close should be offset by one and dupliate last point
-    expect({ open: info.open!.values, close: info.close!.values }).toMatchInlineSnapshot(`
-      {
-        "close": [
-          5,
-          6,
-          6,
-        ],
-        "open": [
-          4,
-          5,
-          6,
-        ],
-      }
-    `);
+    // high and low fall back to the open field itself, which is the identity volume-only
+    // mode later relies on to decide whether unmapping them may drop a field
+    expect(info.high).toBe(info.open);
+    expect(info.low).toBe(info.open);
+    expect(info.close).not.toBe(info.open);
+
+    // the synthesized close is rendered alongside the single incoming value field
+    expect(info.frame.fields.map((f) => f.name)).toEqual(['time', 'value', 'Next open']);
+
+    // close is open offset by one, duplicating the last point
+    expect(info.open?.values).toEqual([4, 5, 6]);
+    expect(info.close?.values).toEqual([5, 6, 6]);
   });
 
   it('will create open from previous close', () => {
@@ -145,60 +145,14 @@ describe('Candlestick data', () => {
       includeAllFields: true,
     } as Options;
 
-    const info = prepareCandlestickFields(
-      [
-        toDataFrame({
-          fields: [
-            {
-              name: 'time',
-              values: [1, 2, 3],
-            },
-            {
-              name: 'low',
-              values: [4, 5, 6],
-            },
-            {
-              name: 'high',
-              values: [7, 8, 9],
-            },
-            {
-              name: 'open',
-              values: [4, 5, 6],
-            },
-            {
-              name: 'close',
-              values: [7, 8, 9],
-            },
-            {
-              name: 'volume',
-              values: [70, 80, 90],
-            },
-            {
-              name: 'extra',
-              values: [10, 20, 30],
-            },
-          ],
-        }),
-      ],
-      options,
-      theme
-    )!;
+    const info = prepareCandlestickFields([ohlcvFrame()], options, theme)!;
 
-    expect(info.open).toBeDefined();
-    expect(info.close).toBeDefined();
-    expect(info.volume).toBeDefined();
+    // high and low are unmapped, the rest keep pointing at the like-named fields
+    expect(info.names).toEqual({ open: 'open', close: 'close', volume: 'volume' });
 
-    expect(info.frame.fields).toContain(info.open);
-    expect(info.frame.fields).toContain(info.close);
-    expect(info.frame.fields).toContain(info.volume);
-
-    expect(info.high).toBeUndefined();
-    expect(info.low).toBeUndefined();
-
-    // includeAllFields: true
-    expect(info.frame.fields.find((f) => f.name === 'high')).toBeDefined();
-    expect(info.frame.fields.find((f) => f.name === 'low')).toBeDefined();
-    expect(info.frame.fields.find((f) => f.name === 'extra')).toBeDefined();
+    // includeAllFields: true, so the now-unmapped high and low are still rendered,
+    // as is the never-mapped extra field
+    expect(info.frame.fields.map((f) => f.name)).toEqual(['time', 'low', 'high', 'open', 'close', 'volume', 'extra']);
   });
 
   it('will unmap volume field in candles-only mode', () => {
@@ -207,60 +161,14 @@ describe('Candlestick data', () => {
       includeAllFields: false,
     } as Options;
 
-    const info = prepareCandlestickFields(
-      [
-        toDataFrame({
-          fields: [
-            {
-              name: 'time',
-              values: [1, 2, 3],
-            },
-            {
-              name: 'low',
-              values: [4, 5, 6],
-            },
-            {
-              name: 'high',
-              values: [7, 8, 9],
-            },
-            {
-              name: 'open',
-              values: [4, 5, 6],
-            },
-            {
-              name: 'close',
-              values: [7, 8, 9],
-            },
-            {
-              name: 'volume',
-              values: [70, 80, 90],
-            },
-            {
-              name: 'extra',
-              values: [10, 20, 30],
-            },
-          ],
-        }),
-      ],
-      options,
-      theme
-    )!;
+    const info = prepareCandlestickFields([ohlcvFrame()], options, theme)!;
 
-    expect(info.open).toBeDefined();
-    expect(info.close).toBeDefined();
-    expect(info.high).toBeDefined();
-    expect(info.low).toBeDefined();
+    // volume is unmapped, the rest keep pointing at the like-named fields
+    expect(info.names).toEqual({ open: 'open', high: 'high', low: 'low', close: 'close' });
 
-    expect(info.volume).toBeUndefined();
-
-    expect(info.frame.fields).toContain(info.open);
-    expect(info.frame.fields).toContain(info.close);
-    expect(info.frame.fields).toContain(info.high);
-    expect(info.frame.fields).toContain(info.low);
-
-    // includeAllFields: false
-    expect(info.frame.fields.find((f) => f.name === 'volume')).toBeUndefined();
-    expect(info.frame.fields.find((f) => f.name === 'extra')).toBeUndefined();
+    // includeAllFields: false, so the now-unmapped volume is dropped along with the
+    // never-mapped extra field
+    expect(info.frame.fields.map((f) => f.name)).toEqual(['time', 'open', 'high', 'low', 'close']);
   });
 
   it("will not remove open field from frame when it's also mapped to high in volume-only mode", () => {
@@ -300,15 +208,26 @@ describe('Candlestick data', () => {
       theme
     )!;
 
-    expect(info.open).toBeDefined();
-    expect(info.close).toBeDefined();
-    expect(info.volume).toBeDefined();
+    expect(info.names).toEqual({ open: 'open', close: 'close', volume: 'volume' });
 
-    expect(info.frame.fields).toContain(info.open);
-    expect(info.frame.fields).toContain(info.close);
-    expect(info.frame.fields).toContain(info.volume);
+    // open is the field high and low fell back to, so unmapping them for volume-only mode
+    // must not take open out of the frame with them; extra is dropped as it is unmapped
+    expect(info.frame.fields.map((f) => f.name)).toEqual(['time', 'open', 'close', 'volume']);
+  });
 
-    // includeAllFields: false
-    expect(info.frame.fields.find((f) => f.name === 'extra')).toBeUndefined();
+  it('enumerates seriesIndex from 0 over the value fields, leaving time unused', () => {
+    const options = { includeAllFields: true } as Options;
+
+    const info = prepareCandlestickFields([ohlcvFrame()], options, theme)!;
+
+    expect(info.frame.fields.map((f) => [f.name, f.state?.seriesIndex])).toEqual([
+      ['time', -1],
+      ['low', 0],
+      ['high', 1],
+      ['open', 2],
+      ['close', 3],
+      ['volume', 4],
+      ['extra', 5],
+    ]);
   });
 });

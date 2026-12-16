@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/grafana/authlib/types"
+	"github.com/prometheus/client_golang/prometheus"
 
 	"github.com/grafana/grafana/pkg/services/accesscontrol"
 )
@@ -22,7 +23,7 @@ type LegacyAccessClient interface {
 // In contrast, legacypermissions.ProvideClient only needs the loader and config,
 // allowing constructor injection for LegacyGetUserPermissions.
 type LegacyCheckClientSetter interface {
-	SetLegacyCheckClient(client *LegacyClient, useExternalGroups bool, namespace types.NamespaceFormatter)
+	SetLegacyCheckClient(client LegacyAccessClient, namespace types.NamespaceFormatter, reg prometheus.Registerer) error
 }
 
 type LegacyCheckRequest struct {
@@ -36,11 +37,12 @@ type LegacyCheckRequest struct {
 	// Evaluator supports the built-in permission, ALL and ANY evaluators.
 	// Unsupported evaluators return an error without making an RPC.
 	Evaluator accesscontrol.Evaluator
-	// Teams contains contextual team UIDs, not legacy numeric membership IDs.
-	Teams               []string
+	// TeamIDs is a trusted embedded membership snapshot. Nil loads memberships
+	// server-side; a non-nil empty slice asserts that the subject has no teams.
+	TeamIDs             []int64
 	SkipCache           bool
 	SkipScopeResolution bool
-	// InternalIdentity asserts a predefined profile or background grants on the trusted embedded channel.
+	// InternalIdentity asserts a profile, background grants or access-policy token grants on the trusted embedded channel.
 	// It cannot be combined with Subject, Restriction or a global RequesterOrgID.
 	InternalIdentity *LegacyInternalIdentity
 	// Restriction limits reloaded grants to actions in the caller's effective permission map.
@@ -56,6 +58,15 @@ type LegacyInternalIdentity struct {
 	Profile LegacyInternalIdentityProfile
 	// Background preserves the caller's exact grants and is mutually exclusive with Profile.
 	Background *LegacyBackgroundIdentity
+	// AccessPolicy carries verified token grants for expansion on the embedded server.
+	AccessPolicy *LegacyAccessPolicyIdentity
+}
+
+type LegacyAccessPolicyIdentity struct {
+	UID              string
+	TokenPermissions []string
+	// AllowedActions preserves action filtering applied after authentication. Empty denies all.
+	AllowedActions []string
 }
 
 type LegacyBackgroundIdentity struct {

@@ -41,6 +41,7 @@ interface NarrativeCellFocusProps {
   onAdvance?: (remainder: string, marker?: string) => void;
   onFocusRequest?: () => void;
   onNavigate?: (direction: 'up' | 'down') => void;
+  onBackspace?: () => void;
 }
 
 // A notebook cell is one of two things: a panel (a chart) or narrative content (a markdown or
@@ -56,6 +57,7 @@ export function NotebookCellRenderer({
   onAdvance,
   onFocusRequest,
   onNavigate,
+  onBackspace,
   onDuplicate,
   onDelete,
 }: { cell: NotebookCellItem; onDuplicate?: () => void; onDelete?: () => void } & NarrativeCellFocusProps) {
@@ -94,6 +96,7 @@ export function NotebookCellRenderer({
         onAdvance={onAdvance}
         onFocusRequest={onFocusRequest}
         onNavigate={onNavigate}
+        onBackspace={onBackspace}
       />
     );
   }
@@ -238,6 +241,7 @@ function NarrativeCell({
   onAdvance,
   onFocusRequest,
   onNavigate,
+  onBackspace,
 }: { cell: NotebookCellItem; content: CellContentKind } & NarrativeCellFocusProps) {
   const styles = useStyles2(getStyles);
 
@@ -255,6 +259,7 @@ function NarrativeCell({
           onAdvance={onAdvance}
           onFocusRequest={onFocusRequest}
           onNavigate={onNavigate}
+          onBackspace={onBackspace}
         />
       </div>
     );
@@ -279,6 +284,7 @@ function NarrativeCell({
           cell={cell}
           onChange={(updated) => cell.onContentChange(updated)}
           onNavigate={onNavigate}
+          onBackspace={onBackspace}
         />
       </Suspense>
     </div>
@@ -310,6 +316,7 @@ function SpecialMarkdownCell({
   onAdvance,
   onFocusRequest,
   onNavigate,
+  onBackspace,
 }: {
   cell: NotebookCellItem;
   content: Extract<CellContentKind, { kind: 'Markdown' }>;
@@ -318,7 +325,11 @@ function SpecialMarkdownCell({
   const containerRef = useRef<HTMLDivElement>(null);
   const { openDrawer } = useQueryLibraryContext();
 
-  const { refs, floatingStyles, context } = useFloating({
+  const {
+    refs: { setFloating, setReference },
+    floatingStyles,
+    context,
+  } = useFloating({
     open: menuOpen,
     onOpenChange: setMenuOpen,
     placement: 'bottom-start',
@@ -334,9 +345,9 @@ function SpecialMarkdownCell({
 
   useEffect(() => {
     if (containerRef.current) {
-      refs.setReference(containerRef.current);
+      setReference(containerRef.current);
     }
-  }, [refs]);
+  }, [setReference]);
 
   const handleChange = (updated: CellContentKind) => {
     if (updated.kind !== 'Markdown') {
@@ -402,6 +413,7 @@ function SpecialMarkdownCell({
         placeholder={t('notebook.add-block.prompt', 'Type to start writing — press / for blocks')}
         onChange={handleChange}
         onSubmit={onAdvance}
+        onBackspace={onBackspace}
         // The "/" menu is a click-only typeahead popover with no arrow-key handling of its own, and
         // "/" is always this cell's only line — without this guard, ArrowUp/Down would immediately
         // read as "at the boundary" and jump to a different cell out from under the open menu.
@@ -409,7 +421,7 @@ function SpecialMarkdownCell({
       />
       {menuOpen && (
         <Portal>
-          <div ref={refs.setFloating} style={floatingStyles} {...getFloatingProps()}>
+          <div ref={setFloating} style={floatingStyles} {...getFloatingProps()}>
             <NotebookBlockTypeMenu onPick={handlePick} onPickSavedQuery={handlePickSavedQuery} />
           </div>
         </Portal>

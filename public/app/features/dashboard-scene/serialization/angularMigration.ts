@@ -1,7 +1,8 @@
 import { defaults, cloneDeep } from 'lodash';
 
 import { type PanelModel as PanelModelFromData, type PanelPlugin } from '@grafana/data';
-import { autoMigrateAngular, type PanelModel } from 'app/features/dashboard/state/PanelModel';
+import { type PanelModel } from 'app/features/dashboard/state/PanelModel';
+import { autoMigrateAngular } from 'app/features/dashboard/state/getPanelPluginToMigrateTo';
 
 /**
  * Data structure for Angular migration information stored in v2 schema options.

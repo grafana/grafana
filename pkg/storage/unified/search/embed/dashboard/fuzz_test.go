@@ -1,7 +1,6 @@
 package dashboard
 
 import (
-	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -67,6 +66,6 @@ func FuzzExtractDashboard(f *testing.F) {
 		if len(data) > 1<<20 {
 			t.Skip()
 		}
-		_, _ = e.Extract(context.Background(), key, data, "")
+		_, _ = e.Extract(t.Context(), key, data, "")
 	})
 }

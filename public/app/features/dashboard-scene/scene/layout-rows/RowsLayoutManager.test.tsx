@@ -1,20 +1,30 @@
 import { waitFor } from '@testing-library/react';
 
 import { VariableHide } from '@grafana/data';
-import { ConstantVariable, LocalValueVariable, SceneGridLayout, SceneVariableSet, VizPanel } from '@grafana/scenes';
+import {
+  ConstantVariable,
+  CustomVariable,
+  LocalValueVariable,
+  SceneGridLayout,
+  SceneVariableSet,
+  VizPanel,
+} from '@grafana/scenes';
 import { setTestFlags } from '@grafana/test-utils/unstable';
 import { appEvents } from 'app/core/app_events';
 import { ShowConfirmModalEvent, ShowModalReactEvent } from 'app/types/events';
 
 import { removeElement } from '../../actions/element/removeElement';
 import { edit } from '../../actions/utils/edit';
+import { ConditionalRenderingVariable } from '../../conditional-rendering/conditions/ConditionalRenderingVariable';
+import { ConditionalRenderingGroup } from '../../conditional-rendering/group/ConditionalRenderingGroup';
+import { activateFullSceneTree } from '../../utils/test-utils';
 import { DashboardScene } from '../DashboardScene';
 import { AutoGridLayoutManager } from '../layout-auto-grid/AutoGridLayoutManager';
 import { DashboardGridItem } from '../layout-default/DashboardGridItem';
 import { DefaultGridLayoutManager } from '../layout-default/DefaultGridLayoutManager';
 import { TabItem } from '../layout-tabs/TabItem';
 import { TabsLayoutManager } from '../layout-tabs/TabsLayoutManager';
-import { ungroupLayout } from '../layouts-shared/utils';
+import { changeLayoutTo, ungroupLayout } from '../layouts-shared/utils';
 
 import { RowItem } from './RowItem';
 import { RowsLayoutManager } from './RowsLayoutManager';
@@ -57,6 +67,24 @@ function buildRowsLayoutManager(rows: RowItem[] = []) {
   const rowsLayoutManager = new RowsLayoutManager({ key: 'test-RowsLayoutManager', rows });
   new DashboardScene({ body: rowsLayoutManager });
   return rowsLayoutManager;
+}
+
+function buildTabWithSectionVariable() {
+  const svc = new CustomVariable({ name: 'svc', query: 's1,s2', value: 's1', text: 's1' });
+  const tab = new TabItem({
+    title: 'Prod',
+    $variables: new SceneVariableSet({ variables: [svc] }),
+    conditionalRendering: new ConditionalRenderingGroup({
+      condition: 'and',
+      visibility: 'show',
+      conditions: [
+        new ConditionalRenderingVariable({ variable: 'svc', operator: '=', value: 's1', result: undefined }),
+      ],
+      result: true,
+      renderHidden: false,
+    }),
+  });
+  return { tab, svc };
 }
 
 afterEach(() => setTestFlags({}));
@@ -774,5 +802,73 @@ describe('RowsLayoutManager', () => {
         expect(panelKeys).toEqual(['panel-5', 'panel-6', 'panel-7', 'panel-8']);
       });
     });
+  });
+
+  describe('createFromLayout', () => {
+    it('gives each row its own copy of the tab variables and show/hide rules', () => {
+      const { tab } = buildTabWithSectionVariable();
+
+      const [row] = RowsLayoutManager.createFromLayout(new TabsLayoutManager({ tabs: [tab] })).state.rows;
+
+      expect(tab.state.$variables?.parent === tab).toBe(true);
+      expect(tab.state.conditionalRendering?.parent === tab).toBe(true);
+      expect(row.state.$variables?.parent === row).toBe(true);
+      expect(row.state.$variables?.getByName('svc')?.getValue()).toBe('s1');
+      expect(row.state.conditionalRendering?.parent === row).toBe(true);
+      expect(row.state.conditionalRendering?.serialize().spec.items).toEqual([
+        { kind: 'ConditionalRenderingVariable', spec: { variable: 'svc', operator: 'equals', value: 's1' } },
+      ]);
+    });
+
+    it('keeps tab variables driving the tab show/hide rules after undoing a switch to rows', () => {
+      const { tab, svc } = buildTabWithSectionVariable();
+      const tabsLayout = new TabsLayoutManager({ tabs: [tab] });
+      activateFullSceneTree(new DashboardScene({ body: tabsLayout }));
+
+      changeLayoutTo(tabsLayout, RowsLayoutManager.descriptor);
+      lastEditUndo!();
+      svc.changeValueTo('s2');
+
+      expect(tab.state.conditionalRendering?.state.result).toBe(false);
+    });
+  });
+});
+
+describe('duplicateRow with questions', () => {
+  function gridOf(...panelIds: number[]) {
+    return new DefaultGridLayoutManager({
+      grid: new SceneGridLayout({
+        children: panelIds.map(
+          (id) => new DashboardGridItem({ body: new VizPanel({ key: `panel-${id}`, pluginId: 'table' }) })
+        ),
+      }),
+    });
+  }
+
+  it("points the copy's questions at the copied panels, and keeps the ones picked outside the row", () => {
+    const errors = new RowItem({
+      title: 'Errors',
+      questions: [
+        { text: 'Why did errors rise?', sources: [{ panelId: 1 }, { panelId: 3 }] },
+        { text: 'What stands out?' },
+      ],
+      layout: gridOf(1, 2),
+    });
+    const manager = buildRowsLayoutManager([errors, new RowItem({ title: 'Latency', layout: gridOf(3) })]);
+
+    manager.duplicateRow(errors);
+
+    const copy = manager.state.rows[2];
+    expect(
+      copy
+        .getLayout()
+        .getVizPanels()
+        .map((panel) => panel.state.key)
+    ).toEqual(['panel-4', 'panel-5']);
+    expect(copy.state.questions).toEqual([
+      { text: 'Why did errors rise?', sources: [{ panelId: 4 }, { panelId: 3 }] },
+      { text: 'What stands out?' },
+    ]);
+    expect(errors.state.questions?.[0].sources).toEqual([{ panelId: 1 }, { panelId: 3 }]);
   });
 });

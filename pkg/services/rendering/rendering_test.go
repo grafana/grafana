@@ -140,7 +140,7 @@ func TestRenderUnavailableError(t *testing.T) {
 		log: log.New("test"),
 	}
 	opts := Opts{ErrorOpts: ErrorOpts{ErrorRenderUnavailable: true}}
-	result, err := rs.Render(context.Background(), RenderPNG, opts)
+	result, err := rs.Render(t.Context(), RenderPNG, opts)
 	assert.Equal(t, ErrRenderUnavailable, err)
 	assert.Nil(t, result)
 }
@@ -272,7 +272,7 @@ func TestRenderingServiceGetRemotePluginVersion(t *testing.T) {
 
 	t.Run("When renderer responds with 500 should retry until success", func(t *testing.T) {
 		tries := uint(0)
-		ctx, cancel := context.WithCancel(context.Background())
+		ctx, cancel := context.WithCancel(t.Context())
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			tries++
 

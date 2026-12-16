@@ -1,12 +1,12 @@
 import { EditorView } from '@codemirror/view';
+import { css } from '@emotion/css';
 import { type ReactNode, type RefObject } from 'react';
 
 import { type IconName } from '@grafana/data';
 import { t } from '@grafana/i18n';
-import { Stack, ToolbarButton } from '@grafana/ui';
+import { Button, Dropdown, Menu, Stack, ToolbarButton } from '@grafana/ui';
 
 import { TextMode } from '../../panelcfg.gen';
-import { isTextNewFeaturesEnabled } from '../utils';
 
 import { insertAtCursor, toggleLinePrefix, toggleOrderedList, toggleSurround } from './editorCommands';
 
@@ -91,16 +91,12 @@ function getFormatActions(mode: TextMode): FormatAction[] {
     run: (view) => insertAtCursor(view, isHtml ? HTML_TABLE_SNIPPET : MARKDOWN_TABLE_SNIPPET),
   };
 
-  const diagramAction: FormatAction[] = isTextNewFeaturesEnabled()
-    ? [
-        {
-          key: 'diagram',
-          tooltip: t('textng.editor.tooltip-diagram', 'Mermaid diagram'),
-          icon: 'code-branch',
-          run: (view) => insertAtCursor(view, isHtml ? HTML_DIAGRAM_SNIPPET : MARKDOWN_DIAGRAM_SNIPPET),
-        },
-      ]
-    : [];
+  const diagramAction: FormatAction = {
+    key: 'diagram',
+    tooltip: t('textng.editor.tooltip-diagram', 'Mermaid diagram'),
+    icon: 'code-branch',
+    run: (view) => insertAtCursor(view, isHtml ? HTML_DIAGRAM_SNIPPET : MARKDOWN_DIAGRAM_SNIPPET),
+  };
 
   const insertVariable: FormatAction = {
     key: 'variable',
@@ -110,7 +106,7 @@ function getFormatActions(mode: TextMode): FormatAction[] {
   };
 
   if (isHtml) {
-    return [heading, ...inlineActions, table, ...diagramAction, insertVariable];
+    return [heading, ...inlineActions, table, diagramAction, insertVariable];
   }
 
   // Markdown only
@@ -136,10 +132,12 @@ function getFormatActions(mode: TextMode): FormatAction[] {
       run: (view) => toggleLinePrefix(view, '- [ ] '),
     },
     table,
-    ...diagramAction,
+    diagramAction,
     insertVariable,
   ];
 }
+
+const toolbarContainer = css({ containerType: 'inline-size', containerName: 'text-format', flex: 1, minWidth: 0 });
 
 export interface TextNGFormatToolbarProps {
   mode: TextMode;
@@ -165,13 +163,54 @@ export function TextNGFormatToolbar({ mode, editorContainerRef }: TextNGFormatTo
     }
   };
 
+  const breakpoint = '@container text-format (max-width: ' + actions.length * 2.5 + 'rem)';
+  const compact = css({
+    display: 'none',
+    [breakpoint]: { display: 'block' },
+  });
+  const inline = css({ [breakpoint]: { display: 'none' } });
+
   return (
-    <Stack gap={0.5} wrap="wrap" alignItems="center" data-testid={FORMAT_TOOLBAR_TEST_ID}>
-      {actions.map((action) => (
-        <ToolbarButton key={action.key} icon={action.icon} tooltip={action.tooltip} onClick={() => runAction(action)}>
-          {action.label}
-        </ToolbarButton>
-      ))}
-    </Stack>
+    <div className={toolbarContainer} data-testid={FORMAT_TOOLBAR_TEST_ID}>
+      <div className={compact}>
+        <Dropdown
+          placement="bottom-start"
+          overlay={() => (
+            <Menu>
+              {actions.map((action) => (
+                <Menu.Item
+                  key={action.key}
+                  label={action.tooltip}
+                  icon={action.icon}
+                  onClick={() => runAction(action)}
+                />
+              ))}
+            </Menu>
+          )}
+        >
+          <Button
+            size="sm"
+            fill="text"
+            variant="secondary"
+            icon="ellipsis-h"
+            aria-label={t('textng.editor.formatting-actions', 'Formatting actions')}
+          />
+        </Dropdown>
+      </div>
+      <div className={inline}>
+        <Stack gap={0.5} alignItems="center">
+          {actions.map((action) => (
+            <ToolbarButton
+              key={action.key}
+              icon={action.icon}
+              tooltip={action.tooltip}
+              onClick={() => runAction(action)}
+            >
+              {action.label}
+            </ToolbarButton>
+          ))}
+        </Stack>
+      </div>
+    </div>
   );
 }
