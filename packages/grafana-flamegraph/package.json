@@ -67,8 +67,8 @@
     "@rollup/plugin-node-resolve": "16.0.1",
     "@storybook/addon-webpack5-compiler-swc": "^4.0.2",
     "@storybook/preset-scss": "1.0.3",
-    "@storybook/react": "10.3.6",
-    "@storybook/react-webpack5": "10.3.6",
+    "@storybook/react": "10.6.2",
+    "@storybook/react-webpack5": "10.6.2",
     "@testing-library/dom": "10.4.1",
     "@testing-library/jest-dom": "^6.1.2",
     "@testing-library/react": "16.3.0",
@@ -88,7 +88,7 @@
     "rollup": "^4.60.1",
     "rollup-plugin-esbuild": "6.2.1",
     "rollup-plugin-node-externals": "^8.0.0",
-    "storybook": "10.3.6",
+    "storybook": "10.6.2",
     "typescript": "6.0.2"
   },
   "peerDependencies": {
