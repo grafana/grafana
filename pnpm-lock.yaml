@@ -2497,7 +2497,7 @@ importers:
         version: 4.5.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react-dropzone:
         specifier: ^20.0.0
-        version: 20.2.1(@types/react@19.3.3)(react@19.3.1)
+        version: 20.2.2(@types/react@19.3.3)(react@19.3.1)
       react-highlight-words:
         specifier: ^1.0.0
         version: 1.0.0(react@19.3.1)
@@ -13343,8 +13343,8 @@ packages:
       react: '>= 16.3.0'
       react-dom: '>= 16.3.0'
 
-  react-dropzone@20.2.1:
-    resolution: {integrity: sha512-8ldzI42a+iz6jlC5t0HoOO5ce65dU8ZGo8ZpesL2E57JByC8LBUieMrkGj97YYfgMaYKwkhpkfYxKOCKAekywA==}
+  react-dropzone@20.2.2:
+    resolution: {integrity: sha512-Mr5Chk/vtCe0e3LeNMrpq2GDHrl/aNCQrmAfw1kzpJaBt6nMYvyzpFjIt2lUGGOjKpzt9Az9C9YaPyOMBdQFAw==}
     engines: {node: '>= 22'}
     peerDependencies:
       '@types/react': '*'
@@ -28483,7 +28483,7 @@ snapshots:
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
 
-  react-dropzone@20.2.1(@types/react@19.3.3)(react@19.3.1):
+  react-dropzone@20.2.2(@types/react@19.3.3)(react@19.3.1):
     dependencies:
       attr-accept: 4.0.1
       file-selector: 5.0.3
