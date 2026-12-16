@@ -1,4 +1,53 @@
-import { sanitizeTextPanelContent, sanitizeUrl, sanitize, validatePath, PathValidationError } from './sanitize';
+import {
+  sanitizeTextPanelContent,
+  sanitizeTextPanelContentWithReport,
+  sanitizeUrl,
+  sanitize,
+  validatePath,
+  PathValidationError,
+} from './sanitize';
+
+describe('sanitizeTextPanelContentWithReport', () => {
+  it('returns the same html as sanitizeTextPanelContent', () => {
+    const html =
+      '<div class="a" onclick="x()"><script>alert(1)</script><iframe src="https://example.com"></iframe></div>';
+    expect(sanitizeTextPanelContentWithReport(html).html).toBe(sanitizeTextPanelContent(html));
+  });
+
+  it('reports nothing for markup that is allowed', () => {
+    const { filtered } = sanitizeTextPanelContentWithReport(
+      '<div style="display:flex"><button type="button" class="b">Go</button><a href="https://grafana.com">x</a></div>'
+    );
+    expect(filtered).toEqual([]);
+  });
+
+  it('reports a removed event handler attribute', () => {
+    const { filtered } = sanitizeTextPanelContentWithReport('<button onclick="go()">Go</button>');
+    expect(filtered).toEqual([{ tag: 'button', attribute: 'onclick' }]);
+  });
+
+  it('reports a removed tag once, not for both its open and close tags', () => {
+    const { filtered } = sanitizeTextPanelContentWithReport('<script>a()</script><script>b()</script>');
+    expect(filtered).toEqual([{ tag: 'script' }]);
+  });
+
+  it('reports a removed iframe attribute', () => {
+    const { filtered } = sanitizeTextPanelContentWithReport('<iframe src="https://example.com" onload="x()"></iframe>');
+    expect(filtered).toEqual([{ tag: 'iframe', attribute: 'onload' }]);
+  });
+
+  it('does not report the sandbox attributes the sanitizer sets on iframes itself', () => {
+    const { filtered } = sanitizeTextPanelContentWithReport(
+      '<iframe src="https://example.com" sandbox="allow-scripts" referrerpolicy="origin"></iframe>'
+    );
+    expect(filtered).toEqual([]);
+  });
+
+  it('does not report the disabled checkboxes markdown renders for task lists', () => {
+    const { filtered } = sanitizeTextPanelContentWithReport('<input disabled="" type="checkbox">');
+    expect(filtered).toEqual([]);
+  });
+});
 
 describe('sanitizeTextPanelContent', () => {
   it('should allow whitelisted styles in text panel', () => {

@@ -9,6 +9,7 @@ import config from 'app/core/config';
 import { CodeLanguage, RenderMode, TextMode } from '../../panelcfg.gen';
 import { SandboxFrame } from '../SandboxFrame';
 import { FOOTER_TEST_ID } from '../TextNGFooter';
+import { SANITIZE_NOTICE_TEST_ID } from '../TextNGSanitizeNotice';
 
 import { PREVIEW_TEST_ID, TextNGEditor, type TextNGEditorChange } from './TextNGEditor';
 import { FEEDBACK_BUTTON_TEST_ID } from './TextNGFeedbackButton';
@@ -560,6 +561,29 @@ describe('TextNGEditor', () => {
       await enterWriteMode();
 
       expect(screen.getByRole('textbox')).toHaveAttribute('data-line-numbers', 'false');
+    });
+  });
+
+  describe('sanitize notice', () => {
+    it('is not shown when nothing was filtered', () => {
+      setup('<button type="button">Go</button>', TextMode.HTML);
+
+      expect(screen.queryByTestId(SANITIZE_NOTICE_TEST_ID)).not.toBeInTheDocument();
+    });
+
+    it('is shown when sanitization removes markup', () => {
+      setup('<button onclick="go()">Go</button>', TextMode.HTML);
+
+      expect(screen.getByTestId(SANITIZE_NOTICE_TEST_ID)).toBeInTheDocument();
+    });
+
+    it('clears once the template no longer contains filtered markup', async () => {
+      setup('<button onclick="go()">Go</button>', TextMode.HTML);
+      await enterSplitMode();
+
+      fireEvent.change(screen.getByRole('textbox'), { target: { value: '<button type="button">Go</button>' } });
+
+      await waitFor(() => expect(screen.queryByTestId(SANITIZE_NOTICE_TEST_ID)).not.toBeInTheDocument());
     });
   });
 

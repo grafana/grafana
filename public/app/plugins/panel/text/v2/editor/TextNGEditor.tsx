@@ -24,11 +24,17 @@ import config from 'app/core/config';
 import { CodeLanguage, defaultCodeLanguage, type RenderMode, TextMode } from '../../panelcfg.gen';
 import { TextNGCodeView } from '../TextNGCodeView';
 import { TextNGHtmlView } from '../TextNGHtmlView';
+import { TextNGSanitizeNotice } from '../TextNGSanitizeNotice';
 import { TextNGTruncationNotice } from '../TextNGTruncationNotice';
 import { type TextSandboxProps } from '../TextSandbox';
 import { getFieldNames } from '../handlebars';
 import { catchTemplateError, interpolateTemplate, MAX_CSS_CHARS, type RowWindow } from '../renderContent';
-import { getInterpolateFormat, transformContent, getCodeMirrorLanguage, TRANSPARENT_EDITOR_THEME } from '../utils';
+import {
+  getInterpolateFormat,
+  transformContentWithReport,
+  getCodeMirrorLanguage,
+  TRANSPARENT_EDITOR_THEME,
+} from '../utils';
 
 import { TextNGEditorFooter } from './TextNGEditorFooter';
 import { TextNGEditorToolbar } from './TextNGEditorToolbar';
@@ -245,8 +251,11 @@ export function TextNGEditor({
     [showPreview, previewSource, mode, series, renderMode, rowWindow, format, replaceVariables]
   );
 
-  const previewHtml = useMemo(
-    () => (mode === TextMode.Code ? '' : transformContent(mode, interpolatedContent, config.disableSanitizeHtml)),
+  const { html: previewHtml, filtered: filteredMarkup } = useMemo(
+    () =>
+      mode === TextMode.Code
+        ? { html: '', filtered: [] }
+        : transformContentWithReport(mode, interpolatedContent, config.disableSanitizeHtml),
     [mode, interpolatedContent]
   );
 
@@ -325,7 +334,14 @@ export function TextNGEditor({
   const showEditor = view !== 'preview';
   const isCode = mode === TextMode.Code;
   const footerPagination = showPreview ? pagination : null;
-  const truncationNotice = truncated ? <TextNGTruncationNotice /> : null;
+  const sanitizeNotice = filteredMarkup.length > 0 ? <TextNGSanitizeNotice filtered={filteredMarkup} /> : null;
+  const notice =
+    truncated || sanitizeNotice ? (
+      <>
+        {truncated && <TextNGTruncationNotice />}
+        {sanitizeNotice}
+      </>
+    ) : null;
 
   const renderOutput = (testId: string) => {
     if (previewError) {
@@ -456,14 +472,14 @@ export function TextNGEditor({
         )}
       </div>
 
-      {(isCode || frameSelector || footerPagination || truncationNotice) && (
+      {(isCode || frameSelector || footerPagination || notice) && (
         <TextNGEditorFooter
           showLineNumbersSwitch={isCode}
           showLineNumbers={showLineNumbers}
           onShowLineNumbersChange={(next) => changeOption({ showLineNumbers: next })}
           frameSelector={frameSelector}
           pagination={footerPagination}
-          notice={truncationNotice}
+          notice={notice}
         />
       )}
     </div>
