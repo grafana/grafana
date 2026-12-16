@@ -1,3 +1,4 @@
+import { VariableHide } from '@grafana/data';
 import { getPanelPlugin } from '@grafana/data/test';
 import { setPluginImportUtils } from '@grafana/runtime';
 import { AdHocFiltersVariable, CustomVariable, SceneVariableSet, TextBoxVariable, VizPanel } from '@grafana/scenes';
@@ -12,7 +13,8 @@ import { TabItem } from '../../scene/layout-tabs/TabItem';
 import { TabsLayoutManager } from '../../scene/layout-tabs/TabsLayoutManager';
 import { activateFullSceneTree } from '../../utils/test-utils';
 
-import { moveVariable } from './moveVariable';
+import { insertVariableAt, moveVariable, reorderVariable } from './moveVariable';
+import { requestVariableMove } from './requestVariableMove';
 import { validateVariableMove } from './validateVariableMove';
 
 setPluginImportUtils({
@@ -34,8 +36,11 @@ function rowWith(title: string, panels: AutoGridItem[], $variables?: SceneVariab
 }
 
 describe('moveVariable', () => {
-  let deactivate: () => void;
-  afterEach(() => deactivate?.());
+  let deactivate: (() => void) | undefined;
+  afterEach(() => {
+    deactivate?.();
+    deactivate = undefined;
+  });
 
   function setup({
     dashboardVars = [],
@@ -114,6 +119,82 @@ describe('moveVariable', () => {
     expect(moveVariable({ variable: filters, target: rowA })).toBe(false);
     expect(dashboardSet.state.variables).toEqual([env, filters]);
     expect(sidebar.state.undoStack).toHaveLength(0);
+  });
+
+  it('inserts the moved variable next to the given anchor in the target', () => {
+    const a = new CustomVariable({ name: 'a', query: 'a' });
+    const b = new CustomVariable({ name: 'b', query: 'b' });
+    const env = new CustomVariable({ name: 'env', query: 'x' });
+    const { rowA } = setup({ dashboardVars: [env], rowAVars: new SceneVariableSet({ variables: [a, b] }) });
+
+    moveVariable({ variable: env, target: rowA, position: { anchor: b, side: 'before' } });
+
+    expect((rowA.state.$variables as SceneVariableSet).state.variables).toEqual([a, env, b]);
+  });
+
+  it('shows a controls menu variable in the controls row when moved into a section, and restores it on undo', () => {
+    const env = new CustomVariable({ name: 'env', query: 'x', hide: VariableHide.inControlsMenu });
+    const { dashboard, rowA, sidebar } = setup({ dashboardVars: [env] });
+
+    moveVariable({ variable: env, target: rowA });
+    expect(env.state.hide).toBe(VariableHide.dontHide);
+
+    sidebar.undoAction();
+    expect(env.state.hide).toBe(VariableHide.inControlsMenu);
+    expect(env.parent).toBe(dashboard.state.$variables);
+  });
+
+  describe('reorderVariable', () => {
+    it('moves a variable within its own set as one undoable edit', () => {
+      const a = new CustomVariable({ name: 'a', query: 'a' });
+      const b = new CustomVariable({ name: 'b', query: 'b' });
+      const c = new CustomVariable({ name: 'c', query: 'c' });
+      const { dashboardSet, sidebar } = setup({ dashboardVars: [a, b, c] });
+
+      expect(reorderVariable(c, { anchor: a, side: 'before' })).toBe(true);
+      expect(dashboardSet.state.variables).toEqual([c, a, b]);
+
+      sidebar.undoAction();
+      expect(dashboardSet.state.variables).toEqual([a, b, c]);
+    });
+
+    it('records nothing when the order would not change', () => {
+      const a = new CustomVariable({ name: 'a', query: 'a' });
+      const b = new CustomVariable({ name: 'b', query: 'b' });
+      const { sidebar } = setup({ dashboardVars: [a, b] });
+
+      expect(reorderVariable(a, { anchor: b, side: 'before' })).toBe(false);
+      expect(sidebar.state.undoStack).toHaveLength(0);
+    });
+
+    it("reorders when dropped in the variable's own scope", () => {
+      const a = new CustomVariable({ name: 'a', query: 'a' });
+      const b = new CustomVariable({ name: 'b', query: 'b' });
+      const { dashboard, dashboardSet } = setup({ dashboardVars: [a, b] });
+
+      requestVariableMove(a, dashboard, { anchor: b, side: 'after' });
+
+      expect(dashboardSet.state.variables).toEqual([b, a]);
+    });
+  });
+
+  describe('insertVariableAt', () => {
+    const a = new CustomVariable({ name: 'a' });
+    const b = new CustomVariable({ name: 'b' });
+    const c = new CustomVariable({ name: 'c' });
+
+    it.each([
+      [{ anchor: a, side: 'before' as const }, [c, a, b]],
+      [{ anchor: a, side: 'after' as const }, [a, c, b]],
+      [{ anchor: b, side: 'after' as const }, [a, b, c]],
+      [undefined, [a, b, c]],
+    ])('inserts at %o', (position, expected) => {
+      expect(insertVariableAt([a, b], c, position)).toEqual(expected);
+    });
+
+    it('moves an existing variable instead of duplicating it', () => {
+      expect(insertVariableAt([a, b, c], c, { anchor: a, side: 'before' })).toEqual([c, a, b]);
+    });
   });
 
   describe('validateVariableMove', () => {

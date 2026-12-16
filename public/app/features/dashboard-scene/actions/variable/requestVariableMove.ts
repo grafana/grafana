@@ -4,13 +4,34 @@ import { type SceneVariable } from '@grafana/scenes';
 import { appEvents } from 'app/core/app_events';
 import { ShowConfirmModalEvent } from 'app/types/events';
 
-import { isMovableVariable, moveVariable, resolveVariableMoveTarget, type VariableMoveTarget } from './moveVariable';
+import {
+  isMovableVariable,
+  moveVariable,
+  reorderVariable,
+  resolveVariableMoveTarget,
+  type VariableDropPosition,
+  type VariableMoveTarget,
+} from './moveVariable';
 import { getVariableMoveTargetLabel, validateVariableMove } from './validateVariableMove';
 
-/** Validates a move, asks for confirmation when it changes behaviour, then performs it. */
-export function requestVariableMove(variable: SceneVariable, rawTarget: VariableMoveTarget) {
+/**
+ * Reorders the variable when the target is its own scope. Otherwise validates the move, asks for confirmation
+ * when it changes behaviour, then performs it.
+ */
+export function requestVariableMove(
+  variable: SceneVariable,
+  rawTarget: VariableMoveTarget,
+  position?: VariableDropPosition
+) {
   const target = resolveVariableMoveTarget(rawTarget);
-  if (!isMovableVariable(variable) || variable.parent?.parent === target) {
+  if (!isMovableVariable(variable)) {
+    return;
+  }
+
+  if (variable.parent?.parent === target) {
+    if (position) {
+      reorderVariable(variable, position);
+    }
     return;
   }
 
@@ -21,7 +42,7 @@ export function requestVariableMove(variable: SceneVariable, rawTarget: Variable
   }
 
   if (warnings.length === 0) {
-    moveVariable({ variable, target });
+    moveVariable({ variable, target, position });
     return;
   }
 
@@ -36,7 +57,7 @@ export function requestVariableMove(variable: SceneVariable, rawTarget: Variable
       text2: warnings.join('\n'),
       yesText: t('dashboard-scene.move-variable.confirm-yes', 'Move'),
       yesButtonVariant: 'primary',
-      onConfirm: () => moveVariable({ variable, target }),
+      onConfirm: () => moveVariable({ variable, target, position }),
     })
   );
 }

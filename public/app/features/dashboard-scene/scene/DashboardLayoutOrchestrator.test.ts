@@ -1,4 +1,4 @@
-import { CustomVariable, SceneVariableSet, VizPanel } from '@grafana/scenes';
+import { CustomVariable, type SceneVariable, SceneVariableSet, VizPanel } from '@grafana/scenes';
 
 import { moveGridItem } from '../actions/layout/moveGridItem';
 import { reorderAutoGridItems } from '../actions/layout/reorderAutoGridItems';
@@ -488,9 +488,18 @@ describe('dragging a variable onto the canvas', () => {
     document.elementsFromPoint = jest.fn(() => elements);
   }
 
-  function release() {
-    document.body.dispatchEvent(new MouseEvent('pointerup', { bubbles: true }));
+  function release(clientX = 0) {
+    document.body.dispatchEvent(new MouseEvent('pointerup', { bubbles: true, clientX }));
     return new Promise((resolve) => requestAnimationFrame(resolve));
+  }
+
+  /** A variable control 100px wide at x = 0, like the ones in the controls bar. */
+  function pointOverControl(variable: SceneVariable) {
+    const el = document.createElement('div');
+    el.setAttribute('data-dashboard-element-type', 'variable');
+    el.setAttribute('data-dashboard-element-key', variable.state.key!);
+    el.getBoundingClientRect = () => ({ left: 0, right: 100, width: 100, top: 0, bottom: 32, height: 32 }) as DOMRect;
+    document.elementsFromPoint = jest.fn(() => [el]);
   }
 
   function setupVariableDrag() {
@@ -526,6 +535,42 @@ describe('dragging a variable onto the canvas', () => {
     await release();
 
     expect(env.parent).toBe(tab.state.$variables);
+  });
+
+  it('reorders when dropped on the right half of another control in the same scope', async () => {
+    const { env, dashboard, orchestrator } = setupVariableDrag();
+    const region = new CustomVariable({ name: 'region', query: 'eu' });
+    const set = dashboard.state.$variables as SceneVariableSet;
+    set.setState({ variables: [env, region] });
+
+    orchestrator.startDraggingVariable(env);
+    pointOverControl(region);
+    await release(80);
+
+    expect(set.state.variables).toEqual([region, env]);
+  });
+
+  it('moves into another scope before the control it is dropped on', async () => {
+    const { env, row, orchestrator } = setupVariableDrag();
+    const local = new CustomVariable({ name: 'local', query: 'x' });
+    row.setState({ $variables: new SceneVariableSet({ variables: [local] }) });
+
+    orchestrator.startDraggingVariable(env);
+    pointOverControl(local);
+    await release(10);
+
+    expect((row.state.$variables as SceneVariableSet).state.variables).toEqual([env, local]);
+  });
+
+  it('does nothing when dropped on its own control', async () => {
+    const { env, dashboard, orchestrator } = setupVariableDrag();
+
+    orchestrator.startDraggingVariable(env);
+    pointOverControl(env);
+    await release(80);
+
+    expect(env.parent).toBe(dashboard.state.$variables);
+    expect(dashboard.state.sidebar.state.undoStack).toHaveLength(0);
   });
 
   it('cancels the move when dropped back on the sidebar', async () => {
