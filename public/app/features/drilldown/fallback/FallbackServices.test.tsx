@@ -1,4 +1,4 @@
-import { render, screen } from 'test/test-utils';
+import { act, render, screen, waitFor } from 'test/test-utils';
 
 import { type DataSourceInstanceSettings } from '@grafana/data';
 import { DataSourcePicker, locationService } from '@grafana/runtime';
@@ -35,6 +35,7 @@ const hookMock = jest.mocked(useFallbackServices);
 const cardMock = jest.mocked(ServiceCard);
 const comboboxMock = jest.mocked(Combobox);
 const uidsMock = jest.mocked(resolveDatasourceUids);
+const orgDefaults = { metrics: 'prom-1', logs: 'loki-1', traces: 'tempo-1', profiles: 'pyro-1' };
 const labelsMock = jest.mocked(discoverLabels);
 const partial = jest.spyOn(locationService, 'partial').mockImplementation(() => {});
 
@@ -60,16 +61,21 @@ const ready = (
   ...overrides,
 });
 
-function renderServices(state: FallbackServicesState = ready(), search = '') {
+// The data source each signal reads resolves after the first render, so the render waits for it.
+async function renderServices(state: FallbackServicesState = ready(), search = '') {
   hookMock.mockReturnValue(state);
-  return render(<FallbackServices range={range} />, { historyOptions: { initialEntries: [`/drilldown${search}`] } });
+  const result = render(<FallbackServices range={range} />, {
+    historyOptions: { initialEntries: [`/drilldown${search}`] },
+  });
+  await act(async () => {});
+  return result;
 }
 
 beforeEach(() => {
   partial.mockClear();
   hookMock.mockReset();
   cardMock.mockClear();
-  uidsMock.mockReset().mockResolvedValue({ metrics: 'prom-1', logs: 'loki-1', traces: 'tempo-1', profiles: 'pyro-1' });
+  uidsMock.mockReset().mockImplementation(async (choices) => ({ ...orgDefaults, ...choices }));
   labelsMock.mockReset().mockResolvedValue({ status: 'ok', labels: ['app', 'job', 'zone'] });
   pickerMock.mockReset();
   pickerMock.mockImplementation(({ inputId, type, current, onChange }) => (
@@ -84,13 +90,14 @@ beforeEach(() => {
 });
 
 describe('FallbackServices', () => {
-  it('lists services from metrics by their job when the URL says nothing, on the default data source of the type', () => {
-    renderServices();
+  it('lists services from metrics by their job when the URL says nothing, on the default data source of the type', async () => {
+    await renderServices();
 
     expect(screen.getByRole('heading', { name: 'Your services' })).toBeInTheDocument();
     expect(screen.getByRole('radio', { name: 'Metrics' })).toBeChecked();
     expect(screen.getByTestId('picker-drilldown-discover-metrics').dataset.type).toBe('["prometheus"]');
-    expect(screen.getByTestId('picker-drilldown-discover-metrics').dataset.current).toBe('{"type":"prometheus"}');
+    await waitFor(() => expect(screen.getByTestId('picker-drilldown-discover-metrics').dataset.current).toBe('prom-1'));
+    expect(pickerMock).toHaveBeenLastCalledWith(expect.objectContaining({ noDefault: true }), undefined);
     expect(screen.getByRole('combobox', { name: 'Label that holds the service name in Metrics' })).toHaveValue('job');
     expect(hookMock).toHaveBeenCalledWith({
       range,
@@ -101,14 +108,14 @@ describe('FallbackServices', () => {
     });
   });
 
-  it('reads the signal, the labels and the data source from the URL', () => {
-    renderServices(
+  it('reads the signal, the labels and the data source from the URL', async () => {
+    await renderServices(
       ready(),
       '?var-discover-signal=logs&var-discover-label=app&var-label-traces=span.service_name&var-ds-logs=loki-9'
     );
 
     expect(screen.getByRole('radio', { name: 'Logs' })).toBeChecked();
-    expect(screen.getByTestId('picker-drilldown-discover-logs').dataset.current).toBe('loki-9');
+    await waitFor(() => expect(screen.getByTestId('picker-drilldown-discover-logs').dataset.current).toBe('loki-9'));
     expect(screen.getByRole('combobox', { name: 'Label that holds the service name in Logs' })).toHaveValue('app');
     expect(screen.getByRole('combobox', { name: 'Label that holds the service name in Traces' })).toHaveValue(
       'span.service_name'
@@ -122,8 +129,8 @@ describe('FallbackServices', () => {
     );
   });
 
-  it('shows a label picker for each of the other signals, and none for the signal chosen twice', () => {
-    renderServices();
+  it('shows a label picker for each of the other signals, and none for the signal chosen twice', async () => {
+    await renderServices();
 
     for (const name of ['Logs', 'Traces', 'Profiles']) {
       expect(
@@ -134,7 +141,7 @@ describe('FallbackServices', () => {
   });
 
   it('changes the signal in the URL and clears the label chosen for the old one', async () => {
-    const { user } = renderServices();
+    const { user } = await renderServices();
 
     await user.click(screen.getByRole('radio', { name: 'Logs' }));
 
@@ -142,7 +149,7 @@ describe('FallbackServices', () => {
   });
 
   it('writes the data source picked into the variable of the signal', async () => {
-    const { user } = renderServices();
+    const { user } = await renderServices();
 
     await user.click(screen.getByRole('button', { name: 'choose' }));
 
@@ -150,15 +157,15 @@ describe('FallbackServices', () => {
   });
 
   it('gives the text typed in the filter to the services', async () => {
-    const { user } = renderServices();
+    const { user } = await renderServices();
 
     await user.type(screen.getByRole('textbox', { name: 'Filter the services' }), 'bank');
 
     expect(hookMock).toHaveBeenLastCalledWith(expect.objectContaining({ search: 'bank' }));
   });
 
-  it('shows a card for each service, with its namespace, and how many of the matches are shown', () => {
-    renderServices();
+  it('shows a card for each service, with its namespace, and how many of the matches are shown', async () => {
+    await renderServices();
 
     expect(screen.getAllByTestId('card').map((card) => card.textContent)).toEqual([
       'assistant-admin in assistant',
@@ -168,35 +175,51 @@ describe('FallbackServices', () => {
     expect(cardMock.mock.calls[0][0]).toMatchObject({ name: 'assistant-admin', scope: 'assistant', range });
   });
 
-  it('says so when the data source holds more values than are read', () => {
-    renderServices(ready({ capped: true }));
+  it('says so when the data source holds more values than are read', async () => {
+    await renderServices(ready({ capped: true }));
 
     expect(screen.getByText('The data source holds more values than are listed')).toBeInTheDocument();
     expect(screen.getByText('Only the first 10,000 values are read.')).toBeInTheDocument();
   });
 
-  it('says why a label of another signal could not be used, beside its picker', () => {
-    renderServices(ready({ notes: { logs: 'no-values', traces: 'error', profiles: 'no-data-source' } }));
+  it('says why a label of another signal could not be used, beside its picker', async () => {
+    await renderServices(ready({ notes: { logs: 'no-values', traces: 'error', profiles: 'no-data-source' } }));
 
     expect(screen.getByText('This label has no values here')).toBeInTheDocument();
     expect(screen.getByText('Could not read the values')).toBeInTheDocument();
-    expect(screen.getByText('No data source of this type')).toBeInTheDocument();
+    expect(screen.getByText('No data source selected')).toBeInTheDocument();
   });
 
-  it('says when no service matches', () => {
-    renderServices(ready({ services: [], matching: 0 }));
+  it('leaves the picker empty and asks for a data source when the signal has none', async () => {
+    uidsMock.mockResolvedValue({ logs: 'loki-1' });
+    await renderServices(ready({ services: [], matching: 0, notes: { metrics: 'no-data-source' } }));
+
+    expect(
+      screen.getByText('Select a data source to list its services. This stack has no default data source of this type.')
+    ).toBeInTheDocument();
+    expect(screen.queryByText('No service matches in this data source and label.')).not.toBeInTheDocument();
+    await waitFor(() => expect(pickerMock).toHaveBeenCalled());
+    expect(screen.getByTestId('picker-drilldown-discover-metrics').dataset.current).toBe('null');
+    expect(pickerMock).toHaveBeenLastCalledWith(
+      expect.objectContaining({ current: null, noDefault: true, placeholder: 'Select a data source' }),
+      undefined
+    );
+  });
+
+  it('says when no service matches', async () => {
+    await renderServices(ready({ services: [], matching: 0 }));
 
     expect(screen.getByText('No service matches in this data source and label.')).toBeInTheDocument();
     expect(screen.queryByTestId('card')).not.toBeInTheDocument();
   });
 
-  it('shows a loading line, and an error with its message, and keeps the pickers', () => {
-    const { unmount } = renderServices({ status: 'loading' });
+  it('shows a loading line, and an error with its message, and keeps the pickers', async () => {
+    const { unmount } = await renderServices({ status: 'loading' });
     expect(screen.getByText('Loading services')).toBeInTheDocument();
     expect(screen.getByTestId('picker-drilldown-discover-metrics')).toBeInTheDocument();
     unmount();
 
-    renderServices({ status: 'error', message: 'prom down' });
+    await renderServices({ status: 'error', message: 'prom down' });
     expect(screen.getByText('Could not load the services')).toBeInTheDocument();
     expect(screen.getByText('prom down')).toBeInTheDocument();
     expect(screen.getByTestId('picker-drilldown-discover-metrics')).toBeInTheDocument();
@@ -217,7 +240,7 @@ describe('FallbackServices', () => {
     };
 
     it('offers the labels the data source has first, and says the others are not in it', async () => {
-      renderServices();
+      await renderServices();
 
       await expect(optionsOf('Metrics')('')).resolves.toEqual([
         { value: 'job' },
@@ -230,13 +253,13 @@ describe('FallbackServices', () => {
     });
 
     it('offers the label names of the data source that contain what is typed', async () => {
-      renderServices();
+      await renderServices();
 
       await expect(optionsOf('Metrics')('zon')).resolves.toEqual([{ value: 'zone' }]);
     });
 
     it('reads the names of each data source from the data source of its own signal', async () => {
-      renderServices();
+      await renderServices();
 
       await optionsOf('Logs')('');
 
@@ -244,7 +267,7 @@ describe('FallbackServices', () => {
     });
 
     it('reads the names of a data source once, however often the picker is opened', async () => {
-      renderServices();
+      await renderServices();
       const options = optionsOf('Metrics');
 
       await options('');
@@ -256,7 +279,7 @@ describe('FallbackServices', () => {
     it('still offers the labels of the table when the names could not be read, or the signal has no data source', async () => {
       labelsMock.mockResolvedValue({ status: 'error', message: 'down' });
       uidsMock.mockResolvedValue({});
-      renderServices();
+      await renderServices();
 
       await expect(optionsOf('Metrics')('')).resolves.toEqual([
         { value: 'job' },
@@ -266,8 +289,8 @@ describe('FallbackServices', () => {
       expect(labelsMock).not.toHaveBeenCalled();
     });
 
-    it('reads nothing until the picker is opened', () => {
-      renderServices();
+    it('reads nothing until the picker is opened', async () => {
+      await renderServices();
 
       expect(labelsMock).not.toHaveBeenCalled();
     });

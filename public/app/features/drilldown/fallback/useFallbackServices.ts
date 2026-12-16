@@ -48,7 +48,7 @@ export interface UseFallbackServicesOptions {
   signal: Signal;
   /** The label that holds the service name in each signal. */
   labels: Record<Signal, string>;
-  /** The data sources the user chose. A signal with none reads the default data source of its type. */
+  /** The data sources the user chose. A signal with none reads the org default when it is of that type. */
   datasourceChoices: DataSourceChoices;
   /** Only the services whose value contains this text are listed, ignoring case. */
   search: string;
@@ -57,10 +57,12 @@ export interface UseFallbackServicesOptions {
 async function defaultUidOfType(type: string): Promise<string | undefined> {
   // A type with no data source can come back with data sources of other types, so the type is checked.
   const items = (await getDataSourceInstanceList({ type })).filter((item) => item.type === type);
-  return ((await getDefaultDataSourceInstanceListItem(items)) ?? items[0])?.uid;
+  // The org default is one data source for all types, so most types have none. A type with none is left unset, because
+  // choosing the first of the list reads a data source the user never picked.
+  return (await getDefaultDataSourceInstanceListItem(items))?.uid;
 }
 
-/** The data source each signal reads: the one chosen, else the default of its type. A signal with neither has none. */
+/** The data source each signal reads: the one chosen, else the org default when it is of that type. A signal with neither has none. */
 export async function resolveDatasourceUids(choices: DataSourceChoices): Promise<Partial<Record<Signal, string>>> {
   const found = await Promise.all(
     SIGNALS.map(
@@ -76,8 +78,8 @@ export interface Discovery {
 }
 
 /**
- * Reads the values of the label of each signal from its data source: the one chosen, else the default of its type. A
- * signal with no data source has no answer.
+ * Reads the values of the label of each signal from its data source: the one chosen, else the org default when it is of that
+ * type. A signal with no data source has no answer.
  */
 export async function discoverAll(
   datasourceChoices: DataSourceChoices,

@@ -64,12 +64,13 @@ function render(overrides: Partial<Parameters<typeof useFallbackServices>[0]> = 
 beforeEach(() => {
   discoverMock.mockReset();
   listMock.mockReset();
-  defaultItemMock.mockReset().mockResolvedValue(undefined);
+  // Each test starts on a stack where every type has an org default. Tests of a type without one say so.
+  defaultItemMock.mockReset().mockImplementation(async (items) => items[0]);
   dataSources(DEFAULTS);
 });
 
 describe('resolveDatasourceUids', () => {
-  it('reads the data source the user chose, else the default of the type of the signal', async () => {
+  it('reads the data source the user chose, else the org default of the type of the signal', async () => {
     await expect(resolveDatasourceUids({ logs: 'loki-9' })).resolves.toEqual({
       metrics: 'prom-1',
       logs: 'loki-9',
@@ -78,7 +79,7 @@ describe('resolveDatasourceUids', () => {
     });
   });
 
-  it('takes the org default of a type when there are several, else the first', async () => {
+  it('takes the org default of a type when there are several, and has none when the org default is of another type', async () => {
     dataSources({
       ...DEFAULTS,
       loki: [
@@ -88,10 +89,20 @@ describe('resolveDatasourceUids', () => {
     });
     defaultItemMock.mockImplementation(async (items) => items.find((item) => item.uid === 'loki-b'));
 
-    await expect(resolveDatasourceUids({})).resolves.toMatchObject({ logs: 'loki-b' });
+    await expect(resolveDatasourceUids({})).resolves.toEqual({ logs: 'loki-b' });
+  });
 
+  it('has none for a type with data sources but no org default, and never takes the first of the list', async () => {
+    dataSources({
+      ...DEFAULTS,
+      loki: [
+        { uid: 'loki-a', type: 'loki' },
+        { uid: 'loki-b', type: 'loki' },
+      ],
+    });
     defaultItemMock.mockResolvedValue(undefined);
-    await expect(resolveDatasourceUids({})).resolves.toMatchObject({ logs: 'loki-a' });
+
+    await expect(resolveDatasourceUids({})).resolves.toEqual({});
   });
 
   it('has none for a signal whose type has no data source, even when the list then holds other types', async () => {

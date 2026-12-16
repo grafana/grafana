@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useState } from 'react';
+import { useAsync } from 'react-use';
 
 import { t, Trans } from '@grafana/i18n';
 import { DataSourcePicker } from '@grafana/runtime';
@@ -29,7 +30,7 @@ export interface FallbackServicesProps {
 function noteText(note: OtherSignalNote): string {
   switch (note) {
     case 'no-data-source':
-      return t('drilldown.fallback.note-no-data-source', 'No data source of this type');
+      return t('drilldown.fallback.note-no-data-source', 'No data source selected');
     case 'error':
       return t('drilldown.fallback.note-error', 'Could not read the values');
     case 'no-values':
@@ -103,6 +104,9 @@ export function FallbackServices({ range }: FallbackServicesProps) {
   const { signal, labels } = fallbackChoices(query);
   const names = signalLabels();
   const state = useFallbackServices({ range, signal, labels, datasourceChoices, search });
+  const choicesKey = JSON.stringify(datasourceChoices);
+  // The data source the signal reads: the one chosen, else the org default. None leaves the picker empty.
+  const reading = useAsync(() => resolveDatasourceUids(JSON.parse(choicesKey)), [choicesKey]);
   const others = SIGNALS.filter((one) => one !== signal);
 
   return (
@@ -125,7 +129,9 @@ export function FallbackServices({ range }: FallbackServicesProps) {
           <DataSourcePicker
             inputId={`drilldown-discover-${signal}`}
             type={SIGNAL_TYPES[signal]}
-            current={datasourceChoices[signal] ?? { type: SIGNAL_TYPES[signal][0] }}
+            current={reading.value?.[signal] ?? null}
+            noDefault
+            placeholder={t('drilldown.fallback.select-data-source', 'Select a data source')}
             onChange={(dataSource) => updateQuery({ [dataSourceParam(signal)]: dataSource.uid })}
           />
           <Text>
@@ -180,13 +186,21 @@ export function FallbackServices({ range }: FallbackServicesProps) {
           onChange={(event) => setSearch(event.currentTarget.value)}
         />
 
-        <Body state={state} range={range} />
+        <Body state={state} range={range} signal={signal} />
       </Stack>
     </section>
   );
 }
 
-function Body({ state, range }: { state: ReturnType<typeof useFallbackServices>; range: PanelRange }) {
+function Body({
+  state,
+  range,
+  signal,
+}: {
+  state: ReturnType<typeof useFallbackServices>;
+  range: PanelRange;
+  signal: Signal;
+}) {
   if (state.status === 'loading') {
     return <LoadingPlaceholder text={t('drilldown.fallback.loading', 'Loading services')} />;
   }
@@ -210,7 +224,13 @@ function Body({ state, range }: { state: ReturnType<typeof useFallbackServices>;
           </Trans>
         </Alert>
       )}
-      {state.services.length === 0 ? (
+      {state.notes[signal] === 'no-data-source' ? (
+        <Text color="secondary">
+          <Trans i18nKey="drilldown.fallback.pick-data-source">
+            Select a data source to list its services. This stack has no default data source of this type.
+          </Trans>
+        </Text>
+      ) : state.services.length === 0 ? (
         <Text color="secondary">
           <Trans i18nKey="drilldown.fallback.empty">No service matches in this data source and label.</Trans>
         </Text>
