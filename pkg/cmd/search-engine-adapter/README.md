@@ -32,6 +32,6 @@ This requires the NATS notifier, a KV store that supports `search/external-index
 
 Without shared KV, each process builds its own index. Use a single Grafana writer. To recover from a failed or interrupted build, disable the flag and restart the writer before re-enabling it. The next eligible search builds a fresh generation instead of adopting the previous index.
 
-Dashboard imports do not trigger external index rebuilds. With shared KV, an Elasticsearch index lost after publication is not automatically replaced.
+Dashboard imports do not trigger external index rebuilds. If a writer taking over cannot reuse the published Elasticsearch index because it is missing, it builds a replacement.
 
 Old generations still use Elasticsearch disk space and shards. Cleanup is manual: confirm an index is no longer used before deleting it.

@@ -11,7 +11,8 @@ import (
 	"time"
 
 	"github.com/grafana/dskit/backoff"
-	"k8s.io/apimachinery/pkg/runtime/schema"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 
 	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/storage/unified/resource"
@@ -29,12 +30,14 @@ const (
 )
 
 var (
-	errExternalIndexWriterHeld = errors.New("external search index already has a writer")
-	errExternalIndexWriterLost = errors.New("external search index writer lost ownership")
+	errExternalIndexWriterHeld  = errors.New("external search index already has a writer")
+	errExternalIndexWriterLost  = errors.New("external search index writer lost ownership")
+	errExternalIndexNotReusable = errors.New("external search index cannot be reused")
 )
 
 type externalIndexWriter struct {
 	backend    *grpcSearchBackend
+	key        resource.NamespacedResource
 	store      kv.KV
 	leaseToken string
 	mu         sync.Mutex
@@ -105,48 +108,57 @@ func (b *routedSearchBackend) runExternalIndexWriter(ctx context.Context, storag
 		}
 		return nil
 	}
-	reusedActive := writer.backend.ready.Load()
-	if reusedActive {
-		// Without a metadata scan the successor cannot recover notifications
-		// missed between subscriptions. Older adapters need a fresh build.
-		if err := writer.checkReconciliation(ctx); errors.Is(err, resource.ErrListDocumentRefsUnsupported) {
-			idx := writer.backend.index
-			idx.scope.Indexes[0].Generation = writer.leaseToken
-			idx.rv.Store(0)
-			writer.backend.ready.Store(false)
-			reusedActive = false
-		} else if err != nil {
-			return fmt.Errorf("check external search reconciliation: %w", err)
-		}
+	follow := func(repairOnStart bool) error {
+		return b.followPublishedExternalIndex(ctx, key, keys, lost, pending, applyNames, func(scanCtx context.Context) ([]string, error) {
+			return reconcile(scanCtx, writer.backend.index)
+		}, logger, repairOnStart)
 	}
-	if !reusedActive {
-		buildCtx, cancel := context.WithTimeout(ctx, externalIndexBuildTimeout)
-		defer cancel()
-		_, err := writer.backend.BuildIndex(buildCtx, key, -1, "external build", func(index resource.ResourceIndex) (int64, error) {
-			return build(buildCtx, index)
-		}, nil, false, time.Time{}, 0, resource.BuildIndexOptions{})
+	if writer.backend.ready.Load() {
+		err := follow(true)
+		if !errors.Is(err, errExternalIndexNotReusable) && !externalIndexRejectedByAdapter(err) {
+			return err
+		}
+		logger.Warn("rebuilding external search index after handoff", "error", err)
+		// The scan and live writes have stopped. Keep the subscription, but
+		// build into a separate generation even if an old write is uncertain.
+		writer.backend.ready.Store(false)
+		backend, err := b.newExternalIndexWriterBackend(key, writer.leaseToken)
 		if err != nil {
-			return fmt.Errorf("build external search generation: %w", err)
-		}
-		if err := catchUpExternalIndex(buildCtx, key, keys, pending, applyNames); err != nil {
 			return err
 		}
-		if !b.enabled(key.Namespace) {
-			return nil
-		}
-		select {
-		case <-lost:
-			return fmt.Errorf("external search may have missed resource updates during the build")
-		default:
-		}
-		if err := writer.publish(buildCtx); err != nil {
-			return err
-		}
-		cancel()
+		writer.backend = backend
+		clear(pending)
 	}
-	return b.followPublishedExternalIndex(ctx, key, keys, lost, pending, applyNames, func(scanCtx context.Context) ([]string, error) {
-		return reconcile(scanCtx, writer.backend.index)
-	}, logger, reusedActive)
+	buildCtx, cancel := context.WithTimeout(ctx, externalIndexBuildTimeout)
+	defer cancel()
+	_, err = writer.backend.BuildIndex(buildCtx, key, -1, "external build", func(index resource.ResourceIndex) (int64, error) {
+		return build(buildCtx, index)
+	}, nil, false, time.Time{}, 0, resource.BuildIndexOptions{})
+	if err != nil {
+		return fmt.Errorf("build external search generation: %w", err)
+	}
+	if err := catchUpExternalIndex(buildCtx, key, keys, pending, applyNames); err != nil {
+		return err
+	}
+	if !b.enabled(key.Namespace) {
+		return nil
+	}
+	select {
+	case <-lost:
+		return fmt.Errorf("external search may have missed resource updates during the build")
+	default:
+	}
+	if err := writer.publish(buildCtx); err != nil {
+		return err
+	}
+	cancel()
+	return follow(false)
+}
+
+func externalIndexRejectedByAdapter(err error) bool {
+	// Older Elasticsearch adapters report a missing index as FailedPrecondition.
+	code := status.Code(err)
+	return code == codes.NotFound || code == codes.FailedPrecondition
 }
 
 func catchUpExternalIndex(ctx context.Context, key resource.NamespacedResource, keys <-chan *resource.WrittenEvent, pending map[string]struct{}, apply func(context.Context, []string) error) error {
@@ -224,7 +236,14 @@ func (b *routedSearchBackend) followPublishedExternalIndex(ctx context.Context, 
 		case result := <-scanDone:
 			scanDone = nil
 			if result.err != nil {
-				retry := !errors.Is(result.err, resource.ErrListDocumentRefsUnsupported)
+				unsupported := errors.Is(result.err, resource.ErrListDocumentRefsUnsupported)
+				if repairOnStart && errors.Is(result.err, errExternalIndexNotReusable) {
+					return result.err
+				}
+				if repairOnStart && unsupported {
+					return errors.Join(errExternalIndexNotReusable, result.err)
+				}
+				retry := !unsupported
 				if retry && ctx.Err() == nil {
 					logger.Warn("could not compare external search index with storage; will retry", "error", result.err)
 				}
@@ -350,12 +369,10 @@ func (b *routedSearchBackend) acquireExternalIndexWriter(ctx context.Context, st
 	}
 
 	token := rand.Text()
-	backend, err := newGRPCSearchBackend(b.engine, key, token, b.registry, b.postRank, b.metrics)
+	backend, err := b.newExternalIndexWriterBackend(key, token)
 	if err != nil {
 		return nil, err
 	}
-	// Old adapters can accept a generation while still writing to a fixed index.
-	backend.index.scope.RequiredFeatures = []string{enginepb.FeatureIndexGenerations}
 	ref := backend.index.scope.Indexes[0]
 	if active := head.state.Active; head.state.Writer == nil && active != nil && active.SchemaRevision == ref.SchemaRevision {
 		// Expiry alone cannot rule out in-flight writes to the previous index.
@@ -370,7 +387,17 @@ func (b *routedSearchBackend) acquireExternalIndexWriter(ctx context.Context, st
 		}
 		return nil, err
 	}
-	return &externalIndexWriter{backend: backend, store: store, leaseToken: token}, nil
+	return &externalIndexWriter{backend: backend, key: key, store: store, leaseToken: token}, nil
+}
+
+func (b *routedSearchBackend) newExternalIndexWriterBackend(key resource.NamespacedResource, generation string) (*grpcSearchBackend, error) {
+	backend, err := newGRPCSearchBackend(b.engine, key, generation, b.registry, b.postRank, b.metrics)
+	if err != nil {
+		return nil, err
+	}
+	// Old adapters can accept a generation while still writing to a fixed index.
+	backend.index.scope.RequiredFeatures = []string{enginepb.FeatureIndexGenerations}
+	return backend, nil
 }
 
 func (w *externalIndexWriter) withRenewal(ctx context.Context, run func(context.Context) error) error {
@@ -404,16 +431,6 @@ func (w *externalIndexWriter) withRenewal(ctx context.Context, run func(context.
 		return cause
 	}
 	return err
-}
-
-func (w *externalIndexWriter) checkReconciliation(ctx context.Context) error {
-	ctx, cancel := context.WithTimeout(ctx, externalIndexWriterTTL/6)
-	defer cancel()
-	idx := w.backend.index
-	for _, err := range idx.ListDocumentRefs(ctx, schema.GroupResource{Group: idx.key.Group, Resource: idx.key.Resource}) {
-		return err
-	}
-	return nil
 }
 
 func (w *externalIndexWriter) renew(ctx context.Context) error {
@@ -470,8 +487,7 @@ func (w *externalIndexWriter) advance(ctx context.Context, transition func(*exte
 	w.mu.Lock()
 	defer w.mu.Unlock()
 
-	idx := w.backend.index
-	head, err := readExternalIndexHead(ctx, w.store, idx.key)
+	head, err := readExternalIndexHead(ctx, w.store, w.key)
 	if err != nil {
 		return err
 	}
@@ -486,7 +502,7 @@ func (w *externalIndexWriter) advance(ctx context.Context, transition func(*exte
 	if !transition(&head.state, now) {
 		return nil
 	}
-	err = appendExternalIndexState(ctx, w.store, idx.key, head)
+	err = appendExternalIndexState(ctx, w.store, w.key, head)
 	if errors.Is(err, kv.ErrKeyAlreadyExists) {
 		return errExternalIndexWriterLost
 	}

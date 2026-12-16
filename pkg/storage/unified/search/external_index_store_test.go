@@ -637,6 +637,7 @@ func TestExternalIndexWriterReusesActiveGeneration(t *testing.T) {
 	selectable, revisions, providers, err := resource.SearchFieldsForManifests(dashboardapp.LocalManifest().ManifestData)
 	require.NoError(t, err)
 	registry := resource.NewSearchFieldsRegistry(selectable, revisions, providers)
+	scanStarted, resumeScan := make(chan struct{}), make(chan struct{})
 	writes := make(chan *enginepb.WriteDocumentsRequest, 4)
 	engine := &externalIndexTestEngine{afterWrite: func(ctx context.Context, req *enginepb.WriteDocumentsRequest) error {
 		select {
@@ -645,6 +646,8 @@ func TestExternalIndexWriterReusesActiveGeneration(t *testing.T) {
 		case <-ctx.Done():
 			return ctx.Err()
 		}
+	}, beforeScan: func(ctx context.Context) error {
+		return waitForExternalIndexTestGate(ctx, scanStarted, resumeScan)
 	}}
 	first := newExternalIndexTestReplica(t, engine)
 	first.registry = registry
@@ -722,11 +725,17 @@ func TestExternalIndexWriterReusesActiveGeneration(t *testing.T) {
 		}
 	}
 	search("unchanged", firstRV)
-	waitWrite("missed") // The takeover scan repairs the gap without a new notification.
-	search("missed", missedRV)
+	select {
+	case <-scanStarted:
+	case <-ctx.Done():
+		t.Fatal("the successor did not start a reconciliation scan", ctx.Err())
+	}
 	_, liveRV := create("live")
 	waitWrite("live")
 	search("live", liveRV)
+	close(resumeScan)
+	waitWrite("missed") // The takeover scan repairs the gap without a new notification.
+	search("missed", missedRV)
 
 	after, err := readExternalIndexState(ctx, store, key)
 	require.NoError(t, err)
@@ -736,20 +745,36 @@ func TestExternalIndexWriterReusesActiveGeneration(t *testing.T) {
 	require.Empty(t, writes)
 }
 
-func TestExternalIndexWriterRebuildsWhenReconciliationIsUnsupported(t *testing.T) {
+func TestExternalIndexWriterRebuildsWhenGenerationCannotBeReused(t *testing.T) {
+	t.Run("adapter cannot reconcile", func(t *testing.T) {
+		testExternalIndexRebuildAfterHandoff(t, false)
+	})
+	t.Run("published index is missing", func(t *testing.T) {
+		testExternalIndexRebuildAfterHandoff(t, true)
+	})
+}
+
+func testExternalIndexRebuildAfterHandoff(t *testing.T, indexMissing bool) {
+	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
 	defer cancel()
 	key := externalDashboardKey("default")
 	store := newTestBadgerKV(t)
-	engine := &externalIndexTestEngine{beforeScan: func(context.Context) error {
-		return status.Error(codes.Unimplemented, "older adapter")
-	}}
+	engine := &externalIndexTestEngine{}
+	if !indexMissing {
+		engine.beforeScan = func(context.Context) error {
+			return status.Error(codes.Unimplemented, "older adapter")
+		}
+	}
 	first := newExternalIndexTestReplica(t, engine)
 	writer, err := first.acquireExternalIndexWriter(ctx, store, key)
 	require.NoError(t, err)
 	buildExternalIndexTestGeneration(t, ctx, writer, 30)
 	require.NoError(t, writer.publish(ctx))
 	require.NoError(t, writer.release(ctx))
+	if indexMissing {
+		engine.generations.Delete(writer.backend.index.scope.Indexes[0].Generation)
+	}
 
 	observed := &externalIndexPublicationObserver{KV: store, published: make(chan struct{})}
 	storage, storageServer, _ := newExternalIndexTestStorage(t, observed)
@@ -1245,6 +1270,9 @@ func (e *externalIndexTestEngine) ListDocumentRefs(req *enginepb.ListDocumentRef
 		}
 	}
 	index, err := e.index(req.GetIndexScope())
+	if status.Code(err) == codes.NotFound {
+		return status.Error(codes.FailedPrecondition, "create the configured Elasticsearch index first")
+	}
 	if err != nil {
 		return err
 	}
