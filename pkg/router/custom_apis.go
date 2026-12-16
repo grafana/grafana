@@ -27,9 +27,9 @@ import (
 
 	"github.com/grafana/grafana-app-sdk/app"
 	"github.com/grafana/grafana-app-sdk/logging"
-	appclientv3 "github.com/grafana/grafana-app-sdk/plugin/client/v3"
-	pluginv3 "github.com/grafana/grafana-app-sdk/plugin/genproto/grafana/plugin/v3"
 	"github.com/grafana/grafana-app-sdk/resource"
+	pluginproto "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/v3/plugin"
+	clientv3 "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
 
 	customv0alpha1 "github.com/grafana/grafana/apps/custom/pkg/apis/custom/v0alpha1"
 	"github.com/grafana/grafana/apps/custom/pkg/manifests"
@@ -218,46 +218,46 @@ func (c *storedCustomAPIs) refresh(ctx context.Context, namespace string) (*stor
 
 // noPluginClient is the client provider of a runtime group without a plugin:
 // only its storage-backed kinds are served.
-func noPluginClient(context.Context, string) (plugins.Client, appclientv3.Client, error) {
+func noPluginClient(context.Context, string) (plugins.Client, clientv3.Client, error) {
 	return nil, nil, nil
 }
 
 // unreachablePluginClient is the client provider of a runtime group whose
 // plugin this router can't reach. Its kinds are still served from storage,
 // but every admission hook and route fails, so no write skips its hooks.
-func unreachablePluginClient(_ context.Context, pluginID string) (plugins.Client, appclientv3.Client, error) {
+func unreachablePluginClient(_ context.Context, pluginID string) (plugins.Client, clientv3.Client, error) {
 	return nil, unreachablePlugin{pluginID: pluginID}, nil
 }
 
 type unreachablePlugin struct{ pluginID string }
 
-var _ appclientv3.Client = unreachablePlugin{}
+var _ clientv3.Client = unreachablePlugin{}
 
 func (p unreachablePlugin) err() error {
 	return apierrors.NewServiceUnavailable(fmt.Sprintf("plugin %q serves this custom API, and this router can't reach plugins yet", p.pluginID))
 }
 
-func (p unreachablePlugin) AdmissionReview(context.Context, *pluginv3.AdmissionReviewRequest) (*pluginv3.AdmissionReviewResponse, error) {
+func (p unreachablePlugin) AdmissionReview(context.Context, *pluginproto.AdmissionReviewRequest) (*pluginproto.AdmissionReviewResponse, error) {
 	return nil, p.err()
 }
 
-func (p unreachablePlugin) ConvertObjects(context.Context, *pluginv3.ConvertObjectsRequest) (*pluginv3.ConvertObjectsResponse, error) {
+func (p unreachablePlugin) ConvertObjects(context.Context, *pluginproto.ConvertObjectsRequest) (*pluginproto.ConvertObjectsResponse, error) {
 	return nil, p.err()
 }
 
-func (p unreachablePlugin) CallRoute(context.Context, *pluginv3.CallRouteRequest) (grpc.ServerStreamingClient[pluginv3.CallRouteResponse], error) {
+func (p unreachablePlugin) CallRoute(context.Context, *pluginproto.CallRouteRequest) (grpc.ServerStreamingClient[pluginproto.CallRouteResponse], error) {
 	return nil, p.err()
 }
 
-func (p unreachablePlugin) QueryChunkedData(context.Context, *pluginv3.QueryChunkedDataRequest) (grpc.ServerStreamingClient[pluginv3.QueryChunkedDataResponse], error) {
+func (p unreachablePlugin) QueryChunkedData(context.Context, *pluginproto.QueryChunkedDataRequest) (grpc.ServerStreamingClient[pluginproto.QueryChunkedDataResponse], error) {
 	return nil, p.err()
 }
 
-func (p unreachablePlugin) CheckHealth(context.Context, *pluginv3.CheckHealthRequest) (*pluginv3.CheckHealthResponse, error) {
+func (p unreachablePlugin) CheckHealth(context.Context, *pluginproto.CheckHealthRequest) (*pluginproto.CheckHealthResponse, error) {
 	return nil, p.err()
 }
 
-func (p unreachablePlugin) CollectMetrics(context.Context, *pluginv3.CollectMetricsRequest) (*pluginv3.CollectMetricsResponse, error) {
+func (p unreachablePlugin) CollectMetrics(context.Context, *pluginproto.CollectMetricsRequest) (*pluginproto.CollectMetricsResponse, error) {
 	return nil, p.err()
 }
 

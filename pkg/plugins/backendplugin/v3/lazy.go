@@ -6,8 +6,8 @@ import (
 	"google.golang.org/grpc"
 	"k8s.io/apimachinery/pkg/api/errors"
 
-	clientv3 "github.com/grafana/grafana-app-sdk/plugin/client/v3"
-	pluginv3 "github.com/grafana/grafana-app-sdk/plugin/genproto/grafana/plugin/v3"
+	pluginproto "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/v3/plugin"
+	clientv3 "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
 )
 
 // ClientV3Loader returns a plugin's v3 client once the registry has loaded it.
@@ -35,7 +35,7 @@ func (c *lazyClient) resolve(ctx context.Context) (clientv3.Client, error) {
 }
 
 // AdmissionReview implements [ClientV3].
-func (c *lazyClient) AdmissionReview(ctx context.Context, in *pluginv3.AdmissionReviewRequest) (*pluginv3.AdmissionReviewResponse, error) {
+func (c *lazyClient) AdmissionReview(ctx context.Context, in *pluginproto.AdmissionReviewRequest) (*pluginproto.AdmissionReviewResponse, error) {
 	v, err := c.resolve(ctx)
 	if err != nil {
 		return nil, err
@@ -44,7 +44,7 @@ func (c *lazyClient) AdmissionReview(ctx context.Context, in *pluginv3.Admission
 }
 
 // CallRoute implements [ClientV3].
-func (c *lazyClient) CallRoute(ctx context.Context, in *pluginv3.CallRouteRequest) (grpc.ServerStreamingClient[pluginv3.CallRouteResponse], error) {
+func (c *lazyClient) CallRoute(ctx context.Context, in *pluginproto.CallRouteRequest) (grpc.ServerStreamingClient[pluginproto.CallRouteResponse], error) {
 	v, err := c.resolve(ctx)
 	if err != nil {
 		return nil, err
@@ -53,7 +53,7 @@ func (c *lazyClient) CallRoute(ctx context.Context, in *pluginv3.CallRouteReques
 }
 
 // ConvertObjects implements [ClientV3].
-func (c *lazyClient) ConvertObjects(ctx context.Context, in *pluginv3.ConvertObjectsRequest) (*pluginv3.ConvertObjectsResponse, error) {
+func (c *lazyClient) ConvertObjects(ctx context.Context, in *pluginproto.ConvertObjectsRequest) (*pluginproto.ConvertObjectsResponse, error) {
 	v, err := c.resolve(ctx)
 	if err != nil {
 		return nil, err
@@ -61,7 +61,7 @@ func (c *lazyClient) ConvertObjects(ctx context.Context, in *pluginv3.ConvertObj
 	return v.ConvertObjects(ctx, in)
 }
 
-func (c *lazyClient) QueryChunkedData(ctx context.Context, in *pluginv3.QueryChunkedDataRequest) (grpc.ServerStreamingClient[pluginv3.QueryChunkedDataResponse], error) {
+func (c *lazyClient) QueryChunkedData(ctx context.Context, in *pluginproto.QueryChunkedDataRequest) (grpc.ServerStreamingClient[pluginproto.QueryChunkedDataResponse], error) {
 	v, err := c.resolve(ctx)
 	if err != nil {
 		return nil, err
@@ -69,7 +69,7 @@ func (c *lazyClient) QueryChunkedData(ctx context.Context, in *pluginv3.QueryChu
 	return v.QueryChunkedData(ctx, in)
 }
 
-func (c *lazyClient) CheckHealth(ctx context.Context, in *pluginv3.CheckHealthRequest) (*pluginv3.CheckHealthResponse, error) {
+func (c *lazyClient) CheckHealth(ctx context.Context, in *pluginproto.CheckHealthRequest) (*pluginproto.CheckHealthResponse, error) {
 	v, err := c.resolve(ctx)
 	if err != nil {
 		return nil, err
@@ -77,7 +77,7 @@ func (c *lazyClient) CheckHealth(ctx context.Context, in *pluginv3.CheckHealthRe
 	return v.CheckHealth(ctx, in)
 }
 
-func (c *lazyClient) CollectMetrics(ctx context.Context, in *pluginv3.CollectMetricsRequest) (*pluginv3.CollectMetricsResponse, error) {
+func (c *lazyClient) CollectMetrics(ctx context.Context, in *pluginproto.CollectMetricsRequest) (*pluginproto.CollectMetricsResponse, error) {
 	v, err := c.resolve(ctx)
 	if err != nil {
 		return nil, err

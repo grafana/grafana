@@ -19,9 +19,9 @@ import (
 	"k8s.io/apiserver/pkg/endpoints/request"
 
 	"github.com/grafana/grafana-app-sdk/app"
-	"github.com/grafana/grafana-app-sdk/plugin/appadapter"
-	appclientv3 "github.com/grafana/grafana-app-sdk/plugin/client/v3"
-	pluginv3 "github.com/grafana/grafana-app-sdk/plugin/genproto/grafana/plugin/v3"
+	pluginproto "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/v3/plugin"
+	clientv3 "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
+	"github.com/grafana/grafana/pkg/plugins/backendplugin/v3/appadapter"
 
 	customv0alpha1 "github.com/grafana/grafana/apps/custom/pkg/apis/custom/v0alpha1"
 	custommanifest "github.com/grafana/grafana/apps/custom/pkg/apis/manifestdata"
@@ -161,7 +161,7 @@ func newDefinitionsBackend(deps PluginDependencies) (*definitionsBackend, error)
 	if err != nil {
 		return nil, err
 	}
-	provider := func(context.Context, string) (plugins.Client, appclientv3.Client, error) {
+	provider := func(context.Context, string) (plugins.Client, clientv3.Client, error) {
 		return nil, client, nil
 	}
 	// custom.grafana.app is a core group, built from Grafana's own app.
@@ -210,29 +210,29 @@ type directAppClient struct {
 	conversion *appadapter.ConversionAdapter
 }
 
-var _ appclientv3.Client = (*directAppClient)(nil)
+var _ clientv3.Client = (*directAppClient)(nil)
 
-func (c *directAppClient) AdmissionReview(ctx context.Context, in *pluginv3.AdmissionReviewRequest) (*pluginv3.AdmissionReviewResponse, error) {
+func (c *directAppClient) AdmissionReview(ctx context.Context, in *pluginproto.AdmissionReviewRequest) (*pluginproto.AdmissionReviewResponse, error) {
 	return c.admission.AdmissionReview(ctx, in)
 }
 
-func (c *directAppClient) ConvertObjects(ctx context.Context, in *pluginv3.ConvertObjectsRequest) (*pluginv3.ConvertObjectsResponse, error) {
+func (c *directAppClient) ConvertObjects(ctx context.Context, in *pluginproto.ConvertObjectsRequest) (*pluginproto.ConvertObjectsResponse, error) {
 	return c.conversion.ConvertObjects(ctx, in)
 }
 
-func (c *directAppClient) CallRoute(context.Context, *pluginv3.CallRouteRequest) (grpc.ServerStreamingClient[pluginv3.CallRouteResponse], error) {
+func (c *directAppClient) CallRoute(context.Context, *pluginproto.CallRouteRequest) (grpc.ServerStreamingClient[pluginproto.CallRouteResponse], error) {
 	return nil, status.Error(codes.Unimplemented, "custom.grafana.app serves no routes")
 }
 
-func (c *directAppClient) QueryChunkedData(context.Context, *pluginv3.QueryChunkedDataRequest) (grpc.ServerStreamingClient[pluginv3.QueryChunkedDataResponse], error) {
+func (c *directAppClient) QueryChunkedData(context.Context, *pluginproto.QueryChunkedDataRequest) (grpc.ServerStreamingClient[pluginproto.QueryChunkedDataResponse], error) {
 	return nil, status.Error(codes.Unimplemented, "custom.grafana.app does not support QueryChunkedData")
 }
 
-func (c *directAppClient) CheckHealth(context.Context, *pluginv3.CheckHealthRequest) (*pluginv3.CheckHealthResponse, error) {
+func (c *directAppClient) CheckHealth(context.Context, *pluginproto.CheckHealthRequest) (*pluginproto.CheckHealthResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "custom.grafana.app does not support CheckHealth")
 }
 
-func (c *directAppClient) CollectMetrics(context.Context, *pluginv3.CollectMetricsRequest) (*pluginv3.CollectMetricsResponse, error) {
+func (c *directAppClient) CollectMetrics(context.Context, *pluginproto.CollectMetricsRequest) (*pluginproto.CollectMetricsResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "custom.grafana.app does not support CollectMetrics")
 }
 

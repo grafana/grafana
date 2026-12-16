@@ -18,10 +18,11 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apiserver/pkg/endpoints/request"
 
-	appclientv3 "github.com/grafana/grafana-app-sdk/plugin/client/v3"
-	pluginv3 "github.com/grafana/grafana-app-sdk/plugin/genproto/grafana/plugin/v3"
-	appgrpcplugin "github.com/grafana/grafana-app-sdk/plugin/grpcplugin"
-	"github.com/grafana/grafana-app-sdk/plugin/httpadapter"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/auth"
+	pluginproto "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/v3/plugin"
+	v3plugin "github.com/grafana/grafana-plugin-sdk-go/v3/plugin"
+	v3grpcplugin "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
+	"github.com/grafana/grafana/pkg/plugins/backendplugin/v3/httpadapter"
 
 	customv0alpha1 "github.com/grafana/grafana/apps/custom/pkg/apis/custom/v0alpha1"
 	"github.com/grafana/grafana/apps/custom/pkg/manifests"
@@ -39,21 +40,21 @@ const testDelegatePlugin = "test-delegate-app"
 // in this process: it stamps the objects it creates, refuses a forbidden
 // title, and answers its summary route.
 type fakeDelegatePlugin struct {
-	pluginv3.UnimplementedAdmissionServiceServer
+	pluginproto.UnimplementedAdmissionServiceServer
 
 	mu      sync.Mutex
 	reviews []string
 	routes  []string
 }
 
-func (p *fakeDelegatePlugin) AdmissionReview(_ context.Context, req *pluginv3.AdmissionReviewRequest) (*pluginv3.AdmissionReviewResponse, error) {
+func (p *fakeDelegatePlugin) AdmissionReview(_ context.Context, req *pluginproto.AdmissionReviewRequest) (*pluginproto.AdmissionReviewResponse, error) {
 	p.mu.Lock()
 	p.reviews = append(p.reviews, fmt.Sprintf("%s %s/%s", req.GetOperation(), req.GetKind().GetGroup(), req.GetKind().GetKind()))
 	p.mu.Unlock()
 
 	var obj map[string]any
 	raw := req.GetObjectBytes()
-	if req.GetOperation() == pluginv3.AdmissionReviewRequest_OPERATION_DELETE {
+	if req.GetOperation() == pluginproto.AdmissionReviewRequest_OPERATION_DELETE {
 		raw = req.GetOldObjectBytes()
 	}
 	if err := json.Unmarshal(raw, &obj); err != nil {
@@ -61,23 +62,23 @@ func (p *fakeDelegatePlugin) AdmissionReview(_ context.Context, req *pluginv3.Ad
 	}
 	spec, _ := obj["spec"].(map[string]any)
 	if spec["title"] == "forbidden" {
-		return pluginv3.AdmissionReviewResponse_builder{
+		return pluginproto.AdmissionReviewResponse_builder{
 			Allowed: proto.Bool(false),
-			Error: pluginv3.StatusResult_builder{
+			Error: pluginproto.StatusResult_builder{
 				Message: proto.String("the plugin refuses forbidden titles"),
 				Code:    proto.Int32(http.StatusUnprocessableEntity),
 			}.Build(),
 		}.Build(), nil
 	}
-	if req.GetOperation() != pluginv3.AdmissionReviewRequest_OPERATION_CREATE {
-		return pluginv3.AdmissionReviewResponse_builder{Allowed: proto.Bool(true)}.Build(), nil
+	if req.GetOperation() != pluginproto.AdmissionReviewRequest_OPERATION_CREATE {
+		return pluginproto.AdmissionReviewResponse_builder{Allowed: proto.Bool(true)}.Build(), nil
 	}
 	spec["stamp"] = "from-plugin"
 	mutated, err := json.Marshal(obj)
 	if err != nil {
 		return nil, err
 	}
-	return pluginv3.AdmissionReviewResponse_builder{Allowed: proto.Bool(true), ObjectBytes: mutated}.Build(), nil
+	return pluginproto.AdmissionReviewResponse_builder{Allowed: proto.Bool(true), ObjectBytes: mutated}.Build(), nil
 }
 
 func (p *fakeDelegatePlugin) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -89,12 +90,13 @@ func (p *fakeDelegatePlugin) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewEncoder(w).Encode(map[string]string{"plugin": testDelegatePlugin, "namespace": info.Namespace})
 }
 
-func (p *fakeDelegatePlugin) client(t *testing.T) appclientv3.Client {
+func (p *fakeDelegatePlugin) client(t *testing.T) v3grpcplugin.Client {
 	t.Helper()
-	client, stop, err := v3.NewInProcessClient(appgrpcplugin.ServeOpts{
-		AdmissionServer:            p,
-		RouteServer:                httpadapter.NewServer(p),
-		InsecureSkipAuthentication: true,
+	client, stop, err := v3grpcplugin.NewInProcessClient(v3plugin.Handlers{
+		Admission:    p,
+		RouteHandler: httpadapter.NewServer(p),
+	}, v3grpcplugin.ServiceOptions{
+		Authentication: auth.Settings{InsecureSkipAuthentication: true},
 	})
 	require.NoError(t, err)
 	t.Cleanup(stop)
@@ -189,7 +191,7 @@ func TestCustomAPIDelegatesHooksAndRoutesToItsPlugin(t *testing.T) {
 	plugin := &fakeDelegatePlugin{}
 	client := plugin.client(t)
 	var asked []string
-	group := delegatedGroup(t, func(_ context.Context, id string) (plugins.Client, appclientv3.Client, error) {
+	group := delegatedGroup(t, func(_ context.Context, id string) (plugins.Client, v3grpcplugin.Client, error) {
 		asked = append(asked, id)
 		return nil, client, nil
 	})
@@ -250,7 +252,7 @@ func TestCustomAPIWithAnUnreachablePluginFailsItsHooks(t *testing.T) {
 func TestCustomAPIDelegatedRouteAuthorization(t *testing.T) {
 	plugin := &fakeDelegatePlugin{}
 	client := plugin.client(t)
-	group := delegatedGroup(t, func(context.Context, string) (plugins.Client, appclientv3.Client, error) {
+	group := delegatedGroup(t, func(context.Context, string) (plugins.Client, v3grpcplugin.Client, error) {
 		return nil, client, nil
 	})
 	path := fmt.Sprintf("/apis/%s/%s/namespaces/stacks-1/summary", manifests.GroupName("inventory", "stacks-1"), manifests.Version)

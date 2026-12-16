@@ -27,10 +27,11 @@ import (
 	"k8s.io/client-go/dynamic"
 	"k8s.io/kube-openapi/pkg/spec3"
 
-	appclientv3 "github.com/grafana/grafana-app-sdk/plugin/client/v3"
-	pluginv3 "github.com/grafana/grafana-app-sdk/plugin/genproto/grafana/plugin/v3"
-	appgrpcplugin "github.com/grafana/grafana-app-sdk/plugin/grpcplugin"
-	"github.com/grafana/grafana-app-sdk/plugin/httpadapter"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/auth"
+	pluginproto "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/v3/plugin"
+	v3plugin "github.com/grafana/grafana-plugin-sdk-go/v3/plugin"
+	v3grpcplugin "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
+	"github.com/grafana/grafana/pkg/plugins/backendplugin/v3/httpadapter"
 
 	customv0alpha1 "github.com/grafana/grafana/apps/custom/pkg/apis/custom/v0alpha1"
 	"github.com/grafana/grafana/apps/custom/pkg/manifests"
@@ -253,7 +254,7 @@ func TestIntegrationCustomAPIPluginDelegation(t *testing.T) {
 // fakeDelegatePlugin is the plugin that owns the inventory API. It stamps the
 // objects it creates, refuses a forbidden title, and answers its summary route.
 type fakeDelegatePlugin struct {
-	pluginv3.UnimplementedAdmissionServiceServer
+	pluginproto.UnimplementedAdmissionServiceServer
 
 	mu  sync.Mutex
 	log []string
@@ -271,7 +272,7 @@ func (p *fakeDelegatePlugin) calls() []string {
 	return append([]string(nil), p.log...)
 }
 
-func (p *fakeDelegatePlugin) AdmissionReview(_ context.Context, req *pluginv3.AdmissionReviewRequest) (*pluginv3.AdmissionReviewResponse, error) {
+func (p *fakeDelegatePlugin) AdmissionReview(_ context.Context, req *pluginproto.AdmissionReviewRequest) (*pluginproto.AdmissionReviewResponse, error) {
 	p.record(fmt.Sprintf("%s %s/%s", req.GetOperation(), req.GetKind().GetGroup(), req.GetKind().GetKind()))
 	var obj map[string]any
 	if err := json.Unmarshal(req.GetObjectBytes(), &obj); err != nil {
@@ -279,24 +280,24 @@ func (p *fakeDelegatePlugin) AdmissionReview(_ context.Context, req *pluginv3.Ad
 	}
 	spec, _ := obj["spec"].(map[string]any)
 	if spec["title"] == "forbidden" {
-		return pluginv3.AdmissionReviewResponse_builder{
+		return pluginproto.AdmissionReviewResponse_builder{
 			Allowed: proto.Bool(false),
-			Error: pluginv3.StatusResult_builder{
+			Error: pluginproto.StatusResult_builder{
 				Message: proto.String("the plugin refuses forbidden titles"),
 				Reason:  proto.String(string(metav1.StatusReasonInvalid)),
 				Code:    proto.Int32(http.StatusUnprocessableEntity),
 			}.Build(),
 		}.Build(), nil
 	}
-	if req.GetOperation() != pluginv3.AdmissionReviewRequest_OPERATION_CREATE {
-		return pluginv3.AdmissionReviewResponse_builder{Allowed: proto.Bool(true)}.Build(), nil
+	if req.GetOperation() != pluginproto.AdmissionReviewRequest_OPERATION_CREATE {
+		return pluginproto.AdmissionReviewResponse_builder{Allowed: proto.Bool(true)}.Build(), nil
 	}
 	spec["stamp"] = "from-plugin"
 	mutated, err := json.Marshal(obj)
 	if err != nil {
 		return nil, err
 	}
-	return pluginv3.AdmissionReviewResponse_builder{Allowed: proto.Bool(true), ObjectBytes: mutated}.Build(), nil
+	return pluginproto.AdmissionReviewResponse_builder{Allowed: proto.Bool(true), ObjectBytes: mutated}.Build(), nil
 }
 
 func (p *fakeDelegatePlugin) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -310,20 +311,23 @@ func (p *fakeDelegatePlugin) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // it, with the v3 client the router calls it through.
 type delegateBackend struct {
 	*pluginfakes.FakeBackendPlugin
-	client appclientv3.Client
+	client v3grpcplugin.Client
 }
 
-func (b delegateBackend) ClientV3(context.Context) (appclientv3.Client, bool) { return b.client, true }
+func (b delegateBackend) ClientV3(context.Context) (v3grpcplugin.Client, bool) {
+	return b.client, true
+}
 
 // registerDelegatePlugin adds the fake plugin to the running server's
 // registry, served over gRPC in this process.
 func registerDelegatePlugin(t *testing.T, helper *apis.K8sTestHelper, plugin *fakeDelegatePlugin) {
 	t.Helper()
-	client, stop, err := v3.NewInProcessClient(appgrpcplugin.ServeOpts{
-		AdmissionServer: plugin,
-		RouteServer:     httpadapter.NewServer(plugin),
+	client, stop, err := v3grpcplugin.NewInProcessClient(v3plugin.Handlers{
+		Admission:    plugin,
+		RouteHandler: httpadapter.NewServer(plugin),
+	}, v3grpcplugin.ServiceOptions{
 		// Grafana signs no tokens for it: the test configures its own signing keys.
-		InsecureSkipAuthentication: true,
+		Authentication: auth.Settings{InsecureSkipAuthentication: true},
 	})
 	require.NoError(t, err)
 	t.Cleanup(stop)
