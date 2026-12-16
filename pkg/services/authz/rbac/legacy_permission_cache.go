@@ -8,8 +8,8 @@ import (
 	"slices"
 	"sync/atomic"
 	"time"
+	"uuid"
 
-	"github.com/google/uuid"
 	"github.com/grafana/authlib/cache"
 	"github.com/grafana/authlib/types"
 
@@ -48,11 +48,7 @@ func (c *legacyPermissionCacheRevisions) get(ctx context.Context, key string) (s
 
 	// A new token on every miss prevents expired or evicted revision entries
 	// from making old grants visible again. Publish it before loading SQL grants.
-	token, err := uuid.NewRandom()
-	if err != nil {
-		return "", err
-	}
-
+	token := uuid.NewV4()
 	revision = []byte(token.String())
 	if err := c.cache.Set(ctx, key, revision, c.ttl); err != nil {
 		return "", fmt.Errorf("set cache: %w", err)
