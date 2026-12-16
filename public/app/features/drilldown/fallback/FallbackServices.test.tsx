@@ -1,7 +1,7 @@
 import { act, render, screen, waitFor } from 'test/test-utils';
 
 import { type DataSourceInstanceSettings } from '@grafana/data';
-import { DataSourcePicker, locationService } from '@grafana/runtime';
+import { DataSourcePicker, getDataSourceInstanceList, locationService } from '@grafana/runtime';
 import { Combobox } from '@grafana/ui';
 
 import { ServiceCard } from '../services/ServiceCard';
@@ -13,6 +13,7 @@ import { type FallbackServicesState, resolveDatasourceUids, useFallbackServices 
 jest.mock('@grafana/runtime', () => ({
   ...jest.requireActual('@grafana/runtime'),
   DataSourcePicker: jest.fn(),
+  getDataSourceInstanceList: jest.fn(),
 }));
 jest.mock('./useFallbackServices', () => ({
   ...jest.requireActual('./useFallbackServices'),
@@ -37,6 +38,7 @@ const comboboxMock = jest.mocked(Combobox);
 const uidsMock = jest.mocked(resolveDatasourceUids);
 const orgDefaults = { metrics: 'prom-1', logs: 'loki-1', traces: 'tempo-1', profiles: 'pyro-1' };
 const labelsMock = jest.mocked(discoverLabels);
+const listMock = jest.mocked(getDataSourceInstanceList);
 const partial = jest.spyOn(locationService, 'partial').mockImplementation(() => {});
 
 const range = { startMs: 1_700_000_040_000, endMs: 1_700_003_640_000 };
@@ -62,12 +64,15 @@ const ready = (
 });
 
 // The data source each signal reads resolves after the first render, so the render waits for it.
-async function renderServices(state: FallbackServicesState = ready(), search = '') {
+async function renderServices(state: FallbackServicesState = ready(), search = '', openSettings = false) {
   hookMock.mockReturnValue(state);
   const result = render(<FallbackServices range={range} />, {
     historyOptions: { initialEntries: [`/drilldown${search}`] },
   });
   await act(async () => {});
+  if (openSettings) {
+    await result.user.click(screen.getByRole('button', { name: 'Change' }));
+  }
   return result;
 }
 
@@ -76,6 +81,7 @@ beforeEach(() => {
   hookMock.mockReset();
   cardMock.mockClear();
   uidsMock.mockReset().mockImplementation(async (choices) => ({ ...orgDefaults, ...choices }));
+  listMock.mockReset().mockResolvedValue([{ uid: 'prom-1', name: 'mimir-ops-03', type: 'prometheus' }] as never);
   labelsMock.mockReset().mockResolvedValue({ status: 'ok', labels: ['app', 'job', 'zone'] });
   pickerMock.mockReset();
   pickerMock.mockImplementation(({ inputId, type, current, onChange }) => (
@@ -91,7 +97,7 @@ beforeEach(() => {
 
 describe('FallbackServices', () => {
   it('lists services from metrics by their job when the URL says nothing, on the default data source of the type', async () => {
-    await renderServices();
+    await renderServices(undefined, '', true);
 
     expect(screen.getByRole('heading', { name: 'Your services' })).toBeInTheDocument();
     expect(screen.getByRole('radio', { name: 'Metrics' })).toBeChecked();
@@ -109,6 +115,47 @@ describe('FallbackServices', () => {
     });
   });
 
+  it('keeps the settings closed, and says where the services come from, until Change is pressed', async () => {
+    const { user } = await renderServices();
+
+    expect(screen.getByText('From Metrics · mimir-ops-03 · label job')).toBeInTheDocument();
+    expect(screen.queryByRole('radio', { name: 'Metrics' })).not.toBeInTheDocument();
+    expect(screen.queryByTestId('picker-drilldown-discover-metrics')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Change' }));
+
+    expect(screen.getByRole('radio', { name: 'Metrics' })).toBeChecked();
+    expect(screen.getByRole('button', { name: 'Change' })).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  it('marks the closed settings when a label gave no values or could not be read, and not for an unset signal', async () => {
+    const { unmount } = await renderServices(ready({ notes: { logs: 'no-values' } }));
+    expect(screen.getByText('Some labels need a look')).toBeInTheDocument();
+    unmount();
+
+    const { unmount: unmountError } = await renderServices(ready({ notes: { traces: 'error' } }));
+    expect(screen.getByText('Some labels need a look')).toBeInTheDocument();
+    unmountError();
+
+    await renderServices(ready({ notes: { logs: 'no-data-source' } }));
+    expect(screen.queryByText('Some labels need a look')).not.toBeInTheDocument();
+  });
+
+  it('keeps the settings open, with no Change button, while the signal has no data source', async () => {
+    uidsMock.mockResolvedValue({ logs: 'loki-1' });
+    await renderServices(ready({ services: [], matching: 0, notes: { metrics: 'no-data-source' } }));
+
+    expect(screen.getByText('From Metrics: no data source selected')).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: 'Metrics' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Change' })).not.toBeInTheDocument();
+  });
+
+  it('counts the matches with a plus when the data source held more than were read', async () => {
+    await renderServices(ready({ capped: true, matching: 10_000 }));
+
+    expect(screen.getByText('Showing 2 of 10,000+ services')).toBeInTheDocument();
+  });
+
   it('orders the services by the alerts of the Alertmanager the URL names', async () => {
     await renderServices(ready(), '?var-alerts-source=am-uid');
 
@@ -118,7 +165,8 @@ describe('FallbackServices', () => {
   it('reads the signal, the labels and the data source from the URL', async () => {
     await renderServices(
       ready(),
-      '?var-discover-signal=logs&var-discover-label=app&var-label-traces=span.service_name&var-ds-logs=loki-9'
+      '?var-discover-signal=logs&var-discover-label=app&var-label-traces=span.service_name&var-ds-logs=loki-9',
+      true
     );
 
     expect(screen.getByRole('radio', { name: 'Logs' })).toBeChecked();
@@ -137,7 +185,7 @@ describe('FallbackServices', () => {
   });
 
   it('shows a label picker for each of the other signals, and none for the signal chosen twice', async () => {
-    await renderServices();
+    await renderServices(undefined, '', true);
 
     for (const name of ['Logs', 'Traces', 'Profiles']) {
       expect(
@@ -148,7 +196,7 @@ describe('FallbackServices', () => {
   });
 
   it('changes the signal in the URL and clears the label chosen for the old one', async () => {
-    const { user } = await renderServices();
+    const { user } = await renderServices(undefined, '', true);
 
     await user.click(screen.getByRole('radio', { name: 'Logs' }));
 
@@ -156,7 +204,7 @@ describe('FallbackServices', () => {
   });
 
   it('writes the data source picked into the variable of the signal', async () => {
-    const { user } = await renderServices();
+    const { user } = await renderServices(undefined, '', true);
 
     await user.click(screen.getByRole('button', { name: 'choose' }));
 
@@ -190,7 +238,11 @@ describe('FallbackServices', () => {
   });
 
   it('says why a label of another signal could not be used, beside its picker', async () => {
-    await renderServices(ready({ notes: { logs: 'no-values', traces: 'error', profiles: 'no-data-source' } }));
+    await renderServices(
+      ready({ notes: { logs: 'no-values', traces: 'error', profiles: 'no-data-source' } }),
+      '',
+      true
+    );
 
     expect(screen.getByText('This label has no values here')).toBeInTheDocument();
     expect(screen.getByText('Could not read the values')).toBeInTheDocument();
@@ -221,12 +273,12 @@ describe('FallbackServices', () => {
   });
 
   it('shows a loading line, and an error with its message, and keeps the pickers', async () => {
-    const { unmount } = await renderServices({ status: 'loading' });
+    const { unmount } = await renderServices({ status: 'loading' }, '', true);
     expect(screen.getByText('Loading services')).toBeInTheDocument();
     expect(screen.getByTestId('picker-drilldown-discover-metrics')).toBeInTheDocument();
     unmount();
 
-    await renderServices({ status: 'error', message: 'prom down' });
+    await renderServices({ status: 'error', message: 'prom down' }, '', true);
     expect(screen.getByText('Could not load the services')).toBeInTheDocument();
     expect(screen.getByText('prom down')).toBeInTheDocument();
     expect(screen.getByTestId('picker-drilldown-discover-metrics')).toBeInTheDocument();
@@ -247,7 +299,7 @@ describe('FallbackServices', () => {
     };
 
     it('offers the labels the data source has first, and says the others are not in it', async () => {
-      await renderServices();
+      await renderServices(undefined, '', true);
 
       await expect(optionsOf('Metrics')('')).resolves.toEqual([
         { value: 'job' },
@@ -260,13 +312,13 @@ describe('FallbackServices', () => {
     });
 
     it('offers the label names of the data source that contain what is typed', async () => {
-      await renderServices();
+      await renderServices(undefined, '', true);
 
       await expect(optionsOf('Metrics')('zon')).resolves.toEqual([{ value: 'zone' }]);
     });
 
     it('reads the names of each data source from the data source of its own signal', async () => {
-      await renderServices();
+      await renderServices(undefined, '', true);
 
       await optionsOf('Logs')('');
 
@@ -274,7 +326,7 @@ describe('FallbackServices', () => {
     });
 
     it('reads the names of a data source once, however often the picker is opened', async () => {
-      await renderServices();
+      await renderServices(undefined, '', true);
       const options = optionsOf('Metrics');
 
       await options('');
@@ -297,7 +349,7 @@ describe('FallbackServices', () => {
     });
 
     it('reads nothing until the picker is opened', async () => {
-      await renderServices();
+      await renderServices(undefined, '', true);
 
       expect(labelsMock).not.toHaveBeenCalled();
     });

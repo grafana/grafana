@@ -9384,6 +9384,7 @@
       "ambiguous": "Several services match: {{values}}",
       "capped": "The data source holds more values than are listed",
       "capped-detail": "Only the first {{max}} values are read.",
+      "change": "Change",
       "discover-from": "Discover services from",
       "empty": "No service matches in this data source and label.",
       "error-title": "Could not load the services",
@@ -9395,11 +9396,15 @@
       "note-no-values": "This label has no values here",
       "other-labels": "Labels that hold the service name in the other data sources",
       "pick-data-source": "Select a data source to list its services. This stack has no default data source of this type.",
+      "problems": "Some labels need a look",
       "search-label": "Filter the services",
       "search-placeholder": "Filter the services",
       "select-data-source": "Select a data source",
       "showing": "Showing {{shown}} of {{matching}} services",
+      "showing-capped": "Showing {{shown}} of {{matching}}+ services",
       "signal-label": "Signal to discover services from",
+      "summary": "From {{signal}} · {{dataSource}} · label {{label}}",
+      "summary-none": "From {{signal}}: no data source selected",
       "with-label": "with the label"
     },
     "panel": {
