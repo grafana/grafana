@@ -17,7 +17,7 @@ import (
 	"github.com/grafana/grafana/pkg/apimachinery/errutil"
 	"github.com/grafana/grafana/pkg/expr"
 	"github.com/grafana/grafana/pkg/infra/log"
-	"github.com/grafana/grafana/pkg/services/featuremgmt"
+	"github.com/grafana/grafana/pkg/services/ngalert/engine/rule"
 	"github.com/grafana/grafana/pkg/services/ngalert/eval"
 	ngmetrics "github.com/grafana/grafana/pkg/services/ngalert/metrics"
 	"github.com/grafana/grafana/pkg/services/ngalert/models"
@@ -782,20 +782,18 @@ func ParseFormattedState(stateStr string) (eval.State, string, error) {
 }
 
 // GetRuleExtraLabels returns a map of built-in labels that should be added to an alert before it is sent to the Alertmanager or its state is cached.
-func GetRuleExtraLabels(l log.Logger, rule *models.AlertRule, folderTitle string, includeFolder bool, features featuremgmt.FeatureToggles) map[string]string {
+func GetRuleExtraLabels(r *rule.Rule, folderTitle string, includeFolder bool) map[string]string {
 	extraLabels := make(map[string]string, 4)
 
-	extraLabels[alertingModels.NamespaceUIDLabel] = rule.NamespaceUID
-	extraLabels[prometheusModel.AlertNameLabel] = rule.Title
-	extraLabels[alertingModels.RuleUIDLabel] = rule.UID
+	extraLabels[alertingModels.NamespaceUIDLabel] = r.FolderUID()
+	extraLabels[prometheusModel.AlertNameLabel] = r.Title()
+	extraLabels[alertingModels.RuleUIDLabel] = r.UID()
 
 	if includeFolder {
 		extraLabels[models.FolderTitleLabel] = folderTitle
 	}
 
-	if rule.NotificationSettings != nil {
-		maps.Copy(extraLabels, rule.NotificationSettings.ToLabels(features))
-	}
+	maps.Copy(extraLabels, r.RoutingLabels())
 	return extraLabels
 }
 

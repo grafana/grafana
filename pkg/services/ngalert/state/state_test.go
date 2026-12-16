@@ -815,8 +815,6 @@ func TestParseFormattedState(t *testing.T) {
 }
 
 func TestGetRuleExtraLabels(t *testing.T) {
-	logger := log.New()
-
 	rule := ngmodels.RuleGen.With(ngmodels.RuleMuts.WithNoNotificationSettings()).GenerateRef()
 	folderTitle := uuid.NewV4().String()
 
@@ -905,7 +903,7 @@ func TestGetRuleExtraLabels(t *testing.T) {
 			if tc.features == nil {
 				tc.features = featuremgmt.WithFeatures()
 			}
-			result := GetRuleExtraLabels(logger, tc.rule, folderTitle, tc.includeFolder, tc.features)
+			result := GetRuleExtraLabels(decodeRule(tc.rule, tc.features), folderTitle, tc.includeFolder)
 			require.Equal(t, tc.expected, result)
 		})
 	}

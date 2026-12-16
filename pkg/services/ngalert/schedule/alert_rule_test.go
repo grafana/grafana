@@ -30,10 +30,10 @@ import (
 
 	"github.com/grafana/grafana/pkg/expr"
 	"github.com/grafana/grafana/pkg/infra/log"
-	"github.com/grafana/grafana/pkg/infra/log/logtest"
 	"github.com/grafana/grafana/pkg/infra/tracing"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/services/ngalert/api/tooling/definitions"
+	enginerule "github.com/grafana/grafana/pkg/services/ngalert/engine/rule"
 	"github.com/grafana/grafana/pkg/services/ngalert/eval"
 	"github.com/grafana/grafana/pkg/services/ngalert/eval/eval_mocks"
 	"github.com/grafana/grafana/pkg/services/ngalert/models"
@@ -1489,7 +1489,8 @@ func stateForRule(rule *models.AlertRule, ts time.Time, evalState eval.State) *s
 		LastEvaluationTime: ts,
 	}
 	maps.Copy(s.Labels, rule.Labels)
-	for k, v := range state.GetRuleExtraLabels(&logtest.Fake{}, rule, "", true, featuremgmt.WithFeatures()) {
+	decoded := enginerule.Decode([]*models.AlertRule{rule}, nil, nil, enginerule.DecodeOptions{Features: featuremgmt.WithFeatures()})[0]
+	for k, v := range state.GetRuleExtraLabels(decoded, "", true) {
 		if _, ok := s.Labels[k]; !ok {
 			s.Labels[k] = v
 		}

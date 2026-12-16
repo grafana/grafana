@@ -16,6 +16,7 @@ import (
 	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/infra/tracing"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
+	enginerule "github.com/grafana/grafana/pkg/services/ngalert/engine/rule"
 	"github.com/grafana/grafana/pkg/services/ngalert/eval"
 	"github.com/grafana/grafana/pkg/services/ngalert/models"
 	"github.com/grafana/grafana/pkg/services/ngalert/schedule"
@@ -172,7 +173,13 @@ func (e *Engine) Test(ctx context.Context, user identity.Requester, rule *models
 	if folderTitle == "" {
 		folderTitle = "Backtesting"
 	}
-	extraLabels := state.GetRuleExtraLabels(logger, rule, folderTitle, !e.disableGrafanaFolder, e.featureToggles)
+	engineRule := enginerule.Decode(
+		[]*models.AlertRule{rule},
+		map[models.FolderKey]string{rule.GetFolderKey(): folderTitle},
+		nil,
+		enginerule.DecodeOptions{Features: e.featureToggles, MinInterval: e.minInterval},
+	)[0]
+	extraLabels := state.GetRuleExtraLabels(engineRule, folderTitle, !e.disableGrafanaFolder)
 
 	processFn := func(idx int, currentTime time.Time, results eval.Results) (bool, error) {
 		// init the builder. Do the best guess for the size of the result

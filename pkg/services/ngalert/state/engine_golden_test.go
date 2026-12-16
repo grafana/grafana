@@ -16,6 +16,7 @@ import (
 	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/infra/tracing"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
+	enginerule "github.com/grafana/grafana/pkg/services/ngalert/engine/rule"
 	"github.com/grafana/grafana/pkg/services/ngalert/eval"
 	"github.com/grafana/grafana/pkg/services/ngalert/metrics"
 	"github.com/grafana/grafana/pkg/services/ngalert/models"
@@ -26,6 +27,11 @@ import (
 // The tests in this file pin today's state behaviour with literal values, so a later refactor
 // (the engine rule type) can prove it did not change them. The expected values were recorded by running
 // the tests on unmodified main. Do not update them to make a refactor pass.
+
+// decodeGolden decodes r on its own, as the engine rule state is given for it.
+func decodeGolden(r *models.AlertRule, features featuremgmt.FeatureToggles) *enginerule.Rule {
+	return enginerule.Decode([]*models.AlertRule{r}, nil, nil, enginerule.DecodeOptions{Features: features})[0]
+}
 
 func goldenStateRule() *models.AlertRule {
 	return &models.AlertRule{
@@ -130,7 +136,7 @@ func TestGoldenCacheIDsAndLabels(t *testing.T) {
 					Log:           log.New("ngalert.state.manager"),
 				}, state.NewNoopPersister())
 
-				extra := state.GetRuleExtraLabels(log.NewNopLogger(), rule, folderTitle, v.includeFolder, features)
+				extra := state.GetRuleExtraLabels(decodeGolden(rule, features), folderTitle, v.includeFolder)
 				transitions, err := st.ProcessEvalResults(t.Context(), evaluatedAt, rule, s.results(), extra, nil)
 				require.NoError(t, err)
 
@@ -249,7 +255,7 @@ func TestGoldenStateTimeline(t *testing.T) {
 				Tracer:        tracing.InitializeTracerForTest(),
 				Log:           log.New("ngalert.state.manager"),
 			}, state.NewNoopPersister())
-			extra := state.GetRuleExtraLabels(log.NewNopLogger(), rule, "Golden Folder", false, featuremgmt.WithFeatures())
+			extra := state.GetRuleExtraLabels(decodeGolden(rule, featuremgmt.WithFeatures()), "Golden Folder", false)
 
 			interval := time.Duration(rule.IntervalSeconds) * time.Second
 			// Series a fires on every tick but the last two; b is present only on the first tick.
