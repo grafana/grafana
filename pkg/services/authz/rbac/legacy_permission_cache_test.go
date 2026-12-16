@@ -3,10 +3,13 @@ package rbac
 import (
 	"context"
 	"errors"
+	"fmt"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
 
+	"github.com/grafana/authlib/cache"
 	"github.com/grafana/authlib/types"
 	"github.com/stretchr/testify/require"
 
@@ -15,6 +18,7 @@ import (
 	"github.com/grafana/grafana/pkg/services/authz/legacyclient"
 	"github.com/grafana/grafana/pkg/services/authz/rbac/store"
 	"github.com/grafana/grafana/pkg/services/sqlstore"
+	"github.com/grafana/grafana/pkg/services/user"
 )
 
 func TestLegacyPermissionCacheSharedByPrimaryAndShadow(t *testing.T) {
@@ -347,6 +351,7 @@ func TestLegacyPermissionCacheTransactionIsolation(t *testing.T) {
 		{Action: "dashboards:read", Scope: "folders:uid:uncommitted"},
 	}
 	txCtx := context.WithValue(ctx, sqlstore.ContextSessionKey{}, &sqlstore.DBSession{})
+	require.NoError(t, service.InvalidateLegacyUserPermissions(txCtx, ns.Value, &user.SignedInUser{UserID: 1, OrgID: 12}))
 	scopes, _, err = service.getLegacyPermissionScopes(txCtx, ns, query, false)
 	require.NoError(t, err)
 	require.Equal(t, []string{"folders:uid:uncommitted"}, scopes)
@@ -355,4 +360,146 @@ func TestLegacyPermissionCacheTransactionIsolation(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, []string{"folders:uid:committed"}, scopes)
 	require.Len(t, permissions.queries, 2)
+}
+
+func TestLegacyPermissionCacheInvalidation(t *testing.T) {
+	for _, serviceAccount := range []bool{false, true} {
+		t.Run(fmt.Sprintf("serviceAccount=%t", serviceAccount), func(t *testing.T) {
+			service := NewTestService("checked-user", []accesscontrol.Permission{{Action: "dashboards:read", Scope: "*"}}, nil)
+			backing := service.store.(*fakeStore)
+			backing.disableNsCheck = true
+			ctx := scopeCacheContext(t)
+			ns := types.NamespaceInfo{Value: "org-12", OrgID: 12}
+			query := store.PermissionsQuery{UserID: 1, Action: "dashboards:read"}
+			cases := []struct {
+				name        string
+				ns          types.NamespaceInfo
+				query       store.PermissionsQuery
+				invalidated bool
+			}{
+				{name: "original", ns: ns, query: query, invalidated: true},
+				{name: "other action", ns: ns, query: store.PermissionsQuery{UserID: 1, Action: "dashboards:write"}, invalidated: true},
+				{name: "other memberships", ns: ns, query: store.PermissionsQuery{UserID: 1, Action: "dashboards:read", TeamIDs: []int64{8}}, invalidated: true},
+				{name: "other user", ns: ns, query: store.PermissionsQuery{UserID: 2, Action: "dashboards:read"}},
+				{name: "other org", ns: types.NamespaceInfo{Value: "org-13", OrgID: 13}, query: query},
+				{name: "other tenant", ns: types.NamespaceInfo{Value: "stacks-other", OrgID: 12}, query: query},
+			}
+			for _, tc := range cases {
+				_, hit, err := service.getLegacyPermissionScopes(ctx, tc.ns, tc.query, false)
+				require.NoError(t, err)
+				require.False(t, hit, tc.name)
+			}
+
+			backing.userPermissions = nil
+			require.NoError(t, service.InvalidateLegacyUserPermissions(ctx, ns.Value, &user.SignedInUser{UserID: 1, OrgID: 12, IsServiceAccount: serviceAccount}))
+			for _, tc := range cases {
+				scopes, hit, err := service.getLegacyPermissionScopes(ctx, tc.ns, tc.query, false)
+				require.NoError(t, err)
+				require.Equal(t, !tc.invalidated, hit, tc.name)
+				if tc.invalidated {
+					require.Empty(t, scopes, tc.name)
+				}
+			}
+		})
+	}
+}
+
+func TestLegacyPermissionCacheInvalidationDuringLoad(t *testing.T) {
+	service := setupService()
+	ctx := scopeCacheContext(t)
+	ns := types.NamespaceInfo{Value: "org-12", OrgID: 12}
+	query := store.PermissionsQuery{UserID: 1, Action: "dashboards:read"}
+	started, release := make(chan struct{}), make(chan struct{})
+	var calls atomic.Int32
+	service.permissionStore = &blockingLegacyPermissionStore{load: func() []accesscontrol.Permission {
+		if calls.Add(1) == 1 {
+			close(started)
+			<-release
+			return []accesscontrol.Permission{{Action: query.Action, Scope: "*"}}
+		}
+		return nil
+	}}
+	finished := make(chan error, 1)
+	go func() {
+		_, _, err := service.getLegacyPermissionScopes(ctx, ns, query, false)
+		finished <- err
+	}()
+	<-started
+	require.NoError(t, service.InvalidateLegacyUserPermissions(ctx, ns.Value, &user.SignedInUser{UserID: 1, OrgID: 12}))
+	close(release)
+	require.NoError(t, <-finished)
+
+	scopes, hit, err := service.getLegacyPermissionScopes(ctx, ns, query, false)
+	require.NoError(t, err)
+	require.False(t, hit, "the old in-flight load must not restore revoked grants")
+	require.Empty(t, scopes)
+	require.EqualValues(t, 2, calls.Load())
+}
+
+type blockingLegacyPermissionStore struct {
+	store.PermissionStore
+	load func() []accesscontrol.Permission
+}
+
+func (s *blockingLegacyPermissionStore) GetUserPermissions(context.Context, types.NamespaceInfo, store.PermissionsQuery) ([]accesscontrol.Permission, error) {
+	return s.load(), nil
+}
+
+func TestLegacyPermissionCacheRevisionEviction(t *testing.T) {
+	service := NewTestService("checked-user", []accesscontrol.Permission{{Action: "dashboards:read", Scope: "*"}}, nil)
+	ctx := scopeCacheContext(t)
+	ns := types.NamespaceInfo{Value: "org-12", OrgID: 12}
+	query := store.PermissionsQuery{UserID: 1, Action: "dashboards:read"}
+	_, _, err := service.getLegacyPermissionScopes(ctx, ns, query, false)
+	require.NoError(t, err)
+
+	// The grant entry outlives its revision entry, as can happen with independent eviction.
+	require.NoError(t, service.legacyPermRevisions.cache.Delete(ctx, legacyPermissionRevisionKey(ns.Value, ns.OrgID, query.UserID)))
+	service.store.(*fakeStore).userPermissions = nil
+	scopes, hit, err := service.getLegacyPermissionScopes(ctx, ns, query, false)
+	require.NoError(t, err)
+	require.False(t, hit)
+	require.Empty(t, scopes)
+}
+
+func TestLegacyPermissionCacheInvalidationFailure(t *testing.T) {
+	service := NewTestService("checked-user", []accesscontrol.Permission{{Action: "dashboards:read", Scope: "*"}}, nil)
+	ctx := scopeCacheContext(t)
+	ns := types.NamespaceInfo{Value: "org-12", OrgID: 12}
+	query := store.PermissionsQuery{UserID: 1, Action: "dashboards:read"}
+	_, _, err := service.getLegacyPermissionScopes(ctx, ns, query, false)
+	require.NoError(t, err)
+
+	cacheErr := errors.New("cache unavailable")
+	service.legacyPermRevisions.cache = &failingInvalidationCache{Cache: service.legacyPermRevisions.cache, err: cacheErr}
+	require.ErrorIs(t, service.InvalidateLegacyUserPermissions(ctx, ns.Value, &user.SignedInUser{UserID: 1, OrgID: 12}), cacheErr)
+	service.store.(*fakeStore).userPermissions = nil
+	scopes, hit, err := service.getLegacyPermissionScopes(ctx, ns, query, false)
+	require.NoError(t, err)
+	require.False(t, hit)
+	require.Empty(t, scopes, "failed invalidation must not retain stale allows")
+}
+
+type failingInvalidationCache struct {
+	cache.Cache
+	err error
+}
+
+func (c *failingInvalidationCache) Delete(context.Context, string) error { return c.err }
+
+func TestLegacyPermissionCacheEnumerationRefresh(t *testing.T) {
+	service := NewTestService("checked-user", []accesscontrol.Permission{{Action: "dashboards:read", Scope: "*"}}, nil)
+	ctx := scopeCacheContext(t)
+	ns := types.NamespaceInfo{Value: "org-12", OrgID: 12}
+	query := store.PermissionsQuery{UserID: 1, Action: "dashboards:read"}
+	_, _, err := service.getLegacyPermissionScopes(ctx, ns, query, false)
+	require.NoError(t, err)
+
+	service.store.(*fakeStore).userPermissions = nil
+	_, _, err = service.getAllIdentityPermissions(ctx, ns, types.TypeUser, "checked-user", nil, true)
+	require.NoError(t, err)
+	scopes, hit, err := service.getLegacyPermissionScopes(ctx, ns, query, false)
+	require.NoError(t, err)
+	require.False(t, hit, "AuthZ enumeration with SkipCache must invalidate legacy grants too")
+	require.Empty(t, scopes)
 }

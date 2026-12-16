@@ -142,6 +142,11 @@ func (s *Service) getAllIdentityPermissions(ctx context.Context, ns types.Namesp
 			TeamUIDs:         contextualTeams,
 			ExternalGroups:   contextualTeams,
 		}
+		if skipCache {
+			if err := s.InvalidateLegacyUserPermissions(ctx, ns.Value, requester); err != nil {
+				return nil, false, err
+			}
+		}
 		if s.userPermissionsEvaluator != nil {
 			permissions, err := s.userPermissionsEvaluator.GetLocalUserPermissions(ctx, requester, accesscontrol.Options{
 				ReloadCache:      skipCache,

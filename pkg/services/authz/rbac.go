@@ -25,6 +25,7 @@ import (
 	"google.golang.org/grpc/keepalive"
 	"k8s.io/client-go/rest"
 
+	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/clientauth"
 	"github.com/grafana/grafana/pkg/infra/db"
 	"github.com/grafana/grafana/pkg/infra/log"
@@ -234,6 +235,15 @@ func ProvideAuthZClients(
 			); err != nil {
 				return nil, err
 			}
+		}
+
+		if configurable, ok := acService.(accesscontrol.UserPermissionCacheInvalidatorSetter); ok {
+			namespace := apirequest.GetNamespaceMapper(cfg)
+			configurable.SetUserPermissionCacheInvalidator(
+				func(ctx context.Context, requester identity.Requester) error {
+					return server.InvalidateLegacyUserPermissions(ctx, namespace(requester.GetOrgID()), requester)
+				},
+			)
 		}
 
 		configureUserPermissionsClient(acService, rbacClient, cfg.IDUseExternalGroupsForGroupsClaim)

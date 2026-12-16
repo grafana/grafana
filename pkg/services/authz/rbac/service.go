@@ -67,14 +67,15 @@ type Service struct {
 	sf *singleflight.Group
 
 	// Cache for user permissions, user team memberships and user basic roles
-	idCache         cacheWrap[store.UserIdentifiers]
-	permCache       cacheWrap[map[string]bool]
-	legacyPermCache cacheWrap[[]string]
-	permDenialCache cacheWrap[bool]
-	userTeamCache   cacheWrap[[]int64]
-	basicRoleCache  cacheWrap[store.BasicRole]
-	folderCache     cacheWrap[folderTree]
-	teamIDCache     cacheWrap[map[int64]string]
+	idCache             cacheWrap[store.UserIdentifiers]
+	permCache           cacheWrap[map[string]bool]
+	legacyPermCache     cacheWrap[[]string]
+	legacyPermRevisions *legacyPermissionCacheRevisions
+	permDenialCache     cacheWrap[bool]
+	userTeamCache       cacheWrap[[]int64]
+	basicRoleCache      cacheWrap[store.BasicRole]
+	folderCache         cacheWrap[folderTree]
+	teamIDCache         cacheWrap[map[int64]string]
 }
 
 type UserPermissionsResolver interface {
@@ -125,6 +126,7 @@ func NewService(
 		idCache:                  newCacheWrap[store.UserIdentifiers](cache, logger, tracer, longCacheTTL),
 		permCache:                newCacheWrap[map[string]bool](cache, logger, tracer, settings.CacheTTL),
 		legacyPermCache:          newCacheWrap[[]string](cache, logger, tracer, settings.CacheTTL),
+		legacyPermRevisions:      newLegacyPermissionCacheRevisions(cache, settings.CacheTTL),
 		permDenialCache:          newCacheWrap[bool](cache, logger, tracer, settings.CacheTTL),
 		userTeamCache:            newCacheWrap[[]int64](cache, logger, tracer, settings.CacheTTL),
 		basicRoleCache:           newCacheWrap[store.BasicRole](cache, logger, tracer, settings.CacheTTL),
