@@ -11,7 +11,6 @@ import (
 	"testing/synctest"
 
 	"github.com/grafana/authlib/types"
-	"github.com/prometheus/client_golang/prometheus/testutil"
 	"github.com/stretchr/testify/require"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -135,7 +134,7 @@ func TestAdmissionRefusalNeverReachesTheBackend(t *testing.T) {
 	}
 	require.Zero(t, calls.Load())
 	require.Equal(t, uint64(10), requestCount(t, svc, "test-app", "list", routeNotAdmitted, "429"))
-	require.Zero(t, testutil.ToFloat64(svc.metrics.requests.WithLabelValues("test-app", "list", routeBackend, "429")))
+	require.Zero(t, requests(t, svc.metrics, "test-app", "list", routeBackend, "429"))
 	entry := (*svc.router.snapshot.Load())["test-app"]
 	require.Zero(t, entry.breaker.Counts().Requests, "a refusal says nothing about the backend")
 

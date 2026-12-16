@@ -13,8 +13,11 @@ import (
 	"testing"
 	"time"
 
+	authnlib "github.com/grafana/authlib/authn"
+	"github.com/grafana/authlib/types"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/testutil"
+	dto "github.com/prometheus/client_model/go"
 	"github.com/stretchr/testify/require"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -71,9 +74,79 @@ func instrumented(svc *Service, target string) int {
 // duration histogram, which has no status code, observed at least as many.
 func requestCount(t *testing.T, svc *Service, group, verb, route, status string) uint64 {
 	t.Helper()
-	count := uint64(testutil.ToFloat64(svc.metrics.requests.WithLabelValues(group, verb, route, status)))
+	count := uint64(requests(t, svc.metrics, group, verb, route, status))
 	require.GreaterOrEqual(t, histogramCount(t, svc.metrics.duration.WithLabelValues(group, verb, route)), count)
 	return count
+}
+
+func requests(t *testing.T, m *routerMetrics, group, verb, route, status string) float64 {
+	t.Helper()
+	ch := make(chan prometheus.Metric)
+	go func() {
+		m.requests.Collect(ch)
+		close(ch)
+	}()
+	want := map[string]string{"group": group, "verb": verb, "route": route, "status_code": status}
+	var sum float64
+	for metric := range ch {
+		var out dto.Metric
+		require.NoError(t, metric.Write(&out))
+		matched := 0
+		for _, label := range out.GetLabel() {
+			if value, ok := want[label.GetName()]; ok && value == label.GetValue() {
+				matched++
+			}
+		}
+		if matched == len(want) {
+			sum += out.GetCounter().GetValue()
+		}
+	}
+	return sum
+}
+
+func TestCallerLabel(t *testing.T) {
+	withServiceIdentity := func(typ types.IdentityType, serviceIdentity string) *identity.StaticRequester {
+		return &identity.StaticRequester{
+			Type:              typ,
+			UserUID:           "test",
+			AccessTokenClaims: &authnlib.Claims[authnlib.AccessTokenClaims]{Rest: authnlib.AccessTokenClaims{ServiceIdentity: serviceIdentity}},
+		}
+	}
+	_, service := identity.WithServiceIdentity(t.Context(), 1)
+	_, provisioning, err := identity.WithProvisioningIdentity(t.Context(), "default")
+	require.NoError(t, err)
+
+	for name, tc := range map[string]struct {
+		requester identity.Requester
+		want      string
+	}{
+		"no requester":                   {nil, unknownCallerLabel},
+		"no identity type":               {&identity.StaticRequester{}, unknownCallerLabel},
+		"user":                           {&identity.StaticRequester{Type: types.TypeUser, UserUID: "u"}, "user"},
+		"service account":                {&identity.StaticRequester{Type: types.TypeServiceAccount, UserUID: "sa"}, "service-account"},
+		"access policy":                  {withServiceIdentity(types.TypeAccessPolicy, ""), "access-policy"},
+		"access policy with a service":   {withServiceIdentity(types.TypeAccessPolicy, "provisioning.grafana.app"), "provisioning.grafana.app"},
+		"plugin access policy":           {withServiceIdentity(types.TypeAccessPolicy, "plugin:test-app"), "plugin:test-app"},
+		"internal service identity":      {service, "service"},
+		"internal provisioning identity": {provisioning, "provisioning"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			require.Equal(t, tc.want, callerLabel(tc.requester))
+		})
+	}
+}
+
+func TestRequestMetricsCallerLabel(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) }))
+	t.Cleanup(upstream.Close)
+	svc := metricsService(t, "test-app", upstream.URL)
+
+	require.Equal(t, http.StatusNoContent, instrumented(svc, "/apis/test-app/v1/namespaces/ns/things"))
+	require.Equal(t, 1.0, testutil.ToFloat64(svc.metrics.requests.WithLabelValues("test-app", "list", routeBackend, "204", "user")))
+
+	req := httptest.NewRequest(http.MethodGet, "/apis/test-app/v1/namespaces/ns/things", nil)
+	svc.metrics.instrumentRequest(svc.router, httptest.NewRecorder(), req)
+	require.Equal(t, 1.0, testutil.ToFloat64(svc.metrics.requests.WithLabelValues("test-app", "list", routeUnauthenticated, "401", unknownCallerLabel)))
 }
 
 func TestRequestMetricsRouteLabel(t *testing.T) {
@@ -361,9 +434,8 @@ func TestRejectedWatchesAreCounted(t *testing.T) {
 	upgrade.Header.Set("Upgrade", "websocket")
 	svc.metrics.instrumentRequest(svc.router, httptest.NewRecorder(), upgrade)
 
-	requests := svc.metrics.requests
-	require.Equal(t, 1.0, testutil.ToFloat64(requests.WithLabelValues("test-app", "watch", routeUnauthenticated, "401")))
-	require.Equal(t, 1.0, testutil.ToFloat64(requests.WithLabelValues("test-app", "watch", routeBackend, "400")))
+	require.Equal(t, 1.0, requests(t, svc.metrics, "test-app", "watch", routeUnauthenticated, "401"))
+	require.Equal(t, 1.0, requests(t, svc.metrics, "test-app", "watch", routeBackend, "400"))
 	require.Zero(t, testutil.CollectAndCount(svc.metrics.duration), "rejected watches are still watches")
 }
 
@@ -421,7 +493,7 @@ func TestRequestMetricsCountAbortedResponses(t *testing.T) {
 	_ = resp.Body.Close()
 
 	require.Eventually(t, func() bool {
-		return testutil.ToFloat64(svc.metrics.requests.WithLabelValues("test-app", "list", routeBackend, "200")) == 1
+		return requests(t, svc.metrics, "test-app", "list", routeBackend, "200") == 1
 	}, 5*time.Second, 10*time.Millisecond)
 	require.Equal(t, uint64(1), requestCount(t, svc, "test-app", "list", routeBackend, "200"))
 	require.Zero(t, testutil.ToFloat64(svc.metrics.inFlight))
@@ -435,8 +507,8 @@ func TestRequestMetricsCountAPanicBeforeAnyHeaderAsAFailure(t *testing.T) {
 	require.PanicsWithValue(t, "boom", func() {
 		svc.metrics.instrument(svc.router, httptest.NewRecorder(), req, func(http.ResponseWriter, *http.Request) { panic("boom") }, true)
 	})
-	require.Zero(t, testutil.ToFloat64(svc.metrics.requests.WithLabelValues("test-app", "list", routeNotFound, "200")))
-	require.Equal(t, 1.0, testutil.ToFloat64(svc.metrics.requests.WithLabelValues("test-app", "list", routeNotFound, "500")))
+	require.Zero(t, requests(t, svc.metrics, "test-app", "list", routeNotFound, "200"))
+	require.Equal(t, 1.0, requests(t, svc.metrics, "test-app", "list", routeNotFound, "500"))
 	require.Zero(t, testutil.ToFloat64(svc.metrics.inFlight))
 }
 
@@ -465,7 +537,7 @@ func TestRequestMetricsDoNotRecreateARetiredGroupsSeries(t *testing.T) {
 	}, true)
 	require.Zero(t, svc.metrics.requests.DeletePartialMatch(prometheus.Labels{"group": "test-app"}))
 	require.Zero(t, svc.metrics.duration.DeletePartialMatch(prometheus.Labels{"group": "test-app"}))
-	require.Equal(t, 1.0, testutil.ToFloat64(svc.metrics.requests.WithLabelValues(unknownGroupLabel, "list", routeNotFound, "200")))
+	require.Equal(t, 1.0, requests(t, svc.metrics, unknownGroupLabel, "list", routeNotFound, "200"))
 }
 
 func TestRequestMetricsRemovalDuringObservation(t *testing.T) {
