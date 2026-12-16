@@ -3,8 +3,6 @@ package sql
 import (
 	"errors"
 	"fmt"
-	"maps"
-	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -307,10 +305,14 @@ var InputNoSchemaError = errutil.NewBase(
 	errutil.WithPublic(sqlInputNoSchemaErrorStr))
 
 func MakeInputNoSchemaError(refID string, forRefIDs map[string]struct{}) CategorizedError {
+	forRefIdsSlice := make([]string, 0, len(forRefIDs))
+	for k := range forRefIDs {
+		forRefIdsSlice = append(forRefIdsSlice, k)
+	}
 	data := errutil.TemplateData{
 		Public: map[string]interface{}{
 			"refId":    refID,
-			"forRefID": slices.Sorted(maps.Keys(forRefIDs)),
+			"forRefID": forRefIdsSlice,
 		},
 	}
 	return &ErrorWithCategory{category: ErrCategoryInputNoSchema, err: InputNoSchemaError.Build(data)}
