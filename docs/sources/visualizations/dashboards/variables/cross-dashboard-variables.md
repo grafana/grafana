@@ -140,10 +140,6 @@ When you save a copy of the dashboard with **Save as**, the copy keeps the value
 ## Find and promote shared variables
 
 {{< admonition type="note" >}}
-Promoting shared variables to global variables is currently in public preview. Grafana Labs offers limited support, and breaking changes might occur prior to the feature being made generally available.
-
-To use this feature, enable the `grafana.dashboardVariablesMigration` feature toggle in your Grafana configuration file or contact Support.
-
 This feature is available in [Grafana Enterprise](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/introduction/grafana-enterprise/) and [Grafana Cloud](https://grafana.com/docs/grafana-cloud/).
 {{< /admonition >}}
 
