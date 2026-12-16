@@ -164,8 +164,9 @@ function getServiceNames(allTags: TraceToLogsTag[], processServiceName?: string)
 
 function addServiceNames(names: Set<string>, tags: TraceToLogsTag[], processServiceName?: string) {
   for (const tag of tags) {
-    if (tag.key === 'service.name' && String(tag.value).length > 0) {
-      names.add(String(tag.value));
+    const name = tag.key === 'service.name' ? getLokiTagValue(tag) : undefined;
+    if (name) {
+      names.add(name);
     }
   }
   if (processServiceName) {
@@ -223,7 +224,7 @@ function getLokiTraceTags(rootTags: TraceToLogsTag[], traceSpans: TraceSpan[], t
 }
 
 function getLokiTagValue({ key, value }: TraceToLogsTag, processServiceName?: string) {
-  const text = String(value);
+  const text = String(value ?? '');
   return key === 'service.name' && !text ? processServiceName : text;
 }
 
