@@ -105,7 +105,7 @@ func TestGlobalHybridSearchForwardsDashboardLifecycle(t *testing.T) {
 			if tc.value != "" {
 				q.Filters = []searchv0.HybridSearchFilter{{Field: "lifecycle", Values: []string{tc.value}}}
 			}
-			h := NewHybridHandler(client, noop.NewTracerProvider().Tracer("")).GlobalHybridSearchFor(globalHybridTargets(), nil, auth, nil)
+			h := NewHybridHandler(client, noop.NewTracerProvider().Tracer("")).GlobalHybridSearchFor(globalHybridTargets(), nil, auth, nil, nil)
 			w := doHybridRequest(h, hybridBody(t, q), "default", "default")
 			require.Equal(t, http.StatusOK, w.Code, w.Body.String())
 			require.NotNil(t, client.request)
