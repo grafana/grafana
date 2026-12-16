@@ -3,6 +3,7 @@ import type VectorTileLayer from 'ol/layer/VectorTile';
 import type VectorTileSource from 'ol/source/VectorTile';
 
 import { type EventBus, type GrafanaTheme2, type MapLayerOptions } from '@grafana/data';
+import { config } from '@grafana/runtime';
 import { FlagKeys } from '@grafana/runtime/internal';
 import { setTestFlags } from '@grafana/test-utils/feature-flags';
 
@@ -182,7 +183,7 @@ describe('Protomaps basemap', () => {
   ])('loads $desc', async ({ flavor, theme, file }) => {
     await initLayer({ flavor }, theme);
 
-    expect(fetch).toHaveBeenCalledWith(`http://localhost:8095/styles/${file}.json`);
+    expect(fetch).toHaveBeenCalledWith(`http://localhost/public/maps/basemap/styles/${file}.json`);
   });
 
   it('reads tiles from the PMTiles archive by default', async () => {
@@ -190,7 +191,7 @@ describe('Protomaps basemap', () => {
 
     const source = layer.getSource();
     expect(source).toBeInstanceOf(PMTilesVectorSource);
-    expect((source as PMTilesVectorSource).getArchiveUrl()).toBe('http://localhost:8095/planet.pmtiles');
+    expect((source as PMTilesVectorSource).getArchiveUrl()).toBe('http://localhost/public/maps/basemap/planet.pmtiles');
   });
 
   // On a live map the source changes for other reasons before the archive request settles
@@ -209,7 +210,7 @@ describe('Protomaps basemap', () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
 
     expect(warn).toHaveBeenCalledWith(
-      'Failed to load Protomaps basemap archive from http://localhost:8095/planet.pmtiles:',
+      'Failed to load Protomaps basemap archive from http://localhost/public/maps/basemap/planet.pmtiles:',
       new Error('Bad response code: 404')
     );
   });
@@ -228,7 +229,7 @@ describe('Protomaps basemap', () => {
 
     expect(layer.getSource()?.getState()).toBe('error');
     expect(warn).toHaveBeenCalledWith(
-      'Failed to load Protomaps basemap archive from http://localhost:8095/planet.pmtiles:',
+      'Failed to load Protomaps basemap archive from http://localhost/public/maps/basemap/planet.pmtiles:',
       new Error('Bad response code: 404')
     );
   });
@@ -237,7 +238,7 @@ describe('Protomaps basemap', () => {
     const layer = await createLayer({ delivery: TileDelivery.ZXY });
 
     const source = layer.getSource() as VectorTileSource;
-    expect(source.getUrls()).toEqual(['http://localhost:8095/tiles/{z}/{x}/{y}.mvt']);
+    expect(source.getUrls()).toEqual(['http://localhost/public/maps/basemap/tiles/{z}/{x}/{y}.mvt']);
   });
 
   it.each([
@@ -247,9 +248,9 @@ describe('Protomaps basemap', () => {
       style: 'https://tiles.example.com/basemap/v1/styles/white.json',
     },
     {
-      desc: 'falls back to the dev server for a non-http URL',
+      desc: 'falls back to the bundled map for a non-http URL',
       server: 'javascript:alert(1)',
-      style: 'http://localhost:8095/styles/white.json',
+      style: 'http://localhost/public/maps/basemap/styles/white.json',
     },
   ])('$desc', async ({ server, style }) => {
     jest.spyOn(console, 'warn').mockImplementation(() => {});
@@ -259,6 +260,20 @@ describe('Protomaps basemap', () => {
     expect(fetch).toHaveBeenCalledWith(style);
   });
 
+  it('serves the bundled map from under the instance sub path', async () => {
+    const appSubUrl = config.appSubUrl;
+    config.appSubUrl = '/grafana';
+    try {
+      const layer = await createLayer({});
+
+      expect((layer.getSource() as PMTilesVectorSource).getArchiveUrl()).toBe(
+        'http://localhost/grafana/public/maps/basemap/planet.pmtiles'
+      );
+    } finally {
+      config.appSubUrl = appSubUrl;
+    }
+  });
+
   // ol-mapbox-style would otherwise replace the PMTiles source with one built from the style's own
   it('styles the source it was given rather than one from the style', async () => {
     await initLayer({});
@@ -266,7 +281,7 @@ describe('Protomaps basemap', () => {
     expect(applyStyleMock.mock.calls[0][2]).toEqual({
       source: 'protomaps',
       updateSource: false,
-      styleUrl: 'http://localhost:8095/styles/white.json',
+      styleUrl: 'http://localhost/public/maps/basemap/styles/white.json',
     });
   });
 
@@ -603,7 +618,7 @@ describe('Protomaps basemap', () => {
     const layer = await initLayer({});
 
     expect(warn).toHaveBeenCalledWith(
-      'Failed to load Protomaps basemap style from http://localhost:8095/styles/white.json:',
+      'Failed to load Protomaps basemap style from http://localhost/public/maps/basemap/styles/white.json:',
       new Error('404 Not Found')
     );
     expect(layer.getStyle()).toBeNull();

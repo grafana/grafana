@@ -5,6 +5,7 @@ import VectorTileLayer from 'ol/layer/VectorTile';
 import VectorTileSource from 'ol/source/VectorTile';
 
 import { type GrafanaTheme2, type MapLayerHandler, type MapLayerRegistryItem } from '@grafana/data';
+import { config } from '@grafana/runtime';
 import { FlagKeys, getFeatureFlagClient } from '@grafana/runtime/internal';
 
 import { PMTilesVectorSource } from './pmtilesSource';
@@ -12,8 +13,13 @@ import { PMTilesVectorSource } from './pmtilesSource';
 // The build is an ODbL Produced Work, so the OpenStreetMap credit must stay visible
 const ATTRIBUTION = `<a href="https://protomaps.com">Protomaps</a> <a href="https://www.openstreetmap.org/copyright">©OpenStreetMap</a> contributors`;
 
-/** Where a local Protomaps tile server listens by default; replaced by a real host before this leaves dev */
-const DEV_SERVER_URL = 'http://localhost:8095/';
+/**
+ * The lightweight map shipped in public/maps/basemap. Grafana serves it itself rather than through
+ * `cdn_url`, so it stays same-origin and the default CSP allows it.
+ */
+function bundledServerUrl(): URL {
+  return new URL(`${config.appSubUrl}/public/maps/basemap/`, window.location.origin);
+}
 
 /** The source id the Protomaps style generator gives every layer */
 const SOURCE_ID = 'protomaps';
@@ -317,7 +323,6 @@ const defaultProtomapsConfig: ProtomapsConfig = {
   flavor: ProtomapsFlavor.Auto,
   showLabels: true,
   delivery: TileDelivery.PMTiles,
-  server: DEV_SERVER_URL,
 };
 
 /** Style filters and expressions are plain JSON */
@@ -546,8 +551,11 @@ function resolveFlavor(flavor: ProtomapsFlavor | undefined, theme: GrafanaTheme2
 
 /** A trailing slash makes every asset resolve inside the configured path, not beside it */
 function resolveServer(server?: string): URL {
+  if (!server) {
+    return bundledServerUrl();
+  }
   try {
-    const url = new URL(server || DEV_SERVER_URL);
+    const url = new URL(server);
     if (url.protocol === 'http:' || url.protocol === 'https:') {
       if (!url.pathname.endsWith('/')) {
         url.pathname += '/';
@@ -555,8 +563,9 @@ function resolveServer(server?: string): URL {
       return url;
     }
   } catch {}
-  console.warn(`Ignoring Protomaps basemap server "${server}", using ${DEV_SERVER_URL}`);
-  return new URL(DEV_SERVER_URL);
+  const bundled = bundledServerUrl();
+  console.warn(`Ignoring Protomaps basemap server "${server}", using the bundled map at ${bundled.href}`);
+  return bundled;
 }
 
 function createSource(delivery: TileDelivery | undefined, server: URL) {
@@ -845,9 +854,10 @@ function createHandler(config: ProtomapsConfig | undefined, theme: GrafanaTheme2
         .addTextInput({
           path: 'config.server',
           name: 'Tile server',
-          description: 'Base URL serving planet.pmtiles, tiles/, styles/ and sprites/',
+          description:
+            'Base URL serving planet.pmtiles, tiles/, styles/ and sprites/. Leave empty for the map bundled with Grafana',
           settings: {
-            placeholder: DEV_SERVER_URL,
+            placeholder: 'Bundled map',
           },
         });
     },
