@@ -134,18 +134,31 @@ function isConditionallyHidden(panel: VizPanel): boolean {
     const { state } = parent;
     if ('conditionalRendering' in state && state.conditionalRendering instanceof ConditionalRenderingGroup) {
       const rule = state.conditionalRendering;
-      // A rule is only evaluated while its section is on screen, so one in a tab the viewer hasn't opened still holds
-      // its default. Checking it again evaluates its variable and time range conditions without activating anything; a
-      // data condition would need its panel's query to run, so it is left out until the section is opened.
-      if (!rule.isActive) {
-        rule.forceCheck();
-      }
-      if (!rule.state.result) {
+      if (rule.isActive ? !rule.state.result : hidesWhateverUnknownConditionsTurnOut(rule)) {
         return true;
       }
     }
   }
   return false;
+}
+
+// A rule is only evaluated while its section is on screen, so one in a tab the viewer hasn't opened still holds its
+// default. Checking it again evaluates its variable and time range conditions without activating anything, but a data
+// condition needs its panel's query, so its result stays unknown. The rule's own check would drop that condition, and
+// with "or" in a show rule, or "and" in a hide rule, the others alone could hide a panel the data would show. So the
+// panel counts as hidden only when the rule hides it whichever way the unknown conditions turn out.
+function hidesWhateverUnknownConditionsTurnOut(rule: ConditionalRenderingGroup): boolean {
+  rule.forceCheck();
+  const { conditions, condition, visibility } = rule.state;
+  if (conditions.length === 0) {
+    return false;
+  }
+  const shows = (unknown: boolean) => {
+    const results = conditions.map((item) => item.state.result ?? unknown);
+    const matched = condition === 'and' ? results.every(Boolean) : results.some(Boolean);
+    return visibility === 'show' ? matched : !matched;
+  };
+  return !shows(true) && !shows(false);
 }
 
 /** The variables the panel's rows and tabs define. The closest set wins, as it does when the panel interpolates. */

@@ -12,6 +12,7 @@ import {
   VizPanel,
 } from '@grafana/scenes';
 
+import { ConditionalRenderingData } from '../../conditional-rendering/conditions/ConditionalRenderingData';
 import { ConditionalRenderingVariable } from '../../conditional-rendering/conditions/ConditionalRenderingVariable';
 import { ConditionalRenderingGroup } from '../../conditional-rendering/group/ConditionalRenderingGroup';
 import { DashboardControls } from '../../scene/DashboardControls';
@@ -423,51 +424,59 @@ describe('buildDashboardPageSource', () => {
     expect(context.panels[0].variables).toBeUndefined();
   });
 
-  it('marks a panel hidden by a rule in a tab the viewer has not opened', () => {
-    const inClosedTab = new VizPanel({ key: 'panel-1', title: 'Dev only', pluginId: 'stat' });
-    const dashboard = new DashboardScene({
-      uid: 'dash-uid',
-      $variables: new SceneVariableSet({
-        variables: [new CustomVariable({ name: 'env', query: 'prod,dev', value: 'prod', text: 'prod' })],
-      }),
-      body: new TabsLayoutManager({
-        tabs: [
-          new TabItem({ key: 'tab-overview', title: 'Overview', layout: grid() }),
-          new TabItem({
-            key: 'tab-dev',
-            title: 'Dev',
-            layout: new RowsLayoutManager({
-              rows: [
-                new RowItem({
-                  key: 'row-dev',
-                  title: 'Dev only',
-                  conditionalRendering: new ConditionalRenderingGroup({
-                    condition: 'and',
-                    visibility: 'show',
-                    conditions: [
-                      new ConditionalRenderingVariable({
-                        variable: 'env',
-                        operator: '=',
-                        value: 'dev',
-                        result: undefined,
-                      }),
-                    ],
-                    result: true,
-                    renderHidden: false,
-                  }),
-                  layout: grid(inClosedTab),
-                }),
-              ],
+  describe('in a tab the viewer has not opened', () => {
+    const onlyForDev = () =>
+      new ConditionalRenderingVariable({ variable: 'env', operator: '=', value: 'dev', result: undefined });
+    const hasData = () => new ConditionalRenderingData({ value: true, result: undefined });
+
+    function buildWithRule(rule: ConditionalRenderingGroup) {
+      const panel = new VizPanel({ key: 'panel-1', title: 'Dev only', pluginId: 'stat' });
+      return new DashboardScene({
+        uid: 'dash-uid',
+        $variables: new SceneVariableSet({
+          variables: [new CustomVariable({ name: 'env', query: 'prod,dev', value: 'prod', text: 'prod' })],
+        }),
+        body: new TabsLayoutManager({
+          tabs: [
+            new TabItem({ key: 'tab-overview', title: 'Overview', layout: grid() }),
+            new TabItem({
+              key: 'tab-dev',
+              title: 'Dev',
+              layout: new RowsLayoutManager({
+                rows: [
+                  new RowItem({ key: 'row-dev', title: 'Dev only', conditionalRendering: rule, layout: grid(panel) }),
+                ],
+              }),
             }),
-          }),
-        ],
-      }),
+          ],
+        }),
+      });
+    }
+
+    const rule = (
+      condition: 'and' | 'or',
+      visibility: 'show' | 'hide',
+      conditions: Array<ConditionalRenderingVariable | ConditionalRenderingData>
+    ) => new ConditionalRenderingGroup({ condition, visibility, conditions, result: true, renderHidden: false });
+
+    it.each([
+      { name: 'a variable rule that hides it', rule: () => rule('and', 'show', [onlyForDev()]), hidden: true },
+      {
+        name: 'a rule that hides it whatever its data condition says',
+        rule: () => rule('and', 'show', [onlyForDev(), hasData()]),
+        hidden: true,
+      },
+      {
+        name: 'a show rule with "or" whose data condition could still show it',
+        rule: () => rule('or', 'show', [onlyForDev(), hasData()]),
+        hidden: undefined,
+      },
+    ])('marks the panel hidden only for $name', ({ rule: buildRule, hidden }) => {
+      const [entry] = buildDashboardPageSource(buildWithRule(buildRule())).panels;
+
+      expect(entry.title).toBe('Dev only');
+      expect(entry.hidden).toBe(hidden);
     });
-
-    const [entry] = buildDashboardPageSource(dashboard).panels;
-
-    expect(entry.title).toBe('Dev only');
-    expect(entry.hidden).toBe(true);
   });
 
   it('keeps the open tab in both links and auto-refresh in the live one', () => {
