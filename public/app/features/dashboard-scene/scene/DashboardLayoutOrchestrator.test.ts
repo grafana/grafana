@@ -1,4 +1,4 @@
-import { VizPanel } from '@grafana/scenes';
+import { CustomVariable, SceneVariableSet, VizPanel } from '@grafana/scenes';
 
 import { moveGridItem } from '../actions/layout/moveGridItem';
 import { reorderAutoGridItems } from '../actions/layout/reorderAutoGridItems';
@@ -14,6 +14,7 @@ import { RowItem } from './layout-rows/RowItem';
 import { RowsLayoutManager } from './layout-rows/RowsLayoutManager';
 import { TabItem } from './layout-tabs/TabItem';
 import { TabsLayoutManager } from './layout-tabs/TabsLayoutManager';
+import { DASHBOARD_DROP_TARGET_KEY_ATTR, SECTION_DROP_TARGET_KEY_ATTR } from './types/DashboardDropTarget';
 
 jest.mock('../actions/layout/moveGridItem', () => ({
   moveGridItem: jest.fn(),
@@ -468,4 +469,87 @@ describe('cross-tab row dragging', () => {
 
     return { row, source, sourceTab, destination, tabs, dashboard, orchestrator };
   }
+});
+
+describe('dragging a variable onto the canvas', () => {
+  let deactivate: () => void;
+  const originalElementsFromPoint = document.elementsFromPoint;
+  afterEach(() => {
+    deactivate?.();
+    document.elementsFromPoint = originalElementsFromPoint;
+  });
+
+  function pointUnder(...attrs: Array<[string, string]>) {
+    const elements = attrs.map(([name, value]) => {
+      const el = document.createElement('div');
+      el.setAttribute(name, value);
+      return el;
+    });
+    document.elementsFromPoint = jest.fn(() => elements);
+  }
+
+  function release() {
+    document.body.dispatchEvent(new MouseEvent('pointerup', { bubbles: true }));
+    return new Promise((resolve) => requestAnimationFrame(resolve));
+  }
+
+  function setupVariableDrag() {
+    const env = new CustomVariable({ name: 'env', query: 'a,b' });
+    const row = new RowItem({ key: 'row-1', title: 'Row', layout: AutoGridLayoutManager.createEmpty() });
+    const tab = new TabItem({ key: 'tab-1', title: 'Tab', layout: new RowsLayoutManager({ rows: [row] }) });
+    const dashboard = new DashboardScene({
+      isEditing: true,
+      $variables: new SceneVariableSet({ variables: [env] }),
+      body: new TabsLayoutManager({ tabs: [tab] }),
+    });
+    deactivate = activateFullSceneTree(dashboard);
+    return { env, row, tab, dashboard, orchestrator: dashboard.state.layoutOrchestrator! };
+  }
+
+  it('moves the variable into the innermost section under the pointer', async () => {
+    const { env, row, orchestrator } = setupVariableDrag();
+
+    orchestrator.startDraggingVariable(env);
+    expect(orchestrator.isDragging()).toBe(true);
+    pointUnder([SECTION_DROP_TARGET_KEY_ATTR, 'row-1'], [DASHBOARD_DROP_TARGET_KEY_ATTR, 'tab-1']);
+    await release();
+
+    expect(env.parent).toBe(row.state.$variables);
+    expect(orchestrator.isDragging()).toBe(false);
+  });
+
+  it('moves the variable into a tab when dropped on its header', async () => {
+    const { env, tab, orchestrator } = setupVariableDrag();
+
+    orchestrator.startDraggingVariable(env);
+    pointUnder(['data-tab-activation-key', 'tab-1']);
+    await release();
+
+    expect(env.parent).toBe(tab.state.$variables);
+  });
+
+  it('cancels the move when dropped back on the sidebar', async () => {
+    const { env, dashboard, orchestrator } = setupVariableDrag();
+
+    orchestrator.startDraggingVariable(env);
+    pointUnder(['id', 'sidebar-container']);
+    await release();
+
+    expect(env.parent).toBe(dashboard.state.$variables);
+    expect(dashboard.state.sidebar.state.undoStack).toHaveLength(0);
+  });
+
+  it('moves a section variable to the dashboard when dropped outside any section', async () => {
+    const { env, row, dashboard, orchestrator } = setupVariableDrag();
+    orchestrator.startDraggingVariable(env);
+    pointUnder([SECTION_DROP_TARGET_KEY_ATTR, 'row-1']);
+    await release();
+    expect(env.parent).toBe(row.state.$variables);
+
+    orchestrator.startDraggingVariable(env);
+    pointUnder();
+    await release();
+
+    expect(env.parent).toBe(dashboard.state.$variables);
+  });
 });

@@ -19,6 +19,7 @@ import { isFullDashboardEditing } from 'app/features/dashboard-scene/scene/types
 import { isDashboardNewLayoutsEnabled } from 'app/features/dashboard/api/utils';
 
 import { duplicateVariable } from '../actions/variable/duplicateVariable';
+import { isMovableVariable } from '../actions/variable/moveVariable';
 import { removeVariable } from '../actions/variable/removeVariable';
 import { isVariableEditable } from '../settings/variables/utils';
 import { getPredefinedOrigin } from '../utils/predefinedVariables';
@@ -29,6 +30,7 @@ import { DashboardScene } from './DashboardScene';
 import { VariableDescriptionTooltip } from './VariableDescriptionTooltip';
 import { EditActionsPopover } from './edit-actions-popover/EditActionsPopover';
 import { VariableEditActions } from './edit-actions-popover/VariableEditActions';
+import { useVariableDragToMove } from './useVariableDragToMove';
 
 // The editor modal only renders after an explicit edit action, so keep the large
 // variable editors tree out of the initial dashboard bundle.
@@ -88,6 +90,8 @@ export function VariableValueSelectWrapper({ variable, inMenu, isEditing, isEdit
   const predefinedOrigin = getPredefinedOrigin(state.origin);
   // Snapshot and system variables stay dimmed. Opted-in global and folder variables stay full strength so the value can still be changed.
   const isReadOnlyControl = Boolean(isEditingNewLayouts) && !isVariableEditable(variable) && !predefinedOrigin;
+  const onDragPointerDown = useVariableDragToMove(variable);
+  const isDraggableLabel = isSelectable && isMovableVariable(variable);
 
   const onClickEditVariable = useCallback(() => {
     const dashboard = sceneGraph.getAncestor(variable, DashboardScene);
@@ -182,6 +186,7 @@ export function VariableValueSelectWrapper({ variable, inMenu, isEditing, isEdit
             data-testid={selectors.pages.Dashboard.SubMenu.submenuItem}
             data-dashboard-element-key={variable.state.key}
             data-dashboard-element-type="variable"
+            onPointerDown={onDragPointerDown}
           >
             <div className={styles.switchControl}>
               <variable.Component model={variable} />
@@ -189,7 +194,11 @@ export function VariableValueSelectWrapper({ variable, inMenu, isEditing, isEdit
             <VariableLabel
               variable={variable}
               layout={'vertical'}
-              className={cx(isSelectable && styles.labelSelectable, styles.switchLabel)}
+              className={cx(
+                isSelectable && styles.labelSelectable,
+                isDraggableLabel && styles.labelDraggable,
+                styles.switchLabel
+              )}
             />
           </div>
         </EditActionsPopover>
@@ -216,11 +225,12 @@ export function VariableValueSelectWrapper({ variable, inMenu, isEditing, isEdit
             data-testid={selectors.pages.Dashboard.SubMenu.submenuItem}
             data-dashboard-element-key={variable.state.key}
             data-dashboard-element-type="variable"
+            onPointerDown={onDragPointerDown}
           >
             <VariableLabel
               variable={variable}
               layout={'vertical'}
-              className={cx(isSelectable && styles.labelSelectable)}
+              className={cx(isSelectable && styles.labelSelectable, isDraggableLabel && styles.labelDraggable)}
             />
             <variable.Component model={variable} />
           </div>
@@ -247,8 +257,16 @@ export function VariableValueSelectWrapper({ variable, inMenu, isEditing, isEdit
           data-testid={selectors.pages.Dashboard.SubMenu.submenuItem}
           data-dashboard-element-key={variable.state.key}
           data-dashboard-element-type="variable"
+          onPointerDown={onDragPointerDown}
         >
-          <VariableLabel variable={variable} className={cx(isSelectable && styles.labelSelectable, styles.label)} />
+          <VariableLabel
+            variable={variable}
+            className={cx(
+              isSelectable && styles.labelSelectable,
+              isDraggableLabel && styles.labelDraggable,
+              styles.label
+            )}
+          />
           <variable.Component model={variable} />
         </div>
       </EditActionsPopover>
@@ -361,6 +379,9 @@ const getStyles = (theme: GrafanaTheme2) => ({
   }),
   labelSelectable: css({
     cursor: 'pointer',
+  }),
+  labelDraggable: css({
+    cursor: 'grab',
   }),
   label: css({
     display: 'flex',

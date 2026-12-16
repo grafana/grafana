@@ -1,4 +1,4 @@
-import { css } from '@emotion/css';
+import { css, cx } from '@emotion/css';
 import { type PointerEvent as ReactPointerEvent } from 'react';
 import { createPortal } from 'react-dom';
 
@@ -13,6 +13,7 @@ import {
   type SceneObjectState,
   VizPanel,
   type SceneGridItemLike,
+  type SceneVariable,
 } from '@grafana/scenes';
 import { useStyles2 } from '@grafana/ui';
 import { getLayoutType } from 'app/features/dashboard/utils/tracking';
@@ -21,6 +22,9 @@ import { moveElement } from '../actions/element/moveElement';
 import { moveGridItem } from '../actions/layout/moveGridItem';
 import { moveRowToTab } from '../actions/layout/moveRowToTab';
 import { reorderAutoGridItems } from '../actions/layout/reorderAutoGridItems';
+import { isSectionOwner, resolveVariableMoveTarget } from '../actions/variable/moveVariable';
+import { requestVariableMove } from '../actions/variable/requestVariableMove';
+import { getVariableMoveTargetLabel } from '../actions/variable/validateVariableMove';
 import { ObjectsReorderedOnCanvasEvent, DashboardStateChangedEvent } from '../sidebar/events';
 import { DashboardInteractions } from '../utils/interactions';
 import { getDefaultVizPanel, getLayoutForObject } from '../utils/utils';
@@ -36,6 +40,7 @@ import { TabsLayoutManager } from './layout-tabs/TabsLayoutManager';
 import {
   AUTO_GRID_ITEM_DROP_TARGET_ATTR,
   DASHBOARD_DROP_TARGET_KEY_ATTR,
+  SECTION_DROP_TARGET_KEY_ATTR,
   type DashboardDropTarget,
   isDashboardDropTarget,
 } from './types/DashboardDropTarget';
@@ -61,8 +66,14 @@ interface DashboardLayoutOrchestratorState extends SceneObjectState {
     offsetX: number;
     offsetY: number;
     label: string;
-    type: 'panel' | 'row';
+    type: 'panel' | 'row' | 'variable';
   };
+}
+
+interface VariableDragState {
+  variable: SceneVariable;
+  /** Row, tab or dashboard the variable would move to, or null when the drop would be cancelled */
+  target: SceneObject | null;
 }
 
 export type TabDragState = {
@@ -91,7 +102,7 @@ export class DashboardLayoutOrchestrator extends SceneObjectBase<DashboardLayout
   /** Cached label for the preview */
   private _previewLabel = '';
   /** Cached type for the preview */
-  private _previewType: 'panel' | 'row' = 'panel';
+  private _previewType: 'panel' | 'row' | 'variable' = 'panel';
   /** Cached dimensions for the preview */
   private _previewWidth = 0;
   private _previewHeight = 0;
@@ -116,6 +127,7 @@ export class DashboardLayoutOrchestrator extends SceneObjectBase<DashboardLayout
   private _dropNewItemPointerUpHandler: ((evt: PointerEvent) => void) | null = null;
   /** Layout-supplied callbacks for the grid item drag currently in progress, if any */
   private _dragCallbacks: GridItemDragCallbacks | null = null;
+  private _variableDrag: VariableDragState | null = null;
 
   public constructor() {
     super({});
@@ -137,6 +149,7 @@ export class DashboardLayoutOrchestrator extends SceneObjectBase<DashboardLayout
       document.body.removeEventListener('pointerup', this._stopDraggingSync, true);
       document.body.removeEventListener('pointerup', this._onRowDragPointerUp, true);
       document.body.removeEventListener('pointerup', this._onTabDragPointerUp, true);
+      this._finalizeVariableDrag();
       this._clearTabActivationTimer();
       this._clearDragPreview();
       this._cleanupDragState();
@@ -146,7 +159,11 @@ export class DashboardLayoutOrchestrator extends SceneObjectBase<DashboardLayout
 
   public isDragging(): boolean {
     return Boolean(
-      this.state.draggingGridItem || this.state.draggingRow || this._tabDragState || this._dropNewItemPointerUpHandler
+      this.state.draggingGridItem ||
+      this.state.draggingRow ||
+      this._tabDragState ||
+      this._dropNewItemPointerUpHandler ||
+      this._variableDrag
     );
   }
 
@@ -182,6 +199,130 @@ export class DashboardLayoutOrchestrator extends SceneObjectBase<DashboardLayout
     this._dropNewItemPointerUpHandler = (evt: PointerEvent) => this._dropNew(evt, action);
     document.body.addEventListener('pointermove', this._onNewPanelPointerMove, true);
     document.body.addEventListener('pointerup', this._dropNewItemPointerUpHandler, true);
+  }
+
+  /**
+   * Starts dragging a variable from the edit pane onto the canvas. Dropping on a row or tab moves the variable
+   * into that section; dropping elsewhere on the dashboard moves it to the dashboard level.
+   */
+  public startDraggingVariable(variable: SceneVariable): void {
+    this._finalizeVariableDrag();
+    this._variableDrag = { variable, target: null };
+    this._previewType = 'variable';
+    this._previewWidth = 0;
+    this._previewHeight = 0;
+    this._dragOffsetX = -12;
+    this._dragOffsetY = -16;
+    document.body.addEventListener('pointermove', this._onVariableDragPointerMove, true);
+    document.body.addEventListener('pointerup', this._onVariableDragPointerUp, true);
+  }
+
+  public cancelVariableDrag(): void {
+    this._finalizeVariableDrag();
+  }
+
+  private _onVariableDragPointerMove = (evt: PointerEvent): void => {
+    const drag = this._variableDrag;
+    if (!drag) {
+      return;
+    }
+
+    this._lastCursorX = evt.clientX;
+    this._lastCursorY = evt.clientY;
+    this._checkTabHover(evt.clientX, evt.clientY);
+
+    const target = this._getVariableTargetUnderMouse(evt.clientX, evt.clientY);
+    if (target !== drag.target) {
+      this._setVariableTargetHighlight(drag.target, false);
+      this._setVariableTargetHighlight(target, true);
+      drag.target = target;
+    }
+
+    if (!target) {
+      this._clearDragPreview();
+      return;
+    }
+
+    this._previewLabel = `$${drag.variable.state.name} → ${getVariableMoveTargetLabel(target)}`;
+    if (this.state.dragPreview) {
+      this._updateDragPreview(evt.clientX, evt.clientY);
+    } else {
+      this._showDragPreview();
+    }
+  };
+
+  private _onVariableDragPointerUp = (evt: PointerEvent): void => {
+    const drag = this._variableDrag;
+    if (!drag) {
+      return;
+    }
+
+    const target = this._getVariableTargetUnderMouse(evt.clientX, evt.clientY);
+    this._finalizeVariableDrag();
+
+    if (target) {
+      // Let the edit pane list finish its own drag end before the variable leaves it.
+      requestAnimationFrame(() => requestVariableMove(drag.variable, target));
+    }
+  };
+
+  private _finalizeVariableDrag(): void {
+    document.body.removeEventListener('pointermove', this._onVariableDragPointerMove, true);
+    document.body.removeEventListener('pointerup', this._onVariableDragPointerUp, true);
+    if (!this._variableDrag) {
+      return;
+    }
+    this._setVariableTargetHighlight(this._variableDrag.target, false);
+    this._variableDrag = null;
+    this._lastHoveredTabKey = null;
+    this._lastDropTarget = null;
+    this._clearTabActivationTimer();
+    this._clearDragPreview();
+    this.setState({ hoverTabKey: undefined });
+  }
+
+  private _setVariableTargetHighlight(target: SceneObject | null, highlight: boolean): void {
+    if (target && isSectionOwner(target)) {
+      target.setIsDropTarget(highlight);
+    }
+  }
+
+  private _getVariableTargetUnderMouse(clientX: number, clientY: number): SceneObject | null {
+    const elementsUnderPoint = document.elementsFromPoint(clientX, clientY);
+    if (elementsUnderPoint.some((el) => el.getAttribute('id') === 'sidebar-container')) {
+      return null;
+    }
+
+    const dashboard = this._getDashboard();
+    const keyAttrs = [SECTION_DROP_TARGET_KEY_ATTR, DASHBOARD_DROP_TARGET_KEY_ATTR, 'data-tab-activation-key'];
+
+    // Innermost element first, so a row nested in a tab wins over the tab.
+    for (const el of elementsUnderPoint) {
+      for (const attr of keyAttrs) {
+        const key = el.getAttribute(attr);
+        if (!key) {
+          continue;
+        }
+        const obj = sceneGraph.findObject(dashboard, (o) => o.state.key === key);
+        const owner = obj ? this._findSectionOwner(obj) : undefined;
+        if (owner) {
+          return resolveVariableMoveTarget(owner);
+        }
+      }
+    }
+
+    return dashboard;
+  }
+
+  private _findSectionOwner(obj: SceneObject): SceneObject | undefined {
+    let current: SceneObject | undefined = obj;
+    while (current) {
+      if (isSectionOwner(current)) {
+        return current;
+      }
+      current = current.parent;
+    }
+    return undefined;
   }
 
   private _stopDraggingSync(evt: PointerEvent) {
@@ -1071,14 +1212,15 @@ function DragPreviewRenderer({ model }: SceneComponentProps<DashboardLayoutOrche
   const previewLeft = dragPreview.x - dragPreview.offsetX;
   const previewTop = dragPreview.y - dragPreview.offsetY;
 
+  const isVariable = dragPreview.type === 'variable';
   const preview = (
     <div
-      className={styles.preview}
+      className={cx(styles.preview, isVariable && styles.variablePreview)}
       style={{
         left: previewLeft,
         top: previewTop,
-        width: dragPreview.width,
-        height: dragPreview.height,
+        width: isVariable ? undefined : dragPreview.width,
+        height: isVariable ? undefined : dragPreview.height,
       }}
     >
       <span className={styles.label}>{dragPreview.label}</span>
@@ -1099,6 +1241,11 @@ const getPreviewStyles = (theme: GrafanaTheme2) => ({
     zIndex: theme.zIndex.tooltip,
     overflow: 'hidden',
     opacity: 0.9,
+  }),
+  variablePreview: css({
+    borderStyle: 'solid',
+    padding: theme.spacing(0, 0.5),
+    maxWidth: 360,
   }),
   label: css({
     // Match panel header styling
