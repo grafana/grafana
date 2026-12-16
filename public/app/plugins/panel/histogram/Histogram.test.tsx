@@ -384,6 +384,32 @@ describe('Histogram', () => {
       expect(min).toBe(0);
       expect(max).toBe(4);
     });
+    it.each([
+      { bucketStart: 2, bucketEnd: 3 },
+      { bucketStart: -3, bucketEnd: -2 },
+      { bucketStart: 2.5, bucketEnd: 3.5 },
+    ])('uses the full X range of a single bucket starting at $bucketStart', ({ bucketStart, bucketEnd }) => {
+      const frame = createLinearHistogramFrame([bucketStart], [bucketEnd], [4]);
+      let configBuilder: UPlotConfigBuilder | undefined;
+      setUp(
+        {
+          alignedFrame: frame,
+          rawSeries: [frame],
+          bucketSize: 1,
+          children: (builder) => {
+            configBuilder = builder;
+            return null;
+          },
+        },
+        { legend: { ...defaultLegendOptions, showLegend: false } }
+      );
+
+      expect(invokeXScaleRange(configBuilder!.getConfig(), [bucketStart], 0, undefined)).toEqual([
+        bucketStart,
+        bucketEnd,
+      ]);
+    });
+
     it('uses configured bucket width for sparse linear histogram bars', () => {
       const barsMock = jest.requireMock('uplot').paths.bars as jest.Mock;
       barsMock.mockClear();
