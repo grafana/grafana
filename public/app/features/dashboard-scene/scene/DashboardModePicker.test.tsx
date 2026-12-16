@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { TestProvider } from 'test/helpers/TestProvider';
 
@@ -15,6 +15,9 @@ import {
   resetExtensionSidebarPresentationForTests,
 } from 'app/core/components/AppChrome/ExtensionSidebar/extensionSidebarLayout';
 import { getComponentIdFromComponentMeta } from 'app/core/components/AppChrome/ExtensionSidebar/extensionSidebarUtils';
+import { contextSrv } from 'app/core/services/context_srv';
+import { AnnoKeyManagerKind, ManagerKind } from 'app/features/apiserver/types';
+import { AccessControlAction } from 'app/types/accessControl';
 import { OpenExtensionSidebarEvent } from 'app/types/events';
 
 import { ComposerSession } from '../composer/ComposerSession';
@@ -26,6 +29,7 @@ import {
   resetComposerEnterRequestsForTests,
   settleComposerEnterRequest,
 } from '../composer/composerEntryRequests';
+import { SaveDashboardDrawer } from '../saving/SaveDashboardDrawer';
 import { transformSaveModelToScene } from '../serialization/transformSaveModelToScene';
 
 import { DashboardModePicker } from './DashboardModePicker';
@@ -489,6 +493,86 @@ describe('while Composer is active', () => {
       expect(await screen.findByRole('dialog', { name: 'Unsaved changes' })).toBeInTheDocument();
       return opened;
     }
+
+    describe('on a managed dashboard that cannot be edited', () => {
+      let originalPermissions: typeof contextSrv.user.permissions;
+
+      beforeEach(() => {
+        originalPermissions = contextSrv.user.permissions;
+        contextSrv.user.permissions = { [AccessControlAction.FoldersCreate]: true };
+      });
+
+      afterEach(() => {
+        contextSrv.user.permissions = originalPermissions;
+      });
+
+      async function chooseViewingOnManagedDashboard() {
+        const opened = renderPicker((dashboard) => {
+          dashboard.setState({
+            meta: { ...dashboard.state.meta, k8s: { annotations: { [AnnoKeyManagerKind]: ManagerKind.Plugin } } },
+          });
+          dashboard.setDashboardMode('edit', 'picker');
+          dashboard.setState({ isDirty: true, title: 'Unsaved title' });
+        });
+        assistant.mockImplementation(() => {
+          session = ComposerSession.enter(opened.scene);
+        });
+
+        await opened.user.click(screen.getByRole('button', { name: 'Composer' }));
+        expect(composerItem()).toHaveAttribute('aria-pressed', 'true');
+        await opened.user.click(mainButton('Editing'));
+        await opened.user.click(screen.getByRole('menuitemradio', { name: /Viewing/ }));
+        expect(await screen.findByRole('dialog', { name: 'Unsaved changes' })).toBeInTheDocument();
+        return opened;
+      }
+
+      it('keeps the edits and stays over Editing when the prompt is cancelled', async () => {
+        const { user, scene } = await chooseViewingOnManagedDashboard();
+
+        await user.click(screen.getByRole('button', { name: 'Cancel' }));
+
+        expect(mainButton('Editing')).toBeInTheDocument();
+        expect(scene.state.title).toBe('Unsaved title');
+      });
+
+      it('discards the edits and switches Composer to Viewing on Discard', async () => {
+        const { user, scene } = await chooseViewingOnManagedDashboard();
+
+        await user.click(screen.getByRole('button', { name: 'Discard' }));
+
+        expect(getDashboardMode(scene.state)).toBe('composer');
+        expect(session.canWrite).toBe(false);
+        expect(scene.state.title).toBe('Picker');
+        expect(scene.state.isDirty).toBe(false);
+        expect(scene.managedResourceCannotBeEdited()).toBe(true);
+      });
+
+      it('offers a copy instead of a save over the original, and switches to Viewing once it is saved', async () => {
+        const { user, scene } = await chooseViewingOnManagedDashboard();
+
+        expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
+        await user.click(screen.getByRole('button', { name: 'Save as copy' }));
+
+        await waitFor(() => expect(scene.state.overlay).toBeInstanceOf(SaveDashboardDrawer));
+        const drawer = scene.state.overlay as SaveDashboardDrawer;
+        expect(drawer.state.saveAsCopy).toBe(true);
+        expect(session.canWrite).toBe(true);
+
+        act(() => drawer.state.onSaveSuccess?.());
+
+        expect(session.canWrite).toBe(false);
+        expect(mainButton('Viewing')).toBeInTheDocument();
+      });
+
+      it('offers no save when the user cannot create dashboards', async () => {
+        contextSrv.user.permissions = {};
+        await chooseViewingOnManagedDashboard();
+
+        expect(screen.queryByRole('button', { name: 'Save as copy' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Discard' })).toBeInTheDocument();
+      });
+    });
 
     it('stays in Composer over Editing with the changes when the prompt is cancelled', async () => {
       const { user, scene } = await chooseViewing();
