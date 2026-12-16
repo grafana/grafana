@@ -129,16 +129,20 @@ function getSectionRepeat(section: SceneObject): string | undefined {
 }
 
 // The panel's own rule sits on its auto-grid item, and the rules of the rows and tabs around it hide everything inside.
-// A rule is evaluated while its row or tab is active, so a section the viewer hasn't opened keeps its last result.
 function isConditionallyHidden(panel: VizPanel): boolean {
   for (let parent: SceneObject | undefined = panel.parent; parent; parent = parent.parent) {
     const { state } = parent;
-    if (
-      'conditionalRendering' in state &&
-      state.conditionalRendering instanceof ConditionalRenderingGroup &&
-      !state.conditionalRendering.state.result
-    ) {
-      return true;
+    if ('conditionalRendering' in state && state.conditionalRendering instanceof ConditionalRenderingGroup) {
+      const rule = state.conditionalRendering;
+      // A rule is only evaluated while its section is on screen, so one in a tab the viewer hasn't opened still holds
+      // its default. Checking it again evaluates its variable and time range conditions without activating anything; a
+      // data condition would need its panel's query to run, so it is left out until the section is opened.
+      if (!rule.isActive) {
+        rule.forceCheck();
+      }
+      if (!rule.state.result) {
+        return true;
+      }
     }
   }
   return false;

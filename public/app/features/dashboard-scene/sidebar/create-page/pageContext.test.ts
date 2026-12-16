@@ -423,6 +423,53 @@ describe('buildDashboardPageSource', () => {
     expect(context.panels[0].variables).toBeUndefined();
   });
 
+  it('marks a panel hidden by a rule in a tab the viewer has not opened', () => {
+    const inClosedTab = new VizPanel({ key: 'panel-1', title: 'Dev only', pluginId: 'stat' });
+    const dashboard = new DashboardScene({
+      uid: 'dash-uid',
+      $variables: new SceneVariableSet({
+        variables: [new CustomVariable({ name: 'env', query: 'prod,dev', value: 'prod', text: 'prod' })],
+      }),
+      body: new TabsLayoutManager({
+        tabs: [
+          new TabItem({ key: 'tab-overview', title: 'Overview', layout: grid() }),
+          new TabItem({
+            key: 'tab-dev',
+            title: 'Dev',
+            layout: new RowsLayoutManager({
+              rows: [
+                new RowItem({
+                  key: 'row-dev',
+                  title: 'Dev only',
+                  conditionalRendering: new ConditionalRenderingGroup({
+                    condition: 'and',
+                    visibility: 'show',
+                    conditions: [
+                      new ConditionalRenderingVariable({
+                        variable: 'env',
+                        operator: '=',
+                        value: 'dev',
+                        result: undefined,
+                      }),
+                    ],
+                    result: true,
+                    renderHidden: false,
+                  }),
+                  layout: grid(inClosedTab),
+                }),
+              ],
+            }),
+          }),
+        ],
+      }),
+    });
+
+    const [entry] = buildDashboardPageSource(dashboard).panels;
+
+    expect(entry.title).toBe('Dev only');
+    expect(entry.hidden).toBe(true);
+  });
+
   it('keeps the open tab in both links and auto-refresh in the live one', () => {
     const dashboard = new DashboardScene({
       uid: 'dash-uid',
