@@ -9,6 +9,7 @@ import { type FieldWithStats } from '../fieldSelector/FieldSelector';
 
 import { DisplayedFields } from './DisplayedFields';
 import { LogFieldGroups } from './LogFieldGroups';
+import { type LogFieldValueFilters } from './LogFieldValues';
 import { LogFieldsHeader, type LogFieldsView } from './LogFieldsHeader';
 import { groupLogFields } from './groupLogFields';
 
@@ -17,6 +18,7 @@ interface LogFieldsProps {
   collapse(): void;
   dataFrames?: DataFrame[];
   fields: FieldWithStats[];
+  filters?: LogFieldValueFilters;
   logLevelActive?: boolean;
   onReorderFields(fields: string[]): void;
   onResetFields(): void;
@@ -30,6 +32,7 @@ export const LogFields = ({
   collapse,
   dataFrames,
   fields,
+  filters,
   logLevelActive,
   onReorderFields,
   onResetFields,
@@ -88,6 +91,7 @@ export const LogFields = ({
           <LogFieldGroups
             activeFields={activeFields}
             dataFrames={dataFrames}
+            filters={filters}
             groups={groups}
             levelActive={Boolean(logLevelActive)}
             onToggleField={onToggleField}

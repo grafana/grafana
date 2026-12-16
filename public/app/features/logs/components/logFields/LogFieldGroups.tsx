@@ -9,13 +9,14 @@ import { LOG_LINE_BODY_FIELD_NAME } from '../fieldSelector/logFields';
 import { ServiceHexagonIcon } from '../otel/ServiceHexagonIcon';
 import { SERVICE_HEXAGON_CATEGORY_ICON } from '../otel/details';
 
-import { LogFieldValues } from './LogFieldValues';
+import { LogFieldValues, type LogFieldValueFilters } from './LogFieldValues';
 import { PercentageBar } from './PercentageBar';
 import { type LogFieldGroup } from './groupLogFields';
 
 interface LogFieldGroupsProps {
   activeFields: string[];
   dataFrames?: DataFrame[];
+  filters?: LogFieldValueFilters;
   groups: LogFieldGroup[];
   levelActive: boolean;
   onToggleField(field: string): void;
@@ -25,6 +26,7 @@ interface LogFieldGroupsProps {
 export const LogFieldGroups = ({
   activeFields,
   dataFrames,
+  filters,
   groups,
   levelActive,
   onToggleField,
@@ -94,7 +96,7 @@ export const LogFieldGroups = ({
                     </div>
                     {dataFrames && expandedFields.includes(field.name) && (
                       <Box paddingLeft={3} paddingRight={1} paddingTop={0.5}>
-                        <LogFieldValues dataFrames={dataFrames} name={field.name} />
+                        <LogFieldValues dataFrames={dataFrames} filters={filters} name={field.name} />
                       </Box>
                     )}
                   </div>

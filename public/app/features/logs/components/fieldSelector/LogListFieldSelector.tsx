@@ -34,7 +34,10 @@ export const LogListFieldSelector = ({ containerElement, dataFrames, logs }: Log
     setDisplayedFields,
     setShowLevel,
     showLevel,
+    isLabelFilterActive,
     logOptionsStorageKey,
+    onClickFilterLabel,
+    onClickFilterOutLabel,
   } = useLogListContext();
   const [sidebarHeight, setSidebarHeight] = useState(220);
   const [sidebarWidth, setSidebarWidth] = useState(getFieldSelectorWidth(logOptionsStorageKey));
@@ -114,6 +117,10 @@ export const LogListFieldSelector = ({ containerElement, dataFrames, logs }: Log
     [displayedFields, logs, otelLogsFormattingEnabled]
   );
   const fields = useMemo(() => getFieldsWithStats(dataFrames), [dataFrames]);
+  const filters = useMemo(
+    () => ({ isLabelFilterActive, onClickFilterLabel, onClickFilterOutLabel }),
+    [isLabelFilterActive, onClickFilterLabel, onClickFilterOutLabel]
+  );
 
   if (!onClickShowField || !onClickHideField || !setDisplayedFields) {
     console.warn(
@@ -144,6 +151,7 @@ export const LogListFieldSelector = ({ containerElement, dataFrames, logs }: Log
           collapse={collapse}
           dataFrames={dataFrames}
           fields={fields}
+          filters={filters}
           logLevelActive={showLevel}
           reorder={setDisplayedFields}
           suggestedFields={suggestedFields}

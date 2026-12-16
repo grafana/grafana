@@ -5,6 +5,7 @@ import { type DataFrame, fuzzySearch, type GrafanaTheme2 } from '@grafana/data';
 import { useStyles2 } from '@grafana/ui';
 import { defaultOptions } from 'app/plugins/panel/logstable/panelcfg.gen';
 
+import { type LogFieldValueFilters } from '../logFields/LogFieldValues';
 import { LogFields } from '../logFields/LogFields';
 import { newLogFieldsComponent } from '../logFields/constants';
 import { reportInteractionOnce } from '../panel/analytics';
@@ -33,6 +34,7 @@ export interface FieldSelectorProps {
   collapse(): void;
   dataFrames?: DataFrame[];
   fields: FieldWithStats[];
+  filters?: LogFieldValueFilters;
   logLevelActive?: boolean;
   reorder(fields: string[]): void;
   suggestedFields: FieldWithStats[];
@@ -46,6 +48,7 @@ export const FieldSelector = ({
   collapse,
   dataFrames,
   fields,
+  filters,
   logLevelActive,
   reorder,
   suggestedFields,
@@ -95,6 +98,7 @@ export const FieldSelector = ({
         collapse={collapse}
         dataFrames={dataFrames}
         fields={fields}
+        filters={filters}
         logLevelActive={logLevelActive}
         onReorderFields={reorder}
         onResetFields={clear}
