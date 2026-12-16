@@ -667,7 +667,7 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
         this.applyDashboardMode();
       }
     });
-    // While Composer is the dashboard mode, dashboard shortcuts are off.
+    // While Composer is the dashboard mode, dashboard shortcuts are off, so none can edit around it.
     // Leaving that mode closes the session.
     // A session with an optional tool stays open and only clears its tool.
     const composerSubscription = this.subscribeToState((state, previousState) => {

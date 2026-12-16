@@ -69,7 +69,10 @@ export type ComposerEnterCheck = { ok: true } | { ok: false; reason: 'no_documen
 
 export interface ComposerAPI {
   readonly version: 1;
-  /** Dashboard sessions can open with no tool. */
+  /**
+   * Dashboard sessions can open with no tool (`enter`'s `optionalTool`).
+   * Absent on older cores, so Assistant can tell them apart.
+   */
   readonly optionalToolSessions: true;
   /**
    * Whether Composer can start on `target`, or on the mounted dashboard when it is omitted. 'no_document'

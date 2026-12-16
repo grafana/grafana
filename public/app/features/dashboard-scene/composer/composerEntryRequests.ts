@@ -1,13 +1,15 @@
 /**
- * Requests for Assistant to enter Composer. Grafana cannot start a session itself.
+ * Requests for Assistant to enter Composer.
+ * Grafana cannot start a session itself, because Assistant owns the chat and how the session shows.
  * Assistant registers which documents it can enter. A request goes to the first listener that supports that document.
  * A request nobody supports is never sent.
  *
- * Before Assistant has registered on this page, Grafana assumes dashboards when the composer API exists.
+ * Assistant registers only once one of its roots mounts, so a fresh load with its sidebar closed has no listener yet.
+ * Until it registers on this page, Grafana assumes dashboards when the composer API exists.
  * A dashboard request waits up to `PENDING_REQUEST_TTL_MS` while the sidebar opens.
- * The first listener that supports dashboards gets it once. Otherwise it is dropped.
+ * The first listener to register gets it once, if it supports dashboards. Otherwise it is dropped.
  *
- * There is one registration per page, same as the API object.
+ * Module-wide on purpose: there is one registration per page, same as the API object.
  */
 
 import { config } from '@grafana/runtime';

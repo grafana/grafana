@@ -6,7 +6,8 @@ import { takeComposerRequestOverAssistantEdit } from './pendingChangesSave';
 
 /**
  * Asks Assistant once to enter Composer for the edit Grafana just opened.
- * Opens the sidebar when it is closed, and waits until Assistant has registered.
+ * Opens the sidebar when it is closed, so a listener can register.
+ * Waits until the sidebar knows Assistant's component, which a fresh load learns only after the page shows.
  * Drops the request if the user has left Editing, or if a session is already open.
  */
 export function useComposerOverAssistantEdit(uid: string | undefined, isEditing: boolean, sessionOpen = false) {

@@ -363,7 +363,8 @@ export function ComposerOverlay({
     // Escape cancels a drag first.
     // If there is no drag, and this session can have no tool, Escape clears the tool. Assistant shows that as Pointer.
     // On any other session Escape does nothing, so a stray press cannot end the session.
-    // The key is still swallowed, except inside a comment pin, where it belongs to the plugin's editor.
+    // The key is still swallowed before other Escape handlers see it, such as leaving Editing or closing panel view.
+    // Inside a comment pin it is not, because there it belongs to the plugin's editor.
     const onKeyDown = (event: KeyboardEvent) => {
       const fromAnchor = event.target instanceof Node && anchorHostRef.current?.contains(event.target);
       if (event.key !== 'Escape' || fromAnchor) {
