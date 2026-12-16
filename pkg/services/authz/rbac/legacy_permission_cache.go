@@ -32,8 +32,11 @@ func legacyPermissionRevisionKey(namespace string, orgID, userID int64) string {
 	return fmt.Sprintf("%s.legacy_perm_revision_%d_%d", namespace, orgID, userID)
 }
 
-func (c *legacyPermissionCacheRevisions) get(ctx context.Context, ns types.NamespaceInfo, userID int64) (string, error) {
-	key := legacyPermissionRevisionKey(ns.Value, ns.OrgID, userID)
+func legacyOrgPermissionRevisionKey(namespace string, orgID int64) string {
+	return fmt.Sprintf("%s.legacy_perm_org_revision_%d", namespace, orgID)
+}
+
+func (c *legacyPermissionCacheRevisions) get(ctx context.Context, key string) (string, error) {
 	revision, err := c.cache.Get(ctx, key)
 	if err != nil && !errors.Is(err, cache.ErrNotFound) {
 		return "", fmt.Errorf("get cache: %w", err)
@@ -77,11 +80,24 @@ func (s *Service) InvalidateLegacyUserPermissions(ctx context.Context, namespace
 		return err
 	}
 
-	err = s.legacyPermRevisions.cache.Delete(ctx, legacyPermissionRevisionKey(namespace, requester.GetOrgID(), userID))
+	return s.legacyPermRevisions.invalidate(ctx, legacyPermissionRevisionKey(namespace, requester.GetOrgID(), userID))
+}
+
+// InvalidateLegacyOrgPermissions invalidates shared grants for every user in the
+// organization, including entries loaded concurrently with the permission write.
+func (s *Service) InvalidateLegacyOrgPermissions(ctx context.Context, namespace string, orgID int64) error {
+	if s.legacyPermRevisions == nil || s.legacyPermRevisions.ttl == 0 || sqlstore.IsInTransaction(ctx) {
+		return nil
+	}
+	return s.legacyPermRevisions.invalidate(ctx, legacyOrgPermissionRevisionKey(namespace, orgID))
+}
+
+func (c *legacyPermissionCacheRevisions) invalidate(ctx context.Context, key string) error {
+	err := c.cache.Delete(ctx, key)
 	if err != nil && !errors.Is(err, cache.ErrNotFound) {
-		// ClearUserPermissionCache has no error return. Stop consuming grant
-		// entries in this service rather than retaining stale allows on failure.
-		s.legacyPermRevisions.disabled.Store(true)
+		// Cache clears and post-commit events cannot undo the permission write.
+		// Stop consuming grants rather than retaining stale allows on failure.
+		c.disabled.Store(true)
 		return err
 	}
 	return nil
@@ -120,11 +136,18 @@ func (s *Service) getLegacyPermissionScopes(ctx context.Context, ns types.Namesp
 	cacheable := s.legacyPermCache != nil && s.legacyPermRevisions != nil && s.legacyPermRevisions.ttl != 0 && !s.legacyPermRevisions.disabled.Load() && !sqlstore.IsInTransaction(ctx)
 	key := legacyPermissionCacheKey(ns, query)
 	if cacheable {
-		revision, err := s.legacyPermRevisions.get(ctx, ns, query.UserID)
-		if err != nil {
-			s.logger.Warn("Failed to read legacy permission cache revision", "error", err)
-			cacheable = false
-		} else {
+		// Both revisions are captured before loading grants so in-flight loads
+		// cannot repopulate current entries after user or shared-grant revocation.
+		for _, revisionKey := range []string{
+			legacyOrgPermissionRevisionKey(ns.Value, ns.OrgID),
+			legacyPermissionRevisionKey(ns.Value, ns.OrgID, query.UserID),
+		} {
+			revision, err := s.legacyPermRevisions.get(ctx, revisionKey)
+			if err != nil {
+				s.logger.Warn("Failed to read legacy permission cache revision", "error", err)
+				cacheable = false
+				break
+			}
 			key = fmt.Sprintf("%s.%s", key, revision)
 		}
 	}
