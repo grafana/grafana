@@ -356,7 +356,7 @@ func (b *APIBuilder) SetRepoValidatorOptions(opts ...repository.ValidatorOption)
 func (b *APIBuilder) setResourceLister(lister *resources.ResourceListerFromSearch) {
 	b.resourceLister = lister
 	b.namespaceStats = lister
-	b.repositoryResources = resources.NewRepositoryResourcesFactory(b.parsers, b.clients, lister)
+	b.repositoryResources = resources.NewRepositoryResourcesFactory(b.parsers, b.clients, lister, b.folderCountsEnabled)
 }
 
 // createJobHistoryConfigFromSettings creates JobHistoryConfig from Grafana settings

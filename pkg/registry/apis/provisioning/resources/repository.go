@@ -48,9 +48,10 @@ type RepositoryResources interface {
 }
 
 type repositoryResourcesFactory struct {
-	parsers ParserFactory
-	clients ClientFactory
-	lister  ResourceLister
+	parsers             ParserFactory
+	clients             ClientFactory
+	lister              ResourceLister
+	folderCountsEnabled bool
 }
 
 type RepositoryResourcesOption func(*repositoryResourcesOptions)
@@ -152,11 +153,12 @@ func provisioningAnnotationKeys(annotations map[string]string) []string {
 	return annotationKeys
 }
 
-func NewRepositoryResourcesFactory(parsers ParserFactory, clients ClientFactory, lister ResourceLister) RepositoryResourcesFactory {
+func NewRepositoryResourcesFactory(parsers ParserFactory, clients ClientFactory, lister ResourceLister, folderCountsEnabled bool) RepositoryResourcesFactory {
 	return &repositoryResourcesFactory{
-		parsers: parsers,
-		clients: clients,
-		lister:  lister,
+		parsers:             parsers,
+		clients:             clients,
+		lister:              lister,
+		folderCountsEnabled: folderCountsEnabled,
 	}
 }
 
@@ -180,7 +182,8 @@ func (r *repositoryResourcesFactory) Client(ctx context.Context, repo repository
 		opt(cfg)
 	}
 
-	folders := NewFolderManager(repo, folderClient, NewEmptyFolderTree(), folderGVK, cfg.folderManagerOptions...)
+	folderOpts := append([]FolderManagerOption{WithResourceClients(clients), WithFolderCountsEnabled(r.folderCountsEnabled)}, cfg.folderManagerOptions...)
+	folders := NewFolderManager(repo, folderClient, NewEmptyFolderTree(), folderGVK, folderOpts...)
 	resources := NewResourcesManager(repo, folders, parser, clients)
 
 	return &repositoryResources{
