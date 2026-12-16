@@ -66,20 +66,24 @@ func TestOrgDashboardPreferencesPageRoute(t *testing.T) {
 	})
 	server.HttpClient.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 
-	for name, permissions := range map[string]map[string][]string{
-		"org preferences read and write": {accesscontrol.ActionOrgsPreferencesRead: {}, accesscontrol.ActionOrgsPreferencesWrite: {}},
-		"orgs read and write":            {accesscontrol.ActionOrgsRead: {}, accesscontrol.ActionOrgsWrite: {}},
-		"org preferences read only":      {accesscontrol.ActionOrgsPreferencesRead: {}},
-		"no permissions":                 {},
+	// The same access as /org/, the General tab of the same page.
+	for name, tc := range map[string]struct {
+		permissions map[string][]string
+		allowed     bool
+	}{
+		"org preferences read and write":  {permissions: map[string][]string{accesscontrol.ActionOrgsPreferencesRead: {}, accesscontrol.ActionOrgsPreferencesWrite: {}}, allowed: true},
+		"orgs read and write":             {permissions: map[string][]string{accesscontrol.ActionOrgsRead: {}, accesscontrol.ActionOrgsWrite: {}}, allowed: true},
+		"orgs read and preferences write": {permissions: map[string][]string{accesscontrol.ActionOrgsRead: {}, accesscontrol.ActionOrgsPreferencesWrite: {}}},
+		"org preferences read only":       {permissions: map[string][]string{accesscontrol.ActionOrgsPreferencesRead: {}}},
+		"no permissions":                  {permissions: map[string][]string{}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			caller := &user.SignedInUser{UserID: 1, OrgID: 1, Permissions: map[int64]map[string][]string{1: permissions}}
+			caller := &user.SignedInUser{UserID: 1, OrgID: 1, Permissions: map[int64]map[string][]string{1: tc.permissions}}
 			res, err := server.Send(webtest.RequestWithSignedInUser(server.NewRequest(http.MethodGet, "/org/dashboards", nil), caller))
 			require.NoError(t, err)
 			t.Cleanup(func() { require.NoError(t, res.Body.Close()) })
 
-			// The same access as /org/, the General tab of the same page.
-			if len(permissions) == 2 {
+			if tc.allowed {
 				require.Equal(t, http.StatusOK, res.StatusCode)
 			} else {
 				require.Equal(t, http.StatusFound, res.StatusCode)
