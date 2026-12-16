@@ -52,7 +52,7 @@
     "@types/node": "26.6.11",
     "@types/semver": "7.8.0",
     "@typescript/native": "npm:typescript@^7.0.2",
-    "acorn": "8.19.0",
+    "acorn": "8.19.2",
     "rimraf": "6.1.4",
     "rolldown": "1.4.0",
     "tsx": "^4.21.0",
