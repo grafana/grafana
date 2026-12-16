@@ -1,9 +1,6 @@
 import { produce } from 'immer';
 
-import {
-  isSupportedExternalPrometheusFlavoredRulesSourceType,
-  isSupportedExternalRulesSourceType,
-} from '@grafana/alerting/internal';
+import { isSupportedExternalRulesSourceType } from '@grafana/alerting/internal';
 import {
   type IntervalValues,
   type RelativeTimeRange,
