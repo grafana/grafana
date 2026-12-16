@@ -545,12 +545,13 @@ export function ComposerOverlay({
   /** A drag that started on the controls has ended: the click it would end in must not reach a control. */
   const swallowControlsClickRef = useRef(false);
 
-  // Presses on the controls reach them, but one that moves 8px or more becomes a region drag from the
-  // press point, like a drag on the body. The controls receive the pointer here, not the blocking layer,
-  // so this listens on the window, in the capture phase to get there first.
+  // Presses on the controls reach them, but one that moves 8px or more becomes a drag from the press point,
+  // like a drag on the body. The controls receive the pointer here, not the blocking layer, so this listens
+  // on the window, in the capture phase to get there first.
   useEffect(() => {
-    // Only Select and Screenshot drag.
-    if (!picking || paused || capturing || !drags(tool)) {
+    // Select and Screenshot draw a region from a drag. With Remove a drag draws and marks nothing, but its click,
+    // which may land on the body, is still swallowed. Text picks nothing on a click: its presses stay the controls'.
+    if (!picking || paused || capturing || !(drags(tool) || tool === 'remove')) {
       return;
     }
     let press: { x: number; y: number; pointerId: number; dragged: boolean } | undefined;
@@ -570,7 +571,7 @@ export function ComposerOverlay({
           return;
         }
         press.dragged = true;
-        dragStartRef.current = { x: press.x, y: press.y, moved: true, region: true };
+        dragStartRef.current = { x: press.x, y: press.y, moved: true, region: drags(tool) };
         // Undo what the press began on the control it started on, such as focus or an open menu.
         const focused = document.activeElement;
         if (focused instanceof HTMLElement && rootRef.current?.parentElement?.contains(focused)) {
@@ -580,7 +581,7 @@ export function ComposerOverlay({
         setHovered(null);
       }
       window.getSelection()?.removeAllRanges();
-      if (dragStartRef.current) {
+      if (dragStartRef.current?.region) {
         showDraft(toDraft(press, event.clientX, event.clientY));
       }
     };
@@ -599,8 +600,8 @@ export function ComposerOverlay({
       const start = dragStartRef.current;
       dragStartRef.current = null;
       clearDraft();
-      // Cancelled meanwhile (Escape, blur, scroll): nothing to draw, but the click is still swallowed.
-      if (!start) {
+      // Cancelled meanwhile (Escape, blur, scroll), or one that draws nothing: the click is still swallowed.
+      if (!start?.region) {
         return;
       }
       finishDrag(toDraft(start, event.clientX, event.clientY), { x: event.clientX, y: event.clientY }, event);

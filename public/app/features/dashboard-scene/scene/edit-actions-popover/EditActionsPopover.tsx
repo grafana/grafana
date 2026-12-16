@@ -131,6 +131,14 @@ export function EditActionsPopover({
   const isSelectable = Boolean(useContext(ElementSelectionContext)?.enabled);
   const isEnabled = !disabled && (isSelectable || showOutsideEditMode);
 
+  // Closed once disabled, so it doesn't show again without a hover when enabled again.
+  useEffect(() => {
+    if (!isEnabled) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setIsOpen(false);
+    }
+  }, [isEnabled]);
+
   const keepOpenRef = useRef(keepOpen);
   keepOpenRef.current = keepOpen;
   // Hover closes it when the pointer moves to something it opened, which is portaled elsewhere.
