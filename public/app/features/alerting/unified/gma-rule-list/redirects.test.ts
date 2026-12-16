@@ -30,23 +30,8 @@ describe('buildListRedirectUrl', () => {
     expect(buildListRedirectUrl('?alertState=alerting', dsMap).url).toBe('/alerting/rules/alert?search=state%3Afiring');
   });
 
-  it('accepts a data source UID where the old list wrote a name, preferring the name on a collision', () => {
-    const collision = new Map([
-      ['collision', 'dsA-uid'],
-      ['dsB-name', 'collision'],
-    ]);
-    expect(buildListRedirectUrl('?dataSource=loki-uid', dsMap).url).toBe(
-      '/alerting/rules/alert?search=datasource%3Aloki-uid'
-    );
-    expect(buildListRedirectUrl('?dataSource=collision', collision).url).toBe(
-      '/alerting/rules/alert?search=datasource%3AdsA-uid'
-    );
-  });
-
   it('forwards data source values unchecked when the data source list failed to load', () => {
-    const { url, droppedKeys } = buildListRedirectUrl('?dataSource=some-uid', new Map(), {
-      preserveUnknownDatasources: true,
-    });
+    const { url, droppedKeys } = buildListRedirectUrl('?dataSource=some-uid', undefined);
     expect(url).toBe('/alerting/rules/alert?search=datasource%3Asome-uid');
     expect(droppedKeys).toEqual([]);
   });
@@ -76,8 +61,6 @@ describe('buildListRedirectUrl', () => {
   });
 
   it('reports rule when a title wildcard is stripped (search=cpu*)', () => {
-    // The destination parser refuses `*` and `%` in title text, so they're stripped — but the
-    // user's search is now cpu, not cpu*, which can broaden or narrow the result silently.
     const { url, droppedKeys } = buildListRedirectUrl('?search=cpu*', dsMap);
     expect(url).toBe('/alerting/rules/alert?search=cpu');
     expect(droppedKeys).toContain('rule');

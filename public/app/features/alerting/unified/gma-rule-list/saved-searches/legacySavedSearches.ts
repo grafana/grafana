@@ -11,7 +11,7 @@ import { RuleSource, getSearchFilterFromQuery } from '../../search/rulesSearchPa
 import { alertRuleSearchSchema } from '../alert-rules/alertRuleFilters';
 import { recordingRuleSearchSchema } from '../recording-rules/recordingRuleFilters';
 import { parse } from '../rule-search/parser';
-import { toPageSearch } from '../shared/legacyRuleFilter';
+import { convertLegacyFilter } from '../shared/legacyRuleFilter';
 import { type RuleKind } from '../shared/ruleKind';
 
 import { addRuleListSavedSearches } from './useRuleListSavedSearches';
@@ -51,7 +51,7 @@ export async function convertLegacySearches(searches: SavedSearch[]): Promise<Re
 
   const converted: Record<RuleKind, SavedSearch[]> = { alert: [], recording: [] };
   for (const { search, filter } of grafanaRuleSearches) {
-    const { kind, query } = toPageSearch(filter, dataSourceUids);
+    const { kind, query } = convertLegacyFilter(filter, dataSourceUids);
     // With no filter left, a copy would list every rule under a name that says otherwise.
     if (query !== '') {
       converted[kind].push({ ...search, query, isDefault: search.isDefault && !hasLabelRegex(kind, query) });

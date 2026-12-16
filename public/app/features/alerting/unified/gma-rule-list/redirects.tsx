@@ -1,8 +1,8 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { Navigate, useLocation } from 'react-router-dom-v5-compat';
 import { useAsync } from 'react-use';
 
-import { AppEvents, type DataSourceInstanceListItem } from '@grafana/data';
+import { AppEvents } from '@grafana/data';
 import { t } from '@grafana/i18n';
 import { getDataSourceInstanceList } from '@grafana/runtime';
 import { getLogger } from '@grafana/runtime/unstable';
@@ -12,7 +12,7 @@ import { appEvents } from 'app/core/app_events';
 import { getSearchFilterFromQuery } from '../search/rulesSearchParser';
 import { withTimeout } from '../utils/promise';
 
-import { applyLegacyParams, toPageSearch } from './shared/legacyRuleFilter';
+import { applyLegacyParams, convertLegacyFilter } from './shared/legacyRuleFilter';
 import { type RuleKind } from './shared/ruleKind';
 
 const TARGET_PATH: Record<RuleKind, string> = {
@@ -20,80 +20,56 @@ const TARGET_PATH: Record<RuleKind, string> = {
   recording: '/alerting/rules/recording',
 };
 
-const DATA_SOURCE_RESOLUTION_TIMEOUT_MS = 5_000;
+const DATA_SOURCE_TIMEOUT_MS = 5_000;
 
-interface DataSourceResolution {
-  items: DataSourceInstanceListItem[];
-  errored: boolean;
-}
-
-/**
- * Redirects /alerting/list to the GMA alert or recording rules page. The old URL is read the way the old list reads
- * it, then converted like the old list's saved searches; filters the page can't apply are dropped with one warning.
- */
+/** Redirects /alerting/list to the GMA alert or recording rules page, warning once about the filters it drops. */
 export function RedirectOldListPage() {
-  const { pathname, search, hash } = useLocation();
-  const { value: resolution } = useAsync(resolveDataSources, []);
+  const { search, hash } = useLocation();
+  const { loading, value: dataSourceUids } = useAsync(getDataSourceUidsByName, []);
 
-  if (!resolution) {
-    return <RedirectingPage />;
+  if (loading) {
+    return <LoadingPlaceholder text={t('alerting.gma-rule-list.redirect.loading', 'Redirecting…')} />;
   }
 
-  const nameToUid = new Map<string, string>();
-  for (const item of resolution.items) {
-    nameToUid.set(item.name, item.uid);
-  }
-  const { url, droppedKeys } = buildListRedirectUrl(search, nameToUid, {
-    preserveUnknownDatasources: resolution.errored,
-  });
+  const { url, droppedKeys } = buildListRedirectUrl(search, dataSourceUids);
   return (
     <>
-      <DroppedFiltersToast sourceUrl={`${pathname}${search}`} droppedKeys={droppedKeys} />
+      <DroppedFiltersToast droppedKeys={droppedKeys} />
       <Navigate replace to={`${url}${hash}`} />
     </>
   );
 }
 
-function RedirectingPage() {
-  return <LoadingPlaceholder text={t('alerting.gma-rule-list.redirect.loading', 'Redirecting…')} />;
-}
-
-async function resolveDataSources(): Promise<DataSourceResolution> {
+/** UIDs map to themselves for hand-edited URLs; a name wins over an equal UID. `undefined` when loading fails. */
+async function getDataSourceUidsByName(): Promise<Map<string, string> | undefined> {
   try {
-    // The old list resolved names against every data source, not only the default types.
-    const items = await withTimeout(getDataSourceInstanceList({ all: true }), DATA_SOURCE_RESOLUTION_TIMEOUT_MS, () =>
-      timedOut()
+    // The old list resolved names against every data source type.
+    const dataSources = await withTimeout(
+      getDataSourceInstanceList({ all: true }),
+      DATA_SOURCE_TIMEOUT_MS,
+      () => new Error('Timed out loading data sources for the /alerting/list redirect')
     );
-    return { items, errored: false };
+    return new Map([
+      ...dataSources.map(({ uid }): [string, string] => [uid, uid]),
+      ...dataSources.map(({ name, uid }): [string, string] => [name, uid]),
+    ]);
   } catch (error) {
     getLogger('features.alerting').logWarning('Failed to load data sources for /alerting/list redirect', {
       error: String(error),
     });
-    return { items: [], errored: true };
+    return undefined;
   }
 }
 
-function timedOut(): Error {
-  return new Error('Timed out resolving data sources for the /alerting/list redirect');
-}
-
-// Module-scoped so StrictMode's dev-only unmount/remount cycle — which resets any per-instance
-// state — still sees the previous publish and skips the duplicate. Keyed by the source URL, so a
-// later redirect from a different URL still fires even when it drops the same set of filters.
-const toastedForUrl = new Set<string>();
-
-// Exported only for tests, so each test starts with a clean slate.
-export function __resetPublishedToastKeysForTests(): void {
-  toastedForUrl.clear();
-}
-
-function DroppedFiltersToast({ sourceUrl, droppedKeys }: { sourceUrl: string; droppedKeys: string[] }) {
+function DroppedFiltersToast({ droppedKeys }: { droppedKeys: string[] }) {
   const keys = droppedKeys.join(', ');
+  // StrictMode runs effects twice in development; the ref survives that.
+  const shown = useRef(false);
   useEffect(() => {
-    if (!keys || toastedForUrl.has(sourceUrl)) {
+    if (!keys || shown.current) {
       return;
     }
-    toastedForUrl.add(sourceUrl);
+    shown.current = true;
     appEvents.publish({
       type: AppEvents.alertWarning.name,
       payload: [
@@ -104,40 +80,22 @@ function DroppedFiltersToast({ sourceUrl, droppedKeys }: { sourceUrl: string; dr
         ),
       ],
     });
-  }, [keys, sourceUrl]);
+  }, [keys]);
   return null;
 }
 
-export function RedirectOldRecentlyDeletedPage() {
-  return <Navigate replace to="/alerting/rules/alert/deleted" />;
-}
-
-export interface RedirectResult {
-  url: string;
-  droppedKeys: string[];
-}
-
-export interface RedirectOptions {
-  /** The data source list failed to load, so names go through unchecked instead of being reported as dropped. */
-  preserveUnknownDatasources?: boolean;
-}
-
+/** Without `dataSourceUids`, data source values go through unchecked. */
 export function buildListRedirectUrl(
   locationSearch: string,
-  dataSourceNameToUid: ReadonlyMap<string, string>,
-  options: RedirectOptions = {}
-): RedirectResult {
+  dataSourceUids: ReadonlyMap<string, string> | undefined
+): { url: string; droppedKeys: string[] } {
   const params = new URLSearchParams(locationSearch);
-  // Older links wrote the Prometheus name for firing.
-  if (params.get('alertState') === 'alerting') {
-    params.set('alertState', 'firing');
-  }
   const filter = applyLegacyParams(getSearchFilterFromQuery(params.get('search') ?? ''), params);
 
-  const dataSourceUids = options.preserveUnknownDatasources
-    ? new Map(filter.dataSourceNames.map((ref) => [ref, ref]))
-    : withUidPassthrough(dataSourceNameToUid);
-  const { kind, query, droppedKeys } = toPageSearch(filter, dataSourceUids);
+  const { kind, query, droppedKeys } = convertLegacyFilter(
+    filter,
+    dataSourceUids ?? new Map(filter.dataSourceNames.map((ref) => [ref, ref]))
+  );
 
   const outParams = new URLSearchParams();
   if (query) {
@@ -150,8 +108,6 @@ export function buildListRedirectUrl(
   return { url: qs ? `${TARGET_PATH[kind]}?${qs}` : TARGET_PATH[kind], droppedKeys };
 }
 
-/** Old URLs wrote names, but a hand-edited one may hold a UID. A name that is also another UID stays the name. */
-function withUidPassthrough(nameToUid: ReadonlyMap<string, string>): Map<string, string> {
-  const uids = [...nameToUid.values()].map((uid): [string, string] => [uid, uid]);
-  return new Map([...uids, ...nameToUid]);
+export function RedirectOldRecentlyDeletedPage() {
+  return <Navigate replace to="/alerting/rules/alert/deleted" />;
 }

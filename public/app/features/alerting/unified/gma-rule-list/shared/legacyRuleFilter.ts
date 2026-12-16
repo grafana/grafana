@@ -1,4 +1,4 @@
-import { isEqual } from 'lodash';
+import { isEqual, uniq } from 'lodash';
 
 import { PromAlertingRuleState, PromRuleType, isPromAlertingRuleState } from 'app/types/unified-alerting-dto';
 
@@ -15,10 +15,11 @@ import { type SharedRuleFilter } from '../rule-search/sharedRuleFilter';
 
 import { type RuleKind } from './ruleKind';
 
-/** Reads the old list's standalone URL params into its search filter. The search wins for the same filter. */
+/** Adds the old list's standalone URL params to the filter; the search wins. */
 export function applyLegacyParams(filter: RulesFilter, params: URLSearchParams): RulesFilter {
   const dataSource = params.get('dataSource');
-  const alertState = params.get('alertState') ?? '';
+  // Older links wrote the Prometheus name for firing.
+  const alertState = params.get('alertState') === 'alerting' ? 'firing' : (params.get('alertState') ?? '');
   const ruleType = params.get('ruleType') ?? '';
   const labels = parsePromQLStyleMatcherLooseSafe(params.get('queryString') ?? '').map(
     (matcher) => `${matcher.name}${matcherToOperator(matcher)}${matcher.value}`
@@ -33,88 +34,83 @@ export function applyLegacyParams(filter: RulesFilter, params: URLSearchParams):
   };
 }
 
-interface PageSearch {
+interface ConvertedSearch {
   kind: RuleKind;
   query: string;
-  /** Keys of the old filters the page can't apply. Keys only: values can hold names and UIDs. */
+  /** Keys only: values can hold names and UIDs. */
   droppedKeys: string[];
 }
 
-/**
- * Converts an old rule list filter into the search of the page it belongs to. Each value is checked with the page's
- * own parser, and a refused one is left out, keeping the other values of that filter, because a refused search sends
- * no request.
- */
-export function toPageSearch(filter: RulesFilter, dataSourceUids: ReadonlyMap<string, string>): PageSearch {
+/** Values the page's parser refuses are left out, because a refused search sends no request. */
+export function convertLegacyFilter(filter: RulesFilter, dataSourceUids: ReadonlyMap<string, string>): ConvertedSearch {
   if (filter.ruleType === PromRuleType.Recording) {
-    return { kind: 'recording', ...toPageQuery(recordingRuleSearchSchema, filter, dataSourceUids) };
+    return { kind: 'recording', ...buildSearch(recordingRuleSearchSchema, filter, dataSourceUids) };
   }
-  return { kind: 'alert', ...toPageQuery(alertRuleSearchSchema, filter, dataSourceUids) };
+  return { kind: 'alert', ...buildSearch(alertRuleSearchSchema, filter, dataSourceUids) };
 }
 
-type FilterValues = Partial<Record<string, Array<string | undefined>>>;
-
-function toPageQuery<Filter extends SharedRuleFilter, Key extends string>(
-  schema: RuleSearchSchema<Filter, Key>,
+function buildSearch<Filter extends SharedRuleFilter>(
+  schema: RuleSearchSchema<Filter>,
   legacyFilter: RulesFilter,
   dataSourceUids: ReadonlyMap<string, string>
-): Omit<PageSearch, 'kind'> {
-  const filter = withoutTitleWildcards(legacyFilter);
-  const ruleToken = toRuleToken(schema, filter.ruleName);
-  const values = toFilterValues(ruleToken ? { ...filter, ruleName: undefined } : filter, dataSourceUids);
+): Omit<ConvertedSearch, 'kind'> {
+  const strippedFilter = withoutTitleWildcards(legacyFilter);
+  const ruleToken = toRuleToken(schema, strippedFilter.ruleName);
+  const valuesByNewKey = toValuesByNewKey(
+    ruleToken ? { ...strippedFilter, ruleName: undefined } : strippedFilter,
+    dataSourceUids
+  );
 
-  const dropped = new Set<string>();
-  // A name that matches no data source, such as a deleted one, is dropped.
-  if (filter.dataSourceNames.some((name) => !dataSourceUids.has(name))) {
-    dropped.add('datasource');
-  }
-  // Stripping `*` or `%` from title text silently changes the search — report it as a dropped
-  // rule filter so the user knows the bookmark won't match quite what it used to.
-  if (hasTitleWildcards(legacyFilter)) {
-    dropped.add('rule');
-  }
+  const pageKeys = new Set<string>(schema.filters.map(({ key }) => key));
+  const usedFilters = Object.entries(valuesByNewKey).filter(([, values]) => values.length > 0);
 
-  const accepted: Partial<Record<Key, Array<string | undefined>>> = {};
-  const pageKeys = new Set<string>();
-  for (const { key } of schema.filters) {
-    pageKeys.add(key);
-    const given = values[key]?.filter((value) => value !== undefined) ?? [];
-    accepted[key] = given.filter((value) => isAccepted(schema, key, value));
-    if (accepted[key].length < given.length) {
-      dropped.add(key);
-    }
-  }
-  for (const [key, given] of Object.entries(values)) {
-    if (!pageKeys.has(key) && given?.some((value) => value !== undefined)) {
-      dropped.add(key);
-    }
-  }
+  // `undefined` is a data source name that matched none, such as a deleted one.
+  const keptValues: Record<string, string[]> = Object.fromEntries(
+    usedFilters
+      .filter(([key]) => pageKeys.has(key))
+      .map(([key, values]) => [
+        key,
+        values.filter((value): value is string => value !== undefined && isAccepted(schema, key, value)),
+      ])
+  );
+  const droppedKeys = usedFilters
+    .filter(([key, values]) => (keptValues[key]?.length ?? 0) < values.length)
+    .map(([key]) => key);
+  // Stripping wildcards changes what the title matches.
+  const hadWildcards = [...legacyFilter.freeFormWords, legacyFilter.ruleName ?? ''].some((word) => /[*%]/.test(word));
+  const wildcardKeys = hadWildcards ? ['rule'] : [];
 
-  const query = [ruleToken, setFilters('', schema, accepted)].filter(Boolean).join(' ');
-  return { query, droppedKeys: [...dropped] };
+  const query = [ruleToken, setFilters('', schema, keptValues)].filter(Boolean).join(' ');
+  return { query, droppedKeys: uniq([...wildcardKeys, ...droppedKeys]) };
 }
 
-/** Every old filter, by the new key; keys the target page doesn't have are reported as dropped. */
-function toFilterValues(filter: RulesFilter, dataSourceUids: ReadonlyMap<string, string>): FilterValues {
+function toValuesByNewKey(
+  filter: RulesFilter,
+  dataSourceUids: ReadonlyMap<string, string>
+): Record<string, Array<string | undefined>> {
   return {
-    rule: [...filter.freeFormWords, filter.ruleName],
-    folder: [filter.namespace],
+    rule: [...filter.freeFormWords, filter.ruleName].filter(Boolean),
+    folder: whenSet(filter.namespace),
     datasource: filter.dataSourceNames.map((name) => dataSourceUids.get(name)),
     label: filter.labels,
-    health: [filter.ruleHealth],
-    plugins: [filter.plugins],
+    health: whenSet(filter.ruleHealth),
+    plugins: whenSet(filter.plugins),
     // The new page calls `inactive` normal.
-    state: [filter.ruleState === PromAlertingRuleState.Inactive ? 'normal' : filter.ruleState],
-    dashboard: [filter.dashboardUid],
-    contactPoint: [filter.contactPoint ?? undefined],
-    policy: [filter.policy ?? undefined],
-    group: [filter.groupName],
-    // `source:grafana` is what the GMA pages show anyway, so only `source:datasource` is reported.
-    source: [filter.ruleSource === RuleSource.DataSource ? filter.ruleSource : undefined],
+    state: whenSet(filter.ruleState === PromAlertingRuleState.Inactive ? 'normal' : filter.ruleState),
+    dashboard: whenSet(filter.dashboardUid),
+    contactPoint: whenSet(filter.contactPoint),
+    policy: whenSet(filter.policy),
+    group: whenSet(filter.groupName),
+    // The GMA pages only show `source:grafana`.
+    source: whenSet(filter.ruleSource === RuleSource.DataSource ? filter.ruleSource : undefined),
   };
 }
 
-/** The page refuses `*` and `%` in title text, reading them as wildcards, so they go and the rest of the word stays. */
+function whenSet(value: string | null | undefined): string[] {
+  return value ? [value] : [];
+}
+
+/** The page refuses `*` and `%` in title text as wildcards. */
 function withoutTitleWildcards(filter: RulesFilter): RulesFilter {
   const strip = (text: string) => text.replace(/[*%]/g, '');
   return {
@@ -124,17 +120,7 @@ function withoutTitleWildcards(filter: RulesFilter): RulesFilter {
   };
 }
 
-function hasTitleWildcards(filter: RulesFilter): boolean {
-  const WILDCARDS = /[*%]/;
-  return (
-    Boolean(filter.ruleName && WILDCARDS.test(filter.ruleName)) || filter.freeFormWords.some((w) => WILDCARDS.test(w))
-  );
-}
-
-/**
- * Keeps `rule:` as the user wrote it, since the page writes the rule name as plain words. A name that wouldn't read
- * back as itself stays in the title words.
- */
+/** Keeps `rule:` when it parses back to the same name; otherwise the name joins the title words. */
 function toRuleToken<Filter extends SharedRuleFilter, Key extends string>(
   schema: RuleSearchSchema<Filter, Key>,
   ruleName: string | undefined
@@ -147,12 +133,10 @@ function toRuleToken<Filter extends SharedRuleFilter, Key extends string>(
   return issues.length === 0 && isEqual(filter.text, [ruleName]) ? token : undefined;
 }
 
-function isAccepted<Filter extends SharedRuleFilter, Key extends string>(
-  schema: RuleSearchSchema<Filter, Key>,
-  key: Key,
+function isAccepted<Filter extends SharedRuleFilter>(
+  schema: RuleSearchSchema<Filter>,
+  key: string,
   value: string
 ): boolean {
-  const single: Partial<Record<Key, string[]>> = {};
-  single[key] = [value];
-  return parse(setFilters('', schema, single), schema).issues.length === 0;
+  return parse(setFilters('', schema, { [key]: [value] }), schema).issues.length === 0;
 }
