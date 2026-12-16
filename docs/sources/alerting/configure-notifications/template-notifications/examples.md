@@ -32,7 +32,8 @@ This page provides various examples illustrating how to template common notifica
 
 - [Template notifications](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/template-notifications/)
 - [Select, create, and preview a notification template](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/template-notifications/manage-notification-templates/)
-- [Notification template reference](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/template-notifications/reference/)
+- [Grafana notification template reference](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/template-notifications/reference/)
+- [Legacy notification template reference](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/template-notifications/legacy-reference/)
 
 ## Basic examples
 
@@ -318,7 +319,7 @@ Alert annotations: 2
 
 ## Print URLs for runbook and alert data in Grafana
 
-Note that the following example works only for Grafana-managed alerts. It displays some [alert data](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/template-notifications/reference/#alert) such as `DashboardURL`, `PanelURL`, and `SilenceURL`, which are exclusive to Grafana-managed alerts.
+Use this example with a Grafana integration. It uses [alert fields](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/template-notifications/reference/#alert) such as `DashboardURL`, `PanelURL`, and `SilenceURL`. Legacy integrations don't supply these fields, even for Grafana-managed alerts.
 
 ```go
 {{ define "custom.alert_additional_details" -}}
@@ -416,9 +417,11 @@ You can include a link to a dashboard or panel in your alert notifications. This
 
 Including a dashboard link in the notification helps responders quickly navigate to the relevant context for investigation.
 
+Use these examples with Grafana integrations. They use extended alert fields or `time.Now`, which aren't available in Legacy templates.
+
 Use one of the following methods to include a dashboard link with the correct time range in the alert notification:
 
-1. You can [link the alert rule to a panel](/docs/grafana/<GRAFANA_VERSION>/alerting/alerting-rules/link-alert-rules-to-panels/). This includes the dashboard and panel URLs via `{{.Alert.DashboardURL}}` and `{{.Alert.PanelURL}}`.
+1. You can [link the alert rule to a panel](/docs/grafana/<GRAFANA_VERSION>/alerting/alerting-rules/link-alert-rules-to-panels/). The integration supplies `DashboardURL` and `PanelURL` on each alert.
 
    ```go
    {{ define "custom.link_to_dashboard" -}}
@@ -444,7 +447,7 @@ Use one of the following methods to include a dashboard link with the correct ti
    - `from`: One hour before the alert started.
    - `to`: The current time if the alert is firing, or the alert’s end time if resolved.
 
-1. Alternatively, you can use a custom annotation to set the dashboard URL and build the full URL using the `from` and `to` query parameters derived from `{{.Alert.StartsAt}}` and `{{.Alert.EndsAt}}`.
+1. Alternatively, you can use a custom annotation to set the dashboard URL and build the full URL using the `from` and `to` query parameters derived from `StartsAt` and `EndsAt` on each alert.
 
    ```go
    {{ define "custom.my_dashboard_url_annotation" -}}
@@ -480,7 +483,7 @@ Use one of the following methods to include a dashboard link with the correct ti
 
 ## Custom JSON payload
 
-The [custom payload option](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/manage-contact-points/integrations/webhook-notifier/#custom-payload) in the webhook contact point allows you to customize the payload of webhook notifications using a custom template.
+Use [Custom Payload](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/manage-contact-points/integrations/webhook-notifier/#custom-payload) in the Grafana Webhook integration (`v1`) to replace the default JSON body. The Legacy Webhook integration doesn't support this option.
 
 The following example generates a custom JSON payload by executing other templates with `tmpl.Exec`, and using functions like `coll.Dict` and `data.ToJSON` to process and format JSON data.
 

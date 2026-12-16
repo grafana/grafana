@@ -47,10 +47,19 @@ export function getAlertingRoutes(cfg = config): RouteDescriptor[] {
     },
     {
       path: '/alerting/list',
-      roles: evaluateAccess([AccessControlAction.AlertingRuleRead, AccessControlAction.AlertingRuleExternalRead]),
-      component: importAlertingComponent(
-        () => import(/* webpackChunkName: "AlertRuleListIndex" */ 'app/features/alerting/unified/RuleList')
-      ),
+      // The redirect target needs Grafana-managed read; external read alone would land on a page the user can't open.
+      roles: shouldUseGmaOnlyListView()
+        ? evaluateAccess([AccessControlAction.AlertingRuleRead])
+        : evaluateAccess([AccessControlAction.AlertingRuleRead, AccessControlAction.AlertingRuleExternalRead]),
+      component: shouldUseGmaOnlyListView()
+        ? importAlertingComponent(() =>
+            import(
+              /* webpackChunkName: "GmaRedirectOldListPage" */ 'app/features/alerting/unified/gma-rule-list/redirects'
+            ).then((m) => ({ default: m.RedirectOldListPage }))
+          )
+        : importAlertingComponent(
+            () => import(/* webpackChunkName: "AlertRuleListIndex" */ 'app/features/alerting/unified/RuleList')
+          ),
     },
     proxied({
       path: '/alerting/routes',
@@ -312,12 +321,18 @@ export function getAlertingRoutes(cfg = config): RouteDescriptor[] {
     {
       path: '/alerting/recently-deleted/',
       roles: () => ['Admin'],
-      component: importAlertingComponent(
-        () =>
-          import(
-            /* webpackChunkName: "RecentlyDeleted" */ 'app/features/alerting/unified/components/rules/deleted-rules/DeletedRulesPage'
+      component: shouldUseGmaOnlyListView()
+        ? importAlertingComponent(() =>
+            import(
+              /* webpackChunkName: "GmaRedirectOldRecentlyDeletedPage" */ 'app/features/alerting/unified/gma-rule-list/redirects'
+            ).then((m) => ({ default: m.RedirectOldRecentlyDeletedPage }))
           )
-      ),
+        : importAlertingComponent(
+            () =>
+              import(
+                /* webpackChunkName: "RecentlyDeleted" */ 'app/features/alerting/unified/components/rules/deleted-rules/DeletedRulesPage'
+              )
+          ),
     },
     {
       path: '/alerting/import-datasource-managed-rules',

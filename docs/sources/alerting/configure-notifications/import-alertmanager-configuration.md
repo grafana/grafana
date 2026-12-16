@@ -53,6 +53,8 @@ Mimir-compatible integrations don't offer what a native Grafana integration adds
 
 Grafana imports every field of the configuration: receivers, the routing tree, template files, time intervals, and inhibition rules. Fields keep their names and values, apart from the renames described in [name conflicts](#name-conflicts). Both `time_intervals` and the deprecated `mute_time_intervals` become time intervals.
 
+Grafana imports template files as Legacy template groups. Promoting the configuration doesn't change their kind. To use an imported template with a Grafana integration, refer to [Template kinds](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/template-notifications/#template-kinds).
+
 The `global` section is the one part with no place of its own. Grafana resolves its values into the settings of each integration that relies on them as the configuration is parsed, so the defaults you set globally still apply.
 
 ### Routing
