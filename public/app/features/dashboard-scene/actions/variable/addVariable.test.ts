@@ -123,4 +123,50 @@ describe('addVariable', () => {
     dashboard.state.sidebar.undoAction();
     expect(variableSet.state.variables).toEqual([shared]);
   });
+
+  it('does not bring back a global variable opted out of while the added one hid it', async () => {
+    fetchPredefinedVariablesMock.mockResolvedValue([globalVariable('env')]);
+    const variableSet = new SceneVariableSet({ variables: [] });
+    const dashboard = buildScene(variableSet);
+    await dashboard.setUseCrossDashboardVariables({ global: ['env'], folder: 'none' });
+
+    addVariable({ source: variableSet, addedObject: new CustomVariable({ name: 'env', query: 'c,d' }) });
+    await dashboard.setUseCrossDashboardVariables({ global: 'none', folder: 'none' });
+    dashboard.state.sidebar.undoAction();
+
+    expect(variableNames(variableSet)).toEqual([]);
+  });
+
+  it('shows a global variable opted in to while the added one hid it when the add is undone', async () => {
+    fetchPredefinedVariablesMock.mockResolvedValue([globalVariable('env')]);
+    const variableSet = new SceneVariableSet({ variables: [] });
+    const dashboard = buildScene(variableSet);
+
+    addVariable({ source: variableSet, addedObject: new CustomVariable({ name: 'env', query: 'c,d' }) });
+    await dashboard.setUseCrossDashboardVariables({ global: ['env'], folder: 'none' });
+    expect(variableNames(variableSet)).toEqual([['env', undefined]]);
+
+    dashboard.state.sidebar.undoAction();
+    expect(variableNames(variableSet)).toEqual([['env', 'global']]);
+  });
+
+  it('keeps the selected value of a hidden global variable across a refresh', async () => {
+    fetchPredefinedVariablesMock.mockResolvedValue([globalVariable('env'), globalVariable('region')]);
+    const variableSet = new SceneVariableSet({ variables: [] });
+    const dashboard = buildScene(variableSet);
+    await dashboard.setUseCrossDashboardVariables({ global: ['env'], folder: 'none' });
+    const env = variableSet.state.variables[0];
+    if (!(env instanceof CustomVariable)) {
+      throw new Error('expected env to be a custom variable');
+    }
+    env.changeValueTo('prod');
+
+    addVariable({ source: variableSet, addedObject: new CustomVariable({ name: 'env', query: 'c,d' }) });
+    await dashboard.setUseCrossDashboardVariables({ global: ['env', 'region'], folder: 'none' });
+    dashboard.state.sidebar.undoAction();
+
+    const restored = variableSet.state.variables.find((v) => v.state.name === 'env');
+    expect(getPredefinedOrigin(restored?.state.origin)?.type).toBe('global');
+    expect(restored?.getValue()).toBe('prod');
+  });
 });
