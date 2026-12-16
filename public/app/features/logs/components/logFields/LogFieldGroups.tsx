@@ -1,16 +1,21 @@
 import { css } from '@emotion/css';
+import { useState } from 'react';
 
-import { type GrafanaTheme2 } from '@grafana/data';
-import { Box, Checkbox, Icon, Stack, Text, useStyles2 } from '@grafana/ui';
+import { type DataFrame, type GrafanaTheme2 } from '@grafana/data';
+import { t } from '@grafana/i18n';
+import { Box, Checkbox, Icon, IconButton, Stack, Text, useStyles2 } from '@grafana/ui';
 
 import { LOG_LINE_BODY_FIELD_NAME } from '../fieldSelector/logFields';
 import { ServiceHexagonIcon } from '../otel/ServiceHexagonIcon';
 import { SERVICE_HEXAGON_CATEGORY_ICON } from '../otel/details';
 
+import { LogFieldValues } from './LogFieldValues';
+import { PercentageBar } from './PercentageBar';
 import { type LogFieldGroup } from './groupLogFields';
 
 interface LogFieldGroupsProps {
   activeFields: string[];
+  dataFrames?: DataFrame[];
   groups: LogFieldGroup[];
   levelActive: boolean;
   onToggleField(field: string): void;
@@ -19,12 +24,19 @@ interface LogFieldGroupsProps {
 
 export const LogFieldGroups = ({
   activeFields,
+  dataFrames,
   groups,
   levelActive,
   onToggleField,
   onToggleLevel,
 }: LogFieldGroupsProps) => {
   const styles = useStyles2(getStyles);
+  const [expandedFields, setExpandedFields] = useState<string[]>([]);
+
+  const toggleExpanded = (name: string) =>
+    setExpandedFields((current) =>
+      current.includes(name) ? current.filter((field) => field !== name) : [...current, name]
+    );
 
   return (
     <Stack direction="column" gap={2}>
@@ -37,7 +49,7 @@ export const LogFieldGroups = ({
             <Text weight="medium">{group.label}</Text>
             <Text color="secondary">{group.fields.length}</Text>
           </Stack>
-          <Box paddingLeft={3}>
+          <Box paddingLeft={3} paddingRight={1}>
             <Stack direction="column" gap={0.5}>
               {group.fields.map((field) =>
                 field.type === 'level' ? (
@@ -52,16 +64,39 @@ export const LogFieldGroups = ({
                     </div>
                   </div>
                 ) : (
-                  <div className={styles.row} key={field.name}>
-                    <div className={styles.name}>
-                      <Checkbox
-                        className={styles.checkbox}
-                        label={field.label}
-                        onChange={() => onToggleField(field.name)}
-                        value={isFieldActive(field.name, activeFields)}
-                      />
+                  <div key={field.name}>
+                    <div className={styles.row}>
+                      <div className={styles.name}>
+                        <Checkbox
+                          className={styles.checkbox}
+                          label={field.label}
+                          onChange={() => onToggleField(field.name)}
+                          value={isFieldActive(field.name, activeFields)}
+                        />
+                      </div>
+                      {field.percentOfLines !== undefined && (
+                        <div className={styles.stats}>
+                          <PercentageBar percent={field.percentOfLines} />
+                          {dataFrames && (
+                            <IconButton
+                              aria-expanded={expandedFields.includes(field.name)}
+                              name={expandedFields.includes(field.name) ? 'angle-up' : 'angle-down'}
+                              onClick={() => toggleExpanded(field.name)}
+                              tooltip={
+                                expandedFields.includes(field.name)
+                                  ? t('logs.log-fields.hide-values', 'Hide values')
+                                  : t('logs.log-fields.show-values', 'Show values')
+                              }
+                            />
+                          )}
+                        </div>
+                      )}
                     </div>
-                    {field.percentOfLines !== undefined && <FieldStats percent={field.percentOfLines} />}
+                    {dataFrames && expandedFields.includes(field.name) && (
+                      <Box paddingLeft={3} paddingRight={1} paddingTop={0.5}>
+                        <LogFieldValues dataFrames={dataFrames} name={field.name} />
+                      </Box>
+                    )}
                   </div>
                 )
               )}
@@ -70,22 +105,6 @@ export const LogFieldGroups = ({
         </Stack>
       ))}
     </Stack>
-  );
-};
-
-const FieldStats = ({ percent }: { percent: number }) => {
-  const styles = useStyles2(getStyles);
-
-  return (
-    <div className={styles.stats}>
-      <div className={styles.bar}>
-        <div className={styles.barFill} style={{ width: `${Math.min(100, Math.max(0, percent))}%` }} />
-      </div>
-      <Text color="secondary" tabular variant="bodySmall">
-        {percent}%
-      </Text>
-      <Icon className={styles.expand} name="angle-down" />
-    </div>
   );
 };
 
@@ -112,20 +131,6 @@ function getStyles(theme: GrafanaTheme2) {
       display: 'flex',
       flexShrink: 0,
       gap: theme.spacing(0.5),
-    }),
-    bar: css({
-      background: theme.colors.border.weak,
-      borderRadius: theme.shape.radius.pill,
-      height: theme.spacing(0.5),
-      overflow: 'hidden',
-      width: theme.spacing(3),
-    }),
-    barFill: css({
-      background: theme.colors.text.secondary,
-      height: '100%',
-    }),
-    expand: css({
-      color: theme.colors.text.secondary,
     }),
     // Selects the label text inside the Checkbox, so this is a bit fragile
     checkbox: css({

@@ -142,6 +142,7 @@ export const LogListFieldSelector = ({ containerElement, dataFrames, logs }: Log
           activeFields={displayedFields}
           clear={clearFields}
           collapse={collapse}
+          dataFrames={dataFrames}
           fields={fields}
           logLevelActive={showLevel}
           reorder={setDisplayedFields}

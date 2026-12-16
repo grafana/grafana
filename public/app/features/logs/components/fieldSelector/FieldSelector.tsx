@@ -1,7 +1,7 @@
 import { css } from '@emotion/css';
 import { startTransition, useCallback, useMemo, useState } from 'react';
 
-import { fuzzySearch, type GrafanaTheme2 } from '@grafana/data';
+import { type DataFrame, fuzzySearch, type GrafanaTheme2 } from '@grafana/data';
 import { useStyles2 } from '@grafana/ui';
 import { defaultOptions } from 'app/plugins/panel/logstable/panelcfg.gen';
 
@@ -31,6 +31,7 @@ export interface FieldSelectorProps {
   activeFields: string[];
   clear(): void;
   collapse(): void;
+  dataFrames?: DataFrame[];
   fields: FieldWithStats[];
   logLevelActive?: boolean;
   reorder(fields: string[]): void;
@@ -43,6 +44,7 @@ export const FieldSelector = ({
   activeFields,
   clear,
   collapse,
+  dataFrames,
   fields,
   logLevelActive,
   reorder,
@@ -91,6 +93,7 @@ export const FieldSelector = ({
       <LogFields
         activeFields={activeFields}
         collapse={collapse}
+        dataFrames={dataFrames}
         fields={fields}
         logLevelActive={logLevelActive}
         onReorderFields={reorder}

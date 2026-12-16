@@ -112,6 +112,7 @@ export const LogsTableFieldSelector = ({
       activeFields={displayedColumns}
       clear={clear}
       collapse={collapse}
+      dataFrames={dataFrames}
       fields={fields}
       reorder={reorder}
       suggestedFields={suggestedFields}

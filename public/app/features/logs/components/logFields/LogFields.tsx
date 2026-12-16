@@ -1,6 +1,7 @@
 import { css } from '@emotion/css';
 import { useMemo, useState } from 'react';
 
+import { type DataFrame } from '@grafana/data';
 import { t } from '@grafana/i18n';
 import { Stack, Text, useStyles2 } from '@grafana/ui';
 
@@ -14,6 +15,7 @@ import { groupLogFields } from './groupLogFields';
 interface LogFieldsProps {
   activeFields: string[];
   collapse(): void;
+  dataFrames?: DataFrame[];
   fields: FieldWithStats[];
   logLevelActive?: boolean;
   onReorderFields(fields: string[]): void;
@@ -26,6 +28,7 @@ interface LogFieldsProps {
 export const LogFields = ({
   activeFields,
   collapse,
+  dataFrames,
   fields,
   logLevelActive,
   onReorderFields,
@@ -84,6 +87,7 @@ export const LogFields = ({
           )}
           <LogFieldGroups
             activeFields={activeFields}
+            dataFrames={dataFrames}
             groups={groups}
             levelActive={Boolean(logLevelActive)}
             onToggleField={onToggleField}
