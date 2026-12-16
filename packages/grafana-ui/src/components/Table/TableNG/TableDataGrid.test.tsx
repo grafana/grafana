@@ -13,10 +13,6 @@ jest.mock('../../CodeMirror/CodeEditorLazy', () => ({
   CodeMirrorEditor: ({ value }: { value: string }) => <div data-testid="code-mirror-editor">{value}</div>,
 }));
 
-jest.mock('../../Monaco/CodeEditor', () => ({
-  CodeEditor: ({ value }: { value: string }) => <div data-testid="monaco-code-editor">{value}</div>,
-}));
-
 // jsdom does not compute pseudo-element styles; read the matching Emotion rules in cascade order.
 function shadowStyle(element: HTMLElement | null, edge: 'before' | 'after', property: string) {
   let value = '';
@@ -129,25 +125,18 @@ describe('TableDataGrid', () => {
   });
 
   describe('table.refresh', () => {
-    it.each([
-      { tableRefreshEnabled: true, editor: 'code-mirror-editor', other: 'monaco-code-editor' },
-      { tableRefreshEnabled: false, editor: 'monaco-code-editor', other: 'code-mirror-editor' },
-    ])(
-      'inspects code cells in $editor with table.refresh=$tableRefreshEnabled',
-      ({ tableRefreshEnabled, editor, other }) => {
-        render(
-          <TableDataGrid
-            {...makeProps({
-              tableRefreshEnabled,
-              inspectCell: { value: '{"a":1}', mode: TableCellInspectorMode.code },
-            })}
-          />
-        );
+    it.each([true, false])('inspects code cells in CodeMirror with table.refresh=%s', (tableRefreshEnabled) => {
+      render(
+        <TableDataGrid
+          {...makeProps({
+            tableRefreshEnabled,
+            inspectCell: { value: '{"a":1}', mode: TableCellInspectorMode.code },
+          })}
+        />
+      );
 
-        expect(screen.getByTestId(editor)).toHaveTextContent('{ "a": 1 }');
-        expect(screen.queryByTestId(other)).not.toBeInTheDocument();
-      }
-    );
+      expect(screen.getByTestId('code-mirror-editor')).toHaveTextContent('{ "a": 1 }');
+    });
 
     it('clips the grid inside the rounded frame', () => {
       const radius = createTheme().shape.radius.default;
