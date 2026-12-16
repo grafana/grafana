@@ -258,6 +258,8 @@ export const FlagKeys = {
   GrafanaMegaMenuPeekAndDock: "grafana.megaMenuPeekAndDock",
   /** Lets users resize the mega menu by dragging a handle on its edge */
   GrafanaMegaMenuResizable: "grafana.megaMenuResizable",
+  /** Moves the Administration, Help and Profile menus, and the organization switcher, into a footer in the mega menu, and removes them from the top bar */
+  GrafanaMoveTopNavToMegaMenu: "grafana.moveTopNavToMegaMenu",
   /** Enables multi-tenant fallback behavior */
   GrafanaMtFallback: "grafana.mtFallback",
   /** Hides homepage sections whose only backend is a legacy /api endpoint (firing alerts, IRM incidents and on-call, plugin offers) and skips the legacy datasource health probe, for multi-tenant stacks that do not serve /api */
@@ -1790,6 +1792,17 @@ export const useFlagGrafanaMegaMenuPeekAndDock = (options?: ReactFlagEvaluationO
  */
 export const useFlagGrafanaMegaMenuResizable = (options?: ReactFlagEvaluationOptions): boolean => {
   return useFlag("grafana.megaMenuResizable", false, options).value;
+};
+
+/**
+ * Moves the Administration, Help and Profile menus, and the organization switcher, into a footer in the mega menu, and removes them from the top bar
+ *
+ * **Details:**
+ * - flag key: `grafana.moveTopNavToMegaMenu`
+ * - default value: `false`
+ */
+export const useFlagGrafanaMoveTopNavToMegaMenu = (options?: ReactFlagEvaluationOptions): boolean => {
+  return useFlag("grafana.moveTopNavToMegaMenu", false, options).value;
 };
 
 /**

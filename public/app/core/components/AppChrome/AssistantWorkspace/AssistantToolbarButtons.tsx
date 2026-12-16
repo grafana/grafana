@@ -72,7 +72,7 @@ function AssistantIconGradientDefs() {
  * `NavRightButton`/`InviteUserButton`: it decides for itself whether it should render (workspace flag on, not a small
  * screen, and the assistant available).
  */
-export function AssistantToolbarButtons() {
+export function AssistantToolbarButtons({ trailingSeparator = true }: { trailingSeparator?: boolean }) {
   const styles = useStyles2(getStyles);
   const workspaceEnabled = useFlagAssistantFullscreenWorkspace();
   const pageCanvasEnabled = useFlagGrafanaAssistantPageCanvas();
@@ -113,7 +113,7 @@ export function AssistantToolbarButtons() {
         >
           {t('navigation.assistant-workspace.exit', 'Exit Workspace')}
         </ToolbarButton>
-        <NavToolbarSeparator className={styles.separator} />
+        {trailingSeparator && <NavToolbarSeparator className={styles.separator} />}
       </>
     );
   }
@@ -157,7 +157,7 @@ export function AssistantToolbarButtons() {
           </ToolbarButton>
         </>
       )}
-      <NavToolbarSeparator className={styles.separator} />
+      {trailingSeparator && <NavToolbarSeparator className={styles.separator} />}
     </>
   );
 }

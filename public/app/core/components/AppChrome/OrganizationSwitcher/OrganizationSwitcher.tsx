@@ -1,44 +1,17 @@
-import { useEffect } from 'react';
-
 import type { SelectableValue } from '@grafana/data';
-import { config } from '@grafana/runtime';
 import { Box } from '@grafana/ui';
-import { getBackendSrv } from 'app/core/services/backend_srv';
-import { contextSrv } from 'app/core/services/context_srv';
-import { getUserOrganizations, setUserOrganization } from 'app/features/org/state/actions';
-import { useDispatch, useSelector } from 'app/types/store';
 import { type UserOrg } from 'app/types/user';
 
 import { OrganizationSelect } from './OrganizationSelect';
+import { useOrganizations } from './useOrganizations';
 
 export function OrganizationSwitcher({ children, undocked }: { children?: React.ReactNode; undocked?: boolean }) {
-  const dispatch = useDispatch();
-  const orgs = useSelector((state) => state.organization.userOrgs);
+  const { orgs, switchOrganization } = useOrganizations();
   const onSelectChange = async (option: SelectableValue<UserOrg>) => {
-    if (!option.value) {
-      return;
+    if (option.value) {
+      await switchOrganization(option.value);
     }
-    try {
-      // Await so /api/user/using/:orgId completes before navigation
-      await dispatch(setUserOrganization(option.value.orgId));
-    } catch {
-      // backendSrv shows the error toast; abort so we don't reload into the wrong org
-      return;
-    }
-    // Plain reload to root: the POST above persisted the switch server-side, so re-bootstrap lands in
-    // the new org without the ?orgId redirect path, which breaks under gateway/JWT auth
-    // Firefox reports fetches aborted by navigation as errors; cancel them first so nothing renders a failure.
-    getBackendSrv().cancelAllInFlightRequests();
-    window.location.assign(`${config.appSubUrl}/`);
   };
-  useEffect(() => {
-    if (
-      contextSrv.isSignedIn &&
-      !(contextSrv.user.authenticatedBy === 'apikey' || contextSrv.user.authenticatedBy === 'render')
-    ) {
-      dispatch(getUserOrganizations());
-    }
-  }, [dispatch]);
 
   if (orgs?.length <= 1) {
     return children;

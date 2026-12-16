@@ -180,6 +180,7 @@ export const availableIconsIndex = {
   'gf-variable': true,
   globe: true,
   grafana: true,
+  'graduation-cap': true,
   grid: true,
   'graph-bar': true,
   'hand-pointer': true,
