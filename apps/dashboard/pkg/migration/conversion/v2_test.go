@@ -83,7 +83,6 @@ func TestHideControlsInKioskRoundTrip(t *testing.T) {
 			}
 		})
 	}
-
 }
 
 func TestV1ToV2SeparatesQueryMetadataFromPluginOptions(t *testing.T) {

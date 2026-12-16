@@ -463,7 +463,7 @@ describe('GeneralSettingsEditView', () => {
 
     it('A change to hide controls in kiosk updates the dashboard controls state', async () => {
       const { user } = render(<settings.Component model={settings} />);
-      const toggle = await screen.findByRole('switch', { name: /Hide dashboard controls/ });
+      const toggle = await screen.findByRole('switch', { name: /Hide controls in kiosk mode/ });
 
       expect(toggle).not.toBeChecked();
       await user.click(toggle);

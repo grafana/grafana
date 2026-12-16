@@ -226,7 +226,7 @@ This can be useful if you want to display as much information as possible on the
 - **Turn on kiosk mode**: Click your user icon and select **Enable kiosk mode**.
 - **Turn off kiosk mode**: Press `Esc`.
 
-To also hide the time picker, variables, links, and other dashboard controls in kiosk mode, turn on **Hide dashboard controls** in the dashboard settings.
+To also hide the time picker, variables, links, and other dashboard controls in kiosk mode, turn on **Hide controls in kiosk mode** in the dashboard settings.
 
 ## Set dashboard time range
 

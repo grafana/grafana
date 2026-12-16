@@ -221,7 +221,7 @@ export function GeneralSettingsEditViewRenderer({ model }: SceneComponentProps<G
 
             <Field
               noMargin
-              label={t('dashboard-settings.general.hide-controls-in-kiosk-label', 'Hide dashboard controls')}
+              label={t('dashboard-settings.general.hide-controls-in-kiosk-label', 'Hide controls in kiosk mode')}
               description={t(
                 'dashboard-settings.general.hide-controls-in-kiosk-description',
                 'Hide the time picker, variables, links, and other dashboard controls when in kiosk mode.'
