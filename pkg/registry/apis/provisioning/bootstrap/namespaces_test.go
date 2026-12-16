@@ -25,7 +25,7 @@ import (
 func TestRegistrarRegistersEveryOrg(t *testing.T) {
 	client := newClientset()
 
-	require.NoError(t, registrar("org-2", "org-3").Reconcile(context.Background(), clientRepos(client)))
+	require.NoError(t, registrar("org-2", "org-3").Reconcile(t.Context(), clientRepos(client)))
 
 	for _, ns := range []string{"default", "org-2", "org-3"} {
 		assert.Equal(t, config.Path, pathIn(t, client, ns))
@@ -38,7 +38,7 @@ func TestRegistrarRegistersTheDefaultOrgWithoutARecord(t *testing.T) {
 	reg.Orgs = func(context.Context) ([]string, error) { return nil, nil }
 
 	// auto_assign_org_id can name an org with no record, and bootstrap_path provisions it.
-	require.NoError(t, reg.Reconcile(context.Background(), clientRepos(client)))
+	require.NoError(t, reg.Reconcile(t.Context(), clientRepos(client)))
 
 	assert.Equal(t, config.Path, pathIn(t, client, "default"))
 }
@@ -48,7 +48,7 @@ func TestRegistrarRemovesEveryRepositoryWhenThePathIsCleared(t *testing.T) {
 	reg := registrar("org-2")
 	reg.Path = ""
 
-	require.NoError(t, reg.Reconcile(context.Background(), clientRepos(client)))
+	require.NoError(t, reg.Reconcile(t.Context(), clientRepos(client)))
 
 	assertAbsent(t, client, "default")
 	assertAbsent(t, client, "org-2")
@@ -63,7 +63,7 @@ func TestRegistrarKeepsReconcilingAfterOneOrgFails(t *testing.T) {
 		return client.ProvisioningV0alpha1().Repositories(namespace)
 	}
 
-	err := registrar("org-2").Reconcile(context.Background(), repos)
+	err := registrar("org-2").Reconcile(t.Context(), repos)
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "namespace default")
@@ -74,7 +74,7 @@ func TestRegistrarFailsWhenTheOrgsCannotBeListed(t *testing.T) {
 	reg := registrar()
 	reg.Orgs = func(context.Context) ([]string, error) { return nil, errors.New("boom") }
 
-	assert.Error(t, reg.Reconcile(context.Background(), clientRepos(newClientset())))
+	assert.Error(t, reg.Reconcile(t.Context(), clientRepos(newClientset())))
 }
 
 func TestRegistrarRunRegistersAnOrgCreatedAfterStartup(t *testing.T) {
@@ -89,7 +89,7 @@ func TestRegistrarRunRegistersAnOrgCreatedAfterStartup(t *testing.T) {
 		return append([]string(nil), namespaces...), nil
 	}
 
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	go reg.Run(ctx, clientRepos(client), time.Millisecond)
 
@@ -110,13 +110,13 @@ func TestOrgNamespaceListerDeduplicates(t *testing.T) {
 	// The cloud mapper maps every org onto the stack's single namespace, which holds one
 	// bootstrap repository however many orgs point at it.
 	lister := OrgNamespaceLister(request.GetNamespaceMapper(&setting.Cfg{StackID: "7"}), orgSvc)
-	got, err := lister(context.Background())
+	got, err := lister(t.Context())
 	require.NoError(t, err)
 	assert.Len(t, got, 1)
 
 	// On-prem the first org is the default namespace.
 	lister = OrgNamespaceLister(request.GetNamespaceMapper(&setting.Cfg{}), orgSvc)
-	got, err = lister(context.Background())
+	got, err = lister(t.Context())
 	require.NoError(t, err)
 	assert.Equal(t, []string{"default", "org-2", "org-3"}, got)
 }
@@ -148,7 +148,7 @@ func ownedRepository(t *testing.T, namespace string) *provisioning.Repository {
 
 func pathIn(t *testing.T, client *fakeclientset.Clientset, namespace string) string {
 	t.Helper()
-	repo, err := client.ProvisioningV0alpha1().Repositories(namespace).Get(context.Background(), Name, metav1.GetOptions{})
+	repo, err := client.ProvisioningV0alpha1().Repositories(namespace).Get(t.Context(), Name, metav1.GetOptions{})
 	require.NoError(t, err)
 	require.NotNil(t, repo.Spec.Local)
 	return repo.Spec.Local.Path
@@ -156,7 +156,7 @@ func pathIn(t *testing.T, client *fakeclientset.Clientset, namespace string) str
 
 func assertAbsent(t *testing.T, client *fakeclientset.Clientset, namespace string) {
 	t.Helper()
-	_, err := client.ProvisioningV0alpha1().Repositories(namespace).Get(context.Background(), Name, metav1.GetOptions{})
+	_, err := client.ProvisioningV0alpha1().Repositories(namespace).Get(t.Context(), Name, metav1.GetOptions{})
 	assert.True(t, apierrors.IsNotFound(err), "expected no bootstrap repository in %s, got %v", namespace, err)
 }
 
@@ -187,7 +187,7 @@ func TestRegistrarRetiresARepositoryWhoseOrgIsGone(t *testing.T) {
 		return listRepositories(t, client, "default", "org-9"), nil
 	}
 
-	require.NoError(t, reg.Reconcile(context.Background(), clientRepos(client)))
+	require.NoError(t, reg.Reconcile(t.Context(), clientRepos(client)))
 
 	assertAbsent(t, client, "org-9")
 	assert.Equal(t, config.Path, pathIn(t, client, "default"), "the live org keeps its own")
@@ -203,9 +203,9 @@ func TestRegistrarLeavesARepositoryItDoesNotOwn(t *testing.T) {
 		return []provisioning.Repository{*foreign}, nil
 	}
 
-	require.NoError(t, reg.Reconcile(context.Background(), clientRepos(client)))
+	require.NoError(t, reg.Reconcile(t.Context(), clientRepos(client)))
 
-	_, err := client.ProvisioningV0alpha1().Repositories("org-9").Get(context.Background(), Name, metav1.GetOptions{})
+	_, err := client.ProvisioningV0alpha1().Repositories("org-9").Get(t.Context(), Name, metav1.GetOptions{})
 	assert.NoError(t, err, "a repository with no file-provisioning manager is not ours to delete")
 }
 
@@ -214,7 +214,7 @@ func TestRegistrarLeavesARepositoryItDoesNotOwn(t *testing.T) {
 func TestRegistrarMarksOnlyTheDefaultOrg(t *testing.T) {
 	client := newClientset()
 
-	require.NoError(t, registrar("org-2").Reconcile(context.Background(), clientRepos(client)))
+	require.NoError(t, registrar("org-2").Reconcile(t.Context(), clientRepos(client)))
 
 	assert.Equal(t, "true", annotationIn(t, client, "default"))
 	assert.Empty(t, annotationIn(t, client, "org-2"))
@@ -231,7 +231,7 @@ func TestRegistrarRunStopsOnceTheDisabledCleanupSucceeds(t *testing.T) {
 		return []string{"default"}, nil
 	}
 
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	done := make(chan struct{})
 	go func() {
@@ -258,7 +258,7 @@ func TestRegistrarRunKeepsRetryingAFailedCleanup(t *testing.T) {
 		return []string{"default"}, nil
 	}
 
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	done := make(chan struct{})
 	go func() {
@@ -276,7 +276,7 @@ func TestRegistrarRunKeepsRetryingAFailedCleanup(t *testing.T) {
 
 func annotationIn(t *testing.T, client *fakeclientset.Clientset, namespace string) string {
 	t.Helper()
-	repo, err := client.ProvisioningV0alpha1().Repositories(namespace).Get(context.Background(), Name, metav1.GetOptions{})
+	repo, err := client.ProvisioningV0alpha1().Repositories(namespace).Get(t.Context(), Name, metav1.GetOptions{})
 	require.NoError(t, err)
 	return repo.Annotations[resources.AnnoKeyBootstrapDefaultOrg]
 }
@@ -285,7 +285,7 @@ func listRepositories(t *testing.T, client *fakeclientset.Clientset, namespaces 
 	t.Helper()
 	var out []provisioning.Repository
 	for _, ns := range namespaces {
-		repo, err := client.ProvisioningV0alpha1().Repositories(ns).Get(context.Background(), Name, metav1.GetOptions{})
+		repo, err := client.ProvisioningV0alpha1().Repositories(ns).Get(t.Context(), Name, metav1.GetOptions{})
 		if err != nil {
 			continue
 		}

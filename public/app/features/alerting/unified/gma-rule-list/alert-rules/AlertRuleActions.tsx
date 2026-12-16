@@ -24,8 +24,9 @@ import { isK8sEntityProvisioned } from 'app/features/alerting/unified/utils/k8s/
 import { type GrafanaRuleIdentifier } from 'app/types/unified-alerting';
 
 import { grafanaRulesNav } from '../../utils/navigation';
+import { RulePluginLinkMenuItems } from '../rule-row/RulePluginLinkMenuItems';
 
-import { useRuleAbilities } from './useRuleAbilities';
+import { useAlertRuleAbilities } from './useAlertRuleAbilities';
 
 interface AlertRuleActionsProps {
   rule: AlertRule;
@@ -34,7 +35,7 @@ interface AlertRuleActionsProps {
 export function AlertRuleActions({ rule }: AlertRuleActionsProps) {
   const uid = rule.metadata.name ?? '';
   const title = rule.spec.title ?? '';
-  const abilities = useRuleAbilities(rule);
+  const abilities = useAlertRuleAbilities(rule);
 
   const [showSilenceDrawer, setShowSilenceDrawer] = useState(false);
   const [showEnrichmentDrawer, setShowEnrichmentDrawer] = useState(false);
@@ -151,6 +152,7 @@ export function AlertRuleActions({ rule }: AlertRuleActionsProps) {
           />
         </>
       )}
+      <RulePluginLinkMenuItems rule={rule} />
     </Menu>
   );
 

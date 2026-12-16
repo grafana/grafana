@@ -81,18 +81,18 @@ func TestPluginBreakerLeavesStorageReadsAvailable(t *testing.T) {
 	})}}
 	for i := 0; i < 7; i++ {
 		response := httptest.NewRecorder()
-		serveThroughBreaker(cb, "plugin", handler, response, httptest.NewRequest(http.MethodPost, "/plugin", nil))
+		ServeThroughBreaker(cb, "plugin", handler, response, httptest.NewRequest(http.MethodPost, "/plugin", nil))
 		require.Equal(t, http.StatusServiceUnavailable, response.Code)
 	}
 	require.Equal(t, gobreaker.StateOpen, cb.State())
 	require.Equal(t, 6, raw.calls)
 	response := httptest.NewRecorder()
-	serveThroughBreaker(cb, "plugin", handler, response, httptest.NewRequest(http.MethodGet, "/saved", nil))
+	ServeThroughBreaker(cb, "plugin", handler, response, httptest.NewRequest(http.MethodGet, "/saved", nil))
 	require.Equal(t, http.StatusOK, response.Code)
 	require.Equal(t, 1, storageReads)
 	require.Equal(t, gobreaker.StateOpen, cb.State())
 	response = httptest.NewRecorder()
-	serveThroughBreaker(cb, "plugin", handler, response, httptest.NewRequest(http.MethodGet, "/plugin", nil))
+	ServeThroughBreaker(cb, "plugin", handler, response, httptest.NewRequest(http.MethodGet, "/plugin", nil))
 	require.Equal(t, http.StatusServiceUnavailable, response.Code)
 	require.Equal(t, 6, raw.calls)
 }
@@ -594,7 +594,7 @@ func TestPluginStreamCancellationReleasesHalfOpenAttempt(t *testing.T) {
 }
 
 // withClientBreaker gives ctx a backend call gated by cb, as
-// serveThroughBreaker does for a handler that breaks on client calls.
-func withClientBreaker(ctx context.Context, cb *groupBreaker) context.Context {
+// ServeThroughBreaker does for a handler that breaks on client calls.
+func withClientBreaker(ctx context.Context, cb *GroupBreaker) context.Context {
 	return context.WithValue(ctx, backendCallKey{}, &backendCall{breaker: cb})
 }

@@ -159,6 +159,9 @@ type ParsedResource struct {
 
 	// Parsed contents
 	Obj *unstructured.Unstructured
+	// invalidAnnotations counts the annotations dropped from the source file because
+	// their values are not strings, so previews and syncs can report them.
+	invalidAnnotations int
 	// Metadata accessor for the file object
 	Meta utils.GrafanaMetaAccessor
 
@@ -277,6 +280,9 @@ func (r *parser) Parse(ctx context.Context, info *repository.FileInfo) (parsed *
 	parsed.keepNamespace = r.fileProvisioned && !r.defaultOrg
 	obj.SetNamespace(r.repo.Namespace)
 
+	annotations, dropped := annotationsForGrafana(info.Path, obj.Object)
+	obj.SetAnnotations(annotations)
+	parsed.invalidAnnotations = dropped
 	parsed.Meta.SetManagerProperties(utils.ManagerProperties{
 		Kind:     utils.ManagerKindRepo,
 		Identity: r.repo.Name,
@@ -677,6 +683,7 @@ func (f *ParsedResource) forceCreate(ctx context.Context) (done bool, err error)
 	return false, nil
 }
 
+// ToSaveBytes writes the resource name and its user annotations.
 func (f *ParsedResource) ToSaveBytes() ([]byte, error) {
 	obj := f.Obj.DeepCopy().Object
 	delete(obj, "status")
@@ -687,6 +694,9 @@ func (f *ParsedResource) ToSaveBytes() ([]byte, error) {
 		metadata := map[string]any{"name": name}
 		if f.keepNamespace {
 			metadata["namespace"] = f.Repo.Namespace
+		}
+		if annotations := annotationsForFile(f.Info.Path, obj); len(annotations) > 0 {
+			metadata["annotations"] = annotations
 		}
 		obj["metadata"] = metadata
 	}

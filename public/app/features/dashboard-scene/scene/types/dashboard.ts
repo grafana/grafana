@@ -5,14 +5,17 @@ import { type ScopeMeta } from 'app/features/dashboard/state/DashboardModel';
 import { type DashboardMeta } from 'app/types/dashboard';
 
 import { type PanelEditor } from '../../panel-edit/PanelEditor';
+import { type SceneQuestion } from '../../questions/types';
 import { type DashboardEditView } from '../../settings/utils';
 import { type DashboardSidebarLike } from '../../sidebar/types';
 import { type DashboardControls } from '../DashboardControls';
 import { type DashboardLayoutOrchestrator } from '../DashboardLayoutOrchestrator';
+import { type DashboardScene } from '../DashboardScene';
 import {
   dashboardModesEnabled,
   dashboardPlanEditingEnabled,
   getDashboardMode,
+  isComposerEditing,
   type DashboardMode,
 } from '../dashboardModes';
 import { type EditablePlan } from '../dashboardPlan';
@@ -65,6 +68,8 @@ export interface DashboardSceneState extends SceneObjectState, DashboardViewStat
   editable?: boolean;
   /** Allows disabling grid lazy loading */
   preload?: boolean;
+  /** Questions viewers can run on the dashboard, offered by plugins in the dashboard controls */
+  questions?: SceneQuestion[];
   /** A uid when saved */
   uid?: string;
   /** @experimental */
@@ -113,9 +118,14 @@ export function isArrangingPlan(state: Pick<DashboardSceneState, 'planning'>): b
   return state.planning?.phase === 'preview' && dashboardPlanEditingEnabled();
 }
 
-/** Whether rows, tabs and panels can be dragged, and panels resized. */
-export function canArrangeLayout(state: Pick<DashboardSceneState, 'mode' | 'isEditing' | 'planning'>): boolean {
-  return isFullDashboardEditing(state) || isArrangingPlan(state);
+/**
+ * Whether rows, tabs and panels can be dragged, and panels resized. Over Composer's Editing they can: Composer's
+ * overlay holds presses while a pick is pending, so by hand it is for when none is (the Pointer tool).
+ */
+export function canArrangeLayout(
+  state: Pick<DashboardSceneState, 'mode' | 'isEditing' | 'planning' | 'composerEditing'>
+): boolean {
+  return isFullDashboardEditing(state) || isArrangingPlan(state) || isComposerEditing(state);
 }
 
 export function isDashboardReviewing(state: Pick<DashboardSceneState, 'mode' | 'isEditing'>): boolean {
@@ -169,10 +179,35 @@ export interface DashboardSceneLike extends SceneObject<DashboardSceneState>, La
   getInitialSaveModel(): Dashboard | DashboardV2Spec | undefined;
 
   isLibraryPanel(vizPanel: VizPanel): boolean;
+
+  isV2(): boolean;
 }
 
 export function isDashboardSceneLike(obj: unknown): obj is DashboardSceneLike {
   return typeof obj === 'object' && obj !== null && 'isDashboardScene' in obj && obj.isDashboardScene === true;
+}
+
+/**
+ * Narrows to DashboardScene without importing it at runtime, for code that DashboardScene imports, such as the panel
+ * renderers. Only DashboardScene sets the isDashboardScene marker.
+ */
+export function isDashboardScene(obj: unknown): obj is DashboardScene {
+  return isDashboardSceneLike(obj);
+}
+
+/**
+ * Whether the dashboard on screen uses the v2 schema. Panel option expressions only resolve there,
+ * because only v2 dashboards show and edit them.
+ *
+ * This reads the global scene context, so it assumes one scene holds the screen. A notebook or
+ * dashboard a plugin embeds takes that context while it's mounted, and every panel then follows the
+ * embedded scene, not its own dashboard. Deciding per panel needs `applyFieldOverrides` to know which
+ * panel it runs for.
+ */
+export function isActiveDashboardV2(): boolean {
+  const scene: SceneObject | undefined = window.__grafanaSceneContext;
+  const root = scene?.getRoot();
+  return isDashboardSceneLike(root) && root.isV2();
 }
 
 export function getDashboardSceneLike(sceneObject: SceneObject): DashboardSceneLike {

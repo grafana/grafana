@@ -367,9 +367,12 @@ func convertFieldConfig_V2alpha1_to_V2beta1(in *dashv2alpha1.DashboardFieldConfi
 	// Convert color
 	if in.Color != nil {
 		out.Color = &dashv2beta1.DashboardFieldColor{
-			Mode:       dashv2beta1.DashboardFieldColorModeId(in.Color.Mode),
-			FixedColor: in.Color.FixedColor,
-			SeriesBy:   (*dashv2beta1.DashboardFieldColorSeriesByMode)(in.Color.SeriesBy),
+			Mode:            dashv2beta1.DashboardFieldColorModeId(in.Color.Mode),
+			FixedColor:      in.Color.FixedColor,
+			GradientColorTo: in.Color.GradientColorTo,
+			SeriesBy:        (*dashv2beta1.DashboardFieldColorSeriesByMode)(in.Color.SeriesBy),
+			Reverse:         in.Color.Reverse,
+			Assignment:      (*dashv2beta1.DashboardFieldColorAssignment)(in.Color.Assignment),
 		}
 	}
 
@@ -744,11 +747,19 @@ func convertVariable_V2alpha1_to_V2beta1(in *dashv2alpha1.DashboardVariableKind,
 	}
 
 	if in.GroupByVariableKind != nil {
+		group := ""
+		var uid *string
+		if in.GroupByVariableKind.Spec.Datasource != nil {
+			if in.GroupByVariableKind.Spec.Datasource.Type != nil {
+				group = *in.GroupByVariableKind.Spec.Datasource.Type
+			}
+			uid = in.GroupByVariableKind.Spec.Datasource.Uid
+		}
 		out.GroupByVariableKind = &dashv2beta1.DashboardGroupByVariableKind{
 			Kind:  in.GroupByVariableKind.Kind,
-			Group: *in.GroupByVariableKind.Spec.Datasource.Type,
+			Group: group,
 			Datasource: &dashv2beta1.DashboardV2beta1GroupByVariableKindDatasource{
-				Name: in.GroupByVariableKind.Spec.Datasource.Uid,
+				Name: uid,
 			},
 			Spec: dashv2beta1.DashboardGroupByVariableSpec{
 				Name:         in.GroupByVariableKind.Spec.Name,

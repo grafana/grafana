@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/grafana/authlib/types"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 
 	v0alpha1 "github.com/grafana/grafana/apps/iam/pkg/apis/iam/v0alpha1"
 	"github.com/grafana/grafana/pkg/storage/legacysql"
@@ -26,7 +27,7 @@ func TestToV0ResourcePermissions(t *testing.T) {
 	ns := types.NamespaceInfo{Value: "default"}
 
 	t.Run("empty permissions", func(t *testing.T) {
-		result, err := backend.toV0ResourcePermissions(context.Background(), ns, []rbacAssignment{})
+		result, err := backend.toV0ResourcePermissions(t.Context(), ns, []rbacAssignment{})
 		require.NoError(t, err)
 		require.Nil(t, result)
 	})
@@ -80,7 +81,7 @@ func TestToV0ResourcePermissions(t *testing.T) {
 			},
 		}
 
-		result, err := backend.toV0ResourcePermissions(context.Background(), ns, permissions)
+		result, err := backend.toV0ResourcePermissions(t.Context(), ns, permissions)
 		require.NoError(t, err)
 		require.NotNil(t, result)
 		require.Len(t, result, 1)
@@ -103,6 +104,44 @@ func TestToV0ResourcePermissions(t *testing.T) {
 		require.Equal(t, "testuser", perm.Name)
 		require.Equal(t, "admin", perm.Verb)
 	})
+}
+
+func TestToV0ResourcePermissionsKeepsHighestLevelPerSubject(t *testing.T) {
+	mappers := NewMappersRegistry()
+	mappers.RegisterMapper(
+		schema.GroupResource{Group: "datasource.grafana.app", Resource: "datasources"},
+		NewMapper("datasources", []string{"query", "edit", "admin"}), nil,
+	)
+	backend := ProvideStorageBackend(func(ctx context.Context) (*legacysql.LegacyDatabaseHelper, error) { return nil, nil }, mappers)
+	ns := types.NamespaceInfo{Value: "default"}
+	now := time.Now()
+
+	row := func(action, scope, subject, subjectType string) rbacAssignment {
+		return rbacAssignment{Action: action, Scope: scope, Created: now, Updated: now, SubjectUID: subject, SubjectType: subjectType}
+	}
+	// Legacy stores the action set token next to the granular datasources:query action for an Edit grant.
+	result, err := backend.toV0ResourcePermissions(t.Context(), ns, []rbacAssignment{
+		row("datasources:query", "datasources:uid:ds1", "team-edit", "team"),
+		row("datasources:edit", "datasources:uid:ds1", "team-edit", "team"),
+		row("datasources:query", "datasources:uid:ds1", "team-query", "team"),
+		row("datasources:query", "datasources:uid:ds1", "team-admin", "team"),
+		row("datasources:edit", "datasources:uid:ds1", "team-admin", "team"),
+		row("datasources:admin", "datasources:uid:ds1", "team-admin", "team"),
+		row("datasources:query", "datasources:uid:ds2", "team-edit", "team"),
+		row("datasources:edit", "datasources:uid:ds2", "team-edit", "team"),
+	})
+	require.NoError(t, err)
+	require.Len(t, result, 2)
+
+	team := v0alpha1.ResourcePermissionSpecPermissionKindTeam
+	require.Equal(t, []v0alpha1.ResourcePermissionspecPermission{
+		{Kind: team, Name: "team-admin", Verb: "admin"},
+		{Kind: team, Name: "team-edit", Verb: "edit"},
+		{Kind: team, Name: "team-query", Verb: "query"},
+	}, result[0].Spec.Permissions)
+	require.Equal(t, []v0alpha1.ResourcePermissionspecPermission{
+		{Kind: team, Name: "team-edit", Verb: "edit"},
+	}, result[1].Spec.Permissions)
 }
 
 func TestParseScope(t *testing.T) {

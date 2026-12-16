@@ -6,7 +6,7 @@ import {
   type VisualizationSuggestion,
 } from '@grafana/data';
 import { t } from '@grafana/i18n';
-import { AxisPlacement, GraphGradientMode, StackingMode } from '@grafana/schema';
+import { AxisPlacement, GraphGradientMode, StackingMode, VisibilityMode } from '@grafana/schema';
 import { SUGGESTIONS_LEGEND_OPTIONS } from 'app/features/panel/suggestions/utils';
 
 import { type FieldConfig, type Options } from './panelcfg.gen';
@@ -17,6 +17,7 @@ const MAX_PREVIEW_ROWS = 20;
 const previewModifier = (s: VisualizationSuggestion<Options, FieldConfig>) => {
   s.options!.barWidth = 0.8;
   s.options!.legend = SUGGESTIONS_LEGEND_OPTIONS;
+  s.options!.showValue = VisibilityMode.Never;
   s.fieldConfig!.defaults.custom!.axisPlacement = AxisPlacement.Hidden;
 };
 

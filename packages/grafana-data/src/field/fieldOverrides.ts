@@ -431,6 +431,20 @@ export interface FieldOverrideEnv extends FieldOverrideContext {
   varMappings?: Record<string, string>;
 }
 
+let isVarMappingsEnabled = () => false;
+
+/**
+ * Used by Grafana internals to decide whether `varMappings` are resolved. Grafana backs it with the
+ * grafana.panelOptionInterpolation flag and whether the dashboard on screen is v2. While it returns
+ * false every panel uses its stored values. It doesn't decide what is saved: expressions on options
+ * that can take one stay in the JSON, and `getPanelOptionsWithDefaults` drops the rest either way.
+ *
+ * @internal
+ */
+export function setVarMappingsEnabledResolver(resolver: () => boolean) {
+  isVarMappingsEnabled = resolver;
+}
+
 /**
  * Returns the resolved expression for an eligible property when it resolves to a usable value of
  * the property's kind, otherwise the stored value, so an unresolvable expression falls back
@@ -442,9 +456,14 @@ function resolveVarMappingInput(
   rawValue: unknown,
   context: FieldOverrideEnv
 ): unknown {
-  const kind = getVarMappingKind(item);
   const expr = context.varMappings?.[varMappingId];
-  if (!kind || typeof expr !== 'string') {
+  if (typeof expr !== 'string' || !isVarMappingsEnabled()) {
+    return rawValue;
+  }
+
+  // Checked last so panels without expressions never look up the editors registry
+  const kind = getVarMappingKind(item);
+  if (!kind) {
     return rawValue;
   }
 
@@ -638,8 +657,10 @@ export const getLinksSupplier =
       return [];
     }
 
+    const valueDataContext = getValueDataContext(frame, field, fieldScopedVars, config);
+
     const linkModels = field.config.links.map((link: DataLink) => {
-      const dataContext: DataContextScopedVar = getFieldDataContextClone(frame, field, fieldScopedVars);
+      const dataContext: DataContextScopedVar = { value: { ...valueDataContext.value } };
       const dataLinkScopedVars = {
         ...fieldScopedVars,
         __dataContext: dataContext,
@@ -647,13 +668,6 @@ export const getLinksSupplier =
 
       const boundReplaceVariables: InterpolateFunction = (value, scopedVars, format) =>
         replaceVariables(value, { ...dataLinkScopedVars, ...scopedVars }, format);
-
-      // We are not displaying reduction result
-      if (config.valueRowIndex !== undefined && !isNaN(config.valueRowIndex)) {
-        dataContext.value.rowIndex = config.valueRowIndex;
-      } else {
-        dataContext.value.calculatedValue = config.calculatedValue;
-      }
 
       let linkModel: LinkModel<Field>;
 
@@ -820,6 +834,55 @@ export function getFieldDataContextClone(frame: DataFrame, field: Field, fieldSc
   }
 
   return { value: { frame, field, data: [frame] } };
+}
+
+/**
+ * Builds the data context that a link or action interpolates against for one value.
+ *
+ * For a row value it points at a one-row copy of the frame. Some links and actions interpolate row macros
+ * like `${__data.fields.X}` only when clicked, which can be after a dashboard refresh. A refresh empties the
+ * previous result's `field.values` arrays in place to release memory, so reading the original frame then would
+ * resolve to an empty value instead of the row the menu was opened from.
+ *
+ * @internal
+ */
+export function getValueDataContext(
+  frame: DataFrame,
+  field: Field,
+  fieldScopedVars: ScopedVars,
+  config: ValueLinkConfig
+): DataContextScopedVar {
+  const dataContext: DataContextScopedVar = getFieldDataContextClone(frame, field, fieldScopedVars);
+  const rowIndex = config.valueRowIndex;
+
+  if (rowIndex === undefined || isNaN(rowIndex)) {
+    dataContext.value.calculatedValue = config.calculatedValue;
+    return dataContext;
+  }
+
+  const copyField = (f: Field): Field => {
+    const copy = { ...f, values: [f.values[rowIndex]] };
+    if (f.nanos) {
+      copy.nanos = [f.nanos[rowIndex]];
+    }
+    return copy;
+  };
+
+  const { frame: contextFrame, field: contextField } = dataContext.value;
+  if (!contextFrame) {
+    // Canvas can supply a row index even when there are no query results.
+    dataContext.value.rowIndex = undefined;
+    return dataContext;
+  }
+
+  const fields = contextFrame.fields.map(copyField);
+  const fieldIndex = contextFrame.fields.indexOf(contextField);
+
+  dataContext.value.frame = { ...contextFrame, fields, length: 1 };
+  dataContext.value.field = fieldIndex === -1 ? copyField(contextField) : fields[fieldIndex];
+  dataContext.value.rowIndex = 0;
+
+  return dataContext;
 }
 
 /**

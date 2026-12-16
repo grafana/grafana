@@ -77,32 +77,34 @@ var knownUnifiedStorageKeys = map[string]string{
 }
 
 const (
-	PlaylistResource         = "playlists.playlist.grafana.app"
-	FolderResource           = "folders.folder.grafana.app"
-	DashboardResource        = "dashboards.dashboard.grafana.app"
-	ShortURLResource         = "shorturls.shorturl.grafana.app"
-	SnapshotResource         = "snapshots.dashboard.grafana.app"
-	LibraryPanelResource     = "librarypanels.dashboard.grafana.app"
-	StarsResource            = "stars.collections.grafana.app"
-	PreferencesResource      = "preferences.preferences.grafana.app"
-	DataSourceResources      = "datasources.datasource.grafana.app" // All datasources
-	QueryCacheConfigResource = "querycacheconfigs.querycaching.grafana.app"
-	minimumKVLeaseTTL        = 10 * time.Second
-	maximumKVLeaseTTL        = 10 * time.Minute
+	PlaylistResource          = "playlists.playlist.grafana.app"
+	FolderResource            = "folders.folder.grafana.app"
+	DashboardResource         = "dashboards.dashboard.grafana.app"
+	ShortURLResource          = "shorturls.shorturl.grafana.app"
+	SnapshotResource          = "snapshots.dashboard.grafana.app"
+	LibraryPanelResource      = "librarypanels.dashboard.grafana.app"
+	StarsResource             = "stars.collections.grafana.app"
+	PreferencesResource       = "preferences.preferences.grafana.app"
+	DataSourceResources       = "datasources.datasource.grafana.app" // All datasources
+	AppPluginSettingsResource = "app.plugins.grafana.app"            // All app plugin settings
+	QueryCacheConfigResource  = "querycacheconfigs.querycaching.grafana.app"
+	minimumKVLeaseTTL         = 10 * time.Second
+	maximumKVLeaseTTL         = 10 * time.Minute
 )
 
 // MigratedUnifiedResources maps resources to a boolean indicating if migration is enabled by default
 var MigratedUnifiedResources = map[string]bool{
-	PlaylistResource:         true,  // Only Mode5!
-	FolderResource:           true,  // Only Mode5!
-	DashboardResource:        true,  // Only Mode5!
-	ShortURLResource:         true,  // Only Mode5!
-	SnapshotResource:         false, // Requires kubernetesSnapshots to be enabled by default
-	LibraryPanelResource:     false, // Explicit migration opt-in; legacy storage remains the default
-	StarsResource:            false,
-	PreferencesResource:      true, // Only Mode5!
-	DataSourceResources:      false,
-	QueryCacheConfigResource: false,
+	PlaylistResource:          true,  // Only Mode5!
+	FolderResource:            true,  // Only Mode5!
+	DashboardResource:         true,  // Only Mode5!
+	ShortURLResource:          true,  // Only Mode5!
+	SnapshotResource:          false, // Requires kubernetesSnapshots to be enabled by default
+	LibraryPanelResource:      false, // Explicit migration opt-in; legacy storage remains the default
+	StarsResource:             true,  // Only Mode5!
+	PreferencesResource:       true,  // Only Mode5!
+	DataSourceResources:       false,
+	AppPluginSettingsResource: false,
+	QueryCacheConfigResource:  false,
 }
 
 // applyUnifiedStorageEnvOverrides scans environment variables matching
@@ -214,9 +216,9 @@ func (cfg *Cfg) setUnifiedStorageConfig() {
 		// parse dualWriter modes from the section
 		dualWriterMode := section.Key("dualWriterMode").MustInt(0)
 
-		// parse EnableMigration from resource section
+		// The app settings wildcard selects a writer mode and has no resource to migrate.
 		enableMigration := MigratedUnifiedResources[resourceName]
-		if section.HasKey("enableMigration") {
+		if resourceName != AppPluginSettingsWildcard && section.HasKey("enableMigration") {
 			enableMigration = section.Key("enableMigration").MustBool(MigratedUnifiedResources[resourceName])
 		}
 
@@ -247,11 +249,13 @@ func (cfg *Cfg) setUnifiedStorageConfig() {
 		cfg.SearchInjectFailuresPercent = 100
 	}
 	cfg.EnableSearch = section.Key("enable_search").MustBool(true)
+	cfg.ExternalSearchAdapterAddress = strings.TrimSpace(section.Key("external_search_adapter_address").String())
 	// Zero values keep the search.PostRankAuthzConfig.effective() defaults.
 	cfg.SearchPostRankAuthzOverFetchFactor = section.Key("search_post_rank_authz_over_fetch_factor").MustInt(0)
 	cfg.SearchPostRankAuthzMaxWindow = section.Key("search_post_rank_authz_max_window").MustInt(0)
 	cfg.SearchPostRankAuthzMaxCandidates = section.Key("search_post_rank_authz_max_candidates").MustInt(0)
 	cfg.SearchPostRankAuthzFacetSampleSize = section.Key("search_post_rank_authz_facet_sample_size").MustInt(0)
+	cfg.SearchPostRankAuthzExactCountThreshold = max(0, section.Key("search_post_rank_authz_exact_count_threshold").MustInt(0))
 	cfg.EnableVectorBackend = section.Key("vector_backend").MustBool(false)
 	cfg.EnableVectorStore = section.Key("vector_store_enabled").MustBool(false)
 	cfg.VectorAllowedInternalCollections = section.Key("vector_allowed_internal_collections").Strings(",")
@@ -292,6 +296,7 @@ func (cfg *Cfg) setUnifiedStorageConfig() {
 	// default to 24 hours because usage insights summarizes the data every 24 hours
 	cfg.IndexRebuildInterval = section.Key("index_rebuild_interval").MustDuration(24 * time.Hour)
 	cfg.IndexCacheTTL = section.Key("index_cache_ttl").MustDuration(10 * time.Minute)
+	cfg.IndexCacheTTLIdleOnly = section.Key("index_cache_ttl_idle_only").MustBool(false)
 	cfg.IndexMinUpdateInterval = section.Key("index_min_update_interval").MustDuration(0)
 	cfg.IndexModificationCacheTTL = section.Key("index_modification_cache_ttl").MustDuration(0)
 	// Off by default: this builds a global index per namespace, holding the
@@ -348,8 +353,9 @@ func (cfg *Cfg) setUnifiedStorageConfig() {
 	cfg.EventRetentionPeriod = section.Key("event_retention_period").MustDuration(1 * time.Hour)
 	cfg.EventPruningInterval = section.Key("event_pruning_interval").MustDuration(5 * time.Minute)
 	cfg.SearchLookback = section.Key("search_lookback").MustDuration(1 * time.Second)
-	cfg.NotifierSettleDelay = section.Key("notifier_settle_delay").MustDuration(3 * time.Second)
-	cfg.FastLatestKeyLookupEnabled = section.Key("fast_latest_key_lookup_enabled").MustBool(false)
+	// Unset leaves each notifier its own default: 100ms for legacy SQL watches
+	// fed from NATS, 3s otherwise.
+	cfg.NotifierSettleDelay = section.Key("notifier_settle_delay").MustDuration(0)
 	cfg.ResourceVersionBatchTransactionTimeout = section.Key("resource_version_batch_transaction_timeout").MustDuration(5 * time.Second)
 	cfg.ResourceVersionMaxWait = section.Key("resource_version_max_wait").MustDuration(time.Second)
 
@@ -672,12 +678,35 @@ func explicitlySet(section *ini.Section, key string) bool {
 	return section.HasKey(key) && strings.TrimSpace(section.Key(key).String()) != ""
 }
 
-// UnifiedStorageConfig returns the UnifiedStorageConfig for a resource.
-func (cfg *Cfg) UnifiedStorageConfig(resource string) UnifiedStorageConfig {
-	if cfg.UnifiedStorage == nil {
-		return UnifiedStorageConfig{}
+const AppPluginSettingsWildcard = "app.*-app"
+
+// ResolveAppSettingsStorageConfig gives the shared mode precedence over every
+// plugin. Migration settings belong to the shared resource alone.
+func ResolveAppSettingsStorageConfig(configs map[string]UnifiedStorageConfig, key string) (UnifiedStorageConfig, bool) {
+	if shared, ok := configs[AppPluginSettingsResource]; ok {
+		return UnifiedStorageConfig{DualWriterMode: shared.DualWriterMode}, true
 	}
-	return cfg.UnifiedStorage[resource]
+	if specific, ok := configs[key]; ok {
+		return specific, true
+	}
+	wildcard, ok := configs[AppPluginSettingsWildcard]
+	return UnifiedStorageConfig{DualWriterMode: wildcard.DualWriterMode}, ok
+}
+
+// UnifiedStorageConfig resolves app settings on read because plugins can load
+// after startup, when the shared map is already in use.
+func (cfg *Cfg) UnifiedStorageConfig(resource string) UnifiedStorageConfig {
+	id, ok := strings.CutPrefix(resource, "app.")
+	if !ok || !strings.Contains(id, "-") || strings.Contains(id, ".") || resource == AppPluginSettingsWildcard {
+		return cfg.UnifiedStorage[resource]
+	}
+	// The router also accepts IDs without an -app suffix. Only the legacy
+	// wildcard requires that suffix for plugins loaded after startup.
+	if _, shared := cfg.UnifiedStorage[AppPluginSettingsResource]; !shared && !strings.HasSuffix(id, "-app") {
+		return cfg.UnifiedStorage[resource]
+	}
+	config, _ := ResolveAppSettingsStorageConfig(cfg.UnifiedStorage, resource)
+	return config
 }
 
 // EnableMode5 enables migration and sets mode 5 for a resource.

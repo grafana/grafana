@@ -51,9 +51,9 @@ composableKinds: PanelCfg: {
 					// Controls whether cells overflow when hovered. Selected cells always overflow.
 					hoverOverflow?: bool | *true
 					// Alternates the background color of every other row. Only applies when the
-					// `table.refreshNewFeatures` feature toggle is enabled.
+					// `table.refresh` feature toggle is enabled.
 					zebraStriping?: bool | *false
-					// Whether to show generated row positions. Only applies when `table.refreshNewFeatures` is enabled.
+					// Whether to show generated row positions. Only applies when `table.refresh` is enabled.
 					showRowNumbers?: bool | *false
 					// Whether the column management sidebar starts open
 					showColumnsSidebar?: bool

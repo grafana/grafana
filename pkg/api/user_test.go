@@ -87,8 +87,8 @@ func TestIntegrationUserAPIEndpoint_userLoggedIn(t *testing.T) {
 
 	loggedInUserScenario(t, "When calling GET on", "api/users/1", "api/users/:id", func(sc *scenarioContext) {
 		fakeNow := time.Date(2019, 2, 11, 17, 30, 40, 0, time.UTC)
-		secretsService := secretsManager.SetupTestService(t, database.ProvideSecretsStore(sqlStore))
-		legacyAuthInfoStore, err := authinfoimpl.ProvideLegacyStore(context.Background(), legacysql.NewDatabaseProvider(sqlStore), secretsService)
+		secretsService := secretsManager.SetupTestService(t, database.ProvideSecretsStore(legacysql.NewDatabaseProvider(sqlStore)))
+		legacyAuthInfoStore, err := authinfoimpl.ProvideLegacyStore(t.Context(), legacysql.NewDatabaseProvider(sqlStore), secretsService)
 		require.NoError(t, err)
 		authInfoStore := authinfoimpl.ProvideStore(legacyAuthInfoStore, sc.cfg, nil, tracing.InitializeTracerForTest())
 		srv := authinfoimpl.ProvideService(
@@ -110,7 +110,7 @@ func TestIntegrationUserAPIEndpoint_userLoggedIn(t *testing.T) {
 			IsAdmin:    true,
 			IsDisabled: true,
 		}
-		usr, err := userSvc.Create(context.Background(), &createUserCmd)
+		usr, err := userSvc.Create(t.Context(), &createUserCmd)
 		require.NoError(t, err)
 		theUserUID := usr.UID
 
@@ -132,7 +132,7 @@ func TestIntegrationUserAPIEndpoint_userLoggedIn(t *testing.T) {
 			AuthModule: query.AuthModule,
 			OAuthToken: token,
 		}
-		err = srv.UpdateAuthInfo(context.Background(), cmd)
+		err = srv.UpdateAuthInfo(t.Context(), cmd)
 		require.NoError(t, err)
 		avatarUrl := dtos.GetGravatarUrl(hs.Cfg, "@test.com")
 		sc.fakeReqWithParams("GET", sc.url, map[string]string{"id": fmt.Sprintf("%v", usr.ID)}).exec()
@@ -176,7 +176,7 @@ func TestIntegrationUserAPIEndpoint_userLoggedIn(t *testing.T) {
 			quotatest.New(false, nil), supportbundlestest.NewFakeBundleService(), nil,
 		)
 		require.NoError(t, err)
-		_, err = userSvc.Create(context.Background(), &createUserCmd)
+		_, err = userSvc.Create(t.Context(), &createUserCmd)
 		require.Nil(t, err)
 
 		sc.handlerFunc = hs.GetUserByLoginOrEmail
@@ -208,7 +208,7 @@ func TestIntegrationUserAPIEndpoint_userLoggedIn(t *testing.T) {
 			quotatest.New(false, nil), supportbundlestest.NewFakeBundleService(), nil,
 		)
 		require.NoError(t, err)
-		usr, err := userSvc.Create(context.Background(), &createUserCmd)
+		usr, err := userSvc.Create(t.Context(), &createUserCmd)
 		require.Nil(t, err)
 
 		sc.handlerFunc = hs.GetUserByLoginOrEmail
@@ -693,7 +693,7 @@ func setupUpdateEmailTests(t *testing.T, cfg *setting.Cfg) (*user.User, *HTTPSer
 		Company: "testCompany",
 		IsAdmin: true,
 	}
-	usr, err := userSvc.Create(context.Background(), &createUserCmd)
+	usr, err := userSvc.Create(t.Context(), &createUserCmd)
 	require.NoError(t, err)
 
 	nsMock := notifications.MockNotificationService()
@@ -783,7 +783,7 @@ func TestIntegrationUser_UpdateEmail(t *testing.T) {
 						require.False(t, nsMock.EmailVerified)
 
 						userQuery := user.GetUserByIDQuery{ID: usr.ID}
-						updatedUsr, err := hs.userService.GetByID(context.Background(), &userQuery)
+						updatedUsr, err := hs.userService.GetByID(t.Context(), &userQuery)
 						require.NoError(t, err)
 
 						// Verify fields have been updated
@@ -870,7 +870,7 @@ func TestIntegrationUser_UpdateEmail(t *testing.T) {
 
 	getVerificationTempUser := func(tempUserSvc tempuser.Service, code string) *tempuser.TempUserDTO {
 		tmpUserQuery := tempuser.GetTempUserByCodeQuery{Code: code}
-		tmpUser, err := tempUserSvc.GetTempUserByCode(context.Background(), &tmpUserQuery)
+		tmpUser, err := tempUserSvc.GetTempUserByCode(t.Context(), &tmpUserQuery)
 		require.NoError(t, err)
 		return tmpUser
 	}
@@ -887,7 +887,7 @@ func TestIntegrationUser_UpdateEmail(t *testing.T) {
 
 	verifyUserNotUpdated := func(userSvc user.Service, usr *user.User) {
 		userQuery := user.GetUserByIDQuery{ID: usr.ID}
-		checkUsr, err := userSvc.GetByID(context.Background(), &userQuery)
+		checkUsr, err := userSvc.GetByID(t.Context(), &userQuery)
 		require.NoError(t, err)
 		require.Equal(t, usr.Email, checkUsr.Email)
 		require.Equal(t, usr.Login, checkUsr.Login)
@@ -940,7 +940,7 @@ func TestIntegrationUser_UpdateEmail(t *testing.T) {
 			Company: "testCompany",
 			IsAdmin: true,
 		}
-		usr, err := userSvc.Create(context.Background(), &createUserCmd)
+		usr, err := userSvc.Create(t.Context(), &createUserCmd)
 		require.NoError(t, err)
 		return usr
 	}
@@ -970,7 +970,7 @@ func TestIntegrationUser_UpdateEmail(t *testing.T) {
 
 		// Verify Email has been updated
 		userQuery := user.GetUserByIDQuery{ID: originalUsr.ID}
-		updatedUsr, err := userSvc.GetByID(context.Background(), &userQuery)
+		updatedUsr, err := userSvc.GetByID(t.Context(), &userQuery)
 		require.NoError(t, err)
 		require.NotEqual(t, originalUsr.Email, updatedUsr.Email)
 		require.Equal(t, newEmail, updatedUsr.Email)
@@ -1004,7 +1004,7 @@ func TestIntegrationUser_UpdateEmail(t *testing.T) {
 
 		// Verify Email and Login have been updated
 		userQuery := user.GetUserByIDQuery{ID: originalUsr.ID}
-		updatedUsr, err := userSvc.GetByID(context.Background(), &userQuery)
+		updatedUsr, err := userSvc.GetByID(t.Context(), &userQuery)
 		require.NoError(t, err)
 		require.NotEqual(t, originalUsr.Email, updatedUsr.Email)
 		require.Equal(t, newEmail, updatedUsr.Email)
@@ -1037,7 +1037,7 @@ func TestIntegrationUser_UpdateEmail(t *testing.T) {
 
 		// Verify Email and Login have been updated
 		userQuery := user.GetUserByIDQuery{ID: originalUsr.ID}
-		updatedUsr, err := userSvc.GetByID(context.Background(), &userQuery)
+		updatedUsr, err := userSvc.GetByID(t.Context(), &userQuery)
 		require.NoError(t, err)
 		require.NotEqual(t, originalUsr.Email, updatedUsr.Email)
 		require.NotEqual(t, originalUsr.Login, updatedUsr.Login)
@@ -1066,7 +1066,7 @@ func TestIntegrationUser_UpdateEmail(t *testing.T) {
 
 		// Verify Login has been updated
 		userQuery := user.GetUserByIDQuery{ID: originalUsr.ID}
-		updatedUsr, err := userSvc.GetByID(context.Background(), &userQuery)
+		updatedUsr, err := userSvc.GetByID(t.Context(), &userQuery)
 		require.NoError(t, err)
 		require.NotEqual(t, originalUsr.Login, updatedUsr.Login)
 		require.NotEqual(t, originalUsr.Name, updatedUsr.Name)
@@ -1093,7 +1093,7 @@ func TestIntegrationUser_UpdateEmail(t *testing.T) {
 
 		// Verify Login has been updated
 		userQuery := user.GetUserByIDQuery{ID: originalUsr.ID}
-		updatedUsr, err := userSvc.GetByID(context.Background(), &userQuery)
+		updatedUsr, err := userSvc.GetByID(t.Context(), &userQuery)
 		require.NoError(t, err)
 		require.NotEqual(t, originalUsr.Login, updatedUsr.Login)
 		require.Equal(t, originalUsr.Email, updatedUsr.Login)
@@ -1125,7 +1125,7 @@ func TestIntegrationUser_UpdateEmail(t *testing.T) {
 
 		// Verify only Email has been updated
 		userQuery := user.GetUserByIDQuery{ID: originalUsr.ID}
-		updatedUsr, err := userSvc.GetByID(context.Background(), &userQuery)
+		updatedUsr, err := userSvc.GetByID(t.Context(), &userQuery)
 		require.NoError(t, err)
 		require.NotEqual(t, originalUsr.Email, updatedUsr.Email)
 		require.Equal(t, newEmail, updatedUsr.Email)
@@ -1160,7 +1160,7 @@ func TestIntegrationUser_UpdateEmail(t *testing.T) {
 
 		// Verify only Email has been updated
 		userQuery := user.GetUserByIDQuery{ID: originalUsr.ID}
-		updatedUsr, err := userSvc.GetByID(context.Background(), &userQuery)
+		updatedUsr, err := userSvc.GetByID(t.Context(), &userQuery)
 		require.NoError(t, err)
 		require.NotEqual(t, originalUsr.Email, updatedUsr.Email)
 		require.NotEqual(t, originalUsr.Login, updatedUsr.Login)
@@ -1200,7 +1200,7 @@ func TestIntegrationUser_UpdateEmail(t *testing.T) {
 
 		// Verify user has not been updated
 		userQuery := user.GetUserByIDQuery{ID: originalUsr.ID}
-		updatedUsr, err := userSvc.GetByID(context.Background(), &userQuery)
+		updatedUsr, err := userSvc.GetByID(t.Context(), &userQuery)
 		require.NoError(t, err)
 		require.NotEqual(t, newEmail, updatedUsr.Email)
 		require.Equal(t, originalUsr.Email, updatedUsr.Email)
@@ -1240,7 +1240,7 @@ func TestIntegrationUser_UpdateEmail(t *testing.T) {
 		sendVerificationReq(server, originalUsr, secondCode)
 
 		userQuery := user.GetUserByIDQuery{ID: originalUsr.ID}
-		updatedUsr, err := userSvc.GetByID(context.Background(), &userQuery)
+		updatedUsr, err := userSvc.GetByID(t.Context(), &userQuery)
 		require.NoError(t, err)
 		require.NotEqual(t, originalUsr.Email, updatedUsr.Email)
 		require.Equal(t, secondNewEmail, updatedUsr.Email)
@@ -1291,7 +1291,7 @@ func TestIntegrationUser_UpdateEmail(t *testing.T) {
 
 		// User should have an updated Email
 		userQuery := user.GetUserByIDQuery{ID: originalUsr.ID}
-		updatedUsr, err := userSvc.GetByID(context.Background(), &userQuery)
+		updatedUsr, err := userSvc.GetByID(t.Context(), &userQuery)
 		require.NoError(t, err)
 		require.Equal(t, newEmail, updatedUsr.Email)
 

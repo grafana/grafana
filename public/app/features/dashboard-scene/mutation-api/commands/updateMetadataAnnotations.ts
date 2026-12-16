@@ -8,13 +8,14 @@
  * Add further keys here (schema + persist) rather than a new command per annotation.
  */
 
-import type * as z from 'zod';
+import * as z from 'zod/mini';
 
 import { AnnoKeyUseCrossDashboardVariables } from 'app/features/apiserver/types';
 
 import { serializeUseCrossDashboardVariables } from '../../utils/crossDashboardVariablesSelection';
 import {
   parseUseCrossDashboardVariablesFromHost,
+  applySavedPredefinedVariableValues,
   persistUseCrossDashboardVariables,
 } from '../../utils/persistUseCrossDashboardVariables';
 
@@ -31,7 +32,7 @@ const CLEARED_SELECTION = { global: 'none' as const, folder: 'none' as const };
 
 export const updateMetadataAnnotationsCommand: MutationCommand<UpdateMetadataAnnotationsPayload> = {
   name: 'UPDATE_METADATA_ANNOTATIONS',
-  description: payloads.updateMetadataAnnotations.description ?? '',
+  description: z.globalRegistry.get(payloads.updateMetadataAnnotations)?.description ?? '',
 
   payloadSchema: updateMetadataAnnotationsPayloadSchema,
   // Permission stays tied to the only allowlisted key. Split per-key when more are added.
@@ -46,8 +47,18 @@ export const updateMetadataAnnotationsCommand: MutationCommand<UpdateMetadataAnn
       const previousSelection = parseUseCrossDashboardVariablesFromHost(scene);
       const previousValue = previousSelection ? serializeUseCrossDashboardVariables(previousSelection) : undefined;
 
-      const nextSelection = payload.annotations[AnnoKeyUseCrossDashboardVariables] ?? CLEARED_SELECTION;
+      const requested = payload.annotations[AnnoKeyUseCrossDashboardVariables];
+      // Omitting `values` keeps the saved ones, so changing which variables the dashboard
+      // receives does not discard values picked for the ones it keeps.
+      const nextSelection = !requested
+        ? CLEARED_SELECTION
+        : requested.values === undefined && previousSelection?.values
+          ? { ...requested, values: previousSelection.values }
+          : requested;
       await persistUseCrossDashboardVariables(scene, nextSelection);
+      if (requested?.values !== undefined) {
+        applySavedPredefinedVariableValues(scene);
+      }
 
       const newSelection = parseUseCrossDashboardVariablesFromHost(scene);
       const newValue = newSelection ? serializeUseCrossDashboardVariables(newSelection) : undefined;

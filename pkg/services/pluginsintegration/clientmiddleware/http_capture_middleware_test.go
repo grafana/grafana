@@ -31,7 +31,7 @@ func TestHTTPCaptureMiddleware_noBuffer_passthrough(t *testing.T) {
 
 	// No buffer in context -> pure pass-through: no capturing middleware injected and no external
 	// capture header set.
-	_, err := cdt.MiddlewareHandler.QueryData(context.Background(), &backend.QueryDataRequest{})
+	_, err := cdt.MiddlewareHandler.QueryData(t.Context(), &backend.QueryDataRequest{})
 	require.NoError(t, err)
 	assert.True(t, called)
 	assert.Empty(t, contextualMWs)
@@ -48,7 +48,7 @@ func TestHTTPCaptureMiddleware_withBuffer_injectsContextualMiddlewareAndSetsHead
 		return &backend.QueryDataResponse{}, nil
 	}
 
-	ctx, _ := harcapture.WithCapture(context.Background())
+	ctx, _ := harcapture.WithCapture(t.Context())
 	_, err := cdt.MiddlewareHandler.QueryData(ctx, &backend.QueryDataRequest{})
 	require.NoError(t, err)
 	assert.NotEmpty(t, contextualMWs, "core (in-process) capturing RoundTripper is injected")
@@ -65,7 +65,7 @@ func TestHTTPCaptureMiddleware_withBuffer_QueryChunkedData(t *testing.T) {
 		return nil
 	}
 
-	ctx, _ := harcapture.WithCapture(context.Background())
+	ctx, _ := harcapture.WithCapture(t.Context())
 	err := cdt.MiddlewareHandler.QueryChunkedData(ctx, &backend.QueryChunkedDataRequest{}, nopChunkedWriter{})
 	require.NoError(t, err)
 	assert.NotEmpty(t, contextualMWs, "core (in-process) capturing RoundTripper is injected")
@@ -84,7 +84,7 @@ func TestHTTPCaptureMiddleware_noBuffer_QueryChunkedData_passthrough(t *testing.
 		return nil
 	}
 
-	err := cdt.MiddlewareHandler.QueryChunkedData(context.Background(), &backend.QueryChunkedDataRequest{}, nopChunkedWriter{})
+	err := cdt.MiddlewareHandler.QueryChunkedData(t.Context(), &backend.QueryChunkedDataRequest{}, nopChunkedWriter{})
 	require.NoError(t, err)
 	assert.True(t, called)
 	assert.Empty(t, contextualMWs)
@@ -98,7 +98,7 @@ func TestHTTPCaptureMiddleware_withBuffer_capturesHTTPEntry(t *testing.T) {
 		return &backend.QueryDataResponse{}, nil
 	}
 
-	ctx, buf := harcapture.WithCapture(context.Background())
+	ctx, buf := harcapture.WithCapture(t.Context())
 	_, err := cdt.MiddlewareHandler.QueryData(ctx, &backend.QueryDataRequest{})
 	require.NoError(t, err)
 	assert.Equal(t, 1, buf.Len())
@@ -112,7 +112,7 @@ func TestHTTPCaptureMiddleware_withBuffer_capturesFailedRequest(t *testing.T) {
 		return &backend.QueryDataResponse{}, nil
 	}
 
-	ctx, buf := harcapture.WithCapture(context.Background())
+	ctx, buf := harcapture.WithCapture(t.Context())
 	_, err := cdt.MiddlewareHandler.QueryData(ctx, &backend.QueryDataRequest{})
 	require.NoError(t, err)
 	assert.Equal(t, 1, buf.Len(), "failed requests must still be captured in the HAR")
@@ -133,7 +133,7 @@ func TestHTTPCaptureMiddleware_capturesAndRestoresRequestBody(t *testing.T) {
 		return &backend.QueryDataResponse{}, nil
 	}
 
-	ctx, buf := harcapture.WithCapture(context.Background())
+	ctx, buf := harcapture.WithCapture(t.Context())
 	_, err := cdt.MiddlewareHandler.QueryData(ctx, &backend.QueryDataRequest{})
 	require.NoError(t, err)
 	assert.Equal(t, "payload", transportSawBody, "transport receives the full (restored) request body")
@@ -158,7 +158,7 @@ func TestHTTPCaptureMiddleware_requestBodyReadError_failsRequest(t *testing.T) {
 		return &backend.QueryDataResponse{}, nil
 	}
 
-	ctx, buf := harcapture.WithCapture(context.Background())
+	ctx, buf := harcapture.WithCapture(t.Context())
 	_, err := cdt.MiddlewareHandler.QueryData(ctx, &backend.QueryDataRequest{})
 	require.NoError(t, err)
 	require.Error(t, rtErr)

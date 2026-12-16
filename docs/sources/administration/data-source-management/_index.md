@@ -220,6 +220,29 @@ This action impacts all cache-enabled data sources. If you are using Memcached, 
 
 If a data source query request contains the `X-Cache-Skip: true` header, then Grafana skips the caching middleware, and doesn't search the cache for a response. This can be particularly useful when debugging data source queries using cURL.
 
+## Chunked query responses
+
+{{< admonition type="note" >}}
+This feature is experimental and disabled by default.
+{{< /admonition >}}
+
+By default, Grafana fetches query results from backend data source plugins in a single unary `QueryData` response. For large result sets, plugins must buffer the entire response in memory before sending it, which can cause high memory usage or gRPC message size limit errors.
+
+You can enable the `datasources.chunkedQueries` [feature toggle](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/setup-grafana/configure-grafana/#feature_toggles) to call `QueryChunkedData` instead:
+
+```ini
+[feature_toggles]
+datasources.chunkedQueries = true
+```
+
+When `datasources.chunkedQueries` is enabled:
+
+- Grafana requests streamed chunks from backend data source plugins and assembles them into the standard query response. Plugins that implement `QueryChunkedData` keep their memory bounded, whereas fallback plugins still buffer the full response. In both cases, `grafana-server` memory still scales with the total assembled result size.
+- If a plugin doesn't implement `QueryChunkedData`, Grafana falls back to `QueryData` for that plugin.
+- If an error occurs after Grafana receives the first chunk, Grafana returns the error without retrying the query.
+- Grafana bypasses query caching for all backend data sources on the instance, including plugins that fall back to `QueryData`.
+- Plugin request metrics, traces, and logs report the `queryChunkedData` endpoint instead of `queryData`. Update dashboards or alert rules that filter on `endpoint="queryData"` to also match `queryChunkedData`.
+
 ## Next steps
 
 - [Add and configure individual data sources](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/datasources/)

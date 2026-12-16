@@ -32,8 +32,6 @@ export const QUERY_EDITOR_SIDEBAR_SIZE_KEY = 'grafana.dashboard.query-editor-nex
 export const QUERY_EDITOR_SIDEBAR_WIDTH_KEY = 'grafana.dashboard.query-editor-next.sidebar-width-v2';
 export const QUERY_EDITOR_SIDEBAR_COLLAPSED_KEY = 'grafana.dashboard.query-editor-next.sidebar-collapsed';
 export const QUERY_EDITOR_STACKED_VIEW_KEY = 'grafana.dashboard.query-editor-next.stacked-view';
-export const QUERY_EDITOR_BANNER_DISMISSED_KEY = 'grafana.dashboard.query-editor-next.banner-dismissed';
-export const QUERY_EDITOR_V2_PREFERENCE_KEY = 'grafana.dashboard.query-editor-next.v2-preference';
 
 /** Widest default sidebar width; narrower windows default narrower. A dragged width is persisted as-is. */
 export const DEFAULT_SIDEBAR_WIDTH = 350;
@@ -136,6 +134,8 @@ export const CONTENT_SIDE_BAR = {
   sidebarTransitionMs: 150,
   width: 500,
 } as const;
+
+export const QUERY_OPTIONS_SIDEBAR_ID = 'query-editor-next-query-options';
 
 export interface QueryOptionFieldConfig {
   getTooltip: () => string;

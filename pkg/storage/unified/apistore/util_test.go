@@ -222,7 +222,7 @@ func TestToListRequest(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, gotPredicate, err := toListRequest(tt.key, tt.opts)
+			got, gotPredicate, err := toListRequest(tt.key, tt.opts, false)
 			if tt.wantErr != nil {
 				assert.Error(t, err)
 				assert.Equal(t, tt.wantErr.Error(), err.Error())
@@ -233,4 +233,56 @@ func TestToListRequest(t *testing.T) {
 			assert.Equal(t, tt.wantPredicate, gotPredicate)
 		})
 	}
+}
+
+func TestToListRequestFieldsAfterDecode(t *testing.T) {
+	key := &resourcepb.ResourceKey{Group: "test", Resource: "test", Namespace: "default"}
+	selector, err := fields.ParseSelector("metadata.name=a,spec.foo=bar")
+	require.NoError(t, err)
+	opts := storage.ListOptions{Predicate: storage.SelectionPredicate{Label: labels.Everything(), Field: selector}}
+
+	keys := func(req *resourcepb.ListRequest) []string {
+		out := make([]string, 0, len(req.Options.Fields))
+		for _, f := range req.Options.Fields {
+			out = append(out, f.Key)
+		}
+		return out
+	}
+
+	req, predicate, err := toListRequest(key, opts, false)
+	require.NoError(t, err)
+	require.ElementsMatch(t, []string{"metadata.name", "spec.foo"}, keys(req))
+	require.Equal(t, selector, predicate.Field)
+
+	req, predicate, err = toListRequest(key, opts, true)
+	require.NoError(t, err)
+	require.Equal(t, []string{"metadata.name"}, keys(req), "only metadata fields reach storage")
+	require.Equal(t, selector, predicate.Field, "decoded objects are still matched on every field")
+}
+
+func TestToListRequestEmptyFieldValues(t *testing.T) {
+	for _, selector := range []string{"spec.foo=", "spec.foo==", "spec.foo!="} {
+		t.Run(selector, func(t *testing.T) {
+			field, err := fields.ParseSelector("metadata.name=a," + selector)
+			require.NoError(t, err)
+			opts := storage.ListOptions{Predicate: storage.SelectionPredicate{Label: labels.Everything(), Field: field}}
+			req, predicate, err := toListRequest(&resourcepb.ResourceKey{}, opts, false)
+			require.NoError(t, err)
+			require.Equal(t, []*resourcepb.Requirement{{Key: "metadata.name", Operator: "=", Values: []string{"a"}}}, req.Options.Fields)
+			require.Equal(t, field, predicate.Field, "empty comparisons must still be applied after decoding")
+		})
+	}
+}
+
+func TestToListRequestWhitespaceFieldValues(t *testing.T) {
+	field := fields.AndSelectors(
+		fields.OneTermEqualSelector("metadata.name", "a "),
+		fields.OneTermEqualSelector("spec.foo", "bar "),
+	)
+	opts := storage.ListOptions{Predicate: storage.SelectionPredicate{Label: labels.Everything(), Field: field}}
+	req, predicate, err := toListRequest(&resourcepb.ResourceKey{}, opts, false)
+	require.NoError(t, err)
+	require.Equal(t, []*resourcepb.Requirement{{Key: "metadata.name", Operator: "=", Values: []string{"a "}}}, req.Options.Fields,
+		"a value the search adapters would trim is left to the decoded predicate")
+	require.Equal(t, field, predicate.Field)
 }
