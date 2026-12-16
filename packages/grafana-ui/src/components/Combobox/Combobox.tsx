@@ -358,6 +358,12 @@ export const Combobox = <T extends string | number>(props: ComboboxProps<T>) => 
         return changes;
       }
 
+      // The options filter for a search on the next render, so an index into the current ones would pick the wrong
+      // result, or none past the end. Highlight the first result, as async options do when theirs arrive.
+      if (actionAndChanges.type === useCombobox.stateChangeTypes.InputChange && changes.inputValue && !isAsync) {
+        changes = { ...changes, highlightedIndex: 0 };
+      }
+
       const menuBeingOpened = state.isOpen === false && changes.isOpen === true;
       const menuBeingClosed = state.isOpen === true && changes.isOpen === false;
 
