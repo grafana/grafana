@@ -20,19 +20,18 @@ import { memo, type RefObject, useLayoutEffect, useMemo, useRef } from 'react';
 
 import { type CoreApp, type LinkModel, type TimeRange, type TraceLog } from '@grafana/data';
 import { t } from '@grafana/i18n';
-import { type TraceToProfilesOptions } from '@grafana/o11y-ds-frontend';
+import { type SpanBarOptions, type TraceToProfilesOptions } from '@grafana/o11y-ds-frontend';
 import { config, reportInteraction } from '@grafana/runtime';
 import { type TimeZone } from '@grafana/schema';
 import { ToolbarButton, useStyles2, useTheme2 } from '@grafana/ui';
 
 import { PEER_SERVICE } from '../constants/tag-keys';
-import { type SpanBarOptions } from '../settings/SpanBarSettings';
 import type TNil from '../types/TNil';
 import type TTraceTimeline from '../types/TTraceTimeline';
 import { type SpanLinkFunc } from '../types/links';
 import { type TraceSpan, type Trace, type TraceSpanReference, type CriticalPathSection } from '../types/trace';
 import { getColorByKey } from '../utils/color-generator';
-import { getServiceColorKey, getServiceDisplayName } from '../utils/service-name';
+import { getServiceColorKey, getServiceDisplayName, getSpanColorKey } from '../utils/service-name';
 import { countSummarySpans } from '../utils/summary-span';
 
 import ListView from './ListView';
@@ -347,7 +346,6 @@ const VirtualizedTraceView = memo(function VirtualizedTraceView(props: Virtualiz
     visibleSpanIds: string[]
   ) => {
     const { spanID, childSpanIds } = span;
-    const serviceColorKey = getServiceColorKey(span.process);
     const {
       childrenToggle,
       detailToggle,
@@ -363,7 +361,7 @@ const VirtualizedTraceView = memo(function VirtualizedTraceView(props: Virtualiz
     if (!trace) {
       return null;
     }
-    const color = getColorByKey(serviceColorKey, theme);
+    const color = getColorByKey(getSpanColorKey(span, spanBarOptions), theme);
     const isCollapsed = childrenHiddenIDs.has(spanID);
     const isDetailExpanded = detailStates.has(spanID);
     const isMatchingFilter = findMatchesIDs ? findMatchesIDs.has(spanID) : false;
@@ -377,7 +375,7 @@ const VirtualizedTraceView = memo(function VirtualizedTraceView(props: Virtualiz
       if (rpcSpan) {
         const rpcViewBounds = getViewedBounds(rpcSpan.startTime, rpcSpan.startTime + rpcSpan.duration);
         rpc = {
-          color: getColorByKey(getServiceColorKey(rpcSpan.process), theme),
+          color: getColorByKey(getSpanColorKey(rpcSpan, spanBarOptions), theme),
           operationName: rpcSpan.operationName,
           serviceName: getServiceDisplayName(rpcSpan.process),
           viewEnd: rpcViewBounds.end,
@@ -463,7 +461,6 @@ const VirtualizedTraceView = memo(function VirtualizedTraceView(props: Virtualiz
     visibleSpanIds: string[]
   ) => {
     const { spanID } = span;
-    const serviceColorKey = getServiceColorKey(span.process);
     const {
       detailLogItemToggle,
       detailLogsToggle,
@@ -490,12 +487,13 @@ const VirtualizedTraceView = memo(function VirtualizedTraceView(props: Virtualiz
       setRedrawListView,
       timeRange,
       app,
+      spanBarOptions,
     } = props;
     const detailState = detailStates.get(spanID);
     if (!trace || !detailState) {
       return null;
     }
-    const color = getColorByKey(serviceColorKey, theme);
+    const color = getColorByKey(getSpanColorKey(span, spanBarOptions), theme);
 
     return (
       <div className={cx(styles.row, 'span-detail-row')} key={key} style={{ ...style, zIndex: 1 }} {...attrs}>

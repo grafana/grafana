@@ -28,6 +28,7 @@ import {
 } from '@grafana/data';
 import { selectors } from '@grafana/e2e-selectors';
 import { Trans, t } from '@grafana/i18n';
+import { type SpanBarOptions } from '@grafana/o11y-ds-frontend';
 import {
   reportInteraction,
   renderLimitedComponents,
@@ -107,6 +108,7 @@ export type TracePageHeaderProps = {
   hideHeaderDetails?: boolean;
   /** Trace-level related-logs link (no span id filter). */
   logsLinkModel?: LinkModel;
+  spanBarOptions?: SpanBarOptions;
 };
 
 export const TracePageHeader = memo((props: TracePageHeaderProps) => {
@@ -130,6 +132,7 @@ export const TracePageHeader = memo((props: TracePageHeaderProps) => {
     viewRange,
     hideHeaderDetails = false,
     logsLinkModel,
+    spanBarOptions,
   } = props;
 
   const styles = useStyles2(getStyles);
@@ -497,6 +500,7 @@ export const TracePageHeader = memo((props: TracePageHeaderProps) => {
               viewRange={viewRange}
               updateNextViewRangeTime={updateNextViewRangeTime}
               updateViewRangeTime={updateViewRangeTime}
+              spanBarOptions={spanBarOptions}
             />
           </CollapsableSection>
         </>

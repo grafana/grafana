@@ -1,4 +1,7 @@
-import { type TraceProcess } from '../types/trace';
+import { type TraceKeyValuePair } from '@grafana/data';
+import { SPAN_KIND, type SpanBarOptions, TAG } from '@grafana/o11y-ds-frontend';
+
+import { type TraceProcess, type TraceSpan } from '../types/trace';
 
 /**
  * Returns a display-friendly service identifier that includes the namespace when present.
@@ -24,4 +27,32 @@ export function getServiceDisplayName(process: TraceProcess): string {
  */
 export function getServiceColorKey(process: TraceProcess): string {
   return getServiceDisplayName(process);
+}
+
+/**
+ * Returns the value of a tag on the span, looking at its attributes before its resource attributes.
+ */
+export function findSpanTagValue(span: TraceSpan, key: string): string | undefined {
+  const match = (kv: TraceKeyValuePair) => kv.key === key;
+  const found = span.tags?.find(match) ?? span.process?.tags?.find(match);
+  return found === undefined ? undefined : String(found.value);
+}
+
+/**
+ * Returns the key that sets a span's color, as the span bar options choose it.
+ * A span that lacks the chosen span kind or tag keeps its service color.
+ */
+export function getSpanColorKey(span: TraceSpan, spanBarOptions: SpanBarOptions | undefined): string {
+  const colorBy = spanBarOptions?.colorBy;
+  if (colorBy === SPAN_KIND && span.kind) {
+    return span.kind;
+  }
+  const colorTag = spanBarOptions?.colorTag?.trim() ?? '';
+  if (colorBy === TAG && colorTag !== '') {
+    const value = findSpanTagValue(span, colorTag);
+    if (value !== undefined && value !== '') {
+      return value;
+    }
+  }
+  return getServiceColorKey(span.process);
 }

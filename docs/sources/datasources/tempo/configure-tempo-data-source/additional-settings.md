@@ -109,6 +109,16 @@ You can choose one of three options:
 | **Duration** | _(Default)_ Displays the span duration on the span bar row.                                                                      |
 | **Tag**      | Displays the span tag on the span bar row. You must also specify which tag key to use to get the tag value, such as `component`. |
 
+The **Color by** setting chooses what sets the color of each span in the trace view and its overview:
+
+| Name          | Description                                                                                                                                                                                                |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Service**   | _(Default)_ Colors each span by its service.                                                                                                                                                               |
+| **Span kind** | Colors each span by its kind, such as client, server, or internal.                                                                                                                                         |
+| **Tag**       | Colors each span by the value of a tag, such as `db.system`. You must also specify the tag key. A span's attributes and resources are searched for the key, and a span without it keeps its service color. |
+
+For example, with **Color by** set to **Tag** and the tag key `db.system`, the database and cache calls of a service stand out from its own spans, while they still report under that service.
+
 ## Private data source connect
 
 [//]: # 'Shared content for authentication section procedure in data sources'
