@@ -271,6 +271,15 @@ export function SaveProvisionedDashboardForm({
 
   const onWriteSuccess = useCallback(
     (upsert: Resource<Dashboard>, wrapper: ResourceWrapper) => {
+      // A copy that was committed but did not come back as a resource (sync is off) does not exist in
+      // Grafana yet and there is nothing to open. Taking its uid would make the next save of this
+      // dashboard overwrite the copy's file, so leave the scene as it is.
+      if (saveAsCopy && isNew && !upsert?.metadata?.name) {
+        dashboardWatcher.clearIgnoreSave();
+        drawer.onClose();
+        return;
+      }
+
       // The configured branch is the dashboard here, unless the commit made a new one.
       handleDismiss(wrapper, { showSaved: !isNew && !recoverToNewBranch });
       if (isNew && upsert?.metadata.name) {
@@ -289,7 +298,7 @@ export function SaveProvisionedDashboardForm({
         editPanel: null,
       });
     },
-    [isNew, recoverToNewBranch, navigate, handleDismiss, handleNewDashboard]
+    [isNew, saveAsCopy, drawer, recoverToNewBranch, navigate, handleDismiss, handleNewDashboard]
   );
 
   const onBranchSuccess = useCallback(
