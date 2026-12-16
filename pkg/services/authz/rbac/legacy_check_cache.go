@@ -11,12 +11,19 @@ import (
 // of ordinary AuthZ Check. Primary and shadow LegacyCheck use the same entries.
 func (s *Service) withLegacyCheckCaches() Service {
 	service := *s
+
+	// LegacyCheck caches lookups only. Grant and denial caching requires invalidation
+	// across all permission changes; without it, revocations could keep allowing access
+	// and new grants could keep being denied until cache entries expire.
+	service.permCache = &noopCache[map[string]bool]{}
+	service.permDenialCache = &noopCache[bool]{}
+
 	service.idCache = legacyCheckCache[store.UserIdentifiers]{cache: s.idCache}
 	service.userTeamCache = legacyCheckCache[[]int64]{cache: s.userTeamCache}
 	service.basicRoleCache = legacyCheckCache[store.BasicRole]{cache: s.basicRoleCache}
 	service.folderCache = legacyCheckCache[folderTree]{cache: s.folderCache}
 	service.teamIDCache = legacyCheckCache[map[int64]string]{cache: s.teamIDCache}
-	// Scope resolutions already have a LegacyCheck-specific cache. Grants stay uncached.
+
 	return service
 }
 
