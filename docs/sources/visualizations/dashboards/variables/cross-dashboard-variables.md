@@ -114,7 +114,7 @@ To create a cross-dashboard variable from a dashboard, follow these steps:
 1. Enter an optional description of your changes and click **Save**.
 
 You must save the dashboard to keep using the new variable on it.
-If you discard your changes, the dashboard keeps its own copy of the variable, and the cross-dashboard variable remains available to other dashboards.
+If you discard your dashboard changes, the cross-dashboard variable still exists, but it isn't added to this dashboard.
 
 The **Scope** option is only available while you add a new variable.
 It isn't available for existing dashboard variables or for variables that you add to rows or tabs.
