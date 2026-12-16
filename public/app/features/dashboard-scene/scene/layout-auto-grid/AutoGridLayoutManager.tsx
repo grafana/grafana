@@ -14,9 +14,9 @@ import {
 import { type Spec as DashboardV2Spec } from '@grafana/schema/apis/dashboard.grafana.app/v2';
 import { GRID_CELL_VMARGIN } from 'app/core/constants';
 import {
+  canArrangeLayout,
   isDashboardReviewing,
   isDashboardSceneLike,
-  isFullDashboardEditing,
 } from 'app/features/dashboard-scene/scene/types/dashboard';
 import { isDashboardNewLayoutsEnabled } from 'app/features/dashboard/api/utils';
 import { type OptionsPaneItemDescriptor } from 'app/features/dashboard/components/PanelEditor/OptionsPaneItemDescriptor';
@@ -145,7 +145,7 @@ export class AutoGridLayoutManager
     this.addActivationHandler(() => {
       const root = this.getRoot();
       if (isDashboardSceneLike(root) && isDashboardReviewing(root.state)) {
-        this.editModeChanged(false);
+        this.editModeChanged(canArrangeLayout(root.state));
       }
       // Children changes (add/remove/drag between grids, undo/redo) can change
       // whether any panel opts into content-fit, so autoRows must be recomputed.
@@ -450,7 +450,7 @@ export class AutoGridLayoutManager
     const layoutManager = AutoGridLayoutManager.createEmpty();
     layoutManager.state.layout.setState({
       children,
-      isDraggable: isFullDashboardEditing(getDashboardSceneFor(layout).state),
+      isDraggable: canArrangeLayout(getDashboardSceneFor(layout).state),
     });
 
     return layoutManager;
