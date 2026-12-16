@@ -92,7 +92,7 @@ export async function probeProxyGet<T>(
       settings?.uid === uid && !settings.rawRef
         ? getDataSourceEndpoint('proxy', settings).url
         : `/api/datasources/proxy/uid/${encodeURIComponent(uid)}`;
-    const url = `${baseUrl}/${path.replace(/^\/+/, '')}`;
+    const url = `${baseUrl}/${path}`;
     return lastValueFrom(
       getBackendSrv()
         .fetch<T>({ url, params, method: 'GET', showErrorAlert: false, abortSignal: s })

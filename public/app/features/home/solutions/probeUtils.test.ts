@@ -184,7 +184,7 @@ describe('probeProxyGet', () => {
     setTestFlags({ 'datasources.apiserver.fe-allowed-types': { proxy: ['tempo'] } });
     mockFetch.mockReturnValue(of({ data: { traces: [] } }));
 
-    await expect(probeProxyGet('tempo', '/api/search', params)).resolves.toEqual({ traces: [] });
+    await expect(probeProxyGet('tempo', 'api/search', params)).resolves.toEqual({ traces: [] });
     expect(mockFetch).toHaveBeenCalledWith(
       expect.objectContaining({
         url: '/apis/tempo.datasource.grafana.app/v0alpha1/namespaces/default/datasources/tempo/proxy/api/search',
