@@ -139,11 +139,6 @@ When building product UI, check `@grafana/ui` before writing a custom component.
 
 **Patterns**: Redux Toolkit with slices (not old Redux), function components with hooks, Emotion CSS-in-JS via `useStyles2`, RTK Query for data fetching, React Testing Library for tests.
 
-For values used in CSS declarations, prefer native CSS color math over
-`colorManipulator` when the supported browsers can express the operation.
-For a divider with a fixed 25% alpha, use `rgb(from <color> r g b / 0.25)`.
-This sets the alpha even if the source color is already translucent.
-
 ### Shared Packages (`packages/`)
 
 `@grafana/data` (data structures), `@grafana/ui` (components), `@grafana/runtime` (runtime services), `@grafana/schema` (CUE-generated types), `@grafana/scenes` (dashboard framework).
