@@ -136,7 +136,7 @@ Grafana doesn’t support automatic migration, so we recommend that you [re-crea
 To create a contact point with an email integration, complete the following steps.
 
 1. Navigate to **Alerts & IRM** -> **Alerting** -> **Notification configuration**, then select the **Contact points** tab.
-1. Click **+ New contact point**.
+1. Click **New contact point**.
 1. Enter a name for the contact point.
 1. From the **Integration** list, select **Email**.
 1. Set up the required [settings](#integration-fields) for your Email configuration.

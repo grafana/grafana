@@ -84,7 +84,7 @@ Grafana doesn’t support automatic migration, so we recommend that you [re-crea
 In Grafana Alerting, configure the destination for Pushover notifications.
 
 1. Navigate to **Alerts & IRM** -> **Alerting** -> **Notification configuration** and select **Contact points**.
-1. Click **+ Add contact point**.
+1. Click **New contact point**.
 1. Enter a contact point name.
 1. From the **Integration** list, select **Pushover**.
 1. Enter the **API Token** and the recipient key in **User key(s)**.

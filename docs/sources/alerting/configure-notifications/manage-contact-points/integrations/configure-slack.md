@@ -113,7 +113,7 @@ The following table lists the supported fields.
 
 #### Legacy Slack actions
 
-`actions[]` — Use one object per action. Supply a URL or a name and value.
+Use one object per action in `actions[]`. Supply a URL or a name and value.
 
 | Field       | Configuration name | Properties | Description                                                                                                                                                                  |
 | ----------- | ------------------ | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -155,7 +155,7 @@ Grafana doesn’t support automatic migration, so we recommend that you [re-crea
 To create your Slack integration in Grafana Alerting, complete the following steps.
 
 1. Navigate to **Alerts & IRM** -> **Alerting** -> **Notification configuration**, then select the **Contact points** tab.
-1. Click **+ Add contact point**.
+1. Click **New contact point**.
 1. Enter a contact point name.
 1. From the Integration list, select Slack.
 1. If you are using a Slack API token:

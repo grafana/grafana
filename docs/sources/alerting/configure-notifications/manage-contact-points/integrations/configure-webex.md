@@ -45,7 +45,7 @@ The following table lists the supported fields.
 
 | Field             | Configuration name | Properties | Description                                                                                                                                                                                                                                                             |
 | ----------------- | ------------------ | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **API URL**       | `api_url`          |            | Webex API endpoint for posting messages.                                                                                                                                                                                                                                |
+| **API URL**       | `api_url`          | Required   | Webex API endpoint for posting messages.                                                                                                                                                                                                                                |
 | **Room ID**       | `room_id`          | Required   | ID of the destination Webex space.                                                                                                                                                                                                                                      |
 | **Message**       | `message`          |            | Message body. Supports [templates](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/template-notifications/legacy-reference/). The default value is the `webex.default.message` template. Grafana truncates the rendered Legacy message to 7,439 bytes. |
 | **HTTP Config**   | `http_config`      | Required   | Set `authorization.credentials` to the bot token for bearer authentication. Refer to [Legacy HTTP client](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/manage-contact-points/legacy-http-settings/#http-client).                                    |
@@ -60,7 +60,7 @@ Grafana doesn’t support automatic migration, so we recommend that you [re-crea
 In Grafana Alerting, configure the destination for Cisco Webex Teams notifications.
 
 1. Navigate to **Alerts & IRM** -> **Alerting** -> **Notification configuration** and select **Contact points**.
-1. Click **+ Add contact point**.
+1. Click **New contact point**.
 1. Enter a contact point name.
 1. From the **Integration** list, select **Cisco Webex Teams**.
 1. Enter the destination **Room ID** and the **Bot Token**.

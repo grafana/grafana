@@ -114,7 +114,7 @@ The following fields apply only to Events API v2 (`routing_key`).
 
 #### Legacy PagerDuty images
 
-`images[]` — Grafana skips entries without `src`.
+Grafana skips entries in `images[]` that lack `src`.
 
 | Field      | Configuration name | Properties | Description                                                                                                                                                                    |
 | ---------- | ------------------ | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -124,7 +124,7 @@ The following fields apply only to Events API v2 (`routing_key`).
 
 #### Legacy PagerDuty links
 
-`links[]` — Grafana skips entries without `href`.
+Grafana skips entries in `links[]` that lack `href`.
 
 | Field    | Configuration name | Properties | Description                                                                                                                                                                    |
 | -------- | ------------------ | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -135,7 +135,7 @@ The following fields apply only to Events API v2 (`routing_key`).
 
 - **Timeout**: Unlike Alertmanager, Grafana accepts only unsigned whole numbers in units of milliseconds or larger. For example, use `1s500ms` instead of `1.5s`.
 - **Nested details**: The contact point editor can’t edit nested values in `details`. Use the notification API or supply them during import.
-- **HTTP errors**: Grafana reports HTTP 401, 403, and 429 as `clientError`. Alertmanager v0.34.1 reports 401 and 403 as `authError` and 429 as `rateLimited`.
+- **HTTP errors**: For Events API v2, Grafana reports HTTP 401, 403, and 429 as `clientError`. Alertmanager v0.34.1 reports 401 and 403 as `authError` and 429 as `rateLimited`.
 - **Tracing**: Grafana doesn’t include Alertmanager v0.34.1’s HTTP client spans in notification traces.
 
 {{< admonition type="caution" >}}
@@ -154,7 +154,7 @@ Grafana doesn’t support automatic migration, so we recommend that you [re-crea
 In Grafana Alerting, create a contact point for the PagerDuty service.
 
 1. Navigate to **Alerts & IRM** -> **Alerting** -> **Notification configuration**, then select the **Contact points** tab.
-1. Click **+ Add contact point**.
+1. Click **New contact point**.
 1. Enter a contact point name.
 1. From the Integration list, select **PagerDuty**.
 1. Paste your integration key into **Integration Key**.

@@ -27,19 +27,19 @@ For Grafana (v1) integrations, refer to [HTTP settings for Grafana (v1) integrat
 
 Choose only one authentication method: basic authentication, authorization, or OAuth2.
 
-| Field                        | Configuration name       | Properties | Description                                                                             |
-| ---------------------------- | ------------------------ | ---------- | --------------------------------------------------------------------------------------- |
-| **Basic auth**               | `basic_auth`             |            | Send a username and password. Refer to [Basic authentication](#basic-authentication).   |
-| **Authorization**            | `authorization`          |            | Send credentials in the Authorization header. Refer to [Authorization](#authorization). |
-| **Follow redirects**         | `follow_redirects`       |            | Follow HTTP redirects.                                                                  |
-| **Enable HTTP2**             | `enable_http2`           |            | Allow HTTP/2 connections.                                                               |
-| **HTTP Headers**             | `http_headers`           |            | Additional headers to include in requests.                                              |
-| **Proxy URL**                | `proxy_url`              |            | URL of the HTTP proxy.                                                                  |
-| **No Proxy**                 | `no_proxy`               |            | Comma-separated list of addresses or domains that bypass the proxy.                     |
-| **Proxy From Environment**   | `proxy_from_environment` |            | Read proxy settings from the environment instead of using a proxy URL.                  |
-| **Proxy Header Environment** | `proxy_connect_header`   |            | Headers to send with a CONNECT request to the proxy.                                    |
-| **TLS config**               | `tls_config`             |            | TLS settings for this connection. Refer to [TLS](#tls).                                 |
-| **OAuth2**                   | `oauth2`                 |            | Obtain an access token using client credentials. Refer to [OAuth2](#oauth2).            |
+| Field                        | Configuration name       | Properties | Description                                                                                                                  |
+| ---------------------------- | ------------------------ | ---------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| **Basic auth**               | `basic_auth`             |            | Send a username and password. Refer to [Basic authentication](#basic-authentication).                                        |
+| **Authorization**            | `authorization`          |            | Send credentials in the Authorization header. Refer to [Authorization](#authorization).                                      |
+| **Follow redirects**         | `follow_redirects`       |            | Follow HTTP redirects.                                                                                                       |
+| **Enable HTTP2**             | `enable_http2`           |            | Allow HTTP/2 connections.                                                                                                    |
+| **HTTP Headers**             | `http_headers`           |            | Additional headers to include in requests.                                                                                   |
+| **Proxy URL**                | `proxy_url`              |            | URL of the HTTP proxy.                                                                                                       |
+| **No Proxy**                 | `no_proxy`               |            | Comma-separated list of addresses or domains that bypass the proxy. Requires `proxy_url`.                                    |
+| **Proxy From Environment**   | `proxy_from_environment` |            | Read proxy settings from the environment. If enabled, leave `proxy_url` and `no_proxy` empty.                                |
+| **Proxy Header Environment** | `proxy_connect_header`   |            | Headers to send with a `CONNECT` request to the proxy. Set `proxy_url` or enable `proxy_from_environment` to use this field. |
+| **TLS config**               | `tls_config`             |            | TLS settings for this connection. Refer to [TLS](#tls).                                                                      |
+| **OAuth2**                   | `oauth2`                 |            | Obtain an access token using client credentials. Refer to [OAuth2](#oauth2).                                                 |
 
 ## Basic authentication
 
@@ -74,15 +74,15 @@ Use TLS settings to verify the server certificate and select TLS versions for HT
 
 Grafana exchanges the client ID and secret for an access token. It sends the token with each notification request.
 
-| Field                        | Configuration name       | Properties                                                                                                                | Description                                                            |
-| ---------------------------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| **Client ID**                | `client_id`              | Required                                                                                                                  | Client identifier from the authorization server.                       |
-| **Client secret**            | `client_secret`          | Required, [secret](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/manage-contact-points/#secure-fields) | Secret for the registered client.                                      |
-| **Token URL**                | `token_url`              | Required                                                                                                                  | Endpoint that issues access tokens.                                    |
-| **Scopes**                   | `scopes`                 |                                                                                                                           | Permissions to request with the token.                                 |
-| **Additional parameters**    | `endpoint_params`        |                                                                                                                           | Additional parameters to send to the token endpoint.                   |
-| **TLS config**               | `tls_config`             |                                                                                                                           | TLS settings for requests to the token endpoint. Refer to [TLS](#tls). |
-| **Proxy URL**                | `proxy_url`              |                                                                                                                           | URL of the HTTP proxy.                                                 |
-| **No Proxy**                 | `no_proxy`               |                                                                                                                           | Comma-separated list of addresses or domains that bypass the proxy.    |
-| **Proxy From Environment**   | `proxy_from_environment` |                                                                                                                           | Read proxy settings from the environment instead of using a proxy URL. |
-| **Proxy Header Environment** | `proxy_connect_header`   |                                                                                                                           | Headers to send with a CONNECT request to the proxy.                   |
+| Field                        | Configuration name       | Properties                                                                                                                | Description                                                                                                                  |
+| ---------------------------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| **Client ID**                | `client_id`              | Required                                                                                                                  | Client identifier from the authorization server.                                                                             |
+| **Client secret**            | `client_secret`          | Required, [secret](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/manage-contact-points/#secure-fields) | Secret for the registered client.                                                                                            |
+| **Token URL**                | `token_url`              | Required                                                                                                                  | Endpoint that issues access tokens.                                                                                          |
+| **Scopes**                   | `scopes`                 |                                                                                                                           | Permissions to request with the token.                                                                                       |
+| **Additional parameters**    | `endpoint_params`        |                                                                                                                           | Additional parameters to send to the token endpoint.                                                                         |
+| **TLS config**               | `tls_config`             |                                                                                                                           | TLS settings for requests to the token endpoint. Refer to [TLS](#tls).                                                       |
+| **Proxy URL**                | `proxy_url`              |                                                                                                                           | URL of the HTTP proxy.                                                                                                       |
+| **No Proxy**                 | `no_proxy`               |                                                                                                                           | Comma-separated list of addresses or domains that bypass the proxy. Requires `proxy_url`.                                    |
+| **Proxy From Environment**   | `proxy_from_environment` |                                                                                                                           | Read proxy settings from the environment. If enabled, leave `proxy_url` and `no_proxy` empty.                                |
+| **Proxy Header Environment** | `proxy_connect_header`   |                                                                                                                           | Headers to send with a `CONNECT` request to the proxy. Set `proxy_url` or enable `proxy_from_environment` to use this field. |

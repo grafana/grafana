@@ -40,7 +40,7 @@ For a minimal setup, refer to [Example using an access key](#example-using-an-ac
 
 Choose one destination: a topic ARN, a phone number, or a target ARN.
 
-Grafana validates topic and target ARNs before it renders templates. If you use a template, the unrendered value must already have a valid ARN format.
+Grafana validates topic and target ARNs before it renders templates. The template itself must have a valid ARN format.
 
 | Field                      | Configuration name | Properties | Description                                                                                                                                                                                                 |
 | -------------------------- | ------------------ | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

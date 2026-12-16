@@ -43,7 +43,7 @@ Choose a group robot webhook to notify a group chat or an application to notify 
 In Grafana Alerting, configure the destination for WeCom notifications.
 
 1. Navigate to **Alerts & IRM** -> **Alerting** -> **Notification configuration** and select **Contact points**.
-1. Click **+ Add contact point**.
+1. Click **New contact point**.
 1. Enter a contact point name.
 1. From the **Integration** list, select **WeCom**.
 1. For a group robot, enter the **Webhook URL**. For an application, leave the URL empty and enter **Agent ID**, **Corp ID**, and **Secret**. Set **To User** before testing to avoid notifying everyone.
