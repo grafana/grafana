@@ -88,7 +88,7 @@ func (b *NativeBackend) Request(ctx context.Context, method, path, contentType s
 func (b *NativeBackend) clientForOrigin(origin *url.URL) http.Client {
 	client := *b.Client
 	client.CheckRedirect = func(req *http.Request, via []*http.Request) error {
-		if req.URL.Scheme != origin.Scheme || !strings.EqualFold(req.URL.Host, origin.Host) {
+		if req.URL.Scheme != origin.Scheme || !strings.EqualFold(req.URL.Hostname(), origin.Hostname()) || effectiveHTTPPort(req.URL) != effectiveHTTPPort(origin) {
 			return http.ErrUseLastResponse
 		}
 		if b.Client.CheckRedirect != nil {
@@ -100,6 +100,16 @@ func (b *NativeBackend) clientForOrigin(origin *url.URL) http.Client {
 		return nil
 	}
 	return client
+}
+
+func effectiveHTTPPort(u *url.URL) string {
+	if port := u.Port(); port != "" {
+		return port
+	}
+	if u.Scheme == "https" {
+		return "443"
+	}
+	return "80"
 }
 
 func (b *NativeBackend) JSON(ctx context.Context, method, path string, body any, result any) error {

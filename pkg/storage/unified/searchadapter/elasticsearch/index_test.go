@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"slices"
 	"strings"
@@ -445,6 +446,29 @@ func TestElasticsearchTransportRejectsCrossOriginRedirect(t *testing.T) {
 	require.ErrorAs(t, err, &redirected)
 	require.Equal(t, http.StatusTemporaryRedirect, redirected.Status)
 	require.Zero(t, otherRequests.Load())
+}
+
+func TestElasticsearchTransportRedirectOriginPorts(t *testing.T) {
+	for _, tc := range []struct {
+		name, origin, destination string
+		wantErr                   error
+	}{
+		{name: "HTTPS default port", origin: "https://search.example", destination: "https://search.example:443/index"},
+		{name: "HTTP default port", origin: "http://SEARCH.example:80", destination: "http://search.example/index"},
+		{name: "different port", origin: "https://search.example", destination: "https://search.example:9200/index", wantErr: http.ErrUseLastResponse},
+		{name: "different scheme", origin: "https://search.example", destination: "http://search.example:443/index", wantErr: http.ErrUseLastResponse},
+		{name: "different hostname", origin: "https://search.example", destination: "https://other.example:443/index", wantErr: http.ErrUseLastResponse},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			origin, err := parseElasticsearchOrigin(tc.origin)
+			require.NoError(t, err)
+			destination, err := url.Parse(tc.destination)
+			require.NoError(t, err)
+			backend := &NativeBackend{Client: http.DefaultClient}
+			client := backend.clientForOrigin(origin)
+			require.ErrorIs(t, client.CheckRedirect(&http.Request{URL: destination}, []*http.Request{{URL: origin}}), tc.wantErr)
+		})
+	}
 }
 
 func TestElasticsearchDocumentRefsUseOneSnapshot(t *testing.T) {
