@@ -42,7 +42,7 @@ func TestLegacyCheckTeamMembershipSnapshot(t *testing.T) {
 				memberships.err = tc.teamIDs != nil
 				permissions := &legacyTeamGrantStore{}
 				s.permissionStore = permissions
-				client := newEmbeddedLegacyCheckTestClient(s)
+				client := newEmbeddedLegacyCheckTestClient(t, s)
 
 				allowed, err := client.LegacyCheck(t.Context(), legacyclient.LegacyCheckRequest{
 					Namespace: "org-12", RequesterOrgID: proto.Int64(12), Subject: "user:checked-user",
@@ -77,7 +77,9 @@ func TestLegacyCheckTeamSnapshotResolverDependencies(t *testing.T) {
 					return []string{"folders:uid:parent"}, nil
 				},
 			), "folders:read"))
-			s := NewTestService("checked-user", nil, nil).WithLegacyScopeResolvers(acimpl.ProvideScopeResolverRegistry(ac), types.OrgNamespaceFormatter)
+			s, scopeResolverErr := NewTestService("checked-user", nil, nil).WithLegacyScopeResolvers(acimpl.ProvideScopeResolverRegistry(ac), types.OrgNamespaceFormatter)
+			require.NoError(t, scopeResolverErr)
+
 			memberships := s.identityStore.(*fakeIdentityStore)
 			memberships.err = true
 			permissions := &legacyTeamGrantStore{}
@@ -90,7 +92,7 @@ func TestLegacyCheckTeamSnapshotResolverDependencies(t *testing.T) {
 				ctx = shadow.WithContext(ctx)
 			}
 
-			allowed, err := newEmbeddedLegacyCheckTestClient(s).LegacyCheck(ctx, legacyclient.LegacyCheckRequest{
+			allowed, err := newEmbeddedLegacyCheckTestClient(t, s).LegacyCheck(ctx, legacyclient.LegacyCheckRequest{
 				Namespace: "org-12", RequesterOrgID: proto.Int64(12), Subject: "user:checked-user",
 				TeamIDs: []int64{legacyGrantedTeamID}, SkipCache: true,
 				Evaluator: accesscontrol.EvalPermission("library.panels:read", "library.panels:uid:panel"),

@@ -62,7 +62,7 @@ func TestIntegrationLoaderCacheOptionsAndFailures(t *testing.T) {
 			check := func(options ac.Options, want ...ac.Permission) {
 				t.Helper()
 				before := z.calls
-				got, err := loader.GetUserPermissions(context.Background(), requester, options)
+				got, err := loader.GetUserPermissions(t.Context(), requester, options)
 				require.NoError(t, err)
 				if z.calls > before {
 					require.Equal(t, options.ReloadCache, z.skipCache)
@@ -81,7 +81,7 @@ func TestIntegrationLoaderCacheOptionsAndFailures(t *testing.T) {
 			check(ac.Options{ReloadCache: true}, a, a) // Best effort, not a partial SQL success.
 			z.err, z.permissions = nil, []ac.Permission{b}
 			check(ac.Options{}, a, a, c) // Failed reload retains the last successful cache entry.
-			require.NoError(t, loader.ClearUserPermissionCache(context.Background(), requester))
+			require.NoError(t, loader.ClearUserPermissionCache(t.Context(), requester))
 			check(ac.Options{}, a, a, b)
 			check(ac.Options{ReloadCache: true, SkipZanzanaCache: true}, a, a, b)
 		})
@@ -108,7 +108,7 @@ func TestIntegrationLoaderConcurrentSnapshots(t *testing.T) {
 	for range cap(results) {
 		go func() {
 			<-start
-			permissions, err := loader.GetUserPermissions(context.Background(), requester, ac.Options{})
+			permissions, err := loader.GetUserPermissions(t.Context(), requester, ac.Options{})
 			results <- result{permissions, err}
 		}()
 	}

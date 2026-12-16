@@ -1,3 +1,5 @@
+import { omit } from 'lodash';
+
 import { locationUtil, type UrlQueryMap } from '@grafana/data';
 import { t } from '@grafana/i18n';
 import { type Status, type Spec as DashboardV2Spec } from '@grafana/schema/apis/dashboard.grafana.app/v2';
@@ -11,11 +13,14 @@ import {
   AnnoKeyGrantPermissions,
   AnnoKeyMessage,
   DeprecatedInternalId,
+  LabelKeyLifecycle,
   type Resource,
   type ResourceClient,
   type ResourceForCreate,
   type ResourceList,
 } from 'app/features/apiserver/types';
+import { getDraftDashboardExtension } from 'app/features/dashboard-scene/saving/enterprise-components/DraftDashboardExtension';
+import { trackDashboardCreate } from 'app/features/dashboard-scene/saving/trackDashboardCreate';
 import { convertSpecToWireFormat } from 'app/features/dashboard-scene/serialization/transformationCompat';
 import { getDashboardUrl } from 'app/features/dashboard-scene/utils/getDashboardUrl';
 import { type DeleteDashboardResponse } from 'app/features/manage-dashboards/types';
@@ -44,9 +49,10 @@ export function getK8sV2DashboardApiConfig() {
   };
 }
 
-export class K8sDashboardV2API
-  implements DashboardAPI<DashboardWithAccessInfo<DashboardV2Spec> | DashboardDTO, DashboardV2Spec>
-{
+export class K8sDashboardV2API implements DashboardAPI<
+  DashboardWithAccessInfo<DashboardV2Spec> | DashboardDTO,
+  DashboardV2Spec
+> {
   private client: ResourceClient<DashboardV2Spec, Status>;
 
   constructor() {
@@ -158,14 +164,35 @@ export class K8sDashboardV2API
 
     const requestOptions = getRequestOptions(options);
 
+    // An update can also create the dashboard, for example an import that keeps the uid from its JSON. Such a create
+    // gets no draft labels and reports no create event: the update response does not say whether it was new.
     if (obj.metadata.name && !options.create) {
       delete obj.metadata.labels?.[DeprecatedInternalId];
+      if (options.publish) {
+        // Copy instead of deleting: the labels object is the open dashboard's, and a failed save must not change it
+        obj.metadata.labels = omit(obj.metadata.labels, LabelKeyLifecycle);
+      }
       return this.client.update(obj, undefined, requestOptions).then((v) => this.asSaveDashboardResponseDTO(v));
     }
 
     // clear the deprecated id label so the backend generates a new unique id to prevent duplicate ids.
     delete obj.metadata.labels?.[DeprecatedInternalId];
-    return await this.client.create(obj, undefined, requestOptions).then((v) => this.asSaveDashboardResponseDTO(v));
+
+    // Not gated on isEnabled(): that value is cached and can be stale, so the extension decides on a fresh read
+    const createLabels = options.publish ? undefined : await getDraftDashboardExtension()?.getCreateLabels();
+    if (createLabels && Object.keys(createLabels).length > 0) {
+      obj.metadata.labels = { ...obj.metadata.labels, ...createLabels };
+    }
+    return await this.client.create(obj, undefined, requestOptions).then((v) => {
+      trackDashboardCreate({
+        dashboardUid: v.metadata.name,
+        storedLabels: v.metadata.labels,
+        requestedLabels: createLabels,
+        createdFrom: options.createdFrom,
+        published: options.publish,
+      });
+      return this.asSaveDashboardResponseDTO(v);
+    });
   }
 
   asSaveDashboardResponseDTO(v: Resource<DashboardV2Spec>): SaveDashboardResponseDTO {

@@ -2,6 +2,7 @@ package db_test
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"testing"
 
@@ -81,6 +82,19 @@ func TestNewWithTxFunc(t *testing.T) {
 		require.Error(t, err)
 		require.ErrorContains(t, err, txOpStr)
 		require.ErrorContains(t, err, rollbackStr)
+	})
+
+	t.Run("fail tx; tx already done", func(t *testing.T) {
+		t.Parallel()
+		mDB, mTx := mocks.NewDB(t), mocks.NewTx(t)
+
+		mDB.EXPECT().BeginTx(mock.Anything, mock.Anything).Return(mTx, nil)
+		mTx.EXPECT().Rollback().Return(sql.ErrTxDone)
+
+		err := execTest(t, mDB, context.DeadlineExceeded)
+		require.ErrorIs(t, err, context.DeadlineExceeded)
+		require.NotErrorIs(t, err, sql.ErrTxDone)
+		require.NotContains(t, err.Error(), rollbackStr)
 	})
 
 	t.Run("fail commit", func(t *testing.T) {

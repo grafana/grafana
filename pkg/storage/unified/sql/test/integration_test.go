@@ -274,7 +274,7 @@ func TestIntegrationSQLPollingNotifierDeliversAllWrites(t *testing.T) {
 func TestIntegrationSearchAndStorage(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 
 	// Create a new bleve backend
 	searchBackend, err := search.NewBleveBackend(search.BleveOptions{
@@ -309,21 +309,21 @@ func TestIntegrationSearchBackedList(t *testing.T) {
 	}
 
 	t.Run("kv backend (batched reads)", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		scans := &unitest.DataKeyScanCounter{}
 		backend, _ := unitest.NewTestSqlKvBackendWithKV(t, ctx, scans.Wrap)
 		unitest.RunTestSearchBackedList(t, ctx, backend, newBleve(t), unitest.SearchBackedListOptions{ExpectBatchReads: true, DataKeyScans: scans.Scans})
 	})
 
 	t.Run("kv backend (batched reads, authorize before fetch)", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		scans := &unitest.DataKeyScanCounter{}
 		backend, _ := unitest.NewTestSqlKvBackendWithKV(t, ctx, scans.Wrap)
 		unitest.RunTestSearchBackedList(t, ctx, backend, newBleve(t), unitest.SearchBackedListOptions{ExpectBatchReads: true, AuthorizeBeforeFetch: true, DataKeyScans: scans.Scans})
 	})
 
 	t.Run("sql backend (per-resource fallback)", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		unitest.RunTestSearchBackedList(t, ctx, newTestBackend(t, false, 0, 0), newBleve(t), unitest.SearchBackedListOptions{ExpectBatchReads: false})
 	})
 }
@@ -342,14 +342,14 @@ func TestIntegrationSearchBackedTrashList(t *testing.T) {
 	}
 
 	t.Run("kv backend (batched reads)", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		scans := &unitest.DataKeyScanCounter{}
 		backend, _ := unitest.NewTestSqlKvBackendWithKV(t, ctx, scans.Wrap)
 		unitest.RunTestSearchBackedTrashList(t, ctx, backend, newBleve(t), unitest.SearchBackedListOptions{ExpectBatchReads: true, DataKeyScans: scans.Scans})
 	})
 
 	t.Run("sql backend (storage fallback)", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		unitest.RunTestSearchBackedTrashList(t, ctx, newTestBackend(t, false, 0, 0), newBleve(t), unitest.SearchBackedListOptions{})
 	})
 }
@@ -392,7 +392,7 @@ func TestClientServer(t *testing.T) {
 	grpcService.Health.Register(svc, resourcepb.ResourceStore_ServiceDesc.ServiceName)
 	var client resourcepb.ResourceStoreClient
 
-	clientCtx := identity.WithRequester(context.Background(), &identity.StaticRequester{
+	clientCtx := identity.WithRequester(t.Context(), &identity.StaticRequester{
 		Type:    types.TypeUser,
 		UserID:  1,
 		UserUID: "user-uid-1",
@@ -421,7 +421,7 @@ func TestClientServer(t *testing.T) {
 			"kind": "resource",
 			"metadata": {
 				"name": "item1",
-				"namespace": "namespace"
+				"namespace": "default"
 			},
 			"spec": {}
 		}`)
@@ -449,7 +449,7 @@ func TestClientServer(t *testing.T) {
 
 func resourceKey(name string) *resourcepb.ResourceKey {
 	return &resourcepb.ResourceKey{
-		Namespace: "namespace",
+		Namespace: "default",
 		Group:     "group",
 		Resource:  "resource",
 		Name:      name,
@@ -487,7 +487,7 @@ func TestIntegrationSearchClientServer(t *testing.T) {
 	require.NoError(t, err)
 	backendService := backend.(services.Service)
 	require.NotNil(t, backendService)
-	require.NoError(t, services.StartAndAwaitRunning(context.Background(), backendService))
+	require.NoError(t, services.StartAndAwaitRunning(t.Context(), backendService))
 
 	grpcService, err := grpcserver.ProvideDSKitService(cfg, otel.Tracer("test-grpc-server"), prometheus.NewPedanticRegistry(), "test-grpc-server")
 	require.NoError(t, err)
@@ -514,7 +514,7 @@ func TestIntegrationSearchClientServer(t *testing.T) {
 	grpcService.Health.Register(svc, resourcepb.ResourceIndex_ServiceDesc.ServiceName)
 	var client resource.SearchClient
 	// Use identity.WithRequester to set up proper auth context for gRPC client interceptors
-	clientCtx := identity.WithRequester(context.Background(), &identity.StaticRequester{
+	clientCtx := identity.WithRequester(t.Context(), &identity.StaticRequester{
 		Type:    types.TypeUser,
 		UserID:  1,
 		UserUID: "user-uid-1",
@@ -680,7 +680,7 @@ func newSharedDBBackends(t *testing.T, optSets ...[]sql.StorageBackendOption) []
 		svc, ok := backend.(services.Service)
 		require.True(t, ok)
 		require.NoError(t, services.StartAndAwaitRunning(testutil.NewTestContext(t, time.Now().Add(time.Minute)), svc))
-		t.Cleanup(func() { _ = services.StopAndAwaitTerminated(context.Background(), svc) })
+		t.Cleanup(func() { _ = services.StopAndAwaitTerminated(context.WithoutCancel(t.Context()), svc) })
 		backends = append(backends, backend)
 	}
 	return backends
@@ -861,9 +861,9 @@ func TestIntegrationSQLBackendWatchRecoversFromBusRestart(t *testing.T) {
 	require.NoError(t, err)
 	// Restarted brokers register later cleanups; stop the clients before any broker.
 	defer func() {
-		require.NoError(t, srv.Stop(context.Background()))
+		require.NoError(t, srv.Stop(t.Context()))
 		pubConn.Close()
-		require.NoError(t, services.StopAndAwaitTerminated(context.Background(), sub))
+		require.NoError(t, services.StopAndAwaitTerminated(t.Context(), sub))
 	}()
 
 	create := func(name string) int64 {
@@ -1059,9 +1059,9 @@ func TestIntegrationSQLBackendWatchAfterALateNotification(t *testing.T) {
 	})
 	require.NoError(t, err)
 	defer func() {
-		require.NoError(t, srv.Stop(context.Background()))
+		require.NoError(t, srv.Stop(t.Context()))
 		pubConn.Close()
-		require.NoError(t, services.StopAndAwaitTerminated(context.Background(), sub))
+		require.NoError(t, services.StopAndAwaitTerminated(t.Context(), sub))
 	}()
 
 	create := func(name string) int64 {

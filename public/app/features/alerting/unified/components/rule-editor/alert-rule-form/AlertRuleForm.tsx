@@ -20,6 +20,7 @@ import {
   isGrafanaManagedRuleByType,
   isPausedRule,
   isRecordingRuleByType,
+  isUngroupedRuleGroup,
   rulerRuleType,
 } from 'app/features/alerting/unified/utils/rules';
 import { isExpressionQuery } from 'app/features/expressions/guards';
@@ -177,7 +178,10 @@ export const AlertRuleForm = ({ existing, prefill, isManualRestore }: Props) => 
 
     const errorTitle = t('alerting.alert-rule-form.error-title', 'Failed to save alert rule');
 
-    if (grafanaTypeRule && shouldUseGmaOnlyListView()) {
+    // Rules still in an evaluation group are saved through the ruler API so they stay in their group.
+    const isInEvaluationGroup = Boolean(existing && !isUngroupedRuleGroup(existing.group.name));
+
+    if (grafanaTypeRule && shouldUseGmaOnlyListView() && !isInEvaluationGroup) {
       try {
         if (!existing) {
           storeInLocalStorageValues(values);

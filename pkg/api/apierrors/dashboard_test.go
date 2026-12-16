@@ -222,7 +222,7 @@ func TestToDashboardErrorResponse(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			res := ToDashboardErrorResponse(context.Background(), tt.pluginStore, tt.input)
+			res := ToDashboardErrorResponse(t.Context(), tt.pluginStore, tt.input)
 			require.Equal(t, tt.want, res)
 		})
 	}

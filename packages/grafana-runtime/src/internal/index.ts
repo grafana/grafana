@@ -80,6 +80,7 @@ export {
 } from '../utils/getCachedPromise';
 export { type JourneyStartOptions, setJourneyTracker, setJourneyRegistry } from '../services/JourneyTracker';
 export { setKindRegistry } from '../services/KindRegistry';
+export { setPageHistoryService } from '../services/PageHistoryService';
 export { setStarsSrv } from '../services/StarsSrv';
 export {
   getListedPanelPluginMetas,
@@ -114,4 +115,6 @@ export {
 } from '../services/dataSource/constants';
 export { setExpressionDataSourceInstance } from '../services/dataSource/expressionDs';
 export { isSignedInOrAnonymous } from '../services/user';
+export { setAPIDiscoveryForTesting } from '../services/apiDiscovery/discovery';
+export { setAppManifestsForTesting } from '../services/apiDiscovery/manifests';
 export { assertPluginIdFormat } from '../services/pluginUtils';

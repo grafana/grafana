@@ -4,8 +4,9 @@ import { QueryField, makeValue } from '@grafana/ui';
 
 import { sandboxPluginDependencies } from '../sandbox/pluginDependencies';
 
+// SystemJS has to be imported before the sharedDependenciesMap
+// oxfmt-ignore
 import { SystemJS } from './systemjs';
-// eslint-disable-next-line import/order
 import { sharedDependenciesMap } from './sharedDependencies';
 import { buildImportMap } from './utils';
 

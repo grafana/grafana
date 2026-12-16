@@ -2,7 +2,7 @@ import { type PropsOf } from '@emotion/react';
 import { useState } from 'react';
 
 import { useAssistant } from '@grafana/assistant';
-import { AppEvents } from '@grafana/data';
+import { AppEvents, locationUtil } from '@grafana/data';
 import { t } from '@grafana/i18n';
 import { config } from '@grafana/runtime';
 import { type Button, type ComponentSize, Dropdown, Menu } from '@grafana/ui';
@@ -32,7 +32,8 @@ import {
   useRuleSilenceAbility,
 } from '../../hooks/abilities/rules/rulerRuleAbilities';
 import { EnrichmentAction } from '../../hooks/abilities/types';
-import { createShareLink, isLocalDevEnv, isOpenSourceEdition } from '../../utils/misc';
+import { isLocalDevEnv, isOpenSourceEdition } from '../../utils/environment';
+import { createShareLink } from '../../utils/misc';
 import * as ruleId from '../../utils/rule-id';
 import {
   getRuleUID,
@@ -197,7 +198,14 @@ const AlertRuleMenuItems = ({
         <>
           <Menu.Divider />
           {ruleExtensionLinks.map((extension) => (
-            <Menu.Item key={extension.id} label={extension.title} icon={extension.icon} onClick={extension.onClick} />
+            <Menu.Item
+              key={extension.id}
+              label={extension.title}
+              icon={extension.icon}
+              url={extension.path && locationUtil.assureBaseUrl(extension.path)}
+              target={extension.openInNewTab ? '_blank' : undefined}
+              onClick={extension.onClick}
+            />
           ))}
         </>
       )}

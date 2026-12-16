@@ -57,7 +57,7 @@ func (c *fakeAuthCache) Delete(_ context.Context, key string) error {
 }
 
 func TestSharedPermissionCache(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 	backing := newFakeAuthCache()
 	cache := newSharedPermissionCache(backing)
 
@@ -121,7 +121,7 @@ func TestPermissionCacheFailuresAreMisses(t *testing.T) {
 			tc.configure(backing)
 			loader := &Loader{cache: newSharedPermissionCache(backing)}
 			WithPermissionCacheTTL(time.Minute)(loader)
-			ctx := context.WithValue(context.Background(), remoteNamespaceKey{}, "stacks-1")
+			ctx := context.WithValue(t.Context(), remoteNamespaceKey{}, "stacks-1")
 			fresh := []ac.Permission{{Action: "users:read"}}
 			got, err := loader.cached(ctx, "direct", "key", ac.Options{}, func(context.Context) ([]ac.Permission, error) { return fresh, nil })
 			require.NoError(t, err)
@@ -139,7 +139,7 @@ func TestClearUserPermissionCacheIsTenantScoped(t *testing.T) {
 			loader := &Loader{cache: cache}
 			requester := &user.SignedInUser{UserID: 7, OrgID: 1}
 			tenant := func(ns string) context.Context {
-				return context.WithValue(context.Background(), remoteNamespaceKey{}, ns)
+				return context.WithValue(t.Context(), remoteNamespaceKey{}, ns)
 			}
 			keys := []string{ac.GetUserDirectPermissionCacheKey(requester), ac.GetZanzanaUserPermissionCacheKey(requester)}
 			for _, ns := range []string{"stacks-1", "stacks-2"} {

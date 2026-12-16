@@ -54,9 +54,9 @@ The `dashboard.grafana.app` API group also serves other resources, which this do
 - **Snapshots:** The `snapshots` resource, in `v0alpha1`.
 - **Search:** The `search` endpoint, in `v0alpha1`.
 - **Notebooks:** The `notebooks` resource, in `v2beta1`. Refer to [Notebooks HTTP API](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/developer-resources/api-reference/http-api/notebooks/).
-- **Global variables:** The `variables` resource, in `v2beta1`.
+- **Global variables:** The `variables` resource, in `v2`. Grafana also serves it in `v2beta1`, which uses the same schema.
 
-Notebooks and global variables are only available if their feature is enabled. For the endpoints of these resources, refer to [dashboard.grafana.app/v0alpha1](https://play.grafana.org/swagger?api=dashboard.grafana.app-v0alpha1) and [dashboard.grafana.app/v2beta1](https://play.grafana.org/swagger?api=dashboard.grafana.app-v2beta1) in Swagger.
+Notebooks and global variables are only available if their feature is enabled. For the endpoints of these resources, refer to these Swagger pages: [dashboard.grafana.app/v0alpha1](https://play.grafana.org/swagger?api=dashboard.grafana.app-v0alpha1) for library panels, snapshots, and search, [dashboard.grafana.app/v2beta1](https://play.grafana.org/swagger?api=dashboard.grafana.app-v2beta1) for notebooks, and [dashboard.grafana.app/v2](https://play.grafana.org/swagger?api=dashboard.grafana.app-v2) for global variables.
 {{< /admonition >}}
 
 The examples in the following sections use `v1`, except for [Use the v2 schema](#use-the-v2-schema).

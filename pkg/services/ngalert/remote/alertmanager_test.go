@@ -24,6 +24,9 @@ import (
 	"github.com/google/go-cmp/cmp/cmpopts"
 	"github.com/grafana/alerting/http/v0mimir"
 	"github.com/grafana/alerting/utils/hash"
+	"github.com/open-feature/go-sdk/openfeature"
+	"github.com/open-feature/go-sdk/openfeature/memprovider"
+	oftesting "github.com/open-feature/go-sdk/openfeature/testing"
 	amv2 "github.com/prometheus/alertmanager/api/v2/models"
 	"github.com/prometheus/alertmanager/config"
 	"github.com/prometheus/alertmanager/config/common"
@@ -81,7 +84,12 @@ const (
 	testNflog2   = "OgoqCgZncm91cDISEgoJcmVjZWl2ZXIyEgV0ZXN0MyoMCLSDkbAGEMvaofYCEgwIxJ+RsAYQy9qh9gI6CioKBmdyb3VwMRISCglyZWNlaXZlcjESBXRlc3QzKgwItIORsAYQy9qh9gISDAjEn5GwBhDL2qH2Ag=="
 )
 
+var flagProvider = oftesting.NewTestProvider()
+
 func TestMain(m *testing.M) {
+	if err := openfeature.SetProviderAndWait(flagProvider); err != nil {
+		panic(err)
+	}
 	testsuite.Run(m)
 }
 
@@ -228,7 +236,9 @@ func TestIntegrationApplyConfig(t *testing.T) {
 		SmtpConfig:    func(context.Context) (client.SmtpConfig, error) { return smtp, smtpErr },
 	}
 
-	ctx := t.Context()
+	ctx := flagProvider.UsingFlags(t, map[string]memprovider.InMemoryFlag{
+		featuremgmt.FlagAlertingRemoteSmtpDisabled: setting.NewInMemoryFlag(featuremgmt.FlagAlertingRemoteSmtpDisabled, true),
+	})
 	store := ngfakes.NewFakeKVStore(t)
 	require.NoError(t, store.Set(ctx, cfg.OrgID, "alertmanager", notifier.SilencesFilename, testSilence1))
 	require.NoError(t, store.Set(ctx, cfg.OrgID, "alertmanager", notifier.NotificationLogFilename, testNflog1))
@@ -312,6 +322,7 @@ func TestIntegrationApplyConfig(t *testing.T) {
 		StartTLSPolicy: "test",
 		StaticHeaders:  map[string]string{"test": "true"},
 		User:           "Test User",
+		Disabled:       true,
 	}
 	applied, err = moa.ApplyConfig(ctx, 1, &ngmodels.AlertConfiguration{AlertmanagerConfiguration: testGrafanaConfig})
 	require.NoError(t, err)
@@ -1732,4 +1743,23 @@ func mustToAMConfigDB(t *testing.T, in *v1.AMConfigV1) v1store.AMConfigDB {
 	dbModel, err := v1.ToDBModel(in)
 	require.NoError(t, err)
 	return *dbModel
+}
+
+func TestBuildConfigurationSmtpDisabled(t *testing.T) {
+	for _, enabled := range []bool{false, true} {
+		t.Run(fmt.Sprintf("toggle enabled=%t", enabled), func(t *testing.T) {
+			ctx := flagProvider.UsingFlags(t, map[string]memprovider.InMemoryFlag{
+				featuremgmt.FlagAlertingRemoteSmtpDisabled: setting.NewInMemoryFlag(featuremgmt.FlagAlertingRemoteSmtpDisabled, enabled),
+			})
+			am := &Alertmanager{
+				log: log.NewNopLogger(),
+				smtp: func(context.Context) (client.SmtpConfig, error) {
+					return client.SmtpConfig{Disabled: true}, nil
+				},
+			}
+			got, err := am.buildConfiguration(ctx, notify.NotificationsConfiguration{})
+			require.NoError(t, err)
+			require.Equal(t, enabled, got.SmtpConfig.Disabled)
+		})
+	}
 }

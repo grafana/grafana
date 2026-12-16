@@ -40,9 +40,9 @@ func (s *checkShadowServer) LegacyCheck(ctx context.Context, req *authzv1.Legacy
 	return &s.response, s.err
 }
 
-func newCheckShadowAccessControl(t *testing.T, server *checkShadowServer) *AccessControl {
+func newCheckShadowAccessControl(t *testing.T, server *checkShadowServer, options ...legacyCheckShadowOption) *AccessControl {
 	t.Helper()
-	ac := ProvideAccessControlTest()
+	ac := ProvideAccessControlTest(options...)
 	channel := &inprocgrpc.Channel{}
 	authzv1.RegisterLegacyAuthzServiceServer(channel, server)
 	require.NoError(t, ac.SetLegacyCheckClient(legacyclient.NewLegacyClient(channel), types.OrgNamespaceFormatter, prometheus.NewRegistry()))
@@ -90,7 +90,7 @@ func TestEvaluateLegacyCheckShadowRouting(t *testing.T) {
 			primaryEnabled: true,
 			shadowEnabled:  true,
 			wantAllowed:    true,
-			wantCalls:      1,
+			wantCalls:      2,
 		},
 		{
 			name:             "without resolvers retains shadowing",
@@ -98,7 +98,7 @@ func TestEvaluateLegacyCheckShadowRouting(t *testing.T) {
 			shadowEnabled:    true,
 			withoutResolvers: true,
 			wantAllowed:      true,
-			wantCalls:        1,
+			wantCalls:        2,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -191,7 +191,11 @@ func TestLegacyCheckShadowComparisons(t *testing.T) {
 				require.NoError(t, err)
 				require.Equal(t, tc.localAllowed, allowed)
 				synctest.Wait()
-				require.Equal(t, 1, server.calls)
+				wantCalls := 1
+				if tc.wantOutcome == shadow.Mismatch {
+					wantCalls = 2
+				}
+				require.Equal(t, wantCalls, server.calls)
 				require.Equal(t, float64(1), testutil.ToFloat64(ac.legacyCheckShadow.results.WithLabelValues(string(tc.wantOutcome))))
 			})
 		})
@@ -237,7 +241,7 @@ func TestLegacyCheckShadowSnapshotsAndDetaches(t *testing.T) {
 			captured = req
 			executionContext = inprocgrpc.ClientContext(ctx)
 			executionError = executionContext.Err()
-			return &authzv1.LegacyCheckResponse{Allowed: true}, nil
+			return &authzv1.LegacyCheckResponse{Allowed: req.SkipCache}, nil
 		}
 		requester := checkShadowUser()
 		scopes := []string{"folders:uid:allowed"}
@@ -260,6 +264,7 @@ func TestLegacyCheckShadowSnapshotsAndDetaches(t *testing.T) {
 		))
 		require.NoError(t, err)
 		want := &authzv1.LegacyCheckRequest{
+			SkipCache:      true,
 			Namespace:      "org-12",
 			Subject:        "user:checked-user",
 			RequesterOrgId: proto.Int64(12),
@@ -270,7 +275,7 @@ func TestLegacyCheckShadowSnapshotsAndDetaches(t *testing.T) {
 		require.Nil(t, executionContext.Value(requestKey{}))
 		require.True(t, shadow.IsShadow(executionContext))
 		require.NoError(t, executionError)
-		require.Equal(t, float64(1), testutil.ToFloat64(ac.legacyCheckShadow.results.WithLabelValues("match")))
+		require.Equal(t, float64(1), testutil.ToFloat64(ac.legacyCheckShadow.results.WithLabelValues(string(legacyCheckShadowCacheRefreshed))))
 	})
 }
 

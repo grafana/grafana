@@ -58,6 +58,23 @@ describe('MultiCombobox', () => {
     expect(screen.getByText('C')).toBeInTheDocument();
   });
 
+  it('points aria-activedescendant at the highlighted option', async () => {
+    const options = [
+      { label: 'A', value: 'a' },
+      { label: 'B', value: 'b' },
+      { label: 'C', value: 'c' },
+    ];
+    render(<MultiCombobox options={options} value={[]} onChange={jest.fn()} />);
+
+    const input = screen.getByRole('combobox');
+    await user.click(input);
+    await user.keyboard('{ArrowDown}');
+
+    const activeId = input.getAttribute('aria-activedescendant');
+    expect(activeId).toBeTruthy();
+    expect(document.getElementById(activeId!)).toBe(screen.getByRole('option', { name: 'B' }));
+  });
+
   it('should render with value', () => {
     const options = [
       { label: 'A', value: 'a' },

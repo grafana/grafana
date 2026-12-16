@@ -1,7 +1,6 @@
 package anonimpl
 
 import (
-	"context"
 	"fmt"
 	"testing"
 
@@ -57,7 +56,7 @@ func TestAnonymous_Authenticate(t *testing.T) {
 				anonDeviceService: anontest.NewFakeService(),
 			}
 
-			user, err := c.Authenticate(context.Background(), &authn.Request{})
+			user, err := c.Authenticate(t.Context(), &authn.Request{})
 			if err != nil {
 				require.Error(t, err)
 				require.Nil(t, user)
@@ -135,7 +134,7 @@ func TestAnonymous_ResolveIdentity(t *testing.T) {
 				anonDeviceService: anontest.NewFakeService(),
 			}
 
-			identity, err := c.ResolveIdentity(context.Background(), tt.orgID, tt.typ, tt.id)
+			identity, err := c.ResolveIdentity(t.Context(), tt.orgID, tt.typ, tt.id)
 			if tt.expectedErr != nil {
 				assert.ErrorIs(t, err, tt.expectedErr)
 				assert.Nil(t, identity)

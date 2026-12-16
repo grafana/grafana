@@ -1,7 +1,6 @@
 package legacypermissions
 
 import (
-	"context"
 	"strconv"
 	"testing"
 	"time"
@@ -25,7 +24,7 @@ func TestIntegrationLoadRemoteIdentity(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 	sql := db.NewTestStore(t)
 	now := time.Now()
-	require.NoError(t, sql.WithDbSession(context.Background(), func(sess *db.Session) error {
+	require.NoError(t, sql.WithDbSession(t.Context(), func(sess *db.Session) error {
 		_, err := sess.Insert(&user.User{ID: 7, UID: "stored-user", Login: "stored-user", Created: now, Updated: now}, &org.OrgUser{OrgID: 1, UserID: 7, Role: org.RoleViewer, Created: now, Updated: now})
 		if err != nil {
 			return err
@@ -38,11 +37,12 @@ func TestIntegrationLoadRemoteIdentity(t *testing.T) {
 		return nil
 	}))
 	cfg := setting.NewCfg()
-	cfg.Anonymous.OrgRole = "Viewer"
+	// The server ignores the process anonymous role.
+	cfg.Anonymous.OrgRole = "Editor"
 	server := NewRemoteServer(&Loader{store: permissionStore{database: legacysql.NewDatabaseProvider(sql)}, cfg: cfg}, nil, tracing.InitializeTracerForTest())
 	ns, err := types.ParseNamespace("stacks-1")
 	require.NoError(t, err)
-	ctx := request.WithNamespace(context.Background(), ns.Value)
+	ctx := request.WithNamespace(t.Context(), ns.Value)
 	forgedID := int64(999)
 	supplied := &authzv1.LegacyPermissionIdentity{Type: "user", Uid: "stored-user", InternalId: &forgedID, OrgRole: "Admin", IsGrafanaAdmin: true, TeamIds: []int64{999}, Groups: []string{"external-group"}}
 	got, err := server.loadIdentity(ctx, ns, supplied, 1)
@@ -72,12 +72,19 @@ func TestIntegrationLoadRemoteIdentity(t *testing.T) {
 	supplied.Type = "anonymous"
 	got, err = server.loadIdentity(ctx, ns, supplied, 1)
 	require.NoError(t, err)
+	require.Equal(t, "0", got.Uid)
+	require.Empty(t, got.Groups)
 	require.Equal(t, "Viewer", got.OrgRole)
 	require.Nil(t, got.InternalId)
 	require.False(t, got.IsGrafanaAdmin)
 	require.Empty(t, got.TeamIds)
 	require.False(t, got.HasUniqueId)
-	require.NoError(t, sql.WithDbSession(context.Background(), func(sess *db.Session) error {
+	got, err = server.loadIdentity(ctx, ns, supplied, 0)
+	require.NoError(t, err)
+	require.Empty(t, got.Uid)
+	require.Empty(t, got.Groups)
+	require.Equal(t, "None", got.OrgRole)
+	require.NoError(t, sql.WithDbSession(t.Context(), func(sess *db.Session) error {
 		_, err := sess.Where("id = ?", 7).Cols("is_admin").Update(&user.User{IsAdmin: true})
 		return err
 	}))

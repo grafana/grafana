@@ -15,6 +15,7 @@ import { AnnoKeyUseCrossDashboardVariables } from 'app/features/apiserver/types'
 import { serializeUseCrossDashboardVariables } from '../../utils/crossDashboardVariablesSelection';
 import {
   parseUseCrossDashboardVariablesFromHost,
+  applySavedPredefinedVariableValues,
   persistUseCrossDashboardVariables,
 } from '../../utils/persistUseCrossDashboardVariables';
 
@@ -46,8 +47,18 @@ export const updateMetadataAnnotationsCommand: MutationCommand<UpdateMetadataAnn
       const previousSelection = parseUseCrossDashboardVariablesFromHost(scene);
       const previousValue = previousSelection ? serializeUseCrossDashboardVariables(previousSelection) : undefined;
 
-      const nextSelection = payload.annotations[AnnoKeyUseCrossDashboardVariables] ?? CLEARED_SELECTION;
+      const requested = payload.annotations[AnnoKeyUseCrossDashboardVariables];
+      // Omitting `values` keeps the saved ones, so changing which variables the dashboard
+      // receives does not discard values picked for the ones it keeps.
+      const nextSelection = !requested
+        ? CLEARED_SELECTION
+        : requested.values === undefined && previousSelection?.values
+          ? { ...requested, values: previousSelection.values }
+          : requested;
       await persistUseCrossDashboardVariables(scene, nextSelection);
+      if (requested?.values !== undefined) {
+        applySavedPredefinedVariableValues(scene);
+      }
 
       const newSelection = parseUseCrossDashboardVariablesFromHost(scene);
       const newValue = newSelection ? serializeUseCrossDashboardVariables(newSelection) : undefined;

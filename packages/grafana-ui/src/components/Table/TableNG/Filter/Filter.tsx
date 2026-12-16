@@ -76,6 +76,8 @@ export const Filter = memo(
         <Icon name="filter" className={clsx(iconClassName, filterEnabled ? styles.filterIconEnabled : '')} />
         {isPopoverVisible && ref.current && (
           <Popover
+            dismissOnScroll
+            onDismiss={() => setPopoverVisible(false)}
             content={<FilterPopup {...popupProps} buttonElement={ref.current} />}
             placement="bottom-start"
             referenceElement={ref.current}

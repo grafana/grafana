@@ -2,7 +2,6 @@ package dashboards
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"net/http"
 	"net/url"
@@ -41,7 +40,7 @@ func TestIntegrationDashboardPreferencesMerged(t *testing.T) {
 	)
 	type source = dashv2beta1.DashboardPreferencesMergedSource
 
-	ctx := context.Background()
+	ctx := t.Context()
 	admin := dashboardPreferencesClient(helper, helper.Org1.Admin)
 	editor := dashboardPreferencesClient(helper, helper.Org1.Editor)
 	editorTier := "user-" + helper.Org1.Editor.Identity.GetIdentifier()

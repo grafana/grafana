@@ -1,15 +1,18 @@
-import { useRef, useState, useLayoutEffect } from 'react';
+import { useFloating, useInteractions, useMergeRefs } from '@floating-ui/react';
+import { useRef, useState, useLayoutEffect, useMemo } from 'react';
 import * as React from 'react';
-import { useClickAway } from 'react-use';
 
 import { selectors } from '@grafana/e2e-selectors';
 
 import { Menu, type MenuProps } from '../Menu/Menu';
 import { Portal } from '../Portal/Portal';
 
+import { useMenuDismiss } from './useMenuDismiss';
+
 export interface ContextMenuProps {
   /** Starting horizontal position for the menu */
   x: number;
+  contextElement?: Element;
   /** Starting vertical position for the menu */
   y: number;
   /** Callback for closing the menu */
@@ -30,8 +33,33 @@ export interface ContextMenuProps {
  * https://developers.grafana.com/ui/latest/index.html?path=/docs/overlays-contextmenu--docs
  */
 export const ContextMenu = React.memo(
-  ({ x, y, onClose, focusOnOpen = true, size, renderMenuItems, renderHeader }: ContextMenuProps) => {
+  ({ x, y, contextElement, onClose, focusOnOpen = true, size, renderMenuItems, renderHeader }: ContextMenuProps) => {
     const menuRef = useRef<HTMLDivElement>(null);
+    // The origin supplies scroll ancestors without exempting its descendants from outside presses.
+    const reference = useMemo(
+      () =>
+        contextElement
+          ? {
+              contextElement,
+              getBoundingClientRect: () => contextElement.getBoundingClientRect(),
+            }
+          : undefined,
+      [contextElement]
+    );
+    const { context, refs } = useFloating({
+      open: true,
+      onOpenChange: (open) => {
+        if (!open) {
+          onClose?.();
+        }
+      },
+    });
+    useLayoutEffect(() => {
+      refs.setPositionReference(reference ?? null);
+    }, [reference, refs]);
+    const dismiss = useMenuDismiss(context, { escapeKey: false });
+    const { getFloatingProps } = useInteractions([dismiss]);
+    const floatingRef = useMergeRefs([menuRef, refs.setFloating]);
     const [positionStyles, setPositionStyles] = useState({});
 
     useLayoutEffect(() => {
@@ -39,9 +67,11 @@ export const ContextMenu = React.memo(
       if (menuElement) {
         const rect = menuElement.getBoundingClientRect();
         const OFFSET = 5;
+        // the menu can render in another window than this one, such as a Document Picture-in-Picture window
+        const { innerWidth, innerHeight } = menuElement.ownerDocument.defaultView ?? window;
         const collisions = {
-          right: window.innerWidth < x + rect.width,
-          bottom: window.innerHeight < y + rect.height + OFFSET,
+          right: innerWidth < x + rect.width,
+          bottom: innerHeight < y + rect.height + OFFSET,
         };
 
         setPositionStyles({
@@ -52,9 +82,6 @@ export const ContextMenu = React.memo(
       }
     }, [x, y]);
 
-    useClickAway(menuRef, () => {
-      onClose?.();
-    });
     const header = renderHeader?.();
     const menuItems = renderMenuItems?.();
     const onOpen = (setFocusedItem: (a: number) => void) => {
@@ -74,13 +101,13 @@ export const ContextMenu = React.memo(
         <Menu
           size={size}
           header={header}
-          ref={menuRef}
+          ref={floatingRef}
           style={positionStyles}
           ariaLabel={selectors.components.Menu.MenuComponent('Context')}
           onOpen={onOpen}
           onClick={onClose}
           onClose={onClose}
-          onKeyDown={onKeyDown}
+          {...getFloatingProps({ onKeyDown })}
         >
           {menuItems}
         </Menu>

@@ -4,10 +4,12 @@ import (
 	"github.com/google/wire"
 
 	"github.com/grafana/grafana/pkg/apiserver/auditing"
+	provisioningoperators "github.com/grafana/grafana/pkg/operators/provisioning"
 	"github.com/grafana/grafana/pkg/registry/apis/collections"
 	dashboardinternal "github.com/grafana/grafana/pkg/registry/apis/dashboard"
 	"github.com/grafana/grafana/pkg/registry/apis/datasource"
 	"github.com/grafana/grafana/pkg/registry/apis/folders"
+	"github.com/grafana/grafana/pkg/registry/apis/folders/foldercontroller"
 	"github.com/grafana/grafana/pkg/registry/apis/iam"
 	"github.com/grafana/grafana/pkg/registry/apis/iam/externalgroupmapping"
 	inmemory "github.com/grafana/grafana/pkg/registry/apis/iam/globalrole/inmemory"
@@ -22,6 +24,7 @@ import (
 	"github.com/grafana/grafana/pkg/registry/apis/secret"
 	"github.com/grafana/grafana/pkg/registry/apis/service"
 	"github.com/grafana/grafana/pkg/registry/apis/userstorage"
+	"github.com/grafana/grafana/pkg/registry/operators"
 	"github.com/grafana/grafana/pkg/services/folder/cleaner"
 	"github.com/grafana/grafana/pkg/services/pluginsintegration/plugincontext"
 	"github.com/grafana/grafana/pkg/services/pluginsintegration/pluginroute/appsettings"
@@ -82,16 +85,18 @@ var WireSet = wire.NewSet(
 	cleaner.ProvideFolderContentsDeleter,
 	wire.Bind(new(folders.FolderContentsDeleter), new(*cleaner.ContentsCleaner)),
 	folders.RegisterAPIService,
+	foldercontroller.ProvideService,
 	iam.RegisterAPIService,
 	provisioning.RegisterAPIServer,
-	provisioning.ProvideConnectionControllerService,
-	provisioning.ProvideHistoryJobCleanupService,
 	provisioning.ProvideBootstrapService,
-	provisioning.ProvideRepositoryControllerService,
-	provisioning.ProvideJobQueueService,
-	provisioning.ProvideJobCleanupService,
+	provisioningoperators.ProvideServerHost,
+	provisioningoperators.ProvideRepositoryControllerService,
+	provisioningoperators.ProvideConnectionControllerService,
+	provisioningoperators.ProvideJobQueueService,
+	provisioningoperators.ProvideJobsService,
 	provisioning.ProvideUsageStatsService,
 	provisioning.ProvideInformerMetrics,
+	operators.ProvideOperators,
 	service.RegisterAPIService,
 	query.RegisterAPIService,
 	preferences.RegisterAPIService,

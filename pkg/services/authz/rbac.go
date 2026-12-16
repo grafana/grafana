@@ -31,6 +31,7 @@ import (
 	"github.com/grafana/grafana/pkg/infra/tracing"
 	"github.com/grafana/grafana/pkg/registry/apis/iam/legacy"
 	"github.com/grafana/grafana/pkg/services/accesscontrol"
+	"github.com/grafana/grafana/pkg/services/accesscontrol/permreg"
 	"github.com/grafana/grafana/pkg/services/apiserver"
 	apirequest "github.com/grafana/grafana/pkg/services/apiserver/endpoints/request"
 	"github.com/grafana/grafana/pkg/services/authz/legacyclient"
@@ -99,6 +100,7 @@ func ProvideAuthZClients(
 	legacyLoader *legacypermissions.Loader,
 	scopeResolvers *accesscontrol.ScopeResolverRegistry,
 	accessControl accesscontrol.AccessControl,
+	permissionRegistry permreg.PermissionRegistry,
 ) (*AuthZClients, error) {
 	//nolint:staticcheck // not yet migrated to OpenFeature
 	zanzanaEnabled := features.IsEnabledGlobally(featuremgmt.FlagZanzana)
@@ -155,7 +157,7 @@ func ProvideAuthZClients(
 		}
 
 		// Register the server
-		server := rbac.NewService(
+		server, err := rbac.NewService(
 			sql,
 			folderStore,
 			legacy.NewLegacySQLStores(sql),
@@ -174,6 +176,17 @@ func ProvideAuthZClients(
 		).WithLegacyScopeResolvers(
 			scopeResolvers,
 			apirequest.GetNamespaceMapper(cfg),
+		)
+		if err != nil {
+			return nil, err
+		}
+		server = server.WithLegacyTokenPermissions(
+			rbac.NewTokenPermissionExpander(
+				acService,
+				permissionRegistry,
+				rbac.NewMapperRegistry(),
+				log.New("authz-grpc-server"),
+			),
 		)
 
 		channel := &inprocgrpc.Channel{}
@@ -201,7 +214,9 @@ func ProvideAuthZClients(
 			return authInterceptor(inProcessContextWithClientSpan(ctx), req, info, handler)
 		})
 		authzv1.RegisterAuthzServiceServer(channel, server)
-		rbac.RegisterEmbeddedLegacyCheckServer(channel, server)
+		if err := rbac.RegisterEmbeddedLegacyCheckServer(channel, server); err != nil {
+			return nil, err
+		}
 		rbacClient := authzlib.NewClient(
 			channel,
 			authzlib.WithCacheClientOption(&NoopCache{}),

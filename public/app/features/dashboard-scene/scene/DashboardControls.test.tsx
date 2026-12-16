@@ -6,7 +6,7 @@ import { getGrafanaContextMock } from 'test/mocks/getGrafanaContextMock';
 
 import { selectors } from '@grafana/e2e-selectors';
 import { locationService, useScopes } from '@grafana/runtime';
-import { FlagKeys, useFlagDashboardUndoRedo, useFlagGrafanaScopesDashboardsMegaMenu } from '@grafana/runtime/internal';
+import { FlagKeys, useFlagGrafanaScopesDashboardsMegaMenu } from '@grafana/runtime/internal';
 import {
   CustomVariable,
   LocalValueVariable,
@@ -75,12 +75,10 @@ jest.mock('app/features/scopes/ScopesContextProvider', () => ({
 jest.mock('@grafana/runtime/internal', () => ({
   ...jest.requireActual('@grafana/runtime/internal'),
   useFlagGrafanaScopesDashboardsMegaMenu: jest.fn(),
-  useFlagDashboardUndoRedo: jest.fn(),
 }));
 
 const mockUseScopes = jest.mocked(useScopes);
 const mockUseFlagScopesDashboardsMegaMenu = jest.mocked(useFlagGrafanaScopesDashboardsMegaMenu);
-const mockUseFlagDashboardUndoRedo = jest.mocked(useFlagDashboardUndoRedo);
 
 function renderInGrafanaContext(child: React.ReactNode, kioskMode?: KioskMode) {
   const context = getGrafanaContextMock();
@@ -515,8 +513,7 @@ describe('DashboardControls', () => {
       expect(screen.queryByRole('button', { name: /make editable/i })).not.toBeInTheDocument();
     });
 
-    it('should not show EditDashboardSwitch or MakeDashboardEditableButton on mobile when mobileEditDeprecation is enabled', async () => {
-      setTestFlags({ dashboardNewLayouts: true, 'grafana.mobileEditDeprecation': true });
+    it('should not show EditDashboardSwitch or MakeDashboardEditableButton on mobile', async () => {
       setMobileViewport();
       const controls = buildTestSceneWithEditable({ editable: true, canEdit: true });
       renderInGrafanaContext(<controls.Component model={controls} />, undefined);
@@ -533,8 +530,7 @@ describe('DashboardControls', () => {
       expect(screen.queryByRole('button', { name: /^edit$/i })).not.toBeInTheDocument();
     });
 
-    it('should not show MakeDashboardEditableButton on mobile when mobileEditDeprecation is enabled', async () => {
-      setTestFlags({ dashboardNewLayouts: true, 'grafana.mobileEditDeprecation': true });
+    it('should not show MakeDashboardEditableButton on mobile', async () => {
       setMobileViewport();
       const controls = buildTestSceneWithEditable({ editable: false, canEdit: false, canMakeEditable: true });
       renderInGrafanaContext(<controls.Component model={controls} />, undefined);
@@ -712,12 +708,10 @@ describe('DashboardControls', () => {
     beforeEach(() => {
       jest.mocked(playlistSrv.useState).mockReturnValue({ isPlaying: false });
       setTestFlags({ dashboardNewLayouts: true });
-      mockUseFlagDashboardUndoRedo.mockReturnValue(true);
     });
 
     afterEach(() => {
       jest.clearAllMocks();
-      mockUseFlagDashboardUndoRedo.mockReset();
     });
 
     function editAction(description: string) {
@@ -804,15 +798,6 @@ describe('DashboardControls', () => {
 
     it('is hidden when the dashboard is not being edited', async () => {
       const controls = buildTestSceneWithEditable({ isEditing: false });
-      renderInGrafanaContext(<controls.Component model={controls} />);
-
-      expect(await screen.findByTestId(selectors.components.TimePicker.openButton)).toBeInTheDocument();
-      expect(screen.queryByTestId(undoTestId)).not.toBeInTheDocument();
-    });
-
-    it('is hidden when the dashboardUndoRedo flag is off', async () => {
-      mockUseFlagDashboardUndoRedo.mockReturnValue(false);
-      const controls = buildTestSceneWithEditable({ isEditing: true });
       renderInGrafanaContext(<controls.Component model={controls} />);
 
       expect(await screen.findByTestId(selectors.components.TimePicker.openButton)).toBeInTheDocument();

@@ -51,6 +51,22 @@ func TestReadProvisioningResourceListerPageSize(t *testing.T) {
 	})
 }
 
+func TestReadProvisioningSettings_FolderCountsEnabled(t *testing.T) {
+	t.Run("defaults to off", func(t *testing.T) {
+		cfg, err := NewCfgFromBytes([]byte(``))
+		require.NoError(t, err)
+
+		assert.False(t, cfg.ProvisioningFolderCountsEnabled)
+	})
+
+	t.Run("reads the key", func(t *testing.T) {
+		cfg, err := NewCfgFromBytes([]byte("[provisioning]\nfolder_counts_enabled = true\n"))
+		require.NoError(t, err)
+
+		assert.True(t, cfg.ProvisioningFolderCountsEnabled)
+	})
+}
+
 func TestReadProvisioningSettings_RouterClient(t *testing.T) {
 	t.Run("defaults to off", func(t *testing.T) {
 		cfg, err := NewCfgFromBytes([]byte(``))

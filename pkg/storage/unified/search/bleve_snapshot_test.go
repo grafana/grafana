@@ -374,7 +374,7 @@ func newDownloadTest(t *testing.T, store *hookableStore) downloadTest {
 
 func (dt downloadTest) run(t *testing.T) (bleve.Index, int64, error) {
 	t.Helper()
-	idx, _, rv, err := dt.be.tryDownloadRemoteSnapshot(context.Background(), dt.ns, dt.resourceDir, dt.be.log)
+	idx, _, rv, err := dt.be.tryDownloadRemoteSnapshot(t.Context(), dt.ns, dt.resourceDir, dt.be.log)
 	if idx != nil {
 		t.Cleanup(func() { _ = idx.Close() })
 	}
@@ -578,7 +578,7 @@ func newFreshDownloadTest(t *testing.T, store *hookableStore) freshDownloadTest 
 func (dt freshDownloadTest) run(t *testing.T, lastImportTime time.Time, maxFreshSnapshotAge time.Duration) (bleve.Index, int64, error) {
 	t.Helper()
 	idx, _, rv, err := dt.be.tryDownloadFreshSameVersionSnapshot(
-		context.Background(), dt.ns, dt.resourceDir, lastImportTime, maxFreshSnapshotAge,
+		t.Context(), dt.ns, dt.resourceDir, lastImportTime, maxFreshSnapshotAge,
 		snapshotPolicySameVersion, "search.remote_index_snapshot.download_fresh",
 		dt.be.log,
 	)
@@ -755,7 +755,7 @@ func TestBuildIndex_RebuildUsesFreshSnapshot(t *testing.T) {
 	})
 
 	builderCalled := atomic.Int32{}
-	idx, err := be.BuildIndex(context.Background(), ns, 10, "rebuild",
+	idx, err := be.BuildIndex(t.Context(), ns, 10, "rebuild",
 		func(resource.ResourceIndex) (int64, error) {
 			builderCalled.Add(1)
 			return 1, nil
@@ -846,7 +846,7 @@ func TestBuildIndex_RebuildFallsBackToBuilder(t *testing.T) {
 	})
 
 	builderCalled := atomic.Int32{}
-	idx, err := be.BuildIndex(context.Background(), ns, 10, "rebuild",
+	idx, err := be.BuildIndex(t.Context(), ns, 10, "rebuild",
 		func(index resource.ResourceIndex) (int64, error) {
 			builderCalled.Add(1)
 			return 1, nil
@@ -1074,7 +1074,7 @@ func TestBuildIndex_RebuildSkipsFastPathWhenDisabled(t *testing.T) {
 	})
 
 	builderCalled := atomic.Int32{}
-	idx, err := be.BuildIndex(context.Background(), ns, 10, "rebuild",
+	idx, err := be.BuildIndex(t.Context(), ns, 10, "rebuild",
 		func(resource.ResourceIndex) (int64, error) {
 			builderCalled.Add(1)
 			return 1, nil
@@ -1097,7 +1097,7 @@ func TestBuildIndex_SkipsDownloadBelowMinDocCount(t *testing.T) {
 		MaxIndexAge: 24 * time.Hour,
 	})
 
-	idx, err := be.BuildIndex(context.Background(), newTestNsResource(), 1, "test",
+	idx, err := be.BuildIndex(t.Context(), newTestNsResource(), 1, "test",
 		func(resource.ResourceIndex) (int64, error) { return 1, nil },
 		nil, false, time.Time{}, 0, resource.BuildIndexOptions{})
 	require.NoError(t, err)
@@ -1298,7 +1298,7 @@ func TestEvictExpiredIndexClearsUploadTracking(t *testing.T) {
 }
 
 func TestBleveSnapshotLifecycleWithSharedStore(t *testing.T) {
-	ctx := identity.WithRequester(context.Background(), &user.SignedInUser{Namespace: "default"})
+	ctx := identity.WithRequester(t.Context(), &user.SignedInUser{Namespace: "default"})
 	store := newTestKVRemoteIndexStore(t)
 	key := newTestNsResource()
 
@@ -1399,7 +1399,7 @@ func newConfiguredSnapshotBackend(t *testing.T, store RemoteIndexStore) (*bleveB
 }
 
 func TestIntegrationBleveSnapshotRoundTrip(t *testing.T) {
-	ctx := identity.WithRequester(context.Background(), &user.SignedInUser{Namespace: "ns"})
+	ctx := identity.WithRequester(t.Context(), &user.SignedInUser{Namespace: "ns"})
 	store := newTestKVRemoteIndexStore(t)
 	key := newTestNsResource()
 	meta := IndexMeta{
@@ -1766,7 +1766,7 @@ func TestBackgroundGlobalIndexBuildAndSnapshotRestore(t *testing.T) {
 	require.NoError(t, err)
 	writer, err := resource.NewResourceServer(resource.ResourceServerOptions{Backend: storage})
 	require.NoError(t, err)
-	t.Cleanup(func() { require.NoError(t, writer.Stop(t.Context())) })
+	t.Cleanup(func() { require.NoError(t, writer.Stop(context.WithoutCancel(t.Context()))) })
 	for _, kind := range []struct{ group, resource, name string }{
 		{group: "dashboard.grafana.app", resource: "dashboards", name: "Dashboard"},
 		{group: "folder.grafana.app", resource: "folders", name: "Folder"},
@@ -1799,7 +1799,7 @@ func TestBackgroundGlobalIndexBuildAndSnapshotRestore(t *testing.T) {
 			AccessClient: types.FixedAccessClient(true),
 		})
 		require.NoError(t, err)
-		t.Cleanup(func() { require.NoError(t, server.Stop(t.Context())) })
+		t.Cleanup(func() { require.NoError(t, server.Stop(context.WithoutCancel(t.Context()))) })
 		return server
 	}
 	store := newTestKVRemoteIndexStoreOn(t, kvStore, "builder")
@@ -2016,7 +2016,7 @@ func TestColdStart_BecameLeader(t *testing.T) {
 	store := newHookableStore(t)
 	ct := newColdStartTest(t, store)
 
-	role, lock, err := ct.coordinate(context.Background(), time.Time{})
+	role, lock, err := ct.coordinate(t.Context(), time.Time{})
 	require.NoError(t, err)
 	assert.Equal(t, "leader", role)
 	require.NotNil(t, lock)
@@ -2106,7 +2106,7 @@ func TestColdStart_LockBackendErrorBuildsAlone(t *testing.T) {
 	store.setLockBuildErr(errors.New("backend down"))
 	ct := newColdStartTest(t, store)
 
-	role, lock, err := ct.coordinate(context.Background(), time.Time{})
+	role, lock, err := ct.coordinate(t.Context(), time.Time{})
 	require.NoError(t, err)
 	assert.Equal(t, "build_alone", role)
 	assert.Nil(t, lock)
@@ -2121,7 +2121,7 @@ func TestColdStart_LockBackendContextErrorPropagates(t *testing.T) {
 	store.setLockBuildErr(context.Canceled)
 	ct := newColdStartTest(t, store)
 
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(t.Context())
 	cancel() // ctx is already canceled before the call
 
 	_, _, err := ct.coordinate(ctx, time.Time{})
@@ -2136,7 +2136,7 @@ func TestColdStart_ContextCancelInWaitLoop(t *testing.T) {
 	ct := newColdStartTest(t, store)
 	withSnapshotBuildPollInterval(t, 10*time.Millisecond)
 
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(t.Context())
 	go func() {
 		time.Sleep(20 * time.Millisecond)
 		cancel()
@@ -2164,7 +2164,7 @@ func runBuildIndexColdStart(t *testing.T, store RemoteIndexStore, builderExtra f
 		MaxIndexAge: 24 * time.Hour,
 	})
 	builderCalled := &atomic.Int32{}
-	idx, err := be.BuildIndex(context.Background(), newTestNsResource(), 10, "startup",
+	idx, err := be.BuildIndex(t.Context(), newTestNsResource(), 10, "startup",
 		func(resource.ResourceIndex) (int64, error) {
 			builderCalled.Add(1)
 			if builderExtra != nil {
@@ -2255,7 +2255,7 @@ func TestBuildIndex_ColdStartRunsWhenMaxIndexAgeZero(t *testing.T) {
 	})
 
 	builderCalled := atomic.Int32{}
-	idx, err := be.BuildIndex(context.Background(), newTestNsResource(), 10, "startup",
+	idx, err := be.BuildIndex(t.Context(), newTestNsResource(), 10, "startup",
 		func(resource.ResourceIndex) (int64, error) {
 			builderCalled.Add(1)
 			return 1, nil
@@ -2285,7 +2285,7 @@ func TestBuildIndex_ColdStartContextCancelPropagates(t *testing.T) {
 		MaxIndexAge: 24 * time.Hour,
 	})
 
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(t.Context())
 	go func() {
 		time.Sleep(20 * time.Millisecond)
 		cancel()

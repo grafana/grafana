@@ -615,6 +615,7 @@ func (s *SearchHandler) DoVectorSearch(w http.ResponseWriter, r *http.Request) {
 
 	result, err := s.client.VectorSearch(ctx, req)
 	if err != nil {
+		resource.SetRetryAfter(w.Header(), err)
 		if status.Code(err) == codes.Unimplemented {
 			errhttp.Write(ctx, errVectorSearchNotConfigured.Errorf("vector search is not configured on this instance"), w)
 			return
@@ -717,7 +718,7 @@ func convertHttpSearchRequestToResourceSearchRequest(ctx context.Context, queryP
 		Offset:       int64(offset),
 		Page:         int64(page), // for modes 0-2 (legacy)
 	}
-	fields := []string{"title", "folder", "tags", "description", "manager.kind", "manager.id", resource.SEARCH_FIELD_OWNER_REFERENCES}
+	fields := []string{"title", "folder", "tags", "description", "manager.kind", "manager.id", resource.SEARCH_FIELD_MANAGER_ALLOW_EDITS, resource.SEARCH_FIELD_OWNER_REFERENCES}
 	if queryParams.Has("field") {
 		// add fields to search and exclude duplicates
 		for _, f := range queryParams["field"] {

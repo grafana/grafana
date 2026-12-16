@@ -35,7 +35,7 @@ import { type QueryGroupOptions } from 'app/types/query';
 import { PanelQueryRunner } from '../../query/state/PanelQueryRunner';
 import { createDefaultQuery } from '../../query/state/queryDefaults';
 
-import { getPanelPluginToMigrateTo } from './getPanelPluginToMigrateTo';
+import { autoMigrateAngular, getPanelPluginToMigrateTo } from './getPanelPluginToMigrateTo';
 
 export interface GridPos {
   x: number;
@@ -121,16 +121,6 @@ const defaults: Record<string, unknown> = {
     overrides: [],
   },
   title: '',
-};
-
-export const autoMigrateAngular: Record<string, string> = {
-  graph: 'timeseries',
-  'table-old': 'table',
-  singlestat: 'stat', // also automigrated if dashboard schemaVerion < 27
-  'grafana-singlestat-panel': 'stat',
-  'grafana-piechart-panel': 'piechart',
-  'grafana-worldmap-panel': 'geomap',
-  'natel-discrete-panel': 'state-timeline',
 };
 
 export class PanelModel implements DataConfigSource, IPanelModel {

@@ -1,4 +1,5 @@
-import { act, fireEvent, render, renderHook, screen } from '@testing-library/react';
+import { type DropResult } from '@hello-pangea/dnd';
+import { act, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { type JSX } from 'react';
 import { of } from 'rxjs';
@@ -23,6 +24,7 @@ import { DefaultGridLayoutManager } from '../../scene/layout-default/DefaultGrid
 import { RowItem } from '../../scene/layout-rows/RowItem';
 import { RowsLayoutManager } from '../../scene/layout-rows/RowsLayoutManager';
 import { transformSaveModelToScene } from '../../serialization/transformSaveModelToScene';
+import { DashboardInteractions } from '../../utils/interactions';
 import { activateFullSceneTree } from '../../utils/test-utils';
 import { DashboardEditableElement } from '../dashboard/DashboardEditableElement';
 import { SidebarCategoryType } from '../types';
@@ -32,6 +34,7 @@ import {
   openEditQuestionPane,
   QuestionTitleInput,
   QuestionEdit,
+  QuestionPlacementSwitch,
   QuestionSourcesField,
   QuestionTextInput,
 } from './QuestionEdit';
@@ -49,6 +52,20 @@ jest.mock('@grafana/runtime', () => ({
   ...jest.requireActual('@grafana/runtime'),
   usePluginComponents: jest.fn(),
 }));
+
+// jsdom has no layout to drag between lists, so tests hand the lists a drop through the captured `onDragEnd`.
+let mockOnDragEnd: ((result: DropResult) => void) | undefined;
+jest.mock('@hello-pangea/dnd', () => {
+  const actual = jest.requireActual('@hello-pangea/dnd');
+  const { createElement } = jest.requireActual('react');
+  return {
+    ...actual,
+    DragDropContext: (props: { onDragEnd: (result: DropResult) => void }) => {
+      mockOnDragEnd = props.onDragEnd;
+      return createElement(actual.DragDropContext, props);
+    },
+  };
+});
 
 jest.mock('app/core/hooks/useQueryParams', () => ({
   useQueryParams: () => [{}, () => {}],
@@ -287,6 +304,379 @@ describe('editing questions', () => {
 
     expect(dashboard.state.questions).toEqual([original, { ...original, title: 'Errors - Copy' }]);
     expect(screen.getAllByTestId('question-text').map((item) => item.textContent)).toEqual(['Errors', 'Errors - Copy']);
+  });
+});
+
+describe('reporting question edits', () => {
+  afterEach(() => {
+    act(() => {
+      setTestFlags({});
+    });
+    jest.restoreAllMocks();
+  });
+
+  it('reports a changed question once, when the field loses focus, and not again on undo', async () => {
+    const report = jest.spyOn(DashboardInteractions, 'questionSettingChanged');
+    const dashboard = setup([{ text: 'What stands out?' }]);
+    render(
+      <TestProvider>
+        <QuestionTextInput questionEdit={editFor(dashboard, 0)} />
+      </TestProvider>
+    );
+    const input = screen.getByRole('textbox');
+
+    fireEvent.focus(input);
+    fireEvent.blur(input);
+    expect(report).not.toHaveBeenCalled();
+
+    fireEvent.focus(input);
+    await userEvent.type(input, ' Today?');
+    fireEvent.blur(input);
+    act(() => dashboard.state.sidebar.undoAction());
+
+    expect(report).toHaveBeenCalledTimes(1);
+    expect(report).toHaveBeenCalledWith({ item: 'change_question_text', scope: 'dashboard', source: 'edit_pane' });
+  });
+
+  it('reports whether a question has a title once its title changes', async () => {
+    const report = jest.spyOn(DashboardInteractions, 'questionSettingChanged');
+    const dashboard = setup([{ text: 'Which services drove the rise in errors?' }]);
+    render(
+      <TestProvider>
+        <QuestionTitleInput questionEdit={editFor(dashboard, 0)} />
+      </TestProvider>
+    );
+    const input = screen.getByRole('textbox', { name: /^Title/ });
+
+    fireEvent.focus(input);
+    await userEvent.type(input, 'Errors');
+    fireEvent.blur(input);
+    fireEvent.focus(input);
+    await userEvent.clear(input);
+    fireEvent.blur(input);
+
+    expect(report.mock.calls).toEqual([
+      [{ item: 'change_question_title', has_title: true, scope: 'dashboard', source: 'edit_pane' }],
+      [{ item: 'change_question_title', has_title: false, scope: 'dashboard', source: 'edit_pane' }],
+    ]);
+  });
+
+  it('reports how many panels are picked after each pick', async () => {
+    const report = jest.spyOn(DashboardInteractions, 'questionSettingChanged');
+    const dashboard = setupWithPanels([{ text: 'Why did errors rise?' }]);
+    await act(async () => {
+      render(
+        <TestProvider>
+          <QuestionSourcesField questionEdit={editFor(dashboard, 0)} />
+        </TestProvider>
+      );
+    });
+
+    await userEvent.click(screen.getByRole('checkbox', { name: /^Errors/ }));
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Requests' }));
+
+    expect(report.mock.calls).toEqual([
+      [{ item: 'change_question_sources', sources_count: 1, scope: 'dashboard', source: 'edit_pane' }],
+      [{ item: 'change_question_sources', sources_count: 2, scope: 'dashboard', source: 'edit_pane' }],
+    ]);
+  });
+
+  it.each([
+    { button: 'editButton', action: 'settings' },
+    { button: 'duplicateButton', action: 'duplicate' },
+  ] as const)('reports $action from the list in the sidebar', async ({ button, action }) => {
+    const report = jest.spyOn(DashboardInteractions, 'trackQuestionAction');
+    const dashboard = setup([{ text: 'What stands out?' }]);
+    renderList(dashboard);
+
+    await userEvent.hover(screen.getByText('What stands out?'));
+    await userEvent.click(
+      screen.getByTestId(selectors.components.PanelEditor.ElementEditPane.List.ListItem[button]('0'))
+    );
+
+    expect(report).toHaveBeenCalledTimes(1);
+    expect(report).toHaveBeenCalledWith(action, 'dashboard', 'edit_pane');
+  });
+
+  it('reports a delete from the list in the sidebar as the sidebar header reports one', async () => {
+    const report = jest.spyOn(DashboardInteractions, 'trackDeleteDashboardElement');
+    const dashboard = setup([{ text: 'What stands out?' }]);
+    renderList(dashboard);
+
+    await userEvent.click(
+      screen.getByTestId(selectors.components.PanelEditor.ElementEditPane.List.ListItem.deleteButton('0'))
+    );
+
+    expect(report).toHaveBeenCalledWith('question', 'edit_pane');
+  });
+
+  it('reports a duplicate from the sidebar header', () => {
+    const report = jest.spyOn(DashboardInteractions, 'trackQuestionAction');
+    const dashboard = setup([{ text: 'What stands out?' }]);
+
+    act(() => editFor(dashboard, 0).onDuplicate());
+
+    expect(dashboard.state.questions).toHaveLength(2);
+    expect(report).toHaveBeenCalledWith('duplicate', 'dashboard', 'edit_pane');
+  });
+
+  it('reports a reorder in the sidebar list', async () => {
+    const report = jest.spyOn(DashboardInteractions, 'questionsReordered');
+    const dashboard = setup([{ text: 'What stands out?' }, { text: 'Why did errors rise?' }]);
+    renderList(dashboard);
+
+    // @hello-pangea/dnd announces each phase through an aria-live region, which tells when it has processed a key.
+    const selector = '[data-rfd-drag-handle-draggable-id="0"]';
+    await waitFor(() => expect(document.querySelector(selector)).toBeInTheDocument());
+    const handle = document.querySelector<HTMLElement>(selector)!;
+    handle.focus();
+    fireEvent.keyDown(handle, { keyCode: 32 });
+    await screen.findByText(/you have lifted an item/i);
+    fireEvent.keyDown(handle, { keyCode: 40 });
+    await screen.findByText(/you have moved the item/i);
+    fireEvent.keyDown(handle, { keyCode: 32 });
+    await screen.findByText(/you have dropped the item/i);
+
+    await waitFor(() =>
+      expect(dashboard.state.questions).toEqual([{ text: 'Why did errors rise?' }, { text: 'What stands out?' }])
+    );
+    expect(report).toHaveBeenCalledTimes(1);
+    expect(report).toHaveBeenCalledWith({ source: 'edit_pane', scope: 'dashboard' });
+  });
+});
+
+describe('placing questions in the controls menu', () => {
+  afterEach(() => {
+    act(() => {
+      setTestFlags({});
+    });
+  });
+
+  const DASHBOARD_LIST = 'dashboard-questions-list';
+  const MENU_LIST = 'dashboard-questions-list-controls-menu';
+  const labelsIn = (listTestId: string) =>
+    within(screen.getByTestId(listTestId))
+      .queryAllByTestId('question-text')
+      .map((item) => item.textContent);
+
+  it('lists the questions in the menu apart from the ones above the dashboard', () => {
+    const dashboard = setup([
+      { text: 'What stands out?' },
+      { text: 'Why did errors rise?', placement: 'inControlsMenu' },
+      { text: 'What changed since yesterday?' },
+    ]);
+    renderList(dashboard);
+
+    expect(labelsIn(DASHBOARD_LIST)).toEqual(['What stands out?', 'What changed since yesterday?']);
+    expect(labelsIn(MENU_LIST)).toEqual(['Why did errors rise?']);
+  });
+
+  it('edits a question in the menu by its place in the saved list', async () => {
+    const dashboard = setup([
+      { text: 'What stands out?' },
+      { text: 'Why did errors rise?', placement: 'inControlsMenu' },
+    ]);
+    renderList(dashboard);
+
+    await userEvent.click(
+      screen.getByTestId(selectors.components.PanelEditor.ElementEditPane.List.ListItem.editButton('1'))
+    );
+
+    const selected = dashboard.state.sidebar.getSelectedObject();
+    expect(selected instanceof QuestionEdit && selected.state.questionIndex).toBe(1);
+  });
+
+  it('keeps the questions of a row in one list, whatever their placement', () => {
+    const row = new RowItem({
+      title: 'Errors',
+      layout: DefaultGridLayoutManager.createEmpty(),
+      questions: [{ text: 'What stands out?' }, { text: 'Why did errors rise?', placement: 'inControlsMenu' }],
+    });
+    render(
+      <TestProvider>
+        <QuestionsList owner={row} ownerKind="row" />
+      </TestProvider>
+    );
+
+    expect(labelsIn('dash-row-questions-list')).toEqual(['What stands out?', 'Why did errors rise?']);
+    expect(screen.queryByTestId(MENU_LIST)).not.toBeInTheDocument();
+  });
+
+  it('shows a question in the menu from its switch, and undo puts it back above the dashboard', async () => {
+    const dashboard = setup([{ text: 'What stands out?' }]);
+    render(
+      <TestProvider>
+        <QuestionPlacementSwitch questionEdit={editFor(dashboard, 0)} />
+      </TestProvider>
+    );
+    const toggle = screen.getByRole('switch');
+    expect(toggle).not.toBeChecked();
+
+    await userEvent.click(toggle);
+
+    expect(dashboard.state.questions).toEqual([{ text: 'What stands out?', placement: 'inControlsMenu' }]);
+    expect(toggle).toBeChecked();
+
+    act(() => dashboard.state.sidebar.undoAction());
+
+    expect(dashboard.state.questions).toEqual([{ text: 'What stands out?' }]);
+    expect(toggle).not.toBeChecked();
+  });
+
+  it('leaves the placement out of a question that is moved back above the dashboard', async () => {
+    const dashboard = setup([{ text: 'What stands out?', placement: 'inControlsMenu' }]);
+    render(
+      <TestProvider>
+        <QuestionPlacementSwitch questionEdit={editFor(dashboard, 0)} />
+      </TestProvider>
+    );
+
+    await userEvent.click(screen.getByRole('switch'));
+
+    expect(dashboard.state.questions).toEqual([{ text: 'What stands out?' }]);
+    expect(dashboard.state.questions?.[0]).not.toHaveProperty('placement');
+  });
+
+  it.each<['dashboard' | 'row' | 'tab', boolean]>([
+    ['dashboard', true],
+    ['row', false],
+    ['tab', false],
+  ])('offers the switch for a question on a %s: %s', (ownerKind, offered) => {
+    const dashboard = setup([{ text: 'What stands out?' }]);
+    const edit = new QuestionEdit({ ownerRef: dashboard.getRef(), ownerKind, questionIndex: 0 });
+
+    const { result } = renderHook(() => edit.useSidebarOptions(false), { wrapper: TestProvider });
+
+    const titles = result.current.flatMap((category) => category.items.map((item) => item.props.title));
+    expect(titles.includes('Show in controls menu')).toBe(offered);
+  });
+
+  describe('dragging', () => {
+    // @hello-pangea/dnd announces each phase through an aria-live region, which tells when it has processed a key.
+    async function dragWithKeyboard(key: string, keyCodes: number[]) {
+      const selector = `[data-rfd-drag-handle-draggable-id="${key}"]`;
+      // The library loads once the list has rendered.
+      await waitFor(() => expect(document.querySelector(selector)).toBeInTheDocument());
+      const handle = document.querySelector<HTMLElement>(selector)!;
+      handle.focus();
+      fireEvent.keyDown(handle, { keyCode: 32 });
+      await screen.findByText(/you have lifted an item/i);
+      for (const keyCode of keyCodes) {
+        fireEvent.keyDown(handle, { keyCode });
+        await screen.findByText(/you have moved the item/i);
+      }
+      fireEvent.keyDown(handle, { keyCode: 32 });
+      await screen.findByText(/you have dropped the item/i);
+    }
+
+    function drop(from: { droppableId: string; index: number }, to: { droppableId: string; index: number }) {
+      act(() =>
+        mockOnDragEnd?.({
+          draggableId: 'question',
+          type: 'DEFAULT',
+          source: from,
+          destination: to,
+          reason: 'DROP',
+          mode: 'FLUID',
+          combine: null,
+        })
+      );
+    }
+
+    it('reorders the questions above the dashboard as one undoable step', async () => {
+      const dashboard = setup([
+        { text: 'What stands out?' },
+        { text: 'Why did errors rise?', placement: 'inControlsMenu' },
+        { text: 'What changed since yesterday?' },
+      ]);
+      renderList(dashboard);
+
+      await dragWithKeyboard('0', [40]);
+
+      await waitFor(() =>
+        expect(labelsIn(DASHBOARD_LIST)).toEqual(['What changed since yesterday?', 'What stands out?'])
+      );
+      expect(dashboard.state.questions).toEqual([
+        { text: 'What changed since yesterday?' },
+        { text: 'What stands out?' },
+        { text: 'Why did errors rise?', placement: 'inControlsMenu' },
+      ]);
+      expect(dashboard.state.sidebar.state.undoStack).toHaveLength(1);
+
+      act(() => dashboard.state.sidebar.undoAction());
+
+      expect(labelsIn(DASHBOARD_LIST)).toEqual(['What stands out?', 'What changed since yesterday?']);
+    });
+
+    it('places a question in the menu where it is dropped there, as one undoable step', async () => {
+      const saved: SceneQuestion[] = [
+        { text: 'What stands out?' },
+        { text: 'Why did errors rise?' },
+        { text: 'What changed since yesterday?', placement: 'inControlsMenu' },
+      ];
+      const dashboard = setup(saved);
+      renderList(dashboard);
+
+      drop({ droppableId: DASHBOARD_LIST, index: 0 }, { droppableId: MENU_LIST, index: 0 });
+
+      expect(dashboard.state.questions).toEqual([
+        { text: 'Why did errors rise?' },
+        { text: 'What stands out?', placement: 'inControlsMenu' },
+        { text: 'What changed since yesterday?', placement: 'inControlsMenu' },
+      ]);
+      expect(labelsIn(MENU_LIST)).toEqual(['What stands out?', 'What changed since yesterday?']);
+      expect(dashboard.state.sidebar.state.undoStack).toHaveLength(1);
+
+      act(() => dashboard.state.sidebar.undoAction());
+
+      expect(dashboard.state.questions).toEqual(saved);
+    });
+
+    it('clears the placement of a question dropped back above the dashboard', () => {
+      const dashboard = setup([
+        { text: 'What stands out?' },
+        { text: 'Why did errors rise?', placement: 'inControlsMenu' },
+      ]);
+      renderList(dashboard);
+
+      drop({ droppableId: MENU_LIST, index: 0 }, { droppableId: DASHBOARD_LIST, index: 0 });
+
+      expect(dashboard.state.questions).toEqual([{ text: 'Why did errors rise?' }, { text: 'What stands out?' }]);
+      expect(dashboard.state.questions?.[0]).not.toHaveProperty('placement');
+    });
+
+    it('changes nothing when a question is dropped where it was', () => {
+      const dashboard = setup([{ text: 'What stands out?' }]);
+      renderList(dashboard);
+
+      drop({ droppableId: DASHBOARD_LIST, index: 0 }, { droppableId: DASHBOARD_LIST, index: 0 });
+
+      expect(dashboard.state.sidebar.state.undoStack).toHaveLength(0);
+    });
+
+    it('reorders the questions of a row, leaving their placements as saved', () => {
+      const row = new RowItem({
+        title: 'Errors',
+        layout: DefaultGridLayoutManager.createEmpty(),
+        questions: [{ text: 'What stands out?' }, { text: 'Why did errors rise?', placement: 'inControlsMenu' }],
+      });
+      // The dashboard's sidebar performs the edit once it is active.
+      activateFullSceneTree(
+        new DashboardScene({ isEditing: true, body: new RowsLayoutManager({ rows: [row] }) }, 'v2')
+      );
+      render(
+        <TestProvider>
+          <QuestionsList owner={row} ownerKind="row" />
+        </TestProvider>
+      );
+
+      drop({ droppableId: 'dash-row-questions-list', index: 1 }, { droppableId: 'dash-row-questions-list', index: 0 });
+
+      expect(row.state.questions).toEqual([
+        { text: 'Why did errors rise?', placement: 'inControlsMenu' },
+        { text: 'What stands out?' },
+      ]);
+    });
   });
 });
 

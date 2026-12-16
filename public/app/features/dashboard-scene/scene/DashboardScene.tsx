@@ -39,7 +39,12 @@ import { appEvents } from 'app/core/app_events';
 import { type ScrollRefElement } from 'app/core/components/NativeScrollbar';
 import { LS_PANEL_COPY_KEY, LS_STYLES_COPY_KEY } from 'app/core/constants';
 import { getNavModel } from 'app/core/selectors/navModel';
+import { contextSrv } from 'app/core/services/context_srv';
 import { sortedDeepCloneWithoutNulls } from 'app/core/utils/object';
+import {
+  keepRowInViewWhileLayoutSettles,
+  scrollToRow,
+} from 'app/features/dashboard-scene/scene/layout-rows/scrollToRow';
 import { dashboardAPIVersionResolver } from 'app/features/dashboard/api/DashboardAPIVersionResolver';
 import { getDashboardAPI } from 'app/features/dashboard/api/dashboard_api';
 import { type DashboardWithAccessInfo } from 'app/features/dashboard/api/types';
@@ -50,10 +55,6 @@ import { getDashboardSceneProfiler } from 'app/features/dashboard/services/Dashb
 import { getDashboardSrv } from 'app/features/dashboard/services/DashboardSrv';
 import { PanelModel } from 'app/features/dashboard/state/PanelModel';
 import { type DecoratedRevisionModel } from 'app/features/dashboard/types/revisionModels';
-import {
-  keepRowInViewWhileLayoutSettles,
-  scrollToRow,
-} from 'app/features/dashboard-scene/scene/layout-rows/scrollToRow';
 import { dashboardWatcher } from 'app/features/live/dashboard/dashboardWatcher';
 import { type DashboardJson } from 'app/features/manage-dashboards/types';
 import { PROVISIONING_PREVIEW_URL } from 'app/features/provisioning/constants';
@@ -69,6 +70,8 @@ import {
   AnnoKeyManagerKind,
   AnnoKeySourcePath,
   AnnoKeyUseCrossDashboardVariables,
+  LabelKeyLifecycle,
+  LifecycleDraft,
   ManagerKind,
   type ResourceForCreate,
 } from '../../apiserver/types';
@@ -90,7 +93,11 @@ import {
   recordPendingChange,
   startRecordingPendingChanges,
 } from '../lifecycle/pendingChangesHistory';
-import { discardScenePendingChanges, getPendingChangesDiff } from '../lifecycle/pendingChangesSave';
+import {
+  discardScenePendingChanges,
+  getPendingChangesDiff,
+  savesPendingChanges,
+} from '../lifecycle/pendingChangesSave';
 import { createMutationClient } from '../mutation-api/clientBridge';
 import { DashboardSceneChangeTracker } from '../saving/DashboardSceneChangeTracker';
 import { type DashboardChangeInfo, isNewDashboard } from '../saving/shared';
@@ -106,6 +113,7 @@ import { resolveLegacyDatasourceNames } from '../serialization/resolveLegacyData
 import {
   createSceneVariablesFromVariableKinds,
   transformSaveModelSchemaV2ToScene,
+  withUniqueElementIds,
 } from '../serialization/transformSaveModelSchemaV2ToScene';
 import { buildGridItemForPanel, transformSaveModelToScene } from '../serialization/transformSaveModelToScene';
 import { gridItemToPanel } from '../serialization/transformSceneToSaveModel';
@@ -115,6 +123,7 @@ import { DashboardSidebar } from '../sidebar/DashboardSidebar';
 import { type DashboardActionMeta, DashboardStateChangedEvent } from '../sidebar/events';
 import { type DashboardSidebarState } from '../sidebar/types';
 import { DashboardModelCompatibilityWrapper } from '../utils/DashboardModelCompatibilityWrapper';
+import { clearDashboardsPageCache } from '../utils/cache';
 import { clearDefaultQuery } from '../utils/clearDefaultQuery';
 import { isRepeatCloneOrChildOf } from '../utils/clone';
 import {
@@ -177,6 +186,7 @@ import { DashboardGridItem } from './layout-default/DashboardGridItem';
 import { DefaultGridLayoutManager } from './layout-default/DefaultGridLayoutManager';
 import { addNewRowTo } from './layouts-shared/addNew';
 import { clearClipboard } from './layouts-shared/paste';
+import { getLayoutSwitchCallbacks } from './layouts-shared/utils';
 import {
   type AdHocTransformationsByPanelKey,
   collectAdHocTransformations,
@@ -540,6 +550,11 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
    */
   private _predefinedVariablesRefreshId = 0;
 
+  /** Replaced predefined variables to load once their variable set activates. */
+  private _replacedVariablesToValidate: SceneVariable[] = [];
+  /** The variable set that has the activation handler draining `_replacedVariablesToValidate`. */
+  private _replacedVariablesHandlerSet?: SceneObject;
+
   public serializer: DashboardSceneSerializerLike<
     Dashboard | DashboardV2Spec,
     DashboardMeta | DashboardWithAccessInfo<DashboardV2Spec>['metadata'],
@@ -764,6 +779,31 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
       });
 
     variableSet.setState({ variables: [...predefinedVarObjects, ...keptVars] });
+    // The variable set records values by name when it deactivates and then skips validating
+    // variables with a recorded name, assuming their options are already loaded. Replacements of
+    // previously injected variables are new objects with those names, so load them here.
+    this._validateReplacedVariables(
+      variableSet,
+      predefinedVarObjects.filter((v) => previousByName.has(v.state.name))
+    );
+  }
+
+  private _validateReplacedVariables(variableSet: SceneObject, variables: SceneVariable[]) {
+    if (variableSet.isActive) {
+      validateVariablesInSet(variableSet, variables);
+      return;
+    }
+    // Each call replaces every predefined variable, so earlier pending ones are already gone.
+    this._replacedVariablesToValidate = variables;
+    // Scenes never removes activation handlers, so register one per variable set rather than per call.
+    if (this._replacedVariablesHandlerSet !== variableSet) {
+      this._replacedVariablesHandlerSet = variableSet;
+      variableSet.addActivationHandler(() => {
+        const pending = this._replacedVariablesToValidate;
+        this._replacedVariablesToValidate = [];
+        validateVariablesInSet(variableSet, pending);
+      });
+    }
   }
 
   /**
@@ -771,7 +811,7 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
    * to the live scene (e.g. after save) so a full page reload is not required.
    */
   public async refreshPredefinedVariables(): Promise<void> {
-    if (!getFeatureFlagClient().getBooleanValue(FlagKeys.GrafanaDashboardGlobalVariables, false)) {
+    if (!getFeatureFlagClient().getBooleanValue(FlagKeys.GrafanaDashboardGlobalVariables, true)) {
       return;
     }
 
@@ -1140,7 +1180,7 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
   /** Asks to save or discard unsaved changes, then runs `done`; Cancel skips it. */
   private offerToSaveComposerEdits(done: () => void) {
     this.clearDirtyIfUnchanged();
-    if (!this.state.isDirty || this.managedResourceCannotBeEdited()) {
+    if (!this.state.isDirty) {
       done();
       return;
     }
@@ -1279,6 +1319,12 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
     // Save As / first save mint a new uid; skip the refresh await below so redirect isn't delayed.
     const isNewResource = result.uid !== this.state.uid;
 
+    // This scene now stands for the new dashboard, but the page cache still returns it under the old uid.
+    // Opening the old dashboard again would show the new dashboard's uid and title, and save over it.
+    if (isNewResource && this.state.uid) {
+      clearDashboardsPageCache([this.state.uid]);
+    }
+
     if (!this.state.uid && result.uid) {
       copyDashboardConsent('', result.uid);
     }
@@ -1299,7 +1345,8 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
       },
     });
 
-    this.state.editPanel?.dashboardSaved();
+    const editPanel = this.state.editPanel;
+    editPanel?.dashboardSaved();
 
     // Re-apply denylist before re-baselining on in-place saves. Skip awaiting on Save As —
     // we're about to navigate away.
@@ -1307,11 +1354,16 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
       await this.refreshPredefinedVariables();
     }
 
-    this._initialState = sceneUtils.cloneSceneObjectState(this.state, {
+    // The editor is tied to the live scene and must not be restored with the dashboard snapshot.
+    const savedState = editPanel?.getLibraryPanelBehavior() ? { ...this.state, editPanel: undefined } : this.state;
+    this._initialState = sceneUtils.cloneSceneObjectState(savedState, {
       ...saveAsFields?.savedFields,
       isDirty: false,
       overlay: undefined,
     });
+    if (editPanel) {
+      this.updateSavedLibraryPanel(editPanel);
+    }
     this._initialAdHocTransformations = collectAdHocTransformations(this);
     this._initialUrlState = locationService.getLocation();
     // Detect edits made during the save before its redirect can leave the dashboard.
@@ -1321,6 +1373,12 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
       this._changeTracker.startTrackingChanges();
     }
     this.publishEvent(new DashboardStateChangedEvent({ source: this }), true);
+  }
+
+  public updateSavedLibraryPanel(editor: NonNullable<DashboardSceneState['editPanel']>) {
+    if (this._initialState) {
+      editor.copyPublishedLibraryPanelTo(this._initialState.body);
+    }
   }
 
   public exitEditMode({ skipConfirm, restoreInitialState }: { skipConfirm: boolean; restoreInitialState?: boolean }) {
@@ -1344,7 +1402,7 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
       return;
     }
 
-    if (!this.state.isDirty || skipConfirm || !hasActualSaveChanges(this) || this.managedResourceCannotBeEdited()) {
+    if (!this.state.isDirty || skipConfirm || !hasActualSaveChanges(this)) {
       this.exitEditModeConfirmed(restoreInitialState || this.state.isDirty);
       return;
     }
@@ -1395,7 +1453,14 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
   }
 
   private showUnsavedChangesDialog(onSaveSuccess: () => void, onDiscard: () => void) {
-    const canSave = Boolean(this.state.meta.canSave);
+    // A managed dashboard that cannot be edited has no save over the original: its save form only exports
+    // JSON and never reports success, so Save would leave what follows undone. The prompt offers a copy
+    // instead. Pending changes are saved through their plugin, which reports it.
+    const copyOnly = this.managedResourceCannotBeEdited() && !savesPendingChanges(this);
+    const canSave = copyOnly ? contextSrv.hasEditPermissionInFolders : Boolean(this.state.meta.canSave);
+    const saveText = copyOnly
+      ? t('dashboard-scene.dashboard-scene.modal.save-as-copy', 'Save as copy')
+      : t('dashboard-scene.dashboard-scene.modal.save', 'Save');
 
     appEvents.publish(
       new ShowConfirmModalEvent({
@@ -1404,15 +1469,13 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
           'dashboard-scene.dashboard-scene.modal.text.save-changes-question',
           'Do you want to save your changes?'
         ),
-        altActionText: canSave ? t('dashboard-scene.dashboard-scene.modal.save', 'Save') : undefined,
+        altActionText: canSave ? saveText : undefined,
         noText: t('dashboard-scene.dashboard-scene.modal.cancel', 'Cancel'),
         yesText: t('dashboard-scene.dashboard-scene.modal.discard', 'Discard'),
         yesButtonVariant: 'destructive',
         onAltAction: canSave
           ? () => {
-              this.openSaveDrawer({
-                onSaveSuccess,
-              });
+              this.openSaveDrawer(copyOnly ? { saveAsCopy: true, onSaveSuccess } : { onSaveSuccess });
             }
           : undefined,
         onConfirm: onDiscard,
@@ -1500,9 +1563,9 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
     const preview = getScenePendingChangePreview(this.state);
     return Boolean(
       this.state.isEditing &&
-        !this.state.meta.isEmbedded &&
-        preview?.previewing &&
-        (preview.pending.history || proposesNewDashboard(preview.pending))
+      !this.state.meta.isEmbedded &&
+      preview?.previewing &&
+      (preview.pending.history || proposesNewDashboard(preview.pending))
     );
   }
 
@@ -2272,18 +2335,15 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
   }
 
   public switchLayout(layout: DashboardLayoutManager, skipUndo?: boolean) {
-    const currentLayout = this.state.body;
-    const perform = () => this.setState({ body: layout });
-    const undo = () => this.setState({ body: currentLayout });
+    const setLayout = (body: DashboardLayoutManager) => this.setState({ body });
     if (skipUndo) {
-      perform();
+      setLayout(layout);
     } else {
       edit({
         meta: { actionId: 'layout.switch', scope: 'dashboard' },
         description: t('dashboard.edit-actions.switch-layout', 'Switch layout'),
         source: this,
-        perform,
-        undo,
+        ...getLayoutSwitchCallbacks(this.state.body, layout, setLayout),
       });
     }
   }
@@ -2354,9 +2414,12 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
     meta?: DashboardMeta | DashboardWithAccessInfo<DashboardV2Spec>['metadata'],
     apiVersion?: string
   ): void {
-    this.serializer.initializeElementMapping(saveModel);
-    this.serializer.initializeDSReferencesMapping(saveModel);
-    const sortedModel = sortedDeepCloneWithoutNulls(saveModel);
+    // Callers that reload a dashboard pass the spec from the API. Give colliding element ids the same
+    // new values the scene was built with, or the element mapping saves two panels as one.
+    const model = saveModel && isDashboardV2Spec(saveModel) ? withUniqueElementIds(saveModel) : saveModel;
+    this.serializer.initializeElementMapping(model);
+    this.serializer.initializeDSReferencesMapping(model);
+    const sortedModel = sortedDeepCloneWithoutNulls(model);
     this.serializer.initialSaveModel = sortedModel;
     this.serializer.metadata = meta;
     this.serializer.apiVersion = apiVersion;
@@ -2630,6 +2693,23 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
     return isLibraryPanel(vizPanel);
   }
 
+  isDraft(meta: DashboardMeta = this.state.meta) {
+    return meta.k8s?.labels?.[LabelKeyLifecycle] === LifecycleDraft;
+  }
+
+  /** Apply labels that were changed on the stored resource outside the save flow, without a reload */
+  setK8sLabels(labels: Record<string, string>) {
+    this.serializer.setK8SLabels(labels);
+    // Also update the initial state, so discarding later edits does not restore the old labels
+    if (this._initialState) {
+      this._initialState = {
+        ...this._initialState,
+        meta: { ...this._initialState.meta, k8s: { ...this._initialState.meta.k8s, labels } },
+      };
+    }
+    this.setState({ meta: { ...this.state.meta, k8s: { ...this.state.meta.k8s, labels } } });
+  }
+
   isManagedRepository() {
     if (!config.provisioningEnabled) {
       return false;
@@ -2723,6 +2803,15 @@ class DashboardVariableDependency implements SceneVariableDependencyConfigLike {
         const perRow = Number.parseInt(panelsPerRow, 10);
         this._dashboard.setState({ panelsPerRow: Number.isInteger(perRow) ? perRow : undefined });
       }
+    }
+  }
+}
+
+function validateVariablesInSet(variableSet: SceneObject, variables: SceneVariable[]) {
+  for (const variable of variables) {
+    // Skip variables that a later refresh already replaced.
+    if (variable.parent === variableSet) {
+      variable.validateAndUpdate?.().subscribe();
     }
   }
 }

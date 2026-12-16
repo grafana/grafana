@@ -1,7 +1,6 @@
 package v3
 
 import (
-	"context"
 	"encoding/json"
 	"testing"
 	"testing/synctest"
@@ -33,9 +32,9 @@ func TestLocalUnattendedDelegation(t *testing.T) {
 			req := request()
 			req.Subject.Type = string(typ)
 			req.Subject.Sub = types.NewTypeID(typ, "42")
-			token, err := e.signForPolicy(context.Background(), policy, req)
+			token, err := e.signForPolicy(t.Context(), policy, req)
 			require.NoError(t, err)
-			claims, err := verifier.Verify(context.Background(), token)
+			claims, err := verifier.Verify(t.Context(), token)
 			require.NoError(t, err)
 			require.Equal(t, "access-policy:obo-poc-app", claims.Subject)
 			require.Equal(t, "plugin:obo-poc-app", claims.Rest.ServiceIdentity)
@@ -53,9 +52,9 @@ func TestLocalUnattendedDelegation(t *testing.T) {
 	t.Run("restriction cannot add permissions", func(t *testing.T) {
 		req := request()
 		req.RestrictedDelegatedPermissions = []string{"datasources:read", "users:write"}
-		token, err := e.signForPolicy(context.Background(), policy, req)
+		token, err := e.signForPolicy(t.Context(), policy, req)
 		require.NoError(t, err)
-		claims, err := verifier.Verify(context.Background(), token)
+		claims, err := verifier.Verify(t.Context(), token)
 		require.NoError(t, err)
 		require.Equal(t, []string{"datasources:read"}, claims.Rest.DelegatedPermissions)
 	})
@@ -79,14 +78,14 @@ func TestLocalUnattendedDelegation(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			req := request()
 			mutate(&req)
-			_, err := e.signForPolicy(context.Background(), policy, req)
+			_, err := e.signForPolicy(t.Context(), policy, req)
 			require.Error(t, err)
 		})
 	}
 	t.Run("disabled by default", func(t *testing.T) {
 		denied := policy
 		denied.AllowUnattendedDelegation = false
-		_, err := e.signForPolicy(context.Background(), denied, request())
+		_, err := e.signForPolicy(t.Context(), denied, request())
 		require.ErrorIs(t, err, ErrLocalAccessDenied)
 	})
 }
@@ -102,24 +101,24 @@ func TestLocalUnattendedDelegationAfterCallerTokenExpires(t *testing.T) {
 				idToken := signTestToken(t, authnlib.TokenTypeID, subject.Sub, authnlib.IDTokenClaims{
 					Identifier: subject.Identifier, Type: typ, Namespace: subject.Namespace,
 				})
-				inbound, err := e.Exchange(context.Background(), authnlib.TokenExchangeRequest{
+				inbound, err := e.Exchange(t.Context(), authnlib.TokenExchangeRequest{
 					Namespace: subject.Namespace, Audiences: []string{policy.PluginID}, SubjectToken: idToken,
 				})
 				require.NoError(t, err)
 				req := authnlib.TokenExchangeRequest{Namespace: subject.Namespace, Audiences: policy.Audiences, SubjectToken: inbound.Token}
-				_, err = e.signForPolicy(context.Background(), policy, req)
+				_, err = e.signForPolicy(t.Context(), policy, req)
 				require.NoError(t, err)
 
 				time.Sleep(localTokenTTL + jwt.DefaultLeeway + time.Second)
-				_, err = e.signForPolicy(context.Background(), policy, req)
+				_, err = e.signForPolicy(t.Context(), policy, req)
 				require.ErrorIs(t, err, authnlib.ErrExpiredToken)
 
 				req.SubjectToken = ""
 				req.Subject = &subject
-				token, err := e.signForPolicy(context.Background(), policy, req)
+				token, err := e.signForPolicy(t.Context(), policy, req)
 				require.NoError(t, err)
 				verifier := authnlib.NewAccessTokenVerifier(authnlib.VerifierConfig{AllowedAudiences: policy.Audiences}, e.keys)
-				claims, err := verifier.Verify(context.Background(), token)
+				claims, err := verifier.Verify(t.Context(), token)
 				require.NoError(t, err)
 				require.Equal(t, subject.Sub, authnlib.NewAccessTokenAuthInfo(*claims).GetSubject())
 				require.Equal(t, subject.Identifier, authnlib.NewAccessTokenAuthInfo(*claims).GetIdentifier())
@@ -157,7 +156,7 @@ func TestLocalSubjectRestrictionContract(t *testing.T) {
 			req.Namespace = "default"
 			req.Audiences = []string{"grafana"}
 			req.Subject = &authnlib.TokenExchangeSubject{Sub: "user:42", Identifier: "uid-42", Type: "user", Namespace: "default"}
-			token, err := e.signForPolicy(context.Background(), policy, req)
+			token, err := e.signForPolicy(t.Context(), policy, req)
 			if tt.want == nil {
 				require.ErrorIs(t, err, ErrLocalAccessDenied)
 				require.Empty(t, token)
@@ -165,7 +164,7 @@ func TestLocalSubjectRestrictionContract(t *testing.T) {
 			}
 			require.NoError(t, err)
 			verifier := authnlib.NewAccessTokenVerifier(authnlib.VerifierConfig{AllowedAudiences: []string{"grafana"}}, e.keys)
-			claims, err := verifier.Verify(context.Background(), token)
+			claims, err := verifier.Verify(t.Context(), token)
 			require.NoError(t, err)
 			require.Equal(t, tt.want, claims.Rest.DelegatedPermissions)
 		})

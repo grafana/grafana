@@ -59,6 +59,7 @@ func TestFolderAccessProbes(t *testing.T) {
 		"library.panels:read", "library.panels:create", "library.panels:write", "library.panels:delete",
 		"variables:read", "variables:create", "variables:write", "variables:delete",
 		"notebooks:read", "notebooks:create", "notebooks:write", "notebooks:delete",
+		"notebooks.comments:read", "notebooks.comments:write",
 		"alert.rules:read", "alert.rules:create", "alert.rules:write", "alert.rules:delete",
 		"alert.silences:read", "alert.silences:create", "alert.silences:write",
 	} {

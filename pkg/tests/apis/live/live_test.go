@@ -1,10 +1,11 @@
 package live
 
 import (
-	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"strings"
 	"testing"
@@ -17,10 +18,12 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 
 	dashv1 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v1"
+	"github.com/grafana/grafana/pkg/services/datasources"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/tests/apis"
 	"github.com/grafana/grafana/pkg/tests/testinfra"
 	"github.com/grafana/grafana/pkg/tests/testsuite"
+	testdatasource "github.com/grafana/grafana/pkg/tsdb/grafana-testdata-datasource"
 	"github.com/grafana/grafana/pkg/util/testutil"
 )
 
@@ -167,7 +170,7 @@ func TestIntegrationLiveWebsocket(t *testing.T) {
 	})
 
 	t.Run("events", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		dashboards := helper.GetResourceClient(apis.ResourceClientArgs{
 			User: helper.Org1.Admin,
 			GVR:  dashv1.DashboardResourceInfo.GroupVersionResource(),
@@ -192,6 +195,21 @@ func TestIntegrationLiveWebsocket(t *testing.T) {
 		legacyPath := dial(t, addr, "/api/live/ws", helper.Org1.Admin)
 		legacyPath.connect(t)
 		legacyPath.subscribe(t, channel)
+
+		t.Run("editing messages", func(t *testing.T) {
+			editor := dial(t, addr, wsPath(defaultNS), helper.Org1.Admin)
+			editor.connect(t)
+			event := map[string]any{"uid": created.GetName(), "action": "editing-started", "sessionId": "edit-session"}
+			editor.waitForReply(t, editor.send(t, map[string]any{
+				"publish": map[string]any{"channel": channel, "data": event},
+			}))
+			for _, sub := range []*centrifugeConn{newPath, legacyPath} {
+				push := sub.waitForPush(t, channel)
+				var got map[string]any
+				require.NoError(t, json.Unmarshal(push.Pub.Data, &got))
+				require.Equal(t, event, got)
+			}
+		})
 
 		spec := created.Object["spec"].(map[string]any)
 		spec["title"] = "Live events (updated)"
@@ -237,6 +255,30 @@ func TestIntegrationLiveWebsocket(t *testing.T) {
 
 		push := sub.waitForPush(t, defaultNS+"/"+path)
 		require.Contains(t, string(push.Pub.Data), "1.5")
+	})
+
+	// The testdata burst stream publishes all of its frames as soon as it
+	// starts and then finishes, like a search that already has its result.
+	// Clients drop publications that reach them before their subscribe reply,
+	// so every frame has to arrive after it, exactly once.
+	t.Run("datasource burst stream", func(t *testing.T) {
+		ds := helper.CreateDS(&datasources.AddDataSourceCommand{
+			OrgID:  helper.Org1.OrgID,
+			Name:   "live-burst",
+			UID:    "live-burst",
+			Type:   datasources.DS_TESTDATA,
+			Access: datasources.DS_ACCESS_PROXY,
+		})
+		channel := func(id string) string {
+			return defaultNS + "/ds/" + ds.UID + "/burst-stream-" + id
+		}
+
+		t.Run("single subscriber", func(t *testing.T) {
+			ch := channel("single")
+			c := dial(t, addr, wsPath(defaultNS), helper.Org1.Viewer)
+			c.connect(t)
+			c.requireBurst(t, c.sendSubscribe(t, ch), ch)
+		})
 	})
 }
 
@@ -306,14 +348,29 @@ func (c *centrifugeConn) send(t *testing.T, cmd map[string]any) int {
 // newline-delimited replies.
 func (c *centrifugeConn) read(t *testing.T) reply {
 	t.Helper()
+	r, ok := c.readWithin(t, 10*time.Second)
+	require.True(t, ok, "timed out waiting for a reply")
+	return r
+}
+
+// readWithin is read with a timeout: it reports false if no reply arrives
+// within d.
+func (c *centrifugeConn) readWithin(t *testing.T, d time.Duration) (reply, bool) {
+	t.Helper()
 	if len(c.pending) > 0 {
 		r := c.pending[0]
 		c.pending = c.pending[1:]
-		return r
+		return r, true
 	}
-	require.NoError(t, c.ws.SetReadDeadline(time.Now().Add(10*time.Second)))
+	require.NoError(t, c.ws.SetReadDeadline(time.Now().Add(d)))
 	var frame string
-	require.NoError(t, websocket.Message.Receive(c.ws, &frame))
+	if err := websocket.Message.Receive(c.ws, &frame); err != nil {
+		var netErr net.Error
+		if errors.As(err, &netErr) && netErr.Timeout() {
+			return reply{}, false
+		}
+		require.NoError(t, err)
+	}
 	for _, line := range strings.Split(strings.TrimSpace(frame), "\n") {
 		if line == "" || line == "{}" { // server ping
 			continue
@@ -322,7 +379,7 @@ func (c *centrifugeConn) read(t *testing.T) reply {
 		require.NoError(t, json.Unmarshal([]byte(line), &r), line)
 		c.pending = append(c.pending, r)
 	}
-	return c.read(t)
+	return c.readWithin(t, d)
 }
 
 func (c *centrifugeConn) waitForReply(t *testing.T, id int) reply {
@@ -345,8 +402,55 @@ func (c *centrifugeConn) connect(t *testing.T) reply {
 
 func (c *centrifugeConn) subscribe(t *testing.T, channel string) {
 	t.Helper()
-	r := c.waitForReply(t, c.send(t, map[string]any{"subscribe": map[string]any{"channel": channel}}))
+	r := c.waitForReply(t, c.sendSubscribe(t, channel))
 	require.NotNil(t, r.Subscribe)
+}
+
+func (c *centrifugeConn) sendSubscribe(t *testing.T, channel string) int {
+	t.Helper()
+	return c.send(t, map[string]any{"subscribe": map[string]any{"channel": channel}})
+}
+
+// requireBurst reads the reply to subscribe command id, then checks that the
+// channel delivers testdata's burst stream exactly once and only after that
+// reply: the client drops publications it gets while still subscribing.
+func (c *centrifugeConn) requireBurst(t *testing.T, id int, channel string) {
+	t.Helper()
+	var early int
+	for {
+		r := c.read(t)
+		if r.ID == id {
+			require.Nil(t, r.Error, "subscribe failed")
+			require.NotNil(t, r.Subscribe)
+			break
+		}
+		if r.Push != nil && r.Push.Channel == channel && r.Push.Pub != nil {
+			early++
+		}
+	}
+
+	var got int
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		wait := time.Until(deadline)
+		if got >= testdatasource.BurstStreamFrames {
+			// Everything arrived; wait a little longer to catch duplicates.
+			wait = time.Second
+		}
+		if wait <= 0 {
+			break
+		}
+		r, ok := c.readWithin(t, wait)
+		if !ok {
+			break
+		}
+		if r.Push != nil && r.Push.Channel == channel && r.Push.Pub != nil {
+			got++
+		}
+	}
+
+	require.Zero(t, early, "publications sent before the subscribe reply are dropped by the client")
+	require.Equal(t, testdatasource.BurstStreamFrames, got, "publications received after the subscribe reply")
 }
 
 func (c *centrifugeConn) waitForPush(t *testing.T, channel string) *push {

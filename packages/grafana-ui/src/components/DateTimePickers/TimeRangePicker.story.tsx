@@ -13,6 +13,13 @@ const from = to.subtract(6, 'h');
 const meta: Meta<typeof TimeRangePicker> = {
   title: 'Date time pickers/TimeRangePicker',
   component: TimeRangePicker,
+  decorators: [
+    (Story) => (
+      <div style={{ display: 'inline-block' }}>
+        <Story />
+      </div>
+    ),
+  ],
   args: {
     value: {
       from,

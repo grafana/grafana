@@ -1,7 +1,6 @@
 package legacypermissions_test
 
 import (
-	"context"
 	"errors"
 	"testing"
 
@@ -55,7 +54,7 @@ func TestIntegrationLoaderDiscardsPartialSQLResults(t *testing.T) {
 				rows = sqlmock.NewRows(append(columns, "team_id")).AddRow("users:read", "users:*", 3).AddRow("users:create", "", 3).RowError(1, boom)
 			}
 			mock.ExpectQuery("SELECT").WillReturnRows(rows).RowsWillBeClosed()
-			got, err := loader.GetUserPermissions(context.Background(), requester, ac.Options{})
+			got, err := loader.GetUserPermissions(t.Context(), requester, ac.Options{})
 			require.ErrorIs(t, err, boom)
 			require.Nil(t, got)
 		})

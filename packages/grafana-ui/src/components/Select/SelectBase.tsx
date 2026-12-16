@@ -1,10 +1,20 @@
-import { type ComponentProps, useCallback, useEffect, useRef, useState, useImperativeHandle } from 'react';
+import {
+  type ComponentProps,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useImperativeHandle,
+} from 'react';
 import * as React from 'react';
 import {
   default as ReactSelect,
   type IndicatorsContainerProps,
   type Props as ReactSelectProps,
   type ClearIndicatorProps,
+  type SelectInstance,
 } from 'react-select';
 import { default as ReactAsyncSelect } from 'react-select/async';
 import { default as AsyncCreatable } from 'react-select/async-creatable';
@@ -164,14 +174,8 @@ export function SelectBase<T, Rest = {}>({
   const disabled = disabledProp ?? fieldContext.disabled;
   const invalid = invalidProp ?? fieldContext.invalid;
 
-  const reactSelectRef = useRef<
-    HTMLElement & {
-      controlRef: HTMLElement;
-      state: { focusableOptionsWithIds: unknown[] };
-      setState: (state: { focusableOptionsWithIds: unknown[] }) => void;
-      getFocusableOptionsWithIds: () => unknown[];
-    }
-  >(null);
+  const reactSelectRef = useRef<HTMLElement & SelectInstance<SelectableValue<T>, boolean>>(null);
+  const menuOptions = useMemo(() => (virtualized ? omitDescriptions(options) : options), [virtualized, options]);
   const [closeToBottom, setCloseToBottom] = useState<boolean>(false);
   const selectStyles = useCustomSelectStyles(theme, width);
   const [hasInputValue, setHasInputValue] = useState<boolean>(!!inputValue);
@@ -180,6 +184,24 @@ export function SelectBase<T, Rest = {}>({
   const [showFocusRing, setShowFocusRing] = useState(false);
 
   useImperativeHandle(selectRef, () => reactSelectRef.current!, []);
+
+  const menuOpen = isOpen ?? open;
+  const wasMenuOpen = useRef(false);
+  useLayoutEffect(() => {
+    const select = reactSelectRef.current;
+    const justOpened = menuOpen && !wasMenuOpen.current;
+    wasMenuOpen.current = menuOpen;
+    if (virtualized && justOpened && select && !select.props.inputValue) {
+      const selectedValues = select.getValue();
+      const focusable = select.state.focusableOptionsWithIds.length
+        ? select.state.focusableOptionsWithIds
+        : select.getFocusableOptionsWithIds();
+      const selected = focusable.find(({ data }) => select.isOptionSelected(data, selectedValues));
+      if (selected) {
+        select.setState({ focusedOption: selected.data, focusedOptionId: selected.id });
+      }
+    }
+  }, [menuOpen, virtualized]);
 
   const handleMenuOpen = useCallback(() => {
     setOpen(true);
@@ -290,7 +312,7 @@ export function SelectBase<T, Rest = {}>({
     disabled,
     // react-select always tries to filter the options even at first menu open, which is a problem for performance
     // in large lists. So we set it to not try to filter the options if there is no input value.
-    filterOption: hasInputValue ? filterOption : null,
+    filterOption: (inputValue === undefined ? hasInputValue : !!inputValue) ? filterOption : null,
     getOptionLabel,
     getOptionValue,
     hideSelectedOptions,
@@ -333,7 +355,7 @@ export function SelectBase<T, Rest = {}>({
     onFocus,
     formatOptionLabel,
     openMenuOnFocus,
-    options: virtualized ? omitDescriptions(options) : options,
+    options: menuOptions,
     placeholder,
     prefix,
     renderControl,

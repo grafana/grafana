@@ -17,6 +17,7 @@ import {
   useStyles2,
 } from '@grafana/ui';
 import { type Repository, type ResourceCount } from 'app/api/clients/provisioning/v0alpha1';
+import { findKindByResource, useKinds } from 'app/core/kinds/coreKinds';
 
 import { RecentJobs } from '../Job/RecentJobs';
 import { QuotaLimitNote } from '../Shared/QuotaLimitNote';
@@ -27,7 +28,6 @@ import { getRemoteConfig } from '../utils/git';
 import { isQuotaReachedOrExceeded } from '../utils/quota';
 import { getRepositoryResourcesUrl } from '../utils/repository';
 import { isGitHubBased } from '../utils/repositoryTypes';
-import { getKindInfoByStat } from '../utils/resourceKinds';
 import { formatTimestamp } from '../utils/time';
 
 import { RepositoryHealthCard } from './RepositoryHealthCard';
@@ -51,6 +51,7 @@ export function RepositoryOverview({ repo }: { repo: Repository }) {
   const { conditions, quota } = status ?? {};
   const webhookURL = getWebhookURL(repo);
   const { lgColumn, xxlColumn } = getColumnCount(Boolean(status?.webhook));
+  const kinds = useKinds();
 
   const resourceColumns = useMemo(
     () => [
@@ -58,11 +59,11 @@ export function RepositoryOverview({ repo }: { repo: Repository }) {
         id: 'Resource',
         header: 'Resource Type',
         cell: ({ row: { original } }: StatCell<'resource'>) => {
-          const info = getKindInfoByStat(original);
+          const info = findKindByResource(original.group, original.resource, kinds);
           return (
             <Stack direction="row" gap={1} alignItems="center">
               <Icon name={info?.icon ?? 'file-alt'} />
-              <span>{info?.kind ?? original.resource}</span>
+              <span>{info?.getLabel() ?? original.resource}</span>
             </Stack>
           );
         },
@@ -82,7 +83,7 @@ export function RepositoryOverview({ repo }: { repo: Repository }) {
         cell: ({ row: { original } }: StatCell) => {
           return (
             <Stack justifyContent="flex-end">
-              <LinkButton href={getRepositoryResourcesUrl(repoName, original.resource)} size="sm" variant="secondary">
+              <LinkButton href={getRepositoryResourcesUrl(repoName, original)} size="sm" variant="secondary">
                 <Trans i18nKey="provisioning.repository-overview.view-resource">View</Trans>
               </LinkButton>
             </Stack>
@@ -91,7 +92,7 @@ export function RepositoryOverview({ repo }: { repo: Repository }) {
         size: 100,
       },
     ],
-    [repoName]
+    [repoName, kinds]
   );
   return (
     <Box padding={2}>

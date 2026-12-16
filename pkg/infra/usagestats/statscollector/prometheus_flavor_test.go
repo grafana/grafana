@@ -1,7 +1,6 @@
 package statscollector
 
 import (
-	"context"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -115,7 +114,7 @@ func TestDetectPrometheusVariant(t *testing.T) {
 		}}),
 	)
 
-	flavors, err := s.detectPrometheusVariants(context.Background())
+	flavors, err := s.detectPrometheusVariants(t.Context())
 	require.NoError(t, err)
 
 	assert.Equal(t, int64(2), flavors["mimir"])

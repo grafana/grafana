@@ -557,7 +557,7 @@ func TestValidator_Validate(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Tests validate new configurations, so always pass isCreate=true
-			errors := validator.Validate(context.Background(), tt.repository)
+			errors := validator.Validate(t.Context(), tt.repository)
 			require.Len(t, errors, tt.expectedErrs)
 			if tt.validateError != nil {
 				tt.validateError(t, errors)
@@ -632,7 +632,7 @@ func TestValidator_ValidatePrivateEndpoint(t *testing.T) {
 			opts := []ValidatorOption{WithURLValidator(urlValidator)}
 			validator := NewValidator(false, mockFactory, opts...)
 
-			errors := validator.Validate(context.Background(), tt.repository)
+			errors := validator.Validate(t.Context(), tt.repository)
 			if tt.wantErrContains != "" {
 				require.NotEmpty(t, errors)
 				require.Contains(t, errors.ToAggregate().Error(), tt.wantErrContains)
@@ -948,7 +948,7 @@ func TestAdmissionValidator_Validate(t *testing.T) {
 
 			attr := newAdmissionValidatorTestAttributes(tt.obj, tt.old, tt.operation)
 
-			err := admissionValidator.Validate(context.Background(), attr, nil)
+			err := admissionValidator.Validate(t.Context(), attr, nil)
 
 			if tt.wantErr {
 				require.Error(t, err)
@@ -984,7 +984,7 @@ func TestAdmissionValidator_Validate_SkipsSubresourcePatches(t *testing.T) {
 
 	attr := newAdmissionValidatorTestAttributesWithSubresource(repo, old, admission.Update, "status")
 
-	require.NoError(t, admissionValidator.Validate(context.Background(), attr, nil))
+	require.NoError(t, admissionValidator.Validate(t.Context(), attr, nil))
 }
 
 func TestAdmissionValidator_Validate_RunsForBundledSpecChange(t *testing.T) {
@@ -1011,7 +1011,7 @@ func TestAdmissionValidator_Validate_RunsForBundledSpecChange(t *testing.T) {
 
 	attr := newAdmissionValidatorTestAttributesWithSubresource(repo, old, admission.Update, "status")
 
-	err := admissionValidator.Validate(context.Background(), attr, nil)
+	err := admissionValidator.Validate(t.Context(), attr, nil)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "spec.title: Required value")
 }
@@ -1057,7 +1057,7 @@ func TestAdmissionValidator_CopiesSecureValuesOnUpdate(t *testing.T) {
 
 	attr := newAdmissionValidatorTestAttributes(newRepo, oldRepo, admission.Update)
 
-	err := admissionValidator.Validate(context.Background(), attr, nil)
+	err := admissionValidator.Validate(t.Context(), attr, nil)
 	require.NoError(t, err)
 
 	// Verify secure values were copied
@@ -1143,7 +1143,7 @@ func TestAdmissionValidator_RequiresNewTokenWhenURLChanges(t *testing.T) {
 
 			attr := newAdmissionValidatorTestAttributes(newRepo, oldRepo, admission.Update)
 
-			err := admissionValidator.Validate(context.Background(), attr, nil)
+			err := admissionValidator.Validate(t.Context(), attr, nil)
 			if tt.wantErr {
 				require.Error(t, err)
 				assert.Contains(t, err.Error(), tt.wantErrContains)
@@ -1212,7 +1212,7 @@ func TestAdmissionValidator_CallsMultipleValidators(t *testing.T) {
 
 	attr := newAdmissionValidatorTestAttributes(repo, nil, admission.Create)
 
-	err := admissionValidator.Validate(context.Background(), attr, nil)
+	err := admissionValidator.Validate(t.Context(), attr, nil)
 	require.NoError(t, err)
 	assert.True(t, additionalValidator.called, "additional validator should have been called")
 }
@@ -1246,7 +1246,7 @@ func TestAdmissionValidator_ValidatorError(t *testing.T) {
 
 	attr := newAdmissionValidatorTestAttributes(repo, nil, admission.Create)
 
-	err := admissionValidator.Validate(context.Background(), attr, nil)
+	err := admissionValidator.Validate(t.Context(), attr, nil)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "duplicate repository")
 }
@@ -1347,7 +1347,7 @@ func TestAdmissionValidator_Validate_AllowsDisablingSyncWithoutRevalidatingTheSp
 
 	attr := newAdmissionValidatorTestAttributes(repo, old, admission.Update)
 
-	require.NoError(t, admissionValidator.Validate(context.Background(), attr, nil))
+	require.NoError(t, admissionValidator.Validate(t.Context(), attr, nil))
 }
 
 func TestAdmissionValidator_Validate_StillValidatesChangesBundledWithDisablingSync(t *testing.T) {
@@ -1379,7 +1379,7 @@ func TestAdmissionValidator_Validate_StillValidatesChangesBundledWithDisablingSy
 
 	attr := newAdmissionValidatorTestAttributes(repo, old, admission.Update)
 
-	err := admissionValidator.Validate(context.Background(), attr, nil)
+	err := admissionValidator.Validate(t.Context(), attr, nil)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "not permitted")
 }
@@ -1411,7 +1411,7 @@ func TestAdmissionValidator_Validate_StillValidatesWhenEnablingSync(t *testing.T
 
 	attr := newAdmissionValidatorTestAttributes(repo, old, admission.Update)
 
-	err := admissionValidator.Validate(context.Background(), attr, nil)
+	err := admissionValidator.Validate(t.Context(), attr, nil)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "not permitted")
 }
@@ -1444,7 +1444,7 @@ func TestAdmissionValidator_Validate_StillValidatesFinalizersBundledWithDisablin
 
 	attr := newAdmissionValidatorTestAttributes(repo, old, admission.Update)
 
-	err := admissionValidator.Validate(context.Background(), attr, nil)
+	err := admissionValidator.Validate(t.Context(), attr, nil)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "cannot have both remove and release orphan resources finalizers")
 }
@@ -1478,7 +1478,7 @@ func TestAdmissionValidator_Validate_StillValidatesSecureValuesBundledWithDisabl
 
 	attr := newAdmissionValidatorTestAttributes(repo, old, admission.Update)
 
-	err := admissionValidator.Validate(context.Background(), attr, nil)
+	err := admissionValidator.Validate(t.Context(), attr, nil)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "rejected")
 }
@@ -1516,5 +1516,5 @@ func TestAdmissionValidator_Validate_AllowsDisablingSyncAfterTheIntervalWasClamp
 
 	attr := newAdmissionValidatorTestAttributes(repo, old, admission.Update)
 
-	require.NoError(t, admissionValidator.Validate(context.Background(), attr, nil))
+	require.NoError(t, admissionValidator.Validate(t.Context(), attr, nil))
 }

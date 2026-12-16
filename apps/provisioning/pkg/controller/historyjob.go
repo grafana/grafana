@@ -10,6 +10,8 @@ import (
 	"k8s.io/client-go/tools/cache"
 
 	"github.com/grafana/grafana-app-sdk/logging"
+	"github.com/grafana/grafana-app-sdk/operator"
+	"github.com/grafana/grafana-app-sdk/resource"
 	provisioning "github.com/grafana/grafana/apps/provisioning/pkg/apis/provisioning/v0alpha1"
 	client "github.com/grafana/grafana/apps/provisioning/pkg/generated/clientset/versioned/typed/provisioning/v0alpha1"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
@@ -44,22 +46,36 @@ func NewHistoryJobController(
 func (c *HistoryJobController) EventHandler(ctx context.Context) cache.ResourceEventHandlerFuncs {
 	return cache.ResourceEventHandlerFuncs{
 		AddFunc: func(obj interface{}) {
-			c.cleanupJob(ctx, obj)
+			c.cleanupListedJob(ctx, obj)
 		},
 		UpdateFunc: func(oldObj, newObj interface{}) {
-			c.cleanupJob(ctx, newObj)
+			c.cleanupListedJob(ctx, newObj)
 		},
 	}
 }
 
-func (c *HistoryJobController) cleanupJob(ctx context.Context, obj interface{}) {
+// Watcher handles the HistoricJobs delivered by the SDK periodic informer.
+func (c *HistoryJobController) Watcher() operator.ResourceWatcher {
+	return &operator.SimpleWatcher{
+		AddFunc: func(ctx context.Context, obj resource.Object) error {
+			c.cleanupJob(ctx, obj)
+			return nil
+		},
+	}
+}
+
+func (c *HistoryJobController) cleanupListedJob(ctx context.Context, obj any) {
 	job, ok := obj.(*provisioning.HistoricJob)
 	if !ok {
 		c.logger.Error("unexpected object type - expected HistoricJob", "type", obj)
 		return
 	}
 
-	age := time.Since(job.CreationTimestamp.Time)
+	c.cleanupJob(ctx, job)
+}
+
+func (c *HistoryJobController) cleanupJob(ctx context.Context, job metav1.Object) {
+	age := time.Since(job.GetCreationTimestamp().Time)
 
 	// Only cleanup jobs older than expiration time
 	if age <= c.expirationTime {
@@ -67,14 +83,14 @@ func (c *HistoryJobController) cleanupJob(ctx context.Context, obj interface{}) 
 	}
 
 	logger := c.logger.With(
-		"job", job.Name,
-		"namespace", job.Namespace,
+		"job", job.GetName(),
+		"namespace", job.GetNamespace(),
 		"age", age,
 	)
 
 	logger.Debug("start cleanup expired historic job")
 
-	namespace := job.Namespace
+	namespace := job.GetNamespace()
 	ctx, _, err := identity.WithProvisioningIdentity(ctx, namespace)
 	if err != nil {
 		logger.Error("failed to set provisioning identity", "error", err)
@@ -82,7 +98,7 @@ func (c *HistoryJobController) cleanupJob(ctx context.Context, obj interface{}) 
 	}
 
 	ctx = request.WithNamespace(ctx, namespace)
-	err = c.client.HistoricJobs(job.Namespace).Delete(ctx, job.Name, metav1.DeleteOptions{})
+	err = c.client.HistoricJobs(job.GetNamespace()).Delete(ctx, job.GetName(), metav1.DeleteOptions{})
 	if err != nil {
 		if apierrors.IsNotFound(err) {
 			logger.Debug("historic job already deleted")

@@ -27,7 +27,7 @@ func TestIntegrationPluginManifestKindTypeMetaDefaulting(t *testing.T) {
 
 	helper := setupHelperWithManifest(t, rest.Mode5, featuremgmt.FlagGrafanaUseRouterMiddleware)
 	client := thingsClient(t, helper)
-	ctx := context.Background()
+	ctx := t.Context()
 
 	write := func(t *testing.T, method, path, contentType, query, body string) apis.K8sResponse[map[string]any] {
 		t.Helper()
@@ -62,7 +62,7 @@ func TestIntegrationPluginManifestKindTypeMetaDefaulting(t *testing.T) {
 				requireTyped(t, *rsp.Result)
 
 				name := (*rsp.Result)["metadata"].(map[string]any)["name"].(string)
-				t.Cleanup(func() { _ = client.Delete(ctx, name, metav1.DeleteOptions{}) })
+				t.Cleanup(func() { _ = client.Delete(context.WithoutCancel(ctx), name, metav1.DeleteOptions{}) })
 
 				stored, err := client.Get(ctx, name, metav1.GetOptions{})
 				require.NoError(t, err)
@@ -77,7 +77,7 @@ func TestIntegrationPluginManifestKindTypeMetaDefaulting(t *testing.T) {
 	t.Run("update without apiVersion or kind", func(t *testing.T) {
 		created, err := client.Create(ctx, newThing("bare-update", map[string]any{"foo": "before"}), metav1.CreateOptions{})
 		require.NoError(t, err)
-		t.Cleanup(func() { _ = client.Delete(ctx, "bare-update", metav1.DeleteOptions{}) })
+		t.Cleanup(func() { _ = client.Delete(context.WithoutCancel(ctx), "bare-update", metav1.DeleteOptions{}) })
 
 		for _, tc := range []struct{ contentType, body, foo string }{
 			{"application/json", `{"metadata":{"name":"bare-update","resourceVersion":"%s"},"spec":{"foo":"json"}}`, "json"},
@@ -119,7 +119,7 @@ func TestIntegrationPluginManifestKindTypeMetaDefaulting(t *testing.T) {
 
 		rsp = write(t, http.MethodPost, thingsPath, "application/json", "?fieldValidation=Warn", fmt.Sprintf(duplicate, "dup-warn"))
 		require.Equal(t, http.StatusCreated, rsp.Response.StatusCode, string(rsp.Body))
-		t.Cleanup(func() { _ = client.Delete(ctx, "dup-warn", metav1.DeleteOptions{}) })
+		t.Cleanup(func() { _ = client.Delete(context.WithoutCancel(ctx), "dup-warn", metav1.DeleteOptions{}) })
 		require.Contains(t, rsp.Response.Header.Get("Warning"), "duplicate field")
 		requireTyped(t, *rsp.Result)
 	})

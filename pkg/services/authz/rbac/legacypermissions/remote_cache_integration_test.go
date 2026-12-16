@@ -1,7 +1,6 @@
 package legacypermissions_test
 
 import (
-	"context"
 	"fmt"
 	"testing"
 	"time"
@@ -72,14 +71,14 @@ func TestIntegrationRemoteLegacyPermissionsSharedCache(t *testing.T) {
 		"skip_zanzana_cache must not replace the cached Zanzana entry")
 
 	// The server loads the role from SQL on each call, so a role change selects new entries at once.
-	require.NoError(t, sql.WithDbSession(context.Background(), func(sess *db.Session) error {
+	require.NoError(t, sql.WithDbSession(t.Context(), func(sess *db.Session) error {
 		_, err := sess.Exec("UPDATE org_user SET role = ? WHERE org_id = ? AND user_id = ?", "Editor", 1, 7)
 		return err
 	}))
 	require.ElementsMatch(t, []ac.Permission{direct, added, teamGrant, sharedWithMe, zanzanaSkip}, receivePermissions(t, b, request(false, false)))
 
 	// Team IDs are also loaded per call, so a membership change selects a new team-set entry at once.
-	require.NoError(t, sql.WithDbSession(context.Background(), func(sess *db.Session) error {
+	require.NoError(t, sql.WithDbSession(t.Context(), func(sess *db.Session) error {
 		_, err := sess.Exec("DELETE FROM team_member WHERE org_id = ? AND user_id = ? AND team_id = ?", 1, 7, 9)
 		return err
 	}))
@@ -88,7 +87,7 @@ func TestIntegrationRemoteLegacyPermissionsSharedCache(t *testing.T) {
 
 func seedTeamGrant(t *testing.T, sql db.DB, teamID int64, permission ac.Permission) {
 	t.Helper()
-	require.NoError(t, sql.WithDbSession(context.Background(), func(sess *db.Session) error {
+	require.NoError(t, sql.WithDbSession(t.Context(), func(sess *db.Session) error {
 		now := time.Now()
 		role := ac.Role{Name: fmt.Sprintf("managed:teams:%d", teamID), UID: fmt.Sprintf("team-%d", teamID), OrgID: 1, Created: now, Updated: now}
 		if _, err := sess.Insert(&role); err != nil {
@@ -105,7 +104,7 @@ func seedTeamGrant(t *testing.T, sql db.DB, teamID int64, permission ac.Permissi
 
 func seedBasicRoleGrant(t *testing.T, sql db.DB, basicRole string, permission ac.Permission) {
 	t.Helper()
-	require.NoError(t, sql.WithDbSession(context.Background(), func(sess *db.Session) error {
+	require.NoError(t, sql.WithDbSession(t.Context(), func(sess *db.Session) error {
 		now := time.Now()
 		role := ac.Role{Name: "basic:" + basicRole, UID: "basic-" + basicRole, OrgID: 1, Created: now, Updated: now}
 		if _, err := sess.Insert(&role); err != nil {

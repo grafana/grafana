@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -219,7 +220,7 @@ func buildK8sTestHelper(t *testing.T, opts K8sTestHelperOpts, listenerAddress st
 
 	cfgProvider, err := configprovider.ProvideService(c.env.Cfg)
 	require.NoError(c.t, err)
-	quotaService := quotaimpl.ProvideService(context.Background(), legacysql.NewDatabaseProvider(c.env.SQLStore), cfgProvider)
+	quotaService := quotaimpl.ProvideService(t.Context(), legacysql.NewDatabaseProvider(c.env.SQLStore), cfgProvider)
 	orgSvc, err := orgimpl.ProvideService(legacysql.NewDatabaseProvider(c.env.SQLStore), c.env.Cfg, quotaService)
 	require.NoError(c.t, err)
 	c.orgSvc = orgSvc
@@ -260,7 +261,7 @@ func buildK8sTestHelper(t *testing.T, opts K8sTestHelperOpts, listenerAddress st
 	c.loadAPIGroups()
 
 	// ensure unified storage is alive and running
-	ctx := identity.WithRequester(context.Background(), c.Org1.Admin.Identity)
+	ctx := identity.WithRequester(t.Context(), c.Org1.Admin.Identity)
 	rsp, err := c.env.ResourceClient.IsHealthy(ctx, &resourcepb.HealthCheckRequest{}) //nolint:staticcheck
 	require.NoError(t, err, "unable to read resource client health check")
 	require.Equal(t, resourcepb.HealthCheckResponse_SERVING, rsp.Status)
@@ -1195,7 +1196,11 @@ func VerifyOpenAPISnapshots(t *testing.T, dir string, gv schema.GroupVersion, h 
 		var prettyJSON bytes.Buffer
 		err = json.Indent(&prettyJSON, body, "", "  ")
 		require.NoError(t, err)
-		pretty := prettyJSON.String()
+		// The extension is served so unknown fields are kept, but the API client
+		// generator ignores it and relies on the additionalProperties next to it, so
+		// it stays out of the snapshots the clients are built from.
+		// TODO: remove once the client generator understands the extension.
+		pretty := dropPreserveUnknownFields(prettyJSON.String())
 
 		write := false
 		fpath := filepath.Join(dir, fmt.Sprintf("%s-%s.json", gv.Group, gv.Version))
@@ -1425,15 +1430,7 @@ func (e *SearchDownTestEnv) RestartWithSearchDown(t *testing.T) *K8sTestHelper {
 	helper.Shutdown()
 
 	// Preserve DB data across restart
-	oldSkipTruncate := os.Getenv("SKIP_DB_TRUNCATE")
-	require.NoError(t, os.Setenv("SKIP_DB_TRUNCATE", "true"))
-	t.Cleanup(func() {
-		if oldSkipTruncate == "" {
-			_ = os.Unsetenv("SKIP_DB_TRUNCATE")
-		} else {
-			_ = os.Setenv("SKIP_DB_TRUNCATE", oldSkipTruncate)
-		}
-	})
+	t.Setenv("SKIP_DB_TRUNCATE", "true")
 
 	// Step 2: Start with search failures, reusing orgs/users from step 1
 	step2Opts := e.baseOpts
@@ -1456,15 +1453,7 @@ func NewSearchDownTestEnv(t *testing.T, baseOpts testinfra.GrafanaOpts) *SearchD
 	if db.IsTestDbSQLite() {
 		tmpDir := t.TempDir()
 		dbPath := tmpDir + "/no-search-graceful-degradation-test.db"
-		oldVal := os.Getenv("SQLITE_TEST_DB")
-		require.NoError(t, os.Setenv("SQLITE_TEST_DB", dbPath))
-		t.Cleanup(func() {
-			if oldVal == "" {
-				_ = os.Unsetenv("SQLITE_TEST_DB")
-			} else {
-				_ = os.Setenv("SQLITE_TEST_DB", oldVal)
-			}
-		})
+		t.Setenv("SQLITE_TEST_DB", dbPath)
 	}
 
 	// Step 1: Start normally (search working) with DB cleanup disabled
@@ -1475,4 +1464,28 @@ func NewSearchDownTestEnv(t *testing.T, baseOpts testinfra.GrafanaOpts) *SearchD
 		helper:   helper,
 		baseOpts: baseOpts,
 	}
+}
+
+var (
+	emptyAdditionalProperties = regexp.MustCompile(`("model": \{\n\s*"type": "object",\n\s*)"additionalProperties": true,\n\s*"x-kubernetes-preserve-unknown-fields": true`)
+	unstructuredSchema        = regexp.MustCompile(`((?:Unstructured|jsonData|valueListDefinition|properties)": \{\n(?:\s*"description": "[^\n]*",\n)?\s*"type": "object",\n\s*"additionalProperties": true,\n\s*)"x-kubernetes-preserve-unknown-fields"`)
+	// preserveUnknownFieldsMiddle matches the extension followed by more keys.
+	preserveUnknownFieldsMiddle = regexp.MustCompile(`\n\s*"x-kubernetes-preserve-unknown-fields": true,`)
+	// preserveUnknownFieldsLast matches the extension as the final key, along with
+	// the comma on the key before it.
+	preserveUnknownFieldsLast = regexp.MustCompile(`,\n\s*"x-kubernetes-preserve-unknown-fields": true(\n\s*\})`)
+)
+
+// dropPreserveUnknownFields removes x-kubernetes-preserve-unknown-fields from an
+// indented OpenAPI document without reordering its keys.
+func dropPreserveUnknownFields(pretty string) string {
+	// app-sdk publishes "additionalProperties: {}" the same way as "true", so the
+	// alert rule expression model, which has always been the former, is put back.
+	pretty = emptyAdditionalProperties.ReplaceAllString(pretty, `${1}"additionalProperties": {}`)
+	// Hand-written schemas (Unstructured, datasource jsonData, queries valueListDefinition and properties) have always declared
+	// the extension themselves.
+	pretty = unstructuredSchema.ReplaceAllString(pretty, "${1}@@keep@@")
+	pretty = preserveUnknownFieldsMiddle.ReplaceAllString(pretty, "")
+	pretty = preserveUnknownFieldsLast.ReplaceAllString(pretty, "$1")
+	return strings.ReplaceAll(pretty, "@@keep@@", `"x-kubernetes-preserve-unknown-fields"`)
 }

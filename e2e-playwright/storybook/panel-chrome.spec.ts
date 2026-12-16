@@ -36,6 +36,8 @@ test('hover-only header actions use space only while hovered or keyboard focused
   await expect(panels.first()).toBeFocused();
   await expect(panels.first().getByRole('button', { name: 'Group by', exact: true })).toBeVisible();
   await panel.focus();
+  // The title is a tab stop only after the revealed action makes it truncate and its tooltip trigger renders.
+  await expect(panel.getByRole('heading')).toHaveAttribute('tabindex', '0');
   await page.keyboard.press('Tab');
   await expect(panel.getByRole('heading')).toBeFocused();
   await page.keyboard.press('Tab');

@@ -23,7 +23,7 @@ func TestPluginClientV3(t *testing.T) {
 		p := &Plugin{}
 		p.RegisterClient(&backendClient{})
 
-		client, ok := p.ClientV3(context.Background())
+		client, ok := p.ClientV3(t.Context())
 		require.False(t, ok)
 		require.Nil(t, client)
 	})
@@ -33,7 +33,7 @@ func TestPluginClientV3(t *testing.T) {
 		p := &Plugin{}
 		p.RegisterClient(&backendClientV3{client: expected})
 
-		client, ok := p.ClientV3(context.Background())
+		client, ok := p.ClientV3(t.Context())
 		require.True(t, ok)
 		require.Same(t, expected, client)
 	})
@@ -65,6 +65,18 @@ func (*fakeClientV3) CallRoute(context.Context, *pluginv3.CallRouteRequest) (grp
 }
 
 func (*fakeClientV3) ConvertObjects(context.Context, *pluginv3.ConvertObjectsRequest) (*pluginv3.ConvertObjectsResponse, error) {
+	panic("unimplemented")
+}
+
+func (*fakeClientV3) QueryChunkedData(context.Context, *pluginv3.QueryChunkedDataRequest) (grpc.ServerStreamingClient[pluginv3.QueryChunkedDataResponse], error) {
+	panic("unimplemented")
+}
+
+func (*fakeClientV3) CheckHealth(context.Context, *pluginv3.CheckHealthRequest) (*pluginv3.CheckHealthResponse, error) {
+	panic("unimplemented")
+}
+
+func (*fakeClientV3) CollectMetrics(context.Context, *pluginv3.CollectMetricsRequest) (*pluginv3.CollectMetricsResponse, error) {
 	panic("unimplemented")
 }
 

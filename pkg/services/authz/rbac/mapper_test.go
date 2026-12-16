@@ -1,7 +1,6 @@
 package rbac
 
 import (
-	"context"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -222,7 +221,7 @@ func TestMapperRegistry_Snapshots(t *testing.T) {
 			assert.Equal(t, action, got)
 			assert.True(t, mapping.SkipScope(verb))
 
-			allowed, err := (&Service{}).checkPermissionWithMapping(context.Background(), map[string]bool{"": true},
+			allowed, err := (&Service{}).checkPermissionWithMapping(t.Context(), map[string]bool{"": true},
 				&checkRequest{Verb: verb}, mapping, nil)
 			require.NoError(t, err)
 			assert.True(t, allowed)
@@ -865,6 +864,7 @@ func TestMapperRegistry_ResourceMappings_DashboardGroup(t *testing.T) {
 	assert.Contains(t, byAPIResource, "librarypanels")
 	assert.Contains(t, byAPIResource, "dashboards/annotations")
 	assert.Contains(t, byAPIResource, "notebooks")
+	assert.Contains(t, byAPIResource, "notebooks/comments")
 	assert.Contains(t, byAPIResource, "variables")
 
 	dashboards, ok := reg.Get("dashboard.grafana.app", "dashboards", "")
@@ -882,4 +882,29 @@ func TestMapperRegistry_ResourceMappings_DashboardGroup(t *testing.T) {
 	action, ok := byAPIResource["dashboards/annotations"].Action(utils.VerbGet)
 	assert.True(t, ok)
 	assert.Equal(t, "annotations:read", action)
+}
+
+// Comments on a notebook use notebook scopes and their own comment actions, with no action sets:
+// notebook or folder permission levels don't grant them.
+func TestMapper_NotebookCommentsSubresource(t *testing.T) {
+	mapping, ok := NewMapperRegistry().Get("dashboard.grafana.app", "notebooks", "comments")
+	require.True(t, ok, "notebooks/comments should be registered in the mapper")
+
+	assert.Equal(t, "notebooks:uid:", mapping.Prefix())
+	assert.Equal(t, "notebooks:uid:nb1", mapping.Scope("nb1"))
+	assert.True(t, mapping.HasFolderSupport())
+
+	for _, verb := range []string{utils.VerbGet, utils.VerbList, utils.VerbWatch} {
+		action, ok := mapping.Action(verb)
+		assert.True(t, ok, "verb %q", verb)
+		assert.Equal(t, "notebooks.comments:read", action, "verb %q", verb)
+	}
+	for _, verb := range []string{utils.VerbCreate, utils.VerbUpdate, utils.VerbPatch, utils.VerbDelete, utils.VerbDeleteCollection} {
+		action, ok := mapping.Action(verb)
+		assert.True(t, ok, "verb %q", verb)
+		assert.Equal(t, "notebooks.comments:write", action, "verb %q", verb)
+	}
+	for _, verb := range []string{utils.VerbGet, utils.VerbCreate, utils.VerbDelete} {
+		assert.Empty(t, mapping.ActionSets(verb), "verb %q: viewing or editing a notebook must not grant its comments", verb)
+	}
 }

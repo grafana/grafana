@@ -67,44 +67,58 @@ The `TextArea` component allows saving a multi-line text.
 
 #### 3. Checkbox:
 
-The `Checkbox` component allows saving a specific value by ticking or not the checkbox input.
+Read `event.currentTarget.checked` to save the checkbox state as a boolean.
 
-```jsx
-<AutoSaveField
-  onFinishChange={customRequest}
-  //Complete field args if needed
->
-  {(onChange) => (
-    <Checkbox
-      value={checkBoxTest}
-      onChange={(e) => {
-        onChange(e.currentTarget.value);
-        //Complete code if needed
-      }}
-    />
-  )}
-</AutoSaveField>
+```tsx
+import { useState } from 'react';
+import { AutoSaveField, Checkbox } from '@grafana/ui';
+
+function EmailNotifications({ saveValue }: { saveValue: (enabled: boolean) => Promise<void> }) {
+  const [enabled, setEnabled] = useState(false);
+
+  return (
+    <AutoSaveField<boolean> label="Email notifications" onFinishChange={saveValue}>
+      {(save) => (
+        <Checkbox
+          value={enabled}
+          onChange={(event) => {
+            const checked = event.currentTarget.checked;
+            setEnabled(checked);
+            save(checked);
+          }}
+        />
+      )}
+    </AutoSaveField>
+  );
+}
 ```
 
 #### 4. Switch:
 
-The `Switch` component allows saving a specific value turning the switch input on or off.
+Read `event.currentTarget.checked` to save the switch state as a boolean.
 
-```jsx
-<AutoSaveField
-  onFinishChange={customRequest}
-  //Complete field args if needed
->
-  {(onChange) => (
-    <Switch
-      value={switchTest}
-      onChange={(e) => {
-        onChange(e.currentTarget.value);
-        //Complete code if needed
-      }}
-    />
-  )}
-</AutoSaveField>
+```tsx
+import { useState } from 'react';
+import { AutoSaveField, Switch } from '@grafana/ui';
+
+function AutoRefresh({ saveValue }: { saveValue: (enabled: boolean) => Promise<void> }) {
+  const [enabled, setEnabled] = useState(false);
+
+  return (
+    <AutoSaveField<boolean> label="Auto refresh" onFinishChange={saveValue}>
+      {(save) => (
+        <Switch
+          value={enabled}
+          onChange={(event) => {
+            const checked = event.currentTarget.checked;
+            setEnabled(checked);
+            save(checked);
+          }}
+        />
+      )}
+    </AutoSaveField>
+  );
+}
 ```
 
 #### 5. RadioButtonGroup:
@@ -220,13 +234,13 @@ _**What can be expected from the request?**_
 Links to related components:
 
 - [Field](/docs/forms-field--horizontal-layout)
-- [InlineToast](/docs/inlinetoast--inline-toast)
-- [Input](/docs/forms-input--simple)
-- [TextArea](/docs/forms-textarea--basic)
-- [Checkbox](/docs/forms-checkbox--basic)
-- [RadioButtonGroup](/docs/forms-radiobuttongroup--radio-buttons)
-- [Switch](/docs/forms-switch--controlled)
-- [Select](/docs/forms-select--basic)
+- [InlineToast](/docs/information-inlinetoast--docs)
+- [Input](/docs/inputs-input--docs)
+- [TextArea](/docs/inputs-textarea--docs)
+- [Checkbox](/docs/inputs-checkbox--docs)
+- [RadioButtonGroup](/docs/inputs-radiobuttongroup--docs)
+- [Switch](/docs/inputs-switch--docs)
+- [Select](/docs/inputs-deprecated-select--docs)
 
 ## Accessibility
 

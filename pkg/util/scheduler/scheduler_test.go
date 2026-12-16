@@ -1,7 +1,6 @@
 package scheduler
 
 import (
-	"context"
 	"fmt"
 	"sync"
 	"sync/atomic"
@@ -82,7 +81,7 @@ func TestScheduler(t *testing.T) {
 
 		t.Run("ValidParameters", func(t *testing.T) {
 			q := NewQueue(QueueOptionsWithDefaults(nil))
-			require.NoError(t, services.StartAndAwaitRunning(context.Background(), q))
+			require.NoError(t, services.StartAndAwaitRunning(t.Context(), q))
 
 			cfg := Config{
 				NumWorkers: 2,
@@ -92,11 +91,11 @@ func TestScheduler(t *testing.T) {
 			scheduler, err := NewScheduler(q, &cfg)
 			require.NoError(t, err)
 			require.NotNil(t, scheduler)
-			require.NoError(t, services.StartAndAwaitRunning(context.Background(), scheduler))
+			require.NoError(t, services.StartAndAwaitRunning(t.Context(), scheduler))
 			require.Equal(t, q, scheduler.queue)
 			require.Equal(t, cfg.NumWorkers, scheduler.numWorkers)
 			require.True(t, scheduler.State() == services.Running)
-			require.NoError(t, services.StopAndAwaitTerminated(context.Background(), scheduler))
+			require.NoError(t, services.StopAndAwaitTerminated(t.Context(), scheduler))
 		})
 
 		t.Run("ExecutionCapAtOrAboveWorkerCount", func(t *testing.T) {
@@ -124,7 +123,7 @@ func TestScheduler(t *testing.T) {
 		t.Parallel()
 
 		q := NewQueue(QueueOptionsWithDefaults(nil))
-		require.NoError(t, services.StartAndAwaitRunning(context.Background(), q))
+		require.NoError(t, services.StartAndAwaitRunning(t.Context(), q))
 
 		scheduler, err := NewScheduler(q, &Config{
 			NumWorkers: 3,
@@ -133,9 +132,9 @@ func TestScheduler(t *testing.T) {
 		})
 		require.NoError(t, err)
 		require.True(t, scheduler.State() == services.New)
-		require.NoError(t, services.StartAndAwaitRunning(context.Background(), scheduler))
+		require.NoError(t, services.StartAndAwaitRunning(t.Context(), scheduler))
 		require.True(t, scheduler.State() == services.Running)
-		require.NoError(t, services.StopAndAwaitTerminated(context.Background(), scheduler))
+		require.NoError(t, services.StopAndAwaitTerminated(t.Context(), scheduler))
 		require.True(t, scheduler.State() == services.Terminated)
 	})
 

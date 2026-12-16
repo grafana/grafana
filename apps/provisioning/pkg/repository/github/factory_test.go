@@ -1,7 +1,6 @@
 package github
 
 import (
-	"context"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -41,7 +40,7 @@ func TestNewRepository_ServerURL(t *testing.T) {
 			gitRepo := git.NewMockGitRepository(t)
 			gitRepo.EXPECT().URL().Return(tt.repoURL).Maybe()
 
-			repo, err := NewRepository(context.Background(), &provisioning.Repository{}, gitRepo, ProvideFactory(), resource.RawSecureValue(""))
+			repo, err := NewRepository(t.Context(), &provisioning.Repository{}, gitRepo, ProvideFactory(), resource.RawSecureValue(""))
 			require.NoError(t, err)
 
 			gr, ok := repo.(*githubRepository)

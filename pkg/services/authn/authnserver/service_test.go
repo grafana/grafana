@@ -50,7 +50,7 @@ func TestAuthenticate(t *testing.T) {
 	t.Run("no clients registered returns unauthorized", func(t *testing.T) {
 		svc := NewService(tracing.InitializeTracerForTest())
 
-		resp, err := svc.Authenticate(context.Background(), req)
+		resp, err := svc.Authenticate(t.Context(), req)
 		require.NoError(t, err)
 		assert.Equal(t, authnv1.AuthenticateCode_AUTHENTICATE_CODE_FAILED, resp.Code)
 		var body map[string]string
@@ -70,7 +70,7 @@ func TestAuthenticate(t *testing.T) {
 			},
 		})
 
-		resp, err := svc.Authenticate(context.Background(), req)
+		resp, err := svc.Authenticate(t.Context(), req)
 		require.NoError(t, err)
 		assert.Equal(t, authnv1.AuthenticateCode_AUTHENTICATE_CODE_OK, resp.Code)
 		assert.Equal(t, "bespoke-token", resp.Token) //nolint:staticcheck
@@ -83,7 +83,7 @@ func TestAuthenticate(t *testing.T) {
 			testResult: false,
 		})
 
-		resp, err := svc.Authenticate(context.Background(), req)
+		resp, err := svc.Authenticate(t.Context(), req)
 		require.NoError(t, err)
 		assert.Equal(t, authnv1.AuthenticateCode_AUTHENTICATE_CODE_FAILED, resp.Code)
 		assert.NotEmpty(t, resp.ResponseBody)
@@ -98,7 +98,7 @@ func TestAuthenticate(t *testing.T) {
 		})
 		svc.RegisterClient(&mockClient{name: "skipped-client", testResult: false})
 
-		resp, err := svc.Authenticate(context.Background(), req)
+		resp, err := svc.Authenticate(t.Context(), req)
 		require.NoError(t, err)
 		assert.Equal(t, authnv1.AuthenticateCode_AUTHENTICATE_CODE_NOT_HANDLED, resp.Code)
 		assert.Empty(t, resp.ResponseBody)
@@ -122,7 +122,7 @@ func TestAuthenticate(t *testing.T) {
 			},
 		})
 
-		resp, err := svc.Authenticate(context.Background(), req)
+		resp, err := svc.Authenticate(t.Context(), req)
 		require.NoError(t, err)
 		assert.Equal(t, authnv1.AuthenticateCode_AUTHENTICATE_CODE_FAILED, resp.Code)
 	})
@@ -145,7 +145,7 @@ func TestAuthenticate(t *testing.T) {
 			},
 		})
 
-		resp, err := svc.Authenticate(context.Background(), req)
+		resp, err := svc.Authenticate(t.Context(), req)
 		require.NoError(t, err)
 		assert.Equal(t, authnv1.AuthenticateCode_AUTHENTICATE_CODE_OK, resp.Code)
 		assert.Equal(t, "handled", resp.Token) //nolint:staticcheck
@@ -166,7 +166,7 @@ func TestAuthenticate(t *testing.T) {
 			},
 		})
 
-		resp, err := svc.Authenticate(context.Background(), req)
+		resp, err := svc.Authenticate(t.Context(), req)
 		require.NoError(t, err)
 		assert.Equal(t, authnv1.AuthenticateCode_AUTHENTICATE_CODE_OK, resp.Code)
 		assert.Equal(t, "from-second", resp.Token) //nolint:staticcheck
@@ -188,7 +188,7 @@ func TestAuthenticate(t *testing.T) {
 			},
 		})
 
-		resp, err := svc.Authenticate(context.Background(), req)
+		resp, err := svc.Authenticate(t.Context(), req)
 		require.Error(t, err)
 		assert.Nil(t, resp)
 		assert.Contains(t, err.Error(), "internal failure")
@@ -199,7 +199,7 @@ func TestAuthenticate(t *testing.T) {
 		client := &mockClient{name: "should-not-run", testResult: true}
 		svc.RegisterClient(client)
 
-		resp, err := svc.Authenticate(context.Background(), nil)
+		resp, err := svc.Authenticate(t.Context(), nil)
 		require.Error(t, err)
 		assert.True(t, errors.Is(err, errExpectedNamespace))
 		require.NotNil(t, resp)
@@ -217,7 +217,7 @@ func TestAuthenticate(t *testing.T) {
 			Namespace:   "",
 			HttpHeaders: map[string]string{"X-Access-Token": "some-token"},
 		}
-		resp, err := svc.Authenticate(context.Background(), emptyNS)
+		resp, err := svc.Authenticate(t.Context(), emptyNS)
 		require.Error(t, err)
 		assert.True(t, errors.Is(err, errExpectedNamespace))
 		require.NotNil(t, resp)
@@ -238,7 +238,7 @@ func TestAuthenticate(t *testing.T) {
 		}
 		svc.RegisterClient(client)
 
-		_, err := svc.Authenticate(context.Background(), req)
+		_, err := svc.Authenticate(t.Context(), req)
 		require.NoError(t, err)
 
 		require.NotNil(t, client.gotTestCtx)
@@ -271,7 +271,7 @@ func TestAuthenticate(t *testing.T) {
 			},
 		})
 
-		resp, err := svc.Authenticate(context.Background(), req)
+		resp, err := svc.Authenticate(t.Context(), req)
 		require.NoError(t, err)
 		assert.Equal(t, authnv1.AuthenticateCode_AUTHENTICATE_CODE_NOT_HANDLED, resp.Code)
 	})
@@ -386,7 +386,7 @@ func TestAuthenticate_TransactionContextFromBaggage(t *testing.T) {
 	// Baggage as otelgrpc.NewServerHandler would have extracted it from the request.
 	bag, err := baggage.Parse("slug=myslug,plan=pro,channel=stable,namespace=stacks-42")
 	require.NoError(t, err)
-	ctx := baggage.ContextWithBaggage(context.Background(), bag)
+	ctx := baggage.ContextWithBaggage(t.Context(), bag)
 
 	_, err = svc.Authenticate(ctx, &authnv1.AuthenticateRequest{Namespace: "stacks-42"})
 	require.NoError(t, err)

@@ -29,8 +29,8 @@ import {
   type Spec as DashboardV2Spec,
   type VariableKind,
 } from '@grafana/schema/apis/dashboard.grafana.app/v2';
-import { type DashboardWithAccessInfo } from 'app/features/dashboard/api/types';
 import { DashboardCodePane } from 'app/features/dashboard-scene/sidebar/DashboardCodePane';
+import { type DashboardWithAccessInfo } from 'app/features/dashboard/api/types';
 
 import { type DashboardScene } from '../../scene/DashboardScene';
 import { RowsLayoutManager } from '../../scene/layout-rows/RowsLayoutManager';
@@ -303,6 +303,16 @@ describe('applyDashboardSpec', () => {
     applyDashboardSpec({ scene, spec: makeSpec('New title'), description: 'Apply spec', scope: 'code-pane' });
 
     expect(scene.state.meta.libraryPanelRepeatUnresolved).toBe(undefined);
+  });
+
+  it('keeps what a loader sets from where the dashboard is stored, which the spec cannot restate', () => {
+    const scene = buildScene(makeSpec('Old title'));
+    scene.setState({ meta: { ...scene.state.meta, provisioned: true, provisionedExternalId: 'dashboards/old.json' } });
+
+    applyDashboardSpec({ scene, spec: makeSpec('New title'), description: 'Apply spec', scope: 'code-pane' });
+
+    expect(scene.state.title).toBe('New title');
+    expect(scene.state.meta).toMatchObject({ provisioned: true, provisionedExternalId: 'dashboards/old.json' });
   });
 
   it('applies the spec, and undo/redo toggle between the old and new scene', () => {

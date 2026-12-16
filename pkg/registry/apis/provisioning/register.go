@@ -13,7 +13,6 @@ import (
 
 	"github.com/open-feature/go-sdk/openfeature"
 	"github.com/prometheus/client_golang/prometheus"
-	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -88,12 +87,12 @@ type APIBuilder struct {
 	allowedTargets            []provisioning.SyncTargetType
 	supportedResourceProvider resources.SupportedResourceProvider
 	allowImageRendering       bool
+	folderCountsEnabled       bool
 	minSyncInterval           time.Duration
 
 	repoStore           grafanarest.Storage
 	repoLister          repository.RepositoryByConnectionLister
 	repoValidator       repository.Validator
-	repoValidatorOpts   []repository.ValidatorOption
 	urlValidator        *repository.URLValidator
 	connectionStore     grafanarest.Storage
 	parsers             resources.ParserFactory
@@ -235,6 +234,8 @@ type APIServerDeps struct {
 
 	AllowedTargets      []provisioning.SyncTargetType
 	AllowImageRendering bool
+	// FolderCountsEnabled tells the frontend whether it may call the folder /counts API.
+	FolderCountsEnabled bool
 	MinSyncInterval     time.Duration
 	IncrementalPolicy   repository.IncrementalSyncPolicy
 	// MaxFileSize caps files written through the files API; non-positive
@@ -281,11 +282,11 @@ func NewAPIServerBuilder(deps APIServerDeps) (*APIBuilder, error) {
 		accessWithAdmin:           accessChecker.WithFallbackRole(authlib.RoleAdmin),
 		accessWithEditor:          accessChecker.WithFallbackRole(authlib.RoleEditor),
 		accessWithViewer:          accessChecker.WithFallbackRole(authlib.RoleViewer),
-		repoValidatorOpts:         deps.RepoValidatorOptions,
 		urlValidator:              deps.URLValidator,
 		jobHistoryConfig:          deps.JobHistoryConfig,
 		allowedTargets:            deps.AllowedTargets,
 		allowImageRendering:       deps.AllowImageRendering,
+		folderCountsEnabled:       deps.FolderCountsEnabled,
 		registry:                  deps.Registry,
 		quotaGetter:               deps.QuotaGetter,
 		incrementalPolicy:         deps.IncrementalPolicy,
@@ -295,6 +296,12 @@ func NewAPIServerBuilder(deps APIServerDeps) (*APIBuilder, error) {
 	}
 
 	b.setResourceLister(resources.NewResourceLister(deps.ResourceClient, clients, deps.SupportedResourceProvider.Get()))
+	// The API group and the in-process operators share these, so they are built
+	// before Wire hands the builder to the operators.
+	b.repoValidator = repository.NewValidator(b.allowImageRendering, b.repoFactory, deps.RepoValidatorOptions...)
+	if b.jobHistoryConfig != nil && b.jobHistoryConfig.Loki != nil {
+		b.jobHistoryLoki = jobs.NewLokiJobHistory(*b.jobHistoryConfig.Loki)
+	}
 
 	for _, builder := range deps.ExtraBuilders {
 		b.extras = append(b.extras, builder(b))
@@ -308,9 +315,9 @@ func (b *APIBuilder) publishLoopbackConfig(config *clientrest.Config) {
 	close(b.loopbackReady)
 }
 
-// awaitLoopbackConfig blocks until the post-start hook has run, which is when
+// AwaitLoopbackConfig blocks until the post-start hook has run, which is when
 // the provisioning API is served, and returns the rest config it resolved.
-func (b *APIBuilder) awaitLoopbackConfig(ctx context.Context) (*clientrest.Config, error) {
+func (b *APIBuilder) AwaitLoopbackConfig(ctx context.Context) (*clientrest.Config, error) {
 	select {
 	case <-b.loopbackReady:
 		return b.loopbackConfig, nil
@@ -341,7 +348,7 @@ func (b *APIBuilder) GetReadyzChecks() []healthz.HealthChecker {
 // Deprecated: set [APIServerDeps.RepoValidatorOptions]. HACK: kept for callers
 // of [NewAPIBuilder], which has no way to pass them.
 func (b *APIBuilder) SetRepoValidatorOptions(opts ...repository.ValidatorOption) {
-	b.repoValidatorOpts = opts
+	b.repoValidator = repository.NewValidator(b.allowImageRendering, b.repoFactory, opts...)
 }
 
 // setResourceLister points the lister, the namespace-wide stats route and the factory that captures
@@ -499,6 +506,7 @@ func RegisterAPIServer(
 			Registry:                  reg,
 			AllowedTargets:            allowedTargets,
 			AllowImageRendering:       cfg.ProvisioningAllowImageRendering,
+			FolderCountsEnabled:       cfg.ProvisioningFolderCountsEnabled,
 			MinSyncInterval:           cfg.ProvisioningMinSyncInterval,
 			IncrementalPolicy:         incrementalPolicy,
 			MaxFileSize:               cfg.ProvisioningMaxFileSize,
@@ -878,6 +886,34 @@ func (b *APIBuilder) GetHealthChecker() *controller.RepositoryHealthChecker {
 	return b.healthChecker
 }
 
+// GetResourceClients returns the clients for the resources repositories
+// manage. They resolve every group through the API server's config, which
+// routes kinds the router alone serves.
+func (b *APIBuilder) GetResourceClients() resources.ClientFactory {
+	return b.clients
+}
+
+func (b *APIBuilder) GetResourceLister() resources.ResourceLister {
+	return b.resourceLister
+}
+
+func (b *APIBuilder) GetRepoValidator() repository.Validator {
+	return b.repoValidator
+}
+
+func (b *APIBuilder) GetQuotaGetter() quotas.QuotaGetter {
+	return b.quotaGetter
+}
+
+// HistoryWriter returns where finished jobs are recorded when that is not the
+// provisioning API, and nil otherwise.
+func (b *APIBuilder) HistoryWriter() jobs.HistoryWriter {
+	if b.jobHistoryLoki == nil {
+		return nil
+	}
+	return b.jobHistoryLoki
+}
+
 func (b *APIBuilder) InstallSchema(scheme *runtime.Scheme) error {
 	err := provisioning.AddKnownTypes(b.gv, scheme)
 	if err != nil {
@@ -939,8 +975,6 @@ func (b *APIBuilder) UpdateAPIGroupInfo(apiGroupInfo *genericapiserver.APIGroupI
 	b.admissionHandler = appadmission.NewHandler()
 
 	// Repository mutator and validator
-	b.repoValidator = repository.NewValidator(b.allowImageRendering, b.repoFactory, b.repoValidatorOpts...)
-
 	existingReposValidator := repository.NewVerifyAgainstExistingRepositoriesValidator(b.repoLister, b.quotaGetter)
 	connWebhookValidator := repogithub.NewConnectionWebhookValidator(b)
 	repoAdmissionValidator := repository.NewAdmissionValidator(b.allowedTargets, b.repoValidator, existingReposValidator, connWebhookValidator)
@@ -956,12 +990,11 @@ func (b *APIBuilder) UpdateAPIGroupInfo(apiGroupInfo *genericapiserver.APIGroupI
 	// user at creation time and the validator enforces that the recorded author
 	// is immutable.
 	b.admissionHandler.RegisterMutator(provisioning.JobResourceInfo.GetName(), appjobs.NewAdmissionMutator())
-	jobAuthz := appjobs.NewAuthzValidator(NewJobsConnector(b, b, b, nil, b.access, b.clients, performanceEnabled))
 	b.admissionHandler.RegisterValidator(
 		provisioning.JobResourceInfo.GetName(),
 		appadmission.NewCombinedValidator(
-			appjobs.NewAdmissionValidator(b.jobSupportedResources, performanceEnabled),
-			jobAuthz,
+			appjobs.NewAdmissionValidator(b.jobSupportedResources, performanceEnabled, exportEnabled),
+			appjobs.NewAuthzValidator(NewJobAuthorizer(b, b.access, b.clients)),
 		))
 	b.admissionHandler.RegisterValidator(provisioning.HistoricJobResourceInfo.GetName(), appjobs.NewHistoricJobAdmissionValidator())
 
@@ -974,8 +1007,7 @@ func (b *APIBuilder) UpdateAPIGroupInfo(apiGroupInfo *genericapiserver.APIGroupI
 	// Create job history based on configuration
 	// Default to unified storage if no config provided
 	var jobHistory jobs.HistoryReader
-	if b.jobHistoryConfig != nil && b.jobHistoryConfig.Loki != nil {
-		b.jobHistoryLoki = jobs.NewLokiJobHistory(*b.jobHistoryConfig.Loki)
+	if b.jobHistoryLoki != nil {
 		jobHistory = b.jobHistoryLoki
 	} else {
 		historicJobStore, err := grafanaregistry.NewCompleteRegistryStore(opts.Scheme, provisioning.HistoricJobResourceInfo, opts.OptsGetter)
@@ -1037,7 +1069,7 @@ func (b *APIBuilder) UpdateAPIGroupInfo(apiGroupInfo *genericapiserver.APIGroupI
 	storage[provisioning.RepositoryResourceInfo.StoragePath("resources")] = WithTimeout(NewListConnector(b, b.resourceLister), 30*time.Second)
 	storage[provisioning.RepositoryResourceInfo.StoragePath("stats")] = WithTimeout(NewStatsConnector(b.resourceLister), 30*time.Second)
 	storage[provisioning.RepositoryResourceInfo.StoragePath("history")] = WithTimeout(NewHistorySubresource(b), 30*time.Second)
-	jobsConnector := NewJobsConnector(b, b, b, jobHistory, b.access, b.clients, performanceEnabled)
+	jobsConnector := NewJobsConnector(b, b, jobHistory)
 	jobsConnector.SetMaxBodySize(b.maxJobBodySize)
 	storage[provisioning.RepositoryResourceInfo.StoragePath("jobs")] = WithTimeout(jobsConnector, 30*time.Second)
 
@@ -1057,6 +1089,11 @@ func (b *APIBuilder) UpdateAPIGroupInfo(apiGroupInfo *genericapiserver.APIGroupI
 // startup) so the flag behaves consistently with the other provisioning flags.
 func performanceEnabled(ctx context.Context) bool {
 	return openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagProvisioningPerformance, false, openfeature.TransactionContext(ctx))
+}
+
+// exportEnabled reports whether users may create push and migrate jobs.
+func exportEnabled(ctx context.Context) bool {
+	return openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagProvisioningExport, false, openfeature.TransactionContext(ctx))
 }
 
 // Mutate delegates to the admission handler for resource-specific mutation
@@ -1089,7 +1126,7 @@ func (b *APIBuilder) jobSupportedResources() []provisioning.SupportedResource {
 }
 
 // GetPostStartHooks connects the builder to the API it serves, then hands the
-// loopback config to the controller services waiting in [APIBuilder.awaitLoopbackConfig].
+// loopback config to the controller services waiting in [APIBuilder.AwaitLoopbackConfig].
 func (b *APIBuilder) GetPostStartHooks() (map[string]genericapiserver.PostStartHookFunc, error) {
 	// Each registered version needs its own hook name.
 	hookName := "grafana-provisioning-" + b.gv.Version
@@ -1412,6 +1449,7 @@ spec:
 										Summary:     "Pull (incremental)",
 										Description: "look for changes since the last sync",
 										Value: provisioning.JobSpec{
+											Action: provisioning.JobActionPull,
 											Pull: &provisioning.SyncJobOptions{
 												Incremental: true,
 											},
@@ -1423,6 +1461,7 @@ spec:
 										Summary:     "Pull from repository",
 										Description: "pull all files",
 										Value: provisioning.JobSpec{
+											Action: provisioning.JobActionPull,
 											Pull: &provisioning.SyncJobOptions{
 												Incremental: false,
 											},
@@ -1693,18 +1732,18 @@ func (b *APIBuilder) GetRepoFactory() repository.Factory {
 	return b.repoFactory
 }
 
+func (b *APIBuilder) GetConnectionFactory() connection.Factory {
+	return b.connectionFactory
+}
+
 func (b *APIBuilder) GetHealthyRepository(ctx context.Context, name string) (repository.Repository, error) {
 	repo, err := b.GetRepository(ctx, name)
 	if err != nil {
 		return nil, err
 	}
 
-	status := repo.Config().Status.Health
-	if !status.Healthy {
-		return nil, &apierrors.StatusError{ErrStatus: metav1.Status{
-			Code:    http.StatusFailedDependency,
-			Message: "The repository configuration is not healthy",
-		}}
+	if !repo.Config().Status.Health.Healthy {
+		return nil, newRepositoryNotHealthyError()
 	}
 
 	return repo, err

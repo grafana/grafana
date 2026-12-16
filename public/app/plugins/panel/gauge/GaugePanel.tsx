@@ -39,25 +39,34 @@ export function GaugePanel({
     // TODO: this is carried over from v1, but it really ought to live somewhere inside of the data processing pipeline.
     // Without this, gauges which have percentage units and percentage thresholds will not automatically select a 0-100% min max
     // and their colors will potentially be wrong.
-    for (let frame of data.series) {
-      for (let field of frame.fields) {
-        // Set the Min/Max value automatically for percent and percentunit
-        if (field.config.unit === 'percent' || field.config.unit === 'percentunit') {
-          const min = field.config.min ?? 0;
-          const max = field.config.max ?? (field.config.unit === 'percent' ? 100 : 1);
-          field.state = field.state ?? {};
-          field.state.range = { min, max, delta: max - min };
-          field.display = getDisplayProcessor({ field, theme });
+    const series = data.series.map((frame) => ({
+      ...frame,
+      fields: frame.fields.map((field) => {
+        const { unit } = field.config;
+        if (unit !== 'percent' && unit !== 'percentunit') {
+          return field;
         }
-      }
-    }
+
+        const min = field.config.min ?? 0;
+        const max = field.config.max ?? (unit === 'percent' ? 100 : 1);
+        // Keep the gauge's percentage bounds when the display code recalculates reducer ranges.
+        const gaugeField = {
+          ...field,
+          config: { ...field.config, min, max },
+          state: { ...field.state, range: { min, max, delta: max - min } },
+        };
+        gaugeField.display = getDisplayProcessor({ field: gaugeField, theme });
+
+        return gaugeField;
+      }),
+    }));
 
     return getFieldDisplayValues({
       fieldConfig,
       reduceOptions: options.reduceOptions,
       replaceVariables,
       theme,
-      data: data.series,
+      data: series,
       sparkline: options.sparkline,
       timeZone,
     });
