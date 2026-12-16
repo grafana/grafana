@@ -86,6 +86,7 @@ var (
 	_ builder.APIGroupMutation         = (*DashboardsAPIBuilder)(nil)
 	_ builder.APIGroupValidation       = (*DashboardsAPIBuilder)(nil)
 	_ builder.APIGroupAuditor          = (*DashboardsAPIBuilder)(nil)
+	_ prometheus.Collector             = (*DashboardsAPIBuilder)(nil)
 )
 
 const (
@@ -140,6 +141,7 @@ type DashboardsAPIBuilder struct {
 	dashboardActivityChannel    live.DashboardActivityChannel
 	isStandalone                bool // skips any handling including anything to do with legacy storage
 	lifecycleExtras             DashboardLifecycleExtras
+	conversionMetrics           *conversion.Metrics
 }
 
 func RegisterAPIService(
@@ -210,6 +212,7 @@ func RegisterAPIService(
 		dashboardActivityChannel: dashboardActivityChannel,
 		legacy:                   legacy.NewDashboardSQLAccess(dbp, namespacer, provisioning, accessControl),
 		homeDashboard:            home.NewHomeDashboardSupport(cfg),
+		conversionMetrics:        conversion.NewMetrics(),
 		lifecycleExtras:          lifecycleExtras,
 	}
 
@@ -224,7 +227,9 @@ func RegisterAPIService(
 		}
 	}
 
-	migration.RegisterMetrics(reg)
+	if reg != nil {
+		reg.MustRegister(builder)
+	}
 	migration.Initialize(&datasourceIndexProvider{
 		datasourceService: datasourceService,
 	}, &libraryElementIndexProvider{
@@ -269,10 +274,19 @@ func NewAPIService(ac authlib.AccessClient, folderClientProvider client.K8sHandl
 		// The resource client doubles as the search index client used to enforce
 		// deprecatedInternalID uniqueness (StorageOptions.Index). Without it,
 		// ensureSingleDeprecatedInternalID is skipped and duplicate IDs slip through.
-		unified:      unified,
-		isStandalone: true,
+		unified:           unified,
+		isStandalone:      true,
+		conversionMetrics: conversion.NewMetrics(),
 	}
 	return b
+}
+
+func (b *DashboardsAPIBuilder) Describe(ch chan<- *prometheus.Desc) {
+	b.conversionMetrics.Describe(ch)
+}
+
+func (b *DashboardsAPIBuilder) Collect(ch chan<- prometheus.Metric) {
+	b.conversionMetrics.Collect(ch)
 }
 
 func (b *DashboardsAPIBuilder) GetGroupVersions() []schema.GroupVersion {
@@ -312,6 +326,23 @@ func (b *DashboardsAPIBuilder) InstallSchema(scheme *runtime.Scheme) error {
 		return err
 	}
 
+	hub := schema.GroupVersion{Group: dashv0.GROUP, Version: runtime.APIVersionInternal}
+	for _, info := range []utils.ResourceInfo{
+		dashv0.DashboardResourceInfo,
+		dashv0.LibraryPanelResourceInfo,
+		dashv1.DashboardResourceInfo,
+		dashv2alpha1.DashboardResourceInfo,
+		dashv2beta1.DashboardResourceInfo,
+		dashv2beta1.VariableResourceInfo,
+		dashv2beta1.NotebookResourceInfo,
+		dashv2beta1.DashboardPreferencesResourceInfo,
+		dashv2.DashboardResourceInfo,
+		dashv2.VariableResourceInfo,
+	} {
+		gvk := info.GroupVersionKind()
+		scheme.AddKnownTypeWithName(hub.WithKind(gvk.Kind+gvk.Version), info.NewFunc())
+	}
+
 	for _, gvk := range []schema.GroupVersionKind{
 		dashv2beta1.VariableResourceInfo.GroupVersionKind(),
 		dashv2.VariableResourceInfo.GroupVersionKind(),
@@ -322,7 +353,7 @@ func (b *DashboardsAPIBuilder) InstallSchema(scheme *runtime.Scheme) error {
 	}
 
 	// Register the explicit conversions
-	if err := conversion.RegisterConversions(scheme, migration.GetDataSourceIndexProvider(), migration.GetLibraryElementIndexProvider()); err != nil {
+	if err := conversion.RegisterConversions(scheme, migration.GetDataSourceIndexProvider(), migration.GetLibraryElementIndexProvider(), b.conversionMetrics); err != nil {
 		return err
 	}
 
@@ -763,6 +794,11 @@ func (b *DashboardsAPIBuilder) validateUpdate(ctx context.Context, a admission.A
 		return apierrors.NewBadRequest(err.Error())
 	}
 
+	// Without this, an update stores a v2 spec as a v1 dashboard with no panels, which renders blank
+	if err := validateNotV2Object(newDashObj); err != nil {
+		return apierrors.NewBadRequest(err.Error())
+	}
+
 	// Validate folder existence if specified and changed
 	if !a.IsDryRun() && newAccessor.GetFolder() != oldAccessor.GetFolder() && !folder.IsRootFolderUID(newAccessor.GetFolder()) {
 		id, err := identity.GetRequester(ctx)
@@ -1015,7 +1051,7 @@ func isV2Dashboard(obj runtime.Object) bool {
 	}
 }
 
-// validateNotV2Object validates that all dashboard tags are within the maximum length
+// validateNotV2Object rejects v0 and v1 dashboards whose spec has v2 top-level fields (elements, layout)
 func validateNotV2Object(obj runtime.Object) error {
 	var spec map[string]any
 
@@ -1338,7 +1374,7 @@ func (b *DashboardsAPIBuilder) storageForVersion(
 		return err
 	}
 	unified.AfterDelete = b.afterDelete
-	unified.UpdateStrategy = dashboardUpdateStrategy{unified.UpdateStrategy}
+	unified.UpdateStrategy = dashboardUpdateStrategy{unified.UpdateStrategy, dashboards.GroupVersion().String()}
 
 	if b.isStandalone {
 		storage[dashboards.StoragePath()] = draftHidingStorage{Store: unified, lifecycleExtras: b.lifecycleExtras}

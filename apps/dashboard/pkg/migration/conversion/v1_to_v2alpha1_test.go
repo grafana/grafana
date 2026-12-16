@@ -23,7 +23,7 @@ func TestV1ToV2alpha1(t *testing.T) {
 
 	// Set up conversion scheme
 	scheme := runtime.NewScheme()
-	err := RegisterConversions(scheme, dsProvider, leProvider)
+	err := RegisterConversions(scheme, dsProvider, leProvider, nil)
 	require.NoError(t, err)
 
 	testCases := []struct {
@@ -730,7 +730,7 @@ func TestV1ToV2alpha1_TimezoneEmptyString(t *testing.T) {
 	migration.Initialize(dsProvider, leProvider, migration.DefaultCacheTTL)
 
 	scheme := runtime.NewScheme()
-	err := RegisterConversions(scheme, dsProvider, leProvider)
+	err := RegisterConversions(scheme, dsProvider, leProvider, nil)
 	require.NoError(t, err)
 
 	v1Dash := &dashv1.Dashboard{
@@ -761,7 +761,7 @@ func TestV1ToV2alpha1_AnnotationPanelFilterInt64Ids(t *testing.T) {
 	migration.Initialize(dsProvider, leProvider, migration.DefaultCacheTTL)
 
 	scheme := runtime.NewScheme()
-	err := RegisterConversions(scheme, dsProvider, leProvider)
+	err := RegisterConversions(scheme, dsProvider, leProvider, nil)
 	require.NoError(t, err)
 
 	const largePanelID int64 = 23763571993

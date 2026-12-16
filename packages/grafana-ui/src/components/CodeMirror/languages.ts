@@ -1,5 +1,6 @@
 /** Supported language IDs and display names, shared by editor consumers and pickers. */
 export const CODE_MIRROR_LANGUAGES = {
+  css: 'CSS',
   go: 'Go',
   html: 'HTML',
   ini: 'INI',

@@ -1,6 +1,6 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 
-import { type DataSourceInstanceListItem, type DataSourceInstanceSettings } from '@grafana/data';
+import { type DataSourceInstanceListItem, type DataSourceInstanceSettings, type ScopedVars } from '@grafana/data';
 
 import { RuntimeDataSource } from '../RuntimeDataSource';
 import { setBackendSrv } from '../backendSrv';
@@ -161,6 +161,53 @@ describe('useDataSourceInstanceListItem', () => {
 
     rerender({ ref: 'uid-bravo' });
     await waitFor(() => expect(result.current.item?.name).toBe('Bravo'));
+  });
+
+  describe('with a template variable ref', () => {
+    let globalDs = 'uid-alpha';
+
+    beforeEach(() => {
+      globalDs = 'uid-alpha';
+      setTemplateSrv({
+        ...templateSrv,
+        replace: (value?: string, scopedVars?: ScopedVars) =>
+          value?.replace('${ds}', String(scopedVars?.ds?.value ?? globalDs)) ?? '',
+      } as unknown as TemplateSrv);
+    });
+
+    afterEach(() => {
+      setTemplateSrv(templateSrv);
+    });
+
+    it('interpolates the ref with scopedVars', async () => {
+      const { result } = renderHook(() =>
+        useDataSourceInstanceListItem('${ds}', { ds: { text: 'Bravo', value: 'uid-bravo' } })
+      );
+
+      await waitFor(() => expect(result.current.item?.name).toBe('Bravo'));
+    });
+
+    it('refetches when the scopedVars value changes', async () => {
+      const { result, rerender } = renderHook(
+        ({ value }) => useDataSourceInstanceListItem('${ds}', { ds: { text: value, value } }),
+        { initialProps: { value: 'uid-alpha' } }
+      );
+      await waitFor(() => expect(result.current.item?.name).toBe('Alpha'));
+
+      rerender({ value: 'uid-bravo' });
+
+      await waitFor(() => expect(result.current.item?.name).toBe('Bravo'));
+    });
+
+    it('refetches when the value of a global variable changes', async () => {
+      const { result, rerender } = renderHook(() => useDataSourceInstanceListItem('${ds}'));
+      await waitFor(() => expect(result.current.item?.name).toBe('Alpha'));
+
+      globalDs = 'uid-bravo';
+      rerender();
+
+      await waitFor(() => expect(result.current.item?.name).toBe('Bravo'));
+    });
   });
 
   it('refetches with the same ref when the cache is reloaded', async () => {

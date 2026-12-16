@@ -38,14 +38,12 @@ Most [generally available](https://grafana.com/docs/release-life-cycle/#general-
 | `cloudWatchBatchQueries`              | Runs CloudWatch metrics queries as separate batches                                                                                 |                    |
 | `annotationPermissionUpdate`          | Change the way annotation permissions work by scoping them to folders and dashboards.                                               | Yes                |
 | `dashboardNewLayouts`                 | Enables new dashboard layouts                                                                                                       | Yes                |
-| `grafana.mobileEditDeprecation`       | Disables dashboard edit mode (manual and assistant-driven) on mobile/small-screen viewports                                         | Yes                |
 | `alertingQueryOptimization`           | Optimizes eligible queries in order to reduce load on datasources                                                                   |                    |
 | `sqlExpressions`                      | Enables SQL Expressions, which can execute SQL queries against data source results.                                                 | Yes                |
 | `grafana.filterablePanels`            | Enables interactive grouped-label filtering through the tooltip in state timeline, status history and histogram panels              | Yes                |
 | `cloudWatchNewLabelParsing`           | Updates CloudWatch label parsing to be more accurate                                                                                | Yes                |
 | `playlistsRBAC`                       | Enables RBAC for playlists                                                                                                          |                    |
 | `alertingListViewV2`                  | Enables the new alert list view design                                                                                              | Yes                |
-| `alertingNavigationV2`                | Enables the new Alerting navigation structure with improved menu grouping                                                           | Yes                |
 | `pluginProxyPreserveTrailingSlash`    | Preserve plugin proxy trailing slash.                                                                                               |                    |
 | `azureMonitorPrometheusExemplars`     | Allows configuration of Azure Monitor as a data source that can provide Prometheus exemplars                                        | Yes                |
 | `cloudWatchRoundUpEndTime`            | Round up end time for metric queries to the next minute to avoid missing data                                                       | Yes                |
@@ -88,8 +86,10 @@ Most [generally available](https://grafana.com/docs/release-life-cycle/#general-
 | `secretsManagementAppPlatformUI`      | Enable the secrets management app platform UI                                                                                                            |
 | `secretsKeeperUI`                     | Enable the Secrets Keeper management UI for configuring external secret storage                                                                          |
 | `grafana.secretsReferenceValueUI`     | Enable referencing an existing secret in an active keeper when creating a secure value                                                                   |
+| `suggestedDashboards`                 | Displays data source provisioned and community dashboards in dashboard empty page, only when coming from data source configuration page                  |
 | `dashboardTemplates`                  | Enables a flow to get started with a new dashboard from a template                                                                                       |
 | `grafana.customDashboardTemplates`    | Enables custom dashboard templates for enterprise                                                                                                        |
+| `suggestedDashboardsAssistantButton`  | Enables the 'Customize with Assistant' button on suggested dashboard cards                                                                               |
 | `alertRuleRestore`                    | Enables the alert rule restore feature                                                                                                                   |
 | `alertingMigrationWizardUI`           | Enables the migration wizard UI to migrate alert rules and notification resources from external sources to Grafana Alerting                              |
 | `azureMonitorLogsBuilderEditor`       | Enables the logs builder mode for the Azure Monitor data source                                                                                          |
@@ -97,7 +97,6 @@ Most [generally available](https://grafana.com/docs/release-life-cycle/#general-
 | `alertingListViewV2PreviewToggle`     | Enables the alerting list view v2 preview toggle                                                                                                         |
 | `grafana.newTextPanel`                | Enables the new text panel                                                                                                                               |
 | `interactiveLearning`                 | Enables the interactive learning app                                                                                                                     |
-| `transformationsEmptyPlaceholder`     | Show transformation quick-start cards in empty transformations state                                                                                     |
 | `grafana.dashboardVariablesMigration` | Enables the tool that finds identical local variables across dashboards and promotes them to shared variables. Requires grafana.dashboardGlobalVariables |
 | `pyroscopeUTF8LabelNames`             | Enables support for UTF-8 label names in Pyroscope label selectors                                                                                       |
 | `grafana.viewPanelPane`               | Enables the sidebar pane with new toggles and options in panel view mode                                                                                 |
@@ -106,6 +105,8 @@ Most [generally available](https://grafana.com/docs/release-life-cycle/#general-
 | `dataviz.tabularNums`                 | Enables tabular numerals for visualization legend values                                                                                                 |
 | `grafana.dynamicTraceToLogs`          | Check for the existence of logs when linking from the Trace View                                                                                         |
 | `grafana.dashboardsAutoHeightPanels`  | Enables the auto-height feature for dashboard panels                                                                                                     |
+| `grafana.panelOptionInterpolation`    | Enables setting panel field config options from dashboard variable expressions on v2 dashboards                                                          |
+| `datasources.jsonQueryDataFormat`     | Requests the JSON data frame wire format from backend plugins for unary QueryData                                                                        |
 
 ## Development feature toggles
 
