@@ -213,7 +213,7 @@ The thread returns to a bubble when you click elsewhere in the notebook.
 
 Comments expand again when you reload the notebook.
 
-When there isn't enough room to the right of the blocks, Grafana moves the notebook to the left to make room for the comments.
+When there isn't enough room to the right of the blocks, Grafana moves the notebook to the left, and narrows it if needed, to make room for the comments.
 If the screen is too narrow for that, comments display only as bubbles next to their blocks.
 
 ### Edit, delete, and resolve comments
