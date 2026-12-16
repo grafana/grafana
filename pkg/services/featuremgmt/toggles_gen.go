@@ -495,10 +495,6 @@ const (
 	// Enable the alert quality tab, which surfaces the health of your alert rules and recommends actions to improve them.
 	FlagAlertingRuleQuality = "alerting.ruleQuality"
 
-	// FlagAlertingRuleQualityTeamPolicies
-	// Enable team-scoped alert rule quality policies, one per team, alongside the org policy.
-	FlagAlertingRuleQualityTeamPolicies = "alerting.ruleQualityTeamPolicies"
-
 	// FlagLokiLabelNamesQueryApi
 	// Defaults to using the Loki `/labels` API instead of `/series`
 	FlagLokiLabelNamesQueryApi = "lokiLabelNamesQueryApi"
@@ -1097,4 +1093,8 @@ const (
 	// FlagDatasourcesJsonQueryDataFormat
 	// Requests the JSON data frame wire format from backend plugins for unary QueryData
 	FlagDatasourcesJsonQueryDataFormat = "datasources.jsonQueryDataFormat"
+
+	// FlagAlertingPrometheusConversionRuleSequences
+	// Writes rule groups imported through the Prometheus conversion API through the rules API, with a rule sequence for each group that has a recording rule
+	FlagAlertingPrometheusConversionRuleSequences = "alerting.prometheusConversionRuleSequences"
 )

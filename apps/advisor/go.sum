@@ -532,8 +532,8 @@ github.com/grafana/alerting v0.0.0-20261211175303-39c729eaf8b7 h1:fAIjnENZlVbRUH
 github.com/grafana/alerting v0.0.0-20261211175303-39c729eaf8b7/go.mod h1:IBbzPdYlQhOAYf69D0Pfv5xEYtajRSCTOjDHKQpvNkA=
 github.com/grafana/alerting/apps/historian v0.0.0-20261124162315-60774c99f9aa h1:zAyqIV+Z1DWUaXtNkAZA5s4IdnA26pJQsI1tWohKEbY=
 github.com/grafana/alerting/apps/historian v0.0.0-20261124162315-60774c99f9aa/go.mod h1:T6fPU/JU2ClxBeonpv8CWVfFEikJhcs5036J2byhpQk=
-github.com/grafana/authlib v0.0.0-20261211011153-4b874a68d322 h1:GRnf3qBiiuIFOj5I5zmOROXgTiiHIw0BbMSRi5sWLpU=
-github.com/grafana/authlib v0.0.0-20261211011153-4b874a68d322/go.mod h1:D8ymEizlkmbjzrPkHlfOcDrv84/a8aYyzkpKBCKCmzA=
+github.com/grafana/authlib v0.0.0-20261215163247-eb72f3808904 h1:PFhju3oz8X+bNdLfzRmsiSp8rBPSlSYf6nROxaLqPSI=
+github.com/grafana/authlib v0.0.0-20261215163247-eb72f3808904/go.mod h1:sCuwbSUWVNbarc0ujergZigaeY4zsawOaSUu+ZtMrAE=
 github.com/grafana/authlib/types v0.0.0-20261211011153-4b874a68d322 h1:p0u6WhCxi8J29KEAAydlnMyRJuQ8CywmL54Yex8Ph/E=
 github.com/grafana/authlib/types v0.0.0-20261211011153-4b874a68d322/go.mod h1:iF7SaqGTzHn5LHUVaxuuVn1PW3F8HYEF+d3bl/aSZ10=
 github.com/grafana/dataplane/examples v0.0.1 h1:K9M5glueWyLoL4//H+EtTQq16lXuHLmOhb6DjSCahzA=

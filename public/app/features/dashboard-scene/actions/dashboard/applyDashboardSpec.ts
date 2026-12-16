@@ -1,4 +1,4 @@
-import { isEqual } from 'lodash';
+import { isEqual, omitBy, pick } from 'lodash';
 
 import { locationService } from '@grafana/runtime';
 import {
@@ -51,8 +51,16 @@ export function applyDashboardSpec({ scene, spec, description, scope, actor }: A
   const { loadingView: rebuiltLoading, ...newState } = sceneUtils.cloneSceneObjectState(rebuilt.state, {
     key: scene.state.key,
     sidebar: scene.state.sidebar,
-    // Template identity is not part of the dashboard spec or its access DTO.
-    meta: { ...rebuilt.state.meta, isDashboardTemplate: scene.state.meta.isDashboardTemplate },
+    // Template identity and what a loader sets from where the dashboard is stored are not part of the
+    // dashboard spec or its access DTO, so the rebuild cannot restate them.
+    meta: {
+      ...rebuilt.state.meta,
+      isDashboardTemplate: scene.state.meta.isDashboardTemplate,
+      ...omitBy(
+        pick(scene.state.meta, ['provisioned', 'provisionedExternalId', 'fromScript', 'fromFile']),
+        (value) => value === undefined
+      ),
+    },
   });
   // A plan's building screen is still up during the build's first write; undoing that write must
   // not restore it, since nothing would be left to end it. Leaving `planning` out of the merge
