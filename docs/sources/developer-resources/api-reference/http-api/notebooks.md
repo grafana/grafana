@@ -38,11 +38,11 @@ Use this API to manage [notebooks](https://grafana.com/docs/grafana/<GRAFANA_VER
 
 Notebooks are in public preview and disabled by default. To enable them, turn on the `dashboard.notebooks` [feature toggle](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/setup-grafana/configure-grafana/feature-toggles/). If the feature toggle is off, requests to the endpoints on this page return `403`.
 
-Notebooks can't be stored in folders. Requests that set the `grafana.app/folder` annotation are rejected.
+To store a notebook in a folder, set the `grafana.app/folder` annotation to the folder UID. Notebooks without the annotation are stored at the root level.
 
 ## Requirements
 
-By default, users with the Viewer role can read all notebooks in the organization, and users with the Editor role can also create, update, and delete them. To customize access, use the `notebooks:read`, `notebooks:create`, `notebooks:write`, and `notebooks:delete` actions. For more information, refer to [Role-based access control permissions](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/administration/roles-and-permissions/access-control/custom-role-actions-scopes/).
+Notebook access follows folder permissions. By default, users with the Viewer role can read notebooks at the root level, and users with the Editor role can also create, update, and delete them. For notebooks in a folder, access depends on the folder's permissions. To customize access, grant the `notebooks:read`, `notebooks:create`, `notebooks:write`, and `notebooks:delete` actions on folder scopes, such as `folders:*`, `folders:uid:<FOLDER_UID>`, or `folders:uid:general` for the root level. For more information, refer to [Role-based access control permissions](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/administration/roles-and-permissions/access-control/custom-role-actions-scopes/).
 
 ## Endpoints
 
@@ -427,15 +427,15 @@ Content-Type: application/json
 
 The endpoints on this page return the following status codes:
 
-| Code  | Meaning                                                                                                    | Returned by                                                                                                 |
-| ----- | ---------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| `200` | OK.                                                                                                        | [List](#list-notebooks), [Get](#get-a-notebook), [Update](#update-a-notebook), [Delete](#delete-a-notebook) |
-| `201` | Created.                                                                                                   | [Create](#create-a-notebook)                                                                                |
-| `201` | Created, if the notebook doesn't exist.                                                                    | [Update](#update-a-notebook)                                                                                |
-| `400` | Bad request (invalid JSON).                                                                                | [Create](#create-a-notebook), [Update](#update-a-notebook)                                                  |
-| `401` | Unauthorized.                                                                                              | All endpoints                                                                                               |
-| `403` | Access denied, or notebooks aren't enabled.                                                                | All endpoints                                                                                               |
-| `404` | Not found.                                                                                                 | [Get](#get-a-notebook), [Delete](#delete-a-notebook)                                                        |
-| `409` | Conflict (a notebook with the same `metadata.name` already exists).                                        | [Create](#create-a-notebook)                                                                                |
-| `409` | Conflict (the notebook changed since you read it).                                                         | [Update](#update-a-notebook)                                                                                |
-| `422` | Invalid notebook, for example because it sets the `grafana.app/folder` annotation or has invalid cell IDs. | [Create](#create-a-notebook), [Update](#update-a-notebook)                                                  |
+| Code  | Meaning                                                             | Returned by                                                                                                 |
+| ----- | ------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `200` | OK.                                                                 | [List](#list-notebooks), [Get](#get-a-notebook), [Update](#update-a-notebook), [Delete](#delete-a-notebook) |
+| `201` | Created.                                                            | [Create](#create-a-notebook)                                                                                |
+| `201` | Created, if the notebook doesn't exist.                             | [Update](#update-a-notebook)                                                                                |
+| `400` | Bad request (invalid JSON).                                         | [Create](#create-a-notebook), [Update](#update-a-notebook)                                                  |
+| `401` | Unauthorized.                                                       | All endpoints                                                                                               |
+| `403` | Access denied, or notebooks aren't enabled.                         | All endpoints                                                                                               |
+| `404` | Not found.                                                          | [Get](#get-a-notebook), [Delete](#delete-a-notebook)                                                        |
+| `409` | Conflict (a notebook with the same `metadata.name` already exists). | [Create](#create-a-notebook)                                                                                |
+| `409` | Conflict (the notebook changed since you read it).                  | [Update](#update-a-notebook)                                                                                |
+| `422` | Invalid notebook, for example because it has invalid cell IDs.      | [Create](#create-a-notebook), [Update](#update-a-notebook)                                                  |
