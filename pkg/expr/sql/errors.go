@@ -3,6 +3,8 @@ package sql
 import (
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -293,6 +295,25 @@ func MakeInputConvertError(err error, refID string, forRefIDs map[string]struct{
 	}
 
 	return &ErrorWithCategory{category: ErrCategoryInputConversion, err: InputConvertError.Build(data)}
+}
+
+const ErrCategoryInputNoSchema = "input_no_schema"
+
+const sqlInputNoSchemaErrorStr = "sql expression {{.Public.forRefID}} cannot run because input [{{.Public.refId}}] returned a frame with no schema. The data source may still be loading results. Asynchronous queries may need to finish on the server before SQL expressions can use them."
+
+var InputNoSchemaError = errutil.NewBase(
+	errutil.StatusBadRequest, sseErrBase+ErrCategoryInputNoSchema).MustTemplate(
+	sqlInputNoSchemaErrorStr,
+	errutil.WithPublic(sqlInputNoSchemaErrorStr))
+
+func MakeInputNoSchemaError(refID string, forRefIDs map[string]struct{}) CategorizedError {
+	data := errutil.TemplateData{
+		Public: map[string]interface{}{
+			"refId":    refID,
+			"forRefID": slices.Sorted(maps.Keys(forRefIDs)),
+		},
+	}
+	return &ErrorWithCategory{category: ErrCategoryInputNoSchema, err: InputNoSchemaError.Build(data)}
 }
 
 const ErrCategoryEmptyQuery = "empty_query"
