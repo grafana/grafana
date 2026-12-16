@@ -17,7 +17,6 @@ import (
 	"github.com/grafana/authlib/types"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/testutil"
-	dto "github.com/prometheus/client_model/go"
 	"github.com/stretchr/testify/require"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -72,36 +71,11 @@ func instrumented(svc *Service, target string) int {
 
 // requestCount reads grafana_router_http_requests_total, and checks that the
 // duration histogram, which has no status code, observed at least as many.
-func requestCount(t *testing.T, svc *Service, group, verb, route, status string) uint64 {
+func requestCount(t *testing.T, svc *Service, group, verb, route, status, caller string) uint64 {
 	t.Helper()
-	count := uint64(requests(t, svc.metrics, group, verb, route, status))
+	count := uint64(testutil.ToFloat64(svc.metrics.requests.WithLabelValues(group, verb, route, status, caller)))
 	require.GreaterOrEqual(t, histogramCount(t, svc.metrics.duration.WithLabelValues(group, verb, route)), count)
 	return count
-}
-
-func requests(t *testing.T, m *routerMetrics, group, verb, route, status string) float64 {
-	t.Helper()
-	ch := make(chan prometheus.Metric)
-	go func() {
-		m.requests.Collect(ch)
-		close(ch)
-	}()
-	want := map[string]string{"group": group, "verb": verb, "route": route, "status_code": status}
-	var sum float64
-	for metric := range ch {
-		var out dto.Metric
-		require.NoError(t, metric.Write(&out))
-		matched := 0
-		for _, label := range out.GetLabel() {
-			if value, ok := want[label.GetName()]; ok && value == label.GetValue() {
-				matched++
-			}
-		}
-		if matched == len(want) {
-			sum += out.GetCounter().GetValue()
-		}
-	}
-	return sum
 }
 
 func TestCallerLabel(t *testing.T) {
@@ -136,22 +110,6 @@ func TestCallerLabel(t *testing.T) {
 	}
 }
 
-func TestRequestMetricsCallerLabel(t *testing.T) {
-	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) }))
-	t.Cleanup(upstream.Close)
-	svc := metricsService(t, "test-app", upstream.URL)
-
-	require.Equal(t, http.StatusNoContent, instrumented(svc, "/apis/test-app/v1/namespaces/ns/things"))
-	require.Equal(t, 1.0, testutil.ToFloat64(svc.metrics.requests.WithLabelValues("test-app", "list", routeBackend, "204", "user")))
-
-	require.Equal(t, http.StatusBadRequest, instrumented(svc, "/apis//v1/things"))
-	require.Equal(t, 1.0, testutil.ToFloat64(svc.metrics.requests.WithLabelValues(noGroupLabel, "get", routeInvalid, "400", "user")))
-
-	req := httptest.NewRequest(http.MethodGet, "/apis/test-app/v1/namespaces/ns/things", nil)
-	svc.metrics.instrumentRequest(svc.router, httptest.NewRecorder(), req)
-	require.Equal(t, 1.0, testutil.ToFloat64(svc.metrics.requests.WithLabelValues("test-app", "list", routeUnauthenticated, "401", "unknown")))
-}
-
 func TestRequestMetricsRouteLabel(t *testing.T) {
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) }))
 	t.Cleanup(upstream.Close)
@@ -170,7 +128,7 @@ func TestRequestMetricsRouteLabel(t *testing.T) {
 		{"/version", noGroupLabel, "get", routeNotFound, "404"},
 	} {
 		instrumented(svc, tc.target)
-		require.Equal(t, uint64(1), requestCount(t, svc, tc.group, tc.verb, tc.route, tc.status), tc.target)
+		require.Equal(t, uint64(1), requestCount(t, svc, tc.group, tc.verb, tc.route, tc.status, "user"), tc.target)
 	}
 }
 
@@ -218,21 +176,21 @@ func TestMiddlewareCountsRequestsInItsTrees(t *testing.T) {
 
 	// The router serves the whole /apis tree, including groups it has no backend for.
 	require.Equal(t, http.StatusNotFound, serve("/apis/dashboard.grafana.app/v1/namespaces/ns/dashboards"))
-	require.Equal(t, uint64(1), requestCount(t, svc, unknownGroupLabel, "list", routeNotFound, "404"))
+	require.Equal(t, uint64(1), requestCount(t, svc, unknownGroupLabel, "list", routeNotFound, "404", "unknown"))
 
 	require.Equal(t, http.StatusNoContent, serve("/apis/test-app/v1/namespaces/ns/things"))
-	require.Equal(t, uint64(1), requestCount(t, svc, "test-app", "list", routeBackend, "204"))
+	require.Equal(t, uint64(1), requestCount(t, svc, "test-app", "list", routeBackend, "204", "unknown"))
 
 	// The router rejects a non-canonical path itself, so it is the router's to count.
 	invalid := "/apis/dashboard.grafana.app/../test-app/v1/things"
 	require.Equal(t, http.StatusBadRequest, serve(invalid))
 	verb := requestVerb(httptest.NewRequest(http.MethodGet, invalid, nil))
-	require.Equal(t, uint64(1), requestCount(t, svc, unknownGroupLabel, verb, routeInvalid, "400"))
+	require.Equal(t, uint64(1), requestCount(t, svc, unknownGroupLabel, verb, routeInvalid, "400", "unknown"))
 
 	// It is no group's request, even when its first segment is a served group.
 	require.Equal(t, http.StatusBadRequest, serve("/apis/test-app/../other-app/v1/things"))
-	require.Equal(t, uint64(2), requestCount(t, svc, unknownGroupLabel, verb, routeInvalid, "400"))
-	require.Zero(t, requestCount(t, svc, "test-app", verb, routeInvalid, "400"))
+	require.Equal(t, uint64(2), requestCount(t, svc, unknownGroupLabel, verb, routeInvalid, "400", "unknown"))
+	require.Zero(t, requestCount(t, svc, "test-app", verb, routeInvalid, "400", "unknown"))
 }
 
 func TestDiscoveryResultMetrics(t *testing.T) {
@@ -385,8 +343,8 @@ func TestRequestMetricsVerbLabelIsBounded(t *testing.T) {
 	}
 	require.Equal(t, 2, testutil.CollectAndCount(svc.metrics.requests), "arbitrary methods must not create new series")
 	require.Equal(t, 2, testutil.CollectAndCount(svc.metrics.duration))
-	require.Equal(t, uint64(20), requestCount(t, svc, noGroupLabel, "other", routeDiscovery, "200"))
-	require.Equal(t, uint64(20), requestCount(t, svc, "test-app", "other", routeBackend, "204"))
+	require.Equal(t, uint64(20), requestCount(t, svc, noGroupLabel, "other", routeDiscovery, "200", "user"))
+	require.Equal(t, uint64(20), requestCount(t, svc, "test-app", "other", routeBackend, "204", "user"))
 
 	for verb, want := range map[string]string{"list": "list", "watch": "watch", "deletecollection": "deletecollection", "head": "head", "foo": "other", "": "other"} {
 		require.Equal(t, want, metricVerb(verb), verb)
@@ -415,9 +373,9 @@ func TestRequestMetricsAuthenticationFailures(t *testing.T) {
 		svc.metrics.instrumentRequest(svc.router, recorder, req)
 		require.Equal(t, http.StatusUnauthorized, recorder.Code, tc.target)
 	}
-	require.Equal(t, uint64(2), requestCount(t, svc, "test-app", "list", routeUnauthenticated, "401"))
-	require.Equal(t, uint64(1), requestCount(t, svc, noGroupLabel, "get", routeUnauthenticated, "401"))
-	require.Equal(t, uint64(1), requestCount(t, svc, unknownGroupLabel, "list", routeUnauthenticated, "401"))
+	require.Equal(t, uint64(2), requestCount(t, svc, "test-app", "list", routeUnauthenticated, "401", "unknown"))
+	require.Equal(t, uint64(1), requestCount(t, svc, noGroupLabel, "get", routeUnauthenticated, "401", "unknown"))
+	require.Equal(t, uint64(1), requestCount(t, svc, unknownGroupLabel, "list", routeUnauthenticated, "401", "unknown"))
 }
 
 func TestRejectedWatchesAreCounted(t *testing.T) {
@@ -437,8 +395,9 @@ func TestRejectedWatchesAreCounted(t *testing.T) {
 	upgrade.Header.Set("Upgrade", "websocket")
 	svc.metrics.instrumentRequest(svc.router, httptest.NewRecorder(), upgrade)
 
-	require.Equal(t, 1.0, requests(t, svc.metrics, "test-app", "watch", routeUnauthenticated, "401"))
-	require.Equal(t, 1.0, requests(t, svc.metrics, "test-app", "watch", routeBackend, "400"))
+	requests := svc.metrics.requests
+	require.Equal(t, 1.0, testutil.ToFloat64(requests.WithLabelValues("test-app", "watch", routeUnauthenticated, "401", "unknown")))
+	require.Equal(t, 1.0, testutil.ToFloat64(requests.WithLabelValues("test-app", "watch", routeBackend, "400", "user")))
 	require.Zero(t, testutil.CollectAndCount(svc.metrics.duration), "rejected watches are still watches")
 }
 
@@ -496,9 +455,9 @@ func TestRequestMetricsCountAbortedResponses(t *testing.T) {
 	_ = resp.Body.Close()
 
 	require.Eventually(t, func() bool {
-		return requests(t, svc.metrics, "test-app", "list", routeBackend, "200") == 1
+		return testutil.ToFloat64(svc.metrics.requests.WithLabelValues("test-app", "list", routeBackend, "200", "user")) == 1
 	}, 5*time.Second, 10*time.Millisecond)
-	require.Equal(t, uint64(1), requestCount(t, svc, "test-app", "list", routeBackend, "200"))
+	require.Equal(t, uint64(1), requestCount(t, svc, "test-app", "list", routeBackend, "200", "user"))
 	require.Zero(t, testutil.ToFloat64(svc.metrics.inFlight))
 }
 
@@ -510,8 +469,8 @@ func TestRequestMetricsCountAPanicBeforeAnyHeaderAsAFailure(t *testing.T) {
 	require.PanicsWithValue(t, "boom", func() {
 		svc.metrics.instrument(svc.router, httptest.NewRecorder(), req, func(http.ResponseWriter, *http.Request) { panic("boom") }, true)
 	})
-	require.Zero(t, requests(t, svc.metrics, "test-app", "list", routeNotFound, "200"))
-	require.Equal(t, 1.0, requests(t, svc.metrics, "test-app", "list", routeNotFound, "500"))
+	require.Zero(t, testutil.ToFloat64(svc.metrics.requests.WithLabelValues("test-app", "list", routeNotFound, "200", "user")))
+	require.Equal(t, 1.0, testutil.ToFloat64(svc.metrics.requests.WithLabelValues("test-app", "list", routeNotFound, "500", "user")))
 	require.Zero(t, testutil.ToFloat64(svc.metrics.inFlight))
 }
 
@@ -540,7 +499,7 @@ func TestRequestMetricsDoNotRecreateARetiredGroupsSeries(t *testing.T) {
 	}, true)
 	require.Zero(t, svc.metrics.requests.DeletePartialMatch(prometheus.Labels{"group": "test-app"}))
 	require.Zero(t, svc.metrics.duration.DeletePartialMatch(prometheus.Labels{"group": "test-app"}))
-	require.Equal(t, 1.0, requests(t, svc.metrics, unknownGroupLabel, "list", routeNotFound, "200"))
+	require.Equal(t, 1.0, testutil.ToFloat64(svc.metrics.requests.WithLabelValues(unknownGroupLabel, "list", routeNotFound, "200", "user")))
 }
 
 func TestRequestMetricsRemovalDuringObservation(t *testing.T) {
