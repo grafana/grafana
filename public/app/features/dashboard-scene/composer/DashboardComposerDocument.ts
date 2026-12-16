@@ -37,6 +37,7 @@ import {
   type ComposerDashboardSpec,
   type ComposerExitResult,
   type ComposerTarget,
+  type ComposerTool,
   type ElementPick,
   type ElementPoint,
   type ElementRef,
@@ -77,7 +78,7 @@ export class DashboardComposerDocument implements ComposerDocument<ComposerDashb
 
   public attach(session: ComposerSession): boolean {
     this.session = session;
-    return this.scene.enterComposerMode(session);
+    return this.scene.enterComposerMode(session, { pointer: session.followsPointer });
   }
 
   public start(events: ComposerDocumentEvents): () => void {
@@ -106,7 +107,13 @@ export class DashboardComposerDocument implements ComposerDocument<ComposerDashb
   }
 
   public detach(): void {
-    this.scene.exitComposerMode();
+    if (this.session) {
+      this.scene.detachComposerSession(this.session);
+    }
+  }
+
+  public changeTool(tool: ComposerTool): boolean {
+    return this.scene.setComposerTool(tool);
   }
 
   public canWrite(): boolean {

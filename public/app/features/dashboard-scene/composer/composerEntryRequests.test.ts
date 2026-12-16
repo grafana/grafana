@@ -9,6 +9,7 @@ import {
 import {
   addComposerEnterRequestListener,
   clearPendingComposerEnterRequest,
+  getAutoEnteredComposerResources,
   getPendingComposerEnterTarget,
   getSupportedComposerResources,
   PENDING_REQUEST_TTL_MS,
@@ -38,6 +39,40 @@ afterEach(() => {
   resetComposerEnterRequestsForTests();
   resetExtensionSidebarPresentationForTests();
   jest.useRealTimers();
+});
+
+describe('document types Assistant enters Composer on by itself', () => {
+  it('are those of listeners registered with autoEnters', () => {
+    listen({ resources: ['dashboard'], autoEnters: true });
+    listen({ resources: ['notebook'] });
+
+    expect(getAutoEnteredComposerResources()).toEqual(['dashboard']);
+    expect(getSupportedComposerResources()).toEqual(['dashboard', 'notebook']);
+  });
+
+  it('change with the listeners, telling subscribers, and keep one array between changes', () => {
+    listen();
+    expect(getAutoEnteredComposerResources()).toEqual([]);
+    const changed = jest.fn();
+    cleanups.push(subscribeToComposerEnterRequests(changed));
+
+    const auto = listen({ autoEnters: true });
+    expect(getAutoEnteredComposerResources()).toEqual(['dashboard']);
+    expect(getAutoEnteredComposerResources()).toBe(getAutoEnteredComposerResources());
+    expect(changed).toHaveBeenCalledTimes(1);
+
+    auto.unsubscribe();
+    expect(getAutoEnteredComposerResources()).toEqual([]);
+    expect(changed).toHaveBeenCalledTimes(2);
+  });
+
+  it("still get requests for the Assistant's own edit", () => {
+    const { listener } = listen({ autoEnters: true });
+
+    requestComposerEnter(TARGET, { assistantEdit: true });
+
+    expect(listener).toHaveBeenCalledWith(TARGET, { assistantEdit: true });
+  });
 });
 
 describe('supported document types', () => {

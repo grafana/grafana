@@ -28,25 +28,28 @@ export interface DashboardMutationAPI {
  */
 interface ComposerAPI {
   readonly version: 1;
+  /** This Grafana takes `pointer` in `enter` and `autoEnters` in `onEnterRequested`. */
+  readonly pointerSessions?: true;
   canEnter(target?: {
     resource: 'dashboard' | 'notebook';
     uid: string;
   }): { ok: true } | { ok: false; reason: 'no_document' | 'no_permission' | 'unsupported' };
   enter(
     target?: { resource: 'dashboard' | 'notebook'; uid: string },
-    options?: { presentation?: 'floating' | 'none' }
+    options?: { presentation?: 'floating' | 'none'; pointer?: boolean }
   ): Promise<unknown>;
   /**
    * Without `options`, the listener enters Composer on dashboards only. Return `false` from the listener to
    * decline a request; it then ends at once. `request.assistantEdit` is true when Grafana opened the Assistant's
-   * own edit in Editing for Composer to run over.
+   * own edit in Editing for Composer to run over. With `autoEnters`, the plugin enters Composer by itself whenever
+   * its sidebar shows, and Grafana offers no Composer button of its own.
    */
   onEnterRequested(
     listener: (
       target: { resource: 'dashboard' | 'notebook'; uid: string },
       request: { assistantEdit: boolean }
     ) => boolean | void,
-    options?: { resources?: Array<'dashboard' | 'notebook'> }
+    options?: { resources?: Array<'dashboard' | 'notebook'>; autoEnters?: boolean }
   ): () => void;
 }
 

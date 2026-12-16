@@ -42,9 +42,13 @@ export const PENDING_REQUEST_TTL_MS = 10_000;
 
 /** Each live listener with the document types it enters Composer on, in registration order. */
 const listeners = new Map<EnterRequestListener, ReadonlySet<ComposerResource>>();
+/** The listeners whose plugin enters Composer by itself (`autoEnters`). */
+const autoEntering = new Set<EnterRequestListener>();
 const changeListeners = new Set<() => void>();
 /** The union of the listeners' resources, kept as one array between changes for `useSyncExternalStore`. */
 let supported: readonly ComposerResource[] = NONE;
+/** The same for the auto-entering listeners' resources. */
+let autoEntered: readonly ComposerResource[] = NONE;
 /**
  * Whether any listener has registered in this page lifetime. From then on only the declared resources count:
  * once every listener has unsubscribed, nothing is supported, and Grafana does not go back to assuming
@@ -83,14 +87,28 @@ export function addComposerEnterRequestListener(
   const before = getSupportedComposerResources();
   listeners.delete(listener);
   listeners.set(listener, new Set(valid));
+  if (options?.autoEnters === true) {
+    autoEntering.add(listener);
+  } else {
+    autoEntering.delete(listener);
+  }
   registered = true;
   updateSupported(before);
   deliverHeldRequest(listener, new Set(valid));
   return () => {
+    autoEntering.delete(listener);
     if (listeners.delete(listener)) {
       updateSupported(getSupportedComposerResources());
     }
   };
+}
+
+/**
+ * The document types some listener's plugin enters Composer on by itself, so Grafana offers no Composer button for
+ * them. Stable between changes.
+ */
+export function getAutoEnteredComposerResources(): readonly ComposerResource[] {
+  return autoEntered;
 }
 
 /**
@@ -151,8 +169,8 @@ export function getPendingComposerEnterTarget(): ComposerTarget | undefined {
 }
 
 /**
- * Calls `listener` when a request starts or ends, or the supported document types change. Returns an
- * unsubscribe. For `useSyncExternalStore`.
+ * Calls `listener` when a request starts or ends, or the supported or auto-entered document types change.
+ * Returns an unsubscribe. For `useSyncExternalStore`.
  */
 export function subscribeToComposerEnterRequests(listener: () => void): () => void {
   changeListeners.add(listener);
@@ -205,8 +223,16 @@ function updateSupported(before: readonly ComposerResource[]): void {
   if (union.length !== supported.length || union.some((resource, index) => resource !== supported[index])) {
     supported = union.length > 0 ? union : NONE;
   }
+  const autoUnion = COMPOSER_RESOURCES.filter((resource) =>
+    [...autoEntering].some((listener) => listeners.get(listener)?.has(resource))
+  );
+  const autoChanged =
+    autoUnion.length !== autoEntered.length || autoUnion.some((resource, index) => resource !== autoEntered[index]);
+  if (autoChanged) {
+    autoEntered = autoUnion.length > 0 ? autoUnion : NONE;
+  }
   const after = getSupportedComposerResources();
-  if (after !== before) {
+  if (after !== before || autoChanged) {
     notifyChange();
   }
 }
@@ -263,6 +289,8 @@ function canAssistantHaveComposerApi(): boolean {
 export function resetComposerEnterRequestsForTests(): void {
   clearPendingComposerEnterRequest();
   listeners.clear();
+  autoEntering.clear();
   supported = NONE;
+  autoEntered = NONE;
   registered = false;
 }

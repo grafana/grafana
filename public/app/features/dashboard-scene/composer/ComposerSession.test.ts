@@ -818,3 +818,244 @@ it('applyDashboardSpec preserves Composer mode across the swap and its undo', ()
   expect(getDashboardMode(scene.state)).toBe('composer');
   expect(session.signal.aborted).toBe(false);
 });
+
+describe('Pointer sessions', () => {
+  /** Enters a session that starts with Pointer, over Editing unless `from` says Viewing. */
+  function enterPointer(scene: DashboardScene, from: 'view' | 'edit' = 'edit') {
+    if (from === 'edit') {
+      scene.setDashboardMode('edit');
+    }
+    return ComposerSession.enter(scene, { pointer: true });
+  }
+
+  it('starts with Pointer and leaves the dashboard as it is without Composer', () => {
+    const scene = setup();
+    const session = enterPointer(scene);
+
+    expect(session.tool).toBe('pointer');
+    expect(session.tools).toEqual(['pointer', 'select', 'screenshot', 'text', 'remove']);
+    expect(getDashboardMode(scene.state)).toBe('edit');
+    expect(isFullDashboardEditing(scene.state)).toBe(true);
+    expect(canManuallyEditDashboard(scene.state)).toBe(true);
+    expect(scene.prepareEditAction()).toBe(true);
+    expect(scene.getComposerSession()).toBe(session);
+    // One session at a time.
+    expect(canEnterComposer(scene)).toEqual({ ok: false, reason: 'unsupported' });
+  });
+
+  it('offers no Pointer to a session entered without it', () => {
+    const session = enter(setup());
+
+    expect(session.tool).toBe('select');
+    expect(session.tools).not.toContain('pointer');
+    session.setTool('pointer');
+    expect(session.tool).toBe('select');
+  });
+
+  it('enters Composer for any other tool and leaves it for Pointer, staying open', () => {
+    const scene = setup();
+    const session = enterPointer(scene);
+    const tools: string[] = [];
+    session.onToolChange((tool) => tools.push(tool));
+
+    session.setTool('select');
+    expect(getDashboardMode(scene.state)).toBe('composer');
+    expect(getPickerMode(scene.state)).toBe('edit');
+    expect(canManuallyEditDashboard(scene.state)).toBe(false);
+
+    session.setTool('text');
+    expect(getDashboardMode(scene.state)).toBe('composer');
+
+    session.setTool('pointer');
+    expect(getDashboardMode(scene.state)).toBe('edit');
+    expect(canManuallyEditDashboard(scene.state)).toBe(true);
+    expect(session.signal.aborted).toBe(false);
+    expect(scene.getComposerSession()).toBe(session);
+    expect(tools).toEqual(['select', 'text', 'pointer']);
+  });
+
+  it('enters Composer over Viewing and goes back to Viewing, with no edit session', () => {
+    const scene = setup();
+    const session = enterPointer(scene, 'view');
+
+    session.setTool('select');
+    expect(getDashboardMode(scene.state)).toBe('composer');
+    expect(getPickerMode(scene.state)).toBe('view');
+
+    session.setTool('pointer');
+    expect(getDashboardMode(scene.state)).toBe('view');
+    expect(scene.state.isEditing).toBeFalsy();
+  });
+
+  it('keeps dashboard keybindings with Pointer and turns them off with another tool', () => {
+    const scene = setup();
+    const removeAll = jest.spyOn(KeybindingSet.prototype, 'removeAll');
+    const addBinding = jest.spyOn(KeybindingSet.prototype, 'addBinding');
+    try {
+      const session = enterPointer(scene, 'view');
+      expect(removeAll).not.toHaveBeenCalled();
+
+      session.setTool('select');
+      expect(removeAll).toHaveBeenCalledTimes(1);
+
+      addBinding.mockClear();
+      session.setTool('pointer');
+      expect(addBinding).toHaveBeenCalled();
+    } finally {
+      removeAll.mockRestore();
+      addBinding.mockRestore();
+    }
+  });
+
+  it.each([
+    ['a manual edit entry point', (scene: DashboardScene) => scene.openFullEditor()],
+    ['Discard', (scene: DashboardScene) => scene.exitEditMode({ skipConfirm: true })],
+  ])('goes back to Pointer and stays open when %s leaves Composer', (_name, leave) => {
+    const scene = setup();
+    const session = enterPointer(scene);
+    const tools: string[] = [];
+    session.onToolChange((tool) => tools.push(tool));
+    session.setTool('select');
+
+    leave(scene);
+
+    expect(getDashboardMode(scene.state)).not.toBe('composer');
+    expect(session.tool).toBe('pointer');
+    expect(tools).toEqual(['select', 'pointer']);
+    expect(session.signal.aborted).toBe(false);
+    expect(scene.getComposerSession()).toBe(session);
+  });
+
+  it('keeps Pointer when the dashboard cannot enter Composer now', () => {
+    const scene = setup();
+    const session = enterPointer(scene);
+    jest.spyOn(scene.state.layoutOrchestrator, 'isDragging').mockReturnValue(true);
+
+    session.setTool('select');
+
+    expect(session.tool).toBe('pointer');
+    expect(getDashboardMode(scene.state)).toBe('edit');
+  });
+
+  it('picks nothing with Pointer, and cancels a pending pick when switched to it', async () => {
+    const session = enterPointer(setup());
+    await expect(session.pickElement(live())).resolves.toBeNull();
+
+    session.setTool('select');
+    const pending = session.pickElement(live());
+    expect(session.getOverlayState().picking).toBe(true);
+
+    session.setTool('pointer');
+    await expect(pending).resolves.toBeNull();
+    expect(session.getOverlayState().picking).toBe(false);
+  });
+
+  it('opens Editing for an Assistant edit over Viewing and keeps Pointer', async () => {
+    const scene = setup();
+    const session = enterPointer(scene, 'view');
+    const changes: boolean[] = [];
+    session.onCanWriteChange((canWrite) => changes.push(canWrite));
+    expect(session.canWrite).toBe(false);
+
+    const { spec, revision } = await retitled(session, 'With Pointer');
+    const outcome = await session.applySpec(spec, { signal: live(), baseRevision: revision });
+
+    expect(outcome.status).toBe('applied');
+    expect(scene.state.title).toBe('With Pointer');
+    expect(getDashboardMode(scene.state)).toBe('edit');
+    expect(session.canWrite).toBe(true);
+    expect(changes).toEqual([true]);
+    expect(session.tool).toBe('pointer');
+  });
+
+  it('refuses a write prepared before another edit made outside Composer', async () => {
+    const scene = setup();
+    const session = enterPointer(scene);
+    const { spec, revision } = await retitled(session, 'Mine');
+
+    const other = JSON.parse(getDashboardResourceText(scene)).spec;
+    other.title = 'Theirs';
+    await new DashboardMutationClient(scene).execute(
+      { type: 'APPLY_SPEC', payload: { spec: other } },
+      'grafana-assistant-app'
+    );
+
+    const outcome = await session.applySpec(spec, { signal: live(), baseRevision: revision });
+    expect(outcome.status).toBe('stale');
+    expect(scene.state.title).toBe('Theirs');
+  });
+
+  it('ends with exit, leaving Composer and the dashboard in the mode it is over', () => {
+    const scene = setup();
+    const session = enterPointer(scene);
+    session.setTool('select');
+
+    session.exit();
+
+    expect(session.signal.aborted).toBe(true);
+    expect(session.signal.reason).toBe('plugin_exit');
+    expect(getDashboardMode(scene.state)).toBe('edit');
+    expect(scene.getComposerSession()).toBeUndefined();
+    expect(canEnterComposer(scene)).toEqual({ ok: true });
+  });
+
+  it.each(['view', 'edit'] as const)(
+    'leaves an Assistant write through the Mutation API over %s as it is without Composer, staying open',
+    async (from) => {
+      const write = async (scene: DashboardScene) => {
+        const spec = JSON.parse(getDashboardResourceText(scene)).spec;
+        spec.title = 'Assistant mutation';
+        return new DashboardMutationClient(scene).execute(
+          { type: 'APPLY_SPEC', payload: { spec } },
+          'grafana-assistant-app'
+        );
+      };
+      const plain = setup();
+      if (from === 'edit') {
+        plain.setDashboardMode('edit');
+      }
+      expect((await write(plain)).success).toBe(true);
+      const withoutComposer = getDashboardMode(plain.state);
+      deactivate();
+
+      const scene = setup();
+      const session = enterPointer(scene, from);
+      expect((await write(scene)).success).toBe(true);
+
+      expect(scene.state.title).toBe('Assistant mutation');
+      expect(getDashboardMode(scene.state)).toBe(withoutComposer);
+      expect(scene.getComposerSession()).toBe(session);
+      expect(session.tool).toBe('pointer');
+      expect(session.signal.aborted).toBe(false);
+    }
+  );
+
+  it('ends when the scene deactivates, named as navigation', () => {
+    const scene = setup();
+    const session = enterPointer(scene);
+
+    deactivate();
+    deactivate = () => {};
+
+    expect(session.signal.reason).toBe('navigation');
+    expect(scene.getComposerSession()).toBeUndefined();
+  });
+
+  it('marks an edit period as Composer use only once a tool other than Pointer is chosen', () => {
+    const ended = jest.spyOn(DashboardInteractions, 'editPeriodEnded');
+    try {
+      const scene = setup();
+      const session = enterPointer(scene);
+      scene.exitEditMode({ skipConfirm: true });
+      expect(ended).toHaveBeenLastCalledWith(expect.objectContaining({ composer_used: false }));
+
+      scene.setDashboardMode('edit');
+      session.setTool('select');
+      session.setTool('pointer');
+      scene.exitEditMode({ skipConfirm: true });
+      expect(ended).toHaveBeenLastCalledWith(expect.objectContaining({ composer_used: true }));
+    } finally {
+      ended.mockRestore();
+    }
+  });
+});

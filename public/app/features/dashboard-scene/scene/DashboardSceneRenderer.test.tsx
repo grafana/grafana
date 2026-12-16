@@ -9,8 +9,11 @@ import { setTestFlags } from '@grafana/test-utils/unstable';
 import { contextSrv, RedirectToUrlKey } from 'app/core/services/context_srv';
 import { getLoginSectionTitle } from 'app/core/services/loginSectionTitle';
 
+import { ComposerSession } from '../composer/ComposerSession';
+
 import { DashboardScene } from './DashboardScene';
 import { DashboardSceneRenderer } from './DashboardSceneRenderer';
+import { getDashboardMode } from './dashboardModes';
 import { AutoGridItem } from './layout-auto-grid/AutoGridItem';
 import { AutoGridLayout } from './layout-auto-grid/AutoGridLayout';
 import { AutoGridLayoutManager } from './layout-auto-grid/AutoGridLayoutManager';
@@ -147,5 +150,45 @@ describe('DashboardSceneRenderer login title', () => {
     );
 
     expect(getLoginSectionTitle()).toBe('Mimir / Writes');
+  });
+});
+
+describe('DashboardSceneRenderer Composer', () => {
+  beforeEach(() => {
+    setTestFlags({
+      dashboardNewLayouts: true,
+      'grafana.dashboardPreviewMode': true,
+      'grafana.dashboardComposer': true,
+    });
+  });
+
+  afterEach(() => act(() => setTestFlags({})));
+
+  it('shows the Composer overlay over Viewing for as long as a Pointer session is open', async () => {
+    const dashboard = new DashboardScene({
+      uid: 'abc',
+      title: 'System metrics',
+      editable: true,
+      meta: { canEdit: true, canSave: true },
+      body: new AutoGridLayoutManager({ layout: new AutoGridLayout({ children: [] }) }),
+    });
+    render(<dashboard.Component model={dashboard} />, {
+      historyOptions: { initialEntries: ['/d/abc/system-metrics'] },
+      preloadedState: { navIndex: { 'dashboards/browse': { id: 'dashboards/browse', text: 'Dashboards' } } },
+    });
+    expect(screen.queryByTestId('dashboard-composer-overlay')).not.toBeInTheDocument();
+
+    let session: ComposerSession | undefined;
+    act(() => {
+      session = ComposerSession.enter(dashboard, { pointer: true });
+    });
+
+    expect(await screen.findByTestId('dashboard-composer-overlay')).toBeInTheDocument();
+    expect(getDashboardMode(dashboard.state)).toBe('view');
+
+    act(() => {
+      session?.exit();
+    });
+    expect(screen.queryByTestId('dashboard-composer-overlay')).not.toBeInTheDocument();
   });
 });

@@ -4,6 +4,7 @@ import {
   type ComposerApplyOptions,
   type ComposerExitResult,
   type ComposerTarget,
+  type ComposerTool,
   type ElementPick,
   type ElementPoint,
   type ElementRef,
@@ -45,6 +46,12 @@ export interface ComposerDocument<Spec, Session = unknown> {
   isEnabled(): boolean;
   /** Takes the scene out of its Composer state. The scene then closes the session. */
   detach(): void;
+  /**
+   * Called before a Pointer session's tool changes (see `ComposerEnterOptions.pointer`): any tool but Pointer
+   * puts the scene in its Composer state, Pointer takes it out. False when the scene cannot enter it now; the tool
+   * then stays as it was. Absent: the document offers no Pointer, and a session on it starts with Select.
+   */
+  changeTool?(tool: ComposerTool): boolean;
   /** Whether a write may land now. Absent: always, while the session is open. */
   canWrite?(): boolean;
   /** Fires when `canWrite` changes. Returns the unsubscribe. */

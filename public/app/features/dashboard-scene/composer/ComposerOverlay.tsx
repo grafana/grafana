@@ -1033,10 +1033,11 @@ export function ComposerOverlay({
   ]);
 
   // The cursor says what a press does: a crosshair while Select is on, the arrow otherwise, since nothing in
-  // the document body responds to a click. Set on the container, so the dashboard controls keep theirs.
+  // the document body responds to a click. Set on the container, so the dashboard controls keep theirs. With
+  // Pointer the dashboard works as it does without Composer, so it keeps its own cursors too.
   useEffect(() => {
     const container = rootRef.current?.parentElement;
-    if (!container) {
+    if (!container || (tool === 'pointer' && !paused && !capturing)) {
       return;
     }
     const active = picking && !paused && !capturing;
@@ -1408,6 +1409,8 @@ function containsPoint(box: Box, x: number, y: number): boolean {
 /** Which hint shows over the document body: Select's depends on what a drag picks. */
 function hintAt(tool: ComposerTool, drag: 'region' | 'elements', overElement: boolean): HintCopy | null {
   switch (tool) {
+    case 'pointer':
+      return null;
     case 'select':
       return overElement ? 'element' : drag === 'elements' ? 'elements' : 'region';
     case 'screenshot':
@@ -1420,10 +1423,12 @@ function hintAt(tool: ComposerTool, drag: 'region' | 'elements', overElement: bo
 
 /**
  * Which hint shows over a variable's or a layer's control. Text, which picks nothing there, shows none before
- * this.
+ * this. Pointer picks nothing anywhere, so it leaves the hint to `hintAt`.
  */
-function controlHint(tool: ComposerTool, drag: 'region' | 'elements', layer: boolean): HintCopy {
+function controlHint(tool: ComposerTool, drag: 'region' | 'elements', layer: boolean): HintCopy | undefined {
   switch (tool) {
+    case 'pointer':
+      return undefined;
     case 'remove':
       return 'remove';
     case 'screenshot':

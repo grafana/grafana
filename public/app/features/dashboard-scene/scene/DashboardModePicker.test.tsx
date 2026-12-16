@@ -205,6 +205,44 @@ it('offers Composer while Assistant listens for dashboards, and drops it once no
   expect(composerItem()).not.toBeInTheDocument();
 });
 
+describe('where Assistant enters Composer by itself', () => {
+  beforeEach(() => {
+    stopAssistant();
+    stopAssistant = addComposerEnterRequestListener(assistant, { autoEnters: true });
+  });
+
+  it('offers no Composer button, in Composer or out of it, and keeps the mode dropdown', () => {
+    const { scene } = renderPicker();
+    expect(composerItem()).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Dashboard mode: Viewing' })).toBeInTheDocument();
+
+    act(() => {
+      ComposerSession.enter(scene, { pointer: true }).setTool('select');
+    });
+
+    expect(getDashboardMode(scene.state)).toBe('composer');
+    expect(composerItem()).not.toBeInTheDocument();
+  });
+
+  it('switches Viewing to Editing with Pointer as it does without Composer, keeping the session', async () => {
+    const { user, scene } = await openPicker((dashboard) => {
+      ComposerSession.enter(dashboard, { pointer: true });
+    });
+
+    await user.click(screen.getByRole('menuitemradio', { name: /Editing/ }));
+
+    expect(getDashboardMode(scene.state)).toBe('edit');
+    expect(scene.getComposerSession()?.signal.aborted).toBe(false);
+  });
+});
+
+it('offers no Composer button while a Pointer session is open', () => {
+  renderPicker((scene) => {
+    ComposerSession.enter(scene, { pointer: true });
+  });
+  expect(composerItem()).not.toBeInTheDocument();
+});
+
 describe('the mode menu', () => {
   it('exposes e2e selectors for the picker button and the mode options', async () => {
     await openPicker();

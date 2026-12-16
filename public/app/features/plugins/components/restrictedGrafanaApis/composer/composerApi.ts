@@ -41,12 +41,13 @@ function resolveTarget(target?: ComposerTarget): { scene: DashboardScene } | { r
 
 export const composerApi: ComposerAPI = {
   version: 1,
+  pointerSessions: true,
   onEnterRequested: addComposerEnterRequestListener,
   canEnter: (target) => {
     const resolved = resolveTarget(target);
     return 'refusal' in resolved ? resolved.refusal : canEnterComposer(resolved.scene);
   },
-  enter: async (target, { presentation = 'floating' } = {}) => {
+  enter: async (target, { presentation = 'floating', pointer = false } = {}) => {
     const resolved = resolveTarget(target);
     const uid = target?.uid ?? getMountedDashboardScene()?.state.uid ?? '';
     if ('refusal' in resolved) {
@@ -59,7 +60,7 @@ export const composerApi: ComposerAPI = {
       const { ComposerSession } = await import(
         /* webpackChunkName: "dashboard-composer-session" */ 'app/features/dashboard-scene/composer/ComposerSession'
       );
-      session = ComposerSession.enter(resolved.scene);
+      session = ComposerSession.enter(resolved.scene, { pointer: pointer === true });
     } catch (error) {
       settleComposerEnterRequest(uid);
       throw error;

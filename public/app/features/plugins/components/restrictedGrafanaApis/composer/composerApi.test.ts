@@ -11,6 +11,7 @@ import {
   requestComposerEnter,
 } from 'app/features/dashboard-scene/composer/composerEntryRequests';
 import { DashboardMutationClient } from 'app/features/dashboard-scene/mutation-api/DashboardMutationClient';
+import { getDashboardMode } from 'app/features/dashboard-scene/scene/dashboardModes';
 import { transformSaveModelToScene } from 'app/features/dashboard-scene/serialization/transformSaveModelToScene';
 
 import { setDashboardMutationClientForTests } from '../dashboardMutation/dashboardMutationApi';
@@ -109,6 +110,22 @@ it('refuses notebook targets, never resolving them to the mounted dashboard', as
   const notebook = { resource: 'notebook', uid: 'composer-api-test' } as const;
   expect(composerApi.canEnter(notebook)).toEqual({ ok: false, reason: 'unsupported' });
   await expect(composerApi.enter(notebook)).rejects.toThrow('unsupported');
+});
+
+it('enters a Pointer session when asked, which closing the sidebar still ends', async () => {
+  const scene = mountDashboard();
+  expect(composerApi.pointerSessions).toBe(true);
+
+  const session = await composerApi.enter(DASHBOARD, { pointer: true });
+
+  expect(session.tool).toBe('pointer');
+  expect(getDashboardMode(scene.state)).toBe('view');
+  expect(scene.getComposerSession()).toBe(session);
+
+  notifyExtensionSidebarClosed();
+
+  expect(session.signal.reason).toBe('sidebar_closed');
+  expect(scene.getComposerSession()).toBeUndefined();
 });
 
 describe('presentation', () => {

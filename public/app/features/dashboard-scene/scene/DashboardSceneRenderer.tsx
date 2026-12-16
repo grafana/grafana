@@ -45,11 +45,11 @@ export function DashboardSceneRenderer({ model }: SceneComponentProps<DashboardS
     isEditing,
     layoutOrchestrator,
     planning,
-    mode,
     uid,
     title,
   } = model.useState();
-  const composerSession = mode === 'composer' ? model.getComposerSession() : undefined;
+  // A Pointer session is open in any mode, with its pins and tools bar over the dashboard.
+  const composerSession = model.getComposerSession();
 
   const scopesServices = useScopesServices();
   const { setRedirectEnabled } = useScopeActions();
@@ -205,7 +205,9 @@ export function DashboardSceneRenderer({ model }: SceneComponentProps<DashboardS
           />
         )}
         <DashboardOverlay dashboard={model} />
-        {dashboardComposerEnabled() && <ComposerOverAssistantEdit uid={uid} isEditing={Boolean(isEditing)} />}
+        {dashboardComposerEnabled() && (
+          <ComposerOverAssistantEdit uid={uid} isEditing={Boolean(isEditing)} sessionOpen={Boolean(composerSession)} />
+        )}
       </Page>
     </>
   );

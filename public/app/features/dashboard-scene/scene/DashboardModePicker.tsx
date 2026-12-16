@@ -8,7 +8,11 @@ import { Dropdown, Icon, Menu, ToolbarButton, Tooltip, useStyles2, type IconName
 
 import { ComposerGradientIcon } from '../composer/ComposerGradientIcon';
 import { canEnterComposer } from '../composer/composerAccess';
-import { getPendingComposerEnterTarget, subscribeToComposerEnterRequests } from '../composer/composerEntryRequests';
+import {
+  getAutoEnteredComposerResources,
+  getPendingComposerEnterTarget,
+  subscribeToComposerEnterRequests,
+} from '../composer/composerEntryRequests';
 import { useAssistantComposerEntry } from '../composer/useAssistantComposerEntry';
 import { isNewDashboard } from '../saving/shared';
 import { useIsMobileEditDeprecated } from '../utils/mobileEditDeprecation';
@@ -154,11 +158,16 @@ export function DashboardModePicker({ dashboard }: { dashboard: DashboardScene }
 /**
  * Composer in the picker: offered while its flag is on, Assistant's sidebar can be shown and Assistant listens
  * for dashboard entry requests. Choosing it
- * opens that sidebar if needed and asks Assistant to enter Composer; core never enters it itself.
+ * opens that sidebar if needed and asks Assistant to enter Composer; core never enters it itself. Not offered
+ * where Assistant enters Composer by itself whenever it shows: its tools bar then takes Composer on and off.
  */
 function useComposerOption(dashboard: DashboardScene) {
   const entry = useAssistantComposerEntry('dashboard');
   const pending = useSyncExternalStore(subscribeToComposerEnterRequests, getPendingComposerEnterTarget);
+  const autoEntered = useSyncExternalStore(subscribeToComposerEnterRequests, getAutoEnteredComposerResources);
+  if (autoEntered.includes('dashboard') || dashboard.getComposerSession()?.followsPointer) {
+    return undefined;
+  }
   if (getDashboardMode(dashboard.state) === 'composer') {
     return { disabledReason: undefined, opening: false, request: () => {} };
   }
