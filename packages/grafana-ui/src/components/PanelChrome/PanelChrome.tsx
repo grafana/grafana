@@ -1,5 +1,5 @@
 import { css, cx } from '@emotion/css';
-import { type CSSProperties, type ReactElement, type ReactNode, useEffect, useId, useState } from 'react';
+import { type CSSProperties, type ReactElement, type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import * as React from 'react';
 import { createPortal } from 'react-dom';
 import { useMeasure, useToggle } from 'react-use';
@@ -246,11 +246,7 @@ export function PanelChrome({
     <PanelDescription description={description} className={dragClassCancel} />
   );
 
-  const subtitleContent = subtitle && (
-    <div className={styles.subtitle}>
-      <PanelDescription description={subtitle} inSubHeader />
-    </div>
-  );
+  const subtitleContent = subtitle && <PanelSubtitle description={subtitle} className={styles.subtitle} />;
 
   // hover menu is only shown on hover when not on touch devices
   const showOnHoverClass = showMenuAlways ? 'always-show' : 'show-on-hover';
@@ -587,6 +583,48 @@ const itemsRenderer = (items: ReactNode[] | ReactNode, renderer: (items: ReactNo
   return toRender.length > 0 ? renderer(toRender) : null;
 };
 
+function PanelSubtitle({
+  description,
+  className,
+}: {
+  description: NonNullable<PanelChromeProps['subtitle']>;
+  className: string;
+}) {
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
+  const [overflows, setOverflows] = useState(false);
+
+  useEffect(() => {
+    const scroll = scrollRef.current;
+    const content = contentRef.current;
+    if (!scroll || !content) {
+      return;
+    }
+
+    const measure = () => setOverflows(scroll.scrollHeight > scroll.clientHeight);
+    measure();
+    // The Markdown can grow after rendering without changing the capped scroll area's height.
+    const observer = new ResizeObserver(measure);
+    observer.observe(scroll);
+    observer.observe(content);
+    return () => observer.disconnect();
+  }, []);
+
+  return (
+    <div
+      ref={scrollRef}
+      className={className}
+      role={overflows ? 'group' : undefined}
+      aria-label={overflows ? t('grafana-ui.panel-chrome.description', 'Panel description') : undefined}
+      tabIndex={overflows ? 0 : undefined}
+    >
+      <div ref={contentRef}>
+        <PanelDescription description={description} inSubHeader />
+      </div>
+    </div>
+  );
+}
+
 const getHeaderHeight = (theme: GrafanaTheme2, hasHeader: boolean, subHeaderHeight: number) => {
   if (hasHeader) {
     // To reduce spacing between subHeader and content, we remove some height from the header when subHeader is present.
@@ -638,6 +676,7 @@ const getContentStyle = (
 
 const getStyles = (theme: GrafanaTheme2) => {
   const { background, borderColor } = theme.components.panel;
+  const headerMaxHeight = theme.spacing.gridSize * theme.components.panel.headerHeight;
 
   return {
     container: css({
@@ -745,13 +784,13 @@ const getStyles = (theme: GrafanaTheme2) => {
       alignItems: 'center',
       padding: theme.spacing(1, 1, 0, 1),
       gap: theme.spacing(1),
-      maxHeight: theme.spacing.gridSize * theme.components.panel.headerHeight,
+      maxHeight: headerMaxHeight,
     }),
     subHeader: css({
       label: 'panel-sub-header',
       display: 'flex',
       alignItems: 'center',
-      maxHeight: theme.spacing.gridSize * theme.components.panel.headerHeight,
+      maxHeight: headerMaxHeight,
       padding: theme.spacing(0, 1, 1, 1.5),
       overflow: 'hidden',
       gap: theme.spacing(1),
@@ -760,13 +799,15 @@ const getStyles = (theme: GrafanaTheme2) => {
       },
     }),
     subHeaderWithSubtitle: css({
-      maxHeight: '50%',
+      // Keep room for the visualization on short panels without going below the plain subheader cap.
+      maxHeight: `max(${headerMaxHeight}px, min(50%, 100% - 140px))`,
     }),
     subtitle: css({
       alignSelf: 'stretch',
       minWidth: 0,
       overflowY: 'auto',
       overflowWrap: 'anywhere',
+      '&:focus-visible': getFocusStyles(theme, true),
     }),
     pointer: css({
       cursor: 'pointer',

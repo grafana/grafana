@@ -55,23 +55,69 @@ test.describe(
       await expect(page.getByRole('tooltip')).toHaveText(newDescription);
     });
 
-    test('can edit switch to subtitle description', async ({ gotoDashboardPage, selectors, page, components }) => {
-      const dashboardPage = await gotoDashboardPage({ uid: PAGE_UNDER_TEST });
-
-      const { controls, panel, sidebar } = getTestObjects(page, dashboardPage, selectors, components);
-
+    test('can switch to a short subtitle without adding a tab stop', async ({
+      gotoDashboardPage,
+      page,
+      controls,
+      panels,
+      sidebar,
+    }) => {
+      await gotoDashboardPage({ uid: PAGE_UNDER_TEST });
       await controls.enterEditMode();
-
-      await panel.selectByTitle(/^No Data Points Warning$/);
+      const title = 'No Data Points Warning';
+      await panels.selectByTitle(title);
+      const panel = panels.getPanel(title);
 
       await sidebar.panelOptions.getDescriptionTextarea().fill('test description');
       await sidebar.panelOptions.getSubtitleSwitch().click();
 
-      await expect(page.getByTestId(selectors.components.Panels.Panel.subtitle)).toContainText('test description');
+      await expect(panel.getByText('test description', { exact: true })).toBeInViewport();
+      await panel.focus();
+      await page.keyboard.press('Tab');
+      await expect(panel.getByRole('button', { name: 'Menu for panel No Data Points Warning' })).toBeFocused();
+      await page.keyboard.press('Tab');
+      const plot = panels.getBody(title);
+      await expect.poll(() => plot.evaluate((element) => element.contains(document.activeElement))).toBe(true);
     });
 
-    test('can read both ends of a long inline description', async ({
+    test('can tab to a long plain-text subtitle and scroll to the last line', async ({
       gotoDashboardPage,
+      page,
+      controls,
+      panels,
+      sidebar,
+    }) => {
+      await gotoDashboardPage({ uid: PAGE_UNDER_TEST });
+      await controls.enterEditMode();
+      const title = 'No Data Points Warning';
+      await panels.selectByTitle(title);
+      const panel = panels.getPanel(title);
+      const endLine = 'Last line of the description.';
+
+      await sidebar.panelOptions
+        .getDescriptionTextarea()
+        .fill(['Reading the chart.', ...Array(16).fill('Details about the chart.'), endLine].join('\n\n'));
+      await sidebar.panelOptions.getSubtitleSwitch().click();
+
+      const description = panel.getByRole('group', { name: 'Panel description' });
+      await expect(description.getByText('Reading the chart.', { exact: true })).toBeInViewport({ ratio: 0.99 });
+      const end = description.getByText(endLine, { exact: true });
+      await expect(end).not.toBeInViewport();
+
+      await panel.focus();
+      await page.keyboard.press('Tab');
+      await expect(panel.getByRole('button', { name: 'Menu for panel No Data Points Warning' })).toBeFocused();
+      await page.keyboard.press('Tab');
+      await expect(description).toBeFocused();
+      await page.keyboard.press('ArrowDown');
+      await expect.poll(() => description.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+      await page.keyboard.press('End');
+      await expect(end).toBeInViewport({ ratio: 0.99 });
+    });
+
+    test('can read both ends of a long inline description without crowding the plot', async ({
+      gotoDashboardPage,
+      page,
       controls,
       sidebar,
       panels,
@@ -89,9 +135,15 @@ test.describe(
       await sidebar.panelOptions.getDescriptionTextarea().fill(description.join('\n\n'));
       await sidebar.panelOptions.getSubtitleSwitch().click();
 
-      await expect(panel.getByRole('link', { name: 'Reading the chart' })).toBeInViewport({ ratio: 1 });
+      const start = panel.getByRole('link', { name: 'Reading the chart' });
+      await expect(start).toBeInViewport({ ratio: 1 });
+      const plot = panels.getBody('No Data Points Warning');
+      await expect.poll(async () => (await plot.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(100);
+
       const end = panel.getByRole('link', { name: 'More details' });
-      await end.focus();
+      await start.focus();
+      await page.keyboard.press('Tab');
+      await expect(end).toBeFocused();
       await expect(end).toBeInViewport({ ratio: 1 });
     });
   }
