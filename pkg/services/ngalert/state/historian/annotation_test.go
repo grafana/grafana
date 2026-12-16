@@ -114,7 +114,7 @@ func TestAnnotationHistorian(t *testing.T) {
 		}
 		anns := createTestAnnotationSutWithStore(t, store)
 
-		frame, err := anns.Query(context.Background(), models.HistoryQuery{
+		frame, err := anns.Query(t.Context(), models.HistoryQuery{
 			RuleUID: "my-rule",
 			OrgID:   1,
 		})
