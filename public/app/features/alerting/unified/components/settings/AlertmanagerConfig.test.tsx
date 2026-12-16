@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { render } from 'test/test-utils';
 import { byRole } from 'testing-library-selector';
 
+import { useAlertmanagerDataSources } from '@grafana/alerting/internal';
 import { setupDataSources } from 'app/features/alerting/unified/testSetup/datasources';
 import { configureStore } from 'app/store/configureStore';
 import { AccessControlAction } from 'app/types/accessControl';
@@ -20,6 +21,18 @@ import {
   mockDataSources,
   setupVanillaAlertmanagerServer,
 } from './mocks/server';
+
+jest.mock('@grafana/alerting/internal', () =>
+  jest.requireActual('test/helpers/partialMock').partialMock(jest.requireActual('@grafana/alerting/internal'), {
+    useAlertmanagerDataSources: jest.fn(),
+  })
+);
+
+beforeEach(() => {
+  jest
+    .mocked(useAlertmanagerDataSources)
+    .mockImplementation(jest.requireActual('@grafana/alerting/internal').useAlertmanagerDataSources);
+});
 
 const modifier = /Mac/.test(navigator.platform) ? 'Meta' : 'Control';
 const selectAll = `{${modifier}>}a{/${modifier}}`;
@@ -122,6 +135,17 @@ describe('vanilla Alertmanager', () => {
 
     await waitForLoadedConfig();
     expect(ui.cancelButton.get()).toBeInTheDocument();
+    expect(ui.saveButton.query()).not.toBeInTheDocument();
+    expect(ui.resetButton.query()).not.toBeInTheDocument();
+  });
+
+  it('locks the editor and hides Save and Reset when the Alertmanager list fails', async () => {
+    jest
+      .mocked(useAlertmanagerDataSources)
+      .mockReturnValue({ items: [], isLoading: false, error: new Error('list request failed') });
+    renderConfiguration(PROVISIONED_MIMIR_ALERTMANAGER_UID, {});
+
+    await waitForLoadedConfig();
     expect(ui.editor.get()).toHaveAttribute('aria-readonly', 'true');
     expect(ui.saveButton.query()).not.toBeInTheDocument();
     expect(ui.resetButton.query()).not.toBeInTheDocument();

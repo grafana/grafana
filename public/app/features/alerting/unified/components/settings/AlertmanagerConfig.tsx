@@ -181,7 +181,9 @@ export default function AlertmanagerConfig({ alertmanagerName, onDismiss, onSave
                 aria-label={t('alerting.alertmanager-config.editor-label', 'Alertmanager configuration')}
                 onSave={(value) => setValue('configJSON', value)}
                 onBlur={(value) => setValue('configJSON', value)}
-                readOnly={readOnly || isOperating}
+                // Only an unknown type locks the editor. Locking the Grafana and plain Prometheus editors, which have no
+                // Save button, is a separate behavior change.
+                readOnly={isAlertmanagerTypeUnknown || isOperating}
               />
             )}
           </AutoSizer>
