@@ -250,8 +250,8 @@ func TestUnifiedAuthLabelsSearch(t *testing.T) {
 	})
 
 	t.Run("500 users on one page need one search", func(t *testing.T) {
-		var rows []linkRow
-		var hs []iamv0.GetSearchUsersUserHit
+		rows := make([]linkRow, 0, 500)
+		hs := make([]iamv0.GetSearchUsersUserHit, 0, 500)
 		for i := range 500 {
 			uid := "u" + string(rune('a'+i%26)) + string(rune('a'+i/26))
 			rows = append(rows, linkRow{name: uid + "-ldap", uid: uid, module: "ldap", linkCreated: ptr(1)})
@@ -265,7 +265,7 @@ func TestUnifiedAuthLabelsSearch(t *testing.T) {
 	})
 
 	t.Run("more users than a batch are split", func(t *testing.T) {
-		var hs []iamv0.GetSearchUsersUserHit
+		hs := make([]iamv0.GetSearchUsersUserHit, 0, 501)
 		for i := range 501 {
 			hs = append(hs, iamv0.GetSearchUsersUserHit{Name: "u" + string(rune('a'+i%26)) + string(rune('a'+(i/26)%26)) + string(rune('a'+i/676))})
 		}
