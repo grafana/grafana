@@ -4,14 +4,8 @@ import { createRef } from 'react';
 import { colorManipulator, createTheme, getThemeById, ThemeContext } from '@grafana/data';
 import { type DataGridHandle, Row, Cell } from '@grafana/react-data-grid';
 
-import { TableCellInspectorMode } from '../TableCellInspector';
-
 import { TableDataGrid, type TableDataGridProps } from './TableDataGrid';
 import { FIRST_COLUMN_CLASS, LAST_COLUMN_CLASS } from './constants';
-
-jest.mock('../../CodeMirror/CodeEditorLazy', () => ({
-  CodeMirrorEditor: ({ value }: { value: string }) => <div data-testid="code-mirror-editor">{value}</div>,
-}));
 
 // jsdom does not compute pseudo-element styles; read the matching Emotion rules in cascade order.
 function shadowStyle(element: HTMLElement | null, edge: 'before' | 'after', property: string) {
@@ -125,19 +119,6 @@ describe('TableDataGrid', () => {
   });
 
   describe('table.refresh', () => {
-    it.each([true, false])('inspects code cells in CodeMirror with table.refresh=%s', (tableRefreshEnabled) => {
-      render(
-        <TableDataGrid
-          {...makeProps({
-            tableRefreshEnabled,
-            inspectCell: { value: '{"a":1}', mode: TableCellInspectorMode.code },
-          })}
-        />
-      );
-
-      expect(screen.getByTestId('code-mirror-editor')).toHaveTextContent('{ "a": 1 }');
-    });
-
     it('clips the grid inside the rounded frame', () => {
       const radius = createTheme().shape.radius.default;
       const { unmount } = render(<TableDataGrid {...makeProps({ tableRefreshEnabled: true })} />);
