@@ -906,6 +906,98 @@ describe('ExtensionSidebarProvider', () => {
     });
   });
 
+  describe('where the open sidebar shows', () => {
+    const FLOATING_FLAG = 'grafana.extensionSidebarFloating';
+    const PLACEMENTS_FLAG = 'grafana.extensionSidebarPlacements';
+    const seen: string[] = [];
+    const Where = () => {
+      const { presentation, dockSide } = useExtensionSidebarContext();
+      const where = presentation === 'floating' ? presentation : dockSide;
+      seen.push(where);
+      return <div data-testid="where">{where}</div>;
+    };
+    const renderOpen = async (pluginId: string) => {
+      await act(async () => {
+        setTestFlags({ [FLOATING_FLAG]: true, [PLACEMENTS_FLAG]: true });
+      });
+      useAsyncMock.mockReturnValue({ loading: false, value: new Map([[pluginId, { ...mockPluginMeta, pluginId }]]) });
+      (store.get as jest.Mock).mockReturnValue(getComponentIdFromComponentMeta(pluginId, mockComponent.title));
+      render(
+        <ExtensionSidebarContextProvider>
+          <Where />
+        </ExtensionSidebarContextProvider>
+      );
+    };
+
+    beforeEach(() => {
+      seen.length = 0;
+    });
+
+    afterEach(async () => {
+      resetExtensionSidebarPresentationForTests();
+      await act(async () => {
+        setTestFlags({});
+      });
+    });
+
+    it('docks again on the side it was docked on when the override that floated it ends', async () => {
+      await renderOpen('grafana-assistant-app');
+      act(() => {
+        setExtensionSidebarPresentation('docked');
+        setExtensionSidebarDockSide('left');
+      });
+      expect(screen.getByTestId('where')).toHaveTextContent('left');
+
+      act(() => setExtensionSidebarFloatingOverride(true));
+      expect(screen.getByTestId('where')).toHaveTextContent('floating');
+
+      act(() => setExtensionSidebarFloatingOverride(false));
+      expect(screen.getByTestId('where')).toHaveTextContent('left');
+    });
+
+    it('docks where the user picks while the override floats it, once the override ends', async () => {
+      await renderOpen('grafana-assistant-app');
+      act(() => setExtensionSidebarPresentation('docked'));
+      act(() => setExtensionSidebarFloatingOverride(true));
+
+      act(() => setExtensionSidebarDockSide('bottom'));
+      expect(screen.getByTestId('where')).toHaveTextContent('floating');
+
+      act(() => setExtensionSidebarFloatingOverride(false));
+      expect(screen.getByTestId('where')).toHaveTextContent('bottom');
+    });
+
+    it('docks where the picks resolve under the flags of the moment the override ends, not where it was', async () => {
+      await renderOpen('grafana-assistant-app');
+      act(() => setExtensionSidebarPresentation('docked'));
+      act(() => setExtensionSidebarDockSide('left'));
+      act(() => setExtensionSidebarFloatingOverride(true));
+      expect(screen.getByTestId('where')).toHaveTextContent('floating');
+
+      await act(async () => {
+        setTestFlags({ [FLOATING_FLAG]: true });
+      });
+      expect(screen.getByTestId('where')).toHaveTextContent('floating');
+
+      act(() => setExtensionSidebarFloatingOverride(false));
+      expect(screen.getByTestId('where')).toHaveTextContent('right');
+    });
+
+    it('shows the old place for at most the render a flag changes in, then the new one, and no other', async () => {
+      await renderOpen('grafana-assistant-app');
+      act(() => setExtensionSidebarPresentation('docked'));
+      act(() => setExtensionSidebarDockSide('left'));
+      seen.length = 0;
+
+      await act(async () => {
+        setTestFlags({ [FLOATING_FLAG]: true });
+      });
+
+      expect(screen.getByTestId('where')).toHaveTextContent('right');
+      expect(seen.join(' ')).toMatch(/^(left )?(right ?)+$/);
+    });
+  });
+
   it('should subscribe to location service observable', () => {
     render(
       <ExtensionSidebarContextProvider>
