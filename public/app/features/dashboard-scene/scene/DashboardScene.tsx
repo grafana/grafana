@@ -108,6 +108,7 @@ import { resolveLegacyDatasourceNames } from '../serialization/resolveLegacyData
 import {
   createSceneVariablesFromVariableKinds,
   transformSaveModelSchemaV2ToScene,
+  withUniqueElementIds,
 } from '../serialization/transformSaveModelSchemaV2ToScene';
 import { buildGridItemForPanel, transformSaveModelToScene } from '../serialization/transformSaveModelToScene';
 import { gridItemToPanel } from '../serialization/transformSceneToSaveModel';
@@ -2403,9 +2404,12 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
     meta?: DashboardMeta | DashboardWithAccessInfo<DashboardV2Spec>['metadata'],
     apiVersion?: string
   ): void {
-    this.serializer.initializeElementMapping(saveModel);
-    this.serializer.initializeDSReferencesMapping(saveModel);
-    const sortedModel = sortedDeepCloneWithoutNulls(saveModel);
+    // Callers that reload a dashboard pass the spec from the API. Give colliding element ids the same
+    // new values the scene was built with, or the element mapping saves two panels as one.
+    const model = saveModel && isDashboardV2Spec(saveModel) ? withUniqueElementIds(saveModel) : saveModel;
+    this.serializer.initializeElementMapping(model);
+    this.serializer.initializeDSReferencesMapping(model);
+    const sortedModel = sortedDeepCloneWithoutNulls(model);
     this.serializer.initialSaveModel = sortedModel;
     this.serializer.metadata = meta;
     this.serializer.apiVersion = apiVersion;
