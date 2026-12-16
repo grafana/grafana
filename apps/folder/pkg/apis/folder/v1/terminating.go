@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net/http"
 	"slices"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -77,39 +76,21 @@ var errCyclicFolderReference = errors.New("cyclic folder reference")
 // that suggests a delay.
 const terminatingRetryAfterSeconds = 1
 
-// retryableStatusCode reports a status a later read may not repeat: a server error, a rate limit, a
-// timeout, or a read the storage canceled (gRPC Canceled becomes 499) while the request is still on.
-func retryableStatusCode(code int32) bool {
-	return code >= http.StatusInternalServerError || code == http.StatusTooManyRequests ||
-		code == http.StatusRequestTimeout || code == statusClientClosedRequest
-}
-
-// statusClientClosedRequest is the non-standard 499 that a canceled gRPC call maps to.
-const statusClientClosedRequest = 499
-
 // ClassifyTerminatingWalkError is the outcome of a write whose FindTerminating walk stopped early with
-// err:
-//   - nil when nothing above can hold a delete in progress: a folder that is gone, a chain that loops,
-//     or a read rejected as invalid (a 4xx other than an auth refusal or those retryableStatusCode
-//     lists);
-//   - the request's own cancellation or deadline, unchanged;
-//   - a 500 for a read the service identity was refused, as the tree could not be checked;
+// err. Callers return the request's own cancellation before calling it, so every err here is about the
+// read, not the request:
+//   - nil, and the write goes ahead, only when the walk shows nothing above is being deleted: a folder
+//     that is gone, or a chain that loops;
+//   - a 500 for a read the service identity was refused, which a retry would not change;
 //   - otherwise a retryable 503, as the tree could not be checked and the write must not race a delete.
+//
+// Neither error passes the read's error on, which can name folders the caller cannot see.
 func ClassifyTerminatingWalkError(err error) error {
 	if err == nil || apierrors.IsNotFound(err) || errors.Is(err, errCyclicFolderReference) {
 		return nil
 	}
-	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
-		return err
-	}
 	if apierrors.IsUnauthorized(err) || apierrors.IsForbidden(err) {
-		// A refused read says nothing about whether the folder is being deleted, and a retry would not
-		// change it. The refusal itself is not passed on.
 		return apierrors.NewInternalError(errors.New("could not check whether the folder tree is being deleted"))
-	}
-	var status apierrors.APIStatus
-	if errors.As(err, &status) && !retryableStatusCode(status.Status().Code) {
-		return nil
 	}
 	unavailable := apierrors.NewServiceUnavailable("could not check whether the folder tree is being deleted")
 	unavailable.ErrStatus.Details = &metav1.StatusDetails{RetryAfterSeconds: terminatingRetryAfterSeconds}
@@ -120,9 +101,10 @@ func ClassifyTerminatingWalkError(err error) error {
 // can tell it from other conflicts.
 const CauseTypeFolderTerminating metav1.CauseType = "FolderTerminating"
 
-// NewTerminatingError is the error for writing name into, or out of, folder while it is being deleted.
-// inherited means a folder above folder is the one being deleted. That folder is not named: it is read
-// as the service identity, and the caller may not be allowed to see it.
+// NewTerminatingError is the 409 for creating name in folder, moving it into or out of folder, or
+// deleting it from folder, while folder or, if inherited, a folder above it is being deleted. folder is
+// named, as its UID is already on the object; a folder above is not, as it is read as the service
+// identity and the caller may not be allowed to see it.
 func NewTerminatingError(gr schema.GroupResource, name, folder string, inherited bool) error {
 	msg := fmt.Sprintf("folder %q is being deleted, so its folder tree cannot change", folder)
 	if inherited {

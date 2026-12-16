@@ -1064,8 +1064,16 @@ func TestFolderAPIBuilder_Validate_Delete(t *testing.T) {
 	}
 }
 
+func TestTerminatingLabelIsRecognizedByTheFolderModule(t *testing.T) {
+	// The folder module keeps its own copy of the label, as it pins an older apimachinery.
+	f := &folders.Folder{ObjectMeta: metav1.ObjectMeta{Name: "f", Labels: map[string]string{utils.LabelKeyFolderTerminating: utils.LabelValueFolderTerminating}}}
+	meta, err := utils.MetaAccessor(f)
+	require.NoError(t, err)
+	require.True(t, folders.IsTerminating(meta))
+}
+
 func TestFolderAPIBuilder_Mutate_TerminatingLabel(t *testing.T) {
-	// The label blocks every write under a folder, so only the server's cascade, whose writes skip
+	// The label blocks every change to a folder's tree, so only the server's cascade, whose writes skip
 	// admission, sets it. Clients can neither add it nor drop it by omission.
 	folderWith := func(labels map[string]string) *folders.Folder {
 		return &folders.Folder{Spec: folders.FolderSpec{Title: "title"}, ObjectMeta: metav1.ObjectMeta{Namespace: "stacks-123", Name: "f", Labels: labels}}
@@ -1101,6 +1109,16 @@ func TestFolderAPIBuilder_Mutate_TerminatingLabel(t *testing.T) {
 	t.Run("an update keeps the walk's token and cannot change it", func(t *testing.T) {
 		got := mutate(t, admission.Update, withToken(folderWith(nil), "forged"), withToken(folderWith(terminating()), "walk-1"))
 		require.Equal(t, "walk-1", got.Annotations[utils.AnnoKeyFolderTerminatingWalk])
+	})
+
+	t.Run("an update without annotations keeps the walk's token", func(t *testing.T) {
+		got := mutate(t, admission.Update, folderWith(nil), withToken(folderWith(terminating()), "walk-1"))
+		require.Equal(t, "walk-1", got.Annotations[utils.AnnoKeyFolderTerminatingWalk])
+	})
+
+	t.Run("a label stamped without a token does not take one from the client", func(t *testing.T) {
+		got := mutate(t, admission.Update, withToken(folderWith(nil), "forged"), folderWith(terminating()))
+		require.NotContains(t, got.Annotations, utils.AnnoKeyFolderTerminatingWalk)
 	})
 
 	t.Run("clearing the label clears the token", func(t *testing.T) {

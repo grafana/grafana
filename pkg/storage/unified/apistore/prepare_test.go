@@ -1712,6 +1712,10 @@ func TestEnsureParentFolderWritable(t *testing.T) {
 		s, _ := newStorage(t, labelled(folder("a", "")), folder("b", "a"), folder("c", "b"))
 		_, err := s.prepareObjectForStorage(ctx, dashboardIn(t, "c"))
 		requireTerminating(t, err, "c", true)
+		var status apierrors.APIStatus
+		require.ErrorAs(t, err, &status)
+		require.Equal(t, dashv1.DashboardResourceInfo.GroupResource().Group, status.Status().Details.Group, "the conflict is for the resource written")
+		require.Equal(t, "dash", status.Status().Details.Name)
 	})
 
 	t.Run("create into a folder whose parent has a deletion timestamp and the cascade finalizer is rejected", func(t *testing.T) {
@@ -1881,6 +1885,8 @@ func TestEnsureParentFolderWritable(t *testing.T) {
 		require.Len(t, spans, 3)
 		require.Equal(t, "unavailable", attrs(spans[2])["outcome"])
 		require.Equal(t, codes.Error, spans[2].Status().Code, "a check that could not finish is an error")
+		require.Len(t, spans[2].Events(), 1, "the read's error is recorded on the span")
+		require.Equal(t, "exception", spans[2].Events()[0].Name)
 
 		s, _ = newStorage(t, folder("a", ""), folder("b", "a"), folder("c", "b"))
 		requestCtx, cancel := context.WithCancel(ctx)
@@ -1898,19 +1904,26 @@ func TestEnsureParentFolderWritable(t *testing.T) {
 		spans = checkSpans()
 		require.Len(t, spans, 4)
 		require.Equal(t, "canceled", attrs(spans[3])["outcome"], "a request that ended is not a storage failure")
+
+		s, _ = newStorage(t, folder("a", ""), folder("b", "a"), folder("c", "b"))
+		denyRead := s.store.(*folderReadStore).read
+		s.store.(*folderReadStore).read = func(ctx context.Context, req *resourcepb.ReadRequest) (*resourcepb.ReadResponse, error) {
+			if req.Key.Name == "b" {
+				return nil, grpcstatus.Error(grpccodes.PermissionDenied, "denied")
+			}
+			return denyRead(ctx, req)
+		}
+		_, err = s.prepareObjectForStorage(ctx, dashboardIn(t, "c"))
+		require.True(t, apierrors.IsInternalError(err), "got %v", err)
+		spans = checkSpans()
+		require.Len(t, spans, 5)
+		require.Equal(t, "denied", attrs(spans[4])["outcome"])
 	})
 
 	t.Run("a dual-write copy of a create legacy storage accepted is not rejected", func(t *testing.T) {
 		s, _ := newStorage(t, labelled(folder("a", "")), folder("b", "a"), folder("c", "b"))
 		_, err := s.prepareObjectForStorage(grafanarest.WithMirroredCreate(ctx), dashboardIn(t, "c"))
 		require.NoError(t, err)
-	})
-
-	t.Run("a backend error reading a folder above returns a retryable error", func(t *testing.T) {
-		s, _ := newStorage(t, folder("a", ""), folder("b", "a"), folder("c", "b"))
-		unavailableOn(s.store.(*folderReadStore), "b")
-		_, err := s.prepareObjectForStorage(ctx, dashboardIn(t, "c"))
-		require.True(t, apierrors.IsServiceUnavailable(err), "got %v", err)
 	})
 
 	t.Run("a backend error reading the folder moved out of returns a retryable error", func(t *testing.T) {
@@ -1960,6 +1973,53 @@ func TestEnsureParentFolderWritable(t *testing.T) {
 		_, err = s.prepareObjectForStorage(ctx, d)
 		require.NotErrorIs(t, err, errResourceIsManagedInRepository)
 		requireTerminating(t, err, "c", true)
+	})
+
+	routedDashboardIn := func(t *testing.T, folderUID string) *dashv1.Dashboard {
+		d := dashboardIn(t, folderUID)
+		meta, err := utils.MetaAccessor(d)
+		require.NoError(t, err)
+		meta.SetManagerProperties(utils.ManagerProperties{Kind: utils.ManagerKindRepo, Identity: "my-repo"})
+		meta.SetSourceProperties(utils.SourceProperties{Path: "dash.json"})
+		return d
+	}
+
+	t.Run("a repo-managed create into a folder that does not exist yet is still routed", func(t *testing.T) {
+		// The repository creates the folder from the file's path.
+		s, _ := newStorage(t, folder("a", ""), nil, nil)
+		_, err := s.prepareObjectForStorage(ctx, routedDashboardIn(t, "new-folder"))
+		require.ErrorIs(t, err, errResourceIsManagedInRepository)
+	})
+
+	t.Run("a repo-managed create reads its folder as the service identity before it is routed", func(t *testing.T) {
+		// The repository write does not depend on the caller reading the folder.
+		s, reads := newStorage(t, folder("a", ""), folder("b", "a"), folder("c", "b"))
+		_, err := s.prepareObjectForStorage(ctx, routedDashboardIn(t, "c"))
+		require.ErrorIs(t, err, errResourceIsManagedInRepository)
+		require.Equal(t, []folderRead{{"c", true}, {"b", true}, {"a", true}}, *reads)
+	})
+
+	t.Run("a move between folders under the same missing folder is allowed", func(t *testing.T) {
+		// The first walk's failed read must not be reused as a folder by the second.
+		s, _ := newStorage(t, nil, folder("b", "a"), folder("c", "b"))
+		_, err := s.prepareObjectForUpdate(ctx, dashboardIn(t, "b"), dashboardIn(t, "c"))
+		require.NoError(t, err)
+	})
+
+	t.Run("a dashboard carrying the terminating label can still move", func(t *testing.T) {
+		// Only a folder being deleted is held in place; the label means nothing on a dashboard.
+		s, _ := newStorage(t, folder("a", ""), folder("b", "a"), folder("c", "b"))
+		previous := dashboardIn(t, "c")
+		previous.Labels = map[string]string{utils.LabelKeyFolderTerminating: utils.LabelValueFolderTerminating}
+		_, err := s.prepareObjectForUpdate(ctx, dashboardIn(t, "x"), previous)
+		require.NoError(t, err)
+	})
+
+	t.Run("a create into the general folder reads nothing", func(t *testing.T) {
+		s, reads := newStorage(t, folder("a", ""), nil, nil)
+		_, err := s.prepareObjectForStorage(ctx, dashboardIn(t, "general"))
+		require.NoError(t, err)
+		require.Empty(t, *reads)
 	})
 
 	t.Run("a cycle above ends the walk and allows the write", func(t *testing.T) {

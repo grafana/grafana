@@ -185,12 +185,17 @@ func (s *Storage) prepareObjectForStorage(ctx context.Context, newObject runtime
 	if v.grantPermissions != "" {
 		obj.SetAnnotation(utils.AnnoKeyGrantPermissions, "") // remove the annotation
 	}
-	// Before the manager check: for a repo-managed resource that check routes the create to the
-	// repository, which would commit the file before a write into a folder being deleted is refused.
-	if err := s.ensureParentFolderWritable(ctx, obj, nil); err != nil {
+	if err := identity.CheckManagerOnCreate(info, obj); err != nil {
+		// That error sends a repo-managed create to the repository, which would commit the file before a
+		// write into a folder being deleted is refused, so the tree is checked first.
+		if errors.Is(err, errResourceIsManagedInRepository) {
+			if treeErr := s.checkRoutedCreateNotTerminating(ctx, obj); treeErr != nil {
+				return v, treeErr
+			}
+		}
 		return v, err
 	}
-	if err := identity.CheckManagerOnCreate(info, obj); err != nil {
+	if err := s.ensureParentFolderWritable(ctx, obj, nil); err != nil {
 		return v, err
 	}
 
@@ -443,8 +448,9 @@ func (s *Storage) checkManagerOnUpdate(ctx context.Context, info authlib.AuthInf
 }
 
 // ensureParentFolderWritable checks, on create (previous is nil) and on a move, that obj may be written
-// into its folder: the folder's repository manager must match obj's, and neither the folder tree obj
-// goes into nor the one it leaves may be being deleted. The folder obj goes into is read as the caller.
+// into its folder: the folder's repository manager must match obj's, and neither the tree obj goes into
+// nor the one it leaves may have a folder being deleted; a folder being deleted cannot move at all. The
+// folder obj goes into is read as the caller.
 func (s *Storage) ensureParentFolderWritable(ctx context.Context, obj, previous utils.GrafanaMetaAccessor) error {
 	if !s.opts.EnableFolderSupport {
 		return nil
@@ -462,18 +468,39 @@ func (s *Storage) ensureParentFolderWritable(ctx context.Context, obj, previous 
 	return s.checkFolderTreesNotTerminating(ctx, obj, parent, previous)
 }
 
+// checkRoutedCreateNotTerminating checks the tree of a repo-managed create before it is sent to the
+// repository. The folder is read as the service identity, as the repository write does not depend on
+// the caller reading it, and a folder that does not exist yet is fine: the repository creates it.
+func (s *Storage) checkRoutedCreateNotTerminating(ctx context.Context, obj utils.GrafanaMetaAccessor) error {
+	if !s.opts.EnableFolderSupport || isRootFolderUID(obj.GetFolder()) {
+		return nil
+	}
+	parent, err := s.readFolderAsService(ctx, obj.GetNamespace(), obj.GetFolder())
+	switch {
+	case err == nil:
+		return s.checkFolderTreesNotTerminating(ctx, obj, parent, nil)
+	case apierrors.IsNotFound(err):
+		return nil
+	case ctx.Err() != nil:
+		return ctx.Err()
+	default:
+		return folders.ClassifyTerminatingWalkError(err)
+	}
+}
+
 // checkFolderTreesNotTerminating rejects writing obj into parent's folder tree, or moving it out of
 // previous's, while a folder in that tree is being cascade-deleted: the cascade may already have listed
 // obj for deletion, or would miss what lands there. A folder being deleted cannot move either.
 //
 // Folders other than parent are read as the service identity, so folders the caller cannot see still
-// count. How a walk that stops early ends is up to folders.ClassifyTerminatingWalkError. A dual-write
-// copy of a create or update legacy storage already accepted is not checked: legacy is the source of
-// truth then, and rejecting the copy would leave the two stores apart.
+// count. Once the request's own cancellation is ruled out, folders.ClassifyTerminatingWalkError decides
+// how a walk that stops early ends. A dual-write copy of a create or update legacy storage already
+// accepted is not checked: legacy is the source of truth then, and rejecting the copy would leave the
+// two stores apart.
 //
-// The check is not atomic with the write: one that passes just before a delete starts still lands. The
-// async cascade lists a folder again on each pass and deletes it too; the sync walk lists each folder
-// once, so a write that lands after that listing can be left behind in a deleted folder.
+// The check is not atomic with the write: one that passes just before a delete starts still lands, and
+// is left behind if it lands after the cascade last lists that folder. The sync walk lists each folder
+// once; the async cascade lists from the search index until a pass finds nothing.
 func (s *Storage) checkFolderTreesNotTerminating(ctx context.Context, obj, parent, previous utils.GrafanaMetaAccessor) error {
 	if grafanarest.IsMirroredUpdate(ctx) || grafanarest.IsMirroredCreate(ctx) {
 		return nil
@@ -540,38 +567,38 @@ func (s *Storage) checkFolderTreesNotTerminating(ctx context.Context, obj, paren
 	}
 
 	span.SetAttributes(attribute.Int("folder_reads", reads))
+	logger := logging.FromContext(ctx).With("resource", s.gr.String(), "name", obj.GetName(), "folder", obj.GetFolder())
 	for _, walkErr := range walkErrs {
-		if walkErr != nil && ctx.Err() != nil {
+		if walkErr == nil {
+			continue
+		}
+		if ctx.Err() != nil {
 			// The request ended, not the storage, whatever status the read turned that into: no warning
 			// for every disconnecting client.
 			span.SetAttributes(attribute.String("outcome", "canceled"))
-			logging.FromContext(ctx).Debug("Folder tree check ended with the request", "error", walkErr)
+			logger.Debug("Folder tree check ended with the request", "error", walkErr)
 			return ctx.Err()
 		}
-		if err := folders.ClassifyTerminatingWalkError(walkErr); err != nil {
-			outcome := "unavailable"
-			if apierrors.IsInternalError(err) {
-				// The service identity was refused a read, which a misconfiguration would do everywhere.
-				outcome = "denied"
-			}
-			span.SetAttributes(attribute.String("outcome", outcome))
-			span.SetStatus(codes.Error, "could not check the folder tree")
-			span.RecordError(walkErr)
-			logging.FromContext(ctx).Warn("Could not check whether the folder tree is being deleted", "error", walkErr)
-			return err
+		err := folders.ClassifyTerminatingWalkError(walkErr)
+		if err == nil {
+			// A folder that is gone is expected, for example when moving out of a deleted folder.
+			logger.Debug("Stopped checking the folder tree early", "error", walkErr)
+			continue
 		}
-		logFolderTreeCheckStopped(ctx, walkErr)
+		span.SetStatus(codes.Error, "could not check the folder tree")
+		span.RecordError(walkErr)
+		if apierrors.IsUnauthorized(walkErr) || apierrors.IsForbidden(walkErr) {
+			// A misconfigured service identity would fail every such write.
+			span.SetAttributes(attribute.String("outcome", "denied"))
+			logger.Warn("Could not read a folder as the service identity to check the folder tree", "error", walkErr)
+		} else {
+			span.SetAttributes(attribute.String("outcome", "unavailable"))
+			logger.Warn("Could not check whether the folder tree is being deleted", "error", walkErr)
+		}
+		return err
 	}
 	span.SetAttributes(attribute.String("outcome", "allowed"))
 	return nil
-}
-
-// logFolderTreeCheckStopped logs a walk that stopped early but allows the write. A folder that is gone
-// is expected, for example when moving out of a deleted folder.
-func logFolderTreeCheckStopped(ctx context.Context, walkErr error) {
-	if walkErr != nil {
-		logging.FromContext(ctx).Debug("Stopped checking the folder tree early", "error", walkErr)
-	}
 }
 
 func (s *Storage) ensureRepoManagedByParentFolder(ctx context.Context, obj utils.GrafanaMetaAccessor) error {

@@ -402,6 +402,7 @@ func TestCreateMarksOnlyUnifiedReplayAsMirrored(t *testing.T) {
 				require.Len(t, unified.createCalls, 1)
 				require.False(t, rest.IsMirroredCreate(legacy.createCalls[0].args[0].(context.Context)))
 				require.True(t, rest.IsMirroredCreate(unified.createCalls[0].args[0].(context.Context)))
+				require.False(t, rest.IsMirroredUpdate(unified.createCalls[0].args[0].(context.Context)), "the create marker is not the update one")
 			})
 		})
 	}

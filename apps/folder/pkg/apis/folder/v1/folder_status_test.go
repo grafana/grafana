@@ -224,27 +224,29 @@ func TestFindTerminatingFrom(t *testing.T) {
 
 func TestClassifyTerminatingWalkError(t *testing.T) {
 	gr := FolderResourceInfo.GroupResource()
+	allowed := func(t *testing.T, got error) { require.NoError(t, got) }
 	for name, tt := range map[string]struct {
 		err   error
 		check func(t *testing.T, got error)
 	}{
-		"a walk that finished":  {err: nil, check: func(t *testing.T, got error) { require.NoError(t, got) }},
-		"a folder that is gone": {err: fmt.Errorf("reading: %w", apierrors.NewNotFound(gr, "a")), check: func(t *testing.T, got error) { require.NoError(t, got) }},
-		"a chain that loops":    {err: fmt.Errorf("%w at %q", errCyclicFolderReference, "a"), check: func(t *testing.T, got error) { require.NoError(t, got) }},
-		"a request that ended":  {err: fmt.Errorf("reading: %w", context.Canceled), check: func(t *testing.T, got error) { require.ErrorIs(t, got, context.Canceled) }},
-		"a bad request":         {err: apierrors.NewBadRequest("bad name"), check: func(t *testing.T, got error) { require.NoError(t, got) }},
-		"a read the service identity was denied": {err: fmt.Errorf("reading: %w", apierrors.NewForbidden(gr, "a", errors.New("refusal-detail"))), check: func(t *testing.T, got error) {
-			requireDenied(t, got)
-		}},
-		"a read the service identity could not authenticate": {err: apierrors.NewUnauthorized("refusal-detail"), check: func(t *testing.T, got error) { requireDenied(t, got) }},
-		"storage that is down": {err: fmt.Errorf("reading: %w", apierrors.NewServiceUnavailable("down")), check: func(t *testing.T, got error) {
-			requireRetryable(t, got)
-		}},
-		"an error without a status": {err: errors.New("connection reset"), check: func(t *testing.T, got error) { requireRetryable(t, got) }},
-		"a read the storage canceled": {err: fmt.Errorf("reading: %w", statusWithCode(499)), check: func(t *testing.T, got error) {
-			requireRetryable(t, got)
-		}},
-		"a read that timed out": {err: statusWithCode(http.StatusRequestTimeout), check: func(t *testing.T, got error) { requireRetryable(t, got) }},
+		"a walk that finished":  {err: nil, check: allowed},
+		"a folder that is gone": {err: fmt.Errorf("reading: %w", apierrors.NewNotFound(gr, "a")), check: allowed},
+		"a chain that loops":    {err: fmt.Errorf("%w at %q", errCyclicFolderReference, "a"), check: allowed},
+
+		"a read the service identity was denied":             {err: fmt.Errorf("reading: %w", apierrors.NewForbidden(gr, "a", errors.New("storage-detail"))), check: requireDenied},
+		"a read the service identity could not authenticate": {err: apierrors.NewUnauthorized("storage-detail"), check: requireDenied},
+
+		// Anything else says nothing about whether a folder above is being deleted.
+		"storage that is down":        {err: fmt.Errorf("reading: %w", apierrors.NewServiceUnavailable("storage-detail")), check: requireRetryable},
+		"an internal storage error":   {err: apierrors.NewInternalError(errors.New("storage-detail")), check: requireRetryable},
+		"a rate-limited read":         {err: apierrors.NewTooManyRequests("storage-detail", 1), check: requireRetryable},
+		"an error without a status":   {err: errors.New("storage-detail"), check: requireRetryable},
+		"a read the storage canceled": {err: fmt.Errorf("reading: %w", statusWithCode(499)), check: requireRetryable},
+		"a read that timed out":       {err: statusWithCode(http.StatusRequestTimeout), check: requireRetryable},
+		"a read that conflicted":      {err: apierrors.NewConflict(gr, "a", errors.New("storage-detail")), check: requireRetryable},
+		"a failed precondition, as some drivers report a lock timeout": {err: apierrors.NewBadRequest("storage-detail"), check: requireRetryable},
+		"a cancellation in the storage, not the request":               {err: fmt.Errorf("reading: %w", errors.Join(context.Canceled, errors.New("storage-detail"))), check: requireRetryable},
+		"a deadline in the storage, not the request":                   {err: fmt.Errorf("reading: %w", context.DeadlineExceeded), check: requireRetryable},
 	} {
 		t.Run(name, func(t *testing.T) { tt.check(t, ClassifyTerminatingWalkError(tt.err)) })
 	}
@@ -263,12 +265,13 @@ func requireDenied(t *testing.T, err error) {
 	require.True(t, apierrors.IsInternalError(err), "got %v", err)
 	_, ok := apierrors.SuggestsClientDelay(err)
 	require.False(t, ok)
-	require.NotContains(t, err.Error(), "refusal-detail")
+	require.NotContains(t, err.Error(), "storage-detail")
 }
 
 func requireRetryable(t *testing.T, err error) {
 	t.Helper()
 	require.True(t, apierrors.IsServiceUnavailable(err), "got %v", err)
+	require.NotContains(t, err.Error(), "storage-detail", "the storage's error is not passed on")
 	seconds, ok := apierrors.SuggestsClientDelay(err)
 	require.True(t, ok, "clients only retry a 503 that suggests a delay")
 	require.Positive(t, seconds)

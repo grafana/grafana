@@ -2225,11 +2225,3 @@ func TestValidateOnDeleteUsesTheFinalizerDecision(t *testing.T) {
 	require.ErrorContains(t, validateOnDelete(withCascadeFinalizerOnDelete(t.Context(), false), folder(cascade), notEmpty, force, false, nil), "folder.not-empty")
 	require.NoError(t, validateOnDelete(t.Context(), folder(cascade), notEmpty, force, false, nil), "without a decision the stored folder decides")
 }
-
-func TestTerminatingLabelIsRecognizedByTheFolderModule(t *testing.T) {
-	// The folder module keeps its own copy of the label, as it pins an older apimachinery.
-	f := &folders.Folder{ObjectMeta: metav1.ObjectMeta{Name: "f", Labels: map[string]string{utils.LabelKeyFolderTerminating: utils.LabelValueFolderTerminating}}}
-	meta, err := utils.MetaAccessor(f)
-	require.NoError(t, err)
-	require.True(t, folders.IsTerminating(meta))
-}

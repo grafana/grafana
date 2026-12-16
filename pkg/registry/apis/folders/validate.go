@@ -80,11 +80,11 @@ func validateOwnerReferencesOnManagedFolder(obj *folders.Folder, old *folders.Fo
 }
 
 // serverOwnTerminatingLabel makes the terminating label server-owned on an API create or update (old
-// is nil on create). It blocks every write under the folder, so only the server's cascade, whose writes
-// skip admission, sets it: a client's value is dropped, which keeps exported folders applicable again.
-// An update that omits it keeps it, so a client rewriting a folder cannot end the protection while a
-// sync cascade still walks its tree. Setting it to "false" removes it, the way to recover a folder a
-// failed cascade left marked.
+// is nil on create). It blocks every change to the folder's tree, so only the server's cascade, whose
+// writes skip admission, sets it: a client's value is dropped, so a folder exported mid-delete can be
+// applied again. An update that omits it keeps it, so a client rewriting a folder cannot end the protection while a
+// sync cascade still walks its tree. Setting it to "false" removes it, even mid-walk: the way to
+// recover a label no walk is behind (an older release's, or one whose best-effort removal failed).
 //
 // The walk's token (utils.AnnoKeyFolderTerminatingWalk) goes with the label and is server-owned too.
 func serverOwnTerminatingLabel(f, old *folders.Folder) {

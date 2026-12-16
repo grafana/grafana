@@ -7,7 +7,7 @@ type mirroredUpdateKey struct{}
 type mirroredCreateKey struct{}
 
 // WithMirroredUpdate marks ctx as a dual writer copying an update that legacy storage already accepted
-// to unified storage.
+// to unified storage, or simulating one on a dry run that legacy only prepared.
 func WithMirroredUpdate(ctx context.Context) context.Context {
 	return context.WithValue(ctx, mirroredUpdateKey{}, true)
 }
