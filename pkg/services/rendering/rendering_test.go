@@ -81,7 +81,12 @@ func TestGetUrl(t *testing.T) {
 
 func TestGenerateImageRendererURL_CallbackOrg(t *testing.T) {
 	for _, renderType := range []RenderType{RenderPNG, RenderPDF, RenderCSV} {
-		for _, path := range []string{"d/dashboard", "d/dashboard?kiosk", "d/dashboard?orgId=1&orgId=2&kiosk"} {
+		for path, wantQuery := range map[string]string{
+			"d/dashboard":                          "orgId=3&render=1",
+			"d/dashboard?kiosk":                    "kiosk&orgId=3&render=1",
+			"d/dashboard?orgId=1&orgId=2&kiosk":    "kiosk&orgId=3&render=1",
+			"d/dashboard?from=now-6h&kiosk&to=now": "from=now-6h&kiosk&to=now&orgId=3&render=1",
+		} {
 			t.Run(string(renderType)+"/"+path, func(t *testing.T) {
 				rs := &RenderingService{
 					Cfg:                 &setting.Cfg{RendererServerUrl: "http://renderer.example/render"},
@@ -93,8 +98,7 @@ func TestGenerateImageRendererURL_CallbackOrg(t *testing.T) {
 				callbackURL, err := url.Parse(rendererURL.Query().Get("url"))
 				require.NoError(t, err)
 				require.Equal(t, "/d/dashboard", callbackURL.Path)
-				require.Equal(t, []string{"3"}, callbackURL.Query()["orgId"])
-				require.Equal(t, "1", callbackURL.Query().Get("render"))
+				require.Equal(t, wantQuery, callbackURL.RawQuery)
 			})
 		}
 	}
