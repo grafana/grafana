@@ -46,7 +46,6 @@ func generatedAppManifests() []*app.ManifestData {
 		dashboard.LocalManifest().ManifestData,
 		dashvalidator.LocalManifest().ManifestData,
 		dashvalidator1.LocalManifest().ManifestData,
-		example.LocalManifest().ManifestData,
 		folder.LocalManifest().ManifestData,
 		iam.LocalManifest().ManifestData,
 		live.LocalManifest().ManifestData,
