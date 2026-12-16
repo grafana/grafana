@@ -1,10 +1,10 @@
 import { css } from '@emotion/css';
 import { Suspense, useMemo } from 'react';
 
-import { cacheFieldDisplayNames, type DataFrame, type Field, FieldType, getDisplayProcessor } from '@grafana/data';
+import { cacheFieldDisplayNames, type DataFrame, type Field, FieldType } from '@grafana/data';
 import { cacheFieldUniqueIds } from '@grafana/data/unstable';
 
-import { useStyles2, useTheme2 } from '../../../themes/ThemeContext';
+import { useStyles2 } from '../../../themes/ThemeContext';
 import { hasGeoCell, LazyOpenLayersProvider } from '../geo';
 
 import { TableFilterProvider } from './TableFilterContext';
@@ -37,7 +37,6 @@ function Safari26Wrapper(props: { children: React.ReactNode }) {
 }
 
 export function TableNG(props: TableNGProps) {
-  const theme = useTheme2();
   const frameCache = useMemo(() => {
     const cache = new WeakMap<
       DataFrame,
@@ -54,20 +53,12 @@ export function TableNG(props: TableNGProps) {
         prepared: DataFrame;
       }
     >();
-    return {
-      theme,
-      timeZone: props.timeZone,
-      structureRev: props.structureRev,
-      lookup: cache.get.bind(cache),
-      store: cache.set.bind(cache),
-    };
-  }, [props.structureRev, theme, props.timeZone]);
+    return { structureRev: props.structureRev, lookup: cache.get.bind(cache), store: cache.set.bind(cache) };
+  }, [props.structureRev]);
   const data = useMemo(() => {
     if (
       !props.rowTransformationsEnabled &&
-      !props.data.fields.some(
-        (field) => !field.display || field.config.custom?.filterable || field.type === FieldType.nestedFrames
-      )
+      !props.data.fields.some((field) => field.config.custom?.filterable || field.type === FieldType.nestedFrames)
     ) {
       return props.data;
     }
@@ -98,14 +89,6 @@ export function TableNG(props: TableNGProps) {
         // Only top-level filters save unique ids, so nested frames skip them.
         cacheFieldUniqueIds([frame]);
       }
-      // Some app plugins construct fields without the display processors that table cells expect.
-      const fields = frame.fields.some((field) => !field.display)
-        ? frame.fields.map((field) =>
-            field.display
-              ? field
-              : { ...field, display: getDisplayProcessor({ field, theme, timeZone: props.timeZone }) }
-          )
-        : frame.fields;
       const names = frame.fields.map(getDisplayName);
       const identities = frame.fields.map((field) => JSON.stringify([field.name, field.labels]));
       const duplicates = (values: string[]) => {
@@ -127,7 +110,7 @@ export function TableNG(props: TableNGProps) {
         duplicateNames.has(names[index]) || (nested && duplicateIdentities.has(identities[index]));
       const prepareChild = (child: DataFrame) => prepare(child, true);
       if (!props.rowTransformationsEnabled) {
-        const preparedFields = fields.map((field, index) => {
+        const fields = frame.fields.map((field, index) => {
           const ambiguous = unfilterable(index);
           if (!ambiguous && field.type !== FieldType.nestedFrames) {
             return field;
@@ -142,13 +125,11 @@ export function TableNG(props: TableNGProps) {
               : {}),
           };
         });
-        return preparedFields.every((field, index) => field === frame.fields[index])
-          ? frame
-          : { ...frame, fields: preparedFields };
+        return fields.every((field, index) => field === frame.fields[index]) ? frame : { ...frame, fields };
       }
       const prepared = {
         ...frame,
-        fields: fields.map((field, index) => ({
+        fields: frame.fields.map((field, index) => ({
           ...field,
           ...(field.type === FieldType.nestedFrames
             ? { values: field.values.map((children: DataFrame[] | undefined) => children?.map(prepareChild)) }
@@ -183,7 +164,7 @@ export function TableNG(props: TableNGProps) {
       return prepared;
     };
     return prepare(frame);
-  }, [props.data, props.rowTransformationsEnabled, frameCache, theme, props.timeZone]);
+  }, [props.data, props.rowTransformationsEnabled, frameCache]);
 
   // runs during render (before TableFlat/TableNested read field.state), not after commit —
   // otherwise their own memoized row/column builders capture the pre-cache values and never see
