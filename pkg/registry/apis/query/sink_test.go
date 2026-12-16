@@ -287,3 +287,30 @@ func TestStreamSinkGzip(t *testing.T) {
 		assert.False(t, useGzip(req("")))
 	})
 }
+
+// Fail the next write after the first record has been flushed.
+type failingGzipWriter struct{ *httptest.ResponseRecorder }
+
+func (w failingGzipWriter) Write(b []byte) (int, error) {
+	if w.Flushed {
+		return 0, io.ErrClosedPipe
+	}
+	return w.ResponseRecorder.Write(b)
+}
+
+func TestStreamSinkGzipErrors(t *testing.T) {
+	for _, stage := range []string{"flush", "close"} {
+		t.Run(stage, func(t *testing.T) {
+			sink := newStreamSink(failingGzipWriter{httptest.NewRecorder()})
+			sink.gzip = true
+			require.NoError(t, sink.OnChunk(frameChunk("A", "0")))
+			if stage == "flush" {
+				require.ErrorIs(t, sink.OnChunk(frameChunk("B", "0")), io.ErrClosedPipe)
+			}
+			sink.finish()
+			require.ErrorIs(t, sink.w.gzipErr, io.ErrClosedPipe)
+			require.ErrorContains(t, sink.w.gzipErr, stage+" gzip stream")
+			require.Nil(t, sink.gz)
+		})
+	}
+}
