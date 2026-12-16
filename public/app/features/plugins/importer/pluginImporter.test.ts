@@ -66,7 +66,7 @@ describe('pluginImporter', () => {
       jest.spyOn(importPluginModule, 'importPluginModule').mockResolvedValue({ plugin: { ...panelPlugin } });
       const meta = {
         ...panelPlugin,
-        angular: { detected: true },
+        angular: { detected: true, hideDeprecation: false },
         angularDetected: true,
         hasUpdate: true,
         latestVersion: '2.0.0',
