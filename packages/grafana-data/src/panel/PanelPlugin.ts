@@ -250,6 +250,10 @@ export class PanelPlugin<
    */
   hideNonApplicableFilters?: boolean;
   noPadding?: boolean;
+  /**
+   * Render the panel before the first query result arrives. Declared via {@link setRenderBeforeData}.
+   */
+  renderBeforeData?: boolean;
   /** @internal - set via {@link setScreenshotImage}, read by the panel screenshot service. */
   onScreenshot?: PanelScreenshotHandler;
   dataSupport: PanelPluginDataSupport = {
@@ -335,6 +339,17 @@ export class PanelPlugin<
 
   setNoPadding() {
     this.noPadding = true;
+    return this;
+  }
+
+  /**
+   * Allow the panel to render before the first query result arrives.
+   *
+   * Until then, `data.state` is `NotStarted` or `Loading`, and `data.series` is empty or holds partial results.
+   * Check `data.state` before showing a no-data message.
+   */
+  setRenderBeforeData() {
+    this.renderBeforeData = true;
     return this;
   }
 
@@ -627,7 +642,8 @@ export class PanelPlugin<
   setSuggestionsSupplier(supplier: VisualizationSuggestionsSupplier<TOptions, TFieldConfigOptions>): this;
   setSuggestionsSupplier(
     supplier:
-      VisualizationSuggestionsSupplier<TOptions, TFieldConfigOptions> | VisualizationSuggestionsSupplierDeprecated
+      | VisualizationSuggestionsSupplier<TOptions, TFieldConfigOptions>
+      | VisualizationSuggestionsSupplierDeprecated
   ): this {
     if (typeof supplier !== 'function') {
       deprecationWarning(
@@ -705,17 +721,21 @@ export class PanelPlugin<
 
   /**
    * @alpha
-   * Register the quick edits offered for this panel's options, most used first. Quick edits from `@grafana/data`
-   * and `@grafana/ui` cover the standard and shared options, e.g. {@link unitQuickEdit}; the plugin defines its own
-   * for the rest. Without quick edits, none are offered.
+   * Register the quick edits offered for this panel's options, in the order they are shown. Quick edits from
+   * `@grafana/data` and `@grafana/ui` cover the standard and shared options, e.g. {@link unitQuickEdit}; the plugin
+   * defines its own for the rest. Without quick edits, none are offered.
+   *
+   * The built-in panels share one order, so a quick edit sits in about the same place on each of them: presets,
+   * thresholds, unit, range and calculation, then the panel's own quick edits, most used first, then legend and
+   * tooltip. Following it keeps a panel familiar to people who know the others.
    *
    * ```ts
    * export const plugin = new PanelPlugin<Options>(MyPanel)
    *   .setPanelOptions(...)
    *   .setQuickEdits(() => [
    *     unitQuickEdit(),
-   *     commonOptionsBuilder.legendQuickEdit(),
    *     { id: 'shape', title: 'Shape', icon: 'circle', optionIds: ['shape'] },
+   *     commonOptionsBuilder.legendQuickEdit(),
    *   ]);
    * ```
    */
@@ -726,7 +746,7 @@ export class PanelPlugin<
 
   /**
    * @alpha
-   * Return the quick edits for a panel plugin, most used first
+   * Return the panel's quick edits in the display order defined by the plugin.
    */
   getQuickEdits(): Array<PanelQuickEdit<TOptions, TFieldConfigOptions>> {
     return this.quickEditsSupplier?.() ?? [];

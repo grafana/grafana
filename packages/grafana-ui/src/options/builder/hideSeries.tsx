@@ -18,7 +18,10 @@ const SeriesConfigEditor = ({ value, onChange }: StandardEditorProps<HideSeriesC
   return (
     <Stack gap={0.5}>
       {Object.keys(value).map((k) => {
-        const key = k as keyof HideSeriesConfig;
+        if (k !== 'tooltip' && k !== 'viz' && k !== 'legend') {
+          return null;
+        }
+        const key = k;
         return (
           <FilterPill
             icon={value[key] ? 'eye-slash' : 'eye'}

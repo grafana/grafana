@@ -155,6 +155,8 @@ export interface FieldReducerInfo extends RegistryItem {
   emptyInputResult?: unknown; // typically null, but some things like 'count' & 'sum' should be zero
   standard: boolean; // The most common stats can all be calculated in a single pass
   preservesUnits: boolean; // Whether this reducer preserves units, certain ones don't e.g. count, distinct count, etc,
+  /** Whether numeric results stay within the input range. Defaults to false. */
+  preservesRange?: boolean;
   reduce?: FieldReducer;
 }
 
@@ -256,6 +258,7 @@ export const fieldReducers = new Registry<FieldReducerInfo>(() => [
     aliasIds: ['current'],
     reduce: calculateLastNotNull,
     preservesUnits: true,
+    preservesRange: true,
   },
   {
     id: ReducerID.last,
@@ -264,6 +267,7 @@ export const fieldReducers = new Registry<FieldReducerInfo>(() => [
     standard: true,
     reduce: calculateLast,
     preservesUnits: true,
+    preservesRange: true,
   },
   {
     id: ReducerID.firstNotNull,
@@ -272,6 +276,7 @@ export const fieldReducers = new Registry<FieldReducerInfo>(() => [
     standard: true,
     reduce: calculateFirstNotNull,
     preservesUnits: true,
+    preservesRange: true,
   },
   {
     id: ReducerID.first,
@@ -280,9 +285,24 @@ export const fieldReducers = new Registry<FieldReducerInfo>(() => [
     standard: true,
     reduce: calculateFirst,
     preservesUnits: true,
+    preservesRange: true,
   },
-  { id: ReducerID.min, name: 'Min', description: 'Minimum Value', standard: true, preservesUnits: true },
-  { id: ReducerID.max, name: 'Max', description: 'Maximum Value', standard: true, preservesUnits: true },
+  {
+    id: ReducerID.min,
+    name: 'Min',
+    description: 'Minimum Value',
+    standard: true,
+    preservesUnits: true,
+    preservesRange: true,
+  },
+  {
+    id: ReducerID.max,
+    name: 'Max',
+    description: 'Maximum Value',
+    standard: true,
+    preservesUnits: true,
+    preservesRange: true,
+  },
   {
     id: ReducerID.mean,
     name: 'Mean',
@@ -290,6 +310,7 @@ export const fieldReducers = new Registry<FieldReducerInfo>(() => [
     standard: true,
     aliasIds: ['avg'],
     preservesUnits: true,
+    preservesRange: true,
   },
   {
     id: ReducerID.median,
@@ -299,6 +320,7 @@ export const fieldReducers = new Registry<FieldReducerInfo>(() => [
     reduce: calculateMedian,
     aliasIds: ['median'],
     preservesUnits: true,
+    preservesRange: true,
   },
   {
     id: ReducerID.variance,
@@ -376,6 +398,7 @@ export const fieldReducers = new Registry<FieldReducerInfo>(() => [
     description: 'Used for log min scale',
     standard: true,
     preservesUnits: true,
+    preservesRange: true,
   },
   {
     id: ReducerID.allIsZero,
@@ -458,6 +481,7 @@ const buildPercentileReducers = (percentiles = [...Array.from({ length: 99 }, (_
         return { [id]: calculatePercentile(field, percentile, ignoreNulls, nullAsZero) };
       },
       preservesUnits: true,
+      preservesRange: true,
     });
   });
   return percentileReducers;

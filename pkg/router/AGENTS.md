@@ -27,9 +27,10 @@ which live in the deployment_tools repository under `docs/grafana-router/specs/`
   snapshots always go to the stacks; otherwise users' writes go to the stacks, and reads and every
   request from a non-user identity (access policies, service accounts) stay on its backend. That
   group is still one backend, and its discovery and OpenAPI still come from the backend that owns it.
-  The other split is per version, in middleware mode: an overlay backend (`NewOverlayLoader`, which
-  the enterprise remote services use) serves only its own versions, so the embedded API server
-  keeps the versions it doesn't serve (`remote_versions.go`, see "Serving and discovery").
+  The other split is per version, in middleware mode: an overlay backend (`NewOverlayLoader`, or
+  `NewStaticOverlayLoader`, which the enterprise remote services use) serves only its own
+  versions, so the embedded API server keeps the versions it doesn't serve (`remote_versions.go`,
+  see "Serving and discovery").
   Cloud app settings use the same plugin backend and settings/subresource handlers as ST.
   The namespace identifies the tenant; storage and credential dependencies are supplied by the
   cloud loader.
@@ -110,14 +111,26 @@ which live in the deployment_tools repository under `docs/grafana-router/specs/`
   (`TestReadOnlySettingsOpenAPI`). Health and resources call
   the deployment's v2 client; proxy uses the shared ST handler and feature gate. The local
   standalone plugin loader still serves no settings.
+  Plugins that `SettingsDependencies.Writable` selects are writable, and read and write through
+  `SettingsDependencies.WritableStore` instead of `LegacyStore`, even when `ReadOnly` is set. The
+  enterprise cloud loader selects them with `[cloud_router] app_settings_writable_plugins` and
+  supplies `appsettings.NewNamespacedSettingsStore`, which resolves each namespace's settings
+  service from the request. `SettingsDependencies.WriteChecker` replaces the legacy write check:
+  the cloud loader passes `NewSettingsWriteCheckerWithClient`, an AuthZ `Check` that keeps the
+  caller's delegated permissions. The namespaced store rejects `spec.enabled` changes.
 - **One bad backend or plugin fails only its own group;** it must never stop the reconcile loop.
   A backend that fails to load is retried only when its own backoff passes (`loadGroup`, up to
   `groupLoadRetryMax`), not on every reconcile retry, since a plugin's load builds an API server.
   Until then its error is reported again, so `Ready` and the reconcile log don't change. A new key
   for the group is loaded at once.
 - **Authenticate, then check the namespace, before any dispatch.** Every `/apis` and `/openapi/v3`
-  request needs a requester: one Grafana's middleware set, or one from a verified `X-Access-Token`
-  (`authenticate`), or it gets a 401. A request whose path names a namespace
+  request needs a requester: one Grafana's middleware set, or one from a verified access token
+  (`authenticate`), or it gets a 401. The standalone router reads the token from `X-Access-Token`,
+  or else from an `Authorization` bearer token (`requestAccessToken`), for clients such as a
+  kubeconfig that can't set other headers. An edition may wrap its authenticator
+  (`TokenAuthentication`, through `InitializeRouterTokenAuthentication`): grafana-enterprise's cloud
+  router exchanges a listed service identity's access policy token for a signed access token there.
+  Backends get only the token of the requester the authenticator returns. A request whose path names a namespace
   (`/apis/<g>/<v>/namespaces/<ns>[/...]`, the request info's `Namespace`) then gets a 403 `Status`
   unless its requester may use that namespace (`authorizeNamespace`), so no backend, stack or
   fallback ever sees it. Allowed: the requester's own namespace, any namespace for `*`, and any for
@@ -215,7 +228,7 @@ which live in the deployment_tools repository under `docs/grafana-router/specs/`
 | Loader selection | `loader_factory.go` |
 | Aggregate sources: polling an API server's discovery and proxying to it (`NewAggregateSource`) | `aggregate_*.go` |
 | Group patterns (globs) | `group_patterns.go` |
-| Overlaying remote groups on a loader (`NewOverlayLoader`, the `RemoteRoutes` hook), and the per-version split | `overlay_loader.go`, `remote_versions.go` |
+| Overlaying remote groups on a loader (`NewOverlayLoader`, `NewStaticOverlayLoader`, the `RemoteRoutes` hook), and the per-version split | `overlay_loader.go`, `remote_versions.go` |
 | v2 plugin call authentication, shared by local and remote plugins | `plugin_v2_auth.go` |
 | Dev targets (`router.dev.<name>`), served by the local plugin loader | `dev_targets.go` |
 | Remote plugin deployments: their backends and gRPC or baasbridge connections (`RemotePlugins`), for dev targets and the enterprise plugin manifests sources | `remote_plugins.go` |
@@ -250,8 +263,11 @@ backends it found when a poll fails. A sources loader (`NewSourcesLoader`) holds
 list, which drives its poll loops, `Load`, status and teardown: each source is torn down once the
 loader stops, which closes the managed plugin connections. Add a source there, never as a special
 case. A change to the merged result, such as the `dashboard.grafana.app` split, is a `MergeStep`.
-The enterprise cloud loader is a sources loader, and the enterprise remote services (ST pods)
-overlay one on Grafana's own loader (`NewOverlayLoader`).
+The enterprise cloud loader is a sources loader. The enterprise remote services (ST pods) are not
+polled: the remote services file names each group and version, so they overlay fixed
+`NewAggregateBackend`s on Grafana's own loader (`NewStaticOverlayLoader`), and the router reads a
+group's resources from MT only when a client asks for discovery. Don't make them poll: every ST pod
+would poll MT.
 
 The cloud loader merges its sources by group. When sources conflict, later entries override
 earlier ones:
@@ -312,8 +328,10 @@ Each `Backend.Key()` encodes its source: `aggregate:<target>:<hash>`,
   the server's others, and the remote's preferred version stays preferred. Each request goes to its
   version's backend (`RequestRouter`), so a failing remote never blocks the server's versions. The
   router answers `/apis/<group>` itself, since neither backend lists every version. Once the remote
-  lists a version, it takes that version over. Embedded groups bypass the group breaker: the server runs in this
-  process, so failing fast would protect nothing.
+  lists a version, it takes that version over. When the remote's resources aren't known up front
+  (a `NewAggregateBackend`), the router reads the group's discovery from its handler, which adds
+  the server's versions to the remote's `/apis` answer. Embedded groups bypass the group breaker:
+  the server runs in this process, so failing fast would protect nothing.
 - **Standalone with the ST fallback:** root discovery merges the router's groups with the
   fallback's. The fallback answers it from the requester's own stack, so `/apis` and
   `/openapi/v3` differ by caller and are built on every request. Only a requester whose namespace is
@@ -433,7 +451,7 @@ Each `Backend.Key()` encodes its source: `aggregate:<target>:<hash>`,
   - Request metrics are recorded in `metrics.go`. Route state is read at scrape time by
     `routerCollector` (also in `metrics.go`), from atomics and the snapshot, so reconcile and
     serving never update gauges.
-  - Labels stay bounded. `group` is only a served group; any other is `unknown` (`KnownGroup`).
+  - Labels stay bounded. `group` is only a served group; any other is `unknown` (`KnownGroup`), and a request that names no group is `none`.
     `verb` is limited to `metricVerbs`, and any other value is `other`. `route`, `reason`, `state`
     and `result` have fixed sets of values. A new label value must come from a fixed set too.
   - In middleware mode, every request in the `/apis` and `/openapi/v3` trees is instrumented,
@@ -492,9 +510,10 @@ Each `Backend.Key()` encodes its source: `aggregate:<target>:<hash>`,
 
 The cloud loader lives in grafana-enterprise (`pkg/router/cloud`), and builds on the exported
 API here, as do the remote services: `NewSourcesLoader` (with a `Fallback` and `MergeStep`s),
-`NewOverlayLoader` and the `RemoteRoutes` hook, `NewPolledSource` (with `Jittered` and
-`SourceCloser`), `NewRemotePlugins` (with `PrepareRemotePlugin`, `IsAppPluginID` and
-`ErrNoServedVersions`), `NewAggregateSource` and `NewAggregateTransport`, `WrapBackend`, `NewBackendProxy`,
+`NewOverlayLoader`, `NewStaticOverlayLoader` and the `RemoteRoutes` hook, `NewPolledSource` (with
+`Jittered` and `SourceCloser`), `NewRemotePlugins` (with `PrepareRemotePlugin`, `IsAppPluginID`
+and `ErrNoServedVersions`), `NewAggregateSource`, `NewAggregateBackend` and
+`NewAggregateTransport`, `WrapBackend`, `NewBackendProxy`,
 `NewBackendTransport`, `NewLocalProxyError` and `SetFailure`, the breaker hooks (`GroupBreaker`, `NewObservedGroupBreaker`,
 `ServeThroughBreaker`, `RequestRouter`, `PerDestinationBreakers`), the loader's counters and
 durations (`LoaderCounter`, `LoaderDuration`, `DurationStats`), and the discovery and OpenAPI

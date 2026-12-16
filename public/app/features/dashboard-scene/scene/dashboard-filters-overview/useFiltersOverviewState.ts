@@ -19,7 +19,8 @@ interface ApplyChangesResult {
 }
 
 export type ListItem =
-  { type: 'group'; group: string } | { type: 'row'; keyOption: SelectableValue<string>; keyValue: string };
+  | { type: 'group'; group: string }
+  | { type: 'row'; keyOption: SelectableValue<string>; keyValue: string };
 
 export interface FiltersOverviewState {
   keys: Array<SelectableValue<string>>;

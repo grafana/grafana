@@ -1,14 +1,32 @@
+import { throwError } from 'rxjs';
 import { thunkTester } from 'test/core/thunk/thunkTester';
 
-import { type AppPluginMeta, type DataSourceSettings, type PluginMetaInfo, PluginType } from '@grafana/data';
-import { type DataSourceSrv, type FetchError, HealthCheckError } from '@grafana/runtime';
+import {
+  type AppPluginMeta,
+  type CurrentUserDTO,
+  type DataSourceSettings,
+  OrgRole,
+  type PluginMetaInfo,
+  PluginType,
+} from '@grafana/data';
+import {
+  type BackendSrv,
+  config,
+  type DataSourceSrv,
+  type FetchError,
+  HealthCheckError,
+  invalidateAPIDiscovery,
+  setBackendSrv,
+} from '@grafana/runtime';
+import { FlagKeys, setAPIDiscoveryForTesting, setDatasourcePluginMetas } from '@grafana/runtime/internal';
+import { setTestFlags } from '@grafana/test-utils/unstable';
 import { appEvents } from 'app/core/app_events';
 import { type getBackendSrv } from 'app/core/services/backend_srv';
 import { type ThunkResult, type ThunkDispatch } from 'app/types/store';
 
 import * as api from '../api';
 import { DATASOURCES_ROUTES } from '../constants';
-import { getMockDataSource } from '../mocks/dataSourcesMocks';
+import { getMockDataSource, getMockDataSourceMeta } from '../mocks/dataSourcesMocks';
 import { trackDataSourceCreated, trackDataSourceTested } from '../tracking';
 import { type GenericDataSourcePlugin } from '../types';
 
@@ -19,6 +37,7 @@ import {
   initDataSourceSettings,
   loadDataSource,
   addDataSource,
+  updateDataSource,
 } from './actions';
 import {
   initDataSourceSettingsSucceeded,
@@ -528,5 +547,87 @@ describe('addDataSource', () => {
       grafana_version: '1.0',
       path: window.location.pathname,
     });
+  });
+});
+
+describe('updateDataSource', () => {
+  const originalToggle = config.featureToggles.grafanaAPIServerWithExperimentalAPIs;
+  const originalUser = config.bootData.user;
+
+  const served = (group: string, versions: string[]) => ({ group, versions, preferredVersion: versions[0] });
+
+  async function savedAPIVersion(dataSource: DataSourceSettings): Promise<string | undefined> {
+    await updateDataSource(dataSource)(jest.fn());
+    return jest.mocked(api.updateDataSource).mock.calls[0][0].apiVersion;
+  }
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    config.featureToggles.grafanaAPIServerWithExperimentalAPIs = true;
+    setDatasourcePluginMetas({
+      cloudwatch: getMockDataSourceMeta({ id: 'cloudwatch' }),
+      'grafana-postgresql-datasource': getMockDataSourceMeta({
+        id: 'grafana-postgresql-datasource',
+        aliasIDs: ['postgres'],
+      }),
+    });
+  });
+
+  afterEach(() => {
+    config.featureToggles.grafanaAPIServerWithExperimentalAPIs = originalToggle;
+    config.bootData.user = originalUser;
+    invalidateAPIDiscovery();
+    setTestFlags({});
+  });
+
+  it('saves in the version the plugin group prefers', async () => {
+    setAPIDiscoveryForTesting([served('cloudwatch.datasource.grafana.app', ['v1', 'v0alpha1'])]);
+
+    expect(await savedAPIVersion(getMockDataSource({ type: 'cloudwatch' }))).toBe('v1');
+  });
+
+  it('saves an aliased type in the version its canonical plugin group prefers', async () => {
+    setAPIDiscoveryForTesting([
+      served('postgres.datasource.grafana.app', ['v0alpha1']),
+      served('grafana-postgresql-datasource.datasource.grafana.app', ['v1', 'v0alpha1']),
+    ]);
+
+    expect(await savedAPIVersion(getMockDataSource({ type: 'postgres' }))).toBe('v1');
+  });
+
+  it('does not take the version of the connections group for a type named after it', async () => {
+    setAPIDiscoveryForTesting([served('datasource.grafana.app', ['v1'])]);
+
+    expect(await savedAPIVersion(getMockDataSource({ type: 'datasource' }))).toBeUndefined();
+  });
+
+  it('saves without an API version when the plugin group is not served', async () => {
+    setAPIDiscoveryForTesting([served('prometheus.datasource.grafana.app', ['v1'])]);
+
+    expect(await savedAPIVersion(getMockDataSource({ type: 'cloudwatch' }))).toBeUndefined();
+  });
+
+  it('saves without an API version when discovery cannot answer', async () => {
+    invalidateAPIDiscovery();
+    // Discovery asks the server only with a user session, so the failed request is what leaves the answer unknown.
+    config.bootData.user = { isSignedIn: true, orgRole: OrgRole.Admin } as CurrentUserDTO;
+    setBackendSrv({ fetch: () => throwError(() => new Error('Network error')) } as unknown as BackendSrv);
+
+    expect(await savedAPIVersion(getMockDataSource({ type: 'cloudwatch' }))).toBeUndefined();
+    expect(api.updateDataSource).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves the version to the API layer when the new CRUD APIs save', async () => {
+    setTestFlags({ [FlagKeys.DatasourcesConfigUiUseNewDatasourceCRUDAPIs]: true });
+    setAPIDiscoveryForTesting([served('cloudwatch.datasource.grafana.app', ['v1'])]);
+
+    expect(await savedAPIVersion(getMockDataSource({ type: 'cloudwatch' }))).toBeUndefined();
+  });
+
+  it('leaves the API version alone when the experimental APIs are off', async () => {
+    config.featureToggles.grafanaAPIServerWithExperimentalAPIs = false;
+    setAPIDiscoveryForTesting([served('cloudwatch.datasource.grafana.app', ['v1'])]);
+
+    expect(await savedAPIVersion(getMockDataSource({ type: 'cloudwatch', apiVersion: 'v0alpha1' }))).toBe('v0alpha1');
   });
 });

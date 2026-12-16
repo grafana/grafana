@@ -93,10 +93,49 @@ To add cross-dashboard variables to a dashboard, follow these steps:
 1. Update variable values as needed.
 1. Click **Save**.
 1. Enter an optional description of your changes and click **Save**.
+
+   To save the variable values you selected for this dashboard, select **Update default variable values** before you save.
+   For more information, refer to [Save dashboard-specific values](#save-dashboard-specific-values).
+
 1. Select **Viewing** in the dashboard mode drop-down list.
 
 After you've added cross-dashboard variables to a dashboard, you can view its settings or remove it by way of the dashboard sidebar.
 To edit the variable, go to **Dashboards > Variables**.
+
+## Save dashboard-specific values
+
+Different dashboards can use different values for the same cross-dashboard variable.
+When you save a value on a dashboard, Grafana stores it with that dashboard.
+The variable definition stays the same, and other dashboards that use the variable keep their own values.
+
+To save dashboard-specific values for cross-dashboard variables, follow these steps:
+
+1. Navigate to the dashboard you want to update.
+1. Select **Editing** in the dashboard mode drop-down list.
+1. Select the values you want for the cross-dashboard variables.
+1. Click **Save**.
+1. Select the **Update default variable values** checkbox.
+
+   The **Changes** tab lists the saved values, along with the scope of each variable.
+
+1. Enter an optional description of your changes and click **Save**.
+
+When the dashboard loads, Grafana uses the first available value for each cross-dashboard variable in the following order:
+
+1. The value in the URL, for example `var-env=prod`.
+1. The value saved on the dashboard.
+1. The default value in the variable definition.
+
+Grafana only saves values that differ from the default value in the variable definition.
+If you later change the default value in the variable definition, dashboards that don't have their own saved value use the new default.
+
+A saved value applies only to the variable it was saved for.
+Grafana ignores the saved value if the dashboard now uses a different variable with the same name.
+For example, this happens when a folder variable with the same name now overrides the global variable, or when you move the dashboard to another folder.
+
+You can save dashboard-specific values for all variable types, but not for filters or group by keys.
+
+When you save a copy of the dashboard with **Save as**, the copy keeps the values currently selected on the dashboard.
 
 ## Find and promote shared variables
 
