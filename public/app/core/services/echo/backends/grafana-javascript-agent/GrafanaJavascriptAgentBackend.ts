@@ -12,6 +12,7 @@ import { TracingInstrumentation } from '@grafana/faro-web-tracing';
 import { type EchoBackend, type EchoEvent, EchoEventType } from '@grafana/runtime';
 import { FlagKeys, getFeatureFlagClient } from '@grafana/runtime/internal';
 import { isMtFallbackConfigured } from 'app/core/navigation/mtFallback';
+import { isRenderTarget } from 'app/features/dashboard/services/isRenderTarget';
 
 import { EchoSrvTransport } from './EchoSrvTransport';
 import { beforeSendHandler } from './beforeSendHandler';
@@ -57,7 +58,10 @@ export class GrafanaJavascriptAgentBackend implements EchoBackend<
       ignoreUrls.unshift(new RegExp(`.*${escapeRegex(options.customEndpoint)}.*`));
     }
 
-    const sessionReplayEnabled = getFeatureFlagClient().getBooleanValue(FlagKeys.FaroSessionReplay, false);
+    // Image renderer captures have no viewer to replay, and recording every mutation on large dashboards
+    // delays them long enough for content to be captured before it renders.
+    const sessionReplayEnabled =
+      getFeatureFlagClient().getBooleanValue(FlagKeys.FaroSessionReplay, false) && !isRenderTarget();
 
     const transports: BaseTransport[] = [new EchoSrvTransport({ ignoreUrls })];
 

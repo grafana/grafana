@@ -1,6 +1,7 @@
 import { type BuildInfo } from '@grafana/data';
 import { GrafanaEdition } from '@grafana/data/internal';
 import { type Faro, type Instrumentation } from '@grafana/faro-core';
+import { ReplayInstrumentation } from '@grafana/faro-instrumentation-replay';
 import * as faroWebSdkModule from '@grafana/faro-web-sdk';
 import {
   type BrowserConfig,
@@ -14,6 +15,8 @@ import {
   FrustrationInstrumentation,
 } from '@grafana/faro-web-sdk';
 import { TracingInstrumentation } from '@grafana/faro-web-tracing';
+import { FlagKeys } from '@grafana/runtime/internal';
+import { setTestFlags } from '@grafana/test-utils/unstable';
 
 import { EchoSrvTransport } from './EchoSrvTransport';
 import { GrafanaJavascriptAgentBackend, TRACKING_URLS } from './GrafanaJavascriptAgentBackend';
@@ -205,5 +208,54 @@ describe('GrafanaJavascriptAgentEchoBackend', () => {
 
     expect(initializeFaroMock).toHaveBeenCalledTimes(1);
     expect(initializeFaroMock.mock.calls[0][0].beforeSend).toBeDefined();
+  });
+
+  describe('session replay', () => {
+    let reactRoot: HTMLDivElement;
+
+    beforeAll(() => {
+      setTestFlags({ [FlagKeys.FaroSessionReplay]: true });
+    });
+
+    afterAll(() => {
+      setTestFlags({});
+    });
+
+    beforeEach(() => {
+      // Replay starts once React has rendered into #reactRoot.
+      reactRoot = document.createElement('div');
+      reactRoot.id = 'reactRoot';
+      reactRoot.appendChild(document.createElement('main'));
+      document.body.appendChild(reactRoot);
+    });
+
+    afterEach(() => {
+      reactRoot.remove();
+      delete window.__grafanaImageRendererMessageChannel;
+    });
+
+    const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+
+    it('records sessions for viewers when the flag is on', async () => {
+      new GrafanaJavascriptAgentBackend(options);
+      await nextFrame();
+
+      const faro = initializeFaroMock.mock.results[0].value;
+      expect(faro.instrumentations.add).toHaveBeenCalledWith(expect.any(ReplayInstrumentation));
+      expect(Reflect.get(initializeFaroMock.mock.calls[0][0].transports![1], 'options')).toMatchObject({
+        requestCompression: true,
+      });
+    });
+
+    it('does not record image renderer captures', async () => {
+      window.__grafanaImageRendererMessageChannel = jest.fn();
+
+      new GrafanaJavascriptAgentBackend(options);
+      await nextFrame();
+
+      expect(initializeFaroMock).toHaveBeenCalledTimes(1);
+      const faro = initializeFaroMock.mock.results[0].value;
+      expect(faro.instrumentations.add).not.toHaveBeenCalled();
+    });
   });
 });
