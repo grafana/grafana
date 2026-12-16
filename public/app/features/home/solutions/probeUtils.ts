@@ -8,9 +8,10 @@ import {
   getBackendSrv,
   getDataSourceInstance,
   getDataSourceInstanceList,
+  getDataSourceInstanceSettings,
   getDefaultDataSourceInstanceListItem,
 } from '@grafana/runtime';
-import { FlagKeys, getFeatureFlagClient } from '@grafana/runtime/internal';
+import { FlagKeys, getDataSourceEndpoint, getFeatureFlagClient } from '@grafana/runtime/internal';
 
 /**
  * A lazily-started, shared solution fact derived from the solution's datasource: the first read
@@ -73,9 +74,7 @@ export async function resolveBackendInstance(uid: string): Promise<DataSourceWit
 }
 
 /**
- * GET through the classic datasource proxy, deadline-bounded, never toasts. Some datasource
- * backends (e.g. Tempo) serve their HTTP API only here, not on the resource router. An abort
- * also unsubscribes, so a request still queued in BackendSrv leaves the queue unsent.
+ * The settings lookup shares the proxy GET deadline. Aborting also unsubscribes a queued request.
  */
 export async function probeProxyGet<T>(
   uid: string,
@@ -84,17 +83,25 @@ export async function probeProxyGet<T>(
   timeoutMs = PROBE_TIMEOUT_MS,
   signal?: AbortSignal
 ): Promise<T> {
-  const url = `/api/datasources/proxy/uid/${encodeURIComponent(uid)}/${path}`;
-  return withDeadline(timeoutMs, signal, (s) =>
-    lastValueFrom(
+  return withDeadline(timeoutMs, signal, async (s) => {
+    const settings = await getDataSourceInstanceSettings({ uid }).catch(() => undefined);
+    if (s.aborted) {
+      throw new DOMException('Request aborted', 'AbortError');
+    }
+    const baseUrl =
+      settings?.uid === uid && !settings.rawRef
+        ? getDataSourceEndpoint('proxy', settings).url
+        : `/api/datasources/proxy/uid/${encodeURIComponent(uid)}`;
+    const url = `${baseUrl}/${path.replace(/^\/+/, '')}`;
+    return lastValueFrom(
       getBackendSrv()
         .fetch<T>({ url, params, method: 'GET', showErrorAlert: false, abortSignal: s })
         .pipe(
           map((res) => res.data),
           takeUntil(abortNotifier(s))
         )
-    )
-  );
+    );
+  });
 }
 
 /**
