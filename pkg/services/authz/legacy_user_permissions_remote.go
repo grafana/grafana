@@ -5,9 +5,12 @@ import (
 	"time"
 
 	"github.com/grafana/authlib/types"
+	"github.com/prometheus/client_golang/prometheus"
+	"go.opentelemetry.io/otel/trace"
 
 	"github.com/grafana/grafana/pkg/services/accesscontrol"
 	"github.com/grafana/grafana/pkg/services/authz/legacyclient"
+	"github.com/grafana/grafana/pkg/setting"
 )
 
 // timeoutLegacyUserPermissionsClient applies the client timeout to the
@@ -44,4 +47,21 @@ func configureRemoteLegacyUserPermissionsClient(service accesscontrol.Service, r
 		return nil
 	}
 	return setter.SetRemoteLegacyUserPermissionsClient(remote)
+}
+
+// remoteLegacyUserPermissionsClient returns the client for remote enumeration.
+// legacy_user_permissions_remote_address selects a connection that only
+// enumeration uses, so inproc mode can keep Check and List in process. Without
+// it, the result is fallback: the RBAC connection in cloud mode, nil in inproc mode.
+func remoteLegacyUserPermissionsClient(cfg *setting.Cfg, tracer trace.Tracer, reg prometheus.Registerer, fallback legacyclient.LegacyUserPermissionsClient) (legacyclient.LegacyUserPermissionsClient, error) {
+	settings, err := readLegacyUserPermissionsClientSettings(cfg)
+	if err != nil || settings == nil {
+		return fallback, err
+	}
+	conn, err := newRemoteAuthzConn(settings, reg, "authz_server_legacy_user_permissions_client_request_duration_seconds")
+	if err != nil {
+		return nil, err
+	}
+	client := legacyclient.NewLegacyClient(conn, legacyclient.WithLegacyTracerClientOption(tracer))
+	return newRemoteLegacyUserPermissionsClient(client, settings.grpcClientTimeout), nil
 }

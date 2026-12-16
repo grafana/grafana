@@ -124,7 +124,11 @@ func ProvideAuthZClients(
 			return nil, err
 		}
 		configureUserPermissionsClient(acService, rbacClient, cfg.IDUseExternalGroupsForGroupsClaim)
-		if err := configureRemoteLegacyUserPermissionsClient(acService, rbacClient.legacyUserPermissions); err != nil {
+		remoteLegacy, err := remoteLegacyUserPermissionsClient(cfg, tracer, reg, rbacClient.legacyUserPermissions)
+		if err != nil {
+			return nil, err
+		}
+		if err := configureRemoteLegacyUserPermissionsClient(acService, remoteLegacy); err != nil {
 			return nil, err
 		}
 		var accessClient authlib.AccessClient = rbacClient
@@ -240,6 +244,16 @@ func ProvideAuthZClients(
 		}
 
 		configureUserPermissionsClient(acService, rbacClient, cfg.IDUseExternalGroupsForGroupsClaim)
+		// Only enumeration can go remote here. Check, List, and LegacyCheck stay in process.
+		remoteLegacy, err := remoteLegacyUserPermissionsClient(cfg, tracer, reg, nil)
+		if err != nil {
+			return nil, err
+		}
+		if remoteLegacy != nil {
+			if err := configureRemoteLegacyUserPermissionsClient(acService, remoteLegacy); err != nil {
+				return nil, err
+			}
+		}
 		var accessClient authlib.AccessClient = rbacClient
 		if zanzanaNoLegacy {
 			accessClient = zanzanaClient
@@ -358,6 +372,46 @@ type remoteRBACClient struct {
 }
 
 func newRemoteRBACClient(clientCfg *authzClientSettings, tracer trace.Tracer, reg prometheus.Registerer) (*remoteRBACClient, error) {
+	conn, err := newRemoteAuthzConn(clientCfg, reg, "authz_server_client_request_duration_seconds")
+	if err != nil {
+		return nil, err
+	}
+
+	// Client side cache
+	var authzCache cache.Cache = &NoopCache{}
+	if clientCfg.cacheTTL != 0 {
+		authzCache = cache.NewLocalCache(cache.Config{
+			Expiry:          clientCfg.cacheTTL,
+			CleanupInterval: 2 * time.Minute,
+		})
+	}
+
+	legacyClient := legacyclient.NewLegacyClient(
+		conn,
+		legacyclient.WithLegacyTracerClientOption(tracer),
+	)
+	return &remoteRBACClient{
+		LegacyAccessClient:    legacyClient,
+		legacyUserPermissions: newRemoteLegacyUserPermissionsClient(legacyClient, clientCfg.grpcClientTimeout),
+		AccessClient: authzlib.NewClient(
+			conn,
+			authzlib.WithCacheClientOption(authzCache),
+			authzlib.WithTracerClientOption(tracer),
+		),
+		// Keep permission snapshots out of the process-local cache. The standalone
+		// AuthZ server owns their bounded-staleness caching strategy.
+		UserPermissionsClient: authzlib.NewClient(
+			conn,
+			authzlib.WithCacheClientOption(&NoopCache{}),
+			authzlib.WithTracerClientOption(tracer),
+		),
+	}, nil
+}
+
+// newRemoteAuthzConn connects to the remote AuthZ service with token exchange,
+// TLS, client metrics, and the optional keepalive and unary timeout settings.
+// metricName must be unique per connection in one process.
+func newRemoteAuthzConn(clientCfg *authzClientSettings, reg prometheus.Registerer, metricName string) (*grpc.ClientConn, error) {
 	tokenClient, err := authnlib.NewTokenExchangeClient(authnlib.TokenExchangeConfig{
 		Token:            clientCfg.token,
 		TokenExchangeURL: clientCfg.tokenExchangeURL,
@@ -375,7 +429,7 @@ func newRemoteRBACClient(clientCfg *authzClientSettings, tracer trace.Tracer, re
 	}
 
 	authzRequestDuration := promauto.With(reg).NewHistogramVec(prometheus.HistogramOpts{
-		Name:                            "authz_server_client_request_duration_seconds",
+		Name:                            metricName,
 		Help:                            "Time spent executing requests to authz server.",
 		NativeHistogramBucketFactor:     1.1,
 		NativeHistogramMaxBucketNumber:  160,
@@ -423,36 +477,7 @@ func newRemoteRBACClient(clientCfg *authzClientSettings, tracer trace.Tracer, re
 	if err != nil {
 		return nil, fmt.Errorf("failed to create authz client to remote server: %w", err)
 	}
-
-	// Client side cache
-	var authzCache cache.Cache = &NoopCache{}
-	if clientCfg.cacheTTL != 0 {
-		authzCache = cache.NewLocalCache(cache.Config{
-			Expiry:          clientCfg.cacheTTL,
-			CleanupInterval: 2 * time.Minute,
-		})
-	}
-
-	legacyClient := legacyclient.NewLegacyClient(
-		conn,
-		legacyclient.WithLegacyTracerClientOption(tracer),
-	)
-	return &remoteRBACClient{
-		LegacyAccessClient:    legacyClient,
-		legacyUserPermissions: newRemoteLegacyUserPermissionsClient(legacyClient, clientCfg.grpcClientTimeout),
-		AccessClient: authzlib.NewClient(
-			conn,
-			authzlib.WithCacheClientOption(authzCache),
-			authzlib.WithTracerClientOption(tracer),
-		),
-		// Keep permission snapshots out of the process-local cache. The standalone
-		// AuthZ server owns their bounded-staleness caching strategy.
-		UserPermissionsClient: authzlib.NewClient(
-			conn,
-			authzlib.WithCacheClientOption(&NoopCache{}),
-			authzlib.WithTracerClientOption(tracer),
-		),
-	}, nil
+	return conn, nil
 }
 
 func timeoutUnaryClientInterceptor(timeout time.Duration) grpc.UnaryClientInterceptor {
