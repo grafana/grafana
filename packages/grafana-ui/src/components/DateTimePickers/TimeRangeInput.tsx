@@ -34,7 +34,7 @@ export interface TimeRangeInputProps {
   showIcon?: boolean;
   /** Which day of the week the calendar should start on. Possible values: "saturday", "sunday" or "monday" */
   weekStart?: WeekStart;
-  /** Custom data attributes (for example `data-analytics-id`), rendered on the button that opens the picker */
+  /** Custom data attributes (for example `data-analytics-id`), rendered on the root element */
   [key: `data-${string}`]: string | undefined;
 }
 
@@ -112,9 +112,8 @@ export const TimeRangeInput = ({
   const { getReferenceProps, getFloatingProps } = useInteractions([dismiss]);
 
   return (
-    <div className={styles.container}>
+    <div {...pickDataAttributes(restProps)} className={styles.container}>
       <button
-        {...pickDataAttributes(restProps)}
         type="button"
         className={styles.pickerInput}
         data-testid={selectors.components.TimePicker.openButton}

@@ -59,37 +59,41 @@ describe('TimeRangeInput', () => {
     const to = dateTime('2024-01-02T00:00:00Z');
     const value: TimeRange = { from, to, raw: { from, to } };
 
-    it('forwards data attributes to the button that opens the picker only', async () => {
+    it('forwards data attributes to the root element only', async () => {
       const user = userEvent.setup();
       const { container } = render(
         <TimeRangeInput value={value} onChange={jest.fn()} data-analytics-id="time_range" data-analytics-position="2" />
       );
 
+      const root = container.firstElementChild;
       const button = screen.getByRole('button');
-      expect(button).toHaveAttribute('data-analytics-id', 'time_range');
-      expect(button).toHaveAttribute('data-analytics-position', '2');
+      expect(root).toHaveAttribute('data-analytics-id', 'time_range');
+      expect(root).toHaveAttribute('data-analytics-position', '2');
+      expect(root).toContainElement(button);
+      expect(button).not.toHaveAttribute('data-analytics-id');
       expect(container.querySelectorAll('[data-analytics-id]')).toHaveLength(1);
       expect(container.querySelectorAll('[data-analytics-position]')).toHaveLength(1);
 
-      // The open picker renders inside the same container, and none of it is tagged.
+      // The open picker renders inside the root, and none of it is tagged.
       await user.click(button);
       expect(await screen.findByText(/apply time range/i)).toBeInTheDocument();
-      expect(button).toHaveAttribute('data-analytics-id', 'time_range');
+      expect(root).toHaveAttribute('data-analytics-id', 'time_range');
       expect(document.querySelectorAll('[data-analytics-id]')).toHaveLength(1);
       expect(document.querySelectorAll('[data-analytics-position]')).toHaveLength(1);
     });
 
-    it('keeps the E2E test id on the button when a data-testid is passed', () => {
-      render(<TimeRangeInput value={value} onChange={jest.fn()} data-testid="custom" />);
+    it('puts a passed data-testid on the root element and keeps the E2E test id on the button', () => {
+      const { container } = render(<TimeRangeInput value={value} onChange={jest.fn()} data-testid="custom" />);
 
+      expect(container.firstElementChild).toHaveAttribute('data-testid', 'custom');
       expect(screen.getByRole('button')).toHaveAttribute('data-testid', selectors.components.TimePicker.openButton);
     });
 
-    it('does not forward props that are not data attributes to the button', () => {
+    it('does not forward props that are not data attributes to the root element', () => {
       const spreadProps = { title: 'Spread title', 'data-analytics-id': 'time_range' };
       const { container } = render(<TimeRangeInput value={value} onChange={jest.fn()} {...spreadProps} />);
 
-      expect(screen.getByRole('button')).toHaveAttribute('data-analytics-id', 'time_range');
+      expect(container.firstElementChild).toHaveAttribute('data-analytics-id', 'time_range');
       expect(container.querySelector('[title="Spread title"]')).not.toBeInTheDocument();
     });
   });

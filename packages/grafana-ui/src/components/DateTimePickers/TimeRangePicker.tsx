@@ -76,7 +76,7 @@ export interface TimeRangePickerProps {
   onToolbarTimePickerClick?: () => void;
   /** Which day of the week the calendar should start on. Possible values: "saturday", "sunday" or "monday" */
   weekStart?: WeekStart;
-  /** Custom data attributes (for example `data-analytics-id`), rendered on the button that opens the picker */
+  /** Custom data attributes (for example `data-analytics-id`), rendered on the root element */
   [key: `data-${string}`]: string | undefined;
 }
 
@@ -233,7 +233,7 @@ export function ExperimentalTimeRangePicker(props: ExperimentalTimeRangePickerPr
   const currentTimeRange = formattedRange(value, timeZone, quickRanges);
 
   return (
-    <ButtonGroup className={styles.container} ref={setReference}>
+    <ButtonGroup {...dataAttributes} className={styles.container} ref={setReference}>
       <ToolbarButton
         variant={variant}
         onClick={onMoveBackward}
@@ -254,7 +254,6 @@ export function ExperimentalTimeRangePicker(props: ExperimentalTimeRangePickerPr
         interactive
       >
         <ToolbarButton
-          {...dataAttributes}
           data-testid={selectors.components.TimePicker.openButton}
           aria-label={t('time-picker.range-picker.current-time-selected', 'Time range selected: {{currentTimeRange}}', {
             currentTimeRange,

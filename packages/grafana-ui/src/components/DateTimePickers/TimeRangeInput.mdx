@@ -46,7 +46,7 @@ import { TimeRangeInput } from '@grafana/ui';
 
 ### Data attributes
 
-`TimeRangeInput` renders any `data-*` attribute, for example `data-analytics-id`, on the button that opens the picker.
+`TimeRangeInput` renders any `data-*` attribute, for example `data-analytics-id`, on its root element. The root wraps the button that opens the picker and the open picker. The button keeps its own `data-testid` from `@grafana/e2e-selectors`.
 
 ```jsx
 <TimeRangeInput value={timeRange} onChange={setTimeRange} data-analytics-id="report_time_range" />

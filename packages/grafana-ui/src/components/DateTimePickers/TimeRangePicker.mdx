@@ -25,7 +25,7 @@ Import the supported component from `@grafana/ui`. Supply `value`, `onChange`, a
 
 ### Data attributes
 
-`TimeRangePicker` renders any `data-*` attribute, for example `data-analytics-id`, on the button that opens the picker. The move backward, move forward and zoom out buttons don't get them.
+`TimeRangePicker` renders any `data-*` attribute, for example `data-analytics-id`, on its root element. The root wraps the move backward, open, move forward and zoom out buttons, and each button keeps its own `data-testid` from `@grafana/e2e-selectors`, so you can tell which one was used. The open picker renders in a portal, outside the root.
 
 ```jsx
 <TimeRangePicker
