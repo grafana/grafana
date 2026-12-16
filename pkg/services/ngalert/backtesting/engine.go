@@ -136,7 +136,7 @@ func (e *Engine) Test(ctx context.Context, user identity.Requester, rule *models
 		rule.GetEvalCondition().WithSource("backtesting"),
 		&schedule.AlertingResultsFromRuleState{
 			Manager: stateMgr,
-			Rule:    rule,
+			Key:     rule.GetKey(),
 		},
 	)
 	if err != nil {
