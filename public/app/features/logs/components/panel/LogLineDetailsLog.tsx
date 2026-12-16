@@ -10,7 +10,7 @@ import { LogMessageAnsi } from '../LogMessageAnsi';
 import { LOG_LINE_BODY_FIELD_NAME } from '../fieldSelector/logFields';
 
 import { HighlightedLogRenderer } from './HighlightedLogRenderer';
-import { getStyles } from './LogLine';
+import { getStyles } from './logLineStyles';
 import { useLogListContext } from './LogListContext';
 import { getIconButtonStyles } from './activeIconButtonStyles';
 import { type LogListModel } from './processing';
