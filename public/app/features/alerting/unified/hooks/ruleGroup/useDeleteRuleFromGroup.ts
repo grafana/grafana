@@ -1,8 +1,9 @@
 import { t } from '@grafana/i18n';
+import { useAppNotification } from 'app/core/copy/appNotification';
 import { type EditableRuleIdentifier, type RuleGroupIdentifier } from 'app/types/unified-alerting';
 
 import { alertRuleApi } from '../../api/alertRuleApi';
-import { deleteRuleAction } from '../../reducers/ruler/ruleGroups';
+import { RuleNotFoundError, deleteRuleAction } from '../../reducers/ruler/ruleGroups';
 import { useAsync } from '../useAsync';
 
 import { useProduceNewRuleGroup } from './useProduceNewRuleGroup';
@@ -17,12 +18,24 @@ export function useDeleteRuleFromGroup() {
   const [produceNewRuleGroup] = useProduceNewRuleGroup();
   const [upsertRuleGroup] = alertRuleApi.endpoints.upsertRuleGroupForNamespace.useMutation();
   const [deleteRuleGroup] = alertRuleApi.endpoints.deleteRuleGroupFromNamespace.useMutation();
+  const notifyApp = useAppNotification();
 
   return useAsync(async (ruleGroup: RuleGroupIdentifier, ruleIdentifier: EditableRuleIdentifier) => {
     const { groupName, namespaceName } = ruleGroup;
 
     const action = deleteRuleAction({ identifier: ruleIdentifier });
-    const { newRuleGroupDefinition, rulerConfig } = await produceNewRuleGroup(ruleGroup, [action]);
+    let produced: Awaited<ReturnType<typeof produceNewRuleGroup>>;
+    try {
+      produced = await produceNewRuleGroup(ruleGroup, [action]);
+    } catch (error) {
+      // The page can be stale, e.g. the rule was deleted in another tab.
+      if (error instanceof RuleNotFoundError) {
+        notifyApp.warning(t('alerting.rules.delete-rule.already-deleted', 'This rule has already been deleted'));
+        return;
+      }
+      throw error;
+    }
+    const { newRuleGroupDefinition, rulerConfig } = produced;
 
     const successMessage = t('alerting.rules.delete-rule.success', 'Rule successfully deleted');
 
