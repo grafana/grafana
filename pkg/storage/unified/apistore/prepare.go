@@ -185,10 +185,12 @@ func (s *Storage) prepareObjectForStorage(ctx context.Context, newObject runtime
 	if v.grantPermissions != "" {
 		obj.SetAnnotation(utils.AnnoKeyGrantPermissions, "") // remove the annotation
 	}
-	if err := identity.CheckManagerOnCreate(info, obj); err != nil {
+	// Before the manager check: for a repo-managed resource that check routes the create to the
+	// repository, which would commit the file before a write into a folder being deleted is refused.
+	if err := s.ensureParentFolderWritable(ctx, obj, nil); err != nil {
 		return v, err
 	}
-	if err := s.ensureParentFolderWritable(ctx, obj, nil); err != nil {
+	if err := identity.CheckManagerOnCreate(info, obj); err != nil {
 		return v, err
 	}
 
@@ -469,8 +471,9 @@ func (s *Storage) ensureParentFolderWritable(ctx context.Context, obj, previous 
 // copy of a create or update legacy storage already accepted is not checked: legacy is the source of
 // truth then, and rejecting the copy would leave the two stores apart.
 //
-// The check is not atomic with the write: one that passes just before a delete starts still lands, and
-// the cascade finds it when it lists the folder again.
+// The check is not atomic with the write: one that passes just before a delete starts still lands. The
+// async cascade lists a folder again on each pass and deletes it too; the sync walk lists each folder
+// once, so a write that lands after that listing can be left behind in a deleted folder.
 func (s *Storage) checkFolderTreesNotTerminating(ctx context.Context, obj, parent, previous utils.GrafanaMetaAccessor) error {
 	if grafanarest.IsMirroredUpdate(ctx) || grafanarest.IsMirroredCreate(ctx) {
 		return nil
@@ -546,7 +549,12 @@ func (s *Storage) checkFolderTreesNotTerminating(ctx context.Context, obj, paren
 			return ctx.Err()
 		}
 		if err := folders.ClassifyTerminatingWalkError(walkErr); err != nil {
-			span.SetAttributes(attribute.String("outcome", "unavailable"))
+			outcome := "unavailable"
+			if apierrors.IsInternalError(err) {
+				// The service identity was refused a read, which a misconfiguration would do everywhere.
+				outcome = "denied"
+			}
+			span.SetAttributes(attribute.String("outcome", outcome))
 			span.SetStatus(codes.Error, "could not check the folder tree")
 			span.RecordError(walkErr)
 			logging.FromContext(ctx).Warn("Could not check whether the folder tree is being deleted", "error", walkErr)
@@ -559,14 +567,9 @@ func (s *Storage) checkFolderTreesNotTerminating(ctx context.Context, obj, paren
 }
 
 // logFolderTreeCheckStopped logs a walk that stopped early but allows the write. A folder that is gone
-// is expected, for example when moving out of a deleted folder. A refused service-identity read is not:
-// it would turn the check off everywhere, so it is a warning.
+// is expected, for example when moving out of a deleted folder.
 func logFolderTreeCheckStopped(ctx context.Context, walkErr error) {
-	switch {
-	case walkErr == nil:
-	case apierrors.IsUnauthorized(walkErr) || apierrors.IsForbidden(walkErr):
-		logging.FromContext(ctx).Warn("The folder tree check could not read a folder as the service identity", "error", walkErr)
-	default:
+	if walkErr != nil {
 		logging.FromContext(ctx).Debug("Stopped checking the folder tree early", "error", walkErr)
 	}
 }

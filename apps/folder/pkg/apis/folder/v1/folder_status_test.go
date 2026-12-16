@@ -232,7 +232,11 @@ func TestClassifyTerminatingWalkError(t *testing.T) {
 		"a folder that is gone": {err: fmt.Errorf("reading: %w", apierrors.NewNotFound(gr, "a")), check: func(t *testing.T, got error) { require.NoError(t, got) }},
 		"a chain that loops":    {err: fmt.Errorf("%w at %q", errCyclicFolderReference, "a"), check: func(t *testing.T, got error) { require.NoError(t, got) }},
 		"a request that ended":  {err: fmt.Errorf("reading: %w", context.Canceled), check: func(t *testing.T, got error) { require.ErrorIs(t, got, context.Canceled) }},
-		"a client-side refusal": {err: apierrors.NewForbidden(gr, "a", errors.New("no")), check: func(t *testing.T, got error) { require.NoError(t, got) }},
+		"a bad request":         {err: apierrors.NewBadRequest("bad name"), check: func(t *testing.T, got error) { require.NoError(t, got) }},
+		"a read the service identity was denied": {err: fmt.Errorf("reading: %w", apierrors.NewForbidden(gr, "a", errors.New("refusal-detail"))), check: func(t *testing.T, got error) {
+			requireDenied(t, got)
+		}},
+		"a read the service identity could not authenticate": {err: apierrors.NewUnauthorized("refusal-detail"), check: func(t *testing.T, got error) { requireDenied(t, got) }},
 		"storage that is down": {err: fmt.Errorf("reading: %w", apierrors.NewServiceUnavailable("down")), check: func(t *testing.T, got error) {
 			requireRetryable(t, got)
 		}},
@@ -250,6 +254,16 @@ func TestClassifyTerminatingWalkError(t *testing.T) {
 // apierrors constructors do not build.
 func statusWithCode(code int32) error {
 	return &apierrors.StatusError{ErrStatus: metav1.Status{Status: metav1.StatusFailure, Code: code}}
+}
+
+// requireDenied checks a refused service-identity read fails the write: it says nothing about whether
+// the folder is being deleted. A retry would not help, and the refusal's details are not passed on.
+func requireDenied(t *testing.T, err error) {
+	t.Helper()
+	require.True(t, apierrors.IsInternalError(err), "got %v", err)
+	_, ok := apierrors.SuggestsClientDelay(err)
+	require.False(t, ok)
+	require.NotContains(t, err.Error(), "refusal-detail")
 }
 
 func requireRetryable(t *testing.T, err error) {

@@ -90,9 +90,10 @@ const statusClientClosedRequest = 499
 // ClassifyTerminatingWalkError is the outcome of a write whose FindTerminating walk stopped early with
 // err:
 //   - nil when nothing above can hold a delete in progress: a folder that is gone, a chain that loops,
-//     or a read refused for a reason a retry would not change (a 4xx other than those
-//     retryableStatusCode lists);
+//     or a read rejected as invalid (a 4xx other than an auth refusal or those retryableStatusCode
+//     lists);
 //   - the request's own cancellation or deadline, unchanged;
+//   - a 500 for a read the service identity was refused, as the tree could not be checked;
 //   - otherwise a retryable 503, as the tree could not be checked and the write must not race a delete.
 func ClassifyTerminatingWalkError(err error) error {
 	if err == nil || apierrors.IsNotFound(err) || errors.Is(err, errCyclicFolderReference) {
@@ -100,6 +101,11 @@ func ClassifyTerminatingWalkError(err error) error {
 	}
 	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 		return err
+	}
+	if apierrors.IsUnauthorized(err) || apierrors.IsForbidden(err) {
+		// A refused read says nothing about whether the folder is being deleted, and a retry would not
+		// change it. The refusal itself is not passed on.
+		return apierrors.NewInternalError(errors.New("could not check whether the folder tree is being deleted"))
 	}
 	var status apierrors.APIStatus
 	if errors.As(err, &status) && !retryableStatusCode(status.Status().Code) {

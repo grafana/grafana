@@ -2682,6 +2682,17 @@ func TestCascadeDelete_RejectsDeleteUnderTerminatingAncestor(t *testing.T) {
 		require.Empty(t, store.deleted)
 	})
 
+	t.Run("a refused service-identity read of a folder above fails the delete", func(t *testing.T) {
+		setCascadeToggles(t, false, false)
+		store := tree()
+		store.getErr = map[string]error{"grand": apierrors.NewForbidden(foldersv1.FolderResourceInfo.GroupResource(), "grand", errors.New("denied"))}
+		s := &cascadeDeleteStorage{Storage: store}
+
+		_, _, err := s.Delete(ctxWithNamespace(), "child", nil, &metav1.DeleteOptions{})
+		require.True(t, apierrors.IsInternalError(err), "got %v", err)
+		require.Empty(t, store.deleted)
+	})
+
 	t.Run("a request that ends mid-check returns its own cancellation, not a 503", func(t *testing.T) {
 		setCascadeToggles(t, false, false)
 		store := tree()

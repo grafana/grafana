@@ -1928,6 +1928,40 @@ func TestEnsureParentFolderWritable(t *testing.T) {
 		require.True(t, apierrors.IsServiceUnavailable(err), "got %v", err)
 	})
 
+	t.Run("a refused service-identity read of a folder above fails the write", func(t *testing.T) {
+		s, _ := newStorage(t, folder("a", ""), folder("b", "a"), folder("c", "b"))
+		read := s.store.(*folderReadStore).read
+		s.store.(*folderReadStore).read = func(ctx context.Context, req *resourcepb.ReadRequest) (*resourcepb.ReadResponse, error) {
+			if req.Key.Name == "b" {
+				return nil, grpcstatus.Error(grpccodes.PermissionDenied, "denied")
+			}
+			return read(ctx, req)
+		}
+		_, err := s.prepareObjectForUpdate(ctx, dashboardIn(t, "c"), dashboardIn(t, "x"))
+		require.True(t, apierrors.IsInternalError(err), "a refusal says nothing about a delete in progress, got %v", err)
+	})
+
+	t.Run("a repo-managed create into a terminating tree is rejected before it is routed to the repository", func(t *testing.T) {
+		// A routed create would commit the file before the write is refused.
+		repo := utils.ManagerProperties{Kind: utils.ManagerKindRepo, Identity: "my-repo"}
+		managed := func(f *folders.Folder) *folders.Folder {
+			meta, err := utils.MetaAccessor(f)
+			require.NoError(t, err)
+			meta.SetManagerProperties(repo)
+			return f
+		}
+		s, _ := newStorage(t, labelled(managed(folder("a", ""))), managed(folder("b", "a")), managed(folder("c", "b")))
+		d := dashboardIn(t, "c")
+		meta, err := utils.MetaAccessor(d)
+		require.NoError(t, err)
+		meta.SetManagerProperties(repo)
+		meta.SetSourceProperties(utils.SourceProperties{Path: "dash.json"})
+
+		_, err = s.prepareObjectForStorage(ctx, d)
+		require.NotErrorIs(t, err, errResourceIsManagedInRepository)
+		requireTerminating(t, err, "c", true)
+	})
+
 	t.Run("a cycle above ends the walk and allows the write", func(t *testing.T) {
 		s, _ := newStorage(t, folder("a", "c"), folder("b", "a"), folder("c", "b"))
 		_, err := s.prepareObjectForStorage(ctx, dashboardIn(t, "c"))

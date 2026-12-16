@@ -880,7 +880,7 @@ func (s *cascadeDeleteStorage) terminatingAncestor(ctx context.Context, ns authl
 		logger.Debug("Folder ancestor check ended with the request")
 		return "", ctx.Err()
 	case apierrors.IsUnauthorized(err) || apierrors.IsForbidden(err):
-		// Allowed, but a refused service-identity read turns the check off everywhere.
+		// The delete fails; a misconfigured service identity would make every such delete fail.
 		logger.Warn("The folder ancestor check could not read a folder as the service identity")
 	case foldersv1.ClassifyTerminatingWalkError(err) == nil:
 		// A parent that is gone is expected here, so it is not worth a warning.
