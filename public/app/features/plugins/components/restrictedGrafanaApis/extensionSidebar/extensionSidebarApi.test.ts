@@ -16,7 +16,7 @@ import {
   setExtensionSidebarPresentation,
 } from 'app/core/components/AppChrome/ExtensionSidebar/extensionSidebarLayout';
 
-import { extensionSidebarApi } from './extensionSidebarApi';
+import { createExtensionSidebarApi, extensionSidebarApi, getExtensionSidebarApi } from './extensionSidebarApi';
 
 jest.mock('@grafana/runtime', () => ({
   ...jest.requireActual('@grafana/runtime'),
@@ -267,6 +267,32 @@ describe('extensionSidebarApi', () => {
 
       expect(getRequestedExtensionSidebarPresentation()).toBe('docked');
       expect(getEffectiveExtensionSidebarPresentation('grafana-assistant-app')).toBe('docked');
+    });
+  });
+
+  describe('a handle per plugin', () => {
+    const PATHFINDER = 'grafana-pathfinder-app';
+
+    it('gives each plugin its own handle, the same one every time, and the Assistant the exported one', () => {
+      expect(getExtensionSidebarApi(PATHFINDER)).toBe(getExtensionSidebarApi(PATHFINDER));
+      expect(getExtensionSidebarApi(PATHFINDER)).not.toBe(getExtensionSidebarApi('grafana-assistant-app'));
+      expect(getExtensionSidebarApi('grafana-assistant-app')).toBe(extensionSidebarApi);
+    });
+
+    it("acts on the plugin's own sidebar, so a plugin that cannot float or pick a side moves nothing", () => {
+      setTestFlags({ [FLOATING_FLAG]: true, [PLACEMENTS_FLAG]: true });
+      const pathfinder = createExtensionSidebarApi(PATHFINDER);
+
+      pathfinder.setPlacement?.('left');
+      pathfinder.setPresentation('floating');
+
+      expect(pathfinder.getPlacement?.()).toBe('right');
+      expect(getRequestedExtensionSidebarDockSide()).toBe('right');
+      expect(extensionSidebarApi.getPlacement?.()).toBe('floating');
+
+      extensionSidebarApi.setPlacement?.('left');
+      expect(extensionSidebarApi.getPlacement?.()).toBe('left');
+      expect(pathfinder.getPlacement?.()).toBe('right');
     });
   });
 });
