@@ -144,8 +144,8 @@ describe('QuickAdd', () => {
     expect(screen.getByRole('menuitem', { name: 'New import' })).toBeInTheDocument();
   });
 
-  it('keeps only Import dashboard from the dashboard group on mobile when mobileEditDeprecation is enabled', async () => {
-    setTestFlags({ 'grafana.mobileEditDeprecation': true, 'grafana.customDashboardTemplates': false });
+  it('keeps only Import dashboard from the dashboard group on mobile', async () => {
+    setTestFlags({ 'grafana.customDashboardTemplates': false });
     setMobileViewport();
     setup();
     await userEvent.click(screen.getByRole('button', { name: 'New' }));

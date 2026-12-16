@@ -134,5 +134,19 @@ func (b *Builder) getPluginContext(ctx context.Context) (context.Context, backen
 	if err != nil {
 		return ctx, backend.PluginContext{}, fmt.Errorf("error decrypting secure values: %w", err)
 	}
+	instance.Updated = settingsUpdated(settings)
 	return b.contextProvider.PluginContextForApp(ctx, b.pluginJSON.ID, instance)
+}
+
+// settingsUpdated tells when the settings last changed. The SDK only replaces a
+// cached app instance when Updated changes, so it must move on every update.
+// Unified storage records updates in an annotation, while the legacy store puts
+// the last update in the creation timestamp.
+func settingsUpdated(settings *apppluginV0.Settings) time.Time {
+	if obj, err := utils.MetaAccessor(settings); err == nil {
+		if updated, err := obj.GetUpdatedTimestamp(); err == nil && updated != nil {
+			return *updated
+		}
+	}
+	return settings.CreationTimestamp.Time
 }

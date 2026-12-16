@@ -38,7 +38,6 @@ Most [generally available](https://grafana.com/docs/release-life-cycle/#general-
 | `cloudWatchBatchQueries`              | Runs CloudWatch metrics queries as separate batches                                                                                 |                    |
 | `annotationPermissionUpdate`          | Change the way annotation permissions work by scoping them to folders and dashboards.                                               | Yes                |
 | `dashboardNewLayouts`                 | Enables new dashboard layouts                                                                                                       | Yes                |
-| `grafana.mobileEditDeprecation`       | Disables dashboard edit mode (manual and assistant-driven) on mobile/small-screen viewports                                         | Yes                |
 | `alertingQueryOptimization`           | Optimizes eligible queries in order to reduce load on datasources                                                                   |                    |
 | `sqlExpressions`                      | Enables SQL Expressions, which can execute SQL queries against data source results.                                                 | Yes                |
 | `grafana.filterablePanels`            | Enables interactive grouped-label filtering through the tooltip in state timeline, status history and histogram panels              | Yes                |
@@ -98,7 +97,6 @@ Most [generally available](https://grafana.com/docs/release-life-cycle/#general-
 | `alertingListViewV2PreviewToggle`     | Enables the alerting list view v2 preview toggle                                                                                                         |
 | `grafana.newTextPanel`                | Enables the new text panel                                                                                                                               |
 | `interactiveLearning`                 | Enables the interactive learning app                                                                                                                     |
-| `transformationsEmptyPlaceholder`     | Show transformation quick-start cards in empty transformations state                                                                                     |
 | `grafana.dashboardVariablesMigration` | Enables the tool that finds identical local variables across dashboards and promotes them to shared variables. Requires grafana.dashboardGlobalVariables |
 | `pyroscopeUTF8LabelNames`             | Enables support for UTF-8 label names in Pyroscope label selectors                                                                                       |
 | `grafana.viewPanelPane`               | Enables the sidebar pane with new toggles and options in panel view mode                                                                                 |
