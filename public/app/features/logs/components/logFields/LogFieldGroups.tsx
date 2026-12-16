@@ -95,7 +95,7 @@ export const LogFieldGroups = ({
                       )}
                     </div>
                     {dataFrames && expandedFields.includes(field.name) && (
-                      <Box paddingLeft={3} paddingRight={1} paddingTop={0.5}>
+                      <Box paddingRight={1} paddingTop={1}>
                         <LogFieldValues dataFrames={dataFrames} filters={filters} name={field.name} />
                       </Box>
                     )}
