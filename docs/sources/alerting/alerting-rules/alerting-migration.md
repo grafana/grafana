@@ -45,6 +45,7 @@ The copied rules are converted to Grafana-managed rules, preserving their behavi
 
   The newly created rules are assigned unique UIDs.
   If you don’t want a UID to be auto-generated, you can specify one using the `__grafana_alert_rule_uid__` label.
+  Grafana uses this label only to set the UID and doesn’t add it to the labels of the imported rule.
 
 - **Query offset**
 
@@ -322,3 +323,9 @@ namespace2:
         labels:
           severity: critical
 ```
+
+#### Legacy Synthetic Monitoring alerts
+
+When either `POST` endpoint imports the `default` rule group from the `synthetic_monitoring` namespace, Grafana sets `__grafana_origin=plugin/synthetic-monitoring-app-legacy` on each alerting rule so the Synthetic Monitoring app can find it. This replaces any incoming `__grafana_origin` value on those alerts. Recording rules and other rule groups are unaffected.
+
+Grafana adds the label automatically, including when you import with `mimirtool`. No special header is required for Synthetic Monitoring. To add the label to rules you imported previously, re-import them. Re-importing replaces the destination group and can overwrite edits made in Grafana.

@@ -6,32 +6,35 @@ import { setAlertmanagerConfig } from 'app/features/alerting/unified/mocks/serve
 import { AccessControlAction } from 'app/types/accessControl';
 
 import { MatcherOperator } from '../../../../../../plugins/datasource/alertmanager/types';
+import { useGetAlertManagerDataSourcesByPermissionAndConfig } from '../../../hooks/useAlertManagerSources';
 import { getMockConfig, setupMswServer } from '../../../mockApi';
 import { grantUserPermissions, mockAlertQuery, mockAlertmanagerAlert } from '../../../mocks';
 import { mockPreviewApiResponse } from '../../../mocks/grafanaRulerApi';
 import { type Folder } from '../../../types/rule-form';
-import * as dataSource from '../../../utils/datasource';
-import {
-  type AlertManagerDataSource,
-  GRAFANA_RULES_SOURCE_NAME,
-  useGetAlertManagerDataSourcesByPermissionAndConfig,
-} from '../../../utils/datasource';
+import { type AlertManagerDataSource, GRAFANA_RULES_SOURCE_NAME } from '../../../utils/datasource';
 import { NAMED_ROOT_LABEL_NAME } from '../../notification-policies/useNotificationPolicyRoute';
 
 import { NotificationPreview } from './NotificationPreview';
 
 jest.mock('../../../useRouteGroupsMatcher');
 
-jest
-  .spyOn(dataSource, 'useGetAlertManagerDataSourcesByPermissionAndConfig')
-  .mockReturnValue([{ name: GRAFANA_RULES_SOURCE_NAME, imgUrl: '', hasConfigurationAPI: true }]);
+jest.mock('../../../hooks/useAlertManagerSources', () =>
+  jest
+    .requireActual('test/helpers/partialMock')
+    .partialMock(jest.requireActual('../../../hooks/useAlertManagerSources'), {
+      useGetAlertManagerDataSourcesByPermissionAndConfig: jest.fn(),
+    })
+);
 
-jest.spyOn(dataSource, 'getDatasourceAPIUid').mockImplementation((ds: string) => ds);
+jest.mock('../../../utils/datasource', () =>
+  jest.requireActual('test/helpers/partialMock').partialMock(jest.requireActual('../../../utils/datasource'), {
+    getDatasourceAPIUid: jest.fn((ds: string) => ds),
+  })
+);
 
-const getAlertManagerDataSourcesByPermissionAndConfigMock =
-  useGetAlertManagerDataSourcesByPermissionAndConfig as jest.MockedFunction<
-    typeof useGetAlertManagerDataSourcesByPermissionAndConfig
-  >;
+const getAlertManagerDataSourcesByPermissionAndConfigMock = jest.mocked(
+  useGetAlertManagerDataSourcesByPermissionAndConfig
+);
 
 const ui = {
   contactPointGroup: byRole('list'),
@@ -49,6 +52,9 @@ const server = setupMswServer();
 
 beforeEach(() => {
   jest.clearAllMocks();
+  getAlertManagerDataSourcesByPermissionAndConfigMock.mockReturnValue([
+    { name: GRAFANA_RULES_SOURCE_NAME, imgUrl: '', hasConfigurationAPI: true },
+  ]);
 });
 
 const alertQuery = mockAlertQuery({ datasourceUid: 'whatever', refId: 'A' });

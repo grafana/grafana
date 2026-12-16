@@ -1,5 +1,5 @@
 import { css } from '@emotion/css';
-import { cloneDeep } from 'lodash';
+import { cloneDeep, isEqual } from 'lodash';
 
 import {
   type FieldConfigOptionsRegistry,
@@ -14,7 +14,12 @@ import {
   type StandardEditorContext,
   FieldType,
 } from '@grafana/data';
-import { isVarMappingExpressionInput, isVarMappingProp, wrapVarMappingPropId } from '@grafana/data/internal';
+import {
+  getVarMappingKind,
+  isVarMappingExpressionInput,
+  isVarMappingProp,
+  wrapVarMappingPropId,
+} from '@grafana/data/internal';
 import { t } from '@grafana/i18n';
 import { type MatcherScope } from '@grafana/schema';
 import {
@@ -33,7 +38,6 @@ import { DynamicConfigValueEditor } from './DynamicConfigValueEditor';
 import { OptionsPaneCategoryDescriptor } from './OptionsPaneCategoryDescriptor';
 import { OptionsPaneItemDescriptor } from './OptionsPaneItemDescriptor';
 import { OverrideCategoryTitle } from './OverrideCategoryTitle';
-import { getVarMappingEditingKind } from './utils';
 
 const ALLOWED_SCOPES: MatcherScope[] = ['series', 'nested'];
 
@@ -51,6 +55,16 @@ function getFramesForMatcherScope(data: DataFrame[], scope?: MatcherScope): Data
   return data;
 }
 
+/** An override change, described by registry ids only. Matcher options and property values are never included. */
+export type OverrideChange =
+  | { item: 'add_override' | 'remove_override' | 'change_override_matcher'; overrideIndex: number; matcherId: string }
+  | {
+      item: 'add_override_property' | 'change_override_property' | 'remove_override_property';
+      overrideIndex: number;
+      matcherId: string;
+      propertyId: string;
+    };
+
 export function getFieldOverrideCategories(
   fieldConfig: FieldConfigSource,
   registry: FieldConfigOptionsRegistry,
@@ -59,7 +73,8 @@ export function getFieldOverrideCategories(
   onFieldConfigsChange: (config: FieldConfigSource) => void,
   // Panel options, so an override editor can render against them
   options?: Record<string, unknown>,
-  varMappingsEnabled = false
+  varMappingsEnabled = false,
+  onOverrideChanged?: (change: OverrideChange) => void
 ): OptionsPaneCategoryDescriptor[] {
   const categories: OptionsPaneCategoryDescriptor[] = [];
   const currentFieldConfig = fieldConfig;
@@ -75,9 +90,11 @@ export function getFieldOverrideCategories(
   };
 
   const onOverrideRemove = (overrideIndex: number) => {
+    const matcherId = currentFieldConfig.overrides[overrideIndex].matcher.id;
     let overrides = cloneDeep(currentFieldConfig.overrides);
     overrides.splice(overrideIndex, 1);
     onFieldConfigsChange({ ...currentFieldConfig, overrides });
+    onOverrideChanged?.({ item: 'remove_override', overrideIndex, matcherId });
   };
 
   const onOverrideAdd = (value: SelectableValue<string>) => {
@@ -92,6 +109,11 @@ export function getFieldOverrideCategories(
         ...currentFieldConfig.overrides,
         { matcher: { id: info.id, options: info.defaultOptions }, properties: [] },
       ],
+    });
+    onOverrideChanged?.({
+      item: 'add_override',
+      overrideIndex: currentFieldConfig.overrides.length,
+      matcherId: info.id,
     });
   };
 
@@ -217,12 +239,33 @@ export function getFieldOverrideCategories(
       },
     });
 
+    const reportOverrideChange = (
+      item:
+        | 'change_override_matcher'
+        | 'add_override_property'
+        | 'change_override_property'
+        | 'remove_override_property',
+      propertyId?: string
+    ) => {
+      if (item === 'change_override_matcher') {
+        onOverrideChanged?.({ item, overrideIndex: idx, matcherId: override.matcher.id });
+      } else if (propertyId) {
+        onOverrideChanged?.({ item, overrideIndex: idx, matcherId: override.matcher.id, propertyId });
+      }
+    };
+
     const onMatcherConfigChange = (options: unknown, scope: MatcherScope | undefined = override.matcher.scope) => {
       onOverrideChange(idx, { ...override, matcher: { ...override.matcher, scope, options } });
+      // Some matcher editors (the regex one) call onChange on every blur. Scope isn't compared: editors send
+      // their default scope when none is stored, which isn't a change either.
+      if (!isEqual(options, override.matcher.options)) {
+        reportOverrideChange('change_override_matcher');
+      }
     };
 
     const onMatcherScopeChange = (scope: MatcherScope) => {
       onOverrideChange(idx, { ...override, matcher: { ...override.matcher, scope } });
+      reportOverrideChange('change_override_matcher');
     };
 
     const onDynamicConfigValueAdd = (override: ConfigOverrideRule, value: SelectableValue<string>) => {
@@ -233,6 +276,7 @@ export function getFieldOverrideCategories(
       properties.push(propertyConfig);
 
       onOverrideChange(idx, { ...override, properties });
+      reportOverrideChange('add_override_property', registryItem.id);
     };
 
     const hasInvalidScope = override.matcher.scope && !uniqueMatcherScopes.has(override.matcher.scope);
@@ -300,7 +344,7 @@ export function getFieldOverrideCategories(
       }
 
       const varMappingId = wrapVarMappingPropId(property.id);
-      const varMappingKind = varMappingsEnabled ? getVarMappingEditingKind(registryItemForProperty) : undefined;
+      const varMappingKind = varMappingsEnabled ? getVarMappingKind(registryItemForProperty) : undefined;
       const varMappingExpr = varMappingKind ? override.properties.find((p) => p.id === varMappingId)?.value : undefined;
       // The stored value stays as the fallback while an expression is shown.
       const displayValue = typeof varMappingExpr === 'string' ? varMappingExpr : property.value;
@@ -312,6 +356,7 @@ export function getFieldOverrideCategories(
             ? override.properties.map((p) => (p.id === varMappingId ? varMappingEntry : p))
             : [...override.properties, varMappingEntry];
           onOverrideChange(idx, { ...override, properties });
+          reportOverrideChange('change_override_property', property.id);
           return;
         }
 
@@ -322,6 +367,7 @@ export function getFieldOverrideCategories(
           .filter((p) => p.id !== varMappingId);
 
         onOverrideChange(idx, { ...override, properties });
+        reportOverrideChange('change_override_property', property.id);
       };
 
       const onPropertyRemove = () => {
@@ -329,6 +375,7 @@ export function getFieldOverrideCategories(
           ...override,
           properties: override.properties.filter((p, i) => i !== propIdx && p.id !== varMappingId),
         });
+        reportOverrideChange('remove_override_property', property.id);
       };
 
       const htmlId = `${overrideId}-property-${property.id}`;

@@ -1,7 +1,6 @@
 package team
 
 import (
-	"context"
 	"fmt"
 	"testing"
 
@@ -92,7 +91,7 @@ func TestIntegrationTeamService(t *testing.T) {
 				// Modes 3–5 use the kubernetes API as the primary (or only) storage, so the k8s
 				// client is used for verification and cleanup.
 				t.Run("should create team via k8s service and verify it using the kubernetes API", func(t *testing.T) {
-					ctx := context.Background()
+					ctx := t.Context()
 
 					teamClient := helper.GetResourceClient(apis.ResourceClientArgs{
 						User:      helper.Org1.Admin,

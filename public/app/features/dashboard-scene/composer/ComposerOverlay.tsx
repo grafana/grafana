@@ -9,7 +9,14 @@ import { getFocusStyles } from '@grafana/ui/internal';
 import { FLOATING_DRAG_HANDLE_ATTRIBUTE } from 'app/core/components/AppChrome/ExtensionSidebar/useFloatingDrag';
 
 import { type ComposerSession } from './ComposerSession';
-import { type Box, DATA_LAYER_CONTROL_SELECTOR, VARIABLE_CONTROL_SELECTOR } from './composerGeometry';
+import {
+  type Box,
+  CONTROLS_SELECTOR,
+  DATA_LAYER_CONTROL_SELECTOR,
+  overlapsDashboardActions,
+  VARIABLE_CONTROL_SELECTOR,
+  visibleControls,
+} from './composerGeometry';
 import {
   type ComposerAnnotation,
   type ComposerTool,
@@ -21,8 +28,6 @@ import {
 } from './types';
 
 const TAB_SELECTOR = '[role="tab"]';
-/** The dashboard controls (time picker, refresh, save, share, variables) stay usable in Composer. */
-const CONTROLS_SELECTOR = `[data-testid="${selectors.pages.Dashboard.Controls}"]`;
 /** The dashboard body's scroll container in the sidebar layout, a sibling of the overlay. */
 const BODY_SCROLLER_SELECTOR = `[data-testid="${selectors.components.DashboardSidebarSplitter.bodyContainer}"]`;
 /** The extension sidebar, docked or floating: never part of the document Composer annotates. */
@@ -61,6 +66,10 @@ interface Layout {
   highlight: Box | null;
   /** Element bounds per annotation id; an id without an entry does not resolve and is hidden. */
   items: Record<string, Box>;
+  /** Where each annotation's pin tail sits, relative to the overlay; an id without an entry does not resolve. */
+  pins: Record<string, { left: number; top: number }>;
+  /** Pins that would sit on top of the sticky controls, or on a control's point they have scrolled out of sight. */
+  hiddenPins: Set<string>;
   /** The bounds of each annotation's `alsoRefs` that resolve, with their refs, per annotation id. */
   also: Record<string, Array<{ ref: ElementRef; box: Box }>>;
   /** Annotation ids whose text highlight is not drawn, though their pin is. */
@@ -73,16 +82,25 @@ interface Layout {
    * scrolled above it is under the controls, so its outlines and pins are not drawn over them.
    */
   controlsBottom: number;
+  /**
+   * The top of the controls that show, relative to the overlay, or -Infinity without them: the controls scroll
+   * inside their chrome when a long variable list is capped, so a control can lie above it or below
+   * `controlsBottom`, out of sight.
+   */
+  controlsTop: number;
 }
 
 const EMPTY_LAYOUT: Layout = {
   highlight: null,
   items: {},
+  pins: {},
+  hiddenPins: new Set(),
   also: {},
   textHidden: {},
   width: 0,
   height: 0,
   controlsBottom: -Infinity,
+  controlsTop: -Infinity,
 };
 
 /**
@@ -90,7 +108,7 @@ const EMPTY_LAYOUT: Layout = {
  *
  * The layer itself takes no pointer events: outlines, the hover outline, the region draft and the hint are
  * drawn on it, so pointer moves and the wheel reach the document underneath (tooltips, crosshairs and hover
- * states keep working). Presses, clicks and drags on the document body are Composer's instead: taken on the
+ * states keep working). While a pick is pending, presses, clicks and drags on the document body are Composer's: taken on the
  * window in the capture phase before anything underneath sees them, so panel drag, graph drag-to-zoom,
  * menus and links never start. With Select on, a click picks the element under it and a press that moves
  * 8px draws a region, or selects the elements it covers when the pick asks for that; with Screenshot, a drag
@@ -111,13 +129,13 @@ export function ComposerOverlay({
 }) {
   const styles = useStyles2(getStyles);
   const overlayState = useSyncExternalStore(session.subscribe, session.getOverlayState);
-  const { picking, pickMode, paused, capturing, annotations, tool, drag } = overlayState;
+  const { picking, pickMode, paused, capturing, working, annotations, tool, drag } = overlayState;
   /** A Select drag picks the elements it covers instead of drawing a region. */
   const dragSelectsElements = tool === 'select' && drag === 'elements';
   const rootRef = useRef<HTMLDivElement>(null);
   const anchorHostRef = useRef<HTMLDivElement>(null);
   const frameRef = useRef(0);
-  const [hovered, setHovered] = useState<{ key: string; box: Box } | null>(null);
+  const [hovered, setHovered] = useState<{ box: Box; inBody: boolean } | null>(null);
   /** The last pointer position over the document body, so a scroll under a still pointer re-resolves the hover. */
   const hoverPointerRef = useRef<{ x: number; y: number } | null>(null);
   const hoverFrameRef = useRef(0);
@@ -171,15 +189,18 @@ export function ComposerOverlay({
     coverContent(root);
     const rootRect = root.getBoundingClientRect();
     const { highlight, annotations: items } = session.getOverlayState();
-    const controls = root.parentElement?.querySelector(CONTROLS_SELECTOR)?.getBoundingClientRect();
+    const controls = visibleControls(root.parentElement);
     const next: Layout = {
       highlight: highlight ? session.resolveBox(highlight, rootRect) : null,
       items: {},
+      pins: {},
+      hiddenPins: new Set(),
       also: {},
       textHidden: {},
       width: rootRect.width,
       height: rootRect.height,
       controlsBottom: controls ? controls.bottom - rootRect.top : -Infinity,
+      controlsTop: controls ? controls.top - rootRect.top : -Infinity,
     };
     const textBasis = textBasisRef.current;
     for (const id of textBasis.keys()) {
@@ -191,6 +212,11 @@ export function ComposerOverlay({
       const box = session.resolveAnnotationBox(item, rootRect);
       if (box) {
         next.items[item.id] = box;
+        const pin = placePin(box, item, next, session.scrollsUnderControls(item.ref));
+        next.pins[item.id] = pin.tail;
+        if (pin.hidden) {
+          next.hiddenPins.add(item.id);
+        }
       }
       if (item.textRects) {
         const basis = textBasis.get(item.id);
@@ -212,6 +238,13 @@ export function ComposerOverlay({
       }
     }
     placeToolsHost(session.getToolsHostElement(), root);
+    // The host clips what lies above the controls, so Floating UI keeps an editor or a preview below them when it
+    // flips. Written here with the anchors it positions, so a layout change moves them together, not a frame apart.
+    const host = anchorHostRef.current;
+    if (host) {
+      host.style.top = next.controlsBottom > 0 ? `${next.controlsBottom}px` : '';
+      host.style.overflowY = next.controlsBottom > 0 ? 'clip' : '';
+    }
     session.getAnchors().forEach((anchor, id) => {
       const item = items.find((candidate) => candidate.id === id);
       const box = next.items[id];
@@ -313,8 +346,9 @@ export function ComposerOverlay({
       cancelDrag();
       return;
     }
-    // Escape cancels a drag, else leaves Composer, before any other Escape handler (exit edit, close view
-    // panel) sees it, except inside an annotation anchor: that Escape belongs to the plugin's editor.
+    // Escape cancels a drag and otherwise does nothing: a stray key press must not end the session. It is
+    // still swallowed before any other Escape handler (exit edit, close view panel) sees it, except inside an
+    // annotation anchor: that Escape belongs to the plugin's editor.
     const onKeyDown = (event: KeyboardEvent) => {
       const fromAnchor = event.target instanceof Node && anchorHostRef.current?.contains(event.target);
       if (event.key !== 'Escape' || fromAnchor) {
@@ -322,11 +356,7 @@ export function ComposerOverlay({
       }
       event.preventDefault();
       event.stopPropagation();
-      if (dragStartRef.current) {
-        cancelDrag();
-      } else {
-        session.exit();
-      }
+      cancelDrag();
     };
     window.addEventListener('keydown', onKeyDown, true);
     window.addEventListener('blur', cancelDrag);
@@ -336,27 +366,42 @@ export function ComposerOverlay({
       window.removeEventListener('blur', cancelDrag);
       window.removeEventListener('scroll', cancelDrag, { capture: true });
     };
-  }, [picking, session, cancelDrag]);
+  }, [picking, cancelDrag]);
 
   /**
    * The rectangle between the press and the pointer, in viewport coordinates, clamped to the overlay (the
    * dashboard controls and body): core cannot draw or capture outside it.
    */
-  const toDraft = useCallback((start: { x: number; y: number }, x: number, y: number): Box => {
-    const bounds = rootRef.current?.getBoundingClientRect();
-    const clampX = (value: number) => (bounds ? clamp(value, bounds.left, bounds.left + bounds.width) : value);
-    const clampY = (value: number) => (bounds ? clamp(value, bounds.top, bounds.top + bounds.height) : value);
-    // It may run on under the extension sidebar: the content there is the document's, the draft paints below
-    // the sidebar, and the capture leaves the sidebar out.
-    const from = { x: clampX(start.x), y: clampY(start.y) };
-    const to = { x: clampX(x), y: clampY(y) };
-    return {
-      left: Math.min(from.x, to.x),
-      top: Math.min(from.y, to.y),
-      width: Math.abs(to.x - from.x),
-      height: Math.abs(to.y - from.y),
-    };
-  }, []);
+  const toDraft = useCallback(
+    (start: { x: number; y: number }, x: number, y: number): Box => {
+      const root = rootRef.current;
+      const bounds = root?.getBoundingClientRect();
+      const clampX = (value: number) => (bounds ? clamp(value, bounds.left, bounds.left + bounds.width) : value);
+      const clampY = (value: number) => (bounds ? clamp(value, bounds.top, bounds.top + bounds.height) : value);
+      // It may run on under the extension sidebar: the content there is the document's, the draft paints below
+      // the sidebar, and the capture leaves the sidebar out.
+      const from = { x: clampX(start.x), y: clampY(start.y) };
+      const to = { x: clampX(x), y: clampY(y) };
+      const rect = {
+        left: Math.min(from.x, to.x),
+        top: Math.min(from.y, to.y),
+        width: Math.abs(to.x - from.x),
+        height: Math.abs(to.y - from.y),
+      };
+      // A region (a screenshot, or a Select drag that draws one) can start on variables, but including the time
+      // picker or refresh would fail its capture.
+      const controls = dragSelectsElements ? undefined : visibleControls(root?.parentElement);
+      if (
+        controls &&
+        rect.top < controls.bottom &&
+        (start.y >= controls.bottom || overlapsDashboardActions(rect, controls.element))
+      ) {
+        return { ...rect, top: controls.bottom, height: Math.max(0, rect.top + rect.height - controls.bottom) };
+      }
+      return rect;
+    },
+    [dragSelectsElements]
+  );
 
   /**
    * Which element a root the drag covers is, by its ref, or null when it doesn't resolve: resolved once per root
@@ -436,7 +481,8 @@ export function ComposerOverlay({
     [dragSelectsElements, session, dragRefOf]
   );
 
-  const hintAllowed = pickMode === 'element' && !paused && !capturing;
+  // No hint while Assistant edits: a send from the keyboard moves no pointer, and the edit's scroll would bring it back.
+  const hintAllowed = pickMode === 'element' && !paused && !capturing && !working;
 
   const hideHint = useCallback(() => {
     cancelAnimationFrame(hintFrameRef.current);
@@ -492,19 +538,20 @@ export function ComposerOverlay({
   useEffect(() => () => cancelAnimationFrame(hintFrameRef.current), []);
 
   const isOverControls = useCallback((x: number, y: number) => {
-    const rect = rootRef.current?.parentElement?.querySelector(CONTROLS_SELECTOR)?.getBoundingClientRect();
+    const rect = visibleControls(rootRef.current?.parentElement);
     return Boolean(rect && x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom);
   }, []);
 
   /** A drag that started on the controls has ended: the click it would end in must not reach a control. */
   const swallowControlsClickRef = useRef(false);
 
-  // Presses on the controls reach them, but one that moves 8px or more becomes a region drag from the
-  // press point, like a drag on the body. The controls receive the pointer here, not the blocking layer,
-  // so this listens on the window, in the capture phase to get there first.
+  // Presses on the controls reach them, but one that moves 8px or more becomes a drag from the press point,
+  // like a drag on the body. The controls receive the pointer here, not the blocking layer, so this listens
+  // on the window, in the capture phase to get there first.
   useEffect(() => {
-    // Only Select and Screenshot drag.
-    if (!picking || paused || capturing || !drags(tool)) {
+    // Select and Screenshot draw a region from a drag. With Remove a drag draws and marks nothing, but its click,
+    // which may land on the body, is still swallowed. Text picks nothing on a click: its presses stay the controls'.
+    if (!picking || paused || capturing || !(drags(tool) || tool === 'remove')) {
       return;
     }
     let press: { x: number; y: number; pointerId: number; dragged: boolean } | undefined;
@@ -524,7 +571,7 @@ export function ComposerOverlay({
           return;
         }
         press.dragged = true;
-        dragStartRef.current = { x: press.x, y: press.y, moved: true, region: true };
+        dragStartRef.current = { x: press.x, y: press.y, moved: true, region: drags(tool) };
         // Undo what the press began on the control it started on, such as focus or an open menu.
         const focused = document.activeElement;
         if (focused instanceof HTMLElement && rootRef.current?.parentElement?.contains(focused)) {
@@ -534,7 +581,7 @@ export function ComposerOverlay({
         setHovered(null);
       }
       window.getSelection()?.removeAllRanges();
-      if (dragStartRef.current) {
+      if (dragStartRef.current?.region) {
         showDraft(toDraft(press, event.clientX, event.clientY));
       }
     };
@@ -553,8 +600,8 @@ export function ComposerOverlay({
       const start = dragStartRef.current;
       dragStartRef.current = null;
       clearDraft();
-      // Cancelled meanwhile (Escape, blur, scroll): nothing to draw, but the click is still swallowed.
-      if (!start) {
+      // Cancelled meanwhile (Escape, blur, scroll), or one that draws nothing: the click is still swallowed.
+      if (!start?.region) {
         return;
       }
       finishDrag(toDraft(start, event.clientX, event.clientY), { x: event.clientX, y: event.clientY }, event);
@@ -654,6 +701,11 @@ export function ComposerOverlay({
   // Presses, clicks and drags on the document body are Composer's; pointer moves and the wheel pass through.
   // On the window in the capture phase, so nothing underneath sees a press it would start a drag from.
   useEffect(() => {
+    // With no pick pending (the plugin's Pointer tool) the body works as it does outside Composer: drag and drop,
+    // menus and links. A paused or capturing overlay still holds it, so a turn or a screenshot is not disturbed.
+    if (!picking && !paused && !capturing) {
+      return undefined;
+    }
     /** A tab header keeps switching tabs, except while a capture renders the current one. */
     const isUsableTab = (target: Element) => !capturing && Boolean(target.closest(TAB_SELECTOR));
     /**
@@ -757,8 +809,9 @@ export function ComposerOverlay({
       const start = dragStartRef.current;
       if (start) {
         const rect = toDraft(start, event.clientX, event.clientY);
-        // A jitter during a click is not a drag yet: keep showing the element under the pointer.
-        if (rect.width >= MIN_REGION_SIZE || rect.height >= MIN_REGION_SIZE) {
+        // A jitter during a click is not a drag yet: keep showing the element under the pointer. The pointer's own
+        // distance counts, not the draft's, which the controls can clip to almost nothing.
+        if (isFarFrom(start, event.clientX, event.clientY)) {
           start.moved = true;
         }
         if (start.moved) {
@@ -788,8 +841,7 @@ export function ComposerOverlay({
         setHovered(null);
         return;
       }
-      // The controls do not scroll, so a control needs no re-hover on scroll.
-      hoverPointerRef.current = control ? null : { x: event.clientX, y: event.clientY };
+      hoverPointerRef.current = { x: event.clientX, y: event.clientY };
       hoverAt(event.clientX, event.clientY, control);
     };
 
@@ -811,7 +863,7 @@ export function ComposerOverlay({
       }
       const picked = pickableAt(x, y, control);
       const box = picked ? boxFor(picked.element) : null;
-      setHovered(picked && box ? { key: picked.key, box } : null);
+      setHovered(box ? { box, inBody: !control } : null);
     };
 
     /** What Select picks at a point: the control (variable or layer) the pointer is on, else the element under it. */
@@ -823,14 +875,33 @@ export function ComposerOverlay({
       return element && key ? { element, key } : null;
     };
 
-    // The wheel scrolls the document under a still pointer, which fires no pointer move.
+    /**
+     * The variable or layer control a pointer move at a point would land on, in the dashboard controls, which scroll
+     * when they are capped. Only the topmost hit counts, as for a move: a pin or anything else over a control hides it.
+     */
+    const controlAt = (x: number, y: number): HTMLElement | null => {
+      const [top = null] = document.elementsFromPoint(x, y);
+      return variableAt(top) ?? layerAt(top);
+    };
+
+    // The wheel scrolls the document, or the controls, under a still pointer, which fires no pointer move.
     const onScroll = () => {
       const pointer = hoverPointerRef.current;
       if (!pointer || !picking || paused || capturing || dragStartRef.current) {
         return;
       }
       cancelAnimationFrame(hoverFrameRef.current);
-      hoverFrameRef.current = requestAnimationFrame(() => hoverAt(pointer.x, pointer.y));
+      hoverFrameRef.current = requestAnimationFrame(() => {
+        const overControls = isOverControls(pointer.x, pointer.y);
+        const control = overControls ? controlAt(pointer.x, pointer.y) : null;
+        if (overControls && !control) {
+          // Scrolled off the control it was on, onto none: the body under the controls is not what it points at.
+          hideHint();
+          setHovered(null);
+          return;
+        }
+        hoverAt(pointer.x, pointer.y, control);
+      });
     };
 
     const onPointerUp = (event: PointerEvent) => {
@@ -861,7 +932,7 @@ export function ComposerOverlay({
       dragStartRef.current = null;
       clearDraft();
       const rect = toDraft(start, event.clientX, event.clientY);
-      if (!start.moved && rect.width < MIN_REGION_SIZE && rect.height < MIN_REGION_SIZE) {
+      if (!start.moved && !isFarFrom(start, event.clientX, event.clientY)) {
         // Never moved far enough to be a drag: with Select it is a click on the element; the Region pick and
         // the Screenshot tool ignore it.
         swallowClickRef.current = pickMode === 'region' || tool === 'screenshot';
@@ -948,6 +1019,7 @@ export function ComposerOverlay({
     drag,
     paused,
     capturing,
+    working,
     session,
     isOnDocumentBody,
     isOverControls,
@@ -988,10 +1060,19 @@ export function ComposerOverlay({
     styles.cursorPickingVariables,
   ]);
 
+  const belowControls = (ref: ElementRef, box: Box) =>
+    isControlRef(ref)
+      ? clipToControls(box, layout)
+      : session.scrollsUnderControls(ref)
+        ? clipBelowControls(box, layout.controlsBottom)
+        : box;
+  const hoverBox =
+    hovered &&
+    (hovered.inBody ? clipBelowControls(hovered.box, layout.controlsBottom) : clipToControls(hovered.box, layout));
+  // Select can still pick individual variables and layers, which get their own outlines.
+  const draftBox = draft && dragSelectsElements ? clipBelowControls(draft, layout.controlsBottom) : draft;
   const highlightBox =
-    layout.highlight && overlayState.highlight
-      ? belowControls(overlayState.highlight, layout.highlight, layout.controlsBottom)
-      : null;
+    layout.highlight && overlayState.highlight ? belowControls(overlayState.highlight, layout.highlight) : null;
 
   return (
     <div
@@ -1017,7 +1098,7 @@ export function ComposerOverlay({
             })),
           ];
           const drawn = outlines.map(({ ref: outlined, box: measured, testId }) => {
-            const box = measured && belowControls(outlined, measured, layout.controlsBottom);
+            const box = measured && belowControls(outlined, measured);
             // Panels are outlined only while active; regions and elements marked for removal always, faint while
             // staged.
             if (!box || (outlined.kind !== 'region' && state !== 'active' && tone !== 'remove')) {
@@ -1048,7 +1129,7 @@ export function ComposerOverlay({
           const element = layout.textHidden[id] ? undefined : layout.items[id];
           const highlights = element
             ? (textRects ?? []).flatMap((rect, index) => {
-                const box = belowControls(ref, rectIn(element, rect), layout.controlsBottom);
+                const box = belowControls(ref, rectIn(element, rect));
                 return box
                   ? [
                       <div
@@ -1063,11 +1144,11 @@ export function ComposerOverlay({
             : [];
           return [...highlights, ...drawn];
         })}
-        {picking && hovered && (
-          <div className={cx(styles.box, styles.hover)} style={hovered.box} data-testid="composer-hover" />
+        {picking && hoverBox && (
+          <div className={cx(styles.box, styles.hover)} style={hoverBox} data-testid="composer-hover" />
         )}
         {covered.map(({ box, inBody }, index) => {
-          const shown = inBody ? clipBelowControls(box, layout.controlsBottom) : box;
+          const shown = inBody ? clipBelowControls(box, layout.controlsBottom) : clipToControls(box, layout);
           return (
             shown && (
               <div
@@ -1079,12 +1160,14 @@ export function ComposerOverlay({
             )
           );
         })}
-        {draft && <div className={cx(styles.box, styles.draft)} style={draft} data-testid="composer-region-draft" />}
+        {draftBox && (
+          <div className={cx(styles.box, styles.draft)} style={draftBox} data-testid="composer-region-draft" />
+        )}
       </div>
       {annotations.map((item) => {
         const { id, label, state, tone } = item;
         const box = layout.items[id];
-        if (!box || isPinUnderControls(box, item, layout)) {
+        if (!box || layout.hiddenPins.has(id) || (state !== 'active' && isBoxOutside(box, layout))) {
           return null;
         }
         return (
@@ -1097,7 +1180,7 @@ export function ComposerOverlay({
               tone === 'remove' && styles.pinRemove,
               paused && styles.pinDisabled
             )}
-            style={pinTail(box, item, layout)}
+            style={layout.pins[id]}
             data-state={state}
             data-tone={tone}
             aria-label={
@@ -1129,6 +1212,7 @@ export function ComposerOverlay({
           {hintText(hintCopy, session, drag)}
         </div>
       )}
+      {/* Floating UI uses this clipping ancestor to keep the editor and previews below the controls when they flip. */}
       <div ref={anchorHostRef} className={styles.anchorHost} />
     </div>
   );
@@ -1180,12 +1264,14 @@ function pinTail(box: Box, { point, state }: Pick<ComposerAnnotation, 'point' | 
   };
 }
 
-/**
- * Whether an element lies in the dashboard body, so content scrolled under the sticky controls covers it.
- * Variables and annotation layers are in the controls, and a region may be drawn over them.
- */
-function scrollsUnderControls(ref: ElementRef): boolean {
-  return ref.kind === 'panel' || ref.kind === 'row' || ref.kind === 'tab' || ref.kind === 'cell';
+/** Whether a pointer at (`x`, `y`) is a drag's length from where the press at `start` began. */
+function isFarFrom(start: { x: number; y: number }, x: number, y: number) {
+  return Math.max(Math.abs(x - start.x), Math.abs(y - start.y)) >= MIN_REGION_SIZE;
+}
+
+/** Whether a ref is a control in the dashboard controls, which scroll inside their chrome, not the body. */
+function isControlRef(ref: ElementRef) {
+  return ref.kind === 'variable' || ref.kind === 'annotation';
 }
 
 /** How far an outline is drawn outside its box (2px), and room for it when the box is clipped. */
@@ -1194,17 +1280,27 @@ const OUTLINE_BLEED = 4;
 const CONTROLS_GAP = 8;
 
 /**
- * A body element's box with the part under the sticky controls clipped off, so its outline never draws over
- * them; null when the controls cover all of it. Anything else is returned as it is.
+ * A control's box with the parts the controls do not show clipped off, above and below; null when none of it
+ * shows. Without controls (`controlsBottom` is -Infinity) it is returned as it is.
  */
-function belowControls(ref: ElementRef, box: Box, controlsBottom: number): (Box & { clipPath?: string }) | null {
-  return scrollsUnderControls(ref) ? clipBelowControls(box, controlsBottom) : box;
+function clipToControls(box: Box, { controlsTop, controlsBottom }: Pick<Layout, 'controlsTop' | 'controlsBottom'>) {
+  const above = Math.max(0, controlsTop - box.top);
+  const below = Math.max(0, box.top + box.height - controlsBottom);
+  if (!Number.isFinite(controlsBottom) || (above === 0 && below === 0)) {
+    return box;
+  }
+  if (above + below >= box.height) {
+    return null;
+  }
+  // The side that is not clipped keeps room for the outline.
+  const inset = (cut: number) => (cut > 0 ? cut : -OUTLINE_BLEED);
+  return { ...box, clipPath: `inset(${inset(above)}px -${OUTLINE_BLEED}px ${inset(below)}px -${OUTLINE_BLEED}px)` };
 }
 
 /** A dashboard body box with the part under the sticky controls clipped off; null when they cover all of it. */
 function clipBelowControls(box: Box, controlsBottom: number): (Box & { clipPath?: string }) | null {
   const covered = controlsBottom - box.top;
-  if (covered <= 0) {
+  if (covered <= -OUTLINE_BLEED) {
     return box;
   }
   if (covered >= box.height) {
@@ -1213,28 +1309,57 @@ function clipBelowControls(box: Box, controlsBottom: number): (Box & { clipPath?
   return { ...box, clipPath: `inset(${covered}px -${OUTLINE_BLEED}px -${OUTLINE_BLEED}px)` };
 }
 
-/** Whether a body element's pin would sit on the sticky controls: it is hidden, with its editor anchor. */
-function isPinUnderControls(box: Box, item: Pick<ComposerAnnotation, 'ref' | 'point' | 'state'>, layout: Layout) {
-  return scrollsUnderControls(item.ref) && pinTail(box, item, layout).top - pinSize(item.state) < layout.controlsBottom;
+/** Whether an element lies entirely outside the overlay, scrolled out of view. */
+function isBoxOutside(box: Box, overlay: Size) {
+  return box.left > overlay.width || box.top > overlay.height || box.left + box.width < 0 || box.top + box.height < 0;
+}
+
+/**
+ * Where an item's pin tail sits, and whether its pin is hidden. In the dashboard body a pin that would sit on the
+ * sticky controls is hidden once its element's top has scrolled under them, but one whose element still starts
+ * below them (a screenshot dragged up to the controls) is held just under them instead, so it stays reachable. A
+ * variable's or a layer's pin is hidden once the controls have scrolled its point out of sight, though the rest of
+ * the control may still show.
+ */
+function placePin(
+  box: Box,
+  item: Pick<ComposerAnnotation, 'ref' | 'point' | 'state'>,
+  layout: Layout,
+  inBody: boolean
+): { tail: { left: number; top: number }; hidden: boolean } {
+  const tail = pinTail(box, item, layout);
+  if (!inBody) {
+    if (!isControlRef(item.ref)) {
+      return { tail, hidden: false };
+    }
+    // The point, not the tail: the tail is held inside the overlay, so it can show while the point is cut off.
+    const point = box.top + item.point.y * box.height;
+    const pointHidden =
+      Number.isFinite(layout.controlsBottom) && (point < layout.controlsTop || point > layout.controlsBottom);
+    return { tail, hidden: pointHidden || !clipToControls(box, layout) };
+  }
+  const floor = layout.controlsBottom + pinSize(item.state);
+  if (tail.top >= floor) {
+    return { tail, hidden: false };
+  }
+  return box.top >= layout.controlsBottom ? { tail: { ...tail, top: floor }, hidden: false } : { tail, hidden: true };
 }
 
 /** The pin's visual centre, where the editor anchor sits: half a pin right of and above the tail tip. */
-function pinCentre(box: Box, item: Pick<ComposerAnnotation, 'point' | 'state'>, overlay: Size) {
-  const tail = pinTail(box, item, overlay);
-  const half = pinSize(item.state) / 2;
+function pinCentre(tail: { left: number; top: number }, state: ComposerAnnotation['state']) {
+  const half = pinSize(state) / 2;
   return { left: tail.left + half, top: tail.top - half };
 }
 
 /**
- * Where an item's editor anchor sits, relative to the overlay: the pin's centre, clamped to what is visible
- * (the viewport, below the sticky controls for an element in the dashboard body). An active item's anchor
+ * Where an item's editor anchor sits, relative to the host below the sticky controls. An active item's anchor
  * holds the open editor, so it stays at the nearest visible edge however far its element scrolls, and the
  * editor never disappears mid-comment. A staged item's anchor (a hover preview) is null, and hidden, while
  * its pin is not shown: its element entirely off-screen, or its pin under the controls.
  */
 function anchorPosition(
   box: Box,
-  item: Pick<ComposerAnnotation, 'ref' | 'point' | 'state'>,
+  item: Pick<ComposerAnnotation, 'id' | 'state'>,
   layout: Layout,
   root: DOMRect
 ): { left: number; top: number } | null {
@@ -1243,17 +1368,19 @@ function anchorPosition(
   const left = root.left + box.left;
   const top = root.top + box.top;
   const offScreen = left > viewportWidth || top > viewportHeight || left + box.width < 0 || top + box.height < 0;
-  if (item.state !== 'active' && (offScreen || isPinUnderControls(box, item, layout))) {
+  if (item.state !== 'active' && (offScreen || layout.hiddenPins.has(item.id))) {
     return null;
   }
-  const minTop =
-    scrollsUnderControls(item.ref) && Number.isFinite(layout.controlsBottom)
-      ? root.top + layout.controlsBottom + CONTROLS_GAP
-      : 0;
-  const pin = pinCentre(box, item, layout);
+  const hostTop = root.top + Math.max(0, layout.controlsBottom);
+  const minTop = layout.controlsBottom > 0 ? Math.max(0, hostTop + CONTROLS_GAP) : 0;
+  const tail = layout.pins[item.id];
+  if (!tail) {
+    return null;
+  }
+  const pin = pinCentre(tail, item.state);
   const x = clamp(root.left + pin.left, 0, viewportWidth);
   const y = clamp(root.top + pin.top, Math.min(minTop, viewportHeight), viewportHeight);
-  return { left: x - root.left, top: y - root.top };
+  return { left: x - root.left, top: y - hostTop };
 }
 
 /**
@@ -1320,13 +1447,13 @@ function hintText(copy: HintCopy, session: ComposerSession<unknown>, drag: 'regi
     case 'element':
       return session.elementHint(drag);
     case 'variable':
-      return t('dashboard.composer.overlay.hint-variable', 'Click to comment on a variable, or drag to draw a region');
+      return t('dashboard.composer.overlay.hint-variable', 'Click to ask about a variable, or drag to draw a region');
     case 'variable-elements':
-      return t('dashboard.composer.overlay.hint-variable-select', 'Click to comment on a variable, or drag to select');
+      return t('dashboard.composer.overlay.hint-variable-select', 'Click to ask about a variable, or drag to select');
     case 'layer':
-      return t('dashboard.composer.overlay.hint-layer', 'Click to comment on an annotation, or drag to draw a region');
+      return t('dashboard.composer.overlay.hint-layer', 'Click to ask about an annotation, or drag to draw a region');
     case 'layer-elements':
-      return t('dashboard.composer.overlay.hint-layer-select', 'Click to comment on an annotation, or drag to select');
+      return t('dashboard.composer.overlay.hint-layer-select', 'Click to ask about an annotation, or drag to select');
     case 'region':
       return t('dashboard.composer.overlay.hint-region', 'Drag to draw a region');
     case 'elements':
@@ -1334,7 +1461,7 @@ function hintText(copy: HintCopy, session: ComposerSession<unknown>, drag: 'regi
     case 'screenshot':
       return t('dashboard.composer.overlay.hint-screenshot', 'Drag to capture a region');
     case 'text':
-      return t('dashboard.composer.overlay.hint-text', 'Select text to comment on it');
+      return t('dashboard.composer.overlay.hint-text', 'Select text to ask about it');
     case 'remove':
       return t('dashboard.composer.overlay.hint-remove', 'Click to mark for removal');
     case 'not-removable':
@@ -1618,14 +1745,17 @@ function elementRootsIn(
   elementSelector: string,
   rect: Box
 ): Array<{ root: HTMLElement; kind: DragRootKind }> {
-  const controlsBottom = container.querySelector(CONTROLS_SELECTOR)?.getBoundingClientRect().bottom ?? -Infinity;
+  const controls = visibleControls(container);
   const selector = `${elementSelector}, ${VARIABLE_CONTROL_SELECTOR}, ${DATA_LAYER_CONTROL_SELECTOR}`;
   return [...container.querySelectorAll<HTMLElement>(selector)].flatMap((root) => {
     const kind = dragRootKind(root);
     const bounds = root.getBoundingClientRect();
-    const top = kind === 'element' ? Math.max(bounds.top, controlsBottom) : bounds.top;
+    // A control the controls have scrolled out of sight does not count, any more than the part of an element
+    // under them.
+    const top = Math.max(bounds.top, (kind === 'element' ? controls?.bottom : controls?.top) ?? -Infinity);
+    const bottom = Math.min(bounds.bottom, (kind === 'element' ? undefined : controls?.bottom) ?? Infinity);
     const width = Math.min(rect.left + rect.width, bounds.right) - Math.max(rect.left, bounds.left);
-    const height = Math.min(rect.top + rect.height, bounds.bottom) - Math.max(rect.top, top);
+    const height = Math.min(rect.top + rect.height, bottom) - Math.max(rect.top, top);
     return width > 0 && height > 0 ? [{ root, kind }] : [];
   });
 }
@@ -1897,10 +2027,7 @@ function getStyles(theme: GrafanaTheme2) {
     }),
     anchorHost: css({
       position: 'absolute',
-      top: 0,
-      left: 0,
-      width: 0,
-      height: 0,
+      inset: 0,
     }),
   };
 }

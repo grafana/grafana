@@ -82,6 +82,8 @@ export function getNavTitle(navId: string | undefined) {
     case 'alert-list':
     case 'alert-rules':
       return t('nav.alerting-list.title', 'Alert rules');
+    case 'recording-rules':
+      return t('nav.alerting-recording-rules.title', 'Recording rules');
     case 'alert-list-legacy':
       return t('nav.alert-list-legacy.title', 'Alert rules');
     case 'receivers':
@@ -171,7 +173,7 @@ export function getNavTitle(navId: string | undefined) {
     case 'alerts-and-incidents':
       return t('nav.alerts-and-incidents.title', 'Alerts & IRM');
     case 'testing-and-synthetics':
-      return t('nav.testing-and-synthetics.title', 'Testing & synthetics');
+      return t('nav.testing-and-synthetics.title', 'Testing and Synthetics');
     case 'plugin-page-grafana-incident-app':
       return t('nav.incidents.title', 'Incident');
     case 'plugin-page-grafana-ml-app':
@@ -192,8 +194,8 @@ export function getNavTitle(navId: string | undefined) {
       return t('nav.frontend-app.title', 'Frontend');
     case 'plugin-page-grafana-synthetic-monitoring-app':
       return t('nav.synthetics.title', 'Synthetics');
-    case 'plugin-page-grafana-agentictesting-app':
-      return t('nav.agentic-testing.title', 'Agentic testing');
+    case 'plugin-page-grafana-unifiedresourceview-app':
+      return t('nav.resources.title', 'Resources');
     case 'help':
       return t('nav.help.title', 'Help');
     case 'profile/settings':
@@ -277,6 +279,8 @@ export function getNavSubTitle(navId: string | undefined) {
     case 'alert-list':
     case 'alert-rules':
       return t('nav.alerting-list.subtitle', 'Rules that determine whether an alert will fire');
+    case 'recording-rules':
+      return t('nav.alerting-recording-rules.subtitle', 'Rules that pre-compute and record values as new time series');
     case 'receivers':
       return t(
         'nav.alerting-receivers.subtitle',

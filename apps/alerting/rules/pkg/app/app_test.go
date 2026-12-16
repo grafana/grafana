@@ -3,6 +3,7 @@ package app_test
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -13,6 +14,7 @@ import (
 	"github.com/grafana/grafana-app-sdk/resource"
 	"github.com/grafana/grafana-app-sdk/simple"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	"github.com/grafana/grafana/apps/alerting/rules/pkg/apis/alerting/v0alpha1"
 	v1 "github.com/grafana/grafana/apps/alerting/rules/pkg/apis/alerting/v1beta1"
@@ -52,14 +54,6 @@ func ruleSequenceValidator(t *testing.T, cfg config.RuntimeConfig) *simple.Valid
 		Build()
 	require.NoError(t, err)
 	return v
-}
-
-// funcMembershipResolver adapts a function to the RuleSequenceMembershipResolver
-// interface for use in tests.
-type funcMembershipResolver func(ctx context.Context, uids []string) (map[string]config.RuleSequenceMembership, error)
-
-func (f funcMembershipResolver) Resolve(ctx context.Context, uids []string) (map[string]config.RuleSequenceMembership, error) {
-	return f(ctx, uids)
 }
 
 func makeDefaultRuntimeConfig() config.RuntimeConfig {
@@ -104,7 +98,7 @@ func TestAlertRuleValidation_Success(t *testing.T) {
 
 	req := &appsdk.AdmissionRequest{Action: resource.AdmissionActionCreate, Object: r}
 	validator := alertRuleValidator(t, makeDefaultRuntimeConfig())
-	require.NoError(t, validator.Validate(context.Background(), req))
+	require.NoError(t, validator.Validate(t.Context(), req))
 }
 
 func TestAlertRuleValidation_OpenAPISchemaValidation(t *testing.T) {
@@ -120,7 +114,7 @@ func TestAlertRuleValidation_OpenAPISchemaValidation(t *testing.T) {
 		r.Annotations = map[string]string{}
 		r.Spec.NoDataState = v1.AlertRuleNoDataState("Bogus")
 
-		err := validator.Validate(context.Background(), &appsdk.AdmissionRequest{Action: resource.AdmissionActionCreate, Object: r})
+		err := validator.Validate(t.Context(), &appsdk.AdmissionRequest{Action: resource.AdmissionActionCreate, Object: r})
 		require.True(t, apierrors.IsInvalid(err), "expected schema Invalid error, got %v", err)
 	})
 
@@ -128,7 +122,7 @@ func TestAlertRuleValidation_OpenAPISchemaValidation(t *testing.T) {
 		r := baseAlertRule()
 		r.Annotations = map[string]string{v1.FolderAnnotationKey: "does-not-exist"}
 
-		err := validator.Validate(context.Background(), &appsdk.AdmissionRequest{Action: resource.AdmissionActionCreate, Object: r})
+		err := validator.Validate(t.Context(), &appsdk.AdmissionRequest{Action: resource.AdmissionActionCreate, Object: r})
 		require.Error(t, err)
 		require.False(t, apierrors.IsForbidden(err), "expected semantic (non-Forbidden) error, got %v", err)
 	})
@@ -148,16 +142,16 @@ func TestAlertRuleMutation_DefaultsNotificationSettingsType(t *testing.T) {
 		Build()
 	require.NoError(t, err)
 
-	err = validator.Validate(context.Background(), &appsdk.AdmissionRequest{Action: resource.AdmissionActionCreate, Object: r})
+	err = validator.Validate(t.Context(), &appsdk.AdmissionRequest{Action: resource.AdmissionActionCreate, Object: r})
 	// this should fail because the mutator hasn't added the default type yet
 	require.Error(t, err, "empty notification settings type should fail schema validation before mutation")
 
-	resp, err := alertrule.NewMutator(makeDefaultRuntimeConfig()).Mutate(context.Background(), &appsdk.AdmissionRequest{Action: resource.AdmissionActionCreate, Object: r})
+	resp, err := alertrule.NewMutator(makeDefaultRuntimeConfig()).Mutate(t.Context(), &appsdk.AdmissionRequest{Action: resource.AdmissionActionCreate, Object: r})
 	require.NoError(t, err)
 	mutated := resp.UpdatedObject.(*v1.AlertRule)
 	require.Equal(t, v1.AlertRuleNotificationSettingsTypeSimplifiedRouting, mutated.Spec.NotificationSettings.SimplifiedRouting.Type)
 
-	require.NoError(t, validator.Validate(context.Background(), &appsdk.AdmissionRequest{Action: resource.AdmissionActionCreate, Object: mutated}))
+	require.NoError(t, validator.Validate(t.Context(), &appsdk.AdmissionRequest{Action: resource.AdmissionActionCreate, Object: mutated}))
 }
 
 // The apiserver can hand admission the version the request was sent as, which
@@ -172,7 +166,7 @@ func TestAlertRuleAdmission_RequestVersion(t *testing.T) {
 	alpha := r.(*v0alpha1.AlertRule)
 	alpha.Labels = nil
 
-	resp, err := alertrule.NewMutator(makeDefaultRuntimeConfig()).Mutate(context.Background(), &appsdk.AdmissionRequest{Action: resource.AdmissionActionCreate, Object: alpha})
+	resp, err := alertrule.NewMutator(makeDefaultRuntimeConfig()).Mutate(t.Context(), &appsdk.AdmissionRequest{Action: resource.AdmissionActionCreate, Object: alpha})
 	require.NoError(t, err)
 	mutated, ok := resp.UpdatedObject.(*v0alpha1.AlertRule)
 	require.True(t, ok, "got %T", resp.UpdatedObject)
@@ -183,7 +177,7 @@ func TestAlertRuleAdmission_RequestVersion(t *testing.T) {
 		OnWrite(alertrule.ValidateWrite(makeDefaultRuntimeConfig())).
 		Build()
 	require.NoError(t, err)
-	require.NoError(t, validator.Validate(context.Background(), &appsdk.AdmissionRequest{Action: resource.AdmissionActionCreate, Object: mutated}))
+	require.NoError(t, validator.Validate(t.Context(), &appsdk.AdmissionRequest{Action: resource.AdmissionActionCreate, Object: mutated}))
 }
 
 func TestAlertRuleValidation_SuccessWithNamedRoutingTree(t *testing.T) {
@@ -197,7 +191,7 @@ func TestAlertRuleValidation_SuccessWithNamedRoutingTree(t *testing.T) {
 
 	req := &appsdk.AdmissionRequest{Action: resource.AdmissionActionCreate, Object: r}
 	validator := alertRuleValidator(t, makeDefaultRuntimeConfig())
-	require.NoError(t, validator.Validate(context.Background(), req))
+	require.NoError(t, validator.Validate(t.Context(), req))
 }
 
 func TestAlertRuleValidation_SuccessWithDatasourceQuery(t *testing.T) {
@@ -228,7 +222,7 @@ func TestAlertRuleValidation_SuccessWithDatasourceQuery(t *testing.T) {
 
 	req := &appsdk.AdmissionRequest{Action: resource.AdmissionActionCreate, Object: r}
 	validator := alertRuleValidator(t, makeDefaultRuntimeConfig())
-	require.NoError(t, validator.Validate(context.Background(), req))
+	require.NoError(t, validator.Validate(t.Context(), req))
 }
 
 func TestAlertRuleValidation_SuccessWithExpressionDatasourceWithoutRelativeTimeRange(t *testing.T) {
@@ -255,7 +249,7 @@ func TestAlertRuleValidation_SuccessWithExpressionDatasourceWithoutRelativeTimeR
 
 	req := &appsdk.AdmissionRequest{Action: resource.AdmissionActionCreate, Object: r}
 	validator := alertRuleValidator(t, makeDefaultRuntimeConfig())
-	require.NoError(t, validator.Validate(context.Background(), req))
+	require.NoError(t, validator.Validate(t.Context(), req))
 }
 
 func TestAlertRuleValidation_SuccessWithoutDatasourceUIDWithoutRelativeTimeRange(t *testing.T) {
@@ -280,14 +274,14 @@ func TestAlertRuleValidation_SuccessWithoutDatasourceUIDWithoutRelativeTimeRange
 
 	req := &appsdk.AdmissionRequest{Action: resource.AdmissionActionCreate, Object: r}
 	validator := alertRuleValidator(t, makeDefaultRuntimeConfig())
-	require.NoError(t, validator.Validate(context.Background(), req))
+	require.NoError(t, validator.Validate(t.Context(), req))
 }
 
 func TestAlertRuleValidation_Errors(t *testing.T) {
 	mk := func(mut func(r *v1.AlertRule)) error {
 		r := baseAlertRule()
 		mut(r)
-		return alertRuleValidator(t, makeDefaultRuntimeConfig()).Validate(context.Background(), &appsdk.AdmissionRequest{Action: resource.AdmissionActionCreate, Object: r})
+		return alertRuleValidator(t, makeDefaultRuntimeConfig()).Validate(t.Context(), &appsdk.AdmissionRequest{Action: resource.AdmissionActionCreate, Object: r})
 	}
 
 	assert.Error(t, mk(func(r *v1.AlertRule) { r.Annotations = nil }), "want folder required error")
@@ -345,6 +339,28 @@ func TestAlertRuleValidation_Errors(t *testing.T) {
 			"A": v1.AlertRuleExpression{Model: map[string]any{"expr": "1"}, Source: new(true), DatasourceUID: &dsUID},
 		}
 	}), "want query expression requires relative time range error")
+
+	// A check the legacy rule store makes when it writes a rule.
+	assert.Error(t, mk(func(r *v1.AlertRule) { r.Name = "has.dot" }), "want invalid name characters error")
+	assert.Error(t, mk(func(r *v1.AlertRule) { r.Name = strings.Repeat("a", v1.AlertRuleMaxNameLength+1) }), "want name too long error")
+	assert.Error(t, mk(func(r *v1.AlertRule) { r.Spec.Title = "" }), "want empty title error")
+}
+
+func TestAlertRuleValidation_StoreParityOnUpdate(t *testing.T) {
+	update := func(mut func(r *v1.AlertRule)) error {
+		old := baseAlertRule()
+		old.Labels = map[string]string{v1.GroupLabelKey: "grp", v1.GroupIndexLabelKey: "0"}
+		r := old.DeepCopy()
+		mut(r)
+		return alertRuleValidator(t, makeDefaultRuntimeConfig()).Validate(t.Context(), &appsdk.AdmissionRequest{Action: resource.AdmissionActionUpdate, Object: r, OldObject: old})
+	}
+
+	require.NoError(t, update(func(r *v1.AlertRule) {}))
+	// The name can't change on update, so it is only checked when the rule is created.
+	require.NoError(t, update(func(r *v1.AlertRule) { r.Name = "has.dot" }))
+	assert.Error(t, update(func(r *v1.AlertRule) {
+		r.Labels[v1.GroupLabelKey] = strings.Repeat("g", v1.AlertRuleMaxRuleGroupNameLength+1)
+	}), "want group name too long error")
 }
 
 func baseAlertRule() *v1.AlertRule {
@@ -381,7 +397,7 @@ func TestRecordingRuleValidation_Success(t *testing.T) {
 
 	req := &appsdk.AdmissionRequest{Action: resource.AdmissionActionCreate, Object: r}
 	validator := recordingRuleValidator(t, makeDefaultRuntimeConfig())
-	require.NoError(t, validator.Validate(context.Background(), req))
+	require.NoError(t, validator.Validate(t.Context(), req))
 }
 
 func TestRecordingRuleValidation_SuccessWithDatasourceQuery(t *testing.T) {
@@ -412,7 +428,7 @@ func TestRecordingRuleValidation_SuccessWithDatasourceQuery(t *testing.T) {
 
 	req := &appsdk.AdmissionRequest{Action: resource.AdmissionActionCreate, Object: r}
 	validator := recordingRuleValidator(t, makeDefaultRuntimeConfig())
-	require.NoError(t, validator.Validate(context.Background(), req))
+	require.NoError(t, validator.Validate(t.Context(), req))
 }
 
 func TestRecordingRuleValidation_SuccessWithExpressionDatasourceWithoutRelativeTimeRange(t *testing.T) {
@@ -439,7 +455,7 @@ func TestRecordingRuleValidation_SuccessWithExpressionDatasourceWithoutRelativeT
 
 	req := &appsdk.AdmissionRequest{Action: resource.AdmissionActionCreate, Object: r}
 	validator := recordingRuleValidator(t, makeDefaultRuntimeConfig())
-	require.NoError(t, validator.Validate(context.Background(), req))
+	require.NoError(t, validator.Validate(t.Context(), req))
 }
 
 func TestRecordingRuleValidation_SuccessWithoutDatasourceUIDWithoutRelativeTimeRange(t *testing.T) {
@@ -464,14 +480,14 @@ func TestRecordingRuleValidation_SuccessWithoutDatasourceUIDWithoutRelativeTimeR
 
 	req := &appsdk.AdmissionRequest{Action: resource.AdmissionActionCreate, Object: r}
 	validator := recordingRuleValidator(t, makeDefaultRuntimeConfig())
-	require.NoError(t, validator.Validate(context.Background(), req))
+	require.NoError(t, validator.Validate(t.Context(), req))
 }
 
 func TestRecordingRuleValidation_Errors(t *testing.T) {
 	mk := func(mut func(r *v1.RecordingRule)) error {
 		r := baseRecordingRule()
 		mut(r)
-		return recordingRuleValidator(t, makeDefaultRuntimeConfig()).Validate(context.Background(), &appsdk.AdmissionRequest{Action: resource.AdmissionActionCreate, Object: r})
+		return recordingRuleValidator(t, makeDefaultRuntimeConfig()).Validate(t.Context(), &appsdk.AdmissionRequest{Action: resource.AdmissionActionCreate, Object: r})
 	}
 
 	assert.Error(t, mk(func(r *v1.RecordingRule) { r.Annotations = nil }), "want folder required error")
@@ -505,6 +521,56 @@ func TestRecordingRuleValidation_Errors(t *testing.T) {
 			"A": v1.RecordingRuleExpression{Model: map[string]any{"expr": "1"}, Source: new(true), DatasourceUID: &dsUID},
 		}
 	}), "want query expression requires relative time range error")
+
+	// A check the legacy rule store makes when it writes a rule.
+	assert.Error(t, mk(func(r *v1.RecordingRule) { r.Name = "has.dot" }), "want invalid name characters error")
+	assert.Error(t, mk(func(r *v1.RecordingRule) { r.Name = strings.Repeat("a", v1.AlertRuleMaxNameLength+1) }), "want name too long error")
+	assert.Error(t, mk(func(r *v1.RecordingRule) { r.Spec.Title = "" }), "want empty title error")
+}
+
+func TestRuleValidation_AllowGroupLabelWrites(t *testing.T) {
+	grouped := func(labels map[string]string) map[string]string {
+		labels[v1.GroupLabelKey] = "g1"
+		labels[v1.GroupIndexLabelKey] = "0"
+		return labels
+	}
+	// optIn is the annotation value, or "" to leave the annotation off.
+	validators := map[string]func(action resource.AdmissionAction, optIn string) error{
+		"alertrule": func(action resource.AdmissionAction, optIn string) error {
+			r := baseAlertRule()
+			r.Labels = grouped(r.Labels)
+			if optIn != "" {
+				r.Annotations[v1.AllowGroupWritesAnnotationKey] = optIn
+			}
+			req := &appsdk.AdmissionRequest{Action: action, Object: r}
+			if action == resource.AdmissionActionUpdate {
+				req.OldObject = baseAlertRule()
+			}
+			return alertRuleValidator(t, makeDefaultRuntimeConfig()).Validate(t.Context(), req)
+		},
+		"recordingrule": func(action resource.AdmissionAction, optIn string) error {
+			r := baseRecordingRule()
+			r.Labels = grouped(r.Labels)
+			if optIn != "" {
+				r.Annotations[v1.AllowGroupWritesAnnotationKey] = optIn
+			}
+			req := &appsdk.AdmissionRequest{Action: action, Object: r}
+			if action == resource.AdmissionActionUpdate {
+				req.OldObject = baseRecordingRule()
+			}
+			return recordingRuleValidator(t, makeDefaultRuntimeConfig()).Validate(t.Context(), req)
+		},
+	}
+	for name, validate := range validators {
+		for _, action := range []resource.AdmissionAction{resource.AdmissionActionCreate, resource.AdmissionActionUpdate} {
+			t.Run(name+"/"+string(action), func(t *testing.T) {
+				require.Error(t, validate(action, ""), "no annotation keeps the rejection")
+				require.Error(t, validate(action, "false"))
+				require.Error(t, validate(action, "True"), "only the exact value true opts in")
+				require.NoError(t, validate(action, "true"))
+			})
+		}
+	}
 }
 
 func TestAlertRuleValidation_DeleteAndMoveGuardrails(t *testing.T) {
@@ -512,22 +578,12 @@ func TestAlertRuleValidation_DeleteAndMoveGuardrails(t *testing.T) {
 	baseCfg.FolderValidator = func(ctx context.Context, folderUID string) (bool, error) {
 		return folderUID == "f1" || folderUID == "f2", nil
 	}
-	baseCfg.MembershipResolver = funcMembershipResolver(func(ctx context.Context, uids []string) (map[string]config.RuleSequenceMembership, error) {
-		out := map[string]config.RuleSequenceMembership{}
-		for _, uid := range uids {
-			if uid == "uid-1" {
-				out[uid] = config.RuleSequenceMembership{SequenceUID: "seq-1", Found: true}
-			} else {
-				out[uid] = config.RuleSequenceMembership{}
-			}
-		}
-		return out, nil
-	})
+	baseCfg.ResolveSequenceMemberships = sequenceOwners(map[string]string{"uid-1": "seq-1"})
 
 	v := alertRuleValidator(t, baseCfg)
 
 	t.Run("delete blocked when rule is in sequence", func(t *testing.T) {
-		err := v.Validate(context.Background(), &appsdk.AdmissionRequest{
+		err := v.Validate(t.Context(), &appsdk.AdmissionRequest{
 			Action:    resource.AdmissionActionDelete,
 			OldObject: baseAlertRule(),
 		})
@@ -541,7 +597,7 @@ func TestAlertRuleValidation_DeleteAndMoveGuardrails(t *testing.T) {
 		newRule := baseAlertRule()
 		newRule.Annotations[v1.FolderAnnotationKey] = "f2"
 
-		err := v.Validate(context.Background(), &appsdk.AdmissionRequest{
+		err := v.Validate(t.Context(), &appsdk.AdmissionRequest{
 			Action:    resource.AdmissionActionUpdate,
 			Object:    newRule,
 			OldObject: oldRule,
@@ -557,22 +613,12 @@ func TestRecordingRuleValidation_DeleteAndMoveGuardrails(t *testing.T) {
 	baseCfg.FolderValidator = func(ctx context.Context, folderUID string) (bool, error) {
 		return folderUID == "f1" || folderUID == "f2", nil
 	}
-	baseCfg.MembershipResolver = funcMembershipResolver(func(ctx context.Context, uids []string) (map[string]config.RuleSequenceMembership, error) {
-		out := map[string]config.RuleSequenceMembership{}
-		for _, uid := range uids {
-			if uid == "uid-1" {
-				out[uid] = config.RuleSequenceMembership{SequenceUID: "seq-1", Found: true}
-			} else {
-				out[uid] = config.RuleSequenceMembership{}
-			}
-		}
-		return out, nil
-	})
+	baseCfg.ResolveSequenceMemberships = sequenceOwners(map[string]string{"uid-1": "seq-1"})
 
 	v := recordingRuleValidator(t, baseCfg)
 
 	t.Run("delete blocked when rule is in sequence", func(t *testing.T) {
-		err := v.Validate(context.Background(), &appsdk.AdmissionRequest{
+		err := v.Validate(t.Context(), &appsdk.AdmissionRequest{
 			Action:    resource.AdmissionActionDelete,
 			OldObject: baseRecordingRule(),
 		})
@@ -586,7 +632,7 @@ func TestRecordingRuleValidation_DeleteAndMoveGuardrails(t *testing.T) {
 		newRule := baseRecordingRule()
 		newRule.Annotations[v1.FolderAnnotationKey] = "f2"
 
-		err := v.Validate(context.Background(), &appsdk.AdmissionRequest{
+		err := v.Validate(t.Context(), &appsdk.AdmissionRequest{
 			Action:    resource.AdmissionActionUpdate,
 			Object:    newRule,
 			OldObject: oldRule,
@@ -639,21 +685,17 @@ func ruleSequenceRuntimeConfig() config.RuntimeConfig {
 	cfg := makeDefaultRuntimeConfig()
 	cfg.ResolveRuleRef = func(ctx context.Context, uid string) (config.RuleRef, bool, error) {
 		switch uid {
-		case "rec-1", "rec-2", "alert-1":
+		case "rec-1", "rec-2":
+			return config.RuleRef{UID: uid, FolderUID: "f1", IsRecording: true}, true, nil
+		case "alert-1":
 			return config.RuleRef{UID: uid, FolderUID: "f1"}, true, nil
 		case "other-folder-rule":
-			return config.RuleRef{UID: uid, FolderUID: "f2"}, true, nil
+			return config.RuleRef{UID: uid, FolderUID: "f2", IsRecording: true}, true, nil
 		default:
 			return config.RuleRef{}, false, nil
 		}
 	}
-	cfg.MembershipResolver = funcMembershipResolver(func(ctx context.Context, uids []string) (map[string]config.RuleSequenceMembership, error) {
-		out := make(map[string]config.RuleSequenceMembership, len(uids))
-		for _, uid := range uids {
-			out[uid] = config.RuleSequenceMembership{}
-		}
-		return out, nil
-	})
+	cfg.ResolveSequenceMemberships = sequenceOwners(nil)
 	return cfg
 }
 
@@ -661,7 +703,7 @@ func TestRuleSequenceValidation_Success(t *testing.T) {
 	r := baseRuleSequence()
 	req := &appsdk.AdmissionRequest{Action: resource.AdmissionActionCreate, Object: r}
 	validator := ruleSequenceValidator(t, ruleSequenceRuntimeConfig())
-	require.NoError(t, validator.Validate(context.Background(), req))
+	require.NoError(t, validator.Validate(t.Context(), req))
 }
 
 func TestRuleSequenceValidation_Errors(t *testing.T) {
@@ -670,7 +712,7 @@ func TestRuleSequenceValidation_Errors(t *testing.T) {
 	mk := func(mut func(r *v1.RuleSequence)) error {
 		r := baseRuleSequence()
 		mut(r)
-		return ruleSequenceValidator(t, cfg).Validate(context.Background(), &appsdk.AdmissionRequest{Action: resource.AdmissionActionCreate, Object: r})
+		return ruleSequenceValidator(t, cfg).Validate(t.Context(), &appsdk.AdmissionRequest{Action: resource.AdmissionActionCreate, Object: r})
 	}
 
 	t.Run("missing folder", func(t *testing.T) {
@@ -707,10 +749,9 @@ func TestRuleSequenceValidation_Errors(t *testing.T) {
 
 	t.Run("duplicate name", func(t *testing.T) {
 		err := mk(func(r *v1.RuleSequence) {
-			r.Spec.RecordingRules = []v1.RuleSequenceRuleRef{{Name: "rec-1"}}
-			r.Spec.AlertRules = []v1.RuleSequenceRuleRef{{Name: "rec-1"}}
+			r.Spec.RecordingRules = []v1.RuleSequenceRuleRef{{Name: "rec-1"}, {Name: "rec-1"}}
 		})
-		require.Error(t, err)
+		require.ErrorContains(t, err, `rule "rec-1" appears multiple times`)
 	})
 
 	t.Run("rule does not exist", func(t *testing.T) {
@@ -726,6 +767,21 @@ func TestRuleSequenceValidation_Errors(t *testing.T) {
 			r.Spec.AlertRules = nil
 		})
 		require.Error(t, err)
+	})
+
+	t.Run("alert rule in recording rules", func(t *testing.T) {
+		err := mk(func(r *v1.RuleSequence) {
+			r.Spec.RecordingRules = []v1.RuleSequenceRuleRef{{Name: "alert-1"}}
+			r.Spec.AlertRules = nil
+		})
+		require.ErrorContains(t, err, `rule "alert-1" is an alert rule but is listed in recordingRules`)
+	})
+
+	t.Run("recording rule in alert rules", func(t *testing.T) {
+		err := mk(func(r *v1.RuleSequence) {
+			r.Spec.AlertRules = []v1.RuleSequenceRuleRef{{Name: "rec-2"}}
+		})
+		require.ErrorContains(t, err, `rule "rec-2" is a recording rule but is listed in alertRules`)
 	})
 
 	t.Run("invalid provenance", func(t *testing.T) {
@@ -746,21 +802,11 @@ func TestRuleSequenceValidation_Errors(t *testing.T) {
 func TestRuleSequenceValidation_MembershipGuardrails(t *testing.T) {
 	cfg := ruleSequenceRuntimeConfig()
 	// Override membership resolver: rec-1 already belongs to seq-other
-	cfg.MembershipResolver = funcMembershipResolver(func(ctx context.Context, uids []string) (map[string]config.RuleSequenceMembership, error) {
-		out := make(map[string]config.RuleSequenceMembership, len(uids))
-		for _, uid := range uids {
-			if uid == "rec-1" {
-				out[uid] = config.RuleSequenceMembership{SequenceUID: "seq-other", Found: true}
-			} else {
-				out[uid] = config.RuleSequenceMembership{}
-			}
-		}
-		return out, nil
-	})
+	cfg.ResolveSequenceMemberships = sequenceOwners(map[string]string{"rec-1": "seq-other"})
 
 	t.Run("create blocked when rule belongs to another sequence", func(t *testing.T) {
 		r := baseRuleSequence()
-		err := ruleSequenceValidator(t, cfg).Validate(context.Background(), &appsdk.AdmissionRequest{
+		err := ruleSequenceValidator(t, cfg).Validate(t.Context(), &appsdk.AdmissionRequest{
 			Action: resource.AdmissionActionCreate,
 			Object: r,
 		})
@@ -770,24 +816,41 @@ func TestRuleSequenceValidation_MembershipGuardrails(t *testing.T) {
 
 	t.Run("update allowed when rule belongs to same sequence", func(t *testing.T) {
 		cfg2 := cfg
-		cfg2.MembershipResolver = funcMembershipResolver(func(ctx context.Context, uids []string) (map[string]config.RuleSequenceMembership, error) {
-			out := make(map[string]config.RuleSequenceMembership, len(uids))
-			for _, uid := range uids {
-				if uid == "rec-1" {
-					// Same sequence as the object being validated (seq-1)
-					out[uid] = config.RuleSequenceMembership{SequenceUID: "seq-1", Found: true}
-				} else {
-					out[uid] = config.RuleSequenceMembership{}
-				}
-			}
-			return out, nil
-		})
+		cfg2.ResolveSequenceMemberships = sequenceOwners(map[string]string{"rec-1": "seq-1"})
 		r := baseRuleSequence()
-		err := ruleSequenceValidator(t, cfg2).Validate(context.Background(), &appsdk.AdmissionRequest{
+		err := ruleSequenceValidator(t, cfg2).Validate(t.Context(), &appsdk.AdmissionRequest{
 			Action: resource.AdmissionActionUpdate,
 			Object: r,
 		})
 		require.NoError(t, err)
+	})
+}
+
+func TestRuleSequenceValidation_BeingDeleted(t *testing.T) {
+	// The sequence's recording rule was deleted after the sequence was written.
+	old := baseRuleSequence()
+	old.Spec.RecordingRules = []v1.RuleSequenceRuleRef{{Name: "deleted-rule"}}
+	old.DeletionTimestamp = &metav1.Time{Time: time.Now()}
+	old.Finalizers = []string{"finalizer"}
+
+	validate := func(r *v1.RuleSequence) error {
+		return ruleSequenceValidator(t, ruleSequenceRuntimeConfig()).Validate(t.Context(), &appsdk.AdmissionRequest{
+			Action:    resource.AdmissionActionUpdate,
+			Object:    r,
+			OldObject: old,
+		})
+	}
+
+	t.Run("finalizer removal is allowed", func(t *testing.T) {
+		r := old.Copy().(*v1.RuleSequence)
+		r.Finalizers = nil
+		require.NoError(t, validate(r))
+	})
+
+	t.Run("spec change is validated", func(t *testing.T) {
+		r := old.Copy().(*v1.RuleSequence)
+		r.Spec.AlertRules = nil
+		require.ErrorContains(t, validate(r), `rule "deleted-rule" does not exist`)
 	})
 }
 
@@ -798,7 +861,7 @@ func TestRuleSequenceMutation(t *testing.T) {
 		r := baseRuleSequence()
 		r.Labels = nil
 		mutator := rulesequence.NewMutator(cfg)
-		resp, err := mutator.Mutate(context.Background(), &appsdk.AdmissionRequest{
+		resp, err := mutator.Mutate(t.Context(), &appsdk.AdmissionRequest{
 			Action: resource.AdmissionActionCreate,
 			Object: r,
 		})
@@ -811,7 +874,7 @@ func TestRuleSequenceMutation(t *testing.T) {
 		r := baseRuleSequence()
 		r.Spec.Trigger.Interval = v1.RuleSequencePromDuration("120s")
 		mutator := rulesequence.NewMutator(cfg)
-		resp, err := mutator.Mutate(context.Background(), &appsdk.AdmissionRequest{
+		resp, err := mutator.Mutate(t.Context(), &appsdk.AdmissionRequest{
 			Action: resource.AdmissionActionCreate,
 			Object: r,
 		})
@@ -825,7 +888,7 @@ func TestRuleSequenceMutation(t *testing.T) {
 		r.Annotations = map[string]string{} // no folder annotation
 		r.Labels = nil
 		mutator := rulesequence.NewMutator(cfg)
-		resp, err := mutator.Mutate(context.Background(), &appsdk.AdmissionRequest{
+		resp, err := mutator.Mutate(t.Context(), &appsdk.AdmissionRequest{
 			Action: resource.AdmissionActionCreate,
 			Object: r,
 		})
@@ -835,4 +898,21 @@ func TestRuleSequenceMutation(t *testing.T) {
 			assert.NotContains(t, updated.Labels, v1.FolderLabelKey)
 		}
 	})
+}
+
+// sequenceOwners fakes ResolveSequenceMemberships: owners maps a rule UID to the
+// sequence that owns it, whichever kind of rule it is.
+func sequenceOwners(owners map[string]string) func(context.Context, string, []string, []string) (map[string]string, map[string]string, error) {
+	resolve := func(uids []string) map[string]string {
+		out := make(map[string]string, len(uids))
+		for _, uid := range uids {
+			if seq, ok := owners[uid]; ok {
+				out[uid] = seq
+			}
+		}
+		return out
+	}
+	return func(_ context.Context, _ string, recordingUIDs, alertUIDs []string) (map[string]string, map[string]string, error) {
+		return resolve(recordingUIDs), resolve(alertUIDs), nil
+	}
 }

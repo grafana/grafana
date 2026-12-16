@@ -210,7 +210,7 @@ func TestNewStagedGitRepository(t *testing.T) {
 				},
 			}
 
-			stagedRepo, err := NewStagedGitRepository(context.Background(), gitRepo, tt.opts)
+			stagedRepo, err := NewStagedGitRepository(t.Context(), gitRepo, tt.opts)
 			if tt.wantError != nil {
 				require.EqualError(t, err, tt.wantError.Error())
 			} else {
@@ -319,7 +319,7 @@ func TestStagedGitRepository_Read(t *testing.T) {
 			}
 
 			stagedRepo := createTestStagedRepositoryWithWriter(&mocks.FakeStagedWriter{}, opts, mockClient)
-			fileInfo, err := stagedRepo.Read(context.Background(), tt.path, tt.ref)
+			fileInfo, err := stagedRepo.Read(t.Context(), tt.path, tt.ref)
 			if tt.wantError != nil {
 				require.EqualError(t, err, tt.wantError.Error())
 			} else {
@@ -374,7 +374,7 @@ func TestStagedGitRepository_ReadTree(t *testing.T) {
 
 			stagedRepo := createTestStagedRepository(mockClient)
 
-			entries, err := stagedRepo.ReadTree(context.Background(), tt.ref)
+			entries, err := stagedRepo.ReadTree(t.Context(), tt.ref)
 
 			if tt.wantError != nil {
 				require.EqualError(t, err, tt.wantError.Error())
@@ -515,7 +515,7 @@ func TestStagedGitRepository_Create(t *testing.T) {
 
 			stagedRepo := createTestStagedRepositoryWithWriter(mockWriter, tt.opts)
 
-			err := stagedRepo.Create(context.Background(), tt.path, tt.ref, tt.data, tt.message)
+			err := stagedRepo.Create(t.Context(), tt.path, tt.ref, tt.data, tt.message)
 
 			if tt.wantError != nil {
 				require.EqualError(t, err, tt.wantError.Error())
@@ -688,7 +688,7 @@ func TestStagedGitRepository_Write(t *testing.T) {
 
 			stagedRepo := createTestStagedRepositoryWithWriter(mockWriter, tt.opts)
 
-			err := stagedRepo.Write(context.Background(), tt.path, tt.ref, tt.data, tt.message)
+			err := stagedRepo.Write(t.Context(), tt.path, tt.ref, tt.data, tt.message)
 
 			if tt.wantError != nil {
 				require.EqualError(t, err, tt.wantError.Error())
@@ -817,7 +817,7 @@ func TestStagedGitRepository_Update(t *testing.T) {
 
 			stagedRepo := createTestStagedRepositoryWithWriter(mockWriter, tt.opts)
 
-			err := stagedRepo.Update(context.Background(), tt.path, tt.ref, tt.data, tt.message)
+			err := stagedRepo.Update(t.Context(), tt.path, tt.ref, tt.data, tt.message)
 
 			if tt.wantError != nil {
 				require.EqualError(t, err, tt.wantError.Error())
@@ -926,7 +926,7 @@ func TestStagedGitRepository_Delete(t *testing.T) {
 
 			stagedRepo := createTestStagedRepositoryWithWriter(mockWriter, tt.opts)
 
-			err := stagedRepo.Delete(context.Background(), tt.path, tt.ref, tt.message)
+			err := stagedRepo.Delete(t.Context(), tt.path, tt.ref, tt.message)
 
 			if tt.wantError != nil {
 				require.EqualError(t, err, tt.wantError.Error())
@@ -1094,7 +1094,7 @@ func TestStagedGitRepository_Push(t *testing.T) {
 
 			stagedRepo := createTestStagedRepositoryWithWriter(mockWriter, tt.opts)
 
-			err := stagedRepo.Push(context.Background())
+			err := stagedRepo.Push(t.Context())
 
 			if tt.wantError != nil {
 				// For nanogit error conversion tests, use ErrorIs to verify type conversion
@@ -1280,7 +1280,7 @@ func TestStagedGitRepository_Move(t *testing.T) {
 
 			stagedRepo := createTestStagedRepositoryWithWriter(mockWriter, tt.opts)
 
-			err := stagedRepo.Move(context.Background(), tt.oldPath, tt.newPath, tt.ref, tt.message)
+			err := stagedRepo.Move(t.Context(), tt.oldPath, tt.newPath, tt.ref, tt.message)
 
 			if tt.wantError != nil {
 				require.EqualError(t, err, tt.wantError.Error())
@@ -1411,7 +1411,7 @@ func TestStagedGitRepository_handleCommitAndPush(t *testing.T) {
 
 			stagedRepo := createTestStagedRepositoryWithWriter(mockWriter, tt.opts)
 
-			err := stagedRepo.handleCommitAndPush(context.Background(), tt.message)
+			err := stagedRepo.handleCommitAndPush(t.Context(), tt.message)
 
 			if tt.wantError != nil {
 				require.EqualError(t, err, tt.wantError.Error())
@@ -1441,7 +1441,7 @@ func TestStagedGitRepository_Remove(t *testing.T) {
 		mockWriter := &mocks.FakeStagedWriter{}
 		stagedRepo := createTestStagedRepositoryWithWriter(mockWriter, repository.StageOptions{})
 
-		err := stagedRepo.Remove(context.Background())
+		err := stagedRepo.Remove(t.Context())
 		require.NoError(t, err)
 		require.Equal(t, 1, mockWriter.CleanupCallCount())
 	})

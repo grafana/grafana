@@ -19,6 +19,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/go-kit/log/level"
@@ -88,7 +89,7 @@ func newTestPublisher(t *testing.T, srv *natsserver.Server) *PublisherService {
 	cfg := setting.NATSSettings{Enabled: true}
 	p := newPublisher(log.NewNopLogger(), newPublisherMetrics(), newTestConfig(srv, cfg))
 	t.Cleanup(p.close)
-	require.NoError(t, p.starting(context.Background()))
+	require.NoError(t, p.starting(t.Context()))
 	return p
 }
 
@@ -97,7 +98,7 @@ func newTestSubscriber(t *testing.T, srv *natsserver.Server) *SubscriberService 
 	cfg := setting.NATSSettings{Enabled: true}
 	s := newSubscriber(log.NewNopLogger(), newSubscriberMetrics(), newTestConfig(srv, cfg))
 	t.Cleanup(s.close)
-	require.NoError(t, s.starting(context.Background()))
+	require.NoError(t, s.starting(t.Context()))
 	return s
 }
 
@@ -112,14 +113,40 @@ func newTestServer(t *testing.T, nats setting.NATSSettings) (*Server, *Config) {
 	return s, ep
 }
 
-func startService(t *testing.T, ctx context.Context, svc services.Service) {
+func startService(t *testing.T, ctx context.Context, svc services.Service) context.CancelFunc {
 	t.Helper()
-	require.NoError(t, svc.StartAsync(ctx))
-	require.NoError(t, svc.AwaitRunning(ctx))
+	// t.Context is canceled before cleanup, which would stop servers before
+	// their clients finish draining. Let LIFO cleanup own service cancellation.
+	runCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
 	t.Cleanup(func() {
+		cancel()
 		svc.StopAsync()
-		_ = svc.AwaitTerminated(context.Background())
+		_ = svc.AwaitTerminated(context.WithoutCancel(t.Context()))
 	})
+	require.NoError(t, svc.StartAsync(runCtx))
+	require.NoError(t, svc.AwaitRunning(ctx))
+	return cancel
+}
+
+func TestStartServiceCleanup(t *testing.T) {
+	var server, client *services.BasicService
+	synctest.Test(t, func(t *testing.T) {
+		server = services.NewIdleService(nil, nil)
+		client = services.NewIdleService(nil, func(error) error {
+			if server.State() != services.Running {
+				t.Error("server stopped before the client finished shutting down")
+			}
+			return nil
+		})
+		startService(t, t.Context(), server)
+		startService(t, t.Context(), client)
+		t.Cleanup(func() {
+			synctest.Wait()
+			require.Equal(t, services.Running, client.State(), "test context cancellation must not bypass ordered cleanup")
+		})
+	})
+	require.Equal(t, services.Terminated, client.State())
+	require.Equal(t, services.Terminated, server.State())
 }
 
 func newTestClient(t *testing.T, role connRole, cfg *Config) (*connection, services.Service, func() error) {

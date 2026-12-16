@@ -6,6 +6,7 @@ import {
   ASSERTS_APP_ID,
   ASSISTANT_APP_ID,
   AUTH_APP_ID,
+  BROWSE_RESOURCES_APP_ID,
   HOSTED_TRACES_APP_ID,
   LOGS_DRILLDOWN_APP_ID,
   METRICS_DRILLDOWN_APP_ID,
@@ -38,7 +39,8 @@ export interface AppNavConfig {
   /**
    * Keeps the app, or the page, out of the nav altogether — for something a
    * deployment installs but does not surface, or surfaces only through pages
-   * placed individually (hiding an app does not hide those). The INI overrides
+   * placed individually (hiding an app does not hide those, nor, with path
+   * nesting on, the app's pages nested under them). The INI overrides
    * express this by naming a section that does not exist; here it is explicit.
    */
   hidden?: boolean;
@@ -162,21 +164,15 @@ const APP_NAV_CONFIG: Record<string, AppNavConfig> = {
   //////////////////////////
   // Testing & synthetics //
   //////////////////////////
-  'grafana-agentictesting-app': {
+  [SYNTHETIC_MONITORING_APP_ID]: {
     sectionId: NavID.testingAndSynthetics,
-    sortWeight: 1,
-    text: 'Agentic testing',
-    isNew: true,
+    sortWeight: 2,
+    text: 'Synthetics',
   },
   'k6-app': {
     sectionId: NavID.testingAndSynthetics,
-    sortWeight: 2,
-    text: 'Performance',
-  },
-  [SYNTHETIC_MONITORING_APP_ID]: {
-    sectionId: NavID.testingAndSynthetics,
     sortWeight: 3,
-    text: 'Synthetics',
+    text: 'Performance',
   },
   'grafana-e2e-test-o11y-app': {
     sectionId: NavID.testingAndSynthetics,
@@ -262,6 +258,12 @@ const APP_NAV_CONFIG: Record<string, AppNavConfig> = {
     sortWeight: NavWeight.apps + 1,
     text: 'Connections',
     icon: 'adjust-circle',
+  },
+  [BROWSE_RESOURCES_APP_ID]: {
+    sectionId: NavID.root,
+    sortWeight: NavWeight.apps - 1,
+    text: 'Resources',
+    icon: 'gf-resources',
   },
 
   ////////////////////////

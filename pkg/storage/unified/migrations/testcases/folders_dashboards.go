@@ -174,7 +174,7 @@ func createTestFolder(t *testing.T, helper *apis.K8sTestHelper, uid, title, pare
 		Updated:   now,
 		Data:      simplejson.MustJson(fmt.Appendf([]byte{}, `{"title": "%s", "uid": "%s"}`, title, uid)),
 	}
-	err := helper.GetEnv().SQLStore.WithDbSession(context.Background(), func(sess *sqlstore.DBSession) error {
+	err := helper.GetEnv().SQLStore.WithDbSession(t.Context(), func(sess *sqlstore.DBSession) error {
 		_, err := sess.Insert(dash)
 		return err
 	})
@@ -192,7 +192,7 @@ func createTestLibraryPanel(t *testing.T, helper *apis.K8sTestHelper, store libr
 		"title": "%s"
 	}`, name)
 
-	dto, err := store.CreateElement(context.Background(),
+	dto, err := store.CreateElement(t.Context(),
 		helper.Org1.Admin.Identity,
 		model.CreateLibraryElementCommand{
 			Name:      name,
@@ -236,7 +236,7 @@ func createTestDashboardWithLibraryPanel(t *testing.T, helper *apis.K8sTestHelpe
 		Updated:   now,
 		Data:      simplejson.MustJson([]byte(dashPayload)),
 	}
-	err = helper.GetEnv().SQLStore.WithDbSession(context.Background(), func(sess *sqlstore.DBSession) error {
+	err = helper.GetEnv().SQLStore.WithDbSession(t.Context(), func(sess *sqlstore.DBSession) error {
 		_, err := sess.Insert(dash)
 		return err
 	})
@@ -279,7 +279,7 @@ func createLargeDashboard(t *testing.T, helper *apis.K8sTestHelper, title, folde
 		Updated:   now,
 		Data:      simplejson.MustJson([]byte(dashPayload)),
 	}
-	err = helper.GetEnv().SQLStore.WithDbSession(context.Background(), func(sess *sqlstore.DBSession) error {
+	err = helper.GetEnv().SQLStore.WithDbSession(t.Context(), func(sess *sqlstore.DBSession) error {
 		_, err := sess.Insert(dash)
 		return err
 	})

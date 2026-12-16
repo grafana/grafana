@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { seedDataSources } from 'test/helpers/seedDataSources';
 
 import {
   type DataSourceInstanceSettings,
@@ -8,7 +9,6 @@ import {
   PluginType,
 } from '@grafana/data';
 import { selectors } from '@grafana/e2e-selectors';
-import { type DataSourceSrv, setDataSourceSrv } from '@grafana/runtime';
 import { mockBoundingClientRect } from '@grafana/test-utils';
 
 // Imported eagerly so the shim's lazy import resolves from the module cache, keeping the
@@ -35,14 +35,13 @@ function createDS(name: string): DataSourceInstanceSettings {
     baseUrl: '',
     info: pluginMetaInfo,
     module: '',
+    // The data source list only holds plugins with at least one capability
+    metrics: true,
   };
   return { name, uid: name + '-uid', meta, access: 'direct', jsonData: {}, type: '', readOnly: true };
 }
 
 const mockDS = createDS('mock.datasource');
-
-const getListMock = jest.fn();
-const getInstanceSettingsMock = jest.fn();
 
 jest.mock('@grafana/runtime', () => ({
   ...jest.requireActual('@grafana/runtime'),
@@ -56,7 +55,6 @@ jest.mock('../../hooks', () => {
   return {
     ...actual,
     useRecentlyUsedDataSources: () => [[], jest.fn()],
-    useDatasources: () => [mockDS],
   };
 });
 
@@ -66,16 +64,12 @@ const legacyPicker = () => screen.queryByLabelText('Data source picker select co
 beforeAll(() => {
   window.HTMLElement.prototype.scrollIntoView = jest.fn();
   mockBoundingClientRect();
-  setDataSourceSrv({
-    getList: getListMock,
-    getInstanceSettings: getInstanceSettingsMock,
-  } as unknown as DataSourceSrv);
 });
 
 beforeEach(() => {
   jest.clearAllMocks();
-  getListMock.mockReturnValue([mockDS]);
-  getInstanceSettingsMock.mockReturnValue(mockDS);
+  // The current data source still resolves through the legacy service, so seed that too
+  seedDataSources([mockDS], { legacySrv: 'mock' });
 });
 
 describe('RuntimeDataSourcePickerShim', () => {

@@ -5,13 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-	"unsafe"
-
-	jsoniter "github.com/json-iterator/go"
-	"github.com/modern-go/reflect2"
 
 	alertingModels "github.com/grafana/alerting/models"
-	"github.com/grafana/alerting/receivers"
 	"github.com/grafana/alerting/receivers/schema"
 
 	"github.com/grafana/grafana/pkg/services/ngalert/api/tooling/definitions"
@@ -20,15 +15,12 @@ import (
 // ContactPointFromContactPointExport parses the database model of the contact point (group of integrations) where settings are represented in JSON,
 // to strongly typed ContactPoint.
 func ContactPointFromContactPointExport(rawContactPoint definitions.ContactPointExport) (definitions.ContactPoint, error) {
-	j := jsoniter.ConfigCompatibleWithStandardLibrary
-	j.RegisterExtension(&contactPointsExtension{})
-
 	contactPoint := definitions.ContactPoint{
 		Name: rawContactPoint.Name,
 	}
 	var errs []error
 	for _, rawIntegration := range rawContactPoint.Receivers {
-		err := parseIntegration(j, &contactPoint, rawIntegration.Type, rawIntegration.DisableResolveMessage, json.RawMessage(rawIntegration.Settings))
+		err := parseIntegration(&contactPoint, rawIntegration.Type, rawIntegration.DisableResolveMessage, json.RawMessage(rawIntegration.Settings))
 		if err != nil {
 			// accumulate errors to report all at once.
 			errs = append(errs, fmt.Errorf("failed to parse %s integration (uid:%s): %w", rawIntegration.Type, rawIntegration.UID, err))
@@ -38,17 +30,12 @@ func ContactPointFromContactPointExport(rawContactPoint definitions.ContactPoint
 }
 
 // ContactPointToContactPointExport converts definitions.ContactPoint to alertingModels.ReceiverConfig.
-// It uses special extension for json-iterator API that properly handles marshalling of some specific fields.
+// Legacy settings conversions stay local so the API models keep their normal JSON representation.
 //
 //nolint:gocyclo
 func ContactPointToContactPointExport(cp definitions.ContactPoint) (alertingModels.ReceiverConfig, error) {
-	j := jsoniter.ConfigCompatibleWithStandardLibrary
-	// use json iterator with custom extension that has special codec for some field.
-	// This is needed to keep the API models clean and convert from database model
-	j.RegisterExtension(&contactPointsExtension{})
-
 	contactPointsLength := len(cp.Alertmanager) + len(cp.Dingding) + len(cp.Discord) + len(cp.Email) +
-		len(cp.Googlechat) + len(cp.Kafka) + len(cp.Line) + len(cp.Opsgenie) +
+		len(cp.Googlechat) + len(cp.Jira) + len(cp.Kafka) + len(cp.Line) + len(cp.Opsgenie) +
 		len(cp.Pagerduty) + len(cp.OnCall) + len(cp.Pushover) + len(cp.Sensugo) +
 		len(cp.Sns) + len(cp.Slack) + len(cp.Teams) + len(cp.Telegram) +
 		len(cp.Threema) + len(cp.Victorops) + len(cp.Webhook) + len(cp.Wecom) +
@@ -57,162 +44,185 @@ func ContactPointToContactPointExport(cp definitions.ContactPoint) (alertingMode
 	integration := make([]*alertingModels.IntegrationConfig, 0, contactPointsLength)
 
 	var errs []error
-	for _, i := range cp.Alertmanager {
-		el, err := marshallIntegration(j, "prometheus-alertmanager", i, i.DisableResolveMessage)
+	for index := range cp.Alertmanager {
+		i := &cp.Alertmanager[index]
+		el, err := marshallIntegration("prometheus-alertmanager", i, i.DisableResolveMessage)
 		if err != nil {
 			errs = append(errs, err)
 		}
 		integration = append(integration, el)
 	}
-	for _, i := range cp.Dingding {
-		el, err := marshallIntegration(j, "dingding", i, i.DisableResolveMessage)
+	for index := range cp.Dingding {
+		i := &cp.Dingding[index]
+		el, err := marshallIntegration("dingding", i, i.DisableResolveMessage)
 		if err != nil {
 			errs = append(errs, err)
 		}
 		integration = append(integration, el)
 	}
-	for _, i := range cp.Discord {
-		el, err := marshallIntegration(j, "discord", i, i.DisableResolveMessage)
+	for index := range cp.Discord {
+		i := &cp.Discord[index]
+		el, err := marshallIntegration("discord", i, i.DisableResolveMessage)
 		if err != nil {
 			errs = append(errs, err)
 		}
 		integration = append(integration, el)
 	}
-	for _, i := range cp.Email {
-		el, err := marshallIntegration(j, "email", i, i.DisableResolveMessage)
+	for index := range cp.Email {
+		i := &cp.Email[index]
+		el, err := marshallIntegration("email", i, i.DisableResolveMessage)
 		if err != nil {
 			errs = append(errs, err)
 		}
 		integration = append(integration, el)
 	}
-	for _, i := range cp.Googlechat {
-		el, err := marshallIntegration(j, "googlechat", i, i.DisableResolveMessage)
+	for index := range cp.Googlechat {
+		i := &cp.Googlechat[index]
+		el, err := marshallIntegration("googlechat", i, i.DisableResolveMessage)
 		if err != nil {
 			errs = append(errs, err)
 		}
 		integration = append(integration, el)
 	}
-	for _, i := range cp.Jira {
-		el, err := marshallIntegration(j, "jira", i, i.DisableResolveMessage)
+	for index := range cp.Jira {
+		i := &cp.Jira[index]
+		el, err := marshallIntegration("jira", i, i.DisableResolveMessage)
 		if err != nil {
 			errs = append(errs, err)
 		}
 		integration = append(integration, el)
 	}
-	for _, i := range cp.Kafka {
-		el, err := marshallIntegration(j, "kafka", i, i.DisableResolveMessage)
+	for index := range cp.Kafka {
+		i := &cp.Kafka[index]
+		el, err := marshallIntegration("kafka", i, i.DisableResolveMessage)
 		if err != nil {
 			errs = append(errs, err)
 		}
 		integration = append(integration, el)
 	}
-	for _, i := range cp.Line {
-		el, err := marshallIntegration(j, "line", i, i.DisableResolveMessage)
+	for index := range cp.Line {
+		i := &cp.Line[index]
+		el, err := marshallIntegration("line", i, i.DisableResolveMessage)
 		if err != nil {
 			errs = append(errs, err)
 		}
 		integration = append(integration, el)
 	}
-	for _, i := range cp.Mqtt {
-		el, err := marshallIntegration(j, "mqtt", i, i.DisableResolveMessage)
+	for index := range cp.Mqtt {
+		i := &cp.Mqtt[index]
+		el, err := marshallIntegration("mqtt", i, i.DisableResolveMessage)
 		if err != nil {
 			errs = append(errs, err)
 		}
 		integration = append(integration, el)
 	}
-	for _, i := range cp.Opsgenie {
-		el, err := marshallIntegration(j, "opsgenie", i, i.DisableResolveMessage)
+	for index := range cp.Opsgenie {
+		i := &cp.Opsgenie[index]
+		el, err := marshallIntegration("opsgenie", i, i.DisableResolveMessage)
 		if err != nil {
 			errs = append(errs, err)
 		}
 		integration = append(integration, el)
 	}
-	for _, i := range cp.Pagerduty {
-		el, err := marshallIntegration(j, "pagerduty", i, i.DisableResolveMessage)
+	for index := range cp.Pagerduty {
+		i := &cp.Pagerduty[index]
+		el, err := marshallIntegration("pagerduty", i, i.DisableResolveMessage)
 		if err != nil {
 			errs = append(errs, err)
 		}
 		integration = append(integration, el)
 	}
-	for _, i := range cp.OnCall {
-		el, err := marshallIntegration(j, "oncall", i, i.DisableResolveMessage)
+	for index := range cp.OnCall {
+		i := &cp.OnCall[index]
+		el, err := marshallIntegration("oncall", i, i.DisableResolveMessage)
 		if err != nil {
 			errs = append(errs, err)
 		}
 		integration = append(integration, el)
 	}
-	for _, i := range cp.Pushover {
-		el, err := marshallIntegration(j, "pushover", i, i.DisableResolveMessage)
+	for index := range cp.Pushover {
+		i := &cp.Pushover[index]
+		el, err := marshallIntegration("pushover", i, i.DisableResolveMessage)
 		if err != nil {
 			errs = append(errs, err)
 		}
 		integration = append(integration, el)
 	}
-	for _, i := range cp.Sensugo {
-		el, err := marshallIntegration(j, "sensugo", i, i.DisableResolveMessage)
+	for index := range cp.Sensugo {
+		i := &cp.Sensugo[index]
+		el, err := marshallIntegration("sensugo", i, i.DisableResolveMessage)
 		if err != nil {
 			errs = append(errs, err)
 		}
 		integration = append(integration, el)
 	}
-	for _, i := range cp.Sns {
-		el, err := marshallIntegration(j, "sns", i, i.DisableResolveMessage)
+	for index := range cp.Sns {
+		i := &cp.Sns[index]
+		el, err := marshallIntegration("sns", i, i.DisableResolveMessage)
 		if err != nil {
 			errs = append(errs, err)
 		}
 		integration = append(integration, el)
 	}
-	for _, i := range cp.Slack {
-		el, err := marshallIntegration(j, "slack", i, i.DisableResolveMessage)
+	for index := range cp.Slack {
+		i := &cp.Slack[index]
+		el, err := marshallIntegration("slack", i, i.DisableResolveMessage)
 		if err != nil {
 			errs = append(errs, err)
 		}
 		integration = append(integration, el)
 	}
-	for _, i := range cp.Teams {
-		el, err := marshallIntegration(j, "teams", i, i.DisableResolveMessage)
+	for index := range cp.Teams {
+		i := &cp.Teams[index]
+		el, err := marshallIntegration("teams", i, i.DisableResolveMessage)
 		if err != nil {
 			errs = append(errs, err)
 		}
 		integration = append(integration, el)
 	}
-	for _, i := range cp.Telegram {
-		el, err := marshallIntegration(j, "telegram", i, i.DisableResolveMessage)
+	for index := range cp.Telegram {
+		i := &cp.Telegram[index]
+		el, err := marshallIntegration("telegram", i, i.DisableResolveMessage)
 		if err != nil {
 			errs = append(errs, err)
 		}
 		integration = append(integration, el)
 	}
-	for _, i := range cp.Threema {
-		el, err := marshallIntegration(j, "threema", i, i.DisableResolveMessage)
+	for index := range cp.Threema {
+		i := &cp.Threema[index]
+		el, err := marshallIntegration("threema", i, i.DisableResolveMessage)
 		if err != nil {
 			errs = append(errs, err)
 		}
 		integration = append(integration, el)
 	}
-	for _, i := range cp.Victorops {
-		el, err := marshallIntegration(j, "victorops", i, i.DisableResolveMessage)
+	for index := range cp.Victorops {
+		i := &cp.Victorops[index]
+		el, err := marshallIntegration("victorops", i, i.DisableResolveMessage)
 		if err != nil {
 			errs = append(errs, err)
 		}
 		integration = append(integration, el)
 	}
-	for _, i := range cp.Webhook {
-		el, err := marshallIntegration(j, "webhook", i, i.DisableResolveMessage)
+	for index := range cp.Webhook {
+		i := &cp.Webhook[index]
+		el, err := marshallIntegration("webhook", i, i.DisableResolveMessage)
 		if err != nil {
 			errs = append(errs, err)
 		}
 		integration = append(integration, el)
 	}
-	for _, i := range cp.Wecom {
-		el, err := marshallIntegration(j, "wecom", i, i.DisableResolveMessage)
+	for index := range cp.Wecom {
+		i := &cp.Wecom[index]
+		el, err := marshallIntegration("wecom", i, i.DisableResolveMessage)
 		if err != nil {
 			errs = append(errs, err)
 		}
 		integration = append(integration, el)
 	}
-	for _, i := range cp.Webex {
-		el, err := marshallIntegration(j, "webex", i, i.DisableResolveMessage)
+	for index := range cp.Webex {
+		i := &cp.Webex[index]
+		el, err := marshallIntegration("webex", i, i.DisableResolveMessage)
 		if err != nil {
 			errs = append(errs, err)
 		}
@@ -231,8 +241,8 @@ func ContactPointToContactPointExport(cp definitions.ContactPoint) (alertingMode
 
 // marshallIntegration converts the API model integration to the storage model that contains settings in the JSON format.
 // The secret fields are not encrypted.
-func marshallIntegration(json jsoniter.API, integrationType schema.IntegrationType, integration interface{}, disableResolveMessage *bool) (*alertingModels.IntegrationConfig, error) {
-	data, err := json.Marshal(integration)
+func marshallIntegration(integrationType schema.IntegrationType, integration interface{}, disableResolveMessage *bool) (*alertingModels.IntegrationConfig, error) {
+	data, err := marshalContactPointSettings(integration)
 	if err != nil {
 		return nil, fmt.Errorf("failed to marshall integration '%s' to JSON: %w", integrationType, err)
 	}
@@ -248,309 +258,73 @@ func marshallIntegration(json jsoniter.API, integrationType schema.IntegrationTy
 }
 
 //nolint:gocyclo
-func parseIntegration(json jsoniter.API, result *definitions.ContactPoint, receiverType string, disableResolveMessage bool, data json.RawMessage) error {
-	var err error
+func parseIntegration(result *definitions.ContactPoint, receiverType string, disableResolveMessage bool, data json.RawMessage) error {
 	var disable *bool
 	if disableResolveMessage { // populate only if true
 		disable = new(disableResolveMessage)
 	}
 	switch strings.ToLower(receiverType) {
 	case "prometheus-alertmanager":
-		integration := definitions.AlertmanagerIntegration{DisableResolveMessage: disable}
-		if err = json.Unmarshal(data, &integration); err == nil {
-			result.Alertmanager = append(result.Alertmanager, integration)
-		}
+		return appendContactPointIntegration(data, &result.Alertmanager, definitions.AlertmanagerIntegration{DisableResolveMessage: disable})
 	case "dingding":
-		integration := definitions.DingdingIntegration{DisableResolveMessage: disable}
-		if err = json.Unmarshal(data, &integration); err == nil {
-			result.Dingding = append(result.Dingding, integration)
-		}
+		return appendContactPointIntegration(data, &result.Dingding, definitions.DingdingIntegration{DisableResolveMessage: disable})
 	case "discord":
-		integration := definitions.DiscordIntegration{DisableResolveMessage: disable}
-		if err = json.Unmarshal(data, &integration); err == nil {
-			result.Discord = append(result.Discord, integration)
-		}
+		return appendContactPointIntegration(data, &result.Discord, definitions.DiscordIntegration{DisableResolveMessage: disable})
 	case "email":
-		integration := definitions.EmailIntegration{DisableResolveMessage: disable}
-		if err = json.Unmarshal(data, &integration); err == nil {
-			result.Email = append(result.Email, integration)
-		}
+		return appendContactPointIntegration(data, &result.Email, definitions.EmailIntegration{DisableResolveMessage: disable})
 	case "googlechat":
-		integration := definitions.GooglechatIntegration{DisableResolveMessage: disable}
-		if err = json.Unmarshal(data, &integration); err == nil {
-			result.Googlechat = append(result.Googlechat, integration)
-		}
+		return appendContactPointIntegration(data, &result.Googlechat, definitions.GooglechatIntegration{DisableResolveMessage: disable})
 	case "jira":
-		integration := definitions.JiraIntegration{DisableResolveMessage: disable}
-		if err = json.Unmarshal(data, &integration); err == nil {
-			result.Jira = append(result.Jira, integration)
-		}
+		return appendContactPointIntegration(data, &result.Jira, definitions.JiraIntegration{DisableResolveMessage: disable})
 	case "kafka":
-		integration := definitions.KafkaIntegration{DisableResolveMessage: disable}
-		if err = json.Unmarshal(data, &integration); err == nil {
-			result.Kafka = append(result.Kafka, integration)
-		}
+		return appendContactPointIntegration(data, &result.Kafka, definitions.KafkaIntegration{DisableResolveMessage: disable})
 	case "line":
-		integration := definitions.LineIntegration{DisableResolveMessage: disable}
-		if err = json.Unmarshal(data, &integration); err == nil {
-			result.Line = append(result.Line, integration)
-		}
+		return appendContactPointIntegration(data, &result.Line, definitions.LineIntegration{DisableResolveMessage: disable})
 	case "mqtt":
-		integration := definitions.MqttIntegration{DisableResolveMessage: disable}
-		if err = json.Unmarshal(data, &integration); err == nil {
-			result.Mqtt = append(result.Mqtt, integration)
-		}
+		return appendContactPointIntegration(data, &result.Mqtt, definitions.MqttIntegration{DisableResolveMessage: disable})
 	case "opsgenie":
-		integration := definitions.OpsgenieIntegration{DisableResolveMessage: disable}
-		if err = json.Unmarshal(data, &integration); err == nil {
-			result.Opsgenie = append(result.Opsgenie, integration)
-		}
+		return appendContactPointIntegration(data, &result.Opsgenie, definitions.OpsgenieIntegration{DisableResolveMessage: disable})
 	case "pagerduty":
-		integration := definitions.PagerdutyIntegration{DisableResolveMessage: disable}
-		if err = json.Unmarshal(data, &integration); err == nil {
-			result.Pagerduty = append(result.Pagerduty, integration)
-		}
+		return appendContactPointIntegration(data, &result.Pagerduty, definitions.PagerdutyIntegration{DisableResolveMessage: disable})
 	case "oncall":
-		integration := definitions.OnCallIntegration{DisableResolveMessage: disable}
-		if err = json.Unmarshal(data, &integration); err == nil {
-			result.OnCall = append(result.OnCall, integration)
-		}
+		return appendContactPointIntegration(data, &result.OnCall, definitions.OnCallIntegration{DisableResolveMessage: disable})
 	case "pushover":
-		integration := definitions.PushoverIntegration{DisableResolveMessage: disable}
-		if err = json.Unmarshal(data, &integration); err == nil {
-			result.Pushover = append(result.Pushover, integration)
-		}
+		return appendContactPointIntegration(data, &result.Pushover, definitions.PushoverIntegration{DisableResolveMessage: disable})
 	case "sensugo":
-		integration := definitions.SensugoIntegration{DisableResolveMessage: disable}
-		if err = json.Unmarshal(data, &integration); err == nil {
-			result.Sensugo = append(result.Sensugo, integration)
-		}
+		return appendContactPointIntegration(data, &result.Sensugo, definitions.SensugoIntegration{DisableResolveMessage: disable})
 	case "sns":
-		integration := definitions.SnsIntegration{DisableResolveMessage: disable}
-		if err = json.Unmarshal(data, &integration); err == nil {
-			result.Sns = append(result.Sns, integration)
-		}
+		return appendContactPointIntegration(data, &result.Sns, definitions.SnsIntegration{DisableResolveMessage: disable})
 	case "slack":
-		integration := definitions.SlackIntegration{DisableResolveMessage: disable}
-		if err = json.Unmarshal(data, &integration); err == nil {
-			result.Slack = append(result.Slack, integration)
-		}
+		return appendContactPointIntegration(data, &result.Slack, definitions.SlackIntegration{DisableResolveMessage: disable})
 	case "teams":
-		integration := definitions.TeamsIntegration{DisableResolveMessage: disable}
-		if err = json.Unmarshal(data, &integration); err == nil {
-			result.Teams = append(result.Teams, integration)
-		}
+		return appendContactPointIntegration(data, &result.Teams, definitions.TeamsIntegration{DisableResolveMessage: disable})
 	case "telegram":
-		integration := definitions.TelegramIntegration{DisableResolveMessage: disable}
-		if err = json.Unmarshal(data, &integration); err == nil {
-			result.Telegram = append(result.Telegram, integration)
-		}
+		return appendContactPointIntegration(data, &result.Telegram, definitions.TelegramIntegration{DisableResolveMessage: disable})
 	case "threema":
-		integration := definitions.ThreemaIntegration{DisableResolveMessage: disable}
-		if err = json.Unmarshal(data, &integration); err == nil {
-			result.Threema = append(result.Threema, integration)
-		}
+		return appendContactPointIntegration(data, &result.Threema, definitions.ThreemaIntegration{DisableResolveMessage: disable})
 	case "victorops":
-		integration := definitions.VictoropsIntegration{DisableResolveMessage: disable}
-		if err = json.Unmarshal(data, &integration); err == nil {
-			result.Victorops = append(result.Victorops, integration)
-		}
+		return appendContactPointIntegration(data, &result.Victorops, definitions.VictoropsIntegration{DisableResolveMessage: disable})
 	case "webhook":
-		integration := definitions.WebhookIntegration{DisableResolveMessage: disable}
-		if err = json.Unmarshal(data, &integration); err == nil {
-			result.Webhook = append(result.Webhook, integration)
-		}
+		return appendContactPointIntegration(data, &result.Webhook, definitions.WebhookIntegration{DisableResolveMessage: disable})
 	case "wecom":
-		integration := definitions.WecomIntegration{DisableResolveMessage: disable}
-		if err = json.Unmarshal(data, &integration); err == nil {
-			result.Wecom = append(result.Wecom, integration)
-		}
+		return appendContactPointIntegration(data, &result.Wecom, definitions.WecomIntegration{DisableResolveMessage: disable})
 	case "webex":
-		integration := definitions.WebexIntegration{DisableResolveMessage: disable}
-		if err = json.Unmarshal(data, &integration); err == nil {
-			result.Webex = append(result.Webex, integration)
-		}
+		return appendContactPointIntegration(data, &result.Webex, definitions.WebexIntegration{DisableResolveMessage: disable})
 	default:
-		err = fmt.Errorf("integration %s is not supported", receiverType)
-	}
-	return err
-}
-
-// contactPointsExtension extends jsoniter with special codecs for some integrations' fields that are encoded differently in the legacy configuration.
-type contactPointsExtension struct {
-	jsoniter.DummyExtension
-}
-
-func (c contactPointsExtension) UpdateStructDescriptor(structDescriptor *jsoniter.StructDescriptor) {
-	if structDescriptor.Type == reflect2.TypeOf(definitions.EmailIntegration{}) {
-		bind := structDescriptor.GetField("Addresses")
-		codec := &emailAddressCodec{}
-		bind.Decoder = codec
-		bind.Encoder = codec
-	}
-	if structDescriptor.Type == reflect2.TypeOf(definitions.PushoverIntegration{}) {
-		codec := &numberAsStringCodec{}
-		for _, field := range []string{"AlertingPriority", "OKPriority"} {
-			desc := structDescriptor.GetField(field)
-			desc.Decoder = codec
-			desc.Encoder = codec
-		}
-		// the same logic is in the pushover.NewConfig in alerting module
-		codec = &numberAsStringCodec{ignoreError: true}
-		for _, field := range []string{"Retry", "Expire"} {
-			desc := structDescriptor.GetField(field)
-			desc.Decoder = codec
-			desc.Encoder = codec
-		}
-	}
-	if structDescriptor.Type == reflect2.TypeOf(definitions.WebhookIntegration{}) {
-		codec := &numberAsStringCodec{ignoreError: true}
-		desc := structDescriptor.GetField("MaxAlerts")
-		desc.Decoder = codec
-		desc.Encoder = codec
-	}
-	if structDescriptor.Type == reflect2.TypeOf(definitions.OnCallIntegration{}) {
-		codec := &numberAsStringCodec{ignoreError: true}
-		desc := structDescriptor.GetField("MaxAlerts")
-		desc.Decoder = codec
-		desc.Encoder = codec
-	}
-	if structDescriptor.Type == reflect2.TypeOf(definitions.MqttIntegration{}) {
-		codec := &numberAsStringCodec{ignoreError: true}
-		desc := structDescriptor.GetField("QoS")
-		desc.Decoder = codec
-		desc.Encoder = codec
-	}
-	if structDescriptor.Type == reflect2.TypeOf(definitions.JiraIntegration{}) {
-		bind := structDescriptor.GetField("Fields")
-		codec := &mapToJSONStringCodec{}
-		bind.Decoder = codec
-		bind.Encoder = codec
+		return fmt.Errorf("integration %s is not supported", receiverType)
 	}
 }
 
-type emailAddressCodec struct{}
-
-func (d *emailAddressCodec) IsEmpty(ptr unsafe.Pointer) bool {
-	f := *(*[]string)(ptr)
-	return len(f) == 0
-}
-
-func (d *emailAddressCodec) Encode(ptr unsafe.Pointer, stream *jsoniter.Stream) {
-	f := *(*[]string)(ptr)
-	addresses := strings.Join(f, ";")
-	stream.WriteString(addresses)
-}
-
-func (d *emailAddressCodec) Decode(ptr unsafe.Pointer, iter *jsoniter.Iterator) {
-	s := iter.ReadString()
-	emails := strings.FieldsFunc(strings.Trim(s, "\""), func(r rune) bool {
-		switch r {
-		case ',', ';', '\n':
-			return true
-		}
-		return false
-	})
-	*((*[]string)(ptr)) = emails
-}
-
-// converts a string representation of a number to *int64
-type numberAsStringCodec struct {
-	ignoreError bool // if true, then ignores the error and keeps value nil
-}
-
-func (d *numberAsStringCodec) IsEmpty(ptr unsafe.Pointer) bool {
-	return *((*(*int))(ptr)) == nil
-}
-
-func (d *numberAsStringCodec) Encode(ptr unsafe.Pointer, stream *jsoniter.Stream) {
-	val := *((*(*int))(ptr))
-	if val == nil {
-		stream.WriteNil()
-		return
+// Decode into the destination slice to avoid allocating a temporary integration.
+// Failed decodes must not append a partial value or retain its settings.
+func appendContactPointIntegration[T any](data []byte, destination *[]T, initial T) error {
+	values := append(*destination, initial)
+	index := len(values) - 1
+	if err := unmarshalContactPointSettings(data, &values[index]); err != nil {
+		var zero T
+		values[index] = zero
+		return err
 	}
-	stream.WriteInt(*val)
-}
-
-func (d *numberAsStringCodec) Decode(ptr unsafe.Pointer, iter *jsoniter.Iterator) {
-	valueType := iter.WhatIsNext()
-	var value int64
-	switch valueType {
-	case jsoniter.NumberValue:
-		value = iter.ReadInt64()
-	case jsoniter.StringValue:
-		var num receivers.OptionalNumber
-		err := num.UnmarshalJSON(iter.ReadStringAsSlice())
-		if err != nil {
-			iter.ReportError("numberAsStringCodec", fmt.Sprintf("failed to unmarshall string as OptionalNumber: %s", err.Error()))
-		}
-		if num.String() == "" {
-			return
-		}
-		value, err = num.Int64()
-		if err != nil {
-			if !d.ignoreError {
-				iter.ReportError("numberAsStringCodec", fmt.Sprintf("string does not represent an integer number: %s", err.Error()))
-			}
-			return
-		}
-	case jsoniter.NilValue:
-		iter.ReadNil()
-		return
-	default:
-		iter.ReportError("numberAsStringCodec", "not number or string")
-	}
-	*((*(*int64))(ptr)) = &value
-}
-
-type mapToJSONStringCodec struct{}
-
-func (d *mapToJSONStringCodec) Decode(ptr unsafe.Pointer, iter *jsoniter.Iterator) {
-	var str string
-	switch iter.WhatIsNext() {
-	case jsoniter.ObjectValue:
-		var raw map[string]any
-		iter.ReadVal(&raw)
-		b, err := json.Marshal(raw)
-		if err != nil {
-			iter.ReportError("mapToJSONStringCodec.Decode", err.Error())
-			return
-		}
-		str = string(b)
-	case jsoniter.NilValue:
-		iter.ReadNil()
-		*(**string)(ptr) = nil
-		return
-	default:
-		iter.ReportError("mapToJSONStringCodec.Decode", "unsupported input type")
-		return
-	}
-	// Allocate a new string and set the pointer.
-	newStr := str
-	*(**string)(ptr) = &newStr
-}
-
-// IsEmpty is used by Encoder to determine if the field is empty.
-func (d *mapToJSONStringCodec) IsEmpty(ptr unsafe.Pointer) bool {
-	strPtr := *(**string)(ptr)
-	return strPtr == nil || *strPtr == ""
-}
-
-// This method is not used in production code, but is required by a test that ensure marshalling and unmarshalling does not change the value.
-func (d *mapToJSONStringCodec) Encode(ptr unsafe.Pointer, stream *jsoniter.Stream) {
-	strPtr := *(**string)(ptr)
-	if strPtr == nil {
-		stream.WriteNil()
-		return
-	}
-
-	// Validate the string contains valid JSON
-	var raw any
-	if err := json.Unmarshal([]byte(*strPtr), &raw); err != nil {
-		stream.Error = fmt.Errorf("invalid JSON in *string field: %w", err)
-		return
-	}
-
-	// Write the parsed value as native JSON (object, array, etc.)
-	stream.WriteVal(raw)
+	*destination = values
+	return nil
 }

@@ -1,7 +1,6 @@
 package signingkeysimpl
 
 import (
-	"context"
 	"crypto/ecdsa"
 	"crypto/x509"
 	"encoding/base64"
@@ -41,7 +40,7 @@ func getPrivateKey(t *testing.T, svc *Service) string {
 	privateKey, err := x509.ParsePKCS8PrivateKey(pemBlock.Bytes)
 	require.NoError(t, err)
 
-	bytes, err := svc.encodePrivateKey(context.Background(), privateKey.(*ecdsa.PrivateKey))
+	bytes, err := svc.encodePrivateKey(t.Context(), privateKey.(*ecdsa.PrivateKey))
 	require.NoError(t, err)
 	return string(bytes)
 }
@@ -55,11 +54,11 @@ func TestEmbeddedKeyService_GetJWKS_OnlyPublicKeyShared(t *testing.T) {
 		localCache:     localcache.New(privateKeyTTL, 10*time.Hour),
 	}
 
-	_, _, err := svc.GetOrCreatePrivateKey(context.Background(), "key-1", jose.ES256)
+	_, _, err := svc.GetOrCreatePrivateKey(t.Context(), "key-1", jose.ES256)
 	require.NoError(t, err)
-	_, _, err = svc.GetOrCreatePrivateKey(context.Background(), "key-2", jose.ES256)
+	_, _, err = svc.GetOrCreatePrivateKey(t.Context(), "key-2", jose.ES256)
 	require.NoError(t, err)
-	jwks, err := svc.GetJWKS(context.Background())
+	jwks, err := svc.GetJWKS(t.Context())
 	require.NoError(t, err)
 
 	require.Equal(t, 2, len(jwks.Keys))
@@ -97,30 +96,30 @@ func TestEmbeddedKeyService_GetOrCreatePrivateKey(t *testing.T) {
 	wantedKeyID := keyMonthScopedID("test", jose.ES256)
 	assert.Equal(t, wantedKeyID, fmt.Sprintf("test-%s-es256", time.Now().UTC().Format("2006-01")))
 
-	err := cacheStorage.Set(context.Background(), jwksCacheKey, []byte("invalid"), 0)
+	err := cacheStorage.Set(t.Context(), jwksCacheKey, []byte("invalid"), 0)
 	require.NoError(t, err)
 
 	// only ES256 is supported
-	_, _, err = svc.GetOrCreatePrivateKey(context.Background(), "test", jose.RS256)
+	_, _, err = svc.GetOrCreatePrivateKey(t.Context(), "test", jose.RS256)
 	require.Error(t, err)
 
-	_, err = cacheStorage.Get(context.Background(), jwksCacheKey)
+	_, err = cacheStorage.Get(t.Context(), jwksCacheKey)
 	require.NoError(t, err)
 	require.Len(t, cacheStorage.Storage, 1)
 
 	// first call should generate a key
-	_, key, err := svc.GetOrCreatePrivateKey(context.Background(), "test", jose.ES256)
+	_, key, err := svc.GetOrCreatePrivateKey(t.Context(), "test", jose.ES256)
 	require.NoError(t, err)
 	require.NotNil(t, key)
 
 	// new key is generated, so jwks cache should be voided
 	require.Len(t, cacheStorage.Storage, 0)
 
-	err = cacheStorage.Set(context.Background(), jwksCacheKey, []byte("invalid"), 0)
+	err = cacheStorage.Set(t.Context(), jwksCacheKey, []byte("invalid"), 0)
 	require.NoError(t, err)
 
 	// second call should return the same key
-	id, key2, err := svc.GetOrCreatePrivateKey(context.Background(), "test", jose.ES256)
+	id, key2, err := svc.GetOrCreatePrivateKey(t.Context(), "test", jose.ES256)
 	require.NoError(t, err)
 	require.NotNil(t, key2)
 	require.Equal(t, key, key2)
@@ -142,7 +141,7 @@ func TestEmbeddedKeyService_GetOrCreatePrivateKey_UndecryptableKey(t *testing.T)
 
 	// Simulate a key encrypted with a different secret_key: it decrypts to bytes that are not a PEM block.
 	keyID := keyMonthScopedID("test", jose.ES256)
-	_, err := store.Add(context.Background(), &signingkeys.SigningKey{
+	_, err := store.Add(t.Context(), &signingkeys.SigningKey{
 		KeyID:      keyID,
 		PrivateKey: base64.RawStdEncoding.EncodeToString([]byte("garbage")),
 		Alg:        jose.ES256,
@@ -150,7 +149,7 @@ func TestEmbeddedKeyService_GetOrCreatePrivateKey_UndecryptableKey(t *testing.T)
 	}, false)
 	require.NoError(t, err)
 
-	_, _, err = svc.GetOrCreatePrivateKey(context.Background(), "test", jose.ES256)
+	_, _, err = svc.GetOrCreatePrivateKey(t.Context(), "test", jose.ES256)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), keyID)
 	assert.Contains(t, err.Error(), "secret_key")
@@ -174,7 +173,7 @@ func TestExposeJWKS(t *testing.T) {
 	svc.registerAPIEndpoints(routerRegister)
 
 	server := webtest.NewServer(t, routerRegister)
-	_, err := mockStore.Add(context.Background(), &signingkeys.SigningKey{
+	_, err := mockStore.Add(t.Context(), &signingkeys.SigningKey{
 		KeyID:      "test-key",
 		PrivateKey: getPrivateKey(t, svc),
 		AddedAt:    time.Now(),

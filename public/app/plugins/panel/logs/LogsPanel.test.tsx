@@ -25,6 +25,9 @@ import { configureStore } from 'app/store/configureStore';
 import { LogsPanel } from './LogsPanel';
 import * as useDatasourcesFromTargetsModule from './useDatasourcesFromTargets';
 
+jest.mock('@grafana/ui', () => makeSpyable('@grafana/ui'));
+jest.mock('./useDatasourcesFromTargets', () => makeSpyable('./useDatasourcesFromTargets'));
+
 type LogsPanelProps = ComponentProps<typeof LogsPanel>;
 type LogLineContextProps = ComponentProps<typeof LogLineContext>;
 
@@ -32,6 +35,19 @@ const logLineContextMock = jest.fn().mockReturnValue(<div>LogLineContext</div>);
 jest.mock('app/features/logs/components/panel/LogLineContext', () => ({
   LogLineContext: (props: LogLineContextProps) => logLineContextMock(props),
 }));
+
+const logListMock = jest.fn();
+jest.mock('app/features/logs/components/panel/LogList', () => {
+  const actual = jest.requireActual('app/features/logs/components/panel/LogList');
+  const { createElement } = jest.requireActual('react');
+  return {
+    ...actual,
+    LogList: (props: ComponentProps<typeof actual.LogList>) => {
+      logListMock(props);
+      return createElement(actual.LogList, props);
+    },
+  };
+});
 
 const defaultDs = new MockDataSourceApi('default datasource', { data: ['default data'] });
 const noShowContextDs = new MockDataSourceApi('no-show-context');
@@ -198,6 +214,31 @@ describe('LogsPanel missing time field', () => {
     expect(await screen.findByText('No data')).toBeInTheDocument();
     expect(screen.queryByText('Data is missing a time field')).not.toBeInTheDocument();
   });
+});
+
+describe('Infinite scrolling from the top', () => {
+  afterEach(() => {
+    useFlagMock.mockImplementation((_: string, defaultValue: boolean) => ({ value: defaultValue }));
+  });
+
+  it.each([
+    { flag: true, enableInfiniteScrolling: true, expected: true },
+    { flag: false, enableInfiniteScrolling: true, expected: false },
+    { flag: true, enableInfiniteScrolling: false, expected: false },
+  ])(
+    'passes infiniteScrollTop=$expected when flag=$flag and enableInfiniteScrolling=$enableInfiniteScrolling',
+    async ({ flag, enableInfiniteScrolling, expected }) => {
+      useFlagMock.mockImplementation((key: string, defaultValue: boolean) => ({
+        value: key === 'grafana.logsInfiniteScrollTop' ? flag : defaultValue,
+      }));
+      logListMock.mockClear();
+
+      setup({ options: { ...defaultProps.options, enableInfiniteScrolling } });
+
+      await screen.findByText('logline text');
+      expect(logListMock).toHaveBeenLastCalledWith(expect.objectContaining({ infiniteScrollTop: expected }));
+    }
+  );
 });
 
 describe.each([false, true])('LogsPanel with controls = %s', (showControls: boolean) => {
@@ -975,6 +1016,77 @@ describe.each([false, true])('LogsPanel with controls = %s', (showControls: bool
         })
       );
     });
+  });
+});
+
+describe('Timestamp controls and panel options', () => {
+  const setupTimestamps = (app: CoreApp, onOptionsChange: jest.Mock, showTime = true) => {
+    jest.spyOn(grafanaUI, 'usePanelContext').mockReturnValue({
+      eventsScope: 'global',
+      eventBus: new EventBusSrv(),
+      app,
+    });
+    return setup(
+      {
+        options: { ...defaultProps.options, showTime, timestampResolution: 'ms' },
+        onOptionsChange,
+      },
+      true
+    );
+  };
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('updates showTime in the panel options when hiding timestamps in the panel editor', async () => {
+    const onOptionsChange = jest.fn();
+    setupTimestamps(CoreApp.PanelEditor, onOptionsChange);
+
+    await userEvent.click(await screen.findByLabelText('Log timestamps'));
+    await userEvent.click(screen.getByText('Hide timestamps'));
+
+    expect(onOptionsChange).toHaveBeenCalledWith(expect.objectContaining({ showTime: false }));
+  });
+
+  it('ends with timestamps shown at the chosen resolution when showing nanosecond timestamps in the panel editor', async () => {
+    const onOptionsChange = jest.fn();
+    setupTimestamps(CoreApp.PanelEditor, onOptionsChange, false);
+
+    await userEvent.click(await screen.findByLabelText('Log timestamps'));
+    await userEvent.click(screen.getByText('Show nanosecond timestamps'));
+
+    expect(onOptionsChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({ showTime: true, timestampResolution: 'ns' })
+    );
+  });
+
+  it('passes the caller onLogOptionsChange through untouched outside the panel editor', async () => {
+    const onLogOptionsChange = jest.fn();
+    jest.spyOn(grafanaUI, 'usePanelContext').mockReturnValue({
+      eventsScope: 'global',
+      eventBus: new EventBusSrv(),
+      app: CoreApp.Dashboard,
+    });
+    logListMock.mockClear();
+    const { rerender, props } = setup({ options: { ...defaultProps.options, onLogOptionsChange } }, true);
+    await screen.findByText('logline text');
+
+    rerender(<LogsPanel {...props} options={{ ...props.options, showTime: true }} />);
+
+    const handlers = logListMock.mock.calls.map(([listProps]) => listProps.onLogOptionsChange);
+    expect(handlers.length).toBeGreaterThan(1);
+    expect(new Set(handlers)).toEqual(new Set([onLogOptionsChange]));
+  });
+
+  it('does not update the panel options from the dashboard', async () => {
+    const onOptionsChange = jest.fn();
+    setupTimestamps(CoreApp.Dashboard, onOptionsChange);
+
+    await userEvent.click(await screen.findByLabelText('Log timestamps'));
+    await userEvent.click(screen.getByText('Hide timestamps'));
+
+    expect(onOptionsChange).not.toHaveBeenCalled();
   });
 });
 

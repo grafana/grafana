@@ -105,7 +105,7 @@ func callWith(t *testing.T, body io.ReadCloser, resp *resourcepb.ResourceSearchR
 	index := &fakeIndex{resp: resp}
 	h := newUnifiedHandler(index, &fakeIndex{})
 	rec := httptest.NewRecorder()
-	err := WithAPIStatusErrorResponse(h.SearchAlertRules)(context.Background(), rec, &app.CustomRouteRequest{
+	err := WithAPIStatusErrorResponse(h.SearchAlertRules)(t.Context(), rec, &app.CustomRouteRequest{
 		ResourceIdentifier: resource.FullIdentifier{Namespace: "default"},
 		Body:               body,
 	})
@@ -235,7 +235,7 @@ func TestPerKindSearch_requestBody(t *testing.T) {
 	t.Run("closes the body", func(t *testing.T) {
 		body := readCloser(validBody)
 		h := newUnifiedHandler(&fakeIndex{resp: empty}, &fakeIndex{})
-		require.NoError(t, h.SearchAlertRules(context.Background(), httptest.NewRecorder(), &app.CustomRouteRequest{
+		require.NoError(t, h.SearchAlertRules(t.Context(), httptest.NewRecorder(), &app.CustomRouteRequest{
 			ResourceIdentifier: resource.FullIdentifier{Namespace: "default"},
 			Body:               body,
 		}))
@@ -260,7 +260,7 @@ func TestPerKindSearch_rejectedQueryIsUnprocessable(t *testing.T) {
 func TestPerKindSearch_backendStatusError(t *testing.T) {
 	index := &fakeIndex{err: unifiedresource.GRPCStatusError(&resourcepb.ErrorResult{Code: http.StatusBadRequest, Message: "bad field"})}
 	h := newUnifiedHandler(index, &fakeIndex{})
-	err := h.SearchAlertRules(context.Background(), httptest.NewRecorder(), &app.CustomRouteRequest{
+	err := h.SearchAlertRules(t.Context(), httptest.NewRecorder(), &app.CustomRouteRequest{
 		ResourceIdentifier: resource.FullIdentifier{Namespace: "default"},
 		Body:               readCloser(validBody),
 	})
@@ -503,7 +503,7 @@ func TestPerKindSearch_recordingRuleEndpoint(t *testing.T) {
 	h := newUnifiedHandler(alerts, recordings)
 
 	rec := httptest.NewRecorder()
-	require.NoError(t, h.SearchRecordingRules(context.Background(), rec, &app.CustomRouteRequest{
+	require.NoError(t, h.SearchRecordingRules(t.Context(), rec, &app.CustomRouteRequest{
 		ResourceIdentifier: resource.FullIdentifier{Namespace: "default"},
 		Body:               readCloser(projection(fieldMetric, fieldTargetDatasourceUID)),
 	}))

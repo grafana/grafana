@@ -1,4 +1,4 @@
-import * as z from 'zod';
+import * as z from 'zod/mini';
 
 import {
   type AlertRuleAlertRuleHealth,
@@ -101,54 +101,53 @@ export function parseSearchLabels(entries?: string[]): Labels | undefined {
 // Search fields are untyped in the API. A field that is missing or fails its check reads as absent
 // instead of failing the whole hit.
 const alertRuleSearchFieldsSchema = z.object({
-  title: z.string().optional().catch(undefined),
-  folder: z.string().optional().catch(undefined),
-  paused: z.boolean().optional().catch(undefined),
-  state: z.enum(ALERT_RULE_STATES).optional().catch(undefined),
-  health: z.enum(ALERT_RULE_HEALTHS).optional().catch(undefined),
-  lastError: z.string().optional().catch(undefined),
-  annotations: z.string().transform(tryParseAnnotations).optional().catch(undefined),
-  interval: z.string().optional().catch(undefined),
-  labels: z.array(z.string()).optional().catch(undefined),
-  datasourceUIDs: z.array(z.string()).optional().catch(undefined),
-  totalsHealthy: z.number().optional().catch(undefined),
-  totalsFiring: z.number().optional().catch(undefined),
-  totalsPending: z.number().optional().catch(undefined),
-  totalsRecovering: z.number().optional().catch(undefined),
-  totalsNoData: z.number().optional().catch(undefined),
-  totalsError: z.number().optional().catch(undefined),
-  notificationType: z.enum(NOTIFICATION_SETTING_TYPES).optional().catch(undefined),
-  receiver: z.string().optional().catch(undefined),
-  routingTree: z.string().optional().catch(undefined),
+  title: z.catch(z.optional(z.string()), undefined),
+  folder: z.catch(z.optional(z.string()), undefined),
+  paused: z.catch(z.optional(z.boolean()), undefined),
+  state: z.catch(z.optional(z.enum(ALERT_RULE_STATES)), undefined),
+  health: z.catch(z.optional(z.enum(ALERT_RULE_HEALTHS)), undefined),
+  lastError: z.catch(z.optional(z.string()), undefined),
+  annotations: z.catch(z.optional(z.pipe(z.string(), z.transform(tryParseAnnotations))), undefined),
+  interval: z.catch(z.optional(z.string()), undefined),
+  labels: z.catch(z.optional(z.array(z.string())), undefined),
+  datasourceUIDs: z.catch(z.optional(z.array(z.string())), undefined),
+  totalsHealthy: z.catch(z.optional(z.number()), undefined),
+  totalsFiring: z.catch(z.optional(z.number()), undefined),
+  totalsPending: z.catch(z.optional(z.number()), undefined),
+  totalsRecovering: z.catch(z.optional(z.number()), undefined),
+  totalsNoData: z.catch(z.optional(z.number()), undefined),
+  totalsError: z.catch(z.optional(z.number()), undefined),
+  notificationType: z.catch(z.optional(z.enum(NOTIFICATION_SETTING_TYPES)), undefined),
+  receiver: z.catch(z.optional(z.string()), undefined),
+  routingTree: z.catch(z.optional(z.string()), undefined),
 });
 
 /** Parses one search item straight into the row's shape. */
-export const alertRuleSearchHitSchema = z
-  .object({
+export const alertRuleSearchHitSchema = z.pipe(
+  z.object({
     resource: z.object({ name: z.string() }),
-    fields: alertRuleSearchFieldsSchema.catch({}),
-  })
-  .transform(
-    ({ resource, fields }): AlertRuleSearchHit => ({
-      uid: resource.name,
-      title: fields.title ?? resource.name,
-      folderUid: fields.folder,
-      paused: fields.paused,
-      state: fields.state,
-      health: fields.health,
-      lastError: fields.lastError,
-      summary: fields.annotations?.summary,
-      interval: fields.interval,
-      labels: parseSearchLabels(fields.labels),
-      datasourceUIDs: fields.datasourceUIDs,
-      totalsHealthy: fields.totalsHealthy,
-      totalsFiring: fields.totalsFiring,
-      totalsPending: fields.totalsPending,
-      totalsRecovering: fields.totalsRecovering,
-      totalsNoData: fields.totalsNoData,
-      totalsError: fields.totalsError,
-      notificationType: fields.notificationType,
-      receiver: fields.receiver,
-      routingTree: fields.routingTree,
-    })
-  );
+    fields: z.catch(alertRuleSearchFieldsSchema, {}),
+  }),
+  z.transform(({ resource, fields }): AlertRuleSearchHit => ({
+    uid: resource.name,
+    title: fields.title ?? resource.name,
+    folderUid: fields.folder,
+    paused: fields.paused,
+    state: fields.state,
+    health: fields.health,
+    lastError: fields.lastError,
+    summary: fields.annotations?.summary,
+    interval: fields.interval,
+    labels: parseSearchLabels(fields.labels),
+    datasourceUIDs: fields.datasourceUIDs,
+    totalsHealthy: fields.totalsHealthy,
+    totalsFiring: fields.totalsFiring,
+    totalsPending: fields.totalsPending,
+    totalsRecovering: fields.totalsRecovering,
+    totalsNoData: fields.totalsNoData,
+    totalsError: fields.totalsError,
+    notificationType: fields.notificationType,
+    receiver: fields.receiver,
+    routingTree: fields.routingTree,
+  }))
+);
