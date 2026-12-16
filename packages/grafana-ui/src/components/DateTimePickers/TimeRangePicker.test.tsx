@@ -155,6 +155,7 @@ describe('TimePicker', () => {
     const overlay = screen.getByTestId(selectors.overlayContent);
     expect(root).not.toContainElement(overlay);
     expect(root).toHaveAttribute('data-analytics-id', 'time_range');
+    expect(root).toHaveAttribute('data-analytics-position', '2');
     expect(overlay.querySelector('[data-analytics-id], [data-analytics-position]')).not.toBeInTheDocument();
     expect(document.querySelectorAll('[data-analytics-id]')).toHaveLength(1);
     expect(document.querySelectorAll('[data-analytics-position]')).toHaveLength(1);

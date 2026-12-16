@@ -76,8 +76,9 @@ describe('TimeRangeInput', () => {
 
       // The open picker renders inside the root, and none of it is tagged.
       await user.click(button);
-      expect(await screen.findByText(/apply time range/i)).toBeInTheDocument();
+      expect(root).toContainElement(await screen.findByRole('button', { name: /apply time range/i }));
       expect(root).toHaveAttribute('data-analytics-id', 'time_range');
+      expect(root).toHaveAttribute('data-analytics-position', '2');
       expect(document.querySelectorAll('[data-analytics-id]')).toHaveLength(1);
       expect(document.querySelectorAll('[data-analytics-position]')).toHaveLength(1);
     });
