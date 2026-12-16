@@ -113,7 +113,8 @@ describe('extensionSidebarApi', () => {
     it('docks on the right when an extension built for an earlier core asks for the bottom', () => {
       placementApi().setPlacement('left');
 
-      placementApi().setPlacement('bottom');
+      // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- a plugin calling from untyped code
+      placementApi().setPlacement('bottom' as 'left');
 
       expect(placementApi().getPlacement()).toBe('right');
       expect(getRequestedExtensionSidebarDockSide()).toBe('right');
