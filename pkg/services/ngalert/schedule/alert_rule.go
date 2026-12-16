@@ -120,10 +120,11 @@ type alertRule struct {
 	key                ngmodels.RuleKey
 	currentFingerprint fingerprint
 
-	evalCh   chan *Evaluation
-	updateCh chan *Evaluation
-	ctx      context.Context
-	stopFn   util.CancelCauseFunc
+	evalCh    chan *Evaluation
+	updateCh  chan *Evaluation
+	ctx       context.Context
+	parentCtx context.Context
+	stopFn    util.CancelCauseFunc
 
 	appURL               *url.URL
 	disableGrafanaFolder bool
@@ -171,6 +172,7 @@ func newAlertRule(
 		evalCh:               make(chan *Evaluation),
 		updateCh:             make(chan *Evaluation),
 		ctx:                  ctx,
+		parentCtx:            parent,
 		stopFn:               stop,
 		appURL:               appURL,
 		disableGrafanaFolder: disableGrafanaFolder,
@@ -393,6 +395,10 @@ func (a *alertRule) Run() error {
 				// the evaluation loop is that the rule was deleted.
 				stateTransitions := a.stateManager.DeleteStateByRuleUID(ngmodels.WithRuleKey(ctx, a.key.AlertRuleKey()), a.key, ngmodels.StateReasonRuleDeleted)
 				a.expireAndSend(grafanaCtx, stateTransitions)
+				return nil
+			}
+			// Preserve the cache for the final state sync, which runs concurrently with scheduler shutdown.
+			if a.parentCtx.Err() != nil {
 				return nil
 			}
 			// Otherwise, just clean up the cache.
