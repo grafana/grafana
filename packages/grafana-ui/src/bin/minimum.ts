@@ -20,6 +20,8 @@ interface MinimumResult {
   uiVersion: string;
   minimumGrafanaVersion: string | null;
   cloudOnly: boolean;
+  // Stable releases that include the version when no `>=` range is safe, newest first.
+  includedIn: string[];
   publishedAt: string | null;
   registry: string;
 }
@@ -184,7 +186,14 @@ async function getMinimum(
   fetchImpl: typeof fetch
 ): Promise<MinimumResult> {
   if (compareVersions(target, LAST_SHARED_VERSION) <= 0) {
-    return { uiVersion, minimumGrafanaVersion: uiVersion, cloudOnly: false, publishedAt: null, registry };
+    return {
+      uiVersion,
+      minimumGrafanaVersion: uiVersion,
+      cloudOnly: false,
+      includedIn: [],
+      publishedAt: null,
+      registry,
+    };
   }
 
   const [uiManifest, releases] = await Promise.all([
@@ -198,27 +207,47 @@ async function getMinimum(
   // Walk down from the newest release and stop at the first one with an older @grafana/ui, so the result is safe to
   // use as `grafanaDependency: ">=<version>"` even when an older release line received the version in a patch.
   // Every release up to LAST_SHARED_VERSION ships an older @grafana/ui, so the walk never needs them.
-  // Releases are fetched a batch at a time; a failure only counts if the walk reaches that release.
+  // When even the newest release lacks the version, every release is read, because an older release line may have
+  // received it in a patch, and then it is not Grafana Cloud only.
   let minimumGrafanaVersion: string | null = null;
-  walk: for (let start = 0; start < releases.length; start += CONCURRENT_RELEASES) {
+  const includedIn: string[] = [];
+  let isNewestRun = true;
+  for await (const { grafanaVersion, bundledUIVersion } of readBundledUIVersions(fetchImpl, registry, releases)) {
+    const includesVersion = compareVersions(bundledUIVersion, target) >= 0;
+    if (isNewestRun && includesVersion) {
+      minimumGrafanaVersion = grafanaVersion;
+    } else if (isNewestRun) {
+      isNewestRun = false;
+      if (minimumGrafanaVersion) {
+        break;
+      }
+    } else if (includesVersion) {
+      includedIn.push(grafanaVersion);
+    }
+  }
+
+  if (minimumGrafanaVersion) {
+    return { uiVersion, minimumGrafanaVersion, cloudOnly: false, includedIn: [], publishedAt: null, registry };
+  }
+  if (includedIn.length > 0) {
+    return { uiVersion, minimumGrafanaVersion: null, cloudOnly: false, includedIn, publishedAt: null, registry };
+  }
+  const publishedAt = await getPublishDate(uiVersion, options, fetchImpl);
+  return { uiVersion, minimumGrafanaVersion: null, cloudOnly: true, includedIn: [], publishedAt, registry };
+}
+
+async function* readBundledUIVersions(fetchImpl: typeof fetch, registry: string, releases: string[]) {
+  // Releases are fetched a batch at a time; a failure only counts if the walk reaches that release.
+  for (let start = 0; start < releases.length; start += CONCURRENT_RELEASES) {
     const batch = releases.slice(start, start + CONCURRENT_RELEASES);
     const results = await Promise.allSettled(batch.map((release) => getBundledUIVersion(fetchImpl, registry, release)));
     for (const [index, result] of results.entries()) {
       if (result.status === 'rejected') {
         throw result.reason;
       }
-      if (compareVersions(result.value, target) < 0) {
-        break walk;
-      }
-      minimumGrafanaVersion = batch[index];
+      yield { grafanaVersion: batch[index], bundledUIVersion: result.value };
     }
   }
-
-  if (minimumGrafanaVersion) {
-    return { uiVersion, minimumGrafanaVersion, cloudOnly: false, publishedAt: null, registry };
-  }
-  const publishedAt = await getPublishDate(uiVersion, options, fetchImpl);
-  return { uiVersion, minimumGrafanaVersion: null, cloudOnly: true, publishedAt, registry };
 }
 
 function formatResult(result: MinimumResult): string {
@@ -226,6 +255,13 @@ function formatResult(result: MinimumResult): string {
     return [
       `Grafana ${result.minimumGrafanaVersion} and every later release include @grafana/ui ${result.uiVersion} or newer.`,
       `Set "grafanaDependency": ">=${result.minimumGrafanaVersion}" in your plugin's plugin.json.`,
+    ].join('\n');
+  }
+  if (result.includedIn.length > 0) {
+    const releases = result.includedIn.join(', ');
+    return [
+      `Grafana ${releases} ${result.includedIn.length === 1 ? 'includes' : 'include'} @grafana/ui ${result.uiVersion} or newer, but a later release doesn't.`,
+      'No "grafanaDependency": ">=" range is safe for this version yet.',
     ].join('\n');
   }
 
@@ -246,7 +282,8 @@ Options:
   --registry <url>  Read package information from this npm registry
   -h, --help        Print this help
 
-Exit codes: 0 when a Grafana release includes the version, 2 when only Grafana Cloud does, 1 on errors.`;
+Exit codes: 0 when a Grafana release and every later one include the version, 2 when only Grafana Cloud does,
+3 when some releases include it but no later-release range is safe, 1 on errors.`;
 
 function parseArgs(args: string[]): ParsedArgs {
   const parsed: ParsedArgs = { help: false, json: false, positional: [] };
@@ -316,7 +353,7 @@ export async function run(args: string[], options: RunOptions): Promise<CommandO
   try {
     const result = await getMinimum(uiVersion, target, registry, options, fetchImpl);
     return {
-      exitCode: result.cloudOnly ? 2 : 0,
+      exitCode: result.minimumGrafanaVersion ? 0 : result.cloudOnly ? 2 : 3,
       stdout: parsed.json ? JSON.stringify(result, null, 2) : formatResult(result),
       stderr: '',
     };

@@ -110,6 +110,7 @@ describe('grafana-ui minimum', () => {
       uiVersion: '100.2.0',
       minimumGrafanaVersion: '14.1.0',
       cloudOnly: false,
+      includedIn: [],
       publishedAt: null,
       registry: REGISTRY,
     });
@@ -166,6 +167,30 @@ describe('grafana-ui minimum', () => {
     );
 
     expect(JSON.parse(output.stdout).minimumGrafanaVersion).toBe('14.8.0');
+  });
+
+  it('reports the releases that include the version, and exits 3, when a newer release lacks it', async () => {
+    const fetchImpl = createFetch({
+      releases: { '14.0.0': true, '13.4.5': true, '13.4.6': true },
+      runtime: { '14.0.0': dependsOn('^100.0.0'), '13.4.6': dependsOn('^100.2.0'), '13.4.5': dependsOn('^100.2.0') },
+    });
+
+    const output = await runMinimum(['minimum', '100.2.0'], fetchImpl);
+    const json = await runMinimum(['minimum', '100.2.0', '--json'], fetchImpl);
+
+    expect(output).toEqual({
+      exitCode: 3,
+      stdout:
+        "Grafana 13.4.6, 13.4.5 include @grafana/ui 100.2.0 or newer, but a later release doesn't.\n" +
+        'No "grafanaDependency": ">=" range is safe for this version yet.',
+      stderr: '',
+    });
+    expect(JSON.parse(json.stdout)).toMatchObject({
+      minimumGrafanaVersion: null,
+      cloudOnly: false,
+      includedIn: ['13.4.6', '13.4.5'],
+    });
+    expect(json.exitCode).toBe(3);
   });
 
   it('ignores a release it cannot read when the walk stops before reaching it', async () => {
