@@ -14231,6 +14231,10 @@
       "confirm-title": "Unsaved panel changes"
     },
     "sidebar": {
+      "comments": {
+        "title": "Comments",
+        "tooltip": "Comments"
+      },
       "outline": {
         "title": "Outline",
         "tooltip": "Content outline"
