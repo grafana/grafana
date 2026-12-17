@@ -20,8 +20,13 @@ weight: 102
 
 Use Amazon Simple Notification Service (SNS) to send alerts to topic subscribers, a phone number, or a mobile application.
 
-For new contact points, use the Grafana integration (v1).
-If you imported a receiver from Alertmanager, refer to [Legacy integration (v0)](#legacy-integration-v0).
+This integration has two versions.
+Use the Grafana integration (v1) for new contact points.
+Grafana uses the [Legacy integration (v0)](#legacy-integration-v0) for receivers that you import from Alertmanager.
+The contact point editor marks it with a **Legacy** badge.
+A receiver is the Alertmanager equivalent of a contact point.
+
+For more information about integration versions, refer to [Supported contact point integrations](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/manage-contact-points/#supported-contact-point-integrations).
 
 ## Grafana integration (v1)
 
@@ -55,7 +60,7 @@ Grafana validates topic and target ARNs before it renders templates. The templat
 
 #### SigV4 credentials
 
-`sigv4`
+Use these fields inside `sigv4`.
 
 | Field          | Configuration name | Properties                                                                                                      | Description                                       |
 | -------------- | ------------------ | --------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
@@ -71,7 +76,8 @@ For FIFO topics, set the notification group interval above five minutes to avoid
 
 ## Legacy integration (v0)
 
-The Legacy integration follows the same configuration and notification behavior as [Prometheus Alertmanager v0.27](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/import-alertmanager-configuration/#limitations) and [Grafana Mimir 3.0.x](https://grafana.com/docs/mimir/latest/references/architecture/components/alertmanager/).
+The Legacy integration follows the same configuration and notification behavior as Prometheus Alertmanager v0.27 and [Grafana Mimir 3.0.x](https://grafana.com/docs/mimir/v3.0.x/references/architecture/components/alertmanager/).
+For the versions that Grafana can import, refer to [Import Alertmanager configuration to Grafana-managed notifications](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/import-alertmanager-configuration/#limitations).
 
 ### Integration fields
 
@@ -88,12 +94,12 @@ Choose one destination: a topic ARN, a phone number, or a target ARN.
 | **Subject**              | `subject`          |            | Subject for email subscribers. Supports [templates](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/template-notifications/legacy-reference/). The default value is the `sns.default.subject` template.                         |
 | **Message**              | `message`          |            | Notification body. Supports [templates](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/template-notifications/legacy-reference/). The default value is the `sns.default.message` template.                                     |
 | **Attributes**           | `attributes`       |            | Additional SNS message attributes. Both names and values support [templates](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/template-notifications/legacy-reference/).                                                         |
-| **HTTP Config**          | `http_config`      |            | HTTP client settings for authentication, proxies, and TLS. Refer to [Legacy HTTP client](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/manage-contact-points/legacy-http-settings/#http-client).                              |
+| **HTTP Config**          | `http_config`      |            | HTTP client settings for authentication, proxies, and TLS. Refer to [HTTP client](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/manage-contact-points/legacy-http-settings/#http-client).                                     |
 | **Send resolved**        | `send_resolved`    |            | Send notifications when alerts resolve. Defaults to `true`.                                                                                                                                                                                      |
 
 #### Legacy SNS signature
 
-`sigv4`
+Use these fields inside `sigv4`.
 
 | Field          | Configuration name | Properties                                                                                                      | Description                                       |
 | -------------- | ------------------ | --------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
@@ -105,7 +111,7 @@ Choose one destination: a topic ARN, a phone number, or a target ARN.
 
 ### Migrate from v0 to v1
 
-Grafana doesn’t support automatic migration, so we recommend that you [re-create the integration manually](#create-a-contact-point) using Grafana (v1).
+Grafana doesn't support automatic migration, so we recommend that you [re-create the integration manually](#create-a-contact-point) using Grafana (v1).
 
 ## Example using an access key
 
@@ -170,14 +176,14 @@ This example uses an IAM access key to publish notifications to an SNS topic. If
 
 ## Create a contact point
 
-1. Navigate to **Alerts & IRM** -> **Alerting** -> **Notification configuration**, then select the **Contact points** tab.
+1. Navigate to **Alerts & IRM** > **Alerting** > **Notification configuration**, then select the **Contact points** tab.
 1. Click **New contact point**.
 1. Enter a name for the contact point.
 1. From the **Integration** list, select **AWS SNS**.
 1. Configure the [integration fields](#integration-fields) for your destination. For the access key example, use these settings:
    - **SNS topic ARN**: Enter the ARN of the topic you created.
-   - **SigV4 Authentication**: Enter the topic’s AWS region in **Region**, the access key ID in **Access Key**, and the secret access key in **Secret Key**.
-   - **The Amazon SNS API URL**: Leave this field empty to use the default endpoint, or enter `https://sns.<region>.amazonaws.com` for your region.
+   - **SigV4 Authentication**: Enter the topic's AWS region in **Region**, the access key ID in **Access Key**, and the secret access key in **Secret Key**.
+   - **The Amazon SNS API URL**: Leave this field empty to use the default endpoint, or enter `https://sns.<REGION>.amazonaws.com` for your region.
 1. [Test the contact point](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/manage-contact-points/#test-a-contact-point). If you added an email subscription, check your inbox for the test notification.
 1. Click **Save contact point**.
 

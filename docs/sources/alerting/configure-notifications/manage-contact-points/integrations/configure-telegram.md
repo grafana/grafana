@@ -20,8 +20,13 @@ weight: 160
 
 Use the Grafana Alerting - Telegram integration to send [Telegram](https://telegram.org/) notifications when your alerts are firing.
 
-For new contact points, use the Grafana integration (v1).
-If you imported a receiver from Alertmanager, refer to [Legacy integration (v0)](#legacy-integration-v0).
+This integration has two versions.
+Use the Grafana integration (v1) for new contact points.
+Grafana uses the [Legacy integration (v0)](#legacy-integration-v0) for receivers that you import from Alertmanager.
+The contact point editor marks it with a **Legacy** badge.
+A receiver is the Alertmanager equivalent of a contact point.
+
+For more information about integration versions, refer to [Supported contact point integrations](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/manage-contact-points/#supported-contact-point-integrations).
 
 ## Grafana integration (v1)
 
@@ -60,6 +65,8 @@ Add the bot to a group chat by following the steps below. Once the bot is added 
 
 ### Integration fields
 
+The following table lists the Telegram fields in the contact point editor and their configuration names.
+
 | Field                             | Configuration name         | Properties                                                                                                                | Description                                                                                                                                                                                       |
 | --------------------------------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **API URL**                       | `api_url`                  | [protected](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/manage-contact-points/#protected-fields)     | Telegram Bot API base URL. Leave empty to use the default Telegram endpoint.                                                                                                                      |
@@ -69,13 +76,13 @@ Add the bot to a group chat by following the steps below. Once the bot is added 
 | **Message**                       | `message`                  |                                                                                                                           | Notification body. Supports [templates](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/template-notifications/reference/). The default value is the `default.message` template. |
 | **Parse Mode**                    | `parse_mode`               |                                                                                                                           | Message formatting: `HTML` (default), `Markdown`, `MarkdownV2`, or `None` for plain text.                                                                                                         |
 | **Disable Web Page Preview**      | `disable_web_page_preview` |                                                                                                                           | Hide link previews in the message.                                                                                                                                                                |
-| **Protect Content**               | `protect_content`          |                                                                                                                           | Prevent recipients from forwarding or saving the message. This setting doesn’t protect screenshots that Grafana sends as separate photos.                                                         |
+| **Protect Content**               | `protect_content`          |                                                                                                                           | Prevent recipients from forwarding or saving the message. This setting doesn't protect screenshots that Grafana sends as separate photos.                                                         |
 | **Disable Notifications**         | `disable_notifications`    |                                                                                                                           | Send the notification without sound.                                                                                                                                                              |
 | **Send Message as Image Caption** | `send_message_as_caption`  |                                                                                                                           | Use a short message as the caption for a single screenshot. Grafana sends longer messages or multiple screenshots separately.                                                                     |
 
 ## Legacy integration (v0)
 
-The Legacy integration follows the same configuration and notification behavior as [Prometheus Alertmanager v0.34.1](https://prometheus.io/docs/alerting/0.34/configuration/#telegram_config) and [Grafana Mimir 3.2.7](https://grafana.com/docs/mimir/latest/references/architecture/components/alertmanager/), with the [limitations](#limitations) described below.
+The Legacy integration follows the same configuration and notification behavior as [Prometheus Alertmanager v0.34.1](https://prometheus.io/docs/alerting/0.34/configuration/#telegram_config) and [Grafana Mimir 3.2.7](https://grafana.com/docs/mimir/v3.2.x/references/architecture/components/alertmanager/), except as noted in [Limitations](#limitations).
 
 ### Integration fields
 
@@ -90,23 +97,23 @@ The following table lists the supported fields.
 | **Message**               | `message`               |                                                                                                                           | Notification body. Supports [templates](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/template-notifications/legacy-reference/). The default value is the `telegram.default.message` template. If the rendered HTML exceeds 4,096 characters, Grafana sends an error message instead. For other parse modes, Grafana truncates the text to 4,096 characters. Truncation can break Markdown formatting. |
 | **Disable notifications** | `disable_notifications` |                                                                                                                           | Send the notification without sound.                                                                                                                                                                                                                                                                                                                                                                                      |
 | **Parse mode**            | `parse_mode`            |                                                                                                                           | Message formatting: `HTML` (default), `Markdown`, or `MarkdownV2`. An empty string selects plain text.                                                                                                                                                                                                                                                                                                                    |
-| **HTTP Config**           | `http_config`           |                                                                                                                           | HTTP client settings for authentication, proxies, and TLS. Refer to [Legacy HTTP client](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/manage-contact-points/legacy-http-settings/#http-client).                                                                                                                                                                                                       |
+| **HTTP Config**           | `http_config`           |                                                                                                                           | HTTP client settings for authentication, proxies, and TLS. Refer to [HTTP client](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/manage-contact-points/legacy-http-settings/#http-client).                                                                                                                                                                                                              |
 | **Send resolved**         | `send_resolved`         |                                                                                                                           | Send notifications when alerts resolve. Defaults to `true`.                                                                                                                                                                                                                                                                                                                                                               |
 
 ### Limitations
 
 - **Send errors**: Grafana hides the request URL in transport errors to protect the bot token.
-- **Tracing**: Grafana doesn’t include Alertmanager v0.34.1’s HTTP client spans in notification traces.
+- **Tracing**: Grafana doesn't include Alertmanager v0.34.1's HTTP client spans in notification traces.
 
 ### Migrate from v0 to v1
 
-Grafana doesn’t support automatic migration, so we recommend that you [re-create the integration manually](#create-a-contact-point) using Grafana (v1).
+Grafana doesn't support automatic migration, so we recommend that you [re-create the integration manually](#create-a-contact-point) using Grafana (v1).
 
 ## Create a contact point
 
 To create your Telegram integration in Grafana Alerting, complete the following steps.
 
-1. Navigate to **Alerts & IRM** -> **Alerting** -> **Notification configuration**, then select the **Contact points** tab.
+1. Navigate to **Alerts & IRM** > **Alerting** > **Notification configuration**, then select the **Contact points** tab.
 1. Click **New contact point**.
 1. Enter a contact point name.
 1. From the Integration list, select Telegram.
@@ -114,3 +121,5 @@ To create your Telegram integration in Grafana Alerting, complete the following 
 1. In the **Chat ID** field, copy in the chat ID.
 1. If you use Grafana Alertmanager, click **Test**, then click **Send test notification**. Verify that the notification reaches the intended destination.
 1. Click **Save contact point**.
+
+To start sending alert notifications to the contact point, refer to [Enable notifications for a contact point](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/manage-contact-points/#enable-notifications-for-a-contact-point).

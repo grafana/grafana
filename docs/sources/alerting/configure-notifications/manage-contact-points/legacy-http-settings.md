@@ -45,10 +45,10 @@ Choose only one authentication method: basic authentication, authorization, or O
 
 Use a username and password to authenticate requests to the notification service.
 
-| Field        | Configuration name | Properties                                                                                                      | Description                         |
-| ------------ | ------------------ | --------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
-| **Username** | `username`         |                                                                                                                 | User name for basic authentication. |
-| **Password** | `password`         | [secret](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/manage-contact-points/#secure-fields) | Password for basic authentication.  |
+| Field        | Configuration name | Properties                                                                                                      | Description                        |
+| ------------ | ------------------ | --------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
+| **Username** | `username`         |                                                                                                                 | Username for basic authentication. |
+| **Password** | `password`         | [secret](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/manage-contact-points/#secure-fields) | Password for basic authentication. |
 
 ## Authorization
 
@@ -61,7 +61,7 @@ Specify the authentication scheme and credentials to send in the Authorization h
 
 ## TLS
 
-Use TLS settings to verify the server certificate and select TLS versions for HTTP or SMTP connections. The Legacy integration editor doesn’t provide fields for a custom CA certificate, client certificate, or client key.
+Use TLS settings to verify the server certificate and select TLS versions for HTTP or SMTP connections. The Legacy integration editor doesn't provide fields for a custom CA certificate, client certificate, or client key.
 
 | Field               | Configuration name     | Properties | Description                                                                     |
 | ------------------- | ---------------------- | ---------- | ------------------------------------------------------------------------------- |

@@ -19,14 +19,21 @@ weight: 152
 
 Send push notifications to phones and other devices when alerts fire or resolve.
 
-For new contact points, use the Grafana integration (v1).
-If you imported a receiver from Alertmanager, refer to [Legacy integration (v0)](#legacy-integration-v0).
+This integration has two versions.
+Use the Grafana integration (v1) for new contact points.
+Grafana uses the [Legacy integration (v0)](#legacy-integration-v0) for receivers that you import from Alertmanager.
+The contact point editor marks it with a **Legacy** badge.
+A receiver is the Alertmanager equivalent of a contact point.
+
+For more information about integration versions, refer to [Supported contact point integrations](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/manage-contact-points/#supported-contact-point-integrations).
 
 ## Grafana integration (v1)
 
 You need an application API token and the user or group key for the recipient. Obtain them from [Pushover](https://pushover.net/).
 
 ### Integration fields
+
+The following table lists the Pushover fields in the contact point editor and their configuration names.
 
 | Field                                         | Configuration name | Properties                                                                                                                | Description                                                                                                                                                                                                                                                   |
 | --------------------------------------------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -45,7 +52,7 @@ You need an application API token and the user or group key for the recipient. O
 
 ## Legacy integration (v0)
 
-The Legacy integration follows the same configuration and notification behavior as [Prometheus Alertmanager v0.34.1](https://prometheus.io/docs/alerting/0.34/configuration/#pushover_config) and [Grafana Mimir 3.2.7](https://grafana.com/docs/mimir/latest/references/architecture/components/alertmanager/), with the [limitations](#limitations) described below.
+The Legacy integration follows the same configuration and notification behavior as [Prometheus Alertmanager v0.34.1](https://prometheus.io/docs/alerting/0.34/configuration/#pushover_config) and [Grafana Mimir 3.2.7](https://grafana.com/docs/mimir/v3.2.x/references/architecture/components/alertmanager/), except as noted in [Limitations](#limitations).
 
 ### Integration fields
 
@@ -65,25 +72,25 @@ The following table lists the supported fields.
 | **Retry**         | `retry`            |                                                                                                                           | Interval between emergency notifications. Defaults to `1m`.                                                                                                                                                                                                                   |
 | **Expire**        | `expire`           |                                                                                                                           | Time before Pushover stops retrying an emergency notification. Defaults to `1h`.                                                                                                                                                                                              |
 | **TTL**           | `ttl`              |                                                                                                                           | Time before Pushover removes the notification from the device.                                                                                                                                                                                                                |
-| **HTML**          | `html`             |                                                                                                                           | Render the message as HTML. You can’t enable both `html` and `monospace`.                                                                                                                                                                                                     |
+| **HTML**          | `html`             |                                                                                                                           | Render the message as HTML. You can't enable both `html` and `monospace`.                                                                                                                                                                                                     |
 | **Monospace**     | `monospace`        |                                                                                                                           | Display the message in a fixed-width font.                                                                                                                                                                                                                                    |
-| **HTTP Config**   | `http_config`      |                                                                                                                           | HTTP client settings for authentication, proxies, and TLS. Refer to [Legacy HTTP client](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/manage-contact-points/legacy-http-settings/#http-client).                                                           |
+| **HTTP Config**   | `http_config`      |                                                                                                                           | HTTP client settings for authentication, proxies, and TLS. Refer to [HTTP client](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/manage-contact-points/legacy-http-settings/#http-client).                                                                  |
 | **Send resolved** | `send_resolved`    |                                                                                                                           | Send notifications when alerts resolve. Defaults to `true`.                                                                                                                                                                                                                   |
 
 ### Limitations
 
 - **HTTP errors**: Grafana reports HTTP 401, 403, and 429 as `clientError`. Alertmanager v0.34.1 reports 401 and 403 as `authError` and 429 as `rateLimited`.
-- **Tracing**: Grafana doesn’t include Alertmanager v0.34.1’s HTTP client spans in notification traces.
+- **Tracing**: Grafana doesn't include Alertmanager v0.34.1's HTTP client spans in notification traces.
 
 ### Migrate from v0 to v1
 
-Grafana doesn’t support automatic migration, so we recommend that you [re-create the integration manually](#create-a-contact-point) using Grafana (v1).
+Grafana doesn't support automatic migration, so we recommend that you [re-create the integration manually](#create-a-contact-point) using Grafana (v1).
 
 ## Create a contact point
 
 In Grafana Alerting, configure the destination for Pushover notifications.
 
-1. Navigate to **Alerts & IRM** -> **Alerting** -> **Notification configuration** and select **Contact points**.
+1. Navigate to **Alerts & IRM** > **Alerting** > **Notification configuration** and select **Contact points**.
 1. Click **New contact point**.
 1. Enter a contact point name.
 1. From the **Integration** list, select **Pushover**.
@@ -91,3 +98,5 @@ In Grafana Alerting, configure the destination for Pushover notifications.
 1. Review the [integration fields](#integration-fields) before you send a test notification.
 1. If you use Grafana Alertmanager, click **Test**, then click **Send test notification**. Verify that the intended recipient receives the notification.
 1. Click **Save contact point**.
+
+To start sending alert notifications to the contact point, refer to [Enable notifications for a contact point](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/manage-contact-points/#enable-notifications-for-a-contact-point).

@@ -81,7 +81,7 @@ The ability to modify protected fields is controlled by the RBAC action `alert.n
 
 ## Supported contact point integrations
 
-Use Grafana integrations (v1) for new contact points. Grafana uses Legacy integrations (v0) when you [import an Alertmanager configuration](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/import-alertmanager-configuration/).
+Use Grafana integrations (v1) for new contact points. Grafana uses Legacy integrations (v0) when you [import an Alertmanager configuration](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/import-alertmanager-configuration/). A receiver is the Alertmanager equivalent of a contact point.
 
 | Integration                                                                                                                                 | Grafana (v1) | Legacy (v0) |
 | ------------------------------------------------------------------------------------------------------------------------------------------- | ------------ | ----------- |
