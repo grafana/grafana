@@ -1,11 +1,3 @@
 package resources
 
-import "k8s.io/client-go/dynamic"
-
-// DynamicResourceInterface exists so mockery can generate a mock of the client-go
-// interface. Mockery cannot load the client-go package directly.
-//
-//go:generate mockery --name DynamicResourceInterface --structname MockDynamicResourceInterface --inpackage --filename dynamic_resource_interface_mock.go --with-expecter
-type DynamicResourceInterface interface {
-	dynamic.ResourceInterface
-}
+//go:generate mockery --srcpkg k8s.io/client-go/dynamic --name ResourceInterface --structname MockDynamicResourceInterface --output . --outpkg resources --filename dynamic_resource_interface_mock.go --with-expecter
