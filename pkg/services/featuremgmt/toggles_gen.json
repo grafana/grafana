@@ -3540,6 +3540,24 @@
     },
     {
       "metadata": {
+        "name": "grafana.deprecationsV14",
+        "resourceVersion": "1797350122925",
+        "creationTimestamp": "2026-12-15T13:57:38Z",
+        "annotations": {
+          "grafana.app/updatedTimestamp": "2026-12-15 15:55:22.925772 +0000 UTC"
+        }
+      },
+      "spec": {
+        "description": "Preview replacements for deprecated APIs ahead of Grafana 14",
+        "stage": "experimental",
+        "codeowner": "@grafana/dataviz-squad",
+        "frontend": true,
+        "hideFromDocs": true,
+        "expression": "false"
+      }
+    },
+    {
+      "metadata": {
         "name": "grafana.draftDashboards",
         "resourceVersion": "1794261225944",
         "creationTimestamp": "2026-11-09T21:53:45Z"

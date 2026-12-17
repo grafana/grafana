@@ -3106,6 +3106,15 @@ var (
 			Generate:    Generate{React: true},
 		},
 		{
+			Name:         "grafana.deprecationsV14",
+			Description:  "Preview replacements for deprecated APIs ahead of Grafana 14",
+			Stage:        FeatureStageExperimental,
+			Owner:        grafanaDatavizSquad,
+			HideFromDocs: true,
+			Expression:   "false",
+			Generate:     Generate{React: true},
+		},
+		{
 			Name:         "table.inspectDataTableNG",
 			Description:  "Enables TableNG in the panel inspector's Data tab, replacing the legacy Table (TableRT)",
 			Stage:        FeatureStageGeneralAvailability,
