@@ -45,6 +45,7 @@ const StoredEntrySchema = z.object({
   search: z.string().check(z.refine((search) => search === '' || search.startsWith('?'))),
   lastVisited: z.optional(z.number().check(z.int(), z.minimum(0), z.maximum(MAX_EPOCH_MS))),
   title: z.optional(z.string()),
+  panelTitle: z.optional(z.string()),
 });
 
 /** Everything stored under the key. `clearedAt` is the epoch ms of the last clear, 0 when never cleared. */
@@ -103,6 +104,8 @@ export class PageHistorySrv {
   private pending: Array<() => void> | undefined = [];
   /** The menu as it is now, read per visit: items come and go with permissions, plugins and bookmarks. */
   private navTree: () => NavModelItem[] = () => [];
+  /** Title of the panel dashboard `uid` shows in view panel mode, if it is on screen doing so. */
+  private viewPanelTitle: (uid: string) => string | undefined = () => undefined;
 
   private readonly scheduleWrite = throttle(() => this.write(), PAGE_HISTORY_PERSIST_MS, {
     leading: false,
@@ -111,15 +114,21 @@ export class PageHistorySrv {
 
   /**
    * Starts recording. `navTree` is read on every visit to tell menu destinations from pages worth a row. Returns a
-   * function that stops recording and drops any pending write. Renderer sessions record nothing.
+   * function that stops recording and drops any pending write. Renderer sessions record nothing. `viewPanelTitle`
+   * is read when a dashboard sets its nav, so a row viewing a panel can say which.
    */
-  start(chrome: AppChromeService, navTree: () => NavModelItem[]): () => void {
+  start(
+    chrome: AppChromeService,
+    navTree: () => NavModelItem[],
+    viewPanelTitle: (uid: string) => string | undefined = () => undefined
+  ): () => void {
     // Image-renderer and report captures load pages as the user; their visits are not the user's.
     if (isRenderTarget()) {
       return () => {};
     }
     this.ready = this.load();
     this.navTree = navTree;
+    this.viewPanelTitle = viewPanelTitle;
 
     // `history.listen` never emits the landing page.
     this.apply(locationService.getLocation(), false);
@@ -249,8 +258,9 @@ export class PageHistorySrv {
     const { pathname, search } = locationService.getLocation();
     const page = classifyPage(pathname, search);
     if (page) {
+      const panelTitle = page.kind === 'dashboard' ? this.viewPanelTitle(page.uid) : undefined;
       const at = Date.now();
-      this.record(() => recordTitle(this.state, page, title, at));
+      this.record(() => recordTitle(this.state, page, title, at, panelTitle));
     }
   }
 

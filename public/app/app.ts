@@ -114,6 +114,7 @@ import { initAlerting } from './features/alerting/unified/initAlerting';
 import { EmbeddedDashboardLazy } from './features/dashboard-scene/embedding/EmbeddedDashboardLazy';
 import { DashboardLevelTimeMacro } from './features/dashboard-scene/scene/DashboardLevelTimeMacro';
 import { isActiveDashboardV2 } from './features/dashboard-scene/scene/types/dashboard';
+import { getViewPanelTitle } from './features/dashboard-scene/utils/getViewPanelTitle';
 import { getTimeSrv } from './features/dashboard/services/TimeSrv';
 import { RuntimeDataSourcePickerShim } from './features/datasources/components/picker/RuntimeDataSourcePickerShim';
 import { dataSource as expressionDatasource } from './features/expressions/ExpressionDatasource';
@@ -406,7 +407,7 @@ export class GrafanaApp {
       const stPodReady = new StPodReadyService();
       // The static menu: the boot copy is empty when the client builds the nav tree. The Starred children, derived
       // from the stars query, are dashboards and folders, which the page policy never looks up.
-      pageHistorySrv.start(chromeService, () => getState().navBarTree);
+      pageHistorySrv.start(chromeService, () => getState().navBarTree, getViewPanelTitle);
 
       // Read initial kiosk mode from url at app startup
       chromeService.setKioskModeFromUrl(queryParams.kiosk);

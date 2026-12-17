@@ -2,15 +2,18 @@ import { type NavModelItem } from '@grafana/data';
 import { type ExplorePaneDescription } from 'app/features/explore/utils/describeExplorePanes';
 import { type DashboardQueryResult, type LocationInfo } from 'app/features/search/service/types';
 
-import { toRow } from './recentActivityRows';
+import { getRowKindMeta, toRow } from './recentActivityRows';
 import { type RecentActivityItem } from './useRecentActivity';
 
 const dashboard = { uid: 'abc', name: 'Service overview', location: 'folder-1' } as DashboardQueryResult;
 const foldersByUid: Record<string, LocationInfo> = { 'folder-1': { kind: 'folder', name: 'Ops', url: '/f' } };
 
+function dashboardItem(search: string, panelTitle?: string): RecentActivityItem {
+  return { kind: 'dashboard', uid: 'abc', pathname: '/d/abc', search, dashboard, panelTitle };
+}
+
 function dashboardRow(search: string, folders = foldersByUid) {
-  const item: RecentActivityItem = { kind: 'dashboard', uid: 'abc', pathname: '/d/abc', search, dashboard };
-  return toRow(item, [], folders);
+  return toRow(dashboardItem(search), [], folders);
 }
 
 describe('toRow', () => {
@@ -38,6 +41,26 @@ describe('toRow', () => {
 
     it('has no subtitle when there is nothing to show', () => {
       expect(dashboardRow('?orgId=1&from=now-1h', {}).subtitle).toBeUndefined();
+    });
+  });
+
+  describe('dashboard viewing a panel', () => {
+    it('is titled with the panel and names the dashboard first in the subtitle', () => {
+      expect(toRow(dashboardItem('?viewPanel=3&from=now-90d&to=now', 'CPU usage'), [], foldersByUid)).toEqual({
+        title: 'CPU usage',
+        subtitle: 'Service overview · Ops · Last 90 days',
+      });
+    });
+
+    it('falls back to the dashboard title for rows recorded without a panel title', () => {
+      expect(toRow(dashboardItem('?viewPanel=3'), [], foldersByUid)).toEqual({
+        title: 'Service overview',
+        subtitle: 'Ops',
+      });
+    });
+
+    it('ignores a panel title once the row no longer views a panel', () => {
+      expect(toRow(dashboardItem('', 'CPU usage'), [], foldersByUid).title).toBe('Service overview');
     });
   });
 
@@ -181,5 +204,16 @@ describe('toRow', () => {
       const item: RecentActivityItem = { kind: 'alerting', pathname: '/alerting/grafana/abc/view', search: '' };
       expect(toRow(item, navTree, {})).toEqual({ title: '/alerting/grafana/abc/view', subtitle: undefined });
     });
+  });
+});
+
+describe('getRowKindMeta', () => {
+  it('badges a dashboard row that reopens a viewed panel as a panel, with or without its title', () => {
+    expect(getRowKindMeta(dashboardItem('?viewPanel=3', 'CPU usage'))).toEqual({ badge: 'Panel', icon: 'graph-bar' });
+    expect(getRowKindMeta(dashboardItem('?viewPanel=3'))).toEqual({ badge: 'Panel', icon: 'graph-bar' });
+  });
+
+  it('badges other rows with their kind', () => {
+    expect(getRowKindMeta(dashboardItem('?from=now-1h'))).toEqual({ badge: 'Dashboard', icon: 'apps' });
   });
 });

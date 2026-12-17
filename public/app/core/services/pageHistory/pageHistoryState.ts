@@ -37,10 +37,11 @@ export interface StoredEntry {
   search: string;
   lastVisited?: number;
   title?: string;
+  panelTitle?: string;
 }
 
-export function toStored({ pathname, search, lastVisited, title }: PageHistoryEntry): StoredEntry {
-  return { pathname, search, lastVisited, title };
+export function toStored({ pathname, search, lastVisited, title, panelTitle }: PageHistoryEntry): StoredEntry {
+  return { pathname, search, lastVisited, title, panelTitle };
 }
 
 export function fitsEntryCap(stored: StoredEntry): boolean {
@@ -78,20 +79,36 @@ export function recordVisit(
   if (refreshOnly && !existing) {
     return state;
   }
-  // The title is kept until the page sets its nav again, in case the user leaves before it does.
-  return upsert(state, { ...page, search, lastVisited: stamp(state, wallClock), title: existing?.title }, existing);
+  // The titles are kept until the page sets its nav again, in case the user leaves before it does; the panel's only
+  // while the same panel is viewed.
+  const panelTitle = existing && viewPanelOf(existing.search) === viewPanelOf(search) ? existing.panelTitle : undefined;
+  return upsert(
+    state,
+    { ...page, search, lastVisited: stamp(state, wallClock), title: existing?.title, panelTitle },
+    existing
+  );
+}
+
+function viewPanelOf(search: string): string | null {
+  return new URLSearchParams(search).get('viewPanel');
 }
 
 /**
- * Stamps `title` onto the row of `page` as a new revision, so a tab holding the older title loses the merge.
- * Returns `state` itself when the page has no row or its row already carries the title.
+ * Stamps `title` and `panelTitle` onto the row of `page` as a new revision, so a tab holding older titles loses the
+ * merge. Returns `state` itself when the page has no row or its row already carries both.
  */
-export function recordTitle(state: HistoryState, page: PageIdentity, title: string, wallClock: number): HistoryState {
+export function recordTitle(
+  state: HistoryState,
+  page: PageIdentity,
+  title: string,
+  wallClock: number,
+  panelTitle?: string
+): HistoryState {
   const existing = findRow(state, page);
-  if (!existing || existing.title === title) {
+  if (!existing || (existing.title === title && existing.panelTitle === panelTitle)) {
     return state;
   }
-  return upsert(state, { ...existing, title, lastVisited: stamp(state, wallClock) }, existing);
+  return upsert(state, { ...existing, title, panelTitle, lastVisited: stamp(state, wallClock) }, existing);
 }
 
 /** Forgets every row. The clear is stamped past everything seen, so every other copy drops its rows too. */

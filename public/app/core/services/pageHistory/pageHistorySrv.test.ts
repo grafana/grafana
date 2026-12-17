@@ -26,11 +26,11 @@ const originalAuthenticatedBy = contextSrv.user.authenticatedBy;
 let chrome: AppChromeService;
 
 /** Starts a service at `path`; `navTree` is read on every visit, so a test can change what the menu links to. */
-function startAt(path: string, navTree: NavModelItem[] = []) {
+function startAt(path: string, navTree: NavModelItem[] = [], viewPanelTitle?: (uid: string) => string | undefined) {
   setLocationService(new HistoryWrapper(createMemoryHistory({ initialEntries: [path] })));
   chrome = new AppChromeService();
   const srv = new PageHistorySrv();
-  stop = srv.start(chrome, () => navTree);
+  stop = srv.start(chrome, () => navTree, viewPanelTitle);
   return srv;
 }
 
@@ -270,6 +270,59 @@ describe('PageHistorySrv', () => {
         { pathname: '/alerting/list', search: '', lastVisited: T0 + 1, title: 'Alert rules' },
       ],
     });
+  });
+
+  it('stamps the title of the viewed panel onto a dashboard row when the dashboard sets its nav', async () => {
+    let panelTitle: string | undefined = 'CPU usage';
+    const viewPanelTitle = jest.fn((uid: string) => (uid === 'abc' ? panelTitle : undefined));
+    const srv = startAt('/d/abc/slug?viewPanel=panel-3', [], viewPanelTitle);
+    await srv.getEntries();
+
+    renderPage('Dashboards', 'Dashboards', 'View panel');
+
+    expect(viewPanelTitle).toHaveBeenCalledWith('abc');
+    expect(await srv.getEntries()).toEqual([
+      expect.objectContaining({ pathname: '/d/abc/slug', title: 'View panel', panelTitle: 'CPU usage' }),
+    ]);
+    await jest.advanceTimersByTimeAsync(PAGE_HISTORY_PERSIST_MS);
+    expect(JSON.parse(window.localStorage.getItem(STORAGE_KEY)!).entries).toEqual([
+      expect.objectContaining({ search: '?viewPanel=panel-3', panelTitle: 'CPU usage' }),
+    ]);
+
+    // Leaving view panel mode: the dashboard sets its own nav again and the row is no longer a panel's.
+    panelTitle = undefined;
+    locationService.partial({ viewPanel: null });
+    renderPage('Dashboards', 'Dashboards', 'Ops');
+
+    expect((await srv.getEntries())[0]).toEqual(
+      expect.objectContaining({ search: '', title: 'Ops', panelTitle: undefined })
+    );
+  });
+
+  it('loads a stored panel title, and rows stored without one', async () => {
+    window.localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({
+        clearedAt: 0,
+        entries: [
+          { pathname: '/d/abc', search: '?viewPanel=3', lastVisited: T0 - 1, panelTitle: 'CPU usage' },
+          { pathname: '/d/def', search: '?viewPanel=4', lastVisited: T0 - 2 },
+        ],
+      })
+    );
+    const srv = startAt('/dashboards');
+
+    expect(await srv.getEntries()).toEqual([
+      {
+        kind: 'dashboard',
+        uid: 'abc',
+        pathname: '/d/abc',
+        search: '?viewPanel=3',
+        lastVisited: T0 - 1,
+        panelTitle: 'CPU usage',
+      },
+      { kind: 'dashboard', uid: 'def', pathname: '/d/def', search: '?viewPanel=4', lastVisited: T0 - 2 },
+    ]);
   });
 
   it('leaves a new row within one route untitled until its own page sets its nav', async () => {
