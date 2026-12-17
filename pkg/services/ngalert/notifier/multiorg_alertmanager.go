@@ -101,6 +101,7 @@ type MultiOrgAlertmanager struct {
 	peer                   alertingNotify.ClusterPeer
 	alertsBroadcastChannel alertingCluster.ClusterChannel
 	settleCancel           context.CancelFunc
+	leaveOnce              sync.Once
 
 	configStore AlertingStore
 	orgStore    store.OrgStore
@@ -566,18 +567,26 @@ func (moa *MultiOrgAlertmanager) StopAndWait() {
 		am.StopAndWait()
 	}
 
-	p, ok := moa.peer.(*alertingCluster.Peer)
-	if ok {
-		moa.settleCancel()
-		if err := p.Leave(10 * time.Second); err != nil {
-			moa.logger.Warn("Unable to leave the gossip mesh", "error", err)
+	moa.LeaveCluster()
+}
+
+// LeaveCluster removes this instance from the HA cluster so other instances stop
+// counting it when they compute their cluster position. It is safe to call more than once.
+func (moa *MultiOrgAlertmanager) LeaveCluster() {
+	moa.leaveOnce.Do(func() {
+		p, ok := moa.peer.(*alertingCluster.Peer)
+		if ok {
+			moa.settleCancel()
+			if err := p.Leave(10 * time.Second); err != nil {
+				moa.logger.Warn("Unable to leave the gossip mesh", "error", err)
+			}
 		}
-	}
-	r, ok := moa.peer.(*redisPeer)
-	if ok {
-		moa.settleCancel()
-		r.Shutdown()
-	}
+		r, ok := moa.peer.(*redisPeer)
+		if ok {
+			moa.settleCancel()
+			r.Shutdown()
+		}
+	})
 }
 
 // Peer returns the cluster peer for this Alertmanager.

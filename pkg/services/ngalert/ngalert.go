@@ -796,11 +796,25 @@ func (ng *AlertNG) Run(ctx context.Context) error {
 		})
 	}
 
+	// Alert delivery stops only after evaluation stops, so alerts evaluated during
+	// a shutdown handover still reach the Alertmanagers.
+	notifyCtx, stopNotify := context.WithCancel(context.WithoutCancel(subCtx))
+	evaluationStopped := make(chan struct{})
+	if !ng.Cfg.UnifiedAlerting.ExecuteAlerts {
+		close(evaluationStopped)
+	}
 	children.Go(func() error {
-		return ng.MultiOrgAlertmanager.Run(subCtx)
+		<-subCtx.Done()
+		<-evaluationStopped
+		stopNotify()
+		return nil
+	})
+
+	children.Go(func() error {
+		return ng.MultiOrgAlertmanager.Run(notifyCtx)
 	})
 	children.Go(func() error {
-		return ng.AlertsRouter.Run(subCtx)
+		return ng.AlertsRouter.Run(notifyCtx)
 	})
 	if ng.externalRulerSyncer != nil {
 		children.Go(func() error {
@@ -810,7 +824,12 @@ func (ng *AlertNG) Run(ctx context.Context) error {
 
 	if ng.Cfg.UnifiedAlerting.ExecuteAlerts {
 		children.Go(func() error {
+			defer close(evaluationStopped)
 			runner := &evaluationRunner{ng: ng}
+			if ng.Cfg.UnifiedAlerting.HASingleNodeEvaluation {
+				runner.handoverPeriod = ng.Cfg.UnifiedAlerting.HASingleNodeEvaluationHandoverPeriod
+				runner.leaveCluster = ng.MultiOrgAlertmanager.LeaveCluster
+			}
 			return runner.run(subCtx)
 		})
 	}

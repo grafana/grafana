@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"golang.org/x/sync/errgroup"
 
@@ -31,8 +32,15 @@ type EvaluationCoordinator interface {
 //   - When a node becomes secondary, evaluation stops and state cache is cleared.
 //
 // The scheduler is recreated on each promotion to primary.
+//
+// On shutdown, a primary node with a handover period leaves the cluster first and keeps
+// evaluating for that period, so the next node takes over before evaluation stops here.
 type evaluationRunner struct {
-	ng      *AlertNG
+	ng *AlertNG
+
+	handoverPeriod time.Duration
+	leaveCluster   func()
+
 	cancel  context.CancelFunc
 	done    chan error    // Receives error on crash, closed on clean exit
 	stopped chan struct{} // Closed when goroutine exits (for Stop to wait)
@@ -51,7 +59,9 @@ func (r *evaluationRunner) startEvaluation(ctx context.Context) {
 		r.ng.schedule = schedule.NewScheduler(r.ng.schedCfg, r.ng.stateManager)
 	}
 
-	schedCtx, cancel := context.WithCancel(ctx)
+	// Detach from the parent context so that shutdown does not stop evaluation before
+	// the handover finishes. Evaluation is stopped explicitly by stopEvaluation.
+	schedCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
 	r.cancel = cancel
 	r.done = make(chan error, 1)
 	r.stopped = make(chan struct{})
@@ -115,6 +125,29 @@ func (r *evaluationRunner) stopEvaluation() {
 	r.stopped = nil
 }
 
+// handOverAndStop stops evaluation on shutdown. With a handover period, it first leaves
+// the cluster so another node becomes primary, and keeps evaluating until the period ends.
+// Both nodes evaluate for a short time, which avoids a gap in evaluations.
+func (r *evaluationRunner) handOverAndStop() {
+	if r.handoverPeriod > 0 && r.leaveCluster != nil {
+		r.ng.Log.Info("Shutting down primary node, handing over alert rule evaluation", "handoverPeriod", r.handoverPeriod)
+		// Start counting before leaving, since leaving can block and the whole handover
+		// has to fit in the shutdown timeout.
+		timer := time.NewTimer(r.handoverPeriod)
+		defer timer.Stop()
+		r.leaveCluster()
+
+		select {
+		case <-timer.C:
+		case err, ok := <-r.done:
+			if ok {
+				r.ng.Log.Error("Alert rule evaluation stopped during handover", "error", err)
+			}
+		}
+	}
+	r.stopEvaluation()
+}
+
 // run manages the lifecycle of the scheduler and state manager based on HA coordination.
 // It listens for updates from the evaluation coordinator and starts/stops evaluation accordingly.
 func (r *evaluationRunner) run(ctx context.Context) error {
@@ -125,7 +158,7 @@ func (r *evaluationRunner) run(ctx context.Context) error {
 		select {
 		case <-ctx.Done():
 			if shouldEvaluate {
-				r.stopEvaluation()
+				r.handOverAndStop()
 			}
 			return nil
 		case err, ok := <-r.done:
@@ -139,7 +172,7 @@ func (r *evaluationRunner) run(ctx context.Context) error {
 		case newShouldEvaluate, ok := <-updates:
 			if !ok {
 				if shouldEvaluate {
-					r.stopEvaluation()
+					r.handOverAndStop()
 				}
 				return nil
 			}

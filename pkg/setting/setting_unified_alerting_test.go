@@ -402,6 +402,39 @@ func TestHARedisTLSSettings(t *testing.T) {
 	require.Equal(t, minVersion, cfg.UnifiedAlerting.HARedisTLSConfig.MinVersion)
 }
 
+func TestHASingleNodeEvaluationHandoverPeriod(t *testing.T) {
+	testCases := []struct {
+		desc        string
+		value       string
+		expected    time.Duration
+		expectedErr string
+	}{
+		{desc: "defaults to zero when not set", expected: 0},
+		{desc: "parses a duration", value: "20s", expected: 20 * time.Second},
+		{desc: "rejects a negative duration", value: "-5s", expectedErr: "must not be negative"},
+	}
+	for _, tc := range testCases {
+		t.Run(tc.desc, func(t *testing.T) {
+			f := ini.Empty()
+			section, err := f.NewSection("unified_alerting")
+			require.NoError(t, err)
+			if tc.value != "" {
+				_, err = section.NewKey("ha_single_node_evaluation_handover_period", tc.value)
+				require.NoError(t, err)
+			}
+
+			cfg := NewCfg()
+			err = cfg.ReadUnifiedAlertingSettings(f)
+			if tc.expectedErr != "" {
+				require.ErrorContains(t, err, tc.expectedErr)
+				return
+			}
+			require.NoError(t, err)
+			require.Equal(t, tc.expected, cfg.UnifiedAlerting.HASingleNodeEvaluationHandoverPeriod)
+		})
+	}
+}
+
 func TestHARedisSentinelModeSettings(t *testing.T) {
 	testCases := []struct {
 		desc                       string
