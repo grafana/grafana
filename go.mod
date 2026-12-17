@@ -133,7 +133,7 @@ require (
 	github.com/googleapis/gax-go/v2 v2.24.1 // @grafana/grafana-backend-group
 	github.com/gorilla/mux v1.8.1 // @grafana/grafana-backend-group
 	github.com/gorilla/websocket v1.5.4-0.20250319132907-e064f32e3674 // @grafana/grafana-app-platform-squad
-	github.com/grafana/alerting v0.0.0-20261211175303-39c729eaf8b7 // @grafana/alerting-backend
+	github.com/grafana/alerting v0.0.0-20261216170157-822fa7be3100 // @grafana/alerting-backend
 	github.com/grafana/alerting/apps/historian v0.0.0-20261124162315-60774c99f9aa // @grafana/alerting-backend
 	github.com/grafana/authlib v0.0.0-20261215163247-eb72f3808904 // @grafana/identity-access-team
 	github.com/grafana/authlib/types v0.0.0-20261211011153-4b874a68d322 // @grafana/identity-access-team

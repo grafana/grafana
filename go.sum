@@ -1591,6 +1591,8 @@ github.com/gorilla/websocket v1.5.4-0.20250319132907-e064f32e3674 h1:JeSE6pjso5T
 github.com/gorilla/websocket v1.5.4-0.20250319132907-e064f32e3674/go.mod h1:r4w70xmWCQKmi1ONH4KIaBptdivuRPyosB9RmPlGEwA=
 github.com/grafana/alerting v0.0.0-20261211175303-39c729eaf8b7 h1:fAIjnENZlVbRUHcAQ9GldcWHJd7cfveOTUF3isywl1I=
 github.com/grafana/alerting v0.0.0-20261211175303-39c729eaf8b7/go.mod h1:IBbzPdYlQhOAYf69D0Pfv5xEYtajRSCTOjDHKQpvNkA=
+github.com/grafana/alerting v0.0.0-20261216170157-822fa7be3100 h1:KzxrSwd/1NM6Rst1uNEjeb6yRhBQ9HGtgj/t7ri6xII=
+github.com/grafana/alerting v0.0.0-20261216170157-822fa7be3100/go.mod h1:lllrrYmia5ca+mwGOgqbgwCYWbpH85jIRlLQ/zg8ZHY=
 github.com/grafana/alerting/apps/historian v0.0.0-20261124162315-60774c99f9aa h1:zAyqIV+Z1DWUaXtNkAZA5s4IdnA26pJQsI1tWohKEbY=
 github.com/grafana/alerting/apps/historian v0.0.0-20261124162315-60774c99f9aa/go.mod h1:T6fPU/JU2ClxBeonpv8CWVfFEikJhcs5036J2byhpQk=
 github.com/grafana/authlib v0.0.0-20261215163247-eb72f3808904 h1:PFhju3oz8X+bNdLfzRmsiSp8rBPSlSYf6nROxaLqPSI=

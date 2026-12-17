@@ -12222,6 +12222,26 @@
               "$ref": "#/components/schemas/TestTemplatesResult"
             },
             "type": "array"
+          },
+          "warnings": {
+            "description": "Warnings are non-fatal. A warned template still renders and appears in Results.",
+            "items": {
+              "$ref": "#/components/schemas/TestTemplatesWarning"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "TestTemplatesWarning": {
+        "properties": {
+          "message": {
+            "description": "Message describes the problem and how to fix it.",
+            "type": "string"
+          },
+          "name": {
+            "description": "Name of the template definition the warning applies to.",
+            "type": "string"
           }
         },
         "type": "object"
