@@ -1077,17 +1077,7 @@
       "count": 1
     },
     "@typescript-eslint/no-explicit-any": {
-      "count": 3
-    }
-  },
-  "public/app/features/alerting/unified/components/receivers/form/fields/SubformArrayField.tsx": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 2
-    }
-  },
-  "public/app/features/alerting/unified/components/receivers/form/fields/SubformField.tsx": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 2
+      "count": 7
     }
   },
   "public/app/features/alerting/unified/components/receivers/form/fields/TemplateSelector.tsx": {
