@@ -2,6 +2,7 @@ import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { type ReactElement } from 'react';
 
+import { type KgEntity } from '../kg/kgTypes';
 import { type PanelStates, usePanelSeries } from '../panels/usePanelSeries';
 import { type ServiceTargets } from '../telemetry/useSignalTargets';
 
@@ -26,6 +27,17 @@ async function renderCard(ui: ReactElement) {
 const usePanelSeriesMock = jest.mocked(usePanelSeries);
 const range = { startMs: 1_700_000_040_000, endMs: 1_700_003_640_000 };
 
+const entity: KgEntity = {
+  id: 1,
+  name: 'banking',
+  type: 'Service',
+  env: 'prod',
+  site: 'us-east',
+  namespace: 'shop',
+  properties: {},
+  insights: [],
+};
+
 const targets: ServiceTargets = {
   trace: { status: 'not-configured' },
   metric: { status: 'not-configured' },
@@ -46,7 +58,7 @@ describe('ServiceCard', () => {
   });
 
   it('shows the service name with the scope it was found in', async () => {
-    await renderCard(<ServiceCard name="banking" scope="prod · us-east · shop" targets={targets} range={range} />);
+    await renderCard(<ServiceCard entity={entity} targets={targets} range={range} />);
 
     expect(screen.getByRole('heading', { name: 'banking' })).toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'banking' })).toBeInTheDocument();
@@ -55,16 +67,22 @@ describe('ServiceCard', () => {
 
   it('leaves out the parts of the scope the service does not have, and the scope line when it has none', async () => {
     const { rerender } = await renderCard(
-      <ServiceCard name="banking" scope="prod · shop" targets={targets} range={range} />
+      <ServiceCard entity={{ ...entity, site: undefined }} targets={targets} range={range} />
     );
     expect(screen.getByText('prod · shop')).toBeInTheDocument();
 
-    rerender(<ServiceCard name="banking" targets={targets} range={range} />);
+    rerender(
+      <ServiceCard
+        entity={{ ...entity, env: undefined, site: undefined, namespace: undefined }}
+        targets={targets}
+        range={range}
+      />
+    );
     expect(screen.queryByText(/·/)).not.toBeInTheDocument();
   });
 
   it('loads the panels of this service for the range and shows each with its own state', async () => {
-    await renderCard(<ServiceCard name="banking" scope="prod · us-east · shop" targets={targets} range={range} />);
+    await renderCard(<ServiceCard entity={entity} targets={targets} range={range} />);
 
     expect(usePanelSeriesMock).toHaveBeenCalledWith(targets, range);
     expect(screen.getByRole('heading', { name: 'Traces' })).toBeInTheDocument();
@@ -80,16 +98,16 @@ describe('ServiceCard', () => {
   });
 
   it('marks the service the user searched last, and no other', async () => {
-    const { rerender } = await renderCard(<ServiceCard name="banking" targets={targets} range={range} lastSearched />);
+    const { rerender } = await renderCard(<ServiceCard entity={entity} targets={targets} range={range} lastSearched />);
     expect(screen.getByText('Last searched')).toBeInTheDocument();
 
-    rerender(<ServiceCard name="banking" scope="prod · us-east · shop" targets={targets} range={range} />);
+    rerender(<ServiceCard entity={entity} targets={targets} range={range} />);
     expect(screen.queryByText('Last searched')).not.toBeInTheDocument();
   });
   describe('unpin', () => {
     it('offers to unpin the last searched service and calls the handler', async () => {
       const onUnpin = jest.fn();
-      await renderCard(<ServiceCard name="banking" targets={targets} range={range} lastSearched onUnpin={onUnpin} />);
+      await renderCard(<ServiceCard entity={entity} targets={targets} range={range} lastSearched onUnpin={onUnpin} />);
 
       await userEvent.click(screen.getByRole('button', { name: 'Unpin banking' }));
 
@@ -97,13 +115,13 @@ describe('ServiceCard', () => {
     });
 
     it('has no unpin button on a service that is not the last searched', async () => {
-      await renderCard(<ServiceCard name="banking" targets={targets} range={range} onUnpin={jest.fn()} />);
+      await renderCard(<ServiceCard entity={entity} targets={targets} range={range} onUnpin={jest.fn()} />);
 
       expect(screen.queryByRole('button', { name: /Unpin/ })).not.toBeInTheDocument();
     });
 
     it('has no unpin button without a handler', async () => {
-      await renderCard(<ServiceCard name="banking" targets={targets} range={range} lastSearched />);
+      await renderCard(<ServiceCard entity={entity} targets={targets} range={range} lastSearched />);
 
       expect(screen.queryByRole('button', { name: /Unpin/ })).not.toBeInTheDocument();
     });

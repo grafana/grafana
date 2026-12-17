@@ -51,10 +51,18 @@ jest.mock('./scope/ScopeFilter', () => ({
   ),
 }));
 jest.mock('./services/ServiceCard', () => ({
-  ServiceCard: ({ name, lastSearched, onUnpin }: { name: string; lastSearched?: boolean; onUnpin?: () => void }) => (
+  ServiceCard: ({
+    entity,
+    lastSearched,
+    onUnpin,
+  }: {
+    entity: { name: string };
+    lastSearched?: boolean;
+    onUnpin?: () => void;
+  }) => (
     <div data-testid="card">
-      {name}
-      {lastSearched && onUnpin && <button onClick={onUnpin}>Unpin {name}</button>}
+      {entity.name}
+      {lastSearched && onUnpin && <button onClick={onUnpin}>Unpin {entity.name}</button>}
     </div>
   ),
 }));

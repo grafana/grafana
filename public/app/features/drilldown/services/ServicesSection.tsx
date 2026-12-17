@@ -154,8 +154,7 @@ function Body({
         return serviceTargets ? (
           <ServiceCard
             key={entity.id}
-            name={entity.name}
-            scope={[entity.env, entity.site, entity.namespace].filter(Boolean).join(' · ')}
+            entity={entity}
             targets={serviceTargets}
             range={range}
             lastSearched={entity.id === lastSearchedId}
