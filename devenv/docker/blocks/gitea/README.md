@@ -27,7 +27,8 @@ cd devenv && ./setup.sh provisioning-gitea && cd .. && make run
 
 ## Notes
 
-- Seeding is skipped when the repository already exists, so a restart keeps what you committed.
+- Seeding is skipped once the repository has commits, so a restart keeps what you committed; a
+  repository left empty by an interrupted first push is pushed to again rather than skipped.
   `make devenv-down` drops the container and its data, and the next run seeds `repo/` afresh.
 - The repository is public; the token is only needed for writes.
 - Pin another version with `make devenv sources=gitea gitea_version=1.25`.
