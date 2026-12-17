@@ -38,6 +38,10 @@ Configure an SMTP server so Grafana can send emails, such as alert notifications
    from_name = Grafana
    ```
 
+   {{< admonition type="tip" >}}
+   To keep the password out of the configuration file, set it with the `GF_SMTP_PASSWORD` environment variable, or use [variable expansion](/docs/grafana/<GRAFANA_VERSION>/setup-grafana/configure-grafana/#variable-expansion) to read it from an environment variable (`$__env{SMTP_PASSWORD}`) or a file (`$__file{/etc/secrets/smtp_password}`). For more information, refer to [Override configuration with environment variables](/docs/grafana/<GRAFANA_VERSION>/setup-grafana/configure-grafana/#override-configuration-with-environment-variables).
+   {{< /admonition >}}
+
 1. Save your changes and restart Grafana.
 1. Send a test email. For example, create an [email contact point](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/manage-contact-points/integrations/configure-email/) and click **Test**.
 
