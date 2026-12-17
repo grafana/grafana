@@ -143,6 +143,7 @@ Created,Name,Stage,Owner,requiresDevMode,RequiresRestart,FrontendOnly
 2026-11-24,authz.legacyUserPermissionsSearch,experimental,@grafana/identity-access-team,false,false,false
 2026-11-26,authz.legacyUserPermissionsSearchShadow,experimental,@grafana/identity-access-team,false,false,false
 2026-10-27,authz.legacyUserPermissionsShadow,experimental,@grafana/identity-access-team,false,false,false
+2026-12-15,authz.legacyUserPermissionsRemote,experimental,@grafana/identity-access-team,false,false,false
 2026-10-06,authz.legacyUserPermissions,experimental,@grafana/identity-access-team,false,false,false
 2026-08-20,authz.userPermissions,experimental,@grafana/identity-access-team,false,false,false
 2026-10-08,authz.useLegacyCheck,experimental,@grafana/identity-access-team,false,false,false
@@ -265,7 +266,7 @@ Created,Name,Stage,Owner,requiresDevMode,RequiresRestart,FrontendOnly
 2026-11-23,plugins.useMTPluginInstall,experimental,@grafana/grafana-catalog,false,false,false
 2026-05-15,globalDashboardVariables,experimental,@grafana/dashboards-squad,false,true,false
 2026-08-05,grafana.dashboardGlobalVariables,GA,@grafana/dashboards-squad,false,false,false
-2026-10-15,grafana.dashboardVariablesMigration,preview,@grafana/dashboards-squad,false,false,false
+2026-10-15,grafana.dashboardVariablesMigration,GA,@grafana/dashboards-squad,false,false,false
 2026-10-28,grafana.dashboardPreferences,experimental,@grafana/dashboards-squad,false,false,false
 2026-11-09,grafana.draftDashboards,experimental,@grafana/dashboards-squad,false,false,false
 2026-01-05,smoothingTransformation,experimental,@grafana/grafana-dashboards-edit,false,false,true
@@ -299,6 +300,7 @@ Created,Name,Stage,Owner,requiresDevMode,RequiresRestart,FrontendOnly
 2026-08-19,appplugins.loadAppManifest,experimental,@grafana/grafana-app-platform-squad,false,true,false
 2026-05-06,appplugins.registerAPIServer,experimental,@grafana/grafana-catalog,false,true,false
 2026-05-06,appplugins.handleProxyRequests,experimental,@grafana/grafana-catalog,false,true,false
+2026-12-15,appplugins.rewriteLegacyAPIs,experimental,@grafana/grafana-catalog,false,false,false
 2026-02-12,alertingIgnorePendingForNoDataAndError,experimental,@grafana/alerting-squad,false,false,false
 2026-07-14,deletedFolderResourceCleanup,experimental,@grafana/grafana-search-and-storage,false,true,false
 2026-08-13,libraryElementFolderUIDRepair,experimental,@grafana/grafana-search-and-storage,false,true,false
@@ -359,6 +361,7 @@ Created,Name,Stage,Owner,requiresDevMode,RequiresRestart,FrontendOnly
 2026-10-21,assistant.dashboard.artifacts,experimental,@grafana/dashboards-squad,false,false,true
 2026-06-19,splunk.useLegacyResultsApi,experimental,@grafana/data-sources-plugins,false,false,false
 2026-08-18,table.refresh,preview,@grafana/dataviz-squad,false,false,true
+2026-12-15,grafana.deprecationsV14,experimental,@grafana/dataviz-squad,false,false,true
 2026-08-12,table.inspectDataTableNG,GA,@grafana/dataviz-squad,false,false,true
 2026-06-23,dataviz.experimentalColorSchemes,experimental,@grafana/dataviz-squad,false,false,true
 2026-10-02,dataviz.tabularNums,preview,@grafana/dataviz-squad,false,false,true
@@ -418,8 +421,8 @@ Created,Name,Stage,Owner,requiresDevMode,RequiresRestart,FrontendOnly
 2026-10-22,reporting.removeLogoUrlField,experimental,@grafana/grafana-operator-experience-squad,false,false,true
 2026-10-23,dashboards.disablePublicDashboards,experimental,@grafana/grafana-backend-services-squad,false,false,false
 2026-10-28,folders.parallelDashboardDeleteConcurrency,experimental,@grafana/grafana-search-and-storage,false,false,false
-2026-10-20,grafana.panelActionsPopover,experimental,@grafana/dashboards-squad,false,false,true
-2026-11-09,grafana.dashboardSidebarExplicitOpen,experimental,@grafana/dashboards-squad,false,false,true
+2026-10-20,grafana.panelActionsPopover,GA,@grafana/dashboards-squad,false,false,true
+2026-11-09,grafana.dashboardSidebarExplicitOpen,GA,@grafana/dashboards-squad,false,false,true
 2026-11-19,grafana.panelQuickEdits,experimental,@grafana/dashboards-squad,false,false,true
 2026-11-06,grafana.folderPickerFolderEditAccess,experimental,@grafana/grafana-frontend-navigation,false,false,true
 2026-11-13,grafana.folderPickerSearchFullPath,experimental,@grafana/grafana-frontend-navigation,false,false,true
