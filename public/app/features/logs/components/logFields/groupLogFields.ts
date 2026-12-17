@@ -18,7 +18,7 @@ interface FieldWithPercent extends NamedField {
  */
 export type LogFieldItem =
   | { label: string; type: 'level' }
-  | { label: string; name: string; percentOfLines?: number; type: 'field' };
+  | { label: string; name: string; percentOfLines?: number; suggested?: boolean; type: 'field' };
 
 export interface LogFieldGroup {
   fields: LogFieldItem[];
@@ -56,7 +56,7 @@ function getLogGroup(
       bodyItem,
       ...suggestedFields
         .filter((field) => field.name !== LOG_LINE_BODY_FIELD_NAME)
-        .map((field) => toLogFieldItem(measured.get(field.name) ?? field)),
+        .map((field) => ({ ...toLogFieldItem(measured.get(field.name) ?? field), suggested: true })),
     ],
     icon: 'file-alt',
     id: 'log',

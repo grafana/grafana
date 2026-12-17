@@ -3,7 +3,7 @@ import { useState } from 'react';
 
 import { type DataFrame, type GrafanaTheme2 } from '@grafana/data';
 import { t } from '@grafana/i18n';
-import { Box, Checkbox, Icon, IconButton, Stack, Text, useStyles2 } from '@grafana/ui';
+import { Box, Checkbox, Icon, IconButton, Stack, Text, Tooltip, useStyles2 } from '@grafana/ui';
 
 import { LOG_LINE_BODY_FIELD_NAME } from '../fieldSelector/logFields';
 import { ServiceHexagonIcon } from '../otel/ServiceHexagonIcon';
@@ -75,6 +75,11 @@ export const LogFieldGroups = ({
                           onChange={() => onToggleField(field.name)}
                           value={isFieldActive(field.name, activeFields)}
                         />
+                        {field.suggested && (
+                          <Tooltip content={t('logs.log-fields.suggested-field', 'Suggested field')}>
+                            <Icon className={styles.suggestedIcon} name="ai-sparkle" size="xs" />
+                          </Tooltip>
+                        )}
                       </div>
                       {field.percentOfLines !== undefined && (
                         <div className={styles.stats}>
@@ -125,8 +130,15 @@ function getStyles(theme: GrafanaTheme2) {
     }),
     // Lets the name shrink so a long one gets an ellipsis instead of pushing the stats out
     name: css({
+      alignItems: 'center',
+      display: 'flex',
       flex: 1,
+      gap: theme.spacing(0.5),
       minWidth: 0,
+    }),
+    suggestedIcon: css({
+      color: theme.colors.text.secondary,
+      flexShrink: 0,
     }),
     stats: css({
       alignItems: 'center',
