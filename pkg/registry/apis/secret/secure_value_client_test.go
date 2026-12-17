@@ -107,8 +107,15 @@ func TestIntegration_SecureValueClient_CRUD(t *testing.T) {
 	require.Equal(t, createdSv.Namespace, list.Items[0].GetNamespace())
 
 	// Delete
-	err = nsClient.Delete(ctx, createdSv.Name, metav1.DeleteOptions{})
+	result, err := nsClient.DeleteWithResult(ctx, createdSv.Name, metav1.DeleteOptions{})
 	require.NoError(t, err)
+	require.NoError(t, result.Error())
+	code, err := result.StatusCode()
+	require.NoError(t, err)
+	require.Equal(t, 200, code)
+	deleted, err := result.Get()
+	require.NoError(t, err)
+	require.Equal(t, createdSv.Name, deleted.(*secretv1beta1.SecureValue).Name)
 
 	read, err = nsClient.Get(ctx, createdSv.Name, metav1.GetOptions{})
 	var apiErr *apierrors.StatusError

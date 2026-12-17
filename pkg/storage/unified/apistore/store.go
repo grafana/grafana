@@ -331,6 +331,10 @@ func (s *Storage) cleanupSecretsAfterFailedPreparation(ctx context.Context, v ob
 // in seconds (0 means forever). If no error is returned and out is not nil, out will be
 // set to the read value from database.
 func (s *Storage) Create(ctx context.Context, key string, obj runtime.Object, out runtime.Object, ttl uint64) error {
+	return s.create(ctx, key, obj, out, ttl, true)
+}
+
+func (s *Storage) create(ctx context.Context, key string, obj runtime.Object, out runtime.Object, ttl uint64, retry bool) error {
 	ctx, span := tracer.Start(ctx, "apistore.Storage.Create")
 	defer span.End()
 
@@ -372,7 +376,15 @@ func (s *Storage) Create(ctx context.Context, key string, obj runtime.Object, ou
 		return v.finish(ctx, err, s.opts.SecureValues)
 	}
 
-	rsp, err := s.createWithRetry(ctx, key, req)
+	var rsp *resourcepb.CreateResponse
+	if retry {
+		rsp, err = s.createWithRetry(ctx, key, req)
+	} else {
+		rsp, err = s.store.Create(ctx, req)
+		if err != nil {
+			err = s.singleAttemptError(ctx, key, 0, err)
+		}
+	}
 	if err != nil {
 		return v.finish(ctx, err, s.opts.SecureValues)
 	}
@@ -443,6 +455,10 @@ func (s *Storage) Delete(
 	_ runtime.Object,
 	opts storage.DeleteOptions,
 ) error {
+	return s.delete(ctx, key, out, preconditions, validateDeletion, opts, nil)
+}
+
+func (s *Storage) delete(ctx context.Context, key string, out runtime.Object, preconditions *storage.Preconditions, validateDeletion storage.ValidateObjectFunc, opts storage.DeleteOptions, expectedRevision *int64) error {
 	ctx, span := tracer.Start(ctx, "apistore.Storage.Delete")
 	defer span.End()
 	info, ok := authtypes.AuthInfoFrom(ctx)
@@ -469,7 +485,19 @@ func (s *Storage) Delete(
 	bo := backoff.New(ctx, updateRetryConfig)
 	for bo.Ongoing() {
 		if err := s.Get(ctx, key, storage.GetOptions{}, out); err != nil {
+			if expectedRevision != nil && (apierrors.IsNotFound(err) || storage.IsNotFound(err)) {
+				return storage.NewResourceVersionConflictsError(key, 0)
+			}
 			return err
+		}
+		if expectedRevision != nil {
+			rv, err := s.versioner.ObjectResourceVersion(out)
+			if err != nil {
+				return err
+			}
+			if int64(rv) != *expectedRevision {
+				return storage.NewResourceVersionConflictsError(key, int64(rv))
+			}
 		}
 
 		cmd := &resourcepb.DeleteRequest{Key: k, ActingUserUid: actingUser}
@@ -513,6 +541,9 @@ func (s *Storage) Delete(
 		cmd.ResourceVersion = resourceVersion
 		rsp, err := s.store.Delete(ctx, cmd)
 		if err != nil {
+			if expectedRevision != nil {
+				return s.singleAttemptError(ctx, key, *expectedRevision, err)
+			}
 			// Classify before normalization so attached gRPC status details remain available.
 			retryable := isRetryableStorageError(err)
 			err = statusErrorFromStorageError(err)
@@ -831,12 +862,17 @@ func (s *Storage) GuaranteedUpdate(
 	tryUpdate storage.UpdateFunc,
 	cachedExistingObject runtime.Object,
 ) error {
+	return s.guaranteedUpdate(ctx, key, destination, ignoreNotFound, preconditions, tryUpdate, cachedExistingObject, nil)
+}
+
+func (s *Storage) guaranteedUpdate(ctx context.Context, key string, destination runtime.Object, ignoreNotFound bool, preconditions *storage.Preconditions, tryUpdate storage.UpdateFunc, cachedExistingObject runtime.Object, original *storage.ObjState) error {
 	ctx, span := tracer.Start(ctx, "apistore.Storage.GuaranteedUpdate")
 	defer span.End()
 	var (
 		res         storage.ResponseMeta
 		updatedObj  runtime.Object
 		existingObj runtime.Object
+		ttl         *uint64
 		err         error
 	)
 	req := &resourcepb.UpdateRequest{}
@@ -873,12 +909,16 @@ func (s *Storage) GuaranteedUpdate(
 			if resErr.Code != http.StatusNotFound {
 				return statusErrorFromStorageError(err)
 			}
-			if !ignoreNotFound {
+			if original == nil && !ignoreNotFound {
 				return apierrors.NewNotFound(s.gr, req.Key.Name)
 			}
 			// A NotFound reported as a transport error leaves readResponse nil, so
 			// substitute an empty response and let the upsert path below handle it.
 			readResponse = &resourcepb.ReadResponse{}
+		}
+
+		if original != nil && readResponse.ResourceVersion != original.Rev {
+			return storage.NewResourceVersionConflictsError(key, readResponse.ResourceVersion)
 		}
 
 		// Upsert?  (create because it does not already exist)
@@ -887,7 +927,7 @@ func (s *Storage) GuaranteedUpdate(
 				return apierrors.NewNotFound(s.gr, req.Key.Name)
 			}
 
-			updatedObj, _, err = tryUpdate(s.newFunc(), res)
+			updatedObj, ttl, err = tryUpdate(s.newFunc(), res)
 			if err != nil {
 				return err
 			}
@@ -902,7 +942,11 @@ func (s *Storage) GuaranteedUpdate(
 			if m, merr := utils.MetaAccessor(updatedObj); merr == nil && m.GetResourceVersion() != "" {
 				return apierrors.NewConflict(s.gr, req.Key.Name, errors.New("the object was deleted"))
 			}
-			return s.Create(ctx, key, updatedObj, destination, 0)
+			var createTTL uint64
+			if original != nil && ttl != nil {
+				createTTL = *ttl
+			}
+			return s.create(ctx, key, updatedObj, destination, createTTL, original == nil)
 		}
 
 		existingObj, err = s.convertToObject(ctx, readResponse.Value, s.newFunc())
@@ -944,10 +988,17 @@ func (s *Storage) GuaranteedUpdate(
 		if err != nil {
 			return v.finish(ctx, err, s.opts.SecureValues)
 		}
+		// Unified storage detects no-op writes after checking update permissions.
+		// Even single-attempt updates must reach it; a successful read is not
+		// evidence that the caller may update the resource.
 		req.Value = v.raw
 		req.ResourceVersion = readResponse.ResourceVersion
 		updateResponse, err := s.store.Update(ctx, req) // Also does RBAC check
 		if err != nil {
+			if original != nil {
+				err = s.singleAttemptError(ctx, key, original.Rev, err)
+				return v.finish(ctx, err, s.opts.SecureValues)
+			}
 			// Classify before normalization so attached gRPC status details remain available.
 			retryable := isRetryableStorageError(err)
 			err = statusErrorFromStorageError(err)

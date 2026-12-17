@@ -10,7 +10,7 @@ import (
 
 // Interface provides access to all the informers in this group version.
 type Interface interface {
-	// ExternalNames returns a ExternalNameInformer.
+	// ExternalNames returns a TypedExternalNameInformer.
 	ExternalNames() TypedExternalNameInformer
 }
 

@@ -232,3 +232,7 @@ func TestWorker_Process_NotFoundResourceSkipped(t *testing.T) {
 	err := w.Process(ctx, nil, job, progress)
 	require.NoError(t, err)
 }
+
+func (m *fakeDynamicClient) DeleteWithResult(ctx context.Context, name string, options metav1.DeleteOptions, subresources ...string) (metav1.APIResult, error) {
+	return nil, m.Delete(ctx, name, options, subresources...)
+}

@@ -6292,3 +6292,11 @@ func TestRepoKeyFuncHandlesTombstones(t *testing.T) {
 	assert.Equal(t, "ns/repo", key)
 	assert.Empty(t, resourceVersion(tombstone), "nothing to read a version from")
 }
+
+func (m mockRepoInterface) DeleteWithResult(ctx context.Context, name string, options metav1.DeleteOptions) (metav1.APIResult, error) {
+	return nil, m.Delete(ctx, name, options)
+}
+
+func (m mockConnectionInterface) DeleteWithResult(ctx context.Context, name string, options metav1.DeleteOptions) (metav1.APIResult, error) {
+	return nil, m.Delete(ctx, name, options)
+}

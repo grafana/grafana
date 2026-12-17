@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 
 	claims "github.com/grafana/authlib/types"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -170,21 +171,33 @@ func (c *secureValueClient) Update(ctx context.Context, obj *unstructured.Unstru
 }
 
 // Delete a secure value by name. Options and subresources are not supported and ignored.
-func (c *secureValueClient) Delete(ctx context.Context, name string, _ metav1.DeleteOptions, _ ...string) error {
+func (c *secureValueClient) Delete(ctx context.Context, name string, options metav1.DeleteOptions, subresources ...string) error {
+	_, err := c.DeleteWithResult(ctx, name, options, subresources...)
+	return err
+}
+
+func (c *secureValueClient) DeleteWithResult(ctx context.Context, name string, _ metav1.DeleteOptions, _ ...string) (metav1.APIResult, error) {
 	if len(c.namespace) == 0 {
-		return fmt.Errorf("namespace is required")
+		return nil, fmt.Errorf("namespace is required")
 	}
 	if len(name) == 0 {
-		return fmt.Errorf("name is required")
+		return nil, fmt.Errorf("name is required")
 	}
-
 	if err := c.checkAccess(ctx, name, utils.VerbDelete); err != nil {
-		return err
+		return nil, err
 	}
-
-	_, err := c.service.Delete(ctx, xkube.Namespace(c.namespace), name)
-	return c.mapError(err, name)
+	deleted, err := c.service.Delete(ctx, xkube.Namespace(c.namespace), name)
+	if err != nil {
+		return nil, c.mapError(err, name)
+	}
+	return secureValueDeleteResult{object: deleted}, nil
 }
+
+type secureValueDeleteResult struct{ object runtime.Object }
+
+func (r secureValueDeleteResult) Get() (runtime.Object, error) { return r.object, nil }
+func (r secureValueDeleteResult) StatusCode() (int, error)     { return http.StatusOK, nil }
+func (r secureValueDeleteResult) Error() error                 { return nil }
 
 // List all secure values in the namespace. Options and subresources are not supported and ignored.
 func (c *secureValueClient) List(ctx context.Context, _ metav1.ListOptions) (*unstructured.UnstructuredList, error) {

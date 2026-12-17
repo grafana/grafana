@@ -3345,3 +3345,7 @@ func TestEnsureFolderPathExist_EarlyReturnCheckIDConflict(t *testing.T) {
 		require.Empty(t, client.createCalls)
 	})
 }
+
+func (m *fakeDynamicResourceClient) DeleteWithResult(ctx context.Context, name string, options metav1.DeleteOptions, subresources ...string) (metav1.APIResult, error) {
+	return nil, m.Delete(ctx, name, options, subresources...)
+}

@@ -1538,3 +1538,7 @@ func (r nonWebhookRepo) Config() *provisioning.Repository { return r.cfg }
 func (r nonWebhookRepo) Test(context.Context) (*provisioning.TestResults, error) {
 	panic("not needed for testing")
 }
+
+func (m mockDynamicClient) DeleteWithResult(ctx context.Context, name string, options metav1.DeleteOptions, subresources ...string) (metav1.APIResult, error) {
+	return nil, m.Delete(ctx, name, options, subresources...)
+}

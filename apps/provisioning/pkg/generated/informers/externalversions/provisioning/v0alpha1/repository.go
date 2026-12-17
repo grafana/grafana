@@ -102,7 +102,7 @@ func NewRepositoryInformerWithOptions(client versioned.Interface, namespace stri
 // Always prefer using an informer factory to get a shared informer instead of getting an independent
 // one. This reduces memory footprint and number of connections to the server.
 func NewTypedRepositoryInformerWithOptions(client versioned.Interface, namespace string, options internalinterfaces.InformerOptions) RepositoryIndexInformer {
-	gvr := schema.GroupVersionResource{Group: "provisioning.grafana.app", Version: "v0alpha1", Resource: "repositorys"}
+	gvr := schema.GroupVersionResource{Group: "provisioning.grafana.app", Version: "v0alpha1", Resource: "repositories"}
 	identifier := options.InformerName.WithResource(gvr)
 	tweakListOptions := options.TweakListOptions
 	return cache.NewTypedSharedIndexInformer[*apisprovisioningv0alpha1.Repository](cache.NewSharedIndexInformerWithOptions(

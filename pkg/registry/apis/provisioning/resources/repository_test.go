@@ -705,3 +705,11 @@ func TestRepositoryResources_FindResourcePath_SourcePathSafety(t *testing.T) {
 		})
 	}
 }
+
+func (m *MockDynamicResourceInterface) DeleteWithResult(ctx context.Context, name string, options metav1.DeleteOptions, subresources ...string) (metav1.APIResult, error) {
+	args := m.Called(ctx, name, options, subresources)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(metav1.APIResult), args.Error(1)
+}

@@ -1443,3 +1443,7 @@ func TestValidateOrphanCleanupTarget(t *testing.T) {
 		require.True(t, apierrors.IsInternalError(err))
 	})
 }
+
+func (m *mockDynamic) DeleteWithResult(ctx context.Context, name string, options metav1.DeleteOptions, subresources ...string) (metav1.APIResult, error) {
+	return nil, m.Delete(ctx, name, options, subresources...)
+}

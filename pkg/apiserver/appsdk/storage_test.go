@@ -35,7 +35,8 @@ func (g *plainOptsGetter) GetRESTOptions(gr schema.GroupResource, _ runtime.Obje
 		Decorator: func(
 			*storagebackend.ConfigForResource,
 			string,
-			func(runtime.Object) (string, error),
+			generic.CacheKeyFunc,
+			storage.ReverseKeyFunc,
 			func() runtime.Object,
 			func() runtime.Object,
 			storage.AttrFunc,

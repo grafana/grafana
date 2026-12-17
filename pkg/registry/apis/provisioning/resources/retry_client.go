@@ -302,3 +302,16 @@ func (r *retryResourceInterface) ApplyStatus(ctx context.Context, name string, o
 	}
 	return result, nil
 }
+
+func (r *retryResourceInterface) DeleteWithResult(ctx context.Context, name string, options metav1.DeleteOptions, subresources ...string) (metav1.APIResult, error) {
+	var result metav1.APIResult
+	var err error
+	retryErr := r.retryWithBackoff(ctx, func() error {
+		result, err = r.client.DeleteWithResult(ctx, name, options, subresources...)
+		return err
+	})
+	if retryErr != nil {
+		return nil, retryErr
+	}
+	return result, nil
+}

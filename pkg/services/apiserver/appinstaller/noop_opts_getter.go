@@ -38,7 +38,8 @@ func (n *noopRESTOptionsGetter) GetRESTOptions(resource schema.GroupResource, _ 
 		Decorator: func(
 			_ *storagebackend.ConfigForResource,
 			_ string,
-			_ func(obj runtime.Object) (string, error),
+			_ generic.CacheKeyFunc,
+			_ storage.ReverseKeyFunc,
 			_ func() runtime.Object,
 			_ func() runtime.Object,
 			_ storage.AttrFunc,
@@ -106,3 +107,10 @@ func (n *noopVersioner) ObjectResourceVersion(_ runtime.Object) (uint64, error) 
 	return 0, errNoopStorage
 }
 func (n *noopVersioner) ParseResourceVersion(_ string) (uint64, error) { return 0, errNoopStorage }
+
+func (n *noopStorage) DeleteOnce(context.Context, string, *storage.ObjState, runtime.Object) error {
+	return errNoopStorage
+}
+func (n *noopStorage) UpdateOnce(context.Context, string, *storage.ObjState, runtime.Object, uint64, runtime.Object, bool) (*storage.ObjState, error) {
+	return nil, errNoopStorage
+}

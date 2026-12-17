@@ -3,8 +3,10 @@ package resources
 import (
 	"context"
 	"errors"
+	clienttesting "k8s.io/client-go/testing"
 	"net"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/assert"
@@ -520,3 +522,17 @@ func (m *mockWatch) ResultChan() <-chan watch.Event {
 }
 
 var _ watch.Interface = (*mockWatch)(nil)
+
+func TestRetryResourceInterface_DeleteWithResult(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		client := &MockDynamicResourceInterface{}
+		result := clienttesting.FakeAPIResult{Obj: &metav1.Status{Status: metav1.StatusSuccess}, Code: 200}
+		client.On("DeleteWithResult", mock.Anything, "test", metav1.DeleteOptions{}, []string{"status"}).Return(nil, apierrors.NewTooManyRequests("busy", 0)).Once()
+		client.On("DeleteWithResult", mock.Anything, "test", metav1.DeleteOptions{}, []string{"status"}).Return(result, nil).Once()
+		retryClient := newRetryResourceInterface(client, wait.Backoff{Duration: time.Millisecond, Steps: 2})
+		got, err := retryClient.DeleteWithResult(t.Context(), "test", metav1.DeleteOptions{}, "status")
+		assert.NoError(t, err)
+		assert.Equal(t, result, got)
+		client.AssertExpectations(t)
+	})
+}

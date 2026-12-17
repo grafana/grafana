@@ -208,7 +208,8 @@ func (r *RESTOptionsGetter) restOptions(resource schema.GroupResource, opts Stor
 		Decorator: func(
 			config *storagebackend.ConfigForResource,
 			resourcePrefix string,
-			keyFunc func(obj runtime.Object) (string, error),
+			keyFunc generic.CacheKeyFunc,
+			_ storage.ReverseKeyFunc,
 			newFunc func() runtime.Object,
 			newListFunc func() runtime.Object,
 			getAttrsFunc storage.AttrFunc,

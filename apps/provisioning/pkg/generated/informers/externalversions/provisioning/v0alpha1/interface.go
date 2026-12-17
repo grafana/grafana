@@ -10,13 +10,13 @@ import (
 
 // Interface provides access to all the informers in this group version.
 type Interface interface {
-	// Connections returns a ConnectionInformer.
+	// Connections returns a TypedConnectionInformer.
 	Connections() TypedConnectionInformer
-	// HistoricJobs returns a HistoricJobInformer.
+	// HistoricJobs returns a TypedHistoricJobInformer.
 	HistoricJobs() TypedHistoricJobInformer
-	// Jobs returns a JobInformer.
+	// Jobs returns a TypedJobInformer.
 	Jobs() TypedJobInformer
-	// Repositories returns a RepositoryInformer.
+	// Repositories returns a TypedRepositoryInformer.
 	Repositories() TypedRepositoryInformer
 }
 
