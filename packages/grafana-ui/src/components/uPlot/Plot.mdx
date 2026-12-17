@@ -1,0 +1,35 @@
+import { Meta } from '@storybook/addon-docs/blocks';
+
+<Meta title="Plugins/Plot" />
+
+# UPlotChart
+
+## When to use
+
+Use `UPlotChart` inside visualization components that own a `UPlotConfigBuilder` and aligned or faceted plot data.
+
+## Never use for
+
+Do not use this low-level component for ordinary application layout or as a replacement for a complete panel. Callers own data preparation, configuration, and interactions.
+
+## Do's and don'ts
+
+Keep the configuration builder stable across data-only updates. Changing the builder recreates the plot.
+
+If plot callbacks read mutable inputs, publish those inputs in `beforeUpdate`. This callback runs in a layout effect before uPlot consumes size, data, or configuration changes. A parent layout effect runs too late for the child's update effects. Do not write refs during render.
+
+## Usage
+
+```tsx
+import { UPlotChart } from '@grafana/ui';
+
+<UPlotChart config={builder} data={alignedData} width={width} height={height} />;
+```
+
+## Accessibility
+
+The plot uses a canvas. Callers must provide accessible labels, descriptions, and alternatives for the displayed data, along with accessible interaction controls.
+
+## Props
+
+`config`, `data`, `width`, and `height` supply the plot configuration and dimensions. `children` supplies plot plugins. `plotRef` receives the mounted uPlot instance. `beforeUpdate` publishes imperative inputs before plot updates.

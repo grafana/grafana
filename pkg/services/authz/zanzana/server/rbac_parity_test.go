@@ -24,7 +24,6 @@ package server
 // tells you when that is possible.
 
 import (
-	"context"
 	"fmt"
 	"sort"
 	"strings"
@@ -297,14 +296,89 @@ func TestIntegrationRBACParityCheck(t *testing.T) {
 
 		// -- subresources ----------------------------------------------------
 		{
-			name:         "dashboard annotation get via the dashboard-scoped annotation action",
-			permissions:  []accesscontrol.Permission{{Action: "annotations:read", Scope: "dashboards:uid:dash1"}},
-			req:          parityCheckReq(dashboardGroup, dashboardResource, "annotations", utils.VerbGet, "dash1", ""),
-			expected:     true,
-			zanzanaToday: new(false),
-			divergence: "Zanzana's translation table has no entry for the annotations:* actions, so the grant " +
-				"produces no tuple at all. RBAC maps the annotations subresource onto annotations:read " +
-				"scoped to the dashboard.",
+			name:        "dashboard annotation get via the dashboard-scoped annotation action",
+			permissions: []accesscontrol.Permission{{Action: "annotations:read", Scope: "dashboards:uid:dash1"}},
+			req:         parityCheckReq(dashboardGroup, dashboardResource, "annotations", utils.VerbGet, "dash1", ""),
+			expected:    true,
+		},
+		{
+			name:        "dashboard annotation get via the dashboards:view action set on the dashboard",
+			permissions: []accesscontrol.Permission{{Action: "dashboards:view", Scope: "dashboards:uid:dash1"}},
+			req:         parityCheckReq(dashboardGroup, dashboardResource, "annotations", utils.VerbGet, "dash1", ""),
+			expected:    true,
+		},
+		{
+			name:        "dashboard annotation create via the dashboards:view action set on the dashboard",
+			permissions: []accesscontrol.Permission{{Action: "dashboards:view", Scope: "dashboards:uid:dash1"}},
+			req:         parityCheckReq(dashboardGroup, dashboardResource, "annotations", utils.VerbCreate, "dash1", ""),
+			expected:    false,
+		},
+		{
+			name:        "dashboard annotation update via the dashboards:view action set on the dashboard",
+			permissions: []accesscontrol.Permission{{Action: "dashboards:view", Scope: "dashboards:uid:dash1"}},
+			req:         parityCheckReq(dashboardGroup, dashboardResource, "annotations", utils.VerbUpdate, "dash1", ""),
+			expected:    false,
+		},
+		{
+			name:        "dashboard annotation get via the dashboards:edit action set on the dashboard",
+			permissions: []accesscontrol.Permission{{Action: "dashboards:edit", Scope: "dashboards:uid:dash1"}},
+			req:         parityCheckReq(dashboardGroup, dashboardResource, "annotations", utils.VerbGet, "dash1", ""),
+			expected:    true,
+		},
+		{
+			name:        "dashboard annotation create via the dashboards:edit action set on the dashboard",
+			permissions: []accesscontrol.Permission{{Action: "dashboards:edit", Scope: "dashboards:uid:dash1"}},
+			req:         parityCheckReq(dashboardGroup, dashboardResource, "annotations", utils.VerbCreate, "dash1", ""),
+			expected:    true,
+		},
+		{
+			name:        "dashboard annotation update via the dashboards:edit action set on the dashboard",
+			permissions: []accesscontrol.Permission{{Action: "dashboards:edit", Scope: "dashboards:uid:dash1"}},
+			req:         parityCheckReq(dashboardGroup, dashboardResource, "annotations", utils.VerbUpdate, "dash1", ""),
+			expected:    true,
+		},
+		{
+			name:        "dashboard annotation delete via the dashboards:edit action set on the dashboard",
+			permissions: []accesscontrol.Permission{{Action: "dashboards:edit", Scope: "dashboards:uid:dash1"}},
+			req:         parityCheckReq(dashboardGroup, dashboardResource, "annotations", utils.VerbDelete, "dash1", ""),
+			expected:    true,
+		},
+		{
+			name:        "dashboard annotation delete via the dashboards:admin action set on the dashboard",
+			permissions: []accesscontrol.Permission{{Action: "dashboards:admin", Scope: "dashboards:uid:dash1"}},
+			req:         parityCheckReq(dashboardGroup, dashboardResource, "annotations", utils.VerbDelete, "dash1", ""),
+			expected:    true,
+		},
+		{
+			name:        "dashboard annotation get via the dashboards:view action set on another dashboard",
+			permissions: []accesscontrol.Permission{{Action: "dashboards:view", Scope: "dashboards:uid:other"}},
+			req:         parityCheckReq(dashboardGroup, dashboardResource, "annotations", utils.VerbGet, "dash1", ""),
+			expected:    false,
+		},
+		{
+			name:        "dashboard annotation create via the annotations all-types scope",
+			permissions: []accesscontrol.Permission{{Action: "annotations:create", Scope: "annotations:type:*"}},
+			req:         parityCheckReq(dashboardGroup, dashboardResource, "annotations", utils.VerbCreate, "dash1", ""),
+			expected:    true,
+		},
+		{
+			name:        "dashboard annotation get with only the dashboard type scope",
+			permissions: []accesscontrol.Permission{{Action: "annotations:read", Scope: "annotations:type:dashboard"}},
+			req:         parityCheckReq(dashboardGroup, dashboardResource, "annotations", utils.VerbGet, "dash1", ""),
+			expected:    false,
+		},
+		{
+			name:        "dashboard annotation create via the folders wildcard annotation grant at the root",
+			permissions: []accesscontrol.Permission{{Action: "annotations:create", Scope: "folders:*"}},
+			req:         parityCheckReq(dashboardGroup, dashboardResource, "annotations", utils.VerbCreate, "dash1", ""),
+			expected:    true,
+		},
+		{
+			name:        "dashboard annotation delete outside the folder-scoped annotation grant",
+			permissions: []accesscontrol.Permission{{Action: "annotations:delete", Scope: "folders:uid:folder1"}},
+			folders:     []rbacstore.Folder{{UID: "folder1"}, {UID: "folder2"}},
+			req:         parityCheckReq(dashboardGroup, dashboardResource, "annotations", utils.VerbDelete, "dash1", "folder2"),
+			expected:    false,
 		},
 		{
 			name:        "dashboard annotation get via folders:view on the parent folder",
@@ -312,6 +386,38 @@ func TestIntegrationRBACParityCheck(t *testing.T) {
 			folders:     []rbacstore.Folder{{UID: "folder1"}},
 			req:         parityCheckReq(dashboardGroup, dashboardResource, "annotations", utils.VerbGet, "dash1", "folder1"),
 			expected:    true,
+		},
+
+		// -- organization annotations (annotation.grafana.app) ---------------
+		{
+			name:        "organization annotation list (tags) with the organization scope",
+			permissions: []accesscontrol.Permission{{Action: "annotations:read", Scope: "annotations:type:organization"}},
+			req:         parityCheckReq(annotationGroup, "annotations", "", utils.VerbList, "organization", ""),
+			expected:    true,
+		},
+		{
+			name:        "organization annotation create with the organization scope",
+			permissions: []accesscontrol.Permission{{Action: "annotations:create", Scope: "annotations:type:organization"}},
+			req:         parityCheckReq(annotationGroup, "annotations", "", utils.VerbCreate, "organization", ""),
+			expected:    true,
+		},
+		{
+			name:        "organization annotation update with the organization scope",
+			permissions: []accesscontrol.Permission{{Action: "annotations:write", Scope: "annotations:type:organization"}},
+			req:         parityCheckReq(annotationGroup, "annotations", "", utils.VerbUpdate, "organization", ""),
+			expected:    true,
+		},
+		{
+			name:        "organization annotation delete with the organization scope",
+			permissions: []accesscontrol.Permission{{Action: "annotations:delete", Scope: "annotations:type:organization"}},
+			req:         parityCheckReq(annotationGroup, "annotations", "", utils.VerbDelete, "organization", ""),
+			expected:    true,
+		},
+		{
+			name:        "organization annotation create with only the read action",
+			permissions: []accesscontrol.Permission{{Action: "annotations:read", Scope: "annotations:type:organization"}},
+			req:         parityCheckReq(annotationGroup, "annotations", "", utils.VerbCreate, "organization", ""),
+			expected:    false,
 		},
 
 		// -- teams (a typed, non-folder resource) ----------------------------
@@ -1138,6 +1244,10 @@ func TestIntegrationRBACParityRoleManagement(t *testing.T) {
 			{"roles:read", map[string]bool{utils.VerbGet: true, utils.VerbList: true, utils.VerbWatch: true}},
 			{"roles:delete", map[string]bool{utils.VerbDelete: true, utils.VerbDeleteCollection: true}},
 		} {
+			// IAM validation rejects delegate scopes on read actions.
+			if scope.kind == "permissions" && permission.action == "roles:read" {
+				continue
+			}
 			t.Run(scope.scope+"/"+permission.action, func(t *testing.T) {
 				srv := setupOpenFGAServer(t)
 				setupOpenFGADatabase(t, srv, zanzana.RoleManagementToTuples(paritySubject, zanzana.RolePermission{
@@ -1330,6 +1440,48 @@ func TestIntegrationZanzanaDatasourceQueryCreation(t *testing.T) {
 	}
 }
 
+func TestIntegrationRBACParityReportSettings(t *testing.T) {
+	testutil.SkipIntegrationTestInShortMode(t)
+
+	const (
+		group = "reporting.grafana.app"
+		read  = "reports.settings:read"
+		write = "reports.settings:write"
+	)
+	for _, action := range []string{read, write} {
+		t.Run(action, func(t *testing.T) {
+			srv := setupOpenFGAServer(t)
+			tuples, err := zanzana.RoleToTuples("settings-grant", []*authzextv1.RolePermission{{Action: action}})
+			require.NoError(t, err)
+			setupOpenFGADatabase(t, srv, append(tuples, common.NewTuple(paritySubject, common.RelationAssignee, "role:settings-grant")))
+			embedded := rbac.NewTestService(parityUserUID, []accesscontrol.Permission{{Action: action}}, nil)
+
+			for _, tc := range []struct{ verb, name, action string }{
+				{utils.VerbGet, "settings", read},
+				{utils.VerbList, "", read},
+				{utils.VerbWatch, "", read},
+				{utils.VerbCreate, "", write},
+				{utils.VerbUpdate, "settings", write},
+				{utils.VerbPatch, "settings", write},
+				{utils.VerbDelete, "settings", write},
+				{utils.VerbDeleteCollection, "", write},
+			} {
+				t.Run(tc.verb, func(t *testing.T) {
+					req := parityWithNamespace(parityCheckReq(group, "reportsettings", "", tc.verb, tc.name, ""), namespace)
+					allowed := action == tc.action
+
+					rbacRes, err := embedded.Check(newContextWithNamespace(), req)
+					require.NoError(t, err)
+					assert.Equal(t, allowed, rbacRes.GetAllowed(), "embedded RBAC")
+					zanzanaRes, err := srv.Check(newContextWithNamespace(), req)
+					require.NoError(t, err)
+					assert.Equal(t, allowed, zanzanaRes.GetAllowed(), "Zanzana")
+				})
+			}
+		})
+	}
+}
+
 // ---------------------------------------------------------------------------
 // Harness
 // ---------------------------------------------------------------------------
@@ -1420,7 +1572,7 @@ func writeParityTuples(t *testing.T, srv *Server, ns string, permissions []acces
 		return
 	}
 
-	ctx := context.Background()
+	ctx := t.Context()
 	storeInf, err := srv.getStoreInfo(ctx, ns)
 	require.NoError(t, err)
 
@@ -1466,6 +1618,19 @@ func permissionToTuples(subject string, perm accesscontrol.Permission) ([]*openf
 
 	if identifier == "" {
 		identifier = "*"
+	}
+	if kind == common.KindAnnotations {
+		// Go through the role conversion so the organization scope normalization is exercised.
+		tuples, err := zanzana.ConvertRolePermissionsToTuples("parity", []zanzana.RolePermission{
+			{Action: perm.Action, Kind: kind, Identifier: identifier},
+		})
+		if err != nil {
+			return nil, false
+		}
+		for _, tuple := range tuples {
+			tuple.User = subject
+		}
+		return tuples, len(tuples) > 0
 	}
 	return common.TranslateToResourceTuples(subject, perm.Action, kind, identifier)
 }
@@ -1534,4 +1699,56 @@ func normalizeParityListPtr(l *parityListResult) *parityListResult {
 	}
 	out := normalizeParityList(*l)
 	return &out
+}
+
+func TestIntegrationRBACParityReporting(t *testing.T) {
+	testutil.SkipIntegrationTestInShortMode(t)
+
+	const group = "reporting.grafana.app"
+	cases := []struct {
+		action, scope, verb, name string
+		allowed                   bool
+		zanzanaToday              *bool
+		divergence                string
+	}{
+		{"reports:read", "reports:*", utils.VerbGet, "weekly", true, nil, ""},
+		{"reports:read", "reports:id:*", utils.VerbGet, "weekly", true, nil, ""},
+		{"reports:read", "reports:uid:*", utils.VerbList, "", true, nil, ""},
+		{"reports:create", "", utils.VerbCreate, "", true, nil, ""},
+		{"reports:write", "reports:*", utils.VerbPatch, "weekly", true, nil, ""},
+		{"reports:delete", "reports:*", utils.VerbDelete, "weekly", true, nil, ""},
+		{"reports:read", "reports:uid:weekly", utils.VerbGet, "weekly", true, nil, ""},
+		{"reports:read", "reports:uid:weekly", utils.VerbGet, "monthly", false, nil, ""},
+		{
+			action:       "reports:create",
+			scope:        "reports:uid:weekly",
+			verb:         utils.VerbCreate,
+			zanzanaToday: new(true),
+			divergence:   "Zanzana writes unscoped create as an org-wide tuple, discarding the report name. Embedded RBAC requires an empty or wildcard scope.",
+		},
+	}
+
+	gaps := &parityGaps{}
+	defer gaps.report(t, len(cases))
+	for _, tc := range cases {
+		name := tc.action + "/" + tc.scope + "/" + tc.verb
+		if tc.name != "" {
+			name += "/" + tc.name
+		}
+		t.Run(name, func(t *testing.T) {
+			srv := setupOpenFGAServer(t)
+			tuples, err := zanzana.RoleToTuples("report-grant", []*authzextv1.RolePermission{{Action: tc.action, Scope: tc.scope}})
+			require.NoError(t, err)
+			setupOpenFGADatabase(t, srv, append(tuples, common.NewTuple(paritySubject, common.RelationAssignee, "role:report-grant")))
+			rbacService := rbac.NewTestService(parityUserUID, []accesscontrol.Permission{{Action: tc.action, Scope: tc.scope}}, nil)
+			req := parityWithNamespace(parityCheckReq(group, "reports", "", tc.verb, tc.name, ""), namespace)
+
+			embedded, err := rbacService.Check(newContextWithNamespace(), req)
+			require.NoError(t, err)
+			require.Equal(t, tc.allowed, embedded.GetAllowed(), "embedded RBAC")
+			remote, err := srv.Check(newContextWithNamespace(), req)
+			require.NoError(t, err)
+			compareEngines(t, gaps, name, tc.allowed, tc.zanzanaToday, tc.divergence, remote.GetAllowed(), embedded.GetAllowed())
+		})
+	}
 }

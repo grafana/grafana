@@ -17,6 +17,7 @@ import (
 	"github.com/grafana/grafana/pkg/services/folder"
 	"github.com/grafana/grafana/pkg/services/folder/foldertest"
 	"github.com/grafana/grafana/pkg/services/ngalert/models"
+	rulesvc "github.com/grafana/grafana/pkg/services/ngalert/rules"
 	"github.com/grafana/grafana/pkg/services/ngalert/store"
 	"github.com/grafana/grafana/pkg/services/ngalert/store/rules"
 	"github.com/grafana/grafana/pkg/services/org"
@@ -30,14 +31,14 @@ func TestIntegration_BackfillFolderFullpaths(t *testing.T) {
 	tutil.SkipIntegrationTestInShortMode(t)
 
 	t.Run("no organizations needs no rule store", func(t *testing.T) {
-		ng, _ := newBackfillTestService(t, 0)
+		ng, _, _ := newBackfillTestService(t, 0)
 		ng.ruleStore = nil
 
-		require.NoError(t, ng.BackfillFolderFullpaths(context.Background()))
+		require.NoError(t, ng.BackfillFolderFullpaths(t.Context()))
 	})
 
 	t.Run("only selects folders with NULL fullpaths and deduplicates within each org", func(t *testing.T) {
-		ng, folders := newBackfillTestService(t, 3)
+		ng, folders, _ := newBackfillTestService(t, 3)
 		for _, orgID := range []int64{1, 2} {
 			seedBackfillRule(t, ng, orgID, "shared", fmt.Sprintf("missing-%d-a", orgID), nil)
 			seedBackfillRule(t, ng, orgID, "shared", fmt.Sprintf("missing-%d-b", orgID), nil)
@@ -47,7 +48,7 @@ func TestIntegration_BackfillFolderFullpaths(t *testing.T) {
 		seedBackfillRule(t, ng, 1, "shared", "mixed", "old path")
 		folders.calls = nil
 
-		require.NoError(t, ng.BackfillFolderFullpaths(context.Background()))
+		require.NoError(t, ng.BackfillFolderFullpaths(t.Context()))
 
 		require.Len(t, folders.calls, 2)
 		orgIDs := make([]int64, 0, len(folders.calls))
@@ -67,20 +68,20 @@ func TestIntegration_BackfillFolderFullpaths(t *testing.T) {
 		assert.Equal(t, sql.NullString{String: "org-1/shared", Valid: true}, readBackfillPath(t, ng.SQLStore, 1, "mixed"), "the existing write updates every rule in a selected folder")
 
 		folders.calls = nil
-		require.NoError(t, ng.BackfillFolderFullpaths(context.Background()))
+		require.NoError(t, ng.BackfillFolderFullpaths(t.Context()))
 		assert.Empty(t, folders.calls, "a second backfill must not resolve folders again")
 	})
 
 	t.Run("provider receives each org identity and a failed org does not stop backfill", func(t *testing.T) {
-		ng, folders := newBackfillTestService(t, 2)
-		orgIDs, err := ng.store.FetchOrgIds(context.Background())
+		ng, folders, sqlRules := newBackfillTestService(t, 2)
+		orgIDs, err := ng.store.FetchOrgIds(t.Context())
 		require.NoError(t, err)
 		for _, orgID := range orgIDs {
 			seedBackfillRule(t, ng, orgID, "shared", "missing", nil)
 		}
 		folders.calls = nil
 		var resolvedOrgs []int64
-		ng.ruleStore.LegacyDatabaseProvider = func(ctx context.Context) (*legacysql.LegacyDatabaseHelper, error) {
+		sqlRules.LegacyDatabaseProvider = func(ctx context.Context) (*legacysql.LegacyDatabaseHelper, error) {
 			requester, err := identity.GetRequester(ctx)
 			require.NoError(t, err)
 			resolvedOrgs = append(resolvedOrgs, requester.GetOrgID())
@@ -90,7 +91,7 @@ func TestIntegration_BackfillFolderFullpaths(t *testing.T) {
 			return legacysql.NewDatabaseProvider(ng.SQLStore)(ctx)
 		}
 
-		require.NoError(t, ng.BackfillFolderFullpaths(context.Background()))
+		require.NoError(t, ng.BackfillFolderFullpaths(t.Context()))
 
 		assert.Equal(t, orgIDs, resolvedOrgs)
 		require.Len(t, folders.calls, 1)
@@ -107,8 +108,8 @@ func TestIntegration_BackfillFolderFullpaths(t *testing.T) {
 		{name: "fullpath write failure continues with next org", failAt: 2},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			ng, folders := newBackfillTestService(t, 2)
-			orgIDs, err := ng.store.FetchOrgIds(context.Background())
+			ng, folders, sqlRules := newBackfillTestService(t, 2)
+			orgIDs, err := ng.store.FetchOrgIds(t.Context())
 			require.NoError(t, err)
 			require.Len(t, orgIDs, 2)
 			for _, orgID := range orgIDs {
@@ -122,9 +123,9 @@ func TestIntegration_BackfillFolderFullpaths(t *testing.T) {
 				}
 				return nil
 			}}
-			ng.ruleStore.SQLStore = faultDB
+			sqlRules.SQLStore = faultDB
 
-			require.NoError(t, ng.BackfillFolderFullpaths(context.Background()))
+			require.NoError(t, ng.BackfillFolderFullpaths(t.Context()))
 
 			assert.Equal(t, sql.NullString{}, readBackfillPath(t, ng.SQLStore, orgIDs[0], "missing"))
 			assert.Equal(t, sql.NullString{String: fmt.Sprintf("org-%d/shared", orgIDs[1]), Valid: true}, readBackfillPath(t, ng.SQLStore, orgIDs[1], "missing"))
@@ -133,15 +134,15 @@ func TestIntegration_BackfillFolderFullpaths(t *testing.T) {
 	}
 
 	t.Run("folder service failure leaves paths missing and continues with next org", func(t *testing.T) {
-		ng, folders := newBackfillTestService(t, 2)
-		orgIDs, err := ng.store.FetchOrgIds(context.Background())
+		ng, folders, _ := newBackfillTestService(t, 2)
+		orgIDs, err := ng.store.FetchOrgIds(t.Context())
 		require.NoError(t, err)
 		for _, orgID := range orgIDs {
 			seedBackfillRule(t, ng, orgID, "shared", "missing", nil)
 		}
 		folders.failOrg = orgIDs[0]
 
-		require.NoError(t, ng.BackfillFolderFullpaths(context.Background()))
+		require.NoError(t, ng.BackfillFolderFullpaths(t.Context()))
 
 		assert.Equal(t, sql.NullString{}, readBackfillPath(t, ng.SQLStore, orgIDs[0], "missing"))
 		assert.Equal(t, sql.NullString{String: fmt.Sprintf("org-%d/shared", orgIDs[1]), Valid: true}, readBackfillPath(t, ng.SQLStore, orgIDs[1], "missing"))
@@ -151,28 +152,28 @@ func TestIntegration_BackfillFolderFullpaths(t *testing.T) {
 		injected := errors.New("organization database unavailable")
 		ng := &AlertNG{store: &store.DBstore{SQLStore: &backfillSessionDB{before: func(int) error { return injected }}}}
 
-		err := ng.BackfillFolderFullpaths(context.Background())
+		err := ng.BackfillFolderFullpaths(t.Context())
 
 		require.ErrorIs(t, err, injected)
 		assert.ErrorContains(t, err, "failed to fetch organizations")
 	})
 
 	t.Run("cancellation between orgs stops further reads", func(t *testing.T) {
-		ng, folders := newBackfillTestService(t, 2)
-		orgIDs, err := ng.store.FetchOrgIds(context.Background())
+		ng, folders, sqlRules := newBackfillTestService(t, 2)
+		orgIDs, err := ng.store.FetchOrgIds(t.Context())
 		require.NoError(t, err)
 		for _, orgID := range orgIDs {
 			seedBackfillRule(t, ng, orgID, "shared", "missing", nil)
 		}
 		folders.calls = nil
-		ctx, cancel := context.WithCancel(context.Background())
+		ctx, cancel := context.WithCancel(t.Context())
 		defer cancel()
 		faultDB := &backfillSessionDB{DB: ng.SQLStore, after: func(call int) {
 			if call == 2 {
 				cancel()
 			}
 		}}
-		ng.ruleStore.SQLStore = faultDB
+		sqlRules.SQLStore = faultDB
 
 		require.ErrorIs(t, ng.BackfillFolderFullpaths(ctx), context.Canceled)
 
@@ -222,10 +223,10 @@ func (f *backfillFolderService) GetFolders(_ context.Context, q folder.GetFolder
 	return result, nil
 }
 
-func newBackfillTestService(t *testing.T, orgCount int) (*AlertNG, *backfillFolderService) {
+func newBackfillTestService(t *testing.T, orgCount int) (*AlertNG, *backfillFolderService, *rules.RuleStore) {
 	t.Helper()
 	sqlStore := db.NewTestStore(t, db.WithoutDefaultOrgAndUser())
-	require.NoError(t, sqlStore.WithDbSession(context.Background(), func(sess *db.Session) error {
+	require.NoError(t, sqlStore.WithDbSession(t.Context(), func(sess *db.Session) error {
 		for i := 1; i <= orgCount; i++ {
 			if _, err := sess.Insert(&org.Org{ID: int64(i), Name: fmt.Sprintf("backfill-org-%d", i), Created: time.Now(), Updated: time.Now()}); err != nil {
 				return err
@@ -235,17 +236,21 @@ func newBackfillTestService(t *testing.T, orgCount int) (*AlertNG, *backfillFold
 	}))
 	folders := &backfillFolderService{Service: foldertest.NewFakeService()}
 	logger := log.NewNopLogger()
+	sqlRules := &rules.RuleStore{
+		SQLStore:      sqlStore,
+		Logger:        logger,
+		FolderService: folders,
+		Cfg:           setting.UnifiedAlertingSettings{BaseInterval: time.Second},
+	}
+	ruleService, err := rulesvc.ProvideService(sqlRules, folders)
+	require.NoError(t, err)
 	return &AlertNG{
-		SQLStore: sqlStore,
-		Log:      logger,
-		store:    &store.DBstore{SQLStore: sqlStore, Logger: logger},
-		ruleStore: &rules.RuleStore{
-			SQLStore:      sqlStore,
-			Logger:        logger,
-			FolderService: folders,
-			Cfg:           setting.UnifiedAlertingSettings{BaseInterval: time.Second},
-		},
-	}, folders
+		SQLStore:    sqlStore,
+		Log:         logger,
+		store:       &store.DBstore{SQLStore: sqlStore, Logger: logger},
+		ruleService: ruleService,
+		ruleStore:   sqlRules,
+	}, folders, sqlRules
 }
 
 func seedBackfillRule(t *testing.T, ng *AlertNG, orgID int64, folderUID, uid string, fullpath any) {
@@ -253,12 +258,12 @@ func seedBackfillRule(t *testing.T, ng *AlertNG, orgID int64, folderUID, uid str
 	rule := models.RuleGen.With(
 		models.RuleGen.WithOrgID(orgID),
 		models.RuleGen.WithNamespaceUID(folderUID),
-		models.RuleGen.WithIntervalMatching(ng.ruleStore.Cfg.BaseInterval),
+		models.RuleGen.WithIntervalMatching(time.Second),
 	).Generate()
 	rule.UID = uid
-	_, err := ng.ruleStore.InsertAlertRules(context.Background(), nil, []models.InsertRule{{AlertRule: rule}})
+	_, err := ng.ruleService.InsertAlertRules(t.Context(), nil, []models.InsertRule{{AlertRule: rule}})
 	require.NoError(t, err)
-	require.NoError(t, ng.SQLStore.WithDbSession(context.Background(), func(sess *db.Session) error {
+	require.NoError(t, ng.SQLStore.WithDbSession(t.Context(), func(sess *db.Session) error {
 		_, err := sess.Exec("UPDATE alert_rule SET folder_fullpath = ? WHERE org_id = ? AND uid = ?", fullpath, orgID, uid)
 		return err
 	}))
@@ -267,7 +272,7 @@ func seedBackfillRule(t *testing.T, ng *AlertNG, orgID int64, folderUID, uid str
 func readBackfillPath(t *testing.T, sqlStore db.DB, orgID int64, uid string) sql.NullString {
 	t.Helper()
 	var row struct{ FolderFullpath sql.NullString }
-	require.NoError(t, sqlStore.WithDbSession(context.Background(), func(sess *db.Session) error {
+	require.NoError(t, sqlStore.WithDbSession(t.Context(), func(sess *db.Session) error {
 		found, err := sess.SQL("SELECT folder_fullpath FROM alert_rule WHERE org_id = ? AND uid = ?", orgID, uid).Get(&row)
 		if err == nil && !found {
 			return fmt.Errorf("rule %s not found in org %d", uid, orgID)

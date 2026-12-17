@@ -1,9 +1,11 @@
 // This import has side effects, and must be at the top so jQuery is made global first
 import './global-jquery-shim';
-
 import { TransformStream } from 'node:stream/web';
 import { MessageChannel, type MessagePort } from 'node:worker_threads';
 import { TextEncoder, TextDecoder } from 'util';
+import * as z from 'zod/mini';
+
+z.config(z.locales.en());
 
 // we need to isolate the `@grafana/data` module here now that it depends on `@grafana/i18n`
 jest.isolateModulesAsync(async () => {
@@ -18,6 +20,7 @@ import { type GrafanaBootConfig } from '@grafana/runtime';
 
 import 'blob-polyfill';
 import 'mutationobserver-shim';
+
 import './mocks/workers';
 
 import '../vendor/flot/jquery.flot';

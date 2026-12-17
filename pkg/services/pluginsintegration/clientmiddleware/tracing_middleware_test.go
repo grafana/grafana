@@ -36,7 +36,7 @@ func TestTracingMiddleware(t *testing.T) {
 		{
 			name: "QueryData",
 			run: func(pluginCtx backend.PluginContext, cdt *handlertest.HandlerMiddlewareTest) error {
-				_, err := cdt.MiddlewareHandler.QueryData(context.Background(), &backend.QueryDataRequest{
+				_, err := cdt.MiddlewareHandler.QueryData(t.Context(), &backend.QueryDataRequest{
 					PluginContext: pluginCtx,
 				})
 				return err
@@ -46,7 +46,7 @@ func TestTracingMiddleware(t *testing.T) {
 		{
 			name: "QueryChunkedData",
 			run: func(pluginCtx backend.PluginContext, cdt *handlertest.HandlerMiddlewareTest) error {
-				return cdt.MiddlewareHandler.QueryChunkedData(context.Background(), &backend.QueryChunkedDataRequest{
+				return cdt.MiddlewareHandler.QueryChunkedData(t.Context(), &backend.QueryChunkedDataRequest{
 					PluginContext: pluginCtx,
 				}, nopChunkedWriter{})
 			},
@@ -55,7 +55,7 @@ func TestTracingMiddleware(t *testing.T) {
 		{
 			name: "CallResource",
 			run: func(pluginCtx backend.PluginContext, cdt *handlertest.HandlerMiddlewareTest) error {
-				return cdt.MiddlewareHandler.CallResource(context.Background(), &backend.CallResourceRequest{
+				return cdt.MiddlewareHandler.CallResource(t.Context(), &backend.CallResourceRequest{
 					PluginContext: pluginCtx,
 				}, nopCallResourceSender)
 			},
@@ -64,7 +64,7 @@ func TestTracingMiddleware(t *testing.T) {
 		{
 			name: "CheckHealth",
 			run: func(pluginCtx backend.PluginContext, cdt *handlertest.HandlerMiddlewareTest) error {
-				_, err := cdt.MiddlewareHandler.CheckHealth(context.Background(), &backend.CheckHealthRequest{
+				_, err := cdt.MiddlewareHandler.CheckHealth(t.Context(), &backend.CheckHealthRequest{
 					PluginContext: pluginCtx,
 				})
 				return err
@@ -74,7 +74,7 @@ func TestTracingMiddleware(t *testing.T) {
 		{
 			name: "CollectMetrics",
 			run: func(pluginCtx backend.PluginContext, cdt *handlertest.HandlerMiddlewareTest) error {
-				_, err := cdt.MiddlewareHandler.CollectMetrics(context.Background(), &backend.CollectMetricsRequest{
+				_, err := cdt.MiddlewareHandler.CollectMetrics(t.Context(), &backend.CollectMetricsRequest{
 					PluginContext: pluginCtx,
 				})
 				return err
@@ -84,7 +84,7 @@ func TestTracingMiddleware(t *testing.T) {
 		{
 			name: "SubscribeStream",
 			run: func(pluginCtx backend.PluginContext, cdt *handlertest.HandlerMiddlewareTest) error {
-				_, err := cdt.MiddlewareHandler.SubscribeStream(context.Background(), &backend.SubscribeStreamRequest{
+				_, err := cdt.MiddlewareHandler.SubscribeStream(t.Context(), &backend.SubscribeStreamRequest{
 					PluginContext: pluginCtx,
 				})
 				return err
@@ -94,7 +94,7 @@ func TestTracingMiddleware(t *testing.T) {
 		{
 			name: "PublishStream",
 			run: func(pluginCtx backend.PluginContext, cdt *handlertest.HandlerMiddlewareTest) error {
-				_, err := cdt.MiddlewareHandler.PublishStream(context.Background(), &backend.PublishStreamRequest{
+				_, err := cdt.MiddlewareHandler.PublishStream(t.Context(), &backend.PublishStreamRequest{
 					PluginContext: pluginCtx,
 				})
 				return err
@@ -104,7 +104,7 @@ func TestTracingMiddleware(t *testing.T) {
 		{
 			name: "RunStream",
 			run: func(pluginCtx backend.PluginContext, cdt *handlertest.HandlerMiddlewareTest) error {
-				return cdt.MiddlewareHandler.RunStream(context.Background(), &backend.RunStreamRequest{
+				return cdt.MiddlewareHandler.RunStream(t.Context(), &backend.RunStreamRequest{
 					PluginContext: pluginCtx,
 				}, &backend.StreamSender{})
 			},
@@ -312,7 +312,7 @@ func TestTracingMiddlewareAttributes(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			ctx := context.Background()
+			ctx := t.Context()
 			req := &backend.QueryDataRequest{
 				PluginContext: backend.PluginContext{},
 			}
@@ -398,21 +398,6 @@ func (m *alwaysErrorFuncMiddleware) PublishStream(ctx context.Context, req *back
 
 func (m *alwaysErrorFuncMiddleware) RunStream(ctx context.Context, req *backend.RunStreamRequest, sender *backend.StreamSender) error {
 	return m.f()
-}
-
-// ValidateAdmission implements backend.AdmissionHandler.
-func (m *alwaysErrorFuncMiddleware) ValidateAdmission(ctx context.Context, req *backend.AdmissionRequest) (*backend.ValidationResponse, error) {
-	return nil, m.f()
-}
-
-// MutateAdmission implements backend.AdmissionHandler.
-func (m *alwaysErrorFuncMiddleware) MutateAdmission(ctx context.Context, req *backend.AdmissionRequest) (*backend.MutationResponse, error) {
-	return nil, m.f()
-}
-
-// ConvertObject implements backend.AdmissionHandler.
-func (m *alwaysErrorFuncMiddleware) ConvertObjects(ctx context.Context, req *backend.ConversionRequest) (*backend.ConversionResponse, error) {
-	return nil, m.f()
 }
 
 // newAlwaysErrorMiddleware returns a new middleware that always returns the specified error.

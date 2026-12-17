@@ -174,6 +174,9 @@ export interface V2PanelSpec {
 	data: V2QueryGroupKind;
 	vizConfig: VizConfigKind;
 	transparent?: boolean;
+	// The annotations this panel showed when it was added from a dashboard, the only way a cell gets
+	// any. Each cell has its own, so they are kept with its panel.
+	annotations?: AnnotationQueryKind[];
 }
 
 export const defaultV2PanelSpec = (): V2PanelSpec => ({
@@ -453,6 +456,10 @@ export interface FieldConfig {
 	// How null values should be handled when calculating field stats
 	// "null" - Include null values, "connected" - Ignore nulls, "null as zero" - Treat nulls as zero
 	nullValueMode?: NullValueMode;
+	// Maps field-config property ids (e.g. `min`, `unit` or `custom.lineWidth`) to a dashboard-variable
+	// expression resolved at render time. The property's own value is the fallback when the expression
+	// doesn't resolve to a valid value for that property.
+	varMappings?: Record<string, string>;
 }
 
 export const defaultFieldConfig = (): FieldConfig => ({
@@ -623,6 +630,10 @@ export interface FieldColor {
 	gradientColorTo?: string;
 	// Some visualizations need to know how to assign a series color from by value color schemes.
 	seriesBy?: FieldColorSeriesByMode;
+	// Reverse the order of the colors in a by value color scheme.
+	reverse?: boolean;
+	// How a categorical palette assigns its colors. Defaults to the palette's own assignment.
+	assignment?: FieldColorAssignment;
 }
 
 export const defaultFieldColor = (): FieldColor => ({
@@ -669,6 +680,14 @@ export const defaultFieldColorModeId = (): FieldColorModeId => ("thresholds");
 export type FieldColorSeriesByMode = "min" | "max" | "last";
 
 export const defaultFieldColorSeriesByMode = (): FieldColorSeriesByMode => ("min");
+
+/**
+ * How a categorical palette picks a color: by the position of the series (seriesIndex),
+ * by hashing the series name (seriesName), or by hashing each value (value).
+ */
+export type FieldColorAssignment = "seriesIndex" | "seriesName" | "value";
+
+export const defaultFieldColorAssignment = (): FieldColorAssignment => ("seriesIndex");
 
 export interface Action {
 	type: ActionType;
@@ -763,6 +782,76 @@ export const defaultDynamicConfigValue = (): DynamicConfigValue => ({
 	id: "",
 });
 
+export interface AnnotationQueryKind {
+	kind: "AnnotationQuery";
+	spec: AnnotationQuerySpec;
+}
+
+export const defaultAnnotationQueryKind = (): AnnotationQueryKind => ({
+	kind: "AnnotationQuery",
+	spec: defaultAnnotationQuerySpec(),
+});
+
+export interface AnnotationQuerySpec {
+	query: DataQueryKind;
+	enable: boolean;
+	hide: boolean;
+	iconColor: string;
+	name: string;
+	builtIn?: boolean;
+	filter?: AnnotationPanelFilter;
+	// Placement can be used to display the annotation query somewhere else on the dashboard other than the default location.
+	placement?: "inControlsMenu";
+	// Mappings define how to convert data frame fields to annotation event fields.
+	mappings?: Record<string, AnnotationEventFieldMapping>;
+	// Catch-all field for datasource-specific properties. Should not be available in as code tooling.
+	legacyOptions?: Record<string, any>;
+}
+
+export const defaultAnnotationQuerySpec = (): AnnotationQuerySpec => ({
+	query: defaultDataQueryKind(),
+	enable: false,
+	hide: false,
+	iconColor: "",
+	name: "",
+	builtIn: false,
+	placement: AnnotationQueryPlacement,
+});
+
+export interface AnnotationPanelFilter {
+	// Should the specified panels be included or excluded
+	exclude?: boolean;
+	// Panel IDs that should be included or excluded
+	ids: number[];
+}
+
+export const defaultAnnotationPanelFilter = (): AnnotationPanelFilter => ({
+	exclude: false,
+	ids: [],
+});
+
+/**
+ * Annotation Query placement. Defines where the annotation query should be displayed.
+ * - "inControlsMenu" renders the annotation query in the dashboard controls dropdown menu
+ */
+export const AnnotationQueryPlacement = "inControlsMenu";
+
+/**
+ * Annotation event field mapping. Defines how to map a data frame field to an annotation event field.
+ */
+export interface AnnotationEventFieldMapping {
+	// Source type for the field value
+	source?: string;
+	// Constant value to use when source is "text"
+	value?: string;
+	// Regular expression to apply to the field value
+	regex?: string;
+}
+
+export const defaultAnnotationEventFieldMapping = (): AnnotationEventFieldMapping => ({
+	source: "field",
+});
+
 export interface LibraryPanelKind {
 	kind: "LibraryPanel";
 	spec: LibraryPanelKindSpec;
@@ -838,6 +927,9 @@ export const defaultNotebookLayoutItemKind = (): NotebookLayoutItemKind => ({
  * records who authored the cell; `collapsed` hides the body in the UI.
  */
 export interface NotebookLayoutItemSpec {
+	// Optional. The server assigns one on create or update when the item has none, and keeps one
+	// the client sends, which must be a UUID v4 that no other item in the notebook has.
+	id?: string;
 	element: ElementReference;
 	source: "assistant" | "user";
 	collapsed?: boolean;
@@ -863,6 +955,7 @@ export interface Spec {
 	description?: string;
 	tags: string[];
 	timeSettings: TimeSettingsSpec;
+	// The key is the element ID. It identifies the cell: comments and other references anchor to it
 	elements: Record<string, NotebookElement>;
 	layout: NotebookLayoutKind;
 }

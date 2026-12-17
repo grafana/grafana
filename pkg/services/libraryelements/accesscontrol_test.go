@@ -1,7 +1,6 @@
 package libraryelements
 
 import (
-	"context"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -20,7 +19,7 @@ func TestPanelFolderContext(t *testing.T) {
 		{UID: "panel-1", FolderUID: "folder-a"},
 		{UID: "panel-2", FolderUID: ""}, // general folder
 	}
-	ctx := withPanelFolders(context.Background(), elements)
+	ctx := withPanelFolders(t.Context(), elements)
 
 	t.Run("returns the recorded folder for a known panel", func(t *testing.T) {
 		f, ok := panelFolderFromContext(ctx, "panel-1")
@@ -40,7 +39,7 @@ func TestPanelFolderContext(t *testing.T) {
 	})
 
 	t.Run("reports miss when no map is present", func(t *testing.T) {
-		_, ok := panelFolderFromContext(context.Background(), "panel-1")
+		_, ok := panelFolderFromContext(t.Context(), "panel-1")
 		assert.False(t, ok)
 	})
 }
@@ -61,7 +60,7 @@ func TestLibraryPanelUIDScopeResolver_UsesContextFolder(t *testing.T) {
 	_, resolver := LibraryPanelUIDScopeResolver(svc, folderSvc)
 
 	usr := &user.SignedInUser{UserID: 1, OrgID: 1}
-	ctx := identity.WithRequester(context.Background(), usr)
+	ctx := identity.WithRequester(t.Context(), usr)
 	ctx = withPanelFolders(ctx, []model.LibraryElementDTO{{UID: "panel-1", FolderUID: "folder-a"}})
 
 	scopes, err := resolver.Resolve(ctx, 1, ScopeLibraryPanelsProvider.GetResourceScopeUID("panel-1"))

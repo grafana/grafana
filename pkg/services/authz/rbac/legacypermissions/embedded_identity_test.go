@@ -2,6 +2,7 @@ package legacypermissions_test
 
 import (
 	"context"
+	"slices"
 	"testing"
 
 	"github.com/grafana/authlib/types"
@@ -15,16 +16,20 @@ import (
 	"github.com/grafana/grafana/pkg/services/accesscontrol/resourcepermissions"
 	"github.com/grafana/grafana/pkg/services/authz/legacyclient"
 	"github.com/grafana/grafana/pkg/services/authz/rbac/legacypermissions"
-	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/services/licensing"
 	"github.com/grafana/grafana/pkg/util/testutil"
 )
 
-type observingMigratedResolver struct{ requester identity.Requester }
+// observingMigratedResolver records the last requester. It returns the grants for
+// the requester UID, as Zanzana returns the grants for the subject.
+type observingMigratedResolver struct {
+	requester identity.Requester
+	grants    map[string][]ac.Permission
+}
 
-func (r *observingMigratedResolver) ResolveCurrentUserPermissions(_ context.Context, requester identity.Requester) ([]ac.Permission, error) {
+func (r *observingMigratedResolver) ResolveCurrentUserPermissions(_ context.Context, requester identity.Requester, _ bool) ([]ac.Permission, error) {
 	r.requester = requester
-	return nil, nil
+	return slices.Clone(r.grants[requester.GetUID()]), nil
 }
 
 func TestIntegrationEmbeddedLegacySentinelAssertions(t *testing.T) {
@@ -47,7 +52,7 @@ func TestIntegrationEmbeddedLegacySentinelAssertions(t *testing.T) {
 			cfg := loaderConfig(false)
 			cfg.StackID = tc.stack
 			migrated := &observingMigratedResolver{}
-			client := legacypermissions.NewEmbeddedClient(legacypermissions.NewLoader(sql, legacypermissions.NewRoleCatalog(), resourcepermissions.NewActionSetService(), localcache.New(0, 0), cfg, featuremgmt.WithFeatures(), &licensing.OSSLicensingService{}, migrated), cfg)
+			client := legacypermissions.NewEmbeddedClient(legacypermissions.NewLoader(sql, legacypermissions.NewRoleCatalog(), resourcepermissions.NewActionSetService(), localcache.New(0, 0), cfg, &licensing.OSSLicensingService{}, migrated), cfg)
 			for _, cacheKey := range []string{"", "missing-org-cache-key"} {
 				requester := &identity.StaticRequester{Type: types.TypeUser, UserID: 7, UserUID: "seven", OrgID: tc.orgID, Namespace: tc.namespace, CacheKey: cacheKey}
 				_, err := acimpl.GetLegacyUserPermissions(t.Context(), client, requester, ac.Options{}, cfg)
@@ -99,10 +104,10 @@ func TestIntegrationEmbeddedLegacyRequesterAssertions(t *testing.T) {
 	cfg := loaderConfig(false)
 	cfg.StackID = "12"
 	migrated := &observingMigratedResolver{}
-	client := legacypermissions.NewEmbeddedClient(legacypermissions.NewLoader(sql, legacypermissions.NewRoleCatalog(), resourcepermissions.NewActionSetService(), localcache.New(0, 0), cfg, featuremgmt.WithFeatures(), &licensing.OSSLicensingService{}, migrated), cfg)
+	client := legacypermissions.NewEmbeddedClient(legacypermissions.NewLoader(sql, legacypermissions.NewRoleCatalog(), resourcepermissions.NewActionSetService(), localcache.New(0, 0), cfg, &licensing.OSSLicensingService{}, migrated), cfg)
 	empty, namespace, cacheKey, id := "", "stacks-12", "caller-cache-key", int64(7)
 	for _, original := range []*string{nil, &empty, &namespace} {
-		_, err := client.LegacyGetUserPermissions(context.Background(), legacypermissions.LegacyPermissionCaller("stacks-12"), legacyclient.LegacyGetUserPermissionsRequest{
+		_, err := client.LegacyGetUserPermissions(t.Context(), legacypermissions.LegacyPermissionCaller("stacks-12"), legacyclient.LegacyGetUserPermissionsRequest{
 			Namespace: "stacks-12", GlobalOrg: true,
 			Identity: legacyclient.LegacyPermissionIdentity{
 				Type: types.TypeUser, UID: "8", InternalID: &id, HasUniqueID: true,
@@ -125,7 +130,7 @@ func TestIntegrationEmbeddedLegacyRequesterAssertions(t *testing.T) {
 		require.True(t, migrated.requester.GetIsGrafanaAdmin())
 	}
 	wrongNamespace := "stacks-13"
-	_, err := client.LegacyGetUserPermissions(context.Background(), legacypermissions.LegacyPermissionCaller("stacks-12"), legacyclient.LegacyGetUserPermissionsRequest{
+	_, err := client.LegacyGetUserPermissions(t.Context(), legacypermissions.LegacyPermissionCaller("stacks-12"), legacyclient.LegacyGetUserPermissionsRequest{
 		Namespace: "stacks-12", Identity: legacyclient.LegacyPermissionIdentity{RequesterNamespace: &wrongNamespace},
 	})
 	require.ErrorContains(t, err, "requester namespace does not match tenant scope")

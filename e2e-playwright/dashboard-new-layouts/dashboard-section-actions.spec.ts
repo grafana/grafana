@@ -3,8 +3,10 @@ import { type DashboardPage, type DashboardPageArgs } from '@grafana/plugin-e2e'
 import { expect, test } from './fixtures';
 import { flows } from './helpers';
 import { type Canvas, type Panels, type Rows, type Sidebar, type Tabs } from './page-objects';
+import { PINNED_FLAGS } from './pinnedFlags';
 
 test.use({
+  openFeature: { flags: PINNED_FLAGS },
   viewport: { width: 1920, height: 1080 },
 });
 
@@ -111,12 +113,12 @@ test.describe('Dashboard section actions', { tag: ['@dashboards'] }, () => {
       });
 
       await sidebar.deleteSelection({ confirm: true });
-      await expectEmptyAutoGrid(canvas, panels, sidebar);
+      await expectEmptyAutoGrid(panels, sidebar);
       await expect(rows.getTitle('New row')).toBeHidden();
 
       await flows.dashboards.saveDashboard(page, controls, { title: 'Delete rows safely' });
       await controls.enterEditMode();
-      await expectEmptyAutoGrid(canvas, panels, sidebar);
+      await expectEmptyAutoGrid(panels, sidebar);
     });
 
     test('warns about duplicate row titles and generates a unique title when left empty', async ({
@@ -279,12 +281,12 @@ test.describe('Dashboard section actions', { tag: ['@dashboards'] }, () => {
 
       await expect(sidebar.tabOptions.getTitleInput()).toHaveValue('New tab');
       await sidebar.deleteSelection({ confirm: true });
-      await expectEmptyAutoGrid(canvas, panels, sidebar);
+      await expectEmptyAutoGrid(panels, sidebar);
       await expect(tabs.getTitle('New tab')).toBeHidden();
 
       await flows.dashboards.saveDashboard(page, controls, { title: 'Delete tabs safely' });
       await controls.enterEditMode();
-      await expectEmptyAutoGrid(canvas, panels, sidebar);
+      await expectEmptyAutoGrid(panels, sidebar);
     });
 
     test('warns about duplicate tab titles and generates a unique title when left empty', async ({
@@ -375,9 +377,8 @@ async function expectTabCopies(tabs: Tabs, panels: Panels, sidebar: Sidebar, can
   });
 }
 
-async function expectEmptyAutoGrid(canvas: Canvas, panels: Panels, sidebar: Sidebar) {
+async function expectEmptyAutoGrid(panels: Panels, sidebar: Sidebar) {
   await test.step('Check the dashboard has an empty auto grid', async () => {
-    await expect(canvas.getContainer().getByRole('heading', { name: 'New dashboard', exact: true })).toBeVisible();
     await expect(panels.getHeaders()).toHaveCount(0);
     await sidebar.toolbar.clickButton('Options');
     await expect(sidebar.dashboardOptions.gridLayoutOptions.getLayoutType('Auto')).toBeChecked();

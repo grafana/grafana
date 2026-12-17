@@ -20,7 +20,7 @@ package kinds
 	scopes?: [...string]
 }
 
-annotationv0alpha1: {
+annotationv1beta1: {
 	kind:       "Annotation"
 	pluralName: "Annotations"
 	schema: {
@@ -33,3 +33,5 @@ annotationv0alpha1: {
 		"spec.panelID",
 	]
 }
+
+annotationv0alpha1: annotationv1beta1

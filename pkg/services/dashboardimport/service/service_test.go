@@ -75,7 +75,7 @@ func TestImportDashboardService(t *testing.T) {
 			User:      &user.SignedInUser{UserID: 2, OrgRole: org.RoleAdmin, OrgID: 3},
 			FolderUid: "folderUID",
 		}
-		resp, err := s.ImportDashboard(context.Background(), req)
+		resp, err := s.ImportDashboard(t.Context(), req)
 		require.NoError(t, err)
 		require.NotNil(t, resp)
 		require.Equal(t, "UDdpyzz7z", resp.UID)
@@ -126,7 +126,7 @@ func TestImportDashboardService(t *testing.T) {
 			features:            featuremgmt.WithFeatures(),
 		}
 
-		loadResp, err := loadTestDashboard(context.Background(), &plugindashboards.LoadPluginDashboardRequest{
+		loadResp, err := loadTestDashboard(t.Context(), &plugindashboards.LoadPluginDashboardRequest{
 			PluginID:  "",
 			Reference: "dashboard.json",
 		})
@@ -141,7 +141,7 @@ func TestImportDashboardService(t *testing.T) {
 			User:      &user.SignedInUser{UserID: 2, OrgRole: org.RoleAdmin, OrgID: 3},
 			FolderUid: "folderUID",
 		}
-		resp, err := s.ImportDashboard(context.Background(), req)
+		resp, err := s.ImportDashboard(t.Context(), req)
 		require.NoError(t, err)
 		require.NotNil(t, resp)
 		require.Equal(t, "UDdpyzz7z", resp.UID)
@@ -179,7 +179,7 @@ func TestInterpolateDashboardService(t *testing.T) {
 			},
 		}
 
-		result, err := s.InterpolateDashboard(context.Background(), req)
+		result, err := s.InterpolateDashboard(t.Context(), req)
 		require.NoError(t, err)
 		require.NotNil(t, result)
 
@@ -237,7 +237,7 @@ func TestInterpolateDashboardService(t *testing.T) {
 			},
 		}
 
-		result, err := s.InterpolateDashboard(context.Background(), req)
+		result, err := s.InterpolateDashboard(t.Context(), req)
 		require.NoError(t, err)
 		require.NotNil(t, result)
 
@@ -283,7 +283,7 @@ func TestInterpolateDashboardService(t *testing.T) {
 			},
 		}
 
-		result, err := s.InterpolateDashboard(context.Background(), req)
+		result, err := s.InterpolateDashboard(t.Context(), req)
 		require.NoError(t, err)
 		require.NotNil(t, result)
 
@@ -306,7 +306,7 @@ func TestInterpolateDashboardService(t *testing.T) {
 		}
 
 		// This should fail with validation error
-		result, err := s.InterpolateDashboard(context.Background(), req)
+		result, err := s.InterpolateDashboard(t.Context(), req)
 		require.Error(t, err)
 		require.Nil(t, result)
 		require.Contains(t, err.Error(), "either PluginId or Dashboard must be provided")

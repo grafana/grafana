@@ -2,12 +2,15 @@ import { screen, waitFor, within } from '@testing-library/react';
 import { render } from 'test/test-utils';
 import { byRole, byTestId, byText } from 'testing-library-selector';
 
+import { type AlertManagerDataSourceJsonData } from '@grafana/alerting/internal';
+
 import SettingsPage from './Settings';
 import DataSourcesResponse from './components/settings/mocks/api/datasources.json';
 import { setupGrafanaManagedServer, withExternalOnlySetting } from './components/settings/mocks/server';
 import { setupMswServer } from './mockApi';
-import { grantUserRole } from './mocks';
+import { grantUserRole, mockDataSource } from './mocks';
 import { addSettingsSection } from './settings/extensions';
+import { setupDataSources } from './testSetup/datasources';
 import { setupPrometheusAlertingPlugin } from './testSetup/prometheusAlertingPlugin';
 
 jest.mock('@grafana/runtime', () => ({
@@ -16,6 +19,17 @@ jest.mock('@grafana/runtime', () => ({
 }));
 
 const server = setupMswServer();
+
+// The cards come from /api/datasources, and their types come from the data source list. Seed both with the same
+// data sources, as in a running Grafana.
+function setupAlertmanagerDataSources() {
+  setupDataSources(
+    ...DataSourcesResponse.map(({ uid, name, type, jsonData, readOnly }) =>
+      // The fixture is untyped JSON, so `implementation` is a plain string.
+      mockDataSource({ uid, name, type, jsonData: jsonData as AlertManagerDataSourceJsonData, readOnly })
+    )
+  );
+}
 
 const ui = {
   builtInAlertmanagerSection: byText('Built-in Alertmanager'),
@@ -55,6 +69,7 @@ describe('Alerting settings', () => {
   beforeEach(() => {
     grantUserRole('ServerAdmin');
     setupGrafanaManagedServer(server);
+    setupAlertmanagerDataSources();
   });
 
   afterEach(() => {
@@ -105,7 +120,7 @@ describe('Alerting settings', () => {
     expect(ui.saveConfigurationButton.query()).not.toBeInTheDocument();
   });
 
-  it('should be able to view versions', async () => {
+  it('should compare a previous configuration with the latest version', async () => {
     const { user } = render(<SettingsPage />);
 
     // wait for loading to be done
@@ -116,16 +131,14 @@ describe('Alerting settings', () => {
     await user.click(ui.viewConfigurationButton.get(internalAMCard));
     expect(await ui.configurationDrawer.find()).toBeInTheDocument();
 
-    await waitFor(() => {
-      expect(ui.configurationDrawer.get()).toBeInTheDocument();
-    });
-
     // click versions tab
     await user.click(ui.versionsTab.get());
 
-    await waitFor(() => {
-      expect(screen.getByText(/last applied/i)).toBeInTheDocument();
-    });
+    expect(await screen.findByText(/last applied/i)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Compare' }));
+
+    expect(await screen.findByRole('textbox', { name: 'Original' })).toHaveTextContent('previous template');
+    expect(screen.getByRole('textbox', { name: 'Modified' })).toHaveTextContent('current template');
   });
 
   it('should correctly render provisioned data sources', async () => {
@@ -138,9 +151,8 @@ describe('Alerting settings', () => {
     const provisionedCard = ui.alertmanagerCard('Provisioned Mimir-based Alertmanager').get();
     expect(ui.provisionedBadge.get(provisionedCard)).toBeInTheDocument();
 
-    // should still be editable
-    const editConfigButton = ui.editConfigurationButton.get(provisionedCard);
-    expect(editConfigButton).toBeInTheDocument();
+    // should still be editable, once the async Alertmanager list knows its type
+    expect(await ui.editConfigurationButton.find(provisionedCard)).toBeInTheDocument();
 
     // enable / disable should not be avaiable when provisioned
     const enableButton = ui.enableButton.query(provisionedCard);
@@ -268,6 +280,7 @@ describe('Alerting settings with the Prometheus Alerting plugin', () => {
   beforeEach(() => {
     grantUserRole('ServerAdmin');
     setupGrafanaManagedServer(server);
+    setupAlertmanagerDataSources();
   });
 
   it('leaves external Alertmanager configuration to the plugin but keeps enable/disable', async () => {

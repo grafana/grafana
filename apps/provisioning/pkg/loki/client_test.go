@@ -85,7 +85,7 @@ func TestClient_Push(t *testing.T) {
 			},
 		}
 
-		err := client.Push(context.Background(), streams)
+		err := client.Push(t.Context(), streams)
 		assert.NoError(t, err)
 
 		// Verify the request body
@@ -104,7 +104,7 @@ func TestClient_Push(t *testing.T) {
 		client := createTestClient(t, server.URL, server.URL)
 
 		streams := []Stream{{Stream: map[string]string{"job": "test"}}}
-		err := client.Push(context.Background(), streams)
+		err := client.Push(t.Context(), streams)
 
 		assert.Error(t, err)
 		assert.Contains(t, err.Error(), "non-200 response")
@@ -146,7 +146,7 @@ func TestClient_RangeQuery(t *testing.T) {
 		client := createTestClient(t, server.URL, server.URL)
 
 		result, err := client.RangeQuery(
-			context.Background(),
+			t.Context(),
 			`{job="test"}`,
 			1000000000, // start
 			2000000000, // end
@@ -171,7 +171,7 @@ func TestClient_RangeQuery(t *testing.T) {
 
 		client := createTestClient(t, server.URL, server.URL)
 
-		_, err := client.RangeQuery(context.Background(), `{job="test"}`, 1000000000, 2000000000, 0)
+		_, err := client.RangeQuery(t.Context(), `{job="test"}`, 1000000000, 2000000000, 0)
 		assert.NoError(t, err)
 	})
 
@@ -184,7 +184,7 @@ func TestClient_RangeQuery(t *testing.T) {
 
 		client := createTestClient(t, server.URL, server.URL)
 
-		_, err := client.RangeQuery(context.Background(), `{job="test"}`, 1000000000, 2000000000, 100)
+		_, err := client.RangeQuery(t.Context(), `{job="test"}`, 1000000000, 2000000000, 100)
 
 		assert.Error(t, err)
 		assert.Contains(t, err.Error(), "non-200 response")
@@ -199,7 +199,7 @@ func TestClient_RangeQuery(t *testing.T) {
 
 		client := createTestClient(t, server.URL, server.URL)
 
-		_, err := client.RangeQuery(context.Background(), `{job="test"}`, 1000000000, 2000000000, 100)
+		_, err := client.RangeQuery(t.Context(), `{job="test"}`, 1000000000, 2000000000, 100)
 
 		assert.Error(t, err)
 		assert.Contains(t, err.Error(), "error unmarshaling loki response")
@@ -303,7 +303,7 @@ func TestClient_ContextCancellation(t *testing.T) {
 
 		client := createTestClient(t, server.URL, server.URL)
 
-		ctx, cancel := context.WithCancel(context.Background())
+		ctx, cancel := context.WithCancel(t.Context())
 		cancel()
 
 		streams := []Stream{{Stream: map[string]string{"job": "test"}}}

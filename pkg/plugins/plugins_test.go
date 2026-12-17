@@ -12,9 +12,9 @@ import (
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc"
 
-	appclientv3 "github.com/grafana/grafana-app-sdk/plugin/client/v3"
-	pluginv3 "github.com/grafana/grafana-app-sdk/plugin/genproto/grafana/plugin/v3"
-	"github.com/grafana/grafana/pkg/apimachinery/identity"
+	authlib "github.com/grafana/authlib/types"
+	pluginproto "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/v3/plugin"
+	clientv3 "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
 	"github.com/grafana/grafana/pkg/plugins/backendplugin"
 )
 
@@ -23,7 +23,7 @@ func TestPluginClientV3(t *testing.T) {
 		p := &Plugin{}
 		p.RegisterClient(&backendClient{})
 
-		client, ok := p.ClientV3(context.Background())
+		client, ok := p.ClientV3(t.Context())
 		require.False(t, ok)
 		require.Nil(t, client)
 	})
@@ -33,7 +33,7 @@ func TestPluginClientV3(t *testing.T) {
 		p := &Plugin{}
 		p.RegisterClient(&backendClientV3{client: expected})
 
-		client, ok := p.ClientV3(context.Background())
+		client, ok := p.ClientV3(t.Context())
 		require.True(t, ok)
 		require.Same(t, expected, client)
 	})
@@ -45,26 +45,38 @@ type backendClient struct {
 
 type backendClientV3 struct {
 	backendplugin.Plugin
-	client appclientv3.Client
+	client clientv3.Client
 }
 
-func (c *backendClientV3) ClientV3(context.Context) (appclientv3.Client, bool) {
+func (c *backendClientV3) ClientV3(context.Context) (clientv3.Client, bool) {
 	return c.client, c.client != nil
 }
 
-var _ appclientv3.Client = (*fakeClientV3)(nil)
+var _ clientv3.Client = (*fakeClientV3)(nil)
 
 type fakeClientV3 struct{}
 
-func (*fakeClientV3) AdmissionReview(context.Context, *pluginv3.AdmissionReviewRequest) (*pluginv3.AdmissionReviewResponse, error) {
+func (*fakeClientV3) AdmissionReview(context.Context, *pluginproto.AdmissionReviewRequest) (*pluginproto.AdmissionReviewResponse, error) {
 	panic("unimplemented")
 }
 
-func (*fakeClientV3) CallRoute(context.Context, *pluginv3.CallRouteRequest) (grpc.ServerStreamingClient[pluginv3.CallRouteResponse], error) {
+func (*fakeClientV3) CallRoute(context.Context, *pluginproto.CallRouteRequest) (grpc.ServerStreamingClient[pluginproto.CallRouteResponse], error) {
 	panic("unimplemented")
 }
 
-func (*fakeClientV3) ConvertObjects(context.Context, *pluginv3.ConvertObjectsRequest) (*pluginv3.ConvertObjectsResponse, error) {
+func (*fakeClientV3) ConvertObjects(context.Context, *pluginproto.ConvertObjectsRequest) (*pluginproto.ConvertObjectsResponse, error) {
+	panic("unimplemented")
+}
+
+func (*fakeClientV3) QueryChunkedData(context.Context, *pluginproto.QueryChunkedDataRequest) (grpc.ServerStreamingClient[pluginproto.QueryChunkedDataResponse], error) {
+	panic("unimplemented")
+}
+
+func (*fakeClientV3) CheckHealth(context.Context, *pluginproto.CheckHealthRequest) (*pluginproto.CheckHealthResponse, error) {
+	panic("unimplemented")
+}
+
+func (*fakeClientV3) CollectMetrics(context.Context, *pluginproto.CollectMetricsRequest) (*pluginproto.CollectMetricsResponse, error) {
 	panic("unimplemented")
 }
 
@@ -129,10 +141,10 @@ func Test_ReadPluginJSON(t *testing.T) {
 				},
 
 				Includes: []*Includes{
-					{Name: "Nginx Connections", Path: "dashboards/connections.json", Type: "dashboard", Role: identity.RoleViewer, Action: ActionAppAccess},
-					{Name: "Nginx Memory", Path: "dashboards/memory.json", Type: "dashboard", Role: identity.RoleViewer, Action: ActionAppAccess},
-					{Name: "Nginx Panel", Type: "panel", Role: identity.RoleViewer, Action: ActionAppAccess},
-					{Name: "Nginx Datasource", Type: "datasource", Role: identity.RoleViewer, Action: ActionAppAccess},
+					{Name: "Nginx Connections", Path: "dashboards/connections.json", Type: "dashboard", Role: authlib.RoleViewer, Action: ActionAppAccess},
+					{Name: "Nginx Memory", Path: "dashboards/memory.json", Type: "dashboard", Role: authlib.RoleViewer, Action: ActionAppAccess},
+					{Name: "Nginx Panel", Type: "panel", Role: authlib.RoleViewer, Action: ActionAppAccess},
+					{Name: "Nginx Datasource", Type: "datasource", Role: authlib.RoleViewer, Action: ActionAppAccess},
 				},
 				Backend: false,
 			},
@@ -182,7 +194,7 @@ func Test_ReadPluginJSON(t *testing.T) {
 				},
 
 				Includes: []*Includes{
-					{Name: "Pie Charts", Path: "dashboards/demo.json", Type: "dashboard", Role: identity.RoleViewer},
+					{Name: "Pie Charts", Path: "dashboards/demo.json", Type: "dashboard", Role: authlib.RoleViewer},
 				},
 			},
 		},

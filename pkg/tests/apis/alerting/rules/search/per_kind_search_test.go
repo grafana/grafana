@@ -86,7 +86,7 @@ func (q *perKindQuery) text(v string) *perKindQuery {
 	return q
 }
 
-func (q *perKindQuery) filter(field, op string, values ...string) *perKindQuery {
+func (q *perKindQuery) filter(field string, op searchv0.FilterOperator, values ...string) *perKindQuery {
 	q.and(searchv0.WhereNode{
 		Filter: &searchv0.FilterPredicate{Field: field, Operator: op, Values: values},
 	})
@@ -122,7 +122,7 @@ func (q *perKindQuery) limit(n int64) *perKindQuery          { q.body.Limit = n;
 func (q *perKindQuery) continueAt(s string) *perKindQuery    { q.body.Continue = s; return q }
 
 func runPerKindRuleSearchTests(t *testing.T, helper *apis.K8sTestHelper, mode rest.DualWriterMode) {
-	ctx := context.Background()
+	ctx := t.Context()
 	common.CreateTestFolder(t, helper, perKindSearchFolder)
 
 	alertClient := common.NewAlertRuleClient(t, helper.Org1.Admin)

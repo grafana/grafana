@@ -23,12 +23,60 @@ import (
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 
 	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
+	"github.com/grafana/grafana/pkg/storage/unified/search/embed/embedder"
 	"github.com/grafana/grafana/pkg/storage/unified/search/rerank"
 	"github.com/grafana/grafana/pkg/storage/unified/search/vector"
 )
 
 func hybridKey() *resourcepb.ResourceKey {
 	return &resourcepb.ResourceKey{Namespace: "ns", Group: "g", Resource: "r"}
+}
+
+func TestHybridSearch_DashboardLifecycleFiltersBothLegs(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		filters  []*resourcepb.Requirement
+		want     vector.DashboardLifecycle
+		operator string
+	}{
+		{name: "omitted", want: vector.DashboardPublished, operator: "notin"},
+		{name: "draft", filters: []*resourcepb.Requirement{{Key: "lifecycle", Values: []string{"draft"}}}, want: vector.DashboardDraft, operator: "in"},
+		{name: "all", filters: []*resourcepb.Requirement{{Key: "lifecycle", Values: []string{"all"}}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			backend := &fakeVectorBackend{}
+			s, index, _ := newHybridTestServer(lexFieldValueResponse(), backend)
+			s.collectionAllowlist = vector.NewCollectionAllowlist([]string{"dashboard.grafana.app/dashboards"}, nil)
+			_, err := s.HybridSearch(authedCtx(), &resourcepb.HybridSearchRequest{Namespace: "ns", Resources: []*resourcepb.HybridSearchRequest_Resource{{Group: "dashboard.grafana.app", Resource: "dashboards"}}, Query: "cpu", Filters: tc.filters})
+			require.NoError(t, err)
+			if tc.want == "" {
+				require.Empty(t, backend.gotFilters)
+				require.Empty(t, index.gotReq.Options.Labels)
+			} else {
+				require.Equal(t, []vector.SearchFilter{{DashboardLifecycle: tc.want}}, backend.gotFilters)
+				require.Len(t, index.gotReq.Options.Labels, 1)
+				require.Equal(t, "grafana.app/lifecycle", index.gotReq.Options.Labels[0].Key)
+				require.Equal(t, tc.operator, index.gotReq.Options.Labels[0].Operator)
+			}
+		})
+	}
+}
+
+func TestHybridSearch_RejectsInvalidDashboardLifecycle(t *testing.T) {
+	for _, filters := range [][]*resourcepb.Requirement{
+		{{Key: "lifecycle", Values: []string{"published"}}},
+		{{Key: "lifecycle", Values: []string{"draft", "all"}}},
+		{{Key: "lifecycle", Operator: "notin", Values: []string{"draft"}}},
+		{{Key: "lifecycle", Values: []string{"draft"}}, {Key: "lifecycle", Values: []string{"all"}}},
+	} {
+		backend := &fakeVectorBackend{}
+		s, _, provider := newHybridTestServer(lexFieldValueResponse(), backend)
+		s.collectionAllowlist = vector.NewCollectionAllowlist([]string{"dashboard.grafana.app/dashboards"}, nil)
+		_, err := s.HybridSearch(authedCtx(), &resourcepb.HybridSearchRequest{Namespace: "ns", Resources: []*resourcepb.HybridSearchRequest_Resource{{Group: "dashboard.grafana.app", Resource: "dashboards"}}, Query: "cpu", Filters: filters})
+		require.Equal(t, codes.InvalidArgument, status.Code(err))
+		require.Empty(t, backend.gotFilters)
+		require.Empty(t, provider.gotIn.Texts)
+	}
 }
 
 func TestFuseRRF_OverlapRanksHighest(t *testing.T) {
@@ -392,8 +440,11 @@ func TestLexicalHitsFromResponseRejectsMalformedFieldValues(t *testing.T) {
 
 func TestValidateHybridSearchRequest(t *testing.T) {
 	validate := func(req *resourcepb.HybridSearchRequest) error {
-		_, err := parseHybridSearchRequest(req)
-		return err
+		keys, err := hybridSearchKeys(req)
+		if err != nil {
+			return err
+		}
+		return validateHybridSearchQuery(req, len(keys))
 	}
 	valid := func() *resourcepb.HybridSearchRequest {
 		return &resourcepb.HybridSearchRequest{Key: hybridKey(), Query: "q"}
@@ -892,8 +943,8 @@ func TestHybridSearch_LexicalOnlyErrors(t *testing.T) {
 		{name: "empty query", ctx: authedCtx(), want: codes.InvalidArgument},
 		{name: "unsupported filter", ctx: authedCtx(), query: "q",
 			filters: []*resourcepb.Requirement{{Key: "tags", Values: []string{"x"}}}, want: codes.InvalidArgument},
-		{name: "unauthenticated", ctx: context.Background(), query: "q", want: codes.Unauthenticated},
-		{name: "namespace mismatch", ctx: authlib.WithAuthInfo(context.Background(),
+		{name: "unauthenticated", ctx: t.Context(), query: "q", want: codes.Unauthenticated},
+		{name: "namespace mismatch", ctx: authlib.WithAuthInfo(t.Context(),
 			&identity.StaticRequester{UserID: 1, UserUID: "u", Namespace: "other-tenant", Type: authlib.TypeUser}),
 			query: "q", want: codes.PermissionDenied},
 		{name: "lexical failure", ctx: authedCtx(), query: "q", lexErr: errors.New("index unavailable"), want: codes.Internal},
@@ -971,10 +1022,19 @@ func TestHybridSearch_LexicalLegFailureFailsRequest(t *testing.T) {
 	}
 }
 
+func TestHybridSearch_ThrottledEmbedIsResourceExhausted(t *testing.T) {
+	s, _, emb := newHybridTestServer(lexFieldValueResponse(), &fakeVectorBackend{})
+	emb.wantErr = &embedder.RetryableError{Err: errors.New("throttled"), RetryAfter: 30 * time.Second, Throttled: true}
+
+	_, err := s.HybridSearch(authedCtx(), &resourcepb.HybridSearchRequest{Key: validKey(), Query: "q"})
+	st := status.Convert(err)
+	assert.Equal(t, codes.ResourceExhausted, st.Code())
+	assertRetryDelay(t, st, 30*time.Second)
+}
+
 func TestHybridSearch_LexicalErrorCodes(t *testing.T) {
 	// Embedded codes with retry semantics survive; anything else is a server
-	// fault for a server-built request. Both ways the lexical leg reports an
-	// ErrorResult must yield the same code.
+	// fault for a server-built request.
 	cases := map[int32]codes.Code{
 		http.StatusServiceUnavailable:  codes.Unavailable,
 		http.StatusTooManyRequests:     codes.ResourceExhausted,
@@ -986,34 +1046,21 @@ func TestHybridSearch_LexicalErrorCodes(t *testing.T) {
 	// details result were merged with it instead of replacing it — that is how
 	// a server-built request's own 400 used to reach the caller as
 	// InvalidArgument.
-	forms := map[string]func(*testing.T, int32) *hybridFakeIndex{
-		"response-embedded": func(_ *testing.T, embedded int32) *hybridFakeIndex {
-			return &hybridFakeIndex{resp: &resourcepb.ResourceSearchResponse{
-				Error: &resourcepb.ErrorResult{Code: embedded, Message: "lexical failure"},
-			}}
-		},
-		"grpc details": func(t *testing.T, embedded int32) *hybridFakeIndex {
+	for embedded, want := range cases {
+		t.Run(fmt.Sprint(embedded), func(t *testing.T) {
 			st, err := status.New(codes.InvalidArgument, "wrapper").WithDetails(
 				&resourcepb.ErrorResult{Code: embedded, Message: "lexical failure"},
 			)
 			require.NoError(t, err)
-			return &hybridFakeIndex{err: st.Err()}
-		},
-	}
+			s := newTestSearchServer(newTestEmbedder(&fakeTextEmbedder{dim: 4}), &fakeVectorBackend{})
+			s.search = &fakeSearchBackend{idx: &hybridFakeIndex{err: st.Err()}}
 
-	for form, newIndex := range forms {
-		for embedded, want := range cases {
-			t.Run(fmt.Sprintf("%s/%d", form, embedded), func(t *testing.T) {
-				s := newTestSearchServer(newTestEmbedder(&fakeTextEmbedder{dim: 4}), &fakeVectorBackend{})
-				s.search = &fakeSearchBackend{idx: newIndex(t, embedded)}
-
-				_, err := s.HybridSearch(authedCtx(), &resourcepb.HybridSearchRequest{
-					Key: validKey(), Query: "q",
-				})
-				require.Error(t, err)
-				assert.Equal(t, want, status.Code(err))
+			_, err = s.HybridSearch(authedCtx(), &resourcepb.HybridSearchRequest{
+				Key: validKey(), Query: "q",
 			})
-		}
+			require.Error(t, err)
+			assert.Equal(t, want, status.Code(err))
+		})
 	}
 }
 
@@ -1332,10 +1379,8 @@ func TestHybridSearch_FolderTitleResolutionFailsOpen(t *testing.T) {
 		"transport error": func(idx *hybridFakeIndex) {
 			idx.folderErr = errors.New("folder index exploded")
 		},
-		"payload-embedded error": func(idx *hybridFakeIndex) {
-			idx.folderResp = &resourcepb.ResourceSearchResponse{
-				Error: &resourcepb.ErrorResult{Message: "index building", Code: 503},
-			}
+		"status error": func(idx *hybridFakeIndex) {
+			idx.folderErr = GRPCStatusError(&resourcepb.ErrorResult{Message: "index building", Code: 503})
 		},
 		"malformed field values": func(idx *hybridFakeIndex) {
 			idx.folderResp = malformedFieldValueResponse()
@@ -1449,10 +1494,8 @@ func TestHybridSearch_ManagedByResolutionFailsOpen(t *testing.T) {
 		"transport error": func(idx *hybridFakeIndex) {
 			idx.managedByErr = errors.New("index exploded")
 		},
-		"payload-embedded error": func(idx *hybridFakeIndex) {
-			idx.managedByResp = &resourcepb.ResourceSearchResponse{
-				Error: &resourcepb.ErrorResult{Message: "index building", Code: 503},
-			}
+		"status error": func(idx *hybridFakeIndex) {
+			idx.managedByErr = GRPCStatusError(&resourcepb.ErrorResult{Message: "index building", Code: 503})
 		},
 		"malformed field values": func(idx *hybridFakeIndex) {
 			idx.managedByResp = malformedFieldValueResponse()
@@ -1648,6 +1691,7 @@ func TestHybridSearch_ExternalFusesBothLegs(t *testing.T) {
 	manifest := hybridConfigManifest(hybridConfigVersion("v1", &enabled))
 	manifest.Group = "g"
 	manifest.Versions[0].Kinds[0].Plural = "r"
+	manifest.Versions[0].Kinds[0].Resource = "r"
 	s.hybridSearchConfig = NewHybridSearchConfigRegistry([]*app.ManifestData{manifest})
 
 	resp, err := s.HybridSearch(authedCtx(), &resourcepb.HybridSearchRequest{

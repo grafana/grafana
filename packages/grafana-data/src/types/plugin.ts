@@ -89,15 +89,20 @@ export interface PluginMeta<T extends KeyValue = {}> {
   enabled?: boolean;
   autoEnabled?: boolean;
   defaultNavUrl?: string;
+  /** @deprecated No longer used by Grafana. Will be removed in Grafana 14. */
   hasUpdate?: boolean;
   enterprise?: boolean;
+  /** @deprecated No longer used by Grafana. Will be removed in Grafana 14. */
   latestVersion?: string;
+  /** @deprecated No longer used by Grafana. Will be removed in Grafana 14. */
   pinned?: boolean;
   signature?: PluginSignatureStatus;
   signatureType?: PluginSignatureType;
   signatureOrg?: string;
   live?: boolean;
+  /** @deprecated Angular plugins are no longer supported. Will be removed in Grafana 14. */
   angular?: AngularMeta;
+  /** @deprecated Angular plugins are no longer supported. Will be removed in Grafana 14. */
   angularDetected?: boolean;
   loadingStrategy?: PluginLoadingStrategy;
   extensions?: PluginExtensions;
@@ -132,6 +137,9 @@ export type ExtensionInfo = {
 };
 
 export interface PluginExtensions {
+  /** Bundled skill files keyed by a stable, plugin-local slug. Content and metadata live in the Markdown file. */
+  skills?: Record<string, { path: string }>;
+
   // The component extensions that the plugin registers
   addedComponents: ExtensionInfo[];
 

@@ -157,6 +157,16 @@ export class Registry<T extends RegistryItem> {
     return this.ordered;
   }
 
+  /**
+   * Whether reading the registry now gets its items: it has an init or has already been read.
+   * Reading it before `setInit` locks in whatever is registered by then, and `setInit` then throws.
+   *
+   * @internal
+   */
+  isReady(): boolean {
+    return this.initialized || this.init !== undefined;
+  }
+
   isEmpty(): boolean {
     if (!this.initialized) {
       this.initialize();

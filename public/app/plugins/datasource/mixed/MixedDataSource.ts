@@ -12,7 +12,7 @@ import {
   LoadingState,
   type ScopedVars,
 } from '@grafana/data';
-import { getDataSourceSrv, getTemplateSrv, toDataQueryError } from '@grafana/runtime';
+import { getDataSourceInstance, getTemplateSrv, toDataQueryError } from '@grafana/runtime';
 import { type CustomFormatterVariable } from '@grafana/scenes';
 
 import { SHARED_DASHBOARD_QUERY } from '../dashboard/constants';
@@ -27,6 +27,8 @@ export interface BatchedQueries {
   datasource: Promise<DataSourceApi>;
   queries: DataQuery[];
   scopedVars: ScopedVars;
+  /** The data source uid, used to name the data source in the error when it cannot be loaded. */
+  uid?: string;
 }
 
 export class MixedDatasource extends DataSourceApi<DataQuery> {
@@ -37,7 +39,7 @@ export class MixedDatasource extends DataSourceApi<DataQuery> {
   query(request: DataQueryRequest<DataQuery>): Observable<DataQueryResponse> {
     // Remove any invalid queries
     const queries = request.targets.filter((t) => {
-      return t.datasource?.uid !== MIXED_DATASOURCE_NAME;
+      return t.datasource?.uid !== MIXED_DATASOURCE_NAME && t.datasource?.type !== 'mixed';
     });
 
     if (!queries.length) {
@@ -45,13 +47,15 @@ export class MixedDatasource extends DataSourceApi<DataQuery> {
     }
 
     // Build groups of queries to run in parallel
-    const sets: { [key: string]: DataQuery[] } = groupBy(queries, 'datasource.uid');
+    const sets: { [key: string]: DataQuery[] } = groupBy(queries, (query) =>
+      query.datasource?.uid ? `uid:${query.datasource.uid}` : `type:${query.datasource?.type}`
+    );
     const batches: BatchedQueries[] = [];
 
     for (const key in sets) {
       // dashboard ds expects to have only 1 query with const query = options.targets[0]; therefore
       //   we should not batch them together
-      if (key === SHARED_DASHBOARD_QUERY) {
+      if (sets[key][0].datasource?.uid === SHARED_DASHBOARD_QUERY) {
         sets[key].forEach((a) => {
           batches.push(...this.getBatchesForQueries([a], request));
         });
@@ -92,15 +96,20 @@ export class MixedDatasource extends DataSourceApi<DataQuery> {
             continue;
           }
 
-          const dsSettings = getDataSourceSrv().getInstanceSettings(uid);
+          const scopedVars: ScopedVars = {
+            ...request.scopedVars,
+            [variable.name]: { value: uid, text: undefined },
+          };
 
           batches.push({
-            datasource: getDataSourceSrv().get(uid),
+            // Keep batch construction sync. Set the display name before the query runs.
+            datasource: getDataSourceInstance(uid).then((api) => {
+              scopedVars[variable.name] = { value: uid, text: api.name };
+              return api;
+            }),
             queries: cloneDeep(queries),
-            scopedVars: {
-              ...request.scopedVars,
-              [variable.name]: { value: uid, text: dsSettings?.name },
-            },
+            scopedVars,
+            uid,
           });
         }
 
@@ -108,13 +117,15 @@ export class MixedDatasource extends DataSourceApi<DataQuery> {
       }
     );
 
-    if (datasourceUid !== '') {
+    // V2 exports can identify a datasource by type without an instance UID.
+    if (datasourceUid !== '' || (!dsRef?.uid && dsRef?.type)) {
       batches.push({
-        datasource: getDataSourceSrv().get(datasourceUid),
+        datasource: getDataSourceInstance(datasourceUid || dsRef, request.scopedVars),
         queries: cloneDeep(queries),
         scopedVars: {
           ...request.scopedVars,
         },
+        uid: datasourceUid || dsRef?.type,
       });
     }
 
@@ -140,21 +151,13 @@ export class MixedDatasource extends DataSourceApi<DataQuery> {
               };
             }),
             toArray(),
-            catchError((err) => {
-              err = toDataQueryError(err);
-              err.message = `${api.name}: ${err.message}`;
-
-              return of<DataQueryResponse[]>([
-                {
-                  data: [],
-                  state: LoadingState.Error,
-                  error: err,
-                  key: mixedRequestId(i, dsRequest.requestId),
-                },
-              ]);
-            })
+            catchError((err) => of([toErrorResponse(err, api.name, mixedRequestId(i, dsRequest.requestId))]))
           );
-        })
+        }),
+        // A data source that fails to load fails only its own batch, so the other queries still render.
+        catchError((err) =>
+          of([toErrorResponse(err, query.uid ?? 'Data source', mixedRequestId(i, request.requestId))])
+        )
       )
     );
 
@@ -185,6 +188,13 @@ export class MixedDatasource extends DataSourceApi<DataQuery> {
 
     return responses;
   }
+}
+
+function toErrorResponse(err: unknown, dataSourceName: string, key: string): DataQueryResponse {
+  const error = toDataQueryError(err);
+  error.message = `${dataSourceName}: ${error.message}`;
+
+  return { data: [], state: LoadingState.Error, error, key };
 }
 
 function flattenResponses(): OperatorFunction<DataQueryResponse[][], DataQueryResponse[]> {

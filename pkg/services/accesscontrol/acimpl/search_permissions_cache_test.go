@@ -1,7 +1,6 @@
 package acimpl
 
 import (
-	"context"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -44,7 +43,7 @@ func TestSearchUserPermissions_FailureDoesNotPopulateCache(t *testing.T) {
 				t.Fatalf("unsupported failure case: %s", failure)
 			}
 
-			got, err := service.SearchUserPermissions(context.Background(), testOrgID, options)
+			got, err := service.SearchUserPermissions(t.Context(), testOrgID, options)
 			require.ErrorIs(t, err, assert.AnError)
 			require.Nil(t, got)
 			require.Empty(t, service.cache.Items())
@@ -53,7 +52,7 @@ func TestSearchUserPermissions_FailureDoesNotPopulateCache(t *testing.T) {
 			store.On("SearchUsersPermissions", mock.Anything, testOrgID, mock.Anything).Return(map[int64][]accesscontrol.Permission{testUserID: permissions}, nil).Once()
 			for _, phase := range []string{"retry after failure", "cached retry"} {
 				t.Run(phase, func(t *testing.T) {
-					got, err := service.SearchUserPermissions(context.Background(), testOrgID, options)
+					got, err := service.SearchUserPermissions(t.Context(), testOrgID, options)
 					require.NoError(t, err)
 					require.Equal(t, permissions, got)
 				})

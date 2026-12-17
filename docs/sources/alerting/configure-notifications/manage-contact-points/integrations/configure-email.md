@@ -24,19 +24,9 @@ You can customize the [subject and main section of the email body](#optional-set
 
 ## Before you begin
 
-In Grafana OSS, you must configure SMTP settings before you can enable email notifications.
+In Grafana OSS, you must [configure SMTP settings](/docs/grafana/<GRAFANA_VERSION>/setup-grafana/configure-grafana/configure-smtp/) before you can enable email notifications.
 
-{{<admonition type="note">}}
-In Grafana Cloud, SMTP configuration is not required.
-{{</admonition>}}
-
-1. Open the [configuration file](/docs/grafana/<GRAFANA_VERSION>/setup-grafana/configure-grafana/). The file is typically named `grafana.ini` or `custom.ini` and located in the `conf` directory of your Grafana installation.
-
-1. Configure the [SMTP settings](/docs/grafana/<GRAFANA_VERSION>/setup-grafana/configure-grafana/#smtp) for your email server in the `[smtp]` section.
-
-1. Save your changes and restart Grafana.
-
-1. Test email notifications by creating a contact point.
+In Grafana Cloud, SMTP configuration is not required. To send email through your own SMTP server, refer to [Configure SMTP settings in Grafana Cloud](/docs/grafana-cloud/security-and-account-management/configure-smtp-settings/).
 
 ## Configure Email for a contact point
 

@@ -19,6 +19,11 @@ import { ExposedComponentsRegistry } from '../extensions/registry/ExposedCompone
 import * as importPluginModule from './importPluginModule';
 import { pluginImporter, clearCaches } from './pluginImporter';
 
+jest.mock('../components/restrictedGrafanaApis/restrictedGrafanaApis', () =>
+  makeSpyable('../components/restrictedGrafanaApis/restrictedGrafanaApis')
+);
+jest.mock('./importPluginModule', () => makeSpyable('./importPluginModule'));
+
 jest.mock('../extensions/registry/setup', () => ({
   ...jest.requireActual('../extensions/registry/setup'),
   getPluginExtensionRegistries: jest.fn(),
@@ -57,6 +62,21 @@ describe('pluginImporter', () => {
   });
 
   describe('importPanel', () => {
+    it('loads a panel without consulting legacy settings flags', async () => {
+      jest.spyOn(importPluginModule, 'importPluginModule').mockResolvedValue({ plugin: { ...panelPlugin } });
+      const meta = {
+        ...panelPlugin,
+        angular: { detected: true, hideDeprecation: false },
+        angularDetected: true,
+        hasUpdate: true,
+        latestVersion: '2.0.0',
+      };
+
+      const result = await pluginImporter.importPanel(meta);
+
+      expect(result).toEqual({ ...panelPlugin, meta });
+    });
+
     it('should import a panel plugin successfully with fallbackLoadingStrategy', async () => {
       const spy = jest
         .spyOn(importPluginModule, 'importPluginModule')

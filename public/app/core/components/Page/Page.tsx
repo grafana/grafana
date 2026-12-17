@@ -6,6 +6,8 @@ import { useFlagGrafanaVisualDesignRefresh } from '@grafana/runtime/internal';
 import { useStyles2 } from '@grafana/ui';
 import { useGrafana } from 'app/core/context/GrafanaContext';
 
+import { usePageAreaEndsAboveDock } from '../AppChrome/PageAreaEnd';
+import { usePageCanvasJoined } from '../AppChrome/PageCanvas/PageCanvasJoin';
 import NativeScrollbar from '../NativeScrollbar';
 
 import { PageContents } from './PageContents';
@@ -19,6 +21,7 @@ export const Page: PageType = ({
   navId,
   navModel: oldNavProp,
   pageNav,
+  browserTitle,
   renderTitle,
   onEditTitle,
   actions,
@@ -34,11 +37,13 @@ export const Page: PageType = ({
   ...otherProps
 }) => {
   const visualRefreshEnabled = useFlagGrafanaVisualDesignRefresh();
-  const styles = useStyles2(getStyles, visualRefreshEnabled);
+  const joinedToPageCanvas = usePageCanvasJoined();
+  const endsAboveDock = usePageAreaEndsAboveDock();
+  const styles = useStyles2(getStyles, visualRefreshEnabled, joinedToPageCanvas, endsAboveDock);
   const navModel = usePageNav(navId, oldNavProp);
   const { chrome } = useGrafana();
 
-  usePageTitle(navModel, pageNav);
+  usePageTitle(navModel, pageNav && browserTitle ? { ...pageNav, text: browserTitle } : pageNav);
 
   const pageHeaderNav = pageNav ?? navModel?.node;
 
@@ -64,6 +69,7 @@ export const Page: PageType = ({
         resolvedBg === 'gradient' && styles.wrapperGradient,
         className
       )}
+      data-page-card=""
       {...otherProps}
     >
       {(layout === PageLayoutType.Standard || layout === PageLayoutType.Home) && (
@@ -106,7 +112,12 @@ export const Page: PageType = ({
 
 Page.Contents = PageContents;
 
-const getStyles = (theme: GrafanaTheme2, visualRefreshEnabled: boolean) => {
+const getStyles = (
+  theme: GrafanaTheme2,
+  visualRefreshEnabled: boolean,
+  joinedToPageCanvas: boolean,
+  endsAboveDock: boolean
+) => {
   return {
     wrapper: css(
       {
@@ -121,7 +132,21 @@ const getStyles = (theme: GrafanaTheme2, visualRefreshEnabled: boolean) => {
         borderRadius: theme.shape.radius.lg,
         margin: theme.spacing(0, 0.5, 0.5, 0.5),
         border: `1px solid ${theme.colors.border.weak}`,
-      }
+      },
+      // Under a page canvas's tab strip, which draws the card's rounded top and its divider.
+      visualRefreshEnabled &&
+        joinedToPageCanvas && {
+          borderTop: 'none',
+          borderTopLeftRadius: 'unset',
+          borderTopRightRadius: 'unset',
+        },
+      // Above a docked sidebar the page area ends inside the window. The page scrolls inside its card, so the card's
+      // bottom edge and its gap stay in view.
+      visualRefreshEnabled &&
+        endsAboveDock && {
+          minHeight: 0,
+          overflow: 'auto',
+        }
     ),
     wrapperPrimary: css({
       label: 'page-wrapper-primary',

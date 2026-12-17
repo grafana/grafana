@@ -3,6 +3,8 @@ import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useAsyncRetry } from 'react-use';
 
 import {
+  compareArrayValues,
+  compareDataFrameStructures,
   type GrafanaTheme2,
   type PanelData,
   type PanelModel,
@@ -14,6 +16,7 @@ import { useListedPanelPluginMetas } from '@grafana/runtime/internal';
 import { type VizPanel } from '@grafana/scenes';
 import { Alert, Button, Icon, Spinner, Text, useStyles2 } from '@grafana/ui';
 import { UNCONFIGURED_PANEL_PLUGIN_ID } from 'app/features/dashboard-scene/scene/UnconfiguredPanel';
+import { isDefaultQuery } from 'app/features/dashboard-scene/utils/queryRunnerState';
 
 import { useStructureRev } from '../../../explore/Graph/useStructureRev';
 import { filterPluginList } from '../../state/util';
@@ -39,11 +42,24 @@ const useSuggestions = (data: PanelData | undefined, searchQuery: string | undef
   const hasFetchedRef = useRef(false);
   const structureRev = useStructureRev(data?.series ?? []);
 
-  const { value, loading, error, retry } = useAsyncRetry(async () => {
+  const {
+    value: response,
+    loading,
+    error,
+    retry,
+  } = useAsyncRetry(async () => {
     await new Promise((resolve) => setTimeout(resolve, hasFetchedRef.current ? 75 : 0));
     hasFetchedRef.current = true;
-    return await getAllSuggestions(data?.series);
+    return { result: await getAllSuggestions(data?.series), series: data?.series ?? [] };
   }, [structureRev]);
+
+  const value = useMemo(
+    () =>
+      response && compareArrayValues(response.series, data?.series ?? [], compareDataFrameStructures)
+        ? response.result
+        : undefined,
+    [response, data?.series]
+  );
 
   const filteredValue = useMemo(() => {
     if (!value || !searchQuery) {
@@ -72,9 +88,18 @@ export function VisualizationSuggestions({ onChange, data, panel, searchQuery, i
 
   const { value: result, loading, error, retry } = useSuggestions(data, searchQuery);
 
-  const suggestions = result?.suggestions;
+  const { value: meta = [] } = useListedPanelPluginMetas();
+  const hasOnlyDefaultQuery = panel?.targets?.length === 1 && isDefaultQuery(panel.targets[0]);
+  const suggestions = useMemo(
+    () =>
+      result?.suggestions.filter(
+        (suggestion) =>
+          !hasOnlyDefaultQuery || !meta.find((plugin) => plugin.id === suggestion.pluginId)?.skipDefaultQuery
+      ),
+    [result, hasOnlyDefaultQuery, meta]
+  );
   const hasLoadingErrors = result?.hasErrors ?? false;
-  const [firstCardHash, setFirstCardHash] = useState<string | null>(null);
+  const [selectedSuggestion, setSelectedSuggestion] = useState<PanelPluginVisualizationSuggestion>();
   const isUnconfiguredPanel = panel?.type === UNCONFIGURED_PANEL_PLUGIN_ID;
 
   const panelState = useMemo((): PanelState => {
@@ -87,7 +112,6 @@ export function VisualizationSuggestions({ onChange, data, panel, searchQuery, i
     return PANEL_STATES.EXISTING_PANEL;
   }, [isUnconfiguredPanel, isNewPanel]);
 
-  const { value: meta = [] } = useListedPanelPluginMetas();
   const suggestionsByVizType = useMemo(() => {
     const record: Record<string, PanelPluginMeta> = {};
     for (const m of meta) {
@@ -139,34 +163,23 @@ export function VisualizationSuggestions({ onChange, data, panel, searchQuery, i
     [onChange, panelState]
   );
 
+  const autoSuggestion = isUnconfiguredPanel && data && hasData(data) ? suggestions?.[0] : undefined;
+  if (autoSuggestion && autoSuggestion.hash !== selectedSuggestion?.hash) {
+    setSelectedSuggestion(autoSuggestion);
+  }
+
   useEffect(() => {
-    if (!suggestions || suggestions.length === 0 || !isUnconfiguredPanel) {
-      return;
-    }
-
-    // Skip auto-selection until real data arrives; `data` is omitted from deps
-    // because suggestions already re-compute when data changes.
-    if (!data || !hasData(data)) {
-      return;
-    }
-
-    // if the first suggestion has changed, we're going to change the currently selected suggestion and
-    // set the firstCardHash to the new first suggestion's hash. We also choose the first suggestion if
-    // the previously selected suggestion is no longer present in the list.
-    const newFirstCardHash = suggestions[0]?.hash ?? null;
-    if (firstCardHash !== newFirstCardHash) {
+    if (selectedSuggestion) {
       onChange({
-        pluginId: suggestions[0].pluginId,
-        options: suggestions[0].options,
-        fieldConfig: suggestions[0].fieldConfig,
+        pluginId: selectedSuggestion.pluginId,
+        options: selectedSuggestion.options,
+        fieldConfig: selectedSuggestion.fieldConfig,
         withModKey: true,
         fromSuggestions: true,
       });
-
-      setFirstCardHash(newFirstCardHash);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [suggestions, firstCardHash, isUnconfiguredPanel]);
+  }, [selectedSuggestion]);
 
   if (loading || !data) {
     return (
@@ -218,7 +231,7 @@ export function VisualizationSuggestions({ onChange, data, panel, searchQuery, i
         data={data!}
         onItemClick={(item) => handleSuggestionClick(item, suggestionIndexMap.get(item.hash) ?? -1)}
         getItemKey={(item) => item.hash}
-        selectedKey={firstCardHash ?? undefined}
+        selectedKey={selectedSuggestion?.hash}
       />
     </>
   );

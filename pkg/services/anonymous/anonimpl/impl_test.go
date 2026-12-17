@@ -140,7 +140,7 @@ func TestIntegrationDeviceService_tag(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			ctx := context.Background()
+			ctx := t.Context()
 
 			store := db.InitTestDB(t) //nolint:staticcheck // legacy shared-DB test setup; migrate to NewTestStore
 
@@ -157,7 +157,7 @@ func TestIntegrationDeviceService_tag(t *testing.T) {
 				require.NoError(t, err)
 
 				t.Cleanup(func() {
-					anonService.untagDevice(ctx, nil, &authn.Request{HTTPRequest: req.httpReq}, nil)
+					anonService.untagDevice(context.WithoutCancel(ctx), nil, &authn.Request{HTTPRequest: req.httpReq}, nil)
 				})
 			}
 
@@ -195,7 +195,7 @@ func TestIntegrationDeviceService_tag(t *testing.T) {
 				require.Equal(t, tc.expectedAnonUICount, devicesFound.TotalCount)
 			}
 
-			stats, err := anonService.usageStatFn(context.Background())
+			stats, err := anonService.usageStatFn(t.Context())
 			require.NoError(t, err)
 
 			if !tc.disableService {
@@ -231,10 +231,10 @@ func TestIntegrationAnonDeviceService_localCacheSafety(t *testing.T) {
 	key := anonDevice.CacheKey()
 	anonService.localCache.SetDefault(key, true)
 
-	err := anonService.TagDevice(context.Background(), req, anonymous.AnonDeviceUI)
+	err := anonService.TagDevice(t.Context(), req, anonymous.AnonDeviceUI)
 	require.NoError(t, err)
 
-	stats, err := anonService.usageStatFn(context.Background())
+	stats, err := anonService.usageStatFn(t.Context())
 	require.NoError(t, err)
 
 	assert.Equal(t, int64(0), stats["stats.anonymous.device.ui.count"].(int64))
@@ -336,11 +336,11 @@ func TestIntegrationDeviceService_SearchDevice(t *testing.T) {
 			for _, device := range tc.insertDevices {
 				device.CreatedAt = fixedTime.Add(-10 * time.Hour) // Use fixed time
 				device.UpdatedAt = fixedTime
-				err := anonService.anonStore.CreateOrUpdateDevice(context.Background(), device)
+				err := anonService.anonStore.CreateOrUpdateDevice(t.Context(), device)
 				require.NoError(t, err)
 			}
 
-			devices, err := anonService.anonStore.SearchDevices(context.Background(), &tc.searchQuery)
+			devices, err := anonService.anonStore.SearchDevices(t.Context(), &tc.searchQuery)
 			require.NoError(t, err)
 			require.Len(t, devices.Devices, tc.expectedCount)
 			if tc.expectedDevice != nil {
@@ -425,7 +425,7 @@ func TestIntegrationAnonDeviceService_DeviceLimitWithCache(t *testing.T) {
 	// Run test cases
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			err := anonService.TagDevice(context.Background(), tc.httpReq, anonymous.AnonDeviceUI)
+			err := anonService.TagDevice(t.Context(), tc.httpReq, anonymous.AnonDeviceUI)
 			if tc.expectedErr != nil {
 				require.Error(t, err)
 				assert.Equal(t, tc.expectedErr, err)

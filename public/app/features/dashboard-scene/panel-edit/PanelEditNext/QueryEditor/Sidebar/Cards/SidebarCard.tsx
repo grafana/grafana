@@ -1,9 +1,10 @@
 import { css, cx, keyframes } from '@emotion/css';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useId, useRef, useState } from 'react';
 
 import { colorManipulator, type GrafanaTheme2 } from '@grafana/data';
 import { t } from '@grafana/i18n';
 import { Checkbox, Icon, useStyles2, useTheme2 } from '@grafana/ui';
+import { getFocusStyles } from '@grafana/ui/internal';
 
 import { Actions } from '../../../Actions';
 import { type ActionItem } from '../../../actionItem';
@@ -17,6 +18,7 @@ import {
 import { type SelectionModifiers, useQueryEditorTypeConfig, useQueryEditorUIContext } from '../../QueryEditorContext';
 import { getEditorBorderColor, getHiddenMaskStyles } from '../../utils';
 import { AddCardButton } from '../AddCardButton';
+import { DragHandle } from '../DraggableList/DragHandle';
 import { getGhostCardVisuals } from '../SidebarCardGhostStyles';
 
 const checkboxPop = keyframes({
@@ -41,6 +43,8 @@ const CHECKBOX_SLOT_OPEN_WIDTH = CHECKBOX_BOX_SIZE + CHECKBOX_HIT_PADDING * 2;
 interface SidebarCardProps {
   children: React.ReactNode;
   id: string;
+  /** Visible card title; names the card's controls so the accessible name matches what users see. */
+  name: string;
   isSelected: boolean;
   isMultiSelected?: boolean;
   item: ActionItem;
@@ -55,6 +59,7 @@ interface SidebarCardProps {
 export const SidebarCard = ({
   children,
   id,
+  name,
   isSelected,
   isMultiSelected = false,
   item,
@@ -72,6 +77,11 @@ export const SidebarCard = ({
   const [hasFocusWithin, setHasFocusWithin] = useState(false);
   const shiftRangeSelectRef = useRef(false);
   const { multiSelectMode } = useQueryEditorUIContext();
+  const stateIdPrefix = useId();
+  const hiddenStateId = `${stateIdPrefix}-hidden`;
+  const errorStateId = `${stateIdPrefix}-error`;
+  const stateDescribedBy =
+    [item.isHidden && hiddenStateId, item.error && errorStateId].filter(Boolean).join(' ') || undefined;
 
   const styles = useStyles2(getStyles, { isSelected, item });
 
@@ -95,7 +105,7 @@ export const SidebarCard = ({
     }
     // @hello-pangea/dnd's capture-phase mousedown listener calls preventDefault, so browser focus
     // transfer never fires and Monaco never sees a natural blur. Force it imperatively.
-    if (document.activeElement instanceof HTMLElement && document.activeElement !== e.currentTarget) {
+    if (document.activeElement instanceof HTMLElement && !e.currentTarget.contains(document.activeElement)) {
       document.activeElement.blur();
     }
   };
@@ -105,10 +115,6 @@ export const SidebarCard = ({
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
-    if (e.target !== e.currentTarget) {
-      return;
-    }
-
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
       onSelect();
@@ -161,8 +167,9 @@ export const SidebarCard = ({
                 className={styles.checkboxHitArea}
                 value={isMultiSelected}
                 onChange={handleCheckboxChange}
-                aria-label={t('query-editor-next.sidebar.card-multi-select', 'Include card {{id}} in bulk selection', {
-                  id,
+                aria-label={t('query-editor-next.sidebar.card-bulk-select', 'Include {{name}} in bulk selection', {
+                  name,
+                  interpolation: { escapeValue: false },
                 })}
               />
             </div>
@@ -172,43 +179,69 @@ export const SidebarCard = ({
           className={styles.card}
           onClick={handleCardClick}
           onMouseDown={handleCardMouseDown}
-          onKeyDown={handleKeyDown}
           onFocus={handleFocus}
           onBlur={handleBlur}
-          role="button"
-          tabIndex={0}
+          role="presentation"
           {...{ [SIDEBAR_CARD_DATA_ATTR]: id }}
-          aria-label={t('query-editor-next.sidebar.card-click', 'Select card {{id}}', { id })}
-          aria-pressed={isSelected}
         >
-          <div className={styles.cardContent}>{children}</div>
-          {hasActions && !multiSelectMode && (
-            <div>
+          {/* Kept a div rather than a native <button>: @hello-pangea/dnd won't start a drag from a <button>. */}
+          <div
+            className={styles.cardSelect}
+            onKeyDown={handleKeyDown}
+            role="button"
+            tabIndex={0}
+            aria-label={name}
+            aria-describedby={stateDescribedBy}
+            aria-pressed={isSelected}
+          >
+            <div className={styles.cardContent}>{children}</div>
+            {hasActions && !multiSelectMode && (
               <div className={styles.cardContentIcons}>
                 {item.isHidden && <Icon name="eye-slash" size="sm" />}
                 {!!item.error && <Icon name="exclamation-triangle" size="sm" color={theme.colors.error.text} />}
               </div>
-              <div className={cx(styles.hoverActions, { [styles.hoverActionsVisible]: hasFocusWithin })}>
-                <Actions
-                  handleResetFocus={handleResetFocus}
-                  item={item}
-                  onDelete={onDelete}
-                  onDuplicate={onDuplicate}
-                  onToggleHide={onToggleHide}
-                  order={{
-                    delete: 1,
-                    duplicate: 0,
-                    hide: 2,
-                  }}
-                />
-              </div>
+            )}
+          </div>
+          {/* Referenced by aria-describedby; `hidden` keeps the text out of the visual and browse-mode flow,
+              where the eye-slash and error icons already convey the state. */}
+          {item.isHidden && (
+            <span id={hiddenStateId} hidden>
+              {item.type === QueryEditorType.Transformation
+                ? t('query-editor-next.sidebar.card-state-disabled', 'Disabled')
+                : t('query-editor-next.sidebar.card-state-hidden', 'Hidden')}
+            </span>
+          )}
+          {!!item.error && (
+            <span id={errorStateId} hidden>
+              {t('query-editor-next.sidebar.card-state-error', 'Error: {{error}}', {
+                error: item.error,
+                interpolation: { escapeValue: false },
+              })}
+            </span>
+          )}
+          {/* Siblings of the select control, not children, so buttons never nest inside role="button". */}
+          {hasActions && !multiSelectMode && (
+            <div className={cx(styles.hoverActions, { [styles.hoverActionsVisible]: hasFocusWithin })}>
+              <Actions
+                handleResetFocus={handleResetFocus}
+                item={item}
+                onDelete={onDelete}
+                onDuplicate={onDuplicate}
+                onToggleHide={onToggleHide}
+                order={{
+                  delete: 1,
+                  duplicate: 0,
+                  hide: 2,
+                }}
+              />
+              <DragHandle />
             </div>
           )}
         </div>
       </div>
       {/* The inline add button is absolutely positioned into the left gutter, which the bulk
           checkbox occupies in multi-select mode. Hide it there to avoid the visual collision. */}
-      {!multiSelectMode && <AddCardButton variant={addVariant} afterId={id} />}
+      {!multiSelectMode && <AddCardButton variant={addVariant} afterId={id} afterName={name} />}
     </div>
   );
 };
@@ -259,11 +292,23 @@ function getStyles(
     background: `linear-gradient(270deg, ${hoverSolidBg} 80%, transparent 100%)`,
     opacity: 0,
     transform: 'translateX(8px)',
+    // Only the buttons take pointer events, so clicks on the gradient still reach the select control below.
     pointerEvents: 'none',
     [theme.transitions.handleMotion('no-preference', 'reduce')]: {
       transition: theme.transitions.create(['opacity', 'transform'], {
         duration: theme.transitions.duration.standard,
       }),
+    },
+  });
+
+  const cardSelect = css({
+    display: 'flex',
+    alignItems: 'center',
+    alignSelf: 'stretch',
+    flex: 1,
+    minWidth: 0,
+    '&:focus-visible': {
+      outline: 'none',
     },
   });
 
@@ -365,20 +410,28 @@ function getStyles(
       '&:hover': {
         background: hoverBackgroundColor,
       },
+      // The card's overflow would clip a focus ring drawn on the select control itself.
+      [`&:has(.${cardSelect}:focus-visible)`]: getFocusStyles(theme),
       [`&:hover .${hoverActions}`]: {
         opacity: 1,
         transform: 'translateX(0)',
+      },
+      [`&:hover .${hoverActions} > *`]: {
         pointerEvents: 'auto',
       },
       '[data-is-dragging] &': {
         background: hoverBackgroundColor,
+        boxShadow: theme.shadows.z3,
       },
     }),
+    cardSelect,
     hoverActions,
     hoverActionsVisible: css({
       opacity: 1,
       transform: 'translateX(0)',
-      pointerEvents: 'auto',
+      '& > *': {
+        pointerEvents: 'auto',
+      },
     }),
 
     cardContent: css({

@@ -71,6 +71,19 @@ describe('settings', () => {
       backendSrv.get = jest.fn().mockResolvedValue(myOrgTestAppSettings);
     });
 
+    it('refetches flat settings after the server changes layouts', async () => {
+      await getPluginSettings(myOrgTestAppSettings.metadata.name);
+      backendSrv.get = jest.fn().mockResolvedValue({
+        ...myOrgTestAppSettings,
+        spec: { apiUrl: 'https://example.com' },
+      });
+
+      const response = await refetchPluginSettings(myOrgTestAppSettings.metadata.name);
+
+      expect(response.enabled).toBe(true);
+      expect(response.jsonData).toStrictEqual({ apiUrl: 'https://example.com' });
+    });
+
     describe('refetchPluginSettings', () => {
       it('should always refetch settings from new apis even if there is a cache', async () => {
         const resp1 = await getPluginSettings(myOrgTestAppSettings.metadata.name);
@@ -152,6 +165,13 @@ describe('settings', () => {
           validatePath: true,
         });
       });
+
+      it('should reject invalid plugin IDs without making a request', async () => {
+        await expect(refetchPluginSettings('text/secret?x=')).rejects.toThrow('Invalid plugin ID \"text/secret?x=\"');
+
+        expect(backendSrv.get).not.toHaveBeenCalled();
+        expect(getPluginMetaFromCacheMock).not.toHaveBeenCalled();
+      });
     });
   });
 
@@ -209,6 +229,13 @@ describe('settings', () => {
           ...error,
           isHandled: true,
         });
+      });
+
+      it('should reject invalid plugin IDs without making a request', async () => {
+        await expect(refetchPluginSettings('text/secret?x=')).rejects.toThrow('Invalid plugin ID \"text/secret?x=\"');
+
+        expect(backendSrv.get).not.toHaveBeenCalled();
+        expect(getPluginMetaFromCacheMock).not.toHaveBeenCalled();
       });
     });
   });

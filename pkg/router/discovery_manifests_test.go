@@ -66,11 +66,14 @@ func testManifestBackends() []Backend {
 			Group:            manifestTestGroup,
 			PreferredVersion: "v1",
 			Operator:         &app.ManifestOperatorInfo{URL: "https://operator.internal"},
-			ExtraPermissions: &app.Permissions{},
+			ExtraPermissions: &app.Permissions{
+				AccessKinds:          []app.KindPermission{{Group: "folder.grafana.app", Resource: "folders", Actions: []app.KindPermissionAction{"get"}}},
+				DelegatedAccessKinds: []app.KindPermission{{Group: "dashboard.grafana.app", Resource: "dashboards", Actions: []app.KindPermissionAction{"list"}}},
+			},
 			Versions: []app.ManifestVersion{{
 				Name:   "v1",
 				Served: true,
-				Kinds:  []app.ManifestVersionKind{{Kind: "Widget", Plural: "widgets", Scope: "Namespaced"}},
+				Kinds:  []app.ManifestVersionKind{{Kind: "Widget", Plural: "widgets", Resource: "widgets", Scope: "Namespaced"}},
 				OpenAPI: app.ManifestVersionOpenAPI{Paths: map[string]spec3.PathProps{
 					"/namespaces/{namespace}/stats": {Get: &spec3.Operation{OperationProps: spec3.OperationProps{
 						Summary: "Widget stats | totals\nper namespace",
@@ -117,7 +120,10 @@ func TestBuildManifestDocs(t *testing.T) {
 	require.Len(t, manifest.Spec.Versions, 1)
 	require.Equal(t, "Widget", manifest.Spec.Versions[0].Kinds[0].Kind)
 	require.Nil(t, manifest.Spec.Operator, "deployment details are not published")
-	require.Nil(t, manifest.Spec.ExtraPermissions, "the backend's own permissions are not published")
+	require.NotNil(t, manifest.Spec.ExtraPermissions, "the backend's permissions are published, for whoever deploys it")
+	published, err := manifest.Spec.ToManifestData()
+	require.NoError(t, err)
+	require.Equal(t, testManifestBackends()[0].(*fakeManifestBackend).manifest.ExtraPermissions, published.ExtraPermissions)
 
 	indexDoc, _ := docs.indexDocs(false)
 	index := string(indexDoc.body)
@@ -715,7 +721,7 @@ func versionNames(versions []appmanifestv1alpha2.AppManifestManifestVersion) []s
 // compiled in for its group instead, with only the versions the backend serves.
 func TestBuiltinManifestsFillInForBackendsWithout(t *testing.T) {
 	builtinVersion := func(name string) app.ManifestVersion {
-		return app.ManifestVersion{Name: name, Served: true, Kinds: []app.ManifestVersionKind{{Kind: "Gadget", Plural: "gadgets", Scope: "Cluster"}}}
+		return app.ManifestVersion{Name: name, Served: true, Kinds: []app.ManifestVersionKind{{Kind: "Gadget", Plural: "gadgets", Resource: "gadgets", Scope: "Cluster"}}}
 	}
 	r := NewGrafanaRouter(dummyRoutesLoader{}, nil)
 	r.builtinManifests = manifestsByGroup([]*app.ManifestData{

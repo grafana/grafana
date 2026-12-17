@@ -6,11 +6,12 @@ import (
 	"k8s.io/apimachinery/pkg/api/errors"
 
 	claims "github.com/grafana/authlib/types"
+	"github.com/grafana/grafana-app-sdk/resource"
 	preferences "github.com/grafana/grafana/apps/preferences/pkg/apis/preferences/v1"
 	"github.com/grafana/grafana/pkg/api/dtos"
 	"github.com/grafana/grafana/pkg/api/response"
+	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	prefsregistry "github.com/grafana/grafana/pkg/registry/apis/preferences"
-	prefutils "github.com/grafana/grafana/pkg/registry/apis/preferences/utils"
 	grafanaapiserver "github.com/grafana/grafana/pkg/services/apiserver"
 	contextmodel "github.com/grafana/grafana/pkg/services/contexthandler/model"
 	"github.com/grafana/grafana/pkg/services/dashboards"
@@ -45,7 +46,7 @@ func NewK8sHandler(client K8sClient, ds dashboards.DashboardService, defaults pr
 
 // GetPreferences fetches the preferences for the given owner and returns
 // them as the legacy PreferencesSpec response.
-func (h *K8sHandler) GetPreferences(c *contextmodel.ReqContext, owner prefutils.OwnerReference) response.Response {
+func (h *K8sHandler) GetPreferences(c *contextmodel.ReqContext, owner resource.OwnerReference) response.Response {
 	spec, err := h.client.Get(c.Req.Context(), owner)
 	if err != nil {
 		return responseFromError(err)
@@ -65,6 +66,18 @@ func (h *K8sHandler) GetPreferencesWithDefaults(c *contextmodel.ReqContext) (*pr
 	// unauthenticated request has no org/namespace and no token permissions.
 	if !c.IsSignedIn && !c.IsIdentityType(claims.TypeAnonymous) {
 		return specToPreference(&h.defaults), nil
+	}
+
+	// Public dashboard middleware sets c.OrgID to the dashboard's org,
+	// while the authenticated requester remains scoped to the viewer's org.
+	if c.IsPublicDashboardView() {
+		requester, err := identity.GetRequester(c.Req.Context())
+		if err == nil && requester.GetOrgID() != c.OrgID {
+			// TODO(macabu): Could we instead return the dashboard org's preferences instead of defaults here?
+			// One idea could be overriding the context before calling `GetMerged` with `WithServiceIdentityContext`.
+			// Before widening the scope, check that this authorization override should live here.
+			return specToPreference(&h.defaults), nil
+		}
 	}
 
 	spec, err := h.client.GetMerged(c.Req.Context())
@@ -105,7 +118,7 @@ func specToPreference(spec *preferences.PreferencesSpec) *pref.Preference {
 // UpdatePreferences performs a full replace of the preferences for the
 // given owner, matching the legacy PUT semantics. Field validation is
 // enforced by the apiserver admission webhook
-func (h *K8sHandler) UpdatePreferences(c *contextmodel.ReqContext, owner prefutils.OwnerReference, dto *dtos.UpdatePrefsCmd) response.Response {
+func (h *K8sHandler) UpdatePreferences(c *contextmodel.ReqContext, owner resource.OwnerReference, dto *dtos.UpdatePrefsCmd) response.Response {
 	homeDashboardUID, errResp := h.resolveHomeDashboardUID(c, dto.HomeDashboardUID, dto.HomeDashboardID)
 	if errResp != nil {
 		return errResp
@@ -120,7 +133,7 @@ func (h *K8sHandler) UpdatePreferences(c *contextmodel.ReqContext, owner prefuti
 // PatchPreferences performs a partial update of the preferences for the
 // given owner, matching the legacy PATCH semantics (fields not present in
 // the request are left unchanged).
-func (h *K8sHandler) PatchPreferences(c *contextmodel.ReqContext, owner prefutils.OwnerReference, dto *dtos.PatchPrefsCmd) response.Response {
+func (h *K8sHandler) PatchPreferences(c *contextmodel.ReqContext, owner resource.OwnerReference, dto *dtos.PatchPrefsCmd) response.Response {
 	var legacyID int64
 	if dto.HomeDashboardID != nil {
 		legacyID = *dto.HomeDashboardID

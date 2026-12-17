@@ -13,13 +13,14 @@ import (
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc"
+	genericapirequest "k8s.io/apiserver/pkg/endpoints/request"
 
 	iamapis "github.com/grafana/grafana/apps/iam/pkg/apis"
 	iamv0 "github.com/grafana/grafana/apps/iam/pkg/apis/iam/v0alpha1"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
-	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	"github.com/grafana/grafana/pkg/apiserver/rest"
 	"github.com/grafana/grafana/pkg/infra/tracing"
+	zanzanacommon "github.com/grafana/grafana/pkg/services/authz/zanzana/common"
 	"github.com/grafana/grafana/pkg/services/org"
 	"github.com/grafana/grafana/pkg/services/org/orgtest"
 	legacyuser "github.com/grafana/grafana/pkg/services/user"
@@ -62,9 +63,9 @@ func TestSearchFallback(t *testing.T) {
 			dual := dualwrite.ProvideServiceForTests(cfg)
 
 			searchClient := dualwrite.NewSelector[SearchBackend](dual, iamv0.UserResourceInfo.GroupResource(),
-				NewUserLegacySearchClient(legacyService, tracing.NewNoopTracerService(), cfg),
-				NewUnifiedSearchClient(mockClient, cfg))
-			searchHandler := NewSearchHandler(tracing.NewNoopTracerService(), searchClient, nil)
+				NewUserLegacySearchClient(legacyService, tracing.NewNoopTracerService(), cfg, nil),
+				NewUnifiedSearchClient(mockClient, cfg, nil))
+			searchHandler := NewSearchHandler(tracing.NewNoopTracerService(), searchClient, nil, nil)
 
 			rr := httptest.NewRecorder()
 			req := httptest.NewRequest("GET", "/searchUsers", nil)
@@ -89,6 +90,7 @@ func TestSearchFallback(t *testing.T) {
 				builders.USER_LAST_SEEN_AT,
 				builders.USER_ROLE,
 				builders.USER_DISABLED,
+				builders.USER_PROVISIONED,
 				builders.USER_EXTERNAL_AUTH_MODULES,
 				resource.SEARCH_FIELD_CREATED,
 				resource.SEARCH_FIELD_LABELS + "." + resource.SEARCH_FIELD_LEGACY_ID,
@@ -146,6 +148,7 @@ func TestUserSearchFieldsAcceptedByIndex(t *testing.T) {
 				builders.USER_LAST_SEEN_AT:          lastSeenAt,
 				builders.USER_ROLE:                  "Admin",
 				builders.USER_DISABLED:              true,
+				builders.USER_PROVISIONED:           true,
 				builders.USER_EXTERNAL_AUTH_MODULES: []string{"oauth", "saml"},
 			},
 		},
@@ -158,6 +161,7 @@ func TestUserSearchFieldsAcceptedByIndex(t *testing.T) {
 		builders.USER_LAST_SEEN_AT,
 		builders.USER_ROLE,
 		builders.USER_DISABLED,
+		builders.USER_PROVISIONED,
 		builders.USER_EXTERNAL_AUTH_MODULES,
 		resource.SEARCH_FIELD_CREATED,
 		resource.SEARCH_FIELD_LABELS + "." + resource.SEARCH_FIELD_LEGACY_ID,
@@ -173,7 +177,6 @@ func TestUserSearchFieldsAcceptedByIndex(t *testing.T) {
 		ResultFormat: resourcepb.ResourceSearchRequest_FIELD_VALUES,
 	}, nil, nil)
 	require.NoError(t, err)
-	require.Nil(t, response.GetError())
 	require.Equal(t, resourcepb.ResourceSearchRequest_FIELD_VALUES, response.GetResultFormat())
 
 	parsed, err := parseResults(response)
@@ -187,6 +190,7 @@ func TestUserSearchFieldsAcceptedByIndex(t *testing.T) {
 	require.Equal(t, lastSeenAt, hit.LastSeenAt)
 	require.Equal(t, "Admin", hit.Role)
 	require.True(t, hit.Disabled)
+	require.True(t, hit.Provisioned)
 	require.Equal(t, []string{"oauth", "saml"}, hit.ExternalAuthModules)
 	require.Equal(t, createdAt, hit.Created)
 	require.Equal(t, int64(42), hit.InternalId)
@@ -227,12 +231,6 @@ func (m *MockClient) Search(ctx context.Context, in *resourcepb.ResourceSearchRe
 	return response, nil
 }
 func (m *MockClient) GetStats(ctx context.Context, in *resourcepb.ResourceStatsRequest, opts ...grpc.CallOption) (*resourcepb.ResourceStatsResponse, error) {
-	return nil, nil
-}
-func (m *MockClient) RecordEvent(ctx context.Context, in *resourcepb.RecordEventRequest, opts ...grpc.CallOption) (*resourcepb.RecordEventResponse, error) {
-	return nil, nil
-}
-func (m *MockClient) GetResourceDailyStats(ctx context.Context, in *resourcepb.GetResourceDailyStatsRequest, opts ...grpc.CallOption) (resourcepb.ResourceStats_GetResourceDailyStatsClient, error) {
 	return nil, nil
 }
 func (m *MockClient) CountManagedObjects(ctx context.Context, in *resourcepb.CountManagedObjectsRequest, opts ...grpc.CallOption) (*resourcepb.CountManagedObjectsResponse, error) {
@@ -330,8 +328,9 @@ func TestSearchSort(t *testing.T) {
 			mockClient := mockClientWithHits()
 			searchHandler := NewSearchHandler(
 				tracing.NewNoopTracerService(),
-				selectorForBackend(NewUnifiedSearchClient(mockClient, &setting.Cfg{})),
+				selectorForBackend(NewUnifiedSearchClient(mockClient, &setting.Cfg{}, nil)),
 				authlib.FixedAccessClient(true),
+				nil,
 			)
 
 			rr := httptest.NewRecorder()
@@ -348,25 +347,18 @@ func TestSearchSort(t *testing.T) {
 	}
 }
 
-// The authz model's "user" type defines only get/update/delete relations
-// (schema_core.fga). A check whose verb maps to any other relation fails the
-// whole batch check at the authz server, blanking out all metadata, so guard
-// against re-adding one for the "users" resource.
+// The Zanzana authz model's "user" type defines get, update, delete,
+// get_permissions and set_permissions relations (schema_core.fga). Guard
+// against checking a relation the type lacks for the "users" resource.
 func TestUserAccessControlChecksUseSupportedVerbs(t *testing.T) {
-	supportedUserVerbs := map[string]bool{
-		utils.VerbGet:    true,
-		utils.VerbList:   true,
-		utils.VerbWatch:  true,
-		utils.VerbUpdate: true,
-		utils.VerbPatch:  true,
-		utils.VerbDelete: true,
-	}
 	for _, c := range userAccessControlChecks {
 		if c.resource != "users" {
 			continue
 		}
-		assert.True(t, supportedUserVerbs[c.verb],
-			"check %q uses verb %q whose relation is not defined on the authz \"user\" type", c.action, c.verb)
+		relation, ok := zanzanacommon.VerbMapping[c.verb]
+		require.True(t, ok, "check %q uses verb %q with no Zanzana relation", c.action, c.verb)
+		assert.Contains(t, zanzanacommon.RelationsUser, relation,
+			"check %q uses verb %q whose relation %q is not defined on the authz \"user\" type", c.action, c.verb, relation)
 	}
 }
 
@@ -398,7 +390,7 @@ func TestAccessControl(t *testing.T) {
 				for _, c := range userAccessControlChecks {
 					if c.group == check.Group && c.resource == check.Resource && c.verb == check.Verb {
 						if check.Name == "user-1" {
-							allowed = c.action == "org.users:read" || c.action == "org.users:write"
+							allowed = c.action == "org.users:read" || c.action == "org.users:write" || c.action == "users.permissions:read"
 						}
 						break
 					}
@@ -478,6 +470,7 @@ func TestAccessControl(t *testing.T) {
 					require.NotNil(t, hit.AccessControl)
 					assert.True(t, hit.AccessControl["org.users:read"])
 					assert.True(t, hit.AccessControl["users.roles:read"])
+					assert.False(t, hit.AccessControl["users.permissions:read"])
 					assert.False(t, hit.AccessControl["org.users:remove"])
 					assert.False(t, hit.AccessControl["org.users:write"])
 				}
@@ -494,6 +487,7 @@ func TestAccessControl(t *testing.T) {
 						require.NotNil(t, hit.AccessControl)
 						assert.True(t, hit.AccessControl["org.users:read"])
 						assert.True(t, hit.AccessControl["org.users:write"])
+						assert.True(t, hit.AccessControl["users.permissions:read"])
 						assert.False(t, hit.AccessControl["org.users:add"])
 						assert.False(t, hit.AccessControl["org.users:remove"])
 					} else {
@@ -519,8 +513,9 @@ func TestAccessControl(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			searchHandler := NewSearchHandler(
 				tracing.NewNoopTracerService(),
-				selectorForBackend(NewUnifiedSearchClient(mockClientWithHits(), &setting.Cfg{})),
+				selectorForBackend(NewUnifiedSearchClient(mockClientWithHits(), &setting.Cfg{}, nil)),
 				tc.client,
+				nil,
 			)
 
 			rr := httptest.NewRecorder()
@@ -594,13 +589,6 @@ func TestParseResults(t *testing.T) {
 		assert.Zero(t, sr.TotalHits)
 	})
 
-	t.Run("error in response is propagated", func(t *testing.T) {
-		_, err := parseResults(&resourcepb.ResourceSearchResponse{
-			Error: &resourcepb.ErrorResult{Code: 500, Message: "boom"},
-		})
-		require.Error(t, err)
-	})
-
 	t.Run("missing rows preserve totals and scores", func(t *testing.T) {
 		sr, err := parseResults(&resourcepb.ResourceSearchResponse{
 			ResultFormat: resourcepb.ResourceSearchRequest_FIELD_VALUES, TotalHits: 5, QueryCost: 1.5, MaxScore: 2.5,
@@ -642,6 +630,7 @@ func TestParseResults(t *testing.T) {
 				{Name: builders.USER_EXTERNAL_AUTH_MODULES, Type: resourcepb.ResourceSearchField_STRING, IsArray: true},
 				{Name: resource.SEARCH_FIELD_CREATED, Type: resourcepb.ResourceSearchField_INT64},
 				{Name: legacyIDField, Type: resourcepb.ResourceSearchField_STRING},
+				{Name: builders.USER_PROVISIONED, Type: resourcepb.ResourceSearchField_BOOLEAN},
 			},
 			Rows: []*resourcepb.ResourceSearchRow{{
 				Key: &resourcepb.ResourceKey{Name: "uid-1"},
@@ -655,6 +644,7 @@ func TestParseResults(t *testing.T) {
 					{FieldIndex: 6, StringValues: []string{"authproxy", "ldap"}},
 					{FieldIndex: 7, Int64Values: []int64{created}},
 					{FieldIndex: 8, StringValues: []string{"42"}},
+					{FieldIndex: 9, BooleanValues: []bool{true}},
 				},
 			}},
 		}
@@ -675,6 +665,7 @@ func TestParseResults(t *testing.T) {
 		assert.Equal(t, lastSeen, hit.LastSeenAt)
 		assert.NotEmpty(t, hit.LastSeenAtAge)
 		assert.True(t, hit.Disabled)
+		assert.True(t, hit.Provisioned)
 		assert.Equal(t, []string{"authproxy", "ldap"}, hit.ExternalAuthModules)
 		assert.Equal(t, created, hit.Created)
 		assert.Equal(t, int64(42), hit.InternalId)
@@ -699,6 +690,7 @@ func TestParseResults(t *testing.T) {
 		assert.Zero(t, sr.Hits[0].LastSeenAt)
 		assert.Empty(t, sr.Hits[0].LastSeenAtAge)
 		assert.False(t, sr.Hits[0].Disabled)
+		assert.False(t, sr.Hits[0].Provisioned)
 		assert.Empty(t, sr.Hits[0].ExternalAuthModules)
 		assert.Zero(t, sr.Hits[0].Created)
 		assert.Zero(t, sr.Hits[0].InternalId)
@@ -713,4 +705,42 @@ func TestParseResults(t *testing.T) {
 		})
 		require.ErrorContains(t, err, "field index 0 is out of range")
 	})
+}
+
+func TestRequestNamespace(t *testing.T) {
+	requester := &legacyuser.SignedInUser{Namespace: "requester-ns"}
+
+	t.Run("uses the request namespace when set", func(t *testing.T) {
+		ctx := genericapirequest.WithNamespace(t.Context(), "org-1")
+		require.Equal(t, "org-1", requestNamespace(ctx, requester))
+	})
+
+	t.Run("falls back to the requester namespace", func(t *testing.T) {
+		require.Equal(t, "requester-ns", requestNamespace(t.Context(), requester))
+	})
+}
+
+func TestSearchUsesRequestNamespace(t *testing.T) {
+	var got string
+	backend := searchBackendFunc(func(_ context.Context, q SearchQuery) (*iamv0.GetSearchUsersResponse, error) {
+		got = q.Namespace
+		return iamv0.NewGetSearchUsersResponse(), nil
+	})
+	handler := NewSearchHandler(tracing.NewNoopTracerService(), selectorForBackend(backend), nil, nil)
+
+	ctx := genericapirequest.WithNamespace(t.Context(), "org-1")
+	ctx = identity.WithRequester(ctx, &legacyuser.SignedInUser{})
+	req := httptest.NewRequest("GET", "/searchUsers", nil).WithContext(ctx)
+	rr := httptest.NewRecorder()
+
+	handler.DoSearch(rr, req)
+
+	require.Equal(t, 200, rr.Code)
+	require.Equal(t, "org-1", got)
+}
+
+type searchBackendFunc func(context.Context, SearchQuery) (*iamv0.GetSearchUsersResponse, error)
+
+func (f searchBackendFunc) Search(ctx context.Context, q SearchQuery) (*iamv0.GetSearchUsersResponse, error) {
+	return f(ctx, q)
 }

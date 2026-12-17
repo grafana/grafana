@@ -50,7 +50,7 @@ If you're using Grafana Enterprise v12.4.0 and want to set up Git Sync with pure
 
 ## Enable OAuth connection types
 
-If you're using self-managed Grafana and the OAuth App connection type for your provider isn't available, add it to `connection_types` in your configuration file:
+Grafana enables the OAuth App connection types by default. If you set `connection_types` in your configuration file, add the OAuth App connection type for your provider to the list:
 
 1. Open your Grafana configuration file, either `grafana.ini` or `custom.ini`.
 1. Add the connection types:
@@ -121,13 +121,9 @@ Each entry can be a hostname, `host:port`, a full URL (only the host is used), a
 
 ## Resource and role permissions
 
-By default, folders provisioned with Git Sync have these roles:
+Folders provisioned with Git Sync get default permissions based on Grafana roles. Refer to [Default folder permissions](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/git-sync/access-control/folder-permissions/#default-folder-permissions) for the defaults and how to modify them.
 
-- Admin = Admin
-- Editor = Editor
-- Viewer = Viewer.
-
-Refer to [Git Sync permissions](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/git-sync/permissions-grafana) for details on how to set up permissions in Git Sync. To modify them, refer to [Manage folder permissions](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/git-sync/use-git-sync#manage-folder-permissions).
+Refer to [Git Sync access control and security](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/git-sync/access-control/) for details on how to set up permissions in Git Sync.
 
 Refer to [Roles and permissions](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/administration/roles-and-permissions) for more information about Grafana roles.
 
@@ -162,7 +158,7 @@ To create the GitHub App, follow these steps:
 On the app page:
 
 1. Copy the **AppID** from the **About** section
-1. Select the **Generate private key** from the banner or scroll down to to the **Private Keys** section to generate a key
+1. Select the **Generate private key** from the banner or scroll down to the **Private Keys** section to generate a key
 1. A PEM file containing your private key will be downloaded to your computer
 
 Finally, install the app:

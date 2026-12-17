@@ -19,7 +19,7 @@ const grafanaI18nPlugin = require('@grafana/i18n/eslint-plugin');
 
 const jsTsFiles = '*.{js,jsx,ts,tsx,mjs,cjs,mts,cts}';
 
-const pluginsToTranslate = ['public/app/plugins/panel', 'public/app/plugins/datasource/azuremonitor'];
+const pluginsToTranslate = ['public/app/plugins/panel'];
 
 const commonTestIgnores = [
   '**/*.{test,spec}.{ts,tsx}',
@@ -99,6 +99,13 @@ function withBaseRestrictedImportsConfig(config = {}) {
     paths: [...baseImportConfig.paths, ...(config?.paths ?? [])],
   };
   return finalConfig;
+}
+
+function selfImportRestriction(packageName) {
+  return {
+    group: [packageName],
+    message: `'${packageName}' should not be imported by its own bare specifier. Use a relative import instead.`,
+  };
 }
 
 const datavizDefaultImportsRestrictions = [
@@ -197,21 +204,6 @@ module.exports = [
       '@emotion/syntax-preference': [2, 'object'],
       'lodash/import-scope': [2, 'member'],
       'jest/no-focused-tests': 'error',
-      'import/order': [
-        'error',
-        {
-          pathGroups: [
-            {
-              pattern: 'img/**',
-              group: 'internal',
-            },
-          ],
-          groups: [['builtin', 'external'], 'internal', 'parent', 'sibling', 'index'],
-          'newlines-between': 'always',
-          alphabetize: { order: 'asc' },
-          pathGroupsExcludedImportTypes: ['builtin'],
-        },
-      ],
       'no-restricted-imports': ['error', baseImportConfig],
       'no-restricted-globals': ['error'].concat(restrictedGlobals),
       // React 19 related TransitionGroup rules to prevent usage of findDomNode. Remove once React 19 is the default
@@ -397,6 +389,75 @@ module.exports = [
   },
 
   {
+    // These blocks override the rules above, so the patterns they share are repeated here
+    name: 'grafana/packages-no-self-import-ui',
+    files: ['packages/grafana-ui/**/*.{ts,tsx}'],
+    ignores: ['**/*.{spec,test}.{ts,tsx}', '**/*.story.tsx'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        withBaseRestrictedImportsConfig({
+          patterns: [
+            {
+              group: ['@grafana/*/internal'],
+              message: "'internal' exports are not available in NPM packages because they are not published to NPM",
+            },
+            {
+              group: ['@grafana/runtime'],
+              message: "'@grafana/runtime' should not be imported from library packages",
+            },
+            selfImportRestriction('@grafana/ui'),
+          ],
+        }),
+      ],
+    },
+  },
+
+  {
+    name: 'grafana/packages-no-self-import-data',
+    files: ['packages/grafana-data/**/*.{ts,tsx}'],
+    ignores: ['**/*.{spec,test}.{ts,tsx}', '**/*.story.tsx'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        withBaseRestrictedImportsConfig({
+          patterns: [
+            {
+              group: ['@grafana/*/internal'],
+              message: "'internal' exports are not available in NPM packages because they are not published to NPM",
+            },
+            {
+              group: ['@grafana/runtime'],
+              message: "'@grafana/runtime' should not be imported from library packages",
+            },
+            selfImportRestriction('@grafana/data'),
+          ],
+        }),
+      ],
+    },
+  },
+
+  {
+    name: 'grafana/packages-no-self-import-runtime',
+    files: ['packages/grafana-runtime/**/*.{ts,tsx}'],
+    ignores: ['**/*.{spec,test}.{ts,tsx}', '**/*.story.tsx'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        withBaseRestrictedImportsConfig({
+          patterns: [
+            {
+              group: ['@grafana/*/internal'],
+              message: "'internal' exports are not available in NPM packages because they are not published to NPM",
+            },
+            selfImportRestriction('@grafana/runtime'),
+          ],
+        }),
+      ],
+    },
+  },
+
+  {
     name: 'grafana/e2e-selectors-serializable',
     files: ['packages/grafana-e2e-selectors/src/selectors/**/*.ts'],
     plugins: {
@@ -525,7 +586,6 @@ module.exports = [
   {
     name: 'grafana/decoupled-plugins-overrides',
     files: [
-      'public/app/plugins/datasource/azuremonitor/**/*.{ts,tsx}',
       'public/app/plugins/datasource/grafana-testdata-datasource/**/*.{ts,tsx}',
       'public/app/plugins/datasource/graphite/**/*.{ts,tsx}',
     ],
@@ -565,6 +625,7 @@ module.exports = [
         withBaseRestrictedImportsConfig({
           patterns: [
             ...datavizDefaultImportsRestrictions,
+            selfImportRestriction('@grafana/ui'),
             {
               group: ['@grafana/data'],
               importNames: ['getFieldDisplayName'],
@@ -586,6 +647,7 @@ module.exports = [
         withBaseRestrictedImportsConfig({
           patterns: [
             ...datavizDefaultImportsRestrictions,
+            selfImportRestriction('@grafana/ui'),
             {
               group: ['@grafana/data'],
               importNames: ['getFieldDisplayName'],
@@ -704,6 +766,30 @@ module.exports = [
             {
               group: ['@grafana/*'],
               message: "'@grafana/* packages' should not be imported in @grafana/i18n",
+            },
+          ],
+        }),
+      ],
+    },
+  },
+
+  {
+    name: 'grafana/plugin-compat-no-runtime-unstable',
+    files: ['packages/grafana-plugin-compat/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        withBaseRestrictedImportsConfig({
+          patterns: [
+            {
+              // Duplicated because these rules override grafana/packages
+              group: ['@grafana/*/internal'],
+              message: "'internal' exports are not available in NPM packages because they are not published to NPM",
+            },
+            {
+              group: ['@grafana/runtime/unstable'],
+              message:
+                "Plugins bundling '@grafana/plugin-compat' fail to load on hosts older than Grafana 11.6, which don't register '@grafana/runtime/unstable'. Use the stable '@grafana/runtime' exports with a legacy fallback instead.",
             },
           ],
         }),

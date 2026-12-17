@@ -348,6 +348,60 @@
             "subformOptions": null
           },
           {
+            "element": "input",
+            "inputType": "text",
+            "label": "Content",
+            "description": "Templated text outside the embed",
+            "placeholder": "",
+            "propertyName": "content",
+            "selectOptions": null,
+            "showWhen": {
+              "field": "",
+              "is": ""
+            },
+            "required": false,
+            "validationRule": "",
+            "secure": false,
+            "dependsOn": "",
+            "subformOptions": null
+          },
+          {
+            "element": "input",
+            "inputType": "text",
+            "label": "Username",
+            "description": "Overrides the webhook username",
+            "placeholder": "",
+            "propertyName": "username",
+            "selectOptions": null,
+            "showWhen": {
+              "field": "",
+              "is": ""
+            },
+            "required": false,
+            "validationRule": "",
+            "secure": false,
+            "dependsOn": "",
+            "subformOptions": null
+          },
+          {
+            "element": "input",
+            "inputType": "text",
+            "label": "Avatar URL",
+            "description": "Overrides the webhook avatar",
+            "placeholder": "",
+            "propertyName": "avatar_url",
+            "selectOptions": null,
+            "showWhen": {
+              "field": "",
+              "is": ""
+            },
+            "required": false,
+            "validationRule": "",
+            "secure": false,
+            "dependsOn": "",
+            "subformOptions": null
+          },
+          {
             "element": "subform",
             "inputType": "",
             "label": "HTTP Config",
@@ -1800,6 +1854,37 @@
             "subformOptions": null
           },
           {
+            "element": "select",
+            "inputType": "",
+            "label": "API type",
+            "description": "The Jira API type",
+            "placeholder": "",
+            "propertyName": "api_type",
+            "selectOptions": [
+              {
+                "value": "auto",
+                "label": "Auto"
+              },
+              {
+                "value": "cloud",
+                "label": "Cloud"
+              },
+              {
+                "value": "datacenter",
+                "label": "Data Center"
+              }
+            ],
+            "showWhen": {
+              "field": "",
+              "is": ""
+            },
+            "required": false,
+            "validationRule": "",
+            "secure": false,
+            "dependsOn": "",
+            "subformOptions": null
+          },
+          {
             "element": "input",
             "inputType": "text",
             "label": "Project Key",
@@ -1836,11 +1921,11 @@
             "subformOptions": null
           },
           {
-            "element": "input",
-            "inputType": "text",
+            "element": "subform",
+            "inputType": "",
             "label": "Summary",
             "description": "Issue summary template",
-            "placeholder": "{{ template \"jira.default.summary\" . }}",
+            "placeholder": "",
             "propertyName": "summary",
             "selectOptions": null,
             "showWhen": {
@@ -1851,14 +1936,51 @@
             "validationRule": "",
             "secure": false,
             "dependsOn": "",
-            "subformOptions": null
+            "subformOptions": [
+              {
+                "element": "input",
+                "inputType": "text",
+                "label": "Template",
+                "description": "Issue summary template",
+                "placeholder": "{{ template \"jira.default.summary\" . }}",
+                "propertyName": "template",
+                "selectOptions": null,
+                "showWhen": {
+                  "field": "",
+                  "is": ""
+                },
+                "required": false,
+                "validationRule": "",
+                "secure": false,
+                "dependsOn": "",
+                "subformOptions": null
+              },
+              {
+                "element": "checkbox",
+                "inputType": "",
+                "label": "Enable update",
+                "description": "Update this field when an existing issue is found",
+                "placeholder": "",
+                "propertyName": "enable_update",
+                "selectOptions": null,
+                "showWhen": {
+                  "field": "",
+                  "is": ""
+                },
+                "required": false,
+                "validationRule": "",
+                "secure": false,
+                "dependsOn": "",
+                "subformOptions": null
+              }
+            ]
           },
           {
-            "element": "textarea",
+            "element": "subform",
             "inputType": "",
             "label": "Description",
             "description": "Issue description template",
-            "placeholder": "{{ template \"jira.default.description\" . }}",
+            "placeholder": "",
             "propertyName": "description",
             "selectOptions": null,
             "showWhen": {
@@ -1869,7 +1991,44 @@
             "validationRule": "",
             "secure": false,
             "dependsOn": "",
-            "subformOptions": null
+            "subformOptions": [
+              {
+                "element": "textarea",
+                "inputType": "",
+                "label": "Template",
+                "description": "Issue description template",
+                "placeholder": "{{ template \"jira.default.description\" . }}",
+                "propertyName": "template",
+                "selectOptions": null,
+                "showWhen": {
+                  "field": "",
+                  "is": ""
+                },
+                "required": false,
+                "validationRule": "",
+                "secure": false,
+                "dependsOn": "",
+                "subformOptions": null
+              },
+              {
+                "element": "checkbox",
+                "inputType": "",
+                "label": "Enable update",
+                "description": "Update this field when an existing issue is found",
+                "placeholder": "",
+                "propertyName": "enable_update",
+                "selectOptions": null,
+                "showWhen": {
+                  "field": "",
+                  "is": ""
+                },
+                "required": false,
+                "validationRule": "",
+                "secure": false,
+                "dependsOn": "",
+                "subformOptions": null
+              }
+            ]
           },
           {
             "element": "string_array",
@@ -4773,7 +4932,7 @@
             "element": "key_value_map",
             "inputType": "",
             "label": "Details",
-            "description": "A set of arbitrary key/value pairs that provide further detail about the incident.",
+            "description": "Additional incident details. Use the API or import to set nested values. The editor does not support editing nested values.",
             "placeholder": "",
             "propertyName": "details",
             "selectOptions": null,
@@ -4994,6 +5153,24 @@
             "description": "A cluster or grouping of sources.",
             "placeholder": "",
             "propertyName": "group",
+            "selectOptions": null,
+            "showWhen": {
+              "field": "",
+              "is": ""
+            },
+            "required": false,
+            "validationRule": "",
+            "secure": false,
+            "dependsOn": "",
+            "subformOptions": null
+          },
+          {
+            "element": "input",
+            "inputType": "text",
+            "label": "Timeout",
+            "description": "The maximum time to wait for a PagerDuty request. Use 0s for no additional timeout.",
+            "placeholder": "Use duration format, for example: 1s200ms, 100ms",
+            "propertyName": "timeout",
             "selectOptions": null,
             "showWhen": {
               "field": "",
@@ -6381,6 +6558,24 @@
             "description": "Enables HTML formatting of the message.",
             "placeholder": "",
             "propertyName": "html",
+            "selectOptions": null,
+            "showWhen": {
+              "field": "",
+              "is": ""
+            },
+            "required": false,
+            "validationRule": "",
+            "secure": false,
+            "dependsOn": "",
+            "subformOptions": null
+          },
+          {
+            "element": "checkbox",
+            "inputType": "",
+            "label": "Monospace",
+            "description": "Displays the message in a monospace font. Cannot be used with HTML formatting.",
+            "placeholder": "",
+            "propertyName": "monospace",
             "selectOptions": null,
             "showWhen": {
               "field": "",
@@ -11264,6 +11459,25 @@
           {
             "element": "input",
             "inputType": "text",
+            "label": "API URL",
+            "description": "Telegram Bot API base URL. Leave empty to use the default Telegram API.",
+            "placeholder": "https://api.telegram.org",
+            "propertyName": "api_url",
+            "selectOptions": null,
+            "showWhen": {
+              "field": "",
+              "is": ""
+            },
+            "required": false,
+            "protected": true,
+            "validationRule": "",
+            "secure": false,
+            "dependsOn": "",
+            "subformOptions": null
+          },
+          {
+            "element": "input",
+            "inputType": "text",
             "label": "BOT API Token",
             "description": "",
             "placeholder": "Telegram BOT API Token",
@@ -11421,6 +11635,24 @@
             "secure": false,
             "dependsOn": "",
             "subformOptions": null
+          },
+          {
+            "element": "checkbox",
+            "inputType": "",
+            "label": "Send Message as Image Caption",
+            "description": "Sends a notification with one screenshot and a short message as a single Telegram photo with caption. Longer messages and notifications with multiple screenshots are sent separately.",
+            "placeholder": "",
+            "propertyName": "send_message_as_caption",
+            "selectOptions": null,
+            "showWhen": {
+              "field": "",
+              "is": ""
+            },
+            "required": false,
+            "validationRule": "",
+            "secure": false,
+            "dependsOn": "",
+            "subformOptions": null
           }
         ]
       },
@@ -11477,6 +11709,24 @@
               "is": ""
             },
             "required": true,
+            "validationRule": "",
+            "secure": false,
+            "dependsOn": "",
+            "subformOptions": null
+          },
+          {
+            "element": "input",
+            "inputType": "number",
+            "label": "Message Thread ID",
+            "description": "ID of the message thread where to send notifications",
+            "placeholder": "",
+            "propertyName": "message_thread_id",
+            "selectOptions": null,
+            "showWhen": {
+              "field": "",
+              "is": ""
+            },
+            "required": false,
             "validationRule": "",
             "secure": false,
             "dependsOn": "",

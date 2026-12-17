@@ -1,6 +1,10 @@
 import { test, expect } from '@grafana/plugin-e2e';
 
+import { PINNED_FLAGS } from '../dashboard-new-layouts/pinnedFlags';
+
 import { drawnLegend, type EmptyResponseShape, mockQueryApi, observeQueryApi } from './time-compare-utils';
+
+test.use({ openFeature: { flags: PINNED_FLAGS } });
 
 const DASHBOARD_UID = 'time-compare-example';
 
@@ -24,14 +28,6 @@ const pinnedRange = (from: number, to: number) =>
  * 5s is the shortest interval the default `min_refresh_interval` permits.
  */
 const rollingRange = () => new URLSearchParams({ from: 'now-6h', to: 'now', timezone: 'utc', refresh: '5s' });
-
-// Both flags are LegacyFrontend in the feature registry
-test.use({
-  featureToggles: {
-    panelTimeSettings: true,
-    timeComparison: true,
-  },
-});
 
 test.describe('Panels test: Time Comparison', { tag: ['@panels', '@timeseries'] }, () => {
   /**

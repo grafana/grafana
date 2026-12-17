@@ -20,7 +20,7 @@ func TestUpgradeCommand(t *testing.T) {
 		pluginID := "test-upgrade-plugin"
 		pluginDir := filepath.Join(tmpDir, pluginID)
 
-		err := os.MkdirAll(pluginDir, 0750)
+		err := os.MkdirAll(pluginDir, 0o750)
 		require.NoError(t, err)
 
 		pluginJSON := `{
@@ -31,7 +31,7 @@ func TestUpgradeCommand(t *testing.T) {
 				"version": "1.0.0"
 			}
 		}`
-		err = os.WriteFile(filepath.Join(pluginDir, "plugin.json"), []byte(pluginJSON), 0644)
+		err = os.WriteFile(filepath.Join(pluginDir, "plugin.json"), []byte(pluginJSON), 0o644)
 		require.NoError(t, err)
 
 		// Create a mock HTTP server that returns plugin info with a newer version

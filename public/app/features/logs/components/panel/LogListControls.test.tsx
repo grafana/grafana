@@ -64,6 +64,7 @@ jest.mock('@grafana/assistant', () => {
 jest.mock('@openfeature/react-sdk', () => ({
   ...jest.requireActual('@openfeature/react-sdk'),
   useBooleanFlagValue: (_flag: string, defaultValue: boolean) => defaultValue,
+  useFlag: (_flag: string, defaultValue: boolean) => ({ value: defaultValue }),
 }));
 
 const fontSize: LogListFontSize = 'default';
@@ -94,27 +95,6 @@ const assertExpandedOptionsCopyVisible = () => {
   expect(screen.getByText(SCROLL_TOP_LABEL_COPY)).toBeVisible();
 };
 describe('LogListControls', () => {
-  test('Renders without errors', () => {
-    render(
-      <LogListContextProvider {...contextProps}>
-        <LogListControls eventBus={new EventBusSrv()} />
-      </LogListContextProvider>
-    );
-    expect(screen.getByLabelText(SCROLL_BOTTOM_LABEL_COPY)).toBeInTheDocument();
-    expect(screen.getByLabelText(OLDEST_LOGS_LABEL_REGEX)).toBeInTheDocument();
-    expect(screen.getByLabelText(DEDUPE_LABEL_COPY)).toBeInTheDocument();
-    expect(screen.getByLabelText(FILTER_LEVELS_LABEL_COPY)).toBeInTheDocument();
-    expect(screen.getByLabelText(TIMESTAMP_LABEL_COPY)).toBeInTheDocument();
-    expect(screen.getByLabelText('Wrap disabled')).toBeInTheDocument();
-    expect(screen.getByLabelText(ENABLE_HIGHLIGHTING_LABEL_COPY)).toBeInTheDocument();
-    expect(screen.getByLabelText(SCROLL_TOP_LABEL_COPY)).toBeInTheDocument();
-    expect(screen.queryByLabelText(SHOW_UNIQUE_LABELS_LABEL_COPY)).not.toBeInTheDocument();
-    expect(screen.queryByLabelText(EXPAND_JSON_LOGS_LABEL_COPY)).not.toBeInTheDocument();
-    expect(screen.queryByLabelText(ESCAPE_NEWLINES_TOOLTIP_COPY)).not.toBeInTheDocument();
-    expect(screen.queryByLabelText(REMOVE_ESCAPE_NEWLINES_LABEL_COPY)).not.toBeInTheDocument();
-    expect(screen.getByLabelText(ENABLE_UNWRAPPED_COLUMNS_COPY)).toBeInTheDocument();
-  });
-
   test('Renders unique labels control in Explore', () => {
     render(
       <LogListContextProvider {...contextProps} app={CoreApp.Explore} showUniqueLabels={false}>
@@ -137,10 +117,27 @@ describe('LogListControls', () => {
       expect(screen.getByLabelText(FILTER_LEVELS_LABEL_COPY)).toBeInTheDocument();
       expect(screen.queryByLabelText(OLDEST_LOGS_LABEL_REGEX)).not.toBeInTheDocument();
       expect(screen.queryByLabelText(DEDUPE_LABEL_COPY)).not.toBeInTheDocument();
-      expect(screen.queryByLabelText(TIMESTAMP_LABEL_COPY)).not.toBeInTheDocument();
+      expect(screen.getByLabelText(TIMESTAMP_LABEL_COPY)).toBeInTheDocument();
       expect(screen.queryByLabelText(WRAP_LINES_LABEL_COPY)).not.toBeInTheDocument();
       expect(screen.queryByLabelText(ENABLE_HIGHLIGHTING_LABEL_COPY)).not.toBeInTheDocument();
       expect(screen.queryByLabelText(DOWNLOAD_LOGS_LABEL_COPY)).not.toBeInTheDocument();
+    }
+  );
+
+  test.each([CoreApp.Dashboard, CoreApp.PanelEditor, CoreApp.PanelViewer])(
+    'Allows to toggle timestamps in Dashboards',
+    async (app: CoreApp) => {
+      const onLogOptionsChange = jest.fn();
+      render(
+        <LogListContextProvider {...contextProps} app={app} showTime={true} onLogOptionsChange={onLogOptionsChange}>
+          <LogListControls eventBus={new EventBusSrv()} />
+        </LogListContextProvider>
+      );
+
+      await userEvent.click(screen.getByLabelText(TIMESTAMP_LABEL_COPY));
+      await userEvent.click(screen.getByText(TIMESTAMP_HIDE_LABEL_COPY));
+
+      expect(onLogOptionsChange).toHaveBeenCalledWith('showTime', false);
     }
   );
 
@@ -174,6 +171,7 @@ describe('LogListControls', () => {
     expect(screen.queryByLabelText(EXPAND_JSON_LOGS_LABEL_COPY)).not.toBeInTheDocument();
     expect(screen.queryByLabelText(ESCAPE_NEWLINES_TOOLTIP_COPY)).not.toBeInTheDocument();
     expect(screen.queryByLabelText(REMOVE_ESCAPE_NEWLINES_LABEL_COPY)).not.toBeInTheDocument();
+    expect(screen.getByLabelText(ENABLE_UNWRAPPED_COLUMNS_COPY)).toBeInTheDocument();
   });
 
   test('Allows to scroll', async () => {
@@ -305,19 +303,6 @@ describe('LogListControls', () => {
     expect(onLogOptionsChange).toHaveBeenCalledWith('filterLevels', ['critical']);
   });
 
-  test('Controls timestamp visibility', async () => {
-    const onLogOptionsChange = jest.fn();
-    render(
-      <LogListContextProvider {...contextProps} showTime={false} onLogOptionsChange={onLogOptionsChange}>
-        <LogListControls eventBus={new EventBusSrv()} />
-      </LogListContextProvider>
-    );
-    await userEvent.click(screen.getByLabelText(TIMESTAMP_LABEL_COPY));
-    await userEvent.click(screen.getByText('Show millisecond timestamps'));
-    expect(onLogOptionsChange).toHaveBeenCalledTimes(1);
-    expect(onLogOptionsChange).toHaveBeenCalledWith('showTime', true);
-  });
-
   test('Controls line wrapping', async () => {
     const onLogOptionsChange = jest.fn();
     render(
@@ -401,7 +386,7 @@ describe('LogListControls', () => {
     expect(screen.getByText(COLUMNS_NOT_SUPPORTED_COPY)).toBeInTheDocument();
   });
 
-  test('Controls timestamp resolution', async () => {
+  test('Controls timestamp visibility and resolution', async () => {
     const onLogOptionsChange = jest.fn();
     render(
       <LogListContextProvider {...contextProps} showTime={false} onLogOptionsChange={onLogOptionsChange}>
@@ -412,19 +397,21 @@ describe('LogListControls', () => {
     await userEvent.click(screen.getByLabelText(TIMESTAMP_LABEL_COPY));
     await userEvent.click(screen.getByText('Show millisecond timestamps'));
 
-    expect(onLogOptionsChange).toHaveBeenCalledTimes(1);
-    expect(onLogOptionsChange).toHaveBeenCalledWith('showTime', true);
+    expect(onLogOptionsChange).toHaveBeenCalledTimes(2);
+    expect(onLogOptionsChange).toHaveBeenNthCalledWith(1, 'showTime', true);
+    expect(onLogOptionsChange).toHaveBeenNthCalledWith(2, 'timestampResolution', 'ms');
 
     await userEvent.click(screen.getByLabelText(TIMESTAMP_LABEL_COPY));
     await userEvent.click(screen.getByText('Show nanosecond timestamps'));
 
-    expect(onLogOptionsChange).toHaveBeenCalledTimes(2);
+    expect(onLogOptionsChange).toHaveBeenCalledTimes(4);
+    expect(onLogOptionsChange).toHaveBeenNthCalledWith(4, 'timestampResolution', 'ns');
 
     await userEvent.click(screen.getByLabelText(TIMESTAMP_LABEL_COPY));
     await userEvent.click(screen.getByText(TIMESTAMP_HIDE_LABEL_COPY));
 
-    expect(onLogOptionsChange).toHaveBeenCalledTimes(3);
-    expect(onLogOptionsChange).toHaveBeenCalledWith('showTime', false);
+    expect(onLogOptionsChange).toHaveBeenCalledTimes(5);
+    expect(onLogOptionsChange).toHaveBeenLastCalledWith('showTime', false);
   });
 
   test('Controls syntax highlighting', async () => {

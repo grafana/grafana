@@ -153,7 +153,7 @@ func (h *AnnotationBackend) Query(ctx context.Context, query ngmodels.HistoryQue
 	}
 
 	q := annotations.ItemQuery{
-		AlertID:      rule.ID,
+		AlertUID:     rule.UID,
 		OrgID:        query.OrgID,
 		From:         query.From.UnixMilli(),
 		To:           query.To.UnixMilli(),
@@ -198,7 +198,7 @@ func (h *AnnotationBackend) Query(ctx context.Context, query ngmodels.HistoryQue
 			logger.Error("Annotation service gave an annotation with unparseable data, skipping", "id", item.ID, "err", err)
 			continue
 		}
-		times = append(times, time.Unix(item.Time, 0))
+		times = append(times, time.UnixMilli(item.Time))
 		texts = append(texts, item.Text)
 		prevStates = append(prevStates, item.PrevState)
 		nextStates = append(nextStates, item.NewState)
@@ -226,6 +226,7 @@ func (h *AnnotationBackend) buildAnnotations(rule history_model.RuleMeta, states
 
 		item := annotations.Item{
 			AlertID:   rule.ID,
+			AlertUID:  rule.UID,
 			OrgID:     state.OrgID,
 			PrevState: state.PreviousFormatted(),
 			NewState:  state.Formatted(),

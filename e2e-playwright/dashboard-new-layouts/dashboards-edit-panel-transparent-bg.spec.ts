@@ -1,11 +1,7 @@
-import { test, expect } from './fixtures';
+import { expect, test } from './fixtures';
+import { PINNED_FLAGS } from './pinnedFlags';
 
-test.use({
-  featureToggles: {
-    dashboardNewLayouts: true,
-    dashboardUndoRedo: true,
-  },
-});
+test.use({ openFeature: { flags: PINNED_FLAGS } });
 
 test.describe(
   'Dashboard',
