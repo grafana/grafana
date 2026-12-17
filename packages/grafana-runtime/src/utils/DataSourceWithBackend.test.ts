@@ -26,6 +26,7 @@ import {
   getDataSourceEndpoint,
   type HealthCheckResult,
   HealthStatus,
+  resetDataSourceEndpointVersionsForTesting,
   standardStreamOptionsProvider,
   toStreamingDataResponse,
 } from './DataSourceWithBackend';
@@ -147,6 +148,7 @@ describe('DataSourceWithBackend', () => {
 
   afterEach(() => {
     jest.useRealTimers();
+    resetDataSourceEndpointVersionsForTesting();
   });
 
   test('check the executed queries', async () => {
@@ -905,6 +907,41 @@ describe('DataSourceWithBackend', () => {
         expect(mock.calls[0][0].url).toBe(legacyURL);
       }
     );
+
+    test('reuses the version a group resolved instead of asking discovery again', async () => {
+      setAPIDiscoveryForTesting([served(['v0alpha2', 'v0alpha1'])]);
+      const { mock, ds } = createMockDatasource();
+      await ds.callHealthCheck();
+
+      setAPIDiscoveryForTesting([served(['v0alpha1'])]);
+      await ds.getResource('foo');
+
+      expect(mock.calls[1][0].url).toBe(`/apis/${group}/v0alpha2/namespaces/default/datasources/abc/resources/foo`);
+    });
+
+    test('buildResourcesDatasourceUrl uses the version a request resolved', async () => {
+      setAPIDiscoveryForTesting([served(['v0alpha2', 'v0alpha1'])]);
+      const { ds } = createMockDatasource();
+      await ds.callHealthCheck();
+
+      expect(ds.buildResourcesDatasourceUrl('/bar')).toBe(
+        `/apis/${group}/v0alpha2/namespaces/default/datasources/abc/resources/bar`
+      );
+    });
+
+    test('buildResourcesDatasourceUrl starts resolving the version, so later calls use it', async () => {
+      setAPIDiscoveryForTesting([served(['v0alpha2', 'v0alpha1'])]);
+      const { ds } = createMockDatasource();
+
+      expect(ds.buildResourcesDatasourceUrl('bar')).toBe(
+        `/apis/${group}/v0alpha1/namespaces/default/datasources/abc/resources/bar`
+      );
+      await jest.advanceTimersByTimeAsync(0);
+
+      expect(ds.buildResourcesDatasourceUrl('bar')).toBe(
+        `/apis/${group}/v0alpha2/namespaces/default/datasources/abc/resources/bar`
+      );
+    });
   });
 
   test('check that queries can skip the query cache', async () => {

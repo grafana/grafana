@@ -32,8 +32,8 @@ import {
   StreamingFrameAction,
   type StreamingFrameOptions,
 } from '../services';
-import { getDataSourceInstanceSettings } from '../services/dataSource/settings';
 import { resolveDataSourceApiVersion } from '../services/dataSource/apiVersion';
+import { getDataSourceInstanceSettings } from '../services/dataSource/settings';
 
 import { toChunkedDataQueryResponse } from './chunkedQueryResponse';
 import { ExpressionDatasourceRef, isExpressionReference } from './expressionRef';
@@ -167,14 +167,46 @@ function getPluginId(settings: DataSourceInstanceSettings): string {
   return settings.meta?.id ?? settings.type;
 }
 
+function getDataSourceGroup(settings: DataSourceInstanceSettings): string {
+  return `${getPluginId(settings)}.datasource.grafana.app`;
+}
+
+// Discovery asks again after an answer it couldn't give, so each group keeps its first answer for the page
+// load: an outage then delays one call, not every call. The synchronous buildResourcesDatasourceUrl reads it too.
+const endpointVersionRequests = new Map<string, Promise<string | undefined>>();
+const endpointVersions = new Map<string, string | undefined>();
+
+function resolveEndpointVersion(settings: DataSourceInstanceSettings): Promise<string | undefined> {
+  const group = getDataSourceGroup(settings);
+  let request = endpointVersionRequests.get(group);
+  if (!request) {
+    request = resolveDataSourceApiVersion(group).then((version) => {
+      endpointVersions.set(group, version);
+      return version;
+    });
+    endpointVersionRequests.set(group, request);
+  }
+  return request;
+}
+
+/**
+ * @internal
+ */
+export function resetDataSourceEndpointVersionsForTesting(): void {
+  if (process.env.NODE_ENV !== 'test') {
+    throw new Error('resetDataSourceEndpointVersionsForTesting function can only be called from tests.');
+  }
+  endpointVersionRequests.clear();
+  endpointVersions.clear();
+}
+
 // Like getDataSourceEndpoint, with the version of the data source API route taken from API discovery.
 // When the group is not served or discovery cannot answer, getDataSourceEndpoint falls back to its default version.
 async function resolveDataSourceEndpoint(
   endpoint: 'resources' | 'health' | 'proxy',
   settings: DataSourceInstanceSettings
 ) {
-  const version = await resolveDataSourceApiVersion(`${getPluginId(settings)}.datasource.grafana.app`);
-  return getDataSourceEndpoint(endpoint, settings, version);
+  return getDataSourceEndpoint(endpoint, settings, await resolveEndpointVersion(settings));
 }
 
 function toResourcesURL(endpointURL: string, rawPath: string): string {
@@ -530,7 +562,16 @@ class DataSourceWithBackend<
    * Internal function to build the datasource URL based on the feature toggle
    */
   buildResourcesDatasourceUrl(rawPath: string): string {
-    const { url } = getDataSourceEndpoint('resources', this.datasourceInstanceSettings);
+    const settings = this.datasourceInstanceSettings;
+    const { url, useNewApi } = getDataSourceEndpoint(
+      'resources',
+      settings,
+      endpointVersions.get(getDataSourceGroup(settings))
+    );
+    if (useNewApi) {
+      // Plugins call this directly, so start resolving the version: later calls then match getResource.
+      void resolveEndpointVersion(settings);
+    }
     return toResourcesURL(url, rawPath);
   }
 
