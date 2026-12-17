@@ -1,6 +1,17 @@
+import { locationSearchToObject } from '@grafana/runtime';
+import { KioskMode } from 'app/types/dashboard';
+
 import { AppChromeService } from './AppChromeService';
 
 describe('AppChromeService', () => {
+  it('enables full kiosk mode when the renderer serializes ?kiosk as ?kiosk=', () => {
+    const chrome = new AppChromeService();
+
+    chrome.setKioskModeFromUrl(locationSearchToObject('?kiosk=&orgId=1&render=1').kiosk);
+
+    expect(chrome.state.getValue().kioskMode).toBe(KioskMode.Full);
+  });
+
   it('Ignore state updates when sectionNav and pageNav have new instance but same text, url or active child', () => {
     const chromeService = new AppChromeService();
     let stateChanges = 0;
