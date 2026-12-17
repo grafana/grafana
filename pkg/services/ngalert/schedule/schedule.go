@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/url"
+	"slices"
 	"time"
 
 	"github.com/benbjohnson/clock"
@@ -108,6 +109,8 @@ type schedule struct {
 	tracer          tracing.Tracer
 	featureToggles  featuremgmt.FeatureToggles
 	recordingWriter RecordingWriter
+
+	recordingRulePluginOriginFilter *RecordingRulePluginOriginFilter
 }
 
 // RetryConfig configures the exponential backoff for alert rule and recording rule evaluations.
@@ -139,6 +142,10 @@ type SchedulerCfg struct {
 	RuleStopReasonProvider AlertRuleStopReasonProvider
 	FeatureToggles         featuremgmt.FeatureToggles
 
+	// RecordingRulePluginOriginFilter is an optional output policy for all recording rules
+	// in this scheduler. If unset, stored plugin origins continue to be copied into samples.
+	RecordingRulePluginOriginFilter *RecordingRulePluginOriginFilter
+
 	// SeriesBudget caps the series tracked for stale markers by all recording rules of this scheduler.
 	// nil counts them without a limit.
 	SeriesBudget SeriesBudget
@@ -153,6 +160,12 @@ func NewScheduler(cfg SchedulerCfg, stateManager *state.Manager) *schedule {
 	}
 	if cfg.RuleSequenceStore == nil {
 		cfg.RuleSequenceStore = &NoopRuleSequenceStore{}
+	}
+	var originFilter *RecordingRulePluginOriginFilter
+	if cfg.RecordingRulePluginOriginFilter != nil {
+		originFilter = &RecordingRulePluginOriginFilter{
+			KeepOrigins: slices.Clone(cfg.RecordingRulePluginOriginFilter.KeepOrigins),
+		}
 	}
 
 	sch := schedule{
@@ -180,6 +193,8 @@ func NewScheduler(cfg SchedulerCfg, stateManager *state.Manager) *schedule {
 		recordingWriter:        cfg.RecordingWriter,
 		ruleStopReasonProvider: cfg.RuleStopReasonProvider,
 		featureToggles:         cfg.FeatureToggles,
+
+		recordingRulePluginOriginFilter: originFilter,
 	}
 
 	return &sch
@@ -330,6 +345,7 @@ func (sch *schedule) processTick(ctx context.Context, dispatcherGroup *errgroup.
 		sch.tracer,
 		sch.featureToggles,
 		sch.recordingWriter,
+		sch.recordingRulePluginOriginFilter,
 		sch.seriesBudget,
 		sch.evalAppliedFunc,
 		sch.stopAppliedFunc,
