@@ -6,9 +6,9 @@ package resource
 //go:generate sh -c "cd ../../../.. && bash pkg/storage/unified/resource/generate_manifests.sh"
 
 import (
-	alerting_historian "github.com/grafana/alerting/apps/historian/pkg/apis"
-
 	"github.com/grafana/grafana-app-sdk/app"
+
+	alerting_historian "github.com/grafana/alerting/apps/historian/pkg/apis"
 	advisor "github.com/grafana/grafana/apps/advisor/pkg/apis"
 	alerting_notifications "github.com/grafana/grafana/apps/alerting/notifications/pkg/apis"
 	alerting_rules "github.com/grafana/grafana/apps/alerting/rules/pkg/apis/manifestdata"
