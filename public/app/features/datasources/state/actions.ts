@@ -105,6 +105,8 @@ const parseHealthCheckSuccess = (response: TestDataSourceResponse): parseDataSou
   return { status, message, details };
 };
 
+let latestDataSourceSettingsInit = 0;
+
 export const initDataSourceSettings = (
   uid: string,
   dependencies: InitDataSourceSettingDependencies = {
@@ -116,6 +118,8 @@ export const initDataSourceSettings = (
   }
 ): ThunkResult<void> => {
   return async (dispatch, getState) => {
+    // After navigating to another data source, the previous page's init must not overwrite the new page's outcome.
+    const init = ++latestDataSourceSettingsInit;
     if (!uid) {
       dispatch(initDataSourceSettingsFailed(new Error('Invalid UID')));
       return;
@@ -129,9 +133,13 @@ export const initDataSourceSettings = (
       const dataSourceMeta = dependencies.getDataSourceMeta(getState().dataSources, dataSource!.type);
       const importedPlugin = await dependencies.importDataSourcePlugin(dataSourceMeta);
 
-      dispatch(initDataSourceSettingsSucceeded(importedPlugin));
+      if (init === latestDataSourceSettingsInit) {
+        dispatch(initDataSourceSettingsSucceeded(importedPlugin));
+      }
     } catch (err) {
-      dispatch(initDataSourceSettingsFailed(err instanceof Error ? err : new Error(getMessageFromError(err))));
+      if (init === latestDataSourceSettingsInit) {
+        dispatch(initDataSourceSettingsFailed(err instanceof Error ? err : new Error(getMessageFromError(err))));
+      }
     }
   };
 };

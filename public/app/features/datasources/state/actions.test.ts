@@ -307,6 +307,38 @@ describe('initDataSourceSettings', () => {
     });
   });
 
+  describe('when an older init finishes after a newer one', () => {
+    it('then only the newer init reports its outcome', async () => {
+      const plugin = {} as GenericDataSourcePlugin;
+      let rejectOlder: (error: Error) => void = () => {};
+      const olderLoad = new Promise<DataSourceSettings>((_, reject) => (rejectOlder = reject));
+      const dependencies: InitDataSourceSettingDependencies = {
+        loadDataSource: (uid: string) => async () => (uid === 'uid-orphan' ? olderLoad : getMockDataSource({ uid })),
+        loadDataSourceMeta: () => async () => {},
+        getDataSource: jest.fn().mockReturnValue(getMockDataSource()),
+        getDataSourceMeta: jest.fn().mockReturnValue(getMockDataSourceMeta()),
+        importDataSourcePlugin: jest.fn().mockResolvedValue(plugin),
+      };
+      const getState = jest.fn().mockReturnValue({ dataSources: {} });
+      const dispatch: ThunkDispatch = jest.fn((action) =>
+        typeof action === 'function' ? action(dispatch, getState, undefined) : action
+      );
+
+      const older = initDataSourceSettings('uid-orphan', dependencies)(dispatch, getState, undefined);
+      await initDataSourceSettings('uid-current', dependencies)(dispatch, getState, undefined);
+      rejectOlder(
+        new DataSourcePluginNotInstalledError({ uid: 'uid-orphan', name: 'Orphan', pluginType: 'not-installed' })
+      );
+      await older;
+
+      const settingsActions = jest
+        .mocked(dispatch)
+        .mock.calls.map(([action]) => action)
+        .filter((action) => typeof action !== 'function');
+      expect(settingsActions).toEqual([initDataSourceSettingsSucceeded(plugin)]);
+    });
+  });
+
   describe('when a step rejects with something other than an Error', () => {
     const notFound: FetchError = {
       status: 404,
