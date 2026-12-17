@@ -48,4 +48,5 @@ use (
 	./pkg/storage/unified/resourceclient
 	./pkg/storage/unified/resourcepb
 	./pkg/util/sqlite
+	./pkg/util/swrcache
 )
