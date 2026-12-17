@@ -1,6 +1,10 @@
 import { type DataSourceApi, PluginType, VariableSupportType } from '@grafana/data';
-import { config } from '@grafana/runtime';
-import { setTestFlags } from '@grafana/test-utils/unstable';
+import { config, setBackendSrv } from '@grafana/runtime';
+import { FlagKeys } from '@grafana/runtime/internal';
+import server, { setupMockServer } from '@grafana/test-utils/server';
+import { getFolderFixtures, setMockDashboardPreferences, setTestFlags } from '@grafana/test-utils/unstable';
+import { backendSrv } from 'app/core/services/backend_srv';
+import { configureStore } from 'app/store/configureStore';
 
 import { buildNewDashboardSaveModel, buildNewDashboardSaveModelV2 } from './buildNewDashboardSaveModel';
 
@@ -42,6 +46,7 @@ const fakeDsMock: DataSourceApi = {
 jest.mock('@grafana/runtime', () => ({
   ...jest.requireActual('@grafana/runtime'),
   config: {
+    theme2: jest.requireActual('@grafana/data').createTheme(),
     featureToggles: {},
     apps: {},
     bootData: {
@@ -160,5 +165,82 @@ describe('buildNewDashboardSaveModelV2', () => {
       const result = await buildNewDashboardSaveModelV2();
       expect(result.spec.timeSettings.timezone).toEqual('Africa/Abidjan');
     });
+  });
+});
+
+describe('seeding new dashboards from dashboard preferences', () => {
+  const [, { folderA }] = getFolderFixtures();
+  const originalDefault = config.dashboardDefaultPreload;
+
+  setBackendSrv(backendSrv);
+  setupMockServer();
+
+  beforeAll(() => {
+    configureStore();
+  });
+
+  beforeEach(() => {
+    setTestFlags({ [FlagKeys.GrafanaDashboardPreferences]: true });
+    config.dashboardDefaultPreload = true;
+    setMockDashboardPreferences('namespace', {
+      dashboard: { preload: false, autoRefresh: '5m', timeRange: { from: 'now-24h', to: 'now' } },
+    });
+    setMockDashboardPreferences(`folder-${folderA.item.uid}`, { dashboard: { cursorSync: 'Tooltip' } });
+  });
+
+  afterEach(() => {
+    setTestFlags({});
+    config.dashboardDefaultPreload = originalDefault;
+  });
+
+  const preferenceRequests = () => {
+    const urls: string[] = [];
+    server.events.on('request:start', ({ request }) => {
+      if (request.url.includes('dashboardpreferences')) {
+        urls.push(request.url);
+      }
+    });
+    return urls;
+  };
+
+  afterEach(() => {
+    server.events.removeAllListeners();
+  });
+
+  it('seeds from the folder in the URL, with tier values beating the instance preload default', async () => {
+    const { spec } = await buildNewDashboardSaveModelV2(folderA.item.uid, { seedPreferences: true });
+
+    expect(spec.preload).toBe(false);
+    expect(spec.cursorSync).toBe('Tooltip');
+    expect(spec.timeSettings).toMatchObject({ autoRefresh: '5m', from: 'now-24h', to: 'now' });
+  });
+
+  it('does not seed or send a request unless asked to', async () => {
+    const requests = preferenceRequests();
+
+    const { spec } = await buildNewDashboardSaveModelV2(folderA.item.uid);
+
+    expect(spec.preload).toBe(true);
+    expect(spec.cursorSync).toBe('Off');
+    expect(spec.timeSettings).toMatchObject({ autoRefresh: '', from: 'now-6h', to: 'now' });
+    expect(requests).toEqual([]);
+  });
+
+  it('builds the same dashboard as without seeding, and sends no request, while the flag is off', async () => {
+    setTestFlags({ [FlagKeys.GrafanaDashboardPreferences]: false });
+    const requests = preferenceRequests();
+
+    const seeded = await buildNewDashboardSaveModelV2(folderA.item.uid, { seedPreferences: true });
+
+    // Only the spec, since metadata has a creation timestamp.
+    expect(seeded.spec).toEqual((await buildNewDashboardSaveModelV2(folderA.item.uid)).spec);
+    expect(requests).toEqual([]);
+  });
+
+  it('seeds only the org tier when the URL has no folder', async () => {
+    const { spec } = await buildNewDashboardSaveModelV2(undefined, { seedPreferences: true });
+
+    expect(spec.timeSettings.autoRefresh).toBe('5m');
+    expect(spec.cursorSync).toBe('Off');
   });
 });

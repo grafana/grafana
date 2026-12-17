@@ -399,6 +399,10 @@ const (
 	// Compare local permissions with embedded AuthZ in the background when authz.legacyUserPermissions is enabled.
 	FlagAuthzLegacyUserPermissionsShadow = "authz.legacyUserPermissionsShadow"
 
+	// FlagAuthzLegacyUserPermissionsRemote
+	// Send legacy Access Control permission loading to the remote AuthZ service instead of embedded AuthZ, when authz.legacyUserPermissions is enabled.
+	FlagAuthzLegacyUserPermissionsRemote = "authz.legacyUserPermissionsRemote"
+
 	// FlagAuthzLegacyUserPermissions
 	// Load legacy Access Control permissions through embedded AuthZ.
 	FlagAuthzLegacyUserPermissions = "authz.legacyUserPermissions"
@@ -853,6 +857,10 @@ const (
 	// FlagApppluginsHandleProxyRequests
 	// Register the proxy endpoints
 	FlagApppluginsHandleProxyRequests = "appplugins.handleProxyRequests"
+
+	// FlagApppluginsRewriteLegacyAPIs
+	// Serve legacy app plugin settings, health, resources, and proxy endpoints from the app plugin settings API. Requires router middleware, appplugins.registerAPIServer, and the plugins.grafana.app metadata API
+	FlagApppluginsRewriteLegacyAPIs = "appplugins.rewriteLegacyAPIs"
 
 	// FlagAlertingIgnorePendingForNoDataAndError
 	// Makes NoData and Error alerts fire immediately, without 'pending' stage
