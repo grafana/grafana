@@ -97,7 +97,7 @@ func TestProcessTicks(t *testing.T) {
 		BaseInterval:      cfg.BaseInterval,
 		C:                 mockedClock,
 		AppURL:            appUrl,
-		EvaluatorFactory:  evaluator,
+		EvaluatorFactory:  eval.ForRules(evaluator),
 		RuleStore:         ruleStore,
 		Metrics:           testMetrics.GetSchedulerMetrics(),
 		AlertSender:       notifier,
@@ -1392,7 +1392,7 @@ func setupScheduler(
 		BaseInterval:           cfg.BaseInterval,
 		C:                      opts.clock,
 		AppURL:                 appUrl,
-		EvaluatorFactory:       evaluator,
+		EvaluatorFactory:       eval.ForRules(evaluator),
 		RuleStore:              rs,
 		RecordingRulesCfg:      cfg.RecordingRules,
 		Metrics:                m.GetSchedulerMetrics(),
@@ -1434,6 +1434,11 @@ func withEngine(items []readyToRunItem) []readyToRunItem {
 		items[i].engine = engines[i]
 	}
 	return items
+}
+
+// engineRule decodes r on its own, without sequences.
+func engineRule(r *models.AlertRule) *rule.Rule {
+	return rule.Decode([]*models.AlertRule{r}, nil, nil, rule.DecodeOptions{})[0]
 }
 
 func withQueryForState(t *testing.T, evalResult eval.State) models.AlertRuleMutator {
