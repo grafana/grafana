@@ -1908,6 +1908,10 @@ async function swapInFromServer(
     return false;
   }
   swapInReloadedDashboard(open, reloaded);
+  // The reload stashed the variables its locals hide on the scene it built, which the swap leaves behind.
+  if (enriched.predefinedVariableCandidates) {
+    open.stashShadowedPredefinedVariables(enriched.predefinedVariableCandidates);
+  }
   // As a load does: changes from here are measured against what was just loaded, not the spec before it.
   open.setInitialSaveModel(rsp.spec, rsp.metadata, rsp.apiVersion);
   open.rebaselineEditSession();

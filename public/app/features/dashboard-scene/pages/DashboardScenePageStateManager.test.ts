@@ -51,6 +51,7 @@ import {
   UnifiedDashboardScenePageStateManager,
   DASHBOARD_CACHE_TTL,
   getDashboardScenePageStateManager,
+  reloadDashboardInPlace,
 } from './DashboardScenePageStateManager';
 
 jest.mock('../settings/enterprise-components/DashboardTemplateExtension', () => ({
@@ -1060,6 +1061,35 @@ describe('DashboardScenePageStateManager v2', () => {
         expect(dashboard.state.version).toBe(2);
         dashboard.state.sidebar.activate();
         const variableSet = dashboard.state.$variables as SceneVariableSet;
+        removeVariable({ source: variableSet, removedObject: variableSet.getByName('injectedGlobalVar')! });
+
+        expect(variableSet.state.variables.map((v) => [v.state.name, v.state.origin?.type])).toEqual([
+          ['injectedGlobalVar', 'global'],
+        ]);
+      });
+
+      it('should stash the hidden variable when the dashboard reloads in place', async () => {
+        mockFetchPredefinedVariables.mockResolvedValue([predefinedVariable]);
+        setupDashboardAPI(v2Response(optedInAnnotations()), jest.fn());
+        const loader = new DashboardScenePageStateManagerV2({});
+        await loader.loadDashboard({ uid: 'fake-dash', route: DashboardRoutes.Normal });
+        const open = loader.state.dashboard!;
+
+        // The stored dashboard now has a local variable that hides the global one.
+        const reloaded = v2Response(optedInAnnotations());
+        reloaded.metadata.generation = 2;
+        reloaded.spec.variables = [
+          { kind: 'CustomVariable', spec: { ...defaultCustomVariableSpec(), name: 'injectedGlobalVar', query: 'x,y' } },
+        ];
+        setupDashboardAPI(reloaded, jest.fn());
+        const manager = loader as unknown as UnifiedDashboardScenePageStateManager;
+        await expect(
+          reloadDashboardInPlace(manager, open, { uid: 'fake-dash', route: DashboardRoutes.Normal })
+        ).resolves.toBe(true);
+
+        expect(loader.state.dashboard).toBe(open);
+        open.state.sidebar.activate();
+        const variableSet = open.state.$variables as SceneVariableSet;
         removeVariable({ source: variableSet, removedObject: variableSet.getByName('injectedGlobalVar')! });
 
         expect(variableSet.state.variables.map((v) => [v.state.name, v.state.origin?.type])).toEqual([
