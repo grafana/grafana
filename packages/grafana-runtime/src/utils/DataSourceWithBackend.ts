@@ -33,6 +33,7 @@ import {
   type StreamingFrameOptions,
 } from '../services';
 import { getDataSourceInstanceSettings } from '../services/dataSource/settings';
+import { resolveDataSourceApiVersion } from '../services/dataSource/sources/mt/api';
 
 import { toChunkedDataQueryResponse } from './chunkedQueryResponse';
 import { ExpressionDatasourceRef, isExpressionReference } from './expressionRef';
@@ -142,7 +143,7 @@ export function getDataSourceEndpoint(
     allowedTypes && typeof allowedTypes === 'object' && !Array.isArray(allowedTypes)
       ? allowedTypes[endpoint]
       : undefined;
-  const pluginId = settings.meta?.id ?? settings.type;
+  const pluginId = getPluginId(settings);
   const useNewApi =
     Array.isArray(pluginIds) &&
     (pluginIds.includes('*') || pluginIds.includes(pluginId)) &&
@@ -160,6 +161,29 @@ export function getDataSourceEndpoint(
       ? `/api/datasources/proxy/uid/${settings.uid}`
       : `/api/datasources/uid/${settings.uid}/${endpoint}`;
   return { url, useNewApi };
+}
+
+function getPluginId(settings: DataSourceInstanceSettings): string {
+  return settings.meta?.id ?? settings.type;
+}
+
+// Like getDataSourceEndpoint, with the version of the data source API route taken from API discovery.
+// When the group is not served or discovery cannot answer, getDataSourceEndpoint falls back to its default version.
+async function resolveDataSourceEndpoint(
+  endpoint: 'resources' | 'health' | 'proxy',
+  settings: DataSourceInstanceSettings
+) {
+  const version = await resolveDataSourceApiVersion(`${getPluginId(settings)}.datasource.grafana.app`);
+  return getDataSourceEndpoint(endpoint, settings, version);
+}
+
+function toResourcesURL(endpointURL: string, rawPath: string): string {
+  return `${endpointURL}/${rawPath.replace(/^\/+/, '')}`;
+}
+
+async function resolveResourcesURL(settings: DataSourceInstanceSettings, rawPath: string): Promise<string> {
+  const { url } = await resolveDataSourceEndpoint('resources', settings);
+  return toResourcesURL(url, rawPath);
 }
 
 interface PreparedQuery {
@@ -459,13 +483,18 @@ class DataSourceWithBackend<
     options?: Partial<BackendSrvRequest>
   ): Promise<T> {
     const headers = this.getRequestHeaders();
+    const settings = this.datasourceInstanceSettings;
+    // Only the data source API route is versioned, so the legacy route doesn't wait for discovery.
+    const url = getDataSourceEndpoint('resources', settings).useNewApi
+      ? await resolveResourcesURL(settings, path)
+      : this.buildResourcesDatasourceUrl(path);
     const result = await lastValueFrom(
       getBackendSrv().fetch<T>({
         ...options,
         method: 'GET',
         headers: options?.headers ? { ...options.headers, ...headers } : headers,
         params: params ?? options?.params,
-        url: this.buildResourcesDatasourceUrl(path),
+        url,
       })
     );
     return result.data;
@@ -480,13 +509,18 @@ class DataSourceWithBackend<
     options?: Partial<BackendSrvRequest>
   ): Promise<T> {
     const headers = this.getRequestHeaders();
+    const settings = this.datasourceInstanceSettings;
+    // Only the data source API route is versioned, so the legacy route doesn't wait for discovery.
+    const url = getDataSourceEndpoint('resources', settings).useNewApi
+      ? await resolveResourcesURL(settings, path)
+      : this.buildResourcesDatasourceUrl(path);
     const result = await lastValueFrom(
       getBackendSrv().fetch<T>({
         ...options,
         method: 'POST',
         headers: options?.headers ? { ...options.headers, ...headers } : headers,
         data: data ?? { ...data },
-        url: this.buildResourcesDatasourceUrl(path),
+        url,
       })
     );
     return result.data;
@@ -496,22 +530,24 @@ class DataSourceWithBackend<
    * Internal function to build the datasource URL based on the feature toggle
    */
   buildResourcesDatasourceUrl(rawPath: string): string {
-    const path = rawPath.replace(/^\/+/, '');
     const { url } = getDataSourceEndpoint('resources', this.datasourceInstanceSettings);
-    return `${url}/${path}`;
+    return toResourcesURL(url, rawPath);
   }
 
   /**
    * Run the datasource healthcheck
    */
   async callHealthCheck(): Promise<HealthCheckResult> {
-    const { url: healthCheckURL, useNewApi } = getDataSourceEndpoint('health', this.datasourceInstanceSettings);
+    const settings = this.datasourceInstanceSettings;
+    const { url: healthCheckURL, useNewApi } = getDataSourceEndpoint('health', settings);
 
     if (useNewApi) {
+      // Only the data source API route is versioned, so the legacy route doesn't wait for discovery.
+      const { url } = await resolveDataSourceEndpoint('health', settings);
       return lastValueFrom(
         getBackendSrv().fetch<DatasourcesV0HealthCheckResult>({
           method: 'GET',
-          url: healthCheckURL,
+          url,
           showErrorAlert: false,
           headers: this.getRequestHeaders(),
         })
