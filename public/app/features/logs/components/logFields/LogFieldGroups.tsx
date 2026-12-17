@@ -21,7 +21,7 @@ interface LogFieldGroupsProps {
   levelActive: boolean;
   onToggleField(field: string): void;
   onToggleLevel?: () => void;
-  searching?: boolean;
+  query?: string;
   storageKey?: string;
 }
 
@@ -33,7 +33,7 @@ export const LogFieldGroups = ({
   levelActive,
   onToggleField,
   onToggleLevel,
-  searching = false,
+  query = '',
   storageKey,
 }: LogFieldGroupsProps) => {
   const styles = useStyles2(getStyles);
@@ -59,7 +59,10 @@ export const LogFieldGroups = ({
     );
 
   // A search has to show its matches, whatever the stored state is
-  const isCollapsed = (id: string) => !searching && collapsedGroups.includes(id);
+  // A field listed only because of its values opens them, so the match is visible
+  const isValueMatch = (label: string) => query !== '' && !label.toLowerCase().includes(query);
+  const isValuesOpen = (name: string, label: string) => expandedFields.includes(name) || isValueMatch(label);
+  const isCollapsed = (id: string) => !query && collapsedGroups.includes(id);
 
   return (
     <Stack direction="column" gap={2}>
@@ -118,11 +121,11 @@ export const LogFieldGroups = ({
                             <PercentageBar percent={field.percentOfLines} />
                             {dataFrames && (
                               <IconButton
-                                aria-expanded={expandedFields.includes(field.name)}
-                                name={expandedFields.includes(field.name) ? 'angle-up' : 'angle-down'}
+                                aria-expanded={isValuesOpen(field.name, field.label)}
+                                name={isValuesOpen(field.name, field.label) ? 'angle-up' : 'angle-down'}
                                 onClick={() => toggleExpanded(field.name)}
                                 tooltip={
-                                  expandedFields.includes(field.name)
+                                  isValuesOpen(field.name, field.label)
                                     ? t('logs.log-fields.hide-values', 'Hide values')
                                     : t('logs.log-fields.show-values', 'Show values')
                                 }
@@ -131,9 +134,14 @@ export const LogFieldGroups = ({
                           </div>
                         )}
                       </div>
-                      {dataFrames && expandedFields.includes(field.name) && (
+                      {dataFrames && isValuesOpen(field.name, field.label) && (
                         <Box paddingRight={1} paddingTop={1}>
-                          <LogFieldValues dataFrames={dataFrames} filters={filters} name={field.name} />
+                          <LogFieldValues
+                            dataFrames={dataFrames}
+                            filterQuery={isValueMatch(field.label) ? query : undefined}
+                            filters={filters}
+                            name={field.name}
+                          />
                         </Box>
                       )}
                     </div>

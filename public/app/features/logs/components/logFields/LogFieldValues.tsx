@@ -31,11 +31,13 @@ export interface LogFieldValueFilters {
 
 interface LogFieldValuesProps {
   dataFrames: DataFrame[];
+  // Narrows the values, on top of the search inside the list
+  filterQuery?: string;
   filters?: LogFieldValueFilters;
   name: string;
 }
 
-export const LogFieldValues = ({ dataFrames, filters, name }: LogFieldValuesProps) => {
+export const LogFieldValues = ({ dataFrames, filterQuery, filters, name }: LogFieldValuesProps) => {
   const styles = useStyles2(getStyles);
   const iconButtonStyles = useStyles2(getIconButtonStyles);
   const [expanded, setExpanded] = useState(false);
@@ -47,10 +49,12 @@ export const LogFieldValues = ({ dataFrames, filters, name }: LogFieldValuesProp
   const values = useMemo(() => getFieldValueStats(dataFrames, name), [dataFrames, name]);
   const totalLines = useMemo(() => dataFrames.reduce((total, frame) => total + frame.length, 0), [dataFrames]);
   const matchingValues = useMemo(() => {
-    const query = search.trim().toLowerCase();
-    const matches = query ? values.filter(({ value }) => value.toLowerCase().includes(query)) : values;
+    const queries = [filterQuery ?? '', search.trim()].filter(Boolean).map((query) => query.toLowerCase());
+    const matches = queries.length
+      ? values.filter(({ value }) => queries.every((query) => value.toLowerCase().includes(query)))
+      : values;
     return sortBy === 'alphabetical' ? [...matches].sort((a, b) => collator.compare(a.value, b.value)) : matches;
-  }, [search, sortBy, values]);
+  }, [filterQuery, search, sortBy, values]);
   const visibleValues = expanded
     ? matchingValues.slice(0, pages * PAGE_SIZE)
     : matchingValues.slice(0, TOP_VALUES_COUNT);

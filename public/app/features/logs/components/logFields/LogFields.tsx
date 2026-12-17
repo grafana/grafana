@@ -11,6 +11,7 @@ import { DisplayedFields } from './DisplayedFields';
 import { LogFieldGroups } from './LogFieldGroups';
 import { type LogFieldValueFilters } from './LogFieldValues';
 import { LogFieldsHeader, type LogFieldsView } from './LogFieldsHeader';
+import { getFieldValueStats } from './getFieldValueStats';
 import { groupLogFields } from './groupLogFields';
 
 interface LogFieldsProps {
@@ -52,7 +53,23 @@ export const LogFields = ({
   // Same condition as the level checkbox in the current field selector
   const hasLevel = logLevelActive !== undefined && toggleLevel !== undefined;
   const query = searchValue.trim().toLowerCase();
+  // Lowercased values per field, built when a search starts and reused while it is typed
+  const hasQuery = query !== '';
+  const valuesIndex = useMemo(() => {
+    if (!hasQuery || !dataFrames) {
+      return undefined;
+    }
+    const index = new Map<string, string[]>();
+    [...fields, ...suggestedFields].forEach(({ name }) => {
+      index.set(
+        name,
+        getFieldValueStats(dataFrames, name).map(({ value }) => value.toLowerCase())
+      );
+    });
+    return index;
+  }, [dataFrames, fields, hasQuery, suggestedFields]);
   const groups = useMemo(() => {
+    const hasMatchingValue = (name: string) => valuesIndex?.get(name)?.some((value) => value.includes(query)) ?? false;
     return groupLogFields(fields, suggestedFields, hasLevel)
       .map((group) => ({
         ...group,
@@ -60,11 +77,15 @@ export const LogFields = ({
           if (view === 'displayed' && !(field.type === 'level' ? logLevelActive : activeFields.includes(field.name))) {
             return false;
           }
-          return !query || field.label.toLowerCase().includes(query);
+          return (
+            !query ||
+            field.label.toLowerCase().includes(query) ||
+            (field.type === 'field' && hasMatchingValue(field.name))
+          );
         }),
       }))
       .filter((group) => group.fields.length > 0);
-  }, [activeFields, fields, hasLevel, logLevelActive, query, suggestedFields, view]);
+  }, [activeFields, fields, hasLevel, logLevelActive, query, suggestedFields, valuesIndex, view]);
 
   return (
     <Stack direction="column" gap={1} height="100%">
@@ -102,7 +123,7 @@ export const LogFields = ({
             levelActive={Boolean(logLevelActive)}
             onToggleField={onToggleField}
             onToggleLevel={toggleLevel}
-            searching={query !== ''}
+            query={query}
             storageKey={storageKey}
           />
         </Stack>
