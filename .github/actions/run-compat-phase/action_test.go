@@ -18,6 +18,21 @@ import (
 //go:embed action.yml
 var actionYAML []byte
 
+// Testcontainers probes other processes during package initialization. Check the build
+// graph without starting the binaries: runner security can kill the job before TestMain.
+func TestCompatBinariesDoNotImportTestcontainers(t *testing.T) {
+	cmd := exec.CommandContext(t.Context(), "go", "list", "-deps", "-test", "./pkg/tests/compat/...")
+	cmd.Dir = "../../.."
+	out, err := cmd.CombinedOutput()
+	require.NoError(t, err, "%s", out)
+	const testcontainers = "github.com/testcontainers/testcontainers-go"
+	for _, pkg := range strings.Split(string(out), "\n") {
+		if pkg == testcontainers || strings.HasPrefix(pkg, testcontainers+"/") {
+			t.Fatalf("compat test binaries must not import %s", pkg)
+		}
+	}
+}
+
 func TestResolveOlderVersion(t *testing.T) {
 	workflow, err := os.ReadFile("../../workflows/run-compat-tests.yml")
 	require.NoError(t, err)

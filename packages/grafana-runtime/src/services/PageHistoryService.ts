@@ -1,6 +1,13 @@
 /** The kinds of page Grafana records in a user's page history. */
 export type PageHistoryItemKind =
-  'dashboard' | 'folder' | 'notebook' | 'playlist' | 'page' | 'explore' | 'alerting' | 'app';
+  | 'dashboard'
+  | 'folder'
+  | 'notebook'
+  | 'playlist'
+  | 'page'
+  | 'explore'
+  | 'alerting'
+  | 'app';
 
 /** One page the user visited. */
 export interface PageHistoryItem {

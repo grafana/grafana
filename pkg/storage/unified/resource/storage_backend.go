@@ -283,6 +283,10 @@ type KVBackend interface {
 	// opening a second connection.
 	KV() KV
 
+	// WatchWrittenKeysForResource watches one namespaced resource type on NATS.
+	// onLost must not block. Cancel ctx to stop the subscription.
+	WatchWrittenKeysForResource(ctx context.Context, key NamespacedResource, onLost func()) (<-chan *WrittenEvent, error)
+
 	// LeaseManager returns the lease manager used by this backend. It is never nil.
 	// Exposed so other subsystems can share the same manager and avoid running a
 	// second heartbeat loop.

@@ -1,3 +1,5 @@
+import uPlot from 'uplot';
+
 import {
   createDataFrame,
   createTheme,
@@ -10,7 +12,7 @@ import {
   getDisplayProcessor,
   type TimeRange,
 } from '@grafana/data';
-import { getTheme } from '@grafana/ui';
+import { getTheme, UPlotConfigBuilder } from '@grafana/ui';
 
 import { getXAxisConfig, preparePlotConfigBuilder, UPLOT_DEFAULT_AXIS_GAP } from './utils';
 
@@ -706,5 +708,45 @@ describe('show values', () => {
 
   it('draws no values for a series hidden through the legend', () => {
     expect(drawValues([true, false])).toEqual(['1', '2', '3', '2']);
+  });
+});
+
+it('formats numeric axis values when the field has no display processor', () => {
+  const addAxis = jest.spyOn(UPlotConfigBuilder.prototype, 'addAxis');
+  try {
+    buildBuilder(makeTimeFrame());
+    const axis = addAxis.mock.calls.find(([axis]) => axis.scaleKey !== 'x')?.[0];
+    expect(axis?.formatValue?.(12.34, 1)).toBe('12.3');
+  } finally {
+    addAxis.mockRestore();
+  }
+});
+
+describe('IEC unit y-axis ticks', () => {
+  it('draws ticks when byte values need a tick increment above 2 ** 52', async () => {
+    const values = [23e15, 23e15, 23e15];
+    const frame = createDataFrame({
+      fields: [
+        { name: 'Time', type: FieldType.time, config: {}, values: [1000, 2000, 3000] },
+        { name: 'Value', type: FieldType.number, config: { unit: 'bytes' }, values },
+      ],
+    });
+    const config = buildBuilder(frame).getConfig();
+    const yAxisValues = jest.fn((_u: uPlot, splits: number[]) => splits.map(String));
+    config.axes![1].values = yAxisValues;
+
+    let u: uPlot | undefined;
+    // `ready` fires once uPlot has done its first draw
+    await new Promise<void>((resolve) => {
+      u = new uPlot(
+        { ...config, width: 600, height: 300, hooks: { ...config.hooks, ready: [() => resolve()] } },
+        [[1000, 2000, 3000], values],
+        document.createElement('div')
+      );
+    });
+    u?.destroy();
+
+    expect(yAxisValues).toHaveBeenCalled();
+    expect(yAxisValues.mock.calls[0][1].length).toBeGreaterThan(1);
   });
 });

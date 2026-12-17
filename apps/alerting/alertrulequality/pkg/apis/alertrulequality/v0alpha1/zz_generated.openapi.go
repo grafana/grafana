@@ -348,6 +348,14 @@ func schema_pkg_apis_alertrulequality_v0alpha1_NonCompliantRuleList(ref common.R
 							Format:      "int64",
 						},
 					},
+					"matched": {
+						SchemaProps: spec.SchemaProps{
+							Description: "Number of Non-compliant rules matching the current filters, across all pages.",
+							Default:     0,
+							Type:        []string{"integer"},
+							Format:      "int64",
+						},
+					},
 					"complianceScore": {
 						SchemaProps: spec.SchemaProps{
 							Description: "ComplianceScore is the share of Compliant rules on a 0 to 10 scale, absent when the policy requires nothing.",
@@ -356,7 +364,7 @@ func schema_pkg_apis_alertrulequality_v0alpha1_NonCompliantRuleList(ref common.R
 						},
 					},
 				},
-				Required: []string{"rules", "nonCompliant", "total"},
+				Required: []string{"rules", "nonCompliant", "total", "matched"},
 			},
 		},
 		Dependencies: []string{

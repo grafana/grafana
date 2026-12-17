@@ -1,9 +1,9 @@
 /**
  * Pre-defined saved searches for the Alert Activity (Triage) page.
  *
- * These appear in the Saved searches dropdown when alertingTriageSavedSearches
- * is enabled. Users can rename, delete, and set default on them like their own
- * saves; renames and dismissals are persisted via useTriagePredefinedOverrides.
+ * These appear in the Saved searches dropdown. Users can rename, delete, and set
+ * them as defaults, as with their own saved searches. Renames and dismissals are
+ * persisted via useTriagePredefinedOverrides.
  * Stable IDs allow the app to identify predefined items for that behaviour.
  */
 

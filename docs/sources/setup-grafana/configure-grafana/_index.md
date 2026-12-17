@@ -459,6 +459,22 @@ This is enabled by default on SSL-enabled connections.
 
 Only the MySQL driver supports isolation levels in Grafana. In case the value is empty, the driver's default isolation level is applied. Available options are "READ-UNCOMMITTED", "READ-COMMITTED", "REPEATABLE-READ" or "SERIALIZABLE".
 
+#### `mysql_interpolate_params`
+
+Only applicable for the `mysql` database.
+Set to `true` to send each parameterized query as a single statement instead of preparing, executing, and closing a statement, which halves the round trips to the database.
+The default is `false`.
+If the database [`url`](#url) sets `interpolateParams`, the URL value takes precedence.
+
+#### `mysql_max_allowed_packet`
+
+Only applicable for the `mysql` database.
+The packet size limit, in bytes, that the MySQL driver uses.
+Set to `0` to read `max_allowed_packet` from the server on each new connection.
+If empty, the driver default of 64 MiB is used, except that `0` is used when `mysql_interpolate_params` is what turns on interpolation.
+If the database [`url`](#url) sets `interpolateParams` or `maxAllowedPacket`, the URL values take precedence, and the implicit `0` is not added.
+With `mysql_interpolate_params` enabled, keep this value at or below the server's `max_allowed_packet`; `0` matches the server limit automatically.
+
 #### `ca_cert_path`
 
 The path to the CA certificate to use. On many Linux systems, certs can be found in `/etc/ssl/certs`.
@@ -3556,6 +3572,12 @@ default_baselayer_config = `{
 #### `enable_custom_baselayers`
 
 Set this to `false` to disable loading other custom base maps and hide them in the Grafana UI. Default is `true`.
+
+#### `carto_api_key`
+
+The [CARTO API key](https://carto.com/basemaps/apikey/) for this Grafana instance. Grafana adds it to every request to CARTO, for panels on the default base map and panels that use the CARTO base map. Panels don't store the key, so it never appears in dashboard JSON.
+
+In the CARTO dashboard, restrict the key to your Grafana domain.
 
 ### `[rbac]`
 

@@ -77,7 +77,9 @@ func TestLegacyCheckTeamSnapshotResolverDependencies(t *testing.T) {
 					return []string{"folders:uid:parent"}, nil
 				},
 			), "folders:read"))
-			s := NewTestService("checked-user", nil, nil).WithLegacyScopeResolvers(acimpl.ProvideScopeResolverRegistry(ac), types.OrgNamespaceFormatter)
+			s, scopeResolverErr := NewTestService("checked-user", nil, nil).WithLegacyScopeResolvers(acimpl.ProvideScopeResolverRegistry(ac), types.OrgNamespaceFormatter)
+			require.NoError(t, scopeResolverErr)
+
 			memberships := s.identityStore.(*fakeIdentityStore)
 			memberships.err = true
 			permissions := &legacyTeamGrantStore{}
