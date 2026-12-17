@@ -176,9 +176,25 @@ async function getLibraryPanelDefinition(
 
   const { model } = loaded;
   return {
-    definition: { ...model, id: getPanelIdForVizPanel(panel), libraryPanel: { uid, name: loaded.name } },
+    // The dashboard's own title and repeat settings win over the library panel's, as they do once it loads.
+    definition: {
+      ...model,
+      ...getRepeatSettings(panel),
+      id: getPanelIdForVizPanel(panel),
+      title: panel.state.title || model.title,
+      libraryPanel: { uid, name: loaded.name },
+    },
     timeSettings: { timeFrom: model.timeFrom, timeShift: model.timeShift, compareWith: model.timeCompare },
   };
+}
+
+function getRepeatSettings(panel: VizPanel): Pick<Panel, 'repeat' | 'maxPerRow' | 'repeatDirection'> {
+  const gridItem = panel.parent;
+  if (!(gridItem instanceof DashboardGridItem) || !gridItem.state.variableName) {
+    return {};
+  }
+  const { variableName, maxPerRow } = gridItem.state;
+  return { repeat: variableName, repeatDirection: gridItem.getRepeatDirection(), ...(maxPerRow && { maxPerRow }) };
 }
 
 // A library panel used several times on a dashboard is fetched once.
@@ -233,11 +249,12 @@ function getPanelTimeRange(
 }
 
 function isRepeated(panel: VizPanel): boolean {
-  if (getPanelRepeat(panel)) {
-    return true;
-  }
-  for (let parent: SceneObject | undefined = panel.parent; parent; parent = parent.parent) {
-    if (getSectionRepeat(parent)) {
+  return Boolean(getPanelRepeat(panel)) || isInRepeatedSection(panel.parent);
+}
+
+function isInRepeatedSection(object: SceneObject | undefined): boolean {
+  for (let section = object; section; section = section.parent) {
+    if (getSectionRepeat(section)) {
       return true;
     }
   }
@@ -333,17 +350,20 @@ function getSections(panel: VizPanel): DashboardPageSection[] {
     if (!key) {
       continue;
     }
+    const repeat = getSectionRepeat(parent);
+    // A row without a header still counts when it repeats, since its panels stand for every repeat.
     const kind = isTabItem(parent)
       ? 'tab'
-      : (isRowItem(parent) && !isHeaderHidden(parent)) || parent instanceof SceneGridRow
+      : (isRowItem(parent) && (!isHeaderHidden(parent) || repeat)) || parent instanceof SceneGridRow
         ? 'row'
         : undefined;
     if (kind) {
-      const repeat = getSectionRepeat(parent);
+      const title = getStateTitle(parent) ?? '';
       sections.unshift({
         key,
         kind,
-        title: interpolateText(parent, getStateTitle(parent)),
+        // A repeat interpolates its first value into the title, while the section stands for every value.
+        title: isInRepeatedSection(parent) ? title : interpolateText(parent, title),
         ...(repeat && { repeat }),
       });
     }

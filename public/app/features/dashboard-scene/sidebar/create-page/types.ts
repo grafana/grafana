@@ -21,7 +21,10 @@ export interface DashboardPageSection {
   /** The scene key, unique on the dashboard. */
   key: string;
   kind: 'row' | 'tab';
-  /** The title as the viewer sees it, with variables interpolated. */
+  /**
+   * The title as the viewer sees it, with variables interpolated. When it or a row or tab around it repeats, the title
+   * as written. Empty for a row without a header, which is listed only when it repeats.
+   */
   title: string;
   /** The variable the row or tab repeats by. It is shown once per value of that variable. */
   repeat?: string;

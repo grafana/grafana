@@ -109,22 +109,28 @@ describe('getPagePanels', () => {
     ]);
   });
 
-  it('puts panels of a row without a header at the level around the row', async () => {
+  it('puts panels of a row without a header at the level around the row, unless the row repeats', () => {
     const top = new VizPanel({ key: 'panel-1', title: 'Request rate', pluginId: 'timeseries' });
     const latency = new VizPanel({ key: 'panel-2', title: 'p99 latency', pluginId: 'timeseries' });
+    const perPod = new VizPanel({ key: 'panel-3', title: 'Pod CPU', pluginId: 'timeseries' });
     const dashboard = new DashboardScene({
       body: new RowsLayoutManager({
         rows: [
           new RowItem({ key: 'row-top', title: '', hideHeader: true, layout: grid(top) }),
           new RowItem({ key: 'row-latency', title: 'Latency', layout: grid(latency) }),
+          new RowItem({ key: 'row-pods', title: '', hideHeader: true, repeatByVariable: 'pod', layout: grid(perPod) }),
         ],
       }),
     });
     activateFullSceneTree(dashboard);
 
-    const sections = getPagePanels(dashboard).map((entry) => entry.sections.map((section) => section.title));
+    const sections = getPagePanels(dashboard).map((entry) => entry.sections);
 
-    expect(sections).toEqual([[], ['Latency']]);
+    expect(sections).toEqual([
+      [],
+      [{ key: 'row-latency', kind: 'row', title: 'Latency' }],
+      [{ key: 'row-pods', kind: 'row', title: '', repeat: 'pod' }],
+    ]);
   });
 });
 
@@ -190,7 +196,7 @@ describe('buildDashboardPageSource', () => {
     ]);
   });
 
-  it('says which panels, rows and tabs repeat, and by which variable, keeping their panel titles as written', async () => {
+  it('says which panels, rows and tabs repeat, and by which variable, keeping their titles as written', async () => {
     const env = new CustomVariable({ name: 'env', query: 'prod,dev', value: 'prod', text: 'prod' });
     const inRepeatedRow = new VizPanel({ key: 'panel-1', title: 'Requests in $env', pluginId: 'timeseries' });
     const repeatedAutoGrid = new VizPanel({ key: 'panel-2', title: 'Pods in $env', pluginId: 'stat' });
@@ -201,13 +207,13 @@ describe('buildDashboardPageSource', () => {
         tabs: [
           new TabItem({
             key: 'tab-env',
-            title: 'Env',
+            title: 'Env $env',
             repeatByVariable: 'env',
             layout: new RowsLayoutManager({
               rows: [
                 new RowItem({
                   key: 'row-region',
-                  title: 'Region',
+                  title: 'Region in $env',
                   repeatByVariable: 'region',
                   layout: grid(inRepeatedRow),
                 }),
@@ -235,8 +241,8 @@ describe('buildDashboardPageSource', () => {
         title: 'Requests in $env',
         repeat: undefined,
         sections: [
-          { key: 'tab-env', kind: 'tab', title: 'Env', repeat: 'env' },
-          { key: 'row-region', kind: 'row', title: 'Region', repeat: 'region' },
+          { key: 'tab-env', kind: 'tab', title: 'Env $env', repeat: 'env' },
+          { key: 'row-region', kind: 'row', title: 'Region in $env', repeat: 'region' },
         ],
       },
       { title: 'Pods in $env', repeat: 'pod', sections: [{ key: 'tab-pods', kind: 'tab', title: 'Pods' }] },
@@ -649,6 +655,42 @@ describe('buildDashboardPageSource', () => {
         fromMs: 1797418800000,
         toMs: 1797422400000,
         description: 'Last 1 hour',
+      });
+    });
+
+    it('keeps the dashboard title and repeat settings of a library panel fetched here', async () => {
+      const loaded: LibraryPanel = {
+        uid: 'lib-4',
+        name: 'Shared latency',
+        type: 'timeseries',
+        version: 1,
+        folderUid: '',
+        model: { type: 'timeseries', title: 'Shared latency', targets: [{ refId: 'A' }] },
+      };
+      jest.mocked(getLibraryPanel).mockResolvedValue(loaded);
+      const panel = new VizPanel({
+        key: 'panel-1',
+        title: 'Latency per pod',
+        pluginId: LibraryPanelBehavior.LOADING_VIZ_PANEL_PLUGIN_ID,
+        $behaviors: [libraryPanel('lib-4', 'Shared latency')],
+      });
+      const dashboard = new DashboardScene({
+        uid: 'dash-uid',
+        body: new DefaultGridLayoutManager({
+          grid: new SceneGridLayout({
+            children: [new DashboardGridItem({ body: panel, variableName: 'pod', maxPerRow: 3, repeatDirection: 'h' })],
+          }),
+        }),
+      });
+
+      const [entry] = (await buildDashboardPageSource(dashboard)).panels;
+
+      expect(entry.definition).toMatchObject({
+        title: 'Latency per pod',
+        repeat: 'pod',
+        maxPerRow: 3,
+        repeatDirection: 'h',
+        targets: [{ refId: 'A' }],
       });
     });
 
