@@ -1619,6 +1619,10 @@
         "rules-error": "Det gick inte att läsa in registreringsreglerna",
         "search-issues": "Ändra sökningen för att se resultat"
       },
+      "redirect": {
+        "dropped-filters": "",
+        "loading": ""
+      },
       "routing": {
         "default-policy": "Standardpolicy",
         "delivered-to": "Levereras till",
@@ -6372,6 +6376,8 @@
       "variable-adhoc-enable-group-by": "Ändra alternativ för variablernas gruppering efter",
       "variable-allow-custom-value": "Ändra variabelns tillåtelse av anpassade värden",
       "variable-constant-value": "Ändra variabelvärde",
+      "variable-create-folder": "",
+      "variable-create-global": "",
       "variable-custom-all-value": "Ändra variabelns anpassade allt-värde",
       "variable-datasource": "Ändra variabeldatakälla",
       "variable-datasource-name-filter": "Ändra variabelnamnfilter",
@@ -7141,6 +7147,27 @@
         },
         "remove": "Ta bort",
         "required-by": "Krävs av {{names}}",
+        "scope": {
+          "changed-while-creating": "",
+          "create-description": "",
+          "create-folder": "",
+          "create-global": "",
+          "creating": "",
+          "dashboard": "",
+          "dashboard-description": "",
+          "folder": "",
+          "folder-description": "",
+          "folder-note": "",
+          "global": "",
+          "global-description": "",
+          "global-note": "",
+          "keep-on-dashboard": "",
+          "label": "",
+          "name-taken-folder": "",
+          "name-taken-global": "",
+          "name-taken-in-dashboard-folder": "",
+          "not-added": ""
+        },
         "selection-options": {
           "allow-custom-values": "Tillåt anpassade värden",
           "allow-custom-values-description": "Gör det möjligt för användare att ange värden",
@@ -7765,6 +7792,7 @@
         "discard": "Kassera",
         "keep-working": "Fortsätta jobba",
         "save": "Spara",
+        "save-as-copy": "",
         "stop-and-leave": "Stoppa och lämna",
         "stop-and-switch": "Stoppa och växla",
         "text": {
@@ -17584,6 +17612,8 @@
       "label-percent": ""
     },
     "description-graph-mode": "Stat-panelgraf/sparkline-läge",
+    "description-label-text": "",
+    "description-show-label": "",
     "description-text-mode": "Kontrollera om namn och värde visas eller bara namn",
     "graph-mode": {
       "options": {
@@ -17601,7 +17631,9 @@
     "name-comparison": "",
     "name-comparison-value": "",
     "name-graph-mode": "Diagramläge",
+    "name-label-text": "",
     "name-layout": "",
+    "name-show-label": "",
     "name-show-percent-change": "Visa procentuell förändring",
     "name-size": "",
     "name-text-alignment": "Text justering",
@@ -17613,6 +17645,7 @@
       "label-same-as-value": "Samma som värde",
       "label-standard": "Standard"
     },
+    "placeholder-label-text": "",
     "presets": {
       "horizontal-threshold-value": "Horisontellt tröskelvärde",
       "horizontal-threshold-value-desc": "Horisontellt, värdefärg baserad på trösklar, ingen minidiagram",
@@ -17634,6 +17667,10 @@
     "quick-edits": {
       "calculation": "Beräkning",
       "color": "Färg",
+      "label-from-data": "",
+      "label-hidden": "",
+      "label-text": "",
+      "show-label": "",
       "text": "Text",
       "text-title-size": "Titelstorlek",
       "text-value-size": "Värdestorlek"
