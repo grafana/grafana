@@ -1157,13 +1157,15 @@ func (NotebookAnnotationQueryKind) OpenAPIModelName() string {
 
 // +k8s:openapi-gen=true
 type NotebookAnnotationQuerySpec struct {
-	Query     NotebookDataQueryKind          `json:"query"`
-	Enable    bool                           `json:"enable"`
-	Hide      bool                           `json:"hide"`
-	IconColor string                         `json:"iconColor"`
-	Name      string                         `json:"name"`
-	BuiltIn   *bool                          `json:"builtIn,omitempty"`
-	Filter    *NotebookAnnotationPanelFilter `json:"filter,omitempty"`
+	Query     NotebookDataQueryKind `json:"query"`
+	Enable    bool                  `json:"enable"`
+	Hide      bool                  `json:"hide"`
+	IconColor string                `json:"iconColor"`
+	Name      string                `json:"name"`
+	// Description of the annotation query, shown as a tooltip on its toggle in the dashboard controls.
+	Description *string                        `json:"description,omitempty"`
+	BuiltIn     *bool                          `json:"builtIn,omitempty"`
+	Filter      *NotebookAnnotationPanelFilter `json:"filter,omitempty"`
 	// Placement can be used to display the annotation query somewhere else on the dashboard other than the default location.
 	Placement *string `json:"placement,omitempty"`
 	// Mappings define how to convert data frame fields to annotation event fields.

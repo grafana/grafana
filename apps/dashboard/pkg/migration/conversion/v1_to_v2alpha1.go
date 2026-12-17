@@ -1996,15 +1996,16 @@ func buildAnnotationQuery(annotationMap map[string]interface{}) (dashv2alpha1.Da
 
 	defaultAnnotationQuerySpec := dashv2alpha1.NewDashboardAnnotationQuerySpec()
 	spec := dashv2alpha1.DashboardAnnotationQuerySpec{
-		Name:       schemaversion.GetStringValue(annotationMap, "name"),
-		Datasource: datasourceRef,
-		Query:      query,
-		Enable:     getBoolField(annotationMap, "enable", defaultAnnotationQuerySpec.Enable), // Default to false to match frontend: Boolean(annotation.enable) || Boolean(override?.enable)
-		Hide:       getBoolField(annotationMap, "hide", defaultAnnotationQuerySpec.Hide),
-		IconColor:  schemaversion.GetStringValue(annotationMap, "iconColor", defaultAnnotationQuerySpec.IconColor),
-		BuiltIn:    builtInPtr,
-		Filter:     filter,
-		Mappings:   mappings,
+		Name:        schemaversion.GetStringValue(annotationMap, "name"),
+		Description: getStringPtr(annotationMap, "description"),
+		Datasource:  datasourceRef,
+		Query:       query,
+		Enable:      getBoolField(annotationMap, "enable", defaultAnnotationQuerySpec.Enable), // Default to false to match frontend: Boolean(annotation.enable) || Boolean(override?.enable)
+		Hide:        getBoolField(annotationMap, "hide", defaultAnnotationQuerySpec.Hide),
+		IconColor:   schemaversion.GetStringValue(annotationMap, "iconColor", defaultAnnotationQuerySpec.IconColor),
+		BuiltIn:     builtInPtr,
+		Filter:      filter,
+		Mappings:    mappings,
 	}
 
 	// Handle any additional properties in LegacyOptions
@@ -2016,7 +2017,7 @@ func buildAnnotationQuery(annotationMap map[string]interface{}) (dashv2alpha1.Da
 	// Add other legacy fields if they exist
 	for key, value := range annotationMap {
 		switch key {
-		case "name", "datasource", "enable", "hide", "iconColor", "filter", "target", "builtIn", "type", "mappings":
+		case "name", "description", "datasource", "enable", "hide", "iconColor", "filter", "target", "builtIn", "type", "mappings":
 			// Skip already handled fields
 		default:
 			legacyOptions[key] = value

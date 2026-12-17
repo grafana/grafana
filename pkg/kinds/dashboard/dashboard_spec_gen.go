@@ -1020,6 +1020,8 @@ func NewAnnotationContainer() *AnnotationContainer {
 type AnnotationQuery struct {
 	// Name of annotation.
 	Name string `json:"name"`
+	// Description of the annotation query, shown as a tooltip on its toggle in the dashboard controls.
+	Description *string `json:"description,omitempty"`
 	// Datasource where the annotations data is
 	Datasource DataSourceRef `json:"datasource"`
 	// When enabled the annotation query is issued with every dashboard refresh

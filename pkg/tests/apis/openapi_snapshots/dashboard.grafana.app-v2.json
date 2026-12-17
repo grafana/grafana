@@ -2014,6 +2014,10 @@
           "builtIn": {
             "type": "boolean"
           },
+          "description": {
+            "description": "Description of the annotation query, shown as a tooltip on its toggle in the dashboard controls.",
+            "type": "string"
+          },
           "enable": {
             "type": "boolean",
             "default": false

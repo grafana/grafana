@@ -1914,6 +1914,12 @@ func convertAnnotationsToV1(annotations []dashv2alpha1.DashboardAnnotationQueryK
 			}
 		}
 
+		// Set after the legacy options so the typed field wins over a description that an earlier
+		// conversion stored in legacyOptions, before the typed field existed.
+		if annotation.Spec.Description != nil && *annotation.Spec.Description != "" {
+			annotationMap["description"] = *annotation.Spec.Description
+		}
+
 		result = append(result, annotationMap)
 	}
 
