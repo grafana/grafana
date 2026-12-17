@@ -477,6 +477,10 @@ export class StackedWithChartLayout extends BigValueLayout {
   getPanelStyles() {
     const styles = super.getPanelStyles();
     styles.flexDirection = 'column';
+    if (this.justifyCenter) {
+      // in a column alignItems is horizontal, so the vertical overflow check in getCenterAlignment doesn't apply
+      styles.alignItems = 'safe center';
+    }
     return styles;
   }
 }

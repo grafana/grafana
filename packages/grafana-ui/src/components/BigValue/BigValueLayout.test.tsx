@@ -142,6 +142,13 @@ describe('BigValueLayout', () => {
 
       expect(layout.getPanelStyles().alignItems).toBe('safe center');
     });
+
+    it('keeps the start of the value visible horizontally in the stacked chart layout when fixed text is too tall', () => {
+      const layout = buildLayout(getProps({ width: 150, height: 150, text: { valueSize: 200 } }));
+
+      expect(layout).toBeInstanceOf(StackedWithChartLayout);
+      expect(layout.getPanelStyles()).toMatchObject({ flexDirection: 'column', alignItems: 'safe center' });
+    });
   });
 
   describe('percentChangeColor', () => {
