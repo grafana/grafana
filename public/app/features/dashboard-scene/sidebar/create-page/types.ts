@@ -32,7 +32,10 @@ export interface DashboardPagePanel {
   id: number;
   /** The scene key, such as panel-3. */
   key: string;
-  /** The title as the viewer sees it, with variables interpolated. */
+  /**
+   * The title as the viewer sees it, with variables interpolated. When the panel or a row or tab around it repeats,
+   * the title as written, since a repeat shows it once per value.
+   */
   title: string;
   /** The panel plugin id, such as timeseries or stat. */
   type: string;
@@ -47,8 +50,26 @@ export interface DashboardPagePanel {
    * Undefined when its rows and tabs define none.
    */
   variables?: Record<string, string | string[]>;
-  /** The panel as it is on screen, saved or not. A library panel is a reference to it. */
-  definition: Panel;
+  /**
+   * The window the panel shows, when its time settings differ from the dashboard's. Worked out by Grafana, so it can be
+   * used as it is.
+   */
+  timeRange?: DashboardPagePanelTimeRange;
+  /**
+   * The panel as it is on screen. Sent only when the dashboard has unsaved changes, and for library panels, which the
+   * saved dashboard holds only as a reference. Otherwise the saved dashboard has the same panel. A library panel keeps
+   * its `libraryPanel` reference beside its queries, and is only the reference when it couldn't be loaded.
+   */
+  definition?: Panel;
+}
+
+export interface DashboardPagePanelTimeRange {
+  fromMs: number;
+  toMs: number;
+  /** How the panel header describes it, such as "Last 1 hour timeshift -1d". */
+  description: string;
+  /** The second window the panel draws for comparison, such as the day before. */
+  compare?: { offset: string; fromMs: number; toMs: number };
 }
 
 /**

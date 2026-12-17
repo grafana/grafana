@@ -8,24 +8,36 @@ import {
   SceneVariableSet,
   type SceneObject,
   type SceneObjectUrlValues,
+  type SceneTimeRangeLike,
   type SceneVariable,
   type VizPanel,
 } from '@grafana/scenes';
+import { type LibraryPanel, type Panel } from '@grafana/schema';
+import { getLibraryPanel } from 'app/features/library-panels/state/api';
 
 import { ConditionalRenderingGroup } from '../../conditional-rendering/group/ConditionalRenderingGroup';
 import { type DashboardScene } from '../../scene/DashboardScene';
+import { type LibraryPanelBehavior } from '../../scene/LibraryPanelBehavior';
 import { AutoGridItem } from '../../scene/layout-auto-grid/AutoGridItem';
 import { DashboardGridItem } from '../../scene/layout-default/DashboardGridItem';
 import { RowRepeaterBehavior } from '../../scene/layout-default/RowRepeaterBehavior';
+import {
+  getPanelTimeOverride,
+  PanelTimeRange,
+  type PanelTimeRangeState,
+} from '../../scene/panel-timerange/PanelTimeRange';
+import { getCompareTimeRange } from '../../scene/panel-timerange/timeCompare/getCompareTimeRange';
 import { isRowItem, isTabItem } from '../../scene/types/LayoutItemTypeGuards';
 import { vizPanelToPanel } from '../../serialization/transformSceneToSaveModel';
 import { isRepeatCloneOrChildOf } from '../../utils/clone';
 import { getDashboardUrl } from '../../utils/getDashboardUrl';
+import { getLibraryPanelBehavior } from '../../utils/utils';
 import { getPanelIdForVizPanel } from '../../utils/utils-panels';
 
 import {
   DASHBOARD_PAGE_SOURCE_VERSION,
   type DashboardPagePanel,
+  type DashboardPagePanelTimeRange,
   type DashboardPageSection,
   type DashboardPageSource,
 } from './types';
@@ -56,7 +68,8 @@ export function getPagePanels(dashboard: DashboardScene): PagePanelEntry[] {
       panel,
       id: getPanelIdForVizPanel(panel),
       key,
-      title: interpolateText(panel, panel.state.title) || key,
+      // A repeat interpolates its first value into the title, while the panel stands for every value.
+      title: (isRepeated(panel) ? panel.state.title : interpolateText(panel, panel.state.title)) || key,
       sections: getSections(panel),
     });
   }
@@ -64,9 +77,15 @@ export function getPagePanels(dashboard: DashboardScene): PagePanelEntry[] {
   return entries;
 }
 
-export function buildDashboardPageSource(dashboard: DashboardScene): DashboardPageSource {
+export async function buildDashboardPageSource(dashboard: DashboardScene): Promise<DashboardPageSource> {
   const { uid, title, meta, isEditing, isDirty } = dashboard.state;
   const timeRange = getTimeRange(dashboard);
+  const context: PanelContext = {
+    includeDefinitions: Boolean(isDirty),
+    dashboardTimeRange: sceneGraph.getTimeRange(dashboard),
+    loadLibraryPanel: memoizeLibraryPanelLoads(),
+  };
+  const panels = await Promise.all(getPagePanels(dashboard).map((entry) => toPagePanel(entry, context)));
   const variables = getVariableValues(dashboard);
   const viewParams = getViewParams(dashboard);
   const toUrl = (updateQuery: SceneObjectUrlValues) =>
@@ -84,27 +103,145 @@ export function buildDashboardPageSource(dashboard: DashboardScene): DashboardPa
     folderTitle: meta.folderTitle,
     isEditing: Boolean(isEditing),
     hasUnsavedChanges: Boolean(isDirty),
-    panels: getPagePanels(dashboard).map(toPagePanel),
+    panels,
     timeRange,
     variables,
   };
 }
 
-function toPagePanel({ panel, id, key, title, sections }: PagePanelEntry): DashboardPagePanel {
-  const gridItem = panel.parent;
+interface PanelContext {
+  /** The saved dashboard has every other panel as it is on screen, so definitions only go with unsaved changes. */
+  includeDefinitions: boolean;
+  dashboardTimeRange: SceneTimeRangeLike;
+  loadLibraryPanel: (uid: string) => Promise<LibraryPanel | undefined>;
+}
+
+type TimeSettings = Pick<PanelTimeRangeState, 'timeFrom' | 'timeShift' | 'compareWith'>;
+
+async function toPagePanel(
+  { panel, id, key, title, sections }: PagePanelEntry,
+  context: PanelContext
+): Promise<DashboardPagePanel> {
+  const library = getLibraryPanelBehavior(panel);
+  const { definition, timeSettings } = library
+    ? await getLibraryPanelDefinition(panel, library, context)
+    : {
+        definition: context.includeDefinitions ? getDefinition(panel) : undefined,
+        timeSettings: getTimeSettings(panel),
+      };
 
   return {
     id,
     key,
     title,
-    type: panel.state.pluginId,
+    type: definition?.type ?? panel.state.pluginId,
     sections,
     repeat: getPanelRepeat(panel),
     hidden: isConditionallyHidden(panel) || undefined,
     variables: getSectionVariableValues(panel),
-    // The grid item holds the panel's repeat settings.
-    definition: vizPanelToPanel(panel, undefined, false, gridItem instanceof DashboardGridItem ? gridItem : undefined),
+    timeRange: getPanelTimeRange(panel, timeSettings, context.dashboardTimeRange),
+    definition,
   };
+}
+
+function getDefinition(panel: VizPanel, serialized = panel): Panel {
+  const gridItem = panel.parent;
+  // The grid item holds the panel's repeat settings.
+  return vizPanelToPanel(serialized, undefined, false, gridItem instanceof DashboardGridItem ? gridItem : undefined);
+}
+
+// The saved dashboard only has a reference to a library panel, so its queries go with it whether or not anything is
+// unsaved. A library panel loads when it first comes on screen, so one in a tab the viewer hasn't opened or in a
+// collapsed row is fetched here instead.
+async function getLibraryPanelDefinition(
+  panel: VizPanel,
+  library: LibraryPanelBehavior,
+  context: PanelContext
+): Promise<{ definition: Panel; timeSettings?: TimeSettings }> {
+  const { uid, name, isLoaded } = library.state;
+  const libraryPanel = { uid, name };
+
+  if (isLoaded) {
+    // Without the behavior, the panel serializes as the panel it renders instead of as the reference.
+    return {
+      definition: { ...getDefinition(panel, panel.clone({ $behaviors: undefined })), libraryPanel },
+      timeSettings: getTimeSettings(panel),
+    };
+  }
+
+  const loaded = await context.loadLibraryPanel(uid);
+  if (!loaded) {
+    return { definition: vizPanelToPanel(panel) };
+  }
+
+  const { model } = loaded;
+  return {
+    definition: { ...model, id: getPanelIdForVizPanel(panel), libraryPanel: { uid, name: loaded.name } },
+    timeSettings: { timeFrom: model.timeFrom, timeShift: model.timeShift, compareWith: model.timeCompare },
+  };
+}
+
+// A library panel used several times on a dashboard is fetched once.
+function memoizeLibraryPanelLoads(): PanelContext['loadLibraryPanel'] {
+  const loads = new Map<string, Promise<LibraryPanel | undefined>>();
+
+  return (uid) => {
+    let load = loads.get(uid);
+    if (!load) {
+      load = getLibraryPanel(uid, true).catch(() => undefined);
+      loads.set(uid, load);
+    }
+    return load;
+  };
+}
+
+function getTimeSettings(panel: VizPanel): TimeSettings | undefined {
+  const { $timeRange } = panel.state;
+  return $timeRange instanceof PanelTimeRange ? $timeRange.state : undefined;
+}
+
+// A panel on screen keeps the window it shows. One that isn't holds a placeholder until it activates, so its window is
+// worked out from the dashboard's the way it would be on screen.
+function getPanelTimeRange(
+  panel: VizPanel,
+  settings: TimeSettings | undefined,
+  dashboardTimeRange: SceneTimeRangeLike
+): DashboardPagePanelTimeRange | undefined {
+  if (!settings?.timeFrom && !settings?.timeShift && !settings?.compareWith) {
+    return undefined;
+  }
+
+  const { $timeRange } = panel.state;
+  const { timeRange, timeInfo } =
+    $timeRange instanceof PanelTimeRange && $timeRange.isActive
+      ? { timeRange: $timeRange.state.value, timeInfo: $timeRange.state.timeInfo ?? '' }
+      : getPanelTimeOverride(settings, dashboardTimeRange.state.value, {
+          interpolate: (text) => sceneGraph.interpolate(panel, text),
+          getTimeZone: () => dashboardTimeRange.getTimeZone(),
+          getFiscalYearStartMonth: () => dashboardTimeRange.state.fiscalYearStartMonth,
+        });
+  const { compareWith } = settings;
+  const compare = getCompareTimeRange(timeRange, compareWith);
+
+  return {
+    fromMs: timeRange.from.valueOf(),
+    toMs: timeRange.to.valueOf(),
+    description: timeInfo,
+    ...(compare &&
+      compareWith && { compare: { offset: compareWith, fromMs: compare.from.valueOf(), toMs: compare.to.valueOf() } }),
+  };
+}
+
+function isRepeated(panel: VizPanel): boolean {
+  if (getPanelRepeat(panel)) {
+    return true;
+  }
+  for (let parent: SceneObject | undefined = panel.parent; parent; parent = parent.parent) {
+    if (getSectionRepeat(parent)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 function getPanelRepeat(panel: VizPanel): string | undefined {
@@ -143,18 +280,18 @@ function isConditionallyHidden(panel: VizPanel): boolean {
 }
 
 // A rule is only evaluated while its section is on screen, so one in a tab the viewer hasn't opened still holds its
-// default. Checking it again evaluates its variable and time range conditions without activating anything, but a data
-// condition needs its panel's query, so its result stays unknown. The rule's own check would drop that condition, and
-// with "or" in a show rule, or "and" in a hide rule, the others alone could hide a panel the data would show. So the
-// panel counts as hidden only when the rule hides it whichever way the unknown conditions turn out.
+// default. Its variable and time range conditions can be evaluated without activating or changing anything, but a
+// data condition needs its panel's query, so its result stays unknown. The rule's own check would drop that condition,
+// and with "or" in a show rule, or "and" in a hide rule, the others alone could hide a panel the data would show. So
+// the panel counts as hidden only when the rule hides it whichever way the unknown conditions turn out.
 function hidesWhateverUnknownConditionsTurnOut(rule: ConditionalRenderingGroup): boolean {
-  rule.forceCheck();
   const { conditions, condition, visibility } = rule.state;
   if (conditions.length === 0) {
     return false;
   }
+  const known = conditions.map((item) => item.evaluate());
   const shows = (unknown: boolean) => {
-    const results = conditions.map((item) => item.state.result ?? unknown);
+    const results = known.map((result) => result ?? unknown);
     const matched = condition === 'and' ? results.every(Boolean) : results.some(Boolean);
     return visibility === 'show' ? matched : !matched;
   };

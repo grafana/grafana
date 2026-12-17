@@ -1,4 +1,4 @@
-import { act, cleanup, screen } from '@testing-library/react';
+import { act, cleanup, screen, waitFor } from '@testing-library/react';
 import { render } from 'test/test-utils';
 
 import { useAssistant } from '@grafana/assistant';
@@ -122,7 +122,7 @@ describe('DashboardCreatePageButton', () => {
     await user.click(await screen.findByRole('button', { name: 'Page' }));
     await user.click(await screen.findByRole('menuitem', { name: 'Presentation' }));
 
-    expect(openAssistant).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(openAssistant).toHaveBeenCalledTimes(1));
     const props = openAssistant.mock.calls[0][0];
     expect(props).toMatchObject({
       origin: 'grafana/dashboard-create-page',
@@ -155,7 +155,7 @@ describe('DashboardCreatePageButton', () => {
     await user.click(await screen.findByRole('button', { name: 'Page' }));
     await user.click(await screen.findByRole('menuitem', { name: 'Executive summary' }));
 
-    expect(openAssistant).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(openAssistant).toHaveBeenCalledTimes(1));
     const props = openAssistant.mock.calls[0][0];
     expect(props.prompt).toBe('Create an executive summary Page from this dashboard for leadership.');
     expect(props.context[1].params.data.request).toEqual({ kind: 'exec-summary' });

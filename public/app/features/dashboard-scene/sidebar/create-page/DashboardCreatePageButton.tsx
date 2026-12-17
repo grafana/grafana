@@ -39,9 +39,9 @@ function CreatePageButton({ dashboard }: Props) {
     return null;
   }
 
-  const onCreatePage = (kind: DashboardPageKind) => {
+  const onCreatePage = async (kind: DashboardPageKind) => {
     try {
-      openAssistant(dashboardPageAssistantProps(dashboard, kind));
+      openAssistant(await dashboardPageAssistantProps(dashboard, kind));
       DashboardInteractions.createPageClicked({ kind });
     } catch (error) {
       notifyApp.error(t('dashboard.sidebar.create-page.error', 'Could not open Grafana Assistant'));

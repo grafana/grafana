@@ -12,8 +12,8 @@ const DASHBOARD_PAGE_ORIGIN = 'grafana/dashboard-create-page';
  * What the Assistant opens with. The dashboard item lets its dashboard tools find the saved dashboard; the structured
  * item is the dashboard as it is on screen, with unsaved edits, the time range and the variable values.
  */
-function dashboardPageContext(dashboard: DashboardScene, kind: DashboardPageKind): ChatContextItem[] {
-  const source = buildDashboardPageSource(dashboard);
+async function dashboardPageContext(dashboard: DashboardScene, kind: DashboardPageKind): Promise<ChatContextItem[]> {
+  const source = await buildDashboardPageSource(dashboard);
   const data: DashboardPageSource & { request: DashboardPageRequest } = { ...source, request: { kind } };
 
   return [
@@ -45,12 +45,15 @@ function dashboardPagePrompt(kind: DashboardPageKind): string {
 }
 
 /** Sent straight away: the user confirms the storyboard the Skill proposes before anything is built. */
-export function dashboardPageAssistantProps(dashboard: DashboardScene, kind: DashboardPageKind): OpenAssistantProps {
+export async function dashboardPageAssistantProps(
+  dashboard: DashboardScene,
+  kind: DashboardPageKind
+): Promise<OpenAssistantProps> {
   return {
     origin: DASHBOARD_PAGE_ORIGIN,
     mode: 'assistant',
     prompt: dashboardPagePrompt(kind),
-    context: dashboardPageContext(dashboard, kind),
+    context: await dashboardPageContext(dashboard, kind),
     autoSend: true,
   };
 }

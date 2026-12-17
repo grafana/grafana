@@ -3269,7 +3269,7 @@ var (
 		},
 		{
 			Name:        "dashboard.createPage",
-			Description: "Adds a Page menu to the dashboard sidebar that asks Grafana Assistant to build a presentation or an executive summary Page from the dashboard",
+			Description: "Adds a Page menu to the dashboard sidebar that asks Grafana Assistant to build a presentation or an executive summary Page from the dashboard. Enable it only where Pages and the Assistant's Page skill are enabled, since the menu cannot tell whether they are",
 			Stage:       FeatureStageExperimental,
 			Owner:       grafanaDashboardsSquad,
 			Expression:  "false",
