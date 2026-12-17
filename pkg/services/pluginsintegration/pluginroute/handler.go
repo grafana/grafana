@@ -31,7 +31,7 @@ import (
 	"k8s.io/kube-openapi/pkg/common"
 
 	"github.com/grafana/grafana-app-sdk/app"
-	appclientv3 "github.com/grafana/grafana-app-sdk/plugin/client/v3"
+	clientv3 "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
 	"github.com/grafana/grafana/apps/secret/pkg/decrypt"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	appsdkapiserver "github.com/grafana/grafana/pkg/apiserver/appsdk"
@@ -62,7 +62,7 @@ type Options struct {
 	PluginInfo          plugins.Info
 	Storage             StorageProvider
 	PluginClient        appsettings.PluginClient
-	ClientV3            appclientv3.Client
+	ClientV3            clientv3.Client
 	ContextProvider     appsettings.PluginContextWrapper
 	Decrypter           decrypt.DecryptService
 	AccessChecker       pluginaccesscontrol.AppAccessChecker

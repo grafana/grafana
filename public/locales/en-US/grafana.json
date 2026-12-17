@@ -2130,6 +2130,7 @@
         "datasource": "Alertmanager data source",
         "datasource-autosync-badge": "Auto-sync",
         "datasource-prometheus-unsupported": "Doesn't share its full configuration. Upload its YAML file instead.",
+        "datasource-types-error": "Failed to load the Alertmanager data sources",
         "embedded-yaml-parse-error": "The YAML in \"alertmanager_config\" has a syntax error: {{message}}",
         "heading": "Import notification configuration",
         "invalid-alertmanager-config": "The \"alertmanager_config\" key must be an Alertmanager configuration object or a YAML string",
@@ -16716,15 +16717,22 @@
       "add-query": "Add query",
       "message": "Add a query, expression, or transformation to get started"
     },
+    "query-name-input": "Query name",
     "query-options-bar": {
-      "edit-option": "Edit {{label}}",
       "inspect-queries": "Inspect queries",
+      "interval-not-available": "not available",
       "label": {
         "interval": "Interval",
         "max-data-points": "Max data points",
         "min-interval": "Min interval",
         "relative-time": "Relative time",
         "time-shift": "Time shift"
+      },
+      "option-name": {
+        "default": "{{label}} {{value}}, default",
+        "interval-computed": "{{label}} {{value}}, computed",
+        "not-set": "{{label}}, not set",
+        "set": "{{label}} {{value}}"
       },
       "placeholder": {
         "no-limit": "No limit"
@@ -16734,18 +16742,20 @@
     },
     "sidebar": {
       "add": "Add",
-      "add-below": "Add below {{id}}",
+      "add-below-card": "Add below {{name}}",
       "add-expression": "Add expression",
       "add-expression-disabled": "Expressions are not supported with the Dashboard data source",
       "add-query": "Add query",
       "add-saved-query": "Add saved query",
       "add-transformation": "Add transformation",
-      "add-transformation-below": "Add transformation below {{id}}",
+      "add-transformation-below-card": "Add transformation below {{name}}",
       "alerts_one": "Alerts ({{count}})",
       "alerts_other": "Alerts ({{count}})",
       "alerts-loading": "Alerts",
-      "card-click": "Select card {{id}}",
-      "card-multi-select": "Include card {{id}} in bulk selection",
+      "card-bulk-select": "Include {{name}} in bulk selection",
+      "card-state-disabled": "Disabled",
+      "card-state-error": "Error: {{error}}",
+      "card-state-hidden": "Hidden",
       "data": "Data",
       "drag-announce-cancel": "Reordering cancelled. {{item}} returned to position {{position}} of {{total}}.",
       "drag-announce-drop": "Dropped {{item}} at position {{position}} of {{total}}.",
@@ -16789,7 +16799,8 @@
     },
     "transformation-name": {
       "auto-placeholder": "(Auto)",
-      "edit": "Edit transformation name"
+      "edit": "Edit transformation name",
+      "input": "Transformation name"
     },
     "validation": {
       "duplicate-name": "Query name already exists",
@@ -17614,6 +17625,8 @@
       "label-percent": "Percent"
     },
     "description-graph-mode": "Stat panel graph / sparkline mode",
+    "description-label-text": "Replaces the name from the data. Leave empty to use the name.",
+    "description-show-label": "Show the name above the value",
     "description-text-mode": "Control if name and value is displayed or just name",
     "graph-mode": {
       "options": {
@@ -17631,7 +17644,9 @@
     "name-comparison": "Comparison",
     "name-comparison-value": "Comparison value",
     "name-graph-mode": "Graph mode",
+    "name-label-text": "Label text",
     "name-layout": "Layout",
+    "name-show-label": "Show label",
     "name-show-percent-change": "Show percent change",
     "name-size": "Size",
     "name-text-alignment": "Text alignment",
@@ -17643,6 +17658,7 @@
       "label-same-as-value": "Same as Value",
       "label-standard": "Standard"
     },
+    "placeholder-label-text": "From data",
     "presets": {
       "horizontal-threshold-value": "Horizontal threshold value",
       "horizontal-threshold-value-desc": "Horizontal, value color from thresholds, no sparkline",
@@ -17664,6 +17680,10 @@
     "quick-edits": {
       "calculation": "Calculation",
       "color": "Color",
+      "label-from-data": "Label from data",
+      "label-hidden": "No label",
+      "label-text": "Label text",
+      "show-label": "Show label",
       "text": "Text",
       "text-title-size": "Title size",
       "text-value-size": "Value size"
