@@ -140,8 +140,11 @@ func ProvideAuthZClients(
 			return nil, errors.New("embedded user permission loader is not configured")
 		}
 		sql := legacysql.NewDatabaseProvider(db)
+		//nolint:staticcheck // not yet migrated to OpenFeature
+		useResourceAccessMapper := features.IsEnabledGlobally(featuremgmt.FlagAuthzResourceAccessMapper)
 		rbacSettings := rbac.Settings{
-			CacheTTL: authCfg.cacheTTL,
+			CacheTTL:                authCfg.cacheTTL,
+			UseResourceAccessMapper: useResourceAccessMapper,
 		}
 		if cfg != nil {
 			rbacSettings.AnonOrgRole = cfg.Anonymous.OrgRole
@@ -184,7 +187,7 @@ func ProvideAuthZClients(
 			rbac.NewTokenPermissionExpander(
 				acService,
 				permissionRegistry,
-				rbac.NewMapperRegistry(),
+				rbac.NewMapperRegistryFor(rbacSettings.UseResourceAccessMapper),
 				log.New("authz-grpc-server"),
 			),
 		)
@@ -512,8 +515,9 @@ func RegisterRBACAuthZService(
 		reg,
 		cache,
 		rbac.Settings{
-			CacheTTL:            cfg.CacheTTL,
-			LocalFolderCacheTTL: cfg.LocalFolderCacheTTL,
+			CacheTTL:                cfg.CacheTTL,
+			LocalFolderCacheTTL:     cfg.LocalFolderCacheTTL,
+			UseResourceAccessMapper: cfg.ResourceAccessMapper,
 		}, // anonymous org role can only be set in-proc
 	)
 

@@ -1026,6 +1026,10 @@ const (
 	// Build the access-control folder tree by listing folders via the unified-storage search index (lightweight UID+parent refs) instead of a full object list, avoiding paged object-list round-trips.
 	FlagAuthzListFoldersViaSearch = "authz.listFoldersViaSearch"
 
+	// FlagAuthzResourceAccessMapper
+	// Translate authorization requests to RBAC actions and scopes with the ResourceAccess declarations instead of the hard-coded mapper. Both answer the same.
+	FlagAuthzResourceAccessMapper = "authz.resourceAccessMapper"
+
 	// FlagLibraryElementsFolderTreeViaSearch
 	// Build the library-elements folder tree by listing folders via the unified-storage search index (lightweight UID+parent refs) instead of a full object list, avoiding paged object-list round-trips on GET /api/library-elements.
 	FlagLibraryElementsFolderTreeViaSearch = "libraryElements.folderTreeViaSearch"

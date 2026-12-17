@@ -3351,6 +3351,16 @@ var (
 			Generate:     Generate{Go: true},
 		},
 		{
+			Name:            "authz.resourceAccessMapper",
+			Description:     "Translate authorization requests to RBAC actions and scopes with the ResourceAccess declarations instead of the hard-coded mapper. Both answer the same.",
+			Stage:           FeatureStageExperimental,
+			Owner:           identityAccessTeam,
+			RequiresRestart: true,
+			HideFromDocs:    true,
+			Expression:      "false",
+			Generate:        Generate{Go: true},
+		},
+		{
 			Name:         "libraryElements.folderTreeViaSearch",
 			Description:  "Build the library-elements folder tree by listing folders via the unified-storage search index (lightweight UID+parent refs) instead of a full object list, avoiding paged object-list round-trips on GET /api/library-elements.",
 			Stage:        FeatureStageExperimental,

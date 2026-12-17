@@ -1391,6 +1391,21 @@
     },
     {
       "metadata": {
+        "name": "authz.resourceAccessMapper",
+        "resourceVersion": "1797523200000",
+        "creationTimestamp": "2026-12-17T16:00:00Z"
+      },
+      "spec": {
+        "description": "Translate authorization requests to RBAC actions and scopes with the ResourceAccess declarations instead of the hard-coded mapper. Both answer the same.",
+        "stage": "experimental",
+        "codeowner": "@grafana/identity-access-team",
+        "requiresRestart": true,
+        "hideFromDocs": true,
+        "expression": "false"
+      }
+    },
+    {
+      "metadata": {
         "name": "authz.useLegacyCheck",
         "resourceVersion": "1791463413681",
         "creationTimestamp": "2026-10-08T12:43:33Z"
