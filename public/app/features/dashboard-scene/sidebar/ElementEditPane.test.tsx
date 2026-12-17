@@ -52,7 +52,7 @@ describe('ElementEditPane after UPDATE_VARIABLE mutation', () => {
     activateFullSceneTree(dashboard);
 
     const editPane = dashboard.state.sidebar;
-    editPane.selectObject(variable, { force: true });
+    editPane.openElementSettings(variable);
 
     render(<PaneHost editPane={editPane} />);
 

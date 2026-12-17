@@ -27,7 +27,7 @@ jobs:
         run: |
           set -euo pipefail
           build_dir=$(mktemp -d)
-          go build -trimpath -ldflags='-s -w' -o "$build_dir/search-engine-adapter" ./pkg/cmd/search-engine-adapter
+          go build -buildvcs=false -trimpath -ldflags='-s -w' -o "$build_dir/search-engine-adapter" ./pkg/cmd/search-engine-adapter
 
           image="$IMAGE_REPOSITORY:${GITHUB_SHA:0:12}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
           docker build --platform linux/amd64 \
