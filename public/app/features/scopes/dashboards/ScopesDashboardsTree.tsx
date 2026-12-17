@@ -213,7 +213,11 @@ export function ScopesDashboardsTreeFolderItem({
   );
 }
 
-const getScopesDashboardsTreeFolderItemStyles = (theme: GrafanaTheme2, megaMenuStyle?: boolean, visualRefreshEnabled?: boolean) => {
+const getScopesDashboardsTreeFolderItemStyles = (
+  theme: GrafanaTheme2,
+  megaMenuStyle?: boolean,
+  visualRefreshEnabled?: boolean
+) => {
   return {
     container: css({
       display: 'flex',
