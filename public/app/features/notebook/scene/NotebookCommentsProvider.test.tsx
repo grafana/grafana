@@ -1,7 +1,7 @@
 import { getGrafanaContextMock } from 'test/mocks/getGrafanaContextMock';
 import { getWrapper, render, screen } from 'test/test-utils';
 
-import { SceneTimeRange } from '@grafana/scenes';
+import { SceneRefreshPicker, SceneTimePicker, SceneTimeRange } from '@grafana/scenes';
 import { KioskMode } from 'app/types/dashboard';
 
 import { NotebookCommentsProvider } from './NotebookCommentsProvider';
@@ -20,6 +20,8 @@ function renderProvider(kioskMode?: KioskMode) {
     uid: 'nb1',
     body: new NotebookLayoutManager({ cells: [] }),
     $timeRange: new SceneTimeRange({ from: 'now-6h', to: 'now' }),
+    timePicker: new SceneTimePicker({}),
+    refreshPicker: new SceneRefreshPicker({}),
   });
   const context = getGrafanaContextMock();
   context.chrome.update({ kioskMode });
