@@ -56,8 +56,8 @@ class LegacyAnnotationServer implements AnnotationServer {
  * (`grafana.kubernetesAnnotationsClient`) and presence of the `annotation.grafana.app`
  * group in the apiserver discovery list. Calling the new endpoints when the
  * group isn't registered would 404, so we require both signals before
- * switching off legacy. The discovery lookup is cached for the page lifetime
- * inside `isAnnotationApiAvailable`.
+ * switching off legacy. API discovery caches the lookup, so this is cheap to
+ * call per operation.
  */
 export function isK8sAnnotationsClientEnabled(): Promise<boolean> {
   if (!getFeatureFlagClient().getBooleanValue(FlagKeys.GrafanaKubernetesAnnotationsClient, false)) {
