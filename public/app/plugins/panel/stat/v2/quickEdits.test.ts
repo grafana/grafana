@@ -39,6 +39,24 @@ describe('stat v2 quick edits', () => {
     expect(optionIds).not.toContain('textMode');
   });
 
+  it('offers the color style in the color edit, not the color mode', () => {
+    const edit = plugin.getQuickEdits().find((e) => e.id === 'color');
+
+    expect(edit?.optionIds).toEqual(['colorStyle', 'graphMode']);
+  });
+
+  it.each<{ options: StatV2Options; text: string }>([
+    { options: {} as StatV2Options, text: 'Default background' },
+    { options: { colorStyle: 'wash' } as StatV2Options, text: 'Text color and wash' },
+    { options: { colorStyle: 'fixed' } as StatV2Options, text: 'Fixed color' },
+    // A migrated panel that still has only its v1 color mode.
+    { options: { colorMode: 'background' } as StatV2Options, text: 'Gradient' },
+  ])('summarizes the color style for $options', ({ options, text }) => {
+    const edit = plugin.getQuickEdits().find((e) => e.id === 'color');
+
+    expect(edit?.summary?.({ options, fieldConfig: { defaults: {}, overrides: [] } })).toEqual({ text });
+  });
+
   it('relabels only options it names', () => {
     for (const edit of plugin.getQuickEdits()) {
       expect(Object.keys(edit.labels ?? {}).filter((id) => !edit.optionIds.includes(id))).toEqual([]);
