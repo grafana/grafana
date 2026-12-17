@@ -1051,7 +1051,7 @@
   },
   "public/app/features/alerting/unified/components/notification-policies/EditNotificationPolicyForm.tsx": {
     "@grafana/require-no-margin": {
-      "count": 13
+      "count": 3
     }
   },
   "public/app/features/alerting/unified/components/notification-policies/PoliciesTree.tsx": {
