@@ -39,10 +39,14 @@ func TestMain(m *testing.M) {
 }
 
 func setupAMTest(t *testing.T) *alertmanager {
+	return setupAMTestWithAppURL(t, "http://localhost:9093")
+}
+
+func setupAMTestWithAppURL(t *testing.T, appURL string) *alertmanager {
 	dir := t.TempDir()
 	cfg := &setting.Cfg{
 		DataPath: dir,
-		AppURL:   "http://localhost:9093",
+		AppURL:   appURL,
 	}
 
 	l := log.New("alertmanager-test")

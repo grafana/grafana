@@ -69,3 +69,29 @@ func AddDefaultLabelsAndAnnotations(alert *amv2.PostableAlert) {
 		}
 	}
 }
+
+// ExternalURLWarnings renders the template for the org with a sample alert and returns the messages of
+// the double-slash warnings after ExternalURL.
+func (moa *MultiOrgAlertmanager) ExternalURLWarnings(ctx context.Context, orgID int64, name, content string) ([]string, error) {
+	am, err := moa.AlertmanagerFor(orgID)
+	if err != nil {
+		return nil, err
+	}
+	return externalURLWarnings(ctx, am, name, content)
+}
+
+func externalURLWarnings(ctx context.Context, am Alertmanager, name, content string) ([]string, error) {
+	res, err := am.TestTemplate(ctx, apimodels.TestTemplatesConfigBodyParams{
+		Alerts:   []*amv2.PostableAlert{{Alert: amv2.Alert{Labels: amv2.LabelSet{}}}},
+		Template: content,
+		Name:     name,
+	})
+	if err != nil {
+		return nil, err
+	}
+	warnings := make([]string, 0, len(res.Warnings))
+	for _, w := range res.Warnings {
+		warnings = append(warnings, w.Message)
+	}
+	return warnings, nil
+}

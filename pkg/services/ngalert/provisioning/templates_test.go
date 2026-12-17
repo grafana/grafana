@@ -2425,3 +2425,70 @@ func TestTemplateService_ExternalURLJoin(t *testing.T) {
 		require.NoError(t, tmpl.ValidateExternalURLJoin())
 	})
 }
+
+func TestTemplateService_ExternalURLRenderer(t *testing.T) {
+	orgID := int64(1)
+	// The static check cannot see the slash behind the template call.
+	indirect := `{{ define "link" }}{{ template "base" . }}/alerting/list{{ end }}`
+	newTmpl := func(kind v1.TemplateKind) v1.TemplateGroup {
+		return v1.TemplateGroup{
+			Title:            "link",
+			Content:          indirect,
+			Kind:             kind,
+			ResourceMetadata: v1.ResourceMetadata{Manager: models.ProvenanceToManagerProperties(models.ProvenanceAPI)},
+		}
+	}
+	setup := func(r ExternalURLRenderer) *TemplateService {
+		sut, store, prov := createCheckedTemplateServiceSut()
+		store.GetFn = func(ctx context.Context, org int64) (*legacy_storage.ConfigRevision, error) {
+			return &legacy_storage.ConfigRevision{Config: &v1.AMConfigV1{}}, nil
+		}
+		prov.EXPECT().SetManagerProperties(mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(nil).Maybe()
+		return sut.WithExternalURLRenderer(r)
+	}
+
+	t.Run("rejects when the rendered output has a double slash", func(t *testing.T) {
+		sut := setup(func(ctx context.Context, org int64, name, content string) ([]string, error) {
+			require.Equal(t, orgID, org)
+			require.Equal(t, "link", name)
+			require.Equal(t, indirect, content)
+			return []string{"double slash"}, nil
+		})
+
+		_, err := sut.CreateTemplate(t.Context(), orgID, newTmpl(v1.TemplateKindGrafana))
+
+		require.ErrorIs(t, err, ErrTemplateInvalid)
+	})
+
+	t.Run("allows when there are no warnings", func(t *testing.T) {
+		sut := setup(func(context.Context, int64, string, string) ([]string, error) { return nil, nil })
+
+		_, err := sut.CreateTemplate(t.Context(), orgID, newTmpl(v1.TemplateKindGrafana))
+
+		require.NoError(t, err)
+	})
+
+	t.Run("fails open when rendering fails", func(t *testing.T) {
+		sut := setup(func(context.Context, int64, string, string) ([]string, error) { return nil, errors.New("boom") })
+
+		_, err := sut.CreateTemplate(t.Context(), orgID, newTmpl(v1.TemplateKindGrafana))
+
+		require.NoError(t, err)
+	})
+
+	t.Run("is not used when the ExternalURL check is off", func(t *testing.T) {
+		sut, store, prov := createTemplateServiceSut()
+		store.GetFn = func(ctx context.Context, org int64) (*legacy_storage.ConfigRevision, error) {
+			return &legacy_storage.ConfigRevision{Config: &v1.AMConfigV1{}}, nil
+		}
+		prov.EXPECT().SetManagerProperties(mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(nil)
+		sut = sut.WithExternalURLRenderer(func(context.Context, int64, string, string) ([]string, error) {
+			t.Fatal("renderer must not be called")
+			return nil, nil
+		})
+
+		_, err := sut.CreateTemplate(t.Context(), orgID, newTmpl(v1.TemplateKindGrafana))
+
+		require.NoError(t, err)
+	})
+}

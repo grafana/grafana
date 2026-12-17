@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 
 	"github.com/grafana/grafana/pkg/infra/log"
@@ -26,6 +27,10 @@ const (
 	externalURLCheckAll
 )
 
+// ExternalURLRenderer renders the template and returns the messages of the double-slash warnings
+// found in its output after ExternalURL.
+type ExternalURLRenderer func(ctx context.Context, orgID int64, name, content string) ([]string, error)
+
 type TemplateService struct {
 	configStore     alertmanagerConfigStore
 	provenanceStore ProvisioningStore
@@ -35,7 +40,8 @@ type TemplateService struct {
 	limitsProvider  LimitsProvider
 	includeImported bool
 
-	externalURLCheck externalURLCheckMode
+	externalURLCheck    externalURLCheckMode
+	externalURLRenderer ExternalURLRenderer
 }
 
 func NewTemplateService(config alertmanagerConfigStore, prov ProvisioningStore, xact TransactionManager, log log.Logger, validator validation.ProvenanceStatusTransitionValidator) *TemplateService {
@@ -59,7 +65,8 @@ func (t *TemplateService) WithIncludeImported() *TemplateService {
 		limitsProvider:  t.limitsProvider,
 		includeImported: true,
 
-		externalURLCheck: t.externalURLCheck,
+		externalURLCheck:    t.externalURLCheck,
+		externalURLRenderer: t.externalURLRenderer,
 	}
 }
 
@@ -75,7 +82,8 @@ func (t *TemplateService) WithLimitsProvider(limits LimitsProvider) *TemplateSer
 		limitsProvider:  limits,
 		includeImported: t.includeImported,
 
-		externalURLCheck: t.externalURLCheck,
+		externalURLCheck:    t.externalURLCheck,
+		externalURLRenderer: t.externalURLRenderer,
 	}
 }
 
@@ -91,6 +99,15 @@ func (t *TemplateService) WithExternalURLCheckOnChange() *TemplateService {
 	return t.withExternalURLCheck(externalURLCheckOnChange)
 }
 
+// WithExternalURLRenderer returns a new TemplateService that, in addition to the static check, renders
+// the template and rejects it when the output has a double slash after ExternalURL.
+// This catches cases the static check cannot see, such as {{ template "base" . }}/path.
+func (t *TemplateService) WithExternalURLRenderer(r ExternalURLRenderer) *TemplateService {
+	c := *t
+	c.externalURLRenderer = r
+	return &c
+}
+
 func (t *TemplateService) withExternalURLCheck(mode externalURLCheckMode) *TemplateService {
 	return &TemplateService{
 		configStore:     t.configStore,
@@ -101,7 +118,8 @@ func (t *TemplateService) withExternalURLCheck(mode externalURLCheckMode) *Templ
 		limitsProvider:  t.limitsProvider,
 		includeImported: t.includeImported,
 
-		externalURLCheck: mode,
+		externalURLCheck:    mode,
+		externalURLRenderer: t.externalURLRenderer,
 	}
 }
 
@@ -263,7 +281,7 @@ func (t *TemplateService) createTemplate(ctx context.Context, revision *legacy_s
 	if tmpl.Kind == v1.TemplateKindMimir {
 		return v1.TemplateGroup{}, MakeErrTemplateInvalid(errors.New("templates of kind 'Mimir' cannot be created"))
 	}
-	if err := t.validateExternalURLJoin(tmpl, nil); err != nil {
+	if err := t.validateExternalURLJoin(ctx, orgID, tmpl, nil); err != nil {
 		return v1.TemplateGroup{}, err
 	}
 
@@ -330,7 +348,7 @@ func (t *TemplateService) updateTemplate(ctx context.Context, revision *legacy_s
 	if !found {
 		return v1.TemplateGroup{}, ErrTemplateNotFound.Errorf("")
 	}
-	if err := t.validateExternalURLJoin(tmpl, &existing); err != nil {
+	if err := t.validateExternalURLJoin(ctx, orgID, tmpl, &existing); err != nil {
 		return v1.TemplateGroup{}, err
 	}
 
@@ -500,7 +518,7 @@ func (t *TemplateService) getTemplateByUID(ctx context.Context, revision *legacy
 
 // validateExternalURLJoin rejects templates that append a '/'-prefixed path to ExternalURL.
 // existing is the stored template when updating, nil when creating.
-func (t *TemplateService) validateExternalURLJoin(tmpl v1.TemplateGroup, existing *v1.TemplateGroup) error {
+func (t *TemplateService) validateExternalURLJoin(ctx context.Context, orgID int64, tmpl v1.TemplateGroup, existing *v1.TemplateGroup) error {
 	switch {
 	case t.externalURLCheck == externalURLCheckOff:
 		return nil
@@ -509,6 +527,18 @@ func (t *TemplateService) validateExternalURLJoin(tmpl v1.TemplateGroup, existin
 	}
 	if err := tmpl.ValidateExternalURLJoin(); err != nil {
 		return MakeErrTemplateInvalid(err)
+	}
+	if t.externalURLRenderer == nil || tmpl.Kind == v1.TemplateKindMimir {
+		return nil
+	}
+	warnings, err := t.externalURLRenderer(ctx, orgID, tmpl.Title, tmpl.Content)
+	if err != nil {
+		// Fail open: rendering problems are reported elsewhere.
+		t.log.Warn("Failed to render template for the ExternalURL check", "template", tmpl.Title, "error", err)
+		return nil
+	}
+	if len(warnings) > 0 {
+		return MakeErrTemplateInvalid(fmt.Errorf("template %q: %s", tmpl.Title, warnings[0]))
 	}
 	return nil
 }

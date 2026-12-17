@@ -289,3 +289,30 @@ CommonAnnotations: {{ range .CommonAnnotations.SortedPairs }}{{ .Name }}={{ .Val
 		})
 	}
 }
+
+func TestIntegrationExternalURLWarnings(t *testing.T) {
+	testutil.SkipIntegrationTestInShortMode(t)
+
+	// Grafana's ExternalURL always ends with a slash.
+	am := setupAMTestWithAppURL(t, "http://localhost:3000/")
+
+	tests := map[string]struct {
+		content string
+		want    bool
+	}{
+		"direct":            {`{{ define "link" }}{{ .ExternalURL }}/alerting/list{{ end }}`, true},
+		"indirection":       {`{{ define "base" }}{{ .ExternalURL }}{{ end }}{{ define "link" }}{{ template "base" . }}/alerting/list{{ end }}`, true},
+		"pipeline":          {`{{ define "link" }}{{ .ExternalURL | trimSpace }}/alerting/list{{ end }}`, true},
+		"printf":            {`{{ define "link" }}{{ printf "%s/d/x" .ExternalURL }}{{ end }}`, true},
+		"no leading slash":  {`{{ define "link" }}{{ .ExternalURL }}alerting/list{{ end }}`, false},
+		"unrelated slash":   {`{{ define "link" }}{{ .Alerts.Firing | len }}/3{{ end }}`, false},
+		"label ExternalURL": {`{{ define "link" }}{{ .CommonLabels.ExternalURL }}/path{{ end }}`, false},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			warnings, err := externalURLWarnings(t.Context(), am, "link", tc.content)
+			require.NoError(t, err)
+			require.Equal(t, tc.want, len(warnings) > 0, "warnings: %v", warnings)
+		})
+	}
+}
