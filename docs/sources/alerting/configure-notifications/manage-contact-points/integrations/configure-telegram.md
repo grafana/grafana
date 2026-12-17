@@ -50,12 +50,12 @@ To set up the bot, complete the following steps.
 1. **Open the Telegram app** on your device.
 1. Find the Telegram bot named **BotFather**.
 1. Type or press `/newbot`.
-1. Choose a name for the bot. It must end in **bot** or **\_bot**. E.g. "my_bot".
+1. Choose a username for the bot that ends in `bot`, for example, `my_bot`.
 1. **Copy the API token**.
 
 #### Chat ID
 
-Add the bot to a group chat by following the steps below. Once the bot is added to the chat, you will be able to route your alert notifications to that group.
+After you add the bot to a group chat, you can send alert notifications to that group.
 
 1. In the Telegram app, **open a group or start a new one**.
 1. Search and **add the bot to the group**.
