@@ -577,7 +577,7 @@ export interface NotebookIncidentActionCompletedProperties extends EventProperty
 }
 
 /** Where a comment action happened: the box floating beside a cell, or the Comments pane in the sidebar. */
-export const NOTEBOOK_COMMENT_SURFACE = {
+const NOTEBOOK_COMMENT_SURFACE = {
   BOX: 'box',
   PANEL: 'panel',
 } as const;
@@ -585,7 +585,7 @@ export const NOTEBOOK_COMMENT_SURFACE = {
 export type NotebookCommentSurface = (typeof NOTEBOOK_COMMENT_SURFACE)[keyof typeof NOTEBOOK_COMMENT_SURFACE];
 
 /** What a comment mutation was trying to do. `resolve` and `reopen` change the state of a whole thread. */
-export const NOTEBOOK_COMMENT_ACTION = {
+const NOTEBOOK_COMMENT_ACTION = {
   CREATE: 'create',
   REPLY: 'reply',
   EDIT: 'edit',
@@ -597,7 +597,7 @@ export const NOTEBOOK_COMMENT_ACTION = {
 export type NotebookCommentAction = (typeof NOTEBOOK_COMMENT_ACTION)[keyof typeof NOTEBOOK_COMMENT_ACTION];
 
 /** Which control of the Comments pane changed what it lists. */
-export const NOTEBOOK_COMMENT_PANEL_FILTER = {
+const NOTEBOOK_COMMENT_PANEL_FILTER = {
   SEARCH: 'search',
   TAB: 'tab',
   SORT: 'sort',
