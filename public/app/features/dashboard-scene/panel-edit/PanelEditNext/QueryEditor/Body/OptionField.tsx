@@ -112,6 +112,8 @@ function getStyles(theme: GrafanaTheme2) {
     error: css({
       gridColumn: 3,
       justifySelf: 'start',
+      maxWidth: '100%',
+      overflowWrap: 'anywhere',
     }),
   };
 }
