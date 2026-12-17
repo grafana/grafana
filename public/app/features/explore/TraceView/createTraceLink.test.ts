@@ -175,20 +175,19 @@ describe('createTraceLogsLink across services', () => {
     createServiceSpan('order', 'checkout', 'root'),
     createServiceSpan('quote', 'quote.v2', 'order'),
   ];
-  const trace = {
-    traceID: 'trace1',
-    traceName: 'checkout',
-    duration: 1000,
-    startTime: 1_000_000,
-    spans,
-    processes: {},
-  } as unknown as Trace;
   const selector = String.raw`{service_name=~"load-generator|checkout|quote\\.v2", service_namespace="shop"}`;
-  const createLink = (traceToLogsOptions: Partial<TraceToLogsOptionsV2>) =>
+  const createLink = (traceToLogsOptions: Partial<TraceToLogsOptionsV2>, traceSpans = spans) =>
     createTraceLogsLink({
       splitOpenFn: jest.fn(),
       traceToLogsOptions: { datasourceUid: 'loki-uid', customQuery: false, ...traceToLogsOptions },
-      trace,
+      trace: {
+        traceID: 'trace1',
+        traceName: 'checkout',
+        duration: 1000,
+        startTime: 1_000_000,
+        spans: traceSpans,
+        processes: {},
+      } as unknown as Trace,
       logsDataSourceSettings: {
         uid: 'loki-uid',
         name: 'Loki',
@@ -229,5 +228,21 @@ describe('createTraceLogsLink across services', () => {
     const link = createLink({ customQuery: true, query: '{${__tags}} |= "${__trace.traceId}"' });
 
     expect(getExploreQuery(link!.href)).toBe(`${selector} |= "trace1"`);
+  });
+
+  it.each([
+    { root: 'checkout', child: 'MSSQL$SQLEXPRESS', matcher: String.raw`=~"checkout|MSSQL\\\x24SQLEXPRESS"` },
+    { root: 'MSSQL$SQLEXPRESS', child: 'MSSQL$SQLEXPRESS', matcher: String.raw`="MSSQL\x24SQLEXPRESS"` },
+    { root: '${TEAM}-${REGION}', child: '${TEAM}-${REGION}', matcher: String.raw`="\x24{TEAM}-\x24{REGION}"` },
+    { root: 'orders-[[REGION]]', child: 'orders-[[REGION]]', matcher: String.raw`="orders-\x5b[REGION]]"` },
+  ])('links to the logs of services $root and $child without reading variables in them', ({ root, child, matcher }) => {
+    setTestFlags({ [FlagKeys.GrafanaDynamicTraceToLogs]: true });
+
+    const link = createLink({}, [createServiceSpan('root', root), createServiceSpan('child', child, 'root')]);
+
+    expect(link).toBeDefined();
+    expect(getExploreQuery(link!.href)).toBe(
+      `{service_name${matcher}, service_namespace="shop"} | logfmt | json | drop __error__ | trace_id="trace1"`
+    );
   });
 });

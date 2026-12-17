@@ -259,12 +259,12 @@ describe('getTraceToLogsQuery loki alternatives', () => {
       defaultOptions,
       'trace1',
       undefined,
-      ['api.gateway', 'orders(v2)']
+      ['api.gateway', 'orders(v2)', 'MSSQL$SQLEXPRESS']
     );
     const jobQuery = (query as LokiQuery[]).find((q) => q.refId === 't2l:job:trace_id');
 
     expect(jobQuery?.expr).toBe(
-      String.raw`{job=~"(.*/)?(api\\.gateway|orders\\(v2\\))"} | logfmt | json | drop __error__ | trace_id="trace1"`
+      String.raw`{job=~"(.*/)?(api\\.gateway|orders\\(v2\\)|MSSQL\\\x24SQLEXPRESS)"} | logfmt | json | drop __error__ | trace_id="trace1"`
     );
   });
 });
@@ -394,11 +394,14 @@ describe('getTraceToLogsTraceQuery loki tags', () => {
       createServiceSpan('quote', 'say "hi"', 'root'),
       createServiceSpan('legacy', String.raw`win\svc`, 'root'),
       createServiceSpan('batch', 'nightly\nbatch', 'root'),
+      createServiceSpan('db', 'MSSQL$SQLEXPRESS', 'root'),
     ]);
 
     const { tags } = getTraceToLogsTraceQuery(trace, lokiSettings, defaultOptions);
 
-    expect(tags).toBe(String.raw`service_name=~"api\\.gateway|orders\\(v2\\)|say \"hi\"|win\\\\svc|nightly\nbatch"`);
+    expect(tags).toBe(
+      String.raw`service_name=~"api\\.gateway|orders\\(v2\\)|say \"hi\"|win\\\\svc|nightly\nbatch|MSSQL\\\x24SQLEXPRESS"`
+    );
   });
 
   it.each([
@@ -407,6 +410,9 @@ describe('getTraceToLogsTraceQuery loki tags', () => {
     { name: 'quotes', serviceName: 'say "hi"', expected: String.raw`service_name="say \"hi\""` },
     { name: 'a backslash', serviceName: String.raw`win\svc`, expected: String.raw`service_name="win\\svc"` },
     { name: 'a newline', serviceName: 'nightly\nbatch', expected: String.raw`service_name="nightly\nbatch"` },
+    { name: 'a dollar', serviceName: 'MSSQL$SQLEXPRESS', expected: String.raw`service_name="MSSQL\x24SQLEXPRESS"` },
+    { name: 'single brackets', serviceName: 'orders[1]', expected: 'service_name="orders[1]"' },
+    { name: 'double brackets', serviceName: '[[[orders]]]', expected: String.raw`service_name="\x5b\x5b[orders]]]"` },
   ])('escapes string but not regex characters in a single tag value with $name', ({ serviceName, expected }) => {
     const trace = createTrace([
       createServiceSpan('root', serviceName),

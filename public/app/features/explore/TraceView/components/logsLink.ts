@@ -252,7 +252,11 @@ function escapeRegExp(value: string): string {
 }
 
 function escapeLokiString(value: string): string {
-  return value.replace(/[\\"]/g, '\\$&').replace(/\n/g, '\\n');
+  return value
+    .replace(/[\\"]/g, '\\$&')
+    .replace(/\n/g, '\\n')
+    .replace(/\$/g, '\\x24')
+    .replace(/\[(?=\[)/g, '\\x5b');
 }
 
 function escapeLokiRegexValue(value: string): string {
