@@ -365,9 +365,7 @@ func runConcurrentExample(t *rapid.T, kv kvpkg.KV, prefix string, pool []string,
 						keys[i] = prefix + pool[k]
 					}
 					result := unknownIf(kv.BatchDelete(ctx, op.section, keys))
-					unique := slices.Clone(op.keys)
-					slices.Sort(unique)
-					for _, k := range slices.Compact(unique) {
+					for _, k := range op.keys {
 						record(concurrentOp{kind: "delete", section: op.section, key: k}, call, result)
 					}
 				case "batch":
@@ -384,6 +382,23 @@ func runConcurrentExample(t *rapid.T, kv kvpkg.KV, prefix string, pool []string,
 	}
 	close(start)
 	wg.Wait()
+
+	// A lost write or a partly applied batch goes unnoticed unless a read
+	// observes it, so read the whole pool once all clients are done.
+	all := make([]int, concurrentPoolSize)
+	for i := range all {
+		all[i] = i
+	}
+	for _, section := range propertySections {
+		op := concurrentOp{kind: "batchGet", section: section, keys: all}
+		call := now()
+		result, violation := concurrentBatchGet(t, kv, section, prefix, pool, all, written)
+		if violation != "" {
+			violations = append(violations, fmt.Sprintf("final read in %s: %s", section, violation))
+			continue
+		}
+		history = append(history, porcupine.Operation{ClientId: len(programs), Input: op, Call: call, Output: result, Return: now()})
+	}
 	return history, violations
 }
 
@@ -434,7 +449,9 @@ func (s seenValues) update(op concurrentOp, result concurrentResult) {
 	}
 	switch op.kind {
 	case "get":
-		set(op.key, result.found)
+		if !result.unknown {
+			set(op.key, result.found)
+		}
 	case "save":
 		set(op.key, op.value.ref)
 	case "delete":
@@ -631,7 +648,7 @@ func concurrentBatch(kv kvpkg.KV, t propertyT, section, prefix string, pool []st
 	}
 	var batchErr *kvpkg.BatchError
 	if errors.As(err, &batchErr) {
-		for _, sentinel := range []error{kvpkg.ErrKeyAlreadyExists, kvpkg.ErrNotFound, kvpkg.ErrCompareAndSwapFailed} {
+		for _, sentinel := range []error{kvpkg.ErrKeyAlreadyExists, kvpkg.ErrNotFound, kvpkg.ErrCompareAndSwapFailed, kvpkg.ErrEmptyValue} {
 			if errors.Is(batchErr, sentinel) {
 				return concurrentResult{batchIndex: batchErr.Index, batchErr: sentinel, err: err.Error()}
 			}
@@ -649,11 +666,13 @@ type batchOutcome struct {
 // applyConcurrentBatch mirrors applyPropertyBatch on refs. It returns every
 // possible outcome: the state after the batch, or the original state with
 // the index and sentinel of the first rejected operation. There is more than
-// one when the batch has deletes that may have no effect.
+// one when the batch has deletes that may have no effect. A delete is strict
+// once an earlier operation in the batch wrote or compared its key, because
+// that operation found or created the row and the batch holds its lock.
 func applyConcurrentBatch(state concurrentState, batch []concurrentBatchOp) []batchOutcome {
 	var outcomes []batchOutcome
-	var apply func(next concurrentState, i int)
-	apply = func(next concurrentState, i int) {
+	var apply func(next concurrentState, held [concurrentPoolSize]bool, i int)
+	apply = func(next concurrentState, held [concurrentPoolSize]bool, i int) {
 		for ; i < len(batch); i++ {
 			b := batch[i]
 			exists := next[b.key] != valueRef{}
@@ -668,22 +687,24 @@ func applyConcurrentBatch(state concurrentState, batch []concurrentBatchOp) []ba
 				outcomes = append(outcomes, batchOutcome{state, i, kvpkg.ErrCompareAndSwapFailed})
 				return
 			case b.mode == kvpkg.BatchOpDelete:
-				if b.mayNoop && exists {
-					apply(next, i+1)
+				if b.mayNoop && exists && !held[b.key] {
+					apply(next, held, i+1)
 				}
 				next[b.key] = valueRef{}
 			default:
 				next[b.key] = b.value.ref
+				held[b.key] = true
 			}
 		}
 		outcomes = append(outcomes, batchOutcome{next, -1, nil})
 	}
-	apply(state, 0)
+	apply(state, [concurrentPoolSize]bool{}, 0)
 	return outcomes
 }
 
 // markLooseDeletes sets mayNoop on every delete that overlaps a call from
-// another client writing the same key in the same section.
+// another client writing the same key in the same section. A batch that was
+// rejected wrote nothing, so it doesn't count.
 func markLooseDeletes(history []porcupine.Operation) []porcupine.Operation {
 	type write struct {
 		client    int
@@ -696,6 +717,9 @@ func markLooseDeletes(history []porcupine.Operation) []porcupine.Operation {
 		in := op.Input.(concurrentOp)
 		if in.kind == "save" {
 			writes = append(writes, write{op.ClientId, op.Call, op.Return, in.section, in.key})
+		}
+		if out := op.Output.(concurrentResult); !out.unknown && out.batchIndex >= 0 {
+			continue
 		}
 		for _, b := range in.batch {
 			if b.mode != kvpkg.BatchOpDelete {
