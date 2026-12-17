@@ -12,7 +12,6 @@ import (
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	ac "github.com/grafana/grafana/pkg/services/accesscontrol"
 	"github.com/grafana/grafana/pkg/services/authz/legacyclient"
-	"github.com/grafana/grafana/pkg/services/authz/rbac/legacypermissions"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/setting"
 )
@@ -92,7 +91,7 @@ func loadLegacyUserPermissions(ctx context.Context, client legacyclient.LegacyUs
 	if client == nil {
 		return nil, fmt.Errorf("embedded legacy AuthZ client is not configured")
 	}
-	response, err := client.LegacyGetUserPermissions(ctx, legacypermissions.LegacyPermissionCaller(req.Namespace), req)
+	response, err := client.LegacyGetUserPermissions(ctx, req)
 	if err != nil {
 		return nil, errors.Join(ctx.Err(), err)
 	}

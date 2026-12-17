@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/grafana/authlib/authn"
 	"github.com/grafana/authlib/types"
 	"github.com/stretchr/testify/require"
 
@@ -91,7 +92,7 @@ func TestIntegrationEmbeddedLegacyTransactionRejectedCalls(t *testing.T) {
 	requester := &user.SignedInUser{UserID: 7, UserUID: "seven", OrgID: 1}
 	require.NoError(t, sql.InTransaction(t.Context(), func(ctx context.Context) error {
 		// Client-side validation can return without ever starting a handler.
-		_, err := client.LegacyGetUserPermissions(ctx, legacypermissions.LegacyPermissionCaller("default"), legacyclient.LegacyGetUserPermissionsRequest{Namespace: "*"})
+		_, err := client.LegacyGetUserPermissions(ctx, legacyclient.LegacyGetUserPermissionsRequest{Namespace: "*"})
 		require.Error(t, err)
 		canceled, cancel := context.WithCancel(ctx)
 		cancel()
@@ -129,16 +130,15 @@ func TestIntegrationEmbeddedLegacyTransactionContextIsolation(t *testing.T) {
 		if ctx.Value(callerContextKey{}) != nil {
 			t.Error("unrelated caller context reached the server")
 		}
-		info, ok := types.AuthInfoFrom(ctx)
-		if !ok || info.GetNamespace() != "*" || info.GetSubject() != "access-policy:embedded-grafana" {
-			t.Error("server did not install its own authentication context")
+		if _, ok := types.AuthInfoFrom(ctx); ok {
+			t.Error("caller authentication reached the server")
 		}
 		checked <- struct{}{}
 	}}
 	loader := legacypermissions.NewLoader(store, legacypermissions.NewRoleCatalog(), resourcepermissions.NewActionSetService(),
 		localcache.New(0, 0), cfg, &enforcementLicense{}, nil)
 	client := legacypermissions.NewEmbeddedClient(loader, cfg)
-	ctx := types.WithAuthInfo(context.WithValue(t.Context(), callerContextKey{}, "private"), legacypermissions.LegacyPermissionCaller("org-2"))
+	ctx := types.WithAuthInfo(context.WithValue(t.Context(), callerContextKey{}, "private"), authn.NewAccessTokenAuthInfo(authn.Claims[authn.AccessTokenClaims]{Rest: authn.AccessTokenClaims{Namespace: "org-2"}}))
 	require.NoError(t, sql.InTransaction(ctx, func(ctx context.Context) error {
 		_, err := acimpl.GetLegacyUserPermissions(ctx, client, &user.SignedInUser{UserID: 7, OrgID: 1}, ac.Options{}, cfg)
 		return err

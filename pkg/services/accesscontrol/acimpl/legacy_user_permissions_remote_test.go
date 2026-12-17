@@ -51,7 +51,7 @@ type recordingLegacyClient struct {
 	searches int
 }
 
-func (c *recordingLegacyClient) LegacyGetUserPermissions(context.Context, types.AuthInfo, legacyclient.LegacyGetUserPermissionsRequest) (legacyclient.LegacyGetUserPermissionsResponse, error) {
+func (c *recordingLegacyClient) LegacyGetUserPermissions(context.Context, legacyclient.LegacyGetUserPermissionsRequest) (legacyclient.LegacyGetUserPermissionsResponse, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.gets++

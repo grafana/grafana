@@ -42,8 +42,10 @@ func TestRemoteRejectsBeforeLoading(t *testing.T) {
 	}{
 		{"missing caller", t.Context(), nil, codes.Unauthenticated},
 		{"missing grant", caller("stacks-1"), nil, codes.PermissionDenied},
-		{"old grant", caller("stacks-1", LegacyUserPermissionsGrant), nil, codes.PermissionDenied},
+		{"legacy grant", caller("stacks-1", "authz.grafana.app/legacyuserpermissions:get"), nil, codes.PermissionDenied},
 		{"wrong tenant", caller("stacks-2", "authz.grafana.app/userpermissions:get"), nil, codes.PermissionDenied},
+		{"wrong tenant with global org", caller("stacks-2", "authz.grafana.app/userpermissions:get"), func(r *authzv1.LegacyGetUserPermissionsRequest) { r.GlobalOrg = true }, codes.PermissionDenied},
+		{"wrong tenant with no org membership", caller("stacks-2", "authz.grafana.app/userpermissions:get"), func(r *authzv1.LegacyGetUserPermissionsRequest) { r.NoOrgMembership = true }, codes.PermissionDenied},
 		{"wildcard request", granted, func(r *authzv1.LegacyGetUserPermissionsRequest) { r.Namespace = "*" }, codes.InvalidArgument},
 		{"missing identity", granted, func(r *authzv1.LegacyGetUserPermissionsRequest) { r.Identity = nil }, codes.InvalidArgument},
 		{"missing UID", granted, func(r *authzv1.LegacyGetUserPermissionsRequest) { r.Identity.Uid = "" }, codes.InvalidArgument},
