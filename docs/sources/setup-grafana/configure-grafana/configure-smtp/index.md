@@ -43,16 +43,16 @@ Configure an SMTP server so Grafana can send emails.
 
 ## SMTP settings
 
-| Option            | Description                                                                                                                                                | Default                    |
-| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------- |
-| `enabled`         | Turns email sending on or off.                                                                                                                             | `false`                    |
-| `host`            | The address of your SMTP server in the format `hostname:port`. Use port 465 for implicit TLS.                                                              | `localhost:25`             |
-| `user`            | The username used to authenticate with your SMTP server.                                                                                                   | Empty                      |
-| `password`        | The password used to authenticate with your SMTP server. If the password contains `#` or `;`, wrap it in triple quotes. For example, `"""#password;"""`. | Empty                      |
-| `from_address`    | The email address that appears as the sender.                                                                                                              | `admin@grafana.localhost`  |
-| `from_name`       | The name that appears as the sender.                                                                                                                       | `Grafana`                  |
-| `startTLS_policy` | The STARTTLS behavior: `OpportunisticStartTLS`, `MandatoryStartTLS`, `NoStartTLS`, or empty.                                                               | Empty                      |
-| `skip_verify`     | Set to `true` to skip verification of the SMTP server's TLS certificate.                                                                                   | `false`                    |
+| Option            | Description                                                                                                                                              | Default                   |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------- |
+| `enabled`         | Turns email sending on or off.                                                                                                                           | `false`                   |
+| `host`            | The address of your SMTP server in the format `hostname:port`. Use port 465 for implicit TLS.                                                            | `localhost:25`            |
+| `user`            | The username used to authenticate with your SMTP server.                                                                                                 | Empty                     |
+| `password`        | The password used to authenticate with your SMTP server. If the password contains `#` or `;`, wrap it in triple quotes. For example, `"""#password;"""`. | Empty                     |
+| `from_address`    | The email address that appears as the sender.                                                                                                            | `admin@grafana.localhost` |
+| `from_name`       | The name that appears as the sender.                                                                                                                     | `Grafana`                 |
+| `startTLS_policy` | The STARTTLS behavior: `OpportunisticStartTLS`, `MandatoryStartTLS`, `NoStartTLS`, or empty.                                                             | Empty                     |
+| `skip_verify`     | Set to `true` to skip verification of the SMTP server's TLS certificate.                                                                                 | `false`                   |
 
 For the full list of options, including client certificates, the EHLO identity, trace propagation, and custom headers, refer to [SMTP configuration options](/docs/grafana/<GRAFANA_VERSION>/setup-grafana/configure-grafana/#smtp).
 
