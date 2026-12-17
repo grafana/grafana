@@ -31,6 +31,7 @@ import (
 	"github.com/grafana/grafana/pkg/infra/tracing"
 	"github.com/grafana/grafana/pkg/registry/apis/iam/legacy"
 	"github.com/grafana/grafana/pkg/services/accesscontrol"
+	"github.com/grafana/grafana/pkg/services/accesscontrol/permreg"
 	"github.com/grafana/grafana/pkg/services/apiserver"
 	apirequest "github.com/grafana/grafana/pkg/services/apiserver/endpoints/request"
 	"github.com/grafana/grafana/pkg/services/authz/legacyclient"
@@ -99,6 +100,7 @@ func ProvideAuthZClients(
 	legacyLoader *legacypermissions.Loader,
 	scopeResolvers *accesscontrol.ScopeResolverRegistry,
 	accessControl accesscontrol.AccessControl,
+	permissionRegistry permreg.PermissionRegistry,
 ) (*AuthZClients, error) {
 	//nolint:staticcheck // not yet migrated to OpenFeature
 	zanzanaEnabled := features.IsEnabledGlobally(featuremgmt.FlagZanzana)
@@ -122,6 +124,13 @@ func ProvideAuthZClients(
 			return nil, err
 		}
 		configureUserPermissionsClient(acService, rbacClient, cfg.IDUseExternalGroupsForGroupsClaim)
+		remoteLegacy, err := remoteLegacyUserPermissionsClient(cfg, tracer, reg, rbacClient.legacyUserPermissions)
+		if err != nil {
+			return nil, err
+		}
+		if err := configureRemoteLegacyUserPermissionsClient(acService, remoteLegacy); err != nil {
+			return nil, err
+		}
 		var accessClient authlib.AccessClient = rbacClient
 		if zanzanaNoLegacy {
 			accessClient = zanzanaClient
@@ -155,7 +164,7 @@ func ProvideAuthZClients(
 		}
 
 		// Register the server
-		server := rbac.NewService(
+		server, err := rbac.NewService(
 			sql,
 			folderStore,
 			legacy.NewLegacySQLStores(sql),
@@ -174,6 +183,17 @@ func ProvideAuthZClients(
 		).WithLegacyScopeResolvers(
 			scopeResolvers,
 			apirequest.GetNamespaceMapper(cfg),
+		)
+		if err != nil {
+			return nil, err
+		}
+		server = server.WithLegacyTokenPermissions(
+			rbac.NewTokenPermissionExpander(
+				acService,
+				permissionRegistry,
+				rbac.NewMapperRegistry(),
+				log.New("authz-grpc-server"),
+			),
 		)
 
 		channel := &inprocgrpc.Channel{}
@@ -224,6 +244,16 @@ func ProvideAuthZClients(
 		}
 
 		configureUserPermissionsClient(acService, rbacClient, cfg.IDUseExternalGroupsForGroupsClaim)
+		// Only enumeration can go remote here. Check, List, and LegacyCheck stay in process.
+		remoteLegacy, err := remoteLegacyUserPermissionsClient(cfg, tracer, reg, nil)
+		if err != nil {
+			return nil, err
+		}
+		if remoteLegacy != nil {
+			if err := configureRemoteLegacyUserPermissionsClient(acService, remoteLegacy); err != nil {
+				return nil, err
+			}
+		}
 		var accessClient authlib.AccessClient = rbacClient
 		if zanzanaNoLegacy {
 			accessClient = zanzanaClient
@@ -338,9 +368,50 @@ type remoteRBACClient struct {
 	authlib.AccessClient
 	LegacyAccessClient
 	authlib.UserPermissionsClient
+	legacyUserPermissions legacyclient.LegacyUserPermissionsClient
 }
 
 func newRemoteRBACClient(clientCfg *authzClientSettings, tracer trace.Tracer, reg prometheus.Registerer) (*remoteRBACClient, error) {
+	conn, err := newRemoteAuthzConn(clientCfg, reg, "authz_server_client_request_duration_seconds")
+	if err != nil {
+		return nil, err
+	}
+
+	// Client side cache
+	var authzCache cache.Cache = &NoopCache{}
+	if clientCfg.cacheTTL != 0 {
+		authzCache = cache.NewLocalCache(cache.Config{
+			Expiry:          clientCfg.cacheTTL,
+			CleanupInterval: 2 * time.Minute,
+		})
+	}
+
+	legacyClient := legacyclient.NewLegacyClient(
+		conn,
+		legacyclient.WithLegacyTracerClientOption(tracer),
+	)
+	return &remoteRBACClient{
+		LegacyAccessClient:    legacyClient,
+		legacyUserPermissions: newRemoteLegacyUserPermissionsClient(legacyClient, clientCfg.grpcClientTimeout),
+		AccessClient: authzlib.NewClient(
+			conn,
+			authzlib.WithCacheClientOption(authzCache),
+			authzlib.WithTracerClientOption(tracer),
+		),
+		// Keep permission snapshots out of the process-local cache. The standalone
+		// AuthZ server owns their bounded-staleness caching strategy.
+		UserPermissionsClient: authzlib.NewClient(
+			conn,
+			authzlib.WithCacheClientOption(&NoopCache{}),
+			authzlib.WithTracerClientOption(tracer),
+		),
+	}, nil
+}
+
+// newRemoteAuthzConn connects to the remote AuthZ service with token exchange,
+// TLS, client metrics, and the optional keepalive and unary timeout settings.
+// metricName must be unique per connection in one process.
+func newRemoteAuthzConn(clientCfg *authzClientSettings, reg prometheus.Registerer, metricName string) (*grpc.ClientConn, error) {
 	tokenClient, err := authnlib.NewTokenExchangeClient(authnlib.TokenExchangeConfig{
 		Token:            clientCfg.token,
 		TokenExchangeURL: clientCfg.tokenExchangeURL,
@@ -358,7 +429,7 @@ func newRemoteRBACClient(clientCfg *authzClientSettings, tracer trace.Tracer, re
 	}
 
 	authzRequestDuration := promauto.With(reg).NewHistogramVec(prometheus.HistogramOpts{
-		Name:                            "authz_server_client_request_duration_seconds",
+		Name:                            metricName,
 		Help:                            "Time spent executing requests to authz server.",
 		NativeHistogramBucketFactor:     1.1,
 		NativeHistogramMaxBucketNumber:  160,
@@ -406,34 +477,7 @@ func newRemoteRBACClient(clientCfg *authzClientSettings, tracer trace.Tracer, re
 	if err != nil {
 		return nil, fmt.Errorf("failed to create authz client to remote server: %w", err)
 	}
-
-	// Client side cache
-	var authzCache cache.Cache = &NoopCache{}
-	if clientCfg.cacheTTL != 0 {
-		authzCache = cache.NewLocalCache(cache.Config{
-			Expiry:          clientCfg.cacheTTL,
-			CleanupInterval: 2 * time.Minute,
-		})
-	}
-
-	return &remoteRBACClient{
-		LegacyAccessClient: legacyclient.NewLegacyClient(
-			conn,
-			legacyclient.WithLegacyTracerClientOption(tracer),
-		),
-		AccessClient: authzlib.NewClient(
-			conn,
-			authzlib.WithCacheClientOption(authzCache),
-			authzlib.WithTracerClientOption(tracer),
-		),
-		// Keep permission snapshots out of the process-local cache. The standalone
-		// AuthZ server owns their bounded-staleness caching strategy.
-		UserPermissionsClient: authzlib.NewClient(
-			conn,
-			authzlib.WithCacheClientOption(&NoopCache{}),
-			authzlib.WithTracerClientOption(tracer),
-		),
-	}, nil
+	return conn, nil
 }
 
 func timeoutUnaryClientInterceptor(timeout time.Duration) grpc.UnaryClientInterceptor {

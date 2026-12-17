@@ -3,6 +3,7 @@ package schedule
 import (
 	"context"
 	"errors"
+	"maps"
 	"testing"
 	"time"
 
@@ -125,6 +126,7 @@ func newStaleHarness(t *testing.T) *staleHarness {
 		metrics.NewNGAlert(prometheus.NewPedanticRegistry()).GetSchedulerMetrics(),
 		tracing.InitializeTracerForTest(),
 		&dsAgnosticWriter{FakeWriter: fake},
+		nil,
 		state.NewSeriesBudget(0),
 		nil,
 		nil,
@@ -192,6 +194,60 @@ func TestRecordingRuleStaleMarkers(t *testing.T) {
 
 		h.tick()
 		require.Len(t, h.stale, 1, "an already staled series is not staled again")
+	})
+
+	t.Run("plugin origin in stale marker identity", func(t *testing.T) {
+		const keptOrigin = "plugin/kept-app"
+		const otherOrigin = "plugin/other-app"
+		const queryOrigin = "plugin/query"
+		const nonPluginOrigin = "provisioning/example"
+		filter := &RecordingRulePluginOriginFilter{KeepOrigins: []string{keptOrigin}}
+		for _, tc := range []struct {
+			name        string
+			filter      *RecordingRulePluginOriginFilter
+			ruleOrigin  string
+			queryOrigin string
+			wantOrigin  string
+		}{
+			{name: "no filter preserves stored origin", ruleOrigin: otherOrigin, queryOrigin: queryOrigin, wantOrigin: otherOrigin},
+			{name: "omits an unlisted rule origin", filter: filter, ruleOrigin: otherOrigin},
+			{name: "keeps an allowed rule origin", filter: filter, ruleOrigin: keptOrigin, queryOrigin: queryOrigin, wantOrigin: keptOrigin},
+			{name: "matches keep list exactly", filter: filter, ruleOrigin: keptOrigin + "-legacy"},
+			{name: "empty keep list omits a plugin origin", filter: &RecordingRulePluginOriginFilter{}, ruleOrigin: keptOrigin},
+			{name: "preserves non-plugin origin", filter: filter, ruleOrigin: nonPluginOrigin, wantOrigin: nonPluginOrigin},
+			{name: "preserves query origin when stored origin is omitted", filter: filter, ruleOrigin: otherOrigin, queryOrigin: queryOrigin, wantOrigin: queryOrigin},
+			{name: "preserves query origin without stored origin", filter: filter, queryOrigin: queryOrigin, wantOrigin: queryOrigin},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				h := newStaleHarness(t)
+				h.rule.pluginOriginFilter = tc.filter
+				if tc.ruleOrigin != "" {
+					h.model.Labels[models.PluginGrafanaOriginLabel] = tc.ruleOrigin
+				}
+				ruleLabels := maps.Clone(h.model.Labels)
+				queryLabels := map[string]string{"instance": "a", "rule": "from query"}
+				if tc.queryOrigin != "" {
+					queryLabels[models.PluginGrafanaOriginLabel] = tc.queryOrigin
+				}
+				inputLabels := maps.Clone(queryLabels)
+				resp := seriesResponse(queryLabels)
+				h.ev.resp = resp
+				h.tick()
+				require.Equal(t, 1, h.writes)
+				require.Empty(t, h.stale)
+
+				h.ev.resp = &backend.QueryDataResponse{Responses: backend.Responses{"A": {}}}
+				h.tick()
+				require.Len(t, h.stale, 1)
+				expected := withRuleLabels(a)
+				if tc.wantOrigin != "" {
+					expected[models.PluginGrafanaOriginLabel] = tc.wantOrigin
+				}
+				require.Equal(t, []map[string]string{expected}, h.staleSeries(0))
+				require.Equal(t, ruleLabels, h.model.Labels)
+				require.Equal(t, data.Labels(inputLabels), resp.Responses["A"].Frames[0].Fields[0].Labels)
+			})
+		}
 	})
 
 	t.Run("series that comes back is not staled", func(t *testing.T) {

@@ -11,12 +11,10 @@ import { type AlertQuery } from 'app/types/unified-alerting-dto';
 import { isGranted } from '../../../hooks/abilities/abilityUtils';
 import { useNotificationPolicyAbility } from '../../../hooks/abilities/alertmanager/useNotificationPolicyAbility';
 import { NotificationPolicyAction } from '../../../hooks/abilities/types';
+import { useGetAlertManagerDataSourcesByPermissionAndConfig } from '../../../hooks/useAlertManagerSources';
 import { AlertmanagerProvider } from '../../../state/AlertmanagerContext';
 import { type Folder, type KBObjectArray } from '../../../types/rule-form';
-import {
-  GRAFANA_RULES_SOURCE_NAME,
-  useGetAlertManagerDataSourcesByPermissionAndConfig,
-} from '../../../utils/datasource';
+import { GRAFANA_RULES_SOURCE_NAME } from '../../../utils/datasource';
 import ConditionalWrap from '../../ConditionalWrap';
 import { stripNamedRouteLabel } from '../../notification-policies/useNotificationPolicyRoute';
 

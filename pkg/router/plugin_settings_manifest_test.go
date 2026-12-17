@@ -12,8 +12,8 @@ import (
 
 	"github.com/grafana/grafana-app-sdk/app"
 	appmanifestv1alpha2 "github.com/grafana/grafana-app-sdk/app/appmanifest/v1alpha2"
-	appclientv3 "github.com/grafana/grafana-app-sdk/plugin/client/v3"
 	"github.com/grafana/grafana-app-sdk/routes"
+	clientv3 "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
 	"github.com/grafana/grafana/pkg/api/pluginproxy"
 	"github.com/grafana/grafana/pkg/plugins"
 	"github.com/grafana/grafana/pkg/plugins/definition"
@@ -23,7 +23,7 @@ import (
 // converted from: a plugin that declares it, and no routes, serves the same
 // proxy routes.
 func TestPublishedSettingsManifestReplacesPluginJSONRoutes(t *testing.T) {
-	client := func(context.Context, string) (plugins.Client, appclientv3.Client, error) { return nil, nil, nil }
+	client := func(context.Context, string) (plugins.Client, clientv3.Client, error) { return nil, nil, nil }
 	legacy := definition.PluginDefinition{JSONData: plugins.JSONData{ID: "example-app", Type: plugins.TypeApp, Routes: []*plugins.Route{
 		{Path: "/api/items", Method: http.MethodGet, URL: "https://{{.JsonData.host}}/items", ReqRole: authlib.RoleEditor},
 		{Path: "/api/items/*", Method: http.MethodDelete, URL: "https://{{.JsonData.host}}/items", ReqAction: "example-app.items:write"},

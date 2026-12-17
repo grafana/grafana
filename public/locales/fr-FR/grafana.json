@@ -910,7 +910,7 @@
       "message": {
         "please-select-a-data-source": "Veuillez sélectionner une source de données"
       },
-      "rules-sources-error": ""
+      "rules-sources-error": "Échec du chargement de la liste des sources de données dotées d’un ruler"
     },
     "cloud-evaluation-behavior": {
       "description-pending-period": "Période pendant laquelle la condition de seuil doit être remplie pour déclencher une alerte. Sélectionner « Aucun » déclenche l’alerte immédiatement une fois la condition remplie.",
@@ -1470,23 +1470,23 @@
     },
     "gma-rule-list": {
       "actions": {
-        "copy-link": "",
-        "copy-link-error": "",
-        "copy-link-success": "",
-        "delete": "",
-        "delete-confirm-body": "",
-        "delete-confirm-button": "",
-        "delete-confirm-title": "",
-        "delete-error": "",
-        "duplicate": "",
-        "manage-enrichments": "",
-        "pause": "",
-        "pause-action": "",
-        "pause-error": "",
-        "resume": "",
-        "resume-action": "",
-        "silence": "",
-        "view": ""
+        "copy-link": "Copier le lien",
+        "copy-link-error": "Échec de la copie du lien",
+        "copy-link-success": "Lien copié",
+        "delete": "Supprimer",
+        "delete-confirm-body": "Supprimer « {{title}} » ?",
+        "delete-confirm-button": "Supprimer",
+        "delete-confirm-title": "Supprimer la règle d’alerte",
+        "delete-error": "Échec de la suppression de la règle",
+        "duplicate": "Dupliquer",
+        "manage-enrichments": "Gérer les enrichissements",
+        "pause": "Mettre en pause",
+        "pause-action": "mettre en pause",
+        "pause-error": "Échec de l’action {{action}} sur la règle",
+        "resume": "Reprendre",
+        "resume-action": "reprendre",
+        "silence": "Mettre les notifications en sourdine",
+        "view": "Afficher"
       },
       "alert-rules": {
         "folders-error": "Échec du chargement des dossiers",
@@ -1508,17 +1508,17 @@
         "expand": "Développer {{title}}"
       },
       "header": {
-        "design-for-provisioning": "",
-        "new-alert-rule": ""
+        "design-for-provisioning": "Concevoir une règle pour le provisionnement",
+        "new-alert-rule": "Nouvelle règle d'alerte"
       },
       "instances": {
-        "error": "",
-        "firing": "",
-        "healthy": "",
-        "nodata": "",
-        "pending": "",
-        "recovering": "",
-        "view-instances": ""
+        "error": "erreur",
+        "firing": "déclenchement",
+        "healthy": "normal",
+        "nodata": "aucune donnée",
+        "pending": "en attente",
+        "recovering": "en cours de rétablissement",
+        "view-instances": "Afficher les instances"
       },
       "interval": "Évaluée toutes les {{interval}}",
       "legacy-groups": {
@@ -1588,41 +1588,45 @@
         "to": "à"
       },
       "recording-rule-actions": {
-        "copy-link": "",
-        "copy-link-error": "",
-        "copy-link-success": "",
-        "delete": "",
-        "delete-confirm-body": "",
-        "delete-confirm-button": "",
-        "delete-confirm-title": "",
-        "delete-error": "",
-        "duplicate": "",
-        "pause": "",
-        "pause-action": "",
-        "pause-error": "",
-        "resume": "",
-        "resume-action": "",
-        "view": ""
+        "copy-link": "Copier le lien",
+        "copy-link-error": "Échec de la copie du lien",
+        "copy-link-success": "Lien copié",
+        "delete": "Supprimer",
+        "delete-confirm-body": "Supprimer « {{title}} » ?",
+        "delete-confirm-button": "Supprimer",
+        "delete-confirm-title": "Supprimer la règle d’enregistrement",
+        "delete-error": "Échec de la suppression de la règle",
+        "duplicate": "Dupliquer",
+        "pause": "Mettre en pause",
+        "pause-action": "mettre en pause",
+        "pause-error": "Échec de l’action {{action}} sur la règle",
+        "resume": "Reprendre",
+        "resume-action": "reprendre",
+        "view": "Afficher"
       },
       "recording-rules": {
-        "folder-rules-error": "",
-        "folders-error": "",
+        "folder-rules-error": "Échec du chargement des règles",
+        "folders-error": "Échec du chargement des dossiers",
         "header": {
-          "new-rule": ""
+          "new-rule": "Nouvelle règle d’enregistrement"
         },
-        "load-more-rules-in-folder": "",
-        "loading-folders": "",
+        "load-more-rules-in-folder": "Charger plus de règles dans {{title}}",
+        "loading-folders": "Chargement de dossiers…",
         "no-rules": "Aucune règle d’enregistrement trouvée",
-        "no-rules-in-folder": "",
-        "no-rules-match-folder": "",
-        "retry-rules-in-folder": "",
+        "no-rules-in-folder": "Aucune règle d’enregistrement dans ce dossier",
+        "no-rules-match-folder": "Aucune règle d’enregistrement ne correspond à ce dossier",
+        "retry-rules-in-folder": "Réessayer de charger les règles dans {{title}}",
         "rules-error": "Échec du chargement des règles d’enregistrement",
         "search-issues": "Modifiez la recherche pour voir des résultats"
       },
+      "redirect": {
+        "dropped-filters": "",
+        "loading": ""
+      },
       "routing": {
-        "default-policy": "",
-        "delivered-to": "",
-        "policy": ""
+        "default-policy": "Politique par défaut",
+        "delivered-to": "Distribué à",
+        "policy": "Politique : {{name}}"
       },
       "rule-count": {
         "alert-rules_one": "{{formatted}} règle d’alerte",
@@ -1631,7 +1635,7 @@
         "recording-rules_other": "{{formatted}} règles d’enregistrement"
       },
       "saved-searches": {
-        "applied-default": ""
+        "applied-default": "{{name}} (par défaut)"
       },
       "search": {
         "default-policy-unavailable": "Le filtrage par politique par défaut n’est pas encore disponible.",
@@ -1640,13 +1644,13 @@
           "contact-point": "Point de contact direct (mutuellement exclusif avec policy:).",
           "dashboard": "Tableau de bord auquel la règle est liée (la valeur canonique est l’UID du tableau de bord).",
           "datasource": "Source de données de la requête référencée par la règle (la valeur canonique est l’UID).",
-          "folder": "",
-          "folder-uid": "",
+          "folder": "Nom du dossier ou partie de celui-ci, sans tenir compte de la casse. Entourez de guillemets un nom contenant des espaces : folder:\"Team 01\".",
+          "folder-uid": "UID du dossier. La saisie de plusieurs UID permet de faire correspondre les règles présentes dans l’un d’entre eux.",
           "health": "État de la règle : ok, nodata, error ou unknown.",
           "label": "Sélecteur d’étiquette : label:key (présent), label:!key (absent), label:key=value (égal), label:key!=value (différent), label:key=~re (regex), label:key!~re (non regex). Entourez de guillemets une valeur contenant des espaces : label:team=\"a b\".",
           "metric": "Nom de la métrique enregistrée (correspondance exacte).",
           "panel-id": "Panneau auquel la règle est liée. Les identifiants de panneau sont spécifiques au tableau de bord ; à associer avec dashboard:.",
-          "paused": "",
+          "paused": "paused:true affiche uniquement les règles en pause.",
           "plugins": "plugins:hide exclut les règles créées par des plugins.",
           "policy": "Politique de notification nommée (mutuellement exclusif avec contactPoint:).",
           "rule": "Recherche textuelle dans le titre de la règle (équivalent à du texte libre).",
@@ -1662,14 +1666,14 @@
         "invalid-tokens": "Certains filtres n’ont pas pu être appliqués : {{tokens}}",
         "invalid-value": "Utilisez l’une de ces valeurs pour {{key}} : {{values}}",
         "label": "Rechercher",
-        "missing-value": "",
+        "missing-value": "Placez une valeur juste après les deux-points, sans espace : {{tokens}}",
         "placeholder": "Rechercher par nom ou saisir une requête de filtrage…",
         "property": {
           "contact-point": "Point de contact",
           "dashboard": "Tableau de bord",
           "datasource": "Source de données de la requête",
           "folder": "Dossier",
-          "folder-uid": "",
+          "folder-uid": "UID du dossier",
           "health": "État",
           "labels": "Étiquettes",
           "metric": "Métrique enregistrée",
@@ -1692,21 +1696,21 @@
         "wildcard-in-text": "Le texte de recherche ne peut pas contenir les caractères * ou %."
       },
       "sequence-drawer": {
-        "alert-rules": "",
-        "error": "",
-        "interval": "",
-        "missing-rule": "",
-        "recording-rules": "",
-        "this-rule": "",
-        "title": ""
+        "alert-rules": "Règles d’alerte",
+        "error": "Échec du chargement de la séquence de règles",
+        "interval": "Évaluée toutes les {{interval}}",
+        "missing-rule": "Règle introuvable ou inaccessible",
+        "recording-rules": "Règles d’enregistrement",
+        "this-rule": "Cette règle",
+        "title": "Séquence de règles"
       },
       "sequence-pill": {
-        "label-with-interval": "",
-        "tooltip-with-interval": ""
+        "label-with-interval": "Séquence de règles · {{interval}}",
+        "tooltip-with-interval": "Évaluée toutes les {{interval}} par sa séquence de règles"
       },
       "shared": {
-        "folder-search-limit": "",
-        "folder-search-limit-description": "",
+        "folder-search-limit": "Limite de recherche de dossiers atteinte",
+        "folder-search-limit-description": "Affichage des résultats provenant uniquement des {{limit}} premiers dossiers correspondants. Affinez vos critères de recherche pour voir les résultats d’autres dossiers.",
         "load-more": "Charger plus",
         "load-more-error": "Échec du chargement de résultats supplémentaires",
         "loading-rules": "Chargement des règles",
@@ -1714,63 +1718,63 @@
         "retry": "Réessayer"
       },
       "sidebar": {
-        "all": "",
-        "contact-point": "",
-        "contact-point-description": "",
-        "contact-point-help": "",
-        "contact-point-placeholder": "",
-        "dashboard": "",
-        "datasource": "",
-        "datasource-placeholder": "",
-        "filters": "",
-        "folder": "",
-        "folder-description": "",
-        "folder-help": "",
-        "folder-placeholder": "",
-        "health": "",
-        "health-error": "",
-        "health-nodata": "",
-        "health-ok": "",
-        "health-unknown": "",
-        "label-add": "",
-        "label-key": "",
-        "label-key-placeholder": "",
-        "label-operator": "",
-        "label-remove": "",
-        "label-value": "",
-        "label-value-any": "",
-        "label-value-placeholder": "",
-        "label-value-unset": "",
-        "labels": "",
-        "metric": "",
-        "metric-placeholder": "",
-        "operator-absent": "",
-        "operator-absent-description": "",
-        "operator-equal": "",
-        "operator-exists": "",
-        "operator-exists-description": "",
-        "operator-not-equal": "",
-        "operator-not-regex": "",
-        "operator-regex": "",
-        "panel-id": "",
-        "paused": "",
-        "paused-true": "",
-        "plugin-rules": "",
-        "plugin-rules-hide": "",
-        "plugin-rules-show": "",
-        "policy": "",
-        "policy-description": "",
-        "policy-help": "",
-        "policy-placeholder": "",
-        "rule-name": "",
-        "rule-name-placeholder": "",
-        "state": "",
-        "state-firing": "",
-        "state-normal": "",
-        "state-pending": "",
-        "state-recovering": "",
-        "target-datasource": "",
-        "target-datasource-placeholder": ""
+        "all": "Tout",
+        "contact-point": "Point de contact",
+        "contact-point-description": "Règles acheminées directement vers ce point de contact, sans passer par une politique de notification",
+        "contact-point-help": "Aide sur le filtre de points de contact",
+        "contact-point-placeholder": "Sélectionner un point de contact",
+        "dashboard": "Tableau de bord",
+        "datasource": "Source de données de la requête",
+        "datasource-placeholder": "Sélectionner des sources de données",
+        "filters": "Filtres",
+        "folder": "Dossier",
+        "folder-description": "Règles situées directement dans ce dossier",
+        "folder-help": "Aide sur le filtre de dossier",
+        "folder-placeholder": "Sélectionner des dossiers",
+        "health": "État",
+        "health-error": "Erreur",
+        "health-nodata": "Aucune donnée",
+        "health-ok": "OK",
+        "health-unknown": "Inconnu",
+        "label-add": "Ajouter une étiquette",
+        "label-key": "Clé d’étiquette",
+        "label-key-placeholder": "clé",
+        "label-operator": "Opérateur",
+        "label-remove": "Supprimer le sélecteur d’étiquette",
+        "label-value": "Valeur de l’étiquette",
+        "label-value-any": "n’importe laquelle",
+        "label-value-placeholder": "valeur",
+        "label-value-unset": "aucune",
+        "labels": "Étiquettes",
+        "metric": "Métrique enregistrée",
+        "metric-placeholder": "Nom exact de la métrique",
+        "operator-absent": "absent",
+        "operator-absent-description": "Ne possède pas cette étiquette",
+        "operator-equal": "Est égal à",
+        "operator-exists": "existe",
+        "operator-exists-description": "Possède cette étiquette",
+        "operator-not-equal": "N’est pas égal à",
+        "operator-not-regex": "Ne correspond pas à l’expression régulière",
+        "operator-regex": "Correspond à l’expression régulière",
+        "panel-id": "ID du panneau",
+        "paused": "En pause",
+        "paused-true": "En pause",
+        "plugin-rules": "Règles de plugins",
+        "plugin-rules-hide": "Masquer",
+        "plugin-rules-show": "Afficher",
+        "policy": "Politique de notification",
+        "policy-description": "Règles acheminées via cette politique, et non directement vers un point de contact",
+        "policy-help": "Aide sur le filtre Politiques de notification",
+        "policy-placeholder": "Sélectionner une politique",
+        "rule-name": "Nom de la règle",
+        "rule-name-placeholder": "Filtrer par nom",
+        "state": "État de l’alerte",
+        "state-firing": "Déclenchée",
+        "state-normal": "Normal",
+        "state-pending": "En attente",
+        "state-recovering": "En cours de rétablissement",
+        "target-datasource": "Source de données cible",
+        "target-datasource-placeholder": "Sélectionnez une source de données"
       },
       "status": {
         "error": "Échec de l’évaluation de la règle",
@@ -1971,32 +1975,32 @@
       "additional-settings": "Paramètres supplémentaires",
       "alert-rules": "Règles d'alerte",
       "autosync-active-block": {
-        "description": "",
+        "description": "Grafana synchronise en continu la configuration des alertes depuis une source de données. La configuration des notifications est donc un miroir en lecture seule dans lequel il est impossible d’importer des données. Désactivez la synchronisation ci-dessous pour importer la configuration des notifications, ou continuez pour importer les règles.",
         "title": "La synchronisation automatique est activée"
       },
       "confirm": {
         "autosync-body": "Voulez-vous vraiment activer la synchronisation automatique ? Grafana synchronisera en continu la configuration des alertes depuis cette source de données jusqu’à ce que vous la désactiviez dans les paramètres d’alerte.",
         "autosync-confirm": "Activez la synchronisation automatique",
-        "autosync-error-body": "",
+        "autosync-error-body": "Échec de l’activation de la synchronisation automatique. Veuillez réessayer.",
         "autosync-error-title": "Échec de la synchronisation automatique",
         "autosync-importing-body": "Activation de la synchronisation automatique. Veuillez patienter…",
         "autosync-importing-title": "Activation de la synchronisation automatique…",
-        "autosync-rules-error-body": "",
+        "autosync-rules-error-body": "La synchronisation automatique a bien été activée, mais l’importation des règles d’alerte a échoué. Vérifiez les détails de l’erreur ci-dessous et réessayez.",
         "autosync-rules-error-title": "Échec de l’importation des règles",
         "autosync-rules-imported-note": "Les règles d’alerte que vous avez sélectionnées ont également été importées.",
         "autosync-rules-note": "Les règles d’alerte que vous avez sélectionnées seront également importées.",
-        "autosync-success-body": "",
+        "autosync-success-body": "Synchronisation automatique activée. ",
         "autosync-success-title": "Synchronisation automatique activée",
         "autosync-title": "Confirmez la synchronisation automatique",
         "body": "Souhaitez-vous vraiment lancer l’importation ? Cette action créera de nouvelles ressources dans Grafana Alerting.",
         "confirm": "Démarrer l’importation",
-        "continue": "",
-        "error-body": "",
-        "error-details": "",
+        "continue": "Continuer",
+        "error-body": "Échec de l’importation des ressources. Vérifiez les détails de l’erreur ci-dessous et réessayez.",
+        "error-details": "Détails de l’erreur",
         "error-title": "Échec de l’importation",
         "importing-body": "Importation de ressources dans Grafana Alerting. Veuillez patienter…",
         "importing-title": "Importation en cours…",
-        "success-body": "",
+        "success-body": "Ressources importées avec succès.",
         "success-title": "Importation réussie",
         "title": "Confirmer l’importation"
       },
@@ -2025,7 +2029,7 @@
         },
         "label": "Source de données",
         "required-message": "Veuillez sélectionner une source de données",
-        "rules-sources-error": ""
+        "rules-sources-error": "Échec du chargement de la liste des sources de données dotées d’un ruler"
       },
       "error": "Échec de l’importation des règles d’alerte : {{error}}",
       "group": {
@@ -2033,12 +2037,12 @@
         "label": "Groupe"
       },
       "import-api-disabled": {
-        "description": "",
-        "title": ""
+        "description": "L’importation de la configuration des notifications n’est pas activée sur cette instance Grafana. Poursuivez pour importer les règles.",
+        "title": "Importation de la configuration des notifications non disponible"
       },
       "import-location-and-filters": "Importer l’emplacement et les filtres",
       "import-source": "Importer la source",
-      "info-description": "",
+      "info-description": "Cet assistant vous aide à importer des règles d’alerte et une configuration des notifications depuis des sources externes vers Grafana Alerting. Pour en savoir plus, consultez la <2>documentation</2>.",
       "loading": "Chargement…",
       "namespace": {
         "description": "Saisir le texte pour rechercher un namespace existant",
@@ -2064,16 +2068,16 @@
       "recording-rules": "Règles d’enregistrement",
       "review": {
         "autosync-badge": "Se synchronisera en continu",
-        "back": "",
+        "back": "Règles",
         "enable-autosync": "Activez la synchronisation automatique",
         "filter": "Filtre",
         "folder": "Dossier cible",
         "heading": "Vérifier l’importation",
         "namespace": "Espace de noms",
         "nothing": "Aucun élément à importer",
-        "nothing-desc": "",
-        "notifications-skipped": "",
-        "notifications-title": "",
+        "nothing-desc": "Ni la configuration des notifications ni les règles d’alerte ne sont configurées pour être importées. Revenez en arrière et configurez au moins une source d’importation.",
+        "notifications-skipped": "La configuration des notifications ne sera pas importée.",
+        "notifications-title": "Configuration des notifications",
         "pause": "Suspendre les règles",
         "pause-alerting": "Règles d’alerte suspendues",
         "pause-all": "Toutes les règles sont suspendues",
@@ -2085,9 +2089,9 @@
         "preview-rules-aria": "Prévisualiser les règles d’alerte",
         "routing": "Routage des notifications",
         "routing-tree": "Arborescence de la politique : {{name}}",
-        "rules-error": "",
+        "rules-error": "Impossible de lire le fichier de règles",
         "rules-skipped": "Les règles d’alerte ne seront pas importées.",
-        "rules-title": "",
+        "rules-title": "Règles",
         "skipped": "Ignorée",
         "source": "Source",
         "start": "Démarrer l’importation",
@@ -2098,7 +2102,7 @@
         "validation-warning": "Certaines ressources seront renommées afin d’éviter les conflits.",
         "will-import-config": "Importera cette configuration",
         "will-import-rules": "Importera les règles",
-        "yaml-datasource": "",
+        "yaml-datasource": "Source de données",
         "will-import-rules-count_one": "Importera {{count}} règle",
         "will-import-rules-count_other": "Importera {{count}} règles"
       },
@@ -2110,45 +2114,45 @@
         "yaml-description": "Importer des règles à partir d’un fichier YAML Prometheus."
       },
       "staged-block": {
-        "description": "",
-        "title": ""
+        "description": "Promouvez ou annulez la configuration en attente ci-dessous avant d’en importer une autre, ou poursuivez pour importer des règles.",
+        "title": "Une configuration est déjà en attente"
       },
       "step1": {
         "autosync-label": "Synchronisation automatique",
-        "autosync-name-reserved": "",
-        "autosync-name-taken": "",
+        "autosync-name-reserved": "La synchronisation utiliserait le nom {{name}}, qui est réservé à la politique par défaut. Renommez la source de données.",
+        "autosync-name-taken": "La synchronisation utiliserait le nom {{name}}, qui est déjà utilisé par une arborescence de politiques. Renommez la source de données ou l’arborescence de politiques.",
         "autosync-tooltip": "Synchronisez en continu la configuration des alertes depuis cette source de données au lieu d’effectuer une importation unique. Les règles d’alerte ne sont pas synchronisées automatiquement. Si nécessaire, importez-les séparément à l’étape suivante.",
         "autosync-tooltip-unsupported": "La synchronisation automatique n’est pas disponible pour ce type d’Alertmanager. Pour l’activer, sélectionnez une source de données Mimir ou Cortex.",
         "datasource": "Source de données Alertmanager",
         "datasource-autosync-badge": "Synchronisation automatique",
-        "datasource-prometheus-unsupported": "",
+        "datasource-prometheus-unsupported": "Ne partage pas sa configuration complète. Téléversez plutôt son fichier YAML.",
         "embedded-yaml-parse-error": "Le code YAML dans « alertmanager_config » contient une erreur de syntaxe : {{message}}",
-        "heading": "",
+        "heading": "Importer la configuration des notifications",
         "invalid-alertmanager-config": "La clé « alertmanager_config » doit être un objet de configuration Alertmanager ou une chaîne YAML",
         "next-disabled-tooltip": "Remplissez les champs obligatoires avant de continuer.",
         "no-datasources": "Aucune source de données Alertmanager trouvée",
-        "no-permission-desc": "",
+        "no-permission-desc": "Vous n’avez pas l’autorisation d’importer la configuration des notifications. Vous devez disposer de l’autorisation <strong>alerting.notifications:write</strong>. Vous pouvez ignorer cette étape.",
         "no-permission-title": "Autorisations insuffisantes",
-        "policy-tree-autosync-disabled": "",
-        "policy-tree-autosync-name": "",
+        "policy-tree-autosync-disabled": "Pas nécessaire. La synchronisation automatique nomme l’arborescence de politiques d’après la source de données.",
+        "policy-tree-autosync-name": "La synchronisation automatique nomme l’arborescence de politiques d’après la source de données : {{name}}",
         "policy-tree-desc": "Lors de l’importation, Grafana crée une arborescence des politiques de notification distincte. Saisissez un nom que vous reconnaîtrez.",
         "policy-tree-help": "Lorsque vous importez cette configuration d’Alertmanager, Grafana crée pour elle une arborescence de politiques de notification distincte. Le nom que vous saisissez ici permet d’identifier cette arborescence dans l’interface utilisateur. C’est celui que vous sélectionnez lorsque vous importez des règles d’alerte qui doivent utiliser ce routage. Utilisez un étiquette que vous reconnaîtrez, par exemple : source de données, équipe, cluster ou environnement (comme prometheus-prod ou platform-team).",
         "policy-tree-help-title": "À propos des noms des arborescences de politiques",
         "policy-tree-name": "Nom de l’arborescence de la politique",
-        "policy-tree-placeholder": "",
+        "policy-tree-placeholder": "par exemple : prometheus-prod",
         "policy-tree-required": "Le nom de l’arborescence de politiques est obligatoire",
-        "policy-tree-reserved": "",
-        "policy-tree-taken": "",
+        "policy-tree-reserved": "Ce nom est réservé à la politique par défaut",
+        "policy-tree-taken": "Une arborescence de politiques portant ce nom existe déjà",
         "policy-tree-title": "Nom de l’arborescence de la politique",
         "select-datasource": "Sélectionnez une source de données",
-        "skip": "",
+        "skip": "Ignorer",
         "source": {
           "datasource": "Source de données",
           "datasource-desc": "Importer à partir d’une source de données Alertmanager",
           "yaml": "Fichier YAML",
           "yaml-desc": "Importer à partir d’un fichier YAML de configuration Alertmanager"
         },
-        "source-title": "",
+        "source-title": "Importer la source",
         "subtitle": "Importer des points de contact, des politiques de notification, des modèles et des périodes de mise en sourdine depuis un Alertmanager externe.",
         "templates-desc": "Facultatif. Téléversez les fichiers de modèles référencés par votre configuration Alertmanager. Chaque fichier est importé comme un modèle portant le nom du fichier.",
         "templates-dropzone": "Déposez les fichiers de modèles ici ou cliquez pour les téléverser",
@@ -2171,7 +2175,7 @@
         "datasource": "Source de données",
         "group": "Groupe",
         "group-desc": "Filtrer par groupe (facultatif)",
-        "heading": "",
+        "heading": "Importer des règles",
         "namespace": "Espace de noms",
         "namespace-desc": "Filtrer par espace de noms (facultatif)",
         "no-permission-desc": "Vous n’avez pas l’autorisation d’importer des règles d’alerte. Vous avez besoin des autorisations <strong>alerting.rules:create</strong> et <strong>alerting.provisioning:write</strong>. Vous pouvez ignorer cette étape.",
@@ -2184,35 +2188,35 @@
         "plugin-rules-warning-body": "Des règles gérées par des plugins, des intégrations ou Synthetic Monitoring ont été détectées et ne seront pas importées.",
         "plugin-rules-warning-title": "Certaines règles sont exclues de l’importation",
         "policy-desc": "Choisissez la façon dont les alertes importées doivent être acheminées vers les points de contact.",
-        "policy-title": "",
+        "policy-title": "Routage des notifications",
         "policy-tree": "Arborescence de la politique",
         "policy-tree-desc": "Sélectionnez une arborescence des politiques de notification pour acheminer les alertes importées",
         "select-group": "Tous les groupes",
         "select-namespace": "Tous les espaces de noms",
         "select-policy": "Sélectionner une arborescence de politiques",
-        "settings-title": "",
-        "skip": "",
+        "settings-title": "Paramètres supplémentaires",
+        "skip": "Ignorer",
         "source": {
           "datasource": "Source de données",
           "datasource-desc": "Importer à partir d’une source de données Prometheus, Mimir ou Loki",
           "yaml": "Fichier YAML",
           "yaml-desc": "Importer à partir d’un fichier YAML de règles Prometheus"
         },
-        "source-title": "",
+        "source-title": "Importer la source",
         "subtitle": "Importez des règles d’alerte et des règles d’enregistrement à partir d’une source externe.",
         "target-datasource": "Source de données cible",
         "target-datasource-desc": "La source de données Prometheus dans laquelle stocker les règles d’enregistrement",
         "target-datasource-required": "Veuillez sélectionner une source de données cible",
         "target-folder": "Dossier cible",
         "target-folder-desc": "Dossier dans lequel les règles importées seront enregistrées",
-        "yaml-empty-group": "",
+        "yaml-empty-group": "Le groupe « {{group}} » ne contient aucune règle",
         "yaml-error": "Échec de l’analyse du fichier YAML : {{error}}",
         "yaml-file": "Fichier YAML de règles",
-        "yaml-no-rules": "",
+        "yaml-no-rules": "Aucune règle trouvée dans ce fichier",
         "yaml-required": "Veuillez sélectionner un fichier",
-        "yaml-target-datasource": "",
-        "yaml-target-datasource-desc": "",
-        "yaml-target-datasource-required": ""
+        "yaml-target-datasource": "Source de données",
+        "yaml-target-datasource-desc": "Sélectionnez la source de données qui sera interrogée par les règles importées. Assurez-vous que les métriques utilisées dans les règles importées sont disponibles dans cette source de données.",
+        "yaml-target-datasource-required": "Veuillez sélectionner une source de données"
       },
       "success": "Les règles d’alerte ont bien été importées dans les règles gérées par Grafana.",
       "target-folder": {
@@ -2224,14 +2228,14 @@
         "duplicate-file-name": "Nom de fichier de modèle dupliqué : « {{name}} »"
       },
       "wizard": {
-        "continue": "",
-        "review": "",
+        "continue": "Continuer",
+        "review": "Analyse",
         "skip": "Ignorer",
-        "step-notifications": "",
+        "step-notifications": "Configuration des notifications",
         "step-notifications-desc": "Points de contact, politiques, modèles",
         "step-review": "Vérifier et importer",
         "step-review-desc": "Prévisualiser et valider l’importation",
-        "step-rules": "",
+        "step-rules": "Règles",
         "step-rules-desc": "Règles d’alerte et d’enregistrement"
       },
       "yaml": {
@@ -2244,11 +2248,11 @@
       },
       "yaml-error": "Échec de l’analyse du fichier YAML : {{error}}",
       "yaml-file": {
-        "description": "",
-        "invalid-type": "",
-        "remove": "",
-        "remove-button": "",
-        "upload": ""
+        "description": "Types de fichiers acceptés : {{extensions}}",
+        "invalid-type": "Le fichier doit être un fichier YAML ({{extensions}})",
+        "remove": "Supprimer {{name}}",
+        "remove-button": "Supprimer",
+        "upload": "Déposez le fichier YAML ici ou cliquez pour l’importer"
       },
       "renamed-intervals_one": "{{count}} intervalle de temps sera renommé",
       "renamed-intervals_other": "{{count}} intervalles de temps seront renommés",
@@ -2284,7 +2288,7 @@
     },
     "inspector-yaml-tab": {
       "apply": "Appliquer",
-      "editor-label": ""
+      "editor-label": "YAML de règle d’alerte"
     },
     "instance-details": {
       "drawer-time-range-short": {
@@ -2589,7 +2593,7 @@
       "legacy-groups": "",
       "notification-policies": "Politiques de notification",
       "recently-deleted": "Supprimé récemment",
-      "recording-rules": "",
+      "recording-rules": "Règles d’enregistrement",
       "templates": "Modèles",
       "time-intervals": "Intervalles de temps"
     },
@@ -2720,7 +2724,7 @@
       "no-condition-tooltip": "Sélectionnez une condition de requête pour prévisualiser le routage",
       "permission-warning": "Aperçu non disponible",
       "permission-warning-message": "Vous n’avez pas l’autorisation de consulter les politiques de notification. L’aperçu n’est pas disponible.",
-      "policy-not-found": "",
+      "policy-not-found": "La politique de notification « {{policyName}} » est introuvable.",
       "preview-routing": "Aperçu de l'acheminement",
       "select-folder-tooltip": "Sélectionnez un dossier pour prévisualiser le routage",
       "text-loading-preview": "Chargement de l’aperçu...",
@@ -2881,8 +2885,8 @@
       "filter-description": "Filtrez les chemins en utilisant une liste de correspondances séparées par des virgules, par exemple :<1>gravité=critique, région=EMEA</1>",
       "generated-policies": "Politiques générées automatiquement",
       "manage-import": {
-        "label": "",
-        "return-title": ""
+        "label": "Gérer dans les paramètres d’importation",
+        "return-title": "Politiques de notification"
       },
       "matchers": "Correspondants",
       "metadata": {
@@ -3106,24 +3110,24 @@
     "recently-deleted": {
       "action": {
         "clone": "",
-        "review": ""
+        "review": "Analyse"
       },
-      "empty": "",
-      "error": "",
-      "retry": "",
+      "empty": "Aucune règle récemment supprimée trouvée",
+      "error": "Échec du chargement des règles supprimées",
+      "retry": "Réessayer",
       "review": {
-        "advanced": "",
-        "deleted-at": "",
-        "deleted-by": "",
-        "title": ""
+        "advanced": "Avancé",
+        "deleted-at": "Supprimée à {{time}}",
+        "deleted-by": "Par {{name}}",
+        "title": "Vérifier : {{title}}"
       },
       "table": {
-        "deleted": "",
-        "deleted-by": "",
-        "folder": "",
-        "title": ""
+        "deleted": "Supprimée",
+        "deleted-by": "Supprimée par",
+        "folder": "Dossier",
+        "title": "Titre"
       },
-      "unknown": ""
+      "unknown": "Inconnu"
     },
     "recording-rule": {
       "term": "Règle d’enregistrement"
@@ -3176,8 +3180,8 @@
       "title": "Revenir à l’expérience précédente"
     },
     "route-timings": {
-      "error-format": "",
-      "error-zero": ""
+      "error-format": "Format de durée non valide. Doit respecter le format {number} {time_unit}",
+      "error-zero": "Doit être supérieur à zéro"
     },
     "routing": {
       "routing": "Acheminement"
@@ -3359,12 +3363,16 @@
     },
     "rule-list": {
       "configure-datasource": "Configurer",
+      "data-source-filter": {
+        "error-description": "",
+        "error-title": ""
+      },
       "datasource-managed-notice": {
         "action": "Afficher les règles dans Prometheus Alerting",
         "body": "Leurs règles d’alerte et d’enregistrement ne s’affichent plus ici.",
         "inline-action": "Voir",
-        "inline-unknown-count": "",
-        "title-unknown-count": "",
+        "inline-unknown-count": "Les sources de données sont gérées par le plugin Prometheus Alerting",
+        "title-unknown-count": "Les sources de données sont gérées par le plugin Prometheus Alerting",
         "inline_one": "{{count}} source de données est gérée par le plugin Prometheus Alerting",
         "inline_other": "{{count}} sources de données sont gérées par le plugin Prometheus Alerting",
         "title_one": "{{count}} source de données est gérée par le plugin Prometheus Alerting",
@@ -3415,8 +3423,8 @@
         "title": "Règles d'alerte"
       },
       "rules-sources-error": {
-        "body": "",
-        "title": ""
+        "body": "Les règles gérées par la source de données sont absentes des résultats.",
+        "title": "Impossible de charger la liste des sources de données"
       },
       "toggle": {
         "use-new-experience": "Utiliser la nouvelle expérience",
@@ -3430,7 +3438,7 @@
     },
     "rule-list-errors": {
       "cloud-rulessource-errors-title-errors-loading-rules": "Erreurs lors du chargement des règles",
-      "failed-to-load-data-sources": "",
+      "failed-to-load-data-sources": "Échec du chargement des sources de données :",
       "failed-to-load-grafana-rules-config": "Échec du chargement de la configuration des règles Grafana :",
       "failed-to-load-grafana-rules-state": "Échec du chargement de l’état des règles Grafana :",
       "failed-to-load-rules-config": "Échec du chargement de la configuration des règles depuis <2>{{dataSource}}</2>",
@@ -3448,7 +3456,8 @@
         "switch-button": "Passer à la nouvelle liste",
         "title": "Cette version de la liste de règles d’alerte est obsolète"
       },
-      "expand-all": "Développer tout"
+      "expand-all": "Développer tout",
+      "loading": ""
     },
     "rule-list-v2": {
       "import-to-gma": "Importer des règles d’alerte"
@@ -3677,7 +3686,7 @@
     "settings": {
       "auto-sync": {
         "action-disable": "Désactiver la synchronisation",
-        "action-enable": "",
+        "action-enable": "Activer la synchronisation",
         "add-datasource-link": "Ajoutez une source de données Mimir",
         "badge-active": "Actif",
         "badge-failing": "Échec de la synchronisation",
@@ -3701,7 +3710,7 @@
         "orphan-warning-title": "Source de données configurée introuvable",
         "picker-empty": "Aucune source de données Mimir ou Cortex disponible",
         "picker-label": "Source de données",
-        "picker-locked-description": "",
+        "picker-locked-description": "Désactivez la synchronisation pour choisir une autre source de données.",
         "picker-placeholder": "Sélectionnez une source de données Mimir ou Cortex Alertmanager…",
         "read-error-message": "Impossible de charger la configuration de la synchronisation automatique : {{-error}}",
         "read-error-title": "Impossible de charger la configuration de la synchronisation automatique",
@@ -3712,10 +3721,10 @@
         "staged-conflict-active-title": "La synchronisation automatique n’est pas active",
         "staged-conflict-body": "Grafana ne conserve qu’une seule configuration importée à la fois, et {{identifier}} occupe actuellement cet emplacement. Promouvez-la ou annulez-la ci-dessous pour libérer la synchronisation automatique.",
         "staged-conflict-title": "La synchronisation automatique n’est pas disponible tant qu’une configuration est préparée",
-        "stopped-description": "",
+        "stopped-description": "La synchronisation automatique est désactivée. Il s’agit de la dernière configuration synchronisée et elle n’est plus mise à jour. Activez la synchronisation pour la maintenir à jour, ou promouvez-la ou annulez-la.",
         "sync-failed-title": "La dernière tentative de synchronisation a échoué",
         "title": "Configuration de la synchronisation automatique",
-        "waiting-first-sync": ""
+        "waiting-first-sync": "En attente de la première synchronisation. Cela prend généralement une à deux minutes."
       },
       "import": {
         "any": "n’importe quel",
@@ -3748,9 +3757,9 @@
           "rules-note-body": "Les règles d’alerte et d’enregistrement sont déjà actives en tant que règles gérées par Grafana. La promotion fusionne uniquement les ressources Alertmanager ci-dessus.",
           "success-body": "Les ressources importées ont été fusionnées avec votre configuration active.",
           "success-title": "Configuration promue",
-          "sync-ini-managed-body": "",
+          "sync-ini-managed-body": "Grafana continue la synchronisation depuis la source de données définie dans grafana.ini. Supprimez cette clé pour arrêter la synchronisation et pouvoir importer à nouveau la configuration des notifications.",
           "sync-ini-managed-title": "Configuration promue, mais la synchronisation automatique est toujours active",
-          "sync-not-cleared-body": "",
+          "sync-not-cleared-body": "Le paramètre de synchronisation automatique n’a pas pu être effacé. Désactivez la synchronisation automatique dans les paramètres d’alerte pour pouvoir importer à nouveau la configuration des notifications.",
           "sync-not-cleared-title": "Configuration promue, mais la synchronisation automatique est toujours configurée",
           "sync-stops-body": "Une fois fusionnées, les ressources deviennent des ressources Grafana normales et cessent de suivre la source de données. La synchronisation automatique est désactivée dans le cadre de la fusion.",
           "sync-stops-title": "Cette action arrêtera la synchronisation automatique",
@@ -3764,7 +3773,7 @@
           "merge-time-intervals_one": "intervalle de temps ajouté",
           "merge-time-intervals_other": "intervalles de temps ajoutés"
         },
-        "promote-button": "",
+        "promote-button": "Promouvoir",
         "resources": "Ressources",
         "revert": {
           "body": "Cette action supprime de Grafana la copie préparée de la configuration importée.",
@@ -4411,7 +4420,7 @@
     "unified-alert-list": {
       "clear": "Effacer",
       "text-loading": "Chargement en cours...",
-      "title-rules-source-list-error": ""
+      "title-rules-source-list-error": "Échec du chargement des règles gérées par la source de données"
     },
     "unified-alert-list-panel": {
       "body-permission-required": "Nous sommes désolés, mais vous n’avez pas les autorisations requises pour lire les règles d’alerte.",
@@ -5021,10 +5030,10 @@
       "owned-by": "Propriétaire :"
     },
     "folder-permissions": {
-      "no-access": ""
+      "no-access": "Vous n’avez pas l’autorisation de consulter les autorisations de ce dossier."
     },
     "folder-permissions-exposed": {
-      "not-found": ""
+      "not-found": "Impossible de charger ce dossier."
     },
     "folder-picker": {
       "accessible-label": "Sélectionnez un dossier : {{ label }} est sélectionné actuellement",
@@ -5163,6 +5172,24 @@
         "deleted-newest": "Supprimés (du plus récent au plus ancien)",
         "deleted-oldest": "Supprimés (du plus ancien au plus récent)"
       }
+    }
+  },
+  "browse-resources": {
+    "feedback": {
+      "find": "",
+      "layout": "",
+      "missing": "",
+      "other": "",
+      "question": "",
+      "skip": "",
+      "slow": "",
+      "thanks": ""
+    },
+    "redirect": {
+      "dashboards": "",
+      "feedback": "",
+      "notebooks": "",
+      "switch-to-classic-view": ""
     }
   },
   "candlestick": {
@@ -5599,7 +5626,7 @@
       "change-theme": "Modifier le thème",
       "dark-theme": "Sombre",
       "dashboard-from-template": "Tableau de bord à partir d’un modèle",
-      "experimental": "",
+      "experimental": "Expérimental",
       "light-theme": "Clair",
       "open-saved-queries": "Ouvrez les requêtes enregistrées",
       "scopes": "Portées"
@@ -5628,7 +5655,7 @@
       "recent-scopes": "Portées récentes"
     },
     "tags": {
-      "label": ""
+      "label": "Balises"
     }
   },
   "common": {
@@ -5840,36 +5867,36 @@
   },
   "core-kinds": {
     "connection": {
-      "label": "",
-      "label-plural": ""
+      "label": "connexion",
+      "label-plural": "connexions"
     },
     "dashboard": {
-      "label": "",
-      "label-plural": ""
+      "label": "tableau de bord",
+      "label-plural": "tableaux de bord"
     },
     "datasource": {
-      "label": "",
-      "label-plural": ""
+      "label": "source de données",
+      "label-plural": "sources de données"
     },
     "folder": {
-      "label": "",
-      "label-plural": ""
+      "label": "dossier",
+      "label-plural": "dossiers"
     },
     "librarypanel": {
-      "label": "",
-      "label-plural": ""
+      "label": "panneau de bibliothèque",
+      "label-plural": "panneaux de bibliothèque"
     },
     "notebook": {
-      "label": "",
-      "label-plural": ""
+      "label": "notebook",
+      "label-plural": "notebooks"
     },
     "playlist": {
-      "label": "",
-      "label-plural": ""
+      "label": "playlist",
+      "label-plural": "playlists"
     },
     "repository": {
-      "label": "",
-      "label-plural": ""
+      "label": "référentiel",
+      "label-plural": "référentiels"
     }
   },
   "correlations": {
@@ -6085,21 +6112,21 @@
     },
     "composer": {
       "annotation-pin": "Commenter {{label}}",
-      "annotation-pin-remove": "",
+      "annotation-pin-remove": "Commentaire {{label}}, marqué pour suppression",
       "apply-undo-title": "Modification via Assistant Composer",
       "overlay": {
-        "hint-elements": "",
-        "hint-layer": "",
-        "hint-layer-select": "",
-        "hint-not-removable": "",
-        "hint-panel": "",
-        "hint-panel-select": "",
+        "hint-elements": "Glissez pour sélectionner des panneaux",
+        "hint-layer": "Cliquez pour poser une question sur une annotation, ou glissez pour tracer une zone",
+        "hint-layer-select": "Cliquez pour poser une question sur une annotation, ou glissez pour sélectionner",
+        "hint-not-removable": "Les couches intégrées ne peuvent pas être supprimées",
+        "hint-panel": "Cliquez pour poser une question sur un panneau, ou glissez pour tracer une zone",
+        "hint-panel-select": "Cliquez pour poser une question sur un panneau, ou glissez pour sélectionner des panneaux",
         "hint-region": "Glissez pour tracer une zone",
-        "hint-remove": "",
-        "hint-screenshot": "",
-        "hint-text": "",
-        "hint-variable": "",
-        "hint-variable-select": ""
+        "hint-remove": "Cliquez pour marquer pour suppression",
+        "hint-screenshot": "Glissez pour capturer une zone",
+        "hint-text": "Sélectionnez du texte pour poser une question à son sujet",
+        "hint-variable": "Cliquez pour poser une question sur une variable, ou glissez pour tracer une zone",
+        "hint-variable-select": "Cliquez pour poser une question sur une variable, ou glissez pour sélectionner"
       },
       "region": "Zone",
       "untitled-panel": "Panneau {{panelId}}",
@@ -6283,7 +6310,7 @@
       }
     },
     "edit": {
-      "mobile-not-available": ""
+      "mobile-not-available": "La modification des tableaux de bord n’est pas disponible sur les petits écrans. Passez sur un écran plus grand pour continuer."
     },
     "edit-actions": {
       "add": "Ajouter {{typeName}}",
@@ -6349,6 +6376,8 @@
       "variable-adhoc-enable-group-by": "Modifier l’option de regroupement de la variable",
       "variable-allow-custom-value": "Modifier l’autorisation des valeurs personnalisées de la variable",
       "variable-constant-value": "Modifier la valeur de la variable",
+      "variable-create-folder": "",
+      "variable-create-global": "",
       "variable-custom-all-value": "Modifier la valeur personnalisée « All » de la variable",
       "variable-datasource": "Modifier la source de données de la variable",
       "variable-datasource-name-filter": "Modifier le filtre de nom de la variable",
@@ -6376,10 +6405,10 @@
       "add-visualization-body": "Sélectionnez une source de données, puis examinez et visualisez vos données avec des graphiques, des statistiques et des tableaux ou créez des listes, des markdowns et d'autres widgets.",
       "add-visualization-button": "Ajouter une visualisation",
       "add-visualization-header": "Commencez votre nouveau tableau de bord en ajoutant une visualisation",
-      "assistant-limit-reached": "",
+      "assistant-limit-reached": "Vous avez utilisé toutes vos requêtes Assistant pour ce mois-ci.",
       "assistant-placeholder": "Décrivez votre tableau de bord. Cela ouvrira le chat de l’assistant pour démarrer une conversation.",
-      "assistant-placeholder-template": "",
-      "assistant-sign-in": "",
+      "assistant-placeholder-template": "Ajouter des modifications ou envoyer tel quel",
+      "assistant-sign-in": "Connectez-vous pour utiliser l’Assistant.",
       "auto-grid": "Grille automatique",
       "auto-grid-description": "Les panneaux se redimensionnent pour s’adapter et former des grilles uniformes",
       "build-assistant": "Créez votre tableau de bord avec l’assistant",
@@ -6390,11 +6419,11 @@
       "import-a-dashboard-header": "Importer un tableau de bord",
       "import-dashboard-button": "Importer un tableau de bord",
       "layout-default-hint": "La mise en page sélectionnée sera également utilisée par défaut pour tous les nouveaux onglets et toutes les nouvelles lignes. Vous pourrez modifier ce paramètre ultérieurement dans Paramètres du tableau de bord > Général.",
-      "mobile-not-available": "",
+      "mobile-not-available": "La création d’un nouveau tableau de bord n’est pas disponible sur les petits écrans. Passez sur un écran plus grand pour continuer.",
       "or-start-blank": "Ou créez-le vous-même",
       "select-layout-header": "Sélectionner la mise en page",
-      "templates-empty": "",
-      "templates-title": "",
+      "templates-empty": "Aucun modèle disponible",
+      "templates-title": "Partir d’un modèle",
       "title": "Nouveau tableau de bord"
     },
     "errors": {
@@ -6499,7 +6528,7 @@
       }
     },
     "get-var-mapping-option-overrides": {
-      "uses-variables": ""
+      "uses-variables": "Cette option utilise des variables"
     },
     "inspect": {
       "data-tab": "Données",
@@ -6600,9 +6629,9 @@
     "modes": {
       "agent-edit": "Modification par l’agent en cours",
       "composer": "Composer",
-      "composer-description": "",
+      "composer-description": "Pointez n’importe quel élément et interrogez l’Assistant.",
       "composer-no-permission": "Vous devez disposer des droits requis pour modifier ce tableau de bord.",
-      "composer-opening": "",
+      "composer-opening": "Ouverture du Composer…",
       "composer-save-first": "Enregistrez le tableau de bord avant d’utiliser le Composer.",
       "composer-unsupported": "Le Composer n’est pas disponible pour ce tableau de bord pour le moment.",
       "current": "Mode du tableau de bord : {{mode}}",
@@ -6721,8 +6750,8 @@
       "try-again-later": "Veuillez réessayer plus tard"
     },
     "quick-edits": {
-      "close": "",
-      "presets-unavailable": ""
+      "close": "Fermer",
+      "presets-unavailable": "Aucun style à afficher pour les données de ce panneau"
     },
     "remove-panel": {
       "text": {
@@ -6789,7 +6818,7 @@
           "title": "Titre"
         },
         "section-annotations": {
-          "title": ""
+          "title": "Annotations"
         },
         "section-filters": {
           "title": "Filtres"
@@ -6851,8 +6880,8 @@
           "title": "Coller le panneau"
         },
         "question": {
-          "label": "",
-          "tooltip": ""
+          "label": "Question",
+          "tooltip": "Ajoutez une question que les utilisateurs peuvent poser sur les panneaux"
         },
         "row": {
           "add-label": "Ajoutez une ligne",
@@ -6877,9 +6906,9 @@
         "display": "Afficher les contrôles d’annotation dans",
         "display-options": {
           "controls-menu": "Menu des commandes",
-          "controls-menu-description": "",
+          "controls-menu-description": "Visible lorsque le menu des commandes est ouvert",
           "hidden": "Masqué",
-          "hidden-description": ""
+          "hidden-description": "Visible uniquement en mode édition"
         },
         "enabled": "Activé",
         "enabled-description": "Lorsque cette option est activée, la requête d’annotation est émise à chaque actualisation du tableau de bord",
@@ -6915,7 +6944,7 @@
         "global-section": "Global",
         "load-error": "Impossible de charger les variables globales et de dossier.",
         "pane-header": "Variable globale ou de dossier",
-        "required-by": "",
+        "required-by": "Requis par {{names}}",
         "select-all-folder": "Toutes les variables de dossier",
         "select-all-global": "Toutes les variables globales"
       },
@@ -6977,7 +7006,7 @@
         "objects": "Objets",
         "panel": "Panneau",
         "panels": "Panneaux",
-        "question": "",
+        "question": "Question",
         "row": "Ligne",
         "rows": "Lignes",
         "section-filters-set": "Filtres",
@@ -6985,8 +7014,8 @@
         "tabs": "Onglets",
         "variable": "Variable {{type}}",
         "variable-set": "Variables",
-        "selected-panels_one": "",
-        "selected-panels_other": ""
+        "selected-panels_one": "{{count}} panneau",
+        "selected-panels_other": "{{count}} panneaux"
       },
       "export": {
         "title": "Exporter"
@@ -7030,35 +7059,35 @@
         }
       },
       "questions": {
-        "add-question": "",
-        "description-dashboard": "",
-        "description-row": "",
-        "description-tab": "",
-        "new-question": "",
-        "placeholder": "",
-        "question": "",
-        "question-title": "",
-        "question-title-description": "",
-        "question-title-placeholder": "",
+        "add-question": "Ajouter une question",
+        "description-dashboard": "Les utilisateurs peuvent la poser à propos de ce tableau de bord.",
+        "description-row": "Les utilisateurs peuvent la poser à propos des panneaux de cette ligne.",
+        "description-tab": "Les utilisateurs peuvent la poser à propos des panneaux de cet onglet.",
+        "new-question": "Nouvelle question",
+        "placeholder": "Qu’est-ce qui a changé depuis la période précédente ?",
+        "question": "Question",
+        "question-title": "Titre",
+        "question-title-description": "Les utilisateurs le voient sur le tableau de bord à la place de la question. Laissez ce champ vide pour afficher la question.",
+        "question-title-placeholder": "Qu’est-ce qui a changé ?",
         "show-in-controls-menu": "",
         "sources": {
-          "collapse": "",
-          "description-dashboard": "",
-          "description-row": "",
-          "description-tab": "",
-          "entire-dashboard": "",
-          "expand": "",
-          "label": "",
-          "no-panels": "",
-          "unavailable-panel": "",
-          "untitled-row": "",
-          "untitled-tab": "",
-          "panel-count_one": "",
-          "panel-count_other": "",
-          "picked-count_one": "",
-          "picked-count_other": ""
+          "collapse": "Réduire {{name}}",
+          "description-dashboard": "Si aucun élément n’est sélectionné, la réponse à la question s’appuie sur l’ensemble des panneaux de ce tableau de bord.",
+          "description-row": "Si aucun élément n’est sélectionné, la réponse à la question s’appuie sur l’ensemble des panneaux de cette ligne.",
+          "description-tab": "Si aucun élément n’est sélectionné, la réponse à la question s’appuie sur l’ensemble des panneaux de cet onglet.",
+          "entire-dashboard": "Tout le tableau de bord",
+          "expand": "Développer {{name}}",
+          "label": "Panneaux sources",
+          "no-panels": "Ce tableau de bord ne comporte aucun panneau contenant des requêtes exploitables pour répondre.",
+          "unavailable-panel": "Panneau {{panelId}} (non disponible)",
+          "untitled-row": "Ligne sans titre",
+          "untitled-tab": "Onglet sans titre",
+          "panel-count_one": "{{count}} panneau",
+          "panel-count_other": "{{count}} panneaux",
+          "picked-count_one": "{{count}} panneau sélectionné",
+          "picked-count_other": "{{count}} panneaux sélectionnés"
         },
-        "title": "",
+        "title": "Questions",
         "title-above-dashboard": "",
         "title-controls-menu": ""
       },
@@ -7117,7 +7146,28 @@
           "preview": "Aperçu"
         },
         "remove": "Supprimer",
-        "required-by": "",
+        "required-by": "Requis par {{names}}",
+        "scope": {
+          "changed-while-creating": "",
+          "create-description": "",
+          "create-folder": "",
+          "create-global": "",
+          "creating": "",
+          "dashboard": "",
+          "dashboard-description": "",
+          "folder": "",
+          "folder-description": "",
+          "folder-note": "",
+          "global": "",
+          "global-description": "",
+          "global-note": "",
+          "keep-on-dashboard": "",
+          "label": "",
+          "name-taken-folder": "",
+          "name-taken-global": "",
+          "name-taken-in-dashboard-folder": "",
+          "not-added": ""
+        },
         "selection-options": {
           "allow-custom-values": "Autoriser les valeurs personnalisées",
           "allow-custom-values-description": "Permet aux utilisateurs de saisir des valeurs",
@@ -7197,7 +7247,7 @@
           }
         },
         "section-annotations": {
-          "title": ""
+          "title": "Annotations"
         },
         "section-filters": {
           "title": "Filtres"
@@ -7284,8 +7334,8 @@
       "playlist-next": "Accéder au tableau de bord suivant",
       "playlist-previous": "Accéder au tableau de bord précédent",
       "playlist-stop": "Arrêter la liste de lecture",
-      "redo": "",
-      "redo-action": "",
+      "redo": "Rétablir",
+      "redo-action": "Rétablir : {{action}}",
       "save-as-template": {
         "label": "Enregistrer comme modèle"
       },
@@ -7304,8 +7354,8 @@
       "star-added": "Ajouté aux favoris",
       "star-remove-error": "Échec de la suppression des favoris",
       "star-removed": "Supprimé des favoris",
-      "undo": "",
-      "undo-action": "",
+      "undo": "Annuler",
+      "undo-action": "Annuler : {{action}}",
       "unlink-library-panel": "Dissocier le panneau de la bibliothèque",
       "unlink-library-panel-short": "Dissocier"
     },
@@ -7322,8 +7372,8 @@
     },
     "transformation-operation-row": {
       "body-delete": "Remarque : la suppression d’une transformation peut en perturber d’autres. S’il n’en reste qu’une, vous serez redirigé vers l’écran principal de sélection.",
-      "expander-close": "",
-      "expander-open": "",
+      "expander-close": "Réduire la ligne de transformation {{number}} – {{name}}",
+      "expander-open": "Développer la ligne de transformation {{number}} – {{name}}",
       "render-actions": {
         "confirmText-delete": "Supprimer",
         "title-debug": "Déboguer",
@@ -7409,7 +7459,7 @@
   },
   "dashboard-library": {
     "card": {
-      "attach-template-button-label": "",
+      "attach-template-button-label": "Joindre le modèle : {{title}}",
       "community-badge": "Communauté",
       "customize-with-assistant-button": "Personnaliser avec l’assistant",
       "customize-with-assistant-button-label": "Personnaliser avec Assistant : {{title}}",
@@ -7426,9 +7476,9 @@
       "edit-template-menu-item": "Modifier",
       "more-actions-label": "Plus d’actions pour {{title}}",
       "no-preview": "Aucun aperçu disponible ",
-      "preview-template-button": "",
-      "preview-template-button-label": "",
-      "provisioned-by-grafana": "",
+      "preview-template-button": "Aperçu",
+      "preview-template-button-label": "Aperçu du modèle : {{title}}",
+      "provisioned-by-grafana": "<0>Provisionné par</0> Grafana",
       "use-template-button": "Utiliser le modèle",
       "use-template-button-label": "Utilisez le modèle : {{title}}",
       "view-dashboard-button": "Afficher le tableau de bord",
@@ -7465,8 +7515,8 @@
       "creator-placeholder": "Filtrer par créateur",
       "search-placeholder": "Rechercher",
       "sort": {
-        "asc": "",
-        "desc": ""
+        "asc": "Par ordre alphabétique (A-Z)",
+        "desc": "Par ordre alphabétique (Z-A)"
       },
       "sort-placeholder": "Trier"
     },
@@ -7584,8 +7634,8 @@
         "change-annotation-panel-filter": "Modifier le filtre du panneau d’annotations",
         "change-annotation-query": "Modifier la requête d’annotation"
       },
-      "tooltip-edit-annotation-query": "",
-      "tooltip-edit-annotation-settings": ""
+      "tooltip-edit-annotation-query": "Modifier la requête",
+      "tooltip-edit-annotation-settings": "Paramètres d’annotation"
     },
     "annotation-editable-element": {
       "delete-confirm": "Supprimer la requête d’annotation",
@@ -7668,7 +7718,7 @@
       "duplicate-tooltip": "Dupliquer",
       "duplicate-tooltip-disabled": "Les panneaux répétés ne peuvent pas être dupliqués individuellement",
       "remove-tooltip": "Supprimer",
-      "required-by": "",
+      "required-by": "Requis par {{names}}",
       "view": "Afficher"
     },
     "conversion-warning-banner": {
@@ -7742,22 +7792,24 @@
         "discard": "Abandonner",
         "keep-working": "Continuer à travailler",
         "save": "Enregistrer",
+        "save-as-copy": "",
         "stop-and-leave": "Arrêter et quitter",
-        "stop-and-switch": "",
+        "stop-and-switch": "Arrêter et basculer",
         "text": {
-          "composer-stop-editing": "",
+          "composer-stop-editing": "L’Assistant est encore en train d’effectuer des modifications sur ce tableau de bord. Le passage en mode Lecture va l’interrompre. Les modifications déjà effectuées seront conservées.",
           "leave-composer": "L’Assistant est encore en train d’effectuer des modifications sur ce tableau de bord. Quitter le Composer va l’interrompre. Les modifications déjà effectuées seront conservées.",
           "save-changes-question": "Souhaitez-vous enregistrer vos modifications ?"
         },
         "title": {
-          "composer-stop-editing": "",
+          "composer-stop-editing": "Passer en mode Lecture ?",
           "leave-composer": "Quitter le Composer ?",
           "unsaved-changes": "Modifications non enregistrées"
         }
       },
       "text": {
         "edit-panel": "Modifier le panneau",
-        "view-panel": "Afficher le panneau"
+        "view-panel": "Afficher le panneau",
+        "view-panel-with-title": ""
       },
       "title": {
         "dashboard": "Tableau de bord",
@@ -7787,9 +7839,9 @@
         "title-moved": "Vous recherchez le modèle JSON ?"
       },
       "links": {
-        "button-moved": "",
-        "description-moved": "",
-        "title-moved": ""
+        "button-moved": "Y accéder",
+        "description-moved": "Les paramètres de liens ont été déplacés dans la barre latérale du tableau de bord.",
+        "title-moved": "Vous cherchez les paramètres de liens ?"
       },
       "variables": {
         "button-moved": "Y accéder",
@@ -8002,7 +8054,7 @@
       "error-invalid-json": "Fichier JSON non valide",
       "error-invalid-layout": "Le fichier JSON de la mise en page n’a pas été validé. Veuillez vérifier le fichier JSON et réessayer.",
       "error-invalid-v2-panel": "Le fichier JSON du panneau n’a pas été validé. Veuillez vérifier le fichier JSON et réessayer.",
-      "mobile-edit-unavailable": "",
+      "mobile-edit-unavailable": "La modification n’est pas disponible sur les petits écrans",
       "validation-error": "Erreur de validation"
     },
     "interval-variable-form": {
@@ -8034,7 +8086,7 @@
       "usage-count_other": "Utilisé sur {{count}} tableaux de bord"
     },
     "lifecycle": {
-      "ask-assistant-to-update": "",
+      "ask-assistant-to-update": "Demander à l’Assistant de mettre à jour",
       "breadcrumb-pending-changes": "",
       "breadcrumb-unsaved": "",
       "change-added": "Ajouté",
@@ -8063,7 +8115,7 @@
       "discard-unsaved-failed": "",
       "discard-unsaved-title": "",
       "draft-body": "Prévisualisation d’un nouveau tableau de bord ; vous seul pouvez le voir tant que vous ne l’avez pas enregistré.",
-      "edited-dashboard": "",
+      "edited-dashboard": "Modifier le tableau de bord",
       "pending-body": "",
       "pending-body-source": "",
       "pending-changes-changed": "",
@@ -8074,21 +8126,21 @@
       "preview-changes": "Prévisualiser les modifications",
       "record-pending-change-failed": "",
       "save": "Enregistrer",
-      "save-failed": "",
-      "save-needs-permission": "",
-      "save-pending-body": "",
-      "save-pending-failed": "",
-      "saved-pending": "",
+      "save-failed": "Impossible d’enregistrer les modifications",
+      "save-needs-permission": "Vous n’avez pas l’autorisation d’enregistrer « {{title}} » ; vous pouvez donc prévisualiser ces modifications, mais pas les enregistrer. Demandez l’autorisation de l’enregistrer à un administrateur.",
+      "save-pending-body": "Toutes les personnes disposant d’un accès pourront les voir. Vous pouvez restaurer la version précédente depuis l’historique des versions.",
+      "save-pending-failed": "Impossible d’enregistrer les modifications. Réessayez ou comparez-les d’abord.",
+      "saved-pending": "Vos modifications ont été enregistrées dans {{title}}",
       "show-original-dashboard": "Afficher le tableau de bord d’origine",
       "unsaved-discarded": "",
       "unsaved-title": "",
-      "save-pending-title_one": "",
-      "save-pending-title_other": ""
+      "save-pending-title_one": "Enregistrer {{count}} modification dans « {{title}} » ?",
+      "save-pending-title_other": "Enregistrer {{count}} modifications dans « {{title}} » ?"
     },
     "link-edit-actions": {
       "add-link": "Ajouter un lien",
       "remove-link": "Supprimer le lien",
-      "tooltip-links-settings": "",
+      "tooltip-links-settings": "Paramètres des liens",
       "update-link": "Mettre à jour le lien"
     },
     "link-editable-element": {
@@ -8143,17 +8195,17 @@
       "tooltip-remove-option": "Supprimer l’option"
     },
     "panel-actions-popover": {
-      "aria-label": "",
-      "edit": "",
-      "edit-tooltip-disabled": "",
-      "expand": "",
-      "explore": "",
-      "more-actions": "",
-      "remove": "",
-      "remove-confirm": "",
-      "remove-tooltip-disabled": "",
-      "restore-size": "",
-      "settings": ""
+      "aria-label": "Actions du panneau",
+      "edit": "Modifier la visualisation (e)",
+      "edit-tooltip-disabled": "Les panneaux répétés ne peuvent pas être modifiés individuellement",
+      "expand": "Développer (v)",
+      "explore": "Explorer (p x)",
+      "more-actions": "Plus d’actions",
+      "remove": "Supprimer (p r)",
+      "remove-confirm": "Supprimer",
+      "remove-tooltip-disabled": "Les panneaux répétés ne peuvent pas être supprimés individuellement",
+      "restore-size": "Rétablir la taille (v)",
+      "settings": "Paramètres du panneau"
     },
     "panel-data-alerting-tab": {
       "tab-label": "Alerte"
@@ -8186,13 +8238,13 @@
       "title-delete-all-transformations": "Supprimer toutes les transformations ?"
     },
     "panel-edit-actions": {
-      "no-quick-edits": "",
-      "show-panel-actions": "",
-      "show-quick-edits": "",
-      "tooltip-edit-panel-visualization": "",
-      "tooltip-panel-settings": "",
-      "panels-selected_one": "",
-      "panels-selected_other": ""
+      "no-quick-edits": "Aucune modification rapide disponible pour les paramètres de ce panneau",
+      "show-panel-actions": "Retour aux actions du panneau",
+      "show-quick-edits": "Modifications rapides",
+      "tooltip-edit-panel-visualization": "Modifier la visualisation",
+      "tooltip-panel-settings": "Paramètres du panneau",
+      "panels-selected_one": "{{count}} panneau sélectionné",
+      "panels-selected_other": "{{count}} panneaux sélectionnés"
     },
     "panel-edit-controls": {
       "table-view-aria-label-toggletableview": "Basculer la vue du tableau",
@@ -8304,18 +8356,18 @@
       "static-options-legend": "Options statiques"
     },
     "question-actions": {
-      "add": "",
-      "remove": "",
-      "reorder": "",
-      "update": ""
+      "add": "Ajouter une question",
+      "remove": "Supprimer la question",
+      "reorder": "Réorganiser les questions",
+      "update": "Modifier la question"
     },
     "question-edit": {
-      "delete-confirm": "",
-      "delete-text": "",
-      "delete-title": ""
+      "delete-confirm": "Supprimer la question",
+      "delete-text": "Voulez-vous vraiment supprimer {{name}} ?",
+      "delete-title": "Supprimer la question"
     },
     "question-edit-actions": {
-      "tooltip-question-settings": ""
+      "tooltip-question-settings": "Paramètres de la question"
     },
     "refresh-select": {
       "options": {
@@ -8343,10 +8395,10 @@
       "title-restore-version": "Restaurer la version"
     },
     "row-edit-actions": {
-      "copy-disabled": "",
-      "delete-disabled": "",
-      "duplicate-disabled": "",
-      "tooltip-row-settings": ""
+      "copy-disabled": "Les lignes répétées ne peuvent pas être copiées individuellement",
+      "delete-disabled": "Les lignes répétées ne peuvent pas être supprimées individuellement",
+      "duplicate-disabled": "Les lignes répétées ne peuvent pas être dupliquées individuellement",
+      "tooltip-row-settings": "Paramètres de la ligne"
     },
     "sandbox-consent": {
       "allow": "Autoriser",
@@ -8546,10 +8598,10 @@
       "value-pair-type-description": "Choisissez le type de valeurs pour les états de l’interrupteur"
     },
     "tab-edit-actions": {
-      "copy-disabled": "",
-      "delete-disabled": "",
-      "duplicate-disabled": "",
-      "tooltip-tab-settings": ""
+      "copy-disabled": "Les onglets répétés ne peuvent pas être copiés individuellement",
+      "delete-disabled": "Les onglets répétés ne peuvent pas être supprimés individuellement",
+      "duplicate-disabled": "Les onglets répétés ne peuvent pas être dupliqués individuellement",
+      "tooltip-tab-settings": "Paramètres de l’onglet"
     },
     "text-box-variable": {
       "name-default-value": "Valeur par défaut"
@@ -8643,15 +8695,15 @@
     "variable-edit-actions": {
       "edit-custom-values": "Modifier les valeurs",
       "edit-query": "Modifier la requête",
-      "tooltip-filter-settings": "",
-      "tooltip-variable-settings": ""
+      "tooltip-filter-settings": "Paramètres du filtre",
+      "tooltip-variable-settings": "Paramètres de la variable"
     },
     "variable-editable-element": {
       "delete-confirm": "Supprimer la variable",
       "delete-text": "Voulez-vous vraiment supprimer {{name}} ?",
       "delete-title": "Supprimer la variable",
       "remove-confirm": "Supprimer",
-      "remove-required": "",
+      "remove-required": "{{name}} est requis par {{names}}",
       "remove-text": "Voulez-vous vraiment supprimer : {{name}} ?",
       "remove-title": "Supprimer la variable"
     },
@@ -8739,8 +8791,8 @@
     },
     "viz-and-data-pane": {
       "aria-label-open-query-pane": "Ouvrir le volet de requête",
-      "open-query-pane": "",
-      "open-sidebar": "",
+      "open-query-pane": "Ouvrir le volet de requête",
+      "open-sidebar": "Ouvrir la barre latérale",
       "tooltip-open-query-pane": "Ouvrir le volet de requête"
     },
     "viz-panel-links-renderer": {
@@ -8894,10 +8946,10 @@
   "data-sources": {
     "datasource-add-button": {
       "label": "Ajouter une nouvelle source de données",
-      "setup-assistant": "",
-      "setup-assistant-description": "",
-      "setup-manually": "",
-      "setup-manually-description": ""
+      "setup-assistant": "Configurer avec l’assistant",
+      "setup-assistant-description": "Configuration guidée",
+      "setup-manually": "Configurer manuellement",
+      "setup-manually-description": "Configurez tous les paramètres vous-même"
     },
     "empty-state": {
       "message": "Aucune source de données trouvée"
@@ -9029,7 +9081,7 @@
     },
     "edit-data-source-actions": {
       "add-favorite": "Ajouter aux favoris",
-      "configure-with-assistant": "",
+      "configure-with-assistant": "Configurer avec l’assistant",
       "explore-data": "Explorer les données",
       "open-in-explore": "Ouvrir dans l’Explorateur",
       "remove-favorite": "Retirer des favoris"
@@ -10140,17 +10192,17 @@
     }
   },
   "feature-control": {
-    "add-new-flag": "",
+    "add-new-flag": "Ajouter une nouvelle substitution d’indicateur",
     "button": {
       "aria-label": "Contrôle des fonctionnalités",
       "close-tooltip": "Fermer le contrôle des fonctionnalités",
       "open-tooltip": "Ouvrir le contrôle des fonctionnalités"
     },
-    "cancel-flag": "",
-    "close": "",
+    "cancel-flag": "Annuler",
+    "close": "Fermer",
     "delete-flag": "Supprimer",
     "description": "Surchargez localement les feature flags du frontend à des fins de test et de développement.",
-    "disable-overrides": "",
+    "disable-overrides": "Désactiver les substitutions",
     "dismiss": {
       "label": "Supprimer l’interface utilisateur et le bouton de la barre d’outils",
       "tooltip": "Toutes les surcharges de feature flags définies resteront actives.<br/> Utilisez <3>{{ param }} </3> dans l’URL pour réactiver l’interface utilisateur."
@@ -10164,14 +10216,14 @@
     "ofrep-reason": "Motif : <2>{{reason}}</2>",
     "ofrep-variant": "Variante : <2>{{variant}}</2>",
     "override-status": {
-      "different": "",
-      "new": "",
-      "same": ""
+      "different": "Diffère de la valeur évaluée",
+      "new": "Définition d’une valeur qui n’est pas évaluée autrement",
+      "same": "Correspond à la valeur évaluée"
     },
-    "restore-overrides": "",
+    "restore-overrides": "Rétablir les substitutions",
     "save-flag": "Enregistrer",
-    "suspended-warning": "",
-    "suspended-warning-body": "",
+    "suspended-warning": "Les substitutions sont temporairement désactivées",
+    "suspended-warning-body": "Les indicateurs sont évalués selon leurs valeurs par défaut. Rétablissez les substitutions pour les réactiver.",
     "title": "Contrôle des fonctionnalités"
   },
   "folder-filter": {
@@ -10179,7 +10231,7 @@
     "select-placeholder": "Filtrer par dossier"
   },
   "folder-picker": {
-    "read-only-folder-tooltip": ""
+    "read-only-folder-tooltip": "Vous ne pouvez pas créer de tableaux de bord dans ce dossier"
   },
   "folders": {
     "api": {
@@ -10642,21 +10694,21 @@
     },
     "quick-edits": {
       "presets": {
-        "title": ""
+        "title": "Style"
       },
       "range": {
-        "auto": "",
-        "title": ""
+        "auto": "Auto",
+        "title": "Min/max"
       },
       "thresholds": {
-        "base-only": "",
-        "title": ""
+        "base-only": "Base uniquement",
+        "title": "Seuils"
       },
       "unit": {
-        "none": "",
-        "title": "",
-        "with-decimals_one": "",
-        "with-decimals_other": ""
+        "none": "Aucun",
+        "title": "Unité",
+        "with-decimals_one": "{{unit}}, {{count}} décimale",
+        "with-decimals_other": "{{unit}}, {{count}} décimales"
       }
     },
     "valueFormats": {
@@ -11162,6 +11214,7 @@
       "legend": {
         "category": "Légende",
         "description-limit": "Limite le nombre d’éléments affichés par défaut",
+        "description-sort-by": "",
         "description-values": "Sélectionner les valeurs ou les calculs à afficher dans la légende",
         "mode-options": {
           "label-list": "Liste",
@@ -11171,6 +11224,8 @@
         "name-mode": "Mode",
         "name-overflow": "Débordement",
         "name-placement": "Placement",
+        "name-sort-by": "",
+        "name-sort-direction": "",
         "name-values": "Valeurs",
         "name-visibility": "Visibilité",
         "name-width": "Largeur",
@@ -11178,15 +11233,23 @@
           "label-ellipsis": "Points de suspension",
           "label-wrap": "Retour à la ligne"
         },
+        "placeholder-sort-by": "",
         "placeholder-width": "Auto, px ou % (par ex. 220 ou 35 %)",
         "placement-options": {
           "label-bottom": "Bas",
           "label-right": "Aligné à droite"
         },
         "quick-edit": {
-          "hidden": "",
-          "values_one": "",
-          "values_other": ""
+          "hidden": "Masqué",
+          "values_one": "{{count}} valeur",
+          "values_other": "{{count}} valeurs"
+        },
+        "sort-by-options": {
+          "label-name": ""
+        },
+        "sort-direction-options": {
+          "label-ascending": "",
+          "label-descending": ""
         }
       },
       "stacking": {
@@ -11204,8 +11267,8 @@
       "tooltip": {
         "category": "Infobulle",
         "description-hover-proximity": "Distance maximale du curseur par rapport à un point pour afficher l’infobulle (en pixels)",
-        "description-max-height": "",
-        "description-max-width": "",
+        "description-max-height": "Hauteur maximale de la bulle d’aide, en pixels",
+        "description-max-width": "Largeur maximale de la bulle d’aide, en pixels",
         "modeOptions": {
           "label-all": "Toutes",
           "label-hidden": "Masquée",
@@ -11235,8 +11298,8 @@
       "clear-button": "Effacer la sélection"
     },
     "code-mirror": {
-      "diff-modified": "",
-      "diff-original": "",
+      "diff-modified": "Modifié",
+      "diff-original": "D’origine",
       "error-label": "Échec du chargement de l’éditeur CodeMirror",
       "language-load-failed": "Échec du chargement de la coloration syntaxique",
       "language-load-failed-description": "L’éditeur s’ouvrira sans les fonctionnalités spécifiques au langage.",
@@ -11284,7 +11347,7 @@
       "one-click": "Un clic"
     },
     "data-link-menu-items": {
-      "link": ""
+      "link": "Lien"
     },
     "data-links-inline-editor": {
       "add-link": "Ajouter un lien",
@@ -11711,8 +11774,8 @@
         "unbounded": "Aucune limite"
       },
       "reorder-column-label": "Réorganiser {{columnName}}",
-      "row-number": "",
-      "row-number-column": "",
+      "row-number": "Numéro de ligne",
+      "row-number-column": "Numéro de ligne",
       "show-column-label": "Afficher {{columnName}}",
       "sort-by-column": "Trier par colonne {{column}}",
       "sort-by-column-ascending": "Trier par colonne {{column}}, en ordre croissant",
@@ -11727,7 +11790,7 @@
       "wrapping-disabled-warning": "Le retour à la ligne automatique est désactivé pour cette colonne, car une valeur est trop longue. Utilisez l’option « Inspecter la valeur » pour afficher l’intégralité du contenu."
     },
     "tag": {
-      "remove": ""
+      "remove": "Supprimer la balise : {{name}}"
     },
     "tags": {
       "list-label": "Balises"
@@ -12172,8 +12235,8 @@
           },
           "website-monitoring": {
             "cta": "Démarrer la configuration",
-            "description": "",
-            "title": ""
+            "description": "Mesurez la disponibilité, la vitesse et les parcours utilisateurs clés depuis les emplacements de vos utilisateurs.",
+            "title": "Surveillez l’expérience utilisateur de votre site Web"
           }
         },
         "show-less": "Afficher moins de guides",
@@ -12211,19 +12274,19 @@
       "filter-apps": "Applications",
       "filter-dashboards": "Tableaux de bord",
       "filter-explore": "Explore",
-      "filter-folders": "",
+      "filter-folders": "Dossiers",
       "filter-label": "Afficher uniquement",
-      "filter-notebooks": "",
+      "filter-notebooks": "Notebooks",
       "filter-pages": "Pages",
-      "filter-playlists": "",
+      "filter-playlists": "Playlists",
       "kind-alerting": "Alerting",
       "kind-app": "Application",
       "kind-dashboard": "Tableau de bord",
       "kind-explore": "Explore",
-      "kind-folder": "",
-      "kind-notebook": "",
+      "kind-folder": "Dossier",
+      "kind-notebook": "Notebook",
       "kind-page": "Page",
-      "kind-playlist": "",
+      "kind-playlist": "Playlist",
       "loading": "Chargement de votre activité récente…"
     },
     "recommendations": {
@@ -12300,10 +12363,10 @@
       "switchSolution": "Changer de solution",
       "synthetic-monitoring": {
         "action": "Activez Synthetic Monitoring",
-        "context": "",
-        "description": "",
+        "context": "Observabilité de bout en bout pour vos services",
+        "description": "Exécutez des vérifications de navigateur, d’API et de réseau depuis des emplacements mondiaux afin de suivre la disponibilité, la vitesse et les parcours utilisateurs clés.",
         "setup-action": "Créez votre première vérification",
-        "title": ""
+        "title": "Percevez votre application telle que vos utilisateurs la voient"
       },
       "title": "Recommandations pour votre stack"
     },
@@ -12402,7 +12465,7 @@
       },
       "synthetics": {
         "create-check": "Créer une vérification",
-        "description": "",
+        "description": "Surveillez l’expérience numérique de vos points de terminaison et parcours utilisateurs depuis des sondes réparties dans le monde entier.",
         "failing-worst": "{{check}} à {{percent}} %",
         "filter": {
           "instances": "Ignorer les cibles",
@@ -12827,7 +12890,7 @@
     },
     "description-allow-download": "Lorsque les commandes sont activées, affichez une option pour télécharger les journaux affichés.",
     "description-enable-field-selector": "En phase de test. Afficher un composant permettant de gérer les champs affichés à partir des journaux.",
-    "description-enable-infinite-scrolling": "",
+    "description-enable-infinite-scrolling": "Expérimental. Chargez davantage de résultats en faisant défiler le bord de la liste des journaux.",
     "description-enable-logs-highlighting": "Utiliser un code couleurs prédéfini pour mettre en évidence les parties pertinentes des lignes de journal.",
     "description-order": "Afficher les journaux les plus récents ou les plus anciens en premier. Lorsque l’option Les plus anciens en premier est sélectionnée, la vue défile automatiquement vers les journaux les plus récents, situés en bas.",
     "description-prettify-json": "Formater les entrées de journal JSON avec retraits et retours à la ligne.",
@@ -12878,7 +12941,7 @@
       "error": {
         "diagnose-with-assistant": "Diagnostiquer avec l’Assistant",
         "error-details": "Détails de l’erreur",
-        "expand-stacktrace": ""
+        "expand-stacktrace": "Développer la stack trace"
       }
     },
     "log-labels": {
@@ -13468,9 +13531,6 @@
       "subtitle": "Gérer les paramètres à l'échelle du serveur et l'accès aux ressources telles que les organisations, les utilisateurs et les licences",
       "title": "Administrateur de serveur"
     },
-    "agentic-testing": {
-      "title": "Tests agentiques"
-    },
     "alert-list-legacy": {
       "title": "Règles d'alerte"
     },
@@ -13519,8 +13579,8 @@
       "title": "Points de contact"
     },
     "alerting-recording-rules": {
-      "subtitle": "",
-      "title": ""
+      "subtitle": "Règles qui précalculent et enregistrent des valeurs sous forme de nouvelles séries temporelles",
+      "title": "Règles d’enregistrement"
     },
     "alerting-silences": {
       "subtitle": "Arrêter les notifications résultant d'une ou plusieurs règles d'alerte",
@@ -13708,7 +13768,7 @@
       "title": "Nouveau dossier"
     },
     "new-grafana-page": {
-      "title": ""
+      "title": "Nouvelle page Grafana"
     },
     "new-notebook": {
       "title": "Nouveau notebook"
@@ -13850,26 +13910,26 @@
   },
   "navigation": {
     "administration-section-nav": {
-      "label": ""
+      "label": "Administration"
     },
     "assistant-toolbar-button": {
-      "arrange-window": "",
-      "assistant-page": "",
-      "bottom": "",
-      "floating": "",
-      "left": "",
-      "menu": "",
-      "move": "",
-      "navigation-assistant-page": "",
-      "page-only": "",
-      "pop-out": "",
-      "right": ""
+      "arrange-window": "Organiser la fenêtre",
+      "assistant-page": "Assistant et page",
+      "bottom": "En bas",
+      "floating": "Flottant",
+      "left": "À gauche",
+      "menu": "Disposition de Grafana Assistant",
+      "move": "Déplacer l’Assistant",
+      "navigation-assistant-page": "Navigation, Assistant et page",
+      "page-only": "Page uniquement",
+      "pop-out": "Ouvrir dans une fenêtre externe",
+      "right": "À droite"
     },
     "assistant-workspace": {
-      "exit": "",
-      "exit-tooltip": "",
-      "open": "",
-      "open-tooltip": ""
+      "exit": "Quitter le Workspace",
+      "exit-tooltip": "Revenir à la page précédente",
+      "open": "Workspace",
+      "open-tooltip": "Ouvrir le Workspace Assistant"
     },
     "breadcrumbs": {
       "aria-label": "Chemin de navigation"
@@ -13886,7 +13946,7 @@
         "open-all": "Ouvrir les assistants IA et les applications de la barre latérale"
       },
       "floating-resize": "Ajuster la largeur de la barre latérale",
-      "floating-resize-height": ""
+      "floating-resize-height": "Ajuster la hauteur de la barre latérale"
     },
     "help": {
       "aria-label": "Aide",
@@ -13924,7 +13984,7 @@
       "tv-alert": "Appuyez sur ESC pour quitter le mode kiosque"
     },
     "megamenu": {
-      "click-to-dock": "",
+      "click-to-dock": "Cliquer pour ancrer",
       "close": "Fermer le menu",
       "customise": "Personnalisez la navigation",
       "customise-cancel": "Annuler",
@@ -13941,12 +14001,12 @@
       "resize": "",
       "resize-hint": "",
       "resize-value": "",
-      "section-resize": "",
+      "section-resize": "Ajuster la taille de la navigation",
       "undock": "Ancrer le menu"
     },
     "megamenu-item": {
       "children-error": "Échec du chargement des éléments",
-      "children-partial-error": "",
+      "children-partial-error": "Échec du chargement de certains éléments",
       "collapse-aria-label": "Réduire la section : {{sectionName}}",
       "expand-aria-label": "Élargir la section : {{sectionName}}",
       "loading-aria-label": "Chargement de {{sectionName}}",
@@ -13964,7 +14024,7 @@
     },
     "rss-button": "Dernières nouvelles sur le blog",
     "section-nav-menu": {
-      "label": ""
+      "label": "Menu"
     }
   },
   "news": {
@@ -14065,12 +14125,12 @@
       "code": "Code",
       "heading": "Titre",
       "label": "Cliquer pour ajouter au-dessus",
-      "more-visualization-options": "",
-      "new-from-saved-queries": "",
+      "more-visualization-options": "Plus d’options de visualisation",
+      "new-from-saved-queries": "Nouveau à partir des requêtes enregistrées",
       "paragraph": "Paragraphe",
       "prompt": "Saisissez votre texte pour commencer à écrire ; appuyez sur / pour les blocs",
-      "saved-query-no-suggestion": "",
-      "saved-query-no-suggestion-detail": "",
+      "saved-query-no-suggestion": "Aucune visualisation trouvée",
+      "saved-query-no-suggestion-detail": "La requête n’a pas renvoyé suffisamment de données pour qu’un type de visualisation puisse être suggéré.",
       "visualization": "Visualisation"
     },
     "cell": {
@@ -14088,21 +14148,21 @@
       "drag-handle": "Faites glisser pour réorganiser",
       "duplicate": "Dupliquer le bloc",
       "frame": {
-        "aria-label-collapsed-titled": "",
-        "aria-label-collapsed-untitled": "",
-        "aria-label-panel-titled": "",
-        "aria-label-panel-untitled": ""
+        "aria-label-collapsed-titled": "Bloc réduit : {{title}}",
+        "aria-label-collapsed-untitled": "Bloc réduit",
+        "aria-label-panel-titled": "Bloc de visualisation : {{title}}",
+        "aria-label-panel-untitled": "Bloc de visualisation"
       },
       "markdown": {
         "aria-label-editor": "Markdown",
-        "checklist-item": "",
+        "checklist-item": "Élément de liste de contrôle",
         "format-bold": "B",
         "format-italic": "I",
         "format-strikethrough": "S",
         "loading-editor": "Chargement de l’éditeur",
         "tooltip-bold": "Gras",
         "tooltip-bulleted-list": "Liste à puces",
-        "tooltip-checklist": "",
+        "tooltip-checklist": "Liste de contrôle",
         "tooltip-code": "Code",
         "tooltip-italic": "Italique",
         "tooltip-link": "Lien",
@@ -14146,18 +14206,18 @@
       }
     },
     "outline": {
-      "aria-label": "",
-      "pane-header": "",
+      "aria-label": "Plan du notebook",
+      "pane-header": "Plan du contenu",
       "search": {
-        "no-results": ""
+        "no-results": "Aucun résultat trouvé pour votre requête"
       },
       "tree-item": {
-        "collapse": "",
-        "empty": "",
-        "expand": "",
-        "no-title": ""
+        "collapse": "Réduire {{label}}",
+        "empty": "(vide)",
+        "expand": "Développer {{label}}",
+        "no-title": "<sans titre>"
       },
-      "untitled-panel": ""
+      "untitled-panel": "Panneau sans titre"
     },
     "panel-changes": {
       "confirm-cancel": "Annuler",
@@ -14168,8 +14228,8 @@
     },
     "sidebar": {
       "outline": {
-        "title": "",
-        "tooltip": ""
+        "title": "Plan",
+        "tooltip": "Plan du contenu"
       }
     }
   },
@@ -14178,8 +14238,8 @@
       "cancel": "Annuler",
       "card-author": "De {{author}}",
       "card-updated": "Mis à jour {{when}}",
-      "convert-to-absolute": "",
-      "convert-to-absolute-description": "",
+      "convert-to-absolute": "Convertir en plage horaire absolue",
+      "convert-to-absolute-description": "Verrouiller sur les heures exactes couvertes actuellement par la plage relative.",
       "create-name": "Nom du notebook",
       "create-name-required": "Le nom du notebook est obligatoire",
       "create-name-taken": "Un notebook portant ce nom existe déjà",
@@ -14197,11 +14257,11 @@
       "list-none-read-only": "Vous n’avez pas encore de notebooks et vous n’avez pas l’autorisation d’en créer un.",
       "list-truncated": "Les notebooks ne sont pas tous affichés. Affinez la recherche pour trouver les autres.",
       "lock-time-range-description": "Conserver cette visualisation sur la fenêtre où elle a été capturée. Si elle est déverrouillée, elle suit la plage horaire du notebook.",
-      "lock-time-range-short": "",
+      "lock-time-range-short": "Verrouiller la plage horaire",
       "lock-time-ranges": "Verrouiller les panneaux sur les plages horaires qu’ils affichaient",
       "lock-time-ranges-description": "Conserver chaque visualisation sur la fenêtre où elle a été capturée. Si elles sont déverrouillées, elles suivent la plage horaire du notebook.",
-      "note-description": "",
-      "note-label": "",
+      "note-description": "Ajouté au notebook sous forme de bloc de texte avant le panneau.",
+      "note-label": "Texte au-dessus du panneau (facultatif)",
       "search-placeholder": "Rechercher par titre",
       "sort-alphabetical": "Par ordre alphabétique (A-Z)",
       "sort-label": "Trier les notebooks",
@@ -14210,7 +14270,7 @@
       "submit": "Ajouter au notebook",
       "success": "Panneau ajouté à {{title}}",
       "success-cells": "Ajouté à {{title}}",
-      "success-open-link": "",
+      "success-open-link": "Ouvrir le notebook",
       "tag-placeholder": "Filtrer par balise",
       "target-description": "Choisissez où ajouter le panneau.",
       "target-existing": "Notebook existant",
@@ -14232,6 +14292,15 @@
       "error-conflict": "Quelqu’un d’autre a enregistré ce notebook en premier.",
       "error-title": ""
     },
+    "create-page": {
+      "context-title": "",
+      "error": "",
+      "exec-summary": "",
+      "menu": "",
+      "presentation": "",
+      "save-error": "",
+      "title": ""
+    },
     "delete": {
       "body": "Voulez-vous vraiment supprimer « {{title}} » ?",
       "confirm": "Supprimer",
@@ -14247,7 +14316,8 @@
       "error": "Échec de l’exportation du notebook",
       "label": "Exporter",
       "pdf": "Exporter au format PDF",
-      "pdf-popup-blocked": "Votre navigateur a bloqué l’onglet d’exportation PDF"
+      "pdf-popup-blocked": "Votre navigateur a bloqué l’onglet d’exportation PDF",
+      "save-error": ""
     },
     "history": {
       "add-block": "Ajouter un bloc",
@@ -14344,12 +14414,12 @@
     "view": {
       "available-once-created": "Disponible une fois que vous aurez écrit quelque chose",
       "copy-link": "Copier le lien",
-      "mode-current": "",
-      "mode-edit-description": "",
-      "mode-editing": "",
-      "mode-label": "",
-      "mode-view-description": "",
-      "mode-viewing": "",
+      "mode-current": "Mode du notebook : {{mode}}",
+      "mode-edit-description": "Modifier le texte et les panneaux.",
+      "mode-editing": "Modification",
+      "mode-label": "Mode du notebook",
+      "mode-view-description": "Consulter et explorer le notebook.",
+      "mode-viewing": "Lecture",
       "more-actions": "Plus d’actions"
     }
   },
@@ -14391,7 +14461,7 @@
       "assignment-value": "",
       "assignment-value-description": "",
       "color-by-label": "Série de couleurs par",
-      "reverse-label": ""
+      "reverse-label": "Inverser les couleurs"
     },
     "number-input": {
       "error-out-of-range": "Hors de la plage. {{range}}",
@@ -14420,7 +14490,7 @@
         "description-no-value": "Que faire lorsqu’aucune valeur n’est disponible ?",
         "description-value-mappings": "Adapter le texte affiché en fonction de la valeur d’entrée",
         "name-actions": "Actions",
-        "name-ad-hoc": "",
+        "name-ad-hoc": "Filtrage croisé",
         "name-color-scheme": "Palette de couleurs",
         "name-data-links": "Liens de données",
         "name-decimals": "Décimales",
@@ -14438,6 +14508,10 @@
         "placeholder-min": "auto",
         "placeholder-unit": "aucune"
       }
+    },
+    "strings": {
+      "remove-aria-label": "",
+      "remove-item-aria-label": ""
     },
     "units": {
       "clear-tooltip": "Effacer la sélection de l’unité"
@@ -14538,20 +14612,20 @@
     "get-panel-links-variable-suggestions": {
       "label": {
         "all-variables": "Tous les variables",
-        "current-dashboard-tabs": ""
+        "current-dashboard-tabs": "Onglets du tableau de bord actuel"
       }
     },
     "header-menu": {
       "add-to-notebook": "Ajouter au notebook",
       "copy": "Copier",
-      "copy-repeated-panel": "",
+      "copy-repeated-panel": "Copier le panneau répété",
       "copy-styles": "Copier les styles",
       "download-diagnostics": "Téléchargez les diagnostics",
       "duplicate": "Dupliquer",
       "edit": "Modifier",
       "explore": "Explorer",
       "get-help": "Obtenir de l’aide",
-      "group-by": "",
+      "group-by": "Regrouper par…",
       "hide-legend": "Masquer la légende",
       "inspect": "Inspecter",
       "inspect-data": "Données",
@@ -14620,10 +14694,10 @@
     }
   },
   "panel-adhoc-changes": {
-    "remove-changes": "",
-    "save-to-dashboard": "",
-    "tooltip": "",
-    "undo-title": ""
+    "remove-changes": "Supprimer les modifications",
+    "save-to-dashboard": "Enregistrer dans le tableau de bord",
+    "tooltip": "Ce panneau contient des modifications non enregistrées qui affectent son affichage",
+    "undo-title": "Enregistrer les modifications d’affichage"
   },
   "panel-data-pane": {
     "try-new-editor": {
@@ -14879,7 +14953,7 @@
       "message": "Aucune extension trouvée"
     },
     "errors": {
-      "app-plugin-metas-error": ""
+      "app-plugin-metas-error": "Échec du chargement des métadonnées du plugin d’application"
     },
     "extensions": {
       "extension-error-alert-description": "Consultez la console pour plus de détails sur l’erreur.",
@@ -14998,9 +15072,38 @@
       "text-disabled": "Désactivé"
     },
     "plugin-docs": {
+      "breadcrumb-label": "",
+      "callout": {
+        "caution": "",
+        "important": "",
+        "note": "",
+        "tip": "",
+        "warning": ""
+      },
+      "copy-code": "",
+      "empty": {
+        "title": ""
+      },
+      "error": {
+        "title": ""
+      },
+      "grafana-com-link": "",
+      "loading": "",
+      "nav-heading": "",
+      "nav-version": "",
       "newer-only": {
         "link": "",
         "title": ""
+      },
+      "not-found": {
+        "link": "",
+        "title": ""
+      },
+      "unsupported": {
+        "title": ""
+      },
+      "video": {
+        "play": ""
       }
     },
     "plugin-enterprise-badge": {
@@ -15121,7 +15224,7 @@
       "description-filename": "Nom du fichier pour le tableau de bord (.json ou .yaml)",
       "description-folder": "Dossier dans le référentiel. Laisser vide pour la racine du référentiel.",
       "description-folder-path": "",
-      "description-folder-with-path": "",
+      "description-folder-with-path": "Dossier au sein du référentiel. Laissez vide pour utiliser le chemin de référentiel configuré ({{path}}).",
       "description-inside-repository": "",
       "error-configured-branch-disabled": "Le push vers la branche configurée est désactivé pour ce référentiel",
       "info-branch-disabled": "Le push vers la branche configurée est désactivé",
@@ -15379,7 +15482,7 @@
       "delete-confirm": "Voulez-vous vraiment supprimer cette connexion ? Cette action est irréversible.",
       "delete-title": "Supprimer la connexion",
       "error-loading": "Échec du chargement des connexions",
-      "export": "",
+      "export": "Exporter",
       "kind-github-app": "Application GitHub",
       "kind-oauth-app": "Application OAuth",
       "no-connections": "Aucune connexion configurée",
@@ -15634,26 +15737,26 @@
       "path-required": "Le chemin du dépôt est requis"
     },
     "managed-badge": {
-      "actions": "",
+      "actions": "Actions sur les ressources gérées",
       "classic-file-provisioning": "Géré par : Provisionnement de fichiers",
-      "file-provisioning": "",
-      "grafana-cloud": "",
+      "file-provisioning": "Géré par : configuration Grafana",
+      "grafana-cloud": "Géré par : Grafana Cloud",
       "kubectl": "Géré par : Kubectl",
       "manage-repository": "Gérez le référentiel",
       "plugin": "Géré par : Plugin {{id}}",
       "provisioned": "Provisionné",
-      "read-only": "",
+      "read-only": "Lecture seule, {{managedBy}}",
       "terraform": "Géré par : Terraform",
-      "view-source": "",
+      "view-source": "Afficher la source",
       "view-source-file": "Voir le fichier source"
     },
     "managed-by-repository-tooltip": "Géré par : Référentiel",
     "managed-by-repository-tooltip-with-title": "Géré par : Référentiel {{title}}",
     "managed-read-only-banner": {
-      "body": "",
-      "title": ""
+      "body": "Sa configuration est gérée en dehors de Grafana et est en lecture seule ici. Modifiez-la là où elle est définie.",
+      "title": "Cette ressource est gérée en externe"
     },
-    "managed-read-only-tooltip": "",
+    "managed-read-only-tooltip": "Cette ressource est gérée en externe et est en lecture seule",
     "message": {
       "show-less": "afficher moins",
       "show-more": "afficher plus",
@@ -15898,7 +16001,7 @@
       "view-folder": "Afficher le dossier"
     },
     "repository-card": {
-      "export": "",
+      "export": "Exporter",
       "last-sync": "Dernière synchronisation : {{date}}",
       "settings": "Paramètres",
       "view": "Afficher"
@@ -16010,8 +16113,8 @@
       "header-title": "Titre",
       "header-type": "Type",
       "missing-folder-metadata": "Fichier de métadonnées du dossier manquant",
-      "resource-filter-aria-label": "",
-      "resource-filter-placeholder": "",
+      "resource-filter-aria-label": "Filtrer par type de ressource",
+      "resource-filter-placeholder": "Filtrer par type de ressource",
       "search-placeholder": "Rechercher par chemin ou par titre",
       "source": "Source",
       "status-filter-aria-label": "Filtrer par statut",
@@ -16259,15 +16362,15 @@
       "error-save-repository-setting": "Échec de l’enregistrement des paramètres du référentiel"
     },
     "workflow": {
-      "direct-push": "",
-      "direct-push-description": "",
-      "direct-push-description-no-branch": "",
-      "merge-request": "",
-      "merge-request-description": "",
-      "merge-request-description-no-branch": "",
-      "pull-request": "",
-      "pull-request-description": "",
-      "pull-request-description-no-branch": ""
+      "direct-push": "Push direct",
+      "direct-push-description": "Les modifications sont enregistrées (commitées) directement sur {{branch}}.",
+      "direct-push-description-no-branch": "Les modifications sont enregistrées (commitées) directement sur la branche synchronisée.",
+      "merge-request": "Merge request",
+      "merge-request-description": "Les modifications sont enregistrées sur une autre branche, prêtes pour l’ouverture d’une merge request vers {{branch}}.",
+      "merge-request-description-no-branch": "Les modifications sont enregistrées sur une autre branche, prêtes pour l’ouverture d’une merge request.",
+      "pull-request": "Pull request",
+      "pull-request-description": "Les modifications sont enregistrées sur une autre branche, prêtes pour l’ouverture d’une pull request vers {{branch}}.",
+      "pull-request-description-no-branch": "Les modifications sont enregistrées sur une autre branche, prêtes pour l’ouverture d’une pull request."
     }
   },
   "public-dashboard": {
@@ -16585,16 +16688,16 @@
     "edit-query-name": "Modifier le nom de la requête",
     "header": {
       "alert": "Alerte",
-      "enter-stacked-view": "",
-      "exit-stacked-view": "",
+      "enter-stacked-view": "Passer en vue empilée",
+      "exit-stacked-view": "Quitter la vue empilée",
       "pending-expression": "Sélectionnez une expression",
       "pending-expression-cancel": "Annuler",
       "pending-transformation": "Sélectionnez une transformation",
       "pending-transformation-cancel": "Annuler",
-      "stacked-view": "",
+      "stacked-view": "Vue empilée",
       "transformation": "Transformation",
-      "showing-items_one": "",
-      "showing-items_other": ""
+      "showing-items_one": "Affichage de {{count}} élément",
+      "showing-items_other": "Affichage de {{count}} éléments"
     },
     "help": {
       "close": "Fermer l’aide",
@@ -16612,20 +16715,20 @@
       "message": "Ajoutez une requête, une expression ou une transformation pour commencer"
     },
     "query-options-bar": {
-      "edit-option": "",
-      "inspect-queries": "",
+      "edit-option": "Modifier {{label}}",
+      "inspect-queries": "Inspectez les requêtes",
       "label": {
-        "interval": "",
-        "max-data-points": "",
-        "min-interval": "",
-        "relative-time": "",
-        "time-shift": ""
+        "interval": "Intervalle",
+        "max-data-points": "Points de données max.",
+        "min-interval": "Intervalle minimal",
+        "relative-time": "Heure relative",
+        "time-shift": "Décalage temporel"
       },
       "placeholder": {
-        "no-limit": ""
+        "no-limit": "Aucune limite"
       },
-      "query-inspector": "",
-      "query-options": ""
+      "query-inspector": "Inspecteur de requêtes",
+      "query-options": "Options de requête"
     },
     "sidebar": {
       "add": "Ajouter",
@@ -16650,7 +16753,7 @@
       "drag-item-label": "",
       "footer-select": "Sélectionnez…",
       "footer-select-label": "Sélectionnez plusieurs éléments",
-      "more-add-options": "",
+      "more-add-options": "Plus d’options d’ajout",
       "new-type": "Nouveau {{type}}",
       "queries-empty": "Aucune requête ni expression",
       "queries-expressions": "Requêtes et expressions",
@@ -16666,8 +16769,8 @@
       "footer-items-alert_other": "{{count}} alertes"
     },
     "stacked": {
-      "heading": "",
-      "heading-with-detail": "",
+      "heading": "{{type}} {{name}}",
+      "heading-with-detail": "{{type}} {{name}}, {{detail}}",
       "scroll-area-aria-label": "Éléments de l’éditeur empilés"
     },
     "transformation-debug": {
@@ -16717,7 +16820,7 @@
     "query-editor-not-exported": "Le plugin source de données n'exporte aucun composant de l'éditeur de requête"
   },
   "read-only-badge": {
-    "text": ""
+    "text": "Lecture seule"
   },
   "recent-queries": {
     "error-state": {
@@ -16822,7 +16925,7 @@
       "label": "Désactivé"
     },
     "refresh-button": {
-      "label": ""
+      "label": "Actualiser"
     },
     "tooltip": {
       "interval-selected": "Définir l'intervalle d'actualisation automatique",
@@ -17489,7 +17592,28 @@
       "label-none": "Aucun",
       "label-value": "Valeur"
     },
+    "comparison": {
+      "basis": "",
+      "down": "",
+      "start": "",
+      "tooltip-down": "",
+      "tooltip-flat": "",
+      "tooltip-up": "",
+      "up": ""
+    },
+    "comparison-options": {
+      "label-full": "",
+      "label-off": "",
+      "label-short": ""
+    },
+    "comparison-value-options": {
+      "label-absolute": "",
+      "label-both": "",
+      "label-percent": ""
+    },
     "description-graph-mode": "Mode graphique/sparkline du panneau de statistiques",
+    "description-label-text": "",
+    "description-show-label": "",
     "description-text-mode": "Définir si le nom et la valeur doivent être affichés ou uniquement le nom",
     "graph-mode": {
       "options": {
@@ -17504,8 +17628,12 @@
     "name-color-modcolor-mode-options": {
       "label": "Mode couleur"
     },
+    "name-comparison": "",
+    "name-comparison-value": "",
     "name-graph-mode": "Mode graphique",
+    "name-label-text": "",
     "name-layout": "",
+    "name-show-label": "",
     "name-show-percent-change": "Afficher la variation en pourcentage",
     "name-size": "",
     "name-text-alignment": "Alignement du texte",
@@ -17517,6 +17645,7 @@
       "label-same-as-value": "Identique à la valeur",
       "label-standard": "Standard"
     },
+    "placeholder-label-text": "",
     "presets": {
       "horizontal-threshold-value": "Valeur du seuil horizontal",
       "horizontal-threshold-value-desc": "Horizontal, couleur de la valeur à partir des seuils, sans graphique sparkline",
@@ -17536,11 +17665,15 @@
       "wide-list-desc": "Horizontal, nom et valeur, graphique sparkline en aires, couleur unique"
     },
     "quick-edits": {
-      "calculation": "",
-      "color": "",
-      "text": "",
-      "text-title-size": "",
-      "text-value-size": ""
+      "calculation": "Calcul",
+      "color": "Couleur",
+      "label-from-data": "",
+      "label-hidden": "",
+      "label-text": "",
+      "show-label": "",
+      "text": "Texte",
+      "text-title-size": "Taille du titre",
+      "text-value-size": "Taille de la valeur"
     },
     "size-options": {
       "label-large": "",
@@ -17749,8 +17882,8 @@
     "description-min-column-width": "La largeur minimale pour le redimensionnement automatique des colonnes",
     "description-page-size": "Nombre de lignes par page. Lorsque ce champ est vide, la taille de la page est basée sur la hauteur du panneau.",
     "description-show-columns-sidebar": "Ouvrir la barre latérale de gestion des colonnes en même temps que le panneau, plutôt que depuis un menu de colonne",
-    "description-show-row-numbers": "",
-    "description-sparkline-select-time-range": "",
+    "description-show-row-numbers": "Afficher la position de chaque ligne dans le tableau affiché",
+    "description-sparkline-select-time-range": "Glissez pour sélectionner une plage horaire. Désactivé pour les champs comportant des liens de données ou des actions.",
     "description-styling-from-field": "Un champ contenant des objets JSON avec des propriétés CSS",
     "description-tooltip-from-field": "",
     "description-zebra-striping": "Alterner la couleur d’arrière-plan d’une ligne sur deux",
@@ -17793,9 +17926,9 @@
     "name-min-column-width": "Largeur minimale de colonne",
     "name-page-size": "Taille de la page",
     "name-show-columns-sidebar": "Afficher la barre latérale des colonnes",
-    "name-show-row-numbers": "",
+    "name-show-row-numbers": "Afficher les numéros de lignes",
     "name-show-table-header": "Afficher l’en-tête du tableau",
-    "name-sparkline-select-time-range": "",
+    "name-sparkline-select-time-range": "Activer la sélection de plage horaire",
     "name-sparkline-show-tooltip": "Afficher la bulle d’aide au survol",
     "name-styling-from-field": "Style basé sur le champ",
     "name-tooltip-from-field": "",
@@ -17964,28 +18097,32 @@
       "aria-label-code-content": "Contenu du code"
     },
     "consent-notice": {
-      "review": "",
-      "text_one": "",
-      "text_other": ""
+      "review": "Vérifier le contenu bloqué",
+      "text_one": "Le contenu externe provenant de {{host}} est bloqué en attente d’approbation de l’utilisateur",
+      "text_other": "Le contenu externe provenant de {{count}} sources est bloqué en attente d’approbation de l’utilisateur"
     },
     "display-completion": {
-      "color": "",
-      "helper": "",
-      "icon": "",
-      "numeric": "",
-      "percent": "",
-      "prefix": "",
-      "suffix": "",
-      "text": ""
+      "color": "Couleur de la correspondance de valeurs applicable, ou à défaut celle du seuil",
+      "helper": "Afficher la valeur d’un champ sur la ligne actuelle : texte formaté, unité et couleur de correspondance de valeurs ou de seuil",
+      "icon": "Icône de la correspondance de valeurs applicable",
+      "numeric": "Valeur sous forme numérique",
+      "percent": "Position de la valeur de 0 à 1, entre les valeurs minimale et maximale de tous les champs numériques, sauf si les résultats de la requête définissent un minimum ou un maximum pour le champ",
+      "prefix": "Unité affichée avant la valeur, telle que $",
+      "suffix": "Unité affichée après la valeur, telle que %",
+      "text": "Valeur formatée sans son unité, ou texte de la correspondance de valeurs applicable"
     },
     "editor": {
       "aria-label-content": "Contenu textuel",
       "aria-label-mode": "Mode texte : {{mode}}",
+      "css-file": "",
+      "css-size-warning": "",
+      "edit-file": "",
       "feedback": "Donner votre avis",
       "footer-line-numbers": "Numéros de ligne",
       "format-bold": "B",
       "format-heading": "H",
       "format-italic": "I",
+      "formatting-actions": "",
       "language-plaintext": "Texte brut",
       "mode-code": "Code",
       "mode-html": "HTML",
@@ -18029,15 +18166,15 @@
       "title": "Contenu du panneau texte"
     },
     "suggestions": {
-      "list": "",
-      "no-data": "",
-      "statistic-field": "",
-      "statistic-last": "",
-      "statistic-max": "",
-      "statistic-mean": "",
-      "statistic-min": "",
-      "statistics": "",
-      "summary": ""
+      "list": "Texte – liste",
+      "no-data": "Aucune donnée",
+      "statistic-field": "Champ",
+      "statistic-last": "Dernière",
+      "statistic-max": "Max.",
+      "statistic-mean": "Moyenne",
+      "statistic-min": "Min.",
+      "statistics": "Texte – statistiques",
+      "summary": "Texte – résumé"
     },
     "truncation": {
       "label": "Contenu tronqué",
@@ -18102,8 +18239,8 @@
       "time-zone-selection": "Sélection du fuseau horaire"
     },
     "inline-calendar": {
-      "label": "",
-      "update-inputs": ""
+      "label": "Calendrier",
+      "update-inputs": "Mettre à jour les entrées"
     },
     "range-content": {
       "apply-button": "Appliquer la plage temporelle",
@@ -18124,10 +18261,10 @@
       "zoom-out-tooltip-new": "Zoom arrière sur la plage de temps <br/> t -"
     },
     "tabs": {
-      "absolute": "",
-      "relative": "",
-      "search-label": "",
-      "search-placeholder": ""
+      "absolute": "Absolue",
+      "relative": "Relative",
+      "search-label": "Rechercher des plages rapides",
+      "search-placeholder": "Saisissez une plage rapide, par exemple, 3 h"
     },
     "time-range": {
       "apply": "Appliquer la plage temporelle",
@@ -18351,7 +18488,7 @@
           "binary-operation": "Opération binaire",
           "reduce-row": "Réduire la ligne",
           "row-index": "Index de la ligne",
-          "template": "",
+          "template": "Modèle",
           "unary-operation": "Opération unaire"
         }
       },
@@ -19056,16 +19193,16 @@
       }
     },
     "template-options-editor": {
-      "aria-label-insert-field": "",
-      "error-unknown-fields": "",
-      "label-decimals": "",
-      "label-insert-field": "",
-      "label-template": "",
-      "placeholder-decimals": "",
-      "placeholder-insert-field": "",
-      "placeholder-template": "",
-      "tooltip-decimals": "",
-      "tooltip-template": ""
+      "aria-label-insert-field": "Insérer un champ",
+      "error-unknown-fields": "Champs inconnus : {{fields}}",
+      "label-decimals": "Décimales",
+      "label-insert-field": "Insérer un champ",
+      "label-template": "Modèle",
+      "placeholder-decimals": "auto",
+      "placeholder-insert-field": "Sélectionner un champ",
+      "placeholder-template": "${__data.fields.host} : ${__data.fields.message}",
+      "tooltip-decimals": "Décimales pour les nombres dans le modèle. Les décimales du panneau ne s’appliquent pas, car elles sont définies après l’exécution des transformations.",
+      "tooltip-template": "Combinez du texte et des valeurs de champs en une chaîne. Référencez un champ avec ${__data.fields.name}."
     },
     "time-series-table": {
       "description": {
@@ -19179,7 +19316,7 @@
     "current-org-button": "Actuel",
     "name-column": "Nom",
     "role-column": "Rôle",
-    "select-org-button": "",
+    "select-org-button": "Sélectionner une entreprise",
     "title": "Organisations"
   },
   "user-picker": {
@@ -19371,7 +19508,7 @@
       "folder-description-folder-only": "Définissez la portée de la variable à un dossier que vous pouvez modifier",
       "folder-label": "Dossier",
       "load-error-title": "Cette variable ne peut pas être modifiée",
-      "missing-datasource-variable": "",
+      "missing-datasource-variable": "${{name}} n’est pas une variable globale ni définie dans ce dossier ; elle n’est donc résolue que sur les tableaux de bord qui définissent leur propre variable {{name}}",
       "moved": "Variable déplacée",
       "name-exists": "Une variable portant ce nom existe déjà dans le dossier sélectionné",
       "save": "Enregistrer",

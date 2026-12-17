@@ -317,9 +317,12 @@ The value of the annotation is a JSON object with a selection for each scope:
 ```text
 {
   "global": "all" | "none" | ["env", "region"],
-  "folder": "all" | "none" | ["cluster"]
+  "folder": "all" | "none" | ["cluster"],
+  "values": { ... }
 }
 ```
+
+The `values` object is optional. For more information, refer to [Set dashboard-specific values](#set-dashboard-specific-values).
 
 The following table describes the possible values:
 
@@ -333,6 +336,43 @@ The following table describes the possible values:
 | Annotation missing, empty, or invalid JSON | The dashboard isn't opted in and uses no cross-dashboard variables.                          |
 
 Setting both scopes to `"none"` is the same as omitting the annotation.
+
+#### Set dashboard-specific values
+
+The annotation can also include an optional `values` object with the values this dashboard uses for its cross-dashboard variables instead of their default values.
+The keys are variable names, and each entry has the following fields:
+
+| Field       | Description                                                                                   |
+| ----------- | --------------------------------------------------------------------------------------------- |
+| `origin`    | The scope of the variable the value is for: `"global"` or `"folder"`.                         |
+| `folderUid` | The UID of the folder of the variable. Required when `origin` is `"folder"`.                  |
+| `text`      | The display text of the selected value. Use a string, or an array of strings for multi-value. |
+| `value`     | The selected value. Use a string, or an array of strings for multi-value.                     |
+
+You can save dashboard-specific values for query, custom, data source, interval, and text box variables.
+
+Grafana ignores an entry when its `origin` or `folderUid` doesn't match the variable that the dashboard uses.
+For example, this happens when a folder variable now overrides a global variable with the same name, or when the dashboard moves to another folder.
+Entries for variables that the dashboard doesn't select are also ignored.
+
+The following example sets the global `region` variable to `us-west-2` and the folder-scoped `cluster` variable to `staging` for this dashboard.
+
+```terraform
+"grafana.app/useCrossDashboardVariables" = jsonencode({
+  global = ["env", "region"]
+  folder = ["cluster"]
+  values = {
+    region  = { origin = "global", text = "us-west-2", value = "us-west-2" }
+    cluster = { origin = "folder", folderUid = grafana_folder.shared.uid, text = "staging", value = "staging" }
+  }
+})
+```
+
+When the dashboard loads, a value in the URL, for example `var-region=eu-west-1`, takes precedence over the saved value.
+If you omit `values` or leave a variable out of it, Grafana uses the variable’s default unless the URL supplies a value.
+
+When users save values for cross-dashboard variables in the Grafana UI, Grafana writes them to the `values` object.
+If Terraform also manages the annotation, the next `terraform apply` overwrites those values.
 
 The typed `grafana_apps_dashboard_dashboard_v2` resource exposes annotations as read-only, so it can't set the annotation. Use the `grafana_apps_generic_resource` resource instead.
 
@@ -379,6 +419,7 @@ The `dashboard.grafana.app/v2` API version requires Grafana 13 or later. On Graf
 
 After you apply the configuration, the `$env`, `$region`, and `$cluster` variables appear on the dashboard.
 Cross-dashboard variables are added at runtime. You can use them in queries, but Grafana doesn't write them to the dashboard JSON when you save the dashboard.
+Only the dashboard-specific values in the `values` object of the annotation are saved with the dashboard.
 If the dashboard has a local variable with the same name as a cross-dashboard variable, the local variable takes precedence.
 
 ## Update and delete variables
@@ -409,17 +450,18 @@ terraform import grafana_apps_generic_resource.env \
 
 The following table lists common errors and their likely causes:
 
-| Symptom                                                          | Likely cause                                                                                                                         |
-| ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `Failed to resolve namespace`                                    | The provider for a self-managed instance is missing `org_id = 1`.                                                                    |
-| `403 Forbidden` when you create a global variable                | The user or service account doesn't have the **Admin** role. Editors can't create global variables.                                  |
-| `400` name mismatch                                              | `metadata.name` doesn't match `<VARIABLE_NAME>` for global variables or `<VARIABLE_NAME>--<FOLDER_UID>` for folder-scoped variables. |
-| `400` folder error                                               | The folder UID is missing or wrong, or the folder doesn't exist.                                                                     |
-| `409` already exists                                             | A variable with the same name already exists in that scope. Import it or choose a new name.                                          |
-| `400` when you create a variable with `dashboard.grafana.app/v2` | Variables are only available in `dashboard.grafana.app/v2beta1`.                                                                     |
-| The variable exists but doesn't appear on the dashboard          | The dashboard isn't opted in, or it isn't a dynamic dashboard (v2 schema).                                                           |
-| Global variables appear, but folder-scoped variables don't       | The dashboard isn't in the same folder as the variable.                                                                              |
-| A variable shows a different value than expected                 | A local dashboard variable with the same name takes precedence over the cross-dashboard variable.                                    |
+| Symptom                                                          | Likely cause                                                                                                                                                                   |
+| ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `Failed to resolve namespace`                                    | The provider for a self-managed instance is missing `org_id = 1`.                                                                                                              |
+| `403 Forbidden` when you create a global variable                | The user or service account doesn't have the **Admin** role. Editors can't create global variables.                                                                            |
+| `400` name mismatch                                              | `metadata.name` doesn't match `<VARIABLE_NAME>` for global variables or `<VARIABLE_NAME>--<FOLDER_UID>` for folder-scoped variables.                                           |
+| `400` folder error                                               | The folder UID is missing or wrong, or the folder doesn't exist.                                                                                                               |
+| `409` already exists                                             | A variable with the same name already exists in that scope. Import it or choose a new name.                                                                                    |
+| `400` when you create a variable with `dashboard.grafana.app/v2` | Variables are only available in `dashboard.grafana.app/v2beta1`.                                                                                                               |
+| The variable exists but doesn't appear on the dashboard          | The dashboard isn't opted in, or it isn't a dynamic dashboard (v2 schema).                                                                                                     |
+| Global variables appear, but folder-scoped variables don't       | The dashboard isn't in the same folder as the variable.                                                                                                                        |
+| A variable shows a different value than expected                 | A local dashboard variable with the same name takes precedence over the cross-dashboard variable, or the dashboard has a saved value in the `values` object of the annotation. |
+| A saved value in `values` isn't applied                          | The `origin` or `folderUid` of the entry doesn't match the variable that the dashboard uses, or the variable isn't selected.                                                   |
 
 ## Use Crossplane
 
