@@ -2338,7 +2338,7 @@ func (s *server) Watch(req *resourcepb.WatchRequest, srv resourcepb.ResourceStor
 		Verb:      utils.VerbGet,
 	})
 	if err != nil {
-		if errors.Is(err, ErrServicePermissionMissing) || errors.Is(err, ErrServiceCannotDelegate) {
+		if isServicePermissionError(err) {
 			return GRPCStatusError(AsErrorResult(err))
 		}
 		return err

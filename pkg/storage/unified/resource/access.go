@@ -88,6 +88,10 @@ var ErrServiceCannotDelegate = errors.New("this service's token has no delegated
 // ErrServicePermissionMissing distinguishes a service denial from a user denial.
 var ErrServicePermissionMissing = errors.New("this service's token has no permission for the resource")
 
+func isServicePermissionError(err error) bool {
+	return errors.Is(err, ErrServicePermissionMissing) || errors.Is(err, ErrServiceCannotDelegate)
+}
+
 func checkServiceTokenPermissions(id claims.AuthInfo, group, resource, subresource, verb string) error {
 	res := authz.CheckServicePermissions(id, group, resource, subresource, verb)
 	if res.Allowed {
