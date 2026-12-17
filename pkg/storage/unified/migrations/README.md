@@ -213,7 +213,7 @@ Global keys in `[unified_storage]`:
 | `rename_wait_deadline` | `1m` | How long MySQL waits for renames to queue behind the read lock |
 | `migration_cache_size_kb` | `1000000` | SQLite page cache during bulk inserts; prevents a cache spill deadlocking with the legacy read cursor |
 | `migration_parquet_buffer` | `false` | Buffer bulk writes through parquet |
-| `migration_chunked_writes` | `false` | Commit bulk writes in multiple transactions. Keep `[database] migration_locking` enabled so other replicas don't see partial imports. |
+| `migration_chunked_writes` | `false` | Commit bulk writes in multiple transactions. The `[database] migration_locking` advisory lock serializes migrations, not reads. Replicas already reading unified storage can see a partial import. |
 | `migration_chunk_max_bytes` | `256MiB` | Soft byte budget per chunk |
 | `migration_statement_timeout` | unset | Postgres only. Overrides `statement_timeout` for the migration's own transactions (for example `15m`). |
 
@@ -311,6 +311,7 @@ var MigratedUnifiedResources = map[string]bool{
 - [ ] `RenameTables` decided after checking legacy reads and writes, including those from older replicas
 - [ ] Resource added to `MigratedUnifiedResources`
 - [ ] Test case added to [testcases/](testcases/) and registered in `defaultMigrationTestCases()` or `enterpriseMigrationTestCases()`
+- [ ] Add `MigrationID` and its default `enableMigration` value to [`migrationIDsToDefault`](migrator_test.go) or, for Enterprise-only cases, [`enterpriseMigrationIDs`](enterprise_testcases_test.go). `verifyRegisteredMigrations` checks the migration log against these maps.
 
 ### Adding a validator
 
