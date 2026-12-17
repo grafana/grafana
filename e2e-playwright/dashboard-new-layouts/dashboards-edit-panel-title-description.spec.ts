@@ -76,8 +76,9 @@ test.describe(
       await page.keyboard.press('Tab');
       await expect(panel.getByRole('button', { name: 'Menu for panel No Data Points Warning' })).toBeFocused();
       await page.keyboard.press('Tab');
-      const plot = panels.getBody(title);
-      await expect.poll(() => plot.evaluate((element) => element.contains(document.activeElement))).toBe(true);
+      // A subtitle that fits gets no role, label or tab stop, so the next Tab leaves this no-data panel.
+      await expect(panel.getByRole('group', { name: 'Panel description' })).toHaveCount(0);
+      await expect.poll(() => panel.evaluate((element) => element.contains(document.activeElement))).toBe(false);
     });
 
     test('can tab to a long plain-text subtitle and scroll to the last line', async ({
