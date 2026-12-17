@@ -250,8 +250,16 @@ func (sch *schedule) deleteAlertRule(ctx context.Context, keys ...ngmodels.Alert
 		ruleRoutine.Stop(reason)
 	}
 	// Our best bet at this point is that we update the metrics with what we hope to schedule in the next tick.
-	alertRules, _ := sch.schedulableAlertRules.all()
-	sch.updateRulesMetrics(alertRules)
+	scheduled, _ := sch.schedulableAlertRules.scheduled()
+	sch.updateRulesMetrics(engineRules(scheduled))
+}
+
+func engineRules(scheduled []scheduledRule) []*rule.Rule {
+	result := make([]*rule.Rule, 0, len(scheduled))
+	for _, s := range scheduled {
+		result = append(result, s.engine)
+	}
+	return result
 }
 
 func (sch *schedule) getRuleStopReason(ctx context.Context, key ngmodels.RuleKey) error {
@@ -319,10 +327,6 @@ func (sch *schedule) processTick(ctx context.Context, dispatcherGroup *errgroup.
 
 	// this is the new current state. rulesDiff contains the previously existing rules that were different between this state and the previous state.
 	scheduled, folderTitles := sch.schedulableAlertRules.scheduled()
-	alertRules := make([]*ngmodels.AlertRule, 0, len(scheduled))
-	for _, s := range scheduled {
-		alertRules = append(alertRules, s.compat)
-	}
 
 	// registeredDefinitions is a map used for finding deleted alert rules
 	// initially it is assigned to all known alert rules from the previous cycle
@@ -330,7 +334,7 @@ func (sch *schedule) processTick(ctx context.Context, dispatcherGroup *errgroup.
 	// so, at the end, the remaining registered alert rules are the deleted ones
 	registeredDefinitions := sch.registry.keyMap()
 
-	sch.updateRulesMetrics(alertRules)
+	sch.updateRulesMetrics(engineRules(scheduled))
 
 	readyToRun := make([]readyToRunItem, 0)
 	updatedRules := make([]ngmodels.AlertRuleKeyWithVersion, 0, len(updated)) // this is needed for tests only

@@ -183,13 +183,35 @@ func (r *alertRulesRegistry) decodeOptions() rule.DecodeOptions {
 func compatRule(src *models.AlertRule, r *rule.Rule) *models.AlertRule {
 	c := *src
 	c.IntervalSeconds = int64(r.Interval() / time.Second)
-	if s := r.Sequence(); s != nil && s.Source == rule.SequenceFromStore {
-		if g, err := models.NewRuleSequenceGroup(s.ID); err == nil {
-			c.RuleGroup = g.String()
-			c.RuleGroupIndex = s.Index
-		}
+	if group, index, ok := storedSequenceGroup(r); ok {
+		c.RuleGroup = group
+		c.RuleGroupIndex = index
 	}
 	return &c
+}
+
+// storedSequenceGroup returns the sequence group name and index of a member of a stored sequence, which the
+// compat copy and the group metrics show in place of the stored group. ok is false for any other rule.
+func storedSequenceGroup(r *rule.Rule) (group string, index int, ok bool) {
+	s := r.Sequence()
+	if s == nil || s.Source != rule.SequenceFromStore {
+		return "", 0, false
+	}
+	g, err := models.NewRuleSequenceGroup(s.ID)
+	if err != nil {
+		return "", 0, false
+	}
+	return g.String(), s.Index, true
+}
+
+// displayGroup is the group a rule is shown under: the sequence group name for members of a stored sequence,
+// otherwise the stored group.
+func displayGroup(r *rule.Rule) string {
+	if group, _, ok := storedSequenceGroup(r); ok {
+		return group
+	}
+	//nolint:staticcheck // the metrics still label rules with the legacy group
+	return r.Display().Group
 }
 
 // del removes pair that has specific key from alertRulesRegistry.
