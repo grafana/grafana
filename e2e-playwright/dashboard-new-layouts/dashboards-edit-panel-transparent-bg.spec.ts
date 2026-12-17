@@ -1,4 +1,7 @@
 import { expect, test } from './fixtures';
+import { PINNED_FLAGS } from './pinnedFlags';
+
+test.use({ openFeature: { flags: PINNED_FLAGS } });
 
 test.describe(
   'Dashboard',
@@ -17,7 +20,7 @@ test.describe(
       const initialBackground = await panelContainer.evaluate((el) => getComputedStyle(el).background);
       expect(initialBackground).not.toMatch(/rgba\(0, 0, 0, 0\)/);
 
-      await panels.selectByTitle(panelTitle);
+      await panels.openSettings(panelTitle);
       await sidebar.panelOptions.toggleTransparentBackground();
 
       const transparentBackground = await panelContainer.evaluate((el) => getComputedStyle(el).background);

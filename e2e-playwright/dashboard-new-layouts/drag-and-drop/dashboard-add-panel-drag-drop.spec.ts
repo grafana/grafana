@@ -4,12 +4,14 @@ import { type E2ESelectorGroups } from '@grafana/plugin-e2e';
 
 import { test, expect } from '../fixtures';
 import { dragAndDrop, expectNoUnsavedChanges, flows, startPointerDrag } from '../helpers';
+import { PINNED_FLAGS } from '../pinnedFlags';
 
 import { buildDashboardRowsWithAutoGridsSpec } from './fixtures/dashboard-rows-with-auto-grids-spec';
 import { COLLAPSED_ROW, expectRowsToHold } from './helpers/assertions';
 import { getPanelHalfPoint } from './helpers/utils';
 
 test.use({
+  openFeature: { flags: PINNED_FLAGS },
   viewport: { width: 1920, height: 1080 },
 });
 
@@ -96,7 +98,7 @@ test.describe('Dashboard add panel by drag and drop', { tag: ['@dashboards'] }, 
   }) => {
     await openDashboard(page, request, selectors);
     await controls.enterEditMode();
-    await panels.selectByTitle('A1');
+    await panels.openSettings('A1');
     await sidebar.copySelection();
     await sidebar.toolbar.clickButton('Add');
 

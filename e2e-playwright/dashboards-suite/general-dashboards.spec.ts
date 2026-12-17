@@ -1,8 +1,12 @@
 import { test, expect } from '@grafana/plugin-e2e';
 
+import { PINNED_FLAGS } from '../dashboard-new-layouts/pinnedFlags';
+import { clickPanelAction } from '../utils/panel-actions';
+
 const PAGE_UNDER_TEST = 'edediimbjhdz4b/a-tall-dashboard';
 
 test.use({
+  openFeature: { flags: PINNED_FLAGS },
   featureToggles: {
     dashboardNewLayouts: true,
   },
@@ -33,11 +37,7 @@ test.describe(
       ).toBeVisible();
 
       // Then we open and close the panel editor
-      // Click on panel menu (it only shows on hover)
-      await dashboardPage
-        .getByGrafanaSelector(selectors.components.Panels.Panel.menu('Panel #50'))
-        .click({ force: true });
-      await dashboardPage.getByGrafanaSelector(selectors.components.Panels.Panel.menuItems('Edit')).click();
+      await clickPanelAction(dashboardPage, selectors, 'Panel #50', 'Edit visualization (e)');
 
       // Go back to dashboard
       await dashboardPage

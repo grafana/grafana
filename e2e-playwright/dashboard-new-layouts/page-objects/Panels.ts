@@ -1,6 +1,10 @@
 import { test, type Locator } from '@playwright/test';
 
-import { PageObject } from './PageObject';
+import { EditActions } from './EditActions';
+import { PageObject, type PageObjectArgs } from './PageObject';
+
+// Buttons of a panel's actions popover, by accessible name. Add a button = one member of this union.
+type PanelAction = 'Panel settings' | 'Duplicate' | 'Delete';
 
 /**
  * The dashboard panels in the edit canvas: whole panels, headers, bodies, selection.
@@ -10,6 +14,13 @@ import { PageObject } from './PageObject';
  * panels inside a specific row or tab.
  */
 export class Panels extends PageObject {
+  private readonly editActions: EditActions<PanelAction>;
+
+  constructor(args: PageObjectArgs) {
+    super(args);
+    this.editActions = new EditActions<PanelAction>(args);
+  }
+
   /**
    * Returns all matching panel `<section>` containers (exact title match)
    * @param scope container to search within, defaults to the whole page
@@ -106,7 +117,10 @@ export class Panels extends PageObject {
     }
   }
 
-  /** Returns the panel actions popover, portalled outside the panel (`grafana.panelActionsPopover`) */
+  /**
+   * Returns the open panel actions popover by its toolbar role, portalled outside the panel (`grafana.panelActionsPopover`).
+   * For asserting on its content or visibility; to click one of its buttons use `clickActionsPopoverButton`.
+   */
   getActionsPopover(): Locator {
     return this.page.getByRole('toolbar', { name: 'Panel actions' });
   }
@@ -119,18 +133,26 @@ export class Panels extends PageObject {
   }
 
   /**
-   * Opens the panel menu and clicks through to the given menu item
-   * @param menuPath each segment is the item's label, e.g. ['More...', 'Duplicate']
+   * Rests the pointer on the panel header to open its actions popover and clicks one of its buttons.
+   * With several panels selected the popover offers the bulk actions, so hover one of the selected panels.
+   * @param panelTitle title of the panel to hover
+   * @param button the button's accessible name
    */
-  async selectMenuItem(panelTitle: string, menuPath: string[]) {
-    await test.step(`Select menu item "${menuPath.join(' > ')}" on panel "${panelTitle}"`, async () => {
-      await this.getByGrafanaSelector(this.selectors.components.Panels.Panel.menu(panelTitle)).click({ force: true });
+  async clickActionsPopoverButton(panelTitle: string | RegExp, button: PanelAction) {
+    await test.step(`Click "${button}" in the actions popover of panel "${panelTitle}"`, async () => {
+      await this.editActions.clickAction(this.getHeader(panelTitle), button);
+    });
+  }
 
-      for (const item of menuPath.slice(0, -1)) {
-        await this.getByGrafanaSelector(this.selectors.components.Panels.Panel.menuItems(item)).hover();
-      }
+  /** Opens the panel's settings in the sidebar via its actions popover */
+  async openSettings(panelTitle: string | RegExp) {
+    await this.clickActionsPopoverButton(panelTitle, 'Panel settings');
+  }
 
-      await this.getByGrafanaSelector(this.selectors.components.Panels.Panel.menuItems(menuPath.at(-1)!)).click();
+  /** Opens the settings in the sidebar of the panel at this index via its actions popover */
+  async openSettingsByIndex(panelIndex: number) {
+    await test.step(`Open settings of panel at index ${panelIndex}`, async () => {
+      await this.editActions.clickAction(this.getHeaders().nth(panelIndex), 'Panel settings');
     });
   }
 }

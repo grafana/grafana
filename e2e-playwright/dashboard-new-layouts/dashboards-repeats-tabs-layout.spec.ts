@@ -9,12 +9,14 @@ import {
   getTabBox,
   moveTab,
 } from './helpers';
+import { PINNED_FLAGS } from './pinnedFlags';
 
 const REPEAT_TITLE_BASE = 'Tab - ';
 const NEW_TITLE_BASE = 'edited tab rep - ';
 const REPEAT_OPTIONS = [1, 2, 3, 4];
 
 test.use({
+  openFeature: { flags: PINNED_FLAGS },
   viewport: { width: 1920, height: 1080 },
 });
 
@@ -30,6 +32,7 @@ test.describe(
       await controls.enterEditMode();
 
       await canvas.groupPanels('tab');
+      await tabs.openSettings('New tab');
 
       await sidebar.tabOptions.setTitle(`${REPEAT_TITLE_BASE}$c1`);
 
@@ -74,7 +77,7 @@ test.describe(
       await controls.enterEditMode();
 
       // select first/original repeat tab to activate sidebar
-      await tabs.select(`${REPEAT_TITLE_BASE}${REPEAT_OPTIONS.at(0)}`);
+      await tabs.openSettings(`${REPEAT_TITLE_BASE}${REPEAT_OPTIONS.at(0)}`);
 
       await sidebar.tabOptions.setTitle(`${NEW_TITLE_BASE}$c1`);
 
@@ -95,7 +98,7 @@ test.describe(
 
       await controls.enterEditMode();
 
-      await panels.selectByIndex(0);
+      await panels.openSettingsByIndex(0);
 
       await sidebar.panelOptions.setTitle('New edited panel');
 
@@ -349,7 +352,7 @@ test.describe(
 
       await controls.enterEditMode();
 
-      await tabs.select(`${REPEAT_TITLE_BASE}${REPEAT_OPTIONS.at(0)}`);
+      await tabs.openSettings(`${REPEAT_TITLE_BASE}${REPEAT_OPTIONS.at(0)}`);
 
       await sidebar.tabOptions.repeatOptions.disableRepeatByVariable();
 

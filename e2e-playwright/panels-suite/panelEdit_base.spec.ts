@@ -1,11 +1,13 @@
 import { test, expect } from '@grafana/plugin-e2e';
 
 import { VisualizationSelectPaneTab } from '../../public/app/features/dashboard/components/PanelEditor/types';
+import { PINNED_FLAGS } from '../dashboard-new-layouts/pinnedFlags';
+import { clickPanelAction } from '../utils/panel-actions';
 
 const PANEL_UNDER_TEST = 'Lines 500 data points';
 
 test.use({
-  openFeature: { flags: { queryEditorNext: false } },
+  openFeature: { flags: { ...PINNED_FLAGS, queryEditorNext: false } },
 });
 
 test.describe(
@@ -25,9 +27,7 @@ test.describe(
       await expect(panelTitle.locator('[data-testid="uplot-main-div"]').first()).toBeVisible();
 
       // Open panel menu and click edit
-      await panelTitle.hover();
-      await dashboardPage.getByGrafanaSelector(selectors.components.Panels.Panel.menu(PANEL_UNDER_TEST)).click();
-      await dashboardPage.getByGrafanaSelector(selectors.components.Panels.Panel.menuItems('Edit')).click();
+      await clickPanelAction(dashboardPage, selectors, PANEL_UNDER_TEST, 'Edit visualization (e)');
 
       // New panel editor opens when navigating from Panel menu
       await expect(dashboardPage.getByGrafanaSelector(selectors.components.PanelEditor.General.content)).toBeVisible();

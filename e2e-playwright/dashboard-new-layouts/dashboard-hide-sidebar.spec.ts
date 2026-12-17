@@ -1,6 +1,8 @@
 import { expect, test } from './fixtures';
+import { PINNED_FLAGS } from './pinnedFlags';
 
 test.use({
+  openFeature: { flags: PINNED_FLAGS },
   viewport: { width: 1920, height: 1080 },
 });
 
@@ -75,8 +77,8 @@ test.describe(
       await sidebar.toolbar.getVisibilityToggle().click();
       await expect(sidebar.getContainer()).not.toBeVisible();
 
-      // Select a panel — sidebar should reappear temporarily
-      await panels.selectByTitle('No Data Points Warning');
+      // Open the settings of a panel — sidebar should reappear temporarily
+      await panels.openSettings('No Data Points Warning');
 
       await expect(sidebar.getContainer()).toBeVisible();
       // The dock toggle is hidden during temp-show — the user shouldn't dock from this state

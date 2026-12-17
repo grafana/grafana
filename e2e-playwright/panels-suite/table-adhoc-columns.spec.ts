@@ -3,13 +3,15 @@ import { randomUUID } from 'node:crypto';
 
 import { test, expect } from '@grafana/plugin-e2e';
 
+import { PINNED_FLAGS } from '../dashboard-new-layouts/pinnedFlags';
+
 import { waitForTableLoad } from './table-utils';
 
 const DASHBOARD_UID = 'dcb9f5e9-8066-4397-889e-864b99555dbb';
 const TESTDATA = { type: 'grafana-testdata-datasource', uid: 'PD8C576611E62080A' };
 
 test.use({
-  openFeature: { flags: { 'table.refresh': true } },
+  openFeature: { flags: { ...PINNED_FLAGS, 'table.refresh': true } },
   viewport: { width: 1600, height: 1200 },
 });
 
@@ -57,7 +59,6 @@ test.describe('Panels test: Table - ad-hoc columns', { tag: ['@panels', '@table'
       uid: DASHBOARD_UID,
       queryParams: new URLSearchParams({ viewPanel: 'panel-10' }),
     });
-    await dashboardPage.getByGrafanaSelector(selectors.components.Sidebar.closePane).click();
     const panel = dashboardPage.getByGrafanaSelector(
       selectors.components.Panels.Panel.title('Apply to Row - mixed color cell types')
     );
