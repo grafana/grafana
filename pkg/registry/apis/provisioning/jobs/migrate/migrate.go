@@ -74,11 +74,9 @@ func (w *MigrationWorker) migrate(ctx context.Context, repo repository.ReaderWri
 		// sync phase can claim those specific unmanaged resources without rejecting them.
 		ctx = resources.WithTakeoverAllowlist(ctx, collector.ExportedResources())
 
-		// Reset the results after the export as pull will operate on the same resources
-		progress.ResetResults(false)
-		for _, warning := range collector.Warnings() {
-			progress.Record(ctx, warning)
-		}
+		// Reset the results after the export as pull will operate on the same resources.
+		// Keep the export warnings, so the job still shows them.
+		progress.ResetResults(true)
 
 		// Pull resources from the repository
 		progress.SetMessage(ctx, "pull resources")
