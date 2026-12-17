@@ -8,6 +8,7 @@ on:
       # One entry for each package that is released on its own. Merging the version pull request changes the
       # package's version and changelog, which also matches this filter and starts the release.
       - 'packages/grafana-plugin-compat/**'
+      - 'packages/grafana-ui/**'
   workflow_dispatch:
     inputs:
       dry_run:
@@ -141,6 +142,10 @@ jobs:
           cat "$RUNNER_TEMP/prepare.json"; echo
           echo "::endgroup::"
           jq -r 'to_entries[] | "\(.key)=\(.value)"' "$RUNNER_TEMP/prepare.json" >> "$GITHUB_OUTPUT"
+
+      - name: Format the changelogs
+        if: steps.prepare.outputs.changed == 'true'
+        run: pnpm exec oxfmt "packages/*/CHANGELOG.md"
 
       - name: Describe the dry run
         if: env.DRY_RUN == 'true' && steps.prepare.outputs.changed == 'true'

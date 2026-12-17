@@ -16,7 +16,13 @@ export const AlertCard = ({ alert }: { alert: AlertRule }) => {
   const item = alertToActionItem(alert);
 
   return (
-    <SidebarCard id={alert.alertId} isSelected={isSelected} item={item} onSelect={() => setSelectedAlert(alert)}>
+    <SidebarCard
+      id={alert.alertId}
+      name={alert.rule.name}
+      isSelected={isSelected}
+      item={item}
+      onSelect={() => setSelectedAlert(alert)}
+    >
       <Icon name={typeConfig[QueryEditorType.Alert].icon} color={getAlertStateColor(theme, alert.state)} size="sm" />
       <CardTitle title={alert.rule.name} isHidden={false} />
     </SidebarCard>

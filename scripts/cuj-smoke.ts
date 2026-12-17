@@ -15,7 +15,7 @@
  *   node scripts/cuj-smoke.ts --journeys search_to_resource
  *
  * Requires: local Grafana running on $GRAFANA_URL (default localhost:3000)
- * with the cujTracking feature toggle enabled and Faro tracing wired in
+ * with the grafana.cujTracking feature flag enabled and Faro tracing wired in
  * conf/custom.ini.
  *
  * Each journey owns its smoke driver under

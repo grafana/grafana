@@ -122,27 +122,38 @@ func TestIntegrationFolderCascadeControllerInProcess(t *testing.T) {
 		require.NotNil(t, e.getFolder("inproc-rp-keep"))
 	})
 
-	t.Run("a nested delete does not wait for a re-list per level", func(t *testing.T) {
+	t.Run("deletes do not wait for a re-list at any level", func(t *testing.T) {
 		e := newEnv(t, testinfra.GrafanaOpts{
 			EnableFeatureToggles: []string{featuremgmt.FlagFolderAsyncCascadeDeleteThroughController},
 		})
-		// Only the root waits for a 10s re-list. Waiting one per level would take over 30s here.
+		// The folders API wakes the controller for each root and the controller wakes it for each
+		// subfolder, so nothing waits for the 10s re-list. One delete could finish in time by landing just
+		// before a re-list. Two cannot when both must finish within one budget shorter than the re-list
+		// period, as re-lists start at least 10s apart.
 		e.createFolder("deep-1", "")
 		e.createFolder("deep-2", "deep-1")
 		e.createFolder("deep-3", "deep-2")
 		e.createFolder("deep-4", "deep-3")
 		e.createDashboards("deep-4", "deep-4-dash")
+		e.createFolder("flat", "")
+		e.createDashboards("flat", "flat-dash")
 		e.waitIndexed("deep-3", 1)
 		e.waitIndexed("deep-4", 1)
+		e.waitIndexed("flat", 1)
 
 		zero := int64(0)
-		require.NoError(t, e.folders.Delete(e.ctx, "deep-1", metav1.DeleteOptions{GracePeriodSeconds: &zero}))
-		poll(t, func() bool { return e.getFolder("deep-1") == nil })
+		deadline := time.Now().Add(9 * time.Second)
+		for _, root := range []string{"deep-1", "flat"} {
+			require.NoError(t, e.folders.Delete(e.ctx, root, metav1.DeleteOptions{GracePeriodSeconds: &zero}))
+			pollUntil(t, deadline, "folder "+root+" should be gone before a re-list would have seen its delete",
+				func() bool { return e.getFolder(root) == nil })
+		}
 
 		for _, name := range []string{"deep-2", "deep-3", "deep-4"} {
 			require.Nil(t, e.getFolder(name), "folder %s should be gone", name)
 		}
 		require.False(t, e.dashboardExists("deep-4-dash"))
+		require.False(t, e.dashboardExists("flat-dash"))
 	})
 
 	// The in-process controller deletes as the server's own identity, so the requester's access to

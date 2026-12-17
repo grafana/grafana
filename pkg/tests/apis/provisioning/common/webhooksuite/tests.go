@@ -96,9 +96,11 @@ func testInvalidSignatureRejected(t *testing.T, helper *common.GitTestHelper, p 
 
 func testUnsupportedEventNotImplemented(t *testing.T, helper *common.GitTestHelper, p Provider) {
 	repoName := p.Name() + "-unsupported-event"
+	// Sync stays disabled: unsupported events get 501 whether or not sync is enabled, and an enabled sync
+	// makes the controller queue pull jobs that are still pending when the test cleanup waits for jobs.
 	p.CreateRepo(t, helper, repoName, map[string][]byte{
 		"dashboard.json": common.DashboardJSON("unsupported-event-dash", "Unsupported Event Dashboard", 1),
-	}, RepoOptions{SyncEnabled: true})
+	}, RepoOptions{})
 	WaitForWebhook(t, helper, repoName, p.HookID(repoName))
 
 	header, body := p.Event(repoName, Event{Kind: UnsupportedEvent})

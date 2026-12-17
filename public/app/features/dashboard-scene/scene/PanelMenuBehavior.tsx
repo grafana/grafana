@@ -24,9 +24,9 @@ import { contextSrv } from 'app/core/services/context_srv';
 import { getMessageFromError } from 'app/core/utils/errors';
 import { isOnPrem } from 'app/core/utils/isOnPrem';
 import { type RuleFormValues } from 'app/features/alerting/unified/types/rule-form';
+import { isFullDashboardEditing } from 'app/features/dashboard-scene/scene/types/dashboard';
 import { getTrackingSource, shareDashboardType } from 'app/features/dashboard/components/ShareModal/utils';
 import { appendExtensionsToPanelMenu } from 'app/features/dashboard/utils/appendExtensionsToPanelMenu';
-import { isFullDashboardEditing } from 'app/features/dashboard-scene/scene/types/dashboard';
 import { InspectTab } from 'app/features/inspector/types';
 import { AddPanelToNotebookScene } from 'app/features/notebook/addPanel/AddPanelToNotebookScene';
 import { canAddPanelToNotebook } from 'app/features/notebook/permissions';
@@ -87,7 +87,7 @@ export function panelMenuBehavior(menu: VizPanelMenu) {
     const isEditingPanel = Boolean(dashboard.state.editPanel);
     // These panels are rendered with the panel actions popover, so actions it offers are left out of the menu.
     const hasActionsPopover =
-      getFeatureFlagClient().getBooleanValue(FlagKeys.GrafanaPanelActionsPopover, false) &&
+      getFeatureFlagClient().getBooleanValue(FlagKeys.GrafanaPanelActionsPopover, true) &&
       !isEditingPanel &&
       !dashboard.state.panelSearch &&
       !dashboard.state.panelsPerRow;

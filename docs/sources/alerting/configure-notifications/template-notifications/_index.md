@@ -21,7 +21,9 @@ weight: 450
 
 You can use notification templates to change the title, message, and format of notifications.
 
-Grafana provides a **default template** for notification titles (`default.title`) and one default template for notification messages (`default.message`). Both templates display common alert details.
+Legacy templates come from an imported or auto-synced Alertmanager configuration. They show a **Legacy** badge and remain supported. Templates without the badge are Grafana templates. For more information, refer to [Import Alertmanager configuration to Grafana-managed notifications](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/import-alertmanager-configuration/).
+
+Grafana integrations provide `default.title` for notification titles and `default.message` for notification messages. Both defaults display common alert details. Legacy integrations use Alertmanager defaults instead.
 
 You can also create a notification template to customize the content and format of your notification messages. For example:
 
@@ -29,12 +31,10 @@ You can also create a notification template to customize the content and format 
 - Modify text within notifications, like selecting or omitting certain labels, annotations, and links.
 - Format text with bold and italic styles, and add or remove line breaks.
 
-However, there are limitations. You cannot:
+Notification templates have these limits:
 
-- Modify Visual Appearance: Add HTML or CSS to email notifications for visual changes. Alter the design of notifications in messaging services like Slack or Microsoft Teams, such as adding custom blocks or adaptive cards.
-- Manage Media and Data: Customize the data structure or format passed to the templates, like adding new JSON fields or sending XML data for webhooks. Modify HTTP headers in webhooks beyond those defined in the configuration, or adjust the number, size, or placement of images.
-
-In Grafana Cloud, you can create up to 30 notification templates by default. Template changes can take 1 to 2 minutes to take effect while a background job synchronizes them with storage.
+- **Appearance:** You can't change an email layout with HTML or CSS, add custom blocks in Slack, or add Adaptive Cards in Microsoft Teams.
+- **Data and delivery:** You can't change the data that a template receives. A template can't change webhook headers or adjust the number, size, or placement of images.
 
 Here's an [example](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/template-notifications/examples/) that displays the summary and description annotations for each alert in the notification:
 
@@ -67,37 +67,41 @@ The notification message would look like this:
 ```
 
 {{< admonition type="note" >}}
-Avoid adding extra information about alert instances in notification templates, as this information will only be visible in the notification message.
+Information you add to a notification template appears only in the notification message.
 
-Instead, you should [use annotations or labels](/docs/grafana/<GRAFANA_VERSION>/alerting/alerting-rules/templates/) to add information directly to the alert, ensuring it's also visible in the alert state and alert history within Grafana. You can then print the new alert annotation or label in notification templates.
+[Use annotations or labels](/docs/grafana/<GRAFANA_VERSION>/alerting/alerting-rules/templates/) to add information directly to the alert, ensuring it's also visible in the alert state and alert history within Grafana. You can then print the new alert annotation or label in notification templates.
 {{< /admonition >}}
 
-#### Select a notification template for a contact point
+## Select a notification template for a contact point
 
-Notification templates are not tied to specific contact point integrations, such as email or Slack, and the same template can be shared across multiple contact points.
-
-The notification template is assigned to the contact point to determine the notification message sent to contact point integrations.
+Set the template in the settings of each integration that sends the notification. You can reuse a template across contact points if their integrations use the same [template kind](#template-kinds) and supply the data it expects.
 
 {{< figure src="/media/docs/alerting/how-notification-templates-works.png" max-width="1200px" caption="A flow of the alert notification process, from querying the alert rule to sending the alert notification message." >}}
 
-By default, Grafana provides default templates, such as `{{define "default.title"}}` and `{{define "default.message"}}`, to format notification messages.
+## Template kinds
+
+Grafana Alertmanager supports two kinds of notification template groups: **Grafana** (`grafana` in the API) and **Legacy** (`mimir` in the API). The Legacy kind preserves Mimir Alertmanager template behavior for compatible integrations.
+
+Each kind has its own namespace for named template definitions. The namespaces don't intersect. A Grafana integration (`v1`) can call only Grafana templates. A Legacy integration (`v0mimir1` or `v0mimir2`) can call only Legacy templates. If both kinds define `team.message`, each integration uses the definition from its own namespace. The integration version determines which namespace to use, not where the alert rule runs.
+
+Both kinds use Go templates and share standard Alertmanager data. Grafana integrations supply extra fields such as dashboard links and evaluation values. For the data, defaults, and functions for each kind, refer to the [Grafana template reference](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/template-notifications/reference/) or the [Legacy template reference](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/template-notifications/legacy-reference/). For supported Mimir versions, refer to [Mimir compatibility](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/template-notifications/legacy-reference/#mimir-compatibility).
+
+{{< admonition type="note" >}}
+You can't change the kind of an existing template group. To use a Legacy template with a Grafana integration, manually re-create the template in a Grafana template group.
+{{< /admonition >}}
 
 ## Grafana Cloud AI-generated templates
 
-Grafana Cloud users can use built-in AI tool to generate templates in the appropriate [alerting template language](/docs/grafana-cloud/alerting-and-irm/alerting/configure-notifications/template-notifications/language/) for you.
+In Grafana Cloud, you can use the built-in AI tool to generate templates in the [alerting template language](/docs/grafana-cloud/alerting-and-irm/alerting/configure-notifications/template-notifications/language/).
 
-To use AI to create your template, follow these steps:
+To generate a template:
 
-1. Go to **Alerting -> Contact points**.
-
-1. Click the Notification Templates tab then, click the **+ New notification template** button.
-
+1. Go to **Alerting** > **Contact points**.
+1. Select the **Notification templates** tab.
+1. Click **+ New notification template**.
 1. Name your template.
-
-1. In the Template group section, click the **Generate with AI** button.
-
-1. Supply the AI tool with a prompt or select from one of the example prompts and edit that if necessary.
-
+1. In the **Template group** section, click **Generate with AI**.
+1. Enter a prompt, or select and edit an example prompt.
 1. Click **Save**.
 
 ## More information
@@ -105,9 +109,10 @@ To use AI to create your template, follow these steps:
 For further details on how to write notification templates, refer to:
 
 - [Select, create, and preview a notification template](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/template-notifications/manage-notification-templates/)
-- [Notification template reference](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/template-notifications/reference/)
+- [Grafana notification template reference](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/template-notifications/reference/)
+- [Legacy notification template reference](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/template-notifications/legacy-reference/)
 - [Notification template examples](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/template-notifications/examples/)
 
 {{< admonition type="tip" >}}
-For a practical example of templating, refer to our [Getting Started with Templating tutorial](https://grafana.com/tutorials/alerting-get-started-pt4/).
+For a practical example of templating, refer to the [Getting Started with Templating tutorial](https://grafana.com/tutorials/alerting-get-started-pt4/).
 {{< /admonition  >}}

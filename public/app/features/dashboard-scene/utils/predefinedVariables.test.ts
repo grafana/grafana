@@ -117,6 +117,22 @@ describe('fetchPredefinedVariables', () => {
     expect(mockGet).toHaveBeenCalledTimes(1);
   });
 
+  it('does not cache a list that was requested before the cache was cleared', async () => {
+    let resolveStale: (value: { items: Variable[]; metadata: {} }) => void = () => {};
+    mockGet.mockImplementationOnce(() => new Promise((resolve) => (resolveStale = resolve)));
+    const stale = fetchPredefinedVariables();
+
+    clearPredefinedVariablesCache();
+    resolveStale({ items: [makeVariable('region')], metadata: {} });
+    await stale;
+
+    mockListResponses({ global: [makeVariable('region'), makeVariable('env')] });
+    const fresh = await fetchPredefinedVariables();
+
+    expect(mockGet).toHaveBeenCalledTimes(2);
+    expect(fresh!.map((v) => v.spec.name)).toEqual(['env', 'region']);
+  });
+
   it('pages through list responses using continue tokens', async () => {
     const pageOne = makeVariable('one');
     const pageTwo = makeVariable('two');

@@ -16,9 +16,9 @@ import (
 	"github.com/grafana/grafana-app-sdk/app"
 	"github.com/grafana/grafana-app-sdk/k8s"
 	"github.com/grafana/grafana-app-sdk/logging"
-	"github.com/grafana/grafana-app-sdk/plugin"
-	"github.com/grafana/grafana-app-sdk/plugin/appadapter"
 	"github.com/grafana/grafana-app-sdk/simple"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/auth"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
 	collectionsmanifest "github.com/grafana/grafana/apps/collections/pkg/apis/manifestdata"
 	collectionsapp "github.com/grafana/grafana/apps/collections/pkg/app"
 	playlistmanifest "github.com/grafana/grafana/apps/playlist/pkg/apis/manifestdata"
@@ -29,6 +29,7 @@ import (
 	userstorageapp "github.com/grafana/grafana/apps/userstorage/pkg/app"
 	"github.com/grafana/grafana/pkg/apiserver/appsdk"
 	v3 "github.com/grafana/grafana/pkg/plugins/backendplugin/v3"
+	"github.com/grafana/grafana/pkg/plugins/backendplugin/v3/appadapter"
 	"github.com/grafana/grafana/pkg/plugins/definition"
 	"github.com/grafana/grafana/pkg/registry/apis/dashboard/home"
 	prefsapi "github.com/grafana/grafana/pkg/registry/apis/preferences"
@@ -209,6 +210,22 @@ func withOwnAccessKinds(manifest *app.ManifestData) *app.ManifestData {
 	return &out
 }
 
+// tokenExchangeAudiences returns the audiences of a core app's API tokens: its
+// own group, grafana, and the groups of the kinds it asks to access.
+func tokenExchangeAudiences(manifest *app.ManifestData) []string {
+	audiences := []string{manifest.Group, "grafana"}
+	if manifest.ExtraPermissions != nil {
+		for _, kinds := range [][]app.KindPermission{manifest.ExtraPermissions.AccessKinds, manifest.ExtraPermissions.DelegatedAccessKinds} {
+			for _, kind := range kinds {
+				if !slices.Contains(audiences, kind.Group) {
+					audiences = append(audiences, kind.Group)
+				}
+			}
+		}
+	}
+	return audiences
+}
+
 // newCoreAppFromInstaller initializes the installer's app with credentials to
 // call Grafana's API as the caller, and serves it from an in-process client.
 // An app the embedded API server initialized first keeps that configuration.
@@ -228,7 +245,7 @@ func newCoreAppFromInstaller(installer appsdk.AppInstaller, pluginAuth *pluginau
 	var kubeConfig *rest.Config
 	kubeConfig, err = k8s.NewTokenExchangeRestConfig(
 		k8s.TokenExchangeCredentials{Token: token, TokenExchangeURL: apiURL + pluginauth.TokenExchangePath},
-		k8s.RemoteServiceTarget{Host: apiURL, Audiences: plugin.TokenExchangeAudiences(*policyManifest)},
+		k8s.RemoteServiceTarget{Host: apiURL, Audiences: tokenExchangeAudiences(policyManifest)},
 	)
 	if err != nil {
 		return CoreApp{}, fmt.Errorf("%s: %w", pluginID, err)
@@ -245,11 +262,11 @@ func newCoreAppFromInstaller(installer appsdk.AppInstaller, pluginAuth *pluginau
 	if err != nil {
 		return CoreApp{}, err
 	}
-	opts := appadapter.ServeOpts(a)
-	opts.PluginID = pluginID
-	opts.Authenticator = authn.NewAccessTokenAuthenticator(authn.NewAccessTokenVerifier(
-		authn.VerifierConfig{AllowedAudiences: []string{pluginID, manifest.Group}}, keys))
-	client, _, err := v3.NewInProcessClient(opts) // lives as long as the process
+	opts := grpcplugin.ServiceOptions{PluginID: pluginID, Authentication: auth.Settings{
+		Authenticator: authn.NewAccessTokenAuthenticator(authn.NewAccessTokenVerifier(
+			authn.VerifierConfig{AllowedAudiences: []string{pluginID, manifest.Group}}, keys)),
+	}}
+	client, _, err := grpcplugin.NewInProcessClient(appadapter.Handlers(a), opts) // lives as long as the process
 	if err != nil {
 		return CoreApp{}, fmt.Errorf("%s: %w", pluginID, err)
 	}
