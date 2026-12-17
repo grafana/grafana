@@ -7,6 +7,8 @@ This folder contains useful scripts and configuration so you can:
 - Set up an SMTP Server + Web Interface for viewing and testing emails.
 - Create docker-compose file with databases and fake data.
 
+`./setup.sh` runs from this folder; `make` targets run from the repository root.
+
 ## Install Docker
 
 Grafana uses [Docker](https://docker.com) to make the task of setting up databases a little easier. If you do not have it already, make sure you [install Docker](https://docs.docker.com/docker-for-mac/install/) before proceeding to the next step.
@@ -65,8 +67,8 @@ tree and two dashboards; `devenv/provisioning-gitea` declares a `git` repository
 `bootstrap_path`, so Git Sync is configured without clicking through the UI.
 
 ```bash
-make devenv sources=gitea
-./setup.sh provisioning-gitea
+make devenv sources=gitea     # repository root
+./setup.sh provisioning-gitea # devenv/
 ```
 
 After `make run`, dashboards edited in Grafana are committed back to Gitea and pushes to Gitea
