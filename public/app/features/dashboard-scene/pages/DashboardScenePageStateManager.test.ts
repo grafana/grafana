@@ -14,6 +14,7 @@ import { setTestFlags, testWithFlags } from '@grafana/test-utils/unstable';
 import { provisioningAPIv0alpha1 } from 'app/api/clients/provisioning/v0alpha1';
 import { markAsUrlRewrite } from 'app/core/navigation/urlRewrite';
 import { contextSrv } from 'app/core/services/context_srv';
+import { setMobileViewport } from 'app/features/dashboard-scene/utils/mobileViewportTestUtils';
 import { getDashboardAPI } from 'app/features/dashboard/api/dashboard_api';
 import { DashboardVersionError, type DashboardWithAccessInfo } from 'app/features/dashboard/api/types';
 import { consumeDashboardFetchTiming } from 'app/features/dashboard/services/DashboardFetchTiming';
@@ -24,7 +25,6 @@ import {
 } from 'app/features/dashboard/services/DashboardLoaderSrv';
 import { initializeReportRenderReadinessObserver } from 'app/features/dashboard/services/ReportRenderReadinessObserver';
 import { getDashboardSnapshotSrv } from 'app/features/dashboard/services/SnapshotSrv';
-import { setMobileViewport } from 'app/features/dashboard-scene/utils/mobileViewportTestUtils';
 import { playlistSrv } from 'app/features/playlist/PlaylistSrv';
 import { DASHBOARD_FROM_LS_KEY, type DashboardDataDTO, type DashboardDTO, DashboardRoutes } from 'app/types/dashboard';
 
@@ -2235,7 +2235,7 @@ describe('DashboardScenePageStateManager v2', () => {
     });
 
     it('redirects to /dashboards instead of auto-entering edit mode when the viewport is mobile-sized', async () => {
-      setTestFlags({ 'grafana.customDashboardTemplates': true, 'grafana.mobileEditDeprecation': true });
+      setTestFlags({ 'grafana.customDashboardTemplates': true });
       setMobileViewport();
       const replaceSpy = jest.spyOn(locationService, 'replace');
 
@@ -3264,7 +3264,6 @@ describe('UnifiedDashboardScenePageStateManager', () => {
     });
 
     it('redirects to /dashboards instead of auto-entering edit mode when the viewport is mobile-sized', async () => {
-      setTestFlags({ 'grafana.mobileEditDeprecation': true });
       config.featureToggles.suggestedDashboards = true;
       setMobileViewport();
 

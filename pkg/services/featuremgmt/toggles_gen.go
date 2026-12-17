@@ -399,6 +399,10 @@ const (
 	// Compare local permissions with embedded AuthZ in the background when authz.legacyUserPermissions is enabled.
 	FlagAuthzLegacyUserPermissionsShadow = "authz.legacyUserPermissionsShadow"
 
+	// FlagAuthzLegacyUserPermissionsRemote
+	// Send legacy Access Control permission loading to the remote AuthZ service instead of embedded AuthZ, when authz.legacyUserPermissions is enabled.
+	FlagAuthzLegacyUserPermissionsRemote = "authz.legacyUserPermissionsRemote"
+
 	// FlagAuthzLegacyUserPermissions
 	// Load legacy Access Control permissions through embedded AuthZ.
 	FlagAuthzLegacyUserPermissions = "authz.legacyUserPermissions"
@@ -494,10 +498,6 @@ const (
 	// FlagAlertingRuleQuality
 	// Enable the alert quality tab, which surfaces the health of your alert rules and recommends actions to improve them.
 	FlagAlertingRuleQuality = "alerting.ruleQuality"
-
-	// FlagAlertingRuleQualityTeamPolicies
-	// Enable team-scoped alert rule quality policies, one per team, alongside the org policy.
-	FlagAlertingRuleQualityTeamPolicies = "alerting.ruleQualityTeamPolicies"
 
 	// FlagLokiLabelNamesQueryApi
 	// Defaults to using the Loki `/labels` API instead of `/series`
@@ -858,6 +858,10 @@ const (
 	// Register the proxy endpoints
 	FlagApppluginsHandleProxyRequests = "appplugins.handleProxyRequests"
 
+	// FlagApppluginsRewriteLegacyAPIs
+	// Serve legacy app plugin settings, health, resources, and proxy endpoints from the app plugin settings API. Requires router middleware, appplugins.registerAPIServer, and the plugins.grafana.app metadata API
+	FlagApppluginsRewriteLegacyAPIs = "appplugins.rewriteLegacyAPIs"
+
 	// FlagAlertingIgnorePendingForNoDataAndError
 	// Makes NoData and Error alerts fire immediately, without 'pending' stage
 	FlagAlertingIgnorePendingForNoDataAndError = "alertingIgnorePendingForNoDataAndError"
@@ -1097,4 +1101,8 @@ const (
 	// FlagDatasourcesJsonQueryDataFormat
 	// Requests the JSON data frame wire format from backend plugins for unary QueryData
 	FlagDatasourcesJsonQueryDataFormat = "datasources.jsonQueryDataFormat"
+
+	// FlagAlertingPrometheusConversionRuleSequences
+	// Writes rule groups imported through the Prometheus conversion API through the rules API, with a rule sequence for each group that has a recording rule
+	FlagAlertingPrometheusConversionRuleSequences = "alerting.prometheusConversionRuleSequences"
 )

@@ -76,7 +76,6 @@ const extensionSidebarContextMock: ExtensionSidebarContextType = {
   setFloatingExtensionSidebarHeight: jest.fn(),
   presentation: 'docked',
   dockSide: 'right',
-  floatingHidden: false,
 };
 
 const addedComponentRegistryItemMock: AddedComponentRegistryItem = {

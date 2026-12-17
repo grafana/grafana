@@ -574,7 +574,9 @@ A `TemplateGroup` resource contains the following fields in `spec`:
 
 - **`spec.title`:** Required. Display name of the template group.
 - **`spec.content`:** Required. Notification template definitions in Go template syntax (`{{ define "..." }}...{{ end }}`).
-- **`spec.kind`:** Required. Template kind: `grafana` (default) or `mimir`.
+- **`spec.kind`:** Template kind. `grafana` is the default and serves Grafana integrations (`v1`). `mimir` serves Legacy integrations (`v0mimir1` and `v0mimir2`). Each integration resolves named definitions only within its own template kind.
+
+For the available data, defaults, and functions, refer to the [Grafana notification template reference](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/template-notifications/reference/) and the [Legacy notification template reference](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/template-notifications/legacy-reference/).
 
 ### Endpoints
 
@@ -639,7 +641,7 @@ The response returns `200 OK` with the `TemplateGroup` object.
 
 `POST /apis/notifications.alerting.grafana.app/v1beta1/namespaces/{namespace}/templategroups`
 
-Creates a `TemplateGroup` resource.
+Creates a `TemplateGroup` resource of kind `grafana`. This endpoint doesn't create groups of kind `mimir`.
 
 **Path parameters**:
 
@@ -675,7 +677,7 @@ The response returns `201 Created` with the created `TemplateGroup` object.
 
 `PUT /apis/notifications.alerting.grafana.app/v1beta1/namespaces/{namespace}/templategroups/{name}`
 
-Replaces an existing `TemplateGroup` resource. Include `metadata.resourceVersion` from the latest version you read.
+Replaces an existing `TemplateGroup` resource. Include `metadata.resourceVersion` from the latest version you read. Keep the existing `spec.kind`. An update can't change the template kind.
 
 **Path parameters**:
 
@@ -1341,6 +1343,7 @@ When you migrate, consider the following differences:
 
 - **Contact point structure:** The legacy API creates or updates one `EmbeddedContactPoint` integration per request and groups integrations that share the same `name`. In `notifications.alerting.grafana.app/v1beta1`, a `Receiver` resource contains all of the contact point's integrations in `spec.integrations`, addressed by the contact point's `metadata.name`.
 - **Staged Alertmanager configurations:** Unlike the legacy provisioning endpoints, this API returns and manages resources from staged Alertmanager configurations (such as imported Alertmanager configurations).
+- **Legacy notification templates:** The legacy provisioning endpoints don't return template groups of kind `mimir`, even after promotion. Use the `TemplateGroup` API to read them when Alertmanager import is enabled.
 - **Routing trees:** The root notification policy is the `user-defined` `RoutingTree` resource (with `default` accepted as an alias), and you can also manage separate named routing trees.
 - **Provenance:** Instead of sending the `X-Disable-Provenance` request header, set `metadata.annotations["grafana.com/provenance"]` to `"api"` when you want a resource locked from UI edits.
 - **Alert rules:** Alert rules and recording rules are managed through the [Alert rules HTTP API](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/developer-resources/api-reference/http-api/alert-rules/).

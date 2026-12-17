@@ -11,17 +11,14 @@ import (
 	"github.com/grafana/authlib/authn"
 	authzlib "github.com/grafana/authlib/authz"
 	authlibtypes "github.com/grafana/authlib/types"
-	"google.golang.org/grpc"
-	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/status"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apiserver/pkg/endpoints/request"
 
 	"github.com/grafana/grafana-app-sdk/app"
-	"github.com/grafana/grafana-app-sdk/plugin/appadapter"
-	appclientv3 "github.com/grafana/grafana-app-sdk/plugin/client/v3"
-	pluginv3 "github.com/grafana/grafana-app-sdk/plugin/genproto/grafana/plugin/v3"
+	pluginproto "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/v3/plugin"
+	clientv3 "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
+	"github.com/grafana/grafana/pkg/plugins/backendplugin/v3/appadapter"
 
 	customv0alpha1 "github.com/grafana/grafana/apps/custom/pkg/apis/custom/v0alpha1"
 	custommanifest "github.com/grafana/grafana/apps/custom/pkg/apis/manifestdata"
@@ -108,7 +105,7 @@ func authorizeDefinitions(req *http.Request, access authlibtypes.AccessClient) (
 		if !ok {
 			return false, fmt.Sprintf("verb %q cannot be granted to an access policy", info.Verb), nil
 		}
-		if authzlib.CheckServicePermissions(requester, info.APIGroup, info.Resource, verb).Allowed {
+		if authzlib.CheckServicePermissions(requester, info.APIGroup, info.Resource, info.Subresource, verb).Allowed {
 			return true, "", nil
 		}
 		return false, fmt.Sprintf("access policy does not grant %s/%s:%s", info.APIGroup, info.Resource, verb), nil
@@ -161,7 +158,7 @@ func newDefinitionsBackend(deps PluginDependencies) (*definitionsBackend, error)
 	if err != nil {
 		return nil, err
 	}
-	provider := func(context.Context, string) (plugins.Client, appclientv3.Client, error) {
+	provider := func(context.Context, string) (plugins.Client, clientv3.Client, error) {
 		return nil, client, nil
 	}
 	// custom.grafana.app is a core group, built from Grafana's own app.
@@ -206,22 +203,19 @@ func pluginServiceIdentity(requester identity.Requester) string {
 // directAppClient calls an app in this process directly, as a plugin client
 // would call it over gRPC. The definitions app has no routes.
 type directAppClient struct {
+	clientv3.UnimplementedClient
 	admission  *appadapter.AdmissionAdapter
 	conversion *appadapter.ConversionAdapter
 }
 
-var _ appclientv3.Client = (*directAppClient)(nil)
+var _ clientv3.Client = (*directAppClient)(nil)
 
-func (c *directAppClient) AdmissionReview(ctx context.Context, in *pluginv3.AdmissionReviewRequest) (*pluginv3.AdmissionReviewResponse, error) {
+func (c *directAppClient) AdmissionReview(ctx context.Context, in *pluginproto.AdmissionReviewRequest) (*pluginproto.AdmissionReviewResponse, error) {
 	return c.admission.AdmissionReview(ctx, in)
 }
 
-func (c *directAppClient) ConvertObjects(ctx context.Context, in *pluginv3.ConvertObjectsRequest) (*pluginv3.ConvertObjectsResponse, error) {
+func (c *directAppClient) ConvertObjects(ctx context.Context, in *pluginproto.ConvertObjectsRequest) (*pluginproto.ConvertObjectsResponse, error) {
 	return c.conversion.ConvertObjects(ctx, in)
-}
-
-func (c *directAppClient) CallRoute(context.Context, *pluginv3.CallRouteRequest) (grpc.ServerStreamingClient[pluginv3.CallRouteResponse], error) {
-	return nil, status.Error(codes.Unimplemented, "custom.grafana.app serves no routes")
 }
 
 // storedDefinitions is the definitions app's Store: it reads the stored
