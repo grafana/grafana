@@ -9,11 +9,15 @@ import (
 	mock "github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/apimachinery/pkg/util/sets"
 	"k8s.io/client-go/dynamic"
 
+	dashv0 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v0alpha1"
+	dashv1beta1 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v1beta1"
 	provisioningV0 "github.com/grafana/grafana/apps/provisioning/pkg/apis/provisioning/v0alpha1"
 	"github.com/grafana/grafana/apps/provisioning/pkg/repository"
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/jobs"
@@ -950,4 +954,60 @@ func TestExportSpecificResources_NamedResourceInsideFolderDoesNotAddAncestors(t 
 	_, found := tree().Get("a")
 	require.False(t, found, "the parent of the named folder must not be exported")
 	repoResources.AssertNumberOfCalls(t, "WriteResourceFileFromObject", 1)
+}
+
+// TestExportSpecificResources_FolderLibraryPanelsAreConverted verifies that a
+// library panel found through a folder ref goes through the same client and
+// conversion as a bulk export, so the settings kept only in the status survive.
+func TestExportSpecificResources_FolderLibraryPanelsAreConverted(t *testing.T) {
+	alpha, beta := dashv0.LibraryPanelResourceInfo, dashv1beta1.LibraryPanelResourceInfo
+	panel := &unstructured.Unstructured{Object: map[string]any{
+		"apiVersion": alpha.GroupVersion().String(),
+		"kind":       "LibraryPanel",
+		"metadata": map[string]any{
+			"name":        "panel",
+			"annotations": map[string]any{"grafana.app/folder": "team"},
+		},
+		"spec":   map[string]any{"title": "Panel", "type": "text", "additionalProperties": map[string]any{}},
+		"status": map[string]any{"missing": map[string]any{"maxDataPoints": int64(200)}},
+	}}
+	panelClient := &mockListAndGet{mockGetByName{items: map[string]*unstructured.Unstructured{"panel": panel}}}
+
+	resourceClients := resources.NewMockResourceClients(t)
+	resourceClients.On("SupportedResources").Return([]resources.SupportedResource{
+		{GroupKind: resources.FolderKind.GroupKind(), Capabilities: sets.New(resources.CapabilityFolder)},
+		{GroupKind: alpha.GroupVersionKind().GroupKind(), Capabilities: sets.New(resources.CapabilityFolder)},
+	})
+	resourceClients.On("ForKind", mock.Anything, folderGVK()).Return(emptyFolderClient(), resources.FolderResource, nil)
+	resourceClients.On("ForKind", mock.Anything, schema.GroupVersionKind{Group: alpha.GroupVersionKind().Group, Kind: alpha.GroupVersionKind().Kind}).
+		Return(panelClient, alpha.GroupVersionResource(), nil)
+	resourceClients.On("ForKind", mock.Anything, beta.GroupVersionKind()).
+		Return(nil, schema.GroupVersionResource{}, &meta.NoKindMatchError{GroupKind: beta.GroupVersionKind().GroupKind()})
+
+	folderClient := &mockListAndGet{mockGetByName{items: map[string]*unstructured.Unstructured{
+		"team": folderObject("team", ""),
+	}}}
+
+	repoResources := resources.NewMockRepositoryResources(t)
+	expectFolderExport(repoResources, 1)
+	var written *unstructured.Unstructured
+	repoResources.On("WriteResourceFileFromObject", mock.Anything, mock.Anything, mock.Anything).
+		Run(func(args mock.Arguments) { written = args.Get(1).(*unstructured.Unstructured) }).
+		Return("panel.json", 0, nil).Once()
+
+	progress := jobs.NewMockJobProgressRecorder(t)
+	progress.On("SetMessage", mock.Anything, mock.Anything).Return()
+	progress.On("Record", mock.Anything, mock.Anything).Return()
+	progress.On("TooManyErrors").Return(nil)
+
+	options := provisioningV0.ExportJobOptions{Resources: []provisioningV0.ResourceRef{folderRef("team")}}
+
+	err := ExportSpecificResources(t.Context(), options, folderClient, resourceClients, repoResources, progress, false)
+	require.NoError(t, err)
+
+	require.NotNil(t, written)
+	settings, found, err := unstructured.NestedMap(written.Object, "spec", "additionalProperties")
+	require.NoError(t, err)
+	require.True(t, found)
+	require.Equal(t, map[string]any{"maxDataPoints": int64(200)}, settings)
 }
