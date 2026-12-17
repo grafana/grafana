@@ -75,7 +75,7 @@ export const composerApi: ComposerAPI = {
       stopWatchingLoad();
     }
     // The sidebar is the host's concern, not the session's. Composer is a mode of the Assistant, not a
-    // layout: a sidebar the picker opened floating stays floating, one already open keeps its layout, the
+    // layout: a sidebar a request opened floating stays floating, one already open keeps its layout, the
     // user may switch either way and stay in Composer, and ending the session brings back the layout from
     // before it, or the user's last choice since. Closing the sidebar ends it.
     const floating = presentation === 'floating' && isExtensionSidebarFloatingOverridden();
@@ -94,7 +94,7 @@ export const composerApi: ComposerAPI = {
         { once: true }
       );
     }
-    // The session takes the request's override over, so a sidebar the picker floated never docks in between.
+    // The session takes the request's override over, so a sidebar a request floated never docks in between.
     settleComposerEnterRequest(uid, { keepFloating: floating });
     return session;
   },

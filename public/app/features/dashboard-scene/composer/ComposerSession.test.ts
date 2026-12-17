@@ -14,12 +14,14 @@ import { type DashboardMeta } from 'app/types/dashboard';
 
 import { applyDashboardSpec } from '../actions/dashboard/applyDashboardSpec';
 import { DashboardMutationClient } from '../mutation-api/DashboardMutationClient';
+import { buildPanelEditScene } from '../panel-edit/PanelEditor';
 import { type DashboardScene } from '../scene/DashboardScene';
 import { canManuallyEditDashboard, getDashboardMode, getPickerMode } from '../scene/dashboardModes';
 import { isFullDashboardEditing } from '../scene/types/dashboard';
 import { transformSaveModelToScene } from '../serialization/transformSaveModelToScene';
 import { transformSceneToSaveModel } from '../serialization/transformSceneToSaveModel';
 import { getDashboardResourceText } from '../sidebar/codePaneUtils';
+import { findVizPanelByKey } from '../utils/findVizPanel';
 import { DashboardInteractions } from '../utils/interactions';
 import { resolveMultiValueOperatorsOnActivate } from '../utils/resolveMultiValueOperatorsOnActivate';
 
@@ -839,6 +841,14 @@ it('applyDashboardSpec preserves Composer mode across the swap and its undo', ()
 });
 
 describe('sessions with an optional tool', () => {
+  const PLAN_PREVIEW = {
+    phase: 'preview',
+    planId: 'plan-1',
+    planTitle: 'Plan',
+    onBuild: () => {},
+    onDismiss: () => {},
+  } as const;
+
   /** Enters a session that starts with no tool, over Editing unless `from` says Viewing. */
   function enterWithoutTool(scene: DashboardScene, from: 'view' | 'edit' = 'edit') {
     if (from === 'edit') {
@@ -1026,6 +1036,31 @@ describe('sessions with an optional tool', () => {
     expect(outcome.status).toBe('stale');
     expect(scene.state.title).toBe('Original title');
     expect(session.signal.aborted).toBe(false);
+  });
+
+  it.each<[string, 'view' | 'edit', (scene: DashboardScene) => void]>([
+    [
+      'the panel editor',
+      'edit',
+      (scene) => scene.setState({ editPanel: buildPanelEditScene(findVizPanelByKey(scene, 'panel-1')!) }),
+    ],
+    ['settings', 'edit', (scene) => scene.urlSync?.updateFromUrl({ editview: 'settings' })],
+    ['a plan over Viewing', 'view', (scene) => scene.setState({ planning: PLAN_PREVIEW })],
+    ['a plan over Editing', 'edit', (scene) => scene.setState({ planning: PLAN_PREVIEW })],
+  ])('refuses an Assistant write while %s is open', async (_, from, open) => {
+    const scene = setup();
+    const session = enterWithoutTool(scene, from);
+    open(scene);
+    // Read after opening, so the write is refused for what is open and not as stale.
+    const { spec, revision } = await retitled(session, 'Blocked');
+
+    expect(session.canWrite).toBe(false);
+    expect(scene.canComposerWrite()).toBe(false);
+    const outcome = await session.applySpec(spec, { signal: live(), baseRevision: revision });
+
+    expect(outcome.status).toBe('denied');
+    expect(scene.state.title).toBe('Original title');
+    expect(scene.getComposerSession()).toBe(session);
   });
 
   it('ends with exit, leaving Composer and the dashboard in the mode it is over', () => {

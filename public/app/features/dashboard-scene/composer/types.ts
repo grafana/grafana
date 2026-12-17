@@ -86,16 +86,15 @@ export interface ComposerAPI {
     options?: ComposerEnterOptions
   ): Promise<ComposerSessionAPI | ComposerSessionAPI<ComposerNotebookSpec>>;
   /**
-   * Called with the target when the user asks for Composer from Grafana's own UI (the dashboard mode
-   * picker, the notebook mode switch). Grafana offers Composer only on the document types in
+   * Called with the target when Grafana asks Assistant for Composer, such as when it opens the Assistant's own
+   * edit in Editing (`request.assistantEdit`). Grafana sends requests only for the document types in
    * `options.resources` of some live listener (dashboards only when `options` is omitted), and delivers each
    * request once, to the first listener that supports its type. To change the types, unsubscribe and
    * register again.
    * Core does not enter Composer itself: the listener calls `enter` as usual. A listener that will not take
-   * a request returns `false`: the request then ends at once (the sidebar goes back to its layout, the
-   * picker or switch stops showing it pending) and goes to no other listener. Any other return leaves it
-   * outstanding until `enter` settles it or 10 seconds pass. `request` says what asked for it. Returns an
-   * unsubscribe.
+   * a request returns `false`: the request then ends at once (the sidebar goes back to its layout) and goes
+   * to no other listener. Any other return leaves it outstanding until `enter` settles it or 10 seconds
+   * pass. `request` says what asked for it. Returns an unsubscribe.
    */
   onEnterRequested(
     listener: (target: ComposerTarget, request: ComposerEnterRequest) => boolean | void,
@@ -414,8 +413,9 @@ export interface ComposerSessionAPI<Spec = ComposerDashboardSpec> {
   /**
    * True in Editing, where Composer can write.
    * From Viewing, `applySpec` switches to Editing first, the same way an Assistant edit from Viewing starts editing.
-   * With no tool selected, the user can edit by hand. A write prepared before that edit is refused as stale.
-   * False while the panel editor or settings are open, and after the session has ended.
+   * With no tool selected, the user can edit by hand. A write prepared before an edit action, undo or redo is refused as stale.
+   * Some settings edits, such as General and Variables, don't change the revision.
+   * False while the panel editor, settings or a plan are open, and after the session has ended.
    */
   readonly canWrite: boolean;
   /** Fires when `canWrite` changes (Viewing and Editing switched). Returns an unsubscribe. */

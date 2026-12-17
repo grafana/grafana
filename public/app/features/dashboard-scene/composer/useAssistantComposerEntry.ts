@@ -15,7 +15,7 @@ import { type ComposerResource, type ComposerTarget } from './types';
 
 /**
  * How Grafana asks Assistant to enter Composer on a `resource`.
- * Used for Assistant's own edit, and for the notebook mode switch.
+ * Used when Grafana opens Assistant's own edit in Editing.
  * Undefined until Assistant has a sidebar to show and a listener for that document. Updates when that changes.
  * The request opens the sidebar if needed and passes the target. Grafana does not enter Composer itself.
  * With `assistantEdit`, the request is for the edit Grafana just opened in Editing.
