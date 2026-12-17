@@ -714,7 +714,8 @@ func applyConcurrentBatch(state concurrentState, batch []concurrentBatchOp) []ba
 // section. The delete may leave such a value in place, because it found the
 // key missing or the row replaced. A value the key held before can't
 // survive, since the delete found and locked its row. A batch that was
-// rejected wrote nothing, so it doesn't count.
+// rejected wrote nothing, so it doesn't count, and a value a batch overwrites
+// or deletes before it commits is never visible, so it can't survive either.
 func markLooseDeletes(history []porcupine.Operation) []porcupine.Operation {
 	type write struct {
 		client    int
@@ -732,9 +733,15 @@ func markLooseDeletes(history []porcupine.Operation) []porcupine.Operation {
 		if out := op.Output.(concurrentResult); !out.unknown && out.batchIndex >= 0 {
 			continue
 		}
+		// Other clients only see the value a batch leaves at each key when it
+		// commits, so only the last operation on each key counts.
+		last := make(map[int]concurrentBatchOp)
 		for _, b := range in.batch {
+			last[b.key] = b
+		}
+		for key, b := range last {
 			if b.mode != kvpkg.BatchOpDelete {
-				writes = append(writes, write{op.ClientId, op.Call, op.Return, in.section, b.key, b.value.ref})
+				writes = append(writes, write{op.ClientId, op.Call, op.Return, in.section, key, b.value.ref})
 			}
 		}
 	}
