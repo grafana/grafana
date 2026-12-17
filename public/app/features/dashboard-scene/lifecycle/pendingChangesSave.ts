@@ -216,7 +216,7 @@ export async function discardScenePendingChanges(scene: DashboardScene, { keepEd
   } catch {
     appEvents.emit(AppEvents.alertError, [
       draft
-        ? t('dashboard-scene.lifecycle.discard-draft-failed', "Couldn't discard the draft. Try again.")
+        ? t('dashboard-scene.lifecycle.discard-unsaved-failed', "Couldn't discard the dashboard. Try again.")
         : t('dashboard-scene.lifecycle.discard-pending-failed', "Couldn't discard the changes. Try again."),
     ]);
     return;

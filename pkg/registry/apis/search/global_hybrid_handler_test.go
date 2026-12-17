@@ -60,7 +60,7 @@ func TestGlobalHybridSearchDefaultResources(t *testing.T) {
 			})
 			q := hybridQuery()
 			q.Resources = tc.resources
-			route := NewHybridHandler(client, noop.NewTracerProvider().Tracer("")).GlobalHybridSearchRoute(globalHybridTargets(), nil, auth, tc.defaults)
+			route := NewHybridHandler(client, noop.NewTracerProvider().Tracer("")).GlobalHybridSearchRoute(globalHybridTargets(), nil, auth, tc.defaults, nil)
 			body := hybridBody(t, q)
 			if tc.resources != nil && len(tc.resources) == 0 {
 				body = strings.TrimSuffix(body, "}") + `,"resources":[]}`
@@ -83,6 +83,41 @@ func TestGlobalHybridSearchDefaultResources(t *testing.T) {
 	}
 }
 
+func TestGlobalHybridSearchForwardsDashboardLifecycle(t *testing.T) {
+	dashboards := searchv0.HybridSearchResource{Group: "dashboard.grafana.app", Resource: "dashboards"}
+	folders := searchv0.HybridSearchResource{Group: "folder.grafana.app", Resource: "folders"}
+	for _, tc := range []struct {
+		name    string
+		value   string
+		filters []*resourcepb.Requirement
+	}{
+		{name: "omitted"},
+		{name: "draft", value: "draft", filters: []*resourcepb.Requirement{{Key: "lifecycle", Operator: "in", Values: []string{"draft"}}}},
+		{name: "all", value: "all", filters: []*resourcepb.Requirement{{Key: "lifecycle", Operator: "in", Values: []string{"all"}}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			client := &fakeHybridIndexClient{response: &resourcepb.HybridSearchResponse{}}
+			auth := authorizer.AuthorizerFunc(func(context.Context, authorizer.Attributes) (authorizer.Decision, string, error) {
+				return authorizer.DecisionAllow, "", nil
+			})
+			q := hybridQuery()
+			q.Resources = []searchv0.HybridSearchResource{folders, dashboards}
+			if tc.value != "" {
+				q.Filters = []searchv0.HybridSearchFilter{{Field: "lifecycle", Values: []string{tc.value}}}
+			}
+			h := NewHybridHandler(client, noop.NewTracerProvider().Tracer("")).GlobalHybridSearchFor(globalHybridTargets(), nil, auth, nil, nil)
+			w := doHybridRequest(h, hybridBody(t, q), "default", "default")
+			require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+			require.NotNil(t, client.request)
+			if tc.filters == nil {
+				assert.Empty(t, client.request.Filters)
+			} else {
+				assert.Equal(t, tc.filters, client.request.Filters)
+			}
+		})
+	}
+}
+
 func TestGlobalHybridSearchRoute(t *testing.T) {
 	client := &fakeHybridIndexClient{response: &resourcepb.HybridSearchResponse{Results: []*resourcepb.HybridSearchResult{
 		{Key: &resourcepb.ResourceKey{Group: "dashboard.grafana.app", Resource: "dashboards", Name: "same-uid"}, Title: "Operations dashboard", Score: 0.9},
@@ -93,7 +128,7 @@ func TestGlobalHybridSearchRoute(t *testing.T) {
 		checks = append(checks, attr)
 		return authorizer.DecisionAllow, "", nil
 	})
-	route := NewHybridHandler(client, noop.NewTracerProvider().Tracer("")).GlobalHybridSearchRoute(globalHybridTargets(), nil, auth, nil)
+	route := NewHybridHandler(client, noop.NewTracerProvider().Tracer("")).GlobalHybridSearchRoute(globalHybridTargets(), nil, auth, nil, nil)
 	assert.Equal(t, "global/search/hybrid", route.Path)
 	assert.Equal(t, "listGlobalHybridSearchV0alpha1", route.Spec.Post.OperationId)
 	assert.Nil(t, route.Spec.Get)
@@ -151,7 +186,7 @@ func TestGlobalHybridSearchUsesKindsReportedByServer(t *testing.T) {
 	auth := authorizer.AuthorizerFunc(func(context.Context, authorizer.Attributes) (authorizer.Decision, string, error) {
 		return authorizer.DecisionAllow, "", nil
 	})
-	h := NewHybridHandler(client, noop.NewTracerProvider().Tracer("")).GlobalHybridSearchFor(globalHybridTargets(), nil, auth, nil)
+	h := NewHybridHandler(client, noop.NewTracerProvider().Tracer("")).GlobalHybridSearchFor(globalHybridTargets(), nil, auth, nil, nil)
 	q := hybridQuery()
 	q.Resources = []searchv0.HybridSearchResource{
 		{Group: "example.grafana.app", Resource: "widgets"},
@@ -207,7 +242,7 @@ func TestGlobalHybridSearchUnknownResources(t *testing.T) {
 			})
 			q := hybridQuery()
 			q.Resources = tc.resources
-			h := NewHybridHandler(client, noop.NewTracerProvider().Tracer("")).GlobalHybridSearchFor(globalHybridTargets(), nil, auth, nil)
+			h := NewHybridHandler(client, noop.NewTracerProvider().Tracer("")).GlobalHybridSearchFor(globalHybridTargets(), nil, auth, nil, nil)
 			w := doHybridRequest(h, hybridBody(t, q), "default", "default")
 			require.Equal(t, tc.wantStatus, w.Code, w.Body.String())
 			assert.Equal(t, tc.wantChecks, checks)
@@ -243,7 +278,7 @@ func TestGlobalHybridSearchDedicatedSharedCollectionNeedsNoResourcePermission(t 
 				checks++
 				return authorizer.DecisionDeny, "", nil
 			})
-			h := NewHybridHandler(client, noop.NewTracerProvider().Tracer("")).GlobalHybridSearchFor(globalHybridTargets(), nil, auth, nil)
+			h := NewHybridHandler(client, noop.NewTracerProvider().Tracer("")).GlobalHybridSearchFor(globalHybridTargets(), nil, auth, nil, nil)
 			q := hybridQuery()
 			q.Resources = []searchv0.HybridSearchResource{shared}
 			w := doHybridRequest(h, hybridBody(t, q), namespace, namespace)
@@ -303,7 +338,7 @@ func TestGlobalHybridSearchRejectsBeforeRPC(t *testing.T) {
 				{Group: "dashboard.grafana.app", Resource: "dashboards"},
 				{Group: "folder.grafana.app", Resource: tc.resource},
 			}
-			h := NewHybridHandler(client, noop.NewTracerProvider().Tracer("")).GlobalHybridSearchFor(globalHybridTargets(), nil, auth, nil)
+			h := NewHybridHandler(client, noop.NewTracerProvider().Tracer("")).GlobalHybridSearchFor(globalHybridTargets(), nil, auth, nil, nil)
 			w := doHybridRequest(h, hybridBody(t, q), tc.namespace, tc.namespace)
 			assert.Equal(t, tc.wantStatus, w.Code, w.Body.String())
 			assert.Equal(t, tc.wantChecks, checks)
@@ -330,7 +365,7 @@ func TestGlobalHybridSearchAuthorizesKnownExtApp(t *testing.T) {
 	q := hybridQuery()
 	q.Resources = []searchv0.HybridSearchResource{{Group: gr.Group, Resource: gr.Resource}}
 	targets := map[schema.GroupResource]schema.GroupVersionKind{gr: {Group: gr.Group, Version: "v1", Kind: "Widget"}}
-	h := NewHybridHandler(client, noop.NewTracerProvider().Tracer("")).GlobalHybridSearchFor(targets, nil, auth, nil)
+	h := NewHybridHandler(client, noop.NewTracerProvider().Tracer("")).GlobalHybridSearchFor(targets, nil, auth, nil, nil)
 	w := doHybridRequest(h, hybridBody(t, q), "default", "default")
 	assert.Equal(t, http.StatusForbidden, w.Code, w.Body.String())
 	assert.Nil(t, client.request)
@@ -347,7 +382,7 @@ func TestGlobalHybridSearchNamesResultsFromKinds(t *testing.T) {
 		return authorizer.DecisionAllow, "", nil
 	})
 	kinds := map[schema.GroupResource]string{{Group: "dashboard.grafana.app", Resource: "dashboards"}: "DashboardV2"}
-	h := NewHybridHandler(client, noop.NewTracerProvider().Tracer("")).GlobalHybridSearchFor(globalHybridTargets(), kinds, auth, nil)
+	h := NewHybridHandler(client, noop.NewTracerProvider().Tracer("")).GlobalHybridSearchFor(globalHybridTargets(), kinds, auth, nil, nil)
 	q := hybridQuery()
 	q.Resources = []searchv0.HybridSearchResource{{Group: "dashboard.grafana.app", Resource: "dashboards"}, {Group: "folder.grafana.app", Resource: "folders"}}
 	w := doHybridRequest(h, hybridBody(t, q), "default", "default")

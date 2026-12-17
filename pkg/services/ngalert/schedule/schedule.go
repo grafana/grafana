@@ -97,8 +97,7 @@ type schedule struct {
 
 	metrics *metrics.Scheduler
 
-	alertsSender    AlertsSender
-	minRuleInterval time.Duration
+	alertsSender AlertsSender
 
 	// schedulableAlertRules contains the alert rules that are considered for
 	// evaluation in the current tick. The evaluation of an alert rule in the
@@ -157,23 +156,25 @@ func NewScheduler(cfg SchedulerCfg, stateManager *state.Manager) *schedule {
 	}
 
 	sch := schedule{
-		registry:               newRuleRegistry(),
-		retryConfig:            cfg.RetryConfig,
-		clock:                  cfg.C,
-		baseInterval:           cfg.BaseInterval,
-		log:                    cfg.Log,
-		evaluatorFactory:       cfg.EvaluatorFactory,
-		ruleStore:              cfg.RuleStore,
-		ruleSequenceStore:      cfg.RuleSequenceStore,
-		metrics:                cfg.Metrics,
-		appURL:                 cfg.AppURL,
-		disableGrafanaFolder:   cfg.DisableGrafanaFolder,
-		jitterEvaluations:      cfg.JitterEvaluations,
-		rrCfg:                  cfg.RecordingRulesCfg,
-		seriesBudget:           cfg.SeriesBudget,
-		stateManager:           stateManager,
-		minRuleInterval:        cfg.MinRuleInterval,
-		schedulableAlertRules:  alertRulesRegistry{rules: make(map[ngmodels.AlertRuleKey]*ngmodels.AlertRule)},
+		registry:             newRuleRegistry(),
+		retryConfig:          cfg.RetryConfig,
+		clock:                cfg.C,
+		baseInterval:         cfg.BaseInterval,
+		log:                  cfg.Log,
+		evaluatorFactory:     cfg.EvaluatorFactory,
+		ruleStore:            cfg.RuleStore,
+		ruleSequenceStore:    cfg.RuleSequenceStore,
+		metrics:              cfg.Metrics,
+		appURL:               cfg.AppURL,
+		disableGrafanaFolder: cfg.DisableGrafanaFolder,
+		jitterEvaluations:    cfg.JitterEvaluations,
+		rrCfg:                cfg.RecordingRulesCfg,
+		seriesBudget:         cfg.SeriesBudget,
+		stateManager:         stateManager,
+		schedulableAlertRules: alertRulesRegistry{
+			rules:           make(map[ngmodels.AlertRuleKey]*ngmodels.AlertRule),
+			minRuleInterval: cfg.MinRuleInterval,
+		},
 		alertsSender:           cfg.AlertSender,
 		tracer:                 cfg.Tracer,
 		recordingWriter:        cfg.RecordingWriter,
@@ -349,12 +350,6 @@ func (sch *schedule) processTick(ctx context.Context, dispatcherGroup *errgroup.
 
 		rf := ruleWithFolder{rule: item, folderTitle: folderTitle}
 		ruleRoutine, newRoutine := sch.registry.getOrCreate(ctx, rf, ruleFactory)
-
-		// enforce minimum evaluation interval
-		if item.IntervalSeconds < int64(sch.minRuleInterval.Seconds()) {
-			logger.Debug("Interval adjusted", "originalInterval", item.IntervalSeconds, "adjustedInterval", sch.minRuleInterval.Seconds())
-			item.IntervalSeconds = int64(sch.minRuleInterval.Seconds())
-		}
 
 		invalidInterval := item.IntervalSeconds%int64(sch.baseInterval.Seconds()) != 0
 

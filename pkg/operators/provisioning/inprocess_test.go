@@ -28,6 +28,7 @@ import (
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/informer"
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/jobs"
 	keysapi "github.com/grafana/grafana/pkg/services/apiserver/keys"
+	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/setting"
 )
 
@@ -282,29 +283,41 @@ func TestJobsService_Run(t *testing.T) {
 	})
 
 	t.Run("shutdown cancels an in-flight delete", func(t *testing.T) {
-		inFlight := make(chan struct{})
-		aborted := make(chan struct{})
-		api := startFakeJobsAPI(t, func(w http.ResponseWriter, r *http.Request) {
-			// The server only notices the client going away once the body is consumed.
-			_, err := io.Copy(io.Discard, r.Body)
-			assert.NoError(t, err)
-			close(inFlight)
-			select {
-			case <-r.Context().Done():
-				close(aborted)
-			case <-t.Context().Done():
-			}
-		})
+		for _, tc := range []struct {
+			name       string
+			sdkEnabled bool
+		}{
+			{name: "API server informer"},
+			{name: "SDK informer", sdkEnabled: true},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				featuremgmt.WithFlagValues(t, map[string]any{featuremgmt.FlagAppPlatformSdkNatsInformers: tc.sdkEnabled})
 
-		awaitStart, publish := loopbackGate()
-		svc := newTestJobsService(t, awaitStart, false)
-		done := runService(t, svc)
-		publish(&clientrest.Config{Host: api.URL, BearerToken: "loopback-token"})
+				inFlight := make(chan struct{})
+				aborted := make(chan struct{})
+				api := startFakeJobsAPI(t, func(w http.ResponseWriter, r *http.Request) {
+					// The server only notices the client going away once the body is consumed.
+					_, err := io.Copy(io.Discard, r.Body)
+					assert.NoError(t, err)
+					close(inFlight)
+					select {
+					case <-r.Context().Done():
+						close(aborted)
+					case <-t.Context().Done():
+					}
+				})
 
-		receive(t, inFlight, done)
-		svc.StopAsync()
-		require.NoError(t, waitForRun(t, done))
-		receive(t, aborted, nil)
+				awaitStart, publish := loopbackGate()
+				svc := newTestJobsService(t, awaitStart, false)
+				done := runService(t, svc)
+				publish(&clientrest.Config{Host: api.URL, BearerToken: "loopback-token"})
+
+				receive(t, inFlight, done)
+				svc.StopAsync()
+				require.NoError(t, waitForRun(t, done))
+				receive(t, aborted, nil)
+			})
+		}
 	})
 
 	t.Run("stops cleanly before the provisioning API is served", func(t *testing.T) {

@@ -10,6 +10,7 @@ test.use({
   openFeature: {
     flags: {
       'grafana.panelActionsPopover': true,
+      'grafana.panelQuickEdits': true,
       'grafana.viewPanelPane': true,
     },
   },
@@ -68,6 +69,29 @@ test.describe('Panel actions popover', { tag: ['@dashboards'] }, () => {
     await panels.getActionsPopover().getByRole('button', { name: 'Restore size (v)' }).click();
 
     await expect(page).toHaveURL((url) => !url.searchParams.has('viewPanel'));
+  });
+
+  test('keeps the last quick edit accessible at the right edge', async ({
+    gotoDashboardPage,
+    panels,
+    page,
+    sidebar,
+  }) => {
+    await gotoDashboardPage({ uid: 'WFlOM-jM1' });
+    await sidebar.toolbar.getVisibilityToggle().click();
+    await expect(sidebar.getContainer()).toBeHidden();
+    await panels.openActionsPopover('Fixed value sizing');
+    const popover = panels.getActionsPopover();
+    const quickEdits = popover.getByRole('button', { name: 'Quick edits' });
+    await quickEdits.click();
+
+    const color = popover.getByRole('button', { name: 'Color' });
+    await expect(color).toBeInViewport({ ratio: 1 });
+    await color.click();
+    await expect(page.getByRole('dialog', { name: 'Color' })).toBeVisible();
+
+    await popover.getByRole('button', { name: 'Back to panel actions' }).click();
+    await expect(quickEdits).toBeFocused();
   });
 
   test.describe('on a touch screen', () => {
@@ -157,5 +181,41 @@ test.describe('Panel actions popover', { tag: ['@dashboards'] }, () => {
     await popover.getByRole('button', { name: 'Panel settings' }).click();
 
     await expect(sidebar.panelOptions.getTitleInput()).toHaveValue(PANEL_TITLE);
+  });
+
+  test('a mouse click on the panel body does not keep the popover open after the pointer leaves', async ({
+    gotoDashboardPage,
+    panels,
+    page,
+  }) => {
+    await gotoDashboardPage({ uid: DASHBOARD_UID });
+
+    await panels.openActionsPopover(PANEL_TITLE);
+    await expect(panels.getActionsPopover()).toBeVisible();
+
+    await panels.getBody(PANEL_TITLE).click();
+    await expect(panels.getActionsPopover()).toBeVisible();
+
+    await page.mouse.move(0, 0);
+
+    await expect(panels.getActionsPopover()).toBeHidden();
+  });
+
+  test('in edit mode, selecting a panel by clicking its header keeps the popover open', async ({
+    gotoDashboardPage,
+    controls,
+    panels,
+  }) => {
+    await gotoDashboardPage({ uid: DASHBOARD_UID });
+    await controls.enterEditMode();
+
+    await panels.openActionsPopover(PANEL_TITLE);
+    await expect(panels.getActionsPopover()).toBeVisible();
+
+    await panels.selectByTitle(PANEL_TITLE);
+
+    // The popover used to close as the selection settled, so check it once the panel is selected
+    await expect(panels.getPanel(PANEL_TITLE)).toHaveClass(/dashboard-selected-element/);
+    await expect(panels.getActionsPopover().getByRole('button', { name: 'Duplicate' })).toBeVisible();
   });
 });

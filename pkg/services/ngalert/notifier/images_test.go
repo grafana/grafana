@@ -134,7 +134,7 @@ func TestGetImage(t *testing.T) {
 
 func generateTestFile(t *testing.T, b []byte) string {
 	t.Helper()
-	f, err := os.CreateTemp("", "image")
+	f, err := os.CreateTemp(t.TempDir(), "image")
 	require.NoError(t, err)
 	defer func(f *os.File) {
 		_ = f.Close()

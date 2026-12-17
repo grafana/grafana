@@ -77,6 +77,18 @@ func InitializeCloudRoutesLoader(cfg *setting.Cfg, clients router.RoutesLoaderCl
 	return nil, nil
 }
 
+// InitializeRouterAdmission builds the router target's Admission.
+func InitializeRouterAdmission(cfg *setting.Cfg) (router.Admission, error) {
+	wire.Build(wireExtsRouterAdmissionSet)
+	return nil, nil
+}
+
+// InitializeRouterTokenAuthentication builds what wraps the router target's token authenticator.
+func InitializeRouterTokenAuthentication(cfg *setting.Cfg) (router.TokenAuthentication, error) {
+	wire.Build(wireExtsRouterTokenAuthenticationSet)
+	return nil, nil
+}
+
 func provideRoutesLoaderContext() context.Context {
 	return context.Background()
 }

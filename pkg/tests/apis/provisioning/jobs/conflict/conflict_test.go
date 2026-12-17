@@ -15,6 +15,7 @@ import (
 // job they received before the other updated it, that one will fail. This is critical for concurrent jobs.
 func TestIntegrationProvisioning_JobConflict(t *testing.T) {
 	helper := sharedHelper(t)
+	createRepository(t, helper, "test-repo")
 
 	obj := &unstructured.Unstructured{
 		Object: map[string]interface{}{
@@ -78,6 +79,7 @@ func TestIntegrationProvisioning_JobConflict(t *testing.T) {
 // which is what this asserts.
 func TestIntegrationProvisioning_JobDeleteConflict(t *testing.T) {
 	helper := sharedHelper(t)
+	createRepository(t, helper, "test-repo")
 
 	obj := &unstructured.Unstructured{
 		Object: map[string]interface{}{

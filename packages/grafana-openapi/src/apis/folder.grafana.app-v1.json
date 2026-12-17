@@ -1179,6 +1179,27 @@
           }
         ]
       },
+      "FolderCascadeDeleteRequester": {
+        "type": "object",
+        "required": ["sub", "identifier", "type"],
+        "properties": {
+          "identifier": {
+            "description": "The identity's unique identifier.",
+            "type": "string",
+            "default": ""
+          },
+          "sub": {
+            "description": "The identity's subject, e.g. \"user:1\".",
+            "type": "string",
+            "default": ""
+          },
+          "type": {
+            "description": "The identity type.",
+            "type": "string",
+            "default": ""
+          }
+        }
+      },
       "FolderCascadeDeleteStatus": {
         "type": "object",
         "required": ["state"],
@@ -1199,6 +1220,14 @@
             "description": "Direct children not yet deleted, recomputed on each reconcile.",
             "type": "integer",
             "format": "int64"
+          },
+          "requester": {
+            "description": "Who requested the delete; set by the server, not by clients.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FolderCascadeDeleteRequester"
+              }
+            ]
           },
           "started": {
             "description": "When the cascade started, in Unix milliseconds.",
@@ -1450,7 +1479,7 @@
         "required": ["field", "values"],
         "properties": {
           "field": {
-            "description": "Field is uid or folder for all resources. A single dashboard resource type additionally supports datasource_uid and language (promql, logql, traceql or sql). Searches across multiple types support only uid and folder.",
+            "description": "Field can be uid for any resource or folder for namespaced resources. When a search includes dashboards, lifecycle accepts draft (draft dashboards only) or all (draft and published dashboards). Omitting lifecycle excludes drafts. In mixed searches, lifecycle applies only to dashboards. Dashboard-only searches also support datasource_uid and language (promql, logql, traceql or sql).",
             "type": "string",
             "default": ""
           },

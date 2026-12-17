@@ -27,6 +27,10 @@ service SearchEngine {
   // the write checkpoint until the batch succeeds. If the outcome cannot be
   // resolved, rebuild into a fresh generation.
   rpc WriteDocuments(WriteDocumentsRequest) returns (google.protobuf.Empty);
+  // Lists live document names and versions in ascending name order, once per name,
+  // from a consistent view of one generation. For index repair, not end-user search.
+  // The caller must check the terminal status before using the listing for repair.
+  rpc ListDocumentRefs(ListDocumentRefsRequest) returns (stream ListDocumentRefsResponse);
 }
 
 message EnsureIndexRequest {
@@ -235,4 +239,19 @@ message Cursor {
 message StableSortKey {
   // Excludes score. Equal across candidate and document reads if order did not change.
   bytes value = 1;
+}
+
+message ListDocumentRefsRequest {
+  // Must identify exactly one index generation.
+  IndexScope index_scope = 1;
+}
+
+message ListDocumentRefsResponse {
+  repeated DocumentRef refs = 1;
+}
+
+message DocumentRef {
+  string name = 1;
+  // Zero means the indexed version is unknown.
+  int64 resource_version = 2;
 }

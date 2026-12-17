@@ -109,7 +109,8 @@ export const SingleTopBar = memo(function SingleTopBar({
                     tooltip={canDockMenu ? t('navigation.megamenu.click-to-dock', 'Click to dock') : undefined}
                     aria-expanded={state.megaMenuOpen}
                     className={cx(state.megaMenuOpen && styles.menuToggleActive)}
-                    icon="web-section-alt"
+                    icon="sidebar"
+                    iconSize="xl"
                   />
                 </span>
               ) : (

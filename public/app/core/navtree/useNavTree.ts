@@ -23,16 +23,14 @@ export function useNavTree(): NavModelItem[] {
       kinds.flatMap((kind) =>
         (rows ?? [])
           .filter((row) => row.kind === kind.searchKind)
-          .map(
-            (row): StarredNavItem => ({
-              // A dashboard and a folder may share a uid, so the kind is part of the identity
-              id: `${STARRED_ID_PREFIX}${row.kind}/${row.uid}`,
-              text: row.name,
-              url: row.url,
-              icon: kind.icon,
-              starredKind: row.kind,
-            })
-          )
+          .map((row): StarredNavItem => ({
+            // A dashboard and a folder may share a uid, so the kind is part of the identity
+            id: `${STARRED_ID_PREFIX}${row.kind}/${row.uid}`,
+            text: row.name,
+            url: row.url,
+            icon: kind.icon,
+            starredKind: row.kind,
+          }))
       ),
     [rows, kinds]
   );

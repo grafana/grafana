@@ -190,10 +190,8 @@ export type ListShortUrlApiArg = {
   /** Watch for changes to the described resources and return them as a stream of add, update, and remove notifications. Specify resourceVersion. */
   watch?: boolean;
 };
-export type CreateShortUrlApiResponse = /** status 200 OK */
-  | ShortUrl
-  | /** status 201 Created */ ShortUrl
-  | /** status 202 Accepted */ ShortUrl;
+export type CreateShortUrlApiResponse =
+  /** status 200 OK */ ShortUrl | /** status 201 Created */ ShortUrl | /** status 202 Accepted */ ShortUrl;
 export type CreateShortUrlApiArg = {
   /** If 'true', then the output is pretty printed. Defaults to 'false' unless the user-agent indicates a browser or command-line HTTP tool (curl and wget). */
   pretty?: string;

@@ -10,6 +10,8 @@ import (
 	tracesdk "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 	"go.opentelemetry.io/otel/trace"
+
+	"github.com/grafana/grafana/pkg/infra/log/logtest"
 )
 
 func TestInitSampler(t *testing.T) {
@@ -176,4 +178,38 @@ func TestInitTracerProvider_FilterOperationalEndpointsToggle(t *testing.T) {
 
 	assert.Equal(t, 0, recordMetricsSpan(t, true), "filter enabled should drop the /metrics span")
 	assert.Equal(t, 1, recordMetricsSpan(t, false), "filter disabled should export the /metrics span")
+}
+
+func TestInitializeTracerForTestDoesNotPanicWithJaegerPropagation(t *testing.T) {
+	require.NotPanics(t, func() {
+		require.NotNil(t, InitializeTracerForTest())
+	})
+}
+
+func TestInitOpentelemetryTracer_JaegerPropagationDeprecationWarning(t *testing.T) {
+	for _, tc := range []struct {
+		propagation string
+		warns       bool
+	}{
+		{propagation: "jaeger", warns: true},
+		{propagation: "jaeger,w3c", warns: true},
+		{propagation: "w3c", warns: false},
+		{propagation: "", warns: false},
+	} {
+		t.Run(tc.propagation, func(t *testing.T) {
+			logger := &logtest.Fake{}
+			cfg := NewEmptyTracingConfig()
+			cfg.Propagation = tc.propagation
+			ots := &TracingService{cfg: cfg, log: logger}
+			require.NoError(t, ots.initOpentelemetryTracer())
+
+			if !tc.warns {
+				assert.Zero(t, logger.WarnLogs.Calls)
+				return
+			}
+			assert.Equal(t, 1, logger.WarnLogs.Calls)
+			assert.Contains(t, logger.WarnLogs.Message, "[Deprecated]")
+			assert.Contains(t, logger.WarnLogs.Message, "Grafana 14")
+		})
+	}
 }

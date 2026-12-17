@@ -11,9 +11,9 @@ import (
 
 	"github.com/open-feature/go-sdk/openfeature"
 
-	appplugin "github.com/grafana/grafana-app-sdk/plugin"
 	"github.com/grafana/grafana-aws-sdk/pkg/awsds"
 	"github.com/grafana/grafana-azure-sdk-go/v2/azsettings"
+	sdkauth "github.com/grafana/grafana-plugin-sdk-go/backend/auth"
 	"github.com/grafana/grafana-plugin-sdk-go/backend/proxy"
 	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/login/social"
@@ -37,6 +37,7 @@ type EnvVarsProvider struct {
 	marketplaceLicensing marketplacelicensing.Licensing
 	logger               log.Logger
 	ssoSettings          pluginsso.SettingsProvider
+	logLevelFor          func(loggerName string) string
 }
 
 func NewEnvVarsProvider(cfg *PluginInstanceCfg, license plugins.Licensing, ssoSettings pluginsso.SettingsProvider, marketplace marketplacelicensing.Licensing) *EnvVarsProvider {
@@ -46,6 +47,7 @@ func NewEnvVarsProvider(cfg *PluginInstanceCfg, license plugins.Licensing, ssoSe
 		logger:               log.New("plugins.envvars"),
 		marketplaceLicensing: marketplace,
 		ssoSettings:          ssoSettings,
+		logLevelFor:          log.LevelFor,
 	}
 }
 
@@ -89,6 +91,10 @@ func (p *EnvVarsProvider) PluginEnvVars(ctx context.Context, plugin *plugins.Plu
 	hostEnv = append(hostEnv, azsettings.WriteToEnvStr(azureSettings)...)
 	hostEnv = append(hostEnv, p.azureHostEnvVars(azureSettings, plugin.PluginID())...)
 	hostEnv = append(hostEnv, p.tracingEnvVars(plugin)...)
+	// Debug is the SDK default. This goes before the plugin settings, so that a log_level plugin setting wins.
+	if level := p.logLevelFor("plugin." + plugin.ID); level != "debug" {
+		hostEnv = append(hostEnv, p.envVar("GF_PLUGIN_LOG_LEVEL", level))
+	}
 	hostEnv = append(hostEnv, p.pluginSettingsEnvVars(plugin.PluginID())...)
 	hostEnv = append(hostEnv, p.signingKeysEnvVars(plugin)...)
 	hostEnv = append(hostEnv, p.apiAccessEnvVars(plugin)...)
@@ -333,17 +339,17 @@ func (p *EnvVarsProvider) signingKeysEnvVars(plugin *plugins.Plugin) []string {
 		p.logger.Error("Failed to get the local plugin signing keys", "pluginId", plugin.PluginID(), "error", err)
 		return nil
 	}
-	return []string{p.envVar(appplugin.EnvVarGrafanaJWKS, jwks)}
+	return []string{p.envVar(sdkauth.EnvVarGrafanaJWKS, jwks)}
 }
 
 // apiAccessHostEnvVars are the GF_API_ACCESS_* variables that configure where and
 // how the app SDK calls Grafana's API. go-plugin forwards the host environment
 // after the variables Grafana sets, so host values would win over them.
 var apiAccessHostEnvVars = []string{
-	appplugin.EnvVarAPIAccessRouterURL,
-	appplugin.EnvVarAPIAccessTokenExchangeURL,
-	appplugin.EnvVarAPIAccessCAPToken,
-	appplugin.EnvVarAPIAccessBearerToken, //nolint:gosec,staticcheck // SA1019: deprecated variable name, not a credential
+	sdkauth.EnvVarAPIAccessRouterURL,
+	sdkauth.EnvVarAPIAccessTokenExchangeURL,
+	sdkauth.EnvVarAPIAccessCAPToken,
+	sdkauth.EnvVarAPIAccessBearerToken, //nolint:gosec,staticcheck // SA1019: deprecated variable name, not a credential
 	// The app SDK still reads these unprefixed names when the GF_ ones are unset.
 	"API_ACCESS_ROUTER_URL",
 	"API_ACCESS_TOKEN_EXCHANGE_URL",
@@ -389,9 +395,9 @@ func (p *EnvVarsProvider) apiAccessEnvVars(plugin *plugins.Plugin) []string {
 		return nil
 	}
 	return []string{
-		p.envVar(appplugin.EnvVarAPIAccessRouterURL, apiURL),
-		p.envVar(appplugin.EnvVarAPIAccessTokenExchangeURL, apiURL+pluginauth.TokenExchangePath),
-		p.envVar(appplugin.EnvVarAPIAccessCAPToken, token),
+		p.envVar(sdkauth.EnvVarAPIAccessRouterURL, apiURL),
+		p.envVar(sdkauth.EnvVarAPIAccessTokenExchangeURL, apiURL+pluginauth.TokenExchangePath),
+		p.envVar(sdkauth.EnvVarAPIAccessCAPToken, token),
 	}
 }
 

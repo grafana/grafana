@@ -6,9 +6,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"math/rand"
 	"net/url"
-	"sort"
 	"strings"
 	"sync"
 	"testing"
@@ -492,7 +492,9 @@ func TestProcessTicks(t *testing.T) {
 		assertScheduledContains(t, scheduled, recordingRule1)
 	})
 
-	// Convert an alerting rule to a recording rule.
+	// Convert an alerting rule to a recording rule. Work on a copy: the scheduler
+	// and the rule routines still hold the previous pointer.
+	alertRule3 = models.CopyRule(alertRule3)
 	models.ConvertToRecordingRule(alertRule3)
 	alertRule3.Version++
 	ruleStore.PutRule(ctx, alertRule3)
@@ -566,11 +568,32 @@ func TestProcessTicks(t *testing.T) {
 
 	t.Run("sequence should be evaluated in the correct order", func(t *testing.T) {
 		rules := gen.With(gen.WithOrgID(mainOrgID), gen.WithInterval(cfg.BaseInterval), gen.WithPrometheusOriginalRuleDefinition("def")).GenerateManyRef(10, 20)
+
+		// Generated rules land in a random folder and group each, so none of them is sequenced
+		// with another. Add one group with several rules whose group index order differs from
+		// their title order, so that the sequencing is actually exercised.
+		sharedNamespaceUID := "shared-namespace"
+		sharedGroup := "shared-group"
+		for _, tc := range []struct {
+			title      string
+			groupIndex int
+		}{{"a", 3}, {"b", 5}, {"c", 1}, {"d", 4}, {"e", 2}} {
+			rules = append(rules, gen.With(
+				gen.WithOrgID(mainOrgID),
+				gen.WithInterval(cfg.BaseInterval),
+				gen.WithPrometheusOriginalRuleDefinition("def"),
+				gen.WithNamespaceUID(sharedNamespaceUID),
+				gen.WithGroupName(sharedGroup),
+				gen.WithTitle(tc.title),
+				gen.WithGroupIndex(tc.groupIndex),
+			).GenerateRef())
+		}
 		ruleStore.rules = map[string]*models.AlertRule{}
 		ruleStore.PutRule(t.Context(), rules...)
 
 		// Create tracking for evaluation order by group
 		evalOrderByGroup := make(map[string][]string)
+		evaluatedCount := 0
 		mutex := sync.Mutex{}
 
 		// Replace evalAppliedFunc to track order by group
@@ -589,10 +612,13 @@ func TestProcessTicks(t *testing.T) {
 				groupKey := fmt.Sprintf("%s;%s", ruleStore.getNamespaceTitle(rule.NamespaceUID), rule.RuleGroup)
 				mutex.Lock()
 				evalOrderByGroup[groupKey] = append(evalOrderByGroup[groupKey], rule.UID)
+				evaluatedCount++
 				mutex.Unlock()
 			}
 
-			origEvalAppliedFunc(alertDefKey, now)
+			// The original hook is not called: it sends to a channel nobody reads in this
+			// subtest, which would block the rule routine before it triggers the next
+			// rule in the sequence.
 		}
 		defer func() {
 			sched.evalAppliedFunc = origEvalAppliedFunc
@@ -602,56 +628,28 @@ func TestProcessTicks(t *testing.T) {
 		scheduled, _, _ := sched.processTick(ctx, dispatcherGroup, tick)
 		require.NotEmpty(t, scheduled)
 
-		// Wait for all evaluations to complete
-		time.Sleep(100 * time.Millisecond)
+		// Wait for all evaluations to complete, then take a snapshot: the
+		// evaluation routines keep appending under the mutex.
+		require.Eventually(t, func() bool {
+			mutex.Lock()
+			defer mutex.Unlock()
+			return evaluatedCount == len(scheduled)
+		}, 5*time.Second, 10*time.Millisecond)
+		mutex.Lock()
+		actualOrderByGroup := maps.Clone(evalOrderByGroup)
+		mutex.Unlock()
 
-		// Group rules by their group for expected order
-		expectedOrderByGroup := make(map[string][]string)
+		// The scheduler evaluates the rules of a group by group index, then by ID.
+		titleByUID := make(map[string]string, len(rules))
 		for _, rule := range rules {
-			groupKey := fmt.Sprintf("%s;%s", ruleStore.getNamespaceTitle(rule.NamespaceUID), rule.RuleGroup)
-			expectedOrderByGroup[groupKey] = append(expectedOrderByGroup[groupKey], rule.UID)
+			titleByUID[rule.UID] = rule.Title
 		}
-
-		// Sort each group's rules by title
-		for _, ruleUIDs := range expectedOrderByGroup {
-			rulesByUID := make(map[string]*models.AlertRule)
-			for _, rule := range rules {
-				rulesByUID[rule.UID] = rule
-			}
-
-			sort.Slice(ruleUIDs, func(i, j int) bool {
-				return rulesByUID[ruleUIDs[i]].Title < rulesByUID[ruleUIDs[j]].Title
-			})
+		sharedGroupKey := fmt.Sprintf("%s;%s", ruleStore.getNamespaceTitle(sharedNamespaceUID), sharedGroup)
+		actualTitles := make([]string, 0, len(actualOrderByGroup[sharedGroupKey]))
+		for _, uid := range actualOrderByGroup[sharedGroupKey] {
+			actualTitles = append(actualTitles, titleByUID[uid])
 		}
-
-		// Verify that rules within each group were evaluated in correct order
-		for groupKey, expectedUIDs := range expectedOrderByGroup {
-			actualUIDs, evaluated := evalOrderByGroup[groupKey]
-			if !evaluated {
-				// Some groups might not be evaluated during the test
-				continue
-			}
-
-			if len(actualUIDs) > 1 { // Only check order for groups with multiple rules
-				// Convert back to rule titles for clearer error messages
-				rulesByUID := make(map[string]*models.AlertRule)
-				for _, rule := range rules {
-					rulesByUID[rule.UID] = rule
-				}
-
-				expectedTitles := make([]string, 0, len(expectedUIDs))
-				for _, uid := range expectedUIDs {
-					expectedTitles = append(expectedTitles, rulesByUID[uid].Title)
-				}
-
-				actualTitles := make([]string, 0, len(actualUIDs))
-				for _, uid := range actualUIDs {
-					actualTitles = append(actualTitles, rulesByUID[uid].Title)
-				}
-
-				assert.Equal(t, expectedTitles, actualTitles, "Rules in group %s were not evaluated in expected order", groupKey)
-			}
-		}
+		require.Equal(t, []string{"c", "e", "a", "d", "b"}, actualTitles)
 	})
 }
 

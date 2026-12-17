@@ -115,7 +115,7 @@ func TestUploadToGCS_DefaultCredentials(t *testing.T) {
 	content := []byte("test\n")
 	tmpDir := t.TempDir()
 	fpath := filepath.Join(tmpDir, "test.png")
-	err := os.WriteFile(fpath, content, 0600)
+	err := os.WriteFile(fpath, content, 0o600)
 	require.NoError(t, err)
 
 	t.Run("Without signed URL", func(t *testing.T) {

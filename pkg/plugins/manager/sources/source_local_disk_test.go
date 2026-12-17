@@ -140,12 +140,12 @@ func TestDirAsLocalSources(t *testing.T) {
 
 func TestDirAsLocalSourcesSkipsUnreadableDirectory(t *testing.T) {
 	unreadableDir := filepath.Join(t.TempDir(), "unreadable")
-	require.NoError(t, os.Mkdir(unreadableDir, 0750))
+	require.NoError(t, os.Mkdir(unreadableDir, 0o750))
 	readableDir := filepath.Join("..", "testdata", "pluginRootWithDist")
 
 	t.Cleanup(func() {
 		// Restore permissions so TempDir cleanup can remove the directory.
-		_ = os.Chmod(unreadableDir, 0750) //nolint:gosec // Directory needs execute permission to allow traversal during cleanup.
+		_ = os.Chmod(unreadableDir, 0o750) //nolint:gosec // Directory needs execute permission to allow traversal during cleanup.
 	})
 	require.NoError(t, os.Chmod(unreadableDir, 0))
 
@@ -183,7 +183,7 @@ func TestLocalSource(t *testing.T) {
 		pluginID := "test-plugin"
 		pluginDir := filepath.Join(tmpDir, pluginID)
 
-		err := os.MkdirAll(pluginDir, 0750)
+		err := os.MkdirAll(pluginDir, 0o750)
 		require.NoError(t, err)
 
 		pluginJSON := `{
@@ -194,7 +194,7 @@ func TestLocalSource(t *testing.T) {
 				"version": "1.0.0"
 			}
 		}`
-		err = os.WriteFile(filepath.Join(pluginDir, "plugin.json"), []byte(pluginJSON), 0644)
+		err = os.WriteFile(filepath.Join(pluginDir, "plugin.json"), []byte(pluginJSON), 0o644)
 		require.NoError(t, err)
 
 		bundles, err := NewLocalSource(plugins.ClassExternal, []string{pluginDir}).Discover(t.Context())

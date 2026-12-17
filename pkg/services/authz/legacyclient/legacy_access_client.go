@@ -42,7 +42,7 @@ type LegacyCheckRequest struct {
 	TeamIDs             []int64
 	SkipCache           bool
 	SkipScopeResolution bool
-	// InternalIdentity asserts a predefined profile or background grants on the trusted embedded channel.
+	// InternalIdentity asserts a profile, background grants or access-policy token grants on the trusted embedded channel.
 	// It cannot be combined with Subject, Restriction or a global RequesterOrgID.
 	InternalIdentity *LegacyInternalIdentity
 	// Restriction limits reloaded grants to actions in the caller's effective permission map.
@@ -58,6 +58,15 @@ type LegacyInternalIdentity struct {
 	Profile LegacyInternalIdentityProfile
 	// Background preserves the caller's exact grants and is mutually exclusive with Profile.
 	Background *LegacyBackgroundIdentity
+	// AccessPolicy carries verified token grants for expansion on the embedded server.
+	AccessPolicy *LegacyAccessPolicyIdentity
+}
+
+type LegacyAccessPolicyIdentity struct {
+	UID              string
+	TokenPermissions []string
+	// AllowedActions preserves action filtering applied after authentication. Empty denies all.
+	AllowedActions []string
 }
 
 type LegacyBackgroundIdentity struct {

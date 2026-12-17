@@ -252,6 +252,28 @@ describe('UPDATE_METADATA_ANNOTATIONS payload', () => {
     ).toBe(true);
   });
 
+  it('keeps saved values in the parsed payload', () => {
+    const values = {
+      env: { origin: 'global', text: 'prod', value: 'prod' },
+      cluster: { origin: 'folder', folderUid: 'f1', text: ['a', 'b'], value: ['a', 'b'] },
+    };
+    const result = payloads.updateMetadataAnnotations.safeParse({
+      annotations: { [key]: { global: 'all', folder: 'all', values } },
+    });
+
+    expect(result.success && result.data.annotations[key]?.values).toEqual(values);
+  });
+
+  it('rejects a folder value without its folder', () => {
+    expect(
+      payloads.updateMetadataAnnotations.safeParse({
+        annotations: {
+          [key]: { global: 'all', folder: 'all', values: { env: { origin: 'folder', text: 'a', value: 'a' } } },
+        },
+      }).success
+    ).toBe(false);
+  });
+
   it('accepts null to clear the allowlisted annotation', () => {
     expect(
       payloads.updateMetadataAnnotations.safeParse({

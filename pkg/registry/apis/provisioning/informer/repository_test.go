@@ -97,6 +97,11 @@ func TestNewCachedRepositoryGetter(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "a", got.Name)
 
+	got.Secure.Token.Create = "minted"
+	again, err := getter.Get(t.Context(), testNamespace, "a")
+	require.NoError(t, err)
+	assert.True(t, again.Secure.Token.IsZero(), "a reconcile's write must not reach the informer cache")
+
 	count, err := getter.CountRepositories(t.Context(), testNamespace)
 	require.NoError(t, err)
 	assert.Equal(t, 2, count, "scoped to the namespace, and a repository awaiting its finalizers still counts")

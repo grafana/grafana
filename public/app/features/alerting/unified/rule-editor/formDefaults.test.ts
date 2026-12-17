@@ -224,6 +224,13 @@ describe('getDefaultFormValues', () => {
 });
 
 describe('formValuesFromPrefill', () => {
+  it('keeps the named notification policy', () => {
+    const result = formValuesFromPrefill({ manualRouting: false, selectedPolicy: 'team-a' });
+
+    expect(result.manualRouting).toBe(false);
+    expect(result.selectedPolicy).toBe('team-a');
+  });
+
   it('should preserve threshold expression query structure', () => {
     const prefillData = {
       folder: { uid: 'test-folder', title: 'Test Folder' },

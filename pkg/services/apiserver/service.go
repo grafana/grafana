@@ -83,6 +83,11 @@ type RequestRouter interface {
 	// SetUpstream gives the router the started server's handler, so it can
 	// serve the server's groups.
 	SetUpstream(http.Handler)
+
+	// MiddlewareEnabled reports whether the router serves API groups ahead of
+	// the server. It then mounts the remote services itself, replacing the
+	// kubernetes aggregator.
+	MiddlewareEnabled() bool
 }
 
 type service struct {
@@ -296,15 +301,6 @@ func (s *service) RegisterAppInstaller(i appsdkapiserver.AppInstaller) {
 	s.appInstallers = append(s.appInstallers, i)
 }
 
-// applyOpenAPIV2Setting drops the v2 OpenAPI config when a deployment has turned
-// /openapi/v2 off. OpenAPIV3Config is left alone.
-func applyOpenAPIV2Setting(serverConfig *genericapiserver.RecommendedConfig, apiserverSection *setting.DynamicSection) {
-	if apiserverSection.Key("openapi_v2_enabled").MustBool(true) {
-		return
-	}
-	serverConfig.OpenAPIConfig = nil
-}
-
 // nolint:gocyclo
 func (s *service) start(ctx context.Context) error {
 	// Get the list of groups the server will support
@@ -500,7 +496,8 @@ func (s *service) start(ctx context.Context) error {
 		return err
 	}
 
-	applyOpenAPIV2Setting(serverConfig, apiserverSection)
+	// OpenAPI v2 is unsupported; keep v3 enabled for clients and structural schemas.
+	serverConfig.OpenAPIConfig = nil
 
 	serverConfig.AdmissionControl, err = appinstaller.RegisterAdmission(
 		serverConfig.AdmissionControl,
@@ -608,6 +605,10 @@ func (s *service) start(ctx context.Context) error {
 
 	var runningServer *genericapiserver.GenericAPIServer
 	isKubernetesAggregatorEnabled := s.cfg.EnableKubernetesAggregator
+	if isKubernetesAggregatorEnabled && s.requestRouter != nil && s.requestRouter.MiddlewareEnabled() {
+		s.log.Info("kubernetes aggregator is not started: the router middleware serves the remote services")
+		isKubernetesAggregatorEnabled = false
+	}
 
 	if isKubernetesAggregatorEnabled {
 		aggregatorServer, err := s.aggregatorRunner.Configure(

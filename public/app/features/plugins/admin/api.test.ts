@@ -230,6 +230,67 @@ describe('api', () => {
     });
   });
 
+  describe('getPluginDetails documentation flag', () => {
+    const remoteVersion = {
+      createdAt: '2023-01-01',
+      updatedAt: '2023-01-01',
+      isCompatible: true,
+      grafanaDependency: '>=9.0.0',
+    };
+
+    function mockBackend(responses: Record<string, unknown>) {
+      jest.mocked(getBackendSrv().get).mockImplementation(async (url: string) => {
+        if (url in responses) {
+          return responses[url];
+        }
+        throw new Error(`unexpected request to ${url}`);
+      });
+    }
+
+    it('maps hasDocumentation from the versions list', async () => {
+      mockBackend({
+        '/api/gnet/plugins/test-plugin': { json: { info: {} } },
+        '/api/plugins': [],
+        '/api/gnet/plugins/test-plugin/versions': {
+          items: [
+            { ...remoteVersion, version: '2.0.0', hasDocumentation: true },
+            { ...remoteVersion, version: '1.0.0' },
+          ],
+        },
+        '/api/plugins/test-plugin/markdown/README': '',
+        '/api/plugins/test-plugin/markdown/CHANGELOG': '',
+      });
+
+      const details = await getPluginDetails('test-plugin');
+
+      expect(details.versions!.map((v) => [v.version, v.hasDocumentation])).toEqual([
+        ['2.0.0', true],
+        ['1.0.0', undefined],
+      ]);
+    });
+
+    it('maps hasDocumentation for a deprecated installed version missing from the versions list', async () => {
+      mockBackend({
+        '/api/gnet/plugins/test-plugin': { json: { info: {} } },
+        '/api/plugins': [{ id: 'test-plugin', info: { version: '0.9.0' } }],
+        '/api/gnet/plugins/test-plugin/versions': { items: [{ ...remoteVersion, version: '1.0.0' }] },
+        '/api/gnet/plugins/test-plugin/versions/0.9.0': {
+          ...remoteVersion,
+          version: '0.9.0',
+          status: 'deprecated',
+          hasDocumentation: true,
+        },
+        '/api/plugins/test-plugin/markdown/README': '',
+        '/api/plugins/test-plugin/markdown/CHANGELOG': '',
+      });
+
+      const details = await getPluginDetails('test-plugin');
+
+      const deprecated = details.versions!.find((v) => v.version === '0.9.0');
+      expect(deprecated).toMatchObject({ hasDocumentation: true, isCompatible: false });
+    });
+  });
+
   describe('read entry points', () => {
     const invalidId = 'text/secret?x=';
     const invalidIdError = `Invalid plugin ID "${invalidId}"`;

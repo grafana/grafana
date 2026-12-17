@@ -39,6 +39,8 @@ func TestDashboardHandler(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, backend.SubscribeStreamStatusOK, status)
 		require.True(t, reply.Presence)
+		require.True(t, reply.JoinLeave)
+		require.Nil(t, reply.OnSubscriptionReady)
 		require.Equal(t, []accessCall{{utils.VerbGet, "stacks-12", "abc"}}, access.calls)
 	})
 
