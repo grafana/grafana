@@ -1225,7 +1225,7 @@ func TestIntegrationGetOrCreateManagedRoleReusesExistingRole(t *testing.T) {
 	roleName := accesscontrol.ManagedUserRoleName(userID)
 
 	var firstID int64
-	err := sql.WithTransactionalDbSession(context.Background(), func(sess *db.Session) error {
+	err := sql.WithTransactionalDbSession(t.Context(), func(sess *db.Session) error {
 		role, created, err := store.getOrCreateManagedRole(sess, orgID, roleName, store.userAdder(sess, orgID, userID))
 		require.NoError(t, err)
 		require.True(t, created)
@@ -1235,7 +1235,7 @@ func TestIntegrationGetOrCreateManagedRoleReusesExistingRole(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	err = sql.WithTransactionalDbSession(context.Background(), func(sess *db.Session) error {
+	err = sql.WithTransactionalDbSession(t.Context(), func(sess *db.Session) error {
 		role, created, err := store.getOrCreateManagedRole(sess, orgID, roleName, store.userAdder(sess, orgID, userID))
 		require.NoError(t, err)
 		require.False(t, created)
@@ -1266,7 +1266,7 @@ func TestIntegrationSetUserResourcePermissionManagedRoleInsertRace(t *testing.T)
 	aCommit := make(chan struct{})
 	aDone := make(chan error, 1)
 	go func() {
-		aDone <- sql.WithTransactionalDbSession(context.Background(), func(sess *db.Session) error {
+		aDone <- sql.WithTransactionalDbSession(t.Context(), func(sess *db.Session) error {
 			var err error
 			if aRole, _, err = store.getOrCreateManagedRole(sess, orgID, roleName, store.userAdder(sess, orgID, userID)); err != nil {
 				return err
@@ -1282,7 +1282,7 @@ func TestIntegrationSetUserResourcePermissionManagedRoleInsertRace(t *testing.T)
 	go func() {
 		// Mirrors service account creation, which sets the permission inside an
 		// outer transaction.
-		bDone <- sql.InTransaction(context.Background(), func(ctx context.Context) error {
+		bDone <- sql.InTransaction(t.Context(), func(ctx context.Context) error {
 			_, err := store.SetUserResourcePermission(ctx, orgID, accesscontrol.User{ID: userID}, SetResourcePermissionCommand{
 				Actions:           []string{"serviceaccounts:read"},
 				Resource:          "serviceaccounts",
@@ -1302,7 +1302,7 @@ func TestIntegrationSetUserResourcePermissionManagedRoleInsertRace(t *testing.T)
 
 	var roles []accesscontrol.Role
 	var permissions, assignments int64
-	err := sql.WithDbSession(context.Background(), func(sess *db.Session) error {
+	err := sql.WithDbSession(t.Context(), func(sess *db.Session) error {
 		var err error
 		if err = sess.Where("org_id = ? AND name = ?", orgID, roleName).Find(&roles); err != nil {
 			return err
@@ -1329,7 +1329,7 @@ func lockWaiters(t *testing.T, sql db.DB, driver string) int64 {
 		query = `SELECT COUNT(*) FROM information_schema.processlist WHERE db = DATABASE() AND command IN ('Query', 'Execute') AND state = 'update'`
 	}
 	var counts []int64
-	err := sql.WithDbSession(context.Background(), func(sess *db.Session) error {
+	err := sql.WithDbSession(t.Context(), func(sess *db.Session) error {
 		return sess.SQL(query).Find(&counts)
 	})
 	require.NoError(t, err)
