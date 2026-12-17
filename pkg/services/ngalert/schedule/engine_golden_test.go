@@ -149,13 +149,13 @@ func TestGoldenRuleFingerprint(t *testing.T) {
 
 	for _, f := range fixtures {
 		t.Run(f.name, func(t *testing.T) {
-			got := ruleWithFolder{rule: f.rule(), folderTitle: folderTitle}.Fingerprint().String()
+			got := ruleWithFolder{engine: engineRule(f.rule()), folderTitle: folderTitle}.Fingerprint().String()
 			require.Equal(t, f.want, got)
 		})
 	}
 
 	t.Run("fields that do not change the fingerprint", func(t *testing.T) {
-		base := ruleWithFolder{rule: goldenAlertRule(), folderTitle: folderTitle}.Fingerprint()
+		base := ruleWithFolder{engine: engineRule(goldenAlertRule()), folderTitle: folderTitle}.Fingerprint()
 		mutations := map[string]func(r *models.AlertRule){
 			"RuleGroup":       func(r *models.AlertRule) { r.RuleGroup = "another-group" },
 			"RuleGroupIndex":  func(r *models.AlertRule) { r.RuleGroupIndex = 9 },
@@ -168,7 +168,7 @@ func TestGoldenRuleFingerprint(t *testing.T) {
 			t.Run(field, func(t *testing.T) {
 				r := goldenAlertRule()
 				mutate(r)
-				require.Equal(t, base, ruleWithFolder{rule: r, folderTitle: folderTitle}.Fingerprint())
+				require.Equal(t, base, ruleWithFolder{engine: engineRule(r), folderTitle: folderTitle}.Fingerprint())
 			})
 		}
 	})

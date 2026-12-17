@@ -375,7 +375,7 @@ func (sch *schedule) processTick(ctx context.Context, dispatcherGroup *errgroup.
 			}
 		}
 
-		rf := ruleWithFolder{rule: item, folderTitle: folderTitle}
+		rf := ruleWithFolder{engine: s.engine, folderTitle: folderTitle}
 		ruleRoutine, newRoutine := sch.registry.getOrCreate(ctx, rf, ruleFactory)
 
 		intervalSeconds := int64(s.engine.Interval().Seconds())

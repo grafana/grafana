@@ -75,10 +75,10 @@ func newRuleFactory(
 	stopAppliedHook stopAppliedFunc,
 ) ruleFactoryFunc {
 	return func(ctx context.Context, rf ruleWithFolder) Rule {
-		if rf.rule.Type() == ngmodels.RuleTypeRecording {
+		if rf.engine.Kind() == rule.KindRecording {
 			return newRecordingRule(
 				ctx,
-				rf.rule.GetRuleKey(),
+				rf.engine.RuleKey(),
 				retryConfig,
 				clock,
 				evalFactory,
@@ -161,7 +161,7 @@ func newAlertRule(
 	evalAppliedHook func(ngmodels.AlertRuleKey, time.Time),
 	stopAppliedHook func(ngmodels.AlertRuleKey),
 ) *alertRule {
-	key := rf.rule.GetRuleKey()
+	key := rf.engine.RuleKey()
 	initialFingerprint := rf.Fingerprint()
 	ctx, stop := util.WithCancelCause(ngmodels.WithRuleKey(parent, key.AlertRuleKey()))
 

@@ -63,7 +63,7 @@ func TestRuleRoutineEvaluatesEngineCondition(t *testing.T) {
 				sch.seriesBudget,
 				nil,
 				nil,
-			).new(ctx, ruleWithFolder{rule: src, folderTitle: "folder"})
+			).new(ctx, ruleWithFolder{engine: engineRule(src), folderTitle: "folder"})
 			go func() { _ = routine.Run() }()
 
 			routine.Eval(&Evaluation{scheduledAt: sch.clock.Now(), rule: src, engine: engineRule(src), folderTitle: "folder"})

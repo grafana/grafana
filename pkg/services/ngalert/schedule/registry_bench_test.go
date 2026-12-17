@@ -9,6 +9,7 @@ import (
 	"uuid"
 
 	"github.com/grafana/grafana/pkg/expr"
+	"github.com/grafana/grafana/pkg/services/ngalert/engine/rule"
 	"github.com/grafana/grafana/pkg/services/ngalert/models"
 )
 
@@ -38,13 +39,13 @@ func BenchmarkRuleWithFolderFingerprint(b *testing.B) {
 	}
 	for name, mutate := range cases {
 		b.Run(name, func(b *testing.B) {
-			rules := gen.With(mutate).GenerateManyRef(b.N)
+			rules := rule.Decode(gen.With(mutate).GenerateManyRef(b.N), nil, nil, rule.DecodeOptions{})
 			folder := uuid.NewV4().String()
 			b.ReportAllocs()
 			b.ResetTimer()
 			var f fingerprint
 			for i := 0; i < b.N; i++ {
-				f = ruleWithFolder{rule: rules[i], folderTitle: folder}.Fingerprint()
+				f = ruleWithFolder{engine: rules[i], folderTitle: folder}.Fingerprint()
 			}
 			b.StopTimer()
 			_, _ = fmt.Fprint(io.Discard, f)

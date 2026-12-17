@@ -248,7 +248,7 @@ func TestRecordingRuleAfterEval(t *testing.T) {
 		ruleStore.PutRule(t.Context(), rule)
 		ruleFactory := ruleFactoryFromScheduler(sch)
 
-		process := ruleFactory.new(t.Context(), ruleWithFolder{rule: rule, folderTitle: ""})
+		process := ruleFactory.new(t.Context(), ruleWithFolder{engine: engineRule(rule), folderTitle: ""})
 
 		evalDoneChan := make(chan time.Time, 1) // Buffer to avoid blocking
 		afterEvalCh := make(chan struct{}, 1)   // Buffer to avoid blocking
@@ -456,7 +456,7 @@ func testRecordingRule_Integration(t *testing.T, writeTarget *writer.TestRemoteW
 		folderTitle := ruleStore.getNamespaceTitle(rule.NamespaceUID)
 		ruleFactory := ruleFactoryFromScheduler(sch)
 
-		process := ruleFactory.new(t.Context(), ruleWithFolder{rule: rule, folderTitle: ""})
+		process := ruleFactory.new(t.Context(), ruleWithFolder{engine: engineRule(rule), folderTitle: ""})
 		evalDoneChan := make(chan time.Time)
 		process.(*recordingRule).evalAppliedHook = func(_ models.AlertRuleKey, t time.Time) {
 			evalDoneChan <- t
@@ -596,7 +596,7 @@ func testRecordingRule_Integration(t *testing.T, writeTarget *writer.TestRemoteW
 		folderTitle := ruleStore.getNamespaceTitle(rule.NamespaceUID)
 		ruleFactory := ruleFactoryFromScheduler(sch)
 
-		process := ruleFactory.new(t.Context(), ruleWithFolder{rule: rule, folderTitle: ""})
+		process := ruleFactory.new(t.Context(), ruleWithFolder{engine: engineRule(rule), folderTitle: ""})
 		evalDoneChan := make(chan time.Time)
 		process.(*recordingRule).evalAppliedHook = func(_ models.AlertRuleKey, t time.Time) {
 			evalDoneChan <- t
@@ -748,7 +748,7 @@ func testRecordingRule_Integration(t *testing.T, writeTarget *writer.TestRemoteW
 		folderTitle := ruleStore.getNamespaceTitle(rule.NamespaceUID)
 		ruleFactory := ruleFactoryFromScheduler(sch)
 
-		process := ruleFactory.new(t.Context(), ruleWithFolder{rule: rule, folderTitle: ""})
+		process := ruleFactory.new(t.Context(), ruleWithFolder{engine: engineRule(rule), folderTitle: ""})
 		evalDoneChan := make(chan time.Time)
 		process.(*recordingRule).evalAppliedHook = func(_ models.AlertRuleKey, t time.Time) {
 			evalDoneChan <- t
@@ -815,7 +815,7 @@ func testRecordingRule_Integration(t *testing.T, writeTarget *writer.TestRemoteW
 		folderTitle := ruleStore.getNamespaceTitle(rule.NamespaceUID)
 		ruleFactory := ruleFactoryFromScheduler(sch)
 
-		process := ruleFactory.new(t.Context(), ruleWithFolder{rule: rule, folderTitle: ""})
+		process := ruleFactory.new(t.Context(), ruleWithFolder{engine: engineRule(rule), folderTitle: ""})
 		evalDoneChan := make(chan time.Time)
 		process.(*recordingRule).evalAppliedHook = func(_ models.AlertRuleKey, t time.Time) {
 			evalDoneChan <- t
@@ -991,7 +991,7 @@ func TestRecordingRuleNoRetryOnNonRetryableWrite(t *testing.T) {
 	}
 	ruleStore.PutRule(t.Context(), rule)
 
-	process := ruleFactoryFromScheduler(sch).new(t.Context(), ruleWithFolder{rule: rule, folderTitle: ""})
+	process := ruleFactoryFromScheduler(sch).new(t.Context(), ruleWithFolder{engine: engineRule(rule), folderTitle: ""})
 	rr := process.(*recordingRule)
 	evalDoneChan := make(chan time.Time, 1)
 	rr.evalAppliedHook = func(_ models.AlertRuleKey, t time.Time) {

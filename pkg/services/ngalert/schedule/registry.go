@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"hash/fnv"
-	"math"
 	"sort"
 	"sync"
 	"time"
@@ -41,7 +40,7 @@ func (r *ruleRegistry) getOrCreate(context context.Context, rf ruleWithFolder, f
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	key := rf.rule.GetKey()
+	key := rf.engine.Key()
 	rule, ok := r.rules[key]
 	if !ok {
 		rule = factory.new(context, rf)
@@ -100,7 +99,7 @@ type Evaluation struct {
 }
 
 func (e *Evaluation) Fingerprint() fingerprint {
-	return ruleWithFolder{e.rule, e.folderTitle}.Fingerprint()
+	return ruleWithFolder{e.engine, e.folderTitle}.Fingerprint()
 }
 
 // scheduledRule is a rule as the scheduler runs it.
@@ -297,7 +296,7 @@ func (f fingerprint) String() string {
 var fingerprintSeparator = []byte{255}
 
 type ruleWithFolder struct {
-	rule        *models.AlertRule
+	engine      *rule.Rule
 	folderTitle string
 }
 
@@ -305,7 +304,9 @@ type ruleWithFolder struct {
 // Changing any other field keeps the fingerprint, so the state of the rule is not reset. Alerting and recording
 // rules hash different fields.
 func (r ruleWithFolder) Fingerprint() fingerprint {
-	rule := r.rule
+	e := r.engine
+	labels := e.Labels()
+	queries := e.Queries()
 
 	sum := fnv.New64()
 
@@ -338,8 +339,7 @@ func (r ruleWithFolder) Fingerprint() fingerprint {
 
 	// allocate a slice that will be used for sorting keys, so we allocate it only once
 	var keys []string
-	maxLen := int(math.Max(math.Max(float64(len(rule.Annotations)), float64(len(rule.Labels))), float64(len(rule.Data))))
-	if maxLen > 0 {
+	if maxLen := max(len(labels), len(queries)); maxLen > 0 {
 		keys = make([]string, maxLen)
 	}
 
@@ -368,17 +368,16 @@ func (r ruleWithFolder) Fingerprint() fingerprint {
 		// Therefore, the order of elements should not change the hash. Sort by RefID because it is the unique key.
 		var thresholdRef string
 		isThreshold := false
-		for i, q := range rule.Data {
+		for i, q := range queries {
 			keys[i] = q.RefID
 			if thresholdCondition != "" && q.RefID == thresholdCondition {
-				cq := q
-				thresholdRef, isThreshold, _ = cq.ThresholdReferenceVar()
+				thresholdRef, isThreshold, _ = q.ThresholdReferenceVar()
 			}
 		}
-		sub := keys[:len(rule.Data)]
+		sub := keys[:len(queries)]
 		sort.Strings(sub)
 		for _, id := range sub {
-			for _, q := range rule.Data {
+			for _, q := range queries {
 				if q.RefID == id {
 					writeString(q.RefID)
 					writeString(q.DatasourceUID)
@@ -400,44 +399,46 @@ func (r ruleWithFolder) Fingerprint() fingerprint {
 		}
 	}
 
-	writeString(rule.UID)
-	writeString(rule.Title)
-	writeString(rule.NamespaceUID)
+	writeString(e.UID())
+	writeString(e.Title())
+	writeString(e.FolderUID())
 	writeString(r.folderTitle)
-	writeLabels(rule.Labels)
+	writeLabels(labels)
 
-	if rule.Record != nil {
+	if rec := e.Recording(); rec != nil {
 		// A recording rule has no alert state: what it writes is decided by its output and target. It has no
 		// condition, no-data or error mapping, panel link or notification settings. Its output is the value of
 		// the From node, so every query model counts, a threshold's included.
-		writeString(rule.Record.Metric)
-		writeString(rule.Record.From)
-		writeString(rule.Record.TargetDatasourceUID)
+		writeString(rec.Metric)
+		writeString(rec.From)
+		writeString(rec.TargetDatasourceUID)
 		writeQuery("")
-		writeBool(rule.IsPaused)
+		writeBool(e.Paused())
 		return fingerprint(sum.Sum64())
 	}
 
 	// fields that determine the alert rule state
-	writeString(rule.Condition)
+	alerting := e.Alerting()
+	writeString(e.Condition())
 	// they decide which cache IDs states get: the Error result adds labels and NoData/Error mapping changes how states are created
-	writeString(string(rule.NoDataState))
-	writeString(string(rule.ExecErrState))
-	writeQuery(rule.Condition)
+	writeString(string(alerting.NoDataState))
+	writeString(string(alerting.ExecErrState))
+	writeQuery(e.Condition())
 	// They mirror the __dashboardUid__/__panelId__ rule annotations, which end up in state annotations
 	// and are reused from the cached state where rule annotations are not re-expanded (NoData/Error
 	// mapping, missing series, patch). A link change must reset the state to avoid stale links.
-	if rule.DashboardUID != nil {
-		writeString(*rule.DashboardUID)
+	display := e.Display()
+	if display.DashboardUID != nil {
+		writeString(*display.DashboardUID)
 	}
-	if rule.PanelID != nil {
-		writeInt(*rule.PanelID)
+	if display.PanelID != nil {
+		writeInt(*display.PanelID)
 	}
 
-	writeBool(rule.IsPaused)
+	writeBool(e.Paused())
 
-	if rule.NotificationSettings != nil {
-		binary.LittleEndian.PutUint64(tmp, uint64(rule.NotificationSettings.Fingerprint(nil)))
+	if fp, ok := e.NotificationSettingsFingerprint(); ok {
+		binary.LittleEndian.PutUint64(tmp, fp)
 		writeBytes(tmp)
 	}
 

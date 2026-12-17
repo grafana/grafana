@@ -338,7 +338,7 @@ func TestAlertRuleAfterEval(t *testing.T) {
 		ruleStore.PutRule(t.Context(), rule)
 		ruleFactory := ruleFactoryFromScheduler(sch)
 
-		process := ruleFactory.new(t.Context(), ruleWithFolder{rule: rule, folderTitle: ""})
+		process := ruleFactory.new(t.Context(), ruleWithFolder{engine: engineRule(rule), folderTitle: ""})
 
 		return &testContext{
 			rule:         rule,
@@ -523,7 +523,7 @@ func TestRuleRoutine_GatedUntilWarmed(t *testing.T) {
 		factory := ruleFactoryFromScheduler(sch)
 		ctx, cancel := context.WithCancel(t.Context())
 		t.Cleanup(cancel)
-		ruleInfo := factory.new(ctx, ruleWithFolder{rule: rule, folderTitle: folderTitle})
+		ruleInfo := factory.new(ctx, ruleWithFolder{engine: engineRule(rule), folderTitle: folderTitle})
 		go func() { _ = ruleInfo.Run() }()
 
 		ruleInfo.Eval(&Evaluation{scheduledAt: time.UnixMicro(rand.Int63()), rule: rule, engine: engineRule(rule), folderTitle: folderTitle})
@@ -557,7 +557,7 @@ func blankRuleForTests(ctx context.Context, key models.AlertRuleKey) *alertRule 
 		OrgID: key.OrgID,
 		UID:   key.UID,
 	}
-	rf := ruleWithFolder{rule: rule, folderTitle: ""}
+	rf := ruleWithFolder{engine: engineRule(rule), folderTitle: ""}
 	return newAlertRule(ctx, rf, nil, false, RetryConfig{}, nil, st, nil, nil, nil, log.NewNopLogger(), nil, featuremgmt.WithFeatures(), nil, nil)
 }
 
@@ -596,7 +596,7 @@ func TestRuleRoutine(t *testing.T) {
 			factory := ruleFactoryFromScheduler(sch)
 			ctx, cancel := context.WithCancel(t.Context())
 			t.Cleanup(cancel)
-			ruleInfo := factory.new(ctx, ruleWithFolder{rule: rule, folderTitle: folderTitle})
+			ruleInfo := factory.new(ctx, ruleWithFolder{engine: engineRule(rule), folderTitle: folderTitle})
 			go func() {
 				_ = ruleInfo.Run()
 			}()
@@ -786,7 +786,7 @@ func TestRuleRoutine(t *testing.T) {
 			factory := ruleFactoryFromScheduler(sch)
 			ctx, cancel := context.WithCancel(t.Context())
 			folderTitle := ""
-			ruleInfo := factory.new(ctx, ruleWithFolder{rule: rule, folderTitle: folderTitle})
+			ruleInfo := factory.new(ctx, ruleWithFolder{engine: engineRule(rule), folderTitle: folderTitle})
 			go func() {
 				err := ruleInfo.Run()
 				stoppedChan <- err
@@ -808,7 +808,7 @@ func TestRuleRoutine(t *testing.T) {
 			require.NotEmpty(t, sch.stateManager.GetStatesForRuleUID(t.Context(), rule.OrgID, rule.UID))
 
 			factory := ruleFactoryFromScheduler(sch)
-			ruleInfo := factory.new(t.Context(), ruleWithFolder{rule: rule, folderTitle: ""})
+			ruleInfo := factory.new(t.Context(), ruleWithFolder{engine: engineRule(rule), folderTitle: ""})
 			go func() {
 				err := ruleInfo.Run()
 				stoppedChan <- err
@@ -832,7 +832,7 @@ func TestRuleRoutine(t *testing.T) {
 			require.NotEmpty(t, sch.stateManager.GetStatesForRuleUID(t.Context(), rule.OrgID, rule.UID))
 
 			factory := ruleFactoryFromScheduler(sch)
-			ruleInfo := factory.new(t.Context(), ruleWithFolder{rule: rule, folderTitle: ""})
+			ruleInfo := factory.new(t.Context(), ruleWithFolder{engine: engineRule(rule), folderTitle: ""})
 			go func() {
 				err := ruleInfo.Run()
 				stoppedChan <- err
@@ -863,7 +863,7 @@ func TestRuleRoutine(t *testing.T) {
 			factory := ruleFactoryFromScheduler(sch)
 			ctx, cancel := context.WithCancel(t.Context())
 			t.Cleanup(cancel)
-			ruleInfo := factory.new(ctx, ruleWithFolder{rule: rule, folderTitle: folderTitle})
+			ruleInfo := factory.new(ctx, ruleWithFolder{engine: engineRule(rule), folderTitle: folderTitle})
 
 			go func() {
 				_ = ruleInfo.Run()
@@ -966,7 +966,7 @@ func TestRuleRoutine(t *testing.T) {
 				factory := ruleFactoryFromScheduler(sch)
 				ctx, cancel := context.WithCancel(t.Context())
 				t.Cleanup(cancel)
-				ruleInfo := factory.new(ctx, ruleWithFolder{rule: rule, folderTitle: folderTitle})
+				ruleInfo := factory.new(ctx, ruleWithFolder{engine: engineRule(rule), folderTitle: folderTitle})
 
 				go func() {
 					_ = ruleInfo.Run()
@@ -998,7 +998,7 @@ func TestRuleRoutine(t *testing.T) {
 				factory := ruleFactoryFromScheduler(sch2)
 				ctx, cancel := context.WithCancel(t.Context())
 				t.Cleanup(cancel)
-				ruleInfo := factory.new(ctx, ruleWithFolder{rule: rule, folderTitle: folderTitle})
+				ruleInfo := factory.new(ctx, ruleWithFolder{engine: engineRule(rule), folderTitle: folderTitle})
 
 				go func() {
 					_ = ruleInfo.Run()
@@ -1053,7 +1053,7 @@ func TestRuleRoutine(t *testing.T) {
 			factory := ruleFactoryFromScheduler(sch)
 			ctx, cancel := context.WithCancel(t.Context())
 			t.Cleanup(cancel)
-			ruleInfo := factory.new(ctx, ruleWithFolder{rule: rule, folderTitle: folderTitle})
+			ruleInfo := factory.new(ctx, ruleWithFolder{engine: engineRule(rule), folderTitle: folderTitle})
 
 			go func() {
 				_ = ruleInfo.Run()
@@ -1118,7 +1118,7 @@ func TestRuleRoutine(t *testing.T) {
 
 			ctx, cancel := context.WithCancel(t.Context())
 			t.Cleanup(cancel)
-			ruleInfo := factory.new(ctx, ruleWithFolder{rule: rule, folderTitle: ""})
+			ruleInfo := factory.new(ctx, ruleWithFolder{engine: engineRule(rule), folderTitle: ""})
 
 			go func() {
 				_ = ruleInfo.Run()
@@ -1254,7 +1254,7 @@ func TestRuleRoutine(t *testing.T) {
 			factory := ruleFactoryFromScheduler(sch)
 			ctx, cancel := context.WithCancel(t.Context())
 			t.Cleanup(cancel)
-			ruleInfo := factory.new(ctx, ruleWithFolder{rule: rule, folderTitle: ""})
+			ruleInfo := factory.new(ctx, ruleWithFolder{engine: engineRule(rule), folderTitle: ""})
 
 			go func() {
 				_ = ruleInfo.Run()
@@ -1289,7 +1289,7 @@ func TestRuleRoutine(t *testing.T) {
 		factory := ruleFactoryFromScheduler(sch)
 		ctx, cancel := context.WithCancel(t.Context())
 		t.Cleanup(cancel)
-		ruleInfo := factory.new(ctx, ruleWithFolder{rule: rule, folderTitle: ""})
+		ruleInfo := factory.new(ctx, ruleWithFolder{engine: engineRule(rule), folderTitle: ""})
 
 		go func() {
 			_ = ruleInfo.Run()
@@ -1331,7 +1331,7 @@ func TestRuleRoutine(t *testing.T) {
 		factory := ruleFactoryFromScheduler(sch)
 		ctx, cancel := context.WithCancel(t.Context())
 		t.Cleanup(cancel)
-		ruleInfo := factory.new(ctx, ruleWithFolder{rule: rule, folderTitle: ""})
+		ruleInfo := factory.new(ctx, ruleWithFolder{engine: engineRule(rule), folderTitle: ""})
 
 		go func() {
 			_ = ruleInfo.Run()
@@ -1402,7 +1402,7 @@ func TestAlertRuleRetry(t *testing.T) {
 			InitialRetryDelay: backoffDuration,
 			MaxRetryDelay:     backoffDuration,
 		}
-		ruleInfo := ruleFactoryFromScheduler(sch).new(t.Context(), ruleWithFolder{rule: rule})
+		ruleInfo := ruleFactoryFromScheduler(sch).new(t.Context(), ruleWithFolder{engine: engineRule(rule)})
 		t.Cleanup(func() { ruleInfo.Stop(nil) })
 		go func() {
 			assert.NoError(t, ruleInfo.Run())
@@ -1565,7 +1565,7 @@ func TestAlertRuleNoRetryOnNonRetryableError(t *testing.T) {
 
 	ctx, cancel := context.WithCancel(t.Context())
 	t.Cleanup(cancel)
-	ruleInfo := factory.new(ctx, ruleWithFolder{rule: rule, folderTitle: ""})
+	ruleInfo := factory.new(ctx, ruleWithFolder{engine: engineRule(rule), folderTitle: ""})
 
 	go func() {
 		_ = ruleInfo.Run()

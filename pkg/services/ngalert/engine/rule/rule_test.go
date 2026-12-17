@@ -159,6 +159,31 @@ func TestDecodeRoutingLabels(t *testing.T) {
 	}
 }
 
+func TestDecodeNotificationSettingsFingerprint(t *testing.T) {
+	t.Run("no settings", func(t *testing.T) {
+		_, ok := decodeSingle(t, testAlertRule()).NotificationSettingsFingerprint()
+		assert.False(t, ok)
+	})
+	mute := &models.NotificationSettings{ContactPointRouting: &models.ContactPointRouting{Receiver: "receiver", MuteTimeIntervals: []string{"t1"}}}
+	active := &models.NotificationSettings{ContactPointRouting: &models.ContactPointRouting{Receiver: "receiver", ActiveTimeIntervals: []string{"t1"}}}
+	for name, settings := range map[string]*models.NotificationSettings{
+		"mute":   mute,
+		"active": active,
+		"policy": {PolicyRouting: &models.PolicyRouting{Policy: "policy"}},
+		"empty":  {},
+	} {
+		t.Run(name, func(t *testing.T) {
+			src := testAlertRule()
+			src.NotificationSettings = settings
+			// The toggle is off, so the routing labels of mute and active are the same: the fingerprint must not follow it.
+			fp, ok := Decode([]*models.AlertRule{src}, nil, nil, DecodeOptions{Features: featuremgmt.WithFeatures()})[0].NotificationSettingsFingerprint()
+			assert.True(t, ok)
+			assert.Equal(t, uint64(settings.Fingerprint(nil)), fp)
+		})
+	}
+	assert.NotEqual(t, mute.Fingerprint(nil), active.Fingerprint(nil))
+}
+
 func TestGetEvalConditionMatchesModel(t *testing.T) {
 	withOrigin := func(labels map[string]string) *models.AlertRule {
 		r := testAlertRule()

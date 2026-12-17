@@ -174,6 +174,8 @@ type Rule struct {
 	labels        map[string]string
 	annotations   map[string]string
 	routingLabels map[string]string
+	// notificationFingerprint is nil when the rule has no notification settings.
+	notificationFingerprint *uint64
 
 	alerting  *AlertingSpec
 	recording *RecordingSpec
@@ -236,6 +238,16 @@ func (r *Rule) Annotations() map[string]string { return maps.Clone(r.annotations
 // RoutingLabels returns a copy of the labels that route the rule's alerts (from its notification settings).
 // It is nil when the rule has no notification settings.
 func (r *Rule) RoutingLabels() map[string]string { return maps.Clone(r.routingLabels) }
+
+// NotificationSettingsFingerprint returns the fingerprint of the rule's notification settings, and false when
+// the rule has none. Unlike RoutingLabels it is always computed with the new simplified routing hash, which
+// tells mute from active time intervals whatever the feature toggle says.
+func (r *Rule) NotificationSettingsFingerprint() (uint64, bool) {
+	if r.notificationFingerprint == nil {
+		return 0, false
+	}
+	return *r.notificationFingerprint, true
+}
 
 // Alerting returns the alerting fields, or nil for a recording rule.
 func (r *Rule) Alerting() *AlertingSpec {
