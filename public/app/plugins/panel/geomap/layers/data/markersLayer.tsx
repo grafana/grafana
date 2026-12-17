@@ -2,6 +2,7 @@ import { type Point } from 'ol/geom';
 import { VectorImage } from 'ol/layer';
 import LayerGroup from 'ol/layer/Group';
 import WebGLPointsLayer from 'ol/layer/WebGLPoints.js';
+import { Style } from 'ol/style';
 import { type ReactNode } from 'react';
 import { ReplaySubject } from 'rxjs';
 import tinycolor from 'tinycolor2';
@@ -36,6 +37,8 @@ const defaultOptions: MarkersConfig = {
 };
 
 export const MARKERS_LAYER_ID = 'markers';
+
+const emptyStyle = new Style();
 
 // Used by default when nothing is configured
 export const defaultMarkersConfig: MapLayerOptions<MarkersConfig> = {
@@ -158,7 +161,9 @@ export const markersLayer: MapLayerRegistryItem<MarkersConfig> = {
             }
 
             // For point geometries, check if we've already processed this marker
+            // Points share the source with the vector layer, which draws its default circle for unstyled features
             if (geometry?.getType() === 'Point') {
+              feature.setStyle(emptyStyle);
               const coordinates = geometry.getCoordinates();
 
               // Skip this feature if coordinates are invalid
