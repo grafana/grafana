@@ -10,6 +10,8 @@ import {
   type HistogramFields,
   joinHistograms,
   getHistogramFields,
+  incrRoundDn,
+  incrRoundUp,
 } from './histogram';
 
 describe('histogram frames frames', () => {
@@ -1153,5 +1155,11 @@ describe('joinHistograms', () => {
 
     expect(frame.fields[0].values).toEqual([0, 1e10]);
     expect(frame.fields[2].values).toEqual([2, 1]);
+  });
+
+  it('preserves values adjacent to a large bucket boundary', () => {
+    expect(incrRoundDn(1e16 - 2, 1e16)).toBe(0);
+    expect(incrRoundUp(1e16 + 2, 1e16)).toBe(2e16);
+    expect(incrRoundDn(0.3, 0.1)).toBeCloseTo(0.3);
   });
 });

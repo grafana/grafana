@@ -564,23 +564,40 @@ export function incrRound(num: number, incr: number) {
   return Math.round(num / incr) * incr;
 }
 
-function snapToExactMultiple(quotient: number): number {
+function decimalParts(value: number): [bigint, number] {
+  const [mantissa, exponent = '0'] = value.toString().split('e');
+  const decimalPlaces = mantissa.split('.')[1]?.length ?? 0;
+  return [BigInt(mantissa.replace('.', '')), decimalPlaces - Number(exponent)];
+}
+
+function snapToExactMultiple(num: number, incr: number): number {
+  const quotient = num / incr;
   const nearest = Math.round(quotient);
-  return Math.abs(quotient - nearest) <= 1e-12 * Math.max(1, Math.abs(nearest)) ? nearest : quotient;
+  if (!Number.isFinite(quotient) || quotient === nearest || Math.abs(quotient - nearest) > 1e-12) {
+    return quotient;
+  }
+
+  // Only correct division drift when the displayed decimal values form an exact multiple.
+  const [numDigits, numScale] = decimalParts(num);
+  const [incrDigits, incrScale] = decimalParts(incr);
+  const scale = Math.max(numScale, incrScale);
+  return numDigits * 10n ** BigInt(scale - numScale) === BigInt(nearest) * incrDigits * 10n ** BigInt(scale - incrScale)
+    ? nearest
+    : quotient;
 }
 
 /**
  * @internal
  */
 export function incrRoundUp(num: number, incr: number) {
-  return Math.ceil(snapToExactMultiple(num / incr)) * incr;
+  return Math.ceil(snapToExactMultiple(num, incr)) * incr;
 }
 
 /**
  * @internal
  */
 export function incrRoundDn(num: number, incr: number) {
-  return Math.floor(snapToExactMultiple(num / incr)) * incr;
+  return Math.floor(snapToExactMultiple(num, incr)) * incr;
 }
 
 function histogram(
