@@ -4,6 +4,7 @@ import {
   type ComposerApplyOptions,
   type ComposerExitResult,
   type ComposerTarget,
+  type ComposerTool,
   type ElementPick,
   type ElementPoint,
   type ElementRef,
@@ -31,6 +32,8 @@ export interface ComposerDocument<Spec, Session = unknown> {
   readonly elementKeyAttribute: string;
   /** Whether `exit` resolves with a save outcome. Dashboards never save, so theirs returns nothing. */
   readonly reportsSave: boolean;
+  /** The document can restrict which tools Composer offers. */
+  readonly tools?: readonly ComposerTool[];
   /**
    * The pick hint shown over a pickable element, for what a drag does: draw a region, or select the
    * elements it covers.
@@ -52,6 +55,7 @@ export interface ComposerDocument<Spec, Session = unknown> {
   /** Runs once the session has closed, whoever closed it. */
   finish(): Promise<ComposerExitResult>;
   retrySave?(): Promise<ComposerExitResult>;
+  setPointerEditing?(editing: boolean): void;
 
   readSpec(): { spec: Spec; revision: number };
   /** `isOpen` is the session's own state, checked by the write gate together with the document's. */

@@ -1,7 +1,7 @@
 import { css, cx } from '@emotion/css';
 import { DragDropContext, Droppable, type DragStart, type DragUpdate, type DropResult } from '@hello-pangea/dnd';
 import { isEqual } from 'lodash';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 
 import { AppEvents, CoreApp, type GrafanaTheme2, type PanelPluginVisualizationSuggestion } from '@grafana/data';
 import { clearCustomFieldConfig } from '@grafana/data/internal';
@@ -32,6 +32,7 @@ import { ShowConfirmModalEvent } from 'app/types/events';
 
 import { NotebookAnalytics } from '../../analytics/main';
 import { NOTEBOOK_BLOCK_INSERT_VIA, type NotebookBlockInsertVia } from '../../analytics/types';
+import { NotebookComposerSelectionContext } from '../../composer/NotebookComposerCellButton';
 import { mintElementName } from '../../elementName';
 import {
   type CellContentKind,
@@ -1266,6 +1267,8 @@ function NotebookLayoutManagerRenderer({ model }: SceneComponentProps<NotebookLa
   const styles = useStyles2(getStyles);
   const { cells, title, tags, isEditing, showTimeRange, key } = model.useState();
   const { openDrawer } = useQueryLibraryContext();
+  const composerSession = useContext(NotebookComposerSelectionContext);
+  const composerCells = composerSession ? new Set(model.contentCells()) : undefined;
 
   const sceneTimeRange = sceneGraph.getTimeRange(model);
   const { value: timeRange } = sceneTimeRange.useState();
@@ -1430,6 +1433,7 @@ function NotebookLayoutManagerRenderer({ model }: SceneComponentProps<NotebookLa
                     cell={cell}
                     index={index}
                     isEditing={isEditing}
+                    composerSelectable={composerCells?.has(cell)}
                     autoFocus={cell.state.key === focusRequest?.key}
                     focusRequestId={focusRequest && cell.state.key === focusRequest.key ? focusRequest.id : undefined}
                     caretOffset={

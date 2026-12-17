@@ -23,7 +23,8 @@ export class NotebookSceneUrlSync implements SceneObjectUrlSyncHandler {
   public getUrlState(): SceneObjectUrlValues {
     // undefined rather than 'false': locationService.partial deletes a key whose value is null or
     // undefined, so view mode leaves no param behind instead of an explicit ?edit=false.
-    return { [NOTEBOOK_EDIT_PARAM]: this._scene.state.isEditing ? NOTEBOOK_EDIT_PARAM_ON : undefined };
+    const { isEditing, isComposing } = this._scene.state;
+    return { [NOTEBOOK_EDIT_PARAM]: isEditing && !isComposing ? NOTEBOOK_EDIT_PARAM_ON : undefined };
   }
 
   public updateFromUrl(values: SceneObjectUrlValues): void {

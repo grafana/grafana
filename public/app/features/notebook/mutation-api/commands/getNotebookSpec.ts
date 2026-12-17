@@ -42,7 +42,11 @@ export const getNotebookSpecCommand: MutationCommand<GetNotebookSpecPayload, Not
       const { transformNotebookSceneToSaveModel } = await import(
         /* webpackChunkName: "notebook-serialization" */ '../../serialization/transformNotebookSceneToSaveModel'
       );
-      const notebook = transformNotebookSceneToSaveModel(scene);
+      // Assistant checks the spec returned by Composer's last write against this read. Use the
+      // same authored settings while Composer owns the notebook, even if the reader's view differs.
+      const notebook = scene.state.isComposing
+        ? scene.autosave.readSpecForComposer()
+        : transformNotebookSceneToSaveModel(scene);
 
       // Opt-in, default off so a read never fails on someone else's notebook. Worth requesting: a read
       // with dangling cell references means the scene lost elements on the way out.

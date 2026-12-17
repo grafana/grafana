@@ -11,6 +11,7 @@ import { FLOATING_DRAG_HANDLE_ATTRIBUTE } from 'app/core/components/AppChrome/Ex
 import { type ComposerSession } from './ComposerSession';
 import {
   type Box,
+  COMPOSER_SELECTION_CONTROL_ATTRIBUTE,
   CONTROLS_SELECTOR,
   DATA_LAYER_CONTROL_SELECTOR,
   overlapsDashboardActions,
@@ -344,14 +345,24 @@ export function ComposerOverlay({
     if (!picking) {
       setHovered(null);
       cancelDrag();
-      return;
     }
     // Escape cancels a drag and otherwise does nothing: a stray key press must not end the session. It is
     // still swallowed before any other Escape handler (exit edit, close view panel) sees it, except inside an
     // annotation anchor: that Escape belongs to the plugin's editor.
     const onKeyDown = (event: KeyboardEvent) => {
-      const fromAnchor = event.target instanceof Node && anchorHostRef.current?.contains(event.target);
-      if (event.key !== 'Escape' || fromAnchor) {
+      if (event.key !== 'Escape') {
+        return;
+      }
+      const target = event.target;
+      if (target instanceof Node && anchorHostRef.current?.contains(target)) {
+        requestAnimationFrame(() => {
+          if (!target.isConnected) {
+            session.restoreFocusAfterKeyboardPick();
+          }
+        });
+        return;
+      }
+      if (!picking) {
         return;
       }
       event.preventDefault();
@@ -366,7 +377,7 @@ export function ComposerOverlay({
       window.removeEventListener('blur', cancelDrag);
       window.removeEventListener('scroll', cancelDrag, { capture: true });
     };
-  }, [picking, cancelDrag]);
+  }, [picking, cancelDrag, session]);
 
   /**
    * The rectangle between the press and the pointer, in viewport coordinates, clamped to the overlay (the
@@ -688,6 +699,7 @@ export function ComposerOverlay({
     if (
       anchorHostRef.current?.contains(target) ||
       target.closest('[data-composer-annotation-pin]') ||
+      target.closest(`[${COMPOSER_SELECTION_CONTROL_ATTRIBUTE}]`) ||
       target.closest(TOOLS_HOST_SELECTOR)
     ) {
       return false;

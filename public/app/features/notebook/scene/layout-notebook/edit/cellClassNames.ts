@@ -16,3 +16,4 @@ export const NOTEBOOK_CELL_CONTROLS_PINNED_CLASS = 'notebook-cell-controls-pinne
 
 /** Carries the cell's scene key on its frame, so the outline can find the frame to scroll to. */
 export const NOTEBOOK_CELL_KEY_ATTRIBUTE = 'data-notebook-cell-key';
+export const NOTEBOOK_COMPOSER_EXCLUDED_ATTRIBUTE = 'data-notebook-composer-excluded';
