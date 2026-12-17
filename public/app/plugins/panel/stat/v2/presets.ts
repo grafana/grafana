@@ -1,3 +1,5 @@
+import { omit } from 'lodash';
+
 import {
   FieldColorModeId,
   type FieldConfigSource,
@@ -29,8 +31,10 @@ const makePreset = (preset: Omit<StatV2Preset, 'cardOptions'>): StatV2Preset => 
   cardOptions: PRESET_CARD_OPTIONS,
 });
 
+// textMode and showPercentChange are v1 options that v2 replaces with showLabel and comparison. Leaving them
+// out keeps the values saved on the panel, so turning the v2 flag off does not change how v1 renders it.
 const BASE_OPTIONS: Partial<StatV2Options> = {
-  ...defaultOptions,
+  ...omit(defaultOptions, ['textMode', 'showPercentChange']),
   graphMode: BigValueGraphMode.Area,
   percentChangeColorMode: PercentChangeColorMode.Standard,
   colorStyle: 'default',

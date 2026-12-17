@@ -50,6 +50,13 @@ describe('statV2PresetsSupplier', () => {
     }
   });
 
+  it('leaves the v1 text mode and percent change options alone, so they survive turning the v2 flag off', () => {
+    for (const preset of [...presetsFor(1), ...presetsFor(3), ...presetsFor(6)]) {
+      expect(preset.options).not.toHaveProperty('textMode');
+      expect(preset.options).not.toHaveProperty('showPercentChange');
+    }
+  });
+
   describe('color style', () => {
     const all = () => [...presetsFor(1), ...presetsFor(3), ...presetsFor(6)];
 
