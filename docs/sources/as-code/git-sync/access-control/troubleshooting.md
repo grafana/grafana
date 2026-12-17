@@ -68,6 +68,6 @@ Refer to [Protect your branch](https://grafana.com/docs/grafana/<GRAFANA_VERSION
 
 ## Repository health check can't read branch protection rules
 
-**Cause:** When **Enable push to synchronized branch** is selected on GitHub, the health check reads the branch protection rules and repository rulesets for the configured branch. If GitHub rejects either request, for example because the authentication credentials can't read them, the check fails with `failed to check branch protection for branch "<branch>"` or `failed to check repository rulesets for branch "<branch>"`, followed by the error from GitHub.
+**Cause:** When **Enable push to synchronized branch** is selected on GitHub, the health check reads the branch protection rules and repository rulesets for the configured branch. If GitHub returns an error for either request, for example because the credentials are invalid, can't see these settings, or GitHub is unavailable, the check fails with `failed to check branch protection for branch "<branch>"` or `failed to check repository rulesets for branch "<branch>"`, followed by the error from GitHub. If GitHub denies access with `403 Forbidden`, Git Sync skips the check instead, so the repository stays healthy and direct pushes fail later.
 
-**Solution:** Update the authentication credentials so that they can read branch protection rules and repository rulesets for the repository. Then run the health check again.
+**Solution:** Check that the credentials are valid and that they have **Administration: Read** on the repository, for a GitHub App or a fine-grained personal access token. If GitHub was unavailable, wait and run the health check again.
