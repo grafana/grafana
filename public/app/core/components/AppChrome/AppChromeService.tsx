@@ -6,6 +6,7 @@ import { t } from '@grafana/i18n';
 import { config, locationService, reportInteraction } from '@grafana/runtime';
 import { appEvents } from 'app/core/app_events';
 import { isShallowEqual } from 'app/core/utils/isShallowEqual';
+import { isKioskMode } from 'app/core/utils/url';
 import { KioskMode } from 'app/types/dashboard';
 
 import { RouteDescriptor } from '../../navigation/types';
@@ -178,16 +179,8 @@ export class AppChromeService {
   }
 
   public setKioskModeFromUrl(kiosk: UrlQueryValue) {
-    let newKioskMode: KioskMode | undefined;
-
-    switch (kiosk) {
-      case '1':
-      case true:
-        newKioskMode = KioskMode.Full;
-    }
-
-    if (newKioskMode && newKioskMode !== this.state.getValue().kioskMode) {
-      this.update({ kioskMode: newKioskMode });
+    if (isKioskMode(kiosk) && this.state.getValue().kioskMode !== KioskMode.Full) {
+      this.update({ kioskMode: KioskMode.Full });
     }
   }
 
