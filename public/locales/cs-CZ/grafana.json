@@ -1645,6 +1645,10 @@
         "rules-error": "Pravidla záznamu se nepodařilo načíst",
         "search-issues": "Změňte vyhledávání pro zobrazení výsledků"
       },
+      "redirect": {
+        "dropped-filters": "",
+        "loading": ""
+      },
       "routing": {
         "default-policy": "Výchozí zásada",
         "delivered-to": "Doručeno",
@@ -5284,6 +5288,24 @@
       }
     }
   },
+  "browse-resources": {
+    "feedback": {
+      "find": "",
+      "layout": "",
+      "missing": "",
+      "other": "",
+      "question": "",
+      "skip": "",
+      "slow": "",
+      "thanks": ""
+    },
+    "redirect": {
+      "dashboards": "",
+      "feedback": "",
+      "notebooks": "",
+      "switch-to-classic-view": ""
+    }
+  },
   "candlestick": {
     "additional-fields-options": {
       "label-ignore": "Ignorovat",
@@ -6468,6 +6490,8 @@
       "variable-adhoc-enable-group-by": "Změnit možnost seskupování proměnné",
       "variable-allow-custom-value": "Změnit povolení vlastních hodnot proměnné",
       "variable-constant-value": "Změnit hodnotu proměnné",
+      "variable-create-folder": "",
+      "variable-create-global": "",
       "variable-custom-all-value": "Změnit vlastní hodnotu proměnné pro všechny",
       "variable-datasource": "Změnit zdroj dat proměnné",
       "variable-datasource-name-filter": "Změnit filtr názvu proměnné",
@@ -7245,6 +7269,27 @@
         },
         "remove": "Odebrat",
         "required-by": "Závislé prvky: {{names}}",
+        "scope": {
+          "changed-while-creating": "",
+          "create-description": "",
+          "create-folder": "",
+          "create-global": "",
+          "creating": "",
+          "dashboard": "",
+          "dashboard-description": "",
+          "folder": "",
+          "folder-description": "",
+          "folder-note": "",
+          "global": "",
+          "global-description": "",
+          "global-note": "",
+          "keep-on-dashboard": "",
+          "label": "",
+          "name-taken-folder": "",
+          "name-taken-global": "",
+          "name-taken-in-dashboard-folder": "",
+          "not-added": ""
+        },
         "selection-options": {
           "allow-custom-values": "Povolit vlastní hodnoty",
           "allow-custom-values-description": "Umožňuje uživatelům zadávat hodnoty",
@@ -7873,6 +7918,7 @@
         "discard": "Zahodit",
         "keep-working": "Pokračovat v práci",
         "save": "Uložit",
+        "save-as-copy": "",
         "stop-and-leave": "Zastavit a odejít",
         "stop-and-switch": "Zastavit a přepnout",
         "text": {
@@ -15272,9 +15318,38 @@
       "text-disabled": "Zakázáno"
     },
     "plugin-docs": {
+      "breadcrumb-label": "",
+      "callout": {
+        "caution": "",
+        "important": "",
+        "note": "",
+        "tip": "",
+        "warning": ""
+      },
+      "copy-code": "",
+      "empty": {
+        "title": ""
+      },
+      "error": {
+        "title": ""
+      },
+      "grafana-com-link": "",
+      "loading": "",
+      "nav-heading": "",
+      "nav-version": "",
       "newer-only": {
         "link": "",
         "title": ""
+      },
+      "not-found": {
+        "link": "",
+        "title": ""
+      },
+      "unsupported": {
+        "title": ""
+      },
+      "video": {
+        "play": ""
       }
     },
     "plugin-enterprise-badge": {
@@ -17851,6 +17926,8 @@
       "label-percent": ""
     },
     "description-graph-mode": "Graf statistického panelu / režim minigrafu",
+    "description-label-text": "",
+    "description-show-label": "",
     "description-text-mode": "Určuje, zda se zobrazí název a hodnota, nebo pouze název",
     "graph-mode": {
       "options": {
@@ -17868,7 +17945,9 @@
     "name-comparison": "",
     "name-comparison-value": "",
     "name-graph-mode": "Režim grafu",
+    "name-label-text": "",
     "name-layout": "",
+    "name-show-label": "",
     "name-show-percent-change": "Zobrazit procentuální změnu",
     "name-size": "",
     "name-text-alignment": "Zarovnání textu",
@@ -17880,6 +17959,7 @@
       "label-same-as-value": "Stejné jako hodnota",
       "label-standard": "Standardní"
     },
+    "placeholder-label-text": "",
     "presets": {
       "horizontal-threshold-value": "Horizontální prahová hodnota",
       "horizontal-threshold-value-desc": "Horizontální, barva hodnoty podle prahových hodnot, bez minigrafu",
@@ -17901,6 +17981,10 @@
     "quick-edits": {
       "calculation": "Výpočet",
       "color": "Barva",
+      "label-from-data": "",
+      "label-hidden": "",
+      "label-text": "",
+      "show-label": "",
       "text": "Text",
       "text-title-size": "Velikost písma názvu",
       "text-value-size": "Velikost písma hodnoty"
@@ -18348,11 +18432,15 @@
     "editor": {
       "aria-label-content": "Obsah textu",
       "aria-label-mode": "Textový režim: {{mode}}",
+      "css-file": "",
+      "css-size-warning": "",
+      "edit-file": "",
       "feedback": "Poskytnout zpětnou vazbu",
       "footer-line-numbers": "Čísla řádků",
       "format-bold": "B",
       "format-heading": "H",
       "format-italic": "I",
+      "formatting-actions": "",
       "language-plaintext": "Prostý text",
       "mode-code": "Kód",
       "mode-html": "HTML",

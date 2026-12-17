@@ -169,7 +169,8 @@ describe('toInstanceSettings', () => {
         { 'grafana.app/deprecatedInternalID': '12' }
       ),
       item,
-      connection({ labels: { default: 'true' } })
+      connection({ labels: { default: 'true' } }),
+      'v0alpha1'
     );
 
     expect(isDirectAccess).toBe(false);
@@ -192,7 +193,8 @@ describe('toInstanceSettings', () => {
     const { settings } = toInstanceSettings(
       resource({ access: 'proxy', basicAuth: true, basicAuthUser: 'admin', user: 'u', withCredentials: true }),
       item,
-      connection({})
+      connection({}),
+      'v0alpha1'
     );
 
     expect(settings).not.toHaveProperty('basicAuth');
@@ -211,7 +213,8 @@ describe('toInstanceSettings', () => {
         withCredentials: true,
       }),
       item,
-      connection({})
+      connection({}),
+      'v0alpha1'
     );
 
     expect(isDirectAccess).toBe(true);
@@ -222,16 +225,22 @@ describe('toInstanceSettings', () => {
   });
 
   it('defaults access to proxy and readOnly to false when the spec omits them', () => {
-    const { settings } = toInstanceSettings(resource({}), item, connection({}));
+    const { settings } = toInstanceSettings(resource({}), item, connection({}), 'v0alpha1');
 
     expect(settings.access).toBe('proxy');
     expect(settings.readOnly).toBe(false);
   });
 
+  it('reports the API version the settings were loaded from', () => {
+    const { settings } = toInstanceSettings(resource({}), item, connection({}), 'v1beta1');
+
+    expect(settings.apiVersion).toBe('v1beta1');
+  });
+
   it('does not mutate the resource jsonData', () => {
     const jsonData = { httpMethod: 'POST' };
 
-    toInstanceSettings(resource({ url: 'http://prom:9090', jsonData }), item, connection({}));
+    toInstanceSettings(resource({ url: 'http://prom:9090', jsonData }), item, connection({}), 'v0alpha1');
 
     expect(jsonData).toEqual({ httpMethod: 'POST' });
   });
@@ -244,7 +253,8 @@ describe('toInstanceSettings', () => {
     const { settings } = toInstanceSettings(
       resource({ database: 'db', jsonData }),
       { ...item, type: plugin },
-      connection({ plugin })
+      connection({ plugin }),
+      'v0alpha1'
     );
 
     expect(settings.jsonData).toEqual(expected);
@@ -254,7 +264,8 @@ describe('toInstanceSettings', () => {
     const { settings } = toInstanceSettings(
       resource({ database: 'logs' }),
       { ...item, type: plugin },
-      connection({ plugin })
+      connection({ plugin }),
+      'v0alpha1'
     );
 
     expect(settings.database).toBe('logs');
@@ -266,7 +277,8 @@ describe('toInstanceSettings', () => {
       const { settings } = toInstanceSettings(
         resource({ url: 'http://prom:9090' }),
         { ...item, type: plugin },
-        connection({ plugin })
+        connection({ plugin }),
+        'v0alpha1'
       );
 
       expect(settings.jsonData).toEqual({ directUrl: 'http://prom:9090' });
@@ -278,7 +290,8 @@ describe('toInstanceSettings', () => {
     const { settings } = toInstanceSettings(
       resource({ database: 'db' }),
       { ...item, type: 'grafana-postgresql-datasource' },
-      connection({ plugin: 'postgres' })
+      connection({ plugin: 'postgres' }),
+      'v0alpha1'
     );
 
     expect(settings.jsonData).toEqual({});

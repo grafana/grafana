@@ -1619,6 +1619,10 @@
         "rules-error": "A rögzítési szabályok betöltése nem sikerült",
         "search-issues": "Módosítsa a keresést az eredmények megtekintéséhez"
       },
+      "redirect": {
+        "dropped-filters": "",
+        "loading": ""
+      },
       "routing": {
         "default-policy": "Alapértelmezett házirend",
         "delivered-to": "Kézbesítve ide:",
@@ -5170,6 +5174,24 @@
       }
     }
   },
+  "browse-resources": {
+    "feedback": {
+      "find": "",
+      "layout": "",
+      "missing": "",
+      "other": "",
+      "question": "",
+      "skip": "",
+      "slow": "",
+      "thanks": ""
+    },
+    "redirect": {
+      "dashboards": "",
+      "feedback": "",
+      "notebooks": "",
+      "switch-to-classic-view": ""
+    }
+  },
   "candlestick": {
     "additional-fields-options": {
       "label-ignore": "Mellőzés",
@@ -6354,6 +6376,8 @@
       "variable-adhoc-enable-group-by": "Változó csoportosítási szempontjának módosítása",
       "variable-allow-custom-value": "Változó „Egyéni értékek engedélyezése” beállításának módosítása",
       "variable-constant-value": "Változóérték módosítása",
+      "variable-create-folder": "",
+      "variable-create-global": "",
       "variable-custom-all-value": "Változó „Összes egyedi érték” beállításának módosítása",
       "variable-datasource": "Változó-adatforrás módosítása",
       "variable-datasource-name-filter": "Változónévszűrő módosítása",
@@ -7123,6 +7147,27 @@
         },
         "remove": "Eltávolítás",
         "required-by": "A következőkhöz szükséges: {{names}}",
+        "scope": {
+          "changed-while-creating": "",
+          "create-description": "",
+          "create-folder": "",
+          "create-global": "",
+          "creating": "",
+          "dashboard": "",
+          "dashboard-description": "",
+          "folder": "",
+          "folder-description": "",
+          "folder-note": "",
+          "global": "",
+          "global-description": "",
+          "global-note": "",
+          "keep-on-dashboard": "",
+          "label": "",
+          "name-taken-folder": "",
+          "name-taken-global": "",
+          "name-taken-in-dashboard-folder": "",
+          "not-added": ""
+        },
         "selection-options": {
           "allow-custom-values": "Egyéni értékek engedélyezése",
           "allow-custom-values-description": "Lehetővé teszi a felhasználók számára, hogy értékeket adjanak meg",
@@ -7747,6 +7792,7 @@
         "discard": "Elvetés",
         "keep-working": "Munkavégzés folytatása",
         "save": "Mentés",
+        "save-as-copy": "",
         "stop-and-leave": "Leállítás és kilépés",
         "stop-and-switch": "Leállítás és átváltás",
         "text": {
@@ -15026,9 +15072,38 @@
       "text-disabled": "Letiltva"
     },
     "plugin-docs": {
+      "breadcrumb-label": "",
+      "callout": {
+        "caution": "",
+        "important": "",
+        "note": "",
+        "tip": "",
+        "warning": ""
+      },
+      "copy-code": "",
+      "empty": {
+        "title": ""
+      },
+      "error": {
+        "title": ""
+      },
+      "grafana-com-link": "",
+      "loading": "",
+      "nav-heading": "",
+      "nav-version": "",
       "newer-only": {
         "link": "",
         "title": ""
+      },
+      "not-found": {
+        "link": "",
+        "title": ""
+      },
+      "unsupported": {
+        "title": ""
+      },
+      "video": {
+        "play": ""
       }
     },
     "plugin-enterprise-badge": {
@@ -17537,6 +17612,8 @@
       "label-percent": ""
     },
     "description-graph-mode": "Statisztikai panel grafikonos/értékgörbés üzemmódja",
+    "description-label-text": "",
+    "description-show-label": "",
     "description-text-mode": "Szabályozza, hogy a név és az érték is megjelenjen, vagy csak a név",
     "graph-mode": {
       "options": {
@@ -17554,7 +17631,9 @@
     "name-comparison": "",
     "name-comparison-value": "",
     "name-graph-mode": "Grafikonos mód",
+    "name-label-text": "",
     "name-layout": "",
+    "name-show-label": "",
     "name-show-percent-change": "Változások százalékos arányának megjelenítése",
     "name-size": "",
     "name-text-alignment": "Szöveg igazítása",
@@ -17566,6 +17645,7 @@
       "label-same-as-value": "Értékkel megegyező",
       "label-standard": "Standard"
     },
+    "placeholder-label-text": "",
     "presets": {
       "horizontal-threshold-value": "Vízszintes küszöbérték",
       "horizontal-threshold-value-desc": "Vízszintes, értékszín a küszöbértékektől függően, nincs értékgörbe",
@@ -17587,6 +17667,10 @@
     "quick-edits": {
       "calculation": "Számítás",
       "color": "Szín",
+      "label-from-data": "",
+      "label-hidden": "",
+      "label-text": "",
+      "show-label": "",
       "text": "Szöveg",
       "text-title-size": "Cím mérete",
       "text-value-size": "Érték mérete"
@@ -18030,11 +18114,15 @@
     "editor": {
       "aria-label-content": "Szövegtartalom",
       "aria-label-mode": "Szöveges mód: {{mode}}",
+      "css-file": "",
+      "css-size-warning": "",
+      "edit-file": "",
       "feedback": "Visszajelzés küldése",
       "footer-line-numbers": "Sorok számozása",
       "format-bold": "B",
       "format-heading": "H",
       "format-italic": "I",
+      "formatting-actions": "",
       "language-plaintext": "Egyszerű szöveg",
       "mode-code": "Kód",
       "mode-html": "HTML",

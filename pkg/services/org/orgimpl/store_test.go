@@ -1256,6 +1256,42 @@ func TestIntegration_SQLStore_SearchOrgUsers(t *testing.T) {
 		assert.Len(t, result.OrgUsers, 10)
 		assert.Equal(t, int64(10), result.TotalCount)
 	})
+
+	t.Run("should break display name ties by UID across pages", func(t *testing.T) {
+		for i, fixture := range []struct{ uid, name string }{
+			{"tie-z", "Name sorting A"},
+			{"tie-a", "Name sorting A"},
+			{"tie-m", "Name sorting A"},
+			{"tie-b", "Name sorting B"},
+		} {
+			u, err := userSvc.Create(t.Context(), &user.CreateUserCommand{UID: fixture.uid, Login: fmt.Sprintf("name-sort-login-%d", i), Name: fixture.name})
+			require.NoError(t, err)
+			require.NoError(t, orgUserStore.AddOrgUser(t.Context(), &org.AddOrgUserCommand{OrgID: o.ID, UserID: u.ID, Role: org.RoleViewer}))
+		}
+
+		for _, tc := range []struct {
+			sort string
+			want [2][]string
+		}{
+			{"name-asc", [2][]string{{"tie-a", "tie-m"}, {"tie-z", "tie-b"}}},
+			{"name-desc", [2][]string{{"tie-b", "tie-a"}, {"tie-m", "tie-z"}}},
+		} {
+			t.Run(tc.sort, func(t *testing.T) {
+				sortOpts, err := sortopts.ParseSortQueryParam(tc.sort)
+				require.NoError(t, err)
+				for i, want := range tc.want {
+					result, err := orgUserStore.SearchOrgUsers(t.Context(), &org.SearchOrgUsersQuery{
+						OrgID: o.ID, DontEnforceAccessControl: true,
+						Query: "Name sorting", SortOpts: sortOpts, Limit: 2, Page: i + 1,
+					})
+					require.NoError(t, err)
+					require.Equal(t, int64(4), result.TotalCount)
+					require.Len(t, result.OrgUsers, 2)
+					assert.Equal(t, want, []string{result.OrgUsers[0].UID, result.OrgUsers[1].UID}, "page %d", i+1)
+				}
+			})
+		}
+	})
 }
 
 func TestIntegration_SQLStore_RemoveOrgUser(t *testing.T) {

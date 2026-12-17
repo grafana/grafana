@@ -1606,6 +1606,10 @@
         "rules-error": "Gagal memuat aturan perekaman",
         "search-issues": "Ubah pencarian untuk melihat hasil"
       },
+      "redirect": {
+        "dropped-filters": "",
+        "loading": ""
+      },
       "routing": {
         "default-policy": "Kebijakan default",
         "delivered-to": "Dikirimkan ke",
@@ -5113,6 +5117,24 @@
       }
     }
   },
+  "browse-resources": {
+    "feedback": {
+      "find": "",
+      "layout": "",
+      "missing": "",
+      "other": "",
+      "question": "",
+      "skip": "",
+      "slow": "",
+      "thanks": ""
+    },
+    "redirect": {
+      "dashboards": "",
+      "feedback": "",
+      "notebooks": "",
+      "switch-to-classic-view": ""
+    }
+  },
   "candlestick": {
     "additional-fields-options": {
       "label-ignore": "Abaikan",
@@ -6297,6 +6319,8 @@
       "variable-adhoc-enable-group-by": "Ubah opsi 'kelompokkan variabel berdasarkan'",
       "variable-allow-custom-value": "Ubah 'izinkan nilai kustom' variabel",
       "variable-constant-value": "Ubah nilai variabel",
+      "variable-create-folder": "",
+      "variable-create-global": "",
       "variable-custom-all-value": "Ubah nilai kustom variabel menjadi 'semua'",
       "variable-datasource": "Ubah sumber data variabel",
       "variable-datasource-name-filter": "Ubah filter nama variabel",
@@ -7062,6 +7086,27 @@
         },
         "remove": "Hapus",
         "required-by": "Diperlukan oleh {{names}}",
+        "scope": {
+          "changed-while-creating": "",
+          "create-description": "",
+          "create-folder": "",
+          "create-global": "",
+          "creating": "",
+          "dashboard": "",
+          "dashboard-description": "",
+          "folder": "",
+          "folder-description": "",
+          "folder-note": "",
+          "global": "",
+          "global-description": "",
+          "global-note": "",
+          "keep-on-dashboard": "",
+          "label": "",
+          "name-taken-folder": "",
+          "name-taken-global": "",
+          "name-taken-in-dashboard-folder": "",
+          "not-added": ""
+        },
         "selection-options": {
           "allow-custom-values": "Izinkan nilai kustom",
           "allow-custom-values-description": "Memungkinkan pengguna untuk memasukkan nilai",
@@ -7684,6 +7729,7 @@
         "discard": "Buang",
         "keep-working": "Terus bekerja",
         "save": "Simpan",
+        "save-as-copy": "",
         "stop-and-leave": "Hentikan dan keluar",
         "stop-and-switch": "Berhenti dan alihkan",
         "text": {
@@ -14903,9 +14949,38 @@
       "text-disabled": "Dinonaktifkan"
     },
     "plugin-docs": {
+      "breadcrumb-label": "",
+      "callout": {
+        "caution": "",
+        "important": "",
+        "note": "",
+        "tip": "",
+        "warning": ""
+      },
+      "copy-code": "",
+      "empty": {
+        "title": ""
+      },
+      "error": {
+        "title": ""
+      },
+      "grafana-com-link": "",
+      "loading": "",
+      "nav-heading": "",
+      "nav-version": "",
       "newer-only": {
         "link": "",
         "title": ""
+      },
+      "not-found": {
+        "link": "",
+        "title": ""
+      },
+      "unsupported": {
+        "title": ""
+      },
+      "video": {
+        "play": ""
       }
     },
     "plugin-enterprise-badge": {
@@ -17380,6 +17455,8 @@
       "label-percent": ""
     },
     "description-graph-mode": "Grafik panel statistik/mode sparkline",
+    "description-label-text": "",
+    "description-show-label": "",
     "description-text-mode": "Kontrol jika nama dan nilai ditampilkan atau hanya nama",
     "graph-mode": {
       "options": {
@@ -17397,7 +17474,9 @@
     "name-comparison": "",
     "name-comparison-value": "",
     "name-graph-mode": "Mode diagram",
+    "name-label-text": "",
     "name-layout": "",
+    "name-show-label": "",
     "name-show-percent-change": "Tampilkan perubahan persen",
     "name-size": "",
     "name-text-alignment": "Perataan teks",
@@ -17409,6 +17488,7 @@
       "label-same-as-value": "Sama dengan Nilai",
       "label-standard": "Standar"
     },
+    "placeholder-label-text": "",
     "presets": {
       "horizontal-threshold-value": "Nilai ambang batas horizontal",
       "horizontal-threshold-value-desc": "Horizontal, warna nilai dari ambang batas, tanpa sparkline",
@@ -17430,6 +17510,10 @@
     "quick-edits": {
       "calculation": "Perhitungan",
       "color": "Warna",
+      "label-from-data": "",
+      "label-hidden": "",
+      "label-text": "",
+      "show-label": "",
       "text": "Teks",
       "text-title-size": "Ukuran judul",
       "text-value-size": "Ukuran nilai"
@@ -17871,11 +17955,15 @@
     "editor": {
       "aria-label-content": "Isi teks",
       "aria-label-mode": "Mode teks: {{mode}}",
+      "css-file": "",
+      "css-size-warning": "",
+      "edit-file": "",
       "feedback": "Berikan umpan balik",
       "footer-line-numbers": "Nomor baris",
       "format-bold": "B",
       "format-heading": "H",
       "format-italic": "I",
+      "formatting-actions": "",
       "language-plaintext": "Teks biasa",
       "mode-code": "Kode",
       "mode-html": "HTML",

@@ -1621,6 +1621,10 @@
         "rules-error": "Failed to load recording rules",
         "search-issues": "Change the search to see results"
       },
+      "redirect": {
+        "dropped-filters": "The following filters are no longer supported and were removed: {{keys}}",
+        "loading": "Redirecting…"
+      },
       "routing": {
         "default-policy": "Default policy",
         "delivered-to": "Delivered to",
@@ -5170,6 +5174,24 @@
       }
     }
   },
+  "browse-resources": {
+    "feedback": {
+      "find": "Couldn’t find something",
+      "layout": "Prefer classic",
+      "missing": "Missing feature",
+      "other": "Other",
+      "question": "Why did you switch back?",
+      "skip": "Skip",
+      "slow": "Too slow",
+      "thanks": "Thanks for helping improve Resources!"
+    },
+    "redirect": {
+      "dashboards": "Dashboards now open in Resources.",
+      "feedback": "Give feedback",
+      "notebooks": "Notebooks now open in Resources.",
+      "switch-to-classic-view": "Switch to classic view"
+    }
+  },
   "candlestick": {
     "additional-fields-options": {
       "label-ignore": "Ignore",
@@ -6354,6 +6376,8 @@
       "variable-adhoc-enable-group-by": "Change variable group by option",
       "variable-allow-custom-value": "Change variable allow custom values",
       "variable-constant-value": "Change variable value",
+      "variable-create-folder": "Create folder variable",
+      "variable-create-global": "Create global variable",
       "variable-custom-all-value": "Change variable custom all value",
       "variable-datasource": "Change variable data source",
       "variable-datasource-name-filter": "Change variable name filter",
@@ -7123,6 +7147,27 @@
         },
         "remove": "Remove",
         "required-by": "Required by {{names}}",
+        "scope": {
+          "changed-while-creating": "Created {{name}}, but the variable changed while it was being created, so this dashboard was not opted in to it.",
+          "create-description": "Creates the variable now. Save the dashboard to keep it opted in here.",
+          "create-folder": "Create folder variable",
+          "create-global": "Create global variable",
+          "creating": "Creating...",
+          "dashboard": "Dashboard",
+          "dashboard-description": "Only this dashboard uses it",
+          "folder": "Folder",
+          "folder-description": "Dashboards in {{folder}} can use it",
+          "folder-note": "Saved to {{folder}}.",
+          "global": "Global",
+          "global-description": "Any dashboard can use it",
+          "global-note": "Saved for the whole organization.",
+          "keep-on-dashboard": "Keep on this dashboard",
+          "label": "Scope",
+          "name-taken-folder": "{{folder}} already has a variable named {{name}}",
+          "name-taken-global": "A global variable named {{name}} already exists",
+          "name-taken-in-dashboard-folder": "This folder already has a variable named {{name}}, which this dashboard would use instead of a global one",
+          "not-added": "Created {{name}}, but it could not be added to this dashboard. The dashboard keeps its own copy."
+        },
         "selection-options": {
           "allow-custom-values": "Allow custom values",
           "allow-custom-values-description": "Enables users to enter values",
@@ -7747,6 +7792,7 @@
         "discard": "Discard",
         "keep-working": "Keep working",
         "save": "Save",
+        "save-as-copy": "Save as copy",
         "stop-and-leave": "Stop and leave",
         "stop-and-switch": "Stop and switch",
         "text": {
@@ -17575,6 +17621,8 @@
       "label-percent": "Percent"
     },
     "description-graph-mode": "Stat panel graph / sparkline mode",
+    "description-label-text": "Replaces the name from the data. Leave empty to use the name.",
+    "description-show-label": "Show the name above the value",
     "description-text-mode": "Control if name and value is displayed or just name",
     "graph-mode": {
       "options": {
@@ -17592,7 +17640,9 @@
     "name-comparison": "Comparison",
     "name-comparison-value": "Comparison value",
     "name-graph-mode": "Graph mode",
+    "name-label-text": "Label text",
     "name-layout": "Layout",
+    "name-show-label": "Show label",
     "name-show-percent-change": "Show percent change",
     "name-size": "Size",
     "name-text-alignment": "Text alignment",
@@ -17604,6 +17654,7 @@
       "label-same-as-value": "Same as Value",
       "label-standard": "Standard"
     },
+    "placeholder-label-text": "From data",
     "presets": {
       "horizontal-threshold-value": "Horizontal threshold value",
       "horizontal-threshold-value-desc": "Horizontal, value color from thresholds, no sparkline",
@@ -17625,6 +17676,10 @@
     "quick-edits": {
       "calculation": "Calculation",
       "color": "Color",
+      "label-from-data": "Label from data",
+      "label-hidden": "No label",
+      "label-text": "Label text",
+      "show-label": "Show label",
       "text": "Text",
       "text-title-size": "Title size",
       "text-value-size": "Value size"
@@ -18068,11 +18123,15 @@
     "editor": {
       "aria-label-content": "Text content",
       "aria-label-mode": "Text mode: {{mode}}",
+      "css-file": "CSS",
+      "css-size-warning": "Only the first 100,000 characters of CSS are applied. This limit also applies after variable expansion.",
+      "edit-file": "Edit file",
       "feedback": "Give feedback",
       "footer-line-numbers": "Line numbers",
       "format-bold": "B",
       "format-heading": "H",
       "format-italic": "I",
+      "formatting-actions": "Formatting actions",
       "language-plaintext": "Plain text",
       "mode-code": "Code",
       "mode-html": "HTML",

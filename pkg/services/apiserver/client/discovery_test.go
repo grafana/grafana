@@ -11,6 +11,7 @@ import (
 	"github.com/grafana/grafana-plugin-sdk-go/backend/httpclient"
 	"github.com/stretchr/testify/require"
 	apidiscoveryv2 "k8s.io/api/apidiscovery/v2"
+	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/discovery"
@@ -76,6 +77,14 @@ func TestDiscoveryClient_GetPreferredVersion(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestDiscoveryClient_GetResourceForKindDistinguishesMissingKind(t *testing.T) {
+	gvk := schema.GroupVersionKind{Group: "dashboard.grafana.app", Version: "v1beta1", Kind: "LibraryPanel"}
+	client, _ := newTestDiscoveryClient(t,
+		discoveryGroup(gvk.Group, gvk.Version, apidiscoveryv2.DiscoveryFreshnessCurrent, discoveryResource("dashboards", "Dashboard")))
+	_, err := client.GetResourceForKind(t.Context(), gvk)
+	require.True(t, meta.IsNoMatchError(err), "expected the server to distinguish a missing resource: %v", err)
 }
 
 func TestDiscoveryClient_LookupsKeepRequester(t *testing.T) {

@@ -1645,6 +1645,10 @@
         "rules-error": "Не удалось загрузить правила записи",
         "search-issues": "Чтобы увидеть результаты, измените поисковый запрос"
       },
+      "redirect": {
+        "dropped-filters": "",
+        "loading": ""
+      },
       "routing": {
         "default-policy": "Политика по умолчанию",
         "delivered-to": "Место доставки:",
@@ -5284,6 +5288,24 @@
       }
     }
   },
+  "browse-resources": {
+    "feedback": {
+      "find": "",
+      "layout": "",
+      "missing": "",
+      "other": "",
+      "question": "",
+      "skip": "",
+      "slow": "",
+      "thanks": ""
+    },
+    "redirect": {
+      "dashboards": "",
+      "feedback": "",
+      "notebooks": "",
+      "switch-to-classic-view": ""
+    }
+  },
   "candlestick": {
     "additional-fields-options": {
       "label-ignore": "Игнорировать",
@@ -6468,6 +6490,8 @@
       "variable-adhoc-enable-group-by": "Изменить параметр группировки переменной",
       "variable-allow-custom-value": "Изменить параметр переменной «Разрешить пользовательские значения»",
       "variable-constant-value": "Изменить значение переменной",
+      "variable-create-folder": "",
+      "variable-create-global": "",
       "variable-custom-all-value": "Изменить пользовательское значение «Все» переменной",
       "variable-datasource": "Изменить источник данных переменной",
       "variable-datasource-name-filter": "Изменить фильтр по имени переменной",
@@ -7245,6 +7269,27 @@
         },
         "remove": "Удалить",
         "required-by": "Обязательно для {{names}}",
+        "scope": {
+          "changed-while-creating": "",
+          "create-description": "",
+          "create-folder": "",
+          "create-global": "",
+          "creating": "",
+          "dashboard": "",
+          "dashboard-description": "",
+          "folder": "",
+          "folder-description": "",
+          "folder-note": "",
+          "global": "",
+          "global-description": "",
+          "global-note": "",
+          "keep-on-dashboard": "",
+          "label": "",
+          "name-taken-folder": "",
+          "name-taken-global": "",
+          "name-taken-in-dashboard-folder": "",
+          "not-added": ""
+        },
         "selection-options": {
           "allow-custom-values": "Разрешить пользовательские значения",
           "allow-custom-values-description": "Позволяет пользователям вводить значения.",
@@ -7873,6 +7918,7 @@
         "discard": "Отменить",
         "keep-working": "Продолжить работу",
         "save": "Сохранить",
+        "save-as-copy": "",
         "stop-and-leave": "Остановить и выйти",
         "stop-and-switch": "Остановить и переключиться",
         "text": {
@@ -15272,9 +15318,38 @@
       "text-disabled": "Отключено"
     },
     "plugin-docs": {
+      "breadcrumb-label": "",
+      "callout": {
+        "caution": "",
+        "important": "",
+        "note": "",
+        "tip": "",
+        "warning": ""
+      },
+      "copy-code": "",
+      "empty": {
+        "title": ""
+      },
+      "error": {
+        "title": ""
+      },
+      "grafana-com-link": "",
+      "loading": "",
+      "nav-heading": "",
+      "nav-version": "",
       "newer-only": {
         "link": "",
         "title": ""
+      },
+      "not-found": {
+        "link": "",
+        "title": ""
+      },
+      "unsupported": {
+        "title": ""
+      },
+      "video": {
+        "play": ""
       }
     },
     "plugin-enterprise-badge": {
@@ -17851,6 +17926,8 @@
       "label-percent": ""
     },
     "description-graph-mode": "Граф панели статистики / режим спарклайна",
+    "description-label-text": "",
+    "description-show-label": "",
     "description-text-mode": "Управление отображением имени и значения или только имени",
     "graph-mode": {
       "options": {
@@ -17868,7 +17945,9 @@
     "name-comparison": "",
     "name-comparison-value": "",
     "name-graph-mode": "Режим графа",
+    "name-label-text": "",
     "name-layout": "",
+    "name-show-label": "",
     "name-show-percent-change": "Показать процентное изменение",
     "name-size": "",
     "name-text-alignment": "Выравнивание текста",
@@ -17880,6 +17959,7 @@
       "label-same-as-value": "Аналогичный значению",
       "label-standard": "Стандартный"
     },
+    "placeholder-label-text": "",
     "presets": {
       "horizontal-threshold-value": "Горизонтальная ориентация, пороговое значение",
       "horizontal-threshold-value-desc": "Горизонтальная ориентация, цвет значений в зависимости от пороговых значений, без спарклайна",
@@ -17901,6 +17981,10 @@
     "quick-edits": {
       "calculation": "Расчет",
       "color": "Цвет",
+      "label-from-data": "",
+      "label-hidden": "",
+      "label-text": "",
+      "show-label": "",
       "text": "Текст",
       "text-title-size": "Размер заголовка",
       "text-value-size": "Размер значения"
@@ -18348,11 +18432,15 @@
     "editor": {
       "aria-label-content": "Содержимое текста",
       "aria-label-mode": "Текстовый режим: {{mode}}",
+      "css-file": "",
+      "css-size-warning": "",
+      "edit-file": "",
       "feedback": "Оставить отзыв",
       "footer-line-numbers": "Номера строк",
       "format-bold": "B",
       "format-heading": "H",
       "format-italic": "I",
+      "formatting-actions": "",
       "language-plaintext": "Простой текст",
       "mode-code": "Код",
       "mode-html": "HTML",

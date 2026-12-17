@@ -46,6 +46,26 @@ function indexMetasByType(metas: DataSourcePluginMeta[]): Map<string, DataSource
   return metaByType;
 }
 
+/**
+ * The API group of each connection, by uid, from the canonical plugin id: `connection.group` is built
+ * from the stored type, so an alias points at a group nobody serves. Orphans are left out.
+ */
+export function getDataSourceGroupsByUid(
+  connections: DataSourceConnection[],
+  metas: DataSourcePluginMeta[]
+): Map<string, string> {
+  const metaByType = indexMetasByType(metas);
+  const groups = new Map<string, string>();
+  for (const connection of connections) {
+    const meta = metaByType.get(getConnectionPluginType(connection));
+    if (meta) {
+      // The server registers one group per plugin, under its canonical id.
+      groups.set(connection.name, `${meta.id}.datasource.grafana.app`);
+    }
+  }
+  return groups;
+}
+
 export interface DataSourceConnectionWithMeta {
   uid: string;
   name: string;
@@ -155,20 +175,21 @@ export interface MappedSettings {
 export function toInstanceSettings(
   resource: DataSourceResource,
   item: DataSourceInstanceListItem,
-  connection: DataSourceConnection
+  connection: DataSourceConnection,
+  apiVersion: string
 ): MappedSettings {
+  // The settings load from whichever version the plugin's group prefers. These reads and the per-type
+  // tweaks rely on every version keeping the core envelope; only jsonData is versioned by the plugin.
   const { spec, metadata } = resource;
   const uid = metadata.name;
   const access = spec.access === 'direct' ? 'direct' : 'proxy';
   const jsonData: DataSourceJsonData & Record<string, unknown> = structuredClone(spec.jsonData ?? {});
 
-  const API_VERSION = 'v0alpha1';
-
   const settings: DataSourceInstanceSettings = {
     uid,
     name: spec.title,
     type: item.type,
-    apiVersion: API_VERSION,
+    apiVersion,
     meta: item.meta,
     isDefault: isDefaultConnection(connection),
     access,

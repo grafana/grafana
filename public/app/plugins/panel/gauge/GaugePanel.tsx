@@ -19,8 +19,9 @@ import {
   VizRepeater,
   type VizRepeaterRenderValueProps,
 } from '@grafana/ui';
-import { type DataLinksContextMenuApi, RadialGauge } from '@grafana/ui/internal';
+import { type DataLinksContextMenuApi } from '@grafana/ui/internal';
 
+import { RadialGauge } from './RadialGauge/RadialGauge';
 import { type Options } from './panelcfg.gen';
 
 export function GaugePanel({

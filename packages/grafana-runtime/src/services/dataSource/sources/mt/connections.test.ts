@@ -1,13 +1,14 @@
 import { type DataSourcePluginMeta } from '@grafana/data';
 
 import { invalidateCachedPromisesCache } from '../../../../utils/getCachedPromise';
+import { invalidateAPIDiscovery, setAPIDiscoveryForTesting } from '../../../apiDiscovery/discovery';
 import { type BackendSrv, setBackendSrv } from '../../../backendSrv';
 import { setDatasourcePluginMetas } from '../../../pluginMeta/datasources';
 
 import { getDataSourceConnections } from './connections';
 import { type DataSourceConnection } from './types';
 
-const CONNECTIONS_URL = 'apis/query.grafana.app/v0alpha1/namespaces/default/connections';
+const CONNECTIONS_URL = '/apis/datasource.grafana.app/v0alpha1/namespaces/default/connections';
 
 const prometheus = { id: 'prometheus', name: 'Prometheus', type: 'datasource' } as DataSourcePluginMeta;
 
@@ -22,6 +23,13 @@ beforeEach(() => {
   backendGet.mockReset();
   setBackendSrv({ get: backendGet } as unknown as BackendSrv);
   setDatasourcePluginMetas({ prometheus });
+  setAPIDiscoveryForTesting([
+    { group: 'datasource.grafana.app', versions: ['v0alpha1'], preferredVersion: 'v0alpha1' },
+  ]);
+});
+
+afterAll(() => {
+  invalidateAPIDiscovery();
 });
 
 describe('getDataSourceConnections', () => {
