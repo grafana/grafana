@@ -61,6 +61,7 @@ export const dataSourcesReducer = (state: DataSourcesState = initialState, actio
     return {
       ...state,
       isLoadingDataSources: false,
+      dataSourcesLoadError: undefined,
       dataSources: action.payload,
       dataSourcesCount: action.payload.length,
     };

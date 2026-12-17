@@ -28,7 +28,7 @@ import { type ThunkResult, type ThunkDispatch } from 'app/types/store';
 import * as api from '../api';
 import { DATASOURCES_ROUTES } from '../constants';
 import { DataSourcePluginNotInstalledError } from '../errors';
-import { getMockDataSource, getMockDataSourceMeta } from '../mocks/dataSourcesMocks';
+import { getMockDataSource, getMockDataSourceMeta, getMockDataSources } from '../mocks/dataSourcesMocks';
 import { trackDataSourceCreated, trackDataSourceTested } from '../tracking';
 import { type GenericDataSourcePlugin } from '../types';
 
@@ -50,6 +50,7 @@ import {
   testDataSourceFailed,
   dataSourceLoaded,
   dataSourcesLoad,
+  dataSourcesLoaded,
   dataSourcesLoadFailed,
 } from './reducers';
 
@@ -127,6 +128,49 @@ describe('loadDataSources()', () => {
     const dispatchedActions = await thunkTester({}).givenThunk(loadDataSources).whenThunkIsDispatched();
 
     expect(dispatchedActions).toEqual([dataSourcesLoad(), dataSourcesLoadFailed('Network error')]);
+  });
+
+  it('should ignore an older request that fails after a newer one succeeded', async () => {
+    const dataSources = getMockDataSources(1);
+    let rejectOlder: (error: Error) => void = () => {};
+    jest
+      .mocked(api.getDataSources)
+      .mockReset()
+      .mockReturnValueOnce(new Promise((_, reject) => (rejectOlder = reject)))
+      .mockResolvedValueOnce(dataSources);
+    const dispatch = jest.fn();
+
+    const older = loadDataSources()(dispatch, jest.fn(), undefined);
+    await loadDataSources()(dispatch, jest.fn(), undefined);
+    rejectOlder(new Error('Network error'));
+    await older;
+
+    expect(dispatch.mock.calls.map(([action]) => action)).toEqual([
+      dataSourcesLoad(),
+      dataSourcesLoad(),
+      dataSourcesLoaded(dataSources),
+    ]);
+  });
+
+  it('should ignore an older request that succeeds after a newer one failed', async () => {
+    let resolveOlder: (dataSources: DataSourceSettings[]) => void = () => {};
+    jest
+      .mocked(api.getDataSources)
+      .mockReset()
+      .mockReturnValueOnce(new Promise((resolve) => (resolveOlder = resolve)))
+      .mockRejectedValueOnce(new Error('Network error'));
+    const dispatch = jest.fn();
+
+    const older = loadDataSources()(dispatch, jest.fn(), undefined);
+    await loadDataSources()(dispatch, jest.fn(), undefined);
+    resolveOlder(getMockDataSources(1));
+    await older;
+
+    expect(dispatch.mock.calls.map(([action]) => action)).toEqual([
+      dataSourcesLoad(),
+      dataSourcesLoad(),
+      dataSourcesLoadFailed('Network error'),
+    ]);
   });
 });
 

@@ -193,17 +193,25 @@ export const testDataSource = (
   };
 };
 
+let latestDataSourcesLoad = 0;
+
 export function loadDataSources(): ThunkResult<Promise<void>> {
   return async (dispatch) => {
     if (!contextSrv.hasPermission(AccessControlAction.DataSourcesRead)) {
       return;
     }
+    // Two lists can mount close together, and the older request must not overwrite the newer one's outcome.
+    const load = ++latestDataSourcesLoad;
     dispatch(dataSourcesLoad());
     try {
       const response = await api.getDataSources();
-      dispatch(dataSourcesLoaded(response));
+      if (load === latestDataSourcesLoad) {
+        dispatch(dataSourcesLoaded(response));
+      }
     } catch (err) {
-      dispatch(dataSourcesLoadFailed(getMessageFromError(err)));
+      if (load === latestDataSourcesLoad) {
+        dispatch(dataSourcesLoadFailed(getMessageFromError(err)));
+      }
     }
   };
 }

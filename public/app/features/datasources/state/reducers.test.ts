@@ -51,6 +51,23 @@ describe('dataSourcesReducer', () => {
     });
   });
 
+  describe('when dataSourcesLoaded is dispatched after a failed load', () => {
+    it('then it clears the error', () => {
+      const dataSources = getMockDataSources(1);
+
+      reducerTester<DataSourcesState>()
+        .givenReducer(dataSourcesReducer, { ...initialState, dataSourcesLoadError: 'Network error' })
+        .whenActionIsDispatched(dataSourcesLoaded(dataSources))
+        .thenStateShouldEqual({
+          ...initialState,
+          isLoadingDataSources: false,
+          dataSources,
+          dataSourcesCount: 1,
+          dataSourcesLoadError: undefined,
+        });
+    });
+  });
+
   describe('when dataSourcesLoadFailed is dispatched', () => {
     it('then it stops loading and keeps the error', () => {
       reducerTester<DataSourcesState>()
