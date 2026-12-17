@@ -12,7 +12,7 @@ import {
 import { GraphDrawStyle, type GraphFieldConfig, PercentChangeColorMode } from '@grafana/schema';
 
 import { getTextColorForAlphaBackground } from '../../utils/colors';
-import { calculateFontSize } from '../../utils/measureText';
+import { calculateFontSize, measureText } from '../../utils/measureText';
 import { Sparkline } from '../Sparkline/Sparkline';
 
 import { BigValueColorMode, type Props, BigValueJustifyMode, BigValueTextMode } from './BigValueTypes';
@@ -259,12 +259,15 @@ export abstract class BigValueLayout {
       percentMarginTop = Number(percentStyles.marginTop ?? 0);
     }
 
-    const isStacked = this.getValueAndTitleContainerStyles().flexDirection === 'column';
-    if (!isStacked) {
+    const containerStyles = this.getValueAndTitleContainerStyles();
+    if (containerStyles.flexDirection !== 'column') {
       return Math.max(...itemHeights);
     }
 
-    return itemHeights.reduce((sum, height) => sum + height, percentMarginTop);
+    // the container gap is in `ch`, which resolves against the inherited font size
+    const gap = containerStyles.gap ? measureText('0', this.props.theme.typography.fontSize).width * 0.75 : 0;
+    const totalItemHeight = itemHeights.reduce((sum, height) => sum + height, 0);
+    return totalItemHeight + gap * (itemHeights.length - 1) + percentMarginTop;
   }
 
   renderChart(): JSX.Element | null {

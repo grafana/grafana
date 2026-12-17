@@ -10,7 +10,23 @@ import {
   StackedWithNoChartLayout,
   WideWithChartLayout,
 } from './BigValueLayout';
-import { type Props, BigValueColorMode, BigValueGraphMode, BigValueTextMode } from './BigValueTypes';
+import {
+  type Props,
+  BigValueColorMode,
+  BigValueGraphMode,
+  BigValueJustifyMode,
+  BigValueTextMode,
+} from './BigValueTypes';
+
+// jest-canvas-mock reports 1px per character; give `0` a realistic width so the `ch` gap is measurable
+jest.mock('../../utils/measureText', () => {
+  const actual = jest.requireActual('../../utils/measureText');
+  return {
+    ...actual,
+    measureText: (text: string, fontSize: number, fontWeight?: number) =>
+      text === '0' ? { width: fontSize * 0.57 } : actual.measureText(text, fontSize, fontWeight),
+  };
+});
 
 function getProps(propOverrides?: Partial<Props>): Props {
   const props: Props = {
@@ -180,6 +196,27 @@ describe('BigValueLayout', () => {
 
         expect(layout.getPanelStyles().alignItems).toBe('safe center');
       });
+    });
+
+    it.each([
+      [66, 'center'],
+      [72, 'safe center'],
+    ])('includes the gap between stacked title and value (height %i)', (height, expected) => {
+      const layout = buildLayout(
+        getProps({
+          width: 100,
+          height,
+          sparkline: undefined,
+          justifyMode: BigValueJustifyMode.Center,
+          textMode: BigValueTextMode.ValueAndName,
+          value: { text: '25', numeric: 25, title: 'Load' },
+          text: { valueSize: 20, titleSize: 20 },
+        })
+      );
+
+      // title + value are 48px; the ~6px gap only fits in the taller panel
+      expect(layout).toBeInstanceOf(StackedWithNoChartLayout);
+      expect(layout.getPanelStyles().alignItems).toBe(expected);
     });
   });
 
