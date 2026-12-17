@@ -143,6 +143,7 @@ Created,Name,Stage,Owner,requiresDevMode,RequiresRestart,FrontendOnly
 2026-11-24,authz.legacyUserPermissionsSearch,experimental,@grafana/identity-access-team,false,false,false
 2026-11-26,authz.legacyUserPermissionsSearchShadow,experimental,@grafana/identity-access-team,false,false,false
 2026-10-27,authz.legacyUserPermissionsShadow,experimental,@grafana/identity-access-team,false,false,false
+2026-12-15,authz.legacyUserPermissionsRemote,experimental,@grafana/identity-access-team,false,false,false
 2026-10-06,authz.legacyUserPermissions,experimental,@grafana/identity-access-team,false,false,false
 2026-08-20,authz.userPermissions,experimental,@grafana/identity-access-team,false,false,false
 2026-10-08,authz.useLegacyCheck,experimental,@grafana/identity-access-team,false,false,false
@@ -299,6 +300,7 @@ Created,Name,Stage,Owner,requiresDevMode,RequiresRestart,FrontendOnly
 2026-08-19,appplugins.loadAppManifest,experimental,@grafana/grafana-app-platform-squad,false,true,false
 2026-05-06,appplugins.registerAPIServer,experimental,@grafana/grafana-catalog,false,true,false
 2026-05-06,appplugins.handleProxyRequests,experimental,@grafana/grafana-catalog,false,true,false
+2026-12-15,appplugins.rewriteLegacyAPIs,experimental,@grafana/grafana-catalog,false,false,false
 2026-02-12,alertingIgnorePendingForNoDataAndError,experimental,@grafana/alerting-squad,false,false,false
 2026-07-14,deletedFolderResourceCleanup,experimental,@grafana/grafana-search-and-storage,false,true,false
 2026-08-13,libraryElementFolderUIDRepair,experimental,@grafana/grafana-search-and-storage,false,true,false

@@ -1240,6 +1240,15 @@ var (
 			Generate:     Generate{Go: true},
 		},
 		{
+			Name:         "authz.legacyUserPermissionsRemote",
+			Description:  "Send legacy Access Control permission loading to the remote AuthZ service instead of embedded AuthZ, when authz.legacyUserPermissions is enabled.",
+			Stage:        FeatureStageExperimental,
+			Owner:        identityAccessTeam,
+			HideFromDocs: true,
+			Expression:   "false",
+			Generate:     Generate{Go: true},
+		},
+		{
 			Name:         "authz.legacyUserPermissions",
 			Description:  "Load legacy Access Control permissions through embedded AuthZ.",
 			Stage:        FeatureStageExperimental,
@@ -2587,6 +2596,14 @@ var (
 			RequiresRestart: true,
 			Expression:      "false",
 			Generate:        Generate{Go: true},
+		},
+		{
+			Name:        "appplugins.rewriteLegacyAPIs",
+			Description: "Serve legacy app plugin settings, health, resources, and proxy endpoints from the app plugin settings API. Requires router middleware, appplugins.registerAPIServer, and the plugins.grafana.app metadata API",
+			Stage:       FeatureStageExperimental,
+			Owner:       grafanaCatalogSquad,
+			Expression:  "false",
+			Generate:    Generate{Go: true},
 		},
 		{
 			Name:         "alertingIgnorePendingForNoDataAndError",
