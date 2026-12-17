@@ -561,6 +561,10 @@ export interface FieldColor {
 	gradientColorTo?: string;
 	// Some visualizations need to know how to assign a series color from by value color schemes.
 	seriesBy?: FieldColorSeriesByMode;
+	// Reverse the order of the colors in a by value color scheme.
+	reverse?: boolean;
+	// How a categorical palette assigns its colors. Defaults to the palette's own assignment.
+	assignment?: FieldColorAssignment;
 }
 
 export const defaultFieldColor = (): FieldColor => ({
@@ -607,6 +611,14 @@ export const defaultFieldColorModeId = (): FieldColorModeId => ("thresholds");
 export type FieldColorSeriesByMode = "min" | "max" | "last";
 
 export const defaultFieldColorSeriesByMode = (): FieldColorSeriesByMode => ("min");
+
+/**
+ * How a categorical palette picks a color: by the position of the series (seriesIndex),
+ * by hashing the series name (seriesName), or by hashing each value (value).
+ */
+export type FieldColorAssignment = "seriesIndex" | "seriesName" | "value";
+
+export const defaultFieldColorAssignment = (): FieldColorAssignment => ("seriesIndex");
 
 export interface Action {
 	type: ActionType;
@@ -1586,10 +1598,14 @@ export interface Prompt {
 	title?: string;
 	// The panels to answer it from. Unset for every panel in the dashboard, row, or tab the prompt is saved on.
 	sources?: PromptSource[];
+	// Placement can be used to display the prompt somewhere else on the dashboard other than above the visualisations.
+	// Only prompts saved on the dashboard have a controls menu to be placed in. Rows and tabs ignore it.
+	placement?: "inControlsMenu";
 }
 
 export const defaultPrompt = (): Prompt => ({
 	text: "",
+	placement: PromptPlacement,
 });
 
 /**
@@ -1603,6 +1619,12 @@ export interface PromptSource {
 export const defaultPromptSource = (): PromptSource => ({
 	element: defaultElementReference(),
 });
+
+/**
+ * Prompt placement. Defines where the prompt should be displayed.
+ * - "inControlsMenu" renders the prompt in the dashboard controls dropdown menu
+ */
+export const PromptPlacement = "inControlsMenu";
 
 /**
  * Links with references to other dashboards or external resources

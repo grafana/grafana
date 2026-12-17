@@ -18,6 +18,7 @@ import {
 import { type SelectionModifiers, useQueryEditorTypeConfig, useQueryEditorUIContext } from '../../QueryEditorContext';
 import { getEditorBorderColor, getHiddenMaskStyles } from '../../utils';
 import { AddCardButton } from '../AddCardButton';
+import { DragHandle } from '../DraggableList/DragHandle';
 import { getGhostCardVisuals } from '../SidebarCardGhostStyles';
 
 const checkboxPop = keyframes({
@@ -233,6 +234,7 @@ export const SidebarCard = ({
                   hide: 2,
                 }}
               />
+              <DragHandle />
             </div>
           )}
         </div>
@@ -419,6 +421,7 @@ function getStyles(
       },
       '[data-is-dragging] &': {
         background: hoverBackgroundColor,
+        boxShadow: theme.shadows.z3,
       },
     }),
     cardSelect,

@@ -1,6 +1,7 @@
 package ml
 
 import (
+	"encoding/json/v2"
 	"testing"
 	"time"
 	"uuid"
@@ -14,9 +15,9 @@ func TestUnmarshalCommand(t *testing.T) {
 	updateJson := func(cmd string, f func(m map[string]interface{})) func(t *testing.T) []byte {
 		return func(t *testing.T) []byte {
 			var d map[string]interface{}
-			require.NoError(t, json.UnmarshalFromString(cmd, &d))
+			require.NoError(t, json.Unmarshal([]byte(cmd), &d, jsonOptions))
 			f(d)
-			data, err := json.Marshal(d)
+			data, err := json.Marshal(d, jsonOptions)
 			require.NoError(t, err)
 			return data
 		}

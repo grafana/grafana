@@ -56,8 +56,8 @@ func TestLoadManifestNamedFileWins(t *testing.T) {
 
 	require.NoError(t, os.WriteFile(named, []byte(
 		`{"apiVersion":"apps.grafana.app/v1alpha2","kind":"AppManifest",`+
-			`"spec":{"appName":"named-app","versions":[{"name":"v1alpha1","served":true}]}}`), 0600))
-	require.NoError(t, os.WriteFile(filepath.Join(dir, "app-sdk-manifest.json"), []byte("{}"), 0600))
+			`"spec":{"appName":"named-app","versions":[{"name":"v1alpha1","served":true}]}}`), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "app-sdk-manifest.json"), []byte("{}"), 0o600))
 
 	plugin, err := loadOpenAPIManifest(t.Context(), named)
 	require.NoError(t, err)
@@ -72,7 +72,7 @@ func TestLoadManifestErrors(t *testing.T) {
 
 	t.Run("not a manifest", func(t *testing.T) {
 		path := filepath.Join(t.TempDir(), "app-sdk-manifest.json")
-		require.NoError(t, os.WriteFile(path, []byte(`{"hello":"world"}`), 0600))
+		require.NoError(t, os.WriteFile(path, []byte(`{"hello":"world"}`), 0o600))
 
 		_, err := loadOpenAPIManifest(t.Context(), path)
 		require.ErrorContains(t, err, "unsupported AppManifest apiVersion")
@@ -81,7 +81,7 @@ func TestLoadManifestErrors(t *testing.T) {
 	t.Run("no app name to fall back on", func(t *testing.T) {
 		path := filepath.Join(t.TempDir(), "app-sdk-manifest.json")
 		require.NoError(t, os.WriteFile(path, []byte(
-			`{"apiVersion":"apps.grafana.app/v1alpha2","kind":"AppManifest","spec":{}}`), 0600))
+			`{"apiVersion":"apps.grafana.app/v1alpha2","kind":"AppManifest","spec":{}}`), 0o600))
 
 		_, err := loadOpenAPIManifest(t.Context(), path)
 		require.ErrorContains(t, err, "no appName")

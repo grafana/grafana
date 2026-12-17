@@ -4,6 +4,7 @@ import { type RepositoryView } from 'app/api/clients/provisioning/v0alpha1';
 import { AnnoKeySourcePath } from 'app/features/apiserver/types';
 import { type DashboardTreeSelection } from 'app/features/browse-dashboards/types';
 import { collectSelectedItems } from 'app/features/browse-dashboards/utils/dashboards';
+import { isRootFolderUID } from 'app/features/search/constants';
 
 import { getDefaultRef } from '../defaults';
 import { joinPath } from '../utils/path';
@@ -17,9 +18,22 @@ export type BulkActionFormData = {
 export interface BulkActionProvisionResourceProps {
   folderUid?: string;
   selectedItems: Omit<DashboardTreeSelection, 'panel' | '$all'>;
+  /**
+   * The repository that manages every selected item. It names the repository on the root page,
+   * where no folder in view does.
+   */
+  repositoryName?: string;
   // Fires once the job exists; the selection it was built from is spent from then on.
   onJobCreated?: () => void;
   onDismiss?: () => void;
+}
+
+/**
+ * How a bulk action looks its repository up: through the folder in view or, on the root page
+ * where there is none, by the name that the selected items share.
+ */
+export function getRepositoryLookup(folderUid: string | undefined, repositoryName: string | undefined) {
+  return isRootFolderUID(folderUid) ? { name: repositoryName } : { folderName: folderUid };
 }
 
 /**

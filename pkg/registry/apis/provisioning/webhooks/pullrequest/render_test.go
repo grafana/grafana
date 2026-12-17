@@ -28,12 +28,11 @@ func setupTempFile(t *testing.T) (string, func()) {
 	t.Helper()
 
 	// Create a temporary directory
-	tmpDir, err := os.MkdirTemp("", "screenshot-renderer-test-*")
-	require.NoError(t, err)
+	tmpDir := t.TempDir()
 
 	// Create a temporary file
 	tmpFile := filepath.Join(tmpDir, "test.png")
-	err = os.WriteFile(tmpFile, []byte("test"), 0644)
+	err := os.WriteFile(tmpFile, []byte("test"), 0o644)
 	require.NoError(t, err)
 
 	// Return cleanup function

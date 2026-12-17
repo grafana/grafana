@@ -1,10 +1,9 @@
 import { renderHook } from '@testing-library/react';
 
-import { config } from '@grafana/runtime';
 import { contextSrv } from 'app/core/services/context_srv';
 import { AccessControlAction } from 'app/types/accessControl';
 
-import { getAlertActivityNavId, useAlertActivityNav, useAlertGroupsNav, useAlertsNav } from './useAlertActivityNav';
+import { useAlertActivityNav, useAlertGroupsNav, useAlertsNav } from './useAlertActivityNav';
 
 // Mock dependencies
 jest.mock('react-router-dom-v5-compat', () => ({
@@ -34,21 +33,11 @@ jest.mock('app/core/services/context_srv', () => ({
 const mockHasPermission = contextSrv.hasPermission as jest.Mock;
 
 describe('useAlertActivityNav', () => {
-  const originalFeatureToggles = config.featureToggles;
-
   beforeEach(() => {
     jest.clearAllMocks();
   });
 
-  afterEach(() => {
-    config.featureToggles = originalFeatureToggles;
-  });
-
-  describe('when alertingNavigationV2 is enabled', () => {
-    beforeEach(() => {
-      config.featureToggles = { ...originalFeatureToggles, alertingNavigationV2: true };
-    });
-
+  describe('with tabbed navigation', () => {
     it('should return navId alert-activity', () => {
       mockHasPermission.mockReturnValue(true);
 
@@ -110,56 +99,15 @@ describe('useAlertActivityNav', () => {
       expect(result.current.pageNav?.children).toBeUndefined();
     });
   });
-
-  describe('when alertingNavigationV2 is disabled', () => {
-    beforeEach(() => {
-      config.featureToggles = { ...originalFeatureToggles, alertingNavigationV2: false };
-    });
-
-    it('should return the legacy navId', () => {
-      const { result } = renderHook(() => useAlertActivityNav());
-
-      expect(result.current.navId).toBe('alert-alerts');
-      expect(result.current.pageNav).toBeUndefined();
-    });
-  });
-});
-
-describe('getAlertActivityNavId', () => {
-  const originalFeatureToggles = config.featureToggles;
-
-  afterEach(() => {
-    config.featureToggles = originalFeatureToggles;
-  });
-
-  it('should return alert-activity when V2 is enabled', () => {
-    config.featureToggles = { ...originalFeatureToggles, alertingNavigationV2: true };
-    expect(getAlertActivityNavId()).toBe('alert-activity');
-  });
-
-  it('should return alert-alerts when V2 is disabled', () => {
-    config.featureToggles = { ...originalFeatureToggles, alertingNavigationV2: false };
-    expect(getAlertActivityNavId()).toBe('alert-alerts');
-  });
 });
 
 describe('consolidated navigation hooks', () => {
-  const originalFeatureToggles = config.featureToggles;
-
   beforeEach(() => {
     jest.clearAllMocks();
     mockHasPermission.mockReturnValue(true);
   });
 
-  afterEach(() => {
-    config.featureToggles = originalFeatureToggles;
-  });
-
-  describe('when alertingNavigationV2 is enabled', () => {
-    beforeEach(() => {
-      config.featureToggles = { ...originalFeatureToggles, alertingNavigationV2: true };
-    });
-
+  describe('with tabbed navigation', () => {
     it('useAlertsNav should return alert-activity navId', () => {
       const { result } = renderHook(() => useAlertsNav());
       expect(result.current.navId).toBe('alert-activity');
@@ -168,22 +116,6 @@ describe('consolidated navigation hooks', () => {
     it('useAlertGroupsNav should return alert-activity navId', () => {
       const { result } = renderHook(() => useAlertGroupsNav());
       expect(result.current.navId).toBe('alert-activity');
-    });
-  });
-
-  describe('when alertingNavigationV2 is disabled', () => {
-    beforeEach(() => {
-      config.featureToggles = { ...originalFeatureToggles, alertingNavigationV2: false };
-    });
-
-    it('useAlertsNav should return alert-alerts navId', () => {
-      const { result } = renderHook(() => useAlertsNav());
-      expect(result.current.navId).toBe('alert-alerts');
-    });
-
-    it('useAlertGroupsNav should return groups navId', () => {
-      const { result } = renderHook(() => useAlertGroupsNav());
-      expect(result.current.navId).toBe('groups');
     });
   });
 });

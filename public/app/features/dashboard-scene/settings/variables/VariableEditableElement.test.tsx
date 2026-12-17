@@ -11,8 +11,10 @@ import { CustomVariable, QueryVariable, SceneTimeRange, type SceneVariable, Scen
 import { mockBoundingClientRect } from '@grafana/test-utils';
 import { Sidebar, useSidebar } from '@grafana/ui';
 import { appEvents } from 'app/core/app_events';
+import { contextSrv } from 'app/core/services/context_srv';
 import { ShowConfirmModalEvent } from 'app/types/events';
 
+import { addVariable } from '../../actions/variable/addVariable';
 import { DashboardScene } from '../../scene/DashboardScene';
 import { AutoGridLayoutManager } from '../../scene/layout-auto-grid/AutoGridLayoutManager';
 import { RowItem } from '../../scene/layout-rows/RowItem';
@@ -227,6 +229,53 @@ describe('VariableEditableElement', () => {
     await user.click(await screen.findByTestId(selectors.components.PanelEditor.ElementEditPane.changeVariableType));
     expect(dashboard.state.sidebar.state.openPane).toBeInstanceOf(VariableTypeChangePane);
     expect(screen.getByText('Change variable type')).toBeInTheDocument();
+  });
+});
+
+describe('VariableEditableElement scope', () => {
+  beforeEach(() => {
+    jest.spyOn(contextSrv, 'hasRole').mockImplementation((role) => role === 'Admin');
+    jest.spyOn(contextSrv, 'hasPermission').mockReturnValue(true);
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  function buildEditableDashboard() {
+    const existing = new CustomVariable({ name: 'service', query: 'api,web' });
+    const variableSet = new SceneVariableSet({ variables: [existing] });
+    const dashboard = new DashboardScene({
+      $variables: variableSet,
+      $timeRange: new SceneTimeRange({ from: 'now-6h', to: 'now' }),
+      body: AutoGridLayoutManager.createEmpty(),
+      isEditing: true,
+      meta: { canSave: true },
+    });
+    activateFullSceneTree(dashboard);
+    return { dashboard, variableSet, existing };
+  }
+
+  it('offers a scope for a variable that was just added', async () => {
+    const { dashboard, variableSet } = buildEditableDashboard();
+    addVariable({ source: variableSet, addedObject: new CustomVariable({ name: 'env', query: 'dev,prod' }) });
+    renderVariableSidebar(dashboard);
+
+    expect(await screen.findByRole('radio', { name: 'Dashboard' })).toBeChecked();
+    expect(screen.getByRole('radio', { name: 'Global' })).toBeInTheDocument();
+  });
+
+  it('does not offer a scope for a variable that already existed', async () => {
+    const { dashboard, existing } = buildEditableDashboard();
+    dashboard.state.sidebar.selectObject(existing, { force: true });
+    renderVariableSidebar(dashboard);
+
+    expect(await screen.findByTestId(selectors.components.PanelEditor.ElementEditPane.variableNameInput)).toHaveValue(
+      'service'
+    );
+    expect(
+      screen.queryByTestId(selectors.components.PanelEditor.ElementEditPane.variableScope)
+    ).not.toBeInTheDocument();
   });
 });
 

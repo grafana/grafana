@@ -1,10 +1,23 @@
+/* eslint-disable @emotion/jsx-import -- The css prop carries the panel stylesheet into the sandbox. */
 import { css, cx } from '@emotion/css';
-import { useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
+import { useMergeRefs } from '@floating-ui/react';
+import { useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 import { useDebounce, useMeasure } from 'react-use';
 
 import { type DataFrame, type GrafanaTheme2, type InterpolateFunction, type VariableSuggestion } from '@grafana/data';
 import { t } from '@grafana/i18n';
-import { Alert, Button, Dropdown, Icon, Menu, RadioButtonGroup, Stack, useStyles2, useTheme2 } from '@grafana/ui';
+import {
+  Alert,
+  Button,
+  Dropdown,
+  Icon,
+  Menu,
+  RadioButtonGroup,
+  Stack,
+  useSplitter,
+  useStyles2,
+  useTheme2,
+} from '@grafana/ui';
 import { CodeMirrorEditor, type CodeMirrorEditorLanguage } from '@grafana/ui/unstable';
 import config from 'app/core/config';
 
@@ -14,20 +27,15 @@ import { TextNGHtmlView } from '../TextNGHtmlView';
 import { TextNGTruncationNotice } from '../TextNGTruncationNotice';
 import { type TextSandboxProps } from '../TextSandbox';
 import { getFieldNames } from '../handlebars';
-import { catchTemplateError, interpolateTemplate, type RowWindow } from '../renderContent';
-import {
-  getInterpolateFormat,
-  transformContent,
-  getCodeMirrorLanguage,
-  isTextNewFeaturesEnabled,
-  TRANSPARENT_EDITOR_THEME,
-} from '../utils';
+import { catchTemplateError, interpolateTemplate, MAX_CSS_CHARS, type RowWindow } from '../renderContent';
+import { getInterpolateFormat, transformContent, getCodeMirrorLanguage, TRANSPARENT_EDITOR_THEME } from '../utils';
 
 import { TextNGEditorFooter } from './TextNGEditorFooter';
+import { TextNGEditorToolbar } from './TextNGEditorToolbar';
 import { TextNGFeedbackButton } from './TextNGFeedbackButton';
-import { TextNGFormatToolbar } from './TextNGFormatToolbar';
 import { displayCompletion } from './displayCompletion';
 import { getEditorLayoutStyles } from './editorLayout';
+import { getThemeVariableSuggestions, renderThemeCSS } from './themeVariableSuggestions';
 import { reducerCompletion, variableCompletionOptions } from './variableCompletion';
 import { type ViewMode } from './viewMode';
 
@@ -35,13 +43,19 @@ export const PREVIEW_TEST_ID = 'TextNGEditor-preview';
 
 /** Options the editor owns, always sent together with the current content. */
 export interface TextNGEditorChange {
+  css?: string;
   content: string;
   mode?: TextMode;
   codeLanguage?: CodeLanguage;
   showLineNumbers?: boolean;
 }
 
+export type EditorFile = 'template' | 'css';
+
 export interface TextNGEditorProps {
+  initialFile?: EditorFile;
+  onFileChange?: (file: EditorFile) => void;
+  css?: string;
   content: string;
   mode: TextMode;
   showLineNumbers: boolean;
@@ -56,6 +70,8 @@ export interface TextNGEditorProps {
   suggestions?: VariableSuggestion[];
   onChange: (change: TextNGEditorChange) => void;
   /** Held by the panel so a frame-count change, which remounts this editor, cannot reset it. */
+  splitSize?: number;
+  onSplitSizeChange?: (size: number) => void;
   view: ViewMode;
   onViewChange: (view: ViewMode) => void;
   /** Mirrors the panel's transparent background option. */
@@ -83,6 +99,9 @@ const COMMIT_DEBOUNCE_MS = 250;
 const PREVIEW_DEBOUNCE_MS = 150;
 
 export function TextNGEditor({
+  initialFile = 'template',
+  onFileChange,
+  css,
   content,
   mode,
   showLineNumbers,
@@ -97,21 +116,62 @@ export function TextNGEditor({
   suggestions,
   onChange,
   view,
+  splitSize,
+  onSplitSizeChange,
   onViewChange,
   transparent,
   hasTitle,
   consent,
 }: TextNGEditorProps) {
   const theme = useTheme2();
+  const themeSuggestions = useMemo(() => getThemeVariableSuggestions(theme), [theme]);
+  const {
+    containerProps: { ref: containerRef },
+    primaryProps,
+    secondaryProps,
+    splitterProps,
+  } = useSplitter({
+    direction: 'row',
+    handleSize: 'sm',
+    initialSize: splitSize,
+    onSizeChanged: onSplitSizeChange,
+  });
+  const split = view === 'split';
   const styles = useStyles2(getStyles);
   // Measured on a wrapper the pane sizes, which the frame cannot resize, so the fill cannot feed back.
   const [previewFillRef, { height: previewFillHeight }] = useMeasure<HTMLDivElement>();
 
+  const [file, setFile] = useState(initialFile);
+  const sharedEditorProps = {
+    height: '100%',
+    lineWrapping: true,
+    theme: transparent ? TRANSPARENT_EDITOR_THEME : undefined,
+    variableCompletionOptions,
+  };
+  const editingCss = file === 'css' && mode === TextMode.HTML;
   const [draft, setDraft] = useState(content);
   // a blur can fire before React re-renders with the new draft.
   const draftRef = useRef(content);
-  const committedContent = useRef(content);
+  const [cssDraft, setCssDraft] = useState(css);
+  const cssRef = useRef(css);
+  const committedCSS = useRef(css);
+  const [previewCSS, setPreviewCSS] = useState(css);
+  useLayoutEffect(() => {
+    if (committedCSS.current !== css) {
+      committedCSS.current = cssRef.current = css;
+      setCssDraft(css);
+      setPreviewCSS(css);
+    }
+  }, [css]);
+  const renderedCSS = useMemo(
+    () =>
+      mode === TextMode.HTML && previewCSS ? renderThemeCSS(previewCSS.slice(0, MAX_CSS_CHARS), theme) : undefined,
+    [mode, previewCSS, theme]
+  );
+  const [committedContent, setCommittedContent] = useState(content);
   const editorContainerRef = useRef<HTMLDivElement | null>(null);
+  const editorPaneRef = useMergeRefs([editorContainerRef, primaryProps.ref]);
+  const previewPaneRef = useMergeRefs([previewRef, secondaryProps.ref]);
 
   // Trails `draft`, except where waiting would show something stale.
   const [previewSource, setPreviewSource] = useState(content);
@@ -119,9 +179,8 @@ export function TextNGEditor({
   const [prevContent, setPrevContent] = useState(content);
   if (content !== prevContent) {
     setPrevContent(content);
-    if (content !== committedContent.current) {
-      committedContent.current = content;
-      draftRef.current = content;
+    if (content !== committedContent) {
+      setCommittedContent(content);
       setDraft(content);
       setPreviewSource(content);
     }
@@ -130,8 +189,12 @@ export function TextNGEditor({
   const [prevView, setPrevView] = useState(view);
   if (prevView !== view) {
     setPrevView(view);
-    setPreviewSource(draftRef.current);
+    setPreviewSource(draft);
   }
+
+  useLayoutEffect(() => {
+    draftRef.current = draft;
+  }, [draft]);
 
   const handleDraftChange = (next: string) => {
     draftRef.current = next;
@@ -140,23 +203,27 @@ export function TextNGEditor({
 
   const commitDraft = () => {
     const next = draftRef.current;
-    if (next !== committedContent.current) {
-      committedContent.current = next;
-      onChange({ content: next });
+    if (next !== committedContent || cssRef.current !== committedCSS.current) {
+      setCommittedContent(next);
+      committedCSS.current = cssRef.current;
+      onChange({ content: next, css: cssRef.current });
     }
   };
 
   // Carries the pending draft, so the single options update cannot drop it.
   const changeOption = (change: Omit<TextNGEditorChange, 'content'>) => {
-    committedContent.current = draftRef.current;
-    onChange({ ...change, content: draftRef.current });
+    setCommittedContent(draftRef.current);
+    committedCSS.current = cssRef.current;
+    onChange({ ...change, css: cssRef.current, content: draftRef.current });
   };
 
   // No unmount flush: exits blur (and commit) first, and flushing here could
   // overwrite externally reverted options (e.g. Discard).
-  useDebounce(commitDraft, COMMIT_DEBOUNCE_MS, [draft]);
+  useDebounce(commitDraft, COMMIT_DEBOUNCE_MS, [draft, cssDraft]);
 
   useDebounce(() => setPreviewSource(draftRef.current), PREVIEW_DEBOUNCE_MS, [draft]);
+
+  useDebounce(() => setPreviewCSS(cssRef.current), PREVIEW_DEBOUNCE_MS, [cssDraft]);
 
   const format = getInterpolateFormat(mode, codeLanguage);
   const showPreview = view !== 'write';
@@ -197,14 +264,9 @@ export function TextNGEditor({
     return Array.from(new Set(frames.flatMap((frame) => getFieldNames(frame, frames))));
   }, [series]);
 
-  const newFeaturesEnabled = isTextNewFeaturesEnabled();
   const completionSources = useMemo(() => {
-    if (!newFeaturesEnabled) {
-      return undefined;
-    }
-
     return mode === TextMode.Code ? [reducerCompletion] : [reducerCompletion, displayCompletion(fieldNames)];
-  }, [fieldNames, mode, newFeaturesEnabled]);
+  }, [fieldNames, mode]);
 
   const basicSetup = useMemo(
     () => ({ lineNumbers: mode === TextMode.Code ? showLineNumbers : false }),
@@ -283,6 +345,7 @@ export function TextNGEditor({
       <div ref={previewFillRef} className={styles.fullHeight}>
         <TextNGHtmlView
           html={previewHtml}
+          css={renderedCSS}
           hasData={Boolean(series?.length)}
           minHeight={previewFillHeight}
           consent={consent}
@@ -295,10 +358,9 @@ export function TextNGEditor({
 
   return (
     <div className={styles.wrapper} data-testid="TextNGEditor">
-      <div className={cx(!hasTitle && styles.toolbarRowGuard)}>
+      <div className={cx(styles.toolbar, !hasTitle && styles.toolbarRowGuard)}>
         <Stack gap={1} alignItems="center" wrap="wrap" minHeight={theme.components.height.md}>
           <RadioButtonGroup options={viewOptions} value={view} onChange={onViewChange} size="sm" />
-          {showEditor && <TextNGFormatToolbar mode={mode} editorContainerRef={editorContainerRef} />}
           <Dropdown placement="bottom-end" overlay={renderModeMenu}>
             <Button
               className={styles.modePicker}
@@ -318,7 +380,16 @@ export function TextNGEditor({
         </Stack>
       </div>
 
-      <div className={cx(styles.body, view === 'split' && styles.splitBody)}>
+      {mode === TextMode.HTML && Math.max(cssDraft?.length ?? 0, renderedCSS?.length ?? 0) > MAX_CSS_CHARS && (
+        <Alert
+          severity="warning"
+          title={t(
+            'textng.editor.css-size-warning',
+            'Only the first 100,000 characters of CSS are applied. This limit also applies after variable expansion.'
+          )}
+        />
+      )}
+      <div ref={containerRef} className={styles.body}>
         {showEditor && (
           // Outside interactions (Save, Apply, Back) blur the editor on mousedown,
           // so a pending draft is committed before anything reads the options.
@@ -326,37 +397,61 @@ export function TextNGEditor({
           // instead of reaching the global handler that leaves panel edit.
           // eslint-disable-next-line jsx-a11y/no-static-element-interactions
           <div
-            ref={editorContainerRef}
+            ref={editorPaneRef}
+            id={primaryProps.id}
+            style={split ? { ...primaryProps.style, minWidth: 0 } : undefined}
             className={cx(styles.pane, styles.editorPane)}
             onBlur={commitDraft}
             onKeyDown={(event) => event.key === 'Escape' && event.stopPropagation()}
           >
-            <CodeMirrorEditor
-              value={draft}
-              onChange={handleDraftChange}
-              language={editorLanguage}
-              variableSuggestions={suggestions}
-              variableCompletionOptions={variableCompletionOptions}
-              completionSources={completionSources}
-              lineWrapping
-              basicSetup={basicSetup}
-              height="100%"
-              aria-label={t('textng.editor.aria-label-content', 'Text content')}
-              theme={transparent ? TRANSPARENT_EDITOR_THEME : undefined}
+            <TextNGEditorToolbar
+              mode={mode}
+              file={file}
+              editorContainerRef={editorContainerRef}
+              onFileChange={(next) => {
+                setFile(next);
+                onFileChange?.(next);
+              }}
             />
+            {editingCss ? (
+              <CodeMirrorEditor
+                {...sharedEditorProps}
+                key="css"
+                value={cssDraft ?? ''}
+                onChange={(value) => {
+                  cssRef.current = value;
+                  setCssDraft(value);
+                }}
+                language="css"
+                variableSuggestions={themeSuggestions}
+                aria-label={t('textng.editor.css-file', 'CSS')}
+              />
+            ) : (
+              <CodeMirrorEditor
+                {...sharedEditorProps}
+                value={draft}
+                onChange={handleDraftChange}
+                language={editorLanguage}
+                variableSuggestions={suggestions}
+                completionSources={completionSources}
+                basicSetup={basicSetup}
+                aria-label={t('textng.editor.aria-label-content', 'Text content')}
+              />
+            )}
           </div>
         )}
+        {split && <div {...splitterProps} />}
         {showPreview && (
           <div
-            ref={previewRef}
-            className={cx(
-              styles.pane,
-              styles.previewPane,
-              !transparent && styles.previewPaneOpaque,
-              !isCode && styles.htmlPreviewPane
-            )}
+            ref={previewPaneRef}
+            style={split ? { ...secondaryProps.style, minWidth: 0 } : undefined}
+            className={cx(styles.pane, styles.previewPane, !transparent && styles.previewPaneOpaque)}
           >
-            {renderOutput(PREVIEW_TEST_ID)}
+            {isCode ? (
+              renderOutput(PREVIEW_TEST_ID)
+            ) : (
+              <div className={cx(styles.previewScroller, styles.htmlPreviewPane)}>{renderOutput(PREVIEW_TEST_ID)}</div>
+            )}
           </div>
         )}
       </div>
@@ -377,6 +472,12 @@ export function TextNGEditor({
 
 const getStyles = (theme: GrafanaTheme2) => ({
   ...getEditorLayoutStyles(theme),
+  // On short panels, scroll wrapped controls so they cannot crowd out the editor and preview.
+  toolbar: css({
+    maxHeight: '40%',
+    minHeight: theme.components.height.md,
+    overflowY: 'auto',
+  }),
   // Clears PanelChrome's floating drag/menu widget, shown here when the panel has no title.
   toolbarRowGuard: css({
     paddingRight: theme.spacing(12),
@@ -390,6 +491,7 @@ const getStyles = (theme: GrafanaTheme2) => ({
   pickerLabel: css({
     color: theme.colors.text.secondary,
   }),
+  previewScroller: css({ height: '100%', overflow: 'auto' }),
   fullHeight: css({
     height: '100%',
   }),

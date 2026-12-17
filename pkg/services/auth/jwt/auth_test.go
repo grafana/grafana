@@ -89,7 +89,7 @@ func TestVerifyUsingJWKSetFile(t *testing.T) {
 	configure := func(t *testing.T, cfg *setting.Cfg) {
 		t.Helper()
 
-		file, err := os.CreateTemp(os.TempDir(), "jwk-*.json")
+		file, err := os.CreateTemp(t.TempDir(), "jwk-*.json")
 		require.NoError(t, err)
 		t.Cleanup(func() {
 			if err := os.Remove(file.Name()); err != nil {
@@ -328,7 +328,7 @@ func TestCustomRootCAJWKHTTPSClient(t *testing.T) {
 	t.Run("error when tls_client_ca file does not exist", func(t *testing.T) {
 		configure := func(t *testing.T, cfg *setting.Cfg) {
 			// Create and remove tmp file to guarantee the path does not exist
-			file, err := os.CreateTemp(os.TempDir(), "ca-*.crt")
+			file, err := os.CreateTemp(t.TempDir(), "ca-*.crt")
 			require.NoError(t, err)
 			require.NoError(t, os.Remove(file.Name()))
 
@@ -341,7 +341,7 @@ func TestCustomRootCAJWKHTTPSClient(t *testing.T) {
 
 	t.Run("error when tls_client_ca path does not contain PEM certs", func(t *testing.T) {
 		configure := func(t *testing.T, cfg *setting.Cfg) {
-			file, err := os.CreateTemp(os.TempDir(), "ca-*.crt")
+			file, err := os.CreateTemp(t.TempDir(), "ca-*.crt")
 			require.NoError(t, err)
 			t.Cleanup(func() {
 				if err := os.Remove(file.Name()); err != nil {
@@ -373,7 +373,7 @@ func TestAuthorizationHeaderJWKHTTPSClient(t *testing.T) {
 
 	t.Run("jwk_set_bearer_token_file is read and added to headers", func(t *testing.T) {
 		configure := func(t *testing.T, cfg *setting.Cfg) {
-			file, err := os.CreateTemp(os.TempDir(), "token-*")
+			file, err := os.CreateTemp(t.TempDir(), "token-*")
 			require.NoError(t, err)
 			t.Cleanup(func() {
 				if err := os.Remove(file.Name()); err != nil {
@@ -397,7 +397,7 @@ func TestAuthorizationHeaderJWKHTTPSClient(t *testing.T) {
 
 	t.Run("jwk_set_bearer_token_file prefix is not doubled", func(t *testing.T) {
 		configure := func(t *testing.T, cfg *setting.Cfg) {
-			file, err := os.CreateTemp(os.TempDir(), "token-*")
+			file, err := os.CreateTemp(t.TempDir(), "token-*")
 			require.NoError(t, err)
 			t.Cleanup(func() {
 				if err := os.Remove(file.Name()); err != nil {
@@ -422,7 +422,7 @@ func TestAuthorizationHeaderJWKHTTPSClient(t *testing.T) {
 	t.Run("jwk_set_bearer_token_file file is just spaces", func(t *testing.T) {
 		// Create file outside 'configure' as getBearerToken needs to know the path
 		// As initAuthService returns an error when token is missing
-		file, err := os.CreateTemp(os.TempDir(), "token-*")
+		file, err := os.CreateTemp(t.TempDir(), "token-*")
 		require.NoError(t, err)
 		t.Cleanup(func() {
 			if err := os.Remove(file.Name()); err != nil {
@@ -449,7 +449,7 @@ func TestAuthorizationHeaderJWKHTTPSClient(t *testing.T) {
 	t.Run("error when jwk_set_bearer_token_file does not exist", func(t *testing.T) {
 		configure := func(t *testing.T, cfg *setting.Cfg) {
 			// Create and remove tmp file to guarantee the path does not exist
-			file, err := os.CreateTemp(os.TempDir(), "token-*")
+			file, err := os.CreateTemp(t.TempDir(), "token-*")
 			require.NoError(t, err)
 			require.NoError(t, os.Remove(file.Name()))
 
@@ -462,7 +462,7 @@ func TestAuthorizationHeaderJWKHTTPSClient(t *testing.T) {
 
 	t.Run("error when jwk_set_bearer_token_file does not contain a token", func(t *testing.T) {
 		configure := func(t *testing.T, cfg *setting.Cfg) {
-			file, err := os.CreateTemp(os.TempDir(), "token-*")
+			file, err := os.CreateTemp(t.TempDir(), "token-*")
 			require.NoError(t, err)
 			t.Cleanup(func() {
 				if err := os.Remove(file.Name()); err != nil {
@@ -778,7 +778,7 @@ func scenarioRunner(fn scenarioFunc, cbs ...configureFunc) func(t *testing.T) {
 func configurePKIXPublicKeyFile(t *testing.T, cfg *setting.Cfg) {
 	t.Helper()
 
-	file, err := os.CreateTemp(os.TempDir(), "public-key-*.pem")
+	file, err := os.CreateTemp(t.TempDir(), "public-key-*.pem")
 	require.NoError(t, err)
 	t.Cleanup(func() {
 		if err := os.Remove(file.Name()); err != nil {

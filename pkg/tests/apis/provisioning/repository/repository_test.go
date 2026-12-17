@@ -1727,6 +1727,65 @@ func TestIntegrationProvisioning_DeleteRepositoryAndCleanupClassicDashboards(t *
 	})
 }
 
+// TestIntegrationProvisioning_ReleaseRootFolderBeforeTopLevelFolders guards the release
+// order for a folder-target repository: the resources lister sorts by name, so a top-level
+// folder whose name sorts before the repository's root folder must still be released after it.
+// Otherwise unified storage rejects the child because its parent is still repo-managed.
+func TestIntegrationProvisioning_ReleaseRootFolderBeforeTopLevelFolders(t *testing.T) {
+	helper := sharedHelper(t)
+
+	// The root folder takes the repository name; "aaa-<hash>" sorts before it.
+	const repo = "zzz-release-order"
+	const dashboardUID = "release-order-dashboard"
+	repoPath := filepath.Join(helper.ProvisioningPath, repo)
+
+	dashboard := []byte(`{
+		"uid": "` + dashboardUID + `",
+		"title": "Release Order Dashboard",
+		"schemaVersion": 39,
+		"panels": [],
+		"tags": []
+	}`)
+	require.NoError(t, os.MkdirAll(filepath.Join(repoPath, "aaa"), 0o750))
+	require.NoError(t, os.WriteFile(filepath.Join(repoPath, "aaa", "dashboard.json"), dashboard, 0o600))
+
+	helper.CreateLocalRepo(t, common.TestRepo{
+		Name:       repo,
+		LocalPath:  repoPath,
+		SyncTarget: "folder",
+	})
+
+	helper.RequireRepoDashboardCount(t, repo, 1)
+	managedFolders := helper.RequireRepoFolderCount(t, repo, 2)
+
+	folderNames := make([]string, 0, len(managedFolders))
+	for _, f := range managedFolders {
+		folderNames = append(folderNames, f.GetName())
+	}
+	require.Contains(t, folderNames, repo, "the root folder should be named after the repository")
+	var childFolder string
+	for _, name := range folderNames {
+		if name != repo {
+			childFolder = name
+		}
+	}
+	require.Less(t, childFolder, repo, "the top-level folder must sort before the root folder for this test to be meaningful")
+
+	helper.ReleaseAndDeleteRepository(t, repo)
+
+	requireReleased := func(client *apis.K8sResourceClient, name string) {
+		t.Helper()
+		obj, err := client.Resource.Get(t.Context(), name, metav1.GetOptions{})
+		require.NoError(t, err, "%s should still exist after release", name)
+		annotations := obj.GetAnnotations()
+		require.NotContains(t, annotations, utils.AnnoKeyManagerKind, "%s should have no manager kind", name)
+		require.NotContains(t, annotations, utils.AnnoKeyManagerIdentity, "%s should have no manager identity", name)
+	}
+	requireReleased(helper.Folders, repo)
+	requireReleased(helper.Folders, childFolder)
+	requireReleased(helper.DashboardsV1, dashboardUID)
+}
+
 // TestIntegrationProvisioning_DeleteRepositoryClearsJobQueue verifies that a
 // repository carrying the remove-pending-jobs finalizer can be deleted while
 // jobs are queued against it, and that no jobs linger afterwards.
@@ -1748,6 +1807,7 @@ func TestIntegrationProvisioning_DeleteRepositoryClearsJobQueue(t *testing.T) {
 		Name:       repo,
 		SyncTarget: "folder",
 		SkipSync:   true,
+		Workflows:  []string{"write"},
 	})
 
 	// The remove-pending-jobs finalizer must be present for the queue to be cleared.
@@ -1773,10 +1833,22 @@ func TestIntegrationProvisioning_DeleteRepositoryClearsJobQueue(t *testing.T) {
 		return total
 	}
 
-	// Enqueue several jobs against the repository so the finalizer has queued work
-	// to clear when the repository is deleted.
-	for i := range 5 {
-		helper.CreatePullJob(t, fmt.Sprintf("%s-queued-%02d", repo, i), repo)
+	// Delete and move jobs are authorized against the file they change, so it must exist.
+	// The live job driver may run a job before the next one is created, so each job has its own file.
+	helper.WriteToProvisioningPath(t, "queued-delete.json", common.DashboardJSON("queued-delete", "Queued delete", 1))
+	helper.WriteToProvisioningPath(t, "queued-move.json", common.DashboardJSON("queued-move", "Queued move", 1))
+
+	// Enqueue several kinds of job against the repository so the finalizer has queued work
+	// to clear when the repository is deleted. A repository can queue only one job of each
+	// kind, so the jobs differ by action.
+	for _, spec := range []provisioning.JobSpec{
+		{Action: provisioning.JobActionPull, Pull: &provisioning.SyncJobOptions{}},
+		{Action: provisioning.JobActionDelete, Delete: &provisioning.DeleteJobOptions{Paths: []string{"queued-delete.json"}}},
+		{Action: provisioning.JobActionMove, Move: &provisioning.MoveJobOptions{Paths: []string{"queued-move.json"}, TargetPath: "moved/"}},
+		{Action: provisioning.JobActionFixFolderMetadata},
+	} {
+		spec.Repository = repo
+		helper.CreateJob(t, spec)
 	}
 
 	// Deleting the repository must run the finalizer to completion (proven by the

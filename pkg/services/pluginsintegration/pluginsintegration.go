@@ -189,6 +189,7 @@ func NewMiddlewareHandler(
 
 func CreateMiddlewares(cfg *setting.Cfg, oAuthTokenService oauthtoken.OAuthTokenService, tracer tracing.Tracer, cachingServiceClient *caching.CachingServiceClient, features featuremgmt.FeatureToggles, promRegisterer prometheus.Registerer, registry registry.Service) []backend.HandlerMiddleware {
 	middlewares := []backend.HandlerMiddleware{
+		clientmiddleware.NewChunkedQueryMiddleware(),
 		clientmiddleware.NewTracingMiddleware(tracer),
 		clientmiddleware.NewMetricsMiddleware(promRegisterer, registry),
 		clientmiddleware.NewContextualLoggerMiddleware(),
@@ -210,6 +211,7 @@ func CreateMiddlewares(cfg *setting.Cfg, oAuthTokenService oauthtoken.OAuthToken
 		// always carries one and the derive fallback is never needed here.
 		clientmiddleware.NewForwardIDMiddleware(nil),
 		clientmiddleware.NewUseAlertHeadersMiddleware(),
+		clientmiddleware.NewQueryDataFormatMiddleware(cfg.ArrowQueryDataPlugins),
 	)
 
 	if cfg.SendUserHeader {

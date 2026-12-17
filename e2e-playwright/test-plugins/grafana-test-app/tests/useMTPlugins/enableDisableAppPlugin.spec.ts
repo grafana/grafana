@@ -17,7 +17,7 @@ test.describe(
   'grafana-e2etest-app enable/disable (MT settings path)',
   { tag: ['@plugins', '@plugins.useMTPlugins'] },
   () => {
-    test('disables and enables via PATCH /apis/:id/.../app/instance', async ({ page }) => {
+    test('disables and enables via the app settings API', async ({ page }) => {
       await assertEnableDisableRoundtrip(page, pluginJson.id, 'mt');
     });
   }

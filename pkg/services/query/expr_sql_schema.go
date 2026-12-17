@@ -17,7 +17,7 @@ import (
 func (s *ServiceImpl) GetSQLSchemas(ctx context.Context, user identity.Requester, reqDTO dtos.MetricRequest) (queryV0.SQLSchemas, error) {
 	//TODO DEdupe code
 
-	parsedReq, err := s.parseMetricRequest(ctx, user, false, reqDTO, false)
+	parsedReq, err := parseMetricRequest(ctx, s.log, s.dataSourceCache, user, false, reqDTO, false)
 	if err != nil {
 		return queryV0.SQLSchemas{}, err
 	}

@@ -17,7 +17,7 @@ import { FolderPageTitle } from './components/FolderPageTitle';
 
 const { useRulerNamespaceQuery } = alertRuleApi;
 
-export function BrowseFolderAlertingPage() {
+function BrowseFolderAlertingPage() {
   const { uid: folderUID = '' } = useParams();
   const { data: folderDTO, isLoading: isFolderLoading } = useGetCombinedFolderQuery(folderUID);
 

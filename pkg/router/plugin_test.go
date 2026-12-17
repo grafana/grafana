@@ -18,8 +18,8 @@ import (
 	"k8s.io/kube-openapi/pkg/spec3"
 
 	"github.com/grafana/grafana-app-sdk/app"
-	appclientv3 "github.com/grafana/grafana-app-sdk/plugin/client/v3"
 	"github.com/grafana/grafana-plugin-sdk-go/experimental/pluginschema"
+	clientv3 "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/plugins"
 	"github.com/grafana/grafana/pkg/plugins/definition"
@@ -75,7 +75,7 @@ func TestPluginLoaderDiscoversManifestAlongsideLegacyApps(t *testing.T) {
 					AccessControl: &actest.FakeAccessControl{ExpectedEvaluate: true},
 					Features:      featuremgmt.WithFeatures(featuremgmt.FlagGrafanaUseRouterMiddleware),
 				},
-			}, nil)
+			}, nil, nil)
 			require.NoError(t, err)
 			require.Equal(t, 1, roles.calls, "roles must be declared before startup registers fixed roles")
 			require.Equal(t, 1, discoveries, "construction needs only one role discovery pass")
@@ -165,7 +165,7 @@ func TestPluginBackendLoad(t *testing.T) {
 	}
 	t.Run("loads an API handler using the plugin's clients", func(t *testing.T) {
 		calls := 0
-		backend, err := testPluginBackend(t, plugin, func(ctx context.Context, id string) (plugins.Client, appclientv3.Client, error) {
+		backend, err := testPluginBackend(t, plugin, func(ctx context.Context, id string) (plugins.Client, clientv3.Client, error) {
 			calls++
 			require.Equal(t, plugin.JSONData.ID, id)
 			return nil, nil, nil
@@ -207,8 +207,8 @@ func TestPluginBackendLoad(t *testing.T) {
 			AppName: "playlist", Group: "playlist.grafana.app",
 			Versions: []app.ManifestVersion{{Name: "v1", Served: true}},
 		}}}
-		backend, err := buildPluginBackend("", core.Manifests[0], func(context.Context, string) (plugins.Client, appclientv3.Client, error) {
-			return nil, struct{ appclientv3.Client }{}, nil
+		backend, err := buildPluginBackend("", core.Manifests[0], func(context.Context, string) (plugins.Client, clientv3.Client, error) {
+			return nil, struct{ clientv3.Client }{}, nil
 		}, PluginDependencies{
 			Unified:        &resource.MockResourceClient{},
 			AccessControl:  &actest.FakeAccessControl{ExpectedEvaluate: true},
@@ -221,7 +221,7 @@ func TestPluginBackendLoad(t *testing.T) {
 	})
 	t.Run("propagates client errors", func(t *testing.T) {
 		failure := errors.New("plugin unavailable")
-		backend, err := testPluginBackend(t, plugin, func(context.Context, string) (plugins.Client, appclientv3.Client, error) {
+		backend, err := testPluginBackend(t, plugin, func(context.Context, string) (plugins.Client, clientv3.Client, error) {
 			return nil, nil, failure
 		}, PluginDependencies{})
 		require.NoError(t, err)
@@ -261,7 +261,7 @@ func TestPluginBackendHybridSearchConfiguration(t *testing.T) {
 					}},
 				}},
 			}
-			backend, err := testPluginBackend(t, plugin, func(context.Context, string) (plugins.Client, appclientv3.Client, error) {
+			backend, err := testPluginBackend(t, plugin, func(context.Context, string) (plugins.Client, clientv3.Client, error) {
 				return nil, nil, nil
 			}, PluginDependencies{
 				Cfg: cfg, Unified: &resource.MockResourceClient{},
@@ -294,7 +294,7 @@ func TestPluginOpenAPIAuthorizationAfterSuccessfulRequest(t *testing.T) {
 	backend, err := testPluginBackend(t, definition.PluginDefinition{
 		JSONData:  plugins.JSONData{ID: "test-app", Type: plugins.TypeApp},
 		Manifests: []*app.ManifestData{{AppName: "test", Group: "test.ext.grafana.app", Versions: []app.ManifestVersion{{Name: "v1", Served: true}}}},
-	}, func(context.Context, string) (plugins.Client, appclientv3.Client, error) {
+	}, func(context.Context, string) (plugins.Client, clientv3.Client, error) {
 		return nil, nil, nil
 	}, PluginDependencies{Unified: &resource.MockResourceClient{}, AccessControl: access})
 	require.NoError(t, err)
@@ -349,7 +349,7 @@ func TestPluginLoaderSkipsInvalidManifest(t *testing.T) {
 				appsettings.PluginContextWrapper
 			}{},
 		},
-	}, nil)
+	}, nil, nil)
 	require.NoError(t, err)
 	backends, err := loader.Load(t.Context())
 	require.NoError(t, err)
@@ -464,7 +464,7 @@ func TestPluginLoaderStartupDiscoveryRequiresMiddleware(t *testing.T) {
 			loader, err := ProvideRoutesLoader(cfg, PluginLoaderDependencies{
 				PluginSources:      source,
 				PluginDependencies: PluginDependencies{Features: featuremgmt.WithFeatures(tc.features...)},
-			}, nil)
+			}, nil, nil)
 			if tc.initializeRoles {
 				require.ErrorIs(t, err, failure)
 				require.Nil(t, loader)
@@ -697,7 +697,7 @@ func TestPluginSettingsBackendLoad(t *testing.T) {
 		AccessClient:  claims.FixedAccessClient(true),
 		Settings:      SettingsDependencies{AccessChecker: localSettingsAccessChecker(claims.FixedAccessClient(true), &actest.FakeAccessControl{ExpectedEvaluate: true})},
 	}
-	client := func(context.Context, string) (plugins.Client, appclientv3.Client, error) {
+	client := func(context.Context, string) (plugins.Client, clientv3.Client, error) {
 		return struct{ plugins.Client }{}, nil, nil
 	}
 
@@ -742,7 +742,7 @@ func TestPluginSettingsBackendLoad(t *testing.T) {
 	})
 
 	t.Run("requires a plugin client", func(t *testing.T) {
-		backend, err := newPluginSettingsBackend(plugin, func(context.Context, string) (plugins.Client, appclientv3.Client, error) {
+		backend, err := newPluginSettingsBackend(plugin, func(context.Context, string) (plugins.Client, clientv3.Client, error) {
 			return nil, nil, nil
 		}, deps)
 		require.NoError(t, err)
@@ -779,11 +779,17 @@ func TestProvideRoutesLoaderServesSettingsOnlyInGrafana(t *testing.T) {
 				PluginDependencies: PluginDependencies{
 					Features: featuremgmt.WithFeatures(),
 				},
-			}, nil)
+			}, nil, nil)
 			require.NoError(t, err)
 			pl, ok := loader.(*PluginLoader)
 			require.True(t, ok, "expected the local plugin loader, got %T", loader)
 			require.Equal(t, tc.settings, pl.settings)
 		})
 	}
+}
+
+func TestStableErrorTextIgnoresTheOrderOfJoinedErrors(t *testing.T) {
+	a, b := errors.New("route a: bad"), errors.New("route b: bad")
+	require.Equal(t, stableErrorText(errors.Join(a, b)), stableErrorText(errors.Join(b, a)))
+	require.NotEqual(t, stableErrorText(errors.Join(a, b)), stableErrorText(a))
 }

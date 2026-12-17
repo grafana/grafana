@@ -77,7 +77,10 @@ export const FilterList = ({
       0
     );
   }, [onWidthChange, options, theme.typography.size.md]);
-  const selectedItems = useMemo(() => items.filter((item) => values.includes(item)), [items, values]);
+  const selectedItems = useMemo(() => {
+    const selectedValues = new Set(values);
+    return items.filter((item) => selectedValues.has(item));
+  }, [items, values]);
 
   const selectCheckValue = useMemo(() => items.length === selectedItems.length, [items, selectedItems]);
   const selectCheckIndeterminate = useMemo(
@@ -129,7 +132,8 @@ export const FilterList = ({
 
   const onSelectChanged = useCallback(() => {
     if (items.length === selectedItems.length) {
-      const newValues = values.filter((item) => !items.includes(item));
+      const visibleItems = new Set(items);
+      const newValues = values.filter((item) => !visibleItems.has(item));
       onChange(newValues);
     } else {
       const newValues = [...new Set([...values, ...items])];

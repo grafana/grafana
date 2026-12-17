@@ -10,12 +10,6 @@ import { COLLAPSED_ROW, expectRowsToHold } from './helpers/assertions';
 import { getPanelHalfPoint } from './helpers/utils';
 
 test.use({
-  // the Undo/Redo toolbar buttons are gated by an OpenFeature flag, not a feature toggle
-  openFeature: {
-    flags: {
-      dashboardUndoRedo: true,
-    },
-  },
   viewport: { width: 1920, height: 1080 },
 });
 
@@ -132,26 +126,27 @@ test.describe('Dashboard add panel by drag and drop', { tag: ['@dashboards'] }, 
   });
 
   // Today a new or pasted panel is appended to the layout under the pointer, whatever panel it is dropped on
-  test.fixme(
-    'inserts a new panel dropped on the left half of a panel before that panel',
-    async ({ page, request, selectors, controls, sidebar, rows, panels }) => {
-      await openDashboard(page, request, selectors);
-      await controls.enterEditMode();
-      await sidebar.toolbar.clickButton('Add');
+  test.fixme('inserts a new panel dropped on the left half of a panel before that panel', async ({
+    page,
+    request,
+    selectors,
+    controls,
+    sidebar,
+    rows,
+    panels,
+  }) => {
+    await openDashboard(page, request, selectors);
+    await controls.enterEditMode();
+    await sidebar.toolbar.clickButton('Add');
 
-      await dragAndDrop(
-        page,
-        'a new panel',
-        sidebar.addOptions.getNewPanelButton(),
-        'the left half of panel "B1"',
-        () => getPanelHalfPoint(panels, 'B1', 'left')
-      );
+    await dragAndDrop(page, 'a new panel', sidebar.addOptions.getNewPanelButton(), 'the left half of panel "B1"', () =>
+      getPanelHalfPoint(panels, 'B1', 'left')
+    );
 
-      await expectRowsToHold(rows, panels, {
-        'Row A': ['A1', 'A2'],
-        'Row B': ['New panel', 'B1', 'B2'],
-        'Row C': COLLAPSED_ROW,
-      });
-    }
-  );
+    await expectRowsToHold(rows, panels, {
+      'Row A': ['A1', 'A2'],
+      'Row B': ['New panel', 'B1', 'B2'],
+      'Row C': COLLAPSED_ROW,
+    });
+  });
 });

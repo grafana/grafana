@@ -232,7 +232,16 @@ func TestTeamLBACRuleAuthorizer(t *testing.T) {
 		require.Equal(t, authorizer.DecisionAllow, decision)
 	})
 
-	t.Run("allows an MT service with TeamLBACRule read permission", func(t *testing.T) {
+	t.Run("allows an MT service with for-subject read permission", func(t *testing.T) {
+		authInfo := authn.NewAccessTokenAuthInfo(authn.Claims[authn.AccessTokenClaims]{
+			Rest: authn.AccessTokenClaims{Permissions: []string{"iam.grafana.app/teamlbacrules/for-subject:get"}},
+		})
+		decision, _, err := authz.Authorize(types.WithAuthInfo(t.Context(), authInfo), forSubject)
+		require.NoError(t, err)
+		require.Equal(t, authorizer.DecisionAllow, decision)
+	})
+
+	t.Run("allows a direct service with parent read permission during migration", func(t *testing.T) {
 		authInfo := authn.NewAccessTokenAuthInfo(authn.Claims[authn.AccessTokenClaims]{
 			Rest: authn.AccessTokenClaims{Permissions: []string{"iam.grafana.app/teamlbacrules:get"}},
 		})
@@ -248,13 +257,13 @@ func TestTeamLBACRuleAuthorizer(t *testing.T) {
 		decision, reason, err := authz.Authorize(types.WithAuthInfo(t.Context(), authInfo), forSubject)
 		require.NoError(t, err)
 		require.Equal(t, authorizer.DecisionDeny, decision)
-		require.Equal(t, "calling service lacks TeamLBACRule read permission", reason)
+		require.Equal(t, "calling service lacks TeamLBACRule for-subject read permission", reason)
 	})
 
-	t.Run("denies a user even with delegated TeamLBACRule read permission", func(t *testing.T) {
+	t.Run("denies a user even with delegated for-subject read permission", func(t *testing.T) {
 		authInfo := authn.NewIDTokenAuthInfo(
 			authn.Claims[authn.AccessTokenClaims]{
-				Rest: authn.AccessTokenClaims{DelegatedPermissions: []string{"iam.grafana.app/teamlbacrules:get"}},
+				Rest: authn.AccessTokenClaims{DelegatedPermissions: []string{"iam.grafana.app/teamlbacrules/for-subject:get"}},
 			},
 			&authn.Claims[authn.IDTokenClaims]{Rest: authn.IDTokenClaims{Type: types.TypeUser}},
 		)
@@ -713,4 +722,54 @@ func TestUserAuthorizerStatusVerbMapping(t *testing.T) {
 			assert.Equal(t, tt.wantDeniedReason, reason)
 		})
 	}
+}
+
+func TestSearchUsersAuthorizer(t *testing.T) {
+	attrs := func(verb string) authorizer.Attributes {
+		return authorizer.AttributesRecord{
+			ResourceRequest: true,
+			APIGroup:        iamv0.UserResourceInfo.GroupResource().Group,
+			Resource:        "searchUsers",
+			Namespace:       "stacks-1",
+			Verb:            verb,
+		}
+	}
+	client := func(allowed bool, got *types.CheckRequest) types.AccessClient {
+		return &fakeAccessClient{checkFunc: func(_ context.Context, _ types.AuthInfo, req types.CheckRequest, _ string) (types.CheckResponse, error) {
+			if got != nil {
+				*got = req
+			}
+			return types.CheckResponse{Allowed: allowed}, nil
+		}}
+	}
+	ctx := types.WithAuthInfo(t.Context(), newTestAuthInfo())
+
+	t.Run("allows list when users read is granted", func(t *testing.T) {
+		var got types.CheckRequest
+		decision, _, err := newSearchUsersAuthorizer(client(true, &got)).Authorize(ctx, attrs("list"))
+		require.NoError(t, err)
+		assert.Equal(t, authorizer.DecisionAllow, decision)
+		assert.Equal(t, "users", got.Resource)
+		assert.Equal(t, "get", got.Verb)
+		assert.Equal(t, "stacks-1", got.Namespace)
+	})
+
+	t.Run("denies when users read is missing", func(t *testing.T) {
+		decision, reason, err := newSearchUsersAuthorizer(client(false, nil)).Authorize(ctx, attrs("list"))
+		require.NoError(t, err)
+		assert.Equal(t, authorizer.DecisionDeny, decision)
+		assert.Equal(t, "requires users read", reason)
+	})
+
+	t.Run("denies writes", func(t *testing.T) {
+		decision, _, err := newSearchUsersAuthorizer(client(true, nil)).Authorize(ctx, attrs("create"))
+		require.NoError(t, err)
+		assert.Equal(t, authorizer.DecisionDeny, decision)
+	})
+
+	t.Run("errors without identity", func(t *testing.T) {
+		decision, _, err := newSearchUsersAuthorizer(client(true, nil)).Authorize(t.Context(), attrs("list"))
+		require.Error(t, err)
+		assert.Equal(t, authorizer.DecisionDeny, decision)
+	})
 }

@@ -24,6 +24,7 @@ import (
 	"github.com/grafana/grafana/pkg/infra/localcache"
 	"github.com/grafana/grafana/pkg/infra/tracing"
 	"github.com/grafana/grafana/pkg/plugins"
+	"github.com/grafana/grafana/pkg/plugins/backendplugin/chunked"
 	"github.com/grafana/grafana/pkg/registry/apis/query/clientapi"
 	"github.com/grafana/grafana/pkg/services/contexthandler"
 	"github.com/grafana/grafana/pkg/services/contexthandler/ctxkey"
@@ -62,7 +63,7 @@ func TestParseMetricRequest(t *testing.T) {
 				"type": "postgres"
 			}
 		}`)
-		parsedReq, err := tc.queryService.parseMetricRequest(t.Context(), tc.signedInUser, true, mr, false)
+		parsedReq, err := parseMetricRequest(t.Context(), tc.queryService.log, tc.queryService.dataSourceCache, tc.signedInUser, true, mr, false)
 		require.NoError(t, err)
 		require.NotNil(t, parsedReq)
 		assert.False(t, parsedReq.hasExpression)
@@ -88,7 +89,7 @@ func TestParseMetricRequest(t *testing.T) {
 		}`)
 		mr.From = ""
 		mr.To = ""
-		parsedReq, err := tc.queryService.parseMetricRequest(t.Context(), tc.signedInUser, true, mr, false)
+		parsedReq, err := parseMetricRequest(t.Context(), tc.queryService.log, tc.queryService.dataSourceCache, tc.signedInUser, true, mr, false)
 		require.NoError(t, err)
 		require.NotNil(t, parsedReq)
 		assert.False(t, parsedReq.hasExpression)
@@ -121,7 +122,7 @@ func TestParseMetricRequest(t *testing.T) {
 			"type": "math",
 			"expression": "$A - 50"
 		}`)
-		parsedReq, err := tc.queryService.parseMetricRequest(t.Context(), tc.signedInUser, true, mr, false)
+		parsedReq, err := parseMetricRequest(t.Context(), tc.queryService.log, tc.queryService.dataSourceCache, tc.signedInUser, true, mr, false)
 		require.NoError(t, err)
 		require.NotNil(t, parsedReq)
 		require.True(t, parsedReq.hasExpression)
@@ -164,7 +165,7 @@ func TestParseMetricRequest(t *testing.T) {
 				"type": "testdata"
 			}
 		}`)
-		parsedReq, err := tc.queryService.parseMetricRequest(t.Context(), tc.signedInUser, true, mr, false)
+		parsedReq, err := parseMetricRequest(t.Context(), tc.queryService.log, tc.queryService.dataSourceCache, tc.signedInUser, true, mr, false)
 		require.NoError(t, err)
 		require.NotNil(t, parsedReq)
 		assert.False(t, parsedReq.hasExpression)
@@ -224,7 +225,7 @@ func TestParseMetricRequest(t *testing.T) {
 			"type": "math",
 			"expression": "$A_resample + $B_resample"
 		}`)
-		parsedReq, err := tc.queryService.parseMetricRequest(t.Context(), tc.signedInUser, true, mr, false)
+		parsedReq, err := parseMetricRequest(t.Context(), tc.queryService.log, tc.queryService.dataSourceCache, tc.signedInUser, true, mr, false)
 		require.NoError(t, err)
 		require.NotNil(t, parsedReq)
 		assert.True(t, parsedReq.hasExpression)
@@ -264,18 +265,18 @@ func TestParseMetricRequest(t *testing.T) {
 		reqCtx.Req = httpreq
 
 		httpreq.Header.Add("X-Datasource-Uid", "gIEkMvIVz")
-		_, err = tc.queryService.parseMetricRequest(httpreq.Context(), tc.signedInUser, true, mr, false)
+		_, err = parseMetricRequest(httpreq.Context(), tc.queryService.log, tc.queryService.dataSourceCache, tc.signedInUser, true, mr, false)
 		require.NoError(t, err)
 
 		// With the second value it is OK
 		httpreq.Header.Add("X-Datasource-Uid", "sEx6ZvSVk")
-		_, err = tc.queryService.parseMetricRequest(httpreq.Context(), tc.signedInUser, true, mr, false)
+		_, err = parseMetricRequest(httpreq.Context(), tc.queryService.log, tc.queryService.dataSourceCache, tc.signedInUser, true, mr, false)
 		require.NoError(t, err)
 
 		// Single header with comma syntax
 		httpreq, _ = http.NewRequest(http.MethodPost, "http://localhost/", bytes.NewReader([]byte{}))
 		httpreq.Header.Set("X-Datasource-Uid", "gIEkMvIVz, sEx6ZvSVk")
-		_, err = tc.queryService.parseMetricRequest(httpreq.Context(), tc.signedInUser, true, mr, false)
+		_, err = parseMetricRequest(httpreq.Context(), tc.queryService.log, tc.queryService.dataSourceCache, tc.signedInUser, true, mr, false)
 		require.NoError(t, err)
 	})
 
@@ -294,7 +295,7 @@ func TestParseMetricRequest(t *testing.T) {
 				"type": "postgres"
 			}
 		}`)
-		_, err := tc.queryService.parseMetricRequest(t.Context(), tc.signedInUser, true, mr, false)
+		_, err := parseMetricRequest(t.Context(), tc.queryService.log, tc.queryService.dataSourceCache, tc.signedInUser, true, mr, false)
 		require.Error(t, err)
 	})
 
@@ -315,7 +316,7 @@ func TestParseMetricRequest(t *testing.T) {
 		}`)
 		mr.From = "1753944628000"
 		mr.To = "1753944629000"
-		parsedReq, err := tc.queryService.parseMetricRequest(t.Context(), tc.signedInUser, true, mr, false)
+		parsedReq, err := parseMetricRequest(t.Context(), tc.queryService.log, tc.queryService.dataSourceCache, tc.signedInUser, true, mr, false)
 		require.NoError(t, err)
 		require.NotNil(t, parsedReq)
 		assert.Len(t, parsedReq.parsedQueries, 1)
@@ -391,7 +392,7 @@ func TestParseMetricRequest(t *testing.T) {
 		}
 
 		// with flag enabled
-		parsedReq, err := tc.queryService.parseMetricRequest(t.Context(), tc.signedInUser, true, mr, true)
+		parsedReq, err := parseMetricRequest(t.Context(), tc.queryService.log, tc.queryService.dataSourceCache, tc.signedInUser, true, mr, true)
 		require.NoError(t, err)
 
 		// verify the query-structures were not mutated
@@ -411,7 +412,7 @@ func TestParseMetricRequest(t *testing.T) {
 		)
 
 		// with flag disabled
-		parsedReq2, err := tc.queryService.parseMetricRequest(t.Context(), tc.signedInUser, true, mr, false)
+		parsedReq2, err := parseMetricRequest(t.Context(), tc.queryService.log, tc.queryService.dataSourceCache, tc.signedInUser, true, mr, false)
 		require.NoError(t, err)
 
 		verifyTimestamps(parsedReq2,
@@ -442,7 +443,7 @@ func TestParseMetricRequest(t *testing.T) {
 		}`)
 		mr.From = ""
 		mr.To = ""
-		_, err := tc.queryService.parseMetricRequest(t.Context(), tc.signedInUser, true, mr, true)
+		_, err := parseMetricRequest(t.Context(), tc.queryService.log, tc.queryService.dataSourceCache, tc.signedInUser, true, mr, true)
 		require.Error(t, err)
 		require.ErrorContains(t, err, "'to'")
 	})
@@ -460,7 +461,7 @@ func TestParseMetricRequest(t *testing.T) {
 		}`)
 		mr.From = ""
 		mr.To = ""
-		_, err := tc.queryService.parseMetricRequest(t.Context(), tc.signedInUser, true, mr, true)
+		_, err := parseMetricRequest(t.Context(), tc.queryService.log, tc.queryService.dataSourceCache, tc.signedInUser, true, mr, true)
 		require.Error(t, err)
 		require.ErrorContains(t, err, "'to'")
 	})
@@ -479,7 +480,7 @@ func TestParseMetricRequest(t *testing.T) {
 		}`)
 		mr.From = ""
 		mr.To = ""
-		_, err := tc.queryService.parseMetricRequest(t.Context(), tc.signedInUser, true, mr, true)
+		_, err := parseMetricRequest(t.Context(), tc.queryService.log, tc.queryService.dataSourceCache, tc.signedInUser, true, mr, true)
 		require.Error(t, err)
 		require.ErrorContains(t, err, "'from'")
 	})
@@ -497,7 +498,7 @@ func TestParseMetricRequest(t *testing.T) {
 		}`)
 		mr.From = ""
 		mr.To = ""
-		_, err := tc.queryService.parseMetricRequest(t.Context(), tc.signedInUser, true, mr, true)
+		_, err := parseMetricRequest(t.Context(), tc.queryService.log, tc.queryService.dataSourceCache, tc.signedInUser, true, mr, true)
 		require.Error(t, err)
 		require.ErrorContains(t, err, "'from'")
 	})
@@ -995,6 +996,10 @@ type testClient struct {
 	queryDataCalls           int
 	queryDataStubbedResponse *backend.QueryDataResponse
 	queryDataStubbedError    error
+}
+
+func (c *testClient) QueryChunkedData(ctx context.Context, req data.QueryDataRequest, _ chunked.RawChunkReceiver) (*backend.QueryDataResponse, error) {
+	return c.QueryData(ctx, req)
 }
 
 func (c *testClient) QueryData(ctx context.Context, req data.QueryDataRequest) (*backend.QueryDataResponse, error) {

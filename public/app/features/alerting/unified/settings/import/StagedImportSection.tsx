@@ -77,10 +77,10 @@ function StagedConfigurationSection({ autoSync }: StagedConfigurationSectionProp
   // The sync's own copy, or another import that keeps the sync from writing one.
   const isSyncedCopy = Boolean(
     autoSync &&
-      stagedConfig &&
-      (autoSync.state.kind === 'unconfigured'
-        ? isStoppedSyncCopy(autoSync, stagedConfig)
-        : stagedConfig.identifier === autoSync.getSyncIdentifier(syncUid))
+    stagedConfig &&
+    (autoSync.state.kind === 'unconfigured'
+      ? isStoppedSyncCopy(autoSync, stagedConfig)
+      : stagedConfig.identifier === autoSync.getSyncIdentifier(syncUid))
   );
   const otherStagedConfig = stagedConfig && !isSyncedCopy ? stagedConfig : undefined;
 

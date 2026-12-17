@@ -22,7 +22,7 @@ interface Props {
   navModel: NavModel;
 }
 
-export function UpgradePage({ navModel }: Props) {
+function UpgradePage({ navModel }: Props) {
   return (
     <Page navModel={navModel}>
       <Page.Contents>

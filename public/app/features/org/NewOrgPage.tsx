@@ -27,7 +27,7 @@ const pageNav: NavModelItem = {
   text: 'New organization',
 };
 
-export const NewOrgPage = ({ createOrganization }: Props) => {
+const NewOrgPage = ({ createOrganization }: Props) => {
   const createOrg = async (newOrg: { name: string }) => {
     await createOrganization(newOrg);
     window.location.href = getConfig().appSubUrl + '/org';

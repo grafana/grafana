@@ -57,7 +57,7 @@ const DASHBOARD_CHILDREN: NavEntryBuilder[] = [
   {
     when: () =>
       isSignedIn() &&
-      getFeatureFlagClient().getBooleanValue(FlagKeys.GrafanaDashboardGlobalVariables, false) &&
+      getFeatureFlagClient().getBooleanValue(FlagKeys.GrafanaDashboardGlobalVariables, true) &&
       dashboardVariablesAccess(),
     build: () => ({
       text: 'Variables',

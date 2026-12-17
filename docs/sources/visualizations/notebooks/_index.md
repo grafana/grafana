@@ -88,7 +88,7 @@ To create a notebook from the **Notebooks** page, follow these steps:
    - **Heading**: Adds an H1 heading.
    - **Paragraph**: Adds a text block that you can format with Markdown.
    - **Code**: Adds a code block. Select a language, like Go, SQL, or plain text.
-   - **Visualization**: Adds an empty visualization with its query editor below it. For more details on configuring visualizations in notebooks, refer to the [Visualization blocks](#visualization-blocks) section of this page.
+   - **Visualization**: Adds an empty visualization with its query editor below it. For more details on configuring visualizations in notebooks, refer to the [Visualization blocks](#visualization-blocks) section of this page. To start from a saved query instead, refer to [Add a visualization from a saved query](#add-a-visualization-from-a-saved-query).
 
    You can also type a forward slash (`/`) to open a list of block types from which to select.
 
@@ -184,6 +184,39 @@ Visualization blocks have the following controls:
 
 Title, query, and visualization editing aren't available for linked library panels in a notebook.
 
+### Add a visualization from a saved query
+
+You can create a visualization block from a [saved query](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/visualizations/panels-visualizations/query-transform-data/#saved-queries) instead of writing the query yourself.
+Grafana adds the query to the block and suggests a visualization type based on the query results.
+
+{{< admonition type="note" >}}
+Saved queries is only available on Grafana Enterprise and Grafana Cloud.
+The **New from Saved Queries** option only displays when you have permission to read saved queries.
+{{< /admonition >}}
+
+To add a visualization from a saved query, follow these steps:
+
+1. Navigate to **Notebooks**.
+1. Open the notebook to which you want to add the visualization.
+1. Click **Editing** in the mode selector drop-down.
+1. Do one of the following:
+   - To replace an empty text block, type `/`, hover over **Visualization**, and select **New from Saved Queries**.
+   - To add the visualization above another block, click the plus icon at the block's top-left corner, hover over **Visualization**, and select **New from Saved Queries**.
+   - To add it at the end of the notebook, click the **Visualization** drop-down and select **New from Saved Queries**.
+
+1. In the [**Saved queries** dialog box](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/visualizations/panels-visualizations/query-transform-data/#saved-queries-dialog-box), select the query you want to use.
+
+   If you close the **Saved queries** dialog box without selecting a query, Grafana doesn't add a block.
+
+1. Click **Select query**.
+1. (Optional) Update the panel title.
+
+   The block uses the saved query title as its panel title, but you can update this.
+
+1. (Optional) To choose a different visualization type, hover over the panel header and click **Change visualization**.
+
+   Grafana selects a visualization type based on the query results for the notebook's time range.
+
 ### Panel time range
 
 Panels use the notebook's time range unless you set a separate range for a panel.
@@ -216,7 +249,7 @@ However, you don't need to be in edit mode or have permission to edit the dashbo
 To add a panel from a dashboard to a notebook, follow these steps:
 
 1. Navigate to the dashboard that contains the panel you want to add.
-1. Hover your cursor over the panel and click the panel menu icon that appears in the top-right corner.
+1. Hover your cursor over the panel to display the actions tooltip, and click the **More actions** menu icon.
 1. Select **Add to notebook**.
 1. In the **Add panel to notebook** dialog box, configure the options described in [Add panel to notebook options](#add-panel-to-notebook-options).
 1. Click **Add to notebook**.

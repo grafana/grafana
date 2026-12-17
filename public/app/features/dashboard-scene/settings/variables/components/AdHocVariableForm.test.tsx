@@ -1,6 +1,7 @@
 import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import * as React from 'react';
+import { seedDataSources } from 'test/helpers/seedDataSources';
 
 import { selectors } from '@grafana/e2e-selectors';
 import { mockBoundingClientRect } from '@grafana/test-utils';
@@ -8,17 +9,25 @@ import { mockDataSource } from 'app/features/alerting/unified/testSetup/mockData
 
 import { AdHocVariableForm, type AdHocVariableFormProps } from './AdHocVariableForm';
 
-const defaultDatasource = mockDataSource({
-  name: 'Default Test Data Source',
-  uid: 'test-ds',
-  type: 'test',
-});
+const defaultDatasource = mockDataSource(
+  {
+    name: 'Default Test Data Source',
+    uid: 'test-ds',
+    type: 'test',
+  },
+  // The data source list only holds plugins with at least one capability
+  { metrics: true }
+);
 
-const promDatasource = mockDataSource({
-  name: 'Prometheus',
-  uid: 'prometheus',
-  type: 'prometheus',
-});
+const promDatasource = mockDataSource(
+  {
+    name: 'Prometheus',
+    uid: 'prometheus',
+    type: 'prometheus',
+  },
+  // The data source list only holds plugins with at least one capability
+  { metrics: true }
+);
 
 jest.mock('@grafana/runtime', () => ({
   ...jest.requireActual('@grafana/runtime'),
@@ -28,6 +37,11 @@ jest.mock('@grafana/runtime', () => ({
     getInstanceSettings: () => ({ ...defaultDatasource }),
   }),
 }));
+
+beforeEach(() => {
+  // The picker lists data sources from the async cache
+  seedDataSources([defaultDatasource, promDatasource], { legacySrv: 'none' });
+});
 
 describe('AdHocVariableForm', () => {
   beforeAll(() => {
@@ -61,7 +75,9 @@ describe('AdHocVariableForm', () => {
     await user.click(renderer.getByText(/prom/i));
 
     expect(onDataSourceChange).toHaveBeenCalledTimes(1);
-    expect(onDataSourceChange).toHaveBeenCalledWith(promDatasource, undefined);
+    // The picker hands over the list item, not the instance settings
+    const { uid, type, name, meta } = promDatasource;
+    expect(onDataSourceChange).toHaveBeenCalledWith({ uid, type, name, meta });
   });
 
   it('should render the form with allow custom value true', async () => {

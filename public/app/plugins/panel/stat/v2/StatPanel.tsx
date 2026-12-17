@@ -9,75 +9,102 @@ import {
   getFieldDisplayValues,
   type NumericRange,
   type PanelProps,
+  VizOrientation,
 } from '@grafana/data';
 import { findNumericFieldMinMax } from '@grafana/data/internal';
-import { BigValueTextMode, BigValueGraphMode } from '@grafana/schema';
+import { BigValueGraphMode } from '@grafana/schema';
 import { DataLinksContextMenu, useTheme2 } from '@grafana/ui';
 import { type DataLinksContextMenuApi } from '@grafana/ui/internal';
 
-import { type Options } from '../panelcfg.gen';
-
-import { BigValue } from './BigValue/BigValue';
 import { VizRepeater, type VizRepeaterRenderValueProps } from './VizRepeater/VizRepeater';
+import { StatChart } from './chart/StatChart';
+import { ComparisonBadge } from './comparison/ComparisonBadge';
+import { getComparisonContent, resolveComparison } from './comparison/comparison';
+import { getComparisonColor, getComparisonLabels } from './comparison/comparisonLabels';
+import { getComparisonInput } from './comparison/getComparisonInput';
+import { resolveLabel } from './label';
+import { StatLayout } from './layout/StatLayout';
+import { getSeriesLayout } from './layout/seriesLayout';
+import { resolveLayout, resolveSize } from './layout/typeSpec';
+import { type StatV2Options } from './types';
 
 export const StatPanel = memo(
   ({
     timeRange,
     options,
     fieldConfig,
-    title,
     data,
     replaceVariables,
     timeZone,
     height,
     width,
     renderCounter,
-  }: PanelProps<Options>) => {
+  }: PanelProps<StatV2Options>) => {
     const theme = useTheme2();
-
-    const getTextMode = useCallback(() => {
-      // If we have manually set displayName or panel title switch text mode to value and name
-      if (options.textMode === BigValueTextMode.Auto && (fieldConfig.defaults.displayName || !title)) {
-        return BigValueTextMode.ValueAndName;
-      }
-
-      return options.textMode;
-    }, [options.textMode, fieldConfig.defaults.displayName, title]);
 
     const renderComponent = useCallback(
       (
         valueProps: VizRepeaterRenderValueProps<FieldDisplay, DisplayValueAlignmentFactors>,
         menuProps: DataLinksContextMenuApi
       ): JSX.Element => {
-        const { value, alignmentFactors, width, height, count } = valueProps;
+        const { value, width, height, index, count, columns } = valueProps;
         const { openMenu, targetClassName } = menuProps;
-        let sparkline = value.sparkline;
-        if (sparkline) {
-          sparkline.timeRange = timeRange;
-        }
+        const size = resolveSize(options.size);
+        const comparison = resolveComparison(options, size);
+        const sparkline = value.sparkline?.y.type === FieldType.number ? { ...value.sparkline, timeRange } : undefined;
+        const chartColor = value.display.color
+          ? theme.visualization.getColorByName(value.display.color)
+          : theme.colors.text.primary;
+        const input = comparison.form === 'off' ? undefined : getComparisonInput(value, theme, timeZone, timeRange);
+
+        const series = getSeriesLayout(size, resolveLayout(size, options.layout), count);
 
         return (
-          <BigValue
-            value={value.display}
-            count={count}
-            sparkline={sparkline}
-            colorMode={options.colorMode}
-            graphMode={options.graphMode}
-            justifyMode={options.justifyMode}
-            textMode={getTextMode()}
-            alignmentFactors={alignmentFactors}
-            text={options.text}
+          <StatLayout
+            value={{ ...value.display, title: resolveLabel(options, value.display.title, replaceVariables) }}
+            size={size}
+            format={series.format}
+            chartPlacement={series.chartPlacement}
+            divider={{ left: index % columns > 0, top: index >= columns }}
             width={width}
             height={height}
-            theme={theme}
             onClick={openMenu}
             className={targetClassName}
-            disableWideLayout={!options.wideLayout}
-            percentChangeColorMode={options.percentChangeColorMode}
+            renderChart={
+              sparkline &&
+              ((box) => (
+                <StatChart
+                  sparkline={sparkline}
+                  width={box.width}
+                  height={box.height}
+                  color={chartColor}
+                  showArea={options.graphMode === BigValueGraphMode.Area}
+                  showAxes={size === 'large'}
+                  bleed={box.placement === 'backdrop' || box.placement === 'below-bleed'}
+                  timeZone={timeZone}
+                />
+              ))
+            }
+            comparison={
+              input && (
+                <ComparisonBadge
+                  content={getComparisonContent(input, comparison.value, getComparisonLabels())}
+                  color={getComparisonColor(
+                    input.absoluteChange ?? input.percentChange ?? 0,
+                    options.percentChangeColorMode,
+                    value,
+                    theme
+                  )}
+                  size={size}
+                  showBasis={comparison.form === 'full'}
+                  inline={size === 'small'}
+                />
+              )
+            }
           />
         );
       },
-      [theme, timeRange, options, getTextMode]
+      [options, theme, timeZone, timeRange, replaceVariables]
     );
 
     const renderValue = useCallback(
@@ -98,6 +125,19 @@ export const StatPanel = memo(
         return renderComponent(valueProps, {});
       },
       [renderComponent]
+    );
+
+    const getLayout = useCallback(
+      (count: number) => {
+        const size = resolveSize(options.size);
+        const { orientation, minWidth, minHeight, wrap } = getSeriesLayout(
+          size,
+          resolveLayout(size, options.layout),
+          count
+        );
+        return { orientation, minVizWidth: minWidth, minVizHeight: minHeight, wrap };
+      },
+      [options.size, options.layout]
     );
 
     const getValues = useCallback((): FieldDisplay[] => {
@@ -130,7 +170,7 @@ export const StatPanel = memo(
         theme,
         data: data.series,
         sparkline: options.graphMode !== BigValueGraphMode.None,
-        percentChange: options.showPercentChange,
+        percentChange: resolveComparison(options, resolveSize(options.size)).form !== 'off',
         timeZone,
       });
     }, [data, fieldConfig, theme, options, replaceVariables, timeZone]);
@@ -143,10 +183,10 @@ export const StatPanel = memo(
         width={width}
         height={height}
         source={data}
-        itemSpacing={3}
+        itemSpacing={0}
         renderCounter={renderCounter}
-        autoGrid={true}
-        orientation={options.orientation}
+        getLayout={getLayout}
+        orientation={VizOrientation.Vertical}
       />
     );
   }

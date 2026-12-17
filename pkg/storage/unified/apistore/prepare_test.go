@@ -17,6 +17,7 @@ import (
 	"google.golang.org/grpc"
 	grpccodes "google.golang.org/grpc/codes"
 	grpcstatus "google.golang.org/grpc/status"
+	apiequality "k8s.io/apimachinery/pkg/api/equality"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	v1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -1601,4 +1602,17 @@ func TestCheckGVK(t *testing.T) {
 		require.Equal(t, group+"/v2", out.GetAPIVersion())
 		require.Equal(t, "Widget", out.GetKind())
 	})
+}
+
+func TestSemanticComparesTimes(t *testing.T) {
+	type spec struct {
+		Start *time.Time
+	}
+	start := time.Date(2026, 12, 8, 11, 0, 0, 0, time.UTC)
+	sameInstant := start.In(time.FixedZone("CET", 3600))
+	later := start.Add(time.Minute)
+
+	require.True(t, apiequality.Semantic.DeepEqual(spec{Start: &start}, spec{Start: &sameInstant}))
+	require.False(t, apiequality.Semantic.DeepEqual(spec{Start: &start}, spec{Start: &later}))
+	require.False(t, apiequality.Semantic.DeepEqual(spec{Start: &start}, spec{}))
 }

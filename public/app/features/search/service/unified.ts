@@ -1,10 +1,6 @@
 import { isEmpty } from 'lodash';
 
-import {
-  API_GROUP as DASHBOARD_API_GROUP,
-  BASE_URL as v0alphaBaseURL,
-  type ManagedBy,
-} from '@grafana/api-clients/rtkq/dashboard/v0alpha1';
+import { BASE_URL as v0alphaBaseURL, type ManagedBy } from '@grafana/api-clients/rtkq/dashboard/v0alpha1';
 import {
   arrayToDataFrame,
   type DataFrame,
@@ -15,7 +11,6 @@ import {
 import { t } from '@grafana/i18n';
 import { config, getBackendSrv } from '@grafana/runtime';
 import { generatedAPI, type ListStarsApiResponse } from 'app/api/clients/collections/v1alpha1';
-import { getAPIBaseURL } from 'app/api/utils';
 import { type TermCount } from 'app/core/components/TagFilter/TagFilter';
 import { CORE_KINDS } from 'app/core/kinds/coreKinds';
 import kbn from 'app/core/utils/kbn';
@@ -184,6 +179,7 @@ export class UnifiedSearcher implements GrafanaSearcher {
     }
 
     let loadMax = 0;
+    let loadPageSize: number | undefined;
     let pending: Promise<void> | undefined = undefined;
 
     // This is the frame we will return. We keep this in closure of the getNextPage function, which may be appending
@@ -193,7 +189,8 @@ export class UnifiedSearcher implements GrafanaSearcher {
     const getNextPage = async () => {
       while (view.dataFrame.length < Math.min(loadMax, meta.count)) {
         const offset = view.dataFrame.length;
-        const nextPageUrl = `${uri}&offset=${offset}`;
+        const pageUri = loadPageSize ? uri.replace(/([?&])limit=\d+/, `$1limit=${loadPageSize}`) : uri;
+        const nextPageUrl = `${pageUri}&offset=${offset}`;
         const resp = await this.fetchResponse(nextPageUrl);
         if (resp.hits.length === 0) {
           // The initial total can be an upper bound. No more visible rows can advance this offset.
@@ -231,10 +228,14 @@ export class UnifiedSearcher implements GrafanaSearcher {
       // This will be mutated when loadMoreItems is called.
       view,
 
-      loadMoreItems: async (stopIndex: number): Promise<void> => {
+      loadMoreItems: async (stopIndex: number, pageSize?: number): Promise<void> => {
         loadMax = Math.max(loadMax, stopIndex + 1);
+        if (pageSize) {
+          loadPageSize = Math.max(loadPageSize ?? 0, pageSize);
+        }
         pending ??= getNextPage().finally(() => {
           pending = undefined;
+          loadPageSize = undefined;
         });
         return pending;
       },
@@ -364,9 +365,10 @@ export class UnifiedSearcher implements GrafanaSearcher {
       uri += `&permission=${query.permission}`;
     }
 
-    if (query.deleted) {
-      uri = `${getAPIBaseURL(DASHBOARD_API_GROUP, 'v1beta1')}/dashboards/?labelSelector=grafana.app/get-trash=true`;
+    if (query.lifecycle) {
+      uri += `&lifecycle=${query.lifecycle}`;
     }
+
     return uri;
   }
 

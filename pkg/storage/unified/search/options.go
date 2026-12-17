@@ -69,7 +69,7 @@ func NewSearchOptions(
 		if root == "" {
 			root = filepath.Join(cfg.DataPath, "unified-search", "bleve")
 		}
-		err := os.MkdirAll(root, 0750)
+		err := os.MkdirAll(root, 0o750)
 		if err != nil {
 			return resource.SearchOptions{}, err
 		}

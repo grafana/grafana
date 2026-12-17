@@ -92,9 +92,11 @@ func TestLegacyCheckUntypedRequesterParity(t *testing.T) {
 							return nil, nil
 						},
 					))
-					service := NewTestService("u-1", nil, nil).WithLegacyScopeResolvers(acimpl.ProvideScopeResolverRegistry(ac), types.OrgNamespaceFormatter)
+					service, scopeResolverErr := NewTestService("u-1", nil, nil).WithLegacyScopeResolvers(acimpl.ProvideScopeResolverRegistry(ac), types.OrgNamespaceFormatter)
+					require.NoError(t, scopeResolverErr)
+
 					service.store, service.permissionStore = nil, nil
-					client := &untypedLegacyCheckClient{client: newEmbeddedLegacyCheckTestClient(service)}
+					client := &untypedLegacyCheckClient{client: newEmbeddedLegacyCheckTestClient(t, service)}
 					require.NoError(t, ac.SetLegacyCheckClient(client, types.OrgNamespaceFormatter, nil))
 
 					synctest.Test(t, func(t *testing.T) {
@@ -104,9 +106,11 @@ func TestLegacyCheckUntypedRequesterParity(t *testing.T) {
 						synctest.Wait()
 						if mode.primary {
 							require.Len(t, client.errors, 1)
-							require.NoError(t, client.errors[0])
 						} else {
 							require.Empty(t, client.errors)
+						}
+						for _, err := range client.errors {
+							require.NoError(t, err)
 						}
 					})
 				})

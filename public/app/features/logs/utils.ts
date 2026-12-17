@@ -4,6 +4,7 @@ import { type MouseEvent } from 'react';
 import { lastValueFrom, map, type Observable } from 'rxjs';
 
 import {
+  DataFrameType,
   LogLevel,
   type LogRowModel,
   type LogLabelStatsModel,
@@ -35,7 +36,6 @@ import { t } from '@grafana/i18n';
 import { FlagKeys, getFeatureFlagClient } from '@grafana/runtime/internal';
 import { getConfig } from 'app/core/config';
 
-import { getLogsExtractFields } from '../explore/Logs/LogsTable';
 import { downloadDataFrameAsCsv, downloadLogsModelAsTxt } from '../inspector/utils/download';
 
 import { LOG_LINE_BODY_FIELD_NAME } from './components/fieldSelector/logFields';
@@ -186,8 +186,17 @@ export const checkLogsSampled = (logRow: LogRowModel): string | undefined => {
     : `${logRow.labels.__adaptive_logs_sampled__}% of logs like this one have been dropped by Adaptive Logs`;
 };
 
+export const checkLogsFromTimeMachine = (logRow: LogRowModel): string | undefined => {
+  if (!logRow.labels.__time_machine__) {
+    return undefined;
+  }
+  return 'This log line was dropped by Adaptive Logs but remains available for a limited time';
+};
+
 export const escapeUnescapedString = (string: string) =>
   string.replace(/\\r\\n|\\n|\\t|\\r/g, (match: string) => (match.slice(1) === 't' ? '\t' : '\n'));
+
+export const NEWLINES_REGEX = /(\r\n|\n|\r)/g;
 
 function getDataframeFieldValues(log: LogRowModel): Record<string, string> {
   return getDataframeFields(log).reduce<Record<string, string>>((acc, field) => {
@@ -624,4 +633,32 @@ export function getLogsVisibleRange(logs: LogRowModel[]) {
     end = values[values.length - 1];
   }
   return { end, start };
+}
+
+// TODO: explore if `logsFrame.ts` can help us with getting the right fields
+// TODO Why is typeInfo not defined on the Field interface?
+function getLogsExtractFields(dataFrame: DataFrame) {
+  return dataFrame.fields
+    .filter((field: Field & { typeInfo?: { frame: string } }) => {
+      const isFieldLokiLabels =
+        field.typeInfo?.frame === 'json.RawMessage' &&
+        field.name === 'labels' &&
+        dataFrame?.meta?.type !== DataFrameType.LogLines;
+      const isFieldDataplaneLabels =
+        field.name === 'labels' && field.type === FieldType.other && dataFrame?.meta?.type === DataFrameType.LogLines;
+      return isFieldLokiLabels || isFieldDataplaneLabels;
+    })
+    .flatMap((field: Field) => {
+      return [
+        {
+          id: 'extractFields',
+          options: {
+            format: 'json',
+            keepTime: false,
+            replace: false,
+            source: field.name,
+          },
+        },
+      ];
+    });
 }
