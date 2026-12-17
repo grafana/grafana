@@ -26,6 +26,10 @@ interface MinimumResult {
   registry: string;
 }
 
+interface Report extends MinimumResult {
+  grafanaDependency: string | null;
+}
+
 export interface CommandOutput {
   exitCode: number;
   stdout: string;
@@ -250,11 +254,21 @@ async function* readBundledUIVersions(fetchImpl: typeof fetch, registry: string,
   }
 }
 
-function formatResult(result: MinimumResult): string {
+function toReport(result: MinimumResult): Report {
+  const { uiVersion, minimumGrafanaVersion, ...rest } = result;
+  // Without `-0`, grafana.com treats prerelease builds such as Grafana Cloud's `14.1.0-<build>` as older than 14.1.0,
+  // so the plugin could not be installed on them.
+  const grafanaDependency = minimumGrafanaVersion ? `>=${minimumGrafanaVersion}-0` : null;
+  return { uiVersion, minimumGrafanaVersion, grafanaDependency, ...rest };
+}
+
+function formatResult(result: Report): string {
   if (result.minimumGrafanaVersion) {
     return [
       `Grafana ${result.minimumGrafanaVersion} and every later release include @grafana/ui ${result.uiVersion} or newer.`,
-      `Set "grafanaDependency": ">=${result.minimumGrafanaVersion}" in your plugin's plugin.json.`,
+      `Set "grafanaDependency": "${result.grafanaDependency}" in your plugin's plugin.json.`,
+      `The -0 also allows Grafana Cloud builds of ${result.minimumGrafanaVersion}, some of which may predate ` +
+        `@grafana/ui ${result.uiVersion}, so check for newer @grafana/ui features at runtime.`,
     ].join('\n');
   }
   if (result.includedIn.length > 0) {
@@ -351,7 +365,7 @@ export async function run(args: string[], options: RunOptions): Promise<CommandO
     return fail('This command needs Node.js 18 or later.');
   }
   try {
-    const result = await getMinimum(uiVersion, target, registry, options, fetchImpl);
+    const result = toReport(await getMinimum(uiVersion, target, registry, options, fetchImpl));
     return {
       exitCode: result.minimumGrafanaVersion ? 0 : result.cloudOnly ? 2 : 3,
       stdout: parsed.json ? JSON.stringify(result, null, 2) : formatResult(result),

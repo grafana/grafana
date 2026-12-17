@@ -98,7 +98,9 @@ describe('grafana-ui minimum', () => {
       exitCode: 0,
       stdout:
         'Grafana 14.1.0 and every later release include @grafana/ui 100.2.0 or newer.\n' +
-        'Set "grafanaDependency": ">=14.1.0" in your plugin\'s plugin.json.',
+        'Set "grafanaDependency": ">=14.1.0-0" in your plugin\'s plugin.json.\n' +
+        'The -0 also allows Grafana Cloud builds of 14.1.0, some of which may predate @grafana/ui 100.2.0, ' +
+        'so check for newer @grafana/ui features at runtime.',
       stderr: '',
     });
   });
@@ -109,6 +111,7 @@ describe('grafana-ui minimum', () => {
     expect(JSON.parse(output.stdout)).toEqual({
       uiVersion: '100.2.0',
       minimumGrafanaVersion: '14.1.0',
+      grafanaDependency: '>=14.1.0-0',
       cloudOnly: false,
       includedIn: [],
       publishedAt: null,
@@ -187,6 +190,7 @@ describe('grafana-ui minimum', () => {
     });
     expect(JSON.parse(json.stdout)).toMatchObject({
       minimumGrafanaVersion: null,
+      grafanaDependency: null,
       cloudOnly: false,
       includedIn: ['13.4.6', '13.4.5'],
     });
@@ -221,7 +225,11 @@ describe('grafana-ui minimum', () => {
 
       const output = await runMinimum(['minimum', version, '--json'], fetchImpl);
 
-      expect(JSON.parse(output.stdout).minimumGrafanaVersion).toBe(version.replace(/^v/, ''));
+      const plainVersion = version.replace(/^v/, '');
+      expect(JSON.parse(output.stdout)).toMatchObject({
+        minimumGrafanaVersion: plainVersion,
+        grafanaDependency: `>=${plainVersion}-0`,
+      });
       expect(output.exitCode).toBe(0);
       expect(fetchImpl).not.toHaveBeenCalled();
     }
@@ -254,6 +262,7 @@ describe('grafana-ui minimum', () => {
 
       expect(JSON.parse(output.stdout)).toMatchObject({
         uiVersion: version,
+        grafanaDependency: null,
         cloudOnly: true,
         publishedAt: changelog.slice(changelog.indexOf('(') + 1, changelog.indexOf(')')),
       });
