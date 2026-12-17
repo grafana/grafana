@@ -1196,6 +1196,9 @@
           },
           "spec": {
             "$ref": "#/components/schemas/MetaSpec"
+          },
+          "status": {
+            "$ref": "#/components/schemas/MetaStatus"
           }
         },
         "x-kubernetes-group-version-kind": [
@@ -1447,6 +1450,9 @@
           "role": {
             "type": "string",
             "enum": ["Admin", "Editor", "Viewer", "None"]
+          },
+          "slug": {
+            "type": "string"
           },
           "type": {
             "type": "string",
@@ -2001,6 +2007,30 @@
             "additionalProperties": {
               "type": "string"
             }
+          }
+        },
+        "additionalProperties": false
+      },
+      "MetaStatus": {
+        "type": "object",
+        "properties": {
+          "resolution": {
+            "description": "Present when the plugin's metadata could not be resolved. The spec is then empty, so identify\nthe plugin by metadata.name and check this before reading anything else.",
+            "type": "object",
+            "required": ["reason", "message", "retryable"],
+            "properties": {
+              "message": {
+                "type": "string"
+              },
+              "reason": {
+                "type": "string",
+                "enum": ["NotFound", "Unavailable", "Invalid"]
+              },
+              "retryable": {
+                "type": "boolean"
+              }
+            },
+            "additionalProperties": false
           }
         },
         "additionalProperties": false

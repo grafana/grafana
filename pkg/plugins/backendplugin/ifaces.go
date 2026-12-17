@@ -3,8 +3,8 @@ package backendplugin
 import (
 	"context"
 
-	v3 "github.com/grafana/grafana-app-sdk/plugin/client/v3"
 	"github.com/grafana/grafana-plugin-sdk-go/backend"
+	v3 "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
 	"github.com/grafana/grafana/pkg/plugins/log"
 )
 

@@ -322,6 +322,21 @@ describe('SeriesEditor', () => {
     });
   });
 
+  it('updates the X matcher without mutating the supplied series or data fields', async () => {
+    const user = userEvent.setup();
+    const series: XYSeriesConfig[] = [{ x: { matcher: { id: FieldMatcherID.byName, options: 'ax' } } }];
+    const data = makeTestData();
+    const { lastConfig } = renderEditor({ value: series, contextOverrides: { data } });
+
+    await user.click(screen.getByTestId('field-name-picker-x'));
+
+    expect(lastConfig()[0].x?.matcher.options).toBe('x-field');
+    expect(series[0].x?.matcher.options).toBe('ax');
+    const picker = fieldNamePickerMock.mock.calls.find(([props]) => props.item.id === 'x')?.[0];
+    expect(picker?.context.data[0].fields[1].state?.origin).toEqual({ frameIndex: 0, fieldIndex: 1 });
+    expect(data[0].fields[1].state?.origin).toBeUndefined();
+  });
+
   describe('dimension fields', () => {
     it.each(['x', 'y', 'size', 'color'] as Array<'x' | 'y' | 'size' | 'color'>)(
       'sets the %s field matcher',

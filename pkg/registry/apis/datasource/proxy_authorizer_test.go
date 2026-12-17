@@ -119,7 +119,7 @@ func TestProxyRouteDelegatedActions(t *testing.T) {
 				} {
 					allowed, err := check(krequest.WithNamespace(t.Context(), "stacks-11"), &user.SignedInUser{}, "ds-1", tc.action)
 					require.NoError(t, err)
-					want := tc.verb == grantedVerb && (scope == "" || scope == "/datasources/"+tc.subresource)
+					want := tc.verb == grantedVerb && (scope == "" || scope == "/datasources" || scope == "/datasources/"+tc.subresource)
 					require.Equal(t, want, allowed, tc.action)
 				}
 			})

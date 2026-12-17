@@ -1619,6 +1619,10 @@
         "rules-error": "Kayıt kuralları yüklenemedi",
         "search-issues": "Sonuçları görmek için aramayı değiştirin"
       },
+      "redirect": {
+        "dropped-filters": "",
+        "loading": ""
+      },
       "routing": {
         "default-policy": "Varsayılan politika",
         "delivered-to": "Teslim alan:",
@@ -5170,6 +5174,24 @@
       }
     }
   },
+  "browse-resources": {
+    "feedback": {
+      "find": "",
+      "layout": "",
+      "missing": "",
+      "other": "",
+      "question": "",
+      "skip": "",
+      "slow": "",
+      "thanks": ""
+    },
+    "redirect": {
+      "dashboards": "",
+      "feedback": "",
+      "notebooks": "",
+      "switch-to-classic-view": ""
+    }
+  },
   "candlestick": {
     "additional-fields-options": {
       "label-ignore": "Yok say",
@@ -6354,6 +6376,8 @@
       "variable-adhoc-enable-group-by": "Değişkenin gruplama ölçütünü değiştir",
       "variable-allow-custom-value": "Değişkenin özel değerlere izin verme ayarını değiştir",
       "variable-constant-value": "Değişken değerini değiştir",
+      "variable-create-folder": "",
+      "variable-create-global": "",
       "variable-custom-all-value": "Değişkenin özel \"Tümü\" değerini değiştir",
       "variable-datasource": "Değişkenin veri kaynağını değiştir",
       "variable-datasource-name-filter": "Değişkenin ad filtresini değiştir",
@@ -7123,6 +7147,27 @@
         },
         "remove": "Kaldır",
         "required-by": "{{names}} için gerekli",
+        "scope": {
+          "changed-while-creating": "",
+          "create-description": "",
+          "create-folder": "",
+          "create-global": "",
+          "creating": "",
+          "dashboard": "",
+          "dashboard-description": "",
+          "folder": "",
+          "folder-description": "",
+          "folder-note": "",
+          "global": "",
+          "global-description": "",
+          "global-note": "",
+          "keep-on-dashboard": "",
+          "label": "",
+          "name-taken-folder": "",
+          "name-taken-global": "",
+          "name-taken-in-dashboard-folder": "",
+          "not-added": ""
+        },
         "selection-options": {
           "allow-custom-values": "Özel değerlere izin ver",
           "allow-custom-values-description": "Kullanıcıların değer girmesine izin verir",
@@ -7747,6 +7792,7 @@
         "discard": "Vazgeç",
         "keep-working": "Çalışmaya devam et",
         "save": "Kaydet",
+        "save-as-copy": "",
         "stop-and-leave": "Durdur ve çık",
         "stop-and-switch": "Durdur ve geçiş yap",
         "text": {
@@ -15026,9 +15072,38 @@
       "text-disabled": "Devre dışı"
     },
     "plugin-docs": {
+      "breadcrumb-label": "",
+      "callout": {
+        "caution": "",
+        "important": "",
+        "note": "",
+        "tip": "",
+        "warning": ""
+      },
+      "copy-code": "",
+      "empty": {
+        "title": ""
+      },
+      "error": {
+        "title": ""
+      },
+      "grafana-com-link": "",
+      "loading": "",
+      "nav-heading": "",
+      "nav-version": "",
       "newer-only": {
         "link": "",
         "title": ""
+      },
+      "not-found": {
+        "link": "",
+        "title": ""
+      },
+      "unsupported": {
+        "title": ""
+      },
+      "video": {
+        "play": ""
       }
     },
     "plugin-enterprise-badge": {
@@ -17537,6 +17612,8 @@
       "label-percent": ""
     },
     "description-graph-mode": "İstatistik paneli grafiği/mini grafik modu",
+    "description-label-text": "",
+    "description-show-label": "",
     "description-text-mode": "Yalnızca adın mı yoksa ad ve değerin birlikte mi görüntüleneceğini belirleyin",
     "graph-mode": {
       "options": {
@@ -17554,7 +17631,9 @@
     "name-comparison": "",
     "name-comparison-value": "",
     "name-graph-mode": "Grafik modu",
+    "name-label-text": "",
     "name-layout": "",
+    "name-show-label": "",
     "name-show-percent-change": "Yüzde değişimini göster",
     "name-size": "",
     "name-text-alignment": "Metin hizalama",
@@ -17566,6 +17645,7 @@
       "label-same-as-value": "Değerle aynı",
       "label-standard": "Standart"
     },
+    "placeholder-label-text": "",
     "presets": {
       "horizontal-threshold-value": "Yatay eşik değeri",
       "horizontal-threshold-value-desc": "Yatay, eşiklerden alınan değer rengi, mini grafik yok",
@@ -17587,6 +17667,10 @@
     "quick-edits": {
       "calculation": "Hesaplama",
       "color": "Renk",
+      "label-from-data": "",
+      "label-hidden": "",
+      "label-text": "",
+      "show-label": "",
       "text": "Metin",
       "text-title-size": "Başlık boyutu",
       "text-value-size": "Değer boyutu"
@@ -18030,11 +18114,15 @@
     "editor": {
       "aria-label-content": "Metin içeriği",
       "aria-label-mode": "Metin modu: {{mode}}",
+      "css-file": "",
+      "css-size-warning": "",
+      "edit-file": "",
       "feedback": "Geri bildirim gönder",
       "footer-line-numbers": "Satır numaraları",
       "format-bold": "K",
       "format-heading": "B",
       "format-italic": "İ",
+      "formatting-actions": "",
       "language-plaintext": "Düz metin",
       "mode-code": "Kod",
       "mode-html": "HTML",
