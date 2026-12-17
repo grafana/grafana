@@ -41,7 +41,7 @@ func TestLegacyRequesterContextIsCopied(t *testing.T) {
 	key, namespace := "caller-key", ""
 	req := legacyRequest()
 	req.Identity.CacheKey, req.Identity.RequesterNamespace = &key, &namespace
-	_, err := client.LegacyGetUserPermissions(t.Context(), legacyCaller("stacks-12", "authz.grafana.app/legacyuserpermissions:get"), req)
+	_, err := client.LegacyGetUserPermissions(t.Context(), legacyCaller("stacks-12", "authz.grafana.app/userpermissions:get"), req)
 	require.NoError(t, err)
 	key, namespace = "changed", "changed"
 	require.Equal(t, "caller-key", *rpc.request.Identity.CacheKey)
@@ -57,7 +57,7 @@ func TestClient_LegacyGetUserPermissionsCompleteSnapshot(t *testing.T) {
 	}}
 	client := &LegacyClient{clientV1: rpc, tracer: noop.Tracer{}}
 	req := legacyRequest()
-	caller := legacyCaller("stacks-12", "authz.grafana.app/legacyuserpermissions:get")
+	caller := legacyCaller("stacks-12", "authz.grafana.app/userpermissions:get")
 	for _, flags := range []struct{ reload, skip bool }{{false, false}, {true, false}, {false, true}, {true, true}} {
 		req.ReloadCache, req.SkipZanzanaCache = flags.reload, flags.skip
 		got, err := client.LegacyGetUserPermissions(t.Context(), caller, req)
@@ -101,7 +101,7 @@ func TestClient_LegacyGetUserPermissionsStreamFailures(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			rpc := &legacyTestRPC{responses: tc.responses, openErr: tc.openErr, recvErr: tc.recvErr}
 			client := &LegacyClient{clientV1: rpc, tracer: noop.Tracer{}}
-			got, err := client.LegacyGetUserPermissions(t.Context(), legacyCaller("stacks-12", "authz.grafana.app/legacyuserpermissions:get"), legacyRequest())
+			got, err := client.LegacyGetUserPermissions(t.Context(), legacyCaller("stacks-12", "authz.grafana.app/userpermissions:get"), legacyRequest())
 			if tc.wantError {
 				require.Error(t, err)
 				if tc.openErr != nil {

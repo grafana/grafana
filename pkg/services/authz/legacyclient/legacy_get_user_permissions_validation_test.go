@@ -21,8 +21,8 @@ func TestClient_LegacyGetUserPermissionsRejectsInvalidCallers(t *testing.T) {
 	}{
 		{"nil", nil, authzlib.ErrMissingAuthInfo},
 		{"no grant", legacyCaller("stacks-12"), ErrLegacyUserPermissionsDenied},
-		{"old grant only", legacyCaller("stacks-12", "authz.grafana.app/userpermissions:get"), ErrLegacyUserPermissionsDenied},
-		{"other namespace", legacyCaller("stacks-13", "authz.grafana.app/legacyuserpermissions:get"), authzlib.ErrNamespaceMismatch},
+		{"former legacy grant only", legacyCaller("stacks-12", "authz.grafana.app/legacyuserpermissions:get"), ErrLegacyUserPermissionsDenied},
+		{"other namespace", legacyCaller("stacks-13", "authz.grafana.app/userpermissions:get"), authzlib.ErrNamespaceMismatch},
 		{"delegated identity", legacyDelegatedCaller{legacyCaller("stacks-12")}, ErrLegacyUserPermissionsDenied},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -57,7 +57,7 @@ func TestClient_LegacyGetUserPermissionsEvaluationScope(t *testing.T) {
 				client := &LegacyClient{clientV1: rpc, tracer: noop.Tracer{}}
 				req := legacyRequest()
 				req.Namespace, req.GlobalOrg, req.NoOrgMembership = tc.namespace, evaluation.global, evaluation.noOrgMembership
-				_, err := client.LegacyGetUserPermissions(t.Context(), legacyCaller("*", "authz.grafana.app/legacyuserpermissions:get"), req)
+				_, err := client.LegacyGetUserPermissions(t.Context(), legacyCaller("*", "authz.grafana.app/userpermissions:get"), req)
 				if !tc.valid {
 					require.ErrorIs(t, err, ErrInvalidLegacyUserPermissionsRequest)
 					require.Zero(t, rpc.calls)
@@ -81,7 +81,7 @@ func TestClient_LegacyGetUserPermissionsRejectsContradictoryScope(t *testing.T) 
 	client := &LegacyClient{clientV1: rpc, tracer: noop.Tracer{}}
 	req := legacyRequest()
 	req.GlobalOrg, req.NoOrgMembership = true, true
-	got, err := client.LegacyGetUserPermissions(t.Context(), legacyCaller("stacks-12", "authz.grafana.app/legacyuserpermissions:get"), req)
+	got, err := client.LegacyGetUserPermissions(t.Context(), legacyCaller("stacks-12", "authz.grafana.app/userpermissions:get"), req)
 	require.ErrorIs(t, err, ErrInvalidLegacyUserPermissionsRequest)
 	require.Empty(t, got.Permissions)
 	require.Zero(t, rpc.calls)
@@ -92,7 +92,7 @@ func TestClient_LegacyGetUserPermissionsNoOrgMembershipDoesNotBypassNamespace(t 
 	client := &LegacyClient{clientV1: rpc, tracer: noop.Tracer{}}
 	req := legacyRequest()
 	req.NoOrgMembership = true
-	got, err := client.LegacyGetUserPermissions(t.Context(), legacyCaller("stacks-13", "authz.grafana.app/legacyuserpermissions:get"), req)
+	got, err := client.LegacyGetUserPermissions(t.Context(), legacyCaller("stacks-13", "authz.grafana.app/userpermissions:get"), req)
 	require.ErrorIs(t, err, authzlib.ErrNamespaceMismatch)
 	require.Empty(t, got.Permissions)
 	require.Zero(t, rpc.calls)
@@ -103,7 +103,7 @@ func TestClient_LegacyGetUserPermissionsGlobalOrgDoesNotBypassNamespace(t *testi
 	client := &LegacyClient{clientV1: rpc, tracer: noop.Tracer{}}
 	req := legacyRequest()
 	req.GlobalOrg = true
-	got, err := client.LegacyGetUserPermissions(t.Context(), legacyCaller("stacks-13", "authz.grafana.app/legacyuserpermissions:get"), req)
+	got, err := client.LegacyGetUserPermissions(t.Context(), legacyCaller("stacks-13", "authz.grafana.app/userpermissions:get"), req)
 	require.ErrorIs(t, err, authzlib.ErrNamespaceMismatch)
 	require.Empty(t, got.Permissions)
 	require.Zero(t, rpc.calls)
@@ -129,7 +129,7 @@ func TestClient_LegacyGetUserPermissionsPreservesIdentityAssertions(t *testing.T
 			client := &LegacyClient{clientV1: rpc, tracer: noop.Tracer{}}
 			req := legacyRequest()
 			req.Identity = tc.identity
-			_, err := client.LegacyGetUserPermissions(t.Context(), legacyGroupedCaller{legacyCaller("stacks-12", "authz.grafana.app/legacyuserpermissions:get")}, req)
+			_, err := client.LegacyGetUserPermissions(t.Context(), legacyGroupedCaller{legacyCaller("stacks-12", "authz.grafana.app/userpermissions:get")}, req)
 			require.NoError(t, err)
 			// Exercise scalar presence through protobuf encoding, not only Go pointers.
 			encoded, err := proto.Marshal(rpc.request)
@@ -157,5 +157,5 @@ type legacyDelegatedCaller struct{ types.AuthInfo }
 
 func (legacyDelegatedCaller) GetIdentityType() types.IdentityType { return types.TypeUser }
 func (legacyDelegatedCaller) GetTokenDelegatedPermissions() []string {
-	return []string{"authz.grafana.app/legacyuserpermissions:get"}
+	return []string{"authz.grafana.app/userpermissions:get"}
 }

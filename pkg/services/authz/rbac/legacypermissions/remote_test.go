@@ -42,7 +42,7 @@ func TestRemoteRejectsBeforeLoading(t *testing.T) {
 	}{
 		{"missing caller", t.Context(), nil, codes.Unauthenticated},
 		{"missing grant", caller("stacks-1"), nil, codes.PermissionDenied},
-		{"old grant", caller("stacks-1", LegacyUserPermissionsGrant), nil, codes.PermissionDenied},
+		{"former legacy grant", caller("stacks-1", "authz.grafana.app/legacyuserpermissions:get"), nil, codes.PermissionDenied},
 		{"wrong tenant", caller("stacks-2", "authz.grafana.app/userpermissions:get"), nil, codes.PermissionDenied},
 		{"wildcard request", granted, func(r *authzv1.LegacyGetUserPermissionsRequest) { r.Namespace = "*" }, codes.InvalidArgument},
 		{"missing identity", granted, func(r *authzv1.LegacyGetUserPermissionsRequest) { r.Identity = nil }, codes.InvalidArgument},
@@ -58,6 +58,16 @@ func TestRemoteRejectsBeforeLoading(t *testing.T) {
 			require.Equal(t, tc.code, status.Code(err))
 		})
 	}
+}
+
+// The embedded caller and Hosted Grafana tokens hold the same grant, so a
+// request that passes the client check also passes the remote server check.
+func TestRemoteAcceptsEmbeddedCallerGrant(t *testing.T) {
+	id := int64(7)
+	req := &authzv1.LegacyGetUserPermissionsRequest{Namespace: "stacks-1", Identity: &authzv1.LegacyPermissionIdentity{Type: "user", Uid: "user-7", InternalId: &id}}
+	ctx := types.WithAuthInfo(t.Context(), LegacyPermissionCaller("stacks-1"))
+	_, err := authorizeRemoteRequest(ctx, req)
+	require.NoError(t, err)
 }
 
 func TestRemoteCacheIsolationAndRefresh(t *testing.T) {

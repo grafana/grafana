@@ -6,14 +6,16 @@ import (
 	"github.com/grafana/authlib/types"
 )
 
-const LegacyUserPermissionsGrant = "authz.grafana.app/legacyuserpermissions:get"
+// UserPermissionsGrant allows enumeration on the embedded client and on the
+// remote server. The modern GetUserPermissions RPC checks the same grant.
+const UserPermissionsGrant = "authz.grafana.app/userpermissions:get"
 
 // LegacyPermissionCaller represents only the trusted in-process Grafana service,
 // never the user whose permissions are being enumerated.
 func LegacyPermissionCaller(namespace string) types.AuthInfo {
 	return authnlib.NewAccessTokenAuthInfo(authnlib.Claims[authnlib.AccessTokenClaims]{
 		Claims: jwt.Claims{Subject: "access-policy:embedded-grafana"},
-		Rest:   authnlib.AccessTokenClaims{Namespace: namespace, Permissions: []string{LegacyUserPermissionsGrant}},
+		Rest:   authnlib.AccessTokenClaims{Namespace: namespace, Permissions: []string{UserPermissionsGrant}},
 	})
 }
 
