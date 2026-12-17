@@ -149,6 +149,38 @@ describe('BigValueLayout', () => {
       expect(layout).toBeInstanceOf(StackedWithChartLayout);
       expect(layout.getPanelStyles()).toMatchObject({ flexDirection: 'column', alignItems: 'safe center' });
     });
+
+    describe('percent change', () => {
+      const withPercentChange = { text: '25', numeric: 25, percentChange: 0 };
+      const withoutPercentChange = { text: '25', numeric: 25 };
+
+      it.each([
+        ['wide layout', { width: 400, height: 60, text: { valueSize: 20, percentSize: 48 } }],
+        ['stacked layout', { width: 100, height: 100, text: { valueSize: 40, percentSize: 40 } }],
+      ])('centers when the percent change alone makes the text taller than the %s', (_, layoutProps) => {
+        const props = { ...layoutProps, sparkline: undefined };
+        const withPercent = buildLayout(getProps({ ...props, value: withPercentChange }));
+        const withoutPercent = buildLayout(getProps({ ...props, value: withoutPercentChange }));
+
+        expect(withPercent.getPanelStyles().alignItems).toBe('center');
+        expect(withoutPercent.getPanelStyles().alignItems).toBe('safe center');
+      });
+
+      it('ignores the percent change when the panel is clickable, since it is not rendered', () => {
+        const layout = buildLayout(
+          getProps({
+            width: 400,
+            height: 60,
+            sparkline: undefined,
+            text: { valueSize: 20, percentSize: 48 },
+            value: withPercentChange,
+            onClick: jest.fn(),
+          })
+        );
+
+        expect(layout.getPanelStyles().alignItems).toBe('safe center');
+      });
+    });
   });
 
   describe('percentChangeColor', () => {

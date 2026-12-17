@@ -244,10 +244,27 @@ export abstract class BigValueLayout {
   }
 
   getTextContentHeight(): number {
-    const valueHeight = this.valueFontSize * LINE_HEIGHT;
-    const titleHeight = this.textValues.title ? this.titleFontSize * LINE_HEIGHT : 0;
+    const itemHeights = [this.valueFontSize * LINE_HEIGHT];
+    let percentMarginTop = 0;
+
+    if (this.textValues.title) {
+      itemHeights.push(this.titleFontSize * LINE_HEIGHT);
+    }
+
+    // mirrors BigValue, which only renders the percent change when there is no onClick
+    const { percentChange } = this.props.value;
+    if (percentChange != null && !Number.isNaN(percentChange) && !this.props.onClick) {
+      const percentStyles = this.getPercentChangeStyles(percentChange, undefined, {}).containerStyles;
+      itemHeights.push(Number(percentStyles.fontSize) * Number(percentStyles.lineHeight));
+      percentMarginTop = Number(percentStyles.marginTop ?? 0);
+    }
+
     const isStacked = this.getValueAndTitleContainerStyles().flexDirection === 'column';
-    return isStacked ? valueHeight + titleHeight : Math.max(valueHeight, titleHeight);
+    if (!isStacked) {
+      return Math.max(...itemHeights);
+    }
+
+    return itemHeights.reduce((sum, height) => sum + height, percentMarginTop);
   }
 
   renderChart(): JSX.Element | null {
