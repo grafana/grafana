@@ -41,6 +41,7 @@ import { extractFormErrors, getConfigFormErrors } from '../utils/getFormErrors';
 import { getHasTokenInstructions, getRemoteConfig } from '../utils/git';
 import { isProvisioningResourceReadOnly, isReleasedByFileProvisioning } from '../utils/managedResource';
 import { getRepositoryTypeConfig, isGitProvider, supportsWebhooks } from '../utils/repositoryTypes';
+import { getManagedReadOnlyTooltip } from '../utils/tooltip';
 
 import { BranchOptionsSection } from './BranchOptionsSection';
 import { CommitOptionsSection } from './CommitOptionsSection';
@@ -584,7 +585,11 @@ export function ConfigForm({ data }: ConfigFormProps) {
         )}
 
         <Stack gap={2}>
-          <Button type={'submit'} disabled={isLoading || isReadOnly || (usesConnection && allConnectionsLoading)}>
+          <Button
+            type={'submit'}
+            disabled={isLoading || isReadOnly || (usesConnection && allConnectionsLoading)}
+            tooltip={isReadOnly ? getManagedReadOnlyTooltip() : undefined}
+          >
             {isLoading
               ? t('provisioning.config-form.button-saving', 'Saving...')
               : t('provisioning.config-form.button-save', 'Save')}
