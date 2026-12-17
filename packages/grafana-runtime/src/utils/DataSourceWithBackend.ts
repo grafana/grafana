@@ -33,7 +33,7 @@ import {
   type StreamingFrameOptions,
 } from '../services';
 import { getDataSourceInstanceSettings } from '../services/dataSource/settings';
-import { resolveDataSourceApiVersion } from '../services/dataSource/sources/mt/api';
+import { resolveDataSourceApiVersion } from '../services/dataSource/apiVersion';
 
 import { toChunkedDataQueryResponse } from './chunkedQueryResponse';
 import { ExpressionDatasourceRef, isExpressionReference } from './expressionRef';
