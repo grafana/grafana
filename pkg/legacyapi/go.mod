@@ -22,7 +22,6 @@ require (
 	github.com/emicklei/proto v1.14.3 // indirect
 	github.com/fatih/color v1.19.0 // indirect
 	github.com/fxamacker/cbor/v2 v2.9.6 // indirect
-	github.com/getkin/kin-openapi v0.154.0 // indirect
 	github.com/go-jose/go-jose/v4 v4.1.9 // indirect
 	github.com/go-logr/logr v1.4.4 // indirect
 	github.com/go-logr/stdr v1.2.2 // indirect
@@ -51,8 +50,8 @@ require (
 	github.com/grafana/authlib v0.0.0-20261215163247-eb72f3808904 // indirect
 	github.com/grafana/authlib/types v0.0.0-20261211011153-4b874a68d322 // indirect
 	github.com/grafana/dskit v0.0.0-20260907092321-7585a53bb600 // indirect
-	github.com/grafana/grafana-app-sdk v0.66.0 // indirect
-	github.com/grafana/grafana-app-sdk/logging v0.66.0 // indirect
+	github.com/grafana/grafana-app-sdk v0.67.0 // indirect
+	github.com/grafana/grafana-app-sdk/logging v0.67.0 // indirect
 	github.com/grafana/grafana-plugin-sdk-go v0.303.3 // indirect
 	github.com/grafana/otel-profiling-go v0.7.0 // indirect
 	github.com/grafana/pyroscope-go/godeltaprof v0.1.12 // indirect

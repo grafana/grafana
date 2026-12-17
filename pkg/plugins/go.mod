@@ -12,9 +12,9 @@ require (
 	github.com/google/go-cmp v0.7.0
 	github.com/grafana/authlib v0.0.0-20261215163247-eb72f3808904
 	github.com/grafana/authlib/types v0.0.0-20261211011153-4b874a68d322
-	github.com/grafana/grafana-app-sdk v0.66.0
+	github.com/grafana/grafana-app-sdk v0.67.0
 	github.com/grafana/grafana-plugin-sdk-go v0.303.3
-	github.com/grafana/grafana-plugin-sdk-go/v3 v3.0.0-20261216184222-b3adef7cdcb6
+	github.com/grafana/grafana-plugin-sdk-go/v3 v3.0.0-alpha.1
 	github.com/grafana/grafana/pkg/apimachinery v0.0.0-20260424202308-770920975880
 	github.com/hashicorp/go-hclog v1.6.3
 	github.com/hashicorp/go-plugin v1.8.0
@@ -68,7 +68,7 @@ require (
 	github.com/google/go-querystring v1.2.0 // indirect
 	github.com/google/uuid v1.6.0 // indirect
 	github.com/grafana/dskit v0.0.0-20260907092321-7585a53bb600 // indirect
-	github.com/grafana/grafana-app-sdk/logging v0.66.0 // indirect
+	github.com/grafana/grafana-app-sdk/logging v0.67.0 // indirect
 	github.com/grafana/otel-profiling-go v0.7.0 // indirect
 	github.com/grafana/pyroscope-go/godeltaprof v0.1.12 // indirect
 	github.com/grpc-ecosystem/go-grpc-middleware/providers/prometheus v1.1.1 // indirect
@@ -95,7 +95,7 @@ require (
 	github.com/prometheus/client_model v0.6.3 // indirect
 	github.com/prometheus/common v0.74.0 // indirect
 	github.com/prometheus/procfs v0.23.0 // indirect
-	github.com/puzpuzpuz/xsync/v4 v4.5.1 // indirect
+	github.com/puzpuzpuz/xsync/v4 v4.5.2 // indirect
 	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3 // indirect
 	github.com/stretchr/objx v0.8.0 // indirect
 	github.com/x448/float16 v0.8.4 // indirect

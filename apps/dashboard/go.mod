@@ -5,8 +5,8 @@ go 1.27.5
 require (
 	cuelang.org/go v0.17.1
 	github.com/grafana/authlib/types v0.0.0-20261211011153-4b874a68d322
-	github.com/grafana/grafana-app-sdk v0.66.0
-	github.com/grafana/grafana-app-sdk/logging v0.66.0
+	github.com/grafana/grafana-app-sdk v0.67.0
+	github.com/grafana/grafana-app-sdk/logging v0.67.0
 	github.com/grafana/grafana-plugin-sdk-go v0.303.3
 	github.com/grafana/grafana/pkg/apimachinery v0.0.0-20261124135737-97bc0de877b4
 	github.com/hashicorp/golang-lru/v2 v2.0.7
