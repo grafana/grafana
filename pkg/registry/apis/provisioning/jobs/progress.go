@@ -220,7 +220,8 @@ func (r *jobProgressRecorder) record(ctx context.Context, result JobResourceResu
 }
 
 // ResetResults will reset the results of the job.
-// If the keepWarnings flag is set to true, the summary will preserve the warnings in it.
+// If the keepWarnings flag is set to true, each summary keeps its warnings and nothing else.
+// The counts restart, so the next phase does not add to the counts of the previous one.
 func (r *jobProgressRecorder) ResetResults(keepWarnings bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -235,7 +236,12 @@ func (r *jobProgressRecorder) ResetResults(keepWarnings bool) {
 	summaries := make(map[string]*provisioning.JobResourceSummary)
 	for k, summary := range r.summaries {
 		if len(summary.Warnings) > 0 && keepWarnings {
-			summaries[k] = summary
+			summaries[k] = &provisioning.JobResourceSummary{
+				Group:    summary.Group,
+				Kind:     summary.Kind,
+				Warning:  summary.Warning,
+				Warnings: summary.Warnings,
+			}
 		}
 	}
 	r.summaries = summaries
