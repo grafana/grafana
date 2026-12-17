@@ -445,7 +445,9 @@
     "ws": "^8.20.1",
     "js-cookie": "^3.0.7",
     "@opentelemetry/core": "2.8.0",
-    "tar@npm:7.5.11": "7.5.22"
+    "tar@npm:7.5.11": "7.5.22",
+    "@testing-library/dom@npm:>=7": "10.4.1",
+    "@testing-library/dom@npm:^10.4.1": "10.4.1"
   },
   "workspaces": {
     "packages": [
