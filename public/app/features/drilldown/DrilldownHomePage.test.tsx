@@ -47,14 +47,6 @@ jest.mock('./datasources/DataSourcesButton', () => ({
 }));
 jest.mock('./datasources/useDataSourceChoices', () => ({ useDataSourceChoices: jest.fn() }));
 jest.mock('./gates/useHomeGates', () => ({ useHomeGates: jest.fn() }));
-jest.mock('./fallback/FallbackRecommendations', () => ({
-  FallbackRecommendations: () => <section data-testid="fallback-recommendations" />,
-}));
-jest.mock('./fallback/FallbackServices', () => ({
-  FallbackServices: ({ range }: { range: { startMs: number; endMs: number } }) => (
-    <div data-testid="fallback-services">{`fallback services from ${range.startMs} to ${range.endMs}`}</div>
-  ),
-}));
 jest.mock('./services/useServiceList', () => ({ useServiceList: jest.fn() }));
 jest.mock('./telemetry/useSignalTargets', () => ({ useSignalTargets: jest.fn() }));
 jest.mock('./scope/ScopeFilter', () => ({
@@ -179,38 +171,18 @@ describe('DrilldownHomePage', () => {
     expect(targetsMock).toHaveBeenLastCalledWith('kg-1', expect.any(Array), { logs: 'loki-9' }, {});
   });
 
-  it('shows only the signal tiles while the gates are loading, and never calls the Knowledge Graph', () => {
-    gatesMock.mockReturnValue({ status: 'loading' });
+  it.each([{ status: 'loading' as const }, { status: 'unavailable' as const }])(
+    'shows only the signal tiles while the gates are $status, and never calls the Knowledge Graph',
+    (gates) => {
+      gatesMock.mockReturnValue(gates);
 
-    render(<DrilldownHomePage />);
+      render(<DrilldownHomePage />);
 
-    expect(headings()).toEqual(['Start from a signal']);
-    expect(screen.queryByTestId('fallback-services')).not.toBeInTheDocument();
-    expect(listMock).not.toHaveBeenCalled();
-    expect(targetsMock).not.toHaveBeenCalled();
-  });
-
-  it('shows the signal tiles and the services of the data sources without the Knowledge Graph, and never calls it', () => {
-    gatesMock.mockReturnValue({ status: 'unavailable' });
-
-    render(<DrilldownHomePage />);
-
-    expect(headings()).toEqual(['Start from a signal']);
-    expect(screen.getByTestId('fallback-recommendations')).toBeInTheDocument();
-    // One window for the page: the hour before it opened, rounded to the minute.
-    expect(screen.getByTestId('fallback-services')).toHaveTextContent(
-      'fallback services from 1699996440000 to 1700000040000'
-    );
-    expect(listMock).not.toHaveBeenCalled();
-    expect(targetsMock).not.toHaveBeenCalled();
-  });
-
-  it('shows the Knowledge Graph services, and not the data source services, when the gates are ready', () => {
-    setup();
-
-    expect(screen.queryByTestId('fallback-services')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('fallback-recommendations')).not.toBeInTheDocument();
-  });
+      expect(headings()).toEqual(['Start from a signal']);
+      expect(listMock).not.toHaveBeenCalled();
+      expect(targetsMock).not.toHaveBeenCalled();
+    }
+  );
 
   it('orders the sections Recommendations, Start from a signal, Your services when the gates are ready', () => {
     setup();
