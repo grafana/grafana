@@ -182,11 +182,11 @@ The following tables describe the fields you use for secure values.
 
 The `metadata` block contains the following fields:
 
-| Field                                   | Required | Description                                                                   |
-| --------------------------------------- | -------- | ----------------------------------------------------------------------------- |
-| `uid`                                   | Yes      | The secure value's name. Up to 253 characters, DNS-compatible, and immutable. |
-| `folder_uid`                            | No       | Not used for secure values. Leave it unset.                                   |
-| `uuid`, `version`, `url`, `annotations` | No       | Read-only. Grafana populates these fields.                                    |
+| Field                                   | Required | Description                                                              |
+| --------------------------------------- | -------- | ------------------------------------------------------------------------ |
+| `uid`                                   | Yes      | The immutable, DNS-compatible name. Use up to 40 characters at creation. |
+| `folder_uid`                            | No       | Not used for secure values. Leave it unset.                              |
+| `uuid`, `version`, `url`, `annotations` | No       | Read-only. Grafana populates these fields.                               |
 
 The `spec` block contains the following fields:
 
