@@ -20,7 +20,7 @@ export interface MigrationSelection {
   resourceCount: number;
 }
 
-export function ancestorUids(uid: string, parentByUid: ReadonlyMap<string, string | undefined>): string[] {
+function ancestorUids(uid: string, parentByUid: ReadonlyMap<string, string | undefined>): string[] {
   const ancestors: string[] = [];
   const seen = new Set([uid]);
   let parentUid = parentByUid.get(uid);
