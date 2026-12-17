@@ -184,6 +184,10 @@ export function ConfigForm({ data }: ConfigFormProps) {
   }, [deleted, navigate]);
 
   const onSubmit = async (form: RepositoryFormData) => {
+    // A button with a tooltip uses aria-disabled, so it can still submit the form.
+    if (isReadOnly) {
+      return;
+    }
     setIsLoading(true);
     setSubmitError(undefined);
     try {
