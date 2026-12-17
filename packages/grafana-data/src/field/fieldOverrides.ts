@@ -13,6 +13,7 @@ import { isVarMappingProp, unwrapVarMappingPropId } from '../panel/getPanelOptio
 import { asHexString } from '../themes/colorManipulator';
 import { type GrafanaTheme2 } from '../themes/types';
 import { fieldMatchers } from '../transformations/matchers';
+import { hasValidFieldMatcherOptions } from '../transformations/matchers/fieldMatcherOptions';
 import { type ScopedVars, type DataContextScopedVar } from '../types/ScopedVars';
 import {
   type DataFrame,
@@ -134,6 +135,11 @@ export function applyFieldOverrides(
 
       if (!info) {
         console.warn(`Unknown field matcher id: "${rule.matcher.id}", skipping override rule`);
+        continue;
+      }
+
+      if (!hasValidFieldMatcherOptions(rule.matcher.id, rule.matcher.options)) {
+        console.warn(`Invalid options for field matcher "${rule.matcher.id}", skipping override rule`);
         continue;
       }
 

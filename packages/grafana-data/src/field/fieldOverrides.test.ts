@@ -961,6 +961,34 @@ describe('applyFieldOverrides', () => {
     warnSpy.mockRestore();
   });
 
+  it('should skip overrides whose matcher options have the wrong shape', () => {
+    const warnSpy = jest.spyOn(console, 'warn').mockImplementation();
+
+    const data = applyFieldOverrides({
+      data: [f0],
+      fieldConfig: {
+        defaults: {},
+        overrides: [
+          { matcher: { id: FieldMatcherID.byNames }, properties: [{ id: 'decimals', value: 5 }] },
+          { matcher: { id: FieldMatcherID.byTypes, options: ['number'] }, properties: [{ id: 'decimals', value: 5 }] },
+          {
+            matcher: { id: FieldMatcherID.byName, options: { name: 'value' } },
+            properties: [{ id: 'decimals', value: 5 }],
+          },
+          { matcher: { id: FieldMatcherID.numeric }, properties: [{ id: 'decimals', value: 1 }] },
+        ],
+      },
+      replaceVariables: (value) => value,
+      theme: createTheme(),
+      fieldConfigRegistry: customFieldRegistry,
+    });
+
+    expect(data[0].fields[1].config.decimals).toEqual(1);
+    expect(warnSpy).toHaveBeenCalledTimes(3);
+
+    warnSpy.mockRestore();
+  });
+
   it('displayName should be able to reference itself', () => {
     const data = applyFieldOverrides({
       data: [f0], // the frame
