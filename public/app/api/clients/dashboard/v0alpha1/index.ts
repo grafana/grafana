@@ -4,7 +4,6 @@ import {
   type SearchDashboardsAndFoldersApiArg,
   type SearchDashboardsAndFoldersApiResponse,
 } from '@grafana/api-clients/rtkq/dashboard/v0alpha1';
-
 import { PAGE_SIZE } from 'app/features/browse-dashboards/api/constants';
 
 export interface FolderChildrenArgs {
