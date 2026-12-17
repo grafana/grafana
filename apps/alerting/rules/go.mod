@@ -4,8 +4,8 @@ go 1.27.5
 
 require (
 	github.com/getkin/kin-openapi v0.154.0
-	github.com/grafana/grafana-app-sdk v0.67.0
-	github.com/grafana/grafana-app-sdk/logging v0.67.0
+	github.com/grafana/grafana-app-sdk v0.68.0
+	github.com/grafana/grafana-app-sdk/logging v0.68.0
 	github.com/prometheus/common v0.74.0
 	github.com/stretchr/testify v1.12.1
 	k8s.io/apimachinery v0.37.4

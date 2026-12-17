@@ -6,7 +6,7 @@ require (
 	github.com/go-jose/go-jose/v4 v4.1.9
 	github.com/grafana/authlib v0.0.0-20261215163247-eb72f3808904 // @grafana/identity-access-team
 	github.com/grafana/authlib/types v0.0.0-20261211011153-4b874a68d322 // @grafana/identity-access-team
-	github.com/grafana/grafana-app-sdk v0.67.0
+	github.com/grafana/grafana-app-sdk v0.68.0
 	github.com/stretchr/testify v1.12.1
 	k8s.io/apimachinery v0.37.4
 	k8s.io/apiserver v0.37.4

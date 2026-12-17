@@ -52,8 +52,8 @@ require (
 	github.com/grafana/authlib v0.0.0-20261215163247-eb72f3808904 // indirect
 	github.com/grafana/authlib/types v0.0.0-20261211011153-4b874a68d322 // indirect
 	github.com/grafana/dskit v0.0.0-20260907092321-7585a53bb600 // indirect
-	github.com/grafana/grafana-app-sdk v0.67.0 // indirect
-	github.com/grafana/grafana-app-sdk/logging v0.67.0 // indirect
+	github.com/grafana/grafana-app-sdk v0.68.0 // indirect
+	github.com/grafana/grafana-app-sdk/logging v0.68.0 // indirect
 	github.com/grafana/grafana-plugin-sdk-go v0.303.3 // indirect
 	github.com/grafana/otel-profiling-go v0.7.0 // indirect
 	github.com/grafana/pyroscope-go/godeltaprof v0.1.12 // indirect

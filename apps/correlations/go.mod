@@ -3,8 +3,8 @@ module github.com/grafana/grafana/apps/correlations
 go 1.27.5
 
 require (
-	github.com/grafana/grafana-app-sdk v0.67.0
-	github.com/grafana/grafana-app-sdk/logging v0.67.0
+	github.com/grafana/grafana-app-sdk v0.68.0
+	github.com/grafana/grafana-app-sdk/logging v0.68.0
 	k8s.io/apimachinery v0.37.4
 )
 
