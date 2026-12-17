@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { getEnvConfig } from '../cli/env-util.ts';
 
 import E2ESelectorsPlugin from './plugins/E2ESelectorsPlugin.ts';
+import PackageVersionsPlugin from './plugins/PackageVersionsPlugin.ts';
 
 const require = createRequire(import.meta.url);
 const grafanaRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -156,6 +157,9 @@ export default (env: Env = {}, { hmr = false }: CommonOptions = {}): Configurati
     ],
     plugins: [
       new E2ESelectorsPlugin(),
+      new PackageVersionsPlugin({
+        packages: { '@grafana/ui': path.join(grafanaRoot, 'packages/grafana-ui/package.json') },
+      }),
       new rspack.ProvidePlugin({
         Buffer: ['buffer', 'Buffer'],
       }),
