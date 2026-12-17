@@ -142,7 +142,8 @@ jobs:
         uses: ./.github/actions/setup-node
 
       - name: Get vault secrets
-        uses: grafana/shared-workflows/actions/get-vault-secrets@f1614b210386ac420af6807a997ac7f6d96e477a  # v1.3.1
+        id: vault-secrets
+        uses: grafana/shared-workflows/actions/get-vault-secrets@9db747257befb42b5a69e806d2eb3f722110e0e0 # get-vault-secrets/v2.2.1
         with:
           repo_secrets: |
             ANTHROPIC_API_KEY=community-anthropic:key
@@ -214,7 +215,7 @@ jobs:
         id: classify
         if: steps.metadata.outputs.skip_processing != 'true' && steps.check-teams.outputs.has_enabled_team == 'true'
         env:
-          ANTHROPIC_API_KEY: ${{ env.ANTHROPIC_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ fromJSON(steps.vault-secrets.outputs.secrets).ANTHROPIC_API_KEY }}
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ steps.validate.outputs.pr_number }}
           REPO: ${{ github.repository }}
@@ -225,7 +226,7 @@ jobs:
         if: steps.metadata.outputs.skip_processing != 'true' && steps.check-teams.outputs.has_enabled_team == 'true'
         continue-on-error: true
         env:
-          ANTHROPIC_API_KEY: ${{ env.ANTHROPIC_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ fromJSON(steps.vault-secrets.outputs.secrets).ANTHROPIC_API_KEY }}
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ steps.validate.outputs.pr_number }}
           REPO: ${{ github.repository }}
@@ -271,7 +272,8 @@ jobs:
         uses: ./.github/actions/setup-node
 
       - name: Get vault secrets
-        uses: grafana/shared-workflows/actions/get-vault-secrets@f1614b210386ac420af6807a997ac7f6d96e477a  # v1.3.1
+        id: vault-secrets
+        uses: grafana/shared-workflows/actions/get-vault-secrets@9db747257befb42b5a69e806d2eb3f722110e0e0 # get-vault-secrets/v2.2.1
         with:
           repo_secrets: |
             WARP_API_KEY=community-warp:key
@@ -419,7 +421,7 @@ jobs:
 
       - name: Run Oz review in Docker
         id: oz-review
-        if: steps.pr-context.outcome == 'success' && env.WARP_API_KEY != ''
+        if: steps.pr-context.outcome == 'success' && fromJSON(steps.vault-secrets.outputs.secrets || '{}').WARP_API_KEY != ''
         continue-on-error: true
         env:
           # Untrusted / dynamic values are passed through the environment, never
@@ -431,6 +433,7 @@ jobs:
           REVIEW_SKILL: ${{ needs.triage.outputs.review_skill }}
           REPO: ${{ github.repository }}
           WARP_IP: ${{ steps.egress.outputs.warp_ip }}
+          WARP_API_KEY: ${{ fromJSON(steps.vault-secrets.outputs.secrets || '{}').WARP_API_KEY }}
         run: |
           # A value outside this set names a pr-review-* skill that does not exist,
           # which would review with no rules instead of failing.
@@ -522,7 +525,8 @@ jobs:
         uses: ./.github/actions/setup-node
 
       - name: Get vault secrets
-        uses: grafana/shared-workflows/actions/get-vault-secrets@f1614b210386ac420af6807a997ac7f6d96e477a  # v1.3.1
+        id: vault-secrets
+        uses: grafana/shared-workflows/actions/get-vault-secrets@9db747257befb42b5a69e806d2eb3f722110e0e0 # get-vault-secrets/v2.2.1
         with:
           repo_secrets: |
             SLACK_BOT_TOKEN=community-slack-bot:token
@@ -562,7 +566,8 @@ jobs:
           FILES_B64: ${{ needs.triage.outputs.files_b64 }}
           CREATED_DATE: ${{ needs.triage.outputs.created_date }}
           IS_CHAMPION: ${{ needs.triage.outputs.is_champion }}
-          SLACK_BOT_TOKEN: ${{ env.SLACK_BOT_TOKEN }}
+          SLACK_BOT_TOKEN: ${{ fromJSON(steps.vault-secrets.outputs.secrets).SLACK_BOT_TOKEN }}
+          SLACK_CHANNELS: ${{ fromJSON(steps.vault-secrets.outputs.secrets).SLACK_CHANNELS }}
           REVIEW_SUMMARY: ${{ needs.review.outputs.review_line }}
           READ_STATUS: ${{ needs.triage.outputs.read_status }}
           COHERENCE: ${{ needs.triage.outputs.coherence }}
