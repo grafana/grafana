@@ -115,6 +115,7 @@ export const LogsTableFieldSelector = ({
       dataFrames={dataFrames}
       fields={fields}
       reorder={reorder}
+      storageKey={SETTING_KEY_ROOT}
       suggestedFields={suggestedFields}
       toggle={toggle}
     />

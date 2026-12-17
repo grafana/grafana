@@ -1,7 +1,7 @@
 import { css } from '@emotion/css';
 import { useState } from 'react';
 
-import { type DataFrame, type GrafanaTheme2 } from '@grafana/data';
+import { type DataFrame, type GrafanaTheme2, store } from '@grafana/data';
 import { t } from '@grafana/i18n';
 import { Box, Checkbox, Icon, IconButton, Stack, Text, Tooltip, useStyles2 } from '@grafana/ui';
 
@@ -21,6 +21,8 @@ interface LogFieldGroupsProps {
   levelActive: boolean;
   onToggleField(field: string): void;
   onToggleLevel?: () => void;
+  searching?: boolean;
+  storageKey?: string;
 }
 
 export const LogFieldGroups = ({
@@ -31,84 +33,111 @@ export const LogFieldGroups = ({
   levelActive,
   onToggleField,
   onToggleLevel,
+  searching = false,
+  storageKey,
 }: LogFieldGroupsProps) => {
   const styles = useStyles2(getStyles);
   const [expandedFields, setExpandedFields] = useState<string[]>([]);
+  const collapsedKey = storageKey ? `${storageKey}.fieldSelector.collapsedCategories` : undefined;
+  const [collapsedGroups, setCollapsedGroups] = useState<string[]>(() =>
+    collapsedKey ? store.getObject<string[]>(collapsedKey, []) : []
+  );
+
+  const toggleGroup = (id: string) => {
+    const next = collapsedGroups.includes(id)
+      ? collapsedGroups.filter((group) => group !== id)
+      : [...collapsedGroups, id];
+    setCollapsedGroups(next);
+    if (collapsedKey) {
+      store.setObject(collapsedKey, next);
+    }
+  };
 
   const toggleExpanded = (name: string) =>
     setExpandedFields((current) =>
       current.includes(name) ? current.filter((field) => field !== name) : [...current, name]
     );
 
+  // A search has to show its matches, whatever the stored state is
+  const isCollapsed = (id: string) => !searching && collapsedGroups.includes(id);
+
   return (
     <Stack direction="column" gap={2}>
       {groups.map((group) => (
         <Stack direction="column" gap={0.5} key={group.id}>
-          <Stack alignItems="center" gap={1}>
+          <button
+            aria-expanded={!isCollapsed(group.id)}
+            className={styles.groupHeader}
+            onClick={() => toggleGroup(group.id)}
+            type="button"
+          >
+            <Icon name={isCollapsed(group.id) ? 'angle-right' : 'angle-down'} />
             <Text color="secondary">
               {group.icon === SERVICE_HEXAGON_CATEGORY_ICON ? <ServiceHexagonIcon /> : <Icon name={group.icon} />}
             </Text>
             <Text weight="medium">{group.label}</Text>
             <Text color="secondary">{group.fields.length}</Text>
-          </Stack>
-          <Box paddingLeft={3} paddingRight={1}>
-            <Stack direction="column" gap={0.5}>
-              {group.fields.map((field) =>
-                field.type === 'level' ? (
-                  <div className={styles.row} key={field.type}>
-                    <div className={styles.name}>
-                      <Checkbox
-                        className={styles.checkbox}
-                        label={field.label}
-                        onChange={onToggleLevel}
-                        value={levelActive}
-                      />
-                    </div>
-                  </div>
-                ) : (
-                  <div key={field.name}>
-                    <div className={styles.row}>
+          </button>
+          {!isCollapsed(group.id) && (
+            <Box paddingLeft={3} paddingRight={1}>
+              <Stack direction="column" gap={0.5}>
+                {group.fields.map((field) =>
+                  field.type === 'level' ? (
+                    <div className={styles.row} key={field.type}>
                       <div className={styles.name}>
                         <Checkbox
                           className={styles.checkbox}
                           label={field.label}
-                          onChange={() => onToggleField(field.name)}
-                          value={isFieldActive(field.name, activeFields)}
+                          onChange={onToggleLevel}
+                          value={levelActive}
                         />
-                        {field.suggested && (
-                          <Tooltip content={t('logs.log-fields.suggested-field', 'Suggested field')}>
-                            <Icon className={styles.suggestedIcon} name="ai-sparkle" size="xs" />
-                          </Tooltip>
-                        )}
                       </div>
-                      {field.percentOfLines !== undefined && (
-                        <div className={styles.stats}>
-                          <PercentageBar percent={field.percentOfLines} />
-                          {dataFrames && (
-                            <IconButton
-                              aria-expanded={expandedFields.includes(field.name)}
-                              name={expandedFields.includes(field.name) ? 'angle-up' : 'angle-down'}
-                              onClick={() => toggleExpanded(field.name)}
-                              tooltip={
-                                expandedFields.includes(field.name)
-                                  ? t('logs.log-fields.hide-values', 'Hide values')
-                                  : t('logs.log-fields.show-values', 'Show values')
-                              }
-                            />
+                    </div>
+                  ) : (
+                    <div key={field.name}>
+                      <div className={styles.row}>
+                        <div className={styles.name}>
+                          <Checkbox
+                            className={styles.checkbox}
+                            label={field.label}
+                            onChange={() => onToggleField(field.name)}
+                            value={isFieldActive(field.name, activeFields)}
+                          />
+                          {field.suggested && (
+                            <Tooltip content={t('logs.log-fields.suggested-field', 'Suggested field')}>
+                              <Icon className={styles.suggestedIcon} name="ai-sparkle" size="xs" />
+                            </Tooltip>
                           )}
                         </div>
+                        {field.percentOfLines !== undefined && (
+                          <div className={styles.stats}>
+                            <PercentageBar percent={field.percentOfLines} />
+                            {dataFrames && (
+                              <IconButton
+                                aria-expanded={expandedFields.includes(field.name)}
+                                name={expandedFields.includes(field.name) ? 'angle-up' : 'angle-down'}
+                                onClick={() => toggleExpanded(field.name)}
+                                tooltip={
+                                  expandedFields.includes(field.name)
+                                    ? t('logs.log-fields.hide-values', 'Hide values')
+                                    : t('logs.log-fields.show-values', 'Show values')
+                                }
+                              />
+                            )}
+                          </div>
+                        )}
+                      </div>
+                      {dataFrames && expandedFields.includes(field.name) && (
+                        <Box paddingRight={1} paddingTop={1}>
+                          <LogFieldValues dataFrames={dataFrames} filters={filters} name={field.name} />
+                        </Box>
                       )}
                     </div>
-                    {dataFrames && expandedFields.includes(field.name) && (
-                      <Box paddingRight={1} paddingTop={1}>
-                        <LogFieldValues dataFrames={dataFrames} filters={filters} name={field.name} />
-                      </Box>
-                    )}
-                  </div>
-                )
-              )}
-            </Stack>
-          </Box>
+                  )
+                )}
+              </Stack>
+            </Box>
+          )}
         </Stack>
       ))}
     </Stack>
@@ -122,6 +151,16 @@ function isFieldActive(name: string, activeFields: string[]) {
 
 function getStyles(theme: GrafanaTheme2) {
   return {
+    groupHeader: css({
+      alignItems: 'center',
+      background: 'none',
+      border: 'none',
+      color: theme.colors.text.primary,
+      cursor: 'pointer',
+      display: 'flex',
+      gap: theme.spacing(1),
+      padding: 0,
+    }),
     row: css({
       alignItems: 'center',
       display: 'flex',

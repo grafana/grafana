@@ -154,6 +154,7 @@ export const LogListFieldSelector = ({ containerElement, dataFrames, logs }: Log
           filters={filters}
           logLevelActive={showLevel}
           reorder={setDisplayedFields}
+          storageKey={logOptionsStorageKey}
           suggestedFields={suggestedFields}
           toggle={toggleField}
           toggleLevel={toggleLevel}

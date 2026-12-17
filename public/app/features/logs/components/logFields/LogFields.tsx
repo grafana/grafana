@@ -23,6 +23,7 @@ interface LogFieldsProps {
   onReorderFields(fields: string[]): void;
   onResetFields(): void;
   onToggleField(field: string): void;
+  storageKey?: string;
   suggestedFields: FieldWithStats[];
   toggleLevel?: () => void;
 }
@@ -37,6 +38,7 @@ export const LogFields = ({
   onReorderFields,
   onResetFields,
   onToggleField,
+  storageKey,
   suggestedFields,
   toggleLevel,
 }: LogFieldsProps) => {
@@ -100,6 +102,8 @@ export const LogFields = ({
             levelActive={Boolean(logLevelActive)}
             onToggleField={onToggleField}
             onToggleLevel={toggleLevel}
+            searching={query !== ''}
+            storageKey={storageKey}
           />
         </Stack>
       </div>

@@ -37,6 +37,7 @@ export interface FieldSelectorProps {
   filters?: LogFieldValueFilters;
   logLevelActive?: boolean;
   reorder(fields: string[]): void;
+  storageKey?: string;
   suggestedFields: FieldWithStats[];
   toggle: (key: string) => void;
   toggleLevel?: () => void;
@@ -51,6 +52,7 @@ export const FieldSelector = ({
   filters,
   logLevelActive,
   reorder,
+  storageKey,
   suggestedFields,
   toggle,
   toggleLevel,
@@ -102,6 +104,7 @@ export const FieldSelector = ({
         logLevelActive={logLevelActive}
         onReorderFields={reorder}
         onResetFields={clear}
+        storageKey={storageKey}
         onToggleField={toggle}
         suggestedFields={suggestedFields}
         toggleLevel={toggleLevel}
