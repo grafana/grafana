@@ -132,7 +132,9 @@ function FilterSidebarForm({
     }
   }
 
-  const { namespaceOptions, groupOptions, namespacePlaceholder, groupPlaceholder } = useNamespaceAndGroupOptions();
+  const { namespaceOptions, groupOptions, namespacePlaceholder, groupPlaceholder } = useNamespaceAndGroupOptions(
+    filterState.dataSourceNames
+  );
   const { labelOptions } = useLabelOptions();
   const dataSourceOptions = useAlertingDataSourceOptions();
 

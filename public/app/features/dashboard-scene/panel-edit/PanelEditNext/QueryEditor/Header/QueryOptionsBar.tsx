@@ -9,7 +9,7 @@ import { InspectTab } from 'app/features/inspector/types';
 
 import { PanelInspectDrawer } from '../../../../inspect/PanelInspectDrawer';
 import { getDashboardSceneFor } from '../../../../utils/utils';
-import { TIME_OPTION_PLACEHOLDER } from '../../constants';
+import { QUERY_OPTIONS_SIDEBAR_ID, TIME_OPTION_PLACEHOLDER } from '../../constants';
 import { trackQueryMenuAction, trackQueryOptionsToggle } from '../../tracking';
 import {
   useDatasourceContext,
@@ -85,23 +85,15 @@ export function QueryOptionsBar() {
     const relativeTimeLabel = t('query-editor-next.query-options-bar.label.relative-time', 'Relative time');
     const timeShiftLabel = t('query-editor-next.query-options-bar.label.time-shift', 'Time shift');
 
-    const intervalNameParams = {
-      label: intervalLabel,
-      value: realInterval ?? t('query-editor-next.query-options-bar.interval-not-available', 'not available'),
-      interpolation: noEscape,
-    };
-    // Interval is read-only: clicking it toggles the sidebar instead of focusing a field.
-    const intervalName = isQueryOptionsOpen
-      ? t(
-          'query-editor-next.query-options-bar.option-name.interval-hide',
-          '{{label}} {{value}}, computed, hide query options',
-          intervalNameParams
-        )
-      : t(
-          'query-editor-next.query-options-bar.option-name.interval-show',
-          '{{label}} {{value}}, computed, show query options',
-          intervalNameParams
-        );
+    const intervalName = t(
+      'query-editor-next.query-options-bar.option-name.interval-computed',
+      '{{label}} {{value}}, computed',
+      {
+        label: intervalLabel,
+        value: realInterval ?? t('query-editor-next.query-options-bar.interval-not-available', 'not available'),
+        interpolation: noEscape,
+      }
+    );
 
     const maxDataPointsName =
       options.maxDataPoints != null
@@ -156,7 +148,7 @@ export function QueryOptionsBar() {
             : getNotSetName(timeShiftLabel),
       },
     ];
-  }, [options, data, datasource, isQueryOptionsOpen]);
+  }, [options, data, datasource]);
 
   // The fade marks options clipped off the end, so it has to go once the list is scrolled to them.
   const listRef = useRef<HTMLUListElement | null>(null);
@@ -177,31 +169,64 @@ export function QueryOptionsBar() {
   }, []);
   useEffect(updateClippedAtEnd, [updateClippedAtEnd, listWidth, items]);
 
-  const handleItemClick = (event: React.MouseEvent, fieldId?: QueryOptionField) => {
+  const lastTriggerRef = useRef<HTMLElement | null>(null);
+  const wasOpenRef = useRef(isQueryOptionsOpen);
+  useEffect(() => {
+    const wasOpen = wasOpenRef.current;
+    wasOpenRef.current = isQueryOptionsOpen;
+    if (!wasOpen || isQueryOptionsOpen) {
+      return;
+    }
+    // Closing from inside the sidebar (e.g. Escape) leaves focus on the body, or on a sidebar element
+    // that unmounts once the exit transition ends; either way focus would be lost.
+    const active = document.activeElement;
+    const sidebar = document.getElementById(QUERY_OPTIONS_SIDEBAR_ID);
+    if (!active || active === document.body || sidebar?.contains(active)) {
+      lastTriggerRef.current?.focus();
+    }
+  }, [isQueryOptionsOpen]);
+
+  const handleItemClick = (event: React.MouseEvent<HTMLElement>, fieldId?: QueryOptionField) => {
     // Stop propagation to prevent ClickOutsideWrapper from immediately closing
     event.stopPropagation();
+    lastTriggerRef.current = event.currentTarget;
 
-    // Don't focus interval since it's read-only
-    if (fieldId && fieldId !== QueryOptionField.interval) {
+    if (fieldId === QueryOptionField.interval) {
+      // Interval is read-only, so there is no field to focus; the sidebar takes focus itself.
+      trackQueryOptionsToggle(true);
+      openSidebar();
+    } else if (fieldId) {
       trackQueryOptionsToggle(true);
       openSidebar(fieldId);
     } else if (!isQueryOptionsOpen) {
       trackQueryOptionsToggle(true);
-      openSidebar();
+      // The sidebar is several Tab stops away from this button, so start keyboard users in its first field.
+      openSidebar(QueryOptionField.maxDataPoints);
     } else {
       trackQueryOptionsToggle(false);
       closeSidebar();
     }
   };
 
+  const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (event.key === 'Escape' && isQueryOptionsOpen) {
+      // Focus is still on a trigger here, so the global Escape binding would exit panel edit instead.
+      event.stopPropagation();
+      closeSidebar();
+    }
+  };
+
   return (
-    <div className={styles.container}>
+    // eslint-disable-next-line jsx-a11y/no-static-element-interactions -- only catches Escape bubbling up from the triggers
+    <div className={styles.container} onKeyDown={handleKeyDown}>
       <div className={styles.queryOptionsWrapper}>
         <Button
           fill="text"
           size="sm"
           onClick={(e) => handleItemClick(e)}
           aria-label={t('query-editor-next.query-options-bar.query-options', 'Query options')}
+          aria-expanded={isQueryOptionsOpen}
+          aria-controls={isQueryOptionsOpen ? QUERY_OPTIONS_SIDEBAR_ID : undefined}
         >
           <Stack direction="row" alignItems="center" gap={0.5}>
             <Trans i18nKey="query-editor-next.query-options-bar.query-options">Query options</Trans>

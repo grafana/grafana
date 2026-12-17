@@ -436,6 +436,16 @@ enable_search = true
 The dashboard search page has been set up to search unified storage. Additionally, all legacy search calls (e.g. `/api/search`) will go to
 unified storage when the dual writer mode is set to 3 or greater. When <= 2, the legacy search api calls will go to legacy storage.
 
+### Dashboard lifecycle in vector and hybrid search
+
+For the internal `dashboard.grafana.app/dashboards` collection, both
+`VectorSearch` and `HybridSearch` exclude drafts by default. A `lifecycle`
+filter with one value, `draft`, selects only drafts; `all` includes both
+states. The filter accepts the existing equality and `in` operators. An
+unlabeled dashboard is published. In a mixed-resource hybrid request, the
+filter affects dashboards only. External collections continue to match a
+`lifecycle` key as literal metadata in single-resource searches.
+
 ### Restrict collection searches to service identities
 
 Externally supplied records may have no corresponding unified-storage resources or user-level authorization rules. When the owning service must apply its own authorization checks before returning results to a user, restrict reads to that service so callers cannot bypass those checks.
@@ -479,6 +489,18 @@ one quota across both RPCs and all cluster kinds. Calls without a service
 identity share a fallback quota. The quota uses `[database_vector]`
 `rate_limit_per_tenant` and `rate_limit_window`, which default to 60
 requests per minute.
+
+An authorized service listed in a cluster collection's
+`vector_allowed_read_services` can set `quota_tenant_namespace` from its
+authenticated caller. When rate limiting is enabled, each tenant gets one
+quarter of the service's quota (rounded down, with a minimum of one) across
+cluster kinds. With the default service limit of 60, each tenant gets 15
+requests per window. The service limit must be at least two when enforcing
+tenant quotas. Deploy server support before the proxy starts setting the field.
+
+A failed search may already have consumed quota. The GAP route disables
+automatic client retries. Direct RPC callers that set `quota_tenant_namespace`
+must disable automatic retries to avoid charging the tenant more than once.
 
 ### Publish and search a shared external collection
 
@@ -1527,6 +1549,26 @@ Key metrics for monitoring Unified Search:
 - `unified_search_shadow_requests_total`: Shadow traffic request counts
 - `unified_search_ring_members`: Number of active search server instances
 - `grafana_vector_storage_hybrid_search_phase_duration_seconds`: HybridSearch database, embedding, and reranking call latency by phase and status.
+
+`grafana_vector_storage_embeddings_stored` counts stored embeddings by `resource` and `model`.
+The `resource` label holds the physical partition key. The collection catalog supplies the logical names in `api_group` and `api_resource`.
+Both API labels are empty when a partition has no catalog mapping.
+Samples from before this change have no API labels, so use a time range after all samplers upgrade for logical breakdowns.
+Existing queries that take `max by (resource, model)` and then `sum by (resource)` keep their grouping and replica deduplication.
+
+The `grafana_vector_storage_hybrid_search_duration_seconds` histogram counts HybridSearch server invocations, including calls that fail inside the search server. Its `source` label is `assistant`, `gcx`, `cmdk`, `pages`, or `unknown`. A recognized `x-grafana-caller-id` marker identifies the caller. The Assistant wire value `grafana-assistant-app` and legacy `assistant` both produce `source="assistant"`. Retries that reach the server each count once. Use the query matching the Prometheus scrape format:
+
+```promql
+sum by (source) (increase(grafana_vector_storage_hybrid_search_duration_seconds_count[1h]))
+```
+
+For native histograms, use:
+
+```promql
+sum by (source) (histogram_count(increase(grafana_vector_storage_hybrid_search_duration_seconds[1h])))
+```
+
+These are alternatives for different scrape formats; do not add their results. During rollout, old pods and historical samples have no `source` label. Keep that unlabeled group separate or query a window after all servers are upgraded; it does not mean `unknown`.
 
 ## Data migrations
 

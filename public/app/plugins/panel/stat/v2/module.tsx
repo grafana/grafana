@@ -1,64 +1,75 @@
 import { PanelPlugin } from '@grafana/data';
 import { t } from '@grafana/i18n';
-import {
-  BigValueColorMode,
-  BigValueGraphMode,
-  BigValueJustifyMode,
-  BigValueTextMode,
-  PercentChangeColorMode,
-} from '@grafana/schema';
-import { commonOptionsBuilder, sharedSingleStatMigrationHandler } from '@grafana/ui';
+import { BigValueColorMode, BigValueGraphMode, PercentChangeColorMode } from '@grafana/schema';
+import { commonOptionsBuilder } from '@grafana/ui';
 
 import { statPanelChangedHandler } from '../StatMigrations';
-import { addStandardDataReduceOptions, addOrientationOption } from '../common';
-import { defaultOptions, type Options } from '../panelcfg.gen';
-import { statPresetsSupplier } from '../presets';
-import { getStatQuickEdits } from '../quickEdits';
+import { addStandardDataReduceOptions } from '../common';
+import { defaultOptions } from '../panelcfg.gen';
 import { statSuggestionsSupplier } from '../suggestions';
 
 import { StatPanel } from './StatPanel';
+import { DEFAULT_SHOW_LABEL } from './label';
+import { DEFAULT_LAYOUT, DEFAULT_SIZE } from './layout/typeSpec';
+import { shouldMigrateStatV2, statV2MigrationHandler } from './migrations';
+import { statV2PresetsSupplier } from './presets';
+import { getStatV2QuickEdits } from './quickEdits';
+import { type StatV2Options } from './types';
 
-export const plugin = new PanelPlugin<Options>(StatPanel)
+function hasComparison(config: StatV2Options) {
+  return (config.comparison ?? (config.showPercentChange ? 'full' : 'off')) !== 'off';
+}
+
+export const plugin = new PanelPlugin<StatV2Options>(StatPanel)
   .useFieldConfig()
   .setPanelOptions((builder) => {
     const mainCategory = [t('stat.category-stat-styles', 'Stat styles')];
 
     addStandardDataReduceOptions(builder);
-    addOrientationOption(builder, mainCategory);
     commonOptionsBuilder.addTextSizeOptions(builder, { withTitle: true, withValue: true, withPercentChange: true });
 
     builder
-      .addSelect({
-        path: 'textMode',
-        name: t('stat.name-text-mode', 'Text mode'),
-        description: t('stat.description-text-mode', 'Control if name and value is displayed or just name'),
+      .addBooleanSwitch({
+        path: 'showLabel',
+        name: t('stat.name-show-label', 'Show label'),
+        description: t('stat.description-show-label', 'Show the name above the value'),
         category: mainCategory,
-        settings: {
-          options: [
-            { value: BigValueTextMode.Auto, label: t('stat.text-mode-options.label-auto', 'Auto') },
-            { value: BigValueTextMode.Value, label: t('stat.text-mode-options.label-value', 'Value') },
-            {
-              value: BigValueTextMode.ValueAndName,
-              label: t('stat.text-mode-options.label-value-and-name', 'Value and name'),
-            },
-            { value: BigValueTextMode.Name, label: t('stat.text-mode-options.label-name', 'Name') },
-            { value: BigValueTextMode.None, label: t('stat.text-mode-options.label-none', 'None') },
-          ],
-        },
-        defaultValue: defaultOptions.textMode,
+        defaultValue: DEFAULT_SHOW_LABEL,
+      })
+      .addTextInput({
+        path: 'labelText',
+        name: t('stat.name-label-text', 'Label text'),
+        description: t('stat.description-label-text', 'Replaces the name from the data. Leave empty to use the name.'),
+        category: mainCategory,
+        settings: { placeholder: t('stat.placeholder-label-text', 'From data') },
+        defaultValue: '',
+        showIf: (config) => config.showLabel !== false,
       })
       .addRadio({
-        path: 'wideLayout',
-        name: t('stat.name-wide-layout', 'Wide layout'),
+        path: 'size',
+        name: t('stat.name-size', 'Size'),
         category: mainCategory,
         settings: {
           options: [
-            { value: true, label: t('stat.wide-layout-options.label-on', 'On') },
-            { value: false, label: t('stat.wide-layout-options.label-off', 'Off') },
+            { value: 'small', label: t('stat.size-options.label-small', 'Small') },
+            { value: 'medium', label: t('stat.size-options.label-medium', 'Medium') },
+            { value: 'large', label: t('stat.size-options.label-large', 'Large') },
           ],
         },
-        defaultValue: defaultOptions.wideLayout,
-        showIf: (config) => config.textMode === BigValueTextMode.ValueAndName,
+        defaultValue: DEFAULT_SIZE,
+      })
+      .addRadio({
+        path: 'layout',
+        name: t('stat.name-layout', 'Layout'),
+        category: mainCategory,
+        settings: {
+          options: [
+            { value: 'wide', label: t('stat.layout-options.label-wide', 'Wide') },
+            { value: 'tall', label: t('stat.layout-options.label-tall', 'Tall') },
+          ],
+        },
+        defaultValue: DEFAULT_LAYOUT,
+        showIf: (config) => config.size === 'medium' || config.size === 'large',
       });
 
     builder
@@ -96,23 +107,32 @@ export const plugin = new PanelPlugin<Options>(StatPanel)
         },
       })
       .addRadio({
-        path: 'justifyMode',
-        name: t('stat.name-text-alignment', 'Text alignment'),
-        defaultValue: defaultOptions.justifyMode,
+        path: 'comparison',
+        name: t('stat.name-comparison', 'Comparison'),
         category: mainCategory,
         settings: {
           options: [
-            { value: BigValueJustifyMode.Auto, label: t('stat.text-alignment-options.label-auto', 'Auto') },
-            { value: BigValueJustifyMode.Center, label: t('stat.text-alignment-options.label-center', 'Center') },
+            { value: 'off', label: t('stat.comparison-options.label-off', 'Off') },
+            { value: 'short', label: t('stat.comparison-options.label-short', 'Short') },
+            { value: 'full', label: t('stat.comparison-options.label-full', 'Full') },
           ],
         },
-      })
-      .addBooleanSwitch({
-        path: 'showPercentChange',
-        name: t('stat.name-show-percent-change', 'Show percent change'),
-        defaultValue: defaultOptions.showPercentChange,
-        category: mainCategory,
+        defaultValue: 'off',
         showIf: (config) => !config.reduceOptions.values,
+      })
+      .addRadio({
+        path: 'comparisonValue',
+        name: t('stat.name-comparison-value', 'Comparison value'),
+        category: mainCategory,
+        settings: {
+          options: [
+            { value: 'percent', label: t('stat.comparison-value-options.label-percent', 'Percent') },
+            { value: 'absolute', label: t('stat.comparison-value-options.label-absolute', 'Absolute') },
+            { value: 'both', label: t('stat.comparison-value-options.label-both', 'Both') },
+          ],
+        },
+        defaultValue: 'percent',
+        showIf: (config) => !config.reduceOptions.values && hasComparison(config),
       })
       .addSelect({
         path: 'percentChangeColorMode',
@@ -135,12 +155,12 @@ export const plugin = new PanelPlugin<Options>(StatPanel)
             },
           ],
         },
-        showIf: (config) => config.showPercentChange,
+        showIf: (config) => !config.reduceOptions.values && hasComparison(config),
       });
   })
   .setNoPadding()
   .setPanelChangeHandler(statPanelChangedHandler)
   .setSuggestionsSupplier(statSuggestionsSupplier)
-  .setPresetsSupplier(statPresetsSupplier)
-  .setQuickEdits(getStatQuickEdits)
-  .setMigrationHandler(sharedSingleStatMigrationHandler);
+  .setPresetsSupplier(statV2PresetsSupplier)
+  .setQuickEdits(getStatV2QuickEdits)
+  .setMigrationHandler(statV2MigrationHandler, shouldMigrateStatV2);

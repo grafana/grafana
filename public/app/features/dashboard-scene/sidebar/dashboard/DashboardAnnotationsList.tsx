@@ -13,6 +13,7 @@ import { type DashboardAnnotationsDataLayer } from '../../scene/DashboardAnnotat
 import { type DashboardDataLayerSet } from '../../scene/DashboardDataLayerSet';
 import { AnnotationEditableElement } from '../../settings/annotations/AnnotationEditableElement';
 import { partitionAnnotationsByDisplay } from '../../settings/annotations/partitionAnnotations';
+import { DashboardInteractions } from '../../utils/interactions';
 import { useBuildAddAnnotation } from '../add-new/AddAnnotationQuery';
 
 import { DraggableList } from './DraggableList';
@@ -104,6 +105,7 @@ export function DashboardAnnotationsList({
           dataLayerSet.setState({ annotationLayers: currentLayers });
         },
       });
+      DashboardInteractions.annotationsReordered({ source: 'edit_pane' });
     },
     [dataLayerSet, visible, controlsMenu, hidden]
   );

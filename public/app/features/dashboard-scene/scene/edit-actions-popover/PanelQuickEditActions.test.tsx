@@ -1,4 +1,4 @@
-import { render, screen, within } from 'test/test-utils';
+import { act, render, screen, within } from 'test/test-utils';
 
 import { presetsQuickEdit } from '@grafana/data';
 import { getPanelPlugin } from '@grafana/data/test';
@@ -112,6 +112,13 @@ it.each([
   expect(screen.queryByRole('button', { name: 'Quick edits' })).not.toBeInTheDocument();
 });
 
+it('hides Quick edits while a plan is building', () => {
+  const { dashboard } = setup();
+  act(() => dashboard.setState({ planning: { phase: 'building', planId: 'plan-1', planTitle: 'Plan' } }));
+  expect(screen.getByRole('button', { name: 'Panel settings' })).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Quick edits' })).not.toBeInTheDocument();
+});
+
 it('builds the quick edits from the full editor only once they are shown', async () => {
   const buildOptions = jest.spyOn(withQuickEdits, 'getPanelOptionsSupplier');
   const { user } = setup();
@@ -148,6 +155,18 @@ it('keeps focus on the bar as the quick edits swap in and out', async () => {
 
   await user.click(screen.getByRole('button', { name: 'Back to panel actions' }));
   expect(screen.getByRole('button', { name: 'Quick edits' })).toHaveFocus();
+});
+
+it('keeps the buttons inert while they slide back and closes the open card immediately', async () => {
+  const { user } = setup();
+  await user.click(screen.getByRole('button', { name: 'Quick edits' }));
+  await user.click(screen.getByRole('button', { name: 'Legend: Shown' }));
+  expect(screen.getByRole('dialog', { name: 'Legend' })).toBeVisible();
+
+  await user.click(screen.getByRole('button', { name: 'Back to panel actions' }));
+
+  expect(screen.getByRole('button', { name: 'Legend: Shown' }).closest('[inert]')).not.toBeNull();
+  expect(screen.queryByRole('dialog', { name: 'Legend' })).not.toBeInTheDocument();
 });
 
 it('focuses the quick edit card as it opens, and Escape closes it and goes back to the panel actions', async () => {

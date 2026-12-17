@@ -97,7 +97,7 @@ datasources:
   - name: new
     type: prometheus
 `
-	require.NoError(t, os.WriteFile(filepath.Join(dir, "00-valid.yaml"), []byte(valid), 0600))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "00-valid.yaml"), []byte(valid), 0o600))
 	writeLBACValidationFile(t, dir, "99-lbac.yaml", 1, provisionedLBACPolicy)
 	store := &spyStore{items: []*datasources.DataSource{
 		{Name: "existing", UID: "existing", OrgID: 1},
@@ -172,7 +172,7 @@ func writeLBACValidationFile(t *testing.T, dir, name string, version int, jsonDa
 		key = "json_data"
 	}
 	config := fmt.Sprintf("apiVersion: %d\ndatasources:\n  - name: metrics\n    type: prometheus\n    %s: %s\n", version, key, jsonData)
-	require.NoError(t, os.WriteFile(filepath.Join(dir, name), []byte(config), 0600))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, name), []byte(config), 0o600))
 }
 
 func setProvisioningLBACFlag(t *testing.T, enabled bool) {

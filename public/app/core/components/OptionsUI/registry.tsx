@@ -3,6 +3,7 @@ import { type ComponentType, lazy, Suspense, useState } from 'react';
 
 import {
   type FieldConfigPropertyItem,
+  type Field,
   FieldType,
   standardEditorsRegistry,
   type StandardEditorsRegistryItem,
@@ -261,7 +262,7 @@ export const getAllOptionEditors = () => {
     editor: TimeZonePicker,
   };
 
-  const fieldName: StandardEditorsRegistryItem<string, FieldNamePickerConfigSettings> = {
+  const fieldName: StandardEditorsRegistryItem<string | undefined, FieldNamePickerConfigSettings> = {
     id: 'field-name',
     name: 'Field name',
     description: 'Allows selecting a field name from a data frame',
@@ -311,6 +312,11 @@ export const getAllOptionEditors = () => {
     thresholds,
   ];
 };
+
+// Sharing one range across a frame field's sparklines changes how existing tables scale, so frame
+// fields only take Field min/max while table.refresh is on.
+const isSharedRangeFrameField = (field?: Field) =>
+  field?.type === FieldType.frame && getFeatureFlagClient().getBooleanValue(FlagKeys.TableRefresh, false);
 
 /**
  * Returns collection of common field config properties definitions
@@ -365,9 +371,13 @@ export const getAllStandardFieldConfigs = () => {
 
     editor: standardEditorsRegistry.get('boolean').editor,
     override: standardEditorsRegistry.get('boolean').editor,
-    process: booleanOverrideProcessor,
+    // Overrides skip shouldApply, so frame fields are gated here as well.
+    process: (value, context) =>
+      context.field?.type !== FieldType.frame || isSharedRangeFrameField(context.field)
+        ? booleanOverrideProcessor(value, context)
+        : undefined,
 
-    shouldApply: (field) => field.type === FieldType.number,
+    shouldApply: (field) => field.type === FieldType.number || isSharedRangeFrameField(field),
     showIf: (options) => {
       return options.min === undefined || options.max === undefined;
     },

@@ -107,6 +107,9 @@ export const AnnoKeyUseCrossDashboardVariables = 'grafana.app/useCrossDashboardV
 
 // labels
 export const DeprecatedInternalId = 'grafana.app/deprecatedInternalID';
+// Dashboard lifecycle state. A missing label means published.
+export const LabelKeyLifecycle = 'grafana.app/lifecycle';
+export const LifecycleDraft = 'draft';
 
 // Annotations provided by the API
 type GrafanaAnnotations = {
@@ -150,6 +153,7 @@ type GrafanaClientAnnotations = {
 // Labels
 type GrafanaLabels = {
   [DeprecatedInternalId]?: string;
+  [LabelKeyLifecycle]?: string;
 };
 
 export interface GroupVersionResource {
@@ -333,10 +337,6 @@ export interface K8sAPIGroup {
   name: string;
   versions: Array<{ groupVersion: string; version: string }>;
   preferredVersion: { groupVersion: string; version: string };
-}
-export interface K8sAPIGroupList {
-  kind: 'APIGroupList';
-  groups: K8sAPIGroup[];
 }
 
 /**

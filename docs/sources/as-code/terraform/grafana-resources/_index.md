@@ -1,5 +1,5 @@
 ---
-description: Manage dashboards, saved queries, App Platform resources, and plugins with the Grafana Terraform provider.
+description: Manage dashboards, cross-dashboard variables, saved queries, App Platform resources, and plugins with the Grafana Terraform provider.
 keywords:
   - Infrastructure as Code
   - Terraform

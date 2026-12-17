@@ -5,19 +5,26 @@ import { type GrafanaTheme2, PluginContextProvider, type UrlQueryMap, PluginType
 import { selectors } from '@grafana/e2e-selectors';
 import { Trans } from '@grafana/i18n';
 import { config } from '@grafana/runtime';
-import { type PageInfoItem, useFlagDatasourceConnectionsTab } from '@grafana/runtime/internal';
+import {
+  type PageInfoItem,
+  useFlagDatasourceConnectionsTab,
+  useFlagGrafanaPluginCatalogDocs,
+} from '@grafana/runtime/internal';
 import { type CellProps, type Column, InteractiveTable, Stack, useStyles2, Carousel } from '@grafana/ui';
 import { ASSISTANT_APP_ID } from 'app/core/appPluginIds';
 
 import { AssistantOverview } from '../components/AssistantOverview/AssistantOverview';
 import { Changelog } from '../components/Changelog';
-import { PluginDetailsPanel } from '../components/PluginDetailsPanel';
+import { type DocsTabLink, PluginDetailsPanel } from '../components/PluginDetailsPanel';
 import { VersionList } from '../components/VersionList';
+import { useDocsVersion } from '../hooks/useDocsVersion';
 import { usePluginConfig } from '../hooks/usePluginConfig';
 import { type CatalogPlugin, type Permission, PluginTabIds, type Screenshots } from '../types';
 
 import Connections from './ConnectionsTab';
 import { PluginDashboards } from './PluginDashboards';
+import { PluginDocsTab } from './PluginDocs/PluginDocsTab';
+import { getDocsEventBase } from './PluginDocs/tracking';
 import { PluginUsage } from './PluginUsage';
 
 type Props = {
@@ -26,14 +33,17 @@ type Props = {
   queryParams: UrlQueryMap;
   pageId: string;
   showDetails: boolean;
+  docsTab?: DocsTabLink;
 };
 
 type Cell<T extends keyof Permission = keyof Permission> = CellProps<Permission, Permission[T]>;
 
-export function PluginDetailsBody({ plugin, queryParams, pageId, info, showDetails }: Props): JSX.Element {
+export function PluginDetailsBody({ plugin, queryParams, pageId, info, showDetails, docsTab }: Props): JSX.Element {
   const styles = useStyles2(getStyles);
   const { value: pluginConfig, loading: pluginConfigLoading } = usePluginConfig(plugin);
   const isDatasourceConnectionsTabEnabled = useFlagDatasourceConnectionsTab();
+  const isCatalogDocsEnabled = useFlagGrafanaPluginCatalogDocs();
+  const docsVersion = useDocsVersion(plugin);
   const columns: Array<Column<Permission>> = useMemo(
     () => [
       {
@@ -90,6 +100,19 @@ export function PluginDetailsBody({ plugin, queryParams, pageId, info, showDetai
     return <Changelog sanitizedHTML={plugin?.details?.changelog} />;
   }
 
+  if (pageId === PluginTabIds.DOCUMENTATION && isCatalogDocsEnabled && docsVersion) {
+    return (
+      <PluginDocsTab
+        pluginId={plugin.id}
+        pluginName={plugin.name}
+        kind={docsVersion.kind}
+        version={docsVersion.version}
+        tracking={getDocsEventBase(plugin, docsVersion.version)}
+        showNav={showDetails}
+      />
+    );
+  }
+
   if (pageId === PluginTabIds.SCREENSHOTS && plugin?.details?.screenshots?.length) {
     const carouselImages: Screenshots[] = plugin?.details?.screenshots.map((screenshot) => ({
       path: buildScreenshotPath(plugin, screenshot.path),
@@ -101,7 +124,7 @@ export function PluginDetailsBody({ plugin, queryParams, pageId, info, showDetai
   if (pageId === PluginTabIds.PLUGINDETAILS && showDetails) {
     return (
       <div>
-        <PluginDetailsPanel pluginExtentionsInfo={info} plugin={plugin} width={'auto'} />
+        <PluginDetailsPanel pluginExtentionsInfo={info} plugin={plugin} width={'auto'} docsTab={docsTab} />
       </div>
     );
   }

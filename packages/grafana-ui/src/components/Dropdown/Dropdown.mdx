@@ -34,10 +34,12 @@ const menu = (
 
 return (
   <Dropdown overlay={menu}>
-    <Button icon="bars" />
+    <Button icon="bars" aria-label="Open menu" />
   </Dropdown>
 );
 ```
+
+Use `dismissOnScroll` to close the menu when a scrollable ancestor scrolls. Scrolling inside the menu remains usable.
 
 ## Accessibility
 

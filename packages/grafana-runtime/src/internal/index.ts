@@ -18,7 +18,11 @@ export { type PageInfoItem, setPluginPage } from '../components/PluginPage';
 export { type LegacyFeatureToggleMode } from '../utils/legacyFeatureToggles';
 export { setSettingsAccessReporter, type SettingsAccessSource } from '../utils/trackSettingsAccess';
 export { ExpressionDatasourceRef } from '../utils/expressionRef';
-export { standardStreamOptionsProvider, toStreamingDataResponse } from '../utils/DataSourceWithBackend';
+export {
+  getDataSourceEndpoint,
+  standardStreamOptionsProvider,
+  toStreamingDataResponse,
+} from '../utils/DataSourceWithBackend';
 
 export {
   setGetObservablePluginComponents,
@@ -116,4 +120,5 @@ export {
 export { setExpressionDataSourceInstance } from '../services/dataSource/expressionDs';
 export { isSignedInOrAnonymous } from '../services/user';
 export { setAPIDiscoveryForTesting } from '../services/apiDiscovery/discovery';
+export { setAppManifestsForTesting } from '../services/apiDiscovery/manifests';
 export { assertPluginIdFormat } from '../services/pluginUtils';

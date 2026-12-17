@@ -16,6 +16,7 @@ import {
   isManagedByRepository,
   isManagedResourceReadOnly,
   isPluginManagedFolder,
+  isPluginManagedFolderReadOnly,
   isTopPluginManagedFolder,
   type ManagedResource,
 } from './managedResource';
@@ -156,6 +157,27 @@ describe('managedResource helpers', () => {
       expect(isTopPluginManagedFolder({ kind: 'folder', managedBy: ManagerKind.Repo, managerId: 'repo-1' })).toBe(
         false
       );
+    });
+  });
+
+  describe('isPluginManagedFolderReadOnly', () => {
+    const appFolder = { kind: 'folder', managedBy: ManagerKind.Plugin, managerId: 'my-app' };
+
+    it('returns true only for a plugin-managed folder whose plugin is known not to allow edits', () => {
+      expect(isPluginManagedFolderReadOnly({ ...appFolder, managerAllowsEdits: false })).toBe(true);
+    });
+
+    it.each([
+      { name: 'the plugin allows edits', item: { ...appFolder, managerAllowsEdits: true } },
+      { name: 'the value is unknown', item: appFolder },
+      { name: 'it is a dashboard', item: { ...appFolder, kind: 'dashboard', managerAllowsEdits: false } },
+      {
+        name: 'a repository manages the folder',
+        item: { kind: 'folder', managedBy: ManagerKind.Repo, managerAllowsEdits: false },
+      },
+      { name: 'there is no item', item: undefined },
+    ])('returns false when $name', ({ item }) => {
+      expect(isPluginManagedFolderReadOnly(item)).toBe(false);
     });
   });
 

@@ -14,6 +14,7 @@ import (
 
 	"github.com/grafana/grafana/pkg/plugins"
 	"github.com/grafana/grafana/pkg/plugins/backendplugin"
+	"github.com/grafana/grafana/pkg/plugins/backendplugin/chunked"
 	"github.com/grafana/grafana/pkg/plugins/manager/pluginfakes"
 )
 
@@ -86,6 +87,99 @@ func TestQueryData(t *testing.T) {
 						PluginID: "grafana",
 					},
 				})
+				require.Error(t, err)
+				if tc.shouldPassThrough {
+					require.Equal(t, tc.err, err)
+				} else {
+					require.ErrorIs(t, err, tc.expectedError)
+				}
+			})
+		}
+	})
+}
+
+func TestQueryChunkedData(t *testing.T) {
+	t.Run("Empty registry should return not registered error", func(t *testing.T) {
+		registry := pluginfakes.NewFakePluginRegistry()
+		c := ProvideService(registry)
+		err := c.QueryChunkedData(t.Context(), &backend.QueryChunkedDataRequest{}, backend.NewChunkedDataWriter(backend.DataFrameFormat_ARROW, nil))
+		require.ErrorIs(t, err, plugins.ErrPluginNotRegistered)
+	})
+
+	t.Run("Error classification matches QueryData", func(t *testing.T) {
+		tcs := []struct {
+			name              string
+			err               error
+			expectedError     error
+			shouldPassThrough bool
+		}{
+			{
+				name:              "plugin unavailable",
+				err:               plugins.ErrPluginUnavailable,
+				expectedError:     plugins.ErrPluginUnavailable,
+				shouldPassThrough: true,
+			},
+			{
+				name:              "method not implemented",
+				err:               plugins.ErrMethodNotImplemented,
+				expectedError:     plugins.ErrMethodNotImplemented,
+				shouldPassThrough: true,
+			},
+			{
+				name:              "generic error",
+				err:               errors.New("boom"),
+				expectedError:     plugins.ErrPluginRequestFailureErrorBase,
+				shouldPassThrough: false,
+			},
+			{
+				name:              "context canceled",
+				err:               context.Canceled,
+				expectedError:     plugins.ErrPluginRequestCanceledErrorBase,
+				shouldPassThrough: false,
+			},
+			{
+				name:              "grpc canceled",
+				err:               grpcstatus.Error(grpccodes.Canceled, "canceled"),
+				expectedError:     plugins.ErrPluginRequestCanceledErrorBase,
+				shouldPassThrough: false,
+			},
+			{
+				name:              "grpc connection unavailable",
+				err:               plugins.ErrPluginGrpcConnectionUnavailableBaseFn(t.Context()).Errorf("unavailable"),
+				expectedError:     plugins.ErrPluginGrpcConnectionUnavailableBaseFn(t.Context()).Errorf("unavailable"),
+				shouldPassThrough: true,
+			},
+			{
+				name:              "grpc resource exhausted",
+				err:               plugins.ErrPluginGrpcResourceExhaustedBase.Errorf("exhausted"),
+				expectedError:     plugins.ErrPluginGrpcResourceExhaustedBase.Errorf("exhausted"),
+				shouldPassThrough: true,
+			},
+			{
+				name:              "chunked frame conversion error",
+				err:               chunked.ErrFrameConversion.Errorf("invalid arrow"),
+				expectedError:     chunked.ErrFrameConversion,
+				shouldPassThrough: true,
+			},
+		}
+
+		for _, tc := range tcs {
+			t.Run(tc.name, func(t *testing.T) {
+				registry := pluginfakes.NewFakePluginRegistry()
+				p := &plugins.Plugin{JSONData: plugins.JSONData{ID: "grafana"}}
+				p.RegisterClient(&fakePluginBackend{
+					qcd: func(context.Context, *backend.QueryChunkedDataRequest, backend.ChunkedDataWriter) error {
+						return tc.err
+					},
+				})
+				require.NoError(t, registry.Add(t.Context(), p))
+
+				c := ProvideService(registry)
+				err := c.QueryChunkedData(
+					t.Context(),
+					&backend.QueryChunkedDataRequest{PluginContext: backend.PluginContext{PluginID: "grafana"}},
+					backend.NewChunkedDataWriter(backend.DataFrameFormat_ARROW, nil),
+				)
 				require.Error(t, err)
 				if tc.shouldPassThrough {
 					require.Equal(t, tc.err, err)
@@ -497,6 +591,7 @@ func TestCallResourceErrors(t *testing.T) {
 
 type fakePluginBackend struct {
 	qdr backend.QueryDataHandlerFunc
+	qcd backend.QueryChunkedDataHandlerFunc
 	crr backend.CallResourceHandlerFunc
 	chr backend.CheckHealthHandlerFunc
 
@@ -508,6 +603,13 @@ func (f *fakePluginBackend) QueryData(ctx context.Context, req *backend.QueryDat
 		return f.qdr(ctx, req)
 	}
 	return backend.NewQueryDataResponse(), nil
+}
+
+func (f *fakePluginBackend) QueryChunkedData(ctx context.Context, req *backend.QueryChunkedDataRequest, w backend.ChunkedDataWriter) error {
+	if f.qcd != nil {
+		return f.qcd(ctx, req, w)
+	}
+	return nil
 }
 
 func (f *fakePluginBackend) CallResource(ctx context.Context, req *backend.CallResourceRequest, sender backend.CallResourceResponseSender) error {

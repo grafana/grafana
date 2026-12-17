@@ -2,8 +2,9 @@ import { render, screen, testWithFeatureToggles, userEvent, waitFor } from 'test
 import { byLabelText, byRole } from 'testing-library-selector';
 
 import { useAssistant } from '@grafana/assistant';
+import { type GrafanaConfig, PluginExtensionTypes, locationUtil } from '@grafana/data';
 import { GrafanaEdition } from '@grafana/data/internal';
-import { config, setPluginLinksHook } from '@grafana/runtime';
+import { type UsePluginLinksResult, config, setPluginLinksHook } from '@grafana/runtime';
 import AlertRuleMenu from 'app/features/alerting/unified/components/rule-viewer/AlertRuleMenu';
 import { mockFolderApi, setupMswServer } from 'app/features/alerting/unified/mockApi';
 import {
@@ -91,10 +92,8 @@ jest.mock('../../hooks/ruleGroup/usePauseAlertRule', () => ({
 
 const server = setupMswServer();
 
-const mockPluginLinksHook = jest.fn(() => ({
-  links: [],
-  isLoading: false,
-}));
+const noPluginLinks = (): UsePluginLinksResult => ({ links: [], isLoading: false });
+const mockPluginLinksHook = jest.fn(noPluginLinks);
 setPluginLinksHook(mockPluginLinksHook);
 
 setupDataSources();
@@ -120,6 +119,14 @@ const ui = {
     analyzeRule: byRole('menuitem', { name: /Analyze rule/i }),
   },
 };
+
+function setAppSubUrl(appSubUrl: string) {
+  locationUtil.initialize({
+    config: { appSubUrl } as GrafanaConfig,
+    getVariablesUrlParams: jest.fn(),
+    getTimeRangeForUrl: jest.fn(),
+  });
+}
 
 const getMenuContents = async () => {
   await screen.findByRole('menu');
@@ -1587,6 +1594,52 @@ describe('AlertRuleMenu', () => {
         expect(ui.menuItems.analyzeRule.query()).not.toBeInTheDocument();
       });
     });
+  });
+
+  describe('Plugin actions', () => {
+    afterEach(() => {
+      mockPluginLinksHook.mockImplementation(noPluginLinks);
+      setAppSubUrl('');
+    });
+
+    it.each(['', '/grafana'])(
+      'links a plugin action that only has a path to that path under app subpath "%s"',
+      async (appSubUrl) => {
+        setAppSubUrl(appSubUrl);
+        mockPluginLinksHook.mockReturnValue({
+          links: [
+            {
+              id: 'slo-dashboard',
+              pluginId: 'grafana-slo-app',
+              title: 'SLO Dashboard',
+              description: '',
+              type: PluginExtensionTypes.link,
+              path: '/d/slo',
+            },
+          ],
+          isLoading: false,
+        });
+        const { identifier, groupIdentifier } = createDefaultRuleSetup();
+        const promRule = mockPromAlertingRule({ labels: { __grafana_origin: 'plugin/grafana-slo-app' } });
+
+        render(
+          <AlertRuleMenu
+            promRule={promRule}
+            identifier={identifier}
+            groupIdentifier={groupIdentifier}
+            handleSilence={handleSilence}
+            handleDelete={handleDelete}
+            handleDuplicateRule={handleDuplicateRule}
+          />
+        );
+        await openMenu();
+
+        expect(await screen.findByRole('menuitem', { name: 'SLO Dashboard' })).toHaveAttribute(
+          'href',
+          `${appSubUrl}/d/slo`
+        );
+      }
+    );
   });
 
   describe('Edge Cases', () => {

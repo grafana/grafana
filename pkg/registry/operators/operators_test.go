@@ -7,17 +7,20 @@ import (
 
 	provisioningoperators "github.com/grafana/grafana/pkg/operators/provisioning"
 	"github.com/grafana/grafana/pkg/registry"
+	"github.com/grafana/grafana/pkg/registry/apis/folders/foldercontroller"
 )
 
-func TestProvideOperatorsRunsEveryProvisioningOperator(t *testing.T) {
+func TestProvideOperatorsRunsEveryInProcessOperator(t *testing.T) {
+	folderController := &foldercontroller.Service{}
 	connectionController := &provisioningoperators.ConnectionControllerService{}
 	repositoryController := &provisioningoperators.RepositoryControllerService{}
 	jobQueue := &provisioningoperators.JobQueueService{}
 	jobs := &provisioningoperators.JobsService{}
 
-	got := ProvideOperators(connectionController, repositoryController, jobQueue, jobs)
+	got := ProvideOperators(folderController, connectionController, repositoryController, jobQueue, jobs)
 
 	require.Equal(t, Operators{
+		folderController,
 		connectionController,
 		repositoryController,
 		jobQueue,

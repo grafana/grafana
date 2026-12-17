@@ -16,7 +16,7 @@ import (
 	"k8s.io/kube-openapi/pkg/validation/spec"
 
 	"github.com/grafana/grafana-app-sdk/app"
-	appclientv3 "github.com/grafana/grafana-app-sdk/plugin/client/v3"
+	clientv3 "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
 	apppluginV0 "github.com/grafana/grafana/pkg/apis/appplugin/v0alpha1"
 	"github.com/grafana/grafana/pkg/infra/tracing"
 	"github.com/grafana/grafana/pkg/services/apiserver/builder"
@@ -31,7 +31,7 @@ type manifestBuilder struct {
 	group         string
 	pluginID      string
 	manifest      *app.ManifestData
-	clientV3      appclientv3.Client
+	clientV3      clientv3.Client
 	decrypter     *secureValueLookup
 	accessChecker pluginaccesscontrol.AppAccessChecker
 	accessClient  authlib.AccessChecker
@@ -109,6 +109,9 @@ func (b *manifestBuilder) InstallSchema(scheme *runtime.Scheme) error {
 				if err := addKind(gv.WithKind(r.Kind)); err != nil {
 					return err
 				}
+				if err := kindstore.AddFieldLabelConversions(scheme, gv.WithKind(r.Kind), r); err != nil {
+					return err
+				}
 				if err := addKind(internalGV.WithKind(r.Kind)); err != nil {
 					return err
 				}
@@ -140,8 +143,8 @@ func (b *manifestBuilder) UpdateAPIGroupInfo(apiGroupInfo *genericapiserver.APIG
 				}
 
 				for _, kind := range v.Kinds {
-					var admission appclientv3.AdmissionClient
-					var conversion appclientv3.ConversionClient
+					var admission clientv3.AdmissionClient
+					var conversion clientv3.ConversionClient
 					if kind.Admission != nil {
 						admission = b.clientV3
 					}

@@ -2,6 +2,7 @@ package resources
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"slices"
@@ -69,9 +70,8 @@ var (
 )
 
 // SupportedResource describes a resource that can be managed through provisioning. It is
-// identified by its group and kind (the API version and plural resource are resolved at
-// runtime via discovery) plus a set of capabilities expressed in the negative — absence is
-// the safe default.
+// identified by its group and kind plus a set of capabilities. Client selection uses API
+// discovery and honors the served versions eligible for provisioning in an app manifest.
 type SupportedResource struct {
 	// GroupKind identifies the resource group and kind.
 	schema.GroupKind
@@ -80,6 +80,9 @@ type SupportedResource struct {
 	// Collection is the group an expanded member's objects are stored under, empty for a
 	// resource that serves its own group. The managed-object index reports a member under it.
 	Collection string
+	// manifestVersions lists eligible versions for a manifest-added kind. Configured kinds
+	// rely on discovery alone.
+	manifestVersions []string
 }
 
 // IsActive reports whether the resource is acted on by the pipeline (the default).
@@ -394,7 +397,7 @@ type SupportedResourceProvider interface {
 	// Get returns the supported resources at the time of the call.
 	Get() []SupportedResource
 	// Update is the callback of a resource.ManifestWatcher. It replaces the added kinds with each
-	// kind that a published app manifest opts in to provisioning. A configured resource, or a
+	// kind eligible for provisioning in a published app manifest. A configured resource, or a
 	// configured collection that covers a kind, takes precedence over the kind.
 	Update(manifests []*app.ManifestData)
 	// Configured returns the configured resources. They do not change.
@@ -430,24 +433,32 @@ func (s *supportedResourceProvider) Get() []SupportedResource {
 
 func (s *supportedResourceProvider) Update(manifests []*app.ManifestData) {
 	added := []SupportedResource{}
-	seen := sets.New[schema.GroupKind]()
+	addedIndex := make(map[schema.GroupKind]int)
+	configured := sets.New[schema.GroupKind]()
 	for _, r := range defaultSupportedResources(s.configured) {
-		seen.Insert(r.GroupKind)
+		configured.Insert(r.GroupKind)
 	}
 	for _, manifest := range manifests {
 		for _, version := range manifest.Versions {
 			for _, kind := range version.Kinds {
 				gk := schema.GroupKind{Group: manifest.Group, Kind: kind.Kind}
 				if !version.Served || !kind.IsProvisionable() || kind.Scope == "Cluster" ||
-					seen.Has(gk) || storingCollection(s.configured, gk) != "" {
+					configured.Has(gk) || storingCollection(s.configured, gk) != "" {
+					continue
+				}
+				if index, ok := addedIndex[gk]; ok {
+					entry := &added[index]
+					if !slices.Contains(entry.manifestVersions, version.Name) {
+						entry.manifestVersions = append(entry.manifestVersions, version.Name)
+					}
 					continue
 				}
 				caps := sets.New[string]()
 				if kind.FolderScoped == nil || *kind.FolderScoped {
 					caps.Insert(CapabilityFolder)
 				}
-				added = append(added, SupportedResource{GroupKind: gk, Capabilities: caps})
-				seen.Insert(gk)
+				addedIndex[gk] = len(added)
+				added = append(added, SupportedResource{GroupKind: gk, Capabilities: caps, manifestVersions: []string{version.Name}})
 			}
 		}
 	}
@@ -570,8 +581,8 @@ type clientInfo struct {
 }
 
 // ForKind returns a client for a kind.
-// If the kind has a version, it will be used.
-// If the kind does not have a version, the preferred version will be used.
+// Explicit versions are resolved directly. Discovery honors manifest eligibility
+// when selecting a version for a kind.
 func (c *resourceClients) ForKind(ctx context.Context, gvk schema.GroupVersionKind) (dynamic.ResourceInterface, schema.GroupVersionResource, error) {
 	c.mutex.Lock()
 	defer c.mutex.Unlock()
@@ -590,10 +601,10 @@ func (c *resourceClients) ForKind(ctx context.Context, gvk schema.GroupVersionKi
 	var versionless schema.GroupVersionKind
 	if gvk.Version == "" {
 		versionless = gvk
-		gvr, gvk, err = discovery.GetPreferredVersionForKind(ctx, schema.GroupKind{
-			Group: gvk.Group,
-			Kind:  gvk.Kind,
-		})
+		gvr, gvk, err = discovery.GetPreferredVersionForKind(ctx, gvk.GroupKind())
+		if err == nil {
+			gvr, gvk, err = c.preferredManifestVersion(ctx, discovery, gvr, gvk)
+		}
 		if err != nil {
 			return nil, schema.GroupVersionResource{}, err
 		}
@@ -677,6 +688,30 @@ func (c *resourceClients) ForResource(ctx context.Context, gvr schema.GroupVersi
 	return info.client, info.gvk, nil
 }
 
+func (c *resourceClients) preferredManifestVersion(ctx context.Context, discovery client.DiscoveryClient, gvr schema.GroupVersionResource, gvk schema.GroupVersionKind) (schema.GroupVersionResource, schema.GroupVersionKind, error) {
+	gk := gvk.GroupKind()
+	index := slices.IndexFunc(c.supportedResources, func(resource SupportedResource) bool {
+		return resource.GroupKind == gk
+	})
+	if index < 0 {
+		return gvr, gvk, nil
+	}
+	versions := c.supportedResources[index].manifestVersions
+	if len(versions) == 0 || slices.Contains(versions, gvk.Version) {
+		return gvr, gvk, nil
+	}
+	var errs []error
+	for _, version := range versions {
+		candidate := gk.WithVersion(version)
+		resource, err := discovery.GetResourceForKind(ctx, candidate)
+		if err == nil {
+			return resource, candidate, nil
+		}
+		errs = append(errs, err)
+	}
+	return schema.GroupVersionResource{}, schema.GroupVersionKind{}, fmt.Errorf("no eligible provisioning version is discoverable for %s: %w", gk, errors.Join(errs...))
+}
+
 func (c *resourceClients) Folder(ctx context.Context) (dynamic.ResourceInterface, schema.GroupVersionKind, error) {
 	return c.ForResource(ctx, folderVersionlessGVR())
 }
@@ -700,8 +735,7 @@ type multiResourceClients struct {
 }
 
 // ForKind returns a client for a kind.
-// If the kind has a version, it will be used.
-// If the kind does not have a version, the preferred version will be used.
+// Without a version, it prefers the one advertised by discovery among eligible versions.
 func (c *multiResourceClients) ForKind(ctx context.Context, gvk schema.GroupVersionKind) (dynamic.ResourceInterface, schema.GroupVersionResource, error) {
 	c.mutex.Lock()
 	defer c.mutex.Unlock()

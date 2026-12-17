@@ -354,6 +354,10 @@ func (r *defaultInstaller) GetOpenAPIDefinitions(callback common.ReferenceCallba
 				fmt.Printf("failed to convert kind %s to KubeOpenAPI: %v\n", kind.GroupVersionKind().Kind, err) //nolint:revive
 				continue
 			}
+			for name, def := range oapi {
+				openObjectsAsAdditionalProperties(&def.Schema)
+				oapi[name] = def
+			}
 			maps.Copy(res, oapi)
 			if len(manifestKind.Routes) > 0 {
 				hasCustomRoutes = true
@@ -1637,4 +1641,41 @@ func reverseParts(dotSeparatedName string) string {
 		parts[i], parts[j] = parts[j], parts[i]
 	}
 	return strings.Join(parts, ".")
+}
+
+const preserveUnknownFieldsExtension = "x-kubernetes-preserve-unknown-fields"
+
+// openObjectsAsAdditionalProperties also publishes an open object as
+// "additionalProperties: true", which is what the generated API clients
+// understand. app-sdk publishes only x-kubernetes-preserve-unknown-fields, which
+// those generators ignore, so the typed clients would lose the index signature.
+// The extension stays, because the served spec relies on it to keep unknown fields.
+//
+// TODO: remove once the API client generator understands
+// x-kubernetes-preserve-unknown-fields.
+func openObjectsAsAdditionalProperties(s *spec.Schema) {
+	if s == nil {
+		return
+	}
+	if v, ok := s.Extensions[preserveUnknownFieldsExtension]; ok && v == true && s.AdditionalProperties == nil {
+		s.AdditionalProperties = &spec.SchemaOrBool{Allows: true}
+	}
+	for name, sub := range s.Properties {
+		openObjectsAsAdditionalProperties(&sub)
+		s.Properties[name] = sub
+	}
+	if s.AdditionalProperties != nil {
+		openObjectsAsAdditionalProperties(s.AdditionalProperties.Schema)
+	}
+	if s.Items != nil {
+		openObjectsAsAdditionalProperties(s.Items.Schema)
+		for i := range s.Items.Schemas {
+			openObjectsAsAdditionalProperties(&s.Items.Schemas[i])
+		}
+	}
+	for _, list := range [][]spec.Schema{s.AllOf, s.AnyOf, s.OneOf} {
+		for i := range list {
+			openObjectsAsAdditionalProperties(&list[i])
+		}
+	}
 }

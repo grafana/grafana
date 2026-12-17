@@ -93,6 +93,7 @@ export function SaveProvisionedDashboardForm({
   // what was written — on the update path getSaveModel() would re-include values the
   // save-option toggles omitted.
   const savedSpecRef = useRef<Dashboard | DashboardV2Spec | undefined>(undefined);
+  const saveAsSourceRef = useRef<typeof dashboard.state | undefined>(undefined);
   const mountedRef = useRef(true);
   useEffect(() => {
     return () => {
@@ -110,6 +111,7 @@ export function SaveProvisionedDashboardForm({
     register,
     setValue,
     getValues,
+    resetField,
     formState: { dirtyFields, isSubmitting, isValidating },
   } = methods;
 
@@ -132,6 +134,8 @@ export function SaveProvisionedDashboardForm({
   // branch is a form default (never dirty), so the flag itself has to enable Save.
   const rawDashboardJSON = dashboard.getRawJsonFromEditor();
   const isDirtyState =
+    // A new file is written, so there is nothing to compare against. Save as copy needs no edit first.
+    isNew ||
     Boolean(dirtyFields.comment) ||
     Boolean(dirtyFields.path) ||
     Boolean(dirtyFields.ref) ||
@@ -152,10 +156,16 @@ export function SaveProvisionedDashboardForm({
     };
   }, []);
 
+  const canBranch = Boolean(repository?.workflows?.includes('branch'));
   // Update the form if default values change. keepDirtyValues so a background refetch
   // (e.g. cache invalidation after creating a folder) doesn't wipe fields the user changed.
   useEffect(() => {
+    const switchedRepository = getValues('repo') !== defaultValues.repo;
     reset(defaultValues, { keepDirtyValues: true });
+    // A branch picked in the previous repository can't carry over to one that only takes its configured branch.
+    if (switchedRepository && !canBranch) {
+      resetField('ref');
+    }
     if (!isNew) {
       return;
     }
@@ -165,13 +175,13 @@ export function SaveProvisionedDashboardForm({
     if (nextPath !== currentPath) {
       setValue('path', nextPath, { shouldDirty: true });
     }
-  }, [defaultValues, reset, isNew, getValues, setValue]);
+  }, [defaultValues, reset, resetField, canBranch, isNew, getValues, setValue]);
 
   useParkSaveFormDraft(drawer, title, description);
 
   const templateVars: CommitTemplateVars = {
     action: createsFile ? 'create' : 'update',
-    resourceKind: 'dashboard',
+    resourceKind: CORE_KINDS.dashboard.kind.toLowerCase(),
     resourceID: dashboard.state.meta.uid ?? dashboard.state.meta.k8s?.name ?? '',
     title: title ?? '',
     ...getCurrentCommitUser(),
@@ -250,7 +260,7 @@ export function SaveProvisionedDashboardForm({
       const model = savedSpecRef.current ?? dashboard.getSaveModel();
       const resourceData = wrapper.resource.upsert || wrapper.resource.dryRun;
       const saveResponse = createSaveResponseFromResource(resourceData);
-      await dashboard.saveCompleted(model, saveResponse, defaultValues.folder?.uid);
+      await dashboard.saveCompleted(model, saveResponse, defaultValues.folder?.uid, saveAsSourceRef.current);
       dashboardWatcher.clearIgnoreSave();
       if (pendingChanges) {
         await finishCommittingPendingChanges(dashboard, pendingChanges, { showSaved });
@@ -343,7 +353,7 @@ export function SaveProvisionedDashboardForm({
           comment: '',
           repository,
           action: 'create',
-          resourceKind: 'folder',
+          resourceKind: CORE_KINDS.folder.kind.toLowerCase(),
           resourceID: '',
           title: folderName,
           ...getCurrentCommitUser(),
@@ -390,7 +400,6 @@ export function SaveProvisionedDashboardForm({
 
   const { handleSuccess } = useProvisionedRequestHandler<Dashboard>({
     folderUID: defaultValues.folder?.uid,
-    resourceType: 'dashboard',
     repository,
     isNewBranch,
     handlers: {
@@ -434,6 +443,7 @@ export function SaveProvisionedDashboardForm({
     // Deriving from body.spec avoids re-running getSaveAsModel() on the new/save-as path.
     // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
     savedSpecRef.current = body.spec as Dashboard | DashboardV2Spec;
+    saveAsSourceRef.current = isNew ? dashboard.state : undefined;
 
     reportInteraction('grafana_provisioning_dashboard_save_submitted', {
       workflow,
@@ -597,7 +607,7 @@ export function SaveProvisionedDashboardForm({
           {!isNew && !readOnly && <SaveDashboardFormCommonOptions drawer={drawer} changeInfo={changeInfo} />}
 
           <ResourceEditFormSharedFields
-            resourceType="dashboard"
+            kind={CORE_KINDS.dashboard}
             readOnly={readOnly}
             canPushToConfiguredBranch={canPushToConfiguredBranch}
             repository={repository}

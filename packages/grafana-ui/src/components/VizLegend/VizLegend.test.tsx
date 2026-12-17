@@ -19,7 +19,7 @@ function renderWithContext(ui: React.ReactElement, contextOverrides: Record<stri
   return { ...render(<PanelContextProvider value={context}>{ui}</PanelContextProvider>), eventBus };
 }
 
-const legendButton = () => screen.getByRole('button', { name: /all series selected/i });
+const legendButton = (name: string) => screen.getByRole('button', { name });
 
 describe('VizLegend', () => {
   describe('display modes', () => {
@@ -109,12 +109,12 @@ describe('VizLegend', () => {
         onToggleSeriesVisibility,
       });
 
-      await user.click(legendButton());
+      await user.click(legendButton('A'));
       expect(onToggleSeriesVisibility).toHaveBeenCalledWith('A', SeriesVisibilityChangeMode.ToggleSelection);
 
       onToggleSeriesVisibility.mockClear();
       await user.keyboard('{Control>}');
-      await user.click(legendButton());
+      await user.click(legendButton('A'));
       await user.keyboard('{/Control}');
       expect(onToggleSeriesVisibility).toHaveBeenCalledWith('A', SeriesVisibilityChangeMode.AppendToSelection);
     });
@@ -130,7 +130,7 @@ describe('VizLegend', () => {
         />,
         { onToggleSeriesVisibility }
       );
-      await userEvent.click(legendButton());
+      await userEvent.click(legendButton('A'));
       expect(onToggleSeriesVisibility).toHaveBeenCalledWith('A', SeriesVisibilityChangeMode.AppendToSelection);
     });
 
@@ -144,7 +144,7 @@ describe('VizLegend', () => {
         />,
         { onToggleSeriesVisibility }
       );
-      await userEvent.click(legendButton());
+      await userEvent.click(legendButton('Label'));
       expect(onToggleSeriesVisibility).toHaveBeenCalledWith('field', expect.any(String));
     });
 
@@ -160,7 +160,7 @@ describe('VizLegend', () => {
         />,
         { onToggleSeriesVisibility }
       );
-      await userEvent.click(legendButton());
+      await userEvent.click(legendButton('A'));
       expect(onLabelClick).toHaveBeenCalledTimes(1);
       expect(onToggleSeriesVisibility).toHaveBeenCalledTimes(1);
     });
@@ -173,7 +173,7 @@ describe('VizLegend', () => {
       );
       const publishSpy = jest.spyOn(eventBus, 'publish');
 
-      const button = legendButton();
+      const button = legendButton('A');
       await userEvent.hover(button);
       expect(publishSpy).toHaveBeenCalledWith(
         expect.objectContaining({ type: 'data-hover', payload: expect.objectContaining({ dataId: 'A' }) })
@@ -186,8 +186,34 @@ describe('VizLegend', () => {
     });
   });
 
+  const sortableItems = [
+    makeItem('B', { getDisplayValues: () => [{ numeric: 5, text: '5', title: 'Mean' }] }),
+    makeItem('A', { getDisplayValues: () => [{ numeric: 20, text: '20', title: 'Mean' }] }),
+    makeItem('C', { getDisplayValues: () => [{ numeric: 1, text: '1', title: 'Mean' }] }),
+  ];
+
+  const renderedLabels = () => screen.getAllByRole('button').map((button) => button.textContent?.trim());
+
   describe('table mode sorting', () => {
     const tableItem = makeItem('A', { getDisplayValues: () => [{ numeric: 1, text: '1', title: 'min' }] });
+
+    it.each([
+      { sortBy: 'Name', sortDesc: false, expected: ['A', 'B', 'C'] },
+      { sortBy: 'Name', sortDesc: true, expected: ['C', 'B', 'A'] },
+      { sortBy: 'Mean', sortDesc: false, expected: ['C', 'B', 'A'] },
+    ])('orders rows by $sortBy (desc: $sortDesc)', ({ sortBy, sortDesc, expected }) => {
+      renderWithContext(
+        <VizLegend
+          displayMode={LegendDisplayMode.Table}
+          items={sortableItems}
+          placement="bottom"
+          sortBy={sortBy}
+          sortDesc={sortDesc}
+          isSortable
+        />
+      );
+      expect(renderedLabels()).toEqual(expected);
+    });
 
     it('calls onToggleSort prop when provided', async () => {
       const onToggleSort = jest.fn();
@@ -212,6 +238,63 @@ describe('VizLegend', () => {
       );
       await userEvent.click(screen.getByText('min'));
       expect(onToggleLegendSort).toHaveBeenCalledWith('min');
+    });
+  });
+
+  describe('list mode sorting', () => {
+    it.each([
+      { sortBy: undefined, sortDesc: false, expected: ['B', 'A', 'C'] },
+      { sortBy: 'Name', sortDesc: false, expected: ['A', 'B', 'C'] },
+      { sortBy: 'Mean', sortDesc: false, expected: ['C', 'B', 'A'] },
+      { sortBy: 'Mean', sortDesc: true, expected: ['A', 'B', 'C'] },
+    ])('orders items by $sortBy (desc: $sortDesc)', ({ sortBy, sortDesc, expected }) => {
+      renderWithContext(
+        <VizLegend
+          displayMode={LegendDisplayMode.List}
+          items={sortableItems}
+          placement="right"
+          sortBy={sortBy}
+          sortDesc={sortDesc}
+        />
+      );
+      expect(renderedLabels()).toEqual(expected);
+    });
+
+    it('applies the sort before the limit so the top items are shown', () => {
+      renderWithContext(
+        <VizLegend
+          displayMode={LegendDisplayMode.List}
+          items={sortableItems}
+          placement="right"
+          sortBy="Mean"
+          sortDesc
+          limit={1}
+        />
+      );
+      expect(screen.getByText('A')).toBeInTheDocument();
+      expect(screen.queryByText('B')).not.toBeInTheDocument();
+      expect(screen.queryByText('C')).not.toBeInTheDocument();
+    });
+
+    it('keeps threshold items in step order', () => {
+      renderWithContext(
+        <VizLegend
+          displayMode={LegendDisplayMode.List}
+          items={sortableItems}
+          thresholdItems={[makeItem('< 80'), makeItem('90+'), makeItem('80+')]}
+          placement="right"
+          sortBy="Name"
+        />
+      );
+      expect(renderedLabels()).toEqual(['< 80', '90+', '80+']);
+    });
+
+    it('does not reorder the caller-owned items array', () => {
+      const input = [...sortableItems];
+      renderWithContext(
+        <VizLegend displayMode={LegendDisplayMode.List} items={input} placement="right" sortBy="Name" />
+      );
+      expect(input.map((i) => i.label)).toEqual(['B', 'A', 'C']);
     });
   });
 });

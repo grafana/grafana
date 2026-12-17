@@ -8,9 +8,7 @@ import (
 	"github.com/grafana/dskit/concurrency"
 	"go.opentelemetry.io/otel/attribute"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
-	v1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
-	"k8s.io/apimachinery/pkg/types"
 
 	"github.com/grafana/grafana-app-sdk/logging"
 	provisioning "github.com/grafana/grafana/apps/provisioning/pkg/apis/provisioning/v0alpha1"
@@ -145,18 +143,8 @@ func (w *Worker) releaseItem(ctx context.Context, clients resources.ResourceClie
 		return nil
 	}
 
-	patchBytes, err := resources.GetReleasePatch(item)
-	if err != nil {
-		result.WithError(fmt.Errorf("build release patch for %s/%s: %w", item.Resource, item.Name, err))
-		progress.Record(ctx, result.Build())
-		if tooMany := progress.TooManyErrors(); tooMany != nil {
-			return tooMany
-		}
-		return nil
-	}
-
-	patchCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
-	_, err = res.Patch(patchCtx, item.Name, types.JSONPatchType, patchBytes, v1.PatchOptions{})
+	releaseCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	err = resources.ReleaseResource(releaseCtx, res, item.Name)
 	cancel()
 
 	if err != nil {

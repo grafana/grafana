@@ -13,6 +13,7 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/trace"
+	"golang.org/x/sync/singleflight"
 
 	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/infra/usagestats"
@@ -21,8 +22,12 @@ import (
 	"github.com/grafana/grafana/pkg/registry/apis/secret/encryption/cipher"
 	"github.com/grafana/grafana/pkg/registry/apis/secret/xkube"
 	"github.com/grafana/grafana/pkg/setting"
+	"github.com/grafana/grafana/pkg/storage/unified/resource"
 	"github.com/grafana/grafana/pkg/util"
 )
+
+// Arbitrary upper bound for single-flight DEK decrypt lookup requests without a parent context.
+const sharedDataKeyLookupTimeout = 10 * time.Second
 
 type EncryptionManager struct {
 	tracer     trace.Tracer
@@ -34,6 +39,7 @@ type EncryptionManager struct {
 	cacheEncryptionKey string
 
 	mtx sync.Mutex
+	sf  singleflight.Group
 
 	// The cipher is used to encrypt and decrypt payloads with a data key.
 	cipher cipher.Cipher
@@ -116,6 +122,8 @@ func (s *EncryptionManager) registerUsageMetrics() {
 }
 
 func (s *EncryptionManager) Encrypt(ctx context.Context, namespace xkube.Namespace, payload []byte, opts contracts.EncryptionOption) (contracts.EncryptedPayload, error) {
+	// A rolled-back migration must not leave a cached key that was never committed.
+	opts.SkipCache = opts.SkipCache || resource.TransactionFromContext(ctx) != nil
 	ctx, span := s.tracer.Start(ctx, "EncryptionManager.Encrypt", trace.WithAttributes(
 		attribute.String("namespace", namespace.String()),
 		attribute.Bool("skipCache", opts.SkipCache),
@@ -316,6 +324,7 @@ func newRandomDataKey() ([]byte, error) {
 }
 
 func (s *EncryptionManager) Decrypt(ctx context.Context, namespace xkube.Namespace, payload contracts.EncryptedPayload, opts contracts.EncryptionOption) ([]byte, error) {
+	opts.SkipCache = opts.SkipCache || resource.TransactionFromContext(ctx) != nil
 	ctx, span := s.tracer.Start(ctx, "EncryptionManager.Decrypt", trace.WithAttributes(
 		attribute.String("namespace", namespace.String()),
 		attribute.Bool("skipCache", opts.SkipCache),
@@ -367,6 +376,42 @@ func (s *EncryptionManager) dataKeyById(ctx context.Context, namespace, id strin
 	))
 	defer span.End()
 
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+
+	if skipCache {
+		return s.lookupDataKeyById(ctx, namespace, id, true)
+	}
+
+	key := namespace + "\x00" + id
+	// A cache hit still unwraps the data key, so share the entire lookup.
+	resultCh := s.sf.DoChan(key, func() (any, error) {
+		// Callers can leave independently. Bound the lookup even if every caller leaves.
+		lookupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), sharedDataKeyLookupTimeout)
+		defer cancel()
+
+		return s.lookupDataKeyById(lookupCtx, namespace, id, false)
+	})
+
+	select {
+	case <-ctx.Done():
+		return nil, ctx.Err()
+
+	case result := <-resultCh:
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+
+		if result.Err != nil {
+			return nil, result.Err
+		}
+
+		return result.Val.([]byte), nil
+	}
+}
+
+func (s *EncryptionManager) lookupDataKeyById(ctx context.Context, namespace, id string, skipCache bool) ([]byte, error) {
 	// 0. Get data key from in-memory cache (stored encrypted).
 	if !skipCache {
 		entry, exists, cacheErr := s.dataKeyCache.GetById(ctx, namespace, id)

@@ -9,7 +9,7 @@ import AutoSizer from 'react-virtualized-auto-sizer';
 
 import { type GrafanaTheme2 } from '@grafana/data';
 import { Trans, t } from '@grafana/i18n';
-import { config, isFetchError, locationService } from '@grafana/runtime';
+import { isFetchError, locationService } from '@grafana/runtime';
 import {
   Alert,
   Box,
@@ -27,7 +27,6 @@ import {
   useStyles2,
 } from '@grafana/ui';
 import { useAppNotification } from 'app/core/copy/appNotification';
-import { ActiveTab as ContactPointsActiveTabs } from 'app/features/alerting/unified/components/contact-points/ContactPoints';
 import { type TestTemplateAlert } from 'app/plugins/datasource/alertmanager/types';
 
 import { AITemplateButtonComponent } from '../../enterprise-components/AI/AIGenTemplateButton/addAITemplateButton';
@@ -162,13 +161,7 @@ export const TemplateForm = ({ originalTemplate, prefill, alertmanager }: Props)
   } = formApi;
 
   const submit = async (values: TemplateFormValues) => {
-    // V2 nav has dedicated templates page, legacy nav uses tab parameter
-    const useV2Nav = config.featureToggles.alertingNavigationV2;
-    const returnLink = useV2Nav
-      ? makeAMLink(ALERTING_PATHS.TEMPLATES, alertmanager)
-      : makeAMLink(ALERTING_PATHS.NOTIFICATIONS, alertmanager, {
-          tab: ContactPointsActiveTabs.NotificationTemplates,
-        });
+    const returnLink = makeAMLink(ALERTING_PATHS.TEMPLATES, alertmanager);
 
     try {
       if (!originalTemplate) {
@@ -267,9 +260,7 @@ export const TemplateForm = ({ originalTemplate, prefill, alertmanager }: Props)
                   </Button>
                   <LinkButton
                     disabled={isSubmitting}
-                    href={makeAMLink('alerting/notifications', alertmanager, {
-                      tab: ContactPointsActiveTabs.NotificationTemplates,
-                    })}
+                    href={makeAMLink(ALERTING_PATHS.TEMPLATES, alertmanager)}
                     variant="secondary"
                   >
                     <Trans i18nKey="common.cancel">Cancel</Trans>

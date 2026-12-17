@@ -116,6 +116,25 @@ describe('browse-dashboards BrowseFolderLibraryPanelsPage', () => {
     expect(await screen.findByText(/Managed by: Plugin my-app/)).toBeInTheDocument();
   });
 
+  it('does not let a plugin-managed folder be renamed on this tab unless the plugin allows edits', async () => {
+    const folder = folderHandlers.buildFolderResource({
+      uid: mockFolderUid,
+      title: mockFolderName,
+      managedBy: 'plugin',
+      managerId: 'my-app',
+    });
+    server.use(
+      http.get(`/apis/folder.grafana.app/:version/namespaces/:namespace/folders/${mockFolderUid}`, () =>
+        HttpResponse.json(folder)
+      )
+    );
+
+    render(<BrowseFolderLibraryPanelsPage />);
+
+    expect(await screen.findByTestId('icon-exchange-alt-lock')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Edit title' })).not.toBeInTheDocument();
+  });
+
   it('displays the library panels returned by the API', async () => {
     render(<BrowseFolderLibraryPanelsPage />);
 

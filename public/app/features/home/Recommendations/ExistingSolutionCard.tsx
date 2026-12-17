@@ -1,4 +1,5 @@
 import { css, cx } from '@emotion/css';
+import { useState } from 'react';
 import Skeleton from 'react-loading-skeleton';
 import { useAsync } from 'react-use';
 
@@ -19,6 +20,7 @@ interface ExistingSolutionCardProps {
 
 export function ExistingSolutionCard({ existing, selected, onSelect }: ExistingSolutionCardProps) {
   const styles = useStyles2(getStyles);
+  const [isMenuOpen, setIsMenuOpen] = useState(false);
 
   const { value: alert } = useFact(selected.alert);
   const { value: cta = null, loading: ctaLoading } = useAsync(() => selected.cta(), [selected]);
@@ -61,6 +63,7 @@ export function ExistingSolutionCard({ existing, selected, onSelect }: ExistingS
               </Menu.Group>
             </Menu>
           }
+          onVisibleChange={setIsMenuOpen}
         >
           <Button variant="secondary" fill="outline" size="sm" className={styles.dropdown}>
             <Stack direction="row" alignItems="center">
@@ -72,7 +75,7 @@ export function ExistingSolutionCard({ existing, selected, onSelect }: ExistingS
                 <Trans i18nKey="home.recommendations.switchSolution">Switch solution</Trans>
               </Text>
 
-              <Icon name="angle-down" className={styles.chevron} />
+              <Icon name={isMenuOpen ? 'angle-up' : 'angle-down'} className={styles.chevron} />
             </Stack>
           </Button>
         </Dropdown>
@@ -193,10 +196,6 @@ const getStyles = (theme: GrafanaTheme2) => ({
   }),
   chevron: css({
     color: theme.colors.text.secondary,
-
-    '[aria-expanded="true"] &': {
-      transform: 'rotate(180deg)',
-    },
   }),
   selectedCheck: css({
     position: 'absolute',
