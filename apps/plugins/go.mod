@@ -23,8 +23,8 @@ require (
 	github.com/grafana/authlib v0.0.0-20261215163247-eb72f3808904
 	github.com/grafana/authlib/types v0.0.0-20261211011153-4b874a68d322
 	github.com/grafana/grafana v0.0.0-00010101000000-000000000000
-	github.com/grafana/grafana-app-sdk v0.67.0
-	github.com/grafana/grafana-app-sdk/logging v0.67.0
+	github.com/grafana/grafana-app-sdk v0.68.0
+	github.com/grafana/grafana-app-sdk/logging v0.68.0
 	github.com/grafana/grafana/pkg/apimachinery v0.0.0
 	github.com/grafana/grafana/pkg/apiserver v0.0.0
 	github.com/grafana/grafana/pkg/plugins v0.0.0
@@ -140,7 +140,7 @@ require (
 	github.com/grafana/grafana-aws-sdk v1.5.5 // indirect
 	github.com/grafana/grafana-azure-sdk-go/v2 v2.4.1 // indirect
 	github.com/grafana/grafana-plugin-sdk-go v0.303.3 // indirect
-	github.com/grafana/grafana-plugin-sdk-go/v3 v3.0.0-alpha.1 // indirect
+	github.com/grafana/grafana-plugin-sdk-go/v3 v3.0.0-alpha.2 // indirect
 	github.com/grafana/grafana/pkg/infra/features v0.0.0 // indirect
 	github.com/grafana/grafana/pkg/infra/log v0.0.0 // indirect
 	github.com/grafana/otel-profiling-go v0.7.0 // indirect
