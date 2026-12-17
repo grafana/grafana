@@ -19,6 +19,7 @@ import (
 	dashv2beta1 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v2beta1"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
+	grafanarest "github.com/grafana/grafana/pkg/apiserver/rest"
 )
 
 // NotebookDeleteExtras lets other builds (Enterprise) hold a notebook back once its delete starts,
@@ -39,13 +40,13 @@ func ProvideNoopNotebookDeleteExtras() NotebookDeleteExtras {
 	return NoopNotebookDeleteExtras{}
 }
 
-// notebookDeleteStrategy stamps the extras' finalizer, and the terminating label, on a notebook
-// whose delete starts. The store calls CheckGracefulDelete inside the write that sets the deletion
-// timestamp, and skips it for notebooks already terminating, so the stamp lands with the delete or
-// not at all. Stamping only here, rather than on create, needs no backfill of existing notebooks.
+// notebookDeleteStrategy stamps the finalizer notebookStore decided on, and the terminating label, on
+// a notebook whose delete starts. The store calls CheckGracefulDelete inside the write that sets the
+// deletion timestamp, and skips it for notebooks already terminating, so the stamp lands with the
+// delete or not at all. Stamping only here, rather than on create, needs no backfill of existing
+// notebooks.
 type notebookDeleteStrategy struct {
 	rest.RESTDeleteStrategy
-	extras NotebookDeleteExtras
 }
 
 var _ rest.RESTGracefulDeleteStrategy = notebookDeleteStrategy{}
@@ -55,11 +56,8 @@ func (s notebookDeleteStrategy) CheckGracefulDelete(ctx context.Context, obj run
 	if !ok {
 		return false
 	}
-	finalizer, decided := notebookDeleteFinalizerFrom(ctx)
-	if !decided && s.extras != nil {
-		// A collection delete reaches the store without going through notebookStore.Delete.
-		finalizer = s.extras.DeleteFinalizer(ctx)
-	}
+	// Every delete goes through notebookStore.Delete, which decides; without a decision nothing is stamped.
+	finalizer, _ := notebookDeleteFinalizerFrom(ctx)
 	if finalizer != "" && !slices.Contains(nb.Finalizers, finalizer) {
 		nb.Finalizers = append(nb.Finalizers, finalizer)
 	}
@@ -94,14 +92,22 @@ func notebookDeleteFinalizerFrom(ctx context.Context) (string, bool) {
 //     access is checked here and that write is done as the service identity, as folders do.
 //   - It answers 202 Accepted, rather than 200 OK, to a delete that leaves the notebook
 //     terminating: a 200 reads as "deleted" while the notebook is still there.
+//
+// It serves no collection delete: the store would delete each notebook without going through
+// Delete, skipping both. Nothing deletes notebooks as a collection.
 type notebookStore struct {
-	*registry.Store
+	grafanarest.Storage
+	rest.Watcher
 	extras NotebookDeleteExtras
 	access authlib.AccessClient
 }
 
+func newNotebookStore(store *registry.Store, extras NotebookDeleteExtras, access authlib.AccessClient) notebookStore {
+	return notebookStore{Storage: store, Watcher: store, extras: extras, access: access}
+}
+
 func (s notebookStore) Delete(ctx context.Context, name string, deleteValidation rest.ValidateObjectFunc, options *metav1.DeleteOptions) (runtime.Object, bool, error) {
-	d := notebookDeleter{store: s.Store, extras: s.extras, access: s.access}
+	d := notebookDeleter{store: s.Storage, extras: s.extras, access: s.access}
 	obj, deleted, err := d.delete(ctx, name, deleteValidation, options)
 	return acceptedIfPending(options, obj, deleted, err)
 }

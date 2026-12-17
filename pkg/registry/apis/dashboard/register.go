@@ -1318,10 +1318,10 @@ func (b *DashboardsAPIBuilder) UpdateAPIGroupInfo(apiGroupInfo *genericapiserver
 	if err != nil {
 		return err
 	}
-	nbStore.DeleteStrategy = notebookDeleteStrategy{RESTDeleteStrategy: nbStore.DeleteStrategy, extras: b.notebookDeleteExtras}
+	nbStore.DeleteStrategy = notebookDeleteStrategy{RESTDeleteStrategy: nbStore.DeleteStrategy}
 
 	notebookStorage := apiGroupInfo.VersionedResourcesStorageMap[dashv2beta1.VERSION]
-	notebookStorage[dashv2beta1.NotebookResourceInfo.StoragePath()] = notebookStore{Store: nbStore, extras: b.notebookDeleteExtras, access: b.accessClient}
+	notebookStorage[dashv2beta1.NotebookResourceInfo.StoragePath()] = newNotebookStore(nbStore, b.notebookDeleteExtras, b.accessClient)
 
 	// Dashboard preferences storage is always registered so FlagGrafanaDashboardPreferences can be
 	// evaluated per request; see GetAuthorizer.

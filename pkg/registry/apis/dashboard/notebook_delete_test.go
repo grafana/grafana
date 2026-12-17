@@ -9,6 +9,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apiserver/pkg/admission"
+	"k8s.io/apiserver/pkg/registry/generic/registry"
 	"k8s.io/apiserver/pkg/registry/rest"
 
 	authlib "github.com/grafana/authlib/types"
@@ -34,13 +35,13 @@ func terminatingNotebook(name string, finalizers ...string) *dashv2beta1.Noteboo
 }
 
 func TestNotebookDeleteStrategy(t *testing.T) {
-	ctx := t.Context()
+	decided := withNotebookDeleteFinalizer(t.Context(), testDeleteFinalizer)
+	s := notebookDeleteStrategy{}
 
-	t.Run("stamps the finalizer and the terminating label when the extras return one", func(t *testing.T) {
+	t.Run("stamps the decided finalizer and the terminating label", func(t *testing.T) {
 		nb := newNotebook("nb")
-		s := notebookDeleteStrategy{extras: fixedNotebookDeleteExtras(testDeleteFinalizer)}
 
-		require.False(t, s.CheckGracefulDelete(ctx, nb, &metav1.DeleteOptions{}))
+		require.False(t, s.CheckGracefulDelete(decided, nb, &metav1.DeleteOptions{}))
 
 		require.Equal(t, []string{testDeleteFinalizer}, nb.Finalizers)
 		require.Equal(t, utils.LabelValueTerminating, nb.Labels[utils.LabelKeyTerminating])
@@ -49,19 +50,26 @@ func TestNotebookDeleteStrategy(t *testing.T) {
 	t.Run("does not add the finalizer twice", func(t *testing.T) {
 		nb := newNotebook("nb")
 		nb.Finalizers = []string{testDeleteFinalizer}
-		s := notebookDeleteStrategy{extras: fixedNotebookDeleteExtras(testDeleteFinalizer)}
 
-		s.CheckGracefulDelete(ctx, nb, &metav1.DeleteOptions{})
+		s.CheckGracefulDelete(decided, nb, &metav1.DeleteOptions{})
 
 		require.Equal(t, []string{testDeleteFinalizer}, nb.Finalizers)
 	})
 
 	// Without a finalizer the store deletes the notebook at once, so nothing is stamped.
-	t.Run("leaves the notebook alone with the no-op extras", func(t *testing.T) {
+	t.Run("leaves the notebook alone when the decision is none", func(t *testing.T) {
 		nb := newNotebook("nb")
-		s := notebookDeleteStrategy{extras: NoopNotebookDeleteExtras{}}
 
-		require.False(t, s.CheckGracefulDelete(ctx, nb, &metav1.DeleteOptions{}))
+		require.False(t, s.CheckGracefulDelete(withNotebookDeleteFinalizer(t.Context(), ""), nb, &metav1.DeleteOptions{}))
+
+		require.Empty(t, nb.Finalizers)
+		require.NotContains(t, nb.Labels, utils.LabelKeyTerminating)
+	})
+
+	t.Run("stamps nothing without a decision", func(t *testing.T) {
+		nb := newNotebook("nb")
+
+		s.CheckGracefulDelete(t.Context(), nb, &metav1.DeleteOptions{})
 
 		require.Empty(t, nb.Finalizers)
 		require.NotContains(t, nb.Labels, utils.LabelKeyTerminating)
@@ -70,13 +78,23 @@ func TestNotebookDeleteStrategy(t *testing.T) {
 	t.Run("labels a notebook held back by another finalizer", func(t *testing.T) {
 		nb := newNotebook("nb")
 		nb.Finalizers = []string{"someone-else"}
-		s := notebookDeleteStrategy{}
 
-		s.CheckGracefulDelete(ctx, nb, &metav1.DeleteOptions{})
+		s.CheckGracefulDelete(t.Context(), nb, &metav1.DeleteOptions{})
 
 		require.Equal(t, []string{"someone-else"}, nb.Finalizers)
 		require.Equal(t, utils.LabelValueTerminating, nb.Labels[utils.LabelKeyTerminating])
 	})
+}
+
+func TestNotebookStoreServesNoCollectionDelete(t *testing.T) {
+	var s rest.Storage = newNotebookStore(&registry.Store{}, NoopNotebookDeleteExtras{}, nil)
+
+	_, deletesCollections := s.(rest.CollectionDeleter)
+	require.False(t, deletesCollections, "a collection delete would skip notebookStore.Delete")
+	_, watches := s.(rest.Watcher)
+	require.True(t, watches, "controllers watch notebooks")
+	_, deletes := s.(rest.GracefulDeleter)
+	require.True(t, deletes)
 }
 
 func TestDashboardsAPIBuilderValidateTerminatingNotebook(t *testing.T) {
@@ -251,21 +269,5 @@ func TestNotebookDeleter(t *testing.T) {
 		require.NoError(t, err)
 		require.False(t, store.deletedAsSvc)
 		require.Equal(t, testDeleteFinalizer, store.finalizer)
-	})
-}
-
-func TestNotebookDeleteStrategyUsesTheDecidedFinalizer(t *testing.T) {
-	s := notebookDeleteStrategy{extras: fixedNotebookDeleteExtras(testDeleteFinalizer)}
-
-	t.Run("a decision of none is kept, whatever the extras say now", func(t *testing.T) {
-		nb := newNotebook("nb")
-		s.CheckGracefulDelete(withNotebookDeleteFinalizer(t.Context(), ""), nb, &metav1.DeleteOptions{})
-		require.Empty(t, nb.Finalizers)
-	})
-
-	t.Run("a collection delete, with no decision, asks the extras", func(t *testing.T) {
-		nb := newNotebook("nb")
-		s.CheckGracefulDelete(t.Context(), nb, &metav1.DeleteOptions{})
-		require.Equal(t, []string{testDeleteFinalizer}, nb.Finalizers)
 	})
 }
