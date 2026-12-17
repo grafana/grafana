@@ -1141,4 +1141,17 @@ describe('joinHistograms', () => {
     expect(frame.fields[0].values).toEqual([0.2, 0.3, 0.4, 0.6, 0.7]);
     expect(frame.fields[2].values).toEqual([1, 1, 1, 1, 1]);
   });
+
+  it('does not mis-bucket values just below a large increment boundary', () => {
+    const largeSeries = toDataFrame({
+      fields: [{ name: 'Value', type: FieldType.number, values: [0, 1e10 - 0.5, 1e10] }],
+    });
+
+    const out = buildHistogram([largeSeries], { bucketSize: 1e10 });
+    expect(out).not.toBeNull();
+    const frame = histogramFieldsToFrame(out!);
+
+    expect(frame.fields[0].values).toEqual([0, 1e10]);
+    expect(frame.fields[2].values).toEqual([2, 1]);
+  });
 });

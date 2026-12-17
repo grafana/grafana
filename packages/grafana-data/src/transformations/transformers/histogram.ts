@@ -564,18 +564,23 @@ export function incrRound(num: number, incr: number) {
   return Math.round(num / incr) * incr;
 }
 
+function snapToExactMultiple(quotient: number): number {
+  const nearest = Math.round(quotient);
+  return Math.abs(quotient - nearest) <= 1e-12 * Math.max(1, Math.abs(nearest)) ? nearest : quotient;
+}
+
 /**
  * @internal
  */
 export function incrRoundUp(num: number, incr: number) {
-  return Math.ceil(roundDecimals(num / incr, 9)) * incr;
+  return Math.ceil(snapToExactMultiple(num / incr)) * incr;
 }
 
 /**
  * @internal
  */
 export function incrRoundDn(num: number, incr: number) {
-  return Math.floor(roundDecimals(num / incr, 9)) * incr;
+  return Math.floor(snapToExactMultiple(num / incr)) * incr;
 }
 
 function histogram(
