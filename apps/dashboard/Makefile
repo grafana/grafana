@@ -73,14 +73,13 @@ post-generate-cleanup: ## Clean up the generated code
 	@echo "" >> ./pkg/apis/dashboard/v2/dashboard_spec.cue
 	@cat ./kinds/v2/dashboard_spec.cue >> ./pkg/apis/dashboard/v2/dashboard_spec.cue
 
-	@# Remove generated files for v1beta1 since it's a thin wrapper around v1
+	@# The v1beta1 Dashboard uses the v1 types. Keep the LibraryPanel artifacts.
 	@rm -f ./pkg/apis/dashboard/v1beta1/dashboard_codec_gen.go
 	@rm -f ./pkg/apis/dashboard/v1beta1/dashboard_object_gen.go
 	@rm -f ./pkg/apis/dashboard/v1beta1/dashboard_schema_gen.go
 	@rm -f ./pkg/apis/dashboard/v1beta1/dashboard_spec_gen.go
 	@rm -f ./pkg/apis/dashboard/v1beta1/dashboard_status_gen.go
-	@rm -f ./pkg/apis/dashboard/v1beta1/zz_generated.openapi.go
-	@echo "Removed generated v1beta1 files (v1beta1 is a thin wrapper around v1)"
+	@echo "Removed generated v1beta1 Dashboard files"
 
 .PHONY: generate-golden-files
 generate-golden-files: ## Generate golden output files (migration first, then conversion)

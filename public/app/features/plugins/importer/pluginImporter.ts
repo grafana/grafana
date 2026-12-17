@@ -10,7 +10,6 @@ import {
   type PanelPluginMeta,
   PluginLoadingStrategy,
   type PluginMeta,
-  throwIfAngular,
 } from '@grafana/data';
 import { getLogger } from '@grafana/runtime/unstable';
 import { type GenericDataSourcePlugin } from 'app/features/datasources/types';
@@ -22,7 +21,6 @@ import { importPluginModule } from './importPluginModule';
 import { type PluginImporter, type PostImportStrategy, type PreImportStrategy } from './types';
 
 const defaultPreImport: PreImportStrategy = (plugin) => {
-  throwIfAngular(plugin);
   const fallbackLoadingStrategy = plugin.loadingStrategy ?? PluginLoadingStrategy.fetch;
 
   const args = {
@@ -32,7 +30,6 @@ const defaultPreImport: PreImportStrategy = (plugin) => {
     pluginId: plugin.id,
     moduleHash: plugin.moduleHash,
     translations: plugin.translations,
-    hasUpdate: plugin.hasUpdate,
     pluginName: plugin.name,
   };
 
@@ -51,7 +48,6 @@ const panelPluginPostImport: PostImportStrategy<PanelPlugin, PanelPluginMeta> = 
       return plugin;
     }
 
-    throwIfAngular(pluginExports);
     throw new Error('missing export: plugin');
   } catch (error) {
     // TODO, maybe a different error plugin
