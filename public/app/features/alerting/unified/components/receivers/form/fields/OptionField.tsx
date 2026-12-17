@@ -32,8 +32,8 @@ import { CollapsibleSection } from '../CollapsibleSection';
 
 import { KeyValueMapInput } from './KeyValueMapInput';
 import { StringArrayInput } from './StringArrayInput';
-import { getReceiverFormFieldStyles } from './styles';
 import { WrapWithTemplateSelection } from './TemplateSelector';
+import { getReceiverFormFieldStyles } from './styles';
 
 interface Props {
   defaultValue: any;
@@ -363,7 +363,7 @@ interface SubformFieldProps {
   onResetSecureField?: (propertyName: string) => void;
 }
 
-export const SubformField = ({
+const SubformField = ({
   option,
   pathPrefix,
   errors,
@@ -447,7 +447,7 @@ interface SubformArrayFieldProps {
   getOptionMeta?: (option: NotificationChannelOption) => OptionMeta;
 }
 
-export const SubformArrayField = ({
+const SubformArrayField = ({
   option,
   pathPrefix,
   errors,
