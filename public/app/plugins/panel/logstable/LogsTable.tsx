@@ -290,7 +290,7 @@ export const LogsTable = ({
     return logs ?? [];
   }, [panelData.request?.targets, rawTableFrame, timeZone]);
 
-  useOTelRegistryPrefetch(logRows);
+  useOTelRegistryPrefetch(logRows, options.enableLogDetails ?? true);
 
   const getSuggestedFields = useCallback(
     (_dataFrame: DataFrame, displayedColumns: string[], defaultColumns: string[] = []) =>

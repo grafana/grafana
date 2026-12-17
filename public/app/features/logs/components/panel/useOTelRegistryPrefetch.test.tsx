@@ -52,7 +52,7 @@ describe('useOTelRegistryPrefetch', () => {
       createOTelLog({ k8s_pod_name: 'pod-2', http_method: 'GET' }, ['trace_id']),
     ];
 
-    renderHook(() => useOTelRegistryPrefetch(logs), { wrapper });
+    renderHook(() => useOTelRegistryPrefetch(logs, true), { wrapper });
 
     expect(prefetchMock).toHaveBeenCalledTimes(1);
     expect([...prefetchMock.mock.calls[0][0]].sort()).toEqual([
@@ -69,7 +69,7 @@ describe('useOTelRegistryPrefetch', () => {
     const otelLog = createOTelLog({ k8s_pod_name: 'pod-1' });
     const plainLog = createLogLine({ labels: { app: 'grafana' } });
 
-    renderHook(() => useOTelRegistryPrefetch([otelLog, plainLog]), { wrapper });
+    renderHook(() => useOTelRegistryPrefetch([otelLog, plainLog], true), { wrapper });
 
     expect(prefetchMock).toHaveBeenCalledTimes(1);
     expect([...prefetchMock.mock.calls[0][0]]).not.toContain('app');
@@ -78,14 +78,14 @@ describe('useOTelRegistryPrefetch', () => {
   it('does not prefetch the synthetic log line attributes field', () => {
     const log = createOTelLog({ k8s_pod_name: 'pod-1', [OTEL_LOG_LINE_ATTRIBUTES_FIELD_NAME]: 'k8s_pod_name=pod-1' });
 
-    renderHook(() => useOTelRegistryPrefetch([log]), { wrapper });
+    renderHook(() => useOTelRegistryPrefetch([log], true), { wrapper });
 
     expect([...prefetchMock.mock.calls[0][0]]).toContain('k8s_pod_name');
     expect([...prefetchMock.mock.calls[0][0]]).not.toContain(OTEL_LOG_LINE_ATTRIBUTES_FIELD_NAME);
   });
 
   it('prefetches nothing when no log is an OTel log', () => {
-    renderHook(() => useOTelRegistryPrefetch([createLogLine({ labels: { app: 'grafana' } })]), { wrapper });
+    renderHook(() => useOTelRegistryPrefetch([createLogLine({ labels: { app: 'grafana' } })], true), { wrapper });
 
     expect(prefetchMock).not.toHaveBeenCalled();
   });
@@ -93,16 +93,37 @@ describe('useOTelRegistryPrefetch', () => {
   it('prefetches nothing when OTel log details are disabled', () => {
     setTestFlags({ [FlagKeys.GrafanaOtelLogDetails]: false });
 
-    renderHook(() => useOTelRegistryPrefetch([createOTelLog({ k8s_pod_name: 'pod-1' })]), { wrapper });
+    renderHook(() => useOTelRegistryPrefetch([createOTelLog({ k8s_pod_name: 'pod-1' })], true), { wrapper });
 
     expect(prefetchMock).not.toHaveBeenCalled();
+  });
+
+  it('prefetches nothing when the log list has log details disabled', () => {
+    renderHook(() => useOTelRegistryPrefetch([createOTelLog({ k8s_pod_name: 'pod-1' })], false), { wrapper });
+
+    expect(prefetchMock).not.toHaveBeenCalled();
+  });
+
+  it('prefetches once log details become enabled', () => {
+    const logs = [createOTelLog({ k8s_pod_name: 'pod-1' })];
+
+    const { rerender } = renderHook(({ enabled }) => useOTelRegistryPrefetch(logs, enabled), {
+      initialProps: { enabled: false },
+      wrapper,
+    });
+    expect(prefetchMock).not.toHaveBeenCalled();
+
+    rerender({ enabled: true });
+
+    expect(prefetchMock).toHaveBeenCalledTimes(1);
+    expect([...prefetchMock.mock.calls[0][0]]).toContain('k8s_pod_name');
   });
 
   it('prefetches again when new logs are listed', () => {
     const first = [createOTelLog({ k8s_pod_name: 'pod-1' })];
     const second = [createOTelLog({ db_system: 'postgres' })];
 
-    const { rerender } = renderHook(({ logs }) => useOTelRegistryPrefetch(logs), {
+    const { rerender } = renderHook(({ logs }) => useOTelRegistryPrefetch(logs, true), {
       initialProps: { logs: first },
       wrapper,
     });
