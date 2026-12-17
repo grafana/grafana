@@ -23,7 +23,7 @@ Use the following sections to diagnose and fix common permission issues in Git S
 
 ## "Permission denied" when saving a dashboard
 
-**Cause:** The user doesn't have **Editor** or **Admin** permission on the provisioned folder.
+**Cause:** The user doesn't have the **Edit** or **Admin** permission on the provisioned folder.
 
 **Solution:**
 
