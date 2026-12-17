@@ -60,7 +60,8 @@ function isFolderRow(row: FolderRow): boolean {
  *
  * The migrate job takes a folder ref for a whole folder tree: the folder, its subfolders and the
  * resources in them. So a ticked folder is sent as one folder ref, and a ticked folder below another
- * ticked folder is left out, because the folder above already covers it.
+ * ticked folder is left out, because the folder above already covers it. A folder with no resources
+ * of its own is ticked when everything beneath it is, and is sent in the same way.
  *
  * The root row and the rows for kinds that live outside folders (playlists, data sources) are not
  * folders. The job does not accept the root folder, so their resources are sent one by one.
@@ -72,6 +73,25 @@ export function resolveSelection(
 ): MigrationSelection {
   const parentByUid = new Map(allFolders.map((folder) => [folder.uid, folder.parentUid]));
 
+  const folderRowUids = new Set(folders.filter(isFolderRow).map((folder) => folder.uid));
+  const rowsBeneath = new Map<string, string[]>();
+  for (const uid of folderRowUids) {
+    for (const ancestor of ancestorUids(uid, parentByUid)) {
+      rowsBeneath.set(ancestor, [...(rowsBeneath.get(ancestor) ?? []), uid]);
+    }
+  }
+  const isSelected = (uid: string): boolean => {
+    if (folderRowUids.has(uid)) {
+      return selectedFolderUids.has(uid);
+    }
+    return uid !== GENERAL_FOLDER_UID && Boolean(rowsBeneath.get(uid)?.every((row) => selectedFolderUids.has(row)));
+  };
+  // In a malformed parent cycle each folder is an ancestor of the other, and neither covers the other.
+  const isTopmost = (uid: string): boolean =>
+    ancestorUids(uid, parentByUid).every(
+      (ancestor) => !isSelected(ancestor) || ancestorUids(ancestor, parentByUid).includes(uid)
+    );
+
   const resources: ResourceRef[] = [];
   let resourceCount = 0;
   for (const folder of folders) {
@@ -81,7 +101,7 @@ export function resolveSelection(
     resourceCount += folder.resourceCount;
 
     if (isFolderRow(folder)) {
-      if (!ancestorUids(folder.uid, parentByUid).some((uid) => selectedFolderUids.has(uid))) {
+      if (isTopmost(folder.uid)) {
         resources.push(toResourceRef(CORE_KINDS.folder, folder.uid));
       }
       continue;
@@ -91,6 +111,12 @@ export function resolveSelection(
       // A collection kind's registry group is the collection, which no API server serves; the
       // listed resource carries the group that does.
       resources.push({ name: resource.uid, group: resource.group ?? resource.kind.group, kind: resource.kind.kind });
+    }
+  }
+
+  for (const { uid } of allFolders) {
+    if (!folderRowUids.has(uid) && isSelected(uid) && isTopmost(uid)) {
+      resources.push(toResourceRef(CORE_KINDS.folder, uid));
     }
   }
 
