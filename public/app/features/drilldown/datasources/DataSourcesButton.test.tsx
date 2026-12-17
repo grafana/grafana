@@ -15,8 +15,8 @@ jest.mock('@grafana/runtime', () => ({
 const pickerMock = jest.mocked(DataSourcePicker);
 const partial = jest.spyOn(locationService, 'partial').mockImplementation(() => {});
 
-function renderButton(search = '', knowledgeGraph = true) {
-  return render(<DataSourcesButton knowledgeGraph={knowledgeGraph} />, {
+function renderButton(search = '') {
+  return render(<DataSourcesButton />, {
     historyOptions: { initialEntries: [`/drilldown${search}`] },
   });
 }
@@ -67,8 +67,8 @@ describe('DataSourcesButton', () => {
     );
   });
 
-  it('starts each picker empty when a Knowledge Graph chooses', async () => {
-    const { user } = renderButton('', true);
+  it('starts each picker empty, because the Knowledge Graph chooses', async () => {
+    const { user } = renderButton();
     await user.click(screen.getByRole('button', { name: 'Data sources' }));
 
     for (const signal of ['metrics', 'logs', 'traces', 'profiles']) {
@@ -78,24 +78,8 @@ describe('DataSourcesButton', () => {
     }
   });
 
-  it('starts each picker on the default data source of its type when there is no Knowledge Graph', async () => {
-    const { user } = renderButton('?var-ds-logs=loki-9', false);
-    await user.click(screen.getByRole('button', { name: 'Data sources' }));
-
-    const current = ['metrics', 'logs', 'traces', 'profiles'].map(
-      (signal) => screen.getByTestId(`picker-drilldown-data-source-${signal}`).dataset.current
-    );
-    expect(current).toEqual([
-      '{"type":"prometheus"}',
-      'loki-9',
-      '{"type":"tempo"}',
-      '{"type":"grafana-pyroscope-datasource"}',
-    ]);
-    expect(screen.getByTestId('picker-drilldown-data-source-metrics').dataset.noDefault).toBe('false');
-  });
-
-  it('writes nothing for a default it only shows, and writes a pick over it', async () => {
-    const { user } = renderButton('', false);
+  it('keeps Apply off until something is picked, and writes the pick', async () => {
+    const { user } = renderButton();
     await user.click(screen.getByRole('button', { name: 'Data sources' }));
     expect(screen.getByRole('button', { name: 'Apply' })).toBeDisabled();
 

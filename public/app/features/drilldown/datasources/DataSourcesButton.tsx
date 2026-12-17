@@ -8,19 +8,19 @@ import { useQueryParams } from 'app/core/hooks/useQueryParams';
 import { chosenDataSources, dataSourceParam, SIGNALS, SIGNAL_TYPES, signalLabels, type Signal } from './dataSources';
 
 /**
- * The page title with the button that opens the data source picker beside it. With a Knowledge Graph each service
- * names its own data sources, so a picker starts empty. Without one each picker starts on the default of its type.
+ * The page title with the button that opens the data source picker beside it. Each service names its own data
+ * sources through the Knowledge Graph, so a picker starts empty until the user picks one.
  */
-export function renderDrilldownTitle(title: string, knowledgeGraph: boolean) {
+export function renderDrilldownTitle(title: string) {
   return (
     <>
       <h1>{title}</h1>
-      <DataSourcesButton knowledgeGraph={knowledgeGraph} />
+      <DataSourcesButton />
     </>
   );
 }
 
-export function DataSourcesButton({ knowledgeGraph }: { knowledgeGraph: boolean }) {
+export function DataSourcesButton() {
   const [open, setOpen] = useState(false);
 
   return (
@@ -28,14 +28,14 @@ export function DataSourcesButton({ knowledgeGraph }: { knowledgeGraph: boolean 
       <Button icon="database" size="sm" variant="secondary" fill="outline" onClick={() => setOpen(true)}>
         {t('drilldown.datasources.button', 'Data sources')}
       </Button>
-      {open && <DataSourcesModal knowledgeGraph={knowledgeGraph} onDismiss={() => setOpen(false)} />}
+      {open && <DataSourcesModal onDismiss={() => setOpen(false)} />}
     </>
   );
 }
 
 // The modal holds what the user picks until Apply, so a change reloads the page once and not once per picker. A
 // choice of null clears the signal back to the data source its Knowledge Graph config names.
-function DataSourcesModal({ knowledgeGraph, onDismiss }: { knowledgeGraph: boolean; onDismiss: () => void }) {
+function DataSourcesModal({ onDismiss }: { onDismiss: () => void }) {
   const [queryParams, updateQueryParams] = useQueryParams();
   const labels = signalLabels();
   const saved = chosenDataSources(queryParams);
@@ -56,15 +56,13 @@ function DataSourcesModal({ knowledgeGraph, onDismiss }: { knowledgeGraph: boole
         {SIGNALS.map((signal) => {
           const inputId = `drilldown-data-source-${signal}`;
           const chosen = picked[signal] !== undefined ? picked[signal] : (saved[signal] ?? null);
-          // A ref with only a type resolves to the default data source of that type, as in any Grafana picker.
-          const current = chosen ?? (knowledgeGraph ? null : { type: SIGNAL_TYPES[signal][0] });
           return (
             <Field key={signal} label={labels[signal]} htmlFor={inputId} noMargin>
               <DataSourcePicker
                 inputId={inputId}
                 type={SIGNAL_TYPES[signal]}
-                current={current}
-                noDefault={knowledgeGraph}
+                current={chosen}
+                noDefault
                 placeholder={t('drilldown.datasources.placeholder', 'Set by the Knowledge Graph for each service')}
                 onChange={(dataSource) => setPicked((previous) => ({ ...previous, [signal]: dataSource.uid }))}
                 onClear={() => setPicked((previous) => ({ ...previous, [signal]: null }))}
