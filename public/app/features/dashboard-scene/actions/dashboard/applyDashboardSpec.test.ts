@@ -17,6 +17,7 @@ import {
   sceneGraph,
   UrlSyncManager,
   type SceneObject,
+  SceneVariableSet,
 } from '@grafana/scenes';
 import {
   defaultAdhocVariableKind,
@@ -38,10 +39,16 @@ import { TabsLayoutManager } from '../../scene/layout-tabs/TabsLayoutManager';
 import { transformSaveModelSchemaV2ToScene } from '../../serialization/transformSaveModelSchemaV2ToScene';
 import { AddNewPane } from '../../sidebar/add-new/AddNewPane';
 import { findVizPanelByKey } from '../../utils/findVizPanel';
-import { toControlSourceRef } from '../../utils/predefinedVariables';
+import { fetchPredefinedVariables, getPredefinedOrigin, toControlSourceRef } from '../../utils/predefinedVariables';
 import { getEditableElementFor } from '../utils/getEditableElementFor';
+import { removeVariable } from '../variable/removeVariable';
 
 import { applyDashboardSpec } from './applyDashboardSpec';
+
+jest.mock('../../utils/predefinedVariables', () => ({
+  ...jest.requireActual('../../utils/predefinedVariables'),
+  fetchPredefinedVariables: jest.fn(),
+}));
 
 const variableDatasource = {
   name: 'Variables',
@@ -508,6 +515,27 @@ describe('applyDashboardSpec', () => {
 
     expect(sidebar.state.selectionContext.selected).toEqual([]);
     expect(sidebar.state.openPane).toBeUndefined();
+  });
+
+  it('shows the global variable a restored local hid once the local is removed after an undo', async () => {
+    jest.mocked(fetchPredefinedVariables).mockResolvedValue([globalVariable('env', ['dev', 'prod'])]);
+    const localEnv = defaultCustomVariableKind();
+    localEnv.spec = { ...localEnv.spec, name: 'env', query: 'x,y' };
+    const scene = buildScene({ ...makeSpec('With local env'), variables: [localEnv] });
+    await scene.setUseCrossDashboardVariables({ global: ['env'], folder: 'none' });
+
+    applyDashboardSpec({ scene, spec: makeSpec('Without local env'), description: 'Apply spec', scope: 'code-pane' });
+    await settle();
+    scene.state.sidebar.undoAction();
+    const variableSet = sceneGraph.getVariables(scene);
+    if (!(variableSet instanceof SceneVariableSet)) {
+      throw new Error('expected a variable set');
+    }
+    removeVariable({ source: variableSet, removedObject: variableSet.getByName('env')! });
+
+    expect(variableSet.state.variables.map((v) => [v.state.name, getPredefinedOrigin(v.state.origin)?.type])).toEqual([
+      ['env', 'global'],
+    ]);
   });
 
   describe('with url sync', () => {

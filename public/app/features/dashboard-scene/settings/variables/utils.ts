@@ -468,6 +468,11 @@ export function restoreUnshadowedPredefinedVariables(from: SceneVariable | Scene
   });
 }
 
+/** The stashed predefined variables that a local hides, for a later `replaceShadowedPredefinedVariables`. */
+export function getShadowedPredefinedVariables(set: SceneVariableSet): SceneVariable[] {
+  return [...getShadowStash(set).values()];
+}
+
 /**
  * Replaces the stash with the opted-in predefined variables that a local currently hides.
  * Without this, a restore brings back a variable opted out of while hidden, and misses one
