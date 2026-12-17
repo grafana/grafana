@@ -7,9 +7,8 @@ import { ConfirmModal } from '@grafana/ui';
 import { dispatch } from 'app/store/store';
 import { type EditableRuleIdentifier, type RuleGroupIdentifierV2 } from 'app/types/unified-alerting';
 
-import { shouldUsePrometheusRulesPrimary } from '../../featureToggles';
 import { useDeleteRuleFromGroup } from '../../hooks/ruleGroup/useDeleteRuleFromGroup';
-import { usePrometheusConsistencyCheck } from '../../hooks/usePrometheusConsistencyCheck';
+import { useRuleGroupConsistencyCheck } from '../../hooks/usePrometheusConsistencyCheck';
 import { fetchPromAndRulerRulesAction, fetchRulerRulesAction } from '../../state/actions';
 import { isAdmin } from '../../utils/environment';
 import { ruleGroupIdentifierV2toV1 } from '../../utils/groupIdentifier';
@@ -22,12 +21,10 @@ type DeleteModalHook = [
 ];
 type DeleteRuleInfo = { ruleIdentifier: EditableRuleIdentifier; groupIdentifier: RuleGroupIdentifierV2 } | undefined;
 
-const prometheusRulesPrimary = shouldUsePrometheusRulesPrimary();
-
 export const useDeleteModal = (redirectToListView = false): DeleteModalHook => {
   const [ruleToDelete, setRuleToDelete] = useState<DeleteRuleInfo>();
   const [deleteRuleFromGroup] = useDeleteRuleFromGroup();
-  const { waitForRemoval } = usePrometheusConsistencyCheck();
+  const { waitForGroupConsistency } = useRuleGroupConsistencyCheck();
   const isSoftDeleteEnabled = isAdmin();
 
   const dismissModal = useCallback(() => {
@@ -54,12 +51,12 @@ export const useDeleteModal = (redirectToListView = false): DeleteModalHook => {
     // @TODO remove this when we moved everything to RTKQ – then the endpoint will simply invalidate the tags
     dispatch(fetchPromAndRulerRulesAction({ rulesSourceName }));
 
-    if (prometheusRulesPrimary && isCloudRuleIdentifier(ruleIdentifier)) {
-      await waitForRemoval(ruleIdentifier);
-    } else {
-      // Without this the delete popup will close and the user will still see the deleted rule
-      await dispatch(fetchRulerRulesAction({ rulesSourceName }));
+    // Prometheus serves data source rules with a delay, and the rule lists read them from there.
+    if (isCloudRuleIdentifier(ruleIdentifier)) {
+      await waitForGroupConsistency(groupIdentifier);
     }
+    // Without this the delete popup will close and the user will still see the deleted rule
+    await dispatch(fetchRulerRulesAction({ rulesSourceName }));
 
     dispatch(ruleDeleted(ruleIdentifier));
     dismissModal();
@@ -67,7 +64,7 @@ export const useDeleteModal = (redirectToListView = false): DeleteModalHook => {
     if (redirectToListView) {
       locationService.replace('/alerting/list');
     }
-  }, [deleteRuleFromGroup, dismissModal, ruleToDelete, redirectToListView, waitForRemoval]);
+  }, [deleteRuleFromGroup, dismissModal, ruleToDelete, redirectToListView, waitForGroupConsistency]);
 
   const modal = useMemo(
     () => (
