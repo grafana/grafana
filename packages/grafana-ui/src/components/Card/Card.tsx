@@ -137,14 +137,14 @@ interface HeadingProps extends ChildProps {
   'aria-describedby'?: string;
   'data-testid'?: string;
   /** Render the heading as a heading element, so people can move through the page by headings. Choose the level that fits the page outline. */
-  as?: 'h2' | 'h3' | 'h4' | 'h5' | 'h6';
+  element?: 'h2' | 'h3' | 'h4' | 'h5' | 'h6';
 }
 
 /** Main heading for the card */
 const Heading = ({
   children,
   className,
-  as,
+  element,
   'aria-label': ariaLabel,
   'aria-describedby': ariaDescribedByProp,
   'data-testid': testId,
@@ -159,7 +159,7 @@ const Heading = ({
   const radioId = useId();
   const headingHref = disabled ? undefined : href;
   const hasHeadingLabel = React.Children.count(children) > 0 || Boolean(disabled && href && ariaLabel?.trim());
-  const Element = as ?? 'div';
+  const Element = element ?? 'div';
 
   return (
     <Element data-testid={selectors.components.Card.heading} className={cx(styles.heading, className)}>

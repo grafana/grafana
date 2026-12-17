@@ -153,13 +153,13 @@ export const AsAButton: StoryFn<typeof Card> = (args) => {
 };
 
 /**
- * Set `as` on `Card.Heading` to render a heading element, so people can move through the page by headings.
+ * Set `element` on `Card.Heading` to render a heading element, so people can move through the page by headings.
  * The link or button stays inside the heading. Choose the level that fits the page outline.
  */
 export const WithHeadingLevel: StoryFn<typeof Card> = () => {
   return (
     <Card noMargin href="#">
-      <Card.Heading as="h3">Detect broken links</Card.Heading>
+      <Card.Heading element="h3">Detect broken links</Card.Heading>
       <Card.Description>Find links on your site that return errors</Card.Description>
     </Card>
   );

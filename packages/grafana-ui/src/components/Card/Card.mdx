@@ -32,7 +32,7 @@ Every card has one behavior. Never mix them.
 
 ### Fill the slots
 
-- **`Card.Heading`** holds the title only. Keep links and buttons out of it. Set `as` to make it a heading element when people should find the card by heading, such as in a page that lists many cards.
+- **`Card.Heading`** holds the title only. Keep links and buttons out of it. Set `element` to make it a heading element when people should find the card by heading, such as in a page that lists many cards.
 - **`Card.Meta`** holds short details, such as a folder name or an owner. Keep links and buttons out of it.
 - **`Card.Description`** holds a short explanation of about two lines. Put longer text on a detail page.
 - **`Card.Tags`** holds a `Badge` for system status, such as Enabled, Failed or Paused. It holds a `Tag` for short metadata labels, such as environment or category. See the [Tag guidance](?path=/docs/information-tag--docs).
@@ -148,7 +148,7 @@ Use `Badge` for system status.
 
 For navigation, `Card.Heading` renders a native link. For an enabled action, it renders a native button.
 
-`Card.Heading` is not a heading element by default. Set `as` to `h2` to `h6` to render one, so people can move through the page by headings. The heading's own link or button stays inside the heading. Choose the level that fits the page outline.
+`Card.Heading` is not a heading element by default. Set `element` to `h2` to `h6` to render one, so people can move through the page by headings. The heading's own link or button stays inside the heading. Choose the level that fits the page outline.
 
 <Canvas of={CardStories.WithHeadingLevel} />
 
