@@ -27,7 +27,7 @@ aliases:
 
 # Set up Git Sync as code
 
-Git Sync configuration is managed as code using Custom Resource Definitions (CRDs): a `Repository` resource, and a `Connection` resource when your authentication method needs one. You write them in YAML files and apply them to Grafana, instead of filling in the Grafana UI, which enables automated, GitOps-style workflows.
+Git Sync configuration is managed as code using Custom Resource Definitions (CRDs): a `Repository` resource, and a `Connection` resource if your authentication method needs one. You write them in YAML files and apply them to Grafana instead of filling in the Grafana UI, so you can manage Git Sync in a GitOps-style workflow.
 
 For more information, refer to the following documents:
 
@@ -41,18 +41,18 @@ To provision resources from a local file system as code instead of a Git reposit
 
 You can apply the same resources in three ways. They differ in what has to exist before the configuration lands, so pick the one that fits your deployment:
 
-- **Grafana CLI**: push the resources to a running instance with `gcx`. Use this for scripted setup and CI pipelines. The rest of this page covers this approach, and the resource formats it describes apply to the other two.
-- **Terraform**: declare the resources in your Terraform configuration. Use this when Git Sync is part of a wider Terraform-managed estate. Refer to [Set up Git Sync with Terraform](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/git-sync/git-sync-setup/set-up-terraform/).
-- **Bootstrap directory**: mount the resources as files on the Grafana server and let the instance provision itself at startup. Use this when the instance has to come up already configured and nothing can call the API afterwards, for example on ephemeral storage. Refer to [Bootstrap provisioning configuration from a directory](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/git-sync/git-sync-setup/set-up-bootstrap/).
+- **Grafana CLI**: Push the resources to a running instance with `gcx`. Use this for scripted setup and CI pipelines. The rest of this page covers this approach, and the resource formats it describes apply to all three.
+- **Terraform**: Declare the resources in your Terraform configuration. Use this when Git Sync is part of a wider Terraform-managed estate. Refer to [Set up Git Sync with Terraform](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/git-sync/git-sync-setup/set-up-terraform/).
+- **Bootstrap directory**: Put the resources in a directory on the Grafana server and let the instance provision itself when it starts. Use this when Grafana has to start up already configured and nothing can call the API afterwards, such as on ephemeral storage. Refer to [Bootstrap provisioning configuration from a directory](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/git-sync/git-sync-setup/set-up-bootstrap/).
 
-The bootstrap directory is the newest of the three. Starting in Grafana 13.4.0, you enable it with a single setting in the Grafana configuration file:
+The bootstrap directory is the newest of the three. Starting in Grafana 13.4.0, you turn it on with one setting in the Grafana configuration file:
 
 ```ini
 [provisioning]
 bootstrap_path = /etc/grafana/provisioning/bootstrap
 ```
 
-Grafana registers a repository over that directory on every start and syncs it, so the `repository.yaml` and `connection.yaml` files you put there are applied before anyone signs in. Unlike the other two approaches, it needs no credentials for the Grafana API and no post-start step. The files stay the source of truth: the repositories and connections they declare remain editable in Grafana, and Grafana commits each edit back to the directory. The setting also owns what it creates — emptying it deletes the repository and everything it provisioned.
+Grafana creates a repository over that directory each time it starts and syncs it, so it applies the `repository.yaml` and `connection.yaml` files you put there before anyone signs in. Unlike the other two approaches, it needs no Grafana API credentials and no step after startup. The files stay the source of truth: you can still edit the repositories and connections in Grafana, and Grafana saves each edit back to the directory. The setting also owns what it creates, so clearing it deletes the repository and everything it provisioned. It only provisions the default organization, so configure any other organizations another way.
 
 ## Set up Git Sync as code with the Grafana CLI
 

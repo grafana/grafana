@@ -3032,15 +3032,17 @@ List of targets that a repository can control, separated by `|`. Default is `fol
 
 #### `bootstrap_path`
 
-Directory that Grafana registers a local repository over at startup, so the files you mount there can declare the instance's own repositories and connections. Empty by default.
+Directory that Grafana creates a local repository over when it starts, so the files you put there can declare the instance's own repositories and connections. Empty by default.
 
-The repository's own configuration isn't editable, because it comes from this setting. The resources it provisions are editable, and Grafana commits each edit back to the directory.
+You can't change the repository's own settings in Grafana, because they come from this setting. You can edit the resources it provisions, and Grafana saves each edit back to the directory.
 
-The value must be a path a local repository could read: no traversal, no hidden path components, and not the filesystem root. Grafana refuses to start otherwise, because the setting grants reads on that prefix to every local repository.
+The value has to be a path a local repository can read: no `..`, no hidden path components, and not the root of the file system. Grafana refuses to start otherwise, because this setting allows every local repository to read that directory.
 
-Requires the `local` repository type to be enabled and the `folderless` sync target to be allowed. While it's set, the `instance` sync target isn't available to any repository.
+Requires the `local` repository type to be enabled and the `folderless` sync target to be allowed. While it's set, no repository can use the `instance` sync target.
 
-Emptying it deletes the repository an earlier run registered, and everything that repository provisioned — including the resources of the repositories and connections it declared.
+It only provisions the default organization. Grafana rejects a file that names another organization.
+
+Clearing it deletes the repository an earlier run created, and everything that repository provisioned, including the resources of the repositories and connections it created.
 
 For more information, refer to [Bootstrap provisioning configuration from a directory](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/git-sync/git-sync-setup/set-up-bootstrap/).
 
