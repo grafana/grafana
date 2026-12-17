@@ -16,7 +16,7 @@ weight: 1100
 
 # Configure SMTP settings
 
-Configure an SMTP server so Grafana can send emails.
+Configure an SMTP server so Grafana can send emails, such as alert notifications, user invites, and password resets. In Grafana Enterprise, SMTP is also required for sending reports.
 
 ## Before you begin
 
