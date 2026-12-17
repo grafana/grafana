@@ -36,6 +36,7 @@ export function getDefaultValues({
         intervalSeconds: 60,
       },
       enablePushToConfiguredBranch: false,
+      defaultWorkflow: 'write',
     };
   }
   return specToData(repository);

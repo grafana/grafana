@@ -1,6 +1,7 @@
 import { HttpResponse, http } from 'msw';
 import { render, screen, waitFor } from 'test/test-utils';
 
+import { mockComboboxRect } from '@grafana/test-utils';
 import { PROVISIONING_API_BASE as BASE } from '@grafana/test-utils/handlers';
 import server from '@grafana/test-utils/server';
 import { type Playlist } from 'app/api/clients/playlist/v1';
@@ -8,6 +9,7 @@ import { type RepositoryView } from 'app/api/clients/provisioning/v0alpha1';
 import { addKinds } from 'app/core/kinds/coreKinds';
 
 import { useGetResourceRepositoryView } from '../../hooks/useGetResourceRepositoryView';
+import { usePRBranch } from '../../hooks/usePRBranch';
 import { pluginKind } from '../../mocks/factories';
 import { setupProvisioningMswServer } from '../../mocks/server';
 
@@ -331,10 +333,9 @@ describe('SaveProvisionedResourceDrawer', () => {
   });
 
   describe('enforced branch name template', () => {
-    // A write-first repo (workflows: ['write', 'branch']) that enforces a branch template must still
-    // send the templated branch as `ref`: the drawer switches to the branch workflow and the
-    // read-only branch field must not be dropped from the submitted ref.
-    it('sends the enforced template branch as ref when saving a provisioned resource', async () => {
+    // A write-first repo (workflows: ['write', 'branch']) that enforces a branch template keeps the
+    // configured branch as its default; picking the template branch must send it as `ref`.
+    it('starts a write-first repository on the configured branch and sends the template branch once picked', async () => {
       mockRepoView({
         repository: {
           ...mockRepository,
@@ -355,13 +356,100 @@ describe('SaveProvisionedResourceDrawer', () => {
 
       const { user } = setup();
 
-      const branch = await screen.findByRole('textbox', { name: /branch/i });
-      await waitFor(() => expect(branch).toHaveValue('grafana/enforced-branch'));
+      // The enforced template doesn't take the configured branch away: it's the default here.
+      const branch = await screen.findByRole('combobox', { name: /branch/i });
+      expect(branch).toHaveValue('main');
+
+      mockComboboxRect();
+      await user.click(branch);
+      const options = await screen.findAllByRole('option');
+      // Only the configured branch and the template branch: no free-form names under enforcement.
+      expect(options.map((option) => option.textContent)).toEqual([
+        expect.stringContaining('main'),
+        expect.stringContaining('grafana/enforced-branch'),
+      ]);
+      await user.click(screen.getByRole('option', { name: /grafana\/enforced-branch/ }));
+      expect(branch).toHaveValue('grafana/enforced-branch');
 
       await user.click(screen.getByRole('button', { name: /^save$/i }));
 
       await waitFor(() => expect(capturedRequest).not.toBeNull());
       expect(requireCapturedRequest(capturedRequest).url.searchParams.get('ref')).toBe('grafana/enforced-branch');
+    });
+
+    it('starts on the pull-request branch it was opened from and saves to it, though the template names others', async () => {
+      // The pull request may have been opened outside Grafana, so its branch needn't match the template.
+      jest.mocked(usePRBranch).mockReturnValue('someone/external-pr');
+      mockRepoView({
+        repository: {
+          ...mockRepository,
+          workflows: ['write', 'branch'],
+          branchOptions: { enforceTemplate: true, nameTemplate: 'grafana/enforced-branch' },
+        },
+      });
+      server.use(
+        http.get(`${BASE}/repositories/:name/refs`, () =>
+          HttpResponse.json({ items: [{ name: 'main' }, { name: 'someone/external-pr' }] })
+        ),
+        http.put(`${BASE}/repositories/:name/files/*`, async ({ request }) => {
+          capturedRequest = { url: new URL(request.url), body: await request.json() };
+          return HttpResponse.json({
+            ref: 'someone/external-pr',
+            path: 'playlists/test-playlist.json',
+            resource: { upsert: {} },
+          });
+        })
+      );
+
+      try {
+        const { user } = setup();
+
+        const branch = await screen.findByRole('combobox', { name: /branch/i });
+        expect(branch).toHaveValue('someone/external-pr');
+
+        await user.click(screen.getByRole('button', { name: /^save$/i }));
+
+        await waitFor(() => expect(capturedRequest).not.toBeNull());
+        expect(requireCapturedRequest(capturedRequest).url.searchParams.get('ref')).toBe('someone/external-pr');
+      } finally {
+        jest.mocked(usePRBranch).mockReturnValue(undefined);
+      }
+    });
+
+    it('replaces a ?ref= branch that does not exist with the template branch', async () => {
+      // `?ref=` is a URL anyone can edit, so it must not become a way around the template.
+      jest.mocked(usePRBranch).mockReturnValue('anything-i-want');
+      mockRepoView({
+        repository: {
+          ...mockRepository,
+          workflows: ['write', 'branch'],
+          branchOptions: { enforceTemplate: true, nameTemplate: 'grafana/enforced-branch' },
+        },
+      });
+      server.use(
+        http.put(`${BASE}/repositories/:name/files/*`, async ({ request }) => {
+          capturedRequest = { url: new URL(request.url), body: await request.json() };
+          return HttpResponse.json({
+            ref: 'grafana/enforced-branch',
+            path: 'playlists/test-playlist.json',
+            resource: { upsert: {} },
+          });
+        })
+      );
+
+      try {
+        const { user } = setup();
+
+        const branch = await screen.findByRole('combobox', { name: /branch/i });
+        await waitFor(() => expect(branch).toHaveValue('grafana/enforced-branch'));
+
+        await user.click(screen.getByRole('button', { name: /^save$/i }));
+
+        await waitFor(() => expect(capturedRequest).not.toBeNull());
+        expect(requireCapturedRequest(capturedRequest).url.searchParams.get('ref')).toBe('grafana/enforced-branch');
+      } finally {
+        jest.mocked(usePRBranch).mockReturnValue(undefined);
+      }
     });
   });
 

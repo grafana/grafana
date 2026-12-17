@@ -194,7 +194,7 @@ export function SaveProvisionedDashboardForm({
     setComment: (value) => setValue('comment', value, { shouldDirty: false }),
   });
 
-  const { workflow, isNewBranch, isResolving, lockBranch, prTitle } = useCommitTarget({
+  const { workflow, isNewBranch, isResolving, lockBranch, templateBranch, prTitle } = useCommitTarget({
     repository,
     vars: templateVars,
     ref,
@@ -616,6 +616,7 @@ export function SaveProvisionedDashboardForm({
             lockComment={locked}
             commitMessage={message}
             lockBranch={lockBranch}
+            templateBranch={templateBranch}
           />
 
           {saveAsCopy && (

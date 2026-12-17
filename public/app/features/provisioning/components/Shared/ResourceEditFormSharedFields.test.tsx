@@ -17,6 +17,7 @@ import { configureStore } from 'app/store/configureStore';
 
 import { useBranchDropdownOptions } from '../../hooks/useBranchDropdownOptions';
 import { useGetRepositoryFolders } from '../../hooks/useGetRepositoryFolders';
+import { usePRBranch } from '../../hooks/usePRBranch';
 import { pluginKind } from '../../mocks/factories';
 import { setupProvisioningMswServer } from '../../mocks/server';
 import { type ProvisionedDashboardFormData } from '../../types/form';
@@ -68,6 +69,7 @@ interface SetupOptions {
   lockComment?: boolean;
   commitMessage?: string;
   lockBranch?: boolean;
+  templateBranch?: string;
   kind?: KindInfo;
   /** Rendered next to the component, inside the same form and store. */
   extra?: ReactNode;
@@ -84,6 +86,7 @@ function setup(options: SetupOptions = {}) {
     lockComment,
     commitMessage,
     lockBranch,
+    templateBranch,
     kind = CORE_KINDS.dashboard,
     extra,
   } = options;
@@ -112,6 +115,7 @@ function setup(options: SetupOptions = {}) {
     lockComment,
     commitMessage,
     lockBranch,
+    templateBranch,
   };
 
   const store = configureStore();
@@ -225,6 +229,123 @@ describe('ResourceEditFormSharedFields', () => {
       expect(configuredOption.label).toBe('main (read-only)');
     });
 
+    describe('branch name template', () => {
+      const repository: RepositoryView = { ...mockRepo.github, branch: 'main' };
+      const renderOptions = (overrides: Partial<Parameters<typeof useBranchDropdownOptions>[0]>) =>
+        renderHook(() =>
+          useBranchDropdownOptions({
+            repository,
+            branchData: { items: [{ name: 'develop' }] },
+            canPushToConfiguredBranch: true,
+            canPushToNonConfiguredBranch: true,
+            templateBranch: 'grafana/ada/dashboard-x',
+            ...overrides,
+          })
+        ).result.current.map((option) => option.value);
+
+      it('lists the template branch after the configured branch on a write-first repository', () => {
+        expect(renderOptions({ repository: { ...repository, workflows: ['write', 'branch'] } })).toEqual([
+          'main',
+          'grafana/ada/dashboard-x',
+          'develop',
+        ]);
+      });
+
+      it('lists the template branch first on a branch-first repository', () => {
+        expect(renderOptions({})).toEqual(['grafana/ada/dashboard-x', 'main', 'develop']);
+      });
+
+      it('offers only the configured, template and pull-request branches when enforced', () => {
+        expect(renderOptions({ lockBranch: true, prBranch: 'someone/external-pr' })).toEqual([
+          'grafana/ada/dashboard-x',
+          'main',
+          'someone/external-pr',
+        ]);
+      });
+
+      it.each<[string, RepositoryView['workflows'], string, string[]]>([
+        ['write-first', ['write', 'branch'], 'main', ['main', 'grafana/ada/dashboard-x']],
+        ['branch-first', ['branch', 'write'], 'grafana/ada/dashboard-x', ['grafana/ada/dashboard-x', 'main']],
+      ])(
+        'renders a choice without custom names when enforced on a %s repository',
+        async (_label, workflows, ref, expected) => {
+          const { user } = setup({
+            formDefaultValues: { ref },
+            repository: { ...repository, workflows },
+            lockBranch: true,
+            templateBranch: 'grafana/ada/dashboard-x',
+          });
+
+          mockComboboxRect();
+          const branch = screen.getByRole('combobox', { name: /branch/i });
+          expect(branch).toHaveValue(ref);
+          expect(
+            screen.getByText("New branches are named by the repository's branch naming template")
+          ).toBeInTheDocument();
+
+          await user.click(branch);
+          expect((await screen.findAllByRole('option')).map((option) => option.textContent)).toEqual(
+            expected.map((name) => expect.stringContaining(name))
+          );
+          await user.type(branch, 'feature/typed');
+          expect(screen.queryByText('Press Enter to create new branch')).not.toBeInTheDocument();
+        }
+      );
+
+      it('renders a choice of the template and pull-request branches when enforced and direct writes are off', async () => {
+        jest.mocked(usePRBranch).mockReturnValue('someone/external-pr');
+        server.use(
+          http.get(`${BASE}/repositories/:name/refs`, () =>
+            HttpResponse.json({ items: [{ name: 'main' }, { name: 'someone/external-pr' }] })
+          )
+        );
+        try {
+          const { user } = setup({
+            formDefaultValues: { ref: 'someone/external-pr' },
+            repository: { ...repository, workflows: ['branch'] },
+            canPushToConfiguredBranch: false,
+            lockBranch: true,
+            templateBranch: 'grafana/ada/dashboard-x',
+          });
+
+          mockComboboxRect();
+          const branch = screen.getByRole('combobox', { name: /branch/i });
+          expect(branch).toHaveValue('someone/external-pr');
+
+          await user.click(branch);
+          const options = await screen.findAllByRole('option');
+          expect(options.map((option) => option.textContent)).toEqual([
+            expect.stringContaining('grafana/ada/dashboard-x'),
+            // Listed for context, but it can't take the commit.
+            expect.stringContaining('main (read-only)'),
+            expect.stringContaining('someone/external-pr'),
+          ]);
+        } finally {
+          jest.mocked(usePRBranch).mockReturnValue(undefined);
+        }
+      });
+
+      it('stops offering a pull-request branch under an enforced template once the refs show it does not exist', async () => {
+        // `?ref=` is a URL anyone can edit, so it must not become a way around the template.
+        jest.mocked(usePRBranch).mockReturnValue('anything-i-want');
+        try {
+          setup({
+            formDefaultValues: { ref: 'grafana/ada/dashboard-x' },
+            repository: { ...repository, workflows: ['branch'] },
+            canPushToConfiguredBranch: false,
+            lockBranch: true,
+            templateBranch: 'grafana/ada/dashboard-x',
+          });
+
+          // Once the refs load without it, only the template branch is left, so the field is read-only.
+          await waitFor(() => expect(screen.getByRole('textbox', { name: /branch/i })).toHaveAttribute('readonly'));
+          expect(screen.getByRole('textbox', { name: /branch/i })).toHaveValue('grafana/ada/dashboard-x');
+        } finally {
+          jest.mocked(usePRBranch).mockReturnValue(undefined);
+        }
+      });
+    });
+
     it('should add selected custom branch as a new option', () => {
       const customBranch = 'feature/new-branch';
 
@@ -320,6 +441,7 @@ describe('ResourceEditFormSharedFields', () => {
       setup({
         formDefaultValues: { ref: 'grafana/edit' },
         repository: mockRepo.github,
+        canPushToConfiguredBranch: false,
         lockBranch: true,
         extra: <RefsErrorProbe />,
       });

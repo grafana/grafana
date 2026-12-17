@@ -31,6 +31,8 @@ export type RepositoryFormData = Omit<RepositorySpec, 'workflows' | 'branch' | R
     readOnly: boolean;
     prWorkflow: boolean;
     enablePushToConfiguredBranch: boolean;
+    /** Which workflow goes first in spec.workflows when both are enabled; the Save drawer starts on it. */
+    defaultWorkflow: WorkflowOption;
     // top-level inline secure value
     token?: string;
     signingMethod?: CommitOptions['signingMethod'] | '';
