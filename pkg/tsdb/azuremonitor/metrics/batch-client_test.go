@@ -7,10 +7,13 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/grafana/grafana-plugin-sdk-go/backend/log"
 	"github.com/grafana/grafana/pkg/tsdb/azuremonitor/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -229,7 +232,7 @@ func TestExecuteBatchRequest(t *testing.T) {
 		batch := makeBatch("westus2", "sub-123", "Microsoft.Compute/virtualMachines", "Percentage CPU",
 			"PT1M", "Average", "", from, to, []string{"/sub/rg/vm1"}, nil)
 
-		resp, _, err := executeBatchRequest(context.Background(), batch, redirectToServer(srv))
+		resp, _, err := executeBatchRequest(context.Background(), batch, redirectToServer(srv), log.DefaultLogger)
 		require.NoError(t, err)
 		require.Len(t, resp.Values, 1)
 		assert.Equal(t, "/sub/rg/vm1", resp.Values[0].ResourceID)
@@ -245,7 +248,7 @@ func TestExecuteBatchRequest(t *testing.T) {
 		batch := makeBatch("westus2", "sub-123", "Microsoft.Compute/virtualMachines", "Percentage CPU",
 			"PT1M", "Average", "", from, to, []string{"/sub/rg/vm1"}, nil)
 
-		_, _, err := executeBatchRequest(context.Background(), batch, redirectToServer(srv))
+		_, _, err := executeBatchRequest(context.Background(), batch, redirectToServer(srv), log.DefaultLogger)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "403")
 	})
@@ -259,7 +262,7 @@ func TestExecuteBatchRequest(t *testing.T) {
 		batch := makeBatch("westus2", "sub-123", "Microsoft.Compute/virtualMachines", "Percentage CPU",
 			"PT1M", "Average", "", from, to, []string{"/sub/rg/vm1"}, nil)
 
-		_, _, err := executeBatchRequest(context.Background(), batch, redirectToServer(srv))
+		_, _, err := executeBatchRequest(context.Background(), batch, redirectToServer(srv), log.DefaultLogger)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "failed to unmarshal")
 	})
@@ -284,7 +287,7 @@ func TestExecuteBatchRequests(t *testing.T) {
 			makeBatch("westus2", "sub-3", "Microsoft.Compute/virtualMachines", "Percentage CPU", "PT1M", "Average", "", from, to, []string{"/sub/rg/vm3"}, nil),
 		}
 
-		results := executeBatchRequests(context.Background(), batches, redirectToServer(srv))
+		results := executeBatchRequests(context.Background(), batches, redirectToServer(srv), log.DefaultLogger)
 
 		assert.Equal(t, int32(3), requestCount.Load())
 		require.Len(t, results, 3)
@@ -313,7 +316,7 @@ func TestExecuteBatchRequests(t *testing.T) {
 			makeBatch("westus2", "sub-3", "Microsoft.Compute/virtualMachines", "Percentage CPU", "PT1M", "Average", "", from, to, nil, nil),
 		}
 
-		results := executeBatchRequests(context.Background(), batches, redirectToServer(srv))
+		results := executeBatchRequests(context.Background(), batches, redirectToServer(srv), log.DefaultLogger)
 
 		require.Len(t, results, 3)
 		var errCount int
@@ -326,9 +329,70 @@ func TestExecuteBatchRequests(t *testing.T) {
 	})
 
 	t.Run("empty input returns empty results", func(t *testing.T) {
-		results := executeBatchRequests(context.Background(), nil, http.DefaultClient)
+		results := executeBatchRequests(context.Background(), nil, http.DefaultClient, log.DefaultLogger)
 		assert.Empty(t, results)
 	})
+}
+
+// debugRecorder captures Debug calls; requests run concurrently, so it locks.
+type debugRecorder struct {
+	log.Logger
+	mu    sync.Mutex
+	debug []map[string]any
+}
+
+func (r *debugRecorder) Debug(msg string, args ...any) {
+	entry := map[string]any{"msg": msg}
+	for i := 0; i+1 < len(args); i += 2 {
+		entry[args[i].(string)] = args[i+1]
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.debug = append(r.debug, entry)
+}
+
+func TestExecuteBatchRequestsLogging(t *testing.T) {
+	from := time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)
+	to := time.Date(2024, 1, 1, 1, 0, 0, 0, time.UTC)
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.Contains(r.URL.Path, "/subscriptions/sub-bad/") {
+			http.Error(w, "server error", http.StatusInternalServerError)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write(minimalBatchResponse("/sub/rg/vm1"))
+	}))
+	defer srv.Close()
+
+	batches := []Batch{
+		makeBatch("westus2", "sub-ok", "Microsoft.Compute/virtualMachines", "Percentage CPU", "PT1M", "Average", "", from, to, []string{"/sub/rg/vm1", "/sub/rg/vm2"}, nil),
+		makeBatch("westus2", "sub-bad", "Microsoft.Compute/virtualMachines", "Percentage CPU", "PT1M", "Average", "", from, to, []string{"/sub/rg/vm3"}, nil),
+	}
+	logger := &debugRecorder{Logger: log.DefaultLogger}
+	executeBatchRequests(context.Background(), batches, redirectToServer(srv), logger)
+
+	require.Len(t, logger.debug, 2, "each batch request is logged once")
+	bySub := map[string]map[string]any{}
+	for _, entry := range logger.debug {
+		assert.Equal(t, "metrics:getBatch request", entry["msg"])
+		u := entry["url"].(string)
+		assert.Contains(t, u, "https://westus2.metrics.monitor.azure.com/subscriptions/")
+		assert.Contains(t, u, "/metrics:getBatch?")
+		_, err := time.ParseDuration(entry["duration"].(string))
+		assert.NoError(t, err, "duration is logged as a readable string")
+		bySub[strings.Split(strings.Split(u, "/subscriptions/")[1], "/")[0]] = entry
+	}
+
+	ok, bad := bySub["sub-ok"], bySub["sub-bad"]
+	require.NotNil(t, ok)
+	require.NotNil(t, bad)
+	assert.Equal(t, 2, ok["numResources"])
+	assert.Equal(t, http.StatusOK, ok["status"])
+	assert.NotContains(t, ok, "error")
+	assert.Equal(t, 1, bad["numResources"])
+	assert.Equal(t, http.StatusInternalServerError, bad["status"])
+	assert.Contains(t, bad, "error")
 }
 
 func TestBuildBatchRequestRegionValidation(t *testing.T) {

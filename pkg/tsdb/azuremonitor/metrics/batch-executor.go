@@ -33,7 +33,7 @@ func isBatchableModel(model dataquery.AzureMonitorQuery) bool {
 	if len(az.Resources) == 0 {
 		return false
 	}
-	if az.CustomNamespace != nil && *az.CustomNamespace != "" {
+	if isCustomNamespace(az) {
 		return false
 	}
 	if az.MetricNamespace != nil {
@@ -50,6 +50,17 @@ func isBatchableModel(model dataquery.AzureMonitorQuery) bool {
 		}
 	}
 	return true
+}
+
+// isCustomNamespace reports whether the query targets a namespace other than
+// the resource's own. The query editor stores every metric namespace the user
+// selects in customNamespace, standard ones included, so a customNamespace
+// equal to metricNamespace is the resource's own namespace and stays batchable.
+func isCustomNamespace(az *dataquery.AzureMetricQuery) bool {
+	if az.CustomNamespace == nil || *az.CustomNamespace == "" {
+		return false
+	}
+	return az.MetricNamespace == nil || !strings.EqualFold(*az.CustomNamespace, *az.MetricNamespace)
 }
 
 // cloneQueryWithResources returns a copy of query whose JSON has Resources
@@ -366,7 +377,7 @@ func (e *AzureMonitorDatasource) executeBatchTimeSeriesQuery(ctx context.Context
 
 	// Group into batches and execute all in parallel.
 	batches := createBatches(groupQueriesForBatch(azureQueries), dataPlaneURL)
-	batchResults := executeBatchRequests(ctx, batches, batchClient)
+	batchResults := executeBatchRequests(ctx, batches, batchClient, e.Logger)
 
 	// When a batch fails with a retryable error, fall back to re-fetching that batch's
 	// resources via the ARM /batch endpoint. Build a RefID to original query map so the

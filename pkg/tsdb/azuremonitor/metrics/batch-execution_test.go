@@ -208,6 +208,53 @@ func TestExecuteBatchTimeSeriesQuery(t *testing.T) {
 		assert.NoError(t, resp.Responses["A"].Error)
 	})
 
+	t.Run("custom namespace equal to the metric namespace still uses the batch API", func(t *testing.T) {
+		// Regression: selecting the resource's own namespace in the query editor
+		// stores it in customNamespace. Such a multi-resource query must go to
+		// metrics:getBatch, not fan out to one ARM call per resource.
+		id1 := "/subscriptions/sub-123/resourcegroups/rg/providers/microsoft.compute/virtualmachines/vm1"
+		id2 := "/subscriptions/sub-123/resourcegroups/rg/providers/microsoft.compute/virtualmachines/vm2"
+
+		var mu sync.Mutex
+		var batchCalls, armMetricCalls int
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			mu.Lock()
+			defer mu.Unlock()
+			switch {
+			case r.URL.Path == "/subscriptions/sub-123/metrics:getBatch":
+				batchCalls++
+				_, _ = w.Write(batchSuccessResponse([]string{id1, id2}, 42.0))
+			case strings.HasSuffix(r.URL.Path, "/providers/microsoft.insights/metrics"):
+				armMetricCalls++
+				w.WriteHeader(http.StatusInternalServerError)
+			default:
+				_, _ = w.Write([]byte(`{"displayName":"My Subscription"}`))
+			}
+		}))
+		defer srv.Close()
+
+		q := makeBatchQuery("A", "sub-123", "eastus", []dataquery.AzureMonitorResource{
+			{Subscription: strPtr("sub-123"), ResourceGroup: strPtr("rg"), ResourceName: strPtr("vm1"), Region: strPtr("eastus")},
+			{Subscription: strPtr("sub-123"), ResourceGroup: strPtr("rg"), ResourceName: strPtr("vm2"), Region: strPtr("eastus")},
+		})
+		var model dataquery.AzureMonitorQuery
+		require.NoError(t, json.Unmarshal(q.JSON, &model))
+		// The editor stores the option value, which Azure returns in lower case.
+		model.AzureMonitor.CustomNamespace = strPtr("microsoft.compute/virtualmachines")
+		raw, err := json.Marshal(model)
+		require.NoError(t, err)
+		q.JSON = raw
+
+		resp, err := ds.ExecuteTimeSeriesQuery(stubBatchFlag(t, true), []backend.DataQuery{q}, makeBatchDsInfo(srv), &http.Client{}, "", false)
+		require.NoError(t, err)
+		dr := resp.Responses["A"]
+		require.NoError(t, dr.Error)
+		assert.Len(t, dr.Frames, 2)
+		assert.Equal(t, 1, batchCalls, "the query must be sent to metrics:getBatch")
+		assert.Equal(t, 0, armMetricCalls, "the query must not fan out to per-resource ARM calls")
+	})
+
 	t.Run("empty batch response still assigns a response entry per refID", func(t *testing.T) {
 		// Regression: a successful batch that parses to zero frames (e.g. empty
 		// timeseries for the window) must still leave an entry for the refID,
@@ -522,6 +569,12 @@ func TestIsBatchableModel(t *testing.T) {
 	}{
 		{"standard resource-type namespace is batchable", "Microsoft.Compute/virtualMachines", nil, true},
 		{"custom namespace is not batchable", "Microsoft.Compute/virtualMachines", strPtr("myCustomNs"), false},
+		{"custom namespace without a metric namespace is not batchable", "", strPtr("myCustomNs"), false},
+		{"empty custom namespace is batchable", "Microsoft.Compute/virtualMachines", strPtr(""), true},
+		// The query editor stores the selected namespace in customNamespace even
+		// when it is the resource's own standard namespace.
+		{"custom namespace equal to the metric namespace is batchable", "microsoft.dbforpostgresql/flexibleservers", strPtr("microsoft.dbforpostgresql/flexibleservers"), true},
+		{"custom namespace equal to the metric namespace ignores case", "Microsoft.DBforPostgreSQL/flexibleServers", strPtr("microsoft.dbforpostgresql/flexibleservers"), true},
 		{"guest OS metrics are not batchable", "azure.vm.windows.guestmetrics", nil, false},
 		{"guest OS namespace match is case-insensitive", "Azure.VM.Linux.GuestMetrics", nil, false},
 		{"WAD namespace is not batchable", "WAD", nil, false},

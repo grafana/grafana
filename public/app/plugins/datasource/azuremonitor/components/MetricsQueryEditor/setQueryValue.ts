@@ -20,11 +20,20 @@ export function setCustomNamespace(query: AzureMonitorQuery, selection: string |
     };
   }
 
+  // The resource's own namespace isn't a custom one. Leave customNamespace unset for it,
+  // since the backend sends queries with a custom namespace to the legacy per-resource
+  // endpoint instead of the Batch API.
+  const isResourceNamespace =
+    !!selection && selection.toLowerCase() === query.azureMonitor?.metricNamespace?.toLowerCase();
+  if (isResourceNamespace && !query.azureMonitor?.customNamespace) {
+    return query;
+  }
+
   return {
     ...query,
     azureMonitor: {
       ...query.azureMonitor,
-      customNamespace: selection,
+      customNamespace: isResourceNamespace ? undefined : selection,
       metricName: undefined,
       aggregation: undefined,
       timeGrain: '',

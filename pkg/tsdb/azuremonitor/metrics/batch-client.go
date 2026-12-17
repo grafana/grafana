@@ -11,8 +11,10 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/grafana/grafana-plugin-sdk-go/backend"
+	"github.com/grafana/grafana-plugin-sdk-go/backend/log"
 	"github.com/grafana/grafana/pkg/tsdb/azuremonitor/types"
 	"github.com/grafana/grafana/pkg/tsdb/azuremonitor/utils"
 )
@@ -38,7 +40,7 @@ type batchRequestBody struct {
 
 // executeBatchRequests runs all batch requests in parallel (up to maxConcurrentBatches
 // at a time) and returns one batchResult per input batch, preserving input order.
-func executeBatchRequests(ctx context.Context, batches []Batch, cli *http.Client) []batchResult {
+func executeBatchRequests(ctx context.Context, batches []Batch, cli *http.Client, logger log.Logger) []batchResult {
 	results := make([]batchResult, len(batches))
 	// sem is a counting semaphore: a buffered channel with maxConcurrentBatches
 	// slots. Sending acquires a slot (blocking once full); receiving releases one.
@@ -51,7 +53,7 @@ func executeBatchRequests(ctx context.Context, batches []Batch, cli *http.Client
 		go func(idx int, b Batch) {
 			defer wg.Done()
 			defer func() { <-sem }() // release the slot when this goroutine finishes
-			resp, status, err := executeBatchRequest(ctx, b, cli)
+			resp, status, err := executeBatchRequest(ctx, b, cli, logger)
 			// Write to results[idx] (not append) so output order matches input order;
 			// each goroutine owns a distinct index, so this is safe without a lock.
 			results[idx] = batchResult{Batch: b, Response: resp, StatusCode: status, Err: err}
@@ -147,13 +149,28 @@ type batchResult struct {
 
 // executeBatchRequest sends a single Metrics Batch API request and parses the response.
 // It returns the HTTP status code alongside the result so callers can classify failures
-// (0 means the request never completed).
-func executeBatchRequest(ctx context.Context, batch Batch, cli *http.Client) (*batchResponse, int, error) {
+// (0 means the request never completed). Each request is logged at debug level, as the
+// legacy per-resource path logs each ARM call it makes.
+func executeBatchRequest(ctx context.Context, batch Batch, cli *http.Client, logger log.Logger) (*batchResponse, int, error) {
 	req, err := buildBatchRequest(ctx, batch)
 	if err != nil {
 		return nil, 0, err
 	}
 
+	// Read the URL before sending: the transport may rewrite req.URL in place.
+	reqURL := req.URL.String()
+	start := time.Now()
+	result, status, err := sendBatchRequest(cli, req)
+	args := []any{"url", reqURL, "numResources", len(batch.ResourceIDs), "status", status, "duration", time.Since(start).String()}
+	if err != nil {
+		args = append(args, "error", err)
+	}
+	logger.Debug("metrics:getBatch request", args...)
+	return result, status, err
+}
+
+// sendBatchRequest sends a built Metrics Batch API request and parses the response.
+func sendBatchRequest(cli *http.Client, req *http.Request) (*batchResponse, int, error) {
 	resp, err := cli.Do(req)
 	if err != nil {
 		return nil, 0, backend.DownstreamError(err)
