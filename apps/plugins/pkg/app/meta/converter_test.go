@@ -4,12 +4,13 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/grafana/grafana-app-sdk/logging"
+	authlib "github.com/grafana/authlib/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/grafana/grafana-app-sdk/logging"
+	"github.com/grafana/grafana-app-sdk/routes"
 	pluginsv0alpha1 "github.com/grafana/grafana/apps/plugins/pkg/apis/plugins/v0alpha1"
-	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/plugins"
 	"github.com/grafana/grafana/pkg/plugins/auth"
 	"github.com/grafana/grafana/pkg/plugins/pluginassets"
@@ -249,14 +250,14 @@ func TestJsonDataToMetaJSONData(t *testing.T) {
 					Type:       "dashboard",
 					Name:       "Dashboard 1",
 					Component:  "dashboard",
-					Role:       identity.RoleAdmin,
+					Role:       authlib.RoleAdmin,
 					Action:     "read",
 					Path:       "/dashboards/1",
 					AddToNav:   true,
 					DefaultNav: true,
 					Icon:       "dashboard",
 				},
-				{UID: "page-1", Type: "page", Name: "Page 1", Role: identity.RoleViewer},
+				{UID: "page-1", Type: "page", Name: "Page 1", Slug: "home", Role: authlib.RoleViewer},
 			},
 		}
 
@@ -266,17 +267,20 @@ func TestJsonDataToMetaJSONData(t *testing.T) {
 		assert.Equal(t, pluginsv0alpha1.MetaIncludeTypeDashboard, *meta.Includes[0].Type)
 		assert.Equal(t, pluginsv0alpha1.MetaIncludeRoleAdmin, *meta.Includes[0].Role)
 		assert.Equal(t, pluginsv0alpha1.MetaIncludeRoleViewer, *meta.Includes[1].Role)
+		assert.Nil(t, meta.Includes[0].Slug)
+		require.NotNil(t, meta.Includes[1].Slug)
+		assert.Equal(t, "home", *meta.Includes[1].Slug)
 	})
 
 	t.Run("converts include role types", func(t *testing.T) {
 		testCases := []struct {
-			role     identity.RoleType
+			role     authlib.RoleType
 			expected pluginsv0alpha1.MetaIncludeRole
 		}{
-			{identity.RoleAdmin, pluginsv0alpha1.MetaIncludeRoleAdmin},
-			{identity.RoleEditor, pluginsv0alpha1.MetaIncludeRoleEditor},
-			{identity.RoleViewer, pluginsv0alpha1.MetaIncludeRoleViewer},
-			{identity.RoleNone, pluginsv0alpha1.MetaIncludeRoleNone},
+			{authlib.RoleAdmin, pluginsv0alpha1.MetaIncludeRoleAdmin},
+			{authlib.RoleEditor, pluginsv0alpha1.MetaIncludeRoleEditor},
+			{authlib.RoleViewer, pluginsv0alpha1.MetaIncludeRoleViewer},
+			{authlib.RoleNone, pluginsv0alpha1.MetaIncludeRoleNone},
 		}
 
 		for _, tc := range testCases {
@@ -304,12 +308,12 @@ func TestJsonDataToMetaJSONData(t *testing.T) {
 					Path:      "/api/endpoint",
 					Method:    "GET",
 					URL:       "https://api.example.com",
-					ReqRole:   identity.RoleAdmin,
+					ReqRole:   authlib.RoleAdmin,
 					ReqAction: "read",
-					Headers:   []plugins.Header{{Name: "Authorization", Content: "Bearer token"}},
-					URLParams: []plugins.URLParam{{Name: "param1", Content: "value1"}},
-					TokenAuth: &plugins.JWTTokenAuth{
-						Url:    "https://auth.example.com/token",
+					Headers:   []routes.ProxyHeader{{Name: "Authorization", Content: "Bearer token"}},
+					URLParams: []routes.ProxyURLParam{{Name: "param1", Content: "value1"}},
+					TokenAuth: &routes.ProxyTokenAuth{
+						URL:    "https://auth.example.com/token",
 						Scopes: []string{"read", "write"},
 						Params: map[string]string{
 							"grant_type":    "client_credentials",
@@ -318,8 +322,8 @@ func TestJsonDataToMetaJSONData(t *testing.T) {
 							"resource":      "api://resource",
 						},
 					},
-					JwtTokenAuth: &plugins.JWTTokenAuth{
-						Url:    "https://jwt.example.com/token",
+					JwtTokenAuth: &routes.ProxyTokenAuth{
+						URL:    "https://jwt.example.com/token",
 						Scopes: []string{"read"},
 						// #nosec G101 -- test fixture, not a real credential
 						Params: map[string]string{
@@ -418,7 +422,7 @@ func TestPluginStorePluginToMeta(t *testing.T) {
 			Translations:    map[string]string{"en": "https://example.com/locales/en.json"},
 		}
 
-		meta := pluginStorePluginToMeta(plugin, "abc123")
+		meta := PluginStorePluginToMeta(plugin, "abc123")
 		assert.Equal(t, pluginsv0alpha1.MetaSpecClassCore, meta.Class)
 		assert.Equal(t, "module.js", meta.Module.Path)
 		assert.Equal(t, "abc123", *meta.Module.Hash)
@@ -436,7 +440,7 @@ func TestPluginStorePluginToMeta(t *testing.T) {
 			JSONData: plugins.JSONData{ID: "test-plugin", Name: "Test Plugin", Type: plugins.TypePanel},
 			Class:    plugins.ClassExternal,
 		}
-		meta := pluginStorePluginToMeta(plugin, "")
+		meta := PluginStorePluginToMeta(plugin, "")
 		assert.Equal(t, pluginsv0alpha1.MetaSpecClassExternal, meta.Class)
 		assert.Empty(t, meta.Module.Path)
 		assert.Empty(t, meta.BaseURL)
@@ -450,7 +454,7 @@ func TestPluginStorePluginToMeta(t *testing.T) {
 			Module:          "module.js",
 			LoadingStrategy: plugins.LoadingStrategyScript,
 		}
-		meta := pluginStorePluginToMeta(plugin, "")
+		meta := PluginStorePluginToMeta(plugin, "")
 		assert.Equal(t, "module.js", meta.Module.Path)
 		assert.Equal(t, pluginsv0alpha1.MetaV0alpha1SpecModuleLoadingStrategyScript, meta.Module.LoadingStrategy)
 	})
@@ -461,7 +465,7 @@ func TestPluginStorePluginToMeta(t *testing.T) {
 			Class:    plugins.ClassExternal,
 			Parent:   &pluginstore.ParentPlugin{ID: "parent-app", Version: "1.2.3"},
 		}
-		meta := pluginStorePluginToMeta(plugin, "")
+		meta := PluginStorePluginToMeta(plugin, "")
 		assert.Equal(t, "1.2.3", meta.PluginJson.Info.Version)
 	})
 
@@ -471,7 +475,7 @@ func TestPluginStorePluginToMeta(t *testing.T) {
 			Class:    plugins.ClassExternal,
 			Parent:   &pluginstore.ParentPlugin{ID: "parent-app", Version: "1.2.3"},
 		}
-		meta := pluginStorePluginToMeta(plugin, "")
+		meta := PluginStorePluginToMeta(plugin, "")
 		assert.Equal(t, "9.9.9", meta.PluginJson.Info.Version)
 	})
 }

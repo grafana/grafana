@@ -54,8 +54,8 @@ func fileProvisionedAttributes(obj, old runtime.Object, op admission.Operation, 
 }
 
 func TestValidateFileProvisionedConfiguration(t *testing.T) {
-	userCtx := identity.WithRequester(context.Background(), &identity.StaticRequester{Type: claims.TypeUser, UserUID: "u1"})
-	serviceAccountCtx := identity.WithRequester(context.Background(), &identity.StaticRequester{Type: claims.TypeServiceAccount, UserUID: "sa1"})
+	userCtx := identity.WithRequester(t.Context(), &identity.StaticRequester{Type: claims.TypeUser, UserUID: "u1"})
+	serviceAccountCtx := identity.WithRequester(t.Context(), &identity.StaticRequester{Type: claims.TypeServiceAccount, UserUID: "sa1"})
 
 	tests := []struct {
 		name        string
@@ -68,7 +68,7 @@ func TestValidateFileProvisionedConfiguration(t *testing.T) {
 	}{
 		{
 			name: "an in-process write is the reconciler's own",
-			ctx:  context.Background(),
+			ctx:  t.Context(),
 			obj:  fileProvisionedRepo(t, "Edited", fileProvisioningManager()),
 			old:  fileProvisionedRepo(t, "Provisioning configuration", fileProvisioningManager()),
 			op:   admission.Update,

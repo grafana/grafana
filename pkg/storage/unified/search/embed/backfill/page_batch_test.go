@@ -48,7 +48,7 @@ func recordPageOutcomes(t *testing.T, b *VectorBackfiller) func(map[string]strin
 	tracer = provider.Tracer("backfill-test")
 	t.Cleanup(func() {
 		tracer = previousTracer
-		require.NoError(t, provider.Shutdown(context.Background()))
+		require.NoError(t, provider.Shutdown(context.WithoutCancel(t.Context())))
 	})
 	b.metrics = resource.ProvideVectorMetrics(prometheus.NewRegistry())
 	return func(want map[string]string) {

@@ -17,10 +17,10 @@ import (
 	"k8s.io/apiserver/pkg/authentication/user"
 
 	claims "github.com/grafana/authlib/types"
+	"github.com/grafana/grafana-app-sdk/resource"
 
 	provisioning "github.com/grafana/grafana/apps/provisioning/pkg/apis/provisioning/v0alpha1"
 	appcontroller "github.com/grafana/grafana/apps/provisioning/pkg/controller"
-	common "github.com/grafana/grafana/pkg/apimachinery/apis/common/v0alpha1"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 )
@@ -562,7 +562,7 @@ func TestValidator_Validate(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Tests validate new configurations, so always pass isCreate=true
-			errors := validator.Validate(context.Background(), tt.repository)
+			errors := validator.Validate(t.Context(), tt.repository)
 			require.Len(t, errors, tt.expectedErrs)
 			if tt.validateError != nil {
 				tt.validateError(t, errors)
@@ -637,7 +637,7 @@ func TestValidator_ValidatePrivateEndpoint(t *testing.T) {
 			opts := []ValidatorOption{WithURLValidator(urlValidator)}
 			validator := NewValidator(false, mockFactory, opts...)
 
-			errors := validator.Validate(context.Background(), tt.repository)
+			errors := validator.Validate(t.Context(), tt.repository)
 			if tt.wantErrContains != "" {
 				require.NotEmpty(t, errors)
 				require.Contains(t, errors.ToAggregate().Error(), tt.wantErrContains)
@@ -953,7 +953,7 @@ func TestAdmissionValidator_Validate(t *testing.T) {
 
 			attr := newAdmissionValidatorTestAttributes(tt.obj, tt.old, tt.operation)
 
-			err := admissionValidator.Validate(context.Background(), attr, nil)
+			err := admissionValidator.Validate(t.Context(), attr, nil)
 
 			if tt.wantErr {
 				require.Error(t, err)
@@ -989,7 +989,7 @@ func TestAdmissionValidator_Validate_SkipsSubresourcePatches(t *testing.T) {
 
 	attr := newAdmissionValidatorTestAttributesWithSubresource(repo, old, admission.Update, "status")
 
-	require.NoError(t, admissionValidator.Validate(context.Background(), attr, nil))
+	require.NoError(t, admissionValidator.Validate(t.Context(), attr, nil))
 }
 
 func TestAdmissionValidator_Validate_RunsForBundledSpecChange(t *testing.T) {
@@ -1016,7 +1016,7 @@ func TestAdmissionValidator_Validate_RunsForBundledSpecChange(t *testing.T) {
 
 	attr := newAdmissionValidatorTestAttributesWithSubresource(repo, old, admission.Update, "status")
 
-	err := admissionValidator.Validate(context.Background(), attr, nil)
+	err := admissionValidator.Validate(t.Context(), attr, nil)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "spec.title: Required value")
 }
@@ -1042,8 +1042,8 @@ func TestAdmissionValidator_CopiesSecureValuesOnUpdate(t *testing.T) {
 			Sync:  provisioning.SyncOptions{IntervalSeconds: 60},
 		},
 		Secure: provisioning.SecureValues{
-			Token:         common.InlineSecureValue{Name: "old-token"},
-			WebhookSecret: common.InlineSecureValue{Name: "old-secret"},
+			Token:         resource.InlineSecureValue{Name: "old-token"},
+			WebhookSecret: resource.InlineSecureValue{Name: "old-secret"},
 		},
 	}
 
@@ -1062,7 +1062,7 @@ func TestAdmissionValidator_CopiesSecureValuesOnUpdate(t *testing.T) {
 
 	attr := newAdmissionValidatorTestAttributes(newRepo, oldRepo, admission.Update)
 
-	err := admissionValidator.Validate(context.Background(), attr, nil)
+	err := admissionValidator.Validate(t.Context(), attr, nil)
 	require.NoError(t, err)
 
 	// Verify secure values were copied
@@ -1075,7 +1075,7 @@ func TestAdmissionValidator_RequiresNewTokenWhenURLChanges(t *testing.T) {
 		name            string
 		oldURL          string
 		newURL          string
-		newToken        common.InlineSecureValue
+		newToken        resource.InlineSecureValue
 		connection      string
 		wantErr         bool
 		wantErrContains string
@@ -1091,7 +1091,7 @@ func TestAdmissionValidator_RequiresNewTokenWhenURLChanges(t *testing.T) {
 			name:     "allows url change with new token",
 			oldURL:   "https://github.com/grafana/old",
 			newURL:   "https://github.com/grafana/new",
-			newToken: common.InlineSecureValue{Create: "new-token"},
+			newToken: resource.InlineSecureValue{Create: "new-token"},
 			wantErr:  false,
 		},
 		{
@@ -1111,7 +1111,7 @@ func TestAdmissionValidator_RequiresNewTokenWhenURLChanges(t *testing.T) {
 			name:            "rejects url change when the stored token reference is echoed back",
 			oldURL:          "https://github.com/grafana/old",
 			newURL:          "https://github.com/grafana/new",
-			newToken:        common.InlineSecureValue{Name: "old-token"},
+			newToken:        resource.InlineSecureValue{Name: "old-token"},
 			wantErr:         true,
 			wantErrContains: "secure.token",
 		},
@@ -1137,7 +1137,7 @@ func TestAdmissionValidator_RequiresNewTokenWhenURLChanges(t *testing.T) {
 			)
 
 			oldRepo := newGitHubRepositoryForURLChangeTest(tt.oldURL)
-			oldRepo.Secure.Token = common.InlineSecureValue{Name: "old-token"}
+			oldRepo.Secure.Token = resource.InlineSecureValue{Name: "old-token"}
 
 			newRepo := newGitHubRepositoryForURLChangeTest(tt.newURL)
 			newRepo.Secure.Token = tt.newToken
@@ -1148,7 +1148,7 @@ func TestAdmissionValidator_RequiresNewTokenWhenURLChanges(t *testing.T) {
 
 			attr := newAdmissionValidatorTestAttributes(newRepo, oldRepo, admission.Update)
 
-			err := admissionValidator.Validate(context.Background(), attr, nil)
+			err := admissionValidator.Validate(t.Context(), attr, nil)
 			if tt.wantErr {
 				require.Error(t, err)
 				assert.Contains(t, err.Error(), tt.wantErrContains)
@@ -1217,7 +1217,7 @@ func TestAdmissionValidator_CallsMultipleValidators(t *testing.T) {
 
 	attr := newAdmissionValidatorTestAttributes(repo, nil, admission.Create)
 
-	err := admissionValidator.Validate(context.Background(), attr, nil)
+	err := admissionValidator.Validate(t.Context(), attr, nil)
 	require.NoError(t, err)
 	assert.True(t, additionalValidator.called, "additional validator should have been called")
 }
@@ -1251,7 +1251,7 @@ func TestAdmissionValidator_ValidatorError(t *testing.T) {
 
 	attr := newAdmissionValidatorTestAttributes(repo, nil, admission.Create)
 
-	err := admissionValidator.Validate(context.Background(), attr, nil)
+	err := admissionValidator.Validate(t.Context(), attr, nil)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "duplicate repository")
 }
@@ -1352,7 +1352,7 @@ func TestAdmissionValidator_Validate_AllowsDisablingSyncWithoutRevalidatingTheSp
 
 	attr := newAdmissionValidatorTestAttributes(repo, old, admission.Update)
 
-	require.NoError(t, admissionValidator.Validate(context.Background(), attr, nil))
+	require.NoError(t, admissionValidator.Validate(t.Context(), attr, nil))
 }
 
 func TestAdmissionValidator_Validate_StillValidatesChangesBundledWithDisablingSync(t *testing.T) {
@@ -1384,7 +1384,7 @@ func TestAdmissionValidator_Validate_StillValidatesChangesBundledWithDisablingSy
 
 	attr := newAdmissionValidatorTestAttributes(repo, old, admission.Update)
 
-	err := admissionValidator.Validate(context.Background(), attr, nil)
+	err := admissionValidator.Validate(t.Context(), attr, nil)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "not permitted")
 }
@@ -1416,7 +1416,7 @@ func TestAdmissionValidator_Validate_StillValidatesWhenEnablingSync(t *testing.T
 
 	attr := newAdmissionValidatorTestAttributes(repo, old, admission.Update)
 
-	err := admissionValidator.Validate(context.Background(), attr, nil)
+	err := admissionValidator.Validate(t.Context(), attr, nil)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "not permitted")
 }
@@ -1449,7 +1449,7 @@ func TestAdmissionValidator_Validate_StillValidatesFinalizersBundledWithDisablin
 
 	attr := newAdmissionValidatorTestAttributes(repo, old, admission.Update)
 
-	err := admissionValidator.Validate(context.Background(), attr, nil)
+	err := admissionValidator.Validate(t.Context(), attr, nil)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "cannot have both remove and release orphan resources finalizers")
 }
@@ -1470,7 +1470,7 @@ func TestAdmissionValidator_Validate_StillValidatesSecureValuesBundledWithDisabl
 	// A new token riding along with the disable is content the validators have to see.
 	repo := old.DeepCopy()
 	repo.Spec.Sync.Enabled = false
-	repo.Secure.Token = common.InlineSecureValue{Create: "new-token"}
+	repo.Secure.Token = resource.InlineSecureValue{Create: "new-token"}
 
 	mockFactory := NewMockFactory(t)
 	mockFactory.EXPECT().Validate(mock.Anything, mock.Anything).
@@ -1483,7 +1483,7 @@ func TestAdmissionValidator_Validate_StillValidatesSecureValuesBundledWithDisabl
 
 	attr := newAdmissionValidatorTestAttributes(repo, old, admission.Update)
 
-	err := admissionValidator.Validate(context.Background(), attr, nil)
+	err := admissionValidator.Validate(t.Context(), attr, nil)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "rejected")
 }
@@ -1521,7 +1521,7 @@ func TestAdmissionValidator_Validate_AllowsDisablingSyncAfterTheIntervalWasClamp
 
 	attr := newAdmissionValidatorTestAttributes(repo, old, admission.Update)
 
-	require.NoError(t, admissionValidator.Validate(context.Background(), attr, nil))
+	require.NoError(t, admissionValidator.Validate(t.Context(), attr, nil))
 }
 
 func TestAdmissionValidator_FileProvisionedConfiguration(t *testing.T) {
@@ -1552,11 +1552,11 @@ func TestAdmissionValidator_FileProvisionedConfiguration(t *testing.T) {
 	)
 	attr := newAdmissionValidatorTestAttributes(fileProvisioned("Edited"), fileProvisioned("Provisioned"), admission.Update)
 
-	userCtx := identity.WithRequester(context.Background(), &identity.StaticRequester{Type: claims.TypeUser, UserUID: "u1"})
+	userCtx := identity.WithRequester(t.Context(), &identity.StaticRequester{Type: claims.TypeUser, UserUID: "u1"})
 	err := admissionValidator.Validate(userCtx, attr, nil)
 	require.Error(t, err)
 	assert.True(t, apierrors.IsForbidden(err), "expected a Forbidden error, got %v", err)
 
-	require.NoError(t, admissionValidator.Validate(context.Background(), attr, nil),
+	require.NoError(t, admissionValidator.Validate(t.Context(), attr, nil),
 		"the reconciler's own write must still be accepted")
 }

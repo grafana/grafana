@@ -32,7 +32,7 @@ func TestAuthorizer_Authorize(t *testing.T) {
 	userABC := &identity.StaticRequester{
 		UserUID: "abc",
 		Groups:  []string{"XYZ"},
-		OrgRole: identity.RoleViewer,
+		OrgRole: authlib.RoleViewer,
 		AccessTokenClaims: &authn.Claims[authn.AccessTokenClaims]{
 			Rest: authn.AccessTokenClaims{
 				DelegatedPermissions: []string{"group/stars:*", "group/preferences:*", "group/ns:*"},
@@ -63,7 +63,7 @@ func TestAuthorizer_Authorize(t *testing.T) {
 	orgAdmin := &identity.StaticRequester{
 		UserUID: "admin",
 		Groups:  []string{}, // not a member of any team
-		OrgRole: identity.RoleAdmin,
+		OrgRole: authlib.RoleAdmin,
 		AccessTokenClaims: &authn.Claims[authn.AccessTokenClaims]{
 			Rest: authn.AccessTokenClaims{
 				DelegatedPermissions: []string{"group/preferences:*"},
@@ -285,7 +285,7 @@ func TestAuthorizer_Authorize(t *testing.T) {
 				name: "org admin",
 				user: &identity.StaticRequester{
 					UserUID: "abc",
-					OrgRole: identity.RoleAdmin,
+					OrgRole: authlib.RoleAdmin,
 					AccessTokenClaims: &authn.Claims[authn.AccessTokenClaims]{
 						Rest: authn.AccessTokenClaims{
 							DelegatedPermissions: []string{"group/ns:create"},
@@ -523,7 +523,7 @@ func TestAuthorizer_Authorize(t *testing.T) {
 			}
 			for _, check := range tt.check {
 				t.Run(check.name, func(t *testing.T) {
-					ctx := context.Background()
+					ctx := t.Context()
 					if check.user != nil {
 						ctx = identity.WithRequester(ctx, check.user)
 					}
@@ -554,7 +554,7 @@ func TestAuthorizer_TeamAccessClient(t *testing.T) {
 	adminNotInTeam := &identity.StaticRequester{
 		UserUID: "admin-not-in-team",
 		Groups:  []string{}, // not a member of any team
-		OrgRole: identity.RoleAdmin,
+		OrgRole: authlib.RoleAdmin,
 		AccessTokenClaims: &authn.Claims[authn.AccessTokenClaims]{
 			Rest: authn.AccessTokenClaims{
 				DelegatedPermissions: []string{"group/preferences:*"},
@@ -567,7 +567,7 @@ func TestAuthorizer_TeamAccessClient(t *testing.T) {
 			AccessClient: authlib.FixedAccessClient(true),
 			Resource:     resource,
 		}
-		ctx := identity.WithRequester(context.Background(), adminNotInTeam)
+		ctx := identity.WithRequester(t.Context(), adminNotInTeam)
 		d, _, err := authz.Authorize(ctx, authorizer.AttributesRecord{
 			Verb:            "get",
 			APIGroup:        "group",
@@ -584,7 +584,7 @@ func TestAuthorizer_TeamAccessClient(t *testing.T) {
 			AccessClient: authlib.FixedAccessClient(false),
 			Resource:     resource,
 		}
-		ctx := identity.WithRequester(context.Background(), adminNotInTeam)
+		ctx := identity.WithRequester(t.Context(), adminNotInTeam)
 		d, reason, err := authz.Authorize(ctx, authorizer.AttributesRecord{
 			Verb:            "get",
 			APIGroup:        "group",
@@ -614,4 +614,46 @@ func (c *errAccessClient) Compile(_ context.Context, _ authlib.AuthInfo, _ authl
 
 func (c *errAccessClient) BatchCheck(_ context.Context, _ authlib.AuthInfo, _ authlib.BatchCheckRequest) (authlib.BatchCheckResponse, error) {
 	return authlib.BatchCheckResponse{}, c.err
+}
+
+func TestAuthorizeFromNameSubresourceGrants(t *testing.T) {
+	for _, tc := range []struct {
+		permission string
+		allowed    bool
+	}{
+		{
+			permission: "preferences.grafana.app/preferences:get",
+			allowed:    true, // Parent fallback during migration.
+		},
+		{
+			permission: "preferences.grafana.app/preferences/other:get",
+		},
+		{
+			permission: "preferences.grafana.app/preferences/home:get",
+			allowed:    true,
+		},
+		{
+			permission: "preferences.grafana.app:get",
+			allowed:    true,
+		},
+	} {
+		t.Run(tc.permission, func(t *testing.T) {
+			caller := &identity.StaticRequester{
+				Type: authlib.TypeAccessPolicy,
+				AccessTokenClaims: &authn.Claims[authn.AccessTokenClaims]{
+					Rest: authn.AccessTokenClaims{Permissions: []string{tc.permission}},
+				},
+			}
+			a := &AuthorizeFromName{Resource: map[string][]resource.Owner{"preferences": {resource.UserResourceOwner}}}
+			decision, _, err := a.Authorize(identity.WithRequester(t.Context(), caller), authorizer.AttributesRecord{
+				ResourceRequest: true,
+				APIGroup:        "preferences.grafana.app",
+				Resource:        "preferences",
+				Subresource:     "home",
+				Verb:            "get",
+			})
+			require.NoError(t, err)
+			require.Equal(t, tc.allowed, decision == authorizer.DecisionAllow)
+		})
+	}
 }

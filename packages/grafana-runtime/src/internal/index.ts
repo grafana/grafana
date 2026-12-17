@@ -16,8 +16,13 @@ export { setPanelRenderer } from '../components/PanelRenderer';
 export { type PageInfoItem, setPluginPage } from '../components/PluginPage';
 
 export { type LegacyFeatureToggleMode } from '../utils/legacyFeatureToggles';
+export { setSettingsAccessReporter, type SettingsAccessSource } from '../utils/trackSettingsAccess';
 export { ExpressionDatasourceRef } from '../utils/expressionRef';
-export { standardStreamOptionsProvider, toStreamingDataResponse } from '../utils/DataSourceWithBackend';
+export {
+  getDataSourceEndpoint,
+  standardStreamOptionsProvider,
+  toStreamingDataResponse,
+} from '../utils/DataSourceWithBackend';
 
 export {
   setGetObservablePluginComponents,
@@ -78,6 +83,9 @@ export {
   getCacheKeyFromPromise,
 } from '../utils/getCachedPromise';
 export { type JourneyStartOptions, setJourneyTracker, setJourneyRegistry } from '../services/JourneyTracker';
+export { setKindRegistry } from '../services/KindRegistry';
+export { setPageHistoryService } from '../services/PageHistoryService';
+export { setStarsSrv } from '../services/StarsSrv';
 export {
   getListedPanelPluginMetas,
   getPanelPluginMeta,
@@ -111,4 +119,6 @@ export {
 } from '../services/dataSource/constants';
 export { setExpressionDataSourceInstance } from '../services/dataSource/expressionDs';
 export { isSignedInOrAnonymous } from '../services/user';
+export { setAPIDiscoveryForTesting } from '../services/apiDiscovery/discovery';
+export { setAppManifestsForTesting } from '../services/apiDiscovery/manifests';
 export { assertPluginIdFormat } from '../services/pluginUtils';

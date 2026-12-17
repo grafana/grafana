@@ -56,6 +56,7 @@ export function useImportNotifications() {
         identifier: params.configIdentifier,
         forceReplace: true,
         promote: params.promote,
+        source: 'wizard',
       }).unwrap();
     },
     [convertAlertmanagerConfig]
@@ -91,6 +92,7 @@ export function useImportRules() {
         notificationSettings,
         // Imported rules stay editable in the UI.
         disableProvenance: true,
+        source: 'wizard',
       }).unwrap();
     },
     [convert]
@@ -121,9 +123,16 @@ export function filterRulerRulesConfig(
         return true;
       })
       .map((group) => {
+        const isLegacySyntheticsGroup = ns === 'synthetic_monitoring' && group.name === 'default';
         // Only data source rules can be imported, so Grafana-managed rules are skipped too.
         const filteredRules = group.rules.filter((rule): rule is RulerCloudRuleDTO => {
-          const shouldSkip = !rulerRuleType.dataSource.rule(rule) || isRuleManagedByExternalSystem(rule);
+          // Convert marks legacy Synthetics alerts by their source group, not their editable labels.
+          const isLegacySyntheticsAlert =
+            isLegacySyntheticsGroup &&
+            rulerRuleType.dataSource.alertingRule(rule) &&
+            !rulerRuleType.dataSource.recordingRule(rule);
+          const shouldSkip =
+            !rulerRuleType.dataSource.rule(rule) || (!isLegacySyntheticsAlert && isRuleManagedByExternalSystem(rule));
           if (shouldSkip) {
             someRulesAreSkipped = true;
             return false;

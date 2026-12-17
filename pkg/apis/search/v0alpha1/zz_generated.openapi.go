@@ -110,10 +110,11 @@ func schema_pkg_apis_search_v0alpha1_FilterPredicate(ref common.ReferenceCallbac
 					},
 					"operator": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Operator is \"In\", \"NotIn\" or \"All\" in v1. \"In\" matches any of the values, \"NotIn\" excludes all of them, and \"All\" requires the field to hold every value, which only a field holding a list of values can do.",
+							Description: "Operator is \"In\", \"NotIn\" or \"All\" in v1. \"In\" matches any of the values, \"NotIn\" excludes all of them, and \"All\" requires the field to hold every value, which only a field holding a list of values can do.\n\nPossible enum values:\n - `\"All\"` requires the resources whose field holds every one of the values, which only a field holding a list of values can do.\n - `\"In\"` keeps the resources whose field matches any of the values.\n - `\"NotIn\"` keeps the resources whose field matches none of them.",
 							Default:     "",
 							Type:        []string{"string"},
 							Format:      "",
+							Enum:        []interface{}{"All", "In", "NotIn"},
 						},
 					},
 					"values": {
@@ -511,7 +512,7 @@ func schema_pkg_apis_search_v0alpha1_HybridSearchFilter(ref common.ReferenceCall
 				Properties: map[string]spec.Schema{
 					"field": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Field is uid or folder for all resources. A single dashboard resource type additionally supports datasource_uid and language (promql, logql, traceql or sql). Searches across multiple types support only uid and folder.",
+							Description: "Field can be uid for any resource or folder for namespaced resources. When a search includes dashboards, lifecycle accepts draft (draft dashboards only) or all (draft and published dashboards). Omitting lifecycle excludes drafts. In mixed searches, lifecycle applies only to dashboards. Dashboard-only searches also support datasource_uid and language (promql, logql, traceql or sql).",
 							Default:     "",
 							Type:        []string{"string"},
 							Format:      "",

@@ -18,11 +18,11 @@ import (
 	"k8s.io/apiserver/pkg/authentication/user"
 
 	claims "github.com/grafana/authlib/types"
+	"github.com/grafana/grafana-app-sdk/resource"
 
 	provisioning "github.com/grafana/grafana/apps/provisioning/pkg/apis/provisioning/v0alpha1"
 	appcontroller "github.com/grafana/grafana/apps/provisioning/pkg/controller"
 	"github.com/grafana/grafana/apps/provisioning/pkg/repository"
-	common "github.com/grafana/grafana/pkg/apimachinery/apis/common/v0alpha1"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 )
@@ -186,7 +186,7 @@ func TestAdmissionValidator_Validate(t *testing.T) {
 					Type:  provisioning.GithubConnectionType,
 				},
 				Secure: provisioning.ConnectionSecure{
-					Token: common.InlineSecureValue{Name: "old-token"},
+					Token: resource.InlineSecureValue{Name: "old-token"},
 				},
 			},
 			operation:     admission.Update,
@@ -296,7 +296,7 @@ func TestAdmissionValidator_Validate(t *testing.T) {
 			v := NewAdmissionValidator(factory, nil)
 			attr := newValidatorTestAttributes(tt.obj, tt.old, tt.operation)
 
-			err := v.Validate(context.Background(), attr, nil)
+			err := v.Validate(t.Context(), attr, nil)
 
 			if tt.wantErr {
 				require.Error(t, err)
@@ -338,7 +338,7 @@ func TestAdmissionValidator_Validate_SkipsSubresourcePatches(t *testing.T) {
 	v := NewAdmissionValidator(factory, nil)
 	attr := newValidatorTestAttributesWithSubresource(conn, old, admission.Update, false, "status")
 
-	require.NoError(t, v.Validate(context.Background(), attr, nil))
+	require.NoError(t, v.Validate(t.Context(), attr, nil))
 }
 
 func TestAdmissionValidator_Validate_RunsForBundledSpecChange(t *testing.T) {
@@ -359,7 +359,7 @@ func TestAdmissionValidator_Validate_RunsForBundledSpecChange(t *testing.T) {
 	v := NewAdmissionValidator(factory, nil)
 	attr := newValidatorTestAttributesWithSubresource(conn, old, admission.Update, false, "status")
 
-	err := v.Validate(context.Background(), attr, nil)
+	err := v.Validate(t.Context(), attr, nil)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "title is required")
 }
@@ -440,7 +440,7 @@ func TestAdmissionValidator_Validate_PrivateEndpoints(t *testing.T) {
 				ObjectMeta: metav1.ObjectMeta{Name: "test"},
 				Spec:       tt.spec,
 			}
-			err := NewAdmissionValidator(factory, urlValidator).Validate(context.Background(), newValidatorTestAttributes(conn, nil, admission.Create), nil)
+			err := NewAdmissionValidator(factory, urlValidator).Validate(t.Context(), newValidatorTestAttributes(conn, nil, admission.Create), nil)
 
 			if tt.wantField == "" {
 				require.NoError(t, err)
@@ -462,7 +462,7 @@ func TestAdmissionValidator_Validate_PrivateEndpoints(t *testing.T) {
 				GitHubEnterprise: &provisioning.GitHubEnterpriseConnectionConfig{ServerURL: "http://127.0.0.1:3000"},
 			},
 		}
-		err := NewAdmissionValidator(factory, nil).Validate(context.Background(), newValidatorTestAttributes(conn, nil, admission.Create), nil)
+		err := NewAdmissionValidator(factory, nil).Validate(t.Context(), newValidatorTestAttributes(conn, nil, admission.Create), nil)
 		require.NoError(t, err)
 	})
 }
@@ -480,9 +480,9 @@ func TestAdmissionValidator_CopiesSecureValuesOnUpdate(t *testing.T) {
 			Type:  provisioning.GithubConnectionType,
 		},
 		Secure: provisioning.ConnectionSecure{
-			Token:        common.InlineSecureValue{Name: "old-token"},
-			PrivateKey:   common.InlineSecureValue{Name: "old-key"},
-			ClientSecret: common.InlineSecureValue{Name: "old-secret"},
+			Token:        resource.InlineSecureValue{Name: "old-token"},
+			PrivateKey:   resource.InlineSecureValue{Name: "old-key"},
+			ClientSecret: resource.InlineSecureValue{Name: "old-secret"},
 		},
 	}
 
@@ -497,7 +497,7 @@ func TestAdmissionValidator_CopiesSecureValuesOnUpdate(t *testing.T) {
 
 	attr := newValidatorTestAttributes(newConn, oldConn, admission.Update)
 
-	err := v.Validate(context.Background(), attr, nil)
+	err := v.Validate(t.Context(), attr, nil)
 	require.NoError(t, err)
 
 	// Verify all secure values were copied
@@ -532,8 +532,8 @@ func TestAdmissionValidator_Validate_DryRun(t *testing.T) {
 					},
 				},
 				Secure: provisioning.ConnectionSecure{
-					Token: common.InlineSecureValue{
-						Create: common.NewSecretValue("test-token"),
+					Token: resource.InlineSecureValue{
+						Create: resource.NewSecretValue("test-token"),
 					},
 				},
 			},
@@ -556,8 +556,8 @@ func TestAdmissionValidator_Validate_DryRun(t *testing.T) {
 					},
 				},
 				Secure: provisioning.ConnectionSecure{
-					Token: common.InlineSecureValue{
-						Create: common.NewSecretValue("test-token"),
+					Token: resource.InlineSecureValue{
+						Create: resource.NewSecretValue("test-token"),
 					},
 				},
 			},
@@ -584,8 +584,8 @@ func TestAdmissionValidator_Validate_DryRun(t *testing.T) {
 					},
 				},
 				Secure: provisioning.ConnectionSecure{
-					Token: common.InlineSecureValue{
-						Create: common.NewSecretValue("test-token"),
+					Token: resource.InlineSecureValue{
+						Create: resource.NewSecretValue("test-token"),
 					},
 				},
 			},
@@ -619,8 +619,8 @@ func TestAdmissionValidator_Validate_DryRun(t *testing.T) {
 					},
 				},
 				Secure: provisioning.ConnectionSecure{
-					Token: common.InlineSecureValue{
-						Create: common.NewSecretValue("test-token"),
+					Token: resource.InlineSecureValue{
+						Create: resource.NewSecretValue("test-token"),
 					},
 				},
 			},
@@ -769,7 +769,7 @@ func TestAdmissionValidator_Validate_DryRun(t *testing.T) {
 			v := NewAdmissionValidator(factory, nil)
 			attr := newValidatorTestAttributesWithDryRun(tt.obj, nil, tt.operation, tt.dryRun)
 
-			err := v.Validate(context.Background(), attr, nil)
+			err := v.Validate(t.Context(), attr, nil)
 
 			if tt.wantErr {
 				require.Error(t, err)
@@ -804,11 +804,11 @@ func TestAdmissionValidator_FileProvisionedConfiguration(t *testing.T) {
 	validator := NewAdmissionValidator(factory, nil)
 	attr := newValidatorTestAttributes(fileProvisioned("Edited"), fileProvisioned("Provisioned"), admission.Update)
 
-	userCtx := identity.WithRequester(context.Background(), &identity.StaticRequester{Type: claims.TypeUser, UserUID: "u1"})
+	userCtx := identity.WithRequester(t.Context(), &identity.StaticRequester{Type: claims.TypeUser, UserUID: "u1"})
 	err := validator.Validate(userCtx, attr, nil)
 	require.Error(t, err)
 	assert.True(t, apierrors.IsForbidden(err), "expected a Forbidden error, got %v", err)
 
-	require.NoError(t, validator.Validate(context.Background(), attr, nil),
+	require.NoError(t, validator.Validate(t.Context(), attr, nil),
 		"the reconciler's own write must still be accepted")
 }

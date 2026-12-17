@@ -5,6 +5,7 @@ import { t } from '@grafana/i18n';
 import { isFetchError } from '@grafana/runtime';
 import { createSuccessNotification } from 'app/core/copy/appNotification';
 import { notifyApp } from 'app/core/reducers/appNotification';
+import { isDashboardSceneLike, type DashboardSceneLike } from 'app/features/dashboard-scene/scene/types/dashboard';
 import {
   type PublicDashboard,
   type PublicDashboardSettings,
@@ -13,7 +14,6 @@ import {
   type SessionUser,
 } from 'app/features/dashboard/components/ShareModal/SharePublicDashboard/SharePublicDashboardUtils';
 import { type DashboardModel } from 'app/features/dashboard/state/DashboardModel';
-import { isDashboardSceneLike, type DashboardSceneLike } from 'app/features/dashboard-scene/scene/types/dashboard';
 import {
   type PublicDashboardListWithPagination,
   type PublicDashboardListWithPaginationResponse,

@@ -19,10 +19,11 @@ import {
 } from './formDefaults';
 import { isAlertQueryOfAlertData, isExpressionQueryInAlert } from './formProcessing';
 
-jest.mock('../utils/datasource', () => ({
-  ...jest.requireActual('../utils/datasource'),
-  getDefaultOrFirstCompatibleDataSource: jest.fn(),
-}));
+jest.mock('../utils/datasource', () =>
+  jest
+    .requireActual('test/helpers/partialMock')
+    .partialMock(jest.requireActual('../utils/datasource'), { getDefaultOrFirstCompatibleDataSource: jest.fn() })
+);
 
 const mocks = {
   getDefaultOrFirstCompatibleDataSource: jest.mocked(getDefaultOrFirstCompatibleDataSource),
@@ -223,6 +224,13 @@ describe('getDefaultFormValues', () => {
 });
 
 describe('formValuesFromPrefill', () => {
+  it('keeps the named notification policy', () => {
+    const result = formValuesFromPrefill({ manualRouting: false, selectedPolicy: 'team-a' });
+
+    expect(result.manualRouting).toBe(false);
+    expect(result.selectedPolicy).toBe('team-a');
+  });
+
   it('should preserve threshold expression query structure', () => {
     const prefillData = {
       folder: { uid: 'test-folder', title: 'Test Folder' },

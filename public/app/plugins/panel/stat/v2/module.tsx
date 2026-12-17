@@ -1,0 +1,166 @@
+import { PanelPlugin } from '@grafana/data';
+import { t } from '@grafana/i18n';
+import { BigValueColorMode, BigValueGraphMode, PercentChangeColorMode } from '@grafana/schema';
+import { commonOptionsBuilder } from '@grafana/ui';
+
+import { statPanelChangedHandler } from '../StatMigrations';
+import { addStandardDataReduceOptions } from '../common';
+import { defaultOptions } from '../panelcfg.gen';
+import { statSuggestionsSupplier } from '../suggestions';
+
+import { StatPanel } from './StatPanel';
+import { DEFAULT_SHOW_LABEL } from './label';
+import { DEFAULT_LAYOUT, DEFAULT_SIZE } from './layout/typeSpec';
+import { shouldMigrateStatV2, statV2MigrationHandler } from './migrations';
+import { statV2PresetsSupplier } from './presets';
+import { getStatV2QuickEdits } from './quickEdits';
+import { type StatV2Options } from './types';
+
+function hasComparison(config: StatV2Options) {
+  return (config.comparison ?? (config.showPercentChange ? 'full' : 'off')) !== 'off';
+}
+
+export const plugin = new PanelPlugin<StatV2Options>(StatPanel)
+  .useFieldConfig()
+  .setPanelOptions((builder) => {
+    const mainCategory = [t('stat.category-stat-styles', 'Stat styles')];
+
+    addStandardDataReduceOptions(builder);
+    commonOptionsBuilder.addTextSizeOptions(builder, { withTitle: true, withValue: true, withPercentChange: true });
+
+    builder
+      .addBooleanSwitch({
+        path: 'showLabel',
+        name: t('stat.name-show-label', 'Show label'),
+        description: t('stat.description-show-label', 'Show the name above the value'),
+        category: mainCategory,
+        defaultValue: DEFAULT_SHOW_LABEL,
+      })
+      .addTextInput({
+        path: 'labelText',
+        name: t('stat.name-label-text', 'Label text'),
+        description: t('stat.description-label-text', 'Replaces the name from the data. Leave empty to use the name.'),
+        category: mainCategory,
+        settings: { placeholder: t('stat.placeholder-label-text', 'From data') },
+        defaultValue: '',
+        showIf: (config) => config.showLabel !== false,
+      })
+      .addRadio({
+        path: 'size',
+        name: t('stat.name-size', 'Size'),
+        category: mainCategory,
+        settings: {
+          options: [
+            { value: 'small', label: t('stat.size-options.label-small', 'Small') },
+            { value: 'medium', label: t('stat.size-options.label-medium', 'Medium') },
+            { value: 'large', label: t('stat.size-options.label-large', 'Large') },
+          ],
+        },
+        defaultValue: DEFAULT_SIZE,
+      })
+      .addRadio({
+        path: 'layout',
+        name: t('stat.name-layout', 'Layout'),
+        category: mainCategory,
+        settings: {
+          options: [
+            { value: 'wide', label: t('stat.layout-options.label-wide', 'Wide') },
+            { value: 'tall', label: t('stat.layout-options.label-tall', 'Tall') },
+          ],
+        },
+        defaultValue: DEFAULT_LAYOUT,
+        showIf: (config) => config.size === 'medium' || config.size === 'large',
+      });
+
+    builder
+      .addSelect({
+        path: 'colorMode',
+        name: t('stat.name-color-modcolor-mode-options.label', 'Color mode'),
+        defaultValue: BigValueColorMode.Value,
+        category: mainCategory,
+        settings: {
+          options: [
+            { value: BigValueColorMode.None, label: t('stat.color-mode-options.label-none', 'None') },
+            { value: BigValueColorMode.Value, label: t('stat.color-mode-options.label-value', 'Value') },
+            {
+              value: BigValueColorMode.Background,
+              label: t('stat.color-mode-options.label-background-gradient', 'Background Gradient'),
+            },
+            {
+              value: BigValueColorMode.BackgroundSolid,
+              label: t('stat.color-mode-options.label-background-solid', 'Background Solid'),
+            },
+          ],
+        },
+      })
+      .addRadio({
+        path: 'graphMode',
+        name: t('stat.name-graph-mode', 'Graph mode'),
+        description: t('stat.description-graph-mode', 'Stat panel graph / sparkline mode'),
+        category: mainCategory,
+        defaultValue: defaultOptions.graphMode,
+        settings: {
+          options: [
+            { value: BigValueGraphMode.None, label: t('stat.graph-mode.options.label-none', 'None') },
+            { value: BigValueGraphMode.Area, label: t('stat.graph-mode.options.label-area', 'Area') },
+          ],
+        },
+      })
+      .addRadio({
+        path: 'comparison',
+        name: t('stat.name-comparison', 'Comparison'),
+        category: mainCategory,
+        settings: {
+          options: [
+            { value: 'off', label: t('stat.comparison-options.label-off', 'Off') },
+            { value: 'short', label: t('stat.comparison-options.label-short', 'Short') },
+            { value: 'full', label: t('stat.comparison-options.label-full', 'Full') },
+          ],
+        },
+        defaultValue: 'off',
+        showIf: (config) => !config.reduceOptions.values,
+      })
+      .addRadio({
+        path: 'comparisonValue',
+        name: t('stat.name-comparison-value', 'Comparison value'),
+        category: mainCategory,
+        settings: {
+          options: [
+            { value: 'percent', label: t('stat.comparison-value-options.label-percent', 'Percent') },
+            { value: 'absolute', label: t('stat.comparison-value-options.label-absolute', 'Absolute') },
+            { value: 'both', label: t('stat.comparison-value-options.label-both', 'Both') },
+          ],
+        },
+        defaultValue: 'percent',
+        showIf: (config) => !config.reduceOptions.values && hasComparison(config),
+      })
+      .addSelect({
+        path: 'percentChangeColorMode',
+        name: t('stat.percent-change-color-mode', 'Percent change color mode'),
+        defaultValue: defaultOptions.percentChangeColorMode,
+        category: mainCategory,
+        settings: {
+          options: [
+            {
+              value: PercentChangeColorMode.Standard,
+              label: t('stat.percent-change-color-mode-options.label-standard', 'Standard'),
+            },
+            {
+              value: PercentChangeColorMode.Inverted,
+              label: t('stat.percent-change-color-mode-options.label-inverted', 'Inverted'),
+            },
+            {
+              value: PercentChangeColorMode.SameAsValue,
+              label: t('stat.percent-change-color-mode-options.label-same-as-value', 'Same as Value'),
+            },
+          ],
+        },
+        showIf: (config) => !config.reduceOptions.values && hasComparison(config),
+      });
+  })
+  .setNoPadding()
+  .setPanelChangeHandler(statPanelChangedHandler)
+  .setSuggestionsSupplier(statSuggestionsSupplier)
+  .setPresetsSupplier(statV2PresetsSupplier)
+  .setQuickEdits(getStatV2QuickEdits)
+  .setMigrationHandler(statV2MigrationHandler, shouldMigrateStatV2);

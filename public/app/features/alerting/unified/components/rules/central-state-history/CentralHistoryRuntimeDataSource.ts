@@ -16,7 +16,7 @@ import { dispatch } from 'app/store/store';
 import { stateHistoryApi } from '../../../api/stateHistoryApi';
 import { type DataSourceInformation } from '../../../home/Insights';
 
-import { LIMIT_EVENTS } from './EventListSceneObject';
+import { LIMIT_EVENTS } from './constants';
 import { historyResultToDataFrame, toMatchersParam } from './utils';
 
 const historyDataSourceUid = '__history_api_ds_uid__';
@@ -25,7 +25,6 @@ const historyDataSourcePluginId = '__history_api_ds_pluginId__';
 export const alertStateHistoryDatasource: DataSourceInformation = {
   type: historyDataSourcePluginId,
   uid: historyDataSourceUid,
-  settings: undefined,
 };
 
 export function useRegisterHistoryRuntimeDataSource() {

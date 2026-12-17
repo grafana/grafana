@@ -16,8 +16,8 @@ import (
 	"k8s.io/apiserver/pkg/warning"
 
 	"github.com/grafana/grafana-app-sdk/app"
-	appclientv3 "github.com/grafana/grafana-app-sdk/plugin/client/v3"
-	pluginv3 "github.com/grafana/grafana-app-sdk/plugin/genproto/grafana/plugin/v3"
+	pluginproto "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/v3/plugin"
+	clientv3 "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
 )
 
 var testAdmissionGVK = schema.GroupVersionKind{Group: "test-app", Version: "v0alpha1", Kind: "TestKind"}
@@ -25,21 +25,21 @@ var testAdmissionGVR = testAdmissionGVK.GroupVersion().WithResource("testkinds")
 
 // reviewClient answers AdmissionReview with a canned response and records the request.
 type reviewClient struct {
-	pluginv3.AdmissionServiceClient
-	req  *pluginv3.AdmissionReviewRequest
-	rsp  *pluginv3.AdmissionReviewResponse
+	pluginproto.AdmissionServiceClient
+	req  *pluginproto.AdmissionReviewRequest
+	rsp  *pluginproto.AdmissionReviewResponse
 	err  error
 	call int
 }
 
-func (c *reviewClient) AdmissionReview(_ context.Context, req *pluginv3.AdmissionReviewRequest) (*pluginv3.AdmissionReviewResponse, error) {
+func (c *reviewClient) AdmissionReview(_ context.Context, req *pluginproto.AdmissionReviewRequest) (*pluginproto.AdmissionReviewResponse, error) {
 	c.call++
 	c.req = req
 	return c.rsp, c.err
 }
 
-func allowed(objectBytes []byte, warnings ...string) *pluginv3.AdmissionReviewResponse {
-	rsp := &pluginv3.AdmissionReviewResponse{}
+func allowed(objectBytes []byte, warnings ...string) *pluginproto.AdmissionReviewResponse {
+	rsp := &pluginproto.AdmissionReviewResponse{}
 	rsp.SetAllowed(true)
 	if objectBytes != nil {
 		rsp.SetObjectBytes(objectBytes)
@@ -50,7 +50,7 @@ func allowed(objectBytes []byte, warnings ...string) *pluginv3.AdmissionReviewRe
 	return rsp
 }
 
-func admissionTestStore(client appclientv3.AdmissionClient, mutation, validation []app.AdmissionOperation) *Store {
+func admissionTestStore(client clientv3.AdmissionClient, mutation, validation []app.AdmissionOperation) *Store {
 	return &Store{
 		gvk:        testAdmissionGVK,
 		admission:  client,
@@ -109,8 +109,8 @@ func TestAdmissionNotDeclared(t *testing.T) {
 	s := admissionTestStore(client, nil, nil)
 
 	obj := testObject()
-	require.NoError(t, s.MutateAdmission(context.Background(), attributes(obj, nil, admission.Create, "")))
-	require.NoError(t, s.ValidateAdmission(context.Background(), attributes(obj, nil, admission.Create, "")))
+	require.NoError(t, s.MutateAdmission(t.Context(), attributes(obj, nil, admission.Create, "")))
+	require.NoError(t, s.ValidateAdmission(t.Context(), attributes(obj, nil, admission.Create, "")))
 	require.Zero(t, client.call)
 }
 
@@ -122,17 +122,17 @@ func TestAdmissionOnlyDeclaredOperations(t *testing.T) {
 		[]app.AdmissionOperation{app.AdmissionOperationDelete})
 
 	obj := testObject()
-	require.NoError(t, s.MutateAdmission(context.Background(), attributes(obj, nil, admission.Create, "")))
-	require.NoError(t, s.ValidateAdmission(context.Background(), attributes(obj, nil, admission.Create, "")))
+	require.NoError(t, s.MutateAdmission(t.Context(), attributes(obj, nil, admission.Create, "")))
+	require.NoError(t, s.ValidateAdmission(t.Context(), attributes(obj, nil, admission.Create, "")))
 	require.Zero(t, client.call)
 
-	require.NoError(t, s.MutateAdmission(context.Background(), attributes(obj, testObject(), admission.Update, "")))
+	require.NoError(t, s.MutateAdmission(t.Context(), attributes(obj, testObject(), admission.Update, "")))
 	require.Equal(t, 1, client.call)
-	require.Equal(t, pluginv3.AdmissionReviewRequest_OPERATION_UPDATE, client.req.GetOperation())
+	require.Equal(t, pluginproto.AdmissionReviewRequest_OPERATION_UPDATE, client.req.GetOperation())
 
-	require.NoError(t, s.ValidateAdmission(context.Background(), attributes(nil, testObject(), admission.Delete, "")))
+	require.NoError(t, s.ValidateAdmission(t.Context(), attributes(nil, testObject(), admission.Delete, "")))
 	require.Equal(t, 2, client.call)
-	require.Equal(t, pluginv3.AdmissionReviewRequest_OPERATION_DELETE, client.req.GetOperation())
+	require.Equal(t, pluginproto.AdmissionReviewRequest_OPERATION_DELETE, client.req.GetOperation())
 }
 
 func TestAdmissionRequestPayload(t *testing.T) {
@@ -140,10 +140,10 @@ func TestAdmissionRequestPayload(t *testing.T) {
 		client := &reviewClient{rsp: allowed(nil)}
 		s := admissionTestStore(client, []app.AdmissionOperation{app.AdmissionOperationAny}, nil)
 
-		require.NoError(t, s.MutateAdmission(context.Background(),
+		require.NoError(t, s.MutateAdmission(t.Context(),
 			attributes(testObject(), nil, admission.Create, "")))
 
-		require.Equal(t, pluginv3.AdmissionReviewRequest_OPERATION_CREATE, client.req.GetOperation())
+		require.Equal(t, pluginproto.AdmissionReviewRequest_OPERATION_CREATE, client.req.GetOperation())
 		require.Equal(t, testAdmissionGVK.Group, client.req.GetKind().GetGroup())
 		require.Equal(t, testAdmissionGVK.Version, client.req.GetKind().GetVersion())
 		require.Equal(t, testAdmissionGVK.Kind, client.req.GetKind().GetKind())
@@ -162,7 +162,7 @@ func TestAdmissionRequestPayload(t *testing.T) {
 		client := &reviewClient{rsp: allowed(nil)}
 		s := admissionTestStore(client, nil, []app.AdmissionOperation{app.AdmissionOperationAny})
 
-		require.NoError(t, s.ValidateAdmission(context.Background(),
+		require.NoError(t, s.ValidateAdmission(t.Context(),
 			attributes(nil, testObject(), admission.Delete, "")))
 
 		require.Empty(t, client.req.GetObjectBytes())
@@ -176,7 +176,7 @@ func TestMutatingAdmission(t *testing.T) {
 			[]app.AdmissionOperation{app.AdmissionOperationAny}, nil)
 
 		obj := testObject()
-		require.NoError(t, s.MutateAdmission(context.Background(), attributes(obj, nil, admission.Create, "")))
+		require.NoError(t, s.MutateAdmission(t.Context(), attributes(obj, nil, admission.Create, "")))
 		require.Equal(t, testObject(), obj)
 	})
 
@@ -190,7 +190,7 @@ func TestMutatingAdmission(t *testing.T) {
 			[]app.AdmissionOperation{app.AdmissionOperationAny}, nil)
 
 		obj := testObject()
-		require.NoError(t, s.MutateAdmission(context.Background(), attributes(obj, nil, admission.Create, "")))
+		require.NoError(t, s.MutateAdmission(t.Context(), attributes(obj, nil, admission.Create, "")))
 		require.Equal(t, map[string]any{"title": "after", "added": "yes"}, obj.Object["spec"])
 	})
 
@@ -212,7 +212,7 @@ func TestMutatingAdmission(t *testing.T) {
 			[]app.AdmissionOperation{app.AdmissionOperationAny}, nil)
 
 		obj := testObject()
-		require.NoError(t, s.MutateAdmission(context.Background(), attributes(obj, nil, admission.Create, "")))
+		require.NoError(t, s.MutateAdmission(t.Context(), attributes(obj, nil, admission.Create, "")))
 
 		require.Equal(t, testAdmissionGVK, obj.GroupVersionKind())
 		require.Equal(t, "thing-1", obj.GetName())
@@ -246,7 +246,7 @@ func TestMutatingAdmission(t *testing.T) {
 		}}
 		obj.SetManagedFields(entries)
 
-		require.NoError(t, s.MutateAdmission(context.Background(),
+		require.NoError(t, s.MutateAdmission(t.Context(),
 			attributes(obj, testObject(), admission.Update, "")))
 		require.Equal(t, entries, obj.GetManagedFields())
 	})
@@ -268,7 +268,7 @@ func TestMutatingAdmission(t *testing.T) {
 			[]app.AdmissionOperation{app.AdmissionOperationAny}, nil)
 
 		obj := testObject()
-		require.NoError(t, s.MutateAdmission(context.Background(),
+		require.NoError(t, s.MutateAdmission(t.Context(),
 			attributes(obj, testObject(), admission.Update, "")))
 		require.Empty(t, obj.GetManagedFields())
 	})
@@ -277,7 +277,7 @@ func TestMutatingAdmission(t *testing.T) {
 		s := admissionTestStore(&reviewClient{rsp: allowed([]byte("not json"))},
 			[]app.AdmissionOperation{app.AdmissionOperationAny}, nil)
 
-		err := s.MutateAdmission(context.Background(), attributes(testObject(), nil, admission.Create, ""))
+		err := s.MutateAdmission(t.Context(), attributes(testObject(), nil, admission.Create, ""))
 		require.True(t, apierrors.IsInternalError(err), "got %v", err)
 	})
 }
@@ -293,7 +293,7 @@ func TestMutatingAdmissionOnDelete(t *testing.T) {
 	s := admissionTestStore(client, []app.AdmissionOperation{app.AdmissionOperationAny}, nil)
 
 	old := testObject()
-	require.NoError(t, s.MutateAdmission(context.Background(),
+	require.NoError(t, s.MutateAdmission(t.Context(),
 		attributes(nil, old, admission.Delete, "")))
 
 	require.Equal(t, 1, client.call, "the hook is still consulted")
@@ -303,38 +303,38 @@ func TestMutatingAdmissionOnDelete(t *testing.T) {
 
 func TestAdmissionDenial(t *testing.T) {
 	t.Run("a bare denial is reported as forbidden", func(t *testing.T) {
-		rsp := &pluginv3.AdmissionReviewResponse{}
+		rsp := &pluginproto.AdmissionReviewResponse{}
 		rsp.SetAllowed(false)
 		s := admissionTestStore(&reviewClient{rsp: rsp}, nil, []app.AdmissionOperation{app.AdmissionOperationAny})
 
-		err := s.ValidateAdmission(context.Background(), attributes(testObject(), nil, admission.Create, ""))
+		err := s.ValidateAdmission(t.Context(), attributes(testObject(), nil, admission.Create, ""))
 		require.True(t, apierrors.IsForbidden(err), "got %v", err)
 		require.Contains(t, err.Error(), "TestKind")
 	})
 
 	t.Run("the plugin status drives the reported error", func(t *testing.T) {
-		cause := &pluginv3.StatusCause{}
+		cause := &pluginproto.StatusCause{}
 		cause.SetReason("FieldValueRequired")
 		cause.SetMessage("title is required")
 		cause.SetField("spec.title")
 
-		details := &pluginv3.StatusDetails{}
+		details := &pluginproto.StatusDetails{}
 		details.SetName("thing-1")
 		details.SetKind("TestKind")
-		details.SetCauses([]*pluginv3.StatusCause{cause})
+		details.SetCauses([]*pluginproto.StatusCause{cause})
 
-		status := &pluginv3.StatusResult{}
+		status := &pluginproto.StatusResult{}
 		status.SetMessage("title is required")
 		status.SetReason(string(metav1.StatusReasonInvalid))
 		status.SetCode(422)
 		status.SetDetails(details)
 
-		rsp := &pluginv3.AdmissionReviewResponse{}
+		rsp := &pluginproto.AdmissionReviewResponse{}
 		rsp.SetAllowed(false)
 		rsp.SetError(status)
 
 		s := admissionTestStore(&reviewClient{rsp: rsp}, nil, []app.AdmissionOperation{app.AdmissionOperationAny})
-		err := s.ValidateAdmission(context.Background(), attributes(testObject(), nil, admission.Create, ""))
+		err := s.ValidateAdmission(t.Context(), attributes(testObject(), nil, admission.Create, ""))
 
 		require.True(t, apierrors.IsInvalid(err), "got %v", err)
 		require.Contains(t, err.Error(), "title is required")
@@ -350,15 +350,15 @@ func TestAdmissionDenial(t *testing.T) {
 	// succeeded or was redirected.
 	t.Run("a sub-400 code is raised", func(t *testing.T) {
 		for _, code := range []int32{200, 302, 399} {
-			status := &pluginv3.StatusResult{}
+			status := &pluginproto.StatusResult{}
 			status.SetMessage("nope")
 			status.SetCode(code)
-			rsp := &pluginv3.AdmissionReviewResponse{}
+			rsp := &pluginproto.AdmissionReviewResponse{}
 			rsp.SetAllowed(false)
 			rsp.SetError(status)
 
 			s := admissionTestStore(&reviewClient{rsp: rsp}, nil, []app.AdmissionOperation{app.AdmissionOperationAny})
-			err := s.ValidateAdmission(context.Background(), attributes(testObject(), nil, admission.Create, ""))
+			err := s.ValidateAdmission(t.Context(), attributes(testObject(), nil, admission.Create, ""))
 
 			var apiStatus apierrors.APIStatus
 			require.True(t, errors.As(err, &apiStatus))
@@ -369,14 +369,14 @@ func TestAdmissionDenial(t *testing.T) {
 	// The proto documents `error` as a failure to evaluate, so it denies even if
 	// the plugin also left `allowed` set.
 	t.Run("an error alongside allowed still denies", func(t *testing.T) {
-		status := &pluginv3.StatusResult{}
+		status := &pluginproto.StatusResult{}
 		status.SetMessage("hook exploded")
-		rsp := &pluginv3.AdmissionReviewResponse{}
+		rsp := &pluginproto.AdmissionReviewResponse{}
 		rsp.SetAllowed(true)
 		rsp.SetError(status)
 
 		s := admissionTestStore(&reviewClient{rsp: rsp}, nil, []app.AdmissionOperation{app.AdmissionOperationAny})
-		err := s.ValidateAdmission(context.Background(), attributes(testObject(), nil, admission.Create, ""))
+		err := s.ValidateAdmission(t.Context(), attributes(testObject(), nil, admission.Create, ""))
 		require.Error(t, err)
 		require.Contains(t, err.Error(), "hook exploded")
 	})
@@ -386,7 +386,7 @@ func TestAdmissionDenial(t *testing.T) {
 		s := admissionTestStore(&reviewClient{err: errors.New("connection refused")},
 			nil, []app.AdmissionOperation{app.AdmissionOperationAny})
 
-		err := s.ValidateAdmission(context.Background(), attributes(testObject(), nil, admission.Create, ""))
+		err := s.ValidateAdmission(t.Context(), attributes(testObject(), nil, admission.Create, ""))
 		require.True(t, apierrors.IsInternalError(err), "got %v", err)
 	})
 
@@ -396,14 +396,14 @@ func TestAdmissionDenial(t *testing.T) {
 		s := admissionTestStore(&reviewClient{err: apierrors.NewServiceUnavailable("no v3 backend")},
 			nil, []app.AdmissionOperation{app.AdmissionOperationAny})
 
-		err := s.ValidateAdmission(context.Background(), attributes(testObject(), nil, admission.Create, ""))
+		err := s.ValidateAdmission(t.Context(), attributes(testObject(), nil, admission.Create, ""))
 		require.True(t, apierrors.IsServiceUnavailable(err), "got %v", err)
 	})
 }
 
 func TestAdmissionWarnings(t *testing.T) {
 	recorder := &warningRecorder{}
-	ctx := warning.WithWarningRecorder(context.Background(), recorder)
+	ctx := warning.WithWarningRecorder(t.Context(), recorder)
 
 	s := admissionTestStore(&reviewClient{rsp: allowed(nil, "deprecated field", "second")},
 		nil, []app.AdmissionOperation{app.AdmissionOperationAny})
@@ -424,7 +424,7 @@ func (r *warningRecorder) AddWarning(_, text string) {
 // that single response has to carry both outcomes.
 func TestAdmissionSingleCallCoversBothCapabilities(t *testing.T) {
 	both := []app.AdmissionOperation{app.AdmissionOperationAny}
-	ctx := context.Background()
+	ctx := t.Context()
 
 	t.Run("the one call mutates and admits", func(t *testing.T) {
 		mutated := testObject()
@@ -445,7 +445,7 @@ func TestAdmissionSingleCallCoversBothCapabilities(t *testing.T) {
 
 	// A denial must surface even though it arrives during the mutating phase.
 	t.Run("the one call can deny", func(t *testing.T) {
-		rsp := &pluginv3.AdmissionReviewResponse{}
+		rsp := &pluginproto.AdmissionReviewResponse{}
 		rsp.SetAllowed(false)
 		client := &reviewClient{rsp: rsp}
 		s := admissionTestStore(client, both, both)

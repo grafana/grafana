@@ -192,7 +192,7 @@ func TestService_Authenticate(t *testing.T) {
 				}
 			})
 
-			identity, err := svc.Authenticate(context.Background(), &authn.Request{})
+			identity, err := svc.Authenticate(t.Context(), &authn.Request{})
 			spans := spanRecorder.Ended()
 			if len(tt.expectedErrors) == 0 {
 				assert.NoError(t, err)
@@ -420,7 +420,7 @@ func TestService_OrgID(t *testing.T) {
 				})
 			})
 
-			_, err := s.Authenticate(context.Background(), tt.req)
+			_, err := s.Authenticate(t.Context(), tt.req)
 			assert.ErrorIs(t, tt.expectedErr, err)
 			assert.Equal(t, tt.expectedOrgID, calledWith)
 		})
@@ -445,7 +445,7 @@ func TestService_HookClient(t *testing.T) {
 		})
 	})
 
-	_, _ = s.Authenticate(context.Background(), &authn.Request{})
+	_, _ = s.Authenticate(t.Context(), &authn.Request{})
 	require.True(t, hookCalled)
 }
 
@@ -512,7 +512,7 @@ func TestService_Login(t *testing.T) {
 				}
 			})
 
-			identity, err := s.Login(context.Background(), tt.client, &authn.Request{HTTPRequest: &http.Request{
+			identity, err := s.Login(t.Context(), tt.client, &authn.Request{HTTPRequest: &http.Request{
 				Header: map[string][]string{},
 				URL:    &url.URL{},
 			}})
@@ -553,7 +553,7 @@ func TestService_RedirectURL(t *testing.T) {
 				svc.RegisterClient(&authntest.FakeClient{ExpectedName: "non-redirect"})
 			})
 
-			_, err := service.RedirectURL(context.Background(), tt.client, nil)
+			_, err := service.RedirectURL(t.Context(), tt.client, nil)
 			assert.ErrorIs(t, err, tt.expectedErr)
 		})
 	}
@@ -645,7 +645,7 @@ func TestService_Logout(t *testing.T) {
 				}
 			})
 
-			redirect, err := s.Logout(context.Background(), tt.identity, tt.sessionToken)
+			redirect, err := s.Logout(t.Context(), tt.identity, tt.sessionToken)
 
 			assert.ErrorIs(t, err, tt.expectedErr)
 			assert.EqualValues(t, tt.expectedRedirect, redirect)
@@ -657,26 +657,26 @@ func TestService_Logout(t *testing.T) {
 func TestService_ResolveIdentity(t *testing.T) {
 	t.Run("should return error for for unknown namespace", func(t *testing.T) {
 		svc := setupTests(t)
-		_, err := svc.ResolveIdentity(context.Background(), 1, "some:1")
+		_, err := svc.ResolveIdentity(t.Context(), 1, "some:1")
 		assert.ErrorIs(t, err, authn.ErrUnsupportedIdentity)
 	})
 
 	t.Run("should return error for for namespace that don't have a resolver", func(t *testing.T) {
 		svc := setupTests(t)
-		_, err := svc.ResolveIdentity(context.Background(), 1, "api-key:1")
+		_, err := svc.ResolveIdentity(t.Context(), 1, "api-key:1")
 		assert.ErrorIs(t, err, authn.ErrUnsupportedIdentity)
 	})
 
 	t.Run("should resolve for user", func(t *testing.T) {
 		svc := setupTests(t)
-		identity, err := svc.ResolveIdentity(context.Background(), 1, "user:1")
+		identity, err := svc.ResolveIdentity(t.Context(), 1, "user:1")
 		assert.NoError(t, err)
 		assert.NotNil(t, identity)
 	})
 
 	t.Run("should resolve for service account", func(t *testing.T) {
 		svc := setupTests(t)
-		identity, err := svc.ResolveIdentity(context.Background(), 1, "service-account:1")
+		identity, err := svc.ResolveIdentity(t.Context(), 1, "service-account:1")
 		assert.NoError(t, err)
 		assert.NotNil(t, identity)
 	})
@@ -691,7 +691,7 @@ func TestService_ResolveIdentity(t *testing.T) {
 			})
 		})
 
-		identity, err := svc.ResolveIdentity(context.Background(), 1, "api-key:1")
+		identity, err := svc.ResolveIdentity(t.Context(), 1, "api-key:1")
 		assert.NoError(t, err)
 		assert.NotNil(t, identity)
 	})

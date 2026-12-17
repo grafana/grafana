@@ -445,11 +445,10 @@ func (moa *MultiOrgAlertmanager) modifyAndApplyExtraConfiguration(
 		return merge.MergeResult{}, fmt.Errorf("failed to apply extra configuration: %w", err)
 	}
 
-	if len(cfg.ManagedRoutes) > 0 {
-		for _, c := range cfg.ExtraConfigs {
-			if _, ok := cfg.ManagedRoutes[c.Identifier]; ok {
-				return merge.MergeResult{}, ErrIdentifierAlreadyExists.Build(errutil.TemplateData{Public: map[string]interface{}{"Identifier": c.Identifier}})
-			}
+	for _, c := range cfg.ExtraConfigs {
+		_, managedRouteExists := cfg.ManagedRoutes[c.Identifier]
+		if managedRouteExists || models.IsDefaultRoutingTreeName(c.Identifier) {
+			return merge.MergeResult{}, ErrIdentifierAlreadyExists.Build(errutil.TemplateData{Public: map[string]interface{}{"Identifier": c.Identifier}})
 		}
 	}
 
@@ -774,6 +773,11 @@ func (moa *MultiOrgAlertmanager) saveAndApplyConfig(ctx context.Context, orgID i
 	cfgToSave, err := legacy_storage.SerializeAlertmanagerConfig(*cfg)
 	if err != nil {
 		return fmt.Errorf("failed to serialize to the Alertmanager configuration: %w", err)
+	}
+
+	// This path does not go through the legacy_storage store, so apply the same size limit here before persisting.
+	if err := legacy_storage.CheckConfigSize(cfgToSave, moa.settings.UnifiedAlerting.AlertmanagerMaxConfigSize); err != nil {
+		return err
 	}
 
 	return moa.saveAndApplyCmd(ctx, orgID, am, newSaveAMConfigCmd(string(cfgToSave), orgID, false), ErrorOnInvalidReceivers) // Rollback on error.

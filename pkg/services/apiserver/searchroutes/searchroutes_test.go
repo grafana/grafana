@@ -15,6 +15,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/apiserver/pkg/authentication/user"
 	"k8s.io/apiserver/pkg/authorization/authorizer"
 	"k8s.io/apiserver/pkg/endpoints/request"
 	genericapiserver "k8s.io/apiserver/pkg/server"
@@ -560,6 +561,9 @@ func TestBuild_MountedKindsAreListedHere(t *testing.T) {
 		"configs",
 		"connections",
 		"correlations",
+		"customapis",
+		"customkinds",
+		"customroutes",
 		"dashboardcompatibilityscores",
 		"dashboards",
 		"dummys",
@@ -649,17 +653,20 @@ func TestBuild_KindsWithTrashAreListedHere(t *testing.T) {
 
 // Folders get lexical and hybrid search but are not allowed to use search-backed trash.
 func TestBuild_FoldersGetSearchWithoutTrash(t *testing.T) {
+	alpha := schema.GroupVersion{Group: "folder.grafana.app", Version: "v1alpha1"}
 	versions := []schema.GroupVersion{
 		{Group: "folder.grafana.app", Version: "v1"},
 		{Group: "folder.grafana.app", Version: "v1beta1"},
+		alpha,
 	}
 	b := &fakeBuilder{gvs: versions}
 
 	got := paths(Build(true, true, nil, fakeClient{}, []builder.APIGroupBuilder{b}, nil, Options{HybridEnabled: true}))
 
-	for _, gv := range versions {
+	for _, gv := range versions[:2] {
 		assert.ElementsMatch(t, []string{"folders/search", "folders/search/hybrid"}, got[gv.String()])
 	}
+	assert.Empty(t, got[alpha.String()], "internal pending deletions must not expose search routes")
 }
 
 // Declining one endpoint must leave the other alone.
@@ -857,6 +864,131 @@ func TestBuildGlobalHybridSearchUsesConfiguredDefaults(t *testing.T) {
 	assert.Equal(t, []string{"example.grafana.app/widgets"}, authorized)
 }
 
+func TestBuildGlobalHybridSearchWithDelegate(t *testing.T) {
+	const namespace = "stacks-42"
+	const path = "/apis/search.grafana.app/v0alpha1/namespaces/stacks-42/global/search/hybrid"
+	const envelope = `{"apiVersion":"search.grafana.app/v0alpha1","kind":"HybridSearchQuery",`
+	const cluster = `{"group":"example.ext.grafana.app","resource":"widgets"}`
+	const tenant = `{"group":"example.grafana.app","resource":"widgets"}`
+	const reports = `{"group":"example.grafana.app","resource":"reports"}`
+	const uidFilter = `,"filters":[{"field":"uid","values":["original"]}]}`
+	const tenantQuery = envelope + `"query":"network","resources":[` + tenant + `]` + uidFilter
+	const multiTargetQuery = envelope + `"query":"network","resources":[` + tenant + `,` + reports + `]` + uidFilter
+	const delegateBody = `{"message":"delegate rate limit"}`
+	gv := schema.GroupVersion{Group: "example.grafana.app", Version: "v1"}
+	widgetsTarget := searchv0.HybridSearchResource{Group: gv.Group, Resource: "widgets"}
+	clusterTarget := searchv0.HybridSearchResource{Group: "example.ext.grafana.app", Resource: "widgets"}
+	widgetsTargets := []searchv0.HybridSearchResource{widgetsTarget}
+	multiTargets := []searchv0.HybridSearchResource{widgetsTarget, {Group: gv.Group, Resource: "reports"}}
+	widgetsChecks := []string{"widgets"}
+	multiChecks := []string{"widgets", "reports"}
+	caller := &user.DefaultInfo{Name: "viewer"}
+	manifest := hybridManifest(gv)
+	manifest.Versions[0].Kinds = append(manifest.Versions[0].Kinds, app.ManifestVersionKind{
+		Kind: "Report", Plural: "reports", Resource: "reports", Scope: namespacedScope,
+		Search: manifest.Versions[0].Kinds[0].Search,
+	})
+	b := &manifestBuilder{
+		resourceBuilder: &resourceBuilder{fakeBuilder: &fakeBuilder{gvs: []schema.GroupVersion{gv}}},
+		manifest:        manifest,
+	}
+
+	for _, tc := range []struct {
+		name, body      string
+		status          int
+		denyResource    string
+		delegateHandles bool
+		wantDelegate    bool
+		wantChecks      []string
+		wantLocalQuery  bool
+		wantUID         string
+		wantTargets     []searchv0.HybridSearchResource
+	}{
+		{name: "delegated target", body: envelope + `"query":"network","resources":[` + cluster + `]}`, status: http.StatusTooManyRequests, delegateHandles: true, wantDelegate: true, wantTargets: []searchv0.HybridSearchResource{clusterTarget}},
+		{
+			name: "delegate handles a locally denied target", body: tenantQuery,
+			status: http.StatusTooManyRequests, denyResource: "widgets", delegateHandles: true, wantDelegate: true,
+			wantTargets: widgetsTargets,
+		},
+		{name: "declined target preserves the query", body: tenantQuery, status: http.StatusOK, wantDelegate: true, wantChecks: widgetsChecks, wantLocalQuery: true, wantUID: "original", wantTargets: widgetsTargets},
+		{name: "declined targets preserve order", body: multiTargetQuery, status: http.StatusOK, wantDelegate: true, wantChecks: multiChecks, wantLocalQuery: true, wantUID: "original", wantTargets: multiTargets},
+		{name: "declined target denied locally", body: tenantQuery, status: http.StatusForbidden, denyResource: "widgets", wantDelegate: true, wantChecks: widgetsChecks, wantTargets: widgetsTargets},
+		{name: "second declined target denied locally", body: multiTargetQuery, status: http.StatusForbidden, denyResource: "reports", wantDelegate: true, wantChecks: multiChecks, wantTargets: multiTargets},
+		{name: "defaults stay local", body: envelope + `"query":"network"}`, status: http.StatusOK, wantChecks: widgetsChecks, wantLocalQuery: true, wantTargets: widgetsTargets},
+		{name: "empty targets use local defaults", body: envelope + `"query":"network","resources":[]}`, status: http.StatusOK, wantChecks: widgetsChecks, wantLocalQuery: true, wantTargets: widgetsTargets},
+		{name: "missing query", body: envelope + `"resources":[` + cluster + `]}`, status: http.StatusUnprocessableEntity},
+		{name: "duplicate targets", body: envelope + `"query":"network","resources":[` + cluster + `,` + cluster + `]}`, status: http.StatusUnprocessableEntity},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			client := &hybridRequestRecorder{}
+			called := false
+			delegate := func(w http.ResponseWriter, r *http.Request, q searchv0.HybridSearchQuery, ns string) bool {
+				called = true
+				assert.Equal(t, namespace, ns)
+				gotCaller, ok := request.UserFrom(r.Context())
+				require.True(t, ok)
+				assert.Same(t, caller, gotCaller)
+				require.Equal(t, tc.wantTargets, q.Resources)
+				if !tc.delegateHandles {
+					require.Len(t, q.Filters, 1)
+					require.Equal(t, []string{"original"}, q.Filters[0].Values)
+					q.Filters[0].Values[0] = "delegate-uid"
+					q.Resources[0] = searchv0.HybridSearchResource{Group: "other.grafana.app", Resource: "reports"}
+					return false
+				}
+				assert.Equal(t, "network", q.Query)
+				w.Header().Set("Retry-After", "12")
+				w.WriteHeader(http.StatusTooManyRequests)
+				_, err := w.Write([]byte(delegateBody))
+				require.NoError(t, err)
+				return true
+			}
+			var checks []string
+			auth := authorizer.AuthorizerFunc(func(_ context.Context, attr authorizer.Attributes) (authorizer.Decision, string, error) {
+				checks = append(checks, attr.GetResource())
+				assert.Equal(t, gv.Group, attr.GetAPIGroup())
+				assert.Equal(t, "list", attr.GetVerb())
+				assert.Equal(t, namespace, attr.GetNamespace())
+				if attr.GetResource() == tc.denyResource {
+					return authorizer.DecisionDeny, "", nil
+				}
+				return authorizer.DecisionAllow, "", nil
+			})
+			routes := BuildGlobalHybridSearchWithDelegate(tracing.NewNoopTracerService(), client, []builder.APIGroupBuilder{b}, nil, auth, delegate, "example.grafana.app/widgets")
+			require.Len(t, routes, 1)
+			require.Len(t, routes[0].Routes.Namespace, 1)
+			r := httptest.NewRequest(http.MethodPost, path, strings.NewReader(tc.body))
+			w := httptest.NewRecorder()
+			ctx := request.WithUser(request.WithNamespace(r.Context(), namespace), caller)
+			routes[0].Routes.Namespace[0].Handler(w, r.WithContext(ctx))
+			assert.Equal(t, tc.status, w.Code, w.Body.String())
+			assert.Equal(t, tc.wantDelegate, called)
+			assert.Equal(t, tc.wantChecks, checks)
+			if tc.wantLocalQuery {
+				require.NotNil(t, client.request)
+				assert.Equal(t, namespace, client.request.GetNamespace())
+				assert.Equal(t, "network", client.request.GetQuery())
+				gotTargets := client.request.GetResources()
+				require.Len(t, gotTargets, len(tc.wantTargets))
+				for i, target := range tc.wantTargets {
+					assert.Equal(t, target.Group, gotTargets[i].GetGroup())
+					assert.Equal(t, target.Resource, gotTargets[i].GetResource())
+				}
+				if tc.wantUID != "" {
+					require.Len(t, client.request.GetFilters(), 1)
+					assert.Equal(t, []string{tc.wantUID}, client.request.GetFilters()[0].GetValues())
+				}
+			} else {
+				assert.Nil(t, client.request)
+			}
+			if tc.delegateHandles {
+				assert.Equal(t, "12", w.Header().Get("Retry-After"))
+				assert.Equal(t, delegateBody, w.Body.String())
+			}
+		})
+	}
+}
+
 // hybridResultsClient answers every hybrid search with the same results.
 type hybridResultsClient struct {
 	resourcepb.ResourceIndexClient
@@ -895,6 +1027,46 @@ func TestBuildGlobalHybridSearch_NamesKindsItDoesNotServe(t *testing.T) {
 		kinds[item.Resource.Name] = item.Resource.Kind
 	}
 	assert.Equal(t, map[string]string{"d1": "Dashboard", "f1": "Folder", "t1": ""}, kinds)
+}
+
+// hybridRequestRecorder keeps the hybrid search request it is sent and finds nothing.
+type hybridRequestRecorder struct {
+	resourcepb.ResourceIndexClient
+	request *resourcepb.HybridSearchRequest
+}
+
+func (c *hybridRequestRecorder) HybridSearch(_ context.Context, req *resourcepb.HybridSearchRequest, _ ...grpc.CallOption) (*resourcepb.HybridSearchResponse, error) {
+	c.request = req
+	return &resourcepb.HybridSearchResponse{}, nil
+}
+
+// DashboardPreferences lists hide other users' objects in a way a search index can't repeat. The global
+// hybrid route authorizes the kind like any target, and the kind's authorizer lets an unnamed list through
+// for its storage to filter, so the backend's hybrid opt-in check is what keeps the objects out. The
+// backend builds that check, and the types the global index covers, from the compiled-in manifests.
+func TestGlobalSearchesLeaveOutDashboardPreferences(t *testing.T) {
+	gr := schema.GroupResource{Group: "dashboard.grafana.app", Resource: "dashboardpreferences"}
+	b := &fakeBuilder{gvs: []schema.GroupVersion{{Group: gr.Group, Version: "v2beta1"}}}
+	var authorized []string
+	auth := authorizer.AuthorizerFunc(func(_ context.Context, attr authorizer.Attributes) (authorizer.Decision, string, error) {
+		authorized = append(authorized, attr.GetAPIGroup()+"/"+attr.GetResource())
+		return authorizer.DecisionAllow, "", nil
+	})
+	client := &hybridRequestRecorder{}
+	routes := BuildGlobalHybridSearch(tracing.NewNoopTracerService(), client, []builder.APIGroupBuilder{b}, nil, auth)
+	require.Len(t, routes, 1)
+	require.Len(t, routes[0].Routes.Namespace, 1)
+
+	r := httptest.NewRequest(http.MethodPost, "/global/search/hybrid", strings.NewReader(`{"apiVersion":"search.grafana.app/v0alpha1","kind":"HybridSearchQuery","query":"cpu","resources":[{"group":"dashboard.grafana.app","resource":"dashboardpreferences"}]}`))
+	w := httptest.NewRecorder()
+	routes[0].Routes.Namespace[0].Handler(w, r.WithContext(request.WithNamespace(r.Context(), "default")))
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	assert.Equal(t, []string{"dashboard.grafana.app/dashboardpreferences"}, authorized)
+	require.NotNil(t, client.request)
+	assert.True(t, client.request.RequireHybridEnabled)
+
+	assert.False(t, resource.NewHybridSearchConfigRegistry(resource.AppManifests()).Enabled(gr.Group, gr.Resource))
+	assert.False(t, resource.NewGlobalSearchCoverageRegistry(resource.AppManifests()).Covers(gr))
 }
 
 func TestGlobalHybridSearchTargets_LocalAPIAuthorization(t *testing.T) {

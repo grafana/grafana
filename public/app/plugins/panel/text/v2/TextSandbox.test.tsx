@@ -1,6 +1,7 @@
+/* eslint-disable @emotion/jsx-import -- The css prop carries the panel stylesheet into the sandbox. */
 import { act, render, screen } from '@testing-library/react';
 
-import { toDataFrame } from '@grafana/data';
+import { createTheme, textUtil, ThemeContext, toDataFrame } from '@grafana/data';
 import { allowOrigins, getBlockedSummary } from 'app/features/dashboard-scene/scene/sandbox-consent/sandboxConsent';
 
 import { TextMode } from '../panelcfg.gen';
@@ -39,6 +40,44 @@ it('protects even a zero-row dataframe and synchronously changes rendering mode 
 
   rerender(<TextNGPanel {...props} />);
   expect(mount.mock.calls.at(-1)![0].html).toBe('<p>Panel content</p>');
+});
+
+it('keeps CSS protected when frames disappear and restores legacy rendering when CSS is cleared', () => {
+  const css = 'p { color: red; }';
+  const { rerender } = render(<TextSandbox html="<p>Hello</p>" css={css} />);
+  expect(mount.mock.calls.at(-1)![0].css).toBe(css);
+  rerender(<TextSandbox html="<p>Hello</p>" css={css} hasData={false} />);
+  expect(mount.mock.calls.at(-1)![0].css).toBe(css);
+  expect(mount.mock.calls.at(-1)![0].policy).toContain("default-src 'none'");
+  rerender(<TextSandbox html="<p>Hello</p>" hasData={false} />);
+  expect(mount.mock.calls.at(-1)![0].css).toBeUndefined();
+  expect(mount.mock.calls.at(-1)![0].policy).toBeUndefined();
+});
+
+it('keeps a no-query panel protected when configured CSS interpolates to an empty string', () => {
+  const theme = createTheme({ typography: { fontFamilyMonospace: '' } });
+  const props = createProps((value) => value, {
+    options: { mode: TextMode.HTML, content: '<p>Hello</p>', css: '${__theme.typography.fontFamilyMonospace}' },
+    data: createData([]),
+  });
+  render(
+    <ThemeContext.Provider value={theme}>
+      <TextNGPanel {...props} />
+    </ThemeContext.Provider>
+  );
+  expect(mount.mock.calls.at(-1)![0].css).toBe('');
+  expect(mount.mock.calls.at(-1)![0].policy).toContain("default-src 'none'");
+});
+
+it('protects and styles a saved HTML panel with no query frames', () => {
+  const props = createProps((content) => content, {
+    options: { mode: TextMode.HTML, content: '<p onclick="alert(1)">Hello</p>', css: 'p { color: red; }' },
+    data: createData([]),
+  });
+  render(<TextNGPanel {...props} />);
+  expect(mount.mock.calls.at(-1)![0].html).toBe('<p>Hello</p>');
+  expect(mount.mock.calls.at(-1)![0].css).toBe('p { color: red; }');
+  expect(mount.mock.calls.at(-1)![0].policy).toContain("default-src 'none'");
 });
 
 it('sanitizes protected HTML before handing it to the frame', () => {
@@ -113,4 +152,42 @@ it('silently tracks loading and runtime failures without a consumer', () => {
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
     expect(screen.getByText('Content')).toBeVisible();
   }
+});
+
+it('reuses sanitization on height changes but sanitizes changed content and protection mode', () => {
+  const sanitize = jest.spyOn(textUtil, 'sanitizeTextPanelContent');
+  const html = '<img src="/image.png" onerror="alert(1)">';
+  try {
+    const { rerender } = render(<TextSandbox html={html} minHeight={100} />);
+    expect(sanitize).toHaveBeenCalledTimes(1);
+    expect(mount.mock.calls.at(-1)![0].html).toBe('<img src="/image.png">');
+    rerender(<TextSandbox html={html} minHeight={200} />);
+    expect(sanitize).toHaveBeenCalledTimes(1);
+    expect(mount.mock.calls.at(-1)![0].minHeight).toBe(200);
+    rerender(<TextSandbox html={html} hasData={false} minHeight={200} />);
+    expect(mount.mock.calls.at(-1)![0].html).toBe(html);
+    rerender(<TextSandbox html={html} hasData minHeight={200} />);
+    expect(sanitize).toHaveBeenCalledTimes(2);
+    expect(mount.mock.calls.at(-1)![0].html).toBe('<img src="/image.png">');
+    rerender(<TextSandbox html='<p onclick="alert(1)">Updated</p>' minHeight={200} />);
+    expect(sanitize).toHaveBeenCalledTimes(3);
+    expect(mount.mock.calls.at(-1)![0].html).toBe('<p>Updated</p>');
+  } finally {
+    sanitize.mockRestore();
+  }
+});
+
+it('does not rerender unchanged frame content when panel width changes', () => {
+  const props = createProps((content) => content, {
+    options: { mode: TextMode.HTML, content: '<p>Stable content</p>' },
+  });
+  const { rerender } = render(<TextNGPanel {...props} />);
+  expect(screen.getByText('Stable content')).toBeVisible();
+  mount.mockClear();
+  rerender(<TextNGPanel {...props} width={400} />);
+  rerender(<TextNGPanel {...props} width={600} />);
+  expect(mount).not.toHaveBeenCalled();
+  rerender(<TextNGPanel {...props} width={600} options={{ ...props.options, content: '<p>Updated content</p>' }} />);
+  expect(screen.getByText('Updated content')).toBeVisible();
+  expect(mount.mock.calls.at(-1)![0].html).toBe('<p>Updated content</p>');
 });
