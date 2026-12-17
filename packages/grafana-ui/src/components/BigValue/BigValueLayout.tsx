@@ -226,11 +226,28 @@ export abstract class BigValueLayout {
     }
 
     if (this.justifyCenter) {
-      panelStyles.alignItems = 'safe center';
+      panelStyles.alignItems = this.getCenterAlignment();
       panelStyles.flexDirection = 'row';
     }
 
     return panelStyles;
+  }
+
+  /**
+   * `safe center` keeps the start (e.g. a wrapped title) visible when content unexpectedly overflows,
+   * but when the text is already known not to fit (fixed font sizes larger than the panel), it pushes
+   * all overflow to the bottom and clips the value. In that case plain `center` keeps the middle visible.
+   */
+  getCenterAlignment(): CSSProperties['alignItems'] {
+    // 1px tolerance since auto-sized text is fitted to exactly maxTextHeight
+    return this.getTextContentHeight() > this.maxTextHeight + 1 ? 'center' : 'safe center';
+  }
+
+  getTextContentHeight(): number {
+    const valueHeight = this.valueFontSize * LINE_HEIGHT;
+    const titleHeight = this.textValues.title ? this.titleFontSize * LINE_HEIGHT : 0;
+    const isStacked = this.getValueAndTitleContainerStyles().flexDirection === 'column';
+    return isStacked ? valueHeight + titleHeight : Math.max(valueHeight, titleHeight);
   }
 
   renderChart(): JSX.Element | null {
@@ -345,7 +362,7 @@ class WideNoChartLayout extends BigValueLayout {
 
   getPanelStyles() {
     const panelStyles = super.getPanelStyles();
-    panelStyles.alignItems = 'safe center';
+    panelStyles.alignItems = this.getCenterAlignment();
     return panelStyles;
   }
 }
@@ -519,7 +536,7 @@ export class StackedWithNoChartLayout extends BigValueLayout {
 
   getPanelStyles() {
     const styles = super.getPanelStyles();
-    styles.alignItems = 'safe center';
+    styles.alignItems = this.getCenterAlignment();
     return styles;
   }
 }

@@ -124,6 +124,26 @@ describe('BigValueLayout', () => {
     });
   });
 
+  describe('panel vertical alignment', () => {
+    it.each([
+      ['wide layout', { width: 400, height: 30 }],
+      ['stacked layout', { width: 60, height: 30 }],
+    ])('centers fixed-size text that is taller than the %s so it is clipped evenly', (_, size) => {
+      const layout = buildLayout(getProps({ ...size, sparkline: undefined, text: { valueSize: 30 } }));
+
+      expect(layout.getPanelStyles().alignItems).toBe('center');
+    });
+
+    it.each([
+      ['wide layout', { width: 400, height: 60 }],
+      ['stacked layout', { width: 100, height: 100 }],
+    ])('safely centers text that fits in the %s', (_, size) => {
+      const layout = buildLayout(getProps({ ...size, sparkline: undefined }));
+
+      expect(layout.getPanelStyles().alignItems).toBe('safe center');
+    });
+  });
+
   describe('percentChangeColor', () => {
     const theme = createTheme();
     const themeVisualizationColors = theme.visualization;
