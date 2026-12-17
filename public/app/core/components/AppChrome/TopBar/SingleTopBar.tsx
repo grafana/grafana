@@ -1,4 +1,4 @@
-import { css, cx } from '@emotion/css';
+import { css } from '@emotion/css';
 import React, { memo } from 'react';
 
 import { type GrafanaTheme2, type NavModelItem } from '@grafana/data';
@@ -108,7 +108,7 @@ export const SingleTopBar = memo(function SingleTopBar({
                     aria-label={t('navigation.megamenu.open', 'Main menu')}
                     tooltip={canDockMenu ? t('navigation.megamenu.click-to-dock', 'Click to dock') : undefined}
                     aria-expanded={state.megaMenuOpen}
-                    className={cx(state.megaMenuOpen && styles.menuToggleActive)}
+                    variant={state.megaMenuOpen ? 'active' : 'default'}
                     icon="sidebar"
                     iconSize="xl"
                   />
@@ -121,7 +121,7 @@ export const SingleTopBar = memo(function SingleTopBar({
                   onClick={onToggleMegaMenu}
                   tooltip={t('navigation.megamenu.open', 'Main menu')}
                   aria-expanded={state.megaMenuOpen}
-                  className={cx(state.megaMenuOpen && styles.menuToggleActive)}
+                  variant={state.megaMenuOpen ? 'active' : 'default'}
                 >
                   <Stack gap={0} alignItems="center">
                     <Icon name="bars" size="xl" />
@@ -193,13 +193,5 @@ const getStyles = (theme: GrafanaTheme2, menuDockedAndOpen: boolean, visualRefre
   }),
   menuToggleHoverArea: css({
     display: 'inline-flex',
-  }),
-  menuToggleActive: css({
-    backgroundColor: theme.colors.accent.transparent,
-    color: theme.colors.accent.text,
-    '&:hover': {
-      backgroundColor: theme.colors.accent.transparent,
-      color: theme.colors.accent.textEmphasis,
-    },
   }),
 });
