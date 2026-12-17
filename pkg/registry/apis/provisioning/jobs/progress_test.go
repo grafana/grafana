@@ -9,6 +9,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 
 	"github.com/grafana/grafana-app-sdk/logging"
 	provisioning "github.com/grafana/grafana/apps/provisioning/pkg/apis/provisioning/v0alpha1"
@@ -1222,4 +1223,28 @@ func TestJobProgressRecorder_UnsupportedPathWarningDoesNotBlockFolderCleanup(t *
 
 		assert.True(t, recorder.HasDirPathFailedDeletion("old/"))
 	})
+}
+
+func TestJobProgressRecorderResetResultsKeepsOnlyTheWarnings(t *testing.T) {
+	ctx := t.Context()
+	recorder := NewJobProgressRecorder(func(context.Context, provisioning.JobStatus) error { return nil }, nil, "").(*jobProgressRecorder)
+
+	folderGVK := schema.GroupVersionKind{Group: "folder.grafana.app", Kind: "Folder"}
+	dashboardGVK := schema.GroupVersionKind{Group: "dashboard.grafana.app", Kind: "Dashboard"}
+	recorder.Record(ctx, NewGVKResult("folder-a", folderGVK).WithAction(repository.FileActionCreated).Build())
+	recorder.Record(ctx, NewGVKResult("folder-b", folderGVK).WithAction(repository.FileActionIgnored).WithWarning(assert.AnError).Build())
+	recorder.Record(ctx, NewGVKResult("dash-1", dashboardGVK).WithAction(repository.FileActionCreated).Build())
+
+	recorder.ResetResults(true)
+
+	recorder.mu.RLock()
+	defer recorder.mu.RUnlock()
+	require.Len(t, recorder.summaries, 1)
+	folders := recorder.summaries["folder.grafana.app:Folder"]
+	require.NotNil(t, folders)
+	assert.Equal(t, int64(1), folders.Warning)
+	assert.Len(t, folders.Warnings, 1)
+	assert.Zero(t, folders.Create)
+	assert.Zero(t, folders.Write)
+	assert.Zero(t, folders.TotalChanges)
 }
