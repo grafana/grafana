@@ -450,7 +450,7 @@ export function buildHistogram(
     }
   }
 
-  const getBucket = (v: number) => roundDecimals(incrRoundDn(v - bucketOffset, bucketSize!) + bucketOffset, 9);
+  const getBucket = (v: number) => roundDecimals(incrRoundDn(v, bucketSize!, bucketOffset), 9);
 
   // guess number of decimals
   let bucketDecimals = (('' + bucketSize).match(/\.\d+$/) ?? ['.'])[0].length - 1;
@@ -570,18 +570,24 @@ function decimalParts(value: number): [bigint, number] {
   return [BigInt(mantissa.replace('.', '')), decimalPlaces - Number(exponent)];
 }
 
-function snapToExactMultiple(num: number, incr: number): number {
-  const quotient = num / incr;
+function snapToExactMultiple(num: number, incr: number, offset = 0): number {
+  const quotient = (num - offset) / incr;
   const nearest = Math.round(quotient);
-  if (!Number.isFinite(quotient) || quotient === nearest || Math.abs(quotient - nearest) > 1e-12) {
+  if (
+    !Number.isFinite(quotient) ||
+    quotient === nearest ||
+    Math.abs(quotient - nearest) > Math.min(0.5, 1e-12 * Math.max(1, Math.abs(nearest)))
+  ) {
     return quotient;
   }
 
-  // Only correct division drift when the displayed decimal values form an exact multiple.
+  // Only correct arithmetic drift when the original decimal values form an exact bucket boundary.
   const [numDigits, numScale] = decimalParts(num);
+  const [offsetDigits, offsetScale] = decimalParts(offset);
   const [incrDigits, incrScale] = decimalParts(incr);
-  const scale = Math.max(numScale, incrScale);
-  return numDigits * 10n ** BigInt(scale - numScale) === BigInt(nearest) * incrDigits * 10n ** BigInt(scale - incrScale)
+  const scale = Math.max(numScale, offsetScale, incrScale);
+  return numDigits * 10n ** BigInt(scale - numScale) - offsetDigits * 10n ** BigInt(scale - offsetScale) ===
+    BigInt(nearest) * incrDigits * 10n ** BigInt(scale - incrScale)
     ? nearest
     : quotient;
 }
@@ -596,8 +602,8 @@ export function incrRoundUp(num: number, incr: number) {
 /**
  * @internal
  */
-export function incrRoundDn(num: number, incr: number) {
-  return Math.floor(snapToExactMultiple(num, incr)) * incr;
+export function incrRoundDn(num: number, incr: number, offset = 0) {
+  return Math.floor(snapToExactMultiple(num, incr, offset)) * incr + offset;
 }
 
 function histogram(
