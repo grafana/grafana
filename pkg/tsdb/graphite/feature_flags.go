@@ -68,7 +68,7 @@ func flagEvaluationContext(pluginCtx backend.PluginContext, hostAttrs map[string
 }
 
 // ofrepFlags caches OFREP answers for the host's TTL and refreshes them in the background, so queries never wait.
-// The answer is false at first and after a failure, but a GENERAL failure keeps the last answer up to ofrepMaxStale past its expiry.
+// The answer is false at first, after a failure, and from ofrepMaxStale past expiry. A GENERAL failure keeps the last answer until then.
 type ofrepFlags struct {
 	mu         sync.Mutex
 	providers  map[string]*ofrep.Provider
@@ -91,14 +91,15 @@ func (f *ofrepFlags) isEnabled(ctx context.Context, logger log.Logger, of config
 	key := flag + "|" + of.URL + "|" + evalCtx.TargetingKey()
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	now := time.Now()
 	a, ok := f.answers[key]
-	if (!ok || !time.Now().Before(a.expires)) && !f.refreshing[key] {
+	if (!ok || !now.Before(a.expires)) && !f.refreshing[key] {
 		f.refreshing[key] = true
 		// The refresh outlives the query that starts it.
 		refreshCtx := context.WithoutCancel(ctx)
 		f.refreshes.Go(func() { f.refresh(refreshCtx, logger, of, flag, evalCtx, key) })
 	}
-	return a.enabled
+	return a.enabled && now.Before(a.staleUntil)
 }
 
 func (f *ofrepFlags) refresh(ctx context.Context, logger log.Logger, of config.OpenFeatureConfig, flag string, evalCtx openfeature.EvaluationContext, key string) {

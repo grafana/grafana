@@ -318,6 +318,20 @@ func TestStreamingRenderDecoderEnabledOverOFREP(t *testing.T) {
 		assert.Len(t, host.requests(), 2)
 	})
 
+	t.Run("off past the stale limit while a refresh waits", func(t *testing.T) {
+		host, ctx := ofrepHost(t)
+		s := service()
+		require.True(t, enabledAfterRefresh(ctx, s, pluginCtx))
+		ageAnswers(s.ofrep, ofrepDefaultCacheTTL+ofrepMaxStale+time.Second)
+		release := host.holdResponses(t)
+		assert.False(t, s.streamingRenderDecoderEnabled(ctx, pluginCtx))
+		assert.False(t, s.streamingRenderDecoderEnabled(ctx, pluginCtx))
+		release()
+		s.ofrep.refreshes.Wait()
+		assert.True(t, s.streamingRenderDecoderEnabled(ctx, pluginCtx))
+		assert.Len(t, host.requests(), 2)
+	})
+
 	t.Run("a cancelled caller still caches the answer", func(t *testing.T) {
 		host, ctx := ofrepHost(t)
 		s := service()
