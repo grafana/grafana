@@ -164,7 +164,7 @@ You can't restore a deleted notebook using undo or redo.
 ## Comment on blocks
 
 Comments let you discuss a specific block with your team, such as asking about a query or recording a decision next to the evidence for it.
-Each block can have one comment thread, and the thread displays in a box to the right of the block or as a bubble when comments are collapsed.
+Comments on a block form a thread, which displays in a box to the right of the block or as a bubble when comments are collapsed.
 You can comment in both view and edit mode.
 
 {{< admonition type="note" >}}
@@ -216,12 +216,32 @@ Comments expand again when you reload the notebook.
 When there isn't enough room to the right of the blocks, Grafana moves the notebook to the left, and narrows it if needed, to make room for the comments.
 If the screen is too narrow for that, comments display only as bubbles next to their blocks.
 
+### View all comments
+
+The **Comments** pane lists every comment thread in the notebook, so you can search, sort, and follow up on them in one place.
+
+To open the pane, click **Comments** in the sidebar on the right side of the notebook.
+The button only displays when you have permission to read comments.
+While the pane is open, threads don't display next to their blocks.
+
+In the **Comments** pane, you can do the following:
+
+- **Search:** Enter text in the search box to find threads by comment text or author name.
+- **Filter by status:** Click the **Open** or **Resolved** tab.
+- **Sort:** Click the **Sort comments** icon and select **Newest first**, **Oldest first**, or **Location in notebook**.
+- **Go to a thread:** Click a thread to scroll the notebook to its block and highlight the block.
+  You can reply to the thread from the pane.
+
+If a block is deleted, its threads remain in the pane and are labeled **Block deleted**.
+
+Clicking **Add comment** on a block closes the pane, so that the new comment has room to display next to the block.
+
 ### Edit, delete, and resolve comments
 
 Use the controls on a comment to manage it:
 
 - **Edit:** Click the **More actions** menu on the comment and select **Edit**.
-  Only the author of a comment can edit it.
+  Only the author of a comment can edit it, and only while its thread is open.
 - **Delete:** Click the **More actions** menu on the comment, select **Delete**, and confirm.
   Authors can delete their own comments while they still have permission to comment on the notebook.
   Admins can delete any comment.
@@ -229,6 +249,10 @@ Use the controls on a comment to manage it:
 - **Resolve:** Click **Resolve thread** on the first comment in a thread.
   Anyone who can write comments can resolve a thread.
   Resolved threads no longer display next to the block.
+  You can find them in the **Resolved** tab of the **Comments** pane, along with who resolved them.
+- **Reopen:** In the **Resolved** tab of the **Comments** pane, click **Reopen thread** on the first comment in a thread.
+  Anyone who can write comments can reopen a thread.
+  You can't reply to or edit comments in a resolved thread until it's reopened.
 
 Comments aren't part of the notebook content, so they aren't included when you export a notebook as Markdown or PDF.
 
