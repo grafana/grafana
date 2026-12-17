@@ -10,12 +10,12 @@ labels:
     - cloud
     - enterprise
     - oss
-menuTitle: Legacy WeChat
-title: Configure Legacy WeChat for Alerting
+menuTitle: WeChat
+title: Configure WeChat for Alerting
 weight: 167
 ---
 
-# Configure Legacy WeChat for Alerting
+# Configure WeChat for Alerting
 
 Review the settings of an imported WeChat receiver and learn how to replace it with WeCom.
 
