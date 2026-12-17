@@ -3,6 +3,7 @@ import { t } from '@grafana/i18n';
 import { LOG_LINE_BODY_FIELD_NAME } from '../fieldSelector/logFields';
 import { groupOTelAttributes, type OTelAttributeCategory } from '../otel/details';
 import { OTEL_PROBE_FIELD } from '../otel/formats';
+import { getNormalizedFieldName } from '../panel/processing';
 
 interface NamedField {
   name: string;
@@ -27,7 +28,7 @@ export interface LogFieldGroup {
 }
 
 const toLogFieldItem = ({ name, stats }: FieldWithPercent): LogFieldItem => ({
-  label: name,
+  label: getNormalizedFieldName(name),
   name,
   percentOfLines: stats.percentOfLinesWithLabel,
   type: 'field',
