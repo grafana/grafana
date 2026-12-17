@@ -193,8 +193,12 @@ function getRepeatSettings(panel: VizPanel): Pick<Panel, 'repeat' | 'maxPerRow' 
   if (!(gridItem instanceof DashboardGridItem) || !gridItem.state.variableName) {
     return {};
   }
-  const { variableName, maxPerRow } = gridItem.state;
-  return { repeat: variableName, repeatDirection: gridItem.getRepeatDirection(), ...(maxPerRow && { maxPerRow }) };
+  // Every field is set, even when undefined, so none of the library panel's own repeat settings survive beside these.
+  return {
+    repeat: gridItem.state.variableName,
+    repeatDirection: gridItem.getRepeatDirection(),
+    maxPerRow: gridItem.state.maxPerRow,
+  };
 }
 
 // A library panel used several times on a dashboard is fetched once.

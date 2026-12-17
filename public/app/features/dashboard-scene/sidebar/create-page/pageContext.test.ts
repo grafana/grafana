@@ -694,6 +694,34 @@ describe('buildDashboardPageSource', () => {
       });
     });
 
+    it("drops the library panel's own repeat limit when the dashboard repeats it without one", async () => {
+      jest.mocked(getLibraryPanel).mockResolvedValue({
+        uid: 'lib-5',
+        name: 'Shared latency',
+        type: 'timeseries',
+        version: 1,
+        folderUid: '',
+        model: { type: 'timeseries', title: 'Shared latency', repeat: 'region', maxPerRow: 6 },
+      });
+      const panel = new VizPanel({
+        key: 'panel-1',
+        title: 'Latency per pod',
+        pluginId: LibraryPanelBehavior.LOADING_VIZ_PANEL_PLUGIN_ID,
+        $behaviors: [libraryPanel('lib-5', 'Shared latency')],
+      });
+      const dashboard = new DashboardScene({
+        uid: 'dash-uid',
+        body: new DefaultGridLayoutManager({
+          grid: new SceneGridLayout({ children: [new DashboardGridItem({ body: panel, variableName: 'pod' })] }),
+        }),
+      });
+
+      const [entry] = (await buildDashboardPageSource(dashboard)).panels;
+
+      expect(entry.definition?.repeat).toBe('pod');
+      expect(entry.definition?.maxPerRow).toBeUndefined();
+    });
+
     it('sends only the reference when a library panel cannot be fetched', async () => {
       jest.mocked(getLibraryPanel).mockRejectedValue(new Error('not found'));
       const panel = new VizPanel({
