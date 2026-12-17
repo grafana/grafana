@@ -42,30 +42,6 @@ func TestExportedResourceCollector(t *testing.T) {
 		assert.False(t, allowlist.Contains(resources.ResourceIdentifier{Name: "dash-3", Group: "dashboard.grafana.app", Kind: "Dashboard"}))
 	})
 
-	t.Run("keeps results recorded with a warning, whatever the action", func(t *testing.T) {
-		ignored := jobs.NewGVKResult("folder-b", dashboardGVK).
-			WithAction(repository.FileActionIgnored).
-			WithWarning(assert.AnError).Build()
-		createdWithWarning := jobs.NewGVKResult("dash-2", dashboardGVK).
-			WithAction(repository.FileActionCreated).
-			WithWarning(assert.AnError).Build()
-		created := jobs.NewGVKResult("dash-1", dashboardGVK).
-			WithAction(repository.FileActionCreated).Build()
-
-		inner := jobs.NewMockJobProgressRecorder(t)
-		inner.EXPECT().Record(ctx, ignored)
-		inner.EXPECT().Record(ctx, createdWithWarning)
-		inner.EXPECT().Record(ctx, created)
-
-		collector := newExportedResourceCollector(inner)
-
-		collector.Record(ctx, ignored)
-		collector.Record(ctx, createdWithWarning)
-		collector.Record(ctx, created)
-
-		assert.Equal(t, []jobs.JobResourceResult{ignored, createdWithWarning}, collector.Warnings())
-	})
-
 	t.Run("ignores failed exports", func(t *testing.T) {
 		dash1 := jobs.NewGVKResult("dash-1", dashboardGVK).
 			WithAction(repository.FileActionIgnored).

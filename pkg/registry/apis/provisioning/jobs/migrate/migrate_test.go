@@ -64,7 +64,7 @@ func TestMigrationWorker_Migrate(t *testing.T) {
 				ew.On("Process", mock.Anything, rw, mock.MatchedBy(func(job provisioning.Job) bool {
 					return job.Spec.Push != nil
 				}), mock.Anything).Return(nil)
-				pr.On("ResetResults", false).Return()
+				pr.On("ResetResults", true).Return()
 				pr.On("SetMessage", mock.Anything, "pull resources").Return()
 				sw.On("Process", mock.Anything, rw, mock.MatchedBy(func(job provisioning.Job) bool {
 					return job.Spec.Pull != nil && !job.Spec.Pull.Incremental
@@ -94,7 +94,7 @@ func TestMigrationWorker_Migrate(t *testing.T) {
 				ew.On("Process", mock.Anything, rw, mock.MatchedBy(func(job provisioning.Job) bool {
 					return job.Spec.Push != nil
 				}), mock.Anything).Return(nil)
-				pr.On("ResetResults", false).Return()
+				pr.On("ResetResults", true).Return()
 				pr.On("SetMessage", mock.Anything, "pull resources").Return()
 				sw.On("Process", mock.Anything, rw, mock.MatchedBy(func(job provisioning.Job) bool {
 					return job.Spec.Pull != nil && !job.Spec.Pull.Incremental
@@ -126,7 +126,7 @@ func TestMigrationWorker_Migrate(t *testing.T) {
 
 				nc.On("Clean", mock.Anything, "test-namespace", pr).Return(nil)
 				// Reset progress and sync job succeeds
-				pr.On("ResetResults", false).Return()
+				pr.On("ResetResults", true).Return()
 				pr.On("SetMessage", mock.Anything, "pull resources").Return()
 				sw.On("Process", mock.Anything, rw, mock.MatchedBy(func(job provisioning.Job) bool {
 					return job.Spec.Pull != nil && !job.Spec.Pull.Incremental
@@ -156,7 +156,7 @@ func TestMigrationWorker_Migrate(t *testing.T) {
 				ew.On("Process", mock.Anything, rw, mock.MatchedBy(func(job provisioning.Job) bool {
 					return job.Spec.Push != nil
 				}), mock.Anything).Return(nil)
-				pr.On("ResetResults", false).Return()
+				pr.On("ResetResults", true).Return()
 				// Cleaner should be skipped - no cleaner-related mocks
 				// Sync job should run
 				pr.On("SetMessage", mock.Anything, "pull resources").Return()
@@ -186,7 +186,7 @@ func TestMigrationWorker_Migrate(t *testing.T) {
 				ew.On("Process", mock.Anything, rw, mock.MatchedBy(func(job provisioning.Job) bool {
 					return job.Spec.Push != nil
 				}), mock.Anything).Return(nil)
-				pr.On("ResetResults", false).Return()
+				pr.On("ResetResults", true).Return()
 				// Cleaner should be skipped - folderless coexists with unmanaged resources
 				pr.On("SetMessage", mock.Anything, "pull resources").Return()
 				sw.On("Process", mock.Anything, rw, mock.MatchedBy(func(job provisioning.Job) bool {
@@ -215,7 +215,7 @@ func TestMigrationWorker_Migrate(t *testing.T) {
 				ew.On("Process", mock.Anything, rw, mock.MatchedBy(func(job provisioning.Job) bool {
 					return job.Spec.Push != nil
 				}), mock.Anything).Return(nil)
-				pr.On("ResetResults", false).Return()
+				pr.On("ResetResults", true).Return()
 				// Sync job should run and fail
 				pr.On("SetMessage", mock.Anything, "pull resources").Return()
 				sw.On("Process", mock.Anything, rw, mock.MatchedBy(func(job provisioning.Job) bool {
@@ -244,7 +244,7 @@ func TestMigrationWorker_Migrate(t *testing.T) {
 				ew.On("Process", mock.Anything, rw, mock.MatchedBy(func(job provisioning.Job) bool {
 					return job.Spec.Push != nil
 				}), mock.Anything).Return(nil)
-				pr.On("ResetResults", false).Return()
+				pr.On("ResetResults", true).Return()
 
 				// Sync job and cleanup should also run
 				pr.On("SetMessage", mock.Anything, "pull resources").Return()
@@ -276,7 +276,7 @@ func TestMigrationWorker_Migrate(t *testing.T) {
 				ew.On("Process", mock.Anything, rw, mock.MatchedBy(func(job provisioning.Job) bool {
 					return job.Spec.Push != nil
 				}), mock.Anything).Return(nil)
-				pr.On("ResetResults", false).Return()
+				pr.On("ResetResults", true).Return()
 				pr.On("SetMessage", mock.Anything, "pull resources").Return()
 				sw.On("Process", mock.Anything, rw, mock.MatchedBy(func(job provisioning.Job) bool {
 					return job.Spec.Pull != nil && !job.Spec.Pull.Incremental
@@ -306,7 +306,7 @@ func TestMigrationWorker_Migrate(t *testing.T) {
 				ew.On("Process", mock.Anything, rw, mock.MatchedBy(func(job provisioning.Job) bool {
 					return job.Spec.Push != nil && job.Spec.Push.Message == "test migration message"
 				}), mock.Anything).Return(nil)
-				pr.On("ResetResults", false).Return()
+				pr.On("ResetResults", true).Return()
 				pr.On("SetMessage", mock.Anything, "pull resources").Return()
 				sw.On("Process", mock.Anything, rw, mock.MatchedBy(func(job provisioning.Job) bool {
 					return job.Spec.Pull != nil && !job.Spec.Pull.Incremental
@@ -571,7 +571,7 @@ func TestMigrationWorker_BranchMigration(t *testing.T) {
 		repo.On("Config").Return(gitInstanceRepo("main"))
 		pr.On("SetMessage", mock.Anything, mock.Anything).Return()
 		pr.On("StrictMaxErrors", 1).Return()
-		pr.On("ResetResults", false).Return()
+		pr.On("ResetResults", true).Return()
 
 		exportWorker.On("Process", mock.Anything, repo, mock.MatchedBy(func(job provisioning.Job) bool {
 			return job.Spec.Push != nil && job.Spec.Push.Branch == "main"
@@ -617,7 +617,7 @@ func TestMigrationWorker_SkipResourceDeletion(t *testing.T) {
 		repo.On("Config").Return(instanceRepo)
 		pr.On("SetMessage", mock.Anything, mock.Anything).Return()
 		pr.On("StrictMaxErrors", 1).Return()
-		pr.On("ResetResults", false).Return()
+		pr.On("ResetResults", true).Return()
 
 		exportWorker.On("Process", mock.Anything, repo, mock.MatchedBy(func(job provisioning.Job) bool {
 			return job.Spec.Push != nil
@@ -699,7 +699,7 @@ func TestMigrationWorker_CommitMessagePrecedence(t *testing.T) {
 			})
 			pr.On("SetMessage", mock.Anything, mock.Anything).Return()
 			pr.On("StrictMaxErrors", 1).Return()
-			pr.On("ResetResults", false).Return()
+			pr.On("ResetResults", true).Return()
 
 			exportWorker.On("Process", mock.Anything, repo, mock.MatchedBy(func(job provisioning.Job) bool {
 				return job.Spec.Message == tt.wantSpec &&
@@ -738,7 +738,7 @@ func TestMigrationWorker_TakeoverAllowlist(t *testing.T) {
 		})
 		pr.On("SetMessage", mock.Anything, mock.Anything).Return()
 		pr.On("StrictMaxErrors", 1).Return()
-		pr.On("ResetResults", false).Return()
+		pr.On("ResetResults", true).Return()
 
 		pr.On("Record", mock.Anything, mock.Anything).Return()
 
@@ -785,7 +785,7 @@ func TestMigrationWorker_TakeoverAllowlist(t *testing.T) {
 		})
 		pr.On("SetMessage", mock.Anything, mock.Anything).Return()
 		pr.On("StrictMaxErrors", 1).Return()
-		pr.On("ResetResults", false).Return()
+		pr.On("ResetResults", true).Return()
 
 		exportWorker.On("Process", mock.Anything, repo, mock.MatchedBy(func(job provisioning.Job) bool {
 			return job.Spec.Push != nil
@@ -818,7 +818,7 @@ func TestMigrationWorker_TakeoverAllowlist(t *testing.T) {
 		})
 		pr.On("SetMessage", mock.Anything, mock.Anything).Return()
 		pr.On("StrictMaxErrors", 1).Return()
-		pr.On("ResetResults", false).Return()
+		pr.On("ResetResults", true).Return()
 
 		pr.On("Record", mock.Anything, mock.Anything).Return()
 
@@ -874,7 +874,7 @@ func TestMigrationWorker_SelectiveResources(t *testing.T) {
 		})
 		pr.On("SetMessage", mock.Anything, mock.Anything).Return()
 		pr.On("StrictMaxErrors", 1).Return()
-		pr.On("ResetResults", false).Return()
+		pr.On("ResetResults", true).Return()
 
 		exportWorker.On("Process", mock.Anything, repo, mock.MatchedBy(func(job provisioning.Job) bool {
 			if job.Spec.Push == nil {

@@ -2,7 +2,6 @@ package migrate
 
 import (
 	"context"
-	"slices"
 	"sync"
 
 	provisioning "github.com/grafana/grafana/apps/provisioning/pkg/apis/provisioning/v0alpha1"
@@ -19,7 +18,6 @@ type exportedResourceCollector struct {
 	jobs.JobProgressRecorder
 	mu       sync.Mutex
 	exported map[resources.ResourceIdentifier]struct{}
-	warnings []jobs.JobResourceResult
 }
 
 func newExportedResourceCollector(inner jobs.JobProgressRecorder) *exportedResourceCollector {
@@ -42,23 +40,6 @@ func (c *exportedResourceCollector) Record(ctx context.Context, result jobs.JobR
 		}] = struct{}{}
 		c.mu.Unlock()
 	}
-
-	if result.Warning() != nil {
-		c.mu.Lock()
-		c.warnings = append(c.warnings, result)
-		c.mu.Unlock()
-	}
-}
-
-// Warnings returns the results that the export recorded with a warning. The
-// migration clears the results before the pull, so it records these again to
-// keep the warnings in the job summary.
-// Safe to call after the export phase completes.
-func (c *exportedResourceCollector) Warnings() []jobs.JobResourceResult {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-
-	return slices.Clone(c.warnings)
 }
 
 // ExportedResources returns an immutable, concurrency-safe allowlist of
