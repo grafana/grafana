@@ -29,6 +29,7 @@ import { FormPrompt } from 'app/core/components/FormPrompt/FormPrompt';
 import { DeleteRepositoryButton } from '../Repository/DeleteRepositoryButton';
 import { TokenPermissionsInfo } from '../Shared/TokenPermissionsInfo';
 import { getGitProviderFields, getLocalProviderFields } from '../Wizard/fields';
+import { ManagedReadOnlyBanner } from '../components/ManagedReadOnlyBanner';
 import { PROVISIONING_URL } from '../constants';
 import { useConnectionList } from '../hooks/useConnectionList';
 import { useConnectionOptions } from '../hooks/useConnectionOptions';
@@ -38,7 +39,9 @@ import { connectionTypesForProvider } from '../utils/connectionData';
 import { dataToSpec, deriveSigningKeySecret } from '../utils/data';
 import { extractFormErrors, getConfigFormErrors } from '../utils/getFormErrors';
 import { getHasTokenInstructions, getRemoteConfig } from '../utils/git';
+import { isProvisioningResourceReadOnly, isReleasedByFileProvisioning } from '../utils/managedResource';
 import { getRepositoryTypeConfig, isGitProvider, supportsWebhooks } from '../utils/repositoryTypes';
+import { getManagedReadOnlyTooltip } from '../utils/tooltip';
 
 import { BranchOptionsSection } from './BranchOptionsSection';
 import { CommitOptionsSection } from './CommitOptionsSection';
@@ -84,9 +87,15 @@ export function ConfigForm({ data }: ConfigFormProps) {
   });
 
   const isEdit = Boolean(repositoryName);
+  // Externally managed repositories (terraform, kubectl, ...) cannot be edited in the UI.
+  const isReadOnly = data ? isProvisioningResourceReadOnly(data) : false;
+  // A bootstrap repository left behind by a cleared bootstrap_path keeps its read-only
+  // configuration, but removing it is what the setting documents, so Delete stays.
+  const isReleased = data ? isReleasedByFileProvisioning(data, Boolean(data.spec?.sync?.enabled)) : false;
   const [tokenConfigured, setTokenConfigured] = useState(isEdit);
   const [isLoading, setIsLoading] = useState(false);
   const [submitError, setSubmitError] = useState<string | undefined>();
+  const [deleted, setDeleted] = useState(false);
   const [type, readOnly, watchedConnectionName] = watch(['type', 'readOnly', 'connectionName']);
   const targetOptions = useMemo(() => getTargetOptions(settings.data?.allowedTargets || ['folder']), [settings.data]);
   const isGitBased = isGitProvider(type);
@@ -165,7 +174,20 @@ export function ConfigForm({ data }: ConfigFormProps) {
     }
   }, [request.isSuccess, reset, getValues, repositoryName, navigate]);
 
+  // Deleting discards the form, so the redirect must not trip FormPrompt. Navigating
+  // from an effect lets the cleared guard commit first: FormPrompt is a child, so its
+  // block is re-registered before this runs.
+  useEffect(() => {
+    if (deleted) {
+      navigate(PROVISIONING_URL);
+    }
+  }, [deleted, navigate]);
+
   const onSubmit = async (form: RepositoryFormData) => {
+    // A button with a tooltip uses aria-disabled, so it can still submit the form.
+    if (isReadOnly) {
+      return;
+    }
     setIsLoading(true);
     setSubmitError(undefined);
     try {
@@ -212,8 +234,9 @@ export function ConfigForm({ data }: ConfigFormProps) {
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} style={{ maxWidth: 700 }}>
-      <FormPrompt onDiscard={reset} confirmRedirect={isDirty} />
+      <FormPrompt onDiscard={reset} confirmRedirect={isDirty && !deleted} />
       <Stack direction="column" gap={2}>
+        {isReadOnly && <ManagedReadOnlyBanner />}
         {submitError && (
           <Alert
             severity="error"
@@ -566,13 +589,17 @@ export function ConfigForm({ data }: ConfigFormProps) {
         )}
 
         <Stack gap={2}>
-          <Button type={'submit'} disabled={isLoading || (usesConnection && allConnectionsLoading)}>
+          <Button
+            type={'submit'}
+            disabled={isLoading || isReadOnly || (usesConnection && allConnectionsLoading)}
+            tooltip={isReadOnly ? getManagedReadOnlyTooltip() : undefined}
+          >
             {isLoading
               ? t('provisioning.config-form.button-saving', 'Saving...')
               : t('provisioning.config-form.button-save', 'Save')}
           </Button>
-          {repositoryName && data && (
-            <DeleteRepositoryButton name={repositoryName} repository={data} redirectTo={PROVISIONING_URL} />
+          {repositoryName && data && (!isReadOnly || isReleased) && (
+            <DeleteRepositoryButton name={repositoryName} repository={data} onDeleted={() => setDeleted(true)} />
           )}
         </Stack>
       </Stack>

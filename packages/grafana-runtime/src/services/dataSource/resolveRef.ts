@@ -13,6 +13,8 @@ import { NUMERIC_ID_REF_WARNING } from './constants';
 import { findByType } from './listFilters';
 import { logDataSourceWarning } from './logging';
 
+const NUMERIC_ID = /^-?\d+$/;
+
 export interface ResolvedRef {
   item: DataSourceInstanceListItem;
   /** The raw template variable string, when the ref was one. */
@@ -46,16 +48,37 @@ export function resolveRef(
   // anywhere in the string (e.g. `logs-${stage}-loki`), not only at the start; legacy
   // DataSourceSrv.get() interpolates unconditionally. When interpolation changes nothing (a
   // datasource name that merely contains `$`), fall through to the plain lookup.
-  if (nameOrUid.includes('$')) {
-    const interpolated = getTemplateSrv().replace(nameOrUid, scopedVars, variableInterpolation);
-    if (interpolated !== nameOrUid) {
-      const item = interpolated === 'default' ? getDefaultListItem() : lookupKey(interpolated);
-      return item ? { item, templated: nameOrUid } : undefined;
+  const interpolated = interpolateRef(ref, scopedVars);
+  if (interpolated === undefined || interpolated === nameOrUid) {
+    const item = lookupKey(nameOrUid);
+    return item ? { item } : undefined;
+  }
+
+  // Like the legacy getInstanceSettings, a ref that does not start with `$` matches a data source by its exact name
+  // or uid first: a data source can be named `logs-$stage-loki`.
+  if (!nameOrUid.startsWith('$')) {
+    const literal = lookupKey(nameOrUid);
+    if (literal) {
+      return { item: literal };
     }
   }
 
-  const item = lookupKey(nameOrUid);
-  return item ? { item } : undefined;
+  const item = interpolated === 'default' ? getDefaultListItem() : lookupKey(interpolated);
+  return item ? { item, templated: nameOrUid } : undefined;
+}
+
+/**
+ * The ref's uid or name with template variables replaced, or `undefined` when it holds no `$`.
+ */
+export function interpolateRef(
+  ref: DataSourceRef | string | null | undefined,
+  scopedVars: ScopedVars | undefined
+): string | undefined {
+  const nameOrUid = getNameOrUid(ref);
+  if (!nameOrUid?.includes('$')) {
+    return undefined;
+  }
+  return getTemplateSrv().replace(nameOrUid, scopedVars, variableInterpolation);
 }
 
 function lookupKey(key: string): DataSourceInstanceListItem | undefined {
@@ -64,7 +87,9 @@ function lookupKey(key: string): DataSourceInstanceListItem | undefined {
     return item;
   }
   const byId = getListItemById(key);
-  if (byId) {
+  // The MT list has no ids, so a numeric id misses there and the caller falls back to the
+  // legacy DataSourceSrv; it is still a caller to move to uids.
+  if (byId || (NUMERIC_ID.test(key) && getDataSourceCacheSource()?.kind === 'mt')) {
     warnNumericIdRef(key);
   }
   return byId;

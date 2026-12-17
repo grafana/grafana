@@ -24,11 +24,15 @@ review_date: 2026-08-04
 
 # InfluxDB query editor
 
-The InfluxDB query editor helps you build and run queries against your InfluxDB data source. You can access it from the [Explore page](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/explore/) or from any dashboard panel by clicking the ellipsis in the upper right of the panel and selecting **Edit**.
+The InfluxDB query editor helps you build and run queries against your InfluxDB data source. You can access it from the [Explore page](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/explore/) or from any dashboard panel by hovering over the panel and clicking the **Edit visualization** icon in the actions tooltip.
 
 The editor supports three query languages: SQL, InfluxQL, and Flux. Each has its own editing experience and macro system. SQL and InfluxQL provide both a visual builder mode and a code editing mode, while Flux provides a code editor only. You can also use the query editor to retrieve [log data](#query-logs).
 
 For general information about Grafana query editors, refer to [Query and transform data](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/panels-visualizations/query-transform-data/).
+
+To compare InfluxQL and SQL queries for the same data, explore this demo dashboard on Grafana Play:
+
+{{< docs/play title="Influx: Bar Charts and Time Series using Mixed queries" url="https://play.grafana.org/d/dea43745-7fac-4bf4-85d0-d06b168de92b/" >}}
 
 ## Before you begin
 

@@ -1,4 +1,4 @@
-import { type Display } from '@grafana/api-clients/rtkq/iam/v0alpha1';
+import { type CurrentUserInfo } from '@grafana/api-clients/rtkq/iam/v0alpha1';
 import { type OrgRole, type CurrentUserDTO, type GrafanaConfig, type NavLinkDTO } from '@grafana/data';
 
 const publicDashboardAccessToken = window.__grafanaPublicDashboardAccessToken;
@@ -212,7 +212,7 @@ function loadBootData(): Promise<{ redirect: string } | BootApiResponse> {
   });
 }
 
-async function fetchUser(): Promise<Display | undefined> {
+async function fetchUser(): Promise<CurrentUserInfo | undefined> {
   // Without a namespace we can't target the endpoint, so treat as anonymous
   // and let the app render its unauthenticated flow.
   const namespace = window.grafanaBootData?.settings?.namespace;
@@ -220,6 +220,7 @@ async function fetchUser(): Promise<Display | undefined> {
     return undefined;
   }
 
+  // TODO... once it is widely deployed, this should be replaced with /apis/iam.grafana.app/v0alpha1/whoami
   const resp = await fetch(`/apis/iam.grafana.app/v0alpha1/namespaces/${namespace}/users/~`);
   if (resp.status === 401) {
     return undefined;
@@ -283,12 +284,10 @@ async function initBootDataFromLegacy() {
   cssLink.rel = 'stylesheet';
 
   const theme = window.grafanaBootData.user.theme;
-  if (theme === 'system') {
-    const darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
-    window.grafanaBootData.user.lightTheme = !darkQuery.matches;
-  }
-
-  const isLightTheme = window.grafanaBootData.user.lightTheme;
+  // hardcoded instead of getThemeById, which would pull all of @grafana/data into this inlined script.
+  const lightThemes = ['light', 'deut_prot_light', 'tritanopia_light', 'desertbloom', 'zen'];
+  const isLightTheme =
+    theme === 'system' ? !window.matchMedia('(prefers-color-scheme: dark)').matches : lightThemes.includes(theme);
   document.body.classList.add(isLightTheme ? 'theme-light' : 'theme-dark');
 
   const lang = window.grafanaBootData.user.language;
@@ -311,6 +310,10 @@ async function initBootDataFromMT() {
       id: display.internalId ?? 0,
       uid: display.identity?.name ?? '',
       name: display.displayName,
+      email: display.email ?? '',
+      login: display.username ?? '',
+      authenticatedBy: display.authenticatedBy ?? '',
+      orgId: 1,
       gravatarUrl: display.avatarURL ?? '',
       // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
       orgRole: (display.role as OrgRole) ?? '',

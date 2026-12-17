@@ -3,36 +3,19 @@ package pluginroute
 import (
 	"context"
 
-	"github.com/grafana/grafana-plugin-sdk-go/backend"
 	"google.golang.org/grpc"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 
-	appclientv3 "github.com/grafana/grafana-app-sdk/plugin/client/v3"
-	pluginv3 "github.com/grafana/grafana-app-sdk/plugin/genproto/grafana/plugin/v3"
-	"github.com/grafana/grafana/pkg/registry/apis/appplugin"
+	clientv3 "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
 	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
 )
 
 // The offline clients stand in for dependencies BuildOpenAPI needs to register
 // routes but that are only called while serving requests.
 
-var _ appclientv3.Client = offlineClientV3{}
-
 // offlineClientV3 satisfies dependencies used by admission, conversion, and
 // custom routes without starting the plugin backend.
-type offlineClientV3 struct{}
-
-func (offlineClientV3) AdmissionReview(context.Context, *pluginv3.AdmissionReviewRequest) (*pluginv3.AdmissionReviewResponse, error) {
-	return nil, errOffline
-}
-
-func (offlineClientV3) CallRoute(context.Context, *pluginv3.CallRouteRequest) (grpc.ServerStreamingClient[pluginv3.CallRouteResponse], error) {
-	return nil, errOffline
-}
-
-func (offlineClientV3) ConvertObjects(context.Context, *pluginv3.ConvertObjectsRequest) (*pluginv3.ConvertObjectsResponse, error) {
-	return nil, errOffline
-}
+var offlineClientV3 = clientv3.ClientFunc(func(context.Context) (clientv3.Client, error) { return nil, errOffline })
 
 var errOffline = apierrors.NewServiceUnavailable("the plugin backend is not running")
 
@@ -93,23 +76,4 @@ func (offlineSearchClient) VectorSearch(context.Context, *resourcepb.VectorSearc
 
 func (offlineSearchClient) HybridSearch(context.Context, *resourcepb.HybridSearchRequest, ...grpc.CallOption) (*resourcepb.HybridSearchResponse, error) {
 	return nil, errOffline
-}
-
-var _ appplugin.PluginClient = offlinePluginClient{}
-var _ appplugin.PluginContextWrapper = offlinePluginContext{}
-
-type offlinePluginClient struct{}
-
-func (offlinePluginClient) CheckHealth(context.Context, *backend.CheckHealthRequest) (*backend.CheckHealthResult, error) {
-	return nil, errOffline
-}
-
-func (offlinePluginClient) CallResource(context.Context, *backend.CallResourceRequest, backend.CallResourceResponseSender) error {
-	return errOffline
-}
-
-type offlinePluginContext struct{}
-
-func (offlinePluginContext) PluginContextForApp(ctx context.Context, _ string, _ *backend.AppInstanceSettings) (context.Context, backend.PluginContext, error) {
-	return ctx, backend.PluginContext{}, errOffline
 }

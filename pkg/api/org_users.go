@@ -7,9 +7,12 @@ import (
 	"strconv"
 
 	"github.com/open-feature/go-sdk/openfeature"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 
 	"github.com/grafana/grafana/pkg/api/dtos"
 	"github.com/grafana/grafana/pkg/api/response"
+	"github.com/grafana/grafana/pkg/apimachinery/identity"
+	"github.com/grafana/grafana/pkg/registry/apis/iam/common"
 	"github.com/grafana/grafana/pkg/services/accesscontrol"
 	contextmodel "github.com/grafana/grafana/pkg/services/contexthandler/model"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
@@ -124,6 +127,17 @@ func (hs *HTTPServer) GetOrgUsersForCurrentOrg(c *contextmodel.ReqContext) respo
 		Limit: c.QueryInt("limit"),
 		User:  c.SignedInUser,
 	}
+	if value := c.Query("userId"); value != "" {
+		id, err := strconv.ParseInt(value, 10, 64)
+		if err != nil || id <= 0 {
+			return response.Error(http.StatusBadRequest, "userId is invalid", err)
+		}
+		query.UserID = id
+	}
+	query.UserUID = c.Query("userUid")
+	if query.UserUID != "" && query.UserID != 0 {
+		return response.Error(http.StatusBadRequest, "Provide either userUid or userId", nil)
+	}
 
 	ctx := c.Req.Context()
 	var result *org.SearchOrgUsersQueryResult
@@ -135,6 +149,9 @@ func (hs *HTTPServer) GetOrgUsersForCurrentOrg(c *contextmodel.ReqContext) respo
 	}
 
 	if err != nil {
+		if apierrors.IsForbidden(err) {
+			return response.Error(http.StatusForbidden, "Access denied", err)
+		}
 		return response.Error(http.StatusInternalServerError, "Failed to get users for current organization", err)
 	}
 
@@ -160,28 +177,9 @@ func (hs *HTTPServer) GetOrgUsersForCurrentOrgLookup(c *contextmodel.ReqContext)
 	// Single-org with users in unified storage: the legacy org_user/user join is
 	// empty, so read the shared users via the k8s-redirected user search instead.
 	if hs.Cfg.RBAC.SingleOrganization && ofClient.Boolean(ctx, featuremgmt.FlagKubernetesUsersRedirect, false, openfeature.TransactionContext(ctx)) {
-		searchResult, err := hs.userService.Search(ctx, &user.SearchUsersQuery{
-			SignedInUser: c.SignedInUser,
-			OrgID:        c.GetOrgID(),
-			Query:        c.Query("query"),
-			Limit:        c.QueryInt("limit"),
-		})
+		result, err := hs.searchOrgUsersForLookupUsingK8s(c)
 		if err != nil {
 			return response.Error(http.StatusInternalServerError, "Failed to get users for current organization", err)
-		}
-
-		result := make([]*dtos.UserLookupDTO, 0, len(searchResult.Users))
-		for _, u := range searchResult.Users {
-			avatarURL := u.AvatarURL
-			if avatarURL == "" {
-				avatarURL = dtos.GetGravatarUrl(hs.Cfg, u.Email)
-			}
-			result = append(result, &dtos.UserLookupDTO{
-				UID:       u.UID,
-				UserID:    u.ID,
-				Login:     u.Login,
-				AvatarURL: avatarURL,
-			})
 		}
 		return response.JSON(http.StatusOK, result)
 	}
@@ -390,17 +388,82 @@ func (hs *HTTPServer) searchOrgUsersHelper(c *contextmodel.ReqContext, query *or
 	return result, nil
 }
 
+func (hs *HTTPServer) searchOrgUsersForLookupUsingK8s(c *contextmodel.ReqContext) ([]*dtos.UserLookupDTO, error) {
+	ctx := c.Req.Context()
+	enforced := hs.License.FeatureEnabled("accesscontrol.enforcement")
+	// When fine-grained permissions are disabled, allow anyone authorized
+	// to use this endpoint to search the organization's users.
+	if !enforced {
+		ctx = identity.WithServiceIdentityContext(ctx, c.GetOrgID(), func(service *identity.StaticRequester) {
+			// User search derives its namespace from the requester.
+			service.Namespace = c.GetNamespace()
+		})
+	}
+	limit := min(c.QueryInt("limit"), common.MaxListLimit)
+	searchLimit := limit
+	// Only the service identity sees hidden users, so only its search pages past them.
+	// Searches as the caller already exclude hidden users, and their totals may count
+	// unauthorized users, so paging on them could issue many empty requests.
+	paginate := !enforced && limit > 0 && !c.IsGrafanaAdmin
+	if paginate {
+		// Fetch extra candidates for hidden users without exceeding the search API's page limit.
+		searchLimit += min(len(hs.Cfg.HiddenUsers), common.MaxListLimit-searchLimit)
+	}
+	query := &user.SearchUsersQuery{
+		SignedInUser: c.SignedInUser,
+		OrgID:        c.GetOrgID(),
+		Query:        c.Query("query"),
+		Limit:        searchLimit,
+		Page:         1,
+	}
+	result := make([]*dtos.UserLookupDTO, 0)
+	for ; ; query.Page++ {
+		searchResult, err := hs.userService.Search(ctx, query)
+		if err != nil {
+			return nil, err
+		}
+
+		for _, u := range searchResult.Users {
+			// The service identity used for unlicensed lookup can see hidden users;
+			// directory visibility must still follow the original caller.
+			if dtos.IsHiddenUser(u.Login, c.SignedInUser, hs.Cfg) {
+				continue
+			}
+			avatarURL := u.AvatarURL
+			if avatarURL == "" {
+				avatarURL = dtos.GetGravatarUrl(hs.Cfg, u.Email)
+			}
+			result = append(result, &dtos.UserLookupDTO{
+				UID:       u.UID,
+				UserID:    u.ID,
+				Login:     u.Login,
+				AvatarURL: avatarURL,
+			})
+			if limit > 0 && len(result) == limit {
+				return result, nil
+			}
+		}
+		if !paginate || int64(query.Page)*int64(searchLimit) >= searchResult.TotalCount {
+			return result, nil
+		}
+	}
+}
+
 func (hs *HTTPServer) searchOrgUsersUsingK8s(c *contextmodel.ReqContext, query *org.SearchOrgUsersQuery) (*org.SearchOrgUsersQueryResult, error) {
+	if query.UserUID != "" || query.UserID != 0 {
+		return hs.getOrgUserUsingK8s(c, query)
+	}
 	// Shared across pages so the externally-synced check is resolved once per
 	// auth module for the whole request, not once per page.
 	externallySynced := hs.newExternallySyncedResolver(c.Req.Context(), hs.Cfg)
 
-	if query.Limit > 0 || query.UserID != 0 {
+	if query.Limit > 0 {
 		return hs.searchOrgUsersPageUsingK8s(c, query, externallySynced)
 	}
 
 	const pageSize = 1000
 	result := &org.SearchOrgUsersQueryResult{OrgUsers: []*org.OrgUserDTO{}}
+	read := 0
 	for page := 1; ; page++ {
 		pageQuery := *query
 		pageQuery.Limit = pageSize
@@ -410,15 +473,66 @@ func (hs *HTTPServer) searchOrgUsersUsingK8s(c *contextmodel.ReqContext, query *
 		if err != nil {
 			return nil, err
 		}
+		read += len(pageResult.OrgUsers)
 		result.OrgUsers = append(result.OrgUsers, pageResult.OrgUsers...)
 
-		if int64(len(result.OrgUsers)) >= pageResult.TotalCount || len(pageResult.OrgUsers) < pageSize {
+		if int64(read) >= pageResult.TotalCount || len(pageResult.OrgUsers) < pageSize {
 			result.TotalCount = int64(len(result.OrgUsers))
 			result.Page = 1
 			result.PerPage = len(result.OrgUsers)
 			return result, nil
 		}
 	}
+}
+
+func (hs *HTTPServer) getOrgUserUsingK8s(c *contextmodel.ReqContext, query *org.SearchOrgUsersQuery) (*org.SearchOrgUsersQueryResult, error) {
+	ctx := c.Req.Context()
+	var u *user.User
+	var err error
+	if query.UserUID != "" {
+		u, err = hs.userService.GetByUID(ctx, &user.GetUserByUIDQuery{UID: query.UserUID})
+	} else {
+		u, err = hs.userService.GetByID(ctx, &user.GetUserByIDQuery{ID: query.UserID})
+	}
+	if errors.Is(err, user.ErrUserNotFound) {
+		return &org.SearchOrgUsersQueryResult{OrgUsers: []*org.OrgUserDTO{}}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if u.IsServiceAccount || u.OrgID != query.OrgID || dtos.IsHiddenUser(u.Login, c.SignedInUser, hs.Cfg) {
+		return &org.SearchOrgUsersQueryResult{OrgUsers: []*org.OrgUserDTO{}}, nil
+	}
+	member := &org.OrgUserDTO{
+		OrgID: query.OrgID, UserID: u.ID, UID: u.UID, Login: u.Login,
+		Name: u.Name, Email: u.Email, Role: u.OrgRole,
+		Created: u.Created, LastSeenAt: u.LastSeenAt, LastSeenAtAge: util.GetAgeString(u.LastSeenAt),
+		IsDisabled: u.IsDisabled, IsProvisioned: u.IsProvisioned,
+		AvatarURL: dtos.GetGravatarUrl(hs.Cfg, u.Email),
+	}
+	if c.QueryBool("accesscontrol") {
+		member.AccessControl = accesscontrol.GetResourcesMetadata(ctx, c.GetPermissions(), "users:id:", map[string]bool{fmt.Sprint(u.ID): true})[fmt.Sprint(u.ID)]
+		uidMetadata := accesscontrol.GetResourcesMetadata(ctx, c.GetPermissions(), "users:uid:", map[string]bool{u.UID: true})[u.UID]
+		member.AccessControl = accesscontrol.MergeMeta("", member.AccessControl, uidMetadata)
+	}
+	externallySynced := hs.newExternallySyncedResolver(ctx, hs.Cfg)
+	// Legacy-backed IAM resources do not include external auth information.
+	// Resolve the label for this user only so role-sync restrictions are retained.
+	if len(u.ExternalAuthInfo) == 0 {
+		modules, err := hs.authInfoService.GetUsersRecentlyUsedLabel(ctx, login.GetUserLabelsQuery{UserIDs: []int64{u.ID}})
+		if err != nil {
+			return nil, err
+		}
+		if module, ok := modules[u.ID]; ok {
+			member.AuthLabels = []string{login.GetAuthProviderLabel(module)}
+			member.IsExternallySynced = externallySynced(module)
+		}
+	}
+	for _, auth := range u.ExternalAuthInfo {
+		member.AuthLabels = append(member.AuthLabels, login.GetAuthProviderLabel(auth.Module))
+		member.IsExternallySynced = member.IsExternallySynced || externallySynced(auth.Module)
+	}
+	return &org.SearchOrgUsersQueryResult{OrgUsers: []*org.OrgUserDTO{member}, TotalCount: 1}, nil
 }
 
 func (hs *HTTPServer) searchOrgUsersPageUsingK8s(c *contextmodel.ReqContext, query *org.SearchOrgUsersQuery, externallySynced func(authModule string) bool) (*org.SearchOrgUsersQueryResult, error) {
@@ -759,6 +873,14 @@ type AddOrgUserParams struct {
 
 // swagger:parameters getOrgUsersForCurrentOrg
 type GetOrgUsersForCurrentOrgParams struct {
+	// Filter by the exact user UID within the current organization.
+	// in:query
+	// required:false
+	UserUID string `json:"userUid"`
+	// Filter by the exact numerical user ID within the current organization.
+	// in:query
+	// required:false
+	UserID int64 `json:"userId"`
 	// in:query
 	// required:false
 	Query string `json:"query"`
@@ -804,7 +926,7 @@ type UpdateOrgUserParams struct {
 	OrgID int64 `json:"org_id"`
 	// in:path
 	// required:true
-	UserID int64 `json:"user_id"`
+	UserID string `json:"user_id"`
 }
 
 // swagger:parameters removeOrgUserForCurrentOrg
@@ -821,7 +943,7 @@ type RemoveOrgUserParams struct {
 	OrgID int64 `json:"org_id"`
 	// in:path
 	// required:true
-	UserID int64 `json:"user_id"`
+	UserID string `json:"user_id"`
 }
 
 // swagger:parameters searchOrgUsers

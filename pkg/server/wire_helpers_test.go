@@ -13,6 +13,7 @@ import (
 	playlistmigrator "github.com/grafana/grafana/pkg/registry/apps/playlist/migrator"
 	querycachingmigrator "github.com/grafana/grafana/pkg/registry/apps/querycaching/migrator"
 	shorturlmigrator "github.com/grafana/grafana/pkg/registry/apps/shorturl/migrator"
+	"github.com/grafana/grafana/pkg/services/pluginsintegration/pluginroute/appsettings"
 	"github.com/grafana/grafana/pkg/storage/unified/federated"
 )
 
@@ -27,6 +28,7 @@ type stubMigrator struct {
 	legacystars.StarsMigrator
 	legacypreferences.PreferencesMigrator
 	querycachingmigrator.QueryCacheConfigMigrator
+	appsettings.SettingsMigrator
 }
 
 // Folder counts fall back to the legacy SQL tables for a few resources, and
@@ -35,10 +37,14 @@ type stubMigrator struct {
 // because the migration log, not config, is what marks a resource as migrated.
 func TestLegacyCountedResourcesHaveNoMigration(t *testing.T) {
 	s := stubMigrator{}
-	registry := ProvideMigrationRegistry(s, s, s, s, s, s, s, s)
+	registry := ProvideMigrationRegistry(s, s, s, s, s, s, s, s, s)
 
 	migrated := map[string]bool{}
 	for _, def := range registry.All() {
+		if def.ID == "librarypanels" {
+			require.Equal(t, "librarypanels migration", def.MigrationID,
+				"federated library-panel counts use this migration log ID")
+		}
 		for _, res := range def.Resources {
 			migrated[res.String()] = true
 		}
@@ -49,4 +55,6 @@ func TestLegacyCountedResourcesHaveNoMigration(t *testing.T) {
 			"%s now has a migration registered, so federated.legacyTableIsStale must read the migration status instead of the configured mode",
 			resource)
 	}
+	require.True(t, migrated["librarypanels.dashboard.grafana.app"],
+		"library panels must use the migration log when deciding whether legacy SQL counts are stale")
 }

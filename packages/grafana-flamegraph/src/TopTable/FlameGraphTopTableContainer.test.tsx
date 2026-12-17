@@ -1,8 +1,9 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvents from '@testing-library/user-event';
+import { act, type ReactElement } from 'react';
 
-import { createDataFrame } from '@grafana/data';
-import { mockBoundingClientRect, mockClientSize } from '@grafana/test-utils';
+import { createDataFrame, createTheme, FieldType, ThemeContext } from '@grafana/data';
+import { mockBoundingClientRect } from '@grafana/test-utils';
 
 import { FlameGraphDataContainer } from '../FlameGraph/dataTransform';
 import { data } from '../FlameGraph/testData/dataNestedSet';
@@ -15,83 +16,14 @@ import FlameGraphTopTableContainer, { buildFilteredTable } from './FlameGraphTop
 // from the client box - jsdom reports 0 for both.
 function mockTableSize({ width, height }: { width: number; height: number } = { width: 500, height: 500 }) {
   mockBoundingClientRect({ width, height });
-  mockClientSize({ width, height });
+}
+
+function renderWithFreshTheme(ui: ReactElement) {
+  const theme = createTheme();
+  return render(<ThemeContext.Provider value={theme}>{ui}</ThemeContext.Provider>);
 }
 
 describe('FlameGraphTopTableContainer', () => {
-  const setup = (props?: { useTableNG?: boolean }) => {
-    const flameGraphData = createDataFrame(data);
-    const container = new FlameGraphDataContainer(flameGraphData, { collapsing: true });
-    const onSearch = jest.fn();
-    const onSandwich = jest.fn();
-
-    const renderResult = render(
-      <FlameGraphTopTableContainer
-        data={container}
-        onSymbolClick={jest.fn()}
-        onSearch={onSearch}
-        onSandwich={onSandwich}
-        colorScheme={ColorScheme.ValueBased}
-        useTableNG={props?.useTableNG}
-      />
-    );
-
-    return { renderResult, mocks: { onSearch, onSandwich } };
-  };
-
-  it('should render correctly', async () => {
-    mockTableSize();
-
-    setup();
-    const rows = await screen.findAllByRole('row');
-    expect(rows).toHaveLength(16);
-
-    const columnHeaders = screen.getAllByRole('columnheader');
-    expect(columnHeaders).toHaveLength(4);
-    expect(columnHeaders[1].textContent).toEqual('Symbol');
-    expect(columnHeaders[2].textContent).toEqual('Self');
-    expect(columnHeaders[3].textContent).toEqual('Total');
-
-    const cells = screen.getAllByRole('cell');
-    expect(cells).toHaveLength(60); // 16 rows
-    expect(cells[1].textContent).toEqual('net/http.HandlerFunc.ServeHTTP');
-    expect(cells[2].textContent).toEqual('31.7 K');
-    expect(cells[3].textContent).toEqual('5.58 Bil');
-    expect(cells[5].textContent).toEqual('total');
-    expect(cells[6].textContent).toEqual('16.5 K');
-    expect(cells[7].textContent).toEqual('16.5 Bil');
-    expect(cells[25].textContent).toEqual('net/http.(*conn).serve');
-    expect(cells[26].textContent).toEqual('5.63 K');
-    expect(cells[27].textContent).toEqual('5.63 Bil');
-  });
-
-  it('should render search and sandwich buttons', async () => {
-    // Needed for AutoSizer to work in test
-    Object.defineProperty(Element.prototype, 'getBoundingClientRect', {
-      value: jest.fn(() => ({
-        width: 500,
-        height: 500,
-        left: 0,
-      })),
-    });
-
-    const { mocks } = setup();
-
-    const searchButtons = await screen.findAllByLabelText(/Search for symbol/);
-    expect(searchButtons.length > 0).toBeTruthy();
-    await userEvents.click(searchButtons[0]);
-
-    expect(mocks.onSearch).toHaveBeenCalledWith('net/http.HandlerFunc.ServeHTTP');
-
-    const sandwichButtons = screen.getAllByLabelText(/Show in sandwich view/);
-    expect(sandwichButtons.length > 0).toBeTruthy();
-    await userEvents.click(sandwichButtons[0]);
-
-    expect(mocks.onSandwich).toHaveBeenCalledWith('net/http.HandlerFunc.ServeHTTP');
-  });
-});
-
-describe('FlameGraphTopTableContainer with useTableNG', () => {
   const setup = (props?: { tableRefreshEnabled?: boolean }) => {
     const flameGraphData = createDataFrame(data);
     const container = new FlameGraphDataContainer(flameGraphData, { collapsing: true });
@@ -105,7 +37,6 @@ describe('FlameGraphTopTableContainer with useTableNG', () => {
         onSearch={onSearch}
         onSandwich={onSandwich}
         colorScheme={ColorScheme.ValueBased}
-        useTableNG={true}
         tableRefreshEnabled={props?.tableRefreshEnabled}
       />
     );
@@ -131,9 +62,17 @@ describe('FlameGraphTopTableContainer with useTableNG', () => {
     // react-data-grid's virtualized role="grid" doesn't have the same fixed row/cell counts as TableRT.
     expect(screen.getByText('net/http.HandlerFunc.ServeHTTP')).toBeInTheDocument();
     expect(screen.getByText('net/http.(*conn).serve')).toBeInTheDocument();
-    expect(screen.getAllByText('31.7 K').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('5.58 Bil').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('5.63 K').length).toBeGreaterThan(0);
+    const handlerCells = within(
+      screen.getByText('net/http.HandlerFunc.ServeHTTP').closest<HTMLElement>('[role="row"]')!
+    ).getAllByRole('gridcell');
+    expect(handlerCells[2]).toHaveTextContent(/^0\.00%$/);
+    expect(handlerCells[3]).toHaveTextContent(/^33\.90%$/);
+
+    const connCells = within(
+      screen.getByText('net/http.(*conn).serve').closest<HTMLElement>('[role="row"]')!
+    ).getAllByRole('gridcell');
+    expect(connCells[2]).toHaveTextContent(/^0\.00%$/);
+    expect(connCells[3]).toHaveTextContent(/^34\.20%$/);
   });
 
   it('uses the table itself as the full-size surface', () => {
@@ -247,7 +186,6 @@ describe('FlameGraphTopTableContainer with useTableNG', () => {
         onSandwich={jest.fn()}
         onTableSort={onTableSort}
         colorScheme={ColorScheme.ValueBased}
-        useTableNG={true}
       />
     );
 
@@ -272,7 +210,6 @@ describe('FlameGraphTopTableContainer with useTableNG', () => {
         onSandwich={jest.fn()}
         onTableSort={onTableSort}
         colorScheme={ColorScheme.ValueBased}
-        useTableNG={true}
       />
     );
 
@@ -282,6 +219,87 @@ describe('FlameGraphTopTableContainer with useTableNG', () => {
     await userEvents.click(actionsHeader);
 
     expect(onTableSort).not.toHaveBeenCalled();
+  });
+});
+
+interface PercentageTableOptions {
+  matchedLabels?: Set<string>;
+  decimals?: number;
+}
+
+function renderPercentageTable({ matchedLabels, decimals }: PercentageTableOptions) {
+  mockTableSize();
+  const container = new FlameGraphDataContainer(
+    createDataFrame({
+      fields: [
+        { name: 'level', type: FieldType.number, values: [0, 1, 2, 1] },
+        { name: 'label', type: FieldType.string, values: ['root', 'parent', 'leaf', 'sibling'] },
+        { name: 'value', type: FieldType.number, values: [100, 60, 50, 40], config: { unit: 's', decimals } },
+        { name: 'self', type: FieldType.number, values: [0, 10, 50, 40] },
+      ],
+    }),
+    { collapsing: false }
+  );
+
+  return render(
+    <FlameGraphTopTableContainer
+      data={container}
+      onSymbolClick={jest.fn()}
+      onSearch={jest.fn()}
+      onSandwich={jest.fn()}
+      colorScheme={ColorScheme.ValueBased}
+      matchedLabels={matchedLabels}
+    />
+  );
+}
+
+describe('top-table percentages', () => {
+  function getParentCells() {
+    const row = within(screen.getByTestId('topTable'))
+      .getByText('parent', { exact: true })
+      .closest<HTMLElement>('[role="row"]')!;
+    return within(row).getAllByRole('gridcell');
+  }
+
+  it.each([
+    { column: 'Self', columnIndex: 2, value: '10.00%' },
+    { column: 'Total', columnIndex: 3, value: '60.00%' },
+  ])('should use the value field unit for row details when hovering $column', async ({ columnIndex, value }) => {
+    renderPercentageTable({});
+    await screen.findByText('parent', { exact: true });
+    const trigger = within(getParentCells()[columnIndex]).getByText(value);
+
+    await userEvents.hover(trigger);
+
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(
+      /parent\s*Count\s*Total: 1(?:\.0+)? min \(60%\)\s*Self: 10(?:\.0+)? s \(10%\)\s*Samples: 60/
+    );
+  });
+
+  it('should preserve value field precision in tooltip totals and self values', async () => {
+    renderPercentageTable({ decimals: 3 });
+    await screen.findByText('parent', { exact: true });
+
+    await userEvents.hover(within(getParentCells()[2]).getByText('10.00%'));
+
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Total: 1.000 min (60%)');
+    expect(screen.getByRole('tooltip')).toHaveTextContent('Self: 10.000 s (10%)');
+  });
+
+  it('should expose the original value on focus', async () => {
+    renderPercentageTable({});
+    await screen.findByText('parent', { exact: true });
+    const trigger = within(getParentCells()[2]).getByText('10.00%');
+
+    await act(async () => {
+      trigger.focus();
+    });
+
+    await waitFor(() => {
+      expect(trigger).toHaveAccessibleDescription(
+        /parent\s*Count\s*Total: 1(?:\.0+)? min \(60%\)\s*Self: 10(?:\.0+)? s \(10%\)\s*Samples: 60/
+      );
+    });
   });
 });
 
@@ -393,7 +411,7 @@ describe('buildFilteredTable', () => {
   });
 });
 
-describe('FlameGraphTopTableContainer column widths with useTableNG', () => {
+describe('FlameGraphTopTableContainer column widths', () => {
   const GRID_WIDTH = 500;
   const SCROLLBAR_WIDTH = 11;
 
@@ -453,14 +471,13 @@ describe('FlameGraphTopTableContainer column widths with useTableNG', () => {
       mockTextMeasurement();
 
       const container = new FlameGraphDataContainer(createDataFrame(data), { collapsing: true });
-      render(
+      renderWithFreshTheme(
         <FlameGraphTopTableContainer
           data={container}
           onSymbolClick={jest.fn()}
           onSearch={jest.fn()}
           onSandwich={jest.fn()}
           colorScheme={ColorScheme.ValueBased}
-          useTableNG={true}
           contentAwareWidthsEnabled={contentAwareWidthsEnabled}
         />
       );

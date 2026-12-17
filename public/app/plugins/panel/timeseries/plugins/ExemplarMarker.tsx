@@ -1,21 +1,27 @@
 import { css, cx } from '@emotion/css';
 import { autoUpdate, safePolygon, useDismiss, useFloating, useHover, useInteractions } from '@floating-ui/react';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import * as React from 'react';
 
 import { type DataFrame, type Field, formattedValueToString, type GrafanaTheme2, type LinkModel } from '@grafana/data';
 import { selectors } from '@grafana/e2e-selectors';
 import { type TimeZone } from '@grafana/schema';
 import {
+  CloseButton,
   floatingUtils,
+  VizTooltipWrapper,
   Portal,
   type UPlotConfigBuilder,
   type VizTooltipItem,
   getFieldDisplayLinks,
   useStyles2,
 } from '@grafana/ui';
-import { CloseButton } from 'app/core/components/CloseButton/CloseButton';
 import { ExemplarTooltip } from 'app/features/visualization/data-hover/ExemplarTooltip';
+
+export interface ExemplarSelection {
+  dataFrame: DataFrame;
+  rowIndex: number;
+}
 
 interface ExemplarMarkerProps {
   timeZone: TimeZone;
@@ -24,8 +30,8 @@ interface ExemplarMarkerProps {
   rowIndex: number;
   config: UPlotConfigBuilder;
   exemplarColor?: string;
-  clickedRowIndex: number | undefined;
-  setClickedRowIndex: React.Dispatch<number | undefined>;
+  lockedExemplar: ExemplarSelection | undefined;
+  setLockedExemplar: React.Dispatch<ExemplarSelection | undefined>;
   maxHeight?: number;
   maxWidth?: number;
 }
@@ -37,20 +43,24 @@ export const ExemplarMarker = ({
   rowIndex,
   config,
   exemplarColor,
-  clickedRowIndex,
-  setClickedRowIndex,
+  lockedExemplar,
+  setLockedExemplar,
   maxHeight,
   maxWidth,
 }: ExemplarMarkerProps) => {
-  const styles = useStyles2(getExemplarMarkerStyles, maxWidth);
+  const styles = useStyles2(getExemplarMarkerStyles);
   const [isOpen, setIsOpen] = useState(false);
-  const [isLocked, setIsLocked] = useState(false);
+  const isLocked = lockedExemplar?.dataFrame === dataFrame && lockedExemplar.rowIndex === rowIndex;
   const placement = 'bottom';
 
   // the order of middleware is important!
   const middleware = floatingUtils.getPositioningMiddleware(placement);
 
-  const { context, refs, floatingStyles } = useFloating({
+  const {
+    context,
+    refs: { setFloating, setReference },
+    floatingStyles,
+  } = useFloating({
     open: isOpen,
     placement,
     onOpenChange: setIsOpen,
@@ -62,16 +72,16 @@ export const ExemplarMarker = ({
   const dismiss = useDismiss(context);
   const hover = useHover(context, {
     handleClose: safePolygon(),
-    enabled: clickedRowIndex === undefined,
+    enabled: lockedExemplar === undefined,
   });
 
   const { getReferenceProps, getFloatingProps } = useInteractions([dismiss, hover]);
 
-  useEffect(() => {
-    if (clickedRowIndex !== rowIndex) {
-      setIsLocked(false);
-    }
-  }, [clickedRowIndex, rowIndex]);
+  const [previousLockedExemplar, setPreviousLockedExemplar] = useState(lockedExemplar);
+  if (previousLockedExemplar !== lockedExemplar) {
+    setPreviousLockedExemplar(lockedExemplar);
+    setIsOpen(false);
+  }
 
   const getSymbol = () => {
     return (
@@ -116,15 +126,10 @@ export const ExemplarMarker = ({
     // return symbols[dataFrameFieldIndex.frameIndex % symbols.length];
   };
 
-  const lockExemplarModal = () => {
-    setIsLocked(true);
-  };
-
   const renderMarker = useCallback(() => {
     const onClose = () => {
-      setIsLocked(false);
       setIsOpen(false);
-      setClickedRowIndex(undefined);
+      setLockedExemplar(undefined);
     };
 
     let items: VizTooltipItem[] = [];
@@ -148,14 +153,11 @@ export const ExemplarMarker = ({
     });
 
     return (
-      <div
-        className={cx(styles.tooltipWrapper, isLocked && styles.pinned)}
-        ref={refs.setFloating}
-        style={floatingStyles}
-        {...getFloatingProps()}
-      >
-        {isLocked && <CloseButton onClick={onClose} />}
-        <ExemplarTooltip items={items} links={links} isPinned={isLocked} maxHeight={maxHeight} />
+      <div className={styles.tooltip} ref={setFloating} style={floatingStyles} {...getFloatingProps()}>
+        <VizTooltipWrapper maxWidth={maxWidth} scrollable={false}>
+          {isLocked && <CloseButton onClick={onClose} />}
+          <ExemplarTooltip items={items} links={links} isPinned={isLocked} maxHeight={maxHeight} />
+        </VizTooltipWrapper>
       </div>
     );
   }, [
@@ -163,25 +165,25 @@ export const ExemplarMarker = ({
     rowIndex,
     styles,
     isLocked,
-    setClickedRowIndex,
+    setLockedExemplar,
     floatingStyles,
     getFloatingProps,
-    refs.setFloating,
+    setFloating,
     maxHeight,
+    maxWidth,
   ]);
 
   const seriesColor = config.getSeries().find((s) => s.props.dataFrameFieldIndex?.frameIndex === frameIndex)
     ?.props.lineColor;
 
   const onExemplarClick = () => {
-    setClickedRowIndex(rowIndex);
-    lockExemplarModal();
+    setLockedExemplar({ dataFrame, rowIndex });
   };
 
   return (
     <>
       <div
-        ref={refs.setReference}
+        ref={setReference}
         className={styles.markerWrapper}
         data-testid={selectors.components.DataSource.Prometheus.exemplarMarker}
         role="button"
@@ -209,7 +211,7 @@ export const ExemplarMarker = ({
   );
 };
 
-const getExemplarMarkerStyles = (theme: GrafanaTheme2, maxWidth: number | undefined) => {
+const getExemplarMarkerStyles = (theme: GrafanaTheme2) => {
   return {
     markerWrapper: css({
       padding: '0 4px 4px 4px',
@@ -245,18 +247,8 @@ const getExemplarMarkerStyles = (theme: GrafanaTheme2, maxWidth: number | undefi
       opacity: 1,
       filter: 'drop-shadow(0 0 8px rgba(0, 0, 0, 0.5))',
     }),
-    tooltipWrapper: css({
-      background: theme.colors.background.elevated,
-      maxWidth: maxWidth ?? 'none',
+    tooltip: css({
       whiteSpace: 'pre',
-      borderRadius: theme.shape.radius.default,
-      position: 'fixed',
-      border: `1px solid ${theme.colors.border.weak}`,
-      boxShadow: theme.shadows.z2,
-      userSelect: 'text',
-    }),
-    pinned: css({
-      boxShadow: theme.flags.visualDesignRefresh ? theme.shadows.z2 : theme.shadows.z3,
     }),
   };
 };

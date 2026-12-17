@@ -26,7 +26,7 @@ func TestReadSecureSocksDSProxySettings(t *testing.T) {
 	tempDir := t.TempDir()
 	testFilePath := filepath.Join(tempDir, "test")
 	testFileData := "foobar"
-	err := os.WriteFile(testFilePath, []byte(testFileData), 0600)
+	err := os.WriteFile(testFilePath, []byte(testFileData), 0o600)
 	require.NoError(t, err)
 
 	rootCACertFilePath := filepath.Join(tempDir, "ca.cert")

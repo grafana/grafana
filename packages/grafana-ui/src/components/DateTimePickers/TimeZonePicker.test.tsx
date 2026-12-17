@@ -2,9 +2,26 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import { DefaultTimeZone, setTimeZoneResolver } from '@grafana/data';
+import type * as grafanaDataUnstable from '@grafana/data/unstable';
+import { getTimeZonesAt } from '@grafana/data/unstable';
 import { selectors } from '@grafana/e2e-selectors';
 
 import { TimeZonePicker } from './TimeZonePicker';
+
+jest.mock('@grafana/data/unstable', () => ({
+  ...jest.requireActual<typeof grafanaDataUnstable>('@grafana/data/unstable'),
+  getTimeZonesAt: jest.fn(),
+}));
+
+const { getTimeZonesAt: getRealTimeZonesAt } = jest.requireActual<typeof grafanaDataUnstable>('@grafana/data/unstable');
+const timeZones = new Set([
+  'America/Chicago',
+  'Asia/Calcutta',
+  'Asia/Kolkata',
+  'Australia/Sydney',
+  'Europe/Moscow',
+  'Europe/Stockholm',
+]);
 
 // Fixed timestamp (northern-hemisphere winter) so DST-dependent abbreviations
 // and offsets are deterministic.
@@ -13,6 +30,10 @@ const JAN_15_2026 = Date.UTC(2026, 0, 15);
 describe('TimeZonePicker', () => {
   beforeEach(() => {
     jest.spyOn(Date, 'now').mockReturnValue(JAN_15_2026);
+    // Keep real timezone metadata while limiting repeated option rendering.
+    jest
+      .mocked(getTimeZonesAt)
+      .mockImplementation((...args) => getRealTimeZonesAt(...args).filter(({ name }) => timeZones.has(name)));
   });
 
   afterEach(() => {
@@ -117,8 +138,48 @@ describe('TimeZonePicker', () => {
     expect(onChange).toHaveBeenCalledWith('Europe/Stockholm');
   });
 
+  it('forwards data attributes to the select box, around every part people click', () => {
+    const { container } = render(
+      <TimeZonePicker
+        value="Europe/Stockholm"
+        onChange={jest.fn()}
+        data-analytics-id="tz_picker"
+        data-analytics-position="2"
+      />
+    );
+
+    const tagged = container.querySelectorAll('[data-analytics-id="tz_picker"]');
+    expect(tagged).toHaveLength(1);
+    expect(tagged[0]).toHaveAttribute('data-analytics-position', '2');
+    expect(container.querySelectorAll('[data-analytics-position]')).toHaveLength(1);
+    expect(tagged[0]).toContainElement(screen.getByRole('combobox'));
+    expect(tagged[0]).toContainElement(screen.getByText('Stockholm'));
+    expect(tagged[0]).toContainElement(container.querySelector('svg'));
+    // react-select renders its live region directly inside the box, so this fails if the attributes go on a wrapper.
+    expect(screen.getByRole('log').parentElement).toBe(tagged[0]);
+  });
+
+  it('keeps the picker searchable when spread props include isSearchable: false', () => {
+    const spreadProps = { isSearchable: false, 'data-analytics-id': 'tz_picker' };
+    render(<TimeZonePicker onChange={jest.fn()} {...spreadProps} />);
+
+    expect(screen.getByRole('combobox').closest('[data-analytics-id="tz_picker"]')).toBeInTheDocument();
+    // A leaked `isSearchable={false}` would swap the search input for a read-only one.
+    expect(screen.getByRole('combobox')).not.toHaveAttribute('aria-readonly', 'true');
+  });
+
+  it('applies data-testid the way Select does', () => {
+    render(<TimeZonePicker onChange={jest.fn()} data-testid="tz-picker" />);
+
+    // On the value container: around the input, but not the dropdown indicator beside it.
+    expect(screen.getByTestId('tz-picker')).toContainElement(screen.getByRole('combobox'));
+    expect(screen.getByTestId('tz-picker')).not.toContainElement(screen.getByTestId('icon-angle-down'));
+    expect(screen.getByRole('combobox')).toHaveAttribute('data-testid', 'tz-picker-input');
+  });
+
   describe('with internal time zones', () => {
     it('lists Default, Browser Time and UTC at the top', async () => {
+      jest.mocked(getTimeZonesAt).mockImplementation(getRealTimeZonesAt);
       render(<TimeZonePicker onChange={jest.fn()} includeInternal={true} />);
 
       await userEvent.click(screen.getByRole('combobox'));
@@ -127,6 +188,9 @@ describe('TimeZonePicker', () => {
       expect(options[0]).toHaveTextContent('Default');
       expect(options[1]).toHaveTextContent('Browser Time');
       expect(options[2]).toHaveTextContent('Coordinated Universal Time');
+
+      await userEvent.type(screen.getByRole('combobox'), 'tokyo');
+      expect(await screen.findByText('Tokyo')).toBeInTheDocument();
     });
 
     it('shows the UTC, GMT abbreviation for the UTC option', async () => {

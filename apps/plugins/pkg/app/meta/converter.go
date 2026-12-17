@@ -8,10 +8,10 @@ import (
 	"net/url"
 	"path"
 
-	"github.com/grafana/grafana-app-sdk/logging"
+	authlib "github.com/grafana/authlib/types"
 
+	"github.com/grafana/grafana-app-sdk/logging"
 	pluginsv0alpha1 "github.com/grafana/grafana/apps/plugins/pkg/apis/plugins/v0alpha1"
-	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/plugins"
 	"github.com/grafana/grafana/pkg/plugins/pluginassets"
 	"github.com/grafana/grafana/pkg/services/pluginsintegration/pluginstore"
@@ -168,6 +168,9 @@ func jsonDataToMetaJSONData(jsonData plugins.JSONData) pluginsv0alpha1.MetaJSOND
 	if jsonData.SkipDataQuery {
 		meta.SkipDataQuery = &jsonData.SkipDataQuery
 	}
+	if jsonData.Type == plugins.TypePanel && jsonData.SkipDefaultQuery {
+		meta.SkipDefaultQuery = &jsonData.SkipDefaultQuery
+	}
 	if jsonData.Streaming {
 		meta.Streaming = &jsonData.Streaming
 	}
@@ -231,6 +234,9 @@ func jsonDataToMetaJSONData(jsonData plugins.JSONData) pluginsv0alpha1.MetaJSOND
 		meta.Includes = make([]pluginsv0alpha1.MetaInclude, 0, len(jsonData.Includes))
 		for _, include := range jsonData.Includes {
 			v0Include := pluginsv0alpha1.MetaInclude{}
+			if include.Slug != "" {
+				v0Include.Slug = &include.Slug
+			}
 			if include.UID != "" {
 				v0Include.Uid = &include.UID
 			}
@@ -257,13 +263,13 @@ func jsonDataToMetaJSONData(jsonData plugins.JSONData) pluginsv0alpha1.MetaJSOND
 			if include.Role != "" {
 				var role pluginsv0alpha1.MetaIncludeRole
 				switch include.Role {
-				case identity.RoleAdmin:
+				case authlib.RoleAdmin:
 					role = pluginsv0alpha1.MetaIncludeRoleAdmin
-				case identity.RoleEditor:
+				case authlib.RoleEditor:
 					role = pluginsv0alpha1.MetaIncludeRoleEditor
-				case identity.RoleViewer:
+				case authlib.RoleViewer:
 					role = pluginsv0alpha1.MetaIncludeRoleViewer
-				case identity.RoleNone:
+				case authlib.RoleNone:
 					role = pluginsv0alpha1.MetaIncludeRoleNone
 				}
 				v0Include.Role = &role
@@ -333,8 +339,8 @@ func jsonDataToMetaJSONData(jsonData plugins.JSONData) pluginsv0alpha1.MetaJSOND
 			}
 			if route.TokenAuth != nil {
 				v0Route.TokenAuth = &pluginsv0alpha1.MetaV0alpha1RouteTokenAuth{}
-				if route.TokenAuth.Url != "" {
-					v0Route.TokenAuth.Url = &route.TokenAuth.Url
+				if route.TokenAuth.URL != "" {
+					v0Route.TokenAuth.Url = &route.TokenAuth.URL
 				}
 				if len(route.TokenAuth.Scopes) > 0 {
 					v0Route.TokenAuth.Scopes = route.TokenAuth.Scopes
@@ -358,8 +364,8 @@ func jsonDataToMetaJSONData(jsonData plugins.JSONData) pluginsv0alpha1.MetaJSOND
 			}
 			if route.JwtTokenAuth != nil {
 				v0Route.JwtTokenAuth = &pluginsv0alpha1.MetaV0alpha1RouteJwtTokenAuth{}
-				if route.JwtTokenAuth.Url != "" {
-					v0Route.JwtTokenAuth.Url = &route.JwtTokenAuth.Url
+				if route.JwtTokenAuth.URL != "" {
+					v0Route.JwtTokenAuth.Url = &route.JwtTokenAuth.URL
 				}
 				if len(route.JwtTokenAuth.Scopes) > 0 {
 					v0Route.JwtTokenAuth.Scopes = route.JwtTokenAuth.Scopes
@@ -531,10 +537,10 @@ func jsonDataToMetaJSONData(jsonData plugins.JSONData) pluginsv0alpha1.MetaJSOND
 	return meta
 }
 
-// pluginStorePluginToMeta converts a pluginstore.Plugin to a pluginsv0alpha1.MetaSpec.
+// PluginStorePluginToMeta converts a pluginstore.Plugin to a pluginsv0alpha1.MetaSpec.
 // This is similar to pluginToPluginMetaSpec but works with the plugin store DTO.
 // loadingStrategy and moduleHash are optional calculated values that can be provided.
-func pluginStorePluginToMeta(plugin pluginstore.Plugin, moduleHash string) pluginsv0alpha1.MetaSpec {
+func PluginStorePluginToMeta(plugin pluginstore.Plugin, moduleHash string) pluginsv0alpha1.MetaSpec {
 	metaSpec := pluginsv0alpha1.MetaSpec{
 		PluginJson: jsonDataToMetaJSONData(plugin.JSONData),
 	}
@@ -769,7 +775,7 @@ type grafanaComPluginManifest struct {
 // It inherits most information from the parent plugin.
 func grafanaComChildPluginVersionToMetaSpec(logger logging.Logger, child grafanaComChildPluginVersion, parent grafanaComPluginVersionMeta) (pluginsv0alpha1.MetaSpec, error) {
 	if parent.CDNURL == "" {
-		return pluginsv0alpha1.MetaSpec{}, fmt.Errorf("grafana.com response for parent of plugin %s is missing cdnUrl", child.Slug)
+		return pluginsv0alpha1.MetaSpec{}, fmt.Errorf("grafana.com response for parent of plugin %s: %w", child.Slug, ErrMissingCDNURL)
 	}
 
 	cdnURL, err := url.JoinPath(parent.CDNURL, child.Path)
@@ -877,7 +883,7 @@ func grafanaComPluginVersionMetaToMetaSpec(logger logging.Logger, gcomMeta grafa
 	}
 
 	if gcomMeta.CDNURL == "" {
-		return pluginsv0alpha1.MetaSpec{}, fmt.Errorf("grafana.com response for plugin %s is missing cdnUrl", gcomMeta.PluginSlug)
+		return pluginsv0alpha1.MetaSpec{}, fmt.Errorf("grafana.com response for plugin %s: %w", gcomMeta.PluginSlug, ErrMissingCDNURL)
 	}
 
 	moduleURL, err := url.JoinPath(gcomMeta.CDNURL, "module.js")

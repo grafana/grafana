@@ -8,6 +8,7 @@ import (
 
 	"github.com/grafana/grafana/pkg/plugins/config"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
+	"github.com/grafana/grafana/pkg/services/pluginsintegration/pluginauth"
 	"github.com/grafana/grafana/pkg/setting"
 	"github.com/grafana/grafana/pkg/util"
 )
@@ -21,7 +22,7 @@ func ProvidePluginManagementConfig(cfg *setting.Cfg, settingProvider setting.Pro
 		allowedUnsigned = strings.Split(plugins.KeyValue("allow_loading_unsigned_plugins").Value(), ",")
 	}
 
-	return config.NewPluginManagementCfg(
+	pCfg := config.NewPluginManagementCfg(
 		settingProvider.KeyValue("", "app_mode").MustBool(cfg.Env == setting.Dev),
 		cfg.PluginsPaths,
 		extractPluginSettings(settingProvider),
@@ -30,14 +31,28 @@ func ProvidePluginManagementConfig(cfg *setting.Cfg, settingProvider setting.Pro
 		cfg.AppURL,
 		//nolint:staticcheck // not yet migrated to OpenFeature
 		config.Features{
-			SriChecksEnabled:     features.IsEnabledGlobally(featuremgmt.FlagPluginsSriChecks),
 			TempoAlertingEnabled: features.IsEnabledGlobally(featuremgmt.FlagTempoAlerting),
 		},
 		cfg.GrafanaComAPIURL,
 		cfg.DisablePlugins,
 		cfg.ForwardHostEnvVars,
 		cfg.GrafanaComProxyAPIToken,
-	), nil
+	)
+	pCfg.GrafanaEdition = grafanaEdition(cfg)
+	return pCfg, nil
+}
+
+// grafanaEdition checks the stack ID first because Grafana Cloud runs the enterprise
+// build, so IsEnterprise alone can't tell Cloud apart from self-managed Enterprise.
+func grafanaEdition(cfg *setting.Cfg) string {
+	switch {
+	case cfg.StackID != "":
+		return "cloud"
+	case cfg.IsEnterprise:
+		return "enterprise"
+	default:
+		return "oss"
+	}
 }
 
 // PluginInstanceCfg contains the configuration for a plugin instance.
@@ -52,6 +67,13 @@ type PluginInstanceCfg struct {
 	PluginSettings config.PluginSettings
 	// DevMode is set when Grafana runs with app_mode = development.
 	DevMode bool
+	// LocalPluginTokens is set when neither a plugin v3 token exchange nor real
+	// signing keys are configured, so Grafana signs the access tokens it sends
+	// to plugins itself.
+	LocalPluginTokens bool
+	// LocalAPIURL is where plugins reach this Grafana process directly. It is
+	// inferred from the listener or set by [plugins] local_api_url.
+	LocalAPIURL string
 
 	AWSAllowedAuthProviders          []string
 	AWSAssumeRoleEnabled             bool
@@ -75,7 +97,8 @@ type PluginInstanceCfg struct {
 
 	UserFacingDefaultError string
 
-	DataProxyRowLimit int64
+	DataProxyRowLimit    int64
+	DataProxySeriesLimit int64
 
 	SQLDatasourceMaxOpenConnsDefault    int
 	SQLDatasourceMaxIdleConnsDefault    int
@@ -88,7 +111,7 @@ type PluginInstanceCfg struct {
 }
 
 // ProvidePluginInstanceConfig returns a new PluginInstanceCfg.
-func ProvidePluginInstanceConfig(cfg *setting.Cfg, settingProvider setting.Provider, features featuremgmt.FeatureToggles) (*PluginInstanceCfg, error) {
+func ProvidePluginInstanceConfig(cfg *setting.Cfg, settingProvider setting.Provider, features featuremgmt.FeatureToggles, pluginAuth *pluginauth.Config) (*PluginInstanceCfg, error) {
 	aws := settingProvider.Section("aws")
 	allowedAuth := cfg.AWSAllowedAuthProviders
 	if len(aws.KeyValue("allowed_auth_providers").Value()) > 0 {
@@ -115,6 +138,8 @@ func ProvidePluginInstanceConfig(cfg *setting.Cfg, settingProvider setting.Provi
 		Tracing:                             tracingCfg,
 		PluginSettings:                      extractPluginSettings(settingProvider),
 		DevMode:                             cfg.Env == setting.Dev,
+		LocalPluginTokens:                   pluginAuth.LocalTokens(),
+		LocalAPIURL:                         pluginAuth.LocalAPIURL(),
 		AWSAllowedAuthProviders:             allowedAuth,
 		AWSAssumeRoleEnabled:                aws.KeyValue("assume_role_enabled").MustBool(cfg.AWSAssumeRoleEnabled),
 		AWSPerDatasourceHTTPProxyEnabled:    aws.KeyValue("per_datasource_http_proxy_enabled").MustBool(cfg.AWSPerDatasourceHTTPProxyEnabled),
@@ -130,6 +155,7 @@ func ProvidePluginInstanceConfig(cfg *setting.Cfg, settingProvider setting.Provi
 		ConcurrentQueryCount:                cfg.ConcurrentQueryCount,
 		UserFacingDefaultError:              cfg.UserFacingDefaultError,
 		DataProxyRowLimit:                   cfg.DataProxyRowLimit,
+		DataProxySeriesLimit:                cfg.DataProxySeriesLimit,
 		SQLDatasourceMaxOpenConnsDefault:    cfg.SqlDatasourceMaxOpenConnsDefault,
 		SQLDatasourceMaxIdleConnsDefault:    cfg.SqlDatasourceMaxIdleConnsDefault,
 		SQLDatasourceMaxConnLifetimeDefault: cfg.SqlDatasourceMaxConnLifetimeDefault,

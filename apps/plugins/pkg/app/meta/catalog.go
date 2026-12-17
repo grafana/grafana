@@ -13,7 +13,6 @@ import (
 
 	"github.com/grafana/grafana-app-sdk/logging"
 
-	"github.com/grafana/grafana/apps/plugins/pkg/app/metrics"
 	"github.com/grafana/grafana/pkg/services/apiserver/endpoints/request"
 )
 
@@ -62,11 +61,11 @@ func (p *CatalogProvider) Name() string {
 	return "catalog"
 }
 
-// GetMeta fetches plugin metadata from grafana.com API endpoint:
+// Resolve fetches plugin metadata from grafana.com API endpoint:
 // GET /api/plugins/{pluginId}/versions/{version}
 // If ParentID is set in the query, it fetches the parent plugin's version and
 // filters for the child plugin ID in the children field.
-func (p *CatalogProvider) GetMeta(ctx context.Context, ref PluginRef) (*Result, error) {
+func (p *CatalogProvider) Resolve(ctx context.Context, ref PluginRef) Resolution {
 	logger := p.logger.WithContext(ctx)
 	if ns, nsErr := request.NamespaceInfoFrom(ctx, false); nsErr == nil && ns.Value != "" {
 		logger = logger.With("requestNamespace", ns.Value)
@@ -75,9 +74,8 @@ func (p *CatalogProvider) GetMeta(ctx context.Context, ref PluginRef) (*Result, 
 	// An empty version would collapse the URL below to the "list all versions"
 	// endpoint instead of "get this version"
 	if ref.Version == "" {
-		metrics.MetaFetchErrorsTotal.WithLabelValues(p.Name(), "missing_version").Inc()
 		logger.Debug("Version is required to fetch plugin metadata from grafana.com API")
-		return nil, ErrMetaNotFound
+		return Absent("missing_version")
 	}
 
 	// Determine which plugin ID to use for the API request
@@ -91,7 +89,7 @@ func (p *CatalogProvider) GetMeta(ctx context.Context, ref PluginRef) (*Result, 
 	catalogURL.Path = path.Join(catalogURL.Path, lookupID, "versions", ref.Version)
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, catalogURL.String(), nil)
 	if err != nil {
-		return nil, fmt.Errorf("failed to create request: %w", err)
+		return Failed(FailureUnavailable, "", fmt.Errorf("failed to create request: %w", err))
 	}
 
 	req.Header.Set("Accept", "application/json")
@@ -105,8 +103,7 @@ func (p *CatalogProvider) GetMeta(ctx context.Context, ref PluginRef) (*Result, 
 		if errors.As(err, &netErr) && netErr.Timeout() {
 			errType = "timeout"
 		}
-		metrics.MetaFetchErrorsTotal.WithLabelValues(p.Name(), errType).Inc()
-		return nil, ErrMetaNotFound
+		return Failed(FailureUnavailable, errType, fmt.Errorf("request to grafana.com failed: %w", err))
 	}
 	defer func() {
 		if err = resp.Body.Close(); err != nil {
@@ -115,55 +112,58 @@ func (p *CatalogProvider) GetMeta(ctx context.Context, ref PluginRef) (*Result, 
 	}()
 
 	if resp.StatusCode != http.StatusOK {
-		metrics.MetaFetchErrorsTotal.WithLabelValues(p.Name(), strconv.Itoa(resp.StatusCode)).Inc()
+		reason := strconv.Itoa(resp.StatusCode)
 		if resp.StatusCode == http.StatusNotFound {
 			logger.Debug("Plugin metadata not found", "pluginId", lookupID, "version", ref.Version, "url", catalogURL.String())
-			return nil, ErrMetaNotFound
+			return Absent(reason)
 		}
+		// Any other status says nothing about whether the plugin exists, so it must not read as a miss.
 		logger.Error(fmt.Sprintf("unexpected status code %d from grafana.com API", resp.StatusCode))
-		return nil, ErrMetaNotFound
+		return Failed(FailureUnavailable, reason, fmt.Errorf("unexpected status code %d from grafana.com API", resp.StatusCode))
 	}
 
 	var gcomMeta grafanaComPluginVersionMeta
 	if err = json.NewDecoder(resp.Body).Decode(&gcomMeta); err != nil {
-		metrics.MetaFetchErrorsTotal.WithLabelValues(p.Name(), "decode").Inc()
-		return nil, fmt.Errorf("failed to decode plugin version API response from %s: %w", p.grafanaComAPIURL, err)
+		return Failed(FailureInvalid, "decode", fmt.Errorf("failed to decode plugin version API response from %s: %w", p.grafanaComAPIURL, err))
 	}
 
 	// If we're looking up a child plugin, filter for it in the children field
 	if ref.HasParent() {
-		return p.findChildMeta(ref.ID, gcomMeta, logger)
+		return p.findChildMeta(ref, gcomMeta, logger)
 	}
 
 	metaSpec, err := grafanaComPluginVersionMetaToMetaSpec(logger, gcomMeta, "")
 	if err != nil {
-		return nil, fmt.Errorf("failed to convert plugin metadata: %w", err)
+		return convertError(logger, ref, fmt.Errorf("failed to convert plugin metadata: %w", err))
 	}
-	return &Result{
-		Meta: metaSpec,
-		TTL:  p.ttl,
-	}, nil
+	return Found(metaSpec, p.ttl)
 }
 
 // findChildMeta searches for a child plugin in the parent's children field.
-func (p *CatalogProvider) findChildMeta(childID string, parentMeta grafanaComPluginVersionMeta, logger logging.Logger) (*Result, error) {
+func (p *CatalogProvider) findChildMeta(childRef PluginRef, parentMeta grafanaComPluginVersionMeta, logger logging.Logger) Resolution {
 	for _, child := range parentMeta.Children {
-		if child.JSON.Id == childID {
+		if child.JSON.Id == childRef.ID {
 			metaSpec, err := grafanaComChildPluginVersionToMetaSpec(logger, child, parentMeta)
 			if err != nil {
-				return nil, fmt.Errorf("failed to convert child plugin metadata: %w", err)
+				return convertError(logger, childRef, fmt.Errorf("failed to convert child plugin metadata: %w", err))
 			}
-			return &Result{
-				Meta: metaSpec,
-				TTL:  p.ttl,
-			}, nil
+			return Found(metaSpec, p.ttl)
 		}
 	}
 
 	logger.Debug("Child plugin not found in parent's children",
-		"childId", childID,
+		"childId", childRef.ID,
 		"parentId", parentMeta.PluginSlug,
 		"childrenCount", len(parentMeta.Children),
 	)
-	return nil, ErrMetaNotFound
+	return Absent("")
+}
+
+// convertError classifies a conversion failure for the fetch error metric.
+func convertError(logger logging.Logger, ref PluginRef, err error) Resolution {
+	if errors.Is(err, ErrMissingCDNURL) {
+		logger.Warn("grafana.com plugin version is missing cdnUrl", "pluginId", ref.ID, "version", ref.Version)
+		return Failed(FailureInvalid, "missing_cdn_url", err)
+	}
+	return Failed(FailureInvalid, "conversion", err)
 }

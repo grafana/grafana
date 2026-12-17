@@ -203,8 +203,8 @@ ERROR[\s\S]*
 ## Add a value mapping
 
 1. Navigate to the panel you want to update.
-1. Hover over any part of the panel you want to work on to display the menu on the top right corner.
-1. Click the menu and select **Edit**.
+1. Hover over any part of the panel you want to work on to display the actions tooltip.
+1. Click the **Edit visualization** icon.
 1. Scroll to the **Value mappings** section and expand it.
 1. Click **Add value mappings**.
 1. Click **Add a new mapping** and then select one of the following:
@@ -221,4 +221,5 @@ ERROR[\s\S]*
 After you've added a mapping, the **Edit value mappings** button replaces the **Add value mappings** button. Click the edit button to add or update mappings.
 
 1. Click **Save dashboard**.
-1. Click **Back** and then **Exit edit**.
+1. Click **Back**.
+1. Select **Viewing** in the dashboard mode drop-down list.

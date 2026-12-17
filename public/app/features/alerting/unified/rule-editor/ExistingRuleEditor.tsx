@@ -17,7 +17,6 @@ import { rulerRuleToFormValues } from '../utils/rule-form';
 import * as ruleId from '../utils/rule-id';
 import { isFederatedRuleGroup, rulerRuleType } from '../utils/rules';
 
-import { defaultPageNav } from './RuleEditor';
 import { cloneRuleDefinition } from './clone.utils';
 interface ExistingRuleEditorProps {
   identifier: RuleIdentifier;
@@ -105,9 +104,7 @@ export function ExistingRuleEditor({
   const isFederatedRule = isFederatedRuleGroup(ruleWithLocation.group);
   const isRecordingRule = rulerRuleType.any.recordingRule(rulerRule);
 
-  const pageTitle = isRecordingRule
-    ? t('alerting.editor.edit-recording-rule', 'Edit recording rule')
-    : t('alerting.editor.edit-alert-rule', 'Edit alert rule');
+  const pageTitle = getPageTitle(isRecordingRule, clone);
 
   return (
     <AlertingPageWrapper
@@ -129,6 +126,21 @@ export function ExistingRuleEditor({
     </AlertingPageWrapper>
   );
 }
+
+function getPageTitle(isRecordingRule: boolean, clone: boolean) {
+  if (clone) {
+    return isRecordingRule
+      ? t('alerting.editor.duplicate-recording-rule', 'Duplicate recording rule')
+      : t('alerting.editor.duplicate-alert-rule', 'Duplicate alert rule');
+  }
+  return isRecordingRule
+    ? t('alerting.editor.edit-recording-rule', 'Edit recording rule')
+    : t('alerting.editor.edit-alert-rule', 'Edit alert rule');
+}
+
+const defaultPageNav: Partial<NavModelItem> = {
+  id: 'alert-rule-view',
+};
 
 const getPageNav = (pageNavOptions?: Partial<NavModelItem>): NavModelItem => {
   return { ...defaultPageNav, id: 'alert-rule-edit', text: '', ...pageNavOptions };

@@ -17,13 +17,11 @@ import {
   type ResourceClient,
   type ObjectMeta,
   type WatchOptions,
-  type K8sAPIGroupList,
   AnnoKeySavedFromUI,
   type ResourceEvent,
   type ResourceClientRequestOptions,
   type ResourceClientWriteParams,
   type GroupVersionResource,
-  type TableResponse,
 } from './types';
 
 export class ScopedResourceClient<T = object, S = object, K = string> implements ResourceClient<T, S, K> {
@@ -125,16 +123,6 @@ export class ScopedResourceClient<T = object, S = object, K = string> implements
     finalOpts.fieldSelector = this.parseListOptionsSelector(finalOpts?.fieldSelector);
 
     return getBackendSrv().get<ResourceList<T, S, K>>(this.url, opts);
-  }
-
-  public async listAsTable(opts?: ListOptions): Promise<TableResponse> {
-    const finalOpts = opts || {};
-    finalOpts.labelSelector = this.parseListOptionsSelector(finalOpts?.labelSelector);
-    finalOpts.fieldSelector = this.parseListOptionsSelector(finalOpts?.fieldSelector);
-
-    return getBackendSrv().get<TableResponse>(this.url, finalOpts, undefined, {
-      headers: { Accept: 'application/json;as=Table;g=meta.k8s.io;v=v1' },
-    });
   }
 
   public async create(
@@ -303,26 +291,6 @@ function setSavedFromUIAnnotation(meta: Partial<ObjectMeta>) {
     meta.annotations = {};
   }
   meta.annotations[AnnoKeySavedFromUI] = config.buildInfo.versionString;
-}
-
-export class DatasourceAPIVersions {
-  private apiVersions?: { [pluginID: string]: string };
-
-  async get(pluginID: string): Promise<string | undefined> {
-    if (this.apiVersions) {
-      return this.apiVersions[pluginID];
-    }
-    const apis = await getBackendSrv().get<K8sAPIGroupList>('/apis');
-    const apiVersions: { [pluginID: string]: string } = {};
-    apis.groups.forEach((group) => {
-      if (group.name.includes('datasource.grafana.app')) {
-        const id = group.name.split('.')[0];
-        apiVersions[id] = group.preferredVersion.version;
-      }
-    });
-    this.apiVersions = apiVersions;
-    return apiVersions[pluginID];
-  }
 }
 
 const parseListOptionsSelector = (selector: ListOptionsLabelSelector | ListOptionsFieldSelector | undefined) => {

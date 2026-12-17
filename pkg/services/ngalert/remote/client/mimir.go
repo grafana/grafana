@@ -28,7 +28,6 @@ import (
 
 // MimirClient contains all the methods to query the migration critical endpoints of Mimir instance, it's an interface to allow multiple implementations.
 type MimirClient interface {
-	GetFullState(ctx context.Context) (*UserState, error)
 	GetGrafanaAlertmanagerState(ctx context.Context) (*UserState, error)
 	CreateGrafanaAlertmanagerState(ctx context.Context, state string) error
 	DeleteGrafanaAlertmanagerState(ctx context.Context) error
@@ -65,6 +64,7 @@ type SmtpConfig struct {
 	StartTLSPolicy string            `json:"start_tls_policy"`
 	StaticHeaders  map[string]string `json:"static_headers"`
 	User           string            `json:"user"`
+	Disabled       bool              `json:"disabled"`
 }
 
 type Config struct {

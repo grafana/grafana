@@ -1,5 +1,4 @@
 import { type AdHocVariableFilter, type AdHocVariableModel } from '@grafana/data';
-import { config } from '@grafana/runtime';
 import { type Dashboard, type VariableModel } from '@grafana/schema';
 import { type Spec as DashboardV2Spec, type VariableKind } from '@grafana/schema/apis/dashboard.grafana.app/v2';
 
@@ -396,7 +395,7 @@ describe('getDashboardChanges', () => {
   });
 });
 
-describe('getDashboardChanges with dashboardUnifiedDrilldownControls', () => {
+describe('getDashboardChanges with origin filters', () => {
   const makeDashboardWithAdhoc = (filters: AdHocVariableFilter[]): Dashboard => {
     return {
       id: 1,
@@ -411,112 +410,74 @@ describe('getDashboardChanges with dashboardUnifiedDrilldownControls', () => {
     };
   };
 
-  afterEach(() => {
-    config.featureToggles.dashboardUnifiedDrilldownControls = false;
+  it('should not report variable value changes when only origin filters differ', () => {
+    const initial = makeDashboardWithAdhoc([]);
+    const changed = makeDashboardWithAdhoc([{ key: 'host', operator: '=', value: 'localhost', origin: 'dashboard' }]);
+
+    const result = getRawDashboardChanges(initial, changed, false, false, false);
+
+    expect(result.hasVariableValueChanges).toBe(false);
   });
 
-  describe('when feature flag is enabled', () => {
-    beforeEach(() => {
-      config.featureToggles.dashboardUnifiedDrilldownControls = true;
-    });
+  it('should report variable value changes when runtime filters differ', () => {
+    const initial = makeDashboardWithAdhoc([]);
+    const changed = makeDashboardWithAdhoc([{ key: 'host', operator: '=', value: 'localhost' }]);
 
-    it('should not report variable value changes when only origin filters differ', () => {
-      const initial = makeDashboardWithAdhoc([]);
-      const changed = makeDashboardWithAdhoc([{ key: 'host', operator: '=', value: 'localhost', origin: 'dashboard' }]);
+    const result = getRawDashboardChanges(initial, changed, false, false, false);
 
-      const result = getRawDashboardChanges(initial, changed, false, false, false);
-
-      expect(result.hasVariableValueChanges).toBe(false);
-    });
-
-    it('should report variable value changes when runtime filters differ', () => {
-      const initial = makeDashboardWithAdhoc([]);
-      const changed = makeDashboardWithAdhoc([{ key: 'host', operator: '=', value: 'localhost' }]);
-
-      const result = getRawDashboardChanges(initial, changed, false, false, false);
-
-      expect(result.hasVariableValueChanges).toBe(true);
-    });
-
-    it('should keep both origin and runtime filters when saveVariables is true', () => {
-      const initial = makeDashboardWithAdhoc([]);
-      const changed = makeDashboardWithAdhoc([
-        { key: 'host', operator: '=', value: 'localhost', origin: 'dashboard' },
-        { key: 'env', operator: '=', value: 'prod' },
-      ]);
-
-      getRawDashboardChanges(initial, changed, false, true, false);
-
-      const savedFilters = (changed.templating!.list![0] as AdHocVariableModel).filters;
-      expect(savedFilters).toEqual([
-        { key: 'host', operator: '=', value: 'localhost', origin: 'dashboard' },
-        { key: 'env', operator: '=', value: 'prod' },
-      ]);
-    });
-
-    it('should preserve origin filters and restore runtime filters when saveVariables is false', () => {
-      const initial = makeDashboardWithAdhoc([{ key: 'env', operator: '=', value: 'prod' }]);
-      const changed = makeDashboardWithAdhoc([
-        { key: 'host', operator: '=', value: 'localhost', origin: 'dashboard' },
-        { key: 'env', operator: '=', value: 'staging' },
-      ]);
-
-      getRawDashboardChanges(initial, changed, false, false, false);
-
-      const savedFilters = (changed.templating!.list![0] as AdHocVariableModel).filters;
-      expect(savedFilters).toEqual([
-        { key: 'host', operator: '=', value: 'localhost', origin: 'dashboard' },
-        { key: 'env', operator: '=', value: 'prod' },
-      ]);
-    });
-
-    it('should detect schema changes when origin filters are added', () => {
-      const initial = makeDashboardWithAdhoc([]);
-      const changed = makeDashboardWithAdhoc([{ key: 'host', operator: '=', value: 'localhost', origin: 'dashboard' }]);
-
-      const result = getRawDashboardChanges(initial, changed, false, false, false);
-
-      expect(result.hasVariableValueChanges).toBe(false);
-      expect(result.hasChanges).toBe(true);
-    });
-
-    it('should detect schema changes when origin filters are removed', () => {
-      const initial = makeDashboardWithAdhoc([{ key: 'host', operator: '=', value: 'localhost', origin: 'dashboard' }]);
-      const changed = makeDashboardWithAdhoc([]);
-
-      const result = getRawDashboardChanges(initial, changed, false, false, false);
-
-      expect(result.hasVariableValueChanges).toBe(false);
-      expect(result.hasChanges).toBe(true);
-    });
+    expect(result.hasVariableValueChanges).toBe(true);
   });
 
-  describe('when feature flag is disabled', () => {
-    beforeEach(() => {
-      config.featureToggles.dashboardUnifiedDrilldownControls = false;
-    });
+  it('should keep both origin and runtime filters when saveVariables is true', () => {
+    const initial = makeDashboardWithAdhoc([]);
+    const changed = makeDashboardWithAdhoc([
+      { key: 'host', operator: '=', value: 'localhost', origin: 'dashboard' },
+      { key: 'env', operator: '=', value: 'prod' },
+    ]);
 
-    it('should not report variable value changes when only origin filters differ', () => {
-      const initial = makeDashboardWithAdhoc([]);
-      const changed = makeDashboardWithAdhoc([{ key: 'host', operator: '=', value: 'localhost', origin: 'dashboard' }]);
+    getRawDashboardChanges(initial, changed, false, true, false);
 
-      const result = getRawDashboardChanges(initial, changed, false, false, false);
+    const savedFilters = (changed.templating!.list![0] as AdHocVariableModel).filters;
+    expect(savedFilters).toEqual([
+      { key: 'host', operator: '=', value: 'localhost', origin: 'dashboard' },
+      { key: 'env', operator: '=', value: 'prod' },
+    ]);
+  });
 
-      expect(result.hasVariableValueChanges).toBe(false);
-    });
+  it('should preserve origin filters and restore runtime filters when saveVariables is false', () => {
+    const initial = makeDashboardWithAdhoc([{ key: 'env', operator: '=', value: 'prod' }]);
+    const changed = makeDashboardWithAdhoc([
+      { key: 'host', operator: '=', value: 'localhost', origin: 'dashboard' },
+      { key: 'env', operator: '=', value: 'staging' },
+    ]);
 
-    it('should reset all filters when saveVariables is false', () => {
-      const initial = makeDashboardWithAdhoc([{ key: 'a', operator: '=', value: '1' }]);
-      const changed = makeDashboardWithAdhoc([
-        { key: 'a', operator: '=', value: '1' },
-        { key: 'host', operator: '=', value: 'localhost', origin: 'dashboard' },
-      ]);
+    getRawDashboardChanges(initial, changed, false, false, false);
 
-      getRawDashboardChanges(initial, changed, false, false, false);
+    const savedFilters = (changed.templating!.list![0] as AdHocVariableModel).filters;
+    expect(savedFilters).toEqual([
+      { key: 'host', operator: '=', value: 'localhost', origin: 'dashboard' },
+      { key: 'env', operator: '=', value: 'prod' },
+    ]);
+  });
 
-      const savedFilters = (changed.templating!.list![0] as AdHocVariableModel).filters;
-      expect(savedFilters).toEqual([{ key: 'a', operator: '=', value: '1' }]);
-    });
+  it('should detect schema changes when origin filters are added', () => {
+    const initial = makeDashboardWithAdhoc([]);
+    const changed = makeDashboardWithAdhoc([{ key: 'host', operator: '=', value: 'localhost', origin: 'dashboard' }]);
+
+    const result = getRawDashboardChanges(initial, changed, false, false, false);
+
+    expect(result.hasVariableValueChanges).toBe(false);
+    expect(result.hasChanges).toBe(true);
+  });
+
+  it('should detect schema changes when origin filters are removed', () => {
+    const initial = makeDashboardWithAdhoc([{ key: 'host', operator: '=', value: 'localhost', origin: 'dashboard' }]);
+    const changed = makeDashboardWithAdhoc([]);
+
+    const result = getRawDashboardChanges(initial, changed, false, false, false);
+
+    expect(result.hasVariableValueChanges).toBe(false);
+    expect(result.hasChanges).toBe(true);
   });
 });
 
@@ -854,5 +815,84 @@ describe('getRawDashboardV2Changes - custom variable query persistence', () => {
       expect(variable.spec.current?.value).toBe('$__all');
       expect(variable.spec.query).toBe('foo,bar');
     }
+  });
+});
+
+describe('plugin version bumped by rendering', () => {
+  const v1 = (pluginVersion: string, title = 'CPU'): Dashboard => ({
+    title: 'Dash',
+    schemaVersion: 30,
+    panels: [{ id: 1, type: 'timeseries', title, pluginVersion }],
+  });
+
+  it('is not an unsaved change on its own', () => {
+    const result = getRawDashboardChanges(v1('9.4.0'), v1('13.4.0'), false, false, false);
+
+    expect(result.hasChanges).toBe(false);
+    expect(result.diffCount).toBe(0);
+  });
+
+  it('still reports a real panel edit', () => {
+    const result = getRawDashboardChanges(v1('9.4.0'), v1('13.4.0', 'Memory'), false, false, false);
+    const paths = Object.values(result.diffs)
+      .flat()
+      .map((diff) => diff.path.join('/'));
+
+    expect(result.hasChanges).toBe(true);
+    expect(paths).toContain('panels/0/title');
+    expect(paths.some((path) => path.endsWith('pluginVersion'))).toBe(false);
+  });
+
+  it('is not an unsaved change for a v2 vizConfig version', () => {
+    const dashboard = (version: string, title = 'CPU'): DashboardV2Spec => ({
+      title: 'Dash',
+      description: '',
+      cursorSync: 'Off',
+      editable: true,
+      links: [],
+      tags: [],
+      preload: false,
+      liveNow: false,
+      timeSettings: {
+        from: 'now-6h',
+        to: 'now',
+        autoRefresh: '',
+        autoRefreshIntervals: [],
+        hideTimepicker: false,
+        fiscalYearStartMonth: 0,
+      },
+      variables: [],
+      annotations: [],
+      layout: { kind: 'GridLayout', spec: { items: [] } },
+      elements: {
+        panel1: {
+          kind: 'Panel',
+          spec: {
+            id: 1,
+            title,
+            links: [],
+            data: { kind: 'QueryGroup', spec: { queries: [], transformations: [], queryOptions: {} } },
+            vizConfig: {
+              kind: 'VizConfig',
+              group: 'timeseries',
+              version,
+              spec: { options: {}, fieldConfig: { defaults: {}, overrides: [] } },
+            },
+          },
+        },
+      },
+    });
+
+    const versionOnly = getRawDashboardV2Changes(dashboard('9.4.0'), dashboard('13.4.0'), false, false, false);
+    expect(versionOnly.hasChanges).toBe(false);
+
+    const edited = getRawDashboardV2Changes(dashboard('9.4.0'), dashboard('13.4.0', 'Memory'), false, false, false);
+    const paths = Object.values(edited.diffs)
+      .flat()
+      .map((diff) => diff.path.join('/'));
+
+    expect(edited.hasChanges).toBe(true);
+    expect(paths).toContain('elements/panel1/spec/title');
+    expect(paths.some((path) => path.endsWith('vizConfig/version'))).toBe(false);
   });
 });

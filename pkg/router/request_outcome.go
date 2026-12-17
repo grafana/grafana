@@ -5,17 +5,26 @@ import (
 	"errors"
 	"net"
 	"net/http"
+
+	"k8s.io/apiserver/pkg/endpoints/request"
+
+	"github.com/grafana/grafana/pkg/apimachinery/identity"
 )
 
 // How the router dispatched a request, for the request metrics' route label.
 const (
 	routeBackend   = "backend"   // proxied to, or served by, the group's backend
-	routeFallback  = "fallback"  // sent to the single-tenant fallback
-	routeDiscovery = "discovery" // root discovery (/apis, /openapi/v3), built by the router
-	routeNext      = "next"      // not the router's; passed to the next handler
+	routeFallback  = "fallback"  // sent to the loader's Fallback
+	routeDiscovery = "discovery" // root discovery (/apis) and /apis/discovery, built by the router
+	routeOpenAPI   = "openapi"   // the /openapi/v3 index and the discovery group's document, built by the router
+	routeNotFound  = "not_found" // nothing in the router serves the path
+	routeHidden    = "hidden"    // a group the caller may not see (visibility.go), with not_found's 404
 	routeInvalid   = "invalid"   // rejected before routing, such as a non-canonical path
 
+	routeNotAdmitted = "not_admitted" // refused by the Admission, such as for a rate limit
+
 	routeUnauthenticated = "unauthenticated" // rejected because the caller did not authenticate
+	routeForbidden       = "forbidden"       // rejected because the caller may not use the namespace in the path, or the status
 )
 
 // Why a request's backend failed, for grafana_router_backend_failures_total.
@@ -25,7 +34,8 @@ const (
 	failureTransport        = "transport"
 	failureRedirectRejected = "redirect_rejected"
 	failureOriginMismatch   = "stack_origin_mismatch"
-	failureAuth             = "auth"
+	// FailureAuth is a request the router failed to sign for its backend.
+	FailureAuth = "auth"
 )
 
 type requestOutcomeKey struct{}
@@ -37,11 +47,11 @@ type requestOutcome struct {
 	route    string
 	pluginID string
 	failure  string
-}
-
-func withRequestOutcome(req *http.Request) (*http.Request, *requestOutcome) {
-	outcome := &requestOutcome{}
-	return req.WithContext(context.WithValue(req.Context(), requestOutcomeKey{}, outcome)), outcome
+	// info is the request's info, parsed once by the request metrics for the
+	// verb label and reused by the handler. nil when the request did not
+	// parse, or was not instrumented.
+	info   *request.RequestInfo
+	caller identity.Requester
 }
 
 // withoutRequestOutcome detaches ctx from its request's outcome, for the
@@ -62,7 +72,13 @@ func setRoute(req *http.Request, route string) {
 	}
 }
 
-func setFailure(req *http.Request, reason string) {
+func setCaller(req *http.Request, caller identity.Requester) {
+	if outcome := outcomeOf(req); outcome != nil {
+		outcome.caller = caller
+	}
+}
+
+func SetFailure(req *http.Request, reason string) {
 	setContextFailure(req.Context(), reason)
 }
 
@@ -83,14 +99,17 @@ func setPluginID(req *http.Request, pluginID string) {
 // failureReason classifies a proxy failure. A request the caller abandoned
 // is not the backend's failure and has no reason.
 func failureReason(req *http.Request, err error) string {
-	if req.Context().Err() != nil {
+	if callerGone(req.Context()) != nil {
 		return ""
 	}
 	var netErr net.Error
+	var local *localProxyError
 	switch {
+	case errors.As(err, &local):
+		return local.reason
 	case errors.Is(err, errBackendRedirect):
 		return failureRedirectRejected
-	case errors.Is(err, errStackOriginMismatch):
+	case errors.Is(err, ErrBackendOriginMismatch):
 		return failureOriginMismatch
 	case errors.As(err, &netErr) && netErr.Timeout():
 		return failureTimeout

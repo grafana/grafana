@@ -1,10 +1,9 @@
-import { test, expect } from './fixtures';
+import { expect, test } from './fixtures';
 import { expectRowVisibility, flows } from './helpers';
+import { PINNED_FLAGS } from './pinnedFlags';
 
 test.use({
-  featureToggles: {
-    dashboardNewLayouts: true,
-  },
+  openFeature: { flags: PINNED_FLAGS },
   viewport: { width: 1920, height: 1080 },
 });
 

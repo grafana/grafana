@@ -24,6 +24,7 @@ import {
   makeFramePerSeries,
   prepareTimelineFields,
   prepareTimelineLegendItems,
+  ZERO_DURATION_END_OFFSET,
 } from './utils';
 
 const theme = createTheme();
@@ -61,6 +62,47 @@ describe('prepare timeline graph', () => {
     ];
     const info = prepareTimelineFields(frames, true, timeRange, theme);
     expect(info.warn).toEqual('No graphable fields');
+  });
+
+  it('warns "No graphable fields" when every value field is hidden from the viz', () => {
+    const hideFrom = { legend: false, tooltip: false, viz: true };
+    const frames = [
+      toDataFrame({
+        fields: [
+          { name: 'time', type: FieldType.time, values: [1, 2, 3] },
+          { name: 'a', type: FieldType.number, values: [1, 2, 3], config: { custom: { hideFrom } } },
+        ],
+      }),
+      toDataFrame({
+        fields: [
+          { name: 'time', type: FieldType.time, values: [1, 2, 3] },
+          { name: 'b', type: FieldType.string, values: ['x', 'y', 'z'], config: { custom: { hideFrom } } },
+        ],
+      }),
+    ];
+    const info = prepareTimelineFields(frames, true, timeRange, theme);
+    expect(info.warn).toEqual('No graphable fields');
+    expect(info.frames).toBeUndefined();
+  });
+
+  it('keeps frames when at least one value field is visible in the viz', () => {
+    const frames = [
+      toDataFrame({
+        fields: [
+          { name: 'time', type: FieldType.time, values: [1, 2, 3] },
+          {
+            name: 'hidden',
+            type: FieldType.number,
+            values: [1, 2, 3],
+            config: { custom: { hideFrom: { legend: false, tooltip: false, viz: true } } },
+          },
+          { name: 'visible', type: FieldType.number, values: [4, 5, 6] },
+        ],
+      }),
+    ];
+    const info = prepareTimelineFields(frames, true, timeRange, theme);
+    expect(info.warn).toBeUndefined();
+    expect(info.frames![0].fields.map((f) => f.name)).toEqual(['time', 'hidden', 'visible']);
   });
 
   it('errors with no frame', () => {
@@ -283,6 +325,46 @@ describe('prepare timeline graph', () => {
       [undefined, 'ERROR', undefined, null, undefined, 'WARNING', null, undefined],
     ]);
   });
+
+  describe('with start and end time fields', () => {
+    const range: TimeRange = { from: dateTime(0), to: dateTime(100), raw: { from: dateTime(0), to: dateTime(100) } };
+
+    const prepare = (start: number[], end: number[]) => {
+      const frame = toDataFrame({
+        fields: [
+          { name: 'start', type: FieldType.time, values: start },
+          { name: 'end', type: FieldType.time, values: end },
+          { name: 'state', type: FieldType.string, values: ['a', 'b', 'c'].slice(0, start.length) },
+        ],
+      });
+      const info = prepareTimelineFields([frame], false, range, theme);
+      return { frame, fields: info.frames![0].fields.map((f) => f.values) };
+    };
+
+    it('handles when the end and the start time are equal by moving the end to just after the start', () => {
+      const { fields } = prepare([10, 20, 30], [20, 20, 31]);
+
+      expect(fields).toEqual([
+        [10, 20, 20 + ZERO_DURATION_END_OFFSET, 30, 31],
+        ['a', 'b', null, 'c', null],
+      ]);
+    });
+
+    it('treats a state that ends before it starts like one that ends when it starts', () => {
+      const { fields } = prepare([10, 20, 30], [15, 18, 31]);
+
+      expect(fields).toEqual([
+        [10, 15, 20, 20 + ZERO_DURATION_END_OFFSET, 30, 31],
+        ['a', null, 'b', null, 'c', null],
+      ]);
+    });
+
+    it('does not modify the end times of the input frame', () => {
+      const { frame } = prepare([10, 20, 30], [20, 20, 31]);
+
+      expect(frame.fields[1].values).toEqual([20, 20, 31]);
+    });
+  });
 });
 
 describe('prepareFieldsForPagination', () => {
@@ -407,6 +489,35 @@ describe('findNextStateIndex', () => {
       expect(result).toEqual(2);
     });
   });
+
+  describe('equal consecutive values', () => {
+    // start/end time frame after the join: the last row is the null from the end time field
+    const field = {
+      name: 'value',
+      type: FieldType.number,
+      values: [0, 0, 1, null],
+      config: {},
+    };
+
+    it('skips equal values when merging', () => {
+      expect(findNextStateIndex(field, 0)).toEqual(2);
+      expect(findNextStateIndex(field, 0, true)).toEqual(2);
+    });
+
+    it('stops at the next value when not merging', () => {
+      expect(findNextStateIndex(field, 0, false)).toEqual(1);
+      expect(findNextStateIndex(field, 1, false)).toEqual(2);
+    });
+
+    it('ends at the null from the end time field', () => {
+      expect(findNextStateIndex(field, 2, false)).toEqual(3);
+    });
+
+    it('still skips undefined when not merging', () => {
+      const sparse = { ...field, values: [0, undefined, 0, 1] };
+      expect(findNextStateIndex(sparse, 0, false)).toEqual(2);
+    });
+  });
 });
 
 describe('getThresholdItems', () => {
@@ -486,6 +597,42 @@ describe('prepareTimelineLegendItems', () => {
     );
 
     expect(result).toHaveLength(1);
+  });
+
+  it.each([
+    { displayMode: LegendDisplayMode.List, expectedItems: 2 },
+    { displayMode: LegendDisplayMode.Hidden, expectedItems: undefined },
+  ])('should return $expectedItems legend items when displayMode is $displayMode', ({ displayMode, expectedItems }) => {
+    const frames = [
+      toDataFrame({
+        fields: [
+          { name: 'time', type: FieldType.time, values: [1, 2] },
+          {
+            name: 'value',
+            type: FieldType.number,
+            values: [10, 90],
+            config: {
+              color: { mode: FieldColorModeId.Thresholds },
+              thresholds: {
+                mode: ThresholdsMode.Absolute,
+                steps: [
+                  { value: -Infinity, color: 'green' },
+                  { value: 50, color: 'red' },
+                ],
+              },
+            },
+          },
+        ],
+      }),
+    ];
+
+    const result = prepareTimelineLegendItems(
+      frames,
+      { showLegend: true, displayMode, placement: 'bottom', calcs: [] },
+      theme
+    );
+
+    expect(result?.length).toBe(expectedItems);
   });
 });
 

@@ -1,4 +1,4 @@
-FROM golang:1.27.2-alpine
+FROM golang:1.27.5-alpine
 
 ADD webhook-listener.go /go/src/webhook/webhook-listener.go
 

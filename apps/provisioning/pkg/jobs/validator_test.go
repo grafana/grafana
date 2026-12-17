@@ -7,11 +7,13 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apiserver/pkg/admission"
 	"k8s.io/apiserver/pkg/authentication/user"
 
+	"github.com/grafana/authlib/authn"
 	authlib "github.com/grafana/authlib/types"
 
 	provisioning "github.com/grafana/grafana/apps/provisioning/pkg/apis/provisioning/v0alpha1"
@@ -846,6 +848,117 @@ func TestValidateJob(t *testing.T) {
 			},
 		},
 		{
+			name: "push action with a member of a configured collection",
+			job: &provisioning.Job{
+				ObjectMeta: metav1.ObjectMeta{Name: "test-job"},
+				Spec: provisioning.JobSpec{
+					Action:     provisioning.JobActionPush,
+					Repository: "test-repo",
+					Push: &provisioning.ExportJobOptions{
+						Resources: []provisioning.ResourceRef{
+							{Name: "ds-1", Kind: "DataSource", Group: "prometheus.datasource.grafana.app"},
+						},
+					},
+				},
+			},
+			supportedResources: []provisioning.SupportedResource{
+				{Group: "*.datasource.grafana.app", Kind: "DataSource"},
+			},
+			wantErr: false,
+		},
+		{
+			name: "push action omitting the group of a configured collection",
+			job: &provisioning.Job{
+				ObjectMeta: metav1.ObjectMeta{Name: "test-job"},
+				Spec: provisioning.JobSpec{
+					Action:     provisioning.JobActionPush,
+					Repository: "test-repo",
+					Push: &provisioning.ExportJobOptions{
+						Resources: []provisioning.ResourceRef{{Name: "ds-1", Kind: "DataSource"}},
+					},
+				},
+			},
+			supportedResources: []provisioning.SupportedResource{
+				{Group: "*.datasource.grafana.app", Kind: "DataSource"},
+			},
+			wantErr: true,
+			validateError: func(t *testing.T, err error) {
+				require.Contains(t, err.Error(), "spec.push.resources[0].group")
+				require.Contains(t, err.Error(), "served by several groups")
+			},
+		},
+		{
+			// Filtering the disabled declaration first left the active collection covering it.
+			name: "push action with a member declared on its own and disabled",
+			job: &provisioning.Job{
+				ObjectMeta: metav1.ObjectMeta{Name: "test-job"},
+				Spec: provisioning.JobSpec{
+					Action:     provisioning.JobActionPush,
+					Repository: "test-repo",
+					Push: &provisioning.ExportJobOptions{
+						Resources: []provisioning.ResourceRef{
+							{Name: "ds-1", Kind: "DataSource", Group: "prometheus.datasource.grafana.app"},
+						},
+					},
+				},
+			},
+			supportedResources: []provisioning.SupportedResource{
+				{Group: "prometheus.datasource.grafana.app", Kind: "DataSource", Disabled: true},
+				{Group: "*.datasource.grafana.app", Kind: "DataSource"},
+			},
+			wantErr: true,
+			validateError: func(t *testing.T, err error) {
+				require.Contains(t, err.Error(), "spec.push.resources[0].group")
+				require.Contains(t, err.Error(), "prometheus.datasource.grafana.app")
+			},
+		},
+		{
+			// Breaking on the concrete declaration accepted an empty group, which no client in
+			// the operator can route and which picks an arbitrary member in-process.
+			name: "push action omitting the group when a collection also declares the kind",
+			job: &provisioning.Job{
+				ObjectMeta: metav1.ObjectMeta{Name: "test-job"},
+				Spec: provisioning.JobSpec{
+					Action:     provisioning.JobActionPush,
+					Repository: "test-repo",
+					Push: &provisioning.ExportJobOptions{
+						Resources: []provisioning.ResourceRef{{Name: "ds-1", Kind: "DataSource"}},
+					},
+				},
+			},
+			supportedResources: []provisioning.SupportedResource{
+				{Group: "prometheus.datasource.grafana.app", Kind: "DataSource"},
+				{Group: "*.datasource.grafana.app", Kind: "DataSource"},
+			},
+			wantErr: true,
+			validateError: func(t *testing.T, err error) {
+				require.Contains(t, err.Error(), "spec.push.resources[0].group")
+				require.Contains(t, err.Error(), "served by several groups")
+			},
+		},
+		{
+			name: "push action naming the collection group itself",
+			job: &provisioning.Job{
+				ObjectMeta: metav1.ObjectMeta{Name: "test-job"},
+				Spec: provisioning.JobSpec{
+					Action:     provisioning.JobActionPush,
+					Repository: "test-repo",
+					Push: &provisioning.ExportJobOptions{
+						Resources: []provisioning.ResourceRef{
+							{Name: "ds-1", Kind: "DataSource", Group: "datasource.grafana.app"},
+						},
+					},
+				},
+			},
+			supportedResources: []provisioning.SupportedResource{
+				{Group: "*.datasource.grafana.app", Kind: "DataSource"},
+			},
+			wantErr: true,
+			validateError: func(t *testing.T, err error) {
+				require.Contains(t, err.Error(), "spec.push.resources[0].group")
+			},
+		},
+		{
 			name: "migrate action with wrong group for configured kind",
 			job: &provisioning.Job{
 				ObjectMeta: metav1.ObjectMeta{Name: "test-job"},
@@ -1235,7 +1348,7 @@ func TestAdmissionValidator_Validate(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			v := NewAdmissionValidator(nil, func(context.Context) bool { return tt.perfEnabled })
+			v := NewAdmissionValidator(func() []provisioning.SupportedResource { return nil }, func(context.Context) bool { return tt.perfEnabled }, nil)
 
 			var obj runtime.Object
 			if tt.obj != nil {
@@ -1244,7 +1357,7 @@ func TestAdmissionValidator_Validate(t *testing.T) {
 
 			attr := newAdmissionTestAttributes(obj, tt.operation)
 
-			err := v.Validate(context.Background(), attr, nil)
+			err := v.Validate(t.Context(), attr, nil)
 
 			if tt.wantErr {
 				require.Error(t, err)
@@ -1255,6 +1368,121 @@ func TestAdmissionValidator_Validate(t *testing.T) {
 			}
 
 			require.NoError(t, err)
+		})
+	}
+}
+
+// The supported resources can change while the process runs, so the validator reads them on
+// each validation.
+func TestAdmissionValidator_ReadsTheSupportedResourcesOnEachValidation(t *testing.T) {
+	dashboard := provisioning.SupportedResource{Group: "dashboard.grafana.app", Kind: "Dashboard"}
+	widget := provisioning.SupportedResource{Group: "example.ext.grafana.app", Kind: "Widget"}
+	supported := []provisioning.SupportedResource{dashboard}
+	v := NewAdmissionValidator(func() []provisioning.SupportedResource { return supported }, nil, func(context.Context) bool { return true })
+	job := &provisioning.Job{
+		ObjectMeta: metav1.ObjectMeta{Name: "test-job"},
+		Spec: provisioning.JobSpec{
+			Action:     provisioning.JobActionPush,
+			Repository: "test-repo",
+			Push: &provisioning.ExportJobOptions{
+				Resources: []provisioning.ResourceRef{{Name: "widget-1", Kind: "Widget", Group: "example.ext.grafana.app"}},
+			},
+		},
+	}
+
+	err := v.Validate(t.Context(), newAdmissionTestAttributes(job, admission.Create), nil)
+	require.ErrorContains(t, err, "kind is not supported for export")
+
+	supported = []provisioning.SupportedResource{dashboard, widget}
+	require.NoError(t, v.Validate(t.Context(), newAdmissionTestAttributes(job, admission.Create), nil))
+}
+
+func TestAdmissionValidator_RejectsActionsUsersCannotCreate(t *testing.T) {
+	serviceCtx, _, err := identity.WithProvisioningIdentity(t.Context(), "default")
+	require.NoError(t, err)
+	userCtx := identity.WithRequester(t.Context(), &identity.StaticRequester{Type: authlib.TypeUser, UserUID: "u1"})
+
+	pullRequest := provisioning.JobSpec{
+		Action:      provisioning.JobActionPullRequest,
+		Repository:  "test-repo",
+		PullRequest: &provisioning.PullRequestJobOptions{PR: 1, Ref: "ref"},
+	}
+	push := provisioning.JobSpec{Action: provisioning.JobActionPush, Repository: "test-repo", Push: &provisioning.ExportJobOptions{}}
+	migrate := provisioning.JobSpec{Action: provisioning.JobActionMigrate, Repository: "test-repo", Migrate: &provisioning.MigrateJobOptions{}}
+
+	tests := []struct {
+		name          string
+		ctx           context.Context
+		spec          provisioning.JobSpec
+		exportEnabled bool
+		wantErr       string
+	}{
+		{name: "user cannot create a pull request job", ctx: userCtx, spec: pullRequest, wantErr: "pull request jobs cannot be created via the API"},
+		{name: "service identity can create a pull request job", ctx: serviceCtx, spec: pullRequest},
+		{name: "push is rejected when export is disabled", ctx: userCtx, spec: push, wantErr: "push jobs require the provisioningExport feature flag"},
+		{name: "migrate is rejected when export is disabled", ctx: userCtx, spec: migrate, wantErr: "migrate jobs require the provisioningExport feature flag"},
+		{name: "push passes when export is enabled", ctx: userCtx, spec: push, exportEnabled: true},
+		{name: "migrate passes when export is enabled", ctx: userCtx, spec: migrate, exportEnabled: true},
+		{name: "service identity can create a push job when export is disabled", ctx: serviceCtx, spec: push},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			v := NewAdmissionValidator(
+				func() []provisioning.SupportedResource { return nil },
+				nil,
+				func(context.Context) bool { return tt.exportEnabled },
+			)
+			job := &provisioning.Job{ObjectMeta: metav1.ObjectMeta{Name: "test-job"}, Spec: tt.spec}
+
+			err := v.Validate(tt.ctx, newAdmissionTestAttributes(job, admission.Create), nil)
+
+			if tt.wantErr == "" {
+				require.NoError(t, err)
+				return
+			}
+			require.ErrorContains(t, err, tt.wantErr)
+			require.True(t, apierrors.IsInvalid(err), "should be a 422 so every job action fails the same way")
+		})
+	}
+}
+
+func TestAdmissionValidator_RejectsOptionsForAnotherActionOnCreate(t *testing.T) {
+	tests := []struct {
+		name    string
+		spec    provisioning.JobSpec
+		wantErr string
+	}{
+		{
+			name: "options for another action",
+			spec: provisioning.JobSpec{
+				Action:     provisioning.JobActionDelete,
+				Repository: "test-repo",
+				Delete:     &provisioning.DeleteJobOptions{Paths: []string{"a.json"}},
+				Pull:       &provisioning.SyncJobOptions{},
+			},
+			wantErr: `spec.pull: Forbidden: pull options are not allowed for action "delete"`,
+		},
+		{
+			name: "options on an orphan cleanup action",
+			spec: provisioning.JobSpec{
+				Action:     provisioning.JobActionDeleteResources,
+				Repository: "test-repo",
+				Pull:       &provisioning.SyncJobOptions{},
+			},
+			wantErr: "spec.pull: Forbidden",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			v := NewAdmissionValidator(func() []provisioning.SupportedResource { return nil }, nil, nil)
+			job := &provisioning.Job{ObjectMeta: metav1.ObjectMeta{Name: "test-job"}, Spec: tt.spec}
+
+			err := v.Validate(t.Context(), newAdmissionTestAttributes(job, admission.Create), nil)
+
+			require.ErrorContains(t, err, tt.wantErr)
+			require.True(t, apierrors.IsInvalid(err))
 		})
 	}
 }
@@ -1360,7 +1588,7 @@ func TestHistoricJobAdmissionValidator_Validate(t *testing.T) {
 
 			attr := newHistoricJobAdmissionTestAttributes(obj, tt.operation)
 
-			err := v.Validate(context.Background(), attr, nil)
+			err := v.Validate(t.Context(), attr, nil)
 
 			if tt.wantErr {
 				require.Error(t, err)
@@ -1400,15 +1628,10 @@ func newHistoricJobAdmissionTestAttributes(obj runtime.Object, op admission.Oper
 	)
 }
 
-// fakeProvisioningAuthInfo embeds StaticRequester to satisfy the Requester
-// interface while overriding the audience, so the token-audience branch of
-// IsProvisioningServiceIdentity can be exercised.
-type fakeProvisioningAuthInfo struct {
-	*identity.StaticRequester
-	audience []string
+func withProvisioningServiceIdentity(r identity.StaticRequester) *identity.StaticRequester {
+	r.AccessTokenClaims = &authn.Claims[authn.AccessTokenClaims]{Rest: authn.AccessTokenClaims{ServiceIdentity: "provisioning.grafana.app"}}
+	return &r
 }
-
-func (f fakeProvisioningAuthInfo) GetAudience() []string { return f.audience }
 
 func TestValidateAuthor(t *testing.T) {
 	requester := &identity.StaticRequester{
@@ -1420,10 +1643,7 @@ func TestValidateAuthor(t *testing.T) {
 	userCtx := identity.WithRequester(t.Context(), requester)
 	serviceCtx, _, err := identity.WithProvisioningIdentity(t.Context(), "default")
 	require.NoError(t, err)
-	audienceCtx := identity.WithRequester(t.Context(), fakeProvisioningAuthInfo{
-		StaticRequester: &identity.StaticRequester{Type: authlib.TypeAccessPolicy, UserUID: "42"},
-		audience:        []string{"provisioning.grafana.app"},
-	})
+	serviceIdentityCtx := identity.WithRequester(t.Context(), withProvisioningServiceIdentity(identity.StaticRequester{Type: authlib.TypeAccessPolicy, UserUID: "42"}))
 
 	annotations := map[string]string{
 		AnnoAuthor:       requester.GetName(),
@@ -1487,17 +1707,14 @@ func TestValidateAuthor(t *testing.T) {
 			wantErrContains: AnnoAuthorEmail + " may not be set by the provisioning service",
 		},
 		{
-			name:        "create by audience-based provisioning identity",
-			ctx:         audienceCtx,
+			name:        "create by the provisioning service identity",
+			ctx:         serviceIdentityCtx,
 			operation:   admission.Create,
 			annotations: map[string]string{AnnoAuthor: "grot", AnnoAuthorID: "123", AnnoAuthorOrigin: "github"},
 		},
 		{
-			name: "create by a user whose token carries the provisioning audience",
-			ctx: identity.WithRequester(t.Context(), fakeProvisioningAuthInfo{
-				StaticRequester: requester,
-				audience:        []string{"provisioning.grafana.app"},
-			}),
+			name:        "create by a user whose token carries the provisioning service identity",
+			ctx:         identity.WithRequester(t.Context(), withProvisioningServiceIdentity(*requester)),
 			operation:   admission.Create,
 			annotations: annotations,
 		},

@@ -1,53 +1,94 @@
 import type { MermaidConfig } from 'mermaid';
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { textUtil } from '@grafana/data';
 
 import { loadSandboxMermaid, loadSandboxRuntime } from './loadSandboxRuntime';
-import { resourceOrigin, type BlockedResource, type TextSandboxState } from './sandboxPolicy';
+import {
+  MAX_BLOCKED_URL_CHARS,
+  resourceOrigin,
+  urlChars,
+  type BlockedResource,
+  type BlockedUrl,
+  type TextSandboxState,
+} from './sandboxPolicy';
 import {
   isFrameNotification,
   randomId,
   TEXT_FRAME_PROTOCOL,
   type RenderCommand,
   type MermaidCommand,
+  type StylesCommand,
 } from './sandboxProtocol';
 
 export const WATCHDOG_TIMEOUT_MS = 15_000;
 
+type FullRenderCommand = Omit<RenderCommand, 'revision'> & { globalCss: string };
+
 let shellPolicy: Pick<TrustedTypePolicy, 'createHTML'> | undefined;
+
+// Route once per message instead of invoking every panel's listener for every frame notification.
+const frameListeners = new Map<string, (event: MessageEvent) => void>();
+
+function dispatchFrameMessage(event: MessageEvent) {
+  const message = event.data;
+  if (message && typeof message === 'object' && typeof message.channel === 'string') {
+    // The channel only routes the message; the controller still authenticates its source and payload.
+    frameListeners.get(message.channel)?.(event);
+  }
+}
+
+function listenToFrame(channel: string, listener: (event: MessageEvent) => void) {
+  if (frameListeners.size === 0) {
+    window.addEventListener('message', dispatchFrameMessage);
+  }
+  frameListeners.set(channel, listener);
+  return () => {
+    frameListeners.delete(channel);
+    if (frameListeners.size === 0) {
+      window.removeEventListener('message', dispatchFrameMessage);
+    }
+  };
+}
 
 export interface SandboxFrameProps {
   /** Sanitized when protected; legacy HTML respects the administrator's sanitizer setting. */
   html: string;
   globalCss: string;
+  css?: string;
   /** Omitted, not empty, for panels without dataframes. */
   policy?: string;
   mermaid?: MermaidConfig;
   diagramError?: string;
   title: string;
+  /** Lets absolutely positioned content lay out against the panel: the frame is otherwise only as tall as its flow content. */
+  minHeight?: number;
   onState: (state: TextSandboxState | undefined) => void;
   onHeight: (height: number, contentHeight: number) => void;
 }
 
 export function SandboxFrame(props: SandboxFrameProps) {
   const { html, globalCss, policy, mermaid, diagramError } = props;
+  // Content-only protected updates and CSS-only updates avoid restarting the document.
+  // Policy and diagram configuration changes still need a fresh runtime.
   const [documentVersion, setDocumentVersion] = useState({ html, globalCss, policy, mermaid, diagramError, id: 0 });
-  if (
-    documentVersion.html !== html ||
-    documentVersion.globalCss !== globalCss ||
+  const shellChanged =
     documentVersion.policy !== policy ||
     documentVersion.mermaid !== mermaid ||
-    documentVersion.diagramError !== diagramError
-  ) {
-    setDocumentVersion({ html, globalCss, policy, mermaid, diagramError, id: documentVersion.id + 1 });
+    documentVersion.diagramError !== diagramError;
+  const contentChanged = documentVersion.html !== html;
+  if (contentChanged || documentVersion.globalCss !== globalCss || shellChanged) {
+    // Legacy scripts need a fresh realm.
+    const recreate = shellChanged || (contentChanged && policy === undefined);
+    setDocumentVersion({ html, globalCss, policy, mermaid, diagramError, id: documentVersion.id + Number(recreate) });
   }
-  // Fresh documents isolate each render's messages and runtime; an applied CSP also cannot be relaxed in place.
-  return <FrameDocument key={documentVersion.id} {...props} />;
+  // The controller tracks failures and blocked loads synchronously; React state would lag a batched update.
+  const recreate = useCallback(() => setDocumentVersion((current) => ({ ...current, id: current.id + 1 })), []);
+  return <FrameDocument key={documentVersion.id} {...props} onRecreate={recreate} />;
 }
 
-function FrameDocument(props: SandboxFrameProps) {
-  const { title, onState, onHeight } = props;
+function FrameDocument(props: SandboxFrameProps & { onRecreate: () => void }) {
+  const { title, minHeight = 0, onState, onHeight } = props;
   const { iframeRef, sandboxState, dimensions, protectedFrame } = useFrameRuntime(props);
 
   // Keep reporting separate from runtime setup: state or consumer changes must not restart the frame's protocol.
@@ -79,8 +120,10 @@ function FrameDocument(props: SandboxFrameProps) {
       data-text-content-height={dimensions.contentHeight || undefined}
       style={{
         width: '100%',
-        height: dimensions.height,
+        height: Math.max(dimensions.height, minHeight),
         border: 0,
+        // Inline frames leave a baseline gap below, which overflows a container sized to the frame.
+        display: 'block',
       }}
     />
   );
@@ -89,10 +132,12 @@ function FrameDocument(props: SandboxFrameProps) {
 function useFrameRuntime({
   html,
   globalCss,
+  css,
   policy,
   mermaid,
   diagramError = 'Diagram could not be rendered',
-}: SandboxFrameProps) {
+  onRecreate,
+}: SandboxFrameProps & { onRecreate: () => void }) {
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const [sandboxState, setSandboxState] = useState<TextSandboxState>({ status: 'loading', resources: [] });
   const [dimensions, setDimensions] = useState({ height: 1, contentHeight: 0 });
@@ -100,6 +145,29 @@ function useFrameRuntime({
   // srcdoc inherits deployment CSP, so reuse Grafana's server nonce when one is present.
   const [nonce] = useState(() => document.querySelector<HTMLScriptElement>('script[nonce]')?.nonce || randomId());
   const protectedFrame = policy !== undefined;
+
+  const controllerRef = useRef<ReturnType<typeof createFrameController> | null>(null);
+  const command = useMemo<FullRenderCommand>(
+    () => ({
+      protocol: TEXT_FRAME_PROTOCOL,
+      channel,
+      type: 'render',
+      html,
+      globalCss,
+      css,
+      mermaid,
+      diagramError,
+    }),
+    [channel, html, globalCss, css, mermaid, diagramError]
+  );
+  const latestCommand = useRef(command);
+  useLayoutEffect(() => {
+    latestCommand.current = command;
+    if (controllerRef.current?.update(command) === false) {
+      // Failed documents and blocked stylesheet loads need a fresh attempt.
+      onRecreate();
+    }
+  }, [command, onRecreate]);
 
   useLayoutEffect(() => {
     if (!iframeRef.current) {
@@ -110,26 +178,27 @@ function useFrameRuntime({
       policy,
       nonce,
       protectedFrame,
-      renderCommand: {
-        protocol: TEXT_FRAME_PROTOCOL,
-        channel,
-        type: 'render',
-        html,
-        globalCss,
-        mermaid,
-        diagramError,
-      },
+      renderCommand: latestCommand.current,
+      onRecreate,
+      onReset: () => setSandboxState({ status: 'loading', resources: [] }),
       onStatus: (status) =>
         setSandboxState((current) => (current.status === status ? current : { ...current, status })),
-      onResize: setDimensions,
+      onResize: (incoming) =>
+        setDimensions((current) =>
+          current.height === incoming.height && current.contentHeight === incoming.contentHeight ? current : incoming
+        ),
       onBlocked: (incoming) =>
         setSandboxState((current) => {
-          const resources = mergeBlockedResources(current.resources, incoming);
+          const resources = mergeResources(current.resources, incoming);
           return resources === current.resources ? current : { ...current, resources };
         }),
     });
-    return controller.dispose;
-  }, [channel, diagramError, globalCss, html, mermaid, nonce, policy, protectedFrame]);
+    controllerRef.current = controller;
+    return () => {
+      controllerRef.current = null;
+      controller.dispose();
+    };
+  }, [channel, nonce, policy, protectedFrame, onRecreate]);
 
   return { iframeRef, sandboxState, dimensions, protectedFrame };
 }
@@ -139,7 +208,9 @@ interface FrameControllerOptions {
   policy?: string;
   nonce: string;
   protectedFrame: boolean;
-  renderCommand: RenderCommand;
+  renderCommand: FullRenderCommand;
+  onRecreate: () => void;
+  onReset: () => void;
   onStatus: (status: TextSandboxState['status']) => void;
   onResize: (dimensions: { height: number; contentHeight: number }) => void;
   onBlocked: (resources: BlockedResource[]) => void;
@@ -151,20 +222,26 @@ function createFrameController({
   nonce,
   protectedFrame,
   renderCommand,
+  onRecreate,
+  onReset,
   onStatus,
   onResize,
   onBlocked,
 }: FrameControllerOptions) {
   // Protocol guards update synchronously, independently of React's reported state.
   let renderedDocument: string | undefined;
+  let revision = 0;
+  let styleRevision = 0;
   let hasFailed = false;
+  let hasBlocked = false;
+  let panelStylesChangedSinceRender = false;
   let mermaidRequested = false;
   let disposed = false;
   const expectedOrigin = protectedFrame ? 'null' : window.location.origin;
   // Opaque-origin frames require '*'; commands still target only this document's WindowProxy.
   const targetOrigin = protectedFrame ? '*' : window.location.origin;
   let watchdog = window.setTimeout(fail, WATCHDOG_TIMEOUT_MS);
-  window.addEventListener('message', onMessage);
+  const stopListening = listenToFrame(renderCommand.channel, onMessage);
   void loadSandboxRuntime()
     .then((runtimeSource) => {
       if (disposed) {
@@ -176,6 +253,7 @@ function createFrameController({
         nonce,
         channel: renderCommand.channel,
         parentOrigin: window.location.origin,
+        colorScheme: getComputedStyle(iframe).colorScheme,
       });
       assignFrameShell(iframe, shell);
     })
@@ -193,7 +271,8 @@ function createFrameController({
       event.source !== iframe.contentWindow ||
       event.origin !== expectedOrigin ||
       !isFrameNotification(message) ||
-      message.channel !== renderCommand.channel
+      message.channel !== renderCommand.channel ||
+      (message.type !== 'ready' && message.revision !== revision)
     ) {
       return;
     }
@@ -221,15 +300,24 @@ function createFrameController({
     // Moving an iframe within the DOM reloads its srcdoc. The new document passed its own CSP check, so it is a
     // fresh attempt even if the previous one failed.
     if (renderedDocument !== undefined) {
+      revision++;
+      onReset();
       hasFailed = false;
+      hasBlocked = false;
       mermaidRequested = false;
       clearTimeout(watchdog);
       watchdog = window.setTimeout(fail, WATCHDOG_TIMEOUT_MS);
     } else if (hasFailed) {
-      return;
+      // A busy main thread can delay the first ready past the watchdog, for example while a large
+      // dashboard mounts during a report render. The frame passed its CSP check, so give it a fresh attempt.
+      hasFailed = false;
+      onReset();
+      clearTimeout(watchdog);
+      watchdog = window.setTimeout(fail, WATCHDOG_TIMEOUT_MS);
     }
+    panelStylesChangedSinceRender = false;
     renderedDocument = documentId;
-    iframe.contentWindow?.postMessage(renderCommand, targetOrigin);
+    iframe.contentWindow?.postMessage({ ...renderCommand, revision }, targetOrigin);
   }
 
   function loadRequestedMermaid() {
@@ -239,8 +327,8 @@ function createFrameController({
     mermaidRequested = true;
     const target = iframe.contentWindow;
     // A reloaded document requests its own copy; a late result for the previous one must not fail it.
-    const requestedBy = renderedDocument;
-    const isCurrent = () => !disposed && renderedDocument === requestedBy;
+    const requestedBy = revision;
+    const isCurrent = () => !disposed && revision === requestedBy;
     void loadSandboxMermaid()
       .then((source) => {
         if (!isCurrent() || hasFailed || !target || iframe.contentWindow !== target) {
@@ -250,6 +338,7 @@ function createFrameController({
           protocol: TEXT_FRAME_PROTOCOL,
           channel: renderCommand.channel,
           type: 'mermaid-source',
+          revision,
           source,
         };
         target.postMessage(command, targetOrigin);
@@ -277,6 +366,13 @@ function createFrameController({
 
   function recordBlockedResources(resources: BlockedResource[]) {
     if (renderedDocument !== undefined) {
+      // CSP reports can arrive after a stylesheet is replaced. A fresh document reports
+      // only resources still blocked by the current HTML and styles.
+      if (panelStylesChangedSinceRender) {
+        onRecreate();
+        return;
+      }
+      hasBlocked = true;
       onBlocked(resources);
     }
   }
@@ -290,10 +386,59 @@ function createFrameController({
   function dispose() {
     disposed = true;
     clearTimeout(watchdog);
-    window.removeEventListener('message', onMessage);
+    stopListening();
   }
 
-  return { dispose };
+  /** Returns false when the content change needs a fresh document. */
+  function update(next: FullRenderCommand): boolean {
+    const contentChanged =
+      next.html !== renderCommand.html ||
+      next.mermaid !== renderCommand.mermaid ||
+      next.diagramError !== renderCommand.diagramError;
+    const cssChanged = next.globalCss !== renderCommand.globalCss;
+    const panelCssChanged = next.css !== renderCommand.css;
+    if (!contentChanged && !cssChanged && !panelCssChanged) {
+      return true;
+    }
+    if ((contentChanged || panelCssChanged) && (hasFailed || hasBlocked)) {
+      return false;
+    }
+    renderCommand = next;
+    if (!contentChanged) {
+      // Fonts can finish after content or diagrams start rendering. Keep their revision and reports intact.
+      if (renderedDocument !== undefined) {
+        panelStylesChangedSinceRender ||= panelCssChanged;
+        const styles: StylesCommand = {
+          protocol: TEXT_FRAME_PROTOCOL,
+          channel: renderCommand.channel,
+          type: 'styles',
+          revision,
+          styleRevision: ++styleRevision,
+          globalCss: cssChanged ? renderCommand.globalCss : undefined,
+          css: renderCommand.css,
+        };
+        iframe.contentWindow?.postMessage(styles, targetOrigin);
+      }
+      return true;
+    }
+    revision++;
+    panelStylesChangedSinceRender = false;
+    hasFailed = false;
+    mermaidRequested = false;
+    onReset();
+    clearTimeout(watchdog);
+    watchdog = window.setTimeout(fail, WATCHDOG_TIMEOUT_MS);
+    if (renderedDocument !== undefined) {
+      // Inlined fonts make CSS large; retaining the stylesheet must also avoid resending its bytes.
+      iframe.contentWindow?.postMessage(
+        { ...renderCommand, globalCss: cssChanged ? renderCommand.globalCss : undefined, revision },
+        targetOrigin
+      );
+    }
+    return true;
+  }
+
+  return { dispose, update };
 }
 
 function buildFrameShell({
@@ -302,12 +447,14 @@ function buildFrameShell({
   nonce,
   channel,
   parentOrigin,
+  colorScheme,
 }: {
   runtimeSource: string;
   policy?: string;
   nonce: string;
   channel: string;
   parentOrigin: string;
+  colorScheme: string;
 }) {
   const escape = textUtil.escapeHtml;
   const appliedPolicy = policy?.replace("script-src 'none'", `script-src 'nonce-${nonce}'`);
@@ -315,9 +462,12 @@ function buildFrameShell({
   const cspMeta =
     escapedPolicy === undefined ? '' : `<meta http-equiv="Content-Security-Policy" content="${escapedPolicy}">`;
   const policyAttribute = escapedPolicy === undefined ? '' : ` data-policy="${escapedPolicy}"`;
+  // A frame whose color scheme differs from its host paints an opaque white backdrop before the runtime themes it.
+  const schemeMeta =
+    colorScheme === 'dark' || colorScheme === 'light' ? `<meta name="color-scheme" content="${colorScheme}">` : '';
   const scriptSource = runtimeSource.replace(/<\/script/gi, '<\\/script');
 
-  return `<!doctype html><html><head><meta http-equiv="x-dns-prefetch-control" content="off">${cspMeta}<base target="_blank"></head><body><script nonce="${escape(nonce)}" data-channel="${escape(channel)}" data-parent-origin="${escape(parentOrigin)}"${policyAttribute}>${scriptSource}</script></body></html>`;
+  return `<!doctype html><html><head><meta http-equiv="x-dns-prefetch-control" content="off">${schemeMeta}${cspMeta}<base target="_blank"></head><body><script nonce="${escape(nonce)}" data-channel="${escape(channel)}" data-parent-origin="${escape(parentOrigin)}"${policyAttribute}>${scriptSource}</script></body></html>`;
 }
 
 function assignFrameShell(iframe: HTMLIFrameElement, shell: string) {
@@ -329,16 +479,55 @@ function assignFrameShell(iframe: HTMLIFrameElement, shell: string) {
   Object.assign(iframe, { srcdoc: shellPolicy?.createHTML(shell) ?? shell });
 }
 
-function mergeBlockedResources(current: BlockedResource[], incoming: BlockedResource[]): BlockedResource[] {
+/** Returns `current` when nothing changed, so a repeated report doesn't re-render. */
+function mergeResources(current: BlockedResource[], reported: BlockedResource[]): BlockedResource[] {
+  let changed = false;
   const resources = [...current];
-  for (const resource of incoming) {
-    const normalized = {
-      directive: resource.directive,
-      origin: resource.origin ? resourceOrigin(resource.origin) : undefined,
-    };
-    if (!resources.some((entry) => entry.directive === normalized.directive && entry.origin === normalized.origin)) {
-      resources.push(normalized);
+  for (const resource of reported) {
+    const origin = resource.origin ? resourceOrigin(resource.origin) : undefined;
+    // The frame is untrusted, so drop URLs that don't match the origin they're reported under.
+    const urls = origin ? resource.urls?.filter(({ url }) => resourceOrigin(url) === origin) : undefined;
+    let index = resources.findIndex((entry) => entry.directive === resource.directive && entry.origin === origin);
+    if (index === -1) {
+      index = resources.push({ directive: resource.directive, origin }) - 1;
+      changed = true;
+    }
+    if (!urls) {
+      continue;
+    }
+    const entry = resources[index];
+    const merged = mergeUrls(entry.urls ?? [], urls);
+    const truncated = Boolean(entry.truncated || resource.truncated || merged.dropped);
+    if (merged.urls !== entry.urls || truncated !== Boolean(entry.truncated)) {
+      resources[index] = { ...entry, urls: merged.urls, ...(truncated && { truncated }) };
+      changed = true;
     }
   }
-  return resources.length === current.length ? current : resources;
+  return changed ? resources : current;
+}
+
+/** `dropped` is true when the budget left out a URL. */
+function mergeUrls(current: BlockedUrl[], reported: BlockedUrl[]): { urls: BlockedUrl[]; dropped: boolean } {
+  let changed = false;
+  let dropped = false;
+  let chars = urlChars(current);
+  const urls = [...current];
+  const indexes = new Map(urls.map(({ url }, index) => [url, index]));
+  for (const entry of reported) {
+    const index = indexes.get(entry.url);
+    if (index === undefined) {
+      if (chars + entry.url.length > MAX_BLOCKED_URL_CHARS) {
+        dropped = true;
+        continue;
+      }
+      indexes.set(entry.url, urls.length);
+      urls.push({ url: entry.url, count: entry.count });
+      chars += entry.url.length;
+      changed = true;
+    } else if (entry.count > urls[index].count) {
+      urls[index] = { url: entry.url, count: entry.count };
+      changed = true;
+    }
+  }
+  return { urls: changed ? urls : current, dropped };
 }

@@ -12,7 +12,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 
-	annotationV0 "github.com/grafana/grafana/apps/annotation/pkg/apis/annotation/v0alpha1"
+	annotationv1beta1 "github.com/grafana/grafana/apps/annotation/pkg/apis/annotation/v1beta1"
 	storev1 "github.com/grafana/grafana/pkg/registry/apps/annotation/storepb/v1"
 )
 
@@ -43,7 +43,7 @@ func (s *storeGRPC) Close() error {
 	return s.conn.Close()
 }
 
-func (s *storeGRPC) Get(ctx context.Context, namespace, name string) (*annotationV0.Annotation, error) {
+func (s *storeGRPC) Get(ctx context.Context, namespace, name string) (*annotationv1beta1.Annotation, error) {
 	req := &storev1.GetRequest{
 		Namespace: namespace,
 		Name:      name,
@@ -68,7 +68,7 @@ func (s *storeGRPC) List(ctx context.Context, namespace string, opts ListOptions
 		return nil, mapGRPCError(err)
 	}
 
-	items := make([]annotationV0.Annotation, 0, len(resp.Items))
+	items := make([]annotationv1beta1.Annotation, 0, len(resp.Items))
 	for _, protoAnno := range resp.Items {
 		items = append(items, *fromProtoAnnotation(protoAnno))
 	}
@@ -79,7 +79,7 @@ func (s *storeGRPC) List(ctx context.Context, namespace string, opts ListOptions
 	}, nil
 }
 
-func (s *storeGRPC) Create(ctx context.Context, anno *annotationV0.Annotation) (*annotationV0.Annotation, error) {
+func (s *storeGRPC) Create(ctx context.Context, anno *annotationv1beta1.Annotation) (*annotationv1beta1.Annotation, error) {
 	req := &storev1.CreateRequest{
 		Annotation: toProtoAnnotation(anno),
 	}
@@ -92,7 +92,7 @@ func (s *storeGRPC) Create(ctx context.Context, anno *annotationV0.Annotation) (
 	return fromProtoAnnotation(resp.Annotation), nil
 }
 
-func (s *storeGRPC) Update(ctx context.Context, anno *annotationV0.Annotation) (*annotationV0.Annotation, error) {
+func (s *storeGRPC) Update(ctx context.Context, anno *annotationv1beta1.Annotation) (*annotationv1beta1.Annotation, error) {
 	req := &storev1.UpdateRequest{
 		Annotation: toProtoAnnotation(anno),
 	}
@@ -228,6 +228,11 @@ func mapGRPCError(err error) error {
 	}
 
 	switch st.Code() {
+	case codes.Canceled:
+		// Wrap the sentinel so the caller still sees a cancellation: the code itself
+		// does not survive, and a 500 here would count a client disconnect as a
+		// server error.
+		return fmt.Errorf("%w: %s", context.Canceled, st.Message())
 	case codes.NotFound:
 		return fmt.Errorf("%w: %s", ErrNotFound, st.Message())
 	case codes.AlreadyExists:
@@ -246,6 +251,8 @@ func mapToGRPCStatus(err error) error {
 	}
 
 	switch {
+	case errors.Is(err, context.Canceled):
+		return status.Error(codes.Canceled, err.Error())
 	case errors.Is(err, ErrNotFound):
 		return status.Error(codes.NotFound, err.Error())
 	case errors.Is(err, ErrAlreadyExists):
@@ -257,8 +264,8 @@ func mapToGRPCStatus(err error) error {
 	return status.Error(codes.Internal, err.Error())
 }
 
-// toProtoAnnotation converts a v0alpha1.Annotation to proto Annotation
-func toProtoAnnotation(anno *annotationV0.Annotation) *storev1.Annotation {
+// toProtoAnnotation converts a v1beta1.Annotation to proto Annotation
+func toProtoAnnotation(anno *annotationv1beta1.Annotation) *storev1.Annotation {
 	if anno == nil {
 		return nil
 	}
@@ -293,13 +300,13 @@ func toProtoAnnotation(anno *annotationV0.Annotation) *storev1.Annotation {
 	return protoAnno
 }
 
-// fromProtoAnnotation converts a proto Annotation to v0alpha1.Annotation
-func fromProtoAnnotation(protoAnno *storev1.Annotation) *annotationV0.Annotation {
+// fromProtoAnnotation converts a proto Annotation to v1beta1.Annotation
+func fromProtoAnnotation(protoAnno *storev1.Annotation) *annotationv1beta1.Annotation {
 	if protoAnno == nil {
 		return nil
 	}
 
-	anno := &annotationV0.Annotation{
+	anno := &annotationv1beta1.Annotation{
 		ObjectMeta: metav1.ObjectMeta{
 			Name:      protoAnno.Name,
 			Namespace: protoAnno.Namespace,
@@ -317,7 +324,7 @@ func fromProtoAnnotation(protoAnno *storev1.Annotation) *annotationV0.Annotation
 	}
 
 	if protoAnno.Spec != nil {
-		anno.Spec = annotationV0.AnnotationSpec{
+		anno.Spec = annotationv1beta1.AnnotationSpec{
 			Text:   protoAnno.Spec.Text,
 			Time:   protoAnno.Spec.Time,
 			Tags:   protoAnno.Spec.Tags,

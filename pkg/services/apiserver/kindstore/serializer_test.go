@@ -16,12 +16,12 @@ import (
 	"k8s.io/apiserver/pkg/warning"
 
 	"github.com/grafana/grafana-app-sdk/app"
-	pluginv3 "github.com/grafana/grafana-app-sdk/plugin/genproto/grafana/plugin/v3"
+	pluginproto "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/v3/plugin"
 )
 
-type conversionClientFunc func(context.Context, *pluginv3.ConvertObjectsRequest) (*pluginv3.ConvertObjectsResponse, error)
+type conversionClientFunc func(context.Context, *pluginproto.ConvertObjectsRequest) (*pluginproto.ConvertObjectsResponse, error)
 
-func (f conversionClientFunc) ConvertObjects(ctx context.Context, req *pluginv3.ConvertObjectsRequest) (*pluginv3.ConvertObjectsResponse, error) {
+func (f conversionClientFunc) ConvertObjects(ctx context.Context, req *pluginproto.ConvertObjectsRequest) (*pluginproto.ConvertObjectsResponse, error) {
 	return f(ctx, req)
 }
 
@@ -29,30 +29,26 @@ func TestConversionSerializer(t *testing.T) {
 	gvk := schema.GroupVersionKind{Group: "example-app", Version: "v2", Kind: "TestKind"}
 	raw := []byte(`{"apiVersion":"example-app/v1","kind":"TestKind","metadata":{"name":"test","resourceVersion":"123"},"spec":{"old":"value"}}`)
 	converted := []byte(`{"apiVersion":"example-app/v2","kind":"TestKind","metadata":{"name":"test","resourceVersion":"123"},"spec":{"new":"value"}}`)
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	recorder := &warningRecorder{}
 	ctx = warning.WithWarningRecorder(ctx, recorder)
 	calls := 0
-	client := conversionClientFunc(func(gotCtx context.Context, req *pluginv3.ConvertObjectsRequest) (*pluginv3.ConvertObjectsResponse, error) {
+	client := conversionClientFunc(func(gotCtx context.Context, req *pluginproto.ConvertObjectsRequest) (*pluginproto.ConvertObjectsResponse, error) {
 		calls++
 		require.Same(t, ctx, gotCtx)
-		require.Equal(t, gvk.Group, req.GetApi().GetGroup())
-		require.Equal(t, gvk.Version, req.GetApi().GetVersion())
-		require.Equal(t, gvk.Version, req.GetTargetVersion())
+		require.Equal(t, gvk.Group, req.GetTarget().GetGroup())
+		require.Equal(t, gvk.Version, req.GetTarget().GetVersion())
+		require.Equal(t, gvk.Kind, req.GetTarget().GetKind())
 		require.NotEmpty(t, req.GetUid())
 		require.Len(t, req.GetObjects(), 1)
-		obj := req.GetObjects()[0]
-		require.Equal(t, "v1", obj.GetGvk().GetVersion())
-		require.Equal(t, gvk.Group, obj.GetGvk().GetGroup())
-		require.Equal(t, gvk.Kind, obj.GetGvk().GetKind())
-		require.Equal(t, raw, obj.GetRaw())
-		return pluginv3.ConvertObjectsResponse_builder{Converted: []*pluginv3.ConvertObjectsResponse_Object{
-			pluginv3.ConvertObjectsResponse_Object_builder{Raw: converted, Warnings: []string{"deprecated field"}}.Build(),
+		require.Equal(t, raw, req.GetObjects()[0])
+		return pluginproto.ConvertObjectsResponse_builder{Converted: []*pluginproto.ConvertObjectsResponse_Object{
+			pluginproto.ConvertObjectsResponse_Object_builder{Raw: converted, Warnings: []string{"deprecated field"}}.Build(),
 		}}.Build(), nil
 	})
 	opts, scoped := newStoreOpts(t, gvk)
-	_, err := New(gvk, app.ManifestVersionKind{Kind: gvk.Kind, Plural: "testkinds", Conversion: true}, nil, client, opts, nil)
+	_, err := New(gvk, app.ManifestVersionKind{Kind: gvk.Kind, Plural: "testkinds", Resource: "testkinds", Conversion: true}, nil, client, opts, nil)
 	require.NoError(t, err)
 	require.NotNil(t, scoped.Serializer)
 	serializer := scoped.Serializer
@@ -89,37 +85,79 @@ func TestConversionSerializer(t *testing.T) {
 	require.Equal(t, 2, calls)
 
 	opts, scoped = newStoreOpts(t, gvk)
-	_, err = New(gvk, app.ManifestVersionKind{Kind: gvk.Kind, Plural: "testkinds"}, nil, nil, opts, nil)
+	_, err = New(gvk, app.ManifestVersionKind{Kind: gvk.Kind, Plural: "testkinds", Resource: "testkinds"}, nil, nil, opts, nil)
 	require.NoError(t, err)
 	require.Nil(t, scoped.Serializer)
 }
 
+func TestConversionSerializerNamespace(t *testing.T) {
+	gvk := schema.GroupVersionKind{Group: "example-app", Version: "v2", Kind: "TestKind"}
+	for _, tc := range []struct {
+		name       string
+		namespaces []string
+		want       string
+	}{
+		{name: "single object", namespaces: []string{"default"}, want: "default"},
+		{name: "same namespace", namespaces: []string{"default", "default"}, want: "default"},
+		{name: "mixed namespaces", namespaces: []string{"default", "other", "default"}},
+		{name: "cluster scoped", namespaces: []string{"", ""}},
+		{name: "cluster and namespace scoped", namespaces: []string{"", "default"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			data := make([][]byte, 0, len(tc.namespaces))
+			converted := make([]*pluginproto.ConvertObjectsResponse_Object, 0, len(tc.namespaces))
+			for _, namespace := range tc.namespaces {
+				obj := &unstructured.Unstructured{}
+				obj.SetGroupVersionKind(gvk)
+				obj.SetNamespace(namespace)
+				raw, err := obj.MarshalJSON()
+				require.NoError(t, err)
+				converted = append(converted, pluginproto.ConvertObjectsResponse_Object_builder{Raw: raw}.Build())
+				obj.SetAPIVersion("example-app/v1")
+				raw, err = obj.MarshalJSON()
+				require.NoError(t, err)
+				data = append(data, raw)
+			}
+			calls := 0
+			serializer := &conversionSerializer{gvk: gvk, client: conversionClientFunc(func(_ context.Context, req *pluginproto.ConvertObjectsRequest) (*pluginproto.ConvertObjectsResponse, error) {
+				calls++
+				require.Equal(t, tc.want, req.GetNamespace())
+				require.Equal(t, tc.want != "", req.HasNamespace())
+				return pluginproto.ConvertObjectsResponse_builder{Converted: converted}.Build(), nil
+			})}
+			_, err := serializer.DecodeBatch(t.Context(), data)
+			require.NoError(t, err)
+			require.Equal(t, 1, calls)
+		})
+	}
+}
+
 func TestConversionSerializerErrors(t *testing.T) {
 	failure := errors.New("unavailable")
-	status := &pluginv3.StatusResult{}
+	status := &pluginproto.StatusResult{}
 	status.SetMessage("unsupported version")
 	for _, tc := range []struct {
 		name     string
-		response *pluginv3.ConvertObjectsResponse
+		response *pluginproto.ConvertObjectsResponse
 		err      error
 		want     string
 	}{
 		{name: "transport", err: failure, want: "unavailable"},
-		{name: "plugin", response: pluginv3.ConvertObjectsResponse_builder{Error: status}.Build(), want: "unsupported version"},
+		{name: "plugin", response: pluginproto.ConvertObjectsResponse_builder{Error: status}.Build(), want: "unsupported version"},
 		{name: "nil response", want: "returned 0 objects"},
-		{name: "empty response", response: &pluginv3.ConvertObjectsResponse{}, want: "returned 0 objects"},
-		{name: "extra objects", response: pluginv3.ConvertObjectsResponse_builder{Converted: []*pluginv3.ConvertObjectsResponse_Object{{}, {}}}.Build(), want: "returned 2 objects"},
-		{name: "invalid JSON", response: pluginv3.ConvertObjectsResponse_builder{Converted: []*pluginv3.ConvertObjectsResponse_Object{pluginv3.ConvertObjectsResponse_Object_builder{Raw: []byte(`{`)}.Build()}}.Build(), want: "unexpected end"},
+		{name: "empty response", response: &pluginproto.ConvertObjectsResponse{}, want: "returned 0 objects"},
+		{name: "extra objects", response: pluginproto.ConvertObjectsResponse_builder{Converted: []*pluginproto.ConvertObjectsResponse_Object{{}, {}}}.Build(), want: "returned 2 objects"},
+		{name: "invalid JSON", response: pluginproto.ConvertObjectsResponse_builder{Converted: []*pluginproto.ConvertObjectsResponse_Object{pluginproto.ConvertObjectsResponse_Object_builder{Raw: []byte(`{`)}.Build()}}.Build(), want: "unexpected end"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			gvk := schema.GroupVersionKind{Group: "example-app", Version: "v2", Kind: "TestKind"}
 			opts, scoped := newStoreOpts(t, gvk)
-			client := conversionClientFunc(func(context.Context, *pluginv3.ConvertObjectsRequest) (*pluginv3.ConvertObjectsResponse, error) {
+			client := conversionClientFunc(func(context.Context, *pluginproto.ConvertObjectsRequest) (*pluginproto.ConvertObjectsResponse, error) {
 				return tc.response, tc.err
 			})
-			_, err := New(gvk, app.ManifestVersionKind{Kind: gvk.Kind, Plural: "testkinds"}, nil, client, opts, nil)
+			_, err := New(gvk, app.ManifestVersionKind{Kind: gvk.Kind, Plural: "testkinds", Resource: "testkinds"}, nil, client, opts, nil)
 			require.NoError(t, err)
-			_, err = scoped.Serializer.Decode(context.Background(), []byte(`{"apiVersion":"example-app/v1","kind":"TestKind"}`), nil)
+			_, err = scoped.Serializer.Decode(t.Context(), []byte(`{"apiVersion":"example-app/v1","kind":"TestKind"}`), nil)
 			require.ErrorContains(t, err, tc.want)
 			if tc.err != nil {
 				require.ErrorIs(t, err, tc.err)
@@ -156,9 +194,9 @@ func TestConversionSerializerValidatesResponse(t *testing.T) {
 			require.NoError(t, err)
 			serializer := &conversionSerializer{
 				gvk: gvk,
-				client: conversionClientFunc(func(context.Context, *pluginv3.ConvertObjectsRequest) (*pluginv3.ConvertObjectsResponse, error) {
-					return pluginv3.ConvertObjectsResponse_builder{Converted: []*pluginv3.ConvertObjectsResponse_Object{
-						pluginv3.ConvertObjectsResponse_Object_builder{Raw: payload}.Build(),
+				client: conversionClientFunc(func(context.Context, *pluginproto.ConvertObjectsRequest) (*pluginproto.ConvertObjectsResponse, error) {
+					return pluginproto.ConvertObjectsResponse_builder{Converted: []*pluginproto.ConvertObjectsResponse_Object{
+						pluginproto.ConvertObjectsResponse_Object_builder{Raw: payload}.Build(),
 					}}.Build(), nil
 				}),
 			}
@@ -167,7 +205,7 @@ func TestConversionSerializerValidatesResponse(t *testing.T) {
 				if into != nil {
 					before = into.DeepCopyObject()
 				}
-				obj, err := serializer.Decode(context.Background(), raw, into)
+				obj, err := serializer.Decode(t.Context(), raw, into)
 				require.ErrorContains(t, err, tc.want)
 				require.Nil(t, obj)
 				require.Equal(t, before, into)
@@ -214,9 +252,9 @@ func TestConversionSerializerPreservesMetadata(t *testing.T) {
 			require.NoError(t, err)
 			serializer := &conversionSerializer{
 				gvk: gvk,
-				client: conversionClientFunc(func(context.Context, *pluginv3.ConvertObjectsRequest) (*pluginv3.ConvertObjectsResponse, error) {
-					return pluginv3.ConvertObjectsResponse_builder{Converted: []*pluginv3.ConvertObjectsResponse_Object{
-						pluginv3.ConvertObjectsResponse_Object_builder{Raw: payload}.Build(),
+				client: conversionClientFunc(func(context.Context, *pluginproto.ConvertObjectsRequest) (*pluginproto.ConvertObjectsResponse, error) {
+					return pluginproto.ConvertObjectsResponse_builder{Converted: []*pluginproto.ConvertObjectsResponse_Object{
+						pluginproto.ConvertObjectsResponse_Object_builder{Raw: payload}.Build(),
 					}}.Build(), nil
 				}),
 			}
@@ -225,7 +263,7 @@ func TestConversionSerializerPreservesMetadata(t *testing.T) {
 			expected.Object["spec"] = map[string]any{"new": "value"}
 			expected.Object["status"] = map[string]any{"state": "converted"}
 			for _, into := range []runtime.Object{nil, &unstructured.Unstructured{Object: map[string]any{"stale": true}}} {
-				obj, err := serializer.Decode(context.Background(), raw, into)
+				obj, err := serializer.Decode(t.Context(), raw, into)
 				require.NoError(t, err)
 				require.Equal(t, expected, obj)
 				if into != nil {
@@ -242,9 +280,9 @@ func conversionTestSerializer(t *testing.T, converted *unstructured.Unstructured
 	require.NoError(t, err)
 	return &conversionSerializer{
 		gvk: converted.GroupVersionKind(),
-		client: conversionClientFunc(func(context.Context, *pluginv3.ConvertObjectsRequest) (*pluginv3.ConvertObjectsResponse, error) {
-			return pluginv3.ConvertObjectsResponse_builder{Converted: []*pluginv3.ConvertObjectsResponse_Object{
-				pluginv3.ConvertObjectsResponse_Object_builder{Raw: payload, Warnings: []string{"converted"}}.Build(),
+		client: conversionClientFunc(func(context.Context, *pluginproto.ConvertObjectsRequest) (*pluginproto.ConvertObjectsResponse, error) {
+			return pluginproto.ConvertObjectsResponse_builder{Converted: []*pluginproto.ConvertObjectsResponse_Object{
+				pluginproto.ConvertObjectsResponse_Object_builder{Raw: payload, Warnings: []string{"converted"}}.Build(),
 			}}.Build(), nil
 		}),
 	}
@@ -627,25 +665,26 @@ func TestConversionSerializerBatch(t *testing.T) {
 		data = append(data, raw)
 	}
 	calls := 0
-	s := &conversionSerializer{gvk: gvk, client: conversionClientFunc(func(got context.Context, req *pluginv3.ConvertObjectsRequest) (*pluginv3.ConvertObjectsResponse, error) {
+	s := &conversionSerializer{gvk: gvk, client: conversionClientFunc(func(got context.Context, req *pluginproto.ConvertObjectsRequest) (*pluginproto.ConvertObjectsResponse, error) {
 		calls++
 		require.Same(t, ctx, got)
 		require.Len(t, req.GetObjects(), 3)
-		require.Equal(t, "v2", req.GetTargetVersion())
-		require.Equal(t, "example-app", req.GetApi().GetGroup())
+		require.Equal(t, "v2", req.GetTarget().GetVersion())
+		require.Equal(t, "example-app", req.GetTarget().GetGroup())
+		require.Equal(t, "TestKind", req.GetTarget().GetKind())
 		require.NotEmpty(t, req.GetUid())
-		converted := make([]*pluginv3.ConvertObjectsResponse_Object, 0, 3)
+		converted := make([]*pluginproto.ConvertObjectsResponse_Object, 0, 3)
 		for i, idx := range []int{0, 2, 4} {
-			require.Equal(t, data[idx], req.GetObjects()[i].GetRaw())
+			require.Equal(t, data[idx], req.GetObjects()[i])
 			obj := &unstructured.Unstructured{}
-			require.NoError(t, obj.UnmarshalJSON(req.GetObjects()[i].GetRaw()))
+			require.NoError(t, obj.UnmarshalJSON(req.GetObjects()[i]))
 			obj.SetGroupVersionKind(gvk)
 			obj.Object["spec"] = map[string]any{"new": "converted"}
 			raw, err := obj.MarshalJSON()
 			require.NoError(t, err)
-			converted = append(converted, pluginv3.ConvertObjectsResponse_Object_builder{Raw: raw, Warnings: []string{obj.GetName()}}.Build())
+			converted = append(converted, pluginproto.ConvertObjectsResponse_Object_builder{Raw: raw, Warnings: []string{obj.GetName()}}.Build())
 		}
-		return pluginv3.ConvertObjectsResponse_builder{Converted: converted}.Build(), nil
+		return pluginproto.ConvertObjectsResponse_builder{Converted: converted}.Build(), nil
 	})}
 	objects, err := s.DecodeBatch(ctx, data)
 	require.NoError(t, err)
@@ -693,17 +732,17 @@ func TestConversionSerializerBatchRejectsPartialResults(t *testing.T) {
 	require.NoError(t, err)
 	for _, mode := range []string{"too few", "too many", "invalid second object", "wrong second GVK"} {
 		t.Run(mode, func(t *testing.T) {
-			s := &conversionSerializer{gvk: converted.GroupVersionKind(), client: conversionClientFunc(func(context.Context, *pluginv3.ConvertObjectsRequest) (*pluginv3.ConvertObjectsResponse, error) {
-				objects := []*pluginv3.ConvertObjectsResponse_Object{pluginv3.ConvertObjectsResponse_Object_builder{Raw: good, Warnings: []string{"first"}}.Build()}
+			s := &conversionSerializer{gvk: converted.GroupVersionKind(), client: conversionClientFunc(func(context.Context, *pluginproto.ConvertObjectsRequest) (*pluginproto.ConvertObjectsResponse, error) {
+				objects := []*pluginproto.ConvertObjectsResponse_Object{pluginproto.ConvertObjectsResponse_Object_builder{Raw: good, Warnings: []string{"first"}}.Build()}
 				switch mode {
 				case "too many":
 					objects = append(objects, objects[0], objects[0])
 				case "invalid second object":
-					objects = append(objects, pluginv3.ConvertObjectsResponse_Object_builder{Raw: []byte(`{`)}.Build())
+					objects = append(objects, pluginproto.ConvertObjectsResponse_Object_builder{Raw: []byte(`{`)}.Build())
 				case "wrong second GVK":
-					objects = append(objects, pluginv3.ConvertObjectsResponse_Object_builder{Raw: raw}.Build())
+					objects = append(objects, pluginproto.ConvertObjectsResponse_Object_builder{Raw: raw}.Build())
 				}
-				return pluginv3.ConvertObjectsResponse_builder{Converted: objects}.Build(), nil
+				return pluginproto.ConvertObjectsResponse_builder{Converted: objects}.Build(), nil
 			})}
 			recorder := &warningRecorder{}
 			objects, err := s.DecodeBatch(warning.WithWarningRecorder(t.Context(), recorder), [][]byte{raw, raw})

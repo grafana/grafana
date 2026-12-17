@@ -2,16 +2,22 @@ import { isString } from 'lodash';
 import { lastValueFrom } from 'rxjs';
 
 import { type DataSourceSettings, type DataSourceJsonData } from '@grafana/data';
-import { config, getDataSourceInstanceList } from '@grafana/runtime';
+import { config, getDataSourceInstanceList, isFetchError } from '@grafana/runtime';
 import { FlagKeys, getFeatureFlagClient } from '@grafana/runtime/internal';
 import { getBackendSrv } from 'app/core/services/backend_srv';
 import { accessControlQueryParam } from 'app/core/utils/accessControl';
+import { getMessageFromError } from 'app/core/utils/errors';
 
 import { DeprecatedInternalId } from '../apiserver/types';
+
+import { resolveDataSourceAPI } from './apiVersion';
 
 export const getDataSources = async (): Promise<DataSourceSettings[]> => {
   return await getBackendSrv().get('/api/datasources');
 };
+
+// The version saves used before they asked discovery, so it stands in when discovery can't answer.
+const LEGACY_DATASOURCE_API_VERSION = 'v0alpha1';
 
 // From pkg/storage/unified/apistore/secure.go
 const LEGACY_DATASOURCE_SECURE_VALUE_NAME_PREFIX = 'lds-sv-';
@@ -98,7 +104,7 @@ const convertLegacyDatasourceSettingsPartialToK8sDatasourceSettings = (
 export const convertLegacyDatasourceSettingsToK8sDatasourceSettings = (
   dsSettings: DataSourceSettings,
   namespace: string,
-  version: string
+  apiVersion: string
 ): DataSourceSettingsK8s => {
   let k8sMetadata: K8sMetadata = {
     name: dsSettings.uid,
@@ -125,7 +131,7 @@ export const convertLegacyDatasourceSettingsToK8sDatasourceSettings = (
     kind: 'DataSource',
     metadata: k8sMetadata,
     spec: k8sSpec,
-    apiVersion: dsSettings.type + '.datasource.grafana.app/' + version,
+    apiVersion,
   };
   return dsK8sSettings;
 };
@@ -197,6 +203,18 @@ const getSecretName = async (datasourceUid: string, fieldName: string): Promise<
   return `${LEGACY_DATASOURCE_SECURE_VALUE_NAME_PREFIX}${hexString}`;
 };
 
+// The server message alone (e.g. "the server could not find the requested resource") doesn't say
+// which request failed, so the error is rethrown with that context.
+const fetchK8sResource = async <T>(url: string, failureMessage: string): Promise<T> => {
+  try {
+    const response = await lastValueFrom(getBackendSrv().fetch<T>({ method: 'GET', url, showErrorAlert: false }));
+    return response.data;
+  } catch (err) {
+    const reason = isFetchError(err) ? err.data?.message || err.statusText : getMessageFromError(err);
+    throw new Error(reason ? `${failureMessage}: ${reason}` : failureMessage);
+  }
+};
+
 const getDataSourceFromK8sAPI = async (k8sName: string, namespace: string) => {
   // TODO: read this from backend.
   let k8sVersion = 'v0alpha1';
@@ -205,31 +223,14 @@ const getDataSourceFromK8sAPI = async (k8sName: string, namespace: string) => {
     throw Error(`Could not find data source group with uid: "${k8sName}"`);
   }
 
-  const response = await lastValueFrom(
-    getBackendSrv().fetch<DataSourceSettingsK8s>({
-      method: 'GET',
-      url: `/apis/${k8sGroup}/${k8sVersion}/namespaces/${namespace}/datasources/${k8sName}`,
-      showErrorAlert: false,
-    })
+  const url = `/apis/${k8sGroup}/${k8sVersion}/namespaces/${namespace}/datasources/${k8sName}`;
+  const resource = await fetchK8sResource<DataSourceSettingsK8s>(url, `Could not load data source "${k8sName}"`);
+  const dsSettings = convertK8sDatasourceSettingsToLegacyDatasourceSettings(resource);
+  const access = await fetchK8sResource<DatasourceAccessK8s>(
+    `${url}/access`,
+    `Could not load access information for data source "${k8sName}"`
   );
-  if (!response.ok) {
-    throw Error(`Could not find data source by group-version-name: "${k8sGroup}" "${k8sVersion}" "${k8sName}"`);
-  }
-
-  let dsSettings = convertK8sDatasourceSettingsToLegacyDatasourceSettings(response.data);
-  const accessResponse = await lastValueFrom(
-    getBackendSrv().fetch<DatasourceAccessK8s>({
-      method: 'GET',
-      url: `/apis/${k8sGroup}/${k8sVersion}/namespaces/${namespace}/datasources/${k8sName}/access`,
-      showErrorAlert: false,
-    })
-  );
-  if (!accessResponse.ok) {
-    throw Error(
-      `Could not find data source access information by group-version-name: "${k8sGroup}" "${k8sVersion}" "${k8sName}"`
-    );
-  }
-  dsSettings.accessControl = accessResponse.data.Permissions;
+  dsSettings.accessControl = access.Permissions;
   return dsSettings;
 };
 
@@ -283,11 +284,11 @@ export const getDataSourcePlugins = () => getBackendSrv().get('/api/plugins', { 
 
 export const updateDataSource = async (dataSource: DataSourceSettings) => {
   if (getFeatureFlagClient().getBooleanValue(FlagKeys.DatasourcesConfigUiUseNewDatasourceCRUDAPIs, false)) {
-    let k8sVersion = 'v0alpha1';
+    const { group, preferredVersion = LEGACY_DATASOURCE_API_VERSION } = await resolveDataSourceAPI(dataSource.type);
     let dsK8sSettings = convertLegacyDatasourceSettingsToK8sDatasourceSettings(
       dataSource,
       config.namespace,
-      k8sVersion
+      `${group}/${preferredVersion}`
     );
 
     if (dataSource.secureJsonData) {

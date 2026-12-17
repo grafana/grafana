@@ -1,12 +1,13 @@
 import { css } from '@emotion/css';
-import { useEffect, useState } from 'react';
+import { type ChangeEvent, useEffect, useState } from 'react';
 
 import { type GrafanaTheme2, type RelativeTimeRange, getDefaultRelativeTimeRange, rangeUtil } from '@grafana/data';
 import { Trans, t } from '@grafana/i18n';
 import {
   Button,
+  Field,
   Icon,
-  InlineField,
+  Input,
   RelativeTimeRangePicker,
   Stack,
   Toggletip,
@@ -17,7 +18,10 @@ import { type AlertQuery } from 'app/types/unified-alerting-dto';
 
 import { TimeRangeLabel } from '../TimeRangeLabel';
 
-import { type AlertQueryOptions, MaxDataPointsOption, MinIntervalOption } from './QueryWrapper';
+import { type AlertQueryOptions } from './QueryWrapper';
+
+const DEFAULT_MAX_DATA_POINTS = 43200;
+const DEFAULT_MIN_INTERVAL = '1s';
 
 export interface QueryOptionsProps {
   query: AlertQuery;
@@ -105,14 +109,16 @@ export const QueryOptions = ({
     <>
       <Toggletip
         content={
-          <div className={styles.queryOptions}>
+          <Stack direction="column" gap={2}>
             {onChangeTimeRange && (
-              <InlineField label={t('alerting.query-options.label-time-range', 'Time Range')}>
-                <RelativeTimeRangePicker
-                  timeRange={query.relativeTimeRange ?? getDefaultRelativeTimeRange()}
-                  onChange={(range) => onChangeTimeRange(range, index)}
-                />
-              </InlineField>
+              <Stack direction="row" justifyContent="flex-start">
+                <Field label={t('alerting.query-options.label-time-range', 'Time Range')} noMargin>
+                  <RelativeTimeRangePicker
+                    timeRange={query.relativeTimeRange ?? getDefaultRelativeTimeRange()}
+                    onChange={(range) => onChangeTimeRange(range, index)}
+                  />
+                </Field>
+              </Stack>
             )}
             <MaxDataPointsOption value={localMaxDataPoints} onChange={setLocalMaxDataPoints} />
             <MinIntervalOption
@@ -126,7 +132,7 @@ export const QueryOptions = ({
                 <Trans i18nKey="alerting.query-options.apply-button">Apply</Trans>
               </Button>
             </Stack>
-          </div>
+          </Stack>
         }
         closeButton={true}
         placement="bottom-start"
@@ -172,16 +178,67 @@ export const QueryOptions = ({
   );
 };
 
+function MaxDataPointsOption({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  return (
+    <Field
+      label={t('alerting.max-data-points-option.label-max-data-points', 'Max data points')}
+      description={t(
+        'alerting.max-data-points-option.tooltip-max-data-points',
+        'Per series, used directly by some data sources and to calculate auto interval'
+      )}
+      noMargin
+    >
+      <Input
+        type="number"
+        width={10}
+        placeholder={DEFAULT_MAX_DATA_POINTS.toString()}
+        spellCheck={false}
+        onChange={(e: ChangeEvent<HTMLInputElement>) => onChange(e.target.value)}
+        value={value}
+      />
+    </Field>
+  );
+}
+
+function MinIntervalOption({
+  value,
+  onChange,
+  invalid,
+  error,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  invalid?: boolean;
+  error?: string;
+}) {
+  return (
+    <Field
+      label={t('alerting.min-interval-option.label-interval', 'Interval')}
+      description={
+        <Trans i18nKey="alerting.min-interval-option.tooltip-interval">
+          Recommended to be set to write frequency, for example <code>1m</code> if your data is written every minute.
+        </Trans>
+      }
+      invalid={invalid}
+      error={error}
+      noMargin
+    >
+      <Input
+        type="text"
+        width={10}
+        placeholder={DEFAULT_MIN_INTERVAL}
+        spellCheck={false}
+        onChange={(e: ChangeEvent<HTMLInputElement>) => onChange(e.target.value)}
+        value={value}
+      />
+    </Field>
+  );
+}
+
 const getStyles = (theme: GrafanaTheme2) => {
   const clearButton = clearButtonStyles(theme);
 
   return {
-    queryOptions: css({
-      '> div:not(:last-child)': {
-        justifyContent: 'space-between',
-      },
-    }),
-
     staticValues: css({
       color: theme.colors.text.secondary,
       marginRight: theme.spacing(1),

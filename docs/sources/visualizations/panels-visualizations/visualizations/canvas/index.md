@@ -36,7 +36,26 @@ If you've used popular UI and web design tools, then designing canvases will fee
 With all of these dynamic elements, there's almost no limit to what a canvas can display.
 
 {{< admonition type="note" >}}
-We'd love your feedback on the canvas visualization. Please check out the [open Github issues](https://github.com/grafana/grafana/issues?page=1&q=is%3Aopen+is%3Aissue+label%3Aarea%2Fpanel%2Fcanvas) and [submit a new feature request](https://github.com/grafana/grafana/issues/new?assignees=&labels=type%2Ffeature-request,area%2Fpanel%2Fcanvas&title=Canvas:&projects=grafana-dataviz&template=1-feature_requests.md) as needed.
+We'd love your feedback on the canvas visualization. Please check out the [open GitHub issues](https://github.com/grafana/grafana/issues?page=1&q=is%3Aopen+is%3Aissue+label%3Aarea%2Fpanel%2Fcanvas) and [submit a new feature request](https://github.com/grafana/grafana/issues/new?assignees=&labels=type%2Ffeature-request,area%2Fpanel%2Fcanvas&title=Canvas:&projects=grafana-dataviz&template=1-feature_requests.md) as needed.
+{{< /admonition >}}
+
+## Plugin information
+
+Starting with Grafana 13.3, the canvas visualization loads as a standalone plugin by default, instead of as a core plugin. The standalone plugin can get updates between Grafana releases. Existing dashboards that use canvas continue to work.
+
+Grafana bundles the standalone plugin, so you don't need to install it. If you use a slim Docker image, install the plugin from **Administration > Plugins and data > Plugins** first.
+
+In Grafana 13.3 and later 13.x releases, you can go back to the core plugin. To do so, add the following to your [configuration file](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/setup-grafana/configure-grafana/) and restart Grafana:
+
+```ini
+[plugin.canvas]
+as_external = false
+```
+
+Grafana 14.0 will remove the core plugin. After you upgrade to Grafana 14.0, the standalone plugin will be the only canvas plugin, and the `as_external` setting will have no effect.
+
+{{< admonition type="note" >}}
+On Grafana Cloud, the canvas plugin is managed by Grafana and updates automatically.
 {{< /admonition >}}
 
 ## Configure a canvas visualization
@@ -160,9 +179,17 @@ The following options let you configure basic, unauthenticated API calls:
 ### Add custom images to elements
 
 You can add custom background images to all elements except **Button** by referencing an image URL.
-The image must be hosted at a URL that allows requests from your Grafana instance.
+The image must be hosted at a URL that the dashboard viewer's browser can access.
+Entering a URL references an existing image; it doesn't upload a file to Grafana.
 
-To upload a custom image, follow these steps:
+Choose the image source under **Background (\<ELEMENT TYPE\>)**:
+
+- **Fixed**: Use an image URL that you enter in the panel options.
+- **Field**: Use an image URL from a query result field, so the image can change when the query data changes.
+
+#### Use a fixed image
+
+To configure an image URL directly, follow these steps:
 
 1. Under **Background (\<ELEMENT TYPE\>)**, if it's not already selected, select **Fixed** as your image source.
 
@@ -175,6 +202,28 @@ To upload a custom image, follow these steps:
    {{< figure src="/media/docs/grafana/panels-visualizations/screenshot-canvas-custom-image-v11.3.png" max-width="250px" alt="Add a custom image URL" >}}
 
 1. Click **Select**.
+
+#### Use an image from a query field
+
+To use an image URL returned by a query, follow these steps:
+
+1. Configure a query that returns a string field containing image URLs, such as a field named `image_url` with the value `https://example.com/images/diagram.png`.
+1. Under **Background (\<ELEMENT TYPE\>)**, select **Field** as the image source.
+1. In the **Field** selector, select the field containing the image URLs.
+
+Canvas uses the last non-null value of the selected field for the background image.
+
+#### Image URLs and relative paths
+
+For custom images, use a full URL, such as `https://example.com/images/diagram.png`, in either **Fixed** or **Field** mode.
+If you host an image on the same server as Grafana, include the scheme and hostname in its URL.
+
+In the standalone Canvas plugin, relative paths resolve against the plugin's asset URL, typically `/public/plugins/canvas/`.
+For example, when the plugin is served from that path, `img/diagram.png` resolves to `/public/plugins/canvas/img/diagram.png`.
+The image must already exist at that URL; a relative path doesn't refer to a file on your computer.
+
+The core Canvas plugin uses the Grafana build asset URL instead, typically `/public/build/`.
+Asset URLs can include a Grafana subpath or a CDN hostname, so use full image URLs to avoid depending on these paths.
 
 ## Connections
 

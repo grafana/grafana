@@ -1,15 +1,27 @@
-import { useMemo } from 'react';
+import { type MouseEvent, useMemo } from 'react';
 import { useLocation } from 'react-router-dom-v5-compat';
 
 import { type GrafanaPlugin, type NavModelItem, PluginIncludeType, PluginType } from '@grafana/data';
 import { t } from '@grafana/i18n';
 import { config } from '@grafana/runtime';
+import { useFlagDatasourceConnectionsTab, useFlagGrafanaPluginCatalogDocs } from '@grafana/runtime/internal';
+import { ASSISTANT_APP_ID } from 'app/core/appPluginIds';
 import { contextSrv } from 'app/core/services/context_srv';
 import { AccessControlAction } from 'app/types/accessControl';
 
-import { ASSISTANT_PLUGIN_ID } from '../components/AssistantOverview/constants';
+import { isPlainLeftClick, setPendingDocsSource } from '../components/PluginDocs/tracking';
+import { DOC_PAGE_PARAM } from '../components/PluginDocs/utils';
 import { usePluginConfig } from '../hooks/usePluginConfig';
 import { type CatalogPlugin, PluginTabIds, PluginTabLabels } from '../types';
+
+import { useDocsVersion } from './useDocsVersion';
+
+// PageTabs passes the click event, although NavModelItem.onClick declares no argument
+function markDocsTabClick(event?: MouseEvent) {
+  if (!event || isPlainLeftClick(event)) {
+    setPendingDocsSource('tab');
+  }
+}
 
 type ReturnType = {
   error: Error | undefined;
@@ -35,11 +47,16 @@ export const usePluginDetailsTabs = (
   isNarrowScreen?: boolean
 ): ReturnType => {
   const { loading, error, value: pluginConfig } = usePluginConfig(plugin);
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const defaultTab = useDefaultPage(plugin, pluginConfig);
   const isPublished = Boolean(plugin?.isPublished);
+  const isDatasourceConnectionsTabEnabled = useFlagDatasourceConnectionsTab();
+  const isCatalogDocsEnabled = useFlagGrafanaPluginCatalogDocs();
+  const docsVersion = useDocsVersion(plugin);
 
   const currentPageId = getCurrentPageId(isNarrowScreen, defaultTab, pageId);
+  const isOnDocsLanding =
+    currentPageId === PluginTabIds.DOCUMENTATION && !new URLSearchParams(search).get(DOC_PAGE_PARAM);
 
   const navModelChildren = useMemo(() => {
     const canConfigurePlugins = plugin && contextSrv.hasPermissionInMetadata(AccessControlAction.PluginsWrite, plugin);
@@ -72,6 +89,18 @@ export const usePluginDetailsTabs = (
         icon: 'camera',
         url: `${pathname}?page=${PluginTabIds.SCREENSHOTS}`,
         active: PluginTabIds.SCREENSHOTS === currentPageId,
+      });
+    }
+
+    if (isPublished && isCatalogDocsEnabled && docsVersion) {
+      navModelChildren.push({
+        text: PluginTabLabels.DOCUMENTATION,
+        id: PluginTabIds.DOCUMENTATION,
+        icon: 'book',
+        url: `${pathname}?page=${PluginTabIds.DOCUMENTATION}`,
+        active: PluginTabIds.DOCUMENTATION === currentPageId,
+        // on the landing page the tab leads nowhere new, so no page view would take the flag
+        onClick: isOnDocsLanding ? undefined : markDocsTabClick,
       });
     }
 
@@ -111,7 +140,7 @@ export const usePluginDetailsTabs = (
       });
     }
 
-    if (config.featureToggles.datasourceConnectionsTab && plugin?.type === PluginType.datasource) {
+    if (isDatasourceConnectionsTabEnabled && plugin?.type === PluginType.datasource) {
       navModelChildren.push({
         text: PluginTabLabels.DATASOURCE_CONNECTIONS,
         icon: 'database',
@@ -150,7 +179,19 @@ export const usePluginDetailsTabs = (
     }
 
     return navModelChildren;
-  }, [plugin, pluginConfig, pathname, isPublished, currentPageId, isNarrowScreen, loading]);
+  }, [
+    plugin,
+    pluginConfig,
+    pathname,
+    isPublished,
+    currentPageId,
+    isNarrowScreen,
+    loading,
+    isDatasourceConnectionsTabEnabled,
+    isCatalogDocsEnabled,
+    docsVersion,
+    isOnDocsLanding,
+  ]);
 
   const navModel: NavModelItem = {
     text: plugin?.name ?? '',
@@ -181,7 +222,7 @@ function useDefaultPage(plugin: CatalogPlugin | undefined, pluginConfig: Grafana
     return PluginTabIds.OVERVIEW;
   }
 
-  if (plugin.id === ASSISTANT_PLUGIN_ID) {
+  if (plugin.id === ASSISTANT_APP_ID) {
     return PluginTabIds.OVERVIEW;
   }
 

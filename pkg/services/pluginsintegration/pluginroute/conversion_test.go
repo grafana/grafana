@@ -12,7 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/grafana/grafana-app-sdk/app"
-	pluginv3 "github.com/grafana/grafana-app-sdk/plugin/genproto/grafana/plugin/v3"
+	pluginproto "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/v3/plugin"
 	"github.com/grafana/grafana/pkg/plugins/definition"
 )
 
@@ -21,32 +21,32 @@ import (
 type stubConverter struct {
 	stubClientV3
 	err      error
-	requests []*pluginv3.ConvertObjectsRequest
+	requests []*pluginproto.ConvertObjectsRequest
 }
 
-func (c *stubConverter) ConvertObjects(_ context.Context, req *pluginv3.ConvertObjectsRequest) (*pluginv3.ConvertObjectsResponse, error) {
+func (c *stubConverter) ConvertObjects(_ context.Context, req *pluginproto.ConvertObjectsRequest) (*pluginproto.ConvertObjectsResponse, error) {
 	c.requests = append(c.requests, req)
 	if c.err != nil {
 		return nil, c.err
 	}
-	converted := make([]*pluginv3.ConvertObjectsResponse_Object, 0, len(req.GetObjects()))
+	converted := make([]*pluginproto.ConvertObjectsResponse_Object, 0, len(req.GetObjects()))
 	for _, in := range req.GetObjects() {
 		var obj map[string]any
-		if err := json.Unmarshal(in.GetRaw(), &obj); err != nil {
+		if err := json.Unmarshal(in, &obj); err != nil {
 			return nil, err
 		}
-		obj["apiVersion"] = req.GetApi().GetGroup() + "/" + req.GetTargetVersion()
+		obj["apiVersion"] = req.GetTarget().GetGroup() + "/" + req.GetTarget().GetVersion()
 		spec := obj["spec"].(map[string]any)
 		spec["testField"] = "converted:" + spec["testField"].(string)
 		raw, err := json.Marshal(obj)
 		if err != nil {
 			return nil, err
 		}
-		out := &pluginv3.ConvertObjectsResponse_Object{}
+		out := &pluginproto.ConvertObjectsResponse_Object{}
 		out.SetRaw(raw)
 		converted = append(converted, out)
 	}
-	rsp := &pluginv3.ConvertObjectsResponse{}
+	rsp := &pluginproto.ConvertObjectsResponse{}
 	rsp.SetUid(req.GetUid())
 	rsp.SetConverted(converted)
 	return rsp, nil
@@ -63,7 +63,7 @@ func conversionPlugin() definition.PluginDefinition {
 	plugin.Manifests[0].Versions[1] = app.ManifestVersion{
 		Name: "v2alpha1", Served: true,
 		Kinds: []app.ManifestVersionKind{{
-			Kind: "TestKind", Plural: "TestKinds", Scope: "Namespaced",
+			Kind: "TestKind", Plural: "TestKinds", Resource: "testkinds", Scope: "Namespaced",
 			Schema: testSchema(), Conversion: true, FolderScoped: &folderScoped,
 		}},
 	}
@@ -101,10 +101,14 @@ func TestHandlerConvertsThroughThePlugin(t *testing.T) {
 
 	require.Len(t, converter.requests, 1)
 	call := converter.requests[0]
-	require.Equal(t, "example.ext.grafana.app", call.GetApi().GetGroup())
-	require.Equal(t, "v2alpha1", call.GetTargetVersion())
+	require.Equal(t, "example.ext.grafana.app", call.GetTarget().GetGroup())
+	require.Equal(t, "v2alpha1", call.GetTarget().GetVersion())
+	require.Equal(t, "TestKind", call.GetTarget().GetKind())
+	require.Equal(t, "default", call.GetNamespace())
 	require.Len(t, call.GetObjects(), 1)
-	require.Equal(t, "v1alpha1", call.GetObjects()[0].GetGvk().GetVersion(), "the stored version is the source")
+	var source map[string]any
+	require.NoError(t, json.Unmarshal(call.GetObjects()[0], &source))
+	require.Equal(t, "example.ext.grafana.app/v1alpha1", source["apiVersion"], "the stored version is the source")
 }
 
 // A failed conversion is an error, not the unconverted object.

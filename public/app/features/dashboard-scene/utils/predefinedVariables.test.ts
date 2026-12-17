@@ -3,12 +3,8 @@ import { setTestFlags } from '@grafana/test-utils/unstable';
 import { type Variable } from 'app/api/clients/dashboard/v2beta1';
 import { buildVariableResource } from 'app/features/variables-management/utils';
 
-import {
-  clearPredefinedVariablesCache,
-  fetchPredefinedVariables,
-  isPredefinedOrigin,
-  toControlSourceRef,
-} from './predefinedVariables';
+import { clearPredefinedVariablesCache } from './cache';
+import { fetchPredefinedVariables, isPredefinedOrigin, toControlSourceRef } from './predefinedVariables';
 
 const GLOBAL_DASHBOARD_VARIABLES_FLAG = 'grafana.dashboardGlobalVariables';
 
@@ -119,6 +115,22 @@ describe('fetchPredefinedVariables', () => {
     await fetchPredefinedVariables();
 
     expect(mockGet).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not cache a list that was requested before the cache was cleared', async () => {
+    let resolveStale: (value: { items: Variable[]; metadata: {} }) => void = () => {};
+    mockGet.mockImplementationOnce(() => new Promise((resolve) => (resolveStale = resolve)));
+    const stale = fetchPredefinedVariables();
+
+    clearPredefinedVariablesCache();
+    resolveStale({ items: [makeVariable('region')], metadata: {} });
+    await stale;
+
+    mockListResponses({ global: [makeVariable('region'), makeVariable('env')] });
+    const fresh = await fetchPredefinedVariables();
+
+    expect(mockGet).toHaveBeenCalledTimes(2);
+    expect(fresh!.map((v) => v.spec.name)).toEqual(['env', 'region']);
   });
 
   it('pages through list responses using continue tokens', async () => {

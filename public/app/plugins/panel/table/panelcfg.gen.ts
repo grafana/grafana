@@ -51,9 +51,17 @@ export interface Options {
    */
   pageSize?: number;
   /**
+   * Whether the column management sidebar starts open
+   */
+  showColumnsSidebar?: boolean;
+  /**
    * Controls whether the panel should show the header
    */
   showHeader: boolean;
+  /**
+   * Whether to show generated row positions. Only applies when `table.refresh` is enabled.
+   */
+  showRowNumbers?: boolean;
   /**
    * Controls whether the header should show icons for the column types
    */
@@ -64,7 +72,7 @@ export interface Options {
   sortBy?: Array<ui.TableSortByFieldState>;
   /**
    * Alternates the background color of every other row. Only applies when the
-   * `table.refreshNewFeatures` feature toggle is enabled.
+   * `table.refresh` feature toggle is enabled.
    */
   zebraStriping?: boolean;
 }
@@ -74,6 +82,7 @@ export const defaultOptions: Partial<Options> = {
   frameIndex: 0,
   hoverOverflow: true,
   showHeader: true,
+  showRowNumbers: false,
   showTypeIcons: false,
   sortBy: [],
   zebraStriping: false,

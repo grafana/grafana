@@ -1,7 +1,6 @@
 package local
 
 import (
-	"context"
 	"errors"
 	"net/http"
 	"os"
@@ -35,7 +34,7 @@ func TestLocalResolver(t *testing.T) {
 
 	for _, dir := range dirs {
 		dirPath := filepath.Join(tempDir, dir)
-		err := os.MkdirAll(dirPath, 0750)
+		err := os.MkdirAll(dirPath, 0o750)
 		require.NoError(t, err)
 	}
 
@@ -50,7 +49,7 @@ func TestLocalResolver(t *testing.T) {
 
 	for path, content := range files {
 		filePath := filepath.Join(tempDir, path)
-		err := os.WriteFile(filePath, []byte(content), 0644)
+		err := os.WriteFile(filePath, []byte(content), 0o644)
 		require.NoError(t, err)
 	}
 
@@ -77,7 +76,7 @@ func TestLocalResolver(t *testing.T) {
 	}, resolver, nil)
 
 	// Verify we can read the tree
-	tree, err := repo.ReadTree(context.Background(), "")
+	tree, err := repo.ReadTree(t.Context(), "")
 	require.NoError(t, err)
 
 	// Collect all paths from the tree
@@ -105,7 +104,7 @@ func TestLocalResolver(t *testing.T) {
 	require.Equal(t, expectedPaths, paths)
 
 	// Test reading a specific file
-	file, err := repo.Read(context.Background(), "level1/level2/file2.txt", "")
+	file, err := repo.Read(t.Context(), "level1/level2/file2.txt", "")
 	require.NoError(t, err)
 	require.Equal(t, "level1/level2/file2.txt", file.Path)
 	require.Equal(t, []byte("level 2 content"), file.Data)
@@ -220,7 +219,7 @@ func TestLocalRepository_Test(t *testing.T) {
 			// Setup the test directory if needed
 			testPath := filepath.Join(tempDir, tc.path)
 			if tc.pathExists {
-				err := os.MkdirAll(testPath, 0750)
+				err := os.MkdirAll(testPath, 0o750)
 				require.NoError(t, err, "Failed to create test directory")
 			}
 
@@ -245,7 +244,7 @@ func TestLocalRepository_Test(t *testing.T) {
 			}
 
 			// Call the Test method
-			results, err := repo.Test(context.Background())
+			results, err := repo.Test(t.Context())
 
 			// Verify results
 			require.NoError(t, err, "Test method should not return an error")
@@ -343,7 +342,7 @@ func TestLocalRepository_Delete(t *testing.T) {
 
 				// Create a test file
 				testFilePath := filepath.Join(tempDir, "test-file.txt")
-				err := os.WriteFile(testFilePath, []byte("test content"), 0600)
+				err := os.WriteFile(testFilePath, []byte("test content"), 0o600)
 				require.NoError(t, err)
 
 				// Create repository with the temp directory as permitted prefix
@@ -429,12 +428,12 @@ func TestLocalRepository_Delete(t *testing.T) {
 			setup: func(t *testing.T) (string, *localRepository) {
 				tempDir := t.TempDir()
 				nestedFolderPath := filepath.Join(tempDir, "folder")
-				err := os.MkdirAll(nestedFolderPath, 0700)
+				err := os.MkdirAll(nestedFolderPath, 0o700)
 				require.NoError(t, err)
 				subFolderPath := filepath.Join(nestedFolderPath, "nested-folder")
-				err = os.MkdirAll(subFolderPath, 0700)
+				err = os.MkdirAll(subFolderPath, 0o700)
 				require.NoError(t, err)
-				err = os.WriteFile(filepath.Join(nestedFolderPath, "nested-dash.txt"), []byte("content1"), 0600)
+				err = os.WriteFile(filepath.Join(nestedFolderPath, "nested-dash.txt"), []byte("content1"), 0o600)
 				require.NoError(t, err)
 
 				// Create repository with the temp directory as permitted prefix
@@ -467,7 +466,7 @@ func TestLocalRepository_Delete(t *testing.T) {
 			_, repo := tc.setup(t)
 
 			// Execute the delete operation
-			err := repo.Delete(context.Background(), tc.path, tc.ref, tc.comment)
+			err := repo.Delete(t.Context(), tc.path, tc.ref, tc.comment)
 
 			// Verify results
 			if tc.expectedErr != nil {
@@ -505,7 +504,7 @@ func TestLocalRepository_Update(t *testing.T) {
 
 				// Create a file to update
 				filePath := filepath.Join(tempDir, "existing-file.txt")
-				require.NoError(t, os.WriteFile(filePath, []byte("initial content"), 0600))
+				require.NoError(t, os.WriteFile(filePath, []byte("initial content"), 0o600))
 
 				repo := &localRepository{
 					config: &provisioning.Repository{
@@ -536,7 +535,7 @@ func TestLocalRepository_Update(t *testing.T) {
 
 				// Create a directory
 				dirPath := filepath.Join(tempDir, "existing-dir")
-				require.NoError(t, os.MkdirAll(dirPath, 0700))
+				require.NoError(t, os.MkdirAll(dirPath, 0o700))
 
 				repo := &localRepository{
 					config: &provisioning.Repository{
@@ -594,7 +593,7 @@ func TestLocalRepository_Update(t *testing.T) {
 
 				// Create a directory
 				dirPath := filepath.Join(tempDir, "test-dir")
-				require.NoError(t, os.MkdirAll(dirPath, 0700))
+				require.NoError(t, os.MkdirAll(dirPath, 0o700))
 
 				repo := &localRepository{
 					config: &provisioning.Repository{
@@ -625,7 +624,7 @@ func TestLocalRepository_Update(t *testing.T) {
 
 				// Create a file to update
 				filePath := filepath.Join(tempDir, "test-file.txt")
-				require.NoError(t, os.WriteFile(filePath, []byte("initial content"), 0600))
+				require.NoError(t, os.WriteFile(filePath, []byte("initial content"), 0o600))
 
 				repo := &localRepository{
 					config: &provisioning.Repository{
@@ -657,7 +656,7 @@ func TestLocalRepository_Update(t *testing.T) {
 			_, repo := tc.setup(t)
 
 			// Execute the update operation
-			err := repo.Update(context.Background(), tc.path, tc.ref, tc.data, tc.comment)
+			err := repo.Update(t.Context(), tc.path, tc.ref, tc.data, tc.comment)
 
 			// Verify results
 			if tc.expectedErr != nil {
@@ -716,7 +715,7 @@ func TestLocalRepository_Write(t *testing.T) {
 
 				// Create a file to be overwritten
 				existingFilePath := filepath.Join(tempDir, "existing-file.txt")
-				require.NoError(t, os.WriteFile(existingFilePath, []byte("original content"), 0600))
+				require.NoError(t, os.WriteFile(existingFilePath, []byte("original content"), 0o600))
 
 				repo := &localRepository{
 					config: &provisioning.Repository{
@@ -847,7 +846,7 @@ func TestLocalRepository_Write(t *testing.T) {
 			_, repo := tc.setup(t)
 
 			// Execute the write operation
-			err := repo.Write(context.Background(), tc.path, tc.ref, tc.data, tc.comment)
+			err := repo.Write(t.Context(), tc.path, tc.ref, tc.data, tc.comment)
 
 			// Verify results
 			if tc.expectedErr != nil {
@@ -965,7 +964,7 @@ func TestLocalRepository_Create(t *testing.T) {
 
 				// Create a file that will conflict
 				existingFilePath := filepath.Join(tempDir, "existing-file.txt")
-				require.NoError(t, os.WriteFile(existingFilePath, []byte("original content"), 0600))
+				require.NoError(t, os.WriteFile(existingFilePath, []byte("original content"), 0o600))
 
 				repo := &localRepository{
 					config: &provisioning.Repository{
@@ -1047,7 +1046,7 @@ func TestLocalRepository_Create(t *testing.T) {
 			_, repo := tc.setup(t)
 
 			// Execute the create operation
-			err := repo.Create(context.Background(), tc.path, tc.ref, tc.data, tc.comment)
+			err := repo.Create(t.Context(), tc.path, tc.ref, tc.data, tc.comment)
 
 			// Verify results
 			if tc.expectedErr != nil {
@@ -1093,7 +1092,7 @@ func TestLocalRepository_Read(t *testing.T) {
 				// Create a file to read
 				filePath := filepath.Join(tempDir, "test-file.txt")
 				fileContent := []byte("test content")
-				require.NoError(t, os.WriteFile(filePath, fileContent, 0600))
+				require.NoError(t, os.WriteFile(filePath, fileContent, 0o600))
 
 				repo := &localRepository{
 					config: &provisioning.Repository{
@@ -1150,7 +1149,7 @@ func TestLocalRepository_Read(t *testing.T) {
 				// Create a file to read
 				filePath := filepath.Join(tempDir, "test-file.txt")
 				fileContent := []byte("test content")
-				require.NoError(t, os.WriteFile(filePath, fileContent, 0600))
+				require.NoError(t, os.WriteFile(filePath, fileContent, 0o600))
 
 				repo := &localRepository{
 					config: &provisioning.Repository{
@@ -1179,7 +1178,7 @@ func TestLocalRepository_Read(t *testing.T) {
 
 				// Create a directory to read
 				dirPath := filepath.Join(tempDir, "test-dir")
-				require.NoError(t, os.Mkdir(dirPath, 0750))
+				require.NoError(t, os.Mkdir(dirPath, 0o750))
 
 				repo := &localRepository{
 					config: &provisioning.Repository{
@@ -1212,7 +1211,7 @@ func TestLocalRepository_Read(t *testing.T) {
 			_, repo := tc.setup(t)
 
 			// Execute the read operation
-			data, err := repo.Read(context.Background(), tc.path, tc.ref)
+			data, err := repo.Read(t.Context(), tc.path, tc.ref)
 
 			// Verify results
 			if tc.expectedErr != nil {
@@ -1267,10 +1266,10 @@ func TestLocalRepository_ReadTree(t *testing.T) {
 				tempDir := t.TempDir()
 
 				// Create a file structure
-				require.NoError(t, os.WriteFile(filepath.Join(tempDir, "file1.txt"), []byte("content1"), 0600))
-				require.NoError(t, os.WriteFile(filepath.Join(tempDir, "file2.txt"), []byte("content2"), 0600))
-				require.NoError(t, os.MkdirAll(filepath.Join(tempDir, "subdir"), 0700))
-				require.NoError(t, os.WriteFile(filepath.Join(tempDir, "subdir", "file3.txt"), []byte("content3"), 0600))
+				require.NoError(t, os.WriteFile(filepath.Join(tempDir, "file1.txt"), []byte("content1"), 0o600))
+				require.NoError(t, os.WriteFile(filepath.Join(tempDir, "file2.txt"), []byte("content2"), 0o600))
+				require.NoError(t, os.MkdirAll(filepath.Join(tempDir, "subdir"), 0o700))
+				require.NoError(t, os.WriteFile(filepath.Join(tempDir, "subdir", "file3.txt"), []byte("content3"), 0o600))
 
 				repo := &localRepository{
 					config: &provisioning.Repository{
@@ -1352,7 +1351,7 @@ func TestLocalRepository_ReadTree(t *testing.T) {
 			_, repo := tc.setup(t)
 
 			// Execute the readTree operation
-			entries, err := repo.ReadTree(context.Background(), tc.ref)
+			entries, err := repo.ReadTree(t.Context(), tc.ref)
 
 			// Verify results
 			if tc.expectedErr != nil {
@@ -1397,8 +1396,8 @@ func TestLocalRepository_ReadTree_HiddenPaths(t *testing.T) {
 		"team/.hidden.json", "team/.ci/config.json", ".keep/dashboard.json",
 	} {
 		filePath := filepath.Join(root, path)
-		require.NoError(t, os.MkdirAll(filepath.Dir(filePath), 0700))
-		require.NoError(t, os.WriteFile(filePath, []byte("content"), 0600))
+		require.NoError(t, os.MkdirAll(filepath.Dir(filePath), 0o700))
+		require.NoError(t, os.WriteFile(filePath, []byte("content"), 0o600))
 	}
 
 	// A dangling hidden symlink fails if ReadTree tries to hash it.
@@ -1434,8 +1433,8 @@ func TestLocalRepository_ReadTree_NativePathSeparators(t *testing.T) {
 	root := t.TempDir()
 	for _, path := range []string{".config.json", ".git/config", "team/.ci/config.json", "team/.keep", "team/dashboard.json"} {
 		filePath := filepath.Join(root, path)
-		require.NoError(t, os.MkdirAll(filepath.Dir(filePath), 0700))
-		require.NoError(t, os.WriteFile(filePath, []byte("content"), 0600))
+		require.NoError(t, os.MkdirAll(filepath.Dir(filePath), 0o700))
+		require.NoError(t, os.WriteFile(filePath, []byte("content"), 0o600))
 	}
 
 	for _, tt := range []struct {
@@ -1454,6 +1453,59 @@ func TestLocalRepository_ReadTree_NativePathSeparators(t *testing.T) {
 				paths = append(paths, entry.Path)
 			}
 			require.ElementsMatch(t, []string{"team/", "team/.keep", "team/dashboard.json"}, paths)
+		})
+	}
+}
+
+func TestLocalRepository_ReadTree_UnreadableDirectories(t *testing.T) {
+	for _, tt := range []struct {
+		path    string
+		ignored bool
+	}{
+		{path: ".git", ignored: true},
+		{path: ".ci", ignored: true},
+		{path: "team/.ci", ignored: true},
+		{path: ".keep", ignored: true},
+		{path: "visible"},
+		{path: ""},
+	} {
+		t.Run(tt.path, func(t *testing.T) {
+			root := filepath.Join(t.TempDir(), ".configured")
+			require.NoError(t, os.MkdirAll(root, 0o700))
+			require.NoError(t, os.WriteFile(filepath.Join(root, "dashboard.json"), []byte("content"), 0o600))
+			unreadable := filepath.Join(root, tt.path)
+			require.NoError(t, os.MkdirAll(unreadable, 0o700))
+			t.Cleanup(func() {
+				require.NoError(t, os.Chmod(unreadable, 0o700)) //nolint:gosec // Cleanup needs directory traversal permission.
+			})
+			require.NoError(t, os.Chmod(unreadable, 0))
+			if _, err := os.ReadDir(unreadable); err == nil {
+				t.Skip("directory permissions do not prevent reads in this environment")
+			} else {
+				require.ErrorIs(t, err, os.ErrPermission)
+			}
+
+			repo := &localRepository{path: root}
+			entries, err := repo.ReadTree(t.Context(), "")
+			if !tt.ignored {
+				require.ErrorIs(t, err, os.ErrPermission)
+				return
+			}
+			require.NoError(t, err)
+			paths := make([]string, 0, len(entries))
+			for _, entry := range entries {
+				paths = append(paths, entry.Path)
+				if entry.Blob {
+					require.Equal(t, "dashboard.json", entry.Path)
+					require.EqualValues(t, len("content"), entry.Size)
+					require.NotEmpty(t, entry.Hash)
+				}
+			}
+			want := []string{"dashboard.json"}
+			if tt.path == "team/.ci" {
+				want = append(want, "team/")
+			}
+			require.ElementsMatch(t, want, paths)
 		})
 	}
 }
@@ -1513,7 +1565,7 @@ func TestLocalRepository_Move(t *testing.T) {
 
 				// Create source file
 				sourceFile := filepath.Join(tempDir, "source.txt")
-				err := os.WriteFile(sourceFile, []byte("source content"), 0600)
+				err := os.WriteFile(sourceFile, []byte("source content"), 0o600)
 				require.NoError(t, err)
 
 				repo := &localRepository{
@@ -1546,7 +1598,7 @@ func TestLocalRepository_Move(t *testing.T) {
 
 				// Create source file
 				sourceFile := filepath.Join(tempDir, "test.txt")
-				err := os.WriteFile(sourceFile, []byte("test content"), 0600)
+				err := os.WriteFile(sourceFile, []byte("test content"), 0o600)
 				require.NoError(t, err)
 
 				repo := &localRepository{
@@ -1609,9 +1661,9 @@ func TestLocalRepository_Move(t *testing.T) {
 				sourceFile := filepath.Join(tempDir, "source2.txt")
 				destFile := filepath.Join(tempDir, "dest2.txt")
 
-				err := os.WriteFile(sourceFile, []byte("source"), 0600)
+				err := os.WriteFile(sourceFile, []byte("source"), 0o600)
 				require.NoError(t, err)
-				err = os.WriteFile(destFile, []byte("destination"), 0600)
+				err = os.WriteFile(destFile, []byte("destination"), 0o600)
 				require.NoError(t, err)
 
 				repo := &localRepository{
@@ -1644,11 +1696,11 @@ func TestLocalRepository_Move(t *testing.T) {
 
 				// Create directory with files
 				subdir := filepath.Join(tempDir, "subdir")
-				err := os.MkdirAll(subdir, 0700)
+				err := os.MkdirAll(subdir, 0o700)
 				require.NoError(t, err)
 
 				// Add a file inside the directory
-				err = os.WriteFile(filepath.Join(subdir, "file.txt"), []byte("dir content"), 0600)
+				err = os.WriteFile(filepath.Join(subdir, "file.txt"), []byte("dir content"), 0o600)
 				require.NoError(t, err)
 
 				repo := &localRepository{
@@ -1681,7 +1733,7 @@ func TestLocalRepository_Move(t *testing.T) {
 
 				// Create source file
 				sourceFile := filepath.Join(tempDir, "file.txt")
-				err := os.WriteFile(sourceFile, []byte("content"), 0600)
+				err := os.WriteFile(sourceFile, []byte("content"), 0o600)
 				require.NoError(t, err)
 
 				repo := &localRepository{
@@ -1714,7 +1766,7 @@ func TestLocalRepository_Move(t *testing.T) {
 
 				// Create test file
 				testFile := filepath.Join(tempDir, "ref_test.txt")
-				err := os.WriteFile(testFile, []byte("ref test content"), 0600)
+				err := os.WriteFile(testFile, []byte("ref test content"), 0o600)
 				require.NoError(t, err)
 
 				repo := &localRepository{
@@ -1748,7 +1800,7 @@ func TestLocalRepository_Move(t *testing.T) {
 			tempDir, repo := tc.setup(t)
 
 			// Execute the move operation
-			err := repo.Move(context.Background(), tc.oldPath, tc.newPath, tc.ref, tc.comment)
+			err := repo.Move(t.Context(), tc.oldPath, tc.newPath, tc.ref, tc.comment)
 
 			// Verify results
 			if tc.expectedErr != nil {
@@ -1777,4 +1829,118 @@ func TestLocalRepository_Move(t *testing.T) {
 			}
 		})
 	}
+}
+
+// An unresolved root used to read as an empty tree, which a full sync takes for a mass delete.
+func TestLocalRepositoryUnresolvedRootFailsReadsInsteadOfLookingEmpty(t *testing.T) {
+	repo := NewRepository(
+		&provisioning.Repository{
+			Spec: provisioning.RepositorySpec{
+				Type:  provisioning.LocalRepositoryType,
+				Local: &provisioning.LocalRepositoryConfig{Path: "/no/longer/permitted"},
+			},
+		},
+		&LocalFolderResolver{PermittedPrefixes: []string{"/etc/grafana/provisioning"}, HomePath: "/usr/share/grafana"},
+		nil,
+	)
+
+	tree, err := repo.ReadTree(t.Context(), "")
+
+	require.Error(t, err, "an unresolved root must not read as an empty repository")
+	assert.Empty(t, tree)
+	assert.Contains(t, err.Error(), "matches no permitted prefix")
+}
+
+func TestResolvePath(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		homePath string
+		path     string
+		want     string
+	}{
+		{"absolute path is kept", "/usr/share/grafana", "/etc/grafana/bootstrap", "/etc/grafana/bootstrap"},
+		{"absolute path is cleaned", "/usr/share/grafana", "/etc/grafana/bootstrap/", "/etc/grafana/bootstrap"},
+		{"relative path resolves against the home path", "/usr/share/grafana", "conf/bootstrap/", "/usr/share/grafana/conf/bootstrap"},
+		{"traversal is collapsed against the home path", "/usr/share/grafana", "../../etc/passwd", "/usr/etc/passwd"},
+		{"an unclean home path is cleaned", "/usr/share/grafana/", "conf/bootstrap", "/usr/share/grafana/conf/bootstrap"},
+		{"an empty path is the home path", "/usr/share/grafana", "", "/usr/share/grafana"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.want, ResolvePath(tc.homePath, tc.path))
+		})
+	}
+}
+
+func TestResolvePathMatchesLocalPath(t *testing.T) {
+	const homePath = "/usr/share/grafana"
+
+	for _, p := range []string{
+		"/etc/grafana/bootstrap",
+		"/etc/grafana/bootstrap/",
+		"conf/bootstrap",
+		"conf/bootstrap/",
+		filepath.Join(homePath, "conf", "bootstrap"),
+	} {
+		t.Run(p, func(t *testing.T) {
+			resolved := ResolvePath(homePath, p)
+			r := &LocalFolderResolver{PermittedPrefixes: []string{resolved}, HomePath: homePath}
+
+			got, err := r.LocalPath(p)
+			require.NoError(t, err, "a path permitted by its own resolution must resolve")
+			assert.Equal(t, resolved, got)
+		})
+	}
+}
+
+func TestLocalPathAcceptsSlashSuffixedPermittedPrefix(t *testing.T) {
+	// conf/defaults.ini documents prefixes written with a trailing slash, e.g.
+	// "permitted_provisioning_paths = grafana/ | /etc/grafana/provisioning/", and an absolute
+	// entry keeps it verbatim through setting.makeAbsolute.
+	const prefix = "/srv/grafana/repo/"
+
+	for _, p := range []string{"repo", "repo/", "/srv/grafana/repo", "/srv/grafana/repo/", "repo/nested/"} {
+		t.Run(p, func(t *testing.T) {
+			r := &LocalFolderResolver{PermittedPrefixes: []string{prefix}, HomePath: "/srv/grafana"}
+
+			got, err := r.LocalPath(p)
+			require.NoError(t, err)
+			assert.Equal(t, ResolvePath("/srv/grafana", p), got)
+		})
+	}
+}
+
+func TestLocalPathRejectsSiblingOfPermittedPrefix(t *testing.T) {
+	for _, prefix := range []string{"/srv/grafana/repo", "/srv/grafana/repo/"} {
+		t.Run(prefix, func(t *testing.T) {
+			r := &LocalFolderResolver{PermittedPrefixes: []string{prefix}, HomePath: "/srv/grafana"}
+
+			_, err := r.LocalPath("repo2/")
+			require.Error(t, err, "a sibling sharing a name prefix must not be permitted")
+			assert.Contains(t, err.Error(), "matches no permitted prefix")
+		})
+	}
+}
+
+func TestLocalPathDoesNotDependOnARepositoryHavingBeenBuilt(t *testing.T) {
+	// The prefixes were once cleaned in NewRepository, which mutated the shared resolver and
+	// made admission's answer depend on whether a repository had been built first.
+	const configured = "/srv/grafana/repo/"
+	resolver := &LocalFolderResolver{PermittedPrefixes: []string{configured}, HomePath: "/srv/grafana"}
+
+	before, err := resolver.LocalPath("repo/")
+	require.NoError(t, err)
+
+	NewRepository(&provisioning.Repository{
+		Spec: provisioning.RepositorySpec{
+			Type:  provisioning.LocalRepositoryType,
+			Local: &provisioning.LocalRepositoryConfig{Path: "repo/"},
+		},
+	}, resolver, nil)
+
+	after, err := resolver.LocalPath("repo/")
+	require.NoError(t, err)
+	assert.Equal(t, before, after)
+	// Built fresh from the literal: comparing against the slice the resolver was handed would
+	// compare an in-place mutation against itself.
+	assert.Equal(t, []string{configured}, resolver.PermittedPrefixes, "the resolver's prefixes must not be mutated")
 }

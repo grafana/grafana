@@ -1,8 +1,10 @@
+import { omit } from 'lodash';
+
 import { locationUtil, type UrlQueryMap } from '@grafana/data';
 import { t } from '@grafana/i18n';
 import { type Dashboard } from '@grafana/schema';
 import { type Status } from '@grafana/schema/apis/dashboard.grafana.app/v2';
-import { getFolderByUidFacade } from 'app/api/clients/folder/v1beta1/hooks';
+import { getCombinedFolder } from 'app/api/clients/folder/v1beta1/hooks';
 import { getMessageFromError, getStatusFromError } from 'app/core/utils/errors';
 import { ScopedResourceClient } from 'app/features/apiserver/client';
 import {
@@ -14,13 +16,15 @@ import {
   AnnoKeySourcePath,
   AnnoReloadOnParamsChange,
   DeprecatedInternalId,
+  LabelKeyLifecycle,
   ManagerKind,
   type Resource,
   type ResourceClient,
   type ResourceForCreate,
   type ResourceList,
-  type TableResponse,
 } from 'app/features/apiserver/types';
+import { getDraftDashboardExtension } from 'app/features/dashboard-scene/saving/enterprise-components/DraftDashboardExtension';
+import { trackDashboardCreate } from 'app/features/dashboard-scene/saving/trackDashboardCreate';
 import { getDashboardUrl } from 'app/features/dashboard-scene/utils/getDashboardUrl';
 import { type DeleteDashboardResponse } from 'app/features/manage-dashboards/types';
 import { removeExistingSourceLinks } from 'app/features/provisioning/utils/sourceLink';
@@ -36,9 +40,8 @@ import {
   DashboardVersionError,
   type DashboardWithAccessInfo,
   type ListDashboardHistoryOptions,
-  type ListDeletedDashboardsOptions,
 } from './types';
-import { buildRestorePayload, fetchDeletedDashboard, isV2StoredVersion } from './utils';
+import { fetchDeletedDashboard, isV2StoredVersion, restoreDashboardResource } from './utils';
 
 export function getK8sV1DashboardApiConfig() {
   return {
@@ -55,7 +58,7 @@ export class K8sDashboardAPI implements DashboardAPI<DashboardDTO, Dashboard> {
     this.client = new ScopedResourceClient<DashboardDataDTO>(getK8sV1DashboardApiConfig());
   }
 
-  saveDashboard(options: SaveDashboardCommand<Dashboard>): Promise<SaveDashboardResponseDTO> {
+  async saveDashboard(options: SaveDashboardCommand<Dashboard>): Promise<SaveDashboardResponseDTO> {
     const dashboard = options.dashboard;
     const obj: ResourceForCreate<DashboardDataDTO> = {
       metadata: {
@@ -95,9 +98,15 @@ export class K8sDashboardAPI implements DashboardAPI<DashboardDTO, Dashboard> {
 
     // for v1 in g12, we will ignore the schema version validation from all default clients,
     // as we implement the necessary backend conversions, we will drop this query param
+    // An update can also create the dashboard, for example an import that keeps the uid from its JSON. Such a create
+    // gets no draft labels and reports no create event: the update response does not say whether it was new.
     if (dashboard.uid) {
       obj.metadata.name = dashboard.uid;
       delete obj.metadata.labels?.[DeprecatedInternalId];
+      if (options.publish) {
+        // Copy instead of deleting: the labels object is the open dashboard's, and a failed save must not change it
+        obj.metadata.labels = omit(obj.metadata.labels, LabelKeyLifecycle);
+      }
 
       return this.client.update(obj, { fieldValidation: 'Ignore' }).then((v) => this.asSaveDashboardResponseDTO(v));
     }
@@ -107,7 +116,22 @@ export class K8sDashboardAPI implements DashboardAPI<DashboardDTO, Dashboard> {
     // on create, always clear the id to prevent duplicate ids
     delete obj.spec.id;
     delete obj.metadata.labels?.[DeprecatedInternalId];
-    return this.client.create(obj, { fieldValidation: 'Ignore' }).then((v) => this.asSaveDashboardResponseDTO(v));
+
+    // Not gated on isEnabled(): that value is cached and can be stale, so the extension decides on a fresh read
+    const createLabels = options.publish ? undefined : await getDraftDashboardExtension()?.getCreateLabels();
+    if (createLabels && Object.keys(createLabels).length > 0) {
+      obj.metadata.labels = { ...obj.metadata.labels, ...createLabels };
+    }
+    return this.client.create(obj, { fieldValidation: 'Ignore' }).then((v) => {
+      trackDashboardCreate({
+        dashboardUid: v.metadata.name,
+        storedLabels: v.metadata.labels,
+        requestedLabels: createLabels,
+        createdFrom: options.createdFrom,
+        published: options.publish,
+      });
+      return this.asSaveDashboardResponseDTO(v);
+    });
   }
 
   asSaveDashboardResponseDTO(v: Resource<DashboardDataDTO>): SaveDashboardResponseDTO {
@@ -207,7 +231,7 @@ export class K8sDashboardAPI implements DashboardAPI<DashboardDTO, Dashboard> {
       // dashboard at the root.
       if (folderAnnotation && !isRootFolderUID(folderAnnotation)) {
         try {
-          const folder = await getFolderByUidFacade(folderAnnotation);
+          const folder = await getCombinedFolder(folderAnnotation);
           result.meta.folderTitle = folder.title;
           result.meta.folderUrl = folder.url;
           result.meta.folderUid = folder.uid;
@@ -250,17 +274,21 @@ export class K8sDashboardAPI implements DashboardAPI<DashboardDTO, Dashboard> {
     let lastPage: ResourceList<DashboardDataDTO> | undefined;
 
     do {
-      lastPage = await this.client.list({
-        labelSelector: 'grafana.app/get-history=true',
-        fieldSelector: `metadata.name=${uid}`,
-        limit: limit - items.length,
-        continue: continueToken,
-      });
+      lastPage = await this.listHistoryPage(uid, limit - items.length, continueToken);
       items.push(...lastPage.items);
       continueToken = lastPage.metadata.continue;
     } while (items.length < limit && continueToken);
 
     return { ...lastPage!, metadata: { ...lastPage!.metadata, continue: continueToken }, items };
+  }
+
+  private listHistoryPage(uid: string, limit: number, continueToken?: string) {
+    return this.client.list({
+      labelSelector: 'grafana.app/get-history=true',
+      fieldSelector: `metadata.name=${uid}`,
+      limit,
+      continue: continueToken,
+    });
   }
 
   async getDashboardHistoryVersions(uid: string, versions: number[]) {
@@ -270,8 +298,10 @@ export class K8sDashboardAPI implements DashboardAPI<DashboardDTO, Dashboard> {
 
     do {
       // using high limit to attempt finding the versions in one request
-      // if not found, pagination will kick in
-      const history = await this.listDashboardHistory(uid, { limit: 1000, continueToken });
+      // if not found, pagination will kick in. This reads single pages on purpose: the
+      // fill-to-limit loop in listDashboardHistory would keep fetching up to the limit
+      // even after the wanted versions were found.
+      const history = await this.listHistoryPage(uid, 1000, continueToken);
       for (const item of history.items) {
         if (versionsToFind.has(item.metadata.generation ?? 0)) {
           results.push(item);
@@ -307,10 +337,6 @@ export class K8sDashboardAPI implements DashboardAPI<DashboardDTO, Dashboard> {
     });
   }
 
-  async listDeletedDashboards(options: ListDeletedDashboardsOptions): Promise<TableResponse> {
-    return this.client.listAsTable({ ...options, labelSelector: 'grafana.app/get-trash=true' });
-  }
-
   async getDeletedDashboard(name: string): Promise<Resource<DashboardDataDTO> | undefined> {
     return fetchDeletedDashboard(this.client, name);
   }
@@ -320,6 +346,6 @@ export class K8sDashboardAPI implements DashboardAPI<DashboardDTO, Dashboard> {
   }
 
   restoreDashboard(dashboard: Resource<DashboardDataDTO>) {
-    return this.client.create(buildRestorePayload(dashboard));
+    return restoreDashboardResource(this.client, dashboard);
   }
 }

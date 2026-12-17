@@ -2,7 +2,6 @@ import { isNumber } from 'lodash';
 import { type JSX } from 'react';
 
 import {
-  type DisplayProcessor,
   type DisplayValueAlignmentFactors,
   type FieldConfig,
   type FieldDisplay,
@@ -20,7 +19,7 @@ import {
   VizRepeater,
   type VizRepeaterRenderValueProps,
 } from '@grafana/ui';
-import { type DataLinksContextMenuApi } from '@grafana/ui/internal';
+import { type DataLinksContextMenuApi, shouldShowLegend } from '@grafana/ui/internal';
 
 import { BarGaugeLegend } from './BarGaugeLegend';
 import { defaultOptions, type Options } from './panelcfg.gen';
@@ -42,10 +41,8 @@ export function BarGaugePanel(props: BarGaugePanelProps) {
     // check if the total height is bigger than the visualization height, if so, there will be scrollbars for overflow
     const isOverflow = (height + spacing) * count - spacing > props.height;
 
-    let processor: DisplayProcessor | undefined = undefined;
-    if (view && isNumber(colIndex)) {
-      processor = view.getFieldDisplayProcessor(colIndex);
-    }
+    const processor =
+      value.displayProcessor ?? (isNumber(colIndex) ? view?.getFieldDisplayProcessor(colIndex) : undefined);
 
     return (
       <BarGauge
@@ -165,7 +162,7 @@ export function calcBarSize(options: Options, orientation: VizOrientation) {
 export function getLegend(options: Options, data: BarGaugePanelProps['data']) {
   const { legend } = options;
 
-  if (legend.showLegend && data && data.series.length > 0) {
+  if (shouldShowLegend(legend) && data && data.series.length > 0) {
     return <BarGaugeLegend data={data.series} {...legend} />;
   }
 

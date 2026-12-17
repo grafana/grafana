@@ -12,6 +12,7 @@ import { findItem } from 'app/features/browse-dashboards/state/utils';
 import { type DashboardTreeSelection } from 'app/features/browse-dashboards/types';
 import { getSelectedItemRefs } from 'app/features/browse-dashboards/utils/dashboards';
 import { useIsProvisionedInstance } from 'app/features/provisioning/hooks/useIsProvisionedInstance';
+import { isItemManagedByRepository } from 'app/features/provisioning/utils/managedResource';
 import { getIsReadOnlyRepo, getItemRepositoryUid } from 'app/features/provisioning/utils/repository';
 import { type DashboardViewItem } from 'app/features/search/types';
 import { type StoreState, useSelector } from 'app/types/store';
@@ -32,9 +33,8 @@ const selectionRepoSelector = createSelector(
     });
 
     return {
-      // Skip 'non_provisioned' sentinel so downstream queries don't fire against a non-existent folder
+      // The repository folder of the first provisioned item, when one is selected
       selectedItemsRepoUID: repoUIDs.find((uid) => uid !== 'non_provisioned'),
-      isCrossRepo: new Set(repoUIDs).size > 1,
       hasSelection: repoUIDs.length > 0,
     };
   }
@@ -46,9 +46,7 @@ export function useSelectionRepoValidation(selectedItems: SelectedItems) {
   const childrenByParentUID = useChildrenByParentUIDState();
   const rootItems = useSelector(rootItemsSelector)?.items ?? [];
   const isProvisionedInstance = useIsProvisionedInstance();
-  const { selectedItemsRepoUID, isCrossRepo, hasSelection } = useSelector((state) =>
-    selectionRepoSelector(state, selectedItems)
-  );
+  const { selectedItemsRepoUID, hasSelection } = useSelector((state) => selectionRepoSelector(state, selectedItems));
 
   const { data: settingsData } = useGetFrontendSettingsQuery(!provisioningEnabled ? skipToken : undefined);
   // Function to grab repository configuration by UID
@@ -74,14 +72,14 @@ export function useSelectionRepoValidation(selectedItems: SelectedItems) {
     return getItemRepoUid(item) === selectedItemsRepoUID;
   };
   const isItemInReadOnlyRepo = (item: DashboardViewItem) => {
-    const repo = getRepositoryByUid(getItemRepoUid(item));
+    // Folderless and instance repos don't name top-level folders after the repo
+    const repoName = isItemManagedByRepository(item) && item.managerId ? item.managerId : getItemRepoUid(item);
+    const repo = getRepositoryByUid(repoName);
     return repo ? getIsReadOnlyRepo(repo) : false;
   };
 
   return {
-    selectedItemsRepoUID,
     isInLockedRepo,
-    isCrossRepo, // true if items are from different repositories
     isItemInReadOnlyRepo,
   };
 }

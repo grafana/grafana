@@ -1,7 +1,7 @@
 import { LoadingState } from '@grafana/data';
 import { getPanelPlugin } from '@grafana/data/test';
 import { config } from '@grafana/runtime';
-import { setPanelPluginMetas } from '@grafana/runtime/internal';
+import { FlagKeys, setPanelPluginMetas } from '@grafana/runtime/internal';
 import {
   AdHocFiltersVariable,
   behaviors,
@@ -21,7 +21,7 @@ import {
   type RowPanel,
   type VariableType,
 } from '@grafana/schema';
-import { setTestFlags } from '@grafana/test-utils/unstable';
+import { setTestFlags, testWithFlags } from '@grafana/test-utils/unstable';
 import { contextSrv } from 'app/core/services/context_srv';
 import { DashboardModel } from 'app/features/dashboard/state/DashboardModel';
 import { PanelModel } from 'app/features/dashboard/state/PanelModel';
@@ -236,6 +236,61 @@ describe('transformSaveModelToScene', () => {
       const body = layout.state.grid;
 
       expect(body.state.isLazy).toBeFalsy();
+    });
+
+    it('should load a dashboard whose constant variable references itself', () => {
+      const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+      const dashboard = {
+        ...defaultDashboard,
+        title: 'Self-referencing constant',
+        uid: 'test-uid',
+        templating: {
+          list: [{ type: 'constant' as VariableType, name: 'customer', query: 'ACME $customer', hide: 2 }],
+        },
+        panels: [
+          createPanelSaveModel({ title: 'Collection for $customer', gridPos: { x: 0, y: 0, w: 12, h: 8 } }) as Panel,
+        ],
+      };
+
+      const scene = transformSaveModelToScene({ dashboard, meta: {} });
+      const customer = scene.state.$variables?.getByName('customer');
+
+      expect(() => scene.state.$variables?.activate()).not.toThrow();
+      expect(customer?.state.error).toBe('Variable customer is referencing itself');
+      const [panel] = scene.state.body.getVizPanels();
+      expect(panel.interpolate(panel.state.title)).toBe('Collection for ACME $customer');
+      warn.mockRestore();
+    });
+  });
+
+  describe('scopeMeta', () => {
+    const scopeMeta = { trait: 'trait', groups: ['group-a', 'group-b'] };
+
+    const buildSceneWithScopeMeta = () => {
+      const dash = { ...defaultDashboard, title: 'Test dashboard', uid: 'test-uid' };
+      const oldModel = new DashboardModel(dash);
+      oldModel.scopeMeta = scopeMeta;
+      return createDashboardSceneFromDashboardModel(oldModel, dash);
+    };
+
+    afterEach(() => {
+      setTestFlags({});
+    });
+
+    it('copies scopeMeta to the scene state when the scopeFilters flag is on', () => {
+      setTestFlags({ [FlagKeys.ScopeFilters]: true });
+
+      const scene = buildSceneWithScopeMeta();
+
+      expect(scene.state.scopeMeta).toEqual(scopeMeta);
+    });
+
+    it('leaves scopeMeta unset when the scopeFilters flag is off', () => {
+      setTestFlags({ [FlagKeys.ScopeFilters]: false });
+
+      const scene = buildSceneWithScopeMeta();
+
+      expect(scene.state.scopeMeta).toBeUndefined();
     });
   });
 
@@ -871,12 +926,7 @@ describe('transformSaveModelToScene', () => {
   });
 
   describe('Convert to new rows', () => {
-    beforeEach(() => {
-      setTestFlags({ dashboardNewLayouts: true, 'grafana.dashboardAutoGridDefault': false });
-    });
-    afterEach(() => {
-      setTestFlags({});
-    });
+    testWithFlags({ 'grafana.dashboardAutoGridDefault': false });
 
     it('Should convert legacy rows to new rows', () => {
       const scene = transformSaveModelToScene(

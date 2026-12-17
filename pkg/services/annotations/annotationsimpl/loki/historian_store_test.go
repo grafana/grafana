@@ -3,10 +3,8 @@ package loki
 import (
 	"context"
 	"encoding/json"
-	"maps"
 	"math/rand"
 	"net/url"
-	"slices"
 	"strconv"
 	"testing"
 	"time"
@@ -83,32 +81,6 @@ func TestIntegrationAlertStateHistoryStore(t *testing.T) {
 		fakeLokiClient := NewFakeLokiClient()
 		store := createTestLokiStore(t, sql, fakeLokiClient)
 
-		t.Run("can query history by alert id", func(t *testing.T) {
-			rule := dashboardRules[dashboard1.UID][0]
-
-			fakeLokiClient.rangeQueryRes = []lokiclient.Stream{
-				historian.StatesToStream(ruleMetaFromRule(t, rule), transitions, map[string]string{}, log.NewNopLogger()),
-			}
-
-			query := annotations.ItemQuery{
-				OrgID:   1,
-				AlertID: rule.ID,
-				From:    start.UnixMilli(),
-				To:      start.Add(time.Second * time.Duration(numTransitions+1)).UnixMilli(),
-			}
-			res, err := store.Get(
-				context.Background(),
-				query,
-				&annotation_ac.AccessResources{
-					Dashboards: map[string]int64{
-						dashboard1.UID: dashboard1.ID,
-					},
-				},
-			)
-			require.NoError(t, err)
-			require.Len(t, res, numTransitions)
-		})
-
 		t.Run("can query history by alert uid", func(t *testing.T) {
 			rule := dashboardRules[dashboard1.UID][0]
 
@@ -123,7 +95,7 @@ func TestIntegrationAlertStateHistoryStore(t *testing.T) {
 				To:       start.Add(time.Second * time.Duration(numTransitions+1)).UnixMilli(),
 			}
 			res, err := store.Get(
-				context.Background(),
+				t.Context(),
 				query,
 				&annotation_ac.AccessResources{
 					Dashboards: map[string]int64{
@@ -135,34 +107,6 @@ func TestIntegrationAlertStateHistoryStore(t *testing.T) {
 			require.Len(t, res, numTransitions)
 		})
 
-		t.Run("should return ErrLokiStoreNotFound if rule is not found by ID", func(t *testing.T) {
-			rules := slices.Concat(slices.Collect(maps.Values(dashboardRules))...)
-			id := rand.Int63n(1000) // in Postgres ID is integer, so limit range
-			// make sure id is not known
-			for slices.IndexFunc(rules, func(rule *ngmodels.AlertRule) bool {
-				return rule.ID == id
-			}) >= 0 {
-				id = rand.Int63n(1000)
-			}
-
-			query := annotations.ItemQuery{
-				OrgID:   1,
-				AlertID: id,
-				From:    start.UnixMilli(),
-				To:      start.Add(time.Second * time.Duration(numTransitions+1)).UnixMilli(),
-			}
-			_, err := store.Get(
-				context.Background(),
-				query,
-				&annotation_ac.AccessResources{
-					Dashboards: map[string]int64{
-						dashboard1.UID: dashboard1.ID,
-					},
-				},
-			)
-			require.ErrorIs(t, err, ErrLokiStoreNotFound)
-		})
-
 		t.Run("should return empty response if rule is not found by UID", func(t *testing.T) {
 			query := annotations.ItemQuery{
 				OrgID:    1,
@@ -171,7 +115,7 @@ func TestIntegrationAlertStateHistoryStore(t *testing.T) {
 				To:       start.Add(time.Second * time.Duration(numTransitions+1)).UnixMilli(),
 			}
 			res, err := store.Get(
-				context.Background(),
+				t.Context(),
 				query,
 				&annotation_ac.AccessResources{
 					Dashboards: map[string]int64{
@@ -196,7 +140,7 @@ func TestIntegrationAlertStateHistoryStore(t *testing.T) {
 				To:          start.Add(time.Second * time.Duration(numTransitions+1)).UnixMilli(),
 			}
 			res, err := store.Get(
-				context.Background(),
+				t.Context(),
 				query,
 				&annotation_ac.AccessResources{
 					Dashboards: map[string]int64{
@@ -219,7 +163,7 @@ func TestIntegrationAlertStateHistoryStore(t *testing.T) {
 				Type:  "annotation",
 			}
 			res, err := store.Get(
-				context.Background(),
+				t.Context(),
 				query,
 				&annotation_ac.AccessResources{
 					Dashboards: map[string]int64{
@@ -244,7 +188,7 @@ func TestIntegrationAlertStateHistoryStore(t *testing.T) {
 				To:          start.Add(-1 * time.Second).UnixMilli(),
 			}
 			res, err := store.Get(
-				context.Background(),
+				t.Context(),
 				query,
 				&annotation_ac.AccessResources{
 					Dashboards: map[string]int64{
@@ -273,7 +217,7 @@ func TestIntegrationAlertStateHistoryStore(t *testing.T) {
 				To:          start.Add(1 * time.Second).UnixMilli(),
 			}
 			res, err := store.Get(
-				context.Background(),
+				t.Context(),
 				query,
 				&annotation_ac.AccessResources{
 					Dashboards: map[string]int64{
@@ -301,7 +245,7 @@ func TestIntegrationAlertStateHistoryStore(t *testing.T) {
 				To:           start.Add(time.Second * time.Duration(numTransitions+1)).UnixMilli(),
 			}
 			res, err := store.Get(
-				context.Background(),
+				t.Context(),
 				query,
 				&annotation_ac.AccessResources{
 					Dashboards: map[string]int64{
@@ -334,7 +278,7 @@ func TestIntegrationAlertStateHistoryStore(t *testing.T) {
 				Tags:  []string{"tag1"},
 			}
 			res, err := store.Get(
-				context.Background(),
+				t.Context(),
 				query,
 				&annotation_ac.AccessResources{
 					Dashboards: map[string]int64{
@@ -384,6 +328,7 @@ func TestIntegrationAlertStateHistoryStore(t *testing.T) {
 
 				expected := &annotations.ItemDTO{
 					AlertID:      rule.ID,
+					AlertUID:     rule.UID,
 					DashboardID:  dashboard1.ID, // nolint: staticcheck
 					DashboardUID: &dashboard1.UID,
 					PanelID:      *rule.PanelID,
@@ -640,13 +585,11 @@ func TestBuildTransition(t *testing.T) {
 
 func createTestLokiStore(t *testing.T, sql *sqlstore.SQLStore, client lokiQueryClient) *LokiHistorianStore {
 	t.Helper()
-	ruleStore := rulestore.SetupStoreForTesting(t, sql)
 
 	return &LokiHistorianStore{
-		client:    client,
-		db:        sql,
-		log:       log.NewNopLogger(),
-		ruleStore: ruleStore,
+		client: client,
+		db:     sql,
+		log:    log.NewNopLogger(),
 	}
 }
 
@@ -670,9 +613,9 @@ func createAlertRule(t *testing.T, sql *sqlstore.SQLStore, title string, generat
 	rule.PanelID = nil
 
 	ruleStore := rulestore.SetupStoreForTesting(t, sql)
-	ids, err := ruleStore.InsertAlertRules(context.Background(), nil, []ngmodels.InsertRule{{AlertRule: rule}})
+	ids, err := ruleStore.InsertAlertRules(t.Context(), nil, []ngmodels.InsertRule{{AlertRule: rule}})
 	require.NoError(t, err)
-	result, err := ruleStore.GetAlertRuleByUID(context.Background(), &ngmodels.GetAlertRuleByUIDQuery{OrgID: rule.OrgID, UID: ids[0].UID})
+	result, err := ruleStore.GetAlertRuleByUID(t.Context(), &ngmodels.GetAlertRuleByUIDQuery{OrgID: rule.OrgID, UID: ids[0].UID})
 	require.NoError(t, err)
 	return result
 }
@@ -702,9 +645,9 @@ func createAlertRuleFromDashboard(t *testing.T, sql *sqlstore.SQLStore, title st
 		rule.PanelID = panelID
 	}
 	ruleStore := rulestore.SetupStoreForTesting(t, sql)
-	ids, err := ruleStore.InsertAlertRules(context.Background(), nil, []ngmodels.InsertRule{{AlertRule: rule}})
+	ids, err := ruleStore.InsertAlertRules(t.Context(), nil, []ngmodels.InsertRule{{AlertRule: rule}})
 	require.NoError(t, err)
-	result, err := ruleStore.GetAlertRuleByUID(context.Background(), &ngmodels.GetAlertRuleByUIDQuery{OrgID: rule.OrgID, UID: ids[0].UID})
+	result, err := ruleStore.GetAlertRuleByUID(t.Context(), &ngmodels.GetAlertRuleByUIDQuery{OrgID: rule.OrgID, UID: ids[0].UID})
 	require.NoError(t, err)
 	return result
 }
@@ -775,6 +718,7 @@ func genStateTransitions(t *testing.T, num int, start time.Time) []state.StateTr
 
 func compareAnnotationItem(t *testing.T, expected, actual *annotations.ItemDTO) {
 	require.Equal(t, expected.AlertID, actual.AlertID)
+	require.Equal(t, expected.AlertUID, actual.AlertUID)
 	require.Equal(t, expected.AlertName, actual.AlertName)
 	if expected.PanelID != 0 {
 		require.Equal(t, expected.PanelID, actual.PanelID)

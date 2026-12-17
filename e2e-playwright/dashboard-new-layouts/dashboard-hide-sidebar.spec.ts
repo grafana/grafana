@@ -1,9 +1,8 @@
-import { test, expect } from './fixtures';
+import { expect, test } from './fixtures';
+import { PINNED_FLAGS } from './pinnedFlags';
 
 test.use({
-  featureToggles: {
-    dashboardNewLayouts: true,
-  },
+  openFeature: { flags: PINNED_FLAGS },
   viewport: { width: 1920, height: 1080 },
 });
 

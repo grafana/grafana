@@ -34,11 +34,6 @@ export interface FeatureToggles {
   */
   lokiExperimentalStreaming?: boolean;
   /**
-  * Allow elements nesting
-  * @default false
-  */
-  canvasPanelNesting?: boolean;
-  /**
   * Enables cross-account querying in CloudWatch datasources
   * @default true
   */
@@ -214,11 +209,6 @@ export interface FeatureToggles {
   */
   queryServiceRewrite?: boolean;
   /**
-  * Routes requests to the new query service
-  * @default false
-  */
-  queryServiceFromUI?: boolean;
-  /**
   * Handle datasource CRUD requests to the legacy API routes by querying the new datasource api group endpoints behind the scenes.
   * @default false
   */
@@ -243,11 +233,6 @@ export interface FeatureToggles {
   * @default false
   */
   cloudWatchBatchQueries?: boolean;
-  /**
-  * Enable Grafana to sync configuration and state with a remote Alertmanager.
-  * @default false
-  */
-  alertmanagerRemoteSecondary?: boolean;
   /**
   * Enables a feature to avoid issues with concurrent writes to the alerting provenance table in MySQL
   * @default false
@@ -290,11 +275,6 @@ export interface FeatureToggles {
   */
   disableScriptedDashboards?: boolean;
   /**
-  * Enables undo/redo in dynamic dashboards
-  * @default false
-  */
-  dashboardUndoRedo?: boolean;
-  /**
   * Enables viewing non-applicable drilldowns on a panel level
   * @default false
   */
@@ -319,16 +299,6 @@ export interface FeatureToggles {
   * @default false
   */
   reportRenderBinding?: boolean;
-  /**
-  * Allow pan and zoom in canvas panel
-  * @default false
-  */
-  canvasPanelPanZoom?: boolean;
-  /**
-  * Enables time comparison option in supported panels
-  * @default true
-  */
-  timeComparison?: boolean;
   /**
   * Enables shared crosshair in table panel
   * @default false
@@ -395,21 +365,6 @@ export interface FeatureToggles {
   */
   sqlExpressionsCodeMirror?: boolean;
   /**
-  * Enable grafana's embedded kube-aggregator
-  * @default false
-  */
-  kubernetesAggregator?: boolean;
-  /**
-  * Enable CAP token based authentication in grafana's embedded kube-aggregator
-  * @default false
-  */
-  kubernetesAggregatorCapTokenAuth?: boolean;
-  /**
-  * Enable groupBy variable support in scenes dashboards
-  * @default false
-  */
-  groupByVariable?: boolean;
-  /**
   * Enables the use of scope filters in Grafana
   * @default false
   */
@@ -430,11 +385,6 @@ export interface FeatureToggles {
   */
   newDashboardWithFiltersAndGroupBy?: boolean;
   /**
-  * Renders ad hoc filters and group by in a single unified control
-  * @default true
-  */
-  dashboardUnifiedDrilldownControls?: boolean;
-  /**
   * Updates CloudWatch label parsing to be more accurate
   * @default true
   */
@@ -450,32 +400,17 @@ export interface FeatureToggles {
   */
   grafanaManagedRecordingRules?: boolean;
   /**
-  * Enables Saved queries (query library) feature
-  * @default true
-  */
-  queryLibrary?: boolean;
-  /**
   * Enables RBAC for playlists
   * @default false
   */
   playlistsRBAC?: boolean;
-  /**
-  * Enables Saved queries (query library) RBAC permissions
-  * @default true
-  */
-  savedQueriesRBAC?: boolean;
-  /**
-  * Enables the new Saved queries (query library) modal experience
-  * @default true
-  */
-  newSavedQueriesExperience?: boolean;
   /**
   * Displays datasource provisioned dashboards in dashboard empty page, only when coming from datasource configuration page
   * @default false
   */
   dashboardLibrary?: boolean;
   /**
-  * Displays datasource provisioned and community dashboards in dashboard empty page, only when coming from datasource configuration page
+  * Displays data source provisioned and community dashboards in dashboard empty page, only when coming from data source configuration page
   * @default false
   */
   suggestedDashboards?: boolean;
@@ -509,11 +444,6 @@ export interface FeatureToggles {
   * @default false
   */
   alertingAlertListPanelEnhancements?: boolean;
-  /**
-  * Enables the new Alerting navigation structure with improved menu grouping
-  * @default true
-  */
-  alertingNavigationV2?: boolean;
   /**
   * Disables the ability to send alerts to an external Alertmanager datasource.
   * @default false
@@ -581,11 +511,6 @@ export interface FeatureToggles {
   */
   prometheusAzureOverrideAudience?: boolean;
   /**
-  * Allows authenticated API calls in actions
-  * @default false
-  */
-  vizActionsAuth?: boolean;
-  /**
   * Uses Prometheus rules as the primary source of truth for ruler-enabled data sources
   * @default false
   */
@@ -621,11 +546,6 @@ export interface FeatureToggles {
   */
   rolePickerDrawer?: boolean;
   /**
-  * Enables SRI checks for plugin assets
-  * @default false
-  */
-  pluginsSriChecks?: boolean;
-  /**
   * Disables the log limit restriction for Azure Monitor when true. The limit is enabled by default.
   * @default false
   */
@@ -655,21 +575,6 @@ export interface FeatureToggles {
   * @default true
   */
   azureMonitorEnableUserAuth?: boolean;
-  /**
-  * Enable AI-generated alert rules.
-  * @default false
-  */
-  alertingAIGenAlertRules?: boolean;
-  /**
-  * Enable AI-generated feedback from the Grafana UI.
-  * @default false
-  */
-  alertingAIFeedback?: boolean;
-  /**
-  * Enable AI-improve alert rules labels and annotations.
-  * @default false
-  */
-  alertingAIImproveAlertRules?: boolean;
   /**
   * Enable AI-generated alerting templates.
   * @default false
@@ -711,16 +616,6 @@ export interface FeatureToggles {
   */
   teamHttpHeadersFromAppPlatform?: boolean;
   /**
-  * Use the Kubernetes TeamLBACRule API for reading team LBAC rules in the legacy API server
-  * @default false
-  */
-  teamLBACApiReadFromAppPlatform?: boolean;
-  /**
-  * Use the Kubernetes TeamLBACRule API for writing team LBAC rules in the legacy API server
-  * @default false
-  */
-  teamLBACApiWriteFromAppPlatform?: boolean;
-  /**
   * Enables less memory intensive Elasticsearch result parsing
   * @default false
   */
@@ -755,11 +650,6 @@ export interface FeatureToggles {
   * @default true
   */
   alertingUseNewSimplifiedRoutingHashAlgorithm?: boolean;
-  /**
-  * Use the scopes navigation endpoint instead of the dashboardbindings endpoint
-  * @default false
-  */
-  useScopesNavigationEndpoint?: boolean;
   /**
   * Enable scope search to include all levels of the scope node tree
   * @default false
@@ -862,7 +752,7 @@ export interface FeatureToggles {
   kubernetesAuthzRolesApi?: boolean;
   /**
   * Registers AuthZ TeamLBACRule /apis endpoint
-  * @default false
+  * @default true
   */
   kubernetesAuthzTeamLBACRuleApi?: boolean;
   /**
@@ -926,21 +816,6 @@ export interface FeatureToggles {
   */
   newInfluxDSConfigPageDesign?: boolean;
   /**
-  * Set this to true to enable all app chrome extensions registered by plugins.
-  * @default false
-  */
-  enableAppChromeExtensions?: boolean;
-  /**
-  * Set this to true to enable all dashboard empty state extensions registered by plugins.
-  * @default false
-  */
-  enableDashboardEmptyExtensions?: boolean;
-  /**
-  * Enables use of app platform API for folders
-  * @default true
-  */
-  foldersAppPlatformAPI?: boolean;
-  /**
   * Applies OTel formatting templates to displayed logs
   * @default true
   */
@@ -955,16 +830,6 @@ export interface FeatureToggles {
   * @default false
   */
   dashboardLevelTimeMacros?: boolean;
-  /**
-  * Starts Grafana in remote secondary mode pulling the latest state from the remote Alertmanager to avoid duplicate notifications.
-  * @default false
-  */
-  alertmanagerRemoteSecondaryWithRemoteState?: boolean;
-  /**
-  * Enables sharing a list of APIs with a list of plugins
-  * @default true
-  */
-  restrictedPluginApis?: boolean;
   /**
   * Enable favorite datasources
   * @default false
@@ -981,8 +846,9 @@ export interface FeatureToggles {
   */
   interactiveLearning?: boolean;
   /**
-  * Enables the alerting triage feature
-  * @default false
+  * Deprecated. The alert activity page is shown when alert state history is written to Prometheus. Set to false to hide it.
+  * @deprecated
+  * @default true
   */
   alertingTriage?: boolean;
   /**
@@ -1006,11 +872,6 @@ export interface FeatureToggles {
   * @default false
   */
   cdnPluginsLoadFirst?: boolean;
-  /**
-  * Enable loading plugins via declarative URLs
-  * @default false
-  */
-  cdnPluginsUrls?: boolean;
   /**
   * Enable syncing plugin installations to the installs API
   * @default false
@@ -1052,20 +913,10 @@ export interface FeatureToggles {
   */
   pluginInsights?: boolean;
   /**
-  * Enables a new panel time settings drawer
-  * @default true
-  */
-  panelTimeSettings?: boolean;
-  /**
   * Enables http proxy settings for aws datasources
   * @default false
   */
   awsDatasourcesHttpProxy?: boolean;
-  /**
-  * Show transformation quick-start cards in empty transformations state
-  * @default false
-  */
-  transformationsEmptyPlaceholder?: boolean;
   /**
   * Enable TTL plugin instance manager
   * @default false
@@ -1098,7 +949,7 @@ export interface FeatureToggles {
   queryWithAssistant?: boolean;
   /**
   * Enables next generation query editor experience
-  * @default false
+  * @default true
   */
   queryEditorNext?: boolean;
   /**
@@ -1156,6 +1007,11 @@ export interface FeatureToggles {
   * @default false
   */
   kubernetesUsersRedirect?: boolean;
+  /**
+  * Disables the remote cache for signed ID tokens; a new token is signed on every authentication
+  * @default false
+  */
+  idTokenCacheDisabled?: boolean;
   /**
   * Disables legacy fallback for the user service k8s redirect; failures surface as errors instead of falling back
   * @default false
@@ -1238,7 +1094,7 @@ export interface FeatureToggles {
   lokiAlignedQuerySplitting?: boolean;
   /**
   * Enables heatmap visualization support for Pyroscope profiles
-  * @default false
+  * @default true
   */
   profilesHeatmap?: boolean;
   /**
@@ -1282,7 +1138,7 @@ export interface FeatureToggles {
   */
   ['alerting.syncExternalAlertmanager']?: boolean;
   /**
-  * Enables Critical User Journey (CUJ) tracking
+  * Deprecated: replaced by grafana.cujTracking. Enables Critical User Journey (CUJ) tracking
   * @default false
   */
   cujTracking?: boolean;

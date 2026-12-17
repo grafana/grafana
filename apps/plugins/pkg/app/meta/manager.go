@@ -21,6 +21,7 @@ const (
 // cachedMeta represents a cached metadata entry with expiration time
 type cachedMeta struct {
 	meta      pluginsv0alpha1.MetaSpec
+	provider  string
 	ttl       time.Duration
 	expiresAt time.Time
 }
@@ -63,71 +64,92 @@ func (pm *ProviderManager) Run(ctx context.Context) error {
 	}
 }
 
-// GetMeta tries each provider in order until one succeeds, using cache when available.
-// Returns ErrMetaNotFound only if all providers return ErrMetaNotFound.
-// Otherwise, returns the last non-ErrMetaNotFound error if all providers fail.
-func (pm *ProviderManager) GetMeta(ctx context.Context, ref PluginRef) (*Result, error) {
+// Resolve tries each provider in priority order and returns the first one that finds the plugin, caching
+// it with the provider's TTL. If none finds it, the result is failed when any provider failed and absent
+// only when every provider said so.
+func (pm *ProviderManager) Resolve(ctx context.Context, ref PluginRef) Resolution {
 	metrics.MetaRequestsTotal.WithLabelValues(ref.ID, ref.Version, callerIdentity(ctx)).Inc()
 
 	cacheKey := pm.cacheKey(ref)
 
-	// Check cache first
 	pm.cacheMu.RLock()
 	cached, exists := pm.cache[cacheKey]
 	pm.cacheMu.RUnlock()
 
 	if exists && time.Now().Before(cached.expiresAt) {
 		metrics.MetaCacheLookupTotal.WithLabelValues("hit").Inc()
-		return &Result{
-			Meta: cached.meta,
-			TTL:  cached.ttl,
-		}, nil
+		metrics.MetaResolutionsTotal.WithLabelValues(cached.provider, ref.ID).Inc()
+		return Resolution{Provider: cached.provider, Outcome: OutcomeFound, Meta: cached.meta, TTL: cached.ttl}
 	}
 
 	metrics.MetaCacheLookupTotal.WithLabelValues("miss").Inc()
 
-	// Try each provider in order until one succeeds
-	var lastErr error
+	var failed *Resolution
 	for _, provider := range pm.providers {
 		start := time.Now()
-		result, err := provider.GetMeta(ctx, ref)
+		res := provider.Resolve(ctx, ref)
+		res.Provider = provider.Name()
 		duration := time.Since(start)
 
-		if err == nil {
+		switch res.Outcome {
+		case OutcomeFound:
 			metrics.MetaFetchDurationSeconds.WithLabelValues(provider.Name(), "success").Observe(duration.Seconds())
+			metrics.MetaResolutionsTotal.WithLabelValues(provider.Name(), ref.ID).Inc()
 
 			// Don't cache results with a zero TTL
-			if result.TTL == 0 {
-				return result, nil
+			if res.TTL == 0 {
+				return res
 			}
 
 			pm.cacheMu.Lock()
 			pm.cache[cacheKey] = &cachedMeta{
-				meta:      result.Meta,
-				ttl:       result.TTL,
-				expiresAt: time.Now().Add(result.TTL),
+				meta:      res.Meta,
+				provider:  provider.Name(),
+				ttl:       res.TTL,
+				expiresAt: time.Now().Add(res.TTL),
 			}
 			metrics.MetaCacheSize.Set(float64(len(pm.cache)))
 			pm.cacheMu.Unlock()
 
-			return result, nil
+			return res
+		case OutcomeAbsent:
+			pm.recordMiss(ctx, res, "not_found", duration)
+		default:
+			if res.Outcome != OutcomeFailed || res.Failure == nil {
+				res = Failed(FailureUnavailable, "invalid_resolution", errors.New("provider returned an invalid resolution"))
+				res.Provider = provider.Name()
+			}
+			pm.recordMiss(ctx, res, "error", duration)
+			failed = &res
 		}
-
-		// If not found, try next provider
-		if errors.Is(err, ErrMetaNotFound) {
-			metrics.MetaFetchDurationSeconds.WithLabelValues(provider.Name(), "not_found").Observe(duration.Seconds())
-			continue
-		}
-
-		metrics.MetaFetchDurationSeconds.WithLabelValues(provider.Name(), "error").Observe(duration.Seconds())
-		lastErr = err
 	}
 
-	if lastErr != nil {
-		return nil, fmt.Errorf("failed to fetch plugin metadata from any provider: %w", lastErr)
+	if failed != nil {
+		return *failed
 	}
+	return Resolution{Outcome: OutcomeAbsent}
+}
 
-	return nil, ErrMetaNotFound
+// ResolveVisible is Resolve with plugins that API responses exclude reported as OutcomeHidden.
+// Callers that only need relations between plugins use Resolve, which still sees them.
+func (pm *ProviderManager) ResolveVisible(ctx context.Context, ref PluginRef) Resolution {
+	res := pm.Resolve(ctx, ref)
+	if res.Outcome == OutcomeFound && isAlpha(res.Meta) {
+		return Resolution{Provider: res.Provider, Outcome: OutcomeHidden}
+	}
+	return res
+}
+
+func (pm *ProviderManager) recordMiss(ctx context.Context, res Resolution, label string, duration time.Duration) {
+	metrics.MetaFetchDurationSeconds.WithLabelValues(res.Provider, label).Observe(duration.Seconds())
+	if res.Reason != "" {
+		metrics.MetaFetchErrorsTotal.WithLabelValues(res.Provider, res.Reason, originCallerIdentity(ctx)).Inc()
+	}
+}
+
+// isAlpha mirrors the filtering the legacy /api/plugins endpoint applies.
+func isAlpha(spec pluginsv0alpha1.MetaSpec) bool {
+	return spec.PluginJson.State != nil && *spec.PluginJson.State == pluginsv0alpha1.MetaJSONDataStateAlpha
 }
 
 // cleanupExpired removes expired entries from the cache.
@@ -154,12 +176,26 @@ func (pm *ProviderManager) cleanupExpired() {
 // callerIdentity returns the service identity of the caller (from its access token),
 // or "unknown" if the request carries no service identity (e.g. an end-user session).
 func callerIdentity(ctx context.Context) string {
+	return extraIdentity(ctx, authn.ServiceIdentityKey)
+}
+
+// originCallerIdentity returns the innermost service identity of the request, i.e. the first
+// service in the token chain. Only access-token auth info sets the innermost key, so it falls back
+// to callerIdentity for any other identity type: a caller that is not delegating is its own origin.
+func originCallerIdentity(ctx context.Context) string {
+	if id := extraIdentity(ctx, authn.InnermostServiceIdentityKey); id != "unknown" {
+		return id
+	}
+	return callerIdentity(ctx)
+}
+
+func extraIdentity(ctx context.Context, key string) string {
 	authInfo, ok := authtypes.AuthInfoFrom(ctx)
 	if !ok || authInfo == nil {
 		return "unknown"
 	}
 
-	identities := authInfo.GetExtra()[authn.ServiceIdentityKey]
+	identities := authInfo.GetExtra()[key]
 	if len(identities) == 0 {
 		return "unknown"
 	}

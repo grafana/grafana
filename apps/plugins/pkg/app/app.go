@@ -7,7 +7,6 @@ import (
 
 	"github.com/grafana/grafana-app-sdk/app"
 	"github.com/grafana/grafana-app-sdk/k8s"
-	appsdkapiserver "github.com/grafana/grafana-app-sdk/k8s/apiserver"
 	"github.com/grafana/grafana-app-sdk/logging"
 	"github.com/grafana/grafana-app-sdk/operator"
 	"github.com/grafana/grafana-app-sdk/simple"
@@ -20,6 +19,7 @@ import (
 	pluginsappapis "github.com/grafana/grafana/apps/plugins/pkg/apis"
 	pluginsv0alpha1 "github.com/grafana/grafana/apps/plugins/pkg/apis/plugins/v0alpha1"
 	"github.com/grafana/grafana/apps/plugins/pkg/app/meta"
+	appsdkapiserver "github.com/grafana/grafana/pkg/apiserver/appsdk"
 )
 
 func New(cfg app.Config) (app.App, error) {
@@ -157,12 +157,22 @@ func (p *PluginAppInstaller) InstallAPIs(
 			return newPluginStorage(storage, p.config.Logger, p.config.MetaProviderManager, p.config.WrapPluginStorageAfterHooks)
 		},
 	}
+	// Meta is computed on read, so its generated status subresource would hit the default store and never
+	// return the computed status.resolution. The status is still part of every Meta response.
+	removedStorage := []schema.GroupVersionResource{
+		{Group: pluginMetaGVR.Group, Version: pluginMetaGVR.Version, Resource: pluginMetaGVR.Resource + "/status"},
+	}
 	wrappedServer := &customStorageWrapper{
 		wrapped: server,
 		replace: replacedStorage,
 		wrap:    wrappedStorage,
+		remove:  removedStorage,
 	}
-	return p.AppInstaller.InstallAPIs(wrappedServer, restOptsGetter)
+	if err := p.AppInstaller.InstallAPIs(wrappedServer, restOptsGetter); err != nil {
+		return err
+	}
+	meta.AddCallerRequestMetrics(wrappedServer.RegisteredWebServices())
+	return nil
 }
 
 func (p *PluginAppInstaller) GetAuthorizer() authorizer.Authorizer {

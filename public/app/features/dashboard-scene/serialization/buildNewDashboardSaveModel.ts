@@ -1,6 +1,6 @@
 import { type AdHocVariableModel } from '@grafana/data';
 import { t } from '@grafana/i18n';
-import { config } from '@grafana/runtime';
+import { config, getDataSourceInstance } from '@grafana/runtime';
 import { FlagKeys, getFeatureFlagClient } from '@grafana/runtime/internal';
 import { type VariableModel, defaultDashboard } from '@grafana/schema';
 import {
@@ -17,17 +17,18 @@ import {
 import { AnnoKeyFolder } from 'app/features/apiserver/types';
 import { dashboardAPIVersionResolver } from 'app/features/dashboard/api/DashboardAPIVersionResolver';
 import { type DashboardWithAccessInfo } from 'app/features/dashboard/api/types';
-import { getDatasourceSrv } from 'app/features/plugins/datasource_srv';
 import { type DashboardDTO } from 'app/types/dashboard';
 
 import { contextSrv } from '../../../core/services/context_srv';
 
+import { applyCreationPreferencesV2, fetchCreationPreferences } from './creationPreferences';
+
 export async function buildNewDashboardSaveModel(urlFolderUid?: string): Promise<DashboardDTO> {
   let variablesList = defaultDashboard.templating?.list;
 
-  if (config.featureToggles.newDashboardWithFiltersAndGroupBy) {
+  if (getFeatureFlagClient().getBooleanValue(FlagKeys.NewDashboardWithFiltersAndGroupBy, false)) {
     // Add filter and group by variables if the datasource supports it
-    const defaultDs = await getDatasourceSrv().get();
+    const defaultDs = await getDataSourceInstance();
 
     const datasourceRef = {
       type: defaultDs.meta.id,
@@ -90,16 +91,19 @@ export async function buildNewDashboardSaveModel(urlFolderUid?: string): Promise
 }
 
 export async function buildNewDashboardSaveModelV2(
-  urlFolderUid?: string
+  urlFolderUid?: string,
+  { seedPreferences = false }: { seedPreferences?: boolean } = {}
 ): Promise<DashboardWithAccessInfo<DashboardV2Spec>> {
+  // Started first so it overlaps the datasource lookup, when there is one.
+  const creationPreferences = seedPreferences ? fetchCreationPreferences(urlFolderUid) : undefined;
   let variablesList = defaultDashboardV2Spec().variables;
   const defaultLayout = getFeatureFlagClient().getBooleanValue(FlagKeys.GrafanaDashboardAutoGridDefault, true)
     ? defaultAutoGridLayoutKind()
     : defaultGridLayoutKind();
 
-  if (config.featureToggles.newDashboardWithFiltersAndGroupBy) {
+  if (getFeatureFlagClient().getBooleanValue(FlagKeys.NewDashboardWithFiltersAndGroupBy, false)) {
     // Add filter and group by variables if the datasource supports it
-    const defaultDs = await getDatasourceSrv().get();
+    const defaultDs = await getDataSourceInstance();
 
     const datasourceRef = {
       type: defaultDs.meta.id,
@@ -179,6 +183,10 @@ export async function buildNewDashboardSaveModelV2(
     ...data.spec.preferences,
     layout: defaultLayout,
   };
+
+  if (creationPreferences) {
+    applyCreationPreferencesV2(data.spec, await creationPreferences);
+  }
 
   return data;
 }

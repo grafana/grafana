@@ -17,8 +17,7 @@ import {
 // a leaf module: the nav tree builder calls these during redux store creation,
 // before the ability system is safe to touch.
 
-const isAlertingV2 = () => getFeatureFlagClient().getBooleanValue(FlagKeys.AlertingNavigationV2, true);
-const isAlertingTriage = () => getFeatureFlagClient().getBooleanValue(FlagKeys.AlertingTriage, false);
+const isGmaOnlyListView = () => getFeatureFlagClient().getBooleanValue(FlagKeys.AlertingGmaOnlyListView, false);
 
 // The history page is only available when state-history queries are served by
 // Loki: either as the only backend, or as the primary of the "multiple"
@@ -53,21 +52,26 @@ const notificationPoliciesPermissions = () =>
 /** Whether the alerting section itself is available */
 export const alertingEnabled = () => config.unifiedAlertingEnabled;
 
-export const alertRulesAccess = () =>
+const alertRulesAccess = () =>
   hasAny(AccessControlAction.AlertingRuleRead, AccessControlAction.AlertingRuleExternalRead);
 
-/** V2 navigation groups alert activity and groups under one page (tabs managed on the frontend) */
-export const alertActivityAccess = () =>
-  isAlertingTriage() && isAlertingV2() && (alertRulesAccess() || alertInstanceAccess());
+export const legacyAlertRulesListAccess = () => !isGmaOnlyListView() && alertRulesAccess();
 
-export const legacyAlertActivityAccess = () => isAlertingTriage() && !isAlertingV2() && alertRulesAccess();
+/** The GMA-only rule list pages need Grafana-managed read, not the data source-managed one */
+export const gmaRuleListAccess = () =>
+  isGmaOnlyListView() && contextSrv.hasPermission(AccessControlAction.AlertingRuleRead);
 
-export const notificationConfigAccess = () =>
-  isAlertingV2() && (contactPointsPermissions() || notificationPoliciesPermissions());
+// The alert activity page reads the alert state metrics that state history writes to
+// Prometheus. The backend only sends the target data source when that is set up, so
+// checking for it is enough. The flag is kept so the page can still be turned off.
+export const alertActivityEnabled = () =>
+  getFeatureFlagClient().getBooleanValue(FlagKeys.AlertingTriage, true) &&
+  Boolean(config.unifiedAlerting.stateHistory?.prometheusTargetDatasourceUID);
 
-export const contactPointsAccess = () => !isAlertingV2() && contactPointsPermissions();
+/** Alert activity and groups are grouped under one page (tabs managed on the frontend) */
+export const alertActivityAccess = () => alertActivityEnabled() && (alertRulesAccess() || alertInstanceAccess());
 
-export const notificationPoliciesAccess = () => !isAlertingV2() && notificationPoliciesPermissions();
+export const notificationConfigAccess = () => contactPointsPermissions() || notificationPoliciesPermissions();
 
 export const silencesAccess = () =>
   hasAny(
@@ -76,22 +80,13 @@ export const silencesAccess = () =>
     AccessControlAction.AlertingSilenceRead
   );
 
-/** In V2 navigation with triage enabled, Alert groups is shown as a tab under Alert activity */
-export const activeNotificationsAccess = () => alertInstanceAccess() && !(isAlertingV2() && isAlertingTriage());
+/** With alert activity enabled, Alert groups is shown as a tab under Alert activity */
+export const activeNotificationsAccess = () => alertInstanceAccess() && !alertActivityEnabled();
 
 export const historyAccess = () =>
   stateHistoryServedByLoki() && contextSrv.hasPermission(AccessControlAction.AlertingRuleRead);
-
-export const recentlyDeletedAccess = () =>
-  contextSrv.hasRole('Admin') &&
-  getFeatureFlagClient().getBooleanValue(FlagKeys.AlertRuleRestore, true) &&
-  getFeatureFlagClient().getBooleanValue(FlagKeys.AlertingRuleRecoverDeleted, true) &&
-  !isAlertingV2();
 
 export const alertingAdminAccess = () => contextSrv.hasRole('Admin');
 
 export const newAlertRuleAccess = () =>
   hasAny(AccessControlAction.AlertingRuleCreate, AccessControlAction.AlertingRuleExternalWrite);
-
-/** V2 navigation renders rules with frontend-managed tabs under a different nav id */
-export const alertRulesNavId = () => (isAlertingV2() ? 'alert-rules' : 'alert-list');

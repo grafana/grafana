@@ -1,4 +1,5 @@
 import { type ObjectMeta } from 'app/features/apiserver/types';
+import { type DraftCreatedFrom } from 'app/features/dashboard-scene/utils/interactions';
 import { type CloneOptions } from 'app/features/dashboard/state/DashboardModel';
 
 export interface SaveDashboardOptions extends CloneOptions {
@@ -8,6 +9,8 @@ export interface SaveDashboardOptions extends CloneOptions {
   makeEditable?: boolean;
   // for schema v2 we need to pass the k8s metadata
   k8s?: Partial<ObjectMeta>;
+  // Save the dashboard published: see SaveDashboardCommand.publish
+  publish?: boolean;
 }
 
 export interface SaveDashboardAsOptions {
@@ -27,4 +30,13 @@ export interface SaveDashboardCommand<T> {
 
   // When loading dashboards from k8s, we need to have access to the metadata wrapper
   k8s?: Partial<ObjectMeta>;
+
+  // Create the dashboard, under k8s.name when it is set, instead of updating the dashboard it names.
+  create?: boolean;
+
+  // Save the dashboard published: a create skips the draft extension's labels, and an update removes the draft label
+  publish?: boolean;
+
+  // Where a create came from, for the draft lifecycle events. Ignored on updates.
+  createdFrom?: DraftCreatedFrom;
 }

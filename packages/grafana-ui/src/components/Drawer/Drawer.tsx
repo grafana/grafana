@@ -1,6 +1,7 @@
 import { css, cx } from '@emotion/css';
 import { FloatingFocusManager, useFloating } from '@floating-ui/react';
 import RcDrawer from '@rc-component/drawer';
+import { usePreventScroll } from '@react-aria/overlays';
 import { type ReactNode, useCallback, useEffect, useId, useState } from 'react';
 import * as React from 'react';
 
@@ -15,6 +16,18 @@ import { Stack } from '../Layout/Stack/Stack';
 import { getPortalContainer } from '../Portal/Portal';
 import { ScrollContainer } from '../ScrollContainer/ScrollContainer';
 import { Text } from '../Text/Text';
+
+/**
+ * Marks an element that floats above open drawers, such as the floating extension sidebar. An open drawer treats it as
+ * inside for focus management, so it stays reachable for keyboard and assistive technology users instead of being
+ * hidden from them while the drawer is open.
+ */
+export const DRAWER_INSIDE_ATTRIBUTE = 'data-drawer-inside';
+
+const getDrawerInsideElements = () => [
+  getPortalContainer(),
+  ...document.querySelectorAll<HTMLElement>(`[${DRAWER_INSIDE_ATTRIBUTE}]`),
+];
 
 export interface Props {
   children: ReactNode;
@@ -82,7 +95,10 @@ export function Drawer({
   const dragStyles = useStyles2(getDragStyles);
   const titleId = useId();
 
-  const { context, refs } = useFloating({
+  const {
+    context,
+    refs: { setFloating },
+  } = useFloating({
     open: true,
     onOpenChange: (open) => {
       if (!open) {
@@ -93,6 +109,7 @@ export function Drawer({
 
   // Adds body class while open so the toolbar nav can hide some actions while drawer is open
   useBodyClassWhileOpen();
+  usePreventScroll();
 
   const content = <div className={styles.content}>{children}</div>;
   const overrideWidth = drawerWidth ?? width ?? drawerSizes[size].width;
@@ -131,8 +148,8 @@ export function Drawer({
       // this is handled by floating-ui
       autoFocus={false}
     >
-      <FloatingFocusManager context={context} modal getInsideElements={() => [getPortalContainer()]}>
-        <div className={styles.container} ref={refs.setFloating}>
+      <FloatingFocusManager context={context} modal getInsideElements={getDrawerInsideElements}>
+        <div className={styles.container} ref={setFloating}>
           {/* eslint-disable-next-line jsx-a11y/no-static-element-interactions */}
           <div
             className={cx(dragStyles.dragHandleVertical, styles.resizer)}
@@ -207,7 +224,6 @@ function useResizebleDrawer(): [
   const onMouseUp = useCallback(
     (e: MouseEvent) => {
       document.removeEventListener('mousemove', onMouseMove);
-      document.removeEventListener('mouseup', onMouseUp);
     },
     [onMouseMove]
   );
@@ -215,7 +231,6 @@ function useResizebleDrawer(): [
   const onTouchEnd = useCallback(
     (e: TouchEvent) => {
       document.removeEventListener('touchmove', onTouchMove);
-      document.removeEventListener('touchend', onTouchEnd);
     },
     [onTouchMove]
   );
@@ -225,7 +240,7 @@ function useResizebleDrawer(): [
     e.preventDefault();
     // we will only add listeners when needed, and remove them afterward
     document.addEventListener('mousemove', onMouseMove);
-    document.addEventListener('mouseup', onMouseUp);
+    document.addEventListener('mouseup', onMouseUp, { once: true });
   }
 
   function onTouchStart(e: React.TouchEvent<HTMLDivElement>) {
@@ -233,7 +248,7 @@ function useResizebleDrawer(): [
     e.preventDefault();
     // we will only add listeners when needed, and remove them afterward
     document.addEventListener('touchmove', onTouchMove);
-    document.addEventListener('touchend', onTouchEnd);
+    document.addEventListener('touchend', onTouchEnd, { once: true });
   }
 
   return [drawerWidth, onMouseDown, onTouchStart];

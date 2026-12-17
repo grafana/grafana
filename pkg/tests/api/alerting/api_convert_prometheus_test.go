@@ -12,6 +12,7 @@ import (
 
 	"github.com/grafana/grafana/pkg/expr"
 	"github.com/grafana/grafana/pkg/services/datasources"
+	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	apimodels "github.com/grafana/grafana/pkg/services/ngalert/api/tooling/definitions"
 	"github.com/grafana/grafana/pkg/services/ngalert/models"
 	"github.com/grafana/grafana/pkg/services/org"
@@ -109,10 +110,11 @@ var (
 func TestIntegrationConvertPrometheusEndpoints_RecordingRuleTargetDatasource(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	runTest := func(t *testing.T, enableLokiPaths bool) {
+	runTest := func(t *testing.T, featureToggles []string, enableLokiPaths bool) {
 		testinfra.SQLiteIntegrationTest(t)
 
 		dir, gpath := testinfra.CreateGrafDir(t, testinfra.GrafanaOpts{
+			EnableFeatureToggles:  featureToggles,
 			DisableLegacyAlerting: true,
 			EnableUnifiedAlerting: true,
 			DisableAnonymous:      true,
@@ -165,23 +167,26 @@ func TestIntegrationConvertPrometheusEndpoints_RecordingRuleTargetDatasource(t *
 		})
 	}
 
-	t.Run("with the mimirtool paths", func(t *testing.T) {
-		runTest(t, false)
-	})
+	forEachWritePath(t, func(t *testing.T, featureToggles []string) {
+		t.Run("with the mimirtool paths", func(t *testing.T) {
+			runTest(t, featureToggles, false)
+		})
 
-	t.Run("with the cortextool Loki paths", func(t *testing.T) {
-		runTest(t, true)
+		t.Run("with the cortextool Loki paths", func(t *testing.T) {
+			runTest(t, featureToggles, true)
+		})
 	})
 }
 
 func TestIntegrationConvertPrometheusEndpoints(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	runTest := func(t *testing.T, enableLokiPaths bool, postContentType string) {
+	runTest := func(t *testing.T, featureToggles []string, enableLokiPaths bool, postContentType string) {
 		testinfra.SQLiteIntegrationTest(t)
 
 		// Setup Grafana and its Database
 		dir, gpath := testinfra.CreateGrafDir(t, testinfra.GrafanaOpts{
+			EnableFeatureToggles:  featureToggles,
 			DisableLegacyAlerting: true,
 			EnableUnifiedAlerting: true,
 			DisableAnonymous:      true,
@@ -374,21 +379,24 @@ func TestIntegrationConvertPrometheusEndpoints(t *testing.T) {
 		},
 	}
 
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			runTest(t, tc.enableLokiPaths, tc.contentType)
-		})
-	}
+	forEachWritePath(t, func(t *testing.T, featureToggles []string) {
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				runTest(t, featureToggles, tc.enableLokiPaths, tc.contentType)
+			})
+		}
+	})
 }
 
 func TestIntegrationConvertPrometheusEndpoints_UpdateRule(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	runTest := func(t *testing.T, enableLokiPaths bool) {
+	runTest := func(t *testing.T, featureToggles []string, enableLokiPaths bool) {
 		testinfra.SQLiteIntegrationTest(t)
 
 		// Setup Grafana and its Database
 		dir, gpath := testinfra.CreateGrafDir(t, testinfra.GrafanaOpts{
+			EnableFeatureToggles:  featureToggles,
 			DisableLegacyAlerting: true,
 			EnableUnifiedAlerting: true,
 			DisableAnonymous:      true,
@@ -454,23 +462,26 @@ func TestIntegrationConvertPrometheusEndpoints_UpdateRule(t *testing.T) {
 		})
 	}
 
-	t.Run("with the mimirtool paths", func(t *testing.T) {
-		runTest(t, false)
-	})
+	forEachWritePath(t, func(t *testing.T, featureToggles []string) {
+		t.Run("with the mimirtool paths", func(t *testing.T) {
+			runTest(t, featureToggles, false)
+		})
 
-	t.Run("with the cortextool Loki paths", func(t *testing.T) {
-		runTest(t, true)
+		t.Run("with the cortextool Loki paths", func(t *testing.T) {
+			runTest(t, featureToggles, true)
+		})
 	})
 }
 
 func TestIntegrationConvertPrometheusEndpoints_Conflict(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	runTest := func(t *testing.T, enableLokiPaths bool) {
+	runTest := func(t *testing.T, featureToggles []string, enableLokiPaths bool) {
 		testinfra.SQLiteIntegrationTest(t)
 
 		// Setup Grafana and its Database
 		dir, gpath := testinfra.CreateGrafDir(t, testinfra.GrafanaOpts{
+			EnableFeatureToggles:  featureToggles,
 			DisableLegacyAlerting: true,
 			EnableUnifiedAlerting: true,
 			DisableAnonymous:      true,
@@ -537,23 +548,26 @@ func TestIntegrationConvertPrometheusEndpoints_Conflict(t *testing.T) {
 		})
 	}
 
-	t.Run("with the mimirtool paths", func(t *testing.T) {
-		runTest(t, false)
-	})
+	forEachWritePath(t, func(t *testing.T, featureToggles []string) {
+		t.Run("with the mimirtool paths", func(t *testing.T) {
+			runTest(t, featureToggles, false)
+		})
 
-	t.Run("with the cortextool Loki paths", func(t *testing.T) {
-		runTest(t, true)
+		t.Run("with the cortextool Loki paths", func(t *testing.T) {
+			runTest(t, featureToggles, true)
+		})
 	})
 }
 
 func TestIntegrationConvertPrometheusEndpoints_CreatePausedRules(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	runTest := func(t *testing.T, enableLokiPaths bool) {
+	runTest := func(t *testing.T, featureToggles []string, enableLokiPaths bool) {
 		testinfra.SQLiteIntegrationTest(t)
 
 		// Setup Grafana and its Database
 		dir, path := testinfra.CreateGrafDir(t, testinfra.GrafanaOpts{
+			EnableFeatureToggles:  featureToggles,
 			DisableLegacyAlerting: true,
 			EnableUnifiedAlerting: true,
 			DisableAnonymous:      true,
@@ -646,23 +660,26 @@ func TestIntegrationConvertPrometheusEndpoints_CreatePausedRules(t *testing.T) {
 		})
 	}
 
-	t.Run("with the mimirtool paths", func(t *testing.T) {
-		runTest(t, false)
-	})
+	forEachWritePath(t, func(t *testing.T, featureToggles []string) {
+		t.Run("with the mimirtool paths", func(t *testing.T) {
+			runTest(t, featureToggles, false)
+		})
 
-	t.Run("with the cortextool Loki paths", func(t *testing.T) {
-		runTest(t, true)
+		t.Run("with the cortextool Loki paths", func(t *testing.T) {
+			runTest(t, featureToggles, true)
+		})
 	})
 }
 
 func TestIntegrationConvertPrometheusEndpoints_FolderUIDHeader(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	runTest := func(t *testing.T, enableLokiPaths bool) {
+	runTest := func(t *testing.T, featureToggles []string, enableLokiPaths bool) {
 		testinfra.SQLiteIntegrationTest(t)
 
 		// Setup Grafana and its Database
 		dir, path := testinfra.CreateGrafDir(t, testinfra.GrafanaOpts{
+			EnableFeatureToggles:  featureToggles,
 			DisableLegacyAlerting: true,
 			EnableUnifiedAlerting: true,
 			DisableAnonymous:      true,
@@ -744,23 +761,26 @@ func TestIntegrationConvertPrometheusEndpoints_FolderUIDHeader(t *testing.T) {
 		})
 	}
 
-	t.Run("with the mimirtool paths", func(t *testing.T) {
-		runTest(t, false)
-	})
+	forEachWritePath(t, func(t *testing.T, featureToggles []string) {
+		t.Run("with the mimirtool paths", func(t *testing.T) {
+			runTest(t, featureToggles, false)
+		})
 
-	t.Run("with the cortextool Loki paths", func(t *testing.T) {
-		runTest(t, true)
+		t.Run("with the cortextool Loki paths", func(t *testing.T) {
+			runTest(t, featureToggles, true)
+		})
 	})
 }
 
 func TestIntegrationConvertPrometheusEndpoints_Provenance(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	runTest := func(t *testing.T, enableLokiPaths bool) {
+	runTest := func(t *testing.T, featureToggles []string, enableLokiPaths bool) {
 		testinfra.SQLiteIntegrationTest(t)
 
 		// Setup Grafana and its Database
 		dir, gpath := testinfra.CreateGrafDir(t, testinfra.GrafanaOpts{
+			EnableFeatureToggles:  featureToggles,
 			DisableLegacyAlerting: true,
 			EnableUnifiedAlerting: true,
 			DisableAnonymous:      true,
@@ -855,23 +875,26 @@ func TestIntegrationConvertPrometheusEndpoints_Provenance(t *testing.T) {
 		})
 	}
 
-	t.Run("with the mimirtool paths", func(t *testing.T) {
-		runTest(t, false)
-	})
+	forEachWritePath(t, func(t *testing.T, featureToggles []string) {
+		t.Run("with the mimirtool paths", func(t *testing.T) {
+			runTest(t, featureToggles, false)
+		})
 
-	t.Run("with the cortextool Loki paths", func(t *testing.T) {
-		runTest(t, true)
+		t.Run("with the cortextool Loki paths", func(t *testing.T) {
+			runTest(t, featureToggles, true)
+		})
 	})
 }
 
 func TestIntegrationConvertPrometheusEndpoints_Delete(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	runTest := func(t *testing.T, enableLokiPaths bool) {
+	runTest := func(t *testing.T, featureToggles []string, enableLokiPaths bool) {
 		testinfra.SQLiteIntegrationTest(t)
 
 		// Setup Grafana and its Database
 		dir, gpath := testinfra.CreateGrafDir(t, testinfra.GrafanaOpts{
+			EnableFeatureToggles:  featureToggles,
 			DisableLegacyAlerting: true,
 			EnableUnifiedAlerting: true,
 			DisableAnonymous:      true,
@@ -1151,127 +1174,142 @@ func TestIntegrationConvertPrometheusEndpoints_Delete(t *testing.T) {
 		})
 	}
 
-	t.Run("with the mimirtool paths", func(t *testing.T) {
-		runTest(t, false)
-	})
+	forEachWritePath(t, func(t *testing.T, featureToggles []string) {
+		t.Run("with the mimirtool paths", func(t *testing.T) {
+			runTest(t, featureToggles, false)
+		})
 
-	t.Run("with the cortextool Loki paths", func(t *testing.T) {
-		runTest(t, true)
+		t.Run("with the cortextool Loki paths", func(t *testing.T) {
+			runTest(t, featureToggles, true)
+		})
 	})
 }
 
 func TestIntegrationConvertPrometheusEndpoints_Editor(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	forEachWritePath(t, func(t *testing.T, featureToggles []string) {
+		testinfra.SQLiteIntegrationTest(t)
 
-	testinfra.SQLiteIntegrationTest(t)
+		dir, gpath := testinfra.CreateGrafDir(t, testinfra.GrafanaOpts{
+			EnableFeatureToggles:    featureToggles,
+			DisableAuthZClientCache: true,
+			DisableLegacyAlerting:   true,
+			EnableUnifiedAlerting:   true,
+			DisableAnonymous:        true,
+			AppModeProduction:       true,
+			EnableRecordingRules:    true,
+		})
 
-	dir, gpath := testinfra.CreateGrafDir(t, testinfra.GrafanaOpts{
-		DisableAuthZClientCache: true,
-		DisableLegacyAlerting:   true,
-		EnableUnifiedAlerting:   true,
-		DisableAnonymous:        true,
-		AppModeProduction:       true,
-		EnableRecordingRules:    true,
-	})
+		grafanaListedAddr, env := testinfra.StartGrafanaEnv(t, dir, gpath)
 
-	grafanaListedAddr, env := testinfra.StartGrafanaEnv(t, dir, gpath)
+		adminClient := newAlertingApiClient(grafanaListedAddr, "admin", "admin")
 
-	adminClient := newAlertingApiClient(grafanaListedAddr, "admin", "admin")
+		createUser(t, env.SQLStore, env.Cfg, user.CreateUserCommand{
+			DefaultOrgRole: string(org.RoleEditor),
+			Password:       "password",
+			Login:          "editor",
+		})
+		editorClient := newAlertingApiClient(grafanaListedAddr, "editor", "password")
 
-	createUser(t, env.SQLStore, env.Cfg, user.CreateUserCommand{
-		DefaultOrgRole: string(org.RoleEditor),
-		Password:       "password",
-		Login:          "editor",
-	})
-	editorClient := newAlertingApiClient(grafanaListedAddr, "editor", "password")
+		ds := adminClient.CreateDatasource(t, datasources.DS_PROMETHEUS)
 
-	ds := adminClient.CreateDatasource(t, datasources.DS_PROMETHEUS)
-
-	testGroup := apimodels.PrometheusRuleGroup{
-		Name:     "test-group-permission-cache",
-		Interval: prommodel.Duration(60 * time.Second),
-		Rules: []apimodels.PrometheusRule{
-			{
-				Alert: "test-editor-permissions",
-				Expr:  "vector(0)",
-				For:   new(prommodel.Duration(1 * time.Minute)),
+		testGroup := apimodels.PrometheusRuleGroup{
+			Name:     "test-group-permission-cache",
+			Interval: prommodel.Duration(60 * time.Second),
+			Rules: []apimodels.PrometheusRule{
+				{
+					Alert: "test-editor-permissions",
+					Expr:  "vector(0)",
+					For:   new(prommodel.Duration(1 * time.Minute)),
+				},
 			},
-		},
-	}
+		}
 
-	ns := util.GenerateShortUID()
+		ns := util.GenerateShortUID()
 
-	t.Run("editor can import rules that create new folder", func(t *testing.T) {
-		editorClient.ConvertPrometheusPostRuleGroup(t, ns, ds.Body.Datasource.UID, testGroup, nil)
+		t.Run("editor can import rules that create new folder", func(t *testing.T) {
+			editorClient.ConvertPrometheusPostRuleGroup(t, ns, ds.Body.Datasource.UID, testGroup, nil)
 
-		group := editorClient.ConvertPrometheusGetRuleGroupRules(t, ns, testGroup.Name, nil)
-		require.Equal(t, testGroup.Name, group.Name)
-		require.Len(t, group.Rules, 1)
-		require.Equal(t, testGroup.Rules[0].Alert, group.Rules[0].Alert)
+			group := editorClient.ConvertPrometheusGetRuleGroupRules(t, ns, testGroup.Name, nil)
+			require.Equal(t, testGroup.Name, group.Name)
+			require.Len(t, group.Rules, 1)
+			require.Equal(t, testGroup.Rules[0].Alert, group.Rules[0].Alert)
+		})
 	})
 }
 
 func TestIntegrationConvertPrometheusEndpoints_GroupLabels(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	forEachWritePath(t, func(t *testing.T, featureToggles []string) {
+		testinfra.SQLiteIntegrationTest(t)
 
-	testinfra.SQLiteIntegrationTest(t)
+		dir, gpath := testinfra.CreateGrafDir(t, testinfra.GrafanaOpts{
+			EnableFeatureToggles:  featureToggles,
+			DisableLegacyAlerting: true,
+			EnableUnifiedAlerting: true,
+			DisableAnonymous:      true,
+			AppModeProduction:     true,
+			EnableRecordingRules:  true,
+		})
 
-	dir, gpath := testinfra.CreateGrafDir(t, testinfra.GrafanaOpts{
-		DisableLegacyAlerting: true,
-		EnableUnifiedAlerting: true,
-		DisableAnonymous:      true,
-		AppModeProduction:     true,
-		EnableRecordingRules:  true,
-	})
+		grafanaListedAddr, _ := testinfra.StartGrafanaEnv(t, dir, gpath)
+		apiClient := newAlertingApiClient(grafanaListedAddr, "admin", "admin")
 
-	grafanaListedAddr, _ := testinfra.StartGrafanaEnv(t, dir, gpath)
-	apiClient := newAlertingApiClient(grafanaListedAddr, "admin", "admin")
+		ds := apiClient.CreateDatasource(t, datasources.DS_PROMETHEUS)
 
-	ds := apiClient.CreateDatasource(t, datasources.DS_PROMETHEUS)
-
-	testGroup := apimodels.PrometheusRuleGroup{
-		Name:     "test-group-with-labels",
-		Interval: prommodel.Duration(60 * time.Second),
-		Labels: map[string]string{
-			"group_label": "value-1",
-		},
-		Rules: []apimodels.PrometheusRule{
-			{
-				Alert: "TestAlert",
-				Expr:  "up == 0",
-				For:   new(prommodel.Duration(2 * time.Minute)),
-				Labels: map[string]string{
-					"rule_label": "value-2",
-				},
-				Annotations: map[string]string{
-					"annotation-1": "annotation-value",
+		testGroup := apimodels.PrometheusRuleGroup{
+			Name:     "test-group-with-labels",
+			Interval: prommodel.Duration(60 * time.Second),
+			Labels: map[string]string{
+				"group_label": "value-1",
+			},
+			Rules: []apimodels.PrometheusRule{
+				{
+					Alert: "TestAlert",
+					Expr:  "up == 0",
+					For:   new(prommodel.Duration(2 * time.Minute)),
+					Labels: map[string]string{
+						"rule_label": "value-2",
+					},
+					Annotations: map[string]string{
+						"annotation-1": "annotation-value",
+					},
 				},
 			},
-		},
-	}
+		}
 
-	namespace := "test-namespace-1"
-	namespaceUID := util.GenerateShortUID()
-	apiClient.CreateFolder(t, namespaceUID, namespace)
+		namespace := "test-namespace-1"
+		namespaceUID := util.GenerateShortUID()
+		apiClient.CreateFolder(t, namespaceUID, namespace)
 
-	apiClient.ConvertPrometheusPostRuleGroup(t, namespace, ds.Body.Datasource.UID, testGroup, nil)
+		apiClient.ConvertPrometheusPostRuleGroup(t, namespace, ds.Body.Datasource.UID, testGroup, nil)
 
-	expectedLabels := make(map[string]string)
-	maps.Copy(expectedLabels, testGroup.Labels)
-	maps.Copy(expectedLabels, testGroup.Rules[0].Labels)
+		expectedLabels := make(map[string]string)
+		maps.Copy(expectedLabels, testGroup.Labels)
+		maps.Copy(expectedLabels, testGroup.Rules[0].Labels)
 
-	// Verify the Import API returns the expected merged format
-	group := apiClient.ConvertPrometheusGetRuleGroupRules(t, namespace, testGroup.Name, nil)
-	testGroup.Labels = nil
-	testGroup.Rules[0].Labels = expectedLabels
-	require.Equal(t, testGroup, group)
+		// Verify the Import API returns the expected merged format
+		group := apiClient.ConvertPrometheusGetRuleGroupRules(t, namespace, testGroup.Name, nil)
+		testGroup.Labels = nil
+		testGroup.Rules[0].Labels = expectedLabels
+		require.Equal(t, testGroup, group)
 
-	// Grafana should return the additional internal label
-	expectedLabels[models.ConvertedPrometheusRuleLabel] = "true"
-	ruleGroup, _, _ := apiClient.GetRulesGroupWithStatus(t, namespaceUID, testGroup.Name)
-	require.Len(t, ruleGroup.Rules, 1)
+		// Grafana should return the additional internal label
+		expectedLabels[models.ConvertedPrometheusRuleLabel] = "true"
+		ruleGroup, _, _ := apiClient.GetRulesGroupWithStatus(t, namespaceUID, testGroup.Name)
+		require.Len(t, ruleGroup.Rules, 1)
 
-	rule := ruleGroup.Rules[0]
+		rule := ruleGroup.Rules[0]
 
-	require.Equal(t, expectedLabels, rule.Labels)
+		require.Equal(t, expectedLabels, rule.Labels)
+	})
+}
+
+// forEachWritePath runs test with converted groups written through the provisioning service, and again
+// with them written through the rules API, which the feature flag in featureToggles turns on.
+func forEachWritePath(t *testing.T, test func(t *testing.T, featureToggles []string)) {
+	t.Run("through the provisioning service", func(t *testing.T) { test(t, nil) })
+	t.Run("through the rules API", func(t *testing.T) {
+		test(t, []string{featuremgmt.FlagAlertingPrometheusConversionRuleSequences})
+	})
 }

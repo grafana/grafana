@@ -1,12 +1,12 @@
 package user
 
 import (
-	"context"
 	"fmt"
 	"strconv"
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
@@ -14,12 +14,30 @@ import (
 	"github.com/grafana/grafana/pkg/services/accesscontrol"
 	"github.com/grafana/grafana/pkg/services/accesscontrol/resourcepermissions"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
+	"github.com/grafana/grafana/pkg/services/licensing/licensingtest"
 	"github.com/grafana/grafana/pkg/services/org"
 	"github.com/grafana/grafana/pkg/setting"
 	"github.com/grafana/grafana/pkg/tests/apis"
 	"github.com/grafana/grafana/pkg/tests/testinfra"
 	"github.com/grafana/grafana/pkg/util/testutil"
 )
+
+// cleanupUser deletes a test user. A failure is logged rather than asserted.
+func cleanupUser(t *testing.T, helper *apis.K8sTestHelper, userID int64) {
+	t.Helper()
+	rsp := apis.DoRequest(helper, apis.RequestParams{
+		User:   helper.Org1.Admin,
+		Method: "DELETE",
+		Path:   fmt.Sprintf("/api/admin/users/%d", userID),
+	}, &struct{}{})
+	if rsp.Response == nil || rsp.Response.StatusCode != 200 {
+		status, body := 0, ""
+		if rsp.Response != nil {
+			status, body = rsp.Response.StatusCode, string(rsp.Body)
+		}
+		t.Logf("cleanup: deleting user %d returned status %d, body: %s", userID, status, body)
+	}
+}
 
 // go test --tags "pro" -timeout 120s -run ^TestIntegrationUserServiceGet$ github.com/grafana/grafana/pkg/tests/apis/iam -count=1
 func TestIntegrationUserServiceGet(t *testing.T) {
@@ -79,16 +97,8 @@ func TestIntegrationUserServiceGet(t *testing.T) {
 			require.NotEmpty(t, secondUser.Result.UID)
 
 			t.Cleanup(func() {
-				apis.DoRequest(helper, apis.RequestParams{
-					User:   helper.Org1.Admin,
-					Method: "DELETE",
-					Path:   fmt.Sprintf("/api/admin/users/%d", firstUser.Result.ID),
-				}, &struct{}{})
-				apis.DoRequest(helper, apis.RequestParams{
-					User:   helper.Org1.Admin,
-					Method: "DELETE",
-					Path:   fmt.Sprintf("/api/admin/users/%d", secondUser.Result.ID),
-				}, &struct{}{})
+				cleanupUser(t, helper, firstUser.Result.ID)
+				cleanupUser(t, helper, secondUser.Result.ID)
 			})
 
 			// /api/users/lookup routes through UserK8sService.GetByLogin
@@ -177,11 +187,7 @@ func TestIntegrationUserServiceUpdate(t *testing.T) {
 				require.NotZero(t, createRsp.Result.ID)
 
 				t.Cleanup(func() {
-					apis.DoRequest(helper, apis.RequestParams{
-						User:   helper.Org1.Admin,
-						Method: "DELETE",
-						Path:   fmt.Sprintf("/api/admin/users/%d", createRsp.Result.ID),
-					}, &struct{}{})
+					cleanupUser(t, helper, createRsp.Result.ID)
 				})
 
 				updateRsp := apis.DoRequest(helper, apis.RequestParams{
@@ -205,7 +211,7 @@ func TestIntegrationUserServiceUpdate(t *testing.T) {
 					Path:   fmt.Sprintf("/api/users/%d", createRsp.Result.ID),
 				}, &getUserResponse{})
 
-				require.Equal(t, 200, getRsp.Response.StatusCode)
+				require.Equal(t, 200, getRsp.Response.StatusCode, "body: %s", string(getRsp.Body))
 				require.Equal(t, "Updated Name", getRsp.Result.Name)
 				require.Equal(t, "updated@example.com", getRsp.Result.Email)
 				require.Equal(t, "updated-user", getRsp.Result.Login)
@@ -256,6 +262,10 @@ func TestIntegrationUserService(t *testing.T) {
 			t.Run("should create user via k8s service and verify it using /api/users/:id", func(t *testing.T) {
 				require.NotZero(t, createRsp.Result.ID)
 
+				t.Cleanup(func() {
+					cleanupUser(t, helper, createRsp.Result.ID)
+				})
+
 				type getUserResponse struct {
 					ID    int64  `json:"id"`
 					UID   string `json:"uid"`
@@ -270,19 +280,12 @@ func TestIntegrationUserService(t *testing.T) {
 					Path:   fmt.Sprintf("/api/users/%d", createRsp.Result.ID),
 				}, &getUserResponse{})
 
-				require.Equal(t, 200, getRsp.Response.StatusCode)
+				require.Equal(t, 200, getRsp.Response.StatusCode, "body: %s", string(getRsp.Body))
 				require.Equal(t, createRsp.Result.ID, getRsp.Result.ID)
 				require.Equal(t, createRsp.Result.UID, getRsp.Result.UID)
 				require.Equal(t, "K8s Service User", getRsp.Result.Name)
 				require.Equal(t, "k8s-service-user@example.com", getRsp.Result.Email)
 				require.Equal(t, "k8s-service-user", getRsp.Result.Login)
-
-				deleteRsp := apis.DoRequest(helper, apis.RequestParams{
-					User:   helper.Org1.Admin,
-					Method: "DELETE",
-					Path:   fmt.Sprintf("/api/admin/users/%d", createRsp.Result.ID),
-				}, &struct{}{})
-				require.Equal(t, 200, deleteRsp.Response.StatusCode)
 			})
 		})
 	}
@@ -437,7 +440,7 @@ func TestIntegrationUserServiceSearch(t *testing.T) {
 				Namespace: helper.Namespacer(helper.Org1.Admin.Identity.GetOrgID()),
 				GVR:       gvrUsers,
 			})
-			ctx := context.Background()
+			ctx := t.Context()
 			alphaObj, err := userClient.Resource.Get(ctx, alphaUser.Result.UID, metav1.GetOptions{})
 			require.NoError(t, err)
 			alphaSpec := alphaObj.Object["spec"].(map[string]interface{})
@@ -452,16 +455,8 @@ func TestIntegrationUserServiceSearch(t *testing.T) {
 			time.Sleep(2 * time.Second)
 
 			t.Cleanup(func() {
-				apis.DoRequest(helper, apis.RequestParams{
-					User:   helper.Org1.Admin,
-					Method: "DELETE",
-					Path:   fmt.Sprintf("/api/admin/users/%d", alphaUser.Result.ID),
-				}, &struct{}{})
-				apis.DoRequest(helper, apis.RequestParams{
-					User:   helper.Org1.Admin,
-					Method: "DELETE",
-					Path:   fmt.Sprintf("/api/admin/users/%d", betaUser.Result.ID),
-				}, &struct{}{})
+				cleanupUser(t, helper, alphaUser.Result.ID)
+				cleanupUser(t, helper, betaUser.Result.ID)
 			})
 
 			t.Run("should return users with correct fields", func(t *testing.T) {
@@ -666,16 +661,8 @@ func TestIntegrationUserServiceOrgUsers(t *testing.T) {
 			require.NotEmpty(t, secondUser.Result.UID)
 
 			t.Cleanup(func() {
-				apis.DoRequest(helper, apis.RequestParams{
-					User:   helper.Org1.Admin,
-					Method: "DELETE",
-					Path:   fmt.Sprintf("/api/admin/users/%d", firstUser.Result.ID),
-				}, &struct{}{})
-				apis.DoRequest(helper, apis.RequestParams{
-					User:   helper.Org1.Admin,
-					Method: "DELETE",
-					Path:   fmt.Sprintf("/api/admin/users/%d", secondUser.Result.ID),
-				}, &struct{}{})
+				cleanupUser(t, helper, firstUser.Result.ID)
+				cleanupUser(t, helper, secondUser.Result.ID)
 			})
 
 			t.Run("GET /api/org/users returns the org users via the redirect", func(t *testing.T) {
@@ -709,6 +696,59 @@ func TestIntegrationUserServiceOrgUsers(t *testing.T) {
 				require.Equal(t, 200, searchRsp.Response.StatusCode, "body: %s", string(searchRsp.Body))
 
 				require.ElementsMatch(t, logins(searchRsp.Result.OrgUsers), logins(*listRsp.Result))
+			})
+			t.Run("GET /api/org/users/lookup respects directory visibility", func(t *testing.T) {
+				scopeAttr, scopeID := "id", strconv.FormatInt(firstUser.Result.ID, 10)
+				if mode >= rest.Mode4 {
+					// Unified-only users have no legacy SQL row for the ID-to-UID resolver.
+					scopeAttr, scopeID = "uid", firstUser.Result.UID
+				}
+				scoped := helper.CreateUser("lookup-scoped", apis.Org1, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
+					{Actions: []string{accesscontrol.ActionOrgUsersRead}, Resource: "users", ResourceAttribute: scopeAttr, ResourceID: scopeID},
+				})
+				teamPermissionsOnly := helper.CreateUser("lookup-team-permissions", apis.Org1, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
+					{Actions: []string{accesscontrol.ActionTeamsPermissionsWrite}, Resource: "teams", ResourceAttribute: "id", ResourceID: "*"},
+				})
+				hs := helper.GetEnv().Server.HTTPServer
+				cfg := helper.GetEnv().Cfg
+				// Route authorization is registered with the startup license; swapping it below only changes the handler.
+				routeEnforcement := hs.License.FeatureEnabled("accesscontrol.enforcement")
+				for _, tt := range []struct {
+					name    string
+					enforce bool
+					hidden  bool
+					caller  apis.User
+					want    []string
+				}{
+					{name: "team permission writers respect route enforcement", caller: teamPermissionsOnly, want: []string{"org-user-one", "org-user-two"}},
+					{name: "team permission writers cannot see hidden users", hidden: true, caller: teamPermissionsOnly, want: []string{"org-user-one"}},
+					{name: "without enforcement scoped callers see the directory", caller: scoped, want: []string{"org-user-one", "org-user-two"}},
+					{name: "handler enforcement limits callers to their allowed users", enforce: true, caller: scoped, want: []string{"org-user-one"}},
+					{name: "hidden users stay hidden without enforcement", hidden: true, caller: scoped, want: []string{"org-user-one"}},
+					{name: "server admins can see hidden users", hidden: true, caller: helper.Org1.Admin, want: []string{"org-user-one", "org-user-two"}},
+				} {
+					t.Run(tt.name, func(t *testing.T) {
+						oldLicense, oldHidden := hs.License, cfg.HiddenUsers
+						t.Cleanup(func() { hs.License, cfg.HiddenUsers = oldLicense, oldHidden })
+						license := licensingtest.NewFakeLicensing()
+						license.On("FeatureEnabled", "accesscontrol.enforcement").Return(tt.enforce)
+						hs.License = license
+						if tt.hidden {
+							cfg.HiddenUsers = map[string]struct{}{"org-user-two": {}}
+						}
+						require.EventuallyWithT(t, func(collect *assert.CollectT) {
+							rsp := apis.DoRequest(helper, apis.RequestParams{
+								User: tt.caller, Method: "GET", Path: "/api/org/users/lookup?query=org-user-",
+							}, &[]orgUser{})
+							if routeEnforcement && tt.caller.Identity.GetUID() == teamPermissionsOnly.Identity.GetUID() {
+								assert.Equal(collect, 403, rsp.Response.StatusCode, "body: %s", rsp.Body)
+								return
+							}
+							assert.Equal(collect, 200, rsp.Response.StatusCode, "body: %s", rsp.Body)
+							assert.ElementsMatch(collect, tt.want, logins(*rsp.Result))
+						}, 10*time.Second, 100*time.Millisecond)
+					})
+				}
 			})
 		})
 	}
@@ -840,6 +880,33 @@ func TestIntegrationUserServiceSearchAuthorization(t *testing.T) {
 					Path:   "/api/users/search",
 				}, &searchUsersResponse{})
 				require.Equal(t, 403, rsp.Response.StatusCode, "body: %s", string(rsp.Body))
+			})
+
+			t.Run("org reader can resolve membership directly", func(t *testing.T) {
+				reader := helper.CreateUser("membership-reader", apis.Org1, org.RoleViewer,
+					[]resourcepermissions.SetResourcePermissionCommand{{
+						Actions:  []string{accesscontrol.ActionOrgUsersRead},
+						Resource: "users", ResourceAttribute: orgUsersReadScopeAttr, ResourceID: orgUsersReadScopeID,
+					}})
+				for _, filter := range []string{"userUid=" + alphaResp.Result.UID, "userId=" + strconv.FormatInt(alphaID, 10)} {
+					rsp := apis.DoRequest(helper, apis.RequestParams{
+						User:   reader,
+						Method: "GET",
+						Path:   "/api/org/users?" + filter + "&accesscontrol=true",
+					}, &[]org.OrgUserDTO{})
+					require.Equal(t, 200, rsp.Response.StatusCode, "body: %s", string(rsp.Body))
+					require.Len(t, *rsp.Result, 1)
+					member := (*rsp.Result)[0]
+					require.Equal(t, alphaResp.Result.UID, member.UID)
+					require.Equal(t, "Viewer", member.Role)
+					require.True(t, member.AccessControl[accesscontrol.ActionOrgUsersRead])
+					require.False(t, member.AccessControl[accesscontrol.ActionOrgUsersWrite])
+				}
+				denied := apis.DoRequest(helper, apis.RequestParams{
+					User: reader, Method: "GET",
+					Path: "/api/org/users?userUid=" + betaResp.Result.UID,
+				}, &map[string]any{})
+				require.Equal(t, 403, denied.Response.StatusCode, "body: %s", string(denied.Body))
 			})
 
 			t.Run("scoped users:read returns only the allowed user", func(t *testing.T) {

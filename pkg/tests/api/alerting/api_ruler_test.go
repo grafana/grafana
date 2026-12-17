@@ -1,7 +1,6 @@
 package alerting
 
 import (
-	"context"
 	"embed"
 	"encoding/json"
 	"fmt"
@@ -1779,7 +1778,7 @@ func testIntegrationRuleUpdate(t *testing.T) {
 
 	if setting.IsEnterprise {
 		// add blanket access to data sources.
-		_, err := permissionsStore.SetUserResourcePermission(context.Background(),
+		_, err := permissionsStore.SetUserResourcePermission(t.Context(),
 			1,
 			accesscontrol.User{ID: userID},
 			resourcepermissions.SetResourcePermissionCommand{
@@ -4900,7 +4899,6 @@ func testIntegrationRuleSoftDelete(t *testing.T) {
 		EnableQuota:           true,
 		DisableAnonymous:      true,
 		AppModeProduction:     true,
-		EnableFeatureToggles:  []string{featuremgmt.FlagAlertRuleRestore},
 	})
 
 	grafanaListedAddr, env := testinfra.StartGrafanaEnv(t, dir, p)
@@ -5012,7 +5010,6 @@ func testIntegrationRulePermanentlyDelete(t *testing.T) {
 		EnableQuota:           true,
 		DisableAnonymous:      true,
 		AppModeProduction:     true,
-		EnableFeatureToggles:  []string{featuremgmt.FlagAlertRuleRestore},
 	})
 
 	grafanaListedAddr, env := testinfra.StartGrafanaEnv(t, dir, p)

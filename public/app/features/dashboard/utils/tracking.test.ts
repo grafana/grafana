@@ -1,20 +1,15 @@
 import { getDashboardModel } from 'test/helpers/getDashboardModel';
 
-import * as runtime from '@grafana/runtime';
-import { setTestFlags } from '@grafana/test-utils/unstable';
+import { reportInteraction } from '@grafana/runtime';
 
 import { trackDashboardLoaded } from './tracking';
 
+jest.mock('@grafana/runtime', () => ({
+  ...jest.requireActual('@grafana/runtime'),
+  reportInteraction: jest.fn((...args) => jest.requireActual('@grafana/runtime').reportInteraction(...args)),
+}));
+
 describe('trackDashboardLoaded', () => {
-  beforeEach(() => {
-    // reportDashboardInteraction stamps isDynamicDashboard from the flag, which defaults on.
-    setTestFlags({ dashboardNewLayouts: false });
-  });
-
-  afterEach(() => {
-    setTestFlags({});
-  });
-
   it('should report dashboard_loaded interaction with correct parameters', () => {
     const dashboardJSON = {
       uid: 'dashboard-123',
@@ -41,14 +36,14 @@ describe('trackDashboardLoaded', () => {
       liveNow: true,
     };
     const model = getDashboardModel(dashboardJSON);
-    const reportInteractionSpy = jest.spyOn(runtime, 'reportInteraction');
+    const reportInteractionSpy = jest.mocked(reportInteraction);
 
     trackDashboardLoaded(model, 200, 16);
 
     expect(reportInteractionSpy).toHaveBeenCalledWith('dashboards_init_dashboard_completed', {
       duration: 200,
       isScene: false,
-      isDynamicDashboard: false,
+      isDynamicDashboard: true,
       uid: 'dashboard-123',
       title: 'Test Dashboard',
       schemaVersion: model.schemaVersion, // This value is based on public/app/features/dashboard/state/DashboardMigrator.ts#L81

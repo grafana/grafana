@@ -2,53 +2,40 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 
-import { type InterpolateFunction, toDataFrame } from '@grafana/data';
-import { FlagKeys } from '@grafana/runtime/internal';
-import { setTestFlags } from '@grafana/test-utils/unstable';
+import { type InterpolateFunction, toDataFrame, VariableOrigin } from '@grafana/data';
+import { type CodeMirrorEditorProps } from '@grafana/ui/unstable';
 import config from 'app/core/config';
 
 import { CodeLanguage, RenderMode, TextMode } from '../../panelcfg.gen';
+import { SandboxFrame } from '../SandboxFrame';
 import { FOOTER_TEST_ID } from '../TextNGFooter';
 
 import { PREVIEW_TEST_ID, TextNGEditor, type TextNGEditorChange } from './TextNGEditor';
+import { FEEDBACK_BUTTON_TEST_ID } from './TextNGFeedbackButton';
 import { FORMAT_TOOLBAR_TEST_ID } from './TextNGFormatToolbar';
+import { reducerCompletion, variableCompletionOptions } from './variableCompletion';
 import { type ViewMode } from './viewMode';
 
 jest.mock('../SandboxFrame');
 
-beforeAll(() => {
-  setTestFlags({ [FlagKeys.TextNewFeatures]: true });
-});
-
-afterAll(() => {
-  setTestFlags({});
-});
-
 // The real CodeMirrorEditor pulls in a heavy, lazily-loaded CodeMirror bundle;
 // stub it with a plain textarea so these tests stay fast and deterministic.
+let mockEditorProps: CodeMirrorEditorProps | undefined;
 jest.mock('@grafana/ui/unstable', () => ({
+  ...jest.requireActual('@grafana/ui/unstable'),
   __esModule: true,
-  // The stubbed editor never runs completions; the source itself is covered by
-  // variableCompletion.test.ts.
-  createVariableCompletionSource: () => () => null,
-  CodeMirrorEditor: ({
-    value,
-    onChange,
-    basicSetup,
-    'aria-label': ariaLabel,
-  }: {
-    value: string;
-    onChange: (value: string) => void;
-    basicSetup?: { lineNumbers?: boolean };
-    'aria-label'?: string;
-  }) => (
-    <textarea
-      aria-label={ariaLabel}
-      value={value}
-      data-line-numbers={String(Boolean(basicSetup?.lineNumbers))}
-      onChange={(e) => onChange(e.target.value)}
-    />
-  ),
+  CodeMirrorEditor: (props: CodeMirrorEditorProps) => {
+    mockEditorProps = props;
+    const { value, onChange, basicSetup, 'aria-label': ariaLabel } = props;
+    return (
+      <textarea
+        aria-label={ariaLabel}
+        value={value}
+        data-line-numbers={String(typeof basicSetup === 'object' && Boolean(basicSetup.lineNumbers))}
+        onChange={(e) => onChange(e.target.value)}
+      />
+    );
+  },
 }));
 
 function ControlledEditor({
@@ -141,8 +128,15 @@ describe('TextNGEditor', () => {
     it('shows only the rendered preview in Preview view', () => {
       setup('# Hello', TextMode.Markdown);
 
+      expect(screen.queryByRole('separator', { name: 'Pane resize widget' })).not.toBeInTheDocument();
       expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
       expect(screen.getByTestId(PREVIEW_TEST_ID).innerHTML).toContain('<h1');
+    });
+
+    it('stretches the preview frame to the measured pane so positioned content lays out against it', async () => {
+      setup('# Hello', TextMode.Markdown);
+
+      await waitFor(() => expect(jest.mocked(SandboxFrame).mock.calls.at(-1)![0].minHeight).toBe(500));
     });
 
     it('shows only the editor in Write view', async () => {
@@ -151,6 +145,7 @@ describe('TextNGEditor', () => {
       await enterWriteMode();
 
       expect(screen.getByRole('textbox')).toHaveValue('# Hello');
+      expect(screen.queryByRole('separator', { name: 'Pane resize widget' })).not.toBeInTheDocument();
       expect(screen.queryByTestId(PREVIEW_TEST_ID)).not.toBeInTheDocument();
     });
 
@@ -158,6 +153,11 @@ describe('TextNGEditor', () => {
       setup('# Hello', TextMode.Markdown);
 
       await enterSplitMode();
+
+      expect(screen.getByRole('separator', { name: 'Pane resize widget' })).toHaveAttribute(
+        'aria-orientation',
+        'vertical'
+      );
 
       expect(screen.getByRole('textbox')).toBeInTheDocument();
       expect(screen.getByTestId(PREVIEW_TEST_ID)).toBeInTheDocument();
@@ -369,6 +369,39 @@ describe('TextNGEditor', () => {
     });
   });
 
+  it('keeps focus on the selected file when switching with the keyboard', async () => {
+    setup('hello', TextMode.HTML);
+    await enterWriteMode();
+    const html = screen.getByRole('radio', { name: 'HTML' });
+    const css = screen.getByRole('radio', { name: 'CSS' });
+    html.focus();
+    await userEvent.keyboard('{ArrowRight}');
+    expect(css).toBeChecked();
+    expect(mockEditorProps?.language).toBe('css');
+    expect(css).toHaveFocus();
+    await userEvent.keyboard('{ArrowLeft}');
+    expect(html).toBeChecked();
+    expect(html).toHaveFocus();
+  });
+
+  it('commits a burst of CSS edits once', async () => {
+    const { onChange } = setup('hello', TextMode.HTML);
+    await enterWriteMode();
+    await userEvent.click(screen.getByRole('radio', { name: 'CSS' }));
+    await userEvent.type(screen.getByRole('textbox', { name: 'CSS' }), 'body');
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith({ content: 'hello', css: 'body' }));
+    expect(onChange).toHaveBeenCalledTimes(1);
+  });
+
+  it('returns to the template after switching from HTML to Markdown', async () => {
+    setup('hello', TextMode.HTML);
+    await enterWriteMode();
+    await userEvent.click(screen.getByRole('radio', { name: 'CSS' }));
+    await selectMode('Markdown');
+    expect(screen.queryByRole('radio', { name: 'CSS' })).not.toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Text content' })).toHaveValue('hello');
+  });
+
   describe('formatting toolbar', () => {
     it('renders alongside the editor in Write view', async () => {
       setup('hello', TextMode.Markdown);
@@ -396,6 +429,25 @@ describe('TextNGEditor', () => {
       await enterWriteMode();
 
       expect(screen.queryByTestId(FORMAT_TOOLBAR_TEST_ID)).not.toBeInTheDocument();
+    });
+  });
+
+  describe('feedback button', () => {
+    // It sits in the toolbar row that holds the view switcher and mode picker,
+    // not in the formatting toolbar, so it survives the views that drop that.
+    it('stays in the toolbar in Preview view, where the formatting toolbar is gone', () => {
+      setup('hello', TextMode.Markdown);
+
+      expect(screen.queryByTestId(FORMAT_TOOLBAR_TEST_ID)).not.toBeInTheDocument();
+      expect(screen.getByTestId(FEEDBACK_BUTTON_TEST_ID)).toBeInTheDocument();
+    });
+
+    it('stays in the toolbar in Code mode, which has no formatting actions', async () => {
+      setup('const a = 1;', TextMode.Code, jest.fn(), false, CodeLanguage.Typescript);
+      await enterWriteMode();
+
+      expect(screen.queryByTestId(FORMAT_TOOLBAR_TEST_ID)).not.toBeInTheDocument();
+      expect(screen.getByTestId(FEEDBACK_BUTTON_TEST_ID)).toBeInTheDocument();
     });
   });
 
@@ -650,5 +702,27 @@ describe('TextNGEditor handlebars preview', () => {
     );
 
     expect(screen.getByTestId(PREVIEW_TEST_ID)).toHaveTextContent('Handlebars error:');
+  });
+});
+
+describe('TextNGEditor variable completion', () => {
+  it('passes variable suggestions, Text display options, and the reducer source to the editor', () => {
+    const suggestions = [{ value: 'myVar', label: 'myVar', origin: VariableOrigin.Template }];
+    render(
+      <TextNGEditor
+        content="$"
+        mode={TextMode.Markdown}
+        showLineNumbers={false}
+        replaceVariables={(target) => target}
+        suggestions={suggestions}
+        onChange={jest.fn()}
+        view="write"
+        onViewChange={jest.fn()}
+      />
+    );
+
+    expect(mockEditorProps?.variableSuggestions).toBe(suggestions);
+    expect(mockEditorProps?.variableCompletionOptions).toBe(variableCompletionOptions);
+    expect(mockEditorProps?.completionSources).toEqual([reducerCompletion, expect.any(Function)]);
   });
 });

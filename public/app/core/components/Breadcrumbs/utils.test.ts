@@ -34,6 +34,15 @@ describe('breadcrumb utils', () => {
       ]);
     });
 
+    it('keeps the highlight text of a page', () => {
+      const sectionNav: NavModelItem = { text: 'Dashboards', url: '/dashboards' };
+      const pageNav: NavModelItem = { text: 'My draft', url: '/d/abc', highlightText: 'Draft' };
+      expect(buildBreadcrumbs(sectionNav, pageNav)).toEqual([
+        { text: 'Dashboards', href: '/dashboards' },
+        { text: 'My draft', href: '/d/abc', highlightText: 'Draft' },
+      ]);
+    });
+
     it('includes breadcrumbs for any parents in the section nav', () => {
       const sectionNav: NavModelItem = {
         text: 'My section',
@@ -190,6 +199,16 @@ describe('breadcrumb utils', () => {
           { text: 'My page', href: '/grafana/my-page' },
         ]);
       });
+    });
+
+    it('shows an item that has no breadcrumb link as plain text', () => {
+      const sectionNav: NavModelItem = { text: 'My section', url: '/my-section', noBreadcrumbLink: true };
+      const pageNav: NavModelItem = { text: 'My page', url: '/my-page', parentItem: sectionNav };
+
+      expect(buildBreadcrumbs(sectionNav, pageNav)).toEqual([
+        { text: 'My section' },
+        { text: 'My page', href: '/my-page' },
+      ]);
     });
   });
 });

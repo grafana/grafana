@@ -174,12 +174,7 @@ END $$;`))
 				ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP;
 		`))
 
-	// Catalog of provisioned collections. Two purposes:
-	// (1) map resource names to the value stored in embeddings.resource (the LIST partition key), since resource names
-	// may contain chars a table name can't (e.g. hyphens);
-	// (2) disambiguate same-named resources across groups, since the partition name doesn't encode the group.
-	// External collections get "_external" appended to their partition_key, so an internal
-	// resource can never conflict with an external one.
+	// The catalog preserves each pair's authoritative LIST partition key.
 	embeddingCollections := migrator.Table{
 		Name: "embedding_collections",
 		Columns: []*migrator.Column{
@@ -222,5 +217,11 @@ END $$;`))
 	mg.AddMigration("add ts to embeddings",
 		migrator.NewRawSQLMigration("").Postgres(`
 			ALTER TABLE embeddings ADD COLUMN IF NOT EXISTS ts tsvector;
+		`))
+
+	mg.AddMigration("add embedding collection scope",
+		migrator.NewRawSQLMigration("").Postgres(`
+			ALTER TABLE embedding_collections
+				ADD COLUMN IF NOT EXISTS scope VARCHAR(256) NOT NULL DEFAULT 'tenant';
 		`))
 }

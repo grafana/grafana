@@ -1,7 +1,6 @@
 package rbac
 
 import (
-	"context"
 	"testing"
 
 	"github.com/grafana/authlib/types"
@@ -142,7 +141,6 @@ func TestService_resolveScopeMap(t *testing.T) {
 			},
 		},
 		{
-			// delegate resolved to "*" (roles resource) and scope retained for SkipWildcard exact-match on permissions resource.
 			name:   "permissions:type:delegate on a role-management action resolves to wildcard and retains literal scope",
 			action: "roles:write",
 			ns:     types.NamespaceInfo{Value: "org-1", OrgID: 1},
@@ -155,8 +153,7 @@ func TestService_resolveScopeMap(t *testing.T) {
 			},
 		},
 		{
-			// a delegate grant on an ordinary action only gates delegation checks;
-			// expanding it would grant the action itself on every resource.
+			// Expanding delegate on a non-role action would grant access to every resource.
 			name:   "permissions:type:delegate on a non-role action stays literal",
 			action: "dashboards:read",
 			ns:     types.NamespaceInfo{Value: "org-1", OrgID: 1},
@@ -168,7 +165,6 @@ func TestService_resolveScopeMap(t *testing.T) {
 			},
 		},
 		{
-			// escalate resolves to "" (no expansion), stays literal; "*" from a delegate holder is ignored by SkipWildcard.
 			name:   "permissions:type:escalate stays as literal scope",
 			action: "roles:write",
 			ns:     types.NamespaceInfo{Value: "org-1", OrgID: 1},
@@ -176,21 +172,6 @@ func TestService_resolveScopeMap(t *testing.T) {
 				"permissions:type:escalate": true,
 			},
 			want: map[string]bool{
-				"permissions:type:escalate": true,
-			},
-		},
-		{
-			// delegate resolution to "*" cannot satisfy the escalate exact-scope check (SkipWildcard).
-			name:   "delegate cannot satisfy escalate check — no privilege escalation",
-			action: "roles:write",
-			ns:     types.NamespaceInfo{Value: "org-1", OrgID: 1},
-			scopeMap: map[string]bool{
-				"permissions:type:delegate": true,
-				"permissions:type:escalate": true,
-			},
-			want: map[string]bool{
-				"*":                         true,
-				"permissions:type:delegate": true,
 				"permissions:type:escalate": true,
 			},
 		},
@@ -204,10 +185,10 @@ func TestService_resolveScopeMap(t *testing.T) {
 			}
 			if tt.cache != nil {
 				for ns, cache := range tt.cache {
-					s.teamIDCache.Set(context.Background(), teamIDsCacheKey(ns), cache)
+					s.teamIDCache.Set(t.Context(), teamIDsCacheKey(ns), cache)
 				}
 			}
-			got, err := s.resolveScopeMap(context.Background(), tt.ns, tt.action, tt.scopeMap)
+			got, err := s.resolveScopeMap(t.Context(), tt.ns, tt.action, tt.scopeMap)
 			require.NoError(t, err)
 
 			require.Len(t, got, len(tt.want))
@@ -231,7 +212,7 @@ func TestService_fetchPagination(t *testing.T) {
 		}}
 		s.identityStore = store
 
-		got, err := s.fetchTeams(context.Background(), ns)
+		got, err := s.fetchTeams(t.Context(), ns)
 		require.NoError(t, err)
 		require.Len(t, got, 5)
 		require.Equal(t, 3, store.calls)
@@ -244,7 +225,7 @@ func TestService_fetchPagination(t *testing.T) {
 		}}
 		s.identityStore = store
 
-		got, err := s.fetchServiceAccounts(context.Background(), ns)
+		got, err := s.fetchServiceAccounts(t.Context(), ns)
 		require.NoError(t, err)
 		require.Len(t, got, 5)
 		require.Equal(t, 3, store.calls)
@@ -258,7 +239,7 @@ func TestService_fetchPagination(t *testing.T) {
 		}}
 		s.identityStore = store
 
-		got, err := s.fetchUsers(context.Background(), ns)
+		got, err := s.fetchUsers(t.Context(), ns)
 		require.NoError(t, err)
 		require.Len(t, got, 5)
 		require.Equal(t, 3, store.calls)

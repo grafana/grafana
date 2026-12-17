@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import Skeleton from 'react-loading-skeleton';
 import { useAsyncFn, useInterval } from 'react-use';
 
 import { t } from '@grafana/i18n';
-import { Button, Stack } from '@grafana/ui';
+import { Alert, Button, Stack } from '@grafana/ui';
 import { useQueryParams } from 'app/core/hooks/useQueryParams';
 import { useDispatch } from 'app/types/store';
 import { type CombinedRuleNamespace } from 'app/types/unified-alerting';
@@ -20,16 +21,32 @@ import { RuleListStateView } from '../components/rules/RuleListStateView';
 import { RuleStats } from '../components/rules/RuleStats';
 import { shouldUsePrometheusRulesPrimary } from '../featureToggles';
 import { useCombinedRuleNamespaces } from '../hooks/useCombinedRuleNamespaces';
+import { useDataSourcesForRules } from '../hooks/useDataSourcesForRules';
 import { useFilteredRules, useRulesFilter } from '../hooks/useFilteredRules';
-import { useUnifiedAlertingSelector } from '../hooks/useUnifiedAlertingSelector';
+import { useSlowQuery } from '../hooks/useSlowQuery';
 import { useAlertRulesNav } from '../navigation/useAlertRulesNav';
 import { fetchAllPromAndRulerRulesAction, fetchAllPromRulesAction, fetchRulerRulesAction } from '../state/actions';
 import { RULE_LIST_POLL_INTERVAL_MS } from '../utils/constants';
-import { GRAFANA_RULES_SOURCE_NAME, getAllRulesSourceNames } from '../utils/datasource';
+import { GRAFANA_RULES_SOURCE_NAME } from '../utils/datasource';
 
 import { RuleListPageTitle } from './RuleListPageTitle';
 import { RuleListV1DeprecationNotice } from './RuleListV1DeprecationNotice';
 import { RuleListActionButtons } from './components/RuleListActionButtons';
+import { useRuleListStatus } from './useRuleListStatus';
+
+function RuleListV1Skeleton() {
+  return (
+    <Stack
+      direction="column"
+      gap={1}
+      aria-busy="true"
+      aria-label={t('alerting.rule-list-v1.loading', 'Loading alert rules')}
+    >
+      <Skeleton height={32} width="30%" />
+      <Skeleton count={3} height={48} />
+    </Stack>
+  );
+}
 
 const VIEWS = {
   groups: RuleListGroupView,
@@ -38,6 +55,7 @@ const VIEWS = {
 
 // make sure we ask for 1 more so we show the "show x more" button
 const LIMIT_ALERTS = INSTANCES_DISPLAY_LIMIT + 1;
+const DATA_SOURCE_LOADING_THRESHOLD_MS = 300;
 
 const prometheusRulesPrimary = shouldUsePrometheusRulesPrimary();
 
@@ -48,7 +66,8 @@ const prometheusRulesPrimary = shouldUsePrometheusRulesPrimary();
 const RuleListV1 = () => {
   const { navId, pageNav } = useAlertRulesNav();
   const dispatch = useDispatch();
-  const rulesDataSourceNames = useMemo(getAllRulesSourceNames, []);
+  const rulesSources = useDataSourcesForRules();
+  const { isLoading: loading, hasNoRules: hasNoAlertRulesCreatedYet } = useRuleListStatus(rulesSources);
   const [expandAll, setExpandAll] = useState(false);
 
   const onFilterCleared = useCallback(() => setExpandAll(false), []);
@@ -63,31 +82,6 @@ const RuleListV1 = () => {
   const view = VIEWS[viewType] ? viewType : 'groups';
 
   const ViewComponent = VIEWS[view];
-
-  const promRuleRequests = useUnifiedAlertingSelector((state) => state.promRules);
-  const rulerRuleRequests = useUnifiedAlertingSelector((state) => state.rulerRules);
-
-  const loading = rulesDataSourceNames.some(
-    (name) => promRuleRequests[name]?.loading || rulerRuleRequests[name]?.loading
-  );
-
-  const promRequests = Object.entries(promRuleRequests);
-  const rulerRequests = Object.entries(rulerRuleRequests);
-
-  const allPromLoaded = promRequests.every(
-    ([_, state]) => state.dispatched && (state?.result !== undefined || state?.error !== undefined)
-  );
-  const allRulerLoaded = rulerRequests.every(
-    ([_, state]) => state.dispatched && (state?.result !== undefined || state?.error !== undefined)
-  );
-
-  const allPromEmpty = promRequests.every(([_, state]) => state.dispatched && state?.result?.length === 0);
-
-  const allRulerEmpty = rulerRequests.every(([_, state]) => {
-    const rulerRules = Object.entries(state?.result ?? {});
-    const noRules = rulerRules.every(([_, result]) => result?.length === 0);
-    return noRules && state.dispatched;
-  });
 
   const limitAlerts = hasActiveLabelsFilter ? undefined : LIMIT_ALERTS;
   // Trigger data refresh only when the RULE_LIST_POLL_INTERVAL_MS elapsed since the previous load FINISHED
@@ -117,15 +111,49 @@ const RuleListV1 = () => {
   }, [dispatch, limitAlerts]);
   useInterval(fetchRules, RULE_LIST_POLL_INTERVAL_MS);
 
-  // Show splash only when we loaded all of the data sources and none of them has alerts
-  const hasNoAlertRulesCreatedYet =
-    allPromLoaded && allPromEmpty && promRequests.length > 0 && allRulerEmpty && allRulerLoaded;
   const hasAlertRulesCreated = !hasNoAlertRulesCreatedYet;
 
   const combinedNamespaces: CombinedRuleNamespace[] = useCombinedRuleNamespaces();
-  const filteredNamespaces = useFilteredRules(combinedNamespaces, filterState);
+  const {
+    filteredRules: filteredNamespaces,
+    isLoading: isDataSourceLoading,
+    error: dataSourceError,
+  } = useFilteredRules(combinedNamespaces, filterState);
 
   const showImportToGMABanner = useShowImportToGMARulesBanner();
+  const isSlowDataSourceLoading = useSlowQuery(isDataSourceLoading, {
+    threshold: DATA_SOURCE_LOADING_THRESHOLD_MS,
+  });
+
+  const rulesContent = (() => {
+    if (dataSourceError) {
+      return (
+        <Alert
+          severity="error"
+          title={t('alerting.rule-list.data-source-filter.error-title', 'Unable to load data sources')}
+        >
+          {t(
+            'alerting.rule-list.data-source-filter.error-description',
+            'The selected data sources could not be loaded, so the rules cannot be filtered. Try refreshing the page.'
+          )}
+        </Alert>
+      );
+    }
+
+    if (isDataSourceLoading) {
+      return isSlowDataSourceLoading ? <RuleListV1Skeleton /> : null;
+    }
+
+    return (
+      <>
+        <RuleStats namespaces={filteredNamespaces} />
+        {hasNoAlertRulesCreatedYet && <NoRulesSplash />}
+        {hasAlertRulesCreated && (
+          <ViewComponent expandAll={expandAll} namespaces={filteredNamespaces} rulesSources={rulesSources} />
+        )}
+      </>
+    );
+  })();
 
   return (
     // We don't want to show the Loading... indicator for the whole page.
@@ -140,7 +168,7 @@ const RuleListV1 = () => {
       <Stack direction="column">
         <RuleListV1DeprecationNotice />
         {showImportToGMABanner && <ImportToGMABanner />}
-        <RuleListErrors />
+        <RuleListErrors rulesSources={rulesSources} />
         <RulesFilter onClear={onFilterCleared} />
         {hasAlertRulesCreated && (
           <Stack direction="row" alignItems="center">
@@ -157,9 +185,7 @@ const RuleListV1 = () => {
             )}
           </Stack>
         )}
-        <RuleStats namespaces={filteredNamespaces} />
-        {hasNoAlertRulesCreatedYet && <NoRulesSplash />}
-        {hasAlertRulesCreated && <ViewComponent expandAll={expandAll} namespaces={filteredNamespaces} />}
+        {rulesContent}
       </Stack>
     </AlertingPageWrapper>
   );

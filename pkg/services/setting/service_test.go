@@ -1,14 +1,16 @@
 package setting
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
 	"maps"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
@@ -16,14 +18,17 @@ import (
 
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/testutil"
+	dto "github.com/prometheus/client_model/go"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/propagation"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/fields"
 	"k8s.io/apiserver/pkg/endpoints/request"
 	"k8s.io/client-go/util/flowcontrol"
+	"k8s.io/client-go/util/retry"
 )
 
 func TestRemoteSettingService_ListAsIni(t *testing.T) {
@@ -36,7 +41,7 @@ func TestRemoteSettingService_ListAsIni(t *testing.T) {
 		defer server.Close()
 
 		client := newTestClient(t, server.URL, 500)
-		ctx := request.WithNamespace(context.Background(), "test-namespace")
+		ctx := request.WithNamespace(t.Context(), "test-namespace")
 
 		result, err := client.ListAsIni(ctx, metav1.LabelSelector{})
 
@@ -58,7 +63,7 @@ func TestRemoteSettingService_List(t *testing.T) {
 		defer server.Close()
 
 		client := newTestClient(t, server.URL, 500)
-		ctx := request.WithNamespace(context.Background(), "test-namespace")
+		ctx := request.WithNamespace(t.Context(), "test-namespace")
 
 		result, err := client.List(ctx, metav1.LabelSelector{})
 
@@ -87,7 +92,7 @@ func TestRemoteSettingService_List(t *testing.T) {
 		defer server.Close()
 
 		client := newTestClient(t, server.URL, 500)
-		ctx := request.WithNamespace(context.Background(), "test-namespace")
+		ctx := request.WithNamespace(t.Context(), "test-namespace")
 
 		result, err := client.List(ctx, metav1.LabelSelector{})
 
@@ -109,7 +114,7 @@ func TestRemoteSettingService_List(t *testing.T) {
 		defer server.Close()
 
 		client := newTestClient(t, server.URL, 500)
-		ctx := request.WithNamespace(context.Background(), "test-namespace")
+		ctx := request.WithNamespace(t.Context(), "test-namespace")
 
 		result, err := client.List(ctx, metav1.LabelSelector{})
 
@@ -151,7 +156,7 @@ func TestRemoteSettingService_List(t *testing.T) {
 		defer server.Close()
 
 		client := newTestClient(t, server.URL, 2)
-		ctx := request.WithNamespace(context.Background(), "test-namespace")
+		ctx := request.WithNamespace(t.Context(), "test-namespace")
 
 		result, err := client.List(ctx, metav1.LabelSelector{})
 
@@ -165,7 +170,7 @@ func TestRemoteSettingService_List(t *testing.T) {
 		defer server.Close()
 
 		client := newTestClient(t, server.URL, 500)
-		ctx := context.Background() // No namespace
+		ctx := t.Context() // No namespace
 
 		result, err := client.List(ctx, metav1.LabelSelector{})
 
@@ -182,7 +187,7 @@ func TestRemoteSettingService_List(t *testing.T) {
 		defer server.Close()
 
 		client := newTestClient(t, server.URL, 500)
-		ctx := request.WithNamespace(context.Background(), "test-namespace")
+		ctx := request.WithNamespace(t.Context(), "test-namespace")
 
 		result, err := client.List(ctx, metav1.LabelSelector{})
 
@@ -214,7 +219,7 @@ func TestRemoteSettingService_List(t *testing.T) {
 		defer server.Close()
 
 		client := newTestClient(t, server.URL, 500)
-		ctx := request.WithNamespace(context.Background(), "test-namespace")
+		ctx := request.WithNamespace(t.Context(), "test-namespace")
 
 		result, err := client.List(ctx, metav1.LabelSelector{})
 
@@ -242,7 +247,7 @@ func TestRemoteSettingService_List(t *testing.T) {
 		defer server.Close()
 
 		client := newTestClient(t, server.URL, 500)
-		ctx := request.WithNamespace(context.Background(), "test-namespace")
+		ctx := request.WithNamespace(t.Context(), "test-namespace")
 
 		result, err := client.List(ctx, metav1.LabelSelector{})
 
@@ -258,13 +263,102 @@ func TestRemoteSettingService_List(t *testing.T) {
 		server.Close()
 
 		client := newTestClient(t, serverURL, 500)
-		ctx := request.WithNamespace(context.Background(), "test-namespace")
+		ctx := request.WithNamespace(t.Context(), "test-namespace")
 
 		result, err := client.List(ctx, metav1.LabelSelector{})
 
 		require.Error(t, err)
 		assert.Nil(t, result)
 		assert.Contains(t, err.Error(), "connection refused")
+	})
+
+	t.Run("should retry when the connection is reset before the response", func(t *testing.T) {
+		server, attempts := newFlakyServer(t, 1, resetConnection)
+		defer server.Close()
+
+		client := newTestClient(t, server.URL, 500)
+		ctx := request.WithNamespace(t.Context(), "test-namespace")
+
+		result, err := client.List(ctx, metav1.LabelSelector{})
+
+		require.NoError(t, err)
+		require.Len(t, result, 1)
+		assert.Equal(t, int32(2), attempts.Load())
+	})
+
+	t.Run("should retry when the connection drops during the body read", func(t *testing.T) {
+		server, attempts := newFlakyServer(t, 1, truncateBody)
+		defer server.Close()
+
+		client := newTestClient(t, server.URL, 500)
+		ctx := request.WithNamespace(t.Context(), "test-namespace")
+
+		result, err := client.List(ctx, metav1.LabelSelector{})
+
+		require.NoError(t, err)
+		require.Len(t, result, 1)
+		assert.Equal(t, int32(2), attempts.Load())
+	})
+
+	t.Run("should retry when the connection is refused", func(t *testing.T) {
+		server := newTestServer(t, []Setting{{Section: "server", Key: "port", Value: "3000"}}, "")
+		defer server.Close()
+		closedServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+		closedAddr := closedServer.Listener.Addr().String()
+		closedServer.Close()
+
+		var attempts atomic.Int32
+		client, err := New(Config{
+			URL:      server.URL,
+			CacheTTL: -1,
+			WrapTransport: func(rt http.RoundTripper) http.RoundTripper {
+				return roundTripperFunc(func(req *http.Request) (*http.Response, error) {
+					if attempts.Add(1) == 1 {
+						req = req.Clone(req.Context())
+						req.URL.Host = closedAddr
+					}
+					return rt.RoundTrip(req)
+				})
+			},
+		})
+		require.NoError(t, err)
+		ctx := request.WithNamespace(t.Context(), "test-namespace")
+
+		result, err := client.List(ctx, metav1.LabelSelector{})
+
+		require.NoError(t, err)
+		require.Len(t, result, 1)
+		assert.Equal(t, int32(2), attempts.Load())
+	})
+
+	t.Run("should give up after repeated connection resets", func(t *testing.T) {
+		server, attempts := newFlakyServer(t, 100, resetConnection)
+		defer server.Close()
+
+		client := newTestClient(t, server.URL, 500)
+		ctx := request.WithNamespace(t.Context(), "test-namespace")
+
+		result, err := client.List(ctx, metav1.LabelSelector{})
+
+		require.Error(t, err)
+		assert.Nil(t, result)
+		assert.Equal(t, int32(retry.DefaultBackoff.Steps), attempts.Load())
+	})
+
+	t.Run("should not retry invalid response bodies", func(t *testing.T) {
+		server, attempts := newFlakyServer(t, 100, func(t *testing.T, w http.ResponseWriter) {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"items":"x"}`))
+		})
+		defer server.Close()
+
+		client := newTestClient(t, server.URL, 500)
+		ctx := request.WithNamespace(t.Context(), "test-namespace")
+
+		_, err := client.List(ctx, metav1.LabelSelector{})
+
+		require.Error(t, err)
+		assert.Equal(t, int32(1), attempts.Load())
 	})
 
 	t.Run("should set user-agent header on requests", func(t *testing.T) {
@@ -277,7 +371,7 @@ func TestRemoteSettingService_List(t *testing.T) {
 		defer server.Close()
 
 		client := newTestClient(t, server.URL, 500)
-		ctx := request.WithNamespace(context.Background(), "test-namespace")
+		ctx := request.WithNamespace(t.Context(), "test-namespace")
 
 		_, err := client.List(ctx, metav1.LabelSelector{})
 
@@ -303,7 +397,7 @@ func TestRemoteSettingService_List(t *testing.T) {
 		client, err := New(config)
 		require.NoError(t, err)
 
-		ctx := request.WithNamespace(context.Background(), "test-namespace")
+		ctx := request.WithNamespace(t.Context(), "test-namespace")
 		_, err = client.List(ctx, metav1.LabelSelector{})
 
 		require.NoError(t, err)
@@ -328,7 +422,7 @@ func TestRemoteSettingService_List(t *testing.T) {
 		client, err := New(config)
 		require.NoError(t, err)
 
-		ctx := request.WithNamespace(context.Background(), "test-namespace")
+		ctx := request.WithNamespace(t.Context(), "test-namespace")
 		_, err = client.List(ctx, metav1.LabelSelector{})
 
 		require.NoError(t, err)
@@ -354,7 +448,7 @@ func TestRemoteSettingService_List(t *testing.T) {
 		client, err := New(config)
 		require.NoError(t, err)
 
-		ctx := request.WithNamespace(context.Background(), "test-namespace")
+		ctx := request.WithNamespace(t.Context(), "test-namespace")
 		_, err = client.List(ctx, metav1.LabelSelector{})
 
 		require.NoError(t, err)
@@ -379,7 +473,7 @@ func TestRemoteSettingService_List(t *testing.T) {
 		client, err := New(config)
 		require.NoError(t, err)
 
-		ctx := request.WithNamespace(context.Background(), "test-namespace")
+		ctx := request.WithNamespace(t.Context(), "test-namespace")
 		_, err = client.List(ctx, metav1.LabelSelector{})
 
 		require.NoError(t, err)
@@ -392,7 +486,7 @@ func TestRemoteSettingService_List(t *testing.T) {
 		otel.SetTracerProvider(tp)
 		otel.SetTextMapPropagator(propagation.TraceContext{})
 		t.Cleanup(func() {
-			_ = tp.Shutdown(context.Background())
+			_ = tp.Shutdown(context.WithoutCancel(t.Context()))
 		})
 
 		var capturedTraceparent string
@@ -407,7 +501,7 @@ func TestRemoteSettingService_List(t *testing.T) {
 
 		// Create a context with a span
 		tracer := otel.Tracer("test")
-		ctx, span := tracer.Start(context.Background(), "test-list-operation")
+		ctx, span := tracer.Start(t.Context(), "test-list-operation")
 		defer span.End()
 
 		traceID := span.SpanContext().TraceID().String()
@@ -419,6 +513,171 @@ func TestRemoteSettingService_List(t *testing.T) {
 		assert.NotEmpty(t, capturedTraceparent, "Traceparent header should be set")
 		assert.Contains(t, capturedTraceparent, traceID, "Traceparent should contain the trace ID")
 	})
+}
+
+func TestListWithFieldSelector(t *testing.T) {
+	var requests atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, "source=us", r.URL.Query().Get("labelSelector"))
+		assert.Equal(t, "metadata.namespace=test-namespace", r.URL.Query().Get("fieldSelector"))
+		assert.Equal(t, "1", r.URL.Query().Get("limit"))
+		w.Header().Set("Content-Type", "application/json")
+		if requests.Add(1) == 1 {
+			assert.Empty(t, r.URL.Query().Get("continue"))
+			_, _ = w.Write([]byte(generateSettingsJSON([]Setting{{Section: "auditing", Key: "enabled", Value: "true"}}, "next")))
+		} else {
+			assert.Equal(t, "next", r.URL.Query().Get("continue"))
+			_, _ = w.Write([]byte(generateSettingsJSON([]Setting{{Section: "auditing", Key: "api_groups_allowlist", Value: "core"}}, "")))
+		}
+	}))
+	t.Cleanup(server.Close)
+	client := newTestClient(t, server.URL, 1)
+	ctx := request.WithNamespace(t.Context(), "test-namespace")
+	result, err := client.ListAsIniWithFieldSelector(ctx, metav1.LabelSelector{MatchLabels: map[string]string{"source": "us"}}, fields.OneTermEqualSelector("metadata.namespace", "test-namespace"))
+	require.NoError(t, err)
+	require.Equal(t, "true", result.Section("auditing").Key("enabled").String())
+	require.Equal(t, "core", result.Section("auditing").Key("api_groups_allowlist").String())
+	require.Equal(t, int32(2), requests.Load())
+}
+
+func TestFieldSelectorCache(t *testing.T) {
+	var requests atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
+		settings := []Setting{{Section: "auditing", Key: "enabled", Value: "true"}}
+		switch r.URL.Query().Get("fieldSelector") {
+		case "":
+			settings = append(settings, Setting{Section: "auditing.logs.loki", Key: "url", Value: "loki:3100"})
+		case "metadata.name=auditing--enabled":
+		case "metadata.name=missing":
+			settings = nil
+		default:
+			t.Errorf("unexpected field selector: %s", r.URL.Query().Get("fieldSelector"))
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(generateSettingsJSON(settings, "")))
+	}))
+	t.Cleanup(server.Close)
+	client := newTestClientWithCache(t, server.URL, 500, time.Hour)
+	ctx := request.WithNamespace(t.Context(), "test-namespace")
+	selector := metav1.LabelSelector{MatchLabels: map[string]string{"source": "us"}}
+	enabled := fields.OneTermEqualSelector("metadata.name", "auditing--enabled")
+	missing := fields.OneTermEqualSelector("metadata.name", "missing")
+
+	for range 2 {
+		result, err := client.ListWithFieldSelector(ctx, selector, enabled)
+		require.NoError(t, err)
+		require.Len(t, result, 1)
+		result, err = client.List(ctx, selector)
+		require.NoError(t, err)
+		require.Len(t, result, 2)
+		result, err = client.ListWithFieldSelector(ctx, selector, missing)
+		require.NoError(t, err)
+		require.Empty(t, result)
+	}
+	require.Equal(t, int32(3), requests.Load())
+
+	result, err := client.ListAsIniWithFieldSelector(ctx, selector, enabled)
+	require.NoError(t, err)
+	require.True(t, result.Section("auditing").Key("enabled").MustBool())
+	for _, fieldSelector := range []fields.Selector{nil, fields.Everything()} {
+		result, err := client.ListWithFieldSelector(ctx, selector, fieldSelector)
+		require.NoError(t, err)
+		require.Len(t, result, 2)
+	}
+	require.Equal(t, int32(3), requests.Load())
+
+	_, err = client.ListWithFieldSelector(ctx, metav1.LabelSelector{}, enabled)
+	require.NoError(t, err)
+	_, err = client.ListWithFieldSelector(request.WithNamespace(t.Context(), "another-namespace"), selector, enabled)
+	require.NoError(t, err)
+	require.Equal(t, int32(5), requests.Load())
+}
+
+func TestFieldSelectorErrorsAreNotCached(t *testing.T) {
+	for _, code := range []int{http.StatusForbidden, http.StatusInternalServerError} {
+		t.Run(http.StatusText(code), func(t *testing.T) {
+			var requests atomic.Int32
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if requests.Add(1) == 1 {
+					w.WriteHeader(code)
+					return
+				}
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = w.Write([]byte(generateSettingsJSON([]Setting{{Section: "auditing", Key: "enabled", Value: "true"}}, "")))
+			}))
+			t.Cleanup(server.Close)
+			client := newTestClientWithCache(t, server.URL, 500, time.Hour)
+			ctx := request.WithNamespace(t.Context(), "test-namespace")
+			selector := fields.OneTermEqualSelector("metadata.name", "auditing--enabled")
+			_, err := client.ListWithFieldSelector(ctx, metav1.LabelSelector{}, selector)
+			require.Error(t, err)
+			result, err := client.ListWithFieldSelector(ctx, metav1.LabelSelector{}, selector)
+			require.NoError(t, err)
+			require.Len(t, result, 1)
+			require.Equal(t, int32(2), requests.Load())
+		})
+	}
+}
+
+func TestFieldSelectorConcurrentFetches(t *testing.T) {
+	entered := make(chan string, 2)
+	release := make(chan struct{})
+	unblock := sync.OnceFunc(func() { close(release) })
+	var requests atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
+		selector := r.URL.Query().Get("fieldSelector")
+		select {
+		case entered <- selector:
+		default:
+		}
+		<-release
+		section := "auditing"
+		if selector == "metadata.name=analytics--enabled" {
+			section = "analytics"
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(generateSettingsJSON([]Setting{{Section: section, Key: "enabled", Value: "true"}}, "")))
+	}))
+	t.Cleanup(server.Close)
+	t.Cleanup(unblock)
+	client := newTestClientWithCache(t, server.URL, 500, time.Hour)
+	ctx := request.WithNamespace(t.Context(), "test-namespace")
+	type result struct {
+		section  string
+		settings []*Setting
+		err      error
+	}
+	results := make(chan result, 20)
+	var wg sync.WaitGroup
+	for _, section := range []string{"auditing", "analytics"} {
+		for range 10 {
+			wg.Go(func() {
+				settings, err := client.ListWithFieldSelector(ctx, metav1.LabelSelector{}, fields.OneTermEqualSelector("metadata.name", section+"--enabled"))
+				results <- result{section: section, settings: settings, err: err}
+			})
+		}
+	}
+	seen := map[string]bool{}
+	for range 2 {
+		select {
+		case selector := <-entered:
+			seen[selector] = true
+		case <-time.After(5 * time.Second):
+			t.Fatal("different field selectors should fetch independently")
+		}
+	}
+	require.Len(t, seen, 2)
+	unblock()
+	wg.Wait()
+	close(results)
+	for result := range results {
+		require.NoError(t, result.err)
+		require.Len(t, result.settings, 1)
+		require.Equal(t, result.section, result.settings[0].Section)
+	}
+	require.Equal(t, int32(2), requests.Load())
 }
 
 func TestParseSettingList(t *testing.T) {
@@ -433,7 +692,7 @@ func TestParseSettingList(t *testing.T) {
 			]
 		}`
 
-		settings, continueToken, err := parseSettingList(context.Background(), strings.NewReader(jsonData))
+		settings, continueToken, err := parseSettingList(t.Context(), strings.NewReader(jsonData))
 
 		require.NoError(t, err)
 		assert.Len(t, settings, 2)
@@ -451,7 +710,7 @@ func TestParseSettingList(t *testing.T) {
 			"items": []
 		}`
 
-		_, continueToken, err := parseSettingList(context.Background(), strings.NewReader(jsonData))
+		_, continueToken, err := parseSettingList(t.Context(), strings.NewReader(jsonData))
 
 		require.NoError(t, err)
 		assert.Equal(t, "next-page-token", continueToken)
@@ -465,7 +724,7 @@ func TestParseSettingList(t *testing.T) {
 			"items": []
 		}`
 
-		settings, _, err := parseSettingList(context.Background(), strings.NewReader(jsonData))
+		settings, _, err := parseSettingList(t.Context(), strings.NewReader(jsonData))
 
 		require.NoError(t, err)
 		assert.Len(t, settings, 0)
@@ -496,7 +755,7 @@ func TestParseSettingList(t *testing.T) {
 			]
 		}`
 
-		settings, _, err := parseSettingList(context.Background(), strings.NewReader(jsonData))
+		settings, _, err := parseSettingList(t.Context(), strings.NewReader(jsonData))
 
 		require.NoError(t, err)
 		assert.Len(t, settings, 2)
@@ -523,7 +782,7 @@ func TestParseSettingList(t *testing.T) {
 			]
 		}`
 
-		settings, _, err := parseSettingList(context.Background(), strings.NewReader(jsonData))
+		settings, _, err := parseSettingList(t.Context(), strings.NewReader(jsonData))
 
 		require.NoError(t, err)
 		assert.Len(t, settings, 1)
@@ -539,7 +798,7 @@ func TestToIni(t *testing.T) {
 			{Section: "server", Key: "http_port", Value: "3000"},
 		}
 
-		result, err := toIni(context.Background(), settings)
+		result, err := toIni(t.Context(), settings)
 
 		require.NoError(t, err)
 		assert.NotNil(t, result)
@@ -553,7 +812,7 @@ func TestToIni(t *testing.T) {
 	t.Run("should handle empty settings list", func(t *testing.T) {
 		var settings []*Setting
 
-		result, err := toIni(context.Background(), settings)
+		result, err := toIni(t.Context(), settings)
 
 		require.NoError(t, err)
 		assert.NotNil(t, result)
@@ -567,7 +826,7 @@ func TestToIni(t *testing.T) {
 			{Section: "auth", Key: "disable_signout_menu", Value: "true"},
 		}
 
-		result, err := toIni(context.Background(), settings)
+		result, err := toIni(t.Context(), settings)
 
 		require.NoError(t, err)
 		assert.True(t, result.HasSection("auth"))
@@ -578,6 +837,17 @@ func TestToIni(t *testing.T) {
 }
 
 func TestNew(t *testing.T) {
+	t.Run("should create client when CacheTTL exceeds the default CacheMaxStale", func(t *testing.T) {
+		client, err := New(Config{
+			URL:           "https://example.com",
+			WrapTransport: func(rt http.RoundTripper) http.RoundTripper { return rt },
+			CacheTTL:      time.Hour,
+		})
+
+		require.NoError(t, err)
+		assert.NotNil(t, client)
+	})
+
 	t.Run("should create client with default page size", func(t *testing.T) {
 		config := Config{
 			URL:           "https://example.com",
@@ -680,7 +950,7 @@ func TestListCache(t *testing.T) {
 		defer server.Close()
 
 		client := newTestClientWithCache(t, server.URL, 500, 5*time.Second)
-		ctx := request.WithNamespace(context.Background(), "test-namespace")
+		ctx := request.WithNamespace(t.Context(), "test-namespace")
 		selector := metav1.LabelSelector{}
 
 		result1, err := client.List(ctx, selector)
@@ -693,9 +963,25 @@ func TestListCache(t *testing.T) {
 		assert.Len(t, result2, 1)
 		assert.Equal(t, int32(1), requestCount.Load(), "second call should hit cache, not the server")
 
-		remoteClient := client.(*remoteSettingService)
-		assert.Equal(t, float64(1), testutil.ToFloat64(remoteClient.metrics.cacheHitTotal))
-		assert.Equal(t, float64(1), testutil.ToFloat64(remoteClient.metrics.cacheMissTotal))
+		assert.Equal(t, float64(1), requestsByResult(t, client, "fresh"))
+		assert.Equal(t, float64(1), requestsByResult(t, client, "miss"))
+	})
+
+	t.Run("should count an eviction when the cache is full", func(t *testing.T) {
+		server := newTestServer(t, []Setting{{Section: "server", Key: "port", Value: "3000"}}, "")
+		defer server.Close()
+		client, err := New(Config{
+			URL:             server.URL,
+			WrapTransport:   func(rt http.RoundTripper) http.RoundTripper { return rt },
+			CacheMaxEntries: 1,
+		})
+		require.NoError(t, err)
+
+		for _, namespace := range []string{"namespace-a", "namespace-b"} {
+			listPort(t, request.WithNamespace(t.Context(), namespace), client)
+		}
+
+		assert.Equal(t, float64(1), counterValue(t, client, "settings_service_list_settings_cache_eviction_total"))
 	})
 
 	t.Run("should miss cache for different selectors", func(t *testing.T) {
@@ -712,7 +998,7 @@ func TestListCache(t *testing.T) {
 		defer server.Close()
 
 		client := newTestClientWithCache(t, server.URL, 500, 5*time.Second)
-		ctx := request.WithNamespace(context.Background(), "test-namespace")
+		ctx := request.WithNamespace(t.Context(), "test-namespace")
 
 		_, err := client.List(ctx, metav1.LabelSelector{})
 		require.NoError(t, err)
@@ -740,12 +1026,12 @@ func TestListCache(t *testing.T) {
 		client := newTestClientWithCache(t, server.URL, 500, 5*time.Second)
 		selector := metav1.LabelSelector{}
 
-		ctx1 := request.WithNamespace(context.Background(), "namespace-a")
+		ctx1 := request.WithNamespace(t.Context(), "namespace-a")
 		_, err := client.List(ctx1, selector)
 		require.NoError(t, err)
 		assert.Equal(t, int32(1), requestCount.Load())
 
-		ctx2 := request.WithNamespace(context.Background(), "namespace-b")
+		ctx2 := request.WithNamespace(t.Context(), "namespace-b")
 		_, err = client.List(ctx2, selector)
 		require.NoError(t, err)
 		assert.Equal(t, int32(2), requestCount.Load(), "different namespace should miss cache")
@@ -775,7 +1061,7 @@ func TestListCache(t *testing.T) {
 		remoteClient := client.(*remoteSettingService)
 		assert.Nil(t, remoteClient.cache, "cache should be nil when disabled")
 
-		ctx := request.WithNamespace(context.Background(), "test-namespace")
+		ctx := request.WithNamespace(t.Context(), "test-namespace")
 		selector := metav1.LabelSelector{}
 
 		_, err = client.List(ctx, selector)
@@ -797,8 +1083,6 @@ func TestListCache(t *testing.T) {
 
 		remoteClient := client.(*remoteSettingService)
 		assert.NotNil(t, remoteClient.cache, "cache should be enabled by default")
-		assert.NotNil(t, remoteClient.metrics.cacheHitTotal, "cacheHitTotal should be set when cache enabled")
-		assert.NotNil(t, remoteClient.metrics.cacheMissTotal, "cacheMissTotal should be set when cache enabled")
 	})
 
 	t.Run("should not observe listResultSize on cache hit", func(t *testing.T) {
@@ -809,7 +1093,7 @@ func TestListCache(t *testing.T) {
 		defer server.Close()
 
 		client := newTestClientWithCache(t, server.URL, 500, 5*time.Second)
-		ctx := request.WithNamespace(context.Background(), "test-namespace")
+		ctx := request.WithNamespace(t.Context(), "test-namespace")
 		selector := metav1.LabelSelector{}
 
 		remoteClient := client.(*remoteSettingService)
@@ -848,7 +1132,8 @@ func TestListCache(t *testing.T) {
 		}))
 		defer server.Close()
 
-		// Use very short TTL so the cache expires between requests
+		// The 50ms server delay exceeds the 10ms TTL, so the entry goes stale while the first
+		// load runs. The cache must still share that single load between all callers.
 		client := newTestClientWithCache(t, server.URL, 500, 10*time.Millisecond)
 
 		done := make(chan struct{})
@@ -856,7 +1141,7 @@ func TestListCache(t *testing.T) {
 		count := 5
 		for range count {
 			go func() {
-				ctx := request.WithNamespace(context.Background(), "same-namespace")
+				ctx := request.WithNamespace(t.Context(), "same-namespace")
 				_, _ = client.List(ctx, selector)
 				done <- struct{}{}
 			}()
@@ -869,6 +1154,311 @@ func TestListCache(t *testing.T) {
 	})
 }
 
+func TestListCacheStaleWhileRevalidate(t *testing.T) {
+	const cacheTTL = time.Second
+
+	t.Run("should return the new value when the refresh finishes within the stale wait", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			transport := &memTransport{body: portSettingsBody("3000")}
+			client := newMemClient(t, transport, cacheTTL)
+			ctx := request.WithNamespace(t.Context(), "test-namespace")
+			assert.Equal(t, "3000", listPort(t, ctx, client))
+
+			transport.body = portSettingsBody("4000")
+			time.Sleep(cacheTTL)
+
+			assert.Equal(t, "4000", listPort(t, ctx, client))
+			assert.Equal(t, int32(2), transport.calls.Load())
+			assert.Equal(t, float64(1), requestsByResult(t, client, "refreshed"))
+		})
+	})
+
+	t.Run("should return the old value when the refresh fails", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			transport := &memTransport{body: portSettingsBody("3000")}
+			client := newMemClient(t, transport, cacheTTL)
+			ctx := request.WithNamespace(t.Context(), "test-namespace")
+			assert.Equal(t, "3000", listPort(t, ctx, client))
+
+			transport.fail.Store(true)
+			time.Sleep(cacheTTL)
+
+			assert.Equal(t, "3000", listPort(t, ctx, client))
+			assert.Equal(t, float64(1), requestsByResult(t, client, "stale_error"))
+		})
+	})
+
+	t.Run("should keep a stale window when CacheTTL exceeds the default CacheMaxStale", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			transport := &memTransport{body: portSettingsBody("3000")}
+			client := newMemClient(t, transport, time.Hour)
+			ctx := request.WithNamespace(t.Context(), "test-namespace")
+			assert.Equal(t, "3000", listPort(t, ctx, client))
+
+			transport.fail.Store(true)
+			time.Sleep(time.Hour + time.Second)
+
+			assert.Equal(t, "3000", listPort(t, ctx, client))
+			assert.Equal(t, float64(1), requestsByResult(t, client, "stale_error"))
+		})
+	})
+
+	t.Run("should return an error when the entry is older than CacheMaxStale and the refresh fails", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			transport := &memTransport{body: portSettingsBody("3000")}
+			client := newMemClientWithConfig(t, transport, Config{CacheTTL: cacheTTL, CacheMaxStale: 5 * cacheTTL})
+			ctx := request.WithNamespace(t.Context(), "test-namespace")
+			assert.Equal(t, "3000", listPort(t, ctx, client))
+
+			transport.fail.Store(true)
+			time.Sleep(5 * cacheTTL)
+
+			_, err := client.List(ctx, metav1.LabelSelector{})
+			require.Error(t, err)
+			assert.Equal(t, int32(2), transport.calls.Load())
+		})
+	})
+
+	t.Run("should return the old value when the entry is younger than CacheMaxStale and the refresh fails", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			transport := &memTransport{body: portSettingsBody("3000")}
+			client := newMemClientWithConfig(t, transport, Config{CacheTTL: cacheTTL, CacheMaxStale: 5 * cacheTTL})
+			ctx := request.WithNamespace(t.Context(), "test-namespace")
+			assert.Equal(t, "3000", listPort(t, ctx, client))
+
+			transport.fail.Store(true)
+			time.Sleep(5*cacheTTL - time.Second)
+
+			assert.Equal(t, "3000", listPort(t, ctx, client))
+			assert.Equal(t, int32(2), transport.calls.Load())
+		})
+	})
+
+	t.Run("should return the old value at once when CacheStaleWait is negative", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			transport := &memTransport{body: portSettingsBody("3000"), delay: time.Millisecond}
+			client := newMemClientWithConfig(t, transport, Config{CacheTTL: cacheTTL, CacheStaleWait: -1})
+			ctx := request.WithNamespace(t.Context(), "test-namespace")
+			assert.Equal(t, "3000", listPort(t, ctx, client))
+
+			transport.body = portSettingsBody("4000")
+			time.Sleep(cacheTTL)
+
+			assert.Equal(t, "3000", listPort(t, ctx, client))
+			assert.Equal(t, float64(1), requestsByResult(t, client, "stale_timeout"))
+
+			// The refresh keeps running in the background; the bubble may end only after it.
+			time.Sleep(transport.delay)
+			synctest.Wait()
+		})
+	})
+
+	t.Run("should wait up to CacheStaleWait for the refresh", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			// The refresh takes longer than DefaultCacheStaleWait but less than CacheStaleWait.
+			transport := &memTransport{body: portSettingsBody("3000"), delay: 2 * DefaultCacheStaleWait}
+			client := newMemClientWithConfig(t, transport, Config{CacheTTL: cacheTTL, CacheStaleWait: 3 * DefaultCacheStaleWait})
+			ctx := request.WithNamespace(t.Context(), "test-namespace")
+			assert.Equal(t, "3000", listPort(t, ctx, client))
+
+			transport.body = portSettingsBody("4000")
+			time.Sleep(cacheTTL)
+
+			assert.Equal(t, "4000", listPort(t, ctx, client))
+			assert.Equal(t, float64(1), requestsByResult(t, client, "refreshed"))
+		})
+	})
+
+	t.Run("should fail a load that takes longer than CacheLoadTimeout", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			transport := &memTransport{body: portSettingsBody("3000"), delay: 2 * time.Second}
+			client := newMemClientWithConfig(t, transport, Config{CacheTTL: cacheTTL, CacheLoadTimeout: time.Second})
+			ctx := request.WithNamespace(t.Context(), "test-namespace")
+
+			_, err := client.List(ctx, metav1.LabelSelector{})
+			assert.ErrorIs(t, err, context.DeadlineExceeded)
+		})
+	})
+
+	t.Run("should keep loading after the caller context is cancelled", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			transport := &memTransport{body: portSettingsBody("3000"), delay: time.Second}
+			client := newMemClient(t, transport, cacheTTL)
+			ctx, cancel := context.WithCancel(request.WithNamespace(t.Context(), "test-namespace"))
+
+			listErr := make(chan error, 1)
+			go func() {
+				_, err := client.List(ctx, metav1.LabelSelector{})
+				listErr <- err
+			}()
+			time.Sleep(10 * time.Millisecond)
+			cancel()
+			assert.ErrorIs(t, <-listErr, context.Canceled)
+
+			time.Sleep(transport.delay)
+			synctest.Wait()
+
+			freshCtx := request.WithNamespace(t.Context(), "test-namespace")
+			assert.Equal(t, "3000", listPort(t, freshCtx, client))
+			assert.Equal(t, int32(1), transport.calls.Load())
+		})
+	})
+}
+
+func TestListKey_String(t *testing.T) {
+	assert.Equal(t, "ns|section=server|spec.key=port", listKey{"ns", "section=server", "spec.key=port"}.String())
+}
+
+func TestListCacheMetrics(t *testing.T) {
+	t.Run("should expose the cache metrics with the service label when caching is enabled", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			client := newMemClientWithConfig(t, &memTransport{body: portSettingsBody("3000")}, Config{CacheTTL: time.Second, ServiceName: "test"})
+			ctx := request.WithNamespace(t.Context(), "test-namespace")
+			listPort(t, ctx, client)
+
+			families := gatherFamilies(t, client)
+			for _, name := range []string{
+				"settings_service_list_settings_cache_size",
+				"settings_service_list_settings_cache_max_size",
+				"settings_service_list_settings_cache_load_duration_seconds",
+				"settings_service_list_settings_cache_entries",
+				"settings_service_list_settings_cache_hit_total",
+				"settings_service_list_settings_cache_miss_total",
+				"settings_service_list_settings_cache_eviction_total",
+			} {
+				family, ok := families[name]
+				require.True(t, ok, name)
+				for _, metric := range family.GetMetric() {
+					assert.Contains(t, labelPairs(metric), "service=test", name)
+				}
+			}
+		})
+	})
+
+	t.Run("should not expose the swrcache metrics when caching is disabled", func(t *testing.T) {
+		client := newMemClient(t, &memTransport{body: portSettingsBody("3000")}, -1)
+
+		for name := range gatherFamilies(t, client) {
+			assert.NotContains(t, name, "settings_service_list_settings_cache_hit")
+			assert.NotContains(t, name, "settings_service_list_settings_cache_miss")
+			assert.NotContains(t, name, "settings_service_list_settings_cache_eviction")
+			assert.NotContains(t, name, "settings_service_list_settings_cache_entries")
+			assert.NotContains(t, name, "settings_service_list_settings_cache_load_duration")
+		}
+	})
+}
+
+func TestListDuration(t *testing.T) {
+	const (
+		listMetric  = "settings_service_list_settings_duration_seconds"
+		fetchMetric = "settings_service_list_settings_fetch_duration_seconds"
+	)
+
+	t.Run("should count every call while the fetch histogram counts only loads", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			client := newMemClient(t, &memTransport{body: portSettingsBody("3000")}, time.Minute)
+			ctx := request.WithNamespace(t.Context(), "test-namespace")
+			listPort(t, ctx, client)
+			listPort(t, ctx, client)
+
+			assert.Equal(t, uint64(2), histogramCount(t, client, listMetric, "success"))
+			assert.Equal(t, uint64(1), histogramCount(t, client, fetchMetric, "success"))
+		})
+	})
+
+	t.Run("should record an error when the namespace is missing", func(t *testing.T) {
+		client := newMemClient(t, &memTransport{body: portSettingsBody("3000")}, time.Minute)
+
+		_, err := client.List(t.Context(), metav1.LabelSelector{})
+		require.Error(t, err)
+
+		assert.Equal(t, uint64(1), histogramCount(t, client, listMetric, "error"))
+	})
+
+	t.Run("should record one sample in both histograms when caching is disabled", func(t *testing.T) {
+		client := newMemClient(t, &memTransport{body: portSettingsBody("3000")}, -1)
+		ctx := request.WithNamespace(t.Context(), "test-namespace")
+		listPort(t, ctx, client)
+
+		assert.Equal(t, uint64(1), histogramCount(t, client, listMetric, "success"))
+		assert.Equal(t, uint64(1), histogramCount(t, client, fetchMetric, "success"))
+	})
+}
+
+// histogramCount returns the sample count of the histogram series with the given status label.
+func histogramCount(t *testing.T, collector prometheus.Collector, name, status string) uint64 {
+	t.Helper()
+	family, ok := gatherFamilies(t, collector)[name]
+	require.True(t, ok, name)
+	for _, metric := range family.GetMetric() {
+		if slices.Contains(labelPairs(metric), "status="+status) {
+			return metric.GetHistogram().GetSampleCount()
+		}
+	}
+	t.Fatalf("no status=%s series in %s", status, name)
+	return 0
+}
+
+func counterValue(t *testing.T, collector prometheus.Collector, name string) float64 {
+	t.Helper()
+	family, ok := gatherFamilies(t, collector)[name]
+	require.True(t, ok, name)
+	require.Len(t, family.GetMetric(), 1, name)
+	return family.GetMetric()[0].GetCounter().GetValue()
+}
+
+func portSettingsBody(value string) []byte {
+	return []byte(generateSettingsJSON([]Setting{{Section: "server", Key: "port", Value: value}}, ""))
+}
+
+func listPort(t *testing.T, ctx context.Context, client Service) string {
+	t.Helper()
+	settings, err := client.List(ctx, metav1.LabelSelector{})
+	require.NoError(t, err)
+	require.Len(t, settings, 1)
+	return settings[0].Value
+}
+
+// gatherFamilies registers collector in a pedantic registry, which fails the
+// test when Describe and Collect disagree.
+func gatherFamilies(t *testing.T, collector prometheus.Collector) map[string]*dto.MetricFamily {
+	t.Helper()
+	registry := prometheus.NewPedanticRegistry()
+	require.NoError(t, registry.Register(collector))
+	families, err := registry.Gather()
+	require.NoError(t, err)
+	byName := make(map[string]*dto.MetricFamily, len(families))
+	for _, family := range families {
+		byName[family.GetName()] = family
+	}
+	return byName
+}
+
+func labelPairs(metric *dto.Metric) []string {
+	pairs := make([]string, 0, len(metric.GetLabel()))
+	for _, label := range metric.GetLabel() {
+		pairs = append(pairs, label.GetName()+"="+label.GetValue())
+	}
+	return pairs
+}
+
+// requestsByResult returns the count of result from the hit or miss counter, whichever has the series.
+func requestsByResult(t *testing.T, collector prometheus.Collector, result string) float64 {
+	t.Helper()
+	families := gatherFamilies(t, collector)
+	for _, name := range []string{"settings_service_list_settings_cache_hit_total", "settings_service_list_settings_cache_miss_total"} {
+		family, ok := families[name]
+		require.True(t, ok, name)
+		for _, metric := range family.GetMetric() {
+			if slices.Contains(labelPairs(metric), "result="+result) {
+				return metric.GetCounter().GetValue()
+			}
+		}
+	}
+	t.Fatalf("no result=%s series", result)
+	return 0
+}
+
 // Helper functions
 
 func newTestServer(t *testing.T, settings []Setting, continueToken string) *httptest.Server {
@@ -879,7 +1469,49 @@ func newTestServer(t *testing.T, settings []Setting, continueToken string) *http
 	}))
 }
 
-func newTestClient(t *testing.T, serverURL string, pageSize int64) Service {
+// newFlakyServer calls fail for the first failures requests, then serves one setting.
+func newFlakyServer(t *testing.T, failures int32, fail func(*testing.T, http.ResponseWriter)) (*httptest.Server, *atomic.Int32) {
+	t.Helper()
+	var attempts atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if attempts.Add(1) <= failures {
+			fail(t, w)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(generateSettingsJSON([]Setting{{Section: "server", Key: "port", Value: "3000"}}, "")))
+	}))
+	return server, &attempts
+}
+
+type roundTripperFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripperFunc) RoundTrip(req *http.Request) (*http.Response, error) { return f(req) }
+
+func hijack(t *testing.T, w http.ResponseWriter) *net.TCPConn {
+	t.Helper()
+	conn, _, err := http.NewResponseController(w).Hijack()
+	require.NoError(t, err)
+	tcpConn, ok := conn.(*net.TCPConn)
+	require.True(t, ok)
+	return tcpConn
+}
+
+// resetConnection sends a TCP RST instead of a response.
+func resetConnection(t *testing.T, w http.ResponseWriter) {
+	conn := hijack(t, w)
+	_ = conn.SetLinger(0)
+	_ = conn.Close()
+}
+
+// truncateBody sends headers and part of the body, then closes the connection.
+func truncateBody(t *testing.T, w http.ResponseWriter) {
+	conn := hijack(t, w)
+	_, _ = conn.Write([]byte("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 1000\r\n\r\n{\"items\":["))
+	_ = conn.Close()
+}
+
+func newTestClient(t *testing.T, serverURL string, pageSize int64) FieldSelectorService {
 	t.Helper()
 	config := Config{
 		URL:           serverURL,
@@ -892,7 +1524,7 @@ func newTestClient(t *testing.T, serverURL string, pageSize int64) Service {
 	return client
 }
 
-func newTestClientWithCache(t *testing.T, serverURL string, pageSize int64, cacheTTL time.Duration) Service {
+func newTestClientWithCache(t *testing.T, serverURL string, pageSize int64, cacheTTL time.Duration) FieldSelectorService {
 	t.Helper()
 	config := Config{
 		URL:           serverURL,
@@ -971,55 +1603,4 @@ func TestInstrumentedRateLimiter(t *testing.T) {
 			assert.Equal(t, float64(0), testutil.ToFloat64(counter))
 		})
 	})
-}
-
-// Benchmark tests for streaming JSON parser
-
-func BenchmarkParseSettingList(b *testing.B) {
-	jsonData := generateSettingListJSON(4000, 100)
-	jsonBytes := []byte(jsonData)
-
-	b.ResetTimer()
-	b.ReportAllocs()
-
-	for b.Loop() {
-		reader := bytes.NewReader(jsonBytes)
-		_, _, _ = parseSettingList(context.Background(), reader)
-	}
-}
-
-func BenchmarkParseSettingList_SinglePage(b *testing.B) {
-	jsonData := generateSettingListJSON(500, 50)
-	jsonBytes := []byte(jsonData)
-
-	b.ResetTimer()
-	b.ReportAllocs()
-	for b.Loop() {
-		reader := bytes.NewReader(jsonBytes)
-		_, _, _ = parseSettingList(context.Background(), reader)
-	}
-}
-
-// generateSettingListJSON generates a K8s-style SettingList JSON response for benchmarks
-func generateSettingListJSON(totalSettings, numSections int) string {
-	var sb strings.Builder
-	sb.WriteString(`{"apiVersion":"setting.grafana.app/v1","kind":"SettingList","metadata":{"continue":""},"items":[`)
-
-	settingsPerSection := totalSettings / numSections
-	first := true
-	for section := range numSections {
-		for key := range settingsPerSection {
-			if !first {
-				sb.WriteString(",")
-			}
-			first = false
-			sb.WriteString(fmt.Sprintf(
-				`{"apiVersion":"setting.grafana.app/v1","kind":"Setting","metadata":{"name":"section-%03d--key-%03d","namespace":"bench-ns","labels":{"section":"section-%03d","key":"key-%03d"}},"spec":{"section":"section-%03d","key":"key-%03d","value":"value-for-section-%d-key-%d"}}`,
-				section, key, section, key, section, key, section, key,
-			))
-		}
-	}
-
-	sb.WriteString(`]}`)
-	return sb.String()
 }

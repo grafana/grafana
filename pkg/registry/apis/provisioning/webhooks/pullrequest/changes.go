@@ -82,8 +82,8 @@ type fileChangeInfo struct {
 	PreviewURL           string
 	PreviewScreenshotURL string
 
-	// HasRemovedMetadata is true when the original file contains metadata
-	// fields (namespace, labels, annotations) that will be removed when parsing the resource.
+	// HasRemovedMetadata is true when the PR file lost metadata that Git Sync
+	// does not keep in files (see hasRemovedMetadata).
 	HasRemovedMetadata bool
 }
 
@@ -289,14 +289,15 @@ func (e *evaluator) evaluateFile(ctx context.Context, repo repository.Reader, ba
 	}
 
 	if change.Action == repository.FileActionUpdated {
-		// Detect metadata stripped by resource parser.
 		// Read the file from the default branch (empty ref) and compare its
-		// metadata against the PR-branch parsed version.
+		// metadata against the PR-branch file. Both are compared unparsed, since
+		// Parse drops the annotations Git Sync ignores and stamps its own.
 		baseFileInfo, baseErr := repo.Read(ctx, change.Path, "")
 		if baseErr == nil && baseFileInfo != nil {
 			baseObj, _, _, parseErr := resources.ParseFileResource(ctx, baseFileInfo)
-			if parseErr == nil && baseObj != nil {
-				info.HasRemovedMetadata = hasRemovedMetadata(baseObj, info.Parsed.Obj)
+			headObj, _, _, headErr := resources.ParseFileResource(ctx, fileInfo)
+			if parseErr == nil && baseObj != nil && headErr == nil && headObj != nil {
+				info.HasRemovedMetadata = hasRemovedMetadata(change.Path, baseObj, headObj)
 			}
 		}
 	}
@@ -310,6 +311,8 @@ func (e *evaluator) evaluateFile(ctx context.Context, repo repository.Reader, ba
 	err = info.Parsed.DryRun(ctx)
 	if err != nil {
 		info.Error = err.Error()
+	} else if warning := info.Parsed.InvalidAnnotationsWarning(); warning != nil {
+		info.Error = warning.Error()
 	}
 
 	// Link back to the resource in Grafana when it already exists there.
@@ -345,14 +348,14 @@ func (e *evaluator) evaluateFile(ctx context.Context, repo repository.Reader, ba
 		info.PreviewURL += "?" + query.Encode()
 		if shouldRender {
 			if info.GrafanaURL != "" {
-				info.GrafanaScreenshotURL, err = renderScreenshotFromGrafanaURL(ctx, screenshotBaseURL, e.render, info.Parsed.Repo, info.GrafanaURL, e.metrics)
+				info.GrafanaScreenshotURL, err = renderScreenshotFromGrafanaURL(ctx, baseURL, screenshotBaseURL, e.render, info.Parsed.Repo, info.GrafanaURL, e.metrics)
 				if err != nil {
 					info.Error = err.Error()
 				}
 			}
 
 			if info.PreviewURL != "" {
-				info.PreviewScreenshotURL, err = renderScreenshotFromGrafanaURL(ctx, screenshotBaseURL, e.render, info.Parsed.Repo, info.PreviewURL, e.metrics)
+				info.PreviewScreenshotURL, err = renderScreenshotFromGrafanaURL(ctx, baseURL, screenshotBaseURL, e.render, info.Parsed.Repo, info.PreviewURL, e.metrics)
 				if err != nil {
 					info.Error = err.Error()
 				}
@@ -414,7 +417,8 @@ func (e *evaluator) evaluateDeletedFile(ctx context.Context, repo repository.Rea
 }
 
 func renderScreenshotFromGrafanaURL(ctx context.Context,
-	baseURL string,
+	grafanaBaseURL string,
+	screenshotBaseURL string,
 	renderer ScreenshotRenderer,
 	repo provisioning.ResourceRepositoryInfo,
 	grafanaURL string,
@@ -436,7 +440,7 @@ func renderScreenshotFromGrafanaURL(ctx context.Context,
 	// an orgId here would make OrgRedirect try to switch the render user instead.
 	query := parsed.Query()
 	query.Del("orgId")
-	snap, err := renderer.RenderScreenshot(ctx, repo, strings.TrimPrefix(parsed.Path, "/"), query)
+	snap, err := renderer.RenderScreenshot(ctx, repo, renderPath(grafanaBaseURL, parsed.Path), query)
 	if err != nil {
 		logging.FromContext(ctx).Warn("render failed", "url", grafanaURL, "err", err)
 		return "", fmt.Errorf("error rendering screenshot: %w", err)
@@ -444,29 +448,48 @@ func renderScreenshotFromGrafanaURL(ctx context.Context,
 	if strings.Contains(snap, "://") {
 		return snap, nil // it is a full URL already (can happen when the blob storage returns CDN urls)
 	}
-	base, err := url.Parse(baseURL)
+	base, err := url.Parse(screenshotBaseURL)
 	if err != nil {
-		logger.Warn("invalid base", "url", baseURL, "err", err)
+		logger.Warn("invalid base", "url", screenshotBaseURL, "err", err)
 		return "", err
 	}
 	outcome = utils.SuccessOutcome
 	return base.JoinPath(snap).String(), nil
 }
 
-// hasRemovedMetadata returns true if the original object (from the file)
-// contains metadata fields (namespace, labels, annotations) that are absent
-// or different in the parsed object (post-Parse).
-func hasRemovedMetadata(original, parsed *unstructured.Unstructured) bool {
+// renderPath converts an absolute Grafana URL path into the form
+// RenderScreenshot expects: relative to Grafana's root URL, without a leading
+// slash.
+//
+// The renderer resolves the path against [rendering] callback_url, which
+// already includes any sub-path configured through server.serve_from_sub_path.
+// Trimming only the leading slash leaves that sub-path in place and the
+// renderer then requests /grafana/grafana/d/..., which matches no route, so
+// the screenshot captures Grafana's own "Page not found" page instead of the
+// dashboard. Strip the base URL's path so the sub-path is contributed once.
+func renderPath(grafanaBaseURL, urlPath string) string {
+	path := strings.TrimPrefix(urlPath, "/")
+	base, err := url.Parse(grafanaBaseURL)
+	if err != nil {
+		return path
+	}
+	if subPath := strings.Trim(base.Path, "/"); subPath != "" {
+		path = strings.TrimPrefix(path, subPath+"/")
+	}
+	return path
+}
+
+// hasRemovedMetadata reports whether parsed lost or changed the namespace of original, lost one
+// of its labels (Git Sync writes none to files), or lost an annotation Git Sync does not keep
+// (see resources.HasRemovedAnnotations).
+func hasRemovedMetadata(path string, original, parsed *unstructured.Unstructured) bool {
 	if original.GetNamespace() != "" && parsed.GetNamespace() != original.GetNamespace() {
 		return true
 	}
 	if len(original.GetLabels()) > 0 && hasMissingKeys(original.GetLabels(), parsed.GetLabels()) {
 		return true
 	}
-	if len(original.GetAnnotations()) > 0 && hasMissingKeys(original.GetAnnotations(), parsed.GetAnnotations()) {
-		return true
-	}
-	return false
+	return resources.HasRemovedAnnotations(path, original, parsed)
 }
 
 // hasMissingKeys returns true if any key in original is absent from parsed.

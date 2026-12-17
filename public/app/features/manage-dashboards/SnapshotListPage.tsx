@@ -2,7 +2,7 @@ import { Page } from 'app/core/components/Page/Page';
 
 import { SnapshotListTable } from './components/SnapshotListTable';
 
-export const SnapshotListPage = ({}) => {
+const SnapshotListPage = ({}) => {
   return (
     <Page navId="dashboards/snapshots">
       <Page.Contents>

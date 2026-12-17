@@ -1,7 +1,9 @@
 import { defaultsDeep } from 'lodash';
 import { type ComponentType } from 'react';
 
-import { type PanelPluginMeta, type PluginMeta, PluginType, PanelPlugin, type PanelProps } from '../../src';
+import { PanelPlugin } from '../../src/panel/PanelPlugin';
+import { type PanelPluginMeta, type PanelProps } from '../../src/types/panel';
+import { type PluginMeta, PluginType } from '../../src/types/plugin';
 
 export const getMockPlugins = (amount: number): PluginMeta[] => {
   const plugins: PluginMeta[] = [];
@@ -10,7 +12,6 @@ export const getMockPlugins = (amount: number): PluginMeta[] => {
     plugins.push({
       defaultNavUrl: 'some/url',
       enabled: false,
-      hasUpdate: false,
       id: `${i}`,
       info: {
         author: {
@@ -24,9 +25,7 @@ export const getMockPlugins = (amount: number): PluginMeta[] => {
         updated: '2018-09-26',
         version: '1',
       },
-      latestVersion: `1.${i}`,
       name: `pretty cool plugin-${i}`,
-      pinned: false,
       state: undefined,
       type: PluginType.panel,
       module: '',
@@ -62,6 +61,7 @@ export function getPanelPlugin(options: Partial<PanelPluginMeta>, reactPanel?: C
     module: options.module ?? '',
     baseUrl: '',
     skipDataQuery: options.skipDataQuery,
+    skipDefaultQuery: options.skipDefaultQuery,
   };
   return plugin;
 }
@@ -70,7 +70,6 @@ export function getMockPlugin(overrides?: Partial<PluginMeta>): PluginMeta {
   const defaults: PluginMeta = {
     defaultNavUrl: 'some/url',
     enabled: false,
-    hasUpdate: false,
     id: '1',
     info: {
       author: {
@@ -84,10 +83,8 @@ export function getMockPlugin(overrides?: Partial<PluginMeta>): PluginMeta {
       updated: '2018-09-26',
       version: '1',
     },
-    latestVersion: '1',
     name: 'pretty cool plugin 1',
     baseUrl: 'path/to/plugin',
-    pinned: false,
     type: PluginType.panel,
     module: 'path/to/module',
   };

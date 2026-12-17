@@ -4,16 +4,21 @@ import (
 	"context"
 	"fmt"
 	"reflect"
-
-	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"strconv"
 
 	"github.com/grafana/authlib/types"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+
 	iamv0alpha1 "github.com/grafana/grafana/apps/iam/pkg/apis/iam/v0alpha1"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/storage/legacysql/dualwrite"
 )
 
 func ValidateOnCreate(ctx context.Context, search *dualwrite.Selector[SearchBackend], obj *iamv0alpha1.User) error {
+	if err := validateNameNotNumeric(obj.Name); err != nil {
+		return err
+	}
+
 	requester, err := identity.GetRequester(ctx)
 	if err != nil {
 		return apierrors.NewUnauthorized("no identity found")
@@ -34,6 +39,10 @@ func ValidateOnCreate(ctx context.Context, search *dualwrite.Selector[SearchBack
 		return err
 	}
 
+	ctx, err = uniquenessLookupContext(ctx, obj.GetNamespace())
+	if err != nil {
+		return err
+	}
 	userSearchClient, err := search.Resolve(ctx)
 	if err != nil {
 		return err
@@ -44,6 +53,16 @@ func ValidateOnCreate(ctx context.Context, search *dualwrite.Selector[SearchBack
 
 	if err := validateLogin(ctx, userSearchClient, obj.GetNamespace(), obj.Name, obj.Spec.Login); err != nil {
 		return err
+	}
+
+	return nil
+}
+
+// metadata.name is stored as user.uid. Reject numeric names to avoid confusing
+// them with internal user IDs, including values with leading zeros such as "01".
+func validateNameNotNumeric(name string) error {
+	if _, err := strconv.ParseInt(name, 10, 64); err == nil {
+		return apierrors.NewBadRequest("name must not be a number")
 	}
 
 	return nil
@@ -109,12 +128,16 @@ func ValidateOnUpdate(ctx context.Context, search *dualwrite.Selector[SearchBack
 		}
 	} else if newObj.Spec.Role == "" {
 		return apierrors.NewBadRequest("role is required")
-	} else if !identity.RoleType(newObj.Spec.Role).IsValid() {
+	} else if !types.RoleType(newObj.Spec.Role).IsValid() {
 		return apierrors.NewBadRequest(fmt.Sprintf("invalid role '%s'", newObj.Spec.Role))
 	}
 
 	if newObj.Spec.Email == oldObj.Spec.Email && newObj.Spec.Login == oldObj.Spec.Login {
 		return nil
+	}
+	ctx, err = uniquenessLookupContext(ctx, newObj.GetNamespace())
+	if err != nil {
+		return err
 	}
 	userSearchClient, err := search.Resolve(ctx)
 	if err != nil {
@@ -166,7 +189,7 @@ func validateRole(requester identity.Requester, obj *iamv0alpha1.User) error {
 		return apierrors.NewBadRequest("role is required")
 	}
 
-	requestedRole := identity.RoleType(obj.Spec.Role)
+	requestedRole := types.RoleType(obj.Spec.Role)
 	if !requestedRole.IsValid() {
 		return apierrors.NewBadRequest(fmt.Sprintf("invalid role '%s'", obj.Spec.Role))
 	}
@@ -180,20 +203,28 @@ func validateRole(requester identity.Requester, obj *iamv0alpha1.User) error {
 	return nil
 }
 
+// uniquenessLookupContext runs login and email lookups as the service identity,
+// so they see every user in the namespace, as legacy's unique index does.
+// Search results are otherwise limited to users the requester can read.
+// See team.validateTitleUnique.
+func uniquenessLookupContext(ctx context.Context, namespace string) (context.Context, error) {
+	nsInfo, err := types.ParseNamespace(namespace)
+	if err != nil {
+		return nil, apierrors.NewInternalError(fmt.Errorf("parse namespace: %w", err))
+	}
+	return identity.WithServiceIdentityContext(ctx, nsInfo.OrgID), nil
+}
+
 func validateEmail(ctx context.Context, searchClient SearchBackend, namespace, name, email string) error {
-	resp, err := searchClient.Search(ctx, SearchQuery{Namespace: namespace, Email: &email})
+	// An empty email is not an identifier: login-only or email-only users are valid.
+	if email == "" {
+		return nil
+	}
+	resp, err := searchClient.Search(ctx, SearchQuery{Namespace: namespace, Email: &email, Limit: 2})
 	if err != nil {
 		return err
 	}
-
-	// FIXME(mgyongyosi): Improve the exact match validation
-
-	if resp.TotalHits > 0 {
-		// If the found user is the same as the one being created/updated, it's not a conflict.
-		// This is required for Mode 2 when the resource is written to LegacyStorage and UnifiedStorage.
-		if len(resp.Hits) > 0 && resp.Hits[0].Name == name {
-			return nil
-		}
+	if isTakenByOther(resp, name) {
 		return apierrors.NewConflict(iamv0alpha1.UserResourceInfo.GroupResource(),
 			name,
 			fmt.Errorf("email '%s' is already taken", email))
@@ -203,23 +234,37 @@ func validateEmail(ctx context.Context, searchClient SearchBackend, namespace, n
 }
 
 func validateLogin(ctx context.Context, searchClient SearchBackend, namespace, name, login string) error {
-	resp, err := searchClient.Search(ctx, SearchQuery{Namespace: namespace, Login: &login})
+	// An empty login is not an identifier: login-only or email-only users are valid.
+	if login == "" {
+		return nil
+	}
+	resp, err := searchClient.Search(ctx, SearchQuery{Namespace: namespace, Login: &login, Limit: 2})
 	if err != nil {
 		return err
 	}
-
-	// FIXME(mgyongyosi): Improve the exact match validation
-
-	if resp.TotalHits > 0 {
-		// If the found user is the same as the one being created/updated, it's not a conflict.
-		// This is required for Mode 2 when the resource is written to LegacyStorage and UnifiedStorage.
-		if len(resp.Hits) > 0 && resp.Hits[0].Name == name {
-			return nil
-		}
+	if isTakenByOther(resp, name) {
 		return apierrors.NewConflict(iamv0alpha1.UserResourceInfo.GroupResource(),
 			name,
 			fmt.Errorf("login '%s' is already taken", login))
 	}
 
 	return nil
+}
+
+// isTakenByOther reports whether a user other than name holds the identifier.
+// Lookups are exact on every backend. A hit on the user itself is not a
+// conflict: in Mode 2 the object is written to both legacy and unified storage,
+// so a lookup can find it. Lookups ask for two hits, since at most one can be
+// the user itself; more matches than returned hits mean at least two users
+// hold the identifier, so it is taken either way.
+func isTakenByOther(resp *iamv0alpha1.GetSearchUsersResponse, name string) bool {
+	if resp.TotalHits > int64(len(resp.Hits)) {
+		return true
+	}
+	for _, hit := range resp.Hits {
+		if hit.Name != name {
+			return true
+		}
+	}
+	return false
 }
