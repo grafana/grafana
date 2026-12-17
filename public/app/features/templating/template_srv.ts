@@ -133,29 +133,37 @@ export class TemplateSrv implements BaseTemplateSrv {
    * Use filters property on the request (DataQueryRequest) or if this is called from
    * interpolateVariablesInQueries or applyTemplateVariables it is passed as a new argument
    *
-   * Must stay sync: plugins and @grafana/scenes still call this as AdHocVariableFilter[].
-   * Making it async crashes query editors (Promise is not an array).
+   * Must stay sync: plugins still use the result as AdHocVariableFilter[], so making it async
+   * crashes query editors (Promise is not an array).
+   *
+   * Scenes dashboards patch this method and only fall back to it when no scene filter set matches.
+   * The fallback only sees legacy (non-scenes) ad hoc variables, so the sync data source lookup
+   * is skipped when there are none.
    **/
   getAdhocFilters(datasourceName: string, skipDeprecationWarning?: boolean): AdHocVariableFilter[] {
-    let filters: AdHocVariableFilter[] = [];
-    let ds = getDataSourceSrv().getInstanceSettings(datasourceName);
-
-    if (!ds) {
-      return [];
-    }
-
-    if (!skipDeprecationWarning && !this._adhocFiltersDeprecationWarningLogged.get(ds.type)) {
+    if (!skipDeprecationWarning && !this._adhocFiltersDeprecationWarningLogged.get(datasourceName)) {
       if (process.env.NODE_ENV !== 'test') {
         deprecationWarning(
-          `DataSource ${ds.type}`,
+          `DataSource ${datasourceName}`,
           'templateSrv.getAdhocFilters',
           'filters property on the request (DataQueryRequest). Or if this is called from interpolateVariablesInQueries or applyTemplateVariables it is passed as a new argument'
         );
       }
-      this._adhocFiltersDeprecationWarningLogged.set(ds.type, true);
+      this._adhocFiltersDeprecationWarningLogged.set(datasourceName, true);
     }
 
-    for (const variable of this.getAdHocVariables()) {
+    const adHocVariables = this.getAdHocVariables();
+    if (adHocVariables.length === 0) {
+      return [];
+    }
+
+    const ds = getDataSourceSrv().getInstanceSettings(datasourceName);
+    if (!ds) {
+      return [];
+    }
+
+    let filters: AdHocVariableFilter[] = [];
+    for (const variable of adHocVariables) {
       const variableUid = variable.datasource?.uid;
 
       if (variableUid === ds.uid) {
