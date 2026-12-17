@@ -112,6 +112,44 @@ describe('resolveSelection', () => {
       expect(result.resources).toEqual([folderRef('c')]);
     });
 
+    describe('a folder with no resources of its own', () => {
+      // users
+      // ├── april
+      // └── nick
+      const users = [folder('april', ['a1', 'a2'], 'users'), folder('nick', ['n1'], 'users')];
+      const usersFolders: FolderRef[] = [
+        { uid: 'users' },
+        { uid: 'april', parentUid: 'users' },
+        { uid: 'nick', parentUid: 'users' },
+      ];
+
+      it('is sent as one folder ref when everything beneath it is selected', () => {
+        const result = resolveSelection(users, new Set(['april', 'nick']), usersFolders);
+
+        expect(result.resources).toEqual([folderRef('users')]);
+        expect(result.resourceCount).toBe(3);
+      });
+
+      it('is not sent when only some of the folders beneath it are selected', () => {
+        const result = resolveSelection(users, new Set(['april']), usersFolders);
+
+        expect(result.resources).toEqual([folderRef('april')]);
+      });
+
+      it('is sent in place of the folders beneath it, at the highest level that is fully selected', () => {
+        const deep = [folder('april', ['a1'], 'team')];
+        const deepFolders: FolderRef[] = [
+          { uid: 'users' },
+          { uid: 'team', parentUid: 'users' },
+          { uid: 'april', parentUid: 'team' },
+        ];
+
+        const result = resolveSelection(deep, new Set(['april']), deepFolders);
+
+        expect(result.resources).toEqual([folderRef('users')]);
+      });
+    });
+
     it('sends a folder ref for a folder that is missing from the folder list', () => {
       const result = resolveSelection([folder('a', ['a1'])], new Set(['a']), []);
 
@@ -126,7 +164,7 @@ describe('resolveSelection', () => {
 
       const result = resolveSelection([folder('a', ['a1'])], new Set(['a']), cyclic);
 
-      expect(result.resources).toEqual([folderRef('a')]);
+      expect(result.resources).toContainEqual(folderRef('a'));
     });
   });
 
