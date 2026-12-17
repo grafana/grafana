@@ -42,17 +42,13 @@ const onCollapse = jest.fn();
 let collapsible = true;
 /** Whether pushing against the left edge docks there; off, like the flag that turns it on. */
 let leftDockable = false;
-/** Whether taking the pointer to the bottom edge docks there; off, like the flag that turns it on. */
-let bottomDockable = false;
 
 function Floating({ children }: { children?: ReactNode }) {
   const [element, setElement] = useState<HTMLDivElement | null>(null);
   const preview = useFloatingDrag(element, {
     dockWidth: 360,
-    dockHeight: 320,
     onDock,
     canDockLeft: () => leftDockable,
-    canDockBottom: () => bottomDockable,
     canCollapse: () => collapsible,
     onCollapse,
   });
@@ -77,7 +73,6 @@ beforeEach(() => {
   onCollapse.mockClear();
   collapsible = true;
   leftDockable = false;
-  bottomDockable = false;
   jest.mocked(reportInteraction).mockClear();
   window.localStorage.clear();
   jest.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
@@ -413,76 +408,13 @@ it('in the bottom-right corner, does what the harder push does', () => {
   expect(JSON.parse(screen.getByTestId('preview').textContent ?? '')).toMatchObject({ action: 'dock' });
 });
 
-describe('docking at the bottom', () => {
-  beforeEach(() => {
-    bottomDockable = true;
-  });
+it('collapses rather than docks when the drag takes the pointer down to the bottom edge', () => {
+  render(<Floating />);
 
-  it('collapses while pushed down, and docks at the bottom once the pointer reaches the bottom edge', () => {
-    render(<Floating />);
-    fireEvent.pointerDown(handle(), { clientX: 500, clientY: 520, button: 0 });
+  drag({ x: 500, y: 520 }, { x: 500, y: 750 });
 
-    // 164px past where the box stopped, but 68px from the bottom edge: a collapse.
-    fireEvent.pointerMove(handle(), { clientX: 500, clientY: 700 });
-    expect(JSON.parse(screen.getByTestId('preview').textContent ?? '')).toMatchObject({ action: 'collapse' });
-
-    // Within 32px of the bottom edge (768): the strip across the page, 320px tall.
-    fireEvent.pointerMove(handle(), { clientX: 500, clientY: 750 });
-    expect(JSON.parse(screen.getByTestId('preview').textContent ?? '')).toEqual({
-      action: 'dock',
-      side: 'bottom',
-      top: 448,
-      left: 0,
-      width: 1024,
-      height: 320,
-    });
-
-    fireEvent.pointerUp(handle(), { clientX: 500, clientY: 750 });
-    fireEvent.click(handle());
-    expect(onDock).toHaveBeenCalledWith('bottom');
-    expect(onCollapse).not.toHaveBeenCalled();
-    expect(onHandleClick).not.toHaveBeenCalled();
-    expect(screen.queryByTestId('preview')).not.toBeInTheDocument();
-  });
-
-  it('docks after the docked menu, which the page content reserves as padding', () => {
-    const pageContent = document.createElement('div');
-    pageContent.id = 'pageContent';
-    pageContent.style.paddingLeft = '320px';
-    document.body.appendChild(pageContent);
-    render(<Floating />);
-    fireEvent.pointerDown(handle(), { clientX: 500, clientY: 520, button: 0 });
-
-    fireEvent.pointerMove(handle(), { clientX: 500, clientY: 750 });
-
-    expect(JSON.parse(screen.getByTestId('preview').textContent ?? '')).toMatchObject({
-      side: 'bottom',
-      left: 320,
-      width: 704,
-    });
-  });
-
-  it('in the bottom-right corner, docks on the edge the drag pushes harder', () => {
-    render(<Floating />);
-    fireEvent.pointerDown(handle(), { clientX: 500, clientY: 520, button: 0 });
-
-    fireEvent.pointerMove(handle(), { clientX: 560, clientY: 760 });
-    expect(JSON.parse(screen.getByTestId('preview').textContent ?? '')).toMatchObject({ side: 'bottom' });
-
-    // 211px past the right stop.
-    fireEvent.pointerMove(handle(), { clientX: 1015, clientY: 760 });
-    expect(JSON.parse(screen.getByTestId('preview').textContent ?? '')).toMatchObject({ side: 'right' });
-  });
-
-  it('only collapses at the bottom edge while bottom docking is off', () => {
-    bottomDockable = false;
-    render(<Floating />);
-
-    drag({ x: 500, y: 520 }, { x: 500, y: 750 });
-
-    expect(onDock).not.toHaveBeenCalled();
-    expect(onCollapse).toHaveBeenCalledTimes(1);
-  });
+  expect(onDock).not.toHaveBeenCalled();
+  expect(onCollapse).toHaveBeenCalledTimes(1);
 });
 
 it('keeps a handle that sits outside the box on the page too, and snaps by it', () => {
@@ -669,10 +601,8 @@ describe('the room a remembered height is held to', () => {
     const room = useFloatingHeightRoom(element);
     useFloatingDrag(element, {
       dockWidth: 360,
-      dockHeight: 320,
       onDock,
       canDockLeft: () => false,
-      canDockBottom: () => false,
       canCollapse: () => false,
       onCollapse,
     });
@@ -755,23 +685,20 @@ describe('dragged from the docked sidebar', () => {
     dockSide = 'right',
   }: {
     floatingWidth?: number;
-    dockSide?: 'left' | 'right' | 'bottom';
+    dockSide?: 'left' | 'right';
   }) {
     const [element, setElement] = useState<HTMLDivElement | null>(null);
     const [isFloating, setIsFloating] = useState(false);
     useFloatingDrag(isFloating ? element : null, {
       dockWidth: 360,
-      dockHeight: 320,
       onDock,
       canDockLeft: () => false,
-      canDockBottom: () => false,
       canCollapse: () => false,
       onCollapse,
     });
     const preview = useDockedDrag(isFloating ? null : element, {
       dockSide,
       dockWidth: 360,
-      dockHeight: 320,
       floatingWidth,
       onFloat: () => {
         onFloat();
@@ -780,7 +707,6 @@ describe('dragged from the docked sidebar', () => {
       },
       onDock,
       canDockLeft: () => leftDockable,
-      canDockBottom: () => bottomDockable,
     });
     return (
       <>
@@ -800,7 +726,6 @@ describe('dragged from the docked sidebar', () => {
     natural = docked;
     onFloat.mockClear();
     leftDockable = true;
-    bottomDockable = true;
   });
 
   it('stays put and previews nothing until the pointer is pulled 40px left of where it was grabbed', () => {
@@ -914,7 +839,6 @@ describe('dragged from the docked sidebar', () => {
   it('keeps the preview inside the page', () => {
     render(<Sidebar />);
     fireEvent.pointerDown(handle(), { clientX: 700, clientY: 60, button: 0 });
-    // Short of the bottom edge, which docks there.
     fireEvent.pointerMove(handle(), { clientX: 40, clientY: 730 });
 
     expect(preview()).toMatchObject({ action: 'float', left: 8, top: 592 });
@@ -988,9 +912,8 @@ describe('dragged from the docked sidebar', () => {
       expect(onFloat).not.toHaveBeenCalled();
     });
 
-    it('floats at the left and bottom edges while those docks are off', () => {
+    it('floats at the left edge while its dock is off, and at the bottom edge, which docks nothing', () => {
       leftDockable = false;
-      bottomDockable = false;
       render(<Sidebar />);
 
       fireEvent.pointerDown(handle(), { clientX: 900, clientY: 60, button: 0 });
@@ -1008,103 +931,6 @@ describe('dragged from the docked sidebar', () => {
       render(<Sidebar />);
 
       drag({ x: 700, y: 60 }, { x: 1020, y: 300 });
-
-      expect(onDock).not.toHaveBeenCalled();
-      expect(onFloat).not.toHaveBeenCalled();
-    });
-
-    it('docked on the right, previews the strip at the bottom once the pointer reaches it, and docks there', () => {
-      render(<Sidebar />);
-
-      fireEvent.pointerDown(handle(), { clientX: 900, clientY: 60, button: 0 });
-      fireEvent.pointerMove(handle(), { clientX: 600, clientY: 736 });
-      expect(preview()).toMatchObject({ action: 'float' });
-
-      // Within 32px of the bottom edge: across the page past the nav, up to the sidebar's own right edge.
-      fireEvent.pointerMove(handle(), { clientX: 600, clientY: 737 });
-      expect(preview()).toEqual({ action: 'dock', side: 'bottom', top: 448, left: 320, width: 704, height: 320 });
-
-      // In to the left edge's corner: the nearer edge.
-      fireEvent.pointerMove(handle(), { clientX: 340, clientY: 740 });
-      expect(preview()).toMatchObject({ action: 'dock', side: 'left' });
-
-      fireEvent.pointerMove(handle(), { clientX: 600, clientY: 760 });
-      fireEvent.pointerUp(handle(), { clientX: 600, clientY: 760 });
-
-      expect(onDock).toHaveBeenCalledWith('bottom');
-      expect(onFloat).not.toHaveBeenCalled();
-    });
-  });
-
-  describe('docked at the bottom, after the nav', () => {
-    const dockedBottom = { left: 320, top: 448, width: 704, height: 320 };
-
-    beforeEach(() => {
-      natural = dockedBottom;
-      // The page content reserves the nav as padding, and ends where the sidebar starts.
-      const pageContent = document.createElement('div');
-      pageContent.id = 'pageContent';
-      pageContent.style.paddingLeft = '320px';
-      document.body.appendChild(pageContent);
-    });
-
-    it('previews nothing until the pointer is pulled 40px up from where it was grabbed, then floats there', () => {
-      render(<Sidebar dockSide="bottom" />);
-
-      fireEvent.pointerDown(handle(), { clientX: 600, clientY: 500, button: 0 });
-      fireEvent.pointerMove(handle(), { clientX: 700, clientY: 470 });
-      expect(screen.queryByTestId('preview')).not.toBeInTheDocument();
-
-      fireEvent.pointerMove(handle(), { clientX: 600, clientY: 455 });
-      expect(preview()).toEqual({ action: 'float', left: 360, top: 439, width: 480, height: 168 });
-
-      fireEvent.pointerUp(handle(), { clientX: 600, clientY: 455 });
-      expect(onFloat).toHaveBeenCalledTimes(1);
-      expect(onDock).not.toHaveBeenCalled();
-    });
-
-    it('previews as soon as the pointer is above its top edge, when grabbed near it', () => {
-      render(<Sidebar dockSide="bottom" />);
-
-      fireEvent.pointerDown(handle(), { clientX: 600, clientY: 460, button: 0 });
-      fireEvent.pointerMove(handle(), { clientX: 600, clientY: 452 });
-      expect(screen.queryByTestId('preview')).not.toBeInTheDocument();
-
-      fireEvent.pointerMove(handle(), { clientX: 600, clientY: 444 });
-      expect(preview()).toMatchObject({ action: 'float' });
-    });
-
-    it('docks on the left or the right side once the pointer reaches that edge', () => {
-      render(<Sidebar dockSide="bottom" />);
-
-      fireEvent.pointerDown(handle(), { clientX: 600, clientY: 500, button: 0 });
-      fireEvent.pointerMove(handle(), { clientX: 340, clientY: 600 });
-      // The page's full height, which the page takes back from the strip.
-      expect(preview()).toEqual({ action: 'dock', side: 'left', top: 0, left: 320, width: 360, height: 768 });
-
-      fireEvent.pointerMove(handle(), { clientX: 1010, clientY: 600 });
-      expect(preview()).toEqual({ action: 'dock', side: 'right', top: 0, left: 664, width: 360, height: 768 });
-
-      fireEvent.pointerUp(handle(), { clientX: 1010, clientY: 600 });
-      expect(onDock).toHaveBeenCalledWith('right');
-      expect(onFloat).not.toHaveBeenCalled();
-    });
-
-    it('still docks on the right while the left dock is off', () => {
-      leftDockable = false;
-      render(<Sidebar dockSide="bottom" />);
-
-      fireEvent.pointerDown(handle(), { clientX: 600, clientY: 500, button: 0 });
-      fireEvent.pointerMove(handle(), { clientX: 340, clientY: 300 });
-      expect(preview()).toMatchObject({ action: 'float' });
-      fireEvent.pointerMove(handle(), { clientX: 1010, clientY: 300 });
-      expect(preview()).toMatchObject({ action: 'dock', side: 'right' });
-    });
-
-    it('does not dock at the bottom it is already docked at', () => {
-      render(<Sidebar dockSide="bottom" />);
-
-      drag({ x: 600, y: 500 }, { x: 600, y: 760 });
 
       expect(onDock).not.toHaveBeenCalled();
       expect(onFloat).not.toHaveBeenCalled();

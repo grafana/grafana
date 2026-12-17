@@ -65,8 +65,8 @@ function AssistantIconGradientDefs() {
 
 /**
  * The Grafana Assistant's top-bar buttons. Elsewhere they are a "Chat" pill (the sidebar toggle, with a menu that
- * moves the Assistant and arranges the window) and a "Workspace" button that opens the Assistant Workspace page; on
- * that page they are a single "Exit Workspace" button back to the page the user came from. With the page canvas on,
+ * moves the Assistant) and a "Workspace" button that opens the Assistant Workspace page; on that page they are a
+ * single "Exit Workspace" button back to the page the user came from. With the page canvas on,
  * the Assistant shows a conversation's canvas above the page instead of in the Workspace, so there is no Workspace
  * button; Exit Workspace stays for links that still lead there. Self-contained like
  * `NavRightButton`/`InviteUserButton`: it decides for itself whether it should render (workspace flag on, not a small

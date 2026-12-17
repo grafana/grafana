@@ -23,13 +23,10 @@ import { getExtensionPointPluginMeta } from 'app/features/plugins/extensions/uti
 import { CloseExtensionSidebarEvent, OpenExtensionSidebarEvent, ToggleExtensionSidebarEvent } from 'app/types/events';
 
 import {
-  DEFAULT_EXTENSION_SIDEBAR_HEIGHT,
   DEFAULT_EXTENSION_SIDEBAR_WIDTH,
   DEFAULT_FLOATING_EXTENSION_SIDEBAR_WIDTH,
-  getMaxExtensionSidebarHeight,
   getMaxFloatingExtensionSidebarHeight,
   MAX_EXTENSION_SIDEBAR_WIDTH,
-  MIN_EXTENSION_SIDEBAR_HEIGHT,
   MIN_EXTENSION_SIDEBAR_WIDTH,
   MAX_FLOATING_EXTENSION_SIDEBAR_WIDTH,
   MIN_FLOATING_EXTENSION_SIDEBAR_WIDTH,
@@ -53,7 +50,6 @@ import {
 import { EXTENSION_SIDEBAR_DOCKED_LOCAL_STORAGE_KEY, getComponentMetaFromComponentId } from './extensionSidebarUtils';
 
 const EXTENSION_SIDEBAR_WIDTH_LOCAL_STORAGE_KEY = 'grafana.navigation.extensionSidebarWidth';
-const EXTENSION_SIDEBAR_HEIGHT_LOCAL_STORAGE_KEY = 'grafana.navigation.extensionSidebarHeight';
 const FLOATING_EXTENSION_SIDEBAR_WIDTH_LOCAL_STORAGE_KEY = 'grafana.navigation.extensionSidebarFloatingWidth';
 const FLOATING_EXTENSION_SIDEBAR_HEIGHT_LOCAL_STORAGE_KEY = 'grafana.navigation.extensionSidebarFloatingHeight';
 const PERMITTED_EXTENSION_SIDEBAR_PLUGINS = [
@@ -92,14 +88,6 @@ export type ExtensionSidebarContextType = {
    * Set the width of the extension sidebar.
    */
   setExtensionSidebarWidth: (width: number) => void;
-  /**
-   * The height of the extension sidebar docked at the bottom, kept apart from the width it docks on a side with.
-   */
-  extensionSidebarHeight: number;
-  /**
-   * Set the height of the extension sidebar docked at the bottom.
-   */
-  setExtensionSidebarHeight: (height: number) => void;
   /**
    * The width of the floating sidebar, kept apart from the docked width.
    */
@@ -140,8 +128,6 @@ const ExtensionSidebarContext = createContext<ExtensionSidebarContextType>({
   availableComponents: new Map(),
   extensionSidebarWidth: DEFAULT_EXTENSION_SIDEBAR_WIDTH,
   setExtensionSidebarWidth: () => {},
-  extensionSidebarHeight: DEFAULT_EXTENSION_SIDEBAR_HEIGHT,
-  setExtensionSidebarHeight: () => {},
   floatingExtensionSidebarWidth: DEFAULT_FLOATING_EXTENSION_SIDEBAR_WIDTH,
   setFloatingExtensionSidebarWidth: () => {},
   floatingHeightOptions: null,
@@ -171,7 +157,7 @@ export const ExtensionSidebarContextProvider = ({ children }: ExtensionSidebarCo
   );
   // Turning the flag off docks a sidebar the user floated; the override (Composer) floats it regardless.
   const canFloat = useFlagGrafanaExtensionSidebarFloating();
-  // The left and bottom docks need their own flag on top of floating's.
+  // The left dock needs its own flag on top of floating's.
   const canPlace = useFlagGrafanaExtensionSidebarPlacements() && canFloat;
   const requestedDockSide = useSyncExternalStore(
     subscribeToExtensionSidebarPresentation,
@@ -186,10 +172,6 @@ export const ExtensionSidebarContextProvider = ({ children }: ExtensionSidebarCo
     FLOATING_EXTENSION_SIDEBAR_WIDTH_LOCAL_STORAGE_KEY,
     DEFAULT_FLOATING_EXTENSION_SIDEBAR_WIDTH
   );
-  const [extensionSidebarHeight, setExtensionSidebarHeight] = useLocalStorage(
-    EXTENSION_SIDEBAR_HEIGHT_LOCAL_STORAGE_KEY,
-    DEFAULT_EXTENSION_SIDEBAR_HEIGHT
-  );
   // Absent until the user resizes the floating height, so the extension's own height applies until then.
   const [storedFloatingHeight, setStoredFloatingHeight, removeStoredFloatingHeight] = useLocalStorage<number>(
     FLOATING_EXTENSION_SIDEBAR_HEIGHT_LOCAL_STORAGE_KEY
@@ -198,7 +180,7 @@ export const ExtensionSidebarContextProvider = ({ children }: ExtensionSidebarCo
     subscribeToExtensionSidebarPresentation,
     getFloatingExtensionSidebarHeightOptions
   );
-  // The bottom dock's limit follows the window, so shrinking it never leaves the page less than half.
+  // The floating height's limit follows the window as it resizes.
   const { height: windowHeight } = useWindowSize();
 
   const [currentPath, setCurrentPath] = useState(locationService.getLocation().pathname);
@@ -396,11 +378,6 @@ export const ExtensionSidebarContextProvider = ({ children }: ExtensionSidebarCo
           MAX_EXTENSION_SIDEBAR_WIDTH
         ),
         setExtensionSidebarWidth,
-        extensionSidebarHeight: Math.min(
-          Math.max(extensionSidebarHeight ?? DEFAULT_EXTENSION_SIDEBAR_HEIGHT, MIN_EXTENSION_SIDEBAR_HEIGHT),
-          getMaxExtensionSidebarHeight(windowHeight)
-        ),
-        setExtensionSidebarHeight,
         floatingExtensionSidebarWidth: Math.min(
           Math.max(
             floatingExtensionSidebarWidth ?? DEFAULT_FLOATING_EXTENSION_SIDEBAR_WIDTH,

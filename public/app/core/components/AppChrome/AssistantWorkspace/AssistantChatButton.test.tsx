@@ -66,18 +66,6 @@ const mockMatchMedia = (matches: boolean) => {
   });
 };
 
-/** A window `width` wide, for `useMediaQueryMinWidth`'s `(min-width: <n>px)` queries. */
-const mockWindowWidth = (width: number) => {
-  Object.defineProperty(window, 'matchMedia', {
-    value: jest.fn().mockImplementation((query: string) => ({
-      matches: width >= Number(/min-width:\s*(\d+)px/.exec(query)?.[1] ?? 0),
-      addEventListener: jest.fn(),
-      removeEventListener: jest.fn(),
-    })),
-    writable: true,
-  });
-};
-
 async function setFlags(flags: Record<string, boolean>) {
   // setTestFlags fires OpenFeature events that update React state; wrap in act() since the
   // component may still be mounted when this runs (RTL cleanup is a separate afterEach).
@@ -115,29 +103,20 @@ const placementNow = () => ({
   side: getRequestedExtensionSidebarDockSide(),
 });
 
-const navigation = (chrome: AppChromeService) => {
-  const { megaMenuDocked, megaMenuOpen } = chrome.state.getValue();
-  return { docked: megaMenuDocked, open: megaMenuOpen };
-};
-
 async function openMenuWithKeyboard(user: User, button: HTMLElement) {
   button.focus();
   await user.keyboard('{ArrowDown}');
   return screen.findByRole('menu', { name: 'Grafana Assistant layout' });
 }
 
-/** A group's items in order. */
-const items = (menu: HTMLElement, group: 'Move Assistant' | 'Arrange window') =>
-  within(within(menu).getByRole('group', { name: group })).queryAllByRole('menuitemradio');
-
-/** A group's items, by name, and which of them is checked. */
-const itemNames = (menu: HTMLElement, group: 'Move Assistant' | 'Arrange window') =>
-  items(menu, group).map(
-    (item) =>
-      `${item.getAttribute('aria-label') ?? item.textContent}${item.getAttribute('aria-checked') === 'true' ? ' (checked)' : ''}`
-  );
-
-const presets = (menu: HTMLElement) => itemNames(menu, 'Arrange window');
+/** A group's items, by name, in order, and which of them is checked. */
+const itemNames = (menu: HTMLElement, group: 'Move Assistant') =>
+  within(within(menu).getByRole('group', { name: group }))
+    .queryAllByRole('menuitemradio')
+    .map(
+      (item) =>
+        `${item.getAttribute('aria-label') ?? item.textContent}${item.getAttribute('aria-checked') === 'true' ? ' (checked)' : ''}`
+    );
 
 const openButton = () => screen.getByRole('button', { name: 'Open Grafana Assistant' });
 const closeButton = () => screen.getByRole('button', { name: 'Close Grafana Assistant' });
@@ -194,7 +173,9 @@ describe('AssistantChatButton', () => {
 
     const menu = await openMenuWithKeyboard(user, openButton());
 
-    expect(itemNames(menu, 'Move Assistant')).toEqual(['Left', 'Right', 'Bottom', 'Floating']);
+    expect(itemNames(menu, 'Move Assistant')).toEqual(['Left', 'Right', 'Floating']);
+    // Move Assistant is all the menu offers.
+    expect(within(menu).getAllByRole('group')).toEqual([within(menu).getByRole('group', { name: 'Move Assistant' })]);
   });
 
   it('checks the layout the Assistant shows in, and none while it is closed', async () => {
@@ -202,12 +183,12 @@ describe('AssistantChatButton', () => {
     await user.click(openButton());
 
     const shownMenu = await openMenuWithKeyboard(user, closeButton());
-    expect(itemNames(shownMenu, 'Move Assistant')).toEqual(['Left', 'Right', 'Bottom', 'Floating (checked)']);
+    expect(itemNames(shownMenu, 'Move Assistant')).toEqual(['Left', 'Right', 'Floating (checked)']);
     await user.keyboard('{Escape}');
 
     await user.click(closeButton());
     const closedMenu = await openMenuWithKeyboard(user, openButton());
-    expect(itemNames(closedMenu, 'Move Assistant')).toEqual(['Left', 'Right', 'Bottom', 'Floating']);
+    expect(itemNames(closedMenu, 'Move Assistant')).toEqual(['Left', 'Right', 'Floating']);
   });
 
   it('says whether the menu shows with aria-expanded, and whether the Assistant does with aria-pressed', async () => {
@@ -272,17 +253,28 @@ describe('AssistantChatButton', () => {
     expect(await screen.findByRole('menu', { name: 'Grafana Assistant layout' })).toBeInTheDocument();
   });
 
-  it('draws the placements in one frame: Bottom is Right turned, Floating a panel inside it', async () => {
+  it('draws the placements in one frame: Floating is a panel inside it', async () => {
     const { user } = renderButtons();
     const menu = await openMenuWithKeyboard(user, openButton());
     const icon = (name: string) => within(menu).getByRole('menuitemradio', { name }).querySelector('svg');
 
     expect(icon('Left')).toHaveAttribute('data-testid', 'icon-web-section-alt');
     expect(icon('Right')).toHaveAttribute('data-testid', 'icon-web-section');
-    expect(icon('Bottom')).toHaveAttribute('data-testid', 'icon-web-section');
-    expect(getComputedStyle(icon('Bottom')!).transform).toBe('rotate(90deg)');
-    expect(getComputedStyle(icon('Right')!).transform).toBe('');
     expect(icon('Floating')).toHaveAttribute('data-testid', 'icon-gf-floating-panel');
+  });
+
+  it('checks Right for the Assistant stored at the bottom, which core no longer docks at', async () => {
+    const stored: Record<string, string> = {
+      'grafana.navigation.extensionSidebarPresentation': 'docked',
+      'grafana.navigation.extensionSidebarDockSide': 'bottom',
+    };
+    jest.mocked(store.get).mockImplementation((key: string) => stored[key]);
+    const { user } = renderButtons();
+    await user.click(openButton());
+
+    const menu = await openMenuWithKeyboard(user, closeButton());
+
+    expect(itemNames(menu, 'Move Assistant')).toEqual(['Left', 'Right (checked)', 'Floating']);
   });
 
   it('checks the placement the user stored over the floating default', async () => {
@@ -296,7 +288,7 @@ describe('AssistantChatButton', () => {
 
     const menu = await openMenuWithKeyboard(user, closeButton());
 
-    expect(itemNames(menu, 'Move Assistant')).toEqual(['Left (checked)', 'Right', 'Bottom', 'Floating']);
+    expect(itemNames(menu, 'Move Assistant')).toEqual(['Left (checked)', 'Right', 'Floating']);
   });
 
   it('opens the layout menu on hover without moving focus', async () => {
@@ -311,7 +303,6 @@ describe('AssistantChatButton', () => {
   it.each([
     ['Left', 'left'],
     ['Right', 'right'],
-    ['Bottom', 'bottom'],
   ] as const)('docks the Assistant on the %s, showing it if hidden', async (label, side) => {
     const { user } = renderButtons();
 
@@ -365,108 +356,6 @@ describe('AssistantChatButton', () => {
     await waitFor(() => expect(screen.getByRole('menuitemradio', { name: 'Left' })).toHaveFocus());
   });
 
-  it('offers presets that arrange the nav, the Assistant and the page, checking the current one', async () => {
-    const { user } = renderButtons();
-
-    const menu = await openMenuWithKeyboard(user, openButton());
-
-    // Floating until the user moves it, and hidden with the nav undocked: the page alone.
-    expect(presets(menu)).toEqual(['Navigation, Assistant and page', 'Assistant and page', 'Page only (checked)']);
-  });
-
-  it('lists the presets as items, reached with Down arrow after Move Assistant, and Escape closes the menu', async () => {
-    const { user } = renderButtons();
-    const menu = await openMenuWithKeyboard(user, openButton());
-    const [first, second, third] = items(menu, 'Arrange window');
-    await focusDownTo(user, menu, first);
-
-    expect(first).toHaveTextContent('Navigation, Assistant and page');
-    await user.keyboard('{ArrowDown}');
-    expect(second).toHaveFocus();
-    await user.keyboard('{ArrowDown}');
-    expect(third).toHaveFocus();
-
-    await user.keyboard('{Escape}');
-
-    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
-    expect(openButton()).toHaveFocus();
-  });
-
-  it('offers no navigation preset where the nav cannot stay docked', async () => {
-    mockWindowWidth(1100);
-    const { user } = renderButtons();
-
-    const menu = await openMenuWithKeyboard(user, openButton());
-
-    expect(presets(menu)).toEqual(['Assistant and page', 'Page only (checked)']);
-  });
-
-  it.each(['Left', 'Right', 'Bottom', 'Floating'] as const)(
-    'docks and opens the nav and shows the Assistant where it was moved, under one name: %s',
-    async (layout) => {
-      const presetName = 'Navigation, Assistant and page';
-      const { user, chrome } = renderButtons();
-      await chooseFromMenu(user, openButton(), layout);
-      await user.click(closeButton());
-      const placement = placementNow();
-
-      await chooseFromMenu(user, openButton(), presetName);
-
-      expect(navigation(chrome)).toEqual({ docked: true, open: true });
-      expect(placementNow()).toEqual(placement);
-      const menu = await openMenuWithKeyboard(user, closeButton());
-      expect(presets(menu).filter((item) => item.endsWith('(checked)'))).toEqual([`${presetName} (checked)`]);
-    }
-  );
-
-  it.each(['Left', 'Right', 'Bottom', 'Floating'] as const)(
-    'closes the nav and shows the Assistant where it was moved, under one name: %s',
-    async (layout) => {
-      const presetName = 'Assistant and page';
-      const { user, chrome } = renderButtons();
-      act(() => {
-        chrome.setMegaMenuDocked(true);
-        chrome.setMegaMenuOpen(true);
-      });
-      await chooseFromMenu(user, openButton(), layout);
-      await user.click(closeButton());
-      const placement = placementNow();
-
-      await chooseFromMenu(user, openButton(), presetName);
-
-      expect(navigation(chrome)).toEqual({ docked: false, open: false });
-      expect(placementNow()).toEqual(placement);
-      const menu = await openMenuWithKeyboard(user, closeButton());
-      expect(presets(menu).filter((item) => item.endsWith('(checked)'))).toEqual([`${presetName} (checked)`]);
-    }
-  );
-
-  it('checks no preset while the Assistant is hidden beside the docked nav', async () => {
-    const { user, chrome } = renderButtons();
-    act(() => {
-      chrome.setMegaMenuDocked(true);
-      chrome.setMegaMenuOpen(true);
-    });
-
-    const menu = await openMenuWithKeyboard(user, openButton());
-
-    expect(presets(menu).filter((item) => item.endsWith('(checked)'))).toEqual([]);
-  });
-
-  it('hides the Assistant and the nav to fill the window with the page', async () => {
-    const { user, chrome } = renderButtons();
-    await user.click(openButton());
-    act(() => {
-      chrome.setMegaMenuDocked(true);
-      chrome.setMegaMenuOpen(true);
-    });
-
-    await chooseFromMenu(user, closeButton(), 'Page only');
-
-    expect(navigation(chrome)).toEqual({ docked: false, open: false });
-    expect(openButton()).toBeInTheDocument();
-  });
-
   describe('Pop out', () => {
     it('opens the Assistant in a new window while the Assistant can open one, showing it too', async () => {
       const onPopOut = jest.fn();
@@ -474,7 +363,7 @@ describe('AssistantChatButton', () => {
       const { user } = renderButtons();
       const menu = await openMenuWithKeyboard(user, openButton());
       // The last of the ways to move the Assistant.
-      expect(itemNames(menu, 'Move Assistant')).toEqual(['Left', 'Right', 'Bottom', 'Floating', 'Pop out']);
+      expect(itemNames(menu, 'Move Assistant')).toEqual(['Left', 'Right', 'Floating', 'Pop out']);
       await user.keyboard('{Escape}');
 
       await chooseFromMenu(user, openButton(), 'Pop out');
@@ -489,7 +378,7 @@ describe('AssistantChatButton', () => {
       const stop = trackExtensionSidebarPopOut(popIn);
       const { user } = renderButtons();
       const menu = await openMenuWithKeyboard(user, openButton());
-      expect(itemNames(menu, 'Move Assistant')).toEqual(['Left', 'Right', 'Bottom', 'Floating', 'Pop out (checked)']);
+      expect(itemNames(menu, 'Move Assistant')).toEqual(['Left', 'Right', 'Floating', 'Pop out (checked)']);
       await user.keyboard('{Escape}');
 
       await chooseFromMenu(user, openButton(), 'Right');
@@ -497,79 +386,6 @@ describe('AssistantChatButton', () => {
       expect(popIn).toHaveBeenCalledTimes(1);
       expect(placementNow()).toEqual({ presentation: 'docked', side: 'right' });
       act(() => stop());
-    });
-
-    it('brings the Assistant back from its own window with a layout shortcut', async () => {
-      const popIn = jest.fn();
-      const stop = trackExtensionSidebarPopOut(popIn);
-      const { user } = renderButtons();
-
-      await user.keyboard('{Control>}{Alt>}1{/Alt}{/Control}');
-
-      expect(popIn).toHaveBeenCalledTimes(1);
-      expect(placementNow()).toEqual({ presentation: 'docked', side: 'left' });
-      act(() => stop());
-    });
-
-    it('brings the Assistant back from its own window with a preset that shows it, from the menu or a shortcut', async () => {
-      const popIn = jest.fn();
-      const stop = trackExtensionSidebarPopOut(popIn);
-      const { user, chrome } = renderButtons();
-
-      await chooseFromMenu(user, openButton(), 'Assistant and page');
-      expect(popIn).toHaveBeenCalledTimes(1);
-      expect(closeButton()).toBeInTheDocument();
-
-      await user.keyboard('{Control>}{Alt>}{Shift>}1{/Shift}{/Alt}{/Control}');
-      expect(popIn).toHaveBeenCalledTimes(2);
-      expect(navigation(chrome)).toEqual({ docked: true, open: true });
-      act(() => stop());
-    });
-
-    it('closes the Assistant in its own window with Page only, without bringing it back first', async () => {
-      const popIn = jest.fn();
-      const stop = trackExtensionSidebarPopOut(popIn);
-      const { user } = renderButtons();
-      // Its window keeps the sidebar open, so closing the sidebar closes the window too.
-      await user.click(openButton());
-
-      await chooseFromMenu(user, closeButton(), 'Page only');
-
-      expect(popIn).not.toHaveBeenCalled();
-      expect(openButton()).toBeInTheDocument();
-      act(() => stop());
-    });
-
-    it('opens the Assistant in a new window with ctrl+alt+5', async () => {
-      const onPopOut = jest.fn();
-      const unsubscribe = subscribeToExtensionSidebarPopOut(onPopOut);
-      const { user } = renderButtons();
-
-      await user.keyboard('{Control>}{Alt>}5{/Alt}{/Control}');
-
-      expect(onPopOut).toHaveBeenCalledTimes(1);
-      expect(closeButton()).toBeInTheDocument();
-      unsubscribe();
-    });
-
-    it('closes the Assistant in its own window when ctrl+alt+5 is pressed again, without bringing it back first', async () => {
-      const popIn = jest.fn();
-      let stop: (() => void) | undefined;
-      // As the Assistant does: asked to pop out, it opens its window and tracks it.
-      const unsubscribe = subscribeToExtensionSidebarPopOut(() => {
-        stop = trackExtensionSidebarPopOut(popIn);
-      });
-      const { user } = renderButtons();
-
-      await user.keyboard('{Control>}{Alt>}5{/Alt}{/Control}');
-      expect(closeButton()).toBeInTheDocument();
-
-      await user.keyboard('{Control>}{Alt>}5{/Alt}{/Control}');
-
-      expect(openButton()).toBeInTheDocument();
-      expect(popIn).not.toHaveBeenCalled();
-      act(() => stop?.());
-      unsubscribe();
     });
 
     it('offers no new window while nothing can open one', async () => {
@@ -589,122 +405,50 @@ describe('AssistantChatButton', () => {
         .mock.calls.filter(([name]) => name === event)
         .map(([, properties]) => properties);
 
-    it('reports a layout chosen from the menu apart from one chosen with a shortcut', async () => {
+    it('reports each layout chosen from the menu', async () => {
       const { user } = renderButtons();
 
       await chooseFromMenu(user, openButton(), 'Left');
-      await user.keyboard('{Control>}{Alt>}3{/Alt}{/Control}');
+      await chooseFromMenu(user, closeButton(), 'Right');
 
       expect(reported('grafana_extension_sidebar_placement_changed')).toEqual([
         { placement: 'left', previous_placement: 'floating', source: 'chat_menu' },
-        { placement: 'bottom', previous_placement: 'left', source: 'shortcut' },
-      ]);
-    });
-
-    it('reports each preset chosen, from the menu or with a shortcut', async () => {
-      const { user } = renderButtons();
-
-      await chooseFromMenu(user, openButton(), 'Page only');
-      await user.keyboard('{Control>}{Alt>}{Shift>}1{/Shift}{/Alt}{/Control}');
-
-      expect(reported('grafana_assistant_window_arranged')).toEqual([
-        { preset: 'page_only', source: 'chat_menu' },
-        { preset: 'with_navigation', source: 'shortcut' },
+        { placement: 'right', previous_placement: 'left', source: 'chat_menu' },
       ]);
     });
   });
 
-  describe('shortcuts', () => {
-    it('moves the Assistant with ctrl+alt and the digit of its layout, showing it', async () => {
-      const { user } = renderButtons();
+  it('does nothing on ctrl+alt or ctrl+alt+shift with a digit, which moved the Assistant or arranged the window', () => {
+    const onPopOut = jest.fn();
+    const unsubscribe = subscribeToExtensionSidebarPopOut(onPopOut);
+    renderButtons();
+    const press = (digit: number, shiftKey: boolean) =>
+      fireEvent.keyDown(document.body, {
+        code: `Digit${digit}`,
+        key: `${digit}`,
+        ctrlKey: true,
+        altKey: true,
+        shiftKey,
+      });
 
-      await user.keyboard('{Control>}{Alt>}2{/Alt}{/Control}');
+    // `fireEvent` returns false once a listener prevents the default.
+    for (const digit of [1, 2, 3, 4, 5]) {
+      expect(press(digit, false)).toBe(true);
+      expect(press(digit, true)).toBe(true);
+    }
 
-      expect(placementNow()).toEqual({ presentation: 'docked', side: 'right' });
-      expect(closeButton()).toBeInTheDocument();
+    expect(placementNow()).toEqual({ presentation: 'floating', side: 'right' });
+    expect(openButton()).toBeInTheDocument();
+    expect(onPopOut).not.toHaveBeenCalled();
+    unsubscribe();
+  });
 
-      await user.keyboard('{Control>}{Alt>}4{/Alt}{/Control}');
+  it('shows no shortcut beside the layouts', async () => {
+    const { user } = renderButtons();
 
-      expect(getRequestedExtensionSidebarPresentation()).toBe('floating');
-      expect(closeButton()).toBeInTheDocument();
-    });
+    const menu = await openMenuWithKeyboard(user, openButton());
 
-    it('hides the Assistant when the shortcut of the layout it shows in is pressed again, and shows it there on the next press', async () => {
-      const { user } = renderButtons();
-
-      await user.keyboard('{Control>}{Alt>}1{/Alt}{/Control}');
-      expect(placementNow()).toEqual({ presentation: 'docked', side: 'left' });
-      expect(closeButton()).toBeInTheDocument();
-
-      await user.keyboard('{Control>}{Alt>}1{/Alt}{/Control}');
-      expect(openButton()).toBeInTheDocument();
-
-      await user.keyboard('{Control>}{Alt>}1{/Alt}{/Control}');
-      expect(placementNow()).toEqual({ presentation: 'docked', side: 'left' });
-      expect(closeButton()).toBeInTheDocument();
-    });
-
-    it('arranges the window with ctrl+alt+shift and the digit of its preset', async () => {
-      const { user, chrome } = renderButtons();
-
-      await user.keyboard('{Control>}{Alt>}{Shift>}1{/Shift}{/Alt}{/Control}');
-
-      expect(navigation(chrome)).toEqual({ docked: true, open: true });
-      expect(closeButton()).toBeInTheDocument();
-
-      await user.keyboard('{Control>}{Alt>}{Shift>}3{/Shift}{/Alt}{/Control}');
-
-      expect(navigation(chrome)).toEqual({ docked: false, open: false });
-      expect(openButton()).toBeInTheDocument();
-    });
-
-    it('leaves a digit with no layout or preset to the page', () => {
-      renderButtons();
-      const press = (digit: number, shiftKey: boolean) =>
-        fireEvent.keyDown(document.body, {
-          code: `Digit${digit}`,
-          key: `${digit}`,
-          ctrlKey: true,
-          altKey: true,
-          shiftKey,
-        });
-
-      // `fireEvent` returns false once a listener prevents the default. Nothing can open a new window here.
-      expect(press(5, false)).toBe(true);
-      expect(press(4, true)).toBe(true);
-      expect(press(2, false)).toBe(false);
-    });
-
-    it('shows each shortcut beside its layout and its preset', async () => {
-      const { user } = renderButtons();
-
-      const menu = await openMenuWithKeyboard(user, openButton());
-
-      expect(within(menu).getByRole('menuitemradio', { name: 'Right' })).toHaveTextContent('Ctrl+Alt+2');
-      expect(within(menu).getByRole('menuitemradio', { name: 'Page only' })).toHaveTextContent('Ctrl+Alt+Shift+3');
-    });
-
-    it('leaves ctrl+alt with a digit to a text field, where it types a character on some keyboards', async () => {
-      const { user } = renderButtons();
-      const field = document.createElement('textarea');
-      document.body.appendChild(field);
-      field.focus();
-
-      await user.keyboard('{Control>}{Alt>}2{/Alt}{/Control}');
-
-      expect(placementNow().presentation).not.toBe('docked');
-      expect(openButton()).toBeInTheDocument();
-      field.remove();
-    });
-
-    it('are off on the Assistant Workspace page, where Exit Workspace replaces the Chat button', async () => {
-      const { user } = renderButtons(`/a/${ASSISTANT_PLUGIN_ID}/workspace`);
-      expect(screen.getByRole('button', { name: 'Exit Workspace' })).toBeInTheDocument();
-
-      await user.keyboard('{Control>}{Alt>}2{/Alt}{/Control}');
-
-      expect(placementNow()).toEqual({ presentation: 'floating', side: 'right' });
-    });
+    expect(within(menu).getByRole('menuitemradio', { name: 'Right' })).toHaveTextContent(/^Right$/);
   });
 
   it('offers no layout menu while the sidebar cannot float, and keeps the Chat tooltip instead', async () => {
@@ -718,15 +462,12 @@ describe('AssistantChatButton', () => {
     expect(openButton()).not.toHaveAttribute('aria-haspopup');
   });
 
-  it('offers no layout menu or shortcuts while the placements flag is off, though the sidebar can float', async () => {
+  it('offers no layout menu while the placements flag is off, though the sidebar can float', async () => {
     await setFlags({ [FULLSCREEN_WORKSPACE_FLAG]: true, [FLOATING_FLAG]: true });
     const { user } = renderButtons();
 
     await user.hover(openButton());
     expect(await screen.findByRole('tooltip')).toHaveTextContent('Open Chat');
     expect(screen.queryByRole('menu')).not.toBeInTheDocument();
-
-    await user.keyboard('{Control>}{Alt>}1{/Alt}{/Control}');
-    expect(placementNow()).toEqual({ presentation: 'floating', side: 'right' });
   });
 });

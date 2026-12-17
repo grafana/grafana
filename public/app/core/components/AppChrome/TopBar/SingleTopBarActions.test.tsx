@@ -24,8 +24,6 @@ const openSidebarContext: ExtensionSidebarContextType = {
   availableComponents: new Map(),
   extensionSidebarWidth: 300,
   setExtensionSidebarWidth: jest.fn(),
-  extensionSidebarHeight: 320,
-  setExtensionSidebarHeight: jest.fn(),
   floatingExtensionSidebarWidth: 480,
   setFloatingExtensionSidebarWidth: jest.fn(),
   floatingHeightOptions: null,
@@ -57,8 +55,8 @@ describe('SingleTopBarActions', () => {
     expect(stylesFor(screen.getByTestId(Components.NavToolbar.container))).toContain('max-width: calc(100% - 300px)');
   });
 
-  it.each(['left', 'bottom'] as const)('keeps its full width while the sidebar is docked on the %s', (dockSide) => {
-    jest.mocked(useExtensionSidebarContext).mockReturnValue({ ...openSidebarContext, dockSide });
+  it('keeps its full width while the sidebar is docked on the left', () => {
+    jest.mocked(useExtensionSidebarContext).mockReturnValue({ ...openSidebarContext, dockSide: 'left' });
     render(<SingleTopBarActions actions={<button type="button">Action</button>} />);
 
     expect(stylesFor(screen.getByTestId(Components.NavToolbar.container))).not.toContain('max-width');

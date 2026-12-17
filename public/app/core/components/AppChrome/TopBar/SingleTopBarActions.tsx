@@ -29,9 +29,8 @@ export function SingleTopBarActions({ actions, breadcrumbActions, scopes }: Prop
   } = useExtensionSidebarContext();
   const styles = useStyles2(getStyles, extensionSidebarWidth, visualRefreshEnabled);
   const isSmallScreen = !useMediaQueryMinWidth('sm');
-  // Docked on the left, the sidebar starts below the header; at the bottom, below the page. Either way it leaves this
-  // row alone.
-  const leavesRowAlone = presentation === 'docked' && (dockSide === 'left' || dockSide === 'bottom');
+  // Docked on the left, the sidebar starts below the header, so it leaves this row alone.
+  const leavesRowAlone = presentation === 'docked' && dockSide === 'left';
 
   return (
     <div

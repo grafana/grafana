@@ -14,10 +14,17 @@ import {
   trackExtensionSidebarPopOut,
 } from 'app/core/components/AppChrome/ExtensionSidebar/extensionSidebarLayout';
 
-const PLACEMENTS: readonly ExtensionSidebarPlacement[] = ['left', 'right', 'bottom', 'floating'];
+const PLACEMENTS: readonly ExtensionSidebarPlacement[] = ['left', 'right', 'floating'];
 
-function isPlacement(value: unknown): value is ExtensionSidebarPlacement {
-  return PLACEMENTS.some((placement) => placement === value);
+/**
+ * The placement a plugin asked for, from untyped code too: one core offers, or the right for `bottom`, which an
+ * extension built for a core that docked there may still ask for. Anything else is not a placement.
+ */
+function toPlacement(value: unknown): ExtensionSidebarPlacement | undefined {
+  if (value === 'bottom') {
+    return 'right';
+  }
+  return PLACEMENTS.find((placement) => placement === value);
 }
 
 function isPositiveNumber(value: unknown): value is number {
@@ -101,9 +108,9 @@ function getPlacement(): ExtensionSidebarPlacement {
   return getFloatingExtensionSidebarPlacement();
 }
 
-function setPlacement(placement: ExtensionSidebarPlacement): void {
-  // Plugins call this from untyped code too; anything else is not a placement.
-  if (isPlacement(placement) && canPlaceExtensionSidebar()) {
+function setPlacement(requested: unknown): void {
+  const placement = toPlacement(requested);
+  if (placement && canPlaceExtensionSidebar()) {
     setExtensionSidebarPlacement(placement, 'plugin');
   }
 }

@@ -67,8 +67,6 @@ const extensionSidebarContextMock: ExtensionSidebarContextType = {
   availableComponents: new Map(),
   extensionSidebarWidth: 300,
   setExtensionSidebarWidth: jest.fn(),
-  extensionSidebarHeight: 320,
-  setExtensionSidebarHeight: jest.fn(),
   floatingExtensionSidebarWidth: 480,
   setFloatingExtensionSidebarWidth: jest.fn(),
   floatingHeightOptions: null,
@@ -289,7 +287,7 @@ describe('ExtensionSidebar', () => {
       }
     });
 
-    it.each(['left', 'right', 'bottom'] as const)('docks on the %s when the drag asks it to', (side) => {
+    it.each(['left', 'right'] as const)('docks on the %s when the drag asks it to', (side) => {
       render(<ExtensionSidebar />);
 
       mockUseFloatingDrag.mock.lastCall?.[1].onDock(side);
@@ -298,68 +296,14 @@ describe('ExtensionSidebar', () => {
       expect(setExtensionSidebarPlacement).toHaveBeenCalledWith(side, 'drag');
     });
 
-    it('offers the left and bottom docks only while the sidebar can float', () => {
+    it('offers the left dock only while the sidebar can float', () => {
       render(<ExtensionSidebar />);
-      const { canDockLeft, canDockBottom } = mockUseFloatingDrag.mock.lastCall![1];
+      const { canDockLeft } = mockUseFloatingDrag.mock.lastCall![1];
       expect(canDockLeft()).toBe(false);
-      expect(canDockBottom()).toBe(false);
 
       setTestFlags({ 'grafana.extensionSidebarFloating': true, 'grafana.extensionSidebarPlacements': true });
       expect(canDockLeft()).toBe(true);
-      expect(canDockBottom()).toBe(true);
       setTestFlags({});
-    });
-
-    it('previews the bottom dock at the height it docks at', () => {
-      mockUseExtensionSidebarContext.mockReturnValue({ ...extensionSidebarContextMock, extensionSidebarHeight: 280 });
-
-      render(<ExtensionSidebar />);
-
-      expect(mockUseFloatingDrag.mock.lastCall?.[1]).toMatchObject({ dockHeight: 280 });
-    });
-
-    it('shows the bottom dock preview across the page, below it', () => {
-      mockUseFloatingDrag.mockReturnValue({
-        action: 'dock',
-        side: 'bottom',
-        top: 448,
-        left: 320,
-        width: 704,
-        height: 320,
-      });
-
-      render(<ExtensionSidebar />);
-
-      const preview = screen.getByTestId('extension-sidebar-dock-preview');
-      expect(preview).toHaveStyle({ top: '448px', left: '320px', width: '704px', height: '320px' });
-      // Rounded at every corner, as the strip is: no corner meets the window's top.
-      expect(preview.style.borderTopLeftRadius).toBe('');
-      expect(preview.style.borderTopRightRadius).toBe('');
-    });
-
-    it("insets the bottom dock preview as the page's card is, with the visual refresh", () => {
-      mockUseFloatingDrag.mockReturnValue({
-        action: 'dock',
-        side: 'bottom',
-        top: 448,
-        left: 320,
-        width: 704,
-        height: 320,
-      });
-
-      render(
-        <ThemeContext.Provider value={{ ...createTheme(), flags: { visualDesignRefresh: true } }}>
-          <ExtensionSidebar />
-        </ThemeContext.Provider>
-      );
-
-      // 4px in from the page area's left and right edges and from the window's bottom.
-      expect(screen.getByTestId('extension-sidebar-dock-preview')).toHaveStyle({
-        top: '448px',
-        left: '324px',
-        width: '696px',
-        height: '316px',
-      });
     });
 
     it('shows the left dock preview after the nav, with its top-left corner square', () => {
@@ -451,7 +395,7 @@ describe('ExtensionSidebar', () => {
       expect(setExtensionSidebarPlacement).toHaveBeenCalledWith('floating', 'drag');
     });
 
-    it("lines up with the page's card when docked at the bottom, with the visual refresh", () => {
+    it("leaves the gap on the nav's side when docked on the left, with the visual refresh", () => {
       mockUsePluginComponents.mockReturnValue({
         components: [createComponentWithMeta(addedComponentRegistryItemMock, extensionPointId)],
         isLoading: false,
@@ -469,17 +413,17 @@ describe('ExtensionSidebar', () => {
         return marginLeft;
       };
 
-      // The page's card is inset 4px from the page area's edges; docked on the right, the gap is at the window's edge.
-      expect(renderOn('bottom')).toBe('4px');
+      // Docked on the left, the gap is between the nav and the sidebar; docked on the right, at the window's edge.
+      expect(renderOn('left')).toBe('4px');
       expect(renderOn('right')).toBe('');
     });
 
-    it.each(['left', 'bottom'] as const)('drags out from the %s it is docked on', (dockSide) => {
+    it('drags out from the left it is docked on', () => {
       setTestFlags({ 'grafana.extensionSidebarFloating': true, 'grafana.extensionSidebarPlacements': true });
-      renderDocked(FloatingCapable, { dockSide, extensionSidebarHeight: 280 });
+      renderDocked(FloatingCapable, { dockSide: 'left' });
 
       expect(mockUseDockedDrag.mock.lastCall?.[0]).toBeInstanceOf(HTMLElement);
-      expect(mockUseDockedDrag.mock.lastCall?.[1]).toMatchObject({ dockSide, dockHeight: 280 });
+      expect(mockUseDockedDrag.mock.lastCall?.[1]).toMatchObject({ dockSide: 'left' });
     });
 
     it('docks on the other side, at its docked width, when the drag asks it to', () => {
@@ -492,16 +436,14 @@ describe('ExtensionSidebar', () => {
       expect(setExtensionSidebarPlacement).toHaveBeenCalledWith('left', 'drag');
     });
 
-    it('offers the left and bottom docks only while placements are on', () => {
+    it('offers the left dock only while placements are on', () => {
       setTestFlags({ 'grafana.extensionSidebarFloating': true });
       renderDocked(FloatingCapable);
-      const { canDockLeft, canDockBottom } = mockUseDockedDrag.mock.lastCall![1];
+      const { canDockLeft } = mockUseDockedDrag.mock.lastCall![1];
       expect(canDockLeft()).toBe(false);
-      expect(canDockBottom()).toBe(false);
 
       setTestFlags({ 'grafana.extensionSidebarFloating': true, 'grafana.extensionSidebarPlacements': true });
       expect(canDockLeft()).toBe(true);
-      expect(canDockBottom()).toBe(true);
     });
 
     it('offers no drag while the sidebar cannot float, or for a plugin that cannot', () => {

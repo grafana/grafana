@@ -67,14 +67,14 @@ describe('extensionSidebarApi', () => {
     });
 
     it('reports a move it makes as made by the plugin, docking on the side it last docked on', () => {
-      setExtensionSidebarDockSide('bottom');
+      setExtensionSidebarDockSide('left');
 
       extensionSidebarApi.setPresentation('docked');
-      placementApi().setPlacement('left');
+      placementApi().setPlacement('right');
 
       expect(reportedPlacementChanges()).toEqual([
-        { placement: 'bottom', previous_placement: 'floating', source: 'plugin' },
-        { placement: 'left', previous_placement: 'bottom', source: 'plugin' },
+        { placement: 'left', previous_placement: 'floating', source: 'plugin' },
+        { placement: 'right', previous_placement: 'left', source: 'plugin' },
       ]);
     });
 
@@ -87,7 +87,7 @@ describe('extensionSidebarApi', () => {
       expect(getRequestedExtensionSidebarPresentation()).toBe('floating');
     });
 
-    it.each(['left', 'right', 'bottom', 'floating'] as const)(
+    it.each(['left', 'right', 'floating'] as const)(
       'moves the sidebar %s and reports it there, telling subscribers',
       (placement) => {
         // Starts away from every placement it is moved to.
@@ -104,10 +104,24 @@ describe('extensionSidebarApi', () => {
     );
 
     it('reports the placement core moved the sidebar to, as its own menu does', () => {
-      setExtensionSidebarDockSide('bottom');
+      setExtensionSidebarDockSide('left');
       setExtensionSidebarPresentation('docked');
 
-      expect(placementApi().getPlacement()).toBe('bottom');
+      expect(placementApi().getPlacement()).toBe('left');
+    });
+
+    it('docks on the right when an extension built for an earlier core asks for the bottom', () => {
+      placementApi().setPlacement('left');
+
+      // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- a plugin calling from untyped code
+      placementApi().setPlacement('bottom' as 'left');
+
+      expect(placementApi().getPlacement()).toBe('right');
+      expect(getRequestedExtensionSidebarDockSide()).toBe('right');
+      expect(reportedPlacementChanges()).toEqual([
+        { placement: 'left', previous_placement: 'floating', source: 'plugin' },
+        { placement: 'right', previous_placement: 'left', source: 'plugin' },
+      ]);
     });
 
     it('ignores a value that is not a placement', () => {
@@ -142,7 +156,7 @@ describe('extensionSidebarApi', () => {
     // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- a plugin calling from untyped code
     const unsubscribe = placementApi().subscribeToPlacement('listener' as unknown as () => void);
 
-    placementApi().setPlacement('bottom');
+    placementApi().setPlacement('left');
 
     expect(listener).not.toHaveBeenCalled();
     expect(() => unsubscribe()).not.toThrow();
