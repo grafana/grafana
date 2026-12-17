@@ -47,7 +47,7 @@ require (
 	github.com/google/gnostic-models v0.7.1 // indirect
 	github.com/google/go-cmp v0.7.0 // indirect
 	github.com/google/uuid v1.6.0 // indirect
-	github.com/grafana/authlib v0.0.0-20261211011153-4b874a68d322 // indirect
+	github.com/grafana/authlib v0.0.0-20261215163247-eb72f3808904 // indirect
 	github.com/grafana/authlib/types v0.0.0-20261211011153-4b874a68d322 // indirect
 	github.com/grafana/dskit v0.0.0-20260907092321-7585a53bb600 // indirect
 	github.com/grafana/grafana-app-sdk v0.66.0 // indirect
