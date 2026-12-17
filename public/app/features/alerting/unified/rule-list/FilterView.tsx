@@ -1,4 +1,4 @@
-import { isAnyOf, removeListener } from '@reduxjs/toolkit';
+import { removeListener } from '@reduxjs/toolkit';
 import { bufferCountOrTime, tap } from 'ix/asynciterable/operators';
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from 'react';
 import { useUnmount } from 'react-use';
@@ -8,7 +8,7 @@ import { EmptyState, Stack } from '@grafana/ui';
 import { addListener, useDispatch } from 'app/types/store';
 
 import { withPerformanceLogging } from '../Analytics';
-import { alertRuleApi } from '../api/alertRuleApi';
+import { ruleDeleted } from '../components/rule-viewer/DeleteModal';
 import { isLoading, useAsync } from '../hooks/useAsync';
 import { useRouteProxyActive } from '../plugin-proxy/withRouteProxy';
 import { RuleSource, type RulesFilter } from '../search/rulesSearchParser';
@@ -49,22 +49,16 @@ export function FilterView({ filterState }: FilterViewProps) {
 }
 
 /**
- * Changes whenever a rule group is saved or deleted, to run the search again: its results don't update themselves.
+ * Changes whenever a rule is deleted, to run the search again: its results don't update themselves.
  */
 function useSearchInvalidationKey() {
   const dispatch = useDispatch();
   const [invalidationKey, setInvalidationKey] = useState(0);
 
   useEffect(() => {
-    const listener = {
-      matcher: isAnyOf(
-        alertRuleApi.endpoints.upsertRuleGroupForNamespace.matchFulfilled,
-        alertRuleApi.endpoints.deleteRuleGroupFromNamespace.matchFulfilled
-      ),
-      effect: () => setInvalidationKey((key) => key + 1),
-    };
+    const listener = { actionCreator: ruleDeleted, effect: () => setInvalidationKey((key) => key + 1) };
     dispatch(addListener(listener));
-    // removeListener finds the listener by its matcher and effect, so it gets the same object.
+    // removeListener finds the listener by its action and effect, so it gets the same object.
     return () => {
       dispatch(removeListener(listener));
     };
