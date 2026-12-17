@@ -392,10 +392,10 @@ describe('DashboardSidebar', () => {
       expect(sidebar.getSelectedObject()).toBe(panel);
     });
 
-    it('Selecting tab with closed sidebar should not select tab', () => {
+    it('Selecting tab with closed sidebar should not select tab when explicit open is disabled', () => {
       const { sidebar, tab1 } = setupWithTwoTabs();
+      setTestFlags({ dashboardNewLayouts: true, 'grafana.dashboardSidebarExplicitOpen': false });
 
-      // Selecting tab with closed sidebar should not select tab
       sidebar.selectObject(tab1);
       expect(sidebar.getSelectedObject()).toBeUndefined();
     });

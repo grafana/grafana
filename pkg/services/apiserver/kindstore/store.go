@@ -28,7 +28,7 @@ import (
 	claims "github.com/grafana/authlib/types"
 	"github.com/grafana/grafana-app-sdk/app"
 	"github.com/grafana/grafana-app-sdk/logging"
-	appclientv3 "github.com/grafana/grafana-app-sdk/plugin/client/v3"
+	clientv3 "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	grafanaregistry "github.com/grafana/grafana/pkg/apiserver/registry/generic"
 	"github.com/grafana/grafana/pkg/storage/unified/apistore"
@@ -85,7 +85,7 @@ type Store struct {
 	namespaceReadable bool
 
 	// used for admission hooks
-	admission appclientv3.AdmissionClient
+	admission clientv3.AdmissionClient
 
 	// mutation and validation are the operations the manifest declared each
 	// admission capability for. Nil when the kind declares none.
@@ -122,8 +122,8 @@ var (
 func New(
 	gvk schema.GroupVersionKind,
 	kind app.ManifestVersionKind,
-	admission appclientv3.AdmissionClient,
-	conversion appclientv3.ConversionClient,
+	admission clientv3.AdmissionClient,
+	conversion clientv3.ConversionClient,
 	opts Options,
 	defs map[string]common.OpenAPIDefinition,
 ) (*Store, error) {

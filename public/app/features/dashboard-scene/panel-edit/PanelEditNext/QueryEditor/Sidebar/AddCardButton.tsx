@@ -12,9 +12,11 @@ import { useAddTransformation } from './useAddCardActions';
 interface AddCardButtonProps {
   variant: 'query' | 'transformation';
   afterId: string;
+  /** Display name of the card above, used in the button's accessible name. */
+  afterName: string;
 }
 
-export const AddCardButton = ({ variant, afterId }: AddCardButtonProps) => {
+export const AddCardButton = ({ variant, afterId, afterName }: AddCardButtonProps) => {
   const styles = useStyles2(getStyles);
   const theme = useTheme2();
   const handleTransformationClick = useAddTransformation(afterId);
@@ -32,8 +34,9 @@ export const AddCardButton = ({ variant, afterId }: AddCardButtonProps) => {
         data-add-button
         data-testid={selectors.components.Transforms.addTransformationBelowButton(afterId)}
         type="button"
-        aria-label={t('query-editor-next.sidebar.add-transformation-below', 'Add transformation below {{id}}', {
-          id: afterId,
+        aria-label={t('query-editor-next.sidebar.add-transformation-below-card', 'Add transformation below {{name}}', {
+          name: afterName,
+          interpolation: { escapeValue: false },
         })}
         onClick={handleTransformationClick}
       >
@@ -58,7 +61,10 @@ export const AddCardButton = ({ variant, afterId }: AddCardButtonProps) => {
         data-add-button
         data-menu-open={menuOpen || undefined}
         type="button"
-        aria-label={t('query-editor-next.sidebar.add-below', 'Add below {{id}}', { id: afterId })}
+        aria-label={t('query-editor-next.sidebar.add-below-card', 'Add below {{name}}', {
+          name: afterName,
+          interpolation: { escapeValue: false },
+        })}
       >
         <Icon name="plus" size="md" />
       </button>
