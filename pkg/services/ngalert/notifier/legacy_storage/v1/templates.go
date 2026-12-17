@@ -104,37 +104,101 @@ func hasExternalURLJoin(content string) bool {
 	if _, err := tree.Parse(content, "", "", trees); err != nil {
 		return false // invalid templates are rejected by the other validations
 	}
-	for _, tr := range trees {
-		if tr.Root != nil && listHasExternalURLJoin(tr.Root, true) {
+	nonRoot := nonRootDefinitions(trees)
+	for n, tr := range trees {
+		if tr.Root != nil && listHasExternalURLJoin(tr.Root, !nonRoot[n], !nonRoot[n]) {
 			return true
 		}
 	}
 	return false
 }
 
-// listHasExternalURLJoin walks the list. dotIsRoot is false inside range and with bodies, where only $ is the root.
-func listHasExternalURLJoin(list *parse.ListNode, dotIsRoot bool) bool {
+// nonRootDefinitions returns the definitions that are called with something other than the root data, such
+// as {{ template "x" .CommonLabels }}. Inside them .ExternalURL is not the root field. A definition called
+// both ways is included, so the check errs on the side of not rejecting. Definitions that are never called
+// receive the root data, as when they are used as a notification template.
+func nonRootDefinitions(trees map[string]*parse.Tree) map[string]bool {
+	nonRoot := map[string]bool{}
+	for changed := true; changed; {
+		changed = false
+		for name, tr := range trees {
+			if tr.Root == nil {
+				continue
+			}
+			root := !nonRoot[name]
+			forEachTemplateCall(tr.Root, root, root, func(callee string, passesRoot bool) {
+				if !passesRoot && !nonRoot[callee] {
+					nonRoot[callee] = true
+					changed = true
+				}
+			})
+		}
+	}
+	return nonRoot
+}
+
+// forEachTemplateCall calls fn for every {{ template "name" arg }} in the list. passesRoot is true when
+// arg is exactly . or $ and that value is the root data. dotIsRoot and dollarIsRoot tell whether . and $ are
+// the root data at that point.
+func forEachTemplateCall(list *parse.ListNode, dotIsRoot, dollarIsRoot bool, fn func(name string, passesRoot bool)) {
+	if list == nil {
+		return
+	}
+	for _, node := range list.Nodes {
+		switch n := node.(type) {
+		case *parse.TemplateNode:
+			fn(n.Name, passesRootData(n.Pipe, dotIsRoot, dollarIsRoot))
+		case *parse.IfNode:
+			forEachTemplateCall(n.List, dotIsRoot, dollarIsRoot, fn)
+			forEachTemplateCall(n.ElseList, dotIsRoot, dollarIsRoot, fn)
+		case *parse.RangeNode:
+			forEachTemplateCall(n.List, false, dollarIsRoot, fn)
+			forEachTemplateCall(n.ElseList, dotIsRoot, dollarIsRoot, fn)
+		case *parse.WithNode:
+			forEachTemplateCall(n.List, false, dollarIsRoot, fn)
+			forEachTemplateCall(n.ElseList, dotIsRoot, dollarIsRoot, fn)
+		}
+	}
+}
+
+// passesRootData reports whether the argument of a template call is exactly . or $ and holds the root data.
+func passesRootData(pipe *parse.PipeNode, dotIsRoot, dollarIsRoot bool) bool {
+	if pipe == nil || len(pipe.Decl) > 0 || len(pipe.Cmds) != 1 || len(pipe.Cmds[0].Args) != 1 {
+		return false
+	}
+	switch arg := pipe.Cmds[0].Args[0].(type) {
+	case *parse.DotNode:
+		return dotIsRoot
+	case *parse.VariableNode:
+		return len(arg.Ident) == 1 && arg.Ident[0] == "$" && dollarIsRoot
+	}
+	return false
+}
+
+// listHasExternalURLJoin walks the list. dotIsRoot is false inside range and with bodies, where only $ is the
+// root. dollarIsRoot is false in definitions that are called with something other than the root data.
+func listHasExternalURLJoin(list *parse.ListNode, dotIsRoot, dollarIsRoot bool) bool {
 	if list == nil {
 		return false
 	}
 	for i, node := range list.Nodes {
 		switch n := node.(type) {
 		case *parse.ActionNode:
-			if i+1 < len(list.Nodes) && printsRootExternalURL(n.Pipe, dotIsRoot) {
+			if i+1 < len(list.Nodes) && printsRootExternalURL(n.Pipe, dotIsRoot, dollarIsRoot) {
 				if next, ok := list.Nodes[i+1].(*parse.TextNode); ok && bytes.HasPrefix(next.Text, []byte("/")) {
 					return true
 				}
 			}
 		case *parse.IfNode:
-			if listHasExternalURLJoin(n.List, dotIsRoot) || listHasExternalURLJoin(n.ElseList, dotIsRoot) {
+			if listHasExternalURLJoin(n.List, dotIsRoot, dollarIsRoot) || listHasExternalURLJoin(n.ElseList, dotIsRoot, dollarIsRoot) {
 				return true
 			}
 		case *parse.RangeNode:
-			if listHasExternalURLJoin(n.List, false) || listHasExternalURLJoin(n.ElseList, dotIsRoot) {
+			if listHasExternalURLJoin(n.List, false, dollarIsRoot) || listHasExternalURLJoin(n.ElseList, dotIsRoot, dollarIsRoot) {
 				return true
 			}
 		case *parse.WithNode:
-			if listHasExternalURLJoin(n.List, false) || listHasExternalURLJoin(n.ElseList, dotIsRoot) {
+			if listHasExternalURLJoin(n.List, false, dollarIsRoot) || listHasExternalURLJoin(n.ElseList, dotIsRoot, dollarIsRoot) {
 				return true
 			}
 		}
@@ -142,8 +206,8 @@ func listHasExternalURLJoin(list *parse.ListNode, dotIsRoot bool) bool {
 	return false
 }
 
-// printsRootExternalURL reports whether the pipeline is exactly .ExternalURL (when dot is the root) or $.ExternalURL.
-func printsRootExternalURL(pipe *parse.PipeNode, dotIsRoot bool) bool {
+// printsRootExternalURL reports whether the pipeline is exactly .ExternalURL (when dot is the root) or $.ExternalURL (when $ is the root).
+func printsRootExternalURL(pipe *parse.PipeNode, dotIsRoot, dollarIsRoot bool) bool {
 	if pipe == nil || len(pipe.Decl) > 0 || len(pipe.Cmds) != 1 || len(pipe.Cmds[0].Args) != 1 {
 		return false
 	}
@@ -151,7 +215,7 @@ func printsRootExternalURL(pipe *parse.PipeNode, dotIsRoot bool) bool {
 	case *parse.FieldNode:
 		return dotIsRoot && len(arg.Ident) == 1 && arg.Ident[0] == "ExternalURL"
 	case *parse.VariableNode:
-		return len(arg.Ident) == 2 && arg.Ident[0] == "$" && arg.Ident[1] == "ExternalURL"
+		return dollarIsRoot && len(arg.Ident) == 2 && arg.Ident[0] == "$" && arg.Ident[1] == "ExternalURL"
 	}
 	return false
 }
