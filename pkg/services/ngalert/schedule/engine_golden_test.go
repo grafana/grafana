@@ -174,6 +174,182 @@ func TestGoldenRuleFingerprint(t *testing.T) {
 	})
 }
 
+// TestGoldenEvaluationFingerprint pins the fingerprint of an evaluation as the scheduler builds it: from a rule
+// put through the registry, so with the interval raised to the minimum or set by its sequence and, for members
+// of a stored sequence, with the sequence group name and index. None of these change the fingerprint.
+func TestGoldenEvaluationFingerprint(t *testing.T) {
+	const folderTitle = "Golden Folder"
+	storedSeq := func(r *models.AlertRule) []models.SchedulableRuleSequence {
+		seq := models.SchedulableRuleSequence{UID: "golden-seq", IntervalSeconds: 600}
+		if r.Record != nil {
+			seq.RecordingRuleRefs = []string{r.UID}
+		} else {
+			seq.AlertRuleRefs = []string{r.UID}
+		}
+		return []models.SchedulableRuleSequence{seq}
+	}
+	evalFingerprint := func(t *testing.T, r *models.AlertRule, seqs []models.SchedulableRuleSequence, minInterval time.Duration, folder string) fingerprint {
+		t.Helper()
+		reg := &alertRulesRegistry{minRuleInterval: minInterval, features: featuremgmt.WithFeatures()}
+		reg.set([]*models.AlertRule{r}, map[models.FolderKey]string{r.GetFolderKey(): folder}, seqs)
+		s := reg.rules[r.GetKey()]
+		return (&Evaluation{rule: s.compat, engine: s.engine, folderTitle: folder}).Fingerprint()
+	}
+
+	t.Run("compat-only fields", func(t *testing.T) {
+		for _, f := range []struct {
+			name string
+			rule func() *models.AlertRule
+			want string
+		}{
+			{"alerting rule", goldenAlertRule, "314d5f67d13e21f8"},
+			{"recording rule", goldenRecordingRule, "5cbcacb0ecf7cc34"},
+		} {
+			t.Run(f.name, func(t *testing.T) {
+				cases := map[string]struct {
+					seqs        func(*models.AlertRule) []models.SchedulableRuleSequence
+					minInterval time.Duration
+					check       func(t *testing.T, s scheduledRule)
+				}{
+					"plain": {
+						check: func(t *testing.T, s scheduledRule) {
+							require.Equal(t, int64(60), s.compat.IntervalSeconds)
+						},
+					},
+					"interval raised to the minimum": {
+						minInterval: 5 * time.Minute,
+						check: func(t *testing.T, s scheduledRule) {
+							require.Equal(t, int64(300), s.compat.IntervalSeconds)
+						},
+					},
+					"stored sequence member": {
+						seqs: storedSeq,
+						check: func(t *testing.T, s scheduledRule) {
+							require.Equal(t, int64(600), s.compat.IntervalSeconds)
+							require.Equal(t, sequenceGroupName(t, "golden-seq"), s.compat.RuleGroup)
+							require.Equal(t, 1, s.compat.RuleGroupIndex)
+						},
+					},
+				}
+				for name, c := range cases {
+					t.Run(name, func(t *testing.T) {
+						r := f.rule()
+						var seqs []models.SchedulableRuleSequence
+						if c.seqs != nil {
+							seqs = c.seqs(r)
+						}
+						reg := &alertRulesRegistry{minRuleInterval: c.minInterval, features: featuremgmt.WithFeatures()}
+						reg.set([]*models.AlertRule{r}, nil, seqs)
+						c.check(t, reg.rules[r.GetKey()])
+						require.Equal(t, f.want, evalFingerprint(t, r, seqs, c.minInterval, folderTitle).String())
+					})
+				}
+			})
+		}
+	})
+
+	t.Run("rule edits", func(t *testing.T) {
+		type edit struct {
+			mutate  func(r *models.AlertRule)
+			changes bool
+		}
+		alerting := map[string]edit{
+			"UID":              {func(r *models.AlertRule) { r.UID = "another-uid" }, true},
+			"Title":            {func(r *models.AlertRule) { r.Title = "another title" }, true},
+			"NamespaceUID":     {func(r *models.AlertRule) { r.NamespaceUID = "another-folder" }, true},
+			"Labels":           {func(r *models.AlertRule) { r.Labels["team"] = "another" }, true},
+			"Condition":        {func(r *models.AlertRule) { r.Condition = "A" }, true},
+			"NoDataState":      {func(r *models.AlertRule) { r.NoDataState = models.OK }, true},
+			"ExecErrState":     {func(r *models.AlertRule) { r.ExecErrState = models.ErrorErrState }, true},
+			"query model":      {func(r *models.AlertRule) { r.Data[0].Model = []byte(`{"refId":"A","expr":"down"}`) }, true},
+			"query datasource": {func(r *models.AlertRule) { r.Data[0].DatasourceUID = "another-ds" }, true},
+			"query time range": {func(r *models.AlertRule) { r.Data[0].RelativeTimeRange.From = models.Duration(time.Hour) }, true},
+			"DashboardUID":     {func(r *models.AlertRule) { r.DashboardUID = new("golden-dashboard") }, true},
+			"PanelID":          {func(r *models.AlertRule) { r.PanelID = new(int64(7)) }, true},
+			"IsPaused":         {func(r *models.AlertRule) { r.IsPaused = true }, true},
+			"NotificationSettings": {func(r *models.AlertRule) {
+				r.NotificationSettings = &models.NotificationSettings{PolicyRouting: &models.PolicyRouting{Policy: "p"}}
+			}, true},
+			"RuleGroup":                   {func(r *models.AlertRule) { r.RuleGroup = "another-group" }, false},
+			"RuleGroupIndex":              {func(r *models.AlertRule) { r.RuleGroupIndex = 9 }, false},
+			"IntervalSeconds":             {func(r *models.AlertRule) { r.IntervalSeconds = 600 }, false},
+			"Version":                     {func(r *models.AlertRule) { r.Version = 99 }, false},
+			"Annotations":                 {func(r *models.AlertRule) { r.Annotations["summary"] = "another" }, false},
+			"For":                         {func(r *models.AlertRule) { r.For = time.Hour }, false},
+			"KeepFiringFor":               {func(r *models.AlertRule) { r.KeepFiringFor = time.Hour }, false},
+			"MissingSeriesEvalsToResolve": {func(r *models.AlertRule) { r.MissingSeriesEvalsToResolve = new(int64(5)) }, false},
+		}
+		recording := map[string]edit{
+			"Record.Metric":              {func(r *models.AlertRule) { r.Record.Metric = "another_metric" }, true},
+			"Record.From":                {func(r *models.AlertRule) { r.Record.From = "B" }, true},
+			"Record.TargetDatasourceUID": {func(r *models.AlertRule) { r.Record.TargetDatasourceUID = "another-ds" }, true},
+			"Labels":                     {func(r *models.AlertRule) { r.Labels["team"] = "another" }, true},
+			"query model":                {func(r *models.AlertRule) { r.Data[0].Model = []byte(`{"refId":"A","expr":"down"}`) }, true},
+			"IsPaused":                   {func(r *models.AlertRule) { r.IsPaused = true }, true},
+			"Condition":                  {func(r *models.AlertRule) { r.Condition = "B" }, false},
+			"NoDataState":                {func(r *models.AlertRule) { r.NoDataState = models.OK }, false},
+			"ExecErrState":               {func(r *models.AlertRule) { r.ExecErrState = models.OkErrState }, false},
+			"DashboardUID":               {func(r *models.AlertRule) { r.DashboardUID = new("golden-dashboard") }, false},
+			"NotificationSettings": {func(r *models.AlertRule) {
+				r.NotificationSettings = &models.NotificationSettings{PolicyRouting: &models.PolicyRouting{Policy: "p"}}
+			}, false},
+			"RuleGroup":       {func(r *models.AlertRule) { r.RuleGroup = "another-group" }, false},
+			"IntervalSeconds": {func(r *models.AlertRule) { r.IntervalSeconds = 600 }, false},
+		}
+		for kind, k := range map[string]struct {
+			rule  func() *models.AlertRule
+			edits map[string]edit
+		}{
+			"alerting":  {goldenAlertRule, alerting},
+			"recording": {goldenRecordingRule, recording},
+		} {
+			for name, e := range k.edits {
+				for _, inSequence := range []bool{false, true} {
+					t.Run(fmt.Sprintf("%s/%s/stored sequence=%v", kind, name, inSequence), func(t *testing.T) {
+						seqsFor := func(r *models.AlertRule) []models.SchedulableRuleSequence {
+							if inSequence {
+								return storedSeq(r)
+							}
+							return nil
+						}
+						base := k.rule()
+						edited := k.rule()
+						e.mutate(edited)
+						before := evalFingerprint(t, base, seqsFor(base), 30*time.Second, folderTitle)
+						after := evalFingerprint(t, edited, seqsFor(edited), 30*time.Second, folderTitle)
+						if e.changes {
+							require.NotEqual(t, before, after)
+						} else {
+							require.Equal(t, before, after)
+						}
+					})
+				}
+			}
+			t.Run(kind+"/folder title", func(t *testing.T) {
+				r := k.rule()
+				require.NotEqual(t, evalFingerprint(t, r, nil, 0, folderTitle), evalFingerprint(t, r, nil, 0, "another folder"))
+			})
+			t.Run(kind+"/joining a stored sequence", func(t *testing.T) {
+				r := k.rule()
+				require.Equal(t, evalFingerprint(t, r, nil, 0, folderTitle), evalFingerprint(t, r, storedSeq(r), 0, folderTitle))
+			})
+		}
+		// The settings are hashed with the new simplified routing hash whatever the toggle says, so moving a time
+		// interval from mute to active resets the state even when the toggle is off and the routing labels stay the same.
+		t.Run("alerting/mute vs active time intervals", func(t *testing.T) {
+			withIntervals := func(mute, active []string) *models.AlertRule {
+				r := goldenAlertRule()
+				r.NotificationSettings = &models.NotificationSettings{ContactPointRouting: &models.ContactPointRouting{
+					Receiver: "golden-receiver", MuteTimeIntervals: mute, ActiveTimeIntervals: active,
+				}}
+				return r
+			}
+			muted, active := withIntervals([]string{"t1"}, nil), withIntervals(nil, []string{"t1"})
+			require.NotEqual(t, evalFingerprint(t, muted, nil, 0, folderTitle), evalFingerprint(t, active, nil, 0, folderTitle))
+		})
+	})
+}
+
 func TestGoldenJitterOffsets(t *testing.T) {
 	const baseInterval = 10 * time.Second
 
