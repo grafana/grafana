@@ -51,6 +51,11 @@ export function NotebookSidebar({ scene, stickyTop, scrollingChromeHeight = 0 }:
     persistenceKey: 'notebook',
     defaultToDocked: true,
     onClosePane: closePane,
+    onClickAway: () => {
+      if (!isCommentsOpen) {
+        closePane();
+      }
+    },
     defaultIsHidden: isMobile,
   });
 
