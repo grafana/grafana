@@ -732,3 +732,7 @@ replace (
 // This was retracted, but seems to be known by the Go module proxy,
 // and is otherwise pulled in as a transitive dependency.
 exclude k8s.io/client-go v12.0.0+incompatible
+
+// Until a grafana-app-sdk release includes plugin/appadapter.Handlers and NewApp
+// (https://github.com/grafana/grafana-app-sdk/pull/1783).
+replace github.com/grafana/grafana-app-sdk => github.com/grafana/grafana-app-sdk v0.62.2-0.20261217151431-f962c79989a1
