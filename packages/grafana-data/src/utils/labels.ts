@@ -9,7 +9,23 @@ export const FIELD_NAME_FACET_KEY = '__name__';
 /**
  * Regexp to extract Prometheus-style labels
  */
-const labelRegexp = /\b(\w+)(!?=~?)"([^"\n]*?)"/g;
+const labelRegexp = /\b(\w+)(!?=~?)"((?:[^"\\\n]|\\.)*?)"/g;
+
+function escapeLabelValue(value: string): string {
+  return value.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, '\\n');
+}
+
+function unescapeLabelValue(value: string): string {
+  return value.replace(/\\(.)/g, (match, escaped: string) => {
+    if (escaped === '\\' || escaped === '"') {
+      return escaped;
+    }
+    if (escaped === 'n') {
+      return '\n';
+    }
+    return match;
+  });
+}
 
 /**
  * Returns a map of label keys to value from an input selector string.
@@ -18,8 +34,8 @@ const labelRegexp = /\b(\w+)(!?=~?)"([^"\n]*?)"/g;
  */
 export function parseLabels(labels: string): Labels {
   const labelsByKey: Labels = {};
-  labels.replace(labelRegexp, (_, key, operator, value) => {
-    labelsByKey[key] = value;
+  labels.replace(labelRegexp, (_, key, operator, value: string) => {
+    labelsByKey[key] = unescapeLabelValue(value);
     return '';
   });
   return labelsByKey;
@@ -170,7 +186,7 @@ export function formatLabels(labels: Labels, defaultValue = '', withoutBraces?: 
     return defaultValue;
   }
   const labelKeys = Object.keys(labels).sort();
-  const cleanSelector = labelKeys.map((key) => `${key}="${labels[key]}"`).join(', ');
+  const cleanSelector = labelKeys.map((key) => `${key}="${escapeLabelValue(labels[key])}"`).join(', ');
   if (withoutBraces) {
     return cleanSelector;
   }
