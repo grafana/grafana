@@ -344,12 +344,7 @@ const getStyles = (theme: GrafanaTheme2) => ({
     minWidth: 0,
   }),
   legend: css({
-    fontSize: theme.typography.size.sm,
-    fontWeight: theme.typography.fontWeightMedium,
-    lineHeight: 1.25,
-    marginBottom: theme.spacing(0.5),
-    padding: 0,
-    color: theme.colors.text.primary,
+    ...theme.typography.md,
   }),
   inputField: css({
     marginRight: 4,
