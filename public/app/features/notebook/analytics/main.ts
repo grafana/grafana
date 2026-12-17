@@ -45,6 +45,7 @@ import {
   type NotebookEntryPoint,
   type NotebookExportedProperties,
   type NotebookExportDestination,
+  type NotebookExportPageKind,
   type NotebookExportSource,
   type NotebookIncidentAction,
   type NotebookIncidentActionClickedProperties,
@@ -277,8 +278,13 @@ export const NotebookAnalytics = {
     createAutosaveConflictResolvedEvent({ notebookUid, resolution });
   },
 
-  exported(notebookUid: string, destination: NotebookExportDestination, source: NotebookExportSource): void {
-    createExportedEvent({ notebookUid, destination, source });
+  exported(
+    notebookUid: string,
+    destination: NotebookExportDestination,
+    source: NotebookExportSource,
+    pageKind?: NotebookExportPageKind
+  ): void {
+    createExportedEvent({ notebookUid, destination, source, ...(pageKind ? { pageKind } : {}) });
   },
 
   linkCopied(notebookUid: string, source: NotebookLinkCopySource): void {

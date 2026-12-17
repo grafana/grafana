@@ -512,3 +512,38 @@ describe('NotebookAnalytics comment events', () => {
     ]);
   });
 });
+
+describe('NotebookAnalytics.exported', () => {
+  let reported: Array<Record<string, unknown>>;
+  let unsubscribe: () => void;
+
+  beforeEach(() => {
+    setEchoSrv(new Echo());
+    reported = [];
+    unsubscribe = onInteraction('grafana_notebook_exported', (properties) => reported.push(properties));
+  });
+
+  afterEach(() => {
+    unsubscribe();
+  });
+
+  it('reports the page kind for a page export', () => {
+    NotebookAnalytics.exported('nb-1', 'page', 'notebook_toolbar', 'exec_summary');
+
+    expect(reported).toEqual([
+      expect.objectContaining({
+        notebookUid: 'nb-1',
+        destination: 'page',
+        source: 'notebook_toolbar',
+        pageKind: 'exec_summary',
+      }),
+    ]);
+  });
+
+  it('leaves the page kind out when the export is not a page', () => {
+    NotebookAnalytics.exported('nb-1', 'clipboard', 'notebook_list');
+
+    expect(reported).toHaveLength(1);
+    expect(reported[0]).not.toHaveProperty('pageKind');
+  });
+});

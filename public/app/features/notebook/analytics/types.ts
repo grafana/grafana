@@ -258,6 +258,14 @@ export const NOTEBOOK_EXPORT_DESTINATION = {
 
 export type NotebookExportDestination = (typeof NOTEBOOK_EXPORT_DESTINATION)[keyof typeof NOTEBOOK_EXPORT_DESTINATION];
 
+/** Which kind of Page the user asked the Assistant for, from the notebook's "Create page" menu. */
+export const NOTEBOOK_EXPORT_PAGE_KIND = {
+  PRESENTATION: 'presentation',
+  EXEC_SUMMARY: 'exec_summary',
+} as const;
+
+export type NotebookExportPageKind = (typeof NOTEBOOK_EXPORT_PAGE_KIND)[keyof typeof NOTEBOOK_EXPORT_PAGE_KIND];
+
 export interface NotebookExportedProperties extends EventProperty {
   /**
    * Identifier and join key for this notebook. The last `loaded` for this uid gives its size, as it
@@ -269,6 +277,8 @@ export interface NotebookExportedProperties extends EventProperty {
   destination: NotebookExportDestination;
   /** Which surface held the export menu. */
   source: NotebookExportSource;
+  /** Set only when `destination` is `page`: the kind of Page the Assistant was asked for. */
+  pageKind?: NotebookExportPageKind;
 }
 
 export interface NotebookLinkCopiedProperties extends EventProperty {
