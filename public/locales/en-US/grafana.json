@@ -17607,6 +17607,13 @@
       "label-none": "None",
       "label-value": "Value"
     },
+    "color-style-options": {
+      "label-default": "Default background",
+      "label-fixed": "Fixed color",
+      "label-gradient": "Gradient",
+      "label-solid": "Solid",
+      "label-wash": "Text color and wash"
+    },
     "comparison": {
       "basis": "over {{duration}}",
       "down": "Down",
@@ -17643,8 +17650,10 @@
     "name-color-modcolor-mode-options": {
       "label": "Color mode"
     },
+    "name-color-style": "Color style",
     "name-comparison": "Comparison",
     "name-comparison-value": "Comparison value",
+    "name-fixed-color": "Fixed color",
     "name-graph-mode": "Graph mode",
     "name-label-text": "Label text",
     "name-layout": "Layout",
