@@ -52,7 +52,7 @@ Configure an SMTP server so Grafana can send emails, such as alert notifications
 | `from_address`    | The email address that appears as the sender.                                                                                                            | `admin@grafana.localhost` |
 | `from_name`       | The name that appears as the sender.                                                                                                                     | `Grafana`                 |
 | `startTLS_policy` | The STARTTLS behavior: `OpportunisticStartTLS`, `MandatoryStartTLS`, `NoStartTLS`, or empty.                                                             | Empty                     |
-| `skip_verify`     | Set to `true` to skip verification of the SMTP server's TLS certificate.                                                                                 | `false`                   |
+| `skip_verify`     | Set to `true` to skip verification of the SMTP server's TLS certificate. Use this only for testing, because it exposes the connection to man-in-the-middle attacks. | `false`                   |
 
 For the full list of options, including client certificates, the EHLO identity, trace propagation, and custom headers, refer to [SMTP configuration options](/docs/grafana/<GRAFANA_VERSION>/setup-grafana/configure-grafana/#smtp).
 
