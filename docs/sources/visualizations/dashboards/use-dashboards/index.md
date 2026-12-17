@@ -376,3 +376,46 @@ After you've added a filter in the dashboard settings, you can create label/valu
 These filters are applied to all metric queries that use the specified data source and to all panels on the dashboard.
 
 To learn more, refer to the [Filter and Group by documentation](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/visualizations/dashboards/build-dashboards/filter-group-by/).
+
+## Ask questions about a dashboard
+
+{{< admonition type="note" >}}
+Dashboard questions is an [experimental](https://grafana.com/docs/release-life-cycle/#experimental) feature.
+It's disabled by default.
+{{< /admonition >}}
+
+Dashboard authors can save questions on a dashboard, a row, or a tab, and [Grafana Assistant](https://grafana.com/docs/grafana-cloud/machine-learning/assistant/introduction/) offers them to you as buttons.
+Each button asks Grafana Assistant the question and answers it from the panels that the question is about.
+To add questions to a dashboard, refer to [Add questions](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/visualizations/dashboards/build-dashboards/create-dashboard/dashboard-controls/#add-questions).
+
+Questions appear in the following places:
+
+- **Above the dashboard**: Dashboard-level questions appear with the other dashboard controls.
+- **In the dashboard controls menu**: The author can move dashboard-level questions into the controls menu, where each question has its own entry.
+- **Above a row or tab**: Row and tab questions appear above the panels of that row or tab.
+
+Each button shows the question's title, or the question itself if it doesn't have a title.
+If a button shows a title or a shortened question, hover your cursor over it to read the full question.
+If there are more than two questions in one place, click **+N more** to display the rest.
+
+Question buttons only appear if Grafana Assistant is available to you.
+
+To ask a question, follow these steps:
+
+1. Click the question.
+
+   Grafana Assistant opens in the sidebar, starts a new conversation, and asks the question.
+   It uses the dashboard and the panels the author picked for the question as context.
+   If the author didn't pick any panels, it uses every panel in the dashboard, row, or tab that the question is saved on.
+
+1. Read the answer.
+
+   Grafana Assistant runs the panels' queries and answers with a short takeaway, the findings that support it, and a limitation of the answer.
+
+1. (Optional) To check a finding, click the panel link next to it.
+
+   The link opens the panel the finding is based on, over the time range the finding refers to.
+
+1. (Optional) Ask follow-up questions in the same conversation.
+
+Because Grafana Assistant runs the queries itself, the numbers in an answer can differ slightly from what a panel shows, for example when it queries at a different resolution.
