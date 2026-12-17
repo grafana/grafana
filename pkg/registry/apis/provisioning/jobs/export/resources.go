@@ -356,15 +356,12 @@ func exportFolderContents(
 			continue
 		}
 
-		client, gvr, err := clients.ForKind(ctx, schema.GroupVersionKind{Group: supported.Group, Kind: supported.Kind})
+		client, gvr, err := clientForExport(ctx, clients, supported.GroupKind)
 		if err != nil {
 			return fmt.Errorf("get client for %s: %w", supported.Kind, err)
 		}
 
-		var shim conversionShim
-		if gvr.GroupResource() == resources.DashboardResource.GroupResource() {
-			shim = newDashboardConversionShim(gvr, clients)
-		}
+		shim := conversionForExport(gvr, clients)
 
 		err = resources.ForEach(ctx, client, func(item *unstructured.Unstructured) error {
 			meta, err := utils.MetaAccessor(item)
