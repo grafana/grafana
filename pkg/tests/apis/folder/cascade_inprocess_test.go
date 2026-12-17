@@ -1,6 +1,8 @@
 package folder
 
 import (
+	"encoding/json"
+	"net/http"
 	"testing"
 	"time"
 
@@ -11,6 +13,7 @@ import (
 	"k8s.io/client-go/dynamic"
 
 	dashv0 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v0alpha1"
+	dashv2beta1 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v2beta1"
 	folders "github.com/grafana/grafana/apps/folder/pkg/apis/folder/v1"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	grafanarest "github.com/grafana/grafana/pkg/apiserver/rest"
@@ -19,12 +22,88 @@ import (
 	"github.com/grafana/grafana/pkg/services/dashboards"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/services/folder"
+	"github.com/grafana/grafana/pkg/services/folder/cascadedelete"
 	"github.com/grafana/grafana/pkg/services/org"
 	"github.com/grafana/grafana/pkg/setting"
+	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
 	"github.com/grafana/grafana/pkg/tests/apis"
 	"github.com/grafana/grafana/pkg/tests/testinfra"
 	"github.com/grafana/grafana/pkg/util/testutil"
 )
+
+func TestIntegrationFolderNotebookCascade(t *testing.T) {
+	testutil.SkipIntegrationTestInShortMode(t)
+	for _, tc := range []struct {
+		name   string
+		flag   string
+		legacy bool
+	}{
+		{name: "synchronous", flag: featuremgmt.FlagKubernetesFolderCascadeDelete},
+		{name: "asynchronous", flag: featuremgmt.FlagFolderAsyncCascadeDeleteThroughController},
+		{name: "legacy", flag: featuremgmt.FlagKubernetesFolderCascadeDelete, legacy: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
+				AppModeProduction:    true,
+				DisableAnonymous:     true,
+				APIServerStorageType: "unified",
+				EnableFeatureToggles: []string{tc.flag, featuremgmt.FlagDashboardNotebooks},
+			})
+			e := newCascadeEnv(t, helper)
+			gvr := dashv2beta1.NotebookResourceInfo.GroupVersionResource()
+			notebooks := helper.GetResourceClient(apis.ResourceClientArgs{User: helper.Org1.Admin, GVR: gvr}).Resource
+			seed := func(folderUID, name string) {
+				t.Helper()
+				folder := newFolderObject(folders.FolderResourceInfo.GroupVersion().String(), folderUID)
+				_, err := e.folders.Create(e.ctx, folder, metav1.CreateOptions{})
+				require.NoError(t, err)
+
+				// Seed storage directly while the notebook API still rejects folder annotations.
+				value, err := json.Marshal(map[string]any{
+					"apiVersion": gvr.GroupVersion().String(), "kind": "Notebook",
+					"metadata": metav1.ObjectMeta{
+						Name: name, Namespace: e.ns, Annotations: map[string]string{utils.AnnoKeyFolder: folderUID},
+					},
+					"spec": map[string]any{
+						"title":    name,
+						"elements": map[string]any{},
+						"layout":   map[string]any{"kind": "NotebookLayout", "spec": map[string]any{"cells": []any{}}},
+					},
+				})
+				require.NoError(t, err)
+				_, err = helper.GetEnv().ResourceClient.Create(e.ctx, &resourcepb.CreateRequest{
+					Key:   &resourcepb.ResourceKey{Namespace: e.ns, Group: gvr.Group, Resource: gvr.Resource, Name: name},
+					Value: value,
+				})
+				require.NoError(t, err)
+				poll(t, func() bool {
+					_, count, err := e.lister.ListChildren(e.ctx, e.ns, folderUID, cascadedelete.ChildNotebook, 0, 1)
+					require.NoError(t, err)
+					return count == 1
+				})
+			}
+			seed("nb-folder", "nb-delete")
+			seed("nb-other", "nb-keep")
+
+			if tc.legacy {
+				rsp := apis.DoRequest(helper, apis.RequestParams{
+					User:   helper.Org1.Admin,
+					Method: http.MethodDelete,
+					Path:   "/api/folders/nb-folder",
+				}, &map[string]any{})
+				require.Equal(t, http.StatusOK, rsp.Response.StatusCode, string(rsp.Body))
+			} else {
+				zero := int64(0)
+				require.NoError(t, e.folders.Delete(e.ctx, "nb-folder", metav1.DeleteOptions{GracePeriodSeconds: &zero}))
+			}
+			poll(t, func() bool { return e.getFolder("nb-folder") == nil })
+			_, err := notebooks.Get(t.Context(), "nb-delete", metav1.GetOptions{})
+			require.True(t, apierrors.IsNotFound(err), "expected the notebook to be deleted, got %v", err)
+			_, err = notebooks.Get(t.Context(), "nb-keep", metav1.GetOptions{})
+			require.NoError(t, err)
+		})
+	}
+}
 
 // TestIntegrationFolderCascadeControllerInProcess checks that a server with async cascade delete on
 // cascades a folder delete itself, with no controller started by the test.

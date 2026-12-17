@@ -52,6 +52,8 @@ func (d *DynamicClients) Delete(ctx context.Context, namespace, parentUID string
 		return d.deleteChild(ctx, d.client.Resource(libraryPanelGVR).Namespace(namespace), parentUID, child.Name)
 	case ChildVariable:
 		return d.deleteChild(ctx, d.client.Resource(variableGVR).Namespace(namespace), parentUID, child.Name)
+	case ChildNotebook:
+		return d.deleteChild(ctx, d.client.Resource(notebookGVR).Namespace(namespace), parentUID, child.Name)
 	case ChildFolder:
 		outcome, err := d.deleteChild(ctx, d.client.Resource(folderGVR).Namespace(namespace), parentUID, child.Name)
 		// The folders API stamps the cascade finalizer on a subfolder that lacks it, so a deleted subfolder
