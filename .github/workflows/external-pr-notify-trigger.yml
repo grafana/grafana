@@ -19,6 +19,7 @@ jobs:
   capture:
     name: Capture PR number for handler
     runs-on: ubuntu-arm64-small
+    timeout-minutes: 5
     permissions: {}
     if: |
       !contains(github.event.pull_request.labels.*.name, 'pr/auto-triaged') &&
