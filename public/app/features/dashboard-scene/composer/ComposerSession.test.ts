@@ -1012,6 +1012,23 @@ describe('sessions with an optional tool', () => {
     expect(scene.getComposerSession()).toBe(session);
   });
 
+  it('keeps a waiting pick through the panel editor', async () => {
+    const scene = setup();
+    const session = enterWithoutTool(scene);
+    session.setTool('select');
+    const resolved = jest.fn();
+    void session.pickElement(live()).then(resolved);
+
+    scene.urlSync?.updateFromUrl({ editPanel: '1' });
+    await waitFor(() => expect(scene.state.editPanel).toBeDefined());
+    scene.urlSync?.updateFromUrl({ editPanel: null });
+    await Promise.resolve();
+
+    expect(getDashboardMode(scene.state)).toBe('composer');
+    expect(session.getOverlayState().picking).toBe(true);
+    expect(resolved).not.toHaveBeenCalled();
+  });
+
   it('does not go back into Composer for a session that ended outside it', async () => {
     const scene = setup();
     const session = enterWithoutTool(scene);

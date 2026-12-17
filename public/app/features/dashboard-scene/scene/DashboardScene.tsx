@@ -1158,6 +1158,7 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
     }
     const modeBefore = getDashboardMode(this.state);
     if (!this.switchToComposerMode()) {
+      // Not retried: a refused switch changes state itself, which would schedule another try.
       session.clearTool();
       return;
     }

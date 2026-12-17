@@ -213,4 +213,32 @@ describe('DashboardSceneRenderer Composer', () => {
     act(() => dashboard.urlSync?.updateFromUrl({ viewPanel: null }));
     expect(await screen.findByTestId('dashboard-composer-overlay')).toBeInTheDocument();
   });
+
+  it('keeps a selected tool and its waiting pick through panel view, and goes back into Composer after', async () => {
+    const dashboard = setup([
+      new AutoGridItem({ body: new VizPanel({ key: 'panel-1', title: 'CPU', pluginId: 'text' }) }),
+    ]);
+    let session!: ComposerSession;
+    act(() => {
+      session = ComposerSession.enter(dashboard, { optionalTool: true });
+    });
+    expect(await screen.findByTestId('dashboard-composer-overlay')).toBeInTheDocument();
+    act(() => session.setTool('select'));
+    expect(getDashboardMode(dashboard.state)).toBe('composer');
+    const resolved = jest.fn();
+    act(() => {
+      void session.pickElement(new AbortController().signal).then(resolved);
+    });
+
+    await act(async () => dashboard.urlSync?.updateFromUrl({ viewPanel: 'panel-1' }));
+    await waitFor(() => expect(screen.queryByTestId('dashboard-composer-overlay')).not.toBeInTheDocument());
+    expect(getDashboardMode(dashboard.state)).toBe('view');
+
+    await act(async () => dashboard.urlSync?.updateFromUrl({ viewPanel: null }));
+    expect(await screen.findByTestId('dashboard-composer-overlay')).toBeInTheDocument();
+    expect(getDashboardMode(dashboard.state)).toBe('composer');
+    expect(session.tool).toBe('select');
+    expect(session.getOverlayState().picking).toBe(true);
+    expect(resolved).not.toHaveBeenCalled();
+  });
 });
