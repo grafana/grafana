@@ -446,7 +446,7 @@ describe('applyDashboardSpec', () => {
   it('rebinds panel selection by ID across layouts on apply, undo, and redo', () => {
     const scene = buildScene(makeRowsSpec('Dashboard'));
     const sidebar = scene.state.sidebar;
-    sidebar.selectObject(findVizPanelByKey(scene, 'panel-1')!);
+    sidebar.openElementSettings(findVizPanelByKey(scene, 'panel-1')!);
     const originalSelection = sidebar.state.selectionContext.selected;
     const originalPane = sidebar.state.openPane!;
     const originalPanel = sidebar.getSelectedObject();
@@ -474,7 +474,7 @@ describe('applyDashboardSpec', () => {
   it('closes the pane when a selected ID no longer exists', () => {
     const scene = buildScene(makeRowsSpec('Dashboard'));
     const sidebar = scene.state.sidebar;
-    sidebar.selectObject(findVizPanelByKey(scene, 'panel-1')!);
+    sidebar.openElementSettings(findVizPanelByKey(scene, 'panel-1')!);
     expect(sidebar.state.openPane?.getId()).toBe('element');
 
     applyDashboardSpec({ scene, spec: makeSpec('Empty dashboard'), description: 'Apply spec', scope: 'code-pane' });
@@ -488,7 +488,7 @@ describe('applyDashboardSpec', () => {
     const scene = buildScene(makeRowsSpec('Dashboard'));
     const sidebar = scene.state.sidebar;
     const originalPanel = findVizPanelByKey(scene, 'panel-1')!;
-    sidebar.selectObject(originalPanel);
+    sidebar.openElementSettings(originalPanel);
 
     applyDashboardSpec({ scene, spec: makeTabsSpec('Dashboard'), description: 'Apply spec', scope: 'code-pane' });
     getEditableElementFor(sidebar.getSelectedObject())!.onChangeName!('Renamed after rebuild');
@@ -500,7 +500,7 @@ describe('applyDashboardSpec', () => {
   it('preserves multiple selected IDs and closes the pane if any selected panel is removed', () => {
     const scene = buildScene(makeRowsSpec('Dashboard'));
     const sidebar = scene.state.sidebar;
-    sidebar.selectObject(findVizPanelByKey(scene, 'panel-1')!);
+    sidebar.openElementSettings(findVizPanelByKey(scene, 'panel-1')!);
     sidebar.selectObject(findVizPanelByKey(scene, 'panel-2')!, { multi: true });
 
     applyDashboardSpec({ scene, spec: makeTabsSpec('Dashboard'), description: 'Apply spec', scope: 'code-pane' });

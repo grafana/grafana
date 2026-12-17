@@ -9,6 +9,7 @@ import { getCustomSearchHandler } from '@grafana/test-utils/handlers';
 import server, { setupMockServer } from '@grafana/test-utils/server';
 import { setTestFlags } from '@grafana/test-utils/unstable';
 import allHandlers from 'app/features/alerting/unified/mocks/server/all-handlers';
+import { setRulesAPIGroupVersions } from 'app/features/alerting/unified/mocks/server/configure';
 import {
   setupAlertmanagerConfigMapDefaultState,
   setupAlertmanagerStatusMapDefaultState,
@@ -40,7 +41,6 @@ import {
 import { type DashboardSearchItem, DashboardSearchItemType } from '../../search/types';
 
 import { type RulerGroupUpdatedResponse } from './api/alertRuleModel';
-import { resetRulesAPIVersion } from './api/rulesApiVersion';
 
 type Configurator<T> = (builder: T) => T;
 
@@ -308,6 +308,10 @@ export function setupMswServer() {
     setupBackendSrv();
   });
 
+  beforeEach(() => {
+    setRulesAPIGroupVersions(['v1beta1', 'v0alpha1']);
+  });
+
   afterEach(async () => {
     // The act wrap is needed because clearing the flag fires OpenFeature events while components
     // are still mounted.
@@ -324,7 +328,6 @@ export function setupMswServer() {
     resetUserStorage();
     resetHistorianState();
     resetAppPluginMetas();
-    resetRulesAPIVersion();
   });
 
   return server;
