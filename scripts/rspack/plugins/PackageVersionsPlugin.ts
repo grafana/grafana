@@ -13,9 +13,27 @@ interface PackageVersionsPluginOptions {
   packages: Record<string, string>;
 }
 
-function readVersion(packageJsonPath: string): string {
-  const { version }: { version: string } = JSON.parse(readFileSync(packageJsonPath, 'utf8'));
-  return version;
+// a build without the file is worse than a failed build: tools would fall back to guessing the version
+function readVersion(packageName: string, packageJsonPath: string): string {
+  let manifest: unknown;
+  try {
+    manifest = JSON.parse(readFileSync(packageJsonPath, 'utf8'));
+  } catch (error) {
+    throw new Error(`PackageVersionsPlugin: could not read the package.json of ${packageName} at ${packageJsonPath}`, {
+      cause: error,
+    });
+  }
+
+  if (
+    typeof manifest !== 'object' ||
+    manifest === null ||
+    !('version' in manifest) ||
+    typeof manifest.version !== 'string' ||
+    manifest.version === ''
+  ) {
+    throw new Error(`PackageVersionsPlugin: the package.json of ${packageName} has no version`);
+  }
+  return manifest.version;
 }
 
 // emits fe-package-versions.json into the build output, so tools can read which version of the independently
@@ -33,7 +51,7 @@ export default class PackageVersionsPlugin {
   private generate(): string {
     const packages: Record<string, string> = {};
     for (const [name, packageJsonPath] of Object.entries(this.options.packages)) {
-      packages[name] = readVersion(packageJsonPath);
+      packages[name] = readVersion(name, packageJsonPath);
     }
     return `${JSON.stringify({ schemaVersion: SCHEMA_VERSION, packages }, null, 2)}\n`;
   }

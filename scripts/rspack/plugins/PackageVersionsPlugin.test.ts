@@ -37,4 +37,16 @@ describe('PackageVersionsPlugin', () => {
       packages: { '@grafana/ui': '100.2.0' },
     });
   });
+
+  it('fails the build, naming the package, when its package.json cannot be read', async () => {
+    const missingPackageJson = path.join(FIXTURE_DIR, 'does-not-exist.package.json');
+
+    await expect(build({ '@grafana/ui': missingPackageJson })).rejects.toThrow(/@grafana\/ui/);
+  });
+
+  it('fails the build, naming the package, when its package.json has no version', async () => {
+    const packageJsonWithoutVersion = path.join(FIXTURE_DIR, 'no-version.package.json');
+
+    await expect(build({ '@grafana/ui': packageJsonWithoutVersion })).rejects.toThrow(/@grafana\/ui.*no version/);
+  });
 });
