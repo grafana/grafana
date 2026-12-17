@@ -3,22 +3,23 @@ package v1beta1
 import (
 	"context"
 
-	"github.com/grafana/grafana-app-sdk/resource"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/resource"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/resourceclient"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
 type LogsDrilldownDefaultColumnsClient struct {
-	client *resource.TypedClient[*LogsDrilldownDefaultColumns, *LogsDrilldownDefaultColumnsList]
+	client *resourceclient.TypedClient[*LogsDrilldownDefaultColumns, *LogsDrilldownDefaultColumnsList]
 }
 
 func NewLogsDrilldownDefaultColumnsClient(client resource.Client) *LogsDrilldownDefaultColumnsClient {
 	return &LogsDrilldownDefaultColumnsClient{
-		client: resource.NewTypedClient[*LogsDrilldownDefaultColumns, *LogsDrilldownDefaultColumnsList](client, LogsDrilldownDefaultColumnsKind()),
+		client: resourceclient.NewTypedClient[*LogsDrilldownDefaultColumns, *LogsDrilldownDefaultColumnsList](client, LogsDrilldownDefaultColumnsKind()),
 	}
 }
 
-func NewLogsDrilldownDefaultColumnsClientFromGenerator(generator resource.ClientGenerator) (*LogsDrilldownDefaultColumnsClient, error) {
-	c, err := generator.ClientFor(LogsDrilldownDefaultColumnsKind())
+func NewLogsDrilldownDefaultColumnsClientFromRegistry(registry *resourceclient.ClientRegistry) (*LogsDrilldownDefaultColumnsClient, error) {
+	c, err := registry.ClientFor(LogsDrilldownDefaultColumnsKind())
 	if err != nil {
 		return nil, err
 	}
@@ -34,37 +35,10 @@ func (c *LogsDrilldownDefaultColumnsClient) List(ctx context.Context, namespace 
 }
 
 func (c *LogsDrilldownDefaultColumnsClient) ListAll(ctx context.Context, namespace string, opts resource.ListOptions) (*LogsDrilldownDefaultColumnsList, error) {
-	resp, err := c.client.List(ctx, namespace, resource.ListOptions{
-		ResourceVersion: opts.ResourceVersion,
-		Limit:           opts.Limit,
-		LabelFilters:    opts.LabelFilters,
-		FieldSelectors:  opts.FieldSelectors,
-	})
-	if err != nil {
-		return nil, err
-	}
-	for resp.GetContinue() != "" {
-		page, err := c.client.List(ctx, namespace, resource.ListOptions{
-			Continue:        resp.GetContinue(),
-			ResourceVersion: opts.ResourceVersion,
-			Limit:           opts.Limit,
-			LabelFilters:    opts.LabelFilters,
-			FieldSelectors:  opts.FieldSelectors,
-		})
-		if err != nil {
-			return nil, err
-		}
-		resp.SetContinue(page.GetContinue())
-		resp.SetResourceVersion(page.GetResourceVersion())
-		resp.SetItems(append(resp.GetItems(), page.GetItems()...))
-	}
-	return resp, nil
+	return c.client.ListAll(ctx, namespace, opts)
 }
 
 func (c *LogsDrilldownDefaultColumnsClient) Create(ctx context.Context, obj *LogsDrilldownDefaultColumns, opts resource.CreateOptions) (*LogsDrilldownDefaultColumns, error) {
-	// Make sure apiVersion and kind are set
-	obj.APIVersion = GroupVersion.Identifier()
-	obj.Kind = LogsDrilldownDefaultColumnsKind().Kind()
 	return c.client.Create(ctx, obj, opts)
 }
 
@@ -80,7 +54,7 @@ func (c *LogsDrilldownDefaultColumnsClient) UpdateStatus(ctx context.Context, id
 	return c.client.Update(ctx, &LogsDrilldownDefaultColumns{
 		TypeMeta: metav1.TypeMeta{
 			Kind:       LogsDrilldownDefaultColumnsKind().Kind(),
-			APIVersion: GroupVersion.Identifier(),
+			APIVersion: LogsDrilldownDefaultColumnsKind().GroupVersion().Identifier(),
 		},
 		ObjectMeta: metav1.ObjectMeta{
 			ResourceVersion: opts.ResourceVersion,
@@ -91,6 +65,7 @@ func (c *LogsDrilldownDefaultColumnsClient) UpdateStatus(ctx context.Context, id
 	}, resource.UpdateOptions{
 		Subresource:     "status",
 		ResourceVersion: opts.ResourceVersion,
+		DryRun:          opts.DryRun,
 	})
 }
 

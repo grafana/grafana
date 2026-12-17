@@ -2,12 +2,12 @@ package logsdrilldown
 
 import (
 	"k8s.io/apiserver/pkg/authorization/authorizer"
-	restclient "k8s.io/client-go/rest"
 
-	"github.com/grafana/grafana-app-sdk/app"
-	"github.com/grafana/grafana-app-sdk/simple"
-	"github.com/grafana/grafana/apps/logsdrilldown/pkg/apis"
-	logsdrilldownapp "github.com/grafana/grafana/apps/logsdrilldown/pkg/app"
+	v3resource "github.com/grafana/grafana-plugin-sdk-go/v3/resource"
+
+	"github.com/grafana/grafana/apps/logsdrilldown/pkg/apis/logsdrilldown/v1alpha1"
+	"github.com/grafana/grafana/apps/logsdrilldown/pkg/apis/logsdrilldown/v1beta1"
+	"github.com/grafana/grafana/apps/logsdrilldown/pkg/apis/manifestdata"
 	appsdkapiserver "github.com/grafana/grafana/pkg/apiserver/appsdk"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/setting"
@@ -26,24 +26,26 @@ func (l *LogsDrilldownAppInstaller) GetAuthorizer() authorizer.Authorizer {
 	return GetAuthorizer()
 }
 
+// Kinds returns the app's kinds in every version its manifest lists.
+func Kinds() []v3resource.Kind {
+	return []v3resource.Kind{
+		v1alpha1.LogsDrilldownKind(),
+		v1alpha1.LogsDrilldownDefaultsKind(),
+		v1beta1.LogsDrilldownDefaultColumnsKind(),
+		v1beta1.LogsDrilldownDefaultLabelsKind(),
+	}
+}
+
+// RegisterAppInstaller installs the app from its grafana-plugin-sdk-go/v3
+// manifest and kinds. The app has no handlers: the embedded API server stores
+// its kinds.
 func RegisterAppInstaller(
 	cfg *setting.Cfg,
 	features featuremgmt.FeatureToggles,
 ) (*LogsDrilldownAppInstaller, error) {
-	installer := &LogsDrilldownAppInstaller{
-		cfg: cfg,
-	}
-	provider := simple.NewAppProvider(apis.LocalManifest(), nil, logsdrilldownapp.New)
-
-	appConfig := app.Config{
-		KubeConfig:   restclient.Config{}, // this will be overridden by the installer's InitializeApp method
-		ManifestData: *apis.LocalManifest().ManifestData,
-	}
-	i, err := appsdkapiserver.NewDefaultAppInstaller(provider, appConfig, apis.NewGoTypeAssociator())
+	i, err := appsdkapiserver.NewV3AppInstaller(manifestdata.LocalManifest(), Kinds(), nil)
 	if err != nil {
 		return nil, err
 	}
-	installer.AppInstaller = i
-
-	return installer, nil
+	return &LogsDrilldownAppInstaller{AppInstaller: i, cfg: cfg}, nil
 }

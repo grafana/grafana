@@ -5,22 +5,19 @@
 package v1beta1
 
 import (
-	"github.com/grafana/grafana-app-sdk/resource"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/resource"
 )
 
 // schema is unexported to prevent accidental overwrites
 var (
 	schemaLogsDrilldownDefaultLabels = resource.NewSimpleSchema("logsdrilldown.grafana.app", "v1beta1", NewLogsDrilldownDefaultLabels(), &LogsDrilldownDefaultLabelsList{}, resource.WithKind("LogsDrilldownDefaultLabels"),
-		resource.WithPlural("logsdrilldowndefaultlabels"), resource.WithScope(resource.NamespacedScope))
+		resource.WithResource("logsdrilldowndefaultlabels"), resource.WithNamespaced(true))
 	kindLogsDrilldownDefaultLabels = resource.Kind{
 		Schema: schemaLogsDrilldownDefaultLabels,
-		Codecs: map[resource.KindEncoding]resource.Codec{
-			resource.KindEncodingJSON: &LogsDrilldownDefaultLabelsJSONCodec{},
-		},
 	}
 )
 
-// Kind returns a resource.Kind for this Schema with a JSON codec
+// Kind returns a resource.Kind for this Schema
 func LogsDrilldownDefaultLabelsKind() resource.Kind {
 	return kindLogsDrilldownDefaultLabels
 }

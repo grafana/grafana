@@ -3,22 +3,23 @@ package v1beta1
 import (
 	"context"
 
-	"github.com/grafana/grafana-app-sdk/resource"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/resource"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/resourceclient"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
 type LogsDrilldownDefaultLabelsClient struct {
-	client *resource.TypedClient[*LogsDrilldownDefaultLabels, *LogsDrilldownDefaultLabelsList]
+	client *resourceclient.TypedClient[*LogsDrilldownDefaultLabels, *LogsDrilldownDefaultLabelsList]
 }
 
 func NewLogsDrilldownDefaultLabelsClient(client resource.Client) *LogsDrilldownDefaultLabelsClient {
 	return &LogsDrilldownDefaultLabelsClient{
-		client: resource.NewTypedClient[*LogsDrilldownDefaultLabels, *LogsDrilldownDefaultLabelsList](client, LogsDrilldownDefaultLabelsKind()),
+		client: resourceclient.NewTypedClient[*LogsDrilldownDefaultLabels, *LogsDrilldownDefaultLabelsList](client, LogsDrilldownDefaultLabelsKind()),
 	}
 }
 
-func NewLogsDrilldownDefaultLabelsClientFromGenerator(generator resource.ClientGenerator) (*LogsDrilldownDefaultLabelsClient, error) {
-	c, err := generator.ClientFor(LogsDrilldownDefaultLabelsKind())
+func NewLogsDrilldownDefaultLabelsClientFromRegistry(registry *resourceclient.ClientRegistry) (*LogsDrilldownDefaultLabelsClient, error) {
+	c, err := registry.ClientFor(LogsDrilldownDefaultLabelsKind())
 	if err != nil {
 		return nil, err
 	}
@@ -34,37 +35,10 @@ func (c *LogsDrilldownDefaultLabelsClient) List(ctx context.Context, namespace s
 }
 
 func (c *LogsDrilldownDefaultLabelsClient) ListAll(ctx context.Context, namespace string, opts resource.ListOptions) (*LogsDrilldownDefaultLabelsList, error) {
-	resp, err := c.client.List(ctx, namespace, resource.ListOptions{
-		ResourceVersion: opts.ResourceVersion,
-		Limit:           opts.Limit,
-		LabelFilters:    opts.LabelFilters,
-		FieldSelectors:  opts.FieldSelectors,
-	})
-	if err != nil {
-		return nil, err
-	}
-	for resp.GetContinue() != "" {
-		page, err := c.client.List(ctx, namespace, resource.ListOptions{
-			Continue:        resp.GetContinue(),
-			ResourceVersion: opts.ResourceVersion,
-			Limit:           opts.Limit,
-			LabelFilters:    opts.LabelFilters,
-			FieldSelectors:  opts.FieldSelectors,
-		})
-		if err != nil {
-			return nil, err
-		}
-		resp.SetContinue(page.GetContinue())
-		resp.SetResourceVersion(page.GetResourceVersion())
-		resp.SetItems(append(resp.GetItems(), page.GetItems()...))
-	}
-	return resp, nil
+	return c.client.ListAll(ctx, namespace, opts)
 }
 
 func (c *LogsDrilldownDefaultLabelsClient) Create(ctx context.Context, obj *LogsDrilldownDefaultLabels, opts resource.CreateOptions) (*LogsDrilldownDefaultLabels, error) {
-	// Make sure apiVersion and kind are set
-	obj.APIVersion = GroupVersion.Identifier()
-	obj.Kind = LogsDrilldownDefaultLabelsKind().Kind()
 	return c.client.Create(ctx, obj, opts)
 }
 
@@ -80,7 +54,7 @@ func (c *LogsDrilldownDefaultLabelsClient) UpdateStatus(ctx context.Context, ide
 	return c.client.Update(ctx, &LogsDrilldownDefaultLabels{
 		TypeMeta: metav1.TypeMeta{
 			Kind:       LogsDrilldownDefaultLabelsKind().Kind(),
-			APIVersion: GroupVersion.Identifier(),
+			APIVersion: LogsDrilldownDefaultLabelsKind().GroupVersion().Identifier(),
 		},
 		ObjectMeta: metav1.ObjectMeta{
 			ResourceVersion: opts.ResourceVersion,
@@ -91,6 +65,7 @@ func (c *LogsDrilldownDefaultLabelsClient) UpdateStatus(ctx context.Context, ide
 	}, resource.UpdateOptions{
 		Subresource:     "status",
 		ResourceVersion: opts.ResourceVersion,
+		DryRun:          opts.DryRun,
 	})
 }
 

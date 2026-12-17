@@ -22,7 +22,7 @@ import (
 	folder "github.com/grafana/grafana/apps/folder/pkg/apis/manifestdata"
 	iam "github.com/grafana/grafana/apps/iam/pkg/apis"
 	live "github.com/grafana/grafana/apps/live/pkg/apis/manifestdata"
-	logsdrilldown "github.com/grafana/grafana/apps/logsdrilldown/pkg/apis"
+	logsdrilldown "github.com/grafana/grafana/apps/logsdrilldown/pkg/apis/manifestdata"
 	playlist "github.com/grafana/grafana/apps/playlist/pkg/apis/manifestdata"
 	plugins "github.com/grafana/grafana/apps/plugins/pkg/apis"
 	preferences "github.com/grafana/grafana/apps/preferences/pkg/apis/manifestdata"
@@ -49,7 +49,7 @@ func generatedAppManifests() []*app.ManifestData {
 		folder.LocalManifest().ManifestData,
 		iam.LocalManifest().ManifestData,
 		live.LocalManifest().ManifestData,
-		logsdrilldown.LocalManifest().ManifestData,
+		v3ManifestData(logsdrilldown.LocalManifest()),
 		playlist.LocalManifest().ManifestData,
 		plugins.LocalManifest().ManifestData,
 		preferences.LocalManifest().ManifestData,

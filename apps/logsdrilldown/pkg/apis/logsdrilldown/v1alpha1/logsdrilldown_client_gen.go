@@ -3,22 +3,23 @@ package v1alpha1
 import (
 	"context"
 
-	"github.com/grafana/grafana-app-sdk/resource"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/resource"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/resourceclient"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
 type LogsDrilldownClient struct {
-	client *resource.TypedClient[*LogsDrilldown, *LogsDrilldownList]
+	client *resourceclient.TypedClient[*LogsDrilldown, *LogsDrilldownList]
 }
 
 func NewLogsDrilldownClient(client resource.Client) *LogsDrilldownClient {
 	return &LogsDrilldownClient{
-		client: resource.NewTypedClient[*LogsDrilldown, *LogsDrilldownList](client, LogsDrilldownKind()),
+		client: resourceclient.NewTypedClient[*LogsDrilldown, *LogsDrilldownList](client, LogsDrilldownKind()),
 	}
 }
 
-func NewLogsDrilldownClientFromGenerator(generator resource.ClientGenerator) (*LogsDrilldownClient, error) {
-	c, err := generator.ClientFor(LogsDrilldownKind())
+func NewLogsDrilldownClientFromRegistry(registry *resourceclient.ClientRegistry) (*LogsDrilldownClient, error) {
+	c, err := registry.ClientFor(LogsDrilldownKind())
 	if err != nil {
 		return nil, err
 	}
@@ -34,37 +35,10 @@ func (c *LogsDrilldownClient) List(ctx context.Context, namespace string, opts r
 }
 
 func (c *LogsDrilldownClient) ListAll(ctx context.Context, namespace string, opts resource.ListOptions) (*LogsDrilldownList, error) {
-	resp, err := c.client.List(ctx, namespace, resource.ListOptions{
-		ResourceVersion: opts.ResourceVersion,
-		Limit:           opts.Limit,
-		LabelFilters:    opts.LabelFilters,
-		FieldSelectors:  opts.FieldSelectors,
-	})
-	if err != nil {
-		return nil, err
-	}
-	for resp.GetContinue() != "" {
-		page, err := c.client.List(ctx, namespace, resource.ListOptions{
-			Continue:        resp.GetContinue(),
-			ResourceVersion: opts.ResourceVersion,
-			Limit:           opts.Limit,
-			LabelFilters:    opts.LabelFilters,
-			FieldSelectors:  opts.FieldSelectors,
-		})
-		if err != nil {
-			return nil, err
-		}
-		resp.SetContinue(page.GetContinue())
-		resp.SetResourceVersion(page.GetResourceVersion())
-		resp.SetItems(append(resp.GetItems(), page.GetItems()...))
-	}
-	return resp, nil
+	return c.client.ListAll(ctx, namespace, opts)
 }
 
 func (c *LogsDrilldownClient) Create(ctx context.Context, obj *LogsDrilldown, opts resource.CreateOptions) (*LogsDrilldown, error) {
-	// Make sure apiVersion and kind are set
-	obj.APIVersion = GroupVersion.Identifier()
-	obj.Kind = LogsDrilldownKind().Kind()
 	return c.client.Create(ctx, obj, opts)
 }
 
@@ -80,7 +54,7 @@ func (c *LogsDrilldownClient) UpdateStatus(ctx context.Context, identifier resou
 	return c.client.Update(ctx, &LogsDrilldown{
 		TypeMeta: metav1.TypeMeta{
 			Kind:       LogsDrilldownKind().Kind(),
-			APIVersion: GroupVersion.Identifier(),
+			APIVersion: LogsDrilldownKind().GroupVersion().Identifier(),
 		},
 		ObjectMeta: metav1.ObjectMeta{
 			ResourceVersion: opts.ResourceVersion,
@@ -91,6 +65,7 @@ func (c *LogsDrilldownClient) UpdateStatus(ctx context.Context, identifier resou
 	}, resource.UpdateOptions{
 		Subresource:     "status",
 		ResourceVersion: opts.ResourceVersion,
+		DryRun:          opts.DryRun,
 	})
 }
 

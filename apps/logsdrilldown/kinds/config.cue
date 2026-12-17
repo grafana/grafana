@@ -3,10 +3,10 @@ package kinds
 config: {
 	codegen: {
 		goGenPath: "./pkg/apis"
+		tsGenPath: "./plugin/src/generated"
 	}
 	definitions: {
 		genManifest: false
-		genCRDs:     false
 	}
 	kinds: {
 		grouping: "group"
