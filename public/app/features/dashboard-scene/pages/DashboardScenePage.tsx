@@ -9,6 +9,7 @@ import { Box } from '@grafana/ui';
 import { Page } from 'app/core/components/Page/Page';
 import PageLoader from 'app/core/components/PageLoader/PageLoader';
 import { type GrafanaRouteComponentProps } from 'app/core/navigation/types';
+import { isKioskMode } from 'app/core/utils/url';
 import {
   DashboardBrandingFooter,
   DashboardBrandingFooterVariant,
@@ -171,8 +172,6 @@ export function DashboardScenePage({ route, queryParams, location }: Props) {
     return null;
   }
 
-  // `locationSearchToObject()` parses `?kiosk` as `true` (boolean param). Some clients can emit `?kiosk=`, which parses as ''.
-  const isKioskMode = queryParams.kiosk === '1' || queryParams.kiosk === true || queryParams.kiosk === '';
   const hideFooter = shouldHideDashboardKioskFooter(queryParams.hideLogo);
 
   return (
@@ -199,7 +198,7 @@ export function DashboardScenePage({ route, queryParams, location }: Props) {
         variant={DashboardBrandingFooterVariant.Kiosk}
         paddingX={2}
         useMinHeight={true}
-        hide={!isKioskMode || hideFooter}
+        hide={!isKioskMode(queryParams.kiosk) || hideFooter}
       />
     </UrlSyncContextProvider>
   );

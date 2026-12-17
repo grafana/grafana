@@ -173,7 +173,7 @@ describe('VariableEditableElement', () => {
       isEditing: true,
     });
     activateFullSceneTree(dashboard);
-    dashboard.state.sidebar.selectObject(variable, { force: true });
+    dashboard.state.sidebar.openElementSettings(variable);
     renderVariableSidebar(dashboard);
 
     expect(await screen.findByText(notice)).toBeInTheDocument();
@@ -203,7 +203,7 @@ describe('VariableEditableElement', () => {
       isEditing: true,
     });
     activateFullSceneTree(dashboard);
-    dashboard.state.sidebar.selectObject(variable, { force: true });
+    dashboard.state.sidebar.openElementSettings(variable);
     renderVariableSidebar(dashboard);
 
     await userEvent.click(await screen.findByRole('button', { name: 'Remove' }));
@@ -419,7 +419,7 @@ function buildDashboardVariableScene(
   });
 
   activateFullSceneTree(dashboard);
-  dashboard.state.sidebar.selectObject(variable, { force: true });
+  dashboard.state.sidebar.openElementSettings(variable);
 
   return { dashboard, variableSet };
 }

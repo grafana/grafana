@@ -581,7 +581,7 @@ describe('DashboardScene', () => {
       });
 
       it('restores dashboard options after an Assistant layout replacement in Viewing', () => {
-        scene.state.sidebar.selectObject(scene);
+        scene.state.sidebar.openElementSettings(scene);
         scene.setDashboardMode('view');
         scene.setState({ sidebar: new DashboardSidebar() });
         scene.applyDashboardMode();
@@ -594,7 +594,7 @@ describe('DashboardScene', () => {
 
       it('does not reopen options for a panel removed in Viewing', async () => {
         const panel = findVizPanelByKey(scene, 'panel-1')!;
-        scene.state.sidebar.selectObject(panel);
+        scene.state.sidebar.openElementSettings(panel);
         scene.setDashboardMode('view');
         await scene.withAssistantWrite(async () => scene.removePanel(panel));
         scene.setDashboardMode('edit');
