@@ -425,24 +425,33 @@ func validateUIRoutes(obj *customv0alpha1.CustomKind, api *customv0alpha1.Custom
 		if !strings.Contains(*route, routeNameParam) {
 			return fmt.Errorf("spec.extensions.ui.route must contain %s", routeNameParam)
 		}
-		if err := validatePluginPage(plugin, strings.ReplaceAll(*route, routeNameParam, "name"), len(*route)); err != nil {
+		if err := validatePluginPage(plugin, *route, true); err != nil {
 			return fmt.Errorf("spec.extensions.ui.route: %w", err)
 		}
 	}
 	if route := ext.Ui.CreateRoute; route != nil {
-		if err := validatePluginPage(plugin, *route, len(*route)); err != nil {
+		if err := validatePluginPage(plugin, *route, false); err != nil {
 			return fmt.Errorf("spec.extensions.ui.createRoute: %w", err)
 		}
 	}
 	return nil
 }
 
-// validatePluginPage checks that p, with any {name} replaced, is a clean path
-// under /a/<plugin>/.
-func validatePluginPage(plugin, p string, length int) error {
+// validatePluginPage checks that route is a clean path under /a/<plugin>/.
+// With withName, it may contain {name} after that prefix.
+func validatePluginPage(plugin, route string, withName bool) error {
 	prefix := "/a/" + plugin + "/"
-	if length > maxUIRouteLength {
+	if len(route) > maxUIRouteLength {
 		return fmt.Errorf("must be at most %d characters", maxUIRouteLength)
+	}
+	// Checked before {name} is replaced, so the object's name can't form part
+	// of the plugin segment, as in /a/my-{name}-app/ for plugin my-name-app.
+	if !strings.HasPrefix(route, prefix) {
+		return fmt.Errorf("must be a page of plugin %q, under %s", plugin, prefix)
+	}
+	p := route
+	if withName {
+		p = strings.ReplaceAll(route, routeNameParam, "name")
 	}
 	if !routePattern.MatchString(p) {
 		return fmt.Errorf("must be a path of letters, digits, /, ., _, ~ and -, with %s as its only parameter", routeNameParam)
