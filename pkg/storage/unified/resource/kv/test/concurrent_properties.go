@@ -76,9 +76,9 @@ type concurrentBatchOp struct {
 	expected valueRef
 	fallback concurrentValue
 	guarded  bool
-	// mayNoop marks a delete that a write to the same key overlaps. See
-	// markLooseDeletes.
-	mayNoop bool
+	// survivors are the values that overlapping writes put at a delete's
+	// key. See markLooseDeletes.
+	survivors []valueRef
 }
 
 // concurrentOp is one KV call. Keys are indexes into the example's pool, and
@@ -93,9 +93,9 @@ type concurrentOp struct {
 	keys    []int
 	list    kvpkg.ListOptions
 	batch   []concurrentBatchOp
-	// mayNoop marks a delete that a write to the same key overlaps. See
-	// markLooseDeletes.
-	mayNoop bool
+	// survivors are the values that overlapping writes put at a delete's
+	// key. See markLooseDeletes.
+	survivors []valueRef
 }
 
 type keyRef struct {
@@ -133,8 +133,8 @@ type concurrentState [concurrentPoolSize]valueRef
 //
 // Keys and BatchGet must each observe a single point in that order, and so
 // must each batch, which takes effect entirely or not at all. The one
-// exception is that a delete may have no effect when a write to the same key
-// overlaps it. At read committed, SQL databases don't lock a row a delete
+// exception is that a delete may leave in place a value that an overlapping
+// write put at its key. At read committed, SQL databases don't lock a row a delete
 // finds missing, so a concurrent insert can survive the delete even though no
 // order of the two calls explains it.
 //
@@ -356,7 +356,7 @@ func runConcurrentExample(t *rapid.T, kv kvpkg.KV, prefix string, pool []string,
 				case "batchGet":
 					observe(concurrentBatchGet(t, kv, op.section, prefix, pool, op.keys, written))
 				case "save":
-					record(op, call, concurrentSave(kv, t, op.section, prefix+pool[op.key], op.value.bytes()))
+					observe(concurrentSave(kv, t, op.section, prefix+pool[op.key], op.value.bytes()))
 				case "delete":
 					record(op, call, unknownIf(kv.Delete(ctx, op.section, prefix+pool[op.key])))
 				case "batchDelete":
@@ -578,6 +578,7 @@ func concurrentBatchGet(t propertyT, kv kvpkg.KV, section, prefix string, pool [
 		}
 		i, violation := poolIndex(prefix, pool, pair.Key)
 		if violation != "" {
+			_ = pair.Value.Close()
 			return concurrentResult{}, violation
 		}
 		got, err := kvpkg.ReadAllAndClose(pair.Value)
@@ -622,13 +623,19 @@ func expectedPairs(state concurrentState, keys []int) []keyRef {
 	return pairs
 }
 
-func concurrentSave(kv kvpkg.KV, t propertyT, section, key string, value []byte) concurrentResult {
+// concurrentSave returns a violation if the writer accepts fewer bytes than
+// it was given without an error, which io.Writer does not allow.
+func concurrentSave(kv kvpkg.KV, t propertyT, section, key string, value []byte) (concurrentResult, string) {
 	writer, err := kv.Save(t.Context(), section, key)
 	if err != nil {
-		return unknownIf(err)
+		return unknownIf(err), ""
 	}
-	_, err = writer.Write(value)
-	return unknownIf(errors.Join(err, writer.Close()))
+	n, err := writer.Write(value)
+	err = errors.Join(err, writer.Close())
+	if n < len(value) && err == nil {
+		return concurrentResult{}, fmt.Sprintf("%s: wrote %d of %d bytes without an error", key, n, len(value))
+	}
+	return unknownIf(err), ""
 }
 
 func concurrentBatch(kv kvpkg.KV, t propertyT, section, prefix string, pool []string, batch []concurrentBatchOp, written map[valueRef][]byte) concurrentResult {
@@ -687,7 +694,7 @@ func applyConcurrentBatch(state concurrentState, batch []concurrentBatchOp) []ba
 				outcomes = append(outcomes, batchOutcome{state, i, kvpkg.ErrCompareAndSwapFailed})
 				return
 			case b.mode == kvpkg.BatchOpDelete:
-				if b.mayNoop && exists && !held[b.key] {
+				if slices.Contains(b.survivors, next[b.key]) && !held[b.key] {
 					apply(next, held, i+1)
 				}
 				next[b.key] = valueRef{}
@@ -702,8 +709,11 @@ func applyConcurrentBatch(state concurrentState, batch []concurrentBatchOp) []ba
 	return outcomes
 }
 
-// markLooseDeletes sets mayNoop on every delete that overlaps a call from
-// another client writing the same key in the same section. A batch that was
+// markLooseDeletes sets the survivors of every delete: the values that calls
+// from other clients overlapping it write to the same key in the same
+// section. The delete may leave such a value in place, because it found the
+// key missing or the row replaced. A value the key held before can't
+// survive, since the delete found and locked its row. A batch that was
 // rejected wrote nothing, so it doesn't count.
 func markLooseDeletes(history []porcupine.Operation) []porcupine.Operation {
 	type write struct {
@@ -711,38 +721,43 @@ func markLooseDeletes(history []porcupine.Operation) []porcupine.Operation {
 		call, ret int64
 		section   string
 		key       int
+		ref       valueRef
 	}
 	var writes []write
 	for _, op := range history {
 		in := op.Input.(concurrentOp)
 		if in.kind == "save" {
-			writes = append(writes, write{op.ClientId, op.Call, op.Return, in.section, in.key})
+			writes = append(writes, write{op.ClientId, op.Call, op.Return, in.section, in.key, in.value.ref})
 		}
 		if out := op.Output.(concurrentResult); !out.unknown && out.batchIndex >= 0 {
 			continue
 		}
 		for _, b := range in.batch {
 			if b.mode != kvpkg.BatchOpDelete {
-				writes = append(writes, write{op.ClientId, op.Call, op.Return, in.section, b.key})
+				writes = append(writes, write{op.ClientId, op.Call, op.Return, in.section, b.key, b.value.ref})
 			}
 		}
 	}
-	overlapped := func(op porcupine.Operation, section string, key int) bool {
-		return slices.ContainsFunc(writes, func(w write) bool {
-			return w.client != op.ClientId && w.section == section && w.key == key && w.call < op.Return && op.Call < w.ret
-		})
+	survivors := func(op porcupine.Operation, section string, key int) []valueRef {
+		var refs []valueRef
+		for _, w := range writes {
+			if w.client != op.ClientId && w.section == section && w.key == key && w.call < op.Return && op.Call < w.ret {
+				refs = append(refs, w.ref)
+			}
+		}
+		return refs
 	}
 	history = slices.Clone(history)
 	for i, op := range history {
 		in := op.Input.(concurrentOp)
 		switch in.kind {
 		case "delete":
-			in.mayNoop = overlapped(op, in.section, in.key)
+			in.survivors = survivors(op, in.section, in.key)
 		case "batch":
 			in.batch = slices.Clone(in.batch)
 			for j, b := range in.batch {
 				if b.mode == kvpkg.BatchOpDelete {
-					in.batch[j].mayNoop = overlapped(op, in.section, b.key)
+					in.batch[j].survivors = survivors(op, in.section, b.key)
 				}
 			}
 		}
@@ -791,7 +806,7 @@ func concurrentModel(pool []string) porcupine.Model {
 				return []any{s}
 			case "delete":
 				states := []any{}
-				if in.mayNoop && s[in.key] != (valueRef{}) {
+				if slices.Contains(in.survivors, s[in.key]) {
 					states = append(states, s)
 				}
 				s[in.key] = valueRef{}
@@ -831,8 +846,8 @@ func describeConcurrentOp(pool []string, in concurrentOp, out concurrentResult) 
 		call = fmt.Sprintf("save(%s, %s)", pool[in.key], in.value.ref)
 	case "delete":
 		call = fmt.Sprintf("delete(%s)", pool[in.key])
-		if in.mayNoop {
-			call += " (may have no effect)"
+		if len(in.survivors) > 0 {
+			call += fmt.Sprintf(" (may keep %v)", in.survivors)
 		}
 	case "keys":
 		order := "asc"
@@ -853,8 +868,8 @@ func describeConcurrentOp(pool []string, in concurrentOp, out concurrentResult) 
 			switch b.mode {
 			case kvpkg.BatchOpDelete:
 				parts[i] = fmt.Sprintf("%s %s", mode, pool[b.key])
-				if b.mayNoop {
-					parts[i] += "?"
+				if len(b.survivors) > 0 {
+					parts[i] += fmt.Sprintf(" (may keep %v)", b.survivors)
 				}
 			case kvpkg.BatchOpCompareAndSwap:
 				parts[i] = fmt.Sprintf("%s %s=%s if %s", mode, pool[b.key], b.value.ref, b.expected)
