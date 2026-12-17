@@ -189,8 +189,25 @@ describe('delete rule', () => {
       await user.click(byRole('button').get());
 
       expect(await byText(/error: no rule matching identifier found/).find()).toBeInTheDocument();
+      expect(byText(/failed to delete the rule/i).get()).toBeInTheDocument();
       expect(byText(/this rule has already been deleted/i).query()).not.toBeInTheDocument();
     });
+  });
+
+  it('should show an error when the rule group cannot be loaded', async () => {
+    const rule = mockCombinedRule({ name: 'r1', rulerRule: mockGrafanaRulerRule({ uid: 'r1' }) });
+    setRulerRuleGroupHandler({ response: HttpResponse.json({ message: 'ruler is down' }, { status: 500 }) });
+
+    const { user } = render(
+      <>
+        <AppNotificationList />
+        <DeleteTestComponent rule={rule} />
+      </>
+    );
+    await user.click(byRole('button').get());
+
+    expect(await byText(/failed to delete the rule/i).find()).toBeInTheDocument();
+    expect(byText(/^error:/).get()).toBeInTheDocument();
   });
 });
 

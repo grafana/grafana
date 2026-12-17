@@ -4,6 +4,7 @@ import { type EditableRuleIdentifier, type RuleGroupIdentifier } from 'app/types
 
 import { alertRuleApi } from '../../api/alertRuleApi';
 import { RuleNotFoundError, deleteRuleAction } from '../../reducers/ruler/ruleGroups';
+import { stringifyErrorLike } from '../../utils/misc';
 import { isGrafanaRuleIdentifier } from '../../utils/rules';
 import { useAsync } from '../useAsync';
 
@@ -35,6 +36,8 @@ export function useDeleteRuleFromGroup() {
         notifyApp.warning(t('alerting.rules.delete-rule.already-deleted', 'This rule has already been deleted'));
         return;
       }
+      // Loading the group runs without an error toast, so without this a failed delete would show nothing.
+      notifyApp.error(t('alerting.rules.delete-rule.error', 'Failed to delete the rule'), stringifyErrorLike(error));
       throw error;
     }
     const { newRuleGroupDefinition, rulerConfig } = produced;
