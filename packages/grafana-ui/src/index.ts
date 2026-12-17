@@ -403,10 +403,10 @@ export { VariablesInputModal } from './components/Actions/VariablesInputModal';
 // These will be removed in the future
 // -----------------------------------------------------
 
-export { GraphNG, type GraphNGProps } from './graveyard/GraphNG/GraphNG';
+export { GraphNG, buildScaleKey, preparePlotFrame } from './graveyard/GraphNG/exports';
+export { type GraphNGProps } from './graveyard/GraphNG/GraphNG';
 export { TimeSeries } from './graveyard/TimeSeries/TimeSeries';
 export { useGraphNGContext } from './graveyard/GraphNG/hooks';
-export { preparePlotFrame, buildScaleKey } from './graveyard/GraphNG/utils';
 export { type GraphNGLegendEvent } from './graveyard/GraphNG/types';
 
 export { ZoomPlugin } from './graveyard/uPlot/plugins/ZoomPlugin';

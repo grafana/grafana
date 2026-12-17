@@ -8,6 +8,7 @@ import { hasVisibleLegendSeries, PlotLegend } from '../../components/uPlot/PlotL
 import { UPlotConfigBuilder } from '../../components/uPlot/config/UPlotConfigBuilder';
 import { withTheme2 } from '../../themes/ThemeContext';
 import { GraphNG, GraphNGProps, PropDiffFn } from '../GraphNG/GraphNG';
+import { useRemovalUsage } from '../removalUsage';
 
 import { preparePlotConfigBuilder } from './utils';
 
@@ -58,5 +59,8 @@ class UnthemedTimeSeries extends Component<TimeSeriesProps> {
   }
 }
 
-export const TimeSeries = withTheme2(UnthemedTimeSeries);
+export const TimeSeries = withTheme2(function TimeSeries(props: React.ComponentProps<typeof UnthemedTimeSeries>) {
+  useRemovalUsage('TimeSeries');
+  return <UnthemedTimeSeries {...props} />;
+});
 TimeSeries.displayName = 'TimeSeries';
