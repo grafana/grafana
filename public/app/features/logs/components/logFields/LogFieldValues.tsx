@@ -1,5 +1,5 @@
 import { css, cx } from '@emotion/css';
-import { type ChangeEvent, type UIEvent, useCallback, useMemo, useRef, useState } from 'react';
+import { type ChangeEvent, type UIEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { type DataFrame, type GrafanaTheme2 } from '@grafana/data';
 import { t } from '@grafana/i18n';
@@ -55,6 +55,14 @@ export const LogFieldValues = ({ dataFrames, filters, name }: LogFieldValuesProp
     ? matchingValues.slice(0, pages * PAGE_SIZE)
     : matchingValues.slice(0, TOP_VALUES_COUNT);
 
+  // A tall viewport can fit a whole page without overflowing, and then there is nothing to scroll to load the next one
+  useEffect(() => {
+    const list = listRef.current;
+    if (expanded && list && list.scrollHeight <= list.clientHeight && pages * PAGE_SIZE < matchingValues.length) {
+      setPages((current) => current + 1);
+    }
+  }, [expanded, matchingValues.length, pages]);
+
   const resetList = () => {
     setPages(1);
     listRef.current?.scrollTo({ top: 0 });
@@ -99,6 +107,7 @@ export const LogFieldValues = ({ dataFrames, filters, name }: LogFieldValuesProp
           <Stack alignItems="center" gap={1} wrap="wrap">
             <div className={styles.search}>
               <Input
+                aria-label={t('logs.log-fields.search-values-placeholder', 'Search loaded values')}
                 onChange={onSearchChange}
                 placeholder={t('logs.log-fields.search-values-placeholder', 'Search loaded values')}
                 prefix={<Icon name="search" />}
