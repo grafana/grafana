@@ -1,11 +1,20 @@
-import { locationService } from '@grafana/runtime';
+import { locationSearchToObject, locationService } from '@grafana/runtime';
 import { FlagKeys } from '@grafana/runtime/internal';
 import { setTestFlags } from '@grafana/test-utils/unstable';
 import { contextSrv } from 'app/core/services/context_srv';
+import { KioskMode } from 'app/types/dashboard';
 
 import { AppChromeService, getPageTitle } from './AppChromeService';
 
 describe('AppChromeService', () => {
+  it('enables full kiosk mode when the renderer serializes ?kiosk as ?kiosk=', () => {
+    const chrome = new AppChromeService();
+
+    chrome.setKioskModeFromUrl(locationSearchToObject('?kiosk=&orgId=1&render=1').kiosk);
+
+    expect(chrome.state.getValue().kioskMode).toBe(KioskMode.Full);
+  });
+
   it('does not read the location when login tab title preservation is disabled', () => {
     const originalSignedIn = contextSrv.user.isSignedIn;
     setTestFlags({ [FlagKeys.GrafanaPreserveLoginTabTitle]: false });
