@@ -34,10 +34,11 @@ import { ScriptedDashboardsDisabledPage } from '../components/ScriptedDashboards
 import { SuggestedDashboardsBanner } from '../components/SuggestedDashboardsBanner';
 import { DashboardLifecycleBanner } from '../lifecycle/DashboardLifecycleBanner';
 import { DashboardPrompt } from '../saving/DashboardPrompt';
+import { type DashboardScene } from '../scene/DashboardScene';
 import { preserveDashboardSceneStateInLocalStorage } from '../utils/dashboardSessionState';
 import { useScenesFlickeringFix } from '../utils/utils';
 
-import { getDashboardScenePageStateManager } from './DashboardScenePageStateManager';
+import { getDashboardScenePageStateManager, loadDraftOfTemplate } from './DashboardScenePageStateManager';
 import { shouldHideDashboardKioskFooter } from './utils';
 
 // Loaded on demand so the dashboard-library UI stays out of the dashboard page chunk.
@@ -60,6 +61,11 @@ export interface Props extends Omit<
   'match'
 > {}
 
+/** Whether `location` is a dashboard page showing a draft (pending changes). */
+function opensDraft({ pathname, search }: { pathname: string; search: string }) {
+  return pathname.startsWith('/d/') && new URLSearchParams(search).has('pendingChanges');
+}
+
 export function DashboardScenePage({ route, queryParams, location }: Props) {
   const params = useParams();
   const { type, slug, uid } = params;
@@ -69,7 +75,7 @@ export function DashboardScenePage({ route, queryParams, location }: Props) {
   // Used by /dashboard/provisioning/:slug/preview/* to load dashboards based on their file path in a remote repository
   // Also used by /dashboard/assistant-preview/* to load the assistant preview dashboard
   const path = params['*'];
-  const prevMatch = usePrevious({ params });
+  const prevMatch = usePrevious({ params, routeName: route.routeName });
   const stateManager = getDashboardScenePageStateManager();
   const { dashboard, isLoading, loadError } = stateManager.useState();
   // After scene migration is complete and we get rid of old dashboard we should refactor dashboardWatcher so this route reload is not need
@@ -77,14 +83,18 @@ export function DashboardScenePage({ route, queryParams, location }: Props) {
   // Selects which pending changes the same dashboard previews (see pendingChangePreview.ts).
   const pendingChanges = queryParams.pendingChanges;
   const prevParams = useRef<Params<string>>(params);
+  // The template shown while the draft it may have become loads.
+  const keptTemplate = useRef<DashboardScene | undefined>(undefined);
 
   useScenesFlickeringFix();
 
   useEffect(() => {
+    const template = keptTemplate.current;
+    keptTemplate.current = undefined;
     if (route.routeName === DashboardRoutes.Normal && type === 'snapshot') {
       stateManager.loadSnapshot(slug!);
     } else {
-      stateManager.loadDashboard({
+      const options = {
         uid:
           (route.routeName === DashboardRoutes.Provisioning || route.routeName === DashboardRoutes.AssistantPreview
             ? path
@@ -95,13 +105,22 @@ export function DashboardScenePage({ route, queryParams, location }: Props) {
         urlFolderUid: queryParams.folderUid,
         dashboardTemplateUid: queryParams.dashboardTemplateUid,
         editTemplate: queryParams.editTemplate === true,
-      });
+      };
+      if (template && stateManager.state.dashboard === template) {
+        loadDraftOfTemplate(stateManager, template, options);
+      } else {
+        stateManager.loadDashboard(options);
+      }
     }
 
     return () => {
       getDashboardSceneProfiler().cancelProfile();
       preserveDashboardSceneStateInLocalStorage(locationService.getSearch(), uid);
-      stateManager.clearState();
+      if (route.routeName === DashboardRoutes.Template && opensDraft(locationService.getLocation())) {
+        keptTemplate.current = stateManager.state.dashboard;
+      } else {
+        stateManager.clearState();
+      }
       stateManager.resetActiveManager();
     };
 
@@ -166,7 +185,9 @@ export function DashboardScenePage({ route, queryParams, location }: Props) {
   // Do not render anything when transitioning from one dashboard to another
   // A bit tricky for transition to or from Home dashboard that does not have a uid in the url (but could have it in the dashboard model)
   // if prevMatch is undefined we are going from normal route to home route or vice versa
-  if (type !== 'snapshot' && (!prevMatch || uid !== prevMatch?.params.uid)) {
+  // A template that opens as a draft stays: it may be the draft (see loadDraftOfTemplate).
+  const templateToDraft = prevMatch?.routeName === DashboardRoutes.Template && opensDraft(location);
+  if (type !== 'snapshot' && !templateToDraft && (!prevMatch || uid !== prevMatch?.params.uid)) {
     console.log('skipping rendering');
     return null;
   }

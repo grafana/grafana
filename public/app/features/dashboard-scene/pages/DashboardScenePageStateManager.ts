@@ -2,7 +2,7 @@ import { locationUtil, type UrlQueryMap } from '@grafana/data';
 import { t } from '@grafana/i18n';
 import { config, getBackendSrv, isFetchError, locationService, getDataSourceInstanceSettings } from '@grafana/runtime';
 import { FlagKeys, getFeatureFlagClient, getPanelPluginMetasMap, UserStorage } from '@grafana/runtime/internal';
-import { sceneGraph } from '@grafana/scenes';
+import { sceneGraph, syncStateFromSearchParams } from '@grafana/scenes';
 import {
   type Spec as DashboardV2Spec,
   type VariableKind,
@@ -74,6 +74,7 @@ import {
 import { resumeRecordingPendingChanges } from '../lifecycle/pendingChangesHistory';
 import { setPendingChangesPageClose, setPendingChangesPageReload } from '../lifecycle/pendingChangesPageReload';
 import { openPendingChangesForEditing } from '../lifecycle/pendingChangesSave';
+import { diffDashboardSpecs } from '../lifecycle/specDiff';
 import { type PanelEditor } from '../panel-edit/PanelEditor';
 import { type DashboardScene } from '../scene/DashboardScene';
 import { buildNewDashboardSaveModel, buildNewDashboardSaveModelV2 } from '../serialization/buildNewDashboardSaveModel';
@@ -1902,6 +1903,63 @@ async function swapInFromServer(
   // The page draws what goes with the scene (the pending changes banner) when its state changes, as a
   // load changes it. The scene is the same, so tell the page: it reads the pending changes loaded now.
   manager.setState({ dashboard: open });
+  return true;
+}
+
+/**
+ * Loads the draft `options` names over `template`, the dashboard template the page shows. The
+ * Assistant saves a template it starts on as the draft of a new dashboard, and opens the draft: when
+ * the draft is the template as shown, the page keeps the scene and makes it the draft, so the page
+ * doesn't go blank and the panels don't query again. Any other draft loads as usual, unless the page
+ * moved on meanwhile.
+ */
+export async function loadDraftOfTemplate(
+  manager: UnifiedDashboardScenePageStateManager,
+  template: DashboardScene,
+  options: LoadDashboardOptions
+): Promise<void> {
+  try {
+    if (await showTemplateAsDraft(manager, template, options)) {
+      return;
+    }
+  } catch {
+    // The load below fails the same way, and shows the error as a load does.
+  }
+  if (manager.state.dashboard === template) {
+    manager.clearState();
+    await manager.loadDashboard(options);
+  }
+}
+
+async function showTemplateAsDraft(
+  manager: UnifiedDashboardScenePageStateManager,
+  template: DashboardScene,
+  options: LoadDashboardOptions
+): Promise<boolean> {
+  const rsp = await manager.fetchDashboard(options);
+  if (!rsp || !isDashboardV2Resource(rsp) || manager.state.dashboard !== template) {
+    return false;
+  }
+  const enriched = await manager.enrichLoadOptions(rsp, options);
+  const draft = manager.transformResponseToScene(rsp, enriched);
+  if (!draft || manager.state.dashboard !== template) {
+    return false;
+  }
+  // The URL sets the time range and variable values, on the template since the draft's URL opened,
+  // and on the draft as a load would.
+  syncStateFromSearchParams(draft, locationService.getSearch());
+  // Both as the draft's serializer saves them.
+  if (diffDashboardSpecs(draft.serializer.getSaveModel(template), draft.getSaveModel()).length > 0) {
+    return false;
+  }
+  // The spec is the same, so the scene stays: it takes what the draft is saved as, and how.
+  template.serializer = draft.serializer;
+  template.setState({ uid: draft.state.uid, version: draft.state.version, meta: draft.state.meta, isDirty: false });
+  template.setInitialSaveModel(rsp.spec, rsp.metadata, rsp.apiVersion);
+  template.rebaselineEditSession();
+  resumeRecordingPendingChanges(template);
+  openPendingChangesForEditing(template);
+  manager.setState({ dashboard: template, isLoading: false });
   return true;
 }
 
