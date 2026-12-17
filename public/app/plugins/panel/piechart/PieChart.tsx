@@ -2,9 +2,8 @@ import { css, cx } from '@emotion/css';
 import { localPoint } from '@visx/event';
 import { RadialGradient } from '@visx/gradient';
 import { Group } from '@visx/group';
-import Pie, { type PieArcDatum, type ProvidedProps } from '@visx/shape/lib/shapes/Pie';
-import { useTooltip, useTooltipInPortal } from '@visx/tooltip';
-import { type UseTooltipParams } from '@visx/tooltip/lib/hooks/useTooltip';
+import { Pie, type PieProvidedProps } from '@visx/shape';
+import { useTooltip, useTooltipInPortal, type UseTooltipParams } from '@visx/tooltip';
 import { useCallback } from 'react';
 import * as React from 'react';
 import tinycolor from 'tinycolor2';
@@ -32,6 +31,8 @@ import { getTooltipContainerStyles, useComponentInstanceId } from '@grafana/ui/i
 
 import { PieChartType, PieChartLabels } from './panelcfg.gen';
 import { filterDisplayItems, sumDisplayItemsReducer } from './utils';
+
+type PieArcDatum<Datum> = PieProvidedProps<Datum>['arcs'][number];
 
 /**
  * @beta
@@ -228,7 +229,7 @@ export const PieChart = ({
 
 interface SliceProps {
   arc: PieArcDatum<FieldDisplay>;
-  pie: ProvidedProps<FieldDisplay>;
+  pie: PieProvidedProps<FieldDisplay>;
   highlightState: HighLightState;
   fill: string;
   tooltip: UseTooltipParams<SeriesTableRowProps[]>;
@@ -408,7 +409,7 @@ function PieLabel({ arc, outerRadius, innerRadius, displayLabels, total, color, 
 }
 
 function getTooltipData(
-  pie: ProvidedProps<FieldDisplay>,
+  pie: PieProvidedProps<FieldDisplay>,
   arc: PieArcDatum<FieldDisplay>,
   tooltipOptions: VizTooltipOptions,
   gradientFills?: Map<FieldDisplay, string>
