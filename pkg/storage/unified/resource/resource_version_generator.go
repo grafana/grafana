@@ -1,7 +1,6 @@
 package resource
 
 import (
-	"context"
 	"crypto/rand"
 	"encoding/binary"
 	"errors"
@@ -18,8 +17,8 @@ const (
 	resourceVersionTimestampShift = resourceVersionNodeBits + resourceVersionSequenceBits
 	resourceVersionMaxTimestamp   = int64(1<<41 - 1)
 	resourceVersionMaxSequence    = int64(1<<resourceVersionSequenceBits - 1)
+	resourceVersionNodeMask       = int64(1<<resourceVersionNodeBits - 1)
 
-	resourceVersionClockRegression     = "clock_regression"
 	resourceVersionTimestampOutOfRange = "timestamp_out_of_range"
 )
 
@@ -33,6 +32,22 @@ func (e *resourceVersionGenerationError) Error() string {
 	return fmt.Sprintf("resource version generation failed: %s (current time %d, last emitted time %d)", e.reason, e.currentMillis, e.lastMillis)
 }
 
+// generatedResourceVersion describes how a resource version relates to the
+// wall clock it was generated with.
+type generatedResourceVersion struct {
+	rv int64
+	// regression is how far the wall clock was behind the last version this
+	// process emitted.
+	regression time.Duration
+	// bumped reports the version was raised above the clock to follow the
+	// version it had to exceed.
+	bumped bool
+}
+
+// snowflakeResourceVersionGenerator issues Snowflake IDs that keep increasing
+// whatever the wall clock does. A clock that moves backwards, or a millisecond
+// that runs out of sequence numbers, continues from the last emitted
+// timestamp, which the clock then catches up with.
 type snowflakeResourceVersionGenerator struct {
 	mu         sync.Mutex
 	now        func() time.Time
@@ -52,106 +67,81 @@ var processResourceVersions = func() *snowflakeResourceVersionGenerator {
 	if _, err := rand.Read(nodeBytes[:]); err != nil {
 		panic(fmt.Errorf("failed to generate resource version node ID: %w", err))
 	}
-	node := int64(binary.BigEndian.Uint16(nodeBytes[:])) & (1<<resourceVersionNodeBits - 1)
+	node := int64(binary.BigEndian.Uint16(nodeBytes[:])) & resourceVersionNodeMask
 	return newResourceVersionGenerator(node, time.Now)
 }()
 
-func (g *snowflakeResourceVersionGenerator) Generate() (int64, error) {
+// Generate returns a version greater than every one it returned before and
+// than after, which may be zero. Keeping this process's node bits keeps the
+// version unique even when it is raised to follow after.
+func (g *snowflakeResourceVersionGenerator) Generate(after int64) (generatedResourceVersion, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 
-	for {
-		// UnixMilli deliberately discards the monotonic component: persisted RVs must
-		// track wall time even after a clock correction.
-		now := g.now().UnixMilli()
-		if now < resourceVersionEpoch || now > resourceVersionEpoch+resourceVersionMaxTimestamp {
-			return 0, &resourceVersionGenerationError{reason: resourceVersionTimestampOutOfRange, currentMillis: now, lastMillis: g.lastMillis}
-		}
-		if now < g.lastMillis {
-			return 0, &resourceVersionGenerationError{reason: resourceVersionClockRegression, currentMillis: now, lastMillis: g.lastMillis}
-		}
-		sequence := int64(0)
-		if now == g.lastMillis {
-			if g.sequence == resourceVersionMaxSequence {
-				// Preserve Snowflake's backpressure at capacity rather than rejecting writes.
-				continue
-			}
-			sequence = g.sequence + 1
-		}
-		g.lastMillis = now
-		g.sequence = sequence
-		return (now-resourceVersionEpoch)<<resourceVersionTimestampShift | g.node<<resourceVersionSequenceBits | sequence, nil
+	// UnixMilli deliberately discards the monotonic component: persisted RVs
+	// track wall time when the clock allows it.
+	now := g.now().UnixMilli()
+	if now < resourceVersionEpoch || now > resourceVersionEpoch+resourceVersionMaxTimestamp {
+		return generatedResourceVersion{}, &resourceVersionGenerationError{reason: resourceVersionTimestampOutOfRange, currentMillis: now, lastMillis: g.lastMillis}
 	}
+
+	var generated generatedResourceVersion
+	millis, sequence := now, int64(0)
+	if millis <= g.lastMillis {
+		generated.regression = time.Duration(g.lastMillis-now) * time.Millisecond
+		millis, sequence = g.lastMillis, g.sequence+1
+	}
+
+	if afterMillis := snowflakeTimestampMillis(after); after > 0 && millis <= afterMillis {
+		afterNode := (after >> resourceVersionSequenceBits) & resourceVersionNodeMask
+		afterSequence := after & resourceVersionMaxSequence
+		if millis < afterMillis {
+			millis, sequence = afterMillis, 0
+			generated.bumped = true
+		}
+		// In after's millisecond, a higher node sorts after it with any
+		// sequence, the same node needs a higher sequence, and a lower node
+		// needs the next millisecond.
+		switch {
+		case g.node < afterNode:
+			millis, sequence = afterMillis+1, 0
+			generated.bumped = true
+		case g.node == afterNode && sequence <= afterSequence:
+			sequence = afterSequence + 1
+			generated.bumped = true
+		}
+	}
+
+	if sequence > resourceVersionMaxSequence {
+		millis, sequence = millis+1, 0
+	}
+	if millis > resourceVersionEpoch+resourceVersionMaxTimestamp {
+		return generatedResourceVersion{}, &resourceVersionGenerationError{reason: resourceVersionTimestampOutOfRange, currentMillis: now, lastMillis: g.lastMillis}
+	}
+
+	g.lastMillis, g.sequence = millis, sequence
+	generated.rv = (millis-resourceVersionEpoch)<<resourceVersionTimestampShift | g.node<<resourceVersionSequenceBits | sequence
+	return generated, nil
 }
 
 func snowflakeTimestampMillis(rv int64) int64 {
 	return (rv >> resourceVersionTimestampShift) + resourceVersionEpoch
 }
 
-type resourceVersionOrderingError struct {
-	rv        int64
-	minimumRV int64
-}
-
-func (e *resourceVersionOrderingError) Error() string {
-	return fmt.Sprintf("generated resource version %d is not greater than current resource version %d; please retry", e.rv, e.minimumRV)
-}
-
-func (k *kvStorageBackend) generateResourceVersionWithRetry(ctx context.Context, minimumRV int64) (int64, error) {
-	deadline := time.Now().Add(k.resourceVersionMaxWait)
-	var waitStarted time.Time
-	var waitReason string
-	outcome := "exhausted"
-	defer func() {
-		if !waitStarted.IsZero() {
-			k.metrics.ResourceVersionWaitDuration.WithLabelValues(waitReason, outcome).Observe(time.Since(waitStarted).Seconds())
+// generateResourceVersion returns a version greater than after, which is the
+// object's latest revision for a write and zero otherwise. Versions only have
+// to be ordered per object, so a version that would fall behind after, because
+// this host's clock is behind the one that wrote it, is raised past it rather
+// than waiting for the clock.
+func (k *kvStorageBackend) generateResourceVersion(after int64) (generatedResourceVersion, error) {
+	generated, err := k.resourceVersions.Generate(after)
+	if err != nil {
+		var failure *resourceVersionGenerationError
+		if errors.As(err, &failure) {
+			k.metrics.ResourceVersionGenerationFailures.WithLabelValues(failure.reason).Inc()
 		}
-	}()
-
-	for {
-		rv, err := k.generateResourceVersion()
-		var reason string
-		var wait time.Duration
-		if err != nil {
-			var failure *resourceVersionGenerationError
-			if !errors.As(err, &failure) || failure.reason != resourceVersionClockRegression {
-				return 0, err
-			}
-			reason = resourceVersionClockRegression
-			wait = time.Duration(failure.lastMillis-failure.currentMillis) * time.Millisecond
-		} else if rv <= minimumRV {
-			err = &resourceVersionOrderingError{rv: rv, minimumRV: minimumRV}
-			reason = "same_timestamp"
-			gap := snowflakeTimestampMillis(minimumRV) - snowflakeTimestampMillis(rv)
-			if gap > 0 {
-				reason = "clock_behind"
-			}
-			// The next millisecond is greater regardless of the node and sequence bits.
-			wait = time.Duration(gap+1) * time.Millisecond
-		} else {
-			outcome = "recovered"
-			return rv, nil
-		}
-
-		if k.resourceVersionMaxWait < 0 {
-			return 0, err
-		}
-
-		if waitStarted.IsZero() {
-			waitStarted = time.Now()
-			waitReason = reason
-		}
-		remaining := time.Until(deadline)
-		if remaining <= 0 || wait > remaining {
-			return 0, err
-		}
-		timer := time.NewTimer(wait)
-		select {
-		case <-ctx.Done():
-			timer.Stop()
-			outcome = "canceled"
-			return 0, ctx.Err()
-		case <-timer.C:
-		}
+		return generatedResourceVersion{}, err
 	}
+	k.metrics.ResourceVersionClockRegression.Set(generated.regression.Seconds())
+	return generated, nil
 }

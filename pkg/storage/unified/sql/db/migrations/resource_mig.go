@@ -323,6 +323,19 @@ func initResourceTables(mg *migrator.Migrator) string {
 		Cols: []string{"created"}, Type: migrator.IndexType,
 	}))
 
+	// Holds the keys the KV data section reserves for each object's newest
+	// revision. They are kept out of resource_history, whose key_path index is
+	// not unique, so the primary key can enforce creates and serialize swaps.
+	resource_latest_table := migrator.Table{
+		Name: "resource_latest",
+		Columns: []*migrator.Column{
+			{Name: "key_path", Type: migrator.DB_NVarchar, Length: 2048, Nullable: false, IsPrimaryKey: true, IsLatin: true},
+			{Name: "value", Type: migrator.DB_Text, Nullable: false},
+		},
+	}
+	mg.AddMigration("create table "+resource_latest_table.Name, migrator.NewAddTableMigration(resource_latest_table))
+	mg.AddMigration("Change key_path collation of resource_latest in postgres", migrator.NewRawSQLMigration("").Postgres(`ALTER TABLE resource_latest ALTER COLUMN key_path TYPE VARCHAR(2048) COLLATE "C";`))
+
 	return marker
 }
 

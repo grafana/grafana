@@ -97,6 +97,7 @@ func TestKvStorageBackend_WriteEvent_ReusesPreviousKey(t *testing.T) {
 
 	tripsBefore, readsBefore := kvStore.stats()
 	listedBefore := kvStore.listed()
+	latestReadsBefore := kvStore.latestRead()
 	eventReadsBefore := kvStore.eventsRead()
 	_, err = backend.WriteEvent(ctx, WriteEvent{
 		Type:       resourcepb.WatchEvent_MODIFIED,
@@ -112,8 +113,9 @@ func TestKvStorageBackend_WriteEvent_ReusesPreviousKey(t *testing.T) {
 	require.Equal(t, tripsBefore, tripsAfter, "enrichment must not read resource bodies")
 	require.Equal(t, readsBefore, readsAfter)
 	require.Equal(t, eventReadsBefore, kvStore.eventsRead(), "enrichment must not look up previous events")
-	// The write lease makes the initial RV check the only data-key listing needed.
-	require.Equal(t, 1, kvStore.listed()-listedBefore)
+	// The object's latest key backs the RV check, so the write lists no data keys.
+	require.Equal(t, 0, kvStore.listed()-listedBefore)
+	require.Equal(t, 1, kvStore.latestRead()-latestReadsBefore)
 
 	eventKey, err := backend.eventStore.LastEventKey(ctx)
 	require.NoError(t, err)
