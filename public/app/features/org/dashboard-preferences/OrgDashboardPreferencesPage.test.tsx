@@ -294,6 +294,43 @@ describe('OrgDashboardPreferencesPage', () => {
       expect(screen.queryByRole('button', { name: 'Save preferences' })).not.toBeInTheDocument();
     });
 
+    it('keeps save disabled while a conflict reloads the tier', async () => {
+      setMockDashboardPreferences('namespace', { dashboard: { preload: true } });
+      let gets = 0;
+      let releaseReload = () => {};
+      const reloadReleased = new Promise<void>((resolve) => (releaseReload = resolve));
+      server.use(
+        http.get(`${DASHBOARD_PREFERENCES_URL}/:name`, async () => {
+          if (gets++ > 0) {
+            await reloadReleased;
+          }
+          return undefined;
+        }),
+        http.patch(
+          `${DASHBOARD_PREFERENCES_URL}/:name`,
+          () => {
+            setMockDashboardPreferences('namespace', { dashboard: { preload: true, cursorSync: 'Crosshair' } });
+            return HttpResponse.json(
+              { kind: 'Status', apiVersion: 'v1', metadata: {}, status: 'Failure', code: 409 },
+              { status: 409 }
+            );
+          },
+          { once: true }
+        )
+      );
+      const { user } = renderPage();
+
+      await user.click(await screen.findByRole('radio', { name: 'Tooltip' }));
+      await user.click(screen.getByRole('button', { name: 'Save preferences' }));
+      await waitFor(() => expect(gets).toBe(2));
+
+      expect(screen.getByRole('button', { name: 'Save preferences' })).toBeDisabled();
+      expect(screen.getByRole('button', { name: 'Discard' })).toBeDisabled();
+
+      releaseReload();
+      await waitFor(() => expect(screen.getByRole('radio', { name: 'Crosshair' })).toBeChecked());
+    });
+
     it('a save pinned to a deleted tier reloads it, and the next save creates it', async () => {
       // A reset field pins the patch to the tier's resourceVersion, and a pinned patch never creates the tier.
       let deleted = false;

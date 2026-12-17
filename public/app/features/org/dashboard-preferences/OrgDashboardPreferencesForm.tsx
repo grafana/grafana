@@ -40,7 +40,7 @@ export interface OrgDashboardPreferencesFormProps {
   readOnly: boolean;
   onSaved: () => void;
   /** Called after a conflict or a deleted tier, so the page reloads the tier and remounts the form with it. */
-  onConflict: () => void;
+  onConflict: () => Promise<void>;
 }
 
 type FieldErrors = Partial<Record<PreferenceField, string>>;
@@ -77,6 +77,8 @@ export function OrgDashboardPreferencesForm({
   const [baseline, setBaseline] = useState(stored);
   const [values, setValues] = useState<PreferenceValues>(() => toPreferenceValues(stored?.spec));
   const [errors, setErrors] = useState<FieldErrors>({});
+  // Until the reload remounts the form, a second save would be built on the stale tier.
+  const [reloading, setReloading] = useState(false);
 
   const saved = useMemo(() => toPreferenceValues(baseline?.spec), [baseline]);
   const patch = buildPreferencesPatch(baseline, values);
@@ -148,7 +150,12 @@ export function OrgDashboardPreferencesForm({
         setErrors(fieldErrors);
       } else if (isFetchError(error) && (error.status === 409 || (error.status === 404 && patch.metadata))) {
         // A patch pinned to a resourceVersion gets a 404 once the tier is deleted, rather than creating it.
-        onConflict();
+        setReloading(true);
+        try {
+          await onConflict();
+        } finally {
+          setReloading(false);
+        }
       }
     }
   };
@@ -294,10 +301,10 @@ export function OrgDashboardPreferencesForm({
               defaultValue_other: '{{count}} unsaved changes',
             })}
           </Text>
-          <Button variant="secondary" fill="outline" onClick={onDiscard} disabled={isSaving}>
+          <Button variant="secondary" fill="outline" onClick={onDiscard} disabled={isSaving || reloading}>
             {t('org.dashboard-preferences.discard', 'Discard')}
           </Button>
-          <Button onClick={onSave} disabled={isSaving}>
+          <Button onClick={onSave} disabled={isSaving || reloading}>
             {t('org.dashboard-preferences.save', 'Save preferences')}
           </Button>
         </div>
