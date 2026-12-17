@@ -16719,14 +16719,20 @@
     },
     "query-name-input": "Query name",
     "query-options-bar": {
-      "edit-option": "Edit {{label}}",
       "inspect-queries": "Inspect queries",
+      "interval-not-available": "not available",
       "label": {
         "interval": "Interval",
         "max-data-points": "Max data points",
         "min-interval": "Min interval",
         "relative-time": "Relative time",
         "time-shift": "Time shift"
+      },
+      "option-name": {
+        "default": "{{label}} {{value}}, default",
+        "interval-computed": "{{label}} {{value}}, computed",
+        "not-set": "{{label}}, not set",
+        "set": "{{label}} {{value}}"
       },
       "placeholder": {
         "no-limit": "No limit"
