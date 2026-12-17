@@ -20,6 +20,41 @@ export interface MigrationSelection {
   resourceCount: number;
 }
 
+export function ancestorUids(uid: string, parentByUid: ReadonlyMap<string, string | undefined>): string[] {
+  const ancestors: string[] = [];
+  const seen = new Set([uid]);
+  let parentUid = parentByUid.get(uid);
+  while (parentUid && !seen.has(parentUid)) {
+    ancestors.push(parentUid);
+    seen.add(parentUid);
+    parentUid = parentByUid.get(parentUid);
+  }
+  return ancestors;
+}
+
+export function updateSelectedFolders(
+  selected: ReadonlySet<string>,
+  uids: string[],
+  select: boolean,
+  allFolders: FolderRef[]
+): Set<string> {
+  const next = new Set(selected);
+  if (select) {
+    uids.forEach((uid) => next.add(uid));
+    return next;
+  }
+  const parentByUid = new Map(allFolders.map((folder) => [folder.uid, folder.parentUid]));
+  for (const uid of uids) {
+    next.delete(uid);
+    ancestorUids(uid, parentByUid).forEach((ancestor) => next.delete(ancestor));
+  }
+  return next;
+}
+
+function isFolderRow(row: FolderRow): boolean {
+  return row.uid !== GENERAL_FOLDER_UID && row.directResources.some((resource) => resource.kind.folderScoped);
+}
+
 /**
  * Resolves the table selection into the migrate job payload.
  *
@@ -37,19 +72,6 @@ export function resolveSelection(
 ): MigrationSelection {
   const parentByUid = new Map(allFolders.map((folder) => [folder.uid, folder.parentUid]));
 
-  const hasSelectedAncestor = (uid: string): boolean => {
-    const seen = new Set([uid]);
-    let parentUid = parentByUid.get(uid);
-    while (parentUid && !seen.has(parentUid)) {
-      if (selectedFolderUids.has(parentUid)) {
-        return true;
-      }
-      seen.add(parentUid);
-      parentUid = parentByUid.get(parentUid);
-    }
-    return false;
-  };
-
   const resources: ResourceRef[] = [];
   let resourceCount = 0;
   for (const folder of folders) {
@@ -58,8 +80,8 @@ export function resolveSelection(
     }
     resourceCount += folder.resourceCount;
 
-    if (folder.uid !== GENERAL_FOLDER_UID && parentByUid.has(folder.uid)) {
-      if (!hasSelectedAncestor(folder.uid)) {
+    if (isFolderRow(folder)) {
+      if (!ancestorUids(folder.uid, parentByUid).some((uid) => selectedFolderUids.has(uid))) {
         resources.push(toResourceRef(CORE_KINDS.folder, folder.uid));
       }
       continue;

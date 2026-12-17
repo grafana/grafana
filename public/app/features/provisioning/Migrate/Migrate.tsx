@@ -16,7 +16,7 @@ import { OverviewStatCards } from './OverviewStatCards';
 import { ResourcesToMigrate } from './ResourcesToMigrate';
 import { useMigrationData } from './hooks/useMigrationData';
 import { useUnsupportedCounts } from './hooks/useUnsupportedCounts';
-import { resolveSelection } from './selection';
+import { resolveSelection, updateSelectedFolders } from './selection';
 import { computeFolderCounts, computeKindTotals } from './stats';
 import { type FolderWarning, attachUnsupported, computeWarnings, folderPathLabels } from './unsupported';
 
@@ -167,11 +167,7 @@ export function Migrate() {
     setSelectedFolderUids(new Set());
   };
   const setFoldersSelected = (uids: string[], selected: boolean) => {
-    setSelectedFolderUids((prev) => {
-      const next = new Set(prev);
-      uids.forEach((uid) => (selected ? next.add(uid) : next.delete(uid)));
-      return next;
-    });
+    setSelectedFolderUids((prev) => updateSelectedFolders(prev, uids, selected, allFolders));
   };
 
   return (
