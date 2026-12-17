@@ -79,8 +79,7 @@ export function getRowKindMeta(item: RecentActivityItem): Pick<PageKindMeta, 'ba
   if (item.kind === 'dashboard' && viewsPanel(item.search)) {
     return { badge: t('home.recent-activity-tab.kind-panel', 'Panel'), icon: 'graph-bar' };
   }
-  const { badge, icon } = getPageKindMeta(item.kind);
-  return { badge, icon };
+  return getPageKindMeta(item.kind);
 }
 
 function viewsPanel(search: string): boolean {

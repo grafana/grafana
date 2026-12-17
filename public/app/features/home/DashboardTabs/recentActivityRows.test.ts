@@ -214,6 +214,6 @@ describe('getRowKindMeta', () => {
   });
 
   it('badges other rows with their kind', () => {
-    expect(getRowKindMeta(dashboardItem('?from=now-1h'))).toEqual({ badge: 'Dashboard', icon: 'apps' });
+    expect(getRowKindMeta(dashboardItem('?from=now-1h'))).toMatchObject({ badge: 'Dashboard', icon: 'apps' });
   });
 });

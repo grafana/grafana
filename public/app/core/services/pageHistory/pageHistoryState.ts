@@ -79,18 +79,19 @@ export function recordVisit(
   if (refreshOnly && !existing) {
     return state;
   }
-  // The titles are kept until the page sets its nav again, in case the user leaves before it does; the panel's only
-  // while the same panel is viewed.
-  const panelTitle = existing && viewPanelOf(existing.search) === viewPanelOf(search) ? existing.panelTitle : undefined;
+  // The titles are kept until the page sets its nav again, in case the user leaves before it does. A row only shows
+  // its panel title while its search views a panel.
   return upsert(
     state,
-    { ...page, search, lastVisited: stamp(state, wallClock), title: existing?.title, panelTitle },
+    {
+      ...page,
+      search,
+      lastVisited: stamp(state, wallClock),
+      title: existing?.title,
+      panelTitle: existing?.panelTitle,
+    },
     existing
   );
-}
-
-function viewPanelOf(search: string): string | null {
-  return new URLSearchParams(search).get('viewPanel');
 }
 
 /**

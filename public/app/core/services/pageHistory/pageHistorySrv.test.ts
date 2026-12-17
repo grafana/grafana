@@ -26,7 +26,11 @@ const originalAuthenticatedBy = contextSrv.user.authenticatedBy;
 let chrome: AppChromeService;
 
 /** Starts a service at `path`; `navTree` is read on every visit, so a test can change what the menu links to. */
-function startAt(path: string, navTree: NavModelItem[] = [], viewPanelTitle?: (uid: string) => string | undefined) {
+function startAt(
+  path: string,
+  navTree: NavModelItem[] = [],
+  viewPanelTitle: (uid: string) => string | undefined = () => undefined
+) {
   setLocationService(new HistoryWrapper(createMemoryHistory({ initialEntries: [path] })));
   chrome = new AppChromeService();
   const srv = new PageHistorySrv();

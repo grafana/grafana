@@ -120,7 +120,7 @@ export class PageHistorySrv {
   start(
     chrome: AppChromeService,
     navTree: () => NavModelItem[],
-    viewPanelTitle: (uid: string) => string | undefined = () => undefined
+    viewPanelTitle: (uid: string) => string | undefined
   ): () => void {
     // Image-renderer and report captures load pages as the user; their visits are not the user's.
     if (isRenderTarget()) {
