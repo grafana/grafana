@@ -38,6 +38,14 @@ describe('PackageVersionsPlugin', () => {
     });
   });
 
+  it('writes the file with a fixed layout, so that consumers and diffs see stable text', async () => {
+    const assets = await build({ '@grafana/ui': UI_PACKAGE_JSON });
+
+    expect(assets[OUTPUT_FILE]).toBe(
+      ['{', '  "schemaVersion": 1,', '  "packages": {', '    "@grafana/ui": "100.2.0"', '  }', '}', ''].join('\n')
+    );
+  });
+
   it('fails the build, naming the package, when its package.json cannot be read', async () => {
     const missingPackageJson = path.join(FIXTURE_DIR, 'does-not-exist.package.json');
 
