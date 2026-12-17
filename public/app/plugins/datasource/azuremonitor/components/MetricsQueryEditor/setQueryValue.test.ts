@@ -23,6 +23,11 @@ describe('setQueryValue', () => {
       expect(result.azureMonitor?.customNamespace).toBeUndefined();
     });
 
+    it('compares template variables exactly', () => {
+      const result = setCustomNamespace({ refId: 'A', azureMonitor: { metricNamespace: '$NS' } }, '$ns');
+      expect(result.azureMonitor?.customNamespace).toEqual('$ns');
+    });
+
     it('clears the custom namespace when switching back to the resource namespace', () => {
       const result = setCustomNamespace(
         {

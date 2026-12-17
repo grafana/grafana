@@ -1,6 +1,18 @@
 import { type AzureMetricDimension } from '../../dataquery.gen';
 import { type AzureMonitorQuery } from '../../types/query';
 
+// Azure namespaces are case-insensitive, but template variable names are not, so values that
+// reference a variable are compared exactly.
+function isSameNamespace(a: string | undefined, b: string | undefined): boolean {
+  if (!a || !b) {
+    return false;
+  }
+  if (a.includes('$') || b.includes('$')) {
+    return a === b;
+  }
+  return a.toLowerCase() === b.toLowerCase();
+}
+
 export function setCustomNamespace(query: AzureMonitorQuery, selection: string | undefined): AzureMonitorQuery {
   if (query.azureMonitor?.customNamespace === selection) {
     return query;
@@ -23,8 +35,7 @@ export function setCustomNamespace(query: AzureMonitorQuery, selection: string |
   // The resource's own namespace isn't a custom one. Leave customNamespace unset for it,
   // since the backend sends queries with a custom namespace to the legacy per-resource
   // endpoint instead of the Batch API.
-  const isResourceNamespace =
-    !!selection && selection.toLowerCase() === query.azureMonitor?.metricNamespace?.toLowerCase();
+  const isResourceNamespace = isSameNamespace(selection, query.azureMonitor?.metricNamespace);
   if (isResourceNamespace && !query.azureMonitor?.customNamespace) {
     return query;
   }

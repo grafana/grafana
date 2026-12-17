@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/grafana/grafana-plugin-sdk-go/backend"
 	"github.com/grafana/grafana-plugin-sdk-go/backend/log"
@@ -157,16 +158,42 @@ func executeBatchRequest(ctx context.Context, batch Batch, cli *http.Client, log
 		return nil, 0, err
 	}
 
-	// Read the URL before sending: the transport may rewrite req.URL in place.
-	reqURL := req.URL.String()
+	// Build the logged URL before sending: the transport may rewrite req.URL in place.
+	logURL := batchURLForLog(req.URL)
 	start := time.Now()
 	result, status, err := sendBatchRequest(cli, req)
-	args := []any{"url", reqURL, "numResources", len(batch.ResourceIDs), "status", status, "duration", time.Since(start).String()}
+	args := []any{"url", logURL, "numResources", len(batch.ResourceIDs), "status", status, "duration", time.Since(start).String()}
 	if err != nil {
-		args = append(args, "error", err)
+		args = append(args, "error", truncateForLog(err.Error(), maxLoggedErrorBytes))
 	}
 	logger.Debug("metrics:getBatch request", args...)
 	return result, status, err
+}
+
+// maxLoggedErrorBytes caps how much of an error, which can carry the whole Azure response body,
+// goes into the debug log.
+const maxLoggedErrorBytes = 2048
+
+// batchURLForLog returns u without the dimension filter, whose values come from the query and
+// aren't needed to tell which endpoint was called.
+func batchURLForLog(u *url.URL) string {
+	logged := *u
+	params := logged.Query()
+	params.Del("filter")
+	logged.RawQuery = params.Encode()
+	return logged.String()
+}
+
+// truncateForLog keeps at most limit bytes of s, without splitting a UTF-8 character.
+func truncateForLog(s string, limit int) string {
+	if len(s) <= limit {
+		return s
+	}
+	cut := limit
+	for cut > 0 && !utf8.RuneStart(s[cut]) {
+		cut--
+	}
+	return s[:cut] + " [truncated]"
 }
 
 // sendBatchRequest sends a built Metrics Batch API request and parses the response.

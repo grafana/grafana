@@ -357,7 +357,7 @@ func TestExecuteBatchRequestsLogging(t *testing.T) {
 
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.Contains(r.URL.Path, "/subscriptions/sub-bad/") {
-			http.Error(w, "server error", http.StatusInternalServerError)
+			http.Error(w, strings.Repeat("x", 5000), http.StatusInternalServerError)
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
@@ -366,7 +366,7 @@ func TestExecuteBatchRequestsLogging(t *testing.T) {
 	defer srv.Close()
 
 	batches := []Batch{
-		makeBatch("westus2", "sub-ok", "Microsoft.Compute/virtualMachines", "Percentage CPU", "PT1M", "Average", "", from, to, []string{"/sub/rg/vm1", "/sub/rg/vm2"}, nil),
+		makeBatch("westus2", "sub-ok", "Microsoft.Compute/virtualMachines", "Percentage CPU", "PT1M", "Average", "Name eq 'filter-value'", from, to, []string{"/sub/rg/vm1", "/sub/rg/vm2"}, nil),
 		makeBatch("westus2", "sub-bad", "Microsoft.Compute/virtualMachines", "Percentage CPU", "PT1M", "Average", "", from, to, []string{"/sub/rg/vm3"}, nil),
 	}
 	logger := &debugRecorder{Logger: log.DefaultLogger}
@@ -379,6 +379,7 @@ func TestExecuteBatchRequestsLogging(t *testing.T) {
 		u := entry["url"].(string)
 		assert.Contains(t, u, "https://westus2.metrics.monitor.azure.com/subscriptions/")
 		assert.Contains(t, u, "/metrics:getBatch?")
+		assert.NotContains(t, u, "filter", "dimension filter values are not logged")
 		_, err := time.ParseDuration(entry["duration"].(string))
 		assert.NoError(t, err, "duration is logged as a readable string")
 		bySub[strings.Split(strings.Split(u, "/subscriptions/")[1], "/")[0]] = entry
@@ -392,7 +393,16 @@ func TestExecuteBatchRequestsLogging(t *testing.T) {
 	assert.NotContains(t, ok, "error")
 	assert.Equal(t, 1, bad["numResources"])
 	assert.Equal(t, http.StatusInternalServerError, bad["status"])
-	assert.Contains(t, bad, "error")
+	errText, isString := bad["error"].(string)
+	require.True(t, isString, "the error is logged as a string")
+	assert.LessOrEqual(t, len(errText), maxLoggedErrorBytes+len(" [truncated]"))
+	assert.True(t, strings.HasSuffix(errText, " [truncated]"))
+}
+
+func TestTruncateForLog(t *testing.T) {
+	assert.Equal(t, "short", truncateForLog("short", 10))
+	// "é" is two bytes, so a 3-byte limit must not cut the second one in half.
+	assert.Equal(t, "é [truncated]", truncateForLog("ééé", 3))
 }
 
 func TestBuildBatchRequestRegionValidation(t *testing.T) {

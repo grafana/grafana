@@ -217,6 +217,7 @@ func TestExecuteBatchTimeSeriesQuery(t *testing.T) {
 
 		var mu sync.Mutex
 		var batchCalls, armMetricCalls int
+		var batchNamespace string
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Content-Type", "application/json")
 			mu.Lock()
@@ -224,6 +225,7 @@ func TestExecuteBatchTimeSeriesQuery(t *testing.T) {
 			switch {
 			case r.URL.Path == "/subscriptions/sub-123/metrics:getBatch":
 				batchCalls++
+				batchNamespace = r.URL.Query().Get("metricnamespace")
 				_, _ = w.Write(batchSuccessResponse([]string{id1, id2}, 42.0))
 			case strings.HasSuffix(r.URL.Path, "/providers/microsoft.insights/metrics"):
 				armMetricCalls++
@@ -253,6 +255,7 @@ func TestExecuteBatchTimeSeriesQuery(t *testing.T) {
 		assert.Len(t, dr.Frames, 2)
 		assert.Equal(t, 1, batchCalls, "the query must be sent to metrics:getBatch")
 		assert.Equal(t, 0, armMetricCalls, "the query must not fan out to per-resource ARM calls")
+		assert.Equal(t, "microsoft.compute/virtualmachines", batchNamespace, "the batch request asks for the resource's namespace")
 	})
 
 	t.Run("empty batch response still assigns a response entry per refID", func(t *testing.T) {

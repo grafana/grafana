@@ -189,12 +189,21 @@ export function setResources(
   const uniqueRegions = [...new Set(resources.map((r) => parseResourceDetails(r).region).filter(Boolean))];
   const sharedRegion = uniqueRegions.length === 1 ? uniqueRegions[0] : '';
 
+  const metricNamespace = parsedResource.metricNamespace?.toLocaleLowerCase();
+  // A custom namespace was picked for the previous resource type. Drop it when the type changes, so
+  // the query doesn't keep a namespace that doesn't apply, which would also skip the Batch API.
+  const customNamespace =
+    metricNamespace === query.azureMonitor?.metricNamespace?.toLocaleLowerCase()
+      ? query.azureMonitor?.customNamespace
+      : undefined;
+
   return {
     ...query,
     subscription: parsedResource.subscription,
     azureMonitor: {
       ...query.azureMonitor,
-      metricNamespace: parsedResource.metricNamespace?.toLocaleLowerCase(),
+      metricNamespace,
+      customNamespace,
       region: sharedRegion,
       resources: parseMultipleResourceDetails(resources).filter(
         (resource) =>
