@@ -240,13 +240,10 @@ export class ComposerSession<Spec = ComposerDashboardSpec> implements ComposerSe
     if (this.toolOptional && !this.document.changeTool?.(tool)) {
       return;
     }
-    // Leaving Composer may already have cleared the tool (`clearTool`).
-    if (tool !== this.overlayState.tool) {
-      this.applyTool(tool);
-    }
+    this.applyTool(tool);
   }
 
-  /** @internal The document left Composer some other way, so a session with an optional tool clears it. */
+  /** @internal The document left Composer another way and can't go back, so a session with an optional tool clears it. */
   public clearTool(): void {
     if (!this.ended && this.toolOptional && this.overlayState.tool !== null) {
       this.applyTool(null);

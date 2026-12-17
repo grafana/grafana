@@ -232,10 +232,11 @@ describe('picking', () => {
     expect(scene.state.mode).toBe(modeBefore);
   });
 
-  it('clears the tool on Escape, after cancelling a drag first, on a session that can have no tool', async () => {
+  it('cancels a drag on Escape and keeps the tool, on a session that can have no tool', async () => {
     const { scene, session, startPick } = setup(undefined, { optionalTool: true });
     act(() => session.setTool('select'));
-    const pick = startPick();
+    const resolved = jest.fn();
+    startPick().then(resolved);
     const overlay = screen.getByTestId('dashboard-composer-overlay');
     fireEvent.pointerDown(overlay, { clientX: 150, clientY: 250, button: 0, shiftKey: true });
     fireEvent.pointerMove(overlay, { clientX: 350, clientY: 450 });
@@ -243,19 +244,19 @@ describe('picking', () => {
     fireEvent.keyDown(window, { key: 'Escape' });
     await act(async () => {});
     expect(screen.queryByTestId('composer-region-draft')).not.toBeInTheDocument();
-    expect(session.tool).toBe('select');
 
     const escape = fireEvent.keyDown(window, { key: 'Escape' });
     await act(async () => {});
 
     expect(escape).toBe(false);
-    expect(session.tool).toBeNull();
-    await expect(pick).resolves.toBeNull();
-    expect(isComposerMode(scene.state)).toBe(false);
+    expect(session.tool).toBe('select');
+    expect(resolved).not.toHaveBeenCalled();
+    expect(session.getOverlayState().picking).toBe(true);
+    expect(isComposerMode(scene.state)).toBe(true);
     expect(session.isClosed).toBe(false);
   });
 
-  it('clears the tool on Escape with no pick pending, such as while a comment is written', async () => {
+  it('keeps the tool on Escape with no pick pending, such as while a comment is written', async () => {
     const { scene, session } = setup(undefined, { optionalTool: true });
     act(() => session.setTool('select'));
     expect(session.getOverlayState().picking).toBe(false);
@@ -263,12 +264,17 @@ describe('picking', () => {
     const escape = fireEvent.keyDown(window, { key: 'Escape' });
     await act(async () => {});
 
+    // Swallowed, so the dashboard's own Escape handlers don't see it either.
     expect(escape).toBe(false);
-    expect(session.tool).toBeNull();
-    expect(isComposerMode(scene.state)).toBe(false);
+    expect(session.tool).toBe('select');
+    expect(isComposerMode(scene.state)).toBe(true);
     expect(session.isClosed).toBe(false);
+  });
 
-    // With no tool selected, Escape is the dashboard's again.
+  it('leaves Escape to the dashboard while no tool is selected', () => {
+    const { session } = setup(undefined, { optionalTool: true });
+    expect(session.tool).toBeNull();
+
     expect(fireEvent.keyDown(window, { key: 'Escape' })).toBe(true);
   });
 

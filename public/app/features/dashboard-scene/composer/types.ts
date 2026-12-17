@@ -57,7 +57,8 @@ interface ComposerEnterOptions {
    * The dashboard stays in Viewing or Editing, with its usual edits and shortcuts.
    * Only the pins and the tools bar belong to Composer.
    * Selecting a tool enters Composer. Clearing the tool leaves it.
-   * Discard, or opening an editor, only clears the tool. The session stays open.
+   * Leaving Composer another way, such as Discard, an editor or panel view, keeps the tool and the session.
+   * The dashboard goes back into Composer once it shows again.
    * The session ends on exit, navigation, the flag turning off, or closing a floating sidebar.
    * Dashboards only.
    * Without this option the session starts on Select, and leaving Composer ends it.
@@ -316,7 +317,7 @@ export interface ComposerSessionAPI<Spec = ComposerDashboardSpec> {
    * Null clears the tool and cancels that pick, but only on a session opened with `optionalTool`.
    * Other sessions ignore null.
    * A tool is refused when Composer cannot be entered, such as while the panel editor or settings are open. The current tool stays.
-   * Core also clears the tool when the dashboard leaves Composer some other way.
+   * Leaving Composer another way keeps the tool. Core clears it only if the dashboard can't go back into Composer.
    */
   setTool(tool: ComposerTool | null): void;
   /** Fires when the tool changes, with null when it is cleared. Returns an unsubscribe. */

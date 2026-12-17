@@ -354,16 +354,15 @@ export function ComposerOverlay({
     };
   }, [picking, cancelDrag]);
 
-  // A tool stays selected between picks, such as while a comment is written, so Escape clears it then too.
-  const clearsToolOnEscape = session.optionalTool && tool !== null;
+  // A tool stays selected between picks, such as while a comment is written, so Escape is held then too.
+  const holdsEscape = session.optionalTool && tool !== null;
   useEffect(() => {
-    if (!picking && !clearsToolOnEscape) {
+    if (!picking && !holdsEscape) {
       return;
     }
-    // Escape cancels a drag first.
-    // If there is no drag, and this session can have no tool, Escape clears the tool. Assistant shows that as Pointer.
-    // On any other session Escape does nothing, so a stray press cannot end the session.
-    // The key is still swallowed before other Escape handlers see it, such as leaving Editing or closing panel view.
+    // Escape cancels a drag and does nothing else. The tool changes only when the user chooses another one.
+    // The key is still swallowed before other Escape handlers see it, such as leaving Editing or closing panel view,
+    // so a stray press cannot end the session.
     // Inside a comment pin it is not, because there it belongs to the plugin's editor.
     const onKeyDown = (event: KeyboardEvent) => {
       const fromAnchor = event.target instanceof Node && anchorHostRef.current?.contains(event.target);
@@ -374,13 +373,11 @@ export function ComposerOverlay({
       event.stopPropagation();
       if (dragStartRef.current) {
         cancelDrag();
-      } else if (clearsToolOnEscape) {
-        session.setTool(null);
       }
     };
     window.addEventListener('keydown', onKeyDown, true);
     return () => window.removeEventListener('keydown', onKeyDown, true);
-  }, [picking, clearsToolOnEscape, cancelDrag, session]);
+  }, [picking, holdsEscape, cancelDrag]);
 
   /**
    * The rectangle between the press and the pointer, in viewport coordinates, clamped to the overlay (the

@@ -1,4 +1,4 @@
-import { act } from '@testing-library/react';
+import { act, waitFor } from '@testing-library/react';
 
 import { config, locationService } from '@grafana/runtime';
 import { AdHocFiltersVariable, sceneGraph } from '@grafana/scenes';
@@ -935,23 +935,112 @@ describe('sessions with an optional tool', () => {
     }
   });
 
-  it.each([
-    ['a manual edit entry point', (scene: DashboardScene) => scene.openFullEditor()],
-    ['Discard', (scene: DashboardScene) => scene.exitEditMode({ skipConfirm: true })],
-    ['opening panel view', (scene: DashboardScene) => scene.setState({ viewPanel: 'panel-1' })],
-  ])('clears the tool and stays open when %s leaves Composer', (_name, leave) => {
+  it('stays out of Composer once the tool is cleared', async () => {
+    const scene = setup();
+    const session = enterWithoutTool(scene);
+    session.setTool('select');
+
+    session.setTool(null);
+    await Promise.resolve();
+
+    expect(getDashboardMode(scene.state)).toBe('edit');
+    expect(session.tool).toBeNull();
+  });
+
+  it('keeps the tool through Discard and goes back into Composer over Viewing', async () => {
+    const scene = setup();
+    const session = enterWithoutTool(scene);
+    const tools: Array<string | null> = [];
+    session.onToolChange((tool) => tools.push(tool));
+    session.setTool('text');
+
+    scene.exitEditMode({ skipConfirm: true });
+    await Promise.resolve();
+
+    expect(getDashboardMode(scene.state)).toBe('composer');
+    expect(getPickerMode(scene.state)).toBe('view');
+    expect(session.tool).toBe('text');
+    expect(tools).toEqual(['text']);
+    expect(scene.getComposerSession()).toBe(session);
+  });
+
+  it.each<[string, (scene: DashboardScene) => void, (scene: DashboardScene) => void]>([
+    [
+      'the panel editor',
+      (scene) => scene.urlSync?.updateFromUrl({ editPanel: '1' }),
+      (scene) => scene.urlSync?.updateFromUrl({ editPanel: null }),
+    ],
+    [
+      'settings',
+      (scene) => scene.urlSync?.updateFromUrl({ editview: 'settings' }),
+      (scene) => scene.urlSync?.updateFromUrl({ editview: null }),
+    ],
+    [
+      'panel view',
+      (scene) => scene.setState({ viewPanel: 'panel-1' }),
+      (scene) => scene.setState({ viewPanel: undefined }),
+    ],
+  ])('keeps the tool while %s is open and goes back into Composer once it closes', async (_name, open, close) => {
     const scene = setup();
     const session = enterWithoutTool(scene);
     const tools: Array<string | null> = [];
     session.onToolChange((tool) => tools.push(tool));
     session.setTool('select');
+    const removeAll = jest.spyOn(KeybindingSet.prototype, 'removeAll');
 
-    leave(scene);
+    open(scene);
+    await Promise.resolve();
 
-    expect(getDashboardMode(scene.state)).not.toBe('composer');
+    // Out of Composer meanwhile, also while a lazy editor is still loading.
+    expect(getDashboardMode(scene.state)).toBe('edit');
+    expect(session.tool).toBe('select');
+    await waitFor(() =>
+      expect(Boolean(scene.state.editPanel || scene.state.editview || scene.state.viewPanel)).toBe(true)
+    );
+    expect(getDashboardMode(scene.state)).toBe('edit');
+    removeAll.mockClear();
+
+    close(scene);
+    await Promise.resolve();
+
+    expect(getDashboardMode(scene.state)).toBe('composer');
+    expect(getPickerMode(scene.state)).toBe('edit');
+    expect(removeAll).toHaveBeenCalled();
+    expect(session.tool).toBe('select');
+    expect(tools).toEqual(['select']);
+    expect(session.signal.aborted).toBe(false);
+    expect(scene.getComposerSession()).toBe(session);
+  });
+
+  it('does not go back into Composer for a session that ended outside it', async () => {
+    const scene = setup();
+    const session = enterWithoutTool(scene);
+    session.setTool('select');
+    scene.setState({ viewPanel: 'panel-1' });
+
+    session.exit();
+    scene.setState({ viewPanel: undefined });
+    await Promise.resolve();
+
+    expect(getDashboardMode(scene.state)).toBe('edit');
+    expect(scene.getComposerSession()).toBeUndefined();
+  });
+
+  it('clears the tool when the dashboard cannot go back into Composer', async () => {
+    const scene = setup();
+    const session = enterWithoutTool(scene);
+    const tools: Array<string | null> = [];
+    session.onToolChange((tool) => tools.push(tool));
+    session.setTool('select');
+    scene.setState({ viewPanel: 'panel-1' });
+    jest.spyOn(scene.state.layoutOrchestrator, 'isDragging').mockReturnValue(true);
+
+    scene.setState({ viewPanel: undefined });
+    await Promise.resolve();
+
+    expect(getDashboardMode(scene.state)).toBe('edit');
     expect(session.tool).toBeNull();
     expect(tools).toEqual(['select', null]);
-    expect(session.signal.aborted).toBe(false);
     expect(scene.getComposerSession()).toBe(session);
   });
 

@@ -669,33 +669,30 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
     });
     // While Composer is the dashboard mode, dashboard shortcuts are off, so none can edit around it.
     // Leaving that mode closes the session.
-    // A session with an optional tool stays open and only clears its tool.
+    // A session with an optional tool stays open and keeps its tool, and the dashboard goes back into Composer once it shows again.
     const composerSubscription = this.subscribeToState((state, previousState) => {
-      // Panel view hides Composer's tools bar, so a tool selected on the dashboard can't stay on there.
-      if (
-        state.viewPanel &&
-        !previousState.viewPanel &&
-        isComposerMode(state) &&
-        this._composer?.session.optionalTool
-      ) {
+      const session = this._composer?.session;
+      // Panel view, the panel editor and settings hide Composer's tools bar, so the dashboard can't stay in Composer under them.
+      if (session?.optionalTool && isComposerMode(state) && hidesComposerTools(state)) {
         this.exitComposerMode();
         return;
       }
       const active = isComposerMode(state);
-      if (active === isComposerMode(previousState)) {
-        return;
+      if (active !== isComposerMode(previousState)) {
+        if (active) {
+          clearKeyBindings();
+          clearKeyBindings = () => {};
+          return;
+        }
+        bindKeys();
+        if (!session?.optionalTool) {
+          this.closeComposerSession('mode_change');
+          return;
+        }
       }
-      if (active) {
-        clearKeyBindings();
-        clearKeyBindings = () => {};
-        return;
-      }
-      bindKeys();
-      const session = this._composer?.session;
-      if (session?.optionalTool) {
-        session.clearTool();
-      } else {
-        this.closeComposerSession('mode_change');
+      if (!active && session?.optionalTool && session.tool !== null) {
+        // Deferred, so whatever left Composer finishes first: an editor sets its view only after leaving.
+        queueMicrotask(() => this.resumeComposerTool());
       }
     });
 
@@ -1139,6 +1136,33 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
     composer.modeBefore = modeBefore;
     this.markComposerUsed();
     return true;
+  }
+
+  /**
+   * The dashboard left Composer another way while the optional tool was selected, such as through Discard, an editor or panel view.
+   * The tool stays, and once the dashboard shows again it goes back into Composer over the mode it is in then.
+   * If Composer can't be entered then, the tool is cleared, because no tool works outside Composer.
+   */
+  private resumeComposerTool() {
+    const composer = this._composer;
+    const session = composer?.session;
+    if (
+      !composer ||
+      !session?.optionalTool ||
+      session.tool === null ||
+      !this.isActive ||
+      isComposerMode(this.state) ||
+      delaysComposerResume(this.state)
+    ) {
+      return;
+    }
+    const modeBefore = getDashboardMode(this.state);
+    if (!this.switchToComposerMode()) {
+      session.clearTool();
+      return;
+    }
+    composer.modeBefore = modeBefore;
+    this.markComposerUsed();
   }
 
   /** Marks the period already running when Composer opens. One that starts while Composer is open is marked as it starts. */
@@ -2899,4 +2923,16 @@ function validateVariablesInSet(variableSet: SceneObject, variables: SceneVariab
       variable.validateAndUpdate?.().subscribe();
     }
   }
+}
+
+/** Panel view, the panel editor and settings, where Composer's tools bar isn't shown. */
+function hidesComposerTools(state: Pick<DashboardSceneState, 'viewPanel' | 'editPanel' | 'editview'>): boolean {
+  return Boolean(state.viewPanel || state.editPanel || state.editview);
+}
+
+/** A selected tool waits for these to end before the dashboard goes back into Composer. */
+function delaysComposerResume(
+  state: Pick<DashboardSceneState, 'viewPanel' | 'editPanel' | 'editview' | 'planning' | 'loadingView'>
+): boolean {
+  return hidesComposerTools(state) || Boolean(state.planning || state.loadingView);
 }
