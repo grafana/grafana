@@ -451,7 +451,7 @@
     "js-yaml@npm:4.1.1": "^4.1.0",
     "js-yaml@npm:=4.1.1": "^4.1.0",
     "nodemailer": "10.1.7",
-    "storybook@npm:10.3.6": "patch:storybook@npm%3A10.3.6#~/.yarn/patches/storybook-npm-10.3.6-8a0644ac0b.patch",
+    "storybook@npm:10.6.2": "patch:storybook@npm%3A10.6.2#~/.yarn/patches/storybook-npm-10.6.2-7da1cdbbd6.patch",
     "@types/slate/immutable": "^5.0.0",
     "@types/slate-react/immutable": "^5.0.0",
     "ws": "^8.20.1",
@@ -462,7 +462,9 @@
     "yaml@npm:^1.10.0": "1.10.3",
     "tar@npm:7.5.11": "7.5.21",
     "linkify-it": "5.0.2",
-    "react-calendar@npm:^6.0.0": "patch:react-calendar@npm%3A6.0.1#~/.yarn/patches/react-calendar-npm-6.0.1-22fe91a41c.patch"
+    "react-calendar@npm:^6.0.0": "patch:react-calendar@npm%3A6.0.1#~/.yarn/patches/react-calendar-npm-6.0.1-22fe91a41c.patch",
+    "@testing-library/dom@npm:>=7": "10.4.1",
+    "@testing-library/dom@npm:^10.4.1": "10.4.1"
   },
   "workspaces": {
     "packages": [
