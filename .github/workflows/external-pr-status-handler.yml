@@ -19,12 +19,13 @@ concurrency:
 env:
   # community-triage logic version this repo is pinned to. Bump deliberately;
   # re-resolve with: git ls-remote https://github.com/grafana/community-triage main
-  TRIAGE_REF: d071c29a38a459e5235de345c485fccab0595f23 # trufflehog:ignore
+  TRIAGE_REF: c58b5c62cd7d2818de8c9bfd9bffadbca714a523 # trufflehog:ignore
 
 jobs:
   resolve:
     name: Resolve the PR from the triggering run
     runs-on: ubuntu-arm64-small
+    timeout-minutes: 5
     if: github.event.workflow_run.conclusion == 'success'
     permissions:
       contents: read       # checkout the resolve action
@@ -108,6 +109,7 @@ jobs:
   status:
     name: Update the PR card's reactions
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     needs: resolve
     if: needs.resolve.outputs.pr_number != ''
     permissions:

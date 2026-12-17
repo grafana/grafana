@@ -8,8 +8,9 @@ import { DataGrid, type DataGridHandle, type DataGridProps, type SortColumn } fr
 import { useStyles2 } from '../../../themes/ThemeContext';
 import { Pagination } from '../../Pagination/Pagination';
 import { DataLinksActionsTooltip } from '../DataLinksActionsTooltip';
-import { TableCellInspectorDrawer, TableCellInspectorMode } from '../TableCellInspector';
+import { TableCellInspector, TableCellInspectorMode } from '../TableCellInspector';
 import { type DataLinksActionsTooltipState } from '../cellUtils';
+import { useOpenLayersContext } from '../geo';
 
 import { EmptyTablePlaceholder } from './components/EmptyTablePlaceholder';
 import { getPaginationChromeHeight, TABLE } from './constants';
@@ -133,6 +134,7 @@ export function TableDataGrid({
   className,
   ...dataGridOverrides
 }: TableDataGridProps) {
+  const { formatGeometry } = useOpenLayersContext();
   const [selectedRows, setSelectedRows] = useState((): ReadonlySet<string> => new Set());
 
   const [scrollToIndex, setScrollToIndex] = useState(initialRowIndex);
@@ -289,11 +291,12 @@ export function TableDataGrid({
       )}
 
       {inspectCell && (
-        <TableCellInspectorDrawer
+        <TableCellInspector
           mode={inspectCell.mode ?? TableCellInspectorMode.text}
           value={inspectCell.value}
+          field={inspectCell.field}
+          formatGeometry={formatGeometry}
           onDismiss={onInspectCellDismiss}
-          codeMirrorEnabled={tableRefreshEnabled}
         />
       )}
     </>

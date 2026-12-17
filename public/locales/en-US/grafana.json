@@ -1219,7 +1219,7 @@
     },
     "evaluation-group-creation-modal": {
       "description-group-name": "A group evaluates all its rules over the same evaluation interval.",
-      "description-often-rules-group-evaluated": "How often all rules in the group are evaluated.",
+      "description-often-rules-group-evaluated": "How often all rules in the group are evaluated. Pick a preset or enter a custom interval using units like m and s, for example 2m30s. The default increment is 10 seconds.",
       "message": {
         "required": "Required."
       },
@@ -1356,7 +1356,7 @@
       }
     },
     "for-input": {
-      "description-pending": "Period during which the threshold condition must be met to trigger an alert. Selecting \"None\" triggers the alert immediately once the condition is met."
+      "description-pending": "Period during which the threshold condition must be met to trigger an alert. Selecting \"None\" triggers the alert immediately once the condition is met. You can also type a custom duration such as 2m30s."
     },
     "for-validation-options": {
       "message": {
@@ -1620,6 +1620,10 @@
         "retry-rules-in-folder": "Retry loading rules in {{title}}",
         "rules-error": "Failed to load recording rules",
         "search-issues": "Change the search to see results"
+      },
+      "redirect": {
+        "dropped-filters": "The following filters are no longer supported and were removed: {{keys}}",
+        "loading": "Redirecting…"
       },
       "routing": {
         "default-policy": "Default policy",
@@ -1911,7 +1915,7 @@
         "folder-label": "Folder",
         "group-name-label": "Evaluation group name",
         "group-name-required": "Group name is required",
-        "interval-description": "How often is the group evaluated",
+        "interval-description": "How often is the group evaluated. Pick a preset or enter a custom interval using units like m and s, for example 2m30s. The default increment is 10 seconds.",
         "interval-label": "Evaluation interval",
         "namespace-label": "Namespace",
         "namespace-required": "Namespace is required",
@@ -2126,6 +2130,7 @@
         "datasource": "Alertmanager data source",
         "datasource-autosync-badge": "Auto-sync",
         "datasource-prometheus-unsupported": "Doesn't share its full configuration. Upload its YAML file instead.",
+        "datasource-types-error": "Failed to load the Alertmanager data sources",
         "embedded-yaml-parse-error": "The YAML in \"alertmanager_config\" has a syntax error: {{message}}",
         "heading": "Import notification configuration",
         "invalid-alertmanager-config": "The \"alertmanager_config\" key must be an Alertmanager configuration object or a YAML string",
@@ -3261,6 +3266,7 @@
         "group-name": "Evaluation group name",
         "group-text": "All rules in the selected group are evaluated every {{evaluateEvery}}.",
         "grouped-rule-description": "This rule is in an evaluation group, which sets the interval for every rule in it. Evaluation groups are being retired: new rules get their own interval.",
+        "interval-description": "Pick a preset or enter a custom interval using units like m and s, for example 2m30s. The default increment is 10 seconds.",
         "interval-label": "Evaluation interval",
         "new-group": "New evaluation group",
         "pause": {
@@ -3285,7 +3291,7 @@
           "link-title": "Alert rule evaluation"
         },
         "keep-firing-for": {
-          "label-description": "Period during which the alert will continue to show up as firing even though the threshold condition is no longer breached. Selecting \"None\" means the alert will be back to normal immediately.",
+          "label-description": "Period during which the alert will continue to show up as firing even though the threshold condition is no longer breached. Selecting \"None\" means the alert will be back to normal immediately. You can also type a custom duration such as 2m30s.",
           "label-text": "Keep firing for"
         },
         "pending-period": "Pending period"
@@ -3361,6 +3367,10 @@
       "checking-data-sources_one": "Checking {{count}} more data source",
       "checking-data-sources_other": "Checking {{count}} more data sources",
       "configure-datasource": "Configure",
+      "data-source-filter": {
+        "error-description": "The selected data sources could not be loaded, so the rules cannot be filtered. Try refreshing the page.",
+        "error-title": "Unable to load data sources"
+      },
       "datasource-managed-notice": {
         "action": "View rules in Prometheus Alerting",
         "body": "Their alert and recording rules are no longer shown here.",
@@ -3448,7 +3458,8 @@
         "switch-button": "Switch to the new list",
         "title": "This version of the alert rule list is deprecated"
       },
-      "expand-all": "Expand all"
+      "expand-all": "Expand all",
+      "loading": "Loading alert rules"
     },
     "rule-list-v2": {
       "import-to-gma": "Import alert rules"
@@ -5165,6 +5176,24 @@
       }
     }
   },
+  "browse-resources": {
+    "feedback": {
+      "find": "Couldn’t find something",
+      "layout": "Prefer classic",
+      "missing": "Missing feature",
+      "other": "Other",
+      "question": "Why did you switch back?",
+      "skip": "Skip",
+      "slow": "Too slow",
+      "thanks": "Thanks for helping improve Resources!"
+    },
+    "redirect": {
+      "dashboards": "Dashboards now open in Resources.",
+      "feedback": "Give feedback",
+      "notebooks": "Notebooks now open in Resources.",
+      "switch-to-classic-view": "Switch to classic view"
+    }
+  },
   "candlestick": {
     "additional-fields-options": {
       "label-ignore": "Ignore",
@@ -6349,6 +6378,8 @@
       "variable-adhoc-enable-group-by": "Change variable group by option",
       "variable-allow-custom-value": "Change variable allow custom values",
       "variable-constant-value": "Change variable value",
+      "variable-create-folder": "Create folder variable",
+      "variable-create-global": "Create global variable",
       "variable-custom-all-value": "Change variable custom all value",
       "variable-datasource": "Change variable data source",
       "variable-datasource-name-filter": "Change variable name filter",
@@ -6599,12 +6630,6 @@
     },
     "modes": {
       "agent-edit": "Agent editing",
-      "composer": "Composer",
-      "composer-description": "Point at anything and ask the Assistant.",
-      "composer-no-permission": "You need permission to edit this dashboard.",
-      "composer-opening": "Opening Composer…",
-      "composer-save-first": "Save the dashboard before using Composer.",
-      "composer-unsupported": "Composer is not available for this dashboard right now.",
       "current": "Dashboard mode: {{mode}}",
       "discard": "Discard changes",
       "discard-body": "This restores the last saved dashboard.",
@@ -7118,6 +7143,27 @@
         },
         "remove": "Remove",
         "required-by": "Required by {{names}}",
+        "scope": {
+          "changed-while-creating": "Created {{name}}, but the variable changed while it was being created, so this dashboard was not opted in to it.",
+          "create-description": "Creates the variable now. Save the dashboard to keep it opted in here.",
+          "create-folder": "Create folder variable",
+          "create-global": "Create global variable",
+          "creating": "Creating...",
+          "dashboard": "Dashboard",
+          "dashboard-description": "Only this dashboard uses it",
+          "folder": "Folder",
+          "folder-description": "Dashboards in {{folder}} can use it",
+          "folder-note": "Saved to {{folder}}.",
+          "global": "Global",
+          "global-description": "Any dashboard can use it",
+          "global-note": "Saved for the whole organization.",
+          "keep-on-dashboard": "Keep on this dashboard",
+          "label": "Scope",
+          "name-taken-folder": "{{folder}} already has a variable named {{name}}",
+          "name-taken-global": "A global variable named {{name}} already exists",
+          "name-taken-in-dashboard-folder": "This folder already has a variable named {{name}}, which this dashboard would use instead of a global one",
+          "not-added": "Created {{name}}, but it could not be added to this dashboard. The dashboard keeps its own copy."
+        },
         "selection-options": {
           "allow-custom-values": "Allow custom values",
           "allow-custom-values-description": "Enables users to enter values",
@@ -7742,22 +7788,21 @@
         "discard": "Discard",
         "keep-working": "Keep working",
         "save": "Save",
-        "stop-and-leave": "Stop and leave",
+        "save-as-copy": "Save as copy",
         "stop-and-switch": "Stop and switch",
         "text": {
           "composer-stop-editing": "Assistant is still making changes to this dashboard. Switching to Viewing stops it. Changes it has already made stay.",
-          "leave-composer": "Assistant is still making changes to this dashboard. Leaving Composer stops it. Changes it has already made stay.",
           "save-changes-question": "Do you want to save your changes?"
         },
         "title": {
           "composer-stop-editing": "Switch to Viewing?",
-          "leave-composer": "Leave Composer?",
           "unsaved-changes": "Unsaved changes"
         }
       },
       "text": {
         "edit-panel": "Edit panel",
-        "view-panel": "View panel"
+        "view-panel": "View panel",
+        "view-panel-with-title": "View panel {{title}}"
       },
       "title": {
         "dashboard": "Dashboard",
@@ -11164,6 +11209,7 @@
       "legend": {
         "category": "Legend",
         "description-limit": "Limits how many items are shown by default",
+        "description-sort-by": "Sort legend items by name or by a calculation",
         "description-values": "Select values or calculations to show in legend",
         "mode-options": {
           "label-list": "List",
@@ -11173,6 +11219,8 @@
         "name-mode": "Mode",
         "name-overflow": "Overflow",
         "name-placement": "Placement",
+        "name-sort-by": "Sort by",
+        "name-sort-direction": "Sort direction",
         "name-values": "Values",
         "name-visibility": "Visibility",
         "name-width": "Width",
@@ -11180,6 +11228,7 @@
           "label-ellipsis": "Ellipsis",
           "label-wrap": "Wrap"
         },
+        "placeholder-sort-by": "None",
         "placeholder-width": "Auto, px, or % (e.g. 220 or 35%)",
         "placement-options": {
           "label-bottom": "Bottom",
@@ -11189,6 +11238,13 @@
           "hidden": "Hidden",
           "values_one": "{{count}} value",
           "values_other": "{{count}} values"
+        },
+        "sort-by-options": {
+          "label-name": "Name"
+        },
+        "sort-direction-options": {
+          "label-ascending": "Ascending",
+          "label-descending": "Descending"
         }
       },
       "stacking": {
@@ -13470,9 +13526,6 @@
       "subtitle": "Manage server-wide settings and access to resources such as organizations, users, and licenses",
       "title": "Server admin"
     },
-    "agentic-testing": {
-      "title": "Agentic testing"
-    },
     "alert-list-legacy": {
       "title": "Alert rules"
     },
@@ -14169,6 +14222,10 @@
       "confirm-title": "Unsaved panel changes"
     },
     "sidebar": {
+      "comments": {
+        "title": "Comments",
+        "tooltip": "Comments"
+      },
       "outline": {
         "title": "Outline",
         "tooltip": "Content outline"
@@ -14234,6 +14291,15 @@
       "error-conflict": "Someone else saved this notebook first.",
       "error-title": "Notebook not saved"
     },
+    "create-page": {
+      "context-title": "Notebook: {{title}}",
+      "error": "Failed to create page",
+      "exec-summary": "Create page as an executive summary",
+      "menu": "Create page with Assistant",
+      "presentation": "Create page as a presentation",
+      "save-error": "Your latest changes could not be saved, so the page was not created",
+      "title": "Page"
+    },
     "delete": {
       "body": "Are you sure you want to delete \"{{title}}\"?",
       "confirm": "Delete",
@@ -14249,7 +14315,8 @@
       "error": "Failed to export notebook",
       "label": "Export",
       "pdf": "Export as PDF",
-      "pdf-popup-blocked": "Your browser blocked the PDF export tab"
+      "pdf-popup-blocked": "Your browser blocked the PDF export tab",
+      "save-error": "Your latest changes could not be saved, so the export was cancelled"
     },
     "history": {
       "add-block": "Add block",
@@ -14440,6 +14507,10 @@
         "placeholder-min": "auto",
         "placeholder-unit": "none"
       }
+    },
+    "strings": {
+      "remove-aria-label": "Remove {{value}}",
+      "remove-item-aria-label": "Remove item {{index}}"
     },
     "units": {
       "clear-tooltip": "Clear unit selection"
@@ -15000,9 +15071,38 @@
       "text-disabled": "Disabled"
     },
     "plugin-docs": {
+      "breadcrumb-label": "Documentation breadcrumb",
+      "callout": {
+        "caution": "Caution",
+        "important": "Important",
+        "note": "Note",
+        "tip": "Tip",
+        "warning": "Warning"
+      },
+      "copy-code": "Copy code",
+      "empty": {
+        "title": "No documentation is available for this version"
+      },
+      "error": {
+        "title": "Failed to load the documentation"
+      },
+      "grafana-com-link": "View the documentation on grafana.com",
+      "loading": "Loading documentation...",
+      "nav-heading": "Documentation",
+      "nav-version": "Version {{version}}",
       "newer-only": {
         "link": "View the documentation on grafana.com",
         "title": "Documentation is available for a newer version of this plugin"
+      },
+      "not-found": {
+        "link": "Go to the documentation home",
+        "title": "Page not found"
+      },
+      "unsupported": {
+        "title": "This documentation needs a newer version of Grafana to be shown here"
+      },
+      "video": {
+        "play": "Play video: {{title}}"
       }
     },
     "plugin-enterprise-badge": {
@@ -16571,6 +16671,7 @@
       "hide-time-override-tooltip": "Hides the time override displayed in the panel header when relative time or time shift is set.",
       "interval": "Interval",
       "interval-tooltip": "The evaluated interval that is sent to data source and is used in $__interval and $__interval_ms.",
+      "invalid-time-span": "Not a valid time span. Use a value such as 5m or 1h.",
       "max-data-points": "Max data points",
       "max-data-points-tooltip": "The maximum data points per series. Used directly by some data sources and used in calculation of auto interval.",
       "min-interval": "Min interval",
@@ -16613,15 +16714,22 @@
       "add-query": "Add query",
       "message": "Add a query, expression, or transformation to get started"
     },
+    "query-name-input": "Query name",
     "query-options-bar": {
-      "edit-option": "Edit {{label}}",
       "inspect-queries": "Inspect queries",
+      "interval-not-available": "not available",
       "label": {
         "interval": "Interval",
         "max-data-points": "Max data points",
         "min-interval": "Min interval",
         "relative-time": "Relative time",
         "time-shift": "Time shift"
+      },
+      "option-name": {
+        "default": "{{label}} {{value}}, default",
+        "interval-computed": "{{label}} {{value}}, computed",
+        "not-set": "{{label}}, not set",
+        "set": "{{label}} {{value}}"
       },
       "placeholder": {
         "no-limit": "No limit"
@@ -16631,18 +16739,20 @@
     },
     "sidebar": {
       "add": "Add",
-      "add-below": "Add below {{id}}",
+      "add-below-card": "Add below {{name}}",
       "add-expression": "Add expression",
       "add-expression-disabled": "Expressions are not supported with the Dashboard data source",
       "add-query": "Add query",
       "add-saved-query": "Add saved query",
       "add-transformation": "Add transformation",
-      "add-transformation-below": "Add transformation below {{id}}",
+      "add-transformation-below-card": "Add transformation below {{name}}",
       "alerts_one": "Alerts ({{count}})",
       "alerts_other": "Alerts ({{count}})",
       "alerts-loading": "Alerts",
-      "card-click": "Select card {{id}}",
-      "card-multi-select": "Include card {{id}} in bulk selection",
+      "card-bulk-select": "Include {{name}} in bulk selection",
+      "card-state-disabled": "Disabled",
+      "card-state-error": "Error: {{error}}",
+      "card-state-hidden": "Hidden",
       "data": "Data",
       "drag-announce-cancel": "Reordering cancelled. {{item}} returned to position {{position}} of {{total}}.",
       "drag-announce-drop": "Dropped {{item}} at position {{position}} of {{total}}.",
@@ -16686,7 +16796,8 @@
     },
     "transformation-name": {
       "auto-placeholder": "(Auto)",
-      "edit": "Edit transformation name"
+      "edit": "Edit transformation name",
+      "input": "Transformation name"
     },
     "validation": {
       "duplicate-name": "Query name already exists",
@@ -17491,7 +17602,35 @@
       "label-none": "None",
       "label-value": "Value"
     },
+    "color-style-options": {
+      "label-default": "Default background",
+      "label-fixed": "Fixed color",
+      "label-gradient": "Gradient",
+      "label-solid": "Solid",
+      "label-wash": "Text color and wash"
+    },
+    "comparison": {
+      "basis": "over {{duration}}",
+      "down": "Down",
+      "start": "Starting value: {{value}}",
+      "tooltip-down": "Down",
+      "tooltip-flat": "No change",
+      "tooltip-up": "Up",
+      "up": "Up"
+    },
+    "comparison-options": {
+      "label-full": "Full",
+      "label-off": "Off",
+      "label-short": "Short"
+    },
+    "comparison-value-options": {
+      "label-absolute": "Absolute",
+      "label-both": "Both",
+      "label-percent": "Percent"
+    },
     "description-graph-mode": "Stat panel graph / sparkline mode",
+    "description-label-text": "Replaces the name from the data. Leave empty to use the name.",
+    "description-show-label": "Show the name above the value",
     "description-text-mode": "Control if name and value is displayed or just name",
     "graph-mode": {
       "options": {
@@ -17506,8 +17645,14 @@
     "name-color-modcolor-mode-options": {
       "label": "Color mode"
     },
+    "name-color-style": "Color style",
+    "name-comparison": "Comparison",
+    "name-comparison-value": "Comparison value",
+    "name-fixed-color": "Fixed color",
     "name-graph-mode": "Graph mode",
+    "name-label-text": "Label text",
     "name-layout": "Layout",
+    "name-show-label": "Show label",
     "name-show-percent-change": "Show percent change",
     "name-size": "Size",
     "name-text-alignment": "Text alignment",
@@ -17519,13 +17664,36 @@
       "label-same-as-value": "Same as Value",
       "label-standard": "Standard"
     },
+    "placeholder-label-text": "From data",
     "presets": {
+      "bands": "Bands",
+      "bands-desc": "Series stacked as bands, with the chart beside each stat",
+      "bands-wash": "Bands wash",
+      "bands-wash-desc": "Series stacked as bands, each colored by its thresholds",
+      "columns": "Columns",
+      "columns-desc": "One column per series, each with its own chart",
+      "columns-wash": "Columns wash",
+      "columns-wash-desc": "One column per series, each colored by its thresholds",
       "horizontal-threshold-value": "Horizontal threshold value",
       "horizontal-threshold-value-desc": "Horizontal, value color from thresholds, no sparkline",
       "horizontal-threshold-value-sparkline": "Horizontal threshold value with sparkline",
       "horizontal-threshold-value-sparkline-desc": "Horizontal, value color from thresholds, area sparkline",
+      "large": "Large",
+      "large-desc": "Large stat with a chart that has its own grid and time labels",
+      "large-wash": "Large wash",
+      "large-wash-desc": "Large stat colored by thresholds, with a faint wash of the color",
       "list": "List",
       "list_desc": "Compact horizontal list, centered, name and value, sparkline",
+      "medium": "Medium",
+      "medium-desc": "Stat with a comparison badge and the chart behind it",
+      "medium-tall": "Medium tall",
+      "medium-tall-desc": "Stat and comparison with the chart below",
+      "medium-wash": "Medium wash",
+      "medium-wash-desc": "Medium stat colored by thresholds, with a faint wash of the color",
+      "small": "Small",
+      "small-desc": "Compact card with the chart behind the stat",
+      "small-wash": "Small wash",
+      "small-wash-desc": "Compact card colored by thresholds, with a faint wash of the color",
       "threshold-background": "Threshold background",
       "threshold-background-desc": "Background color from thresholds, no sparkline",
       "threshold-background-sparkline": "Threshold background with sparkline",
@@ -17540,6 +17708,10 @@
     "quick-edits": {
       "calculation": "Calculation",
       "color": "Color",
+      "label-from-data": "Label from data",
+      "label-hidden": "No label",
+      "label-text": "Label text",
+      "show-label": "Show label",
       "text": "Text",
       "text-title-size": "Title size",
       "text-value-size": "Value size"
@@ -17983,11 +18155,15 @@
     "editor": {
       "aria-label-content": "Text content",
       "aria-label-mode": "Text mode: {{mode}}",
+      "css-file": "CSS",
+      "css-size-warning": "Only the first 100,000 characters of CSS are applied. This limit also applies after variable expansion.",
+      "edit-file": "Edit file",
       "feedback": "Give feedback",
       "footer-line-numbers": "Line numbers",
       "format-bold": "B",
       "format-heading": "H",
       "format-italic": "I",
+      "formatting-actions": "Formatting actions",
       "language-plaintext": "Plain text",
       "mode-code": "Code",
       "mode-html": "HTML",
