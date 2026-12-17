@@ -63,28 +63,23 @@ func TestAlertRule(t *testing.T) {
 			}
 		})
 		t.Run("update should drop any concurrent sending to updateCh", func(t *testing.T) {
-			r := blankRuleForTests(t.Context(), models.GenerateRuleKeyWithGroup(1))
-			version1 := &Evaluation{rule: gen.With(gen.WithIsPaused(false)).GenerateRef()}
-			version2 := &Evaluation{rule: gen.With(gen.WithIsPaused(false)).GenerateRef()}
+			synctest.Test(t, func(t *testing.T) {
+				r := blankRuleForTests(t.Context(), models.GenerateRuleKeyWithGroup(1))
+				version1 := &Evaluation{rule: gen.With(gen.WithIsPaused(false)).GenerateRef()}
+				version2 := &Evaluation{rule: gen.With(gen.WithIsPaused(false)).GenerateRef()}
 
-			wg := sync.WaitGroup{}
-			wg.Go(func() {
-				wg.Done()
-				r.Update(version1)
+				go r.Update(version1)
+				// version1 must be blocked on updateCh before version2 is sent, or both sends block and nothing is dropped.
+				synctest.Wait()
+				go r.Update(version2)
+				synctest.Wait() // at this point version1 has already been dropped
+				select {
+				case version := <-r.updateCh:
+					require.Equal(t, version2, version)
+				default:
+					t.Fatal("No message was received on update channel")
+				}
 			})
-			wg.Wait()
-			wg.Add(2) // one when time1 is sent, another when go-routine for time2 has started
-			go func() {
-				wg.Done()
-				r.Update(version2)
-			}()
-			wg.Wait() // at this point tick 1 has already been dropped
-			select {
-			case version := <-r.updateCh:
-				require.Equal(t, version2, version)
-			case <-time.After(5 * time.Second):
-				t.Fatal("No message was received on eval channel")
-			}
 		})
 		t.Run("eval should send to evalCh", func(t *testing.T) {
 			ruleSpec := gen.GenerateRef()
@@ -1104,6 +1099,7 @@ func TestRuleRoutine(t *testing.T) {
 				sch.tracer,
 				sch.featureToggles,
 				sch.recordingWriter,
+				sch.recordingRulePluginOriginFilter,
 				sch.seriesBudget,
 				sch.evalAppliedFunc,
 				sch.stopAppliedFunc,
@@ -1461,6 +1457,7 @@ func ruleFactoryFromScheduler(sch *schedule) ruleFactory {
 		sch.tracer,
 		sch.featureToggles,
 		sch.recordingWriter,
+		sch.recordingRulePluginOriginFilter,
 		sch.seriesBudget,
 		sch.evalAppliedFunc,
 		sch.stopAppliedFunc,
@@ -1543,6 +1540,7 @@ func TestAlertRuleNoRetryOnNonRetryableError(t *testing.T) {
 		sch.tracer,
 		sch.featureToggles,
 		sch.recordingWriter,
+		sch.recordingRulePluginOriginFilter,
 		sch.seriesBudget,
 		sch.evalAppliedFunc,
 		sch.stopAppliedFunc,
