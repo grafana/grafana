@@ -2,7 +2,7 @@ import { CORE_KINDS } from 'app/core/kinds/coreKinds';
 import { GENERAL_FOLDER_UID } from 'app/features/search/constants';
 
 import { type FolderRow } from './hooks/useMigrationData';
-import { resolveSelection } from './selection';
+import { resolveSelection, updateSelectedFolders } from './selection';
 import { type FolderRef } from './unsupported';
 
 function folder(uid: string, dashboardUids: string[], parentUid?: string): FolderRow {
@@ -112,6 +112,12 @@ describe('resolveSelection', () => {
       expect(result.resources).toEqual([folderRef('c')]);
     });
 
+    it('sends a folder ref for a folder that is missing from the folder list', () => {
+      const result = resolveSelection([folder('a', ['a1'])], new Set(['a']), []);
+
+      expect(result.resources).toEqual([folderRef('a')]);
+    });
+
     it('does not loop on a folder list with a parent cycle', () => {
       const cyclic: FolderRef[] = [
         { uid: 'a', parentUid: 'b' },
@@ -199,5 +205,37 @@ describe('resolveSelection', () => {
 
       expect(result.resources).toEqual([{ name: 'p1', group: 'playlist.grafana.app', kind: 'Playlist' }]);
     });
+  });
+});
+
+describe('updateSelectedFolders', () => {
+  // a
+  // └── b
+  //     └── c
+  const nestedFolders: FolderRef[] = [{ uid: 'a' }, { uid: 'b', parentUid: 'a' }, { uid: 'c', parentUid: 'b' }];
+
+  it('adds the folders when selecting', () => {
+    expect(updateSelectedFolders(new Set(['a']), ['b', 'c'], true, nestedFolders)).toEqual(new Set(['a', 'b', 'c']));
+  });
+
+  it('unticks the folder and every folder above it', () => {
+    const result = updateSelectedFolders(new Set(['a', 'b', 'c']), ['c'], false, nestedFolders);
+
+    expect(result).toEqual(new Set());
+  });
+
+  it('keeps the folders beneath and beside an unticked folder', () => {
+    const result = updateSelectedFolders(new Set(['a', 'b', 'c', 'd']), ['b'], false, [...nestedFolders, { uid: 'd' }]);
+
+    expect(result).toEqual(new Set(['c', 'd']));
+  });
+
+  it('does not loop on a folder list with a parent cycle', () => {
+    const cyclic: FolderRef[] = [
+      { uid: 'a', parentUid: 'b' },
+      { uid: 'b', parentUid: 'a' },
+    ];
+
+    expect(updateSelectedFolders(new Set(['a', 'b']), ['a'], false, cyclic)).toEqual(new Set());
   });
 });

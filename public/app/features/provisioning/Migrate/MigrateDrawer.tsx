@@ -11,10 +11,12 @@ import {
   ConfirmModal,
   Drawer,
   Field,
+  IconButton,
   Input,
   Select,
   Stack,
   Text,
+  Toggletip,
   useStyles2,
 } from '@grafana/ui';
 import { type ProvisioningResourceRef as ResourceRef, type Repository } from 'app/api/clients/provisioning/v0alpha1';
@@ -150,13 +152,10 @@ export function MigrateDrawer({ repos, onDismiss, onMigrated, selective, resourc
   );
   // Keep the migrated resources on the instance instead of deleting them.
   const [skipResourceDeletion, setSkipResourceDeletion] = useState(false);
-  // Generate fresh folder UIDs on export. Defaults per target (instance sync
-  // preserves UIDs and takes folders over; every other target regenerates); the
-  // user can override, with a confirmation when turning it off.
-  const [generateNewFolderIDs, setGenerateNewFolderIDs] = useState(
-    () =>
-      getRepoWorkflowState(repos.find((repo) => repo.metadata?.name === initialSelectedRepo)).syncTarget !== 'instance'
-  );
+  // Generate fresh folder UIDs on export. Off by default, so the folders keep
+  // their UIDs, URLs and permissions. The user can turn it on, and must confirm
+  // when turning it off again.
+  const [generateNewFolderIDs, setGenerateNewFolderIDs] = useState(false);
   const [confirmDisableFolderIDs, setConfirmDisableFolderIDs] = useState(false);
 
   // The generated name is only a default; the user can edit it. Seeded on mount
@@ -177,7 +176,7 @@ export function MigrateDrawer({ repos, onDismiss, onMigrated, selective, resourc
       setSelectedRepo(repoName);
       setWorkflow(next.branchRequired ? 'branch' : 'write');
       setSkipResourceDeletion(false);
-      setGenerateNewFolderIDs(next.syncTarget !== 'instance');
+      setGenerateNewFolderIDs(false);
       setConfirmDisableFolderIDs(false);
       setBranchRef(next.branchRequired && repoName ? generateNewBranchName(`migrate-${repoName}`) : '');
     },
@@ -430,22 +429,39 @@ export function MigrateDrawer({ repos, onDismiss, onMigrated, selective, resourc
         {folderIDsApplicable && (
           <>
             <Field noMargin>
-              <Checkbox
-                label={t('provisioning.migrate.generate-folder-ids-label', 'Generate new folder IDs')}
-                description={t(
-                  'provisioning.migrate.generate-folder-ids-description',
-                  'Create the migrated folders anew instead of taking over the existing folders.'
-                )}
-                value={generateNewFolderIDs}
-                onChange={(e) => {
-                  if (e.currentTarget.checked) {
-                    setGenerateNewFolderIDs(true);
-                  } else {
-                    // Turning this off takes over existing folders — confirm first.
-                    setConfirmDisableFolderIDs(true);
-                  }
-                }}
-              />
+              <Stack direction="row" alignItems="flex-start" gap={1}>
+                <Checkbox
+                  label={t('provisioning.migrate.generate-folder-ids-label', 'Generate new folder IDs')}
+                  description={t(
+                    'provisioning.migrate.generate-folder-ids-description',
+                    'Create the migrated folders anew instead of taking over the existing folders.'
+                  )}
+                  value={generateNewFolderIDs}
+                  onChange={(e) => {
+                    if (e.currentTarget.checked) {
+                      setGenerateNewFolderIDs(true);
+                    } else {
+                      // Turning this off takes over existing folders — confirm first.
+                      setConfirmDisableFolderIDs(true);
+                    }
+                  }}
+                />
+                <Toggletip
+                  content={t(
+                    'provisioning.migrate.generate-folder-ids-info',
+                    'If this is enabled, permissions and the URLs for the folder will change.'
+                  )}
+                >
+                  <IconButton
+                    name="info-circle"
+                    size="sm"
+                    aria-label={t(
+                      'provisioning.migrate.generate-folder-ids-info-label',
+                      'More information about generating new folder IDs'
+                    )}
+                  />
+                </Toggletip>
+              </Stack>
             </Field>
 
             {!generateNewFolderIDs && (
