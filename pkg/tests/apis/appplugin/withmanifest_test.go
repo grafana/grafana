@@ -196,6 +196,51 @@ func TestIntegrationPluginManifestKindCRUD(t *testing.T) {
 	client := thingsClient(t, helper)
 	ctx := t.Context()
 
+	t.Run("server-side apply creates a missing object", func(t *testing.T) {
+		const name = "apply-create"
+		obj := newThing(name, map[string]any{"foo": "bar"})
+		opts := metav1.ApplyOptions{FieldManager: "pluginmanifest-test", DryRun: []string{metav1.DryRunAll}}
+		preview, err := client.Apply(ctx, name, obj, opts)
+		require.NoError(t, err)
+		require.Equal(t, obj.GroupVersionKind(), preview.GroupVersionKind())
+		_, err = client.Get(ctx, name, metav1.GetOptions{})
+		require.Truef(t, apierrors.IsNotFound(err), "dry run must not persist the object: %v", err)
+
+		opts.DryRun = nil
+		applied, err := client.Apply(ctx, name, obj, opts)
+		require.NoError(t, err)
+		t.Cleanup(func() { _ = client.Delete(context.WithoutCancel(ctx), name, metav1.DeleteOptions{}) })
+		stored, err := client.Get(ctx, name, metav1.GetOptions{})
+		require.NoError(t, err)
+		require.NotEmpty(t, applied.GetUID())
+		require.Equal(t, applied.GetUID(), stored.GetUID())
+		require.Equal(t, obj.Object["spec"], stored.Object["spec"])
+		fields := stored.GetManagedFields()
+		require.Len(t, fields, 1)
+		require.Equal(t, opts.FieldManager, fields[0].Manager)
+		require.Equal(t, metav1.ManagedFieldsOperationApply, fields[0].Operation)
+
+		changed := newThing(name, map[string]any{"foo": "changed"})
+		other := metav1.ApplyOptions{FieldManager: "other-manager"}
+		_, err = client.Apply(ctx, name, changed, other)
+		require.Truef(t, apierrors.IsConflict(err), "expected field ownership conflict: %v", err)
+		other.Force = true
+		updated, err := client.Apply(ctx, name, changed, other)
+		require.NoError(t, err)
+		require.Equal(t, stored.GetUID(), updated.GetUID())
+		require.Equal(t, changed.Object["spec"], updated.Object["spec"])
+	})
+
+	t.Run("server-side apply cannot create with an explicit UID", func(t *testing.T) {
+		const name = "apply-with-uid"
+		obj := newThing(name, map[string]any{"foo": "bar"})
+		obj.SetUID("not-a-stored-uid")
+		_, err := client.Apply(ctx, name, obj, metav1.ApplyOptions{FieldManager: "pluginmanifest-test"})
+		require.Truef(t, apierrors.IsConflict(err), "expected UID conflict: %v", err)
+		_, err = client.Get(ctx, name, metav1.GetOptions{})
+		require.Truef(t, apierrors.IsNotFound(err), "apply with an explicit UID must not create the object: %v", err)
+	})
+
 	created, err := client.Create(ctx, newThing("thing-1", map[string]any{"foo": "bar"}), metav1.CreateOptions{})
 	require.NoError(t, err)
 	t.Cleanup(func() {
@@ -214,10 +259,6 @@ func TestIntegrationPluginManifestKindCRUD(t *testing.T) {
 	})
 
 	t.Run("create tracks managed fields", func(t *testing.T) {
-		// The generic create handler cannot diff an unstructured kind against the
-		// kindless empty object the scheme hands it, so it drops managedFields; the
-		// kind store redoes that diff. Without this a later apply has nothing to
-		// merge against and every field looks unowned.
 		fields := created.GetManagedFields()
 		require.Len(t, fields, 1, "the create is tracked as one entry")
 		require.Equal(t, thingAPIVersion, fields[0].APIVersion)

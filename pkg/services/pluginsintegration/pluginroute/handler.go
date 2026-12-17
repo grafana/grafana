@@ -308,7 +308,14 @@ func newServerHandler(b builder.APIGroupBuilder, opts Options, reg prometheus.Re
 		return nil, fmt.Errorf("%s: build group: %w", group, err)
 	}
 	info.NegotiatedSerializer = listKindPreserving{typeMetaDefaulting{grafanarest.DefaultNoProtobufNegotiatedSerializer(codecs)}}
-	if err := server.InstallAPIGroup(&info); err != nil {
+	if installer, ok := b.(interface {
+		installAPIGroup(*genericapiserver.GenericAPIServer, *genericapiserver.Config, *genericapiserver.APIGroupInfo) error
+	}); ok {
+		err = installer.installAPIGroup(server, &config.Config, &info)
+	} else {
+		err = server.InstallAPIGroup(&info)
+	}
+	if err != nil {
 		return nil, fmt.Errorf("%s: install group: %w", group, err)
 	}
 	if err := builder.AugmentWebServicesWithCustomRoutes(server.Handler.GoRestfulContainer, builders, reg, resources); err != nil {
