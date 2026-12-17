@@ -271,6 +271,14 @@ export function SaveProvisionedDashboardForm({
 
   const onWriteSuccess = useCallback(
     (upsert: Resource<Dashboard>, wrapper: ResourceWrapper) => {
+      // With sync disabled the copy is only in the repository until the next pull, so there is
+      // nothing to redirect to and the page stays on the original. Completing the save here would
+      // give the original the copy's uid, and the next save would write it into the original's file.
+      if (saveAsCopy && !upsert?.metadata?.name) {
+        dashboardWatcher.clearIgnoreSave();
+        return;
+      }
+
       // The configured branch is the dashboard here, unless the commit made a new one.
       handleDismiss(wrapper, { showSaved: !isNew && !recoverToNewBranch });
       if (isNew && upsert?.metadata.name) {
@@ -289,7 +297,7 @@ export function SaveProvisionedDashboardForm({
         editPanel: null,
       });
     },
-    [isNew, recoverToNewBranch, navigate, handleDismiss, handleNewDashboard]
+    [isNew, saveAsCopy, recoverToNewBranch, navigate, handleDismiss, handleNewDashboard]
   );
 
   const onBranchSuccess = useCallback(

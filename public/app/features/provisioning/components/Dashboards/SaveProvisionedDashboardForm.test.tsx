@@ -1212,6 +1212,44 @@ describe('SaveProvisionedDashboardForm', () => {
     expect(request.url.searchParams.get('message')).toBe('feat(dashboards): create Test Dashboard');
   });
 
+  it('keeps the original dashboard when a copy is written but not synced into Grafana', async () => {
+    // With sync disabled the response has no upsert: the copy is only in the repository until the next pull
+    server.use(
+      http.post(`${BASE}/repositories/:name/files/*`, async ({ request }) => {
+        const url = new URL(request.url);
+        capturedRequest = { url, body: await request.json() };
+        return HttpResponse.json({
+          path: 'test-dashboard-copy.json',
+          resource: {
+            dryRun: {
+              apiVersion: 'v1',
+              kind: 'Dashboard',
+              metadata: { name: 'copy-uid' },
+              spec: { title: 'Test Dashboard Copy' },
+            },
+          },
+        });
+      })
+    );
+
+    const dashboard = makeNotDirtyDashboard();
+    dashboard.getSaveResource = jest.fn().mockReturnValue({
+      apiVersion: 'dashboard.grafana.app/v1alpha1',
+      kind: 'Dashboard',
+      metadata: { generateName: 'p' },
+      spec: { title: 'Test Dashboard Copy', panels: [], schemaVersion: 36 },
+    });
+
+    const { user } = setup({ dashboard, isNew: true, saveAsCopy: true });
+    await user.click(screen.getByRole('button', { name: /save/i }));
+
+    await waitFor(() => expect(capturedRequest).not.toBeNull());
+    await waitFor(() => expect(dashboardWatcher.clearIgnoreSave).toHaveBeenCalled());
+    // Taking the copy's uid here would make the next save write it into the original's file
+    expect(dashboard.saveCompleted).not.toHaveBeenCalled();
+    expect(mockNavigate).not.toHaveBeenCalled();
+  });
+
   it('lands on the saved dashboard after a deleted-branch recovery that writes to the configured branch', async () => {
     // A write-only repo saves the draft straight to the configured branch. Staying on the preview
     // URL would keep showing the deleted branch (and its recovery banner) for a draft already saved.
