@@ -95,12 +95,21 @@ func handleDataplaneTimeseries(frames data.Frames) (mathexp.Results, error) {
 		}
 		return mathexp.Results{Values: mathexp.Values{noData}}, nil
 	}
+	valueFields := make([]*data.Field, 0, len(sc.Refs))
+	for _, s := range sc.Refs {
+		valueFields = append(valueFields, s.ValueField)
+	}
+	fixSeries := labelSeriesByField(valueFields)
+
 	res := mathexp.Results{}
 	res.Values = make([]mathexp.Value, 0, len(sc.Refs))
 	for _, s := range sc.Refs {
 		newSeries, err := mathexp.NewSeriesFromRef(sc.RefID, s)
 		if err != nil {
 			return res, err
+		}
+		if fixSeries != nil {
+			fixSeries(newSeries, s.ValueField)
 		}
 		res.Values = append(res.Values, newSeries)
 	}
