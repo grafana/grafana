@@ -2,12 +2,15 @@ package dashboard
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"net/http"
 	"sync"
 
 	"golang.org/x/sync/errgroup"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apiserver/pkg/registry/rest"
@@ -16,6 +19,7 @@ import (
 	"github.com/grafana/grafana-app-sdk/logging"
 	"github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard"
 	dashv1 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v1"
+	"github.com/grafana/grafana/pkg/apimachinery/errutil"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	"github.com/grafana/grafana/pkg/infra/slugify"
@@ -26,6 +30,8 @@ import (
 	"github.com/grafana/grafana/pkg/storage/unified/resource"
 	"github.com/grafana/grafana/pkg/util"
 )
+
+var errDTOCanceled = errutil.ClientClosedRequest("dashboard.dto.canceled", errutil.WithPublicMessage("request canceled"))
 
 type dtoBuilder = func(dashboard runtime.Object, access *dashboard.DashboardAccess) (runtime.Object, error)
 
@@ -219,6 +225,11 @@ func (r *DTOConnector) Connect(ctx context.Context, name string, opts runtime.Ob
 			})
 		}
 		if err := g.Wait(); err != nil {
+			if isCanceledErr(err) {
+				responder.Error(errDTOCanceled.Errorf("%w", err))
+				return
+			}
+
 			logger.Warn("Failed to batch check permissions", "err", err)
 			responder.Error(fmt.Errorf("failed to check permissions"))
 			return
@@ -259,4 +270,8 @@ func (r *DTOConnector) Connect(ctx context.Context, name string, opts runtime.Ob
 		}
 		responder.Object(http.StatusOK, dash)
 	}), nil
+}
+
+func isCanceledErr(err error) bool {
+	return errors.Is(err, context.Canceled) || status.Code(err) == codes.Canceled
 }
