@@ -51,7 +51,7 @@ func (sch *schedule) buildSequences(items []readyToRunItem, runJobFn func(next r
 
 	// sort the sequences by UID
 	slices.SortFunc(result, func(a, b sequence) int {
-		return strings.Compare(a.rule.UID, b.rule.UID)
+		return strings.Compare(a.engine.UID(), b.engine.UID())
 	})
 
 	return result
@@ -76,7 +76,7 @@ func (sch *schedule) buildSequence(unit rule.EvalUnitKey, unitItems []readyToRun
 
 	uids := make([]string, 0, len(unitItems))
 	for _, item := range unitItems {
-		uids = append(uids, item.rule.UID)
+		uids = append(uids, item.engine.UID())
 	}
 	sch.log.Debug("Sequence created", "unit", unit.String(), "sequence", strings.Join(uids, "->"))
 

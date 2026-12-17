@@ -466,9 +466,9 @@ func (sch *schedule) processTick(ctx context.Context, dispatcherGroup *errgroup.
 func (sch *schedule) runJobFn(next readyToRunItem, prev ...readyToRunItem) func() {
 	return func() {
 		if len(prev) > 0 {
-			sch.log.Debug("Rule evaluation triggered by previous rule", append(next.rule.GetKey().LogContext(), "previousRule", prev[0].rule.UID)...)
+			sch.log.Debug("Rule evaluation triggered by previous rule", append(next.engine.Key().LogContext(), "previousRule", prev[0].engine.UID())...)
 		}
-		key := next.rule.GetKey()
+		key := next.engine.Key()
 		success, dropped := next.ruleRoutine.Eval(&next.Evaluation)
 		if !success {
 			sch.log.Debug("Scheduled evaluation was canceled because evaluation routine was stopped", append(key.LogContext(), "time", next.scheduledAt)...)
@@ -477,7 +477,7 @@ func (sch *schedule) runJobFn(next readyToRunItem, prev ...readyToRunItem) func(
 		if dropped != nil {
 			sch.log.Warn("Tick dropped because alert rule evaluation is too slow", append(key.LogContext(), "time", next.scheduledAt, "droppedTick", dropped.scheduledAt)...)
 			orgID := fmt.Sprint(key.OrgID)
-			sch.metrics.EvaluationMissed.WithLabelValues(orgID, next.rule.Title, "slow_evaluation").Inc()
+			sch.metrics.EvaluationMissed.WithLabelValues(orgID, next.engine.Title(), "slow_evaluation").Inc()
 		}
 	}
 }

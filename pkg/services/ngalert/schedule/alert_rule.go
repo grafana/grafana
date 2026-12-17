@@ -210,9 +210,9 @@ func (a *alertRule) Status() ngmodels.RuleStatus {
 //
 // the second element contains a dropped message that was sent by a concurrent sender.
 func (a *alertRule) Eval(eval *Evaluation) (bool, *Evaluation) {
-	if a.key.AlertRuleKey() != eval.rule.GetKey() {
+	if a.key.AlertRuleKey() != eval.engine.Key() {
 		// Make sure that rule has the same key. This should not happen
-		panic(fmt.Sprintf("Invalid rule sent for evaluating. Expected rule key %s, got %s", a.key.AlertRuleKey(), eval.rule.GetKey()))
+		panic(fmt.Sprintf("Invalid rule sent for evaluating. Expected rule key %s, got %s", a.key.AlertRuleKey(), eval.engine.Key()))
 	}
 	// read the channel in unblocking manner to make sure that there is no concurrent send operation.
 	var droppedMsg *Evaluation
@@ -271,9 +271,9 @@ func (a *alertRule) Run() error {
 				continue
 			}
 
-			a.logger.Info("Clearing the state of the rule because it was updated", "isPaused", ctx.rule.IsPaused, "fingerprint", fp)
+			a.logger.Info("Clearing the state of the rule because it was updated", "isPaused", ctx.engine.Paused(), "fingerprint", fp)
 			// clear the state. So the next evaluation will start from the scratch.
-			a.resetState(grafanaCtx, ctx.engine, ctx.rule.IsPaused)
+			a.resetState(grafanaCtx, ctx.engine, ctx.engine.Paused())
 			a.currentFingerprint = fp
 		// evalCh - used by the scheduler to signal that evaluation is needed.
 		case ctx, ok := <-a.evalCh:
@@ -282,7 +282,7 @@ func (a *alertRule) Run() error {
 				return nil
 			}
 			f := ctx.Fingerprint()
-			logger := a.logger.New("version", ctx.rule.Version, "fingerprint", f, "now", ctx.scheduledAt)
+			logger := a.logger.New("version", ctx.engine.Version(), "fingerprint", f, "now", ctx.scheduledAt)
 			logger.Debug("Processing tick")
 
 			retryer := newExponentialBackoffRetryer(
@@ -306,7 +306,7 @@ func (a *alertRule) Run() error {
 
 				attempt := 1
 				for {
-					isPaused := ctx.rule.IsPaused
+					isPaused := ctx.engine.Paused()
 
 					var needReset bool
 					if a.currentFingerprint != f {
@@ -336,9 +336,9 @@ func (a *alertRule) Run() error {
 					fpStr := a.currentFingerprint.String()
 					utcTick := ctx.scheduledAt.UTC().Format(time.RFC3339Nano)
 					tracingCtx, span := a.tracer.Start(grafanaCtx, "alert rule execution", trace.WithAttributes(
-						attribute.String("rule_uid", ctx.rule.UID),
-						attribute.Int64("org_id", ctx.rule.OrgID),
-						attribute.Int64("rule_version", ctx.rule.Version),
+						attribute.String("rule_uid", ctx.engine.UID()),
+						attribute.Int64("org_id", ctx.engine.OrgID()),
+						attribute.Int64("rule_version", ctx.engine.Version()),
 						attribute.String("rule_fingerprint", fpStr),
 						attribute.String("tick", utcTick),
 					))
@@ -348,7 +348,7 @@ func (a *alertRule) Run() error {
 					if tracingCtx.Err() != nil {
 						span.SetStatus(codes.Error, "rule evaluation cancelled")
 						span.End()
-						logger.Error("Skip evaluation and updating the state because the context has been cancelled", "version", ctx.rule.Version, "fingerprint", f, "attempt", attempt, "now", ctx.scheduledAt)
+						logger.Error("Skip evaluation and updating the state because the context has been cancelled", "version", ctx.engine.Version(), "fingerprint", f, "attempt", attempt, "now", ctx.scheduledAt)
 						return
 					}
 					nextDelay := retryer.NextAttemptIn()
@@ -412,7 +412,7 @@ func (a *alertRule) evaluate(ctx context.Context, e *Evaluation, span trace.Span
 
 	start := a.clock.Now()
 
-	evalCtx := eval.NewContextWithPreviousResults(ctx, SchedulerUserFor(e.rule.OrgID), a.newLoadedMetricsReader(e.engine.Key()))
+	evalCtx := eval.NewContextWithPreviousResults(ctx, SchedulerUserFor(e.engine.OrgID()), a.newLoadedMetricsReader(e.engine.Key()))
 	ruleEval, err := a.evalFactory.CreateForRule(evalCtx, e.engine.GetEvalCondition().WithSource("scheduler").WithFolder(e.folderTitle))
 	var results eval.Results
 	var dur time.Duration
@@ -496,7 +496,7 @@ func (a *alertRule) evaluate(ctx context.Context, e *Evaluation, span trace.Span
 	)
 	if errors.Is(procErr, state.ErrNotReady) {
 		logger.Warn("Skip processing evaluation results because the state cache is not ready")
-		a.metrics.EvaluationMissed.WithLabelValues(fmt.Sprint(a.key.OrgID), e.rule.Title, "state_not_warmed").Inc()
+		a.metrics.EvaluationMissed.WithLabelValues(fmt.Sprint(a.key.OrgID), e.engine.Title(), "state_not_warmed").Inc()
 		return nil
 	}
 	processDuration.Observe(a.clock.Now().Sub(start).Seconds())

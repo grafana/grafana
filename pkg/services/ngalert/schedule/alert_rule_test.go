@@ -89,6 +89,7 @@ func TestAlertRule(t *testing.T) {
 			data := &Evaluation{
 				scheduledAt: expected,
 				rule:        ruleSpec,
+				engine:      engineRule(ruleSpec),
 				folderTitle: util.GenerateShortUID(),
 			}
 			go func() {
@@ -115,11 +116,13 @@ func TestAlertRule(t *testing.T) {
 			data := &Evaluation{
 				scheduledAt: time1,
 				rule:        ruleSpec,
+				engine:      engineRule(ruleSpec),
 				folderTitle: util.GenerateShortUID(),
 			}
 			data2 := &Evaluation{
 				scheduledAt: time2,
 				rule:        data.rule,
+				engine:      data.engine,
 				folderTitle: data.folderTitle,
 			}
 			wg := sync.WaitGroup{}
@@ -159,6 +162,7 @@ func TestAlertRule(t *testing.T) {
 			data := &Evaluation{
 				scheduledAt: time.Now(),
 				rule:        ruleSpec,
+				engine:      engineRule(ruleSpec),
 				folderTitle: util.GenerateShortUID(),
 			}
 			go func() {
@@ -190,6 +194,7 @@ func TestAlertRule(t *testing.T) {
 			data := &Evaluation{
 				scheduledAt: time.Now(),
 				rule:        ruleSpec,
+				engine:      engineRule(ruleSpec),
 				folderTitle: util.GenerateShortUID(),
 			}
 			success, dropped := r.Eval(data)

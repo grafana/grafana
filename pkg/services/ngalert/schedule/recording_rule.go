@@ -229,7 +229,7 @@ func (r *recordingRule) Run() error {
 
 func (r *recordingRule) doEvaluate(ctx context.Context, ev *Evaluation) {
 	logger := r.logger.FromContext(ctx).New("now", ev.scheduledAt, "fingerprint", ev.Fingerprint())
-	orgID := fmt.Sprint(ev.rule.OrgID)
+	orgID := fmt.Sprint(ev.engine.OrgID())
 	evalDuration := r.metrics.EvalDuration.WithLabelValues(orgID)
 	evalAttemptTotal := r.metrics.EvalAttemptTotal.WithLabelValues(orgID)
 	evalAttemptFailures := r.metrics.EvalAttemptFailures.WithLabelValues(orgID)
@@ -249,16 +249,16 @@ func (r *recordingRule) doEvaluate(ctx context.Context, ev *Evaluation) {
 		r.evaluationDoneTestHook(ev)
 	}()
 
-	if ev.rule.IsPaused {
+	if ev.engine.Paused() {
 		logger.Debug("Skip recording rule evaluation because it is paused")
 		r.markStale(ctx, markerBefore(ev.scheduledAt), logger)
 		return
 	}
 
 	ctx, span := r.tracer.Start(ctx, "recording rule execution", trace.WithAttributes(
-		attribute.String("rule_uid", ev.rule.UID),
-		attribute.Int64("org_id", ev.rule.OrgID),
-		attribute.Int64("rule_version", ev.rule.Version),
+		attribute.String("rule_uid", ev.engine.UID()),
+		attribute.Int64("org_id", ev.engine.OrgID()),
+		attribute.Int64("rule_version", ev.engine.Version()),
 		attribute.String("rule_fingerprint", ev.Fingerprint().String()),
 		attribute.String("tick", ev.scheduledAt.UTC().Format(time.RFC3339Nano)),
 	))
@@ -329,7 +329,9 @@ func (r *recordingRule) doEvaluate(ctx context.Context, ev *Evaluation) {
 
 func (r *recordingRule) tryEvaluation(ctx context.Context, ev *Evaluation, logger log.Logger) error {
 	evalStart := r.clock.Now()
-	evalCtx := eval.NewContext(ctx, SchedulerUserFor(ev.rule.OrgID))
+	orgID := ev.engine.OrgID()
+	rec := ev.engine.Recording()
+	evalCtx := eval.NewContext(ctx, SchedulerUserFor(orgID))
 	result, err := r.buildAndExecutePipeline(ctx, evalCtx, ev, logger)
 	evalDur := r.clock.Now().Sub(evalStart)
 	if err != nil {
@@ -337,7 +339,7 @@ func (r *recordingRule) tryEvaluation(ctx context.Context, ev *Evaluation, logge
 	}
 
 	// There might be errors in the pipeline results, even if the query succeeded.
-	if err := eval.FindConditionError(result, ev.rule.Record.From); err != nil {
+	if err := eval.FindConditionError(result, rec.From); err != nil {
 		return fmt.Errorf("the query failed with an error: %w", err)
 	}
 	// TODO: This is missing dedicated logic for NoData. If NoData we can skip the write.
@@ -348,7 +350,7 @@ func (r *recordingRule) tryEvaluation(ctx context.Context, ev *Evaluation, logge
 		attribute.Int64("results", int64(len(result.Responses))),
 	))
 
-	frames, err := r.frameRef(ev.rule.Record.From, result)
+	frames, err := r.frameRef(rec.From, result)
 	if err != nil {
 		span.AddEvent("query returned no data, nothing to write", trace.WithAttributes(
 			attribute.String("reason", err.Error()),
@@ -362,7 +364,7 @@ func (r *recordingRule) tryEvaluation(ctx context.Context, ev *Evaluation, logge
 		return nil
 	}
 
-	filteredLabels := ngmodels.WithoutPrivateLabels(ev.rule.Labels)
+	filteredLabels := ngmodels.WithoutPrivateLabels(ev.engine.Labels())
 	if r.pluginOriginFilter.omits(filteredLabels[ngmodels.PluginGrafanaOriginLabel]) {
 		delete(filteredLabels, ngmodels.PluginGrafanaOriginLabel)
 	}
@@ -370,16 +372,16 @@ func (r *recordingRule) tryEvaluation(ctx context.Context, ev *Evaluation, logge
 	// Markers go first: they are written one ms before the sample, so a marker for a series
 	// that is output again is overridden by the sample instead of conflicting with it.
 	var current writtenSeries
-	points, pointsErr := writer.PointsFromFrames(ev.rule.Record.Metric, ev.scheduledAt, frames, filteredLabels)
+	points, pointsErr := writer.PointsFromFrames(rec.Metric, ev.scheduledAt, frames, filteredLabels)
 	if pointsErr != nil {
 		logger.Warn("Failed to read series, stale markers are not tracked for this evaluation", "error", pointsErr)
 	} else {
-		current = newWrittenSeries(ev.rule.Record.TargetDatasourceUID, ev.rule.OrgID, ev.rule.Record.Metric, points)
+		current = newWrittenSeries(rec.TargetDatasourceUID, orgID, rec.Metric, points)
 		r.writeStale(ctx, markerBefore(ev.scheduledAt), current, logger)
 	}
 
 	writeStart := r.clock.Now()
-	err = r.writer.WriteDatasource(ctx, ev.rule.Record.TargetDatasourceUID, ev.rule.Record.Metric, ev.scheduledAt, frames, ev.rule.OrgID, filteredLabels)
+	err = r.writer.WriteDatasource(ctx, rec.TargetDatasourceUID, rec.Metric, ev.scheduledAt, frames, orgID, filteredLabels)
 	writeDur := r.clock.Now().Sub(writeStart)
 
 	if err != nil {
