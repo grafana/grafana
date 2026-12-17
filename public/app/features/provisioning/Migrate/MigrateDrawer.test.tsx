@@ -302,9 +302,7 @@ describe('MigrateDrawer', () => {
     expect(postedBody).toMatch(/"generateNewFolderIDs":false/);
   });
 
-  it('restores the folder-ID default when switching from PR back to the commit workflow', async () => {
-    // Turning off "Generate new folder IDs" in the PR workflow must not linger as
-    // a hidden `false` on a direct commit — switching back restores the default.
+  it('offers "Generate new folder IDs" in the commit workflow and posts the choice', async () => {
     let postedBody = '';
     server.use(
       http.post(`${BASE}/repositories/:name/jobs`, async ({ request }) => {
@@ -315,6 +313,24 @@ describe('MigrateDrawer', () => {
     mockJobList(createJob());
 
     const { user } = render(
+      <MigrateDrawer selective={false} repos={[makeRepo('repo-1', 'My repo', ['write'])]} onDismiss={jest.fn()} />
+    );
+
+    const checkbox = await screen.findByRole('checkbox', { name: /generate new folder ids/i });
+    expect(checkbox).toBeChecked();
+
+    await user.click(checkbox);
+    await user.click(await screen.findByRole('button', { name: /keep existing ids/i }));
+    expect(screen.getByText(/existing folders will be taken over/i)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /migrate everything/i }));
+
+    expect(await screen.findByText('Pulling...')).toBeInTheDocument();
+    expect(postedBody).toMatch(/"generateNewFolderIDs":false/);
+  });
+
+  it('keeps the "Generate new folder IDs" choice when switching workflows', async () => {
+    const { user } = render(
       <MigrateDrawer
         selective={false}
         repos={[makeRepo('repo-1', 'My repo', ['write', 'branch'])]}
@@ -322,18 +338,11 @@ describe('MigrateDrawer', () => {
       />
     );
 
-    // Go to PR, disable folder-ID generation.
-    await user.click(await screen.findByText('Open a pull request'));
     await user.click(await screen.findByRole('checkbox', { name: /generate new folder ids/i }));
     await user.click(await screen.findByRole('button', { name: /keep existing ids/i }));
-    expect(screen.getByText(/existing folders will be taken over/i)).toBeInTheDocument();
 
-    // Switch back to a direct commit and migrate — the default (true) is restored.
-    await user.click(screen.getByText('Commit to the configured branch'));
-    await user.click(screen.getByRole('button', { name: /migrate everything/i }));
-
-    expect(await screen.findByText('Pulling...')).toBeInTheDocument();
-    expect(postedBody).toMatch(/"generateNewFolderIDs":true/);
+    await user.click(screen.getByText('Open a pull request'));
+    expect(await screen.findByRole('checkbox', { name: /generate new folder ids/i })).not.toBeChecked();
   });
 
   it('dismisses the folder-ID confirmation when the repository changes', async () => {

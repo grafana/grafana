@@ -65,9 +65,12 @@ interface MigrateDrawerProps {
    * no dashboard refs is never silently treated as a migrate-everything.
    */
   selective: boolean;
-  /** Resource refs to migrate in selective mode. The folders that contain them come along. */
+  /**
+   * Refs to migrate in selective mode. A folder ref stands for the folder, its subfolders and the
+   * resources in them. The folders that contain the other refs come along.
+   */
   resources?: ResourceRef[];
-  /** Counts behind `resources`, used for the selective-mode summary copy. */
+  /** The folders picked and the resources they cover, used for the selective-mode summary copy. */
   selection?: { folders: number; resources: number };
 }
 
@@ -79,7 +82,7 @@ interface MigrateDrawerProps {
  *
  * Two modes: "migrate everything" (no `resources`) exports every unmanaged
  * dashboard and folder; selective (with `resources`) exports only the picked
- * dashboards.
+ * folders and the resources outside folders.
  */
 export function MigrateDrawer({ repos, onDismiss, onMigrated, selective, resources, selection }: MigrateDrawerProps) {
   const styles = useStyles2(getStyles);
@@ -187,16 +190,14 @@ export function MigrateDrawer({ repos, onDismiss, onMigrated, selective, resourc
     setBranchRef((current) => current || (selectedRepo ? generateNewBranchName(`migrate-${selectedRepo}`) : ''));
   }, [selectedRepo]);
 
-  // The folder-ID and retain-resources overrides are only exposed in the
-  // pull-request workflow. Restore their defaults when switching to a direct
-  // commit so a choice made in the PR workflow doesn't silently ride along with
-  // the write (which would otherwise still submit the stale value).
+  // The retain-resources override is only exposed in the pull-request workflow.
+  // Restore its default when switching to a direct commit so a choice made in
+  // the PR workflow doesn't silently ride along with the write (which would
+  // otherwise still submit the stale value).
   const selectWriteWorkflow = useCallback(() => {
     setWorkflow('write');
     setSkipResourceDeletion(false);
-    setGenerateNewFolderIDs(syncTarget !== 'instance');
-    setConfirmDisableFolderIDs(false);
-  }, [syncTarget]);
+  }, []);
 
   const trimmedBranch = branchRef.trim();
 
@@ -426,45 +427,40 @@ export function MigrateDrawer({ repos, onDismiss, onMigrated, selective, resourc
           </>
         )}
 
-        {isBranchWorkflow && (
+        {folderIDsApplicable && (
           <>
-            {folderIDsApplicable && (
-              <>
-                <Field noMargin>
-                  <Checkbox
-                    label={t('provisioning.migrate.generate-folder-ids-label', 'Generate new folder IDs')}
-                    description={t(
-                      'provisioning.migrate.generate-folder-ids-description',
-                      'Create the migrated folders anew instead of taking over the existing folders.'
-                    )}
-                    value={generateNewFolderIDs}
-                    onChange={(e) => {
-                      if (e.currentTarget.checked) {
-                        setGenerateNewFolderIDs(true);
-                      } else {
-                        // Turning this off takes over existing folders — confirm first.
-                        setConfirmDisableFolderIDs(true);
-                      }
-                    }}
-                  />
-                </Field>
-
-                {!generateNewFolderIDs && (
-                  <Alert
-                    severity="warning"
-                    title={t(
-                      'provisioning.migrate.generate-folder-ids-warning-title',
-                      'Existing folders will be taken over'
-                    )}
-                  >
-                    <Trans i18nKey="provisioning.migrate.generate-folder-ids-warning-body">
-                      Keeping the existing folder IDs takes over the current folders instead of creating new ones, which
-                      may leave their alerts and library panels orphaned. Only disable this if you understand the
-                      impact.
-                    </Trans>
-                  </Alert>
+            <Field noMargin>
+              <Checkbox
+                label={t('provisioning.migrate.generate-folder-ids-label', 'Generate new folder IDs')}
+                description={t(
+                  'provisioning.migrate.generate-folder-ids-description',
+                  'Create the migrated folders anew instead of taking over the existing folders.'
                 )}
-              </>
+                value={generateNewFolderIDs}
+                onChange={(e) => {
+                  if (e.currentTarget.checked) {
+                    setGenerateNewFolderIDs(true);
+                  } else {
+                    // Turning this off takes over existing folders — confirm first.
+                    setConfirmDisableFolderIDs(true);
+                  }
+                }}
+              />
+            </Field>
+
+            {!generateNewFolderIDs && (
+              <Alert
+                severity="warning"
+                title={t(
+                  'provisioning.migrate.generate-folder-ids-warning-title',
+                  'Existing folders will be taken over'
+                )}
+              >
+                <Trans i18nKey="provisioning.migrate.generate-folder-ids-warning-body">
+                  Keeping the existing folder IDs takes over the current folders instead of creating new ones, which may
+                  leave their alerts and library panels orphaned. Only disable this if you understand the impact.
+                </Trans>
+              </Alert>
             )}
           </>
         )}
