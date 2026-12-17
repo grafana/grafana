@@ -5,16 +5,20 @@ import (
 	restclient "k8s.io/client-go/rest"
 
 	"github.com/grafana/grafana-app-sdk/app"
-	"github.com/grafana/grafana-app-sdk/simple"
+	"github.com/grafana/grafana-app-sdk/resource"
 	"github.com/grafana/grafana/apps/logsdrilldown/pkg/apis"
-	logsdrilldownapp "github.com/grafana/grafana/apps/logsdrilldown/pkg/app"
+	logsdrilldownv1alpha1 "github.com/grafana/grafana/apps/logsdrilldown/pkg/apis/logsdrilldown/v1alpha1"
+	logsdrilldownv1beta1 "github.com/grafana/grafana/apps/logsdrilldown/pkg/apis/logsdrilldown/v1beta1"
+	v3manifestdata "github.com/grafana/grafana/apps/logsdrilldown/pkg/v3apis/manifestdata"
 	appsdkapiserver "github.com/grafana/grafana/pkg/apiserver/appsdk"
+	"github.com/grafana/grafana/pkg/plugins/backendplugin/v3/appadapter"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/setting"
 )
 
 var (
 	_ appsdkapiserver.AppInstaller = (*LogsDrilldownAppInstaller)(nil)
+	_ appadapter.V3Installer       = (*LogsDrilldownAppInstaller)(nil)
 )
 
 type LogsDrilldownAppInstaller struct {
@@ -26,6 +30,12 @@ func (l *LogsDrilldownAppInstaller) GetAuthorizer() authorizer.Authorizer {
 	return GetAuthorizer()
 }
 
+// V3App is the logs drilldown app for grafana-plugin-sdk-go/v3. Its kinds need
+// no code of their own, so it is the manifest alone.
+func (l *LogsDrilldownAppInstaller) V3App() appadapter.V3App {
+	return appadapter.V3App{Manifest: v3manifestdata.LocalManifest()}
+}
+
 func RegisterAppInstaller(
 	cfg *setting.Cfg,
 	features featuremgmt.FeatureToggles,
@@ -33,7 +43,13 @@ func RegisterAppInstaller(
 	installer := &LogsDrilldownAppInstaller{
 		cfg: cfg,
 	}
-	provider := simple.NewAppProvider(apis.LocalManifest(), nil, logsdrilldownapp.New)
+	kinds := []resource.Kind{
+		logsdrilldownv1alpha1.LogsDrilldownKind(),
+		logsdrilldownv1alpha1.LogsDrilldownDefaultsKind(),
+		logsdrilldownv1beta1.LogsDrilldownDefaultColumnsKind(),
+		logsdrilldownv1beta1.LogsDrilldownDefaultLabelsKind(),
+	}
+	provider := appadapter.NewProvider(apis.LocalManifest(), nil, installer.V3App(), kinds)
 
 	appConfig := app.Config{
 		KubeConfig:   restclient.Config{}, // this will be overridden by the installer's InitializeApp method

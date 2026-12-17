@@ -5,6 +5,7 @@ go 1.27.5
 require (
 	github.com/grafana/grafana-app-sdk v0.67.0
 	github.com/grafana/grafana-app-sdk/logging v0.67.0
+	github.com/grafana/grafana-plugin-sdk-go/v3 v3.0.0-alpha.1
 	k8s.io/apimachinery v0.37.4
 )
 

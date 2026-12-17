@@ -1,7 +1,7 @@
 package app
 
 import (
-	v1 "github.com/grafana/grafana/apps/preferences/pkg/apis/preferences/v1"
+	v1 "github.com/grafana/grafana/apps/preferences/pkg/v3apis/preferences/v1"
 )
 
 // DefaultHomeDashboardName is the name preferences use for the home dashboard
