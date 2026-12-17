@@ -2552,7 +2552,7 @@
   },
   "public/app/features/provisioning/Migrate/MigrateDrawer.tsx": {
     "react-hooks/preserve-manual-memoization": {
-      "count": 9
+      "count": 8
     }
   },
   "public/app/features/provisioning/Shared/ProgressBar.tsx": {

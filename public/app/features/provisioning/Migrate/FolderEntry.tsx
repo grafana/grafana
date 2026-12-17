@@ -25,6 +25,11 @@ interface FolderEntryProps {
   /** For each folder, the folders in its subtree (itself included) that hold resources. */
   subtreeUids: Map<string, string[]>;
   onSetFolderSelected: (uid: string, selected: boolean) => void;
+  /**
+   * True when a folder above this one is ticked. The migration takes that folder with everything
+   * beneath it, so this folder cannot be left out.
+   */
+  coveredByAncestor?: boolean;
 }
 
 /**
@@ -42,6 +47,7 @@ export function FolderEntry({
   onToggleExpanded,
   subtreeUids,
   onSetFolderSelected,
+  coveredByAncestor = false,
 }: FolderEntryProps) {
   const styles = useStyles2(getStyles);
   const { row: folder, children } = node;
@@ -62,6 +68,7 @@ export function FolderEntry({
           {coveredUids.length > 0 ? (
             <Checkbox
               value={isSelected}
+              disabled={coveredByAncestor}
               onChange={() => onSetFolderSelected(folder.uid, !isSelected)}
               aria-label={t('provisioning.migrate.resources-select-folder', 'Select folder {{folder}}', {
                 folder: folder.title,
@@ -128,6 +135,7 @@ export function FolderEntry({
               onToggleExpanded={onToggleExpanded}
               subtreeUids={subtreeUids}
               onSetFolderSelected={onSetFolderSelected}
+              coveredByAncestor={coveredByAncestor || (folder.resourceCount > 0 && isSelected)}
             />
           ))}
           {folder.directResources.map((resource) => (

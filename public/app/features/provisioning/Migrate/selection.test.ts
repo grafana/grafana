@@ -1,14 +1,17 @@
 import { CORE_KINDS } from 'app/core/kinds/coreKinds';
+import { GENERAL_FOLDER_UID } from 'app/features/search/constants';
 
 import { type FolderRow } from './hooks/useMigrationData';
 import { resolveSelection } from './selection';
+import { type FolderRef } from './unsupported';
 
-function folder(uid: string, dashboardUids: string[]): FolderRow {
+function folder(uid: string, dashboardUids: string[], parentUid?: string): FolderRow {
   const directResources = dashboardUids.map((d) => ({ uid: d, title: d, kind: CORE_KINDS.dashboard }));
   return {
     uid,
     title: uid,
     path: [],
+    parentUid,
     resourceCount: directResources.length,
     directResources,
   };
@@ -45,83 +48,156 @@ function datasourceFolder(members: Array<{ uid: string; group: string }>): Folde
   };
 }
 
+const folderRef = (name: string) => ({ name, group: 'folder.grafana.app', kind: 'Folder' });
+
 describe('resolveSelection', () => {
   const folders = [folder('a', ['a1', 'a2']), folder('b', ['b1'])];
+  const allFolders: FolderRef[] = [{ uid: 'a' }, { uid: 'b' }];
 
   it('returns an empty selection when nothing is picked', () => {
-    const result = resolveSelection(folders, new Set());
+    const result = resolveSelection(folders, new Set(), allFolders);
     expect(result.folders).toBe(0);
     expect(result.resources).toEqual([]);
+    expect(result.resourceCount).toBe(0);
   });
 
-  it('cascades a selected folder to the dashboards directly inside it', () => {
-    const result = resolveSelection(folders, new Set(['a']));
+  it('sends a selected folder as a folder ref, not its resources', () => {
+    const result = resolveSelection(folders, new Set(['a']), allFolders);
 
     expect(result.folders).toBe(1);
-    expect(result.resources).toHaveLength(2);
-    expect(result.resources.map((r) => r.name).sort()).toEqual(['a1', 'a2']);
-    expect(result.resources[0]).toMatchObject({ group: 'dashboard.grafana.app', kind: 'Dashboard' });
+    expect(result.resources).toEqual([folderRef('a')]);
+    expect(result.resourceCount).toBe(2);
   });
 
-  it('adds the resources of every selected folder', () => {
-    const result = resolveSelection(folders, new Set(['a', 'b']));
+  it('sends a folder ref for every selected folder', () => {
+    const result = resolveSelection(folders, new Set(['a', 'b']), allFolders);
 
     expect(result.folders).toBe(2);
-    expect(result.resources.map((r) => r.name).sort()).toEqual(['a1', 'a2', 'b1']);
+    expect(result.resources).toEqual([folderRef('a'), folderRef('b')]);
+    expect(result.resourceCount).toBe(3);
   });
 
-  it('resolves each resource ref from its own kind', () => {
-    const withPlaylists = [...folders, playlistFolder('playlists', ['p1', 'p2'])];
+  describe('nested folders', () => {
+    // a
+    // └── b
+    //     └── c
+    const nested = [folder('a', ['a1']), folder('b', ['b1'], 'a'), folder('c', ['c1', 'c2'], 'b')];
+    const nestedFolders: FolderRef[] = [{ uid: 'a' }, { uid: 'b', parentUid: 'a' }, { uid: 'c', parentUid: 'b' }];
 
-    const result = resolveSelection(withPlaylists, new Set(['a', 'playlists']));
+    it('leaves out a folder whose parent is selected', () => {
+      const result = resolveSelection(nested, new Set(['a', 'b', 'c']), nestedFolders);
 
-    expect(result.folders).toBe(2);
-    expect(result.resources).toHaveLength(4);
-    const playlistRefs = result.resources.filter((r) => r.kind === 'Playlist');
-    expect(playlistRefs.map((r) => r.name).sort()).toEqual(['p1', 'p2']);
-    expect(playlistRefs[0]).toMatchObject({ group: 'playlist.grafana.app', kind: 'Playlist' });
+      expect(result.resources).toEqual([folderRef('a')]);
+      expect(result.resourceCount).toBe(4);
+    });
+
+    it('leaves out a folder whose grandparent is selected, when the parent has no resources', () => {
+      // b only holds subfolders, so it has no row and cannot be selected on its own.
+      const withContainer = [folder('a', ['a1']), folder('c', ['c1'], 'b')];
+
+      const result = resolveSelection(withContainer, new Set(['a', 'c']), nestedFolders);
+
+      expect(result.resources).toEqual([folderRef('a')]);
+    });
+
+    it('sends the topmost selected folder when the ones above are not selected', () => {
+      const result = resolveSelection(nested, new Set(['b', 'c']), nestedFolders);
+
+      expect(result.resources).toEqual([folderRef('b')]);
+    });
+
+    it('sends a folder whose parent is not selected', () => {
+      const result = resolveSelection(nested, new Set(['c']), nestedFolders);
+
+      expect(result.resources).toEqual([folderRef('c')]);
+    });
+
+    it('does not loop on a folder list with a parent cycle', () => {
+      const cyclic: FolderRef[] = [
+        { uid: 'a', parentUid: 'b' },
+        { uid: 'b', parentUid: 'a' },
+      ];
+
+      const result = resolveSelection([folder('a', ['a1'])], new Set(['a']), cyclic);
+
+      expect(result.resources).toEqual([folderRef('a')]);
+    });
   });
 
-  it('cascades a selected playlists folder to all its playlists', () => {
-    const withPlaylists = [...folders, playlistFolder('playlists', ['p1', 'p2'])];
+  describe('resources outside a folder', () => {
+    it('sends the root resources one by one, because the job does not accept the root folder', () => {
+      const root = folder(GENERAL_FOLDER_UID, ['r1', 'r2']);
 
-    const result = resolveSelection(withPlaylists, new Set(['playlists']));
+      const result = resolveSelection([root], new Set([GENERAL_FOLDER_UID]), allFolders);
 
-    expect(result.folders).toBe(1);
-    expect(result.resources.map((r) => r.name).sort()).toEqual(['p1', 'p2']);
-    expect(result.resources.every((r) => r.kind === 'Playlist')).toBe(true);
-  });
+      expect(result.resources).toEqual([
+        { name: 'r1', group: 'dashboard.grafana.app', kind: 'Dashboard' },
+        { name: 'r2', group: 'dashboard.grafana.app', kind: 'Dashboard' },
+      ]);
+      expect(result.resourceCount).toBe(2);
+    });
 
-  it('does not conflate a dashboard and a playlist that share a name', () => {
-    // A dashboard and a playlist can legitimately share the name "shared" since
-    // k8s names are unique only within a kind.
-    const withClash = [folder('f', ['shared']), playlistFolder('playlists', ['shared'])];
+    it('sends the root resources one by one even if the folder list holds a general folder', () => {
+      const root = folder(GENERAL_FOLDER_UID, ['r1']);
 
-    const result = resolveSelection(withClash, new Set(['f']));
+      const result = resolveSelection([root], new Set([GENERAL_FOLDER_UID]), [{ uid: GENERAL_FOLDER_UID }]);
 
-    // Only the dashboard's folder is selected; the same-named playlist must not be pulled in.
-    expect(result.resources).toEqual([{ name: 'shared', group: 'dashboard.grafana.app', kind: 'Dashboard' }]);
-  });
+      expect(result.resources).toEqual([{ name: 'r1', group: 'dashboard.grafana.app', kind: 'Dashboard' }]);
+    });
 
-  // The collection group no API server serves would be rejected by the export job's admission, so
-  // the ref has to carry the group the resource was listed through.
-  it('refs a collection member by the group serving it', () => {
-    const datasources = datasourceFolder([
-      { uid: 'prom', group: 'prometheus.datasource.grafana.app' },
-      { uid: 'logs', group: 'loki.datasource.grafana.app' },
-    ]);
+    it('combines folder refs with the resources of the root and kind rows', () => {
+      const withPlaylists = [...folders, folder(GENERAL_FOLDER_UID, ['r1']), playlistFolder('playlists', ['p1'])];
 
-    const result = resolveSelection([datasources], new Set(['datasources']));
-    expect(result.resources).toEqual([
-      { name: 'prom', group: 'prometheus.datasource.grafana.app', kind: 'DataSource' },
-      { name: 'logs', group: 'loki.datasource.grafana.app', kind: 'DataSource' },
-    ]);
-  });
+      const result = resolveSelection(withPlaylists, new Set(['a', GENERAL_FOLDER_UID, 'playlists']), allFolders);
 
-  it('falls back to the registry group for a kind served under it', () => {
-    // Playlists carry no per-resource group, so the ref comes from the kind.
-    const result = resolveSelection([playlistFolder('playlists', ['p1'])], new Set(['playlists']));
+      expect(result.resources).toEqual([
+        folderRef('a'),
+        { name: 'r1', group: 'dashboard.grafana.app', kind: 'Dashboard' },
+        { name: 'p1', group: 'playlist.grafana.app', kind: 'Playlist' },
+      ]);
+      expect(result.resourceCount).toBe(4);
+    });
 
-    expect(result.resources).toEqual([{ name: 'p1', group: 'playlist.grafana.app', kind: 'Playlist' }]);
+    it('sends all the playlists of a selected playlists row', () => {
+      const withPlaylists = [...folders, playlistFolder('playlists', ['p1', 'p2'])];
+
+      const result = resolveSelection(withPlaylists, new Set(['playlists']), allFolders);
+
+      expect(result.folders).toBe(1);
+      expect(result.resources.map((r) => r.name).sort()).toEqual(['p1', 'p2']);
+      expect(result.resources.every((r) => r.kind === 'Playlist')).toBe(true);
+    });
+
+    it('does not conflate a dashboard and a playlist that share a name', () => {
+      // A dashboard and a playlist can legitimately share the name "shared" since
+      // k8s names are unique only within a kind.
+      const withClash = [folder('f', ['shared']), playlistFolder('playlists', ['shared'])];
+
+      const result = resolveSelection(withClash, new Set(['playlists']), [{ uid: 'f' }]);
+
+      expect(result.resources).toEqual([{ name: 'shared', group: 'playlist.grafana.app', kind: 'Playlist' }]);
+    });
+
+    // The collection group no API server serves would be rejected by the export job's admission, so
+    // the ref has to carry the group the resource was listed through.
+    it('refs a collection member by the group serving it', () => {
+      const datasources = datasourceFolder([
+        { uid: 'prom', group: 'prometheus.datasource.grafana.app' },
+        { uid: 'logs', group: 'loki.datasource.grafana.app' },
+      ]);
+
+      const result = resolveSelection([datasources], new Set(['datasources']), allFolders);
+      expect(result.resources).toEqual([
+        { name: 'prom', group: 'prometheus.datasource.grafana.app', kind: 'DataSource' },
+        { name: 'logs', group: 'loki.datasource.grafana.app', kind: 'DataSource' },
+      ]);
+    });
+
+    it('falls back to the registry group for a kind served under it', () => {
+      // Playlists carry no per-resource group, so the ref comes from the kind.
+      const result = resolveSelection([playlistFolder('playlists', ['p1'])], new Set(['playlists']), allFolders);
+
+      expect(result.resources).toEqual([{ name: 'p1', group: 'playlist.grafana.app', kind: 'Playlist' }]);
+    });
   });
 });

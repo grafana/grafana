@@ -92,7 +92,10 @@ export function Migrate() {
 
   const kindTotals = useMemo(() => computeKindTotals(data, contentKinds), [data, contentKinds]);
   const folderCounts = useMemo(() => computeFolderCounts(data), [data]);
-  const selection = useMemo(() => resolveSelection(folders, selectedFolderUids), [folders, selectedFolderUids]);
+  const selection = useMemo(
+    () => resolveSelection(folders, selectedFolderUids, allFolders),
+    [folders, selectedFolderUids, allFolders]
+  );
 
   // Gate only on the stats query — the header and KPI cards depend on it. The
   // resource enumeration can be slow on large instances, so the table carries
@@ -245,7 +248,7 @@ export function Migrate() {
             folders={warnedFolders}
             containers={warnedContainers}
             selectedFolderUids={selectedFolderUids}
-            selectedCount={selection.resources.length}
+            selectedCount={selection.resourceCount}
             allSelected={migrateAllUnmanaged}
             onSetFoldersSelected={setFoldersSelected}
             // Selecting everything runs the legacy "migrate all unmanaged" job
@@ -265,9 +268,7 @@ export function Migrate() {
           selective={drawerScope === 'selected'}
           resources={drawerScope === 'selected' ? selection.resources : undefined}
           selection={
-            drawerScope === 'selected'
-              ? { folders: selection.folders, resources: selection.resources.length }
-              : undefined
+            drawerScope === 'selected' ? { folders: selection.folders, resources: selection.resourceCount } : undefined
           }
           onDismiss={closeDrawer}
           onMigrated={() => {
