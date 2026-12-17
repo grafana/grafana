@@ -242,7 +242,7 @@
     "open": "^10.2.0",
     "ora": "^9.0.0",
     "pdf-parse": "^1.1.1",
-    "postcss": "8.5.6",
+    "postcss": "8.5.23",
     "postcss-loader": "8.1.1",
     "postcss-reporter": "7.1.0",
     "postcss-scss": "4.0.9",
@@ -475,7 +475,8 @@
     "js-yaml@npm:=4.1.0": "^4.1.0",
     "nodemailer": "10.1.7",
     "@storybook/core@npm:8.6.19": "patch:@storybook/core@npm%3A8.6.19#~/.yarn/patches/@storybook-core-npm-8.6.19-cff02a3017.patch",
-    "protobufjs@npm:8.0.0": "8.0.1"
+    "protobufjs@npm:8.0.0": "8.0.1",
+    "tar@npm:7.5.8": "7.5.22"
   },
   "workspaces": {
     "packages": [
