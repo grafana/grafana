@@ -346,9 +346,24 @@ export function ComposerOverlay({
       cancelDrag();
       return;
     }
-    // Escape cancels a drag and otherwise does nothing: a stray key press must not end the session. It is
-    // still swallowed before any other Escape handler (exit edit, close view panel) sees it, except inside an
-    // annotation anchor: that Escape belongs to the plugin's editor.
+    window.addEventListener('blur', cancelDrag);
+    window.addEventListener('scroll', cancelDrag, { capture: true, passive: true });
+    return () => {
+      window.removeEventListener('blur', cancelDrag);
+      window.removeEventListener('scroll', cancelDrag, { capture: true });
+    };
+  }, [picking, cancelDrag]);
+
+  // A tool stays selected between picks, such as while a comment is written, so Escape is held then too.
+  const holdsEscape = session.optionalTool && tool !== null;
+  useEffect(() => {
+    if (!picking && !holdsEscape) {
+      return;
+    }
+    // Escape cancels a drag and does nothing else. The tool changes only when the user chooses another one.
+    // The key is still swallowed before other Escape handlers see it, such as leaving Editing or closing panel view,
+    // so a stray press cannot end the session.
+    // Inside a comment pin it is not, because there it belongs to the plugin's editor.
     const onKeyDown = (event: KeyboardEvent) => {
       const fromAnchor = event.target instanceof Node && anchorHostRef.current?.contains(event.target);
       if (event.key !== 'Escape' || fromAnchor) {
@@ -356,17 +371,13 @@ export function ComposerOverlay({
       }
       event.preventDefault();
       event.stopPropagation();
-      cancelDrag();
+      if (dragStartRef.current) {
+        cancelDrag();
+      }
     };
     window.addEventListener('keydown', onKeyDown, true);
-    window.addEventListener('blur', cancelDrag);
-    window.addEventListener('scroll', cancelDrag, { capture: true, passive: true });
-    return () => {
-      window.removeEventListener('keydown', onKeyDown, true);
-      window.removeEventListener('blur', cancelDrag);
-      window.removeEventListener('scroll', cancelDrag, { capture: true });
-    };
-  }, [picking, cancelDrag]);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [picking, holdsEscape, cancelDrag]);
 
   /**
    * The rectangle between the press and the pointer, in viewport coordinates, clamped to the overlay (the
@@ -1033,10 +1044,11 @@ export function ComposerOverlay({
   ]);
 
   // The cursor says what a press does: a crosshair while Select is on, the arrow otherwise, since nothing in
-  // the document body responds to a click. Set on the container, so the dashboard controls keep theirs.
+  // the document body responds to a click. Set on the container, so the dashboard controls keep theirs. With
+  // no tool selected the dashboard works as it does without Composer, so it keeps its own cursors too.
   useEffect(() => {
     const container = rootRef.current?.parentElement;
-    if (!container) {
+    if (!container || (tool === null && !paused && !capturing)) {
       return;
     }
     const active = picking && !paused && !capturing;
@@ -1405,8 +1417,11 @@ function containsPoint(box: Box, x: number, y: number): boolean {
   return x >= box.left && x <= box.left + box.width && y >= box.top && y <= box.top + box.height;
 }
 
-/** Which hint shows over the document body: Select's depends on what a drag picks. */
-function hintAt(tool: ComposerTool, drag: 'region' | 'elements', overElement: boolean): HintCopy | null {
+/** Which hint shows over the document body: Select's depends on what a drag picks. None without a tool. */
+function hintAt(tool: ComposerTool | null, drag: 'region' | 'elements', overElement: boolean): HintCopy | null {
+  if (tool === null) {
+    return null;
+  }
   switch (tool) {
     case 'select':
       return overElement ? 'element' : drag === 'elements' ? 'elements' : 'region';
@@ -1420,9 +1435,12 @@ function hintAt(tool: ComposerTool, drag: 'region' | 'elements', overElement: bo
 
 /**
  * Which hint shows over a variable's or a layer's control. Text, which picks nothing there, shows none before
- * this.
+ * this. With no tool nothing is picked anywhere, so the hint is left to `hintAt`.
  */
-function controlHint(tool: ComposerTool, drag: 'region' | 'elements', layer: boolean): HintCopy {
+function controlHint(tool: ComposerTool | null, drag: 'region' | 'elements', layer: boolean): HintCopy | undefined {
+  if (tool === null) {
+    return undefined;
+  }
   switch (tool) {
     case 'remove':
       return 'remove';
@@ -1438,7 +1456,7 @@ function controlHint(tool: ComposerTool, drag: 'region' | 'elements', layer: boo
 }
 
 /** Whether a press with `tool` can become a drag. */
-function drags(tool: ComposerTool): boolean {
+function drags(tool: ComposerTool | null): boolean {
   return tool === 'select' || tool === 'screenshot';
 }
 
@@ -1856,7 +1874,7 @@ function isDataLayer(ref: ElementRef): boolean {
 }
 
 /** `pick` marked with the tool that made it, when that is Remove: the other tools' picks carry no mark. */
-function withTool(pick: ElementPick, tool: ComposerTool): ElementPick {
+function withTool(pick: ElementPick, tool: ComposerTool | null): ElementPick {
   return tool === 'remove' ? { ...pick, tool } : pick;
 }
 

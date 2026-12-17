@@ -7,6 +7,7 @@ import { CustomVariable, SceneVariableSet, VizPanel, dataLayers, sceneGraph } fr
 import { setTestFlags } from '@grafana/test-utils/unstable';
 
 import { type DashboardScene } from '../scene/DashboardScene';
+import { isComposerMode } from '../scene/dashboardModes';
 import { DashboardGridItem } from '../scene/layout-default/DashboardGridItem';
 import { TabItem } from '../scene/layout-tabs/TabItem';
 import { TabsLayoutManager } from '../scene/layout-tabs/TabsLayoutManager';
@@ -95,7 +96,7 @@ afterEach(() => {
   setTestFlags({});
 });
 
-function setup(configure?: (scene: DashboardScene) => void) {
+function setup(configure?: (scene: DashboardScene) => void, { optionalTool = false } = {}) {
   const scene = transformSaveModelToScene({
     dashboard: {
       title: 'Overlay',
@@ -121,7 +122,7 @@ function setup(configure?: (scene: DashboardScene) => void) {
   });
   configure?.(scene);
   deactivate = scene.activate();
-  const session = ComposerSession.enter(scene);
+  const session = ComposerSession.enter(scene, { optionalTool });
 
   // A stand-in for the rendered VizPanel root under the pointer.
   panelRoot = document.createElement('div');
@@ -179,6 +180,24 @@ function mountDashboardBody(): HTMLElement {
   return body;
 }
 
+describe('cursors', () => {
+  /** What the overlay covers, where it sets its cursors. */
+  const coveredContainer = () =>
+    screen.getByTestId('dashboard-composer-overlay').closest('[data-composer-capture-exclude]')!.parentElement!;
+
+  it('leaves the dashboard its own cursors with no tool, and sets the tool cursor once one is selected', () => {
+    const { session, startPick } = setup(undefined, { optionalTool: true });
+    expect(coveredContainer().classList).toHaveLength(0);
+
+    act(() => session.setTool('select'));
+    void startPick();
+    expect(coveredContainer().classList.length).toBeGreaterThan(0);
+
+    act(() => session.setTool(null));
+    expect(coveredContainer().classList).toHaveLength(0);
+  });
+});
+
 describe('picking', () => {
   it('resolves a click on a panel to its panel id and the normalised click point', async () => {
     const { startPick } = setup();
@@ -211,6 +230,52 @@ describe('picking', () => {
     expect(session.isClosed).toBe(false);
     expect(session.getOverlayState().picking).toBe(true);
     expect(scene.state.mode).toBe(modeBefore);
+  });
+
+  it('cancels a drag on Escape and keeps the tool, on a session that can have no tool', async () => {
+    const { scene, session, startPick } = setup(undefined, { optionalTool: true });
+    act(() => session.setTool('select'));
+    const resolved = jest.fn();
+    startPick().then(resolved);
+    const overlay = screen.getByTestId('dashboard-composer-overlay');
+    fireEvent.pointerDown(overlay, { clientX: 150, clientY: 250, button: 0, shiftKey: true });
+    fireEvent.pointerMove(overlay, { clientX: 350, clientY: 450 });
+
+    fireEvent.keyDown(window, { key: 'Escape' });
+    await act(async () => {});
+    expect(screen.queryByTestId('composer-region-draft')).not.toBeInTheDocument();
+
+    const escape = fireEvent.keyDown(window, { key: 'Escape' });
+    await act(async () => {});
+
+    expect(escape).toBe(false);
+    expect(session.tool).toBe('select');
+    expect(resolved).not.toHaveBeenCalled();
+    expect(session.getOverlayState().picking).toBe(true);
+    expect(isComposerMode(scene.state)).toBe(true);
+    expect(session.isClosed).toBe(false);
+  });
+
+  it('keeps the tool on Escape with no pick pending, such as while a comment is written', async () => {
+    const { scene, session } = setup(undefined, { optionalTool: true });
+    act(() => session.setTool('select'));
+    expect(session.getOverlayState().picking).toBe(false);
+
+    const escape = fireEvent.keyDown(window, { key: 'Escape' });
+    await act(async () => {});
+
+    // Swallowed, so the dashboard's own Escape handlers don't see it either.
+    expect(escape).toBe(false);
+    expect(session.tool).toBe('select');
+    expect(isComposerMode(scene.state)).toBe(true);
+    expect(session.isClosed).toBe(false);
+  });
+
+  it('leaves Escape to the dashboard while no tool is selected', () => {
+    const { session } = setup(undefined, { optionalTool: true });
+    expect(session.tool).toBeNull();
+
+    expect(fireEvent.keyDown(window, { key: 'Escape' })).toBe(true);
   });
 
   it('cancels a drag on Escape and keeps Composer open', async () => {

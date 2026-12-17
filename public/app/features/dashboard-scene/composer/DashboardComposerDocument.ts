@@ -37,6 +37,7 @@ import {
   type ComposerDashboardSpec,
   type ComposerExitResult,
   type ComposerTarget,
+  type ComposerTool,
   type ElementPick,
   type ElementPoint,
   type ElementRef,
@@ -50,9 +51,10 @@ const ORIGIN: ElementPoint = { x: 0, y: 0 };
  * A dashboard as a Composer document. Writes go to the scene it was entered on only, never to whichever
  * mutation client is newest on the global stack (that can be a notebook).
  *
- * `revision` increases on every definition change, whatever its source: this session's applies, and
- * every edit action, undo or redo the dashboard records. A write prepared against an older revision is
- * refused, so Assistant never overwrites a change it has not read.
+ * `revision` increases on this session's applies and on every `DashboardStateChangedEvent`: each edit
+ * action, undo or redo the dashboard records, and a discard. A write prepared against an older revision is
+ * refused, so Assistant does not overwrite those changes unread. Edits that skip the event, such as the
+ * General and Variables settings views (plain `setState`), do not move it.
  */
 export class DashboardComposerDocument implements ComposerDocument<ComposerDashboardSpec, ComposerSession> {
   public readonly target: ComposerTarget;
@@ -77,7 +79,7 @@ export class DashboardComposerDocument implements ComposerDocument<ComposerDashb
 
   public attach(session: ComposerSession): boolean {
     this.session = session;
-    return this.scene.enterComposerMode(session);
+    return this.scene.enterComposerMode(session, { optionalTool: session.optionalTool });
   }
 
   public start(events: ComposerDocumentEvents): () => void {
@@ -106,7 +108,13 @@ export class DashboardComposerDocument implements ComposerDocument<ComposerDashb
   }
 
   public detach(): void {
-    this.scene.exitComposerMode();
+    if (this.session) {
+      this.scene.detachComposerSession(this.session);
+    }
+  }
+
+  public changeTool(tool: ComposerTool | null): boolean {
+    return this.scene.setComposerTool(tool);
   }
 
   public canWrite(): boolean {
