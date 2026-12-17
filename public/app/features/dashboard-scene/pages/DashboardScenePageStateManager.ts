@@ -1289,7 +1289,7 @@ export class DashboardScenePageStateManagerV2 extends DashboardScenePageStateMan
     try {
       switch (route) {
         case DashboardRoutes.New:
-          rsp = await buildNewDashboardSaveModelV2(urlFolderUid);
+          rsp = await buildNewDashboardSaveModelV2(urlFolderUid, { seedPreferences: true });
           break;
         case DashboardRoutes.Provisioning: {
           return await this.loadProvisioningDashboard(slug || '', uid);

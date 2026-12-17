@@ -23,9 +23,9 @@ import (
 	"k8s.io/kube-openapi/pkg/spec3"
 
 	"github.com/grafana/grafana-app-sdk/app"
-	appclientv3 "github.com/grafana/grafana-app-sdk/plugin/client/v3"
-	pluginv3 "github.com/grafana/grafana-app-sdk/plugin/genproto/grafana/plugin/v3"
 	manifestroutes "github.com/grafana/grafana-app-sdk/routes"
+	pluginproto "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/v3/plugin"
+	clientv3 "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
 	"github.com/grafana/grafana/apps/secret/pkg/decrypt"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/plugins/definition"
@@ -546,7 +546,7 @@ func withPathValues(req *http.Request, kv ...string) *http.Request {
 
 func TestRouteHandlerRouteInfo(t *testing.T) {
 	gv := schema.GroupVersion{Group: "example.ext.grafana.app", Version: "v1alpha1"}
-	newBuilder := func(client appclientv3.Client, get getter) *manifestBuilder {
+	newBuilder := func(client clientv3.Client, get getter) *manifestBuilder {
 		return &manifestBuilder{
 			group:    "example.ext.grafana.app",
 			pluginID: "example-app",
@@ -754,13 +754,13 @@ func TestRouteHandlerDoesNotForwardCredentials(t *testing.T) {
 
 // fakeRouteClient records the request and returns an empty response stream.
 type fakeRouteClient struct {
-	appclientv3.Client
-	req *pluginv3.CallRouteRequest
+	clientv3.Client
+	req *pluginproto.CallRouteRequest
 	ctx context.Context
 	err error
 }
 
-func (f *fakeRouteClient) CallRoute(ctx context.Context, req *pluginv3.CallRouteRequest) (grpc.ServerStreamingClient[pluginv3.CallRouteResponse], error) {
+func (f *fakeRouteClient) CallRoute(ctx context.Context, req *pluginproto.CallRouteRequest) (grpc.ServerStreamingClient[pluginproto.CallRouteResponse], error) {
 	if f.err != nil {
 		return nil, f.err
 	}
@@ -769,10 +769,10 @@ func (f *fakeRouteClient) CallRoute(ctx context.Context, req *pluginv3.CallRoute
 }
 
 type fakeRouteStream struct {
-	grpc.ServerStreamingClient[pluginv3.CallRouteResponse]
+	grpc.ServerStreamingClient[pluginproto.CallRouteResponse]
 }
 
-func (*fakeRouteStream) Recv() (*pluginv3.CallRouteResponse, error) { return nil, io.EOF }
+func (*fakeRouteStream) Recv() (*pluginproto.CallRouteResponse, error) { return nil, io.EOF }
 
 // recordingGetter stands in for the per-GVR storage lookup built in
 // UpdateAPIGroupInfo.

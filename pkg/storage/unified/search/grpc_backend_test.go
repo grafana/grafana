@@ -282,9 +282,11 @@ func TestGRPCSearchIndexDocumentRefsStreamErrors(t *testing.T) {
 		next        int
 		code        codes.Code
 		unsupported bool
+		notReusable bool
 	}{
 		{name: "older adapter", engine: &grpcTestEngine{}, code: codes.Unimplemented, unsupported: true},
 		{name: "error after a page", engine: &failingDocumentRefsEngine{code: codes.Unavailable}, next: 1, code: codes.Unavailable},
+		{name: "invalid indexed version after a page", engine: &failingDocumentRefsEngine{code: codes.FailedPrecondition}, next: 1, code: codes.FailedPrecondition, notReusable: true},
 		{name: "unimplemented after a page", engine: &failingDocumentRefsEngine{code: codes.Unimplemented}, next: 1, code: codes.Unimplemented},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -304,6 +306,11 @@ func TestGRPCSearchIndexDocumentRefsStreamErrors(t *testing.T) {
 				require.ErrorIs(t, terminal, resource.ErrListDocumentRefsUnsupported)
 			} else {
 				require.NotErrorIs(t, terminal, resource.ErrListDocumentRefsUnsupported)
+			}
+			if tc.notReusable {
+				require.ErrorIs(t, terminal, errExternalIndexNotReusable)
+			} else {
+				require.NotErrorIs(t, terminal, errExternalIndexNotReusable)
 			}
 		})
 	}
