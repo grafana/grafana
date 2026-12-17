@@ -4,6 +4,7 @@ import { type EditableRuleIdentifier, type RuleGroupIdentifier } from 'app/types
 
 import { alertRuleApi } from '../../api/alertRuleApi';
 import { RuleNotFoundError, deleteRuleAction } from '../../reducers/ruler/ruleGroups';
+import { isGrafanaRuleIdentifier } from '../../utils/rules';
 import { useAsync } from '../useAsync';
 
 import { useProduceNewRuleGroup } from './useProduceNewRuleGroup';
@@ -28,8 +29,9 @@ export function useDeleteRuleFromGroup() {
     try {
       produced = await produceNewRuleGroup(ruleGroup, [action]);
     } catch (error) {
-      // The page can be stale, e.g. the rule was deleted in another tab.
-      if (error instanceof RuleNotFoundError) {
+      // The page can be stale, e.g. the rule was deleted in another tab. Only a Grafana-managed rule's uid
+      // proves that: a data source rule is matched by its content, so an edit elsewhere also loses it.
+      if (error instanceof RuleNotFoundError && isGrafanaRuleIdentifier(ruleIdentifier)) {
         notifyApp.warning(t('alerting.rules.delete-rule.already-deleted', 'This rule has already been deleted'));
         return;
       }

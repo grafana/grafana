@@ -171,6 +171,26 @@ describe('delete rule', () => {
       expect(await byText(/this rule has already been deleted/i).find()).toBeInTheDocument();
       expect(byText(/^success/).get()).toBeInTheDocument();
     });
+
+    it('should fail for a data source rule that was changed elsewhere', async () => {
+      const dataSourceRule = mockCombinedRule({
+        name: 'r1',
+        rulerRule: mockRulerAlertingRule({ alert: 'r1', labels: { foo: 'bar' } }),
+      });
+      const editedRule = mockRulerAlertingRule({ alert: 'r1', labels: { foo: 'baz' } });
+      setRulerRuleGroupHandler({ response: HttpResponse.json(mockRulerRuleGroup({ rules: [editedRule] })) });
+
+      const { user } = render(
+        <>
+          <AppNotificationList />
+          <DeleteTestComponent rule={dataSourceRule} />
+        </>
+      );
+      await user.click(byRole('button').get());
+
+      expect(await byText(/error: no rule matching identifier found/).find()).toBeInTheDocument();
+      expect(byText(/this rule has already been deleted/i).query()).not.toBeInTheDocument();
+    });
   });
 });
 
