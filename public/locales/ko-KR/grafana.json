@@ -1606,6 +1606,10 @@
         "rules-error": "기록 규칙을 불러오지 못했습니다",
         "search-issues": "검색어를 변경하여 결과 확인"
       },
+      "redirect": {
+        "dropped-filters": "",
+        "loading": ""
+      },
       "routing": {
         "default-policy": "기본 정책",
         "delivered-to": "수신처",
@@ -6315,6 +6319,8 @@
       "variable-adhoc-enable-group-by": "변수 그룹화 기준 옵션 변경",
       "variable-allow-custom-value": "변수 사용자 지정 값 허용 변경",
       "variable-constant-value": "변수 값 변경",
+      "variable-create-folder": "",
+      "variable-create-global": "",
       "variable-custom-all-value": "변수 모든 값 사용자 지정 변경",
       "variable-datasource": "변수 데이터 소스 변경",
       "variable-datasource-name-filter": "변수 이름 필터 변경",
@@ -7080,6 +7086,27 @@
         },
         "remove": "제거",
         "required-by": "{{names}}에서 요구함",
+        "scope": {
+          "changed-while-creating": "",
+          "create-description": "",
+          "create-folder": "",
+          "create-global": "",
+          "creating": "",
+          "dashboard": "",
+          "dashboard-description": "",
+          "folder": "",
+          "folder-description": "",
+          "folder-note": "",
+          "global": "",
+          "global-description": "",
+          "global-note": "",
+          "keep-on-dashboard": "",
+          "label": "",
+          "name-taken-folder": "",
+          "name-taken-global": "",
+          "name-taken-in-dashboard-folder": "",
+          "not-added": ""
+        },
         "selection-options": {
           "allow-custom-values": "사용자 지정 값 허용",
           "allow-custom-values-description": "사용자가 값을 입력할 수 있도록 활성화합니다",
@@ -7702,6 +7729,7 @@
         "discard": "무시",
         "keep-working": "계속 작업하기",
         "save": "저장",
+        "save-as-copy": "",
         "stop-and-leave": "중지하고 나가기",
         "stop-and-switch": "중지 및 전환",
         "text": {
@@ -17427,6 +17455,8 @@
       "label-percent": ""
     },
     "description-graph-mode": "통계 패널 그래프/스파크라인 모드",
+    "description-label-text": "",
+    "description-show-label": "",
     "description-text-mode": "이름과 값을 표시할지, 아니면 이름만 표시할지 제어합니다",
     "graph-mode": {
       "options": {
@@ -17444,7 +17474,9 @@
     "name-comparison": "",
     "name-comparison-value": "",
     "name-graph-mode": "그래프 모드",
+    "name-label-text": "",
     "name-layout": "",
+    "name-show-label": "",
     "name-show-percent-change": "비율 변화 표시",
     "name-size": "",
     "name-text-alignment": "문자 정렬",
@@ -17456,6 +17488,7 @@
       "label-same-as-value": "값과 동일",
       "label-standard": "표준"
     },
+    "placeholder-label-text": "",
     "presets": {
       "horizontal-threshold-value": "가로 임계값",
       "horizontal-threshold-value-desc": "가로, 임계값에 따른 색상 값, 스파크라인 없음",
@@ -17477,6 +17510,10 @@
     "quick-edits": {
       "calculation": "계산",
       "color": "색상",
+      "label-from-data": "",
+      "label-hidden": "",
+      "label-text": "",
+      "show-label": "",
       "text": "텍스트",
       "text-title-size": "제목 크기",
       "text-value-size": "값 크기"
