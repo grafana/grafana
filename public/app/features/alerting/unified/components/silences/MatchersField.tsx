@@ -3,11 +3,12 @@ import { Controller, useFieldArray, useFormContext } from 'react-hook-form';
 
 import { type GrafanaTheme2 } from '@grafana/data';
 import { Trans, t } from '@grafana/i18n';
-import { Button, Field, IconButton, Input, Select, useStyles2 } from '@grafana/ui';
+import { Button, Field, IconButton, Select, useStyles2 } from '@grafana/ui';
 import { MatcherOperator } from 'app/plugins/datasource/alertmanager/types';
 
 import { type SilenceFormFields } from '../../types/silence-form';
 import { matcherFieldOptions } from '../../utils/alertmanager';
+import { MatcherLabelPicker, useLabelCatalogOptions } from '../MatcherLabelPicker';
 
 interface Props {
   className?: string;
@@ -21,11 +22,14 @@ const MatchersField = ({ className, scopedToRule }: Props) => {
   const formApi = useFormContext<SilenceFormFields>();
   const {
     control,
-    register,
+    watch,
     formState: { errors },
   } = formApi;
 
   const { fields: matchers = [], append, remove } = useFieldArray<SilenceFormFields>({ name: 'matchers' });
+
+  const { keyOptions, valuesFor } = useLabelCatalogOptions();
+  const formMatchers = watch('matchers');
 
   return (
     <div className={className}>
@@ -44,19 +48,30 @@ const MatchersField = ({ className, scopedToRule }: Props) => {
                 <div className={styles.row} key={`${matcher.id}`} data-testid="matcher">
                   <Field
                     label={t('alerting.matchers-field.label-label', 'Label')}
+                    htmlFor={`matcher-${index}-label`}
                     invalid={!!errors?.matchers?.[index]?.name}
                     error={errors?.matchers?.[index]?.name?.message}
                   >
-                    <Input
-                      {...register(`matchers.${index}.name` as const, {
+                    <Controller
+                      control={control}
+                      name={`matchers.${index}.name`}
+                      defaultValue={matcher.name}
+                      rules={{
                         required: {
                           value: required,
                           message: t('alerting.matchers-field.message.required', 'Required.'),
                         },
-                      })}
-                      defaultValue={matcher.name}
-                      placeholder={t('alerting.matchers-field.placeholder-label', 'label')}
-                      id={`matcher-${index}-label`}
+                      }}
+                      render={({ field: { onChange, onBlur, value } }) => (
+                        <MatcherLabelPicker
+                          id={`matcher-${index}-label`}
+                          placeholder={t('alerting.matchers-field.placeholder-label', 'label')}
+                          options={keyOptions}
+                          value={value}
+                          onChange={onChange}
+                          onBlur={onBlur}
+                        />
+                      )}
                     />
                   </Field>
                   <Field label={t('alerting.matchers-field.label-operator', 'Operator')}>
@@ -84,19 +99,30 @@ const MatchersField = ({ className, scopedToRule }: Props) => {
                   </Field>
                   <Field
                     label={t('alerting.matchers-field.label-value', 'Value')}
+                    htmlFor={`matcher-${index}-value`}
                     invalid={!!errors?.matchers?.[index]?.value}
                     error={errors?.matchers?.[index]?.value?.message}
                   >
-                    <Input
-                      {...register(`matchers.${index}.value` as const, {
+                    <Controller
+                      control={control}
+                      name={`matchers.${index}.value`}
+                      defaultValue={matcher.value}
+                      rules={{
                         required: {
                           value: required,
                           message: t('alerting.matchers-field.message.required', 'Required.'),
                         },
-                      })}
-                      defaultValue={matcher.value}
-                      placeholder={t('alerting.matchers-field.placeholder-value', 'value')}
-                      id={`matcher-${index}-value`}
+                      }}
+                      render={({ field: { onChange, onBlur, value } }) => (
+                        <MatcherLabelPicker
+                          id={`matcher-${index}-value`}
+                          placeholder={t('alerting.matchers-field.placeholder-value', 'value')}
+                          options={valuesFor(formMatchers?.[index]?.name ?? '')}
+                          value={value}
+                          onChange={onChange}
+                          onBlur={onBlur}
+                        />
+                      )}
                     />
                   </Field>
                   {(matchers.length > 1 || !required) && (

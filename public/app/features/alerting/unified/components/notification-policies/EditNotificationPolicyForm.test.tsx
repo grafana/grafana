@@ -1,14 +1,16 @@
 import { noop } from 'lodash';
-import { render } from 'test/test-utils';
+import { render, screen } from 'test/test-utils';
 import { byLabelText, byRole } from 'testing-library-selector';
 
+import { selectors } from '@grafana/e2e-selectors';
+import { mockBoundingClientRect } from '@grafana/test-utils';
 import { Button } from '@grafana/ui';
 import { setupMswServer } from 'app/features/alerting/unified/mockApi';
 import { grantUserPermissions } from 'app/features/alerting/unified/mocks';
 import { GRAFANA_RULES_SOURCE_NAME } from 'app/features/alerting/unified/utils/constants';
 import { AccessControlAction } from 'app/types/accessControl';
 
-import { type RouteWithID } from '../../../../../plugins/datasource/alertmanager/types';
+import { MatcherOperator, type RouteWithID } from '../../../../../plugins/datasource/alertmanager/types';
 import { AlertmanagerProvider } from '../../state/AlertmanagerContext';
 import { type FormAmRoute } from '../../types/amroutes';
 
@@ -127,6 +129,72 @@ describe('EditNotificationPolicyForm', function () {
         groupIntervalValue: '',
         repeatIntervalValue: '',
       }),
+      expect.anything()
+    );
+  });
+});
+
+describe('EditNotificationPolicyForm with Label management', () => {
+  beforeAll(() => {
+    // The picker's option list is virtualized and needs a size to render options in JSDOM.
+    mockBoundingClientRect({ width: 200, height: 400 });
+  });
+
+  beforeEach(() => {
+    grantUserPermissions([
+      AccessControlAction.AlertingNotificationsRead,
+      AccessControlAction.AlertingNotificationsWrite,
+    ]);
+  });
+
+  it('picks labels and values from Label management, and keeps one it does not list', async () => {
+    const onSubmit = jest.fn();
+    const { user } = renderRouteForm(
+      { id: '1', receiver: 'default', object_matchers: [['team', MatcherOperator.equal, 'frontend']] },
+      onSubmit
+    );
+
+    await user.click(screen.getByRole('combobox', { name: /^label$/i }));
+    expect(await screen.findByRole('option', { name: /^stage/ })).toHaveTextContent('From Label management');
+    await user.keyboard('{Escape}');
+
+    await user.click(screen.getByRole('combobox', { name: /^value$/i }));
+    await user.click(await screen.findByRole('option', { name: /^platform/ }));
+
+    await user.click(screen.getByRole('button', { name: /add matcher/i }));
+    await user.type(screen.getAllByRole('combobox', { name: /^label$/i })[1], 'cluster');
+    await user.type(screen.getAllByRole('combobox', { name: /^value$/i })[1], 'eu-west');
+    await user.click(ui.submitBtn.get());
+
+    expect(onSubmit).toHaveBeenCalledWith(
+      expect.objectContaining<Partial<FormAmRoute>>({
+        object_matchers: [
+          { name: 'team', operator: MatcherOperator.equal, value: 'platform' },
+          { name: 'cluster', operator: MatcherOperator.equal, value: 'eu-west' },
+        ],
+      }),
+      expect.anything()
+    );
+  });
+
+  it('offers the labels Label management curates to group by', async () => {
+    const onSubmit = jest.fn();
+    const { user } = renderRouteForm({ id: '1', receiver: 'default' }, onSubmit);
+
+    await user.click(screen.getByLabelText(/override grouping/i));
+    await user.click(screen.getByRole('combobox', { name: 'Group by' }));
+    const stage = (await screen.findAllByTestId(selectors.components.Select.option)).find((option) =>
+      option.textContent?.startsWith('stage')
+    );
+    if (!stage) {
+      throw new Error('Group by does not offer stage');
+    }
+    expect(stage).toHaveTextContent('From Label management');
+    await user.click(stage);
+    await user.click(ui.submitBtn.get());
+
+    expect(onSubmit).toHaveBeenCalledWith(
+      expect.objectContaining<Partial<FormAmRoute>>({ groupBy: expect.arrayContaining(['stage']) }),
       expect.anything()
     );
   });

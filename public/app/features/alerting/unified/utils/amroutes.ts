@@ -46,11 +46,29 @@ export const emptyArrayFieldMatcher: MatcherFieldValue = {
 export const defaultGroupBy = ['grafana_folder', 'alertname'];
 
 // Common route group_by options for multiselect drop-down
-export const commonGroupByOptions = [
+const commonGroupByOptions = [
   { label: 'grafana_folder', value: 'grafana_folder', isFixed: true },
   { label: 'alertname', value: 'alertname', isFixed: true },
   { label: 'Disable (...)', value: '...' },
 ];
+
+/**
+ * What a Group by field offers: the common choices, then the labels Label management curates, then any typed in,
+ * each once.
+ */
+export function groupByChoices(
+  catalog: Array<SelectableValue<string>>,
+  typed: Array<SelectableValue<string>>
+): Array<SelectableValue<string>> {
+  const seen = new Set<string>();
+  return [...commonGroupByOptions, ...catalog, ...typed].filter(({ value }) => {
+    if (value === undefined || seen.has(value)) {
+      return false;
+    }
+    seen.add(value);
+    return true;
+  });
+}
 
 export const emptyRoute: FormAmRoute = {
   id: '',

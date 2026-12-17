@@ -11,7 +11,6 @@ import {
   Field,
   FieldValidationMessage,
   IconButton,
-  Input,
   MultiSelect,
   Select,
   Stack,
@@ -30,14 +29,15 @@ import { type FormAmRoute } from '../../types/amroutes';
 import { matcherFieldOptions } from '../../utils/alertmanager';
 import {
   amRouteToFormAmRoute,
-  commonGroupByOptions,
   emptyArrayFieldMatcher,
+  groupByChoices,
   mapMultiSelectValueToStrings,
   promDurationValidator,
   repeatIntervalValidator,
   stringToSelectableValue,
   stringsToSelectableValues,
 } from '../../utils/amroutes';
+import { MatcherLabelPicker, useLabelCatalogOptions } from '../MatcherLabelPicker';
 
 import { PromDurationInput } from './PromDurationInput';
 import { getFormStyles } from './formStyles';
@@ -85,6 +85,8 @@ export const AmRoutesExpandedForm = ({ actionButtons, route, onSubmit, defaults 
     control,
     name: 'object_matchers',
   });
+  const { keyOptions, valuesFor } = useLabelCatalogOptions();
+  const formMatchers = watch('object_matchers');
 
   return (
     <form onSubmit={handleSubmit(onSubmit)}>
@@ -111,14 +113,26 @@ export const AmRoutesExpandedForm = ({ actionButtons, route, onSubmit, defaults 
                 <Stack direction="row" key={field.id} alignItems="center">
                   <Field
                     label={t('alerting.am-routes-expanded-form.label-label', 'Label')}
+                    htmlFor={`object-matcher-${index}-label`}
                     invalid={!!errors.object_matchers?.[index]?.name}
                     error={errors.object_matchers?.[index]?.name?.message}
                   >
-                    <Input
-                      {...register(`object_matchers.${index}.name`, { required: 'Field is required' })}
+                    <Controller
+                      control={control}
+                      name={`object_matchers.${index}.name`}
                       defaultValue={field.name}
-                      placeholder={t('alerting.am-routes-expanded-form.placeholder-label', 'label')}
-                      autoFocus
+                      rules={{ required: 'Field is required' }}
+                      render={({ field: { onChange, onBlur, value } }) => (
+                        <MatcherLabelPicker
+                          id={`object-matcher-${index}-label`}
+                          placeholder={t('alerting.am-routes-expanded-form.placeholder-label', 'label')}
+                          options={keyOptions}
+                          value={value}
+                          onChange={onChange}
+                          onBlur={onBlur}
+                          autoFocus
+                        />
+                      )}
                     />
                   </Field>
                   <Field label={t('alerting.am-routes-expanded-form.label-operator', 'Operator')}>
@@ -145,13 +159,24 @@ export const AmRoutesExpandedForm = ({ actionButtons, route, onSubmit, defaults 
                   </Field>
                   <Field
                     label={t('alerting.am-routes-expanded-form.label-value', 'Value')}
+                    htmlFor={`object-matcher-${index}-value`}
                     invalid={!!errors.object_matchers?.[index]?.value}
                     error={errors.object_matchers?.[index]?.value?.message}
                   >
-                    <Input
-                      {...register(`object_matchers.${index}.value`)}
+                    <Controller
+                      control={control}
+                      name={`object_matchers.${index}.value`}
                       defaultValue={field.value}
-                      placeholder={t('alerting.am-routes-expanded-form.placeholder-value', 'value')}
+                      render={({ field: { onChange, onBlur, value } }) => (
+                        <MatcherLabelPicker
+                          id={`object-matcher-${index}-value`}
+                          placeholder={t('alerting.am-routes-expanded-form.placeholder-value', 'value')}
+                          options={valuesFor(formMatchers?.[index]?.name ?? '')}
+                          value={value}
+                          onChange={onChange}
+                          onBlur={onBlur}
+                        />
+                      )}
                     />
                   </Field>
                   <IconButton
@@ -249,7 +274,7 @@ export const AmRoutesExpandedForm = ({ actionButtons, route, onSubmit, defaults 
                     setValue('groupBy', [...(field.value || []), opt]);
                   }}
                   onChange={(value) => onChange(mapMultiSelectValueToStrings(value))}
-                  options={[...commonGroupByOptions, ...groupByOptions]}
+                  options={groupByChoices(keyOptions, groupByOptions)}
                 />
                 {error && <FieldValidationMessage>{error.message}</FieldValidationMessage>}
               </>
