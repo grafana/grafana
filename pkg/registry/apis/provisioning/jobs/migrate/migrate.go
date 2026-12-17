@@ -76,6 +76,9 @@ func (w *MigrationWorker) migrate(ctx context.Context, repo repository.ReaderWri
 
 		// Reset the results after the export as pull will operate on the same resources
 		progress.ResetResults(false)
+		for _, warning := range collector.Warnings() {
+			progress.Record(ctx, warning)
+		}
 
 		// Pull resources from the repository
 		progress.SetMessage(ctx, "pull resources")
