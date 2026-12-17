@@ -27,6 +27,7 @@ jobs:
     permissions:
       contents: read
     outputs:
+      backend-src: ${{ steps.detect-changes.outputs.backend-src }}
       # Include Docker build inputs as well as non-test frontend and backend changes.
       changed: ${{ steps.detect-changes.outputs.docker-build == 'true' ||
         steps.detect-changes.outputs.frontend-src == 'true' ||
@@ -207,6 +208,26 @@ jobs:
           container-env: |
             GF_AUTH_ANONYMOUS_ENABLED=true
             GF_AUTH_ANONYMOUS_ORG_ROLE=Admin
+      - uses: ./.github/actions/setup-node
+        id: full-stack-node
+        if: >-
+          needs.detect-changes.outputs.backend-src == 'true' &&
+          steps.load-image.outputs.image-tag != '' &&
+          fromJSON(steps.vault-secrets.outputs.secrets || '{}').METICULOUS_API_TOKEN != ''
+      - name: Run Meticulous full-stack Agent swarm
+        if: steps.full-stack-node.outcome == 'success'
+        continue-on-error: true
+        env:
+          METICULOUS_API_TOKEN: ${{ fromJSON(steps.vault-secrets.outputs.secrets).METICULOUS_API_TOKEN }}
+          IMAGE_TAG: ${{ steps.load-image.outputs.image-tag }}
+          COMMIT_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          npx --yes @alwaysmeticulous/cli@3.18.0 ci agent-test \
+            --localImageTag "$IMAGE_TAG" \
+            --containerPort 3000 \
+            --containerHealthCheckEndpoint /api/health \
+            --commitSha "$COMMIT_SHA" \
+            --fullStackConfigFile .meticulous/full-stack.yaml
 
   push-docker-image:
     needs: build-docker-variants
