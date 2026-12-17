@@ -140,7 +140,7 @@ require (
 	github.com/grafana/grafana-aws-sdk v1.5.5 // indirect
 	github.com/grafana/grafana-azure-sdk-go/v2 v2.4.1 // indirect
 	github.com/grafana/grafana-plugin-sdk-go v0.303.3 // indirect
-	github.com/grafana/grafana-plugin-sdk-go/v3 v3.0.0-alpha.2 // indirect
+	github.com/grafana/grafana-plugin-sdk-go/v3 v3.0.0-alpha.2.0.20261217183136-2d99e73d950d // indirect
 	github.com/grafana/grafana/pkg/infra/features v0.0.0 // indirect
 	github.com/grafana/grafana/pkg/infra/log v0.0.0 // indirect
 	github.com/grafana/otel-profiling-go v0.7.0 // indirect

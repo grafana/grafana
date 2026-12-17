@@ -120,8 +120,8 @@ github.com/grafana/grafana-app-sdk/logging v0.68.0 h1:N9dimzLT/vxzmbuiwiyeYmMtyJ
 github.com/grafana/grafana-app-sdk/logging v0.68.0/go.mod h1:+peJPbmKDacDxwnLQE/BrbuRtj94elCFpsNceYToQlc=
 github.com/grafana/grafana-plugin-sdk-go v0.303.3 h1:y+7srYQh/ifsEP8V8aqMDqcPTgh3Txvd6ElcFK1gYAk=
 github.com/grafana/grafana-plugin-sdk-go v0.303.3/go.mod h1:RcLmeqT/wCdyFqOF35Qqfcz3ZB6i4OwvFtvqIj2SnWk=
-github.com/grafana/grafana-plugin-sdk-go/v3 v3.0.0-alpha.2 h1:n4zv17fKyusJ3yMbUuqwamGiqnLi/MX/jWax5SMlJwQ=
-github.com/grafana/grafana-plugin-sdk-go/v3 v3.0.0-alpha.2/go.mod h1:l39+YZLqhZyiOfq2TPSF4KTvo/DBa2WVg5yf4uyK3Y0=
+github.com/grafana/grafana-plugin-sdk-go/v3 v3.0.0-alpha.2.0.20261217183136-2d99e73d950d h1:5DNCWO8SS+zSMpddkFbGHFLbcK4jiTEvTtBRwYoESZ4=
+github.com/grafana/grafana-plugin-sdk-go/v3 v3.0.0-alpha.2.0.20261217183136-2d99e73d950d/go.mod h1:jLaxM219LFmo4kGkFxK3QKRrQaTXP4FLUIN/Llw+CHI=
 github.com/grafana/otel-profiling-go v0.7.0 h1:Q6CBLSgAnYmNQNNrj4ipG0S/K/K8iazA9E4kYRzZf0I=
 github.com/grafana/otel-profiling-go v0.7.0/go.mod h1:Gt7LHg3HEfBoU8ZVArhqYaiA65EjcBe3nd3+arX6eMY=
 github.com/grafana/pyroscope-go/godeltaprof v0.1.12 h1:X6OemT2WcLtxdmNukEQuIp0c+efWVI/tBTd0oeWeDHI=
