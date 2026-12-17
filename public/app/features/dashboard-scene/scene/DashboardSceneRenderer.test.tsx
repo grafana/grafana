@@ -8,6 +8,7 @@ import { CustomVariable, SceneVariableSet, VizPanel } from '@grafana/scenes';
 import { setTestFlags } from '@grafana/test-utils/unstable';
 import { contextSrv, RedirectToUrlKey } from 'app/core/services/context_srv';
 import { getLoginSectionTitle } from 'app/core/services/loginSectionTitle';
+import { pageHistorySrv } from 'app/core/services/pageHistory/pageHistorySrv';
 
 import { DashboardScene } from './DashboardScene';
 import { DashboardSceneRenderer } from './DashboardSceneRenderer';
@@ -58,6 +59,17 @@ describe('DashboardSceneRenderer browser title', () => {
 
     act(() => dashboard.urlSync?.updateFromUrl({ viewPanel: null }));
     expect(document.title).toBe('System metrics - Dashboards - Grafana');
+  });
+
+  it('reports the viewed panel title to page history once the panel has rendered it', async () => {
+    const recordPanelTitle = jest.spyOn(pageHistorySrv, 'recordPanelTitle').mockImplementation(() => {});
+    const cpu = new AutoGridItem({ body: new VizPanel({ key: 'panel-1', title: 'CPU', pluginId: 'text' }) });
+    const dashboard = setup([cpu]);
+    expect(recordPanelTitle).not.toHaveBeenCalled();
+
+    act(() => dashboard.urlSync?.updateFromUrl({ viewPanel: 'panel-1' }));
+    await waitFor(() => expect(recordPanelTitle).toHaveBeenCalledWith('abc', 'panel-1', 'CPU'));
+    recordPanelTitle.mockRestore();
   });
 
   it('preserves special characters in the viewed panel browser title', async () => {

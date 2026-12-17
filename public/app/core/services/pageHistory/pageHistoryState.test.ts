@@ -5,6 +5,7 @@ import {
   mergeStored,
   PAGE_HISTORY_MAX_ENTRY_CHARS,
   PAGE_HISTORY_MAX_PER_KIND,
+  recordPanelTitle,
   recordTitle,
   recordVisit,
 } from './pageHistoryState';
@@ -62,12 +63,11 @@ describe('recordVisit', () => {
   });
 
   it('keeps the panel title of a revisited dashboard only while the same panel is viewed', () => {
-    const viewing = recordTitle(
+    const viewing = recordPanelTitle(
       recordVisit(EMPTY_HISTORY, dashA, '?viewPanel=3', T0, false),
       dashA,
-      'View panel',
-      T0,
-      'CPU usage'
+      'CPU usage',
+      T0
     );
 
     expect(recordVisit(viewing, dashA, '?viewPanel=3&from=now-6h', T1, false).entries[0].panelTitle).toBe('CPU usage');
@@ -134,19 +134,16 @@ describe('recordTitle', () => {
     expect(recordTitle(titled, dashA, 'Prod', T1)).toBe(titled);
   });
 
-  it('stamps a new panel title even when the page title is unchanged', () => {
-    const viewing = recordTitle(
-      recordVisit(EMPTY_HISTORY, dashA, '?viewPanel=3', T0, false),
-      dashA,
-      'View panel',
-      T0,
-      'CPU usage'
-    );
+  it('stamps a panel title as a new revision and keeps it when the page title changes', () => {
+    const titled = recordTitle(recordVisit(EMPTY_HISTORY, dashA, '?viewPanel=3', T0, false), dashA, 'View panel', T0);
+    const viewing = recordPanelTitle(titled, dashA, 'CPU usage', T1);
 
-    expect(recordTitle(viewing, dashA, 'View panel', T1, 'CPU usage')).toBe(viewing);
-    expect(recordTitle(viewing, dashA, 'View panel', T1, 'Memory').entries).toEqual([
-      expect.objectContaining({ title: 'View panel', panelTitle: 'Memory', lastVisited: T1 }),
+    expect(viewing.entries).toEqual([
+      expect.objectContaining({ title: 'View panel', panelTitle: 'CPU usage', lastVisited: T1 }),
     ]);
+    expect(recordPanelTitle(viewing, dashA, 'CPU usage', T1)).toBe(viewing);
+    expect(recordPanelTitle(viewing, alertList, 'CPU usage', T1)).toBe(viewing);
+    expect(recordTitle(viewing, dashA, 'Ops', T1).entries[0].panelTitle).toBe('CPU usage');
   });
 
   it('drops a title that would push the row over the size cap and keeps the URL', () => {

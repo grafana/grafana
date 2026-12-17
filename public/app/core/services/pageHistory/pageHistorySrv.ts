@@ -22,6 +22,7 @@ import {
   type HistoryState,
   mergeStored,
   PAGE_HISTORY_MAX_PER_KIND,
+  recordPanelTitle,
   recordTitle,
   recordVisit,
   toStored,
@@ -104,8 +105,6 @@ export class PageHistorySrv {
   private pending: Array<() => void> | undefined = [];
   /** The menu as it is now, read per visit: items come and go with permissions, plugins and bookmarks. */
   private navTree: () => NavModelItem[] = () => [];
-  /** Title of the panel dashboard `uid` shows in view panel mode, if it is on screen doing so. */
-  private viewPanelTitle: (uid: string) => string | undefined = () => undefined;
 
   private readonly scheduleWrite = throttle(() => this.write(), PAGE_HISTORY_PERSIST_MS, {
     leading: false,
@@ -114,21 +113,15 @@ export class PageHistorySrv {
 
   /**
    * Starts recording. `navTree` is read on every visit to tell menu destinations from pages worth a row. Returns a
-   * function that stops recording and drops any pending write. Renderer sessions record nothing. `viewPanelTitle`
-   * is read when a dashboard sets its nav, so a row viewing a panel can say which.
+   * function that stops recording and drops any pending write. Renderer sessions record nothing.
    */
-  start(
-    chrome: AppChromeService,
-    navTree: () => NavModelItem[],
-    viewPanelTitle: (uid: string) => string | undefined
-  ): () => void {
+  start(chrome: AppChromeService, navTree: () => NavModelItem[]): () => void {
     // Image-renderer and report captures load pages as the user; their visits are not the user's.
     if (isRenderTarget()) {
       return () => {};
     }
     this.ready = this.load();
     this.navTree = navTree;
-    this.viewPanelTitle = viewPanelTitle;
 
     // `history.listen` never emits the landing page.
     this.apply(locationService.getLocation(), false);
@@ -258,10 +251,28 @@ export class PageHistorySrv {
     const { pathname, search } = locationService.getLocation();
     const page = classifyPage(pathname, search);
     if (page) {
-      const panelTitle = page.kind === 'dashboard' ? this.viewPanelTitle(page.uid) : undefined;
       const at = Date.now();
-      this.record(() => recordTitle(this.state, page, title, at, panelTitle));
+      this.record(() => recordTitle(this.state, page, title, at));
     }
+  }
+
+  /**
+   * Stamps the title of the panel dashboard `uid` shows in view panel mode onto that dashboard's row. The dashboard
+   * calls this once the panel has rendered its title, which can be well after the dashboard set its nav (on a reload,
+   * a link into view panel mode, or a library panel). Ignored unless the URL still views that panel, so a title
+   * reported after the user moved on never lands on another row.
+   */
+  recordPanelTitle(uid: string, viewPanel: string, panelTitle: string): void {
+    if (!this.ready) {
+      return;
+    }
+    const { pathname, search } = locationService.getLocation();
+    const page = classifyPage(pathname, search);
+    if (page?.kind !== 'dashboard' || page.uid !== uid || new URLSearchParams(search).get('viewPanel') !== viewPanel) {
+      return;
+    }
+    const at = Date.now();
+    this.record(() => recordPanelTitle(this.state, page, panelTitle, at));
   }
 
   /**

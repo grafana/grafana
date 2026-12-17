@@ -26,15 +26,11 @@ const originalAuthenticatedBy = contextSrv.user.authenticatedBy;
 let chrome: AppChromeService;
 
 /** Starts a service at `path`; `navTree` is read on every visit, so a test can change what the menu links to. */
-function startAt(
-  path: string,
-  navTree: NavModelItem[] = [],
-  viewPanelTitle: (uid: string) => string | undefined = () => undefined
-) {
+function startAt(path: string, navTree: NavModelItem[] = []) {
   setLocationService(new HistoryWrapper(createMemoryHistory({ initialEntries: [path] })));
   chrome = new AppChromeService();
   const srv = new PageHistorySrv();
-  stop = srv.start(chrome, () => navTree, viewPanelTitle);
+  stop = srv.start(chrome, () => navTree);
   return srv;
 }
 
@@ -276,15 +272,13 @@ describe('PageHistorySrv', () => {
     });
   });
 
-  it('stamps the title of the viewed panel onto a dashboard row when the dashboard sets its nav', async () => {
-    let panelTitle: string | undefined = 'CPU usage';
-    const viewPanelTitle = jest.fn((uid: string) => (uid === 'abc' ? panelTitle : undefined));
-    const srv = startAt('/d/abc/slug?viewPanel=panel-3', [], viewPanelTitle);
+  it('stamps the title the dashboard reports for its viewed panel onto its row, after or without its nav', async () => {
+    // A reload in view panel mode: the panel reports its title, and the nav it set first does not clear it.
+    const srv = startAt('/d/abc/slug?viewPanel=panel-3');
     await srv.getEntries();
-
+    srv.recordPanelTitle('abc', 'panel-3', 'CPU usage');
     renderPage('Dashboards', 'Dashboards', 'View panel');
 
-    expect(viewPanelTitle).toHaveBeenCalledWith('abc');
     expect(await srv.getEntries()).toEqual([
       expect.objectContaining({ pathname: '/d/abc/slug', title: 'View panel', panelTitle: 'CPU usage' }),
     ]);
@@ -293,14 +287,25 @@ describe('PageHistorySrv', () => {
       expect.objectContaining({ search: '?viewPanel=panel-3', panelTitle: 'CPU usage' }),
     ]);
 
-    // Leaving view panel mode: the dashboard sets its own nav again and the row is no longer a panel's.
-    panelTitle = undefined;
+    // Leaving view panel mode: the row no longer views a panel, so it drops the panel's title.
     locationService.partial({ viewPanel: null });
     renderPage('Dashboards', 'Dashboards', 'Ops');
 
     expect((await srv.getEntries())[0]).toEqual(
       expect.objectContaining({ search: '', title: 'Ops', panelTitle: undefined })
     );
+  });
+
+  it('ignores a panel title once the URL no longer views that panel', async () => {
+    const srv = startAt('/d/abc/slug?viewPanel=panel-3');
+    await srv.getEntries();
+
+    srv.recordPanelTitle('abc', 'panel-4', 'Memory');
+    srv.recordPanelTitle('other', 'panel-3', 'Disk');
+    locationService.push('/d/def/slug?viewPanel=panel-3');
+    srv.recordPanelTitle('abc', 'panel-3', 'CPU usage');
+
+    expect((await srv.getEntries()).map((entry) => entry.panelTitle)).toEqual([undefined, undefined]);
   });
 
   it('loads a stored panel title, and rows stored without one', async () => {

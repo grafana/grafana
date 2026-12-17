@@ -94,21 +94,32 @@ function viewPanelOf(search: string): string | null {
 }
 
 /**
- * Stamps `title` and `panelTitle` onto the row of `page` as a new revision, so a tab holding older titles loses the
- * merge. Returns `state` itself when the page has no row or its row already carries both.
+ * Stamps `title` onto the row of `page` as a new revision, so a tab holding the older title loses the merge.
+ * Returns `state` itself when the page has no row or its row already carries the title.
  */
-export function recordTitle(
-  state: HistoryState,
-  page: PageIdentity,
-  title: string,
-  wallClock: number,
-  panelTitle?: string
-): HistoryState {
+export function recordTitle(state: HistoryState, page: PageIdentity, title: string, wallClock: number): HistoryState {
   const existing = findRow(state, page);
-  if (!existing || (existing.title === title && existing.panelTitle === panelTitle)) {
+  if (!existing || existing.title === title) {
     return state;
   }
-  return upsert(state, { ...existing, title, panelTitle, lastVisited: stamp(state, wallClock) }, existing);
+  return upsert(state, { ...existing, title, lastVisited: stamp(state, wallClock) }, existing);
+}
+
+/**
+ * Stamps the title of the panel the row views onto the row of `page` as a new revision, like `recordTitle`.
+ * Returns `state` itself when the page has no row or its row already carries the title.
+ */
+export function recordPanelTitle(
+  state: HistoryState,
+  page: PageIdentity,
+  panelTitle: string,
+  wallClock: number
+): HistoryState {
+  const existing = findRow(state, page);
+  if (!existing || existing.panelTitle === panelTitle) {
+    return state;
+  }
+  return upsert(state, { ...existing, panelTitle, lastVisited: stamp(state, wallClock) }, existing);
 }
 
 /** Forgets every row. The clear is stamped past everything seen, so every other copy drops its rows too. */
