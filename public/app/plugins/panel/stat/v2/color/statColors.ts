@@ -7,7 +7,7 @@ import { type StatColorStyle } from '../types';
 // Text on a colored fill. It is the darkest color in the theme palette after pure black (ink950), which
 // passes 4.5:1 on every standard fill. The palette is not exported from @grafana/data, so the value is
 // repeated here.
-export const DARK_TEXT = '#040608';
+const DARK_TEXT = '#040608';
 
 export interface StatColors {
   /** CSS background of the panel, or undefined to keep the panel's own. */
