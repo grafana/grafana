@@ -110,7 +110,7 @@ Dashboards
 - Grafana titles each folder with its Repository resource's display name.
 - Each team has complete control over its own repository.
 - Teams can independently manage permissions, branches, and workflows in their repositories.
-- By default, every user with the `Editor` role can edit dashboards in every team's folder, because Git Sync copies organization roles into each provisioned folder. To limit each team to its own folder, set folder-level permissions. Permissions in your Git repositories don't apply to edits made in Grafana. Refer to [Git Sync folder permissions](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/git-sync/access-control/folder-permissions/).
+- By default, every user with the `Editor` role can edit dashboards in every team's folder, because Grafana grants the Editor and Viewer roles default permissions on each repository's top-level folder, and nested folders inherit them. To limit each team to its own folder, set folder-level permissions. Permissions in your Git repositories don't apply to edits made in Grafana. Refer to [Git Sync folder permissions](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/git-sync/access-control/folder-permissions/).
 
 ## Configuration parameters
 
