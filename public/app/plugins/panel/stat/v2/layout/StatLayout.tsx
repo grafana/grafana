@@ -5,6 +5,7 @@ import useMeasure from 'react-use/lib/useMeasure';
 import { colorManipulator, type DisplayValue, type GrafanaTheme2 } from '@grafana/data';
 import { clearButtonStyles, Stack, useStyles2, useTheme2 } from '@grafana/ui';
 
+import { type StatColors } from '../color/statColors';
 import { type StatLayoutFormat, type StatSize } from '../types';
 
 import { getTypeSpec, type StatTypeSpec } from './typeSpec';
@@ -18,6 +19,8 @@ export interface StatLayoutProps {
   className?: string;
   divider?: { left?: boolean; top?: boolean };
   chartPlacement?: ChartPlacement;
+  /** Background, stat and label colors. Without it the panel keeps the theme's colors. */
+  colors?: Pick<StatColors, 'background' | 'text' | 'label'>;
   /** Makes the panel a button, used as the data links menu target. */
   onClick?: MouseEventHandler<HTMLElement>;
   /** Comparison badge: top right on small, below the stat on medium and large. */
@@ -94,6 +97,7 @@ export const StatLayout = memo(
     className,
     divider,
     chartPlacement,
+    colors,
     onClick,
     comparison,
     renderChart,
@@ -103,7 +107,7 @@ export const StatLayout = memo(
     const placement = chartPlacement ?? getChartPlacement(size, format);
     const padding = theme.spacing.gridSize * (size === 'small' ? 1.5 : 2);
     const gap = theme.spacing.gridSize;
-    const styles = useStyles2(getStyles, spec, format, placement, padding, divider);
+    const styles = useStyles2(getStyles, spec, format, placement, padding, divider, colors);
     const [textRef, textSize] = useMeasure<HTMLDivElement>();
 
     const box = getChartBox(placement, size, { width, height }, textSize, padding, gap);
@@ -194,7 +198,8 @@ const getStyles = (
   format: StatLayoutFormat,
   placement: ChartPlacement,
   padding: number,
-  divider?: { left?: boolean; top?: boolean }
+  divider?: { left?: boolean; top?: boolean },
+  colors?: Pick<StatColors, 'background' | 'text' | 'label'>
 ) => ({
   panel: css({
     position: 'relative',
@@ -206,7 +211,8 @@ const getStyles = (
     boxSizing: 'border-box',
     overflow: 'hidden',
     textAlign: 'left',
-    color: theme.colors.text.primary,
+    color: colors?.text ?? theme.colors.text.primary,
+    background: colors?.background,
     ...(divider?.left && { '&::before': { ...getDividerStyles(theme), left: 0, top: 0, bottom: 0, width: 1 } }),
     ...(divider?.top && { '&::after': { ...getDividerStyles(theme), left: 0, right: 0, top: 0, height: 1 } }),
   }),
@@ -222,7 +228,7 @@ const getStyles = (
     fontFamily: theme.typography.fontFamily,
     fontSize: spec.labelFontSize,
     lineHeight: `${spec.labelLineHeight}px`,
-    color: theme.colors.text.secondary,
+    color: colors?.label ?? theme.colors.text.secondary,
     minWidth: 0,
     overflow: 'hidden',
     textOverflow: 'ellipsis',

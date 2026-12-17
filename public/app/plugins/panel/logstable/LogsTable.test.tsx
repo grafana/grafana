@@ -240,6 +240,16 @@ describe('LogsTable', () => {
 
       expect(prefetchRegistryNamespaces).not.toHaveBeenCalled();
     });
+
+    it('does not prefetch when the panel has log details disabled', async () => {
+      setUp({ data: otelData() }, { enableLogDetails: false }, CoreApp.Dashboard, undefined, {
+        [FlagKeys.GrafanaOtelLogDetails]: true,
+      });
+
+      await screen.findByRole('grid');
+
+      expect(prefetchRegistryNamespaces).not.toHaveBeenCalled();
+    });
   });
 
   it.each([false, true])(
