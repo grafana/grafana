@@ -40,8 +40,12 @@ export const DisplayedFields = ({ fields, onRemove, onReorder, onReset }: Displa
               <Text color="secondary">
                 <Icon name="eye" />
               </Text>
-              <Text weight="medium">{t('logs.log-fields.displayed-fields', 'Displayed fields')}</Text>
-              <Text color="secondary">{fields.length}</Text>
+              <Text variant="bodySmall" weight="medium">
+                {t('logs.log-fields.displayed-fields', 'Displayed fields')}
+              </Text>
+              <Text color="secondary" variant="bodySmall">
+                {fields.length}
+              </Text>
             </Stack>
             <Button fill="text" onClick={onReset} size="sm" variant="secondary">
               {t('logs.log-fields.reset', 'Reset')}

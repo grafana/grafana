@@ -75,8 +75,12 @@ export const LogFieldGroups = ({
             <Text color="secondary">
               {group.icon === SERVICE_HEXAGON_CATEGORY_ICON ? <ServiceHexagonIcon /> : <Icon name={group.icon} />}
             </Text>
-            <Text weight="medium">{group.label}</Text>
-            <Text color="secondary">{group.fields.length}</Text>
+            <Text variant="bodySmall" weight="medium">
+              {group.label}
+            </Text>
+            <Text color="secondary" variant="bodySmall">
+              {group.fields.length}
+            </Text>
           </button>
           {!isCollapsed(group.id) && (
             <Box paddingLeft={3} paddingRight={1}>
