@@ -28,8 +28,13 @@ weight: 165
 
 Send alert notifications from Grafana Alerting to an HTTP endpoint.
 
-For new contact points, use the Grafana integration (v1).
-If you imported a receiver from Alertmanager, refer to [Legacy integration (v0)](#legacy-integration-v0).
+This integration has two versions.
+Use the Grafana integration (v1) for new contact points.
+Grafana uses the [Legacy integration (v0)](#legacy-integration-v0) for receivers that you import from Alertmanager.
+The contact point editor marks it with a **Legacy** badge.
+A receiver is the Alertmanager equivalent of a contact point.
+
+For more information about integration versions, refer to [Supported contact point integrations](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/manage-contact-points/#supported-contact-point-integrations).
 
 ## Grafana integration (v1)
 
@@ -37,15 +42,17 @@ By default, Grafana sends a JSON request with alert details. You can customize t
 
 ### Integration fields
 
+The following table lists the webhook fields in the contact point editor and their configuration names.
+
 | Field                                    | Configuration name          | Properties                                                                                                                      | Description                                                                                                                                                                                                                          |
 | ---------------------------------------- | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **URL**                                  | `url`                       | Required, [protected](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/manage-contact-points/#protected-fields) | Destination URL. Don’t include credentials in this field. Supports [templates](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/template-notifications/reference/).                                                  |
+| **URL**                                  | `url`                       | Required, [protected](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/manage-contact-points/#protected-fields) | Destination URL. Don't include credentials in this field. Supports [templates](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/template-notifications/reference/).                                                  |
 | **HTTP Method**                          | `httpMethod`                |                                                                                                                                 | HTTP method: `POST` or `PUT`.                                                                                                                                                                                                        |
-| **HTTP Basic Authentication - Username** | `username`                  |                                                                                                                                 | User name for HTTP basic authentication.                                                                                                                                                                                             |
+| **HTTP Basic Authentication - Username** | `username`                  |                                                                                                                                 | Username for HTTP basic authentication.                                                                                                                                                                                              |
 | **HTTP Basic Authentication - Password** | `password`                  | [secret](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/manage-contact-points/#secure-fields)                 | Password for HTTP basic authentication.                                                                                                                                                                                              |
 | **Authorization Header - Scheme**        | `authorization_scheme`      |                                                                                                                                 | Authorization header scheme. Defaults to `Bearer`.                                                                                                                                                                                   |
 | **Authorization Header - Credentials**   | `authorization_credentials` | [secret](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/manage-contact-points/#secure-fields)                 | Credentials for the `Authorization` header.                                                                                                                                                                                          |
-| **Extra Headers**                        | `headers`                   |                                                                                                                                 | Additional request headers. Override `Content-Type` if the payload isn’t JSON.                                                                                                                                                       |
+| **Extra Headers**                        | `headers`                   |                                                                                                                                 | Additional request headers. Override `Content-Type` if the payload isn't JSON.                                                                                                                                                       |
 | **Max Alerts**                           | `maxAlerts`                 |                                                                                                                                 | Maximum number of alerts per notification. Use `0` for no limit.                                                                                                                                                                     |
 | **Title**                                | `title`                     |                                                                                                                                 | Value of `title` in the [default payload](#body). Supports [templates](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/template-notifications/reference/).                                                          |
 | **Message**                              | `message`                   |                                                                                                                                 | Value of `message` in the [default payload](#body). Supports [templates](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/template-notifications/reference/).                                                        |
@@ -56,7 +63,7 @@ By default, Grafana sends a JSON request with alert details. You can customize t
 
 {{< admonition type="caution" >}}
 
-Grafana stores the v1 URL in plain text. Anyone who can read the contact point can read the URL. Don’t include tokens or passwords in it.
+Grafana stores the v1 URL in plain text. Anyone who can read the contact point can read the URL. Don't include tokens or passwords in it.
 
 To authenticate to your webhook endpoint, use the authorization fields in the [integration fields](#integration-fields) instead, such as Basic Authentication or the Authorization request header. These fields are stored securely and are masked on read.
 
@@ -70,7 +77,7 @@ You can configure either HTTP Basic Authentication or the Authorization request 
 
 #### Custom payload fields
 
-`payload`
+Use these fields inside `payload`.
 
 | Field                 | Configuration name | Properties | Description                                                                                                                                         |
 | --------------------- | ------------------ | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -81,7 +88,7 @@ You can configure either HTTP Basic Authentication or the Authorization request 
 
 You can secure your webhook notifications using HMAC signatures to verify the authenticity and integrity of the requests. When enabled, Grafana signs the webhook payload with a shared secret using HMAC-SHA256.
 
-`hmacConfig`
+Use these fields inside `hmacConfig`.
 
 | Field                | Configuration name | Properties                                                                                                                | Description                                                                                         |
 | -------------------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
@@ -236,7 +243,7 @@ The Alert object represents an alert included in the notification group, as prov
 
 {{< docs/shared lookup="alerts/table-for-json-alert-object.md" source="grafana" version="<GRAFANA_VERSION>" >}}
 
-### Custom Payload
+### Custom payload
 
 The `Custom Payload` option allows you to completely customize the webhook payload using [templates](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/template-notifications/). This gives you full control over the structure and content of the webhook request.
 
@@ -262,7 +269,7 @@ Example of a custom payload template that includes variables:
 }
 ```
 
-#### JSON Template Functions
+#### JSON template functions
 
 When creating custom payloads, several template functions are available to help generate valid JSON structures. These include functions for creating dictionaries (`coll.Dict`), arrays (`coll.Slice`, `coll.Append`), and converting between JSON strings and objects (`data.ToJSON`, `data.JSON`).
 
@@ -274,33 +281,34 @@ Example using JSON helper functions:
 
 ## Legacy integration (v0)
 
-The Legacy integration follows the same configuration and notification behavior as [Prometheus Alertmanager v0.27](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/import-alertmanager-configuration/#limitations) and [Grafana Mimir 3.0.x](https://grafana.com/docs/mimir/latest/references/architecture/components/alertmanager/), with the [limitations](#limitations) described below.
+The Legacy integration follows the same configuration and notification behavior as Prometheus Alertmanager v0.27 and [Grafana Mimir 3.0.x](https://grafana.com/docs/mimir/v3.0.x/references/architecture/components/alertmanager/), except as noted in [Limitations](#limitations).
+For the versions that Grafana can import, refer to [Import Alertmanager configuration to Grafana-managed notifications](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/import-alertmanager-configuration/#limitations).
 
 ### Integration fields
 
 The following table lists the supported fields.
 
-| Field             | Configuration name | Properties                                                                                                                | Description                                                                                                                                                                                                         |
-| ----------------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **URL**           | `url`              | Required, [secret](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/manage-contact-points/#secure-fields) | Endpoint that receives the Alertmanager version `4` JSON payload in an HTTP `POST` request. The payload doesn’t include Grafana-specific fields such as `orgId`.                                                    |
-| **Max alerts**    | `max_alerts`       |                                                                                                                           | Maximum number of alerts in the request. The default, `0`, includes all alerts. The payload reports the number omitted in `truncatedAlerts`.                                                                        |
-| **Timeout**       | `timeout`          |                                                                                                                           | Maximum request duration, for example, `10s`. The default, `0s`, adds no timeout.                                                                                                                                   |
-| **HTTP Config**   | `http_config`      |                                                                                                                           | HTTP client settings for authentication, proxies, and TLS. Refer to [Legacy HTTP client](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/manage-contact-points/legacy-http-settings/#http-client). |
-| **Send resolved** | `send_resolved`    |                                                                                                                           | Send notifications when alerts resolve. Defaults to `true`.                                                                                                                                                         |
+| Field             | Configuration name | Properties                                                                                                                | Description                                                                                                                                                                                                  |
+| ----------------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **URL**           | `url`              | Required, [secret](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/manage-contact-points/#secure-fields) | Endpoint that receives the Alertmanager version `4` JSON payload in an HTTP `POST` request. The payload doesn't include Grafana-specific fields such as `orgId`.                                             |
+| **Max alerts**    | `max_alerts`       |                                                                                                                           | Maximum number of alerts in the request. The default, `0`, includes all alerts. The payload reports the number omitted in `truncatedAlerts`.                                                                 |
+| **Timeout**       | `timeout`          |                                                                                                                           | Maximum request duration, for example, `10s`. The default, `0s`, adds no timeout.                                                                                                                            |
+| **HTTP Config**   | `http_config`      |                                                                                                                           | HTTP client settings for authentication, proxies, and TLS. Refer to [HTTP client](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/manage-contact-points/legacy-http-settings/#http-client). |
+| **Send resolved** | `send_resolved`    |                                                                                                                           | Send notifications when alerts resolve. Defaults to `true`.                                                                                                                                                  |
 
 ### Limitations
 
-- **Timeout**: Grafana and Grafana Mimir 3.0.x support `timeout` for webhook requests. Prometheus Alertmanager v0.27 doesn’t support this setting.
+- **Timeout**: Grafana and Grafana Mimir 3.0.x support `timeout` for webhook requests. Prometheus Alertmanager v0.27 doesn't support this setting.
 
 ### Migrate from v0 to v1
 
-Grafana doesn’t support automatic migration, so we recommend that you [re-create the integration manually](#create-a-contact-point) using Grafana (v1).
+Grafana doesn't support automatic migration, so we recommend that you [re-create the integration manually](#create-a-contact-point) using Grafana (v1).
 
 ## Create a contact point
 
 To create a contact point with webhook integration, complete the following steps.
 
-1. Navigate to **Alerts & IRM** -> **Alerting** -> **Notification configuration**, then select the **Contact points** tab.
+1. Navigate to **Alerts & IRM** > **Alerting** > **Notification configuration**, then select the **Contact points** tab.
 1. Click **New contact point**.
 1. Enter a name for the contact point.
 1. From the **Integration** list, select **Webhook**.

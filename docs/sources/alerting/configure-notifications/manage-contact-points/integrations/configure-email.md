@@ -20,8 +20,13 @@ weight: 110
 
 Use the email integration to send alert notifications to one or more addresses.
 
-For new contact points, use the Grafana integration (v1).
-If you imported a receiver from Alertmanager, refer to [Legacy integration (v0)](#legacy-integration-v0).
+This integration has two versions.
+Use the Grafana integration (v1) for new contact points.
+Grafana uses the [Legacy integration (v0)](#legacy-integration-v0) for receivers that you import from Alertmanager.
+The contact point editor marks it with a **Legacy** badge.
+A receiver is the Alertmanager equivalent of a contact point.
+
+For more information about integration versions, refer to [Supported contact point integrations](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/manage-contact-points/#supported-contact-point-integrations).
 
 ## Grafana integration (v1)
 
@@ -55,7 +60,7 @@ These settings only apply to emails sent by Grafana-managed alerts. They don't a
 
 To configure your SMTP settings:
 
-1. Navigate to **Administration** -> **General** -> **SMTP settings**.
+1. Navigate to **Administration** > **General** > **SMTP settings**.
 1. Fill in the [SMTP settings](#smtp-settings).
 1. Click **Save**.
 
@@ -78,6 +83,8 @@ The following rules apply when you save your settings:
 - A custom **Host** requires a **User** and **Password** set on this page.
 
 ### Integration fields
+
+The following table lists the email fields in the contact point editor and their configuration names.
 
 | Field            | Configuration name | Properties | Description                                                                                                                                                                                              |
 | ---------------- | ------------------ | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -104,19 +111,20 @@ In Grafana OSS and Enterprise, you can edit the full email template. However, th
 
 ## Legacy integration (v0)
 
-The Legacy integration follows the same configuration and notification behavior as [Prometheus Alertmanager v0.27](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/import-alertmanager-configuration/#limitations) and [Grafana Mimir 3.0.x](https://grafana.com/docs/mimir/latest/references/architecture/components/alertmanager/).
+The Legacy integration follows the same configuration and notification behavior as Prometheus Alertmanager v0.27 and [Grafana Mimir 3.0.x](https://grafana.com/docs/mimir/v3.0.x/references/architecture/components/alertmanager/).
+For the versions that Grafana can import, refer to [Import Alertmanager configuration to Grafana-managed notifications](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/import-alertmanager-configuration/#limitations).
 
 ### Integration fields
 
-The following table lists the supported fields. The Legacy integration uses its own SMTP server, sender address, and credentials. It doesn’t use the `[smtp]` settings in `grafana.ini`.
+The following table lists the supported fields. The Legacy integration uses its own SMTP server, sender address, and credentials. It doesn't use the `[smtp]` settings in `grafana.ini`.
 
 | Field               | Configuration name | Properties                                                                                                      | Description                                                                                                                                                                                                                         |
 | ------------------- | ------------------ | --------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **To**              | `to`               | Required                                                                                                        | Recipient addresses, separated by commas. Supports [templates](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/template-notifications/legacy-reference/).                                                          |
 | **From**            | `from`             | Required                                                                                                        | Sender address. Supports [templates](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/template-notifications/legacy-reference/).                                                                                    |
 | **SMTP host**       | `smarthost`        | Required                                                                                                        | SMTP server and port, for example, `smtp.example.com:587`.                                                                                                                                                                          |
-| **Hello**           | `hello`            |                                                                                                                 | Host name to send in the SMTP greeting.                                                                                                                                                                                             |
-| **Username**        | `auth_username`    |                                                                                                                 | User name for SMTP authentication.                                                                                                                                                                                                  |
+| **Hello**           | `hello`            |                                                                                                                 | Hostname to send in the SMTP greeting.                                                                                                                                                                                              |
+| **Username**        | `auth_username`    |                                                                                                                 | Username for SMTP authentication.                                                                                                                                                                                                   |
 | **Password**        | `auth_password`    | [secret](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/manage-contact-points/#secure-fields) | Password for SMTP authentication.                                                                                                                                                                                                   |
 | **Secret**          | `auth_secret`      | [secret](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/manage-contact-points/#secure-fields) | Shared secret for CRAM-MD5 authentication.                                                                                                                                                                                          |
 | **Identity**        | `auth_identity`    |                                                                                                                 | Identity for PLAIN authentication.                                                                                                                                                                                                  |
@@ -124,18 +132,18 @@ The following table lists the supported fields. The Legacy integration uses its 
 | **Email HTML body** | `html`             |                                                                                                                 | HTML body. Supports [templates](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/template-notifications/legacy-reference/). The default value is the `email.default.html` template.                                 |
 | **Email text body** | `text`             |                                                                                                                 | Plain-text body. Supply both `text` and `html` for a multipart message. Supports [templates](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/template-notifications/legacy-reference/).                            |
 | **Headers**         | `headers`          |                                                                                                                 | Additional email headers. Supports [templates](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/template-notifications/legacy-reference/). The default value for `Subject` is the `email.default.subject` template. |
-| **TLS config**      | `tls_config`       |                                                                                                                 | TLS settings for the SMTP connection, such as the server name and allowed TLS versions. Refer to [Legacy TLS](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/manage-contact-points/legacy-http-settings/#tls).    |
+| **TLS config**      | `tls_config`       |                                                                                                                 | TLS settings for the SMTP connection, such as the server name and allowed TLS versions. Refer to [TLS](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/manage-contact-points/legacy-http-settings/#tls).           |
 | **Send resolved**   | `send_resolved`    |                                                                                                                 | Send notifications when alerts resolve. Defaults to `false`.                                                                                                                                                                        |
 
 ### Migrate from v0 to v1
 
-Grafana doesn’t support automatic migration, so we recommend that you [re-create the integration manually](#create-a-contact-point) using Grafana (v1).
+Grafana doesn't support automatic migration, so we recommend that you [re-create the integration manually](#create-a-contact-point) using Grafana (v1).
 
 ## Create a contact point
 
 To create a contact point with an email integration, complete the following steps.
 
-1. Navigate to **Alerts & IRM** -> **Alerting** -> **Notification configuration**, then select the **Contact points** tab.
+1. Navigate to **Alerts & IRM** > **Alerting** > **Notification configuration**, then select the **Contact points** tab.
 1. Click **New contact point**.
 1. Enter a name for the contact point.
 1. From the **Integration** list, select **Email**.

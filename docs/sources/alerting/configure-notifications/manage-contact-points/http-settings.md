@@ -49,16 +49,16 @@ Grafana exchanges the client ID and secret for an access token. It sends the tok
 
 Use TLS settings to verify the server certificate and, if the server requires mutual TLS, present a client certificate.
 
-| Field                                | Configuration name   | Properties                                                                                                      | Description                                                                             |
-| ------------------------------------ | -------------------- | --------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| **Disable certificate verification** | `insecureSkipVerify` |                                                                                                                 | Skip server certificate and host name checks. Leave this disabled to verify the server. |
-| **CA Certificate**                   | `caCertificate`      | [secret](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/manage-contact-points/#secure-fields) | PEM-encoded CA certificate used to verify the server.                                   |
-| **Client Certificate**               | `clientCertificate`  | [secret](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/manage-contact-points/#secure-fields) | PEM-encoded client certificate for mutual TLS. Supply the matching client key.          |
-| **Client Key**                       | `clientKey`          | [secret](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/manage-contact-points/#secure-fields) | PEM-encoded private key for the client certificate.                                     |
+| Field                                | Configuration name   | Properties                                                                                                      | Description                                                                            |
+| ------------------------------------ | -------------------- | --------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| **Disable certificate verification** | `insecureSkipVerify` |                                                                                                                 | Skip server certificate and hostname checks. Leave this disabled to verify the server. |
+| **CA Certificate**                   | `caCertificate`      | [secret](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/manage-contact-points/#secure-fields) | PEM-encoded CA certificate used to verify the server.                                  |
+| **Client Certificate**               | `clientCertificate`  | [secret](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/manage-contact-points/#secure-fields) | PEM-encoded client certificate for mutual TLS. Supply the matching client key.         |
+| **Client Key**                       | `clientKey`          | [secret](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/manage-contact-points/#secure-fields) | PEM-encoded private key for the client certificate.                                    |
 
 ## Grafana OAuth2 proxy
 
-Use a proxy for requests to the token endpoint. These settings don’t affect notification delivery requests.
+Use a proxy for requests to the token endpoint. These settings don't affect notification delivery requests.
 
 | Field                      | Configuration name       | Properties                                                                                                            | Description                                                                                                                  |
 | -------------------------- | ------------------------ | --------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
