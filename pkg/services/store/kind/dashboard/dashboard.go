@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/grafana/grafana/pkg/infra/log"
@@ -180,7 +179,9 @@ func readDashboardJSON(iter *dashboardJSONReader, lookup DatasourceLookup, lc ma
 			if !checkAndSkipUnexpectedElement(iter, lc, jsontext.KindNumber) {
 				continue
 			}
-			dash.ID = iter.int64()
+			if v, ok := readInt64(iter, lc); ok {
+				dash.ID = v
+			}
 
 		case "title":
 			if !checkAndSkipUnexpectedElement(iter, lc, jsontext.KindString) {
@@ -198,17 +199,8 @@ func readDashboardJSON(iter *dashboardJSONReader, lookup DatasourceLookup, lc ma
 			if !checkAndSkipUnexpectedElement(iter, lc, jsontext.KindNumber, jsontext.KindString) {
 				continue
 			}
-
-			switch iter.kind() {
-			case jsontext.KindNumber:
-				dash.SchemaVersion = iter.int64()
-			case jsontext.KindString:
-				val := iter.string()
-				if v, err := strconv.ParseInt(val, 10, 64); err == nil {
-					dash.SchemaVersion = v
-				}
-			default:
-				iter.skip()
+			if v, ok := readInt64(iter, lc); ok {
+				dash.SchemaVersion = v
 			}
 
 		case "timezone":
@@ -513,34 +505,47 @@ func checkAndSkipUnexpectedElement(iter *dashboardJSONReader, logContext map[str
 		return false
 	}
 
-	// Prepare log message.
-	params := []any{
-		"jsonPointer", string(iter.decoder.StackPointer()),
+	logger.Warn("Unexpected element in Dashboard JSON", logParams(iter, logContext,
 		"got", valueTypesToString(next),
 		"expected", valueTypesToString(allowedValues...),
-	}
-
-	// Map iteration is random, so a log message may look different each time if there are multiple entries in the map. That's fine.
-	for k, v := range logContext {
-		params = append(params, k, v)
-	}
-
-	logger.Error("Unexpected element in Dashboard JSON", params...)
+	)...)
 	return false
 }
 
+// readInt64 reads an integer field. Values that are valid JSON but not an int64
+// are logged and ignored, so one invalid field does not drop the whole dashboard
+// from search. The value itself is not logged because it is user content.
+func readInt64(iter *dashboardJSONReader, logContext map[string]any) (int64, bool) {
+	got := iter.kind()
+	value, ok := iter.int64()
+	if !ok && iter.err == nil {
+		logger.Warn("Invalid integer in Dashboard JSON", logParams(iter, logContext,
+			"got", valueTypesToString(got),
+			"expected", "integer",
+		)...)
+	}
+	return value, ok
+}
+
+// logParams reads the pointer after the value has been consumed, so it identifies the value itself.
+func logParams(iter *dashboardJSONReader, logContext map[string]any, params ...any) []any {
+	out := make([]any, 0, 2+len(params)+2*len(logContext))
+	out = append(out, "jsonPointer", string(iter.decoder.StackPointer()))
+	out = append(out, params...)
+	// Map iteration is random, so a log message may look different each time if there are multiple entries in the map. That's fine.
+	for k, v := range logContext {
+		out = append(out, k, v)
+	}
+	return out
+}
+
 // logRecursionLimit logs when a nested element is skipped because it exceeds the maximum
-// allowed nesting depth, mirroring how checkAndSkipUnexpectedElement appends log context.
+// allowed nesting depth.
 func logRecursionLimit(iter *dashboardJSONReader, field string, logContext map[string]any) {
 	if iter.err != nil {
 		return
 	}
-	params := make([]any, 0, 4+2*len(logContext))
-	params = append(params, "jsonPointer", string(iter.decoder.StackPointer()), "field", field)
-	for k, v := range logContext {
-		params = append(params, k, v)
-	}
-	logger.Error("Dashboard JSON nesting exceeds maximum depth", params...)
+	logger.Warn("Dashboard JSON nesting exceeds maximum depth", logParams(iter, logContext, "field", field)...)
 }
 
 func valueTypesToString(allowedValues ...jsontext.Kind) string {
@@ -690,14 +695,8 @@ func readpanelInfo(iter *dashboardJSONReader, lookup DatasourceLookup, lc map[st
 			if !checkAndSkipUnexpectedElement(iter, lc, jsontext.KindNumber, jsontext.KindString) {
 				continue
 			}
-
-			if iter.kind() == jsontext.KindString {
-				id, err := strconv.ParseInt(iter.string(), 10, 64)
-				if err == nil {
-					panel.ID = id
-				}
-			} else {
-				panel.ID = iter.int64()
+			if v, ok := readInt64(iter, lc); ok {
+				panel.ID = v
 			}
 
 		case "type":
