@@ -1260,14 +1260,21 @@ func TestDeleteNotebooksInFoldersServiceIdentity(t *testing.T) {
 	cli := newFolderDeletionSearchClient(t, "notebooks", 6, search.PostRankAuthzConfig{})
 	cli.currentFolder = "allowed"
 	cli.movedTo = map[string]string{"resource-00002": "elsewhere"}
-	service := &Service{notebookK8sClient: cli, tracer: noop.NewTracerProvider().Tracer("test")}
-	ctx := identity.WithRequester(t.Context(), &user.SignedInUser{OrgID: 1})
-	require.NoError(t, service.deleteNotebooksInFolders(ctx, 1, []string{"allowed"}))
+	service := &Service{
+		notebookK8sClient: cli,
+		tracer:            noop.NewTracerProvider().Tracer("test"),
+		accessControl:     actest.FakeAccessControl{ExpectedEvaluate: true},
+	}
+	caller := &user.SignedInUser{OrgID: 1}
+	ctx := identity.WithRequester(t.Context(), caller)
+	deletes, err := service.prepareNotebookDeletes(ctx, caller, 1, []string{"allowed"})
+	require.NoError(t, err)
+	require.NoError(t, service.deleteNotebooksInFolders(ctx, 1, deletes))
 	// resource-00002 moved out since the index last saw it, so it must survive.
 	require.Equal(t, []string{"resource-00000", "resource-00004"}, cli.deleted)
-	for _, p := range cli.preconditions {
+	for i, p := range cli.preconditions {
 		require.NotNil(t, p)
-		require.NotNil(t, p.UID)
+		require.Equal(t, types.UID("uid-"+cli.deleted[i]), *p.UID)
 		require.Equal(t, "7", *p.ResourceVersion)
 	}
 	_, serviceIdentity := identity.WithServiceIdentity(t.Context(), 1)
@@ -1283,7 +1290,7 @@ func TestDeleteNotebooksInFoldersSearchErrors(t *testing.T) {
 				return slices.Equal(req.Fields, []string{resource.SEARCH_FIELD_NAME})
 			})).Return(nil, tc.err).Once()
 			service := &Service{notebookK8sClient: cli, tracer: noop.NewTracerProvider().Tracer("test")}
-			err := service.deleteNotebooksInFolders(t.Context(), 1, []string{"allowed"})
+			_, err := service.prepareNotebookDeletes(t.Context(), &user.SignedInUser{OrgID: 1}, 1, []string{"allowed"})
 			require.ErrorContains(t, err, tc.err.Error())
 			require.ErrorIs(t, err, tc.err)
 			cli.AssertExpectations(t)
@@ -1698,6 +1705,73 @@ func TestDeleteFolderSkipsNotebookPermissionWithoutNotebooks(t *testing.T) {
 	require.True(t, svc.unifiedStore.(*dashboardDeleteStore).deleted)
 }
 
+func TestDeleteFolderNotebookPermissionsByFolder(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		movedTo string
+	}{
+		{name: "empty restricted sibling does not block deletion"},
+		{name: "notebook moved to restricted sibling blocks all cleanup", movedTo: "restricted"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			svc, dashboards, cmd, ctx := newDashboardDeleteService(t, 1)
+			store := svc.unifiedStore.(*dashboardDeleteStore)
+			store.descendants = []*folder.Folder{{UID: "allowed"}, {UID: "restricted"}}
+			cmd.SignedInUser.(*user.SignedInUser).Permissions = map[int64]map[string][]string{
+				1: {"notebooks:delete": {"folders:uid:allowed"}},
+			}
+			svc.features = featuremgmt.WithFeatures(featuremgmt.FlagDashboardNotebooks)
+			svc.accessControl = acimpl.ProvideAccessControl(svc.features)
+			notebooks := newFolderDeletionSearchClient(t, "notebooks", 3, search.PostRankAuthzConfig{})
+			notebooks.currentFolder = "allowed"
+			if tc.movedTo != "" {
+				notebooks.movedTo = map[string]string{"resource-00002": tc.movedTo}
+			}
+			svc.notebookK8sClient = notebooks
+
+			err := svc.Delete(ctx, cmd)
+			if tc.movedTo != "" {
+				require.ErrorIs(t, err, folder.ErrAccessDenied)
+				require.Empty(t, dashboards.calls)
+				require.Empty(t, notebooks.deleted)
+				require.False(t, store.deleted)
+				return
+			}
+			require.NoError(t, err)
+			require.ElementsMatch(t, []string{"resource-00000", "resource-00002"}, notebooks.deleted)
+			require.True(t, store.deleted)
+		})
+	}
+}
+
+func TestDeleteFolderNotebookChangedAfterAuthorization(t *testing.T) {
+	svc, _, cmd, ctx := newDashboardDeleteService(t, 0)
+	svc.features = featuremgmt.WithFeatures(featuremgmt.FlagDashboardNotebooks)
+	svc.accessControl = actest.FakeAccessControl{ExpectedEvaluate: true}
+	cli := new(client.MockK8sHandler)
+	svc.notebookK8sClient = cli
+
+	uid, rv := types.UID("uid-1"), "7"
+	nb := &unstructured.Unstructured{}
+	nb.SetAnnotations(map[string]string{utils.AnnoKeyFolder: cmd.UID})
+	nb.SetUID(uid)
+	nb.SetResourceVersion(rv)
+	cli.On("Search", mock.Anything, cmd.OrgID, mock.Anything).Return(&resourcepb.ResourceSearchResponse{
+		ResultFormat: resourcepb.ResourceSearchRequest_FIELD_VALUES,
+		Rows:         []*resourcepb.ResourceSearchRow{{Key: &resourcepb.ResourceKey{Name: "nb-1"}}},
+		TotalHits:    1,
+	}, nil).Once()
+	cli.On("Get", mock.Anything, "nb-1", cmd.OrgID, metav1.GetOptions{}, mock.Anything).Return(nb, nil).Once()
+	conflict := errors.New("resource version changed")
+	cli.On("Delete", mock.Anything, "nb-1", cmd.OrgID, metav1.DeleteOptions{
+		Preconditions: &metav1.Preconditions{UID: &uid, ResourceVersion: &rv},
+	}).Return(conflict).Once()
+
+	require.ErrorIs(t, svc.Delete(ctx, cmd), conflict)
+	require.False(t, svc.unifiedStore.(*dashboardDeleteStore).deleted)
+	cli.AssertExpectations(t)
+}
+
 func TestDeleteFolderChecksNotebookPermissionForNotebooksInDescendants(t *testing.T) {
 	svc, _, cmd, ctx := newDashboardDeleteService(t, 0)
 	svc.unifiedStore.(*dashboardDeleteStore).descendants = []*folder.Folder{{UID: "child"}, {UID: "grandchild"}}
@@ -1710,14 +1784,12 @@ func TestDeleteFolderChecksNotebookPermissionForNotebooksInDescendants(t *testin
 
 	require.ErrorIs(t, err, folder.ErrAccessDenied)
 	require.False(t, svc.unifiedStore.(*dashboardDeleteStore).deleted)
-	require.NotEmpty(t, notebooks.searches)
-	probe := notebooks.searches[0]
-	require.Equal(t, int64(1), probe.Limit, "the probe only needs to know whether any exist")
-	require.ElementsMatch(t, []string{"child", "grandchild", "folder"}, probe.Options.Fields[0].Values, "the probe covers the folder and every descendant")
+	require.Len(t, notebooks.searches, 1)
+	require.ElementsMatch(t, []string{"child", "grandchild", "folder"}, notebooks.searches[0].Options.Fields[0].Values)
 	require.Empty(t, notebooks.calls, "nothing is deleted when the check refuses")
 }
 
-func TestDeleteFolderFailsWhenTheNotebookProbeFails(t *testing.T) {
+func TestDeleteFolderFailsWhenNotebookSearchFails(t *testing.T) {
 	svc, _, cmd, ctx := newDashboardDeleteService(t, 0)
 	svc.notebookK8sClient = &dashboardDeleteClient{searchErr: errors.New("search down")}
 	svc.features = featuremgmt.WithFeatures(featuremgmt.FlagDashboardNotebooks)
@@ -1726,7 +1798,7 @@ func TestDeleteFolderFailsWhenTheNotebookProbeFails(t *testing.T) {
 	err := svc.Delete(ctx, cmd)
 
 	require.ErrorContains(t, err, "search down")
-	require.False(t, svc.unifiedStore.(*dashboardDeleteStore).deleted, "an unanswered probe must not skip the check")
+	require.False(t, svc.unifiedStore.(*dashboardDeleteStore).deleted, "a failed search must stop cleanup")
 }
 
 func TestDeleteFolderDeletesNotebooksOnlyWhenEnabled(t *testing.T) {
