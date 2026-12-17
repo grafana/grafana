@@ -79,6 +79,10 @@ func (gs *SessionDB) WithTransaction(ctx context.Context, callback func(*Session
 	if err != nil {
 		if rbErr := tx.sqlxtx.Rollback(); rbErr != nil {
 			if gs.transactionContext {
+				// Cancellation can cause database/sql to roll back before the callback returns.
+				if errors.Is(rbErr, sql.ErrTxDone) {
+					return err
+				}
 				return errors.Join(err, fmt.Errorf("rollback transaction: %w", rbErr))
 			}
 			return fmt.Errorf("tx err: %v, rb err: %v", err, rbErr)

@@ -2,8 +2,10 @@ package session_test
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"testing"
+	"testing/synctest"
 
 	"github.com/DATA-DOG/go-sqlmock"
 	"github.com/jmoiron/sqlx"
@@ -13,22 +15,27 @@ import (
 )
 
 func TestTransactionContextOptInCancelsTransaction(t *testing.T) {
-	db, mock, err := sqlmock.New()
-	require.NoError(t, err)
+	synctest.Test(t, func(t *testing.T) {
+		db, mock, err := sqlmock.New()
+		require.NoError(t, err)
 
-	mock.ExpectBegin()
-	mock.ExpectRollback()
-	mock.ExpectClose()
+		mock.ExpectBegin()
+		mock.ExpectRollback()
+		mock.ExpectClose()
 
-	ctx, cancel := context.WithCancel(t.Context())
-	sess := session.GetSessionWithTransactionContext(sqlx.NewDb(db, "sqlmock"))
-	err = sess.WithTransaction(ctx, func(*session.SessionTx) error {
-		cancel()
-		return context.Canceled
+		ctx, cancel := context.WithCancel(t.Context())
+		sess := session.GetSessionWithTransactionContext(sqlx.NewDb(db, "sqlmock"))
+		err = sess.WithTransaction(ctx, func(*session.SessionTx) error {
+			cancel()
+			// Let database/sql finish its automatic rollback before the callback returns.
+			synctest.Wait()
+			return context.Canceled
+		})
+		require.NoError(t, db.Close())
+		require.ErrorIs(t, err, context.Canceled)
+		require.NotErrorIs(t, err, sql.ErrTxDone)
+		require.NoError(t, mock.ExpectationsWereMet())
 	})
-	require.ErrorIs(t, err, context.Canceled)
-	require.NoError(t, db.Close())
-	require.NoError(t, mock.ExpectationsWereMet())
 }
 
 func TestTransactionContextOptInPreservesCallbackError(t *testing.T) {
