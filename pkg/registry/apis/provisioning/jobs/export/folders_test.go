@@ -840,7 +840,8 @@ func TestListSubfolders_ListErrorFails(t *testing.T) {
 func TestListSubfolders_FolderLimit(t *testing.T) {
 	// The selected folder counts toward the limit, so the limit holds when it has MaxNumberOfFolders-1 subfolders.
 	build := func(t *testing.T, subfolders int, parent string) *resources.MockDynamicResourceInterface {
-		items := []*unstructured.Unstructured{folderObject("team", "")}
+		items := make([]*unstructured.Unstructured, 0, 1+subfolders)
+		items = append(items, folderObject("team", ""))
 		for i := range subfolders {
 			items = append(items, folderObject(fmt.Sprintf("sub-%d", i), parent))
 		}
