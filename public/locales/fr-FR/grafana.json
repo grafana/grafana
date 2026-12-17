@@ -1619,6 +1619,10 @@
         "rules-error": "Échec du chargement des règles d’enregistrement",
         "search-issues": "Modifiez la recherche pour voir des résultats"
       },
+      "redirect": {
+        "dropped-filters": "",
+        "loading": ""
+      },
       "routing": {
         "default-policy": "Politique par défaut",
         "delivered-to": "Distribué à",
@@ -6372,6 +6376,8 @@
       "variable-adhoc-enable-group-by": "Modifier l’option de regroupement de la variable",
       "variable-allow-custom-value": "Modifier l’autorisation des valeurs personnalisées de la variable",
       "variable-constant-value": "Modifier la valeur de la variable",
+      "variable-create-folder": "",
+      "variable-create-global": "",
       "variable-custom-all-value": "Modifier la valeur personnalisée « All » de la variable",
       "variable-datasource": "Modifier la source de données de la variable",
       "variable-datasource-name-filter": "Modifier le filtre de nom de la variable",
@@ -7141,6 +7147,27 @@
         },
         "remove": "Supprimer",
         "required-by": "Requis par {{names}}",
+        "scope": {
+          "changed-while-creating": "",
+          "create-description": "",
+          "create-folder": "",
+          "create-global": "",
+          "creating": "",
+          "dashboard": "",
+          "dashboard-description": "",
+          "folder": "",
+          "folder-description": "",
+          "folder-note": "",
+          "global": "",
+          "global-description": "",
+          "global-note": "",
+          "keep-on-dashboard": "",
+          "label": "",
+          "name-taken-folder": "",
+          "name-taken-global": "",
+          "name-taken-in-dashboard-folder": "",
+          "not-added": ""
+        },
         "selection-options": {
           "allow-custom-values": "Autoriser les valeurs personnalisées",
           "allow-custom-values-description": "Permet aux utilisateurs de saisir des valeurs",
@@ -7765,6 +7792,7 @@
         "discard": "Abandonner",
         "keep-working": "Continuer à travailler",
         "save": "Enregistrer",
+        "save-as-copy": "",
         "stop-and-leave": "Arrêter et quitter",
         "stop-and-switch": "Arrêter et basculer",
         "text": {
@@ -17584,6 +17612,8 @@
       "label-percent": ""
     },
     "description-graph-mode": "Mode graphique/sparkline du panneau de statistiques",
+    "description-label-text": "",
+    "description-show-label": "",
     "description-text-mode": "Définir si le nom et la valeur doivent être affichés ou uniquement le nom",
     "graph-mode": {
       "options": {
@@ -17601,7 +17631,9 @@
     "name-comparison": "",
     "name-comparison-value": "",
     "name-graph-mode": "Mode graphique",
+    "name-label-text": "",
     "name-layout": "",
+    "name-show-label": "",
     "name-show-percent-change": "Afficher la variation en pourcentage",
     "name-size": "",
     "name-text-alignment": "Alignement du texte",
@@ -17613,6 +17645,7 @@
       "label-same-as-value": "Identique à la valeur",
       "label-standard": "Standard"
     },
+    "placeholder-label-text": "",
     "presets": {
       "horizontal-threshold-value": "Valeur du seuil horizontal",
       "horizontal-threshold-value-desc": "Horizontal, couleur de la valeur à partir des seuils, sans graphique sparkline",
@@ -17634,6 +17667,10 @@
     "quick-edits": {
       "calculation": "Calcul",
       "color": "Couleur",
+      "label-from-data": "",
+      "label-hidden": "",
+      "label-text": "",
+      "show-label": "",
       "text": "Texte",
       "text-title-size": "Taille du titre",
       "text-value-size": "Taille de la valeur"
