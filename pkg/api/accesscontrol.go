@@ -362,18 +362,8 @@ func FixedRoleRegistrations(viewersCanEdit, dsPermissionsEnforced bool) []ac.Rol
 		Grants: []string{"Admin"},
 	}
 
-	// Notebooks (experimental) are flat and folderless for the MVP: notebook storage has
-	// EnableFolderSupport=false (pkg/registry/apis/dashboard/register.go), so a notebook cannot be
-	// placed in a folder and folder inheritance never applies. These org-wide roles grant notebook
-	// access under Unified Storage enforcement: read/write/delete on the notebooks:* object scope,
-	// and create on folders:* (the create verb resolves root to the general folder). The Viewer read
-	// wildcard is safe precisely because no folder-scoped notebook can exist, so it cannot bypass any
-	// folder ACL. At GA, folder support is enabled and these narrow to folder-scoped grants (dropping
-	// the Viewer wildcard), matching dashboards.
-	//
-	// Also granted on folders:* (like dashboards): the folder move escalation check needs every
-	// folder-scoped action a user holds to be held on the moved folder too. Drop these at GA with
-	// the notebooks:* wildcard.
+	// Only Admin gets all folders. Keep General grants for existing notebooks and
+	// clients that still save without a folder until the migration is complete.
 	notebooksReaderRole := ac.RoleRegistration{
 		Role: ac.RoleDTO{
 			Name:        "fixed:notebooks:reader",
@@ -381,8 +371,20 @@ func FixedRoleRegistrations(viewersCanEdit, dsPermissionsEnforced bool) []ac.Rol
 			Group:       "Notebooks",
 			Description: "Read all notebooks.",
 			Permissions: []ac.Permission{
-				{Action: notebooks.ActionNotebooksRead, Scope: notebooks.ScopeNotebooksAll},
 				{Action: notebooks.ActionNotebooksRead, Scope: folder.ScopeFoldersAll},
+			},
+		},
+		Grants: []string{string(org.RoleAdmin)},
+	}
+
+	notebooksGeneralReaderRole := ac.RoleRegistration{
+		Role: ac.RoleDTO{
+			Name:        "fixed:notebooks:general.reader",
+			DisplayName: "Reader (root)",
+			Group:       "Notebooks",
+			Description: "Read all notebooks under the root folder.",
+			Permissions: []ac.Permission{
+				{Action: notebooks.ActionNotebooksRead, Scope: folder.ScopeFoldersProvider.GetResourceScopeUID(ac.GeneralFolderUID)},
 			},
 		},
 		Grants: []string{string(org.RoleViewer)},
@@ -395,11 +397,24 @@ func FixedRoleRegistrations(viewersCanEdit, dsPermissionsEnforced bool) []ac.Rol
 			Group:       "Notebooks",
 			Description: "Create, read, write or delete all notebooks.",
 			Permissions: ac.ConcatPermissions(notebooksReaderRole.Role.Permissions, []ac.Permission{
-				{Action: notebooks.ActionNotebooksWrite, Scope: notebooks.ScopeNotebooksAll},
 				{Action: notebooks.ActionNotebooksWrite, Scope: folder.ScopeFoldersAll},
-				{Action: notebooks.ActionNotebooksDelete, Scope: notebooks.ScopeNotebooksAll},
 				{Action: notebooks.ActionNotebooksDelete, Scope: folder.ScopeFoldersAll},
 				{Action: notebooks.ActionNotebooksCreate, Scope: folder.ScopeFoldersAll},
+			}),
+		},
+		Grants: []string{string(org.RoleAdmin)},
+	}
+
+	notebooksGeneralWriterRole := ac.RoleRegistration{
+		Role: ac.RoleDTO{
+			Name:        "fixed:notebooks:general.writer",
+			DisplayName: "Writer (root)",
+			Group:       "Notebooks",
+			Description: "Create, read, write or delete all notebooks under the root folder.",
+			Permissions: ac.ConcatPermissions(notebooksGeneralReaderRole.Role.Permissions, []ac.Permission{
+				{Action: notebooks.ActionNotebooksWrite, Scope: folder.ScopeFoldersProvider.GetResourceScopeUID(ac.GeneralFolderUID)},
+				{Action: notebooks.ActionNotebooksDelete, Scope: folder.ScopeFoldersProvider.GetResourceScopeUID(ac.GeneralFolderUID)},
+				{Action: notebooks.ActionNotebooksCreate, Scope: folder.ScopeFoldersProvider.GetResourceScopeUID(ac.GeneralFolderUID)},
 			}),
 		},
 		Grants: []string{string(org.RoleEditor)},
@@ -702,7 +717,7 @@ func FixedRoleRegistrations(viewersCanEdit, dsPermissionsEnforced bool) []ac.Rol
 		orgMaintainerRole, teamsCreatorRole, teamsWriterRole, teamsReaderRole, datasourcesExplorerRole,
 		annotationsReaderRole, annotationsWriterRole,
 		dashboardsCreatorRole, dashboardsReaderRole, dashboardsWriterRole,
-		notebooksReaderRole, notebooksWriterRole,
+		notebooksReaderRole, notebooksGeneralReaderRole, notebooksWriterRole, notebooksGeneralWriterRole,
 		foldersCreatorRole, foldersReaderRole, generalFolderReaderRole, foldersWriterRole,
 		publicDashboardsWriterRole, featuremgmtReaderRole, featuremgmtWriterRole, libraryPanelsCreatorRole,
 		libraryPanelsReaderRole, libraryPanelsWriterRole, libraryPanelsGeneralReaderRole, libraryPanelsGeneralWriterRole,
