@@ -29,6 +29,7 @@ import {
   sceneUtils,
   type SceneVariable,
   type SceneVariableDependencyConfigLike,
+  SceneVariableSet,
   MultiValueVariable,
   NewSceneObjectAddedEvent,
   type VizPanel,
@@ -119,6 +120,7 @@ import { buildGridItemForPanel, transformSaveModelToScene } from '../serializati
 import { gridItemToPanel } from '../serialization/transformSceneToSaveModel';
 import { normalizeTransformation } from '../serialization/transformationCompat';
 import { getDashboardTemplateExtension } from '../settings/enterprise-components/DashboardTemplateExtension';
+import { replaceShadowedPredefinedVariables } from '../settings/variables/utils';
 import { DashboardSidebar } from '../sidebar/DashboardSidebar';
 import { type DashboardActionMeta, DashboardStateChangedEvent } from '../sidebar/events';
 import { type DashboardSidebarState } from '../sidebar/types';
@@ -851,6 +853,7 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
         return;
       }
       this.setPredefinedVariables([]);
+      this.stashShadowedPredefinedVariables([]);
       return;
     }
 
@@ -864,6 +867,36 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
       return;
     }
     this.setPredefinedVariables(resolvePredefinedVariablesForDashboard(candidates, resolutionInput));
+    this.stashShadowedPredefinedVariables(candidates);
+  }
+
+  /**
+   * Stashes the opted-in variables that a local hides, so removing the local or undoing its add
+   * shows them. Resolves without the local names, which leave the hidden ones out. Reads the
+   * locals now, not before the fetch, so a local added meanwhile still gets its stash entry.
+   * Called after each refresh and when the dashboard loads.
+   */
+  public stashShadowedPredefinedVariables(candidates: VariableKind[]) {
+    const variableSet = sceneGraph.getVariables(this);
+    if (!(variableSet instanceof SceneVariableSet)) {
+      return;
+    }
+    const annotations: Record<string, string | undefined> = {};
+    for (const [key, value] of Object.entries(this.state.meta.k8s?.annotations ?? {})) {
+      if (typeof value === 'string') {
+        annotations[key] = value;
+      }
+    }
+    const localNames = new Set(
+      variableSet.state.variables.filter((v) => !isPredefinedOrigin(v.state.origin)).map((v) => v.state.name)
+    );
+    const shadowed = resolvePredefinedVariablesForDashboard(candidates, { annotations }).filter((kind) =>
+      localNames.has(kind.spec.name)
+    );
+    replaceShadowedPredefinedVariables(
+      variableSet,
+      createSceneVariablesFromVariableKinds(shadowed, { migrateUrlState: false })
+    );
   }
 
   /** Drops an in-flight refreshPredefinedVariables() so its result is not applied to the current variable set. */
