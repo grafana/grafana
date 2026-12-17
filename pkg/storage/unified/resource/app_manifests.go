@@ -20,7 +20,6 @@ import (
 	dashboardviews "github.com/grafana/grafana/apps/dashboardviews/pkg/apis/manifestdata"
 	dashvalidator "github.com/grafana/grafana/apps/dashvalidator/pkg/apis/manifestdata"
 	dashvalidator1 "github.com/grafana/grafana/apps/dashvalidator/pkg/generated/manifestdata"
-	example "github.com/grafana/grafana/apps/example/pkg/apis/manifestdata"
 	folder "github.com/grafana/grafana/apps/folder/pkg/apis/manifestdata"
 	iam "github.com/grafana/grafana/apps/iam/pkg/apis"
 	live "github.com/grafana/grafana/apps/live/pkg/apis/manifestdata"
@@ -49,7 +48,6 @@ func generatedAppManifests() []*app.ManifestData {
 		dashboardviews.LocalManifest().ManifestData,
 		dashvalidator.LocalManifest().ManifestData,
 		dashvalidator1.LocalManifest().ManifestData,
-		example.LocalManifest().ManifestData,
 		folder.LocalManifest().ManifestData,
 		iam.LocalManifest().ManifestData,
 		live.LocalManifest().ManifestData,

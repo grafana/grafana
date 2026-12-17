@@ -194,6 +194,8 @@ linters:
               desc: Use the standard library uuid package instead.
             - pkg: github.com/bmizerany/assert
               desc: Use github.com/stretchr/testify/assert instead, which we already depend on.
+            - pkg: github.com/grafana/grafana-app-sdk/plugin
+              desc: Use github.com/grafana/grafana-plugin-sdk-go/v3 for the v3 plugin protocol. Both generate the grafana.plugin.v3 protobuf package, so a binary can link only one of them.
         storage-unified-apistore:
           list-mode: lax
           files:
