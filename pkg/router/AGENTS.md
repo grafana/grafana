@@ -452,8 +452,11 @@ Each `Backend.Key()` encodes its source: `aggregate:<target>:<hash>`,
     `routerCollector` (also in `metrics.go`), from atomics and the snapshot, so reconcile and
     serving never update gauges.
   - Labels stay bounded. `group` is only a served group; any other is `unknown` (`KnownGroup`), and a request that names no group is `none`.
+    `caller` is the service identity of the signed access token, an internal identity's name
+    (`service` or `provisioning`), or else the identity type (`unknown` without one). Clients can't
+    choose it, but it isn't a fixed set.
     `verb` is limited to `metricVerbs`, and any other value is `other`. `route`, `reason`, `state`
-    and `result` have fixed sets of values. A new label value must come from a fixed set too.
+    and `result` have fixed sets of values. Other new label values must come from a fixed set too.
   - In middleware mode, every request in the `/apis` and `/openapi/v3` trees is instrumented,
     the embedded server's groups included; other paths go to `next` and are not.
   - New backends must name their source (`Backend.Source`), and new sources should report through

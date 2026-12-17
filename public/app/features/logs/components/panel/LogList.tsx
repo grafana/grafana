@@ -44,6 +44,7 @@ import { LOG_LIST_SEARCH_HEIGHT, LogListSearch } from './LogListSearch';
 import { LogListSearchContextProvider, useLogListSearchContext } from './LogListSearchContext';
 import { preProcessLogs, type LogListModel, getLevelsFromLogs } from './processing';
 import { useKeyBindings } from './useKeyBindings';
+import { useOTelRegistryPrefetch } from './useOTelRegistryPrefetch';
 import { usePopoverMenu } from './usePopoverMenu';
 import { LogLineVirtualization, getLogLineSize, type LogFieldDimension, ScrollToLogsEvent } from './virtualization';
 
@@ -316,7 +317,7 @@ const LogListComponent = ({
     unwrappedColumns,
     wrapLogMessage,
   } = useLogListContext();
-  const { detailsMode, showDetails, toggleDetails } = useLogDetailsContext();
+  const { detailsMode, enableLogDetails, showDetails, toggleDetails } = useLogDetailsContext();
   const { setSearch, showSearch } = useLogListSearchContext();
   const [processedLogs, setProcessedLogs] = useState<LogListModel[]>([]);
   const [listHeight, setListHeight] = useState(getListHeight(containerElement, app));
@@ -350,6 +351,7 @@ const LogListComponent = ({
   );
   const styles = useStyles2(getStyles, dimensions, displayedFields, { unwrappedColumns }, listHeight);
   const otelLogsFormattingEnabled = useBooleanFlagValue('otelLogsFormatting', false);
+  useOTelRegistryPrefetch(processedLogs, enableLogDetails);
   const timeMachineLogsEnabled = useFlagAdaptivelogsEnableTimeMachine();
   const widthContainer = wrapperRef.current ?? containerElement;
   const {

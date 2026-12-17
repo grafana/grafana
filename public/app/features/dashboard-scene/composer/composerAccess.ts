@@ -23,7 +23,8 @@ export function canEnterComposer(scene: DashboardScene | null): ComposerEnterChe
     editPanel ||
     editview ||
     viewPanel ||
-    isComposerMode(scene.state)
+    isComposerMode(scene.state) ||
+    scene.getComposerSession() !== undefined
   ) {
     return { ok: false, reason: 'unsupported' };
   }

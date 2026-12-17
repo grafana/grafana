@@ -87,8 +87,8 @@ export interface ComposerOverlayState {
   picking: boolean;
   /** Which pick is pending: an element (any tool) or a region only; null when none is. */
   pickMode: 'element' | 'region' | null;
-  /** What a press does during an element pick. */
-  tool: ComposerTool;
+  /** What a press does during an element pick; null while no tool is selected. */
+  tool: ComposerTool | null;
   /** What a Select drag picks during the pending element pick: see `PickElementOptions.drag`. */
   drag: NonNullable<PickElementOptions['drag']>;
   /** A region capture is running: picking and tab switching wait for it. */
@@ -145,22 +145,27 @@ export class ComposerSession<Spec = ComposerDashboardSpec> implements ComposerSe
   private anchorHost: HTMLElement | null = null;
   /** The container the plugin portals its tools bar into; the overlay places it. */
   private toolsHost: HTMLDivElement | null = null;
-  private readonly toolListeners = new Set<(tool: ComposerTool) => void>();
+  private readonly toolListeners = new Set<(tool: ComposerTool | null) => void>();
   private requestMeasure?: () => void;
   private readonly cleanups: Array<() => void> = [];
+  /** Entered with `optionalTool` on a document that supports it: see `ComposerEnterOptions.optionalTool`. */
+  private readonly toolOptional: boolean;
 
   /** Enters Composer on `scene`. Throws when it cannot, with the reason `canEnterComposer` gives. */
-  public static enter(scene: DashboardScene | null): ComposerSession {
+  public static enter(scene: DashboardScene | null, { optionalTool = false } = {}): ComposerSession {
     const check = canEnterComposer(scene);
     if (!check.ok || !scene) {
       throw new Error(`Composer is not available: ${check.ok ? 'no_document' : check.reason}`);
     }
-    return ComposerSession.open(new DashboardComposerDocument(scene));
+    return ComposerSession.open(new DashboardComposerDocument(scene), { optionalTool });
   }
 
   /** Enters Composer on `document`, whose own checks have passed. Throws when its scene refuses. */
-  public static open<S>(document: ComposerDocument<S, ComposerSession<S>>): ComposerSession<S> {
-    const session = new ComposerSession<S>(document);
+  public static open<S>(
+    document: ComposerDocument<S, ComposerSession<S>>,
+    { optionalTool = false } = {}
+  ): ComposerSession<S> {
+    const session = new ComposerSession<S>(document, optionalTool && document.changeTool !== undefined);
     if (!document.attach(session)) {
       throw new Error('Composer is not available: unsupported');
     }
@@ -168,7 +173,14 @@ export class ComposerSession<Spec = ComposerDashboardSpec> implements ComposerSe
     return session;
   }
 
-  private constructor(private readonly document: ComposerDocument<Spec, ComposerSession<Spec>>) {
+  private constructor(
+    private readonly document: ComposerDocument<Spec, ComposerSession<Spec>>,
+    toolOptional: boolean
+  ) {
+    this.toolOptional = toolOptional;
+    if (toolOptional) {
+      this.overlayState = { ...INITIAL_OVERLAY_STATE, tool: null };
+    }
     this.target = document.target;
     this.closed = new Promise((resolve) => {
       this.resolveClosed = resolve;
@@ -202,6 +214,11 @@ export class ComposerSession<Spec = ComposerDashboardSpec> implements ComposerSe
     return TOOLS;
   }
 
+  /** @internal Whether this session can have no tool selected, and so outlives the dashboard's mode changes. */
+  public get optionalTool(): boolean {
+    return this.toolOptional;
+  }
+
   /**
    * Presses reach the dashboard while no pick is pending, so a consumer can offer a pointer mode (Select off)
    * that drags panels, rows and tabs. A core without it blocks them for the whole session.
@@ -210,21 +227,40 @@ export class ComposerSession<Spec = ComposerDashboardSpec> implements ComposerSe
     return true;
   }
 
-  public get tool(): ComposerTool {
+  public get tool(): ComposerTool | null {
     return this.overlayState.tool;
   }
 
-  public setTool(tool: ComposerTool): void {
-    if (this.ended || !TOOLS.includes(tool) || tool === this.overlayState.tool) {
+  public setTool(tool: ComposerTool | null): void {
+    const allowed = tool === null ? this.toolOptional : TOOLS.includes(tool);
+    if (this.ended || !allowed || tool === this.overlayState.tool) {
       return;
     }
+    // Clearing the tool takes the document out of Composer, and selecting one puts it in, which it may refuse.
+    if (this.toolOptional && !this.document.changeTool?.(tool)) {
+      return;
+    }
+    this.applyTool(tool);
+  }
+
+  /** @internal The document left Composer another way and can't go back, so a session with an optional tool clears it. */
+  public clearTool(): void {
+    if (!this.ended && this.toolOptional && this.overlayState.tool !== null) {
+      this.applyTool(null);
+    }
+  }
+
+  private applyTool(tool: ComposerTool | null) {
     // A selection begun with the Text tool must not survive into a tool that blocks it.
     window.getSelection()?.removeAllRanges();
     this.setOverlayState({ tool });
+    if (tool === null) {
+      this.cancelPick();
+    }
     this.toolListeners.forEach((listener) => listener(tool));
   }
 
-  public onToolChange(listener: (tool: ComposerTool) => void): () => void {
+  public onToolChange(listener: (tool: ComposerTool | null) => void): () => void {
     if (this.ended) {
       return () => {};
     }
@@ -296,7 +332,7 @@ export class ComposerSession<Spec = ComposerDashboardSpec> implements ComposerSe
     drag: ComposerOverlayState['drag']
   ): Promise<PickResult> {
     this.cancelPick();
-    if (this.ended || this.overlayState.paused || signal.aborted) {
+    if (this.ended || this.overlayState.paused || this.overlayState.tool === null || signal.aborted) {
       return Promise.resolve(null);
     }
     return new Promise((resolve) => {

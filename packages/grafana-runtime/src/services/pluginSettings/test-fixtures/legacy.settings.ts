@@ -122,13 +122,10 @@ export const legacyMyOrgTestAppSettings: PluginMeta = structuredClone({
     apiKey: true,
     password: true,
   },
-  latestVersion: '',
-  hasUpdate: false,
   state: '' as PluginState,
   signature: 'unsigned' as PluginSignatureStatus,
   signatureType: '' as PluginSignatureType,
   signatureOrg: '',
-  angularDetected: false,
   loadingStrategy: PluginLoadingStrategy.script,
 });
 
@@ -194,13 +191,10 @@ export const legacyClockPanelOnPrem: PluginMeta = structuredClone({
   jsonData: {},
   secureJsonFields: {},
   defaultNavUrl: '',
-  latestVersion: '',
-  hasUpdate: false,
   state: '' as PluginState,
   signature: PluginSignatureStatus.valid,
   signatureType: PluginSignatureType.grafana,
   signatureOrg: 'Grafana Labs',
-  angularDetected: false,
   loadingStrategy: PluginLoadingStrategy.script,
   translations: {
     'cs-CZ': 'public/plugins/grafana-clock-panel/locales/cs-CZ/grafana-clock-panel.json',

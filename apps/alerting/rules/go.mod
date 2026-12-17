@@ -3,9 +3,9 @@ module github.com/grafana/grafana/apps/alerting/rules
 go 1.27.5
 
 require (
-	github.com/getkin/kin-openapi v0.153.0
-	github.com/grafana/grafana-app-sdk v0.66.0
-	github.com/grafana/grafana-app-sdk/logging v0.66.0
+	github.com/getkin/kin-openapi v0.154.0
+	github.com/grafana/grafana-app-sdk v0.67.0
+	github.com/grafana/grafana-app-sdk/logging v0.67.0
 	github.com/prometheus/common v0.74.0
 	github.com/stretchr/testify v1.12.1
 	k8s.io/apimachinery v0.37.4
@@ -59,7 +59,7 @@ require (
 	github.com/prometheus/client_golang v1.25.0 // indirect
 	github.com/prometheus/client_model v0.6.3 // indirect
 	github.com/prometheus/procfs v0.23.0 // indirect
-	github.com/puzpuzpuz/xsync/v4 v4.5.1 // indirect
+	github.com/puzpuzpuz/xsync/v4 v4.5.2 // indirect
 	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3 // indirect
 	github.com/spf13/pflag v1.0.10 // indirect
 	github.com/x448/float16 v0.8.4 // indirect
