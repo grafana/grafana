@@ -61,6 +61,20 @@ describe('recordVisit', () => {
     ]);
   });
 
+  it('keeps the panel title of a revisited dashboard only while the same panel is viewed', () => {
+    const viewing = recordTitle(
+      recordVisit(EMPTY_HISTORY, dashA, '?viewPanel=3', T0, false),
+      dashA,
+      'View panel',
+      T0,
+      'CPU usage'
+    );
+
+    expect(recordVisit(viewing, dashA, '?viewPanel=3&from=now-6h', T1, false).entries[0].panelTitle).toBe('CPU usage');
+    expect(recordVisit(viewing, dashA, '?viewPanel=4', T1, false).entries[0].panelTitle).toBeUndefined();
+    expect(recordVisit(viewing, dashA, '', T1, false).entries[0].panelTitle).toBeUndefined();
+  });
+
   it('lets a rewrite refresh the row of the page the user is on, but never add one', () => {
     const dashASlug: PageIdentity = { kind: 'dashboard', uid: 'a', pathname: '/d/a/slug' };
     expect(recordVisit(EMPTY_HISTORY, dashASlug, '', T0, true)).toBe(EMPTY_HISTORY);
