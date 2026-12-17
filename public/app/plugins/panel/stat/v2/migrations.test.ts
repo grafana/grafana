@@ -17,6 +17,30 @@ function panel(options: Partial<StatV2Options>, pluginVersion = '12.0.0'): Panel
 }
 
 describe('Stat v2 migrations', () => {
+  describe('label', () => {
+    it.each([
+      ['auto', true],
+      ['value_and_name', true],
+      ['name', true],
+      ['value', false],
+      ['none', false],
+    ])('maps the v1 text mode %s to showLabel %s', (textMode, showLabel) => {
+      expect(statV2MigrationHandler(panel({ textMode: textMode as never })).showLabel).toBe(showLabel);
+    });
+
+    it('keeps the v1 text mode so the panel still works with the flag off', () => {
+      expect(statV2MigrationHandler(panel({ textMode: 'value' as never })).textMode).toBe('value');
+    });
+
+    it('keeps a saved showLabel', () => {
+      expect(statV2MigrationHandler(panel({ textMode: 'value' as never, showLabel: true })).showLabel).toBe(true);
+    });
+
+    it('migrates a v1 panel that only has a text mode', () => {
+      expect(shouldMigrateStatV2(panel({ textMode: 'value' as never }))).toBe(true);
+    });
+  });
+
   describe('size', () => {
     it('migrates a saved panel without a size to small', () => {
       const result = statV2MigrationHandler(panel({ colorMode: 'value' as never }));
@@ -83,9 +107,11 @@ describe('Stat v2 migrations', () => {
 
   it('runs on already saved panels regardless of the saved plugin version', () => {
     expect(shouldMigrateStatV2(panel({ showPercentChange: true }, '99.0.0'))).toBe(true);
-    expect(shouldMigrateStatV2(panel({ showPercentChange: true, size: 'medium' }))).toBe(true);
-    expect(shouldMigrateStatV2(panel({ showPercentChange: false, size: 'medium' }))).toBe(false);
-    expect(shouldMigrateStatV2(panel({ showPercentChange: true, comparison: 'off', size: 'medium' }))).toBe(false);
+    expect(shouldMigrateStatV2(panel({ showPercentChange: true, size: 'medium', showLabel: true }))).toBe(true);
+    expect(shouldMigrateStatV2(panel({ showPercentChange: false, size: 'medium', showLabel: true }))).toBe(false);
+    expect(
+      shouldMigrateStatV2(panel({ showPercentChange: true, comparison: 'off', size: 'medium', showLabel: true }))
+    ).toBe(false);
   });
 
   it('handles panels with no options', () => {

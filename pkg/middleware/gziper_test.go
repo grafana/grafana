@@ -107,6 +107,28 @@ func TestGziper(t *testing.T) {
 		require.Empty(t, rec.Header().Get("Content-Encoding"))
 		require.Equal(t, gzipTestBody, rec.Body.Bytes())
 	})
+
+	t.Run("does not compress the bundled basemap, which is read with byte ranges", func(t *testing.T) {
+		for _, url := range []string{
+			"/public/maps/basemap/planet.pmtiles",
+			"/grafana/public/maps/basemap/planet.pmtiles", // served from a sub path
+		} {
+			rec := httptest.NewRecorder()
+
+			serveGzipped(t, http.MethodGet, url, rec, require.NoError)
+
+			require.Empty(t, rec.Header().Get("Content-Encoding"), url)
+			require.Equal(t, gzipTestBody, rec.Body.Bytes(), url)
+		}
+	})
+
+	t.Run("still compresses the other files in public/maps", func(t *testing.T) {
+		rec := httptest.NewRecorder()
+
+		serveGzipped(t, http.MethodGet, "/public/maps/countries.geojson", rec, require.NoError)
+
+		require.Equal(t, "gzip", rec.Header().Get("Content-Encoding"))
+	})
 }
 
 // These cases previously leaked compressor goroutines with pgzip. Keep them as

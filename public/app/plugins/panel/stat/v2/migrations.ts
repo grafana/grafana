@@ -1,6 +1,7 @@
 import { type PanelModel } from '@grafana/data';
 import { sharedSingleStatMigrationHandler } from '@grafana/ui';
 
+import { mapLegacyTextMode } from './label';
 import { LEGACY_SIZE } from './layout/typeSpec';
 import { type StatV2Options } from './types';
 
@@ -16,11 +17,19 @@ export function needsSizeMigration(options: Partial<StatV2Options> | undefined):
   return options !== undefined && Object.keys(options).length > 0 && options.size === undefined;
 }
 
+function needsLabelMigration(options: Partial<StatV2Options> | undefined): boolean {
+  return options !== undefined && Object.keys(options).length > 0 && options.showLabel === undefined;
+}
+
 export function statV2MigrationHandler(panel: PanelModel<StatV2Options>): StatV2Options {
   let options: StatV2Options = { ...panel.options, ...sharedSingleStatMigrationHandler(panel) };
 
   if (needsSizeMigration(panel.options)) {
     options = { ...options, size: LEGACY_SIZE };
+  }
+
+  if (needsLabelMigration(panel.options)) {
+    options = { ...options, showLabel: mapLegacyTextMode(options.textMode) };
   }
 
   if (needsComparisonMigration(options)) {
@@ -31,5 +40,7 @@ export function statV2MigrationHandler(panel: PanelModel<StatV2Options>): StatV2
 }
 
 export function shouldMigrateStatV2(panel: PanelModel<StatV2Options>): boolean {
-  return needsSizeMigration(panel.options) || needsComparisonMigration(panel.options);
+  return (
+    needsSizeMigration(panel.options) || needsLabelMigration(panel.options) || needsComparisonMigration(panel.options)
+  );
 }
