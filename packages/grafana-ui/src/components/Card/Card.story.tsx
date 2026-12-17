@@ -196,16 +196,39 @@ export const InANarrowRow: StoryFn<typeof Card> = () => {
     { heading: 'Enjoy out-of-the-box insights', description: 'Insights appear as soon as data arrives' },
   ];
   return (
-    <div style={{ width: 400 }}>
-      <Stack direction="row" gap={2}>
-        {items.map(({ heading, description }) => (
-          <Card key={heading} noMargin href="#">
-            <Card.Heading>{heading}</Card.Heading>
-            <Card.Description>{description}</Card.Description>
-          </Card>
-        ))}
-      </Stack>
-    </div>
+    <Stack direction="column" gap={2}>
+      <div style={{ width: 400 }}>
+        <Stack direction="row" gap={2}>
+          {items.map(({ heading, description }) => (
+            <Card key={heading} noMargin href="#">
+              <Card.Heading>{heading}</Card.Heading>
+              <Card.Description>{description}</Card.Description>
+            </Card>
+          ))}
+        </Stack>
+      </div>
+      <div style={{ width: 300 }}>
+        <Card noMargin href="#">
+          <Card.Heading>Review recommendations</Card.Heading>
+          <Card.Figure>
+            <img src={logo} alt="Grafana Logo" width="40" height="40" />
+          </Card.Figure>
+          <Card.Description>Check the recommendations for each configuration</Card.Description>
+          <Card.Tags>
+            <TagList tags={['production', 'europe', 'critical']} />
+          </Card.Tags>
+        </Card>
+      </div>
+      <div style={{ width: 200 }}>
+        <Card noMargin href="#">
+          <Card.Heading>Internationalizationrecommendations</Card.Heading>
+          <Card.Description>Check the recommendations for each configuration</Card.Description>
+          <Card.Tags>
+            <TagList tags={['production', 'europe', 'critical']} />
+          </Card.Tags>
+        </Card>
+      </div>
+    </Stack>
   );
 };
 

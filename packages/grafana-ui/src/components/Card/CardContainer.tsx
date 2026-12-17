@@ -99,7 +99,9 @@ export const getCardContainerStyles = (
   const headingRow = `"Figure Heading ${hasTagsComponent && !isSelectable ? 'Tags' : 'Heading'}" ${hasDescriptionComponent ? '' : '1fr'}`;
   const metaRow = `"Figure Meta ${hasTagsComponent ? 'Tags' : 'Meta'}"`;
   const descriptionRow = `"Figure Description ${hasTagsComponent ? 'Tags' : 'Description'}" 1fr`;
-  const actionsRow = `"Figure Actions Secondary" / auto 1fr auto`;
+  // The tags track takes its full width before the title track gets any space. Cap it, so the title keeps
+  // room when words break at any point. A tag wider than the cap sets the track width.
+  const actionsRow = `"Figure Actions Secondary" / auto 1fr ${hasTagsComponent ? 'fit-content(40%)' : 'auto'}`;
   const backgroundColor = theme.components.card.background;
 
   return {
