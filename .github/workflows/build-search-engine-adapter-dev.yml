@@ -7,7 +7,7 @@ permissions: {}
 
 jobs:
   publish:
-    if: github.repository == 'grafana/grafana' && github.ref == 'refs/heads/main'
+    if: github.repository == 'grafana/grafana'
     runs-on: ubuntu-x64
     permissions:
       contents: read
