@@ -329,7 +329,6 @@ func (sch *schedule) processTick(ctx context.Context, dispatcherGroup *errgroup.
 	readyToRun := make([]readyToRunItem, 0)
 	updatedRules := make([]ngmodels.AlertRuleKeyWithVersion, 0, len(updated)) // this is needed for tests only
 	restartedRules := make([]Rule, 0)
-	startedRules := make([]ngmodels.RuleKey, 0)
 	missingFolder := make(map[string][]string)
 
 	ruleFactory := newRuleFactory(
@@ -370,8 +369,7 @@ func (sch *schedule) processTick(ctx context.Context, dispatcherGroup *errgroup.
 
 		invalidInterval := item.IntervalSeconds%int64(sch.baseInterval.Seconds()) != 0
 
-		typeChanged := item.Type() != ruleRoutine.Type()
-		if typeChanged {
+		if item.Type() != ruleRoutine.Type() {
 			// Restart rules that need it. For now we just replace them, we'll shut them down at the end of the tick.
 			logger.Debug("Rule restarted because type changed", "old", ruleRoutine.Type(), "new", item.Type())
 			restartedRules = append(restartedRules, ruleRoutine)
@@ -380,11 +378,6 @@ func (sch *schedule) processTick(ctx context.Context, dispatcherGroup *errgroup.
 		}
 
 		if newRoutine && !invalidInterval {
-			// A restart for a type change keeps the old routine's instances in the database, and the new routine's
-			// fingerprint already matches the rule, so warming it would bring back state of a different definition.
-			if !typeChanged {
-				startedRules = append(startedRules, ruleRoutine.Identifier())
-			}
 			dispatcherGroup.Go(func() error {
 				return ruleRoutine.Run()
 			})
@@ -430,11 +423,6 @@ func (sch *schedule) processTick(ctx context.Context, dispatcherGroup *errgroup.
 
 	if len(missingFolder) > 0 { // if this happens then there can be problems with fetching folders from the database.
 		sch.log.Warn("Unable to obtain folder titles for some rules", "missingFolderUIDToRuleUID", missingFolder)
-	}
-
-	// The new routines' state must be in the cache before their first evaluation is dispatched below.
-	if len(startedRules) > 0 {
-		sch.stateManager.WarmRules(ctx, startedRules)
 	}
 
 	sequences := sch.buildSequences(readyToRun, sch.runJobFn)

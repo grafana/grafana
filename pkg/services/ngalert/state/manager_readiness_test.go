@@ -1,6 +1,7 @@
 package state_test
 
 import (
+	"context"
 	"testing"
 	"time"
 
@@ -13,6 +14,12 @@ import (
 	"github.com/grafana/grafana/pkg/services/ngalert/models"
 	"github.com/grafana/grafana/pkg/services/ngalert/state"
 )
+
+type fakeOrgReader struct {
+	orgs []int64
+}
+
+func (f fakeOrgReader) FetchOrgIds(_ context.Context) ([]int64, error) { return f.orgs, nil }
 
 func newReadinessManager(t *testing.T, clk clock.Clock, requireWarm bool, timeout time.Duration) *state.Manager {
 	t.Helper()
@@ -29,7 +36,7 @@ func newReadinessManager(t *testing.T, clk clock.Clock, requireWarm bool, timeou
 
 func warm(t *testing.T, mgr *state.Manager) {
 	t.Helper()
-	mgr.WarmRules(t.Context(), []models.RuleKey{{OrgID: 1, Type: models.RuleTypeAlerting, UID: models.GenerateRuleKey(1).UID}})
+	mgr.Warm(t.Context(), fakeOrgReader{}, &state.FakeRuleReader{}, &state.FakeInstanceStore{})
 }
 
 func TestManager_Readiness_WarmNotRequired(t *testing.T) {
