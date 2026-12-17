@@ -6,6 +6,7 @@ import { type DataGridHandle, Row, Cell } from '@grafana/react-data-grid';
 
 import { TableDataGrid, type TableDataGridProps } from './TableDataGrid';
 import { FIRST_COLUMN_CLASS, LAST_COLUMN_CLASS } from './constants';
+import { type TableNGHandle } from './types';
 
 // jsdom does not compute pseudo-element styles; read the matching Emotion rules in cascade order.
 function shadowStyle(element: HTMLElement | null, edge: 'before' | 'after', property: string) {
@@ -766,6 +767,58 @@ describe('TableDataGrid', () => {
     it('forwards aria-label to the underlying grid element', () => {
       render(<TableDataGrid {...makeProps({ 'aria-label': 'accessible grid' })} />);
       expect(screen.getByRole('grid', { name: 'accessible grid' })).toBeInTheDocument();
+    });
+  });
+
+  describe('imperative scroll API', () => {
+    it('scrolls to top, bottom, and clamped row indexes via tableRef', () => {
+      const tableRef = createRef<TableNGHandle>();
+      const props = makeProps({
+        tableRef,
+        rows: [
+          { __index: 0, __depth: 0, a: 'r0' },
+          { __index: 1, __depth: 0, a: 'r1' },
+          { __index: 2, __depth: 0, a: 'r2' },
+        ],
+      });
+      render(<TableDataGrid {...props} />);
+
+      const scrollToCell = jest.fn();
+      props.gridRef.current!.scrollToCell = scrollToCell;
+
+      tableRef.current?.scrollToTop();
+      expect(scrollToCell).toHaveBeenLastCalledWith({ rowIdx: 0 });
+
+      tableRef.current?.scrollToBottom();
+      expect(scrollToCell).toHaveBeenLastCalledWith({ rowIdx: 2 });
+
+      tableRef.current?.scrollToRow(1);
+      expect(scrollToCell).toHaveBeenLastCalledWith({ rowIdx: 1 });
+
+      tableRef.current?.scrollToRow(-5);
+      expect(scrollToCell).toHaveBeenLastCalledWith({ rowIdx: 0 });
+
+      tableRef.current?.scrollToRow(99);
+      expect(scrollToCell).toHaveBeenLastCalledWith({ rowIdx: 2 });
+    });
+
+    it('does not call scrollToCell when the table has no displayed rows', () => {
+      const tableRef = createRef<TableNGHandle>();
+      const props = makeProps({
+        tableRef,
+        rows: [],
+      });
+      render(<TableDataGrid {...props} />);
+
+      const scrollToCell = jest.fn();
+      if (props.gridRef.current) {
+        props.gridRef.current.scrollToCell = scrollToCell;
+      }
+
+      tableRef.current?.scrollToTop();
+      tableRef.current?.scrollToBottom();
+      tableRef.current?.scrollToRow(0);
+      expect(scrollToCell).not.toHaveBeenCalled();
     });
   });
 });

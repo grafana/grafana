@@ -1,5 +1,5 @@
 import { css } from '@emotion/css';
-import { Suspense, useMemo } from 'react';
+import { forwardRef, Suspense, useMemo } from 'react';
 
 import { cacheFieldDisplayNames, type DataFrame, type Field, FieldType } from '@grafana/data';
 import { cacheFieldUniqueIds } from '@grafana/data/unstable';
@@ -11,7 +11,7 @@ import { TableFilterProvider } from './TableFilterContext';
 import { TableFlat } from './TableFlat';
 import { TableNested } from './TableNested';
 import { IS_SAFARI_26 } from './styles';
-import { type TableNGProps } from './types';
+import { type TableNGHandle, type TableNGProps } from './types';
 import { getDisplayName } from './utils';
 
 // Display names are cached (or not) across the whole frame at once, so a sample of the first
@@ -36,7 +36,7 @@ function Safari26Wrapper(props: { children: React.ReactNode }) {
   return <div className={className}>{props.children}</div>;
 }
 
-export function TableNG(props: TableNGProps) {
+export const TableNG = forwardRef<TableNGHandle, TableNGProps>(function TableNG(props, ref) {
   const frameCache = useMemo(() => {
     const cache = new WeakMap<
       DataFrame,
@@ -185,9 +185,9 @@ export function TableNG(props: TableNGProps) {
     initialSortBy && !tableProps.sortBy ? { sortBy: initialSortBy, sortByBehavior: 'initial' as const } : undefined;
 
   const inner = nestedDataField ? (
-    <TableNested {...tableProps} {...legacySort} data={data} nestedFramesField={nestedDataField} />
+    <TableNested {...tableProps} {...legacySort} data={data} nestedFramesField={nestedDataField} tableRef={ref} />
   ) : (
-    <TableFlat {...tableProps} {...legacySort} data={data} />
+    <TableFlat {...tableProps} {...legacySort} data={data} tableRef={ref} />
   );
   const rendered = IS_SAFARI_26 ? <Safari26Wrapper>{inner}</Safari26Wrapper> : inner;
   const table = tableHasGeoCell ? (
@@ -199,4 +199,4 @@ export function TableNG(props: TableNGProps) {
   );
 
   return <TableFilterProvider props={props}>{table}</TableFilterProvider>;
-}
+});

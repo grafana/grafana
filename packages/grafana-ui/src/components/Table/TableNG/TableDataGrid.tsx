@@ -1,6 +1,15 @@
 import '@grafana/react-data-grid/lib/styles.css';
 import { clsx } from 'clsx';
-import { type Dispatch, type RefObject, type SetStateAction, useEffect, useMemo, useState } from 'react';
+import {
+  type Dispatch,
+  type Ref,
+  type RefObject,
+  type SetStateAction,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useState,
+} from 'react';
 
 import { Trans } from '@grafana/i18n';
 import { DataGrid, type DataGridHandle, type DataGridProps, type SortColumn } from '@grafana/react-data-grid';
@@ -19,6 +28,7 @@ import { getGridStyles, IS_SAFARI_26 } from './styles';
 import {
   type CellRootRenderer,
   type InspectCellProps,
+  type TableNGHandle,
   type TableNGProps,
   type TableRow,
   type TableSummaryRow,
@@ -51,6 +61,7 @@ type OmittedDataGridProps =
 export interface TableDataGridProps extends Omit<DataGridProps<TableRow, TableSummaryRow>, OmittedDataGridProps> {
   role: 'grid' | 'treegrid';
   gridRef: RefObject<DataGridHandle | null>;
+  tableRef?: Ref<TableNGHandle>;
   noValue?: string;
   renderers: {
     renderRow: RenderRowFn;
@@ -92,6 +103,7 @@ export interface TableDataGridProps extends Omit<DataGridProps<TableRow, TableSu
 export function TableDataGrid({
   role,
   gridRef,
+  tableRef,
   columns,
   rows,
   rowClass,
@@ -146,6 +158,29 @@ export function TableDataGrid({
       setSelectedRows(new Set<string>([rowKeyGetter(sortedRows[rowIdx])]));
     }
   }, [scrollToIndex, sortedRows, gridRef]);
+
+  useImperativeHandle(
+    tableRef,
+    () => ({
+      scrollToTop: () => {
+        if (rows.length > 0) {
+          gridRef.current?.scrollToCell({ rowIdx: 0 });
+        }
+      },
+      scrollToBottom: () => {
+        if (rows.length > 0) {
+          gridRef.current?.scrollToCell({ rowIdx: rows.length - 1 });
+        }
+      },
+      scrollToRow: (rowIndex: number) => {
+        if (rows.length > 0) {
+          const clampedIndex = Math.max(0, Math.min(rowIndex, rows.length - 1));
+          gridRef.current?.scrollToCell({ rowIdx: clampedIndex });
+        }
+      },
+    }),
+    [gridRef, rows.length]
+  );
 
   const showPagination = enablePagination && numRows > 0;
   const hasGridFrame = tableRefreshEnabled && (!noPanelPadding || transparent);

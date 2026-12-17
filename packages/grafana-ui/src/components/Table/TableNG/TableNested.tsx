@@ -1,6 +1,6 @@
 import { clsx } from 'clsx';
 import { memoize } from 'micro-memoize';
-import { useCallback, useId, useMemo, useRef, useState } from 'react';
+import { type Ref, useCallback, useId, useMemo, useRef, useState } from 'react';
 
 import { type DataFrame, type Field, FieldType } from '@grafana/data';
 import { t, Trans } from '@grafana/i18n';
@@ -60,6 +60,7 @@ import {
   type FromFieldsResult,
   type InspectCellProps,
   type TableColumn,
+  type TableNGHandle,
   type TableNGProps,
   type TableRow,
   type TableSummaryRow,
@@ -80,8 +81,9 @@ import {
 const EXPANDED_COLUMN_KEY = 'expanded';
 type OnCellClick = NonNullable<DataGridProps<TableRow, TableSummaryRow>['onCellClick']>;
 
-export function TableNested(props: TableNGProps & { nestedFramesField: Field<DataFrame[]> }) {
+export function TableNested(props: TableNGProps & { nestedFramesField: Field<DataFrame[]>; tableRef?: Ref<TableNGHandle> }) {
   const {
+    tableRef,
     cellHeight,
     data,
     disableKeyboardEvents,
@@ -771,6 +773,7 @@ export function TableNested(props: TableNGProps & { nestedFramesField: Field<Dat
         showRowNumbers && noPanelPadding && styles.firstColumnInset
       )}
       gridRef={gridRef}
+      tableRef={tableRef}
       columns={structureRevColumns}
       rows={paginatedRows}
       rowClass={rowClass}

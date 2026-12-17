@@ -1,6 +1,6 @@
 import { clsx } from 'clsx';
 import { memoize } from 'micro-memoize';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type Ref, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { type Field } from '@grafana/data';
 import { selectors } from '@grafana/e2e-selectors';
@@ -48,6 +48,7 @@ import {
   type CellRootRenderer,
   type InspectCellProps,
   type TableColumn,
+  type TableNGHandle,
   type TableNGProps,
   type TableRow,
   type TableSummaryRow,
@@ -81,8 +82,9 @@ const COLUMN_VISIBILITY_PANEL_MAX_WIDTH = 400;
 const COLUMN_VISIBILITY_SPLITTER_HANDLE_WIDTH = 8;
 const COLUMN_VISIBILITY_TABLE_BORDER_WIDTH = 1;
 
-export function TableFlat(props: TableNGProps) {
+export function TableFlat(props: TableNGProps & { tableRef?: Ref<TableNGHandle> }) {
   const {
+    tableRef,
     cellHeight,
     data,
     disableKeyboardEvents,
@@ -759,6 +761,7 @@ export function TableFlat(props: TableNGProps) {
     <TableDataGrid
       role="grid"
       gridRef={gridRef}
+      tableRef={tableRef}
       columns={structureRevColumns}
       rows={paginatedRows}
       rowClass={rowClass}
