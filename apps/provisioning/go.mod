@@ -12,6 +12,7 @@ require (
 	github.com/grafana/grafana-app-sdk v0.67.0
 	github.com/grafana/grafana-app-sdk/logging v0.67.0
 	github.com/grafana/grafana/apps/dashboard v0.0.0-20260424050122-76eba5631b44
+	github.com/grafana/grafana/apps/folder v0.0.0-20261217002628-3a36a7571f7a
 	github.com/grafana/grafana/apps/secret v0.0.0-20260118065639-60cb766a97d6
 	github.com/grafana/grafana/pkg/apimachinery v0.0.0-20261124135737-97bc0de877b4
 	github.com/grafana/nanogit v1.7.7
@@ -42,7 +43,6 @@ require (
 	github.com/cloudflare/circl v1.6.5 // indirect
 	github.com/cockroachdb/apd/v3 v3.2.3 // indirect
 	github.com/davecgh/go-spew v1.1.2-0.20180830191138-d8f796af33cc // indirect
-	github.com/dlclark/regexp2 v1.12.0 // indirect
 	github.com/emicklei/go-restful/v3 v3.14.0 // indirect
 	github.com/emicklei/proto v1.14.3 // indirect
 	github.com/evanphx/json-patch v5.9.11+incompatible // indirect

@@ -19,10 +19,14 @@ type ExportJobOptionsApplyConfiguration struct {
 	// FIXME: we should validate this in admission hooks
 	// Prefix in target file system
 	Path *string `json:"path,omitempty"`
-	// Resources to export. When empty, every unmanaged resource in the namespace
-	// is exported (legacy behavior). When non-empty, only the listed resources
+	// Resources to export.
+	// When empty, every unmanaged resource in the namespace is exported (legacy behavior).
+	// When non-empty, only the listed resources
 	// are exported — the folder hierarchy is still emitted so parent paths resolve.
-	// Currently only unmanaged Dashboards are supported.
+	// A Folder ResourceRef means all children and nested children will be migrated if:
+	// - resource type is supported,
+	// - resource is not managed by another manager
+	// The root folder cannot be selected. To include everything, select all of its subfolders.
 	Resources []ResourceRefApplyConfiguration `json:"resources,omitempty"`
 	// GenerateNewFolderIDs writes a freshly generated identifier into each
 	// exported folder's metadata (_folder.json) instead of preserving the
