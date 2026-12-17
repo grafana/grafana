@@ -1,0 +1,40 @@
+{
+  "__inputs": [
+    { "name": "VAR_SPEED", "type": "constant", "label": "speed", "value": "100", "description": "" },
+    { "name": "DS_LOKI", "type": "datasource", "label": "Loki", "pluginId": "loki", "pluginName": "Loki" },
+    { "name": "DS_PROMETHEUS", "type": "datasource", "label": "Prometheus", "pluginId": "prometheus", "pluginName": "Prometheus" }
+  ],
+  "__requires": [{ "type": "grafana", "id": "grafana", "name": "Grafana", "version": "12.1.1" }],
+  "id": null,
+  "uid": "provisioned-export-inputs",
+  "title": "Provisioned export inputs",
+  "schemaVersion": 41,
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "loki",
+      "datasource": { "type": "loki", "uid": "${DS_LOKI}" },
+      "targets": [{ "refId": "A", "datasource": { "type": "loki", "uid": "${DS_LOKI}" } }]
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "prometheus",
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "targets": [{ "refId": "A", "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" } }]
+    }
+  ],
+  "templating": {
+    "list": [
+      {
+        "name": "speed",
+        "type": "constant",
+        "hide": 2,
+        "query": "${VAR_SPEED}",
+        "current": { "text": "${VAR_SPEED}", "value": "${VAR_SPEED}" },
+        "options": [{ "text": "${VAR_SPEED}", "value": "${VAR_SPEED}", "selected": false }]
+      }
+    ]
+  }
+}
