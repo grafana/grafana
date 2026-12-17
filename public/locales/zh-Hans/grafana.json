@@ -1606,6 +1606,10 @@
         "rules-error": "加载录制规则失败",
         "search-issues": "更改搜索以查看结果"
       },
+      "redirect": {
+        "dropped-filters": "",
+        "loading": ""
+      },
       "routing": {
         "default-policy": "默认策略",
         "delivered-to": "发送目标",
@@ -6315,6 +6319,8 @@
       "variable-adhoc-enable-group-by": "更改变量分组方式选项",
       "variable-allow-custom-value": "更改变量允许自定义值",
       "variable-constant-value": "更改变量值",
+      "variable-create-folder": "",
+      "variable-create-global": "",
       "variable-custom-all-value": "更改变量自定义所有值",
       "variable-datasource": "更改变量数据源",
       "variable-datasource-name-filter": "更改变量名称筛选条件",
@@ -7080,6 +7086,27 @@
         },
         "remove": "移除",
         "required-by": "要求者：{{names}}",
+        "scope": {
+          "changed-while-creating": "",
+          "create-description": "",
+          "create-folder": "",
+          "create-global": "",
+          "creating": "",
+          "dashboard": "",
+          "dashboard-description": "",
+          "folder": "",
+          "folder-description": "",
+          "folder-note": "",
+          "global": "",
+          "global-description": "",
+          "global-note": "",
+          "keep-on-dashboard": "",
+          "label": "",
+          "name-taken-folder": "",
+          "name-taken-global": "",
+          "name-taken-in-dashboard-folder": "",
+          "not-added": ""
+        },
         "selection-options": {
           "allow-custom-values": "允许自定义值",
           "allow-custom-values-description": "允许用户输入值",
@@ -7702,6 +7729,7 @@
         "discard": "丢弃",
         "keep-working": "继续工作",
         "save": "保存",
+        "save-as-copy": "",
         "stop-and-leave": "停止并离开",
         "stop-and-switch": "停止并切换",
         "text": {
@@ -17427,6 +17455,8 @@
       "label-percent": ""
     },
     "description-graph-mode": "统计面板图表/迷你图模式",
+    "description-label-text": "",
+    "description-show-label": "",
     "description-text-mode": "控制是显示名称和值还是仅显示名称",
     "graph-mode": {
       "options": {
@@ -17444,7 +17474,9 @@
     "name-comparison": "",
     "name-comparison-value": "",
     "name-graph-mode": "图形模式",
+    "name-label-text": "",
     "name-layout": "",
+    "name-show-label": "",
     "name-show-percent-change": "显示百分比变化",
     "name-size": "",
     "name-text-alignment": "文字对齐",
@@ -17456,6 +17488,7 @@
       "label-same-as-value": "与值相同",
       "label-standard": "标准"
     },
+    "placeholder-label-text": "",
     "presets": {
       "horizontal-threshold-value": "水平阈值",
       "horizontal-threshold-value-desc": "水平，根据阈值确定值颜色，无迷你图",
@@ -17477,6 +17510,10 @@
     "quick-edits": {
       "calculation": "计算",
       "color": "颜色",
+      "label-from-data": "",
+      "label-hidden": "",
+      "label-text": "",
+      "show-label": "",
       "text": "文字",
       "text-title-size": "标题大小",
       "text-value-size": "值大小"
