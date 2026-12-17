@@ -14,14 +14,14 @@ function hasLabelValues(datasource: unknown): datasource is LabelValuesSource {
 }
 
 /**
- * Lists the values of a label that Pyroscope holds between two times. The Pyroscope datasource is not part of this
- * repo, so the instance is checked for the method rather than typed. Anything that prevents an answer (no such
- * datasource, a datasource without the method, a failed request) gives `undefined`. An empty list means Pyroscope
- * answered and holds no values.
+ * Lists the `service_name` values Pyroscope holds between two times, the values `withProfileServiceName`
+ * chooses from. The Pyroscope datasource is not part of this repo, so the instance is checked for the method
+ * rather than typed. Anything that prevents an answer (no such datasource, a datasource without the method, a
+ * failed request) gives `undefined`, and the caller then falls back to the entity name, as the Knowledge
+ * Graph does. An empty list means Pyroscope answered and holds no services.
  */
-export async function fetchPyroscopeLabelValues(
+export async function fetchProfileServiceNames(
   datasourceUid: string,
-  label: string,
   startMs: number,
   endMs: number
 ): Promise<string[] | undefined> {
@@ -30,21 +30,9 @@ export async function fetchPyroscopeLabelValues(
     if (!hasLabelValues(datasource)) {
       return undefined;
     }
-    const values = await datasource.getLabelValues('{}', label, startMs, endMs);
+    const values = await datasource.getLabelValues('{}', 'service_name', startMs, endMs);
     return Array.isArray(values) ? values.filter((value): value is string => typeof value === 'string') : undefined;
   } catch {
     return undefined;
   }
-}
-
-/**
- * Lists the `service_name` values Pyroscope holds between two times, the values `withProfileServiceName` chooses
- * from. When Pyroscope does not answer the caller falls back to the entity name, as the Knowledge Graph does.
- */
-export function fetchProfileServiceNames(
-  datasourceUid: string,
-  startMs: number,
-  endMs: number
-): Promise<string[] | undefined> {
-  return fetchPyroscopeLabelValues(datasourceUid, 'service_name', startMs, endMs);
 }

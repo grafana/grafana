@@ -155,7 +155,7 @@ export function RecommendationsSection({ recommendations, range }: Recommendatio
   );
 }
 
-export function getStyles(theme: GrafanaTheme2) {
+function getStyles(theme: GrafanaTheme2) {
   return {
     section: css({
       display: 'flex',
