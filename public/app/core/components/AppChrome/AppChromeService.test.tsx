@@ -1,7 +1,8 @@
-import { locationService, reportInteraction } from '@grafana/runtime';
+import { locationSearchToObject, locationService, reportInteraction } from '@grafana/runtime';
 import { FlagKeys } from '@grafana/runtime/internal';
 import { setTestFlags } from '@grafana/test-utils/unstable';
 import { contextSrv } from 'app/core/services/context_srv';
+import { KioskMode } from 'app/types/dashboard';
 
 import { AppChromeService, getPageTitle, MENU_WIDTH_LOCAL_STORAGE_KEY } from './AppChromeService';
 
@@ -11,6 +12,14 @@ jest.mock('@grafana/runtime', () => ({
 }));
 
 describe('AppChromeService', () => {
+  it('enables full kiosk mode when the renderer serializes ?kiosk as ?kiosk=', () => {
+    const chrome = new AppChromeService();
+
+    chrome.setKioskModeFromUrl(locationSearchToObject('?kiosk=&orgId=1&render=1').kiosk);
+
+    expect(chrome.state.getValue().kioskMode).toBe(KioskMode.Full);
+  });
+
   describe('mega menu events', () => {
     afterEach(() => {
       setTestFlags({});
