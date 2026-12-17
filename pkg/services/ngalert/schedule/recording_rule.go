@@ -4,6 +4,8 @@ import (
 	context "context"
 	"errors"
 	"fmt"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/benbjohnson/clock"
@@ -26,6 +28,17 @@ import (
 
 // Same bound as alert rules use when they clean up after their context is cancelled.
 const staleOnStopTimeout = time.Minute
+
+// RecordingRulePluginOriginFilter omits stored plugin origins from recording rule output.
+// A nil filter preserves all origins. A non-nil filter with an empty keep list omits all stored plugin origins.
+type RecordingRulePluginOriginFilter struct {
+	// KeepOrigins lists exact origin values to preserve in output.
+	KeepOrigins []string
+}
+
+func (f *RecordingRulePluginOriginFilter) omits(origin string) bool {
+	return f != nil && strings.HasPrefix(origin, "plugin/") && !slices.Contains(f.KeepOrigins, origin)
+}
 
 type RuleStatus struct {
 	Health              string
@@ -66,6 +79,8 @@ type recordingRule struct {
 	cfg         setting.RecordingRuleSettings
 	writer      RecordingWriter
 
+	pluginOriginFilter *RecordingRulePluginOriginFilter
+
 	// Series from the last successful evaluation, to stale the ones that go missing.
 	// Every series in it, and only those, holds one slot of budget, so held is its size
 	// and the budget's use is the sum of held over all rules sharing it. Change written
@@ -99,6 +114,7 @@ func newRecordingRule(
 	metrics *metrics.Scheduler,
 	tracer tracing.Tracer,
 	writer RecordingWriter,
+	pluginOriginFilter *RecordingRulePluginOriginFilter,
 	budget SeriesBudget,
 	evalAppliedHook evalAppliedFunc,
 	stopAppliedHook stopAppliedFunc,
@@ -128,6 +144,8 @@ func newRecordingRule(
 		tracer:              tracer,
 		writer:              writer,
 		budget:              budget,
+
+		pluginOriginFilter: pluginOriginFilter,
 	}
 }
 
@@ -345,6 +363,9 @@ func (r *recordingRule) tryEvaluation(ctx context.Context, ev *Evaluation, logge
 	}
 
 	filteredLabels := ngmodels.WithoutPrivateLabels(ev.rule.Labels)
+	if r.pluginOriginFilter.omits(filteredLabels[ngmodels.PluginGrafanaOriginLabel]) {
+		delete(filteredLabels, ngmodels.PluginGrafanaOriginLabel)
+	}
 
 	// Markers go first: they are written one ms before the sample, so a marker for a series
 	// that is output again is overridden by the sample instead of conflicting with it.

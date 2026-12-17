@@ -662,6 +662,7 @@ export type MetaInclude = {
   name?: string;
   path?: string;
   role?: 'Admin' | 'Editor' | 'Viewer' | 'None';
+  slug?: string;
   type?: 'dashboard' | 'page' | 'panel' | 'datasource';
   uid?: string;
 };

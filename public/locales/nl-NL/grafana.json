@@ -1619,6 +1619,10 @@
         "rules-error": "Kan opnameregels niet laden",
         "search-issues": "Wijzig de zoekopdracht om resultaten te zien"
       },
+      "redirect": {
+        "dropped-filters": "",
+        "loading": ""
+      },
       "routing": {
         "default-policy": "Standaardbeleid",
         "delivered-to": "Afgeleverd bij",
@@ -6372,6 +6376,8 @@
       "variable-adhoc-enable-group-by": "Optie Groeperen op van variabele wijzigen",
       "variable-allow-custom-value": "Optie 'Aangepaste waarden toestaan' van variabele wijzigen",
       "variable-constant-value": "Variabele waarde wijzigen",
+      "variable-create-folder": "",
+      "variable-create-global": "",
       "variable-custom-all-value": "Aangepaste waarde 'Alle' van variabele wijzigen",
       "variable-datasource": "Variabele gegevensbron wijzigen",
       "variable-datasource-name-filter": "Naamfilter variabele wijzigen",
@@ -7141,6 +7147,27 @@
         },
         "remove": "Verwijderen",
         "required-by": "Vereist door {{names}}",
+        "scope": {
+          "changed-while-creating": "",
+          "create-description": "",
+          "create-folder": "",
+          "create-global": "",
+          "creating": "",
+          "dashboard": "",
+          "dashboard-description": "",
+          "folder": "",
+          "folder-description": "",
+          "folder-note": "",
+          "global": "",
+          "global-description": "",
+          "global-note": "",
+          "keep-on-dashboard": "",
+          "label": "",
+          "name-taken-folder": "",
+          "name-taken-global": "",
+          "name-taken-in-dashboard-folder": "",
+          "not-added": ""
+        },
         "selection-options": {
           "allow-custom-values": "Aangepaste waarden toestaan",
           "allow-custom-values-description": "Stelt gebruikers in staat om waarden in te voeren",
@@ -7765,6 +7792,7 @@
         "discard": "Negeren",
         "keep-working": "Blijf werken",
         "save": "Opslaan",
+        "save-as-copy": "",
         "stop-and-leave": "Stoppen en verlaten",
         "stop-and-switch": "Stoppen en overschakelen",
         "text": {
@@ -17584,6 +17612,8 @@
       "label-percent": ""
     },
     "description-graph-mode": "Stat-paneel grafiek / sparkline-modus",
+    "description-label-text": "",
+    "description-show-label": "",
     "description-text-mode": "Bepaal of naam en waarde worden weergegeven of alleen naam",
     "graph-mode": {
       "options": {
@@ -17601,7 +17631,9 @@
     "name-comparison": "",
     "name-comparison-value": "",
     "name-graph-mode": "Grafiekmodus",
+    "name-label-text": "",
     "name-layout": "",
+    "name-show-label": "",
     "name-show-percent-change": "Procentuele verandering",
     "name-size": "",
     "name-text-alignment": "Tekstuitlijning",
@@ -17613,6 +17645,7 @@
       "label-same-as-value": "Hetzelfde als waarde",
       "label-standard": "Standaard"
     },
+    "placeholder-label-text": "",
     "presets": {
       "horizontal-threshold-value": "Horizontale drempelwaarde",
       "horizontal-threshold-value-desc": "Horizontaal, waardekleur op basis van drempelwaarden, geen sparkline",
@@ -17634,6 +17667,10 @@
     "quick-edits": {
       "calculation": "Berekening",
       "color": "Kleur",
+      "label-from-data": "",
+      "label-hidden": "",
+      "label-text": "",
+      "show-label": "",
       "text": "Tekst",
       "text-title-size": "Titelgrootte",
       "text-value-size": "Waardegrootte"

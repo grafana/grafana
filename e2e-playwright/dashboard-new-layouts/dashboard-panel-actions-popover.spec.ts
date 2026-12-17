@@ -9,7 +9,6 @@ test.use({
   },
   openFeature: {
     flags: {
-      'grafana.panelActionsPopover': true,
       'grafana.panelQuickEdits': true,
       'grafana.viewPanelPane': true,
     },

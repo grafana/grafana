@@ -23,8 +23,8 @@ import (
 
 	"github.com/grafana/grafana-app-sdk/app"
 	"github.com/grafana/grafana-app-sdk/logging"
-	appclientv3 "github.com/grafana/grafana-app-sdk/plugin/client/v3"
 	"github.com/grafana/grafana-plugin-sdk-go/backend"
+	clientv3 "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
 	"github.com/grafana/grafana/apps/secret/pkg/decrypt"
 	"github.com/grafana/grafana/pkg/api/pluginproxy"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
@@ -54,7 +54,7 @@ import (
 	"github.com/grafana/grafana/pkg/storage/unified/resource"
 )
 
-type PluginClientProvider = func(ctx context.Context, id string) (plugins.Client, appclientv3.Client, error)
+type PluginClientProvider = func(ctx context.Context, id string) (plugins.Client, clientv3.Client, error)
 
 // LegacySettingsStoreProvider binds a store to a plugin, not a tenant. The store
 // must resolve the namespace and requester from each storage operation's context.
@@ -324,7 +324,7 @@ func (pl PluginLoader) Load(ctx context.Context) ([]Backend, error) {
 func (pl PluginLoader) prepareBackends(ctx context.Context, pluginDefs []definition.PluginDefinition) ([]Backend, error) {
 	backends := make([]Backend, 0, len(pluginDefs))
 	for _, plugin := range pluginDefs {
-		client := func(ctx context.Context, id string) (plugins.Client, appclientv3.Client, error) {
+		client := func(ctx context.Context, id string) (plugins.Client, clientv3.Client, error) {
 			return pl.deps.PluginClient, v3.NewLazyClient(pl.deps.ClientV3Loader, id), nil
 		}
 
@@ -667,7 +667,7 @@ func (b *PluginBackend) loadSettings(ctx context.Context, cfg *setting.Cfg, opts
 
 // loadManifest serves a manifest's kinds and routes, which call the plugin
 // through its v3 client only.
-func (b *PluginBackend) loadManifest(cfg *setting.Cfg, opts pluginroute.Options, client appclientv3.Client) (*pluginroute.Handler, error) {
+func (b *PluginBackend) loadManifest(cfg *setting.Cfg, opts pluginroute.Options, client clientv3.Client) (*pluginroute.Handler, error) {
 	// A baasbridge client forwards the requester's own credentials, so an
 	// exchanged token would go unused.
 	bridged := baasbridge.IsClient(client) //nolint:staticcheck

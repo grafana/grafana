@@ -12,7 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/grafana/grafana-app-sdk/app"
-	pluginv3 "github.com/grafana/grafana-app-sdk/plugin/genproto/grafana/plugin/v3"
+	pluginproto "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/v3/plugin"
 	"github.com/grafana/grafana/pkg/plugins/definition"
 )
 
@@ -21,15 +21,15 @@ import (
 type stubConverter struct {
 	stubClientV3
 	err      error
-	requests []*pluginv3.ConvertObjectsRequest
+	requests []*pluginproto.ConvertObjectsRequest
 }
 
-func (c *stubConverter) ConvertObjects(_ context.Context, req *pluginv3.ConvertObjectsRequest) (*pluginv3.ConvertObjectsResponse, error) {
+func (c *stubConverter) ConvertObjects(_ context.Context, req *pluginproto.ConvertObjectsRequest) (*pluginproto.ConvertObjectsResponse, error) {
 	c.requests = append(c.requests, req)
 	if c.err != nil {
 		return nil, c.err
 	}
-	converted := make([]*pluginv3.ConvertObjectsResponse_Object, 0, len(req.GetObjects()))
+	converted := make([]*pluginproto.ConvertObjectsResponse_Object, 0, len(req.GetObjects()))
 	for _, in := range req.GetObjects() {
 		var obj map[string]any
 		if err := json.Unmarshal(in, &obj); err != nil {
@@ -42,11 +42,11 @@ func (c *stubConverter) ConvertObjects(_ context.Context, req *pluginv3.ConvertO
 		if err != nil {
 			return nil, err
 		}
-		out := &pluginv3.ConvertObjectsResponse_Object{}
+		out := &pluginproto.ConvertObjectsResponse_Object{}
 		out.SetRaw(raw)
 		converted = append(converted, out)
 	}
-	rsp := &pluginv3.ConvertObjectsResponse{}
+	rsp := &pluginproto.ConvertObjectsResponse{}
 	rsp.SetUid(req.GetUid())
 	rsp.SetConverted(converted)
 	return rsp, nil
