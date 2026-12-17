@@ -550,9 +550,9 @@ function resolveFlavor(flavor: ProtomapsFlavor | undefined, theme: GrafanaTheme2
 }
 
 /** A trailing slash makes every asset resolve inside the configured path, not beside it */
-function resolveServer(server?: string): URL {
+function resolveServer(server?: string): { url: URL; bundled: boolean } {
   if (!server) {
-    return bundledServerUrl();
+    return { url: bundledServerUrl(), bundled: true };
   }
   try {
     const url = new URL(server);
@@ -560,12 +560,12 @@ function resolveServer(server?: string): URL {
       if (!url.pathname.endsWith('/')) {
         url.pathname += '/';
       }
-      return url;
+      return { url, bundled: false };
     }
   } catch {}
-  const bundled = bundledServerUrl();
-  console.warn(`Ignoring Protomaps basemap server "${server}", using the bundled map at ${bundled.href}`);
-  return bundled;
+  const url = bundledServerUrl();
+  console.warn(`Ignoring Protomaps basemap server "${server}", using the bundled map at ${url.href}`);
+  return { url, bundled: true };
 }
 
 function createSource(delivery: TileDelivery | undefined, server: URL) {
@@ -790,12 +790,14 @@ function createHandler(config: ProtomapsConfig | undefined, theme: GrafanaTheme2
   return {
     init: () => {
       const cfg = { ...defaultProtomapsConfig, ...config };
-      const server = resolveServer(cfg.server);
-      const flavor = resolveFlavor(cfg.flavor, theme);
+      const { url: server, bundled } = resolveServer(cfg.server);
+      // The bundled map ships only the white and black styles and one archive, without tiles/
+      const flavor = resolveFlavor(bundled ? ProtomapsFlavor.Auto : cfg.flavor, theme);
+      const delivery = bundled ? TileDelivery.PMTiles : cfg.delivery;
       const styleUrl = new URL(`styles/${flavor}.json`, server).href;
       // A null style draws nothing, so tiles can load alongside the style request without flashing
       // OpenLayers' default blue.
-      const layer = new VectorTileLayer({ declutter: true, source: createSource(cfg.delivery, server), style: null });
+      const layer = new VectorTileLayer({ declutter: true, source: createSource(delivery, server), style: null });
 
       fetch(styleUrl)
         .then((response) => {
@@ -834,6 +836,7 @@ function createHandler(config: ProtomapsConfig | undefined, theme: GrafanaTheme2
             ],
           },
           defaultValue: defaultProtomapsConfig.flavor,
+          showIf: (cfg) => !!cfg.config?.server,
         })
         .addBooleanSwitch({
           path: 'config.showLabels',
@@ -850,6 +853,7 @@ function createHandler(config: ProtomapsConfig | undefined, theme: GrafanaTheme2
             ],
           },
           defaultValue: defaultProtomapsConfig.delivery,
+          showIf: (cfg) => !!cfg.config?.server,
         })
         .addTextInput({
           path: 'config.server',

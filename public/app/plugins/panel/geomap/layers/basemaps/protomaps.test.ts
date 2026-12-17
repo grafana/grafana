@@ -23,6 +23,9 @@ const eventBus = {} as EventBus;
 const lightTheme = { isDark: false } as GrafanaTheme2;
 const darkTheme = { isDark: true } as GrafanaTheme2;
 
+/** A full tile server, unlike the bundled map, offers every flavor and ZXY tiles */
+const TILE_SERVER = 'https://tiles.example.com/';
+
 /** Trimmed from a generated Protomaps style: one fill, six labels, two borders, four roads */
 const STYLE = {
   version: 8,
@@ -181,9 +184,20 @@ describe('Protomaps basemap', () => {
     { desc: 'black for auto in a dark theme', flavor: ProtomapsFlavor.Auto, theme: darkTheme, file: 'black' },
     { desc: 'an explicit flavor regardless of theme', flavor: ProtomapsFlavor.Light, theme: darkTheme, file: 'light' },
   ])('loads $desc', async ({ flavor, theme, file }) => {
-    await initLayer({ flavor }, theme);
+    await initLayer({ server: TILE_SERVER, flavor }, theme);
+
+    expect(fetch).toHaveBeenCalledWith(`${TILE_SERVER}styles/${file}.json`);
+  });
+
+  // The bundled map ships only the white and black styles and a single archive
+  it.each([
+    { desc: 'its white style in a light theme', theme: lightTheme, file: 'white' },
+    { desc: 'its black style in a dark theme', theme: darkTheme, file: 'black' },
+  ])('ignores a saved flavor and ZXY delivery for the bundled map, loading $desc', async ({ theme, file }) => {
+    const layer = await initLayer({ flavor: ProtomapsFlavor.Light, delivery: TileDelivery.ZXY }, theme);
 
     expect(fetch).toHaveBeenCalledWith(`http://localhost/public/maps/basemap/styles/${file}.json`);
+    expect(layer.getSource()).toBeInstanceOf(PMTilesVectorSource);
   });
 
   it('reads tiles from the PMTiles archive by default', async () => {
@@ -235,10 +249,10 @@ describe('Protomaps basemap', () => {
   });
 
   it('requests one URL per tile for ZXY delivery', async () => {
-    const layer = await createLayer({ delivery: TileDelivery.ZXY });
+    const layer = await createLayer({ server: TILE_SERVER, delivery: TileDelivery.ZXY });
 
     const source = layer.getSource() as VectorTileSource;
-    expect(source.getUrls()).toEqual(['http://localhost/public/maps/basemap/tiles/{z}/{x}/{y}.mvt']);
+    expect(source.getUrls()).toEqual([`${TILE_SERVER}tiles/{z}/{x}/{y}.mvt`]);
   });
 
   it.each([
@@ -328,7 +342,7 @@ describe('Protomaps basemap', () => {
   });
 
   it('keeps labels as quiet as the default basemap’s, so they stay under the panel’s data', async () => {
-    await initLayer({ flavor: ProtomapsFlavor.Light, showLabels: true });
+    await initLayer({ server: TILE_SERVER, flavor: ProtomapsFlavor.Light, showLabels: true });
 
     const minorRoads = appliedLayer('roads_labels_minor');
     const pois = appliedLayer('pois');
@@ -342,7 +356,7 @@ describe('Protomaps basemap', () => {
   });
 
   it('draws region names in the default basemap’s size and weight, without a halo', async () => {
-    await initLayer({ flavor: ProtomapsFlavor.Light, showLabels: true });
+    await initLayer({ server: TILE_SERVER, flavor: ProtomapsFlavor.Light, showLabels: true });
 
     const region = appliedStyle().layers.find((layer: { id: string }) => layer.id === 'places_region');
     expect(region.layout).toEqual({
@@ -506,7 +520,7 @@ describe('Protomaps basemap', () => {
     { flavor: ProtomapsFlavor.White, land: '#fafaf8', border: '#f2e6e7' },
     { flavor: ProtomapsFlavor.Black, land: '#0e0e0e', border: '#5c5e5e' },
   ])('paints $flavor in the colors of the default basemap it stands in for', async ({ flavor, land, border }) => {
-    await initLayer({ flavor, showLabels: true });
+    await initLayer({ server: TILE_SERVER, flavor, showLabels: true });
 
     const layers = appliedStyle().layers;
     const layer = (id: string) => layers.find((candidate: { id: string }) => candidate.id === id);
@@ -518,7 +532,7 @@ describe('Protomaps basemap', () => {
   });
 
   it('draws highways as thin and light as the default basemap’s further out, where they would compete with data', async () => {
-    await initLayer({ flavor: ProtomapsFlavor.White });
+    await initLayer({ server: TILE_SERVER, flavor: ProtomapsFlavor.White });
 
     const highway = appliedStyle().layers.find((layer: { id: string }) => layer.id === 'roads_highway');
     expect(highway.paint['line-color']).toEqual([
@@ -542,7 +556,7 @@ describe('Protomaps basemap', () => {
   });
 
   it('draws secondary roads in the dark default basemap’s blue-grey at every zoom, unlike primary roads', async () => {
-    await initLayer({ flavor: ProtomapsFlavor.Black });
+    await initLayer({ server: TILE_SERVER, flavor: ProtomapsFlavor.Black });
 
     const major = appliedStyle().layers.find((layer: { id: string }) => layer.id === 'roads_major');
     const bySecondary = (primary: string) => [
@@ -561,7 +575,7 @@ describe('Protomaps basemap', () => {
   });
 
   it('draws tunnels in the default basemap’s flat colors, and the dark default basemap’s service roads darker than the land', async () => {
-    await initLayer({ flavor: ProtomapsFlavor.Black });
+    await initLayer({ server: TILE_SERVER, flavor: ProtomapsFlavor.Black });
 
     const layer = (id: string) => appliedStyle().layers.find((candidate: { id: string }) => candidate.id === id);
     expect(layer('roads_tunnels_major').paint['line-color']).toEqual([
@@ -580,10 +594,10 @@ describe('Protomaps basemap', () => {
   });
 
   it('paints only colors, leaving which labels show and from which zoom as they were', async () => {
-    await initLayer({ flavor: ProtomapsFlavor.White, showLabels: true });
+    await initLayer({ server: TILE_SERVER, flavor: ProtomapsFlavor.White, showLabels: true });
     const white = appliedStyle().layers;
     applyStyleMock.mockClear();
-    await initLayer({ flavor: ProtomapsFlavor.Light, showLabels: true });
+    await initLayer({ server: TILE_SERVER, flavor: ProtomapsFlavor.Light, showLabels: true });
     const light = appliedStyle().layers;
 
     const placement = ({ id, minzoom, filter, layout }: Record<string, unknown>) => ({ id, minzoom, filter, layout });
@@ -591,7 +605,7 @@ describe('Protomaps basemap', () => {
   });
 
   it('leaves the other flavors in their generated colors', async () => {
-    await initLayer({ flavor: ProtomapsFlavor.Light, showLabels: true });
+    await initLayer({ server: TILE_SERVER, flavor: ProtomapsFlavor.Light, showLabels: true });
 
     expect(appliedLayer('earth').paint).toBeUndefined();
     expect(appliedLayer('boundaries_country').paint['line-color']).toBe('#adadad');
