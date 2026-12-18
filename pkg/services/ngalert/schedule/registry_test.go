@@ -16,42 +16,43 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/grafana/grafana/pkg/expr"
+	"github.com/grafana/grafana/pkg/services/ngalert/engine/rule"
 	"github.com/grafana/grafana/pkg/services/ngalert/models"
 )
 
 func TestSchedulableAlertRulesRegistry(t *testing.T) {
-	r := alertRulesRegistry{rules: make(map[models.AlertRuleKey]scheduledRule)}
-	rules, folders := r.all()
+	r := alertRulesRegistry{rules: make(map[models.AlertRuleKey]*rule.Rule)}
+	rules, folders := r.scheduled()
 	assert.Len(t, rules, 0)
 	assert.Len(t, folders, 0)
 
 	expectedFolders := map[models.FolderKey]string{{OrgID: 1, UID: "test-uid"}: "test-title"}
 	// replace all rules in the registry with foo
 	r.set([]*models.AlertRule{{OrgID: 1, UID: "foo", Version: 1}}, expectedFolders, nil)
-	rules, folders = r.all()
+	rules, folders = r.scheduled()
 	assert.Len(t, rules, 1)
 	assert.Equal(t, expectedFolders, folders)
 
 	foo := r.get(models.AlertRuleKey{OrgID: 1, UID: "foo"})
 	require.NotNil(t, foo)
-	assert.Equal(t, models.AlertRule{OrgID: 1, UID: "foo", Version: 1}, *foo)
+	assert.Equal(t, models.AlertRuleKey{OrgID: 1, UID: "foo"}, foo.Key())
+	assert.Equal(t, int64(1), foo.Version())
 
 	// replace all rules in the registry with baz
 	r.set([]*models.AlertRule{{OrgID: 1, UID: "baz", Version: 1}}, nil, nil)
-	rules, folders = r.all()
+	rules, folders = r.scheduled()
 	assert.Len(t, rules, 1)
 	assert.Nil(t, folders)
 	baz := r.get(models.AlertRuleKey{OrgID: 1, UID: "baz"})
 	require.NotNil(t, baz)
-	assert.Equal(t, models.AlertRule{OrgID: 1, UID: "baz", Version: 1}, *baz)
+	assert.Equal(t, models.AlertRuleKey{OrgID: 1, UID: "baz"}, baz.Key())
 	assert.Nil(t, r.get(models.AlertRuleKey{OrgID: 1, UID: "foo"}))
 
 	// delete baz
 	deleted, ok := r.del(models.AlertRuleKey{OrgID: 1, UID: "baz"})
 	assert.True(t, ok)
-	require.NotNil(t, deleted)
-	assert.Equal(t, *deleted, *baz)
-	rules, folders = r.all()
+	assert.Same(t, baz, deleted)
+	rules, folders = r.scheduled()
 	assert.Len(t, rules, 0)
 	assert.Len(t, folders, 0)
 	assert.Nil(t, r.get(models.AlertRuleKey{OrgID: 1, UID: "baz"}))
@@ -112,7 +113,7 @@ func TestSchedulableAlertRulesRegistry_set(t *testing.T) {
 
 func TestRuleSequencesNeedUpdate(t *testing.T) {
 	newRegistry := func() alertRulesRegistry {
-		return alertRulesRegistry{rules: make(map[models.AlertRuleKey]scheduledRule)}
+		return alertRulesRegistry{rules: make(map[models.AlertRuleKey]*rule.Rule)}
 	}
 
 	t.Run("empty registry and empty sequences returns false", func(t *testing.T) {

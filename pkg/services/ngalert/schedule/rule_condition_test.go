@@ -66,7 +66,7 @@ func TestRuleRoutineEvaluatesEngineCondition(t *testing.T) {
 			).new(ctx, ruleWithFolder{engine: engineRule(src), folderTitle: "folder"})
 			go func() { _ = routine.Run() }()
 
-			routine.Eval(&Evaluation{scheduledAt: sch.clock.Now(), rule: src, engine: engineRule(src), folderTitle: "folder"})
+			routine.Eval(&Evaluation{scheduledAt: sch.clock.Now(), engine: engineRule(src), folderTitle: "folder"})
 
 			select {
 			case got := <-factory.got:

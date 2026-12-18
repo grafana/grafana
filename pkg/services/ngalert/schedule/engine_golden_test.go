@@ -192,11 +192,10 @@ func TestGoldenEvaluationFingerprint(t *testing.T) {
 		t.Helper()
 		reg := &alertRulesRegistry{minRuleInterval: minInterval, features: featuremgmt.WithFeatures()}
 		reg.set([]*models.AlertRule{r}, map[models.FolderKey]string{r.GetFolderKey(): folder}, seqs)
-		s := reg.rules[r.GetKey()]
-		return (&Evaluation{rule: s.compat, engine: s.engine, folderTitle: folder}).Fingerprint()
+		return (&Evaluation{engine: reg.rules[r.GetKey()], folderTitle: folder}).Fingerprint()
 	}
 
-	t.Run("compat-only fields", func(t *testing.T) {
+	t.Run("interval and sequence", func(t *testing.T) {
 		for _, f := range []struct {
 			name string
 			rule func() *models.AlertRule
@@ -209,25 +208,24 @@ func TestGoldenEvaluationFingerprint(t *testing.T) {
 				cases := map[string]struct {
 					seqs        func(*models.AlertRule) []models.SchedulableRuleSequence
 					minInterval time.Duration
-					check       func(t *testing.T, s scheduledRule)
+					check       func(t *testing.T, r *rule.Rule)
 				}{
 					"plain": {
-						check: func(t *testing.T, s scheduledRule) {
-							require.Equal(t, int64(60), s.compat.IntervalSeconds)
+						check: func(t *testing.T, r *rule.Rule) {
+							require.Equal(t, time.Minute, r.Interval())
 						},
 					},
 					"interval raised to the minimum": {
 						minInterval: 5 * time.Minute,
-						check: func(t *testing.T, s scheduledRule) {
-							require.Equal(t, int64(300), s.compat.IntervalSeconds)
+						check: func(t *testing.T, r *rule.Rule) {
+							require.Equal(t, 5*time.Minute, r.Interval())
 						},
 					},
 					"stored sequence member": {
 						seqs: storedSeq,
-						check: func(t *testing.T, s scheduledRule) {
-							require.Equal(t, int64(600), s.compat.IntervalSeconds)
-							require.Equal(t, sequenceGroupName(t, "golden-seq"), s.compat.RuleGroup)
-							require.Equal(t, 1, s.compat.RuleGroupIndex)
+						check: func(t *testing.T, r *rule.Rule) {
+							require.Equal(t, 10*time.Minute, r.Interval())
+							require.Equal(t, &rule.SequenceRef{ID: "golden-seq", Index: 1, Interval: 10 * time.Minute, Source: rule.SequenceFromStore}, r.Sequence())
 						},
 					},
 				}
@@ -240,7 +238,7 @@ func TestGoldenEvaluationFingerprint(t *testing.T) {
 						}
 						reg := &alertRulesRegistry{minRuleInterval: c.minInterval, features: featuremgmt.WithFeatures()}
 						reg.set([]*models.AlertRule{r}, nil, seqs)
-						c.check(t, reg.rules[r.GetKey()])
+						c.check(t, reg.get(r.GetKey()))
 						require.Equal(t, f.want, evalFingerprint(t, r, seqs, c.minInterval, folderTitle).String())
 					})
 				}
@@ -389,17 +387,17 @@ func TestGoldenJitterOffsets(t *testing.T) {
 func goldenSequencePlan(sch *schedule, items []readyToRunItem) []string {
 	next := map[string]string{}
 	runJobFn := func(n readyToRunItem, prev ...readyToRunItem) func() {
-		next[prev[0].rule.UID] = n.rule.UID
+		next[prev[0].engine.UID()] = n.engine.UID()
 		return func() {}
 	}
 	sequences := sch.buildSequences(items, runJobFn)
 	plan := make([]string, 0, len(sequences))
 	for _, s := range sequences {
-		chain := []string{s.rule.UID}
-		for uid, ok := next[s.rule.UID]; ok; uid, ok = next[uid] {
+		chain := []string{s.engine.UID()}
+		for uid, ok := next[s.engine.UID()]; ok; uid, ok = next[uid] {
 			chain = append(chain, uid)
 		}
-		plan = append(plan, fmt.Sprintf("%s @%ds", strings.Join(chain, "->"), s.rule.IntervalSeconds))
+		plan = append(plan, fmt.Sprintf("%s @%ds", strings.Join(chain, "->"), int64(s.engine.Interval()/time.Second)))
 	}
 	return plan
 }
@@ -411,10 +409,10 @@ func goldenItems(rules []*models.AlertRule, seqs []models.SchedulableRuleSequenc
 	reg.set(rules, nil, seqs)
 	scheduled, _ := reg.scheduled()
 	items := make([]readyToRunItem, 0, len(scheduled))
-	for _, s := range scheduled {
+	for _, r := range scheduled {
 		items = append(items, readyToRunItem{
-			ruleRoutine: &fakeSequenceRule{UID: s.compat.UID, Group: s.compat.RuleGroup},
-			Evaluation:  Evaluation{rule: s.compat, engine: s.engine, folderTitle: "Golden Folder"},
+			ruleRoutine: &fakeSequenceRule{UID: r.UID(), Group: displayGroup(r)},
+			Evaluation:  Evaluation{engine: r, folderTitle: "Golden Folder"},
 		})
 	}
 	return items

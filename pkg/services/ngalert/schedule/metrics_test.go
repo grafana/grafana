@@ -124,7 +124,7 @@ func TestRulesMetricsGroupLabels(t *testing.T) {
 	sch.schedulableAlertRules.set(rules, folders, seqs)
 
 	scheduled, _ := sch.schedulableAlertRules.scheduled()
-	sch.updateRulesMetrics(engineRules(scheduled))
+	sch.updateRulesMetrics(scheduled)
 
 	sequenceGroup := "sequence_for_uid_metrics-seq" + strings.Repeat("*", 200-len("sequence_for_uid_metrics-seq"))
 	expected := `# HELP grafana_alerting_rule_group_rules The number of alert rules that are scheduled, by type, state and evaluation interval bucket (non-cumulative ranges, lower bound exclusive and upper bound inclusive).
@@ -137,11 +137,6 @@ grafana_alerting_rule_group_rules{folder_uid="metrics-folder",interval_bucket="5
 grafana_alerting_rule_groups{org="1"} 3
 `
 	require.NoError(t, testutil.GatherAndCompare(reg, bytes.NewBufferString(expected), "grafana_alerting_rule_group_rules", "grafana_alerting_rule_groups"))
-
-	// The labels are the ones the compat copies carry.
-	for _, s := range scheduled {
-		require.Equal(t, s.compat.RuleGroup, displayGroup(s.engine), s.compat.UID)
-	}
 }
 
 func TestIntervalBucketLabel(t *testing.T) {

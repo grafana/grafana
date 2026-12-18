@@ -159,7 +159,7 @@ func seriesResponse(series ...map[string]string) *backend.QueryDataResponse {
 func (h *staleHarness) tick() time.Time {
 	h.t.Helper()
 	h.now = h.now.Add(time.Minute)
-	h.rule.doEvaluate(context.Background(), &Evaluation{scheduledAt: h.now, rule: h.model, engine: engineRule(h.model)})
+	h.rule.doEvaluate(context.Background(), &Evaluation{scheduledAt: h.now, engine: engineRule(h.model)})
 	h.assertAccounting()
 	return h.now
 }

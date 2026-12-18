@@ -52,7 +52,7 @@ func TestRecordingRule(t *testing.T) {
 			resultCh := make(chan evalRetval)
 			data := &Evaluation{
 				scheduledAt: expected,
-				rule:        gen.GenerateRef(),
+				engine:      engineRule(gen.GenerateRef()),
 				folderTitle: util.GenerateShortUID(),
 			}
 
@@ -79,7 +79,7 @@ func TestRecordingRule(t *testing.T) {
 			r.Stop(nil)
 			ev := &Evaluation{
 				scheduledAt: time.Now(),
-				rule:        gen.GenerateRef(),
+				engine:      engineRule(gen.GenerateRef()),
 				folderTitle: util.GenerateShortUID(),
 			}
 
@@ -127,13 +127,13 @@ func TestRecordingRule(t *testing.T) {
 					switch rand.Intn(max) + 1 {
 					case 1:
 						r.Update(&Evaluation{
-							rule:        gen.GenerateRef(),
+							engine:      engineRule(gen.GenerateRef()),
 							folderTitle: util.GenerateShortUID(),
 						})
 					case 2:
 						r.Eval(&Evaluation{
 							scheduledAt: time.Now(),
-							rule:        gen.GenerateRef(),
+							engine:      engineRule(gen.GenerateRef()),
 							folderTitle: util.GenerateShortUID(),
 						})
 					case 3:
@@ -285,7 +285,6 @@ func TestRecordingRuleAfterEval(t *testing.T) {
 
 		eval := &Evaluation{
 			scheduledAt: now,
-			rule:        ctx.rule,
 			engine:      engineRule(ctx.rule),
 			folderTitle: folderTitle,
 			afterEval: func() {
@@ -373,7 +372,6 @@ func TestRecordingRuleAfterEval(t *testing.T) {
 		folderTitle := ctx.ruleStore.getNamespaceTitle(ctx.rule.NamespaceUID)
 		eval := &Evaluation{
 			scheduledAt: now,
-			rule:        ctx.rule,
 			engine:      engineRule(ctx.rule),
 			folderTitle: folderTitle,
 			afterEval: func() {
@@ -478,7 +476,6 @@ func testRecordingRule_Integration(t *testing.T, writeTarget *writer.TestRemoteW
 
 		process.Eval(&Evaluation{
 			scheduledAt: now,
-			rule:        rule,
 			engine:      engineRule(rule),
 			folderTitle: folderTitle,
 		})
@@ -618,7 +615,6 @@ func testRecordingRule_Integration(t *testing.T, writeTarget *writer.TestRemoteW
 
 		process.Eval(&Evaluation{
 			scheduledAt: now,
-			rule:        rule,
 			engine:      engineRule(rule),
 			folderTitle: folderTitle,
 		})
@@ -770,7 +766,6 @@ func testRecordingRule_Integration(t *testing.T, writeTarget *writer.TestRemoteW
 
 		process.Eval(&Evaluation{
 			scheduledAt: now,
-			rule:        rule,
 			engine:      engineRule(rule),
 			folderTitle: folderTitle,
 		})
@@ -828,7 +823,6 @@ func testRecordingRule_Integration(t *testing.T, writeTarget *writer.TestRemoteW
 
 		process.Eval(&Evaluation{
 			scheduledAt: now,
-			rule:        rule,
 			engine:      engineRule(rule),
 			folderTitle: folderTitle,
 		})
@@ -1002,7 +996,7 @@ func TestRecordingRuleNoRetryOnNonRetryableWrite(t *testing.T) {
 		_ = process.Run()
 	}()
 
-	process.Eval(&Evaluation{scheduledAt: time.Now(), rule: rule, engine: engineRule(rule)})
+	process.Eval(&Evaluation{scheduledAt: time.Now(), engine: engineRule(rule)})
 
 	select {
 	case <-evalDoneChan:
