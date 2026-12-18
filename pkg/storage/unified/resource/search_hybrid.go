@@ -11,6 +11,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
@@ -133,6 +135,12 @@ func (s *searchServer) HybridSearch(ctx context.Context, req *resourcepb.HybridS
 	results := candidates[0].results
 	if len(candidates) > 1 {
 		results = interleaveHybridCandidates(candidates)
+	}
+	if s.reranker == nil || req.SkipRerank {
+		results = prioritizeHybridTitles(results, candidates)
+	}
+	if len(candidates) > 1 && len(results) > maxRerankCandidates {
+		results = results[:maxRerankCandidates]
 	}
 	if !req.SkipRerank {
 		results, err = s.rerankHybridResults(phaseCtx, semanticQuery, results, req.MinRelevance)
@@ -328,11 +336,12 @@ type hybridTarget struct {
 }
 
 type hybridCandidates struct {
-	key      *resourcepb.ResourceKey
-	results  []*resourcepb.HybridSearchResult
-	lexUIDs  map[string]struct{}
-	external bool
-	shared   bool
+	key        *resourcepb.ResourceKey
+	results    []*resourcepb.HybridSearchResult
+	lexUIDs    map[string]struct{}
+	titleTiers map[string]uint8
+	external   bool
+	shared     bool
 }
 
 func (s *searchServer) prepareHybridTargets(ctx context.Context, req *resourcepb.HybridSearchRequest, keys []*resourcepb.ResourceKey) ([]hybridTarget, []*resourcepb.Requirement, error) {
@@ -407,6 +416,7 @@ func (s *searchServer) hybridSearchCandidates(ctx context.Context, user types.Au
 		return s.embedVectorSearchQuery(gctx, queryEmbeddingNamespace(targets[0].key.Namespace), semanticQuery)
 	})
 	lex := make([][]lexicalHit, len(targets))
+	titleTiers := make([]map[string]uint8, len(targets))
 	sem := make([][]vector.VectorSearchResult, len(targets))
 	for i, target := range targets {
 		if gctx.Err() != nil {
@@ -421,7 +431,7 @@ func (s *searchServer) hybridSearchCandidates(ctx context.Context, user types.Au
 		}
 		g.Go(func() error {
 			var err error
-			lex[i], err = s.hybridLexicalLeg(gctx, user, req, target, depth, filters)
+			lex[i], titleTiers[i], err = s.hybridLexicalLeg(gctx, user, req, target, depth, filters)
 			return err
 		})
 		if s.embedder != nil && s.vectorBackend != nil {
@@ -451,7 +461,7 @@ func (s *searchServer) hybridSearchCandidates(ctx context.Context, user types.Au
 		}
 		candidates[i] = hybridCandidates{
 			key: target.key, results: fuseRRF(target.key, lex[i], sem[i]),
-			lexUIDs: lexicalUIDSet(lex[i]), external: target.collection.IsExternal, shared: target.shared,
+			lexUIDs: lexicalUIDSet(lex[i]), titleTiers: titleTiers[i], external: target.collection.IsExternal, shared: target.shared,
 		}
 	}
 	trace.SpanFromContext(ctx).SetAttributes(attribute.Int("lexical_results_truncated", lexicalResultsTruncated))
@@ -460,7 +470,7 @@ func (s *searchServer) hybridSearchCandidates(ctx context.Context, user types.Au
 
 // hybridLexicalLeg uses PostgreSQL for cluster and external collections
 // and Bleve for tenant-internal collections.
-func (s *searchServer) hybridLexicalLeg(ctx context.Context, user types.AuthInfo, req *resourcepb.HybridSearchRequest, target hybridTarget, depth int, filters []vector.SearchFilter) ([]lexicalHit, error) {
+func (s *searchServer) hybridLexicalLeg(ctx context.Context, user types.AuthInfo, req *resourcepb.HybridSearchRequest, target hybridTarget, depth int, filters []vector.SearchFilter) ([]lexicalHit, map[string]uint8, error) {
 	key, coll := target.key, target.collection
 	if !coll.IsExternal && coll.Scope != vector.ScopeCluster {
 		lexReq := hybridLexicalRequest(req, key, depth)
@@ -471,7 +481,9 @@ func (s *searchServer) hybridLexicalLeg(ctx context.Context, user types.AuthInfo
 			}
 			lexReq.Options.Labels = append(lexReq.Options.Labels, &resourcepb.Requirement{Key: utils.LabelKeyLifecycle, Operator: op, Values: []string{utils.LifecycleDraft}})
 		}
-		lexResp, err := s.searchWithIndex(ctx, lexReq, func(idx ResourceIndex) {
+		var localIndex bool
+		lexResp, err := s.searchWithIndex(ctx, lexReq, func(idx ResourceIndex, local bool) {
+			localIndex = local
 			queryFields, rerankFields := hybridLexicalFields(idx.SearchFieldDefinitions(), s.reranker != nil && !req.SkipRerank)
 			lexReq.QueryFields = queryFields
 			for _, field := range rerankFields {
@@ -481,13 +493,22 @@ func (s *searchServer) hybridLexicalLeg(ctx context.Context, user types.AuthInfo
 			}
 		})
 		if err := searchCallError(err); err != nil {
-			return nil, fmt.Errorf("lexical leg: %w", err)
+			return nil, nil, fmt.Errorf("lexical leg: %w", err)
 		}
 		hits, err := lexicalHitsFromResponse(lexResp)
 		if err != nil {
-			return nil, fmt.Errorf("lexical leg: decode response: %w", err)
+			return nil, nil, fmt.Errorf("lexical leg: decode response: %w", err)
 		}
-		return hits, nil
+		if !localIndex || (s.reranker != nil && !req.SkipRerank) {
+			return hits, nil, nil
+		}
+		tiers := make(map[string]uint8)
+		for _, hit := range hits {
+			if tier := hybridTitleTier(hit.title, req.Query); tier > 0 {
+				tiers[hit.uid] = tier
+			}
+		}
+		return hits, tiers, nil
 	}
 
 	lexicalQuery := vector.LexicalQuery{
@@ -502,7 +523,7 @@ func (s *searchServer) hybridLexicalLeg(ctx context.Context, user types.AuthInfo
 	hits, err := s.externalLexical.LexicalSearch(ctx, lexicalQuery)
 	observeHybridPhase(ctx, "database", lexicalStart, err)
 	if err != nil {
-		return nil, fmt.Errorf("lexical leg: %w", err)
+		return nil, nil, fmt.Errorf("lexical leg: %w", err)
 	}
 	items := make([]vector.VectorSearchResult, len(hits))
 	for i, h := range hits {
@@ -510,7 +531,7 @@ func (s *searchServer) hybridLexicalLeg(ctx context.Context, user types.AuthInfo
 	}
 	allowed, err := s.authorizeVectorSearchResults(ctx, user, key, target.shared || coll.Scope == vector.ScopeCluster, items)
 	if err != nil {
-		return nil, fmt.Errorf("authz batch check: %w", err)
+		return nil, nil, fmt.Errorf("authz batch check: %w", err)
 	}
 	lex := make([]lexicalHit, 0, len(hits))
 	for _, h := range hits {
@@ -526,7 +547,7 @@ func (s *searchServer) hybridLexicalLeg(ctx context.Context, user types.AuthInfo
 			chunkMetadata:    h.Metadata,
 		})
 	}
-	return lex, nil
+	return lex, nil, nil
 }
 
 // hybridSemanticLeg filters vector hits using the target resource's authorization.
@@ -1071,6 +1092,95 @@ func searchStringValue(values map[string]any, name string) (string, error) {
 
 func hybridFetchDepth(limit int) int {
 	return min(2*limit, maxVectorSearchLimit)
+}
+
+func hybridTitleIdentity(key *resourcepb.ResourceKey, name string) string {
+	return key.Namespace + "\x00" + key.Group + "\x00" + key.Resource + "\x00" + name
+}
+
+// prioritizeHybridTitles orders fused results with exact title matches first,
+// then phrase matches, then other results. It uses matches recorded by the
+// Bleve lexical leg and preserves the existing order within each tier.
+func prioritizeHybridTitles(results []*resourcepb.HybridSearchResult, candidates []hybridCandidates) []*resourcepb.HybridSearchResult {
+	tiers := make(map[string]uint8)
+	for _, candidate := range candidates {
+		for name, tier := range candidate.titleTiers {
+			tiers[hybridTitleIdentity(candidate.key, name)] = tier
+		}
+	}
+	if len(tiers) == 0 {
+		return results
+	}
+	out := make([]*resourcepb.HybridSearchResult, 0, len(results))
+	for _, tier := range []uint8{1, 2, 0} {
+		for _, result := range results {
+			if tiers[hybridTitleIdentity(result.Key, result.Key.Name)] == tier {
+				out = append(out, result)
+			}
+		}
+	}
+	return out
+}
+
+// hybridTitleTier trims the query and compares it to the title case-insensitively.
+// It returns 1 for an exact title match, 2 for a literal match of the full query
+// at word boundaries when the query has at least two words, and 0 otherwise.
+func hybridTitleTier(title, queryText string) uint8 {
+	needle := strings.ToLower(strings.TrimSpace(queryText))
+	if needle == "" {
+		return 0
+	}
+	haystack := strings.ToLower(title)
+	if haystack == needle {
+		return 1
+	}
+	words := 0
+	hasLetterOrNumber := false
+	for _, r := range needle {
+		if !hybridTitleWordRune(r) {
+			if hasLetterOrNumber {
+				words++
+			}
+			hasLetterOrNumber = false
+			continue
+		}
+		if unicode.IsLetter(r) || unicode.IsNumber(r) {
+			hasLetterOrNumber = true
+		}
+	}
+	if hasLetterOrNumber {
+		words++
+	}
+	if words < 2 {
+		return 0
+	}
+	for offset := 0; offset < len(haystack); {
+		at := strings.Index(haystack[offset:], needle)
+		if at < 0 {
+			break
+		}
+		at += offset
+		leftOK := at == 0
+		if !leftOK {
+			r, _ := utf8.DecodeLastRuneInString(haystack[:at])
+			leftOK = !hybridTitleWordRune(r)
+		}
+		end := at + len(needle)
+		rightOK := end == len(haystack)
+		if !rightOK {
+			r, _ := utf8.DecodeRuneInString(haystack[end:])
+			rightOK = !hybridTitleWordRune(r)
+		}
+		if leftOK && rightOK {
+			return 2
+		}
+		offset = at + 1
+	}
+	return 0
+}
+
+func hybridTitleWordRune(r rune) bool {
+	return unicode.IsLetter(r) || unicode.IsNumber(r) || unicode.IsMark(r) || r == '_'
 }
 
 // hybridFilterKeys is the v1 contract: only keys BOTH legs enforce
