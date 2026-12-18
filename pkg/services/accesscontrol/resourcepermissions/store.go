@@ -13,6 +13,7 @@ import (
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/services/org"
 	"github.com/grafana/grafana/pkg/services/serviceaccounts"
+	"github.com/grafana/grafana/pkg/services/sqlstore/migrator"
 	"github.com/grafana/grafana/pkg/services/team"
 	"github.com/grafana/grafana/pkg/services/user"
 	"github.com/grafana/grafana/pkg/setting"
@@ -751,8 +752,13 @@ func (s *store) getOrCreateManagedRole(sess *db.Session, orgID int64, name strin
 			Updated: time.Now(),
 		}
 
-		if _, err := sess.Insert(&role); err != nil {
+		created, err := s.insertManagedRoleIfAbsent(sess, &role)
+		if err != nil {
 			return nil, false, err
+		}
+		// A concurrent transaction created the role, and assigned it.
+		if !created {
+			return &role, false, nil
 		}
 
 		if err := add(role.ID); err != nil {
@@ -763,6 +769,47 @@ func (s *store) getOrCreateManagedRole(sess *db.Session, orgID int64, name strin
 	}
 
 	return &role, false, nil
+}
+
+// insertManagedRoleIfAbsent inserts the role unless one with the same org and name
+// already exists, which happens when a concurrent transaction created it after the
+// caller's existence check. A plain insert would fail instead, and abort the whole
+// transaction on Postgres. On return, role holds the stored row and created reports
+// whether this call inserted it.
+func (s *store) insertManagedRoleIfAbsent(sess *db.Session, role *accesscontrol.Role) (created bool, err error) {
+	insert := "INSERT INTO role (org_id, name, uid, version, created, updated) VALUES (?, ?, ?, ?, ?, ?)"
+	if s.sql.GetDialect().DriverName() == migrator.MySQL {
+		// Not INSERT IGNORE, which also turns other errors into warnings.
+		insert += " ON DUPLICATE KEY UPDATE id = id"
+	} else {
+		insert += " ON CONFLICT (org_id, name) DO NOTHING"
+	}
+	if _, err := sess.Exec(insert, role.OrgID, role.Name, role.UID, role.Version, role.Created, role.Updated); err != nil {
+		return false, err
+	}
+
+	var stored accesscontrol.Role
+	has, err := sess.Where("org_id = ? AND name = ?", role.OrgID, role.Name).Get(&stored)
+	if err != nil {
+		return false, err
+	}
+	if !has {
+		// On MySQL (REPEATABLE READ), a plain SELECT reads from the transaction
+		// snapshot taken before a concurrent creator committed, and a no-op
+		// ON DUPLICATE KEY UPDATE id = id does not advance the row's trx_id.
+		// Fall back to a locking read to see the committed row.
+		has, err = sess.Where("org_id = ? AND name = ?", role.OrgID, role.Name).ForUpdate().Get(&stored)
+		if err != nil {
+			return false, err
+		}
+	}
+	if !has {
+		return false, fmt.Errorf("managed role %s not found after insert", role.Name)
+	}
+
+	created = stored.UID == role.UID
+	*role = stored
+	return created, nil
 }
 
 func generateNewRoleUID(sess *db.Session, orgID int64) (string, error) {
