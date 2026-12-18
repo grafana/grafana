@@ -594,7 +594,7 @@ func (ng *AlertNG) init() error {
 	contactPointService := provisioning.NewContactPointService(provisioningReceiverAuthz, configStore, ng.SecretsService, ng.provenanceStore, ng.store, provisioningReceiverService, ng.Log, ng.ruleService, ng.ResourcePermissions, ng.Cfg.UnifiedAlerting.AllowedIntegrations, emailValidator)
 	templateService := provisioning.NewTemplateService(configStore, ng.provenanceStore, ng.store, ng.Log, validation.NewPermissionAwareValidator(ng.accesscontrol))
 	if ng.Cfg.UnifiedAlerting.ValidateTemplateExternalURL {
-		templateService = templateService.WithExternalURLCheck()
+		templateService = templateService.WithExternalURLCheck().WithExternalURLRenderer(notifier.NewExternalURLRenderer(ng.Cfg.AppURL, setting.BuildVersion))
 	}
 	templateServiceWithLimits := templateService.WithLimitsProvider(limitsProvider)
 	muteTimingService := provisioning.NewMuteTimingService(configStore, ng.provenanceStore, ng.store, ng.Log, ng.ruleService, provisionRouteService, validation.NewPermissionAwareValidator(ng.accesscontrol))
