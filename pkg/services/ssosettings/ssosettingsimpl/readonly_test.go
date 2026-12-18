@@ -135,6 +135,7 @@ func TestReadOnlyDBService_List(t *testing.T) {
 	t.Run("keeps stored rows without a fallback", func(t *testing.T) {
 		svc := &readOnlyDBService{
 			store: storeWith(&models.SSOSettings{Provider: social.LDAPProviderName, Settings: map[string]any{
+				"enabled":     false,
 				"private_key": "top-secret",
 			}}),
 			oauthFallback: fallbackWith(nil),
@@ -145,6 +146,7 @@ func TestReadOnlyDBService_List(t *testing.T) {
 		assert.Len(t, got, len(ssosettings.AllOAuthProviders)+1)
 		ldap := getSettingByProvider(social.LDAPProviderName, got)
 		require.NotNil(t, ldap)
+		assert.Equal(t, false, ldap.Settings["enabled"])
 		assert.Equal(t, setting.RedactedPassword, ldap.Settings["private_key"])
 	})
 
