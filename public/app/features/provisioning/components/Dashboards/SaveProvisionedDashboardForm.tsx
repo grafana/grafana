@@ -274,8 +274,10 @@ export function SaveProvisionedDashboardForm({
       // With sync disabled the copy is only in the repository until the next pull, so there is
       // nothing to redirect to and the page stays on the original. Completing the save here would
       // give the original the copy's uid, and the next save would write it into the original's file.
+      // Closing the drawer instead also restores the meta the Save As folder picker changed.
       if (saveAsCopy && !upsert?.metadata?.name) {
         dashboardWatcher.clearIgnoreSave();
+        drawer.onClose();
         return;
       }
 
@@ -297,7 +299,7 @@ export function SaveProvisionedDashboardForm({
         editPanel: null,
       });
     },
-    [isNew, saveAsCopy, recoverToNewBranch, navigate, handleDismiss, handleNewDashboard]
+    [isNew, saveAsCopy, recoverToNewBranch, navigate, handleDismiss, handleNewDashboard, drawer]
   );
 
   const onBranchSuccess = useCallback(

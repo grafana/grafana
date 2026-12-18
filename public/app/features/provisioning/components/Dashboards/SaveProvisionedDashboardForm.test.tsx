@@ -1240,11 +1240,13 @@ describe('SaveProvisionedDashboardForm', () => {
       spec: { title: 'Test Dashboard Copy', panels: [], schemaVersion: 36 },
     });
 
-    const { user } = setup({ dashboard, isNew: true, saveAsCopy: true });
+    const { user, props } = setup({ dashboard, isNew: true, saveAsCopy: true });
     await user.click(screen.getByRole('button', { name: /save/i }));
 
     await waitFor(() => expect(capturedRequest).not.toBeNull());
     await waitFor(() => expect(dashboardWatcher.clearIgnoreSave).toHaveBeenCalled());
+    // The save drawer still closes, since saveCompleted is what would otherwise clear the overlay
+    expect(props.drawer.onClose).toHaveBeenCalled();
     // Taking the copy's uid here would make the next save write it into the original's file
     expect(dashboard.saveCompleted).not.toHaveBeenCalled();
     expect(mockNavigate).not.toHaveBeenCalled();
