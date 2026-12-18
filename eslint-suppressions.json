@@ -974,9 +974,6 @@
     }
   },
   "public/app/features/admin/ldap/LdapDrawer.tsx": {
-    "@grafana/require-no-margin": {
-      "count": 23
-    },
     "react-hooks/set-state-in-effect": {
       "count": 1
     }
