@@ -143,3 +143,70 @@ describe('shared Grafana data and runtime', () => {
     expect(runtime.getBackendSrv).toBe(grafanaRuntime.getBackendSrv);
   });
 });
+
+describe('shared ECharts', () => {
+  const paths = [
+    'echarts/core',
+    'echarts/charts',
+    'echarts/components',
+    'echarts/features',
+    'echarts/renderers',
+  ] as const;
+
+  afterEach(() => {
+    for (const path of paths) {
+      SystemJS.delete(`package:${path}`);
+      sandboxPluginDependencies.delete(path);
+    }
+  });
+
+  it('defers factories until import and resolves concurrent imports once', async () => {
+    const factories = Object.fromEntries(paths.map((path) => [path, jest.fn(() => sharedDependenciesMap[path]())]));
+    const imports = buildImportMap(factories);
+    expect(imports).toEqual({
+      'echarts/core': 'package:echarts/core',
+      'echarts/charts': 'package:echarts/charts',
+      'echarts/components': 'package:echarts/components',
+      'echarts/features': 'package:echarts/features',
+      'echarts/renderers': 'package:echarts/renderers',
+    });
+    for (const factory of Object.values(factories)) {
+      expect(factory).not.toHaveBeenCalled();
+    }
+    SystemJS.addImportMap({ imports });
+    const [first, second] = await Promise.all([SystemJS.import('echarts/core'), SystemJS.import('echarts/core')]);
+    expect(first).toBe(second);
+    expect(first.version).toBe('6.1.0');
+    expect(factories['echarts/core']).toHaveBeenCalledTimes(1);
+    expect(factories['echarts/charts']).not.toHaveBeenCalled();
+    const [charts, components, features, renderers] = await Promise.all(
+      paths.slice(1).map((path) => SystemJS.import(path))
+    );
+    expect(typeof charts.PieChart).toBe('function');
+    expect(typeof components.GridComponent).toBe('function');
+    expect(typeof features.LabelLayout).toBe('function');
+    expect(typeof renderers.CanvasRenderer).toBe('function');
+    for (const path of paths) {
+      expect(factories[path]).toHaveBeenCalledTimes(1);
+      expect(sandboxPluginDependencies.has(path)).toBe(false);
+    }
+  });
+
+  it('renders a host-registered pie through concurrent subpath imports', async () => {
+    SystemJS.addImportMap({
+      imports: buildImportMap(Object.fromEntries(paths.map((path) => [path, sharedDependenciesMap[path]]))),
+    });
+    const [renderers, core] = await Promise.all([
+      SystemJS.import('echarts/renderers'),
+      SystemJS.import('echarts/core'),
+    ]);
+    core.use([renderers.SVGRenderer]);
+    const chart = core.init(null, null, { renderer: 'svg', ssr: true, width: 300, height: 200 });
+    try {
+      chart.setOption({ animation: false, series: [{ type: 'pie', data: [{ value: 3 }] }] });
+      expect(chart.renderToSVGString()).toContain('<path');
+    } finally {
+      chart.dispose();
+    }
+  });
+});

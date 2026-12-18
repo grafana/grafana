@@ -339,6 +339,9 @@ importers:
       '@grafana/ui':
         specifier: workspace:*
         version: link:packages/grafana-ui
+      '@grafana/viz-ui':
+        specifier: git+https://github.com/grafana/dataviz.git#82d1ea2231d68a141804bf4d7be825fa8e178ede&path:/plugins/packages/@plugins/grafana-echarts/src/lib/echarts/runtime
+        version: https://codeload.github.com/grafana/dataviz/tar.gz/82d1ea2231d68a141804bf4d7be825fa8e178ede#path:/plugins/packages/@plugins/grafana-echarts/src/lib/echarts/runtime(echarts@6.1.0)
       '@hello-pangea/dnd':
         specifier: 18.0.1
         version: 18.0.1(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -477,6 +480,9 @@ importers:
       downsample:
         specifier: 1.4.0
         version: 1.4.0
+      echarts:
+        specifier: 6.1.0
+        version: 6.1.0
       fast-deep-equal:
         specifier: ^3.1.3
         version: 3.1.3
@@ -3963,6 +3969,12 @@ packages:
 
   '@grafana/tsconfig@2.0.0':
     resolution: {integrity: sha512-cxC3Htv/GidI5FeVGAzj/lYZTMMz/Cfsc8VOQFO3Ichjx3hUjyjeoBUIpVSVMnIjKUdA5ycdxtMYPHIuIrk8+A==}
+
+  '@grafana/viz-ui@https://codeload.github.com/grafana/dataviz/tar.gz/82d1ea2231d68a141804bf4d7be825fa8e178ede#path:/plugins/packages/@plugins/grafana-echarts/src/lib/echarts/runtime':
+    resolution: {gitHosted: true, integrity: sha512-BwQXTrL9LsPrDinmvBNZTENdBjJFUvBPsOjfBTEP7Bt0SgTHonAzkaCdGHBAky5ycPUttXBd7A4BiGOmnPjNNw==, path: /plugins/packages/@plugins/grafana-echarts/src/lib/echarts/runtime, tarball: https://codeload.github.com/grafana/dataviz/tar.gz/82d1ea2231d68a141804bf4d7be825fa8e178ede}
+    version: 0.1.0
+    peerDependencies:
+      echarts: 6.1.0
 
   '@hapi/address@5.1.1':
     resolution: {integrity: sha512-A+po2d/dVoY7cYajycYI43ZbYMXukuopIsqCjh5QzsBCipDtdofHntljDlpccMjIfTy6UOkg+5KPriwYch2bXA==}
@@ -9593,6 +9605,9 @@ packages:
     resolution: {integrity: sha512-uW2UKSsuty9ANJ3YByIQE4ANkD8nqUPO7r6Fwcc1ADKPe9FRdcPpMl3VEput4JSvKBJ4J86npIC2MLP0pYkCuw==}
     hasBin: true
 
+  echarts@6.1.0:
+    resolution: {integrity: sha512-q0yaFPggC9FUdsWH4blavRWFmxdrIodbkoKNAjJudAI6CA9gNPxHtV2RcZNEepZVlk4yvBYkOkbk6HIVpIyHZA==}
+
   ee-first@1.1.1:
     resolution: {integrity: sha512-WMwm9LhRUo+WUaRN+vRuETqG89IgZphVSNkdFgeb6sS/E4OrDIN7t48CAewSHXc6C8lefD8KKfr5vY61brQlow==}
 
@@ -14864,6 +14879,9 @@ packages:
   tslib@1.14.1:
     resolution: {integrity: sha512-Xni35NKzjgMrwevysHTCArtLDpPvye8zV/0E4EyYn43P7/7qvQwPh9BGkHewbMulVntbigmcT7rdX3BNo9wRJg==}
 
+  tslib@2.3.0:
+    resolution: {integrity: sha512-N82ooyxVNm6h1riLCoyS9e3fuJ3AMG2zIZs2Gd1ATcSFjSA23Q0fzjjZeh0jbJvWVDZ0cJT8yaNNaaXHzueNjg==}
+
   tslib@2.9.1:
     resolution: {integrity: sha512-a4Ux9VKuIMHsOS7ENbEq6hK2ZGYIT27Rtl0E4eD9KqwxhKiQeMZE/9xb3IdYwWaSOyIBQLExhQgXDTYoiCxnWA==}
 
@@ -15642,6 +15660,9 @@ packages:
 
   zod@4.6.7:
     resolution: {integrity: sha512-g8W2D2kU6a8untc053fX1uVBKzM7yqAxW/3zwk83+6RyF2+SKOuV+c0wBDhUwzV1PaGapmZH+rmcUzPf+3CGwg==}
+
+  zrender@6.1.0:
+    resolution: {integrity: sha512-oEGMDB6pOP2S6OwRR4PdVv610zrjnA3Bh+JnSG12fYJlBKjtNAoEb5fSUoCOOINlH96I2fU38/A2UpRKs67xYQ==}
 
   zstddec@0.2.0:
     resolution: {integrity: sha512-oyPnDa1X5c13+Y7mA/FDMNJrn4S8UNBe0KCqtDmor40Re7ALrPN6npFwyYVRRh+PqozZQdeg23QtbcamZnG5rA==}
@@ -16947,6 +16968,10 @@ snapshots:
       - supports-color
 
   '@grafana/tsconfig@2.0.0': {}
+
+  '@grafana/viz-ui@https://codeload.github.com/grafana/dataviz/tar.gz/82d1ea2231d68a141804bf4d7be825fa8e178ede#path:/plugins/packages/@plugins/grafana-echarts/src/lib/echarts/runtime(echarts@6.1.0)':
+    dependencies:
+      echarts: 6.1.0
 
   '@hapi/address@5.1.1':
     dependencies:
@@ -23221,6 +23246,11 @@ snapshots:
   eastasianwidth@0.2.0: {}
 
   ebnf@1.9.1: {}
+
+  echarts@6.1.0:
+    dependencies:
+      tslib: 2.3.0
+      zrender: 6.1.0
 
   ee-first@1.1.1: {}
 
@@ -30249,6 +30279,8 @@ snapshots:
 
   tslib@1.14.1: {}
 
+  tslib@2.3.0: {}
+
   tslib@2.9.1: {}
 
   tsutils@3.21.0(@typescript/typescript6@6.0.2):
@@ -31106,6 +31138,10 @@ snapshots:
   zod@3.25.76: {}
 
   zod@4.6.7: {}
+
+  zrender@6.1.0:
+    dependencies:
+      tslib: 2.3.0
 
   zstddec@0.2.0: {}
 
