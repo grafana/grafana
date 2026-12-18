@@ -41,6 +41,7 @@ import { useFlagGrafanaLogsInfiniteScrollTop } from '@grafana/runtime/internal';
 import { type DataQuery, DataTopic, type TableSortByFieldState } from '@grafana/schema';
 import {
   Button,
+  IconButton,
   PanelChrome,
   type PopoverContent,
   RadioButtonGroup,
@@ -144,6 +145,8 @@ interface Props extends Themeable2 {
   onPinLineCallback?: () => void;
   includeAdditionalLogs?: IncludeAdditionalLogs;
   logsResultChangeSource?: LogsResultChangeSource;
+  /** Fill the space left in the Explore pane. Explore sets it when the logs are its last panel. */
+  fillPane?: boolean;
 }
 
 const getDefaultVisualisationType = (): LogsVisualisationType => {
@@ -194,6 +197,7 @@ const UnthemedLogs: React.FunctionComponent<Props> = (props: Props) => {
     includeAdditionalLogs,
     logsResultChangeSource,
     onPinLineCallback,
+    fillPane,
   } = props;
   const showTime = store.getBool(SETTINGS_KEYS.showTime, true);
   const wrapLogMessage = store.getBool(SETTINGS_KEYS.wrapLogMessage, true);
@@ -235,11 +239,20 @@ const UnthemedLogs: React.FunctionComponent<Props> = (props: Props) => {
   const toggleLegendRef = useRef<(name: string | undefined, mode: SeriesVisibilityChangeMode) => void>(() => {});
   const [filterLevels, setFilterLevels] = useState<LogLevel[] | undefined>(undefined);
   const infiniteScrollTopEnabled = useFlagGrafanaLogsInfiniteScrollTop();
+  const [fillAvailableSpace, setFillAvailableSpace] = useState(() =>
+    store.getBool(SETTINGS_KEYS.fillAvailableSpace, true)
+  );
+  const onToggleFillAvailableSpace = useCallback(() => {
+    store.set(SETTINGS_KEYS.fillAvailableSpace, !fillAvailableSpace);
+    setFillAvailableSpace(!fillAvailableSpace);
+  }, [fillAvailableSpace]);
 
   const tableHeight = getLogsTableHeight();
   const setWrapperLineWrapStyles = wrapLogMessage || visualisationType === 'table';
   const styles = getStyles(theme, setWrapperLineWrapStyles, tableHeight);
   const hasData = logRows && logRows.length > 0;
+  const canFill = canFillPane(fillPane, visualisationType, hasData);
+  const fill = canFill && fillAvailableSpace;
   const scanText = scanRange ? `Scanning ${rangeUtil.describeTimeRange(scanRange)}` : 'Scanning...';
 
   const updatePanelState = useCallback(
@@ -820,197 +833,239 @@ const UnthemedLogs: React.FunctionComponent<Props> = (props: Props) => {
           displayedFields={displayedFields}
         />
       )}
-      <PanelChrome
-        title={t('explore.unthemed-logs.title-logs-volume', 'Logs volume')}
-        collapsible
-        loadingState={logsVolumeData?.state}
-        collapsed={!logsVolumeEnabled}
-        onToggleCollapse={onToggleLogsVolumeCollapse}
-      >
-        {logsVolumeEnabled && (
-          <LogsVolumePanelList
-            toggleLegendRef={toggleLegendRef}
-            absoluteRange={absoluteRange}
-            width={width}
-            logsVolumeData={logsVolumeData}
-            onUpdateTimeRange={onChangeTime}
-            timeZone={timeZone}
-            splitOpen={splitOpen}
-            onLoadLogsVolume={loadLogsVolumeData}
-            onDisplayedSeriesChanged={onDisplayedSeriesChanged}
-            eventBus={logsVolumeEventBus}
-            onClose={() => onToggleLogsVolumeCollapse(true)}
-            logs={logRows}
-          />
-        )}
-      </PanelChrome>
-      <AdaptiveLogsIncludeDroppedLogs
-        {...{
-          queries: logsQueries,
-          logs: dedupedRows,
-          includeAdditionalLogs,
-          logsLoadingState: loadingState,
-          queryTimeRange: props.range,
-          renderedLogsWindow,
-        }}
-      />
-      <PanelChrome
-        titleItems={[
-          visualisationType === 'logs' ? null : (
-            <PanelChrome.TitleItem title={t('explore.unthemed-logs.title-feedback', 'Feedback')} key="A">
-              <LogsFeedback feedbackUrl="https://forms.gle/5YyKdRQJ5hzq4c289" />
-            </PanelChrome.TitleItem>
-          ),
-        ]}
-        title={t('explore.unthemed-logs.title-logs', 'Logs')}
-        actions={
-          <>
-            <div className={styles.visualisationType}>
-              <RadioButtonGroup
-                className={styles.visualisationTypeRadio}
-                options={[
-                  {
-                    label: t('explore.unthemed-logs.label.logs', 'Logs'),
-                    value: 'logs',
-                    description: t(
-                      'explore.unthemed-logs.description.show-results-in-logs-visualisation',
-                      'Show results in logs visualisation'
-                    ),
-                  },
-                  {
-                    label: t('explore.unthemed-logs.label.table', 'Table'),
-                    value: 'table',
-                    description: t(
-                      'explore.unthemed-logs.description.show-results-in-table-visualisation',
-                      'Show results in table visualisation'
-                    ),
-                  },
-                ]}
-                size="sm"
-                value={visualisationType}
-                onChange={onChangeVisualisation}
-              />
-            </div>
-          </>
-        }
-        loadingState={loading ? LoadingState.Loading : LoadingState.Done}
-      >
-        <div className={styles.stickyNavigation}>
-          <LogsMetaRow
-            meta={logsMeta || []}
-            dedupStrategy={dedupStrategy}
-            dedupCount={dedupCount}
-            displayedFields={displayedFields}
-            clearDisplayedFields={clearDisplayedFields}
-            defaultDisplayedFields={defaultDisplayedFields}
-            visualisationType={visualisationType}
-          />
-        </div>
-        <div className={cx(styles.logsSection, visualisationType === 'table' ? styles.logsTable : undefined)}>
-          {visualisationType === 'table' && hasData && (
-            <ExploreLogsTable
-              eventBus={eventBus}
-              data={panelData}
-              isLabelFilterActive={props.isFilterLabelActive}
-              timeZone={timeZone}
-              buildLinkToLogLine={onTablePermalinkClick}
-              externalOptions={tableOptions}
+      <div>
+        <PanelChrome
+          title={t('explore.unthemed-logs.title-logs-volume', 'Logs volume')}
+          collapsible
+          loadingState={logsVolumeData?.state}
+          collapsed={!logsVolumeEnabled}
+          onToggleCollapse={onToggleLogsVolumeCollapse}
+        >
+          {logsVolumeEnabled && (
+            <LogsVolumePanelList
+              toggleLegendRef={toggleLegendRef}
+              absoluteRange={absoluteRange}
               width={width}
-              height={tableHeight}
-              onClickFilterLabel={onClickFilterLabel}
-              onClickFilterOutLabel={onClickFilterOutLabel}
-              onClickFilterString={props.onClickFilterString}
-              onClickFilterOutString={props.onClickFilterOutString}
-              onOptionsChange={onTableOptionsChange}
-              onChangeTimeRange={onChangeTime}
+              logsVolumeData={logsVolumeData}
+              onUpdateTimeRange={onChangeTime}
+              timeZone={timeZone}
+              splitOpen={splitOpen}
+              onLoadLogsVolume={loadLogsVolumeData}
+              onDisplayedSeriesChanged={onDisplayedSeriesChanged}
+              eventBus={logsVolumeEventBus}
+              onClose={() => onToggleLogsVolumeCollapse(true)}
+              logs={logRows}
             />
           )}
-
-          {visualisationType === 'logs' && (
-            <div data-testid="logRows" ref={setLogListContainerElement} className={styles.logRowsWrapper}>
-              {logListContainerElement && hasData && (
-                <LogList
-                  app={CoreApp.Explore}
-                  containerElement={logListContainerElement}
-                  enableLogDetails={true}
-                  dataFrames={props.logsFrames ?? []}
-                  dedupStrategy={dedupStrategy}
-                  displayedFields={displayedFields}
-                  filterLevels={filterLevels}
-                  keepScrollOnLogsChange={logsResultChangeSource === 'includeAdditionalLogs'}
-                  getFieldLinks={getFieldLinks}
-                  getRowContextQuery={getRowContextQuery}
-                  infiniteScrollTop={infiniteScrollTopEnabled}
+        </PanelChrome>
+      </div>
+      <div className={styles.hideIfEmpty}>
+        <AdaptiveLogsIncludeDroppedLogs
+          {...{
+            queries: logsQueries,
+            logs: dedupedRows,
+            includeAdditionalLogs,
+            logsLoadingState: loadingState,
+            queryTimeRange: props.range,
+            renderedLogsWindow,
+          }}
+        />
+      </div>
+      <div className={cx(fill && styles.fillPanel)}>
+        <PanelChrome
+          titleItems={[
+            visualisationType === 'logs' ? null : (
+              <PanelChrome.TitleItem title={t('explore.unthemed-logs.title-feedback', 'Feedback')} key="A">
+                <LogsFeedback feedbackUrl="https://forms.gle/5YyKdRQJ5hzq4c289" />
+              </PanelChrome.TitleItem>
+            ),
+          ]}
+          title={t('explore.unthemed-logs.title-logs', 'Logs')}
+          actions={
+            <>
+              <div className={styles.visualisationType}>
+                {canFill && (
+                  <IconButton
+                    name={fillAvailableSpace ? 'compress-arrows' : 'expand-arrows-alt'}
+                    variant={fillAvailableSpace ? 'primary' : 'secondary'}
+                    aria-pressed={fillAvailableSpace}
+                    tooltip={
+                      fillAvailableSpace
+                        ? t('explore.unthemed-logs.tooltip-fixed-height', 'Use a fixed height')
+                        : t('explore.unthemed-logs.tooltip-fill-space', 'Fill the available space')
+                    }
+                    onClick={onToggleFillAvailableSpace}
+                  />
+                )}
+                <RadioButtonGroup
+                  className={styles.visualisationTypeRadio}
+                  options={[
+                    {
+                      label: t('explore.unthemed-logs.label.logs', 'Logs'),
+                      value: 'logs',
+                      description: t(
+                        'explore.unthemed-logs.description.show-results-in-logs-visualisation',
+                        'Show results in logs visualisation'
+                      ),
+                    },
+                    {
+                      label: t('explore.unthemed-logs.label.table', 'Table'),
+                      value: 'table',
+                      description: t(
+                        'explore.unthemed-logs.description.show-results-in-table-visualisation',
+                        'Show results in table visualisation'
+                      ),
+                    },
+                  ]}
+                  size="sm"
+                  value={visualisationType}
+                  onChange={onChangeVisualisation}
+                />
+              </div>
+            </>
+          }
+          loadingState={loading ? LoadingState.Loading : LoadingState.Done}
+        >
+          <div className={cx(fill && styles.fillPanelContent)}>
+            <div className={styles.stickyNavigation}>
+              <LogsMetaRow
+                meta={logsMeta || []}
+                dedupStrategy={dedupStrategy}
+                dedupCount={dedupCount}
+                displayedFields={displayedFields}
+                clearDisplayedFields={clearDisplayedFields}
+                defaultDisplayedFields={defaultDisplayedFields}
+                visualisationType={visualisationType}
+              />
+            </div>
+            <div
+              className={cx(
+                styles.logsSection,
+                fill && styles.fillSection,
+                visualisationType === 'table' ? styles.logsTable : undefined
+              )}
+            >
+              {visualisationType === 'table' && hasData && (
+                <ExploreLogsTable
+                  eventBus={eventBus}
+                  data={panelData}
                   isLabelFilterActive={props.isFilterLabelActive}
-                  loadingState={loadingState}
-                  loadMore={infiniteScrollAvailable ? loadMoreLogs : undefined}
-                  logOptionsStorageKey={SETTING_KEY_ROOT}
-                  logs={dedupedRows}
-                  logsMeta={logsMeta}
-                  logSupportsContext={showContextToggle}
-                  onClickShowField={showField}
-                  onClickHideField={hideField}
+                  timeZone={timeZone}
+                  buildLinkToLogLine={onTablePermalinkClick}
+                  externalOptions={tableOptions}
+                  width={width}
+                  height={tableHeight}
                   onClickFilterLabel={onClickFilterLabel}
                   onClickFilterOutLabel={onClickFilterOutLabel}
                   onClickFilterString={props.onClickFilterString}
                   onClickFilterOutString={props.onClickFilterOutString}
-                  onLogOptionsChange={onLogOptionsChange}
-                  onLogLineHover={onLogRowHover}
-                  onOpenContext={onOpenContext}
-                  onPermalinkClick={onPermalinkClick}
-                  onPinLine={onPinToContentOutlineClick}
-                  onRenderedLogsChanged={onRenderedLogsChanged}
-                  onUnpinLine={onPinToContentOutlineClick}
-                  permalinkedLogId={panelState?.logs?.id}
-                  pinLineButtonTooltipTitle={pinLineButtonTooltipTitle}
-                  pinnedLogs={pinnedLogs}
-                  setDisplayedFields={setDisplayedFields}
-                  showControls
-                  showFieldSelector
-                  showTime={showTime}
-                  sortOrder={logsSortOrder}
-                  timeRange={props.range}
-                  timeZone={timeZone}
-                  wrapLogMessage={wrapLogMessage}
+                  onOptionsChange={onTableOptionsChange}
+                  onChangeTimeRange={onChangeTime}
                 />
               )}
-            </div>
-          )}
-        </div>
-        {!loading && !hasData && !scanning && (
-          <div className={styles.noDataWrapper}>
-            <div className={styles.noData}>
-              {isMissingTimeField(props.logsFrames) ? (
-                <Trans i18nKey="explore.logs.missing-time-field-message">
-                  The Logs visualization requires a time field. Add a time-typed column to your query.
-                </Trans>
-              ) : (
-                <>
-                  <Trans i18nKey="explore.logs.no-logs-found">No logs found.</Trans>
-                  <Button size="sm" variant="secondary" className={styles.scanButton} onClick={onClickScan}>
-                    <Trans i18nKey="explore.logs.scan-for-older-logs">Scan for older logs</Trans>
-                  </Button>
-                </>
+
+              {visualisationType === 'logs' && (
+                <div
+                  data-testid="logRows"
+                  ref={setLogListContainerElement}
+                  className={cx(styles.logRowsWrapper, hasData && (fill ? styles.fillRows : styles.fixedRows))}
+                >
+                  {logListContainerElement && hasData && (
+                    <div className={cx(fill && styles.fillList)}>
+                      <LogList
+                        app={CoreApp.Explore}
+                        containerElement={logListContainerElement}
+                        enableLogDetails={true}
+                        dataFrames={props.logsFrames ?? []}
+                        dedupStrategy={dedupStrategy}
+                        displayedFields={displayedFields}
+                        filterLevels={filterLevels}
+                        keepScrollOnLogsChange={logsResultChangeSource === 'includeAdditionalLogs'}
+                        getFieldLinks={getFieldLinks}
+                        getRowContextQuery={getRowContextQuery}
+                        infiniteScrollTop={infiniteScrollTopEnabled}
+                        isLabelFilterActive={props.isFilterLabelActive}
+                        loadingState={loadingState}
+                        loadMore={infiniteScrollAvailable ? loadMoreLogs : undefined}
+                        logOptionsStorageKey={SETTING_KEY_ROOT}
+                        logs={dedupedRows}
+                        logsMeta={logsMeta}
+                        logSupportsContext={showContextToggle}
+                        onClickShowField={showField}
+                        onClickHideField={hideField}
+                        onClickFilterLabel={onClickFilterLabel}
+                        onClickFilterOutLabel={onClickFilterOutLabel}
+                        onClickFilterString={props.onClickFilterString}
+                        onClickFilterOutString={props.onClickFilterOutString}
+                        onLogOptionsChange={onLogOptionsChange}
+                        onLogLineHover={onLogRowHover}
+                        onOpenContext={onOpenContext}
+                        onPermalinkClick={onPermalinkClick}
+                        onPinLine={onPinToContentOutlineClick}
+                        onRenderedLogsChanged={onRenderedLogsChanged}
+                        onUnpinLine={onPinToContentOutlineClick}
+                        permalinkedLogId={panelState?.logs?.id}
+                        pinLineButtonTooltipTitle={pinLineButtonTooltipTitle}
+                        pinnedLogs={pinnedLogs}
+                        setDisplayedFields={setDisplayedFields}
+                        showControls
+                        showFieldSelector
+                        showTime={showTime}
+                        sortOrder={logsSortOrder}
+                        timeRange={props.range}
+                        timeZone={timeZone}
+                        wrapLogMessage={wrapLogMessage}
+                      />
+                    </div>
+                  )}
+                </div>
               )}
             </div>
+            {!loading && !hasData && !scanning && (
+              <div className={styles.noDataWrapper}>
+                <div className={styles.noData}>
+                  {isMissingTimeField(props.logsFrames) ? (
+                    <Trans i18nKey="explore.logs.missing-time-field-message">
+                      The Logs visualization requires a time field. Add a time-typed column to your query.
+                    </Trans>
+                  ) : (
+                    <>
+                      <Trans i18nKey="explore.logs.no-logs-found">No logs found.</Trans>
+                      <Button size="sm" variant="secondary" className={styles.scanButton} onClick={onClickScan}>
+                        <Trans i18nKey="explore.logs.scan-for-older-logs">Scan for older logs</Trans>
+                      </Button>
+                    </>
+                  )}
+                </div>
+              </div>
+            )}
+            {scanning && (
+              <div className={styles.noDataWrapper}>
+                <div className={styles.noData}>
+                  <span>{scanText}</span>
+                  <Button size="sm" variant="secondary" className={styles.scanButton} onClick={onClickStopScan}>
+                    <Trans i18nKey="explore.logs.stop-scan">Stop scan</Trans>
+                  </Button>
+                </div>
+              </div>
+            )}
           </div>
-        )}
-        {scanning && (
-          <div className={styles.noDataWrapper}>
-            <div className={styles.noData}>
-              <span>{scanText}</span>
-              <Button size="sm" variant="secondary" className={styles.scanButton} onClick={onClickStopScan}>
-                <Trans i18nKey="explore.logs.stop-scan">Stop scan</Trans>
-              </Button>
-            </div>
-          </div>
-        )}
-      </PanelChrome>
+        </PanelChrome>
+      </div>
     </>
   );
 };
 
 export const Logs = withTheme2(UnthemedLogs);
+
+// The table keeps its own fixed height, and a panel with no logs would only push its message down.
+export function canFillPane(
+  fillPane: boolean | undefined,
+  visualisationType: LogsVisualisationType,
+  hasData: boolean
+): boolean {
+  return Boolean(fillPane) && visualisationType === 'logs' && hasData;
+}
 
 const getStyles = (theme: GrafanaTheme2, wrapLogMessage: boolean, tableHeight: number) => {
   return {
@@ -1051,6 +1106,19 @@ const getStyles = (theme: GrafanaTheme2, wrapLogMessage: boolean, tableHeight: n
     radioButtons: css({
       margin: '0',
     }),
+    // A plugin that renders nothing would otherwise still add a gap.
+    hideIfEmpty: css({ '&:empty': { display: 'none' } }),
+    // The fill* styles apply only when the logs fill the Explore pane.
+    // PanelChrome's own `height: 100%` resolves against this, so its content grows with it.
+    fillPanel: css({ flexGrow: 1 }),
+    fillPanelContent: css({ height: '100%', display: 'flex', flexDirection: 'column' }),
+    fillSection: css({ flexGrow: 1 }),
+    // Below this the page scrolls instead of squeezing the list.
+    fillRows: css({ position: 'relative', minHeight: 300 }),
+    // The list must not hold the wrapper open, or it could never shrink with the pane.
+    fillList: css({ position: 'absolute', inset: 0 }),
+    // LogList takes its container's height, so outside the fill this keeps it at its usual 80vh.
+    fixedRows: css({ height: '80vh' }),
     logsSection: css({
       display: 'flex',
       flexDirection: 'row',
@@ -1075,6 +1143,7 @@ const getStyles = (theme: GrafanaTheme2, wrapLogMessage: boolean, tableHeight: n
     }),
     visualisationType: css({
       display: 'flex',
+      alignItems: 'center',
       flex: '1',
       justifyContent: 'flex-end',
     }),

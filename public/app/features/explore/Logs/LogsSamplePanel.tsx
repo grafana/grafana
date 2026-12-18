@@ -1,4 +1,4 @@
-import { css } from '@emotion/css';
+import { css, cx } from '@emotion/css';
 import { useRef, useState, type JSX } from 'react';
 
 import {
@@ -86,6 +86,7 @@ export function LogsSamplePanel(props: Props) {
   };
 
   let LogsSamplePanelContent: JSX.Element | null;
+  let logListShown = false;
 
   if (queryResponse === undefined) {
     LogsSamplePanelContent = null;
@@ -109,6 +110,7 @@ export function LogsSamplePanel(props: Props) {
       </span>
     );
   } else {
+    logListShown = true;
     const logs = dataFrameToLogsModel(queryResponse.data);
     LogsSamplePanelContent = logListContainerElement ? (
       <LogList
@@ -146,7 +148,9 @@ export function LogsSamplePanel(props: Props) {
     >
       {renderOpenInSplitViewButton()}
       <div className={styles.logContainer} ref={logsContainerRef}>
-        <div ref={setLogListContainerElement}>{LogsSamplePanelContent}</div>
+        <div ref={setLogListContainerElement} className={cx(logListShown && styles.logListContainer)}>
+          {LogsSamplePanelContent}
+        </div>
       </div>
     </Collapse>
   ) : null;
@@ -161,6 +165,10 @@ const getStyles = (theme: GrafanaTheme2) => {
     }),
     logContainer: css({
       overflow: 'visible',
+    }),
+    // LogList takes its container's height, so the sample needs one of its own.
+    logListContainer: css({
+      height: '80vh',
     }),
     infoTooltip: css({
       marginLeft: theme.spacing(1),

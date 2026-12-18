@@ -63,6 +63,7 @@ interface LogsContainerProps extends PropsFromRedux {
   onClickFilterString: (value: string, refId?: string) => void;
   onClickFilterOutString: (value: string, refId?: string) => void;
   onPinLineCallback?: () => void;
+  fillPane?: boolean;
 }
 
 type DataSourceInstance =
@@ -104,6 +105,7 @@ const LogsContainer = memo(function LogsContainer({
   exploreId,
   logsVolume,
   onPinLineCallback,
+  fillPane,
   datasourceInstance,
   panelState,
   logsFrames,
@@ -379,6 +381,7 @@ const LogsContainer = memo(function LogsContainer({
           onPinLineCallback={onPinLineCallback}
           onClickFilterString={filterValueAvailable ? onClickFilterString : undefined}
           onClickFilterOutString={filterOutValueAvailable ? onClickFilterOutString : undefined}
+          fillPane={fillPane}
         />
       )}
     </>

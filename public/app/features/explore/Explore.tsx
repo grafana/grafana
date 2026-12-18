@@ -94,6 +94,9 @@ const getStyles = (theme: GrafanaTheme2) => {
       flexDirection: 'column',
       marginBottom: theme.spacing(2),
     }),
+    // Grows each level down to the logs so they can take the space left in the pane.
+    fill: css({ flexGrow: 1 }),
+    fillAutoSizer: css({ display: 'flex', flexDirection: 'column', flexGrow: 1 }),
     wrapper: css({
       position: 'absolute',
       top: 0,
@@ -460,7 +463,7 @@ export class Explore extends PureComponent<Props, ExploreState> {
 
   splitOpenFnLogs = this.onSplitOpen('logs');
 
-  renderLogsPanel(width: number) {
+  renderLogsPanel(width: number, fillPane: boolean) {
     const { exploreId, syncedTimes, theme, queryResponse } = this.props;
     const spacing = parseInt(theme.spacing(2).slice(0, -2), 10);
     // Need to make ContentOutlineItem a flex container so the gap works
@@ -474,7 +477,7 @@ export class Explore extends PureComponent<Props, ExploreState> {
         panelId="Logs"
         title={t('explore.explore.title-logs', 'Logs')}
         icon="gf-logs"
-        className={logsContentOutlineWrapper}
+        className={cx(logsContentOutlineWrapper, fillPane && getStyles(theme).fill)}
       >
         <LogsContainer
           exploreId={exploreId}
@@ -491,6 +494,7 @@ export class Explore extends PureComponent<Props, ExploreState> {
           onClickFilterString={this.onClickFilterString}
           onClickFilterOutString={this.onClickFilterOutString}
           onPinLineCallback={this.onPinLineCallback}
+          fillPane={fillPane}
         />
       </ContentOutlineItem>
     );
@@ -628,6 +632,9 @@ export class Explore extends PureComponent<Props, ExploreState> {
         queryResponse.traceFrames,
         queryResponse.customFrames,
       ].every((e) => e.length === 0);
+    const panelsAfterLogs = showNodeGraph || showFlameGraph || showTrace || showLogsSample || showCustom || showNoData;
+    // Panels after the logs would be squeezed out by a list that fills the pane.
+    const fillPane = Boolean(showPanels && showLogs && !panelsAfterLogs);
 
     let correlationsBox = undefined;
     const isCorrelationsEditorMode = correlationEditorDetails?.editorMode;
@@ -718,7 +725,7 @@ export class Explore extends PureComponent<Props, ExploreState> {
                 this.scrollElement = scrollElement || undefined;
               }}
             >
-              <div className={styles.exploreContainer}>
+              <div className={cx(styles.exploreContainer, fillPane && styles.fill)}>
                 {datasourceInstance ? (
                   <>
                     <ContentOutlineItem
@@ -762,14 +769,14 @@ export class Explore extends PureComponent<Props, ExploreState> {
                         <ResponseErrorContainer exploreId={exploreId} />
                       </PanelContainer>
                     </ContentOutlineItem>
-                    <AutoSizer onResize={this.onResize} disableHeight>
+                    <AutoSizer onResize={this.onResize} disableHeight className={cx(fillPane && styles.fillAutoSizer)}>
                       {({ width }) => {
                         if (width === 0) {
                           return null;
                         }
 
                         return (
-                          <main className={cx(styles.exploreMain)} style={{ width }}>
+                          <main className={cx(styles.exploreMain, fillPane && styles.fill)} style={{ width }}>
                             <ErrorBoundaryAlert boundaryName="explore-main">
                               {showPanels && (
                                 <>
@@ -790,7 +797,7 @@ export class Explore extends PureComponent<Props, ExploreState> {
                                   )}
                                   {showLogs && (
                                     <ErrorBoundaryAlert boundaryName="explore-logs-panel">
-                                      {this.renderLogsPanel(width)}
+                                      {this.renderLogsPanel(width, fillPane)}
                                     </ErrorBoundaryAlert>
                                   )}
                                   {showNodeGraph && (
