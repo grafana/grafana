@@ -28,7 +28,7 @@ func TestIntegrationRootFolderPermissions(t *testing.T) {
 			require.False(t, res.GetAll())
 			require.ElementsMatch(t, []string{grant}, res.GetFolders())
 		})
-		for _, resource := range []string{"variables", "librarypanels"} {
+		for _, resource := range []string{"variables", "librarypanels", "notebooks"} {
 			for _, parent := range []string{"", "general", "other", "unrelated"} {
 				for _, verb := range []string{utils.VerbCreate, utils.VerbGet, utils.VerbUpdate, utils.VerbDelete} {
 					t.Run(fmt.Sprintf("%s/%s/%s/%s", grant, resource, parent, verb), func(t *testing.T) {
