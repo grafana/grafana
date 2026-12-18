@@ -2,7 +2,7 @@ import { createRequire } from 'node:module';
 import type { RolldownOptions } from 'rolldown';
 import copy from 'rollup-plugin-copy';
 
-import { createPackageConfig } from '../rolldown.config.parts';
+import { createPackageConfig } from '../rolldown.config.parts.ts';
 
 const rq = createRequire(import.meta.url);
 const icons: string[] = rq('../../public/app/core/icons/cached.json');

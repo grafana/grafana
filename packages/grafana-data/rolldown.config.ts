@@ -1,6 +1,6 @@
 import copy from 'rollup-plugin-copy';
 
-import { createPackageConfig } from '../rolldown.config.parts';
+import { createPackageConfig } from '../rolldown.config.parts.ts';
 
 export default createPackageConfig({
   plugins: [

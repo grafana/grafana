@@ -37,7 +37,7 @@
     "access": "public"
   },
   "scripts": {
-    "build": "rolldown -c rolldown.config.ts",
+    "build": "rolldown -c rolldown.config.ts --configLoader native",
     "clean": "rimraf ./dist ./compiled ./package.tgz",
     "typecheck": "tsc --emitDeclarationOnly false --noEmit"
   },
@@ -60,7 +60,7 @@
     "@types/node": "26.6.12",
     "@types/react": "19.3.3",
     "@types/systemjs": "^6.15.4",
-    "@typescript/native": "npm:typescript@^7.0.2",
+    "@typescript/native": "npm:typescript@^7.1.0",
     "jest": "^29.6.4",
     "react": "19.3.1",
     "rolldown": "1.4.0",

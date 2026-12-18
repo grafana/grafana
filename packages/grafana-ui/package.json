@@ -72,7 +72,7 @@
     "./LICENSE_APACHE2"
   ],
   "scripts": {
-    "build": "rolldown -c rolldown.config.ts",
+    "build": "rolldown -c rolldown.config.ts --configLoader native",
     "clean": "rimraf ./dist ./compiled ./unstable ./package.tgz",
     "storybook": "storybook dev -p 9001 -c .storybook --no-open",
     "storybook:build": "storybook build -o ./dist/storybook -c .storybook",
@@ -190,7 +190,7 @@
     "@types/slate-plain-serializer": "0.7.5",
     "@types/slate-react": "^0.22.9",
     "@types/tinycolor2": "1.4.6",
-    "@typescript/native": "npm:typescript@^7.0.2",
+    "@typescript/native": "npm:typescript@^7.1.0",
     "chance": "^1.1.13",
     "common-tags": "1.8.2",
     "css-loader": "7.1.5",
