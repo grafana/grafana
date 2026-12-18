@@ -142,6 +142,17 @@ describe('useDataSourcesForNotifications', () => {
     expect(result.current).toEqual({ items: [GRAFANA_BUILT_IN_ALERTMANAGER], isLoading: false, error });
   });
 
+  it('returns no items and the error when the list fails while the choice is External', async () => {
+    grantUserPermissions([...builtInPermissions, ...externalPermissions]);
+    setAlertmanagerChoices(AlertmanagerChoice.External, 1);
+    const error = new Error('list failed');
+    jest.mocked(useAlertmanagerDataSources).mockReturnValue({ items: [], isLoading: false, error });
+
+    const { result } = renderHook(() => useDataSourcesForNotifications(), { wrapper: wrapper() });
+
+    await waitFor(() => expect(result.current).toEqual({ items: [], isLoading: false, error }));
+  });
+
   it.each([
     { label: 'the choice is Internal', permissions: [...builtInPermissions, ...externalPermissions], internal: true },
     { label: 'the user cannot read external Alertmanagers', permissions: builtInPermissions, internal: false },

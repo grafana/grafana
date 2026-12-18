@@ -346,6 +346,19 @@ describe('NotificationPreview', () => {
       expect(ui.otherAlertManagerLabel.query()).not.toBeInTheDocument();
     });
 
+    it('fails while Grafana sends alerts only to external Alertmanagers, shows the warning and no preview', async () => {
+      mockTwoAlertManagers();
+      setAlertmanagerChoices(AlertmanagerChoice.External, 1);
+      jest
+        .mocked(useAlertmanagerDataSources)
+        .mockReturnValue({ items: [], isLoading: false, error: new Error('list failed') });
+
+      render(<NotificationPreview alertQueries={[alertQuery]} customLabels={[]} condition="A" folder={folder} />);
+
+      expect(await ui.externalAlertmanagersError.find()).toBeInTheDocument();
+      expect(ui.contactPointGroup.query()).not.toBeInTheDocument();
+    });
+
     it('fails while Grafana sends alerts only to the built-in Alertmanager, shows no warning', async () => {
       mockOneAlertManager();
       jest

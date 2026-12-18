@@ -144,7 +144,7 @@ export const NotificationPreview = ({
           )}
         >
           <Trans i18nKey="alerting.notification-preview.external-alertmanagers-error">
-            The preview shows only the Grafana Alertmanager.
+            The preview does not include the external Alertmanagers.
           </Trans>
         </Alert>
       )}

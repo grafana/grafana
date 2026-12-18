@@ -60,7 +60,8 @@ export function narrowToDataSourcesForNotifications(
  * choice selects between them. While the choice loads, both are included.
  *
  * The loading state and the error apply only when external Alertmanagers can be in the result. While loading, the
- * result has no items. On error, the result has only the built-in Alertmanager.
+ * result has no items. On error, the result has no external Alertmanagers. It has the built-in Alertmanager only when
+ * the user can read it and the choice is not `External`.
  */
 export function useDataSourcesForNotifications(): DataSourcesForNotificationsResult {
   const builtInAccess = hasBuiltInAlertmanagerReadAccess();
