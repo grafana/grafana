@@ -38,7 +38,7 @@ function sendsToExternal({ externalAccess, alertmanagersChoice }: NotificationsA
   return externalAccess && alertmanagersChoice !== AlertmanagerChoice.Internal;
 }
 
-export function narrowToDataSourcesForNotifications(
+function narrowToDataSourcesForNotifications(
   externals: AlertmanagerDataSourceInstance[],
   access: NotificationsAccess
 ): Alertmanager[] {
