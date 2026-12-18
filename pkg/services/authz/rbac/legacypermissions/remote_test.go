@@ -34,12 +34,17 @@ func TestRemoteRejectsBeforeLoading(t *testing.T) {
 		return types.WithAuthInfo(t.Context(), authn.NewAccessTokenAuthInfo(authn.Claims[authn.AccessTokenClaims]{Rest: authn.AccessTokenClaims{Namespace: ns, Permissions: grants}}))
 	}
 	granted := caller("stacks-1", "authz.grafana.app/userpermissions:get")
-	onBehalfOfUser := func(permissions, delegated []string) context.Context {
+	onBehalfOf := func(typ types.IdentityType, uid string, permissions, delegated []string) context.Context {
 		return types.WithAuthInfo(t.Context(), authn.NewIDTokenAuthInfo(
 			authn.Claims[authn.AccessTokenClaims]{Rest: authn.AccessTokenClaims{Namespace: "stacks-1", Permissions: permissions, DelegatedPermissions: delegated}},
-			&authn.Claims[authn.IDTokenClaims]{Rest: authn.IDTokenClaims{Namespace: "stacks-1", Type: types.TypeUser, Identifier: "other-user"}},
+			&authn.Claims[authn.IDTokenClaims]{Rest: authn.IDTokenClaims{Namespace: "stacks-1", Type: typ, Identifier: uid}},
 		))
 	}
+	onBehalfOfUser := func(permissions, delegated []string) context.Context {
+		return onBehalfOf(types.TypeUser, "other-user", permissions, delegated)
+	}
+	delegatedGrant := []string{"authz.grafana.app/userpermissions:get"}
+	onBehalfOfSelf := onBehalfOf(types.TypeUser, "user-7", nil, delegatedGrant)
 	for _, tc := range []struct {
 		name   string
 		ctx    context.Context
@@ -52,6 +57,11 @@ func TestRemoteRejectsBeforeLoading(t *testing.T) {
 		{"wrong tenant", caller("stacks-2", "authz.grafana.app/userpermissions:get"), nil, codes.PermissionDenied},
 		{"delegated grant on behalf of a user", onBehalfOfUser(nil, []string{"authz.grafana.app/userpermissions:get"}), nil, codes.PermissionDenied},
 		{"service and delegated grant on behalf of a user", onBehalfOfUser([]string{"authz.grafana.app/userpermissions:get"}, []string{"authz.grafana.app/userpermissions:get"}), nil, codes.PermissionDenied},
+		{"service grant only on behalf of the user", onBehalfOf(types.TypeUser, "user-7", delegatedGrant, nil), nil, codes.PermissionDenied},
+		{"on behalf of the user with global org", onBehalfOfSelf, func(r *authzv1.LegacyGetUserPermissionsRequest) { r.GlobalOrg = true }, codes.PermissionDenied},
+		{"on behalf of the user with no org membership", onBehalfOfSelf, func(r *authzv1.LegacyGetUserPermissionsRequest) { r.NoOrgMembership = true }, codes.PermissionDenied},
+		{"on behalf of the user with another type", onBehalfOfSelf, func(r *authzv1.LegacyGetUserPermissionsRequest) { r.Identity.Type = "service-account" }, codes.PermissionDenied},
+		{"on behalf of a service account for a user", onBehalfOf(types.TypeServiceAccount, "user-7", nil, delegatedGrant), nil, codes.PermissionDenied},
 		{"wildcard request", granted, func(r *authzv1.LegacyGetUserPermissionsRequest) { r.Namespace = "*" }, codes.InvalidArgument},
 		{"missing identity", granted, func(r *authzv1.LegacyGetUserPermissionsRequest) { r.Identity = nil }, codes.InvalidArgument},
 		{"missing UID", granted, func(r *authzv1.LegacyGetUserPermissionsRequest) { r.Identity.Uid = "" }, codes.InvalidArgument},
@@ -66,6 +76,19 @@ func TestRemoteRejectsBeforeLoading(t *testing.T) {
 			require.Equal(t, tc.code, status.Code(err))
 		})
 	}
+}
+
+func TestDelegatedSubject(t *testing.T) {
+	id := int64(7)
+	requested := &authzv1.LegacyPermissionIdentity{Type: "user", Uid: "7", InternalId: &id, Groups: []string{"requested"}}
+	caller := authn.NewIDTokenAuthInfo(authn.Claims[authn.AccessTokenClaims]{},
+		&authn.Claims[authn.IDTokenClaims]{Rest: authn.IDTokenClaims{Type: types.TypeUser, Identifier: "7", Groups: []string{"from-token"}}})
+	got := delegatedSubject(requested, caller)
+	require.Nil(t, got.InternalId, "a numeric UID must not select an internal ID")
+	require.Equal(t, []string{"from-token"}, got.Groups)
+	require.Equal(t, "7", got.Uid)
+	require.Equal(t, &id, requested.InternalId, "the request must not change")
+	require.Equal(t, []string{"requested"}, requested.Groups)
 }
 
 func TestRemoteCacheIsolationAndRefresh(t *testing.T) {
