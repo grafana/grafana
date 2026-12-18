@@ -5510,3 +5510,40 @@ func TestGitRepository_CompareFiles_HiddenPathRenames(t *testing.T) {
 		}
 	}
 }
+
+func TestGitRepository_Test_HangingServerHonorsContextDeadline(t *testing.T) {
+	release := make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-r.Context().Done():
+		case <-release:
+		}
+	}))
+	t.Cleanup(server.Close)
+	t.Cleanup(func() { close(release) })
+
+	config := &provisioning.Repository{Spec: provisioning.RepositorySpec{Type: provisioning.GitRepositoryType}}
+	gitRepo, err := NewRepository(t.Context(), config, RepositoryConfig{URL: server.URL + "/owner/repo", Branch: "main"}, nil, nil)
+	require.NoError(t, err)
+
+	ctx, cancel := context.WithTimeout(t.Context(), 200*time.Millisecond)
+	defer cancel()
+
+	done := make(chan struct{})
+	var results *provisioning.TestResults
+	go func() {
+		defer close(done)
+		results, err = gitRepo.Test(ctx)
+	}()
+
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("repository test did not return after context deadline")
+	}
+
+	require.NoError(t, err)
+	require.False(t, results.Success)
+	require.Len(t, results.Errors, 1)
+	require.Contains(t, results.Errors[0].Detail, context.DeadlineExceeded.Error())
+}
