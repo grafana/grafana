@@ -991,7 +991,7 @@ func Initialize(ctx context.Context, cfg *setting.Cfg, opts server.Options, apiO
 	if err != nil {
 		return nil, err
 	}
-	bootstrapService, err := provisioning3.ProvideBootstrapService(cfg, apiBuilder)
+	bootstrapService, err := provisioning3.ProvideBootstrapService(cfg, apiBuilder, orgService)
 	if err != nil {
 		return nil, err
 	}
@@ -1808,7 +1808,7 @@ func InitializeForTest(ctx context.Context, t sqlutil.ITestDB, testingT interfac
 	if err != nil {
 		return nil, err
 	}
-	bootstrapService, err := provisioning3.ProvideBootstrapService(cfg, apiBuilder)
+	bootstrapService, err := provisioning3.ProvideBootstrapService(cfg, apiBuilder, orgService)
 	if err != nil {
 		return nil, err
 	}

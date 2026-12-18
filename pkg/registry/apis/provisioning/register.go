@@ -459,11 +459,11 @@ func RegisterAPIServer(
 		return nil, nil
 	}
 
-	bootstrapConfig, err := bootstrapConfigFromSettings(cfg)
+	bootstrapPath, err := bootstrapPathFromSettings(cfg)
 	if err != nil {
 		return nil, err
 	}
-	allowedTargets := allowedSyncTargets(cfg.ProvisioningAllowedTargets, bootstrapConfig.Enabled())
+	allowedTargets := allowedSyncTargets(cfg.ProvisioningAllowedTargets, bootstrapPath != "")
 
 	// The router always publishes the manifests, but it serves their groups only as middleware.
 	if router.MiddlewareEnabled(cfg, features) {
@@ -531,6 +531,14 @@ func RegisterAPIServer(
 	return preferred, nil
 }
 
+// resyncInterval falls back to the default when [provisioning] resync_interval is unset.
+func resyncInterval(configured time.Duration) time.Duration {
+	if configured <= 0 {
+		return setting.ProvisioningControllerResyncIntervalDefault
+	}
+	return configured
+}
+
 // allowedSyncTargets drops the instance target when a bootstrap repository exists, since that
 // target needs an instance with no other repository. Saying so at admission beats a conflict.
 func allowedSyncTargets(configured []string, bootstrapEnabled bool) []provisioning.SyncTargetType {
@@ -544,32 +552,44 @@ func allowedSyncTargets(configured []string, bootstrapEnabled bool) []provisioni
 	return targets
 }
 
-// bootstrapConfigFromSettings reads [provisioning] bootstrap_path. A path set without the local
-// repository type is an error: enabling it here would widen what the instance accepts.
-func bootstrapConfigFromSettings(cfg *setting.Cfg) (bootstrap.Config, error) {
-	// Single namespace: the parser rejects a manifest whose namespace is not the repository's.
-	namespace := request.GetNamespaceMapper(cfg)(cfg.DefaultOrgID())
+// bootstrapPathFromSettings validates [provisioning] bootstrap_path and returns it, empty when
+// none is configured. A path set without the local repository type is an error: enabling it
+// here would widen what the instance accepts.
+func bootstrapPathFromSettings(cfg *setting.Cfg) (string, error) {
 	if cfg.ProvisioningBootstrapPath == "" {
-		// Still reconcilable, so a repository a previous run registered can be removed.
-		return bootstrap.Config{Namespace: namespace}, nil
+		return "", nil
 	}
 	// The path is granted to every local repository before the bootstrap repository exists,
 	// so a value admission would reject must not reach the permitted prefixes.
 	if err := bootstrap.ValidatePath(cfg.ProvisioningBootstrapPath); err != nil {
-		return bootstrap.Config{}, fmt.Errorf("[provisioning] bootstrap_path %q is not a valid local repository path: %w", cfg.ProvisioningBootstrapPath, err)
+		return "", fmt.Errorf("[provisioning] bootstrap_path %q is not a valid local repository path: %w", cfg.ProvisioningBootstrapPath, err)
 	}
 	if len(cfg.ProvisioningRepositoryTypes) > 0 &&
 		!slices.Contains(cfg.ProvisioningRepositoryTypes, string(provisioning.LocalRepositoryType)) {
-		return bootstrap.Config{}, fmt.Errorf("[provisioning] bootstrap_path requires the %q repository type to be enabled", provisioning.LocalRepositoryType)
+		return "", fmt.Errorf("[provisioning] bootstrap_path requires the %q repository type to be enabled", provisioning.LocalRepositoryType)
 	}
 	// Admission rejects a sync target that is not allowed, and the bootstrap repository always
 	// uses the same one, so a target it cannot use leaves the instance unprovisioned with
 	// nothing in the configuration to say why.
 	if !slices.Contains(cfg.ProvisioningAllowedTargets, string(bootstrap.SyncTarget)) {
-		return bootstrap.Config{}, fmt.Errorf("[provisioning] bootstrap_path requires the %q sync target to be allowed", bootstrap.SyncTarget)
+		return "", fmt.Errorf("[provisioning] bootstrap_path requires the %q sync target to be allowed", bootstrap.SyncTarget)
 	}
+	return cfg.ProvisioningBootstrapPath, nil
+}
 
-	return bootstrap.Config{Path: cfg.ProvisioningBootstrapPath, Namespace: namespace}, nil
+// bootstrapRegistrarFromSettings keeps one bootstrap repository per org. It is reconcilable
+// with no path too, so repositories a previous run registered can be removed.
+func bootstrapRegistrarFromSettings(cfg *setting.Cfg, orgSvc org.Service) (bootstrap.Registrar, error) {
+	path, err := bootstrapPathFromSettings(cfg)
+	if err != nil {
+		return bootstrap.Registrar{}, err
+	}
+	namespacer := request.GetNamespaceMapper(cfg)
+	return bootstrap.Registrar{
+		Path:             path,
+		DefaultNamespace: namespacer(cfg.DefaultOrgID()),
+		Orgs:             bootstrap.OrgNamespaceLister(namespacer, orgSvc),
+	}, nil
 }
 
 // TODO: Move specific endpoint authorization together with the rest of the logic.
