@@ -6,22 +6,29 @@ package rbac
 // checks it verb by verb.
 //
 // Everything is written out, with no helpers: a kind reads the way it would be
-// registered. Verbs are get, create, update, delete, get_permissions and
-// set_permissions; list and watch are get, patch is update, deletecollection is
-// delete, unless Requests says otherwise.
+// registered.
 //
-// Every verb lists translation.scopes.item, how V0 names one resource, even
-// where item is not a location; it repeats on every verb of a kind. A verb whose
-// V0 action takes no scope starts its stack scopes with "".
+// Verbs are the internal verbs Check accepts: get, create, update, delete,
+// get_permissions and set_permissions. List and watch are checked as get, patch
+// as update and deletecollection as delete, unless a Legacy entry's Requests
+// says otherwise. FolderRequired marks the verbs whose rules can be granted on
+// folders.
+//
+// Rules say what a grant means. Every kind declared here has one rule version,
+// RulesV1, granting each verb where /api grants it today. A kind adds a rule
+// version only when its rules change.
+//
+// Legacy is /api: each entry is an /api action, the rule version it maps to,
+// and the verbs it grants. Verbs that share an action share an entry. Action
+// sets are GlobalRoles, declared in resource_access_global_roles.go. Every
+// entry lists scopes.item, how /api names one resource, even where item is not
+// a location; it repeats on every entry of a kind. An action that takes no
+// scope starts its stack scopes with "".
 //
 // Locations say where a grant can point. They do not change how a request is
-// checked, except folders: a kind whose verbs list it inherits grants from
-// folders, and stack: a kind whose every verb lists only stack, with a V0 scope,
-// is checked against "*" for one resource.
-//
-// Action sets are not derived from the ossaccesscontrol action lists, so a
-// change to those lists must be made here as well; TestResourceAccessRegistry
-// fails until it is.
+// checked, except folders: a kind whose Legacy entries list it inherits grants
+// from folders, and stack: a kind whose every Legacy entry lists only stack,
+// with a scope, is checked against "*" for one resource.
 func resourceAccessDeclarations() []ResourceAccess {
 	return []ResourceAccess{
 		// notifications.alerting.grafana.app
@@ -29,72 +36,88 @@ func resourceAccessDeclarations() []ResourceAccess {
 		{
 			Group:    "notifications.alerting.grafana.app",
 			Resource: "routingtrees",
-			Verbs: map[string]VerbAccess{
-				"get": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action:     "notifications.alerting.grafana.app/routingtrees:get",
-						ActionSets: []string{"notifications.alerting.grafana.app/routingtrees:view", "notifications.alerting.grafana.app/routingtrees:edit", "notifications.alerting.grafana.app/routingtrees:admin"},
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"notifications.alerting.grafana.app/routingtrees:uid:{name}"},
-						},
+			Verbs: map[string]InternalVerb{
+				"get":             {},
+				"create":          {},
+				"update":          {},
+				"delete":          {},
+				"get_permissions": {},
+				"set_permissions": {},
+			},
+			Rules: map[string]RuleVersion{
+				RulesV1: {
+					Status: VersionSupported,
+					Verbs: map[string]Rule{
+						"get":             {Locations: []Location{LocationStack, LocationItem}},
+						"create":          {Locations: []Location{LocationStack}},
+						"update":          {Locations: []Location{LocationStack, LocationItem}},
+						"delete":          {Locations: []Location{LocationStack, LocationItem}},
+						"get_permissions": {Locations: []Location{LocationStack, LocationItem}},
+						"set_permissions": {Locations: []Location{LocationStack, LocationItem}},
 					},
 				},
-				"create": {
-					Locations: []Location{LocationStack},
-					Translation: Translation{
-						Action: "notifications.alerting.grafana.app/routingtrees:create",
-						Scopes: map[Location][]string{
-							LocationStack: {"", "*"},
-							LocationItem:  {"notifications.alerting.grafana.app/routingtrees:uid:{name}"},
-						},
+			},
+			Legacy: []LegacyPermission{
+				{
+					Action:      "notifications.alerting.grafana.app/routingtrees:get",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"get"},
+					Locations:   []Location{LocationStack, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"notifications.alerting.grafana.app/routingtrees:uid:{name}"},
 					},
 				},
-				"update": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action:     "notifications.alerting.grafana.app/routingtrees:update",
-						ActionSets: []string{"notifications.alerting.grafana.app/routingtrees:edit", "notifications.alerting.grafana.app/routingtrees:admin"},
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"notifications.alerting.grafana.app/routingtrees:uid:{name}"},
-						},
+				{
+					Action:      "notifications.alerting.grafana.app/routingtrees:create",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"create"},
+					Locations:   []Location{LocationStack},
+					Scopes: map[Location][]string{
+						LocationStack: {"", "*"},
+						LocationItem:  {"notifications.alerting.grafana.app/routingtrees:uid:{name}"},
 					},
 				},
-				"delete": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action:     "notifications.alerting.grafana.app/routingtrees:delete",
-						ActionSets: []string{"notifications.alerting.grafana.app/routingtrees:edit", "notifications.alerting.grafana.app/routingtrees:admin"},
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"notifications.alerting.grafana.app/routingtrees:uid:{name}"},
-						},
+				{
+					Action:      "notifications.alerting.grafana.app/routingtrees:update",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"update"},
+					Locations:   []Location{LocationStack, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"notifications.alerting.grafana.app/routingtrees:uid:{name}"},
+					},
+				},
+				{
+					Action:      "notifications.alerting.grafana.app/routingtrees:delete",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"delete"},
+					Locations:   []Location{LocationStack, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"notifications.alerting.grafana.app/routingtrees:uid:{name}"},
 					},
 				},
 				// accesscontrol.ActionAlertingRoutesPermissionsWrite: the constant names are swapped.
-				"get_permissions": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action:     "notifications.alerting.grafana.app/routingtrees:get_permissions",
-						ActionSets: []string{"notifications.alerting.grafana.app/routingtrees:admin"},
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"notifications.alerting.grafana.app/routingtrees:uid:{name}"},
-						},
+				{
+					Action:      "notifications.alerting.grafana.app/routingtrees:get_permissions",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"get_permissions"},
+					Locations:   []Location{LocationStack, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"notifications.alerting.grafana.app/routingtrees:uid:{name}"},
 					},
 				},
 				// accesscontrol.ActionAlertingRoutesPermissionsRead: the constant names are swapped.
-				"set_permissions": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action:     "notifications.alerting.grafana.app/routingtrees:set_permissions",
-						ActionSets: []string{"notifications.alerting.grafana.app/routingtrees:admin"},
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"notifications.alerting.grafana.app/routingtrees:uid:{name}"},
-						},
+				{
+					Action:      "notifications.alerting.grafana.app/routingtrees:set_permissions",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"set_permissions"},
+					Locations:   []Location{LocationStack, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"notifications.alerting.grafana.app/routingtrees:uid:{name}"},
 					},
 				},
 			},
@@ -102,45 +125,62 @@ func resourceAccessDeclarations() []ResourceAccess {
 		{
 			Group:    "notifications.alerting.grafana.app",
 			Resource: "alertmanagerimports",
-			Verbs: map[string]VerbAccess{
-				"get": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action: "notifications.alerting.grafana.app/alertmanagerimports:get",
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"notifications.alerting.grafana.app/alertmanagerimports:uid:{name}"},
-						},
+			Verbs: map[string]InternalVerb{
+				"get":    {},
+				"create": {},
+				"update": {},
+				"delete": {},
+			},
+			Rules: map[string]RuleVersion{
+				RulesV1: {
+					Status: VersionSupported,
+					Verbs: map[string]Rule{
+						"get":    {Locations: []Location{LocationStack, LocationItem}},
+						"create": {Locations: []Location{LocationStack}},
+						"update": {Locations: []Location{LocationStack, LocationItem}},
+						"delete": {Locations: []Location{LocationStack, LocationItem}},
 					},
 				},
-				"create": {
-					Locations: []Location{LocationStack},
-					Translation: Translation{
-						Action: "notifications.alerting.grafana.app/alertmanagerimports:create",
-						Scopes: map[Location][]string{
-							LocationStack: {"", "*"},
-							LocationItem:  {"notifications.alerting.grafana.app/alertmanagerimports:uid:{name}"},
-						},
+			},
+			Legacy: []LegacyPermission{
+				{
+					Action:      "notifications.alerting.grafana.app/alertmanagerimports:get",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"get"},
+					Locations:   []Location{LocationStack, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"notifications.alerting.grafana.app/alertmanagerimports:uid:{name}"},
 					},
 				},
-				"update": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action: "notifications.alerting.grafana.app/alertmanagerimports:update",
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"notifications.alerting.grafana.app/alertmanagerimports:uid:{name}"},
-						},
+				{
+					Action:      "notifications.alerting.grafana.app/alertmanagerimports:create",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"create"},
+					Locations:   []Location{LocationStack},
+					Scopes: map[Location][]string{
+						LocationStack: {"", "*"},
+						LocationItem:  {"notifications.alerting.grafana.app/alertmanagerimports:uid:{name}"},
 					},
 				},
-				"delete": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action: "notifications.alerting.grafana.app/alertmanagerimports:delete",
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"notifications.alerting.grafana.app/alertmanagerimports:uid:{name}"},
-						},
+				{
+					Action:      "notifications.alerting.grafana.app/alertmanagerimports:update",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"update"},
+					Locations:   []Location{LocationStack, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"notifications.alerting.grafana.app/alertmanagerimports:uid:{name}"},
+					},
+				},
+				{
+					Action:      "notifications.alerting.grafana.app/alertmanagerimports:delete",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"delete"},
+					Locations:   []Location{LocationStack, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"notifications.alerting.grafana.app/alertmanagerimports:uid:{name}"},
 					},
 				},
 			},
@@ -150,54 +190,56 @@ func resourceAccessDeclarations() []ResourceAccess {
 			// alert.silences:uid:{name} is a scope no grant has, so only folders decide.
 			Group:    "notifications.alerting.grafana.app",
 			Resource: "silences",
-			Verbs: map[string]VerbAccess{
-				"get": {
-					Locations: []Location{LocationStack, LocationFolders},
-					Translation: Translation{
-						Action:     "alert.silences:read",
-						ActionSets: []string{"folders:view", "folders:edit", "folders:admin"},
-						Scopes: map[Location][]string{
-							LocationStack:   {"*"},
-							LocationFolders: {"folders:uid:{name}"},
-							LocationItem:    {"alert.silences:uid:{name}"},
-						},
+			Verbs: map[string]InternalVerb{
+				"get":    {FolderRequired: true},
+				"create": {FolderRequired: true},
+				"update": {FolderRequired: true},
+				"delete": {FolderRequired: true},
+			},
+			Rules: map[string]RuleVersion{
+				RulesV1: {
+					Status: VersionSupported,
+					Verbs: map[string]Rule{
+						"get":    {Locations: []Location{LocationStack, LocationFolders}},
+						"create": {Locations: []Location{LocationStack, LocationFolders}},
+						"update": {Locations: []Location{LocationStack, LocationFolders}},
+						"delete": {Locations: []Location{LocationStack, LocationFolders}},
 					},
 				},
-				"create": {
-					Locations: []Location{LocationStack, LocationFolders},
-					Translation: Translation{
-						Action:     "alert.silences:create",
-						ActionSets: []string{"folders:edit", "folders:admin"},
-						Scopes: map[Location][]string{
-							LocationStack:   {"*"},
-							LocationFolders: {"folders:uid:{name}"},
-							LocationItem:    {"alert.silences:uid:{name}"},
-						},
+			},
+			Legacy: []LegacyPermission{
+				{
+					Action:      "alert.silences:read",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"get"},
+					Locations:   []Location{LocationStack, LocationFolders},
+					Scopes: map[Location][]string{
+						LocationStack:   {"*"},
+						LocationFolders: {"folders:uid:{name}"},
+						LocationItem:    {"alert.silences:uid:{name}"},
 					},
 				},
-				"update": {
-					Locations: []Location{LocationStack, LocationFolders},
-					Translation: Translation{
-						Action:     "alert.silences:write",
-						ActionSets: []string{"folders:edit", "folders:admin"},
-						Scopes: map[Location][]string{
-							LocationStack:   {"*"},
-							LocationFolders: {"folders:uid:{name}"},
-							LocationItem:    {"alert.silences:uid:{name}"},
-						},
+				{
+					Action:      "alert.silences:create",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"create"},
+					Locations:   []Location{LocationStack, LocationFolders},
+					Scopes: map[Location][]string{
+						LocationStack:   {"*"},
+						LocationFolders: {"folders:uid:{name}"},
+						LocationItem:    {"alert.silences:uid:{name}"},
 					},
 				},
 				// There is no alert.silences:delete: expiring a silence is a write.
-				"delete": {
-					Locations: []Location{LocationStack, LocationFolders},
-					Translation: Translation{
-						Action:     "alert.silences:write",
-						ActionSets: []string{"folders:edit", "folders:admin"},
-						Scopes: map[Location][]string{
-							LocationStack:   {"*"},
-							LocationFolders: {"folders:uid:{name}"},
-							LocationItem:    {"alert.silences:uid:{name}"},
-						},
+				{
+					Action:      "alert.silences:write",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"update", "delete"},
+					Locations:   []Location{LocationStack, LocationFolders},
+					Scopes: map[Location][]string{
+						LocationStack:   {"*"},
+						LocationFolders: {"folders:uid:{name}"},
+						LocationItem:    {"alert.silences:uid:{name}"},
 					},
 				},
 			},
@@ -205,45 +247,62 @@ func resourceAccessDeclarations() []ResourceAccess {
 		{
 			Group:    "notifications.alerting.grafana.app",
 			Resource: "inhibitionrules",
-			Verbs: map[string]VerbAccess{
-				"get": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action: "alert.notifications.inhibition-rules:read",
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"inhibition-rules:uid:{name}"},
-						},
+			Verbs: map[string]InternalVerb{
+				"get":    {},
+				"create": {},
+				"update": {},
+				"delete": {},
+			},
+			Rules: map[string]RuleVersion{
+				RulesV1: {
+					Status: VersionSupported,
+					Verbs: map[string]Rule{
+						"get":    {Locations: []Location{LocationStack, LocationItem}},
+						"create": {Locations: []Location{LocationStack}},
+						"update": {Locations: []Location{LocationStack, LocationItem}},
+						"delete": {Locations: []Location{LocationStack, LocationItem}},
 					},
 				},
-				"create": {
-					Locations: []Location{LocationStack},
-					Translation: Translation{
-						Action: "alert.notifications.inhibition-rules:write",
-						Scopes: map[Location][]string{
-							LocationStack: {"", "*"},
-							LocationItem:  {"inhibition-rules:uid:{name}"},
-						},
+			},
+			Legacy: []LegacyPermission{
+				{
+					Action:      "alert.notifications.inhibition-rules:read",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"get"},
+					Locations:   []Location{LocationStack, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"inhibition-rules:uid:{name}"},
 					},
 				},
-				"update": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action: "alert.notifications.inhibition-rules:write",
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"inhibition-rules:uid:{name}"},
-						},
+				{
+					Action:      "alert.notifications.inhibition-rules:write",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"create"},
+					Locations:   []Location{LocationStack},
+					Scopes: map[Location][]string{
+						LocationStack: {"", "*"},
+						LocationItem:  {"inhibition-rules:uid:{name}"},
 					},
 				},
-				"delete": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action: "alert.notifications.inhibition-rules:delete",
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"inhibition-rules:uid:{name}"},
-						},
+				{
+					Action:      "alert.notifications.inhibition-rules:write",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"update"},
+					Locations:   []Location{LocationStack, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"inhibition-rules:uid:{name}"},
+					},
+				},
+				{
+					Action:      "alert.notifications.inhibition-rules:delete",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"delete"},
+					Locations:   []Location{LocationStack, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"inhibition-rules:uid:{name}"},
 					},
 				},
 			},
@@ -252,45 +311,52 @@ func resourceAccessDeclarations() []ResourceAccess {
 			// The API checks unscoped actions; create is a write.
 			Group:    "notifications.alerting.grafana.app",
 			Resource: "templategroups",
-			Verbs: map[string]VerbAccess{
-				"get": {
-					Locations: []Location{LocationStack},
-					Translation: Translation{
-						Action: "alert.notifications.templates:read",
-						Scopes: map[Location][]string{
-							LocationStack: {"", "*"},
-							LocationItem:  {"alert.notifications.templates:uid:{name}"},
-						},
+			Verbs: map[string]InternalVerb{
+				"get":    {},
+				"create": {},
+				"update": {},
+				"delete": {},
+			},
+			Rules: map[string]RuleVersion{
+				RulesV1: {
+					Status: VersionSupported,
+					Verbs: map[string]Rule{
+						"get":    {Locations: []Location{LocationStack}},
+						"create": {Locations: []Location{LocationStack}},
+						"update": {Locations: []Location{LocationStack}},
+						"delete": {Locations: []Location{LocationStack}},
 					},
 				},
-				"create": {
-					Locations: []Location{LocationStack},
-					Translation: Translation{
-						Action: "alert.notifications.templates:write",
-						Scopes: map[Location][]string{
-							LocationStack: {"", "*"},
-							LocationItem:  {"alert.notifications.templates:uid:{name}"},
-						},
+			},
+			Legacy: []LegacyPermission{
+				{
+					Action:      "alert.notifications.templates:read",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"get"},
+					Locations:   []Location{LocationStack},
+					Scopes: map[Location][]string{
+						LocationStack: {"", "*"},
+						LocationItem:  {"alert.notifications.templates:uid:{name}"},
 					},
 				},
-				"update": {
-					Locations: []Location{LocationStack},
-					Translation: Translation{
-						Action: "alert.notifications.templates:write",
-						Scopes: map[Location][]string{
-							LocationStack: {"", "*"},
-							LocationItem:  {"alert.notifications.templates:uid:{name}"},
-						},
+				{
+					Action:      "alert.notifications.templates:write",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"create", "update"},
+					Locations:   []Location{LocationStack},
+					Scopes: map[Location][]string{
+						LocationStack: {"", "*"},
+						LocationItem:  {"alert.notifications.templates:uid:{name}"},
 					},
 				},
-				"delete": {
-					Locations: []Location{LocationStack},
-					Translation: Translation{
-						Action: "alert.notifications.templates:delete",
-						Scopes: map[Location][]string{
-							LocationStack: {"", "*"},
-							LocationItem:  {"alert.notifications.templates:uid:{name}"},
-						},
+				{
+					Action:      "alert.notifications.templates:delete",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"delete"},
+					Locations:   []Location{LocationStack},
+					Scopes: map[Location][]string{
+						LocationStack: {"", "*"},
+						LocationItem:  {"alert.notifications.templates:uid:{name}"},
 					},
 				},
 			},
@@ -299,45 +365,52 @@ func resourceAccessDeclarations() []ResourceAccess {
 			// The API checks unscoped actions; create is a write.
 			Group:    "notifications.alerting.grafana.app",
 			Resource: "timeintervals",
-			Verbs: map[string]VerbAccess{
-				"get": {
-					Locations: []Location{LocationStack},
-					Translation: Translation{
-						Action: "alert.notifications.time-intervals:read",
-						Scopes: map[Location][]string{
-							LocationStack: {"", "*"},
-							LocationItem:  {"alert.notifications.time-intervals:uid:{name}"},
-						},
+			Verbs: map[string]InternalVerb{
+				"get":    {},
+				"create": {},
+				"update": {},
+				"delete": {},
+			},
+			Rules: map[string]RuleVersion{
+				RulesV1: {
+					Status: VersionSupported,
+					Verbs: map[string]Rule{
+						"get":    {Locations: []Location{LocationStack}},
+						"create": {Locations: []Location{LocationStack}},
+						"update": {Locations: []Location{LocationStack}},
+						"delete": {Locations: []Location{LocationStack}},
 					},
 				},
-				"create": {
-					Locations: []Location{LocationStack},
-					Translation: Translation{
-						Action: "alert.notifications.time-intervals:write",
-						Scopes: map[Location][]string{
-							LocationStack: {"", "*"},
-							LocationItem:  {"alert.notifications.time-intervals:uid:{name}"},
-						},
+			},
+			Legacy: []LegacyPermission{
+				{
+					Action:      "alert.notifications.time-intervals:read",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"get"},
+					Locations:   []Location{LocationStack},
+					Scopes: map[Location][]string{
+						LocationStack: {"", "*"},
+						LocationItem:  {"alert.notifications.time-intervals:uid:{name}"},
 					},
 				},
-				"update": {
-					Locations: []Location{LocationStack},
-					Translation: Translation{
-						Action: "alert.notifications.time-intervals:write",
-						Scopes: map[Location][]string{
-							LocationStack: {"", "*"},
-							LocationItem:  {"alert.notifications.time-intervals:uid:{name}"},
-						},
+				{
+					Action:      "alert.notifications.time-intervals:write",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"create", "update"},
+					Locations:   []Location{LocationStack},
+					Scopes: map[Location][]string{
+						LocationStack: {"", "*"},
+						LocationItem:  {"alert.notifications.time-intervals:uid:{name}"},
 					},
 				},
-				"delete": {
-					Locations: []Location{LocationStack},
-					Translation: Translation{
-						Action: "alert.notifications.time-intervals:delete",
-						Scopes: map[Location][]string{
-							LocationStack: {"", "*"},
-							LocationItem:  {"alert.notifications.time-intervals:uid:{name}"},
-						},
+				{
+					Action:      "alert.notifications.time-intervals:delete",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"delete"},
+					Locations:   []Location{LocationStack},
+					Scopes: map[Location][]string{
+						LocationStack: {"", "*"},
+						LocationItem:  {"alert.notifications.time-intervals:uid:{name}"},
 					},
 				},
 			},
@@ -348,35 +421,40 @@ func resourceAccessDeclarations() []ResourceAccess {
 			// declaration cannot express.
 			Group:    "notifications.alerting.grafana.app",
 			Resource: "configs",
-			Verbs: map[string]VerbAccess{
-				"get": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action: "notifications.alerting.grafana.app/configs:get",
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"configs:uid:{name}"},
-						},
+			Verbs: map[string]InternalVerb{
+				"get":    {},
+				"create": {},
+				"update": {},
+			},
+			Rules: map[string]RuleVersion{
+				RulesV1: {
+					Status: VersionSupported,
+					Verbs: map[string]Rule{
+						"get":    {Locations: []Location{LocationStack, LocationItem}},
+						"create": {Locations: []Location{LocationStack, LocationItem}},
+						"update": {Locations: []Location{LocationStack, LocationItem}},
 					},
 				},
-				"create": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action: "notifications.alerting.grafana.app/configs:update",
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"configs:uid:{name}"},
-						},
+			},
+			Legacy: []LegacyPermission{
+				{
+					Action:      "notifications.alerting.grafana.app/configs:get",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"get"},
+					Locations:   []Location{LocationStack, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"configs:uid:{name}"},
 					},
 				},
-				"update": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action: "notifications.alerting.grafana.app/configs:update",
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"configs:uid:{name}"},
-						},
+				{
+					Action:      "notifications.alerting.grafana.app/configs:update",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"create", "update"},
+					Locations:   []Location{LocationStack, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"configs:uid:{name}"},
 					},
 				},
 			},
@@ -385,35 +463,40 @@ func resourceAccessDeclarations() []ResourceAccess {
 			// The status of the Config singleton.
 			Group:    "notifications.alerting.grafana.app",
 			Resource: "configs/status",
-			Verbs: map[string]VerbAccess{
-				"get": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action: "notifications.alerting.grafana.app/configs:get",
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"configs:uid:{name}"},
-						},
+			Verbs: map[string]InternalVerb{
+				"get":    {},
+				"create": {},
+				"update": {},
+			},
+			Rules: map[string]RuleVersion{
+				RulesV1: {
+					Status: VersionSupported,
+					Verbs: map[string]Rule{
+						"get":    {Locations: []Location{LocationStack, LocationItem}},
+						"create": {Locations: []Location{LocationStack, LocationItem}},
+						"update": {Locations: []Location{LocationStack, LocationItem}},
 					},
 				},
-				"create": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action: "notifications.alerting.grafana.app/configs/status:update",
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"configs:uid:{name}"},
-						},
+			},
+			Legacy: []LegacyPermission{
+				{
+					Action:      "notifications.alerting.grafana.app/configs:get",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"get"},
+					Locations:   []Location{LocationStack, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"configs:uid:{name}"},
 					},
 				},
-				"update": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action: "notifications.alerting.grafana.app/configs/status:update",
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"configs:uid:{name}"},
-						},
+				{
+					Action:      "notifications.alerting.grafana.app/configs/status:update",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"create", "update"},
+					Locations:   []Location{LocationStack, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"configs:uid:{name}"},
 					},
 				},
 			},
@@ -428,53 +511,66 @@ func resourceAccessDeclarations() []ResourceAccess {
 			// folder whose UID equals a rule UID.
 			Group:    "rules.alerting.grafana.app",
 			Resource: "alertrules",
-			Verbs: map[string]VerbAccess{
-				"get": {
-					Locations: []Location{LocationStack, LocationFolders},
-					Translation: Translation{
-						Action:     "alert.rules:read",
-						ActionSets: []string{"folders:view", "folders:edit", "folders:admin"},
-						Scopes: map[Location][]string{
-							LocationStack:   {"*"},
-							LocationFolders: {"folders:uid:{name}"},
-							LocationItem:    {"alert.rules:uid:{name}"},
-						},
+			Verbs: map[string]InternalVerb{
+				"get":    {FolderRequired: true},
+				"create": {FolderRequired: true},
+				"update": {FolderRequired: true},
+				"delete": {FolderRequired: true},
+			},
+			Rules: map[string]RuleVersion{
+				RulesV1: {
+					Status: VersionSupported,
+					Verbs: map[string]Rule{
+						"get":    {Locations: []Location{LocationStack, LocationFolders}},
+						"create": {Locations: []Location{LocationStack, LocationFolders}},
+						"update": {Locations: []Location{LocationStack, LocationFolders}},
+						"delete": {Locations: []Location{LocationStack, LocationFolders}},
 					},
 				},
-				"create": {
-					Locations: []Location{LocationStack, LocationFolders},
-					Translation: Translation{
-						Action:     "alert.rules:create",
-						ActionSets: []string{"folders:edit", "folders:admin"},
-						Scopes: map[Location][]string{
-							LocationStack:   {"*"},
-							LocationFolders: {"folders:uid:{name}"},
-							LocationItem:    {"alert.rules:uid:{name}"},
-						},
+			},
+			Legacy: []LegacyPermission{
+				{
+					Action:      "alert.rules:read",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"get"},
+					Locations:   []Location{LocationStack, LocationFolders},
+					Scopes: map[Location][]string{
+						LocationStack:   {"*"},
+						LocationFolders: {"folders:uid:{name}"},
+						LocationItem:    {"alert.rules:uid:{name}"},
 					},
 				},
-				"update": {
-					Locations: []Location{LocationStack, LocationFolders},
-					Translation: Translation{
-						Action:     "alert.rules:write",
-						ActionSets: []string{"folders:edit", "folders:admin"},
-						Scopes: map[Location][]string{
-							LocationStack:   {"*"},
-							LocationFolders: {"folders:uid:{name}"},
-							LocationItem:    {"alert.rules:uid:{name}"},
-						},
+				{
+					Action:      "alert.rules:create",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"create"},
+					Locations:   []Location{LocationStack, LocationFolders},
+					Scopes: map[Location][]string{
+						LocationStack:   {"*"},
+						LocationFolders: {"folders:uid:{name}"},
+						LocationItem:    {"alert.rules:uid:{name}"},
 					},
 				},
-				"delete": {
-					Locations: []Location{LocationStack, LocationFolders},
-					Translation: Translation{
-						Action:     "alert.rules:delete",
-						ActionSets: []string{"folders:edit", "folders:admin"},
-						Scopes: map[Location][]string{
-							LocationStack:   {"*"},
-							LocationFolders: {"folders:uid:{name}"},
-							LocationItem:    {"alert.rules:uid:{name}"},
-						},
+				{
+					Action:      "alert.rules:write",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"update"},
+					Locations:   []Location{LocationStack, LocationFolders},
+					Scopes: map[Location][]string{
+						LocationStack:   {"*"},
+						LocationFolders: {"folders:uid:{name}"},
+						LocationItem:    {"alert.rules:uid:{name}"},
+					},
+				},
+				{
+					Action:      "alert.rules:delete",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"delete"},
+					Locations:   []Location{LocationStack, LocationFolders},
+					Scopes: map[Location][]string{
+						LocationStack:   {"*"},
+						LocationFolders: {"folders:uid:{name}"},
+						LocationItem:    {"alert.rules:uid:{name}"},
 					},
 				},
 			},
@@ -483,53 +579,66 @@ func resourceAccessDeclarations() []ResourceAccess {
 			// Granted on folders only, as alertrules.
 			Group:    "rules.alerting.grafana.app",
 			Resource: "recordingrules",
-			Verbs: map[string]VerbAccess{
-				"get": {
-					Locations: []Location{LocationStack, LocationFolders},
-					Translation: Translation{
-						Action:     "alert.rules:read",
-						ActionSets: []string{"folders:view", "folders:edit", "folders:admin"},
-						Scopes: map[Location][]string{
-							LocationStack:   {"*"},
-							LocationFolders: {"folders:uid:{name}"},
-							LocationItem:    {"alert.rules:uid:{name}"},
-						},
+			Verbs: map[string]InternalVerb{
+				"get":    {FolderRequired: true},
+				"create": {FolderRequired: true},
+				"update": {FolderRequired: true},
+				"delete": {FolderRequired: true},
+			},
+			Rules: map[string]RuleVersion{
+				RulesV1: {
+					Status: VersionSupported,
+					Verbs: map[string]Rule{
+						"get":    {Locations: []Location{LocationStack, LocationFolders}},
+						"create": {Locations: []Location{LocationStack, LocationFolders}},
+						"update": {Locations: []Location{LocationStack, LocationFolders}},
+						"delete": {Locations: []Location{LocationStack, LocationFolders}},
 					},
 				},
-				"create": {
-					Locations: []Location{LocationStack, LocationFolders},
-					Translation: Translation{
-						Action:     "alert.rules:create",
-						ActionSets: []string{"folders:edit", "folders:admin"},
-						Scopes: map[Location][]string{
-							LocationStack:   {"*"},
-							LocationFolders: {"folders:uid:{name}"},
-							LocationItem:    {"alert.rules:uid:{name}"},
-						},
+			},
+			Legacy: []LegacyPermission{
+				{
+					Action:      "alert.rules:read",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"get"},
+					Locations:   []Location{LocationStack, LocationFolders},
+					Scopes: map[Location][]string{
+						LocationStack:   {"*"},
+						LocationFolders: {"folders:uid:{name}"},
+						LocationItem:    {"alert.rules:uid:{name}"},
 					},
 				},
-				"update": {
-					Locations: []Location{LocationStack, LocationFolders},
-					Translation: Translation{
-						Action:     "alert.rules:write",
-						ActionSets: []string{"folders:edit", "folders:admin"},
-						Scopes: map[Location][]string{
-							LocationStack:   {"*"},
-							LocationFolders: {"folders:uid:{name}"},
-							LocationItem:    {"alert.rules:uid:{name}"},
-						},
+				{
+					Action:      "alert.rules:create",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"create"},
+					Locations:   []Location{LocationStack, LocationFolders},
+					Scopes: map[Location][]string{
+						LocationStack:   {"*"},
+						LocationFolders: {"folders:uid:{name}"},
+						LocationItem:    {"alert.rules:uid:{name}"},
 					},
 				},
-				"delete": {
-					Locations: []Location{LocationStack, LocationFolders},
-					Translation: Translation{
-						Action:     "alert.rules:delete",
-						ActionSets: []string{"folders:edit", "folders:admin"},
-						Scopes: map[Location][]string{
-							LocationStack:   {"*"},
-							LocationFolders: {"folders:uid:{name}"},
-							LocationItem:    {"alert.rules:uid:{name}"},
-						},
+				{
+					Action:      "alert.rules:write",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"update"},
+					Locations:   []Location{LocationStack, LocationFolders},
+					Scopes: map[Location][]string{
+						LocationStack:   {"*"},
+						LocationFolders: {"folders:uid:{name}"},
+						LocationItem:    {"alert.rules:uid:{name}"},
+					},
+				},
+				{
+					Action:      "alert.rules:delete",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"delete"},
+					Locations:   []Location{LocationStack, LocationFolders},
+					Scopes: map[Location][]string{
+						LocationStack:   {"*"},
+						LocationFolders: {"folders:uid:{name}"},
+						LocationItem:    {"alert.rules:uid:{name}"},
 					},
 				},
 			},
@@ -538,53 +647,66 @@ func resourceAccessDeclarations() []ResourceAccess {
 			// Granted on folders only, as alertrules.
 			Group:    "rules.alerting.grafana.app",
 			Resource: "rulesequences",
-			Verbs: map[string]VerbAccess{
-				"get": {
-					Locations: []Location{LocationStack, LocationFolders},
-					Translation: Translation{
-						Action:     "alert.rules:read",
-						ActionSets: []string{"folders:view", "folders:edit", "folders:admin"},
-						Scopes: map[Location][]string{
-							LocationStack:   {"*"},
-							LocationFolders: {"folders:uid:{name}"},
-							LocationItem:    {"alert.rules:uid:{name}"},
-						},
+			Verbs: map[string]InternalVerb{
+				"get":    {FolderRequired: true},
+				"create": {FolderRequired: true},
+				"update": {FolderRequired: true},
+				"delete": {FolderRequired: true},
+			},
+			Rules: map[string]RuleVersion{
+				RulesV1: {
+					Status: VersionSupported,
+					Verbs: map[string]Rule{
+						"get":    {Locations: []Location{LocationStack, LocationFolders}},
+						"create": {Locations: []Location{LocationStack, LocationFolders}},
+						"update": {Locations: []Location{LocationStack, LocationFolders}},
+						"delete": {Locations: []Location{LocationStack, LocationFolders}},
 					},
 				},
-				"create": {
-					Locations: []Location{LocationStack, LocationFolders},
-					Translation: Translation{
-						Action:     "alert.rules:create",
-						ActionSets: []string{"folders:edit", "folders:admin"},
-						Scopes: map[Location][]string{
-							LocationStack:   {"*"},
-							LocationFolders: {"folders:uid:{name}"},
-							LocationItem:    {"alert.rules:uid:{name}"},
-						},
+			},
+			Legacy: []LegacyPermission{
+				{
+					Action:      "alert.rules:read",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"get"},
+					Locations:   []Location{LocationStack, LocationFolders},
+					Scopes: map[Location][]string{
+						LocationStack:   {"*"},
+						LocationFolders: {"folders:uid:{name}"},
+						LocationItem:    {"alert.rules:uid:{name}"},
 					},
 				},
-				"update": {
-					Locations: []Location{LocationStack, LocationFolders},
-					Translation: Translation{
-						Action:     "alert.rules:write",
-						ActionSets: []string{"folders:edit", "folders:admin"},
-						Scopes: map[Location][]string{
-							LocationStack:   {"*"},
-							LocationFolders: {"folders:uid:{name}"},
-							LocationItem:    {"alert.rules:uid:{name}"},
-						},
+				{
+					Action:      "alert.rules:create",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"create"},
+					Locations:   []Location{LocationStack, LocationFolders},
+					Scopes: map[Location][]string{
+						LocationStack:   {"*"},
+						LocationFolders: {"folders:uid:{name}"},
+						LocationItem:    {"alert.rules:uid:{name}"},
 					},
 				},
-				"delete": {
-					Locations: []Location{LocationStack, LocationFolders},
-					Translation: Translation{
-						Action:     "alert.rules:delete",
-						ActionSets: []string{"folders:edit", "folders:admin"},
-						Scopes: map[Location][]string{
-							LocationStack:   {"*"},
-							LocationFolders: {"folders:uid:{name}"},
-							LocationItem:    {"alert.rules:uid:{name}"},
-						},
+				{
+					Action:      "alert.rules:write",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"update"},
+					Locations:   []Location{LocationStack, LocationFolders},
+					Scopes: map[Location][]string{
+						LocationStack:   {"*"},
+						LocationFolders: {"folders:uid:{name}"},
+						LocationItem:    {"alert.rules:uid:{name}"},
+					},
+				},
+				{
+					Action:      "alert.rules:delete",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"delete"},
+					Locations:   []Location{LocationStack, LocationFolders},
+					Scopes: map[Location][]string{
+						LocationStack:   {"*"},
+						LocationFolders: {"folders:uid:{name}"},
+						LocationItem:    {"alert.rules:uid:{name}"},
 					},
 				},
 			},
@@ -594,35 +716,40 @@ func resourceAccessDeclarations() []ResourceAccess {
 			// own authorizer also limits create to the service identity.
 			Group:    "rules.alerting.grafana.app",
 			Resource: "configs",
-			Verbs: map[string]VerbAccess{
-				"get": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action: "rules.alerting.grafana.app/configs:get",
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"rules-configs:uid:{name}"},
-						},
+			Verbs: map[string]InternalVerb{
+				"get":    {},
+				"create": {},
+				"update": {},
+			},
+			Rules: map[string]RuleVersion{
+				RulesV1: {
+					Status: VersionSupported,
+					Verbs: map[string]Rule{
+						"get":    {Locations: []Location{LocationStack, LocationItem}},
+						"create": {Locations: []Location{LocationStack, LocationItem}},
+						"update": {Locations: []Location{LocationStack, LocationItem}},
 					},
 				},
-				"create": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action: "rules.alerting.grafana.app/configs:update",
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"rules-configs:uid:{name}"},
-						},
+			},
+			Legacy: []LegacyPermission{
+				{
+					Action:      "rules.alerting.grafana.app/configs:get",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"get"},
+					Locations:   []Location{LocationStack, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"rules-configs:uid:{name}"},
 					},
 				},
-				"update": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action: "rules.alerting.grafana.app/configs:update",
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"rules-configs:uid:{name}"},
-						},
+				{
+					Action:      "rules.alerting.grafana.app/configs:update",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"create", "update"},
+					Locations:   []Location{LocationStack, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"rules-configs:uid:{name}"},
 					},
 				},
 			},
@@ -631,35 +758,40 @@ func resourceAccessDeclarations() []ResourceAccess {
 			// The status of the Config singleton.
 			Group:    "rules.alerting.grafana.app",
 			Resource: "configs/status",
-			Verbs: map[string]VerbAccess{
-				"get": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action: "rules.alerting.grafana.app/configs:get",
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"rules-configs:uid:{name}"},
-						},
+			Verbs: map[string]InternalVerb{
+				"get":    {},
+				"create": {},
+				"update": {},
+			},
+			Rules: map[string]RuleVersion{
+				RulesV1: {
+					Status: VersionSupported,
+					Verbs: map[string]Rule{
+						"get":    {Locations: []Location{LocationStack, LocationItem}},
+						"create": {Locations: []Location{LocationStack, LocationItem}},
+						"update": {Locations: []Location{LocationStack, LocationItem}},
 					},
 				},
-				"create": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action: "rules.alerting.grafana.app/configs/status:update",
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"rules-configs:uid:{name}"},
-						},
+			},
+			Legacy: []LegacyPermission{
+				{
+					Action:      "rules.alerting.grafana.app/configs:get",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"get"},
+					Locations:   []Location{LocationStack, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"rules-configs:uid:{name}"},
 					},
 				},
-				"update": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action: "rules.alerting.grafana.app/configs/status:update",
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"rules-configs:uid:{name}"},
-						},
+				{
+					Action:      "rules.alerting.grafana.app/configs/status:update",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"create", "update"},
+					Locations:   []Location{LocationStack, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"rules-configs:uid:{name}"},
 					},
 				},
 			},
@@ -671,53 +803,66 @@ func resourceAccessDeclarations() []ResourceAccess {
 			// Assistant-pushed alert-rule embeddings, authorized like the native rule kinds.
 			Group:    "assistant.alertrules.ext.grafana.app",
 			Resource: "alertrules",
-			Verbs: map[string]VerbAccess{
-				"get": {
-					Locations: []Location{LocationStack, LocationFolders},
-					Translation: Translation{
-						Action:     "alert.rules:read",
-						ActionSets: []string{"folders:view", "folders:edit", "folders:admin"},
-						Scopes: map[Location][]string{
-							LocationStack:   {"*"},
-							LocationFolders: {"folders:uid:{name}"},
-							LocationItem:    {"alert.rules:uid:{name}"},
-						},
+			Verbs: map[string]InternalVerb{
+				"get":    {FolderRequired: true},
+				"create": {FolderRequired: true},
+				"update": {FolderRequired: true},
+				"delete": {FolderRequired: true},
+			},
+			Rules: map[string]RuleVersion{
+				RulesV1: {
+					Status: VersionSupported,
+					Verbs: map[string]Rule{
+						"get":    {Locations: []Location{LocationStack, LocationFolders}},
+						"create": {Locations: []Location{LocationStack, LocationFolders}},
+						"update": {Locations: []Location{LocationStack, LocationFolders}},
+						"delete": {Locations: []Location{LocationStack, LocationFolders}},
 					},
 				},
-				"create": {
-					Locations: []Location{LocationStack, LocationFolders},
-					Translation: Translation{
-						Action:     "alert.rules:create",
-						ActionSets: []string{"folders:edit", "folders:admin"},
-						Scopes: map[Location][]string{
-							LocationStack:   {"*"},
-							LocationFolders: {"folders:uid:{name}"},
-							LocationItem:    {"alert.rules:uid:{name}"},
-						},
+			},
+			Legacy: []LegacyPermission{
+				{
+					Action:      "alert.rules:read",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"get"},
+					Locations:   []Location{LocationStack, LocationFolders},
+					Scopes: map[Location][]string{
+						LocationStack:   {"*"},
+						LocationFolders: {"folders:uid:{name}"},
+						LocationItem:    {"alert.rules:uid:{name}"},
 					},
 				},
-				"update": {
-					Locations: []Location{LocationStack, LocationFolders},
-					Translation: Translation{
-						Action:     "alert.rules:write",
-						ActionSets: []string{"folders:edit", "folders:admin"},
-						Scopes: map[Location][]string{
-							LocationStack:   {"*"},
-							LocationFolders: {"folders:uid:{name}"},
-							LocationItem:    {"alert.rules:uid:{name}"},
-						},
+				{
+					Action:      "alert.rules:create",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"create"},
+					Locations:   []Location{LocationStack, LocationFolders},
+					Scopes: map[Location][]string{
+						LocationStack:   {"*"},
+						LocationFolders: {"folders:uid:{name}"},
+						LocationItem:    {"alert.rules:uid:{name}"},
 					},
 				},
-				"delete": {
-					Locations: []Location{LocationStack, LocationFolders},
-					Translation: Translation{
-						Action:     "alert.rules:delete",
-						ActionSets: []string{"folders:edit", "folders:admin"},
-						Scopes: map[Location][]string{
-							LocationStack:   {"*"},
-							LocationFolders: {"folders:uid:{name}"},
-							LocationItem:    {"alert.rules:uid:{name}"},
-						},
+				{
+					Action:      "alert.rules:write",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"update"},
+					Locations:   []Location{LocationStack, LocationFolders},
+					Scopes: map[Location][]string{
+						LocationStack:   {"*"},
+						LocationFolders: {"folders:uid:{name}"},
+						LocationItem:    {"alert.rules:uid:{name}"},
+					},
+				},
+				{
+					Action:      "alert.rules:delete",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"delete"},
+					Locations:   []Location{LocationStack, LocationFolders},
+					Scopes: map[Location][]string{
+						LocationStack:   {"*"},
+						LocationFolders: {"folders:uid:{name}"},
+						LocationItem:    {"alert.rules:uid:{name}"},
 					},
 				},
 			},
@@ -728,49 +873,66 @@ func resourceAccessDeclarations() []ResourceAccess {
 		{
 			Group:    "reporting.grafana.app",
 			Resource: "reports",
-			Verbs: map[string]VerbAccess{
-				"get": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action: "reports:read",
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"reports:uid:{name}"},
-						},
+			Verbs: map[string]InternalVerb{
+				"get":    {},
+				"create": {},
+				"update": {},
+				"delete": {},
+			},
+			Rules: map[string]RuleVersion{
+				RulesV1: {
+					Status: VersionSupported,
+					Verbs: map[string]Rule{
+						"get":    {Locations: []Location{LocationStack, LocationItem}},
+						"create": {Locations: []Location{LocationStack}},
+						"update": {Locations: []Location{LocationStack, LocationItem}},
+						"delete": {Locations: []Location{LocationStack, LocationItem}},
 					},
 				},
-				"create": {
-					Locations: []Location{LocationStack},
-					Translation: Translation{
-						Action: "reports:create",
-						Scopes: map[Location][]string{
-							LocationStack: {"", "*"},
-							LocationItem:  {"reports:uid:{name}"},
-						},
+			},
+			Legacy: []LegacyPermission{
+				{
+					Action:      "reports:read",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"get"},
+					Locations:   []Location{LocationStack, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"reports:uid:{name}"},
 					},
 				},
-				"update": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action: "reports:write",
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"reports:uid:{name}"},
-						},
+				{
+					Action:      "reports:create",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"create"},
+					Locations:   []Location{LocationStack},
+					Scopes: map[Location][]string{
+						LocationStack: {"", "*"},
+						LocationItem:  {"reports:uid:{name}"},
+					},
+				},
+				{
+					Action:      "reports:write",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"update"},
+					Locations:   []Location{LocationStack, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"reports:uid:{name}"},
 					},
 				},
 				// V0 never mapped deletecollection.
-				"delete": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action: "reports:delete",
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"reports:uid:{name}"},
-						},
-						Requests: map[string]RequestException{
-							"deletecollection": {Unmapped: true},
-						},
+				{
+					Action:      "reports:delete",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"delete"},
+					Locations:   []Location{LocationStack, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"reports:uid:{name}"},
+					},
+					Requests: map[string]RequestException{
+						"deletecollection": {Unmapped: true},
 					},
 				},
 			},
@@ -779,45 +941,42 @@ func resourceAccessDeclarations() []ResourceAccess {
 			// The API checks unscoped actions; create is a write.
 			Group:    "reporting.grafana.app",
 			Resource: "reportsettings",
-			Verbs: map[string]VerbAccess{
-				"get": {
-					Locations: []Location{LocationStack},
-					Translation: Translation{
-						Action: "reports.settings:read",
-						Scopes: map[Location][]string{
-							LocationStack: {"", "*"},
-							LocationItem:  {"reportsettings:uid:{name}"},
-						},
+			Verbs: map[string]InternalVerb{
+				"get":    {},
+				"create": {},
+				"update": {},
+				"delete": {},
+			},
+			Rules: map[string]RuleVersion{
+				RulesV1: {
+					Status: VersionSupported,
+					Verbs: map[string]Rule{
+						"get":    {Locations: []Location{LocationStack}},
+						"create": {Locations: []Location{LocationStack}},
+						"update": {Locations: []Location{LocationStack}},
+						"delete": {Locations: []Location{LocationStack}},
 					},
 				},
-				"create": {
-					Locations: []Location{LocationStack},
-					Translation: Translation{
-						Action: "reports.settings:write",
-						Scopes: map[Location][]string{
-							LocationStack: {"", "*"},
-							LocationItem:  {"reportsettings:uid:{name}"},
-						},
+			},
+			Legacy: []LegacyPermission{
+				{
+					Action:      "reports.settings:read",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"get"},
+					Locations:   []Location{LocationStack},
+					Scopes: map[Location][]string{
+						LocationStack: {"", "*"},
+						LocationItem:  {"reportsettings:uid:{name}"},
 					},
 				},
-				"update": {
-					Locations: []Location{LocationStack},
-					Translation: Translation{
-						Action: "reports.settings:write",
-						Scopes: map[Location][]string{
-							LocationStack: {"", "*"},
-							LocationItem:  {"reportsettings:uid:{name}"},
-						},
-					},
-				},
-				"delete": {
-					Locations: []Location{LocationStack},
-					Translation: Translation{
-						Action: "reports.settings:write",
-						Scopes: map[Location][]string{
-							LocationStack: {"", "*"},
-							LocationItem:  {"reportsettings:uid:{name}"},
-						},
+				{
+					Action:      "reports.settings:write",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"create", "update", "delete"},
+					Locations:   []Location{LocationStack},
+					Scopes: map[Location][]string{
+						LocationStack: {"", "*"},
+						LocationItem:  {"reportsettings:uid:{name}"},
 					},
 				},
 			},
@@ -828,79 +987,94 @@ func resourceAccessDeclarations() []ResourceAccess {
 		{
 			Group:    "dashboard.grafana.app",
 			Resource: "dashboards",
-			Verbs: map[string]VerbAccess{
-				"get": {
-					Locations: []Location{LocationStack, LocationFolders, LocationItem},
-					Translation: Translation{
-						Action:     "dashboards:read",
-						ActionSets: []string{"dashboards:view", "folders:view", "dashboards:edit", "folders:edit", "dashboards:admin", "folders:admin"},
-						Scopes: map[Location][]string{
-							LocationStack:   {"*"},
-							LocationFolders: {"folders:uid:{name}"},
-							LocationItem:    {"dashboards:uid:{name}"},
-						},
+			Verbs: map[string]InternalVerb{
+				"get":             {FolderRequired: true},
+				"create":          {FolderRequired: true},
+				"update":          {FolderRequired: true},
+				"delete":          {FolderRequired: true},
+				"get_permissions": {FolderRequired: true},
+				"set_permissions": {FolderRequired: true},
+			},
+			Rules: map[string]RuleVersion{
+				RulesV1: {
+					Status: VersionSupported,
+					Verbs: map[string]Rule{
+						"get":             {Locations: []Location{LocationStack, LocationFolders, LocationItem}},
+						"create":          {Locations: []Location{LocationStack, LocationRoot, LocationFolders}},
+						"update":          {Locations: []Location{LocationStack, LocationFolders, LocationItem}},
+						"delete":          {Locations: []Location{LocationStack, LocationFolders, LocationItem}},
+						"get_permissions": {Locations: []Location{LocationStack, LocationFolders, LocationItem}},
+						"set_permissions": {Locations: []Location{LocationStack, LocationFolders, LocationItem}},
+					},
+				},
+			},
+			Legacy: []LegacyPermission{
+				{
+					Action:      "dashboards:read",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"get"},
+					Locations:   []Location{LocationStack, LocationFolders, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack:   {"*"},
+						LocationFolders: {"folders:uid:{name}"},
+						LocationItem:    {"dashboards:uid:{name}"},
 					},
 				},
 				// Creating a dashboard is only part of the folder action sets.
-				"create": {
-					Locations: []Location{LocationStack, LocationRoot, LocationFolders},
-					Translation: Translation{
-						Action:     "dashboards:create",
-						ActionSets: []string{"folders:edit", "folders:admin"},
-						Scopes: map[Location][]string{
-							LocationStack:   {"*"},
-							LocationRoot:    {"folders:uid:general"},
-							LocationFolders: {"folders:uid:{name}"},
-							LocationItem:    {"dashboards:uid:{name}"},
-						},
+				{
+					Action:      "dashboards:create",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"create"},
+					Locations:   []Location{LocationStack, LocationRoot, LocationFolders},
+					Scopes: map[Location][]string{
+						LocationStack:   {"*"},
+						LocationRoot:    {"folders:uid:general"},
+						LocationFolders: {"folders:uid:{name}"},
+						LocationItem:    {"dashboards:uid:{name}"},
 					},
 				},
-				"update": {
-					Locations: []Location{LocationStack, LocationFolders, LocationItem},
-					Translation: Translation{
-						Action:     "dashboards:write",
-						ActionSets: []string{"dashboards:edit", "folders:edit", "dashboards:admin", "folders:admin"},
-						Scopes: map[Location][]string{
-							LocationStack:   {"*"},
-							LocationFolders: {"folders:uid:{name}"},
-							LocationItem:    {"dashboards:uid:{name}"},
-						},
+				{
+					Action:      "dashboards:write",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"update"},
+					Locations:   []Location{LocationStack, LocationFolders, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack:   {"*"},
+						LocationFolders: {"folders:uid:{name}"},
+						LocationItem:    {"dashboards:uid:{name}"},
 					},
 				},
-				"delete": {
-					Locations: []Location{LocationStack, LocationFolders, LocationItem},
-					Translation: Translation{
-						Action:     "dashboards:delete",
-						ActionSets: []string{"dashboards:edit", "folders:edit", "dashboards:admin", "folders:admin"},
-						Scopes: map[Location][]string{
-							LocationStack:   {"*"},
-							LocationFolders: {"folders:uid:{name}"},
-							LocationItem:    {"dashboards:uid:{name}"},
-						},
+				{
+					Action:      "dashboards:delete",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"delete"},
+					Locations:   []Location{LocationStack, LocationFolders, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack:   {"*"},
+						LocationFolders: {"folders:uid:{name}"},
+						LocationItem:    {"dashboards:uid:{name}"},
 					},
 				},
-				"get_permissions": {
-					Locations: []Location{LocationStack, LocationFolders, LocationItem},
-					Translation: Translation{
-						Action:     "dashboards.permissions:read",
-						ActionSets: []string{"dashboards:admin", "folders:admin"},
-						Scopes: map[Location][]string{
-							LocationStack:   {"*"},
-							LocationFolders: {"folders:uid:{name}"},
-							LocationItem:    {"dashboards:uid:{name}"},
-						},
+				{
+					Action:      "dashboards.permissions:read",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"get_permissions"},
+					Locations:   []Location{LocationStack, LocationFolders, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack:   {"*"},
+						LocationFolders: {"folders:uid:{name}"},
+						LocationItem:    {"dashboards:uid:{name}"},
 					},
 				},
-				"set_permissions": {
-					Locations: []Location{LocationStack, LocationFolders, LocationItem},
-					Translation: Translation{
-						Action:     "dashboards.permissions:write",
-						ActionSets: []string{"dashboards:admin", "folders:admin"},
-						Scopes: map[Location][]string{
-							LocationStack:   {"*"},
-							LocationFolders: {"folders:uid:{name}"},
-							LocationItem:    {"dashboards:uid:{name}"},
-						},
+				{
+					Action:      "dashboards.permissions:write",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"set_permissions"},
+					Locations:   []Location{LocationStack, LocationFolders, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack:   {"*"},
+						LocationFolders: {"folders:uid:{name}"},
+						LocationItem:    {"dashboards:uid:{name}"},
 					},
 				},
 			},
@@ -910,39 +1084,54 @@ func resourceAccessDeclarations() []ResourceAccess {
 			// falling back to K8s-native permissions.
 			Group:    "dashboard.grafana.app",
 			Resource: "snapshots",
-			Verbs: map[string]VerbAccess{
-				"get": {
-					Locations: []Location{LocationStack},
-					Translation: Translation{
-						Action: "snapshots:read",
-						Scopes: map[Location][]string{
-							LocationStack: {"", "*"},
-							LocationItem:  {"snapshots::{name}"},
-						},
+			Verbs: map[string]InternalVerb{
+				"get":    {},
+				"create": {},
+				"delete": {},
+			},
+			Rules: map[string]RuleVersion{
+				RulesV1: {
+					Status: VersionSupported,
+					Verbs: map[string]Rule{
+						"get":    {Locations: []Location{LocationStack}},
+						"create": {Locations: []Location{LocationStack}},
+						"delete": {Locations: []Location{LocationStack}},
 					},
 				},
-				"create": {
-					Locations: []Location{LocationStack},
-					Translation: Translation{
-						Action: "snapshots:create",
-						Scopes: map[Location][]string{
-							LocationStack: {"", "*"},
-							LocationItem:  {"snapshots::{name}"},
-						},
+			},
+			Legacy: []LegacyPermission{
+				{
+					Action:      "snapshots:read",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"get"},
+					Locations:   []Location{LocationStack},
+					Scopes: map[Location][]string{
+						LocationStack: {"", "*"},
+						LocationItem:  {"snapshots::{name}"},
+					},
+				},
+				{
+					Action:      "snapshots:create",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"create"},
+					Locations:   []Location{LocationStack},
+					Scopes: map[Location][]string{
+						LocationStack: {"", "*"},
+						LocationItem:  {"snapshots::{name}"},
 					},
 				},
 				// V0 never mapped deletecollection.
-				"delete": {
-					Locations: []Location{LocationStack},
-					Translation: Translation{
-						Action: "snapshots:delete",
-						Scopes: map[Location][]string{
-							LocationStack: {"", "*"},
-							LocationItem:  {"snapshots::{name}"},
-						},
-						Requests: map[string]RequestException{
-							"deletecollection": {Unmapped: true},
-						},
+				{
+					Action:      "snapshots:delete",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"delete"},
+					Locations:   []Location{LocationStack},
+					Scopes: map[Location][]string{
+						LocationStack: {"", "*"},
+						LocationItem:  {"snapshots::{name}"},
+					},
+					Requests: map[string]RequestException{
+						"deletecollection": {Unmapped: true},
 					},
 				},
 			},
@@ -952,79 +1141,95 @@ func resourceAccessDeclarations() []ResourceAccess {
 			// Their own notebooks:view/edit/admin action sets come with per-notebook sharing.
 			Group:    "dashboard.grafana.app",
 			Resource: "notebooks",
-			Verbs: map[string]VerbAccess{
-				"get": {
-					Locations: []Location{LocationStack, LocationFolders, LocationItem},
-					Translation: Translation{
-						Action:     "notebooks:read",
-						ActionSets: []string{"folders:view", "folders:edit", "folders:admin"},
-						Scopes: map[Location][]string{
-							LocationStack:   {"*"},
-							LocationFolders: {"folders:uid:{name}"},
-							LocationItem:    {"notebooks:uid:{name}"},
-						},
+			Verbs: map[string]InternalVerb{
+				"get":             {FolderRequired: true},
+				"create":          {FolderRequired: true},
+				"update":          {FolderRequired: true},
+				"delete":          {FolderRequired: true},
+				"get_permissions": {FolderRequired: true},
+				"set_permissions": {FolderRequired: true},
+			},
+			Rules: map[string]RuleVersion{
+				RulesV1: {
+					Status: VersionSupported,
+					Verbs: map[string]Rule{
+						"get":             {Locations: []Location{LocationStack, LocationFolders, LocationItem}},
+						"create":          {Locations: []Location{LocationStack, LocationRoot, LocationFolders}},
+						"update":          {Locations: []Location{LocationStack, LocationFolders, LocationItem}},
+						"delete":          {Locations: []Location{LocationStack, LocationFolders, LocationItem}},
+						"get_permissions": {Locations: []Location{LocationStack, LocationFolders, LocationItem}},
+						"set_permissions": {Locations: []Location{LocationStack, LocationFolders, LocationItem}},
 					},
 				},
-				"create": {
-					Locations: []Location{LocationStack, LocationRoot, LocationFolders},
-					Translation: Translation{
-						Action:     "notebooks:create",
-						ActionSets: []string{"folders:edit", "folders:admin"},
-						Scopes: map[Location][]string{
-							LocationStack:   {"*"},
-							LocationRoot:    {"folders:uid:general"},
-							LocationFolders: {"folders:uid:{name}"},
-							LocationItem:    {"notebooks:uid:{name}"},
-						},
+			},
+			Legacy: []LegacyPermission{
+				{
+					Action:      "notebooks:read",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"get"},
+					Locations:   []Location{LocationStack, LocationFolders, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack:   {"*"},
+						LocationFolders: {"folders:uid:{name}"},
+						LocationItem:    {"notebooks:uid:{name}"},
 					},
 				},
-				"update": {
-					Locations: []Location{LocationStack, LocationFolders, LocationItem},
-					Translation: Translation{
-						Action:     "notebooks:write",
-						ActionSets: []string{"folders:edit", "folders:admin"},
-						Scopes: map[Location][]string{
-							LocationStack:   {"*"},
-							LocationFolders: {"folders:uid:{name}"},
-							LocationItem:    {"notebooks:uid:{name}"},
-						},
+				{
+					Action:      "notebooks:create",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"create"},
+					Locations:   []Location{LocationStack, LocationRoot, LocationFolders},
+					Scopes: map[Location][]string{
+						LocationStack:   {"*"},
+						LocationRoot:    {"folders:uid:general"},
+						LocationFolders: {"folders:uid:{name}"},
+						LocationItem:    {"notebooks:uid:{name}"},
 					},
 				},
-				"delete": {
-					Locations: []Location{LocationStack, LocationFolders, LocationItem},
-					Translation: Translation{
-						Action:     "notebooks:delete",
-						ActionSets: []string{"folders:edit", "folders:admin"},
-						Scopes: map[Location][]string{
-							LocationStack:   {"*"},
-							LocationFolders: {"folders:uid:{name}"},
-							LocationItem:    {"notebooks:uid:{name}"},
-						},
+				{
+					Action:      "notebooks:write",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"update"},
+					Locations:   []Location{LocationStack, LocationFolders, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack:   {"*"},
+						LocationFolders: {"folders:uid:{name}"},
+						LocationItem:    {"notebooks:uid:{name}"},
+					},
+				},
+				{
+					Action:      "notebooks:delete",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"delete"},
+					Locations:   []Location{LocationStack, LocationFolders, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack:   {"*"},
+						LocationFolders: {"folders:uid:{name}"},
+						LocationItem:    {"notebooks:uid:{name}"},
 					},
 				},
 				// Nothing reads a notebook's permission list: no action set grants it.
-				"get_permissions": {
-					Locations: []Location{LocationStack, LocationFolders, LocationItem},
-					Translation: Translation{
-						Action: "notebooks.permissions:read",
-						Scopes: map[Location][]string{
-							LocationStack:   {"*"},
-							LocationFolders: {"folders:uid:{name}"},
-							LocationItem:    {"notebooks:uid:{name}"},
-						},
+				{
+					Action:      "notebooks.permissions:read",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"get_permissions"},
+					Locations:   []Location{LocationStack, LocationFolders, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack:   {"*"},
+						LocationFolders: {"folders:uid:{name}"},
+						LocationItem:    {"notebooks:uid:{name}"},
 					},
 				},
 				// Never granted as an action; folders:admin lets the trash folder-admin check resolve.
-				"set_permissions": {
-					Locations: []Location{LocationStack, LocationFolders, LocationItem},
-					Translation: Translation{
-						Action:     "notebooks.permissions:write",
-						ActionSets: []string{"folders:admin"},
-						Scopes: map[Location][]string{
-							LocationStack:   {"*"},
-							LocationFolders: {"folders:uid:{name}"},
-							LocationItem:    {"notebooks:uid:{name}"},
-						},
+				{
+					Action:      "notebooks.permissions:write",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"set_permissions"},
+					Locations:   []Location{LocationStack, LocationFolders, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack:   {"*"},
+						LocationFolders: {"folders:uid:{name}"},
+						LocationItem:    {"notebooks:uid:{name}"},
 					},
 				},
 			},
@@ -1033,81 +1238,98 @@ func resourceAccessDeclarations() []ResourceAccess {
 			// Granted only through folders, at the root too: no action sets of their own.
 			Group:    "dashboard.grafana.app",
 			Resource: "librarypanels",
-			Verbs: map[string]VerbAccess{
-				"get": {
-					Locations: []Location{LocationStack, LocationRoot, LocationFolders, LocationItem},
-					Translation: Translation{
-						Action:     "library.panels:read",
-						ActionSets: []string{"folders:view", "folders:edit", "folders:admin"},
-						Scopes: map[Location][]string{
-							LocationStack:   {"*"},
-							LocationRoot:    {"folders:uid:general"},
-							LocationFolders: {"folders:uid:{name}"},
-							LocationItem:    {"library.panels:uid:{name}"},
-						},
+			Verbs: map[string]InternalVerb{
+				"get":             {FolderRequired: true},
+				"create":          {FolderRequired: true},
+				"update":          {FolderRequired: true},
+				"delete":          {FolderRequired: true},
+				"get_permissions": {FolderRequired: true},
+				"set_permissions": {FolderRequired: true},
+			},
+			Rules: map[string]RuleVersion{
+				RulesV1: {
+					Status: VersionSupported,
+					Verbs: map[string]Rule{
+						"get":             {Locations: []Location{LocationStack, LocationRoot, LocationFolders, LocationItem}},
+						"create":          {Locations: []Location{LocationStack, LocationRoot, LocationFolders}},
+						"update":          {Locations: []Location{LocationStack, LocationRoot, LocationFolders, LocationItem}},
+						"delete":          {Locations: []Location{LocationStack, LocationRoot, LocationFolders, LocationItem}},
+						"get_permissions": {Locations: []Location{LocationStack, LocationRoot, LocationFolders, LocationItem}},
+						"set_permissions": {Locations: []Location{LocationStack, LocationRoot, LocationFolders, LocationItem}},
 					},
 				},
-				"create": {
-					Locations: []Location{LocationStack, LocationRoot, LocationFolders},
-					Translation: Translation{
-						Action:     "library.panels:create",
-						ActionSets: []string{"folders:edit", "folders:admin"},
-						Scopes: map[Location][]string{
-							LocationStack:   {"*"},
-							LocationRoot:    {"folders:uid:general"},
-							LocationFolders: {"folders:uid:{name}"},
-							LocationItem:    {"library.panels:uid:{name}"},
-						},
+			},
+			Legacy: []LegacyPermission{
+				{
+					Action:      "library.panels:read",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"get"},
+					Locations:   []Location{LocationStack, LocationRoot, LocationFolders, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack:   {"*"},
+						LocationRoot:    {"folders:uid:general"},
+						LocationFolders: {"folders:uid:{name}"},
+						LocationItem:    {"library.panels:uid:{name}"},
 					},
 				},
-				"update": {
-					Locations: []Location{LocationStack, LocationRoot, LocationFolders, LocationItem},
-					Translation: Translation{
-						Action:     "library.panels:write",
-						ActionSets: []string{"folders:edit", "folders:admin"},
-						Scopes: map[Location][]string{
-							LocationStack:   {"*"},
-							LocationRoot:    {"folders:uid:general"},
-							LocationFolders: {"folders:uid:{name}"},
-							LocationItem:    {"library.panels:uid:{name}"},
-						},
+				{
+					Action:      "library.panels:create",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"create"},
+					Locations:   []Location{LocationStack, LocationRoot, LocationFolders},
+					Scopes: map[Location][]string{
+						LocationStack:   {"*"},
+						LocationRoot:    {"folders:uid:general"},
+						LocationFolders: {"folders:uid:{name}"},
+						LocationItem:    {"library.panels:uid:{name}"},
 					},
 				},
-				"delete": {
-					Locations: []Location{LocationStack, LocationRoot, LocationFolders, LocationItem},
-					Translation: Translation{
-						Action:     "library.panels:delete",
-						ActionSets: []string{"folders:edit", "folders:admin"},
-						Scopes: map[Location][]string{
-							LocationStack:   {"*"},
-							LocationRoot:    {"folders:uid:general"},
-							LocationFolders: {"folders:uid:{name}"},
-							LocationItem:    {"library.panels:uid:{name}"},
-						},
+				{
+					Action:      "library.panels:write",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"update"},
+					Locations:   []Location{LocationStack, LocationRoot, LocationFolders, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack:   {"*"},
+						LocationRoot:    {"folders:uid:general"},
+						LocationFolders: {"folders:uid:{name}"},
+						LocationItem:    {"library.panels:uid:{name}"},
 					},
 				},
-				"get_permissions": {
-					Locations: []Location{LocationStack, LocationRoot, LocationFolders, LocationItem},
-					Translation: Translation{
-						Action: "library.panels.permissions:read",
-						Scopes: map[Location][]string{
-							LocationStack:   {"*"},
-							LocationRoot:    {"folders:uid:general"},
-							LocationFolders: {"folders:uid:{name}"},
-							LocationItem:    {"library.panels:uid:{name}"},
-						},
+				{
+					Action:      "library.panels:delete",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"delete"},
+					Locations:   []Location{LocationStack, LocationRoot, LocationFolders, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack:   {"*"},
+						LocationRoot:    {"folders:uid:general"},
+						LocationFolders: {"folders:uid:{name}"},
+						LocationItem:    {"library.panels:uid:{name}"},
 					},
 				},
-				"set_permissions": {
-					Locations: []Location{LocationStack, LocationRoot, LocationFolders, LocationItem},
-					Translation: Translation{
-						Action: "library.panels.permissions:write",
-						Scopes: map[Location][]string{
-							LocationStack:   {"*"},
-							LocationRoot:    {"folders:uid:general"},
-							LocationFolders: {"folders:uid:{name}"},
-							LocationItem:    {"library.panels:uid:{name}"},
-						},
+				{
+					Action:      "library.panels.permissions:read",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"get_permissions"},
+					Locations:   []Location{LocationStack, LocationRoot, LocationFolders, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack:   {"*"},
+						LocationRoot:    {"folders:uid:general"},
+						LocationFolders: {"folders:uid:{name}"},
+						LocationItem:    {"library.panels:uid:{name}"},
+					},
+				},
+				{
+					Action:      "library.panels.permissions:write",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"set_permissions"},
+					Locations:   []Location{LocationStack, LocationRoot, LocationFolders, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack:   {"*"},
+						LocationRoot:    {"folders:uid:general"},
+						LocationFolders: {"folders:uid:{name}"},
+						LocationItem:    {"library.panels:uid:{name}"},
 					},
 				},
 			},
@@ -1116,81 +1338,98 @@ func resourceAccessDeclarations() []ResourceAccess {
 			// Granted only through folders, at the root too: no action sets of their own.
 			Group:    "dashboard.grafana.app",
 			Resource: "variables",
-			Verbs: map[string]VerbAccess{
-				"get": {
-					Locations: []Location{LocationStack, LocationRoot, LocationFolders, LocationItem},
-					Translation: Translation{
-						Action:     "variables:read",
-						ActionSets: []string{"folders:view", "folders:edit", "folders:admin"},
-						Scopes: map[Location][]string{
-							LocationStack:   {"*"},
-							LocationRoot:    {"folders:uid:general"},
-							LocationFolders: {"folders:uid:{name}"},
-							LocationItem:    {"variables:uid:{name}"},
-						},
+			Verbs: map[string]InternalVerb{
+				"get":             {FolderRequired: true},
+				"create":          {FolderRequired: true},
+				"update":          {FolderRequired: true},
+				"delete":          {FolderRequired: true},
+				"get_permissions": {FolderRequired: true},
+				"set_permissions": {FolderRequired: true},
+			},
+			Rules: map[string]RuleVersion{
+				RulesV1: {
+					Status: VersionSupported,
+					Verbs: map[string]Rule{
+						"get":             {Locations: []Location{LocationStack, LocationRoot, LocationFolders, LocationItem}},
+						"create":          {Locations: []Location{LocationStack, LocationRoot, LocationFolders}},
+						"update":          {Locations: []Location{LocationStack, LocationRoot, LocationFolders, LocationItem}},
+						"delete":          {Locations: []Location{LocationStack, LocationRoot, LocationFolders, LocationItem}},
+						"get_permissions": {Locations: []Location{LocationStack, LocationRoot, LocationFolders, LocationItem}},
+						"set_permissions": {Locations: []Location{LocationStack, LocationRoot, LocationFolders, LocationItem}},
 					},
 				},
-				"create": {
-					Locations: []Location{LocationStack, LocationRoot, LocationFolders},
-					Translation: Translation{
-						Action:     "variables:create",
-						ActionSets: []string{"folders:edit", "folders:admin"},
-						Scopes: map[Location][]string{
-							LocationStack:   {"*"},
-							LocationRoot:    {"folders:uid:general"},
-							LocationFolders: {"folders:uid:{name}"},
-							LocationItem:    {"variables:uid:{name}"},
-						},
+			},
+			Legacy: []LegacyPermission{
+				{
+					Action:      "variables:read",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"get"},
+					Locations:   []Location{LocationStack, LocationRoot, LocationFolders, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack:   {"*"},
+						LocationRoot:    {"folders:uid:general"},
+						LocationFolders: {"folders:uid:{name}"},
+						LocationItem:    {"variables:uid:{name}"},
 					},
 				},
-				"update": {
-					Locations: []Location{LocationStack, LocationRoot, LocationFolders, LocationItem},
-					Translation: Translation{
-						Action:     "variables:write",
-						ActionSets: []string{"folders:edit", "folders:admin"},
-						Scopes: map[Location][]string{
-							LocationStack:   {"*"},
-							LocationRoot:    {"folders:uid:general"},
-							LocationFolders: {"folders:uid:{name}"},
-							LocationItem:    {"variables:uid:{name}"},
-						},
+				{
+					Action:      "variables:create",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"create"},
+					Locations:   []Location{LocationStack, LocationRoot, LocationFolders},
+					Scopes: map[Location][]string{
+						LocationStack:   {"*"},
+						LocationRoot:    {"folders:uid:general"},
+						LocationFolders: {"folders:uid:{name}"},
+						LocationItem:    {"variables:uid:{name}"},
 					},
 				},
-				"delete": {
-					Locations: []Location{LocationStack, LocationRoot, LocationFolders, LocationItem},
-					Translation: Translation{
-						Action:     "variables:delete",
-						ActionSets: []string{"folders:edit", "folders:admin"},
-						Scopes: map[Location][]string{
-							LocationStack:   {"*"},
-							LocationRoot:    {"folders:uid:general"},
-							LocationFolders: {"folders:uid:{name}"},
-							LocationItem:    {"variables:uid:{name}"},
-						},
+				{
+					Action:      "variables:write",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"update"},
+					Locations:   []Location{LocationStack, LocationRoot, LocationFolders, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack:   {"*"},
+						LocationRoot:    {"folders:uid:general"},
+						LocationFolders: {"folders:uid:{name}"},
+						LocationItem:    {"variables:uid:{name}"},
 					},
 				},
-				"get_permissions": {
-					Locations: []Location{LocationStack, LocationRoot, LocationFolders, LocationItem},
-					Translation: Translation{
-						Action: "variables.permissions:read",
-						Scopes: map[Location][]string{
-							LocationStack:   {"*"},
-							LocationRoot:    {"folders:uid:general"},
-							LocationFolders: {"folders:uid:{name}"},
-							LocationItem:    {"variables:uid:{name}"},
-						},
+				{
+					Action:      "variables:delete",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"delete"},
+					Locations:   []Location{LocationStack, LocationRoot, LocationFolders, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack:   {"*"},
+						LocationRoot:    {"folders:uid:general"},
+						LocationFolders: {"folders:uid:{name}"},
+						LocationItem:    {"variables:uid:{name}"},
 					},
 				},
-				"set_permissions": {
-					Locations: []Location{LocationStack, LocationRoot, LocationFolders, LocationItem},
-					Translation: Translation{
-						Action: "variables.permissions:write",
-						Scopes: map[Location][]string{
-							LocationStack:   {"*"},
-							LocationRoot:    {"folders:uid:general"},
-							LocationFolders: {"folders:uid:{name}"},
-							LocationItem:    {"variables:uid:{name}"},
-						},
+				{
+					Action:      "variables.permissions:read",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"get_permissions"},
+					Locations:   []Location{LocationStack, LocationRoot, LocationFolders, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack:   {"*"},
+						LocationRoot:    {"folders:uid:general"},
+						LocationFolders: {"folders:uid:{name}"},
+						LocationItem:    {"variables:uid:{name}"},
+					},
+				},
+				{
+					Action:      "variables.permissions:write",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"set_permissions"},
+					Locations:   []Location{LocationStack, LocationRoot, LocationFolders, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack:   {"*"},
+						LocationRoot:    {"folders:uid:general"},
+						LocationFolders: {"folders:uid:{name}"},
+						LocationItem:    {"variables:uid:{name}"},
 					},
 				},
 			},
@@ -1200,53 +1439,66 @@ func resourceAccessDeclarations() []ResourceAccess {
 			// and the dashboard action sets, so dashboards:view also grants annotations:read.
 			Group:    "dashboard.grafana.app",
 			Resource: "dashboards/annotations",
-			Verbs: map[string]VerbAccess{
-				"get": {
-					Locations: []Location{LocationStack, LocationFolders, LocationItem},
-					Translation: Translation{
-						Action:     "annotations:read",
-						ActionSets: []string{"dashboards:view", "folders:view", "dashboards:edit", "folders:edit", "dashboards:admin", "folders:admin"},
-						Scopes: map[Location][]string{
-							LocationStack:   {"*"},
-							LocationFolders: {"folders:uid:{name}"},
-							LocationItem:    {"dashboards:uid:{name}"},
-						},
+			Verbs: map[string]InternalVerb{
+				"get":    {FolderRequired: true},
+				"create": {FolderRequired: true},
+				"update": {FolderRequired: true},
+				"delete": {FolderRequired: true},
+			},
+			Rules: map[string]RuleVersion{
+				RulesV1: {
+					Status: VersionSupported,
+					Verbs: map[string]Rule{
+						"get":    {Locations: []Location{LocationStack, LocationFolders, LocationItem}},
+						"create": {Locations: []Location{LocationStack, LocationFolders, LocationItem}},
+						"update": {Locations: []Location{LocationStack, LocationFolders, LocationItem}},
+						"delete": {Locations: []Location{LocationStack, LocationFolders, LocationItem}},
 					},
 				},
-				"create": {
-					Locations: []Location{LocationStack, LocationFolders, LocationItem},
-					Translation: Translation{
-						Action:     "annotations:create",
-						ActionSets: []string{"dashboards:edit", "folders:edit", "dashboards:admin", "folders:admin"},
-						Scopes: map[Location][]string{
-							LocationStack:   {"*"},
-							LocationFolders: {"folders:uid:{name}"},
-							LocationItem:    {"dashboards:uid:{name}"},
-						},
+			},
+			Legacy: []LegacyPermission{
+				{
+					Action:      "annotations:read",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"get"},
+					Locations:   []Location{LocationStack, LocationFolders, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack:   {"*"},
+						LocationFolders: {"folders:uid:{name}"},
+						LocationItem:    {"dashboards:uid:{name}"},
 					},
 				},
-				"update": {
-					Locations: []Location{LocationStack, LocationFolders, LocationItem},
-					Translation: Translation{
-						Action:     "annotations:write",
-						ActionSets: []string{"dashboards:edit", "folders:edit", "dashboards:admin", "folders:admin"},
-						Scopes: map[Location][]string{
-							LocationStack:   {"*"},
-							LocationFolders: {"folders:uid:{name}"},
-							LocationItem:    {"dashboards:uid:{name}"},
-						},
+				{
+					Action:      "annotations:create",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"create"},
+					Locations:   []Location{LocationStack, LocationFolders, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack:   {"*"},
+						LocationFolders: {"folders:uid:{name}"},
+						LocationItem:    {"dashboards:uid:{name}"},
 					},
 				},
-				"delete": {
-					Locations: []Location{LocationStack, LocationFolders, LocationItem},
-					Translation: Translation{
-						Action:     "annotations:delete",
-						ActionSets: []string{"dashboards:edit", "folders:edit", "dashboards:admin", "folders:admin"},
-						Scopes: map[Location][]string{
-							LocationStack:   {"*"},
-							LocationFolders: {"folders:uid:{name}"},
-							LocationItem:    {"dashboards:uid:{name}"},
-						},
+				{
+					Action:      "annotations:write",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"update"},
+					Locations:   []Location{LocationStack, LocationFolders, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack:   {"*"},
+						LocationFolders: {"folders:uid:{name}"},
+						LocationItem:    {"dashboards:uid:{name}"},
+					},
+				},
+				{
+					Action:      "annotations:delete",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"delete"},
+					Locations:   []Location{LocationStack, LocationFolders, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack:   {"*"},
+						LocationFolders: {"folders:uid:{name}"},
+						LocationItem:    {"dashboards:uid:{name}"},
 					},
 				},
 			},
@@ -1254,49 +1506,44 @@ func resourceAccessDeclarations() []ResourceAccess {
 		{
 			Group:    "dashboard.grafana.app",
 			Resource: "notebooks/comments",
-			Verbs: map[string]VerbAccess{
-				"get": {
-					Locations: []Location{LocationStack, LocationFolders, LocationItem},
-					Translation: Translation{
-						Action: "notebooks.comments:read",
-						Scopes: map[Location][]string{
-							LocationStack:   {"*"},
-							LocationFolders: {"folders:uid:{name}"},
-							LocationItem:    {"notebooks:uid:{name}"},
-						},
+			Verbs: map[string]InternalVerb{
+				"get":    {FolderRequired: true},
+				"create": {FolderRequired: true},
+				"update": {FolderRequired: true},
+				"delete": {FolderRequired: true},
+			},
+			Rules: map[string]RuleVersion{
+				RulesV1: {
+					Status: VersionSupported,
+					Verbs: map[string]Rule{
+						"get":    {Locations: []Location{LocationStack, LocationFolders, LocationItem}},
+						"create": {Locations: []Location{LocationStack, LocationFolders, LocationItem}},
+						"update": {Locations: []Location{LocationStack, LocationFolders, LocationItem}},
+						"delete": {Locations: []Location{LocationStack, LocationFolders, LocationItem}},
 					},
 				},
-				"create": {
-					Locations: []Location{LocationStack, LocationFolders, LocationItem},
-					Translation: Translation{
-						Action: "notebooks.comments:write",
-						Scopes: map[Location][]string{
-							LocationStack:   {"*"},
-							LocationFolders: {"folders:uid:{name}"},
-							LocationItem:    {"notebooks:uid:{name}"},
-						},
+			},
+			Legacy: []LegacyPermission{
+				{
+					Action:      "notebooks.comments:read",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"get"},
+					Locations:   []Location{LocationStack, LocationFolders, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack:   {"*"},
+						LocationFolders: {"folders:uid:{name}"},
+						LocationItem:    {"notebooks:uid:{name}"},
 					},
 				},
-				"update": {
-					Locations: []Location{LocationStack, LocationFolders, LocationItem},
-					Translation: Translation{
-						Action: "notebooks.comments:write",
-						Scopes: map[Location][]string{
-							LocationStack:   {"*"},
-							LocationFolders: {"folders:uid:{name}"},
-							LocationItem:    {"notebooks:uid:{name}"},
-						},
-					},
-				},
-				"delete": {
-					Locations: []Location{LocationStack, LocationFolders, LocationItem},
-					Translation: Translation{
-						Action: "notebooks.comments:write",
-						Scopes: map[Location][]string{
-							LocationStack:   {"*"},
-							LocationFolders: {"folders:uid:{name}"},
-							LocationItem:    {"notebooks:uid:{name}"},
-						},
+				{
+					Action:      "notebooks.comments:write",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"create", "update", "delete"},
+					Locations:   []Location{LocationStack, LocationFolders, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack:   {"*"},
+						LocationFolders: {"folders:uid:{name}"},
+						LocationItem:    {"notebooks:uid:{name}"},
 					},
 				},
 			},
@@ -1307,79 +1554,94 @@ func resourceAccessDeclarations() []ResourceAccess {
 		{
 			Group:    "folder.grafana.app",
 			Resource: "folders",
-			Verbs: map[string]VerbAccess{
-				"get": {
-					Locations: []Location{LocationStack, LocationFolders, LocationItem},
-					Translation: Translation{
-						Action:     "folders:read",
-						ActionSets: []string{"folders:view", "folders:edit", "folders:admin"},
-						Scopes: map[Location][]string{
-							LocationStack:   {"*"},
-							LocationFolders: {"folders:uid:{name}"},
-							LocationItem:    {"folders:uid:{name}"},
-						},
+			Verbs: map[string]InternalVerb{
+				"get":             {FolderRequired: true},
+				"create":          {FolderRequired: true},
+				"update":          {FolderRequired: true},
+				"delete":          {FolderRequired: true},
+				"get_permissions": {FolderRequired: true},
+				"set_permissions": {FolderRequired: true},
+			},
+			Rules: map[string]RuleVersion{
+				RulesV1: {
+					Status: VersionSupported,
+					Verbs: map[string]Rule{
+						"get":             {Locations: []Location{LocationStack, LocationFolders, LocationItem}},
+						"create":          {Locations: []Location{LocationStack, LocationRoot, LocationFolders}},
+						"update":          {Locations: []Location{LocationStack, LocationFolders, LocationItem}},
+						"delete":          {Locations: []Location{LocationStack, LocationFolders, LocationItem}},
+						"get_permissions": {Locations: []Location{LocationStack, LocationFolders, LocationItem}},
+						"set_permissions": {Locations: []Location{LocationStack, LocationFolders, LocationItem}},
+					},
+				},
+			},
+			Legacy: []LegacyPermission{
+				{
+					Action:      "folders:read",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"get"},
+					Locations:   []Location{LocationStack, LocationFolders, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack:   {"*"},
+						LocationFolders: {"folders:uid:{name}"},
+						LocationItem:    {"folders:uid:{name}"},
 					},
 				},
 				// The folder action lists do not include folders:create yet.
-				"create": {
-					Locations: []Location{LocationStack, LocationRoot, LocationFolders},
-					Translation: Translation{
-						Action:     "folders:create",
-						ActionSets: []string{"folders:edit", "folders:admin"},
-						Scopes: map[Location][]string{
-							LocationStack:   {"*"},
-							LocationRoot:    {"folders:uid:general"},
-							LocationFolders: {"folders:uid:{name}"},
-							LocationItem:    {"folders:uid:{name}"},
-						},
+				{
+					Action:      "folders:create",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"create"},
+					Locations:   []Location{LocationStack, LocationRoot, LocationFolders},
+					Scopes: map[Location][]string{
+						LocationStack:   {"*"},
+						LocationRoot:    {"folders:uid:general"},
+						LocationFolders: {"folders:uid:{name}"},
+						LocationItem:    {"folders:uid:{name}"},
 					},
 				},
-				"update": {
-					Locations: []Location{LocationStack, LocationFolders, LocationItem},
-					Translation: Translation{
-						Action:     "folders:write",
-						ActionSets: []string{"folders:edit", "folders:admin"},
-						Scopes: map[Location][]string{
-							LocationStack:   {"*"},
-							LocationFolders: {"folders:uid:{name}"},
-							LocationItem:    {"folders:uid:{name}"},
-						},
+				{
+					Action:      "folders:write",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"update"},
+					Locations:   []Location{LocationStack, LocationFolders, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack:   {"*"},
+						LocationFolders: {"folders:uid:{name}"},
+						LocationItem:    {"folders:uid:{name}"},
 					},
 				},
-				"delete": {
-					Locations: []Location{LocationStack, LocationFolders, LocationItem},
-					Translation: Translation{
-						Action:     "folders:delete",
-						ActionSets: []string{"folders:edit", "folders:admin"},
-						Scopes: map[Location][]string{
-							LocationStack:   {"*"},
-							LocationFolders: {"folders:uid:{name}"},
-							LocationItem:    {"folders:uid:{name}"},
-						},
+				{
+					Action:      "folders:delete",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"delete"},
+					Locations:   []Location{LocationStack, LocationFolders, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack:   {"*"},
+						LocationFolders: {"folders:uid:{name}"},
+						LocationItem:    {"folders:uid:{name}"},
 					},
 				},
-				"get_permissions": {
-					Locations: []Location{LocationStack, LocationFolders, LocationItem},
-					Translation: Translation{
-						Action:     "folders.permissions:read",
-						ActionSets: []string{"folders:admin"},
-						Scopes: map[Location][]string{
-							LocationStack:   {"*"},
-							LocationFolders: {"folders:uid:{name}"},
-							LocationItem:    {"folders:uid:{name}"},
-						},
+				{
+					Action:      "folders.permissions:read",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"get_permissions"},
+					Locations:   []Location{LocationStack, LocationFolders, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack:   {"*"},
+						LocationFolders: {"folders:uid:{name}"},
+						LocationItem:    {"folders:uid:{name}"},
 					},
 				},
-				"set_permissions": {
-					Locations: []Location{LocationStack, LocationFolders, LocationItem},
-					Translation: Translation{
-						Action:     "folders.permissions:write",
-						ActionSets: []string{"folders:admin"},
-						Scopes: map[Location][]string{
-							LocationStack:   {"*"},
-							LocationFolders: {"folders:uid:{name}"},
-							LocationItem:    {"folders:uid:{name}"},
-						},
+				{
+					Action:      "folders.permissions:write",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"set_permissions"},
+					Locations:   []Location{LocationStack, LocationFolders, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack:   {"*"},
+						LocationFolders: {"folders:uid:{name}"},
+						LocationItem:    {"folders:uid:{name}"},
 					},
 				},
 			},
@@ -1392,45 +1654,42 @@ func resourceAccessDeclarations() []ResourceAccess {
 			// lets the provisioning export preflight authorize playlists.
 			Group:    "playlist.grafana.app",
 			Resource: "playlists",
-			Verbs: map[string]VerbAccess{
-				"get": {
-					Locations: []Location{LocationStack},
-					Translation: Translation{
-						Action: "playlists:read",
-						Scopes: map[Location][]string{
-							LocationStack: {"", "*"},
-							LocationItem:  {"playlists:uid:{name}"},
-						},
+			Verbs: map[string]InternalVerb{
+				"get":    {},
+				"create": {},
+				"update": {},
+				"delete": {},
+			},
+			Rules: map[string]RuleVersion{
+				RulesV1: {
+					Status: VersionSupported,
+					Verbs: map[string]Rule{
+						"get":    {Locations: []Location{LocationStack}},
+						"create": {Locations: []Location{LocationStack}},
+						"update": {Locations: []Location{LocationStack}},
+						"delete": {Locations: []Location{LocationStack}},
 					},
 				},
-				"create": {
-					Locations: []Location{LocationStack},
-					Translation: Translation{
-						Action: "playlists:write",
-						Scopes: map[Location][]string{
-							LocationStack: {"", "*"},
-							LocationItem:  {"playlists:uid:{name}"},
-						},
+			},
+			Legacy: []LegacyPermission{
+				{
+					Action:      "playlists:read",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"get"},
+					Locations:   []Location{LocationStack},
+					Scopes: map[Location][]string{
+						LocationStack: {"", "*"},
+						LocationItem:  {"playlists:uid:{name}"},
 					},
 				},
-				"update": {
-					Locations: []Location{LocationStack},
-					Translation: Translation{
-						Action: "playlists:write",
-						Scopes: map[Location][]string{
-							LocationStack: {"", "*"},
-							LocationItem:  {"playlists:uid:{name}"},
-						},
-					},
-				},
-				"delete": {
-					Locations: []Location{LocationStack},
-					Translation: Translation{
-						Action: "playlists:write",
-						Scopes: map[Location][]string{
-							LocationStack: {"", "*"},
-							LocationItem:  {"playlists:uid:{name}"},
-						},
+				{
+					Action:      "playlists:write",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"create", "update", "delete"},
+					Locations:   []Location{LocationStack},
+					Scopes: map[Location][]string{
+						LocationStack: {"", "*"},
+						LocationItem:  {"playlists:uid:{name}"},
 					},
 				},
 			},
@@ -1443,45 +1702,42 @@ func resourceAccessDeclarations() []ResourceAccess {
 			// write as write.
 			Group:    "dashboardtemplates.grafana.app",
 			Resource: "dashboardtemplates",
-			Verbs: map[string]VerbAccess{
-				"get": {
-					Locations: []Location{LocationStack},
-					Translation: Translation{
-						Action: "dashboardtemplates:read",
-						Scopes: map[Location][]string{
-							LocationStack: {"", "*"},
-							LocationItem:  {"dashboardtemplates:uid:{name}"},
-						},
+			Verbs: map[string]InternalVerb{
+				"get":    {},
+				"create": {},
+				"update": {},
+				"delete": {},
+			},
+			Rules: map[string]RuleVersion{
+				RulesV1: {
+					Status: VersionSupported,
+					Verbs: map[string]Rule{
+						"get":    {Locations: []Location{LocationStack}},
+						"create": {Locations: []Location{LocationStack}},
+						"update": {Locations: []Location{LocationStack}},
+						"delete": {Locations: []Location{LocationStack}},
 					},
 				},
-				"create": {
-					Locations: []Location{LocationStack},
-					Translation: Translation{
-						Action: "dashboardtemplates:write",
-						Scopes: map[Location][]string{
-							LocationStack: {"", "*"},
-							LocationItem:  {"dashboardtemplates:uid:{name}"},
-						},
+			},
+			Legacy: []LegacyPermission{
+				{
+					Action:      "dashboardtemplates:read",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"get"},
+					Locations:   []Location{LocationStack},
+					Scopes: map[Location][]string{
+						LocationStack: {"", "*"},
+						LocationItem:  {"dashboardtemplates:uid:{name}"},
 					},
 				},
-				"update": {
-					Locations: []Location{LocationStack},
-					Translation: Translation{
-						Action: "dashboardtemplates:write",
-						Scopes: map[Location][]string{
-							LocationStack: {"", "*"},
-							LocationItem:  {"dashboardtemplates:uid:{name}"},
-						},
-					},
-				},
-				"delete": {
-					Locations: []Location{LocationStack},
-					Translation: Translation{
-						Action: "dashboardtemplates:write",
-						Scopes: map[Location][]string{
-							LocationStack: {"", "*"},
-							LocationItem:  {"dashboardtemplates:uid:{name}"},
-						},
+				{
+					Action:      "dashboardtemplates:write",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"create", "update", "delete"},
+					Locations:   []Location{LocationStack},
+					Scopes: map[Location][]string{
+						LocationStack: {"", "*"},
+						LocationItem:  {"dashboardtemplates:uid:{name}"},
 					},
 				},
 			},
@@ -1493,69 +1749,90 @@ func resourceAccessDeclarations() []ResourceAccess {
 			// Users translate from id-based to uid-based scopes.
 			Group:    "iam.grafana.app",
 			Resource: "users",
-			Verbs: map[string]VerbAccess{
-				"get": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action: "org.users:read",
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"users:uid:{name}"},
-						},
+			Verbs: map[string]InternalVerb{
+				"get":             {},
+				"create":          {},
+				"update":          {},
+				"delete":          {},
+				"get_permissions": {},
+				"set_permissions": {},
+			},
+			Rules: map[string]RuleVersion{
+				RulesV1: {
+					Status: VersionSupported,
+					Verbs: map[string]Rule{
+						"get":             {Locations: []Location{LocationStack, LocationItem}},
+						"create":          {Locations: []Location{LocationStack}},
+						"update":          {Locations: []Location{LocationStack, LocationItem}},
+						"delete":          {Locations: []Location{LocationStack, LocationItem}},
+						"get_permissions": {Locations: []Location{LocationStack, LocationItem}},
+						"set_permissions": {Locations: []Location{LocationStack, LocationItem}},
 					},
 				},
-				"create": {
-					Locations: []Location{LocationStack},
-					Translation: Translation{
-						Action: "users:create",
-						Scopes: map[Location][]string{
-							LocationStack: {"", "*"},
-							LocationItem:  {"users:uid:{name}"},
-						},
+			},
+			Legacy: []LegacyPermission{
+				{
+					Action:      "org.users:read",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"get"},
+					Locations:   []Location{LocationStack, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"users:uid:{name}"},
 					},
 				},
-				"update": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action: "org.users:write",
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"users:uid:{name}"},
-						},
+				{
+					Action:      "users:create",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"create"},
+					Locations:   []Location{LocationStack},
+					Scopes: map[Location][]string{
+						LocationStack: {"", "*"},
+						LocationItem:  {"users:uid:{name}"},
+					},
+				},
+				{
+					Action:      "org.users:write",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"update"},
+					Locations:   []Location{LocationStack, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"users:uid:{name}"},
 					},
 				},
 				// delete removes a user from the org; deletecollection deletes users from the instance.
-				"delete": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action: "org.users:remove",
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"users:uid:{name}"},
-						},
-						Requests: map[string]RequestException{
-							"deletecollection": {Action: "users:delete"},
-						},
+				{
+					Action:      "org.users:remove",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"delete"},
+					Locations:   []Location{LocationStack, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"users:uid:{name}"},
+					},
+					Requests: map[string]RequestException{
+						"deletecollection": {Action: "users:delete"},
 					},
 				},
-				"get_permissions": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action: "users.permissions:read",
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"users:uid:{name}"},
-						},
+				{
+					Action:      "users.permissions:read",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"get_permissions"},
+					Locations:   []Location{LocationStack, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"users:uid:{name}"},
 					},
 				},
-				"set_permissions": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action: "users.permissions:write",
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"users:uid:{name}"},
-						},
+				{
+					Action:      "users.permissions:write",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"set_permissions"},
+					Locations:   []Location{LocationStack, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"users:uid:{name}"},
 					},
 				},
 			},
@@ -1564,70 +1841,86 @@ func resourceAccessDeclarations() []ResourceAccess {
 			// Service accounts have Edit and Admin levels, no View.
 			Group:    "iam.grafana.app",
 			Resource: "serviceaccounts",
-			Verbs: map[string]VerbAccess{
-				"get": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action:     "serviceaccounts:read",
-						ActionSets: []string{"serviceaccounts:edit", "serviceaccounts:admin"},
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"serviceaccounts:uid:{name}"},
-						},
+			Verbs: map[string]InternalVerb{
+				"get":             {},
+				"create":          {},
+				"update":          {},
+				"delete":          {},
+				"get_permissions": {},
+				"set_permissions": {},
+			},
+			Rules: map[string]RuleVersion{
+				RulesV1: {
+					Status: VersionSupported,
+					Verbs: map[string]Rule{
+						"get":             {Locations: []Location{LocationStack, LocationItem}},
+						"create":          {Locations: []Location{LocationStack}},
+						"update":          {Locations: []Location{LocationStack, LocationItem}},
+						"delete":          {Locations: []Location{LocationStack, LocationItem}},
+						"get_permissions": {Locations: []Location{LocationStack, LocationItem}},
+						"set_permissions": {Locations: []Location{LocationStack, LocationItem}},
 					},
 				},
-				"create": {
-					Locations: []Location{LocationStack},
-					Translation: Translation{
-						Action: "serviceaccounts:create",
-						Scopes: map[Location][]string{
-							LocationStack: {"", "*"},
-							LocationItem:  {"serviceaccounts:uid:{name}"},
-						},
+			},
+			Legacy: []LegacyPermission{
+				{
+					Action:      "serviceaccounts:read",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"get"},
+					Locations:   []Location{LocationStack, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"serviceaccounts:uid:{name}"},
 					},
 				},
-				"update": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action:     "serviceaccounts:write",
-						ActionSets: []string{"serviceaccounts:edit", "serviceaccounts:admin"},
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"serviceaccounts:uid:{name}"},
-						},
+				{
+					Action:      "serviceaccounts:create",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"create"},
+					Locations:   []Location{LocationStack},
+					Scopes: map[Location][]string{
+						LocationStack: {"", "*"},
+						LocationItem:  {"serviceaccounts:uid:{name}"},
 					},
 				},
-				"delete": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action:     "serviceaccounts:delete",
-						ActionSets: []string{"serviceaccounts:admin"},
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"serviceaccounts:uid:{name}"},
-						},
+				{
+					Action:      "serviceaccounts:write",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"update"},
+					Locations:   []Location{LocationStack, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"serviceaccounts:uid:{name}"},
 					},
 				},
-				"get_permissions": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action:     "serviceaccounts.permissions:read",
-						ActionSets: []string{"serviceaccounts:admin"},
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"serviceaccounts:uid:{name}"},
-						},
+				{
+					Action:      "serviceaccounts:delete",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"delete"},
+					Locations:   []Location{LocationStack, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"serviceaccounts:uid:{name}"},
 					},
 				},
-				"set_permissions": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action:     "serviceaccounts.permissions:write",
-						ActionSets: []string{"serviceaccounts:admin"},
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"serviceaccounts:uid:{name}"},
-						},
+				{
+					Action:      "serviceaccounts.permissions:read",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"get_permissions"},
+					Locations:   []Location{LocationStack, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"serviceaccounts:uid:{name}"},
+					},
+				},
+				{
+					Action:      "serviceaccounts.permissions:write",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"set_permissions"},
+					Locations:   []Location{LocationStack, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"serviceaccounts:uid:{name}"},
 					},
 				},
 			},
@@ -1636,65 +1929,86 @@ func resourceAccessDeclarations() []ResourceAccess {
 			// Teams translate from id-based to uid-based scopes.
 			Group:    "iam.grafana.app",
 			Resource: "teams",
-			Verbs: map[string]VerbAccess{
-				"get": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action: "teams:read",
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"teams:uid:{name}"},
-						},
+			Verbs: map[string]InternalVerb{
+				"get":             {},
+				"create":          {},
+				"update":          {},
+				"delete":          {},
+				"get_permissions": {},
+				"set_permissions": {},
+			},
+			Rules: map[string]RuleVersion{
+				RulesV1: {
+					Status: VersionSupported,
+					Verbs: map[string]Rule{
+						"get":             {Locations: []Location{LocationStack, LocationItem}},
+						"create":          {Locations: []Location{LocationStack}},
+						"update":          {Locations: []Location{LocationStack, LocationItem}},
+						"delete":          {Locations: []Location{LocationStack, LocationItem}},
+						"get_permissions": {Locations: []Location{LocationStack, LocationItem}},
+						"set_permissions": {Locations: []Location{LocationStack, LocationItem}},
 					},
 				},
-				"create": {
-					Locations: []Location{LocationStack},
-					Translation: Translation{
-						Action: "teams:create",
-						Scopes: map[Location][]string{
-							LocationStack: {"", "*"},
-							LocationItem:  {"teams:uid:{name}"},
-						},
+			},
+			Legacy: []LegacyPermission{
+				{
+					Action:      "teams:read",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"get"},
+					Locations:   []Location{LocationStack, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"teams:uid:{name}"},
 					},
 				},
-				"update": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action: "teams:write",
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"teams:uid:{name}"},
-						},
+				{
+					Action:      "teams:create",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"create"},
+					Locations:   []Location{LocationStack},
+					Scopes: map[Location][]string{
+						LocationStack: {"", "*"},
+						LocationItem:  {"teams:uid:{name}"},
 					},
 				},
-				"delete": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action: "teams:delete",
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"teams:uid:{name}"},
-						},
+				{
+					Action:      "teams:write",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"update"},
+					Locations:   []Location{LocationStack, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"teams:uid:{name}"},
 					},
 				},
-				"get_permissions": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action: "teams.permissions:read",
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"teams:uid:{name}"},
-						},
+				{
+					Action:      "teams:delete",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"delete"},
+					Locations:   []Location{LocationStack, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"teams:uid:{name}"},
 					},
 				},
-				"set_permissions": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action: "teams.permissions:write",
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"teams:uid:{name}"},
-						},
+				{
+					Action:      "teams.permissions:read",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"get_permissions"},
+					Locations:   []Location{LocationStack, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"teams:uid:{name}"},
+					},
+				},
+				{
+					Action:      "teams.permissions:write",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"set_permissions"},
+					Locations:   []Location{LocationStack, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"teams:uid:{name}"},
 					},
 				},
 			},
@@ -1702,15 +2016,26 @@ func resourceAccessDeclarations() []ResourceAccess {
 		{
 			Group:    "iam.grafana.app",
 			Resource: "globalroles",
-			Verbs: map[string]VerbAccess{
-				"get": {
-					Locations: []Location{LocationStack},
-					Translation: Translation{
-						Action: "roles:read",
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"roles:uid:{name}"},
-						},
+			Verbs: map[string]InternalVerb{
+				"get": {},
+			},
+			Rules: map[string]RuleVersion{
+				RulesV1: {
+					Status: VersionSupported,
+					Verbs: map[string]Rule{
+						"get": {Locations: []Location{LocationStack}},
+					},
+				},
+			},
+			Legacy: []LegacyPermission{
+				{
+					Action:      "roles:read",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"get"},
+					Locations:   []Location{LocationStack},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"roles:uid:{name}"},
 					},
 				},
 			},
@@ -1719,45 +2044,52 @@ func resourceAccessDeclarations() []ResourceAccess {
 			// Create is scoped: permissions:type:delegate translates to roles:*.
 			Group:    "iam.grafana.app",
 			Resource: "roles",
-			Verbs: map[string]VerbAccess{
-				"get": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action: "roles:read",
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"roles:uid:{name}"},
-						},
+			Verbs: map[string]InternalVerb{
+				"get":    {},
+				"create": {},
+				"update": {},
+				"delete": {},
+			},
+			Rules: map[string]RuleVersion{
+				RulesV1: {
+					Status: VersionSupported,
+					Verbs: map[string]Rule{
+						"get":    {Locations: []Location{LocationStack, LocationItem}},
+						"create": {Locations: []Location{LocationStack, LocationItem}},
+						"update": {Locations: []Location{LocationStack, LocationItem}},
+						"delete": {Locations: []Location{LocationStack, LocationItem}},
 					},
 				},
-				"create": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action: "roles:write",
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"roles:uid:{name}"},
-						},
+			},
+			Legacy: []LegacyPermission{
+				{
+					Action:      "roles:read",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"get"},
+					Locations:   []Location{LocationStack, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"roles:uid:{name}"},
 					},
 				},
-				"update": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action: "roles:write",
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"roles:uid:{name}"},
-						},
+				{
+					Action:      "roles:write",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"create", "update"},
+					Locations:   []Location{LocationStack, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"roles:uid:{name}"},
 					},
 				},
-				"delete": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action: "roles:delete",
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"roles:uid:{name}"},
-						},
+				{
+					Action:      "roles:delete",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"delete"},
+					Locations:   []Location{LocationStack, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"roles:uid:{name}"},
 					},
 				},
 			},
@@ -1766,45 +2098,52 @@ func resourceAccessDeclarations() []ResourceAccess {
 			// Only admins with wildcard access change role bindings.
 			Group:    "iam.grafana.app",
 			Resource: "rolebindings",
-			Verbs: map[string]VerbAccess{
-				"get": {
-					Locations: []Location{LocationStack},
-					Translation: Translation{
-						Action: "users.roles:read",
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"rolebindings::{name}"},
-						},
+			Verbs: map[string]InternalVerb{
+				"get":    {},
+				"create": {},
+				"update": {},
+				"delete": {},
+			},
+			Rules: map[string]RuleVersion{
+				RulesV1: {
+					Status: VersionSupported,
+					Verbs: map[string]Rule{
+						"get":    {Locations: []Location{LocationStack}},
+						"create": {Locations: []Location{LocationStack}},
+						"update": {Locations: []Location{LocationStack}},
+						"delete": {Locations: []Location{LocationStack}},
 					},
 				},
-				"create": {
-					Locations: []Location{LocationStack},
-					Translation: Translation{
-						Action: "users.roles:add",
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"rolebindings::{name}"},
-						},
+			},
+			Legacy: []LegacyPermission{
+				{
+					Action:      "users.roles:read",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"get"},
+					Locations:   []Location{LocationStack},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"rolebindings::{name}"},
 					},
 				},
-				"update": {
-					Locations: []Location{LocationStack},
-					Translation: Translation{
-						Action: "users.roles:add",
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"rolebindings::{name}"},
-						},
+				{
+					Action:      "users.roles:add",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"create", "update"},
+					Locations:   []Location{LocationStack},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"rolebindings::{name}"},
 					},
 				},
-				"delete": {
-					Locations: []Location{LocationStack},
-					Translation: Translation{
-						Action: "users.roles:remove",
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"rolebindings::{name}"},
-						},
+				{
+					Action:      "users.roles:remove",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"delete"},
+					Locations:   []Location{LocationStack},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"rolebindings::{name}"},
 					},
 				},
 			},
@@ -1815,65 +2154,86 @@ func resourceAccessDeclarations() []ResourceAccess {
 		{
 			Group:    "provisioning.grafana.app",
 			Resource: "repositories",
-			Verbs: map[string]VerbAccess{
-				"get": {
-					Locations: []Location{LocationStack},
-					Translation: Translation{
-						Action: "provisioning.repositories:read",
-						Scopes: map[Location][]string{
-							LocationStack: {"", "*"},
-							LocationItem:  {"provisioning.repositories:uid:{name}"},
-						},
+			Verbs: map[string]InternalVerb{
+				"get":             {},
+				"create":          {},
+				"update":          {},
+				"delete":          {},
+				"get_permissions": {},
+				"set_permissions": {},
+			},
+			Rules: map[string]RuleVersion{
+				RulesV1: {
+					Status: VersionSupported,
+					Verbs: map[string]Rule{
+						"get":             {Locations: []Location{LocationStack}},
+						"create":          {Locations: []Location{LocationStack}},
+						"update":          {Locations: []Location{LocationStack}},
+						"delete":          {Locations: []Location{LocationStack}},
+						"get_permissions": {Locations: []Location{LocationStack}},
+						"set_permissions": {Locations: []Location{LocationStack}},
 					},
 				},
-				"create": {
-					Locations: []Location{LocationStack},
-					Translation: Translation{
-						Action: "provisioning.repositories:create",
-						Scopes: map[Location][]string{
-							LocationStack: {"", "*"},
-							LocationItem:  {"provisioning.repositories:uid:{name}"},
-						},
+			},
+			Legacy: []LegacyPermission{
+				{
+					Action:      "provisioning.repositories:read",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"get"},
+					Locations:   []Location{LocationStack},
+					Scopes: map[Location][]string{
+						LocationStack: {"", "*"},
+						LocationItem:  {"provisioning.repositories:uid:{name}"},
 					},
 				},
-				"update": {
-					Locations: []Location{LocationStack},
-					Translation: Translation{
-						Action: "provisioning.repositories:write",
-						Scopes: map[Location][]string{
-							LocationStack: {"", "*"},
-							LocationItem:  {"provisioning.repositories:uid:{name}"},
-						},
+				{
+					Action:      "provisioning.repositories:create",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"create"},
+					Locations:   []Location{LocationStack},
+					Scopes: map[Location][]string{
+						LocationStack: {"", "*"},
+						LocationItem:  {"provisioning.repositories:uid:{name}"},
 					},
 				},
-				"delete": {
-					Locations: []Location{LocationStack},
-					Translation: Translation{
-						Action: "provisioning.repositories:delete",
-						Scopes: map[Location][]string{
-							LocationStack: {"", "*"},
-							LocationItem:  {"provisioning.repositories:uid:{name}"},
-						},
+				{
+					Action:      "provisioning.repositories:write",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"update"},
+					Locations:   []Location{LocationStack},
+					Scopes: map[Location][]string{
+						LocationStack: {"", "*"},
+						LocationItem:  {"provisioning.repositories:uid:{name}"},
 					},
 				},
-				"get_permissions": {
-					Locations: []Location{LocationStack},
-					Translation: Translation{
-						Action: "provisioning.repositories.permissions:read",
-						Scopes: map[Location][]string{
-							LocationStack: {"", "*"},
-							LocationItem:  {"provisioning.repositories:uid:{name}"},
-						},
+				{
+					Action:      "provisioning.repositories:delete",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"delete"},
+					Locations:   []Location{LocationStack},
+					Scopes: map[Location][]string{
+						LocationStack: {"", "*"},
+						LocationItem:  {"provisioning.repositories:uid:{name}"},
 					},
 				},
-				"set_permissions": {
-					Locations: []Location{LocationStack},
-					Translation: Translation{
-						Action: "provisioning.repositories.permissions:write",
-						Scopes: map[Location][]string{
-							LocationStack: {"", "*"},
-							LocationItem:  {"provisioning.repositories:uid:{name}"},
-						},
+				{
+					Action:      "provisioning.repositories.permissions:read",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"get_permissions"},
+					Locations:   []Location{LocationStack},
+					Scopes: map[Location][]string{
+						LocationStack: {"", "*"},
+						LocationItem:  {"provisioning.repositories:uid:{name}"},
+					},
+				},
+				{
+					Action:      "provisioning.repositories.permissions:write",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"set_permissions"},
+					Locations:   []Location{LocationStack},
+					Scopes: map[Location][]string{
+						LocationStack: {"", "*"},
+						LocationItem:  {"provisioning.repositories:uid:{name}"},
 					},
 				},
 			},
@@ -1881,65 +2241,86 @@ func resourceAccessDeclarations() []ResourceAccess {
 		{
 			Group:    "provisioning.grafana.app",
 			Resource: "connections",
-			Verbs: map[string]VerbAccess{
-				"get": {
-					Locations: []Location{LocationStack},
-					Translation: Translation{
-						Action: "provisioning.connections:read",
-						Scopes: map[Location][]string{
-							LocationStack: {"", "*"},
-							LocationItem:  {"provisioning.connections:uid:{name}"},
-						},
+			Verbs: map[string]InternalVerb{
+				"get":             {},
+				"create":          {},
+				"update":          {},
+				"delete":          {},
+				"get_permissions": {},
+				"set_permissions": {},
+			},
+			Rules: map[string]RuleVersion{
+				RulesV1: {
+					Status: VersionSupported,
+					Verbs: map[string]Rule{
+						"get":             {Locations: []Location{LocationStack}},
+						"create":          {Locations: []Location{LocationStack}},
+						"update":          {Locations: []Location{LocationStack}},
+						"delete":          {Locations: []Location{LocationStack}},
+						"get_permissions": {Locations: []Location{LocationStack}},
+						"set_permissions": {Locations: []Location{LocationStack}},
 					},
 				},
-				"create": {
-					Locations: []Location{LocationStack},
-					Translation: Translation{
-						Action: "provisioning.connections:create",
-						Scopes: map[Location][]string{
-							LocationStack: {"", "*"},
-							LocationItem:  {"provisioning.connections:uid:{name}"},
-						},
+			},
+			Legacy: []LegacyPermission{
+				{
+					Action:      "provisioning.connections:read",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"get"},
+					Locations:   []Location{LocationStack},
+					Scopes: map[Location][]string{
+						LocationStack: {"", "*"},
+						LocationItem:  {"provisioning.connections:uid:{name}"},
 					},
 				},
-				"update": {
-					Locations: []Location{LocationStack},
-					Translation: Translation{
-						Action: "provisioning.connections:write",
-						Scopes: map[Location][]string{
-							LocationStack: {"", "*"},
-							LocationItem:  {"provisioning.connections:uid:{name}"},
-						},
+				{
+					Action:      "provisioning.connections:create",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"create"},
+					Locations:   []Location{LocationStack},
+					Scopes: map[Location][]string{
+						LocationStack: {"", "*"},
+						LocationItem:  {"provisioning.connections:uid:{name}"},
 					},
 				},
-				"delete": {
-					Locations: []Location{LocationStack},
-					Translation: Translation{
-						Action: "provisioning.connections:delete",
-						Scopes: map[Location][]string{
-							LocationStack: {"", "*"},
-							LocationItem:  {"provisioning.connections:uid:{name}"},
-						},
+				{
+					Action:      "provisioning.connections:write",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"update"},
+					Locations:   []Location{LocationStack},
+					Scopes: map[Location][]string{
+						LocationStack: {"", "*"},
+						LocationItem:  {"provisioning.connections:uid:{name}"},
 					},
 				},
-				"get_permissions": {
-					Locations: []Location{LocationStack},
-					Translation: Translation{
-						Action: "provisioning.connections.permissions:read",
-						Scopes: map[Location][]string{
-							LocationStack: {"", "*"},
-							LocationItem:  {"provisioning.connections:uid:{name}"},
-						},
+				{
+					Action:      "provisioning.connections:delete",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"delete"},
+					Locations:   []Location{LocationStack},
+					Scopes: map[Location][]string{
+						LocationStack: {"", "*"},
+						LocationItem:  {"provisioning.connections:uid:{name}"},
 					},
 				},
-				"set_permissions": {
-					Locations: []Location{LocationStack},
-					Translation: Translation{
-						Action: "provisioning.connections.permissions:write",
-						Scopes: map[Location][]string{
-							LocationStack: {"", "*"},
-							LocationItem:  {"provisioning.connections:uid:{name}"},
-						},
+				{
+					Action:      "provisioning.connections.permissions:read",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"get_permissions"},
+					Locations:   []Location{LocationStack},
+					Scopes: map[Location][]string{
+						LocationStack: {"", "*"},
+						LocationItem:  {"provisioning.connections:uid:{name}"},
+					},
+				},
+				{
+					Action:      "provisioning.connections.permissions:write",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"set_permissions"},
+					Locations:   []Location{LocationStack},
+					Scopes: map[Location][]string{
+						LocationStack: {"", "*"},
+						LocationItem:  {"provisioning.connections:uid:{name}"},
 					},
 				},
 			},
@@ -1947,65 +2328,86 @@ func resourceAccessDeclarations() []ResourceAccess {
 		{
 			Group:    "provisioning.grafana.app",
 			Resource: "jobs",
-			Verbs: map[string]VerbAccess{
-				"get": {
-					Locations: []Location{LocationStack},
-					Translation: Translation{
-						Action: "provisioning.jobs:read",
-						Scopes: map[Location][]string{
-							LocationStack: {"", "*"},
-							LocationItem:  {"provisioning.jobs:uid:{name}"},
-						},
+			Verbs: map[string]InternalVerb{
+				"get":             {},
+				"create":          {},
+				"update":          {},
+				"delete":          {},
+				"get_permissions": {},
+				"set_permissions": {},
+			},
+			Rules: map[string]RuleVersion{
+				RulesV1: {
+					Status: VersionSupported,
+					Verbs: map[string]Rule{
+						"get":             {Locations: []Location{LocationStack}},
+						"create":          {Locations: []Location{LocationStack}},
+						"update":          {Locations: []Location{LocationStack}},
+						"delete":          {Locations: []Location{LocationStack}},
+						"get_permissions": {Locations: []Location{LocationStack}},
+						"set_permissions": {Locations: []Location{LocationStack}},
 					},
 				},
-				"create": {
-					Locations: []Location{LocationStack},
-					Translation: Translation{
-						Action: "provisioning.jobs:create",
-						Scopes: map[Location][]string{
-							LocationStack: {"", "*"},
-							LocationItem:  {"provisioning.jobs:uid:{name}"},
-						},
+			},
+			Legacy: []LegacyPermission{
+				{
+					Action:      "provisioning.jobs:read",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"get"},
+					Locations:   []Location{LocationStack},
+					Scopes: map[Location][]string{
+						LocationStack: {"", "*"},
+						LocationItem:  {"provisioning.jobs:uid:{name}"},
 					},
 				},
-				"update": {
-					Locations: []Location{LocationStack},
-					Translation: Translation{
-						Action: "provisioning.jobs:write",
-						Scopes: map[Location][]string{
-							LocationStack: {"", "*"},
-							LocationItem:  {"provisioning.jobs:uid:{name}"},
-						},
+				{
+					Action:      "provisioning.jobs:create",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"create"},
+					Locations:   []Location{LocationStack},
+					Scopes: map[Location][]string{
+						LocationStack: {"", "*"},
+						LocationItem:  {"provisioning.jobs:uid:{name}"},
 					},
 				},
-				"delete": {
-					Locations: []Location{LocationStack},
-					Translation: Translation{
-						Action: "provisioning.jobs:delete",
-						Scopes: map[Location][]string{
-							LocationStack: {"", "*"},
-							LocationItem:  {"provisioning.jobs:uid:{name}"},
-						},
+				{
+					Action:      "provisioning.jobs:write",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"update"},
+					Locations:   []Location{LocationStack},
+					Scopes: map[Location][]string{
+						LocationStack: {"", "*"},
+						LocationItem:  {"provisioning.jobs:uid:{name}"},
 					},
 				},
-				"get_permissions": {
-					Locations: []Location{LocationStack},
-					Translation: Translation{
-						Action: "provisioning.jobs.permissions:read",
-						Scopes: map[Location][]string{
-							LocationStack: {"", "*"},
-							LocationItem:  {"provisioning.jobs:uid:{name}"},
-						},
+				{
+					Action:      "provisioning.jobs:delete",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"delete"},
+					Locations:   []Location{LocationStack},
+					Scopes: map[Location][]string{
+						LocationStack: {"", "*"},
+						LocationItem:  {"provisioning.jobs:uid:{name}"},
 					},
 				},
-				"set_permissions": {
-					Locations: []Location{LocationStack},
-					Translation: Translation{
-						Action: "provisioning.jobs.permissions:write",
-						Scopes: map[Location][]string{
-							LocationStack: {"", "*"},
-							LocationItem:  {"provisioning.jobs:uid:{name}"},
-						},
+				{
+					Action:      "provisioning.jobs.permissions:read",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"get_permissions"},
+					Locations:   []Location{LocationStack},
+					Scopes: map[Location][]string{
+						LocationStack: {"", "*"},
+						LocationItem:  {"provisioning.jobs:uid:{name}"},
+					},
+				},
+				{
+					Action:      "provisioning.jobs.permissions:write",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"set_permissions"},
+					Locations:   []Location{LocationStack},
+					Scopes: map[Location][]string{
+						LocationStack: {"", "*"},
+						LocationItem:  {"provisioning.jobs:uid:{name}"},
 					},
 				},
 			},
@@ -2013,65 +2415,86 @@ func resourceAccessDeclarations() []ResourceAccess {
 		{
 			Group:    "provisioning.grafana.app",
 			Resource: "historicjobs",
-			Verbs: map[string]VerbAccess{
-				"get": {
-					Locations: []Location{LocationStack},
-					Translation: Translation{
-						Action: "provisioning.historicjobs:read",
-						Scopes: map[Location][]string{
-							LocationStack: {"", "*"},
-							LocationItem:  {"provisioning.historicjobs:uid:{name}"},
-						},
+			Verbs: map[string]InternalVerb{
+				"get":             {},
+				"create":          {},
+				"update":          {},
+				"delete":          {},
+				"get_permissions": {},
+				"set_permissions": {},
+			},
+			Rules: map[string]RuleVersion{
+				RulesV1: {
+					Status: VersionSupported,
+					Verbs: map[string]Rule{
+						"get":             {Locations: []Location{LocationStack}},
+						"create":          {Locations: []Location{LocationStack}},
+						"update":          {Locations: []Location{LocationStack}},
+						"delete":          {Locations: []Location{LocationStack}},
+						"get_permissions": {Locations: []Location{LocationStack}},
+						"set_permissions": {Locations: []Location{LocationStack}},
 					},
 				},
-				"create": {
-					Locations: []Location{LocationStack},
-					Translation: Translation{
-						Action: "provisioning.historicjobs:create",
-						Scopes: map[Location][]string{
-							LocationStack: {"", "*"},
-							LocationItem:  {"provisioning.historicjobs:uid:{name}"},
-						},
+			},
+			Legacy: []LegacyPermission{
+				{
+					Action:      "provisioning.historicjobs:read",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"get"},
+					Locations:   []Location{LocationStack},
+					Scopes: map[Location][]string{
+						LocationStack: {"", "*"},
+						LocationItem:  {"provisioning.historicjobs:uid:{name}"},
 					},
 				},
-				"update": {
-					Locations: []Location{LocationStack},
-					Translation: Translation{
-						Action: "provisioning.historicjobs:write",
-						Scopes: map[Location][]string{
-							LocationStack: {"", "*"},
-							LocationItem:  {"provisioning.historicjobs:uid:{name}"},
-						},
+				{
+					Action:      "provisioning.historicjobs:create",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"create"},
+					Locations:   []Location{LocationStack},
+					Scopes: map[Location][]string{
+						LocationStack: {"", "*"},
+						LocationItem:  {"provisioning.historicjobs:uid:{name}"},
 					},
 				},
-				"delete": {
-					Locations: []Location{LocationStack},
-					Translation: Translation{
-						Action: "provisioning.historicjobs:delete",
-						Scopes: map[Location][]string{
-							LocationStack: {"", "*"},
-							LocationItem:  {"provisioning.historicjobs:uid:{name}"},
-						},
+				{
+					Action:      "provisioning.historicjobs:write",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"update"},
+					Locations:   []Location{LocationStack},
+					Scopes: map[Location][]string{
+						LocationStack: {"", "*"},
+						LocationItem:  {"provisioning.historicjobs:uid:{name}"},
 					},
 				},
-				"get_permissions": {
-					Locations: []Location{LocationStack},
-					Translation: Translation{
-						Action: "provisioning.historicjobs.permissions:read",
-						Scopes: map[Location][]string{
-							LocationStack: {"", "*"},
-							LocationItem:  {"provisioning.historicjobs:uid:{name}"},
-						},
+				{
+					Action:      "provisioning.historicjobs:delete",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"delete"},
+					Locations:   []Location{LocationStack},
+					Scopes: map[Location][]string{
+						LocationStack: {"", "*"},
+						LocationItem:  {"provisioning.historicjobs:uid:{name}"},
 					},
 				},
-				"set_permissions": {
-					Locations: []Location{LocationStack},
-					Translation: Translation{
-						Action: "provisioning.historicjobs.permissions:write",
-						Scopes: map[Location][]string{
-							LocationStack: {"", "*"},
-							LocationItem:  {"provisioning.historicjobs:uid:{name}"},
-						},
+				{
+					Action:      "provisioning.historicjobs.permissions:read",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"get_permissions"},
+					Locations:   []Location{LocationStack},
+					Scopes: map[Location][]string{
+						LocationStack: {"", "*"},
+						LocationItem:  {"provisioning.historicjobs:uid:{name}"},
+					},
+				},
+				{
+					Action:      "provisioning.historicjobs.permissions:write",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"set_permissions"},
+					Locations:   []Location{LocationStack},
+					Scopes: map[Location][]string{
+						LocationStack: {"", "*"},
+						LocationItem:  {"provisioning.historicjobs:uid:{name}"},
 					},
 				},
 			},
@@ -2079,65 +2502,86 @@ func resourceAccessDeclarations() []ResourceAccess {
 		{
 			Group:    "provisioning.grafana.app",
 			Resource: "settings",
-			Verbs: map[string]VerbAccess{
-				"get": {
-					Locations: []Location{LocationStack},
-					Translation: Translation{
-						Action: "provisioning.settings:read",
-						Scopes: map[Location][]string{
-							LocationStack: {"", "*"},
-							LocationItem:  {"provisioning.settings::{name}"},
-						},
+			Verbs: map[string]InternalVerb{
+				"get":             {},
+				"create":          {},
+				"update":          {},
+				"delete":          {},
+				"get_permissions": {},
+				"set_permissions": {},
+			},
+			Rules: map[string]RuleVersion{
+				RulesV1: {
+					Status: VersionSupported,
+					Verbs: map[string]Rule{
+						"get":             {Locations: []Location{LocationStack}},
+						"create":          {Locations: []Location{LocationStack}},
+						"update":          {Locations: []Location{LocationStack}},
+						"delete":          {Locations: []Location{LocationStack}},
+						"get_permissions": {Locations: []Location{LocationStack}},
+						"set_permissions": {Locations: []Location{LocationStack}},
 					},
 				},
-				"create": {
-					Locations: []Location{LocationStack},
-					Translation: Translation{
-						Action: "provisioning.settings:create",
-						Scopes: map[Location][]string{
-							LocationStack: {"", "*"},
-							LocationItem:  {"provisioning.settings::{name}"},
-						},
+			},
+			Legacy: []LegacyPermission{
+				{
+					Action:      "provisioning.settings:read",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"get"},
+					Locations:   []Location{LocationStack},
+					Scopes: map[Location][]string{
+						LocationStack: {"", "*"},
+						LocationItem:  {"provisioning.settings::{name}"},
 					},
 				},
-				"update": {
-					Locations: []Location{LocationStack},
-					Translation: Translation{
-						Action: "provisioning.settings:write",
-						Scopes: map[Location][]string{
-							LocationStack: {"", "*"},
-							LocationItem:  {"provisioning.settings::{name}"},
-						},
+				{
+					Action:      "provisioning.settings:create",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"create"},
+					Locations:   []Location{LocationStack},
+					Scopes: map[Location][]string{
+						LocationStack: {"", "*"},
+						LocationItem:  {"provisioning.settings::{name}"},
 					},
 				},
-				"delete": {
-					Locations: []Location{LocationStack},
-					Translation: Translation{
-						Action: "provisioning.settings:delete",
-						Scopes: map[Location][]string{
-							LocationStack: {"", "*"},
-							LocationItem:  {"provisioning.settings::{name}"},
-						},
+				{
+					Action:      "provisioning.settings:write",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"update"},
+					Locations:   []Location{LocationStack},
+					Scopes: map[Location][]string{
+						LocationStack: {"", "*"},
+						LocationItem:  {"provisioning.settings::{name}"},
 					},
 				},
-				"get_permissions": {
-					Locations: []Location{LocationStack},
-					Translation: Translation{
-						Action: "provisioning.settings.permissions:read",
-						Scopes: map[Location][]string{
-							LocationStack: {"", "*"},
-							LocationItem:  {"provisioning.settings::{name}"},
-						},
+				{
+					Action:      "provisioning.settings:delete",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"delete"},
+					Locations:   []Location{LocationStack},
+					Scopes: map[Location][]string{
+						LocationStack: {"", "*"},
+						LocationItem:  {"provisioning.settings::{name}"},
 					},
 				},
-				"set_permissions": {
-					Locations: []Location{LocationStack},
-					Translation: Translation{
-						Action: "provisioning.settings.permissions:write",
-						Scopes: map[Location][]string{
-							LocationStack: {"", "*"},
-							LocationItem:  {"provisioning.settings::{name}"},
-						},
+				{
+					Action:      "provisioning.settings.permissions:read",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"get_permissions"},
+					Locations:   []Location{LocationStack},
+					Scopes: map[Location][]string{
+						LocationStack: {"", "*"},
+						LocationItem:  {"provisioning.settings::{name}"},
+					},
+				},
+				{
+					Action:      "provisioning.settings.permissions:write",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"set_permissions"},
+					Locations:   []Location{LocationStack},
+					Scopes: map[Location][]string{
+						LocationStack: {"", "*"},
+						LocationItem:  {"provisioning.settings::{name}"},
 					},
 				},
 			},
@@ -2145,65 +2589,86 @@ func resourceAccessDeclarations() []ResourceAccess {
 		{
 			Group:    "provisioning.grafana.app",
 			Resource: "stats",
-			Verbs: map[string]VerbAccess{
-				"get": {
-					Locations: []Location{LocationStack},
-					Translation: Translation{
-						Action: "provisioning.stats:read",
-						Scopes: map[Location][]string{
-							LocationStack: {"", "*"},
-							LocationItem:  {"provisioning.stats::{name}"},
-						},
+			Verbs: map[string]InternalVerb{
+				"get":             {},
+				"create":          {},
+				"update":          {},
+				"delete":          {},
+				"get_permissions": {},
+				"set_permissions": {},
+			},
+			Rules: map[string]RuleVersion{
+				RulesV1: {
+					Status: VersionSupported,
+					Verbs: map[string]Rule{
+						"get":             {Locations: []Location{LocationStack}},
+						"create":          {Locations: []Location{LocationStack}},
+						"update":          {Locations: []Location{LocationStack}},
+						"delete":          {Locations: []Location{LocationStack}},
+						"get_permissions": {Locations: []Location{LocationStack}},
+						"set_permissions": {Locations: []Location{LocationStack}},
 					},
 				},
-				"create": {
-					Locations: []Location{LocationStack},
-					Translation: Translation{
-						Action: "provisioning.stats:create",
-						Scopes: map[Location][]string{
-							LocationStack: {"", "*"},
-							LocationItem:  {"provisioning.stats::{name}"},
-						},
+			},
+			Legacy: []LegacyPermission{
+				{
+					Action:      "provisioning.stats:read",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"get"},
+					Locations:   []Location{LocationStack},
+					Scopes: map[Location][]string{
+						LocationStack: {"", "*"},
+						LocationItem:  {"provisioning.stats::{name}"},
 					},
 				},
-				"update": {
-					Locations: []Location{LocationStack},
-					Translation: Translation{
-						Action: "provisioning.stats:write",
-						Scopes: map[Location][]string{
-							LocationStack: {"", "*"},
-							LocationItem:  {"provisioning.stats::{name}"},
-						},
+				{
+					Action:      "provisioning.stats:create",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"create"},
+					Locations:   []Location{LocationStack},
+					Scopes: map[Location][]string{
+						LocationStack: {"", "*"},
+						LocationItem:  {"provisioning.stats::{name}"},
 					},
 				},
-				"delete": {
-					Locations: []Location{LocationStack},
-					Translation: Translation{
-						Action: "provisioning.stats:delete",
-						Scopes: map[Location][]string{
-							LocationStack: {"", "*"},
-							LocationItem:  {"provisioning.stats::{name}"},
-						},
+				{
+					Action:      "provisioning.stats:write",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"update"},
+					Locations:   []Location{LocationStack},
+					Scopes: map[Location][]string{
+						LocationStack: {"", "*"},
+						LocationItem:  {"provisioning.stats::{name}"},
 					},
 				},
-				"get_permissions": {
-					Locations: []Location{LocationStack},
-					Translation: Translation{
-						Action: "provisioning.stats.permissions:read",
-						Scopes: map[Location][]string{
-							LocationStack: {"", "*"},
-							LocationItem:  {"provisioning.stats::{name}"},
-						},
+				{
+					Action:      "provisioning.stats:delete",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"delete"},
+					Locations:   []Location{LocationStack},
+					Scopes: map[Location][]string{
+						LocationStack: {"", "*"},
+						LocationItem:  {"provisioning.stats::{name}"},
 					},
 				},
-				"set_permissions": {
-					Locations: []Location{LocationStack},
-					Translation: Translation{
-						Action: "provisioning.stats.permissions:write",
-						Scopes: map[Location][]string{
-							LocationStack: {"", "*"},
-							LocationItem:  {"provisioning.stats::{name}"},
-						},
+				{
+					Action:      "provisioning.stats.permissions:read",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"get_permissions"},
+					Locations:   []Location{LocationStack},
+					Scopes: map[Location][]string{
+						LocationStack: {"", "*"},
+						LocationItem:  {"provisioning.stats::{name}"},
+					},
+				},
+				{
+					Action:      "provisioning.stats.permissions:write",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"set_permissions"},
+					Locations:   []Location{LocationStack},
+					Scopes: map[Location][]string{
+						LocationStack: {"", "*"},
+						LocationItem:  {"provisioning.stats::{name}"},
 					},
 				},
 			},
@@ -2214,70 +2679,86 @@ func resourceAccessDeclarations() []ResourceAccess {
 		{
 			Group:    "secret.grafana.app",
 			Resource: "securevalues",
-			Verbs: map[string]VerbAccess{
-				"get": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action:     "secret.securevalues:read",
-						ActionSets: []string{"secret.securevalues:view", "secret.securevalues:edit", "secret.securevalues:admin"},
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"secret.securevalues:uid:{name}"},
-						},
+			Verbs: map[string]InternalVerb{
+				"get":             {},
+				"create":          {},
+				"update":          {},
+				"delete":          {},
+				"get_permissions": {},
+				"set_permissions": {},
+			},
+			Rules: map[string]RuleVersion{
+				RulesV1: {
+					Status: VersionSupported,
+					Verbs: map[string]Rule{
+						"get":             {Locations: []Location{LocationStack, LocationItem}},
+						"create":          {Locations: []Location{LocationStack, LocationItem}},
+						"update":          {Locations: []Location{LocationStack, LocationItem}},
+						"delete":          {Locations: []Location{LocationStack, LocationItem}},
+						"get_permissions": {Locations: []Location{LocationStack, LocationItem}},
+						"set_permissions": {Locations: []Location{LocationStack, LocationItem}},
 					},
 				},
-				"create": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action: "secret.securevalues:create",
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"secret.securevalues:uid:{name}"},
-						},
+			},
+			Legacy: []LegacyPermission{
+				{
+					Action:      "secret.securevalues:read",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"get"},
+					Locations:   []Location{LocationStack, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"secret.securevalues:uid:{name}"},
 					},
 				},
-				"update": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action:     "secret.securevalues:write",
-						ActionSets: []string{"secret.securevalues:edit", "secret.securevalues:admin"},
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"secret.securevalues:uid:{name}"},
-						},
+				{
+					Action:      "secret.securevalues:create",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"create"},
+					Locations:   []Location{LocationStack, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"secret.securevalues:uid:{name}"},
 					},
 				},
-				"delete": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action:     "secret.securevalues:delete",
-						ActionSets: []string{"secret.securevalues:edit", "secret.securevalues:admin"},
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"secret.securevalues:uid:{name}"},
-						},
+				{
+					Action:      "secret.securevalues:write",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"update"},
+					Locations:   []Location{LocationStack, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"secret.securevalues:uid:{name}"},
 					},
 				},
-				"get_permissions": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action:     "secret.securevalues.permissions:read",
-						ActionSets: []string{"secret.securevalues:admin"},
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"secret.securevalues:uid:{name}"},
-						},
+				{
+					Action:      "secret.securevalues:delete",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"delete"},
+					Locations:   []Location{LocationStack, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"secret.securevalues:uid:{name}"},
 					},
 				},
-				"set_permissions": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action:     "secret.securevalues.permissions:write",
-						ActionSets: []string{"secret.securevalues:admin"},
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"secret.securevalues:uid:{name}"},
-						},
+				{
+					Action:      "secret.securevalues.permissions:read",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"get_permissions"},
+					Locations:   []Location{LocationStack, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"secret.securevalues:uid:{name}"},
+					},
+				},
+				{
+					Action:      "secret.securevalues.permissions:write",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"set_permissions"},
+					Locations:   []Location{LocationStack, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"secret.securevalues:uid:{name}"},
 					},
 				},
 			},
@@ -2285,65 +2766,86 @@ func resourceAccessDeclarations() []ResourceAccess {
 		{
 			Group:    "secret.grafana.app",
 			Resource: "keepers",
-			Verbs: map[string]VerbAccess{
-				"get": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action: "secret.keepers:read",
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"secret.keepers:uid:{name}"},
-						},
+			Verbs: map[string]InternalVerb{
+				"get":             {},
+				"create":          {},
+				"update":          {},
+				"delete":          {},
+				"get_permissions": {},
+				"set_permissions": {},
+			},
+			Rules: map[string]RuleVersion{
+				RulesV1: {
+					Status: VersionSupported,
+					Verbs: map[string]Rule{
+						"get":             {Locations: []Location{LocationStack, LocationItem}},
+						"create":          {Locations: []Location{LocationStack, LocationItem}},
+						"update":          {Locations: []Location{LocationStack, LocationItem}},
+						"delete":          {Locations: []Location{LocationStack, LocationItem}},
+						"get_permissions": {Locations: []Location{LocationStack, LocationItem}},
+						"set_permissions": {Locations: []Location{LocationStack, LocationItem}},
 					},
 				},
-				"create": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action: "secret.keepers:create",
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"secret.keepers:uid:{name}"},
-						},
+			},
+			Legacy: []LegacyPermission{
+				{
+					Action:      "secret.keepers:read",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"get"},
+					Locations:   []Location{LocationStack, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"secret.keepers:uid:{name}"},
 					},
 				},
-				"update": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action: "secret.keepers:write",
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"secret.keepers:uid:{name}"},
-						},
+				{
+					Action:      "secret.keepers:create",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"create"},
+					Locations:   []Location{LocationStack, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"secret.keepers:uid:{name}"},
 					},
 				},
-				"delete": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action: "secret.keepers:delete",
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"secret.keepers:uid:{name}"},
-						},
+				{
+					Action:      "secret.keepers:write",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"update"},
+					Locations:   []Location{LocationStack, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"secret.keepers:uid:{name}"},
 					},
 				},
-				"get_permissions": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action: "secret.keepers.permissions:read",
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"secret.keepers:uid:{name}"},
-						},
+				{
+					Action:      "secret.keepers:delete",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"delete"},
+					Locations:   []Location{LocationStack, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"secret.keepers:uid:{name}"},
 					},
 				},
-				"set_permissions": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action: "secret.keepers.permissions:write",
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"secret.keepers:uid:{name}"},
-						},
+				{
+					Action:      "secret.keepers.permissions:read",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"get_permissions"},
+					Locations:   []Location{LocationStack, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"secret.keepers:uid:{name}"},
+					},
+				},
+				{
+					Action:      "secret.keepers.permissions:write",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"set_permissions"},
+					Locations:   []Location{LocationStack, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"secret.keepers:uid:{name}"},
 					},
 				},
 			},
@@ -2354,74 +2856,90 @@ func resourceAccessDeclarations() []ResourceAccess {
 		{
 			Group:    "datasource.grafana.app",
 			Resource: "datasources",
-			Verbs: map[string]VerbAccess{
+			Verbs: map[string]InternalVerb{
+				"get":             {},
+				"create":          {},
+				"update":          {},
+				"delete":          {},
+				"get_permissions": {},
+				"set_permissions": {},
+			},
+			Rules: map[string]RuleVersion{
+				RulesV1: {
+					Status: VersionSupported,
+					Verbs: map[string]Rule{
+						"get":             {Locations: []Location{LocationStack, LocationItem}},
+						"create":          {Locations: []Location{LocationStack}},
+						"update":          {Locations: []Location{LocationStack, LocationItem}},
+						"delete":          {Locations: []Location{LocationStack, LocationItem}},
+						"get_permissions": {Locations: []Location{LocationStack, LocationItem}},
+						"set_permissions": {Locations: []Location{LocationStack, LocationItem}},
+					},
+				},
+			},
+			Legacy: []LegacyPermission{
 				// watch was never given the action sets.
-				"get": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action:     "datasources:read",
-						ActionSets: []string{"datasources:query", "datasources:admin", "datasources:edit"},
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"datasources:uid:{name}"},
-						},
-						Requests: map[string]RequestException{
-							"watch": {NoActionSets: true},
-						},
+				{
+					Action:      "datasources:read",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"get"},
+					Locations:   []Location{LocationStack, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"datasources:uid:{name}"},
+					},
+					Requests: map[string]RequestException{
+						"watch": {NoActionSets: true},
 					},
 				},
-				"create": {
-					Locations: []Location{LocationStack},
-					Translation: Translation{
-						Action: "datasources:create",
-						Scopes: map[Location][]string{
-							LocationStack: {"", "*"},
-							LocationItem:  {"datasources:uid:{name}"},
-						},
+				{
+					Action:      "datasources:create",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"create"},
+					Locations:   []Location{LocationStack},
+					Scopes: map[Location][]string{
+						LocationStack: {"", "*"},
+						LocationItem:  {"datasources:uid:{name}"},
 					},
 				},
-				"update": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action:     "datasources:write",
-						ActionSets: []string{"datasources:edit", "datasources:admin"},
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"datasources:uid:{name}"},
-						},
+				{
+					Action:      "datasources:write",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"update"},
+					Locations:   []Location{LocationStack, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"datasources:uid:{name}"},
 					},
 				},
-				"delete": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action:     "datasources:delete",
-						ActionSets: []string{"datasources:edit", "datasources:admin"},
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"datasources:uid:{name}"},
-						},
+				{
+					Action:      "datasources:delete",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"delete"},
+					Locations:   []Location{LocationStack, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"datasources:uid:{name}"},
 					},
 				},
-				"get_permissions": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action:     "datasources.permissions:read",
-						ActionSets: []string{"datasources:admin"},
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"datasources:uid:{name}"},
-						},
+				{
+					Action:      "datasources.permissions:read",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"get_permissions"},
+					Locations:   []Location{LocationStack, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"datasources:uid:{name}"},
 					},
 				},
-				"set_permissions": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action:     "datasources.permissions:write",
-						ActionSets: []string{"datasources:admin"},
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"datasources:uid:{name}"},
-						},
+				{
+					Action:      "datasources.permissions:write",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"set_permissions"},
+					Locations:   []Location{LocationStack, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"datasources:uid:{name}"},
 					},
 				},
 			},
@@ -2431,16 +2949,26 @@ func resourceAccessDeclarations() []ResourceAccess {
 			// stored only as action sets still authorize a query.
 			Group:    "datasource.grafana.app",
 			Resource: "datasources/query",
-			Verbs: map[string]VerbAccess{
-				"create": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action:     "datasources:query",
-						ActionSets: []string{"datasources:query", "datasources:edit", "datasources:admin"},
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"datasources:uid:{name}"},
-						},
+			Verbs: map[string]InternalVerb{
+				"create": {},
+			},
+			Rules: map[string]RuleVersion{
+				RulesV1: {
+					Status: VersionSupported,
+					Verbs: map[string]Rule{
+						"create": {Locations: []Location{LocationStack, LocationItem}},
+					},
+				},
+			},
+			Legacy: []LegacyPermission{
+				{
+					Action:      "datasources:query",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"create"},
+					Locations:   []Location{LocationStack, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"datasources:uid:{name}"},
 					},
 				},
 			},
@@ -2449,32 +2977,45 @@ func resourceAccessDeclarations() []ResourceAccess {
 			// Alerting objects stored in an external data source: V0 maps get and update only.
 			Group:    "datasource.grafana.app",
 			Resource: "datasources/alertrules",
-			Verbs: map[string]VerbAccess{
-				"get": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action: "alert.rules.external:read",
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"datasources:uid:{name}"},
-						},
-						Requests: map[string]RequestException{
-							"list":  {Unmapped: true},
-							"watch": {Unmapped: true},
-						},
+			Verbs: map[string]InternalVerb{
+				"get":    {},
+				"update": {},
+			},
+			Rules: map[string]RuleVersion{
+				RulesV1: {
+					Status: VersionSupported,
+					Verbs: map[string]Rule{
+						"get":    {Locations: []Location{LocationStack, LocationItem}},
+						"update": {Locations: []Location{LocationStack, LocationItem}},
 					},
 				},
-				"update": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action: "alert.rules.external:write",
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"datasources:uid:{name}"},
-						},
-						Requests: map[string]RequestException{
-							"patch": {Unmapped: true},
-						},
+			},
+			Legacy: []LegacyPermission{
+				{
+					Action:      "alert.rules.external:read",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"get"},
+					Locations:   []Location{LocationStack, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"datasources:uid:{name}"},
+					},
+					Requests: map[string]RequestException{
+						"list":  {Unmapped: true},
+						"watch": {Unmapped: true},
+					},
+				},
+				{
+					Action:      "alert.rules.external:write",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"update"},
+					Locations:   []Location{LocationStack, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"datasources:uid:{name}"},
+					},
+					Requests: map[string]RequestException{
+						"patch": {Unmapped: true},
 					},
 				},
 			},
@@ -2483,32 +3024,45 @@ func resourceAccessDeclarations() []ResourceAccess {
 			// Alerting objects stored in an external data source: V0 maps get and update only.
 			Group:    "datasource.grafana.app",
 			Resource: "datasources/alertinstances",
-			Verbs: map[string]VerbAccess{
-				"get": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action: "alert.instances.external:read",
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"datasources:uid:{name}"},
-						},
-						Requests: map[string]RequestException{
-							"list":  {Unmapped: true},
-							"watch": {Unmapped: true},
-						},
+			Verbs: map[string]InternalVerb{
+				"get":    {},
+				"update": {},
+			},
+			Rules: map[string]RuleVersion{
+				RulesV1: {
+					Status: VersionSupported,
+					Verbs: map[string]Rule{
+						"get":    {Locations: []Location{LocationStack, LocationItem}},
+						"update": {Locations: []Location{LocationStack, LocationItem}},
 					},
 				},
-				"update": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action: "alert.instances.external:write",
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"datasources:uid:{name}"},
-						},
-						Requests: map[string]RequestException{
-							"patch": {Unmapped: true},
-						},
+			},
+			Legacy: []LegacyPermission{
+				{
+					Action:      "alert.instances.external:read",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"get"},
+					Locations:   []Location{LocationStack, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"datasources:uid:{name}"},
+					},
+					Requests: map[string]RequestException{
+						"list":  {Unmapped: true},
+						"watch": {Unmapped: true},
+					},
+				},
+				{
+					Action:      "alert.instances.external:write",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"update"},
+					Locations:   []Location{LocationStack, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"datasources:uid:{name}"},
+					},
+					Requests: map[string]RequestException{
+						"patch": {Unmapped: true},
 					},
 				},
 			},
@@ -2517,32 +3071,45 @@ func resourceAccessDeclarations() []ResourceAccess {
 			// Alerting objects stored in an external data source: V0 maps get and update only.
 			Group:    "datasource.grafana.app",
 			Resource: "datasources/alertnotifications",
-			Verbs: map[string]VerbAccess{
-				"get": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action: "alert.notifications.external:read",
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"datasources:uid:{name}"},
-						},
-						Requests: map[string]RequestException{
-							"list":  {Unmapped: true},
-							"watch": {Unmapped: true},
-						},
+			Verbs: map[string]InternalVerb{
+				"get":    {},
+				"update": {},
+			},
+			Rules: map[string]RuleVersion{
+				RulesV1: {
+					Status: VersionSupported,
+					Verbs: map[string]Rule{
+						"get":    {Locations: []Location{LocationStack, LocationItem}},
+						"update": {Locations: []Location{LocationStack, LocationItem}},
 					},
 				},
-				"update": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action: "alert.notifications.external:write",
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"datasources:uid:{name}"},
-						},
-						Requests: map[string]RequestException{
-							"patch": {Unmapped: true},
-						},
+			},
+			Legacy: []LegacyPermission{
+				{
+					Action:      "alert.notifications.external:read",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"get"},
+					Locations:   []Location{LocationStack, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"datasources:uid:{name}"},
+					},
+					Requests: map[string]RequestException{
+						"list":  {Unmapped: true},
+						"watch": {Unmapped: true},
+					},
+				},
+				{
+					Action:      "alert.notifications.external:write",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"update"},
+					Locations:   []Location{LocationStack, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"datasources:uid:{name}"},
+					},
+					Requests: map[string]RequestException{
+						"patch": {Unmapped: true},
 					},
 				},
 			},
@@ -2551,49 +3118,42 @@ func resourceAccessDeclarations() []ResourceAccess {
 			// Only datasources:admin carries the caching actions.
 			Group:    "datasource.grafana.app",
 			Resource: "datasources/caching",
-			Verbs: map[string]VerbAccess{
-				"get": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action:     "datasources.caching:read",
-						ActionSets: []string{"datasources:admin"},
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"datasources:uid:{name}"},
-						},
+			Verbs: map[string]InternalVerb{
+				"get":    {},
+				"create": {},
+				"update": {},
+				"delete": {},
+			},
+			Rules: map[string]RuleVersion{
+				RulesV1: {
+					Status: VersionSupported,
+					Verbs: map[string]Rule{
+						"get":    {Locations: []Location{LocationStack, LocationItem}},
+						"create": {Locations: []Location{LocationStack, LocationItem}},
+						"update": {Locations: []Location{LocationStack, LocationItem}},
+						"delete": {Locations: []Location{LocationStack, LocationItem}},
 					},
 				},
-				"create": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action:     "datasources.caching:write",
-						ActionSets: []string{"datasources:admin"},
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"datasources:uid:{name}"},
-						},
+			},
+			Legacy: []LegacyPermission{
+				{
+					Action:      "datasources.caching:read",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"get"},
+					Locations:   []Location{LocationStack, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"datasources:uid:{name}"},
 					},
 				},
-				"update": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action:     "datasources.caching:write",
-						ActionSets: []string{"datasources:admin"},
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"datasources:uid:{name}"},
-						},
-					},
-				},
-				"delete": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action:     "datasources.caching:write",
-						ActionSets: []string{"datasources:admin"},
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"datasources:uid:{name}"},
-						},
+				{
+					Action:      "datasources.caching:write",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"create", "update", "delete"},
+					Locations:   []Location{LocationStack, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"datasources:uid:{name}"},
 					},
 				},
 			},
@@ -2604,65 +3164,86 @@ func resourceAccessDeclarations() []ResourceAccess {
 		{
 			Group:    "plugins.grafana.app",
 			Resource: "plugins",
-			Verbs: map[string]VerbAccess{
-				"get": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action: "plugins.plugins:read",
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"plugins.plugins:uid:{name}"},
-						},
+			Verbs: map[string]InternalVerb{
+				"get":             {},
+				"create":          {},
+				"update":          {},
+				"delete":          {},
+				"get_permissions": {},
+				"set_permissions": {},
+			},
+			Rules: map[string]RuleVersion{
+				RulesV1: {
+					Status: VersionSupported,
+					Verbs: map[string]Rule{
+						"get":             {Locations: []Location{LocationStack, LocationItem}},
+						"create":          {Locations: []Location{LocationStack, LocationItem}},
+						"update":          {Locations: []Location{LocationStack, LocationItem}},
+						"delete":          {Locations: []Location{LocationStack, LocationItem}},
+						"get_permissions": {Locations: []Location{LocationStack, LocationItem}},
+						"set_permissions": {Locations: []Location{LocationStack, LocationItem}},
 					},
 				},
-				"create": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action: "plugins.plugins:create",
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"plugins.plugins:uid:{name}"},
-						},
+			},
+			Legacy: []LegacyPermission{
+				{
+					Action:      "plugins.plugins:read",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"get"},
+					Locations:   []Location{LocationStack, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"plugins.plugins:uid:{name}"},
 					},
 				},
-				"update": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action: "plugins.plugins:write",
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"plugins.plugins:uid:{name}"},
-						},
+				{
+					Action:      "plugins.plugins:create",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"create"},
+					Locations:   []Location{LocationStack, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"plugins.plugins:uid:{name}"},
 					},
 				},
-				"delete": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action: "plugins.plugins:delete",
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"plugins.plugins:uid:{name}"},
-						},
+				{
+					Action:      "plugins.plugins:write",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"update"},
+					Locations:   []Location{LocationStack, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"plugins.plugins:uid:{name}"},
 					},
 				},
-				"get_permissions": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action: "plugins.plugins.permissions:read",
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"plugins.plugins:uid:{name}"},
-						},
+				{
+					Action:      "plugins.plugins:delete",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"delete"},
+					Locations:   []Location{LocationStack, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"plugins.plugins:uid:{name}"},
 					},
 				},
-				"set_permissions": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action: "plugins.plugins.permissions:write",
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"plugins.plugins:uid:{name}"},
-						},
+				{
+					Action:      "plugins.plugins.permissions:read",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"get_permissions"},
+					Locations:   []Location{LocationStack, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"plugins.plugins:uid:{name}"},
+					},
+				},
+				{
+					Action:      "plugins.plugins.permissions:write",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"set_permissions"},
+					Locations:   []Location{LocationStack, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"plugins.plugins:uid:{name}"},
 					},
 				},
 			},
@@ -2670,65 +3251,86 @@ func resourceAccessDeclarations() []ResourceAccess {
 		{
 			Group:    "plugins.grafana.app",
 			Resource: "metas",
-			Verbs: map[string]VerbAccess{
-				"get": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action: "plugins.metas:read",
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"plugins.metas:uid:{name}"},
-						},
+			Verbs: map[string]InternalVerb{
+				"get":             {},
+				"create":          {},
+				"update":          {},
+				"delete":          {},
+				"get_permissions": {},
+				"set_permissions": {},
+			},
+			Rules: map[string]RuleVersion{
+				RulesV1: {
+					Status: VersionSupported,
+					Verbs: map[string]Rule{
+						"get":             {Locations: []Location{LocationStack, LocationItem}},
+						"create":          {Locations: []Location{LocationStack, LocationItem}},
+						"update":          {Locations: []Location{LocationStack, LocationItem}},
+						"delete":          {Locations: []Location{LocationStack, LocationItem}},
+						"get_permissions": {Locations: []Location{LocationStack, LocationItem}},
+						"set_permissions": {Locations: []Location{LocationStack, LocationItem}},
 					},
 				},
-				"create": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action: "plugins.metas:create",
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"plugins.metas:uid:{name}"},
-						},
+			},
+			Legacy: []LegacyPermission{
+				{
+					Action:      "plugins.metas:read",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"get"},
+					Locations:   []Location{LocationStack, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"plugins.metas:uid:{name}"},
 					},
 				},
-				"update": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action: "plugins.metas:write",
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"plugins.metas:uid:{name}"},
-						},
+				{
+					Action:      "plugins.metas:create",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"create"},
+					Locations:   []Location{LocationStack, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"plugins.metas:uid:{name}"},
 					},
 				},
-				"delete": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action: "plugins.metas:delete",
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"plugins.metas:uid:{name}"},
-						},
+				{
+					Action:      "plugins.metas:write",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"update"},
+					Locations:   []Location{LocationStack, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"plugins.metas:uid:{name}"},
 					},
 				},
-				"get_permissions": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action: "plugins.metas.permissions:read",
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"plugins.metas:uid:{name}"},
-						},
+				{
+					Action:      "plugins.metas:delete",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"delete"},
+					Locations:   []Location{LocationStack, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"plugins.metas:uid:{name}"},
 					},
 				},
-				"set_permissions": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action: "plugins.metas.permissions:write",
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"plugins.metas:uid:{name}"},
-						},
+				{
+					Action:      "plugins.metas.permissions:read",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"get_permissions"},
+					Locations:   []Location{LocationStack, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"plugins.metas:uid:{name}"},
+					},
+				},
+				{
+					Action:      "plugins.metas.permissions:write",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"set_permissions"},
+					Locations:   []Location{LocationStack, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"plugins.metas:uid:{name}"},
 					},
 				},
 			},
@@ -2738,45 +3340,42 @@ func resourceAccessDeclarations() []ResourceAccess {
 			// with the legacy plugin settings actions.
 			Group:    "plugins.grafana.app",
 			Resource: "app",
-			Verbs: map[string]VerbAccess{
-				"get": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action: "plugins.app:access",
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"plugins:id:{name}"},
-						},
+			Verbs: map[string]InternalVerb{
+				"get":    {},
+				"create": {},
+				"update": {},
+				"delete": {},
+			},
+			Rules: map[string]RuleVersion{
+				RulesV1: {
+					Status: VersionSupported,
+					Verbs: map[string]Rule{
+						"get":    {Locations: []Location{LocationStack, LocationItem}},
+						"create": {Locations: []Location{LocationStack, LocationItem}},
+						"update": {Locations: []Location{LocationStack, LocationItem}},
+						"delete": {Locations: []Location{LocationStack, LocationItem}},
 					},
 				},
-				"create": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action: "plugins:write",
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"plugins:id:{name}"},
-						},
+			},
+			Legacy: []LegacyPermission{
+				{
+					Action:      "plugins.app:access",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"get"},
+					Locations:   []Location{LocationStack, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"plugins:id:{name}"},
 					},
 				},
-				"update": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action: "plugins:write",
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"plugins:id:{name}"},
-						},
-					},
-				},
-				"delete": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action: "plugins:write",
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"plugins:id:{name}"},
-						},
+				{
+					Action:      "plugins:write",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"create", "update", "delete"},
+					Locations:   []Location{LocationStack, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"plugins:id:{name}"},
 					},
 				},
 			},
@@ -2787,65 +3386,86 @@ func resourceAccessDeclarations() []ResourceAccess {
 		{
 			Group:    "advisor.grafana.app",
 			Resource: "checks",
-			Verbs: map[string]VerbAccess{
-				"get": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action: "advisor.checks:read",
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"advisor.checks:uid:{name}"},
-						},
+			Verbs: map[string]InternalVerb{
+				"get":             {},
+				"create":          {},
+				"update":          {},
+				"delete":          {},
+				"get_permissions": {},
+				"set_permissions": {},
+			},
+			Rules: map[string]RuleVersion{
+				RulesV1: {
+					Status: VersionSupported,
+					Verbs: map[string]Rule{
+						"get":             {Locations: []Location{LocationStack, LocationItem}},
+						"create":          {Locations: []Location{LocationStack, LocationItem}},
+						"update":          {Locations: []Location{LocationStack, LocationItem}},
+						"delete":          {Locations: []Location{LocationStack, LocationItem}},
+						"get_permissions": {Locations: []Location{LocationStack, LocationItem}},
+						"set_permissions": {Locations: []Location{LocationStack, LocationItem}},
 					},
 				},
-				"create": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action: "advisor.checks:create",
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"advisor.checks:uid:{name}"},
-						},
+			},
+			Legacy: []LegacyPermission{
+				{
+					Action:      "advisor.checks:read",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"get"},
+					Locations:   []Location{LocationStack, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"advisor.checks:uid:{name}"},
 					},
 				},
-				"update": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action: "advisor.checks:write",
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"advisor.checks:uid:{name}"},
-						},
+				{
+					Action:      "advisor.checks:create",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"create"},
+					Locations:   []Location{LocationStack, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"advisor.checks:uid:{name}"},
 					},
 				},
-				"delete": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action: "advisor.checks:delete",
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"advisor.checks:uid:{name}"},
-						},
+				{
+					Action:      "advisor.checks:write",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"update"},
+					Locations:   []Location{LocationStack, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"advisor.checks:uid:{name}"},
 					},
 				},
-				"get_permissions": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action: "advisor.checks.permissions:read",
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"advisor.checks:uid:{name}"},
-						},
+				{
+					Action:      "advisor.checks:delete",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"delete"},
+					Locations:   []Location{LocationStack, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"advisor.checks:uid:{name}"},
 					},
 				},
-				"set_permissions": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action: "advisor.checks.permissions:write",
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"advisor.checks:uid:{name}"},
-						},
+				{
+					Action:      "advisor.checks.permissions:read",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"get_permissions"},
+					Locations:   []Location{LocationStack, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"advisor.checks:uid:{name}"},
+					},
+				},
+				{
+					Action:      "advisor.checks.permissions:write",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"set_permissions"},
+					Locations:   []Location{LocationStack, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"advisor.checks:uid:{name}"},
 					},
 				},
 			},
@@ -2853,65 +3473,86 @@ func resourceAccessDeclarations() []ResourceAccess {
 		{
 			Group:    "advisor.grafana.app",
 			Resource: "checktypes",
-			Verbs: map[string]VerbAccess{
-				"get": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action: "advisor.checktypes:read",
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"advisor.checktypes:uid:{name}"},
-						},
+			Verbs: map[string]InternalVerb{
+				"get":             {},
+				"create":          {},
+				"update":          {},
+				"delete":          {},
+				"get_permissions": {},
+				"set_permissions": {},
+			},
+			Rules: map[string]RuleVersion{
+				RulesV1: {
+					Status: VersionSupported,
+					Verbs: map[string]Rule{
+						"get":             {Locations: []Location{LocationStack, LocationItem}},
+						"create":          {Locations: []Location{LocationStack, LocationItem}},
+						"update":          {Locations: []Location{LocationStack, LocationItem}},
+						"delete":          {Locations: []Location{LocationStack, LocationItem}},
+						"get_permissions": {Locations: []Location{LocationStack, LocationItem}},
+						"set_permissions": {Locations: []Location{LocationStack, LocationItem}},
 					},
 				},
-				"create": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action: "advisor.checktypes:create",
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"advisor.checktypes:uid:{name}"},
-						},
+			},
+			Legacy: []LegacyPermission{
+				{
+					Action:      "advisor.checktypes:read",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"get"},
+					Locations:   []Location{LocationStack, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"advisor.checktypes:uid:{name}"},
 					},
 				},
-				"update": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action: "advisor.checktypes:write",
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"advisor.checktypes:uid:{name}"},
-						},
+				{
+					Action:      "advisor.checktypes:create",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"create"},
+					Locations:   []Location{LocationStack, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"advisor.checktypes:uid:{name}"},
 					},
 				},
-				"delete": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action: "advisor.checktypes:delete",
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"advisor.checktypes:uid:{name}"},
-						},
+				{
+					Action:      "advisor.checktypes:write",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"update"},
+					Locations:   []Location{LocationStack, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"advisor.checktypes:uid:{name}"},
 					},
 				},
-				"get_permissions": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action: "advisor.checktypes.permissions:read",
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"advisor.checktypes:uid:{name}"},
-						},
+				{
+					Action:      "advisor.checktypes:delete",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"delete"},
+					Locations:   []Location{LocationStack, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"advisor.checktypes:uid:{name}"},
 					},
 				},
-				"set_permissions": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action: "advisor.checktypes.permissions:write",
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"advisor.checktypes:uid:{name}"},
-						},
+				{
+					Action:      "advisor.checktypes.permissions:read",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"get_permissions"},
+					Locations:   []Location{LocationStack, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"advisor.checktypes:uid:{name}"},
+					},
+				},
+				{
+					Action:      "advisor.checktypes.permissions:write",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"set_permissions"},
+					Locations:   []Location{LocationStack, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"advisor.checktypes:uid:{name}"},
 					},
 				},
 			},
@@ -2919,65 +3560,86 @@ func resourceAccessDeclarations() []ResourceAccess {
 		{
 			Group:    "advisor.grafana.app",
 			Resource: "register",
-			Verbs: map[string]VerbAccess{
-				"get": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action: "advisor.register:read",
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"advisor.register:uid:{name}"},
-						},
+			Verbs: map[string]InternalVerb{
+				"get":             {},
+				"create":          {},
+				"update":          {},
+				"delete":          {},
+				"get_permissions": {},
+				"set_permissions": {},
+			},
+			Rules: map[string]RuleVersion{
+				RulesV1: {
+					Status: VersionSupported,
+					Verbs: map[string]Rule{
+						"get":             {Locations: []Location{LocationStack, LocationItem}},
+						"create":          {Locations: []Location{LocationStack, LocationItem}},
+						"update":          {Locations: []Location{LocationStack, LocationItem}},
+						"delete":          {Locations: []Location{LocationStack, LocationItem}},
+						"get_permissions": {Locations: []Location{LocationStack, LocationItem}},
+						"set_permissions": {Locations: []Location{LocationStack, LocationItem}},
 					},
 				},
-				"create": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action: "advisor.register:create",
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"advisor.register:uid:{name}"},
-						},
+			},
+			Legacy: []LegacyPermission{
+				{
+					Action:      "advisor.register:read",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"get"},
+					Locations:   []Location{LocationStack, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"advisor.register:uid:{name}"},
 					},
 				},
-				"update": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action: "advisor.register:write",
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"advisor.register:uid:{name}"},
-						},
+				{
+					Action:      "advisor.register:create",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"create"},
+					Locations:   []Location{LocationStack, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"advisor.register:uid:{name}"},
 					},
 				},
-				"delete": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action: "advisor.register:delete",
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"advisor.register:uid:{name}"},
-						},
+				{
+					Action:      "advisor.register:write",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"update"},
+					Locations:   []Location{LocationStack, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"advisor.register:uid:{name}"},
 					},
 				},
-				"get_permissions": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action: "advisor.register.permissions:read",
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"advisor.register:uid:{name}"},
-						},
+				{
+					Action:      "advisor.register:delete",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"delete"},
+					Locations:   []Location{LocationStack, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"advisor.register:uid:{name}"},
 					},
 				},
-				"set_permissions": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action: "advisor.register.permissions:write",
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"advisor.register:uid:{name}"},
-						},
+				{
+					Action:      "advisor.register.permissions:read",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"get_permissions"},
+					Locations:   []Location{LocationStack, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"advisor.register:uid:{name}"},
+					},
+				},
+				{
+					Action:      "advisor.register.permissions:write",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"set_permissions"},
+					Locations:   []Location{LocationStack, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"advisor.register:uid:{name}"},
 					},
 				},
 			},
@@ -2985,65 +3647,86 @@ func resourceAccessDeclarations() []ResourceAccess {
 		{
 			Group:    "advisor.grafana.app",
 			Resource: "translations",
-			Verbs: map[string]VerbAccess{
-				"get": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action: "advisor.translations:read",
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"advisor.translations:uid:{name}"},
-						},
+			Verbs: map[string]InternalVerb{
+				"get":             {},
+				"create":          {},
+				"update":          {},
+				"delete":          {},
+				"get_permissions": {},
+				"set_permissions": {},
+			},
+			Rules: map[string]RuleVersion{
+				RulesV1: {
+					Status: VersionSupported,
+					Verbs: map[string]Rule{
+						"get":             {Locations: []Location{LocationStack, LocationItem}},
+						"create":          {Locations: []Location{LocationStack, LocationItem}},
+						"update":          {Locations: []Location{LocationStack, LocationItem}},
+						"delete":          {Locations: []Location{LocationStack, LocationItem}},
+						"get_permissions": {Locations: []Location{LocationStack, LocationItem}},
+						"set_permissions": {Locations: []Location{LocationStack, LocationItem}},
 					},
 				},
-				"create": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action: "advisor.translations:create",
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"advisor.translations:uid:{name}"},
-						},
+			},
+			Legacy: []LegacyPermission{
+				{
+					Action:      "advisor.translations:read",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"get"},
+					Locations:   []Location{LocationStack, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"advisor.translations:uid:{name}"},
 					},
 				},
-				"update": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action: "advisor.translations:write",
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"advisor.translations:uid:{name}"},
-						},
+				{
+					Action:      "advisor.translations:create",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"create"},
+					Locations:   []Location{LocationStack, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"advisor.translations:uid:{name}"},
 					},
 				},
-				"delete": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action: "advisor.translations:delete",
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"advisor.translations:uid:{name}"},
-						},
+				{
+					Action:      "advisor.translations:write",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"update"},
+					Locations:   []Location{LocationStack, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"advisor.translations:uid:{name}"},
 					},
 				},
-				"get_permissions": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action: "advisor.translations.permissions:read",
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"advisor.translations:uid:{name}"},
-						},
+				{
+					Action:      "advisor.translations:delete",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"delete"},
+					Locations:   []Location{LocationStack, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"advisor.translations:uid:{name}"},
 					},
 				},
-				"set_permissions": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action: "advisor.translations.permissions:write",
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"advisor.translations:uid:{name}"},
-						},
+				{
+					Action:      "advisor.translations.permissions:read",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"get_permissions"},
+					Locations:   []Location{LocationStack, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"advisor.translations:uid:{name}"},
+					},
+				},
+				{
+					Action:      "advisor.translations.permissions:write",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"set_permissions"},
+					Locations:   []Location{LocationStack, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"advisor.translations:uid:{name}"},
 					},
 				},
 			},
@@ -3056,65 +3739,86 @@ func resourceAccessDeclarations() []ResourceAccess {
 			// annotations:type:organization. Dashboard action sets do not apply to them.
 			Group:    "annotation.grafana.app",
 			Resource: "annotations",
-			Verbs: map[string]VerbAccess{
-				"get": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action: "annotations:read",
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"annotations:type:{name}"},
-						},
+			Verbs: map[string]InternalVerb{
+				"get":             {},
+				"create":          {},
+				"update":          {},
+				"delete":          {},
+				"get_permissions": {},
+				"set_permissions": {},
+			},
+			Rules: map[string]RuleVersion{
+				RulesV1: {
+					Status: VersionSupported,
+					Verbs: map[string]Rule{
+						"get":             {Locations: []Location{LocationStack, LocationItem}},
+						"create":          {Locations: []Location{LocationStack, LocationItem}},
+						"update":          {Locations: []Location{LocationStack, LocationItem}},
+						"delete":          {Locations: []Location{LocationStack, LocationItem}},
+						"get_permissions": {Locations: []Location{LocationStack, LocationItem}},
+						"set_permissions": {Locations: []Location{LocationStack, LocationItem}},
 					},
 				},
-				"create": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action: "annotations:create",
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"annotations:type:{name}"},
-						},
+			},
+			Legacy: []LegacyPermission{
+				{
+					Action:      "annotations:read",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"get"},
+					Locations:   []Location{LocationStack, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"annotations:type:{name}"},
 					},
 				},
-				"update": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action: "annotations:write",
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"annotations:type:{name}"},
-						},
+				{
+					Action:      "annotations:create",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"create"},
+					Locations:   []Location{LocationStack, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"annotations:type:{name}"},
 					},
 				},
-				"delete": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action: "annotations:delete",
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"annotations:type:{name}"},
-						},
+				{
+					Action:      "annotations:write",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"update"},
+					Locations:   []Location{LocationStack, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"annotations:type:{name}"},
 					},
 				},
-				"get_permissions": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action: "annotations.permissions:read",
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"annotations:type:{name}"},
-						},
+				{
+					Action:      "annotations:delete",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"delete"},
+					Locations:   []Location{LocationStack, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"annotations:type:{name}"},
 					},
 				},
-				"set_permissions": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action: "annotations.permissions:write",
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"annotations:type:{name}"},
-						},
+				{
+					Action:      "annotations.permissions:read",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"get_permissions"},
+					Locations:   []Location{LocationStack, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"annotations:type:{name}"},
+					},
+				},
+				{
+					Action:      "annotations.permissions:write",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"set_permissions"},
+					Locations:   []Location{LocationStack, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"annotations:type:{name}"},
 					},
 				},
 			},
@@ -3126,45 +3830,42 @@ func resourceAccessDeclarations() []ResourceAccess {
 			// The object name is the settings section; key-level granularity is dropped.
 			Group:    "setting.grafana.app",
 			Resource: "settings",
-			Verbs: map[string]VerbAccess{
-				"get": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action: "settings:read",
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"settings:uid:{name}"},
-						},
+			Verbs: map[string]InternalVerb{
+				"get":    {},
+				"create": {},
+				"update": {},
+				"delete": {},
+			},
+			Rules: map[string]RuleVersion{
+				RulesV1: {
+					Status: VersionSupported,
+					Verbs: map[string]Rule{
+						"get":    {Locations: []Location{LocationStack, LocationItem}},
+						"create": {Locations: []Location{LocationStack, LocationItem}},
+						"update": {Locations: []Location{LocationStack, LocationItem}},
+						"delete": {Locations: []Location{LocationStack, LocationItem}},
 					},
 				},
-				"create": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action: "settings:write",
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"settings:uid:{name}"},
-						},
+			},
+			Legacy: []LegacyPermission{
+				{
+					Action:      "settings:read",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"get"},
+					Locations:   []Location{LocationStack, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"settings:uid:{name}"},
 					},
 				},
-				"update": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action: "settings:write",
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"settings:uid:{name}"},
-						},
-					},
-				},
-				"delete": {
-					Locations: []Location{LocationStack, LocationItem},
-					Translation: Translation{
-						Action: "settings:write",
-						Scopes: map[Location][]string{
-							LocationStack: {"*"},
-							LocationItem:  {"settings:uid:{name}"},
-						},
+				{
+					Action:      "settings:write",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"create", "update", "delete"},
+					Locations:   []Location{LocationStack, LocationItem},
+					Scopes: map[Location][]string{
+						LocationStack: {"*"},
+						LocationItem:  {"settings:uid:{name}"},
 					},
 				},
 			},
@@ -3178,45 +3879,32 @@ func resourceAccessDeclarations() []ResourceAccess {
 			// else reads them through the router as the service.
 			Group:    "banners.grafana.app",
 			Resource: "announcement-banners",
-			Verbs: map[string]VerbAccess{
-				"get": {
-					Locations: []Location{LocationStack},
-					Translation: Translation{
-						Action: "banners:write",
-						Scopes: map[Location][]string{
-							LocationStack: {"", "*"},
-							LocationItem:  {"banners:uid:{name}"},
-						},
+			Verbs: map[string]InternalVerb{
+				"get":    {},
+				"create": {},
+				"update": {},
+				"delete": {},
+			},
+			Rules: map[string]RuleVersion{
+				RulesV1: {
+					Status: VersionSupported,
+					Verbs: map[string]Rule{
+						"get":    {Locations: []Location{LocationStack}},
+						"create": {Locations: []Location{LocationStack}},
+						"update": {Locations: []Location{LocationStack}},
+						"delete": {Locations: []Location{LocationStack}},
 					},
 				},
-				"create": {
-					Locations: []Location{LocationStack},
-					Translation: Translation{
-						Action: "banners:write",
-						Scopes: map[Location][]string{
-							LocationStack: {"", "*"},
-							LocationItem:  {"banners:uid:{name}"},
-						},
-					},
-				},
-				"update": {
-					Locations: []Location{LocationStack},
-					Translation: Translation{
-						Action: "banners:write",
-						Scopes: map[Location][]string{
-							LocationStack: {"", "*"},
-							LocationItem:  {"banners:uid:{name}"},
-						},
-					},
-				},
-				"delete": {
-					Locations: []Location{LocationStack},
-					Translation: Translation{
-						Action: "banners:write",
-						Scopes: map[Location][]string{
-							LocationStack: {"", "*"},
-							LocationItem:  {"banners:uid:{name}"},
-						},
+			},
+			Legacy: []LegacyPermission{
+				{
+					Action:      "banners:write",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"get", "create", "update", "delete"},
+					Locations:   []Location{LocationStack},
+					Scopes: map[Location][]string{
+						LocationStack: {"", "*"},
+						LocationItem:  {"banners:uid:{name}"},
 					},
 				},
 			},
@@ -3228,45 +3916,42 @@ func resourceAccessDeclarations() []ResourceAccess {
 			// An enterprise API that checks unscoped actions, with no delete action of its own.
 			Group:    "alertenrichment.grafana.app",
 			Resource: "alert-enrichments",
-			Verbs: map[string]VerbAccess{
-				"get": {
-					Locations: []Location{LocationStack},
-					Translation: Translation{
-						Action: "alert.enrichments:read",
-						Scopes: map[Location][]string{
-							LocationStack: {"", "*"},
-							LocationItem:  {"alert.enrichments:uid:{name}"},
-						},
+			Verbs: map[string]InternalVerb{
+				"get":    {},
+				"create": {},
+				"update": {},
+				"delete": {},
+			},
+			Rules: map[string]RuleVersion{
+				RulesV1: {
+					Status: VersionSupported,
+					Verbs: map[string]Rule{
+						"get":    {Locations: []Location{LocationStack}},
+						"create": {Locations: []Location{LocationStack}},
+						"update": {Locations: []Location{LocationStack}},
+						"delete": {Locations: []Location{LocationStack}},
 					},
 				},
-				"create": {
-					Locations: []Location{LocationStack},
-					Translation: Translation{
-						Action: "alert.enrichments:write",
-						Scopes: map[Location][]string{
-							LocationStack: {"", "*"},
-							LocationItem:  {"alert.enrichments:uid:{name}"},
-						},
+			},
+			Legacy: []LegacyPermission{
+				{
+					Action:      "alert.enrichments:read",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"get"},
+					Locations:   []Location{LocationStack},
+					Scopes: map[Location][]string{
+						LocationStack: {"", "*"},
+						LocationItem:  {"alert.enrichments:uid:{name}"},
 					},
 				},
-				"update": {
-					Locations: []Location{LocationStack},
-					Translation: Translation{
-						Action: "alert.enrichments:write",
-						Scopes: map[Location][]string{
-							LocationStack: {"", "*"},
-							LocationItem:  {"alert.enrichments:uid:{name}"},
-						},
-					},
-				},
-				"delete": {
-					Locations: []Location{LocationStack},
-					Translation: Translation{
-						Action: "alert.enrichments:write",
-						Scopes: map[Location][]string{
-							LocationStack: {"", "*"},
-							LocationItem:  {"alert.enrichments:uid:{name}"},
-						},
+				{
+					Action:      "alert.enrichments:write",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"create", "update", "delete"},
+					Locations:   []Location{LocationStack},
+					Scopes: map[Location][]string{
+						LocationStack: {"", "*"},
+						LocationItem:  {"alert.enrichments:uid:{name}"},
 					},
 				},
 			},
@@ -3278,45 +3963,42 @@ func resourceAccessDeclarations() []ResourceAccess {
 			// The query library checks unscoped actions, with no delete action of its own.
 			Group:    "queries.grafana.app",
 			Resource: "queries",
-			Verbs: map[string]VerbAccess{
-				"get": {
-					Locations: []Location{LocationStack},
-					Translation: Translation{
-						Action: "queries:read",
-						Scopes: map[Location][]string{
-							LocationStack: {"", "*"},
-							LocationItem:  {"queries:uid:{name}"},
-						},
+			Verbs: map[string]InternalVerb{
+				"get":    {},
+				"create": {},
+				"update": {},
+				"delete": {},
+			},
+			Rules: map[string]RuleVersion{
+				RulesV1: {
+					Status: VersionSupported,
+					Verbs: map[string]Rule{
+						"get":    {Locations: []Location{LocationStack}},
+						"create": {Locations: []Location{LocationStack}},
+						"update": {Locations: []Location{LocationStack}},
+						"delete": {Locations: []Location{LocationStack}},
 					},
 				},
-				"create": {
-					Locations: []Location{LocationStack},
-					Translation: Translation{
-						Action: "queries:write",
-						Scopes: map[Location][]string{
-							LocationStack: {"", "*"},
-							LocationItem:  {"queries:uid:{name}"},
-						},
+			},
+			Legacy: []LegacyPermission{
+				{
+					Action:      "queries:read",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"get"},
+					Locations:   []Location{LocationStack},
+					Scopes: map[Location][]string{
+						LocationStack: {"", "*"},
+						LocationItem:  {"queries:uid:{name}"},
 					},
 				},
-				"update": {
-					Locations: []Location{LocationStack},
-					Translation: Translation{
-						Action: "queries:write",
-						Scopes: map[Location][]string{
-							LocationStack: {"", "*"},
-							LocationItem:  {"queries:uid:{name}"},
-						},
-					},
-				},
-				"delete": {
-					Locations: []Location{LocationStack},
-					Translation: Translation{
-						Action: "queries:write",
-						Scopes: map[Location][]string{
-							LocationStack: {"", "*"},
-							LocationItem:  {"queries:uid:{name}"},
-						},
+				{
+					Action:      "queries:write",
+					RuleVersion: RulesV1,
+					Verbs:       []string{"create", "update", "delete"},
+					Locations:   []Location{LocationStack},
+					Scopes: map[Location][]string{
+						LocationStack: {"", "*"},
+						LocationItem:  {"queries:uid:{name}"},
 					},
 				},
 			},
