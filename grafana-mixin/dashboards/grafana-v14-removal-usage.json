@@ -25,7 +25,7 @@
       {
         "name": "api",
         "type": "custom",
-        "query": "GraphNG,TimeSeries,useGraphNGContext,preparePlotFrame,buildScaleKey,ZoomPlugin,TooltipPlugin,TableInputCSV,TimeRangeProvider,RadialGauge",
+        "query": "GraphNG,TimeSeries,useGraphNGContext,preparePlotFrame,buildScaleKey,ZoomPlugin,TooltipPlugin,TableInputCSV,TimeRangeProvider,RadialGauge,CanvasPanel",
         "current": {
           "text": "GraphNG",
           "value": "GraphNG"

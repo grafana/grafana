@@ -3,6 +3,7 @@ import { useEffect } from 'react';
 import { type PluginMeta, usePluginContext } from '@grafana/data';
 
 type RemovalApi =
+  | 'CanvasPanel'
   | 'GraphNG'
   | 'TimeSeries'
   | 'useGraphNGContext'

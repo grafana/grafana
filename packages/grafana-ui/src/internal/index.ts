@@ -140,4 +140,4 @@ export {
   type ExperimentalTimeRangePickerProps,
 } from '../components/DateTimePickers/TimeRangePicker';
 
-export { setRemovalUsageReporter } from '../graveyard/removalUsage';
+export { setRemovalUsageReporter, useRemovalUsage } from '../graveyard/removalUsage';

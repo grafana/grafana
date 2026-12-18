@@ -14,12 +14,17 @@ import {
   LoadingState,
   MappingType,
   type PanelProps,
+  PluginContextProvider,
   toDataFrame,
 } from '@grafana/data';
+import { getPanelPlugin } from '@grafana/data/test';
+import { FlagKeys } from '@grafana/runtime/internal';
 import { TooltipDisplayMode } from '@grafana/schema';
 import { mockComboboxRect } from '@grafana/test-utils';
 import { getTestFeatureFlagClient, setTestFlags } from '@grafana/test-utils/unstable';
 import { PanelContextProvider } from '@grafana/ui';
+import { setRemovalUsageReporter } from '@grafana/ui/internal';
+import { initRemovalTelemetry } from 'app/core/services/echo/backends/grafana-javascript-agent/removalTelemetry';
 import { Scene } from 'app/features/canvas/runtime/scene';
 import { calculateZoomToFitScale } from 'app/features/canvas/runtime/sceneAbleManagement';
 import type * as SceneAbleManagement from 'app/features/canvas/runtime/sceneAbleManagement';
@@ -729,6 +734,45 @@ describe('Canvas', () => {
 
   afterEach(() => {
     jest.restoreAllMocks();
+  });
+
+  describe('Grafana 14 removal telemetry', () => {
+    afterEach(() => {
+      setTestFlags({});
+      setRemovalUsageReporter(undefined);
+    });
+
+    it.each([false, true])('tracks Canvas once across renders and mounts when enabled=%s', (enabled) => {
+      setTestFlags({ [FlagKeys.GrafanaDeprecationsV14]: enabled });
+      const pushEvent = jest.fn();
+      initRemovalTelemetry({ pushEvent }, 'test-build');
+      pushEvent.mockClear();
+
+      const { meta } = getPanelPlugin({ id: 'canvas' });
+      const wrapper = ({ children }: React.PropsWithChildren) => (
+        <PluginContextProvider meta={meta}>{children}</PluginContextProvider>
+      );
+      const panel = render(canvasPanelElement(), { wrapper });
+      panel.rerender(canvasPanelElement({ renderCounter: 1 }));
+      panel.unmount();
+      render(canvasPanelElement(), { wrapper });
+      expect(pushEvent.mock.calls).toEqual(
+        enabled
+          ? [
+              [
+                'grafana_removal_usage',
+                {
+                  api: 'CanvasPanel',
+                  pluginId: 'canvas',
+                  pluginVersion: meta.info.version,
+                  build: 'test-build',
+                  targetMajor: '14',
+                },
+              ],
+            ]
+          : []
+      );
+    });
   });
 
   describe('canvasPanelPanZoom enabled', () => {
