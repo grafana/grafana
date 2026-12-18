@@ -173,6 +173,21 @@ export function GeneralSettingsEditViewRenderer({ model }: SceneComponentProps<G
           >
             <RadioButtonGroup value={defaultGrid} options={DEFAULT_GRID_OPTIONS} onChange={model.onDefaultGridChange} />
           </Field>
+
+          <Field
+            noMargin
+            label={t('dashboard-settings.general.hide-controls-in-kiosk-label', 'Hide controls in kiosk mode')}
+            description={t(
+              'dashboard-settings.general.hide-controls-in-kiosk-description',
+              'Hide the time picker, variables, links, and other dashboard controls when in kiosk mode.'
+            )}
+          >
+            <Switch
+              id="hide-controls-in-kiosk-toggle"
+              value={hideControlsInKiosk === true}
+              onChange={(e) => model.onHideControlsInKioskChange(e.currentTarget.checked)}
+            />
+          </Field>
         </Box>
 
         <TimePickerSettings
@@ -216,21 +231,6 @@ export function GeneralSettingsEditViewRenderer({ model }: SceneComponentProps<G
                 id="preload-panels-dashboards-toggle"
                 value={dashboard.state.preload ?? false}
                 onChange={(e) => model.onPreloadChange(e.currentTarget.checked)}
-              />
-            </Field>
-
-            <Field
-              noMargin
-              label={t('dashboard-settings.general.hide-controls-in-kiosk-label', 'Hide controls in kiosk mode')}
-              description={t(
-                'dashboard-settings.general.hide-controls-in-kiosk-description',
-                'Hide the time picker, variables, links, and other dashboard controls when in kiosk mode.'
-              )}
-            >
-              <Switch
-                id="hide-controls-in-kiosk-toggle"
-                value={hideControlsInKiosk === true}
-                onChange={(e) => model.onHideControlsInKioskChange(e.currentTarget.checked)}
               />
             </Field>
           </Stack>

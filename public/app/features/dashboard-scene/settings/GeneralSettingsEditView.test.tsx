@@ -464,6 +464,13 @@ describe('GeneralSettingsEditView', () => {
     it('A change to hide controls in kiosk updates the dashboard controls state', async () => {
       const { user } = render(<settings.Component model={settings} />);
       const toggle = await screen.findByRole('switch', { name: /Hide controls in kiosk mode/ });
+      const defaultGrid = await screen.findByText('Default grid');
+      const timeOptions = await screen.findByText('Time options');
+      const panelOptions = await screen.findByText('Panel options');
+
+      expect(defaultGrid.compareDocumentPosition(toggle) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(toggle.compareDocumentPosition(timeOptions) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(toggle.compareDocumentPosition(panelOptions) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
       expect(toggle).not.toBeChecked();
       await user.click(toggle);
