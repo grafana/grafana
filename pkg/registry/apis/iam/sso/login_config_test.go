@@ -138,6 +138,18 @@ func TestLoginConfigHandler(t *testing.T) {
 		require.ErrorIs(t, err, errBoom)
 	})
 
+	t.Run("handle returns 500 without exposing SSO list errors", func(t *testing.T) {
+		fake := ssosettingstests.NewFakeService()
+		fake.ExpectedError = errors.New("SAML fallback failed")
+		h := NewLoginConfigHandler(&fakeConfigProvider{cfg: setting.NewCfg()}, fake)
+
+		rec := httptest.NewRecorder()
+		h.handle(rec, httptest.NewRequest(http.MethodGet, "/"+loginConfigPath, nil))
+
+		assert.Equal(t, http.StatusInternalServerError, rec.Code)
+		assert.NotContains(t, rec.Body.String(), fake.ExpectedError.Error())
+	})
+
 	t.Run("handle responds 500 without leaking the cause", func(t *testing.T) {
 		h := NewLoginConfigHandler(&fakeConfigProvider{err: fmt.Errorf("request failed: %w", apierrors.NewInternalError(errors.New("leak")))}, ssosettingstests.NewFakeService())
 
