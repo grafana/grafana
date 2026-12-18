@@ -1,5 +1,5 @@
 import { css, cx } from '@emotion/css';
-import { type CSSProperties, useEffect } from 'react';
+import { type CSSProperties, useEffect, useLayoutEffect, useRef } from 'react';
 
 import { type GrafanaTheme2, PageLayoutType } from '@grafana/data';
 import { t, Trans } from '@grafana/i18n';
@@ -52,6 +52,16 @@ function ExplorePageContent(props: GrafanaRouteComponentProps<{}, ExploreQueryPa
   const hasSplit = useSelector(isSplit);
   const correlationDetails = useSelector(selectCorrelationDetails);
   const { drawerOpened, setDrawerOpened } = useQueriesDrawerContext();
+  const previousDrawerFocusRef = useRef<HTMLElement | null>(null);
+  const wasDrawerOpenedRef = useRef(drawerOpened);
+
+  useLayoutEffect(() => {
+    if (!wasDrawerOpenedRef.current && drawerOpened) {
+      previousDrawerFocusRef.current =
+        document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    }
+    wasDrawerOpenedRef.current = drawerOpened;
+  }, [drawerOpened]);
   const showCorrelationEditorBar = correlationDetails?.editorMode || false;
 
   useEffect(() => {
@@ -127,6 +137,15 @@ function ExplorePageContent(props: GrafanaRouteComponentProps<{}, ExploreQueryPa
             <RichHistoryContainer
               onClose={() => {
                 setDrawerOpened(false);
+                const trigger = previousDrawerFocusRef.current;
+                previousDrawerFocusRef.current = null;
+                if (trigger?.isConnected) {
+                  requestAnimationFrame(() => {
+                    if (trigger.isConnected && (!document.activeElement || document.activeElement === document.body)) {
+                      trigger.focus();
+                    }
+                  });
+                }
               }}
             />
           </ExploreDrawer>
