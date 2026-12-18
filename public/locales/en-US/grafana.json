@@ -15223,6 +15223,7 @@
       "custom-value-description": "Press Enter to create new branch",
       "description-branch": "Select an existing branch or enter a new branch name to create a branch",
       "description-branch-enforced": "The branch name is set by the repository's branch naming template and can't be changed",
+      "description-branch-enforced-choice": "New branches are named by the repository's branch naming template",
       "description-branch-restricted": "This repository is restricted to the configured branch only",
       "description-file-path": "File path inside the repository (.json or .yaml)",
       "description-filename": "File name for the dashboard (.json or .yaml)",
@@ -15244,7 +15245,8 @@
       "suffix-last-used": "Last branch",
       "suffix-new-branch": "New branch",
       "suffix-pr-branch": "Pull request branch",
-      "suffix-read-only-branch": " (read-only)"
+      "suffix-read-only-branch": " (read-only)",
+      "suffix-template-branch": "Named by the branch template"
     }
   },
   "provisioned-resource-preview-banner": {
@@ -15497,6 +15499,12 @@
       "status-pending": "Pending",
       "status-unknown": "Unknown",
       "view": "View"
+    },
+    "default-workflow": {
+      "description": "Which branch the save form starts on. The other one can still be selected when saving.",
+      "label": "Default branch when saving",
+      "option-branch": "New branch",
+      "option-write": "Synchronized branch"
     },
     "delete-repository-button": {
       "button-cancel": "Cancel",

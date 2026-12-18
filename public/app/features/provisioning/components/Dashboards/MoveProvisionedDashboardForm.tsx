@@ -67,7 +67,7 @@ export function MoveProvisionedDashboardForm({
     setComment: (value) => methods.setValue('comment', value, { shouldDirty: false }),
   });
 
-  const { workflow, isResolving, lockBranch, prTitle } = useCommitTarget({
+  const { workflow, isResolving, lockBranch, templateBranch, prTitle } = useCommitTarget({
     repository,
     vars: templateVars,
     ref,
@@ -186,6 +186,7 @@ export function MoveProvisionedDashboardForm({
                 lockComment={locked}
                 commitMessage={message}
                 lockBranch={lockBranch}
+                templateBranch={templateBranch}
               />
 
               <Stack gap={2}>

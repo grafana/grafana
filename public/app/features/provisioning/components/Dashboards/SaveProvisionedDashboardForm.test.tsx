@@ -23,6 +23,7 @@ import { type DashboardScene } from 'app/features/dashboard-scene/scene/Dashboar
 import { dashboardWatcher } from 'app/features/live/dashboard/dashboardWatcher';
 import { validationSrv } from 'app/features/manage-dashboards/services/ValidationSrv';
 
+import { usePRBranch } from '../../hooks/usePRBranch';
 import { setupProvisioningMswServer } from '../../mocks/server';
 
 import { type Props, SaveProvisionedDashboardForm } from './SaveProvisionedDashboardForm';
@@ -1522,7 +1523,7 @@ describe('SaveProvisionedDashboardForm', () => {
         spec: { title: 'Test Dashboard', panels: [], schemaVersion: 36 },
       });
 
-      const branch = await screen.findByRole('textbox', { name: /branch/i });
+      const branch = await screen.findByRole('combobox', { name: /branch/i });
       await waitFor(() => expect(branch).toHaveValue('grafana/create-test-dashboard'));
 
       await user.click(screen.getByRole('button', { name: /save/i }));
@@ -1530,6 +1531,44 @@ describe('SaveProvisionedDashboardForm', () => {
       await waitFor(() => expect(capturedRequest).not.toBeNull());
       const request = requireCapturedRequest(capturedRequest);
       expect(request.url.searchParams.get('ref')).toBe('grafana/create-test-dashboard');
+    });
+
+    it('keeps the pull-request branch the dashboard was opened from and saves to it', async () => {
+      // The pull request may have been opened outside Grafana, so its branch needn't match the template.
+      jest.mocked(usePRBranch).mockReturnValue('someone/external-pr');
+      server.use(
+        http.get(`${BASE}/repositories/:name/refs`, () =>
+          HttpResponse.json({ items: [{ name: 'main' }, { name: 'someone/external-pr' }] })
+        ),
+        http.post(`${BASE}/repositories/:name/files/*`, async ({ request }) => {
+          capturedRequest = { url: new URL(request.url), body: await request.json() };
+          return saveSuccessResponse(request, 'new-dashboard', 'Test Dashboard');
+        })
+      );
+
+      try {
+        const { user, props } = setup({
+          repository: { ...enforcedRepo, branch: 'main' },
+          defaultValues: { ...branchDefaults, ref: 'someone/external-pr' },
+        });
+        props.dashboard.getSaveResource = jest.fn().mockReturnValue({
+          apiVersion: 'dashboard.grafana.app/v1alpha1',
+          kind: 'Dashboard',
+          metadata: { generateName: 'p' },
+          spec: { title: 'Test Dashboard', panels: [], schemaVersion: 36 },
+        });
+
+        const branch = await screen.findByRole('combobox', { name: /branch/i });
+        // Give the template effect a chance to run; it must leave the pull-request branch alone.
+        await waitFor(() => expect(branch).toHaveValue('someone/external-pr'));
+
+        await user.click(screen.getByRole('button', { name: /save/i }));
+
+        await waitFor(() => expect(capturedRequest).not.toBeNull());
+        expect(requireCapturedRequest(capturedRequest).url.searchParams.get('ref')).toBe('someone/external-pr');
+      } finally {
+        jest.mocked(usePRBranch).mockReturnValue(undefined);
+      }
     });
   });
 
@@ -2449,13 +2488,14 @@ describe('SaveProvisionedDashboardForm branch name template', () => {
     expect(branch).not.toHaveAttribute('readonly');
   });
 
-  it('renders the branch field read-only when the template is enforced', async () => {
+  it('renders the branch field read-only when the template is enforced and direct writes are off', async () => {
     setup({
+      canPushToConfiguredBranch: false,
       repository: {
         type: 'github',
         name: 'test-repo',
         title: 'Test Repo',
-        workflows: ['branch', 'write'],
+        workflows: ['branch'],
         target: 'folder',
         branchOptions: { nameTemplate: 'grafana/{{action}}-{{title}}', enforceTemplate: true },
       },

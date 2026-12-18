@@ -7,6 +7,7 @@ import { Checkbox, Field, Input, Stack } from '@grafana/ui';
 
 import { BranchOptionsSection } from '../Config/BranchOptionsSection';
 import { CommitOptionsSection } from '../Config/CommitOptionsSection';
+import { DefaultWorkflowOption } from '../Config/DefaultWorkflowOption';
 import { EnablePushToConfiguredBranchOption } from '../Config/EnablePushToConfiguredBranchOption';
 import { PullRequestOptionsSection } from '../Config/PullRequestOptionsSection';
 import { WebhookSection } from '../Config/WebhookSection';
@@ -27,13 +28,17 @@ export const FinishStep = memo(function FinishStep() {
     formState: { errors },
   } = useFormContext<WizardFormData>();
 
-  const [type, readOnly, wizardConnectionName, githubAuthType, email] = watch([
-    'repository.type',
-    'repository.readOnly',
-    'githubApp.connectionName',
-    'githubAuthType',
-    'repository.email',
-  ]);
+  const [type, readOnly, wizardConnectionName, githubAuthType, email, prWorkflow, enablePushToConfiguredBranch] = watch(
+    [
+      'repository.type',
+      'repository.readOnly',
+      'githubApp.connectionName',
+      'githubAuthType',
+      'repository.email',
+      'repository.prWorkflow',
+      'repository.enablePushToConfiguredBranch',
+    ]
+  );
 
   const emailWebhookDisabled = githubAuthType === 'pat' && type === 'bitbucket' && !email?.trim();
 
@@ -136,6 +141,10 @@ export const FinishStep = memo(function FinishStep() {
           readOnly={readOnly}
           registerName="repository.enablePushToConfiguredBranch"
         />
+      )}
+
+      {gitFields && !readOnly && prWorkflow && enablePushToConfiguredBranch && (
+        <DefaultWorkflowOption<WizardFormData> control={control} name="repository.defaultWorkflow" />
       )}
 
       {isGitBased && (

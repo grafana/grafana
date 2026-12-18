@@ -45,6 +45,7 @@ import { getManagedReadOnlyTooltip } from '../utils/tooltip';
 
 import { BranchOptionsSection } from './BranchOptionsSection';
 import { CommitOptionsSection } from './CommitOptionsSection';
+import { DefaultWorkflowOption } from './DefaultWorkflowOption';
 import { EnablePushToConfiguredBranchOption } from './EnablePushToConfiguredBranchOption';
 import { PullRequestOptionsSection } from './PullRequestOptionsSection';
 import { WebhookSection } from './WebhookSection';
@@ -96,7 +97,13 @@ export function ConfigForm({ data }: ConfigFormProps) {
   const [isLoading, setIsLoading] = useState(false);
   const [submitError, setSubmitError] = useState<string | undefined>();
   const [deleted, setDeleted] = useState(false);
-  const [type, readOnly, watchedConnectionName] = watch(['type', 'readOnly', 'connectionName']);
+  const [type, readOnly, watchedConnectionName, prWorkflow, enablePushToConfiguredBranch] = watch([
+    'type',
+    'readOnly',
+    'connectionName',
+    'prWorkflow',
+    'enablePushToConfiguredBranch',
+  ]);
   const targetOptions = useMemo(() => getTargetOptions(settings.data?.allowedTargets || ['folder']), [settings.data]);
   const isGitBased = isGitProvider(type);
 
@@ -477,6 +484,9 @@ export function ConfigForm({ data }: ConfigFormProps) {
             registerName="enablePushToConfiguredBranch"
             readOnly={readOnly}
           />
+        )}
+        {gitFields && !readOnly && prWorkflow && enablePushToConfiguredBranch && (
+          <DefaultWorkflowOption<RepositoryFormData> control={control} name="defaultWorkflow" />
         )}
         {isGitBased && (
           <>

@@ -18,6 +18,7 @@ import { ProvisioningAlert } from '../../Shared/ProvisioningAlert';
 import { useCommitMessageTemplate } from '../../hooks/useCommitMessageTemplate';
 import { useCommitTarget } from '../../hooks/useCommitTarget';
 import { RepoViewStatus, type RepositoryViewData } from '../../hooks/useGetResourceRepositoryView';
+import { usePRBranch } from '../../hooks/usePRBranch';
 import { useProvisionedFolderFormData } from '../../hooks/useProvisionedFolderFormData';
 import { type ProvisionedOperationInfo, useProvisionedRequestHandler } from '../../hooks/useProvisionedRequestHandler';
 import { type BaseProvisionedFormData } from '../../types/form';
@@ -76,7 +77,7 @@ function FormContent({ initialValues, repository, canPushToConfiguredBranch, fol
     setComment: (value) => methods.setValue('comment', value, { shouldDirty: false }),
   });
 
-  const { workflow, isNewBranch, isResolving, lockBranch, prTitle } = useCommitTarget({
+  const { workflow, isNewBranch, isResolving, lockBranch, templateBranch, prTitle } = useCommitTarget({
     repository,
     vars: templateVars,
     ref,
@@ -253,6 +254,7 @@ function FormContent({ initialValues, repository, canPushToConfiguredBranch, fol
             lockComment={locked}
             commitMessage={message}
             lockBranch={lockBranch}
+            templateBranch={templateBranch}
           />
 
           {prURL && (
@@ -291,9 +293,11 @@ function FormContent({ initialValues, repository, canPushToConfiguredBranch, fol
 }
 
 export function NewProvisionedFolderForm({ onDismiss, view }: Props) {
+  const prBranch = usePRBranch();
   const { canPushToConfiguredBranch, initialValues } = useProvisionedFolderFormData({
     view,
     title: '', // Empty title for new folders
+    loadedFromRef: prBranch,
   });
 
   return (
