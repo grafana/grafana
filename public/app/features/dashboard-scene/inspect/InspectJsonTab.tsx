@@ -50,6 +50,7 @@ export interface InspectJsonTabState extends SceneObjectState {
   jsonText: string;
   onClose: () => void;
   error?: string;
+  sourceError?: string;
 }
 
 export class InspectJsonTab extends SceneObjectBase<InspectJsonTabState> {
@@ -122,11 +123,15 @@ export class InspectJsonTab extends SceneObjectBase<InspectJsonTabState> {
   }
 
   public onChangeSource = (value: SelectableValue<ShowContent>) => {
-    this.setState({
-      source: value.value!,
-      jsonText: getJsonText(value.value!, this.state.panelRef.resolve()),
-      error: undefined,
-    });
+    const source = value.value!;
+    try {
+      const jsonText = getJsonText(source, this.state.panelRef.resolve());
+      this.setState({ source, jsonText, error: undefined, sourceError: undefined });
+    } catch (err) {
+      // Panel data applies the panel's field config, which can throw on a broken config
+      const sourceError = err instanceof Error ? err.message : String(err);
+      this.setState({ source, jsonText: '', error: undefined, sourceError });
+    }
   };
 
   public onApplyChange = () => {
@@ -312,7 +317,7 @@ export class InspectJsonTab extends SceneObjectBase<InspectJsonTabState> {
 }
 
 function InspectJsonTabComponent({ model }: SceneComponentProps<InspectJsonTab>) {
-  const { source: show, jsonText, error } = model.useState();
+  const { source: show, jsonText, error, sourceError } = model.useState();
   const styles = useStyles2(getPanelInspectorStyles2);
   const options = model.getOptions();
   const isMobileBlocked = useIsMobileEditDeprecated();
@@ -345,6 +350,15 @@ function InspectJsonTabComponent({ model }: SceneComponentProps<InspectJsonTab>)
           )}
         >
           <p>{mobileEditNotAvailableMessage()}</p>
+        </Alert>
+      )}
+
+      {sourceError && (
+        <Alert
+          severity="error"
+          title={t('dashboard-scene.inspect-json-tab.source-error', 'This source could not be shown')}
+        >
+          <p>{sourceError}</p>
         </Alert>
       )}
 
