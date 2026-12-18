@@ -166,6 +166,32 @@ function expandPanelOnUnselectedTab(scene: DashboardScene) {
   });
 }
 
+/** Repeats panel 3 once, for the server web-2, as the repeat clone `panel-3-clone-1`. */
+function addLatencyRepeat(scene: DashboardScene) {
+  const source = sceneGraph.findByKey(scene, 'panel-3');
+  if (!(source instanceof VizPanel) || !(source.parent instanceof DashboardGridItem)) {
+    throw new Error('expected the panel in a grid item');
+  }
+  const clone = source.clone({
+    key: getCloneKey('panel-3', 1),
+    repeatSourceKey: 'panel-3',
+    $variables: new SceneVariableSet({
+      variables: [new LocalValueVariable({ name: 'server', value: 'web-2', text: 'web-2' })],
+    }),
+  });
+  source.parent.setState({ repeatedPanels: [clone] });
+}
+
+/** A stand-in for the rendered root of the repeat clone from `addLatencyRepeat`. */
+function createRepeatRoot({ left = 600, top = 200, width = 400, height = 300 } = {}): HTMLElement {
+  const root = document.createElement('div');
+  root.setAttribute('data-viz-panel-key', 'panel-3-clone-1');
+  root.textContent = 'checkout-api 500';
+  root.getBoundingClientRect = () =>
+    ({ left, top, width, height, right: left + width, bottom: top + height, x: left, y: top }) as DOMRect;
+  return root;
+}
+
 const nextFrame = () => act(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
 
 const item = (overrides: Partial<ComposerAnnotation> = {}): ComposerAnnotation => ({
@@ -3317,28 +3343,13 @@ describe('tools', () => {
 
   it('draws a pick in an expanded repeat on that repeat, and a Text pick there on it once back on the dashboard', async () => {
     const { scene, session, startPick, annotate } = setup((scene) => {
-      const source = sceneGraph.findByKey(scene, 'panel-3');
-      if (!(source instanceof VizPanel) || !(source.parent instanceof DashboardGridItem)) {
-        throw new Error('expected the panel in a grid item');
-      }
-      const clone = source.clone({
-        key: getCloneKey('panel-3', 1),
-        repeatSourceKey: 'panel-3',
-        $variables: new SceneVariableSet({
-          variables: [new LocalValueVariable({ name: 'server', value: 'web-2', text: 'web-2' })],
-        }),
-      });
-      source.parent.setState({ repeatedPanels: [clone] });
+      addLatencyRepeat(scene);
       scene.setState({ viewPanel: 'web-2$panel-3' });
     });
     const body = mountDashboardBody();
     // Panel view renders the expanded repeat alone, not its source.
     panelRoot!.remove();
-    const cloneRoot = document.createElement('div');
-    cloneRoot.setAttribute('data-viz-panel-key', 'panel-3-clone-1');
-    cloneRoot.textContent = 'checkout-api 500';
-    cloneRoot.getBoundingClientRect = () =>
-      ({ left: 600, top: 200, width: 400, height: 300, right: 1000, bottom: 500 }) as DOMRect;
+    const cloneRoot = createRepeatRoot();
     body.appendChild(cloneRoot);
 
     expect(session.resolveElementPick('panel-3-clone-1', { x: 0.25, y: 0.5 })).toMatchObject({
@@ -3369,6 +3380,49 @@ describe('tools', () => {
     expect(screen.getByTestId('composer-annotation-text-b-0')).toHaveStyle({ left: '610px', top: '200px' });
     // @ts-expect-error -- jsdom has no getClientRects on Range; remove the stand-in.
     delete Range.prototype.getClientRects;
+  });
+
+  it('lists an expanded repeat among the panels a region drawn over it covers', async () => {
+    const { startPick } = setup((scene) => {
+      addLatencyRepeat(scene);
+      scene.setState({ viewPanel: 'web-2$panel-3' });
+    });
+    const body = mountDashboardBody();
+    panelRoot!.remove();
+    body.appendChild(createRepeatRoot());
+    const pick = startPick();
+
+    const overlay = screen.getByTestId('dashboard-composer-overlay');
+    fireEvent.pointerDown(overlay, { clientX: 650, clientY: 250, button: 0, shiftKey: true });
+    fireEvent.pointerMove(overlay, { clientX: 750, clientY: 350 });
+    fireEvent.pointerUp(overlay, { clientX: 750, clientY: 350 });
+    fireEvent.click(overlay, { clientX: 750, clientY: 350 });
+
+    await expect(pick).resolves.toMatchObject({
+      ref: { kind: 'region' },
+      intersects: [{ ref: { kind: 'panel', panelId: 3 }, label: 'Latency' }],
+    });
+  });
+
+  it('moves a Text pick made in a repeat onto that repeat once it mounts, after its source', async () => {
+    const { session, annotate } = setup(addLatencyRepeat);
+    const body = mountDashboardBody();
+    // Narrower than its source, so the text must be measured on the repeat, not on the source standing in for it.
+    const repeatRoot = createRepeatRoot({ width: 200 });
+    body.appendChild(repeatRoot);
+    const point = { x: 0.3, y: 0.05 };
+    const rects = [{ x: 0.05, y: 0, width: 0.5, height: 0.1 }];
+    session.resolveTextPick('panel-3-clone-1', point, { quote: 'checkout-api', rects });
+    // As when going back from panel view: the source mounts first, and the repeat a few frames later.
+    repeatRoot.remove();
+    annotate([item({ point, textRects: rects })]);
+    await nextFrame();
+    expect(screen.queryByTestId('composer-annotation-text-a-0')).not.toBeInTheDocument();
+
+    body.appendChild(repeatRoot);
+    await nextFrame();
+    await nextFrame();
+    expect(screen.getByTestId('composer-annotation-text-a-0')).toHaveStyle({ left: '610px', top: '200px' });
   });
 
   it('draws a pin once its panel mounts, frames after the change that shows it', async () => {

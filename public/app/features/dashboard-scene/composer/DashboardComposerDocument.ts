@@ -437,13 +437,16 @@ export class DashboardComposerDocument implements ComposerDocument<ComposerDashb
 
   private findIntersectingPanels(rect: Box): Array<{ ref: ElementRef; label: string }> {
     const found = new Map<number, string>();
+    // Panel view renders an expanded repeat in place of its source, under its own key.
+    const viewed = this.scene.state.viewPanel ? this.findViewedPanel() : undefined;
+    const viewedId = viewed ? getPanelIdForVizPanel(viewed) : undefined;
     for (const panel of this.scene.state.body.getVizPanels()) {
       if (found.size >= MAX_INTERSECTS) {
         break;
       }
-      const key = panel.state.key;
-      const element = key ? document.querySelector(`[data-viz-panel-key="${CSS.escape(key)}"]`) : null;
       const panelId = getPanelIdForVizPanel(panel);
+      const key = viewed && panelId === viewedId ? viewed.state.key : panel.state.key;
+      const element = key ? document.querySelector(`[data-viz-panel-key="${CSS.escape(key)}"]`) : null;
       if (!element || !Number.isFinite(panelId) || found.has(panelId)) {
         continue;
       }

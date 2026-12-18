@@ -214,7 +214,9 @@ export function ComposerOverlay({
     let unmounted = false;
     for (const item of items) {
       const box = session.resolveAnnotationBox(item, rootRect);
-      unmounted ||= !box && session.expectsElement(item);
+      // A Text pick's repeat or chart can mount after the element that stands in for it until then.
+      const anchored = session.isTextAnchored(item);
+      unmounted ||= (!box || !anchored) && session.expectsElement(item);
       if (box) {
         next.items[item.id] = box;
         const pin = placePin(box, item, next, session.scrollsUnderControls(item.ref));
@@ -224,13 +226,19 @@ export function ComposerOverlay({
         }
       }
       if (item.textRects) {
+        // Measured only on the element the text was picked in, not on one standing in for it.
         const basis = textBasis.get(item.id);
-        if (!basis && box && box.width > 0 && box.height > 0) {
+        if (anchored && !basis && box && box.width > 0 && box.height > 0) {
           textBasis.set(item.id, { width: box.width, height: box.height, moved: false });
-        } else if (basis && box && (Math.abs(basis.width - box.width) > 1 || Math.abs(basis.height - box.height) > 1)) {
+        } else if (
+          anchored &&
+          basis &&
+          box &&
+          (Math.abs(basis.width - box.width) > 1 || Math.abs(basis.height - box.height) > 1)
+        ) {
           basis.moved = true;
         }
-        if (basis?.moved || !session.isTextAnchored(item)) {
+        if (basis?.moved || !anchored) {
           next.textHidden[item.id] = true;
         }
       }

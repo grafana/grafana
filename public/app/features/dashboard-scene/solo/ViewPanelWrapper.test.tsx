@@ -365,14 +365,21 @@ describe('ViewPanelWrapper fanned out under Composer', () => {
       (element) => element.getAttribute('data-viz-panel-key') !== 'panel-1'
     );
     expect(charts).toHaveLength(2);
-    const second = charts[1];
+    const [first, second] = charts;
     jest.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
       const top = this === second ? 250 : 0;
       const height = this.getAttribute('data-viz-panel-key') === 'panel-1' ? 500 : 250;
       // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- a measured rect without toJSON
       return { left: 0, top, width: 400, height, right: 400, bottom: top + height, x: 0, y: top } as DOMRect;
     });
-    return { dashboard, second, secondKey: second.getAttribute('data-viz-panel-key')!, deactivate };
+    return {
+      dashboard,
+      first,
+      firstKey: first.getAttribute('data-viz-panel-key')!,
+      second,
+      secondKey: second.getAttribute('data-viz-panel-key')!,
+      deactivate,
+    };
   }
 
   it('resolves a fanned-out chart to the expanded panel, and finds the charts by that panel', async () => {
@@ -416,6 +423,43 @@ describe('ViewPanelWrapper fanned out under Composer', () => {
     );
     const [annotation] = session.getOverlayState().annotations;
     expect(session.findAnnotationRoot(annotation)).toBe(second);
+    act(() => {
+      session.exit();
+    });
+    deactivate();
+  });
+
+  it('keeps alike Text picks in two fanned-out charts each on the chart it was made in', async () => {
+    const { dashboard, first, firstKey, second, secondKey, deactivate } = await renderFannedOut();
+    await setFlags({
+      dashboardNewLayouts: true,
+      'grafana.dashboardPreviewMode': true,
+      'grafana.dashboardComposer': true,
+    });
+    let session!: ComposerSession;
+    act(() => {
+      session = ComposerSession.open(new DashboardComposerDocument(dashboard), { optionalTool: true });
+    });
+    // The same word at the same place in both charts: both picks get the same ref, point and rects.
+    const point = { x: 0.5, y: 0.9 };
+    const rects = [{ x: 0.4, y: 0.85, width: 0.2, height: 0.08 }];
+    const annotation = (id: string) => ({
+      id,
+      ref: { kind: 'panel' as const, panelId: 1 },
+      point,
+      label: id,
+      state: 'active' as const,
+      textRects: rects,
+    });
+
+    session.resolveTextPick(firstKey, point, { quote: 'Value', rects });
+    act(() => session.setAnnotations([annotation('a')]));
+    session.resolveTextPick(secondKey, point, { quote: 'Value', rects });
+    act(() => session.setAnnotations([annotation('a'), annotation('b')]));
+
+    const [a, b] = session.getOverlayState().annotations;
+    expect(session.findAnnotationRoot(a)).toBe(first);
+    expect(session.findAnnotationRoot(b)).toBe(second);
     act(() => {
       session.exit();
     });

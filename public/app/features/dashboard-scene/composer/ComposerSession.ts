@@ -136,8 +136,10 @@ export class ComposerSession<Spec = ComposerDashboardSpec> implements ComposerSe
   private ended = false;
   private pendingPick?: (pick: PickResult) => void;
   private readonly regions = new Map<string, StoredRegion>();
-  /** Text picks made in a repeat clone: the pick's signature, and the clone's DOM key. */
-  private readonly textClones: Array<{ signature: string; elementKey: string }> = [];
+  /** Text picks made in a repeat clone or a fan-out chart: the pick's signature, and that element's DOM key. */
+  private readonly textClones: TextClone[] = [];
+  /** The Text pick each annotation was matched to, by annotation id, with the signature it was matched by. */
+  private readonly annotationTextClones = new Map<string, { signature: string; clone?: TextClone }>();
   private overlayState: ComposerOverlayState = INITIAL_OVERLAY_STATE;
   private readonly listeners = new Set<() => void>();
   private readonly annotationListeners = new Set<(id: string) => void>();
@@ -440,6 +442,12 @@ export class ComposerSession<Spec = ComposerDashboardSpec> implements ComposerSe
     if (this.ended) {
       return;
     }
+    const liveIds = new Set(items.map(({ id }) => id));
+    for (const id of this.annotationTextClones.keys()) {
+      if (!liveIds.has(id)) {
+        this.annotationTextClones.delete(id);
+      }
+    }
     const annotations = items.map(({ id, ref, point, label, state, alsoRefs, tone, textRects }): OverlayAnnotation => ({
       id,
       ref: { ...ref },
@@ -458,7 +466,7 @@ export class ComposerSession<Spec = ComposerDashboardSpec> implements ComposerSe
             })),
           }
         : {}),
-      ...this.findTextClone(ref, point, Array.isArray(textRects) ? textRects : []),
+      ...this.findTextClone(id, ref, point, Array.isArray(textRects) ? textRects : []),
     }));
     const ids = new Set(annotations.map(({ id }) => id));
     for (const [id, anchor] of this.anchors) {
@@ -866,18 +874,35 @@ export class ComposerSession<Spec = ComposerDashboardSpec> implements ComposerSe
     return { ...pick, tool: 'text', text };
   }
 
-  /** The repeat clone a Text pick with this ref, point and rects was made in, as an annotation's field. */
-  private findTextClone(ref: ElementRef, point: ElementPoint, rects: ElementRect[] = []): { elementKey?: string } {
-    if (ref.kind === 'region' || this.textClones.length === 0) {
+  /**
+   * The repeat clone or fan-out chart a Text pick with this ref, point and rects was made in, as the field of
+   * annotation `id`. Alike picks in alike elements share a signature, so an annotation keeps the pick it was
+   * first matched to, and a new one takes the latest pick no other annotation has.
+   */
+  private findTextClone(
+    id: string,
+    ref: ElementRef,
+    point: ElementPoint,
+    rects: ElementRect[] = []
+  ): { elementKey?: string } {
+    if (ref.kind === 'region') {
       return {};
     }
     const signature = textSignature(ref, point, rects);
-    for (let index = this.textClones.length - 1; index >= 0; index--) {
-      if (this.textClones[index].signature === signature) {
-        return { elementKey: this.textClones[index].elementKey };
+    let match = this.annotationTextClones.get(id);
+    if (match?.signature !== signature) {
+      const taken = new Set([...this.annotationTextClones.values()].map(({ clone }) => clone));
+      let clone: TextClone | undefined;
+      for (let index = this.textClones.length - 1; index >= 0 && !clone; index--) {
+        const candidate = this.textClones[index];
+        if (candidate.signature === signature && !taken.has(candidate)) {
+          clone = candidate;
+        }
       }
+      match = { signature, clone };
+      this.annotationTextClones.set(id, match);
     }
-    return {};
+    return match.clone ? { elementKey: match.clone.elementKey } : {};
   }
 
   private findElementByKey(key: string): HTMLElement | null {
@@ -928,6 +953,12 @@ export class ComposerSession<Spec = ComposerDashboardSpec> implements ComposerSe
   private notify() {
     this.listeners.forEach((listener) => listener());
   }
+}
+
+/** A Text pick made in a repeat clone or a fan-out chart: the element its annotation is drawn on. */
+interface TextClone {
+  signature: string;
+  elementKey: string;
 }
 
 /** Tells one Text pick from another by what the plugin draws its annotation with. */
