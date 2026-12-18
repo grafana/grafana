@@ -241,3 +241,45 @@ describe('DashboardSceneRenderer Composer', () => {
     expect(resolved).not.toHaveBeenCalled();
   });
 });
+
+describe('DashboardSceneRenderer a11y heading', () => {
+  it('renders the dashboard title as the single h1 when the dashboard has panels', async () => {
+    const dashboard = new DashboardScene({
+      uid: 'abc',
+      title: 'Accessible Dashboard',
+      body: new AutoGridLayoutManager({
+        layout: new AutoGridLayout({
+          children: [new AutoGridItem({ body: new VizPanel({ key: 'panel-1', title: 'CPU', pluginId: 'text' }) })],
+        }),
+      }),
+    });
+
+    render(<DashboardSceneRenderer model={dashboard} />, {
+      historyOptions: { initialEntries: ['/d/abc/accessible-dashboard'] },
+      preloadedState: { navIndex: { 'dashboards/browse': { id: 'dashboards/browse', text: 'Dashboards' } } },
+    });
+
+    const heading = await screen.findByRole('heading', { level: 1, name: 'Accessible Dashboard' });
+    expect(heading).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 2, name: 'CPU' })).toBeInTheDocument();
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+  });
+
+  it('keeps the dashboard title as the single h1 on an empty dashboard', async () => {
+    const dashboard = new DashboardScene({
+      uid: 'abc',
+      title: 'Accessible Dashboard',
+      meta: { canEdit: true },
+    });
+
+    render(<DashboardSceneRenderer model={dashboard} />, {
+      historyOptions: { initialEntries: ['/d/abc/accessible-dashboard'] },
+      preloadedState: { navIndex: { 'dashboards/browse': { id: 'dashboards/browse', text: 'Dashboards' } } },
+    });
+
+    const heading = await screen.findByRole('heading', { level: 1, name: 'Accessible Dashboard' });
+    expect(heading).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 2, name: 'New dashboard' })).toBeInTheDocument();
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+  });
+});
