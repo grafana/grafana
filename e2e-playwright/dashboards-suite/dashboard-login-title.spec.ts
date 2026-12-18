@@ -53,7 +53,7 @@ test.describe('Dashboard names after session expiry', { tag: ['@dashboards'] }, 
     }
   });
 
-  test('keeps distinct dashboard names through expiry, reload, login, and sign-out', async ({
+  test('keeps distinct dashboard names through expiry, reload, and login', async ({
     page,
     context,
     selectors,
@@ -89,6 +89,23 @@ test.describe('Dashboard names after session expiry', { tag: ['@dashboards'] }, 
     await expect(page).toHaveTitle(new RegExp(dashboards[0].title));
     await secondTab.reload();
     await expect(secondTab).toHaveTitle(new RegExp(dashboards[1].title));
+  });
+
+  // Kept apart from the expiry test, which boots Grafana about ten times and would otherwise exceed the test timeout on CI.
+  test('drops the dashboard name from the login title after sign-out', async ({
+    page,
+    context,
+    selectors,
+    grafanaAPICredentials,
+  }) => {
+    // Sign out with a session of this test's own, so the shared admin session stays valid for other tests.
+    await context.clearCookies({ name: 'grafana_session' });
+    const login = await context.request.post('/login', {
+      data: { user: grafanaAPICredentials.user, password: grafanaAPICredentials.password },
+    });
+    expect(login.ok()).toBe(true);
+    await page.goto(`/d/${dashboards[0].uid}`);
+    await expect(page).toHaveTitle(new RegExp(dashboards[0].title));
     await page.getByRole('button', { name: /profile/i }).click();
     await page.getByRole('menuitem', { name: /sign out/i }).click();
     await expect(page.getByTestId(selectors.pages.Login.username)).toBeVisible();
