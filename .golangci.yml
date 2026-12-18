@@ -214,19 +214,47 @@ linters:
         text: ST1001
       - linters:
           - staticcheck
-        text: 'SA1019: http.CloseNotifier'
+        text: 'SA1019: (net/)?http\.CloseNotifier'
       - linters:
           - staticcheck
         text: 'SA1019: strings.Title'
       - linters:
           - staticcheck
-        text: 'SA1019: "go.opentelemetry.io/otel/exporters/jaeger"'
+        text: 'SA1019: "?go\.opentelemetry\.io/otel/exporters/jaeger"? is deprecated:'
       - linters:
           - staticcheck
         text: use fake service and real access control evaluator instead
       - linters:
           - staticcheck
         text: 'QF1012'
+      # Keep legacy fields used by release APIs and storage models.
+      - linters: [staticcheck]
+        path-except: '^pkg/extensions/'
+        text: 'SA1019: \(github\.com/grafana/grafana/pkg/services/(annotations|dashboards|datasources|folder|libraryelements/model|preference|star)\.\w+\)\.(ID|DashboardID|HomeDashboardID|FolderID|FolderFilter|Name) is deprecated:'
+      - linters: [staticcheck]
+        path-except: '^pkg/extensions/'
+        text: 'SA1019: \(github\.com/grafana/grafana/pkg/api/dtos\.FrontendSettingsAuthDTO\)\.\w+SkipOrgRoleSync is deprecated:'
+      - linters: [staticcheck]
+        path-except: '^pkg/extensions/'
+        text: 'SA1019: \(github\.com/grafana/grafana/pkg/tsdb/cloudwatch/kinds/dataquery\.CloudWatchMetricsQuery\)\.Alias is deprecated:'
+      - linters: [staticcheck]
+        path-except: '^pkg/extensions/'
+        text: 'SA1019: \(github\.com/grafana/grafana-plugin-sdk-go/backend/proxy\.ClientCfg\)\.(ClientCert|ClientKey|RootCAs) is deprecated:'
+      - linters: [staticcheck]
+        path: '_test\.go$'
+        text: 'SA1019: \(k8s\.io/apimachinery/pkg/apis/meta/v1\.ListMeta\)\.SelfLink'
+      - linters: [staticcheck]
+        path-except: '^pkg/extensions/'
+        text: 'SA1019: \(net/http(\.Transport\)\.Dial|/httputil\.ReverseProxy\)\.Director) has been deprecated'
+      - linters: [staticcheck]
+        path-except: '^pkg/extensions/'
+        text: 'SA1019: \(github\.com/grafana/grafana/pkg/services/user\.SignedInUser\)\.TeamIDs is deprecated:'
+      - linters: [staticcheck]
+        path-except: '^pkg/extensions/'
+        text: 'SA1019: \(github\.com/grafana/grafana-plugin-sdk-go/backend\.PluginContext\)\.OrgID is deprecated:'
+      - linters: [staticcheck]
+        path-except: '^pkg/extensions/'
+        text: 'SA1019: \(github\.com/grafana/schemads\.Column\)\.Description is deprecated:'
       - linters:
           - gosec
         text: G101 # extremely noisy and low confidence

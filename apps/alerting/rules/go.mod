@@ -1,6 +1,6 @@
 module github.com/grafana/grafana/apps/alerting/rules
 
-go 1.26.12
+go 1.27.5
 
 require (
 	github.com/getkin/kin-openapi v0.151.0
