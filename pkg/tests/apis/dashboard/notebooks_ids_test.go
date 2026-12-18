@@ -15,6 +15,7 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 
 	dashboardV2beta1 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v2beta1"
+	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/tests/apis"
 	"github.com/grafana/grafana/pkg/tests/testinfra"
@@ -118,6 +119,27 @@ func TestIntegrationNotebookCellIDs(t *testing.T) {
 		require.NoError(t, err)
 		return created
 	}
+
+	t.Run("a replay preserves the stored revision identity and edit time", func(t *testing.T) {
+		created := create(t, cell{element: "a"})
+		require.NotEmpty(t, created.GetUID())
+		require.EqualValues(t, 1, created.GetGeneration())
+		spec, found, err := unstructured.NestedMap(created.Object, "spec")
+		require.NoError(t, err)
+		require.True(t, found)
+		spec["title"] = "Edited"
+		edited, err := replaceSpec(ctx, client, created.GetName(), spec)
+		require.NoError(t, err)
+		require.EqualValues(t, 2, edited.GetGeneration())
+		require.NotEmpty(t, edited.GetAnnotations()[utils.AnnoKeyUpdatedTimestamp])
+		_, err = replaceSpec(ctx, client, created.GetName(), spec)
+		require.NoError(t, err)
+		stored, err := client.Resource.Get(ctx, created.GetName(), metav1.GetOptions{})
+		require.NoError(t, err)
+		require.Equal(t, created.GetUID(), stored.GetUID())
+		require.Equal(t, edited.GetGeneration(), stored.GetGeneration())
+		require.Equal(t, edited.GetAnnotations()[utils.AnnoKeyUpdatedTimestamp], stored.GetAnnotations()[utils.AnnoKeyUpdatedTimestamp])
+	})
 
 	t.Run("a created notebook gets a distinct id on every cell", func(t *testing.T) {
 		created := create(t, cell{element: "a"}, cell{element: "b"})
