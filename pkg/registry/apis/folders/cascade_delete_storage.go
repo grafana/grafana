@@ -195,6 +195,14 @@ func (s *cascadeDeleteStorage) Delete(ctx context.Context, name string, deleteVa
 	if err != nil {
 		return nil, false, err
 	}
+	// Provisioning removes a folder's contents before the folder and retries a folder that is not
+	// empty yet, so its deletes need no cascade. The controller would also fail on them: while the
+	// repository exists, the store routes the controller's writes to a managed folder to the
+	// repository, which cannot act for it. validateOnDelete keeps a forced delete from leaving the
+	// contents behind.
+	if deletedByItsRepository(user, f) {
+		return s.Storage.Delete(withCascadeFinalizerOnDelete(ctx, false), name, deleteValidation, options)
+	}
 	parentUID := f.GetAnnotations()[utils.AnnoKeyFolder]
 	isCascadeSubfolder, err := s.isCascadeSubfolderDelete(ctx, user, parentUID)
 	if err != nil {
