@@ -672,6 +672,58 @@ func TestExecuteBatchTimeSeriesQueryLogsNonBatchableQueries(t *testing.T) {
 	assert.Equal(t, "azure.vm.linux.guestmetrics", notBatched[0]["customNamespace"])
 }
 
+func TestExecuteTimeSeriesQueryLogsRouting(t *testing.T) {
+	resourceID := "/subscriptions/sub-123/resourcegroups/rg/providers/microsoft.compute/virtualmachines/vm1"
+	armResponse := loadTestFile(t, "azuremonitor/1-azure-monitor-response-avg.json")
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/metrics:getBatch"):
+			_, _ = w.Write(batchSuccessResponse([]string{resourceID}, 1.0))
+		case strings.HasSuffix(r.URL.Path, "/providers/microsoft.insights/metrics"):
+			b, _ := json.Marshal(armResponse)
+			_, _ = w.Write(b)
+		default:
+			_, _ = w.Write([]byte(`{"displayName":"My Subscription"}`))
+		}
+	}))
+	defer srv.Close()
+	q := makeBatchQuery("A", "sub-123", "eastus", []dataquery.AzureMonitorResource{
+		{Subscription: strPtr("sub-123"), ResourceGroup: strPtr("rg"), ResourceName: strPtr("vm1"), Region: strPtr("eastus")},
+	})
+
+	tests := []struct {
+		name         string
+		batchEnabled bool
+		wantMsg      string
+		wantAPI      string
+	}{
+		{"batch API on", true, "routing metrics queries to the Batch data-plane API", "batch"},
+		{"batch API off", false, "routing metrics queries to the ARM control-plane API", "arm"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dsInfo := makeBatchDsInfo(srv)
+			dsInfo.Settings.BatchAPIEnabled = tt.batchEnabled
+			logger := &debugRecorder{Logger: log.DefaultLogger}
+			ds := &AzureMonitorDatasource{Logger: logger}
+			_, err := ds.ExecuteTimeSeriesQuery(stubBatchFlag(t, true), []backend.DataQuery{q}, dsInfo, &http.Client{}, srv.URL, false)
+			require.NoError(t, err)
+
+			var routing []map[string]any
+			for _, entry := range logger.debug {
+				if msg, _ := entry["msg"].(string); strings.HasPrefix(msg, "routing metrics queries") {
+					routing = append(routing, entry)
+				}
+			}
+			require.Len(t, routing, 1, "each request logs one routing line")
+			assert.Equal(t, tt.wantMsg, routing[0]["msg"])
+			assert.Equal(t, tt.wantAPI, routing[0]["api"])
+			assert.Equal(t, 1, routing[0]["numQueries"])
+		})
+	}
+}
+
 func TestApplyLegacyDimensions(t *testing.T) {
 	strP := func(s string) *string { return &s }
 	makeModel := func(dim, dimFilter *string, filters []dataquery.AzureMetricDimension) dataquery.AzureMonitorQuery {
