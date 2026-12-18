@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"sync"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -15,6 +16,7 @@ import (
 	"k8s.io/apimachinery/pkg/util/uuid"
 	"k8s.io/apiserver/pkg/warning"
 	"sigs.k8s.io/structured-merge-diff/v6/fieldpath"
+	"sigs.k8s.io/structured-merge-diff/v6/typed"
 
 	pluginproto "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/v3/plugin"
 	clientv3 "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
@@ -186,7 +188,9 @@ func (s *conversionSerializer) convertedManagedFields(result *unstructured.Unstr
 		}
 		return id
 	}
-	var destinationPaths *fieldpath.Set
+	destinationPaths := sync.OnceValue(func() *fieldpath.Set {
+		return s.destinationFieldPaths(result)
+	})
 	var cleaned []metav1.ManagedFieldsEntry
 	seen := make(map[versionedOwner]bool, len(fields))
 	duplicates := make(map[versionedOwner]bool)
@@ -216,16 +220,16 @@ func (s *conversionSerializer) convertedManagedFields(result *unstructured.Unstr
 			if !unchanged {
 				continue
 			}
-			// The stored field set already identifies the source paths. Only the
-			// converted values conform to the destination schema.
-			if destinationPaths == nil {
-				destinationPaths = s.destinationFieldPaths(result)
+			// If the live object cannot be typed, we cannot tell which fields
+			// disappeared. Keep only the ownership already verified against storage.
+			retained := &paths
+			if destination := destinationPaths(); destination != nil {
+				retained = paths.Intersection(destination)
 			}
-			retained := paths.Intersection(destinationPaths)
 			if retained.Empty() {
 				continue
 			}
-			if !retained.Equals(&paths) {
+			if retained.Size() != paths.Size() {
 				raw, err := retained.ToJSON()
 				if err != nil {
 					continue
@@ -256,13 +260,14 @@ func (s *conversionSerializer) destinationFieldPaths(result *unstructured.Unstru
 	if converter == nil {
 		converter = managedfields.NewDeducedTypeConverter()
 	}
-	typed, err := converter.ObjectToTyped(result)
+	// Match the field manager's handling of duplicates in live objects.
+	obj, err := converter.ObjectToTyped(result, typed.AllowDuplicates)
 	if err != nil {
-		return fieldpath.NewSet()
+		return nil
 	}
-	paths, err := typed.ToFieldSet()
+	paths, err := obj.ToFieldSet()
 	if err != nil {
-		return fieldpath.NewSet()
+		return nil
 	}
 	return paths
 }

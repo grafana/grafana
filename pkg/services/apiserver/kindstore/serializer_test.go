@@ -795,6 +795,12 @@ func TestConversionPreservesListMapOwnership(t *testing.T) {
 		{"discarded plugin labels", func(src, dst *unstructured.Unstructured) {
 			dst.Object["metadata"].(map[string]any)["labels"] = map[string]any{"invalid": int64(1)}
 		}},
+		{"unknown destination field", func(src, dst *unstructured.Unstructured) {
+			dst.Object["spec"].(map[string]any)["legacy"] = "still present"
+		}},
+		{"invalid destination type", func(src, dst *unstructured.Unstructured) {
+			dst.Object["spec"].(map[string]any)["ports"] = []any{map[string]any{"name": "http", "port": "80"}}
+		}},
 		{"source-only field", func(src, dst *unstructured.Unstructured) {
 			src.Object["spec"].(map[string]any)["legacy"] = "removed"
 		}},
@@ -808,7 +814,7 @@ func TestConversionPreservesListMapOwnership(t *testing.T) {
 			require.NoError(t, err)
 			require.Equal(t, fields, live.GetManagedFields())
 			require.Equal(t, src.GetLabels(), live.GetLabels())
-			require.Equal(t, converted.Object["spec"], live.Object["spec"])
+			require.Equal(t, dst.Object["spec"], live.Object["spec"])
 		})
 	}
 
@@ -817,6 +823,19 @@ func TestConversionPreservesListMapOwnership(t *testing.T) {
 	mixed[0].FieldsV1 = metav1.NewFieldsV1(`{"f:spec":{"f:legacy":{},"f:ports":{"k:{\"name\":\"http\"}":{".":{},"f:name":{},"f:port":{}}}}}`)
 	original.SetManagedFields(mixed)
 	converted.SetManagedFields(mixed)
+	t.Run("duplicate live keys still filter removed fields", func(t *testing.T) {
+		dst := converted.DeepCopy()
+		spec := dst.Object["spec"].(map[string]any)
+		spec["ports"] = append(spec["ports"].([]any),
+			map[string]any{"name": "other", "port": int64(81)},
+			map[string]any{"name": "other", "port": int64(82)})
+		raw, err := dst.MarshalJSON()
+		require.NoError(t, err)
+		live, err := serializer.finishConversion(original, raw)
+		require.NoError(t, err)
+		require.Equal(t, fields, live.GetManagedFields())
+	})
+
 	raw, err := converted.MarshalJSON()
 	require.NoError(t, err)
 	live, err := serializer.finishConversion(original, raw)
