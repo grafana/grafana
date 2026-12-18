@@ -2,14 +2,13 @@ import { dateTimeFormat } from '@grafana/data';
 import { Trans, t } from '@grafana/i18n';
 import { Button, LinkButton, Stack } from '@grafana/ui';
 import { useGetSyncStatusQuery, usePostSyncUserWithLdapMutation } from 'app/api/clients/legacy';
+import { ActionError } from 'app/core/components/DetailRows/ActionError';
+import { DetailRow, DetailTable } from 'app/core/components/DetailRows/DetailRows';
+import { LoadState } from 'app/core/components/DetailRows/LoadState';
+import { useAction } from 'app/core/components/DetailRows/useAction';
 import { contextSrv } from 'app/core/services/context_srv';
 import { AccessControlAction } from 'app/types/accessControl';
 import { type UserDTO } from 'app/types/user';
-
-import { ActionError } from './ActionError';
-import { DetailRow, DetailTable } from './DetailRows';
-import { LoadState } from './LoadState';
-import { useAction } from './hooks';
 
 const nextSyncFormat = 'dddd YYYY-MM-DD HH:mm zz';
 

@@ -6,6 +6,8 @@ import { t } from '@grafana/i18n';
 import { Alert, Button, Stack } from '@grafana/ui';
 import { useUpdateOrgUserForCurrentOrgMutation } from 'app/api/clients/legacy';
 import { useListRolesQuery } from 'app/api/clients/roles';
+import { ActionError } from 'app/core/components/DetailRows/ActionError';
+import { useAction } from 'app/core/components/DetailRows/useAction';
 import { UserRolePicker } from 'app/core/components/RolePicker/UserRolePicker';
 import { contextSrv } from 'app/core/services/context_srv';
 import { AccessControlAction } from 'app/types/accessControl';
@@ -13,9 +15,6 @@ import { type OrgUser } from 'app/types/user';
 
 import { OrgRolePicker } from '../OrgRolePicker';
 import { getBasicRoleDisabled } from '../Users/userRolePermissions';
-
-import { ActionError } from './ActionError';
-import { useAction } from './hooks';
 
 export function UserRolesEditor({ member }: { member: OrgUser }) {
   const [editing, setEditing] = useState(false);

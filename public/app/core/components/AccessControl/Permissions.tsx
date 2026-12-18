@@ -37,6 +37,11 @@ export type Props = {
   resource: string;
   resourceId: ResourceId;
   canSetPermissions: boolean;
+  permissionTooltip?: string;
+  /** Shows the lists as InteractiveTables, sortable by name and permission. */
+  interactiveTable?: boolean;
+  /** Links users to their user page. */
+  linkUsers?: boolean;
   getWarnings?: (items: ResourcePermission[]) => ResourcePermission[];
   epilogue?: (items: ResourcePermission[]) => React.ReactNode;
   queryParams?: Record<string, string>;
@@ -48,6 +53,9 @@ export const Permissions = ({
   resource,
   resourceId,
   canSetPermissions,
+  permissionTooltip,
+  interactiveTable,
+  linkUsers,
   addPermissionTitle,
   getWarnings,
   epilogue,
@@ -183,6 +191,9 @@ export const Permissions = ({
           onChange={onChange}
           onRemove={onRemove}
           canSet={canSetPermissions}
+          permissionTooltip={permissionTooltip}
+          interactiveTable={interactiveTable}
+          linkUsers={linkUsers}
         />
         <PermissionList
           title={titleUser}
@@ -192,6 +203,9 @@ export const Permissions = ({
           onChange={onChange}
           onRemove={onRemove}
           canSet={canSetPermissions}
+          permissionTooltip={permissionTooltip}
+          interactiveTable={interactiveTable}
+          linkUsers={linkUsers}
         />
         <PermissionList
           title={titleServiceAccount}
@@ -201,6 +215,9 @@ export const Permissions = ({
           onChange={onChange}
           onRemove={onRemove}
           canSet={canSetPermissions}
+          permissionTooltip={permissionTooltip}
+          interactiveTable={interactiveTable}
+          linkUsers={linkUsers}
         />
         <PermissionList
           title={titleTeam}
@@ -210,6 +227,9 @@ export const Permissions = ({
           onChange={onChange}
           onRemove={onRemove}
           canSet={canSetPermissions}
+          permissionTooltip={permissionTooltip}
+          interactiveTable={interactiveTable}
+          linkUsers={linkUsers}
         />
         {canSetPermissions && (
           <>

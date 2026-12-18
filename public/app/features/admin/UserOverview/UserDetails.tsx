@@ -6,14 +6,15 @@ import {
   useAdminUpdateUserPermissionsMutation,
   useUpdateUserMutation,
 } from 'app/api/clients/legacy';
+import { ActionError } from 'app/core/components/DetailRows/ActionError';
+import { BooleanRow, DetailRow, DetailTable, TextRow } from 'app/core/components/DetailRows/DetailRows';
+import { LoadError, LoadState } from 'app/core/components/DetailRows/LoadState';
+import { useAction } from 'app/core/components/DetailRows/useAction';
 import { contextSrv } from 'app/core/services/context_srv';
 import { AccessControlAction } from 'app/types/accessControl';
 
 import { AccountActions } from './AccountActions';
-import { ActionError } from './ActionError';
-import { BooleanRow, DetailRow, DetailTable, TextRow } from './DetailRows';
-import { LoadError, LoadState } from './LoadState';
-import { type OverviewUser, useAction, useUserOverview } from './hooks';
+import { type OverviewUser, useUserOverview } from './hooks';
 
 function formatLastActive({ lastSeenAt, createdAt }: OverviewUser) {
   if (!lastSeenAt) {

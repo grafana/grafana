@@ -8,15 +8,14 @@ import {
   useAdminLogoutUserMutation,
   useAdminRevokeUserAuthTokenMutation,
 } from 'app/api/clients/legacy';
+import { ActionError } from 'app/core/components/DetailRows/ActionError';
+import { LoadState } from 'app/core/components/DetailRows/LoadState';
+import { type RunAction, useAction } from 'app/core/components/DetailRows/useAction';
 import { TagBadge } from 'app/core/components/TagFilter/TagBadge';
 import { formatDate } from 'app/core/internationalization/dates';
 import { contextSrv } from 'app/core/services/context_srv';
 import { AccessControlAction } from 'app/types/accessControl';
 import { type UserSession } from 'app/types/user';
-
-import { ActionError } from './ActionError';
-import { LoadState } from './LoadState';
-import { type RunAction, useAction } from './hooks';
 
 const collator = new Intl.Collator();
 const mostRecentlySeenFirst = [{ id: 'seenAt', desc: true }];
