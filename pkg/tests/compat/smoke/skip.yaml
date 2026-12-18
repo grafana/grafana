@@ -18,6 +18,9 @@
 # "stale_writes_accepted" lists resources that are tested, except that their storage
 # does not reject writes with a stale resourceVersion; once it does, the test fails
 # until the entry is removed.
+# "removed" lists resources this build intentionally no longer serves although the older
+# version still writes them; the update phase skips them. Remove the entry once the older
+# version no longer serves the resource.
 feature_flags:
   notebooks.dashboard.grafana.app: dashboard.notebooks
   dashboardpreferences.dashboard.grafana.app: grafana.dashboardPreferences
@@ -52,3 +55,5 @@ legacy_storage:
   recordingrules.rules.alerting.grafana.app: stored in the legacy alert rule tables
 stale_writes_accepted:
   securevalues.secret.grafana.app: the secret store does not check the resourceVersion on update
+removed:
+  examples.example.grafana.app: the example app was removed; the older version still serves it

@@ -317,7 +317,7 @@ const LogListComponent = ({
     unwrappedColumns,
     wrapLogMessage,
   } = useLogListContext();
-  const { detailsMode, showDetails, toggleDetails } = useLogDetailsContext();
+  const { detailsMode, enableLogDetails, showDetails, toggleDetails } = useLogDetailsContext();
   const { setSearch, showSearch } = useLogListSearchContext();
   const [processedLogs, setProcessedLogs] = useState<LogListModel[]>([]);
   const [listHeight, setListHeight] = useState(getListHeight(containerElement, app));
@@ -351,7 +351,7 @@ const LogListComponent = ({
   );
   const styles = useStyles2(getStyles, dimensions, displayedFields, { unwrappedColumns }, listHeight);
   const otelLogsFormattingEnabled = useBooleanFlagValue('otelLogsFormatting', false);
-  useOTelRegistryPrefetch(processedLogs);
+  useOTelRegistryPrefetch(processedLogs, enableLogDetails);
   const timeMachineLogsEnabled = useFlagAdaptivelogsEnableTimeMachine();
   const widthContainer = wrapperRef.current ?? containerElement;
   const {
