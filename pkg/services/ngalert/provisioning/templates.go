@@ -27,9 +27,10 @@ const (
 	externalURLCheckAll
 )
 
-// ExternalURLRenderer renders the template and returns the messages of the double-slash warnings
-// found in its output after ExternalURL.
-type ExternalURLRenderer func(ctx context.Context, orgID int64, name, content string) ([]string, error)
+// ExternalURLRenderer renders the template named name with the templates of the revision being saved as context
+// and returns the messages of the double-slash warnings found in its output after ExternalURL. tmpls holds
+// every template of that revision, including the one being saved.
+type ExternalURLRenderer func(ctx context.Context, orgID int64, name string, tmpls []v1.TemplateGroup) ([]string, error)
 
 type TemplateService struct {
 	configStore     alertmanagerConfigStore
@@ -281,7 +282,7 @@ func (t *TemplateService) createTemplate(ctx context.Context, revision *legacy_s
 	if tmpl.Kind == v1.TemplateKindMimir {
 		return v1.TemplateGroup{}, MakeErrTemplateInvalid(errors.New("templates of kind 'Mimir' cannot be created"))
 	}
-	if err := t.validateExternalURLJoin(ctx, orgID, tmpl, nil); err != nil {
+	if err := t.validateExternalURLJoin(ctx, orgID, revision, tmpl, nil); err != nil {
 		return v1.TemplateGroup{}, err
 	}
 
@@ -348,7 +349,7 @@ func (t *TemplateService) updateTemplate(ctx context.Context, revision *legacy_s
 	if !found {
 		return v1.TemplateGroup{}, ErrTemplateNotFound.Errorf("")
 	}
-	if err := t.validateExternalURLJoin(ctx, orgID, tmpl, &existing); err != nil {
+	if err := t.validateExternalURLJoin(ctx, orgID, revision, tmpl, &existing); err != nil {
 		return v1.TemplateGroup{}, err
 	}
 
@@ -518,7 +519,7 @@ func (t *TemplateService) getTemplateByUID(ctx context.Context, revision *legacy
 
 // validateExternalURLJoin rejects templates that append a '/'-prefixed path to ExternalURL.
 // existing is the stored template when updating, nil when creating.
-func (t *TemplateService) validateExternalURLJoin(ctx context.Context, orgID int64, tmpl v1.TemplateGroup, existing *v1.TemplateGroup) error {
+func (t *TemplateService) validateExternalURLJoin(ctx context.Context, orgID int64, revision *legacy_storage.ConfigRevision, tmpl v1.TemplateGroup, existing *v1.TemplateGroup) error {
 	switch {
 	case t.externalURLCheck == externalURLCheckOff:
 		return nil
@@ -531,7 +532,16 @@ func (t *TemplateService) validateExternalURLJoin(ctx context.Context, orgID int
 	if t.externalURLRenderer == nil || tmpl.Kind == v1.TemplateKindMimir {
 		return nil
 	}
-	warnings, err := t.externalURLRenderer(ctx, orgID, tmpl.Title, tmpl.Content)
+	// Render against the revision being saved, not the config the alertmanager last applied.
+	tmpls := make([]v1.TemplateGroup, 0, len(revision.Config.Templates)+1)
+	for _, other := range revision.Config.Templates {
+		if other.Title == tmpl.Title || (existing != nil && other.UID == existing.UID) {
+			continue
+		}
+		tmpls = append(tmpls, other)
+	}
+	tmpls = append(tmpls, tmpl)
+	warnings, err := t.externalURLRenderer(ctx, orgID, tmpl.Title, tmpls)
 	if err != nil {
 		// Fail open: rendering problems are reported elsewhere.
 		t.log.Warn("Failed to render template for the ExternalURL check", "template", tmpl.Title, "error", err)
