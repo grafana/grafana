@@ -228,6 +228,8 @@ export const FlagKeys = {
   GrafanaDashboardVariablesMigration: "grafana.dashboardVariablesMigration",
   /** Enables the auto-height feature for dashboard panels */
   GrafanaDashboardsAutoHeightPanels: "grafana.dashboardsAutoHeightPanels",
+  /** Preview replacements for deprecated APIs ahead of Grafana 14 */
+  GrafanaDeprecationsV14: "grafana.deprecationsV14",
   /** Enables the draft dashboard lifecycle: new dashboards can be created as drafts that stay hidden from list and search until they are published */
   GrafanaDraftDashboards: "grafana.draftDashboards",
   /** Check for the existence of logs when linking from the Trace View */
@@ -1599,10 +1601,10 @@ export const useFlagGrafanaDashboardSettingsRedesign = (options?: ReactFlagEvalu
  *
  * **Details:**
  * - flag key: `grafana.dashboardSidebarExplicitOpen`
- * - default value: `false`
+ * - default value: `true`
  */
 export const useFlagGrafanaDashboardSidebarExplicitOpen = (options?: ReactFlagEvaluationOptions): boolean => {
-  return useFlag("grafana.dashboardSidebarExplicitOpen", false, options).value;
+  return useFlag("grafana.dashboardSidebarExplicitOpen", true, options).value;
 };
 
 /**
@@ -1625,6 +1627,17 @@ export const useFlagGrafanaDashboardVariablesMigration = (options?: ReactFlagEva
  */
 export const useFlagGrafanaDashboardsAutoHeightPanels = (options?: ReactFlagEvaluationOptions): boolean => {
   return useFlag("grafana.dashboardsAutoHeightPanels", false, options).value;
+};
+
+/**
+ * Preview replacements for deprecated APIs ahead of Grafana 14
+ *
+ * **Details:**
+ * - flag key: `grafana.deprecationsV14`
+ * - default value: `false`
+ */
+export const useFlagGrafanaDeprecationsV14 = (options?: ReactFlagEvaluationOptions): boolean => {
+  return useFlag("grafana.deprecationsV14", false, options).value;
 };
 
 /**
@@ -1907,10 +1920,10 @@ export const useFlagGrafanaOtelLogDetails = (options?: ReactFlagEvaluationOption
  *
  * **Details:**
  * - flag key: `grafana.panelActionsPopover`
- * - default value: `false`
+ * - default value: `true`
  */
 export const useFlagGrafanaPanelActionsPopover = (options?: ReactFlagEvaluationOptions): boolean => {
-  return useFlag("grafana.panelActionsPopover", false, options).value;
+  return useFlag("grafana.panelActionsPopover", true, options).value;
 };
 
 /**

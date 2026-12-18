@@ -28,7 +28,7 @@ import (
 	claims "github.com/grafana/authlib/types"
 	"github.com/grafana/grafana-app-sdk/app"
 	"github.com/grafana/grafana-app-sdk/logging"
-	appclientv3 "github.com/grafana/grafana-app-sdk/plugin/client/v3"
+	clientv3 "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	grafanaregistry "github.com/grafana/grafana/pkg/apiserver/registry/generic"
 	"github.com/grafana/grafana/pkg/storage/unified/apistore"
@@ -85,7 +85,7 @@ type Store struct {
 	namespaceReadable bool
 
 	// used for admission hooks
-	admission appclientv3.AdmissionClient
+	admission clientv3.AdmissionClient
 
 	// mutation and validation are the operations the manifest declared each
 	// admission capability for. Nil when the kind declares none.
@@ -106,8 +106,7 @@ type Store struct {
 	// or declares one apiextensions could not serve as a CRD either.
 	structural *structuralschema.Structural
 
-	// fieldManager tracks managedFields on create, which the generic create
-	// handler cannot do for an unstructured kind. See newFieldManager.
+	// fieldManager tracks managedFields even when callers create directly in storage.
 	fieldManager *managedfields.FieldManager
 }
 
@@ -122,8 +121,8 @@ var (
 func New(
 	gvk schema.GroupVersionKind,
 	kind app.ManifestVersionKind,
-	admission appclientv3.AdmissionClient,
-	conversion appclientv3.ConversionClient,
+	admission clientv3.AdmissionClient,
+	conversion clientv3.ConversionClient,
 	opts Options,
 	defs map[string]common.OpenAPIDefinition,
 ) (*Store, error) {
@@ -192,7 +191,11 @@ func New(
 	}
 
 	// GetResetFields needs hasStatus, which the schema block above resolves.
-	fieldManager, err := newFieldManager(gvk, wrap.GetResetFields())
+	models, err := wrap.ManagedFieldsModels()
+	if err != nil {
+		return nil, fmt.Errorf("kind %s apply schema: %w", gvk.Kind, err)
+	}
+	fieldManager, err := wrap.newFieldManager(models)
 	if err != nil {
 		return nil, fmt.Errorf("kind %s: %w", gvk.Kind, err)
 	}
@@ -209,10 +212,7 @@ func New(
 		DeprecatedInternalID: apistore.DeprecatedID_None,
 	}
 	if conversion != nil {
-		storageOpts.Serializer = &conversionSerializer{
-			client: conversion,
-			gvk:    gvk,
-		}
+		storageOpts.Serializer = &conversionSerializer{client: conversion, gvk: gvk}
 		// Stored objects may be in another version than the one served, so a
 		// selectable field is matched only once the serializer has converted it.
 		storageOpts.FieldSelectorsAfterDecode = len(kind.SelectableFields) > 0
@@ -388,18 +388,14 @@ func (s *Store) Recognizes(gvk schema.GroupVersionKind) bool {
 	return gvk == s.gvk
 }
 
-// Create fills in the managedFields the generic create handler could not.
-//
-// That handler diffs the submitted object against an empty live object it asks
-// the scheme for, which for an unstructured kind carries no GVK, so the diff
-// fails and it strips managedFields off the object it hands us. Redo the diff
-// here, against a live object that has its GVK. See newFieldManager.
+// Create also tracks ownership for callers that do not go through the create handler.
 func (s *Store) Create(ctx context.Context, obj runtime.Object, createValidation rest.ValidateObjectFunc, options *metav1.CreateOptions) (runtime.Object, error) {
 	return s.Store.Create(ctx, s.trackManagedFields(obj, options), createValidation, options)
 }
 
 func (s *Store) trackManagedFields(obj runtime.Object, options *metav1.CreateOptions) runtime.Object {
-	if _, ok := obj.(*unstructured.Unstructured); !ok {
+	u, ok := obj.(*unstructured.Unstructured)
+	if !ok || len(u.GetManagedFields()) > 0 {
 		return obj
 	}
 	manager := defaultFieldManager

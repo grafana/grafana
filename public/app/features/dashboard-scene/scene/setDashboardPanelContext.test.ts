@@ -14,7 +14,7 @@ import {
 } from '@grafana/data';
 import { getPanelDataStatusItems, type PanelStatusStore } from '@grafana/data/internal';
 import { type BackendSrv, config, setBackendSrv } from '@grafana/runtime';
-import { FlagKeys, getFeatureFlagClient } from '@grafana/runtime/internal';
+import { FlagKeys } from '@grafana/runtime/internal';
 import {
   AdHocFiltersVariable,
   SceneDataNode,
@@ -24,6 +24,7 @@ import {
   SceneVariableSet,
   VizPanel,
 } from '@grafana/scenes';
+import { setTestFlags } from '@grafana/test-utils/unstable';
 import { type AdHocFilterItem, type PanelContext, PanelContextProvider, useAdHocTransformations } from '@grafana/ui';
 
 import { isAnnotationApiAvailable } from '../../annotations/isAnnotationApiAvailable';
@@ -49,7 +50,6 @@ jest.mock('../inspect/panelInspectorOpener', () => ({
 jest.mock('../../annotations/isAnnotationApiAvailable');
 jest.mock('@grafana/runtime/internal', () => ({
   ...jest.requireActual('@grafana/runtime/internal'),
-  getFeatureFlagClient: jest.fn(),
   getDatasourcePluginMeta: jest.fn().mockResolvedValue(undefined),
 }));
 
@@ -82,14 +82,6 @@ jest.mock('app/core/assistant/assistantSidebarState', () => ({
 }));
 
 const mockIsAnnotationApiAvailable = jest.mocked(isAnnotationApiAvailable);
-const mockGetFeatureFlagClient = jest.mocked(getFeatureFlagClient);
-const getBooleanValueFn = jest.fn();
-
-function stubFFEnabled(enabled: boolean) {
-  getBooleanValueFn.mockImplementation((key: string, defaultValue: boolean) =>
-    key === FlagKeys.GrafanaKubernetesAnnotationsClient ? enabled : defaultValue
-  );
-}
 
 const postFn = jest.fn();
 const putFn = jest.fn();
@@ -104,9 +96,6 @@ setBackendSrv({
   delete: deleteFn,
   get: getFn,
 } as unknown as BackendSrv);
-mockGetFeatureFlagClient.mockReturnValue({ getBooleanValue: getBooleanValueFn } as unknown as ReturnType<
-  typeof getFeatureFlagClient
->);
 
 beforeEach(() => {
   postFn.mockReset();
@@ -115,8 +104,7 @@ beforeEach(() => {
   deleteFn.mockReset();
   getFn.mockReset();
   mockIsAnnotationApiAvailable.mockReset();
-  getBooleanValueFn.mockReset();
-  stubFFEnabled(false);
+  setTestFlags({});
   mockIsAssistantAvailable.mockReset().mockReturnValue(of(false));
   mockOpenAssistant.mockReset();
   mockCreateAssistantContextItem.mockReset().mockReturnValue(PANEL_CONTEXT_ITEM);
@@ -228,6 +216,7 @@ describe('setDashboardPanelContext', () => {
     }
 
     it('is not provided while the panel actions popover flag is off', () => {
+      setTestFlags({ [FlagKeys.GrafanaPanelActionsPopover]: false });
       const { context } = buildTestScene({});
 
       expect(context.forceVisibleHeader).toBeUndefined();
@@ -239,9 +228,6 @@ describe('setDashboardPanelContext', () => {
       { desc: 'fewer series than the limit', seriesLimit: 2, seriesCount: 1, expected: false },
       { desc: 'no series limit', seriesLimit: undefined, seriesCount: 3, expected: false },
     ])('is $expected for a panel with $desc', ({ seriesLimit, seriesCount, expected }) => {
-      getBooleanValueFn.mockImplementation((key: string, defaultValue: boolean) =>
-        key === FlagKeys.GrafanaPanelActionsPopover ? true : defaultValue
-      );
       const { vizPanel, context } = buildTestScene({});
       vizPanel.setState({ seriesLimit });
       setSeriesCount(vizPanel, seriesCount);
@@ -361,7 +347,7 @@ describe('setDashboardPanelContext', () => {
     });
 
     it('should POST to the k8s endpoint when the k8s annotation client is enabled and the API is discovered', async () => {
-      stubFFEnabled(true);
+      setTestFlags({ [FlagKeys.GrafanaKubernetesAnnotationsClient]: true });
       config.namespace = 'stack-1';
       mockIsAnnotationApiAvailable.mockResolvedValue(true);
       postFn.mockResolvedValue({});
@@ -371,7 +357,7 @@ describe('setDashboardPanelContext', () => {
       await context.onAnnotationCreate!({ from: 100, to: 200, description: 'save it', tags: ['t'] });
 
       expect(postFn).toHaveBeenCalledWith(
-        '/apis/annotation.grafana.app/v0alpha1/namespaces/stack-1/annotations',
+        '/apis/annotation.grafana.app/v1beta1/namespaces/stack-1/annotations',
         expect.objectContaining({
           kind: 'Annotation',
           spec: expect.objectContaining({
@@ -388,7 +374,7 @@ describe('setDashboardPanelContext', () => {
     });
 
     it('should include active scopes in k8s create request', async () => {
-      stubFFEnabled(true);
+      setTestFlags({ [FlagKeys.GrafanaKubernetesAnnotationsClient]: true });
       config.namespace = 'stack-1';
       mockIsAnnotationApiAvailable.mockResolvedValue(true);
       postFn.mockResolvedValue({});
@@ -426,7 +412,7 @@ describe('setDashboardPanelContext', () => {
     });
 
     it('should PATCH the k8s endpoint when the k8s annotation client is enabled and the API is discovered', async () => {
-      stubFFEnabled(true);
+      setTestFlags({ [FlagKeys.GrafanaKubernetesAnnotationsClient]: true });
       config.namespace = 'stack-1';
       mockIsAnnotationApiAvailable.mockResolvedValue(true);
       patchFn.mockResolvedValue({});
@@ -438,7 +424,7 @@ describe('setDashboardPanelContext', () => {
       expect(getFn).not.toHaveBeenCalled();
       expect(putFn).not.toHaveBeenCalled();
       expect(patchFn).toHaveBeenCalledWith(
-        '/apis/annotation.grafana.app/v0alpha1/namespaces/stack-1/annotations/event-id-123',
+        '/apis/annotation.grafana.app/v1beta1/namespaces/stack-1/annotations/event-id-123',
         expect.objectContaining({
           spec: expect.objectContaining({ text: 'updated' }),
         }),
@@ -447,7 +433,7 @@ describe('setDashboardPanelContext', () => {
     });
 
     it('should include active scopes in k8s update request', async () => {
-      stubFFEnabled(true);
+      setTestFlags({ [FlagKeys.GrafanaKubernetesAnnotationsClient]: true });
       config.namespace = 'stack-1';
       mockIsAnnotationApiAvailable.mockResolvedValue(true);
       patchFn.mockResolvedValue({});
@@ -483,7 +469,7 @@ describe('setDashboardPanelContext', () => {
     });
 
     it('should DELETE the k8s resource when the k8s annotation client is enabled and the API is discovered', async () => {
-      stubFFEnabled(true);
+      setTestFlags({ [FlagKeys.GrafanaKubernetesAnnotationsClient]: true });
       config.namespace = 'stack-1';
       mockIsAnnotationApiAvailable.mockResolvedValue(true);
       deleteFn.mockResolvedValue({});
@@ -495,7 +481,7 @@ describe('setDashboardPanelContext', () => {
       await context.onAnnotationDelete!('123');
 
       expect(deleteFn).toHaveBeenCalledWith(
-        '/apis/annotation.grafana.app/v0alpha1/namespaces/stack-1/annotations/a-123',
+        '/apis/annotation.grafana.app/v1beta1/namespaces/stack-1/annotations/a-123',
         undefined,
         { showSuccessAlert: false }
       );
@@ -531,9 +517,7 @@ describe('setDashboardPanelContext', () => {
       // keyboardShortcuts.ts) and the menu item (unreachable -- preview panels have no menu at
       // all). Unreachable while the sample generator never reports an error, but guarded here
       // directly rather than left open for when that changes.
-      getBooleanValueFn.mockImplementation(
-        (key: string, defaultValue: boolean) => key === FlagKeys.GrafanaNewPanelQueryErrorsUI || defaultValue
-      );
+      setTestFlags({ [FlagKeys.GrafanaNewPanelQueryErrorsUI]: true });
       const { scene, context } = buildTestScene({ dashboardCanEdit: true });
       scene.setState({
         planning: { phase: 'preview', planId: 'plan-1', planTitle: 'Plan', onBuild: () => {}, onDismiss: () => {} },
@@ -811,15 +795,11 @@ describe('setDashboardPanelContext', () => {
 
   describe('onInvestigateErrors', () => {
     beforeEach(() => {
-      getBooleanValueFn.mockImplementation((key: string, defaultValue: boolean) =>
-        key === FlagKeys.GrafanaNewPanelQueryErrorsUI ? true : defaultValue
-      );
+      setTestFlags({ [FlagKeys.GrafanaNewPanelQueryErrorsUI]: true });
     });
 
     it('is not set when the new panel query errors UI feature flag is disabled', () => {
-      getBooleanValueFn.mockImplementation((key: string, defaultValue: boolean) =>
-        key === FlagKeys.GrafanaNewPanelQueryErrorsUI ? false : defaultValue
-      );
+      setTestFlags({ [FlagKeys.GrafanaNewPanelQueryErrorsUI]: false });
       mockIsAssistantAvailable.mockReturnValue(of(true));
 
       const { context } = buildTestScene({});
