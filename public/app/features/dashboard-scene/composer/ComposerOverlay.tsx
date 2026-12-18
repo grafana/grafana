@@ -1919,18 +1919,19 @@ function getStyles(theme: GrafanaTheme2) {
       background: 'transparent',
       pointerEvents: 'none',
     }),
-    // On the container the overlay covers, outside the dashboard controls, which keep their own cursors.
+    // On the container the overlay covers, outside the dashboard controls, which keep their own cursors. A tool's
+    // cursor is important because a draggable panel header sets the move cursor inline, and the tool owns the press.
     cursorPicking: css({
-      [`& *:not(${OWN_CURSORS})`]: { cursor: 'crosshair' },
+      [`& *:not(${OWN_CURSORS})`]: { cursor: 'crosshair !important' },
     }),
     cursorInert: css({
       [`& *:not(${OWN_CURSORS})`]: { cursor: 'default' },
     }),
     cursorText: css({
-      [`& *:not(${OWN_CURSORS})`]: { cursor: 'text', userSelect: 'text' },
+      [`& *:not(${OWN_CURSORS})`]: { cursor: 'text !important', userSelect: 'text' },
     }),
     cursorRemove: css({
-      [`& *:not(${OWN_CURSORS})`]: { cursor: 'pointer' },
+      [`& *:not(${OWN_CURSORS})`]: { cursor: 'pointer !important' },
     }),
     // With Select, variables and annotation layers in the controls are picked like panels.
     cursorPickingVariables: css({
