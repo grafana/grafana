@@ -77,7 +77,7 @@ In scenarios where you have multiple identity providers of the same type, there 
 
 If users want to use the same email address with multiple identity providers (for example, Grafana.Com OAuth and Google OAuth), you can configure Grafana to use the email address as the unique identifier for the user. To do so, enable the `oauth_allow_insecure_email_lookup` option, which is disabled by default. Refer to the [Enable email lookup](#enable-email-lookup) section for details.
 
-Note that enabling this option can lower the security of your Grafana instance. If you enable this option, make sure that the `Allowed organization`, `Allowed groups` and `Allowed domains` settings are configured correctly to prevent unauthorized access.
+Note that enabling this option can lower the security of your Grafana instance. If you enable this option, make sure that the `Allowed organization` (`allowed_organizations`), `Allowed groups` (`allowed_groups`), and `Allowed domains` (`allowed_domains`) settings are configured correctly in your OAuth provider configuration (for example, [Generic OAuth](generic-oauth/#configuration-options), [GitHub](github/#configuration-options), [GitLab](gitlab/#configuration-options), or [Google](google/#configuration-options)) to prevent unauthorized access.
 
 ## Multi-factor authentication (MFA/2FA)
 
