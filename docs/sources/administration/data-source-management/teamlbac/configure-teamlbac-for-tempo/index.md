@@ -21,7 +21,7 @@ This document explains how to configure Label-Based Access Control (LBAC) for da
 Grafana uses LBAC as an umbrella term for label-based access control across all data sources. Traces use **attributes**, not labels, for access control, but the Grafana UI surfaces this functionality as LBAC for consistency.
 
 {{< admonition type="note" >}}
-LBAC for traces is available only on Grafana Cloud. It isn't available in Grafana Enterprise. It applies only to the Cloud-provisioned Tempo or Cloud Traces data source that Grafana hosts, not to self-managed data sources.
+LBAC for traces requires Grafana Cloud Traces as the trace backend. It works when Grafana Cloud or Grafana Enterprise v12.3 and later connects to Grafana Cloud Traces. It doesn't work with self-managed Tempo or Grafana Enterprise Traces.
 
 Unlike logs and metrics, which also support data source-level LBAC through cloud access policies, traces LBAC is available only at the team level.
 {{< /admonition >}}

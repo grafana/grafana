@@ -237,7 +237,7 @@ describe('DashboardSidebarRenderer', () => {
     });
 
     it('shows the button once the viewed panel is added, e.g. as a repeat clone after the first render', async () => {
-      setTestFlags({ dashboardNewLayouts: true, 'grafana.viewPanelPane': true, 'grafana.panelActionsPopover': true });
+      setTestFlags({ dashboardNewLayouts: true, 'grafana.viewPanelPane': true });
       mockPanelPlugin = getPanelPlugin({ id: 'text' }).setViewPanelOptions({
         quickToggles: { optionProperties: ['legend.showLegend'], fieldConfigProperties: [] },
       });
@@ -261,7 +261,7 @@ describe('DashboardSidebarRenderer', () => {
     });
 
     function renderViewedPanelWithoutPaneContent({ isEmbedded }: { isEmbedded: boolean }) {
-      setTestFlags({ dashboardNewLayouts: true, 'grafana.viewPanelPane': true, 'grafana.panelActionsPopover': true });
+      setTestFlags({ dashboardNewLayouts: true, 'grafana.viewPanelPane': true });
       const scene = buildTestScene();
       const panel = new VizPanel({ key: 'panel-2', pluginId: 'text', menu: new VizPanelMenu({}) });
       const grid = (scene.state.body as DefaultGridLayoutManager).state.grid;
@@ -328,7 +328,7 @@ describe('DashboardSidebarRenderer', () => {
       expect(screen.queryByTestId(selectors.components.Sidebar.container)).not.toBeInTheDocument();
     });
 
-    it('temporarily shows the sidebar undocked when selecting a panel while hidden', async () => {
+    it('temporarily shows the sidebar undocked when opening panel settings while hidden', async () => {
       const user = userEvent.setup();
       const scene = buildTestScene();
       act(() => activateFullSceneTree(scene));
@@ -339,9 +339,8 @@ describe('DashboardSidebarRenderer', () => {
       await user.click(screen.getByTestId(selectors.components.Sidebar.showHideToggle));
       expect(screen.queryByTestId(selectors.components.Sidebar.container)).not.toBeInTheDocument();
 
-      // Select the panel programmatically (clicking a panel in real UX)
       const panel = scene.state.body.getVizPanels()[0];
-      await act(async () => scene.state.sidebar.selectObject(panel));
+      await act(async () => scene.state.sidebar.openElementSettings(panel));
 
       // Sidebar pops up — effective isDocked is false during temp-show
       expect(screen.getByTestId(selectors.components.Sidebar.container)).toBeInTheDocument();

@@ -170,6 +170,12 @@ func TestValidateCustomKind(t *testing.T) {
 		"valid": {
 			mutate: func(k *customv0alpha1.CustomKind) { k.Name = "inventory.widgets" },
 		},
+		"vendor schema extensions": {
+			mutate: func(k *customv0alpha1.CustomKind) {
+				k.Spec.Versions[0].Schema["x-catalog-type"] = "entity"
+				k.Spec.Versions[0].Schema["properties"].(map[string]any)["title"].(map[string]any)["x-catalog-ref"] = map[string]any{"kind": "Team"}
+			},
+		},
 		"resource-first name": {
 			mutate:  func(k *customv0alpha1.CustomKind) { k.Name = "widgets.inventory" },
 			wantErr: `name must be "inventory.widgets"`,

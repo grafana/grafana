@@ -10,6 +10,7 @@ import { contextSrv } from 'app/core/services/context_srv';
 import { AdministrationLanding } from 'app/features/admin/AdministrationLanding';
 import { getAlertingRoutes } from 'app/features/alerting/routes';
 import { isAdmin, isLocalDevEnv, isOpenSourceEdition } from 'app/features/alerting/unified/utils/environment';
+import { BrowseResourcesRedirect } from 'app/features/browse-resources/BrowseResourcesRedirect';
 import { ConnectionsRedirectNotice } from 'app/features/connections/components/ConnectionsRedirectNotice/ConnectionsRedirectNotice';
 import { ROUTES as CONNECTIONS_ROUTES } from 'app/features/connections/constants';
 import { getRoutes as getDataConnectionsRoutes } from 'app/features/connections/routes';
@@ -44,6 +45,12 @@ const LazyConfigureIRM = lazy(() =>
  */
 const NotebookPageComponent = SafeDynamicImport(
   () => import(/* webpackChunkName: "NotebookScenePage" */ '../features/notebook/pages/NotebookScenePage')
+);
+const NotebooksListPage = SafeDynamicImport(
+  () => import(/* webpackChunkName: "NotebooksListPage" */ '../features/notebook/pages/NotebooksListPage')
+);
+const DashboardListPage = SafeDynamicImport(
+  () => import(/* webpackChunkName: "DashboardListPage"*/ 'app/features/browse-dashboards/BrowseDashboardsPage')
 );
 export const extraRoutes: RouteDescriptor[] = [];
 
@@ -106,8 +113,10 @@ export function getAppRoutes(): RouteDescriptor[] {
       // enforced inside the pages instead, since getAppRoutes cannot use hooks.
       path: NOTEBOOKS_BASE_URL,
       roles: () => contextSrv.evaluatePermission([AccessControlAction.NotebooksRead]),
-      component: SafeDynamicImport(
-        () => import(/* webpackChunkName: "NotebooksListPage" */ '../features/notebook/pages/NotebooksListPage')
+      component: (props) => (
+        <BrowseResourcesRedirect from="notebooks">
+          <NotebooksListPage {...props} />
+        </BrowseResourcesRedirect>
       ),
     },
     {
@@ -205,8 +214,10 @@ export function getAppRoutes(): RouteDescriptor[] {
     },
     {
       path: '/dashboards',
-      component: SafeDynamicImport(
-        () => import(/* webpackChunkName: "DashboardListPage"*/ 'app/features/browse-dashboards/BrowseDashboardsPage')
+      component: (props) => (
+        <BrowseResourcesRedirect from="dashboards">
+          <DashboardListPage {...props} />
+        </BrowseResourcesRedirect>
       ),
     },
     {
@@ -456,10 +467,10 @@ export function getAppRoutes(): RouteDescriptor[] {
       ),
     },
     {
-      path: '/admin/users/edit/:id',
-      roles: () => contextSrv.evaluatePermission([AccessControlAction.UsersRead]),
+      path: '/admin/users/edit/:id/:page?',
+      roles: () => contextSrv.evaluatePermission([AccessControlAction.OrgUsersRead, AccessControlAction.UsersRead]),
       component: SafeDynamicImport(
-        () => import(/* webpackChunkName: "UserAdminPage" */ 'app/features/admin/UserAdminPage')
+        () => import(/* webpackChunkName: "UserOverviewPage" */ 'app/features/admin/UserOverview/UserOverviewPage')
       ),
     },
     {

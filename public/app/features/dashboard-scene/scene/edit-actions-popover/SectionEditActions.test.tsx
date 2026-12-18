@@ -92,7 +92,6 @@ describe.each(
 
 describe('<SectionEditActionsWrapper /> settings', () => {
   beforeEach(() => {
-    setTestFlags({ 'grafana.dashboardSidebarExplicitOpen': true });
     jest.useFakeTimers();
   });
 

@@ -9,6 +9,7 @@ import (
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apiserver/pkg/admission"
 
@@ -16,15 +17,38 @@ import (
 	"github.com/grafana/grafana-app-sdk/resource"
 )
 
+// admitter runs an app's admission control.
+type admitter interface {
+	// mutate returns the object to store in place of a.GetObject(), or nil to
+	// store it as it is.
+	mutate(ctx context.Context, a admission.Attributes) (runtime.Object, error)
+	validate(ctx context.Context, a admission.Attributes) error
+}
+
 type appAdmission struct {
-	appGetter        func() app.App
+	// admitterGetter returns nil while the app is not initialized.
+	admitterGetter   func() admitter
 	manifestData     app.ManifestData
 	perKindAdmission map[string]app.AdmissionCapabilities
 }
 
+// newAppAdmission runs admission with an app-sdk App.
 func newAppAdmission(md app.ManifestData, appGetter func() app.App) *appAdmission {
+	return newAdmission(md, func() admitter {
+		if appGetter == nil {
+			return nil
+		}
+		a := appGetter()
+		if a == nil {
+			return nil
+		}
+		return appSDKAdmitter{app: a}
+	})
+}
+
+func newAdmission(md app.ManifestData, admitterGetter func() admitter) *appAdmission {
 	adm := appAdmission{
-		appGetter:        appGetter,
+		admitterGetter:   admitterGetter,
 		manifestData:     md,
 		perKindAdmission: make(map[string]app.AdmissionCapabilities),
 	}
@@ -50,40 +74,29 @@ func (ad *appAdmission) Admit(ctx context.Context, a admission.Attributes, _ adm
 		return nil
 	}
 
-	req, err := translateAdmissionAttributes(a)
+	action, err := admissionAction(a.GetOperation())
 	if err != nil {
 		return admission.NewForbidden(a, err)
 	}
-
-	supported := false
-	for _, val := range adInfo.Mutation.Operations {
-		if string(val) == string(req.Action) || val == app.AdmissionOperationAny {
-			supported = true
-			break
-		}
-	}
-	if !supported {
+	if !supportsOperation(adInfo.Mutation.Operations, action) {
 		return nil
 	}
 
 	// Checked only after the kind and operation filters: every app's admission runs in one chain
 	// against all requests, so an app that is still initializing must not reject other apps' writes.
-	adApp := ad.appGetter()
-	if adApp == nil {
+	adm := ad.admitterGetter()
+	if adm == nil {
 		return admission.NewForbidden(a, errors.New("app is not initialized"))
 	}
 
-	res, err := adApp.Mutate(ctx, req)
+	updated, err := adm.mutate(ctx, a)
 	if err != nil {
-		if errors.Is(err, app.ErrNotImplemented) {
-			return nil
-		}
-		return admissionError(a, err)
+		return err
 	}
 
 	obj := a.GetObject()
-	if obj != nil && res.UpdatedObject != nil {
-		reflect.ValueOf(obj).Elem().Set(reflect.ValueOf(res.UpdatedObject).Elem())
+	if obj != nil && updated != nil {
+		reflect.ValueOf(obj).Elem().Set(reflect.ValueOf(updated).Elem())
 	}
 	return nil
 }
@@ -94,28 +107,59 @@ func (ad *appAdmission) Validate(ctx context.Context, a admission.Attributes, _ 
 		return nil
 	}
 
+	action, err := admissionAction(a.GetOperation())
+	if err != nil {
+		return admission.NewForbidden(a, err)
+	}
+	if !supportsOperation(adInfo.Validation.Operations, action) {
+		return nil
+	}
+
+	adm := ad.admitterGetter()
+	if adm == nil {
+		return admission.NewForbidden(a, errors.New("app is not initialized"))
+	}
+	return adm.validate(ctx, a)
+}
+
+func supportsOperation(ops []app.AdmissionOperation, action resource.AdmissionAction) bool {
+	for _, val := range ops {
+		if string(val) == string(action) || val == app.AdmissionOperationAny {
+			return true
+		}
+	}
+	return false
+}
+
+// appSDKAdmitter runs admission with an app-sdk App.
+type appSDKAdmitter struct {
+	app app.App
+}
+
+func (s appSDKAdmitter) mutate(ctx context.Context, a admission.Attributes) (runtime.Object, error) {
+	req, err := translateAdmissionAttributes(a)
+	if err != nil {
+		return nil, admission.NewForbidden(a, err)
+	}
+	res, err := s.app.Mutate(ctx, req)
+	if err != nil {
+		if errors.Is(err, app.ErrNotImplemented) {
+			return nil, nil
+		}
+		return nil, admissionError(a, err)
+	}
+	if res == nil || res.UpdatedObject == nil {
+		return nil, nil
+	}
+	return res.UpdatedObject, nil
+}
+
+func (s appSDKAdmitter) validate(ctx context.Context, a admission.Attributes) error {
 	req, err := translateAdmissionAttributes(a)
 	if err != nil {
 		return admission.NewForbidden(a, err)
 	}
-
-	supported := false
-	for _, val := range adInfo.Validation.Operations {
-		if string(val) == string(req.Action) || val == app.AdmissionOperationAny {
-			supported = true
-			break
-		}
-	}
-	if !supported {
-		return nil
-	}
-
-	adApp := ad.appGetter()
-	if adApp == nil {
-		return admission.NewForbidden(a, errors.New("app is not initialized"))
-	}
-
-	err = adApp.Validate(ctx, req)
+	err = s.app.Validate(ctx, req)
 	if err != nil {
 		if errors.Is(err, app.ErrNotImplemented) {
 			return nil
@@ -190,23 +234,29 @@ func admissionKindKey(group, version, kind string) string {
 	return fmt.Sprintf("%s/%s/%s", group, version, kind)
 }
 
+func admissionAction(op admission.Operation) (resource.AdmissionAction, error) {
+	switch op {
+	case admission.Create:
+		return resource.AdmissionActionCreate, nil
+	case admission.Update:
+		return resource.AdmissionActionUpdate, nil
+	case admission.Delete:
+		return resource.AdmissionActionDelete, nil
+	case admission.Connect:
+		return resource.AdmissionActionConnect, nil
+	default:
+		return "", fmt.Errorf("unknown admission operation: %v", op)
+	}
+}
+
 func translateAdmissionAttributes(a admission.Attributes) (*app.AdmissionRequest, error) {
 	if a == nil {
 		return nil, errors.New("admission.Attributes cannot be nil")
 	}
 
-	var action resource.AdmissionAction
-	switch a.GetOperation() {
-	case admission.Create:
-		action = resource.AdmissionActionCreate
-	case admission.Update:
-		action = resource.AdmissionActionUpdate
-	case admission.Delete:
-		action = resource.AdmissionActionDelete
-	case admission.Connect:
-		action = resource.AdmissionActionConnect
-	default:
-		return nil, fmt.Errorf("unknown admission operation: %v", a.GetOperation())
+	action, err := admissionAction(a.GetOperation())
+	if err != nil {
+		return nil, err
 	}
 
 	var (

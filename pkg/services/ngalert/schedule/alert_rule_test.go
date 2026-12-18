@@ -50,7 +50,7 @@ func TestAlertRule(t *testing.T) {
 
 	t.Run("when rule evaluation is not stopped", func(t *testing.T) {
 		t.Run("update should send to updateCh", func(t *testing.T) {
-			r := blankRuleForTests(t.Context(), models.GenerateRuleKeyWithGroup(1))
+			r := blankRuleForTests(t.Context(), models.GenerateRuleKey(1))
 			resultCh := make(chan bool)
 			go func() {
 				resultCh <- r.Update(&Evaluation{rule: gen.With(gen.WithIsPaused(false)).GenerateRef()})
@@ -63,32 +63,27 @@ func TestAlertRule(t *testing.T) {
 			}
 		})
 		t.Run("update should drop any concurrent sending to updateCh", func(t *testing.T) {
-			r := blankRuleForTests(t.Context(), models.GenerateRuleKeyWithGroup(1))
-			version1 := &Evaluation{rule: gen.With(gen.WithIsPaused(false)).GenerateRef()}
-			version2 := &Evaluation{rule: gen.With(gen.WithIsPaused(false)).GenerateRef()}
+			synctest.Test(t, func(t *testing.T) {
+				r := blankRuleForTests(t.Context(), models.GenerateRuleKey(1))
+				version1 := &Evaluation{rule: gen.With(gen.WithIsPaused(false)).GenerateRef()}
+				version2 := &Evaluation{rule: gen.With(gen.WithIsPaused(false)).GenerateRef()}
 
-			wg := sync.WaitGroup{}
-			wg.Go(func() {
-				wg.Done()
-				r.Update(version1)
+				go r.Update(version1)
+				// version1 must be blocked on updateCh before version2 is sent, or both sends block and nothing is dropped.
+				synctest.Wait()
+				go r.Update(version2)
+				synctest.Wait() // at this point version1 has already been dropped
+				select {
+				case version := <-r.updateCh:
+					require.Equal(t, version2, version)
+				default:
+					t.Fatal("No message was received on update channel")
+				}
 			})
-			wg.Wait()
-			wg.Add(2) // one when time1 is sent, another when go-routine for time2 has started
-			go func() {
-				wg.Done()
-				r.Update(version2)
-			}()
-			wg.Wait() // at this point tick 1 has already been dropped
-			select {
-			case version := <-r.updateCh:
-				require.Equal(t, version2, version)
-			case <-time.After(5 * time.Second):
-				t.Fatal("No message was received on eval channel")
-			}
 		})
 		t.Run("eval should send to evalCh", func(t *testing.T) {
 			ruleSpec := gen.GenerateRef()
-			r := blankRuleForTests(t.Context(), ruleSpec.GetKeyWithGroup())
+			r := blankRuleForTests(t.Context(), ruleSpec.GetKey())
 			expected := time.Now()
 			resultCh := make(chan evalResponse)
 			data := &Evaluation{
@@ -112,7 +107,7 @@ func TestAlertRule(t *testing.T) {
 		})
 		t.Run("eval should drop any concurrent sending to evalCh", func(t *testing.T) {
 			ruleSpec := gen.GenerateRef()
-			r := blankRuleForTests(t.Context(), ruleSpec.GetKeyWithGroup())
+			r := blankRuleForTests(t.Context(), ruleSpec.GetKey())
 			time1 := time.UnixMilli(rand.Int63n(math.MaxInt64))
 			time2 := time.UnixMilli(rand.Int63n(math.MaxInt64))
 			resultCh1 := make(chan evalResponse)
@@ -159,7 +154,7 @@ func TestAlertRule(t *testing.T) {
 		})
 		t.Run("eval should exit when context is cancelled", func(t *testing.T) {
 			ruleSpec := gen.GenerateRef()
-			r := blankRuleForTests(t.Context(), ruleSpec.GetKeyWithGroup())
+			r := blankRuleForTests(t.Context(), ruleSpec.GetKey())
 			resultCh := make(chan evalResponse)
 			data := &Evaluation{
 				scheduledAt: time.Now(),
@@ -183,14 +178,14 @@ func TestAlertRule(t *testing.T) {
 	})
 	t.Run("when rule evaluation is stopped", func(t *testing.T) {
 		t.Run("Update should do nothing", func(t *testing.T) {
-			r := blankRuleForTests(t.Context(), models.GenerateRuleKeyWithGroup(1))
+			r := blankRuleForTests(t.Context(), models.GenerateRuleKey(1))
 			r.Stop(errRuleDeleted)
 			require.ErrorIs(t, r.ctx.Err(), errRuleDeleted)
 			require.False(t, r.Update(&Evaluation{rule: gen.GenerateRef()}))
 		})
 		t.Run("eval should do nothing", func(t *testing.T) {
 			ruleSpec := gen.GenerateRef()
-			r := blankRuleForTests(t.Context(), ruleSpec.GetKeyWithGroup())
+			r := blankRuleForTests(t.Context(), ruleSpec.GetKey())
 			r.Stop(nil)
 			data := &Evaluation{
 				scheduledAt: time.Now(),
@@ -202,19 +197,19 @@ func TestAlertRule(t *testing.T) {
 			require.Nilf(t, dropped, "expected no dropped evaluations but got one")
 		})
 		t.Run("calling stop multiple times should not panic", func(t *testing.T) {
-			r := blankRuleForTests(t.Context(), models.GenerateRuleKeyWithGroup(1))
+			r := blankRuleForTests(t.Context(), models.GenerateRuleKey(1))
 			r.Stop(nil)
 			r.Stop(nil)
 		})
 		t.Run("stop should not panic if parent context stopped", func(t *testing.T) {
 			ctx, cancelFn := context.WithCancel(t.Context())
-			r := blankRuleForTests(ctx, models.GenerateRuleKeyWithGroup(1))
+			r := blankRuleForTests(ctx, models.GenerateRuleKey(1))
 			cancelFn()
 			r.Stop(nil)
 		})
 	})
 	t.Run("should be thread-safe", func(t *testing.T) {
-		r := blankRuleForTests(t.Context(), models.GenerateRuleKeyWithGroup(1))
+		r := blankRuleForTests(t.Context(), models.GenerateRuleKey(1))
 		wg := sync.WaitGroup{}
 		go func() {
 			for {
@@ -246,6 +241,7 @@ func TestAlertRule(t *testing.T) {
 						r.Eval(&Evaluation{
 							scheduledAt: time.Now(),
 							rule:        rule,
+							engine:      engineRule(rule),
 							folderTitle: util.GenerateShortUID(),
 						})
 					case 3:
@@ -259,7 +255,7 @@ func TestAlertRule(t *testing.T) {
 	})
 
 	t.Run("Run should exit if idle when Stop is called", func(t *testing.T) {
-		rule := blankRuleForTests(t.Context(), models.GenerateRuleKeyWithGroup(1))
+		rule := blankRuleForTests(t.Context(), models.GenerateRuleKey(1))
 		runResult := make(chan error)
 		go func() {
 			runResult <- rule.Run()
@@ -278,9 +274,9 @@ func TestAlertRule(t *testing.T) {
 
 func TestAlertRuleIdentifier(t *testing.T) {
 	t.Run("should return correct identifier", func(t *testing.T) {
-		key := models.GenerateRuleKeyWithGroup(1)
+		key := models.GenerateRuleKey(1)
 		r := blankRuleForTests(t.Context(), key)
-		require.Equal(t, key, r.Identifier())
+		require.Equal(t, models.RuleKey{OrgID: key.OrgID, Type: models.RuleTypeAlerting, UID: key.UID}, r.Identifier())
 	})
 }
 
@@ -359,6 +355,7 @@ func TestAlertRuleAfterEval(t *testing.T) {
 		eval := &Evaluation{
 			scheduledAt: now,
 			rule:        ctx.rule,
+			engine:      engineRule(ctx.rule),
 			folderTitle: "test-folder",
 			afterEval: func() {
 				ctx.callCount.Inc()
@@ -449,6 +446,7 @@ func TestAlertRuleAfterEval(t *testing.T) {
 		eval := &Evaluation{
 			scheduledAt: now,
 			rule:        ctx.rule,
+			engine:      engineRule(ctx.rule),
 			folderTitle: "test-folder",
 			afterEval: func() {
 				// Wait until we know Stop has been called
@@ -523,7 +521,7 @@ func TestRuleRoutine_GatedUntilWarmed(t *testing.T) {
 		ruleInfo := factory.new(ctx, ruleWithFolder{rule: rule, folderTitle: folderTitle})
 		go func() { _ = ruleInfo.Run() }()
 
-		ruleInfo.Eval(&Evaluation{scheduledAt: time.UnixMicro(rand.Int63()), rule: rule, folderTitle: folderTitle})
+		ruleInfo.Eval(&Evaluation{scheduledAt: time.UnixMicro(rand.Int63()), rule: rule, engine: engineRule(rule), folderTitle: folderTitle})
 		waitForTimeChannel(t, evalAppliedChan)
 
 		orgID := fmt.Sprint(rule.OrgID)
@@ -542,7 +540,7 @@ func TestRuleRoutine_GatedUntilWarmed(t *testing.T) {
 	})
 }
 
-func blankRuleForTests(ctx context.Context, key models.AlertRuleKeyWithGroup) *alertRule {
+func blankRuleForTests(ctx context.Context, key models.AlertRuleKey) *alertRule {
 	managerCfg := state.ManagerCfg{
 		Clock:     clock.NewMock(),
 		Historian: &state.FakeHistorian{},
@@ -551,9 +549,8 @@ func blankRuleForTests(ctx context.Context, key models.AlertRuleKeyWithGroup) *a
 	st := state.NewManager(managerCfg, state.NewNoopPersister())
 	// Create a minimal rule from the key
 	rule := &models.AlertRule{
-		OrgID:     key.OrgID,
-		UID:       key.UID,
-		RuleGroup: key.RuleGroup,
+		OrgID: key.OrgID,
+		UID:   key.UID,
 	}
 	rf := ruleWithFolder{rule: rule, folderTitle: ""}
 	return newAlertRule(ctx, rf, nil, false, RetryConfig{}, nil, st, nil, nil, nil, log.NewNopLogger(), nil, featuremgmt.WithFeatures(), nil, nil)
@@ -604,6 +601,7 @@ func TestRuleRoutine(t *testing.T) {
 			ruleInfo.Eval(&Evaluation{
 				scheduledAt: expectedTime,
 				rule:        rule,
+				engine:      engineRule(rule),
 				folderTitle: folderTitle,
 			})
 
@@ -870,6 +868,7 @@ func TestRuleRoutine(t *testing.T) {
 			ruleInfo.Eval(&Evaluation{
 				scheduledAt: sch.clock.Now(),
 				rule:        rule,
+				engine:      engineRule(rule),
 				folderTitle: folderTitle,
 			})
 
@@ -1057,6 +1056,7 @@ func TestRuleRoutine(t *testing.T) {
 			ruleInfo.Eval(&Evaluation{
 				scheduledAt: sch.clock.Now(),
 				rule:        rule,
+				engine:      engineRule(rule),
 				folderTitle: folderTitle,
 			})
 
@@ -1104,6 +1104,7 @@ func TestRuleRoutine(t *testing.T) {
 				sch.tracer,
 				sch.featureToggles,
 				sch.recordingWriter,
+				sch.recordingRulePluginOriginFilter,
 				sch.seriesBudget,
 				sch.evalAppliedFunc,
 				sch.stopAppliedFunc,
@@ -1120,6 +1121,7 @@ func TestRuleRoutine(t *testing.T) {
 			ruleInfo.Eval(&Evaluation{
 				scheduledAt: sch.clock.Now(),
 				rule:        rule,
+				engine:      engineRule(rule),
 			})
 
 			// Finish the first failed evaluation and register its retry timer.
@@ -1255,6 +1257,7 @@ func TestRuleRoutine(t *testing.T) {
 			ruleInfo.Eval(&Evaluation{
 				scheduledAt: sch.clock.Now(),
 				rule:        rule,
+				engine:      engineRule(rule),
 			})
 
 			waitForTimeChannel(t, evalAppliedChan)
@@ -1289,6 +1292,7 @@ func TestRuleRoutine(t *testing.T) {
 		ruleInfo.Eval(&Evaluation{
 			scheduledAt: sch.clock.Now(),
 			rule:        rule,
+			engine:      engineRule(rule),
 		})
 
 		waitForTimeChannel(t, evalAppliedChan)
@@ -1345,6 +1349,7 @@ func TestRuleRoutine(t *testing.T) {
 			ruleInfo.Eval(&Evaluation{
 				scheduledAt: ts,
 				rule:        rule,
+				engine:      engineRule(rule),
 			})
 			waitForTimeChannel(t, evalAppliedChan)
 
@@ -1401,6 +1406,7 @@ func TestAlertRuleRetry(t *testing.T) {
 		ruleInfo.Eval(&Evaluation{
 			scheduledAt: sch.clock.Now(),
 			rule:        rule,
+			engine:      engineRule(rule),
 		})
 
 		// Let the first failed attempt finish and install its retry timer before checking metrics.
@@ -1461,6 +1467,7 @@ func ruleFactoryFromScheduler(sch *schedule) ruleFactory {
 		sch.tracer,
 		sch.featureToggles,
 		sch.recordingWriter,
+		sch.recordingRulePluginOriginFilter,
 		sch.seriesBudget,
 		sch.evalAppliedFunc,
 		sch.stopAppliedFunc,
@@ -1543,6 +1550,7 @@ func TestAlertRuleNoRetryOnNonRetryableError(t *testing.T) {
 		sch.tracer,
 		sch.featureToggles,
 		sch.recordingWriter,
+		sch.recordingRulePluginOriginFilter,
 		sch.seriesBudget,
 		sch.evalAppliedFunc,
 		sch.stopAppliedFunc,
@@ -1559,6 +1567,7 @@ func TestAlertRuleNoRetryOnNonRetryableError(t *testing.T) {
 	ruleInfo.Eval(&Evaluation{
 		scheduledAt: sch.clock.Now(),
 		rule:        rule,
+		engine:      engineRule(rule),
 	})
 
 	waitForTimeChannel(t, evalAppliedChan)

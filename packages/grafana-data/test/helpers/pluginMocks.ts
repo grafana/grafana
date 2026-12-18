@@ -12,7 +12,6 @@ export const getMockPlugins = (amount: number): PluginMeta[] => {
     plugins.push({
       defaultNavUrl: 'some/url',
       enabled: false,
-      hasUpdate: false,
       id: `${i}`,
       info: {
         author: {
@@ -26,9 +25,7 @@ export const getMockPlugins = (amount: number): PluginMeta[] => {
         updated: '2018-09-26',
         version: '1',
       },
-      latestVersion: `1.${i}`,
       name: `pretty cool plugin-${i}`,
-      pinned: false,
       state: undefined,
       type: PluginType.panel,
       module: '',
@@ -73,7 +70,6 @@ export function getMockPlugin(overrides?: Partial<PluginMeta>): PluginMeta {
   const defaults: PluginMeta = {
     defaultNavUrl: 'some/url',
     enabled: false,
-    hasUpdate: false,
     id: '1',
     info: {
       author: {
@@ -87,10 +83,8 @@ export function getMockPlugin(overrides?: Partial<PluginMeta>): PluginMeta {
       updated: '2018-09-26',
       version: '1',
     },
-    latestVersion: '1',
     name: 'pretty cool plugin 1',
     baseUrl: 'path/to/plugin',
-    pinned: false,
     type: PluginType.panel,
     module: 'path/to/module',
   };
