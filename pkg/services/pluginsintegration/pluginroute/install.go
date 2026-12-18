@@ -74,9 +74,11 @@ func (b *manifestBuilder) installAPIGroup(server *genericapiserver.GenericAPISer
 	}
 
 	convertor := manifestObjectConvertor{
-		ObjectConvertor: runtime.UnsafeObjectConvertor(info.Scheme),
+		ObjectConvertor: info.Scheme,
 		manifest:        kindstore.NewFieldManagerConvertor(slices.Collect(maps.Values(b.kinds))...),
 	}
+	unsafeConvertor := convertor
+	unsafeConvertor.ObjectConvertor = runtime.UnsafeObjectConvertor(info.Scheme)
 	apiGroup := metav1.APIGroup{Name: b.group}
 	preferred := info.PrioritizedVersions[0]
 	apiGroup.PreferredVersion = metav1.GroupVersionForDiscovery{GroupVersion: preferred.String(), Version: preferred.Version}
@@ -106,11 +108,11 @@ func (b *manifestBuilder) installAPIGroup(server *genericapiserver.GenericAPISer
 			ParameterCodec:              info.ParameterCodec,
 			Typer:                       info.Scheme,
 			Creater:                     manifestObjectCreator{info.Scheme},
-			Convertor:                   info.Scheme,
+			Convertor:                   convertor,
 			ConvertabilityChecker:       info.Scheme,
 			Defaulter:                   info.Scheme,
 			Namer:                       runtime.Namer(meta.NewAccessor()),
-			UnsafeConvertor:             convertor,
+			UnsafeConvertor:             unsafeConvertor,
 			TypeConverter:               typeConverter,
 			EquivalentResourceRegistry:  server.EquivalentResourceRegistry,
 			Authorizer:                  server.Authorizer,

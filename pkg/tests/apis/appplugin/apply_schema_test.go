@@ -51,6 +51,19 @@ func TestIntegrationPluginManifestApplySchema(t *testing.T) {
 		created, err := widgets.Apply(ctx, name, obj, first)
 		require.NoError(t, err)
 		require.Equal(t, obj.GroupVersionKind(), created.GroupVersionKind())
+		raw, err := helper.NewDiscoveryClient().RESTClient().Get().
+			AbsPath("apis", gvr.Group, gvr.Version, "namespaces", "default", gvr.Resource, name).
+			Param("includeObject", "Object").
+			SetHeader("Accept", "application/json;as=Table;v=v1;g=meta.k8s.io").
+			DoRaw(ctx)
+		require.NoError(t, err)
+		var table metav1.Table
+		require.NoError(t, json.Unmarshal(raw, &table))
+		require.Len(t, table.Rows, 1)
+		var row unstructured.Unstructured
+		require.NoError(t, row.UnmarshalJSON(table.Rows[0].Object.Raw))
+		require.Equal(t, obj.GroupVersionKind(), row.GroupVersionKind())
+
 		obj.Object["spec"] = map[string]any{"title": "changed"}
 		_, err = widgets.Apply(ctx, name, obj, second)
 		require.Truef(t, apierrors.IsConflict(err), "got %v", err)
