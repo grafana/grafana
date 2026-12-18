@@ -50,7 +50,13 @@ describe('Drawer', () => {
     );
 
     expect(usePreventScroll).toHaveBeenCalled();
+    // jsdom doesn't cascade overflow from a stylesheet, so check for the class
+    // that keeps the page's overflow off the body while the lock is on.
+    expect(document.body.className).toMatch(/overlay-scroll-lock/);
+
     unmount();
+
+    expect(document.body.className).not.toMatch(/overlay-scroll-lock/);
   });
 
   it('has an accessible name from the visible heading when title is a string', () => {
