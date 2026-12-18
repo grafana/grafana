@@ -31,8 +31,8 @@ func (allNamespaceGroups) Allowed(context.Context, string, string) (bool, error)
 func (r *GrafanaRouter) SetGroupVisibility(internalGroups []string, namespaces NamespaceGroups) error {
 	internal := make(map[string]struct{}, len(internalGroups))
 	for _, group := range internalGroups {
-		if group == discoveryGroup {
-			return fmt.Errorf("router: the %q group cannot be internal", discoveryGroup)
+		if group == DiscoveryGroup {
+			return fmt.Errorf("router: the %q group cannot be internal", DiscoveryGroup)
 		}
 		internal[group] = struct{}{}
 	}
@@ -79,7 +79,7 @@ func (r *GrafanaRouter) viewFor(ctx context.Context, info *request.RequestInfo) 
 // namespace filter fails, the group is hidden: NamespaceGroups answers from
 // its last-known-good state, so an error means it has none.
 func (r *GrafanaRouter) visible(ctx context.Context, v view, group string) bool {
-	if !r.visibilityScoped || group == discoveryGroup {
+	if !r.visibilityScoped || group == DiscoveryGroup {
 		return true
 	}
 	if _, internal := r.internalGroups[group]; internal && !v.internal {
