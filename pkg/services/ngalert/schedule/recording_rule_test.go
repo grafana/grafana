@@ -166,7 +166,7 @@ func TestRecordingRule(t *testing.T) {
 
 func TestRecordingRuleIdentifier(t *testing.T) {
 	t.Run("should return correct identifier", func(t *testing.T) {
-		key := models.GenerateRuleKeyWithGroup(1)
+		key := models.RuleKey{OrgID: 1, Type: models.RuleTypeRecording, UID: models.GenerateRuleKey(1).UID}
 		r := blankRecordingRuleForTests(t.Context())
 		r.key = key
 		require.Equal(t, key, r.Identifier())
@@ -178,7 +178,7 @@ func blankRecordingRuleForTests(ctx context.Context) *recordingRule {
 		Enabled: true,
 	}
 
-	return newRecordingRule(context.Background(), models.AlertRuleKeyWithGroup{}, RetryConfig{}, nil, nil, st, log.NewNopLogger(), nil, nil, writer.FakeWriter{}, nil, nil, nil, nil)
+	return newRecordingRule(context.Background(), models.RuleKey{Type: models.RuleTypeRecording}, RetryConfig{}, nil, nil, st, log.NewNopLogger(), nil, nil, writer.FakeWriter{}, nil, nil, nil, nil)
 }
 
 func TestRecordingRulePluginOriginFilterConfig(t *testing.T) {
@@ -286,6 +286,7 @@ func TestRecordingRuleAfterEval(t *testing.T) {
 		eval := &Evaluation{
 			scheduledAt: now,
 			rule:        ctx.rule,
+			engine:      engineRule(ctx.rule),
 			folderTitle: folderTitle,
 			afterEval: func() {
 				ctx.callCount.Inc()
@@ -373,6 +374,7 @@ func TestRecordingRuleAfterEval(t *testing.T) {
 		eval := &Evaluation{
 			scheduledAt: now,
 			rule:        ctx.rule,
+			engine:      engineRule(ctx.rule),
 			folderTitle: folderTitle,
 			afterEval: func() {
 				// Wait until we know Stop has been called
@@ -477,6 +479,7 @@ func testRecordingRule_Integration(t *testing.T, writeTarget *writer.TestRemoteW
 		process.Eval(&Evaluation{
 			scheduledAt: now,
 			rule:        rule,
+			engine:      engineRule(rule),
 			folderTitle: folderTitle,
 		})
 		_ = waitForTimeChannel(t, evalDoneChan)
@@ -616,6 +619,7 @@ func testRecordingRule_Integration(t *testing.T, writeTarget *writer.TestRemoteW
 		process.Eval(&Evaluation{
 			scheduledAt: now,
 			rule:        rule,
+			engine:      engineRule(rule),
 			folderTitle: folderTitle,
 		})
 
@@ -767,6 +771,7 @@ func testRecordingRule_Integration(t *testing.T, writeTarget *writer.TestRemoteW
 		process.Eval(&Evaluation{
 			scheduledAt: now,
 			rule:        rule,
+			engine:      engineRule(rule),
 			folderTitle: folderTitle,
 		})
 
@@ -824,6 +829,7 @@ func testRecordingRule_Integration(t *testing.T, writeTarget *writer.TestRemoteW
 		process.Eval(&Evaluation{
 			scheduledAt: now,
 			rule:        rule,
+			engine:      engineRule(rule),
 			folderTitle: folderTitle,
 		})
 		_ = waitForTimeChannel(t, evalDoneChan)
@@ -996,7 +1002,7 @@ func TestRecordingRuleNoRetryOnNonRetryableWrite(t *testing.T) {
 		_ = process.Run()
 	}()
 
-	process.Eval(&Evaluation{scheduledAt: time.Now(), rule: rule})
+	process.Eval(&Evaluation{scheduledAt: time.Now(), rule: rule, engine: engineRule(rule)})
 
 	select {
 	case <-evalDoneChan:

@@ -62,7 +62,7 @@ func (unlimitedBudget) Admit() bool { return true }
 func (unlimitedBudget) Release(int) {}
 
 type recordingRule struct {
-	key ngmodels.AlertRuleKeyWithGroup
+	key ngmodels.RuleKey
 
 	ctx                 context.Context
 	evalCh              chan *Evaluation
@@ -75,7 +75,7 @@ type recordingRule struct {
 	retryConfig RetryConfig
 
 	clock       clock.Clock
-	evalFactory eval.EvaluatorFactory
+	evalFactory eval.RuleEvaluatorFactory
 	cfg         setting.RecordingRuleSettings
 	writer      RecordingWriter
 
@@ -105,10 +105,10 @@ type recordingRule struct {
 
 func newRecordingRule(
 	parent context.Context,
-	key ngmodels.AlertRuleKeyWithGroup,
+	key ngmodels.RuleKey,
 	retryConfig RetryConfig,
 	clock clock.Clock,
-	evalFactory eval.EvaluatorFactory,
+	evalFactory eval.RuleEvaluatorFactory,
 	cfg setting.RecordingRuleSettings,
 	logger log.Logger,
 	metrics *metrics.Scheduler,
@@ -119,7 +119,7 @@ func newRecordingRule(
 	evalAppliedHook evalAppliedFunc,
 	stopAppliedHook stopAppliedFunc,
 ) *recordingRule {
-	ctx, stop := util.WithCancelCause(ngmodels.WithRuleKey(parent, key.AlertRuleKey))
+	ctx, stop := util.WithCancelCause(ngmodels.WithRuleKey(parent, key.AlertRuleKey()))
 	if budget == nil {
 		budget = unlimitedBudget{}
 	}
@@ -149,7 +149,7 @@ func newRecordingRule(
 	}
 }
 
-func (r *recordingRule) Identifier() ngmodels.AlertRuleKeyWithGroup {
+func (r *recordingRule) Identifier() ngmodels.RuleKey {
 	return r.key
 }
 
@@ -514,7 +514,7 @@ func (r *recordingRule) writeStale(ctx context.Context, markerAt time.Time, curr
 
 func (r *recordingRule) buildAndExecutePipeline(ctx context.Context, evalCtx eval.EvaluationContext, ev *Evaluation, logger log.Logger) (*backend.QueryDataResponse, error) {
 	start := r.clock.Now()
-	evaluator, err := r.evalFactory.Create(evalCtx, ev.rule.GetEvalCondition().WithSource("scheduler").WithFolder(ev.folderTitle))
+	evaluator, err := r.evalFactory.CreateForRule(evalCtx, ev.engine.GetEvalCondition().WithSource("scheduler").WithFolder(ev.folderTitle))
 	if err != nil {
 		logger.Error("Failed to build rule evaluator", "error", err)
 		return nil, err
@@ -531,7 +531,7 @@ func (r *recordingRule) evaluationDoneTestHook(ev *Evaluation) {
 		return
 	}
 
-	r.evalAppliedHook(r.key.AlertRuleKey, ev.scheduledAt)
+	r.evalAppliedHook(r.key.AlertRuleKey(), ev.scheduledAt)
 }
 
 // frameRef gets frames from a QueryDataResponse for a particular refID. It returns an error if the frames do not exist or have no data.
@@ -558,5 +558,5 @@ func (r *recordingRule) stopApplied() {
 		return
 	}
 
-	r.stopAppliedHook(r.key.AlertRuleKey)
+	r.stopAppliedHook(r.key.AlertRuleKey())
 }
