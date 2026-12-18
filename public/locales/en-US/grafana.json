@@ -1219,7 +1219,7 @@
     },
     "evaluation-group-creation-modal": {
       "description-group-name": "A group evaluates all its rules over the same evaluation interval.",
-      "description-often-rules-group-evaluated": "How often all rules in the group are evaluated.",
+      "description-often-rules-group-evaluated": "How often all rules in the group are evaluated. Pick a preset or enter a custom interval using units like m and s, for example 2m30s. The default increment is 10 seconds.",
       "message": {
         "required": "Required."
       },
@@ -1356,7 +1356,7 @@
       }
     },
     "for-input": {
-      "description-pending": "Period during which the threshold condition must be met to trigger an alert. Selecting \"None\" triggers the alert immediately once the condition is met."
+      "description-pending": "Period during which the threshold condition must be met to trigger an alert. Selecting \"None\" triggers the alert immediately once the condition is met. You can also type a custom duration such as 2m30s."
     },
     "for-validation-options": {
       "message": {
@@ -1915,7 +1915,7 @@
         "folder-label": "Folder",
         "group-name-label": "Evaluation group name",
         "group-name-required": "Group name is required",
-        "interval-description": "How often is the group evaluated",
+        "interval-description": "How often is the group evaluated. Pick a preset or enter a custom interval using units like m and s, for example 2m30s. The default increment is 10 seconds.",
         "interval-label": "Evaluation interval",
         "namespace-label": "Namespace",
         "namespace-required": "Namespace is required",
@@ -3266,6 +3266,7 @@
         "group-name": "Evaluation group name",
         "group-text": "All rules in the selected group are evaluated every {{evaluateEvery}}.",
         "grouped-rule-description": "This rule is in an evaluation group, which sets the interval for every rule in it. Evaluation groups are being retired: new rules get their own interval.",
+        "interval-description": "Pick a preset or enter a custom interval using units like m and s, for example 2m30s. The default increment is 10 seconds.",
         "interval-label": "Evaluation interval",
         "new-group": "New evaluation group",
         "pause": {
@@ -3290,7 +3291,7 @@
           "link-title": "Alert rule evaluation"
         },
         "keep-firing-for": {
-          "label-description": "Period during which the alert will continue to show up as firing even though the threshold condition is no longer breached. Selecting \"None\" means the alert will be back to normal immediately.",
+          "label-description": "Period during which the alert will continue to show up as firing even though the threshold condition is no longer breached. Selecting \"None\" means the alert will be back to normal immediately. You can also type a custom duration such as 2m30s.",
           "label-text": "Keep firing for"
         },
         "pending-period": "Pending period"
@@ -6629,12 +6630,6 @@
     },
     "modes": {
       "agent-edit": "Agent editing",
-      "composer": "Composer",
-      "composer-description": "Point at anything and ask the Assistant.",
-      "composer-no-permission": "You need permission to edit this dashboard.",
-      "composer-opening": "Opening Composer…",
-      "composer-save-first": "Save the dashboard before using Composer.",
-      "composer-unsupported": "Composer is not available for this dashboard right now.",
       "current": "Dashboard mode: {{mode}}",
       "discard": "Discard changes",
       "discard-body": "This restores the last saved dashboard.",
@@ -7794,16 +7789,13 @@
         "keep-working": "Keep working",
         "save": "Save",
         "save-as-copy": "Save as copy",
-        "stop-and-leave": "Stop and leave",
         "stop-and-switch": "Stop and switch",
         "text": {
           "composer-stop-editing": "Assistant is still making changes to this dashboard. Switching to Viewing stops it. Changes it has already made stay.",
-          "leave-composer": "Assistant is still making changes to this dashboard. Leaving Composer stops it. Changes it has already made stay.",
           "save-changes-question": "Do you want to save your changes?"
         },
         "title": {
           "composer-stop-editing": "Switch to Viewing?",
-          "leave-composer": "Leave Composer?",
           "unsaved-changes": "Unsaved changes"
         }
       },
@@ -14230,6 +14222,10 @@
       "confirm-title": "Unsaved panel changes"
     },
     "sidebar": {
+      "comments": {
+        "title": "Comments",
+        "tooltip": "Comments"
+      },
       "outline": {
         "title": "Outline",
         "tooltip": "Content outline"
@@ -17606,6 +17602,13 @@
       "label-none": "None",
       "label-value": "Value"
     },
+    "color-style-options": {
+      "label-default": "Default background",
+      "label-fixed": "Fixed color",
+      "label-gradient": "Gradient",
+      "label-solid": "Solid",
+      "label-wash": "Text color and wash"
+    },
     "comparison": {
       "basis": "over {{duration}}",
       "down": "Down",
@@ -17642,8 +17645,10 @@
     "name-color-modcolor-mode-options": {
       "label": "Color mode"
     },
+    "name-color-style": "Color style",
     "name-comparison": "Comparison",
     "name-comparison-value": "Comparison value",
+    "name-fixed-color": "Fixed color",
     "name-graph-mode": "Graph mode",
     "name-label-text": "Label text",
     "name-layout": "Layout",
@@ -17661,12 +17666,34 @@
     },
     "placeholder-label-text": "From data",
     "presets": {
+      "bands": "Bands",
+      "bands-desc": "Series stacked as bands, with the chart beside each stat",
+      "bands-wash": "Bands wash",
+      "bands-wash-desc": "Series stacked as bands, each colored by its thresholds",
+      "columns": "Columns",
+      "columns-desc": "One column per series, each with its own chart",
+      "columns-wash": "Columns wash",
+      "columns-wash-desc": "One column per series, each colored by its thresholds",
       "horizontal-threshold-value": "Horizontal threshold value",
       "horizontal-threshold-value-desc": "Horizontal, value color from thresholds, no sparkline",
       "horizontal-threshold-value-sparkline": "Horizontal threshold value with sparkline",
       "horizontal-threshold-value-sparkline-desc": "Horizontal, value color from thresholds, area sparkline",
+      "large": "Large",
+      "large-desc": "Large stat with a chart that has its own grid and time labels",
+      "large-wash": "Large wash",
+      "large-wash-desc": "Large stat colored by thresholds, with a faint wash of the color",
       "list": "List",
       "list_desc": "Compact horizontal list, centered, name and value, sparkline",
+      "medium": "Medium",
+      "medium-desc": "Stat with a comparison badge and the chart behind it",
+      "medium-tall": "Medium tall",
+      "medium-tall-desc": "Stat and comparison with the chart below",
+      "medium-wash": "Medium wash",
+      "medium-wash-desc": "Medium stat colored by thresholds, with a faint wash of the color",
+      "small": "Small",
+      "small-desc": "Compact card with the chart behind the stat",
+      "small-wash": "Small wash",
+      "small-wash-desc": "Compact card colored by thresholds, with a faint wash of the color",
       "threshold-background": "Threshold background",
       "threshold-background-desc": "Background color from thresholds, no sparkline",
       "threshold-background-sparkline": "Threshold background with sparkline",

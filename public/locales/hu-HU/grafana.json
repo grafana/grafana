@@ -1219,7 +1219,7 @@
     },
     "evaluation-group-creation-modal": {
       "description-group-name": "A csoport ugyanazon értékelési intervallumban értékeli az összes szabályát.",
-      "description-often-rules-group-evaluated": "A csoport összes szabályának kiértékelési gyakorisága.",
+      "description-often-rules-group-evaluated": "",
       "message": {
         "required": "Szükséges."
       },
@@ -1356,7 +1356,7 @@
       }
     },
     "for-input": {
-      "description-pending": "Az az időszak, amely alatt a küszöbfeltételnek teljesülnie kell a riasztás aktiválásához. A „Nincs” kiválasztása azonnal aktiválja a riasztást, amint a feltétel teljesül."
+      "description-pending": ""
     },
     "for-validation-options": {
       "message": {
@@ -1915,7 +1915,7 @@
         "folder-label": "Mappa",
         "group-name-label": "Értékelési csoport neve",
         "group-name-required": "A csoport nevét kötelező megadni",
-        "interval-description": "A csoportértékelés gyakorisága",
+        "interval-description": "",
         "interval-label": "Értékelési intervallum",
         "namespace-label": "Névtér",
         "namespace-required": "A névtér megadása kötelező",
@@ -2126,6 +2126,7 @@
         "datasource": "Riasztáskezelési adatforrás",
         "datasource-autosync-badge": "Automatikus szinkronizálás",
         "datasource-prometheus-unsupported": "A teljes konfigurációja nem érhető el megosztásra. Ehelyett töltse fel a YAML-fájlt.",
+        "datasource-types-error": "",
         "embedded-yaml-parse-error": "Az „alertmanager_config” YAML-kódjában szintaktikai hiba van: {{message}}",
         "heading": "Értesítési konfiguráció importálása",
         "invalid-alertmanager-config": "Az „alertmanager_config” kulcsnak riasztáskezelő-konfigurációs objektumnak vagy YAML-karakterláncnak kell lennie",
@@ -3265,6 +3266,7 @@
         "group-name": "Értékelési csoport neve",
         "group-text": "A kijelölt csoport összes szabálya kiértékelésének gyakorisága: {{evaluateEvery}}.",
         "grouped-rule-description": "",
+        "interval-description": "",
         "interval-label": "Értékelési intervallum",
         "new-group": "Új értékelési csoport",
         "pause": {
@@ -3289,7 +3291,7 @@
           "link-title": "Riasztási szabály kiértékelése"
         },
         "keep-firing-for": {
-          "label-description": "Az az időszak, amely alatt a riasztás továbbra is aktívként jelenik meg, még akkor is, ha a küszöbfeltétel már nem teljesül. A „Nincs” kiválasztása azt jelenti, hogy a riasztás azonnal visszatér a normál állapotba.",
+          "label-description": "",
           "label-text": "Aktiválás folytatása eddig:"
         },
         "pending-period": "Függőben lévő időszak"
@@ -6628,12 +6630,6 @@
     },
     "modes": {
       "agent-edit": "Ügynök szerkesztése",
-      "composer": "Összeállító",
-      "composer-description": "Mutasson rá bármelyik elemre, és tegyen fel kérdést az Asszisztensnek.",
-      "composer-no-permission": "Engedélyre van szüksége ennek az irányítópultnak a szerkesztéséhez.",
-      "composer-opening": "Összeállító megnyitása…",
-      "composer-save-first": "Mentse az irányítópultot az Összeállító használata előtt.",
-      "composer-unsupported": "Az Összeállító jelenleg nem érhető el ehhez az irányítópulthoz.",
       "current": "Irányítópult mód: {{mode}}",
       "discard": "Módosítások elvetése",
       "discard-body": "Ezzel visszaállítja az utoljára mentett irányítópultot.",
@@ -7793,16 +7789,13 @@
         "keep-working": "Munkavégzés folytatása",
         "save": "Mentés",
         "save-as-copy": "",
-        "stop-and-leave": "Leállítás és kilépés",
         "stop-and-switch": "Leállítás és átváltás",
         "text": {
           "composer-stop-editing": "Az Asszisztens még mindig módosításokat végez ezen az irányítópulton. A Megtekintés módra váltás leállítja a jelenlegi műveletet. A már végrehajtott módosítások megmaradnak.",
-          "leave-composer": "Az Asszisztens még mindig módosításokat végez ezen az irányítópulton. Az Összeállítóból való kilépés leállítja. A már végrehajtott módosítások megmaradnak.",
           "save-changes-question": "Menti a módosításokat?"
         },
         "title": {
           "composer-stop-editing": "Átvált a Megtekintés módra?",
-          "leave-composer": "Kilép az Összeállítóból?",
           "unsaved-changes": "Nem mentett módosítások"
         }
       },
@@ -14227,6 +14220,10 @@
       "confirm-title": "Nem mentett panelmódosítások"
     },
     "sidebar": {
+      "comments": {
+        "title": "",
+        "tooltip": ""
+      },
       "outline": {
         "title": "Vázlat",
         "tooltip": "Tartalomvázlat"
@@ -16672,6 +16669,7 @@
       "hide-time-override-tooltip": "Elrejti a panel fejlécében megjelenő idő-felülbírálást, ha relatív idő vagy időeltolódás van beállítva.",
       "interval": "Intervallum",
       "interval-tooltip": "Az adatforrásnak küldött kiértékelt intervallum, amelyet a $__interval és a $__interval_ms használ.",
+      "invalid-time-span": "",
       "max-data-points": "Adatpontok max. száma",
       "max-data-points-tooltip": "Adatpontok maximális száma adatsoronként. Egyes adatforrások közvetlenül használják, és az automatikus intervallum kiszámításához használatos.",
       "min-interval": "Min. intervallum",
@@ -16714,15 +16712,22 @@
       "add-query": "Lekérdezés hozzáadása",
       "message": "A kezdéshez adjon hozzá egy lekérdezést, kifejezést vagy transzformációt"
     },
+    "query-name-input": "",
     "query-options-bar": {
-      "edit-option": "{{label}} szerkesztése",
       "inspect-queries": "Lekérdezések ellenőrzése",
+      "interval-not-available": "",
       "label": {
         "interval": "Intervallum",
         "max-data-points": "Adatpontok max. száma",
         "min-interval": "Min. intervallum",
         "relative-time": "Relatív idő",
         "time-shift": "Időbeli eltolódás"
+      },
+      "option-name": {
+        "default": "",
+        "interval-computed": "",
+        "not-set": "",
+        "set": ""
       },
       "placeholder": {
         "no-limit": "Nincs korlát"
@@ -16732,16 +16737,18 @@
     },
     "sidebar": {
       "add": "Hozzáadás",
-      "add-below": "Hozzáadás a(z) {{id}} alatt",
+      "add-below-card": "",
       "add-expression": "Kifejezés hozzáadása",
       "add-expression-disabled": "A kifejezések nem támogatottak az irányítópult adatforrásával",
       "add-query": "Lekérdezés hozzáadása",
       "add-saved-query": "Mentett lekérdezés hozzáadása",
       "add-transformation": "Transzformáció hozzáadása",
-      "add-transformation-below": "Transzformáció hozzáadása a(z) {{id}} alatt",
+      "add-transformation-below-card": "",
       "alerts-loading": "Riasztások",
-      "card-click": "{{id}} kártya kiválasztása",
-      "card-multi-select": "A(z) {{id}} kártya belefoglalása a tömeges kiválasztásba",
+      "card-bulk-select": "",
+      "card-state-disabled": "",
+      "card-state-error": "",
+      "card-state-hidden": "",
       "data": "Adatok",
       "drag-announce-cancel": "",
       "drag-announce-drop": "",
@@ -16787,7 +16794,8 @@
     },
     "transformation-name": {
       "auto-placeholder": "(Automatikus)",
-      "edit": "Transzformációnév szerkesztése"
+      "edit": "Transzformációnév szerkesztése",
+      "input": ""
     },
     "validation": {
       "duplicate-name": "A lekérdezés neve már létezik",
@@ -17592,6 +17600,13 @@
       "label-none": "Nincs",
       "label-value": "Érték"
     },
+    "color-style-options": {
+      "label-default": "",
+      "label-fixed": "",
+      "label-gradient": "",
+      "label-solid": "",
+      "label-wash": ""
+    },
     "comparison": {
       "basis": "",
       "down": "",
@@ -17628,8 +17643,10 @@
     "name-color-modcolor-mode-options": {
       "label": "Színezett mód"
     },
+    "name-color-style": "",
     "name-comparison": "",
     "name-comparison-value": "",
+    "name-fixed-color": "",
     "name-graph-mode": "Grafikonos mód",
     "name-label-text": "",
     "name-layout": "",
@@ -17647,12 +17664,34 @@
     },
     "placeholder-label-text": "",
     "presets": {
+      "bands": "",
+      "bands-desc": "",
+      "bands-wash": "",
+      "bands-wash-desc": "",
+      "columns": "",
+      "columns-desc": "",
+      "columns-wash": "",
+      "columns-wash-desc": "",
       "horizontal-threshold-value": "Vízszintes küszöbérték",
       "horizontal-threshold-value-desc": "Vízszintes, értékszín a küszöbértékektől függően, nincs értékgörbe",
       "horizontal-threshold-value-sparkline": "Vízszintes küszöbérték értékgörbével",
       "horizontal-threshold-value-sparkline-desc": "Vízszintes, értékszín a küszöbértékektől függően, területi értékgörbe",
+      "large": "",
+      "large-desc": "",
+      "large-wash": "",
+      "large-wash-desc": "",
       "list": "Lista",
       "list_desc": "Kompakt vízszintes lista, középre igazított, név és érték, értékgörbe",
+      "medium": "",
+      "medium-desc": "",
+      "medium-tall": "",
+      "medium-tall-desc": "",
+      "medium-wash": "",
+      "medium-wash-desc": "",
+      "small": "",
+      "small-desc": "",
+      "small-wash": "",
+      "small-wash-desc": "",
       "threshold-background": "Küszöbértékháttér",
       "threshold-background-desc": "Háttérszín a küszöbértékektől függően, nincs értékgörbe",
       "threshold-background-sparkline": "Küszöbértékháttér értékgörbével",

@@ -1,9 +1,12 @@
 import { expect, test } from '../fixtures';
 import { type Panels } from '../page-objects';
+import { PINNED_FLAGS } from '../pinnedFlags';
 
 import sectionVariablesRowsDashboard from './fixtures/SectionVariablesRowsDashboard.json';
 import sectionVariablesTabsDashboard from './fixtures/SectionVariablesTabsDashboard.json';
 import { addNewSectionVariable, importVariableTestDashboard, saveAndGotoDashboardUrl } from './helpers/flows';
+
+test.use({ openFeature: { flags: PINNED_FLAGS } });
 
 // Both fixtures define a dashboard-level "SharedVariable" textbox with the value "dashboard",
 // and two sections whose panels render "SectionVariable: $SectionVariable | SharedVariable: $SharedVariable".

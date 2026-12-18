@@ -28,6 +28,7 @@ import (
 	datasources "github.com/grafana/grafana/pkg/services/datasources/fakes"
 	"github.com/grafana/grafana/pkg/services/dsquerierclient"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
+	"github.com/grafana/grafana/pkg/services/ngalert/engine/rule"
 	"github.com/grafana/grafana/pkg/services/ngalert/eval"
 	"github.com/grafana/grafana/pkg/services/ngalert/metrics"
 	"github.com/grafana/grafana/pkg/services/ngalert/models"
@@ -96,7 +97,7 @@ func TestProcessTicks(t *testing.T) {
 		BaseInterval:      cfg.BaseInterval,
 		C:                 mockedClock,
 		AppURL:            appUrl,
-		EvaluatorFactory:  evaluator,
+		EvaluatorFactory:  eval.ForRules(evaluator),
 		RuleStore:         ruleStore,
 		Metrics:           testMetrics.GetSchedulerMetrics(),
 		AlertSender:       notifier,
@@ -252,6 +253,7 @@ func TestProcessTicks(t *testing.T) {
 		tick = tick.Add(cfg.BaseInterval)
 
 		alertRule1.IsPaused = true
+		alertRule1.Version++
 
 		scheduled, stopped, updated := sched.processTick(ctx, dispatcherGroup, tick)
 
@@ -289,6 +291,7 @@ func TestProcessTicks(t *testing.T) {
 		tick = tick.Add(cfg.BaseInterval)
 
 		alertRule2.IsPaused = true
+		alertRule2.Version++
 
 		scheduled, stopped, updated := sched.processTick(ctx, dispatcherGroup, tick)
 
@@ -322,7 +325,9 @@ func TestProcessTicks(t *testing.T) {
 		tick = tick.Add(cfg.BaseInterval)
 
 		alertRule1.IsPaused = false
+		alertRule1.Version++
 		alertRule2.IsPaused = false
+		alertRule2.Version++
 
 		scheduled, stopped, updated := sched.processTick(ctx, dispatcherGroup, tick)
 
@@ -330,7 +335,8 @@ func TestProcessTicks(t *testing.T) {
 		require.Equal(t, alertRule1, scheduled[0].rule)
 		require.Equal(t, tick, scheduled[0].scheduledAt)
 		require.Emptyf(t, stopped, "None rules are expected to be stopped")
-		require.Emptyf(t, updated, "None rules are expected to be updated")
+		// alertRule2 is not due on this tick, so its routine is told about the update instead.
+		require.Equal(t, []models.AlertRuleKeyWithVersion{{Version: alertRule2.Version, AlertRuleKey: alertRule2.GetKey()}}, updated)
 		assertEvalRun(t, evalAppliedCh, tick, alertRule1.GetKey())
 	})
 
@@ -1178,7 +1184,7 @@ type mockAlertRuleStopReasonProvider struct {
 	mock.Mock
 }
 
-func (m *mockAlertRuleStopReasonProvider) FindReason(ctx context.Context, logger log.Logger, key models.AlertRuleKeyWithGroup) (error, error) {
+func (m *mockAlertRuleStopReasonProvider) FindReason(ctx context.Context, logger log.Logger, key models.RuleKey) (error, error) {
 	args := m.Called(ctx, logger, key)
 	return args.Error(0), args.Error(1)
 }
@@ -1219,7 +1225,7 @@ func TestSchedule_deleteAlertRule(t *testing.T) {
 
 			sch.deleteAlertRule(ctx, key)
 
-			mockReasonProvider.AssertCalled(t, "FindReason", mock.Anything, mock.Anything, rule.GetKeyWithGroup())
+			mockReasonProvider.AssertCalled(t, "FindReason", mock.Anything, mock.Anything, rule.GetRuleKey())
 
 			require.ErrorIs(t, info.(*alertRule).ctx.Err(), expectedReason)
 			require.False(t, sch.registry.exists(key))
@@ -1242,7 +1248,7 @@ func TestSchedule_deleteAlertRule(t *testing.T) {
 
 			sch.deleteAlertRule(ctx, key)
 
-			mockReasonProvider.AssertCalled(t, "FindReason", mock.Anything, mock.Anything, rule.GetKeyWithGroup())
+			mockReasonProvider.AssertCalled(t, "FindReason", mock.Anything, mock.Anything, rule.GetRuleKey())
 
 			require.ErrorIs(t, info.(*alertRule).ctx.Err(), errRuleDeleted)
 			require.False(t, sch.registry.exists(key))
@@ -1265,7 +1271,7 @@ func TestSchedule_deleteAlertRule(t *testing.T) {
 
 			sch.deleteAlertRule(ctx, key)
 
-			mockReasonProvider.AssertCalled(t, "FindReason", mock.Anything, mock.Anything, rule.GetKeyWithGroup())
+			mockReasonProvider.AssertCalled(t, "FindReason", mock.Anything, mock.Anything, rule.GetRuleKey())
 
 			require.ErrorIs(t, info.(*alertRule).ctx.Err(), expectedReason)
 			require.False(t, sch.registry.exists(key))
@@ -1386,7 +1392,7 @@ func setupScheduler(
 		BaseInterval:           cfg.BaseInterval,
 		C:                      opts.clock,
 		AppURL:                 appUrl,
-		EvaluatorFactory:       evaluator,
+		EvaluatorFactory:       eval.ForRules(evaluator),
 		RuleStore:              rs,
 		RecordingRulesCfg:      cfg.RecordingRules,
 		Metrics:                m.GetSchedulerMetrics(),
@@ -1415,6 +1421,24 @@ func setupScheduler(
 	st := state.NewManager(managerCfg, syncStatePersister)
 
 	return NewScheduler(schedCfg, st)
+}
+
+// withEngine decodes the items' rules as one batch, as the registry does, and sets each item's engine rule.
+func withEngine(items []readyToRunItem) []readyToRunItem {
+	rules := make([]*models.AlertRule, len(items))
+	for i := range items {
+		rules[i] = items[i].rule
+	}
+	engines := rule.Decode(rules, nil, nil, rule.DecodeOptions{})
+	for i := range items {
+		items[i].engine = engines[i]
+	}
+	return items
+}
+
+// engineRule decodes r on its own, without sequences.
+func engineRule(r *models.AlertRule) *rule.Rule {
+	return rule.Decode([]*models.AlertRule{r}, nil, nil, rule.DecodeOptions{})[0]
 }
 
 func withQueryForState(t *testing.T, evalResult eval.State) models.AlertRuleMutator {

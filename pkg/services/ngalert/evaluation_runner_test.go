@@ -2,6 +2,7 @@ package ngalert
 
 import (
 	"context"
+	"errors"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
@@ -247,6 +248,56 @@ func TestEvaluationRunner_PersisterIsActive(t *testing.T) {
 		require.Greater(t, saveCount, 0, "persister should save alert instance")
 
 		h.stop()
+	})
+}
+
+type fakeWarmOrgs struct {
+	orgs []int64
+	err  error
+}
+
+func (f fakeWarmOrgs) FetchOrgIds(_ context.Context) ([]int64, error) { return f.orgs, f.err }
+
+type fakeWarmRuleLister struct {
+	rules    map[int64]models.RulesGroup
+	failOrgs map[int64]bool
+}
+
+func (f fakeWarmRuleLister) ListAlertRules(_ context.Context, q *models.ListAlertRulesQuery) (models.RulesGroup, error) {
+	if f.failOrgs[q.OrgID] {
+		return nil, errors.New("store failure")
+	}
+	return f.rules[q.OrgID], nil
+}
+
+func TestListRulesToWarm(t *testing.T) {
+	alertRule := models.RuleGen.With(models.RuleGen.WithOrgID(1), models.RuleGen.WithAnnotations(data.Labels{"summary": "a"})).GenerateRef()
+	recordingRule := models.RuleGen.With(models.RuleGen.WithOrgID(1), models.RuleGen.WithUID(alertRule.UID), models.RuleGen.WithAllRecordingRules()).GenerateRef()
+	otherOrgRule := models.RuleGen.With(models.RuleGen.WithOrgID(3)).GenerateRef()
+
+	t.Run("lists the rules of every org by rule key", func(t *testing.T) {
+		lister := fakeWarmRuleLister{
+			rules:    map[int64]models.RulesGroup{1: {alertRule, recordingRule}, 3: {otherOrgRule}},
+			failOrgs: map[int64]bool{2: true},
+		}
+
+		rules := listRulesToWarm(t.Context(), fakeWarmOrgs{orgs: []int64{1, 2, 3}}, lister, 0, log.NewNopLogger())
+
+		require.Equal(t, []state.WarmRule{
+			{Key: alertRule.GetRuleKey(), Annotations: alertRule.Annotations},
+			{Key: recordingRule.GetRuleKey(), Annotations: recordingRule.Annotations},
+			{Key: otherOrgRule.GetRuleKey(), Annotations: otherOrgRule.Annotations},
+		}, rules)
+		require.Equal(t, models.RuleTypeRecording, rules[1].Key.Type)
+	})
+
+	t.Run("lists nothing when orgs cannot be read", func(t *testing.T) {
+		rules := listRulesToWarm(t.Context(), fakeWarmOrgs{err: errors.New("db down")}, fakeWarmRuleLister{}, 0, log.NewNopLogger())
+		require.Empty(t, rules)
+	})
+
+	t.Run("lists nothing without readers", func(t *testing.T) {
+		require.Empty(t, listRulesToWarm(t.Context(), nil, nil, 0, log.NewNopLogger()))
 	})
 }
 
