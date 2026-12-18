@@ -470,9 +470,11 @@ func (s *Storage) ensureParentFolderWritable(ctx context.Context, obj, previous 
 
 // checkRoutedCreateNotTerminating checks the tree of a repo-managed create before it is sent to the
 // repository. The folder is read as the service identity, as the repository write does not depend on
-// the caller reading it, and a folder that does not exist yet is fine: the repository creates it.
+// the caller reading it, and a folder that does not exist yet is fine: the repository creates it. A
+// dual-write copy is exempt before the read, as checkFolderTreesNotTerminating would exempt it anyway
+// and a failed read must not reject a write legacy storage already accepted.
 func (s *Storage) checkRoutedCreateNotTerminating(ctx context.Context, obj utils.GrafanaMetaAccessor) error {
-	if !s.opts.EnableFolderSupport || isRootFolderUID(obj.GetFolder()) {
+	if !s.opts.EnableFolderSupport || isRootFolderUID(obj.GetFolder()) || isMirroredWrite(ctx) {
 		return nil
 	}
 	parent, err := s.readFolderAsService(ctx, obj.GetNamespace(), obj.GetFolder())
@@ -502,7 +504,7 @@ func (s *Storage) checkRoutedCreateNotTerminating(ctx context.Context, obj utils
 // is left behind if it lands after the cascade last lists that folder. The sync walk lists each folder
 // once; the async cascade lists from the search index until a pass finds nothing.
 func (s *Storage) checkFolderTreesNotTerminating(ctx context.Context, obj, parent, previous utils.GrafanaMetaAccessor) error {
-	if grafanarest.IsMirroredUpdate(ctx) || grafanarest.IsMirroredCreate(ctx) {
+	if isMirroredWrite(ctx) {
 		return nil
 	}
 	moving := previous != nil
@@ -746,4 +748,10 @@ func persistedVersion(encoded []byte, obj runtime.Object) schema.GroupVersion {
 // one). apistore cannot import pkg/services/folder, which is in the core module.
 func isRootFolderUID(uid string) bool {
 	return uid == "" || uid == "general"
+}
+
+// isMirroredWrite reports whether a dual writer is copying a write legacy storage already accepted.
+// An update copy can also create the object, when unified storage does not have it yet.
+func isMirroredWrite(ctx context.Context) bool {
+	return grafanarest.IsMirroredUpdate(ctx) || grafanarest.IsMirroredCreate(ctx)
 }

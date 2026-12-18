@@ -1999,6 +1999,21 @@ func TestEnsureParentFolderWritable(t *testing.T) {
 		require.Equal(t, []folderRead{{"c", true}, {"b", true}, {"a", true}}, *reads)
 	})
 
+	for name, mirrored := range map[string]func(context.Context) context.Context{
+		"create": grafanarest.WithMirroredCreate,
+		// An update copy creates the object when unified storage does not have it yet.
+		"upsert": grafanarest.WithMirroredUpdate,
+	} {
+		t.Run("a dual-write copy of a repo-managed "+name+" is routed without reading its folder", func(t *testing.T) {
+			// Legacy storage already accepted the write, so a failed folder read must not reject the copy.
+			s, reads := newStorage(t, folder("a", ""), folder("b", "a"), folder("c", "b"))
+			unavailableOn(s.store.(*folderReadStore), "c")
+			_, err := s.prepareObjectForStorage(mirrored(ctx), routedDashboardIn(t, "c"))
+			require.ErrorIs(t, err, errResourceIsManagedInRepository)
+			require.Empty(t, *reads)
+		})
+	}
+
 	t.Run("a move between folders under the same missing folder is allowed", func(t *testing.T) {
 		// The first walk's failed read must not be reused as a folder by the second.
 		s, _ := newStorage(t, nil, folder("b", "a"), folder("c", "b"))
