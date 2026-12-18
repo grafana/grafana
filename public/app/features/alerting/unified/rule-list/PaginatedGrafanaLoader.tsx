@@ -46,12 +46,14 @@ export function PaginatedGrafanaLoader({
   onLoadingStateChange,
   collapsible,
 }: LoaderProps) {
-  const key = `${groupFilter}-${namespaceFilter}`;
+  const [refreshKey, setRefreshKey] = useState(0);
+  const key = `${groupFilter}-${namespaceFilter}-${refreshKey}`;
 
-  // Key is crucial. It resets the generator when filters change.
+  // Reset the pagination generator when filters change or folder rules are deleted.
   return (
     <PaginatedGroupsLoader
       key={key}
+      onRulesDeleted={() => setRefreshKey((value) => value + 1)}
       groupFilter={groupFilter}
       namespaceFilter={namespaceFilter}
       onLoadingStateChange={onLoadingStateChange}
@@ -60,7 +62,13 @@ export function PaginatedGrafanaLoader({
   );
 }
 
-function PaginatedGroupsLoader({ groupFilter, namespaceFilter, onLoadingStateChange, collapsible }: LoaderProps) {
+function PaginatedGroupsLoader({
+  groupFilter,
+  namespaceFilter,
+  onLoadingStateChange,
+  collapsible,
+  onRulesDeleted,
+}: LoaderProps & { onRulesDeleted: () => void }) {
   // When backend filters are enabled, groupFilter is handled on the backend
   const filterState = { namespace: namespaceFilter, groupName: groupFilter };
   const { backendFilter } = getGrafanaFilter(filterState);
@@ -151,7 +159,7 @@ function PaginatedGroupsLoader({ groupFilter, namespaceFilter, onLoadingStateCha
                   />
                 </Stack>
               }
-              actions={<FolderActionsButton folderUID={folderUid} />}
+              actions={<FolderActionsButton folderUID={folderUid} onRulesDeleted={onRulesDeleted} />}
             >
               {groups.map((group) => (
                 <GrafanaRuleGroupListItem
