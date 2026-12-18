@@ -3,6 +3,7 @@ package pluginroute
 import (
 	"fmt"
 	"maps"
+	"slices"
 	"strings"
 	"time"
 
@@ -19,6 +20,8 @@ import (
 	"k8s.io/apiserver/pkg/registry/rest"
 	genericapiserver "k8s.io/apiserver/pkg/server"
 	"k8s.io/kube-openapi/pkg/validation/spec"
+
+	"github.com/grafana/grafana/pkg/services/apiserver/kindstore"
 )
 
 // manifestObjectCreator gives native server-side apply a versionable empty
@@ -34,22 +37,20 @@ func (c manifestObjectCreator) New(gvk schema.GroupVersionKind) (runtime.Object,
 	return obj, err
 }
 
-// Manifest objects have no internal version. Preserve their external GVK when
-// the generic field manager passes through its internal conversion step.
-type manifestObjectConvertor struct{ runtime.ObjectConvertor }
+type manifestObjectConvertor struct {
+	runtime.ObjectConvertor
+	manifest runtime.ObjectConvertor
+}
 
 func (c manifestObjectConvertor) ConvertToVersion(obj runtime.Object, target runtime.GroupVersioner) (runtime.Object, error) {
-	if u, ok := obj.(*unstructured.Unstructured); ok {
-		gvk, matches := target.KindForGroupVersionKinds([]schema.GroupVersionKind{u.GroupVersionKind()})
-		if matches && gvk.Version == runtime.APIVersionInternal {
-			return u.DeepCopy(), nil
-		}
+	if _, ok := obj.(*unstructured.Unstructured); ok {
+		return c.manifest.ConvertToVersion(obj, target)
 	}
 	return c.ObjectConvertor.ConvertToVersion(obj, target)
 }
 
-// InstallAPIGroup fixes the creator to the scheme. Install the versions through
-// the lower-level API instead so all the handlers still use native apply.
+// installAPIGroup uses the lower-level API because the generic server's
+// InstallAPIGroup fixes the creator and convertor to the scheme.
 func (b *manifestBuilder) installAPIGroup(server *genericapiserver.GenericAPIServer, config *genericapiserver.Config, info *genericapiserver.APIGroupInfo) error {
 	server.RegisterDestroyFunc(func() {
 		for _, storage := range info.VersionedResourcesStorageMap {
@@ -72,6 +73,10 @@ func (b *manifestBuilder) installAPIGroup(server *genericapiserver.GenericAPISer
 		return err
 	}
 
+	convertor := manifestObjectConvertor{
+		ObjectConvertor: runtime.UnsafeObjectConvertor(info.Scheme),
+		manifest:        kindstore.NewFieldManagerConvertor(slices.Collect(maps.Values(b.kinds))...),
+	}
 	apiGroup := metav1.APIGroup{Name: b.group}
 	preferred := info.PrioritizedVersions[0]
 	apiGroup.PreferredVersion = metav1.GroupVersionForDiscovery{GroupVersion: preferred.String(), Version: preferred.Version}
@@ -105,7 +110,7 @@ func (b *manifestBuilder) installAPIGroup(server *genericapiserver.GenericAPISer
 			ConvertabilityChecker:       info.Scheme,
 			Defaulter:                   info.Scheme,
 			Namer:                       runtime.Namer(meta.NewAccessor()),
-			UnsafeConvertor:             manifestObjectConvertor{runtime.UnsafeObjectConvertor(info.Scheme)},
+			UnsafeConvertor:             convertor,
 			TypeConverter:               typeConverter,
 			EquivalentResourceRegistry:  server.EquivalentResourceRegistry,
 			Authorizer:                  server.Authorizer,

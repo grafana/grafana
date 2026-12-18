@@ -307,3 +307,19 @@ func TestPruneNonNullableNulls(t *testing.T) {
 	s.PrepareForCreate(t.Context(), obj)
 	require.Equal(t, map[string]any{"defaulted": "value", "nullable": nil}, obj.Object["spec"])
 }
+
+func TestOpenAPIDefinitionSurvivesUnsupportedMergeMarkerSource(t *testing.T) {
+	for _, property := range []string{
+		`{"type":"number","exclusiveMinimum":3}`,
+		`{"type":"object","discriminator":{"propertyName":"kind"}}`,
+	} {
+		t.Run(property, func(t *testing.T) {
+			manifest := testManifest(t)
+			version := &manifest.Versions[0]
+			version.Kinds[0].Schema = testVersionSchema(t, `{"TestKind":{"type":"object","properties":{"spec":`+property+`}}}`)
+			defs := LoadOpenAPIDefinitions(func(name string) spec.Ref { return spec.MustCreateRef(name) }, manifest.Group, manifest)
+			gvk := schema.GroupVersionKind{Group: manifest.Group, Version: version.Name, Kind: "TestKind"}
+			require.Contains(t, defs[OpenAPIName(gvk)].Schema.Properties, "spec")
+		})
+	}
+}

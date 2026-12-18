@@ -98,3 +98,32 @@ func TestStorePreservesHandlerManagedFields(t *testing.T) {
 	tracked := s.trackManagedFields(obj.DeepCopy(), &metav1.CreateOptions{})
 	require.Equal(t, obj, tracked, "the store must not replace the handler's manager or schema-aware field paths")
 }
+
+func TestFieldManagerPrunesWritesAndLegacyObjectsButNotApplyPatches(t *testing.T) {
+	s, err := structuralFor(t, `{"TestKind":{"type":"object","properties":{
+		"spec":{"type":"object","properties":{"title":{"type":"string"}}}
+	}}}`)
+	require.NoError(t, err)
+	models, err := s.ManagedFieldsModels()
+	require.NoError(t, err)
+	s.fieldManager, err = s.newFieldManager(models)
+	require.NoError(t, err)
+
+	created := s.trackManagedFields(newTestResource(), &metav1.CreateOptions{FieldManager: "writer"})
+	entries := created.(*unstructured.Unstructured).GetManagedFields()
+	require.Len(t, entries, 1)
+	require.Equal(t, "writer", entries[0].Manager)
+	require.Contains(t, entries[0].FieldsV1.String(), "f:title")
+	require.NotContains(t, entries[0].FieldsV1.String(), "f:description")
+
+	live := newTestResource()
+	patch := live.DeepCopy()
+	delete(patch.Object, "status")
+	_, err = s.fieldManager.Apply(live.DeepCopy(), patch, "second", true)
+	require.ErrorContains(t, err, ".spec.description")
+	patch.Object["spec"] = map[string]any{"title": "changed"}
+	applied, err := s.fieldManager.Apply(live, patch, "second", true)
+	require.NoError(t, err)
+	require.Equal(t, patch.Object["spec"], applied.(*unstructured.Unstructured).Object["spec"])
+	require.Contains(t, live.Object["spec"], "description")
+}

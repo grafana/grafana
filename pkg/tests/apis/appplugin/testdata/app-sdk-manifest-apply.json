@@ -43,6 +43,15 @@
             }}
           }
         }}
+      }, {
+        "kind": "Widget", "plural": "widgets", "resource": "widgets",
+        "scope": "Namespaced", "folderScoped": false,
+        "schemas": {"Widget": {
+          "type": "object",
+          "properties": {
+            "spec": {"type": "object", "properties": {"title": {"type": "string"}}}
+          }
+        }}
       }]
     }]
   }

@@ -5,6 +5,8 @@ import (
 	"fmt"
 
 	apiextensionsv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
+	structuralschema "k8s.io/apiextensions-apiserver/pkg/apiserver/schema"
+	structuralpruning "k8s.io/apiextensions-apiserver/pkg/apiserver/schema/pruning"
 	crdopenapi "k8s.io/apiextensions-apiserver/pkg/controller/openapi/builder"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -21,7 +23,7 @@ const defaultFieldManager = "grafana"
 
 // newFieldManager tracks managedFields when callers create directly in the store
 // and therefore do not run the API handler's field manager.
-func newFieldManager(gvk schema.GroupVersionKind, resetFields map[fieldpath.APIVersion]*fieldpath.Set, models map[string]*spec.Schema) (*managedfields.FieldManager, error) {
+func (s *Store) newFieldManager(models map[string]*spec.Schema) (*managedfields.FieldManager, error) {
 	converter := managedfields.NewDeducedTypeConverter()
 	if models != nil {
 		var err error
@@ -32,13 +34,13 @@ func newFieldManager(gvk schema.GroupVersionKind, resetFields map[fieldpath.APIV
 	}
 	return managedfields.NewDefaultCRDFieldManager(
 		converter,
-		unstructuredConvertor{},
+		NewFieldManagerConvertor(s),
 		unstructuredDefaulter{},
 		unstructuredCreator{},
-		gvk,
-		schema.GroupVersion{Group: gvk.Group, Version: runtime.APIVersionInternal},
+		s.gvk,
+		schema.GroupVersion{Group: s.gvk.Group, Version: runtime.APIVersionInternal},
 		"", // the main resource; status is dropped through resetFields
-		fieldpath.NewExcludeFilterSetMap(resetFields),
+		fieldpath.NewExcludeFilterSetMap(s.GetResetFields()),
 	)
 }
 
@@ -52,10 +54,17 @@ func (unstructuredCreator) New(gvk schema.GroupVersionKind) (runtime.Object, err
 	return u, nil
 }
 
-// unstructuredConvertor versions manifest kinds the way apiextensions versions a
-// custom resource with no conversion strategy: every version serves the payload
-// as stored, so converting is stamping the target version onto a copy.
-type unstructuredConvertor struct{}
+// NewFieldManagerConvertor resolves manifest kinds by GVK because they all
+// share the same Go type and a scheme cannot distinguish them by type.
+func NewFieldManagerConvertor(stores ...*Store) runtime.ObjectConvertor {
+	schemas := make(unstructuredConvertor, len(stores))
+	for _, store := range stores {
+		schemas[store.gvk] = store.structural
+	}
+	return schemas
+}
+
+type unstructuredConvertor map[schema.GroupVersionKind]*structuralschema.Structural
 
 func (c unstructuredConvertor) ConvertToVersion(in runtime.Object, target runtime.GroupVersioner) (runtime.Object, error) {
 	u, ok := in.(*unstructured.Unstructured)
@@ -68,7 +77,16 @@ func (c unstructuredConvertor) ConvertToVersion(in runtime.Object, target runtim
 		return nil, fmt.Errorf("%v cannot be converted to %q", from, target)
 	}
 	out := u.DeepCopy()
+	// Manifest kinds have no internal version.
+	if to.Version == runtime.APIVersionInternal {
+		return out, nil
+	}
 	out.SetGroupVersionKind(to)
+	// Field management runs before the store prunes writes. It versions live
+	// objects and ordinary writes here, but types apply patches directly.
+	if structural := c[to]; structural != nil {
+		structuralpruning.Prune(out.Object, structural, true)
+	}
 	return out, nil
 }
 

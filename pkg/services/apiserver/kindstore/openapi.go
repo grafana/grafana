@@ -55,7 +55,8 @@ func LoadOpenAPIDefinitions(ref common.ReferenceCallback, group string, manifest
 				err = json.Unmarshal(data, &sources)
 			}
 			if err != nil {
-				logging.DefaultLogger.Error("invalid manifest schema extensions", "gvk", gvk.String(), "error", err)
+				logging.DefaultLogger.Warn("could not restore merge markers; using the SDK schema", "gvk", gvk.String(), "error", err)
+				maps.Copy(defs, k)
 				continue
 			}
 			nameForRef := app.KubeOpenAPIReferenceReplacerFunc(prefix, gvk)

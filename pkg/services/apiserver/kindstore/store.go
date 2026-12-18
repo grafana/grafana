@@ -195,7 +195,7 @@ func New(
 	if err != nil {
 		return nil, fmt.Errorf("kind %s apply schema: %w", gvk.Kind, err)
 	}
-	fieldManager, err := newFieldManager(gvk, wrap.GetResetFields(), models)
+	fieldManager, err := wrap.newFieldManager(models)
 	if err != nil {
 		return nil, fmt.Errorf("kind %s: %w", gvk.Kind, err)
 	}

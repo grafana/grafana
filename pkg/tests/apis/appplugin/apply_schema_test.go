@@ -12,6 +12,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/apimachinery/pkg/types"
 
 	"github.com/grafana/grafana/pkg/apiserver/rest"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
@@ -39,6 +40,49 @@ func TestIntegrationPluginManifestApplySchema(t *testing.T) {
 	cleanup := func(t *testing.T, name string) {
 		t.Cleanup(func() { _ = client.Delete(context.WithoutCancel(ctx), name, metav1.DeleteOptions{}) })
 	}
+
+	t.Run("second kind uses its own schema for apply and updates", func(t *testing.T) {
+		const name = "apply-widget"
+		gvr := schema.GroupVersionResource{Group: testAppGroup, Version: "v1", Resource: "widgets"}
+		widgets := helper.GetResourceClient(apis.ResourceClientArgs{User: helper.Org1.Admin, Namespace: "default", GVR: gvr}).Resource
+		t.Cleanup(func() { _ = widgets.Delete(context.WithoutCancel(ctx), name, metav1.DeleteOptions{}) })
+		obj := newThing(name, map[string]any{"title": "initial"})
+		obj.SetKind("Widget")
+		created, err := widgets.Apply(ctx, name, obj, first)
+		require.NoError(t, err)
+		require.Equal(t, obj.GroupVersionKind(), created.GroupVersionKind())
+		obj.Object["spec"] = map[string]any{"title": "changed"}
+		_, err = widgets.Apply(ctx, name, obj, second)
+		require.Truef(t, apierrors.IsConflict(err), "got %v", err)
+		created.Object["spec"] = map[string]any{"title": "updated"}
+		_, err = widgets.Update(ctx, created, metav1.UpdateOptions{FieldManager: "writer"})
+		require.NoError(t, err)
+		_, err = widgets.Apply(ctx, name, obj, first)
+		require.Truef(t, apierrors.IsConflict(err), "got %v", err)
+		require.ErrorContains(t, err, "writer")
+	})
+
+	t.Run("pruned fields do not prevent tracking ordinary writes", func(t *testing.T) {
+		const name = "apply-pruned"
+		cleanup(t, name)
+		obj, err := client.Create(ctx, newThing(name, map[string]any{"optional": "one", "legacy": true}), metav1.CreateOptions{FieldManager: "creator"})
+		require.NoError(t, err)
+		require.NotContains(t, obj.Object["spec"], "legacy")
+		assertOwner := func(owner string) {
+			t.Helper()
+			_, err := client.Apply(ctx, name, newThing(name, map[string]any{"optional": "other"}), first)
+			require.Truef(t, apierrors.IsConflict(err), "got %v", err)
+			require.ErrorContains(t, err, owner)
+		}
+		assertOwner("creator")
+		obj.Object["spec"] = map[string]any{"optional": "two", "legacy": true}
+		_, err = client.Update(ctx, obj, metav1.UpdateOptions{FieldManager: "updater"})
+		require.NoError(t, err)
+		assertOwner("updater")
+		_, err = client.Patch(ctx, name, types.MergePatchType, []byte(`{"spec":{"optional":"three","legacy":true}}`), metav1.PatchOptions{FieldManager: "patcher"})
+		require.NoError(t, err)
+		assertOwner("patcher")
+	})
 
 	t.Run("list map entries are independently owned and omitted entries are removed", func(t *testing.T) {
 		const name = "apply-list-map"
