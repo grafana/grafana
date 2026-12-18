@@ -610,7 +610,7 @@ export type NotebookCommentPanelFilter =
  * What became of a `?comment=` link when it was opened. `resolved_thread` is a comment that exists but whose
  * thread is resolved, so no box shows it; `not_found` covers a deleted comment and one that never existed.
  */
-export const NOTEBOOK_COMMENT_LINK_OUTCOME = {
+const NOTEBOOK_COMMENT_LINK_OUTCOME = {
   OPENED: 'opened',
   RESOLVED_THREAD: 'resolved_thread',
   NOT_FOUND: 'not_found',
