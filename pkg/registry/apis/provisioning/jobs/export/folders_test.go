@@ -855,7 +855,8 @@ func TestListSubfolders_FolderLimit(t *testing.T) {
 
 	t.Run("selected folders over the limit fail", func(t *testing.T) {
 		_, err := listSubfolders(t.Context(), build(t, resources.MaxNumberOfFolders, "team"), sets.New("team"))
-		require.ErrorContains(t, err, "too many folders")
+		require.EqualError(t, err, fmt.Sprintf("the selected folders contain %d folders, but at most %d folders can be exported",
+			resources.MaxNumberOfFolders+1, resources.MaxNumberOfFolders))
 	})
 
 	t.Run("folders outside the selection do not count", func(t *testing.T) {

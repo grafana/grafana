@@ -253,14 +253,15 @@ func listSubfolders(ctx context.Context, folderClient dynamic.ResourceInterface,
 				}
 				continue
 			}
-			// The limit applies to the selected folders only, not to the whole instance.
-			if visitedUIDs.Len() >= resources.MaxNumberOfFolders {
-				return subfolderListing{}, errors.New("too many folders")
-			}
 			visitedUIDs.Insert(child.ID)
 			listing.descendants = append(listing.descendants, child)
 			queue = append(queue, child.ID)
 		}
+	}
+
+	// The limit applies to the selected folders only, not to the whole instance.
+	if visitedUIDs.Len() > resources.MaxNumberOfFolders {
+		return subfolderListing{}, fmt.Errorf("the selected folders contain %d folders, but at most %d folders can be exported", visitedUIDs.Len(), resources.MaxNumberOfFolders)
 	}
 
 	descendantUIDs := sets.New[string]()
