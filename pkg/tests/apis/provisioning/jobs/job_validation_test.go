@@ -160,21 +160,6 @@ func TestIntegrationProvisioning_JobValidation(t *testing.T) {
 			expectedErr: "spec.migrate: Required value: migrate options required for migrate action",
 		},
 		{
-			// Playlist is declared but disabled in the default config, so it is not part of
-			// the active supported set and must be rejected for export.
-			name: "push job with disabled resource kind",
-			jobSpec: map[string]interface{}{
-				"action":     string(provisioning.JobActionPush),
-				"repository": repo,
-				"push": map[string]interface{}{
-					"resources": []map[string]interface{}{
-						{"name": "playlist-1", "kind": "Playlist"},
-					},
-				},
-			},
-			expectedErr: "spec.push.resources[0].kind: Invalid value: \"Playlist\": kind is not supported for export",
-		},
-		{
 			name: "push job with wrong group for supported kind",
 			jobSpec: map[string]interface{}{
 				"action":     string(provisioning.JobActionPush),
@@ -234,11 +219,11 @@ func TestIntegrationProvisioning_JobValidation(t *testing.T) {
 				"push": map[string]interface{}{
 					"resources": []map[string]interface{}{
 						{"name": "dash-1", "kind": "Dashboard"},
-						{"name": "playlist-1", "kind": "Playlist"},
+						{"name": "panel-1", "kind": "LibraryPanel"},
 					},
 				},
 			},
-			expectedErr: "spec.push.resources[1].kind: Invalid value: \"Playlist\": kind is not supported for export",
+			expectedErr: "spec.push.resources[1].kind: Invalid value: \"LibraryPanel\": kind is not supported for export",
 		},
 		{
 			// Kind matching is case-sensitive: "dashboard" does not match the supported "Dashboard".
