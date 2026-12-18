@@ -356,23 +356,25 @@ For more information, refer to [Configure feature toggles](https://grafana.com/d
 {{< /admonition >}}
 
 Assistant tools are available on saved dashboards that you have permission to edit.
-They aren't available in panel edit, panel view, dashboard settings, or snapshots.
+They aren't available in snapshots, and the toolbar hides while panel edit, panel view, or dashboard settings are open.
 
 To use Assistant tools, follow these steps:
 
 1. Navigate to the dashboard you want to work on.
-1. Click the Assistant tools button next to the dashboard mode drop-down list.
+1. Open Grafana Assistant on the dashboard.
 
-   The button shows a gradient icon, and its tooltip reads **Point at anything and ask the Assistant.**
-   If Assistant is closed, it opens as a floating window.
+   The toolbar opens with **Pointer** selected, so the dashboard works as usual.
 
-1. Choose a tool from the toolbar that appears beside Assistant, and then click or drag on the dashboard to pick an element.
+1. Choose another tool from the toolbar, and then click or drag on the dashboard to pick an element.
 1. Enter a comment and press **Enter**.
 1. Click **Send** in the Assistant chat input.
-1. To close Assistant tools, click the Assistant tools button again or close Assistant.
 
-Closing Assistant tools doesn't save or discard your changes.
-While Assistant tools are open, dashboard keyboard shortcuts and the edit pane aren't available.
+To return to normal interaction, click **Pointer** or click the selected tool again.
+**Escape** cancels a drag without deselecting the tool.
+To close the toolbar, close Assistant.
+Closing Assistant doesn't save or discard your changes.
+
+While a tool other than **Pointer** is selected, dashboard keyboard shortcuts and the edit pane aren't available.
 
 For more information, refer to [Point at dashboards with Assistant tools](https://grafana.com/docs/grafana-cloud/platform/grafana-assistant/guides/dashboarding/#point-at-dashboards-with-assistant-tools) in the Grafana Assistant documentation.
 
