@@ -2,6 +2,7 @@ package controller
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"time"
@@ -19,6 +20,9 @@ const (
 	recentHealthyDuration = 5 * time.Minute
 	// recentHealthyDuration defines how recent a health check must be to be considered "recent" when unhealthy
 	recentUnhealthyDuration = 1 * time.Minute
+	// healthCheckTimeout bounds a single repository test, including client retries, so a hung
+	// connection to the remote cannot block a controller worker indefinitely.
+	healthCheckTimeout = 30 * time.Second
 )
 
 // StatusPatcher defines the interface for updating repository status
@@ -54,6 +58,7 @@ type RepositoryHealthChecker struct {
 	statusPatcher         StatusPatcher
 	tester                repository.Tester
 	healthMetricsRecorder HealthMetricsRecorder
+	timeout               time.Duration
 }
 
 // NewRepositoryHealthChecker creates a new repository health checker
@@ -66,6 +71,7 @@ func NewRepositoryHealthChecker(
 		statusPatcher:         statusPatcher,
 		tester:                tester,
 		healthMetricsRecorder: healthMetricsRecorder,
+		timeout:               healthCheckTimeout,
 	}
 }
 
@@ -272,8 +278,14 @@ func (hc *RepositoryHealthChecker) refreshHealth(ctx context.Context, repo repos
 		hc.healthMetricsRecorder.RecordHealthCheck("repository", outcome, cause, time.Since(start).Seconds())
 	}()
 
-	res, err := hc.tester.Test(ctx, repo)
+	testCtx, cancel := context.WithTimeout(ctx, hc.timeout)
+	defer cancel()
+
+	res, err := hc.tester.Test(testCtx, repo)
 	if err != nil {
+		if errors.Is(err, context.DeadlineExceeded) && ctx.Err() == nil {
+			err = fmt.Errorf("repository health check timed out after %s: %w", hc.timeout, err)
+		}
 		outcome = utils.ErrorOutcome
 		cause = classifyHealthCheckErrorCause(err)
 		logger.Error("failed to test repository", "error", err)
