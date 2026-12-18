@@ -221,9 +221,24 @@ export const InspectDataTab = memo(function InspectDataTab({
 
   const { dataFrames, fieldConfigError } = getProcessedData();
 
+  const fieldConfigErrorAlert = fieldConfigError !== undefined && (
+    <Alert
+      severity="warning"
+      title={t('inspector.inspect-data-tab.field-config-error-title', 'Field config could not be applied')}
+    >
+      <p>
+        <Trans i18nKey="inspector.inspect-data-tab.field-config-error-body">
+          Showing the data without field config.
+        </Trans>
+      </p>
+      <p>{fieldConfigError}</p>
+    </Alert>
+  );
+
   if (!dataFrames || !dataFrames.length) {
     return (
       <div>
+        {fieldConfigErrorAlert}
         <Trans i18nKey="inspector.inspect-data-tab.no-data">No data</Trans>
       </div>
     );
@@ -238,19 +253,7 @@ export const InspectDataTab = memo(function InspectDataTab({
 
   return (
     <div className={styles.wrap} data-testid={selectors.components.PanelInspector.Data.content}>
-      {fieldConfigError !== undefined && (
-        <Alert
-          severity="warning"
-          title={t('inspector.inspect-data-tab.field-config-error-title', 'Field config could not be applied')}
-        >
-          <p>
-            <Trans i18nKey="inspector.inspect-data-tab.field-config-error-body">
-              Showing the data without field config.
-            </Trans>
-          </p>
-          <p>{fieldConfigError}</p>
-        </Alert>
-      )}
+      {fieldConfigErrorAlert}
       <div className={styles.toolbar}>
         <InspectDataOptions
           data={data}

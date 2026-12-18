@@ -335,6 +335,23 @@ describe('InspectDataTab', () => {
       expect(tableNGFrames.at(-1)!.fields.map((f) => f.name)).toEqual(['time', 'name', 'value']);
     });
 
+    it('should warn when the field config throws and there is no data', () => {
+      const fieldConfig = {
+        defaults: {},
+        // Matchers are built before any frame is read, so bad options throw even with no data
+        overrides: [{ matcher: { id: 'byNames', options: null }, properties: [] }],
+      } as unknown as FieldConfigSource;
+
+      render(
+        <InspectDataTab
+          {...createProps({ data: [], fieldConfig, options: { withTransforms: false, withFieldConfig: true } })}
+        />
+      );
+
+      expect(screen.getByText('Field config could not be applied')).toBeInTheDocument();
+      expect(screen.getByText('No data')).toBeInTheDocument();
+    });
+
     it('should not warn when the field config applies', async () => {
       const fieldConfig: FieldConfigSource = {
         defaults: {},
