@@ -604,6 +604,74 @@ func TestIsBatchableModel(t *testing.T) {
 	})
 }
 
+func TestNonBatchableReason(t *testing.T) {
+	vm := []dataquery.AzureMonitorResource{{Subscription: strPtr("sub-123"), ResourceGroup: strPtr("rg"), ResourceName: strPtr("vm1")}}
+	tests := []struct {
+		name  string
+		model dataquery.AzureMonitorQuery
+		want  string
+	}{
+		{"batchable", dataquery.AzureMonitorQuery{AzureMonitor: &dataquery.AzureMetricQuery{MetricNamespace: strPtr("Microsoft.Compute/virtualMachines"), Resources: vm}}, ""},
+		{"resource namespace in customNamespace", dataquery.AzureMonitorQuery{AzureMonitor: &dataquery.AzureMetricQuery{MetricNamespace: strPtr("Microsoft.Compute/virtualMachines"), CustomNamespace: strPtr("microsoft.compute/virtualmachines"), Resources: vm}}, ""},
+		{"no azureMonitor object", dataquery.AzureMonitorQuery{}, "no azureMonitor object"},
+		{"no resources", dataquery.AzureMonitorQuery{AzureMonitor: &dataquery.AzureMetricQuery{MetricNamespace: strPtr("Microsoft.Compute/virtualMachines")}}, "no resources (subscription-scoped or legacy query)"},
+		{"custom namespace", dataquery.AzureMonitorQuery{AzureMonitor: &dataquery.AzureMetricQuery{MetricNamespace: strPtr("Microsoft.Compute/virtualMachines"), CustomNamespace: strPtr("azure.vm.linux.guestmetrics"), Resources: vm}}, "customNamespace differs from metricNamespace"},
+		{"guest OS namespace", dataquery.AzureMonitorQuery{AzureMonitor: &dataquery.AzureMetricQuery{MetricNamespace: strPtr("azure.vm.windows.guestmetrics"), Resources: vm}}, "Guest OS or Windows Azure Diagnostics namespace"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, nonBatchableReason(tt.model))
+		})
+	}
+}
+
+func TestExecuteBatchTimeSeriesQueryLogsNonBatchableQueries(t *testing.T) {
+	resourceID := "/subscriptions/sub-123/resourcegroups/rg/providers/microsoft.compute/virtualmachines/vm1"
+	armResponse := loadTestFile(t, "azuremonitor/1-azure-monitor-response-avg.json")
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/metrics:getBatch"):
+			_, _ = w.Write(batchSuccessResponse([]string{resourceID}, 10.0))
+		case strings.HasSuffix(r.URL.Path, "/providers/microsoft.insights/metrics"):
+			b, _ := json.Marshal(armResponse)
+			_, _ = w.Write(b)
+		default:
+			_, _ = w.Write([]byte(`{"displayName":"My Subscription"}`))
+		}
+	}))
+	defer srv.Close()
+
+	resources := []dataquery.AzureMonitorResource{
+		{Subscription: strPtr("sub-123"), ResourceGroup: strPtr("rg"), ResourceName: strPtr("vm1"), Region: strPtr("eastus")},
+	}
+	batchable := makeBatchQuery("A", "sub-123", "eastus", resources)
+	custom := makeBatchQuery("B", "sub-123", "eastus", resources)
+	var model dataquery.AzureMonitorQuery
+	require.NoError(t, json.Unmarshal(custom.JSON, &model))
+	model.AzureMonitor.CustomNamespace = strPtr("azure.vm.linux.guestmetrics")
+	raw, err := json.Marshal(model)
+	require.NoError(t, err)
+	custom.JSON = raw
+
+	logger := &debugRecorder{Logger: log.DefaultLogger}
+	ds := &AzureMonitorDatasource{Logger: logger}
+	_, err = ds.ExecuteTimeSeriesQuery(stubBatchFlag(t, true), []backend.DataQuery{batchable, custom}, makeBatchDsInfo(srv), &http.Client{}, "", false)
+	require.NoError(t, err)
+
+	var notBatched []map[string]any
+	for _, entry := range logger.debug {
+		if entry["msg"] == "metrics query can't use the Batch API; sending it to the ARM metrics endpoint" {
+			notBatched = append(notBatched, entry)
+		}
+	}
+	require.Len(t, notBatched, 1, "only the query with a custom namespace is logged")
+	assert.Equal(t, "B", notBatched[0]["refID"])
+	assert.Equal(t, "customNamespace differs from metricNamespace", notBatched[0]["reason"])
+	assert.Equal(t, "Microsoft.Compute/virtualMachines", notBatched[0]["metricNamespace"])
+	assert.Equal(t, "azure.vm.linux.guestmetrics", notBatched[0]["customNamespace"])
+}
+
 func TestApplyLegacyDimensions(t *testing.T) {
 	strP := func(s string) *string { return &s }
 	makeModel := func(dim, dimFilter *string, filters []dataquery.AzureMetricDimension) dataquery.AzureMonitorQuery {

@@ -20,9 +20,15 @@ import (
 // namespace must fall back to the legacy ARM metrics endpoint; those metrics
 // are not exposed via the metrics-batch data plane.
 func isBatchableModel(model dataquery.AzureMonitorQuery) bool {
+	return nonBatchableReason(model) == ""
+}
+
+// nonBatchableReason returns why a query model can't be sent to the Metrics
+// Batch API, or "" when it can. See isBatchableModel.
+func nonBatchableReason(model dataquery.AzureMonitorQuery) string {
 	az := model.AzureMonitor
 	if az == nil {
-		return false
+		return "no azureMonitor object"
 	}
 	// The batch API requires explicit resource IDs in the request body. Queries
 	// without a Resources array — subscription-scoped queries and legacy
@@ -31,10 +37,10 @@ func isBatchableModel(model dataquery.AzureMonitorQuery) bool {
 	// which supports those shapes. Otherwise such queries would produce no
 	// batch entries and silently return no data.
 	if len(az.Resources) == 0 {
-		return false
+		return "no resources (subscription-scoped or legacy query)"
 	}
 	if isCustomNamespace(az) {
-		return false
+		return "customNamespace differs from metricNamespace"
 	}
 	if az.MetricNamespace != nil {
 		ns := strings.ToLower(strings.TrimSpace(*az.MetricNamespace))
@@ -46,10 +52,10 @@ func isBatchableModel(model dataquery.AzureMonitorQuery) bool {
 		if strings.HasPrefix(ns, "azure.vm.") ||
 			strings.HasPrefix(ns, "windows azure") ||
 			strings.HasPrefix(ns, "wad") {
-			return false
+			return "Guest OS or Windows Azure Diagnostics namespace"
 		}
 	}
-	return true
+	return ""
 }
 
 // isCustomNamespace reports whether the query targets a namespace other than
@@ -61,6 +67,14 @@ func isCustomNamespace(az *dataquery.AzureMetricQuery) bool {
 		return false
 	}
 	return az.MetricNamespace == nil || !strings.EqualFold(*az.CustomNamespace, *az.MetricNamespace)
+}
+
+// stringValue returns *s, or "" when s is nil.
+func stringValue(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
 }
 
 // cloneQueryWithResources returns a copy of query whose JSON has Resources
@@ -350,7 +364,12 @@ func (e *AzureMonitorDatasource) executeBatchTimeSeriesQuery(ctx context.Context
 			result.Responses[query.RefID] = backend.ErrorResponseWithErrorSource(err)
 			continue
 		}
-		if !isBatchableModel(model) {
+		if reason := nonBatchableReason(model); reason != "" {
+			args := []any{"refID", query.RefID, "reason", reason}
+			if az := model.AzureMonitor; az != nil {
+				args = append(args, "metricNamespace", stringValue(az.MetricNamespace), "customNamespace", stringValue(az.CustomNamespace))
+			}
+			e.Logger.Debug("metrics query can't use the Batch API; sending it to the ARM metrics endpoint", args...)
 			e.executeFannedOutQuery(ctx, query, model, dsInfo, client, armURL, result)
 		} else {
 			batchableQueries = append(batchableQueries, parsedQuery{query: query, model: model})
