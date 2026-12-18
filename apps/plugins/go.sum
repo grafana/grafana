@@ -462,8 +462,8 @@ github.com/grafana/grafana-azure-sdk-go/v2 v2.4.1 h1:moFDZEb2kTIrUo5u3Bekg1weABQ
 github.com/grafana/grafana-azure-sdk-go/v2 v2.4.1/go.mod h1:+a3TOFSDsfsBLkpywutcYLqPNMqqO42VZnWw8YvAgmY=
 github.com/grafana/grafana-plugin-sdk-go v0.303.3 h1:y+7srYQh/ifsEP8V8aqMDqcPTgh3Txvd6ElcFK1gYAk=
 github.com/grafana/grafana-plugin-sdk-go v0.303.3/go.mod h1:RcLmeqT/wCdyFqOF35Qqfcz3ZB6i4OwvFtvqIj2SnWk=
-github.com/grafana/grafana-plugin-sdk-go/v3 v3.0.0-alpha.2.0.20261217183136-2d99e73d950d h1:5DNCWO8SS+zSMpddkFbGHFLbcK4jiTEvTtBRwYoESZ4=
-github.com/grafana/grafana-plugin-sdk-go/v3 v3.0.0-alpha.2.0.20261217183136-2d99e73d950d/go.mod h1:jLaxM219LFmo4kGkFxK3QKRrQaTXP4FLUIN/Llw+CHI=
+github.com/grafana/grafana-plugin-sdk-go/v3 v3.0.0-alpha.2.0.20261218090116-7d1e1fbd7f2c h1:4/o25ye9S9zxDZgaONaNhonS42XWLEuPQCiAmI+13Sg=
+github.com/grafana/grafana-plugin-sdk-go/v3 v3.0.0-alpha.2.0.20261218090116-7d1e1fbd7f2c/go.mod h1:jLaxM219LFmo4kGkFxK3QKRrQaTXP4FLUIN/Llw+CHI=
 github.com/grafana/otel-profiling-go v0.7.0 h1:Q6CBLSgAnYmNQNNrj4ipG0S/K/K8iazA9E4kYRzZf0I=
 github.com/grafana/otel-profiling-go v0.7.0/go.mod h1:Gt7LHg3HEfBoU8ZVArhqYaiA65EjcBe3nd3+arX6eMY=
 github.com/grafana/prometheus-alertmanager v0.25.1-0.20261123170322-eba0fc53ac1f h1:zZ4QnY/2JYogLWCbxNQDu9iegHnXRT6oi/AVxE5i5EE=

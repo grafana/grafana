@@ -323,8 +323,8 @@ func (b delegateBackend) ClientV3(context.Context) (v3grpcplugin.Client, bool) {
 func registerDelegatePlugin(t *testing.T, helper *apis.K8sTestHelper, plugin *fakeDelegatePlugin) {
 	t.Helper()
 	client, stop, err := v3grpcplugin.NewInProcessClient(sdkplugin.Handlers{
-		Admission:    plugin,
-		RouteHandler: routes.NewRouteHandler(plugin),
+		Admission: plugin,
+		CallRoute: routes.NewHandler(plugin),
 	}, v3grpcplugin.ServiceOptions{
 		// Grafana signs no tokens for it: the test configures its own signing keys.
 		Authentication: auth.Settings{InsecureSkipAuthentication: true},
