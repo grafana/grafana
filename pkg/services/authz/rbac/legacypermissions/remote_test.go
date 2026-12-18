@@ -34,6 +34,12 @@ func TestRemoteRejectsBeforeLoading(t *testing.T) {
 		return types.WithAuthInfo(t.Context(), authn.NewAccessTokenAuthInfo(authn.Claims[authn.AccessTokenClaims]{Rest: authn.AccessTokenClaims{Namespace: ns, Permissions: grants}}))
 	}
 	granted := caller("stacks-1", "authz.grafana.app/userpermissions:get")
+	onBehalfOfUser := func(permissions, delegated []string) context.Context {
+		return types.WithAuthInfo(t.Context(), authn.NewIDTokenAuthInfo(
+			authn.Claims[authn.AccessTokenClaims]{Rest: authn.AccessTokenClaims{Namespace: "stacks-1", Permissions: permissions, DelegatedPermissions: delegated}},
+			&authn.Claims[authn.IDTokenClaims]{Rest: authn.IDTokenClaims{Namespace: "stacks-1", Type: types.TypeUser, Identifier: "other-user"}},
+		))
+	}
 	for _, tc := range []struct {
 		name   string
 		ctx    context.Context
@@ -44,6 +50,8 @@ func TestRemoteRejectsBeforeLoading(t *testing.T) {
 		{"missing grant", caller("stacks-1"), nil, codes.PermissionDenied},
 		{"old grant", caller("stacks-1", LegacyUserPermissionsGrant), nil, codes.PermissionDenied},
 		{"wrong tenant", caller("stacks-2", "authz.grafana.app/userpermissions:get"), nil, codes.PermissionDenied},
+		{"delegated grant on behalf of a user", onBehalfOfUser(nil, []string{"authz.grafana.app/userpermissions:get"}), nil, codes.PermissionDenied},
+		{"service and delegated grant on behalf of a user", onBehalfOfUser([]string{"authz.grafana.app/userpermissions:get"}, []string{"authz.grafana.app/userpermissions:get"}), nil, codes.PermissionDenied},
 		{"wildcard request", granted, func(r *authzv1.LegacyGetUserPermissionsRequest) { r.Namespace = "*" }, codes.InvalidArgument},
 		{"missing identity", granted, func(r *authzv1.LegacyGetUserPermissionsRequest) { r.Identity = nil }, codes.InvalidArgument},
 		{"missing UID", granted, func(r *authzv1.LegacyGetUserPermissionsRequest) { r.Identity.Uid = "" }, codes.InvalidArgument},
