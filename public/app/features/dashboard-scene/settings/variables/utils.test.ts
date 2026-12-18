@@ -13,6 +13,7 @@ import {
   type SceneVariable,
   SceneFlexLayout,
   SceneFlexItem,
+  sceneGraph,
 } from '@grafana/scenes';
 import { type DataQuery, type DataSourceJsonData, VariableHide, type VariableType } from '@grafana/schema';
 import { SHARED_DASHBOARD_QUERY, DASHBOARD_DATASOURCE_PLUGIN_ID } from 'app/plugins/datasource/dashboard/constants';
@@ -616,7 +617,7 @@ describe('Predefined variable name shadowing', () => {
     expect(set.state.variables[0]).toBe(local);
   });
 
-  it('dropShadowedPredefinedVariables drops ancestor predefined when section renames onto it', () => {
+  it('dropShadowedPredefinedVariables keeps an ancestor predefined when a section variable is renamed onto it', () => {
     const predefined = new CustomVariable({
       name: 'env',
       query: 'prod,dev',
@@ -624,20 +625,21 @@ describe('Predefined variable name shadowing', () => {
     });
     const sectionVar = new CustomVariable({ name: 'other', query: 'c,d' });
     const rootSet = new SceneVariableSet({ variables: [predefined] });
-
-    new SceneFlexLayout({
-      $variables: rootSet,
-      children: [
-        new SceneFlexItem({
-          $variables: new SceneVariableSet({ variables: [sectionVar] }),
-          body: undefined,
-        }),
-      ],
+    const section = new SceneFlexItem({
+      $variables: new SceneVariableSet({ variables: [sectionVar] }),
+      body: undefined,
     });
+    const outsideSection = new SceneFlexItem({ body: undefined });
 
+    new SceneFlexLayout({ $variables: rootSet, children: [section, outsideSection] });
+
+    sectionVar.setState({ name: 'env' });
     dropShadowedPredefinedVariables(sectionVar, 'env');
 
-    expect(rootSet.state.variables).toHaveLength(0);
+    expect(rootSet.state.variables).toHaveLength(1);
+    expect(rootSet.state.variables[0]).toBe(predefined);
+    expect(sceneGraph.lookupVariable('env', section)).toBe(sectionVar);
+    expect(sceneGraph.lookupVariable('env', outsideSection)).toBe(predefined);
   });
 
   it('snapshotSetsWithPredefinedNamed + restore restores dropped predefined after an intermediate name', () => {
@@ -722,7 +724,7 @@ describe('Predefined variable name shadowing', () => {
       ],
     });
 
-    dropShadowedPredefinedVariables(sectionVar, 'env');
+    dropPredefinedVariableNamed(rootSet, 'env');
     expect(rootSet.state.variables).toHaveLength(0);
 
     sectionVar.setState({ name: 'other' });

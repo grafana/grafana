@@ -442,15 +442,18 @@ export function restoreVariableSetSnapshots(snapshots: VariableSetSnapshot[]): v
 }
 
 /**
- * Drops any predefined variable shadowed by `name` from this variable's set and
- * ancestor sets. Safe when the collision is a non-predefined dashboard local —
- * those are left in place (section shadowing does not delete them).
+ * Drops any predefined variable shadowed by `name` from this variable's own set.
+ * Non-predefined variables of that name are left in place.
  *
  * Call only on name *commit* (blur / undoable edit action), never on each keystroke —
  * intermediate typed names that briefly match a predefined variable must not drop it.
  */
 export function dropShadowedPredefinedVariables(variable: SceneVariable, name: string): void {
-  forEachVariableSetAlongPath(variable, (set) => dropPredefinedVariableNamed(set, name));
+  // Not ancestor sets: a row or tab variable only applies to panels in its section, and every
+  // other panel still resolves the ancestor's predefined variable of the same name.
+  if (variable.parent instanceof SceneVariableSet) {
+    dropPredefinedVariableNamed(variable.parent, name);
+  }
 }
 
 /**
