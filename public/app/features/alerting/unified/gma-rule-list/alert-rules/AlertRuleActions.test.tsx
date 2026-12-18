@@ -182,7 +182,7 @@ describe('AlertRuleActions', () => {
     expect(await screen.findByRole('dialog', { name: /Export/i })).toBeInTheDocument();
     const editor = (await screen.findByTestId('code-editor')) as HTMLTextAreaElement;
     // Shows the sanitized manifest: keeps apiVersion, kind, metadata.name, spec; drops server-populated fields.
-    expect(editor.value).toContain('apiVersion: rules.alerting.grafana.app/v0alpha1');
+    expect(editor.value).toContain('apiVersion: rules.alerting.grafana.app/v1beta1');
     expect(editor.value).toContain('kind: AlertRule');
     expect(editor.value).toContain('name: rule-1');
     expect(editor.value).not.toContain('resourceVersion');
