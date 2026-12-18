@@ -31,7 +31,7 @@ import (
 	"k8s.io/kube-openapi/pkg/common"
 
 	"github.com/grafana/grafana-app-sdk/app"
-	appclientv3 "github.com/grafana/grafana-app-sdk/plugin/client/v3"
+	clientv3 "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
 	"github.com/grafana/grafana/apps/secret/pkg/decrypt"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	appsdkapiserver "github.com/grafana/grafana/pkg/apiserver/appsdk"
@@ -62,7 +62,7 @@ type Options struct {
 	PluginInfo          plugins.Info
 	Storage             StorageProvider
 	PluginClient        appsettings.PluginClient
-	ClientV3            appclientv3.Client
+	ClientV3            clientv3.Client
 	ContextProvider     appsettings.PluginContextWrapper
 	Decrypter           decrypt.DecryptService
 	AccessChecker       pluginaccesscontrol.AppAccessChecker
@@ -160,7 +160,7 @@ func NewHandler(pluginID string, manifest *app.ManifestData, opts Options) (*Han
 	if b.documents, err = b.versionDocuments(b.kindlessVersions()); err != nil {
 		return nil, err
 	}
-	return newServerHandler(b, opts, reg, authz, b.buildHandlerChain)
+	return newServerHandler(b, opts, reg, authz, b.buildHandlerChain, b.installAPIGroup)
 }
 
 // NewAppSettingsHandler serves the settings API of an app plugin under its plugin
@@ -206,7 +206,10 @@ func NewAppSettingsHandler(plugin definition.PluginDefinition, opts Options) (*H
 			return defaultChain(b.SubresourceHandler(delegate), c)
 		}
 	}
-	handler, err := newServerHandler(b, opts, reg, authz, chain)
+	handler, err := newServerHandler(b, opts, reg, authz, chain,
+		func(server *genericapiserver.GenericAPIServer, _ *genericapiserver.Config, info *genericapiserver.APIGroupInfo) error {
+			return server.InstallAPIGroup(info)
+		})
 	if err != nil {
 		return nil, err
 	}
@@ -231,7 +234,8 @@ type longRunningRoutes interface {
 // newServerHandler builds an API server for one group builder, backed by the
 // options' storage provider.
 func newServerHandler(b builder.APIGroupBuilder, opts Options, reg prometheus.Registerer, authz authorizer.Authorizer,
-	chain func([]builder.APIGroupBuilder, prometheus.Registerer) builder.BuildHandlerChainFunc) (*Handler, error) {
+	chain func([]builder.APIGroupBuilder, prometheus.Registerer) builder.BuildHandlerChainFunc,
+	installAPIGroup func(*genericapiserver.GenericAPIServer, *genericapiserver.Config, *genericapiserver.APIGroupInfo) error) (*Handler, error) {
 	gvs := builder.GetGroupVersions(b)
 	group := gvs[0].Group
 	if opts.Storage == nil {
@@ -308,7 +312,7 @@ func newServerHandler(b builder.APIGroupBuilder, opts Options, reg prometheus.Re
 		return nil, fmt.Errorf("%s: build group: %w", group, err)
 	}
 	info.NegotiatedSerializer = listKindPreserving{typeMetaDefaulting{grafanarest.DefaultNoProtobufNegotiatedSerializer(codecs)}}
-	if err := server.InstallAPIGroup(&info); err != nil {
+	if err := installAPIGroup(server, &config.Config, &info); err != nil {
 		return nil, fmt.Errorf("%s: install group: %w", group, err)
 	}
 	if err := builder.AugmentWebServicesWithCustomRoutes(server.Handler.GoRestfulContainer, builders, reg, resources); err != nil {
@@ -421,11 +425,9 @@ func (b *manifestBuilder) buildHandlerChain(builders []builder.APIGroupBuilder, 
 	}
 }
 
-// strategicMergeAsMergePatch serves a strategic merge patch as a JSON merge
-// patch. A manifest's kinds are unstructured, which the apiserver refuses a
-// strategic merge patch for, and it is the type the frontend clients send by
-// default. A kind has no patch strategies, so the two differ only in that a
-// merge patch replaces a list.
+// strategicMergeAsMergePatch translates older frontend clients' default patches
+// to JSON merge patches because unstructured kinds reject strategic merge.
+// TODO: Remove this wrapper once the frontend change in #140874 has been deployed for two weeks.
 func strategicMergeAsMergePatch(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodPatch {
