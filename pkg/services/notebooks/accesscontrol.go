@@ -1,14 +1,9 @@
 package notebooks
 
-// Notebooks are a folder-scoped resource in the dashboard.grafana.app group. They have their own
-// RBAC actions and (via the authz mapper) a notebooks:uid: scope, so notebook access is not
-// coupled to dashboard permissions. The notebooks:* scope helpers (provider/all-scope) are added
-// later with the notebook resource-permission service.
+// Notebook actions are independent of dashboard permissions.
 const (
 	ScopeNotebooksRoot = "notebooks"
-	// ScopeNotebooksAll is the wildcard object scope (mirrors dashboards.ScopeDashboardsAll). It is
-	// what reaches notebooks by their own uid, including folderless (root) notebooks that no
-	// folder-inherited grant covers.
+	// ScopeNotebooksAll bypasses folder permissions. Fixed roles use folder scopes instead.
 	ScopeNotebooksAll = "notebooks:*"
 
 	ActionNotebooksCreate = "notebooks:create"
