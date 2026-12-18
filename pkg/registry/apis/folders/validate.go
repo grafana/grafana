@@ -55,6 +55,21 @@ func isRepoManaged(f *folders.Folder) bool {
 	return kind != "" && utils.ParseManagerKindString(kind) == utils.ManagerKindRepo
 }
 
+// deletedByItsRepository reports whether provisioning is deleting a folder its repository manages. Delete
+// does not cascade such a delete, so a forced one must not get past the empty check. It reads the
+// manager as apistore does, so it matches the writes apistore would route to the repository.
+func deletedByItsRepository(user identity.Requester, f *folders.Folder) bool {
+	if !identity.IsProvisioningServiceIdentity(user) {
+		return false
+	}
+	meta, err := utils.MetaAccessor(f)
+	if err != nil {
+		return false
+	}
+	manager, ok := meta.GetManagerProperties()
+	return ok && manager.Kind == utils.ManagerKindRepo
+}
+
 func validateOwnerReferencesOnManagedFolder(obj *folders.Folder, old *folders.Folder) error {
 	if !isRepoManaged(obj) && (old == nil || !isRepoManaged(old)) {
 		return nil
@@ -607,7 +622,9 @@ func validateOnDelete(ctx context.Context,
 	// subtree; keying on the finalizer rather than a flag keeps folders without it from being deleted
 	// around their contents.
 	finalizer := hasCascadeFinalizerOnDelete(ctx, f)
-	if (cascadeDeleteEnabled || finalizer) && forceDeleteFromDeleteOptions(deleteOptions) {
+	// Without a requester, Delete has already failed, so the lookup error is not handled here.
+	user, _ := identity.GetRequester(ctx)
+	if (cascadeDeleteEnabled || finalizer) && forceDeleteFromDeleteOptions(deleteOptions) && !deletedByItsRepository(user, f) {
 		msg := "folder force-delete bypassing empty check; its subtree (child folders and dashboards) will be cascade-deleted, along with alert rules and library elements when running in-process (monolith)"
 		if finalizer {
 			// Delete hands these folders to the cascade controller, which removes the contents it handles.

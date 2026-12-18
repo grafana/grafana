@@ -3287,3 +3287,37 @@ func TestCascadeDelete_AsyncDeleteIsAccepted(t *testing.T) {
 		require.Nil(t, orphanDependents(opts))
 	})
 }
+
+func TestCascadeDelete_ProvisioningDeletesItsFoldersWithoutTheCascade(t *testing.T) {
+	repoManaged := map[string]string{utils.AnnoKeyManagerKind: string(utils.ManagerKindRepo), utils.AnnoKeyManagerIdentity: "repo"}
+	for _, tt := range []struct {
+		name        string
+		annotations map[string]string
+		cascades    bool
+	}{
+		{"repository-managed", repoManaged, false},
+		{"managed by the legacy repository annotation", map[string]string{"grafana.app/repoName": "repo"}, false},
+		{"not managed", nil, true},
+	} {
+		for _, async := range []bool{true, false} {
+			t.Run(fmt.Sprintf("%s, async=%v", tt.name, async), func(t *testing.T) {
+				setRequesterToggles(t, async)
+				root := newFolder("root")
+				root.Finalizers = []string{foldersv1.CascadeDeleteFinalizer}
+				root.Annotations = tt.annotations
+				store := &fakeFolderStorage{existing: map[string]*foldersv1.Folder{"root": root}}
+				s := &cascadeDeleteStorage{Storage: store, searcher: &fakeCascadeSearcher{}, dashboardClient: nilDashboardClient, variableClient: nilVariableClient}
+				ctx, _, err := identity.WithProvisioningIdentity(apirequest.WithNamespace(t.Context(), "default"), "default")
+				require.NoError(t, err)
+
+				_, _, err = s.Delete(ctx, "root", nil, forceDelete())
+				require.NoError(t, err)
+
+				// A repository's folders get no finalizer for the controller and no walk, as their writes
+				// would go to the repository. Other folders still cascade.
+				cascaded := len(store.finalizersAtDelete["root"]) > 0 || len(store.stamped) > 0
+				require.Equal(t, tt.cascades, cascaded)
+			})
+		}
+	}
+}
