@@ -105,6 +105,12 @@ func (h *LoginConfigHandler) build(ctx context.Context) (LoginConfigDTO, error) 
 
 	for _, s := range settings {
 		st := s.Settings
+		if s.Provider == social.LDAPProviderName {
+			if enabled, ok := st["enabled"]; ok {
+				dto.LdapEnabled = truthy(enabled)
+			}
+			continue
+		}
 		if !truthy(st["enabled"]) {
 			continue
 		}
@@ -114,7 +120,7 @@ func (h *LoginConfigHandler) build(ctx context.Context) (LoginConfigDTO, error) 
 			continue
 		}
 		if _, ok := oauth[s.Provider]; !ok {
-			continue // LDAP and anything non-OAuth are handled via cfg, not the oauth map.
+			continue
 		}
 		name, _ := st["name"].(string)
 		icon, _ := st["icon"].(string)
