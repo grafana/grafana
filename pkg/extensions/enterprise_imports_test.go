@@ -13,6 +13,7 @@ import (
 	_ "github.com/grafana/grafana-plugin-sdk-go/backend/handlertest"
 	_ "github.com/grafana/grafana-plugin-sdk-go/backend/proxy"
 	_ "github.com/grafana/grafana/apps/provisioning/pkg/generated/clientset/versioned"
+	_ "github.com/grafana/grafana/pkg/api/pluginproxy"
 	_ "github.com/grafana/grafana/pkg/infra/db/dbtest"
 	_ "github.com/grafana/grafana/pkg/infra/log/logtest"
 	_ "github.com/grafana/grafana/pkg/models/usertoken"

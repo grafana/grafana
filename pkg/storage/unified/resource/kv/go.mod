@@ -1,6 +1,6 @@
 module github.com/grafana/grafana/pkg/storage/unified/resource/kv
 
-go 1.26.12
+go 1.27.5
 
 require (
 	github.com/DATA-DOG/go-sqlmock v1.5.2
