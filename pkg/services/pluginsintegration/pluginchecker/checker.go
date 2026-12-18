@@ -15,8 +15,6 @@ func ProvidePreinstall(
 		plugins[p.ID] = p
 	}
 	// Read preinstall_sync last so that its entry wins when a plugin is in both lists.
-	// This matches the precedence in the settings parser. GF_INSTALL_PLUGINS and
-	// preinstall_async = false also put plugins in this list, so their pins must count too.
 	for _, p := range cfg.PreinstallPluginsSync {
 		plugins[p.ID] = p
 	}
