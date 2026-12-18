@@ -27,6 +27,7 @@ import {
 import { FormPrompt } from 'app/core/components/FormPrompt/FormPrompt';
 
 import { DeleteRepositoryButton } from '../Repository/DeleteRepositoryButton';
+import { PDCNetworkField } from '../Shared/PDCNetworkField';
 import { TokenPermissionsInfo } from '../Shared/TokenPermissionsInfo';
 import { getGitProviderFields, getLocalProviderFields } from '../Wizard/fields';
 import { ManagedReadOnlyBanner } from '../components/ManagedReadOnlyBanner';
@@ -40,7 +41,7 @@ import { dataToSpec, deriveSigningKeySecret } from '../utils/data';
 import { extractFormErrors, getConfigFormErrors } from '../utils/getFormErrors';
 import { getHasTokenInstructions, getRemoteConfig } from '../utils/git';
 import { isProvisioningResourceReadOnly, isReleasedByFileProvisioning } from '../utils/managedResource';
-import { getRepositoryTypeConfig, isGitProvider, supportsWebhooks } from '../utils/repositoryTypes';
+import { getRepositoryTypeConfig, isGitProvider, supportsPDCNetwork, supportsWebhooks } from '../utils/repositoryTypes';
 import { getManagedReadOnlyTooltip } from '../utils/tooltip';
 
 import { BranchOptionsSection } from './BranchOptionsSection';
@@ -392,6 +393,13 @@ export function ConfigForm({ data }: ConfigFormProps) {
                 placeholder={gitFields.urlConfig.placeholder}
               />
             </Field>
+            {!usesConnection && supportsPDCNetwork(type) && (
+              <Controller
+                name="socksProxyUsername"
+                control={control}
+                render={({ field: { value, onChange } }) => <PDCNetworkField value={value} onChange={onChange} />}
+              />
+            )}
             <Field
               noMargin
               label={gitFields.branchConfig.label}

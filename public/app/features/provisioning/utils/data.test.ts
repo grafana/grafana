@@ -120,6 +120,13 @@ describe('provisioning data mapping', () => {
       expect(spec.gitlab).not.toHaveProperty('tokenUser');
     });
 
+    it('maps the PDC network only without a connection', () => {
+      const formData = { ...makeFormData('gitlab'), socksProxyUsername: 'network-1' };
+
+      expect(dataToSpec(formData).socksProxyUsername).toBe('network-1');
+      expect(dataToSpec(formData, 'my-connection').socksProxyUsername).toBeUndefined();
+    });
+
     it('reads gitlab spec to form data', () => {
       const spec: RepositorySpec = {
         type: 'gitlab',

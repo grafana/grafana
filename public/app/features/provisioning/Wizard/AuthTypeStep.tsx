@@ -7,9 +7,10 @@ import { Trans, t } from '@grafana/i18n';
 import { Alert, Field, RadioButtonGroup, Stack, TextLink, useStyles2 } from '@grafana/ui';
 import { type ConnectionSpec, useGetFrontendSettingsQuery } from 'app/api/clients/provisioning/v0alpha1';
 
+import { PDCNetworkField } from '../Shared/PDCNetworkField';
 import { useConnectionStatus } from '../hooks/useConnectionStatus';
 import { toConnectionType } from '../utils/connectionData';
-import { isGitHubBased, isGitProvider } from '../utils/repositoryTypes';
+import { isGitHubBased, isGitProvider, supportsPDCNetwork } from '../utils/repositoryTypes';
 
 import { AppConnectionFields } from './AppConnectionFields';
 import { RepositoryField } from './components/RepositoryField';
@@ -200,6 +201,13 @@ export function AuthTypeStep({ onGitHubAppSubmit }: AuthTypeStepProps) {
         ) : (
           <>
             <RepositoryField isSelectedConnectionReady={isSelectedConnectionReady} />
+            {supportsPDCNetwork(repoType) && (
+              <Controller
+                name="repository.socksProxyUsername"
+                control={control}
+                render={({ field: { value, onChange } }) => <PDCNetworkField value={value} onChange={onChange} />}
+              />
+            )}
             <RepositoryTokenInput />
           </>
         ))}
