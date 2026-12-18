@@ -7,6 +7,7 @@ import { ConfirmModal } from '@grafana/ui';
 import { dispatch } from 'app/store/store';
 import { type EditableRuleIdentifier, type RuleGroupIdentifierV2 } from 'app/types/unified-alerting';
 
+import { logError } from '../../Analytics';
 import { useDeleteRuleFromGroup } from '../../hooks/ruleGroup/useDeleteRuleFromGroup';
 import { useRuleGroupConsistencyCheck } from '../../hooks/usePrometheusConsistencyCheck';
 import { fetchPromAndRulerRulesAction, fetchRulerRulesAction } from '../../state/actions';
@@ -53,7 +54,8 @@ export const useDeleteModal = (redirectToListView = false): DeleteModalHook => {
 
     // Prometheus serves data source rules with a delay, and the rule lists read them from there.
     if (isCloudRuleIdentifier(ruleIdentifier)) {
-      await waitForGroupConsistency(groupIdentifier);
+      // The rule is already deleted, so a failed wait must not leave the deleted rule on screen.
+      await waitForGroupConsistency(groupIdentifier).catch((error) => logError(error));
     }
     // Without this the delete popup will close and the user will still see the deleted rule
     await dispatch(fetchRulerRulesAction({ rulesSourceName }));
