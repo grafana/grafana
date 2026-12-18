@@ -1,7 +1,6 @@
 import { throttle } from 'lodash';
 import { useLayoutEffect, useRef } from 'react';
 import { Subscription } from 'rxjs';
-import { throttleTime } from 'rxjs/operators';
 
 import {
   type DataFrame,
@@ -91,10 +90,15 @@ export const EventBusPlugin = ({ config, eventBus, frame }: EventBusPluginProps)
         //   return;
         // }
 
-        u!.setCursor({
-          left,
-          top: u!.rect.height / 2,
-        });
+        syncCursor(left, u!.rect.height / 2);
+      }
+    }
+
+    function syncCursor(left: number, top: number) {
+      // @ts-ignore
+      if (!u!.cursor._lock) {
+        u!.cursor.event = undefined;
+        u!.setCursor({ left, top });
       }
     }
 
@@ -132,25 +136,16 @@ export const EventBusPlugin = ({ config, eventBus, frame }: EventBusPluginProps)
     );
 
     subscription.add(
-      eventBus
-        .getStream(DataHoverClearEvent)
-        .pipe(throttleTime(50)) // dont throttle here, throttle on emission
-        .subscribe({
-          next: (evt) => {
-            // ignore uplot-emitted events, since we already use uPlot's sync
-            if (eventBus === evt.origin || evt.tags?.has('uplot')) {
-              return;
-            }
+      eventBus.getStream(DataHoverClearEvent).subscribe({
+        next: (evt) => {
+          // ignore uplot-emitted events, since we already use uPlot's sync
+          if (eventBus === evt.origin || evt.tags?.has('uplot')) {
+            return;
+          }
 
-            // @ts-ignore
-            if (!u!.cursor._lock) {
-              u!.setCursor({
-                left: -10,
-                top: -10,
-              });
-            }
-          },
-        })
+          syncCursor(-10, -10);
+        },
+      })
     );
 
     return () => {
