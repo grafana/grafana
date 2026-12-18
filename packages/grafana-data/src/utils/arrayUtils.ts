@@ -44,10 +44,16 @@ export function sortValues(sort: SortOrder.Ascending | SortOrder.Descending) {
       return 0;
     }
 
-    if (b == null || (typeof b === 'string' && b.trim() === '')) {
+    const isAEmpty = a == null || (typeof a === 'string' && a.trim() === '');
+    const isBEmpty = b == null || (typeof b === 'string' && b.trim() === '');
+
+    if (isAEmpty && isBEmpty) {
+      return 0;
+    }
+    if (isBEmpty) {
       return -1;
     }
-    if (a == null || (typeof a === 'string' && a?.trim() === '')) {
+    if (isAEmpty) {
       return 1;
     }
 
