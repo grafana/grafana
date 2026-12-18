@@ -1,6 +1,6 @@
 module github.com/grafana/grafana/pkg/plugins/codegen
 
-go 1.26.12
+go 1.27.5
 
 replace github.com/grafana/grafana/pkg/codegen => ../../codegen
 

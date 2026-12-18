@@ -1,6 +1,6 @@
 module swagger
 
-go 1.26.12
+go 1.27.5
 
 tool github.com/go-swagger/go-swagger/cmd/swagger
 
