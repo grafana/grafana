@@ -2313,6 +2313,48 @@ func TestService_Check(t *testing.T) {
 			expected: true,
 		},
 		{
+			name: "should allow creating a comment with the notebook comment action on all notebooks",
+			req: &authzv1.CheckRequest{
+				Namespace: "org-12",
+				Subject:   "user:test-uid",
+				Group:     "comments.grafana.app",
+				Resource:  "comments",
+				Verb:      "create",
+			},
+			permissions: []accesscontrol.Permission{
+				{Action: "notebooks.comments:write", Scope: "notebooks:*", Kind: "notebooks", Attribute: "*"},
+			},
+			expected: true,
+		},
+		{
+			name: "should deny creating a comment without the notebook comment action",
+			req: &authzv1.CheckRequest{
+				Namespace: "org-12",
+				Subject:   "user:test-uid",
+				Group:     "comments.grafana.app",
+				Resource:  "comments",
+				Verb:      "create",
+			},
+			permissions: []accesscontrol.Permission{
+				{Action: "notebooks.comments:read", Scope: "notebooks:*", Kind: "notebooks", Attribute: "*"},
+			},
+			expected: false,
+		},
+		{
+			name: "should deny creating a comment with the notebook comment action on one folder only, which the comments app checks against the target",
+			req: &authzv1.CheckRequest{
+				Namespace: "org-12",
+				Subject:   "user:test-uid",
+				Group:     "comments.grafana.app",
+				Resource:  "comments",
+				Verb:      "create",
+			},
+			permissions: []accesscontrol.Permission{
+				{Action: "notebooks.comments:write", Scope: "folders:uid:parent", Kind: "folders", Attribute: "uid", Identifier: "parent"},
+			},
+			expected: false,
+		},
+		{
 			name: "should allow banners update with unscoped banners:write",
 			req: &authzv1.CheckRequest{
 				Namespace: "org-12",
