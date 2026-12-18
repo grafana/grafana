@@ -425,11 +425,9 @@ func (b *manifestBuilder) buildHandlerChain(builders []builder.APIGroupBuilder, 
 	}
 }
 
-// strategicMergeAsMergePatch serves a strategic merge patch as a JSON merge
-// patch. A manifest's kinds are unstructured, which the apiserver refuses a
-// strategic merge patch for, and it is the type the frontend clients send by
-// default. A kind has no patch strategies, so the two differ only in that a
-// merge patch replaces a list.
+// strategicMergeAsMergePatch translates older frontend clients' default patches
+// to JSON merge patches because unstructured kinds reject strategic merge.
+// TODO: Remove this wrapper once the frontend change in #140874 has been deployed for two weeks.
 func strategicMergeAsMergePatch(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodPatch {
