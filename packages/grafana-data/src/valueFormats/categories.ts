@@ -25,7 +25,6 @@ import {
   toDurationInDaysHoursMinutesSeconds,
   toDurationInHoursMinutesSeconds,
   toDurationInMilliseconds,
-  toDurationInMinutesSeconds,
   toDurationInSeconds,
   toCompactDurationInMilliseconds,
   toCompactDurationInSeconds,
@@ -1396,11 +1395,6 @@ export const getCategories = (): ValueFormatCategory[] => [
         name: t('grafana-data.valueFormats.categories.time.formats.name-duration-compact-s', 'duration compact (s)'),
         id: 'dtdurationcompacts',
         fn: toCompactDurationInSeconds,
-      },
-      {
-        name: t('grafana-data.valueFormats.categories.time.formats.name-duration-minutes-seconds', 'duration (m:ss)'),
-        id: 'dtms',
-        fn: toDurationInMinutesSeconds,
       },
       {
         name: t('grafana-data.valueFormats.categories.time.formats.name-duration-hms', 'duration (hh:mm:ss)'),
