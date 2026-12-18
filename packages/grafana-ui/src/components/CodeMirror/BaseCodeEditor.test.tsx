@@ -6,7 +6,7 @@ import {
   type CompletionSource,
 } from '@codemirror/autocomplete';
 import { EditorState } from '@codemirror/state';
-import { keymap, type EditorView as CodeMirrorEditorView } from '@codemirror/view';
+import { keymap, type EditorView as CodeMirrorEditorView, type ViewUpdate } from '@codemirror/view';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { EditorView, type ReactCodeMirrorProps } from '@uiw/react-codemirror';
@@ -22,6 +22,7 @@ import { createCodeEditorTheme } from './theme';
 import { type CodeMirrorThemeOverrides } from './types';
 
 let capturedProps: ReactCodeMirrorProps | undefined;
+let mockRenderCodeMirror = false;
 
 jest.mock('@uiw/react-codemirror', () => {
   const actual = jest.requireActual('@uiw/react-codemirror');
@@ -31,7 +32,7 @@ jest.mock('@uiw/react-codemirror', () => {
     ...actual,
     default: jest.fn((props) => {
       capturedProps = props;
-      return null;
+      return mockRenderCodeMirror ? <actual.default {...props} /> : null;
     }),
   };
 });
@@ -52,7 +53,7 @@ jest.mock('./languageLoader', () => ({
 }));
 
 jest.mock('./theme', () => ({
-  createCodeEditorTheme: jest.fn(() => ['grafana-code-editor-theme']),
+  createCodeEditorTheme: jest.fn(() => []),
 }));
 
 jest.mock('@grafana/faro-web-sdk', () => ({
@@ -254,6 +255,29 @@ describe('BaseCodeEditor', () => {
     }
   });
 
+  it('keeps one change handler that calls the current onChange as it is added, replaced, and removed', () => {
+    const onChange = jest.fn();
+    const nextOnChange = jest.fn();
+    const viewUpdate = {} as ViewUpdate;
+    const { rerender } = render(<BaseCodeEditor value="SELECT 1" />);
+    const handleChange = capturedProps?.onChange;
+
+    handleChange?.('SELECT 2', viewUpdate);
+
+    rerender(<BaseCodeEditor value="SELECT 1" onChange={onChange} />);
+    handleChange?.('SELECT 3', viewUpdate);
+
+    rerender(<BaseCodeEditor value="SELECT 1" onChange={nextOnChange} />);
+    handleChange?.('SELECT 4', viewUpdate);
+
+    rerender(<BaseCodeEditor value="SELECT 1" />);
+    handleChange?.('SELECT 5', viewUpdate);
+
+    expect(capturedProps?.onChange).toBe(handleChange);
+    expect(onChange.mock.calls).toEqual([['SELECT 3', viewUpdate]]);
+    expect(nextOnChange.mock.calls).toEqual([['SELECT 4', viewUpdate]]);
+  });
+
   it('defaults to the Grafana theme when no theme prop is provided', () => {
     render(<BaseCodeEditor value="" onChange={jest.fn()} />);
 
@@ -345,5 +369,28 @@ describe('BaseCodeEditor with raw extensions', () => {
     render(<BaseCodeEditor value="" onChange={jest.fn()} extensions={[extension]} />);
 
     expect(getExtensions()).toContain(extension);
+  });
+});
+
+describe('BaseCodeEditor rendering CodeMirror', () => {
+  beforeEach(() => {
+    mockRenderCodeMirror = true;
+  });
+
+  afterEach(() => {
+    mockRenderCodeMirror = false;
+  });
+
+  it('keeps a read-only editor without onChange in sync with value and rejects typing', async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(<BaseCodeEditor value="SELECT 1" readOnly aria-label="Query" />);
+    const editor = await screen.findByRole('textbox', { name: 'Query' });
+
+    await user.click(editor);
+    await user.keyboard('abc');
+    expect(editor).toHaveTextContent(/^SELECT 1$/);
+
+    rerender(<BaseCodeEditor value="SELECT 2" readOnly aria-label="Query" />);
+    expect(editor).toHaveTextContent(/^SELECT 2$/);
   });
 });
