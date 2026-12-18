@@ -41,8 +41,7 @@ function ExplorePaneContainerUnconnected({ exploreId }: Props) {
 
   const handleSetShowQueryInspector = useCallback((show: boolean) => {
     if (show) {
-      queryInspectorTriggerRef.current =
-        document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      queryInspectorTriggerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     }
     setShowQueryInspector(show);
   }, []);
@@ -73,11 +72,7 @@ function ExplorePaneContainerUnconnected({ exploreId }: Props) {
         setShowQueryInspector={handleSetShowQueryInspector}
       />
       {showQueryInspector && (
-        <ExploreQueryInspector
-          exploreId={exploreId}
-          onClose={handleCloseQueryInspector}
-          timeZone={getTimeZone()}
-        />
+        <ExploreQueryInspector exploreId={exploreId} onClose={handleCloseQueryInspector} timeZone={getTimeZone()} />
       )}
     </div>
   );
