@@ -58,31 +58,71 @@ test.describe('Panels test: Stat layout overflow', { tag: ['@panels', '@stat'] }
     expect(titleOverflow.bottom, 'title does not overflow the bottom of the panel').toBeLessThanOrEqual(0);
   });
 
-  test.describe('fixed value size taller than the panel', () => {
-    for (const { panelId, layout } of [
-      { panelId: '2', layout: 'wide' },
-      { panelId: '3', layout: 'stacked' },
+  test.describe('fixed text size taller than the panel', () => {
+    for (const { panelId, text, scenario } of [
+      { panelId: '2', text: '42', scenario: 'value in the wide layout' },
+      { panelId: '3', text: '42', scenario: 'value in the stacked layout' },
+      { panelId: '4', text: '0%', scenario: 'percent change in the wide layout' },
     ]) {
-      test(`splits the overflow evenly above and below the value in the ${layout} layout`, async ({
-        gotoDashboardPage,
-        selectors,
-      }) => {
-        // @todo remove test.fail() when the fix for clipped fixed-size stat values (#140830) is merged.
-        // Until then `safe center` pushes all of the overflow below the value, clipping its bottom half.
-        test.fail();
-
+      test(`splits the overflow evenly above and below the ${scenario}`, async ({ gotoDashboardPage, selectors }) => {
         const dashboardPage = await gotoDashboardPage({ uid: DASHBOARD_UID });
         const content = dashboardPage.getByGrafanaSelector(selectors.components.Panels.Panel.content, {
           root: dashboardPage.getPanelById(panelId).locator,
         });
-        const valueText = content.getByText('42', { exact: true });
-        await expect(valueText, 'stat value is rendered').toBeVisible();
+        const textElement = content.getByText(text, { exact: true });
+        await expect(textElement, 'stat text is rendered').toBeVisible();
 
-        const overflow = await getVerticalOverflow(content, valueText);
-        expect(overflow.top, 'value overflows the top of the panel').toBeGreaterThan(0);
-        expect(overflow.bottom, 'value overflows the bottom of the panel').toBeGreaterThan(0);
+        const overflow = await getVerticalOverflow(content, textElement);
+        expect(overflow.top, 'text overflows the top of the panel').toBeGreaterThan(0);
+        expect(overflow.bottom, 'text overflows the bottom of the panel').toBeGreaterThan(0);
         expect(Math.abs(overflow.top - overflow.bottom), 'overflow is split evenly').toBeLessThanOrEqual(2);
       });
     }
+  });
+
+  test('keeps a stacked title and value centered when the gap between them makes the text taller than the panel', async ({
+    gotoDashboardPage,
+    selectors,
+  }) => {
+    const dashboardPage = await gotoDashboardPage({ uid: DASHBOARD_UID });
+    const content = dashboardPage.getByGrafanaSelector(selectors.components.Panels.Panel.content, {
+      root: dashboardPage.getPanelById('5').locator,
+    });
+    const title = content.getByText('Load', { exact: true });
+    const value = content.getByText('25', { exact: true });
+    await expect(title, 'stat title is rendered').toBeVisible();
+    await expect(value, 'stat value is rendered').toBeVisible();
+
+    // negative overflow is the space between the text and that edge of the panel
+    const titleOverflow = await getVerticalOverflow(content, title);
+    const valueOverflow = await getVerticalOverflow(content, value);
+    expect(
+      Math.abs(titleOverflow.top - valueOverflow.bottom),
+      'space above the title matches the space below the value'
+    ).toBeLessThanOrEqual(1);
+  });
+
+  test('clips values that overflow evenly so they do not paint over the panel header', async ({
+    gotoDashboardPage,
+    selectors,
+  }) => {
+    const dashboardPage = await gotoDashboardPage({ uid: DASHBOARD_UID });
+    const panel = dashboardPage.getPanelById('6').locator;
+    const content = dashboardPage.getByGrafanaSelector(selectors.components.Panels.Panel.content, { root: panel });
+    const headerTitle = panel.getByRole('heading', { name: 'Oversized values below panel header' });
+    const value = content.getByText('95.8', { exact: true });
+    await expect(headerTitle, 'panel header title is rendered').toBeVisible();
+    await expect(value, 'stat value is rendered').toBeVisible();
+
+    // without overflow above the panel content, nothing could cover the header and this test would prove nothing
+    const overflow = await getVerticalOverflow(content, value);
+    expect(overflow.top, 'value overflows the top of the panel content').toBeGreaterThan(0);
+
+    const headerTitleIsTopmost = await headerTitle.evaluate((el) => {
+      const rect = el.getBoundingClientRect();
+      const topmost = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+      return el.contains(topmost);
+    });
+    expect(headerTitleIsTopmost, 'panel header title is not covered by the stat value').toBe(true);
   });
 });
