@@ -75,6 +75,7 @@ const getStyles = (theme: GrafanaTheme2) => {
       left: 0,
       bottom: 0,
       width: CONTENT_SIDE_BAR.width,
+      maxWidth: '100%',
       zIndex: theme.zIndex.sidemenu,
     }),
     sidebarTransition: {

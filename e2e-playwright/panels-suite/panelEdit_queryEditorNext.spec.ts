@@ -501,6 +501,35 @@ test.describe('Query Editor Next: Query Options', { tag: ['@panels', '@queryEdit
     await expect(page.getByRole('textbox', { name: 'Min interval' })).toBeVisible();
   });
 
+  test('keeps Query options clear of the panel options at a narrow width', async ({
+    gotoDashboardPage,
+    page,
+    selectors,
+  }) => {
+    await page.setViewportSize({ width: 900, height: 900 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    const dashboardPage = await gotoDashboardPage({ uid: DASHBOARD_UID });
+    await page.getByRole('heading', { name: 'Random walk series', exact: true }).hover();
+    await page.keyboard.press('e');
+
+    const optionsPaneHeader = dashboardPage.getByGrafanaSelector(selectors.components.PanelEditor.OptionsPane.header);
+    await expect(optionsPaneHeader).toBeVisible();
+
+    // The outer split is last: its separator sits between the query editor and the panel options.
+    const optionsHandle = page.getByRole('separator', { name: 'Pane resize widget', includeHidden: true }).last();
+    await expect(optionsHandle).toBeVisible();
+    await page.getByRole('button', { name: /Query Options/i }).click();
+
+    const sidebar = page.getByRole('region', { name: 'Query options' });
+    await expect(sidebar).toBeVisible();
+    await expect
+      .poll(async () => {
+        const [sidebarBox, handleBox] = await Promise.all([sidebar.boundingBox(), optionsHandle.boundingBox()]);
+        return sidebarBox && handleBox ? sidebarBox.x + sidebarBox.width - handleBox.x : Infinity;
+      })
+      .toBeLessThanOrEqual(0);
+  });
+
   test('can edit max data points', async ({ gotoDashboardPage, page }) => {
     await gotoDashboardPage({ uid: DASHBOARD_UID, queryParams: editPanelUrl() });
 
