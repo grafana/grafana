@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import { of } from 'rxjs';
 import { makeDataSourceSettings } from 'test/helpers/makeDataSourceSettings';
 import {
@@ -207,6 +207,26 @@ describe('InspectJsonTab', () => {
 
     // verify scopedVars __sceneObject is filtered out
     expect(obj.request.scopedVars.__sceneObject).toEqual('Filtered out in JSON serialization');
+  });
+
+  it('shows an error when panel data cannot apply the field config', async () => {
+    const { tab, panel } = await buildTestScene();
+    jest.spyOn(panel, 'applyFieldConfig').mockImplementation(() => {
+      throw new Error('bad override');
+    });
+
+    render(<tab.Component model={tab} />);
+    act(() => tab.onChangeSource({ value: 'panel-data' }));
+
+    expect(tab.state.source).toBe('panel-data');
+    expect(tab.state.jsonText).toBe('');
+    expect(screen.getByText('This source could not be shown')).toBeInTheDocument();
+    expect(screen.getByText('bad override')).toBeInTheDocument();
+
+    act(() => tab.onChangeSource({ value: 'panel-json' }));
+
+    expect(screen.queryByText('This source could not be shown')).not.toBeInTheDocument();
+    expect(JSON.parse(tab.state.jsonText).title).toBe('Panel A');
   });
 
   it('Can show raw data frames', async () => {

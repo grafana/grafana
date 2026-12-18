@@ -17,7 +17,7 @@ import { selectors } from '@grafana/e2e-selectors';
 import { Trans, t } from '@grafana/i18n';
 import { config, getTemplateSrv, reportInteraction } from '@grafana/runtime';
 import { type TimeZone } from '@grafana/schema';
-import { Button, Spinner, useStyles2 } from '@grafana/ui';
+import { Alert, Button, Spinner, useStyles2 } from '@grafana/ui';
 import { type GetDataOptions } from 'app/features/query/state/PanelQueryRunner';
 
 import { dataFrameToLogsModel } from '../logs/logsModel';
@@ -148,33 +148,42 @@ export const InspectDataTab = memo(function InspectDataTab({
     setExcelCompatibilityMode((prev) => !prev);
   };
 
-  const getProcessedData = (): DataFrame[] => {
+  const getRawData = (): DataFrame[] => {
+    const rawOverriddenData = applyRawFieldOverrides(transformedData);
+    rawOverriddenData.forEach((frame) => cacheFieldDisplayNames([frame]));
+    return rawOverriddenData;
+  };
+
+  const getProcessedData = (): { dataFrames: DataFrame[]; fieldConfigError?: string } => {
     if (!options.withFieldConfig) {
-      const rawOverriddenData = applyRawFieldOverrides(transformedData);
-      rawOverriddenData.forEach((frame) => cacheFieldDisplayNames([frame]));
-      return rawOverriddenData;
+      return { dataFrames: getRawData() };
     }
 
-    let fieldConfigCleaned = fieldConfig ?? { defaults: {}, overrides: [] };
-    // Because we visualize this data in a table we have to remove any custom table display settings
-    if (panelPluginId === 'table' && fieldConfig) {
-      fieldConfigCleaned = cleanTableConfigFromFieldConfig(fieldConfig);
-    }
+    try {
+      let fieldConfigCleaned = fieldConfig ?? { defaults: {}, overrides: [] };
+      // Because we visualize this data in a table we have to remove any custom table display settings
+      if (panelPluginId === 'table' && fieldConfig) {
+        fieldConfigCleaned = cleanTableConfigFromFieldConfig(fieldConfig);
+      }
 
-    // We need to apply field config as it's not done by PanelQueryRunner (even when withFieldConfig is true).
-    // It's because transformers create new fields and data frames, and we need to clean field config of any table settings.
-    const overriddenData = applyFieldOverrides({
-      data: transformedData,
-      theme: config.theme2,
-      fieldConfig: fieldConfigCleaned,
-      timeZone,
-      replaceVariables: (value, scopedVars, format) => getTemplateSrv().replace(value, scopedVars, format),
-    });
-    // applyFieldOverrides always clears any previously cached displayName (it can change during the
-    // override process), so caching has to happen here on its output — caching transformedData
-    // beforehand would just get wiped out again.
-    overriddenData.forEach((frame) => cacheFieldDisplayNames([frame]));
-    return overriddenData;
+      // We need to apply field config as it's not done by PanelQueryRunner (even when withFieldConfig is true).
+      // It's because transformers create new fields and data frames, and we need to clean field config of any table settings.
+      const overriddenData = applyFieldOverrides({
+        data: transformedData,
+        theme: config.theme2,
+        fieldConfig: fieldConfigCleaned,
+        timeZone,
+        replaceVariables: (value, scopedVars, format) => getTemplateSrv().replace(value, scopedVars, format),
+      });
+      // applyFieldOverrides always clears any previously cached displayName (it can change during the
+      // override process), so caching has to happen here on its output — caching transformedData
+      // beforehand would just get wiped out again.
+      overriddenData.forEach((frame) => cacheFieldDisplayNames([frame]));
+      return { dataFrames: overriddenData };
+    } catch (error) {
+      // A broken field config must not hide the data from the person inspecting it
+      return { dataFrames: getRawData(), fieldConfigError: error instanceof Error ? error.message : String(error) };
+    }
   };
 
   const renderActions = (dataFrame: DataFrame, hasLogs: boolean, hasTraces: boolean, hasServiceGraph: boolean) => {
@@ -210,11 +219,26 @@ export const InspectDataTab = memo(function InspectDataTab({
     );
   }
 
-  const dataFrames = getProcessedData();
+  const { dataFrames, fieldConfigError } = getProcessedData();
+
+  const fieldConfigErrorAlert = fieldConfigError !== undefined && (
+    <Alert
+      severity="warning"
+      title={t('inspector.inspect-data-tab.field-config-error-title', 'Field config could not be applied')}
+    >
+      <p>
+        <Trans i18nKey="inspector.inspect-data-tab.field-config-error-body">
+          Showing the data without field config.
+        </Trans>
+      </p>
+      <p>{fieldConfigError}</p>
+    </Alert>
+  );
 
   if (!dataFrames || !dataFrames.length) {
     return (
       <div>
+        {fieldConfigErrorAlert}
         <Trans i18nKey="inspector.inspect-data-tab.no-data">No data</Trans>
       </div>
     );
@@ -229,6 +253,7 @@ export const InspectDataTab = memo(function InspectDataTab({
 
   return (
     <div className={styles.wrap} data-testid={selectors.components.PanelInspector.Data.content}>
+      {fieldConfigErrorAlert}
       <div className={styles.toolbar}>
         <InspectDataOptions
           data={data}

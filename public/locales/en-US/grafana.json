@@ -8048,6 +8048,7 @@
       "error-invalid-layout": "Layout JSON did not pass validation. Please check the JSON and try again.",
       "error-invalid-v2-panel": "Panel JSON did not pass validation. Please check the JSON and try again.",
       "mobile-edit-unavailable": "Editing is unavailable on small screens",
+      "source-error": "This source could not be shown",
       "validation-error": "Validation error"
     },
     "interval-variable-form": {
@@ -12516,6 +12517,8 @@
   },
   "inspector": {
     "inspect-data-tab": {
+      "field-config-error-body": "Showing the data without field config.",
+      "field-config-error-title": "Field config could not be applied",
       "loading": "Loading",
       "no-data": "No data"
     },
