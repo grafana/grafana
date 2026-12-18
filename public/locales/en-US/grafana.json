@@ -14965,6 +14965,7 @@
     },
     "files-load-error": {
       "description": "This usually happens while Grafana or the plugin is updated. Reload the page. If the problem continues, clear the browser cache or contact your Grafana administrator.",
+      "details": "Error details",
       "reload-button": "Reload page",
       "title": "Unable to load the plugin files"
     },

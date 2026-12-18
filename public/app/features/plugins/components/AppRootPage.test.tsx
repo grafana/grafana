@@ -410,8 +410,7 @@ describe('AppRootPage', () => {
       expect(screen.queryByText('Unable to load the plugin files')).not.toBeInTheDocument();
     });
 
-    it('shows the error of the next app after the message of the previous app', async () => {
-      importAppPluginMock.mockRejectedValue(importError(systemJSError(7, `404 Not Found, loading ${moduleUrl}`)));
+    const renderWithAppLink = () => {
       const registries = {
         addedComponentsRegistry: new AddedComponentsRegistry([]),
         exposedComponentsRegistry: new ExposedComponentsRegistry([]),
@@ -427,6 +426,11 @@ describe('AppRootPage', () => {
         </ExtensionRegistriesProvider>,
         { historyOptions: { initialEntries: [`/a/${pluginId}`] } }
       );
+    };
+
+    it('shows the error of the next app after the message of the previous app', async () => {
+      importAppPluginMock.mockRejectedValue(importError(systemJSError(7, `404 Not Found, loading ${moduleUrl}`)));
+      renderWithAppLink();
       expect(await screen.findByText('Unable to load the plugin files')).toBeVisible();
 
       await act(async () => {
@@ -435,6 +439,47 @@ describe('AppRootPage', () => {
 
       expect(await screen.findByText('App not found')).toBeVisible();
       expect(screen.queryByText('Unable to load the plugin files')).not.toBeInTheDocument();
+      expect(reload).not.toHaveBeenCalled();
+      expect(hrefSetter).not.toHaveBeenCalled();
+    });
+
+    it('shows the loader, not the previous message, while the next app loads', async () => {
+      getPluginSettingsMock.mockImplementation(async (id) =>
+        getMockPlugin({ id, type: PluginType.app, enabled: true })
+      );
+      importAppPluginMock.mockImplementation((meta) =>
+        meta.id === pluginId
+          ? Promise.reject(importError(systemJSError(3, `Error loading ${moduleUrl}`)))
+          : new Promise(() => {})
+      );
+      renderWithAppLink();
+      expect(await screen.findByText('Unable to load the plugin files')).toBeVisible();
+
+      await act(async () => {
+        screen.getByRole('link', { name: 'Other app' }).click();
+      });
+
+      expect(await screen.findByRole('status', { name: 'Loading' })).toBeInTheDocument();
+      expect(screen.queryByText('Unable to load the plugin files')).not.toBeInTheDocument();
+      expect(screen.queryByText('App not found')).not.toBeInTheDocument();
+    });
+
+    it('shows the failed chunk URL under the error details', async () => {
+      const ChunkFailingWithUrl = () => {
+        const chunkUrl = `http://localhost/public/plugins/${pluginId}/7053.js`;
+        throw Object.assign(new Error('Loading chunk 7053 failed.\n(error: integrity)'), {
+          name: 'ChunkLoadError',
+          request: chunkUrl,
+        });
+      };
+      importAppPluginMock.mockResolvedValue(appWithRoot(ChunkFailingWithUrl));
+
+      renderUnderRouter('', pluginId);
+      await userEvent.click(await screen.findByRole('button', { name: 'Error details' }));
+
+      expect(screen.getByText(/Loading chunk 7053 failed\./)).toHaveTextContent(
+        `Loading chunk 7053 failed. (error: integrity) http://localhost/public/plugins/${pluginId}/7053.js`
+      );
     });
   });
 

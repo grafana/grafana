@@ -1,7 +1,11 @@
 import { Trans, t } from '@grafana/i18n';
-import { Banner, Button } from '@grafana/ui';
+import { Banner, Button, CollapsableSection, Stack } from '@grafana/ui';
 
-export function PluginFilesLoadError() {
+interface Props {
+  details?: string;
+}
+
+export function PluginFilesLoadError({ details }: Props) {
   return (
     <Banner
       variant="error"
@@ -12,10 +16,17 @@ export function PluginFilesLoadError() {
         </Button>
       }
     >
-      <Trans i18nKey="plugins.files-load-error.description">
-        This usually happens while Grafana or the plugin is updated. Reload the page. If the problem continues, clear
-        the browser cache or contact your Grafana administrator.
-      </Trans>
+      <Stack direction="column" gap={1}>
+        <Trans i18nKey="plugins.files-load-error.description">
+          This usually happens while Grafana or the plugin is updated. Reload the page. If the problem continues, clear
+          the browser cache or contact your Grafana administrator.
+        </Trans>
+        {details && (
+          <CollapsableSection label={t('plugins.files-load-error.details', 'Error details')} isOpen={false}>
+            <pre>{details}</pre>
+          </CollapsableSection>
+        )}
+      </Stack>
     </Banner>
   );
 }
