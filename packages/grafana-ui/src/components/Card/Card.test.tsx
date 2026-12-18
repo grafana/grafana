@@ -268,4 +268,27 @@ describe('Card', () => {
       expect(screen.getByRole('radio', { name: 'option' })).toBeInTheDocument();
     });
   });
+
+  it('breaks a word that is longer than the card', () => {
+    render(
+      <Card data-testid="card">
+        <Card.Heading>Title</Card.Heading>
+        <Card.Description>Description</Card.Description>
+      </Card>
+    );
+    expect(screen.getByTestId('card')).toHaveStyle({ overflowWrap: 'anywhere' });
+  });
+
+  it('keeps the default wrapping in a card with tags', () => {
+    render(
+      <Card data-testid="card">
+        <Card.Heading>Title</Card.Heading>
+        <Card.Description>Description</Card.Description>
+        <Card.Tags>
+          <span>tag</span>
+        </Card.Tags>
+      </Card>
+    );
+    expect(screen.getByTestId('card')).not.toHaveStyle({ overflowWrap: 'anywhere' });
+  });
 });
