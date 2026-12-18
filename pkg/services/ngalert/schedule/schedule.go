@@ -56,7 +56,7 @@ type AlertRuleStopReasonProvider interface {
 	// 1. The first value is the reason for stopping the alert rule (error type).
 	// 2. The second value is an error indicating any issues that occurred while determining the stop reason.
 	//	  If this is non-nil, the scheduler uses the default reason.
-	FindReason(ctx context.Context, logger log.Logger, key ngmodels.AlertRuleKeyWithGroup) (error, error)
+	FindReason(ctx context.Context, logger log.Logger, key ngmodels.RuleKey) (error, error)
 }
 
 type schedule struct {
@@ -254,7 +254,7 @@ func (sch *schedule) deleteAlertRule(ctx context.Context, keys ...ngmodels.Alert
 	sch.updateRulesMetrics(alertRules)
 }
 
-func (sch *schedule) getRuleStopReason(ctx context.Context, key ngmodels.AlertRuleKeyWithGroup) error {
+func (sch *schedule) getRuleStopReason(ctx context.Context, key ngmodels.RuleKey) error {
 	// If the ruleStopReasonProvider is defined, we will use it to get the reason why the
 	// alert rule was stopped. If it returns an error, we will use the default reason.
 	if sch.ruleStopReasonProvider == nil {
