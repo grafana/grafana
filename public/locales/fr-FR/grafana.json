@@ -1219,7 +1219,7 @@
     },
     "evaluation-group-creation-modal": {
       "description-group-name": "Un groupe évalue toutes ses règles sur le même intervalle d’évaluation.",
-      "description-often-rules-group-evaluated": "Fréquence à laquelle toutes les règles du groupe sont évaluées.",
+      "description-often-rules-group-evaluated": "",
       "message": {
         "required": "Obligatoire."
       },
@@ -1356,7 +1356,7 @@
       }
     },
     "for-input": {
-      "description-pending": "Période pendant laquelle la condition de seuil doit être remplie pour déclencher une alerte. Sélectionner « Aucun » déclenche l’alerte immédiatement une fois la condition remplie."
+      "description-pending": ""
     },
     "for-validation-options": {
       "message": {
@@ -1915,7 +1915,7 @@
         "folder-label": "Dossier",
         "group-name-label": "Nom du groupe d’évaluation",
         "group-name-required": "Le nom du groupe est requis",
-        "interval-description": "La fréquence d’évaluation du groupe",
+        "interval-description": "",
         "interval-label": "Intervalle d’évaluation",
         "namespace-label": "Namespace",
         "namespace-required": "Le namespace est obligatoire",
@@ -2126,6 +2126,7 @@
         "datasource": "Source de données Alertmanager",
         "datasource-autosync-badge": "Synchronisation automatique",
         "datasource-prometheus-unsupported": "Ne partage pas sa configuration complète. Téléversez plutôt son fichier YAML.",
+        "datasource-types-error": "",
         "embedded-yaml-parse-error": "Le code YAML dans « alertmanager_config » contient une erreur de syntaxe : {{message}}",
         "heading": "Importer la configuration des notifications",
         "invalid-alertmanager-config": "La clé « alertmanager_config » doit être un objet de configuration Alertmanager ou une chaîne YAML",
@@ -3265,6 +3266,7 @@
         "group-name": "Nom du groupe d'évaluation",
         "group-text": "Toutes les règles du groupe sélectionné sont évaluées tous les {{evaluateEvery}}.",
         "grouped-rule-description": "",
+        "interval-description": "",
         "interval-label": "Intervalle d’évaluation",
         "new-group": "Nouveau groupe d'évaluation",
         "pause": {
@@ -3289,7 +3291,7 @@
           "link-title": "Évaluation des règles d’alerte"
         },
         "keep-firing-for": {
-          "label-description": "Période pendant laquelle l’alerte continuera à apparaître comme déclenchée, même si la condition de seuil n’est plus remplie. Sélectionner « Aucun » signifie que l’alerte reviendra immédiatement à la normale.",
+          "label-description": "",
           "label-text": "Continuer à déclencher pour"
         },
         "pending-period": "Période en attente"
@@ -6628,12 +6630,6 @@
     },
     "modes": {
       "agent-edit": "Modification par l’agent en cours",
-      "composer": "Composer",
-      "composer-description": "Pointez n’importe quel élément et interrogez l’Assistant.",
-      "composer-no-permission": "Vous devez disposer des droits requis pour modifier ce tableau de bord.",
-      "composer-opening": "Ouverture du Composer…",
-      "composer-save-first": "Enregistrez le tableau de bord avant d’utiliser le Composer.",
-      "composer-unsupported": "Le Composer n’est pas disponible pour ce tableau de bord pour le moment.",
       "current": "Mode du tableau de bord : {{mode}}",
       "discard": "Abandonner les modifications",
       "discard-body": "Cette action restaure la dernière version enregistrée du tableau de bord.",
@@ -7793,16 +7789,13 @@
         "keep-working": "Continuer à travailler",
         "save": "Enregistrer",
         "save-as-copy": "",
-        "stop-and-leave": "Arrêter et quitter",
         "stop-and-switch": "Arrêter et basculer",
         "text": {
           "composer-stop-editing": "L’Assistant est encore en train d’effectuer des modifications sur ce tableau de bord. Le passage en mode Lecture va l’interrompre. Les modifications déjà effectuées seront conservées.",
-          "leave-composer": "L’Assistant est encore en train d’effectuer des modifications sur ce tableau de bord. Quitter le Composer va l’interrompre. Les modifications déjà effectuées seront conservées.",
           "save-changes-question": "Souhaitez-vous enregistrer vos modifications ?"
         },
         "title": {
           "composer-stop-editing": "Passer en mode Lecture ?",
-          "leave-composer": "Quitter le Composer ?",
           "unsaved-changes": "Modifications non enregistrées"
         }
       },
@@ -14227,6 +14220,10 @@
       "confirm-title": "Modifications du panneau non enregistrées"
     },
     "sidebar": {
+      "comments": {
+        "title": "",
+        "tooltip": ""
+      },
       "outline": {
         "title": "Plan",
         "tooltip": "Plan du contenu"
@@ -16672,6 +16669,7 @@
       "hide-time-override-tooltip": "Masque la substitution temporelle affichée dans l’en-tête du panneau lorsque l’heure relative ou le décalage temporel est défini.",
       "interval": "Intervalle",
       "interval-tooltip": "L’intervalle évalué qui est envoyé à la source de données et qui est utilisé dans $__interval et $__interval_ms.",
+      "invalid-time-span": "",
       "max-data-points": "Points de données max.",
       "max-data-points-tooltip": "Le nombre maximal de points de données par série. Utilisé directement par certaines sources de données et dans le calcul de l’intervalle automatique.",
       "min-interval": "Intervalle minimal",
@@ -16714,15 +16712,22 @@
       "add-query": "Ajoutez une requête",
       "message": "Ajoutez une requête, une expression ou une transformation pour commencer"
     },
+    "query-name-input": "",
     "query-options-bar": {
-      "edit-option": "Modifier {{label}}",
       "inspect-queries": "Inspectez les requêtes",
+      "interval-not-available": "",
       "label": {
         "interval": "Intervalle",
         "max-data-points": "Points de données max.",
         "min-interval": "Intervalle minimal",
         "relative-time": "Heure relative",
         "time-shift": "Décalage temporel"
+      },
+      "option-name": {
+        "default": "",
+        "interval-computed": "",
+        "not-set": "",
+        "set": ""
       },
       "placeholder": {
         "no-limit": "Aucune limite"
@@ -16732,16 +16737,18 @@
     },
     "sidebar": {
       "add": "Ajouter",
-      "add-below": "Ajouter sous {{id}}",
+      "add-below-card": "",
       "add-expression": "Ajouter une expression",
       "add-expression-disabled": "Les expressions ne sont pas prises en charge avec la source de données du tableau de bord",
       "add-query": "Ajouter une requête",
       "add-saved-query": "Ajouter une requête enregistrée",
       "add-transformation": "Ajouter une transformation",
-      "add-transformation-below": "Ajouter une transformation sous {{id}}",
+      "add-transformation-below-card": "",
       "alerts-loading": "Alertes",
-      "card-click": "Sélectionner la carte {{id}}",
-      "card-multi-select": "Inclure la carte {{id}} dans la sélection groupée",
+      "card-bulk-select": "",
+      "card-state-disabled": "",
+      "card-state-error": "",
+      "card-state-hidden": "",
       "data": "Données",
       "drag-announce-cancel": "",
       "drag-announce-drop": "",
@@ -16787,7 +16794,8 @@
     },
     "transformation-name": {
       "auto-placeholder": "(Auto)",
-      "edit": "Modifier le nom de la transformation"
+      "edit": "Modifier le nom de la transformation",
+      "input": ""
     },
     "validation": {
       "duplicate-name": "Le nom de la requête existe déjà",
@@ -17592,6 +17600,13 @@
       "label-none": "Aucun",
       "label-value": "Valeur"
     },
+    "color-style-options": {
+      "label-default": "",
+      "label-fixed": "",
+      "label-gradient": "",
+      "label-solid": "",
+      "label-wash": ""
+    },
     "comparison": {
       "basis": "",
       "down": "",
@@ -17628,8 +17643,10 @@
     "name-color-modcolor-mode-options": {
       "label": "Mode couleur"
     },
+    "name-color-style": "",
     "name-comparison": "",
     "name-comparison-value": "",
+    "name-fixed-color": "",
     "name-graph-mode": "Mode graphique",
     "name-label-text": "",
     "name-layout": "",
@@ -17647,12 +17664,34 @@
     },
     "placeholder-label-text": "",
     "presets": {
+      "bands": "",
+      "bands-desc": "",
+      "bands-wash": "",
+      "bands-wash-desc": "",
+      "columns": "",
+      "columns-desc": "",
+      "columns-wash": "",
+      "columns-wash-desc": "",
       "horizontal-threshold-value": "Valeur du seuil horizontal",
       "horizontal-threshold-value-desc": "Horizontal, couleur de la valeur à partir des seuils, sans graphique sparkline",
       "horizontal-threshold-value-sparkline": "Valeur du seuil horizontal avec graphique sparkline",
       "horizontal-threshold-value-sparkline-desc": "Horizontal, couleur de la valeur à partir des seuils, graphique sparkline en aires",
+      "large": "",
+      "large-desc": "",
+      "large-wash": "",
+      "large-wash-desc": "",
       "list": "Liste",
       "list_desc": "Liste horizontale compacte, centrée, nom et valeur, graphique sparkline",
+      "medium": "",
+      "medium-desc": "",
+      "medium-tall": "",
+      "medium-tall-desc": "",
+      "medium-wash": "",
+      "medium-wash-desc": "",
+      "small": "",
+      "small-desc": "",
+      "small-wash": "",
+      "small-wash-desc": "",
       "threshold-background": "Arrière-plan du seuil",
       "threshold-background-desc": "Couleur d’arrière-plan à partir des seuils, sans graphique sparkline",
       "threshold-background-sparkline": "Arrière-plan du seuil avec graphique sparkline",
