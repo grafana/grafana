@@ -331,7 +331,7 @@
     "./LICENSE_APACHE2"
   ],
   "scripts": {
-    "build": "rolldown -c rolldown.config.ts",
+    "build": "rolldown -c rolldown.config.ts --configLoader native",
     "clean": "rimraf ./dist ./compiled ./package.tgz",
     "typecheck": "tsc --emitDeclarationOnly false --noEmit",
     "generate-apis": "pnpm --filter @grafana/openapi --fail-if-no-match run process-specs && NODE_OPTIONS='--disable-warning=ExperimentalWarning' rtk-query-codegen-openapi ./src/scripts/generate-rtk-apis.ts",
@@ -339,7 +339,7 @@
   },
   "devDependencies": {
     "@rtk-query/codegen-openapi": "^2.0.0",
-    "@typescript/native": "npm:typescript@^7.0.2",
+    "@typescript/native": "npm:typescript@^7.1.0",
     "enquirer": "^2.4.1",
     "openapi-types": "^12.1.3",
     "rolldown": "1.4.0",

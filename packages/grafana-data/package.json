@@ -65,7 +65,7 @@
     "LICENSE_APACHE2"
   ],
   "scripts": {
-    "build": "pnpm run themes-schema && rolldown -c rolldown.config.ts",
+    "build": "pnpm run themes-schema && rolldown -c rolldown.config.ts --configLoader native",
     "clean": "rimraf ./dist ./compiled ./unstable ./package.tgz",
     "typecheck": "tsc --emitDeclarationOnly false --noEmit",
     "themes-schema": "tsx ./scripts/generateSchema.ts"
@@ -108,7 +108,7 @@
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "@types/tinycolor2": "1.4.6",
-    "@typescript/native": "npm:typescript@^7.0.2",
+    "@typescript/native": "npm:typescript@^7.1.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "rimraf": "6.1.4",
