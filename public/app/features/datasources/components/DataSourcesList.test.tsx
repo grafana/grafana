@@ -101,6 +101,24 @@ describe('<DataSourcesList>', () => {
     expect(screen.getAllByText('Plugin not installed')).toHaveLength(1);
   });
 
+  // Neither works without the plugin.
+  it('should not offer to build a dashboard or explore with a data source whose plugin is not installed', async () => {
+    setup({
+      dataSources: [
+        ...getMockDataSources(1, { type: 'installed' }),
+        getMockDataSource({ uid: 'orphan', name: 'Orphan', type: 'not-installed' }),
+      ],
+      dataSourcesCount: 2,
+      isPluginInstalled: (type) => type === 'installed',
+    });
+
+    const orphanCard = await screen.findByTestId(selectors.pages.DataSources.dataSources('Orphan'));
+    expect(within(orphanCard).queryByRole('link', { name: /Build a dashboard/i })).not.toBeInTheDocument();
+    expect(within(orphanCard).queryByRole('link', { name: 'Explore' })).not.toBeInTheDocument();
+    expect(screen.getAllByRole('link', { name: /Build a dashboard/i })).toHaveLength(1);
+    expect(screen.getAllByRole('link', { name: 'Explore' })).toHaveLength(1);
+  });
+
   it('should not mark any data source while the installed plugins are unknown', async () => {
     setup();
 

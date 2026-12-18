@@ -60,23 +60,26 @@ export function DataSourcesListCard({
           ),
         ]}
       </Card.Meta>
-      <Card.Tags>
-        {/* Build Dashboard */}
-        <BuildDashboardButton dataSource={dataSource} size="md" fill="outline" context="datasource_list" />
+      {/* Neither a dashboard nor Explore can use a data source without its plugin. */}
+      {!pluginNotInstalled && (
+        <Card.Tags>
+          {/* Build Dashboard */}
+          <BuildDashboardButton dataSource={dataSource} size="md" fill="outline" context="datasource_list" />
 
-        {/* Explore */}
-        {hasExploreRights && (
-          <LinkButton
-            icon="compass"
-            fill="outline"
-            variant="secondary"
-            className={styles.button}
-            href={constructDataSourceExploreUrl(dataSource)}
-          >
-            <Trans i18nKey="datasources.data-sources-list-card.explore">Explore</Trans>
-          </LinkButton>
-        )}
-      </Card.Tags>
+          {/* Explore */}
+          {hasExploreRights && (
+            <LinkButton
+              icon="compass"
+              fill="outline"
+              variant="secondary"
+              className={styles.button}
+              href={constructDataSourceExploreUrl(dataSource)}
+            >
+              <Trans i18nKey="datasources.data-sources-list-card.explore">Explore</Trans>
+            </LinkButton>
+          )}
+        </Card.Tags>
+      )}
     </Card>
   );
 }
