@@ -420,3 +420,29 @@ func TestV3AppInstaller_Routes(t *testing.T) {
 	assert.Equal(t, "w", rec.Header().Get("X-Widget"), "the parent object is sent")
 	assert.Equal(t, "items", rec.Body.String())
 }
+
+func TestV3AppInstaller_PluginHandlers(t *testing.T) {
+	routes := &widgetRoutes{}
+	installer, err := NewV3AppInstaller(widgetManifest(), widgetKinds, func(resourceclient.APIClient) (plugin.Handlers, error) {
+		return plugin.Handlers{CallRoute: routes}, nil
+	})
+	require.NoError(t, err)
+	_, err = installer.PluginHandlers()
+	assert.ErrorIs(t, err, ErrAppNotInitialized)
+
+	require.NoError(t, installer.InitializeApp(clientrest.Config{}))
+	handlers, err := installer.PluginHandlers()
+	require.NoError(t, err)
+	assert.Same(t, routes, handlers.CallRoute, "the handlers the app was installed with")
+
+	other, err := NewAppInstallerFromHandlers(app.ManifestData{Group: "plain.grafana.app"}, nil, func(clientrest.Config) (AppHandlers, error) {
+		return &fakeHandlers{}, nil
+	})
+	require.NoError(t, err)
+	require.NoError(t, other.InitializeApp(clientrest.Config{}))
+	_, err = other.PluginHandlers()
+	assert.ErrorIs(t, err, ErrNoPluginHandlers, "handlers that are not grafana-plugin-sdk-go/v3")
+
+	_, err = (&defaultInstaller{}).PluginHandlers()
+	assert.ErrorIs(t, err, ErrNoPluginHandlers, "an app-sdk app")
+}

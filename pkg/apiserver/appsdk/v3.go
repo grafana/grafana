@@ -154,6 +154,42 @@ func V3Handlers(h plugin.Handlers) AppHandlers {
 	return v3Handlers{h: h}
 }
 
+// ErrNoPluginHandlers is returned by PluginHandlers for an app that is not
+// written with grafana-plugin-sdk-go/v3.
+var ErrNoPluginHandlers = errors.New("the app has no grafana-plugin-sdk-go/v3 handlers")
+
+// PluginHandlersInstaller is an AppInstaller that can give the
+// grafana-plugin-sdk-go/v3 handlers of its app, so that a host can serve them
+// over the plugin protocol. The installers NewV3AppInstaller returns implement
+// it. A type that wraps an installer by embedding AppInstaller does not.
+type PluginHandlersInstaller interface {
+	AppInstaller
+	// PluginHandlers returns the handlers the app was installed with. It
+	// returns ErrAppNotInitialized before InitializeApp, and ErrNoPluginHandlers
+	// for an app that is not written with grafana-plugin-sdk-go/v3.
+	PluginHandlers() (plugin.Handlers, error)
+}
+
+var _ PluginHandlersInstaller = (*defaultInstaller)(nil)
+
+// PluginHandlers returns the handlers of an app installed with
+// NewV3AppInstaller.
+func (r *defaultInstaller) PluginHandlers() (plugin.Handlers, error) {
+	r.appMux.Lock()
+	defer r.appMux.Unlock()
+	if r.newHandlers == nil {
+		return plugin.Handlers{}, ErrNoPluginHandlers
+	}
+	if r.handlers == nil {
+		return plugin.Handlers{}, ErrAppNotInitialized
+	}
+	h, ok := r.handlers.(v3Handlers)
+	if !ok {
+		return plugin.Handlers{}, ErrNoPluginHandlers
+	}
+	return h.h, nil
+}
+
 type v3Handlers struct {
 	h plugin.Handlers
 }
