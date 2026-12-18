@@ -18,7 +18,7 @@ import {
   getNextRefId,
   generateUUID,
 } from '@grafana/data';
-import { clearCustomFieldConfig } from '@grafana/data/internal';
+import { clearCustomFieldConfig, restorePanelOptions, serializePanelOptions } from '@grafana/data/internal';
 import { getTemplateSrv, RefreshEvent } from '@grafana/runtime';
 import { getPanelPluginMetaSync } from '@grafana/runtime/internal';
 import { type LibraryPanel, type LibraryPanelRef } from '@grafana/schema';
@@ -243,6 +243,8 @@ export class PanelModel implements DataConfigSource, IPanelModel {
       })
     );
 
+    this.options = restorePanelOptions(this.options);
+
     // queries must have refId
     this.ensureQueryIds();
   }
@@ -298,6 +300,10 @@ export class PanelModel implements DataConfigSource, IPanelModel {
       }
 
       model[property] = cloneDeep(this[property]);
+    }
+
+    if (model.options) {
+      model.options = serializePanelOptions(model.options);
     }
 
     // clean libraryPanel from collapsed rows

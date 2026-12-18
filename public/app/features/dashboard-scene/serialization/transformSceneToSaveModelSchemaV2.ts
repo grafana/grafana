@@ -1,6 +1,7 @@
 import { omit } from 'lodash';
 
 import { type AnnotationQuery, isEmptyObject, type TimeRange } from '@grafana/data';
+import { serializePanelOptions } from '@grafana/data/internal';
 import { config } from '@grafana/runtime';
 import { ExpressionDatasourceRef } from '@grafana/runtime/internal';
 import {
@@ -387,7 +388,7 @@ export function vizPanelToSchemaV2(
         group: vizPanel.state.pluginId,
         version: vizPanel.state.pluginVersion ?? '',
         spec: {
-          options: vizPanel.state.options,
+          options: serializePanelOptions(vizPanel.state.options),
           fieldConfig: vizFieldConfig ?? defaultFieldConfigSource(),
         },
       },
