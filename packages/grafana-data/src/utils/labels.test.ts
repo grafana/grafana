@@ -22,6 +22,23 @@ describe('parseLabels()', () => {
   it('returns labels on labels string', () => {
     expect(parseLabels('{foo="bar", baz="42"}')).toEqual({ foo: 'bar', baz: '42' });
   });
+
+  it('unescapes quotes, backslashes, and newlines in label values', () => {
+    expect(parseLabels('{job="a\\"b", path="c\\\\d", msg="line1\\nline2"}')).toEqual({
+      job: 'a"b',
+      path: 'c\\d',
+      msg: 'line1\nline2',
+    });
+  });
+
+  it('round-trips labels containing quotes, backslashes, and newlines via formatLabels', () => {
+    const original: Labels = {
+      job: 'say "hi"',
+      trailing: 'ends-with-\\',
+      mixed: 'a\\"b\nc',
+    };
+    expect(parseLabels(formatLabels(original))).toEqual(original);
+  });
 });
 
 describe('formatLabels()', () => {
@@ -32,6 +49,12 @@ describe('formatLabels()', () => {
 
   it('returns label string on label set', () => {
     expect(formatLabels({ foo: 'bar', baz: '42' })).toEqual('{baz="42", foo="bar"}');
+  });
+
+  it('escapes quotes, backslashes, and newlines in label values', () => {
+    expect(formatLabels({ job: 'a"b', path: 'c\\d', msg: 'line1\nline2' })).toEqual(
+      '{job="a\\"b", msg="line1\\nline2", path="c\\\\d"}'
+    );
   });
 });
 
