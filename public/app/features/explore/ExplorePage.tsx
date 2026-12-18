@@ -2,6 +2,7 @@ import { css, cx } from '@emotion/css';
 import { type CSSProperties, useEffect, useLayoutEffect, useRef } from 'react';
 
 import { type GrafanaTheme2, PageLayoutType } from '@grafana/data';
+import { selectors } from '@grafana/e2e-selectors';
 import { t, Trans } from '@grafana/i18n';
 import { ErrorBoundaryAlert, LoadingPlaceholder, useStyles2, useTheme2 } from '@grafana/ui';
 import { SplitPaneWrapper } from 'app/core/components/SplitPaneWrapper/SplitPaneWrapper';
@@ -138,13 +139,18 @@ function ExplorePageContent(props: GrafanaRouteComponentProps<{}, ExploreQueryPa
                 setDrawerOpened(false);
                 const trigger = previousDrawerFocusRef.current;
                 previousDrawerFocusRef.current = null;
-                if (trigger?.isConnected) {
-                  requestAnimationFrame(() => {
-                    if (trigger.isConnected && (!document.activeElement || document.activeElement === document.body)) {
-                      trigger.focus();
-                    }
-                  });
-                }
+                requestAnimationFrame(() => {
+                  // The stored trigger is missing when Explore remounts with the drawer already open, and
+                  // disconnected when its pane was replaced. Fall back to a Query history button.
+                  const target = trigger?.isConnected
+                    ? trigger
+                    : document.querySelector<HTMLElement>(
+                        `[data-testid="${selectors.components.QueryTab.queryHistoryButton}"]`
+                      );
+                  if (target?.isConnected && (!document.activeElement || document.activeElement === document.body)) {
+                    target.focus();
+                  }
+                });
               }}
             />
           </ExploreDrawer>
