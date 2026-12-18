@@ -1,8 +1,11 @@
 package sql
 
 import (
+	"cmp"
 	"context"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -28,7 +31,7 @@ func TestPollingNotifierConfig(t *testing.T) {
 		{
 			name: "valid config",
 			config: &pollingNotifierConfig{
-				historyPoll: func(ctx context.Context, grp string, res string, since int64) ([]*historyPollResponse, error) {
+				historyPoll: func(ctx context.Context, grp string, res string, since int64, limit int) ([]*historyPollResponse, error) {
 					return nil, nil
 				},
 				listLatestRVs:   func(ctx context.Context) (groupResourceRV, error) { return nil, nil },
@@ -57,7 +60,7 @@ func TestPollingNotifierConfig(t *testing.T) {
 		{
 			name: "missing listLatestRVs",
 			config: &pollingNotifierConfig{
-				historyPoll: func(ctx context.Context, grp string, res string, since int64) ([]*historyPollResponse, error) {
+				historyPoll: func(ctx context.Context, grp string, res string, since int64, limit int) ([]*historyPollResponse, error) {
 					return nil, nil
 				},
 				bulkLock:        &bulkLock{},
@@ -72,7 +75,7 @@ func TestPollingNotifierConfig(t *testing.T) {
 		{
 			name: "missing bulkLock",
 			config: &pollingNotifierConfig{
-				historyPoll: func(ctx context.Context, grp string, res string, since int64) ([]*historyPollResponse, error) {
+				historyPoll: func(ctx context.Context, grp string, res string, since int64, limit int) ([]*historyPollResponse, error) {
 					return nil, nil
 				},
 				listLatestRVs:   func(ctx context.Context) (groupResourceRV, error) { return nil, nil },
@@ -87,7 +90,7 @@ func TestPollingNotifierConfig(t *testing.T) {
 		{
 			name: "missing logger",
 			config: &pollingNotifierConfig{
-				historyPoll: func(ctx context.Context, grp string, res string, since int64) ([]*historyPollResponse, error) {
+				historyPoll: func(ctx context.Context, grp string, res string, since int64, limit int) ([]*historyPollResponse, error) {
 					return nil, nil
 				},
 				listLatestRVs:   func(ctx context.Context) (groupResourceRV, error) { return nil, nil },
@@ -102,7 +105,7 @@ func TestPollingNotifierConfig(t *testing.T) {
 		{
 			name: "invalid watch buffer size",
 			config: &pollingNotifierConfig{
-				historyPoll: func(ctx context.Context, grp string, res string, since int64) ([]*historyPollResponse, error) {
+				historyPoll: func(ctx context.Context, grp string, res string, since int64, limit int) ([]*historyPollResponse, error) {
 					return nil, nil
 				},
 				listLatestRVs:   func(ctx context.Context) (groupResourceRV, error) { return nil, nil },
@@ -118,7 +121,7 @@ func TestPollingNotifierConfig(t *testing.T) {
 		{
 			name: "invalid polling interval",
 			config: &pollingNotifierConfig{
-				historyPoll: func(ctx context.Context, grp string, res string, since int64) ([]*historyPollResponse, error) {
+				historyPoll: func(ctx context.Context, grp string, res string, since int64, limit int) ([]*historyPollResponse, error) {
 					return nil, nil
 				},
 				listLatestRVs:   func(ctx context.Context) (groupResourceRV, error) { return nil, nil },
@@ -134,7 +137,7 @@ func TestPollingNotifierConfig(t *testing.T) {
 		{
 			name: "missing done channel",
 			config: &pollingNotifierConfig{
-				historyPoll: func(ctx context.Context, grp string, res string, since int64) ([]*historyPollResponse, error) {
+				historyPoll: func(ctx context.Context, grp string, res string, since int64, limit int) ([]*historyPollResponse, error) {
 					return nil, nil
 				},
 				listLatestRVs:   func(ctx context.Context) (groupResourceRV, error) { return nil, nil },
@@ -149,7 +152,7 @@ func TestPollingNotifierConfig(t *testing.T) {
 		{
 			name: "missing dialect",
 			config: &pollingNotifierConfig{
-				historyPoll: func(ctx context.Context, grp string, res string, since int64) ([]*historyPollResponse, error) {
+				historyPoll: func(ctx context.Context, grp string, res string, since int64, limit int) ([]*historyPollResponse, error) {
 					return nil, nil
 				},
 				listLatestRVs:   func(ctx context.Context) (groupResourceRV, error) { return nil, nil },
@@ -215,7 +218,7 @@ func TestPollingNotifier(t *testing.T) {
 
 		var historyPollCalledCounter int
 		once := sync.Once{}
-		historyPoll := func(ctx context.Context, grp string, res string, since int64) ([]*historyPollResponse, error) {
+		historyPoll := func(ctx context.Context, grp string, res string, since int64, limit int) ([]*historyPollResponse, error) {
 			// only assert the first time - this may be called multiple times
 			// depending on the host hardware etc, due to timing issues...
 			historyPollCalledCounter++
@@ -276,7 +279,7 @@ func TestPollingNotifier(t *testing.T) {
 			}, nil
 		}
 
-		historyPoll := func(ctx context.Context, grp string, res string, since int64) ([]*historyPollResponse, error) {
+		historyPoll := func(ctx context.Context, grp string, res string, since int64, limit int) ([]*historyPollResponse, error) {
 			return nil, errTest
 		}
 
@@ -320,7 +323,7 @@ func TestPollingNotifier(t *testing.T) {
 			log:             &logging.NoOpLogger{},
 			bulkLock:        &bulkLock{},
 			listLatestRVs:   func(ctx context.Context) (groupResourceRV, error) { return nil, nil },
-			historyPoll: func(ctx context.Context, grp string, res string, since int64) ([]*historyPollResponse, error) {
+			historyPoll: func(ctx context.Context, grp string, res string, since int64, limit int) ([]*historyPollResponse, error) {
 				return nil, nil
 			},
 			done: done,
@@ -356,7 +359,7 @@ func TestPollingNotifier(t *testing.T) {
 			log:             &logging.NoOpLogger{},
 			bulkLock:        &bulkLock{},
 			listLatestRVs:   func(ctx context.Context) (groupResourceRV, error) { return nil, nil },
-			historyPoll: func(ctx context.Context, grp string, res string, since int64) ([]*historyPollResponse, error) {
+			historyPoll: func(ctx context.Context, grp string, res string, since int64, limit int) ([]*historyPollResponse, error) {
 				return nil, nil
 			},
 			done: make(chan struct{}),
@@ -388,7 +391,10 @@ type fakePollStore struct {
 	tableRV map[string]int64
 	history []*historyPollResponse
 	polls   int
+	limits  []int
 	failing int
+	// failAt fails the poll with this 1-based number.
+	failAt int
 	// duringPoll runs in historyPoll before (selected=false) and after
 	// (selected=true) the rows are read. Set it and failing before starting
 	// the poller.
@@ -414,6 +420,21 @@ func (s *fakePollStore) commit(grp, res string, names ...string) {
 	s.tableRV[grp+"/"+res] = rv
 }
 
+// commitAt stores rows at the given RVs, which may repeat.
+func (s *fakePollStore) commitAt(grp, res string, rows map[string]int64) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, name := range slices.Sorted(maps.Keys(rows)) {
+		rv := rows[name]
+		s.history = append(s.history, &historyPollResponse{
+			Key:             resourcepb.ResourceKey{Namespace: "default", Group: grp, Resource: res, Name: name},
+			ResourceVersion: rv,
+			Action:          int(resourcepb.WatchEvent_ADDED),
+		})
+		s.tableRV[grp+"/"+res] = max(s.tableRV[grp+"/"+res], rv+1)
+	}
+}
+
 func (s *fakePollStore) listLatestRVs(context.Context) (groupResourceRV, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -428,14 +449,15 @@ func (s *fakePollStore) listLatestRVs(context.Context) (groupResourceRV, error) 
 	return grv, nil
 }
 
-func (s *fakePollStore) historyPoll(_ context.Context, grp, res string, since int64) ([]*historyPollResponse, error) {
+func (s *fakePollStore) historyPoll(_ context.Context, grp, res string, since int64, limit int) ([]*historyPollResponse, error) {
 	if s.duringPoll != nil {
 		s.duringPoll(false)
 	}
 	s.mu.Lock()
 	s.polls++
-	if s.failing > 0 {
-		s.failing--
+	s.limits = append(s.limits, limit)
+	if s.failing > 0 || s.polls == s.failAt {
+		s.failing = max(s.failing-1, 0)
 		s.mu.Unlock()
 		return nil, errTest
 	}
@@ -444,6 +466,12 @@ func (s *fakePollStore) historyPoll(_ context.Context, grp, res string, since in
 		if rec.Key.Group == grp && rec.Key.Resource == res && rec.ResourceVersion > since {
 			out = append(out, rec)
 		}
+	}
+	slices.SortStableFunc(out, func(a, b *historyPollResponse) int {
+		return cmp.Compare(a.ResourceVersion, b.ResourceVersion)
+	})
+	if limit > 0 && len(out) > limit {
+		out = out[:limit]
 	}
 	s.mu.Unlock()
 	if s.duringPoll != nil {
@@ -461,11 +489,11 @@ func (s *fakePollStore) pollCount() int {
 const fakePollInterval = 100 * time.Millisecond
 
 // startFakePoller must run inside a synctest bubble.
-func startFakePoller(t *testing.T, store *fakePollStore) <-chan *resource.WrittenEvent {
+func startFakePoller(t *testing.T, store *fakePollStore, opts ...func(*pollingNotifierConfig)) <-chan *resource.WrittenEvent {
 	t.Helper()
 	done := make(chan struct{})
 	t.Cleanup(func() { close(done) })
-	n, err := newPollingNotifier(&pollingNotifierConfig{
+	cfg := &pollingNotifierConfig{
 		dialect:         sqltemplate.PostgreSQL,
 		pollingInterval: fakePollInterval,
 		watchBufferSize: 100,
@@ -474,7 +502,11 @@ func startFakePoller(t *testing.T, store *fakePollStore) <-chan *resource.Writte
 		listLatestRVs:   store.listLatestRVs,
 		historyPoll:     store.historyPoll,
 		done:            done,
-	})
+	}
+	for _, opt := range opts {
+		opt(cfg)
+	}
+	n, err := newPollingNotifier(cfg)
 	require.NoError(t, err)
 	events, err := n.notify(t.Context())
 	require.NoError(t, err)
@@ -582,5 +614,86 @@ func TestPollingNotifierPollsOnlyChangedCollections(t *testing.T) {
 			require.Equal(t, []string{"a/3"}, drainEvents(events))
 			require.Equal(t, 3, store.pollCount())
 		})
+	})
+}
+
+func TestPollingNotifierStopsWithStalledConsumer(t *testing.T) {
+	for _, stopBy := range []string{"context", "done"} {
+		t.Run("stopped by "+stopBy, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				store := newFakePollStore()
+				done := make(chan struct{})
+				ctx, cancel := context.WithCancel(t.Context())
+				defer cancel()
+				n, err := newPollingNotifier(&pollingNotifierConfig{
+					dialect:         sqltemplate.PostgreSQL,
+					pollingInterval: fakePollInterval,
+					watchBufferSize: 1,
+					log:             &logging.NoOpLogger{},
+					bulkLock:        &bulkLock{},
+					listLatestRVs:   store.listLatestRVs,
+					historyPoll:     store.historyPoll,
+					done:            done,
+				})
+				require.NoError(t, err)
+				events, err := n.notify(ctx)
+				require.NoError(t, err)
+
+				store.commit("g", "r", "a", "b", "c")
+				waitTicks(2)
+				require.Len(t, events, 1, "the poller should be blocked on a full stream")
+
+				if stopBy == "context" {
+					cancel()
+				} else {
+					close(done)
+				}
+				synctest.Wait()
+
+				<-events
+				select {
+				case e, ok := <-events:
+					require.False(t, ok, "stream should be closed, got %v", e)
+				default:
+					t.Fatal("poller did not exit")
+				}
+			})
+		})
+	}
+}
+
+func TestPollingNotifierAdvancesPastSentEventsOnError(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		store := newFakePollStore()
+		store.commit("g", "r", "existing")
+		store.failAt = 2
+		events := startFakePoller(t, store, func(cfg *pollingNotifierConfig) { cfg.pollPageSize = 2 })
+
+		store.commit("g", "r", "a", "b", "c", "d")
+		waitTicks(5)
+		require.Equal(t, []string{"a/3", "b/4", "c/5", "d/6"}, drainEvents(events), "events sent before the error must not be re-sent")
+	})
+}
+
+func TestPollingNotifierPollsInPages(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		store := newFakePollStore()
+		events := startFakePoller(t, store, func(cfg *pollingNotifierConfig) { cfg.pollPageSize = 2 })
+
+		store.commitAt("g", "new", map[string]int64{
+			"a": 1, "b": 2, "c1": 3, "c2": 3, "c3": 3, "d": 4, "e1": 5, "e2": 5, "f": 6,
+		})
+		waitTicks(1)
+		require.Equal(t, []string{
+			"a/1", "b/2", "c1/3", "c2/3", "c3/3", "d/4", "e1/5", "e2/5", "f/6",
+		}, drainEvents(events), "a new collection is delivered in order within one tick")
+		for _, limit := range store.limits {
+			require.Positive(t, limit, "history must be read in bounded pages")
+		}
+		require.LessOrEqual(t, slices.Max(store.limits), 4, "the limit only grows to fit an RV group")
+
+		store.commitAt("g", "new", map[string]int64{"g": 7})
+		waitTicks(1)
+		require.Equal(t, []string{"g/7"}, drainEvents(events))
 	})
 }
