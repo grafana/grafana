@@ -262,13 +262,15 @@ function normalizeWhitespace(text: string): string {
 
 /**
  * The scroll margin is set when jumping rather than in the target's styles: the sticky height varies
- * with the mega menu and the controls row, and only the page knows it.
+ * with the mega menu and the controls row, and only the page knows it. The window's scroll padding
+ * already keeps it clear of the top bar, and the two add up, so the margin covers only the rest.
  */
 function scrollToElement(target: HTMLElement | null | undefined, stickyTop: number): void {
   if (!target) {
     return;
   }
-  target.style.scrollMarginTop = `${stickyTop}px`;
+  const windowScrollPadding = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
+  target.style.scrollMarginTop = `${Math.max(0, stickyTop - windowScrollPadding)}px`;
   target.scrollIntoView({ block: 'start', behavior: 'smooth' });
 }
 
