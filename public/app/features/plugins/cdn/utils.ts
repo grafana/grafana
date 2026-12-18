@@ -34,3 +34,11 @@ export function transformPluginSourceForCDN({
 
   return newSource;
 }
+
+/*
+  Removes the access token from private plugin CDN URLs, so that they can be logged.
+  e.g. http://my-host.com/_s/<token>/my-plugin/0.3.3/... -> http://my-host.com/_s/REDACTED/my-plugin/0.3.3/...
+ */
+export function redactCDNToken(value: string): string {
+  return value.replace(/\/_s\/[^\/\s"']+/g, '/_s/REDACTED');
+}

@@ -3,6 +3,7 @@ package pluginscdn
 import (
 	"errors"
 	"net/url"
+	"regexp"
 	"strings"
 
 	"github.com/grafana/grafana/pkg/plugins/config"
@@ -19,6 +20,15 @@ const (
 )
 
 var ErrPluginNotCDN = errors.New("plugin is not a cdn plugin")
+
+// tokenSegmentRegexp matches the access token path segment of a private CDN URL.
+var tokenSegmentRegexp = regexp.MustCompile(`/_s/[^/\s"']+`)
+
+// RedactToken replaces any CDN access token in s, which can be a URL or an error message containing
+// URLs, so that it can be logged.
+func RedactToken(s string) string {
+	return tokenSegmentRegexp.ReplaceAllString(s, "/_s/REDACTED")
+}
 
 // Service provides methods for the plugins CDN.
 type Service struct {
@@ -42,6 +52,11 @@ func (s *Service) NewCDNURLConstructor(pluginID, pluginVersion string) URLConstr
 		pluginID:       pluginID,
 		pluginVersion:  pluginVersion,
 	}
+}
+
+// HasToken returns true if the specified plugin has a CDN access token configured.
+func (s *Service) HasToken(pluginID string) bool {
+	return s.cfg.PluginSettings[pluginID][cdnTokenSettingKey] != ""
 }
 
 // IsEnabled returns true if the plugins cdn is enabled.
