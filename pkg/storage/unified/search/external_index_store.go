@@ -26,7 +26,9 @@ type externalIndexState struct {
 }
 
 type externalIndexLease struct {
-	Generation      string `json:"generation"`
+	// Keep the JSON field older writers check for ownership. A fresh token is
+	// required for every claim, even when the writer reuses the active index.
+	Token           string `json:"generation"`
 	ExpiresAtMillis int64  `json:"expiresAtMillis"`
 }
 
@@ -84,7 +86,7 @@ func readExternalIndexHead(ctx context.Context, store kv.KV, key resource.Namesp
 	if err := validatePublishedExternalIndex(state.Active); err != nil {
 		return externalIndexHead{}, err
 	}
-	if lease := state.Writer; lease != nil && (lease.Generation == "" || lease.ExpiresAtMillis <= 0) {
+	if lease := state.Writer; lease != nil && (lease.Token == "" || lease.ExpiresAtMillis <= 0) {
 		return externalIndexHead{}, fmt.Errorf("incomplete external search writer lease")
 	}
 	return externalIndexHead{sequence: sequence, state: state}, nil

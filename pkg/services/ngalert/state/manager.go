@@ -34,7 +34,7 @@ type AlertInstanceManager interface {
 
 type StatePersister interface {
 	Async(ctx context.Context, instancesProvider AlertInstancesProvider)
-	Sync(ctx context.Context, span trace.Span, ruleKey ngModels.AlertRuleKeyWithGroup, states StateTransitions)
+	Sync(ctx context.Context, span trace.Span, ruleKey ngModels.RuleKey, states StateTransitions)
 }
 
 // Sender is an optional callback intended for sending the states to an alertmanager.
@@ -60,8 +60,6 @@ type Manager struct {
 	images        ImageCapturer
 	historian     Historian
 	externalURL   *url.URL
-
-	rulesPerRuleGroupLimit int64
 
 	// maxLabelValueSize caps the byte length of any single expanded label/annotation
 	// value written into state. A non-positive value disables the clamp.
@@ -91,8 +89,6 @@ type ManagerCfg struct {
 	StatePeriodicSaveInterval time.Duration
 	// StatePeriodicSaveJitterEnabled enables jitter for periodic state saves to distribute database load.
 	StatePeriodicSaveJitterEnabled bool
-
-	RulesPerRuleGroupLimit int64
 
 	// MaxLabelValueSize caps the byte length of any single expanded label/annotation
 	// value written into state. Zero uses [DefaultMaxLabelValueSize]; a negative
@@ -140,20 +136,19 @@ func NewManager(cfg ManagerCfg, statePersister StatePersister) *Manager {
 	}
 
 	m := &Manager{
-		cache:                  c,
-		ResendDelay:            ResendDelay, // TODO: make this configurable
-		ResolvedRetention:      cfg.ResolvedRetention,
-		log:                    cfg.Log,
-		metrics:                cfg.Metrics,
-		instanceStore:          cfg.InstanceStore,
-		images:                 cfg.Images,
-		historian:              cfg.Historian,
-		clock:                  cfg.Clock,
-		externalURL:            cfg.ExternalURL,
-		rulesPerRuleGroupLimit: cfg.RulesPerRuleGroupLimit,
-		maxLabelValueSize:      maxLabelValueSize,
-		persister:              statePersister,
-		tracer:                 cfg.Tracer,
+		cache:             c,
+		ResendDelay:       ResendDelay, // TODO: make this configurable
+		ResolvedRetention: cfg.ResolvedRetention,
+		log:               cfg.Log,
+		metrics:           cfg.Metrics,
+		instanceStore:     cfg.InstanceStore,
+		images:            cfg.Images,
+		historian:         cfg.Historian,
+		clock:             cfg.Clock,
+		externalURL:       cfg.ExternalURL,
+		maxLabelValueSize: maxLabelValueSize,
+		persister:         statePersister,
+		tracer:            cfg.Tracer,
 
 		ignorePendingForNoDataAndError: cfg.IgnorePendingForNoDataAndError,
 
@@ -178,12 +173,20 @@ func (st *Manager) Run(ctx context.Context) error {
 	return nil
 }
 
-func (st *Manager) Warm(ctx context.Context, orgReader OrgReader, rulesReader RuleReader, instanceReader InstanceReader) {
+// WarmRule is a rule whose persisted state Warm loads.
+type WarmRule struct {
+	Key ngModels.RuleKey
+	// Annotations are used for states that were persisted without annotations.
+	Annotations map[string]string
+}
+
+// Warm loads the persisted state of the given rules into the cache and marks the manager ready, even if loading fails.
+func (st *Manager) Warm(ctx context.Context, rules []WarmRule, instanceReader InstanceReader) {
 	logger := st.log.FromContext(ctx)
 
 	success := true
 	startTime := time.Now()
-	rulesCount := 0
+	rulesCount := len(rules)
 	statesCount := 0
 	defer func() {
 		// TODO this is how it works since the inception. This needs to be reviewed and changed because it has an implication for state history.
@@ -196,7 +199,7 @@ func (st *Manager) Warm(ctx context.Context, orgReader OrgReader, rulesReader Ru
 		logger.Info("State cache has been initialized", "rules", rulesCount, "states", statesCount, "duration", time.Since(startTime))
 	}()
 
-	if orgReader == nil || rulesReader == nil || instanceReader == nil {
+	if instanceReader == nil {
 		logger.Error("Unable to warm state cache, missing required store readers")
 		success = false
 		return
@@ -204,47 +207,24 @@ func (st *Manager) Warm(ctx context.Context, orgReader OrgReader, rulesReader Ru
 
 	logger.Info("Warming state cache for startup")
 
-	orgIds, err := orgReader.FetchOrgIds(ctx)
-	if err != nil {
-		logger.Error("Unable to warm state cache, failed to fetch org IDs", "error", err)
-		success = false
-		return
+	orgIds := make([]int64, 0)
+	annotationsByOrg := make(map[int64]map[string]map[string]string)
+	for _, rule := range rules {
+		// The cache holds alert rule state only, by UID, so a rule of another kind that shares the UID must not load it.
+		if rule.Key.Type != ngModels.RuleTypeAlerting {
+			continue
+		}
+		byUID, ok := annotationsByOrg[rule.Key.OrgID]
+		if !ok {
+			byUID = make(map[string]map[string]string)
+			annotationsByOrg[rule.Key.OrgID] = byUID
+			orgIds = append(orgIds, rule.Key.OrgID)
+		}
+		byUID[rule.Key.UID] = rule.Annotations
 	}
 
 	for _, orgId := range orgIds {
-		// Get Rules
-		ruleCmd := ngModels.ListAlertRulesQuery{
-			OrgID: orgId,
-		}
-		alertRules, err := rulesReader.ListAlertRules(ctx, &ruleCmd)
-		if err != nil {
-			logger.Error("Unable to fetch rules", "error", err)
-			success = false
-			continue
-		}
-		rulesCount += len(alertRules)
-
-		ruleByUID := make(map[string]*ngModels.AlertRule, len(alertRules))
-		groupSizes := make(map[string]int64)
-		for _, rule := range alertRules {
-			ruleByUID[rule.UID] = rule
-			groupSizes[rule.RuleGroup] += 1
-		}
-
-		// Emit a warning if we detect a large group.
-		// We will not enforce this here, but it's convenient to emit the warning here as we load up all the rules.
-		for name, size := range groupSizes {
-			if st.rulesPerRuleGroupLimit > 0 && size > st.rulesPerRuleGroupLimit {
-				logger.Warn(
-					"Large rule group was loaded. Large groups are discouraged and changes to them may be disallowed in the future.",
-					"limit", st.rulesPerRuleGroupLimit,
-					"actual", size,
-					"group", name,
-				)
-			}
-		}
-
-		// Get Instances
+		annotationsByUID := annotationsByOrg[orgId]
 		cmd := ngModels.ListAlertInstancesQuery{
 			RuleOrgID: orgId,
 		}
@@ -256,7 +236,7 @@ func (st *Manager) Warm(ctx context.Context, orgReader OrgReader, rulesReader Ru
 		}
 		// TODO change this to consider situation when there is already a state, e.g. when readiness probe expired and state started from scratch.
 		for _, entry := range alertInstances {
-			ruleForEntry, ok := ruleByUID[entry.RuleUID]
+			ruleAnnotations, ok := annotationsByUID[entry.RuleUID]
 			if !ok {
 				continue
 			}
@@ -265,7 +245,7 @@ func (st *Manager) Warm(ctx context.Context, orgReader OrgReader, rulesReader Ru
 
 			// Use persisted annotations if available, otherwise fall back to rule annotations
 			if len(state.Annotations) == 0 {
-				state.Annotations = ruleForEntry.Annotations
+				state.Annotations = ruleAnnotations
 			}
 			if state.Annotations == nil {
 				state.Annotations = make(map[string]string)
@@ -282,7 +262,7 @@ func (st *Manager) Get(orgID int64, alertRuleUID string, stateId data.Fingerprin
 }
 
 // DeleteStateByRuleUID removes the rule instances from cache and instanceStore.
-func (st *Manager) DeleteStateByRuleUID(ctx context.Context, ruleKey ngModels.AlertRuleKeyWithGroup, reason string) []StateTransition {
+func (st *Manager) DeleteStateByRuleUID(ctx context.Context, ruleKey ngModels.RuleKey, reason string) []StateTransition {
 	logger := st.log.FromContext(ctx)
 	logger.Debug("Resetting state of the rule")
 
@@ -329,7 +309,11 @@ func (st *Manager) DeleteStateByRuleUID(ctx context.Context, ruleKey ngModels.Al
 	return transitions
 }
 
-func (st *Manager) ForgetStateByRuleUID(ctx context.Context, ruleKey ngModels.AlertRuleKeyWithGroup) []*State {
+func (st *Manager) ForgetStateByRuleUID(ctx context.Context, ruleKey ngModels.RuleKey) []*State {
+	// The cache holds alert rule state only, by UID, so another kind must not remove it.
+	if ruleKey.Type != ngModels.RuleTypeAlerting {
+		return nil
+	}
 	logger := st.log.FromContext(ctx)
 	logger.Debug("Removing rule state from cache")
 
@@ -343,7 +327,7 @@ func (st *Manager) ResetStateByRuleUID(ctx context.Context, rule *ngModels.Alert
 		return nil
 	}
 
-	ruleKey := rule.GetKeyWithGroup()
+	ruleKey := rule.GetRuleKey()
 	transitions := st.DeleteStateByRuleUID(ctx, ruleKey, reason)
 
 	if st.historian == nil || len(transitions) == 0 {
@@ -444,7 +428,7 @@ func (st *Manager) ProcessEvalResults(
 		statesToSend = st.updateLastSentAt(allChanges, evaluatedAt)
 	}
 
-	st.persister.Sync(ctx, span, alertRule.GetKeyWithGroup(), allChanges)
+	st.persister.Sync(ctx, span, alertRule.GetRuleKey(), allChanges)
 	if st.historian != nil {
 		st.historian.Record(ctx, history_model.NewRuleMeta(alertRule, logger), allChanges)
 	}

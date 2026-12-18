@@ -152,3 +152,7 @@ export const insertPathNodesIntoTree = (tree: TreeNode, path: ScopeNode[]) => {
   }
   return newTree;
 };
+
+export const getTreeItemElementId = (scopeNodeId?: string) => {
+  return scopeNodeId ? `scopes-tree-item-${scopeNodeId}` : undefined;
+};

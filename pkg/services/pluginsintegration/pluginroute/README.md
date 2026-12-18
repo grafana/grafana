@@ -32,7 +32,7 @@ with the legacy store in `Options.Settings.LegacyStore`.
 The caller owns authentication and must populate `identity.Requester` in the
 request context. The handler then checks namespace access, plugin access, and
 manifest kind policies. Resource and folder permissions remain enforced by
-unified storage. The router declares manifest roles and resolves wildcard settings
+unified storage. The router declares manifest roles and resolves default settings
 storage configuration at startup. Other callers must provision roles and configure
 their dual-write service for the plugin's settings resource before constructing a
 handler.
@@ -86,6 +86,17 @@ The manifest group must be a DNS name ending in `.ext.grafana.app`
 (`ValidateManifest`). Only served versions are exposed, with the preferred
 version first. The generated OpenAPI document uses each kind's schema for
 request bodies, responses, and examples.
+
+### Known issue with field ownership during plugin conversion
+
+When a plugin converts a stored resource to another API version, Grafana clears
+`metadata.managedFields` on the converted object. Field paths can change between
+versions, so copied ownership may refer to different fields. A subsequent
+server-side apply through that version can overwrite fields without reporting
+a conflict with the previous manager.
+
+Use the same API version for all writers that rely on ownership conflicts.
+Reads without plugin conversion retain the stored ownership information.
 
 ## Custom routes
 

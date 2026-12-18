@@ -2,6 +2,7 @@ package resource
 
 import (
 	"context"
+	"net/http"
 	"testing"
 	"time"
 
@@ -197,7 +198,10 @@ func TestHybridSearch_ExternalServiceStillNeedsGetPermission(t *testing.T) {
 				return
 			}
 			if tc.wantAuthzError {
-				require.Equal(t, codes.Internal, status.Code(err))
+				res := rpcErrorResult(t, err)
+				require.Equal(t, codes.PermissionDenied, status.Code(err))
+				require.Equal(t, int32(http.StatusForbidden), res.GetCode())
+				require.Contains(t, res.GetMessage(), collection+":get")
 				require.Nil(t, resp, "failed authorization must not return a partial response")
 				require.Positive(t, backend.resolveCalls)
 				return
@@ -792,4 +796,25 @@ func (r *perBucketRateLimiter) Allow(_ context.Context, key string, _ time.Durat
 
 func (r *perBucketRateLimiter) SweepOlderThan(context.Context, time.Time) (int64, error) {
 	return 0, nil
+}
+
+func TestHybridSearch_LexicalLegKeepsMissingServicePermission(t *testing.T) {
+	key := validKey()
+	// No semantic results, so the outcome comes from the lexical leg's search preflight.
+	s, index, _ := newHybridTestServer(lexFieldValueResponse(), &fakeVectorBackend{})
+	caller := &identity.StaticRequester{
+		Type: authlib.TypeAccessPolicy, Namespace: key.Namespace, AccessToken: "verified-access-token",
+		AccessTokenClaims: &authnlib.Claims[authnlib.AccessTokenClaims]{Rest: authnlib.AccessTokenClaims{
+			Permissions: []string{"folder.grafana.app/folders:get"},
+		}},
+	}
+
+	resp, err := s.HybridSearch(authlib.WithAuthInfo(t.Context(), caller), &resourcepb.HybridSearchRequest{Key: key, Query: "q"})
+
+	require.Nil(t, resp)
+	res := rpcErrorResult(t, err)
+	require.Equal(t, codes.PermissionDenied, status.Code(err))
+	require.Equal(t, int32(http.StatusForbidden), res.GetCode())
+	require.Contains(t, res.GetMessage(), key.Group+"/"+key.Resource+":get")
+	require.Nil(t, index.gotReq, "the preflight must reject before the index is queried")
 }

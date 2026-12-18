@@ -9,11 +9,13 @@ import { appEvents } from 'app/core/app_events';
 import { contextSrv } from 'app/core/services/context_srv';
 import { rememberLoginSectionTitle } from 'app/core/services/loginSectionTitle';
 import { isShallowEqual } from 'app/core/utils/isShallowEqual';
+import { isKioskMode } from 'app/core/utils/url';
 import { KioskMode } from 'app/types/dashboard';
 
 import { type RouteDescriptor } from '../../navigation/types';
 
 import { clampMenuWidth, DEFAULT_MENU_WIDTH } from './MegaMenu/menuWidth';
+import { getNavExperimentPayload } from './MegaMenu/navExperiment';
 import { type ReturnToPreviousProps } from './ReturnToPrevious/ReturnToPrevious';
 
 export interface AppChromeState {
@@ -210,6 +212,7 @@ export class AppChromeService {
     }
     reportInteraction('grafana_mega_menu_open', {
       state: newOpenState,
+      ...getNavExperimentPayload(),
     });
     this.update({
       megaMenuOpen: newOpenState,
@@ -224,7 +227,7 @@ export class AppChromeService {
     if (updatePersistedState) {
       store.set(DOCKED_LOCAL_STORAGE_KEY, newDockedState);
     }
-    reportInteraction('grafana_mega_menu_docked', { state: newDockedState });
+    reportInteraction('grafana_mega_menu_docked', { state: newDockedState, ...getNavExperimentPayload() });
     this.update({
       megaMenuDocked: newDockedState,
       megaMenuPeek: false,
@@ -306,16 +309,8 @@ export class AppChromeService {
   }
 
   public setKioskModeFromUrl(kiosk: UrlQueryValue) {
-    let newKioskMode: KioskMode | undefined;
-
-    switch (kiosk) {
-      case '1':
-      case true:
-        newKioskMode = KioskMode.Full;
-    }
-
-    if (newKioskMode && newKioskMode !== this.state.getValue().kioskMode) {
-      this.update({ kioskMode: newKioskMode });
+    if (isKioskMode(kiosk) && this.state.getValue().kioskMode !== KioskMode.Full) {
+      this.update({ kioskMode: KioskMode.Full });
     }
   }
 

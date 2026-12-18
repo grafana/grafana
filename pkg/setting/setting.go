@@ -621,6 +621,7 @@ type Cfg struct {
 	// Geomap base layer config
 	GeomapDefaultBaseLayerConfig map[string]any
 	GeomapEnableCustomBaseLayers bool
+	GeomapCartoAPIKey            string
 
 	// Unified Alerting
 	UnifiedAlerting UnifiedAlertingSettings
@@ -1045,6 +1046,7 @@ func RedactedValue(key, value string) string {
 		"PROXY_TOKEN$",
 		"EXCHANGE_TOKEN$",
 		"CLIENT_TOKEN$",
+		"CARTO_API_KEY$",
 	} {
 		if match, err := regexp.MatchString(pattern, uppercased); match && err == nil {
 			return RedactedPassword
@@ -1882,6 +1884,7 @@ func (cfg *Cfg) parseINIFile(iniFile *ini.File) error {
 		}
 	}
 	cfg.GeomapEnableCustomBaseLayers = geomapSection.Key("enable_custom_baselayers").MustBool(true)
+	cfg.GeomapCartoAPIKey = valueAsString(geomapSection, "carto_api_key", "")
 
 	cfg.readRemoteCacheSettings()
 	cfg.readDateFormats()

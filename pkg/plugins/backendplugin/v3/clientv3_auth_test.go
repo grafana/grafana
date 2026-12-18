@@ -13,7 +13,7 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/metadata"
 
-	pluginv3 "github.com/grafana/grafana-app-sdk/plugin/genproto/grafana/plugin/v3"
+	pluginproto "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/v3/plugin"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 )
 
@@ -88,7 +88,7 @@ func TestWithAuthenticationExchangesForCaller(t *testing.T) {
 			client, err := WithAuthentication(inner, "example-app", []string{"example.grafana.app"}, exchanger)
 			require.NoError(t, err)
 
-			_, err = client.CallRoute(tt.ctx, pluginv3.CallRouteRequest_builder{Group: new("example.grafana.app"), Namespace: new("stacks-1")}.Build())
+			_, err = client.CallRoute(tt.ctx, pluginproto.CallRouteRequest_builder{Group: new("example.grafana.app"), Version: new("v1"), Namespace: new("stacks-1")}.Build())
 			require.NoError(t, err)
 
 			require.Len(t, exchanged, 1)
@@ -108,7 +108,7 @@ func TestWithAuthenticationExchangesForCaller(t *testing.T) {
 		require.NoError(t, err)
 
 		ctx := identity.WithRequester(t.Context(), &identity.StaticRequester{Namespace: "stacks-1", IDToken: "user-id-token"})
-		_, err = client.CallRoute(ctx, pluginv3.CallRouteRequest_builder{Group: new("example.grafana.app"), Namespace: new("stacks-1")}.Build())
+		_, err = client.CallRoute(ctx, pluginproto.CallRouteRequest_builder{Group: new("example.grafana.app"), Version: new("v1"), Namespace: new("stacks-1")}.Build())
 		require.NoError(t, err)
 		require.Len(t, exchanged, 1)
 		require.Equal(t, []any{"example.grafana.app"}, exchanged[0]["audiences"])
@@ -121,7 +121,7 @@ func TestWithAuthenticationExchangesForCaller(t *testing.T) {
 		require.NoError(t, err)
 
 		ctx := identity.WithRequester(t.Context(), &identity.StaticRequester{Namespace: "stacks-1", IDToken: "user-id-token"})
-		_, err = client.CallRoute(ctx, pluginv3.CallRouteRequest_builder{Group: new("other.grafana.app"), Namespace: new("stacks-1")}.Build())
+		_, err = client.CallRoute(ctx, pluginproto.CallRouteRequest_builder{Group: new("other.grafana.app"), Version: new("v1"), Namespace: new("stacks-1")}.Build())
 		require.ErrorContains(t, err, "is not served by this plugin")
 		require.Empty(t, exchanged)
 		require.Nil(t, inner.ctx, "the request must not reach the plugin")
@@ -134,7 +134,7 @@ func TestWithAuthenticationExchangesForCaller(t *testing.T) {
 		require.NoError(t, err)
 
 		ctx := identity.WithRequester(t.Context(), &identity.StaticRequester{Namespace: "stacks-1"})
-		_, err = client.CallRoute(ctx, pluginv3.CallRouteRequest_builder{Group: new("example.grafana.app"), Namespace: new("stacks-1")}.Build())
+		_, err = client.CallRoute(ctx, pluginproto.CallRouteRequest_builder{Group: new("example.grafana.app"), Version: new("v1"), Namespace: new("stacks-1")}.Build())
 		require.ErrorContains(t, err, "caller access or ID token is required")
 		require.Empty(t, exchanged)
 		require.Nil(t, inner.ctx, "the request must not reach the plugin")
@@ -146,15 +146,27 @@ type recordingClientV3 struct {
 	ctx context.Context
 }
 
-func (c *recordingClientV3) AdmissionReview(context.Context, *pluginv3.AdmissionReviewRequest) (*pluginv3.AdmissionReviewResponse, error) {
-	return &pluginv3.AdmissionReviewResponse{}, nil
+func (c *recordingClientV3) AdmissionReview(context.Context, *pluginproto.AdmissionReviewRequest) (*pluginproto.AdmissionReviewResponse, error) {
+	return &pluginproto.AdmissionReviewResponse{}, nil
 }
 
-func (c *recordingClientV3) CallRoute(ctx context.Context, _ *pluginv3.CallRouteRequest) (grpc.ServerStreamingClient[pluginv3.CallRouteResponse], error) {
+func (c *recordingClientV3) CallRoute(ctx context.Context, _ *pluginproto.CallRouteRequest) (grpc.ServerStreamingClient[pluginproto.CallRouteResponse], error) {
 	c.ctx = ctx
 	return nil, nil
 }
 
-func (c *recordingClientV3) ConvertObjects(context.Context, *pluginv3.ConvertObjectsRequest) (*pluginv3.ConvertObjectsResponse, error) {
-	return &pluginv3.ConvertObjectsResponse{}, nil
+func (c *recordingClientV3) ConvertObjects(context.Context, *pluginproto.ConvertObjectsRequest) (*pluginproto.ConvertObjectsResponse, error) {
+	return &pluginproto.ConvertObjectsResponse{}, nil
+}
+
+func (c *recordingClientV3) QueryChunkedData(context.Context, *pluginproto.QueryChunkedDataRequest) (grpc.ServerStreamingClient[pluginproto.QueryChunkedDataResponse], error) {
+	panic("unimplemented")
+}
+
+func (c *recordingClientV3) CheckHealth(context.Context, *pluginproto.CheckHealthRequest) (*pluginproto.CheckHealthResponse, error) {
+	panic("unimplemented")
+}
+
+func (c *recordingClientV3) CollectMetrics(context.Context, *pluginproto.CollectMetricsRequest) (*pluginproto.CollectMetricsResponse, error) {
+	panic("unimplemented")
 }
