@@ -229,25 +229,34 @@ export const ActionCards: StoryFn<typeof Card> = (args) => {
 /**
  * Card can have a disabled state, effectively making it and its actions non-clickable.
  * If there are any actions, they will be disabled instead of the whole card.
+ * The heading, description and metadata use the disabled text color.
  */
 export const DisabledState: StoryFn<typeof Card> = (args) => {
   return (
-    <Card noMargin disabled>
-      <Card.Heading>1-ops-tools1-fallback</Card.Heading>
-      <Card.Meta>Grafana https://ops-us-east4.grafana.net/api/prom</Card.Meta>
-      <Card.Figure>
-        <img src={logo} alt="Grafana Logo" width="40" height="40" />
-      </Card.Figure>
-      <Card.Actions>
-        <Button key="settings" variant="secondary">
-          Settings
-        </Button>
-        <Button key="explore" variant="secondary">
-          Explore
-        </Button>
-      </Card.Actions>
-      <Card.SecondaryActions>{getOverflowMenu(true)}</Card.SecondaryActions>
-    </Card>
+    <Stack direction="column" gap={2}>
+      <Card noMargin disabled>
+        <Card.Heading>1-ops-tools1-fallback</Card.Heading>
+        <Card.Meta>Grafana https://ops-us-east4.grafana.net/api/prom</Card.Meta>
+        <Card.Description>Metrics from the ops cluster</Card.Description>
+        <Card.Figure>
+          <img src={logo} alt="Grafana Logo" width="40" height="40" />
+        </Card.Figure>
+        <Card.Actions>
+          <Button key="settings" variant="secondary">
+            Settings
+          </Button>
+          <Button key="explore" variant="secondary">
+            Explore
+          </Button>
+        </Card.Actions>
+        <Card.SecondaryActions>{getOverflowMenu(true)}</Card.SecondaryActions>
+      </Card>
+      <Card noMargin disabled href="#">
+        <Card.Heading>1-ops-tools1-fallback</Card.Heading>
+        <Card.Meta>Grafana https://ops-us-east4.grafana.net/api/prom</Card.Meta>
+        <Card.Description>A disabled card with a link</Card.Description>
+      </Card>
+    </Stack>
   );
 };
 
