@@ -173,7 +173,7 @@ func ExportResources(ctx context.Context, options provisioning.ExportJobOptions,
 // Unlike the full export, this does not write the entire instance folder tree.
 // Named folders and all their descendants are exported as long
 // as they are not managed by another manager.
-// Named folders are moved to the top of the repository.
+// A named folder with no named folder above it is written at the top of the repository.
 func ExportSpecificResources(ctx context.Context, options provisioning.ExportJobOptions, folderClient dynamic.ResourceInterface, clients resources.ResourceClients, repositoryResources resources.RepositoryResources, progress jobs.JobProgressRecorder, generateNewUIDs bool) error {
 	progress.SetMessage(ctx, "start selective resource export")
 

@@ -18,7 +18,6 @@ var (
 	DashboardResourceV2       = dashboardV2.DashboardResourceInfo.GroupVersionResource()
 	DashboardResourceV2alpha1 = dashboardV2alpha1.DashboardResourceInfo.GroupVersionResource()
 	DashboardResourceV2beta1  = dashboardV2beta1.DashboardResourceInfo.GroupVersionResource()
-	FolderResource            = folderV1beta1.FolderResourceInfo.GroupVersionResource()
 	FolderKind                = folderV1beta1.FolderResourceInfo.GroupVersionKind()
 )
 
