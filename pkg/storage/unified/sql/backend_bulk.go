@@ -1102,5 +1102,5 @@ func (w *bulkWroker) collectStats(key *resourcepb.ResourceKey, summary *resource
 			&summary.Count,
 			&summary.ResourceVersion)
 	}
-	return err
+	return rows.Err()
 }

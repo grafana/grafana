@@ -35,7 +35,7 @@ func testStore(clusterScoped, hasStatus bool) *Store {
 	}
 	// mirror the New wiring so scope checks route through the store
 	s.Store = &registry.Store{CreateStrategy: s, UpdateStrategy: s, DeleteStrategy: s}
-	fieldManager, err := newFieldManager(s.gvk, s.GetResetFields())
+	fieldManager, err := s.newFieldManager(nil)
 	if err != nil {
 		panic(err)
 	}
