@@ -12,6 +12,9 @@ const loadCss = async (): Promise<CodeMirrorExtension> =>
 const loadGo = async (): Promise<CodeMirrorExtension> =>
   (await import(/* webpackChunkName: "codemirror-lang-go" */ '@codemirror/lang-go')).go();
 
+const loadHcl = async (): Promise<CodeMirrorExtension> =>
+  (await import(/* webpackChunkName: "codemirror-lang-hcl" */ './hcl')).hclLanguage;
+
 const loadHtml = async (): Promise<CodeMirrorExtension> =>
   (await import(/* webpackChunkName: "codemirror-lang-html" */ '@codemirror/lang-html')).html();
 
@@ -86,6 +89,8 @@ const resolveLoad = (
       return { cacheKey: 'css', load: loadCss };
     case 'go':
       return { cacheKey: 'go', load: loadGo };
+    case 'hcl':
+      return { cacheKey: 'hcl', load: loadHcl };
     case 'html':
       return { cacheKey: 'html', load: loadHtml };
     case 'ini':

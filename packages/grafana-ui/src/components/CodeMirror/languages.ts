@@ -2,6 +2,7 @@
 export const CODE_MIRROR_LANGUAGES = {
   css: 'CSS',
   go: 'Go',
+  hcl: 'Terraform (HCL)',
   html: 'HTML',
   ini: 'INI',
   json: 'JSON',
