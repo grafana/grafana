@@ -80,6 +80,7 @@ func TestLoginConfigHandler(t *testing.T) {
 		fake := ssosettingstests.NewFakeService()
 		fake.ExpectedSSOSettings = []*models.SSOSettings{
 			{Provider: "generic_oauth", Settings: map[string]any{"enabled": true, "name": "OAuth", "icon": "signin", "client_secret": "topsecret"}},
+			{Provider: "unknown", Settings: map[string]any{"enabled": true}},
 			{Provider: "github", Settings: map[string]any{"enabled": false, "name": "GitHub", "icon": "github"}},
 			{Provider: "ldap", Settings: map[string]any{
 				"enabled": true,

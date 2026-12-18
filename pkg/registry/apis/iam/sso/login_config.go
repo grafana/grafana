@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 
 	"k8s.io/kube-openapi/pkg/common"
@@ -98,11 +99,6 @@ func (h *LoginConfigHandler) build(ctx context.Context) (LoginConfigDTO, error) 
 		OAuth:             map[string]LoginOAuthProvider{},
 	}
 
-	oauth := map[string]struct{}{}
-	for _, p := range ssosettings.AllOAuthProviders {
-		oauth[p] = struct{}{}
-	}
-
 	for _, s := range settings {
 		st := s.Settings
 		if s.Provider == social.LDAPProviderName {
@@ -119,7 +115,7 @@ func (h *LoginConfigHandler) build(ctx context.Context) (LoginConfigDTO, error) 
 			dto.SamlName, _ = st["name"].(string)
 			continue
 		}
-		if _, ok := oauth[s.Provider]; !ok {
+		if !slices.Contains(ssosettings.AllOAuthProviders, s.Provider) {
 			continue
 		}
 		name, _ := st["name"].(string)
