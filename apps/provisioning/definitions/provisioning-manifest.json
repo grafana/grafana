@@ -715,6 +715,10 @@
                                         "$ref": "#/components/schemas/PullRequestOptions",
                                         "description": "Pull request options. Only meaningful when Workflows includes \"branch\"."
                                     },
+                                    "socksProxyUsername": {
+                                        "description": "The PDC network ID to reach the git server through. Empty connects directly.",
+                                        "type": "string"
+                                    },
                                     "sync": {
                                         "$ref": "#/components/schemas/SyncOptions",
                                         "description": "Sync settings -- how values are pulled from the repository into grafana"
@@ -2888,6 +2892,10 @@
                                     "pullRequest": {
                                         "$ref": "#/components/schemas/PullRequestOptions",
                                         "description": "Pull request options. Only meaningful when Workflows includes \"branch\"."
+                                    },
+                                    "socksProxyUsername": {
+                                        "description": "The PDC network ID to reach the git server through. Empty connects directly.",
+                                        "type": "string"
                                     },
                                     "sync": {
                                         "$ref": "#/components/schemas/SyncOptions",

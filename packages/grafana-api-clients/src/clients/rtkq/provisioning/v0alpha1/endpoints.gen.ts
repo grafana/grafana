@@ -2060,6 +2060,8 @@ export type RepositorySpec = {
   local?: LocalRepositoryConfig;
   /** Pull request options. Only meaningful when Workflows includes "branch". */
   pullRequest?: PullRequestOptions;
+  /** The PDC network ID to reach the git server through. Empty connects directly. */
+  socksProxyUsername?: string;
   /** Sync settings -- how values are pulled from the repository into grafana */
   sync: SyncOptions;
   /** The repository display name (shown in the UI) */
