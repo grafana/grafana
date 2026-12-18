@@ -79,6 +79,17 @@ type PluginAppInstallerConfig struct {
 	// hooks always use the default provider so pre-commit storage mutations stay
 	// owned by this app.
 	WrapPluginStorageAfterHooks func(base PluginStorageAfterHookProvider) PluginStorageAfterHookProvider
+
+	// TODO(private-plugin-cdn): add WrapPluginStorageBeginHooks, the pre-commit
+	// counterpart of WrapPluginStorageAfterHooks:
+	//
+	//	WrapPluginStorageBeginHooks func(base PluginStorageBeginHookProvider) PluginStorageBeginHookProvider
+	//
+	// Enterprise uses it to run a synchronous GCOM entitlement check before a
+	// Plugin is created or its version changes, because the After hooks are
+	// best-effort and their errors never reach the caller. Thread it through
+	// newPluginStorage (plugin_storage.go) the same way as wrapAfter. See
+	// grafana-catalog-team#1278, "Multitenant Grafana Cloud and plugins-api".
 }
 
 func NewPluginsAppInstaller(
