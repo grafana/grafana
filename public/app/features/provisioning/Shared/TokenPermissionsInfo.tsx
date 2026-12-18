@@ -2,14 +2,14 @@ import { css } from '@emotion/css';
 
 import { type GrafanaTheme2 } from '@grafana/data';
 import { t, Trans } from '@grafana/i18n';
-import { Stack, TextLink, useStyles2 } from '@grafana/ui';
+import { Stack, Text, TextLink, useStyles2 } from '@grafana/ui';
 
 import { type InstructionAvailability } from '../Wizard/types';
 import { getServerOrigin } from '../utils/git';
 
 export function TokenPermissionsInfo({ type, url }: { type: InstructionAvailability; url?: string }) {
   const styles = useStyles2(getStyles);
-  const { tokenText, createTokenLink, createTokenButtonText } = connectStepInstruction({
+  const { tokenText, createTokenLink, createTokenButtonText, note } = connectStepInstruction({
     type,
     serverUrl: getServerOrigin(url),
   });
@@ -35,6 +35,11 @@ export function TokenPermissionsInfo({ type, url }: { type: InstructionAvailabil
           <AccessLevelField key={permission.name} label={permission.name} access={permission.access} />
         ))}
       </ul>
+      {note && (
+        <Text color="secondary" variant="bodySmall">
+          {note}
+        </Text>
+      )}
     </div>
   );
 }
@@ -86,18 +91,28 @@ function getPermissionsForProvider(type: InstructionAvailability): Permission[] 
         { name: 'Administration', access: 'Read-only' },
       ];
     case 'gitlab':
+      // Fine-grained personal access tokens name each resource and action.
+      // Code: Read does not allow git clone or push; those need Download and Push.
       return [
         {
+          name: t('provisioning.gitlab.permissions.code-label', 'Code'),
+          access: t('provisioning.gitlab.permissions.code-download-push', 'Download, Push'),
+        },
+        {
+          name: t('provisioning.gitlab.permissions.project-label', 'Project'),
+          access: t('provisioning.gitlab.permissions.project-read', 'Read'),
+        },
+        {
+          name: t('provisioning.gitlab.permissions.webhook-label', 'Webhook'),
+          access: t('provisioning.gitlab.permissions.webhook-manage', 'Create, Read, Update, Delete'),
+        },
+        {
           name: t('provisioning.gitlab.permissions.repository-label', 'Repository'),
-          access: t('provisioning.gitlab.permissions.repository-read-write', 'Read and write'),
+          access: t('provisioning.gitlab.permissions.repository-read', 'Read'),
         },
         {
-          name: t('provisioning.gitlab.permissions.user-label', 'User'),
-          access: t('provisioning.gitlab.permissions.user-read', 'Read only'),
-        },
-        {
-          name: t('provisioning.gitlab.permissions.api', 'API'),
-          access: t('provisioning.gitlab.permissions.api-read-write', 'Read and write'),
+          name: t('provisioning.gitlab.permissions.work-item-label', 'Work Item'),
+          access: t('provisioning.gitlab.permissions.work-item-create', 'Create'),
         },
       ];
     case 'bitbucket':
@@ -129,7 +144,12 @@ function AccessLevelField({ label, access }: { label: string; access: string }) 
   );
 }
 
-function connectStepInstruction({ type, serverUrl }: { type: InstructionAvailability; serverUrl?: string }) {
+function connectStepInstruction({ type, serverUrl }: { type: InstructionAvailability; serverUrl?: string }): {
+  createTokenLink: string;
+  tokenText: string;
+  createTokenButtonText: string;
+  note?: string;
+} {
   switch (type) {
     case 'bitbucket':
       return {
@@ -144,7 +164,14 @@ function connectStepInstruction({ type, serverUrl }: { type: InstructionAvailabi
       return {
         createTokenLink: 'https://gitlab.com/-/user_settings/personal_access_tokens',
         tokenText: t('provisioning.token-permissions-info.gitlab.token-text', 'GitLab Personal Access Token'),
-        createTokenButtonText: t('provisioning.token-permissions-info.gitlab.create-token-button', 'Add new token'),
+        createTokenButtonText: t(
+          'provisioning.token-permissions-info.gitlab.fine-grained-token-button',
+          'Fine-grained token'
+        ),
+        note: t(
+          'provisioning.token-permissions-info.gitlab.include-project',
+          "Under Group and project access, include the project you're connecting. Legacy, project, and group access tokens use the api, read_user, and write_repository scopes."
+        ),
       };
     case 'githubEnterprise':
       // GitHub Enterprise hosts the token settings on its own server, derived from the repository URL.
