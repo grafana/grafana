@@ -186,6 +186,7 @@ Saved queries are supported in:
 Learn more about saved queries:
 
 - [Saved queries dialog box](#saved-queries-dialog-box)
+- [Saved queries page and inline previews](#saved-queries-page-and-inline-previews)
 - [Roles, permission, and RBAC](#roles-permissions-and-rbac)
 - [How to save a query](#save-a-query)
 - [Variables in saved queries](#variables-in-saved-queries)
@@ -223,11 +224,75 @@ From the **Saved queries** dialog box, you can:
 
 You can apply all the same search, filter, and sort options in the **Starred queries** filter view.
 
+To edit the query itself, close the dialog box, go to **Dashboards** > **Saved queries**, open the query, and click **Edit**.
+This option requires access to the [Saved queries page](#saved-queries-page-and-inline-previews).
+
 {{< admonition type="tip">}}
 When you select a query with a Loki, Mimir, Tempo, or Pyroscope data source, the **Saved queries** dialog box displays a **Drilldown** button.
 Click the button to open the associated Drilldown app, while maintaining the context of the query.
 Learn more about these apps in the [Drilldown documentation](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/visualizations/simplified-exploration/).
 {{< /admonition >}}
+
+### Saved queries page and inline previews
+
+The **Saved queries** page lets you create, edit, and preview queries without leaving Saved queries.
+This experimental experience requires the `grafana.savedQueriesPage` feature toggle.
+If you don't have access to this experience, you can still use the existing dialog box and open queries in Explore.
+For information about feature availability, refer to [Feature toggles](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/setup-grafana/configure-grafana/feature-toggles/).
+
+You need saved-query write permissions to create or edit queries.
+For details, refer to [Roles, permissions, and RBAC](#roles-permissions-and-rbac).
+
+#### Create or edit a query
+
+Use the Saved queries page to compose a new query or update a query you've already saved:
+
+1. In the navigation menu, go to **Dashboards** > **Saved queries**.
+1. Click **New query**, or open an existing query and click **Edit**.
+1. Choose a data source and enter your query in its query editor.
+   For a new query, you can choose any available data source.
+   For an existing query, you can switch to another instance of the same data source type.
+1. Enter or update the title, description, and tags as needed.
+1. Click **Run query** to preview the current query, or press `Ctrl + Enter` or `Cmd + Enter` while editing.
+1. Click **Save** to persist your query and metadata.
+
+Opening the editor and changing fields don't start the first run. Click **Run query** or use its keyboard shortcut to start it.
+After the first run, some data source editors run the query again when you change a field.
+Running a query doesn't save your edits, and **Cancel** on an in-flight run stops execution without saving or discarding the edits.
+If you leave an editor with unsaved changes, Grafana asks you to confirm that you want to discard them.
+Saving an edit updates the stored query for everyone who can access it.
+To keep the original query unchanged, duplicate it before editing.
+For saved queries with multiple targets, the editor shows the first target and leaves the others unchanged.
+
+If **Add from recent queries** is available, click it and choose **Save query** on a history entry to use that entry as the starting point for a new saved query.
+Review the query, data source, and description, then click **Save**.
+If a history entry contains multiple queries, this action uses its first query.
+This option also requires the `queryHistory.recentQueriesUI` feature toggle.
+To start a new query in Explore, click **New query in Explore**.
+If the edit drawer can't embed your data source's query editor, click **Edit in Explore** to edit the saved query there.
+
+#### Preview and select a saved query in a picker
+
+From Explore or a dashboard query editor, open the **Saved queries** picker and choose a query from the list.
+On narrow screens, click **Filters** to expand the additional filters or **Back to query list** to choose another query.
+
+1. (Optional) Click **Preview results** to run the query using the current editor's time range and variable values. A preview doesn't add a query to the editor or change the saved query.
+1. Click **Select query** to add it to your current editor.
+
+To change the saved query, click **Edit saved query**. Grafana opens the edit drawer on the Saved queries page in a new tab and leaves your picker open.
+When you return after saving an edit, the picker keeps the query selected and clears outdated results without running the query again. To inspect the updated results, click **Preview results** again. You can also click **Select query** without previewing.
+
+#### Preview query results
+
+Open a saved query's detail page and click **Run query**.
+Grafana chooses a visualization for the returned data.
+After results load, you can choose another visualization, change the relative time range, or hide the results preview.
+On narrow surfaces, the visualization and time range controls appear as icon buttons.
+
+Visualization, time range, and preview visibility changes don't update the saved query.
+Changing a template variable override in the preview doesn't change the saved query.
+If the query fails, the preview displays the error.
+If it returns no data, try another time range or edit the query.
 
 ### Roles, permissions, and RBAC
 
