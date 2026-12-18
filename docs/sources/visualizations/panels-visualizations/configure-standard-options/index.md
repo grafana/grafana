@@ -162,9 +162,6 @@ Not all of the options listed apply to all visualizations with standard options.
 
 This option lets you choose which unit a field should use. Click in the **Unit** field, then drill down until you find the unit you want. The unit you select is applied to all fields except time.
 
-For numeric values in seconds, select **Time > duration (m:ss)** to display total minutes and whole seconds.
-For example, Grafana displays `65` as `1:05` and `3661` as `61:01`.
-
 #### Custom units
 
 You can also use the **Unit** drop-down to specify custom units, custom prefixes or suffixes, and date time formats.
@@ -182,6 +179,7 @@ The following table lists the special syntax options for custom units:
 | `suffix:<suffix>`                  | Custom unit that should go after value.                                                                                                                                                                                                                                                                                                                 |
 | `prefix:<prefix>`                  | Custom unit that should go before value.                                                                                                                                                                                                                                                                                                                |
 | `time:<format>`                    | Custom date time formats type, such as `time:YYYY-MM-DD`. Refer to [formats](https://momentjs.com/docs/#/displaying/) for the format syntax and options.                                                                                                                                                                                                |
+| `duration:<format>`                | Custom elapsed-time format for numeric values in seconds. Use `duration:m:ss` or `duration:mm:ss` for total minutes, or `duration:h:mm:ss` for hours, minutes, and seconds. For example, `3661` displays as `61:01` or `1:01:01`, respectively. See [Luxon duration tokens](https://moment.github.io/luxon/#/formatting?id=table-of-tokens-1).          |
 | `si:<base scale><unit characters>` | Custom SI units, such as `si: mF`. You can specify both a unit and the source data scale. For example, if your source data is represented as milli-something, prefix the unit with the `m` SI scale character.                                                                                                                                          |
 | `count:<unit>`                     | Custom count unit.                                                                                                                                                                                                                                                                                                                                      |
 | `currency:<unit>`                  | Custom currency unit.                                                                                                                                                                                                                                                                                                                                   |
