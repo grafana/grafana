@@ -8,7 +8,7 @@ import (
 	"dario.cat/mergo"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
-	v1 "github.com/grafana/grafana/apps/preferences/pkg/apis/preferences/v1"
+	v1 "github.com/grafana/grafana/apps/preferences/pkg/v3apis/preferences/v1"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 )
 
@@ -18,7 +18,7 @@ import (
 func (c *Config) Merge(items []v1.Preferences) (*v1.Preferences, error) {
 	defaults := c.Defaults
 	p := &v1.Preferences{
-		TypeMeta: v1.PreferencesResourceInfo.TypeMeta(),
+		TypeMeta: v1.PreferencesTypeMeta,
 	}
 
 	sources := make([]string, 0, len(items))

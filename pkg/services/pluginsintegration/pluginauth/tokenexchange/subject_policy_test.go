@@ -42,7 +42,7 @@ func TestConfigureUnattendedDelegation(t *testing.T) {
 		{name: "overflowing maximum", enabled: "true", permissions: "datasources:read", maximum: "9223372036854775807s", wantError: "unattended_delegation_max_token_lifetime"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			policy := policyFor("example-app", []string{"grafana"}, testManifest)
+			policy := PolicyFor("example-app", []string{"grafana"}, testManifest)
 			original := policy
 			err := configureUnattendedDelegation(&policy, map[string]string{
 				"allow_unattended_delegation":              tc.enabled,

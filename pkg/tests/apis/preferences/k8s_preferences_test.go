@@ -45,6 +45,9 @@ func testPreferencesK8sAPIs(t *testing.T, routed bool) {
 		LocalPluginAPI:       routed,
 		EnableFeatureToggles: flags,
 	})
+	if routed {
+		helper.WaitForCoreApp(preferences.APIGroup)
+	}
 
 	t.Run("user preferences round-trip", func(t *testing.T) {
 		adminUser := "user-" + helper.Org1.Admin.Identity.GetIdentifier()
@@ -218,6 +221,21 @@ func testPreferencesK8sAPIs(t *testing.T, routed bool) {
 		require.Equal(t, []string{"namespace"}, listNamed(viewer, "namespace"))
 		_, err = listNamedRaw(viewer, adminName)
 		require.True(t, apierrors.IsForbidden(err), "another user's name: %v", err)
+	})
+
+	t.Run("an invalid object is rejected with the fields at fault", func(t *testing.T) {
+		admin := helper.Org1.Admin
+		adminName := "user-" + admin.Identity.GetIdentifier()
+		err := putUserPrefsK8s(t, helper, admin, adminName, fmt.Sprintf(`{"apiVersion": "preferences.grafana.app/v1", "kind": "Preferences", "metadata": {"name": "%s"}, "spec": {"theme":"not-a-real-theme","timezone":"Mars/Olympus_Mons"}}`, adminName)).Error()
+		require.True(t, apierrors.IsInvalid(err), "got %v", err)
+		var status apierrors.APIStatus
+		require.ErrorAs(t, err, &status)
+		causes := status.Status().Details.Causes
+		fields := make([]string, 0, len(causes))
+		for _, cause := range causes {
+			fields = append(fields, cause.Field)
+		}
+		require.Equal(t, []string{"spec.timezone", "spec.theme"}, fields)
 	})
 
 	t.Run("merged preferences via resource-shaped GET", func(t *testing.T) {

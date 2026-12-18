@@ -11,13 +11,19 @@ import (
 	"github.com/open-feature/go-sdk/openfeature"
 
 	"github.com/grafana/grafana-app-sdk/app"
-	"github.com/grafana/grafana-app-sdk/simple"
+	"github.com/grafana/grafana-app-sdk/resource"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/plugin"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/resourceclient"
 
 	"github.com/grafana/grafana/apps/playlist/pkg/apis/manifestdata"
+	playlistv0alpha1 "github.com/grafana/grafana/apps/playlist/pkg/apis/playlist/v0alpha1"
+	playlistv1 "github.com/grafana/grafana/apps/playlist/pkg/apis/playlist/v1"
 	playlistapp "github.com/grafana/grafana/apps/playlist/pkg/app"
+	v3manifestdata "github.com/grafana/grafana/apps/playlist/pkg/v3apis/manifestdata"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	appsdkapiserver "github.com/grafana/grafana/pkg/apiserver/appsdk"
 	"github.com/grafana/grafana/pkg/infra/log"
+	"github.com/grafana/grafana/pkg/plugins/backendplugin/v3/appadapter"
 	"github.com/grafana/grafana/pkg/services/accesscontrol"
 	roleauthorizer "github.com/grafana/grafana/pkg/services/apiserver/auth/authorizer"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
@@ -27,6 +33,7 @@ import (
 
 var (
 	_ appsdkapiserver.AppInstaller = (*AppInstaller)(nil)
+	_ appadapter.V3Installer       = (*AppInstaller)(nil)
 )
 
 type AppInstaller struct {
@@ -51,13 +58,10 @@ func NewAppInstaller(accessClient authlib.AccessClient, enableReconcilers bool) 
 		accessClient: accessClient,
 		logger:       log.New("playlist.api"),
 	}
-	specificConfig := any(&playlistapp.PlaylistConfig{})
-	provider := simple.NewAppProvider(manifestdata.LocalManifest(), specificConfig, playlistapp.New)
-
+	provider := NewProvider()
 	appConfig := app.Config{
-		KubeConfig:     restclient.Config{}, // this will be overridden by the installer's InitializeApp method
-		ManifestData:   *manifestdata.LocalManifest().ManifestData,
-		SpecificConfig: specificConfig,
+		KubeConfig:   restclient.Config{}, // this will be overridden by the installer's InitializeApp method
+		ManifestData: *manifestdata.LocalManifest().ManifestData,
 	}
 	i, err := appsdkapiserver.NewDefaultAppInstaller(provider, appConfig, &manifestdata.GoTypeAssociator{})
 	if err != nil {
@@ -66,6 +70,26 @@ func NewAppInstaller(accessClient authlib.AccessClient, enableReconcilers bool) 
 	installer.AppInstaller = i
 
 	return installer, nil
+}
+
+// V3App is the playlist app as grafana-plugin-sdk-go/v3 handlers, which the
+// router serves.
+func (p *AppInstaller) V3App() appadapter.V3App {
+	return v3App()
+}
+
+// NewProvider returns the playlist app for the embedded API server, which
+// serves its v3 handlers.
+func NewProvider() app.Provider {
+	kinds := []resource.Kind{playlistv0alpha1.PlaylistKind(), playlistv1.PlaylistKind()}
+	return appadapter.NewProvider(manifestdata.LocalManifest(), nil, v3App(), kinds)
+}
+
+func v3App() appadapter.V3App {
+	return appadapter.V3App{
+		Manifest: v3manifestdata.LocalManifest(),
+		Handlers: func(resourceclient.APIClient) (plugin.Handlers, error) { return playlistapp.New(), nil },
+	}
 }
 
 func (p *AppInstaller) GetAuthorizer() authorizer.Authorizer {

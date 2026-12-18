@@ -7,6 +7,10 @@ import (
 
 	"github.com/grafana/grafana-app-sdk/app"
 	clientv3 "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
+
+	"github.com/grafana/grafana/pkg/registry/apis/dashboard/home"
+	prefsapi "github.com/grafana/grafana/pkg/registry/apis/preferences"
+	"github.com/grafana/grafana/pkg/setting"
 )
 
 func TestCoreAppPluginID(t *testing.T) {
@@ -75,4 +79,32 @@ func TestWithOwnAccessKinds(t *testing.T) {
 	}, got.ExtraPermissions.AccessKinds, "its own kinds are added, and what the manifest asks for is kept")
 	require.Equal(t, manifest.ExtraPermissions.DelegatedAccessKinds, got.ExtraPermissions.DelegatedAccessKinds, "delegated kinds are kept")
 	require.Len(t, manifest.ExtraPermissions.AccessKinds, 2, "the served manifest is not changed")
+}
+
+// The preferences app gets the defaults the embedded API server's builder has.
+func TestPreferencesConfig(t *testing.T) {
+	cfg := setting.NewCfg()
+	cfg.DefaultTheme = "light"
+	cfg.DefaultLanguage = "fr-FR"
+	cfg.HomePage = "/d/home"
+	cfg.DateFormats.DefaultTimezone = "Europe/London"
+	cfg.DateFormats.DefaultWeekStart = "monday"
+	cfg.DefaultHomeDashboardPath = "/etc/grafana/home.json"
+
+	config, err := preferencesConfig(cfg)
+	require.NoError(t, err)
+	want := prefsapi.DefaultSpec(cfg)
+	got := config.Defaults
+	require.Equal(t, *want.Theme, *got.Theme)
+	require.Equal(t, *want.Language, *got.Language)
+	require.Equal(t, *want.HomeURL, *got.HomeURL)
+	require.Equal(t, *want.Timezone, *got.Timezone)
+	require.Equal(t, *want.WeekStart, *got.WeekStart)
+	require.Equal(t, home.DASHBOARD_NAME, *got.HomeDashboardUID)
+	require.Equal(t, home.DASHBOARD_NAME, config.HomeDashboardName)
+	require.NotNil(t, config.IsValidTheme)
+
+	config, err = preferencesConfig(nil)
+	require.NoError(t, err)
+	require.Nil(t, config.Defaults.HomeDashboardUID)
 }

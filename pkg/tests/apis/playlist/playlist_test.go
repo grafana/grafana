@@ -19,6 +19,7 @@ import (
 
 	playlist "github.com/grafana/grafana/pkg/registry/apps/playlist"
 	"github.com/grafana/grafana/pkg/services/accesscontrol"
+	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/services/org"
 	"github.com/grafana/grafana/pkg/services/sqlstore"
 	"github.com/grafana/grafana/pkg/tests/apis"
@@ -138,6 +139,39 @@ func TestIntegrationPlaylist(t *testing.T) {
           }
         ]`, disco)
 	})
+}
+
+// TestIntegrationPlaylistRouted checks the playlist app's v3 handlers when the
+// router serves playlists: admission on create, and conversion between
+// versions.
+func TestIntegrationPlaylistRouted(t *testing.T) {
+	testutil.SkipIntegrationTestInShortMode(t)
+
+	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
+		AppModeProduction: false,
+		DisableAnonymous:  true,
+		LocalPluginAPI:    true,
+		EnableFeatureToggles: []string{
+			"playlistsRBAC",
+			featuremgmt.FlagGrafanaUseRouterMiddleware,
+			featuremgmt.FlagRouterRegisterCoreAPIs,
+			featuremgmt.FlagApppluginsLoadAppManifest,
+		},
+	})
+	helper.WaitForCoreApp(gvr.Group)
+
+	// A playlist created in v1 is read in v0alpha1.
+	client := helper.GetResourceClient(apis.ResourceClientArgs{User: helper.Org1.Admin, GVR: gvr})
+	created, err := client.Resource.Create(t.Context(), helper.LoadYAMLOrJSONFile("testdata/playlist-generate.yaml"), metav1.CreateOptions{})
+	require.NoError(t, err)
+	t.Cleanup(func() {
+		_ = client.Resource.Delete(context.WithoutCancel(t.Context()), created.GetName(), metav1.DeleteOptions{})
+	})
+	old := helper.GetResourceClient(apis.ResourceClientArgs{User: helper.Org1.Admin, GVR: schema.GroupVersionResource{Group: gvr.Group, Version: "v0alpha1", Resource: gvr.Resource}})
+	found, err := old.Resource.Get(t.Context(), created.GetName(), metav1.GetOptions{})
+	require.NoError(t, err)
+	require.Equal(t, "playlist.grafana.app/v0alpha1", found.GetAPIVersion())
+	require.Equal(t, created.Object["spec"], found.Object["spec"])
 }
 
 func doPlaylistTests(t *testing.T, helper *apis.K8sTestHelper) *apis.K8sTestHelper {

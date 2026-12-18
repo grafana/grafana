@@ -98,7 +98,7 @@ func (s *Service) signAccessToken(c *contextmodel.ReqContext) response.Response 
 		return errorResponse(http.StatusBadRequest, "invalid request body")
 	}
 
-	policy := policyFor(pluginID, s.cfg.ExtJWTAuth.Audiences, manifest)
+	policy := PolicyFor(pluginID, s.cfg.ExtJWTAuth.Audiences, manifest)
 	if req.Subject != nil {
 		if err := configureUnattendedDelegation(&policy, s.cfg.PluginSettings[pluginID]); err != nil {
 			s.log.Error("Invalid plugin unattended delegation configuration", "pluginId", pluginID, "error", err)
@@ -125,7 +125,7 @@ func isLoopback(remoteAddr string) bool {
 	return ip != nil && ip.IsLoopback()
 }
 
-// policyFor returns what pluginID may sign, from its app manifest: everything
+// PolicyFor returns what pluginID may sign, from its app manifest: everything
 // in its own API group, and the access kinds it requests in extraPermissions,
 // for Grafana's audiences and those groups. Delegated access kinds are added to
 // the delegated permissions only, never to the plugin's own.
@@ -135,7 +135,10 @@ func isLoopback(remoteAddr string) bool {
 // permissions only narrow the caller's own, so the caller's app access applies.
 // The plugin's own tokens don't get it: unscoped, it would grant every app
 // plugin's API. Grafana lets them into the groups their permissions name.
-func policyFor(pluginID string, grafanaAudiences []string, manifest *app.ManifestData) v3.LocalAccessPolicy {
+//
+// The exchange endpoint signs with it for a plugin process. Grafana also signs
+// with it for the core apps it runs in its own process.
+func PolicyFor(pluginID string, grafanaAudiences []string, manifest *app.ManifestData) v3.LocalAccessPolicy {
 	policy := v3.LocalAccessPolicy{PluginID: pluginID}
 	add := func(list *[]string, value string) {
 		if value != "" && !slices.Contains(*list, value) {
