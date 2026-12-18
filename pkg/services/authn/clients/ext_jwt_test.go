@@ -130,6 +130,44 @@ var (
 			},
 		},
 	}
+	validAccessTokenClaimsWithRenderActor = accessTokenClaims{
+		Claims: jwt.Claims{
+			Subject:  "access-policy:this-uid",
+			Expiry:   jwt.NewNumericDate(time.Date(2023, 5, 3, 0, 0, 0, 0, time.UTC)),
+			IssuedAt: jwt.NewNumericDate(time.Date(2023, 5, 2, 0, 0, 0, 0, time.UTC)),
+		},
+		Rest: authnlib.AccessTokenClaims{
+			Namespace:            "default",
+			DelegatedPermissions: []string{"dashboards:read"},
+			Actor: &authnlib.ActorClaims{
+				Subject: "render:0",
+				IDTokenClaims: authnlib.IDTokenClaims{
+					Identifier: "0",
+					Type:       claims.TypeRenderService,
+					Role:       string(org.RoleAdmin),
+				},
+			},
+		},
+	}
+	validAccessTokenClaimsWithAnonymousActor = accessTokenClaims{
+		Claims: jwt.Claims{
+			Subject:  "access-policy:this-uid",
+			Expiry:   jwt.NewNumericDate(time.Date(2023, 5, 3, 0, 0, 0, 0, time.UTC)),
+			IssuedAt: jwt.NewNumericDate(time.Date(2023, 5, 2, 0, 0, 0, 0, time.UTC)),
+		},
+		Rest: authnlib.AccessTokenClaims{
+			Namespace:            "default",
+			DelegatedPermissions: []string{"dashboards:read"},
+			Actor: &authnlib.ActorClaims{
+				Subject: "anonymous:0",
+				IDTokenClaims: authnlib.IDTokenClaims{
+					Identifier: "0",
+					Type:       claims.TypeAnonymous,
+					Role:       string(org.RoleViewer),
+				},
+			},
+		},
+	}
 	// validAccessTokenClaimsWithActorChain simulates a multi-hop OBO chain:
 	// MT Query → MT Datasource (intermediate service) → HG Instance (this instance).
 	// The user is the innermost actor; the intermediate service is the first-level actor.
@@ -369,6 +407,57 @@ func TestExtendedJWT_Authenticate(t *testing.T) {
 					SyncPermissions: true,
 					FetchPermissionsParams: authn.FetchPermissionsParams{
 						RestrictedActions:    []string{"dashboards:create", "folders:read"},
+						K8sRestrictedActions: []string{},
+					},
+				},
+			},
+		},
+		{
+			name:        "should authenticate as render service via OBO",
+			accessToken: &validAccessTokenClaimsWithRenderActor,
+			orgID:       1,
+			want: &authn.Identity{
+				ID:                "0",
+				UID:               "0",
+				Type:              claims.TypeRenderService,
+				OrgID:             1,
+				OrgRoles:          map[int64]org.RoleType{1: org.RoleAdmin},
+				AccessTokenClaims: &validAccessTokenClaimsWithRenderActor,
+				Namespace:         "default",
+				AuthenticatedBy:   login.ExtendedJWTModule,
+				AuthID:            "access-policy:this-uid",
+				ClientParams: authn.ClientParams{
+					SyncPermissions: true,
+					FetchPermissionsParams: authn.FetchPermissionsParams{
+						RestrictedActions:    []string{"dashboards:read"},
+						K8sRestrictedActions: []string{},
+					},
+				},
+			},
+		},
+		{
+			name:        "should authenticate as anonymous via OBO with the configured anonymous role",
+			accessToken: &validAccessTokenClaimsWithAnonymousActor,
+			orgID:       1,
+			cfg: &setting.Cfg{
+				Anonymous: setting.AnonymousSettings{
+					OrgRole: string(org.RoleEditor),
+				},
+			},
+			want: &authn.Identity{
+				ID:                "0",
+				UID:               "0",
+				Type:              claims.TypeAnonymous,
+				OrgID:             1,
+				OrgRoles:          map[int64]org.RoleType{1: org.RoleEditor},
+				AccessTokenClaims: &validAccessTokenClaimsWithAnonymousActor,
+				Namespace:         "default",
+				AuthenticatedBy:   login.ExtendedJWTModule,
+				AuthID:            "access-policy:this-uid",
+				ClientParams: authn.ClientParams{
+					SyncPermissions: true,
+					FetchPermissionsParams: authn.FetchPermissionsParams{
+						RestrictedActions:    []string{"dashboards:read"},
 						K8sRestrictedActions: []string{},
 					},
 				},
@@ -805,8 +894,8 @@ func TestExtendedJWT_Authenticate(t *testing.T) {
 // TestExtendedJWT_authenticateAsUserViaOBO_defensive calls authenticateAsUserViaOBO
 // directly to exercise error branches that are unreachable through Authenticate.
 // When IsOnBehalfOfUser (authlib) is working correctly these scenarios are impossible:
-// getIdentityActor only returns non-nil for TypeUser/TypeServiceAccount actors, so
-// an actor with a disallowed type (e.g. TypeAPIKey) never enters the OBO path.
+// getIdentityActor only returns non-nil for user, service account, render and anonymous
+// actors, so an actor with a disallowed type (e.g. TypeAPIKey) never enters the OBO path.
 // These tests exist purely as a safety net against future changes in the authlib contract.
 func TestExtendedJWT_authenticateAsUserViaOBO_defensive(t *testing.T) {
 	env := setupTestCtx(nil)
