@@ -371,7 +371,7 @@ approval_rules:
         paths:
           - ^\.github\/workflows\/policybot\.yml$
       targets_branch:
-        pattern: (^main$)
+        pattern: (^main$|^release-(?:[^/]*)\.(?:[^/]*)\.(?:[^/]*)$)
     requires:
       conditions:
         has_workflow_result:

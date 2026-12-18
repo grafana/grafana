@@ -16,6 +16,7 @@ on:
       - .github/workflows/*
     branches:
       - main
+      - release-*.*.*
 
 permissions: {}
 
