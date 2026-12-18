@@ -1136,6 +1136,55 @@ describe('SaveProvisionedDashboardForm', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: /save/i })).toBeEnabled());
   });
 
+  describe('saving a copy to the configured branch', () => {
+    const copyResource = {
+      apiVersion: 'dashboard.grafana.app/v1alpha1',
+      kind: 'Dashboard',
+      metadata: { generateName: 'p', name: undefined },
+      spec: { title: 'Copy', panels: [], schemaVersion: 36 },
+    };
+    const copyDefaults = {
+      ref: 'main',
+      path: 'copy.json',
+      repo: 'test-repo',
+      comment: '',
+      folder: { uid: 'folder-uid', title: '' },
+      title: 'Copy',
+      description: '',
+    };
+
+    async function saveCopy(response: Record<string, unknown>) {
+      server.use(http.post(`${BASE}/repositories/:name/files/*`, () => HttpResponse.json(response)));
+      const { user, props } = setup({ isNew: true, saveAsCopy: true, defaultValues: copyDefaults });
+      props.dashboard.getSaveResource = jest.fn().mockReturnValue(copyResource);
+      await user.click(screen.getByRole('button', { name: /save/i }));
+      return props;
+    }
+
+    it('keeps the scene on the original dashboard when the copy is not in Grafana yet', async () => {
+      const props = await saveCopy({
+        path: 'copy.json',
+        resource: {
+          dryRun: { apiVersion: 'v1', kind: 'Dashboard', metadata: { name: 'copy-uid' }, spec: { title: 'Copy' } },
+        },
+      });
+
+      await waitFor(() => expect(props.drawer.onClose).toHaveBeenCalled());
+      expect(props.dashboard.saveCompleted).not.toHaveBeenCalled();
+    });
+
+    it('moves the scene to the copy when it comes back as a resource', async () => {
+      const props = await saveCopy({
+        path: 'copy.json',
+        resource: {
+          upsert: { apiVersion: 'v1', kind: 'Dashboard', metadata: { name: 'copy-uid' }, spec: { title: 'Copy' } },
+        },
+      });
+
+      await waitFor(() => expect(props.dashboard.saveCompleted).toHaveBeenCalled());
+    });
+  });
+
   it('should enable save in the deleted-branch recovery with no other changes', async () => {
     // Recovery installs the generated branch as a default (never marks ref dirty) on an
     // otherwise-unchanged preview, so Save must be enabled on the recovery flag alone once the
