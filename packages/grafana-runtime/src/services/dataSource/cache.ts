@@ -154,6 +154,11 @@ export function getDefaultListItem(): DataSourceInstanceListItem | undefined {
   return defaultUid === undefined ? undefined : byUid.get(defaultUid);
 }
 
+/** Settings for a uid when the settings layer already holds them. Never loads. */
+export function getCachedSettings(uid: string): DataSourceInstanceSettings | undefined {
+  return settingsByUid.get(uid);
+}
+
 /**
  * Settings for a uid from the settings layer, loading them through the source on a miss.
  * Concurrent callers for the same uid share one load. Only a defined result is cached, so a
