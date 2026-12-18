@@ -722,6 +722,50 @@ func TestSplitPluginAssetVersion(t *testing.T) {
 	}
 }
 
+func Test_GetPluginAssets_VersionedPathIsCleaned(t *testing.T) {
+	tcs := []struct {
+		name             string
+		url              string
+		expectedFilename string
+	}{
+		{name: "parent of the plugin directory", url: "/public/plugins/test-plugin/1.2.3/../x", expectedFilename: "x"},
+		{name: "two levels above the plugin directory", url: "/public/plugins/test-plugin/1.2.3/../../x", expectedFilename: "x"},
+		{name: "encoded separators", url: "/public/plugins/test-plugin/1.2.3/..%2F..%2Fx", expectedFilename: "x"},
+		{name: "another plugin directory", url: "/public/plugins/test-plugin/1.2.3/../other/secret.js", expectedFilename: filepath.Join("other", "secret.js")},
+	}
+	for _, tc := range tcs {
+		t.Run(tc.name, func(t *testing.T) {
+			p := createPlugin(plugins.JSONData{ID: "test-plugin", Info: plugins.Info{Version: "1.2.3"}},
+				plugins.ClassExternal, plugins.NewFakeFS())
+			store, err := pluginstore.NewPluginStoreForTest(&pluginfakes.FakePluginRegistry{
+				Store: map[string]*plugins.Plugin{p.ID: p},
+			}, &pluginfakes.FakeLoader{}, &pluginfakes.FakeSourceRegistry{})
+			require.NoError(t, err)
+			var requested []string
+			hs := HTTPServer{
+				Cfg:         setting.NewCfg(),
+				pluginStore: store,
+				pluginFileStore: &pluginfakes.FakePluginFileStore{
+					FileFunc: func(ctx context.Context, pluginID, pluginVersion, filename string) (*plugins.File, error) {
+						requested = append(requested, filename)
+						return nil, plugins.ErrFileNotExist
+					},
+				},
+				log:               log.NewNopLogger(),
+				pluginsCDNService: pluginscdn.ProvideService(&config.PluginManagementCfg{}),
+			}
+
+			sc := setupScenarioContext(t, tc.url)
+			sc.m.Get("/public/plugins/:pluginId/*", func(c *contextmodel.ReqContext) { hs.getPluginAssets(c) })
+			sc.fakeReqNoAssertions("GET", sc.url).exec()
+
+			require.Equal(t, http.StatusNotFound, sc.resp.Code)
+			assert.Equal(t, "no-store", sc.resp.Header().Get("Cache-Control"))
+			assert.Equal(t, []string{tc.expectedFilename}, requested)
+		})
+	}
+}
+
 func Test_GetPluginAssets_ServerErrorIsNotStored(t *testing.T) {
 	p := createPlugin(plugins.JSONData{ID: "test-plugin", Info: plugins.Info{Version: "1.2.3"}},
 		plugins.ClassExternal, plugins.NewFakeFS())
