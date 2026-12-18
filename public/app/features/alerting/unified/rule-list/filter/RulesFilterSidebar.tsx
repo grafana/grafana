@@ -160,10 +160,7 @@ function FilterSidebarForm({
               data-testid="rule-name-filter-input"
             />
           </SidebarField>
-          <SidebarField
-            label={<Trans i18nKey="alerting.search.property.labels">Labels</Trans>}
-            htmlFor="filter-labels"
-          >
+          <SidebarField label={<Trans i18nKey="alerting.search.property.labels">Labels</Trans>} htmlFor="filter-labels">
             <Controller
               name="labels"
               control={control}
