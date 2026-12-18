@@ -18,9 +18,19 @@ weight: 155
 
 # Configure Slack for Alerting
 
-Use the Grafana Alerting - Slack integration to send Slack notifications when your alerts are firing.
+Send notifications from Grafana Alerting to a Slack channel when alerts fire or resolve.
 
-There are two ways of integrating Slack into Grafana Alerting.
+This integration has two versions.
+Use the Grafana integration (v1) for new contact points.
+Grafana uses the [Legacy integration (v0)](#legacy-integration-v0) for receivers that you import from Alertmanager.
+The contact point editor marks it with a **Legacy** badge.
+A receiver is the Alertmanager equivalent of a contact point.
+
+For more information about integration versions, refer to [Supported contact point integrations](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/manage-contact-points/#supported-contact-point-integrations).
+
+## Grafana integration (v1)
+
+Choose one of the following authentication methods:
 
 1. Use a [Slack API token](https://api.slack.com/authentication/token-types)
 
@@ -30,13 +40,9 @@ There are two ways of integrating Slack into Grafana Alerting.
 
    Webhooks is the simpler way to post messages into Slack. Slack automatically creates a bot user with all the necessary permissions to post messages to one particular channel of your choice.
 
-Note that you can only setup one Slack channel per contact point.
+Configure one destination channel per Slack integration. You can customize the title and text with [notification templates](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/template-notifications/), but you can't use custom blocks. For bot appearance, mentions, and formatting, refer to [Integration fields](#integration-fields).
 
-You can customize the `title` and `body` of the Slack message using [notification templates](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/template-notifications/); however, you cannot modify its visual appearance with custom blocks. Additional optional settings are available to customize bot appearance, mentions, and message formatting. Refer to the [Optional settings](#optional-settings) section for more details.
-
-## Before you begin
-
-### Slack API Token
+### Slack API token
 
 If you are using a Slack API Token, complete the following steps.
 
@@ -58,75 +64,113 @@ If you are using a Webhook URL, complete the following steps.
 1. Follow the [Create an incoming webhook](https://api.slack.com/messaging/webhooks#create_a_webhook) section of the Slack Incoming Webhooks guide to enable incoming webhooks for your app and create a webhook for your workspace.
 1. Copy the **Webhook URL** that starts with `https://hooks.slack.com/services/`. You need this when setting up your contact point integration in Grafana Alerting.
 
-## Procedure
+### Integration fields
+
+The following table lists the Slack fields in the contact point editor and their configuration names.
+
+| Field               | Configuration name | Properties                                                                                                                                                                                                                                        | Description                                                                                                                                                                                                        |
+| ------------------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Recipient**       | `recipient`        | Required*                                                                                                                                                                                                                                         | Required only with a token. Channel ID or name for Slack API requests. Supports [templates](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/template-notifications/reference/).                   |
+| **Token**           | `token`            | Required*, [secret](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/manage-contact-points/#secure-fields)                                                                                                                        | Required only without a webhook. Bot token that starts with `xoxb-`.                                                                                                                                               |
+| **Username**        | `username`         |                                                                                                                                                                                                                                                   | Display name for the bot. Supports [templates](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/template-notifications/reference/).                                                                |
+| **Icon emoji**      | `icon_emoji`       |                                                                                                                                                                                                                                                   | Emoji for the bot, for example, `:rocket:`. Overrides the icon URL. Supports [templates](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/template-notifications/reference/).                      |
+| **Icon URL**        | `icon_url`         |                                                                                                                                                                                                                                                   | Image URL for the bot icon. Supports [templates](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/template-notifications/reference/).                                                              |
+| **Mention Users**   | `mentionUsers`     |                                                                                                                                                                                                                                                   | Comma-separated [Slack member IDs](https://api.slack.com/methods/users.list) to mention. Supports [templates](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/template-notifications/reference/). |
+| **Mention Groups**  | `mentionGroups`    |                                                                                                                                                                                                                                                   | Comma-separated group IDs to mention. Copy each ID from the group's Slack profile URL. Supports [templates](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/template-notifications/reference/).   |
+| **Mention Channel** | `mentionChannel`   |                                                                                                                                                                                                                                                   | Use `here` for active members or `channel` for all members. Leave empty to omit channel mentions.                                                                                                                  |
+| **Webhook URL**     | `url`              | Required*, [secret](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/manage-contact-points/#secure-fields), [protected](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/manage-contact-points/#protected-fields) | Required only without a token. Incoming webhook URL for the destination channel.                                                                                                                                   |
+| **Endpoint URL**    | `endpointUrl`      | [protected](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/manage-contact-points/#protected-fields)                                                                                                                             | API endpoint for token authentication. Defaults to `https://slack.com/api/chat.postMessage`.                                                                                                                       |
+| **Color**           | `color`            |                                                                                                                                                                                                                                                   | Color of the bar on the left of the attachment. Supports [templates](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/template-notifications/reference/).                                          |
+| **Title**           | `title`            |                                                                                                                                                                                                                                                   | Notification title. Supports [templates](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/template-notifications/reference/). The default value is the `default.title` template.                   |
+| **Text Body**       | `text`             |                                                                                                                                                                                                                                                   | Notification body. Supports [templates](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/template-notifications/reference/). The default value is the `default.message` template.                  |
+| **Footer**          | `footer`           |                                                                                                                                                                                                                                                   | Text at the bottom of the attachment. Supports [templates](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/template-notifications/reference/).                                                    |
+
+## Legacy integration (v0)
+
+The Legacy integration follows the same configuration and notification behavior as Prometheus Alertmanager v0.27 and [Grafana Mimir 3.0.x](https://grafana.com/docs/mimir/v3.0.x/references/architecture/components/alertmanager/).
+For the versions that Grafana can import, refer to [Import Alertmanager configuration to Grafana-managed notifications](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/import-alertmanager-configuration/#limitations).
+
+### Integration fields
+
+The following table lists the supported fields.
+
+| Field               | Configuration name | Properties                                                                                                                | Description                                                                                                                                                                                                                |
+| ------------------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Webhook URL**     | `api_url`          | Required, [secret](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/manage-contact-points/#secure-fields) | Slack webhook or API endpoint. For a bot token, enter the Slack API endpoint and configure bearer authentication in `http_config`.                                                                                         |
+| **Channel**         | `channel`          |                                                                                                                           | Destination channel. An incoming webhook can restrict delivery to its configured channel. Supports [templates](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/template-notifications/legacy-reference/). |
+| **Username**        | `username`         |                                                                                                                           | Display name for the sender. Supports [templates](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/template-notifications/legacy-reference/).                                                              |
+| **Emoji icon**      | `icon_emoji`       |                                                                                                                           | Emoji to use as the sender icon. Supports [templates](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/template-notifications/legacy-reference/).                                                          |
+| **Icon URL**        | `icon_url`         |                                                                                                                           | Image URL for the sender icon. Supports [templates](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/template-notifications/legacy-reference/).                                                            |
+| **Names link**      | `link_names`       |                                                                                                                           | Ask Slack to link names in the message.                                                                                                                                                                                    |
+| **Callback ID**     | `callback_id`      |                                                                                                                           | Identifier for interactions with the attachment. Supports [templates](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/template-notifications/legacy-reference/).                                          |
+| **Color**           | `color`            |                                                                                                                           | Color of the attachment's side bar. Supports [templates](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/template-notifications/legacy-reference/).                                                       |
+| **Fallback**        | `fallback`         |                                                                                                                           | Plain-text summary for clients that don't display attachments. Supports [templates](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/template-notifications/legacy-reference/).                            |
+| **Footer**          | `footer`           |                                                                                                                           | Text at the bottom of the attachment. Supports [templates](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/template-notifications/legacy-reference/).                                                     |
+| **Markdown Fields** | `mrkdwn_in`        |                                                                                                                           | Attachment fields where Slack interprets Markdown, for example, `text` and `pretext`.                                                                                                                                      |
+| **Pre-text**        | `pretext`          |                                                                                                                           | Text above the attachment. Supports [templates](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/template-notifications/legacy-reference/).                                                                |
+| **Short Fields**    | `short_fields`     |                                                                                                                           | Display short fields side by side by default.                                                                                                                                                                              |
+| **Message body**    | `text`             |                                                                                                                           | Attachment body. Supports [templates](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/template-notifications/legacy-reference/). The default value is the `slack.default.text` template.                  |
+| **Title**           | `title`            |                                                                                                                           | Attachment title. Supports [templates](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/template-notifications/legacy-reference/). The default value is the `slack.default.title` template.                |
+| **Title Link**      | `title_link`       |                                                                                                                           | URL to open when a recipient clicks the title. Supports [templates](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/template-notifications/legacy-reference/).                                            |
+| **Image URL**       | `image_url`        |                                                                                                                           | Full-size image URL. Supports [templates](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/template-notifications/legacy-reference/).                                                                      |
+| **Thumbnail URL**   | `thumb_url`        |                                                                                                                           | Thumbnail image URL. Supports [templates](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/template-notifications/legacy-reference/).                                                                      |
+| **Actions**         | `actions`          |                                                                                                                           | Interactive elements. Refer to [Legacy Slack actions](#legacy-slack-actions). Supports [templates](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/template-notifications/legacy-reference/).             |
+| **Fields**          | `fields`           |                                                                                                                           | Additional attachment fields. Refer to [Legacy Slack fields](#legacy-slack-fields). Supports [templates](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/template-notifications/legacy-reference/).       |
+| **HTTP Config**     | `http_config`      |                                                                                                                           | HTTP client settings for authentication, proxies, and TLS. Refer to [HTTP client](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/manage-contact-points/legacy-http-settings/#http-client).               |
+| **Send resolved**   | `send_resolved`    |                                                                                                                           | Send notifications when alerts resolve. Defaults to `false`.                                                                                                                                                               |
+
+#### Legacy Slack actions
+
+Use one object per action in `actions[]`. Supply a URL or a name and value.
+
+| Field       | Configuration name | Properties | Description                                                                                                                                                                  |
+| ----------- | ------------------ | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Text**    | `text`             | Required   | Label for the action. Supports [templates](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/template-notifications/legacy-reference/).                       |
+| **Type**    | `type`             | Required   | Action type, for example, `button`. Supports [templates](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/template-notifications/legacy-reference/).         |
+| **URL**     | `url`              |            | URL to open when a user selects the action. Supports [templates](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/template-notifications/legacy-reference/). |
+| **Name**    | `name`             |            | Name of the action. Supports [templates](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/template-notifications/legacy-reference/).                         |
+| **Value**   | `value`            |            | Value to send with the action. Supports [templates](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/template-notifications/legacy-reference/).              |
+| **Confirm** | `confirm`          |            | Confirmation dialog to show before the action runs. Refer to [Legacy Slack confirmation](#legacy-slack-confirmation).                                                        |
+| **Style**   | `style`            |            | Visual style of the action button. Supports [templates](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/template-notifications/legacy-reference/).          |
+
+#### Legacy Slack confirmation
+
+Use these fields inside `actions[].confirm`.
+
+| Field            | Configuration name | Properties | Description                                                                                                                                                                     |
+| ---------------- | ------------------ | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Text**         | `text`             | Required   | Message to display in the confirmation dialog. Supports [templates](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/template-notifications/legacy-reference/). |
+| **Dismiss text** | `dismiss_text`     |            | Label for the cancel button. Supports [templates](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/template-notifications/legacy-reference/).                   |
+| **OK text**      | `ok_text`          |            | Label for the confirmation button. Supports [templates](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/template-notifications/legacy-reference/).             |
+| **Title**        | `title`            |            | Title of the confirmation dialog. Supports [templates](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/template-notifications/legacy-reference/).              |
+
+#### Legacy Slack fields
+
+Use one object per field in `fields[]`.
+
+| Field     | Configuration name | Properties | Description                                                                                                                                                         |
+| --------- | ------------------ | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Title** | `title`            | Required   | Field heading. Supports [templates](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/template-notifications/legacy-reference/).                     |
+| **Value** | `value`            | Required   | Text to display under the heading. Supports [templates](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/template-notifications/legacy-reference/). |
+| **Short** | `short`            |            | Override `short_fields` for this entry. Set to `true` to allow it to appear beside another short field.                                                             |
+
+### Migrate from v0 to v1
+
+Grafana doesn't support automatic migration, so we recommend that you [re-create the integration manually](#create-a-contact-point) using Grafana (v1).
+
+## Create a contact point
 
 To create your Slack integration in Grafana Alerting, complete the following steps.
 
-1. Navigate to **Alerts & IRM** -> **Alerting** -> **Notification configuration**, then select the **Contact points** tab.
-1. Click **+ Add contact point**.
+1. Navigate to **Alerts & IRM** > **Alerting** > **Notification configuration**, then select the **Contact points** tab.
+1. Click **New contact point**.
 1. Enter a contact point name.
 1. From the Integration list, select Slack.
 1. If you are using a Slack API token:
    - In the **Recipient** field, copy in the channel ID.
    - In the **Token** field, copy in the Bot User OAuth Token that starts with “xoxb-”.
-1. If you are using a Webhook URL, in the **Webhook** field, copy in your Slack app Webhook URL.
-1. Click **Test** to check that your integration works.
-
-   ** For Grafana Alertmanager only.**
-
+1. If you are using a Webhook URL, in the **Webhook URL** field, copy in your Slack app Webhook URL.
+1. If you use Grafana Alertmanager, click **Test**, then click **Send test notification**. Verify that the notification reaches the intended destination.
 1. Click **Save contact point**.
 
-## Optional settings
-
-You can configure additional settings to customize your Slack notifications beyond the required fields.
-
-### Customize bot appearance
-
-You can customize how the bot appears in Slack channels:
-
-| Option     | Description                                                                                                                             |
-| ---------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| Username   | Override the default bot username that appears in Slack. Set the `username` field to customize the display name.                        |
-| Icon emoji | Provide an emoji to use as the icon for the message. Set the `icon_emoji` field (for example, `:rocket:`). This overrides the icon URL. |
-| Icon URL   | Provide a URL to an image to use as the icon for the message. Set the `icon_url` field with the image URL.                              |
-
-### Configure mentions
-
-You can automatically mention users, groups, or the entire channel when notifications are sent:
-
-| Option          | Description                                                                                                                                                                                                                                                                               |
-| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Mention users   | Mention one or more specific users in the notification. Set the `mentionUsers` field with a comma-separated list of user IDs (for example, `U024BE7LH,U024BE7LJ`). To find a user's ID, refer to [Slack's documentation on finding member IDs](https://api.slack.com/methods/users.list). |
-| Mention groups  | Mention one or more user groups in the notification. Set the `mentionGroups` field with a comma-separated list of group IDs. You can copy group IDs from the group's Slack profile URL.                                                                                                   |
-| Mention channel | Mention the entire channel or active members. Set the `mentionChannel` field to one of the following:<br>- Empty or omit the field to disable channel mentions<br>- `here` to mention every active channel member<br>- `channel` to mention every channel member                          |
-
-### Customize message content
-
-You can customize the notification message using [notification templates](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/template-notifications/):
-
-| Option    | Description                                                                                                                                        |
-| --------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Title     | Set a custom title for the Slack message. Use the `title` field with template variables (for example, `{{ template "slack.default.title" . }}`).   |
-| Text body | Set a custom body text for the Slack message. Use the `text` field with template variables (for example, `{{ template "slack.default.text" . }}`). |
-| Color     | Set the color of the vertical bar on the left side of the message attachment. Use the `color` field.                                               |
-
-### Advanced configuration
-
-For specialized environments, you can override the default Slack API endpoint:
-
-| Option       | Description                                                                                                                                                                 |
-| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Endpoint URL | Specify a custom Slack API endpoint for non-webhook requests. Set the `endpointUrl` field to your custom endpoint. The default is `https://slack.com/api/chat.postMessage`. |
-
-## Next steps
-
-The Slack contact point is ready to receive alert notifications.
-
-To add this contact point to your alert, complete the following steps.
-
-1. In Grafana, navigate to **Alerting** > **Alert rules**.
-1. Edit or create a new alert rule.
-1. Scroll down to the **Configure labels and notifications** section.
-1. Under Notifications click **Select contact point**.
-1. From the drop-down menu, select the previously created contact point.
-1. **Click Save rule and exit**.
+To start sending alert notifications to the contact point, refer to [Enable notifications for a contact point](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/manage-contact-points/#enable-notifications-for-a-contact-point).

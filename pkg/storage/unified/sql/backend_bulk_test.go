@@ -844,3 +844,16 @@ func TestIntegrationBulkProcessAnalyzesResourceHistory(t *testing.T) {
 		require.Greater(t, reltuples, float64(0))
 	}
 }
+
+func TestBulkWorkerCollectStatsReturnsIterationError(t *testing.T) {
+	b, ctx := setupBackendTest(t)
+	b.SQLMock.ExpectQuery("select from resource").
+		WillReturnRows(sqlmock.NewRows([]string{"namespace", "group", "resource", "count", "resource_version"}).
+			AddRow("ns", "gr", "rs", 3, 10).
+			RowError(0, errTest))
+
+	w := b.bulkWorker(ctx, b.db)
+	err := w.collectStats(&resourcepb.ResourceKey{Namespace: "ns", Group: "gr", Resource: "rs"}, &resourcepb.BulkResponse_Summary{})
+	require.ErrorIs(t, err, errTest)
+	require.NoError(t, b.SQLMock.ExpectationsWereMet())
+}

@@ -26,7 +26,7 @@ jest.mock('@grafana/runtime', () => {
   };
 });
 // Mock picker components
-jest.mock('./picker/DataSourcePicker', () => ({
+jest.mock('./picker/interaction', () => ({
   INTERACTION_EVENT_NAME: 'dashboards_dspicker_clicked',
   INTERACTION_ITEM: {
     TOGGLE_FAVORITE: 'toggle_favorite',

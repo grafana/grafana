@@ -347,7 +347,7 @@ func TestRecordingRuleSeriesBudgetReleasedWhenRunStops(t *testing.T) {
 				evaluate := func() {
 					evaluated := make(chan struct{})
 					h.now = h.now.Add(time.Minute)
-					sent, _ := h.rule.Eval(&Evaluation{scheduledAt: h.now, rule: h.model, afterEval: func() { close(evaluated) }})
+					sent, _ := h.rule.Eval(&Evaluation{scheduledAt: h.now, rule: h.model, engine: engineRule(h.model), afterEval: func() { close(evaluated) }})
 					require.True(t, sent)
 					<-evaluated
 				}

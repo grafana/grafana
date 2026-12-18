@@ -4,6 +4,8 @@ import (
 	context "context"
 	"errors"
 	"fmt"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/benbjohnson/clock"
@@ -27,6 +29,17 @@ import (
 // Same bound as alert rules use when they clean up after their context is cancelled.
 const staleOnStopTimeout = time.Minute
 
+// RecordingRulePluginOriginFilter omits stored plugin origins from recording rule output.
+// A nil filter preserves all origins. A non-nil filter with an empty keep list omits all stored plugin origins.
+type RecordingRulePluginOriginFilter struct {
+	// KeepOrigins lists exact origin values to preserve in output.
+	KeepOrigins []string
+}
+
+func (f *RecordingRulePluginOriginFilter) omits(origin string) bool {
+	return f != nil && strings.HasPrefix(origin, "plugin/") && !slices.Contains(f.KeepOrigins, origin)
+}
+
 type RuleStatus struct {
 	Health              string
 	LastError           error
@@ -49,7 +62,7 @@ func (unlimitedBudget) Admit() bool { return true }
 func (unlimitedBudget) Release(int) {}
 
 type recordingRule struct {
-	key ngmodels.AlertRuleKeyWithGroup
+	key ngmodels.RuleKey
 
 	ctx                 context.Context
 	evalCh              chan *Evaluation
@@ -62,9 +75,11 @@ type recordingRule struct {
 	retryConfig RetryConfig
 
 	clock       clock.Clock
-	evalFactory eval.EvaluatorFactory
+	evalFactory eval.RuleEvaluatorFactory
 	cfg         setting.RecordingRuleSettings
 	writer      RecordingWriter
+
+	pluginOriginFilter *RecordingRulePluginOriginFilter
 
 	// Series from the last successful evaluation, to stale the ones that go missing.
 	// Every series in it, and only those, holds one slot of budget, so held is its size
@@ -90,20 +105,21 @@ type recordingRule struct {
 
 func newRecordingRule(
 	parent context.Context,
-	key ngmodels.AlertRuleKeyWithGroup,
+	key ngmodels.RuleKey,
 	retryConfig RetryConfig,
 	clock clock.Clock,
-	evalFactory eval.EvaluatorFactory,
+	evalFactory eval.RuleEvaluatorFactory,
 	cfg setting.RecordingRuleSettings,
 	logger log.Logger,
 	metrics *metrics.Scheduler,
 	tracer tracing.Tracer,
 	writer RecordingWriter,
+	pluginOriginFilter *RecordingRulePluginOriginFilter,
 	budget SeriesBudget,
 	evalAppliedHook evalAppliedFunc,
 	stopAppliedHook stopAppliedFunc,
 ) *recordingRule {
-	ctx, stop := util.WithCancelCause(ngmodels.WithRuleKey(parent, key.AlertRuleKey))
+	ctx, stop := util.WithCancelCause(ngmodels.WithRuleKey(parent, key.AlertRuleKey()))
 	if budget == nil {
 		budget = unlimitedBudget{}
 	}
@@ -128,10 +144,12 @@ func newRecordingRule(
 		tracer:              tracer,
 		writer:              writer,
 		budget:              budget,
+
+		pluginOriginFilter: pluginOriginFilter,
 	}
 }
 
-func (r *recordingRule) Identifier() ngmodels.AlertRuleKeyWithGroup {
+func (r *recordingRule) Identifier() ngmodels.RuleKey {
 	return r.key
 }
 
@@ -345,6 +363,9 @@ func (r *recordingRule) tryEvaluation(ctx context.Context, ev *Evaluation, logge
 	}
 
 	filteredLabels := ngmodels.WithoutPrivateLabels(ev.rule.Labels)
+	if r.pluginOriginFilter.omits(filteredLabels[ngmodels.PluginGrafanaOriginLabel]) {
+		delete(filteredLabels, ngmodels.PluginGrafanaOriginLabel)
+	}
 
 	// Markers go first: they are written one ms before the sample, so a marker for a series
 	// that is output again is overridden by the sample instead of conflicting with it.
@@ -493,7 +514,7 @@ func (r *recordingRule) writeStale(ctx context.Context, markerAt time.Time, curr
 
 func (r *recordingRule) buildAndExecutePipeline(ctx context.Context, evalCtx eval.EvaluationContext, ev *Evaluation, logger log.Logger) (*backend.QueryDataResponse, error) {
 	start := r.clock.Now()
-	evaluator, err := r.evalFactory.Create(evalCtx, ev.rule.GetEvalCondition().WithSource("scheduler").WithFolder(ev.folderTitle))
+	evaluator, err := r.evalFactory.CreateForRule(evalCtx, ev.engine.GetEvalCondition().WithSource("scheduler").WithFolder(ev.folderTitle))
 	if err != nil {
 		logger.Error("Failed to build rule evaluator", "error", err)
 		return nil, err
@@ -510,7 +531,7 @@ func (r *recordingRule) evaluationDoneTestHook(ev *Evaluation) {
 		return
 	}
 
-	r.evalAppliedHook(r.key.AlertRuleKey, ev.scheduledAt)
+	r.evalAppliedHook(r.key.AlertRuleKey(), ev.scheduledAt)
 }
 
 // frameRef gets frames from a QueryDataResponse for a particular refID. It returns an error if the frames do not exist or have no data.
@@ -537,5 +558,5 @@ func (r *recordingRule) stopApplied() {
 		return
 	}
 
-	r.stopAppliedHook(r.key.AlertRuleKey)
+	r.stopAppliedHook(r.key.AlertRuleKey())
 }

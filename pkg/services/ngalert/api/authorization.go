@@ -142,6 +142,7 @@ func (api *API) authorize(method, path string) web.Handler {
 		http.MethodPost + "/api/convert/api/prom/rules":
 		eval = ac.EvalAll(
 			ac.EvalPermission(ac.ActionAlertingRuleCreate),
+			ac.EvalPermission(ac.ActionAlertingRuleRead),
 			ac.EvalPermission(ac.ActionAlertingProvisioningSetStatus),
 		)
 

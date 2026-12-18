@@ -1,7 +1,6 @@
 import { type ComponentType } from 'react';
 
 import { type RestrictedGrafanaApisContextType } from '../context/plugins/RestrictedGrafanaApis';
-import { throwIfAngular } from '../utils/throwIfAngular';
 
 import { type KeyValue } from './data';
 import { type NavModel } from './navModel';
@@ -88,8 +87,6 @@ export class AppPlugin<T extends KeyValue = KeyValue> extends GrafanaPlugin<AppP
   }
 
   setComponentsFromLegacyExports(pluginExports: System.Module) {
-    throwIfAngular(pluginExports);
-
     if (this.meta && this.meta.includes) {
       for (const include of this.meta.includes) {
         if (include.type === PluginIncludeType.page && include.component) {
