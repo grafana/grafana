@@ -212,15 +212,7 @@ func New(
 		DeprecatedInternalID: apistore.DeprecatedID_None,
 	}
 	if conversion != nil {
-		typeConverter, err := managedfields.NewTypeConverter(models, false)
-		if err != nil {
-			return nil, fmt.Errorf("kind %s conversion schema: %w", gvk.Kind, err)
-		}
-		storageOpts.Serializer = &conversionSerializer{
-			client:        conversion,
-			gvk:           gvk,
-			typeConverter: typeConverter,
-		}
+		storageOpts.Serializer = &conversionSerializer{client: conversion, gvk: gvk}
 		// Stored objects may be in another version than the one served, so a
 		// selectable field is matched only once the serializer has converted it.
 		storageOpts.FieldSelectorsAfterDecode = len(kind.SelectableFields) > 0
