@@ -757,6 +757,45 @@ describe('getFieldOverrideCategories', () => {
     });
   });
 
+  describe('invalid matcher options', () => {
+    // byName takes a field name string, not an object
+    const fieldConfig: FieldConfigSource = {
+      defaults: {},
+      overrides: [
+        { matcher: { id: 'byName', options: { name: 'A-series' } }, properties: [{ id: 'links', value: [] }] },
+      ],
+    };
+
+    it('renders an error state instead of the matcher editor', () => {
+      const registry = makeRegistry([makeItem('links')]);
+      const categories = getFieldOverrideCategories(fieldConfig, registry, [], '', jest.fn());
+
+      const overrideCategory = categories[0];
+      expect(overrideCategory.items).toHaveLength(1);
+      expect(overrideCategory.items[0].props.id).toBe('panel-options-override-0-invalid-matcher-options');
+
+      const element = overrideCategory.items[0].props.render(overrideCategory.items[0]) as React.ReactElement<{
+        severity: string;
+        title: string;
+      }>;
+      expect(element.props.severity).toBe('error');
+      expect(element.props.title).toContain('Invalid options');
+    });
+
+    it('keeps the remove override action working', () => {
+      const registry = makeRegistry([makeItem('links')]);
+      const onFieldConfigsChange = jest.fn();
+      const categories = getFieldOverrideCategories(fieldConfig, registry, [], '', onFieldConfigsChange);
+
+      const titleElement = categories[0].props.renderTitle?.(true) as React.ReactElement<{
+        onOverrideRemove: () => void;
+      }>;
+      titleElement.props.onOverrideRemove();
+
+      expect(onFieldConfigsChange).toHaveBeenCalledWith({ defaults: {}, overrides: [] });
+    });
+  });
+
   describe('matcher without visual editor', () => {
     // 'numeric' exists in the runtime fieldMatchers registry but has no options-pane UI
     const fieldConfig: FieldConfigSource = {

@@ -114,7 +114,7 @@ describe('variable payloads reject the deprecated GroupByVariable kind', () => {
   });
 });
 
-function updatePanelPayloadWithMatcherId(matcherId: string) {
+function updatePanelPayloadWithMatcherId(matcherId: string, options: unknown = 'foo') {
   return {
     element: { name: 'panel-1' },
     panel: {
@@ -123,7 +123,7 @@ function updatePanelPayloadWithMatcherId(matcherId: string) {
           spec: {
             fieldConfig: {
               defaults: {},
-              overrides: [{ matcher: { id: matcherId, options: 'foo' }, properties: [] }],
+              overrides: [{ matcher: { id: matcherId, options }, properties: [] }],
             },
           },
         },
@@ -133,9 +133,57 @@ function updatePanelPayloadWithMatcherId(matcherId: string) {
 }
 
 describe('fieldConfigSchema matcher validation', () => {
-  it.each(Object.values(FieldMatcherID))('accepts registered field matcher id "%s"', (matcherId) => {
-    const result = payloads.updatePanel.safeParse(updatePanelPayloadWithMatcherId(matcherId));
+  // byTypes is left out: it takes a Set, which a JSON payload cannot carry.
+  const validOptions: Array<[string, unknown]> = [
+    [FieldMatcherID.numeric, undefined],
+    [FieldMatcherID.time, undefined],
+    [FieldMatcherID.first, undefined],
+    [FieldMatcherID.firstTimeField, undefined],
+    [FieldMatcherID.byType, 'number'],
+    [FieldMatcherID.byName, 'A-series'],
+    [FieldMatcherID.byNames, { names: ['A-series'], mode: 'include' }],
+    [FieldMatcherID.byRegexp, '/A.*/'],
+    [FieldMatcherID.byRegexpOrNames, { pattern: '/A.*/', names: ['B'] }],
+    [FieldMatcherID.byFrameRefID, 'A'],
+    [FieldMatcherID.byValue, { reducer: 'max', op: 'gte', value: 1 }],
+  ];
+
+  it.each(validOptions)('accepts registered field matcher id "%s" with valid options', (matcherId, options) => {
+    const result = payloads.updatePanel.safeParse(updatePanelPayloadWithMatcherId(matcherId, options));
     expect(result.success).toBe(true);
+  });
+
+  it.each([
+    [FieldMatcherID.byName, { name: 'A-series' }],
+    [FieldMatcherID.byNames, undefined],
+    [FieldMatcherID.byTypes, ['number']],
+  ])('rejects "%s" with options %j and points at the options', (matcherId, options) => {
+    const result = payloads.updatePanel.safeParse(updatePanelPayloadWithMatcherId(matcherId, options));
+
+    expect(result.success).toBe(false);
+    if (result.success) {
+      throw new Error('expected parse failure');
+    }
+
+    const issue = result.error.issues.find((i) => i.path.at(-1) === 'options');
+    expect(issue?.path).toEqual([
+      'panel',
+      'spec',
+      'vizConfig',
+      'spec',
+      'fieldConfig',
+      'overrides',
+      0,
+      'matcher',
+      'options',
+    ]);
+    expect(issue?.message).toContain(`Invalid options for matcher "${matcherId}"`);
+  });
+
+  it('describes the options shape of each matcher in the JSON schema', () => {
+    const jsonSchema = JSON.stringify(z.toJSONSchema(payloads.updatePanel));
+
+    expect(jsonSchema).toContain('byNames takes { names: string[]');
   });
 
   it('rejects an unknown matcher id with an error listing the valid options', () => {

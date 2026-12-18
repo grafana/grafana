@@ -16,6 +16,7 @@ import {
 } from '@grafana/data';
 import {
   getVarMappingKind,
+  hasValidFieldMatcherOptions,
   isVarMappingExpressionInput,
   isVarMappingProp,
   wrapVarMappingPropId,
@@ -137,13 +138,14 @@ export function getFieldOverrideCategories(
     });
     const overrideId = `panel-options-override-${idx}`;
     const matcherUi = fieldMatchersUI.getIfExists(override.matcher.id);
+    const runtimeMatcher = fieldMatchers.getIfExists(override.matcher.id);
+    const hasValidOptions = hasValidFieldMatcherOptions(override.matcher.id, override.matcher.options);
 
-    // No options-pane editor for this matcher id. Either the matcher exists in the runtime
-    // registry but has no UI (e.g. numeric, byTypes - the override still applies), or the id is
-    // truly unknown (hand-edited or generated dashboard JSON - the override has no effect).
-    // Render a non-crashing state for both so the override can still be removed.
-    if (!matcherUi) {
-      const runtimeMatcher = fieldMatchers.getIfExists(override.matcher.id);
+    // No usable options-pane editor: the matcher has no UI (e.g. numeric - the override still applies),
+    // or its id is unknown or its options have the wrong shape (hand-edited or generated JSON - the
+    // override has no effect). Matcher editors assume their options shape, so render a state that
+    // cannot crash and keeps the override removable.
+    if (!matcherUi || !hasValidOptions) {
       const category = new OptionsPaneCategoryDescriptor({
         title: overrideName,
         id: overrideId,
@@ -164,8 +166,28 @@ export function getFieldOverrideCategories(
       category.addItem(
         new OptionsPaneItemDescriptor({
           skipField: true,
-          id: `${overrideId}-unknown-matcher`,
+          id:
+            runtimeMatcher && !hasValidOptions
+              ? `${overrideId}-invalid-matcher-options`
+              : `${overrideId}-unknown-matcher`,
           render: function renderUnknownMatcher() {
+            if (runtimeMatcher && !hasValidOptions) {
+              return (
+                <Alert
+                  severity="error"
+                  title={t(
+                    'dashboard.get-field-override-categories.title-invalid-matcher-options',
+                    'Invalid options for matcher "{{matcherName}}"',
+                    { matcherName: runtimeMatcher.name }
+                  )}
+                >
+                  {t(
+                    'dashboard.get-field-override-categories.body-invalid-matcher-options',
+                    'This override has no effect. Remove it, or correct the matcher options in the dashboard JSON.'
+                  )}
+                </Alert>
+              );
+            }
             if (runtimeMatcher) {
               return (
                 <Alert

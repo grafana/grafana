@@ -6473,6 +6473,7 @@
       "placeholder-tell-ai-what-to-do-next": "Tell AI what to do next..."
     },
     "get-field-override-categories": {
+      "body-invalid-matcher-options": "This override has no effect. Remove it, or correct the matcher options in the dashboard JSON.",
       "body-matcher-no-editor": "This override is active, but this matcher type can only be edited in the dashboard JSON.",
       "body-unknown-matcher": "This override has no effect. Remove it, or correct the matcher id in the dashboard JSON.",
       "label-add-field-override": "Add field override",
@@ -6481,6 +6482,7 @@
       "title": {
         "add-button": "add button"
       },
+      "title-invalid-matcher-options": "Invalid options for matcher \"{{matcherName}}\"",
       "title-matcher-no-editor": "Matcher \"{{matcherName}}\" has no visual editor",
       "title-unknown-matcher": "Unknown matcher type \"{{matcherId}}\""
     },

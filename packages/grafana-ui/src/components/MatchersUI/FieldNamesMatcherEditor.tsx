@@ -37,7 +37,16 @@ export const FieldNamesMatcherEditor = memo<MatcherUIProps<ByNamesMatcherOptions
 
   if (readOnly) {
     const displayNames = (options.names ?? []).join(', ');
-    return <Input id={id} value={displayNames} readOnly={true} disabled={true} prefix={prefix} />;
+    return (
+      <Input
+        id={id}
+        value={displayNames}
+        readOnly={true}
+        disabled={true}
+        // Saved JSON can hold any value here, and Input renders prefix as a React child.
+        prefix={typeof prefix === 'string' ? prefix : undefined}
+      />
+    );
   }
 
   return <MultiSelect inputId={id} value={options.names} options={selectOptions} onChange={onChange} />;
