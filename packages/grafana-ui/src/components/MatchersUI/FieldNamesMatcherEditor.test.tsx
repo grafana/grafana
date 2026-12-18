@@ -1,6 +1,13 @@
 import { render, screen } from '@testing-library/react';
 
-import { FieldMatcherID, FieldType, fieldMatchers, toDataFrame, type ByNamesMatcherOptions } from '@grafana/data';
+import {
+  ByNamesMatcherMode,
+  FieldMatcherID,
+  FieldType,
+  fieldMatchers,
+  toDataFrame,
+  type ByNamesMatcherOptions,
+} from '@grafana/data';
 
 import { FieldNamesMatcherEditor } from './FieldNamesMatcherEditor';
 
@@ -27,7 +34,7 @@ function setup(options: ByNamesMatcherOptions) {
 
 describe('FieldNamesMatcherEditor', () => {
   it('shows the prefix and names in read-only mode', () => {
-    setup({ names: ['A', 'B'], mode: 'exclude', readOnly: true, prefix: 'All except:' });
+    setup({ names: ['A', 'B'], mode: ByNamesMatcherMode.exclude, readOnly: true, prefix: 'All except:' });
 
     expect(screen.getByText('All except:')).toBeInTheDocument();
     expect(screen.getByRole('textbox')).toHaveValue('A, B');
