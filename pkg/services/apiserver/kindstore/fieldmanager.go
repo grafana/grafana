@@ -22,7 +22,7 @@ const defaultFieldManager = "grafana"
 // newFieldManager tracks managedFields when callers create directly in the store
 // and therefore do not run the API handler's field manager.
 func newFieldManager(gvk schema.GroupVersionKind, resetFields map[fieldpath.APIVersion]*fieldpath.Set, models map[string]*spec.Schema) (*managedfields.FieldManager, error) {
-	var converter managedfields.TypeConverter = managedfields.NewDeducedTypeConverter()
+	converter := managedfields.NewDeducedTypeConverter()
 	if models != nil {
 		var err error
 		converter, err = managedfields.NewTypeConverter(models, false)
