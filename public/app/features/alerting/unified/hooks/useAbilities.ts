@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 
-import { config, useAppPluginEnabled } from '@grafana/runtime';
+import { useAppPluginEnabled } from '@grafana/runtime';
 import { contextSrv as ctx } from 'app/core/services/context_srv';
 import { useFolder } from 'app/features/alerting/unified/hooks/useFolder';
 import { AlertmanagerChoice } from 'app/plugins/datasource/alertmanager/types';
@@ -43,12 +43,6 @@ export enum AlertRuleAction {
   DeletePermanently = 'delete-alert-rule-permanently',
 }
 
-// this enum lists all of the available actions we can perform with enrichments
-export enum EnrichmentAction {
-  Read = 'read-enrichment',
-  Write = 'write-enrichment',
-}
-
 // this enum lists all of the actions we can perform within alerting in general, not linked to a specific
 // alert source, rule or alertmanager
 export enum AlertingAction {
@@ -71,7 +65,7 @@ export enum AlertingAction {
 const AlwaysSupported = true;
 const NotSupported = false;
 
-type Action = AlertingAction | AlertRuleAction | FolderBulkAction | EnrichmentAction;
+type Action = AlertingAction | AlertRuleAction | FolderBulkAction;
 
 /**
  * Represents the ability to perform an action, with two distinct checks:
@@ -118,28 +112,6 @@ export const useAlertingAbilities = (): Abilities<AlertingAction> => {
 
 export const useAlertingAbility = (action: AlertingAction): Ability => {
   const allAbilities = useAlertingAbilities();
-  return allAbilities[action];
-};
-
-/**
- * This one will check for enrichment abilities
- */
-const useEnrichmentAbilities = (): Abilities<EnrichmentAction> => {
-  const userIsAdmin = isAdmin();
-  const hasReadPermission = ctx.hasPermission(AccessControlAction.AlertingEnrichmentsRead);
-  const hasWritePermission = ctx.hasPermission(AccessControlAction.AlertingEnrichmentsWrite);
-
-  // Enrichments are only available when the feature toggle is enabled
-  const enrichmentsSupported = Boolean(config.featureToggles.alertEnrichment);
-
-  return {
-    [EnrichmentAction.Read]: [enrichmentsSupported, userIsAdmin || hasReadPermission],
-    [EnrichmentAction.Write]: [enrichmentsSupported, userIsAdmin || hasWritePermission],
-  };
-};
-
-export const useEnrichmentAbility = (action: EnrichmentAction): Ability => {
-  const allAbilities = useEnrichmentAbilities();
   return allAbilities[action];
 };
 

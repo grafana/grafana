@@ -1,11 +1,13 @@
-import { within } from '@testing-library/react';
+import { act, within } from '@testing-library/react';
 import { HttpResponse, delay, http } from 'msw';
 import { render, screen, userEvent, waitFor } from 'test/test-utils';
 import { byLabelText, byRole, byText } from 'testing-library-selector';
 
 import { type AlertManagerDataSourceJsonData } from '@grafana/alerting/internal';
 import { config, setPluginLinksHook } from '@grafana/runtime';
+import { FlagKeys } from '@grafana/runtime/internal';
 import server from '@grafana/test-utils/server';
+import { setTestFlags } from '@grafana/test-utils/unstable';
 import { alertmanagerApi } from 'app/features/alerting/unified/api/alertmanagerApi';
 import { mockAlertRuleApi, setupMswServer } from 'app/features/alerting/unified/mockApi';
 import { AlertState } from 'app/plugins/datasource/alertmanager/types';
@@ -680,6 +682,14 @@ describe('RuleViewer', () => {
     );
     const mockRuleIdentifier = ruleId.fromCombinedRule('grafana', mockRule);
 
+    beforeEach(() => setTestFlags({ [FlagKeys.AlertEnrichment]: true }));
+    // The reset fires OpenFeature events while components are still mounted, so it needs act.
+    afterEach(async () => {
+      await act(async () => {
+        setTestFlags();
+      });
+    });
+
     beforeEach(() => {
       grantPermissionsHelper([
         AccessControlAction.AlertingRuleCreate,
@@ -735,7 +745,16 @@ describe('RuleViewer', () => {
       await renderRuleViewer(mockRule, mockRuleIdentifier, ActiveTab.Query);
 
       // Check if enrichment tab exists in the navigation
-      expect(screen.getByText('Alert enrichment')).toBeInTheDocument();
+      expect(await screen.findByText('Alert enrichment')).toBeInTheDocument();
+    });
+
+    it('should hide enrichment tab when the alertEnrichment flag is off', async () => {
+      setTestFlags({ [FlagKeys.AlertEnrichment]: false });
+      grantPermissionsHelper([AccessControlAction.AlertingRuleRead, AccessControlAction.AlertingEnrichmentsRead]);
+
+      await renderRuleViewer(mockRule, mockRuleIdentifier, ActiveTab.Query);
+
+      expect(screen.queryByText('Alert enrichment')).not.toBeInTheDocument();
     });
 
     it('should hide enrichment tab when user lacks enrichments:read permission', async () => {
@@ -754,7 +773,7 @@ describe('RuleViewer', () => {
       await renderRuleViewer(mockRule, mockRuleIdentifier, ActiveTab.Query);
 
       // Admin should see the tab even without explicit permission
-      expect(screen.getByText('Alert enrichment')).toBeInTheDocument();
+      expect(await screen.findByText('Alert enrichment')).toBeInTheDocument();
     });
   });
 });
