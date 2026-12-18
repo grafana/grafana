@@ -113,6 +113,31 @@ describe('TeamDetails', () => {
     expect(screen.queryByRole('button', { name: 'Delete team' })).not.toBeInTheDocument();
   });
 
+  it('keeps the field open when the team cannot be read again after a save', async () => {
+    grantAll();
+    let saved = false;
+    server.use(
+      http.get('/api/teams/:uid', () =>
+        saved ? HttpResponse.json({ message: 'unavailable' }, { status: 503 }) : HttpResponse.json(baseTeam)
+      ),
+      http.put('/api/teams/:uid', () => {
+        saved = true;
+        return HttpResponse.json({ message: 'Team updated' });
+      })
+    );
+    const { user } = setup();
+
+    await user.click(screen.getByRole('button', { name: 'Edit Name' }));
+    await user.type(screen.getByRole('textbox', { name: 'Name' }), ' 2');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    // Closing would leave the old name on the page, and the next save of the email would send it back.
+    expect(
+      await screen.findByRole('alert', { name: 'Unable to complete the request. Please try again.' })
+    ).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Name' })).toBeInTheDocument();
+  });
+
   it('saves an edited name and keeps the other fields', async () => {
     grantAll();
     let body: unknown;

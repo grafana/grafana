@@ -41,13 +41,9 @@ export function TeamDetails({ team }: Props) {
               updateTeamCommand: { name: team.name, email: team.email ?? '', [field]: value.trim() },
             })
               .unwrap()
-              // The save already succeeded, so a failed read leaves the row to show the cached value.
-              .then(() =>
-                stored
-                  .refetch()
-                  .unwrap()
-                  .catch(() => undefined)
-              )
+              // Every save sends both fields from the stored team, so a row only closes once that team is current.
+              // A failed read keeps the row open, rather than letting the next save send stale values.
+              .then(() => stored.refetch().unwrap())
           )
       : undefined;
 
