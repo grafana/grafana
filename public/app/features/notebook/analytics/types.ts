@@ -606,6 +606,19 @@ const NOTEBOOK_COMMENT_PANEL_FILTER = {
 export type NotebookCommentPanelFilter =
   (typeof NOTEBOOK_COMMENT_PANEL_FILTER)[keyof typeof NOTEBOOK_COMMENT_PANEL_FILTER];
 
+/**
+ * What became of a `?comment=` link when it was opened. `resolved_thread` is a comment that exists but whose
+ * thread is resolved, so no box shows it; `not_found` covers a deleted comment and one that never existed.
+ */
+export const NOTEBOOK_COMMENT_LINK_OUTCOME = {
+  OPENED: 'opened',
+  RESOLVED_THREAD: 'resolved_thread',
+  NOT_FOUND: 'not_found',
+} as const;
+
+export type NotebookCommentLinkOutcome =
+  (typeof NOTEBOOK_COMMENT_LINK_OUTCOME)[keyof typeof NOTEBOOK_COMMENT_LINK_OUTCOME];
+
 // None of the comment events carries what was written: the text, who wrote it, or what was searched for.
 // Lengths and counts only.
 
@@ -707,6 +720,20 @@ export interface NotebookCommentThreadSelectedProperties extends EventProperty {
   isResolved: boolean;
   /** Whether the cell the thread was on has since been deleted. */
   blockDeleted: boolean;
+}
+
+export interface NotebookCommentLinkCopiedProperties extends EventProperty {
+  /** Identifier and join key for this notebook. */
+  notebookUid: string;
+  /** Where the thread's menu was opened. */
+  surface: NotebookCommentSurface;
+}
+
+export interface NotebookCommentLinkOpenedProperties extends EventProperty {
+  /** Identifier and join key for this notebook. */
+  notebookUid: string;
+  /** What the link led to. */
+  outcome: NotebookCommentLinkOutcome;
 }
 
 export interface NotebookCommentActionFailedProperties extends EventProperty {
