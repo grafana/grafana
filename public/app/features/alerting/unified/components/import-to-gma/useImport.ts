@@ -92,6 +92,8 @@ export function useImportRules() {
         notificationSettings,
         // Imported rules stay editable in the UI.
         disableProvenance: true,
+        // The wizard imports rules as they are, without the rule quality gate.
+        skipRuleQualityPolicy: true,
         source: 'wizard',
       }).unwrap();
     },
