@@ -19,6 +19,7 @@ import (
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/services/quota"
 	"github.com/grafana/grafana/pkg/services/sqlstore"
+	"github.com/grafana/grafana/pkg/storage/legacysql"
 	"github.com/grafana/grafana/pkg/util"
 )
 
@@ -38,13 +39,32 @@ type Store interface {
 }
 
 type SqlStore struct {
-	db       db.DB
-	logger   log.Logger
-	features featuremgmt.FeatureToggles
+	dbProvider legacysql.LegacyDatabaseProvider
+	logger     log.Logger
+	features   featuremgmt.FeatureToggles
+
+	tenantSchema TenantSchemaResolver
 }
 
-func CreateStore(db db.DB, logger log.Logger) *SqlStore {
-	return &SqlStore{db: db, logger: logger}
+func CreateStore(db db.DB, logger log.Logger, opts ...StoreOption) *SqlStore {
+	ss := &SqlStore{dbProvider: legacysql.NewDatabaseProvider(db), logger: logger}
+	for _, opt := range opts {
+		opt(ss)
+	}
+	return ss
+}
+
+func (ss *SqlStore) dbHelper(ctx context.Context) (*legacysql.LegacyDatabaseHelper, error) {
+	helper, err := ss.dbProvider(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return ss.withTenantSchema(ctx, helper)
+}
+
+// quoteTable resolves a table name and quotes it for use in raw SQL.
+func quoteTable(dbHelper *legacysql.LegacyDatabaseHelper, name string) string {
+	return dbHelper.DB.Quote(dbHelper.Table(name))
 }
 
 // GetDataSource adds a datasource to the query model by querying by org_id as well as
@@ -56,13 +76,17 @@ func (ss *SqlStore) GetDataSource(ctx context.Context, query *datasources.GetDat
 		dataSource *datasources.DataSource
 		err        error
 	)
-	return dataSource, ss.db.WithDbSession(ctx, func(sess *db.Session) error {
-		dataSource, err = ss.getDataSource(ctx, query, sess)
+	helper, err := ss.dbHelper(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return dataSource, helper.DB.WithDbSession(ctx, func(sess *db.Session) error {
+		dataSource, err = ss.getDataSource(helper, query, sess)
 		return err
 	})
 }
 
-func (ss *SqlStore) getDataSource(_ context.Context, query *datasources.GetDataSourceQuery, sess *db.Session) (*datasources.DataSource, error) {
+func (ss *SqlStore) getDataSource(helper *legacysql.LegacyDatabaseHelper, query *datasources.GetDataSourceQuery, sess *db.Session) (*datasources.DataSource, error) {
 	if query.OrgID == 0 || (query.ID == 0 && len(query.Name) == 0 && len(query.UID) == 0) { // nolint:staticcheck
 		return nil, datasources.ErrDataSourceIdentifierNotSet
 	}
@@ -80,7 +104,7 @@ func (ss *SqlStore) getDataSource(_ context.Context, query *datasources.GetDataS
 		ID:    query.ID,   // nolint:staticcheck
 		Type:  query.Type,
 	}
-	has, err := sess.Get(datasource)
+	has, err := sess.Table(helper.Table(dataSourceTable)).Get(datasource)
 
 	if err != nil {
 		ss.logger.Error("Failed getting data source", "err", err, "uid", query.UID, "id", query.ID, "name", query.Name, "orgId", query.OrgID) // nolint:staticcheck
@@ -103,19 +127,23 @@ func (ss *SqlStore) GetDataSourceInNamespace(ctx context.Context, namespace, nam
 		return nil, err
 	}
 
-	return dataSource, ss.db.WithDbSession(ctx, func(sess *db.Session) error {
-		dataSource, err = ss.getDataSourceInGroup(ctx, ns.OrgID, name, group, sess)
+	helper, err := ss.dbHelper(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return dataSource, helper.DB.WithDbSession(ctx, func(sess *db.Session) error {
+		dataSource, err = ss.getDataSourceInGroup(helper, ns.OrgID, name, group, sess)
 		return err
 	})
 }
 
-func (ss *SqlStore) getDataSourceInGroup(_ context.Context, orgID int64, name, group string, sess *db.Session) (*datasources.DataSource, error) {
+func (ss *SqlStore) getDataSourceInGroup(helper *legacysql.LegacyDatabaseHelper, orgID int64, name, group string, sess *db.Session) (*datasources.DataSource, error) {
 	datasource := &datasources.DataSource{
 		OrgID: orgID,
 		Type:  group,
 		UID:   name,
 	}
-	has, err := sess.Get(datasource)
+	has, err := sess.Table(helper.Table(dataSourceTable)).Get(datasource)
 
 	if err != nil {
 		ss.logger.Error("Failed getting data source", "err", err, "name", name, "orgId", orgID, "group", group)
@@ -133,11 +161,16 @@ func (ss *SqlStore) GetDataSources(ctx context.Context, query *datasources.GetDa
 		sess        *xorm.Session
 		dataSources []*datasources.DataSource
 	)
-	return dataSources, ss.db.WithDbSession(ctx, func(dbSess *db.Session) error {
+	helper, err := ss.dbHelper(ctx)
+	if err != nil {
+		return nil, err
+	}
+	table := helper.Table(dataSourceTable)
+	return dataSources, helper.DB.WithDbSession(ctx, func(dbSess *db.Session) error {
 		if query.DataSourceLimit <= 0 {
-			sess = dbSess.Where("org_id=?", query.OrgID).Asc("name")
+			sess = dbSess.Table(table).Where("org_id=?", query.OrgID).Asc("name")
 		} else {
-			sess = dbSess.Limit(query.DataSourceLimit, 0).Where("org_id=?", query.OrgID).Asc("name")
+			sess = dbSess.Table(table).Limit(query.DataSourceLimit, 0).Where("org_id=?", query.OrgID).Asc("name")
 		}
 
 		return sess.Find(&dataSources)
@@ -145,9 +178,14 @@ func (ss *SqlStore) GetDataSources(ctx context.Context, query *datasources.GetDa
 }
 
 func (ss *SqlStore) GetAllDataSources(ctx context.Context, query *datasources.GetAllDataSourcesQuery) (res []*datasources.DataSource, err error) {
-	err = ss.db.WithDbSession(ctx, func(sess *db.Session) error {
+	helper, err := ss.dbHelper(ctx)
+	if err != nil {
+		return nil, err
+	}
+	table := helper.Table(dataSourceTable)
+	err = helper.DB.WithDbSession(ctx, func(sess *db.Session) error {
 		res = make([]*datasources.DataSource, 0)
-		return sess.Asc("name").Find(&res)
+		return sess.Table(table).Asc("name").Find(&res)
 	})
 	return res, err
 }
@@ -166,13 +204,19 @@ func (ss *SqlStore) GetDataSourcesByType(ctx context.Context, query *datasources
 	}
 	typeQuery = "(" + typeQuery + ")"
 
+	helper, err := ss.dbHelper(ctx)
+	if err != nil {
+		return nil, err
+	}
+	table := helper.Table(dataSourceTable)
+
 	dataSources := make([]*datasources.DataSource, 0)
-	return dataSources, ss.db.WithDbSession(ctx, func(sess *db.Session) error {
+	return dataSources, helper.DB.WithDbSession(ctx, func(sess *db.Session) error {
 		if query.OrgID > 0 {
 			args = append([]interface{}{query.OrgID}, args...)
-			return sess.Where("org_id=? AND "+typeQuery, args...).Asc("id").Find(&dataSources)
+			return sess.Table(table).Where("org_id=? AND "+typeQuery, args...).Asc("id").Find(&dataSources)
 		}
-		return sess.Where(typeQuery, args...).Asc("id").Find(&dataSources)
+		return sess.Table(table).Where(typeQuery, args...).Asc("id").Find(&dataSources)
 	})
 }
 
@@ -180,9 +224,15 @@ func (ss *SqlStore) GetDataSourcesByType(ctx context.Context, query *datasources
 func (ss *SqlStore) GetPrunableProvisionedDataSources(ctx context.Context) ([]*datasources.DataSource, error) {
 	prunableQuery := "is_prunable  = ?"
 
+	helper, err := ss.dbHelper(ctx)
+	if err != nil {
+		return nil, err
+	}
+	table := helper.Table(dataSourceTable)
+
 	dataSources := make([]*datasources.DataSource, 0)
-	return dataSources, ss.db.WithDbSession(ctx, func(sess *db.Session) error {
-		return sess.Where(prunableQuery, ss.db.GetDialect().BooleanValue(true)).Asc("id").Find(&dataSources)
+	return dataSources, helper.DB.WithDbSession(ctx, func(sess *db.Session) error {
+		return sess.Table(table).Where(prunableQuery, helper.DB.GetDialect().BooleanValue(true)).Asc("id").Find(&dataSources)
 	})
 }
 
@@ -193,9 +243,13 @@ type dataSourceScopeMappingsChanged struct {
 // DeleteDataSource removes a datasource by org_id as well as either uid (preferred), id, or name
 // and is added to the bus. It also removes permissions related to the datasource.
 func (ss *SqlStore) DeleteDataSource(ctx context.Context, cmd *datasources.DeleteDataSourceCommand) error {
-	return ss.db.WithTransactionalDbSession(ctx, func(sess *db.Session) error {
+	helper, err := ss.dbHelper(ctx)
+	if err != nil {
+		return err
+	}
+	return helper.DB.WithTransactionalDbSession(ctx, func(sess *db.Session) error {
 		dsQuery := &datasources.GetDataSourceQuery{ID: cmd.ID, UID: cmd.UID, Name: cmd.Name, OrgID: cmd.OrgID} //nolint:staticcheck // Preserve legacy field compatibility.
-		ds, errGettingDS := ss.getDataSource(ctx, dsQuery, sess)
+		ds, errGettingDS := ss.getDataSource(helper, dsQuery, sess)
 
 		if errGettingDS != nil && !errors.Is(errGettingDS, datasources.ErrDataSourceNotFound) {
 			return errGettingDS
@@ -203,7 +257,7 @@ func (ss *SqlStore) DeleteDataSource(ctx context.Context, cmd *datasources.Delet
 
 		if ds != nil {
 			// Delete the data source
-			result, err := sess.Exec("DELETE FROM data_source WHERE org_id=? AND id=?", ds.OrgID, ds.ID)
+			result, err := sess.Exec("DELETE FROM "+quoteTable(helper, dataSourceTable)+" WHERE org_id=? AND id=?", ds.OrgID, ds.ID)
 			if err != nil {
 				return err
 			}
@@ -243,9 +297,15 @@ func (ss *SqlStore) Count(ctx context.Context, scopeParams *quota.ScopeParameter
 		Count int64
 	}
 
+	helper, err := ss.dbHelper(ctx)
+	if err != nil {
+		return u, err
+	}
+	table := quoteTable(helper, dataSourceTable)
+
 	r := result{}
-	if err := ss.db.WithDbSession(ctx, func(sess *sqlstore.DBSession) error {
-		rawSQL := "SELECT COUNT(*) AS count FROM data_source"
+	if err := helper.DB.WithDbSession(ctx, func(sess *sqlstore.DBSession) error {
+		rawSQL := "SELECT COUNT(*) AS count FROM " + table
 		if _, err := sess.SQL(rawSQL).Get(&r); err != nil {
 			return err
 		}
@@ -261,8 +321,8 @@ func (ss *SqlStore) Count(ctx context.Context, scopeParams *quota.ScopeParameter
 	}
 
 	if scopeParams != nil && scopeParams.OrgID != 0 {
-		if err := ss.db.WithDbSession(ctx, func(sess *sqlstore.DBSession) error {
-			rawSQL := "SELECT COUNT(*) AS count FROM data_source WHERE org_id=?"
+		if err := helper.DB.WithDbSession(ctx, func(sess *sqlstore.DBSession) error {
+			rawSQL := "SELECT COUNT(*) AS count FROM " + table + " WHERE org_id=?"
 			if _, err := sess.SQL(rawSQL, scopeParams.OrgID).Get(&r); err != nil {
 				return err
 			}
@@ -284,9 +344,14 @@ func (ss *SqlStore) Count(ctx context.Context, scopeParams *quota.ScopeParameter
 func (ss *SqlStore) AddDataSource(ctx context.Context, cmd *datasources.AddDataSourceCommand) (*datasources.DataSource, error) {
 	var ds *datasources.DataSource
 
-	return ds, ss.db.WithTransactionalDbSession(ctx, func(sess *db.Session) error {
+	helper, err := ss.dbHelper(ctx)
+	if err != nil {
+		return nil, err
+	}
+	table := helper.Table(dataSourceTable)
+	return ds, helper.DB.WithTransactionalDbSession(ctx, func(sess *db.Session) error {
 		existing := datasources.DataSource{OrgID: cmd.OrgID, Name: cmd.Name}
-		has, _ := sess.Get(&existing)
+		has, _ := sess.Table(table).Get(&existing)
 
 		if has {
 			return datasources.ErrDataSourceNameExists
@@ -297,7 +362,7 @@ func (ss *SqlStore) AddDataSource(ctx context.Context, cmd *datasources.AddDataS
 		}
 
 		if cmd.UID == "" {
-			uid, err := generateNewDatasourceUid(sess, cmd.OrgID)
+			uid, err := generateNewDatasourceUid(sess, table, cmd.OrgID)
 			if err != nil {
 				return fmt.Errorf("failed to generate UID for datasource %q: %w", cmd.Name, err)
 			}
@@ -334,14 +399,14 @@ func (ss *SqlStore) AddDataSource(ctx context.Context, cmd *datasources.AddDataS
 			APIVersion:      cmd.APIVersion,
 		}
 
-		if _, err := sess.Insert(ds); err != nil {
-			if ss.db.GetDialect().IsUniqueConstraintViolation(err) && strings.Contains(strings.ToLower(ss.db.GetDialect().ErrorMessage(err)), "uid") {
+		if _, err := sess.Table(table).Insert(ds); err != nil {
+			if helper.DB.GetDialect().IsUniqueConstraintViolation(err) && strings.Contains(strings.ToLower(helper.DB.GetDialect().ErrorMessage(err)), "uid") {
 				return datasources.ErrDataSourceUidExists
 			}
 			return err
 		}
 		sess.PublishAfterCommit(&dataSourceScopeMappingsChanged{orgID: cmd.OrgID})
-		if err := updateIsDefaultFlag(ds, sess); err != nil {
+		if err := updateIsDefaultFlag(ds, helper, sess); err != nil {
 			return err
 		}
 
@@ -355,10 +420,10 @@ func (ss *SqlStore) AddDataSource(ctx context.Context, cmd *datasources.AddDataS
 	})
 }
 
-func updateIsDefaultFlag(ds *datasources.DataSource, sess *db.Session) error {
+func updateIsDefaultFlag(ds *datasources.DataSource, helper *legacysql.LegacyDatabaseHelper, sess *db.Session) error {
 	// Handle is default flag
 	if ds.IsDefault {
-		rawSQL := "UPDATE data_source SET is_default=? WHERE org_id=? AND id <> ?"
+		rawSQL := "UPDATE " + quoteTable(helper, dataSourceTable) + " SET is_default=? WHERE org_id=? AND id <> ?"
 		if _, err := sess.Exec(rawSQL, false, ds.OrgID, ds.ID); err != nil {
 			return err
 		}
@@ -368,7 +433,12 @@ func updateIsDefaultFlag(ds *datasources.DataSource, sess *db.Session) error {
 
 func (ss *SqlStore) UpdateDataSource(ctx context.Context, cmd *datasources.UpdateDataSourceCommand) (*datasources.DataSource, error) {
 	var ds *datasources.DataSource
-	return ds, ss.db.WithTransactionalDbSession(ctx, func(sess *db.Session) error {
+	helper, err := ss.dbHelper(ctx)
+	if err != nil {
+		return nil, err
+	}
+	table := helper.Table(dataSourceTable)
+	return ds, helper.DB.WithTransactionalDbSession(ctx, func(sess *db.Session) error {
 		if cmd.JsonData == nil {
 			cmd.JsonData = simplejson.New()
 		}
@@ -436,9 +506,9 @@ func (ss *SqlStore) UpdateDataSource(ctx context.Context, cmd *datasources.Updat
 			// the reason we allow cmd.version > db.version is make it possible for people to force
 			// updates to datasources using the datasource.yaml file without knowing exactly what version
 			// a datasource have in the db.
-			updateSession = sess.Where("id=? and org_id=? and version < ?", ds.ID, ds.OrgID, ds.Version)
+			updateSession = sess.Table(table).Where("id=? and org_id=? and version < ?", ds.ID, ds.OrgID, ds.Version)
 		} else {
-			updateSession = sess.Where("id=? and org_id=?", ds.ID, ds.OrgID)
+			updateSession = sess.Table(table).Where("id=? and org_id=?", ds.ID, ds.OrgID)
 		}
 
 		affected, err := updateSession.Update(ds)
@@ -451,7 +521,7 @@ func (ss *SqlStore) UpdateDataSource(ctx context.Context, cmd *datasources.Updat
 		}
 		sess.PublishAfterCommit(&dataSourceScopeMappingsChanged{orgID: cmd.OrgID})
 
-		err = updateIsDefaultFlag(ds, sess)
+		err = updateIsDefaultFlag(ds, helper, sess)
 
 		if cmd.UpdateSecretFn != nil {
 			if err := cmd.UpdateSecretFn(); err != nil {
@@ -464,11 +534,11 @@ func (ss *SqlStore) UpdateDataSource(ctx context.Context, cmd *datasources.Updat
 	})
 }
 
-func generateNewDatasourceUid(sess *db.Session, orgId int64) (string, error) {
+func generateNewDatasourceUid(sess *db.Session, table string, orgId int64) (string, error) {
 	for range 3 {
 		uid := generateNewUid()
 
-		exists, err := sess.Where("org_id=? AND uid=?", orgId, uid).Get(&datasources.DataSource{})
+		exists, err := sess.Table(table).Where("org_id=? AND uid=?", orgId, uid).Get(&datasources.DataSource{})
 		if err != nil {
 			return "", err
 		}
