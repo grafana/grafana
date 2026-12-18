@@ -61,7 +61,9 @@ func extractEvalString(frame *data.Frame) (s string) {
 				sb.WriteString(fmt.Sprintf("type='%s' ", capture.Type))
 			}
 			valString := "null"
-			if capture.Value != nil {
+			if capture.StringValue != nil {
+				valString = *capture.StringValue
+			} else if capture.Value != nil {
 				valString = fmt.Sprintf("%v", *capture.Value)
 			}
 			sb.WriteString(fmt.Sprintf("value=%v ", valString))
