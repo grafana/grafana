@@ -226,7 +226,7 @@ export abstract class BigValueLayout {
     }
 
     if (this.justifyCenter) {
-      panelStyles.alignItems = this.getCenterAlignment();
+      this.applyCenterAlignment(panelStyles);
       panelStyles.flexDirection = 'row';
     }
 
@@ -238,13 +238,23 @@ export abstract class BigValueLayout {
    * but when the text is already known not to fit (fixed font sizes larger than the panel), it pushes
    * all overflow to the bottom and clips the value. In that case plain `center` keeps the middle visible.
    */
-  getCenterAlignment(): CSSProperties['alignItems'] {
+  applyCenterAlignment(styles: CSSProperties) {
     // 1px tolerance since auto-sized text is fitted to exactly maxTextHeight
-    return this.getTextContentHeight() > this.maxTextHeight + 1 ? 'center' : 'safe center';
+    const overflows = this.getTextContentHeight() > this.maxTextHeight + 1;
+    styles.alignItems = overflows ? 'center' : 'safe center';
+
+    if (overflows) {
+      // plain `center` also overflows upwards, which would paint over the panel header
+      styles.overflow = 'hidden';
+    } else {
+      delete styles.overflow;
+    }
   }
 
   getTextContentHeight(): number {
-    const itemHeights = [this.valueFontSize * LINE_HEIGHT];
+    // with text mode none the value element is still rendered (so it still gets a gap), but it is empty
+    const valueHeight = this.props.textMode === BigValueTextMode.None ? 0 : this.valueFontSize * LINE_HEIGHT;
+    const itemHeights = [valueHeight];
     let percentMarginTop = 0;
 
     if (this.textValues.title) {
@@ -382,7 +392,7 @@ class WideNoChartLayout extends BigValueLayout {
 
   getPanelStyles() {
     const panelStyles = super.getPanelStyles();
-    panelStyles.alignItems = this.getCenterAlignment();
+    this.applyCenterAlignment(panelStyles);
     return panelStyles;
   }
 }
@@ -498,8 +508,9 @@ export class StackedWithChartLayout extends BigValueLayout {
     const styles = super.getPanelStyles();
     styles.flexDirection = 'column';
     if (this.justifyCenter) {
-      // in a column alignItems is horizontal, so the vertical overflow check in getCenterAlignment doesn't apply
+      // in a column alignItems is horizontal, so the vertical overflow check in applyCenterAlignment doesn't apply
       styles.alignItems = 'safe center';
+      delete styles.overflow;
     }
     return styles;
   }
@@ -560,7 +571,7 @@ export class StackedWithNoChartLayout extends BigValueLayout {
 
   getPanelStyles() {
     const styles = super.getPanelStyles();
-    styles.alignItems = this.getCenterAlignment();
+    this.applyCenterAlignment(styles);
     return styles;
   }
 }

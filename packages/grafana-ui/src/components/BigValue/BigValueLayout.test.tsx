@@ -144,26 +144,29 @@ describe('BigValueLayout', () => {
     it.each([
       ['wide layout', { width: 400, height: 30 }],
       ['stacked layout', { width: 60, height: 30 }],
-    ])('centers fixed-size text that is taller than the %s so it is clipped evenly', (_, size) => {
+    ])('centers and clips fixed-size text that is taller than the %s so it does not overflow upwards', (_, size) => {
       const layout = buildLayout(getProps({ ...size, sparkline: undefined, text: { valueSize: 30 } }));
 
-      expect(layout.getPanelStyles().alignItems).toBe('center');
+      expect(layout.getPanelStyles()).toMatchObject({ alignItems: 'center', overflow: 'hidden' });
     });
 
     it.each([
       ['wide layout', { width: 400, height: 60 }],
       ['stacked layout', { width: 100, height: 100 }],
-    ])('safely centers text that fits in the %s', (_, size) => {
-      const layout = buildLayout(getProps({ ...size, sparkline: undefined }));
+    ])('safely centers text that fits in the %s without clipping unexpected overflow', (_, size) => {
+      const styles = buildLayout(getProps({ ...size, sparkline: undefined })).getPanelStyles();
 
-      expect(layout.getPanelStyles().alignItems).toBe('safe center');
+      expect(styles.alignItems).toBe('safe center');
+      expect(styles.overflow).toBeUndefined();
     });
 
     it('keeps the start of the value visible horizontally in the stacked chart layout when fixed text is too tall', () => {
       const layout = buildLayout(getProps({ width: 150, height: 150, text: { valueSize: 200 } }));
+      const styles = layout.getPanelStyles();
 
       expect(layout).toBeInstanceOf(StackedWithChartLayout);
-      expect(layout.getPanelStyles()).toMatchObject({ flexDirection: 'column', alignItems: 'safe center' });
+      expect(styles).toMatchObject({ flexDirection: 'column', alignItems: 'safe center' });
+      expect(styles.overflow).toBeUndefined();
     });
 
     describe('percent change', () => {
@@ -194,6 +197,21 @@ describe('BigValueLayout', () => {
           })
         );
 
+        expect(layout.getPanelStyles().alignItems).toBe('safe center');
+      });
+
+      it('does not count the value height in text mode none, since only the percent change is shown', () => {
+        const layout = buildLayout(
+          getProps({
+            width: 60,
+            height: 70,
+            sparkline: undefined,
+            textMode: BigValueTextMode.None,
+            value: withPercentChange,
+          })
+        );
+
+        expect(layout).toBeInstanceOf(StackedWithNoChartLayout);
         expect(layout.getPanelStyles().alignItems).toBe('safe center');
       });
     });
