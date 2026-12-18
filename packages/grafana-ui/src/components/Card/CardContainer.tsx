@@ -99,9 +99,7 @@ export const getCardContainerStyles = (
   const headingRow = `"Figure Heading ${hasTagsComponent && !isSelectable ? 'Tags' : 'Heading'}" ${hasDescriptionComponent ? '' : '1fr'}`;
   const metaRow = `"Figure Meta ${hasTagsComponent ? 'Tags' : 'Meta'}"`;
   const descriptionRow = `"Figure Description ${hasTagsComponent ? 'Tags' : 'Description'}" 1fr`;
-  // The tags track takes its full width before the title track gets any space. Cap it, so the title keeps
-  // room when words break at any point. A tag wider than the cap sets the track width.
-  const actionsRow = `"Figure Actions Secondary" / auto 1fr ${hasTagsComponent ? 'fit-content(40%)' : 'auto'}`;
+  const actionsRow = `"Figure Actions Secondary" / auto 1fr auto`;
   const backgroundColor = theme.components.card.background;
 
   return {
@@ -125,7 +123,9 @@ export const getCardContainerStyles = (
       pointerEvents: disabled ? 'none' : 'auto',
       // The title and description span flexible grid tracks, so a card in a narrow row can shrink below
       // its longest word. Break the word so the text stays inside the card.
-      overflowWrap: 'anywhere',
+      // A card with tags keeps the default wrapping. The tags track takes its full width first, so breaking
+      // words there shrinks the title track to one character.
+      ...(!hasTagsComponent && { overflowWrap: 'anywhere' }),
       [theme.transitions.handleMotion('no-preference', 'reduce')]: {
         transition: theme.transitions.create(['background-color', 'box-shadow', 'border-color', 'color'], {
           duration: theme.transitions.duration.short,

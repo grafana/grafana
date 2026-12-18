@@ -219,15 +219,6 @@ export const InANarrowRow: StoryFn<typeof Card> = () => {
           </Card.Tags>
         </Card>
       </div>
-      <div style={{ width: 200 }}>
-        <Card noMargin href="#">
-          <Card.Heading>Internationalizationrecommendations</Card.Heading>
-          <Card.Description>Check the recommendations for each configuration</Card.Description>
-          <Card.Tags>
-            <TagList tags={['production', 'europe', 'critical']} />
-          </Card.Tags>
-        </Card>
-      </div>
     </Stack>
   );
 };

@@ -279,7 +279,7 @@ describe('Card', () => {
     expect(screen.getByTestId('card')).toHaveStyle({ overflowWrap: 'anywhere' });
   });
 
-  it('sizes the tags to their content, up to 40% of the card', () => {
+  it('keeps the default wrapping in a card with tags', () => {
     render(
       <Card data-testid="card">
         <Card.Heading>Title</Card.Heading>
@@ -289,7 +289,6 @@ describe('Card', () => {
         </Card.Tags>
       </Card>
     );
-    expect(screen.getByTestId('card')).toHaveStyle({ overflowWrap: 'anywhere' });
-    expect(window.getComputedStyle(screen.getByTestId('card')).gridTemplate).toContain('fit-content(40%)');
+    expect(screen.getByTestId('card')).not.toHaveStyle({ overflowWrap: 'anywhere' });
   });
 });
