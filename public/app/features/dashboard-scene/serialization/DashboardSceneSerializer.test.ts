@@ -1,6 +1,7 @@
 import {
   type AdHocFiltersVariable,
   CustomVariable,
+  dataLayers,
   type MultiValueVariable,
   sceneGraph,
   SceneRefreshPicker,
@@ -30,6 +31,7 @@ import { DASHBOARD_SCHEMA_VERSION } from 'app/features/dashboard/state/Dashboard
 
 import { buildPanelEditScene } from '../panel-edit/PanelEditor';
 import { type DashboardScene } from '../scene/DashboardScene';
+import { dashboardSceneGraph } from '../utils/dashboardSceneGraph';
 import { findVizPanelByKey } from '../utils/findVizPanel';
 import { toControlSourceRef } from '../utils/predefinedVariables';
 import { getTestDashboardSceneFromSaveModel } from '../utils/test-utils';
@@ -39,6 +41,7 @@ import nestedDashboard from './testfiles/nested_dashboard.json';
 import { getPanelElement } from './transformSaveModelSchemaV2ToScene';
 import { transformSaveModelToScene } from './transformSaveModelToScene';
 import { transformSceneToSaveModel } from './transformSceneToSaveModel';
+import { transformSceneToSaveModelSchemaV2 } from './transformSceneToSaveModelSchemaV2';
 
 jest.mock('@grafana/runtime', () => ({
   ...jest.requireActual('@grafana/runtime'),
@@ -490,6 +493,80 @@ describe('DashboardSceneSerializer', () => {
       const result = dashboard.getDashboardChanges(true);
       expect(result.hasChanges).toBe(true);
       expect(result.diffCount).toBe(1);
+    });
+
+    describe('annotation description', () => {
+      const deploysAnnotation = (extraSpec: object = {}): DashboardV2Spec['annotations'][number] => ({
+        kind: 'AnnotationQuery',
+        spec: {
+          builtIn: false,
+          enable: true,
+          hide: false,
+          iconColor: 'blue',
+          name: 'Deploys',
+          query: { group: 'prometheus', kind: 'DataQuery', spec: { refId: 'Anno' }, version: 'v0' },
+          ...extraSpec,
+        },
+      });
+
+      const deploysLayer = (dashboard: DashboardScene) => {
+        const layer = dashboardSceneGraph
+          .getDataLayers(dashboard)
+          .state.annotationLayers.find((l) => l.state.name === 'Deploys');
+        if (!(layer instanceof dataLayers.AnnotationsDataLayer)) {
+          throw new Error('Deploys annotation layer not found');
+        }
+        return layer;
+      };
+
+      const savedDeploysSpec = (dashboard: DashboardScene) =>
+        transformSceneToSaveModelSchemaV2(dashboard).annotations.find((a) => a.spec.name === 'Deploys')?.spec;
+
+      it('detects an added description and no change once it is cleared again', () => {
+        const dashboard = setupV2({ annotations: [deploysAnnotation()] });
+        const layer = deploysLayer(dashboard);
+
+        layer.setState({ query: { ...layer.state.query, description: 'Typed' } });
+        const afterTyping = dashboard.getDashboardChanges(false);
+        expect(afterTyping.hasChanges).toBe(true);
+        expect(afterTyping.diffCount).toBe(2);
+
+        layer.setState({ query: { ...layer.state.query, description: undefined } });
+        const afterClearing = dashboard.getDashboardChanges(false);
+        expect(afterClearing.hasChanges).toBe(false);
+        expect(afterClearing.diffCount).toBe(0);
+      });
+
+      it.each([
+        { name: 'the typed field', extraSpec: { description: 'Loaded' } },
+        { name: 'legacyOptions', extraSpec: { legacyOptions: { description: 'Loaded' } } },
+      ])('loads a description stored in $name and saves a changed one to both places', ({ extraSpec }) => {
+        const dashboard = setupV2({ annotations: [deploysAnnotation(extraSpec)] });
+        const layer = deploysLayer(dashboard);
+        expect(layer.state.query.description).toBe('Loaded');
+
+        layer.setState({ query: { ...layer.state.query, description: 'Changed' } });
+
+        expect(savedDeploysSpec(dashboard)).toMatchObject({
+          name: 'Deploys',
+          description: 'Changed',
+          legacyOptions: { description: 'Changed' },
+        });
+      });
+
+      it('saves no description and no legacyOptions once a loaded description is removed', () => {
+        const dashboard = setupV2({
+          annotations: [deploysAnnotation({ description: 'Loaded', legacyOptions: { description: 'Loaded' } })],
+        });
+        const layer = deploysLayer(dashboard);
+
+        layer.setState({ query: { ...layer.state.query, description: undefined } });
+
+        const saved = savedDeploysSpec(dashboard);
+        expect(saved?.name).toBe('Deploys');
+        expect(saved).not.toHaveProperty('description');
+        expect(saved).not.toHaveProperty('legacyOptions');
+      });
     });
 
     it('Can detect folder change', () => {

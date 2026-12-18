@@ -29,6 +29,7 @@ describe('AnnotationQueryEditorModal', () => {
         datasource: { uid: 'prom-uid', type: 'prometheus' },
         hide: true,
         placement: 'inControlsMenu',
+        description: 'Production deploys',
       } as DashboardAnnotationsDataLayer['state']['query'],
     });
     jest.spyOn(layer, 'runLayer').mockImplementation(() => undefined);
@@ -47,6 +48,7 @@ describe('AnnotationQueryEditorModal', () => {
     expect(layer.state.query.datasource).toEqual({ uid: 'loki-uid', type: 'loki' });
     expect(layer.state.query.placement).toBe('inControlsMenu');
     expect(layer.state.query.hide).toBe(true);
+    expect(layer.state.query.description).toBe('Production deploys');
     act(() => deactivate());
   });
 });

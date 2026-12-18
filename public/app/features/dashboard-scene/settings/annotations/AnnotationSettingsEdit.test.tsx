@@ -52,6 +52,7 @@ jest.mock('@grafana/runtime', () => ({
     },
   })),
   getDataSourceInstanceSettings: jest.fn(async () => ({ ...defaultDatasource })),
+  useDataSourceInstanceList: () => ({ isLoading: false, items: [defaultDatasource, promDatasource] }),
 }));
 const runRequestMock = jest.fn().mockReturnValue(
   of<PanelData>({
@@ -72,13 +73,14 @@ describe('AnnotationSettingsEdit', () => {
   const mockGoBackToList = jest.fn();
   const mockOnDelete = jest.fn();
 
-  async function setup() {
+  async function setup(overrides?: Partial<AnnotationQuery>) {
     const annotationQuery: AnnotationQuery = {
       name: 'test',
       datasource: defaultDatasource,
       enable: true,
       hide: false,
       iconColor: 'blue',
+      ...overrides,
     };
 
     const props = {
@@ -141,6 +143,47 @@ describe('AnnotationSettingsEdit', () => {
     await user.type(getByTestId(selectors.pages.Dashboard.Settings.Annotations.Settings.name), 'new name');
 
     expect(mockOnUpdate).toHaveBeenCalled();
+  });
+
+  it('should update the annotation description on change', async () => {
+    const {
+      renderer: { getByRole },
+      user,
+    } = await setup();
+
+    await user.type(getByRole('textbox', { name: /^Description/ }), 'D');
+
+    expect(mockOnUpdate).toHaveBeenLastCalledWith(expect.objectContaining({ name: 'test', description: 'D' }), 1);
+  });
+
+  it('should remove the annotation description when it is cleared', async () => {
+    const {
+      renderer: { getByRole },
+      user,
+    } = await setup({ description: 'D' });
+
+    await user.clear(getByRole('textbox', { name: /^Description/ }));
+
+    expect(mockOnUpdate).toHaveBeenLastCalledWith(expect.objectContaining({ name: 'test' }), 1);
+    expect(mockOnUpdate.mock.lastCall[0].description).toBeUndefined();
+  });
+
+  it('should keep the description when changing to a data source of another type', async () => {
+    const {
+      renderer: { getByTestId, findByText },
+      user,
+    } = await setup({ description: 'Production deploys' });
+
+    await user.click(getByTestId(selectors.components.DataSourcePicker.inputV2));
+    await user.click(await findByText('Prometheus'));
+
+    expect(mockOnUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        datasource: expect.objectContaining({ type: 'prometheus' }),
+        description: 'Production deploys',
+      }),
+      1
+    );
   });
 
   it('should toggle annotation enabled on change', async () => {
