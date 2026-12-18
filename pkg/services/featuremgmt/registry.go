@@ -893,16 +893,6 @@ var (
 			Generate:    Generate{LegacyGo: true, LegacyFrontend: true},
 		},
 		{
-			Name:            "jitterAlertRulesWithinGroups",
-			Description:     "Distributes alert rule evaluations more evenly over time, including spreading out rules within the same group. Disables sequential evaluation if enabled.",
-			Generate:        Generate{LegacyGo: true, LegacyFrontend: true},
-			Stage:           FeatureStagePublicPreview,
-			Owner:           grafanaAlertingSquad,
-			HideFromDocs:    true,
-			RequiresRestart: true,
-			Expression:      "false",
-		},
-		{
 			Name:            "auditLoggingAppPlatform",
 			Description:     "Enable audit logging with Kubernetes under app platform",
 			Stage:           FeatureStagePublicPreview,
@@ -1233,6 +1223,15 @@ var (
 		{
 			Name:         "authz.legacyUserPermissionsShadow",
 			Description:  "Compare local permissions with embedded AuthZ in the background when authz.legacyUserPermissions is enabled.",
+			Stage:        FeatureStageExperimental,
+			Owner:        identityAccessTeam,
+			HideFromDocs: true,
+			Expression:   "false",
+			Generate:     Generate{Go: true},
+		},
+		{
+			Name:         "authz.legacyUserPermissionsRemote",
+			Description:  "Send legacy Access Control permission loading to the remote AuthZ service instead of embedded AuthZ, when authz.legacyUserPermissions is enabled.",
 			Stage:        FeatureStageExperimental,
 			Owner:        identityAccessTeam,
 			HideFromDocs: true,
@@ -2291,10 +2290,10 @@ var (
 		{
 			Name:        "grafana.dashboardVariablesMigration",
 			Description: "Enables the tool that finds identical local variables across dashboards and promotes them to shared variables. Requires grafana.dashboardGlobalVariables",
-			Stage:       FeatureStagePublicPreview,
+			Stage:       FeatureStageGeneralAvailability,
 			Generate:    Generate{Go: true, React: true},
 			Owner:       grafanaDashboardsSquad,
-			Expression:  "false",
+			Expression:  "true",
 		},
 		{
 			Name:        "grafana.dashboardPreferences",
@@ -2587,6 +2586,14 @@ var (
 			RequiresRestart: true,
 			Expression:      "false",
 			Generate:        Generate{Go: true},
+		},
+		{
+			Name:        "appplugins.rewriteLegacyAPIs",
+			Description: "Serve legacy app plugin settings, health, resources, and proxy endpoints from the app plugin settings API. Requires router middleware, appplugins.registerAPIServer, and the plugins.grafana.app metadata API",
+			Stage:       FeatureStageExperimental,
+			Owner:       grafanaCatalogSquad,
+			Expression:  "false",
+			Generate:    Generate{Go: true},
 		},
 		{
 			Name:         "alertingIgnorePendingForNoDataAndError",
@@ -3040,6 +3047,15 @@ var (
 			Generate:    Generate{Go: true},
 		},
 		{
+			Name:         "grafana.browseResourcesRedirect",
+			Description:  "Redirects the Dashboards and Notebooks lists to Browse resources when the app is available",
+			Stage:        FeatureStageExperimental,
+			Owner:        grafanaFrontendNavigation,
+			HideFromDocs: true,
+			Expression:   "false",
+			Generate:     Generate{React: true},
+		},
+		{
 			Name:        "grafana.cmdkHybridSearch",
 			Description: "Uses the hybrid (lexical + semantic) search endpoint as the dashboard search backend in the command palette",
 			Stage:       FeatureStageExperimental,
@@ -3095,6 +3111,15 @@ var (
 			Owner:       grafanaDatavizSquad,
 			Expression:  "false",
 			Generate:    Generate{React: true},
+		},
+		{
+			Name:         "grafana.deprecationsV14",
+			Description:  "Preview replacements for deprecated APIs ahead of Grafana 14",
+			Stage:        FeatureStageExperimental,
+			Owner:        grafanaDatavizSquad,
+			HideFromDocs: true,
+			Expression:   "false",
+			Generate:     Generate{React: true},
 		},
 		{
 			Name:         "table.inspectDataTableNG",
@@ -3603,19 +3628,19 @@ var (
 		{
 			Name:         "grafana.panelActionsPopover",
 			Description:  "Replaces the dashboard panel menu button and hover widget with a panel actions popover in view and edit mode",
-			Stage:        FeatureStageExperimental,
+			Stage:        FeatureStageGeneralAvailability,
 			Owner:        grafanaDashboardsSquad,
 			HideFromDocs: true,
-			Expression:   "false",
+			Expression:   "true",
 			Generate:     Generate{React: true},
 		},
 		{
 			Name:         "grafana.dashboardSidebarExplicitOpen",
 			Description:  "In dashboard edit mode, opens the sidebar only through explicit user actions and keeps it closed until explicitly reopened",
-			Stage:        FeatureStageExperimental,
+			Stage:        FeatureStageGeneralAvailability,
 			Owner:        grafanaDashboardsSquad,
 			HideFromDocs: true,
-			Expression:   "false",
+			Expression:   "true",
 			Generate:     Generate{React: true},
 		},
 		{
@@ -3731,6 +3756,15 @@ var (
 			Owner:       grafanaDashboardsSquad,
 			Expression:  "false",
 			Generate:    Generate{React: true},
+		},
+		{
+			Name:         "alerting.prometheusConversionRuleSequences",
+			Description:  "Writes rule groups imported through the Prometheus conversion API through the rules API, with a rule sequence for each group that has a recording rule",
+			Stage:        FeatureStageExperimental,
+			Owner:        grafanaAlertingSquad,
+			HideFromDocs: true,
+			Expression:   "false",
+			Generate:     Generate{Go: true},
 		},
 
 		// tl;dr: name your new flag `component.featureName`, specify Go and/or React generation targets, and use with OpenFeature!

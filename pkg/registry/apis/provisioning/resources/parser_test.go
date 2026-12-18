@@ -797,9 +797,9 @@ func TestDryRunDeletePopulatesExisting(t *testing.T) {
 
 		require.NoError(t, parsed.DryRun(t.Context()))
 		require.Nil(t, parsed.Upsert, "Upsert must remain nil for a dry run")
-		mockClient.AssertNotCalled(t, "Create", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
-		mockClient.AssertNotCalled(t, "Update", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
-		mockClient.AssertNotCalled(t, "Delete", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
+		mockClient.AssertNotCalled(t, "Create", mock.Anything, mock.Anything, mock.Anything)
+		mockClient.AssertNotCalled(t, "Update", mock.Anything, mock.Anything, mock.Anything)
+		mockClient.AssertNotCalled(t, "Delete", mock.Anything, mock.Anything, mock.Anything)
 	})
 
 	t.Run("NotFound leaves Existing nil without error", func(t *testing.T) {
@@ -1047,7 +1047,7 @@ func TestParsedResource_Run(t *testing.T) {
 
 	t.Run("create succeeds on first attempt", func(t *testing.T) {
 		mc := &MockDynamicResourceInterface{}
-		mc.On("Create", mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(successObj, nil)
+		mc.On("Create", mock.Anything, mock.Anything, mock.Anything).Return(successObj, nil)
 
 		parsed := newParsedResource(mc, withDryRun())
 		err := parsed.Run(t.Context())
@@ -1060,7 +1060,7 @@ func TestParsedResource_Run(t *testing.T) {
 
 	t.Run("create validation error returns immediately without update", func(t *testing.T) {
 		mc := &MockDynamicResourceInterface{}
-		mc.On("Create", mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(nil, badRequestErr)
+		mc.On("Create", mock.Anything, mock.Anything, mock.Anything).Return(nil, badRequestErr)
 
 		parsed := newParsedResource(mc, withDryRun())
 		err := parsed.Run(t.Context())
@@ -1072,7 +1072,7 @@ func TestParsedResource_Run(t *testing.T) {
 
 	t.Run("create forbidden error returns immediately without update", func(t *testing.T) {
 		mc := &MockDynamicResourceInterface{}
-		mc.On("Create", mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(nil, forbiddenErr)
+		mc.On("Create", mock.Anything, mock.Anything, mock.Anything).Return(nil, forbiddenErr)
 
 		parsed := newParsedResource(mc, withDryRun())
 		err := parsed.Run(t.Context())
@@ -1083,7 +1083,7 @@ func TestParsedResource_Run(t *testing.T) {
 
 	t.Run("create internal error returns immediately without update", func(t *testing.T) {
 		mc := &MockDynamicResourceInterface{}
-		mc.On("Create", mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(nil, internalErr)
+		mc.On("Create", mock.Anything, mock.Anything, mock.Anything).Return(nil, internalErr)
 
 		parsed := newParsedResource(mc, withDryRun())
 		err := parsed.Run(t.Context())
@@ -1095,11 +1095,11 @@ func TestParsedResource_Run(t *testing.T) {
 	t.Run("create AlreadyExists falls through to update", func(t *testing.T) {
 		existing := managedGrafanaObj("my-dash", "default", nil)
 		mc := &MockDynamicResourceInterface{}
-		mc.On("Create", mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(nil, alreadyExistsErr)
+		mc.On("Create", mock.Anything, mock.Anything, mock.Anything).Return(nil, alreadyExistsErr)
 		// The fall-through fetches the existing resource to carry its
 		// resourceVersion into the update.
 		mc.On("Get", mock.Anything, "my-dash", mock.Anything, mock.Anything).Return(existing, nil)
-		mc.On("Update", mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(successObj, nil)
+		mc.On("Update", mock.Anything, mock.Anything, mock.Anything).Return(successObj, nil)
 
 		parsed := newParsedResource(mc, withDryRun())
 		err := parsed.Run(t.Context())
@@ -1112,7 +1112,7 @@ func TestParsedResource_Run(t *testing.T) {
 
 	t.Run("create AlreadyExists then existing fetch fails returns error without update", func(t *testing.T) {
 		mc := &MockDynamicResourceInterface{}
-		mc.On("Create", mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(nil, alreadyExistsErr)
+		mc.On("Create", mock.Anything, mock.Anything, mock.Anything).Return(nil, alreadyExistsErr)
 		// The fall-through fetch fails with a non-NotFound error, which must surface
 		// instead of masquerading as a resourceVersion error on a blind update.
 		mc.On("Get", mock.Anything, "my-dash", mock.Anything, mock.Anything).Return(nil, internalErr)
@@ -1130,7 +1130,7 @@ func TestParsedResource_Run(t *testing.T) {
 		existing := managedGrafanaObj("my-dash", "default", nil)
 		mc := &MockDynamicResourceInterface{}
 		mc.On("Get", mock.Anything, "my-dash", mock.Anything, mock.Anything).Return(existing, nil)
-		mc.On("Update", mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(successObj, nil)
+		mc.On("Update", mock.Anything, mock.Anything, mock.Anything).Return(successObj, nil)
 
 		parsed := newParsedResource(mc)
 		err := parsed.Run(t.Context())
@@ -1161,7 +1161,7 @@ func TestParsedResource_Run(t *testing.T) {
 		existing := managedGrafanaObj("my-dash", "default", nil)
 		mc := &MockDynamicResourceInterface{}
 		mc.On("Get", mock.Anything, "my-dash", mock.Anything, mock.Anything).Return(existing, nil)
-		mc.On("Update", mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(nil, badRequestErr)
+		mc.On("Update", mock.Anything, mock.Anything, mock.Anything).Return(nil, badRequestErr)
 
 		parsed := newParsedResource(mc)
 		err := parsed.Run(t.Context())
@@ -1173,8 +1173,8 @@ func TestParsedResource_Run(t *testing.T) {
 	t.Run("update NotFound falls through to create", func(t *testing.T) {
 		mc := &MockDynamicResourceInterface{}
 		mc.On("Get", mock.Anything, "my-dash", mock.Anything, mock.Anything).Return(nil, notFoundErr)
-		mc.On("Update", mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(nil, notFoundErr)
-		mc.On("Create", mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(successObj, nil)
+		mc.On("Update", mock.Anything, mock.Anything, mock.Anything).Return(nil, notFoundErr)
+		mc.On("Create", mock.Anything, mock.Anything, mock.Anything).Return(successObj, nil)
 
 		parsed := newParsedResource(mc)
 		err := parsed.Run(t.Context())
@@ -1190,7 +1190,7 @@ func TestParsedResource_Run(t *testing.T) {
 		existing.SetResourceVersion("42")
 		mc := &MockDynamicResourceInterface{}
 		mc.On("Get", mock.Anything, "my-dash", mock.Anything, mock.Anything).Return(existing, nil)
-		mc.On("Update", mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(nil, notFoundErr)
+		mc.On("Update", mock.Anything, mock.Anything, mock.Anything).Return(nil, notFoundErr)
 		mc.On("Create", mock.Anything, mock.MatchedBy(func(obj *unstructured.Unstructured) bool {
 			return obj.GetResourceVersion() == ""
 		}), mock.Anything, mock.Anything).Return(successObj, nil)
@@ -1206,8 +1206,8 @@ func TestParsedResource_Run(t *testing.T) {
 	t.Run("update NotFound then create also fails returns create error", func(t *testing.T) {
 		mc := &MockDynamicResourceInterface{}
 		mc.On("Get", mock.Anything, "my-dash", mock.Anything, mock.Anything).Return(nil, notFoundErr)
-		mc.On("Update", mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(nil, notFoundErr)
-		mc.On("Create", mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(nil, forbiddenErr)
+		mc.On("Update", mock.Anything, mock.Anything, mock.Anything).Return(nil, notFoundErr)
+		mc.On("Create", mock.Anything, mock.Anything, mock.Anything).Return(nil, forbiddenErr)
 
 		parsed := newParsedResource(mc)
 		err := parsed.Run(t.Context())

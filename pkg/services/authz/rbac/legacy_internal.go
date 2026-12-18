@@ -16,27 +16,19 @@ import (
 	"github.com/grafana/grafana/pkg/services/accesscontrol/shadow"
 	"github.com/grafana/grafana/pkg/services/authn"
 	authzv1 "github.com/grafana/grafana/pkg/services/authz/proto/v1"
-	"github.com/grafana/grafana/pkg/services/authz/rbac/store"
 	"github.com/grafana/grafana/pkg/services/org"
 )
 
 type embeddedLegacyCheckServer struct {
 	authzv1.UnimplementedLegacyAuthzServiceServer
-	service     *Service
-	shadowCache *legacyShadowCache
+	service *Service
 }
 
 // RegisterEmbeddedLegacyCheckServer permits internal identity assertions only on
 // an in-process channel. Ordinary Service registration rejects these assertions.
 func RegisterEmbeddedLegacyCheckServer(channel *inprocgrpc.Channel, service *Service) error {
-	shadowCache, err := newLegacyShadowCache()
-	if err != nil {
-		return err
-	}
-
 	authzv1.RegisterLegacyAuthzServiceServer(channel, &embeddedLegacyCheckServer{
-		service:     service,
-		shadowCache: shadowCache,
+		service: service,
 	})
 	return nil
 }
@@ -58,18 +50,9 @@ func (s *embeddedLegacyCheckServer) legacyShadowCheck(ctx context.Context, req *
 		}
 	}()
 
-	// Identity and permission caches remain isolated from primary checks. Eligible
-	// scope resolutions share the AuthZ-owned cache to avoid repeated resource lookups.
-	comparison := *s.service
-	comparison.idCache = newCacheWrap[store.UserIdentifiers](s.shadowCache, comparison.logger, comparison.tracer, legacyShadowCacheTTL)
-	comparison.permCache = &noopCache[map[string]bool]{}
-	comparison.permDenialCache = &noopCache[bool]{}
-	comparison.userTeamCache = newCacheWrap[[]int64](s.shadowCache, comparison.logger, comparison.tracer, legacyShadowCacheTTL)
-	comparison.basicRoleCache = newCacheWrap[store.BasicRole](s.shadowCache, comparison.logger, comparison.tracer, legacyShadowCacheTTL)
-	comparison.folderCache = &noopCache[folderTree]{}
-	comparison.teamIDCache = &noopCache[map[int64]string]{}
-
-	return comparison.legacyCheck(ctx, req)
+	// Shadow and authoritative LegacyCheck share their dedicated AuthZ entries,
+	// isolated from ordinary Check and deprecated AccessControl caches.
+	return s.service.legacyCheck(ctx, req)
 }
 
 func (s *Service) prepareLegacyInternalEvaluation(
