@@ -332,7 +332,7 @@ func (h *customAPIHandler) busy() bool { return h.active.Load() > 0 }
 // got it refuses the request, as a retired snapshot entry does, since it may
 // be about to be destroyed.
 func (h *customAPIHandler) serve(w http.ResponseWriter, req *http.Request) {
-	if !h.use.enter() {
+	if !h.use.enter(true, nil) {
 		w.Header().Set("Retry-After", "1")
 		http.Error(w, "route for group "+h.group+" changed, retry", http.StatusServiceUnavailable)
 		return

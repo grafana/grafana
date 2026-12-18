@@ -3,6 +3,7 @@ package router
 import (
 	"context"
 	"errors"
+	"io"
 	"maps"
 	"net/http"
 	"net/http/httptest"
@@ -11,12 +12,15 @@ import (
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
+	"time"
 
 	"github.com/gorilla/mux"
 	"github.com/grafana/dskit/services"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/stretchr/testify/require"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
+	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/setting"
 	"github.com/grafana/grafana/pkg/storage/unified/resource"
@@ -30,8 +34,7 @@ func (n *testReadyNotifier) SetReady()    { n.ready.Store(true) }
 func (n *testReadyNotifier) SetNotReady() { n.ready.Store(false) }
 
 func TestServiceRunsRouterAndRegistersRoutes(t *testing.T) {
-	cfg := setting.NewCfg()
-	cfg.Target = []string{"router"}
+	cfg := shutdownTestConfig(t, "", "")
 	cfg.ExtJWTAuth.JWKSUrl = "https://jwks.invalid/keys"
 	cfg.ExtJWTAuth.Audiences = []string{"grafana"}
 	httpRouter := mux.NewRouter()
@@ -77,6 +80,238 @@ func TestServiceRunsRouterAndRegistersRoutes(t *testing.T) {
 	})
 }
 
+type shutdownTestSource struct {
+	backend Backend
+	closed  chan struct{}
+}
+
+func (s shutdownTestSource) Fetch(context.Context) ([]Backend, int, error) {
+	return []Backend{s.backend}, 0, nil
+}
+
+func (s shutdownTestSource) Close() { close(s.closed) }
+
+func TestRouterShutdownDrainsBeforeClosingSources(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		stream bool
+		finish bool
+	}{
+		{name: "unary finishes", finish: true},
+		{name: "stream finishes", stream: true, finish: true},
+		{name: "total timeout expires"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				const group = "test.grafana.app"
+				const path = "/apis/" + group + "/v1/namespaces/stacks-1/widgets"
+				const delay, timeout = 2 * time.Second, 5 * time.Second
+				cfg := shutdownTestConfig(t, delay.String(), timeout.String())
+				httpRouter := mux.NewRouter()
+				loopback, err := NewLoopbackRestConfigProvider(httpRouter).GetRestConfig(t.Context())
+				require.NoError(t, err)
+				source := shutdownTestSource{closed: make(chan struct{})}
+				release := make(chan struct{})
+				watchEnded := make(chan struct{})
+				var parentRequest context.Context
+				source.backend = &fakeBackend{
+					group: metav1.APIGroup{Name: group},
+					key:   group,
+					handler: http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+						switch {
+						case req.Method == http.MethodPost:
+							parentRequest = req.Context()
+							if tc.stream {
+								_, _ = io.WriteString(w, "start\n")
+								w.(http.Flusher).Flush()
+							}
+							select {
+							case <-release:
+								resp, err := loopback.Transport.RoundTrip(httptest.NewRequestWithContext(req.Context(), http.MethodGet, path, nil))
+								if err != nil {
+									t.Error(err)
+									return
+								}
+								_ = resp.Body.Close()
+								if resp.StatusCode != http.StatusNoContent {
+									t.Errorf("loopback returned %d, want 204", resp.StatusCode)
+									return
+								}
+								if tc.stream {
+									_, _ = io.WriteString(w, "finish\n")
+								} else {
+									w.WriteHeader(http.StatusNoContent)
+								}
+							case <-source.closed:
+								select {
+								case <-release:
+								case <-req.Context().Done():
+								}
+								w.WriteHeader(http.StatusBadGateway)
+							case <-req.Context().Done():
+								w.WriteHeader(http.StatusGatewayTimeout)
+							}
+						case req.URL.RawQuery == "watch=true":
+							<-req.Context().Done()
+							close(watchEnded)
+							<-source.closed
+						default:
+							w.WriteHeader(http.StatusNoContent)
+						}
+					}),
+				}
+				loader := newSourcesLoader(SourcesLoaderOptions{Sources: []*PolledSource{NewPolledSource("test", source, time.Hour)}})
+				svc, err := ProvideService(cfg, featuremgmt.WithFeatures(), loader, prometheus.NewRegistry(), NewGrafanaRouter(nil, nil))
+				require.NoError(t, err)
+				ready := &testReadyNotifier{}
+				require.NoError(t, svc.RegisterTargetRoutes(httpRouter, ready))
+				ctx, stop := context.WithCancel(t.Context())
+				requestCtx, cancelRequests := context.WithCancel(t.Context())
+				t.Cleanup(func() {
+					cancelRequests()
+					stop()
+					require.NoError(t, svc.AwaitTerminated(context.WithoutCancel(t.Context())))
+				})
+				require.NoError(t, services.StartAndAwaitRunning(ctx, svc))
+				synctest.Wait()
+				svc.reportReady(t.Context())
+				require.True(t, ready.ready.Load())
+				require.True(t, svc.router.KnownGroup(group))
+
+				serve := func(method, path string) *httptest.ResponseRecorder {
+					rec := httptest.NewRecorder()
+					req := httptest.NewRequestWithContext(authenticatedTestContext(requestCtx), method, path, nil)
+					httpRouter.ServeHTTP(rec, req)
+					return rec
+				}
+				result, watch := make(chan struct{}), make(chan *httptest.ResponseRecorder, 1)
+				record := httptest.NewRecorder()
+				go func() {
+					defer close(result)
+					req := httptest.NewRequestWithContext(authenticatedTestContext(requestCtx), http.MethodPost, path, nil)
+					httpRouter.ServeHTTP(record, req)
+				}()
+				go func() { watch <- serve(http.MethodGet, path+"?watch=true") }()
+				synctest.Wait()
+				require.NotNil(t, parentRequest, "the non-watch handler must be running")
+				if tc.stream {
+					require.True(t, record.Flushed)
+					require.Equal(t, http.StatusOK, record.Code)
+					require.Equal(t, "start\n", record.Body.String())
+				}
+				started := time.Now()
+				stop()
+				synctest.Wait()
+				require.False(t, ready.ready.Load())
+				require.Equal(t, services.Running, loader.State(), "the source must not stop with the parent context")
+				require.Equal(t, http.StatusNoContent, serve(http.MethodGet, path).Code, "keep serving during propagation")
+
+				time.Sleep(delay - time.Nanosecond)
+				require.Equal(t, http.StatusNoContent, serve(http.MethodGet, path).Code)
+				select {
+				case <-watchEnded:
+					t.Fatal("watch ended before the propagation delay")
+				default:
+				}
+				time.Sleep(time.Nanosecond)
+				synctest.Wait()
+				rejected := serve(http.MethodGet, path)
+				require.Equal(t, http.StatusServiceUnavailable, rejected.Code)
+				require.Equal(t, "1", rejected.Header().Get("Retry-After"))
+				require.Equal(t, http.StatusServiceUnavailable, serve(http.MethodGet, path+"?watch=true&probe=true").Code)
+				require.Equal(t, http.StatusServiceUnavailable, serve(http.MethodGet, "/openapi/v3").Code)
+				require.Equal(t, services.Stopping, svc.State())
+				require.Equal(t, services.Running, loader.State())
+				requireClosed(t, watchEnded, "watch must be canceled when admission closes")
+				require.NoError(t, parentRequest.Err(), "non-watch requests must not be canceled")
+				resp, err := loopback.Transport.RoundTrip(httptest.NewRequestWithContext(authenticatedTestContext(requestCtx), http.MethodGet, path, nil))
+				require.NoError(t, err)
+				_ = resp.Body.Close()
+				require.Equal(t, http.StatusServiceUnavailable, resp.StatusCode, "independent loopback requests must be rejected")
+
+				if tc.finish {
+					close(release)
+					<-result
+					if tc.stream {
+						require.Equal(t, "start\nfinish\n", record.Body.String())
+					} else {
+						require.Equal(t, http.StatusNoContent, record.Code)
+					}
+				} else {
+					<-source.closed
+					require.NoError(t, parentRequest.Err(), "the parent must still be active")
+					resp, err := loopback.Transport.RoundTrip(httptest.NewRequestWithContext(parentRequest, http.MethodGet, path, nil))
+					require.NoError(t, err)
+					_ = resp.Body.Close()
+					require.Equal(t, http.StatusServiceUnavailable, resp.StatusCode, "no continuations after the deadline")
+					close(release)
+					<-result
+					require.Equal(t, http.StatusBadGateway, record.Code)
+				}
+				<-watch
+				require.NoError(t, svc.AwaitTerminated(t.Context()))
+				require.Equal(t, services.Terminated, loader.State())
+				if tc.finish {
+					require.Equal(t, delay, time.Since(started), "the watch must not extend the drain")
+				} else {
+					require.Equal(t, timeout, time.Since(started), "the propagation delay must count towards the total")
+				}
+			})
+		})
+	}
+}
+
+func requireClosed(t *testing.T, ch <-chan struct{}, msg string) {
+	t.Helper()
+	select {
+	case <-ch:
+	default:
+		t.Fatal(msg)
+	}
+}
+
+func shutdownTestConfig(t *testing.T, delay, timeout string) *setting.Cfg {
+	t.Helper()
+	t.Setenv("GF_ROUTER_SHUTDOWN_DELAY", "")
+	t.Setenv("GF_ROUTER_SHUTDOWN_TIMEOUT", "")
+	cfg := setting.NewCfg()
+	cfg.Target = []string{"router"}
+	section := cfg.Raw.Section("router")
+	section.Key("shutdown_delay").SetValue(delay)
+	section.Key("shutdown_timeout").SetValue(timeout)
+	return cfg
+}
+
+func TestRouterShutdownSettings(t *testing.T) {
+	for _, tc := range []struct {
+		name, delay, timeout, wantErr string
+		middleware                    bool
+		want                          time.Duration
+	}{
+		{name: "default"},
+		{name: "equal", delay: "5s", timeout: "5s", want: 5 * time.Second},
+		{name: "delay exceeds timeout", delay: "6s", timeout: "5s", wantErr: "must not exceed"},
+		{name: "negative", delay: "-1s", wantErr: "shutdown_delay must be a non-negative duration"},
+		{name: "malformed", timeout: "typo", wantErr: "shutdown_timeout must be a non-negative duration"},
+		{name: "ignored in middleware", timeout: "typo", middleware: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := shutdownTestConfig(t, tc.delay, tc.timeout)
+			if tc.middleware {
+				cfg.Target = nil
+			}
+			svc, err := ProvideService(cfg, featuremgmt.WithFeatures(featuremgmt.FlagGrafanaUseRouterMiddleware), dummyRoutesLoader{}, prometheus.NewRegistry(), NewGrafanaRouter(nil, nil))
+			if tc.wantErr != "" {
+				require.ErrorContains(t, err, tc.wantErr)
+				return
+			}
+			require.NoError(t, err)
+			require.Equal(t, tc.want, svc.shutdownDelay)
+			require.Equal(t, tc.want, svc.shutdownTimeout)
+		})
+	}
+}
+
 func TestProvideServiceRequiresCollaborators(t *testing.T) {
 	cfg := setting.NewCfg()
 	features := featuremgmt.WithFeatures()
@@ -85,8 +320,7 @@ func TestProvideServiceRequiresCollaborators(t *testing.T) {
 }
 
 func TestServiceRegistersTargetPathPrefixes(t *testing.T) {
-	cfg := setting.NewCfg()
-	cfg.Target = []string{"router"}
+	cfg := shutdownTestConfig(t, "", "")
 	cfg.ExtJWTAuth.JWKSUrl = "https://jwks.invalid/keys"
 	cfg.ExtJWTAuth.Audiences = []string{"grafana"}
 	httpRouter := mux.NewRouter()
@@ -208,8 +442,7 @@ func TestProvideServiceUsesTheProvidedRouter(t *testing.T) {
 
 func TestRouterTargetCloudFallback(t *testing.T) {
 	for _, enabled := range []bool{false, true} {
-		cfg := setting.NewCfg()
-		cfg.Target = []string{"router"}
+		cfg := shutdownTestConfig(t, "", "")
 		cfg.ExtJWTAuth.JWKSUrl = "https://jwks.invalid/keys"
 		cfg.ExtJWTAuth.Audiences = []string{"grafana"}
 		var opts SourcesLoaderOptions
@@ -264,7 +497,7 @@ type lifecycleLoader struct {
 // router module, so it starts and stops with the router.
 func TestServiceRunsLoaderLifecycle(t *testing.T) {
 	for _, target := range [][]string{nil, {"router"}} {
-		cfg := setting.NewCfg()
+		cfg := shutdownTestConfig(t, "", "")
 		cfg.Target = target
 		loader := lifecycleLoader{Service: services.NewIdleService(nil, nil)}
 		svc, err := ProvideService(cfg, featuremgmt.WithFeatures(), loader, prometheus.NewRegistry(), NewGrafanaRouter(nil, nil))
@@ -276,6 +509,67 @@ func TestServiceRunsLoaderLifecycle(t *testing.T) {
 		require.NoError(t, services.StopAndAwaitTerminated(t.Context(), svc))
 		require.Equal(t, services.Terminated, loader.State())
 	}
+}
+
+func TestRouterShutdownCancelsStartingLoader(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		cfg := shutdownTestConfig(t, "", "")
+		starting, canceled, finish := make(chan struct{}), make(chan struct{}), make(chan struct{})
+		loader := lifecycleLoader{Service: services.NewIdleService(func(ctx context.Context) error {
+			close(starting)
+			<-ctx.Done()
+			close(canceled)
+			<-finish
+			return nil
+		}, nil)}
+		svc, err := ProvideService(cfg, featuremgmt.WithFeatures(), loader, prometheus.NewRegistry(), NewGrafanaRouter(nil, nil))
+		require.NoError(t, err)
+		httpRouter := mux.NewRouter()
+		require.NoError(t, svc.RegisterTargetRoutes(httpRouter, nil))
+		require.NoError(t, svc.StartAsync(t.Context()))
+		<-starting
+		svc.StopAsync()
+		func() {
+			defer close(finish)
+			synctest.Wait()
+			requireClosed(t, canceled, "loader startup should be canceled")
+			rec := httptest.NewRecorder()
+			httpRouter.ServeHTTP(rec, newAuthenticatedRequest(http.MethodGet, "/apis", nil))
+			require.Equal(t, http.StatusServiceUnavailable, rec.Code)
+		}()
+		err = svc.AwaitTerminated(t.Context())
+		require.ErrorIs(t, err, context.Canceled)
+		require.Equal(t, services.Terminated, loader.State())
+	})
+}
+
+func TestRouterShutdownCancelsWatchBeforeDispatch(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		authStarted, authEnded := make(chan struct{}), make(chan struct{})
+		auth := tokenAuthenticatorFunc(func(ctx context.Context, _ string) (identity.Requester, error) {
+			close(authStarted)
+			<-ctx.Done()
+			close(authEnded)
+			return nil, ctx.Err()
+		})
+		r := NewGrafanaRouter(nil, auth)
+		svc, err := ProvideService(shutdownTestConfig(t, "", "5s"), featuremgmt.WithFeatures(), dummyRoutesLoader{}, prometheus.NewRegistry(), r)
+		require.NoError(t, err)
+		httpRouter := mux.NewRouter()
+		require.NoError(t, svc.RegisterTargetRoutes(httpRouter, nil))
+		req := httptest.NewRequestWithContext(ctx, http.MethodGet, "/apis/example/v1/widgets?watch=true", nil)
+		req.Header.Set(accessTokenHeader, "test-token")
+		rec := httptest.NewRecorder()
+		go httpRouter.ServeHTTP(rec, req)
+		<-authStarted
+		require.NoError(t, svc.stopping(nil))
+		synctest.Wait()
+		requireClosed(t, authEnded, "watch setup should have been canceled before dispatch")
+		require.Equal(t, http.StatusServiceUnavailable, rec.Code)
+		require.Equal(t, "1", rec.Header().Get("Retry-After"))
+	})
 }
 
 // A failed loader fails the service.

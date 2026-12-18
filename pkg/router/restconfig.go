@@ -17,6 +17,13 @@ func NewLoopbackRestConfigProvider(handler http.Handler) restcfg.RestConfigProvi
 	return &loopbackRestConfigProvider{handler: handler}
 }
 
+type targetRequestKey struct{}
+
+type targetRequest struct {
+	service  *Service
+	lifetime context.Context
+}
+
 type loopbackRestConfigProvider struct {
 	handler http.Handler
 }
@@ -39,5 +46,13 @@ func (p *loopbackRestConfigProvider) RoundTrip(req *http.Request) (*http.Respons
 	// Forwarded backends authenticate headers; local handlers also retain the
 	// requester through WrapHandler. Read credentials per request, never per client.
 	setRequesterCredentials(req.Header, requester)
-	return responsewriter.WrapHandler(p.handler)(req)
+	// WrapHandler rebuilds the request context. Carry the parent's drain
+	// admission only across this in-process transport, never in a header.
+	handler := p.handler
+	if parent, ok := req.Context().Value(targetRequestKey{}).(targetRequest); ok {
+		handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			p.handler.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), targetRequestKey{}, parent)))
+		})
+	}
+	return responsewriter.WrapHandler(handler)(req)
 }

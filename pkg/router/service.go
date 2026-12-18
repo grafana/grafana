@@ -12,6 +12,7 @@ import (
 	"github.com/grafana/dskit/services"
 	"github.com/prometheus/client_golang/prometheus"
 
+	"github.com/grafana/grafana-app-sdk/logging"
 	"github.com/grafana/grafana/pkg/services/authn"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/setting"
@@ -39,6 +40,10 @@ type Service struct {
 
 	standalone bool
 	middleware bool
+
+	shutdownDelay   time.Duration
+	shutdownTimeout time.Duration
+	targetRequests  handlerUse
 
 	// upstream is the embedded API server, whose groups the router serves in
 	// middleware mode.
@@ -104,6 +109,11 @@ func ProvideService(cfg *setting.Cfg, features featuremgmt.FeatureToggles, loade
 
 	s := newService(router, reg)
 	s.standalone = standaloneRouter(cfg)
+	if s.standalone {
+		if err := s.readShutdownSettings(cfg.SectionWithEnvOverrides(routerSection)); err != nil {
+			return nil, fmt.Errorf("%s: %w", routerSection, err)
+		}
+	}
 	s.middleware = MiddlewareEnabled(cfg, features)
 	if lifecycle, ok := loader.(services.Service); ok {
 		s.loaderLifecycle = lifecycle
@@ -116,6 +126,20 @@ func ProvideService(cfg *setting.Cfg, features featuremgmt.FeatureToggles, loade
 		router.loader = newEmbeddedLoader(loader, &s.upstream)
 	}
 	return s, nil
+}
+
+func (s *Service) readShutdownSettings(section *setting.DynamicSection) error {
+	var err error
+	if s.shutdownDelay, err = parseDurationKey(section, "shutdown_delay", 0); err != nil {
+		return err
+	}
+	if s.shutdownTimeout, err = parseDurationKey(section, "shutdown_timeout", 0); err != nil {
+		return err
+	}
+	if s.shutdownDelay > s.shutdownTimeout {
+		return fmt.Errorf("shutdown_delay (%s) must not exceed shutdown_timeout (%s)", s.shutdownDelay, s.shutdownTimeout)
+	}
+	return nil
 }
 
 // SetUpstream gives the router the embedded API server's handler, once the
@@ -147,16 +171,48 @@ func (s *Service) RegisterTargetRoutes(httpRouter *mux.Router, ready ReadyNotifi
 	}
 
 	for _, path := range []string{APIsPrefix, OpenAPIV3Prefix} {
-		handler := s.instrumented(s.router.handlerFor(path))
+		handler := s.instrumentedTarget(s.router.handlerFor(path))
 		httpRouter.Handle(path, handler)
 		httpRouter.PathPrefix(path + "/").Handler(handler)
 	}
 	return nil
 }
 
-func (s *Service) instrumented(handle http.HandlerFunc, parseInfo bool) http.HandlerFunc {
+func (s *Service) instrumentedTarget(handle http.HandlerFunc, parseInfo bool) http.HandlerFunc {
+	serve := func(w http.ResponseWriter, req *http.Request) {
+		ctx := req.Context()
+		info := outcomeOf(req).info
+		watch := info != nil && info.Verb == "watch"
+		track := !watch && s.shutdownTimeout > 0
+		continues := func() bool {
+			parent, _ := ctx.Value(targetRequestKey{}).(targetRequest)
+			return track && parent.service == s && parent.lifetime.Err() == nil
+		}
+		if !s.targetRequests.enter(track, continues) {
+			serveShuttingDown(w, req)
+			return
+		}
+		switch {
+		case watch:
+			watchCtx, cancel := context.WithCancelCause(ctx)
+			defer cancel(nil)
+			stop := context.AfterFunc(s.router.watches, func() { cancel(errRouterShuttingDown) })
+			defer stop()
+			if s.router.watches.Err() != nil {
+				serveShuttingDown(w, req)
+				return
+			}
+			ctx = context.WithValue(watchCtx, targetWatchCallerKey{}, ctx)
+		case track:
+			defer s.targetRequests.exit()
+			lifetime, cancel := context.WithCancel(ctx)
+			defer cancel()
+			ctx = context.WithValue(lifetime, targetRequestKey{}, targetRequest{s, lifetime})
+		}
+		handle(w, req.WithContext(ctx))
+	}
 	return func(w http.ResponseWriter, req *http.Request) {
-		s.metrics.instrument(s.router, w, req, handle, parseInfo)
+		s.metrics.instrument(s.router, w, req, serve, parseInfo)
 	}
 }
 
@@ -212,17 +268,16 @@ func (s *Service) Run(ctx context.Context) error {
 }
 
 func (s *Service) starting(ctx context.Context) (err error) {
+	// dskit doesn't call stopping when starting fails.
+	defer func() {
+		if err != nil {
+			_ = s.stopping(err)
+		}
+	}()
 	// A loader with a lifecycle fills its routes only while it runs, so start
 	// it before the router's first reconcile.
 	if s.loaderLifecycle != nil {
-		// dskit doesn't call stopping when starting fails, so stop the loader
-		// here, or its poll loops would outlive the failed router.
-		defer func() {
-			if err != nil {
-				_ = services.StopAndAwaitTerminated(context.Background(), s.loaderLifecycle)
-			}
-		}()
-		if err := services.StartAndAwaitRunning(ctx, s.loaderLifecycle); err != nil {
+		if err := s.startLoader(ctx); err != nil {
 			return fmt.Errorf("starting routes loader: %w", err)
 		}
 	}
@@ -230,6 +285,21 @@ func (s *Service) starting(ctx context.Context) (err error) {
 		return fmt.Errorf("starting router: %w", err)
 	}
 	return nil
+}
+
+func (s *Service) startLoader(ctx context.Context) error {
+	if !s.standalone {
+		return services.StartAndAwaitRunning(ctx, s.loaderLifecycle)
+	}
+	// dskit cancels ctx before stopping. The loader must survive until the drain ends.
+	if err := s.loaderLifecycle.StartAsync(context.WithoutCancel(ctx)); err != nil {
+		return err
+	}
+	err := s.loaderLifecycle.AwaitRunning(ctx)
+	if failure := s.loaderLifecycle.FailureCase(); failure != nil {
+		return failure
+	}
+	return err
 }
 
 func (s *Service) running(ctx context.Context) error {
@@ -249,17 +319,40 @@ func (s *Service) running(ctx context.Context) error {
 	}
 }
 
-func (s *Service) stopping(error) error {
+func (s *Service) stopping(failure error) error {
 	if s.ready != nil {
 		s.ready.SetNotReady()
 	}
-	// Watches never go idle, so the server's shutdown would otherwise wait for
-	// each one to end. Clients re-establish them against another replica.
+	if s.standalone {
+		s.drainTarget(failure == nil)
+	}
 	s.router.closeWatches()
 	if s.loaderLifecycle != nil {
 		return services.StopAndAwaitTerminated(context.Background(), s.loaderLifecycle)
 	}
 	return nil
+}
+
+func (s *Service) drainTarget(graceful bool) {
+	var deadline time.Time
+	if graceful {
+		deadline = time.Now().Add(s.shutdownTimeout)
+		s.targetRequests.setDeadline(deadline)
+		if s.shutdownDelay > 0 {
+			time.Sleep(s.shutdownDelay)
+		}
+	}
+	drained := s.targetRequests.retire()
+	s.router.cancelWatches()
+	if remaining := time.Until(deadline); remaining > 0 {
+		timer := time.NewTimer(remaining)
+		defer timer.Stop()
+		select {
+		case <-drained:
+		case <-timer.C:
+			logging.FromContext(context.Background()).Warn("router: request drain timed out", "timeout", s.shutdownTimeout)
+		}
+	}
 }
 
 func (s *Service) reportReady(ctx context.Context) {
