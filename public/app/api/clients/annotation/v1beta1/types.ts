@@ -1,7 +1,7 @@
 import { type Resource, type ResourceForCreate, type ResourceList } from 'app/features/apiserver/types';
 
 export const ANNOTATION_API_GROUP = 'annotation.grafana.app';
-export const ANNOTATION_API_VERSION = 'v0alpha1';
+export const ANNOTATION_API_VERSION = 'v1beta1';
 
 export interface AnnotationSpec {
   text: string;
