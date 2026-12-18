@@ -12514,6 +12514,8 @@
   },
   "inspector": {
     "inspect-data-tab": {
+      "field-config-error-body": "Showing the data without field config.",
+      "field-config-error-title": "Field config could not be applied",
       "loading": "Loading",
       "no-data": "No data"
     },

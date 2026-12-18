@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { type ReactElement, type ComponentProps } from 'react';
 import { type Props } from 'react-virtualized-auto-sizer';
 
-import { type DataFrame, FieldType } from '@grafana/data';
+import { type DataFrame, type FieldConfigSource, FieldType } from '@grafana/data';
 import { joinByFieldTransformer, mockTransformationsRegistry } from '@grafana/data/internal';
 import { selectors } from '@grafana/e2e-selectors';
 import { config } from '@grafana/runtime';
@@ -316,6 +316,37 @@ describe('InspectDataTab', () => {
       render(<InspectDataTab {...createProps({ options: { withTransforms: false, withFieldConfig: true } })} />);
 
       expect(dataArrivedWithCachedDisplayNames).toBe(true);
+    });
+
+    it('should show the data without field config and a warning when the field config throws', async () => {
+      const fieldConfig = {
+        defaults: {},
+        // Saved JSON can hold anything; a matched override without properties makes applyFieldOverrides throw
+        overrides: [{ matcher: { id: 'byName', options: 'value' }, properties: undefined }],
+      } as unknown as FieldConfigSource;
+
+      render(
+        <InspectDataTab {...createProps({ fieldConfig, options: { withTransforms: false, withFieldConfig: true } })} />
+      );
+
+      expect(await screen.findByRole('grid')).toBeInTheDocument();
+      expect(screen.getByText('Field config could not be applied')).toBeInTheDocument();
+      expect(screen.getByText(/Cannot read properties of undefined/)).toBeInTheDocument();
+      expect(tableNGFrames.at(-1)!.fields.map((f) => f.name)).toEqual(['time', 'name', 'value']);
+    });
+
+    it('should not warn when the field config applies', async () => {
+      const fieldConfig: FieldConfigSource = {
+        defaults: {},
+        overrides: [{ matcher: { id: 'byName', options: 'value' }, properties: [{ id: 'unit', value: 'short' }] }],
+      };
+
+      render(
+        <InspectDataTab {...createProps({ fieldConfig, options: { withTransforms: false, withFieldConfig: true } })} />
+      );
+
+      expect(await screen.findByRole('grid')).toBeInTheDocument();
+      expect(screen.queryByText('Field config could not be applied')).not.toBeInTheDocument();
     });
 
     it('should not prefix display names with the frame name when there are multiple frames', () => {
