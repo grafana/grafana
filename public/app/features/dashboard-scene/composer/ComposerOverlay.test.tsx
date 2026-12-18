@@ -3,7 +3,14 @@ import userEvent from '@testing-library/user-event';
 
 import { createTheme } from '@grafana/data';
 import { locationService } from '@grafana/runtime';
-import { CustomVariable, SceneVariableSet, VizPanel, dataLayers, sceneGraph } from '@grafana/scenes';
+import {
+  CustomVariable,
+  LocalValueVariable,
+  SceneVariableSet,
+  VizPanel,
+  dataLayers,
+  sceneGraph,
+} from '@grafana/scenes';
 import { setTestFlags } from '@grafana/test-utils/unstable';
 
 import { type DashboardScene } from '../scene/DashboardScene';
@@ -3306,6 +3313,76 @@ describe('tools', () => {
     expect(screen.getByTestId('composer-annotation-pin-a')).toHaveStyle({ left: '210px' });
     // @ts-expect-error -- jsdom has no getClientRects on Range; remove the stand-in.
     delete Range.prototype.getClientRects;
+  });
+
+  it('draws a pick in an expanded repeat on that repeat, and a Text pick there on it once back on the dashboard', async () => {
+    const { scene, session, startPick, annotate } = setup((scene) => {
+      const source = sceneGraph.findByKey(scene, 'panel-3');
+      if (!(source instanceof VizPanel) || !(source.parent instanceof DashboardGridItem)) {
+        throw new Error('expected the panel in a grid item');
+      }
+      const clone = source.clone({
+        key: getCloneKey('panel-3', 1),
+        repeatSourceKey: 'panel-3',
+        $variables: new SceneVariableSet({
+          variables: [new LocalValueVariable({ name: 'server', value: 'web-2', text: 'web-2' })],
+        }),
+      });
+      source.parent.setState({ repeatedPanels: [clone] });
+      scene.setState({ viewPanel: 'web-2$panel-3' });
+    });
+    const body = mountDashboardBody();
+    // Panel view renders the expanded repeat alone, not its source.
+    panelRoot!.remove();
+    const cloneRoot = document.createElement('div');
+    cloneRoot.setAttribute('data-viz-panel-key', 'panel-3-clone-1');
+    cloneRoot.textContent = 'checkout-api 500';
+    cloneRoot.getBoundingClientRect = () =>
+      ({ left: 600, top: 200, width: 400, height: 300, right: 1000, bottom: 500 }) as DOMRect;
+    body.appendChild(cloneRoot);
+
+    expect(session.resolveElementPick('panel-3-clone-1', { x: 0.25, y: 0.5 })).toMatchObject({
+      ref: { kind: 'panel', panelId: 3 },
+    });
+    annotate([item()]);
+    await nextFrame();
+    expect(screen.getByTestId('composer-annotation-pin-a')).toHaveStyle({ left: '700px', top: '350px' });
+
+    const line = { left: 610, top: 200, width: 100, height: 20, right: 710, bottom: 220 };
+    Object.defineProperty(Range.prototype, 'getClientRects', { configurable: true, value: () => [line] });
+    act(() => session.setTool('text'));
+    const pick = startPick();
+    const overlay = screen.getByTestId('dashboard-composer-overlay');
+    fireEvent.pointerDown(overlay, { clientX: 620, clientY: 210, button: 0 });
+    window.getSelection()!.selectAllChildren(cloneRoot);
+    fireEvent.pointerUp(overlay, { clientX: 700, clientY: 210 });
+    const picked = (await pick) as {
+      point: { x: number; y: number };
+      text: { rects: ComposerAnnotation['textRects'] };
+    };
+
+    // Back on the dashboard the source is rendered again, and the text stays on the repeat it came from.
+    act(() => scene.setState({ viewPanel: undefined }));
+    body.insertBefore(panelRoot!, cloneRoot);
+    annotate([item({ id: 'b', point: picked.point, textRects: picked.text.rects })]);
+    await nextFrame();
+    expect(screen.getByTestId('composer-annotation-text-b-0')).toHaveStyle({ left: '610px', top: '200px' });
+    // @ts-expect-error -- jsdom has no getClientRects on Range; remove the stand-in.
+    delete Range.prototype.getClientRects;
+  });
+
+  it('draws a pin once its panel mounts, frames after the change that shows it', async () => {
+    const { annotate } = setup();
+    // As when going back from panel view: the dashboard's panels mount lazily, with no scroll or resize after.
+    panelRoot!.remove();
+    annotate([item({ state: 'staged' })]);
+    await nextFrame();
+    expect(screen.queryByTestId('composer-annotation-pin-a')).not.toBeInTheDocument();
+
+    document.body.appendChild(panelRoot!);
+    await nextFrame();
+    await nextFrame();
+    expect(screen.getByTestId('composer-annotation-pin-a')).toBeInTheDocument();
   });
 
   it("keeps a Text highlight while the dashboard scrolls, and drops it, keeping the pin, once the panel's content scrolls", async () => {

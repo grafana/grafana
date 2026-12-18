@@ -10,6 +10,7 @@ import { SceneDataNode, SceneGridLayout, SceneTimeRange, VizPanel, VizPanelMenu 
 import { setTestFlags } from '@grafana/test-utils/unstable';
 import { Sidebar, useSidebar } from '@grafana/ui';
 
+import { ComposerSession } from '../composer/ComposerSession';
 import { DashboardComposerDocument } from '../composer/DashboardComposerDocument';
 import { DashboardScene } from '../scene/DashboardScene';
 import { hasPanelActionsPopover } from '../scene/edit-actions-popover/PanelActionsPopover';
@@ -330,7 +331,13 @@ describe('ViewPanelWrapper fanned out under Composer', () => {
     window.localStorage.clear();
   });
 
-  it('resolves a fanned-out chart to the expanded panel, and finds the charts by that panel', async () => {
+  afterEach(() => {
+    jest.restoreAllMocks();
+    setTestFlags({});
+  });
+
+  /** Panel 1 expanded and fanned out by series into two charts, stacked 250px tall each in a 400x500 grid. */
+  async function renderFannedOut() {
     const series = ['a', 'b'].map((name) =>
       toDataFrame({ name, fields: [{ name: 'Value', type: FieldType.number, values: [1] }] })
     );
@@ -358,7 +365,6 @@ describe('ViewPanelWrapper fanned out under Composer', () => {
       (element) => element.getAttribute('data-viz-panel-key') !== 'panel-1'
     );
     expect(charts).toHaveLength(2);
-    // The grid is 400x500 with the two charts stacked in it, 250px tall each.
     const second = charts[1];
     jest.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
       const top = this === second ? 250 : 0;
@@ -366,19 +372,53 @@ describe('ViewPanelWrapper fanned out under Composer', () => {
       // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- a measured rect without toJSON
       return { left: 0, top, width: 400, height, right: 400, bottom: top + height, x: 0, y: top } as DOMRect;
     });
+    return { dashboard, second, secondKey: second.getAttribute('data-viz-panel-key')!, deactivate };
+  }
+
+  it('resolves a fanned-out chart to the expanded panel, and finds the charts by that panel', async () => {
+    const { dashboard, second, secondKey, deactivate } = await renderFannedOut();
     const composerDocument = new DashboardComposerDocument(dashboard);
 
     // The centre of the second chart is three quarters down the grid, where its pin is drawn.
-    expect(composerDocument.resolveElementPick(second.getAttribute('data-viz-panel-key')!, { x: 0.5, y: 0.5 })).toEqual(
-      {
-        ref: { kind: 'panel', panelId: 1 },
-        label: 'Requests',
-        tabPath: [],
-        point: { x: 0.5, y: 0.75 },
-      }
-    );
+    expect(composerDocument.resolveElementPick(secondKey, { x: 0.5, y: 0.5 })).toEqual({
+      ref: { kind: 'panel', panelId: 1 },
+      label: 'Requests',
+      tabPath: [],
+      point: { x: 0.5, y: 0.75 },
+    });
     expect(composerDocument.findElementRoot({ kind: 'panel', panelId: 1 })).toContainElement(second);
-    jest.restoreAllMocks();
+    deactivate();
+  });
+
+  it('keeps a Text pick in a fanned-out chart on that chart, at its point in the chart', async () => {
+    const { dashboard, second, secondKey, deactivate } = await renderFannedOut();
+    await setFlags({
+      dashboardNewLayouts: true,
+      'grafana.dashboardPreviewMode': true,
+      'grafana.dashboardComposer': true,
+    });
+    // Opening and leaving Composer re-render the dashboard.
+    let session!: ComposerSession;
+    act(() => {
+      session = ComposerSession.open(new DashboardComposerDocument(dashboard), { optionalTool: true });
+    });
+    // The end of the chart's title, near its top-left corner.
+    const point = { x: 0.2, y: 0.1 };
+    const rects = [{ x: 0.02, y: 0.02, width: 0.18, height: 0.08 }];
+
+    const pick = session.resolveTextPick(secondKey, point, { quote: 'b', rects });
+
+    expect(pick).toMatchObject({ ref: { kind: 'panel', panelId: 1 }, point, tool: 'text' });
+    act(() =>
+      session.setAnnotations([
+        { id: 'a', ref: { kind: 'panel', panelId: 1 }, point, label: '1', state: 'active', textRects: rects },
+      ])
+    );
+    const [annotation] = session.getOverlayState().annotations;
+    expect(session.findAnnotationRoot(annotation)).toBe(second);
+    act(() => {
+      session.exit();
+    });
     deactivate();
   });
 });

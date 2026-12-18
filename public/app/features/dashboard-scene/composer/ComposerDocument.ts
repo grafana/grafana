@@ -72,6 +72,11 @@ export interface ComposerDocument<Spec, Session = unknown> {
   resolveAnnotationPick?(key: string): ElementPick | null;
   /** The rendered root of `ref`. `container` is what the overlay covers, null before it mounts. */
   findElementRoot(ref: ElementRef, container: HTMLElement | null): HTMLElement | null;
+  /**
+   * The `elementKeyAttribute` value of the element `ref` names (for a repeat, its source), whether or not
+   * that element is rendered now. Absent: the value on its rendered root.
+   */
+  getElementKey?(ref: ElementRef): string | undefined;
   /** Whether `ref` is in a part of the document not shown now (a tab not selected, another panel expanded), or gone. */
   isHidden(ref: ElementRef): boolean;
   /**

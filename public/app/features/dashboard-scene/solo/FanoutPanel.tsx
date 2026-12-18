@@ -55,7 +55,10 @@ export function FanoutPanel({
     gridAutoRows: `minmax(250px, auto)`,
     columnGap: theme.spacing(1),
     rowGap: theme.spacing(1),
-    height: '100%',
+    // Grows with its charts instead of letting them overflow it, so its box holds them all: Composer places
+    // picks and pins on it. Its rows still stretch to fill the panel when the charts fit.
+    height: 'max-content',
+    minHeight: '100%',
   };
 
   return (

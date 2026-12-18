@@ -246,7 +246,7 @@ export class DashboardComposerDocument implements ComposerDocument<ComposerDashb
       const key = this.findDataLayer(ref.name)?.state.key;
       return key ? controlRoot(DATA_LAYER_CONTROL_SELECTOR, key) : null;
     }
-    const key = this.getPanelKey(ref);
+    const key = this.getRenderedPanelKey(ref);
     return key ? document.querySelector<HTMLElement>(`[data-viz-panel-key="${CSS.escape(key)}"]`) : null;
   }
 
@@ -332,9 +332,19 @@ export class DashboardComposerDocument implements ComposerDocument<ComposerDashb
     };
   }
 
-  /** The DOM key of the panel a ref points at, for highlighting. */
-  public getPanelKey(ref: ElementRef): string | undefined {
+  /** The DOM key of the panel a ref points at, for a repeat its source, whether or not it is rendered now. */
+  public getElementKey(ref: ElementRef): string | undefined {
     return ref.kind === 'panel' ? this.findPanel(ref.panelId)?.state.key : undefined;
+  }
+
+  /** The DOM key the panel a ref points at is rendered under now. */
+  private getRenderedPanelKey(ref: ElementRef): string | undefined {
+    // An expanded repeat is the only one rendered, so it stands in for its source.
+    const viewed = this.scene.state.viewPanel ? this.findViewedPanel() : undefined;
+    if (viewed && ref.kind === 'panel' && getPanelIdForVizPanel(viewed) === ref.panelId) {
+      return viewed.state.key;
+    }
+    return this.getElementKey(ref);
   }
 
   public regionContext(): {
@@ -382,12 +392,17 @@ export class DashboardComposerDocument implements ComposerDocument<ComposerDashb
     return viewPanel ? (this.findViewedPanel()?.getPathId() ?? viewPanel) : undefined;
   }
 
-  /** The panel expanded in panel view, matched as the panel view matches it. */
+  /** The panel expanded in panel view, a repeat included, matched as the panel view matches it. */
   private findViewedPanel(): VizPanel | undefined {
     const { viewPanel } = this.scene.state;
-    return viewPanel
-      ? this.scene.state.body.getVizPanels().find((panel) => matchesViewPanel(panel, viewPanel))
-      : undefined;
+    if (!viewPanel) {
+      return undefined;
+    }
+    const found = sceneGraph.findObject(
+      this.scene.state.body,
+      (obj) => obj instanceof VizPanel && matchesViewPanel(obj, viewPanel)
+    );
+    return found instanceof VizPanel ? found : undefined;
   }
 
   public findIntersectingElements(rect: Box, container: HTMLElement | null): Array<{ ref: ElementRef; label: string }> {

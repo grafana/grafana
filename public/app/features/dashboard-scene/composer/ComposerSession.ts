@@ -731,6 +731,14 @@ export class ComposerSession<Spec = ComposerDashboardSpec> implements ComposerSe
   }
 
   /**
+   * @internal Whether an annotation's element should be on the page now, mounted yet or not: it is in a part
+   * of the document shown. A region has no element of its own.
+   */
+  public expectsElement(item: OverlayAnnotation): boolean {
+    return item.ref.kind !== 'region' && !this.document.isHidden(item.ref);
+  }
+
+  /**
    * @internal Whether an annotation's text highlight can be drawn: not once the repeat clone it was selected
    * in is gone (the variable's values changed), since another repeat holds other text.
    */
@@ -836,15 +844,20 @@ export class ComposerSession<Spec = ComposerDashboardSpec> implements ComposerSe
 
   /**
    * @internal Resolves a Text pick made inside the DOM root whose `elementKeyAttribute` is `key`. In a repeat
-   * clone the pick's ref names the source panel, so the clone is remembered and its annotation, which the
-   * plugin draws with the pick's ref, point and rects, is drawn on the clone the text came from.
+   * clone or a fanned-out chart the pick's ref names the panel, so that element is remembered and its
+   * annotation, which the plugin draws with the pick's ref, point and rects, is drawn on the element the text
+   * came from. `point` and the rects are relative to that element.
    */
   public resolveTextPick(key: string, point: ElementPoint, text: PickedText): ElementPick | null {
-    const pick = this.resolveElementPick(key, point);
-    if (!pick) {
+    const resolved = this.resolveElementPick(key, point);
+    if (!resolved) {
       return null;
     }
-    if (this.findElementRoot(pick.ref)?.getAttribute(this.elementKeyAttribute) !== key) {
+    // Not the point a Select pick there gets: a fanned-out chart's is moved onto the grid of charts.
+    const pick = { ...resolved, point: { x: clamp01(point.x), y: clamp01(point.y) } };
+    const elementKey =
+      this.document.getElementKey?.(pick.ref) ?? this.findElementRoot(pick.ref)?.getAttribute(this.elementKeyAttribute);
+    if (elementKey !== key) {
       this.textClones.push({ signature: textSignature(pick.ref, pick.point, text.rects), elementKey: key });
       if (this.textClones.length > MAX_TEXT_CLONES) {
         this.textClones.shift();
