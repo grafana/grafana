@@ -198,6 +198,42 @@ describe('TemplatesPicker', () => {
     expect(await screen.findByRole('textbox', { name: 'Template content' })).toHaveTextContent('My own message');
   });
 
+  it('disables Save until a template is selected', async () => {
+    const onSelect = jest.fn();
+    const mockOption = { label: 'title' } as NotificationChannelOption;
+    const { user } = renderWithProvider(<TemplatesPicker onSelect={onSelect} option={mockOption} valueInForm="" />);
+
+    await user.click(await screen.findByText(/edit title/i));
+    await user.click(await screen.findByRole('combobox'));
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+
+    await user.click(screen.getByRole('option', { name: 'slack-template' }));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    expect(onSelect).toHaveBeenCalledWith('{{ template "slack-template" . }}');
+  });
+
+  it('keeps Save enabled when the field already references a listed template', async () => {
+    const mockOption = { label: 'title' } as NotificationChannelOption;
+    const { user } = renderWithProvider(
+      <TemplatesPicker onSelect={jest.fn()} option={mockOption} valueInForm='{{ template "slack-template" . }}' />
+    );
+
+    await user.click(await screen.findByText(/edit title/i));
+
+    expect(await screen.findByRole('button', { name: 'Save' })).toBeEnabled();
+  });
+
+  it('keeps Save enabled on the custom tab', async () => {
+    const mockOption = { label: 'title' } as NotificationChannelOption;
+    const { user } = renderWithProvider(<TemplatesPicker onSelect={jest.fn()} option={mockOption} valueInForm="" />);
+
+    await user.click(await screen.findByText(/edit title/i));
+    await user.click(await screen.findByRole('radio', { name: /enter custom title/i }));
+
+    expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
+  });
+
   it('shows all templates when filterKind is not specified', async () => {
     addTemplateToDb('mimir-template', '{{ define "mimir-template" }} Mimir template content {{ end }}', 'mimir');
 

@@ -195,7 +195,6 @@ export function TemplateSelector({ onSelect, onClose, option, valueInForm, filte
     if (!defaultTemplates || !filteredData || isLoading || error) {
       return [];
     }
-    // The built-in default templates are grafana-kind, so a mimir integration can't render them
     return getTemplateOptions(filteredData, filterKind === 'mimir' ? [] : defaultTemplates);
   }, [filteredData, defaultTemplates, filterKind, isLoading, error]);
 
@@ -207,6 +206,20 @@ export function TemplateSelector({ onSelect, onClose, option, valueInForm, filte
 
     return options.find((option) => option.label === nameOfTemplateInForm) || null;
   }, [options, valueInForm]);
+
+  const selectedTemplateName = template?.value?.name ?? defaultTemplateValue?.value?.name ?? '';
+  const canSave = templateOption === 'Custom' || Boolean(selectedTemplateName);
+
+  function onSave() {
+    if (templateOption === 'Custom') {
+      trackUseCustomInputInTemplate();
+      onSelect(customTemplateValue);
+    } else {
+      trackUseSingleTemplateInInput();
+      onSelect(getUseTemplateText(selectedTemplateName));
+    }
+    onClose();
+  }
 
   if (error) {
     return (
@@ -271,7 +284,7 @@ export function TemplateSelector({ onSelect, onClose, option, valueInForm, filte
             <TemplateContentAndPreview
               templateContent={template?.value?.content ?? defaultTemplateValue?.value?.content ?? ''}
               payload={defaultPayloadString}
-              templateName={template?.value?.name ?? defaultTemplateValue?.value?.name ?? ''}
+              templateName={selectedTemplateName}
               setPayloadFormatError={() => {}}
               className={cx(styles.templatePreview, styles.minEditorSize)}
               payloadFormatError={null}
@@ -290,20 +303,7 @@ export function TemplateSelector({ onSelect, onClose, option, valueInForm, filte
         <Button variant="secondary" onClick={onClose}>
           <Trans i18nKey="alerting.common.cancel">Cancel</Trans>
         </Button>
-        <Button
-          variant="primary"
-          onClick={() => {
-            if (templateOption === 'Custom') {
-              trackUseCustomInputInTemplate();
-              onSelect(customTemplateValue);
-            } else {
-              trackUseSingleTemplateInInput();
-              const name = template?.value?.name ?? defaultTemplateValue?.value?.name ?? '';
-              onSelect(getUseTemplateText(name));
-            }
-            return onClose();
-          }}
-        >
+        <Button variant="primary" onClick={onSave} disabled={!canSave}>
           <Trans i18nKey="common.save">Save</Trans>
         </Button>
       </div>
