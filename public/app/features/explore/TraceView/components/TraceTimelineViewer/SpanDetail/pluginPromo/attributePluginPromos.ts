@@ -5,6 +5,7 @@ import { type IconName } from '@grafana/data';
 import { t } from '@grafana/i18n';
 import { isAppPluginEnabled } from '@grafana/runtime';
 import { useAppPluginMetas } from '@grafana/runtime/internal';
+import { APP_OBSERVABILITY_APP_ID, ASSERTS_APP_ID } from 'app/core/appPluginIds';
 import { isOnPrem } from 'app/core/utils/isOnPrem';
 
 import {
@@ -40,7 +41,7 @@ export function getAttributePluginPromos(): AttributePluginPromo[] {
 
   return [
     {
-      pluginId: 'grafana-asserts-app',
+      pluginId: ASSERTS_APP_ID,
       icon: 'asserts',
       title: t('explore.trace-view.knowledge-graph-promo.title', 'See the full picture'),
       body: t(
@@ -70,7 +71,7 @@ export function getAttributePluginPromos(): AttributePluginPromo[] {
       match: isFrontendObservabilityAttribute,
     },
     {
-      pluginId: 'grafana-app-observability-app',
+      pluginId: APP_OBSERVABILITY_APP_ID,
       icon: 'application-observability',
       title: t('explore.trace-view.application-observability-promo.title', 'Understand your services faster'),
       body: t(

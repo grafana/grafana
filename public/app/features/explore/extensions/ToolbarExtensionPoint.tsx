@@ -9,6 +9,7 @@ import {
 } from '@grafana/data';
 import { reportInteraction, usePluginLinks } from '@grafana/runtime';
 import { type DataQuery, type TimeZone } from '@grafana/schema';
+import { HOSTED_TRACES_APP_ID, LOGS_DRILLDOWN_APP_ID, METRICS_DRILLDOWN_APP_ID } from 'app/core/appPluginIds';
 import { contextSrv } from 'app/core/services/context_srv';
 import { AccessControlAction } from 'app/types/accessControl';
 import { type ExplorePanelData } from 'app/types/explore';
@@ -26,12 +27,7 @@ type Props = {
   extensionsToShow: 'queryless' | 'basic';
 };
 
-const QUERYLESS_APPS = [
-  'grafana-pyroscope-app',
-  'grafana-lokiexplore-app',
-  'grafana-exploretraces-app',
-  'grafana-metricsdrilldown-app',
-];
+const QUERYLESS_APPS = ['grafana-pyroscope-app', LOGS_DRILLDOWN_APP_ID, HOSTED_TRACES_APP_ID, METRICS_DRILLDOWN_APP_ID];
 
 export function ToolbarExtensionPoint(props: Props): ReactElement | null {
   const { exploreId, extensionsToShow } = props;
