@@ -379,18 +379,14 @@ const PrometheusConsistencyCheck = withErrorBoundary(
 
     const { waitForGroupConsistency, groupConsistent } = useRuleGroupConsistencyCheck();
 
-    const [waitAction, waitState] = useAsync((groupIdentifier: RuleGroupIdentifierV2, signal: AbortSignal) => {
-      return waitForGroupConsistency(groupIdentifier, signal);
+    const [waitAction, waitState] = useAsync((groupIdentifier: RuleGroupIdentifierV2) => {
+      return waitForGroupConsistency(groupIdentifier);
     });
 
     useEffect(() => {
-      if (!ruleLocation || !hasRuler) {
-        return;
+      if (ruleLocation && hasRuler) {
+        waitAction.execute(ruleLocation.groupIdentifier);
       }
-
-      const controller = new AbortController();
-      waitAction.execute(ruleLocation.groupIdentifier, controller.signal);
-      return () => controller.abort();
     }, [ruleLocation, hasRuler, waitAction]);
 
     if (isError(waitState)) {

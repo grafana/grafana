@@ -1,11 +1,16 @@
 import { zip } from 'lodash';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { GrafanaRulesSourceSymbol, type RuleGroupIdentifierV2 } from 'app/types/unified-alerting';
+import {
+  type CloudRuleIdentifier,
+  GrafanaRulesSourceSymbol,
+  type RuleGroupIdentifierV2,
+} from 'app/types/unified-alerting';
 
 import { logError, logMeasurement } from '../Analytics';
 import { alertRuleApi } from '../api/alertRuleApi';
 import { featureDiscoveryApi } from '../api/featureDiscoveryApi';
+import * as ruleId from '../utils/rule-id';
 import { getRuleName } from '../utils/rules';
 
 const { useLazyPrometheusRuleNamespacesQuery, useLazyGetRuleGroupForNamespaceQuery } = alertRuleApi;
@@ -13,6 +18,36 @@ const { useLazyDiscoverDsFeaturesQuery } = featureDiscoveryApi;
 
 const CONSISTENCY_CHECK_POOL_INTERVAL = 3 * 1000; // 3 seconds;
 const CONSISTENCY_CHECK_TIMEOUT = 90 * 1000; // 90 seconds
+
+const { setInterval, clearInterval } = window;
+
+function useMatchingPromRuleExists() {
+  const [fetchPrometheusNamespaces] = useLazyPrometheusRuleNamespacesQuery();
+
+  const matchingPromRuleExists = useCallback(
+    async (ruleIdentifier: CloudRuleIdentifier) => {
+      const { ruleSourceName, namespace, groupName, ruleName } = ruleIdentifier;
+      const namespaces = await fetchPrometheusNamespaces({
+        ruleSourceName,
+        namespace,
+        groupName,
+        ruleName,
+      }).unwrap();
+
+      const matchingGroup = namespaces.find((ns) => ns.name === namespace)?.groups.find((g) => g.name === groupName);
+
+      const hasMatchingRule = matchingGroup?.rules.some((r) => {
+        const currentRuleIdentifier = ruleId.fromRule(ruleSourceName, namespace, groupName, r);
+        return ruleId.equal(currentRuleIdentifier, ruleIdentifier);
+      });
+
+      return hasMatchingRule ?? false;
+    },
+    [fetchPrometheusNamespaces]
+  );
+
+  return { matchingPromRuleExists };
+}
 
 const PREFER_CACHE_VALUE = true;
 
@@ -117,67 +152,179 @@ export function useRuleGroupConsistencyCheck() {
   const { isGroupInSync } = useRuleGroupIsInSync();
   const [groupConsistent, setGroupConsistent] = useState<boolean | undefined>();
 
+  const apiCheckInterval = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const timeoutInterval = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+
+  useEffect(() => {
+    return () => {
+      clearTimeoutInterval();
+      clearApiCheckInterval();
+    };
+  }, []);
+
+  function clearTimeoutInterval() {
+    if (timeoutInterval.current) {
+      clearTimeout(timeoutInterval.current);
+      timeoutInterval.current = undefined;
+    }
+  }
+
+  function clearApiCheckInterval() {
+    if (apiCheckInterval.current) {
+      clearTimeout(apiCheckInterval.current);
+      apiCheckInterval.current = undefined;
+    }
+  }
+
   /**
    * Waits for the rule group to be consistent between Prometheus and the Ruler.
    * It periodically fetches the group from the Prometheus and the Ruler and compares them.
-   * Times out after 90 seconds of waiting. Once `signal` is aborted it returns without changing anything,
-   * so callers have to check `signal.aborted` before acting on the result.
+   * Times out after 90 seconds of waiting.
    */
-  async function waitForGroupConsistency(groupIdentifier: RuleGroupIdentifierV2, signal?: AbortSignal) {
-    performance.mark('waitForGroupConsistency:started');
-    const deadline = performance.now() + CONSISTENCY_CHECK_TIMEOUT;
+  async function waitForGroupConsistency(groupIdentifier: RuleGroupIdentifierV2) {
+    // We can wait only for one rule group at a time
+    clearTimeoutInterval();
+    clearApiCheckInterval();
 
-    while (performance.now() < deadline) {
-      const inSync = await isGroupInSync(groupIdentifier);
-      if (signal?.aborted) {
-        return;
+    const timeoutPromise = new Promise<void>((_, reject) => {
+      timeoutInterval.current = setTimeout(() => {
+        clearApiCheckInterval();
+        const error = new Error('Timeout while waiting for rule group consistency');
+        logError(error, { groupOrigin: groupIdentifier.groupOrigin });
+        reject(error);
+      }, CONSISTENCY_CHECK_TIMEOUT);
+    });
+
+    const waitPromise = new Promise<void>((resolve, reject) => {
+      function logWaitingTime() {
+        performance.mark('waitForGroupConsistency:finished');
+        const duration = performance.measure(
+          'waitForGroupConsistency',
+          'waitForGroupConsistency:started',
+          'waitForGroupConsistency:finished'
+        );
+        logMeasurement(
+          'alerting:wait-for-group-consistency',
+          { duration: duration.duration },
+          { groupOrigin: groupIdentifier.groupOrigin }
+        );
       }
 
-      setGroupConsistent(inSync);
-      if (inSync) {
-        logWaitingTime(groupIdentifier);
-        return;
+      function checkGroupConsistency() {
+        isGroupInSync(groupIdentifier)
+          .then((inSync) => {
+            setGroupConsistent(inSync);
+            if (inSync) {
+              logWaitingTime();
+              resolve();
+            } else {
+              apiCheckInterval.current = setTimeout(checkGroupConsistency, CONSISTENCY_CHECK_POOL_INTERVAL);
+            }
+          })
+          .catch((error) => {
+            reject(error);
+          })
+          .finally(() => {
+            clearTimeoutInterval();
+          });
       }
 
-      await new Promise((resolve) => setTimeout(resolve, CONSISTENCY_CHECK_POOL_INTERVAL));
-      if (signal?.aborted) {
-        return;
-      }
-    }
+      performance.mark('waitForGroupConsistency:started');
+      checkGroupConsistency();
+    });
 
-    const error = new Error('Timeout while waiting for rule group consistency');
-    logError(error, { groupOrigin: groupIdentifier.groupOrigin });
-    throw error;
+    return Promise.race([timeoutPromise, waitPromise]);
   }
 
   return { waitForGroupConsistency, groupConsistent };
 }
 
-/**
- * Returns a getter for a signal that is aborted when the component unmounts.
- */
-export function useUnmountSignal() {
-  // Created in the effect, because StrictMode runs the cleanup once on mount and would abort a controller made earlier.
-  const controller = useRef<AbortController | undefined>(undefined);
+export function usePrometheusConsistencyCheck() {
+  const { matchingPromRuleExists } = useMatchingPromRuleExists();
+
+  const removalConsistencyInterval = useRef<number | undefined>(undefined);
+  const creationConsistencyInterval = useRef<number | undefined>(undefined);
+
+  const clearRemovalInterval = () => {
+    if (removalConsistencyInterval.current) {
+      clearInterval(removalConsistencyInterval.current);
+      removalConsistencyInterval.current = undefined;
+    }
+  };
+
+  const clearCreationInterval = () => {
+    if (creationConsistencyInterval.current) {
+      clearInterval(creationConsistencyInterval.current);
+      creationConsistencyInterval.current = undefined;
+    }
+  };
 
   useEffect(() => {
-    controller.current = new AbortController();
-    return () => controller.current?.abort();
+    return () => {
+      clearRemovalInterval();
+      clearCreationInterval();
+    };
   }, []);
 
-  return useCallback(() => controller.current?.signal, []);
-}
+  async function waitForRemoval(ruleIdentifier: CloudRuleIdentifier) {
+    // We can wait only for one rule at a time
+    clearRemovalInterval();
 
-function logWaitingTime(groupIdentifier: RuleGroupIdentifierV2) {
-  performance.mark('waitForGroupConsistency:finished');
-  const duration = performance.measure(
-    'waitForGroupConsistency',
-    'waitForGroupConsistency:started',
-    'waitForGroupConsistency:finished'
-  );
-  logMeasurement(
-    'alerting:wait-for-group-consistency',
-    { duration: duration.duration },
-    { groupOrigin: groupIdentifier.groupOrigin }
-  );
+    const timeoutPromise = new Promise<void>((_, reject) => {
+      setTimeout(() => {
+        clearRemovalInterval();
+        reject(new Error('Timeout while waiting for rule removal'));
+      }, CONSISTENCY_CHECK_TIMEOUT);
+    });
+
+    const waitPromise = new Promise<void>((resolve, reject) => {
+      removalConsistencyInterval.current = setInterval(() => {
+        matchingPromRuleExists(ruleIdentifier)
+          .then((ruleExists) => {
+            if (ruleExists === false) {
+              clearRemovalInterval();
+              resolve();
+            }
+          })
+          .catch((error) => {
+            clearRemovalInterval();
+            reject(error);
+          });
+      }, CONSISTENCY_CHECK_POOL_INTERVAL);
+    });
+
+    return Promise.race([timeoutPromise, waitPromise]);
+  }
+
+  async function waitForCreation(ruleIdentifier: CloudRuleIdentifier) {
+    // We can wait only for one rule at a time
+    clearCreationInterval();
+
+    const timeoutPromise = new Promise<void>((_, reject) => {
+      setTimeout(() => {
+        clearCreationInterval();
+        reject(new Error('Timeout while waiting for rule creation'));
+      }, CONSISTENCY_CHECK_TIMEOUT);
+    });
+
+    const waitPromise = new Promise<void>((resolve, reject) => {
+      creationConsistencyInterval.current = setInterval(() => {
+        matchingPromRuleExists(ruleIdentifier)
+          .then((ruleExists) => {
+            if (ruleExists === true) {
+              clearCreationInterval();
+              resolve();
+            }
+          })
+          .catch((error) => {
+            clearCreationInterval();
+            reject(error);
+          });
+      }, CONSISTENCY_CHECK_POOL_INTERVAL);
+    });
+
+    return Promise.race([timeoutPromise, waitPromise]);
+  }
+
+  return { waitForRemoval, waitForCreation };
 }
