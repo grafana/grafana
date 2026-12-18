@@ -10,9 +10,13 @@ type Preinstall interface {
 func ProvidePreinstall(
 	cfg *setting.Cfg,
 ) *PreinstallImpl {
-	plugins := make(map[string]*setting.InstallPlugin)
+	plugins := make(map[string]setting.InstallPlugin, len(cfg.PreinstallPluginsAsync)+len(cfg.PreinstallPluginsSync))
 	for _, p := range cfg.PreinstallPluginsAsync {
-		plugins[p.ID] = &p
+		plugins[p.ID] = p
+	}
+	// Read preinstall_sync last so that its entry wins when a plugin is in both lists.
+	for _, p := range cfg.PreinstallPluginsSync {
+		plugins[p.ID] = p
 	}
 	return &PreinstallImpl{
 		plugins: plugins,
@@ -20,7 +24,7 @@ func ProvidePreinstall(
 }
 
 type PreinstallImpl struct {
-	plugins map[string]*setting.InstallPlugin
+	plugins map[string]setting.InstallPlugin
 }
 
 func (c *PreinstallImpl) IsPreinstalled(pluginID string) bool {
