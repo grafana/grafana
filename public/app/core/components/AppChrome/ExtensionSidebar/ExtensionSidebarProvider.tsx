@@ -159,6 +159,75 @@ interface ExtensionSidebarContextProps {
   children: ReactNode;
 }
 
+/**
+ * The element focused when the sidebar opened, with the attributes needed to find it again if it unmounts.
+ * Opening from a menu can focus a menu item that unmounts when the menu closes, and a menu trigger can be
+ * replaced when the sidebar opens, so the element itself may be gone by the time the sidebar closes.
+ */
+interface PreviousFocus {
+  element: HTMLElement;
+  /** CSS selector matching the element, or for a menu trigger its replacement after the sidebar closes. */
+  selector: string | undefined;
+  /** Position of the element among the elements matching `selector`, for when several match. */
+  index: number;
+}
+
+const MENU_ITEM_SELECTOR = '[role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"]';
+
+function rememberPreviousFocus(): PreviousFocus | null {
+  const active = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  if (!active) {
+    return null;
+  }
+
+  let element = active;
+  let selector: string | undefined;
+  if (active.closest(MENU_ITEM_SELECTOR)) {
+    // Opened from a menu: return focus to the menu's trigger instead of the item, which unmounts with the menu.
+    const menu = active.closest('[role="menu"]');
+    const controlsSelector = menu?.id ? `[aria-controls="${CSS.escape(menu.id)}"]` : undefined;
+    const trigger = controlsSelector ? document.querySelector<HTMLElement>(controlsSelector) : null;
+    if (trigger && controlsSelector) {
+      element = trigger;
+      selector = controlsSelector;
+    } else {
+      // The extension toolbar menu trigger is replaced by the open plugin's button while the sidebar is open,
+      // and a new trigger with the same test id renders once it closes.
+      const triggers = document.querySelectorAll<HTMLElement>(
+        '[data-testid="extension-toolbar-button-open"][aria-expanded="true"]'
+      );
+      if (triggers.length === 1) {
+        element = triggers[0];
+        selector = '[data-testid="extension-toolbar-button-open"]';
+      }
+    }
+  }
+
+  if (!selector) {
+    const testId = element.getAttribute('data-testid');
+    const label = element.getAttribute('aria-label');
+    if (testId) {
+      selector = `[data-testid="${CSS.escape(testId)}"]`;
+    } else if (label) {
+      selector = `${element.tagName.toLowerCase()}[aria-label="${CSS.escape(label)}"]`;
+    }
+  }
+
+  const index = selector ? Array.from(document.querySelectorAll(selector)).indexOf(element) : -1;
+  return { element, selector, index: Math.max(index, 0) };
+}
+
+function resolvePreviousFocus({ element, selector, index }: PreviousFocus): HTMLElement | null {
+  if (element.isConnected) {
+    return element;
+  }
+  if (!selector) {
+    return null;
+  }
+  const matches = document.querySelectorAll<HTMLElement>(selector);
+  return matches[index] ?? matches[0] ?? null;
+}
+
 export const ExtensionSidebarContextProvider = ({ children }: ExtensionSidebarContextProps) => {
   const [props, setProps] = useState<Record<string, unknown> | undefined>(undefined);
   const requestedPresentation = useSyncExternalStore(
@@ -287,11 +356,11 @@ export const ExtensionSidebarContextProvider = ({ children }: ExtensionSidebarCo
     }
   }, [isLoading, availableComponents, dockedComponentId]);
 
-  const previousFocusRef = useRef<HTMLElement | null>(null);
+  const previousFocusRef = useRef<PreviousFocus | null>(null);
   const setDockedComponentWithProps = useCallback(
     (componentId: string | undefined, props?: Record<string, unknown>) => {
       if (componentId !== undefined && dockedComponentId === undefined) {
-        previousFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+        previousFocusRef.current = rememberPreviousFocus();
       }
       setProps(props);
       setDockedComponentId(componentId);
@@ -352,11 +421,12 @@ export const ExtensionSidebarContextProvider = ({ children }: ExtensionSidebarCo
     if (previous !== undefined && previous !== dockedComponentId) {
       notifyExtensionSidebarClosed();
       if (dockedComponentId === undefined) {
-        const target = previousFocusRef.current;
+        const previousFocus = previousFocusRef.current;
         previousFocusRef.current = null;
-        if (target?.isConnected) {
+        if (previousFocus) {
           requestAnimationFrame(() => {
-            if (target.isConnected && (!document.activeElement || document.activeElement === document.body)) {
+            const target = resolvePreviousFocus(previousFocus);
+            if (target?.isConnected && (!document.activeElement || document.activeElement === document.body)) {
               target.focus();
             }
           });
