@@ -10076,7 +10076,9 @@
       },
       "title-feedback": "Feedback",
       "title-logs": "Logs",
-      "title-logs-volume": "Logs volume"
+      "title-logs-volume": "Logs volume",
+      "tooltip-fill-space": "Fill the available space",
+      "tooltip-fixed-height": "Use a fixed height"
     },
     "unthemed-viewing-layer": {
       "reset-selection": "Reset selection"
