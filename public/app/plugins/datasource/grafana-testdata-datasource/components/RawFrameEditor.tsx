@@ -3,9 +3,11 @@ import { useState } from 'react';
 
 import { dataFrameToJSON, toDataFrame, toDataFrameDTO } from '@grafana/data';
 import { toDataQueryResponse } from '@grafana/runtime';
-import { Alert, CodeEditor } from '@grafana/ui';
+import { Alert } from '@grafana/ui';
 
 import { type EditorProps } from '../QueryEditor';
+
+import { QueryContentEditor } from './QueryContentEditor';
 
 export const RawFrameEditor = ({ onChange, query }: EditorProps) => {
   const [error, setError] = useState<string>();
@@ -55,14 +57,11 @@ export const RawFrameEditor = ({ onChange, query }: EditorProps) => {
     <>
       {error && <Alert title={error} severity="error" />}
       {warning && <Alert title={warning} severity="warning" />}
-      <CodeEditor
-        height={300}
-        language="json"
+      <QueryContentEditor
         value={query.rawFrameContent ?? '[]'}
-        onBlur={onSaveFrames}
-        onSave={onSaveFrames}
-        showMiniMap={true}
-        showLineNumbers={true}
+        onCommit={onSaveFrames}
+        language="json"
+        aria-label="Raw frame content"
       />
     </>
   );
