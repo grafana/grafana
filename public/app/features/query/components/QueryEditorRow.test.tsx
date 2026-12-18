@@ -376,6 +376,23 @@ describe('frame results with warnings', () => {
     expect(screen.queryByText(/warning/)).not.toBeInTheDocument();
   });
 
+  it.each([
+    ['1 warning', 'Reduce operation is not needed. Input query or expression A is already reduced data.'],
+    ['1 info', 'For your info, something is up.'],
+  ])('keeps the %s notice visible when moving the pointer into the tooltip', async (badge, message) => {
+    const user = userEvent.setup();
+    await renderRow(dataWithWarningsAndInfo);
+
+    const badgeElement = screen.getByText(badge);
+    await user.hover(badgeElement);
+    const tooltip = await screen.findByRole('tooltip');
+    expect(tooltip).toHaveTextContent(message);
+
+    fireEvent.mouseLeave(badgeElement, { relatedTarget: tooltip });
+
+    expect(screen.getByRole('tooltip')).toHaveTextContent(message);
+  });
+
   it('should not show any badge when there are no warnings or info', async () => {
     await renderRow(dataWithoutWarningsOrInfo);
 
