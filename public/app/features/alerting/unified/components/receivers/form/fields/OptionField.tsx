@@ -1,6 +1,6 @@
 import { css } from '@emotion/css';
 import { type FC, useState } from 'react';
-import { Controller, type DeepMap, type FieldError, useFormContext } from 'react-hook-form';
+import { Controller, type DeepMap, type FieldError, type FieldValues, useFormContext } from 'react-hook-form';
 
 import { type GrafanaTheme2 } from '@grafana/data';
 import { selectors } from '@grafana/e2e-selectors';
@@ -31,17 +31,19 @@ import { ActionIcon } from '../../../rules/ActionIcon';
 import { CollapsibleSection } from '../CollapsibleSection';
 
 import { KeyValueMapInput } from './KeyValueMapInput';
+import { KeyValueObjectMapInput } from './KeyValueObjectMapInput';
 import { StringArrayInput } from './StringArrayInput';
 import { WrapWithTemplateSelection } from './TemplateSelector';
 import { getReceiverFormFieldStyles } from './styles';
 
 interface Props {
-  defaultValue: any;
+  defaultValue: unknown;
   option: NotificationChannelOption;
   getOptionMeta?: (option: NotificationChannelOption) => OptionMeta;
   invalid?: boolean;
   pathPrefix: string;
-  error?: FieldError | DeepMap<any, FieldError>;
+  secureFieldPathPrefix?: string;
+  error?: FieldError | DeepMap<FieldValues, FieldError> | Array<DeepMap<FieldValues, FieldError>>;
   readOnly?: boolean;
   customValidator?: (value: string) => boolean | string | Promise<boolean | string>;
   onResetSecureField?: (propertyName: string) => void;
@@ -53,6 +55,7 @@ export const OptionField: FC<Props> = ({
   option,
   invalid,
   pathPrefix,
+  secureFieldPathPrefix = '',
   error,
   defaultValue,
   readOnly = false,
@@ -72,6 +75,7 @@ export const OptionField: FC<Props> = ({
         option={option}
         errors={error}
         pathPrefix={pathPrefix}
+        secureFieldPathPrefix={secureFieldPathPrefix}
         onDelete={onDeleteSubform}
         getOptionMeta={getOptionMeta}
       />
@@ -82,10 +86,11 @@ export const OptionField: FC<Props> = ({
       <SubformArrayField
         secureFields={secureFields}
         readOnly={readOnly}
-        defaultValues={defaultValue}
+        defaultValues={Array.isArray(defaultValue) ? defaultValue : undefined}
         option={option}
         pathPrefix={pathPrefix}
-        errors={error as Array<DeepMap<any, FieldError>> | undefined}
+        secureFieldPathPrefix={secureFieldPathPrefix}
+        errors={isErrorArray(error) ? error : undefined}
         getOptionMeta={getOptionMeta}
       />
     );
@@ -102,18 +107,21 @@ export const OptionField: FC<Props> = ({
       label={label}
       description={option.description || undefined}
       invalid={!!error}
-      error={error?.message}
+      error={getErrorMessage(error)}
       data-testid={selectors.pages.Alerting.ContactPointForm.settingsField(`${pathPrefix}${option.propertyName}`)}
     >
       <OptionInput
         id={`${pathPrefix}${option.propertyName}`}
         defaultValue={defaultValue}
+        error={error}
         option={option}
         invalid={invalid}
         pathPrefix={pathPrefix}
+        secureFieldPathPrefix={secureFieldPathPrefix}
         readOnly={readOnly}
         customValidator={customValidator}
         onResetSecureField={onResetSecureField}
+        onDeleteSubform={onDeleteSubform}
         secureFields={secureFields}
         getOptionMeta={getOptionMeta}
       />
@@ -133,7 +141,7 @@ export function ProtectedFieldLabel({ label }: { label?: string }) {
       <Tooltip
         content={t(
           'alerting.receivers.protected.field.description',
-          'This field is protected and can only be edited by users with elevated permissions'
+          'This field is protected and can only be edited by users with elevated permissions',
         )}
       >
         <Icon size="sm" name="lock" data-testid="lock-icon" />
@@ -161,10 +169,14 @@ const OptionInput: FC<Props & { id: string }> = ({
   option,
   invalid,
   id,
+  defaultValue,
+  error,
   pathPrefix = '',
+  secureFieldPathPrefix = '',
   readOnly = false,
   customValidator,
   onResetSecureField,
+  onDeleteSubform,
   secureFields = {},
   getOptionMeta,
 }) => {
@@ -175,7 +187,9 @@ const OptionInput: FC<Props & { id: string }> = ({
 
   const name = `${pathPrefix}${option.propertyName}`;
 
-  const secureFieldKey = option.secure && option.secureFieldKey ? option.secureFieldKey : '';
+  const secureFieldKey = option.secure
+    ? (option.secureFieldKey ?? `${secureFieldPathPrefix}${option.propertyName}`)
+    : '';
   const isSecureFieldConfigured = secureFieldKey && secureFields?.[secureFieldKey];
 
   const useTemplates = option.placeholder.includes('{{ template');
@@ -304,13 +318,30 @@ const OptionInput: FC<Props & { id: string }> = ({
         </WrapWithTemplateSelection>
       );
     case 'string_array':
-      return (
+      return isSecureFieldConfigured ? (
+        <ConfiguredSecretInput
+          id={id}
+          readOnly={readOnly}
+          onReset={() => {
+            onResetSecureField?.(secureFieldKey);
+            if (option.secure) {
+              setValue(name, []);
+            }
+          }}
+        />
+      ) : (
         <Controller
           render={({ field: { value, onChange } }) => (
-            <StringArrayInput readOnly={readOnly} value={value} onChange={onChange} />
+            <StringArrayInput
+              readOnly={readOnly}
+              inputType={option.secure ? option.inputType || 'password' : option.inputType}
+              value={value}
+              onChange={onChange}
+            />
           )}
           control={control}
           name={name}
+          defaultValue={defaultValue ?? []}
         />
       );
     case 'key_value_map':
@@ -324,11 +355,53 @@ const OptionInput: FC<Props & { id: string }> = ({
         />
       );
 
+    case 'key_value_object_map':
+      return (
+        <Controller
+          render={({ field: { value, onChange } }) => (
+            <KeyValueObjectMapInput
+              option={option}
+              secureFieldPathPrefix={secureFieldPathPrefix}
+              secureFields={secureFields}
+              errors={isNestedErrors(error) ? error : undefined}
+              readOnly={readOnly}
+              value={value}
+              onChange={onChange}
+              onResetSecureField={onResetSecureField}
+              getOptionMeta={getOptionMeta}
+              onDeleteSubform={onDeleteSubform}
+            />
+          )}
+          control={control}
+          name={name}
+          defaultValue={defaultValue ?? {}}
+        />
+      );
+
     default:
       console.error('Element not supported', option.element);
       return null;
   }
 };
+
+function isErrorArray(error: Props['error']): error is Array<DeepMap<FieldValues, FieldError>> {
+  return Array.isArray(error);
+}
+
+function isNestedErrors(error: Props['error']): error is DeepMap<FieldValues, FieldError> {
+  return !!error && !Array.isArray(error) && !isFieldError(error);
+}
+
+function isFieldError(error: FieldError | DeepMap<FieldValues, FieldError>): error is FieldError {
+  return typeof error.type === 'string';
+}
+
+function getErrorMessage(error: Props['error']): string | undefined {
+  if (error && !Array.isArray(error) && isFieldError(error)) {
+    return error.message;
+  }
+  return undefined;
+}
 
 const getStyles = (theme: GrafanaTheme2) => ({
   checkbox: css({
@@ -352,6 +425,7 @@ interface SubformFieldProps {
   option: NotificationChannelOption;
   getOptionMeta?: (option: NotificationChannelOption) => OptionMeta;
   pathPrefix: string;
+  secureFieldPathPrefix?: string;
   errors?: DeepMap<any, FieldError>;
   readOnly?: boolean;
   secureFields: NotificationChannelSecureFields;
@@ -366,6 +440,7 @@ interface SubformFieldProps {
 const SubformField = ({
   option,
   pathPrefix,
+  secureFieldPathPrefix = '',
   errors,
   defaultValue,
   getOptionMeta,
@@ -414,6 +489,7 @@ const SubformField = ({
                 key={subOption.propertyName}
                 option={subOption}
                 pathPrefix={`${name}.`}
+                secureFieldPathPrefix={`${secureFieldPathPrefix}${option.propertyName}.`}
                 error={errors?.[subOption.propertyName]}
               />
             );
@@ -441,6 +517,7 @@ interface SubformArrayFieldProps {
   defaultValues?: any[];
   option: NotificationChannelOption;
   pathPrefix: string;
+  secureFieldPathPrefix?: string;
   errors?: Array<DeepMap<any, FieldError>>;
   readOnly?: boolean;
   secureFields: NotificationChannelSecureFields;
@@ -450,6 +527,7 @@ interface SubformArrayFieldProps {
 const SubformArrayField = ({
   option,
   pathPrefix,
+  secureFieldPathPrefix = '',
   errors,
   defaultValues,
   readOnly = false,
@@ -481,16 +559,17 @@ const SubformArrayField = ({
                   className={styles.deleteIcon}
                 />
               )}
-              {option.subformOptions?.map((option) => (
+              {option.subformOptions?.map((subOption) => (
                 <OptionField
                   readOnly={readOnly}
                   getOptionMeta={getOptionMeta}
                   secureFields={secureFields}
-                  defaultValue={field?.[option.propertyName]}
-                  key={option.propertyName}
-                  option={option}
+                  defaultValue={field?.[subOption.propertyName]}
+                  key={subOption.propertyName}
+                  option={subOption}
                   pathPrefix={`${path}.${itemIndex}.`}
-                  error={errors?.[itemIndex]?.[option.propertyName]}
+                  secureFieldPathPrefix={`${secureFieldPathPrefix}${option.propertyName}.${itemIndex}.`}
+                  error={errors?.[itemIndex]?.[subOption.propertyName]}
                 />
               ))}
             </div>
