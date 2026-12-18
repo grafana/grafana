@@ -310,7 +310,7 @@ func Initialize(ctx context.Context, cfg *setting.Cfg, opts server.Options, apiO
 	legacyDatabaseProvider := legacysql.NewDatabaseProvider(sqlStore)
 	secretsStoreImpl := database.ProvideSecretsStore(legacyDatabaseProvider)
 	providerProvider := provider.ProvideEncryptionProvider()
-	serviceService, err := service2.ProvideEncryptionService(tracingService, providerProvider, usageStats, cfg)
+	serviceService, err := service2.ProvideEncryptionService(ctx, tracingService, providerProvider, usageStats, cfg)
 	if err != nil {
 		return nil, err
 	}
@@ -1128,7 +1128,7 @@ func InitializeForTest(ctx context.Context, t sqlutil.ITestDB, testingT interfac
 	legacyDatabaseProvider := legacysql.NewDatabaseProvider(sqlStore)
 	secretsStoreImpl := database.ProvideSecretsStore(legacyDatabaseProvider)
 	providerProvider := provider.ProvideEncryptionProvider()
-	serviceService, err := service2.ProvideEncryptionService(tracingService, providerProvider, usageStats, cfg)
+	serviceService, err := service2.ProvideEncryptionService(ctx, tracingService, providerProvider, usageStats, cfg)
 	if err != nil {
 		return nil, err
 	}
@@ -1940,7 +1940,7 @@ func InitializeForCLI(ctx context.Context, cfg *setting.Cfg) (server.Runner, err
 	if err != nil {
 		return server.Runner{}, err
 	}
-	serviceService, err := service2.ProvideEncryptionService(tracingService, providerProvider, usageStats, cfg)
+	serviceService, err := service2.ProvideEncryptionService(ctx, tracingService, providerProvider, usageStats, cfg)
 	if err != nil {
 		return server.Runner{}, err
 	}
@@ -2100,7 +2100,7 @@ func InitializeRoutesLoader(cfg *setting.Cfg, clients router.RoutesLoaderClients
 	legacyDatabaseProvider := legacysql.NewDatabaseProvider(sqlStore)
 	secretsStoreImpl := database.ProvideSecretsStore(legacyDatabaseProvider)
 	providerProvider := provider.ProvideEncryptionProvider()
-	serviceService, err := service2.ProvideEncryptionService(tracingService, providerProvider, usageStats, cfg)
+	serviceService, err := service2.ProvideEncryptionService(contextContext, tracingService, providerProvider, usageStats, cfg)
 	if err != nil {
 		return nil, err
 	}

@@ -37,7 +37,7 @@ type Decipher interface {
 }
 
 type Provider interface {
-	ProvideCiphers() map[string]Cipher
+	ProvideCiphers(ctx context.Context) (map[string]Cipher, error)
 	ProvideDeciphers() map[string]Decipher
 }
 
