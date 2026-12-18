@@ -133,7 +133,7 @@ Under the **Grouping** section of the menu, the following options let you expand
 
 ### Status bar
 
-The status bar shows metadata about the flame graph and currently applied modifications, like what part of the graph is in focus or what function is shown in sandwich view. Click the **X** in the status bar pill to remove that modification.
+The status bar shows metadata about the flame graph and currently applied modifications, like what part of the graph is in focus, what function is shown in sandwich view, or how much of the profile the current [search](#search) matches. Click the **X** in a focus or sandwich view pill to remove that modification. To remove the search pill, clear the search field.
 
 {{< figure src="/media/docs/grafana/panels-visualizations/screenshot-flamegraph-status-v11.6.png" max-width="730px" alt="A flame graph visualization's status bar.">}}
 
@@ -175,6 +175,8 @@ The following table lists the features of the toolbar:
 ### Search
 
 You can use the search field to find functions with a particular name. All the functions in the flame graph that match the search will remain colored while the rest of the functions are grayed-out.
+
+While a search is active, the status bar shows how much of the profile the matching functions account for, for example `58.3 mins (29.94% of total)`. The status bar counts each stack that contains a match once, so a matching function that calls another matching function doesn't add to the total twice. It also counts matches in stacks too narrow to see in the graph. The status bar doesn't show this value when you compare two profiles.
 
 {{< figure src="/media/docs/grafana/panels-visualizations/screenshot-flamegraph-search-v12.0.png" max-width="700px" alt="Searching for a function name in a flame graph visualization.">}}
 
