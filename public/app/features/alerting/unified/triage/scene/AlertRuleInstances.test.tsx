@@ -1,6 +1,11 @@
-import { FieldType, toDataFrame } from '@grafana/data';
+import { of } from 'rxjs';
+import { render, waitFor } from 'test/test-utils';
 
-import { extractInstancesFromData } from './AlertRuleInstances';
+import { type DataSourceApi, FieldType, LoadingState, toDataFrame } from '@grafana/data';
+import { type DataSourceSrv, setDataSourceSrv, setRunRequest } from '@grafana/runtime';
+import { SceneContextProvider } from '@grafana/scenes-react';
+
+import { AlertRuleInstancesLoader, extractInstancesFromData } from './AlertRuleInstances';
 
 describe('AlertRuleInstances - extractInstancesFromData', () => {
   it('groups series by labels, stripping alertstate from the grouping key', () => {
@@ -91,5 +96,41 @@ describe('AlertRuleInstances - extractInstancesFromData', () => {
     ];
 
     expect(extractInstancesFromData(series)).toEqual([]);
+  });
+});
+
+describe('AlertRuleInstancesLoader', () => {
+  beforeAll(() => {
+    const instanceFrame = toDataFrame({
+      fields: [
+        { name: 'Time', type: FieldType.time, values: [1000] },
+        { name: 'Value', type: FieldType.number, values: [1], labels: { pod: 'p1', alertstate: 'firing' } },
+      ],
+    });
+    setRunRequest(() => of({ state: LoadingState.Done, series: [instanceFrame], timeRange: {} as never }));
+    setDataSourceSrv({
+      get: async () => ({ uid: 'prom', getRef: () => ({ uid: 'prom' }) }) as unknown as DataSourceApi,
+      getInstanceSettings: () => ({ uid: 'prom' }),
+    } as unknown as DataSourceSrv);
+  });
+
+  it('reports the rule instances once loaded and clears them when unmounted', async () => {
+    const onChange = jest.fn();
+    const { unmount } = render(
+      <SceneContextProvider timeRange={{ from: 'now-1h', to: 'now' }}>
+        <AlertRuleInstancesLoader ruleKey="alert-r1" ruleUID="r1" groupLabels={{}} onChange={onChange} />
+      </SceneContextProvider>
+    );
+
+    await waitFor(() =>
+      expect(onChange).toHaveBeenLastCalledWith('alert-r1', {
+        instances: [expect.objectContaining({ labels: { pod: 'p1' } })],
+        commonLabels: {},
+      })
+    );
+
+    unmount();
+
+    expect(onChange).toHaveBeenLastCalledWith('alert-r1', undefined);
   });
 });
