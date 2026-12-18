@@ -183,6 +183,9 @@ func Test_GetPluginAssetCDNRedirect(t *testing.T) {
 			{"module.js", "module.js"},
 			{"other/folder/file.js", "other/folder/file.js"},
 			{"double////slashes/file.js", "double/slashes/file.js"},
+			{"1.0.0/module.js", "module.js"},
+			{"1.0.0/other/folder/file.js", "other/folder/file.js"},
+			{"0.9.0/module.js", "0.9.0/module.js"},
 		} {
 			pluginAssetScenario(
 				t,
@@ -503,6 +506,292 @@ func Test_GetPluginAssets_CacheHeaders(t *testing.T) {
 				})
 		})
 	}
+}
+
+func Test_GetPluginAssets_Versioned(t *testing.T) {
+	baseDir := t.TempDir()
+	appDir := filepath.Join(baseDir, "app")
+	childDir := filepath.Join(appDir, "datasource")
+	require.NoError(t, os.MkdirAll(filepath.Join(appDir, "img"), 0o750))
+	require.NoError(t, os.MkdirAll(childDir, 0o750))
+	files := map[string]string{
+		filepath.Join(appDir, "module.js"):       "app module",
+		filepath.Join(appDir, "img", "logo.svg"): "app logo",
+		filepath.Join(childDir, "module.js"):     "child module",
+		filepath.Join(baseDir, "x"):              "outside the plugin",
+	}
+	for name, content := range files {
+		require.NoError(t, os.WriteFile(name, []byte(content), 0o600))
+	}
+	weakETag := func(content string) string {
+		sum := sha256.Sum256([]byte(content))
+		return `W/"` + hex.EncodeToString(sum[:]) + `"`
+	}
+
+	tcs := []struct {
+		name                 string
+		appVersion           string
+		env                  string
+		url                  string
+		expectedStatus       int
+		expectedCacheControl string
+		expectedBody         string
+	}{
+		{
+			name:                 "matching version serves the file",
+			appVersion:           "1.2.3",
+			url:                  "/public/plugins/test-app/1.2.3/module.js",
+			expectedStatus:       http.StatusOK,
+			expectedCacheControl: "public, max-age=3600",
+			expectedBody:         "app module",
+		},
+		{
+			name:                 "matching version ignores a different _cache value",
+			appVersion:           "1.2.3",
+			url:                  "/public/plugins/test-app/1.2.3/module.js?_cache=1.2.2",
+			expectedStatus:       http.StatusOK,
+			expectedCacheControl: "public, max-age=3600",
+			expectedBody:         "app module",
+		},
+		{
+			name:                 "matching version serves a nested file",
+			appVersion:           "1.2.3",
+			url:                  "/public/plugins/test-app/1.2.3/img/logo.svg",
+			expectedStatus:       http.StatusOK,
+			expectedCacheControl: "public, max-age=3600",
+			expectedBody:         "app logo",
+		},
+		{
+			name:                 "matching version in dev mode keeps dev headers",
+			appVersion:           "1.2.3",
+			env:                  setting.Dev,
+			url:                  "/public/plugins/test-app/1.2.3/module.js",
+			expectedStatus:       http.StatusOK,
+			expectedCacheControl: "max-age=0, must-revalidate, no-cache",
+			expectedBody:         "app module",
+		},
+		{
+			name:                 "version with plus serves the file",
+			appVersion:           "1.2.3+build.1",
+			url:                  "/public/plugins/test-app/1.2.3+build.1/module.js",
+			expectedStatus:       http.StatusOK,
+			expectedCacheControl: "public, max-age=3600",
+			expectedBody:         "app module",
+		},
+		{
+			name:                 "version that the node does not have is not found",
+			appVersion:           "1.2.3",
+			url:                  "/public/plugins/test-app/1.2.2/module.js",
+			expectedStatus:       http.StatusNotFound,
+			expectedCacheControl: "no-store",
+		},
+		{
+			name:                 "plugin without version and a version-shaped path is not found",
+			appVersion:           "",
+			url:                  "/public/plugins/test-app/1.2.3/module.js",
+			expectedStatus:       http.StatusNotFound,
+			expectedCacheControl: "no-store",
+		},
+		{
+			name:                 "version without a file is not found",
+			appVersion:           "1.2.3",
+			url:                  "/public/plugins/test-app/1.2.3/",
+			expectedStatus:       http.StatusNotFound,
+			expectedCacheControl: "no-store",
+		},
+		{
+			name:                 "versioned path cannot leave the plugin directory",
+			appVersion:           "1.2.3",
+			url:                  "/public/plugins/test-app/1.2.3/../../x",
+			expectedStatus:       http.StatusNotFound,
+			expectedCacheControl: "no-store",
+		},
+		{
+			name:                 "unversioned module.js keeps public cache",
+			appVersion:           "1.2.3",
+			url:                  "/public/plugins/test-app/module.js",
+			expectedStatus:       http.StatusOK,
+			expectedCacheControl: "public, max-age=3600",
+			expectedBody:         "app module",
+		},
+		{
+			name:                 "unversioned module.js with a different _cache value is not stored",
+			appVersion:           "1.2.3",
+			url:                  "/public/plugins/test-app/module.js?_cache=1.2.2",
+			expectedStatus:       http.StatusOK,
+			expectedCacheControl: "no-store",
+			expectedBody:         "app module",
+		},
+		{
+			name:                 "unversioned img/logo.svg keeps public cache",
+			appVersion:           "1.2.3",
+			url:                  "/public/plugins/test-app/img/logo.svg",
+			expectedStatus:       http.StatusOK,
+			expectedCacheControl: "public, max-age=3600",
+			expectedBody:         "app logo",
+		},
+		{
+			name:                 "unversioned missing file is not found",
+			appVersion:           "1.2.3",
+			url:                  "/public/plugins/test-app/missing.js",
+			expectedStatus:       http.StatusNotFound,
+			expectedCacheControl: "no-store",
+		},
+		{
+			name:                 "child plugin with matching version serves its own file",
+			appVersion:           "1.2.3",
+			url:                  "/public/plugins/test-app-datasource/1.2.3/module.js",
+			expectedStatus:       http.StatusOK,
+			expectedCacheControl: "public, max-age=3600",
+			expectedBody:         "child module",
+		},
+		{
+			name:                 "child plugin with another version is not found",
+			appVersion:           "1.2.3",
+			url:                  "/public/plugins/test-app-datasource/1.2.2/module.js",
+			expectedStatus:       http.StatusNotFound,
+			expectedCacheControl: "no-store",
+		},
+		{
+			name:                 "plugin that is not installed is not found",
+			appVersion:           "1.2.3",
+			url:                  "/public/plugins/other-app/1.2.3/module.js",
+			expectedStatus:       http.StatusNotFound,
+			expectedCacheControl: "no-store",
+		},
+	}
+
+	for _, tc := range tcs {
+		t.Run(tc.name, func(t *testing.T) {
+			app := createPlugin(plugins.JSONData{ID: "test-app", Type: plugins.TypeApp, Info: plugins.Info{Version: tc.appVersion}},
+				plugins.ClassExternal, plugins.NewLocalFS(appDir))
+			// A child without its own version gets the parent's version when Grafana loads it.
+			child := createPlugin(plugins.JSONData{ID: "test-app-datasource", Type: plugins.TypeDataSource, Info: plugins.Info{Version: tc.appVersion}},
+				plugins.ClassExternal, plugins.NewLocalFS(childDir))
+			child.Parent = app
+			app.Children = []*plugins.Plugin{child}
+			pluginRegistry := &pluginfakes.FakePluginRegistry{
+				Store: map[string]*plugins.Plugin{app.ID: app, child.ID: child},
+			}
+			cfg := setting.NewCfg()
+			cfg.Env = setting.Prod
+			if tc.env != "" {
+				cfg.Env = tc.env
+			}
+
+			pluginAssetScenario(t, "When calling GET on", tc.url, "/public/plugins/:pluginId/*", cfg, pluginRegistry,
+				func(sc *scenarioContext) {
+					sc.fakeReqNoAssertions("GET", sc.url).exec()
+
+					require.Equal(t, tc.expectedStatus, sc.resp.Code)
+					assert.Equal(t, tc.expectedCacheControl, sc.resp.Header().Get("Cache-Control"))
+					if tc.expectedStatus == http.StatusOK {
+						assert.Equal(t, tc.expectedBody, sc.resp.Body.String())
+						assert.Equal(t, weakETag(tc.expectedBody), sc.resp.Header().Get("ETag"))
+					} else {
+						assert.NotContains(t, sc.resp.Body.String(), "outside the plugin")
+						assert.Empty(t, sc.resp.Header().Get("ETag"))
+					}
+				})
+		})
+	}
+}
+
+func TestSplitPluginAssetVersion(t *testing.T) {
+	tcs := []struct {
+		path              string
+		version           string
+		expectedPath      string
+		expectedVersioned bool
+	}{
+		{path: "1.2.3/module.js", version: "1.2.3", expectedPath: "module.js", expectedVersioned: true},
+		{path: "/1.2.3/img/logo.svg", version: "1.2.3", expectedPath: "img/logo.svg", expectedVersioned: true},
+		{path: "1.2.3/module.js", version: "", expectedPath: "1.2.3/module.js"},
+		{path: "1.2.2/module.js", version: "1.2.3", expectedPath: "1.2.2/module.js"},
+		{path: "img/logo.svg", version: "1.2.3", expectedPath: "img/logo.svg"},
+		{path: "module.js", version: "1.2.3", expectedPath: "module.js"},
+		{path: "1.2.3", version: "1.2.3", expectedPath: "1.2.3"},
+		{path: "1.2.3/", version: "1.2.3", expectedPath: "1.2.3/"},
+	}
+	for _, tc := range tcs {
+		t.Run(tc.version+" "+tc.path, func(t *testing.T) {
+			assetPath, versioned := splitPluginAssetVersion(tc.path, tc.version)
+			assert.Equal(t, tc.expectedPath, assetPath)
+			assert.Equal(t, tc.expectedVersioned, versioned)
+		})
+	}
+}
+
+func Test_GetPluginAssets_VersionedPathIsCleaned(t *testing.T) {
+	tcs := []struct {
+		name             string
+		url              string
+		expectedFilename string
+	}{
+		{name: "parent of the plugin directory", url: "/public/plugins/test-plugin/1.2.3/../x", expectedFilename: "x"},
+		{name: "two levels above the plugin directory", url: "/public/plugins/test-plugin/1.2.3/../../x", expectedFilename: "x"},
+		{name: "encoded separators", url: "/public/plugins/test-plugin/1.2.3/..%2F..%2Fx", expectedFilename: "x"},
+		{name: "another plugin directory", url: "/public/plugins/test-plugin/1.2.3/../other/secret.js", expectedFilename: filepath.Join("other", "secret.js")},
+	}
+	for _, tc := range tcs {
+		t.Run(tc.name, func(t *testing.T) {
+			p := createPlugin(plugins.JSONData{ID: "test-plugin", Info: plugins.Info{Version: "1.2.3"}},
+				plugins.ClassExternal, plugins.NewFakeFS())
+			store, err := pluginstore.NewPluginStoreForTest(&pluginfakes.FakePluginRegistry{
+				Store: map[string]*plugins.Plugin{p.ID: p},
+			}, &pluginfakes.FakeLoader{}, &pluginfakes.FakeSourceRegistry{})
+			require.NoError(t, err)
+			var requested []string
+			hs := HTTPServer{
+				Cfg:         setting.NewCfg(),
+				pluginStore: store,
+				pluginFileStore: &pluginfakes.FakePluginFileStore{
+					FileFunc: func(ctx context.Context, pluginID, pluginVersion, filename string) (*plugins.File, error) {
+						requested = append(requested, filename)
+						return nil, plugins.ErrFileNotExist
+					},
+				},
+				log:               log.NewNopLogger(),
+				pluginsCDNService: pluginscdn.ProvideService(&config.PluginManagementCfg{}),
+			}
+
+			sc := setupScenarioContext(t, tc.url)
+			sc.m.Get("/public/plugins/:pluginId/*", func(c *contextmodel.ReqContext) { hs.getPluginAssets(c) })
+			sc.fakeReqNoAssertions("GET", sc.url).exec()
+
+			require.Equal(t, http.StatusNotFound, sc.resp.Code)
+			assert.Equal(t, "no-store", sc.resp.Header().Get("Cache-Control"))
+			assert.Equal(t, []string{tc.expectedFilename}, requested)
+		})
+	}
+}
+
+func Test_GetPluginAssets_ServerErrorIsNotStored(t *testing.T) {
+	p := createPlugin(plugins.JSONData{ID: "test-plugin", Info: plugins.Info{Version: "1.2.3"}},
+		plugins.ClassExternal, plugins.NewFakeFS())
+	store, err := pluginstore.NewPluginStoreForTest(&pluginfakes.FakePluginRegistry{
+		Store: map[string]*plugins.Plugin{p.ID: p},
+	}, &pluginfakes.FakeLoader{}, &pluginfakes.FakeSourceRegistry{})
+	require.NoError(t, err)
+	cfg := setting.NewCfg()
+	hs := HTTPServer{
+		Cfg:         cfg,
+		pluginStore: store,
+		pluginFileStore: &pluginfakes.FakePluginFileStore{
+			FileFunc: func(ctx context.Context, pluginID, pluginVersion, filename string) (*plugins.File, error) {
+				return nil, errors.New("disk error")
+			},
+		},
+		log:               log.NewNopLogger(),
+		pluginsCDNService: pluginscdn.ProvideService(&config.PluginManagementCfg{}),
+	}
+
+	sc := setupScenarioContext(t, "/public/plugins/test-plugin/1.2.3/module.js")
+	sc.m.Get("/public/plugins/:pluginId/*", func(c *contextmodel.ReqContext) { hs.getPluginAssets(c) })
+	sc.fakeReqNoAssertions("GET", sc.url).exec()
+
+	require.Equal(t, http.StatusInternalServerError, sc.resp.Code)
+	assert.Equal(t, "no-store", sc.resp.Header().Get("Cache-Control"))
 }
 
 func TestMakePluginResourceRequest(t *testing.T) {
