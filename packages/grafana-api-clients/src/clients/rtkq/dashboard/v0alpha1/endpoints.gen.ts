@@ -1189,6 +1189,8 @@ export type DataResponse = {
   [key: string]: any;
 };
 export type LibraryPanelSpec = {
+  /** Panel settings not represented by the typed fields above. */
+  additionalProperties?: Unstructured;
   /** The default datasource type */
   datasource?: DataSourceRef;
   /** Library panel description */

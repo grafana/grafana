@@ -225,12 +225,12 @@ export class RowsLayoutManager
       switch (gridLayoutType) {
         case GridLayoutType.AutoGridLayout:
           if (!(row.getLayout() instanceof AutoGridLayoutManager)) {
-            row.switchLayout(AutoGridLayoutManager.createFromLayout(row.getLayout()));
+            row.switchLayout(AutoGridLayoutManager.createFromLayout(row.getLayout()), true);
           }
           break;
         case GridLayoutType.GridLayout:
           if (!(row.getLayout() instanceof DefaultGridLayoutManager)) {
-            row.switchLayout(DefaultGridLayoutManager.createFromLayout(row.getLayout()));
+            row.switchLayout(DefaultGridLayoutManager.createFromLayout(row.getLayout()), true);
           }
           break;
       }
@@ -399,7 +399,6 @@ export class RowsLayoutManager
     }
 
     this.setState({ rows: [firstRow] });
-    this.removeRow(firstRow, true);
     ungroupLayout(this, firstRow.state.layout, true);
   }
 
@@ -487,9 +486,11 @@ export class RowsLayoutManager
       throw new Error('Parent object is not a LayoutParent');
     }
 
+    const emptyLayout = rowsAfterRemoval.length ? undefined : AutoGridLayoutManager.createEmpty();
+
     const perform = () => {
-      if (!rowsAfterRemoval.length) {
-        parent.switchLayout(AutoGridLayoutManager.createEmpty());
+      if (emptyLayout) {
+        parent.switchLayout(emptyLayout, true);
       } else {
         this.setState({ rows: rowsAfterRemoval });
       }
@@ -497,8 +498,8 @@ export class RowsLayoutManager
 
     const thisLayout = this;
     const undo = () => {
-      if (!rowsAfterRemoval.length) {
-        parent.switchLayout(thisLayout);
+      if (emptyLayout) {
+        parent.switchLayout(thisLayout, true);
       } else {
         this.setState({ rows: rowsBeforeRemoval });
       }

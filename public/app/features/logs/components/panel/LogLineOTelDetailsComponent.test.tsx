@@ -11,10 +11,11 @@ import {
   type Field,
   type TimeRange,
 } from '@grafana/data';
-import { getDataSourceInstance } from '@grafana/runtime';
+import { getDataSourceInstance, setBackendSrv } from '@grafana/runtime';
 
 import { OTEL_LOG_LINE_ATTRIBUTES_FIELD_NAME } from '../fieldSelector/logFields';
 import { createLogLine } from '../mocks/logRow';
+import { prefetchRegistryNamespaces } from '../otel/registry';
 
 import { LogLineDetailsOTelComponent } from './LogLineOTelDetailsComponent';
 import { LogListContext, type LogListContextData } from './LogListContext';
@@ -283,5 +284,39 @@ describe('LogLineDetailsOTelComponent', () => {
     expect(screen.queryByText('Log attributes')).not.toBeInTheDocument();
     expect(screen.queryByText(OTEL_LOG_LINE_ATTRIBUTES_FIELD_NAME)).not.toBeInTheDocument();
     expect(screen.queryByText('field=synthetic-attributes-value')).not.toBeInTheDocument();
+  });
+  describe('with categories from the OTel schema registry', () => {
+    async function loadRegistryNamespaces(attributes: Record<string, Array<{ name: string; namespace: string }>>) {
+      setBackendSrv({
+        get: () => Promise.resolve({ type: 'app', enabled: true }),
+        fetch: () => of({ data: { attributes } }),
+      } as unknown as Parameters<typeof setBackendSrv>[0]);
+      await prefetchRegistryNamespaces(Object.keys(attributes));
+    }
+
+    it('groups attributes under the registry namespaces that were loaded before opening the details', async () => {
+      await loadRegistryNamespaces({
+        gen_ai_system: [{ name: 'gen_ai.system', namespace: 'gen_ai' }],
+        registry_unknown_label: [],
+      });
+      const log = createLogLine({
+        labels: { gen_ai_system: 'openai', registry_unknown_label: 'abc' },
+      });
+
+      renderDetails({}, { log });
+
+      expect(screen.getByRole('button', { name: /Gen ai/ })).toHaveAttribute('aria-expanded', 'true');
+      expect(screen.getByText('openai')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /Other/ })).toHaveAttribute('aria-expanded', 'true');
+      expect(screen.getByText('abc')).toBeInTheDocument();
+    });
+
+    it('keeps the built-in categories for attributes the registry was not asked about', () => {
+      renderDetails();
+
+      expect(screen.getByRole('button', { name: /Service/ })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /HTTP/ })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /Other/ })).not.toBeInTheDocument();
+    });
   });
 });

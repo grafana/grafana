@@ -87,6 +87,17 @@ The manifest group must be a DNS name ending in `.ext.grafana.app`
 version first. The generated OpenAPI document uses each kind's schema for
 request bodies, responses, and examples.
 
+### Known issue with field ownership during plugin conversion
+
+When a plugin converts a stored resource to another API version, Grafana clears
+`metadata.managedFields` on the converted object. Field paths can change between
+versions, so copied ownership may refer to different fields. A subsequent
+server-side apply through that version can overwrite fields without reporting
+a conflict with the previous manager.
+
+Use the same API version for all writers that rely on ownership conflicts.
+Reads without plugin conversion retain the stored ownership information.
+
 ## Custom routes
 
 A version's custom routes are the paths in its manifest `openapi` section,

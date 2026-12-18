@@ -3,11 +3,20 @@ import userEvent from '@testing-library/user-event';
 
 import { createTheme } from '@grafana/data';
 import { locationService } from '@grafana/runtime';
-import { CustomVariable, SceneVariableSet, VizPanel, dataLayers, sceneGraph } from '@grafana/scenes';
+import {
+  CustomVariable,
+  LocalValueVariable,
+  SceneVariableSet,
+  VizPanel,
+  dataLayers,
+  sceneGraph,
+} from '@grafana/scenes';
 import { setTestFlags } from '@grafana/test-utils/unstable';
 
 import { type DashboardScene } from '../scene/DashboardScene';
+import { isComposerMode } from '../scene/dashboardModes';
 import { DashboardGridItem } from '../scene/layout-default/DashboardGridItem';
+import { DefaultGridLayoutManager } from '../scene/layout-default/DefaultGridLayoutManager';
 import { TabItem } from '../scene/layout-tabs/TabItem';
 import { TabsLayoutManager } from '../scene/layout-tabs/TabsLayoutManager';
 import { transformSaveModelToScene } from '../serialization/transformSaveModelToScene';
@@ -95,7 +104,7 @@ afterEach(() => {
   setTestFlags({});
 });
 
-function setup(configure?: (scene: DashboardScene) => void) {
+function setup(configure?: (scene: DashboardScene) => void, { optionalTool = false } = {}) {
   const scene = transformSaveModelToScene({
     dashboard: {
       title: 'Overlay',
@@ -121,7 +130,7 @@ function setup(configure?: (scene: DashboardScene) => void) {
   });
   configure?.(scene);
   deactivate = scene.activate();
-  const session = ComposerSession.enter(scene);
+  const session = ComposerSession.enter(scene, { optionalTool });
 
   // A stand-in for the rendered VizPanel root under the pointer.
   panelRoot = document.createElement('div');
@@ -141,6 +150,46 @@ function setup(configure?: (scene: DashboardScene) => void) {
   };
   const annotate = (items: ComposerAnnotation[]) => act(() => session.setAnnotations(items));
   return { scene, session, startPick, annotate };
+}
+
+/** Moves panel 3 onto the second of two tabs, with the first one selected, and expands it. */
+function expandPanelOnUnselectedTab(scene: DashboardScene) {
+  const latency = new VizPanel({ key: 'panel-3', title: 'Latency', pluginId: 'text' });
+  scene.setState({
+    body: new TabsLayoutManager({
+      tabs: [
+        new TabItem({ title: 'Overview' }),
+        new TabItem({ title: 'Details', layout: DefaultGridLayoutManager.fromVizPanels([latency]) }),
+      ],
+    }),
+    viewPanel: 'panel-3',
+  });
+}
+
+/** Repeats panel 3 once, for the server web-2, as the repeat clone `panel-3-clone-1`. */
+function addLatencyRepeat(scene: DashboardScene) {
+  const source = sceneGraph.findByKey(scene, 'panel-3');
+  if (!(source instanceof VizPanel) || !(source.parent instanceof DashboardGridItem)) {
+    throw new Error('expected the panel in a grid item');
+  }
+  const clone = source.clone({
+    key: getCloneKey('panel-3', 1),
+    repeatSourceKey: 'panel-3',
+    $variables: new SceneVariableSet({
+      variables: [new LocalValueVariable({ name: 'server', value: 'web-2', text: 'web-2' })],
+    }),
+  });
+  source.parent.setState({ repeatedPanels: [clone] });
+}
+
+/** A stand-in for the rendered root of the repeat clone from `addLatencyRepeat`. */
+function createRepeatRoot({ left = 600, top = 200, width = 400, height = 300 } = {}): HTMLElement {
+  const root = document.createElement('div');
+  root.setAttribute('data-viz-panel-key', 'panel-3-clone-1');
+  root.textContent = 'checkout-api 500';
+  root.getBoundingClientRect = () =>
+    ({ left, top, width, height, right: left + width, bottom: top + height, x: left, y: top }) as DOMRect;
+  return root;
 }
 
 const nextFrame = () => act(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
@@ -179,6 +228,24 @@ function mountDashboardBody(): HTMLElement {
   return body;
 }
 
+describe('cursors', () => {
+  /** What the overlay covers, where it sets its cursors. */
+  const coveredContainer = () =>
+    screen.getByTestId('dashboard-composer-overlay').closest('[data-composer-capture-exclude]')!.parentElement!;
+
+  it('leaves the dashboard its own cursors with no tool, and sets the tool cursor once one is selected', () => {
+    const { session, startPick } = setup(undefined, { optionalTool: true });
+    expect(coveredContainer().classList).toHaveLength(0);
+
+    act(() => session.setTool('select'));
+    void startPick();
+    expect(coveredContainer().classList.length).toBeGreaterThan(0);
+
+    act(() => session.setTool(null));
+    expect(coveredContainer().classList).toHaveLength(0);
+  });
+});
+
 describe('picking', () => {
   it('resolves a click on a panel to its panel id and the normalised click point', async () => {
     const { startPick } = setup();
@@ -211,6 +278,52 @@ describe('picking', () => {
     expect(session.isClosed).toBe(false);
     expect(session.getOverlayState().picking).toBe(true);
     expect(scene.state.mode).toBe(modeBefore);
+  });
+
+  it('cancels a drag on Escape and keeps the tool, on a session that can have no tool', async () => {
+    const { scene, session, startPick } = setup(undefined, { optionalTool: true });
+    act(() => session.setTool('select'));
+    const resolved = jest.fn();
+    startPick().then(resolved);
+    const overlay = screen.getByTestId('dashboard-composer-overlay');
+    fireEvent.pointerDown(overlay, { clientX: 150, clientY: 250, button: 0, shiftKey: true });
+    fireEvent.pointerMove(overlay, { clientX: 350, clientY: 450 });
+
+    fireEvent.keyDown(window, { key: 'Escape' });
+    await act(async () => {});
+    expect(screen.queryByTestId('composer-region-draft')).not.toBeInTheDocument();
+
+    const escape = fireEvent.keyDown(window, { key: 'Escape' });
+    await act(async () => {});
+
+    expect(escape).toBe(false);
+    expect(session.tool).toBe('select');
+    expect(resolved).not.toHaveBeenCalled();
+    expect(session.getOverlayState().picking).toBe(true);
+    expect(isComposerMode(scene.state)).toBe(true);
+    expect(session.isClosed).toBe(false);
+  });
+
+  it('keeps the tool on Escape with no pick pending, such as while a comment is written', async () => {
+    const { scene, session } = setup(undefined, { optionalTool: true });
+    act(() => session.setTool('select'));
+    expect(session.getOverlayState().picking).toBe(false);
+
+    const escape = fireEvent.keyDown(window, { key: 'Escape' });
+    await act(async () => {});
+
+    // Swallowed, so the dashboard's own Escape handlers don't see it either.
+    expect(escape).toBe(false);
+    expect(session.tool).toBe('select');
+    expect(isComposerMode(scene.state)).toBe(true);
+    expect(session.isClosed).toBe(false);
+  });
+
+  it('leaves Escape to the dashboard while no tool is selected', () => {
+    const { session } = setup(undefined, { optionalTool: true });
+    expect(session.tool).toBeNull();
+
+    expect(fireEvent.keyDown(window, { key: 'Escape' })).toBe(true);
   });
 
   it('cancels a drag on Escape and keeps Composer open', async () => {
@@ -543,6 +656,17 @@ describe('annotations', () => {
   describe('revealAnnotation', () => {
     it('scrolls an element that fits into view', () => {
       const { session, annotate } = setup();
+      annotate([item()]);
+      const scrollIntoView = jest.fn();
+      panelRoot!.scrollIntoView = scrollIntoView;
+
+      session.revealAnnotation('a');
+
+      expect(scrollIntoView).toHaveBeenCalledWith({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
+    });
+
+    it('scrolls to an expanded panel whose tab is not the selected one', () => {
+      const { session, annotate } = setup(expandPanelOnUnselectedTab);
       annotate([item()]);
       const scrollIntoView = jest.fn();
       panelRoot!.scrollIntoView = scrollIntoView;
@@ -885,6 +1009,39 @@ describe('regions', () => {
     act(() => tabs.switchToTab(overview));
     await nextFrame();
     expect(screen.getByRole('button', { name: 'Comment 1' })).toBeInTheDocument();
+  });
+
+  it("names the expanded panel's tab and shows only while that panel is expanded", async () => {
+    const { scene, startPick, annotate } = setup(expandPanelOnUnselectedTab);
+    const pick = startPick();
+    drag({ x: 150, y: 250 }, { x: 350, y: 450 }, true);
+    const region = await pick;
+    expect(region).toMatchObject({ label: 'Region', tabPath: ['Details'] });
+    // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- resolved as a region above
+    const { ref } = region as { ref: { kind: 'region'; regionId: string } };
+    annotate([item({ id: 'r', ref, point: { x: 1, y: 0 } })]);
+    expect(screen.getByRole('button', { name: 'Comment 1' })).toBeInTheDocument();
+
+    act(() => scene.setState({ viewPanel: undefined }));
+    await nextFrame();
+    expect(screen.queryByRole('button', { name: 'Comment 1' })).not.toBeInTheDocument();
+    expect(screen.queryByTestId('composer-annotation-outline-r')).not.toBeInTheDocument();
+
+    act(() => scene.setState({ viewPanel: 'panel-3' }));
+    await nextFrame();
+    expect(screen.getByRole('button', { name: 'Comment 1' })).toBeInTheDocument();
+  });
+
+  it('hides a region drawn on the dashboard while a panel is expanded', async () => {
+    const { scene, startPick, annotate } = setup();
+    const { ref } = await drawRegion(startPick);
+    annotate([item({ id: 'r', ref, point: { x: 1, y: 0 } })]);
+    expect(screen.getByRole('button', { name: 'Comment 1' })).toBeInTheDocument();
+
+    act(() => scene.setState({ viewPanel: 'panel-3' }));
+    await nextFrame();
+
+    expect(screen.queryByRole('button', { name: 'Comment 1' })).not.toBeInTheDocument();
   });
 
   it('passes clicks on tab headers through, so other tabs can be annotated', () => {
@@ -3182,6 +3339,104 @@ describe('tools', () => {
     expect(screen.getByTestId('composer-annotation-pin-a')).toHaveStyle({ left: '210px' });
     // @ts-expect-error -- jsdom has no getClientRects on Range; remove the stand-in.
     delete Range.prototype.getClientRects;
+  });
+
+  it('draws a pick in an expanded repeat on that repeat, and a Text pick there on it once back on the dashboard', async () => {
+    const { scene, session, startPick, annotate } = setup((scene) => {
+      addLatencyRepeat(scene);
+      scene.setState({ viewPanel: 'web-2$panel-3' });
+    });
+    const body = mountDashboardBody();
+    // Panel view renders the expanded repeat alone, not its source.
+    panelRoot!.remove();
+    const cloneRoot = createRepeatRoot();
+    body.appendChild(cloneRoot);
+
+    expect(session.resolveElementPick('panel-3-clone-1', { x: 0.25, y: 0.5 })).toMatchObject({
+      ref: { kind: 'panel', panelId: 3 },
+    });
+    annotate([item()]);
+    await nextFrame();
+    expect(screen.getByTestId('composer-annotation-pin-a')).toHaveStyle({ left: '700px', top: '350px' });
+
+    const line = { left: 610, top: 200, width: 100, height: 20, right: 710, bottom: 220 };
+    Object.defineProperty(Range.prototype, 'getClientRects', { configurable: true, value: () => [line] });
+    act(() => session.setTool('text'));
+    const pick = startPick();
+    const overlay = screen.getByTestId('dashboard-composer-overlay');
+    fireEvent.pointerDown(overlay, { clientX: 620, clientY: 210, button: 0 });
+    window.getSelection()!.selectAllChildren(cloneRoot);
+    fireEvent.pointerUp(overlay, { clientX: 700, clientY: 210 });
+    const picked = (await pick) as {
+      point: { x: number; y: number };
+      text: { rects: ComposerAnnotation['textRects'] };
+    };
+
+    // Back on the dashboard the source is rendered again, and the text stays on the repeat it came from.
+    act(() => scene.setState({ viewPanel: undefined }));
+    body.insertBefore(panelRoot!, cloneRoot);
+    annotate([item({ id: 'b', point: picked.point, textRects: picked.text.rects })]);
+    await nextFrame();
+    expect(screen.getByTestId('composer-annotation-text-b-0')).toHaveStyle({ left: '610px', top: '200px' });
+    // @ts-expect-error -- jsdom has no getClientRects on Range; remove the stand-in.
+    delete Range.prototype.getClientRects;
+  });
+
+  it('lists an expanded repeat among the panels a region drawn over it covers', async () => {
+    const { startPick } = setup((scene) => {
+      addLatencyRepeat(scene);
+      scene.setState({ viewPanel: 'web-2$panel-3' });
+    });
+    const body = mountDashboardBody();
+    panelRoot!.remove();
+    body.appendChild(createRepeatRoot());
+    const pick = startPick();
+
+    const overlay = screen.getByTestId('dashboard-composer-overlay');
+    fireEvent.pointerDown(overlay, { clientX: 650, clientY: 250, button: 0, shiftKey: true });
+    fireEvent.pointerMove(overlay, { clientX: 750, clientY: 350 });
+    fireEvent.pointerUp(overlay, { clientX: 750, clientY: 350 });
+    fireEvent.click(overlay, { clientX: 750, clientY: 350 });
+
+    await expect(pick).resolves.toMatchObject({
+      ref: { kind: 'region' },
+      intersects: [{ ref: { kind: 'panel', panelId: 3 }, label: 'Latency' }],
+    });
+  });
+
+  it('moves a Text pick made in a repeat onto that repeat once it mounts, after its source', async () => {
+    const { session, annotate } = setup(addLatencyRepeat);
+    const body = mountDashboardBody();
+    // Narrower than its source, so the text must be measured on the repeat, not on the source standing in for it.
+    const repeatRoot = createRepeatRoot({ width: 200 });
+    body.appendChild(repeatRoot);
+    const point = { x: 0.3, y: 0.05 };
+    const rects = [{ x: 0.05, y: 0, width: 0.5, height: 0.1 }];
+    session.resolveTextPick('panel-3-clone-1', point, { quote: 'checkout-api', rects });
+    // As when going back from panel view: the source mounts first, and the repeat a few frames later.
+    repeatRoot.remove();
+    annotate([item({ point, textRects: rects })]);
+    await nextFrame();
+    expect(screen.queryByTestId('composer-annotation-text-a-0')).not.toBeInTheDocument();
+
+    body.appendChild(repeatRoot);
+    await nextFrame();
+    await nextFrame();
+    expect(screen.getByTestId('composer-annotation-text-a-0')).toHaveStyle({ left: '610px', top: '200px' });
+  });
+
+  it('draws a pin once its panel mounts, frames after the change that shows it', async () => {
+    const { annotate } = setup();
+    // As when going back from panel view: the dashboard's panels mount lazily, with no scroll or resize after.
+    panelRoot!.remove();
+    annotate([item({ state: 'staged' })]);
+    await nextFrame();
+    expect(screen.queryByTestId('composer-annotation-pin-a')).not.toBeInTheDocument();
+
+    document.body.appendChild(panelRoot!);
+    await nextFrame();
+    await nextFrame();
+    expect(screen.getByTestId('composer-annotation-pin-a')).toBeInTheDocument();
   });
 
   it("keeps a Text highlight while the dashboard scrolls, and drops it, keeping the pin, once the panel's content scrolls", async () => {
