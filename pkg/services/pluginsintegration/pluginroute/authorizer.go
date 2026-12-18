@@ -94,7 +94,7 @@ func (b *manifestBuilder) GetAuthorizer() authorizer.Authorizer {
 				return authorizer.DecisionDeny, "valid user is required", err
 			}
 
-			if apiserverauthorizer.IsSearchRequest(attr) || apiserverauthorizer.IsListKeysRequest(attr) {
+			if b.isClusterHybridSearch(attr) || apiserverauthorizer.IsSearchRequest(attr) || apiserverauthorizer.IsListKeysRequest(attr) {
 				attr = apiserverauthorizer.AsReadAttributes(attr)
 			}
 
