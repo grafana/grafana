@@ -171,6 +171,42 @@ The `$__timezone` variable returns the active time zone selection, either `utc` 
 
 If the active time zone selection is _Browser Time_, Grafana tries to determine your browser time zone.
 
+## `$__url`
+
+The `$__url` variable returns the current page URL and its parts.
+It's intended for use in links and text visualizations, not in query editors.
+
+<!-- prettier-ignore-start -->
+
+| Syntax                                        | Description                                                                   | Example result                                   |
+| --------------------------------------------- | ----------------------------------------------------------------------------- | ------------------------------------------------ |
+| `${__url}`                                    | Current path and query parameters, including the Grafana sub-path             | `/grafana/d/abc?from=now-1h&to=now`              |
+| `${__url.path}`                               | Current path without query parameters, including the Grafana sub-path         | `/grafana/d/abc`                                 |
+| `${__url.params}`                             | Current query parameters                                                      | `?from=now-1h&to=now`                            |
+| `${__url.params:exclude:from,to}`             | Current query parameters without the listed ones                              | `?var-host=web01`                                |
+| `${__url.params:include:var-host}`            | Only the listed query parameters                                              | `?var-host=web01`                                |
+| `${__url.protocol}`                           | Protocol of the browser location, without the colon                           | `https`                                          |
+| `${__url.hostname}`                           | Hostname of the browser location                                              | `grafana.example.com`                            |
+| `${__url.port}`                               | Port of the browser location, empty on the default port                       | `3000`                                           |
+| `${__url.host}`                               | Hostname and port of the browser location                                     | `grafana.example.com:3000`                       |
+| `${__url.origin}`                             | Protocol, hostname, and port of the browser location                          | `https://grafana.example.com:3000`               |
+| `${__url.subPath}`                            | Sub-path Grafana is served from, empty when it's served from the root          | `/grafana`                                       |
+
+<!-- prettier-ignore-end -->
+
+The location fields come from the browser address bar, not from the [`root_url`](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/setup-grafana/configure-grafana/#root_url) setting, so they resolve to whatever address you reached Grafana through, like an IP address or an internal hostname.
+Use them to link to services that run next to Grafana without hard-coding a hostname:
+
+```text
+${__url.protocol}://${__url.hostname}:9090/graph
+```
+
+To build an absolute link to another dashboard that also works when Grafana is served from a sub-path, combine `origin` and `subPath`:
+
+```text
+${__url.origin}${__url.subPath}/d/other-dashboard
+```
+
 ## `$__url_time_range`
 
 The `$__url_time_range` variable returns the current dashboard time range as URL query parameters.
