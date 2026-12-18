@@ -336,5 +336,4 @@ func TestExternalURLRenderer(t *testing.T) {
 			require.Equal(t, tc.want, len(warnings) > 0, "warnings: %v", warnings)
 		})
 	}
-
 }
