@@ -11,7 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
-	"github.com/grafana/grafana/pkg/services/ngalert/engine/rule"
+	enginerule "github.com/grafana/grafana/pkg/services/ngalert/engine/rule"
 	"github.com/grafana/grafana/pkg/services/ngalert/models"
 )
 
@@ -149,13 +149,13 @@ func TestGoldenRuleFingerprint(t *testing.T) {
 
 	for _, f := range fixtures {
 		t.Run(f.name, func(t *testing.T) {
-			got := ruleWithFolder{engine: engineRule(f.rule()), folderTitle: folderTitle}.Fingerprint().String()
+			got := ruleWithFolder{rule: ruleFrom(f.rule()), folderTitle: folderTitle}.Fingerprint().String()
 			require.Equal(t, f.want, got)
 		})
 	}
 
 	t.Run("fields that do not change the fingerprint", func(t *testing.T) {
-		base := ruleWithFolder{engine: engineRule(goldenAlertRule()), folderTitle: folderTitle}.Fingerprint()
+		base := ruleWithFolder{rule: ruleFrom(goldenAlertRule()), folderTitle: folderTitle}.Fingerprint()
 		mutations := map[string]func(r *models.AlertRule){
 			"RuleGroup":       func(r *models.AlertRule) { r.RuleGroup = "another-group" },
 			"RuleGroupIndex":  func(r *models.AlertRule) { r.RuleGroupIndex = 9 },
@@ -168,7 +168,7 @@ func TestGoldenRuleFingerprint(t *testing.T) {
 			t.Run(field, func(t *testing.T) {
 				r := goldenAlertRule()
 				mutate(r)
-				require.Equal(t, base, ruleWithFolder{engine: engineRule(r), folderTitle: folderTitle}.Fingerprint())
+				require.Equal(t, base, ruleWithFolder{rule: ruleFrom(r), folderTitle: folderTitle}.Fingerprint())
 			})
 		}
 	})
@@ -192,7 +192,7 @@ func TestGoldenEvaluationFingerprint(t *testing.T) {
 		t.Helper()
 		reg := &alertRulesRegistry{minRuleInterval: minInterval, features: featuremgmt.WithFeatures()}
 		reg.set([]*models.AlertRule{r}, map[models.FolderKey]string{r.GetFolderKey(): folder}, seqs)
-		return (&Evaluation{engine: reg.rules[r.GetKey()], folderTitle: folder}).Fingerprint()
+		return (&Evaluation{rule: reg.rules[r.GetKey()], folderTitle: folder}).Fingerprint()
 	}
 
 	t.Run("interval and sequence", func(t *testing.T) {
@@ -208,24 +208,24 @@ func TestGoldenEvaluationFingerprint(t *testing.T) {
 				cases := map[string]struct {
 					seqs        func(*models.AlertRule) []models.SchedulableRuleSequence
 					minInterval time.Duration
-					check       func(t *testing.T, r *rule.Rule)
+					check       func(t *testing.T, r *enginerule.Rule)
 				}{
 					"plain": {
-						check: func(t *testing.T, r *rule.Rule) {
+						check: func(t *testing.T, r *enginerule.Rule) {
 							require.Equal(t, time.Minute, r.Interval())
 						},
 					},
 					"interval raised to the minimum": {
 						minInterval: 5 * time.Minute,
-						check: func(t *testing.T, r *rule.Rule) {
+						check: func(t *testing.T, r *enginerule.Rule) {
 							require.Equal(t, 5*time.Minute, r.Interval())
 						},
 					},
 					"stored sequence member": {
 						seqs: storedSeq,
-						check: func(t *testing.T, r *rule.Rule) {
+						check: func(t *testing.T, r *enginerule.Rule) {
 							require.Equal(t, 10*time.Minute, r.Interval())
-							require.Equal(t, &rule.SequenceRef{ID: "golden-seq", Index: 1, Interval: 10 * time.Minute, Source: rule.SequenceFromStore}, r.Sequence())
+							require.Equal(t, &enginerule.SequenceRef{ID: "golden-seq", Index: 1, Interval: 10 * time.Minute, Source: enginerule.SequenceFromStore}, r.Sequence())
 						},
 					},
 				}
@@ -355,22 +355,22 @@ func TestGoldenJitterOffsets(t *testing.T) {
 	// these values moves every rule's evaluation time: make it only on purpose. Offsets are in ticks of
 	// baseInterval. JitterNever is always 0, so it is asserted separately.
 	cases := []struct {
-		unit     rule.EvalUnitKey
+		unit     enginerule.EvalUnitKey
 		interval time.Duration
 		offset   int64
 	}{
-		{rule.EvalUnitKey{OrgID: 1, Kind: rule.UnitAlertRule, ID: "jitter-a"}, 10 * time.Second, 0},
-		{rule.EvalUnitKey{OrgID: 1, Kind: rule.UnitAlertRule, ID: "jitter-a"}, time.Minute, 2},
-		{rule.EvalUnitKey{OrgID: 1, Kind: rule.UnitAlertRule, ID: "jitter-a"}, 5 * time.Minute, 2},
-		{rule.EvalUnitKey{OrgID: 1, Kind: rule.UnitAlertRule, ID: "jitter-b"}, time.Minute, 5},
-		{rule.EvalUnitKey{OrgID: 1, Kind: rule.UnitAlertRule, ID: "jitter-b"}, 5 * time.Minute, 5},
-		{rule.EvalUnitKey{OrgID: 2, Kind: rule.UnitAlertRule, ID: "jitter-a"}, time.Minute, 1},
-		{rule.EvalUnitKey{OrgID: 2, Kind: rule.UnitAlertRule, ID: "jitter-a"}, 5 * time.Minute, 25},
-		{rule.EvalUnitKey{OrgID: 1, Kind: rule.UnitRecordingRule, ID: "jitter-a"}, time.Minute, 1},
-		{rule.EvalUnitKey{OrgID: 1, Kind: rule.UnitRecordingRule, ID: "jitter-a"}, 5 * time.Minute, 19},
-		{rule.EvalUnitKey{OrgID: 1, Kind: rule.UnitSequence, ID: "jitter-a"}, time.Minute, 1},
-		{rule.EvalUnitKey{OrgID: 1, Kind: rule.UnitSequence, ID: "jitter-a"}, 5 * time.Minute, 19},
-		{rule.EvalUnitKey{OrgID: 1, Kind: rule.UnitSequence, ID: "golden-seq"}, 2 * time.Minute, 6},
+		{enginerule.EvalUnitKey{OrgID: 1, Kind: enginerule.UnitAlertRule, ID: "jitter-a"}, 10 * time.Second, 0},
+		{enginerule.EvalUnitKey{OrgID: 1, Kind: enginerule.UnitAlertRule, ID: "jitter-a"}, time.Minute, 2},
+		{enginerule.EvalUnitKey{OrgID: 1, Kind: enginerule.UnitAlertRule, ID: "jitter-a"}, 5 * time.Minute, 2},
+		{enginerule.EvalUnitKey{OrgID: 1, Kind: enginerule.UnitAlertRule, ID: "jitter-b"}, time.Minute, 5},
+		{enginerule.EvalUnitKey{OrgID: 1, Kind: enginerule.UnitAlertRule, ID: "jitter-b"}, 5 * time.Minute, 5},
+		{enginerule.EvalUnitKey{OrgID: 2, Kind: enginerule.UnitAlertRule, ID: "jitter-a"}, time.Minute, 1},
+		{enginerule.EvalUnitKey{OrgID: 2, Kind: enginerule.UnitAlertRule, ID: "jitter-a"}, 5 * time.Minute, 25},
+		{enginerule.EvalUnitKey{OrgID: 1, Kind: enginerule.UnitRecordingRule, ID: "jitter-a"}, time.Minute, 1},
+		{enginerule.EvalUnitKey{OrgID: 1, Kind: enginerule.UnitRecordingRule, ID: "jitter-a"}, 5 * time.Minute, 19},
+		{enginerule.EvalUnitKey{OrgID: 1, Kind: enginerule.UnitSequence, ID: "jitter-a"}, time.Minute, 1},
+		{enginerule.EvalUnitKey{OrgID: 1, Kind: enginerule.UnitSequence, ID: "jitter-a"}, 5 * time.Minute, 19},
+		{enginerule.EvalUnitKey{OrgID: 1, Kind: enginerule.UnitSequence, ID: "golden-seq"}, 2 * time.Minute, 6},
 	}
 
 	for _, c := range cases {
@@ -387,17 +387,17 @@ func TestGoldenJitterOffsets(t *testing.T) {
 func goldenSequencePlan(sch *schedule, items []readyToRunItem) []string {
 	next := map[string]string{}
 	runJobFn := func(n readyToRunItem, prev ...readyToRunItem) func() {
-		next[prev[0].engine.UID()] = n.engine.UID()
+		next[prev[0].rule.UID()] = n.rule.UID()
 		return func() {}
 	}
 	sequences := sch.buildSequences(items, runJobFn)
 	plan := make([]string, 0, len(sequences))
 	for _, s := range sequences {
-		chain := []string{s.engine.UID()}
-		for uid, ok := next[s.engine.UID()]; ok; uid, ok = next[uid] {
+		chain := []string{s.rule.UID()}
+		for uid, ok := next[s.rule.UID()]; ok; uid, ok = next[uid] {
 			chain = append(chain, uid)
 		}
-		plan = append(plan, fmt.Sprintf("%s @%ds", strings.Join(chain, "->"), int64(s.engine.Interval()/time.Second)))
+		plan = append(plan, fmt.Sprintf("%s @%ds", strings.Join(chain, "->"), int64(s.rule.Interval()/time.Second)))
 	}
 	return plan
 }
@@ -412,7 +412,7 @@ func goldenItems(rules []*models.AlertRule, seqs []models.SchedulableRuleSequenc
 	for _, r := range scheduled {
 		items = append(items, readyToRunItem{
 			ruleRoutine: &fakeSequenceRule{UID: r.UID(), Group: displayGroup(r)},
-			Evaluation:  Evaluation{engine: r, folderTitle: "Golden Folder"},
+			Evaluation:  Evaluation{rule: r, folderTitle: "Golden Folder"},
 		})
 	}
 	return items

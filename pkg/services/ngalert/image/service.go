@@ -13,7 +13,7 @@ import (
 	"github.com/grafana/grafana/pkg/components/imguploader"
 	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/services/dashboards"
-	"github.com/grafana/grafana/pkg/services/ngalert/engine/rule"
+	enginerule "github.com/grafana/grafana/pkg/services/ngalert/engine/rule"
 	"github.com/grafana/grafana/pkg/services/ngalert/models"
 	"github.com/grafana/grafana/pkg/services/ngalert/store"
 	"github.com/grafana/grafana/pkg/services/rendering"
@@ -122,8 +122,8 @@ func (s *ScreenshotImageService) NewImage(ctx context.Context, r *models.AlertRu
 	return s.newImage(ctx, r.OrgID, r.GetDashboardUID(), r.GetPanelID())
 }
 
-// NewImageForRule is NewImage for an engine rule.
-func (s *ScreenshotImageService) NewImageForRule(ctx context.Context, r *rule.Rule) (*models.Image, error) {
+// NewImageForRule is NewImage for an enginerule.Rule.
+func (s *ScreenshotImageService) NewImageForRule(ctx context.Context, r *enginerule.Rule) (*models.Image, error) {
 	d := r.Display()
 	var dashboardUID string
 	if d.DashboardUID != nil {

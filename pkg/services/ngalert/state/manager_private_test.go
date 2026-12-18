@@ -328,7 +328,7 @@ func TestProcessEvalResults_StateTransitions(t *testing.T) {
 			results := resultsAtTime[ts]
 			clk.Set(ts)
 			var statesToSend StateTransitions
-			actual, _ := st.ProcessEvalResults(t.Context(), ts, decodeRule(alertRule, nil), results, systemLabels, func(_ context.Context, states StateTransitions) {
+			actual, _ := st.ProcessEvalResults(t.Context(), ts, ruleFrom(alertRule, nil), results, systemLabels, func(_ context.Context, states StateTransitions) {
 				statesToSend = states
 			})
 
@@ -5576,7 +5576,7 @@ func TestProcessEvalResults_Screenshots(t *testing.T) {
 				for idx := range results {
 					results[idx].EvaluatedAt = tx
 				}
-				transitions, _ := mgr.ProcessEvalResults(ctx, t1, decodeRule(&baseRule, nil), results, nil, nil)
+				transitions, _ := mgr.ProcessEvalResults(ctx, t1, ruleFrom(&baseRule, nil), results, nil, nil)
 
 				for _, transition := range transitions {
 					assert.Equalf(t, tc.imageService.Image, transition.Image, "Transition %s does not have image but should", transition.Labels.String())

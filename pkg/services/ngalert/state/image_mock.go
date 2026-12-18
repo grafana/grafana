@@ -10,7 +10,7 @@ import (
 
 	gomock "github.com/golang/mock/gomock"
 
-	rule "github.com/grafana/grafana/pkg/services/ngalert/engine/rule"
+	enginerule "github.com/grafana/grafana/pkg/services/ngalert/engine/rule"
 	models "github.com/grafana/grafana/pkg/services/ngalert/models"
 )
 
@@ -38,7 +38,7 @@ func (m *MockImageCapturer) EXPECT() *MockImageCapturerMockRecorder {
 }
 
 // NewImageForRule mocks base method.
-func (m *MockImageCapturer) NewImageForRule(arg0 context.Context, arg1 *rule.Rule) (*models.Image, error) {
+func (m *MockImageCapturer) NewImageForRule(arg0 context.Context, arg1 *enginerule.Rule) (*models.Image, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "NewImageForRule", arg0, arg1)
 	ret0, _ := ret[0].(*models.Image)

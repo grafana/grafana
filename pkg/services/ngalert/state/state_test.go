@@ -715,7 +715,7 @@ func TestTakeImage(t *testing.T) {
 		defer ctrl.Finish()
 
 		ctx := t.Context()
-		r := decodeRule(&ngmodels.AlertRule{}, nil)
+		r := ruleFrom(&ngmodels.AlertRule{}, nil)
 		s := NewMockImageCapturer(ctrl)
 
 		s.EXPECT().NewImageForRule(ctx, r).Return(nil, ngmodels.ErrNoDashboard)
@@ -729,7 +729,7 @@ func TestTakeImage(t *testing.T) {
 		defer ctrl.Finish()
 
 		ctx := t.Context()
-		r := decodeRule(&ngmodels.AlertRule{DashboardUID: new("foo")}, nil)
+		r := ruleFrom(&ngmodels.AlertRule{DashboardUID: new("foo")}, nil)
 		s := NewMockImageCapturer(ctrl)
 
 		s.EXPECT().NewImageForRule(ctx, r).Return(nil, ngmodels.ErrNoPanel)
@@ -743,7 +743,7 @@ func TestTakeImage(t *testing.T) {
 		defer ctrl.Finish()
 
 		ctx := t.Context()
-		r := decodeRule(&ngmodels.AlertRule{DashboardUID: new("foo"), PanelID: new(int64(1))}, nil)
+		r := ruleFrom(&ngmodels.AlertRule{DashboardUID: new("foo"), PanelID: new(int64(1))}, nil)
 		s := NewMockImageCapturer(ctrl)
 
 		s.EXPECT().NewImageForRule(ctx, r).Return(nil, screenshot.ErrScreenshotsUnavailable)
@@ -757,7 +757,7 @@ func TestTakeImage(t *testing.T) {
 		defer ctrl.Finish()
 
 		ctx := t.Context()
-		r := decodeRule(&ngmodels.AlertRule{DashboardUID: new("foo"), PanelID: new(int64(1))}, nil)
+		r := ruleFrom(&ngmodels.AlertRule{DashboardUID: new("foo"), PanelID: new(int64(1))}, nil)
 		s := NewMockImageCapturer(ctrl)
 
 		s.EXPECT().NewImageForRule(ctx, r).Return(nil, errors.New("unknown error"))
@@ -771,7 +771,7 @@ func TestTakeImage(t *testing.T) {
 		defer ctrl.Finish()
 
 		ctx := t.Context()
-		r := decodeRule(&ngmodels.AlertRule{DashboardUID: new("foo"), PanelID: new(int64(1))}, nil)
+		r := ruleFrom(&ngmodels.AlertRule{DashboardUID: new("foo"), PanelID: new(int64(1))}, nil)
 		s := NewMockImageCapturer(ctrl)
 
 		s.EXPECT().NewImageForRule(ctx, r).Return(&ngmodels.Image{Path: "foo.png"}, nil)
@@ -903,7 +903,7 @@ func TestGetRuleExtraLabels(t *testing.T) {
 			if tc.features == nil {
 				tc.features = featuremgmt.WithFeatures()
 			}
-			result := GetRuleExtraLabels(decodeRule(tc.rule, tc.features), folderTitle, tc.includeFolder)
+			result := GetRuleExtraLabels(ruleFrom(tc.rule, tc.features), folderTitle, tc.includeFolder)
 			require.Equal(t, tc.expected, result)
 		})
 	}

@@ -3,14 +3,14 @@ package state
 import (
 	"time"
 
-	"github.com/grafana/grafana/pkg/services/ngalert/engine/rule"
+	enginerule "github.com/grafana/grafana/pkg/services/ngalert/engine/rule"
 	"github.com/grafana/grafana/pkg/services/ngalert/models"
 )
 
-// stateRule holds what state reads from a rule. It is built once per call because the engine rule's
+// stateRule holds what state reads from a rule. It is built once per call because the rule's
 // accessors return copies, and state reads labels, annotations and queries for every result.
 type stateRule struct {
-	engine *rule.Rule
+	rule *enginerule.Rule
 
 	key     models.AlertRuleKey
 	ruleKey models.RuleKey
@@ -35,9 +35,9 @@ type stateRule struct {
 	PanelID      int64
 }
 
-func newStateRule(r *rule.Rule) *stateRule {
+func newStateRule(r *enginerule.Rule) *stateRule {
 	s := &stateRule{
-		engine:                      r,
+		rule:                        r,
 		key:                         r.Key(),
 		ruleKey:                     r.RuleKey(),
 		OrgID:                       r.OrgID(),

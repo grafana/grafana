@@ -5,7 +5,7 @@ import (
 	"strconv"
 
 	"github.com/grafana/grafana/pkg/infra/log"
-	"github.com/grafana/grafana/pkg/services/ngalert/engine/rule"
+	enginerule "github.com/grafana/grafana/pkg/services/ngalert/engine/rule"
 	"github.com/grafana/grafana/pkg/services/ngalert/models"
 )
 
@@ -22,7 +22,7 @@ type RuleMeta struct {
 	Condition    string
 }
 
-func NewRuleMeta(r *rule.Rule, logger log.Logger) RuleMeta {
+func NewRuleMeta(r *enginerule.Rule, logger log.Logger) RuleMeta {
 	annotations := r.Annotations()
 	dashUID, ok := annotations[models.DashboardUIDAnnotation]
 	var panelID int64

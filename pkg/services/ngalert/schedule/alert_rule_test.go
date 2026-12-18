@@ -53,7 +53,7 @@ func TestAlertRule(t *testing.T) {
 			r := blankRuleForTests(t.Context(), models.GenerateRuleKey(1))
 			resultCh := make(chan bool)
 			go func() {
-				resultCh <- r.Update(&Evaluation{engine: engineRule(gen.With(gen.WithIsPaused(false)).GenerateRef())})
+				resultCh <- r.Update(&Evaluation{rule: ruleFrom(gen.With(gen.WithIsPaused(false)).GenerateRef())})
 			}()
 			select {
 			case <-r.updateCh:
@@ -65,8 +65,8 @@ func TestAlertRule(t *testing.T) {
 		t.Run("update should drop any concurrent sending to updateCh", func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				r := blankRuleForTests(t.Context(), models.GenerateRuleKey(1))
-				version1 := &Evaluation{engine: engineRule(gen.With(gen.WithIsPaused(false)).GenerateRef())}
-				version2 := &Evaluation{engine: engineRule(gen.With(gen.WithIsPaused(false)).GenerateRef())}
+				version1 := &Evaluation{rule: ruleFrom(gen.With(gen.WithIsPaused(false)).GenerateRef())}
+				version2 := &Evaluation{rule: ruleFrom(gen.With(gen.WithIsPaused(false)).GenerateRef())}
 
 				go r.Update(version1)
 				// version1 must be blocked on updateCh before version2 is sent, or both sends block and nothing is dropped.
@@ -88,7 +88,7 @@ func TestAlertRule(t *testing.T) {
 			resultCh := make(chan evalResponse)
 			data := &Evaluation{
 				scheduledAt: expected,
-				engine:      engineRule(ruleSpec),
+				rule:        ruleFrom(ruleSpec),
 				folderTitle: util.GenerateShortUID(),
 			}
 			go func() {
@@ -114,12 +114,12 @@ func TestAlertRule(t *testing.T) {
 			resultCh2 := make(chan evalResponse)
 			data := &Evaluation{
 				scheduledAt: time1,
-				engine:      engineRule(ruleSpec),
+				rule:        ruleFrom(ruleSpec),
 				folderTitle: util.GenerateShortUID(),
 			}
 			data2 := &Evaluation{
 				scheduledAt: time2,
-				engine:      data.engine,
+				rule:        data.rule,
 				folderTitle: data.folderTitle,
 			}
 			wg := sync.WaitGroup{}
@@ -158,7 +158,7 @@ func TestAlertRule(t *testing.T) {
 			resultCh := make(chan evalResponse)
 			data := &Evaluation{
 				scheduledAt: time.Now(),
-				engine:      engineRule(ruleSpec),
+				rule:        ruleFrom(ruleSpec),
 				folderTitle: util.GenerateShortUID(),
 			}
 			go func() {
@@ -181,7 +181,7 @@ func TestAlertRule(t *testing.T) {
 			r := blankRuleForTests(t.Context(), models.GenerateRuleKey(1))
 			r.Stop(errRuleDeleted)
 			require.ErrorIs(t, r.ctx.Err(), errRuleDeleted)
-			require.False(t, r.Update(&Evaluation{engine: engineRule(gen.GenerateRef())}))
+			require.False(t, r.Update(&Evaluation{rule: ruleFrom(gen.GenerateRef())}))
 		})
 		t.Run("eval should do nothing", func(t *testing.T) {
 			ruleSpec := gen.GenerateRef()
@@ -189,7 +189,7 @@ func TestAlertRule(t *testing.T) {
 			r.Stop(nil)
 			data := &Evaluation{
 				scheduledAt: time.Now(),
-				engine:      engineRule(ruleSpec),
+				rule:        ruleFrom(ruleSpec),
 				folderTitle: util.GenerateShortUID(),
 			}
 			success, dropped := r.Eval(data)
@@ -236,11 +236,11 @@ func TestAlertRule(t *testing.T) {
 					}
 					switch rand.Intn(max) + 1 {
 					case 1:
-						r.Update(&Evaluation{engine: engineRule(gen.GenerateRef())})
+						r.Update(&Evaluation{rule: ruleFrom(gen.GenerateRef())})
 					case 2:
 						r.Eval(&Evaluation{
 							scheduledAt: time.Now(),
-							engine:      engineRule(rule),
+							rule:        ruleFrom(rule),
 							folderTitle: util.GenerateShortUID(),
 						})
 					case 3:
@@ -332,7 +332,7 @@ func TestAlertRuleAfterEval(t *testing.T) {
 		ruleStore.PutRule(t.Context(), rule)
 		ruleFactory := ruleFactoryFromScheduler(sch)
 
-		process := ruleFactory.new(t.Context(), ruleWithFolder{engine: engineRule(rule), folderTitle: ""})
+		process := ruleFactory.new(t.Context(), ruleWithFolder{rule: ruleFrom(rule), folderTitle: ""})
 
 		return &testContext{
 			rule:         rule,
@@ -353,7 +353,7 @@ func TestAlertRuleAfterEval(t *testing.T) {
 
 		eval := &Evaluation{
 			scheduledAt: now,
-			engine:      engineRule(ctx.rule),
+			rule:        ruleFrom(ctx.rule),
 			folderTitle: "test-folder",
 			afterEval: func() {
 				ctx.callCount.Inc()
@@ -443,7 +443,7 @@ func TestAlertRuleAfterEval(t *testing.T) {
 		now := time.Now()
 		eval := &Evaluation{
 			scheduledAt: now,
-			engine:      engineRule(ctx.rule),
+			rule:        ruleFrom(ctx.rule),
 			folderTitle: "test-folder",
 			afterEval: func() {
 				// Wait until we know Stop has been called
@@ -515,10 +515,10 @@ func TestRuleRoutine_GatedUntilWarmed(t *testing.T) {
 		factory := ruleFactoryFromScheduler(sch)
 		ctx, cancel := context.WithCancel(t.Context())
 		t.Cleanup(cancel)
-		ruleInfo := factory.new(ctx, ruleWithFolder{engine: engineRule(rule), folderTitle: folderTitle})
+		ruleInfo := factory.new(ctx, ruleWithFolder{rule: ruleFrom(rule), folderTitle: folderTitle})
 		go func() { _ = ruleInfo.Run() }()
 
-		ruleInfo.Eval(&Evaluation{scheduledAt: time.UnixMicro(rand.Int63()), engine: engineRule(rule), folderTitle: folderTitle})
+		ruleInfo.Eval(&Evaluation{scheduledAt: time.UnixMicro(rand.Int63()), rule: ruleFrom(rule), folderTitle: folderTitle})
 		waitForTimeChannel(t, evalAppliedChan)
 
 		orgID := fmt.Sprint(rule.OrgID)
@@ -549,7 +549,7 @@ func blankRuleForTests(ctx context.Context, key models.AlertRuleKey) *alertRule 
 		OrgID: key.OrgID,
 		UID:   key.UID,
 	}
-	rf := ruleWithFolder{engine: engineRule(rule), folderTitle: ""}
+	rf := ruleWithFolder{rule: ruleFrom(rule), folderTitle: ""}
 	return newAlertRule(ctx, rf, nil, false, RetryConfig{}, nil, st, nil, nil, nil, log.NewNopLogger(), nil, featuremgmt.WithFeatures(), nil, nil)
 }
 
@@ -588,7 +588,7 @@ func TestRuleRoutine(t *testing.T) {
 			factory := ruleFactoryFromScheduler(sch)
 			ctx, cancel := context.WithCancel(t.Context())
 			t.Cleanup(cancel)
-			ruleInfo := factory.new(ctx, ruleWithFolder{engine: engineRule(rule), folderTitle: folderTitle})
+			ruleInfo := factory.new(ctx, ruleWithFolder{rule: ruleFrom(rule), folderTitle: folderTitle})
 			go func() {
 				_ = ruleInfo.Run()
 			}()
@@ -597,7 +597,7 @@ func TestRuleRoutine(t *testing.T) {
 
 			ruleInfo.Eval(&Evaluation{
 				scheduledAt: expectedTime,
-				engine:      engineRule(rule),
+				rule:        ruleFrom(rule),
 				folderTitle: folderTitle,
 			})
 
@@ -770,14 +770,14 @@ func TestRuleRoutine(t *testing.T) {
 			sender := NewSyncAlertsSenderMock()
 			sch, _, _, _ := createSchedule(t, make(chan time.Time, 1), sender, clock.NewMock())
 
-			_, _ = sch.stateManager.ProcessEvalResults(t.Context(), sch.clock.Now(), engineRule(rule), genEvalResults(sch.clock.Now()), nil, nil)
+			_, _ = sch.stateManager.ProcessEvalResults(t.Context(), sch.clock.Now(), ruleFrom(rule), genEvalResults(sch.clock.Now()), nil, nil)
 			expectedStates := sch.stateManager.GetStatesForRuleUID(t.Context(), rule.OrgID, rule.UID)
 			require.NotEmpty(t, expectedStates)
 
 			factory := ruleFactoryFromScheduler(sch)
 			ctx, cancel := context.WithCancel(t.Context())
 			folderTitle := ""
-			ruleInfo := factory.new(ctx, ruleWithFolder{engine: engineRule(rule), folderTitle: folderTitle})
+			ruleInfo := factory.new(ctx, ruleWithFolder{rule: ruleFrom(rule), folderTitle: folderTitle})
 			go func() {
 				err := ruleInfo.Run()
 				stoppedChan <- err
@@ -795,11 +795,11 @@ func TestRuleRoutine(t *testing.T) {
 			sender := NewSyncAlertsSenderMock()
 			sch, _, _, _ := createSchedule(t, make(chan time.Time, 1), sender, clock.NewMock())
 
-			_, _ = sch.stateManager.ProcessEvalResults(t.Context(), sch.clock.Now(), engineRule(rule), genEvalResults(sch.clock.Now()), nil, nil)
+			_, _ = sch.stateManager.ProcessEvalResults(t.Context(), sch.clock.Now(), ruleFrom(rule), genEvalResults(sch.clock.Now()), nil, nil)
 			require.NotEmpty(t, sch.stateManager.GetStatesForRuleUID(t.Context(), rule.OrgID, rule.UID))
 
 			factory := ruleFactoryFromScheduler(sch)
-			ruleInfo := factory.new(t.Context(), ruleWithFolder{engine: engineRule(rule), folderTitle: ""})
+			ruleInfo := factory.new(t.Context(), ruleWithFolder{rule: ruleFrom(rule), folderTitle: ""})
 			go func() {
 				err := ruleInfo.Run()
 				stoppedChan <- err
@@ -819,11 +819,11 @@ func TestRuleRoutine(t *testing.T) {
 			sender.EXPECT().Send(mock.Anything, mock.Anything, mock.Anything).Times(1)
 			sch, _, _, _ := createSchedule(t, make(chan time.Time, 1), sender, clock.NewMock())
 
-			_, _ = sch.stateManager.ProcessEvalResults(t.Context(), sch.clock.Now(), engineRule(rule), genEvalResults(sch.clock.Now()), nil, nil)
+			_, _ = sch.stateManager.ProcessEvalResults(t.Context(), sch.clock.Now(), ruleFrom(rule), genEvalResults(sch.clock.Now()), nil, nil)
 			require.NotEmpty(t, sch.stateManager.GetStatesForRuleUID(t.Context(), rule.OrgID, rule.UID))
 
 			factory := ruleFactoryFromScheduler(sch)
-			ruleInfo := factory.new(t.Context(), ruleWithFolder{engine: engineRule(rule), folderTitle: ""})
+			ruleInfo := factory.new(t.Context(), ruleWithFolder{rule: ruleFrom(rule), folderTitle: ""})
 			go func() {
 				err := ruleInfo.Run()
 				stoppedChan <- err
@@ -854,7 +854,7 @@ func TestRuleRoutine(t *testing.T) {
 			factory := ruleFactoryFromScheduler(sch)
 			ctx, cancel := context.WithCancel(t.Context())
 			t.Cleanup(cancel)
-			ruleInfo := factory.new(ctx, ruleWithFolder{engine: engineRule(rule), folderTitle: folderTitle})
+			ruleInfo := factory.new(ctx, ruleWithFolder{rule: ruleFrom(rule), folderTitle: folderTitle})
 
 			go func() {
 				_ = ruleInfo.Run()
@@ -863,7 +863,7 @@ func TestRuleRoutine(t *testing.T) {
 			// init evaluation loop so it got the rule version
 			ruleInfo.Eval(&Evaluation{
 				scheduledAt: sch.clock.Now(),
-				engine:      engineRule(rule),
+				rule:        ruleFrom(rule),
 				folderTitle: folderTitle,
 			})
 
@@ -897,8 +897,8 @@ func TestRuleRoutine(t *testing.T) {
 			require.Greaterf(t, expectedToBeSent, 0, "State manager was expected to return at least one state that can be expired")
 
 			{
-				ruleInfo.Update(&Evaluation{engine: engineRule(rule), folderTitle: folderTitle})
-				ruleInfo.Update(&Evaluation{engine: engineRule(rule), folderTitle: folderTitle}) // second time just to make sure that previous messages were handled
+				ruleInfo.Update(&Evaluation{rule: ruleFrom(rule), folderTitle: folderTitle})
+				ruleInfo.Update(&Evaluation{rule: ruleFrom(rule), folderTitle: folderTitle}) // second time just to make sure that previous messages were handled
 
 				actualStates := sch.stateManager.GetStatesForRuleUID(t.Context(), rule.OrgID, rule.UID)
 				require.Len(t, actualStates, len(states))
@@ -908,7 +908,7 @@ func TestRuleRoutine(t *testing.T) {
 
 			{
 				updatedRule := models.CopyRule(rule, gen.WithTitle(util.GenerateShortUID()))
-				ruleInfo.Update(&Evaluation{engine: engineRule(updatedRule), folderTitle: folderTitle})
+				ruleInfo.Update(&Evaluation{rule: ruleFrom(updatedRule), folderTitle: folderTitle})
 
 				// Finish processing the rule change and sending its resolved alerts before inspecting state.
 				synctest.Wait()
@@ -956,7 +956,7 @@ func TestRuleRoutine(t *testing.T) {
 				factory := ruleFactoryFromScheduler(sch)
 				ctx, cancel := context.WithCancel(t.Context())
 				t.Cleanup(cancel)
-				ruleInfo := factory.new(ctx, ruleWithFolder{engine: engineRule(rule), folderTitle: folderTitle})
+				ruleInfo := factory.new(ctx, ruleWithFolder{rule: ruleFrom(rule), folderTitle: folderTitle})
 
 				go func() {
 					_ = ruleInfo.Run()
@@ -964,7 +964,7 @@ func TestRuleRoutine(t *testing.T) {
 
 				// Send update before first evaluation - same rule, same fingerprint
 				// This should not reset state since fingerprint is the same
-				ruleInfo.Update(&Evaluation{engine: engineRule(rule), folderTitle: folderTitle})
+				ruleInfo.Update(&Evaluation{rule: ruleFrom(rule), folderTitle: folderTitle})
 
 				// Finish the unchanged-rule update before verifying that its state is retained.
 				synctest.Wait()
@@ -988,7 +988,7 @@ func TestRuleRoutine(t *testing.T) {
 				factory := ruleFactoryFromScheduler(sch2)
 				ctx, cancel := context.WithCancel(t.Context())
 				t.Cleanup(cancel)
-				ruleInfo := factory.new(ctx, ruleWithFolder{engine: engineRule(rule), folderTitle: folderTitle})
+				ruleInfo := factory.new(ctx, ruleWithFolder{rule: ruleFrom(rule), folderTitle: folderTitle})
 
 				go func() {
 					_ = ruleInfo.Run()
@@ -997,7 +997,7 @@ func TestRuleRoutine(t *testing.T) {
 				// Send update before first eval, with a changed alert rule title.
 				// This should reset state and send resolved alerts
 				updatedRule := models.CopyRule(rule, gen.WithTitle(util.GenerateShortUID()))
-				ruleInfo.Update(&Evaluation{engine: engineRule(updatedRule), folderTitle: folderTitle})
+				ruleInfo.Update(&Evaluation{rule: ruleFrom(updatedRule), folderTitle: folderTitle})
 
 				// Wait for sender to be called (which happens when state is cleared and resolved alerts are sent)
 
@@ -1043,7 +1043,7 @@ func TestRuleRoutine(t *testing.T) {
 			factory := ruleFactoryFromScheduler(sch)
 			ctx, cancel := context.WithCancel(t.Context())
 			t.Cleanup(cancel)
-			ruleInfo := factory.new(ctx, ruleWithFolder{engine: engineRule(rule), folderTitle: folderTitle})
+			ruleInfo := factory.new(ctx, ruleWithFolder{rule: ruleFrom(rule), folderTitle: folderTitle})
 
 			go func() {
 				_ = ruleInfo.Run()
@@ -1051,7 +1051,7 @@ func TestRuleRoutine(t *testing.T) {
 
 			ruleInfo.Eval(&Evaluation{
 				scheduledAt: sch.clock.Now(),
-				engine:      engineRule(rule),
+				rule:        ruleFrom(rule),
 				folderTitle: folderTitle,
 			})
 
@@ -1107,7 +1107,7 @@ func TestRuleRoutine(t *testing.T) {
 
 			ctx, cancel := context.WithCancel(t.Context())
 			t.Cleanup(cancel)
-			ruleInfo := factory.new(ctx, ruleWithFolder{engine: engineRule(rule), folderTitle: ""})
+			ruleInfo := factory.new(ctx, ruleWithFolder{rule: ruleFrom(rule), folderTitle: ""})
 
 			go func() {
 				_ = ruleInfo.Run()
@@ -1115,7 +1115,7 @@ func TestRuleRoutine(t *testing.T) {
 
 			ruleInfo.Eval(&Evaluation{
 				scheduledAt: sch.clock.Now(),
-				engine:      engineRule(rule),
+				rule:        ruleFrom(rule),
 			})
 
 			// Finish the first failed evaluation and register its retry timer.
@@ -1242,7 +1242,7 @@ func TestRuleRoutine(t *testing.T) {
 			factory := ruleFactoryFromScheduler(sch)
 			ctx, cancel := context.WithCancel(t.Context())
 			t.Cleanup(cancel)
-			ruleInfo := factory.new(ctx, ruleWithFolder{engine: engineRule(rule), folderTitle: ""})
+			ruleInfo := factory.new(ctx, ruleWithFolder{rule: ruleFrom(rule), folderTitle: ""})
 
 			go func() {
 				_ = ruleInfo.Run()
@@ -1250,7 +1250,7 @@ func TestRuleRoutine(t *testing.T) {
 
 			ruleInfo.Eval(&Evaluation{
 				scheduledAt: sch.clock.Now(),
-				engine:      engineRule(rule),
+				rule:        ruleFrom(rule),
 			})
 
 			waitForTimeChannel(t, evalAppliedChan)
@@ -1276,7 +1276,7 @@ func TestRuleRoutine(t *testing.T) {
 		factory := ruleFactoryFromScheduler(sch)
 		ctx, cancel := context.WithCancel(t.Context())
 		t.Cleanup(cancel)
-		ruleInfo := factory.new(ctx, ruleWithFolder{engine: engineRule(rule), folderTitle: ""})
+		ruleInfo := factory.new(ctx, ruleWithFolder{rule: ruleFrom(rule), folderTitle: ""})
 
 		go func() {
 			_ = ruleInfo.Run()
@@ -1284,7 +1284,7 @@ func TestRuleRoutine(t *testing.T) {
 
 		ruleInfo.Eval(&Evaluation{
 			scheduledAt: sch.clock.Now(),
-			engine:      engineRule(rule),
+			rule:        ruleFrom(rule),
 		})
 
 		waitForTimeChannel(t, evalAppliedChan)
@@ -1317,7 +1317,7 @@ func TestRuleRoutine(t *testing.T) {
 		factory := ruleFactoryFromScheduler(sch)
 		ctx, cancel := context.WithCancel(t.Context())
 		t.Cleanup(cancel)
-		ruleInfo := factory.new(ctx, ruleWithFolder{engine: engineRule(rule), folderTitle: ""})
+		ruleInfo := factory.new(ctx, ruleWithFolder{rule: ruleFrom(rule), folderTitle: ""})
 
 		go func() {
 			_ = ruleInfo.Run()
@@ -1340,7 +1340,7 @@ func TestRuleRoutine(t *testing.T) {
 			ts := sch.clock.Now().Add(time.Duration(int64(i)*rule.IntervalSeconds) * time.Second)
 			ruleInfo.Eval(&Evaluation{
 				scheduledAt: ts,
-				engine:      engineRule(rule),
+				rule:        ruleFrom(rule),
 			})
 			waitForTimeChannel(t, evalAppliedChan)
 
@@ -1387,7 +1387,7 @@ func TestAlertRuleRetry(t *testing.T) {
 			InitialRetryDelay: backoffDuration,
 			MaxRetryDelay:     backoffDuration,
 		}
-		ruleInfo := ruleFactoryFromScheduler(sch).new(t.Context(), ruleWithFolder{engine: engineRule(rule)})
+		ruleInfo := ruleFactoryFromScheduler(sch).new(t.Context(), ruleWithFolder{rule: ruleFrom(rule)})
 		t.Cleanup(func() { ruleInfo.Stop(nil) })
 		go func() {
 			assert.NoError(t, ruleInfo.Run())
@@ -1396,7 +1396,7 @@ func TestAlertRuleRetry(t *testing.T) {
 		// Run the rule evaluation tick
 		ruleInfo.Eval(&Evaluation{
 			scheduledAt: sch.clock.Now(),
-			engine:      engineRule(rule),
+			rule:        ruleFrom(rule),
 		})
 
 		// Let the first failed attempt finish and install its retry timer before checking metrics.
@@ -1479,8 +1479,8 @@ func stateForRule(rule *models.AlertRule, ts time.Time, evalState eval.State) *s
 		LastEvaluationTime: ts,
 	}
 	maps.Copy(s.Labels, rule.Labels)
-	decoded := enginerule.Decode([]*models.AlertRule{rule}, nil, nil, enginerule.DecodeOptions{Features: featuremgmt.WithFeatures()})[0]
-	for k, v := range state.GetRuleExtraLabels(decoded, "", true) {
+	r := enginerule.Decode([]*models.AlertRule{rule}, nil, nil, enginerule.DecodeOptions{Features: featuremgmt.WithFeatures()})[0]
+	for k, v := range state.GetRuleExtraLabels(r, "", true) {
 		if _, ok := s.Labels[k]; !ok {
 			s.Labels[k] = v
 		}
@@ -1549,7 +1549,7 @@ func TestAlertRuleNoRetryOnNonRetryableError(t *testing.T) {
 
 	ctx, cancel := context.WithCancel(t.Context())
 	t.Cleanup(cancel)
-	ruleInfo := factory.new(ctx, ruleWithFolder{engine: engineRule(rule), folderTitle: ""})
+	ruleInfo := factory.new(ctx, ruleWithFolder{rule: ruleFrom(rule), folderTitle: ""})
 
 	go func() {
 		_ = ruleInfo.Run()
@@ -1557,7 +1557,7 @@ func TestAlertRuleNoRetryOnNonRetryableError(t *testing.T) {
 
 	ruleInfo.Eval(&Evaluation{
 		scheduledAt: sch.clock.Now(),
-		engine:      engineRule(rule),
+		rule:        ruleFrom(rule),
 	})
 
 	waitForTimeChannel(t, evalAppliedChan)

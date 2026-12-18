@@ -6,7 +6,7 @@ import (
 	"sort"
 	"time"
 
-	"github.com/grafana/grafana/pkg/services/ngalert/engine/rule"
+	enginerule "github.com/grafana/grafana/pkg/services/ngalert/engine/rule"
 	"github.com/grafana/grafana/pkg/services/ngalert/metrics"
 	"github.com/grafana/grafana/pkg/services/ngalert/models"
 	"github.com/grafana/grafana/pkg/util"
@@ -27,7 +27,7 @@ func sanitizePluginOriginLabel(origin string) string {
 // hashUIDs returns a fnv64 hash of the UIDs for all alert rules.
 // The order of the alert rules does not matter as hashUIDs sorts
 // the UIDs in increasing order.
-func hashUIDs(alertRules []*rule.Rule) uint64 {
+func hashUIDs(alertRules []*enginerule.Rule) uint64 {
 	h := fnv.New64()
 	for _, uid := range sortedUIDs(alertRules) {
 		// We can ignore err as fnv64 does not return an error
@@ -38,7 +38,7 @@ func hashUIDs(alertRules []*rule.Rule) uint64 {
 }
 
 // sortedUIDs returns a slice of sorted UIDs.
-func sortedUIDs(alertRules []*rule.Rule) []string {
+func sortedUIDs(alertRules []*enginerule.Rule) []string {
 	uids := make([]string, 0, len(alertRules))
 	for _, alertRule := range alertRules {
 		uids = append(uids, alertRule.UID())
@@ -89,7 +89,7 @@ func intervalBucketLabel(intervalSeconds int64) string {
 	return intervalBucketOverflowLabel
 }
 
-func (sch *schedule) updateRulesMetrics(alertRules []*rule.Rule) {
+func (sch *schedule) updateRulesMetrics(alertRules []*enginerule.Rule) {
 	// main rule_group_rules metric labels
 	buckets := make(map[ruleKey]int64)
 	// gauge for rules with notification settings per org

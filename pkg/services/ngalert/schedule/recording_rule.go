@@ -229,7 +229,7 @@ func (r *recordingRule) Run() error {
 
 func (r *recordingRule) doEvaluate(ctx context.Context, ev *Evaluation) {
 	logger := r.logger.FromContext(ctx).New("now", ev.scheduledAt, "fingerprint", ev.Fingerprint())
-	orgID := fmt.Sprint(ev.engine.OrgID())
+	orgID := fmt.Sprint(ev.rule.OrgID())
 	evalDuration := r.metrics.EvalDuration.WithLabelValues(orgID)
 	evalAttemptTotal := r.metrics.EvalAttemptTotal.WithLabelValues(orgID)
 	evalAttemptFailures := r.metrics.EvalAttemptFailures.WithLabelValues(orgID)
@@ -249,16 +249,16 @@ func (r *recordingRule) doEvaluate(ctx context.Context, ev *Evaluation) {
 		r.evaluationDoneTestHook(ev)
 	}()
 
-	if ev.engine.Paused() {
+	if ev.rule.Paused() {
 		logger.Debug("Skip recording rule evaluation because it is paused")
 		r.markStale(ctx, markerBefore(ev.scheduledAt), logger)
 		return
 	}
 
 	ctx, span := r.tracer.Start(ctx, "recording rule execution", trace.WithAttributes(
-		attribute.String("rule_uid", ev.engine.UID()),
-		attribute.Int64("org_id", ev.engine.OrgID()),
-		attribute.Int64("rule_version", ev.engine.Version()),
+		attribute.String("rule_uid", ev.rule.UID()),
+		attribute.Int64("org_id", ev.rule.OrgID()),
+		attribute.Int64("rule_version", ev.rule.Version()),
 		attribute.String("rule_fingerprint", ev.Fingerprint().String()),
 		attribute.String("tick", ev.scheduledAt.UTC().Format(time.RFC3339Nano)),
 	))
@@ -329,8 +329,8 @@ func (r *recordingRule) doEvaluate(ctx context.Context, ev *Evaluation) {
 
 func (r *recordingRule) tryEvaluation(ctx context.Context, ev *Evaluation, logger log.Logger) error {
 	evalStart := r.clock.Now()
-	orgID := ev.engine.OrgID()
-	rec := ev.engine.Recording()
+	orgID := ev.rule.OrgID()
+	rec := ev.rule.Recording()
 	evalCtx := eval.NewContext(ctx, SchedulerUserFor(orgID))
 	result, err := r.buildAndExecutePipeline(ctx, evalCtx, ev, logger)
 	evalDur := r.clock.Now().Sub(evalStart)
@@ -364,7 +364,7 @@ func (r *recordingRule) tryEvaluation(ctx context.Context, ev *Evaluation, logge
 		return nil
 	}
 
-	filteredLabels := ngmodels.WithoutPrivateLabels(ev.engine.Labels())
+	filteredLabels := ngmodels.WithoutPrivateLabels(ev.rule.Labels())
 	if r.pluginOriginFilter.omits(filteredLabels[ngmodels.PluginGrafanaOriginLabel]) {
 		delete(filteredLabels, ngmodels.PluginGrafanaOriginLabel)
 	}
@@ -516,7 +516,7 @@ func (r *recordingRule) writeStale(ctx context.Context, markerAt time.Time, curr
 
 func (r *recordingRule) buildAndExecutePipeline(ctx context.Context, evalCtx eval.EvaluationContext, ev *Evaluation, logger log.Logger) (*backend.QueryDataResponse, error) {
 	start := r.clock.Now()
-	evaluator, err := r.evalFactory.CreateForRule(evalCtx, ev.engine.GetEvalCondition().WithSource("scheduler").WithFolder(ev.folderTitle))
+	evaluator, err := r.evalFactory.CreateForRule(evalCtx, ev.rule.GetEvalCondition().WithSource("scheduler").WithFolder(ev.folderTitle))
 	if err != nil {
 		logger.Error("Failed to build rule evaluator", "error", err)
 		return nil, err

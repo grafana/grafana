@@ -14,13 +14,13 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/grafana/grafana/pkg/services/ngalert/engine/rule"
+	enginerule "github.com/grafana/grafana/pkg/services/ngalert/engine/rule"
 	models "github.com/grafana/grafana/pkg/services/ngalert/models"
 )
 
 func TestHashUIDs(t *testing.T) {
-	decode := func(rules ...*models.AlertRule) []*rule.Rule {
-		return rule.Decode(rules, nil, nil, rule.DecodeOptions{})
+	decode := func(rules ...*models.AlertRule) []*enginerule.Rule {
+		return enginerule.Decode(rules, nil, nil, enginerule.DecodeOptions{})
 	}
 	r := decode(&models.AlertRule{UID: "foo"}, &models.AlertRule{UID: "bar"})
 	assert.Equal(t, uint64(0xade76f55c76a1c48), hashUIDs(r))
@@ -34,7 +34,7 @@ func TestHashUIDs(t *testing.T) {
 	r = decode()
 	assert.Equal(t, uint64(0xcbf29ce484222325), hashUIDs(r))
 	// a different slice with no items should have the same hash
-	r = []*rule.Rule{}
+	r = []*enginerule.Rule{}
 	assert.Equal(t, uint64(0xcbf29ce484222325), hashUIDs(r))
 }
 

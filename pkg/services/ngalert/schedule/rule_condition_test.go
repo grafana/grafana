@@ -9,7 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/grafana/grafana/pkg/services/ngalert/engine/rule"
+	enginerule "github.com/grafana/grafana/pkg/services/ngalert/engine/rule"
 	"github.com/grafana/grafana/pkg/services/ngalert/eval"
 	"github.com/grafana/grafana/pkg/services/ngalert/models"
 	"github.com/grafana/grafana/pkg/services/ngalert/state"
@@ -18,10 +18,10 @@ import (
 // capturingRuleFactory records the conditions the rule routines ask to evaluate, and fails every
 // evaluation so that the routines do nothing else.
 type capturingRuleFactory struct {
-	got chan rule.Condition
+	got chan enginerule.Condition
 }
 
-func (f *capturingRuleFactory) CreateForRule(_ eval.EvaluationContext, c rule.Condition) (eval.ConditionEvaluator, error) {
+func (f *capturingRuleFactory) CreateForRule(_ eval.EvaluationContext, c enginerule.Condition) (eval.ConditionEvaluator, error) {
 	select {
 	case f.got <- c:
 	default:
@@ -29,9 +29,9 @@ func (f *capturingRuleFactory) CreateForRule(_ eval.EvaluationContext, c rule.Co
 	return nil, errors.New("not evaluated in this test")
 }
 
-// The routines evaluate the engine rule's condition. It must be what they evaluated when they built it
-// from the storage rule.
-func TestRuleRoutineEvaluatesEngineCondition(t *testing.T) {
+// The routines evaluate the rule's condition. It must be what they evaluated when they built it
+// from the stored rule.
+func TestRuleRoutineEvaluatesRuleCondition(t *testing.T) {
 	gen := models.RuleGen.With(models.RuleGen.WithOrgID(1))
 	for name, src := range map[string]*models.AlertRule{
 		"alerting":  gen.GenerateRef(),
@@ -39,7 +39,7 @@ func TestRuleRoutineEvaluatesEngineCondition(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			src.IsPaused = false
-			factory := &capturingRuleFactory{got: make(chan rule.Condition, 1)}
+			factory := &capturingRuleFactory{got: make(chan enginerule.Condition, 1)}
 			sch := setupScheduler(t, newFakeRulesStore(), &state.FakeInstanceStore{}, nil, nil, nil, nil)
 			sch.retryConfig = RetryConfig{MaxAttempts: 1}
 
@@ -63,10 +63,10 @@ func TestRuleRoutineEvaluatesEngineCondition(t *testing.T) {
 				sch.seriesBudget,
 				nil,
 				nil,
-			).new(ctx, ruleWithFolder{engine: engineRule(src), folderTitle: "folder"})
+			).new(ctx, ruleWithFolder{rule: ruleFrom(src), folderTitle: "folder"})
 			go func() { _ = routine.Run() }()
 
-			routine.Eval(&Evaluation{scheduledAt: sch.clock.Now(), engine: engineRule(src), folderTitle: "folder"})
+			routine.Eval(&Evaluation{scheduledAt: sch.clock.Now(), rule: ruleFrom(src), folderTitle: "folder"})
 
 			select {
 			case got := <-factory.got:

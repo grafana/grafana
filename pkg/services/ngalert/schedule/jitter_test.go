@@ -7,7 +7,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
-	"github.com/grafana/grafana/pkg/services/ngalert/engine/rule"
+	enginerule "github.com/grafana/grafana/pkg/services/ngalert/engine/rule"
 	ngmodels "github.com/grafana/grafana/pkg/services/ngalert/models"
 	"github.com/grafana/grafana/pkg/setting"
 )
@@ -16,10 +16,10 @@ func TestJitter(t *testing.T) {
 	gen := ngmodels.RuleGen
 	genWithInterval10to600 := gen.With(gen.WithIntervalBetween(10, 600))
 	baseInterval := 10 * time.Second
-	decode := func(rules []*ngmodels.AlertRule, seqs ...ngmodels.SchedulableRuleSequence) []*rule.Rule {
-		return rule.Decode(rules, nil, seqs, rule.DecodeOptions{})
+	decode := func(rules []*ngmodels.AlertRule, seqs ...ngmodels.SchedulableRuleSequence) []*enginerule.Rule {
+		return enginerule.Decode(rules, nil, seqs, enginerule.DecodeOptions{})
 	}
-	offset := func(r *rule.Rule, strategy JitterStrategy) int64 {
+	offset := func(r *enginerule.Rule, strategy JitterStrategy) int64 {
 		return jitterOffsetInTicks(r.EvalUnit(), r.Interval(), baseInterval, strategy)
 	}
 

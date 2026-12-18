@@ -109,7 +109,7 @@ func (srv TestingApiSrv) RouteTestGrafanaRuleConfig(c *contextmodel.ReqContext, 
 	manager := state.NewManager(cfg, state.NewNoopPersister())
 	includeFolder := !srv.cfg.ReservedLabels.IsReservedLabelDisabled(models.FolderTitleLabel)
 	// No minimum interval: the preview keeps the rule's own interval, which decides the alerts' end times.
-	engineRule := enginerule.Decode(
+	r := enginerule.Decode(
 		[]*ngmodels.AlertRule{rule},
 		map[ngmodels.FolderKey]string{rule.GetFolderKey(): folder.Fullpath},
 		nil,
@@ -118,9 +118,9 @@ func (srv TestingApiSrv) RouteTestGrafanaRuleConfig(c *contextmodel.ReqContext, 
 	transitions, err := manager.ProcessEvalResults(
 		c.Req.Context(),
 		now,
-		engineRule,
+		r,
 		results,
-		state.GetRuleExtraLabels(engineRule, folder.Fullpath, includeFolder),
+		state.GetRuleExtraLabels(r, folder.Fullpath, includeFolder),
 		nil,
 	)
 	if err != nil {

@@ -12,7 +12,7 @@ import (
 	"unsafe"
 
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
-	"github.com/grafana/grafana/pkg/services/ngalert/engine/rule"
+	enginerule "github.com/grafana/grafana/pkg/services/ngalert/engine/rule"
 	"github.com/grafana/grafana/pkg/services/ngalert/models"
 )
 
@@ -40,7 +40,7 @@ func (r *ruleRegistry) getOrCreate(context context.Context, rf ruleWithFolder, f
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	key := rf.engine.Key()
+	key := rf.rule.Key()
 	rule, ok := r.rules[key]
 	if !ok {
 		rule = factory.new(context, rf)
@@ -90,20 +90,18 @@ func (r *ruleRegistry) keyMap() map[models.AlertRuleKey]struct{} {
 
 type Evaluation struct {
 	scheduledAt time.Time
-	// engine is the decoded rule. The evaluator runs its condition, and its sequence membership decides
-	// which evaluations run in order.
-	engine      *rule.Rule
+	rule        *enginerule.Rule
 	folderTitle string
 	afterEval   func()
 }
 
 func (e *Evaluation) Fingerprint() fingerprint {
-	return ruleWithFolder{e.engine, e.folderTitle}.Fingerprint()
+	return ruleWithFolder{e.rule, e.folderTitle}.Fingerprint()
 }
 
 type alertRulesRegistry struct {
 	ruleSequenceFingerprints map[string]uint64
-	rules                    map[models.AlertRuleKey]*rule.Rule
+	rules                    map[models.AlertRuleKey]*enginerule.Rule
 	folderTitles             map[models.FolderKey]string
 	// minRuleInterval is the floor applied to every rule's interval in set.
 	minRuleInterval time.Duration
@@ -113,18 +111,18 @@ type alertRulesRegistry struct {
 
 // scheduled returns all rules in the registry. The rules are shared, which is safe because a rule cannot be
 // changed.
-func (r *alertRulesRegistry) scheduled() ([]*rule.Rule, map[models.FolderKey]string) {
+func (r *alertRulesRegistry) scheduled() ([]*enginerule.Rule, map[models.FolderKey]string) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
-	result := make([]*rule.Rule, 0, len(r.rules))
-	for _, e := range r.rules {
-		result = append(result, e)
+	result := make([]*enginerule.Rule, 0, len(r.rules))
+	for _, rule := range r.rules {
+		result = append(result, rule)
 	}
 	return result, r.folderTitles
 }
 
 // get returns the rule with the given key, or nil if it is not in the registry.
-func (r *alertRulesRegistry) get(k models.AlertRuleKey) *rule.Rule {
+func (r *alertRulesRegistry) get(k models.AlertRuleKey) *enginerule.Rule {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 	return r.rules[k]
@@ -136,10 +134,10 @@ func (r *alertRulesRegistry) get(k models.AlertRuleKey) *rule.Rule {
 func (r *alertRulesRegistry) set(stored []*models.AlertRule, folders map[models.FolderKey]string, ruleSequences []models.SchedulableRuleSequence) diff {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	engines := rule.Decode(stored, folders, ruleSequences, r.decodeOptions())
-	rulesMap := make(map[models.AlertRuleKey]*rule.Rule, len(engines))
-	for _, e := range engines {
-		rulesMap[e.Key()] = e
+	rules := enginerule.Decode(stored, folders, ruleSequences, r.decodeOptions())
+	rulesMap := make(map[models.AlertRuleKey]*enginerule.Rule, len(rules))
+	for _, rule := range rules {
+		rulesMap[rule.Key()] = rule
 	}
 	d := r.getDiff(rulesMap)
 	r.rules = rulesMap
@@ -153,14 +151,14 @@ func (r *alertRulesRegistry) set(stored []*models.AlertRule, folders map[models.
 	return d
 }
 
-func (r *alertRulesRegistry) decodeOptions() rule.DecodeOptions {
-	return rule.DecodeOptions{Features: r.features, MinInterval: r.minRuleInterval}
+func (r *alertRulesRegistry) decodeOptions() enginerule.DecodeOptions {
+	return enginerule.DecodeOptions{Features: r.features, MinInterval: r.minRuleInterval}
 }
 
 // displayGroup is the group the metrics show a rule under: the sequence group name for members of a stored
 // sequence, otherwise the stored group.
-func displayGroup(r *rule.Rule) string {
-	if s := r.Sequence(); s != nil && s.Source == rule.SequenceFromStore {
+func displayGroup(r *enginerule.Rule) string {
+	if s := r.Sequence(); s != nil && s.Source == enginerule.SequenceFromStore {
 		if g, err := models.NewRuleSequenceGroup(s.ID); err == nil {
 			return g.String()
 		}
@@ -172,15 +170,15 @@ func displayGroup(r *rule.Rule) string {
 // del removes pair that has specific key from alertRulesRegistry.
 // Returns 2-tuple where the first element is value of the removed pair
 // and the second element indicates whether element with the specified key existed.
-func (r *alertRulesRegistry) del(k models.AlertRuleKey) (*rule.Rule, bool) {
+func (r *alertRulesRegistry) del(k models.AlertRuleKey) (*enginerule.Rule, bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	e, ok := r.rules[k]
+	rule, ok := r.rules[k]
 	if !ok {
 		return nil, false
 	}
 	delete(r.rules, k)
-	return e, true
+	return rule, true
 }
 
 func (r *alertRulesRegistry) isEmpty() bool {
@@ -210,8 +208,8 @@ func (r *alertRulesRegistry) rulesNeedUpdate(keys []models.AlertRuleKeyWithVersi
 		return true
 	}
 	for _, key := range keys {
-		e, ok := r.rules[key.AlertRuleKey]
-		if !ok || e.Version() != key.Version {
+		rule, ok := r.rules[key.AlertRuleKey]
+		if !ok || rule.Version() != key.Version {
 			return true
 		}
 	}
@@ -228,7 +226,7 @@ func (d diff) IsEmpty() bool {
 
 // getDiff calculates difference between the list of rules fetched previously and provided keys. Returns diff where
 // updated - a list of keys that exist in the registry but with different version,
-func (r *alertRulesRegistry) getDiff(rules map[models.AlertRuleKey]*rule.Rule) diff {
+func (r *alertRulesRegistry) getDiff(rules map[models.AlertRuleKey]*enginerule.Rule) diff {
 	result := diff{
 		updated: map[models.AlertRuleKey]struct{}{},
 	}
@@ -253,7 +251,7 @@ func (f fingerprint) String() string {
 var fingerprintSeparator = []byte{255}
 
 type ruleWithFolder struct {
-	engine      *rule.Rule
+	rule        *enginerule.Rule
 	folderTitle string
 }
 
@@ -261,7 +259,7 @@ type ruleWithFolder struct {
 // Changing any other field keeps the fingerprint, so the state of the rule is not reset. Alerting and recording
 // rules hash different fields.
 func (r ruleWithFolder) Fingerprint() fingerprint {
-	e := r.engine
+	e := r.rule
 	labels := e.Labels()
 	queries := e.Queries()
 

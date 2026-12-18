@@ -8,7 +8,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/grafana/grafana/pkg/services/ngalert/engine/rule"
+	enginerule "github.com/grafana/grafana/pkg/services/ngalert/engine/rule"
 	"github.com/grafana/grafana/pkg/services/ngalert/models"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/stretchr/testify/require"
@@ -54,7 +54,7 @@ func (r *fakeSequenceRule) Status() models.RuleStatus {
 	return models.RuleStatus{}
 }
 
-// sequenceItem is a ready-to-run item described by its stored rule, which withEngine decodes.
+// sequenceItem is a ready-to-run item described by its stored rule, which withRules turns into a rule.
 type sequenceItem struct {
 	ruleRoutine Rule
 	Evaluation  sequenceEvaluation
@@ -65,18 +65,18 @@ type sequenceEvaluation struct {
 	folderTitle string
 }
 
-// withEngine decodes the items' rules as one batch, as the registry does, and returns them ready to run.
-func withEngine(items []sequenceItem) []readyToRunItem {
-	rules := make([]*models.AlertRule, len(items))
+// withRules builds the items' rules as one batch, as the registry does, and returns them ready to run.
+func withRules(items []sequenceItem) []readyToRunItem {
+	stored := make([]*models.AlertRule, len(items))
 	for i := range items {
-		rules[i] = items[i].Evaluation.rule
+		stored[i] = items[i].Evaluation.rule
 	}
-	engines := rule.Decode(rules, nil, nil, rule.DecodeOptions{})
+	rules := enginerule.Decode(stored, nil, nil, enginerule.DecodeOptions{})
 	result := make([]readyToRunItem, len(items))
 	for i, item := range items {
 		result[i] = readyToRunItem{
 			ruleRoutine: item.ruleRoutine,
-			Evaluation:  Evaluation{engine: engines[i], folderTitle: item.Evaluation.folderTitle},
+			Evaluation:  Evaluation{rule: rules[i], folderTitle: item.Evaluation.folderTitle},
 		}
 	}
 	return result
@@ -94,10 +94,10 @@ func TestSequence(t *testing.T) {
 		prevByGroup := map[string][]string{}
 		callback := func(next readyToRunItem, prev ...readyToRunItem) func() {
 			return func() {
-				group := displayGroup(next.engine)
-				nextByGroup[group] = append(nextByGroup[group], next.engine.UID())
+				group := displayGroup(next.rule)
+				nextByGroup[group] = append(nextByGroup[group], next.rule.UID())
 				if len(prev) > 0 {
-					prevByGroup[group] = append(prevByGroup[group], prev[0].engine.UID())
+					prevByGroup[group] = append(prevByGroup[group], prev[0].rule.UID())
 				}
 				// Ensure we call the eval the next rule
 				next.ruleRoutine.Eval(&next.Evaluation)
@@ -168,13 +168,13 @@ func TestSequence(t *testing.T) {
 				},
 			},
 		}
-		sequences := sch.buildSequences(withEngine(items), callback)
+		sequences := sch.buildSequences(withRules(items), callback)
 		require.Equal(t, 3, len(sequences))
 
 		// Ensure sequences are sorted by UID
-		require.Equal(t, "1", sequences[0].engine.UID())
-		require.Equal(t, "2", sequences[1].engine.UID())
-		require.Equal(t, "3", sequences[2].engine.UID())
+		require.Equal(t, "1", sequences[0].rule.UID())
+		require.Equal(t, "2", sequences[1].rule.UID())
+		require.Equal(t, "3", sequences[2].rule.UID())
 
 		// Run the sequences
 		for _, sequence := range sequences {
@@ -195,10 +195,10 @@ func TestSequence(t *testing.T) {
 		prevByGroup := map[string][]string{}
 		callback := func(next readyToRunItem, prev ...readyToRunItem) func() {
 			return func() {
-				group := displayGroup(next.engine)
-				nextByGroup[group] = append(nextByGroup[group], next.engine.UID())
+				group := displayGroup(next.rule)
+				nextByGroup[group] = append(nextByGroup[group], next.rule.UID())
 				if len(prev) > 0 {
-					prevByGroup[group] = append(prevByGroup[group], prev[0].engine.UID())
+					prevByGroup[group] = append(prevByGroup[group], prev[0].rule.UID())
 				}
 				next.ruleRoutine.Eval(&next.Evaluation)
 			}
@@ -240,10 +240,10 @@ func TestSequence(t *testing.T) {
 			},
 		}
 
-		sequences := sch.buildSequences(withEngine(items), callback)
+		sequences := sch.buildSequences(withRules(items), callback)
 		// Three sequence rules should produce one sequence (linked).
 		require.Equal(t, 1, len(sequences))
-		require.Equal(t, "c1", sequences[0].engine.UID())
+		require.Equal(t, "c1", sequences[0].rule.UID())
 
 		// Run the sequence.
 		sequences[0].ruleRoutine.Eval(&sequences[0].Evaluation)
@@ -285,7 +285,7 @@ func TestBuildSequencesChaining(t *testing.T) {
 
 	// sequenceCount is how many sequences buildSequences makes of the items: 1 when two items are chained.
 	sequenceCount := func(sch *schedule, items ...sequenceItem) int {
-		return len(sch.buildSequences(withEngine(items), func(readyToRunItem, ...readyToRunItem) func() { return func() {} }))
+		return len(sch.buildSequences(withRules(items), func(readyToRunItem, ...readyToRunItem) func() { return func() {} }))
 	}
 
 	t.Run("sequence group with two rules is chained", func(t *testing.T) {

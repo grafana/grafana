@@ -52,7 +52,7 @@ func TestRecordingRule(t *testing.T) {
 			resultCh := make(chan evalRetval)
 			data := &Evaluation{
 				scheduledAt: expected,
-				engine:      engineRule(gen.GenerateRef()),
+				rule:        ruleFrom(gen.GenerateRef()),
 				folderTitle: util.GenerateShortUID(),
 			}
 
@@ -79,7 +79,7 @@ func TestRecordingRule(t *testing.T) {
 			r.Stop(nil)
 			ev := &Evaluation{
 				scheduledAt: time.Now(),
-				engine:      engineRule(gen.GenerateRef()),
+				rule:        ruleFrom(gen.GenerateRef()),
 				folderTitle: util.GenerateShortUID(),
 			}
 
@@ -127,13 +127,13 @@ func TestRecordingRule(t *testing.T) {
 					switch rand.Intn(max) + 1 {
 					case 1:
 						r.Update(&Evaluation{
-							engine:      engineRule(gen.GenerateRef()),
+							rule:        ruleFrom(gen.GenerateRef()),
 							folderTitle: util.GenerateShortUID(),
 						})
 					case 2:
 						r.Eval(&Evaluation{
 							scheduledAt: time.Now(),
-							engine:      engineRule(gen.GenerateRef()),
+							rule:        ruleFrom(gen.GenerateRef()),
 							folderTitle: util.GenerateShortUID(),
 						})
 					case 3:
@@ -248,7 +248,7 @@ func TestRecordingRuleAfterEval(t *testing.T) {
 		ruleStore.PutRule(t.Context(), rule)
 		ruleFactory := ruleFactoryFromScheduler(sch)
 
-		process := ruleFactory.new(t.Context(), ruleWithFolder{engine: engineRule(rule), folderTitle: ""})
+		process := ruleFactory.new(t.Context(), ruleWithFolder{rule: ruleFrom(rule), folderTitle: ""})
 
 		evalDoneChan := make(chan time.Time, 1) // Buffer to avoid blocking
 		afterEvalCh := make(chan struct{}, 1)   // Buffer to avoid blocking
@@ -285,7 +285,7 @@ func TestRecordingRuleAfterEval(t *testing.T) {
 
 		eval := &Evaluation{
 			scheduledAt: now,
-			engine:      engineRule(ctx.rule),
+			rule:        ruleFrom(ctx.rule),
 			folderTitle: folderTitle,
 			afterEval: func() {
 				ctx.callCount.Inc()
@@ -372,7 +372,7 @@ func TestRecordingRuleAfterEval(t *testing.T) {
 		folderTitle := ctx.ruleStore.getNamespaceTitle(ctx.rule.NamespaceUID)
 		eval := &Evaluation{
 			scheduledAt: now,
-			engine:      engineRule(ctx.rule),
+			rule:        ruleFrom(ctx.rule),
 			folderTitle: folderTitle,
 			afterEval: func() {
 				// Wait until we know Stop has been called
@@ -454,7 +454,7 @@ func testRecordingRule_Integration(t *testing.T, writeTarget *writer.TestRemoteW
 		folderTitle := ruleStore.getNamespaceTitle(rule.NamespaceUID)
 		ruleFactory := ruleFactoryFromScheduler(sch)
 
-		process := ruleFactory.new(t.Context(), ruleWithFolder{engine: engineRule(rule), folderTitle: ""})
+		process := ruleFactory.new(t.Context(), ruleWithFolder{rule: ruleFrom(rule), folderTitle: ""})
 		evalDoneChan := make(chan time.Time)
 		process.(*recordingRule).evalAppliedHook = func(_ models.AlertRuleKey, t time.Time) {
 			evalDoneChan <- t
@@ -476,7 +476,7 @@ func testRecordingRule_Integration(t *testing.T, writeTarget *writer.TestRemoteW
 
 		process.Eval(&Evaluation{
 			scheduledAt: now,
-			engine:      engineRule(rule),
+			rule:        ruleFrom(rule),
 			folderTitle: folderTitle,
 		})
 		_ = waitForTimeChannel(t, evalDoneChan)
@@ -593,7 +593,7 @@ func testRecordingRule_Integration(t *testing.T, writeTarget *writer.TestRemoteW
 		folderTitle := ruleStore.getNamespaceTitle(rule.NamespaceUID)
 		ruleFactory := ruleFactoryFromScheduler(sch)
 
-		process := ruleFactory.new(t.Context(), ruleWithFolder{engine: engineRule(rule), folderTitle: ""})
+		process := ruleFactory.new(t.Context(), ruleWithFolder{rule: ruleFrom(rule), folderTitle: ""})
 		evalDoneChan := make(chan time.Time)
 		process.(*recordingRule).evalAppliedHook = func(_ models.AlertRuleKey, t time.Time) {
 			evalDoneChan <- t
@@ -615,7 +615,7 @@ func testRecordingRule_Integration(t *testing.T, writeTarget *writer.TestRemoteW
 
 		process.Eval(&Evaluation{
 			scheduledAt: now,
-			engine:      engineRule(rule),
+			rule:        ruleFrom(rule),
 			folderTitle: folderTitle,
 		})
 
@@ -744,7 +744,7 @@ func testRecordingRule_Integration(t *testing.T, writeTarget *writer.TestRemoteW
 		folderTitle := ruleStore.getNamespaceTitle(rule.NamespaceUID)
 		ruleFactory := ruleFactoryFromScheduler(sch)
 
-		process := ruleFactory.new(t.Context(), ruleWithFolder{engine: engineRule(rule), folderTitle: ""})
+		process := ruleFactory.new(t.Context(), ruleWithFolder{rule: ruleFrom(rule), folderTitle: ""})
 		evalDoneChan := make(chan time.Time)
 		process.(*recordingRule).evalAppliedHook = func(_ models.AlertRuleKey, t time.Time) {
 			evalDoneChan <- t
@@ -766,7 +766,7 @@ func testRecordingRule_Integration(t *testing.T, writeTarget *writer.TestRemoteW
 
 		process.Eval(&Evaluation{
 			scheduledAt: now,
-			engine:      engineRule(rule),
+			rule:        ruleFrom(rule),
 			folderTitle: folderTitle,
 		})
 
@@ -810,7 +810,7 @@ func testRecordingRule_Integration(t *testing.T, writeTarget *writer.TestRemoteW
 		folderTitle := ruleStore.getNamespaceTitle(rule.NamespaceUID)
 		ruleFactory := ruleFactoryFromScheduler(sch)
 
-		process := ruleFactory.new(t.Context(), ruleWithFolder{engine: engineRule(rule), folderTitle: ""})
+		process := ruleFactory.new(t.Context(), ruleWithFolder{rule: ruleFrom(rule), folderTitle: ""})
 		evalDoneChan := make(chan time.Time)
 		process.(*recordingRule).evalAppliedHook = func(_ models.AlertRuleKey, t time.Time) {
 			evalDoneChan <- t
@@ -823,7 +823,7 @@ func testRecordingRule_Integration(t *testing.T, writeTarget *writer.TestRemoteW
 
 		process.Eval(&Evaluation{
 			scheduledAt: now,
-			engine:      engineRule(rule),
+			rule:        ruleFrom(rule),
 			folderTitle: folderTitle,
 		})
 		_ = waitForTimeChannel(t, evalDoneChan)
@@ -985,7 +985,7 @@ func TestRecordingRuleNoRetryOnNonRetryableWrite(t *testing.T) {
 	}
 	ruleStore.PutRule(t.Context(), rule)
 
-	process := ruleFactoryFromScheduler(sch).new(t.Context(), ruleWithFolder{engine: engineRule(rule), folderTitle: ""})
+	process := ruleFactoryFromScheduler(sch).new(t.Context(), ruleWithFolder{rule: ruleFrom(rule), folderTitle: ""})
 	rr := process.(*recordingRule)
 	evalDoneChan := make(chan time.Time, 1)
 	rr.evalAppliedHook = func(_ models.AlertRuleKey, t time.Time) {
@@ -996,7 +996,7 @@ func TestRecordingRuleNoRetryOnNonRetryableWrite(t *testing.T) {
 		_ = process.Run()
 	}()
 
-	process.Eval(&Evaluation{scheduledAt: time.Now(), engine: engineRule(rule)})
+	process.Eval(&Evaluation{scheduledAt: time.Now(), rule: ruleFrom(rule)})
 
 	select {
 	case <-evalDoneChan:

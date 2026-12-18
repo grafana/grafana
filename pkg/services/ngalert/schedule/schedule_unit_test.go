@@ -28,7 +28,7 @@ import (
 	datasources "github.com/grafana/grafana/pkg/services/datasources/fakes"
 	"github.com/grafana/grafana/pkg/services/dsquerierclient"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
-	"github.com/grafana/grafana/pkg/services/ngalert/engine/rule"
+	enginerule "github.com/grafana/grafana/pkg/services/ngalert/engine/rule"
 	"github.com/grafana/grafana/pkg/services/ngalert/eval"
 	"github.com/grafana/grafana/pkg/services/ngalert/metrics"
 	"github.com/grafana/grafana/pkg/services/ngalert/models"
@@ -149,7 +149,7 @@ func TestProcessTicks(t *testing.T) {
 		scheduled, stopped, updated := sched.processTick(ctx, dispatcherGroup, tick)
 
 		require.Len(t, scheduled, 1)
-		require.Equal(t, alertRule1.GetKey(), scheduled[0].engine.Key())
+		require.Equal(t, alertRule1.GetKey(), scheduled[0].rule.Key())
 		require.Equal(t, tick, scheduled[0].scheduledAt)
 		require.Emptyf(t, stopped, "None rules are expected to be stopped")
 		require.Emptyf(t, updated, "None rules are expected to be updated")
@@ -191,7 +191,7 @@ func TestProcessTicks(t *testing.T) {
 		scheduled, stopped, updated := sched.processTick(ctx, dispatcherGroup, tick)
 
 		require.Len(t, scheduled, 1)
-		require.Equal(t, alertRule1.GetKey(), scheduled[0].engine.Key())
+		require.Equal(t, alertRule1.GetKey(), scheduled[0].rule.Key())
 		require.Equal(t, tick, scheduled[0].scheduledAt)
 		require.Emptyf(t, stopped, "None rules are expected to be stopped")
 		require.Emptyf(t, updated, "None rules are expected to be updated")
@@ -216,7 +216,7 @@ func TestProcessTicks(t *testing.T) {
 		require.Len(t, scheduled, 2)
 		keys := make([]models.AlertRuleKey, 0, len(scheduled))
 		for _, item := range scheduled {
-			keys = append(keys, item.engine.Key())
+			keys = append(keys, item.rule.Key())
 			require.Equal(t, tick, item.scheduledAt)
 		}
 		require.Contains(t, keys, alertRule1.GetKey())
@@ -242,7 +242,7 @@ func TestProcessTicks(t *testing.T) {
 		scheduled, stopped, updated := sched.processTick(ctx, dispatcherGroup, tick)
 
 		require.Len(t, scheduled, 1)
-		require.Equal(t, alertRule1.GetKey(), scheduled[0].engine.Key())
+		require.Equal(t, alertRule1.GetKey(), scheduled[0].rule.Key())
 		require.Equal(t, tick, scheduled[0].scheduledAt)
 		require.Emptyf(t, stopped, "None rules are expected to be stopped")
 		require.Emptyf(t, updated, "None rules are expected to be updated")
@@ -258,7 +258,7 @@ func TestProcessTicks(t *testing.T) {
 		scheduled, stopped, updated := sched.processTick(ctx, dispatcherGroup, tick)
 
 		require.Len(t, scheduled, 1)
-		require.Equal(t, alertRule1.GetKey(), scheduled[0].engine.Key())
+		require.Equal(t, alertRule1.GetKey(), scheduled[0].rule.Key())
 		require.Equal(t, tick, scheduled[0].scheduledAt)
 		require.Emptyf(t, stopped, "None rules are expected to be stopped")
 		require.Emptyf(t, updated, "None rules are expected to be updated")
@@ -298,7 +298,7 @@ func TestProcessTicks(t *testing.T) {
 		require.Len(t, scheduled, 2)
 		keys := make([]models.AlertRuleKey, 0, len(scheduled))
 		for _, item := range scheduled {
-			keys = append(keys, item.engine.Key())
+			keys = append(keys, item.rule.Key())
 			require.Equal(t, tick, item.scheduledAt)
 		}
 		require.Contains(t, keys, alertRule1.GetKey())
@@ -332,7 +332,7 @@ func TestProcessTicks(t *testing.T) {
 		scheduled, stopped, updated := sched.processTick(ctx, dispatcherGroup, tick)
 
 		require.Len(t, scheduled, 1)
-		require.Equal(t, alertRule1.GetKey(), scheduled[0].engine.Key())
+		require.Equal(t, alertRule1.GetKey(), scheduled[0].rule.Key())
 		require.Equal(t, tick, scheduled[0].scheduledAt)
 		require.Emptyf(t, stopped, "None rules are expected to be stopped")
 		// alertRule2 is not due on this tick, so its routine is told about the update instead.
@@ -390,7 +390,7 @@ func TestProcessTicks(t *testing.T) {
 		scheduled, stopped, updated := sched.processTick(ctx, dispatcherGroup, tick)
 
 		require.Len(t, scheduled, 1)
-		require.Equal(t, alertRule2.GetKey(), scheduled[0].engine.Key())
+		require.Equal(t, alertRule2.GetKey(), scheduled[0].rule.Key())
 		require.Equal(t, tick, scheduled[0].scheduledAt)
 		require.Emptyf(t, stopped, "None rules are expected to be stopped")
 		require.Emptyf(t, updated, "None rules are expected to be updated")
@@ -407,7 +407,7 @@ func TestProcessTicks(t *testing.T) {
 		scheduled, stopped, updated := sched.processTick(ctx, dispatcherGroup, tick)
 
 		require.Len(t, scheduled, 1)
-		require.Equal(t, alertRule3.GetKey(), scheduled[0].engine.Key())
+		require.Equal(t, alertRule3.GetKey(), scheduled[0].rule.Key())
 		require.Equal(t, tick, scheduled[0].scheduledAt)
 		require.Emptyf(t, stopped, "None rules are expected to be stopped")
 		require.Emptyf(t, updated, "None rules are expected to be updated")
@@ -435,7 +435,7 @@ func TestProcessTicks(t *testing.T) {
 		scheduled, stopped, updated := sched.processTick(ctx, dispatcherGroup, tick)
 
 		require.Len(t, scheduled, 1)
-		require.Equal(t, alertRule3.GetKey(), scheduled[0].engine.Key())
+		require.Equal(t, alertRule3.GetKey(), scheduled[0].rule.Key())
 		require.Equal(t, tick, scheduled[0].scheduledAt)
 
 		require.Emptyf(t, stopped, "None rules are expected to be stopped")
@@ -458,7 +458,7 @@ func TestProcessTicks(t *testing.T) {
 		require.Emptyf(t, updated, "No rules are expected to be updated")
 		contains := false
 		for _, sch := range scheduled {
-			if sch.engine.Title() == recordingRule1.Title {
+			if sch.rule.Title() == recordingRule1.Title {
 				contains = true
 			}
 		}
@@ -1199,7 +1199,7 @@ func TestSchedule_deleteAlertRule(t *testing.T) {
 			rule := models.RuleGen.GenerateRef()
 			ruleStore.PutRule(ctx, rule)
 			key := rule.GetKey()
-			info, _ := sch.registry.getOrCreate(ctx, ruleWithFolder{engine: engineRule(rule), folderTitle: ""}, ruleFactory)
+			info, _ := sch.registry.getOrCreate(ctx, ruleWithFolder{rule: ruleFrom(rule), folderTitle: ""}, ruleFactory)
 
 			sch.deleteAlertRule(ctx, key)
 
@@ -1218,7 +1218,7 @@ func TestSchedule_deleteAlertRule(t *testing.T) {
 			rule := models.RuleGen.GenerateRef()
 			ruleStore.PutRule(ctx, rule)
 			key := rule.GetKey()
-			info, _ := sch.registry.getOrCreate(ctx, ruleWithFolder{engine: engineRule(rule), folderTitle: ""}, ruleFactory)
+			info, _ := sch.registry.getOrCreate(ctx, ruleWithFolder{rule: ruleFrom(rule), folderTitle: ""}, ruleFactory)
 
 			_, err := sch.updateSchedulableAlertRules(ctx)
 			require.NoError(t, err)
@@ -1241,7 +1241,7 @@ func TestSchedule_deleteAlertRule(t *testing.T) {
 			rule := models.RuleGen.GenerateRef()
 			ruleStore.PutRule(ctx, rule)
 			key := rule.GetKey()
-			info, _ := sch.registry.getOrCreate(ctx, ruleWithFolder{engine: engineRule(rule), folderTitle: ""}, ruleFactory)
+			info, _ := sch.registry.getOrCreate(ctx, ruleWithFolder{rule: ruleFrom(rule), folderTitle: ""}, ruleFactory)
 
 			_, err := sch.updateSchedulableAlertRules(ctx)
 			require.NoError(t, err)
@@ -1264,7 +1264,7 @@ func TestSchedule_deleteAlertRule(t *testing.T) {
 			ruleFactory := ruleFactoryFromScheduler(sch)
 			rule := models.RuleGen.GenerateRef()
 			key := rule.GetKey()
-			info, _ := sch.registry.getOrCreate(ctx, ruleWithFolder{engine: engineRule(rule), folderTitle: ""}, ruleFactory)
+			info, _ := sch.registry.getOrCreate(ctx, ruleWithFolder{rule: ruleFrom(rule), folderTitle: ""}, ruleFactory)
 
 			_, err := sch.updateSchedulableAlertRules(ctx)
 			require.NoError(t, err)
@@ -1423,15 +1423,15 @@ func setupScheduler(
 	return NewScheduler(schedCfg, st)
 }
 
-// engineRule decodes r on its own, without sequences, with the feature toggles of the test scheduler so its
+// ruleFrom decodes r on its own, without sequences, with the feature toggles of the test scheduler so its
 // routing labels match the scheduler's.
-func engineRule(r *models.AlertRule) *rule.Rule {
-	return rule.Decode([]*models.AlertRule{r}, nil, nil, rule.DecodeOptions{Features: featuremgmt.WithFeatures()})[0]
+func ruleFrom(r *models.AlertRule) *enginerule.Rule {
+	return enginerule.Decode([]*models.AlertRule{r}, nil, nil, enginerule.DecodeOptions{Features: featuremgmt.WithFeatures()})[0]
 }
 
 // updateModelRulesMetrics decodes rules, outside of any sequence, and updates the rule metrics with them.
 func (sch *schedule) updateModelRulesMetrics(rules []*models.AlertRule) {
-	sch.updateRulesMetrics(rule.Decode(rules, nil, nil, rule.DecodeOptions{Features: featuremgmt.WithFeatures()}))
+	sch.updateRulesMetrics(enginerule.Decode(rules, nil, nil, enginerule.DecodeOptions{Features: featuremgmt.WithFeatures()}))
 }
 
 func withQueryForState(t *testing.T, evalResult eval.State) models.AlertRuleMutator {
@@ -1542,7 +1542,7 @@ func assertScheduledContains(t *testing.T, scheduled []readyToRunItem, rule *mod
 
 	contains := false
 	for _, sch := range scheduled {
-		if sch.engine.Key() == rule.GetKey() {
+		if sch.rule.Key() == rule.GetKey() {
 			contains = true
 		}
 	}

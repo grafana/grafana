@@ -80,7 +80,7 @@ func processResults(t *testing.T, mgr *state.Manager, now time.Time) (*models.Al
 	t.Helper()
 	rule := models.RuleGen.GenerateRef()
 	results := eval.Results{eval.ResultGen(eval.WithState(eval.Alerting), eval.WithEvaluatedAt(now))()}
-	transitions, err := mgr.ProcessEvalResults(t.Context(), now, state.EngineRuleForTest(rule), results, nil, nil)
+	transitions, err := mgr.ProcessEvalResults(t.Context(), now, state.RuleFromForTest(rule), results, nil, nil)
 	return rule, transitions, err
 }
 

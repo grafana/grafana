@@ -173,13 +173,13 @@ func (e *Engine) Test(ctx context.Context, user identity.Requester, rule *models
 	if folderTitle == "" {
 		folderTitle = "Backtesting"
 	}
-	engineRule := enginerule.Decode(
+	r := enginerule.Decode(
 		[]*models.AlertRule{rule},
 		map[models.FolderKey]string{rule.GetFolderKey(): folderTitle},
 		nil,
 		enginerule.DecodeOptions{Features: e.featureToggles, MinInterval: e.minInterval},
 	)[0]
-	extraLabels := state.GetRuleExtraLabels(engineRule, folderTitle, !e.disableGrafanaFolder)
+	extraLabels := state.GetRuleExtraLabels(r, folderTitle, !e.disableGrafanaFolder)
 
 	processFn := func(idx int, currentTime time.Time, results eval.Results) (bool, error) {
 		// init the builder. Do the best guess for the size of the result
@@ -189,7 +189,7 @@ func (e *Engine) Test(ctx context.Context, user identity.Requester, rule *models
 				builder.AddWarn(warn)
 			}
 		}
-		states, err := stateMgr.ProcessEvalResults(ruleCtx, currentTime, engineRule, results, extraLabels, nil)
+		states, err := stateMgr.ProcessEvalResults(ruleCtx, currentTime, r, results, extraLabels, nil)
 		if err != nil {
 			return false, err
 		}

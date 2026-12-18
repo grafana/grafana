@@ -238,8 +238,8 @@ func TestEvaluationRunner_PersisterIsActive(t *testing.T) {
 		rule := models.RuleGen.GenerateRef()
 		now := clk.Now()
 		results := eval.GenerateResults(1, eval.ResultGen(eval.WithEvaluatedAt(now)))
-		engineRule := enginerule.Decode([]*models.AlertRule{rule}, nil, nil, enginerule.DecodeOptions{Features: featuremgmt.WithFeatures()})[0]
-		_, _ = h.ng.stateManager.ProcessEvalResults(h.ctx, now, engineRule, results, make(data.Labels), nil)
+		r := enginerule.Decode([]*models.AlertRule{rule}, nil, nil, enginerule.DecodeOptions{Features: featuremgmt.WithFeatures()})[0]
+		_, _ = h.ng.stateManager.ProcessEvalResults(h.ctx, now, r, results, make(data.Labels), nil)
 
 		var saveCount int
 		for _, op := range fakeStore.RecordedOps() {

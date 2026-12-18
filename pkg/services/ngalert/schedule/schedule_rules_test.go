@@ -6,7 +6,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/grafana/grafana/pkg/services/ngalert/engine/rule"
+	enginerule "github.com/grafana/grafana/pkg/services/ngalert/engine/rule"
 	"github.com/grafana/grafana/pkg/services/ngalert/models"
 )
 
@@ -44,10 +44,10 @@ func TestScheduleRulesOutput(t *testing.T) {
 		group      string
 		groupIndex int
 		interval   time.Duration
-		sequence   *rule.SequenceRef
+		sequence   *enginerule.SequenceRef
 	}
-	member := func(index int) *rule.SequenceRef {
-		return &rule.SequenceRef{ID: "rules-seq", Index: index, Interval: 10 * time.Minute, Source: rule.SequenceFromStore}
+	member := func(index int) *enginerule.SequenceRef {
+		return &enginerule.SequenceRef{ID: "rules-seq", Index: index, Interval: 10 * time.Minute, Source: enginerule.SequenceFromStore}
 	}
 	expected := map[string]shown{
 		"lone":     {group: "lone-group", groupIndex: 1, interval: time.Minute},

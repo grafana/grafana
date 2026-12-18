@@ -16,7 +16,7 @@ import (
 	"github.com/grafana/grafana/pkg/infra/tracing"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/services/ngalert/api/tooling/definitions"
-	"github.com/grafana/grafana/pkg/services/ngalert/engine/rule"
+	enginerule "github.com/grafana/grafana/pkg/services/ngalert/engine/rule"
 	"github.com/grafana/grafana/pkg/services/ngalert/eval"
 	"github.com/grafana/grafana/pkg/services/ngalert/metrics"
 	ngmodels "github.com/grafana/grafana/pkg/services/ngalert/models"
@@ -186,7 +186,7 @@ func NewScheduler(cfg SchedulerCfg, stateManager *state.Manager) *schedule {
 		seriesBudget:         cfg.SeriesBudget,
 		stateManager:         stateManager,
 		schedulableAlertRules: alertRulesRegistry{
-			rules:           make(map[ngmodels.AlertRuleKey]*rule.Rule),
+			rules:           make(map[ngmodels.AlertRuleKey]*enginerule.Rule),
 			minRuleInterval: cfg.MinRuleInterval,
 			features:        cfg.FeatureToggles,
 		},
@@ -216,7 +216,7 @@ func (sch *schedule) Run(ctx context.Context) error {
 // Rules fetches the entire set of rules considered for evaluation by the scheduler on the next tick.
 // Such rules are not guaranteed to have been evaluated by the scheduler.
 // Rules returns all supplementary metadata for the rules that is stored by the scheduler - namely, the set of folder titles.
-func (sch *schedule) Rules() ([]*rule.Rule, map[ngmodels.FolderKey]string) {
+func (sch *schedule) Rules() ([]*enginerule.Rule, map[ngmodels.FolderKey]string) {
 	return sch.schedulableAlertRules.scheduled()
 }
 
@@ -352,14 +352,14 @@ func (sch *schedule) processTick(ctx context.Context, dispatcherGroup *errgroup.
 		sch.evalAppliedFunc,
 		sch.stopAppliedFunc,
 	)
-	for _, e := range scheduled {
-		key := e.Key()
-		ruleType := e.RuleKey().Type
+	for _, rule := range scheduled {
+		key := rule.Key()
+		ruleType := rule.RuleKey().Type
 		logger := sch.log.FromContext(ctx).New(key.LogContext()...)
 
 		var folderTitle string
 		if !sch.disableGrafanaFolder {
-			folderUID := e.FolderUID()
+			folderUID := rule.FolderUID()
 			title, ok := folderTitles[ngmodels.FolderKey{OrgID: key.OrgID, UID: folderUID}]
 			if ok {
 				folderTitle = title
@@ -368,10 +368,10 @@ func (sch *schedule) processTick(ctx context.Context, dispatcherGroup *errgroup.
 			}
 		}
 
-		rf := ruleWithFolder{engine: e, folderTitle: folderTitle}
+		rf := ruleWithFolder{rule: rule, folderTitle: folderTitle}
 		ruleRoutine, newRoutine := sch.registry.getOrCreate(ctx, rf, ruleFactory)
 
-		intervalSeconds := int64(e.Interval().Seconds())
+		intervalSeconds := int64(rule.Interval().Seconds())
 		invalidInterval := intervalSeconds%int64(sch.baseInterval.Seconds()) != 0
 
 		if ruleType != ruleRoutine.Type() {
@@ -391,33 +391,33 @@ func (sch *schedule) processTick(ctx context.Context, dispatcherGroup *errgroup.
 		if invalidInterval {
 			// this is expected to be always false
 			// given that we validate interval during alert rule updates
-			logger.Warn("Rule has an invalid interval and will be ignored. Interval should be divided exactly by scheduler interval", "ruleInterval", e.Interval(), "schedulerInterval", sch.baseInterval)
+			logger.Warn("Rule has an invalid interval and will be ignored. Interval should be divided exactly by scheduler interval", "ruleInterval", rule.Interval(), "schedulerInterval", sch.baseInterval)
 			continue
 		}
 
 		itemFrequency := intervalSeconds / int64(sch.baseInterval.Seconds())
-		offset := jitterOffsetInTicks(e.EvalUnit(), e.Interval(), sch.baseInterval, sch.jitterEvaluations)
+		offset := jitterOffsetInTicks(rule.EvalUnit(), rule.Interval(), sch.baseInterval, sch.jitterEvaluations)
 		isReadyToRun := intervalSeconds != 0 && (tickNum%itemFrequency)-offset == 0
 
 		if isReadyToRun {
 			logger.Debug("Rule is ready to run on the current tick", "tick", tick, "frequency", itemFrequency, "offset", offset)
 			readyToRun = append(readyToRun, readyToRunItem{ruleRoutine: ruleRoutine, Evaluation: Evaluation{
 				scheduledAt: tick,
-				engine:      e,
+				rule:        rule,
 				folderTitle: folderTitle,
 			}})
 		}
 		if _, isUpdated := updated[key]; isUpdated && !isReadyToRun {
 			// if we do not need to eval the rule, check the whether rule was just updated and if it was, notify evaluation routine about that
 			logger.Debug("Rule has been updated. Notifying evaluation routine")
-			go func(routine Rule, engine *rule.Rule, folder string) {
+			go func(routine Rule, r *enginerule.Rule, folder string) {
 				routine.Update(&Evaluation{
-					engine:      engine,
+					rule:        r,
 					folderTitle: folder,
 				})
-			}(ruleRoutine, e, folderTitle)
+			}(ruleRoutine, rule, folderTitle)
 			updatedRules = append(updatedRules, ngmodels.AlertRuleKeyWithVersion{
-				Version:      e.Version(),
+				Version:      rule.Version(),
 				AlertRuleKey: key,
 			})
 		}
@@ -461,9 +461,9 @@ func (sch *schedule) processTick(ctx context.Context, dispatcherGroup *errgroup.
 func (sch *schedule) runJobFn(next readyToRunItem, prev ...readyToRunItem) func() {
 	return func() {
 		if len(prev) > 0 {
-			sch.log.Debug("Rule evaluation triggered by previous rule", append(next.engine.Key().LogContext(), "previousRule", prev[0].engine.UID())...)
+			sch.log.Debug("Rule evaluation triggered by previous rule", append(next.rule.Key().LogContext(), "previousRule", prev[0].rule.UID())...)
 		}
-		key := next.engine.Key()
+		key := next.rule.Key()
 		success, dropped := next.ruleRoutine.Eval(&next.Evaluation)
 		if !success {
 			sch.log.Debug("Scheduled evaluation was canceled because evaluation routine was stopped", append(key.LogContext(), "time", next.scheduledAt)...)
@@ -472,7 +472,7 @@ func (sch *schedule) runJobFn(next readyToRunItem, prev ...readyToRunItem) func(
 		if dropped != nil {
 			sch.log.Warn("Tick dropped because alert rule evaluation is too slow", append(key.LogContext(), "time", next.scheduledAt, "droppedTick", dropped.scheduledAt)...)
 			orgID := fmt.Sprint(key.OrgID)
-			sch.metrics.EvaluationMissed.WithLabelValues(orgID, next.engine.Title(), "slow_evaluation").Inc()
+			sch.metrics.EvaluationMissed.WithLabelValues(orgID, next.rule.Title(), "slow_evaluation").Inc()
 		}
 	}
 }

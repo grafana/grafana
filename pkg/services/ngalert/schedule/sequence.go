@@ -5,7 +5,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/grafana/grafana/pkg/services/ngalert/engine/rule"
+	enginerule "github.com/grafana/grafana/pkg/services/ngalert/engine/rule"
 )
 
 // sequence represents a group of rules that should be evaluated in order.
@@ -13,7 +13,7 @@ import (
 // is being represented.
 type sequence readyToRunItem
 
-// buildSequences organizes rules into evaluation sequences where rules in the same engine sequence
+// buildSequences organizes rules into evaluation sequences where rules in the same sequence
 // are linked together. The first rule in each sequence will trigger the evaluation of subsequent
 // rules in that sequence through the afterEval callback.
 //
@@ -28,14 +28,14 @@ func (sch *schedule) buildSequences(items []readyToRunItem, runJobFn func(next r
 	result := make([]sequence, 0, len(items))
 
 	// Step 1: Group the rules that are in a sequence by their evaluation unit
-	units := map[rule.EvalUnitKey][]readyToRunItem{}
-	var keys []rule.EvalUnitKey
+	units := map[enginerule.EvalUnitKey][]readyToRunItem{}
+	var keys []enginerule.EvalUnitKey
 	for _, item := range items {
-		if item.engine.Sequence() == nil {
+		if item.rule.Sequence() == nil {
 			result = append(result, sequence(item))
 			continue
 		}
-		u := item.engine.EvalUnit()
+		u := item.rule.EvalUnit()
 		i, ok := units[u]
 		if !ok {
 			keys = append(keys, u)
@@ -51,21 +51,21 @@ func (sch *schedule) buildSequences(items []readyToRunItem, runJobFn func(next r
 
 	// sort the sequences by UID
 	slices.SortFunc(result, func(a, b sequence) int {
-		return strings.Compare(a.engine.UID(), b.engine.UID())
+		return strings.Compare(a.rule.UID(), b.rule.UID())
 	})
 
 	return result
 }
 
-func (sch *schedule) buildSequence(unit rule.EvalUnitKey, unitItems []readyToRunItem, runJobFn func(next readyToRunItem, prev ...readyToRunItem) func()) sequence {
+func (sch *schedule) buildSequence(unit enginerule.EvalUnitKey, unitItems []readyToRunItem, runJobFn func(next readyToRunItem, prev ...readyToRunItem) func()) sequence {
 	if len(unitItems) < 2 {
 		return sequence(unitItems[0])
 	}
 
 	slices.SortFunc(unitItems, func(a, b readyToRunItem) int {
 		return cmp.Or(
-			cmp.Compare(a.engine.Sequence().Index, b.engine.Sequence().Index),
-			cmp.Compare(a.engine.LegacyID(), b.engine.LegacyID()),
+			cmp.Compare(a.rule.Sequence().Index, b.rule.Sequence().Index),
+			cmp.Compare(a.rule.LegacyID(), b.rule.LegacyID()),
 		)
 	})
 
@@ -76,7 +76,7 @@ func (sch *schedule) buildSequence(unit rule.EvalUnitKey, unitItems []readyToRun
 
 	uids := make([]string, 0, len(unitItems))
 	for _, item := range unitItems {
-		uids = append(uids, item.engine.UID())
+		uids = append(uids, item.rule.UID())
 	}
 	sch.log.Debug("Sequence created", "unit", unit.String(), "sequence", strings.Join(uids, "->"))
 

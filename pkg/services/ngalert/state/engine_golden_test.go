@@ -27,7 +27,7 @@ import (
 // (the engine rule type) can prove it did not change them. The expected values were recorded by running
 // the tests on unmodified main. Do not update them to make a refactor pass.
 
-// decodeGolden decodes r on its own, as the engine rule state is given for it.
+// decodeGolden decodes r on its own, as state is given it.
 func decodeGolden(r *models.AlertRule, features featuremgmt.FeatureToggles) *enginerule.Rule {
 	return enginerule.Decode([]*models.AlertRule{r}, nil, nil, enginerule.DecodeOptions{Features: features})[0]
 }
@@ -135,9 +135,9 @@ func TestGoldenCacheIDsAndLabels(t *testing.T) {
 					Log:           log.New("ngalert.state.manager"),
 				}, state.NewNoopPersister())
 
-				engineRule := decodeGolden(rule, features)
-				extra := state.GetRuleExtraLabels(engineRule, folderTitle, v.includeFolder)
-				transitions, err := st.ProcessEvalResults(t.Context(), evaluatedAt, engineRule, s.results(), extra, nil)
+				r := decodeGolden(rule, features)
+				extra := state.GetRuleExtraLabels(r, folderTitle, v.includeFolder)
+				transitions, err := st.ProcessEvalResults(t.Context(), evaluatedAt, r, s.results(), extra, nil)
 				require.NoError(t, err)
 
 				got := make([]string, 0, len(transitions))

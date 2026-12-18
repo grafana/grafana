@@ -13,7 +13,7 @@ import (
 
 	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/infra/tracing"
-	"github.com/grafana/grafana/pkg/services/ngalert/engine/rule"
+	enginerule "github.com/grafana/grafana/pkg/services/ngalert/engine/rule"
 	"github.com/grafana/grafana/pkg/services/ngalert/eval"
 	"github.com/grafana/grafana/pkg/services/ngalert/metrics"
 	ngModels "github.com/grafana/grafana/pkg/services/ngalert/models"
@@ -323,7 +323,7 @@ func (st *Manager) ForgetStateByRuleUID(ctx context.Context, ruleKey ngModels.Ru
 
 // ResetStateByRuleUID removes the rule instances from cache and instanceStore and saves state history. If the state
 // history has to be saved, rule must not be nil.
-func (st *Manager) ResetStateByRuleUID(ctx context.Context, r *rule.Rule, reason string) []StateTransition {
+func (st *Manager) ResetStateByRuleUID(ctx context.Context, r *enginerule.Rule, reason string) []StateTransition {
 	if r == nil {
 		return nil
 	}
@@ -353,7 +353,7 @@ func (st *Manager) ResetStateByRuleUID(ctx context.Context, r *rule.Rule, reason
 func (st *Manager) ProcessEvalResults(
 	ctx context.Context,
 	evaluatedAt time.Time,
-	r *rule.Rule,
+	r *enginerule.Rule,
 	results eval.Results,
 	extraLabels data.Labels,
 	send Sender,
