@@ -77,32 +77,34 @@ var knownUnifiedStorageKeys = map[string]string{
 }
 
 const (
-	PlaylistResource         = "playlists.playlist.grafana.app"
-	FolderResource           = "folders.folder.grafana.app"
-	DashboardResource        = "dashboards.dashboard.grafana.app"
-	ShortURLResource         = "shorturls.shorturl.grafana.app"
-	SnapshotResource         = "snapshots.dashboard.grafana.app"
-	LibraryPanelResource     = "librarypanels.dashboard.grafana.app"
-	StarsResource            = "stars.collections.grafana.app"
-	PreferencesResource      = "preferences.preferences.grafana.app"
-	DataSourceResources      = "datasources.datasource.grafana.app" // All datasources
-	QueryCacheConfigResource = "querycacheconfigs.querycaching.grafana.app"
-	minimumKVLeaseTTL        = 10 * time.Second
-	maximumKVLeaseTTL        = 10 * time.Minute
+	PlaylistResource          = "playlists.playlist.grafana.app"
+	FolderResource            = "folders.folder.grafana.app"
+	DashboardResource         = "dashboards.dashboard.grafana.app"
+	ShortURLResource          = "shorturls.shorturl.grafana.app"
+	SnapshotResource          = "snapshots.dashboard.grafana.app"
+	LibraryPanelResource      = "librarypanels.dashboard.grafana.app"
+	StarsResource             = "stars.collections.grafana.app"
+	PreferencesResource       = "preferences.preferences.grafana.app"
+	DataSourceResources       = "datasources.datasource.grafana.app" // All datasources
+	AppPluginSettingsResource = "app.plugins.grafana.app"            // All app plugin settings
+	QueryCacheConfigResource  = "querycacheconfigs.querycaching.grafana.app"
+	minimumKVLeaseTTL         = 10 * time.Second
+	maximumKVLeaseTTL         = 10 * time.Minute
 )
 
 // MigratedUnifiedResources maps resources to a boolean indicating if migration is enabled by default
 var MigratedUnifiedResources = map[string]bool{
-	PlaylistResource:         true,  // Only Mode5!
-	FolderResource:           true,  // Only Mode5!
-	DashboardResource:        true,  // Only Mode5!
-	ShortURLResource:         true,  // Only Mode5!
-	SnapshotResource:         false, // Requires kubernetesSnapshots to be enabled by default
-	LibraryPanelResource:     false, // Explicit migration opt-in; legacy storage remains the default
-	StarsResource:            true,  // Only Mode5!
-	PreferencesResource:      true,  // Only Mode5!
-	DataSourceResources:      false,
-	QueryCacheConfigResource: false,
+	PlaylistResource:          true,  // Only Mode5!
+	FolderResource:            true,  // Only Mode5!
+	DashboardResource:         true,  // Only Mode5!
+	ShortURLResource:          true,  // Only Mode5!
+	SnapshotResource:          false, // Requires kubernetesSnapshots to be enabled by default
+	LibraryPanelResource:      false, // Explicit migration opt-in; legacy storage remains the default
+	StarsResource:             true,  // Only Mode5!
+	PreferencesResource:       true,  // Only Mode5!
+	DataSourceResources:       false,
+	AppPluginSettingsResource: false,
+	QueryCacheConfigResource:  false,
 }
 
 // applyUnifiedStorageEnvOverrides scans environment variables matching
@@ -676,10 +678,7 @@ func explicitlySet(section *ini.Section, key string) bool {
 	return section.HasKey(key) && strings.TrimSpace(section.Key(key).String()) != ""
 }
 
-const (
-	AppPluginSettingsResource = "app.plugins.grafana.app"
-	AppPluginSettingsWildcard = "app.*-app"
-)
+const AppPluginSettingsWildcard = "app.*-app"
 
 // ResolveAppSettingsStorageConfig gives the shared mode precedence over every
 // plugin. Migration settings belong to the shared resource alone.

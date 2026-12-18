@@ -685,6 +685,27 @@ func (k AlertRuleKey) LogContext() []any {
 	return []any{"rule_uid", k.UID, "org_id", k.OrgID}
 }
 
+// RuleKey identifies a rule within its kind. An alert rule and a recording rule may share a UID,
+// so the rule engine and rule state key rules by kind as well.
+type RuleKey struct {
+	OrgID int64
+	Type  RuleType
+	UID   string
+}
+
+// AlertRuleKey returns the key without the kind, as storage and the APIs use it.
+func (k RuleKey) AlertRuleKey() AlertRuleKey {
+	return AlertRuleKey{OrgID: k.OrgID, UID: k.UID}
+}
+
+func (k RuleKey) LogContext() []any {
+	return []any{"rule_uid", k.UID, "org_id", k.OrgID, "rule_type", k.Type}
+}
+
+func (k RuleKey) String() string {
+	return fmt.Sprintf("{orgID: %d, type: %s, UID: %s}", k.OrgID, k.Type, k.UID)
+}
+
 type AlertRuleKeyWithVersion struct {
 	Version      int64
 	AlertRuleKey `xorm:"extends"`
@@ -747,6 +768,11 @@ func (s AlertRuleGroupKeySorter) Less(i, j int) bool { return s.by(&s.keys[i], &
 // GetKey returns the alert definitions identifier
 func (alertRule *AlertRule) GetKey() AlertRuleKey {
 	return AlertRuleKey{OrgID: alertRule.OrgID, UID: alertRule.UID}
+}
+
+// GetRuleKey returns the identifier of the rule within its kind.
+func (alertRule *AlertRule) GetRuleKey() RuleKey {
+	return RuleKey{OrgID: alertRule.OrgID, Type: alertRule.Type(), UID: alertRule.UID}
 }
 
 // GetKeyWithGroup returns the alert definitions identifier

@@ -23,7 +23,8 @@ export function canEnterComposer(scene: DashboardScene | null): ComposerEnterChe
     editPanel ||
     editview ||
     viewPanel ||
-    isComposerMode(scene.state)
+    isComposerMode(scene.state) ||
+    scene.getComposerSession() !== undefined
   ) {
     return { ok: false, reason: 'unsupported' };
   }
@@ -33,7 +34,10 @@ export function canEnterComposer(scene: DashboardScene | null): ComposerEnterChe
   return { ok: true };
 }
 
-/** The edit permission APPLY_SPEC requires, re-checked by the apply gate on every write. */
+/**
+ * Like manual edits, Composer changes the local scene, so a managed dashboard that cannot be edited is not
+ * excluded: the save drawer keeps those changes from being saved over it, and only a copy can keep them.
+ */
 export function canStillEdit(scene: DashboardScene): boolean {
-  return isDashboardNewLayoutsEnabled() && scene.canEditDashboard() && !scene.managedResourceCannotBeEdited();
+  return isDashboardNewLayoutsEnabled() && scene.canEditDashboard();
 }
