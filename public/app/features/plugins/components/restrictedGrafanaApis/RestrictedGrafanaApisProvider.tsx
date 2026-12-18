@@ -19,8 +19,8 @@ export function RestrictedGrafanaApisProvider({
   // sessions). Each resource still checks its own flag.
   const composerEnabled = useComposerEnabled();
   const apis = useMemo(
-    () => getRestrictedGrafanaApis({ composerEnabled, dashboardMutationAPI: mutationApi }),
-    [mutationApi, composerEnabled]
+    () => getRestrictedGrafanaApis({ pluginId, composerEnabled, dashboardMutationAPI: mutationApi }),
+    [pluginId, mutationApi, composerEnabled]
   );
   return (
     <RestrictedGrafanaApisContextProvider
