@@ -697,3 +697,37 @@ func TestPollingNotifierPollsInPages(t *testing.T) {
 		require.Equal(t, []string{"g/7"}, drainEvents(events))
 	})
 }
+
+func TestPollingNotifierBoundsPollToLatestRV(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		store := newFakePollStore()
+		const writesDuringPolls = 20
+		nextRV := int64(3)
+		var want []string
+		writes := 0
+		store.duringPoll = func(selected bool) {
+			// A collection written to at least as fast as pages are read.
+			if !selected || writes >= writesDuringPolls {
+				return
+			}
+			writes++
+			rows := map[string]int64{}
+			for range 2 {
+				name := fmt.Sprintf("w%d", nextRV)
+				rows[name] = nextRV
+				want = append(want, fmt.Sprintf("%s/%d", name, nextRV))
+				nextRV++
+			}
+			store.commitAt("g", "hot", rows)
+		}
+		events := startFakePoller(t, store, func(cfg *pollingNotifierConfig) { cfg.pollPageSize = 2 })
+
+		store.commitAt("g", "hot", map[string]int64{"a": 1, "b": 2})
+		waitTicks(1)
+		// Two pages to deliver the rows below the snapshot RV, one page past it.
+		require.LessOrEqual(t, store.pollCount(), 3, "a poll must stop at the RV seen when it started")
+
+		waitTicks(50)
+		require.Equal(t, append([]string{"a/1", "b/2"}, want...), drainEvents(events))
+	})
+}

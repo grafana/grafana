@@ -171,7 +171,7 @@ func (p *pollingNotifier) poller(ctx context.Context, since groupResourceRV, str
 					}
 
 					// Poll for new events since the last known RV.
-					next, err := p.poll(ctx, group, resource, since[group][resource], stream)
+					next, err := p.poll(ctx, group, resource, since[group][resource], latestRV, stream)
 					if next > since[group][resource] {
 						since[group][resource] = next
 					}
@@ -198,9 +198,11 @@ func (p *pollingNotifier) poller(ctx context.Context, since groupResourceRV, str
 
 // poll sends the events of a collection after since, one bounded page at a
 // time, and returns the RV up to which every page has been sent, which is
-// since when nothing was sent. It returns errPollerStopped if the poller is
-// stopped while sending, even when the stream is full.
-func (p *pollingNotifier) poll(ctx context.Context, grp string, res string, since int64, stream chan<- *resource.WrittenEvent) (int64, error) {
+// since when nothing was sent. It stops paging once until is reached, so a
+// collection that keeps being written to cannot starve the others. It returns
+// errPollerStopped if the poller is stopped while sending, even when the
+// stream is full.
+func (p *pollingNotifier) poll(ctx context.Context, grp string, res string, since int64, until int64, stream chan<- *resource.WrittenEvent) (int64, error) {
 	ctx, span := tracer.Start(ctx, "sql.pollingNotifier.poll")
 	defer span.End()
 
@@ -246,7 +248,7 @@ func (p *pollingNotifier) poll(ctx context.Context, grp string, res string, sinc
 		if len(records) > 0 {
 			since = records[len(records)-1].ResourceVersion
 		}
-		if !full {
+		if !full || since >= until {
 			p.storageMetrics.PollerLatency.Observe(queryTime.Seconds())
 			return since, nil
 		}
