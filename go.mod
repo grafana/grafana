@@ -151,7 +151,7 @@ require (
 	github.com/grafana/grafana-google-sdk-go v0.4.2 // @grafana/data-sources-plugins
 	github.com/grafana/grafana-openapi-client-go v0.0.0-20231213163343-bd475d63fb79 // @grafana/grafana-backend-group
 	github.com/grafana/grafana-plugin-sdk-go v0.303.3 // @grafana/grafana-catalog
-	github.com/grafana/grafana-plugin-sdk-go/v3 v3.0.0-alpha.2.0.20261218090116-7d1e1fbd7f2c // @grafana/grafana-app-platform-squad
+	github.com/grafana/grafana-plugin-sdk-go/v3 v3.0.0-alpha.3 // @grafana/grafana-app-platform-squad
 	github.com/grafana/grafana/apps/advisor v0.0.0 // @grafana/grafana-catalog
 	github.com/grafana/grafana/apps/alerting/alertenrichment v0.0.0 // @grafana/alerting-backend
 	github.com/grafana/grafana/apps/alerting/alertrulequality v0.0.0 // @grafana/alerting-backend
@@ -733,6 +733,6 @@ replace (
 // and is otherwise pulled in as a transitive dependency.
 exclude k8s.io/client-go v12.0.0+incompatible
 
-// Until a grafana-app-sdk release requires grafana-plugin-sdk-go/v3 at 7d1e1fbd
-// (https://github.com/grafana/grafana-app-sdk/pull/1786).
-replace github.com/grafana/grafana-app-sdk => github.com/grafana/grafana-app-sdk v0.62.2-0.20261218091652-d6e86e7e61cd
+// Until grafana-app-sdk v0.68.1, which requires grafana-plugin-sdk-go/v3 v3.0.0-alpha.3,
+// is released (https://github.com/grafana/grafana-app-sdk/pull/1786).
+replace github.com/grafana/grafana-app-sdk => github.com/grafana/grafana-app-sdk v0.62.2-0.20261218112233-80dc8eddea81
