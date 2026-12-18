@@ -9347,6 +9347,26 @@
           "items": {
             "$ref": "#/definitions/TestTemplatesResult"
           }
+        },
+        "warnings": {
+          "description": "Warnings are non-fatal. A warned template still renders and appears in Results.",
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/TestTemplatesWarning"
+          }
+        }
+      }
+    },
+    "TestTemplatesWarning": {
+      "type": "object",
+      "properties": {
+        "message": {
+          "description": "Message describes the problem and how to fix it.",
+          "type": "string"
+        },
+        "name": {
+          "description": "Name of the template definition the warning applies to.",
+          "type": "string"
         }
       }
     },

@@ -51,7 +51,7 @@ func (b *IdentityAccessManagementAPIBuilder) configureStandaloneUserSearchRoute(
 		b.standaloneUserSearchLegacy, user.NewUnifiedSearchClient(index, nil, b.hiddenUsers))
 	authLabels := standaloneAuthLabelsSelector{
 		selector: dualwrite.NewSelector[user.AuthLabelProvider](opts.DualWriteService, iamv0.AuthInfoResourceInfo.GroupResource(),
-			b.standaloneAuthLabels, unifiedAuthLabels{storage: func() rest.Storage { return b.authInfoStorage }}),
+			b.standaloneAuthLabels, unifiedAuthLabels{storage: func() rest.Storage { return b.authInfoStorage }, index: index}),
 		legacy: b.standaloneAuthLabels,
 		// AuthInfo storage is registered after this route, so check per request.
 		enabled: func() bool { return b.authInfoStorage != nil },

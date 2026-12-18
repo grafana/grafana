@@ -1,18 +1,15 @@
 /**
- * Requests to enter Composer from Grafana's own UI (the dashboard mode picker, the notebook mode switch).
+ * Requests for Assistant to enter Composer.
+ * Grafana cannot start a session itself, because Assistant owns the chat and how the session shows.
+ * Assistant registers which documents it can enter. A request goes to the first listener that supports that document.
+ * A request nobody supports is never sent.
  *
- * Core cannot start a session itself: the Assistant plugin owns the chat and the presentation. Its listeners
- * say which document types they enter Composer on, and Grafana offers Composer only for those: a request
- * goes straight to the first listener that supports its resource, and a request nobody supports is never
- * made.
+ * Assistant registers only once one of its roots mounts, so a fresh load with its sidebar closed has no listener yet.
+ * Until it registers on this page, Grafana assumes dashboards when the composer API exists.
+ * A dashboard request waits up to `PENDING_REQUEST_TTL_MS` while the sidebar opens.
+ * The first listener to register gets it once, if it supports dashboards. Otherwise it is dropped.
  *
- * Until Assistant first registers in this page lifetime (a fresh load with its sidebar closed: it registers
- * only once one of its roots has mounted), Grafana assumes dashboards when Assistant can have the `composer`
- * API at all, and holds a dashboard request for up to `PENDING_REQUEST_TTL_MS` while the sidebar it opens
- * loads. The first listener to register gets it, once, if it supports dashboards; otherwise it is released.
- *
- * Process-wide on purpose: there is one picker and one plugin registration per page, and the API object it
- * backs is a module singleton too.
+ * Module-wide on purpose: there is one registration per page, same as the API object.
  */
 
 import { config } from '@grafana/runtime';
@@ -59,7 +56,7 @@ let held: { target: ComposerTarget; request: ComposerEnterRequest; at: number } 
  */
 let outstanding: { target: ComposerTarget; timer: ReturnType<typeof setTimeout> } | undefined;
 /**
- * A request that floats the extension sidebar until Composer takes over, so a sidebar the picker opens never
+ * A request that floats the extension sidebar until Composer takes over, so a sidebar a request opens never
  * paints docked first. A session that starts floating keeps the override on; a failure, expiry or teardown
  * turns it off, so the user is never left with an empty floating box. If the user docks the sidebar while it
  * waits, the override is off and the entry still goes ahead, docked.
@@ -213,7 +210,7 @@ function updateSupported(before: readonly ComposerResource[]): void {
 
 /**
  * Hands the held request to the first listener to register, once. One that does not support its resource
- * releases it instead: the sidebar stops floating and the picker shows what the dashboard is in.
+ * releases it instead: the sidebar stops floating.
  */
 function deliverHeldRequest(listener: EnterRequestListener, resources: ReadonlySet<ComposerResource>): void {
   const request = held;
@@ -230,7 +227,7 @@ function deliverHeldRequest(listener: EnterRequestListener, resources: ReadonlyS
 
 /**
  * Hands `target` to `listener`. A listener that returns `false` declines it: the request ends at once (its
- * sidebar stops floating for it, and the picker or switch stops showing it pending) and is offered to nobody else.
+ * sidebar stops floating for it, and the notebook switch stops showing it pending) and is offered to nobody else.
  * Anything else leaves it outstanding until an entry attempt settles it or it expires. Returns whether the
  * request stands.
  */

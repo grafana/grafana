@@ -1,4 +1,7 @@
+import type uPlot from 'uplot';
+
 import {
+  colorManipulator,
   type DataFrame,
   dateTimeFormat,
   type FieldConfig,
@@ -9,22 +12,13 @@ import {
   type GrafanaTheme2,
   type TimeZone,
 } from '@grafana/data';
-import {
-  AxisPlacement,
-  GraphDrawStyle,
-  GraphGradientMode,
-  ScaleDirection,
-  ScaleOrientation,
-  VisibilityMode,
-} from '@grafana/schema';
+import { AxisPlacement, GraphDrawStyle, ScaleDirection, ScaleOrientation, VisibilityMode } from '@grafana/schema';
 import { UPlotConfigBuilder } from '@grafana/ui';
 
 import { getMarkedIndex, getYRange } from './prepareChart';
 
 const LINE_WIDTH = 1.5;
 const END_DOT_SIZE = 6;
-// The area fades out toward the bottom of the chart.
-const AREA_FILL_OPACITY = 35;
 const GRID_LINES = 2;
 // Share of the y range left empty above and below the line so it is not clipped at the plot edge.
 const Y_HEADROOM = 0.1;
@@ -84,8 +78,12 @@ export interface ChartConfigOptions {
   sparkline: FieldSparkline;
   frame: DataFrame;
   theme: GrafanaTheme2;
-  /** Color of the line, the area and the end dot. */
+  /** Color of the line and the end dot. */
   color: string;
+  /** Color of the area, which fades out toward the bottom of the chart. */
+  areaColor: string;
+  /** Opacity of the area at the line, from 0 to 1. */
+  areaOpacity: number;
   showArea: boolean;
   /** Large charts show a light grid and axis labels. */
   showAxes: boolean;
@@ -95,9 +93,50 @@ export interface ChartConfigOptions {
   onHover?: (hover: ChartHover | null) => void;
 }
 
+function createAreaFill(color: string, opacity: number) {
+  return (u: uPlot) => {
+    const { top, height } = u.bbox;
+    const gradient = u.ctx.createLinearGradient(0, top, 0, top + height);
+    gradient.addColorStop(0, colorManipulator.alpha(color, opacity));
+    gradient.addColorStop(1, colorManipulator.alpha(color, 0));
+    return gradient;
+  };
+}
+
+// The shared series and axis builders have no option for a custom area fill or a dashed grid, so both are
+// applied to the uPlot config they produce.
+class ChartConfigBuilder extends UPlotConfigBuilder {
+  constructor(
+    timeZone: TimeZone | undefined,
+    private readonly extras: { areaFill?: uPlot.Series.Fill; gridDash?: number[] }
+  ) {
+    super(timeZone);
+  }
+
+  getConfig() {
+    const config = super.getConfig();
+    const { areaFill, gridDash } = this.extras;
+    if (areaFill && config.series[1]) {
+      config.series[1].fill = areaFill;
+    }
+    if (gridDash) {
+      config.axes?.forEach((axis) => {
+        if (axis.grid) {
+          axis.grid.dash = gridDash;
+        }
+      });
+    }
+    return config;
+  }
+}
+
 export function prepareChartConfig(options: ChartConfigOptions): UPlotConfigBuilder {
-  const { sparkline, frame, theme, color, showArea, showAxes, bleed, timeZone, onHover } = options;
-  const builder = new UPlotConfigBuilder(timeZone);
+  const { sparkline, frame, theme, color, areaColor, areaOpacity, showArea, showAxes, bleed, timeZone, onHover } =
+    options;
+  const builder = new ChartConfigBuilder(timeZone, {
+    areaFill: showArea ? createAreaFill(areaColor, areaOpacity) : undefined,
+    gridDash: showAxes ? GRID_DASH : undefined,
+  });
 
   const xField = frame.fields[0];
   const yField = frame.fields[1];
@@ -161,17 +200,6 @@ export function prepareChartConfig(options: ChartConfigOptions): UPlotConfigBuil
     values: (_u, splits) => splits.map(() => ''),
   });
 
-  if (showAxes) {
-    // The shared axis builder has no dash option, so set it once uPlot has built its axes.
-    builder.addHook('init', (u) => {
-      u.axes.forEach((axis) => {
-        if (axis.grid) {
-          axis.grid.dash = GRID_DASH;
-        }
-      });
-    });
-  }
-
   const markedIndex = getMarkedIndex(sparkline, frame);
   builder.addSeries({
     pxAlign: false,
@@ -180,8 +208,6 @@ export function prepareChartConfig(options: ChartConfigOptions): UPlotConfigBuil
     drawStyle: GraphDrawStyle.Line,
     lineColor: color,
     lineWidth: LINE_WIDTH,
-    fillOpacity: showArea ? AREA_FILL_OPACITY : 0,
-    gradientMode: showArea ? GraphGradientMode.Opacity : GraphGradientMode.None,
     showPoints: markedIndex >= 0 ? VisibilityMode.Always : VisibilityMode.Never,
     pointSize: END_DOT_SIZE,
     pointColor: color,
