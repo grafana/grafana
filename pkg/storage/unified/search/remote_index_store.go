@@ -327,6 +327,8 @@ func isRetryableSnapshotStoreError(ctx context.Context, err error) bool {
 	switch gcerrors.Code(err) {
 	case gcerrors.Internal, gcerrors.ResourceExhausted, gcerrors.DeadlineExceeded:
 		return true
+	default:
+		// Check other errors for transient conditions below.
 	}
 
 	var timeoutErr interface{ Timeout() bool }

@@ -60,7 +60,7 @@ func TestAuthenticate(t *testing.T) {
 			testResult: true,
 			authResponse: &authnv1.AuthenticateResponse{
 				Code:  authnv1.AuthenticateCode_AUTHENTICATE_CODE_OK,
-				Token: "bespoke-token",
+				Token: "bespoke-token", //nolint:staticcheck // Legacy authentication response.
 			},
 		})
 
@@ -96,7 +96,7 @@ func TestAuthenticate(t *testing.T) {
 			testResult: true,
 			authResponse: &authnv1.AuthenticateResponse{
 				Code:  authnv1.AuthenticateCode_AUTHENTICATE_CODE_OK,
-				Token: "should-not-reach",
+				Token: "should-not-reach", //nolint:staticcheck // Legacy authentication response.
 			},
 		})
 
@@ -119,7 +119,7 @@ func TestAuthenticate(t *testing.T) {
 			testResult: true,
 			authResponse: &authnv1.AuthenticateResponse{
 				Code:  authnv1.AuthenticateCode_AUTHENTICATE_CODE_OK,
-				Token: "handled",
+				Token: "handled", //nolint:staticcheck // Legacy authentication response.
 			},
 		})
 
@@ -140,7 +140,7 @@ func TestAuthenticate(t *testing.T) {
 			testResult: true,
 			authResponse: &authnv1.AuthenticateResponse{
 				Code:  authnv1.AuthenticateCode_AUTHENTICATE_CODE_OK,
-				Token: "from-second",
+				Token: "from-second", //nolint:staticcheck // Legacy authentication response.
 			},
 		})
 
@@ -162,7 +162,7 @@ func TestAuthenticate(t *testing.T) {
 			testResult: true,
 			authResponse: &authnv1.AuthenticateResponse{
 				Code:  authnv1.AuthenticateCode_AUTHENTICATE_CODE_OK,
-				Token: "should-not-reach",
+				Token: "should-not-reach", //nolint:staticcheck // Legacy authentication response.
 			},
 		})
 
@@ -211,7 +211,7 @@ func TestAuthenticate(t *testing.T) {
 			testResult: true,
 			authResponse: &authnv1.AuthenticateResponse{
 				Code:  authnv1.AuthenticateCode_AUTHENTICATE_CODE_OK,
-				Token: "ok",
+				Token: "ok", //nolint:staticcheck // Legacy authentication response.
 			},
 		}
 		svc.RegisterClient(client)
@@ -292,7 +292,7 @@ func TestAuthenticate_GRPCLogFields(t *testing.T) {
 			testResult: true,
 			authResponse: &authnv1.AuthenticateResponse{
 				Code:  authnv1.AuthenticateCode_AUTHENTICATE_CODE_OK,
-				Token: "tok",
+				Token: "tok", //nolint:staticcheck // Legacy authentication response.
 			},
 		})
 
