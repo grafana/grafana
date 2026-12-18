@@ -114,6 +114,7 @@
     "@grafana/plugin-e2e": "^4.0.0",
     "@grafana/test-utils": "workspace:*",
     "@manypkg/get-packages": "^3.0.0",
+    "@module-federation/enhanced": "2.9.3",
     "@nx/devkit": "24.1.1",
     "@playwright/test": "1.65.2",
     "@react-types/shared": "3.37.1",

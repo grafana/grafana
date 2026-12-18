@@ -35,6 +35,7 @@
           "target": "build"
         }
       ],
+      "inputs": ["default", "sharedPackageBuild", { "env": "GF_MF_HOST" }],
       "outputs": ["{workspaceRoot}/public/build", "{workspaceRoot}/public/build-swagger"],
       "cache": true
     },
