@@ -5,8 +5,12 @@ import { type AlertRule, type RecordingRule } from '@grafana/api-clients/rtkq/ru
 
 import { FileExportPreview } from './FileExportPreview';
 import { GrafanaExportDrawer } from './GrafanaExportDrawer';
-import { type ExportFormats, k8sManifestExportProviders } from './providers';
+import { type ExportFormats, type K8sManifestExportFormats, k8sManifestExportProviders } from './providers';
 import { sanitizeRuleForExport } from './sanitizeRuleForExport';
+
+// The rule in the list is loaded through the v0alpha1 client, but the manifest the k8s API consumes
+// is v1beta1, so the export is pinned to v1beta1 regardless of which client the list uses.
+const K8S_RULE_API_VERSION = 'rules.alerting.grafana.app/v1beta1';
 
 interface K8sRuleManifestExporterProps {
   rule: AlertRule | RecordingRule;
@@ -19,12 +23,18 @@ interface K8sRuleManifestExporterProps {
  * straight into the preview.
  */
 export function K8sRuleManifestExporter({ rule, onClose }: K8sRuleManifestExporterProps) {
-  const [activeTab, setActiveTab] = useState<ExportFormats>('yaml');
+  const [activeTab, setActiveTab] = useState<K8sManifestExportFormats>('yaml');
 
   return (
     <GrafanaExportDrawer
       activeTab={activeTab}
-      onTabChange={setActiveTab}
+      onTabChange={(tab: ExportFormats) => {
+        // The drawer is typed against every export format, but this flow only offers yaml / json,
+        // so narrow back before setting state.
+        if (tab === 'yaml' || tab === 'json') {
+          setActiveTab(tab);
+        }
+      }}
       onClose={onClose}
       formatProviders={Object.values(k8sManifestExportProviders)}
     >
@@ -35,27 +45,25 @@ export function K8sRuleManifestExporter({ rule, onClose }: K8sRuleManifestExport
 
 interface K8sRuleManifestPreviewProps {
   rule: AlertRule | RecordingRule;
-  format: ExportFormats;
+  format: K8sManifestExportFormats;
   onClose: () => void;
 }
 
 function K8sRuleManifestPreview({ rule, format, onClose }: K8sRuleManifestPreviewProps) {
   const text = useMemo(() => {
-    const sanitized = sanitizeRuleForExport(rule);
+    const sanitized = { ...sanitizeRuleForExport(rule), apiVersion: K8S_RULE_API_VERSION };
     return format === 'yaml' ? dump(sanitized, { noRefs: true }) : JSON.stringify(sanitized, null, 2);
   }, [rule, format]);
 
   const name = rule.metadata.name ?? 'rule';
 
-  // Suppress the preview's default banner: it says "format is only valid for File Provisioning",
-  // which doesn't describe a Kubernetes manifest applied through the k8s rules API.
   return (
     <FileExportPreview
       format={format}
       textDefinition={text}
       downloadFileName={name}
       onClose={onClose}
-      inlineDocumentation={null}
+      provider={k8sManifestExportProviders[format]}
     />
   );
 }

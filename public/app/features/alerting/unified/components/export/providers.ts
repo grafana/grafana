@@ -1,4 +1,4 @@
-export type ProvisioningType = 'file' | 'api' | 'terraform';
+export type ProvisioningType = 'file' | 'api' | 'terraform' | 'kubernetes';
 
 export interface ExportProvider<TFormat> {
   name: string;
@@ -32,6 +32,20 @@ export const HclExportProvider: ExportProvider<'hcl'> = {
   type: 'terraform',
 };
 
+// No formatter: the caller renders the manifest at the indent kubectl expects (2 spaces), and
+// re-indenting would make the preview diverge from Copy and Download.
+const K8sJsonExportProvider: ExportProvider<'json'> = {
+  name: 'JSON',
+  exportFormat: 'json',
+  type: 'kubernetes',
+};
+
+const K8sYamlExportProvider: ExportProvider<'yaml'> = {
+  name: 'YAML',
+  exportFormat: 'yaml',
+  type: 'kubernetes',
+};
+
 export const allGrafanaExportProviders = {
   [JsonExportProvider.exportFormat]: JsonExportProvider,
   [YamlExportProvider.exportFormat]: YamlExportProvider,
@@ -44,8 +58,9 @@ export const allGrafanaExportProviders = {
  * server-side pipelines, not by the Terraform provider.
  */
 export const k8sManifestExportProviders = {
-  [YamlExportProvider.exportFormat]: YamlExportProvider,
-  [JsonExportProvider.exportFormat]: JsonExportProvider,
+  [K8sYamlExportProvider.exportFormat]: K8sYamlExportProvider,
+  [K8sJsonExportProvider.exportFormat]: K8sJsonExportProvider,
 } as const;
 
 export type ExportFormats = keyof typeof allGrafanaExportProviders;
+export type K8sManifestExportFormats = keyof typeof k8sManifestExportProviders;

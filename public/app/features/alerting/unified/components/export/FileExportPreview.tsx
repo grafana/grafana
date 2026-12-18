@@ -25,11 +25,11 @@ interface FileExportPreviewProps {
   onClose: () => void;
 
   /**
-   * Override the banner shown above the code editor. Default shows the provider-based doc
-   * (File / API / Terraform provisioning). Pass `null` to render no banner — e.g., for
-   * Kubernetes-manifest exports where the file-provisioning copy would mislead.
+   * Caller-supplied provider. Needed when the same format maps to more than one provisioning type
+   * (e.g. `json` is both a File-provisioning and a Kubernetes-manifest export). Falls back to the
+   * file-provisioning provider for the given format when omitted.
    */
-  inlineDocumentation?: React.ReactNode | null;
+  provider?: ExportProvider<ExportFormats>;
 }
 
 export function FileExportPreview({
@@ -37,10 +37,10 @@ export function FileExportPreview({
   textDefinition,
   downloadFileName,
   onClose,
-  inlineDocumentation,
+  provider: providerOverride,
 }: FileExportPreviewProps) {
   const styles = useStyles2(fileExportPreviewStyles);
-  const provider = allGrafanaExportProviders[format];
+  const provider = providerOverride ?? allGrafanaExportProviders[format];
 
   const onDownload = useCallback(() => {
     const blob = new Blob([textDefinition], {
@@ -53,17 +53,10 @@ export function FileExportPreview({
     return provider.formatter ? provider.formatter(textDefinition) : textDefinition;
   }, [provider, textDefinition]);
 
-  const banner =
-    inlineDocumentation === undefined ? (
-      <FileExportInlineDocumentation exportProvider={provider} />
-    ) : (
-      inlineDocumentation
-    );
-
   return (
     // TODO Handle empty content
     <div className={styles.container}>
-      {banner}
+      <FileExportInlineDocumentation exportProvider={provider} />
       <div className={styles.content}>
         <AutoSizer disableWidth>
           {({ height }) => (
@@ -160,6 +153,17 @@ function FileExportInlineDocumentation({ exportProvider }: { exportProvider: Exp
           <TextLink href={DOCS_URL_TERRAFORM_PROVISIONING} external>
             Read more in the docs.
           </TextLink>
+        </Trans>
+      ),
+    },
+    kubernetes: {
+      title: t(
+        'alerting.file-export-inline-documentation.export-inline-doc.title.kubernetes-manifest-format',
+        'Kubernetes manifest format'
+      ),
+      component: (
+        <Trans i18nKey="alerting.file-export-inline-documentation.kubernetes-manifest">
+          Apply this {{ name }} manifest to the Grafana alerting API with kubectl or a server-side pipeline.
         </Trans>
       ),
     },

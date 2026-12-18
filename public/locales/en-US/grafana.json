@@ -1277,10 +1277,12 @@
         "title": {
           "apiprovisioning-format": "API-provisioning format",
           "fileprovisioning-format": "File-provisioning format",
+          "kubernetes-manifest-format": "Kubernetes manifest format",
           "terraformprovisioning-format": "Terraform-provisioning format"
         }
       },
       "file-provisioning": "{{name}} format is only valid for File Provisioning. <3>Read more in the docs.</3>",
+      "kubernetes-manifest": "Apply this {{name}} manifest to the Grafana alerting API with kubectl or a server-side pipeline.",
       "terraform-provisioning": "{{name}} format is only valid for Terraform Provisioning. <3>Read more in the docs.</3>"
     },
     "file-export-preview": {
