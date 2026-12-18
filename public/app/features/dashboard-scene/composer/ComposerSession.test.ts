@@ -452,6 +452,22 @@ describe('over an expanded panel', () => {
     expect(getDashboardMode(scene.state)).toBe(from);
     expect(paneIsOpen()).toBe(true);
   });
+
+  it('keeps the View panel pane of a panel expanded in Composer over the pane open before it, on exit to Editing', () => {
+    const scene = setup();
+    scene.setDashboardMode('edit');
+    scene.state.sidebar.openElementSettings(scene);
+    const session = ComposerSession.enter(scene);
+
+    scene.setState({ viewPanel: 'panel-1' });
+    const pane = new ViewPanelSidePane({ panelRef: findVizPanelByKey(scene, 'panel-1')!.getRef() });
+    scene.state.sidebar.openPane(pane);
+    session.exit();
+
+    expect(getDashboardMode(scene.state)).toBe('edit');
+    expect(scene.state.sidebar.state.openPane?.getId()).toBe('view-panel-pane');
+    expect(scene.state.sidebar.state.openPane === pane).toBe(true);
+  });
 });
 
 describe('why a session ended', () => {

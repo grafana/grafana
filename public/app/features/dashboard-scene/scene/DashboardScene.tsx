@@ -1066,8 +1066,7 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
     // The View panel pane belongs to the expanded panel, which stays expanded in Composer. Its panel view opens
     // it only on mount and reads fan-out and toggles from that instance, so it stays open as it is, with
     // nothing saved to restore on the way out.
-    const viewPanelPane =
-      mode === 'composer' && this.state.viewPanel && openPane?.getId() === 'view-panel-pane' ? openPane : undefined;
+    const viewPanelPane = mode === 'composer' ? this.getOpenViewPanelPane() : undefined;
     if (previous === 'edit') {
       this._sidebarBeforeViewing = viewPanelPane ? undefined : { openPane, selectionContext };
     }
@@ -1090,7 +1089,8 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
   private restoreSidebarAfterViewing() {
     const saved = this._sidebarBeforeViewing;
     this._sidebarBeforeViewing = undefined;
-    if (!saved?.openPane) {
+    // A panel expanded since then keeps its View panel pane, which its panel view won't open again.
+    if (!saved?.openPane || this.getOpenViewPanelPane()) {
       return;
     }
 
@@ -1104,6 +1104,11 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
     sidebar.setState({ selectionContext: { ...sidebar.state.selectionContext, selected } });
     // A spec replacement may have replaced the sidebar too; attach a pane belonging to this tree.
     sidebar.openPane(saved.openPane.clone());
+  }
+
+  private getOpenViewPanelPane() {
+    const { openPane } = this.state.sidebar.state;
+    return this.state.viewPanel && openPane?.getId() === 'view-panel-pane' ? openPane : undefined;
   }
 
   public openFullEditor() {
