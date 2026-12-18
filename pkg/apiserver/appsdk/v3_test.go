@@ -197,7 +197,7 @@ func newWidgetApp(t *testing.T) widgetApp {
 	var gotAPI resourceclient.APIClient
 	installer, err := NewV3AppInstaller(widgetManifest(), widgetKinds, func(api resourceclient.APIClient) (plugin.Handlers, error) {
 		gotAPI = api
-		return plugin.Handlers{Admission: w.admission, Conversion: w.conversion, RouteHandler: widgetRoutes{}}, nil
+		return plugin.Handlers{Admission: w.admission, Conversion: w.conversion, CallRoute: widgetRoutes{}}, nil
 	})
 	require.NoError(t, err)
 	w.installer = installer

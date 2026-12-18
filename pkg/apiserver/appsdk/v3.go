@@ -218,7 +218,7 @@ func (h v3Handlers) Convert(ctx context.Context, obj []byte, target schema.Group
 // CallCustomRoute serves a route with the app's route handler, and writes its
 // streamed response to w.
 func (h v3Handlers) CallCustomRoute(ctx context.Context, w app.CustomRouteResponseWriter, req *app.CustomRouteRequest) error {
-	if h.h.RouteHandler == nil {
+	if h.h.CallRoute == nil {
 		return app.ErrCustomRouteNotFound
 	}
 	id := req.ResourceIdentifier
@@ -246,7 +246,7 @@ func (h v3Handlers) CallCustomRoute(ctx context.Context, w app.CustomRouteRespon
 		call.Resource = parent.Build()
 	}
 	stream := &v3RouteWriter{ctx: ctx, w: w}
-	if err := h.h.RouteHandler.CallRoute(call.Build(), stream); err != nil {
+	if err := h.h.CallRoute.CallRoute(call.Build(), stream); err != nil {
 		return err
 	}
 	if !stream.started {
