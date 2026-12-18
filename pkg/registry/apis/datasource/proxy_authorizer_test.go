@@ -83,44 +83,47 @@ func TestProxyRouteAccessChecker(t *testing.T) {
 }
 
 func TestProxyRouteDelegatedActions(t *testing.T) {
-	for _, grantedVerb := range []string{"create", "get", "update"} {
-		t.Run(grantedVerb, func(t *testing.T) {
-			caller := authn.NewIDTokenAuthInfo(
-				authn.Claims[authn.AccessTokenClaims]{
-					Claims: jwt.Claims{Subject: "service"},
-					Rest: authn.AccessTokenClaims{Namespace: "stacks-11", DelegatedPermissions: []string{
-						"*.datasource.grafana.app/datasources:" + grantedVerb,
-					}},
-				},
-				&authn.Claims[authn.IDTokenClaims]{
-					Claims: jwt.Claims{Subject: "user:user-1"},
-					Rest:   authn.IDTokenClaims{Namespace: "stacks-11"},
-				},
-			)
-			check := proxyRouteAccessChecker(proxyAccessClient{check: func(_ context.Context, _ authlib.AuthInfo, req authlib.CheckRequest, _ string) (authlib.CheckResponse, error) {
-				// Authlib checks service delegation at the resource/verb level; user checks
-				// must still distinguish the alerting subresources and datasource UID.
-				result := authz.CheckServicePermissions(caller, req.Group, req.Resource, req.Verb)
-				require.False(t, result.ServiceCall, "user permissions must still be checked")
-				return authlib.CheckResponse{Allowed: result.Allowed}, nil
-			}})
-			for _, tc := range []struct {
-				action string
-				verb   string
-			}{
-				{"datasources:query", "create"},
-				{"alert.rules.external:read", "get"},
-				{"alert.rules.external:write", "update"},
-				{"alert.instances.external:read", "get"},
-				{"alert.instances.external:write", "update"},
-				{"alert.notifications.external:read", "get"},
-				{"alert.notifications.external:write", "update"},
-			} {
-				allowed, err := check(krequest.WithNamespace(t.Context(), "stacks-11"), &user.SignedInUser{}, "ds-1", tc.action)
-				require.NoError(t, err)
-				require.Equal(t, tc.verb == grantedVerb, allowed, tc.action)
-			}
-		})
+	for _, scope := range []string{"", "/datasources", "/datasources/query", "/datasources/alertrules", "/datasources/alertinstances", "/datasources/alertnotifications"} {
+		for _, grantedVerb := range []string{"create", "get", "update"} {
+			t.Run(scope+":"+grantedVerb, func(t *testing.T) {
+				caller := authn.NewIDTokenAuthInfo(
+					authn.Claims[authn.AccessTokenClaims]{
+						Claims: jwt.Claims{Subject: "service"},
+						Rest: authn.AccessTokenClaims{Namespace: "stacks-11", DelegatedPermissions: []string{
+							"*.datasource.grafana.app" + scope + ":" + grantedVerb,
+						}},
+					},
+					&authn.Claims[authn.IDTokenClaims]{
+						Claims: jwt.Claims{Subject: "user:user-1"},
+						Rest:   authn.IDTokenClaims{Namespace: "stacks-11"},
+					},
+				)
+				check := proxyRouteAccessChecker(proxyAccessClient{check: func(_ context.Context, _ authlib.AuthInfo, req authlib.CheckRequest, _ string) (authlib.CheckResponse, error) {
+					// Mirror authlib's service check; the real client also checks user permissions.
+					result := authz.CheckServicePermissions(caller, req.Group, req.Resource, req.Subresource, req.Verb)
+					require.False(t, result.ServiceCall, "user permissions must still be checked")
+					return authlib.CheckResponse{Allowed: result.Allowed}, nil
+				}})
+				for _, tc := range []struct {
+					action      string
+					subresource string
+					verb        string
+				}{
+					{"datasources:query", "query", "create"},
+					{"alert.rules.external:read", "alertrules", "get"},
+					{"alert.rules.external:write", "alertrules", "update"},
+					{"alert.instances.external:read", "alertinstances", "get"},
+					{"alert.instances.external:write", "alertinstances", "update"},
+					{"alert.notifications.external:read", "alertnotifications", "get"},
+					{"alert.notifications.external:write", "alertnotifications", "update"},
+				} {
+					allowed, err := check(krequest.WithNamespace(t.Context(), "stacks-11"), &user.SignedInUser{}, "ds-1", tc.action)
+					require.NoError(t, err)
+					want := tc.verb == grantedVerb && (scope == "" || scope == "/datasources" || scope == "/datasources/"+tc.subresource)
+					require.Equal(t, want, allowed, tc.action)
+				}
+			})
+		}
 	}
 }
 

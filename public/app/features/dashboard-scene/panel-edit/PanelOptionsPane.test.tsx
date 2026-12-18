@@ -48,22 +48,6 @@ jest.mock('@grafana/runtime', () => ({
   }),
 }));
 
-jest.mock('@grafana/runtime/internal', () => ({
-  ...jest.requireActual('@grafana/runtime/internal'),
-  useListedPanelPluginMetas: jest.fn().mockReturnValue({
-    loading: false,
-    error: undefined,
-    value: [
-      {
-        id: 'TestPanel',
-        name: 'Test Panel',
-        sort: 0,
-        info: { logos: { small: '' } },
-      },
-    ],
-  }),
-}));
-
 describe('PanelOptionsPane', () => {
   describe('When changing plugin', () => {
     it('Should set the cache', () => {
@@ -342,6 +326,28 @@ describe('PanelOptionsPane', () => {
 
       expect(mockOnFieldConfigChange).not.toHaveBeenCalled();
     });
+  });
+
+  it.each([
+    ['hidden-panel', 'Hidden visualization'],
+    ['missing-panel', 'Panel plugin not found (missing-panel)'],
+  ])('shows the correct editor heading for %s', async (pluginId, heading) => {
+    const { optionsPane, panel } = setupTest('panel-1');
+    const meta = {
+      ...pluginWithFieldConfig.meta,
+      id: 'hidden-panel',
+      name: 'Hidden visualization',
+      info: { ...pluginWithFieldConfig.meta.info, logos: { small: '/img/panel.svg', large: '/img/panel.svg' } },
+      hideFromList: true,
+    };
+    setPanelPluginMetas({ [meta.id]: meta });
+    try {
+      panel.setState({ pluginId });
+      render(<optionsPane.Component model={optionsPane} />);
+      expect(await screen.findByRole('heading', { name: heading })).toBeInTheDocument();
+    } finally {
+      setPanelPluginMetas({});
+    }
   });
 
   describe('Show only overrides button', () => {

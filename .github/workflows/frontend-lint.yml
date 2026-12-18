@@ -56,7 +56,7 @@ jobs:
       uses: ./.github/actions/setup-node
     - name: Install frontend dependencies
       uses: ./.github/actions/install-frontend-deps
-    - run: pnpm run prettier:check
+    - run: pnpm run format:check
     - run: pnpm run lint
     - name: Verify generated theme styles
       run: |
@@ -92,7 +92,7 @@ jobs:
         token: ${{ steps.get-github-app-token.outputs.token }}
     - name: Install frontend dependencies
       uses: ./.github/actions/install-frontend-deps
-    - run: pnpm run prettier:check
+    - run: pnpm run format:check
     - run: pnpm run lint
     - name: Verify generated theme styles
       run: |

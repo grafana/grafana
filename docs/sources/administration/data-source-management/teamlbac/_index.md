@@ -32,6 +32,10 @@ LBAC for data sources helps you:
 - **Simplify data source management:** Consolidate hundreds of data sources into one, where each team sees only its own data.
 - **Reuse dashboards:** Share the same dashboard across teams, with each team's access governed by its own rules.
 
+{{< admonition type="note" >}}
+Grafana Cloud has two features called label-based access control. This page covers LBAC for data sources, which restricts what a **Grafana team** can query from a shared data source. [LBAC with access policies](https://grafana.com/docs/grafana-cloud/platform/security-and-account-management/security-and-access/authentication-and-permissions/access-policies/label-access-policies/) restricts what a **token** can read. For a comparison, refer to [The two kinds of LBAC](https://grafana.com/docs/grafana-cloud/platform/security-and-account-management/security-and-access/authentication-and-permissions/plan-access-management/how-access-controls-work-together/#the-two-kinds-of-lbac).
+{{< /admonition >}}
+
 ## Supported data sources
 
 LBAC for data sources is generally available for Loki and Prometheus. Traces support, through Tempo or Cloud Traces, is in public preview and requires Grafana Cloud Traces as the trace backend. Support for additional data sources may be added in future updates.
@@ -96,7 +100,7 @@ To set up LBAC for data sources, refer to the guide for your data source:
 
 - **Loki:** [Configure LBAC for the Loki data source](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/administration/data-source-management/teamlbac/configure-teamlbac-for-loki/)
 - **Prometheus:** [Configure LBAC for the Prometheus data source](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/administration/data-source-management/teamlbac/configure-teamlbac-for-prometheus/)
-- **Tempo or Cloud Traces:** [Configure team LBAC for Tempo](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/administration/data-source-management/teamlbac/configure-teamlbac-for-tempo/)
+- **Tempo or Cloud Traces:** [Configure LBAC for Tempo or Cloud Traces](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/administration/data-source-management/teamlbac/configure-teamlbac-for-tempo/)
 
 For guidance on writing rules for a supported data source, refer to [Create LBAC for data sources rules](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/administration/data-source-management/teamlbac/create-teamlbac-rules/).
 

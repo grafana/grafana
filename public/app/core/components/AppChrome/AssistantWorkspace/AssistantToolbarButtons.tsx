@@ -1,7 +1,7 @@
 import { css, cx } from '@emotion/css';
 import { useEffect, useRef } from 'react';
 
-import { colorManipulator, type GrafanaTheme2 } from '@grafana/data';
+import { type GrafanaTheme2 } from '@grafana/data';
 import { useObservable } from '@grafana/data/unstable';
 import { t } from '@grafana/i18n';
 import { locationService, reportInteraction } from '@grafana/runtime';
@@ -28,11 +28,6 @@ import {
 } from './assistantWorkspaceRoute';
 
 const CHAT_ICON_GRADIENT_ID = 'grafana-assistant-chat-icon-gradient';
-// The Assistant's brand orange, the colour Exit Workspace had in the fullscreen workspace. On the light top bar it
-// is too pale to read, so light themes take a darker orange that meets 4.5:1 there and on its hover tint.
-function getExitWorkspaceOrange(theme: GrafanaTheme2) {
-  return theme.isDark ? '#FF8833' : '#A8460B';
-}
 const WORKSPACE_ICON_GRADIENT_ID = 'grafana-assistant-workspace-icon-gradient';
 
 function getOrangeColor(theme: GrafanaTheme2) {
@@ -77,7 +72,7 @@ export function AssistantToolbarButtons() {
   const workspaceEnabled = useFlagAssistantFullscreenWorkspace();
   const pageCanvasEnabled = useFlagGrafanaAssistantPageCanvas();
   const isSmallScreen = !useMediaQueryMinWidth('sm');
-  const { availableComponents, dockedComponentId, floatingHidden } = useExtensionSidebarContext();
+  const { availableComponents, dockedComponentId } = useExtensionSidebarContext();
   // The top bar also renders outside a router, so the location comes from the location service.
   const location = useObservable(locationService.getLocationObservable(), locationService.getLocation());
   const onWorkspace = isAssistantWorkspacePath(location.pathname);
@@ -86,8 +81,7 @@ export function AssistantToolbarButtons() {
   const assistantComponentId = assistantComponentTitle
     ? getComponentIdFromComponentMeta(ASSISTANT_APP_ID, assistantComponentTitle)
     : undefined;
-  // Held hidden, the sidebar reads as closed, so the button shows it instead of closing it unseen.
-  const isOpen = assistantComponentId !== undefined && dockedComponentId === assistantComponentId && !floatingHidden;
+  const isOpen = assistantComponentId !== undefined && dockedComponentId === assistantComponentId;
 
   useRememberPageBeforeWorkspace(workspaceEnabled, location, onWorkspace);
   useCollapseMegaMenuOnWorkspace(workspaceEnabled && onWorkspace);
@@ -103,7 +97,6 @@ export function AssistantToolbarButtons() {
       <>
         <ToolbarButton
           icon="signout"
-          className={styles.exitButton}
           onClick={() => {
             reportInteraction('grafana_assistant_workspace', { action: 'exit' });
             locationService.push(getPageBeforeWorkspace()?.url ?? '/');
@@ -172,11 +165,10 @@ function useRememberPageBeforeWorkspace(
   location: { pathname: string; search: string; hash: string },
   onWorkspace: boolean
 ) {
-  const { dockedComponentId, setDockedComponentId, floatingHidden } = useExtensionSidebarContext();
+  const { dockedComponentId, setDockedComponentId } = useExtensionSidebarContext();
   const previousPathname = useRef(location.pathname);
   const { pathname, search, hash } = location;
-  const assistantDocked =
-    !floatingHidden && getComponentMetaFromComponentId(dockedComponentId ?? '')?.pluginId === ASSISTANT_APP_ID;
+  const assistantDocked = getComponentMetaFromComponentId(dockedComponentId ?? '')?.pluginId === ASSISTANT_APP_ID;
 
   useEffect(() => {
     const leftWorkspace = isAssistantWorkspacePath(previousPathname.current) && !onWorkspace;
@@ -229,14 +221,6 @@ const getStyles = (theme: GrafanaTheme2) => ({
   button: css({
     color: theme.colors.text.primary,
     fontWeight: theme.typography.fontWeightRegular,
-  }),
-  exitButton: css({
-    color: getExitWorkspaceOrange(theme),
-    border: `1px solid ${colorManipulator.alpha(getExitWorkspaceOrange(theme), 0.4)}`,
-    '&:hover:where(:not(:disabled))': {
-      color: getExitWorkspaceOrange(theme),
-      background: colorManipulator.alpha(getExitWorkspaceOrange(theme), 0.16),
-    },
   }),
   chatButtonActive: css({
     '&:hover, &:focus': {

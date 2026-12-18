@@ -369,8 +369,7 @@ func TestSpecProperty(t *testing.T) {
 // The generic unstructured models are how the route builder describes a manifest
 // kind's bodies before postProcessManifestKinds points them at the kind's own
 // schema. Once it has, nothing refers to them and they are noise in a published
-// spec -- but they still have to reach GetOpenAPIDefinitions, where server-side
-// apply resolves a manifest GVK through them.
+// spec. Route generation still needs them in GetOpenAPIDefinitions.
 func TestDropUnstructuredModels(t *testing.T) {
 	unstructuredModels := []string{
 		common.EscapeJsonPointer(openapiutil.GetCanonicalTypeName(unstructured.Unstructured{})),
@@ -411,9 +410,8 @@ func TestDropUnstructuredModels(t *testing.T) {
 		}
 	})
 
-	// GetOpenAPIDefinitions is the server's own view, and server-side apply needs
-	// the group-version-kind extension these carry.
-	t.Run("still declared for the field manager", func(t *testing.T) {
+	// Route generation still needs the generic model before post-processing.
+	t.Run("still declared for route generation", func(t *testing.T) {
 		manifest := testManifest(t)
 		b := &manifestBuilder{group: manifest.Group, manifest: manifest}
 

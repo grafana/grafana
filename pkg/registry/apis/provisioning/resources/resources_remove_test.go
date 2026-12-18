@@ -282,7 +282,7 @@ func TestRenameResourceFile(t *testing.T) {
 		require.Contains(t, err.Error(), "failed to write resource")
 		require.Equal(t, "old-folder", folderName, "should return the previous folder for cleanup")
 
-		mockClient.AssertNotCalled(t, "Delete", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
+		mockClient.AssertNotCalled(t, "Delete", mock.Anything, mock.Anything, mock.Anything)
 	})
 
 	t.Run("destination writing a secure value is rejected before the old resource is deleted", func(t *testing.T) {
@@ -330,7 +330,7 @@ func TestRenameResourceFile(t *testing.T) {
 		require.Error(t, err)
 		require.Contains(t, err.Error(), "cannot be created or removed from a github repository")
 		require.NotContains(t, err.Error(), "super-secret")
-		mockClient.AssertNotCalled(t, "Delete", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
+		mockClient.AssertNotCalled(t, "Delete", mock.Anything, mock.Anything, mock.Anything)
 	})
 
 	t.Run("different name deletes old then creates new", func(t *testing.T) {
@@ -419,7 +419,7 @@ func TestRenameResourceFile(t *testing.T) {
 		require.Error(t, err)
 		require.Contains(t, err.Error(), "failed to parse new file")
 
-		mockClient.AssertNotCalled(t, "Delete", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
+		mockClient.AssertNotCalled(t, "Delete", mock.Anything, mock.Anything, mock.Anything)
 	})
 
 	t.Run("old file read error is propagated", func(t *testing.T) {
@@ -646,7 +646,7 @@ func TestRenameResourceFile(t *testing.T) {
 
 		require.NoError(t, err, "never having existed means nothing was orphaned")
 		mockClient.AssertNumberOfCalls(t, "Get", 1)
-		mockClient.AssertNotCalled(t, "Update", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
+		mockClient.AssertNotCalled(t, "Update", mock.Anything, mock.Anything, mock.Anything)
 		require.Equal(t, "never-synced-uid", name)
 		mockClient.AssertCalled(t, "Create", mock.Anything, newObj, metav1.CreateOptions{FieldValidation: "Strict"}, mock.Anything)
 		require.Equal(t, 1, hook.called)
@@ -690,7 +690,7 @@ func TestRenameResourceFile(t *testing.T) {
 
 		require.ErrorIs(t, err, hook.err, "the hook's refusal is returned as it is")
 		require.Equal(t, 1, hook.called)
-		mockClient.AssertNotCalled(t, "Create", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
+		mockClient.AssertNotCalled(t, "Create", mock.Anything, mock.Anything, mock.Anything)
 	})
 
 	t.Run("old file parse error, never synced, ForceCreate falls back to update on AlreadyExists", func(t *testing.T) {
@@ -836,7 +836,7 @@ func TestRenameResourceFile(t *testing.T) {
 
 		require.Error(t, err)
 		require.Zero(t, hook.called, "stays fatal before anyone is asked to create")
-		mockClient.AssertNotCalled(t, "Create", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
+		mockClient.AssertNotCalled(t, "Create", mock.Anything, mock.Anything, mock.Anything)
 	})
 
 	t.Run("folder name empty when resource does not exist in grafana", func(t *testing.T) {
@@ -884,7 +884,7 @@ func TestRenameResourceFile(t *testing.T) {
 		require.Error(t, err, "write step fails (no client on newParsed)")
 		require.Contains(t, err.Error(), "failed to write resource")
 		require.Empty(t, folderName, "folder should be empty when resource does not exist in grafana")
-		mockClient.AssertNotCalled(t, "Delete", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
+		mockClient.AssertNotCalled(t, "Delete", mock.Anything, mock.Anything, mock.Anything)
 	})
 
 	t.Run("same parent folder after rename suppresses old folder signal", func(t *testing.T) {
@@ -938,7 +938,7 @@ func TestRenameResourceFile(t *testing.T) {
 			utils.AnnoKeyFolder: expectedFolderID,
 		})
 		dashClient.On("Get", mock.Anything, "dash-uid", metav1.GetOptions{}, mock.Anything).Return(grafanaObj, nil)
-		dashClient.On("Update", mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(newObj, nil)
+		dashClient.On("Update", mock.Anything, mock.Anything, mock.Anything).Return(newObj, nil)
 
 		expectMissingFolderMetadata(&repo.Mock)
 
@@ -1003,7 +1003,7 @@ func TestRenameResourceFile(t *testing.T) {
 			utils.AnnoKeyFolder: oldFolderID,
 		})
 		dashClient.On("Get", mock.Anything, "dash-uid", metav1.GetOptions{}, mock.Anything).Return(grafanaObj, nil)
-		dashClient.On("Update", mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(newObj, nil)
+		dashClient.On("Update", mock.Anything, mock.Anything, mock.Anything).Return(newObj, nil)
 
 		expectMissingFolderMetadata(&repo.Mock)
 
@@ -1025,7 +1025,7 @@ func TestRenameResourceFile(t *testing.T) {
 	fakeGVK := schema.GroupVersionKind{Group: "fake.grafana.app", Version: "v1", Kind: "Fake"}
 	fakeGVR := schema.GroupVersionResource{Group: "fake.grafana.app", Version: "v1", Resource: "fakes"}
 
-	makeRenameMocks := func(t *testing.T, oldHash, newHash string) (*repository.MockReaderWriter, *MockParser, *MockDynamicResourceInterface, *unstructured.Unstructured) {
+	makeRenameMocks := func(t *testing.T, oldHash, newHash string, invalidAnnotations ...string) (*repository.MockReaderWriter, *MockParser, *MockDynamicResourceInterface, *unstructured.Unstructured) {
 		t.Helper()
 		repo := repository.NewMockReaderWriter(t)
 		mockParser := NewMockParser(t)
@@ -1055,18 +1055,32 @@ func TestRenameResourceFile(t *testing.T) {
 		newFileInfo := &repository.FileInfo{Data: []byte(`{}`), Path: "new/x.json", Hash: newHash}
 		repo.On("Read", mock.Anything, "new/x.json", "new-ref").Return(newFileInfo, nil)
 		mockParser.On("Parse", mock.Anything, newFileInfo).Return(&ParsedResource{
-			Obj:    newObj,
-			Meta:   newMeta,
-			GVK:    fakeGVK,
-			GVR:    fakeGVR,
-			Client: mockClient,
-			Repo:   testRepoInfo(),
+			Obj:                newObj,
+			Meta:               newMeta,
+			GVK:                fakeGVK,
+			GVR:                fakeGVR,
+			Client:             mockClient,
+			Repo:               testRepoInfo(),
+			invalidAnnotations: len(invalidAnnotations),
 		}, nil)
 
 		grafanaObj := managedGrafanaObj("same-name", "default", nil)
 		mockClient.On("Get", mock.Anything, "same-name", metav1.GetOptions{}, mock.Anything).Return(grafanaObj, nil)
 		return repo, mockParser, mockClient, newObj
 	}
+
+	t.Run("rename that drops non-string annotations writes the resource and warns", func(t *testing.T) {
+		repo, mockParser, mockClient, newObj := makeRenameMocks(t, "blob-1", "blob-2", "example.com/enabled")
+		mockClient.On("Update", mock.Anything, newObj, mock.Anything, mock.Anything).Return(newObj, nil)
+
+		mgr := NewResourcesManager(repo, nil, mockParser, emptyClients(t))
+		name, _, _, _, err := mgr.RenameResourceFile(t.Context(), "old/x.json", "old-ref", "new/x.json", "new-ref", nil)
+
+		require.ErrorIs(t, err, ErrInvalidAnnotations)
+		require.EqualError(t, err, "Git Sync ignores 1 annotation whose value is not a string. Quote its value in the file to keep it.")
+		require.Equal(t, "same-name", name)
+		mockClient.AssertCalled(t, "Update", mock.Anything, newObj, mock.Anything, mock.Anything)
+	})
 
 	t.Run("same identity rename with unchanged hash sends FieldValidation Ignore", func(t *testing.T) {
 		repo, mockParser, mockClient, newObj := makeRenameMocks(t, "blob-1", "blob-1")
@@ -1079,7 +1093,7 @@ func TestRenameResourceFile(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, "same-name", name)
 		mockClient.AssertCalled(t, "Update", mock.Anything, newObj, metav1.UpdateOptions{FieldValidation: "Ignore"}, mock.Anything)
-		mockClient.AssertNotCalled(t, "Delete", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
+		mockClient.AssertNotCalled(t, "Delete", mock.Anything, mock.Anything, mock.Anything)
 	})
 
 	t.Run("same identity rename with changed hash keeps FieldValidation Strict", func(t *testing.T) {
@@ -1093,7 +1107,7 @@ func TestRenameResourceFile(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, "same-name", name)
 		mockClient.AssertCalled(t, "Update", mock.Anything, newObj, metav1.UpdateOptions{FieldValidation: "Strict"}, mock.Anything)
-		mockClient.AssertNotCalled(t, "Delete", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
+		mockClient.AssertNotCalled(t, "Delete", mock.Anything, mock.Anything, mock.Anything)
 	})
 
 	t.Run("same identity rename with empty hashes keeps FieldValidation Strict", func(t *testing.T) {

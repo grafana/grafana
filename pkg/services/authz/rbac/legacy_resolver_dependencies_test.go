@@ -25,9 +25,11 @@ func TestLegacyResolverRequiredPermissionFailureDenies(t *testing.T) {
 			return []string{"folders:uid:parent"}, nil
 		},
 	), folder.ActionFoldersRead))
-	s := NewTestService("u-1", []accesscontrol.Permission{
+	s, scopeResolverErr := NewTestService("u-1", []accesscontrol.Permission{
 		{Action: "library.panels:read", Scope: "folders:uid:parent"},
 	}, nil).WithLegacyScopeResolvers(acimpl.ProvideScopeResolverRegistry(ac), types.OrgNamespaceFormatter)
+	require.NoError(t, scopeResolverErr)
+
 	permissions := &failingLegacyFolderPermissions{PermissionStore: s.permissionStore}
 	s.permissionStore = permissions
 
@@ -80,7 +82,10 @@ func TestLegacyResolverLoadsDependenciesAfterFirstResolver(t *testing.T) {
 						return []string{"folders:uid:parent"}, nil
 					},
 				), folder.ActionFoldersRead, folder.ActionFoldersRead, "datasources:query"))
-				s = s.WithLegacyScopeResolvers(acimpl.ProvideScopeResolverRegistry(ac), types.OrgNamespaceFormatter)
+				var scopeResolverErr error
+				s, scopeResolverErr = s.WithLegacyScopeResolvers(acimpl.ProvideScopeResolverRegistry(ac), types.OrgNamespaceFormatter)
+				require.NoError(t, scopeResolverErr)
+
 				req := legacyPermissionRequest("user:u-1", "datasources:query")
 				req.Expression = combine.expression(
 					legacyPermissionExpression("datasources:query", "datasources:name:one"),
@@ -120,7 +125,10 @@ func TestLegacyResolverDependenciesDoNotChangeEvaluationPermissions(t *testing.T
 			return []string{"folders:uid:parent"}, nil
 		},
 	), folder.ActionFoldersRead))
-	s = s.WithLegacyScopeResolvers(acimpl.ProvideScopeResolverRegistry(ac), types.OrgNamespaceFormatter)
+	var scopeResolverErr error
+	s, scopeResolverErr = s.WithLegacyScopeResolvers(acimpl.ProvideScopeResolverRegistry(ac), types.OrgNamespaceFormatter)
+	require.NoError(t, scopeResolverErr)
+
 	ctx := request.WithNamespace(legacyCheckContext(t), "org-12")
 	allowed, err := s.evaluateLegacyWithResolvers(ctx, accesscontrol.EvalAll(
 		accesscontrol.EvalPermission("library.panels:read", "library.panels:uid:one"),

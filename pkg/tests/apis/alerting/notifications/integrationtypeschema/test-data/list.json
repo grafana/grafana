@@ -302,6 +302,7 @@
                 "label": "Webhook URL",
                 "placeholder": "Discord webhook URL",
                 "propertyName": "webhook_url",
+                "protected": true,
                 "required": true,
                 "secure": true,
                 "showWhen": {
@@ -334,6 +335,54 @@
                 "label": "Message Content",
                 "placeholder": "{{ template \"discord.default.message\" . }}",
                 "propertyName": "message",
+                "required": false,
+                "secure": false,
+                "showWhen": {
+                  "field": "",
+                  "is": ""
+                },
+                "validationRule": ""
+              },
+              {
+                "dependsOn": "",
+                "description": "Templated text outside the embed",
+                "element": "input",
+                "inputType": "text",
+                "label": "Content",
+                "placeholder": "",
+                "propertyName": "content",
+                "required": false,
+                "secure": false,
+                "showWhen": {
+                  "field": "",
+                  "is": ""
+                },
+                "validationRule": ""
+              },
+              {
+                "dependsOn": "",
+                "description": "Overrides the webhook username",
+                "element": "input",
+                "inputType": "text",
+                "label": "Username",
+                "placeholder": "",
+                "propertyName": "username",
+                "required": false,
+                "secure": false,
+                "showWhen": {
+                  "field": "",
+                  "is": ""
+                },
+                "validationRule": ""
+              },
+              {
+                "dependsOn": "",
+                "description": "Overrides the webhook avatar",
+                "element": "input",
+                "inputType": "text",
+                "label": "Avatar URL",
+                "placeholder": "",
+                "propertyName": "avatar_url",
                 "required": false,
                 "secure": false,
                 "showWhen": {
@@ -513,6 +562,7 @@
                     "label": "Proxy URL",
                     "placeholder": "",
                     "propertyName": "proxy_url",
+                    "protected": true,
                     "required": false,
                     "secure": false,
                     "showWhen": {
@@ -584,6 +634,54 @@
                       "is": ""
                     },
                     "subformOptions": [
+                      {
+                        "dependsOn": "",
+                        "description": "Certificate in PEM format to use when verifying the server's certificate chain.",
+                        "element": "textarea",
+                        "inputType": "text",
+                        "label": "CA Certificate",
+                        "placeholder": "",
+                        "propertyName": "ca",
+                        "required": false,
+                        "secure": false,
+                        "showWhen": {
+                          "field": "",
+                          "is": ""
+                        },
+                        "validationRule": ""
+                      },
+                      {
+                        "dependsOn": "",
+                        "description": "Client certificate in PEM format to use when connecting to the server.",
+                        "element": "textarea",
+                        "inputType": "text",
+                        "label": "Client Certificate",
+                        "placeholder": "",
+                        "propertyName": "cert",
+                        "required": false,
+                        "secure": false,
+                        "showWhen": {
+                          "field": "",
+                          "is": ""
+                        },
+                        "validationRule": ""
+                      },
+                      {
+                        "dependsOn": "",
+                        "description": "Client key in PEM format to use when connecting to the server.",
+                        "element": "textarea",
+                        "inputType": "text",
+                        "label": "Client Key",
+                        "placeholder": "",
+                        "propertyName": "key",
+                        "required": false,
+                        "secure": true,
+                        "showWhen": {
+                          "field": "",
+                          "is": ""
+                        },
+                        "validationRule": ""
+                      },
                       {
                         "dependsOn": "",
                         "description": "ServerName extension to indicate the name of the server.",
@@ -706,6 +804,7 @@
                         "label": "Token URL",
                         "placeholder": "",
                         "propertyName": "token_url",
+                        "protected": true,
                         "required": true,
                         "secure": false,
                         "showWhen": {
@@ -761,6 +860,54 @@
                           "is": ""
                         },
                         "subformOptions": [
+                          {
+                            "dependsOn": "",
+                            "description": "Certificate in PEM format to use when verifying the server's certificate chain.",
+                            "element": "textarea",
+                            "inputType": "text",
+                            "label": "CA Certificate",
+                            "placeholder": "",
+                            "propertyName": "ca",
+                            "required": false,
+                            "secure": false,
+                            "showWhen": {
+                              "field": "",
+                              "is": ""
+                            },
+                            "validationRule": ""
+                          },
+                          {
+                            "dependsOn": "",
+                            "description": "Client certificate in PEM format to use when connecting to the server.",
+                            "element": "textarea",
+                            "inputType": "text",
+                            "label": "Client Certificate",
+                            "placeholder": "",
+                            "propertyName": "cert",
+                            "required": false,
+                            "secure": false,
+                            "showWhen": {
+                              "field": "",
+                              "is": ""
+                            },
+                            "validationRule": ""
+                          },
+                          {
+                            "dependsOn": "",
+                            "description": "Client key in PEM format to use when connecting to the server.",
+                            "element": "textarea",
+                            "inputType": "text",
+                            "label": "Client Key",
+                            "placeholder": "",
+                            "propertyName": "key",
+                            "required": false,
+                            "secure": true,
+                            "showWhen": {
+                              "field": "",
+                              "is": ""
+                            },
+                            "validationRule": ""
+                          },
                           {
                             "dependsOn": "",
                             "description": "ServerName extension to indicate the name of the server.",
@@ -836,6 +983,7 @@
                         "label": "Proxy URL",
                         "placeholder": "",
                         "propertyName": "proxy_url",
+                        "protected": true,
                         "required": false,
                         "secure": false,
                         "showWhen": {
@@ -1031,6 +1179,7 @@
                 "label": "SMTP host",
                 "placeholder": "",
                 "propertyName": "smarthost",
+                "protected": true,
                 "required": false,
                 "secure": false,
                 "showWhen": {
@@ -1200,6 +1349,54 @@
                 "subformOptions": [
                   {
                     "dependsOn": "",
+                    "description": "Certificate in PEM format to use when verifying the server's certificate chain.",
+                    "element": "textarea",
+                    "inputType": "text",
+                    "label": "CA Certificate",
+                    "placeholder": "",
+                    "propertyName": "ca",
+                    "required": false,
+                    "secure": false,
+                    "showWhen": {
+                      "field": "",
+                      "is": ""
+                    },
+                    "validationRule": ""
+                  },
+                  {
+                    "dependsOn": "",
+                    "description": "Client certificate in PEM format to use when connecting to the server.",
+                    "element": "textarea",
+                    "inputType": "text",
+                    "label": "Client Certificate",
+                    "placeholder": "",
+                    "propertyName": "cert",
+                    "required": false,
+                    "secure": false,
+                    "showWhen": {
+                      "field": "",
+                      "is": ""
+                    },
+                    "validationRule": ""
+                  },
+                  {
+                    "dependsOn": "",
+                    "description": "Client key in PEM format to use when connecting to the server.",
+                    "element": "textarea",
+                    "inputType": "text",
+                    "label": "Client Key",
+                    "placeholder": "",
+                    "propertyName": "key",
+                    "required": false,
+                    "secure": true,
+                    "showWhen": {
+                      "field": "",
+                      "is": ""
+                    },
+                    "validationRule": ""
+                  },
+                  {
+                    "dependsOn": "",
                     "description": "ServerName extension to indicate the name of the server.",
                     "element": "input",
                     "inputType": "text",
@@ -1256,6 +1453,101 @@
                     "propertyName": "max_version",
                     "required": false,
                     "secure": false,
+                    "showWhen": {
+                      "field": "",
+                      "is": ""
+                    },
+                    "validationRule": ""
+                  }
+                ],
+                "validationRule": ""
+              },
+              {
+                "dependsOn": "",
+                "description": "Auto (the default) uses implicit TLS only on port 465. On always uses implicit TLS. Off uses STARTTLS if required.",
+                "element": "select",
+                "inputType": "",
+                "label": "Force implicit TLS",
+                "placeholder": "",
+                "propertyName": "force_implicit_tls",
+                "required": false,
+                "secure": false,
+                "selectOptions": [
+                  {
+                    "description": "",
+                    "label": "Auto",
+                    "value": "auto"
+                  },
+                  {
+                    "description": "",
+                    "label": "On",
+                    "value": "on"
+                  },
+                  {
+                    "description": "",
+                    "label": "Off",
+                    "value": "off"
+                  }
+                ],
+                "showWhen": {
+                  "field": "",
+                  "is": ""
+                },
+                "validationRule": ""
+              },
+              {
+                "dependsOn": "",
+                "description": "Group messages for the same alert group in an email thread.",
+                "element": "subform",
+                "inputType": "",
+                "label": "Email threading",
+                "placeholder": "",
+                "propertyName": "threading",
+                "required": false,
+                "secure": false,
+                "showWhen": {
+                  "field": "",
+                  "is": ""
+                },
+                "subformOptions": [
+                  {
+                    "dependsOn": "",
+                    "description": "",
+                    "element": "checkbox",
+                    "inputType": "",
+                    "label": "Enable threading",
+                    "placeholder": "",
+                    "propertyName": "enabled",
+                    "required": false,
+                    "secure": false,
+                    "showWhen": {
+                      "field": "",
+                      "is": ""
+                    },
+                    "validationRule": ""
+                  },
+                  {
+                    "dependsOn": "",
+                    "description": "Select a date grouping when threading is enabled.",
+                    "element": "select",
+                    "inputType": "",
+                    "label": "Thread by date",
+                    "placeholder": "",
+                    "propertyName": "thread_by_date",
+                    "required": false,
+                    "secure": false,
+                    "selectOptions": [
+                      {
+                        "description": "",
+                        "label": "No date grouping",
+                        "value": "none"
+                      },
+                      {
+                        "description": "",
+                        "label": "Daily",
+                        "value": "daily"
+                      }
+                    ],
                     "showWhen": {
                       "field": "",
                       "is": ""
@@ -1663,6 +1955,7 @@
                 "label": "API URL",
                 "placeholder": "",
                 "propertyName": "api_url",
+                "protected": true,
                 "required": true,
                 "secure": false,
                 "showWhen": {
@@ -2119,6 +2412,7 @@
                     "label": "Proxy URL",
                     "placeholder": "",
                     "propertyName": "proxy_url",
+                    "protected": true,
                     "required": false,
                     "secure": false,
                     "showWhen": {
@@ -2190,6 +2484,54 @@
                       "is": ""
                     },
                     "subformOptions": [
+                      {
+                        "dependsOn": "",
+                        "description": "Certificate in PEM format to use when verifying the server's certificate chain.",
+                        "element": "textarea",
+                        "inputType": "text",
+                        "label": "CA Certificate",
+                        "placeholder": "",
+                        "propertyName": "ca",
+                        "required": false,
+                        "secure": false,
+                        "showWhen": {
+                          "field": "",
+                          "is": ""
+                        },
+                        "validationRule": ""
+                      },
+                      {
+                        "dependsOn": "",
+                        "description": "Client certificate in PEM format to use when connecting to the server.",
+                        "element": "textarea",
+                        "inputType": "text",
+                        "label": "Client Certificate",
+                        "placeholder": "",
+                        "propertyName": "cert",
+                        "required": false,
+                        "secure": false,
+                        "showWhen": {
+                          "field": "",
+                          "is": ""
+                        },
+                        "validationRule": ""
+                      },
+                      {
+                        "dependsOn": "",
+                        "description": "Client key in PEM format to use when connecting to the server.",
+                        "element": "textarea",
+                        "inputType": "text",
+                        "label": "Client Key",
+                        "placeholder": "",
+                        "propertyName": "key",
+                        "required": false,
+                        "secure": true,
+                        "showWhen": {
+                          "field": "",
+                          "is": ""
+                        },
+                        "validationRule": ""
+                      },
                       {
                         "dependsOn": "",
                         "description": "ServerName extension to indicate the name of the server.",
@@ -2312,6 +2654,7 @@
                         "label": "Token URL",
                         "placeholder": "",
                         "propertyName": "token_url",
+                        "protected": true,
                         "required": true,
                         "secure": false,
                         "showWhen": {
@@ -2367,6 +2710,54 @@
                           "is": ""
                         },
                         "subformOptions": [
+                          {
+                            "dependsOn": "",
+                            "description": "Certificate in PEM format to use when verifying the server's certificate chain.",
+                            "element": "textarea",
+                            "inputType": "text",
+                            "label": "CA Certificate",
+                            "placeholder": "",
+                            "propertyName": "ca",
+                            "required": false,
+                            "secure": false,
+                            "showWhen": {
+                              "field": "",
+                              "is": ""
+                            },
+                            "validationRule": ""
+                          },
+                          {
+                            "dependsOn": "",
+                            "description": "Client certificate in PEM format to use when connecting to the server.",
+                            "element": "textarea",
+                            "inputType": "text",
+                            "label": "Client Certificate",
+                            "placeholder": "",
+                            "propertyName": "cert",
+                            "required": false,
+                            "secure": false,
+                            "showWhen": {
+                              "field": "",
+                              "is": ""
+                            },
+                            "validationRule": ""
+                          },
+                          {
+                            "dependsOn": "",
+                            "description": "Client key in PEM format to use when connecting to the server.",
+                            "element": "textarea",
+                            "inputType": "text",
+                            "label": "Client Key",
+                            "placeholder": "",
+                            "propertyName": "key",
+                            "required": false,
+                            "secure": true,
+                            "showWhen": {
+                              "field": "",
+                              "is": ""
+                            },
+                            "validationRule": ""
+                          },
                           {
                             "dependsOn": "",
                             "description": "ServerName extension to indicate the name of the server.",
@@ -2442,6 +2833,7 @@
                         "label": "Proxy URL",
                         "placeholder": "",
                         "propertyName": "proxy_url",
+                        "protected": true,
                         "required": false,
                         "secure": false,
                         "showWhen": {
@@ -3394,6 +3786,7 @@
                 "label": "API URL",
                 "placeholder": "",
                 "propertyName": "api_url",
+                "protected": true,
                 "required": true,
                 "secure": false,
                 "showWhen": {
@@ -3815,6 +4208,7 @@
                     "label": "Proxy URL",
                     "placeholder": "",
                     "propertyName": "proxy_url",
+                    "protected": true,
                     "required": false,
                     "secure": false,
                     "showWhen": {
@@ -3886,6 +4280,54 @@
                       "is": ""
                     },
                     "subformOptions": [
+                      {
+                        "dependsOn": "",
+                        "description": "Certificate in PEM format to use when verifying the server's certificate chain.",
+                        "element": "textarea",
+                        "inputType": "text",
+                        "label": "CA Certificate",
+                        "placeholder": "",
+                        "propertyName": "ca",
+                        "required": false,
+                        "secure": false,
+                        "showWhen": {
+                          "field": "",
+                          "is": ""
+                        },
+                        "validationRule": ""
+                      },
+                      {
+                        "dependsOn": "",
+                        "description": "Client certificate in PEM format to use when connecting to the server.",
+                        "element": "textarea",
+                        "inputType": "text",
+                        "label": "Client Certificate",
+                        "placeholder": "",
+                        "propertyName": "cert",
+                        "required": false,
+                        "secure": false,
+                        "showWhen": {
+                          "field": "",
+                          "is": ""
+                        },
+                        "validationRule": ""
+                      },
+                      {
+                        "dependsOn": "",
+                        "description": "Client key in PEM format to use when connecting to the server.",
+                        "element": "textarea",
+                        "inputType": "text",
+                        "label": "Client Key",
+                        "placeholder": "",
+                        "propertyName": "key",
+                        "required": false,
+                        "secure": true,
+                        "showWhen": {
+                          "field": "",
+                          "is": ""
+                        },
+                        "validationRule": ""
+                      },
                       {
                         "dependsOn": "",
                         "description": "ServerName extension to indicate the name of the server.",
@@ -4008,6 +4450,7 @@
                         "label": "Token URL",
                         "placeholder": "",
                         "propertyName": "token_url",
+                        "protected": true,
                         "required": true,
                         "secure": false,
                         "showWhen": {
@@ -4063,6 +4506,54 @@
                           "is": ""
                         },
                         "subformOptions": [
+                          {
+                            "dependsOn": "",
+                            "description": "Certificate in PEM format to use when verifying the server's certificate chain.",
+                            "element": "textarea",
+                            "inputType": "text",
+                            "label": "CA Certificate",
+                            "placeholder": "",
+                            "propertyName": "ca",
+                            "required": false,
+                            "secure": false,
+                            "showWhen": {
+                              "field": "",
+                              "is": ""
+                            },
+                            "validationRule": ""
+                          },
+                          {
+                            "dependsOn": "",
+                            "description": "Client certificate in PEM format to use when connecting to the server.",
+                            "element": "textarea",
+                            "inputType": "text",
+                            "label": "Client Certificate",
+                            "placeholder": "",
+                            "propertyName": "cert",
+                            "required": false,
+                            "secure": false,
+                            "showWhen": {
+                              "field": "",
+                              "is": ""
+                            },
+                            "validationRule": ""
+                          },
+                          {
+                            "dependsOn": "",
+                            "description": "Client key in PEM format to use when connecting to the server.",
+                            "element": "textarea",
+                            "inputType": "text",
+                            "label": "Client Key",
+                            "placeholder": "",
+                            "propertyName": "key",
+                            "required": false,
+                            "secure": true,
+                            "showWhen": {
+                              "field": "",
+                              "is": ""
+                            },
+                            "validationRule": ""
+                          },
                           {
                             "dependsOn": "",
                             "description": "ServerName extension to indicate the name of the server.",
@@ -4138,6 +4629,7 @@
                         "label": "Proxy URL",
                         "placeholder": "",
                         "propertyName": "proxy_url",
+                        "protected": true,
                         "required": false,
                         "secure": false,
                         "showWhen": {
@@ -4414,6 +4906,7 @@
                 "label": "URL",
                 "placeholder": "",
                 "propertyName": "url",
+                "protected": true,
                 "required": true,
                 "secure": false,
                 "showWhen": {
@@ -4901,6 +5394,7 @@
                     "label": "Proxy URL",
                     "placeholder": "",
                     "propertyName": "proxy_url",
+                    "protected": true,
                     "required": false,
                     "secure": false,
                     "showWhen": {
@@ -4972,6 +5466,54 @@
                       "is": ""
                     },
                     "subformOptions": [
+                      {
+                        "dependsOn": "",
+                        "description": "Certificate in PEM format to use when verifying the server's certificate chain.",
+                        "element": "textarea",
+                        "inputType": "text",
+                        "label": "CA Certificate",
+                        "placeholder": "",
+                        "propertyName": "ca",
+                        "required": false,
+                        "secure": false,
+                        "showWhen": {
+                          "field": "",
+                          "is": ""
+                        },
+                        "validationRule": ""
+                      },
+                      {
+                        "dependsOn": "",
+                        "description": "Client certificate in PEM format to use when connecting to the server.",
+                        "element": "textarea",
+                        "inputType": "text",
+                        "label": "Client Certificate",
+                        "placeholder": "",
+                        "propertyName": "cert",
+                        "required": false,
+                        "secure": false,
+                        "showWhen": {
+                          "field": "",
+                          "is": ""
+                        },
+                        "validationRule": ""
+                      },
+                      {
+                        "dependsOn": "",
+                        "description": "Client key in PEM format to use when connecting to the server.",
+                        "element": "textarea",
+                        "inputType": "text",
+                        "label": "Client Key",
+                        "placeholder": "",
+                        "propertyName": "key",
+                        "required": false,
+                        "secure": true,
+                        "showWhen": {
+                          "field": "",
+                          "is": ""
+                        },
+                        "validationRule": ""
+                      },
                       {
                         "dependsOn": "",
                         "description": "ServerName extension to indicate the name of the server.",
@@ -5094,6 +5636,7 @@
                         "label": "Token URL",
                         "placeholder": "",
                         "propertyName": "token_url",
+                        "protected": true,
                         "required": true,
                         "secure": false,
                         "showWhen": {
@@ -5149,6 +5692,54 @@
                           "is": ""
                         },
                         "subformOptions": [
+                          {
+                            "dependsOn": "",
+                            "description": "Certificate in PEM format to use when verifying the server's certificate chain.",
+                            "element": "textarea",
+                            "inputType": "text",
+                            "label": "CA Certificate",
+                            "placeholder": "",
+                            "propertyName": "ca",
+                            "required": false,
+                            "secure": false,
+                            "showWhen": {
+                              "field": "",
+                              "is": ""
+                            },
+                            "validationRule": ""
+                          },
+                          {
+                            "dependsOn": "",
+                            "description": "Client certificate in PEM format to use when connecting to the server.",
+                            "element": "textarea",
+                            "inputType": "text",
+                            "label": "Client Certificate",
+                            "placeholder": "",
+                            "propertyName": "cert",
+                            "required": false,
+                            "secure": false,
+                            "showWhen": {
+                              "field": "",
+                              "is": ""
+                            },
+                            "validationRule": ""
+                          },
+                          {
+                            "dependsOn": "",
+                            "description": "Client key in PEM format to use when connecting to the server.",
+                            "element": "textarea",
+                            "inputType": "text",
+                            "label": "Client Key",
+                            "placeholder": "",
+                            "propertyName": "key",
+                            "required": false,
+                            "secure": true,
+                            "showWhen": {
+                              "field": "",
+                              "is": ""
+                            },
+                            "validationRule": ""
+                          },
                           {
                             "dependsOn": "",
                             "description": "ServerName extension to indicate the name of the server.",
@@ -5224,6 +5815,7 @@
                         "label": "Proxy URL",
                         "placeholder": "",
                         "propertyName": "proxy_url",
+                        "protected": true,
                         "required": false,
                         "secure": false,
                         "showWhen": {
@@ -6262,6 +6854,7 @@
                     "label": "Proxy URL",
                     "placeholder": "",
                     "propertyName": "proxy_url",
+                    "protected": true,
                     "required": false,
                     "secure": false,
                     "showWhen": {
@@ -6333,6 +6926,54 @@
                       "is": ""
                     },
                     "subformOptions": [
+                      {
+                        "dependsOn": "",
+                        "description": "Certificate in PEM format to use when verifying the server's certificate chain.",
+                        "element": "textarea",
+                        "inputType": "text",
+                        "label": "CA Certificate",
+                        "placeholder": "",
+                        "propertyName": "ca",
+                        "required": false,
+                        "secure": false,
+                        "showWhen": {
+                          "field": "",
+                          "is": ""
+                        },
+                        "validationRule": ""
+                      },
+                      {
+                        "dependsOn": "",
+                        "description": "Client certificate in PEM format to use when connecting to the server.",
+                        "element": "textarea",
+                        "inputType": "text",
+                        "label": "Client Certificate",
+                        "placeholder": "",
+                        "propertyName": "cert",
+                        "required": false,
+                        "secure": false,
+                        "showWhen": {
+                          "field": "",
+                          "is": ""
+                        },
+                        "validationRule": ""
+                      },
+                      {
+                        "dependsOn": "",
+                        "description": "Client key in PEM format to use when connecting to the server.",
+                        "element": "textarea",
+                        "inputType": "text",
+                        "label": "Client Key",
+                        "placeholder": "",
+                        "propertyName": "key",
+                        "required": false,
+                        "secure": true,
+                        "showWhen": {
+                          "field": "",
+                          "is": ""
+                        },
+                        "validationRule": ""
+                      },
                       {
                         "dependsOn": "",
                         "description": "ServerName extension to indicate the name of the server.",
@@ -6455,6 +7096,7 @@
                         "label": "Token URL",
                         "placeholder": "",
                         "propertyName": "token_url",
+                        "protected": true,
                         "required": true,
                         "secure": false,
                         "showWhen": {
@@ -6510,6 +7152,54 @@
                           "is": ""
                         },
                         "subformOptions": [
+                          {
+                            "dependsOn": "",
+                            "description": "Certificate in PEM format to use when verifying the server's certificate chain.",
+                            "element": "textarea",
+                            "inputType": "text",
+                            "label": "CA Certificate",
+                            "placeholder": "",
+                            "propertyName": "ca",
+                            "required": false,
+                            "secure": false,
+                            "showWhen": {
+                              "field": "",
+                              "is": ""
+                            },
+                            "validationRule": ""
+                          },
+                          {
+                            "dependsOn": "",
+                            "description": "Client certificate in PEM format to use when connecting to the server.",
+                            "element": "textarea",
+                            "inputType": "text",
+                            "label": "Client Certificate",
+                            "placeholder": "",
+                            "propertyName": "cert",
+                            "required": false,
+                            "secure": false,
+                            "showWhen": {
+                              "field": "",
+                              "is": ""
+                            },
+                            "validationRule": ""
+                          },
+                          {
+                            "dependsOn": "",
+                            "description": "Client key in PEM format to use when connecting to the server.",
+                            "element": "textarea",
+                            "inputType": "text",
+                            "label": "Client Key",
+                            "placeholder": "",
+                            "propertyName": "key",
+                            "required": false,
+                            "secure": true,
+                            "showWhen": {
+                              "field": "",
+                              "is": ""
+                            },
+                            "validationRule": ""
+                          },
                           {
                             "dependsOn": "",
                             "description": "ServerName extension to indicate the name of the server.",
@@ -6585,6 +7275,7 @@
                         "label": "Proxy URL",
                         "placeholder": "",
                         "propertyName": "proxy_url",
+                        "protected": true,
                         "required": false,
                         "secure": false,
                         "showWhen": {
@@ -7063,6 +7754,7 @@
                 "label": "Webhook URL",
                 "placeholder": "",
                 "propertyName": "api_url",
+                "protected": true,
                 "required": true,
                 "secure": true,
                 "showWhen": {
@@ -7776,6 +8468,7 @@
                     "label": "Proxy URL",
                     "placeholder": "",
                     "propertyName": "proxy_url",
+                    "protected": true,
                     "required": false,
                     "secure": false,
                     "showWhen": {
@@ -7847,6 +8540,54 @@
                       "is": ""
                     },
                     "subformOptions": [
+                      {
+                        "dependsOn": "",
+                        "description": "Certificate in PEM format to use when verifying the server's certificate chain.",
+                        "element": "textarea",
+                        "inputType": "text",
+                        "label": "CA Certificate",
+                        "placeholder": "",
+                        "propertyName": "ca",
+                        "required": false,
+                        "secure": false,
+                        "showWhen": {
+                          "field": "",
+                          "is": ""
+                        },
+                        "validationRule": ""
+                      },
+                      {
+                        "dependsOn": "",
+                        "description": "Client certificate in PEM format to use when connecting to the server.",
+                        "element": "textarea",
+                        "inputType": "text",
+                        "label": "Client Certificate",
+                        "placeholder": "",
+                        "propertyName": "cert",
+                        "required": false,
+                        "secure": false,
+                        "showWhen": {
+                          "field": "",
+                          "is": ""
+                        },
+                        "validationRule": ""
+                      },
+                      {
+                        "dependsOn": "",
+                        "description": "Client key in PEM format to use when connecting to the server.",
+                        "element": "textarea",
+                        "inputType": "text",
+                        "label": "Client Key",
+                        "placeholder": "",
+                        "propertyName": "key",
+                        "required": false,
+                        "secure": true,
+                        "showWhen": {
+                          "field": "",
+                          "is": ""
+                        },
+                        "validationRule": ""
+                      },
                       {
                         "dependsOn": "",
                         "description": "ServerName extension to indicate the name of the server.",
@@ -7969,6 +8710,7 @@
                         "label": "Token URL",
                         "placeholder": "",
                         "propertyName": "token_url",
+                        "protected": true,
                         "required": true,
                         "secure": false,
                         "showWhen": {
@@ -8024,6 +8766,54 @@
                           "is": ""
                         },
                         "subformOptions": [
+                          {
+                            "dependsOn": "",
+                            "description": "Certificate in PEM format to use when verifying the server's certificate chain.",
+                            "element": "textarea",
+                            "inputType": "text",
+                            "label": "CA Certificate",
+                            "placeholder": "",
+                            "propertyName": "ca",
+                            "required": false,
+                            "secure": false,
+                            "showWhen": {
+                              "field": "",
+                              "is": ""
+                            },
+                            "validationRule": ""
+                          },
+                          {
+                            "dependsOn": "",
+                            "description": "Client certificate in PEM format to use when connecting to the server.",
+                            "element": "textarea",
+                            "inputType": "text",
+                            "label": "Client Certificate",
+                            "placeholder": "",
+                            "propertyName": "cert",
+                            "required": false,
+                            "secure": false,
+                            "showWhen": {
+                              "field": "",
+                              "is": ""
+                            },
+                            "validationRule": ""
+                          },
+                          {
+                            "dependsOn": "",
+                            "description": "Client key in PEM format to use when connecting to the server.",
+                            "element": "textarea",
+                            "inputType": "text",
+                            "label": "Client Key",
+                            "placeholder": "",
+                            "propertyName": "key",
+                            "required": false,
+                            "secure": true,
+                            "showWhen": {
+                              "field": "",
+                              "is": ""
+                            },
+                            "validationRule": ""
+                          },
                           {
                             "dependsOn": "",
                             "description": "ServerName extension to indicate the name of the server.",
@@ -8099,6 +8889,7 @@
                         "label": "Proxy URL",
                         "placeholder": "",
                         "propertyName": "proxy_url",
+                        "protected": true,
                         "required": false,
                         "secure": false,
                         "showWhen": {
@@ -8408,6 +9199,7 @@
                 "label": "API URL",
                 "placeholder": "",
                 "propertyName": "api_url",
+                "protected": true,
                 "required": false,
                 "secure": false,
                 "showWhen": {
@@ -8781,6 +9573,7 @@
                     "label": "Proxy URL",
                     "placeholder": "",
                     "propertyName": "proxy_url",
+                    "protected": true,
                     "required": false,
                     "secure": false,
                     "showWhen": {
@@ -8852,6 +9645,54 @@
                       "is": ""
                     },
                     "subformOptions": [
+                      {
+                        "dependsOn": "",
+                        "description": "Certificate in PEM format to use when verifying the server's certificate chain.",
+                        "element": "textarea",
+                        "inputType": "text",
+                        "label": "CA Certificate",
+                        "placeholder": "",
+                        "propertyName": "ca",
+                        "required": false,
+                        "secure": false,
+                        "showWhen": {
+                          "field": "",
+                          "is": ""
+                        },
+                        "validationRule": ""
+                      },
+                      {
+                        "dependsOn": "",
+                        "description": "Client certificate in PEM format to use when connecting to the server.",
+                        "element": "textarea",
+                        "inputType": "text",
+                        "label": "Client Certificate",
+                        "placeholder": "",
+                        "propertyName": "cert",
+                        "required": false,
+                        "secure": false,
+                        "showWhen": {
+                          "field": "",
+                          "is": ""
+                        },
+                        "validationRule": ""
+                      },
+                      {
+                        "dependsOn": "",
+                        "description": "Client key in PEM format to use when connecting to the server.",
+                        "element": "textarea",
+                        "inputType": "text",
+                        "label": "Client Key",
+                        "placeholder": "",
+                        "propertyName": "key",
+                        "required": false,
+                        "secure": true,
+                        "showWhen": {
+                          "field": "",
+                          "is": ""
+                        },
+                        "validationRule": ""
+                      },
                       {
                         "dependsOn": "",
                         "description": "ServerName extension to indicate the name of the server.",
@@ -8974,6 +9815,7 @@
                         "label": "Token URL",
                         "placeholder": "",
                         "propertyName": "token_url",
+                        "protected": true,
                         "required": true,
                         "secure": false,
                         "showWhen": {
@@ -9029,6 +9871,54 @@
                           "is": ""
                         },
                         "subformOptions": [
+                          {
+                            "dependsOn": "",
+                            "description": "Certificate in PEM format to use when verifying the server's certificate chain.",
+                            "element": "textarea",
+                            "inputType": "text",
+                            "label": "CA Certificate",
+                            "placeholder": "",
+                            "propertyName": "ca",
+                            "required": false,
+                            "secure": false,
+                            "showWhen": {
+                              "field": "",
+                              "is": ""
+                            },
+                            "validationRule": ""
+                          },
+                          {
+                            "dependsOn": "",
+                            "description": "Client certificate in PEM format to use when connecting to the server.",
+                            "element": "textarea",
+                            "inputType": "text",
+                            "label": "Client Certificate",
+                            "placeholder": "",
+                            "propertyName": "cert",
+                            "required": false,
+                            "secure": false,
+                            "showWhen": {
+                              "field": "",
+                              "is": ""
+                            },
+                            "validationRule": ""
+                          },
+                          {
+                            "dependsOn": "",
+                            "description": "Client key in PEM format to use when connecting to the server.",
+                            "element": "textarea",
+                            "inputType": "text",
+                            "label": "Client Key",
+                            "placeholder": "",
+                            "propertyName": "key",
+                            "required": false,
+                            "secure": true,
+                            "showWhen": {
+                              "field": "",
+                              "is": ""
+                            },
+                            "validationRule": ""
+                          },
                           {
                             "dependsOn": "",
                             "description": "ServerName extension to indicate the name of the server.",
@@ -9104,6 +9994,7 @@
                         "label": "Proxy URL",
                         "placeholder": "",
                         "propertyName": "proxy_url",
+                        "protected": true,
                         "required": false,
                         "secure": false,
                         "showWhen": {
@@ -9268,6 +10159,7 @@
                 "label": "Webhook URL",
                 "placeholder": "",
                 "propertyName": "webhook_url",
+                "protected": true,
                 "required": true,
                 "secure": true,
                 "showWhen": {
@@ -9479,6 +10371,7 @@
                     "label": "Proxy URL",
                     "placeholder": "",
                     "propertyName": "proxy_url",
+                    "protected": true,
                     "required": false,
                     "secure": false,
                     "showWhen": {
@@ -9550,6 +10443,54 @@
                       "is": ""
                     },
                     "subformOptions": [
+                      {
+                        "dependsOn": "",
+                        "description": "Certificate in PEM format to use when verifying the server's certificate chain.",
+                        "element": "textarea",
+                        "inputType": "text",
+                        "label": "CA Certificate",
+                        "placeholder": "",
+                        "propertyName": "ca",
+                        "required": false,
+                        "secure": false,
+                        "showWhen": {
+                          "field": "",
+                          "is": ""
+                        },
+                        "validationRule": ""
+                      },
+                      {
+                        "dependsOn": "",
+                        "description": "Client certificate in PEM format to use when connecting to the server.",
+                        "element": "textarea",
+                        "inputType": "text",
+                        "label": "Client Certificate",
+                        "placeholder": "",
+                        "propertyName": "cert",
+                        "required": false,
+                        "secure": false,
+                        "showWhen": {
+                          "field": "",
+                          "is": ""
+                        },
+                        "validationRule": ""
+                      },
+                      {
+                        "dependsOn": "",
+                        "description": "Client key in PEM format to use when connecting to the server.",
+                        "element": "textarea",
+                        "inputType": "text",
+                        "label": "Client Key",
+                        "placeholder": "",
+                        "propertyName": "key",
+                        "required": false,
+                        "secure": true,
+                        "showWhen": {
+                          "field": "",
+                          "is": ""
+                        },
+                        "validationRule": ""
+                      },
                       {
                         "dependsOn": "",
                         "description": "ServerName extension to indicate the name of the server.",
@@ -9672,6 +10613,7 @@
                         "label": "Token URL",
                         "placeholder": "",
                         "propertyName": "token_url",
+                        "protected": true,
                         "required": true,
                         "secure": false,
                         "showWhen": {
@@ -9727,6 +10669,54 @@
                           "is": ""
                         },
                         "subformOptions": [
+                          {
+                            "dependsOn": "",
+                            "description": "Certificate in PEM format to use when verifying the server's certificate chain.",
+                            "element": "textarea",
+                            "inputType": "text",
+                            "label": "CA Certificate",
+                            "placeholder": "",
+                            "propertyName": "ca",
+                            "required": false,
+                            "secure": false,
+                            "showWhen": {
+                              "field": "",
+                              "is": ""
+                            },
+                            "validationRule": ""
+                          },
+                          {
+                            "dependsOn": "",
+                            "description": "Client certificate in PEM format to use when connecting to the server.",
+                            "element": "textarea",
+                            "inputType": "text",
+                            "label": "Client Certificate",
+                            "placeholder": "",
+                            "propertyName": "cert",
+                            "required": false,
+                            "secure": false,
+                            "showWhen": {
+                              "field": "",
+                              "is": ""
+                            },
+                            "validationRule": ""
+                          },
+                          {
+                            "dependsOn": "",
+                            "description": "Client key in PEM format to use when connecting to the server.",
+                            "element": "textarea",
+                            "inputType": "text",
+                            "label": "Client Key",
+                            "placeholder": "",
+                            "propertyName": "key",
+                            "required": false,
+                            "secure": true,
+                            "showWhen": {
+                              "field": "",
+                              "is": ""
+                            },
+                            "validationRule": ""
+                          },
                           {
                             "dependsOn": "",
                             "description": "ServerName extension to indicate the name of the server.",
@@ -9802,6 +10792,7 @@
                         "label": "Proxy URL",
                         "placeholder": "",
                         "propertyName": "proxy_url",
+                        "protected": true,
                         "required": false,
                         "secure": false,
                         "showWhen": {
@@ -9879,6 +10870,7 @@
                 "label": "Webhook URL",
                 "placeholder": "",
                 "propertyName": "webhook_url",
+                "protected": true,
                 "required": true,
                 "secure": true,
                 "showWhen": {
@@ -10106,6 +11098,7 @@
                     "label": "Proxy URL",
                     "placeholder": "",
                     "propertyName": "proxy_url",
+                    "protected": true,
                     "required": false,
                     "secure": false,
                     "showWhen": {
@@ -10177,6 +11170,54 @@
                       "is": ""
                     },
                     "subformOptions": [
+                      {
+                        "dependsOn": "",
+                        "description": "Certificate in PEM format to use when verifying the server's certificate chain.",
+                        "element": "textarea",
+                        "inputType": "text",
+                        "label": "CA Certificate",
+                        "placeholder": "",
+                        "propertyName": "ca",
+                        "required": false,
+                        "secure": false,
+                        "showWhen": {
+                          "field": "",
+                          "is": ""
+                        },
+                        "validationRule": ""
+                      },
+                      {
+                        "dependsOn": "",
+                        "description": "Client certificate in PEM format to use when connecting to the server.",
+                        "element": "textarea",
+                        "inputType": "text",
+                        "label": "Client Certificate",
+                        "placeholder": "",
+                        "propertyName": "cert",
+                        "required": false,
+                        "secure": false,
+                        "showWhen": {
+                          "field": "",
+                          "is": ""
+                        },
+                        "validationRule": ""
+                      },
+                      {
+                        "dependsOn": "",
+                        "description": "Client key in PEM format to use when connecting to the server.",
+                        "element": "textarea",
+                        "inputType": "text",
+                        "label": "Client Key",
+                        "placeholder": "",
+                        "propertyName": "key",
+                        "required": false,
+                        "secure": true,
+                        "showWhen": {
+                          "field": "",
+                          "is": ""
+                        },
+                        "validationRule": ""
+                      },
                       {
                         "dependsOn": "",
                         "description": "ServerName extension to indicate the name of the server.",
@@ -10299,6 +11340,7 @@
                         "label": "Token URL",
                         "placeholder": "",
                         "propertyName": "token_url",
+                        "protected": true,
                         "required": true,
                         "secure": false,
                         "showWhen": {
@@ -10354,6 +11396,54 @@
                           "is": ""
                         },
                         "subformOptions": [
+                          {
+                            "dependsOn": "",
+                            "description": "Certificate in PEM format to use when verifying the server's certificate chain.",
+                            "element": "textarea",
+                            "inputType": "text",
+                            "label": "CA Certificate",
+                            "placeholder": "",
+                            "propertyName": "ca",
+                            "required": false,
+                            "secure": false,
+                            "showWhen": {
+                              "field": "",
+                              "is": ""
+                            },
+                            "validationRule": ""
+                          },
+                          {
+                            "dependsOn": "",
+                            "description": "Client certificate in PEM format to use when connecting to the server.",
+                            "element": "textarea",
+                            "inputType": "text",
+                            "label": "Client Certificate",
+                            "placeholder": "",
+                            "propertyName": "cert",
+                            "required": false,
+                            "secure": false,
+                            "showWhen": {
+                              "field": "",
+                              "is": ""
+                            },
+                            "validationRule": ""
+                          },
+                          {
+                            "dependsOn": "",
+                            "description": "Client key in PEM format to use when connecting to the server.",
+                            "element": "textarea",
+                            "inputType": "text",
+                            "label": "Client Key",
+                            "placeholder": "",
+                            "propertyName": "key",
+                            "required": false,
+                            "secure": true,
+                            "showWhen": {
+                              "field": "",
+                              "is": ""
+                            },
+                            "validationRule": ""
+                          },
                           {
                             "dependsOn": "",
                             "description": "ServerName extension to indicate the name of the server.",
@@ -10429,6 +11519,7 @@
                         "label": "Proxy URL",
                         "placeholder": "",
                         "propertyName": "proxy_url",
+                        "protected": true,
                         "required": false,
                         "secure": false,
                         "showWhen": {
@@ -10712,6 +11803,7 @@
                 "label": "API URL",
                 "placeholder": "https://api.telegram.org",
                 "propertyName": "api_url",
+                "protected": true,
                 "required": false,
                 "secure": false,
                 "showWhen": {
@@ -10745,6 +11837,22 @@
                 "placeholder": "",
                 "propertyName": "chat",
                 "required": true,
+                "secure": false,
+                "showWhen": {
+                  "field": "",
+                  "is": ""
+                },
+                "validationRule": ""
+              },
+              {
+                "dependsOn": "",
+                "description": "ID of the message thread where to send notifications",
+                "element": "input",
+                "inputType": "number",
+                "label": "Message Thread ID",
+                "placeholder": "",
+                "propertyName": "message_thread_id",
+                "required": false,
                 "secure": false,
                 "showWhen": {
                   "field": "",
@@ -10993,6 +12101,7 @@
                     "label": "Proxy URL",
                     "placeholder": "",
                     "propertyName": "proxy_url",
+                    "protected": true,
                     "required": false,
                     "secure": false,
                     "showWhen": {
@@ -11064,6 +12173,54 @@
                       "is": ""
                     },
                     "subformOptions": [
+                      {
+                        "dependsOn": "",
+                        "description": "Certificate in PEM format to use when verifying the server's certificate chain.",
+                        "element": "textarea",
+                        "inputType": "text",
+                        "label": "CA Certificate",
+                        "placeholder": "",
+                        "propertyName": "ca",
+                        "required": false,
+                        "secure": false,
+                        "showWhen": {
+                          "field": "",
+                          "is": ""
+                        },
+                        "validationRule": ""
+                      },
+                      {
+                        "dependsOn": "",
+                        "description": "Client certificate in PEM format to use when connecting to the server.",
+                        "element": "textarea",
+                        "inputType": "text",
+                        "label": "Client Certificate",
+                        "placeholder": "",
+                        "propertyName": "cert",
+                        "required": false,
+                        "secure": false,
+                        "showWhen": {
+                          "field": "",
+                          "is": ""
+                        },
+                        "validationRule": ""
+                      },
+                      {
+                        "dependsOn": "",
+                        "description": "Client key in PEM format to use when connecting to the server.",
+                        "element": "textarea",
+                        "inputType": "text",
+                        "label": "Client Key",
+                        "placeholder": "",
+                        "propertyName": "key",
+                        "required": false,
+                        "secure": true,
+                        "showWhen": {
+                          "field": "",
+                          "is": ""
+                        },
+                        "validationRule": ""
+                      },
                       {
                         "dependsOn": "",
                         "description": "ServerName extension to indicate the name of the server.",
@@ -11186,6 +12343,7 @@
                         "label": "Token URL",
                         "placeholder": "",
                         "propertyName": "token_url",
+                        "protected": true,
                         "required": true,
                         "secure": false,
                         "showWhen": {
@@ -11241,6 +12399,54 @@
                           "is": ""
                         },
                         "subformOptions": [
+                          {
+                            "dependsOn": "",
+                            "description": "Certificate in PEM format to use when verifying the server's certificate chain.",
+                            "element": "textarea",
+                            "inputType": "text",
+                            "label": "CA Certificate",
+                            "placeholder": "",
+                            "propertyName": "ca",
+                            "required": false,
+                            "secure": false,
+                            "showWhen": {
+                              "field": "",
+                              "is": ""
+                            },
+                            "validationRule": ""
+                          },
+                          {
+                            "dependsOn": "",
+                            "description": "Client certificate in PEM format to use when connecting to the server.",
+                            "element": "textarea",
+                            "inputType": "text",
+                            "label": "Client Certificate",
+                            "placeholder": "",
+                            "propertyName": "cert",
+                            "required": false,
+                            "secure": false,
+                            "showWhen": {
+                              "field": "",
+                              "is": ""
+                            },
+                            "validationRule": ""
+                          },
+                          {
+                            "dependsOn": "",
+                            "description": "Client key in PEM format to use when connecting to the server.",
+                            "element": "textarea",
+                            "inputType": "text",
+                            "label": "Client Key",
+                            "placeholder": "",
+                            "propertyName": "key",
+                            "required": false,
+                            "secure": true,
+                            "showWhen": {
+                              "field": "",
+                              "is": ""
+                            },
+                            "validationRule": ""
+                          },
                           {
                             "dependsOn": "",
                             "description": "ServerName extension to indicate the name of the server.",
@@ -11316,6 +12522,7 @@
                         "label": "Proxy URL",
                         "placeholder": "",
                         "propertyName": "proxy_url",
+                        "protected": true,
                         "required": false,
                         "secure": false,
                         "showWhen": {
@@ -11612,6 +12819,7 @@
                 "label": "API URL",
                 "placeholder": "",
                 "propertyName": "api_url",
+                "protected": true,
                 "required": false,
                 "secure": false,
                 "showWhen": {
@@ -11887,6 +13095,7 @@
                     "label": "Proxy URL",
                     "placeholder": "",
                     "propertyName": "proxy_url",
+                    "protected": true,
                     "required": false,
                     "secure": false,
                     "showWhen": {
@@ -11958,6 +13167,54 @@
                       "is": ""
                     },
                     "subformOptions": [
+                      {
+                        "dependsOn": "",
+                        "description": "Certificate in PEM format to use when verifying the server's certificate chain.",
+                        "element": "textarea",
+                        "inputType": "text",
+                        "label": "CA Certificate",
+                        "placeholder": "",
+                        "propertyName": "ca",
+                        "required": false,
+                        "secure": false,
+                        "showWhen": {
+                          "field": "",
+                          "is": ""
+                        },
+                        "validationRule": ""
+                      },
+                      {
+                        "dependsOn": "",
+                        "description": "Client certificate in PEM format to use when connecting to the server.",
+                        "element": "textarea",
+                        "inputType": "text",
+                        "label": "Client Certificate",
+                        "placeholder": "",
+                        "propertyName": "cert",
+                        "required": false,
+                        "secure": false,
+                        "showWhen": {
+                          "field": "",
+                          "is": ""
+                        },
+                        "validationRule": ""
+                      },
+                      {
+                        "dependsOn": "",
+                        "description": "Client key in PEM format to use when connecting to the server.",
+                        "element": "textarea",
+                        "inputType": "text",
+                        "label": "Client Key",
+                        "placeholder": "",
+                        "propertyName": "key",
+                        "required": false,
+                        "secure": true,
+                        "showWhen": {
+                          "field": "",
+                          "is": ""
+                        },
+                        "validationRule": ""
+                      },
                       {
                         "dependsOn": "",
                         "description": "ServerName extension to indicate the name of the server.",
@@ -12080,6 +13337,7 @@
                         "label": "Token URL",
                         "placeholder": "",
                         "propertyName": "token_url",
+                        "protected": true,
                         "required": true,
                         "secure": false,
                         "showWhen": {
@@ -12135,6 +13393,54 @@
                           "is": ""
                         },
                         "subformOptions": [
+                          {
+                            "dependsOn": "",
+                            "description": "Certificate in PEM format to use when verifying the server's certificate chain.",
+                            "element": "textarea",
+                            "inputType": "text",
+                            "label": "CA Certificate",
+                            "placeholder": "",
+                            "propertyName": "ca",
+                            "required": false,
+                            "secure": false,
+                            "showWhen": {
+                              "field": "",
+                              "is": ""
+                            },
+                            "validationRule": ""
+                          },
+                          {
+                            "dependsOn": "",
+                            "description": "Client certificate in PEM format to use when connecting to the server.",
+                            "element": "textarea",
+                            "inputType": "text",
+                            "label": "Client Certificate",
+                            "placeholder": "",
+                            "propertyName": "cert",
+                            "required": false,
+                            "secure": false,
+                            "showWhen": {
+                              "field": "",
+                              "is": ""
+                            },
+                            "validationRule": ""
+                          },
+                          {
+                            "dependsOn": "",
+                            "description": "Client key in PEM format to use when connecting to the server.",
+                            "element": "textarea",
+                            "inputType": "text",
+                            "label": "Client Key",
+                            "placeholder": "",
+                            "propertyName": "key",
+                            "required": false,
+                            "secure": true,
+                            "showWhen": {
+                              "field": "",
+                              "is": ""
+                            },
+                            "validationRule": ""
+                          },
                           {
                             "dependsOn": "",
                             "description": "ServerName extension to indicate the name of the server.",
@@ -12210,6 +13516,7 @@
                         "label": "Proxy URL",
                         "placeholder": "",
                         "propertyName": "proxy_url",
+                        "protected": true,
                         "required": false,
                         "secure": false,
                         "showWhen": {
@@ -12375,6 +13682,7 @@
                 "label": "API URL",
                 "placeholder": "https://webexapis.com/v1/messages",
                 "propertyName": "api_url",
+                "protected": true,
                 "required": false,
                 "secure": false,
                 "showWhen": {
@@ -12586,6 +13894,7 @@
                     "label": "Proxy URL",
                     "placeholder": "",
                     "propertyName": "proxy_url",
+                    "protected": true,
                     "required": false,
                     "secure": false,
                     "showWhen": {
@@ -12657,6 +13966,54 @@
                       "is": ""
                     },
                     "subformOptions": [
+                      {
+                        "dependsOn": "",
+                        "description": "Certificate in PEM format to use when verifying the server's certificate chain.",
+                        "element": "textarea",
+                        "inputType": "text",
+                        "label": "CA Certificate",
+                        "placeholder": "",
+                        "propertyName": "ca",
+                        "required": false,
+                        "secure": false,
+                        "showWhen": {
+                          "field": "",
+                          "is": ""
+                        },
+                        "validationRule": ""
+                      },
+                      {
+                        "dependsOn": "",
+                        "description": "Client certificate in PEM format to use when connecting to the server.",
+                        "element": "textarea",
+                        "inputType": "text",
+                        "label": "Client Certificate",
+                        "placeholder": "",
+                        "propertyName": "cert",
+                        "required": false,
+                        "secure": false,
+                        "showWhen": {
+                          "field": "",
+                          "is": ""
+                        },
+                        "validationRule": ""
+                      },
+                      {
+                        "dependsOn": "",
+                        "description": "Client key in PEM format to use when connecting to the server.",
+                        "element": "textarea",
+                        "inputType": "text",
+                        "label": "Client Key",
+                        "placeholder": "",
+                        "propertyName": "key",
+                        "required": false,
+                        "secure": true,
+                        "showWhen": {
+                          "field": "",
+                          "is": ""
+                        },
+                        "validationRule": ""
+                      },
                       {
                         "dependsOn": "",
                         "description": "ServerName extension to indicate the name of the server.",
@@ -12779,6 +14136,7 @@
                         "label": "Token URL",
                         "placeholder": "",
                         "propertyName": "token_url",
+                        "protected": true,
                         "required": true,
                         "secure": false,
                         "showWhen": {
@@ -12834,6 +14192,54 @@
                           "is": ""
                         },
                         "subformOptions": [
+                          {
+                            "dependsOn": "",
+                            "description": "Certificate in PEM format to use when verifying the server's certificate chain.",
+                            "element": "textarea",
+                            "inputType": "text",
+                            "label": "CA Certificate",
+                            "placeholder": "",
+                            "propertyName": "ca",
+                            "required": false,
+                            "secure": false,
+                            "showWhen": {
+                              "field": "",
+                              "is": ""
+                            },
+                            "validationRule": ""
+                          },
+                          {
+                            "dependsOn": "",
+                            "description": "Client certificate in PEM format to use when connecting to the server.",
+                            "element": "textarea",
+                            "inputType": "text",
+                            "label": "Client Certificate",
+                            "placeholder": "",
+                            "propertyName": "cert",
+                            "required": false,
+                            "secure": false,
+                            "showWhen": {
+                              "field": "",
+                              "is": ""
+                            },
+                            "validationRule": ""
+                          },
+                          {
+                            "dependsOn": "",
+                            "description": "Client key in PEM format to use when connecting to the server.",
+                            "element": "textarea",
+                            "inputType": "text",
+                            "label": "Client Key",
+                            "placeholder": "",
+                            "propertyName": "key",
+                            "required": false,
+                            "secure": true,
+                            "showWhen": {
+                              "field": "",
+                              "is": ""
+                            },
+                            "validationRule": ""
+                          },
                           {
                             "dependsOn": "",
                             "description": "ServerName extension to indicate the name of the server.",
@@ -12909,6 +14315,7 @@
                         "label": "Proxy URL",
                         "placeholder": "",
                         "propertyName": "proxy_url",
+                        "protected": true,
                         "required": false,
                         "secure": false,
                         "showWhen": {
@@ -13661,6 +15068,7 @@
                 "label": "URL",
                 "placeholder": "",
                 "propertyName": "url",
+                "protected": true,
                 "required": true,
                 "secure": true,
                 "showWhen": {
@@ -13872,6 +15280,7 @@
                     "label": "Proxy URL",
                     "placeholder": "",
                     "propertyName": "proxy_url",
+                    "protected": true,
                     "required": false,
                     "secure": false,
                     "showWhen": {
@@ -13943,6 +15352,54 @@
                       "is": ""
                     },
                     "subformOptions": [
+                      {
+                        "dependsOn": "",
+                        "description": "Certificate in PEM format to use when verifying the server's certificate chain.",
+                        "element": "textarea",
+                        "inputType": "text",
+                        "label": "CA Certificate",
+                        "placeholder": "",
+                        "propertyName": "ca",
+                        "required": false,
+                        "secure": false,
+                        "showWhen": {
+                          "field": "",
+                          "is": ""
+                        },
+                        "validationRule": ""
+                      },
+                      {
+                        "dependsOn": "",
+                        "description": "Client certificate in PEM format to use when connecting to the server.",
+                        "element": "textarea",
+                        "inputType": "text",
+                        "label": "Client Certificate",
+                        "placeholder": "",
+                        "propertyName": "cert",
+                        "required": false,
+                        "secure": false,
+                        "showWhen": {
+                          "field": "",
+                          "is": ""
+                        },
+                        "validationRule": ""
+                      },
+                      {
+                        "dependsOn": "",
+                        "description": "Client key in PEM format to use when connecting to the server.",
+                        "element": "textarea",
+                        "inputType": "text",
+                        "label": "Client Key",
+                        "placeholder": "",
+                        "propertyName": "key",
+                        "required": false,
+                        "secure": true,
+                        "showWhen": {
+                          "field": "",
+                          "is": ""
+                        },
+                        "validationRule": ""
+                      },
                       {
                         "dependsOn": "",
                         "description": "ServerName extension to indicate the name of the server.",
@@ -14065,6 +15522,7 @@
                         "label": "Token URL",
                         "placeholder": "",
                         "propertyName": "token_url",
+                        "protected": true,
                         "required": true,
                         "secure": false,
                         "showWhen": {
@@ -14120,6 +15578,54 @@
                           "is": ""
                         },
                         "subformOptions": [
+                          {
+                            "dependsOn": "",
+                            "description": "Certificate in PEM format to use when verifying the server's certificate chain.",
+                            "element": "textarea",
+                            "inputType": "text",
+                            "label": "CA Certificate",
+                            "placeholder": "",
+                            "propertyName": "ca",
+                            "required": false,
+                            "secure": false,
+                            "showWhen": {
+                              "field": "",
+                              "is": ""
+                            },
+                            "validationRule": ""
+                          },
+                          {
+                            "dependsOn": "",
+                            "description": "Client certificate in PEM format to use when connecting to the server.",
+                            "element": "textarea",
+                            "inputType": "text",
+                            "label": "Client Certificate",
+                            "placeholder": "",
+                            "propertyName": "cert",
+                            "required": false,
+                            "secure": false,
+                            "showWhen": {
+                              "field": "",
+                              "is": ""
+                            },
+                            "validationRule": ""
+                          },
+                          {
+                            "dependsOn": "",
+                            "description": "Client key in PEM format to use when connecting to the server.",
+                            "element": "textarea",
+                            "inputType": "text",
+                            "label": "Client Key",
+                            "placeholder": "",
+                            "propertyName": "key",
+                            "required": false,
+                            "secure": true,
+                            "showWhen": {
+                              "field": "",
+                              "is": ""
+                            },
+                            "validationRule": ""
+                          },
                           {
                             "dependsOn": "",
                             "description": "ServerName extension to indicate the name of the server.",
@@ -14195,6 +15701,7 @@
                         "label": "Proxy URL",
                         "placeholder": "",
                         "propertyName": "proxy_url",
+                        "protected": true,
                         "required": false,
                         "secure": false,
                         "showWhen": {
@@ -14288,6 +15795,7 @@
                 "label": "API URL",
                 "placeholder": "",
                 "propertyName": "api_url",
+                "protected": true,
                 "required": false,
                 "secure": false,
                 "showWhen": {
@@ -14607,6 +16115,7 @@
                     "label": "Proxy URL",
                     "placeholder": "",
                     "propertyName": "proxy_url",
+                    "protected": true,
                     "required": false,
                     "secure": false,
                     "showWhen": {
@@ -14678,6 +16187,54 @@
                       "is": ""
                     },
                     "subformOptions": [
+                      {
+                        "dependsOn": "",
+                        "description": "Certificate in PEM format to use when verifying the server's certificate chain.",
+                        "element": "textarea",
+                        "inputType": "text",
+                        "label": "CA Certificate",
+                        "placeholder": "",
+                        "propertyName": "ca",
+                        "required": false,
+                        "secure": false,
+                        "showWhen": {
+                          "field": "",
+                          "is": ""
+                        },
+                        "validationRule": ""
+                      },
+                      {
+                        "dependsOn": "",
+                        "description": "Client certificate in PEM format to use when connecting to the server.",
+                        "element": "textarea",
+                        "inputType": "text",
+                        "label": "Client Certificate",
+                        "placeholder": "",
+                        "propertyName": "cert",
+                        "required": false,
+                        "secure": false,
+                        "showWhen": {
+                          "field": "",
+                          "is": ""
+                        },
+                        "validationRule": ""
+                      },
+                      {
+                        "dependsOn": "",
+                        "description": "Client key in PEM format to use when connecting to the server.",
+                        "element": "textarea",
+                        "inputType": "text",
+                        "label": "Client Key",
+                        "placeholder": "",
+                        "propertyName": "key",
+                        "required": false,
+                        "secure": true,
+                        "showWhen": {
+                          "field": "",
+                          "is": ""
+                        },
+                        "validationRule": ""
+                      },
                       {
                         "dependsOn": "",
                         "description": "ServerName extension to indicate the name of the server.",
@@ -14800,6 +16357,7 @@
                         "label": "Token URL",
                         "placeholder": "",
                         "propertyName": "token_url",
+                        "protected": true,
                         "required": true,
                         "secure": false,
                         "showWhen": {
@@ -14855,6 +16413,54 @@
                           "is": ""
                         },
                         "subformOptions": [
+                          {
+                            "dependsOn": "",
+                            "description": "Certificate in PEM format to use when verifying the server's certificate chain.",
+                            "element": "textarea",
+                            "inputType": "text",
+                            "label": "CA Certificate",
+                            "placeholder": "",
+                            "propertyName": "ca",
+                            "required": false,
+                            "secure": false,
+                            "showWhen": {
+                              "field": "",
+                              "is": ""
+                            },
+                            "validationRule": ""
+                          },
+                          {
+                            "dependsOn": "",
+                            "description": "Client certificate in PEM format to use when connecting to the server.",
+                            "element": "textarea",
+                            "inputType": "text",
+                            "label": "Client Certificate",
+                            "placeholder": "",
+                            "propertyName": "cert",
+                            "required": false,
+                            "secure": false,
+                            "showWhen": {
+                              "field": "",
+                              "is": ""
+                            },
+                            "validationRule": ""
+                          },
+                          {
+                            "dependsOn": "",
+                            "description": "Client key in PEM format to use when connecting to the server.",
+                            "element": "textarea",
+                            "inputType": "text",
+                            "label": "Client Key",
+                            "placeholder": "",
+                            "propertyName": "key",
+                            "required": false,
+                            "secure": true,
+                            "showWhen": {
+                              "field": "",
+                              "is": ""
+                            },
+                            "validationRule": ""
+                          },
                           {
                             "dependsOn": "",
                             "description": "ServerName extension to indicate the name of the server.",
@@ -14930,6 +16536,7 @@
                         "label": "Proxy URL",
                         "placeholder": "",
                         "propertyName": "proxy_url",
+                        "protected": true,
                         "required": false,
                         "secure": false,
                         "showWhen": {
