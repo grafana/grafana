@@ -463,8 +463,16 @@ func TestMongoDBVersionStep_Run(t *testing.T) {
 	queryErrors := func(reason string) float64 {
 		return testutil.ToFloat64(metrics.MongoDBVersionQueryErrorsTotal.WithLabelValues(reason))
 	}
+	allQueryErrors := func() float64 {
+		return queryErrors(metrics.MongoDBVersionReasonQueryFailed) +
+			queryErrors(metrics.MongoDBVersionReasonUnparseable) +
+			queryErrors(metrics.MongoDBVersionReasonUnsupported)
+	}
 	run := func(t *testing.T, step *mongoDBVersionStep, ds *datasources.DataSource) []advisor.CheckReportFailure {
 		t.Helper()
+		if step.pluginStore == nil {
+			step.pluginStore = &MockPluginStore{exists: true}
+		}
 		ctx := identity.WithRequester(t.Context(), &user.SignedInUser{})
 		failures, err := step.Run(ctx, logging.DefaultLogger, &advisor.CheckSpec{}, ds)
 		require.NoError(t, err)
@@ -486,14 +494,28 @@ func TestMongoDBVersionStep_Run(t *testing.T) {
 		assert.Zero(t, getter.calls)
 	})
 
-	t.Run("skips data sources that use Forward OAuth Identity without querying", func(t *testing.T) {
+	t.Run("no failure and no query error when the plugin is not installed", func(t *testing.T) {
+		before := allQueryErrors()
+		getter := &mockMongoDBVersionGetter{err: errors.New("plugin not found")}
+		failures := run(t, &mongoDBVersionStep{versionGetter: getter, pluginStore: &MockPluginStore{exists: false}}, mongoDS())
+		assert.Empty(t, failures)
+		assert.Zero(t, getter.calls)
+		after := allQueryErrors()
+		assert.Equal(t, before, after)
+	})
+
+	t.Run("warns without querying when the data source uses Forward OAuth Identity", func(t *testing.T) {
 		ds := mongoDS()
 		ds.JsonData = simplejson.New()
 		ds.JsonData.Set("oauthPassThru", true)
-		getter := &mockMongoDBVersionGetter{version: "5.0.0"}
+		before := queryErrors(metrics.MongoDBVersionReasonUnsupported)
+		getter := &mockMongoDBVersionGetter{version: "7.0.0"}
 		failures := run(t, &mongoDBVersionStep{versionGetter: getter}, ds)
-		assert.Empty(t, failures)
+		require.Len(t, failures, 1)
+		assert.Equal(t, advisor.CheckReportFailureSeverityHigh, failures[0].Severity)
+		assert.Contains(t, *failures[0].MoreInfo, "Unable to determine the MongoDB server version")
 		assert.Zero(t, getter.calls)
+		assert.Equal(t, before+1, queryErrors(metrics.MongoDBVersionReasonUnsupported))
 	})
 
 	for _, version := range []string{"7.0.0", "7.0.14", "8.0.4"} {
@@ -505,25 +527,38 @@ func TestMongoDBVersionStep_Run(t *testing.T) {
 
 	for _, version := range []string{"6.0.14", "5.0.0"} {
 		t.Run("high severity failure for unsupported version "+version, func(t *testing.T) {
-			before := queryErrors(metrics.MongoDBVersionReasonQueryFailed) + queryErrors(metrics.MongoDBVersionReasonUnparseable)
+			before := allQueryErrors()
 			failures := run(t, &mongoDBVersionStep{versionGetter: &mockMongoDBVersionGetter{version: version}}, mongoDS())
 			require.Len(t, failures, 1)
 			assert.Equal(t, MongoDBVersionStepID, failures[0].StepID)
 			assert.Equal(t, advisor.CheckReportFailureSeverityHigh, failures[0].Severity)
 			assert.Equal(t, "mongo-uid", failures[0].ItemID)
 			assert.Contains(t, *failures[0].MoreInfo, version)
-			after := queryErrors(metrics.MongoDBVersionReasonQueryFailed) + queryErrors(metrics.MongoDBVersionReasonUnparseable)
+			after := allQueryErrors()
 			assert.Equal(t, before, after, "a confirmed old version is not a query error")
 		})
 	}
 
-	t.Run("warns and counts a query error when the query fails", func(t *testing.T) {
+	t.Run("warns and counts a query error when the query fails, without exposing the error", func(t *testing.T) {
 		before := queryErrors(metrics.MongoDBVersionReasonQueryFailed)
-		failures := run(t, &mongoDBVersionStep{versionGetter: &mockMongoDBVersionGetter{err: errors.New("connection refused")}}, mongoDS())
+		failures := run(t, &mongoDBVersionStep{versionGetter: &mockMongoDBVersionGetter{err: errors.New("dial tcp 10.0.0.1:443: connection refused")}}, mongoDS())
 		require.Len(t, failures, 1)
 		assert.Equal(t, advisor.CheckReportFailureSeverityHigh, failures[0].Severity)
-		assert.Contains(t, *failures[0].MoreInfo, "connection refused")
+		assert.Contains(t, *failures[0].MoreInfo, "Unable to determine the MongoDB server version")
+		assert.NotContains(t, *failures[0].MoreInfo, "10.0.0.1")
 		assert.Equal(t, before+1, queryErrors(metrics.MongoDBVersionReasonQueryFailed))
+	})
+
+	t.Run("warns and counts as unsupported when the getter can't query this configuration", func(t *testing.T) {
+		beforeUnsupported := queryErrors(metrics.MongoDBVersionReasonUnsupported)
+		beforeFailed := queryErrors(metrics.MongoDBVersionReasonQueryFailed)
+		getter := &mockMongoDBVersionGetter{err: fmt.Errorf("uses LBAC: %w", checks.ErrMongoDBVersionUnverifiable)}
+		failures := run(t, &mongoDBVersionStep{versionGetter: getter}, mongoDS())
+		require.Len(t, failures, 1)
+		assert.Equal(t, advisor.CheckReportFailureSeverityHigh, failures[0].Severity)
+		assert.NotContains(t, *failures[0].MoreInfo, "LBAC")
+		assert.Equal(t, beforeUnsupported+1, queryErrors(metrics.MongoDBVersionReasonUnsupported))
+		assert.Equal(t, beforeFailed, queryErrors(metrics.MongoDBVersionReasonQueryFailed))
 	})
 
 	t.Run("warns and counts a query error when the version can't be parsed", func(t *testing.T) {
@@ -535,12 +570,12 @@ func TestMongoDBVersionStep_Run(t *testing.T) {
 	})
 
 	t.Run("no failure and no query error when the getter skips the data source", func(t *testing.T) {
-		before := queryErrors(metrics.MongoDBVersionReasonQueryFailed) + queryErrors(metrics.MongoDBVersionReasonUnparseable)
-		getter := &mockMongoDBVersionGetter{err: fmt.Errorf("uses LBAC: %w", checks.ErrMongoDBVersionCheckSkipped)}
+		before := allQueryErrors()
+		getter := &mockMongoDBVersionGetter{err: fmt.Errorf("no query route: %w", checks.ErrMongoDBVersionCheckSkipped)}
 		failures := run(t, &mongoDBVersionStep{versionGetter: getter}, mongoDS())
 		assert.Empty(t, failures)
 		assert.Equal(t, 1, getter.calls)
-		after := queryErrors(metrics.MongoDBVersionReasonQueryFailed) + queryErrors(metrics.MongoDBVersionReasonUnparseable)
+		after := allQueryErrors()
 		assert.Equal(t, before, after)
 	})
 

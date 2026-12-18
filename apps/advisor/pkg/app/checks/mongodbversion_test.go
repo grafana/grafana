@@ -66,8 +66,28 @@ func TestMongoDBVersionGetterImpl(t *testing.T) {
 			g := &MongoDBVersionGetterImpl{PluginContextProvider: &mockPluginContextProvider{}, PluginClient: client}
 			_, err := g.GetMongoDBVersion(ctx, ds)
 			assert.Error(t, err)
+			assert.NotErrorIs(t, err, ErrMongoDBVersionCheckSkipped)
 		})
 	}
+
+	t.Run("skips when the plugin is not registered", func(t *testing.T) {
+		for name, g := range map[string]*MongoDBVersionGetterImpl{
+			"plugin context": {
+				PluginContextProvider: &mockPluginContextProvider{err: plugins.ErrPluginNotRegistered},
+				PluginClient:          &mockQueryDataClient{},
+			},
+			"plugin client": {
+				PluginContextProvider: &mockPluginContextProvider{},
+				PluginClient:          &mockQueryDataClient{err: plugins.ErrPluginNotRegistered},
+			},
+		} {
+			t.Run(name, func(t *testing.T) {
+				_, err := g.GetMongoDBVersion(ctx, ds)
+				assert.ErrorIs(t, err, ErrMongoDBVersionCheckSkipped)
+				assert.ErrorIs(t, err, plugins.ErrPluginNotRegistered)
+			})
+		}
+	})
 
 	t.Run("returns an error when the plugin context can't be built", func(t *testing.T) {
 		g := &MongoDBVersionGetterImpl{

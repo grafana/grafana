@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 
 	"github.com/grafana/grafana-plugin-sdk-go/backend"
 	"github.com/grafana/grafana-plugin-sdk-go/data"
@@ -35,7 +36,7 @@ func (g *MongoDBVersionGetterImpl) GetMongoDBVersion(ctx context.Context, ds *da
 	}
 	pCtx, err := g.PluginContextProvider.GetWithDataSource(ctx, ds.Type, requester, ds)
 	if err != nil {
-		return "", err
+		return "", skipIfPluginNotRegistered(err)
 	}
 	queryJSON, err := json.Marshal(map[string]string{"query": MongoDBBuildInfoCommand})
 	if err != nil {
@@ -51,9 +52,17 @@ func (g *MongoDBVersionGetterImpl) GetMongoDBVersion(ctx context.Context, ds *da
 		}},
 	})
 	if err != nil {
-		return "", err
+		return "", skipIfPluginNotRegistered(err)
 	}
 	return MongoDBVersionFromResponse(resp)
+}
+
+// A missing plugin is reported by the missing-plugin step, not as an unknown server version.
+func skipIfPluginNotRegistered(err error) error {
+	if errors.Is(err, plugins.ErrPluginNotRegistered) {
+		return fmt.Errorf("%w: %w", ErrMongoDBVersionCheckSkipped, err)
+	}
+	return err
 }
 
 // MongoDBVersionFromResponse returns the server version from the response to the

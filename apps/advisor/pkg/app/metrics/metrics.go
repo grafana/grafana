@@ -14,6 +14,8 @@ const (
 const (
 	MongoDBVersionReasonQueryFailed = "query_failed"
 	MongoDBVersionReasonUnparseable = "unparseable"
+	// The data source's configuration prevents the query, so it isn't attempted or fails by design.
+	MongoDBVersionReasonUnsupported = "unsupported"
 )
 
 var (

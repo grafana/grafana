@@ -140,6 +140,7 @@ func (c *check) Steps() []checks.Step {
 	if c.mongoDBVersionGetter != nil {
 		steps = append(steps, &mongoDBVersionStep{
 			versionGetter: c.mongoDBVersionGetter,
+			pluginStore:   c.PluginStore,
 			isCloud:       c.isCloud,
 		})
 	}

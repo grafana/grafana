@@ -66,10 +66,14 @@ type HealthChecker interface {
 }
 
 // MongoDBVersionGetter returns the server version reported by a MongoDB data source.
-// It returns ErrMongoDBVersionCheckSkipped when the data source can't be queried in this
-// environment, so that the step doesn't report a version it was never able to check.
+// It returns ErrMongoDBVersionCheckSkipped when the step should report nothing for the
+// data source, and ErrMongoDBVersionUnverifiable when the data source's configuration
+// prevents the query, so the user is asked to check the version themselves.
 type MongoDBVersionGetter interface {
 	GetMongoDBVersion(ctx context.Context, ds *datasources.DataSource) (string, error)
 }
 
-var ErrMongoDBVersionCheckSkipped = errors.New("MongoDB version check is not supported for this data source")
+var (
+	ErrMongoDBVersionCheckSkipped = errors.New("MongoDB version check is not supported for this data source")
+	ErrMongoDBVersionUnverifiable = errors.New("MongoDB version can't be queried with this data source configuration")
+)
