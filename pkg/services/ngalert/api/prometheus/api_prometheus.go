@@ -26,9 +26,9 @@ import (
 	"github.com/grafana/grafana/pkg/services/folder"
 	apicompat "github.com/grafana/grafana/pkg/services/ngalert/api/compat"
 	apimodels "github.com/grafana/grafana/pkg/services/ngalert/api/tooling/definitions"
-	"github.com/grafana/grafana/pkg/services/ngalert/eval"
+	"github.com/grafana/grafana/pkg/services/ngalert/engine/eval"
+	"github.com/grafana/grafana/pkg/services/ngalert/engine/state"
 	ngmodels "github.com/grafana/grafana/pkg/services/ngalert/models"
-	"github.com/grafana/grafana/pkg/services/ngalert/state"
 	rulestore "github.com/grafana/grafana/pkg/services/ngalert/store/rules"
 
 	"go.opentelemetry.io/otel"

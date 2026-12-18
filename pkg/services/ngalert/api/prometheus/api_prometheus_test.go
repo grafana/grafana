@@ -5,8 +5,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
-	"github.com/grafana/grafana/pkg/services/ngalert/eval"
-	"github.com/grafana/grafana/pkg/services/ngalert/state"
+	"github.com/grafana/grafana/pkg/services/ngalert/engine/eval"
+	"github.com/grafana/grafana/pkg/services/ngalert/engine/state"
 )
 
 func TestComputeRuleState(t *testing.T) {

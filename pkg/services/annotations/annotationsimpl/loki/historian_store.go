@@ -17,11 +17,11 @@ import (
 	"github.com/grafana/grafana/pkg/infra/db"
 	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/infra/tracing"
+	"github.com/grafana/grafana/pkg/services/ngalert/engine/state"
+	"github.com/grafana/grafana/pkg/services/ngalert/engine/state/historian"
+	historymodel "github.com/grafana/grafana/pkg/services/ngalert/engine/state/historian/model"
 	ngmetrics "github.com/grafana/grafana/pkg/services/ngalert/metrics"
 	ngmodels "github.com/grafana/grafana/pkg/services/ngalert/models"
-	"github.com/grafana/grafana/pkg/services/ngalert/state"
-	"github.com/grafana/grafana/pkg/services/ngalert/state/historian"
-	historymodel "github.com/grafana/grafana/pkg/services/ngalert/state/historian/model"
 
 	"github.com/prometheus/client_golang/prometheus"
 
@@ -32,7 +32,7 @@ import (
 
 const (
 	subsystem         = "annotations"
-	defaultQueryRange = 6 * time.Hour // from grafana/pkg/services/ngalert/state/historian/loki.go
+	defaultQueryRange = 6 * time.Hour // from grafana/pkg/services/ngalert/engine/state/historian/loki.go
 )
 
 var (

@@ -14,7 +14,7 @@ import (
 	"github.com/prometheus/prometheus/promql/parser"
 
 	"github.com/grafana/grafana/pkg/api/response"
-	"github.com/grafana/grafana/pkg/services/ngalert/eval"
+	"github.com/grafana/grafana/pkg/services/ngalert/engine/eval"
 	"github.com/grafana/grafana/pkg/util"
 )
 
@@ -135,7 +135,7 @@ func instantQueryResultsExtractor(r *response.NormalResponse) (any, error) {
 	}, nil
 }
 
-// extractEvalStringFromProm is intended to mimic the functionality used in ngalert/eval
+// extractEvalStringFromProm is intended to mimic the functionality used in ngalert/engine/eval
 func extractEvalStringFromProm(s sample) string {
 	var sb strings.Builder
 	sb.WriteString("[ ")
