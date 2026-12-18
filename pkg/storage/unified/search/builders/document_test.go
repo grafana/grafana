@@ -119,6 +119,18 @@ func TestTeamBindingSearchBuilder(t *testing.T) {
 	})
 }
 
+func TestResourcePermissionSearchBuilder(t *testing.T) {
+	info, err := GetResourcePermissionBuilder(iamTestRegistry(t))
+	require.NoError(t, err)
+	doSnapshotTests(t, info.Builder, "resource_permission", &resourcepb.ResourceKey{
+		Namespace: "default",
+		Group:     "iam.grafana.app",
+		Resource:  "resourcepermissions",
+	}, []string{
+		"folders-fold1",
+	})
+}
+
 func TestDashboardDocumentBuilder(t *testing.T) {
 	key := &resourcepb.ResourceKey{
 		Namespace: "default",
