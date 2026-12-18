@@ -5,6 +5,7 @@ import * as runtime from '@grafana/runtime';
 import { setupMswServer } from '../../mockApi';
 import { installControllableIntersectionObserver } from '../../mocks/intersectionObserver';
 import { alertRuleFactory, folderFactory, recordingRuleFactory } from '../mocks/factories';
+import { dismissWelcomeScreen } from '../mocks/handlers';
 import { setupRuleListBackend } from '../mocks/ruleListBackend';
 
 import AlertRulesPage from './AlertRulesPage';
@@ -22,6 +23,7 @@ jest.mock('@grafana/runtime', () => {
 });
 
 setupMswServer();
+beforeEach(dismissWelcomeScreen);
 
 const FOLDERS = [
   folderFactory.build({ metadata: { name: 'team' }, spec: { title: 'Team Alerts' } }),

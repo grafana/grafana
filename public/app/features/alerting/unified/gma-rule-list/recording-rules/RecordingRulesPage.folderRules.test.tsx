@@ -1,11 +1,13 @@
 import { render, screen, within } from 'test/test-utils';
 
 import { setupMswServer } from '../../mockApi';
+import { dismissWelcomeScreen } from '../mocks/handlers';
 
 import RecordingRulesPage from './RecordingRulesPage';
 import { findFolderRow, setup } from './recordingRulesPageFixture';
 
 setupMswServer();
+beforeEach(dismissWelcomeScreen);
 
 describe('RecordingRulesPage rules in an expanded folder', () => {
   it("shows a folder's own rules inside its row when expanded, and hides them when collapsed", async () => {

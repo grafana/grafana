@@ -9,11 +9,13 @@ import { setupMswServer } from '../../mockApi';
 import { setupDataSources } from '../../testSetup/datasources';
 import { mockDataSource } from '../../testSetup/mockDataSource';
 import { alertRuleFactory, folderFactory } from '../mocks/factories';
+import { dismissWelcomeScreen } from '../mocks/handlers';
 import { setupRuleListBackend } from '../mocks/ruleListBackend';
 
 import AlertRulesPage from './AlertRulesPage';
 
 setupMswServer();
+beforeEach(dismissWelcomeScreen);
 setupDataSources(mockDataSource({ uid: 'prom-uid', name: 'Prometheus main' }, { alerting: true }));
 
 // The sidebar shows beside the rules from the lg breakpoint; jsdom's matchMedia never matches.

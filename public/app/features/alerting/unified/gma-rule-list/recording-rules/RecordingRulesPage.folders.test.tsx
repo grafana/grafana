@@ -4,6 +4,7 @@ import * as runtime from '@grafana/runtime';
 
 import { setupMswServer } from '../../mockApi';
 import { installControllableIntersectionObserver } from '../../mocks/intersectionObserver';
+import { dismissWelcomeScreen } from '../mocks/handlers';
 
 import RecordingRulesPage from './RecordingRulesPage';
 import { findFolderRow, setup } from './recordingRulesPageFixture';
@@ -21,6 +22,7 @@ jest.mock('@grafana/runtime', () => {
 });
 
 setupMswServer();
+beforeEach(dismissWelcomeScreen);
 
 function folderToggles() {
   return screen
