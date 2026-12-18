@@ -79,6 +79,36 @@ func validateOwnerReferencesOnManagedFolder(obj *folders.Folder, old *folders.Fo
 	return nil
 }
 
+// serverOwnTerminatingLabel makes the terminating label server-owned on an API create or update (old
+// is nil on create). It blocks every change to the folder's tree, so only the server's cascade, whose
+// writes skip admission, sets it: a client's value is dropped, so a folder exported mid-delete can be
+// applied again. An update that omits it keeps it, so a client rewriting a folder cannot end the protection while a
+// sync cascade still walks its tree. Setting it to "false" removes it, even mid-walk: the way to
+// recover a label no walk is behind (an older release's, or one whose best-effort removal failed).
+//
+// The walk's token (utils.AnnoKeyFolderTerminatingWalk) goes with the label and is server-owned too.
+func serverOwnTerminatingLabel(f, old *folders.Folder) {
+	wasTerminating := old != nil && old.Labels[utils.LabelKeyFolderTerminating] == utils.LabelValueFolderTerminating
+	if !wasTerminating || f.Labels[utils.LabelKeyFolderTerminating] == "false" {
+		delete(f.Labels, utils.LabelKeyFolderTerminating)
+		delete(f.Annotations, utils.AnnoKeyFolderTerminatingWalk)
+		return
+	}
+	if f.Labels == nil {
+		f.Labels = map[string]string{}
+	}
+	f.Labels[utils.LabelKeyFolderTerminating] = utils.LabelValueFolderTerminating
+	token, ok := old.Annotations[utils.AnnoKeyFolderTerminatingWalk]
+	if !ok {
+		delete(f.Annotations, utils.AnnoKeyFolderTerminatingWalk)
+		return
+	}
+	if f.Annotations == nil {
+		f.Annotations = map[string]string{}
+	}
+	f.Annotations[utils.AnnoKeyFolderTerminatingWalk] = token
+}
+
 // the k6 app manages its own subfolders through a service account, so only
 // other identities are kept out of the k6 tree (same rule as k6 visibility)
 func isServiceAccount(ctx context.Context) bool {
