@@ -105,9 +105,11 @@ Implicit TLS encrypts the connection from the start. In the contact point editor
 - **On** (`on`): Use implicit TLS on any port, regardless of **Require TLS**.
 - **Off** (`off`): Don't use implicit TLS, even on port 465.
 
-When Grafana doesn't use implicit TLS, enable **Require TLS** to upgrade the connection with STARTTLS. If you require STARTTLS and the server doesn't advertise it, the notification fails. In direct Grafana settings, leaving `require_tls` unset doesn't require STARTTLS. Imported YAML uses the defaults described in [Import an Alertmanager email configuration](#import-an-alertmanager-email-configuration).
+When Grafana doesn't use implicit TLS, enable **Require TLS** to upgrade the connection with STARTTLS. If you require STARTTLS and the server doesn't advertise it, the notification fails. In direct Grafana settings, leaving `require_tls` unset doesn't require STARTTLS. Imported YAML uses the defaults described in [Email settings in imported Alertmanager configurations](#email-settings-in-imported-alertmanager-configurations).
 
-If the SMTP server rejects the completed message, Grafana reports a delivery failure and includes the SMTP status code when available. It omits the server's reply text for this error. If authentication fails and Grafana recognizes at least one of the advertised mechanisms, the error doesn't list the names of unrecognized mechanisms.
+### Email delivery errors
+
+If the SMTP server rejects the completed message, Grafana reports a delivery failure and includes the SMTP status code when available. It omits the server's reply text for this error. If Grafana can't select an authentication mechanism and recognizes at least one of the advertised mechanisms, the error doesn't list the names of unrecognized mechanisms.
 
 ### Email threading
 
@@ -118,7 +120,7 @@ Threading is off by default. To use it, select **Enable threading** (`threading.
 
 Grafana adds `References` and `In-Reply-To` headers so email clients that support threading can group the messages. You can't set either header in **Headers** when threading is enabled. Header names are case-insensitive.
 
-### Import an Alertmanager email configuration
+### Email settings in imported Alertmanager configurations
 
 In Alertmanager YAML, `force_implicit_tls` is a boolean, not a Grafana mode string. A receiver value of `true` maps to **On**, and `false` maps to **Off**. If you omit the value or set it to `null`, the receiver inherits `global.smtp_force_implicit_tls`. If neither specifies a value, Grafana uses **Auto**.
 
