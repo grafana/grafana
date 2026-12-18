@@ -164,4 +164,33 @@ describe('getUrlSearchParams', () => {
       expect(urlUtil.getUrlSearchParams()).toStrictEqual({ a: ['1'] });
     });
   });
+
+  describe('values containing equals signs', () => {
+    const originalSearch = win.location.search;
+
+    afterEach(() => {
+      win.location.search = originalSearch;
+    });
+
+    it('should keep everything after the first equals sign as the value', () => {
+      win.location.search = '?var=expr=a=b';
+
+      expect(urlUtil.getUrlSearchParams()).toStrictEqual({ var: ['expr=a=b'] });
+    });
+
+    it('should keep equals signs in repeated values', () => {
+      win.location.search = '?var=a=b&var=c=d&flag';
+
+      expect(urlUtil.getUrlSearchParams()).toStrictEqual({
+        var: ['a=b', 'c=d'],
+        flag: true,
+      });
+    });
+
+    it('should keep an empty value', () => {
+      win.location.search = '?var=';
+
+      expect(urlUtil.getUrlSearchParams()).toStrictEqual({ var: [''] });
+    });
+  });
 });
