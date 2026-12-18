@@ -4731,6 +4731,10 @@ export type ReportTimeRange = {
   to?: string;
 };
 export type ReportDashboard = {
+  /** The values in reportVariables that were typed in rather than chosen from the variable's
+    options, as a map of string arrays. This records how each value was entered, whatever the
+    dashboard's options are now. Values that reportVariables does not request are dropped. */
+  customVariableValues?: any;
   dashboard?: ReportDashboardId;
   reportVariables?: any;
   timeRange?: ReportTimeRange;
