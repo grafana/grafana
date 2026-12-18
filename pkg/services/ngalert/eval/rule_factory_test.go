@@ -7,7 +7,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/grafana/grafana/pkg/services/ngalert/engine/rule"
+	enginerule "github.com/grafana/grafana/pkg/services/ngalert/engine/rule"
 	"github.com/grafana/grafana/pkg/services/ngalert/models"
 	"github.com/grafana/grafana/pkg/services/user"
 )
@@ -25,7 +25,7 @@ func (f *recordingFactory) Create(_ EvaluationContext, condition models.Conditio
 
 func TestForRules(t *testing.T) {
 	ctx := NewContext(t.Context(), &user.SignedInUser{})
-	condition := rule.Condition{
+	condition := enginerule.Condition{
 		RefID:    "B",
 		Queries:  []models.AlertQuery{{RefID: "A"}, {RefID: "B"}},
 		Metadata: map[string]string{"Uid": "rule-1", "Source": "scheduler"},
