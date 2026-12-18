@@ -454,7 +454,6 @@ func Test_GetPluginAssets_CacheHeaders(t *testing.T) {
 			expectedCacheControl: "public, max-age=3600",
 		},
 		{
-			// The issue covers module.js only, so other files keep the current headers.
 			name:                 "other file with different _cache keeps public cache",
 			env:                  setting.Prod,
 			version:              "1.2.3",

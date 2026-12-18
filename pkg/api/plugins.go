@@ -388,16 +388,14 @@ func (hs *HTTPServer) serveLocalPluginAsset(c *contextmodel.ReqContext, plugin p
 
 	switch {
 	case isOtherPluginVersionRequest(plugin.Info.Version, assetPath, c.Req.URL.RawQuery):
-		// The browser must not keep this file for the requested version, or the plugin stays
-		// broken after all nodes run the same version.
+		// Otherwise the browser keeps this file for the requested version.
 		c.Resp.Header().Set("Cache-Control", "no-store")
 	case hs.Cfg.Env == setting.Dev:
 		c.Resp.Header().Set("Cache-Control", "max-age=0, must-revalidate, no-cache")
 	default:
 		c.Resp.Header().Set("Cache-Control", "public, max-age=3600")
 	}
-	// Last-Modified is the install time on this node, which says nothing about the content.
-	// http.ServeContent prefers the ETag when the browser revalidates.
+	// Last-Modified is the install time on this node, so revalidate on the content.
 	c.Resp.Header().Set("ETag", hs.pluginAssetETags.get(plugin.ID, plugin.Info.Version, assetPath, f))
 
 	http.ServeContent(c.Resp, c.Req, assetPath, f.ModTime, bytes.NewReader(f.Content))

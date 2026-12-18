@@ -37,7 +37,6 @@ func TestPluginAssetETags(t *testing.T) {
 			expected: []string{etagOf("a"), etagOf("a")},
 		},
 		{
-			// Two nodes can install different versions at the same time.
 			name: "new version with the same mod time and size gets a new ETag",
 			requests: []request{
 				{version: "1.0.0", file: &plugins.File{Content: []byte("a"), ModTime: installedAt}},

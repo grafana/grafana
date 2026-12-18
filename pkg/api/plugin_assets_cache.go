@@ -11,10 +11,7 @@ import (
 	"github.com/grafana/grafana/pkg/plugins"
 )
 
-// pluginAssetETags caches the content hash of served plugin asset files, so that the node
-// does not hash a file on every request. There is one entry per plugin file. An entry is
-// used only while the installed version, mod time and size are the same.
-// The zero value is ready to use.
+// pluginAssetETags caches content hashes so that the node does not hash a file on every request.
 type pluginAssetETags struct {
 	entries sync.Map // key: pluginID + "/" + assetPath, value: pluginAssetETag
 }
@@ -35,8 +32,7 @@ func (c *pluginAssetETags) get(pluginID, pluginVersion, assetPath string, f *plu
 		}
 	}
 
-	// Weak, because the gzip middleware can send this ETag for both the gzip and the
-	// identity body. http.ServeContent compares If-None-Match weakly, so 304 still works.
+	// Weak, because the gzip middleware sends the same ETag for the gzip and the identity body.
 	sum := sha256.Sum256(f.Content)
 	etag := `W/"` + hex.EncodeToString(sum[:]) + `"`
 	c.entries.Store(key, pluginAssetETag{
@@ -48,9 +44,7 @@ func (c *pluginAssetETags) get(pluginID, pluginVersion, assetPath string, f *plu
 	return etag
 }
 
-// cacheBustValue returns the first _cache value of a raw query. The frontend builds the
-// value with encodeURI, which does not encode "+", so the value is decoded as a path
-// segment and not with url.ParseQuery, which would turn "+" into a space.
+// cacheBustValue does not use url.ParseQuery, because it turns the "+" that encodeURI keeps into a space.
 func cacheBustValue(rawQuery string) string {
 	for rawQuery != "" {
 		var param string
@@ -67,9 +61,7 @@ func cacheBustValue(rawQuery string) string {
 	return ""
 }
 
-// isOtherPluginVersionRequest reports if the browser asks for module.js of a plugin version
-// that is not installed on this node. This happens when nodes run different versions of a
-// plugin, for example during a rollout.
+// isOtherPluginVersionRequest reports if module.js is requested for a version that this node does not have.
 func isOtherPluginVersionRequest(installedVersion, assetPath, rawQuery string) bool {
 	if assetPath != "module.js" || installedVersion == "" {
 		return false
