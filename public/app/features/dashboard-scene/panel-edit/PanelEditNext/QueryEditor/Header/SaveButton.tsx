@@ -19,7 +19,7 @@ interface SaveButtonProps {
 export function SaveButton({ target, parentRef }: SaveButtonProps) {
   const { queryLibraryEnabled, renderSavedQueryButtons, isEditingQuery, setIsEditingQuery } = useQueryLibraryContext();
   const { setSelectedQuery } = useQueryEditorUIContext();
-  const { updateSelectedQuery, addQuery, runQueries } = useActionsContext();
+  const { updateSelectedQuery, replaceQuery, runQueries } = useActionsContext();
   const { query: targetQuery, cardType, dsData } = target;
 
   const onUpdateSuccess = useCallback(() => {
@@ -59,24 +59,11 @@ export function SaveButton({ target, parentRef }: SaveButtonProps) {
       }
 
       const originalRefId = targetQuery.refId;
-      const [first, ...rest] = queries;
-
-      const replacement = { ...first, refId: originalRefId };
-      updateSelectedQuery(replacement, originalRefId);
-      setSelectedQuery(replacement);
-
-      // Insert the remaining queries after the replaced one, chaining so order is preserved.
-      let afterRefId = originalRefId;
-      for (const query of rest) {
-        const newRefId = addQuery(query, afterRefId);
-        if (newRefId) {
-          afterRefId = newRefId;
-        }
-      }
-
+      replaceQuery(originalRefId, queries);
+      setSelectedQuery({ ...queries[0], refId: originalRefId });
       runQueries();
     },
-    [targetQuery.refId, updateSelectedQuery, setSelectedQuery, addQuery, runQueries]
+    [targetQuery.refId, replaceQuery, setSelectedQuery, runQueries]
   );
 
   // Only queries can be saved to library (expressions/transformations can't)
