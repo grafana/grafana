@@ -308,7 +308,12 @@ function createFrameController({
       clearTimeout(watchdog);
       watchdog = window.setTimeout(fail, WATCHDOG_TIMEOUT_MS);
     } else if (hasFailed) {
-      return;
+      // A busy main thread can delay the first ready past the watchdog, for example while a large
+      // dashboard mounts during a report render. The frame passed its CSP check, so give it a fresh attempt.
+      hasFailed = false;
+      onReset();
+      clearTimeout(watchdog);
+      watchdog = window.setTimeout(fail, WATCHDOG_TIMEOUT_MS);
     }
     panelStylesChangedSinceRender = false;
     renderedDocument = documentId;

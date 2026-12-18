@@ -114,7 +114,6 @@ When you create or update a sequence, follow these constraints:
 - **Membership:** Reference each rule only once. A rule can belong to only one sequence.
 - **Rule changes:** Remove a rule from its sequence before you delete the rule or move it to another folder.
 - **Interval:** Use a positive interval that's an integer multiple of your instance's base evaluation interval. For example, with a base interval of `10s`, you can use `10s`, `30s`, or `1m`, but not `15s`. The API rejects invalid intervals instead of adjusting them.
-- **Self-managed evaluation jitter:** In Grafana OSS and Enterprise, keep the `jitterAlertRulesWithinGroups` feature toggle disabled when you use rule sequences. This toggle disables sequential evaluation and is disabled by default.
 
 ## Related resources
 

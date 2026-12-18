@@ -111,7 +111,7 @@ describe('<ViewPanelWrapper />', () => {
 
   describe('when grafana.panelActionsPopover is on', () => {
     beforeEach(async () => {
-      await setFlags({ [FlagKeys.GrafanaViewPanelPane]: true, [FlagKeys.GrafanaPanelActionsPopover]: true });
+      await setFlags({ [FlagKeys.GrafanaViewPanelPane]: true });
     });
 
     it('does not open the view panel pane for a plugin without view panel options', async () => {
@@ -147,7 +147,7 @@ describe('<ViewPanelWrapper />', () => {
 
   describe('when grafana.panelActionsPopover is off', () => {
     it('opens the view panel pane for a plugin without view panel options', async () => {
-      await setFlags({ [FlagKeys.GrafanaViewPanelPane]: true });
+      await setFlags({ [FlagKeys.GrafanaViewPanelPane]: true, [FlagKeys.GrafanaPanelActionsPopover]: false });
       mockPlugin = getPanelPlugin({ id: 'test-panel' });
       const { panel, openPane } = setupViewedPanel();
 
@@ -181,6 +181,7 @@ describe('<ViewPanelSidePane />', () => {
   }
 
   it('shows Back to dashboard when grafana.panelActionsPopover is off', async () => {
+    await setFlags({ [FlagKeys.GrafanaPanelActionsPopover]: false });
     mockPlugin = pluginWithViewPanelOptions();
     renderPane();
 
@@ -188,7 +189,6 @@ describe('<ViewPanelSidePane />', () => {
   });
 
   it('does not show Back to dashboard when grafana.panelActionsPopover is on', async () => {
-    await setFlags({ [FlagKeys.GrafanaPanelActionsPopover]: true });
     mockPlugin = pluginWithViewPanelOptions();
     renderPane();
 
@@ -197,7 +197,6 @@ describe('<ViewPanelSidePane />', () => {
   });
 
   it('shows Back to dashboard on an embedded dashboard when grafana.panelActionsPopover is on', async () => {
-    await setFlags({ [FlagKeys.GrafanaPanelActionsPopover]: true });
     mockPlugin = pluginWithViewPanelOptions();
     renderPane({ isEmbedded: true });
 
