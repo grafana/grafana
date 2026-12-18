@@ -219,6 +219,12 @@ interface BaseTableProps {
 }
 
 /* ---------------------------- Table cell props ---------------------------- */
+export interface TableNGHandle {
+  scrollToTop: () => void;
+  scrollToBottom: () => void;
+  scrollToRow: (rowIndex: number) => void;
+}
+
 export interface TableNGProps extends BaseTableProps {}
 
 export type TableCellRenderer = FC<TableCellRendererProps>;
