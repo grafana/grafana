@@ -2,7 +2,9 @@ import { HttpResponse } from 'msw';
 import { act, render, screen, waitFor } from 'test/test-utils';
 
 import { locationService } from '@grafana/runtime';
+import { dispatch } from 'app/store/store';
 import { AccessControlAction } from 'app/types/accessControl';
+import { addListener } from 'app/types/store';
 import { type DataSourceRuleGroupIdentifier } from 'app/types/unified-alerting';
 
 import { setupMswServer } from '../../mockApi';
@@ -10,7 +12,7 @@ import { grantUserPermissions, mockRulerAlertingRule, mockRulerRuleGroup } from 
 import { mimirDataSource, setRulerRuleGroupResolver } from '../../mocks/server/configure';
 import { fromRulerRule } from '../../utils/rule-id';
 
-import { useDeleteModal } from './DeleteModal';
+import { ruleDeleted, useDeleteModal } from './DeleteModal';
 
 const mockWaitForGroupConsistency = jest.fn();
 jest.mock('../../hooks/usePrometheusConsistencyCheck', () => ({
@@ -73,7 +75,7 @@ describe('useDeleteModal', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
 
-  it('should not redirect once the page is left during the wait', async () => {
+  it('should still reload the rule lists but not redirect once the page is left during the wait', async () => {
     let resolveWait = () => {};
     mockWaitForGroupConsistency.mockImplementation(
       () =>
@@ -100,9 +102,13 @@ describe('useDeleteModal', () => {
     await user.click(await screen.findByRole('button', { name: 'Yes, delete' }));
     await waitFor(() => expect(mockWaitForGroupConsistency).toHaveBeenCalled());
 
+    const onRuleDeleted = jest.fn();
+    dispatch(addListener({ actionCreator: ruleDeleted, effect: onRuleDeleted }));
+
     unmount();
     await act(async () => resolveWait());
 
+    await waitFor(() => expect(onRuleDeleted).toHaveBeenCalled());
     expect(locationService.getLocation().pathname).toBe('/alerting/rule-details');
   });
 });

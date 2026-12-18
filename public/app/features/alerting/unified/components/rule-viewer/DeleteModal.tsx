@@ -55,12 +55,9 @@ export const useDeleteModal = (redirectToListView = false): DeleteModalHook => {
 
     // Prometheus serves data source rules with a delay, and the rule lists read them from there.
     if (isCloudRuleIdentifier(ruleIdentifier)) {
-      const signal = getUnmountSignal();
-      // The rule is already deleted, so a failed wait must not leave the deleted rule on screen.
-      await waitForGroupConsistency(groupIdentifier, signal).catch((error) => logError(error));
-      if (signal?.aborted) {
-        return;
-      }
+      // No signal: the rule is already deleted, and the lists must reload even if this modal's row is gone by then.
+      // A failed wait must not leave the deleted rule on screen either.
+      await waitForGroupConsistency(groupIdentifier).catch((error) => logError(error));
     }
     // Without this the delete popup will close and the user will still see the deleted rule
     await dispatch(fetchRulerRulesAction({ rulesSourceName }));
@@ -68,7 +65,7 @@ export const useDeleteModal = (redirectToListView = false): DeleteModalHook => {
     dispatch(ruleDeleted(ruleIdentifier));
     dismissModal();
 
-    if (redirectToListView) {
+    if (redirectToListView && !getUnmountSignal()?.aborted) {
       locationService.replace('/alerting/list');
     }
   }, [deleteRuleFromGroup, dismissModal, ruleToDelete, redirectToListView, waitForGroupConsistency, getUnmountSignal]);
