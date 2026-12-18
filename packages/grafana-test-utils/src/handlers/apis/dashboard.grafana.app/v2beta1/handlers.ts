@@ -3,6 +3,7 @@ import { HttpResponse, http } from 'msw';
 import {
   type DashboardPreferences,
   type DashboardPreferencesMergedSource,
+  type DashboardPreferencesResetPath,
   type DashboardPreferencesSpec,
 } from '@grafana/api-clients/rtkq/dashboard/v2beta1';
 import { defaultSpec } from '@grafana/schema/apis/dashboard.grafana.app/v2';
@@ -69,7 +70,7 @@ export const DASHBOARD_PREFERENCES_MERGED_URL = `${DASHBOARD_PREFERENCES_URL}/me
 const DASHBOARD_PREFERENCES_ITEM_URL = `${DASHBOARD_PREFERENCES_URL}/:name`;
 
 // The paths spec.reset accepts, which are also the keys of the merged response's sources.
-const RESET_PATHS = [
+const RESET_PATHS: DashboardPreferencesResetPath[] = [
   'dashboard.preload',
   'dashboard.autoRefresh',
   'dashboard.autoRefreshIntervals',
