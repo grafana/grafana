@@ -11,7 +11,7 @@ require (
 	github.com/google/go-cmp v0.7.0
 	github.com/grafana/authlib v0.0.0-20261215163247-eb72f3808904
 	github.com/grafana/authlib/types v0.0.0-20261211011153-4b874a68d322
-	github.com/grafana/grafana-app-sdk v0.68.0
+	github.com/grafana/grafana-app-sdk v0.68.1
 	github.com/grafana/grafana-plugin-sdk-go v0.303.3
 	github.com/grafana/grafana-plugin-sdk-go/v3 v3.0.0-alpha.3
 	github.com/grafana/grafana/pkg/apimachinery v0.0.0-20260424202308-770920975880
@@ -65,7 +65,7 @@ require (
 	github.com/google/go-querystring v1.2.0 // indirect
 	github.com/google/uuid v1.6.0 // indirect
 	github.com/grafana/dskit v0.0.0-20260907092321-7585a53bb600 // indirect
-	github.com/grafana/grafana-app-sdk/logging v0.68.0 // indirect
+	github.com/grafana/grafana-app-sdk/logging v0.68.1 // indirect
 	github.com/grafana/otel-profiling-go v0.7.0 // indirect
 	github.com/grafana/pyroscope-go/godeltaprof v0.1.12 // indirect
 	github.com/grpc-ecosystem/go-grpc-middleware/providers/prometheus v1.1.1 // indirect
@@ -135,7 +135,3 @@ require (
 )
 
 replace github.com/grafana/grafana/pkg/apimachinery => ../apimachinery
-
-// Until grafana-app-sdk v0.68.1, which requires grafana-plugin-sdk-go/v3 v3.0.0-alpha.3,
-// is released (https://github.com/grafana/grafana-app-sdk/pull/1786).
-replace github.com/grafana/grafana-app-sdk => github.com/grafana/grafana-app-sdk v0.62.2-0.20261218112233-80dc8eddea81

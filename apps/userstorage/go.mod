@@ -3,7 +3,7 @@ module github.com/grafana/grafana/apps/userstorage
 go 1.27.5
 
 require (
-	github.com/grafana/grafana-app-sdk v0.68.0
+	github.com/grafana/grafana-app-sdk v0.68.1
 	github.com/grafana/grafana/pkg/apimachinery v0.0.0-20260118065639-60cb766a97d6
 	k8s.io/apimachinery v0.37.4
 	k8s.io/kube-openapi v0.0.0-20260821135717-be32def86098
@@ -43,7 +43,7 @@ require (
 	github.com/grafana/authlib v0.0.0-20261215163247-eb72f3808904 // indirect
 	github.com/grafana/authlib/types v0.0.0-20261211011153-4b874a68d322 // indirect
 	github.com/grafana/dskit v0.0.0-20260907092321-7585a53bb600 // indirect
-	github.com/grafana/grafana-app-sdk/logging v0.68.0 // indirect
+	github.com/grafana/grafana-app-sdk/logging v0.68.1 // indirect
 	github.com/grpc-ecosystem/grpc-gateway/v2 v2.34.0 // indirect
 	github.com/hashicorp/errwrap v1.1.0 // indirect
 	github.com/hashicorp/go-multierror v1.1.1 // indirect

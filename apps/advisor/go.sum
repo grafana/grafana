@@ -542,10 +542,10 @@ github.com/grafana/dataplane/sdata v0.0.10 h1:mQaAfxW8O0H6Y/RHB0OABhG0CGSoCQuitF
 github.com/grafana/dataplane/sdata v0.0.10/go.mod h1:4qLpEPuzPgut9vEumHBa4cHgmZ+bPv8KJ+Kjlfy9Xh8=
 github.com/grafana/dskit v0.0.0-20260907092321-7585a53bb600 h1:rwDtKOQ5KHVRRenS+nvAwPbyUsJM4oDUtiXpX5YPrOA=
 github.com/grafana/dskit v0.0.0-20260907092321-7585a53bb600/go.mod h1:yrs6e5IkcA0luNJDbqWTc26jO+4egqd0avrB40dvOE0=
-github.com/grafana/grafana-app-sdk v0.68.0 h1:OrfWr6FoV5ZUJHOeXcNB/zQ9pXs3pgFxRbqorighfsQ=
-github.com/grafana/grafana-app-sdk v0.68.0/go.mod h1:d/YwXxFjyDXCplhEJ2rHHkE8GSIIahZSiXXKhg3axYE=
-github.com/grafana/grafana-app-sdk/logging v0.68.0 h1:N9dimzLT/vxzmbuiwiyeYmMtyJ/GBh3embMrLMBuZDQ=
-github.com/grafana/grafana-app-sdk/logging v0.68.0/go.mod h1:+peJPbmKDacDxwnLQE/BrbuRtj94elCFpsNceYToQlc=
+github.com/grafana/grafana-app-sdk v0.68.1 h1:C+M4H7GKHO9Fbq/oqO8ENWcB7QXAfeOSd7CkdDrP9F0=
+github.com/grafana/grafana-app-sdk v0.68.1/go.mod h1:3hiB731iM2kr/odNYVHhQ+klaa2OuL+lYeE7i2VlFMY=
+github.com/grafana/grafana-app-sdk/logging v0.68.1 h1:9QMR5wH7CFLXyr/i6NMGhryuJllhfkfp7nKsFIqDZgI=
+github.com/grafana/grafana-app-sdk/logging v0.68.1/go.mod h1:+peJPbmKDacDxwnLQE/BrbuRtj94elCFpsNceYToQlc=
 github.com/grafana/grafana-aws-sdk v1.5.5 h1:wtmRoQmG0DAEfeWFI1kjDY3HK13kcc15xG/8AeaR164=
 github.com/grafana/grafana-aws-sdk v1.5.5/go.mod h1:KQ4I5Y3mECh4RxTf1fe68YWEry1djBam9mcq6mvrzK4=
 github.com/grafana/grafana-azure-sdk-go/v2 v2.4.1 h1:moFDZEb2kTIrUo5u3Bekg1weABQQjy1EK1biP4I6L+0=
