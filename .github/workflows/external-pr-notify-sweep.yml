@@ -1,11 +1,6 @@
 name: External PR Notify Sweep
 
-# A pull_request or pull_request_review run on a PR from a fork can wait for a maintainer to
-# approve it, and a waiting run never reaches its handler. This finds those PRs on a schedule
-# and starts External PR Notify Handler, or External PR Status Handler for PRs with a card,
-# for each by number. The handlers read the PR from GitHub again and apply every check.
-# The logic is checked out from grafana/community-triage at TRIAGE_REF into
-# ./community-triage/.
+# Starts the PR notify and status handlers for fork PRs whose trigger run waits for approval.
 
 on:
   schedule:
@@ -13,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       backfill_since:
-        description: Also pick open external PRs created on or after this date (YYYY-MM-DD) that were never triaged
+        description: Also pick untriaged external PRs created since this date (YYYY-MM-DD)
         required: false
         type: string
 
@@ -24,8 +19,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  # community-triage logic version this repo is pinned to. Bump deliberately;
-  # re-resolve with: git ls-remote https://github.com/grafana/community-triage main
+  # community-triage logic version this repo is pinned to.
   TRIAGE_REF: 731d2165cbef41d1d0b82f3c704a42fa0786ee49 # trufflehog:ignore
 
 jobs:
