@@ -349,6 +349,66 @@ describe('histogram frames frames', () => {
   });
 });
 
+describe('buildHistogram auto bucket size', () => {
+  const bucketSizesOf = (values: number[]) => {
+    const out = buildHistogram([toDataFrame({ fields: [{ name: 'V', type: FieldType.number, values }] })])!;
+    return out.xMax.values.map((max, i) => max - out.xMin.values[i]);
+  };
+
+  it('uses a bucket size of 1 when every value is identical', () => {
+    const out = buildHistogram([toDataFrame({ fields: [{ name: 'V', type: FieldType.number, values: [7, 7, 7] }] })])!;
+
+    expect(out.xMin.values).toEqual([7]);
+    expect(out.xMax.values).toEqual([8]);
+    expect(out.counts[0].values).toEqual([3]);
+  });
+
+  it('buckets identical decimal values like a single value', () => {
+    const out = buildHistogram([toDataFrame({ fields: [{ name: 'V', type: FieldType.number, values: [2.5, 2.5] }] })])!;
+
+    expect(out.xMin.values).toEqual([2]);
+    expect(out.xMax.values).toEqual([3]);
+    expect(out.counts[0].values).toEqual([2]);
+  });
+
+  it('keeps the 1/2/2.5/4/5 steps for ranges larger than the largest predefined size', () => {
+    // range 1e12 / 30 buckets ≈ 3.3e10, beyond the largest predefined size (5e9)
+    expect(new Set(bucketSizesOf([0, 1, 1e12]))).toEqual(new Set([4e10]));
+  });
+
+  it('chooses a size for large ranges when bucketSize 0 asks for auto sizing', () => {
+    const out = buildHistogram(
+      [toDataFrame({ fields: [{ name: 'V', type: FieldType.number, values: [0, 1, 1e12] }] })],
+      { bucketSize: 0 }
+    )!;
+
+    expect(new Set(out.xMax.values.map((max, i) => max - out.xMin.values[i]))).toEqual(new Set([4e10]));
+  });
+
+  it('respects the smallest delta for ranges larger than the largest predefined size', () => {
+    const values = Array.from({ length: 11 }, (_, i) => i * 1e11);
+    const out = buildHistogram([toDataFrame({ fields: [{ name: 'V', type: FieldType.number, values }] })])!;
+
+    expect(out.xMin.values).toEqual(values);
+    expect(new Set(bucketSizesOf(values))).toEqual(new Set([1e11]));
+    expect(out.counts[0].values.every((count) => count === 1)).toBe(true);
+  });
+
+  it('never produces NaN bucket bounds', () => {
+    for (const values of [
+      [5, 5],
+      [0, 1e12],
+      [-3, -3, -3],
+      [0, 1, 1e15],
+    ]) {
+      const out = buildHistogram([toDataFrame({ fields: [{ name: 'V', type: FieldType.number, values }] })])!;
+      expect(out.xMin.values.length).toBeGreaterThan(0);
+      expect(out.xMin.values.every(Number.isFinite)).toBe(true);
+      expect(out.xMax.values.every(Number.isFinite)).toBe(true);
+    }
+  });
+});
+
 describe('getHistogramFields', () => {
   it('densifies sparse native histograms (heatmap-cells), integer bounds', () => {
     expect(

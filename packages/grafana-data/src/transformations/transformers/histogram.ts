@@ -432,6 +432,11 @@ export function buildHistogram(
       }
     }
 
+    // Identical values have no non-zero delta: size their bucket like a single value.
+    if (smallestDelta === Infinity && allValues.length > 1) {
+      smallestDelta = 1;
+    }
+
     let min = allValues[0];
     let max = allValues[allValues.length - 1];
 
@@ -447,6 +452,11 @@ export function buildHistogram(
         bucketSize = _bucketSize;
         break;
       }
+    }
+
+    // A range too large for the predefined sizes: continue their 1/2/2.5/4/5 steps.
+    if ((bucketSize === undefined || bucketSize <= 0) && Number.isFinite(targetSize)) {
+      bucketSize = largeBucketSize(targetSize, smallestDelta);
     }
   }
 
@@ -555,6 +565,25 @@ export function buildHistogram(
     xMax,
     counts,
   };
+}
+
+const largeBucketSizeSteps = [1, 2, 2.5, 4, 5];
+
+/** The smallest 1/2/2.5/4/5 × 10^n size above targetSize and at least smallestDelta. */
+function largeBucketSize(targetSize: number, smallestDelta: number): number {
+  let exponent = Math.floor(Math.log10(Math.max(targetSize, smallestDelta)));
+
+  while (true) {
+    for (const step of largeBucketSizeSteps) {
+      const size = step * 10 ** exponent;
+
+      if (targetSize < size && size >= smallestDelta) {
+        return size;
+      }
+    }
+
+    exponent++;
+  }
 }
 
 /**
