@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -755,13 +757,14 @@ func TestConversionSerializerBatchRejectsPartialResults(t *testing.T) {
 }
 
 func TestConversionPreservesListMapOwnership(t *testing.T) {
-	s, err := structuralFor(t, `{
+	const servedSchema = `{
 		"TestKind":{"type":"object","properties":{"spec":{"type":"object","properties":{
 			"ports":{"type":"array","x-kubernetes-list-type":"map","x-kubernetes-list-map-keys":["name"],"items":{
 				"type":"object","properties":{"name":{"type":"string"},"port":{"type":"integer"}},"required":["name"]
 			}}
 		}}}}
-	}`)
+	}`
+	s, err := structuralFor(t, servedSchema)
 	require.NoError(t, err)
 	models, err := s.ManagedFieldsModels()
 	require.NoError(t, err)
@@ -780,6 +783,36 @@ func TestConversionPreservesListMapOwnership(t *testing.T) {
 	converted := original.DeepCopy()
 	converted.SetGroupVersionKind(s.gvk)
 
-	retained := convertedManagedFields(original, converted, converted.GetAPIVersion(), converter)
-	require.Equal(t, fields, retained, "unchanged keyed list paths must not lose their owner during plugin conversion")
+	serializer := &conversionSerializer{gvk: s.gvk, typeConverter: converter, structural: s.structural}
+	require.Equal(t, fields, serializer.convertedManagedFields(original, converted))
+
+	original.Object["spec"].(map[string]any)["legacy"] = "removed in the served version"
+	require.Equal(t, fields, serializer.convertedManagedFields(original, converted))
+	require.Contains(t, original.Object["spec"], "legacy")
+
+	mixed := original.GetManagedFields()
+	mixed[0].FieldsV1 = metav1.NewFieldsV1(`{"f:spec":{"f:legacy":{},"f:ports":{"k:{\"name\":\"http\"}":{".":{},"f:name":{},"f:port":{}}}}}`)
+	original.SetManagedFields(mixed)
+	converted.SetManagedFields(mixed)
+	raw, err := converted.MarshalJSON()
+	require.NoError(t, err)
+	live, err := serializer.finishConversion(original, raw)
+	require.NoError(t, err)
+	require.Equal(t, fields, live.GetManagedFields())
+
+	// The router registers models for every served version when applying changes.
+	source, err := structuralFor(t, strings.Replace(servedSchema, `"ports":`, `"legacy":{"type":"string"},"ports":`, 1))
+	require.NoError(t, err)
+	source.gvk = original.GroupVersionKind()
+	sourceModels, err := source.ManagedFieldsModels()
+	require.NoError(t, err)
+	maps.Copy(models, sourceModels)
+	manager, err := newFieldManager(s.gvk, s.GetResetFields(), models)
+	require.NoError(t, err)
+	patch := live.DeepCopy()
+	patch.SetManagedFields(nil)
+	patch.Object["spec"] = map[string]any{"ports": []any{map[string]any{"name": "http", "port": int64(8080)}}}
+	_, err = manager.Apply(live, patch, "other", false)
+	require.True(t, apierrors.IsConflict(err), "expected a conflict over the retained port, got %v", err)
+	require.ErrorContains(t, err, `conflict with "owner"`)
 }

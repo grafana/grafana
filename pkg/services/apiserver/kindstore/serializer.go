@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"slices"
 
+	structuralschema "k8s.io/apiextensions-apiserver/pkg/apiserver/schema"
+	structuralpruning "k8s.io/apiextensions-apiserver/pkg/apiserver/schema/pruning"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -27,6 +29,7 @@ type conversionSerializer struct {
 	// The callback
 	client        clientv3.ConversionClient
 	typeConverter managedfields.TypeConverter
+	structural    *structuralschema.Structural
 }
 
 func (c *conversionSerializer) Encode(ctx context.Context, obj runtime.Object) (json.RawMessage, error) {
@@ -141,7 +144,7 @@ func (s *conversionSerializer) finishConversion(original *unstructured.Unstructu
 			return nil, fmt.Errorf("invalid stored metadata: expected an object, found %T", metadata)
 		}
 	}
-	fields := convertedManagedFields(original, &result, s.gvk.GroupVersion().String(), s.typeConverter)
+	fields := s.convertedManagedFields(original, &result)
 
 	// List selectors and repository checks use stored metadata before decoding.
 	// Only field ownership may change with the converted payload.
@@ -156,7 +159,8 @@ func (s *conversionSerializer) finishConversion(original *unstructured.Unstructu
 
 // Retain translated ownership, or copied ownership whose paths still exist
 // in both versions. Renamed paths need explicit translation from the plugin.
-func convertedManagedFields(original, converted *unstructured.Unstructured, apiVersion string, converter managedfields.TypeConverter) []metav1.ManagedFieldsEntry {
+func (s *conversionSerializer) convertedManagedFields(original, converted *unstructured.Unstructured) []metav1.ManagedFieldsEntry {
+	apiVersion := converted.GetAPIVersion()
 	stored := readManagedFields(original)
 	fields := readManagedFields(converted)
 	type owner struct {
@@ -198,10 +202,10 @@ func convertedManagedFields(original, converted *unstructured.Unstructured, apiV
 		}
 		if entry.APIVersion != apiVersion {
 			if sharedPaths == nil {
-				sharedPaths = sharedManagedFieldPaths(original, converted, converter)
+				sharedPaths = s.sharedManagedFieldPaths(original, converted)
 			}
 			var paths fieldpath.Set
-			if err := paths.FromJSON(bytes.NewReader(entry.FieldsV1.GetRawBytes())); err != nil || !paths.Difference(sharedPaths).Empty() {
+			if err := paths.FromJSON(bytes.NewReader(entry.FieldsV1.GetRawBytes())); err != nil {
 				continue
 			}
 			unchanged := false
@@ -218,6 +222,19 @@ func convertedManagedFields(original, converted *unstructured.Unstructured, apiV
 			}
 			if !unchanged {
 				continue
+			}
+			// A copied entry can own both removed and surviving fields. Verify the
+			// complete stored entry before retaining only its shared paths.
+			retained := paths.Intersection(sharedPaths)
+			if retained.Empty() {
+				continue
+			}
+			if !retained.Equals(&paths) {
+				raw, err := retained.ToJSON()
+				if err != nil {
+					continue
+				}
+				entry.FieldsV1 = metav1.NewFieldsV1(string(raw))
 			}
 		}
 		versionedID := identity(entry)
@@ -238,30 +255,30 @@ func convertedManagedFields(original, converted *unstructured.Unstructured, apiV
 }
 
 // Ownership paths must use the same list/map topology as the field manager.
-func sharedManagedFieldPaths(original, converted *unstructured.Unstructured, converter managedfields.TypeConverter) *fieldpath.Set {
+func (s *conversionSerializer) sharedManagedFieldPaths(original, converted *unstructured.Unstructured) *fieldpath.Set {
+	converter := s.typeConverter
 	if converter == nil {
 		converter = managedfields.NewDeducedTypeConverter()
 	}
-	var shared *fieldpath.Set
-	for _, obj := range []*unstructured.Unstructured{original, converted} {
-		// Compare unchanged paths in the destination schema, including keyed list entries.
-		obj = obj.DeepCopy()
-		obj.SetGroupVersionKind(converted.GroupVersionKind())
+	// Source-only fields would invalidate the entire destination-typed object.
+	// Prune without defaulting so absent paths cannot acquire ownership.
+	source := original.DeepCopy()
+	source.SetGroupVersionKind(converted.GroupVersionKind())
+	if s.structural != nil {
+		structuralpruning.Prune(source.Object, s.structural, true)
+	}
+	paths := func(obj *unstructured.Unstructured) *fieldpath.Set {
 		typed, err := converter.ObjectToTyped(obj)
 		if err != nil {
 			return fieldpath.NewSet()
 		}
-		paths, err := typed.ToFieldSet()
+		set, err := typed.ToFieldSet()
 		if err != nil {
 			return fieldpath.NewSet()
 		}
-		if shared == nil {
-			shared = paths
-		} else {
-			shared = shared.Intersection(paths)
-		}
+		return set
 	}
-	return shared
+	return paths(source).Intersection(paths(converted))
 }
 
 func readManagedFields(obj *unstructured.Unstructured) []metav1.ManagedFieldsEntry {
