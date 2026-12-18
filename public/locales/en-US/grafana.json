@@ -12281,6 +12281,7 @@
       "kind-folder": "Folder",
       "kind-notebook": "Notebook",
       "kind-page": "Page",
+      "kind-panel": "Panel",
       "kind-playlist": "Playlist",
       "loading": "Loading your recent activity..."
     },
