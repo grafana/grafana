@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"os"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -72,9 +73,7 @@ func (rs *RenderingService) generateImageRendererURL(renderType RenderType, opts
 	if err != nil {
 		return nil, err
 	}
-	callbackQuery := callbackPath.Query()
-	callbackQuery.Set("orgId", strconv.FormatInt(opts.OrgID, 10))
-	callbackPath.RawQuery = callbackQuery.Encode()
+	callbackPath.RawQuery = setOrgIDQuery(callbackPath.RawQuery, opts.OrgID)
 
 	queryParams := imageRendererURL.Query()
 	url := rs.getGrafanaCallbackURL(callbackPath.String())
@@ -96,6 +95,24 @@ func (rs *RenderingService) generateImageRendererURL(renderType RenderType, opts
 
 	imageRendererURL.RawQuery = queryParams.Encode()
 	return imageRendererURL, nil
+}
+
+// setOrgIDQuery sets orgId in a raw query string, preserving every other
+// parameter exactly as given. Re-encoding via url.Values would rewrite
+// value-less parameters such as "kiosk" as "kiosk=", which the frontend
+// does not treat as kiosk mode.
+func setOrgIDQuery(rawQuery string, orgID int64) string {
+	params := make([]string, 0, strings.Count(rawQuery, "&")+2)
+	for _, param := range strings.Split(rawQuery, "&") {
+		key, _, _ := strings.Cut(param, "=")
+		if unescaped, err := url.QueryUnescape(key); err == nil {
+			key = unescaped
+		}
+		if param != "" && key != "orgId" {
+			params = append(params, param)
+		}
+	}
+	return strings.Join(append(params, "orgId="+strconv.FormatInt(orgID, 10)), "&")
 }
 
 func (rs *RenderingService) doRequestAndWriteToFile(ctx context.Context, renderType RenderType, rendererURL *url.URL, timeoutOpts TimeoutOpts, headers map[string][]string) (*Result, error) {
