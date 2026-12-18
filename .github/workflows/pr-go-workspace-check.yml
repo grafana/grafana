@@ -84,7 +84,10 @@ jobs:
       run: |
         # Drop the local enterprise overlay before checking for genuine module drift.
         # A committed overlay would already have failed the earlier check.
-        go mod edit -droprequire=github.com/grafana/grafana-enterprise -dropreplace=github.com/grafana/grafana-enterprise
+        go mod edit \
+          -droptool=github.com/grafana/grafana-enterprise/cmd/grafana-enterprise \
+          -droprequire=github.com/grafana/grafana-enterprise \
+          -dropreplace=github.com/grafana/grafana-enterprise
         for mod in apps/{advisor,dashvalidator,iam,plugins}/go.mod; do
           go mod edit -dropreplace=github.com/grafana/grafana-enterprise "$mod"
         done

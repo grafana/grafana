@@ -18,8 +18,10 @@ fi
 VERSION=$(jq -r .version package.json)
 
 # Build enterprise if it is linked in
+CMD=./pkg/cmd/grafana
 EXTRA_TAGS=""
-if [[ -f pkg/extensions/ext.go ]]; then
+if [[ -f pkg/server/wireexts_enterprise.go ]]; then
+  CMD=github.com/grafana/grafana-enterprise/cmd/grafana-enterprise
   EXTRA_TAGS="-tags enterprise"
 fi
 
@@ -29,4 +31,4 @@ go build -v \
   -ldflags "-X main.version=${VERSION}" \
   -gcflags "all=-N -l" \
   ${EXTRA_TAGS} \
-  -o ./devenv/frontend-service/build/grafana ./pkg/cmd/grafana
+  -o ./devenv/frontend-service/build/grafana "$CMD"
