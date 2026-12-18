@@ -26,6 +26,7 @@ import { Renderers, UPlotConfigBuilder } from '../../components/uPlot/config/UPl
 import { ScaleProps } from '../../components/uPlot/config/UPlotScaleBuilder';
 import { findMidPointYPosition, pluginLog } from '../../components/uPlot/utils';
 import { Themeable2 } from '../../types/theme';
+import { useRemovalUsage } from '../removalUsage';
 
 import { GraphNGLegendEvent, XYFieldMatchers } from './types';
 import { preparePlotFrame as defaultPreparePlotFrame } from './utils';
@@ -87,6 +88,11 @@ export interface GraphNGState {
   alignedFrame: DataFrame;
   alignedData?: AlignedData;
   config?: UPlotConfigBuilder;
+}
+
+function GraphUsage({ children }: { children: React.ReactNode }) {
+  useRemovalUsage('GraphNG');
+  return <>{children}</>;
 }
 
 /**
@@ -249,7 +255,11 @@ export class GraphNG extends Component<GraphNGProps, GraphNGState> {
     this.subscription.unsubscribe();
   }
 
-  render() {
+  render(): React.JSX.Element | null {
+    return <GraphUsage>{this.renderGraph()}</GraphUsage>;
+  }
+
+  protected renderGraph() {
     const { width, height, children, renderLegend } = this.props;
     const { config, alignedFrame, alignedData } = this.state;
 
