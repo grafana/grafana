@@ -1345,8 +1345,68 @@ When you migrate, consider the following differences:
 - **Staged Alertmanager configurations:** Unlike the legacy provisioning endpoints, this API returns and manages resources from staged Alertmanager configurations (such as imported Alertmanager configurations).
 - **Legacy notification templates:** The legacy provisioning endpoints don't return template groups of kind `mimir`, even after promotion. Use the `TemplateGroup` API to read them when Alertmanager import is enabled.
 - **Routing trees:** The root notification policy is the `user-defined` `RoutingTree` resource (with `default` accepted as an alias), and you can also manage separate named routing trees.
-- **Provenance:** Instead of sending the `X-Disable-Provenance` request header, set `metadata.annotations["grafana.com/provenance"]` to `"api"` when you want a resource locked from UI edits.
 - **Alert rules:** Alert rules and recording rules are managed through the [Alert rules HTTP API](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/developer-resources/api-reference/http-api/alert-rules/).
+
+## Rule provenance
+
+A provisioned alert or recording rule is locked: you can't edit it in the Grafana UI, only through the tool that provisioned it. Three annotations record who manages a rule:
+
+- **`grafana.com/provenance`:** The provisioning source, such as `api` or `file`. Empty or absent for rules that you can edit in the UI.
+- **`grafana.app/managedBy`:** The kind of manager, such as `terraform`, `kubectl`, `classic-api-provisioning`, or `repo`.
+- **`grafana.app/managerId`:** The identity of the manager, such as a Terraform workspace or a repository name.
+
+When a rule has `grafana.app/managedBy`, that annotation decides who manages it, and Grafana ignores `grafana.com/provenance` for that purpose.
+
+For more information about working with managed resources, refer to [Work with managed resources](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/resources/manage-resources/).
+
+{{< admonition type="note" >}}
+`grafana.com/provenance` only has an effect when Grafana stores rules in legacy storage, including the dual-write modes of a migration to unified storage. When Grafana serves rules from unified storage only, it respects only `grafana.app/managedBy` and `grafana.app/managerId`. The provisioning permissions and the `403` and `409` responses described in this section don't apply in that mode.
+{{< /admonition >}}
+
+### Lock a rule
+
+To lock a rule when you create it, set `grafana.com/provenance` to `api`, or set `grafana.app/managedBy` and `grafana.app/managerId` to identify your tool. Omit all three annotations to create a rule that you can edit in the UI.
+
+### Unlock a rule
+
+To make a locked rule editable in the UI again, update it with the `grafana.app/managedBy` and `grafana.app/managerId` annotations removed and `grafana.com/provenance` set to `""`. You can send the rule from a `GET` response with these changes in a `PUT` request, or send a merge `PATCH` request.
+
+The following example unlocks an alert rule with a merge `PATCH`. For recording rules, use the `recordingrules` path.
+
+```http
+PATCH /apis/rules.alerting.grafana.app/v1beta1/namespaces/default/alertrules/high-cpu-usage HTTP/1.1
+Accept: application/json
+Content-Type: application/merge-patch+json
+Authorization: Bearer <SERVICE_ACCOUNT_TOKEN>
+
+{
+  "metadata": {
+    "annotations": {
+      "grafana.app/managedBy": null,
+      "grafana.app/managerId": null,
+      "grafana.com/provenance": ""
+    }
+  }
+}
+```
+
+To unlock a rule, you need the following:
+
+- **Permission to update the rule:** The same permissions as any other update of the rule.
+- **Permission to change the provisioning status:** One of `alert.provisioning.provenance:write`, `alert.provisioning:write`, or `alert.rules.provisioning:write`. Without it, the request returns `403 Forbidden`.
+- **A rule provisioned through an API:** You can unlock rules managed by the provisioning HTTP API, Terraform, `kubectl`, or Prometheus rule import. Rules provisioned from files or a Git repository return `409 Conflict`, because the files remain their source of truth. Change those rules at the source instead.
+
+### How updates change provenance
+
+An update changes who manages a rule only when the request asks for it. The following table shows how the API handles an update of a rule managed by Terraform:
+
+| Annotations in the update request                                                                  | Result                                                                                          |
+| -------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| Unchanged from the `GET` response.                                                                 | The rule stays managed by Terraform.                                                            |
+| `grafana.app/managedBy` and `grafana.app/managerId` removed, `grafana.com/provenance` set to `""`. | The rule is unlocked, if you have the required permissions.                                     |
+| Only `grafana.com/provenance` set to `""` or removed.                                              | The rule stays managed by Terraform, because `grafana.app/managedBy` takes precedence.          |
+| All three annotations omitted.                                                                     | `409 Conflict` if the update changes the rule. Either way, the rule stays managed by Terraform. |
+| `grafana.app/managedBy` set to another manager, such as `kubectl`.                                 | `409 Conflict`. The error names both managers.                                                  |
 
 ## Related resources
 
