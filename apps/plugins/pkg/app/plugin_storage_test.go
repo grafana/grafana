@@ -1190,3 +1190,27 @@ func (p *recordingPluginStorageAfterHookProvider) AfterDelete(context.Context, *
 func notFound(name string) error {
 	return errorsK8s.NewNotFound(schema.GroupResource{Group: pluginsv0alpha1.APIGroup, Resource: "plugins"}, name)
 }
+
+func TestPluginStorage_RemovesSDKVersionLabel(t *testing.T) {
+	for _, parentID := range []string{"", "parent-app"} {
+		t.Run("parent="+parentID, func(t *testing.T) {
+			storage, err := newPluginStorage(&genericregistry.Store{}, &logging.NoOpLogger{}, meta.NewProviderManager(&fakeMetaProvider{}), nil)
+			require.NoError(t, err)
+			store := storage.(*genericregistry.Store)
+			original := plugin("default", "example-panel", "1.0.0", parentID)
+			original.Labels = map[string]string{"custom": "keep"}
+			for _, update := range []bool{false, true} {
+				p := original.DeepCopy()
+				p.Labels[sdkResourceVersionLabel] = "v0alpha1"
+				if update {
+					_, err = store.BeginUpdate(t.Context(), p, original, &metav1.UpdateOptions{})
+				} else {
+					_, err = store.BeginCreate(t.Context(), p, &metav1.CreateOptions{})
+				}
+				require.NoError(t, err)
+				require.NotContains(t, p.Labels, sdkResourceVersionLabel)
+				require.Equal(t, original.Labels, p.Labels)
+			}
+		})
+	}
+}
