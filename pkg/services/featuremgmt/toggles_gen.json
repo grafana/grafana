@@ -1851,6 +1851,23 @@
     },
     {
       "metadata": {
+        "name": "dashboard.createPage",
+        "resourceVersion": "1797515166277",
+        "creationTimestamp": "2026-12-04T12:30:53Z",
+        "annotations": {
+          "grafana.app/updatedTimestamp": "2026-12-17 13:46:06.277678 +0000 UTC"
+        }
+      },
+      "spec": {
+        "description": "Adds a Page menu to the dashboard sidebar that asks Grafana Assistant to build a presentation or an executive summary Page from the dashboard. Enable it only where Pages and the Assistant's Page skill are enabled, since the menu cannot tell whether they are",
+        "stage": "experimental",
+        "codeowner": "@grafana/dashboards-squad",
+        "frontend": true,
+        "expression": "false"
+      }
+    },
+    {
+      "metadata": {
         "name": "dashboard.notebookAnnotations",
         "resourceVersion": "1795731714546",
         "creationTimestamp": "2026-11-26T22:21:54Z"
