@@ -3,6 +3,7 @@ import { Navigate, useLocation, useParams } from 'react-router-dom-v5-compat';
 
 import { isTruthy } from '@grafana/data';
 import { FlagKeys, getFeatureFlagClient } from '@grafana/runtime/internal';
+import { DrilldownLandingPage } from 'app/core/components/NavLandingPage/DrilldownLandingPage';
 import { NavLandingPage } from 'app/core/components/NavLandingPage/NavLandingPage';
 import { PageNotFound } from 'app/core/components/PageNotFound/PageNotFound';
 import config from 'app/core/config';
@@ -277,7 +278,7 @@ export function getAppRoutes(): RouteDescriptor[] {
     },
     {
       path: '/drilldown',
-      component: () => <NavLandingPage navId="drilldown" />,
+      component: DrilldownLandingPage,
     },
     {
       path: '/apps',
