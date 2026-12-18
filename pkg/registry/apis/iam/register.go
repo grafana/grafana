@@ -24,6 +24,7 @@ import (
 	"k8s.io/kube-openapi/pkg/validation/spec"
 
 	"github.com/grafana/authlib/authn"
+	authzlib "github.com/grafana/authlib/authz"
 	"github.com/grafana/authlib/types"
 
 	dashboardv1 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v1"
@@ -56,7 +57,6 @@ import (
 	"github.com/grafana/grafana/pkg/registry/fieldselectors"
 	"github.com/grafana/grafana/pkg/services/accesscontrol"
 	"github.com/grafana/grafana/pkg/services/apiserver"
-	gfauthorizer "github.com/grafana/grafana/pkg/services/apiserver/auth/authorizer"
 	"github.com/grafana/grafana/pkg/services/apiserver/auth/authorizer/storewrapper"
 	"github.com/grafana/grafana/pkg/services/apiserver/builder"
 	"github.com/grafana/grafana/pkg/services/apiserver/versionpolicy"
@@ -65,6 +65,7 @@ import (
 	"github.com/grafana/grafana/pkg/services/login"
 	"github.com/grafana/grafana/pkg/services/login/authinfoimpl"
 	"github.com/grafana/grafana/pkg/services/org"
+	"github.com/grafana/grafana/pkg/services/org/orgimpl"
 	settingsvc "github.com/grafana/grafana/pkg/services/setting"
 	"github.com/grafana/grafana/pkg/services/ssosettings"
 	"github.com/grafana/grafana/pkg/services/ssosettings/ssosettingsimpl"
@@ -190,8 +191,6 @@ func RegisterAPIService(
 		logger:                            log.New("iam.apis"),
 		dual:                              dual,
 		unified:                           unified,
-		userSearchClient: dualwrite.NewSelector[user.SearchBackend](dual, iamv0.UserResourceInfo.GroupResource(),
-			user.NewUserLegacySearchClient(orgService, tracing, cfg), user.NewUnifiedSearchClient(unified, cfg)),
 		teamSearchClient: dualwrite.NewSelector[team.SearchBackend](dual, iamv0.TeamResourceInfo.GroupResource(),
 			team.NewLegacyTeamSearchClient(legacyTeamSearchService(teamService), tracing), team.NewUnifiedSearchClient(unified)),
 		resourcePermissionsSearchHandler: newResourcePermissionsSearchHandler(resourcePermsSearchBackend, resourcePermsSearchAuthorizer),
@@ -209,12 +208,36 @@ func RegisterAPIService(
 		features:        features,
 		userPreferences: dashboardpreferences.ProvideUserCleaner(restConfig),
 	}
-	builder.userSearchHandler = user.NewSearchHandler(tracing, builder.userSearchClient, accessClient, authInfoStore)
+	builder.userSearchClient = dualwrite.NewSelector[user.SearchBackend](dual, iamv0.UserResourceInfo.GroupResource(),
+		legacyUserSearch{lookup: standaloneUserSearch{store}, search: user.NewUserLegacySearchClient(orgService, tracing, cfg, builder.hiddenUsers)},
+		user.NewUnifiedSearchClient(unified, cfg, builder.hiddenUsers))
+	builder.userSearchHandler = user.NewSearchHandler(tracing, builder.userSearchClient, accessClient, user.NewLoginStoreAuthLabels(authInfoStore))
 	builder.teamSearchHandler = team.NewSearchHandler(tracing, builder.teamSearchClient, accessClient)
 
 	apiregistration.RegisterAPI(builder)
 
 	return builder, nil
+}
+
+type APIServiceOption func(*apiServiceOptions)
+
+type apiServiceOptions struct {
+	wrapSSOConfig func(configprovider.ConfigProvider) configprovider.ConfigProvider
+}
+
+func WithSSOConfigProvider(wrap func(configprovider.ConfigProvider) configprovider.ConfigProvider) APIServiceOption {
+	return func(o *apiServiceOptions) { o.wrapSSOConfig = wrap }
+}
+
+func newSSOConfigProvider(settingService settingsvc.Service, features Features, wrap func(configprovider.ConfigProvider) configprovider.ConfigProvider) configprovider.ConfigProvider {
+	if !features.SSOSettingsAPI || settingService == nil {
+		return nil
+	}
+	p := sso.NewTenantConfigProvider(settingService)
+	if wrap != nil {
+		return wrap(p)
+	}
+	return p
 }
 
 func NewAPIService(
@@ -233,7 +256,13 @@ func NewAPIService(
 	mappers *resourcepermission.MappersRegistry,
 	settingService settingsvc.Service,
 	features Features,
+	opts ...APIServiceOption,
 ) *IdentityAccessManagementAPIBuilder {
+	var o apiServiceOptions
+	for _, opt := range opts {
+		opt(&o)
+	}
+
 	store := legacy.NewLegacySQLStores(dbProvider)
 	resourcePermissionsStorage := resourcepermission.ProvideStorageBackend(dbProvider, mappers)
 	registerMetrics(reg)
@@ -244,8 +273,9 @@ func NewAPIService(
 	serviceAccountAuthorizer := newServiceAccountAuthorizer(accessClient)
 	teamLBACAuthorizer := newTeamLBACRuleAuthorizer(teamLBACApiInstaller.GetAuthorizer())
 	teamLBACUsageAuthorizer := teamLBACApiInstaller.GetTeamLBACUsageAuthorizer()
-	resourceAuthorizer := gfauthorizer.NewResourceAuthorizer(accessClient)
+	teamAuthorizer := newTeamAuthorizer(accessClient)
 	userAuthorizer := newUserAuthorizer(accessClient)
+	searchUsersAuthorizer := newSearchUsersAuthorizer(accessClient)
 	whoamiAuthorizer := newWhoamiAuthorizer()
 
 	resourceParentProvider := iamauthorizer.NewApiParentProvider(
@@ -253,13 +283,11 @@ func NewAPIService(
 		iamauthorizer.Versions,
 	)
 
-	var ssoCfgProvider configprovider.ConfigProvider
-	if features.SSOSettingsAPI && settingService != nil {
-		ssoCfgProvider = sso.NewTenantConfigProvider(settingService)
-	}
+	ssoCfgProvider := newSSOConfigProvider(settingService, features, o.wrapSSOConfig)
 	ssoReadService := ssosettingsimpl.ProvideReadOnlyDBService(dbProvider, ssoCfgProvider)
 
 	builder := &IdentityAccessManagementAPIBuilder{
+		standalone:              true,
 		store:                   store,
 		userLegacyStore:         user.NewLegacyStore(store, accessClient, tracingService),
 		saLegacyStore:           serviceaccount.NewLegacyStore(store, accessClient, tracingService),
@@ -335,6 +363,10 @@ func NewAPIService(
 					return teamLBACUsageAuthorizer.Authorize(ctx, a)
 				}
 
+				if a.GetResource() == iamv0.AuthInfoResourceInfo.GetName() {
+					return authorizeStandaloneAuthInfo(ctx, a)
+				}
+
 				if a.GetResource() == "roles" {
 					if user.GetIdentityType() != types.TypeAccessPolicy {
 						return authorizer.DecisionDeny, "only access policy identities have access for now", nil
@@ -357,14 +389,15 @@ func NewAPIService(
 				}
 
 				if a.GetResource() == iamv0.TeamResourceInfo.GetName() {
-					if user.GetIdentityType() != types.TypeAccessPolicy {
-						return authorizer.DecisionDeny, "only access policy identities have access for now", nil
-					}
-					return resourceAuthorizer.Authorize(ctx, a)
+					return teamAuthorizer.Authorize(ctx, a)
 				}
 
 				if a.GetResource() == "users" {
 					return userAuthorizer.Authorize(ctx, a)
+				}
+
+				if a.GetResource() == "searchUsers" {
+					return searchUsersAuthorizer.Authorize(ctx, a)
 				}
 
 				if a.GetResource() == iamv0.ServiceAccountResourceInfo.GetName() {
@@ -388,7 +421,38 @@ func NewAPIService(
 	if ssoCfgProvider != nil {
 		builder.ssoLoginConfig = sso.NewLoginConfigHandler(ssoCfgProvider, ssoReadService)
 	}
+	builder.standaloneUserSearchLegacy = user.NewNamespaceScopedLegacySearchClient(
+		orgimpl.NewOrgUserSearcher(dbProvider), tracingService, nil, accessClient, builder.hiddenUsers)
+	builder.standaloneAuthLabels = user.NewLoginStoreAuthLabels(authinfoimpl.NewLabelStore(dbProvider))
 	return builder
+}
+
+// authorizeStandaloneAuthInfo authorizes AuthInfo reads in the standalone
+// apiserver. AuthInfo exposes credentials metadata, so only direct
+// access-policy service calls with the authinfos read permission may get, list
+// or watch it, and only within their own namespace. Wildcard-namespace
+// (platform) tokens keep access to every tenant, as in the namespace
+// authorizer's treatment of "*". Writes and all other callers stay denied.
+func authorizeStandaloneAuthInfo(ctx context.Context, a authorizer.Attributes) (authorizer.Decision, string, error) {
+	user, ok := types.AuthInfoFrom(ctx)
+	if !ok {
+		return authorizer.DecisionDeny, "no identity found", nil
+	}
+	if a.GetVerb() != utils.VerbGet && a.GetVerb() != utils.VerbList && a.GetVerb() != utils.VerbWatch {
+		return authorizer.DecisionDeny, "authinfos is read-only", nil
+	}
+	if user.GetIdentityType() != types.TypeAccessPolicy {
+		return authorizer.DecisionDeny, "only access policy identities have access for now", nil
+	}
+	if !types.NamespaceMatches(user.GetNamespace(), a.GetNamespace()) {
+		return authorizer.DecisionDeny, "authinfos can only be read from the caller's namespace", nil
+	}
+	// get, list and watch all require the authinfos get permission; list is
+	// mapped to get in the check, and a list-only or watch-only grant is denied.
+	if !authzlib.CheckServicePermissions(user, a.GetAPIGroup(), a.GetResource(), a.GetSubresource(), utils.VerbGet).Allowed {
+		return authorizer.DecisionDeny, "calling service lacks authinfos read permission", nil
+	}
+	return authorizer.DecisionAllow, "", nil
 }
 
 func (b *IdentityAccessManagementAPIBuilder) GetGroupVersion() schema.GroupVersion {
@@ -463,6 +527,10 @@ func (b *IdentityAccessManagementAPIBuilder) UpdateAPIGroupInfo(apiGroupInfo *ge
 	enableSaResourcePermissions := b.features.ServiceAccountResourcePermissions
 	enableResourcePermissionsApi := b.features.ResourcePermissionsAPI
 	enableAuthInfoApi := b.features.AuthInfoAPI
+
+	if err := b.configureStandaloneAdmissionSearch(opts, enableTeamsApi, enableUserApi); err != nil {
+		return err
+	}
 
 	// teams + users must have shorter names because they are often used as part of another name
 	opts.StorageOptsRegister(iamv0.TeamResourceInfo.GroupResource(), apistore.StorageOptions{
@@ -707,10 +775,7 @@ func (b *IdentityAccessManagementAPIBuilder) UpdateTeamsAPIGroup(opts builder.AP
 		}
 	}
 	b.teamStorage = teamStorage
-	hiddenUsers := func(ctx context.Context) (map[string]struct{}, error) {
-		return user.ReadHiddenUsers(ctx, b.cfgProvider, b.settingService)
-	}
-	storage[teamResource.StoragePath()] = team.NewRosterStore(teamStorage, b.accessClient, b.store, hiddenUsers)
+	storage[teamResource.StoragePath()] = team.NewRosterStore(teamStorage, b.accessClient, b.store, b.hiddenUsers)
 	storage[teamResource.StoragePath("members")] = team.NewTeamMembersREST(b.teamStorage, b.tracing)
 
 	if b.teamSearchHandler != nil {
@@ -1522,6 +1587,11 @@ func NewLocalStore(resourceInfo utils.ResourceInfo, scheme *runtime.Scheme, defa
 
 	store, err := grafanaregistry.NewRegistryStoreWithSelectableFields(scheme, resourceInfo, optsGetter, selectableFieldsOpts)
 	return store, err
+}
+
+// hiddenUsers returns the hidden logins of the request's tenant.
+func (b *IdentityAccessManagementAPIBuilder) hiddenUsers(ctx context.Context) (map[string]struct{}, error) {
+	return user.ReadHiddenUsers(ctx, b.cfgProvider, b.settingService)
 }
 
 func (b *IdentityAccessManagementAPIBuilder) isSingleOrgSetup() bool {

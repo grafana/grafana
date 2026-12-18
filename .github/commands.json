@@ -405,14 +405,6 @@
   },
   {
     "type": "label",
-    "name": "type/accessibility",
-    "action": "addToProject",
-    "addToProject": {
-      "url": "https://github.com/orgs/grafana/projects/78"
-    }
-  },
-  {
-    "type": "label",
     "name": "area/transformations",
     "action": "addToProject",
     "addToProject": {
@@ -621,14 +613,6 @@
   },
   {
     "type": "label",
-    "name": "area/search",
-    "action": "addToProject",
-    "addToProject": {
-      "url": "https://github.com/orgs/grafana/projects/202"
-    }
-  },
-  {
-    "type": "label",
     "name": "area/panel/flame-graph",
     "action": "addToProject",
     "addToProject": {
@@ -709,6 +693,14 @@
   },
   {
     "type": "label",
+    "name": "area/dashboard/variable",
+    "action": "addToProject",
+    "addToProject": {
+      "url": "https://github.com/orgs/grafana/projects/202"
+    }
+  },
+  {
+    "type": "label",
     "name": "area/dashboard/variables",
     "action": "addToProject",
     "addToProject": {
@@ -768,7 +760,7 @@
     "name": "area/dashboard/snapshot",
     "action": "addToProject",
     "addToProject": {
-      "url": "https://github.com/orgs/grafana/projects/202"
+      "url": "https://github.com/orgs/grafana/projects/482"
     }
   },
   {
@@ -776,7 +768,7 @@
     "name": "area/dashboard/folders",
     "action": "addToProject",
     "addToProject": {
-      "url": "https://github.com/orgs/grafana/projects/202"
+      "url": "https://github.com/orgs/grafana/projects/911"
     }
   },
   {
@@ -784,7 +776,7 @@
     "name": "area/dashboard/timerange",
     "action": "addToProject",
     "addToProject": {
-      "url": "https://github.com/orgs/grafana/projects/202"
+      "url": "https://github.com/orgs/grafana/projects/78"
     }
   },
   {
@@ -822,14 +814,6 @@
   {
     "type": "label",
     "name": "area/dashboard/tv",
-    "action": "addToProject",
-    "addToProject": {
-      "url": "https://github.com/orgs/grafana/projects/202"
-    }
-  },
-  {
-    "type": "label",
-    "name": "area/dashboard/import",
     "action": "addToProject",
     "addToProject": {
       "url": "https://github.com/orgs/grafana/projects/202"
@@ -904,7 +888,7 @@
     "name": "area/panel/text",
     "action": "addToProject",
     "addToProject": {
-      "url": "https://github.com/orgs/grafana/projects/78"
+      "url": "https://github.com/orgs/grafana/projects/56"
     }
   },
   {

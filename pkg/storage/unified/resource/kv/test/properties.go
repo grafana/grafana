@@ -106,6 +106,14 @@ func (v propertyValue) bytes() []byte {
 	return bytes.Repeat(pattern, (v.size+len(pattern)-1)/len(pattern))[:v.size]
 }
 
+// propertyValueSize gives sizes around block multiples two of the three
+// generator choices.
+func propertyValueSize() *rapid.Generator[int] {
+	const c = propertyBlockSize
+	boundarySize := rapid.SampledFrom([]int{1, c - 1, c, c + 1, 2 * c, 3*c + 1})
+	return rapid.OneOf(boundarySize, boundarySize, rapid.IntRange(1, 4*c+1))
+}
+
 func drawPropertyValue(t *rapid.T, size *rapid.Generator[int]) propertyValue {
 	return propertyValue{
 		size: size.Draw(t, "size"),
@@ -117,6 +125,11 @@ type propertyBatchOp struct {
 	mode  kvpkg.BatchOpMode
 	key   string
 	value propertyValue
+	// A compare and swap expects the key's value in the model when
+	// expectCurrent is set and the key exists, and expected otherwise. A
+	// drawn expected value rarely matches, so it exercises failed swaps.
+	expectCurrent bool
+	expected      propertyValue
 }
 
 // propertyOp records one KV call. The kind selects which arguments apply.
@@ -136,19 +149,21 @@ type propertyOp struct {
 // An overwrite command expands to two saves of the same key.
 func drawPropertyOps(t *rapid.T, pool []string) []propertyOp {
 	const c = propertyBlockSize
-	// Give sizes around block multiples two of the three generator choices.
-	boundarySize := rapid.SampledFrom([]int{1, c - 1, c, c + 1, 2 * c, 3*c + 1})
-	valueSize := rapid.OneOf(boundarySize, boundarySize, rapid.IntRange(1, 4*c+1))
+	valueSize := propertyValueSize()
 	largeSize := rapid.SampledFrom([]int{c + 1, 2 * c, 3*c + 1})
 	key := rapid.SampledFrom(pool)
 	section := rapid.SampledFrom(propertySections)
 	batchOp := rapid.Custom(func(t *rapid.T) propertyBatchOp {
 		op := propertyBatchOp{
-			mode: kvpkg.BatchOpMode(rapid.IntRange(int(kvpkg.BatchOpPut), int(kvpkg.BatchOpDelete)).Draw(t, "mode")),
+			mode: kvpkg.BatchOpMode(rapid.IntRange(int(kvpkg.BatchOpPut), int(kvpkg.BatchOpCompareAndSwap)).Draw(t, "mode")),
 			key:  key.Draw(t, "key"),
 		}
 		if op.mode != kvpkg.BatchOpDelete {
 			op.value = drawPropertyValue(t, valueSize)
+		}
+		if op.mode == kvpkg.BatchOpCompareAndSwap {
+			op.expectCurrent = rapid.Bool().Draw(t, "expectCurrent")
+			op.expected = drawPropertyValue(t, valueSize)
 		}
 		return op
 	})
@@ -294,36 +309,47 @@ func runKVExample(t propertyT, kv kvpkg.KV, prefix string, pool []string, ops []
 // original model. The caller's follow-up reads then verify rollback.
 func applyPropertyBatch(t propertyT, kv kvpkg.KV, section, prefix string, rows map[string][]byte, commands []propertyBatchOp) map[string][]byte {
 	ops := make([]kvpkg.BatchOp, 0, len(commands))
-	for _, command := range commands {
+	next := maps.Clone(rows)
+	failed, expectedErr := -1, error(nil)
+	for i, command := range commands {
 		op := kvpkg.BatchOp{Mode: command.mode, Key: prefix + command.key}
 		if command.mode != kvpkg.BatchOpDelete {
 			op.Value = command.value.bytes()
 		}
+		current, exists := next[command.key]
+		if command.mode == kvpkg.BatchOpCompareAndSwap {
+			op.Expected = command.expected.bytes()
+			if command.expectCurrent && exists {
+				op.Expected = current
+			}
+		}
 		ops = append(ops, op)
-	}
-
-	next := maps.Clone(rows)
-	for i, command := range commands {
-		_, exists := next[command.key]
-		var expectedErr error
+		if failed >= 0 {
+			continue
+		}
 		switch {
 		case command.mode == kvpkg.BatchOpCreate && exists:
 			expectedErr = kvpkg.ErrKeyAlreadyExists
-		case command.mode == kvpkg.BatchOpUpdate && !exists:
+		case (command.mode == kvpkg.BatchOpUpdate || command.mode == kvpkg.BatchOpCompareAndSwap) && !exists:
 			expectedErr = kvpkg.ErrNotFound
+		case command.mode == kvpkg.BatchOpCompareAndSwap && !bytes.Equal(current, op.Expected):
+			expectedErr = kvpkg.ErrCompareAndSwapFailed
 		case command.mode == kvpkg.BatchOpDelete:
 			delete(next, command.key)
 		default:
-			next[command.key] = command.value.bytes()
+			next[command.key] = op.Value
 		}
 		if expectedErr != nil {
-			err := kv.Batch(t.Context(), section, ops)
-			var batchErr *kvpkg.BatchError
-			require.ErrorAs(t, err, &batchErr)
-			require.Equal(t, i, batchErr.Index)
-			require.ErrorIs(t, batchErr, expectedErr)
-			return rows
+			failed = i
 		}
+	}
+	if failed >= 0 {
+		err := kv.Batch(t.Context(), section, ops)
+		var batchErr *kvpkg.BatchError
+		require.ErrorAs(t, err, &batchErr)
+		require.Equal(t, failed, batchErr.Index)
+		require.ErrorIs(t, batchErr, expectedErr)
+		return rows
 	}
 	require.NoError(t, kv.Batch(t.Context(), section, ops))
 	return next

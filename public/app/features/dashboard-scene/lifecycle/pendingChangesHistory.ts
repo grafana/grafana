@@ -193,7 +193,7 @@ async function sendRecording(
     // `proposed` stays the baseline, so the next recording, or leaving edit mode, carries this edit.
     unrecorded.add(scene);
     appEvents.emit(AppEvents.alertError, [
-      t('dashboard-scene.lifecycle.record-pending-change-failed', 'Your change could not be saved'),
+      t('dashboard-scene.lifecycle.record-pending-change-failed', 'Your change didn’t go through'),
       error instanceof Error ? error.message : String(error),
     ]);
     return;
@@ -207,10 +207,10 @@ async function sendRecording(
   if (!recorded) {
     superseded.add(scene);
     appEvents.emit(AppEvents.alertWarning, [
-      t('dashboard-scene.lifecycle.pending-changes-changed', 'These pending changes changed'),
+      t('dashboard-scene.lifecycle.pending-changes-changed', 'These unsaved changes changed'),
       t(
         'dashboard-scene.lifecycle.pending-changes-changed-text',
-        'Your last change was not saved. Showing the latest pending changes.'
+        'Your last change didn’t go through. Showing the latest unsaved changes.'
       ),
     ]);
     const uid = previewedDashboardUid(scene.state);

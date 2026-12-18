@@ -183,8 +183,7 @@ func TestGetAuthorizerRequiresIdentity(t *testing.T) {
 }
 
 // Status is written by the services that reconcile it, never by users. An
-// access policy writes it with update on the parent, since a grant cannot name
-// a subresource.
+// access policy needs an explicit status grant or a group-wide grant.
 func TestGetAuthorizerStatusOnlyWritableByServices(t *testing.T) {
 	b := &manifestBuilder{
 		pluginID:      "test-app",
@@ -197,7 +196,9 @@ func TestGetAuthorizerStatusOnlyWritableByServices(t *testing.T) {
 
 	for _, service := range []*identity.StaticRequester{
 		{Type: claims.TypeServiceAccount, UserUID: "svc", OrgID: 1},
-		accessPolicy(testGroup + "/testkinds:update"),
+		accessPolicy(testGroup + "/testkinds:update"), // Parent fallback during migration.
+		accessPolicy(testGroup + "/testkinds/status:update"),
+		accessPolicy(testGroup + ":update"),
 	} {
 		for _, verb := range []string{"update", "patch"} {
 			decision, reason := authorize(t, b, service, status(verb))
@@ -205,9 +206,9 @@ func TestGetAuthorizerStatusOnlyWritableByServices(t *testing.T) {
 		}
 	}
 
-	decision, reason := authorize(t, b, accessPolicy(testGroup+"/testkinds/status:update"), status("update"))
+	decision, reason := authorize(t, b, accessPolicy(testGroup+"/testkinds/other:update"), status("update"))
 	require.Equal(t, authorizer.DecisionDeny, decision)
-	require.Equal(t, "access policy does not grant example.ext.grafana.app/testkinds:update", reason)
+	require.Equal(t, "access policy does not grant example.ext.grafana.app/testkinds/status:update", reason)
 }
 
 // Storage is called with a token this server substitutes or exchanges, so an
@@ -230,6 +231,28 @@ func TestGetAuthorizerAccessPolicyVerbs(t *testing.T) {
 			decision, reason := authorize(t, b, readUpdate, authorizer.AttributesRecord{APIGroup: testGroup, Resource: resource, Verb: verb})
 			require.Equal(t, want, decision, "%s %s: %s", verb, resource, reason)
 		}
+	}
+}
+
+// The access policy that owns the group needs no token permission for it, and
+// no app access. Any other access policy is still held to its token.
+func TestGetAuthorizerOwnedBy(t *testing.T) {
+	b := &manifestBuilder{
+		pluginID:      "test-app",
+		kindPolicies:  kindPolicies(testManifest(t)),
+		accessChecker: pluginaccesscontrol.NewAppAccessChecker(&actest.FakeAccessControl{ExpectedEvaluate: false}),
+		opts: Options{OwnedBy: func(requester identity.Requester) bool {
+			return requester.GetUID() == "access-policy:owner"
+		}},
+	}
+	owner := accessPolicy()
+	owner.UserUID = "owner"
+	for _, verb := range []string{"get", "list", "create", "update", "delete", "deletecollection"} {
+		attr := authorizer.AttributesRecord{APIGroup: testGroup, Resource: "testkinds", Verb: verb}
+		decision, reason := authorize(t, b, owner, attr)
+		require.Equal(t, authorizer.DecisionAllow, decision, "%s: %s", verb, reason)
+		decision, _ = authorize(t, b, accessPolicy(), attr)
+		require.Equal(t, authorizer.DecisionDeny, decision, verb)
 	}
 }
 

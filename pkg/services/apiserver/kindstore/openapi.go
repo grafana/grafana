@@ -1,6 +1,7 @@
 package kindstore
 
 import (
+	"encoding/json"
 	"maps"
 
 	"k8s.io/apimachinery/pkg/runtime/schema"
@@ -46,9 +47,27 @@ func LoadOpenAPIDefinitions(ref common.ReferenceCallback, group string, manifest
 					"gvk", gvk.String(), "error", err)
 				continue
 			}
-			for name, def := range k {
-				preserveOpenObjects(&def.Schema)
-				k[name] = def
+			// The SDK drops behavioral Kubernetes extensions during OpenAPI conversion.
+			// Restore the CRD schema markers before validation and field management consume it.
+			data, err := json.Marshal(kind.Schema.AsOpenAPI3SchemasMap())
+			var sources map[string]spec.Schema
+			if err == nil {
+				err = json.Unmarshal(data, &sources)
+			}
+			if err != nil {
+				logging.DefaultLogger.Warn("could not restore merge markers; using the SDK schema", "gvk", gvk.String(), "error", err)
+				maps.Copy(defs, k)
+				continue
+			}
+			nameForRef := app.KubeOpenAPIReferenceReplacerFunc(prefix, gvk)
+			for name, source := range sources {
+				target := nameForRef(name)
+				if _, ok := k[target]; !ok {
+					target = OpenAPIName(gvk)
+				}
+				definition := k[target]
+				copyMergeExtensions(&definition.Schema, &source)
+				k[target] = definition
 			}
 			maps.Copy(defs, k)
 		}
@@ -56,53 +75,31 @@ func LoadOpenAPIDefinitions(ref common.ReferenceCallback, group string, manifest
 	return defs
 }
 
-const preserveUnknownFields = "x-kubernetes-preserve-unknown-fields"
-
-// preserveOpenObjects rewrites an open object the way it is served as a custom
-// resource definition: "additionalProperties: true", or one whose schema is an
-// empty object, becomes x-kubernetes-preserve-unknown-fields.
-//
-// The two are not the same to pruning. With additionalProperties and no schema
-// for its values, pruning has nothing to check a value against and empties every
-// nested object in it, while the extension keeps the value whole. app-sdk's CRD
-// conversion makes this rewrite already; AsKubeOpenAPI does not, so without it a
-// kind prunes and is published differently here than behind apiextensions.
-func preserveOpenObjects(s *spec.Schema) {
-	if s == nil {
+func copyMergeExtensions(dst, src *spec.Schema) {
+	if dst == nil || src == nil {
 		return
 	}
-	if ap := s.AdditionalProperties; ap != nil {
-		open := ap.Schema == nil && ap.Allows
-		if sub := ap.Schema; sub != nil {
-			objectOrUntyped := len(sub.Type) == 0 || (len(sub.Type) == 1 && sub.Type[0] == "object")
-			open = objectOrUntyped && len(sub.Properties) == 0 && sub.Ref.String() == "" &&
-				sub.AdditionalProperties == nil && sub.Items == nil && !hasComposition(sub)
-		}
-		if open {
-			s.AdditionalProperties = nil
-			s.AddExtension(preserveUnknownFields, true)
+	for _, name := range []string{"x-kubernetes-list-type", "x-kubernetes-list-map-keys", "x-kubernetes-map-type", "x-kubernetes-preserve-unknown-fields", "x-kubernetes-embedded-resource", "x-kubernetes-int-or-string"} {
+		if value, ok := src.Extensions[name]; ok {
+			dst.AddExtension(name, value)
 		}
 	}
-	for name, sub := range s.Properties {
-		preserveOpenObjects(&sub)
-		s.Properties[name] = sub
-	}
-	if s.AdditionalProperties != nil {
-		preserveOpenObjects(s.AdditionalProperties.Schema)
-	}
-	if s.Items != nil {
-		preserveOpenObjects(s.Items.Schema)
-		for i := range s.Items.Schemas {
-			preserveOpenObjects(&s.Items.Schemas[i])
+	for name, source := range src.Properties {
+		if target, ok := dst.Properties[name]; ok {
+			copyMergeExtensions(&target, &source)
+			dst.Properties[name] = target
 		}
 	}
-	for _, list := range [][]spec.Schema{s.AllOf, s.AnyOf, s.OneOf} {
-		for i := range list {
-			preserveOpenObjects(&list[i])
+	if src.Items != nil && dst.Items != nil {
+		copyMergeExtensions(dst.Items.Schema, src.Items.Schema)
+	}
+	if src.AdditionalProperties != nil && dst.AdditionalProperties != nil {
+		copyMergeExtensions(dst.AdditionalProperties.Schema, src.AdditionalProperties.Schema)
+	}
+	for _, pair := range [][2][]spec.Schema{{dst.AllOf, src.AllOf}, {dst.AnyOf, src.AnyOf}, {dst.OneOf, src.OneOf}} {
+		for i := range min(len(pair[0]), len(pair[1])) {
+			copyMergeExtensions(&pair[0][i], &pair[1][i])
 		}
 	}
-}
-
-func hasComposition(s *spec.Schema) bool {
-	return len(s.AllOf) > 0 || len(s.AnyOf) > 0 || len(s.OneOf) > 0 || s.Not != nil
+	copyMergeExtensions(dst.Not, src.Not)
 }

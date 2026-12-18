@@ -5,9 +5,10 @@ import { TestProvider } from 'test/helpers/TestProvider';
 import { byTestId, byText } from 'testing-library-selector';
 
 import { selectors } from '@grafana/e2e-selectors';
-import { config, type FetchError } from '@grafana/runtime';
+import { config, type FetchError, locationService, reportInteraction } from '@grafana/runtime';
 import { ConstantVariable, sceneGraph, SceneRefreshPicker, VizPanel } from '@grafana/scenes';
 import { defaultSpec } from '@grafana/schema/apis/dashboard.grafana.app/v2';
+import { setTestFlags } from '@grafana/test-utils/unstable';
 import { type RepositoryView } from 'app/api/clients/provisioning/v0alpha1';
 import { type CorsWorker } from 'app/core/utils/CorsWorker';
 import {
@@ -27,6 +28,7 @@ import { type SaveDashboardResponseDTO } from 'app/types/dashboard';
 
 import { savesPendingChanges } from '../lifecycle/pendingChangesSave';
 import { DashboardOverlay } from '../scene/DashboardOverlay';
+import { type DashboardScene } from '../scene/DashboardScene';
 import { AutoGridLayoutManager } from '../scene/layout-auto-grid/AutoGridLayoutManager';
 import { type DashboardSceneState } from '../scene/types/dashboard';
 import { transformSaveModelSchemaV2ToScene } from '../serialization/transformSaveModelSchemaV2ToScene';
@@ -48,6 +50,11 @@ import {
 } from './enterprise-components/SaveDashboardTemplateFormExtension';
 import { type DashboardChangesRequest, type DashboardChangesResponse } from './shared';
 
+jest.mock('@grafana/runtime', () => ({
+  ...jest.requireActual('@grafana/runtime'),
+  reportInteraction: jest.fn(),
+}));
+
 jest.mock('./createDetectChangesWorker', () => ({
   createWorker: jest.fn(() => jest.requireActual('./__mocks__/createDetectChangesWorker').createWorker()),
 }));
@@ -65,11 +72,9 @@ jest.mock('app/features/manage-dashboards/services/ValidationSrv', () => ({
   },
 }));
 
-// Monaco can't boot web workers in jsdom
-jest.mock('app/core/components/MonacoDiffEditor/MonacoDiffEditor', () => ({
-  MonacoDiffEditor: ({ modified }: { modified: string }) => (
-    <div data-testid="schema-diff-editor" data-modified={modified} />
-  ),
+// Stub the diff so tests can read the modified JSON directly
+jest.mock('app/core/components/DiffViewer/DiffViewer', () => ({
+  DiffViewer: ({ modified }: { modified: string }) => <div data-testid="schema-diff-editor" data-modified={modified} />,
 }));
 
 const saveDashboardMutationMock = jest.fn();
@@ -427,15 +432,16 @@ describe('SaveDashboardDrawer', () => {
     });
 
     it('When variable has error show save variables warning', async () => {
+      const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
       const { dashboard, openAndRender } = setup();
 
+      // Scenes reports a constant that references itself as a variable error
       sceneGraph.getVariables(dashboard).setState({
         variables: [
           new ConstantVariable({
             name: 'constant',
             type: 'constant',
-            value: 'new value',
-            error: new Error('Some error'),
+            value: 'new value $constant',
           }),
         ],
       });
@@ -453,6 +459,7 @@ describe('SaveDashboardDrawer', () => {
       // unchecking the save variables checkbox should hide the alert
       await userEvent.click(ui.saveVariablesCheckbox.get());
       expect(ui.variablesWarningAlert.query()).not.toBeInTheDocument();
+      warn.mockRestore();
     });
 
     it('Should update diff when including time range is', async () => {
@@ -811,14 +818,14 @@ describe('SaveDashboardDrawer', () => {
       expect(dashboard.isDraft()).toBe(false);
     });
 
-    it('keeps a draft a draft when it is saved with Save', async () => {
+    it('keeps a draft a draft when it is saved with Save as draft', async () => {
       registerDraftMode(true);
       const { dashboard, openAndRender } = setup({ meta: draftMeta });
       dashboard.setState({ title: 'New title' });
       await openAndRender();
       mockSaveDashboard();
 
-      await userEvent.click(await screen.findByTestId(selectors.components.Drawer.DashboardSaveDrawer.saveButton));
+      await userEvent.click(await screen.findByRole('button', { name: 'Save as draft' }));
 
       await waitFor(() => expect(saveDashboardMutationMock).toHaveBeenCalledTimes(1));
       expect(saveDashboardMutationMock.mock.calls[0][0].publish).toBe(false);
@@ -843,7 +850,7 @@ describe('SaveDashboardDrawer', () => {
       expect(dashboard.isDraft()).toBe(false);
     });
 
-    it('keeps a draft a draft when Save is overwritten after a version mismatch', async () => {
+    it('keeps a draft a draft when Save as draft is overwritten after a version mismatch', async () => {
       registerDraftMode(true);
       const { dashboard, openAndRender } = setup({ meta: draftMeta });
       dashboard.setState({ title: 'New title' });
@@ -861,13 +868,117 @@ describe('SaveDashboardDrawer', () => {
       expect(dashboard.isDraft()).toBe(true);
     });
 
+    describe('draft published event', () => {
+      const draftPublishedCalls = () =>
+        jest.mocked(reportInteraction).mock.calls.filter(([name]) => name === 'dashboards_draft_published');
+
+      beforeEach(() => {
+        jest.mocked(reportInteraction).mockClear();
+      });
+
+      it('reports the publish once after Save and publish succeeds', async () => {
+        registerDraftMode(true);
+        const { dashboard, openAndRender } = setup({ meta: draftMeta });
+        dashboard.setState({ title: 'New title' });
+        await openAndRender();
+        mockSaveDashboard();
+
+        await userEvent.click(await screen.findByRole('button', { name: 'Save and publish' }));
+
+        await waitFor(() => expect(draftPublishedCalls()).toHaveLength(1));
+        expect(draftPublishedCalls()[0][1]).toEqual(
+          expect.objectContaining({ dashboardUid: 'my-uid-from-resp', publishedFrom: 'save_drawer' })
+        );
+      });
+
+      it('reports the publish once when Save and publish succeeds after overwriting', async () => {
+        registerDraftMode(true);
+        const { dashboard, openAndRender } = setup({ meta: draftMeta });
+        dashboard.setState({ title: 'New title' });
+        await openAndRender();
+        mockSaveDashboard({ saveError: 'version-mismatch' });
+
+        await userEvent.click(await screen.findByRole('button', { name: 'Save and publish' }));
+        expect(await screen.findByText('Someone else has updated this dashboard')).toBeInTheDocument();
+        expect(draftPublishedCalls()).toHaveLength(0);
+
+        mockSaveDashboard();
+        await userEvent.click(await screen.findByRole('button', { name: 'Save and overwrite' }));
+
+        await waitFor(() => expect(draftPublishedCalls()).toHaveLength(1));
+        expect(draftPublishedCalls()[0][1]).toEqual(expect.objectContaining({ publishedFrom: 'save_drawer' }));
+      });
+
+      it('closes the drawer after Save and publish succeeds even if reporting throws', async () => {
+        registerDraftMode(true);
+        jest.mocked(reportInteraction).mockImplementation((name) => {
+          if (name === 'dashboards_draft_published') {
+            throw new Error('tracking failed');
+          }
+        });
+        const { dashboard, openAndRender } = setup({ meta: draftMeta });
+        dashboard.setState({ title: 'New title' });
+        await openAndRender();
+        mockSaveDashboard();
+
+        await userEvent.click(await screen.findByRole('button', { name: 'Save and publish' }));
+
+        await waitFor(() => expect(dashboard.state.overlay).toBeUndefined());
+        expect(draftPublishedCalls()).toHaveLength(1);
+        expect(dashboard.isDraft()).toBe(false);
+        jest.mocked(reportInteraction).mockReset();
+      });
+
+      it('does not report a publish when Save and publish fails', async () => {
+        registerDraftMode(true);
+        const { dashboard, openAndRender } = setup({ meta: draftMeta });
+        dashboard.setState({ title: 'New title' });
+        await openAndRender();
+        mockSaveDashboard({ saveError: 'version-mismatch' });
+
+        await userEvent.click(await screen.findByRole('button', { name: 'Save and publish' }));
+
+        expect(await screen.findByText('Someone else has updated this dashboard')).toBeInTheDocument();
+        expect(draftPublishedCalls()).toHaveLength(0);
+        expect(dashboard.isDraft()).toBe(true);
+      });
+
+      it('does not report a publish when a draft is saved as a draft', async () => {
+        registerDraftMode(true);
+        const { dashboard, openAndRender } = setup({ meta: draftMeta });
+        dashboard.setState({ title: 'New title' });
+        await openAndRender();
+        mockSaveDashboard();
+
+        await userEvent.click(await screen.findByRole('button', { name: 'Save as draft' }));
+
+        await waitFor(() => expect(saveDashboardMutationMock).toHaveBeenCalledTimes(1));
+        expect(draftPublishedCalls()).toHaveLength(0);
+      });
+
+      it('does not report a publish when a published dashboard is saved', async () => {
+        registerDraftMode(true);
+        const { dashboard, openAndRender } = setup();
+        dashboard.setState({ title: 'New title' });
+        await openAndRender();
+        mockSaveDashboard();
+
+        await userEvent.click(await screen.findByTestId(selectors.components.Drawer.DashboardSaveDrawer.saveButton));
+
+        await waitFor(() => expect(saveDashboardMutationMock).toHaveBeenCalledTimes(1));
+        expect(draftPublishedCalls()).toHaveLength(0);
+      });
+    });
+
     it('does not offer Save and publish for a published dashboard', async () => {
       registerDraftMode(true);
       const { dashboard, openAndRender } = setup();
       dashboard.setState({ title: 'New title' });
       await openAndRender();
 
-      expect(await screen.findByTestId(selectors.components.Drawer.DashboardSaveDrawer.saveButton)).toBeInTheDocument();
+      expect(await screen.findByTestId(selectors.components.Drawer.DashboardSaveDrawer.saveButton)).toHaveTextContent(
+        /^Save$/
+      );
       expect(screen.queryByRole('button', { name: 'Save and publish' })).not.toBeInTheDocument();
     });
 
@@ -877,7 +988,8 @@ describe('SaveDashboardDrawer', () => {
       await openAndRender({ saveAsCopy: true });
       mockSaveDashboard();
 
-      await userEvent.click(await screen.findByRole('button', { name: 'Save and publish' }));
+      expect(await screen.findByRole('button', { name: 'Save as draft' })).toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', { name: 'Save and publish' }));
 
       await waitFor(() => expect(saveDashboardMutationMock).toHaveBeenCalledTimes(1));
       expect(saveDashboardMutationMock.mock.calls[0][0].publish).toBe(true);
@@ -889,7 +1001,74 @@ describe('SaveDashboardDrawer', () => {
       await openAndRender({ saveAsCopy: true });
 
       expect(await screen.findByText('Save dashboard copy')).toBeInTheDocument();
+      expect(screen.getByTestId(selectors.components.Drawer.DashboardSaveDrawer.saveButton)).toHaveTextContent(
+        /^Save$/
+      );
       expect(screen.queryByRole('button', { name: 'Save and publish' })).not.toBeInTheDocument();
+    });
+  });
+
+  describe('createdFrom for a new dashboard', () => {
+    afterEach(() => {
+      setTestFlags({});
+      act(() => locationService.push('/'));
+    });
+
+    const saveNewDashboard = async (location: string, { pendingChanges = true } = {}) => {
+      locationService.push(location);
+      const { dashboard, openAndRender } = setup();
+      dashboard.setState({
+        uid: '',
+        title: 'New dashboard',
+        meta: { ...dashboard.state.meta, k8s: undefined, newDashboardUid: pendingChanges ? 'new-uid' : undefined },
+      });
+      await openAndRender();
+      const user = userEvent.setup();
+      await user.clear(await screen.findByTestId(selectors.components.Drawer.DashboardSaveDrawer.saveAsTitleInput));
+      await user.type(screen.getByTestId(selectors.components.Drawer.DashboardSaveDrawer.saveAsTitleInput), 'Saved');
+      mockSaveDashboard();
+
+      await waitFor(() =>
+        expect(screen.getByTestId(selectors.components.Drawer.DashboardSaveDrawer.saveButton)).toBeEnabled()
+      );
+      await user.click(screen.getByTestId(selectors.components.Drawer.DashboardSaveDrawer.saveButton));
+      await waitFor(() => expect(saveDashboardMutationMock).toHaveBeenCalledTimes(1));
+      return saveDashboardMutationMock.mock.calls[0][0];
+    };
+
+    it('reports a pending-changes save of a custom template as template', async () => {
+      setTestFlags({ 'grafana.customDashboardTemplates': true });
+
+      const dataSent = await saveNewDashboard('/d/new-uid?pendingChanges=chat-1&dashboardTemplateUid=tpl-42');
+
+      expect(dataSent.create).toBe(true);
+      expect(dataSent.createdFrom).toBe('template');
+    });
+
+    it('reports a pending-changes save without a template as pending_changes', async () => {
+      setTestFlags({ 'grafana.customDashboardTemplates': true });
+
+      const dataSent = await saveNewDashboard('/d/new-uid?pendingChanges=chat-1');
+
+      expect(dataSent.create).toBe(true);
+      expect(dataSent.createdFrom).toBe('pending_changes');
+    });
+
+    it('reports a save on the custom template route as template', async () => {
+      setTestFlags({ 'grafana.customDashboardTemplates': true });
+
+      const dataSent = await saveNewDashboard('/dashboard/template?dashboardTemplateUid=tpl-42', {
+        pendingChanges: false,
+      });
+
+      expect(dataSent.createdFrom).toBe('template');
+    });
+
+    it('reports a plain new dashboard save as new_dashboard', async () => {
+      const dataSent = await saveNewDashboard('/dashboard/new', { pendingChanges: false });
+
+      expect(dataSent.create).toBeUndefined();
+      expect(dataSent.createdFrom).toBe('new_dashboard');
     });
   });
 
@@ -907,6 +1086,7 @@ describe('SaveDashboardDrawer', () => {
       const dataSent = saveDashboardMutationMock.mock.calls[0][0];
       expect(dataSent.dashboard.uid).toEqual('');
       expect(dataSent.k8s).toBeUndefined();
+      expect(dataSent.createdFrom).toBe('save_as_copy');
     });
 
     it('Shows the server message rather than a blank alert when the copy cannot be saved', async () => {
@@ -1383,6 +1563,101 @@ describe('SaveDashboardDrawer', () => {
 
       const dataSent = saveDashboardMutationMock.mock.calls[0][0];
       expect(dataSent.dashboard.tags).toEqual(['my-tag']);
+    });
+  });
+
+  describe('Save tracking', () => {
+    let provisioningEnabled = config.provisioningEnabled;
+
+    const events = (name: string) =>
+      jest
+        .mocked(reportInteraction)
+        .mock.calls.filter(([event]) => event === name)
+        .map(([, properties]) => properties);
+
+    const editPeriodsEnded = (dashboard: DashboardScene) => {
+      const { edit_session_id } = dashboard.getEditSessionTracking();
+      return () => events('dashboards_edit_period_ended').filter((p) => p?.edit_session_id === edit_session_id);
+    };
+
+    beforeEach(() => {
+      provisioningEnabled = config.provisioningEnabled;
+      config.provisioningEnabled = false;
+      jest.mocked(reportInteraction).mockClear();
+    });
+
+    afterEach(() => {
+      config.provisioningEnabled = provisioningEnabled;
+    });
+
+    it('reports a saved copy of an existing dashboard as copied, with a saved_as_copy edit period', async () => {
+      const { dashboard, openAndRender } = setup();
+      const periodsEnded = editPeriodsEnded(dashboard);
+      await openAndRender({ saveAsCopy: true });
+      expect(await screen.findByText('Save dashboard copy')).toBeInTheDocument();
+
+      mockSaveDashboard();
+      await userEvent.click(await screen.findByTestId(selectors.components.Drawer.DashboardSaveDrawer.saveButton));
+
+      await waitFor(() =>
+        expect(events('grafana_dashboard_copied')).toEqual([
+          expect.objectContaining({ name: 'hello Copy', url: 'my-url', edit_session_id: expect.any(String) }),
+        ])
+      );
+      expect(periodsEnded()).toEqual([expect.objectContaining({ outcome: 'saved_as_copy' })]);
+      expect(events('grafana_dashboard_saved')).toEqual([]);
+      expect(events('grafana_dashboard_created')).toEqual([]);
+    });
+
+    it('does not report a copy or end the edit period when the copy fails to save', async () => {
+      const { dashboard, openAndRender } = setup();
+      const periodsEnded = editPeriodsEnded(dashboard);
+      await openAndRender({ saveAsCopy: true });
+      expect(await screen.findByText('Save dashboard copy')).toBeInTheDocument();
+
+      mockSaveDashboard({
+        rawError: k8sStatusError(429, { reason: 'TooManyRequests', message: 'dashboard quota reached' }),
+      });
+      await userEvent.click(await screen.findByTestId(selectors.components.Drawer.DashboardSaveDrawer.saveButton));
+
+      expect(await screen.findByText('dashboard quota reached')).toBeInTheDocument();
+      expect(events('grafana_dashboard_copied')).toEqual([]);
+      expect(periodsEnded()).toEqual([]);
+    });
+
+    it('reports the first save of a new dashboard as created, not copied', async () => {
+      const { dashboard, openAndRender } = setup();
+      act(() => {
+        dashboard.setState({ uid: '', version: 0 });
+      });
+      const periodsEnded = editPeriodsEnded(dashboard);
+      await openAndRender();
+      expect(await screen.findByText('Save dashboard')).toBeInTheDocument();
+
+      mockSaveDashboard();
+      await userEvent.click(await screen.findByTestId(selectors.components.Drawer.DashboardSaveDrawer.saveButton));
+
+      await waitFor(() =>
+        expect(events('grafana_dashboard_created')).toEqual([expect.objectContaining({ name: 'hello' })])
+      );
+      expect(periodsEnded()).toEqual([expect.objectContaining({ outcome: 'saved' })]);
+      expect(events('grafana_dashboard_copied')).toEqual([]);
+    });
+
+    it('reports an ordinary save as saved, not copied', async () => {
+      const { dashboard, openAndRender } = setup();
+      dashboard.setState({ title: 'New title' });
+      const periodsEnded = editPeriodsEnded(dashboard);
+      await openAndRender();
+
+      mockSaveDashboard();
+      await userEvent.click(await screen.findByTestId(selectors.components.Drawer.DashboardSaveDrawer.saveButton));
+
+      await waitFor(() =>
+        expect(events('grafana_dashboard_saved')).toEqual([expect.objectContaining({ name: 'New title' })])
+      );
+      expect(periodsEnded()).toEqual([expect.objectContaining({ outcome: 'saved' })]);
+      expect(events('grafana_dashboard_copied')).toEqual([]);
     });
   });
 

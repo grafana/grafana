@@ -30,6 +30,9 @@ DashboardSpec: {
 	// When set to true, the dashboard will load all panels in the dashboard when it's loaded.
 	preload: bool | *false
 
+	// When set to true, dashboard controls are hidden when viewing the dashboard in kiosk mode.
+	hideControlsInKiosk?: bool
+
 	// Plugins only. The version of the dashboard installed together with the plugin.
 	// This is used to determine if the dashboard should be updated when the plugin is updated.
 	revision?: uint16
@@ -59,7 +62,14 @@ Prompt: {
 	title?: string
 	// The panels to answer it from. Unset for every panel in the dashboard, row, or tab the prompt is saved on.
 	sources?: [...PromptSource]
+	// Placement can be used to display the prompt somewhere else on the dashboard other than above the visualisations.
+	// Only prompts saved on the dashboard have a controls menu to be placed in. Rows and tabs ignore it.
+	placement?: PromptPlacement
 }
+
+// Prompt placement. Defines where the prompt should be displayed.
+// - "inControlsMenu" renders the prompt in the dashboard controls dropdown menu
+PromptPlacement: "inControlsMenu"
 
 // A panel that a prompt is answered from.
 PromptSource: {
@@ -564,6 +574,8 @@ PanelQuerySpec: {
 	query:  DataQueryKind
 	refId:  string | *"A"
 	hidden: bool
+	// When set, the query only runs while the group evaluates to visible
+	conditionalRendering?: QueryConditionalRenderingGroupKind
 }
 
 PanelQueryKind: {
@@ -1143,6 +1155,19 @@ ConditionalRenderingGroupSpec: {
 	visibility: "show" | "hide"
 	condition:  "and" | "or"
 	items: [...ConditionalRenderingVariableKind | ConditionalRenderingDataKind | ConditionalRenderingTimeRangeSizeKind]
+}
+
+// Conditional rendering group of a panel query. Same as ConditionalRenderingGroupKind without the data item, which
+// cannot be evaluated for a query since it would depend on the data that the query produces.
+QueryConditionalRenderingGroupKind: {
+	kind: "ConditionalRenderingGroup"
+	spec: QueryConditionalRenderingGroupSpec
+}
+
+QueryConditionalRenderingGroupSpec: {
+	visibility: "show" | "hide"
+	condition:  "and" | "or"
+	items: [...ConditionalRenderingVariableKind | ConditionalRenderingTimeRangeSizeKind]
 }
 
 ConditionalRenderingVariableKind: {

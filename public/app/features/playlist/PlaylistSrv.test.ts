@@ -130,6 +130,16 @@ describe('PlaylistSrv', () => {
     expect(hrefMock).toHaveBeenLastCalledWith(initialUrl);
   });
 
+  it('removes an empty kiosk parameter when stopping the playlist', async () => {
+    locationService.push('/playlists/play/foo?orgId=1&kiosk=');
+    await srv.start(mockPlaylist);
+    expect(locationService.getSearchObject().kiosk).toBe('');
+
+    srv.stop();
+
+    expect(locationService.getLocation().search).toBe('?orgId=1');
+  });
+
   it('Should stop playlist when navigating away', async () => {
     await srv.start(mockPlaylist);
 

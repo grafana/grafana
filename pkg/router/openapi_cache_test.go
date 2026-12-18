@@ -2,6 +2,7 @@ package router
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -275,7 +276,7 @@ func setLimit(t *testing.T, limit *int, value int) {
 func TestCaptureWriterLimit(t *testing.T) {
 	t.Run("under the limit it buffers", func(t *testing.T) {
 		out := httptest.NewRecorder()
-		c := newCaptureWriter(8, out)
+		c := NewCaptureWriter(8, out)
 		_, _ = c.Write([]byte("12345678"))
 		require.False(t, c.overflowed)
 		require.Equal(t, "12345678", c.body.String())
@@ -284,7 +285,7 @@ func TestCaptureWriterLimit(t *testing.T) {
 
 	t.Run("past the limit it streams to passthrough", func(t *testing.T) {
 		out := httptest.NewRecorder()
-		c := newCaptureWriter(8, out)
+		c := NewCaptureWriter(8, out)
 		c.Header().Set("Content-Type", "application/json")
 		c.WriteHeader(http.StatusAccepted)
 		for _, chunk := range []string{"12345", "67890", "abc"} {
@@ -302,7 +303,7 @@ func TestCaptureWriterLimit(t *testing.T) {
 	})
 
 	t.Run("past the limit without passthrough it discards", func(t *testing.T) {
-		c := newCaptureWriter(8, nil)
+		c := NewCaptureWriter(8, nil)
 		for range 3 {
 			n, err := c.Write([]byte("12345"))
 			require.NoError(t, err, "a failed write would abort the proxy")
@@ -378,7 +379,7 @@ func TestReadDiscoveryTooLarge(t *testing.T) {
 		_, _ = w.Write([]byte(`{"kind":"APIGroupList","groups":[]}`))
 	})
 	var into map[string]any
-	_, err := readDiscovery(httptest.NewRequest(http.MethodGet, "/apis", nil), handler, "/apis", "application/json", &into)
+	_, err := readDiscoveryReporting(httptest.NewRequest(http.MethodGet, "/apis", nil), handler, "/apis", "application/json", &into, nil)
 	require.ErrorContains(t, err, "larger than 16 bytes")
 }
 
@@ -396,6 +397,106 @@ func TestAggregateDiscoveryTooLarge(t *testing.T) {
 		_, _ = w.Write([]byte(`{"kind":"APIGroupList","groups":[{"name":"a.ext.grafana.app"}]}`))
 	}))
 	t.Cleanup(srv.Close)
-	_, err := discoverGroupResources(t.Context(), srv.Client(), srv.URL)
+	_, err := DiscoverGroups(t.Context(), srv.Client(), srv.URL)
 	require.ErrorContains(t, err, "larger than 16 bytes")
+}
+
+func TestOpenAPICacheKeepsSeveralRepresentations(t *testing.T) {
+	router := NewGrafanaRouter(staticLoader{}, nil)
+	router.snapshot.Store(&map[string]servingEntry{"app.grafana.app": {key: "k1"}})
+	store := func(accept, encoding, key string, body int) {
+		router.storeOpenAPIDoc("app.grafana.app", "app.grafana.app/v1", openapiCacheEntry{key: key, accept: accept, encoding: encoding, body: make([]byte, body)})
+	}
+	cached := func(accept, encoding string) bool {
+		_, ok := router.cachedOpenAPIDoc("app.grafana.app/v1", "k1", accept, encoding)
+		return ok
+	}
+
+	store("application/json", "gzip", "k1", 10)
+	store("application/com.github.proto-openapi.spec.v3@v1.0+protobuf", "", "k1", 10)
+	require.True(t, cached("application/json", "gzip"), "a client with another representation did not evict this one")
+	require.True(t, cached("application/com.github.proto-openapi.spec.v3@v1.0+protobuf", ""))
+	require.False(t, cached("application/json", ""), "a representation never stored is a miss")
+
+	// Past the bound the oldest representation goes.
+	for i := range maxOpenAPIRepresentations + 2 {
+		store("application/json", fmt.Sprintf("enc-%d", i), "k1", 10)
+	}
+	count := 0
+	router.openapiDocs.Range(func(any, any) bool { count++; return true })
+	require.Equal(t, maxOpenAPIRepresentations, count)
+	require.False(t, cached("application/json", "gzip"), "the oldest was dropped")
+	require.True(t, cached("application/json", fmt.Sprintf("enc-%d", maxOpenAPIRepresentations+1)), "the latest is kept")
+
+	// Another backend key replaces them: they are cleaned with their group.
+	router.snapshot.Store(&map[string]servingEntry{"app.grafana.app": {key: "k2"}})
+	router.retainOpenAPIDocs(*router.snapshot.Load())
+	count = 0
+	router.openapiDocs.Range(func(any, any) bool { count++; return true })
+	require.Zero(t, count)
+}
+
+func TestOpenAPICacheHonorsItsByteBudget(t *testing.T) {
+	old := maxOpenAPICacheBytes
+	maxOpenAPICacheBytes = 100
+	t.Cleanup(func() { maxOpenAPICacheBytes = old })
+	router := NewGrafanaRouter(staticLoader{}, nil)
+	router.snapshot.Store(&map[string]servingEntry{"a.grafana.app": {key: "k"}, "b.grafana.app": {key: "k"}})
+
+	router.storeOpenAPIDoc("a.grafana.app", "a.grafana.app/v1", openapiCacheEntry{key: "k", body: make([]byte, 80)})
+	router.storeOpenAPIDoc("b.grafana.app", "b.grafana.app/v1", openapiCacheEntry{key: "k", body: make([]byte, 80)})
+	_, aCached := router.openapiDocs.Load("a.grafana.app/v1")
+	_, bCached := router.openapiDocs.Load("b.grafana.app/v1")
+	require.True(t, aCached)
+	require.False(t, bCached, "a document that would pass the budget is served, not cached")
+}
+
+// Clients that ask for different representations of one document each get
+// their own cached copy, and don't make each other miss.
+func TestOpenAPIGroupVersionKeepsEachClientsRepresentation(t *testing.T) {
+	upstream := &countingHandler{body: `{"openapi":"3.0.0"}`}
+	s := buildRouterWithBackend("dashboard.grafana.app", "5", upstream)
+	path := "/openapi/v3/apis/dashboard.grafana.app/v1alpha1"
+	get := func(accept string) {
+		req := newAuthenticatedRequest(http.MethodGet, path, nil)
+		req.Header.Set("Accept", accept)
+		rec := httptest.NewRecorder()
+		s.HandleFunc(rec, req)
+		require.Equal(t, http.StatusOK, rec.Code)
+	}
+	for range 5 {
+		get("application/json")
+		get("application/com.github.proto-openapi.spec.v3@v1.0+protobuf")
+	}
+	require.Equal(t, int64(2), upstream.hits.Load(), "one fetch per representation, not one per alternation")
+}
+
+// What a new document replaces is free: a cache near its budget still takes
+// the next version of a document it holds, and drops older representations
+// that no longer fit.
+func TestOpenAPICacheBudgetCountsWhatTheNewDocumentReplaces(t *testing.T) {
+	setLimit(t, &maxOpenAPICacheBytes, 100)
+	router := NewGrafanaRouter(staticLoader{}, nil)
+	router.snapshot.Store(&map[string]servingEntry{"a.grafana.app": {key: "k"}})
+	store := func(encoding string, body int) {
+		router.storeOpenAPIDoc("a.grafana.app", "a.grafana.app/v1", openapiCacheEntry{key: "k", accept: "application/json", encoding: encoding, body: make([]byte, body)})
+	}
+	latest := func() int {
+		v, ok := router.openapiDocs.Load("a.grafana.app/v1")
+		require.True(t, ok)
+		return len(v.(openapiCacheEntry).body)
+	}
+
+	store("", 80)
+	store("", 90)
+	require.Equal(t, 90, latest(), "the new version replaces the old one rather than adding to it")
+
+	store("gzip", 60)
+	require.Equal(t, 60, latest())
+	var held int
+	router.openapiDocs.Range(func(_, v any) bool { held += len(v.(openapiCacheEntry).body); return true })
+	require.LessOrEqual(t, held, 100, "the 90-byte representation did not fit beside the new one and was dropped")
+
+	store("br", 200)
+	require.Equal(t, 60, latest(), "a document over the budget is not cached")
 }

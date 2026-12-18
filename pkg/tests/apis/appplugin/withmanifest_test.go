@@ -214,10 +214,6 @@ func TestIntegrationPluginManifestKindCRUD(t *testing.T) {
 	})
 
 	t.Run("create tracks managed fields", func(t *testing.T) {
-		// The generic create handler cannot diff an unstructured kind against the
-		// kindless empty object the scheme hands it, so it drops managedFields; the
-		// kind store redoes that diff. Without this a later apply has nothing to
-		// merge against and every field looks unowned.
 		fields := created.GetManagedFields()
 		require.Len(t, fields, 1, "the create is tracked as one entry")
 		require.Equal(t, thingAPIVersion, fields[0].APIVersion)
@@ -617,7 +613,7 @@ func TestIntegrationPluginManifestKindRoutes(t *testing.T) {
 	raw, err = client.Get().AbsPath(route).DoRaw(ctx)
 	require.Error(t, err)
 
-	// The lazy v3 client returns a ServiceUnavailable, and httpadapter.HandlerFunc
+	// The lazy v3 client returns a ServiceUnavailable, and the route handler
 	// preserves APIStatus errors and their Kubernetes Status body.
 	require.True(t, apierrors.IsServiceUnavailable(err), "got %v", err)
 	require.Contains(t, string(raw), "does not implement ClientV3")

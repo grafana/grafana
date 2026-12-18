@@ -8,8 +8,10 @@ import {
   type FetchResponse,
 } from '@grafana/runtime';
 
-interface RequestOptions
-  extends Pick<BackendSrvRequest, 'method' | 'headers' | 'data' | 'abortSignal' | 'credentials' | 'responseType'> {}
+interface RequestOptions extends Pick<
+  BackendSrvRequest,
+  'method' | 'headers' | 'data' | 'params' | 'abortSignal' | 'credentials' | 'responseType'
+> {}
 
 interface CallArgs {
   pluginId: string;
@@ -34,7 +36,7 @@ function backwardsCompatibleCallDataSourcePluginProxy<T = unknown>({
   showErrorAlert = false,
   request,
 }: CallArgs): Promise<FetchResponse<T>> {
-  const { method = 'GET', headers, data, abortSignal, credentials, responseType } = request ?? {};
+  const { method = 'GET', headers, data, params, abortSignal, credentials, responseType } = request ?? {};
 
   return lastValueFrom(
     getBackendSrv().fetch<T>({
@@ -42,6 +44,7 @@ function backwardsCompatibleCallDataSourcePluginProxy<T = unknown>({
       method,
       headers,
       data,
+      params,
       abortSignal,
       credentials,
       responseType,

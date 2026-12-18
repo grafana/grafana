@@ -23,9 +23,9 @@ import (
 	"k8s.io/kube-openapi/pkg/spec3"
 
 	"github.com/grafana/grafana-app-sdk/app"
-	appclientv3 "github.com/grafana/grafana-app-sdk/plugin/client/v3"
-	pluginv3 "github.com/grafana/grafana-app-sdk/plugin/genproto/grafana/plugin/v3"
 	manifestroutes "github.com/grafana/grafana-app-sdk/routes"
+	pluginproto "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/v3/plugin"
+	clientv3 "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
 	"github.com/grafana/grafana/apps/secret/pkg/decrypt"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/plugins/definition"
@@ -287,7 +287,7 @@ func TestRouteMux(t *testing.T) {
 	serve(http.MethodPost, root+"namespaces/org-2/testkinds/thing-1/reload")
 	require.NotNil(t, client.req, "kind route reaches the plugin")
 	require.Equal(t, "reload", client.req.GetPath())
-	require.Equal(t, "thing-1", client.req.GetParent().GetName())
+	require.Equal(t, "thing-1", client.req.GetResource().GetName())
 	require.Equal(t, "thing-1", get.gotName)
 
 	serve(http.MethodPut, root+"namespaces/org-2/items/abc")
@@ -444,7 +444,7 @@ func TestVersionRoutesCatchAll(t *testing.T) {
 	serve(root + "namespaces/org-2/testkinds/thing-1/files/deep/er")
 	require.NotNil(t, client.req, "a kind catch-all matches below the object")
 	require.Equal(t, "files/{path:*}", client.req.GetPath())
-	require.Equal(t, "thing-1", client.req.GetParent().GetName())
+	require.Equal(t, "thing-1", client.req.GetResource().GetName())
 
 	// ServeMux lets a catch-all match nothing, so the bare directory with a
 	// trailing slash reaches the route, and without one is redirected to it.
@@ -546,7 +546,7 @@ func withPathValues(req *http.Request, kv ...string) *http.Request {
 
 func TestRouteHandlerRouteInfo(t *testing.T) {
 	gv := schema.GroupVersion{Group: "example.ext.grafana.app", Version: "v1alpha1"}
-	newBuilder := func(client appclientv3.Client, get getter) *manifestBuilder {
+	newBuilder := func(client clientv3.Client, get getter) *manifestBuilder {
 		return &manifestBuilder{
 			group:    "example.ext.grafana.app",
 			pluginID: "example-app",
@@ -569,7 +569,7 @@ func TestRouteHandlerRouteInfo(t *testing.T) {
 		require.Equal(t, "v1alpha1", client.req.GetVersion())
 		require.Equal(t, "org-2", client.req.GetNamespace())
 		require.Equal(t, "foobar", client.req.GetPath())
-		require.Nil(t, client.req.GetParent())
+		require.Nil(t, client.req.GetResource())
 	})
 
 	// The plugin is handed the stored object so it does not have to read it back
@@ -600,10 +600,14 @@ func TestRouteHandlerRouteInfo(t *testing.T) {
 		require.Equal(t, gv.WithResource("testkinds"), get.gotGVR)
 		require.Equal(t, "thing-1", get.gotName)
 
-		parent := client.req.GetParent()
+		parent := client.req.GetResource()
 		require.NotNil(t, parent)
 		require.Equal(t, "reload", client.req.GetPath())
 		require.Equal(t, "testkinds", parent.GetResource())
+		require.Equal(t, gv.Group, parent.GetGroup())
+		require.Equal(t, gv.Version, parent.GetVersion())
+		require.Equal(t, "org-2", parent.GetNamespace())
+		require.Equal(t, "TestKind", parent.GetKind())
 		require.Equal(t, "thing-1", parent.GetName())
 		require.Equal(t, "42", parent.GetRv())
 
@@ -622,7 +626,7 @@ func TestRouteHandlerRouteInfo(t *testing.T) {
 			httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, "/reload", nil))
 
 		require.Equal(t, "reload", client.req.GetPath())
-		require.Equal(t, "testkinds", client.req.GetParent().GetResource())
+		require.Equal(t, "testkinds", client.req.GetResource().GetResource())
 		require.Empty(t, get.gotName, "storage is not read when there is no name")
 	})
 
@@ -750,13 +754,13 @@ func TestRouteHandlerDoesNotForwardCredentials(t *testing.T) {
 
 // fakeRouteClient records the request and returns an empty response stream.
 type fakeRouteClient struct {
-	appclientv3.Client
-	req *pluginv3.CallRouteRequest
+	clientv3.Client
+	req *pluginproto.CallRouteRequest
 	ctx context.Context
 	err error
 }
 
-func (f *fakeRouteClient) CallRoute(ctx context.Context, req *pluginv3.CallRouteRequest) (grpc.ServerStreamingClient[pluginv3.CallRouteResponse], error) {
+func (f *fakeRouteClient) CallRoute(ctx context.Context, req *pluginproto.CallRouteRequest) (grpc.ServerStreamingClient[pluginproto.CallRouteResponse], error) {
 	if f.err != nil {
 		return nil, f.err
 	}
@@ -765,10 +769,10 @@ func (f *fakeRouteClient) CallRoute(ctx context.Context, req *pluginv3.CallRoute
 }
 
 type fakeRouteStream struct {
-	grpc.ServerStreamingClient[pluginv3.CallRouteResponse]
+	grpc.ServerStreamingClient[pluginproto.CallRouteResponse]
 }
 
-func (*fakeRouteStream) Recv() (*pluginv3.CallRouteResponse, error) { return nil, io.EOF }
+func (*fakeRouteStream) Recv() (*pluginproto.CallRouteResponse, error) { return nil, io.EOF }
 
 // recordingGetter stands in for the per-GVR storage lookup built in
 // UpdateAPIGroupInfo.

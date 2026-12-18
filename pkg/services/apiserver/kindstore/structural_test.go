@@ -6,6 +6,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/kube-openapi/pkg/validation/spec"
 
@@ -201,28 +202,39 @@ func TestStructuralSchemaLeavesDefinitions(t *testing.T) {
 	require.JSONEq(t, string(before), string(after))
 }
 
-// An open object keeps its values whole, as it does when the kind is served as a
-// custom resource definition, and is published with the extension rather than
-// additionalProperties.
+// Open objects keep their values whole. Maps with a value schema still prune
+// each value against that schema.
 func TestPruneKeepsOpenObjects(t *testing.T) {
 	for name, open := range map[string]string{
-		"true":         `true`,
-		"empty object": `{"type":"object"}`,
-		"empty":        `{}`,
+		"true":                    `true`,
+		"empty object":            `{"type":"object"}`,
+		"empty":                   `{}`,
+		"vendor metadata":         `{"type":"object","x-catalog-ref":{"kind":"Team"}}`,
+		"untyped vendor metadata": `{"x-catalog-type":"relationship"}`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			s, err := structuralFor(t, `{
 				"TestKind":{"type":"object","properties":{"spec":{"$ref":"#/components/schemas/spec"}},"required":["spec"]},
-				"spec":{"type":"object","properties":{"config":{"type":"object","additionalProperties":`+open+`}}}
+				"spec":{"type":"object","properties":{
+					"config":{"type":"object","additionalProperties":`+open+`},
+					"typed":{"type":"object","x-kubernetes-preserve-unknown-fields":true,
+						"additionalProperties":{"type":"object","properties":{"kept":{"type":"string"}}}}
+				}}
 			}`)
 			require.NoError(t, err)
 
-			config := map[string]any{"a": map[string]any{"b": "c", "d": []any{map[string]any{"e": 1}}}}
+			config := map[string]any{"a": map[string]any{"b": "c", "d": []any{map[string]any{"e": "value"}}}}
 			obj := &unstructured.Unstructured{Object: map[string]any{
-				"spec": map[string]any{"config": config},
+				"spec": map[string]any{
+					"config": runtime.DeepCopyJSON(config),
+					"typed":  map[string]any{"a": map[string]any{"kept": "yes", "unknown": "dropped"}},
+				},
 			}}
 			s.PrepareForCreate(t.Context(), obj)
-			require.Equal(t, map[string]any{"config": config}, obj.Object["spec"])
+			require.Equal(t, map[string]any{
+				"config": config,
+				"typed":  map[string]any{"a": map[string]any{"kept": "yes"}},
+			}, obj.Object["spec"])
 		})
 	}
 }
@@ -252,7 +264,8 @@ func TestOpenObjectsArePublishedAsPreserveUnknownFields(t *testing.T) {
 		}
 		if config, ok := def.Schema.Properties["config"]; ok {
 			found = true
-			require.Nil(t, config.AdditionalProperties)
+			require.NotNil(t, config.AdditionalProperties)
+			require.True(t, config.AdditionalProperties.Allows)
 			require.Equal(t, true, config.Extensions[preserveUnknownFields])
 			typed := def.Schema.Properties["typed"]
 			require.NotNil(t, typed.AdditionalProperties)
@@ -260,4 +273,53 @@ func TestOpenObjectsArePublishedAsPreserveUnknownFields(t *testing.T) {
 		}
 	}
 	require.True(t, found, "spec schema not found in %v", defs)
+}
+
+func TestStructuralMergeExtensions(t *testing.T) {
+	s, err := structuralFor(t, `{
+  "TestKind":{"type":"object","properties":{"spec":{"$ref":"#/components/schemas/spec"}}},
+  "spec":{"type":"object","properties":{
+   "ports":{"$ref":"#/components/schemas/ports"},
+   "tags":{"type":"array","x-kubernetes-list-type":"set","items":{"type":"string"}},
+   "settings":{"type":"object","x-kubernetes-map-type":"atomic","additionalProperties":{"type":"string"}}
+  }},
+  "ports":{"type":"array","x-kubernetes-list-type":"map","x-kubernetes-list-map-keys":["name"],"items":{
+   "type":"object","properties":{"name":{"type":"string"}},"required":["name"]
+  }}
+ }`)
+	require.NoError(t, err)
+	props := s.structural.Properties["spec"].Properties
+	require.Equal(t, "map", *props["ports"].XListType)
+	require.Equal(t, []string{"name"}, props["ports"].XListMapKeys)
+	require.Equal(t, "set", *props["tags"].XListType)
+	require.Equal(t, "atomic", *props["settings"].XMapType)
+}
+
+func TestPruneNonNullableNulls(t *testing.T) {
+	s, err := structuralFor(t, `{
+  "TestKind":{"type":"object","properties":{"spec":{"type":"object","properties":{
+   "optional":{"type":"string"},"defaulted":{"type":"string","default":"value"},"nullable":{"type":"string","nullable":true}
+  }}}}
+ }`)
+	require.NoError(t, err)
+	obj := newTestResource()
+	obj.Object["spec"] = map[string]any{"optional": nil, "defaulted": nil, "nullable": nil}
+	s.PrepareForCreate(t.Context(), obj)
+	require.Equal(t, map[string]any{"defaulted": "value", "nullable": nil}, obj.Object["spec"])
+}
+
+func TestOpenAPIDefinitionSurvivesUnsupportedMergeMarkerSource(t *testing.T) {
+	for _, property := range []string{
+		`{"type":"number","exclusiveMinimum":3}`,
+		`{"type":"object","discriminator":{"propertyName":"kind"}}`,
+	} {
+		t.Run(property, func(t *testing.T) {
+			manifest := testManifest(t)
+			version := &manifest.Versions[0]
+			version.Kinds[0].Schema = testVersionSchema(t, `{"TestKind":{"type":"object","properties":{"spec":`+property+`}}}`)
+			defs := LoadOpenAPIDefinitions(func(name string) spec.Ref { return spec.MustCreateRef(name) }, manifest.Group, manifest)
+			gvk := schema.GroupVersionKind{Group: manifest.Group, Version: version.Name, Kind: "TestKind"}
+			require.Contains(t, defs[OpenAPIName(gvk)].Schema.Properties, "spec")
+		})
+	}
 }

@@ -1,0 +1,42 @@
+name: PR automation trigger
+
+# Hands the PR number, event action and label to pr-commands.yml, which runs from main with write access.
+# This half runs on pull_request, so on fork PRs it has no write token or secrets.
+
+on:
+  pull_request:
+    types:
+      - labeled
+      - opened
+      - synchronize
+
+permissions: {}
+
+concurrency:
+  group: pr-commands-trigger-${{ github.event.number }}
+
+jobs:
+  capture:
+    name: Capture PR event for pr-commands
+    runs-on: ubuntu-arm64-small
+    permissions: {}
+    steps:
+      - name: Save PR event
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          EVENT_ACTION: ${{ github.event.action }}
+          LABEL: ${{ github.event.label.name }}
+        run: |
+          printf '%s\n' "$PR_NUMBER" > pr-number.txt
+          printf '%s\n' "$EVENT_ACTION" > event-action.txt
+          printf '%s\n' "$LABEL" > label.txt
+
+      - name: Upload PR event
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
+        with:
+          name: pr-event
+          path: |
+            pr-number.txt
+            event-action.txt
+            label.txt
+          retention-days: 1

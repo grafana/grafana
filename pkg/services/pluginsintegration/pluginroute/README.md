@@ -32,7 +32,7 @@ with the legacy store in `Options.Settings.LegacyStore`.
 The caller owns authentication and must populate `identity.Requester` in the
 request context. The handler then checks namespace access, plugin access, and
 manifest kind policies. Resource and folder permissions remain enforced by
-unified storage. The router declares manifest roles and resolves wildcard settings
+unified storage. The router declares manifest roles and resolves default settings
 storage configuration at startup. Other callers must provision roles and configure
 their dual-write service for the plugin's settings resource before constructing a
 handler.
@@ -53,6 +53,21 @@ requests, callers can release storage with `Handler.Destroy()`. The router's
 existing backend contract has no teardown hook, so handler retirement there
 still follows the router's current lifecycle.
 
+The router supports OpenAPI v3 only: it routes `/openapi/v3` and its children,
+and does not route `/openapi/v2` or its children to these group handlers.
+OpenAPI v3 and the structural schemas needed for resource validation and
+server-side apply are built during handler construction.
+
+For manifest groups with kinds and app-plugin settings, OpenAPI v2 generation
+and serving are disabled in the underlying API server. Direct authenticated
+requests to a group's `/openapi/v2` endpoint return 404.
+
+Previously, the shared builder enabled v2 by default and Kubernetes' `PrepareRun`
+generated and registered its document inside every group server. That endpoint
+was never exposed by the router. V2 is intentionally unsupported, not missing
+functionality: do not reintroduce eager generation, lazy generation, or a
+placeholder v2 handler. Keep OpenAPI work focused on v3.
+
 ## Manifest resources
 
 Each manifest kind is stored as an unstructured resource in unified storage.
@@ -71,6 +86,17 @@ The manifest group must be a DNS name ending in `.ext.grafana.app`
 (`ValidateManifest`). Only served versions are exposed, with the preferred
 version first. The generated OpenAPI document uses each kind's schema for
 request bodies, responses, and examples.
+
+### Known issue with field ownership during plugin conversion
+
+When a plugin converts a stored resource to another API version, Grafana clears
+`metadata.managedFields` on the converted object. Field paths can change between
+versions, so copied ownership may refer to different fields. A subsequent
+server-side apply through that version can overwrite fields without reporting
+a conflict with the previous manager.
+
+Use the same API version for all writers that rely on ownership conflicts.
+Reads without plugin conversion retain the stored ownership information.
 
 ## Custom routes
 

@@ -1,5 +1,6 @@
 import { DEFAULT_LANGUAGE } from '@grafana/i18n';
 import { getResolvedLanguage } from '@grafana/i18n/internal';
+import { getBackendSrv } from '@grafana/runtime';
 import { getLogger } from '@grafana/runtime/unstable';
 
 import builtInPlugins, { isBuiltinPluginPath } from '../built_in_plugins';
@@ -18,7 +19,6 @@ export async function importPluginModule({
   version,
   moduleHash,
   translations,
-  hasUpdate,
   pluginName,
 }: PluginImportInfo): Promise<System.Module> {
   if (version) {
@@ -69,12 +69,12 @@ export async function importPluginModule({
     return importPluginModuleInSandbox({ pluginId });
   }
 
-  return SystemJS.import(modulePath).catch((e) => {
+  return SystemJS.import(modulePath).catch(async (e) => {
     let errorMessage = 'Could not load plugin';
-    if (hasUpdate) {
+    if (await hasPluginUpdate(pluginId)) {
       errorMessage = `Could not load plugin. Updating the "${pluginName}" plugin to the latest version may fix the problem.`;
     }
-    let error = new Error(errorMessage, { cause: e });
+    const error = new Error(errorMessage, { cause: e });
     console.error(error);
     getLogger('features.plugins').logError(error, {
       path,
@@ -88,4 +88,20 @@ export async function importPluginModule({
     });
     throw error;
   });
+}
+
+// Plugin settings and metadata no longer carry hasUpdate, so ask the plugin list, where the
+// backend update checker still reports it. Only a failed load pays for this request.
+async function hasPluginUpdate(pluginId: string): Promise<boolean> {
+  try {
+    const plugins = await getBackendSrv().get<Array<{ id: string; hasUpdate?: boolean }>>(
+      '/api/plugins',
+      undefined,
+      undefined,
+      { showErrorAlert: false }
+    );
+    return plugins.some((plugin) => plugin.id === pluginId && plugin.hasUpdate);
+  } catch {
+    return false;
+  }
 }

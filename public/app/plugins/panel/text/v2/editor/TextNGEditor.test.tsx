@@ -3,8 +3,6 @@ import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 
 import { type InterpolateFunction, toDataFrame, VariableOrigin } from '@grafana/data';
-import { FlagKeys } from '@grafana/runtime/internal';
-import { setTestFlags } from '@grafana/test-utils/unstable';
 import { type CodeMirrorEditorProps } from '@grafana/ui/unstable';
 import config from 'app/core/config';
 
@@ -19,14 +17,6 @@ import { reducerCompletion, variableCompletionOptions } from './variableCompleti
 import { type ViewMode } from './viewMode';
 
 jest.mock('../SandboxFrame');
-
-beforeAll(() => {
-  setTestFlags({ [FlagKeys.GrafanaNewTextPanel]: true });
-});
-
-afterAll(() => {
-  setTestFlags({});
-});
 
 // The real CodeMirrorEditor pulls in a heavy, lazily-loaded CodeMirror bundle;
 // stub it with a plain textarea so these tests stay fast and deterministic.
@@ -138,6 +128,7 @@ describe('TextNGEditor', () => {
     it('shows only the rendered preview in Preview view', () => {
       setup('# Hello', TextMode.Markdown);
 
+      expect(screen.queryByRole('separator', { name: 'Pane resize widget' })).not.toBeInTheDocument();
       expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
       expect(screen.getByTestId(PREVIEW_TEST_ID).innerHTML).toContain('<h1');
     });
@@ -154,6 +145,7 @@ describe('TextNGEditor', () => {
       await enterWriteMode();
 
       expect(screen.getByRole('textbox')).toHaveValue('# Hello');
+      expect(screen.queryByRole('separator', { name: 'Pane resize widget' })).not.toBeInTheDocument();
       expect(screen.queryByTestId(PREVIEW_TEST_ID)).not.toBeInTheDocument();
     });
 
@@ -161,6 +153,11 @@ describe('TextNGEditor', () => {
       setup('# Hello', TextMode.Markdown);
 
       await enterSplitMode();
+
+      expect(screen.getByRole('separator', { name: 'Pane resize widget' })).toHaveAttribute(
+        'aria-orientation',
+        'vertical'
+      );
 
       expect(screen.getByRole('textbox')).toBeInTheDocument();
       expect(screen.getByTestId(PREVIEW_TEST_ID)).toBeInTheDocument();
@@ -370,6 +367,39 @@ describe('TextNGEditor', () => {
 
       expect(screen.getByTestId(PREVIEW_TEST_ID).innerHTML).toContain('<h2');
     });
+  });
+
+  it('keeps focus on the selected file when switching with the keyboard', async () => {
+    setup('hello', TextMode.HTML);
+    await enterWriteMode();
+    const html = screen.getByRole('radio', { name: 'HTML' });
+    const css = screen.getByRole('radio', { name: 'CSS' });
+    html.focus();
+    await userEvent.keyboard('{ArrowRight}');
+    expect(css).toBeChecked();
+    expect(mockEditorProps?.language).toBe('css');
+    expect(css).toHaveFocus();
+    await userEvent.keyboard('{ArrowLeft}');
+    expect(html).toBeChecked();
+    expect(html).toHaveFocus();
+  });
+
+  it('commits a burst of CSS edits once', async () => {
+    const { onChange } = setup('hello', TextMode.HTML);
+    await enterWriteMode();
+    await userEvent.click(screen.getByRole('radio', { name: 'CSS' }));
+    await userEvent.type(screen.getByRole('textbox', { name: 'CSS' }), 'body');
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith({ content: 'hello', css: 'body' }));
+    expect(onChange).toHaveBeenCalledTimes(1);
+  });
+
+  it('returns to the template after switching from HTML to Markdown', async () => {
+    setup('hello', TextMode.HTML);
+    await enterWriteMode();
+    await userEvent.click(screen.getByRole('radio', { name: 'CSS' }));
+    await selectMode('Markdown');
+    expect(screen.queryByRole('radio', { name: 'CSS' })).not.toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Text content' })).toHaveValue('hello');
   });
 
   describe('formatting toolbar', () => {

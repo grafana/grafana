@@ -1,11 +1,8 @@
 import { expect, test } from './fixtures';
 import { flows } from './helpers';
+import { PINNED_FLAGS } from './pinnedFlags';
 
-test.use({
-  featureToggles: {
-    dashboardUndoRedo: true,
-  },
-});
+test.use({ openFeature: { flags: PINNED_FLAGS } });
 
 test.describe(
   'Dashboard panels',
