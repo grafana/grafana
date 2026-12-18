@@ -31,7 +31,7 @@ func TestLocalAPIURL(t *testing.T) {
 		{name: "HTTP/2", cfg: setting.Cfg{Protocol: setting.HTTP2Scheme, HTTPPort: "3000"}},
 		{name: "socket", cfg: setting.Cfg{Protocol: setting.SocketScheme}},
 		{name: "bracketed IPv6 loopback", cfg: setting.Cfg{Protocol: setting.HTTPScheme, HTTPAddr: "[::1]", HTTPPort: "4321"}, want: "http://[::1]:4321"},
-		{name: "enforced public domain", cfg: setting.Cfg{Protocol: setting.HTTPScheme, HTTPPort: "4321", EnforceDomain: true, Domain: "grafana.example.com"}},
+		{name: "enforced public domain, which loopback requests from this host are exempt from", cfg: setting.Cfg{Protocol: setting.HTTPScheme, HTTPPort: "4321", EnforceDomain: true, Domain: "grafana.example.com"}, want: "http://127.0.0.1:4321"},
 		{name: "enforced loopback domain", cfg: setting.Cfg{Protocol: setting.HTTPScheme, HTTPPort: "4321", EnforceDomain: true, Domain: "127.0.0.1"}, want: "http://127.0.0.1:4321"},
 		{name: "random port", cfg: setting.Cfg{Protocol: setting.HTTPScheme, HTTPPort: "0"}},
 	} {
@@ -62,7 +62,8 @@ func TestLocalAPIURLOverride(t *testing.T) {
 		{name: "specific interface", endpoint: "http://10.0.0.5:4321"},
 		{name: "IPv6", endpoint: "http://[::1]:4321/"},
 		{name: "matching enforced domain", endpoint: "https://grafana.internal:8443", domain: "GRAFANA.INTERNAL"},
-		{name: "enforced domain redirect", endpoint: "http://127.0.0.1:4321", domain: "grafana.internal", wantError: "enforce_domain"},
+		{name: "enforced domain, loopback exempt", endpoint: "http://127.0.0.1:4321", domain: "grafana.internal"},
+		{name: "enforced domain redirect", endpoint: "http://10.0.0.5:4321", domain: "grafana.internal", wantError: "enforce_domain"},
 		{name: "relative URL", endpoint: "/grafana", wantError: "absolute HTTP(S)"},
 		{name: "missing host", endpoint: "http:///grafana", wantError: "absolute HTTP(S)"},
 		{name: "unsupported scheme", endpoint: "ftp://grafana.internal", wantError: "absolute HTTP(S)"},
@@ -219,4 +220,47 @@ func TestProvideConfigDecision(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestProvideConfigHybrid(t *testing.T) {
+	featuremgmt.WithEnabledFlags(t, featuremgmt.FlagApppluginsLoadAppManifest)
+	for _, tc := range []struct {
+		name, jwksURL, localAPIAccess, enableLocal string
+		enforceDomain                              bool
+		wantHybrid                                 bool
+		wantEnabled                                bool
+	}{
+		{name: "no signer: local signing, no hybrid", wantEnabled: true},
+		{name: "real signer, option off", jwksURL: "https://auth.example.com/v1/keys"},
+		{name: "real signer, option on", jwksURL: "https://auth.example.com/v1/keys", localAPIAccess: "true", wantHybrid: true},
+		{name: "real signer, option on, enforced domain", jwksURL: "https://auth.example.com/v1/keys", localAPIAccess: "true", enforceDomain: true, wantHybrid: true},
+		{name: "real signer, option on, local plugin auth disabled", jwksURL: "https://auth.example.com/v1/keys", localAPIAccess: "true", enableLocal: "false"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := &setting.Cfg{Protocol: setting.HTTPScheme, HTTPPort: "3000", Raw: ini.Empty(), Domain: "stack.example.com", EnforceDomain: tc.enforceDomain,
+				ExtJWTAuth: setting.ExtJWTSettings{JWKSUrl: tc.jwksURL, Audiences: []string{"grafana"}}}
+			section := cfg.Raw.Section("plugins")
+			section.Key("local_api_access").SetValue(tc.localAPIAccess)
+			section.Key("enable_local_plugin_auth").SetValue(tc.enableLocal)
+			c, err := ProvideConfig(cfg)
+			require.NoError(t, err)
+			require.Equal(t, tc.wantEnabled, c.Enabled, "signing for plugins' requests too")
+			require.Equal(t, tc.wantHybrid, c.Hybrid)
+			require.Equal(t, tc.wantEnabled || tc.wantHybrid, c.LocalAPIAccess())
+			if tc.wantHybrid {
+				require.Equal(t, "http://127.0.0.1:3000", c.APIURL)
+				require.False(t, c.LocalTokens(), "Grafana's requests to plugins keep the real signer")
+			}
+		})
+	}
+}
+
+func TestHybridRequiresAppManifests(t *testing.T) {
+	cfg := &setting.Cfg{Raw: ini.Empty()}
+	cfg.Raw.Section("plugins").Key("local_api_access").SetValue("true")
+	require.False(t, hybridPluginAPIAccessEnabled(cfg), "off without the appplugins.loadAppManifest toggle")
+	require.False(t, hybridPluginAPIAccessEnabled(nil))
+
+	featuremgmt.WithEnabledFlags(t, featuremgmt.FlagApppluginsLoadAppManifest)
+	require.True(t, hybridPluginAPIAccessEnabled(cfg))
 }
