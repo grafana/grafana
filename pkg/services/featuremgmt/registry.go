@@ -2897,15 +2897,6 @@ var (
 			Expression:  "false",
 		},
 		{
-			Name:         "grafana.meticulousAIMode",
-			Description:  `Controls the Meticulous AI session recorder. One of "off", "on-prod-env" (recorder enabled, production-environment behaviour), or "on-dev-env" (recorder enabled, high-volume/development behaviour).`,
-			Stage:        FeatureStageExperimental,
-			Owner:        grafanaDatavizSquad,
-			Expression:   "off",
-			HideFromDocs: true,
-			Generate:     Generate{Go: true},
-		},
-		{
 			Name:            "plugins.marketplaceLicensing",
 			Description:     "Enables marketplace plugin licensing",
 			Stage:           FeatureStageExperimental,
