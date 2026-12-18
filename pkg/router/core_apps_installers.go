@@ -70,6 +70,10 @@ func registerCoreAPIs() bool {
 // external app plugin does: through the local token exchange, as the caller. An
 // installer that cannot be served is skipped with a warning, so one bad app
 // does not leave the others unserved.
+//
+// Only installers of app-sdk apps are served. An installer made from handlers
+// (appsdk.NewV3AppInstaller, appsdk.NewAppInstallerFromHandlers) has no app-sdk
+// App, and is skipped: the embedded API server still serves its APIs.
 func coreAppsFromInstallers(ctx context.Context, installers []appsdk.AppInstaller, cfg *setting.Cfg, pluginAuth *pluginauth.Config) ([]CoreApp, error) {
 	if !pluginAuth.LocalTokens() || pluginAuth.LocalAPIURL() == "" {
 		return nil, fmt.Errorf("%s needs Grafana to sign plugin tokens itself, and a local API URL to reach", featuremgmt.FlagRouterRegisterCoreAPIs)
@@ -85,6 +89,11 @@ func coreAppsFromInstallers(ctx context.Context, installers []appsdk.AppInstalle
 			continue
 		}
 		coreApp, err := newCoreAppFromInstaller(installer, pluginAuth)
+		if errors.Is(err, appsdk.ErrNoAppSDKApp) {
+			// TODO: serve the installer's v3 handlers from an in-process client.
+			log.Info("router: not serving a core app installed from handlers", "group", installer.ManifestData().Group)
+			continue
+		}
 		if err != nil {
 			log.Warn("router: skipping core app installer", "group", installer.ManifestData().Group, "err", err)
 			continue
@@ -229,6 +238,7 @@ func tokenExchangeAudiences(manifest *app.ManifestData) []string {
 // newCoreAppFromInstaller initializes the installer's app with credentials to
 // call Grafana's API as the caller, and serves it from an in-process client.
 // An app the embedded API server initialized first keeps that configuration.
+// It returns appsdk.ErrNoAppSDKApp for an installer made from handlers.
 func newCoreAppFromInstaller(installer appsdk.AppInstaller, pluginAuth *pluginauth.Config) (CoreApp, error) {
 	manifest, err := routerManifest(installer.ManifestData())
 	if err != nil {
