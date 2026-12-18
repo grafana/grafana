@@ -42,11 +42,6 @@ type loadSettings struct {
 	excludeRedundantManagedPermissions bool
 }
 
-// MigratedPermissions resolves only Zanzana grants, never legacy RBAC grants.
-type MigratedPermissions interface {
-	ResolveCurrentUserPermissions(context.Context, identity.Requester, bool) ([]ac.Permission, error)
-}
-
 type Loader struct {
 	store             permissionStore
 	catalog           *RoleCatalog
@@ -57,7 +52,6 @@ type Loader struct {
 	openFeatureClient *openfeature.Client
 	license           licensing.Licensing
 	enforced          bool // Standalone loading always uses SQL-backed permissions without a license service.
-	zanzana           MigratedPermissions
 	scopeResolver     legacyscopes.ScopeResolver
 	search            *PermissionSearch
 	flight            singleflight.Group
@@ -66,20 +60,19 @@ type Loader struct {
 
 func NewLoader(sql db.DB, catalog *RoleCatalog, actionResolver ac.ActionResolver,
 	cache *localcache.CacheService, cfg *setting.Cfg,
-	license licensing.Licensing, zanzana MigratedPermissions,
+	license licensing.Licensing,
 ) *Loader {
-	return newEmbeddedLoader(sql, catalog, actionResolver, cache, cfg, license, zanzana, nil)
+	return newEmbeddedLoader(sql, catalog, actionResolver, cache, cfg, license, nil)
 }
 
 func newEmbeddedLoader(sql db.DB, catalog *RoleCatalog, actionResolver ac.ActionResolver,
 	cache *localcache.CacheService, cfg *setting.Cfg,
-	license licensing.Licensing, zanzana MigratedPermissions, scopeResolver legacyscopes.ScopeResolver,
+	license licensing.Licensing, scopeResolver legacyscopes.ScopeResolver,
 ) *Loader {
-	loader := newLoader(legacysql.NewDatabaseProvider(sql), actionResolver, localPermissionCache{cache: cache}, cfg, zanzana,
+	loader := newLoader(legacysql.NewDatabaseProvider(sql), actionResolver, localPermissionCache{cache: cache}, cfg,
 		WithLicensing(license), WithRoleCatalog(catalog))
 	loader.scopeResolver = scopeResolver
-	searchResolver, _ := zanzana.(*ZanzanaPermissionResolver)
-	loader.search = NewPermissionSearch(database.ProvideService(sql), catalog.snapshot, actionResolver, cache, scopeResolver, searchResolver, loader.log)
+	loader.search = NewPermissionSearch(database.ProvideService(sql), catalog.snapshot, actionResolver, cache, scopeResolver, loader.log)
 	return loader
 }
 
@@ -90,10 +83,10 @@ func newEmbeddedLoader(sql db.DB, catalog *RoleCatalog, actionResolver ac.Action
 // The cache is the AuthZ server cache, which replicas can share.
 func NewEnforcedLoader(database legacysql.LegacyDatabaseProvider, actions ac.ActionResolver,
 	cache authcache.Cache, cfg *setting.Cfg,
-	zanzana MigratedPermissions, scopeResolver legacyscopes.ScopeResolver,
+	scopeResolver legacyscopes.ScopeResolver,
 	options ...LoaderOption,
 ) *Loader {
-	loader := newLoader(database, actions, newSharedPermissionCache(cache), cfg, zanzana, options...)
+	loader := newLoader(database, actions, newSharedPermissionCache(cache), cfg, options...)
 	loader.enforced = true
 	loader.scopeResolver = scopeResolver
 	return loader
@@ -128,7 +121,7 @@ func WithRoleCatalog(catalog *RoleCatalog) LoaderOption {
 
 func newLoader(database legacysql.LegacyDatabaseProvider, actionResolver ac.ActionResolver,
 	cache permissionCache, cfg *setting.Cfg,
-	zanzana MigratedPermissions, options ...LoaderOption,
+	options ...LoaderOption,
 ) *Loader {
 	loader := &Loader{
 		store:             permissionStore{database: database},
@@ -136,7 +129,6 @@ func newLoader(database legacysql.LegacyDatabaseProvider, actionResolver ac.Acti
 		cache:             cache,
 		cfg:               cfg,
 		openFeatureClient: openfeature.NewDefaultClient(),
-		zanzana:           zanzana,
 		log:               log.New("authz.legacypermissions"),
 	}
 	for _, option := range options {
@@ -165,7 +157,6 @@ func (l *Loader) GetUserPermissions(ctx context.Context, user identity.Requester
 	defer span.End()
 	settings := l.settings(ctx)
 	started := time.Now()
-	// OSS timing includes Zanzana merging; licensed Enterprise measures only RBAC loading.
 	if !settings.enforcementEnabled {
 		defer func() { metrics.MAccessPermissionsSummary.Observe(time.Since(started).Seconds()) }()
 	}
@@ -198,26 +189,7 @@ func (l *Loader) GetUserPermissions(ctx context.Context, user identity.Requester
 		static := l.catalog.Permissions(ac.GetOrgRoles(user)...)
 		permissions = append(static, permissions...)
 	}
-	// Enterprise's unlicensed fallback has no Zanzana resolver. OSS itself
-	// still merges Zanzana grants even though enforcement is always disabled.
-	if l.zanzana == nil || (!settings.enforcementEnabled && l.license.Edition() != licensing.OpenSourceEdition) {
-		return legacyscopes.ResolveUserScopes(ctx, user, l.scopeResolver, permissions)
-	}
-	resolve := func(ctx context.Context) ([]ac.Permission, error) {
-		return l.zanzana.ResolveCurrentUserPermissions(ctx, user, options.ReloadCache)
-	}
-	var migrated []ac.Permission
-	// Request-supplied memberships must be composed again; principal grants remain cacheable.
-	if !cached || options.SkipZanzanaCache || l.cfg.IDUseExternalGroupsForGroupsClaim {
-		migrated, err = resolve(ctx)
-	} else {
-		migrated, err = l.cached(ctx, "zanzana", ac.GetZanzanaUserPermissionCacheKey(user), options, resolve)
-	}
-	if err != nil {
-		l.log.Warn("could not get zanzana user permissions, using legacy only", "error", err)
-		return legacyscopes.ResolveUserScopes(ctx, user, l.scopeResolver, permissions)
-	}
-	return legacyscopes.ResolveUserScopes(ctx, user, l.scopeResolver, MergeUserPermissions(permissions, migrated))
+	return legacyscopes.ResolveUserScopes(ctx, user, l.scopeResolver, permissions)
 }
 
 func (l *Loader) settings(ctx context.Context) loadSettings {

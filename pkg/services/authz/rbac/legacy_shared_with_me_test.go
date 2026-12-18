@@ -178,7 +178,6 @@ func TestIntegrationLegacyCheckSharedWithMeParity(t *testing.T) {
 				localcache.New(0, 0),
 				cfg,
 				license,
-				nil,
 			)
 
 			for _, ident := range []struct {

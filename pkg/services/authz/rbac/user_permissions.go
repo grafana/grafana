@@ -10,7 +10,6 @@ import (
 	"google.golang.org/grpc/status"
 	"k8s.io/apiserver/pkg/endpoints/request"
 
-	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/services/accesscontrol"
 	"github.com/grafana/grafana/pkg/services/authz/rbac/store"
 	"github.com/grafana/grafana/pkg/services/folder"
@@ -78,24 +77,6 @@ func (s *Service) GetUserPermissions(req *authzv1.GetUserPermissionsRequest, str
 	return nil
 }
 
-func (s *Service) mergeZanzanaUserPermissions(ctx context.Context, requester identity.Requester, permissions []accesscontrol.Permission, skipCache bool) []accesscontrol.Permission {
-	if s.userPermissionsResolver == nil {
-		return permissions
-	}
-	zanzanaPermissions, err := s.userPermissionsResolver.ResolveCurrentUserPermissions(ctx, requester, skipCache)
-	if err != nil {
-		s.logger.Warn("could not get zanzana user permissions, using legacy only", "error", err)
-	} else {
-		permissions = append(permissions, zanzanaPermissions...)
-	}
-	resolved, err := s.userPermissionsResolver.ResolvePermissionScopes(ctx, requester, permissions)
-	if err != nil {
-		s.logger.Warn("could not resolve permission scope aliases", "error", err)
-		return permissions
-	}
-	return resolved
-}
-
 func deduplicateUserPermissions(permissions []accesscontrol.Permission) []accesscontrol.Permission {
 	type key struct {
 		action string
@@ -158,7 +139,6 @@ func (s *Service) getAllIdentityPermissions(ctx context.Context, ns types.Namesp
 		if err != nil {
 			return nil, false, err
 		}
-		permissions = s.mergeZanzanaUserPermissions(ctx, requester, permissions, skipCache)
 		return permissions, false, nil
 	case types.TypeAnonymous:
 		requester := &user.SignedInUser{
@@ -180,7 +160,7 @@ func (s *Service) getAllIdentityPermissions(ctx context.Context, ns types.Namesp
 		if err != nil {
 			return nil, false, err
 		}
-		return s.mergeZanzanaUserPermissions(ctx, requester, permissions, skipCache), false, nil
+		return permissions, false, nil
 	case types.TypeRenderService:
 		return []accesscontrol.Permission{
 			{Action: "dashboards:read", Scope: "*"},

@@ -3,13 +3,13 @@ package legacypermissions_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
 
-	"github.com/grafana/authlib/types"
 	"github.com/stretchr/testify/require"
 	clientrest "k8s.io/client-go/rest"
 
@@ -19,7 +19,6 @@ import (
 	ac "github.com/grafana/grafana/pkg/services/accesscontrol"
 	"github.com/grafana/grafana/pkg/services/accesscontrol/resourcepermissions"
 	"github.com/grafana/grafana/pkg/services/authz/rbac/legacypermissions"
-	zclient "github.com/grafana/grafana/pkg/services/authz/zanzana/client"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/services/user"
 )
@@ -30,18 +29,7 @@ func (p aliasIAMConfig) GetRestConfig(context.Context) (*clientrest.Config, erro
 	return &clientrest.Config{Host: string(p)}, nil
 }
 
-type aliasGrantClient struct{ zclient.NoopClient }
-
-func (*aliasGrantClient) GetUserPermissions(context.Context, types.AuthInfo, types.GetUserPermissionsRequest) (types.GetUserPermissionsResponse, error) {
-	return types.GetUserPermissionsResponse{Permissions: []types.Permission{
-		{Action: "teams:read", Scope: "teams:uid:platform"},
-		{Action: "users:read", Scope: "global.users:uid:bob"},
-		{Action: "org.users:read", Scope: "users:uid:bob"},
-		{Action: "serviceaccounts:read", Scope: "serviceaccounts:uid:robot"},
-	}}, nil
-}
-
-func TestSharedLoaderAddsAliasesAfterMergingBothSources(t *testing.T) {
+func TestSharedLoaderAddsScopeAliases(t *testing.T) {
 	var mu sync.Mutex
 	calls := map[string]int{}
 	object := func(kind, name, id string) map[string]any {
@@ -69,9 +57,16 @@ func TestSharedLoaderAddsAliasesAfterMergingBothSources(t *testing.T) {
 	}))
 	t.Cleanup(iam.Close)
 	sql := db.NewTestStore(t)
-	seedGrant(t, sql, "managed:team-reader", 1, 7, ac.Permission{Action: "teams:read", Scope: "teams:id:42"})
+	for i, p := range []ac.Permission{
+		{Action: "teams:read", Scope: "teams:id:42"},
+		{Action: "users:read", Scope: "global.users:uid:bob"},
+		{Action: "org.users:read", Scope: "users:uid:bob"},
+		{Action: "serviceaccounts:read", Scope: "serviceaccounts:uid:robot"},
+	} {
+		seedGrant(t, sql, fmt.Sprintf("managed:alias-%d", i), 1, 7, p)
+	}
 
-	offLoader := legacypermissions.ProvideLoader(sql, legacypermissions.NewRoleCatalog(), resourcepermissions.NewActionSetService(), localcache.New(0, 0), loaderConfig(true), featuremgmt.WithFeatures(), &enforcementLicense{enabled: true}, &aliasGrantClient{}, aliasIAMConfig(iam.URL), nil)
+	offLoader := legacypermissions.ProvideLoader(sql, legacypermissions.NewRoleCatalog(), resourcepermissions.NewActionSetService(), localcache.New(0, 0), loaderConfig(true), featuremgmt.WithFeatures(), &enforcementLicense{enabled: true}, aliasIAMConfig(iam.URL))
 	off, err := offLoader.GetUserPermissions(t.Context(), &user.SignedInUser{UserID: 7, UserUID: "alice", OrgID: 1, Namespace: "default"}, ac.Options{})
 	require.NoError(t, err)
 	require.Contains(t, off, ac.Permission{Action: "teams:read", Scope: "teams:id:42"})
@@ -79,7 +74,7 @@ func TestSharedLoaderAddsAliasesAfterMergingBothSources(t *testing.T) {
 	mu.Lock()
 	require.Empty(t, calls, "flag-off must not read IAM metadata")
 	mu.Unlock()
-	loader := legacypermissions.ProvideLoader(sql, legacypermissions.NewRoleCatalog(), resourcepermissions.NewActionSetService(), localcache.New(0, 0), loaderConfig(true), featuremgmt.WithFeatures(featuremgmt.FlagZanzanaMergeUserPermissions), &enforcementLicense{enabled: true}, &aliasGrantClient{}, aliasIAMConfig(iam.URL), nil)
+	loader := legacypermissions.ProvideLoader(sql, legacypermissions.NewRoleCatalog(), resourcepermissions.NewActionSetService(), localcache.New(0, 0), loaderConfig(true), featuremgmt.WithFeatures(featuremgmt.FlagZanzanaMergeUserPermissions), &enforcementLicense{enabled: true}, aliasIAMConfig(iam.URL))
 	requester := &user.SignedInUser{UserID: 7, UserUID: "alice", OrgID: 1, Namespace: "default"}
 	for range 2 {
 		got, err := loader.GetUserPermissions(t.Context(), requester, ac.Options{})

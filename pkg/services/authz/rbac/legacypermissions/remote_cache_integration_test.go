@@ -31,15 +31,10 @@ func TestIntegrationRemoteLegacyPermissionsSharedCache(t *testing.T) {
 	teamGrant := ac.Permission{Action: "dashboards:read", Scope: "dashboards:uid:team"}
 	seedTeamGrant(t, sql, 9, teamGrant)
 
-	zanzanaOld := ac.Permission{Action: "dashboards:read", Scope: "dashboards:uid:zanzana-old"}
-	zanzanaNew := ac.Permission{Action: "dashboards:read", Scope: "dashboards:uid:zanzana-new"}
-	zanzanaSkip := ac.Permission{Action: "dashboards:read", Scope: "dashboards:uid:zanzana-skip"}
-	z := &migratedGrants{permissions: []ac.Permission{zanzanaOld}}
-
 	shared := authcache.NewLocalCache(authcache.Config{})
 	replica := func() authzv1.LegacyAuthzServiceClient {
 		loader := legacypermissions.NewEnforcedLoader(legacysql.NewDatabaseProvider(sql), resourcepermissions.NewActionSetService(),
-			shared, loaderConfig(true), z, nil)
+			shared, loaderConfig(true), nil)
 		return startRemoteReplica(t, loader)
 	}
 	a, b := replica(), replica()
@@ -52,37 +47,29 @@ func TestIntegrationRemoteLegacyPermissionsSharedCache(t *testing.T) {
 		}
 	}
 
-	require.ElementsMatch(t, []ac.Permission{direct, viewer, teamGrant, sharedWithMe, zanzanaOld}, receivePermissions(t, a, request(false, false)))
+	require.ElementsMatch(t, []ac.Permission{direct, viewer, teamGrant, sharedWithMe}, receivePermissions(t, a, request(false, false)))
 
 	seedGrant(t, sql, "managed:added", 1, 7, added)
-	z.permissions = []ac.Permission{zanzanaNew}
-	require.ElementsMatch(t, []ac.Permission{direct, viewer, teamGrant, sharedWithMe, zanzanaOld}, receivePermissions(t, b, request(false, false)),
+	require.ElementsMatch(t, []ac.Permission{direct, viewer, teamGrant, sharedWithMe}, receivePermissions(t, b, request(false, false)),
 		"replica B must read the entries that replica A filled")
-	require.Equal(t, 1, z.calls)
 
-	require.ElementsMatch(t, []ac.Permission{direct, added, viewer, teamGrant, sharedWithMe, zanzanaNew}, receivePermissions(t, a, request(true, false)))
-	require.ElementsMatch(t, []ac.Permission{direct, added, viewer, teamGrant, sharedWithMe, zanzanaNew}, receivePermissions(t, b, request(false, false)),
+	require.ElementsMatch(t, []ac.Permission{direct, added, viewer, teamGrant, sharedWithMe}, receivePermissions(t, a, request(true, false)))
+	require.ElementsMatch(t, []ac.Permission{direct, added, viewer, teamGrant, sharedWithMe}, receivePermissions(t, b, request(false, false)),
 		"a refresh on replica A must be visible on replica B")
-	require.Equal(t, 2, z.calls)
-
-	z.permissions = []ac.Permission{zanzanaSkip}
-	require.ElementsMatch(t, []ac.Permission{direct, added, viewer, teamGrant, sharedWithMe, zanzanaSkip}, receivePermissions(t, b, request(false, true)))
-	require.ElementsMatch(t, []ac.Permission{direct, added, viewer, teamGrant, sharedWithMe, zanzanaNew}, receivePermissions(t, a, request(false, false)),
-		"skip_zanzana_cache must not replace the cached Zanzana entry")
 
 	// The server loads the role from SQL on each call, so a role change selects new entries at once.
 	require.NoError(t, sql.WithDbSession(t.Context(), func(sess *db.Session) error {
 		_, err := sess.Exec("UPDATE org_user SET role = ? WHERE org_id = ? AND user_id = ?", "Editor", 1, 7)
 		return err
 	}))
-	require.ElementsMatch(t, []ac.Permission{direct, added, teamGrant, sharedWithMe, zanzanaSkip}, receivePermissions(t, b, request(false, false)))
+	require.ElementsMatch(t, []ac.Permission{direct, added, teamGrant, sharedWithMe}, receivePermissions(t, b, request(false, false)))
 
 	// Team IDs are also loaded per call, so a membership change selects a new team-set entry at once.
 	require.NoError(t, sql.WithDbSession(t.Context(), func(sess *db.Session) error {
 		_, err := sess.Exec("DELETE FROM team_member WHERE org_id = ? AND user_id = ? AND team_id = ?", 1, 7, 9)
 		return err
 	}))
-	require.ElementsMatch(t, []ac.Permission{direct, added, sharedWithMe, zanzanaSkip}, receivePermissions(t, a, request(false, false)))
+	require.ElementsMatch(t, []ac.Permission{direct, added, sharedWithMe}, receivePermissions(t, a, request(false, false)))
 }
 
 func seedTeamGrant(t *testing.T, sql db.DB, teamID int64, permission ac.Permission) {

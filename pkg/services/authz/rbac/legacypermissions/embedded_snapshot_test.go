@@ -28,7 +28,7 @@ func TestIntegrationEmbeddedLegacySnapshotMultipleChunks(t *testing.T) {
 		grants[i] = ac.Permission{Action: "users:create", Scope: fmt.Sprintf("users:uid:user-%d", i)}
 	}
 	catalog.Replace(map[string][]ac.Permission{"Viewer": grants})
-	client := legacypermissions.NewEmbeddedClient(legacypermissions.NewLoader(sql, catalog, resourcepermissions.NewActionSetService(), localcache.New(0, 0), cfg, &licensing.OSSLicensingService{}, nil), cfg)
+	client := legacypermissions.NewEmbeddedClient(legacypermissions.NewLoader(sql, catalog, resourcepermissions.NewActionSetService(), localcache.New(0, 0), cfg, &licensing.OSSLicensingService{}), cfg)
 	result, err := client.LegacyGetUserPermissions(t.Context(), legacypermissions.LegacyPermissionCaller("stacks-12"), legacyclient.LegacyGetUserPermissionsRequest{
 		Namespace: "stacks-12", Identity: legacyclient.LegacyPermissionIdentity{Type: types.TypeAnonymous, OrgRole: "Viewer"},
 	})

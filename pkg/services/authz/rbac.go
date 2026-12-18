@@ -164,7 +164,6 @@ func ProvideAuthZClients(
 				store.NewSQLPermissionStore(sql, tracer, serverCfg.ForcePermissionRoleActionIndex),
 			),
 			legacyLoader,
-			nil,
 			actionResolver,
 			log.New("authz-grpc-server"),
 			tracer,
@@ -457,7 +456,6 @@ func RegisterRBACAuthZService(
 	reg prometheus.Registerer,
 	cache cache.Cache,
 	actionResolver accesscontrol.ActionResolver,
-	userPermissionsResolver rbac.UserPermissionsResolver,
 	exchangeClient authnlib.TokenExchanger,
 	cfg RBACServerSettings,
 	legacyEnumeration ...*legacypermissions.RemoteServer,
@@ -492,7 +490,6 @@ func RegisterRBACAuthZService(
 		legacy.NewLegacySQLStores(db),
 		store.NewSQLPermissionStore(db, tracer, cfg.ForcePermissionRoleActionIndex),
 		nil,
-		userPermissionsResolver,
 		actionResolver,
 		log.New("authz-grpc-server"),
 		tracer,
@@ -541,8 +538,8 @@ func (lc *NoopCache) Delete(ctx context.Context, key string) error {
 // and middleware.StreamClientUserHeaderInterceptor as we don't need them.
 func instrument(requestDuration *prometheus.HistogramVec, instrumentationLabelOptions ...middleware.InstrumentationOption) ([]grpc.UnaryClientInterceptor, []grpc.StreamClientInterceptor) {
 	return []grpc.UnaryClientInterceptor{
-		middleware.UnaryClientInstrumentInterceptor(requestDuration, instrumentationLabelOptions...),
-	}, []grpc.StreamClientInterceptor{
-		middleware.StreamClientInstrumentInterceptor(requestDuration, instrumentationLabelOptions...),
-	}
+			middleware.UnaryClientInstrumentInterceptor(requestDuration, instrumentationLabelOptions...),
+		}, []grpc.StreamClientInterceptor{
+			middleware.StreamClientInstrumentInterceptor(requestDuration, instrumentationLabelOptions...),
+		}
 }
