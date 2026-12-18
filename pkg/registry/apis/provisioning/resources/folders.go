@@ -186,8 +186,7 @@ func (fm *FolderManager) FindExistingAncestor(ctx context.Context, dir, ref stri
 		manager, _ := meta.GetManagerProperties()
 		source, _ := meta.GetSourceProperties()
 		// A matching UID alone does not establish repository and directory ownership.
-		// Repository roots legitimately have no source path annotation.
-		if !isManagedByRepository(manager, cfg.Name) || safepath.EnsureTrailingSlash(source.Path) != dir {
+		if !isRepositoryFolderAt(manager, source, cfg.Name, dir) {
 			return false, nil
 		}
 		ancestor = folderID
