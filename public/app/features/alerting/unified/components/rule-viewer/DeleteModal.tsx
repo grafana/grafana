@@ -9,7 +9,7 @@ import { type EditableRuleIdentifier, type RuleGroupIdentifierV2 } from 'app/typ
 
 import { logError } from '../../Analytics';
 import { useDeleteRuleFromGroup } from '../../hooks/ruleGroup/useDeleteRuleFromGroup';
-import { useRuleGroupConsistencyCheck, useUnmountSignal } from '../../hooks/usePrometheusConsistencyCheck';
+import { useRuleGroupConsistencyCheck } from '../../hooks/usePrometheusConsistencyCheck';
 import { fetchPromAndRulerRulesAction, fetchRulerRulesAction } from '../../state/actions';
 import { isAdmin } from '../../utils/environment';
 import { ruleGroupIdentifierV2toV1 } from '../../utils/groupIdentifier';
@@ -26,7 +26,6 @@ export const useDeleteModal = (redirectToListView = false): DeleteModalHook => {
   const [ruleToDelete, setRuleToDelete] = useState<DeleteRuleInfo>();
   const [deleteRuleFromGroup] = useDeleteRuleFromGroup();
   const { waitForGroupConsistency } = useRuleGroupConsistencyCheck();
-  const getUnmountSignal = useUnmountSignal();
   const isSoftDeleteEnabled = isAdmin();
 
   const dismissModal = useCallback(() => {
@@ -43,6 +42,9 @@ export const useDeleteModal = (redirectToListView = false): DeleteModalHook => {
     }
 
     const { ruleIdentifier, groupIdentifier } = ruleToDelete;
+    // Deleting the rule can unmount this modal, e.g. its list row or the rule's details, so only a page change
+    // means that the user has left.
+    const startPath = locationService.getLocation().pathname;
 
     const groupIdentifierV1 = ruleGroupIdentifierV2toV1(groupIdentifier);
     const rulesSourceName = groupIdentifierV1.dataSourceName;
@@ -55,8 +57,7 @@ export const useDeleteModal = (redirectToListView = false): DeleteModalHook => {
 
     // Prometheus serves data source rules with a delay, and the rule lists read them from there.
     if (isCloudRuleIdentifier(ruleIdentifier)) {
-      // No signal: the rule is already deleted, and the lists must reload even if this modal's row is gone by then.
-      // A failed wait must not leave the deleted rule on screen either.
+      // The rule is already deleted, so a failed wait must not leave the deleted rule on screen.
       await waitForGroupConsistency(groupIdentifier).catch((error) => logError(error));
     }
     // Without this the delete popup will close and the user will still see the deleted rule
@@ -65,10 +66,10 @@ export const useDeleteModal = (redirectToListView = false): DeleteModalHook => {
     dispatch(ruleDeleted(ruleIdentifier));
     dismissModal();
 
-    if (redirectToListView && !getUnmountSignal()?.aborted) {
+    if (redirectToListView && locationService.getLocation().pathname === startPath) {
       locationService.replace('/alerting/list');
     }
-  }, [deleteRuleFromGroup, dismissModal, ruleToDelete, redirectToListView, waitForGroupConsistency, getUnmountSignal]);
+  }, [deleteRuleFromGroup, dismissModal, ruleToDelete, redirectToListView, waitForGroupConsistency]);
 
   const modal = useMemo(
     () => (

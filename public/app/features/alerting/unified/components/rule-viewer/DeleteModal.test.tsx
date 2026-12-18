@@ -76,39 +76,60 @@ describe('useDeleteModal', () => {
   });
 
   it('should still reload the rule lists but not redirect once the page is left during the wait', async () => {
-    let resolveWait = () => {};
-    mockWaitForGroupConsistency.mockImplementation(
-      () =>
-        new Promise<void>((resolve) => {
-          resolveWait = resolve;
-        })
-    );
-    const { dataSource } = mimirDataSource();
-    const groupIdentifier: DataSourceRuleGroupIdentifier = {
-      groupOrigin: 'datasource',
-      rulesSource: { uid: dataSource.uid, name: dataSource.name, ruleSourceType: 'datasource' },
-      namespace: { name: 'test-namespace' },
-      groupName: 'test-group',
-    };
-    setRulerRuleGroupResolver(() =>
-      HttpResponse.json(mockRulerRuleGroup({ name: 'test-group', rules: [ruleToDelete, otherRule] }))
-    );
+    const { user, resolveWait, onRuleDeleted } = renderHeldDelete();
 
-    const { user, unmount } = render(<DeleteButton groupIdentifier={groupIdentifier} redirectToListView />, {
-      historyOptions: { initialEntries: ['/alerting/rule-details'] },
-    });
+    await startDelete(user);
+    act(() => locationService.push('/alerting/silences'));
+    await act(async () => resolveWait());
 
-    await user.click(screen.getByRole('button', { name: 'Delete' }));
-    await user.click(await screen.findByRole('button', { name: 'Yes, delete' }));
-    await waitFor(() => expect(mockWaitForGroupConsistency).toHaveBeenCalled());
+    await waitFor(() => expect(onRuleDeleted).toHaveBeenCalled());
+    expect(locationService.getLocation().pathname).toBe('/alerting/silences');
+  });
 
-    const onRuleDeleted = jest.fn();
-    dispatch(addListener({ actionCreator: ruleDeleted, effect: onRuleDeleted }));
+  it('should redirect when the modal unmounts during the wait but the page stays', async () => {
+    const { user, unmount, resolveWait, onRuleDeleted } = renderHeldDelete();
 
+    await startDelete(user);
     unmount();
     await act(async () => resolveWait());
 
     await waitFor(() => expect(onRuleDeleted).toHaveBeenCalled());
-    expect(locationService.getLocation().pathname).toBe('/alerting/rule-details');
+    expect(locationService.getLocation().pathname).toBe('/alerting/list');
   });
 });
+
+/**
+ * Renders the delete button for a data source rule, with the wait for the group held until `resolveWait` is called.
+ */
+function renderHeldDelete() {
+  let resolveWait = () => {};
+  mockWaitForGroupConsistency.mockImplementation(
+    () =>
+      new Promise<void>((resolve) => {
+        resolveWait = resolve;
+      })
+  );
+  const { dataSource } = mimirDataSource();
+  const groupIdentifier: DataSourceRuleGroupIdentifier = {
+    groupOrigin: 'datasource',
+    rulesSource: { uid: dataSource.uid, name: dataSource.name, ruleSourceType: 'datasource' },
+    namespace: { name: 'test-namespace' },
+    groupName: 'test-group',
+  };
+  setRulerRuleGroupResolver(() =>
+    HttpResponse.json(mockRulerRuleGroup({ name: 'test-group', rules: [ruleToDelete, otherRule] }))
+  );
+  const onRuleDeleted = jest.fn();
+  dispatch(addListener({ actionCreator: ruleDeleted, effect: onRuleDeleted }));
+
+  const view = render(<DeleteButton groupIdentifier={groupIdentifier} redirectToListView />, {
+    historyOptions: { initialEntries: ['/alerting/rule-details'] },
+  });
+  return { ...view, resolveWait: () => resolveWait(), onRuleDeleted };
+}
+
+async function startDelete(user: ReturnType<typeof render>['user']) {
+  await user.click(screen.getByRole('button', { name: 'Delete' }));
+  await user.click(await screen.findByRole('button', { name: 'Yes, delete' }));
+  await waitFor(() => expect(mockWaitForGroupConsistency).toHaveBeenCalled());
+}
