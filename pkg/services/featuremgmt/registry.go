@@ -2678,15 +2678,6 @@ var (
 			Generate:    Generate{React: true},
 		},
 		{
-			Name:            "datasourcesApiServerEnableHealthEndpointRedirect",
-			Description:     "Redirect datasource health requests from the legacy API routes to the new datasource api group endpoints.",
-			Stage:           FeatureStageExperimental,
-			Owner:           grafanaDatasourcesCoreServicesSquad,
-			RequiresRestart: false,
-			Expression:      "false",
-			Generate:        Generate{LegacyGo: true, LegacyFrontend: true},
-		},
-		{
 			Name:         "flameGraph.tableNg",
 			Description:  "Renders the flame graph's top table using TableNG instead of the legacy Table",
 			Stage:        FeatureStageGeneralAvailability,
