@@ -1219,7 +1219,7 @@
     },
     "evaluation-group-creation-modal": {
       "description-group-name": "Een groep evalueert al zijn regels over hetzelfde evaluatie-interval.",
-      "description-often-rules-group-evaluated": "Hoe vaak alle regels in de groep worden geëvalueerd.",
+      "description-often-rules-group-evaluated": "",
       "message": {
         "required": "Vereist."
       },
@@ -1356,7 +1356,7 @@
       }
     },
     "for-input": {
-      "description-pending": "De periode waarin aan de drempelvoorwaarde moet worden voldaan om een waarschuwing te activeren. Als je 'Geen' selecteert, wordt de waarschuwing onmiddellijk geactiveerd zodra aan de voorwaarde is voldaan."
+      "description-pending": ""
     },
     "for-validation-options": {
       "message": {
@@ -1915,7 +1915,7 @@
         "folder-label": "Map",
         "group-name-label": "Naam evaluatiegroep",
         "group-name-required": "Groepsnaam is vereist",
-        "interval-description": "Hoe vaak wordt de groep geëvalueerd",
+        "interval-description": "",
         "interval-label": "Evaluatie-interval",
         "namespace-label": "Namespace",
         "namespace-required": "Namespace is vereist",
@@ -2126,6 +2126,7 @@
         "datasource": "Alertmanager-gegevensbron",
         "datasource-autosync-badge": "Automatische synchronisatie",
         "datasource-prometheus-unsupported": "Deelt niet de volledige configuratie. Upload in plaats daarvan het YAML-bestand.",
+        "datasource-types-error": "",
         "embedded-yaml-parse-error": "De YAML in \"alertmanager_config\" bevat een syntaxisfout: {{message}}",
         "heading": "Meldingsconfiguratie importeren",
         "invalid-alertmanager-config": "De sleutel \"alertmanager_config\" moet een configuratieobject van Alertmanager of een YAML-tekenreeks zijn",
@@ -3265,6 +3266,7 @@
         "group-name": "Naam evaluatiegroep",
         "group-text": "Alle regels in de geselecteerde groep worden elke {{evaluateEvery}} geëvalueerd.",
         "grouped-rule-description": "",
+        "interval-description": "",
         "interval-label": "Evaluatie-interval",
         "new-group": "Nieuwe evaluatiegroep",
         "pause": {
@@ -3289,7 +3291,7 @@
           "link-title": "Evaluatie van waarschuwingsregels"
         },
         "keep-firing-for": {
-          "label-description": "De periode waarin de waarschuwing wordt weergegeven als geactiveerd, hoewel de drempelvoorwaarde niet langer wordt overschreden. Als je 'Geen' selecteert, wordt de waarschuwing onmiddellijk weer normaal.",
+          "label-description": "",
           "label-text": "Geactiveerd blijven gedurende"
         },
         "pending-period": "Wachttijd"
@@ -6628,12 +6630,6 @@
     },
     "modes": {
       "agent-edit": "Bewerken door agent",
-      "composer": "Composer",
-      "composer-description": "Wijs iets aan en stel Assistant er een vraag over.",
-      "composer-no-permission": "Je hebt toestemming nodig om dit dashboard te bewerken.",
-      "composer-opening": "Composer wordt geopend…",
-      "composer-save-first": "Sla het dashboard op voordat je Composer gebruikt.",
-      "composer-unsupported": "Composer is momenteel niet beschikbaar voor dit dashboard.",
       "current": "Dashboardmodus: {{mode}}",
       "discard": "Wijzigingen verwerpen",
       "discard-body": "Hiermee wordt het laatst opgeslagen dashboard hersteld.",
@@ -7793,16 +7789,13 @@
         "keep-working": "Blijf werken",
         "save": "Opslaan",
         "save-as-copy": "",
-        "stop-and-leave": "Stoppen en verlaten",
         "stop-and-switch": "Stoppen en overschakelen",
         "text": {
           "composer-stop-editing": "De assistent brengt nog steeds wijzigingen aan in dit dashboard. Overschakelen naar Bekijken stopt dit. Wijzigingen die al zijn aangebracht, blijven behouden.",
-          "leave-composer": "De assistent brengt nog steeds wijzigingen aan in dit dashboard. Als je Composer verlaat, wordt deze gestopt. Wijzigingen die al zijn aangebracht, blijven behouden.",
           "save-changes-question": "Wil je de wijzigingen opslaan?"
         },
         "title": {
           "composer-stop-editing": "Overschakelen naar Bekijken?",
-          "leave-composer": "Composer verlaten?",
           "unsaved-changes": "Onopgeslagen wijzigingen"
         }
       },
@@ -14227,6 +14220,10 @@
       "confirm-title": "Niet-opgeslagen paneelwijzigingen"
     },
     "sidebar": {
+      "comments": {
+        "title": "",
+        "tooltip": ""
+      },
       "outline": {
         "title": "Overzicht",
         "tooltip": "Inhoudsoverzicht"
@@ -16672,6 +16669,7 @@
       "hide-time-override-tooltip": "Verbergt de tijdoverschrijving die in de paneelkop wordt weergegeven wanneer de relatieve tijd of de tijdverschuiving is ingesteld.",
       "interval": "Interval",
       "interval-tooltip": "Het geëvalueerde interval dat naar de gegevensbron wordt verzonden en wordt gebruikt in $__interval en $__interval_ms.",
+      "invalid-time-span": "",
       "max-data-points": "Maximale datapunten",
       "max-data-points-tooltip": "Het maximale aantal datapunten per reeks. Rechtstreeks gebruikt door sommige databronnen en gebruikt bij de berekening van het automatische interval.",
       "min-interval": "Min. interval",
@@ -16714,15 +16712,22 @@
       "add-query": "Query toevoegen",
       "message": "Voeg een query, expressie of transformatie toe om aan de slag te gaan"
     },
+    "query-name-input": "",
     "query-options-bar": {
-      "edit-option": "{{label}} bewerken",
       "inspect-queries": "Query's inspecteren",
+      "interval-not-available": "",
       "label": {
         "interval": "Interval",
         "max-data-points": "Maximale datapunten",
         "min-interval": "Min. interval",
         "relative-time": "Relatieve tijd",
         "time-shift": "Tijdsverschuiving"
+      },
+      "option-name": {
+        "default": "",
+        "interval-computed": "",
+        "not-set": "",
+        "set": ""
       },
       "placeholder": {
         "no-limit": "Geen limiet"
@@ -16732,16 +16737,18 @@
     },
     "sidebar": {
       "add": "Toevoegen",
-      "add-below": "Onder {{id}} toevoegen",
+      "add-below-card": "",
       "add-expression": "Expressie toevoegen",
       "add-expression-disabled": "Expressies worden niet ondersteund met de Dashboard-databron",
       "add-query": "Query toevoegen",
       "add-saved-query": "Opgeslagen query toevoegen",
       "add-transformation": "Transformatie toevoegen",
-      "add-transformation-below": "Transformatie onder {{id}} toevoegen",
+      "add-transformation-below-card": "",
       "alerts-loading": "Waarschuwingen",
-      "card-click": "Kaart {{id}} selecteren",
-      "card-multi-select": "Kaart {{id}} opnemen in bulkselectie",
+      "card-bulk-select": "",
+      "card-state-disabled": "",
+      "card-state-error": "",
+      "card-state-hidden": "",
       "data": "Data",
       "drag-announce-cancel": "",
       "drag-announce-drop": "",
@@ -16787,7 +16794,8 @@
     },
     "transformation-name": {
       "auto-placeholder": "(Auto)",
-      "edit": "Transformatienaam bewerken"
+      "edit": "Transformatienaam bewerken",
+      "input": ""
     },
     "validation": {
       "duplicate-name": "Querynaam bestaat al",
@@ -17592,6 +17600,13 @@
       "label-none": "Geen",
       "label-value": "Waarde"
     },
+    "color-style-options": {
+      "label-default": "",
+      "label-fixed": "",
+      "label-gradient": "",
+      "label-solid": "",
+      "label-wash": ""
+    },
     "comparison": {
       "basis": "",
       "down": "",
@@ -17628,8 +17643,10 @@
     "name-color-modcolor-mode-options": {
       "label": "Kleurenmodus"
     },
+    "name-color-style": "",
     "name-comparison": "",
     "name-comparison-value": "",
+    "name-fixed-color": "",
     "name-graph-mode": "Grafiekmodus",
     "name-label-text": "",
     "name-layout": "",
@@ -17647,12 +17664,34 @@
     },
     "placeholder-label-text": "",
     "presets": {
+      "bands": "",
+      "bands-desc": "",
+      "bands-wash": "",
+      "bands-wash-desc": "",
+      "columns": "",
+      "columns-desc": "",
+      "columns-wash": "",
+      "columns-wash-desc": "",
       "horizontal-threshold-value": "Horizontale drempelwaarde",
       "horizontal-threshold-value-desc": "Horizontaal, waardekleur op basis van drempelwaarden, geen sparkline",
       "horizontal-threshold-value-sparkline": "Horizontale drempelwaarde met sparkline",
       "horizontal-threshold-value-sparkline-desc": "Horizontaal, waardekleur op basis van drempelwaarden, vlak-sparkline",
+      "large": "",
+      "large-desc": "",
+      "large-wash": "",
+      "large-wash-desc": "",
       "list": "Lijst",
       "list_desc": "Compacte horizontale lijst, gecentreerd, naam en waarde, sparkline",
+      "medium": "",
+      "medium-desc": "",
+      "medium-tall": "",
+      "medium-tall-desc": "",
+      "medium-wash": "",
+      "medium-wash-desc": "",
+      "small": "",
+      "small-desc": "",
+      "small-wash": "",
+      "small-wash-desc": "",
       "threshold-background": "Drempelachtergrond",
       "threshold-background-desc": "Achtergrondkleur op basis van drempelwaarden, geen sparkline",
       "threshold-background-sparkline": "Drempelachtergrond met sparkline",

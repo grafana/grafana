@@ -153,6 +153,8 @@ export interface LoadDashboardOptions {
   dashboardTemplateUid?: string;
   editTemplate?: boolean;
   defaultVariables?: VariableKind[];
+  /** Global and folder variables fetched for this load, including ones a local variable hides. */
+  predefinedVariableCandidates?: VariableKind[];
   defaultLinks?: DashboardLink[];
   /**
    * Pending changes to preview (see pendingChangePreview.ts). The dashboard page reads them
@@ -1152,6 +1154,7 @@ export class DashboardScenePageStateManagerV2 extends DashboardScenePageStateMan
       return {
         ...options,
         defaultVariables: [...(options.defaultVariables ?? [])],
+        predefinedVariableCandidates: [],
       };
     }
 
@@ -1173,6 +1176,7 @@ export class DashboardScenePageStateManagerV2 extends DashboardScenePageStateMan
     return {
       ...options,
       defaultVariables: [...predefinedVariables, ...(options.defaultVariables ?? [])],
+      predefinedVariableCandidates: candidates,
     };
   }
 
@@ -1199,6 +1203,9 @@ export class DashboardScenePageStateManagerV2 extends DashboardScenePageStateMan
         if (options.defaultVariables !== undefined) {
           fromCache.setPredefinedVariables(options.defaultVariables);
         }
+        if (options.predefinedVariableCandidates) {
+          fromCache.stashShadowedPredefinedVariables(options.predefinedVariableCandidates);
+        }
 
         const profiler = getDashboardSceneProfiler();
         profiler.setMetadata({
@@ -1211,6 +1218,9 @@ export class DashboardScenePageStateManagerV2 extends DashboardScenePageStateMan
 
     if (rsp) {
       const scene = transformSaveModelSchemaV2ToScene(rsp, options);
+      if (options.predefinedVariableCandidates) {
+        scene.stashShadowedPredefinedVariables(options.predefinedVariableCandidates);
+      }
 
       // A new dashboard proposed as pending changes is unsaved; saving creates it under this uid.
       if (pendingChanges && proposesNewDashboard(pendingChanges.pending) && !scene.state.uid) {
@@ -1458,6 +1468,9 @@ export class DashboardScenePageStateManagerV2 extends DashboardScenePageStateMan
       // Re-apply predefined variables so param-triggered reloads keep the injected variables.
       const reloadOptions = await this.enrichLoadOptions(rsp, { uid, route: DashboardRoutes.Normal });
       const scene = transformSaveModelSchemaV2ToScene(rsp, reloadOptions);
+      if (reloadOptions.predefinedVariableCandidates) {
+        scene.stashShadowedPredefinedVariables(reloadOptions.predefinedVariableCandidates);
+      }
 
       // we need to call and restore dashboard state on every reload that pulls a new dashboard version
       if (
@@ -1895,6 +1908,10 @@ async function swapInFromServer(
     return false;
   }
   swapInReloadedDashboard(open, reloaded);
+  // The reload stashed the variables its locals hide on the scene it built, which the swap leaves behind.
+  if (enriched.predefinedVariableCandidates) {
+    open.stashShadowedPredefinedVariables(enriched.predefinedVariableCandidates);
+  }
   // As a load does: changes from here are measured against what was just loaded, not the spec before it.
   open.setInitialSaveModel(rsp.spec, rsp.metadata, rsp.apiVersion);
   open.rebaselineEditSession();

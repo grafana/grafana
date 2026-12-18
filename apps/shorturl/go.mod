@@ -4,8 +4,8 @@ go 1.27.5
 
 require (
 	github.com/grafana/authlib/types v0.0.0-20261211011153-4b874a68d322
-	github.com/grafana/grafana-app-sdk v0.67.0
-	github.com/grafana/grafana-app-sdk/logging v0.67.0
+	github.com/grafana/grafana-app-sdk v0.68.1
+	github.com/grafana/grafana-app-sdk/logging v0.68.1
 	github.com/grafana/grafana/pkg/apimachinery v0.0.0-20261124135737-97bc0de877b4
 	github.com/stretchr/testify v1.12.1
 	k8s.io/apimachinery v0.37.4

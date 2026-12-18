@@ -28,14 +28,17 @@ export function DashboardModePicker({ dashboard }: { dashboard: DashboardScene }
     (!state.editable && mode === 'view') ||
     state.editPanel ||
     state.editview ||
-    state.viewPanel ||
     state.planning;
+  // In panel view the dropdown shows only in Composer, the one place to switch Composer between Viewing and Editing.
+  const showModePicker = !hidden && (!state.viewPanel || inComposer);
+  // Impressions count the full dashboard only.
+  const tracksImpression = showModePicker && !state.viewPanel;
   useEffect(() => {
-    if (!hidden) {
+    if (tracksImpression) {
       dashboard.trackModePickerShown();
     }
-  }, [dashboard, hidden]);
-  if (hidden) {
+  }, [dashboard, tracksImpression]);
+  if (!showModePicker) {
     return null;
   }
 

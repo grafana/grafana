@@ -1144,7 +1144,9 @@ github.com/gorilla/mux v1.8.0/go.mod h1:DVbg23sWSpFRCP0SfiEN6jmj59UnW/n46BH5rLB7
 github.com/gorilla/websocket v1.4.2/go.mod h1:YR8l580nyteQvAITg2hZ9XVh4b55+EU/adAjf1fMHhE=
 github.com/grafana/alerting v0.0.0-20261120142630-6b20a0ecf293/go.mod h1:w6WjlRw178k8vWrLk3L0NXgXasSxr21EaPMBuy4ZuBA=
 github.com/grafana/alerting v0.0.0-20261209201650-7cb12b0f06f9/go.mod h1:EvgJ9JpqWRp1exBkQLMkn1SSxGueBxUDDFEzSP6dvLA=
+github.com/grafana/alerting v0.0.0-20261211175303-39c729eaf8b7/go.mod h1:IBbzPdYlQhOAYf69D0Pfv5xEYtajRSCTOjDHKQpvNkA=
 github.com/grafana/authlib v0.0.0-20260922202713-e3b571f7135d/go.mod h1:1y/QFuWzHw/S70DfBTA9odWcmqd/r/YuCUylNXohIrI=
+github.com/grafana/authlib v0.0.0-20261211011153-4b874a68d322/go.mod h1:D8ymEizlkmbjzrPkHlfOcDrv84/a8aYyzkpKBCKCmzA=
 github.com/grafana/authlib/types v0.0.0-20260304161757-e152786a5bb4/go.mod h1:j+YTXmAcD4zCNyl4QSNqYSEe/q9KgrH1btodnhK29hI=
 github.com/grafana/cog v0.2.2/go.mod h1:8kbdBnF7hZhp7nB3zojgiHP4A8urY8hJOQulHcVnwDo=
 github.com/grafana/dskit v0.0.0-20250818234656-8ff9c6532e85/go.mod h1:kImsvJ1xnmeT9Z6StK+RdEKLzlpzBsKwJbEQfmBJdFs=
@@ -1164,6 +1166,7 @@ github.com/grafana/grafana-app-sdk v0.61.1/go.mod h1:G4R2h+En9tRBJoo48SCrCLjuhis
 github.com/grafana/grafana-app-sdk v0.62.1/go.mod h1:nqUoA7ZmA7kNcdp2lfIepmknUl2NrNdLeaDLKuVHy0k=
 github.com/grafana/grafana-app-sdk v0.63.6 h1:XDqrVV19XU2lpLWTIPE4wP97Br57/qLJuYx9J7V4hvM=
 github.com/grafana/grafana-app-sdk v0.63.6/go.mod h1:1e7iuIHkCr0GHmN298ONKioaXLcsdT+IvM0Nu6tgnyo=
+github.com/grafana/grafana-app-sdk v0.68.1/go.mod h1:3hiB731iM2kr/odNYVHhQ+klaa2OuL+lYeE7i2VlFMY=
 github.com/grafana/grafana-app-sdk/logging v0.59.0/go.mod h1:YL+dFVw92Us2TNoeJbqUOhEEyl1DLdCGaTSwMXMMnJs=
 github.com/grafana/grafana-app-sdk/logging v0.60.0/go.mod h1:uOj20cIKXKJccxLN/ahBK+VJ1p59Bxzf4Gyasrq+aSc=
 github.com/grafana/grafana-app-sdk/logging v0.60.2/go.mod h1:uOj20cIKXKJccxLN/ahBK+VJ1p59Bxzf4Gyasrq+aSc=
@@ -1179,6 +1182,7 @@ github.com/grafana/grafana-app-sdk/logging v0.61.1/go.mod h1:vvQwiuuUX8ttu01hZtm
 github.com/grafana/grafana-app-sdk/logging v0.62.1/go.mod h1:JpkWw7qVQA+XGAT8GJUEDAIgOxssceNpztB7oz7GWJw=
 github.com/grafana/grafana-app-sdk/logging v0.63.6 h1:m+P651OkA3iLumbKQXiQZ+1WhYlb3I1KQ1nn86Nj6jA=
 github.com/grafana/grafana-app-sdk/logging v0.63.6/go.mod h1:JpkWw7qVQA+XGAT8GJUEDAIgOxssceNpztB7oz7GWJw=
+github.com/grafana/grafana-app-sdk/logging v0.68.1/go.mod h1:+peJPbmKDacDxwnLQE/BrbuRtj94elCFpsNceYToQlc=
 github.com/grafana/grafana-app-sdk/plugin v0.17.3-0.20260928014939-0c93a558d9a8 h1:zn8Ve1hy/3mSzyu35TGjDHksJerhzUrBBCxZBxwtLhA=
 github.com/grafana/grafana-app-sdk/plugin v0.17.3-0.20260928014939-0c93a558d9a8/go.mod h1:pz2SDW+6GxureV3DN4lPc4dYk/ZOXe4dKVeiPlPKBX4=
 github.com/grafana/grafana-app-sdk/plugin v0.60.0/go.mod h1:mk+b9l1/cQrJYCc1oLIp+duAP2R0NoljfYmJOkDSwvI=

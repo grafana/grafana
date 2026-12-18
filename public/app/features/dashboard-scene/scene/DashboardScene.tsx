@@ -29,6 +29,7 @@ import {
   sceneUtils,
   type SceneVariable,
   type SceneVariableDependencyConfigLike,
+  SceneVariableSet,
   MultiValueVariable,
   NewSceneObjectAddedEvent,
   type VizPanel,
@@ -119,6 +120,7 @@ import { buildGridItemForPanel, transformSaveModelToScene } from '../serializati
 import { gridItemToPanel } from '../serialization/transformSceneToSaveModel';
 import { normalizeTransformation } from '../serialization/transformationCompat';
 import { getDashboardTemplateExtension } from '../settings/enterprise-components/DashboardTemplateExtension';
+import { replaceShadowedPredefinedVariables } from '../settings/variables/utils';
 import { DashboardSidebar } from '../sidebar/DashboardSidebar';
 import { type DashboardActionMeta, DashboardStateChangedEvent } from '../sidebar/events';
 import { type DashboardSidebarState } from '../sidebar/types';
@@ -672,7 +674,7 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
     // A session with an optional tool stays open and keeps its tool, and the dashboard goes back into Composer once it shows again.
     const composerSubscription = this.subscribeToState((state, previousState) => {
       const session = this._composer?.session;
-      // Panel view, the panel editor and settings hide Composer's tools bar, so the dashboard can't stay in Composer under them.
+      // The panel editor and settings hide Composer's tools bar, so the dashboard can't stay in Composer under them.
       if (session?.optionalTool && isComposerMode(state) && hidesComposerTools(state)) {
         this.exitComposerMode();
         return;
@@ -851,6 +853,7 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
         return;
       }
       this.setPredefinedVariables([]);
+      this.stashShadowedPredefinedVariables([]);
       return;
     }
 
@@ -864,6 +867,36 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
       return;
     }
     this.setPredefinedVariables(resolvePredefinedVariablesForDashboard(candidates, resolutionInput));
+    this.stashShadowedPredefinedVariables(candidates);
+  }
+
+  /**
+   * Stashes the opted-in variables that a local hides, so removing the local or undoing its add
+   * shows them. Resolves without the local names, which leave the hidden ones out. Reads the
+   * locals now, not before the fetch, so a local added meanwhile still gets its stash entry.
+   * Called after each refresh and when the dashboard loads.
+   */
+  public stashShadowedPredefinedVariables(candidates: VariableKind[]) {
+    const variableSet = sceneGraph.getVariables(this);
+    if (!(variableSet instanceof SceneVariableSet)) {
+      return;
+    }
+    const annotations: Record<string, string | undefined> = {};
+    for (const [key, value] of Object.entries(this.state.meta.k8s?.annotations ?? {})) {
+      if (typeof value === 'string') {
+        annotations[key] = value;
+      }
+    }
+    const localNames = new Set(
+      variableSet.state.variables.filter((v) => !isPredefinedOrigin(v.state.origin)).map((v) => v.state.name)
+    );
+    const shadowed = resolvePredefinedVariablesForDashboard(candidates, { annotations }).filter((kind) =>
+      localNames.has(kind.spec.name)
+    );
+    replaceShadowedPredefinedVariables(
+      variableSet,
+      createSceneVariablesFromVariableKinds(shadowed, { migrateUrlState: false })
+    );
   }
 
   /** Drops an in-flight refreshPredefinedVariables() so its result is not applied to the current variable set. */
@@ -969,7 +1002,7 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
       this.state.planning ||
       this.state.editPanel ||
       this.state.editview ||
-      (this.state.viewPanel && mode !== 'edit') ||
+      (this.state.viewPanel && mode !== 'edit' && mode !== 'composer') ||
       this.state.layoutOrchestrator.isDragging()
     ) {
       return false;
@@ -1029,15 +1062,23 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
     if (trigger !== 'restore' && startsEditing) {
       this.startEditPeriod(source);
     }
+    const { openPane, selectionContext } = this.state.sidebar.state;
+    // The View panel pane belongs to the expanded panel, which stays expanded in Composer. Its panel view opens
+    // it only on mount and reads fan-out and toggles from that instance, so it stays open as it is, with
+    // nothing saved to restore on the way out.
+    const viewPanelPane = mode === 'composer' ? this.getOpenViewPanelPane() : undefined;
     if (previous === 'edit') {
-      this._sidebarBeforeViewing = {
-        openPane: this.state.sidebar.state.openPane,
-        selectionContext: this.state.sidebar.state.selectionContext,
-      };
+      this._sidebarBeforeViewing = viewPanelPane ? undefined : { openPane, selectionContext };
     }
-    this.state.sidebar.closePane();
+    if (!viewPanelPane) {
+      this.state.sidebar.closePane();
+    }
     this.setState({ mode });
     this.applyDashboardMode();
+    // Leaving Editing turns selection off, which also closes the open pane.
+    if (viewPanelPane && !this.state.sidebar.state.openPane) {
+      this.state.sidebar.setState({ openPane: viewPanelPane });
+    }
     if (mode === 'edit') {
       this.restoreSidebarAfterViewing();
     }
@@ -1048,7 +1089,8 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
   private restoreSidebarAfterViewing() {
     const saved = this._sidebarBeforeViewing;
     this._sidebarBeforeViewing = undefined;
-    if (!saved?.openPane) {
+    // A panel expanded since then keeps its View panel pane, which its panel view won't open again.
+    if (!saved?.openPane || this.getOpenViewPanelPane()) {
       return;
     }
 
@@ -1062,6 +1104,11 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
     sidebar.setState({ selectionContext: { ...sidebar.state.selectionContext, selected } });
     // A spec replacement may have replaced the sidebar too; attach a pane belonging to this tree.
     sidebar.openPane(saved.openPane.clone());
+  }
+
+  private getOpenViewPanelPane() {
+    const { openPane } = this.state.sidebar.state;
+    return this.state.viewPanel && openPane?.getId() === 'view-panel-pane' ? openPane : undefined;
   }
 
   public openFullEditor() {
@@ -1139,7 +1186,7 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
   }
 
   /**
-   * The dashboard left Composer another way while the optional tool was selected, such as through Discard, an editor or panel view.
+   * The dashboard left Composer another way while the optional tool was selected, such as through Discard or an editor.
    * The tool stays, and once the dashboard shows again it goes back into Composer over the mode it is in then.
    * If Composer can't be entered then, the tool is cleared, because no tool works outside Composer.
    */
@@ -2926,14 +2973,14 @@ function validateVariablesInSet(variableSet: SceneObject, variables: SceneVariab
   }
 }
 
-/** Panel view, the panel editor and settings, where Composer's tools bar isn't shown. */
-function hidesComposerTools(state: Pick<DashboardSceneState, 'viewPanel' | 'editPanel' | 'editview'>): boolean {
-  return Boolean(state.viewPanel || state.editPanel || state.editview);
+/** The panel editor and settings, where Composer's tools bar isn't shown. */
+function hidesComposerTools(state: Pick<DashboardSceneState, 'editPanel' | 'editview'>): boolean {
+  return Boolean(state.editPanel || state.editview);
 }
 
 /** A selected tool waits for these to end before the dashboard goes back into Composer. */
 function delaysComposerResume(
-  state: Pick<DashboardSceneState, 'viewPanel' | 'editPanel' | 'editview' | 'planning' | 'loadingView'>
+  state: Pick<DashboardSceneState, 'editPanel' | 'editview' | 'planning' | 'loadingView'>
 ): boolean {
   return hidesComposerTools(state) || Boolean(state.planning || state.loadingView);
 }

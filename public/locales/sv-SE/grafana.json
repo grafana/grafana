@@ -1219,7 +1219,7 @@
     },
     "evaluation-group-creation-modal": {
       "description-group-name": "En grupp utvärderar alla dess regler under samma utvärderingsintervall.",
-      "description-often-rules-group-evaluated": "Hur ofta alla regler i gruppen utvärderas.",
+      "description-often-rules-group-evaluated": "",
       "message": {
         "required": "Krävs."
       },
@@ -1356,7 +1356,7 @@
       }
     },
     "for-input": {
-      "description-pending": "Period under vilken tröskelvillkoret måste uppfyllas för att utlösa ett larm. Om du väljer ”Inget” utlöses larmet omedelbart när villkoret har uppfyllts."
+      "description-pending": ""
     },
     "for-validation-options": {
       "message": {
@@ -1915,7 +1915,7 @@
         "folder-label": "Mapp",
         "group-name-label": "Namn för utvärderingsgrupp",
         "group-name-required": "Gruppnamn krävs",
-        "interval-description": "Hur ofta utvärderas gruppen",
+        "interval-description": "",
         "interval-label": "Utvärderingsintervall",
         "namespace-label": "Namnområde",
         "namespace-required": "Namnområde krävs",
@@ -2126,6 +2126,7 @@
         "datasource": "Alertmanager-datakälla",
         "datasource-autosync-badge": "Automatisk synkronisering",
         "datasource-prometheus-unsupported": "Delar inte sin fullständiga konfiguration. Ladda upp dess YAML-fil istället.",
+        "datasource-types-error": "",
         "embedded-yaml-parse-error": "YAML-koden i ”alertmanager_config” innehåller ett syntaxfel: {{message}}",
         "heading": "Importera aviseringskonfiguration",
         "invalid-alertmanager-config": "Nyckeln ”alertmanager_config” måste vara ett Alertmanager-konfigurationsobjekt eller en YAML-sträng",
@@ -3265,6 +3266,7 @@
         "group-name": "Namn för utvärderingsgrupp",
         "group-text": "Alla regler i den valda gruppen utvärderas varje {{evaluateEvery}}.",
         "grouped-rule-description": "",
+        "interval-description": "",
         "interval-label": "Utvärderingsintervall",
         "new-group": "Ny utvärderingsgrupp",
         "pause": {
@@ -3289,7 +3291,7 @@
           "link-title": "Utvärdering av larmregel"
         },
         "keep-firing-for": {
-          "label-description": "Period under vilken larmet fortsätter att visas som utlöst även om tröskelvillkoret inte längre överskrids. Om du väljer ”Inget” kommer larmet omedelbart att återgå till det normala.",
+          "label-description": "",
           "label-text": "Fortsätt utlösa i"
         },
         "pending-period": "Väntande period"
@@ -6628,12 +6630,6 @@
     },
     "modes": {
       "agent-edit": "Agentredigering",
-      "composer": "Composer",
-      "composer-description": "Peka på vad som helst och fråga Assistant.",
-      "composer-no-permission": "Du behöver behörighet för att redigera denna instrumentpanel.",
-      "composer-opening": "Öppnar Composer …",
-      "composer-save-first": "Spara instrumentpanelen innan du använder Composer.",
-      "composer-unsupported": "Composer är inte tillgängligt för den här instrumentpanelen just nu.",
       "current": "Instrumentpanelläge: {{mode}}",
       "discard": "Ignorera ändringar",
       "discard-body": "Detta återställer den senast sparade instrumentpanelen.",
@@ -7793,16 +7789,13 @@
         "keep-working": "Fortsätta jobba",
         "save": "Spara",
         "save-as-copy": "",
-        "stop-and-leave": "Stoppa och lämna",
         "stop-and-switch": "Stoppa och växla",
         "text": {
           "composer-stop-editing": "Assistenten gör fortfarande ändringar i denna instrumentpanel. Om du byter till visningsläge stoppas den. Ändringar som redan har gjorts kvarstår.",
-          "leave-composer": "Assistenten gör fortfarande ändringar i denna instrumentpanel. Om du lämnar Composer stoppas den. Ändringar som redan har gjorts kvarstår.",
           "save-changes-question": "Vill du spara dina ändringar?"
         },
         "title": {
           "composer-stop-editing": "Byta till visningsläge?",
-          "leave-composer": "Lämna Composer?",
           "unsaved-changes": "Ändringar som inte sparats"
         }
       },
@@ -14227,6 +14220,10 @@
       "confirm-title": "Paneländringar som inte sparats"
     },
     "sidebar": {
+      "comments": {
+        "title": "",
+        "tooltip": ""
+      },
       "outline": {
         "title": "Översikt",
         "tooltip": "Innehållskontur"
@@ -16672,6 +16669,7 @@
       "hide-time-override-tooltip": "Döljer tidsåsidosättningen som visas i panelhuvudet när relativ tid eller tidsförskjutning är inställd.",
       "interval": "Intervall",
       "interval-tooltip": "Det utvärderade intervallet som skickas till datakällan och används i $__interval och $__interval_ms.",
+      "invalid-time-span": "",
       "max-data-points": "Max datapunkter",
       "max-data-points-tooltip": "Det maximala antalet datapunkter per serie. Används direkt av vissa datakällor och används vid beräkning av automatiska intervall.",
       "min-interval": "Min intervall",
@@ -16714,15 +16712,22 @@
       "add-query": "Lägg till fråga",
       "message": "Lägg till en fråga, ett uttryck eller en transformering för att komma igång"
     },
+    "query-name-input": "",
     "query-options-bar": {
-      "edit-option": "Redigera {{label}}",
       "inspect-queries": "Inspektera frågor",
+      "interval-not-available": "",
       "label": {
         "interval": "Intervall",
         "max-data-points": "Max datapunkter",
         "min-interval": "Min intervall",
         "relative-time": "Relativ tid",
         "time-shift": "Tidsskillnad"
+      },
+      "option-name": {
+        "default": "",
+        "interval-computed": "",
+        "not-set": "",
+        "set": ""
       },
       "placeholder": {
         "no-limit": "Ingen gräns"
@@ -16732,16 +16737,18 @@
     },
     "sidebar": {
       "add": "Lägg till",
-      "add-below": "Lägg till nedanför {{id}}",
+      "add-below-card": "",
       "add-expression": "Lägg till uttryck",
       "add-expression-disabled": "Uttryck stöds inte med datakällan för instrumentpanelen",
       "add-query": "Lägg till fråga",
       "add-saved-query": "Lägg till sparad fråga",
       "add-transformation": "Lägg till transformering",
-      "add-transformation-below": "Lägg till transformering nedanför {{id}}",
+      "add-transformation-below-card": "",
       "alerts-loading": "Larm",
-      "card-click": "Välj kort {{id}}",
-      "card-multi-select": "Inkludera kortet {{id}} i massval",
+      "card-bulk-select": "",
+      "card-state-disabled": "",
+      "card-state-error": "",
+      "card-state-hidden": "",
       "data": "Data",
       "drag-announce-cancel": "",
       "drag-announce-drop": "",
@@ -16787,7 +16794,8 @@
     },
     "transformation-name": {
       "auto-placeholder": "(Auto)",
-      "edit": "Redigera transformeringsnamn"
+      "edit": "Redigera transformeringsnamn",
+      "input": ""
     },
     "validation": {
       "duplicate-name": "Frågans namn finns redan",
@@ -17592,6 +17600,13 @@
       "label-none": "Inget",
       "label-value": "Värde"
     },
+    "color-style-options": {
+      "label-default": "",
+      "label-fixed": "",
+      "label-gradient": "",
+      "label-solid": "",
+      "label-wash": ""
+    },
     "comparison": {
       "basis": "",
       "down": "",
@@ -17628,8 +17643,10 @@
     "name-color-modcolor-mode-options": {
       "label": "Färgläge"
     },
+    "name-color-style": "",
     "name-comparison": "",
     "name-comparison-value": "",
+    "name-fixed-color": "",
     "name-graph-mode": "Diagramläge",
     "name-label-text": "",
     "name-layout": "",
@@ -17647,12 +17664,34 @@
     },
     "placeholder-label-text": "",
     "presets": {
+      "bands": "",
+      "bands-desc": "",
+      "bands-wash": "",
+      "bands-wash-desc": "",
+      "columns": "",
+      "columns-desc": "",
+      "columns-wash": "",
+      "columns-wash-desc": "",
       "horizontal-threshold-value": "Horisontellt tröskelvärde",
       "horizontal-threshold-value-desc": "Horisontellt, värdefärg baserad på trösklar, ingen minidiagram",
       "horizontal-threshold-value-sparkline": "Horisontellt tröskelvärde med trendlinje",
       "horizontal-threshold-value-sparkline-desc": "Horisontellt, värdefärg baserad på trösklar, trendlinje",
+      "large": "",
+      "large-desc": "",
+      "large-wash": "",
+      "large-wash-desc": "",
       "list": "Lista",
       "list_desc": "Kompakt horisontell lista, centrerad, namn och värde, trendlinje",
+      "medium": "",
+      "medium-desc": "",
+      "medium-tall": "",
+      "medium-tall-desc": "",
+      "medium-wash": "",
+      "medium-wash-desc": "",
+      "small": "",
+      "small-desc": "",
+      "small-wash": "",
+      "small-wash-desc": "",
       "threshold-background": "Tröskelbakgrund",
       "threshold-background-desc": "Bakgrundsfärg baserad på trösklar, ingen trendlinje",
       "threshold-background-sparkline": "Tröskelbakgrund med trendlinje",

@@ -17,7 +17,7 @@ import { transformSaveModelToScene } from '../serialization/transformSaveModelTo
 
 import { DashboardModePicker } from './DashboardModePicker';
 import { type DashboardScene } from './DashboardScene';
-import { getDashboardMode } from './dashboardModes';
+import { getDashboardMode, getPickerMode } from './dashboardModes';
 
 jest.mock('@grafana/runtime', () => ({
   ...jest.requireActual('@grafana/runtime'),
@@ -59,7 +59,7 @@ function renderPicker(configure?: (scene: DashboardScene) => void) {
       uid: 'picker-test',
       version: 1,
       schemaVersion: 39,
-      panels: [],
+      panels: [{ id: 1, type: 'text', title: 'Notes', gridPos: { x: 0, y: 0, w: 12, h: 8 } }],
       annotations: {
         list: [
           {
@@ -98,6 +98,39 @@ it('renders nothing when dashboard preview mode is off', () => {
   setTestFlags({ ...FLAGS, 'grafana.dashboardPreviewMode': false });
   renderPicker();
   expect(screen.queryByRole('button', { name: /^Dashboard mode:/ })).not.toBeInTheDocument();
+});
+
+it('when a panel is expanded, a tool turns Composer on and off without leaving panel view', () => {
+  const { scene } = renderPicker((dashboard) => dashboard.urlSync?.updateFromUrl({ viewPanel: 'panel-1' }));
+  let session: ComposerSession | undefined;
+  act(() => {
+    session = ComposerSession.enter(scene, { optionalTool: true });
+  });
+  expect(screen.queryByRole('button', { name: /^Dashboard mode:/ })).not.toBeInTheDocument();
+
+  act(() => session?.setTool('select'));
+  expect(getDashboardMode(scene.state)).toBe('composer');
+  expect(scene.state.viewPanel).toBe('panel-1');
+  expect(screen.getByRole('button', { name: 'Dashboard mode: Viewing' })).toBeInTheDocument();
+
+  act(() => session?.setTool(null));
+  expect(getDashboardMode(scene.state)).toBe('view');
+  expect(scene.state.viewPanel).toBe('panel-1');
+  expect(screen.queryByRole('button', { name: /^Dashboard mode:/ })).not.toBeInTheDocument();
+});
+
+it('when a panel is expanded, switches Composer to Editing from the mode dropdown shown while a tool is selected', async () => {
+  const { scene, user } = renderPicker((dashboard) => dashboard.urlSync?.updateFromUrl({ viewPanel: 'panel-1' }));
+  act(() => {
+    ComposerSession.enter(scene, { optionalTool: true }).setTool('select');
+  });
+
+  await user.click(screen.getByRole('button', { name: 'Dashboard mode: Viewing' }));
+  await user.click(screen.getByRole('menuitemradio', { name: /Editing/ }));
+
+  expect(getDashboardMode(scene.state)).toBe('composer');
+  expect(getPickerMode(scene.state)).toBe('edit');
+  expect(scene.state.viewPanel).toBe('panel-1');
 });
 
 it('no longer lists Composer in the mode menu', async () => {

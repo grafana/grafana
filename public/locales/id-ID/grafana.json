@@ -1212,7 +1212,7 @@
     },
     "evaluation-group-creation-modal": {
       "description-group-name": "Grup mengevaluasi semua aturannya selama interval evaluasi yang sama.",
-      "description-often-rules-group-evaluated": "Seberapa sering semua aturan dalam grup dievaluasi.",
+      "description-often-rules-group-evaluated": "",
       "message": {
         "required": "Diperlukan."
       },
@@ -1349,7 +1349,7 @@
       }
     },
     "for-input": {
-      "description-pending": "Periode ketika syarat ambang batas harus dipenuhi untuk memicu peringatan. Memilih \"Tidak Ada\" akan segera memicu peringatan setelah syarat terpenuhi."
+      "description-pending": ""
     },
     "for-validation-options": {
       "message": {
@@ -1899,7 +1899,7 @@
         "folder-label": "Folder",
         "group-name-label": "Nama grup evaluasi",
         "group-name-required": "Nama grup wajib diisi",
-        "interval-description": "Seberapa sering grup dievaluasi",
+        "interval-description": "",
         "interval-label": "Interval evaluasi",
         "namespace-label": "Ruang nama",
         "namespace-required": "Ruang nama wajib diisi",
@@ -2109,6 +2109,7 @@
         "datasource": "Sumber data Alertmanager",
         "datasource-autosync-badge": "Sinkronisasi otomatis",
         "datasource-prometheus-unsupported": "Tidak membagikan konfigurasi lengkapnya. Alih-alih, unggah file YAML-nya.",
+        "datasource-types-error": "",
         "embedded-yaml-parse-error": "YAML di \"alertmanager_config\" memiliki kesalahan sintaksis: {{message}}",
         "heading": "Impor konfigurasi notifikasi",
         "invalid-alertmanager-config": "Kunci \"alertmanager_config\" harus berupa objek konfigurasi Alertmanager atau string YAML",
@@ -3235,6 +3236,7 @@
         "group-name": "Nama grup evaluasi",
         "group-text": "Semua aturan dalam grup yang dipilih dievaluasi setiap {{evaluateEvery}}.",
         "grouped-rule-description": "",
+        "interval-description": "",
         "interval-label": "Interval evaluasi",
         "new-group": "Grup evaluasi baru",
         "pause": {
@@ -3259,7 +3261,7 @@
           "link-title": "Evaluasi aturan peringatan"
         },
         "keep-firing-for": {
-          "label-description": "Periode ketika peringatan akan terus muncul sebagai menyala meskipun syarat ambang batas tidak lagi dilanggar. Memilih \"Tidak Ada\" berarti peringatan akan segera kembali normal.",
+          "label-description": "",
           "label-text": "Terus nyalakan untuk"
         },
         "pending-period": "Periode tertunda"
@@ -6571,12 +6573,6 @@
     },
     "modes": {
       "agent-edit": "Pengeditan agen",
-      "composer": "Composer",
-      "composer-description": "Tunjuk apa saja dan tanyakan kepada Assistant.",
-      "composer-no-permission": "Anda memerlukan izin untuk mengedit dasbor ini.",
-      "composer-opening": "Membuka Composer…",
-      "composer-save-first": "Simpan dasbor sebelum menggunakan Composer.",
-      "composer-unsupported": "Composer tidak tersedia untuk dasbor ini saat ini.",
       "current": "Mode dasbor: {{mode}}",
       "discard": "Buang perubahan",
       "discard-body": "Ini memulihkan dasbor yang terakhir disimpan.",
@@ -7730,16 +7726,13 @@
         "keep-working": "Terus bekerja",
         "save": "Simpan",
         "save-as-copy": "",
-        "stop-and-leave": "Hentikan dan keluar",
         "stop-and-switch": "Berhenti dan alihkan",
         "text": {
           "composer-stop-editing": "Assistant masih melakukan perubahan pada dasbor ini. Alihkan ke Melihat akan menghentikannya. Perubahan yang sudah dibuat akan tetap ada.",
-          "leave-composer": "Assistant masih melakukan perubahan pada dasbor ini. Keluar dari Composer akan menghentikannya. Perubahan yang sudah dibuat akan tetap ada.",
           "save-changes-question": "Ingin menyimpan perubahan?"
         },
         "title": {
           "composer-stop-editing": "Alihkan ke Melihat?",
-          "leave-composer": "Keluar dari Composer?",
           "unsaved-changes": "Perubahan belum tersimpan"
         }
       },
@@ -14105,6 +14098,10 @@
       "confirm-title": "Perubahan panel belum disimpan"
     },
     "sidebar": {
+      "comments": {
+        "title": "",
+        "tooltip": ""
+      },
       "outline": {
         "title": "Garis besar",
         "tooltip": "Garis besar konten"
@@ -16523,6 +16520,7 @@
       "hide-time-override-tooltip": "Menyembunyikan penimpaan waktu yang ditampilkan di header panel saat waktu relatif atau pergeseran waktu ditetapkan.",
       "interval": "Interval",
       "interval-tooltip": "Interval yang dievaluasi yang dikirim ke sumber data dan digunakan dalam $__interval dan $__interval_ms.",
+      "invalid-time-span": "",
       "max-data-points": "Titik data maksimum",
       "max-data-points-tooltip": "Titik data maksimum per seri. Digunakan langsung oleh beberapa sumber data dan digunakan dalam perhitungan interval otomatis.",
       "min-interval": "Interval minimum",
@@ -16564,15 +16562,22 @@
       "add-query": "Tambahkan kueri",
       "message": "Tambahkan kueri, pola, atau transformasi untuk memulai"
     },
+    "query-name-input": "",
     "query-options-bar": {
-      "edit-option": "Edit {{label}}",
       "inspect-queries": "Periksa kueri",
+      "interval-not-available": "",
       "label": {
         "interval": "Interval",
         "max-data-points": "Titik data maksimum",
         "min-interval": "Interval minimum",
         "relative-time": "Waktu relatif",
         "time-shift": "Penggeseran waktu"
+      },
+      "option-name": {
+        "default": "",
+        "interval-computed": "",
+        "not-set": "",
+        "set": ""
       },
       "placeholder": {
         "no-limit": "Tanpa batas"
@@ -16582,16 +16587,18 @@
     },
     "sidebar": {
       "add": "Tambahkan",
-      "add-below": "Tambahkan di bawah {{id}}",
+      "add-below-card": "",
       "add-expression": "Tambah ekspresi",
       "add-expression-disabled": "Ekspresi tidak didukung dengan sumber data Dasbor",
       "add-query": "Tambahkan kueri",
       "add-saved-query": "Tambahkan kueri tersimpan",
       "add-transformation": "Tambahkan transformasi",
-      "add-transformation-below": "Tambahkan transformasi di bawah {{id}}",
+      "add-transformation-below-card": "",
       "alerts-loading": "Peringatan",
-      "card-click": "Pilih kartu {{id}}",
-      "card-multi-select": "Sertakan kartu {{id}} dalam pilihan massal",
+      "card-bulk-select": "",
+      "card-state-disabled": "",
+      "card-state-error": "",
+      "card-state-hidden": "",
       "data": "Data",
       "drag-announce-cancel": "",
       "drag-announce-drop": "",
@@ -16634,7 +16641,8 @@
     },
     "transformation-name": {
       "auto-placeholder": "(Otomatis)",
-      "edit": "Edit nama transformasi"
+      "edit": "Edit nama transformasi",
+      "input": ""
     },
     "validation": {
       "duplicate-name": "Nama kueri sudah ada",
@@ -17435,6 +17443,13 @@
       "label-none": "Tidak ada",
       "label-value": "Nilai"
     },
+    "color-style-options": {
+      "label-default": "",
+      "label-fixed": "",
+      "label-gradient": "",
+      "label-solid": "",
+      "label-wash": ""
+    },
     "comparison": {
       "basis": "",
       "down": "",
@@ -17471,8 +17486,10 @@
     "name-color-modcolor-mode-options": {
       "label": "Mode warna"
     },
+    "name-color-style": "",
     "name-comparison": "",
     "name-comparison-value": "",
+    "name-fixed-color": "",
     "name-graph-mode": "Mode diagram",
     "name-label-text": "",
     "name-layout": "",
@@ -17490,12 +17507,34 @@
     },
     "placeholder-label-text": "",
     "presets": {
+      "bands": "",
+      "bands-desc": "",
+      "bands-wash": "",
+      "bands-wash-desc": "",
+      "columns": "",
+      "columns-desc": "",
+      "columns-wash": "",
+      "columns-wash-desc": "",
       "horizontal-threshold-value": "Nilai ambang batas horizontal",
       "horizontal-threshold-value-desc": "Horizontal, warna nilai dari ambang batas, tanpa sparkline",
       "horizontal-threshold-value-sparkline": "Nilai ambang batas horizontal dengan sparkline",
       "horizontal-threshold-value-sparkline-desc": "Horizontal, warna nilai dari ambang batas, sparkline area",
+      "large": "",
+      "large-desc": "",
+      "large-wash": "",
+      "large-wash-desc": "",
       "list": "Daftar",
       "list_desc": "Daftar horizontal ringkas, di tengah, nama dan nilai, sparkline",
+      "medium": "",
+      "medium-desc": "",
+      "medium-tall": "",
+      "medium-tall-desc": "",
+      "medium-wash": "",
+      "medium-wash-desc": "",
+      "small": "",
+      "small-desc": "",
+      "small-wash": "",
+      "small-wash-desc": "",
       "threshold-background": "Latar belakang ambang batas",
       "threshold-background-desc": "Warna latar belakang dari ambang batas, tanpa sparkline",
       "threshold-background-sparkline": "Latar belakang ambang batas dengan sparkline",

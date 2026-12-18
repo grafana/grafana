@@ -48,8 +48,8 @@ export function DashboardSceneRenderer({ model }: SceneComponentProps<DashboardS
     uid,
     title,
   } = model.useState();
-  // A session with no tool selected stays open in any mode. Its pins and tools bar show only over the dashboard,
-  // where its tools work: never in panel view, the panel editor or settings.
+  // A session with no tool selected stays open in any mode. Its pins and tools bar show over the dashboard and an
+  // expanded panel, where its tools work, and never in the panel editor or settings.
   const composerSession = model.getComposerSession();
 
   const scopesServices = useScopesServices();
@@ -202,7 +202,7 @@ export function DashboardSceneRenderer({ model }: SceneComponentProps<DashboardS
             isPlanning={planning?.phase === 'preview'}
             controls={renderControls()}
             body={renderBody()}
-            overlay={composerSession && !viewPanel && <ComposerOverlay session={composerSession} />}
+            overlay={composerSession && <ComposerOverlay session={composerSession} />}
           />
         )}
         <DashboardOverlay dashboard={model} />

@@ -302,6 +302,7 @@
                 "label": "Webhook URL",
                 "placeholder": "Discord webhook URL",
                 "propertyName": "webhook_url",
+                "protected": true,
                 "required": true,
                 "secure": true,
                 "showWhen": {
@@ -561,6 +562,7 @@
                     "label": "Proxy URL",
                     "placeholder": "",
                     "propertyName": "proxy_url",
+                    "protected": true,
                     "required": false,
                     "secure": false,
                     "showWhen": {
@@ -802,6 +804,7 @@
                         "label": "Token URL",
                         "placeholder": "",
                         "propertyName": "token_url",
+                        "protected": true,
                         "required": true,
                         "secure": false,
                         "showWhen": {
@@ -980,6 +983,7 @@
                         "label": "Proxy URL",
                         "placeholder": "",
                         "propertyName": "proxy_url",
+                        "protected": true,
                         "required": false,
                         "secure": false,
                         "showWhen": {
@@ -1175,6 +1179,7 @@
                 "label": "SMTP host",
                 "placeholder": "",
                 "propertyName": "smarthost",
+                "protected": true,
                 "required": false,
                 "secure": false,
                 "showWhen": {
@@ -1950,6 +1955,7 @@
                 "label": "API URL",
                 "placeholder": "",
                 "propertyName": "api_url",
+                "protected": true,
                 "required": true,
                 "secure": false,
                 "showWhen": {
@@ -2406,6 +2412,7 @@
                     "label": "Proxy URL",
                     "placeholder": "",
                     "propertyName": "proxy_url",
+                    "protected": true,
                     "required": false,
                     "secure": false,
                     "showWhen": {
@@ -2647,6 +2654,7 @@
                         "label": "Token URL",
                         "placeholder": "",
                         "propertyName": "token_url",
+                        "protected": true,
                         "required": true,
                         "secure": false,
                         "showWhen": {
@@ -2825,6 +2833,7 @@
                         "label": "Proxy URL",
                         "placeholder": "",
                         "propertyName": "proxy_url",
+                        "protected": true,
                         "required": false,
                         "secure": false,
                         "showWhen": {
@@ -3777,6 +3786,7 @@
                 "label": "API URL",
                 "placeholder": "",
                 "propertyName": "api_url",
+                "protected": true,
                 "required": true,
                 "secure": false,
                 "showWhen": {
@@ -4198,6 +4208,7 @@
                     "label": "Proxy URL",
                     "placeholder": "",
                     "propertyName": "proxy_url",
+                    "protected": true,
                     "required": false,
                     "secure": false,
                     "showWhen": {
@@ -4439,6 +4450,7 @@
                         "label": "Token URL",
                         "placeholder": "",
                         "propertyName": "token_url",
+                        "protected": true,
                         "required": true,
                         "secure": false,
                         "showWhen": {
@@ -4617,6 +4629,7 @@
                         "label": "Proxy URL",
                         "placeholder": "",
                         "propertyName": "proxy_url",
+                        "protected": true,
                         "required": false,
                         "secure": false,
                         "showWhen": {
@@ -4893,6 +4906,7 @@
                 "label": "URL",
                 "placeholder": "",
                 "propertyName": "url",
+                "protected": true,
                 "required": true,
                 "secure": false,
                 "showWhen": {
@@ -5380,6 +5394,7 @@
                     "label": "Proxy URL",
                     "placeholder": "",
                     "propertyName": "proxy_url",
+                    "protected": true,
                     "required": false,
                     "secure": false,
                     "showWhen": {
@@ -5621,6 +5636,7 @@
                         "label": "Token URL",
                         "placeholder": "",
                         "propertyName": "token_url",
+                        "protected": true,
                         "required": true,
                         "secure": false,
                         "showWhen": {
@@ -5799,6 +5815,7 @@
                         "label": "Proxy URL",
                         "placeholder": "",
                         "propertyName": "proxy_url",
+                        "protected": true,
                         "required": false,
                         "secure": false,
                         "showWhen": {
@@ -6837,6 +6854,7 @@
                     "label": "Proxy URL",
                     "placeholder": "",
                     "propertyName": "proxy_url",
+                    "protected": true,
                     "required": false,
                     "secure": false,
                     "showWhen": {
@@ -7078,6 +7096,7 @@
                         "label": "Token URL",
                         "placeholder": "",
                         "propertyName": "token_url",
+                        "protected": true,
                         "required": true,
                         "secure": false,
                         "showWhen": {
@@ -7256,6 +7275,7 @@
                         "label": "Proxy URL",
                         "placeholder": "",
                         "propertyName": "proxy_url",
+                        "protected": true,
                         "required": false,
                         "secure": false,
                         "showWhen": {
@@ -7734,6 +7754,7 @@
                 "label": "Webhook URL",
                 "placeholder": "",
                 "propertyName": "api_url",
+                "protected": true,
                 "required": true,
                 "secure": true,
                 "showWhen": {
@@ -8447,6 +8468,7 @@
                     "label": "Proxy URL",
                     "placeholder": "",
                     "propertyName": "proxy_url",
+                    "protected": true,
                     "required": false,
                     "secure": false,
                     "showWhen": {
@@ -8688,6 +8710,7 @@
                         "label": "Token URL",
                         "placeholder": "",
                         "propertyName": "token_url",
+                        "protected": true,
                         "required": true,
                         "secure": false,
                         "showWhen": {
@@ -8866,6 +8889,7 @@
                         "label": "Proxy URL",
                         "placeholder": "",
                         "propertyName": "proxy_url",
+                        "protected": true,
                         "required": false,
                         "secure": false,
                         "showWhen": {
@@ -9175,6 +9199,7 @@
                 "label": "API URL",
                 "placeholder": "",
                 "propertyName": "api_url",
+                "protected": true,
                 "required": false,
                 "secure": false,
                 "showWhen": {
@@ -9548,6 +9573,7 @@
                     "label": "Proxy URL",
                     "placeholder": "",
                     "propertyName": "proxy_url",
+                    "protected": true,
                     "required": false,
                     "secure": false,
                     "showWhen": {
@@ -9789,6 +9815,7 @@
                         "label": "Token URL",
                         "placeholder": "",
                         "propertyName": "token_url",
+                        "protected": true,
                         "required": true,
                         "secure": false,
                         "showWhen": {
@@ -9967,6 +9994,7 @@
                         "label": "Proxy URL",
                         "placeholder": "",
                         "propertyName": "proxy_url",
+                        "protected": true,
                         "required": false,
                         "secure": false,
                         "showWhen": {
@@ -10131,6 +10159,7 @@
                 "label": "Webhook URL",
                 "placeholder": "",
                 "propertyName": "webhook_url",
+                "protected": true,
                 "required": true,
                 "secure": true,
                 "showWhen": {
@@ -10342,6 +10371,7 @@
                     "label": "Proxy URL",
                     "placeholder": "",
                     "propertyName": "proxy_url",
+                    "protected": true,
                     "required": false,
                     "secure": false,
                     "showWhen": {
@@ -10583,6 +10613,7 @@
                         "label": "Token URL",
                         "placeholder": "",
                         "propertyName": "token_url",
+                        "protected": true,
                         "required": true,
                         "secure": false,
                         "showWhen": {
@@ -10761,6 +10792,7 @@
                         "label": "Proxy URL",
                         "placeholder": "",
                         "propertyName": "proxy_url",
+                        "protected": true,
                         "required": false,
                         "secure": false,
                         "showWhen": {
@@ -10838,6 +10870,7 @@
                 "label": "Webhook URL",
                 "placeholder": "",
                 "propertyName": "webhook_url",
+                "protected": true,
                 "required": true,
                 "secure": true,
                 "showWhen": {
@@ -11065,6 +11098,7 @@
                     "label": "Proxy URL",
                     "placeholder": "",
                     "propertyName": "proxy_url",
+                    "protected": true,
                     "required": false,
                     "secure": false,
                     "showWhen": {
@@ -11306,6 +11340,7 @@
                         "label": "Token URL",
                         "placeholder": "",
                         "propertyName": "token_url",
+                        "protected": true,
                         "required": true,
                         "secure": false,
                         "showWhen": {
@@ -11484,6 +11519,7 @@
                         "label": "Proxy URL",
                         "placeholder": "",
                         "propertyName": "proxy_url",
+                        "protected": true,
                         "required": false,
                         "secure": false,
                         "showWhen": {
@@ -11767,6 +11803,7 @@
                 "label": "API URL",
                 "placeholder": "https://api.telegram.org",
                 "propertyName": "api_url",
+                "protected": true,
                 "required": false,
                 "secure": false,
                 "showWhen": {
@@ -12064,6 +12101,7 @@
                     "label": "Proxy URL",
                     "placeholder": "",
                     "propertyName": "proxy_url",
+                    "protected": true,
                     "required": false,
                     "secure": false,
                     "showWhen": {
@@ -12305,6 +12343,7 @@
                         "label": "Token URL",
                         "placeholder": "",
                         "propertyName": "token_url",
+                        "protected": true,
                         "required": true,
                         "secure": false,
                         "showWhen": {
@@ -12483,6 +12522,7 @@
                         "label": "Proxy URL",
                         "placeholder": "",
                         "propertyName": "proxy_url",
+                        "protected": true,
                         "required": false,
                         "secure": false,
                         "showWhen": {
@@ -12779,6 +12819,7 @@
                 "label": "API URL",
                 "placeholder": "",
                 "propertyName": "api_url",
+                "protected": true,
                 "required": false,
                 "secure": false,
                 "showWhen": {
@@ -13054,6 +13095,7 @@
                     "label": "Proxy URL",
                     "placeholder": "",
                     "propertyName": "proxy_url",
+                    "protected": true,
                     "required": false,
                     "secure": false,
                     "showWhen": {
@@ -13295,6 +13337,7 @@
                         "label": "Token URL",
                         "placeholder": "",
                         "propertyName": "token_url",
+                        "protected": true,
                         "required": true,
                         "secure": false,
                         "showWhen": {
@@ -13473,6 +13516,7 @@
                         "label": "Proxy URL",
                         "placeholder": "",
                         "propertyName": "proxy_url",
+                        "protected": true,
                         "required": false,
                         "secure": false,
                         "showWhen": {
@@ -13638,6 +13682,7 @@
                 "label": "API URL",
                 "placeholder": "https://webexapis.com/v1/messages",
                 "propertyName": "api_url",
+                "protected": true,
                 "required": false,
                 "secure": false,
                 "showWhen": {
@@ -13849,6 +13894,7 @@
                     "label": "Proxy URL",
                     "placeholder": "",
                     "propertyName": "proxy_url",
+                    "protected": true,
                     "required": false,
                     "secure": false,
                     "showWhen": {
@@ -14090,6 +14136,7 @@
                         "label": "Token URL",
                         "placeholder": "",
                         "propertyName": "token_url",
+                        "protected": true,
                         "required": true,
                         "secure": false,
                         "showWhen": {
@@ -14268,6 +14315,7 @@
                         "label": "Proxy URL",
                         "placeholder": "",
                         "propertyName": "proxy_url",
+                        "protected": true,
                         "required": false,
                         "secure": false,
                         "showWhen": {
@@ -15020,6 +15068,7 @@
                 "label": "URL",
                 "placeholder": "",
                 "propertyName": "url",
+                "protected": true,
                 "required": true,
                 "secure": true,
                 "showWhen": {
@@ -15231,6 +15280,7 @@
                     "label": "Proxy URL",
                     "placeholder": "",
                     "propertyName": "proxy_url",
+                    "protected": true,
                     "required": false,
                     "secure": false,
                     "showWhen": {
@@ -15472,6 +15522,7 @@
                         "label": "Token URL",
                         "placeholder": "",
                         "propertyName": "token_url",
+                        "protected": true,
                         "required": true,
                         "secure": false,
                         "showWhen": {
@@ -15650,6 +15701,7 @@
                         "label": "Proxy URL",
                         "placeholder": "",
                         "propertyName": "proxy_url",
+                        "protected": true,
                         "required": false,
                         "secure": false,
                         "showWhen": {
@@ -15743,6 +15795,7 @@
                 "label": "API URL",
                 "placeholder": "",
                 "propertyName": "api_url",
+                "protected": true,
                 "required": false,
                 "secure": false,
                 "showWhen": {
@@ -16062,6 +16115,7 @@
                     "label": "Proxy URL",
                     "placeholder": "",
                     "propertyName": "proxy_url",
+                    "protected": true,
                     "required": false,
                     "secure": false,
                     "showWhen": {
@@ -16303,6 +16357,7 @@
                         "label": "Token URL",
                         "placeholder": "",
                         "propertyName": "token_url",
+                        "protected": true,
                         "required": true,
                         "secure": false,
                         "showWhen": {
@@ -16481,6 +16536,7 @@
                         "label": "Proxy URL",
                         "placeholder": "",
                         "propertyName": "proxy_url",
+                        "protected": true,
                         "required": false,
                         "secure": false,
                         "showWhen": {
