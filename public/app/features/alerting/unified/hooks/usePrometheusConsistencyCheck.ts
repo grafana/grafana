@@ -117,31 +117,22 @@ export function useRuleGroupConsistencyCheck() {
   const { isGroupInSync } = useRuleGroupIsInSync();
   const [groupConsistent, setGroupConsistent] = useState<boolean | undefined>();
 
-  const abortController = useRef<AbortController | undefined>(undefined);
-
-  useEffect(() => {
-    return () => abortController.current?.abort();
-  }, []);
-
   /**
    * Waits for the rule group to be consistent between Prometheus and the Ruler.
    * It periodically fetches the group from the Prometheus and the Ruler and compares them.
-   * Times out after 90 seconds of waiting.
+   * Times out after 90 seconds of waiting. Once `signal` is aborted it returns without changing anything,
+   * so callers have to check `signal.aborted` before acting on the result.
    */
-  async function waitForGroupConsistency(groupIdentifier: RuleGroupIdentifierV2) {
-    // We can wait only for one rule group at a time
-    abortController.current?.abort();
-    const { signal } = (abortController.current = new AbortController());
-
+  async function waitForGroupConsistency(groupIdentifier: RuleGroupIdentifierV2, signal?: AbortSignal) {
     performance.mark('waitForGroupConsistency:started');
     const deadline = performance.now() + CONSISTENCY_CHECK_TIMEOUT;
 
     while (performance.now() < deadline) {
-      if (signal.aborted) {
+      const inSync = await isGroupInSync(groupIdentifier);
+      if (signal?.aborted) {
         return;
       }
 
-      const inSync = await isGroupInSync(groupIdentifier);
       setGroupConsistent(inSync);
       if (inSync) {
         logWaitingTime(groupIdentifier);
@@ -149,6 +140,9 @@ export function useRuleGroupConsistencyCheck() {
       }
 
       await new Promise((resolve) => setTimeout(resolve, CONSISTENCY_CHECK_POOL_INTERVAL));
+      if (signal?.aborted) {
+        return;
+      }
     }
 
     const error = new Error('Timeout while waiting for rule group consistency');
@@ -157,6 +151,21 @@ export function useRuleGroupConsistencyCheck() {
   }
 
   return { waitForGroupConsistency, groupConsistent };
+}
+
+/**
+ * Returns a getter for a signal that is aborted when the component unmounts.
+ */
+export function useUnmountSignal() {
+  // Created in the effect, because StrictMode runs the cleanup once on mount and would abort a controller made earlier.
+  const controller = useRef<AbortController | undefined>(undefined);
+
+  useEffect(() => {
+    controller.current = new AbortController();
+    return () => controller.current?.abort();
+  }, []);
+
+  return useCallback(() => controller.current?.signal, []);
 }
 
 function logWaitingTime(groupIdentifier: RuleGroupIdentifierV2) {

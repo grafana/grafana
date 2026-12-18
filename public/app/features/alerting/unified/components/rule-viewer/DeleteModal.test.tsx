@@ -1,6 +1,7 @@
 import { HttpResponse } from 'msw';
-import { render, screen, waitFor } from 'test/test-utils';
+import { act, render, screen, waitFor } from 'test/test-utils';
 
+import { locationService } from '@grafana/runtime';
 import { AccessControlAction } from 'app/types/accessControl';
 import { type DataSourceRuleGroupIdentifier } from 'app/types/unified-alerting';
 
@@ -11,21 +12,30 @@ import { fromRulerRule } from '../../utils/rule-id';
 
 import { useDeleteModal } from './DeleteModal';
 
+const mockWaitForGroupConsistency = jest.fn();
 jest.mock('../../hooks/usePrometheusConsistencyCheck', () => ({
   ...jest.requireActual('../../hooks/usePrometheusConsistencyCheck'),
-  useRuleGroupConsistencyCheck: () => ({
-    waitForGroupConsistency: jest.fn().mockRejectedValue(new Error('Timeout while waiting for rule group consistency')),
-  }),
+  useRuleGroupConsistencyCheck: () => ({ waitForGroupConsistency: mockWaitForGroupConsistency }),
 }));
 
 setupMswServer();
+
+beforeEach(() => {
+  mockWaitForGroupConsistency.mockReset();
+});
 grantUserPermissions([AccessControlAction.AlertingRuleExternalRead, AccessControlAction.AlertingRuleExternalWrite]);
 
 const ruleToDelete = mockRulerAlertingRule({ alert: 'rule-to-delete' });
 const otherRule = mockRulerAlertingRule({ alert: 'other-rule' });
 
-function DeleteButton({ groupIdentifier }: { groupIdentifier: DataSourceRuleGroupIdentifier }) {
-  const [deleteModal, showDeleteModal] = useDeleteModal();
+function DeleteButton({
+  groupIdentifier,
+  redirectToListView,
+}: {
+  groupIdentifier: DataSourceRuleGroupIdentifier;
+  redirectToListView?: boolean;
+}) {
+  const [deleteModal, showDeleteModal] = useDeleteModal(redirectToListView);
   const ruleIdentifier = fromRulerRule(
     groupIdentifier.rulesSource.name,
     groupIdentifier.namespace.name,
@@ -43,6 +53,7 @@ function DeleteButton({ groupIdentifier }: { groupIdentifier: DataSourceRuleGrou
 
 describe('useDeleteModal', () => {
   it('should close the modal when waiting for a data source rule group fails after the delete', async () => {
+    mockWaitForGroupConsistency.mockRejectedValue(new Error('Timeout while waiting for rule group consistency'));
     const { dataSource } = mimirDataSource();
     const groupIdentifier: DataSourceRuleGroupIdentifier = {
       groupOrigin: 'datasource',
@@ -60,5 +71,38 @@ describe('useDeleteModal', () => {
     await user.click(await screen.findByRole('button', { name: 'Yes, delete' }));
 
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
+  it('should not redirect once the page is left during the wait', async () => {
+    let resolveWait = () => {};
+    mockWaitForGroupConsistency.mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveWait = resolve;
+        })
+    );
+    const { dataSource } = mimirDataSource();
+    const groupIdentifier: DataSourceRuleGroupIdentifier = {
+      groupOrigin: 'datasource',
+      rulesSource: { uid: dataSource.uid, name: dataSource.name, ruleSourceType: 'datasource' },
+      namespace: { name: 'test-namespace' },
+      groupName: 'test-group',
+    };
+    setRulerRuleGroupResolver(() =>
+      HttpResponse.json(mockRulerRuleGroup({ name: 'test-group', rules: [ruleToDelete, otherRule] }))
+    );
+
+    const { user, unmount } = render(<DeleteButton groupIdentifier={groupIdentifier} redirectToListView />, {
+      historyOptions: { initialEntries: ['/alerting/rule-details'] },
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Delete' }));
+    await user.click(await screen.findByRole('button', { name: 'Yes, delete' }));
+    await waitFor(() => expect(mockWaitForGroupConsistency).toHaveBeenCalled());
+
+    unmount();
+    await act(async () => resolveWait());
+
+    expect(locationService.getLocation().pathname).toBe('/alerting/rule-details');
   });
 });

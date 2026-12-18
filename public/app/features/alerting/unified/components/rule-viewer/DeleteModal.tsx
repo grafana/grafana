@@ -9,7 +9,7 @@ import { type EditableRuleIdentifier, type RuleGroupIdentifierV2 } from 'app/typ
 
 import { logError } from '../../Analytics';
 import { useDeleteRuleFromGroup } from '../../hooks/ruleGroup/useDeleteRuleFromGroup';
-import { useRuleGroupConsistencyCheck } from '../../hooks/usePrometheusConsistencyCheck';
+import { useRuleGroupConsistencyCheck, useUnmountSignal } from '../../hooks/usePrometheusConsistencyCheck';
 import { fetchPromAndRulerRulesAction, fetchRulerRulesAction } from '../../state/actions';
 import { isAdmin } from '../../utils/environment';
 import { ruleGroupIdentifierV2toV1 } from '../../utils/groupIdentifier';
@@ -26,6 +26,7 @@ export const useDeleteModal = (redirectToListView = false): DeleteModalHook => {
   const [ruleToDelete, setRuleToDelete] = useState<DeleteRuleInfo>();
   const [deleteRuleFromGroup] = useDeleteRuleFromGroup();
   const { waitForGroupConsistency } = useRuleGroupConsistencyCheck();
+  const getUnmountSignal = useUnmountSignal();
   const isSoftDeleteEnabled = isAdmin();
 
   const dismissModal = useCallback(() => {
@@ -54,8 +55,12 @@ export const useDeleteModal = (redirectToListView = false): DeleteModalHook => {
 
     // Prometheus serves data source rules with a delay, and the rule lists read them from there.
     if (isCloudRuleIdentifier(ruleIdentifier)) {
+      const signal = getUnmountSignal();
       // The rule is already deleted, so a failed wait must not leave the deleted rule on screen.
-      await waitForGroupConsistency(groupIdentifier).catch((error) => logError(error));
+      await waitForGroupConsistency(groupIdentifier, signal).catch((error) => logError(error));
+      if (signal?.aborted) {
+        return;
+      }
     }
     // Without this the delete popup will close and the user will still see the deleted rule
     await dispatch(fetchRulerRulesAction({ rulesSourceName }));
@@ -66,7 +71,7 @@ export const useDeleteModal = (redirectToListView = false): DeleteModalHook => {
     if (redirectToListView) {
       locationService.replace('/alerting/list');
     }
-  }, [deleteRuleFromGroup, dismissModal, ruleToDelete, redirectToListView, waitForGroupConsistency]);
+  }, [deleteRuleFromGroup, dismissModal, ruleToDelete, redirectToListView, waitForGroupConsistency, getUnmountSignal]);
 
   const modal = useMemo(
     () => (

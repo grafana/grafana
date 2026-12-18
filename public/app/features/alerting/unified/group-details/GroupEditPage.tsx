@@ -37,7 +37,7 @@ import { useDeleteRuleGroup } from '../hooks/ruleGroup/useDeleteRuleGroup';
 import { type UpdateGroupDelta, useUpdateRuleGroup } from '../hooks/ruleGroup/useUpdateRuleGroup';
 import { isLoading, useAsync } from '../hooks/useAsync';
 import { useFolder } from '../hooks/useFolder';
-import { useRuleGroupConsistencyCheck } from '../hooks/usePrometheusConsistencyCheck';
+import { useRuleGroupConsistencyCheck, useUnmountSignal } from '../hooks/usePrometheusConsistencyCheck';
 import { useReturnTo } from '../hooks/useReturnTo';
 import { getAlertRulesNavId } from '../navigation/useAlertRulesNav';
 import { type SwapOperation } from '../reducers/ruler/ruleGroups';
@@ -240,6 +240,7 @@ function GroupEditForm({ rulerGroup, groupIdentifier }: GroupEditFormProps) {
   const { folder } = useFolder(groupIdentifier.groupOrigin === 'grafana' ? groupIdentifier.namespace.uid : '');
 
   const { waitForGroupConsistency } = useRuleGroupConsistencyCheck();
+  const getUnmountSignal = useUnmountSignal();
   const [updateRuleGroup] = useUpdateRuleGroup();
   const [deleteRuleGroup] = useDeleteRuleGroup();
   const [operations, setOperations] = useState<SwapOperation[]>([]);
@@ -287,7 +288,11 @@ function GroupEditForm({ rulerGroup, groupIdentifier }: GroupEditFormProps) {
 
       const shouldWaitForPromConsistency = !!changeDelta.namespaceName || !!changeDelta.groupName;
       if (shouldWaitForPromConsistency) {
-        await waitForGroupConsistency(updatedGroupIdentifier);
+        const signal = getUnmountSignal();
+        await waitForGroupConsistency(updatedGroupIdentifier, signal);
+        if (signal?.aborted) {
+          return;
+        }
       }
 
       const successMessage = t('alerting.group-edit.form.update-success', 'Successfully updated the rule group');
@@ -309,7 +314,11 @@ function GroupEditForm({ rulerGroup, groupIdentifier }: GroupEditFormProps) {
 
   const onDelete = async () => {
     await deleteRuleGroup.execute(ruleGroupIdentifierV2toV1(groupIdentifier));
-    await waitForGroupConsistency(groupIdentifier);
+    const signal = getUnmountSignal();
+    await waitForGroupConsistency(groupIdentifier, signal);
+    if (signal?.aborted) {
+      return;
+    }
     redirectToListPage();
   };
 
