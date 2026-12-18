@@ -3,6 +3,7 @@ package metrics
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -397,6 +398,29 @@ func TestExecuteBatchRequestsLogging(t *testing.T) {
 	require.True(t, isString, "the error is logged as a string")
 	assert.LessOrEqual(t, len(errText), maxLoggedErrorBytes+len(" [truncated]"))
 	assert.True(t, strings.HasSuffix(errText, " [truncated]"))
+}
+
+type failingTransport struct{}
+
+func (failingTransport) RoundTrip(*http.Request) (*http.Response, error) {
+	return nil, errors.New("connection refused")
+}
+
+func TestExecuteBatchRequestTransportErrorLogging(t *testing.T) {
+	from := time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)
+	to := time.Date(2024, 1, 1, 1, 0, 0, 0, time.UTC)
+	batch := makeBatch("westus2", "sub-1", "Microsoft.Compute/virtualMachines", "Percentage CPU", "PT1M", "Average", "Name eq 'filter-value'", from, to, []string{"/sub/rg/vm1"}, nil)
+	logger := &debugRecorder{Logger: log.DefaultLogger}
+
+	_, status, err := executeBatchRequest(context.Background(), batch, &http.Client{Transport: failingTransport{}}, logger)
+	require.Error(t, err)
+	assert.Equal(t, 0, status)
+	require.Len(t, logger.debug, 1)
+	errText, isString := logger.debug[0]["error"].(string)
+	require.True(t, isString)
+	assert.Contains(t, errText, "connection refused")
+	assert.Contains(t, errText, "/metrics:getBatch?", "the error keeps the logged URL")
+	assert.NotContains(t, errText, "filter", "transport errors don't leak dimension filter values")
 }
 
 func TestTruncateForLog(t *testing.T) {

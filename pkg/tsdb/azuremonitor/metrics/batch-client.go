@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -164,7 +165,7 @@ func executeBatchRequest(ctx context.Context, batch Batch, cli *http.Client, log
 	result, status, err := sendBatchRequest(cli, req)
 	args := []any{"url", logURL, "numResources", len(batch.ResourceIDs), "status", status, "duration", time.Since(start).String()}
 	if err != nil {
-		args = append(args, "error", truncateForLog(err.Error(), maxLoggedErrorBytes))
+		args = append(args, "error", truncateForLog(errorForLog(err, logURL), maxLoggedErrorBytes))
 	}
 	logger.Debug("metrics:getBatch request", args...)
 	return result, status, err
@@ -182,6 +183,17 @@ func batchURLForLog(u *url.URL) string {
 	params.Del("filter")
 	logged.RawQuery = params.Encode()
 	return logged.String()
+}
+
+// errorForLog returns err's message with the request URL that a transport error carries, which
+// includes the dimension filter, replaced by the logged URL.
+func errorForLog(err error, logURL string) string {
+	msg := err.Error()
+	var urlErr *url.Error
+	if errors.As(err, &urlErr) && urlErr.URL != "" {
+		msg = strings.ReplaceAll(msg, urlErr.URL, logURL)
+	}
+	return msg
 }
 
 // truncateForLog keeps at most limit bytes of s, without splitting a UTF-8 character.

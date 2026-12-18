@@ -192,10 +192,12 @@ export function setResources(
   const metricNamespace = parsedResource.metricNamespace?.toLocaleLowerCase();
   // A custom namespace was picked for the previous resource type. Drop it when the type changes, so
   // the query doesn't keep a namespace that doesn't apply, which would also skip the Batch API.
-  const customNamespace =
-    metricNamespace === query.azureMonitor?.metricNamespace?.toLocaleLowerCase()
-      ? query.azureMonitor?.customNamespace
-      : undefined;
+  // Compare resource types rather than metricNamespace, which for a storage account can hold a
+  // service namespace such as microsoft.storage/storageaccounts/blobservices.
+  const previousType = (
+    query.azureMonitor?.resources?.[0]?.metricNamespace || query.azureMonitor?.metricNamespace
+  )?.toLocaleLowerCase();
+  const customNamespace = metricNamespace === previousType ? query.azureMonitor?.customNamespace : undefined;
 
   return {
     ...query,

@@ -281,6 +281,31 @@ describe('AzureMonitor ResourcePicker utils', () => {
       expect(result.azureMonitor?.customNamespace).toEqual('azure.vm.windows.guestmetrics');
     });
 
+    it('keeps the custom namespace when re-applying a storage account with a service namespace selected', () => {
+      const storageAccount = {
+        subscription: 'sub',
+        resourceGroup: 'rg',
+        metricNamespace: 'Microsoft.Storage/storageAccounts',
+        resourceName: 'acct',
+        region: 'westus',
+      };
+      const query = createMockQuery();
+      const result = setResources(
+        {
+          ...query,
+          azureMonitor: {
+            ...query.azureMonitor,
+            metricNamespace: 'microsoft.storage/storageaccounts/blobservices',
+            customNamespace: 'custom/namespace',
+            resources: [storageAccount],
+          },
+        },
+        'metrics',
+        [storageAccount]
+      );
+      expect(result.azureMonitor?.customNamespace).toEqual('custom/namespace');
+    });
+
     it('ignores a partially empty metrics resource', () => {
       expect(
         setResources(createMockQuery(), 'metrics', [
