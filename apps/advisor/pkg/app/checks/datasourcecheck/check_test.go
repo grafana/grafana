@@ -2,6 +2,8 @@ package datasourcecheck
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"slices"
 	"testing"
 
@@ -9,6 +11,7 @@ import (
 	"github.com/grafana/grafana-plugin-sdk-go/backend"
 	advisor "github.com/grafana/grafana/apps/advisor/pkg/apis/advisor/v0alpha1"
 	"github.com/grafana/grafana/apps/advisor/pkg/app/checks"
+	"github.com/grafana/grafana/apps/advisor/pkg/app/metrics"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/components/simplejson"
 	"github.com/grafana/grafana/pkg/plugins"
@@ -16,7 +19,9 @@ import (
 	"github.com/grafana/grafana/pkg/services/datasources"
 	"github.com/grafana/grafana/pkg/services/pluginsintegration/pluginstore"
 	"github.com/grafana/grafana/pkg/services/user"
+	"github.com/prometheus/client_golang/prometheus/testutil"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // runChecks executes all steps for all items and returns the failures
@@ -432,6 +437,139 @@ func TestCheck_Run(t *testing.T) {
 		// Should have only 1 link (delete datasource) since deprecated plugin is excluded
 		assert.Len(t, failures[0].Links, 1)
 	})
+}
+
+func TestCheck_Steps_MongoDBVersion(t *testing.T) {
+	hasMongoStep := func(c checks.Check) bool {
+		return slices.ContainsFunc(c.Steps(), func(s checks.Step) bool { return s.ID() == MongoDBVersionStepID })
+	}
+
+	t.Run("omits the step when no version getter is configured", func(t *testing.T) {
+		c := New(&MockDatasourceSvc{}, &MockPluginStore{}, &MockPluginRepo{}, "", &checks.HealthCheckerImpl{})
+		assert.False(t, hasMongoStep(c))
+	})
+
+	t.Run("includes the step when a version getter is configured", func(t *testing.T) {
+		c := New(&MockDatasourceSvc{}, &MockPluginStore{}, &MockPluginRepo{}, "", &checks.HealthCheckerImpl{},
+			WithMongoDBVersionGetter(&mockMongoDBVersionGetter{}, false))
+		assert.True(t, hasMongoStep(c))
+	})
+}
+
+func TestMongoDBVersionStep_Run(t *testing.T) {
+	mongoDS := func() *datasources.DataSource {
+		return &datasources.DataSource{UID: "mongo-uid", Type: mongoDBPluginID, Name: "Mongo"}
+	}
+	queryErrors := func(reason string) float64 {
+		return testutil.ToFloat64(metrics.MongoDBVersionQueryErrorsTotal.WithLabelValues(reason))
+	}
+	run := func(t *testing.T, step *mongoDBVersionStep, ds *datasources.DataSource) []advisor.CheckReportFailure {
+		t.Helper()
+		ctx := identity.WithRequester(t.Context(), &user.SignedInUser{})
+		failures, err := step.Run(ctx, logging.DefaultLogger, &advisor.CheckSpec{}, ds)
+		require.NoError(t, err)
+		return failures
+	}
+	linkURLs := func(f advisor.CheckReportFailure) []string {
+		urls := make([]string, 0, len(f.Links))
+		for _, l := range f.Links {
+			urls = append(urls, l.Url)
+		}
+		return urls
+	}
+	editURL := "/connections/datasources/edit/mongo-uid"
+
+	t.Run("ignores non-MongoDB data sources without querying", func(t *testing.T) {
+		getter := &mockMongoDBVersionGetter{version: "5.0.0"}
+		failures := run(t, &mongoDBVersionStep{versionGetter: getter}, &datasources.DataSource{UID: "p", Type: "prometheus"})
+		assert.Empty(t, failures)
+		assert.Zero(t, getter.calls)
+	})
+
+	t.Run("skips data sources that use Forward OAuth Identity without querying", func(t *testing.T) {
+		ds := mongoDS()
+		ds.JsonData = simplejson.New()
+		ds.JsonData.Set("oauthPassThru", true)
+		getter := &mockMongoDBVersionGetter{version: "5.0.0"}
+		failures := run(t, &mongoDBVersionStep{versionGetter: getter}, ds)
+		assert.Empty(t, failures)
+		assert.Zero(t, getter.calls)
+	})
+
+	for _, version := range []string{"7.0.0", "7.0.14", "8.0.4"} {
+		t.Run("no failure for supported version "+version, func(t *testing.T) {
+			failures := run(t, &mongoDBVersionStep{versionGetter: &mockMongoDBVersionGetter{version: version}}, mongoDS())
+			assert.Empty(t, failures)
+		})
+	}
+
+	for _, version := range []string{"6.0.14", "5.0.0"} {
+		t.Run("high severity failure for unsupported version "+version, func(t *testing.T) {
+			before := queryErrors(metrics.MongoDBVersionReasonQueryFailed) + queryErrors(metrics.MongoDBVersionReasonUnparseable)
+			failures := run(t, &mongoDBVersionStep{versionGetter: &mockMongoDBVersionGetter{version: version}}, mongoDS())
+			require.Len(t, failures, 1)
+			assert.Equal(t, MongoDBVersionStepID, failures[0].StepID)
+			assert.Equal(t, advisor.CheckReportFailureSeverityHigh, failures[0].Severity)
+			assert.Equal(t, "mongo-uid", failures[0].ItemID)
+			assert.Contains(t, *failures[0].MoreInfo, version)
+			after := queryErrors(metrics.MongoDBVersionReasonQueryFailed) + queryErrors(metrics.MongoDBVersionReasonUnparseable)
+			assert.Equal(t, before, after, "a confirmed old version is not a query error")
+		})
+	}
+
+	t.Run("warns and counts a query error when the query fails", func(t *testing.T) {
+		before := queryErrors(metrics.MongoDBVersionReasonQueryFailed)
+		failures := run(t, &mongoDBVersionStep{versionGetter: &mockMongoDBVersionGetter{err: errors.New("connection refused")}}, mongoDS())
+		require.Len(t, failures, 1)
+		assert.Equal(t, advisor.CheckReportFailureSeverityHigh, failures[0].Severity)
+		assert.Contains(t, *failures[0].MoreInfo, "connection refused")
+		assert.Equal(t, before+1, queryErrors(metrics.MongoDBVersionReasonQueryFailed))
+	})
+
+	t.Run("warns and counts a query error when the version can't be parsed", func(t *testing.T) {
+		before := queryErrors(metrics.MongoDBVersionReasonUnparseable)
+		failures := run(t, &mongoDBVersionStep{versionGetter: &mockMongoDBVersionGetter{version: "not-a-version"}}, mongoDS())
+		require.Len(t, failures, 1)
+		assert.Equal(t, advisor.CheckReportFailureSeverityHigh, failures[0].Severity)
+		assert.Equal(t, before+1, queryErrors(metrics.MongoDBVersionReasonUnparseable))
+	})
+
+	t.Run("no failure and no query error when the getter skips the data source", func(t *testing.T) {
+		before := queryErrors(metrics.MongoDBVersionReasonQueryFailed) + queryErrors(metrics.MongoDBVersionReasonUnparseable)
+		getter := &mockMongoDBVersionGetter{err: fmt.Errorf("uses LBAC: %w", checks.ErrMongoDBVersionCheckSkipped)}
+		failures := run(t, &mongoDBVersionStep{versionGetter: getter}, mongoDS())
+		assert.Empty(t, failures)
+		assert.Equal(t, 1, getter.calls)
+		after := queryErrors(metrics.MongoDBVersionReasonQueryFailed) + queryErrors(metrics.MongoDBVersionReasonUnparseable)
+		assert.Equal(t, before, after)
+	})
+
+	t.Run("self-managed links point at the data source and the docs", func(t *testing.T) {
+		for _, getter := range []*mockMongoDBVersionGetter{{version: "6.0.0"}, {err: errors.New("boom")}} {
+			failures := run(t, &mongoDBVersionStep{versionGetter: getter, isCloud: false}, mongoDS())
+			require.Len(t, failures, 1)
+			assert.ElementsMatch(t, []string{editURL, mongoDBPluginDocsURL}, linkURLs(failures[0]))
+		}
+	})
+
+	t.Run("cloud links only point at the docs", func(t *testing.T) {
+		for _, getter := range []*mockMongoDBVersionGetter{{version: "6.0.0"}, {err: errors.New("boom")}} {
+			failures := run(t, &mongoDBVersionStep{versionGetter: getter, isCloud: true}, mongoDS())
+			require.Len(t, failures, 1)
+			assert.Equal(t, []string{mongoDBPluginDocsURL}, linkURLs(failures[0]))
+		}
+	})
+}
+
+type mockMongoDBVersionGetter struct {
+	version string
+	err     error
+	calls   int
+}
+
+func (m *mockMongoDBVersionGetter) GetMongoDBVersion(context.Context, *datasources.DataSource) (string, error) {
+	m.calls++
+	return m.version, m.err
 }
 
 func TestCanBeInstalled_CacheConsistency(t *testing.T) {

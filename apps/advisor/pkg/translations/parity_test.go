@@ -30,7 +30,7 @@ import (
 // expect advisor.{type}.name plus advisor.{type}.{step}.{title,description,resolution}.
 var checkTypeSteps = map[string][]string{
 	"config":     {"security_config"},
-	"datasource": {"health-check", "missing-plugin", "prom-dep-auth", "uid-validation"},
+	"datasource": {"health-check", "missing-plugin", "mongodb-version", "prom-dep-auth", "uid-validation"},
 	"instance":   {"out_of_support_version", "pinned_version"},
 	"plugin":     {"deprecation", "twinmaker_sceneviewer", "unsigned", "update"},
 	"ssosetting": {"sso-list-format-validation"},

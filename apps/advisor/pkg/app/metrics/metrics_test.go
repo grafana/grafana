@@ -27,6 +27,7 @@ func TestRegisterAndRecord(t *testing.T) {
 	StepPanicsTotal.WithLabelValues("step-1").Inc()
 	CheckItemsTotal.WithLabelValues("datasource").Add(10)
 	CheckFailuresTotal.WithLabelValues("datasource", "health-check").Inc()
+	MongoDBVersionQueryErrorsTotal.WithLabelValues(MongoDBVersionReasonQueryFailed).Inc()
 
 	metrics, err := registry.Gather()
 	require.NoError(t, err)

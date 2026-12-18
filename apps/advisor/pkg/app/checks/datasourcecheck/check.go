@@ -15,11 +15,12 @@ import (
 )
 
 const (
-	CheckID             = "datasource"
-	HealthCheckStepID   = "health-check"
-	UIDValidationStepID = "uid-validation"
-	MissingPluginStepID = "missing-plugin"
-	PromDepAuthStepID   = "prom-dep-auth"
+	CheckID              = "datasource"
+	HealthCheckStepID    = "health-check"
+	UIDValidationStepID  = "uid-validation"
+	MissingPluginStepID  = "missing-plugin"
+	PromDepAuthStepID    = "prom-dep-auth"
+	MongoDBVersionStepID = "mongodb-version"
 )
 
 type check struct {
@@ -28,8 +29,22 @@ type check struct {
 	PluginRepo                checks.PluginInfoGetter
 	GrafanaVersion            string
 	healthChecker             checks.HealthChecker
+	mongoDBVersionGetter      checks.MongoDBVersionGetter
+	isCloud                   bool
 	pluginCanBeInstalledCache map[string]bool
 	pluginExistsCacheMu       sync.RWMutex
+}
+
+// Option configures optional dependencies of the data source check.
+type Option func(*check)
+
+// WithMongoDBVersionGetter enables the MongoDB server version step. isCloud selects the
+// Grafana Cloud guidance, since Cloud users can't change the plugin version themselves.
+func WithMongoDBVersionGetter(getter checks.MongoDBVersionGetter, isCloud bool) Option {
+	return func(c *check) {
+		c.mongoDBVersionGetter = getter
+		c.isCloud = isCloud
+	}
 }
 
 func New(
@@ -38,8 +53,9 @@ func New(
 	pluginRepo checks.PluginInfoGetter,
 	grafanaVersion string,
 	healthChecker checks.HealthChecker,
+	opts ...Option,
 ) checks.Check {
-	return &check{
+	c := &check{
 		DatasourceSvc:             datasourceSvc,
 		PluginStore:               pluginStore,
 		PluginRepo:                pluginRepo,
@@ -47,6 +63,10 @@ func New(
 		healthChecker:             healthChecker,
 		pluginCanBeInstalledCache: make(map[string]bool),
 	}
+	for _, opt := range opts {
+		opt(c)
+	}
+	return c
 }
 
 func (c *check) Items(ctx context.Context) ([]any, error) {
@@ -100,7 +120,7 @@ func (c *check) Init(ctx context.Context) error {
 }
 
 func (c *check) Steps() []checks.Step {
-	return []checks.Step{
+	steps := []checks.Step{
 		&uidValidationStep{},
 		&healthCheckStep{
 			HealthChecker: c.healthChecker,
@@ -115,6 +135,15 @@ func (c *check) Steps() []checks.Step {
 			canBeInstalled: c.canBeInstalled,
 		},
 	}
+	// Registries that can't query the data source omit the getter, so the step is left
+	// out instead of reporting every MongoDB data source as unverifiable.
+	if c.mongoDBVersionGetter != nil {
+		steps = append(steps, &mongoDBVersionStep{
+			versionGetter: c.mongoDBVersionGetter,
+			isCloud:       c.isCloud,
+		})
+	}
+	return steps
 }
 
 // canBeInstalled checks if a plugin is already installed or if it's available in the plugin repository.

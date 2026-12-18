@@ -2,6 +2,7 @@ package checks
 
 import (
 	"context"
+	"errors"
 
 	"github.com/grafana/grafana-app-sdk/logging"
 	"github.com/grafana/grafana-plugin-sdk-go/backend"
@@ -63,3 +64,12 @@ type HealthChecker interface {
 	Init(ctx context.Context) error
 	CheckHealth(ctx context.Context, ds *datasources.DataSource) (*backend.CheckHealthResult, error)
 }
+
+// MongoDBVersionGetter returns the server version reported by a MongoDB data source.
+// It returns ErrMongoDBVersionCheckSkipped when the data source can't be queried in this
+// environment, so that the step doesn't report a version it was never able to check.
+type MongoDBVersionGetter interface {
+	GetMongoDBVersion(ctx context.Context, ds *datasources.DataSource) (string, error)
+}
+
+var ErrMongoDBVersionCheckSkipped = errors.New("MongoDB version check is not supported for this data source")
