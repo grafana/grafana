@@ -115,7 +115,7 @@ export abstract class SqlDatasource extends DataSourceWithBackend<SQLQuery, SQLO
     return !query.hide;
   }
 
-  applyTemplateVariables(target: SQLQuery, scopedVars: ScopedVars) {
+  applyTemplateVariables(target: SQLQuery, scopedVars: ScopedVars): SQLQuery {
     return {
       refId: target.refId,
       datasource: this.getRef(),

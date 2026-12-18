@@ -788,7 +788,15 @@ describe('RENDER_PLAN', () => {
           w: state.width ?? 0,
           h: state.height ?? 0,
         }));
-        layout.state.grid.onResizeStop([{ ...cells[0], w: 12, h: 6 }, cells[1]]);
+        const resizedCell = { ...cells[0], w: 12, h: 6 };
+        layout.state.grid.onResizeStop(
+          [resizedCell, cells[1]],
+          cells[0],
+          resizedCell,
+          resizedCell,
+          new MouseEvent('mouseup'),
+          document.createElement('div')
+        );
 
         expect(getEditablePlan(scene)?.plan.sections[0].panels[0].gridPos).toEqual({ x: 0, y: 0, w: 12, h: 6 });
         expect(getEditablePlan(scene)?.revision).toBe(1);
