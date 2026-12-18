@@ -415,6 +415,8 @@ export function buildHistogram(
       }
     }
 
+    // A noValue field keeps NaN and ±Infinity values; they cannot size a bucket.
+    allValues = allValues.filter((v) => Number.isFinite(v));
     allValues.sort((a, b) => a - b);
 
     let smallestDelta = Infinity;
@@ -455,7 +457,7 @@ export function buildHistogram(
     }
 
     // A range too large for the predefined sizes: continue their 1/2/2.5/4/5 steps.
-    if ((bucketSize === undefined || bucketSize <= 0) && Number.isFinite(targetSize)) {
+    if ((bucketSize === undefined || bucketSize <= 0) && targetSize > 0 && Number.isFinite(targetSize)) {
       bucketSize = largeBucketSize(targetSize, smallestDelta);
     }
   }
@@ -569,11 +571,15 @@ export function buildHistogram(
 
 const largeBucketSizeSteps = [1, 2, 2.5, 4, 5];
 
-/** The smallest 1/2/2.5/4/5 × 10^n size above targetSize and at least smallestDelta. */
+/**
+ * The smallest 1/2/2.5/4/5 × 10^n size above targetSize and at least smallestDelta.
+ * Both inputs must be finite and positive; the search starts at the larger one's power of ten,
+ * so it ends within two powers of ten.
+ */
 function largeBucketSize(targetSize: number, smallestDelta: number): number {
-  let exponent = Math.floor(Math.log10(Math.max(targetSize, smallestDelta)));
+  const startExponent = Math.floor(Math.log10(Math.max(targetSize, smallestDelta)));
 
-  while (true) {
+  for (let exponent = startExponent; exponent <= startExponent + 1; exponent++) {
     for (const step of largeBucketSizeSteps) {
       const size = step * 10 ** exponent;
 
@@ -581,9 +587,10 @@ function largeBucketSize(targetSize: number, smallestDelta: number): number {
         return size;
       }
     }
-
-    exponent++;
   }
+
+  // Unreachable for finite positive inputs: 10^(startExponent + 1) exceeds both.
+  return 10 ** (startExponent + 1);
 }
 
 /**

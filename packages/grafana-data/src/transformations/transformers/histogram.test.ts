@@ -394,6 +394,21 @@ describe('buildHistogram auto bucket size', () => {
     expect(out.counts[0].values.every((count) => count === 1)).toBe(true);
   });
 
+  it('sizes buckets from finite values when a noValue field still holds NaN', () => {
+    // With noValue configured, only nulls are replaced, so NaN reaches the bucket size calculation.
+    const bucketSizeFor = (values: Array<number | null>) => {
+      const out = buildHistogram([
+        toDataFrame({ fields: [{ name: 'V', type: FieldType.number, config: { noValue: '0' }, values }] }),
+      ])!;
+      const finite = out.xMin.values.map((min, i) => out.xMax.values[i] - min).filter(Number.isFinite);
+      return new Set(finite);
+    };
+
+    // A large range must not hang the size search.
+    expect(bucketSizeFor([0, NaN, 1e12, null])).toEqual(new Set([1e12]));
+    expect(bucketSizeFor([0, NaN, 5, null])).toEqual(new Set([5]));
+  });
+
   it('never produces NaN bucket bounds', () => {
     for (const values of [
       [5, 5],
