@@ -403,8 +403,8 @@ export { VariablesInputModal } from './components/Actions/VariablesInputModal';
 // These will be removed in the future
 // -----------------------------------------------------
 
-export { GraphNG, buildScaleKey, preparePlotFrame } from './graveyard/GraphNG/exports';
-export { type GraphNGProps } from './graveyard/GraphNG/GraphNG';
+export { buildScaleKey, preparePlotFrame } from './graveyard/GraphNG/exports';
+export { GraphNG, type GraphNGProps } from './graveyard/GraphNG/GraphNG';
 export { TimeSeries } from './graveyard/TimeSeries/TimeSeries';
 export { useGraphNGContext } from './graveyard/GraphNG/hooks';
 export { type GraphNGLegendEvent } from './graveyard/GraphNG/types';

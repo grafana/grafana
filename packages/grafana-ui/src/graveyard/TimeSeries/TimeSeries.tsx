@@ -16,6 +16,13 @@ const propsToDiff: Array<string | PropDiffFn> = ['legend', 'options', 'theme'];
 
 type TimeSeriesProps = Omit<GraphNGProps, 'prepConfig' | 'propsToDiff' | 'renderLegend'>;
 
+// TimeSeries reports its own usage. Its internal graph is not a plugin use of GraphNG.
+class TimeSeriesGraph extends GraphNG {
+  override render() {
+    return this.renderGraph();
+  }
+}
+
 class UnthemedTimeSeries extends Component<TimeSeriesProps> {
   static contextType = PanelContextRoot;
   declare context: React.ContextType<typeof PanelContextRoot>;
@@ -49,7 +56,7 @@ class UnthemedTimeSeries extends Component<TimeSeriesProps> {
 
   render() {
     return (
-      <GraphNG
+      <TimeSeriesGraph
         {...this.props}
         prepConfig={this.prepConfig}
         propsToDiff={propsToDiff}
