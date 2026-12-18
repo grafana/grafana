@@ -161,6 +161,101 @@ When you hover your cursor over either of the buttons, a tooltip displays the ch
 
 You can't restore a deleted notebook using undo or redo.
 
+## Comment on blocks
+
+Comments let you discuss a specific block with your team, such as asking about a query or recording a decision next to the evidence for it.
+Comments on a block form a thread, which displays in a box to the right of the block or as a bubble when comments are collapsed.
+You can comment in both view and edit mode.
+
+{{< admonition type="note" >}}
+Notebook comments is an [experimental](https://grafana.com/docs/release-life-cycle/#experimental) feature that requires Grafana Enterprise or Grafana Cloud.
+It's turned off by default.
+In Grafana Enterprise, enable the `dashboard.notebookComments` [feature toggle](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/setup-grafana/configure-grafana/#feature_toggles) to turn it on.
+{{< /admonition >}}
+
+Before you begin, ensure you have the following:
+
+- **Comment permissions:** By default, Editors and Admins can read and write comments through the **Commenter** role.
+  Viewers can't see comments unless an Admin [assigns them the Commenter role](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/administration/roles-and-permissions/access-control/assign-rbac-roles/) or a [custom role](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/administration/roles-and-permissions/access-control/create-custom-roles/) with the `notebooks.comments:read` action.
+  Writing comments requires the `notebooks.comments:write` action.
+
+Comment permissions are separate from notebook permissions.
+Permission to view or edit a notebook doesn't grant permission to read or write its comments.
+
+### Add a comment
+
+To add a comment to a block, follow these steps:
+
+1. Navigate to **Notebooks** and open a saved notebook.
+
+   In a new notebook, **Add comment** is disabled until the notebook is saved for the first time.
+
+1. Hover your cursor to the right of the block you want to comment on, and click **Add comment**.
+1. Enter your comment.
+1. Click **Submit**, or press Ctrl+Enter (Cmd+Enter on macOS).
+
+To reply to a thread, click the block or its comment box, enter your reply, and click **Reply**.
+
+When you click into a block, Grafana highlights the block and its thread.
+Other threads with replies show only their first comment and the number of replies.
+New comments from other users display automatically.
+
+### Collapse and expand comments
+
+You can collapse all comment threads into bubbles to keep them out of the way while you read the notebook.
+Each bubble shows the number of comments on its block, including replies.
+
+To collapse comments, hover your cursor over the comments next to the notebook and click **Collapse comments** on the line that appears between the notebook and the comments.
+To show the threads again, click **Expand comments**.
+
+Click a bubble to open its thread.
+The thread returns to a bubble when you click elsewhere in the notebook.
+
+Comments expand again when you reload the notebook.
+
+When there isn't enough room to the right of the blocks, Grafana moves the notebook to the left, and narrows it if needed, to make room for the comments.
+If the screen is too narrow for that, comments display only as bubbles next to their blocks.
+
+### View all comments
+
+The **Comments** pane lists every comment thread in the notebook, so you can search, sort, and follow up on them in one place.
+
+To open the pane, click **Comments** in the sidebar on the right side of the notebook.
+The button only displays when you have permission to read comments.
+While the pane is open, threads don't display next to their blocks.
+
+In the **Comments** pane, you can do the following:
+
+- **Search:** Enter text in the search box to find threads by comment text or author name.
+- **Filter by status:** Click the **Open** or **Resolved** tab.
+- **Sort:** Click the **Sort comments** icon and select **Newest first**, **Oldest first**, or **Location in notebook**.
+- **Go to a thread:** Click a thread to scroll the notebook to its block and highlight the block.
+  You can reply to the thread from the pane.
+
+If a block is deleted, its threads remain in the pane and are labeled **Block deleted**.
+
+Clicking **Add comment** on a block closes the pane, so that the new comment has room to display next to the block.
+
+### Edit, delete, and resolve comments
+
+Use the controls on a comment to manage it:
+
+- **Edit:** Click the **More actions** menu on the comment and select **Edit**.
+  Only the author of a comment can edit it, and only while its thread is open.
+- **Delete:** Click the **More actions** menu on the comment, select **Delete**, and confirm.
+  Authors can delete their own comments while they still have permission to comment on the notebook.
+  Admins can delete any comment.
+  Deleting the first comment in a thread deletes the whole thread, including replies from other users.
+- **Resolve:** Click **Resolve thread** on the first comment in a thread.
+  Anyone who can write comments can resolve a thread.
+  Resolved threads no longer display next to the block.
+  You can find them in the **Resolved** tab of the **Comments** pane, along with who resolved them.
+- **Reopen:** In the **Resolved** tab of the **Comments** pane, click **Reopen thread** on the first comment in a thread.
+  Anyone who can write comments can reopen a thread.
+  You can't reply to or edit comments in a resolved thread until it's reopened.
+
+Comments aren't part of the notebook content, so they aren't included when you export a notebook as Markdown or PDF.
+
 ## Visualization blocks
 
 Visualization blocks display query results within your notebook.
