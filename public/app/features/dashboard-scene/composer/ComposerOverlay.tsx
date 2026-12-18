@@ -46,6 +46,8 @@ const MAX_AROUND_LENGTH = 40;
 const MAX_TEXT_RECTS = 20;
 /** The most elements one Select drag picks, as many as a comment covers. */
 const MAX_DRAG_ELEMENTS = 20;
+/** Frames measured again, about a second, while an annotation's element has not mounted. */
+const MEASURE_RETRY_FRAMES = 60;
 /** The point a root is resolved at to learn which element it is; the pick itself uses where the drag ended. */
 const NO_POINT = { x: 0, y: 0 };
 
@@ -181,10 +183,11 @@ export function ComposerOverlay({
     return { top: rect.top - root.top, left: rect.left - root.left, width: rect.width, height: rect.height };
   }, []);
 
-  const measure = useCallback(() => {
+  /** Measures everything Composer draws. True when an annotation's element should show but has not mounted. */
+  const measure = useCallback((): boolean => {
     const root = rootRef.current;
     if (!root) {
-      return;
+      return false;
     }
     coverContent(root);
     const rootRect = root.getBoundingClientRect();
@@ -208,8 +211,12 @@ export function ComposerOverlay({
         textBasis.delete(id);
       }
     }
+    let unmounted = false;
     for (const item of items) {
       const box = session.resolveAnnotationBox(item, rootRect);
+      // A Text pick's repeat or chart can mount after the element that stands in for it until then.
+      const anchored = session.isTextAnchored(item);
+      unmounted ||= (!box || !anchored) && session.expectsElement(item);
       if (box) {
         next.items[item.id] = box;
         const pin = placePin(box, item, next, session.scrollsUnderControls(item.ref));
@@ -219,13 +226,19 @@ export function ComposerOverlay({
         }
       }
       if (item.textRects) {
+        // Measured only on the element the text was picked in, not on one standing in for it.
         const basis = textBasis.get(item.id);
-        if (!basis && box && box.width > 0 && box.height > 0) {
+        if (anchored && !basis && box && box.width > 0 && box.height > 0) {
           textBasis.set(item.id, { width: box.width, height: box.height, moved: false });
-        } else if (basis && box && (Math.abs(basis.width - box.width) > 1 || Math.abs(basis.height - box.height) > 1)) {
+        } else if (
+          anchored &&
+          basis &&
+          box &&
+          (Math.abs(basis.width - box.width) > 1 || Math.abs(basis.height - box.height) > 1)
+        ) {
           basis.moved = true;
         }
-        if (basis?.moved || !session.isTextAnchored(item)) {
+        if (basis?.moved || !anchored) {
           next.textHidden[item.id] = true;
         }
       }
@@ -256,11 +269,20 @@ export function ComposerOverlay({
       Object.assign(anchor.style, { display: '', left: `${position.left}px`, top: `${position.top}px` });
     });
     setLayout(next);
+    return unmounted;
   }, [session]);
 
   const scheduleMeasure = useCallback(() => {
     cancelAnimationFrame(frameRef.current);
-    frameRef.current = requestAnimationFrame(measure);
+    // Panels mount a few frames after what shows them (going back from panel view, a tab, a scroll), lazily
+    // once in view, with no resize or scroll after: measure again until they have, for a second at most.
+    let retries = MEASURE_RETRY_FRAMES;
+    const run = () => {
+      if (measure() && retries-- > 0) {
+        frameRef.current = requestAnimationFrame(run);
+      }
+    };
+    frameRef.current = requestAnimationFrame(run);
   }, [measure]);
 
   // Measure after every session change, and again on the next frame: a spec apply re-renders the

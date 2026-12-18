@@ -21,6 +21,7 @@ import { isFullDashboardEditing } from '../scene/types/dashboard';
 import { transformSaveModelToScene } from '../serialization/transformSaveModelToScene';
 import { transformSceneToSaveModel } from '../serialization/transformSceneToSaveModel';
 import { getDashboardResourceText } from '../sidebar/codePaneUtils';
+import { ViewPanelSidePane } from '../solo/ViewPanelSidePane';
 import { findVizPanelByKey } from '../utils/findVizPanel';
 import { DashboardInteractions } from '../utils/interactions';
 import { resolveMultiValueOperatorsOnActivate } from '../utils/resolveMultiValueOperatorsOnActivate';
@@ -428,6 +429,44 @@ describe('entering and leaving Composer', () => {
     const session = enter(scene);
     scene.exitEditMode({ skipConfirm: true });
     expect(session.signal.aborted).toBe(true);
+  });
+});
+
+describe('over an expanded panel', () => {
+  it.each(['view', 'edit'] as const)('keeps the View panel pane the panel opened, over %s and after exit', (from) => {
+    const scene = setup();
+    scene.setState({ viewPanel: 'panel-1' });
+    if (from === 'edit') {
+      scene.setDashboardMode('edit');
+    }
+    const pane = new ViewPanelSidePane({ panelRef: findVizPanelByKey(scene, 'panel-1')!.getRef() });
+    scene.state.sidebar.openPane(pane);
+    // Compared by identity: the panel view reads fan-out and toggles from this instance, not from a copy.
+    const paneIsOpen = () => scene.state.sidebar.state.openPane === pane;
+
+    const session = ComposerSession.enter(scene);
+    expect(getDashboardMode(scene.state)).toBe('composer');
+    expect(paneIsOpen()).toBe(true);
+
+    session.exit();
+    expect(getDashboardMode(scene.state)).toBe(from);
+    expect(paneIsOpen()).toBe(true);
+  });
+
+  it('keeps the View panel pane of a panel expanded in Composer over the pane open before it, on exit to Editing', () => {
+    const scene = setup();
+    scene.setDashboardMode('edit');
+    scene.state.sidebar.openElementSettings(scene);
+    const session = ComposerSession.enter(scene);
+
+    scene.setState({ viewPanel: 'panel-1' });
+    const pane = new ViewPanelSidePane({ panelRef: findVizPanelByKey(scene, 'panel-1')!.getRef() });
+    scene.state.sidebar.openPane(pane);
+    session.exit();
+
+    expect(getDashboardMode(scene.state)).toBe('edit');
+    expect(scene.state.sidebar.state.openPane?.getId()).toBe('view-panel-pane');
+    expect(scene.state.sidebar.state.openPane === pane).toBe(true);
   });
 });
 
@@ -975,11 +1014,6 @@ describe('sessions with an optional tool', () => {
       (scene) => scene.urlSync?.updateFromUrl({ editview: 'settings' }),
       (scene) => scene.urlSync?.updateFromUrl({ editview: null }),
     ],
-    [
-      'panel view',
-      (scene) => scene.setState({ viewPanel: 'panel-1' }),
-      (scene) => scene.setState({ viewPanel: undefined }),
-    ],
   ])('keeps the tool while %s is open and goes back into Composer once it closes', async (_name, open, close) => {
     const scene = setup();
     const session = enterWithoutTool(scene);
@@ -994,9 +1028,7 @@ describe('sessions with an optional tool', () => {
     // Out of Composer meanwhile, also while a lazy editor is still loading.
     expect(getDashboardMode(scene.state)).toBe('edit');
     expect(session.tool).toBe('select');
-    await waitFor(() =>
-      expect(Boolean(scene.state.editPanel || scene.state.editview || scene.state.viewPanel)).toBe(true)
-    );
+    await waitFor(() => expect(Boolean(scene.state.editPanel || scene.state.editview)).toBe(true));
     expect(getDashboardMode(scene.state)).toBe('edit');
     removeAll.mockClear();
 
@@ -1049,16 +1081,48 @@ describe('sessions with an optional tool', () => {
     const tools: Array<string | null> = [];
     session.onToolChange((tool) => tools.push(tool));
     session.setTool('select');
-    scene.setState({ viewPanel: 'panel-1' });
+    scene.urlSync?.updateFromUrl({ editview: 'settings' });
+    await waitFor(() => expect(scene.state.editview).toBeDefined());
     jest.spyOn(scene.state.layoutOrchestrator, 'isDragging').mockReturnValue(true);
 
-    scene.setState({ viewPanel: undefined });
+    scene.urlSync?.updateFromUrl({ editview: null });
     await Promise.resolve();
 
     expect(getDashboardMode(scene.state)).toBe('edit');
     expect(session.tool).toBeNull();
     expect(tools).toEqual(['select', null]);
     expect(scene.getComposerSession()).toBe(session);
+  });
+
+  it('selects and clears a tool over an expanded panel, which stays expanded with its pane open', () => {
+    const scene = setup();
+    const session = enterWithoutTool(scene, 'view');
+    scene.setState({ viewPanel: 'panel-1' });
+    const pane = new ViewPanelSidePane({ panelRef: findVizPanelByKey(scene, 'panel-1')!.getRef() });
+    scene.state.sidebar.openPane(pane);
+
+    session.setTool('select');
+    expect(getDashboardMode(scene.state)).toBe('composer');
+    expect(session.tool).toBe('select');
+    expect(scene.state.viewPanel).toBe('panel-1');
+    expect(scene.state.sidebar.state.openPane).toBe(pane);
+
+    session.setTool(null);
+    expect(getDashboardMode(scene.state)).toBe('view');
+    expect(scene.state.viewPanel).toBe('panel-1');
+    expect(scene.state.sidebar.state.openPane).toBe(pane);
+    expect(session.signal.aborted).toBe(false);
+  });
+
+  it('keeps the tool when a panel is expanded from the dashboard', () => {
+    const scene = setup();
+    const session = enterWithoutTool(scene);
+    session.setTool('select');
+
+    scene.setState({ viewPanel: 'panel-1' });
+
+    expect(getDashboardMode(scene.state)).toBe('composer');
+    expect(session.tool).toBe('select');
   });
 
   it('keeps no tool when the dashboard cannot enter Composer now', () => {
