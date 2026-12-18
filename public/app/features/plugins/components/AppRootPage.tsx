@@ -36,9 +36,11 @@ import {
   useAddedFunctionsRegistry,
 } from '../extensions/ExtensionRegistriesContext';
 import { pluginImporter } from '../importer/pluginImporter';
+import { isPluginFilesLoadError } from '../loader/pluginFilesLoadError';
 import { buildPluginSectionNav } from '../utils';
 
 import { PluginErrorBoundary } from './PluginErrorBoundary';
+import { PluginFilesLoadError } from './PluginFilesLoadError';
 import { buildPluginPageContext, PluginPageContext } from './PluginPageContext';
 import { pluginNavFallbacks } from './pluginNavFallbacks';
 import { RestrictedGrafanaApisProvider } from './restrictedGrafanaApis/RestrictedGrafanaApisProvider';
@@ -58,9 +60,17 @@ interface State {
   plugin?: AppPlugin | null;
   // Used to display a tab navigation (used before the new Top Nav)
   pluginNav: NavModel | null;
+  // The browser could not load the plugin files, for example during an update of the plugin.
+  filesLoadFailed: boolean;
 }
 
-const initialState: State = { loading: true, loadingError: false, pluginNav: null, plugin: null };
+const initialState: State = {
+  loading: true,
+  loadingError: false,
+  pluginNav: null,
+  plugin: null,
+  filesLoadFailed: false,
+};
 
 function AppRootPage({ pluginId: pluginIdProp, pluginNavSection }: Props) {
   const { pluginId: pluginIdParam = '' } = useParams();
@@ -72,13 +82,14 @@ function AppRootPage({ pluginId: pluginIdProp, pluginNavSection }: Props) {
   const location = useLocation();
   const [state, dispatch] = useReducer(stateSlice.reducer, initialState);
   const currentUrl = config.appSubUrl + location.pathname + location.search;
-  const { plugin, loading, loadingError, errorStatus, pluginNav } = state;
+  const { plugin, loading, loadingError, errorStatus, pluginNav, filesLoadFailed } = state;
   const navModel = buildPluginSectionNav(currentUrl, pluginNavSection);
   const queryParams = useMemo(() => locationSearchToObject(location.search), [location.search]);
   const context = useMemo(() => buildPluginPageContext(navModel, pluginId), [navModel, pluginId]);
   const grafanaContext = useGrafana();
 
   useEffect(() => {
+    dispatch(stateSlice.actions.setState({ filesLoadFailed: false }));
     loadAppPlugin(pluginId, dispatch);
   }, [pluginId]);
 
@@ -97,7 +108,13 @@ function AppRootPage({ pluginId: pluginIdProp, pluginNavSection }: Props) {
       <PageLoader />
     ) : (
       <Page navModel={navModel} pageNav={{ text: '' }} layout={currentLayout}>
-        {shouldRenderFallback ? <PluginNavFallback /> : !loading && loadingError && <EntityNotFound entity="App" />}
+        {filesLoadFailed ? (
+          <PluginFilesLoadError />
+        ) : shouldRenderFallback ? (
+          <PluginNavFallback />
+        ) : (
+          !loading && loadingError && <EntityNotFound entity="App" />
+        )}
       </Page>
     );
   }
@@ -117,13 +134,17 @@ function AppRootPage({ pluginId: pluginIdProp, pluginNavSection }: Props) {
   const pluginRoot = plugin.root && (
     <PluginContextProvider meta={plugin.meta}>
       <PluginErrorBoundary
-        fallback={({ error, errorInfo }) => (
-          <ErrorWithStack
-            title={t('plugins.app-root-page.error-loading-plugin', 'Plugin failed to load')}
-            error={error}
-            errorInfo={errorInfo}
-          />
-        )}
+        fallback={({ error, errorInfo }) =>
+          isPluginFilesLoadError(error) ? (
+            <PluginFilesLoadError />
+          ) : (
+            <ErrorWithStack
+              title={t('plugins.app-root-page.error-loading-plugin', 'Plugin failed to load')}
+              error={error}
+              errorInfo={errorInfo}
+            />
+          )
+        }
       >
         <RestrictedGrafanaApisProvider pluginId={pluginId}>
           <ExtensionRegistriesProvider
@@ -255,6 +276,7 @@ async function loadAppPlugin(pluginId: string, dispatch: React.Dispatch<AnyActio
         loadingError: false,
         errorStatus: undefined,
         pluginNav: null,
+        filesLoadFailed: false,
       })
     );
   } catch (err) {
@@ -266,6 +288,7 @@ async function loadAppPlugin(pluginId: string, dispatch: React.Dispatch<AnyActio
         loadingError: true,
         errorStatus: isFetchError(cause) ? cause.status : undefined,
         pluginNav: process.env.NODE_ENV === 'development' ? getExceptionNav(err) : getNotFoundNav(),
+        filesLoadFailed: isPluginFilesLoadError(err),
       })
     );
     const error = err instanceof Error ? err : new Error(getMessageFromError(err));

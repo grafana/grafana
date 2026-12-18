@@ -14963,6 +14963,11 @@
         "ok": "OK"
       }
     },
+    "files-load-error": {
+      "description": "This usually happens while Grafana or the plugin is updated. Reload the page. If the problem continues, clear the browser cache or contact your Grafana administrator.",
+      "reload-button": "Reload page",
+      "title": "Unable to load the plugin files"
+    },
     "filter": {
       "disabled": "This filter has been disabled because the Grafana server cannot access grafana.com",
       "sort": "Sort",
