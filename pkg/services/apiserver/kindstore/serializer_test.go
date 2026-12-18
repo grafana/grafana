@@ -783,13 +783,36 @@ func TestConversionPreservesListMapOwnership(t *testing.T) {
 	converted := original.DeepCopy()
 	converted.SetGroupVersionKind(s.gvk)
 
-	serializer := &conversionSerializer{gvk: s.gvk, typeConverter: converter, structural: s.structural}
-	require.Equal(t, fields, serializer.convertedManagedFields(original, converted))
+	serializer := &conversionSerializer{gvk: s.gvk, typeConverter: converter}
+	for _, tc := range []struct {
+		name   string
+		mutate func(src, dst *unstructured.Unstructured)
+	}{
+		{"unchanged", func(src, dst *unstructured.Unstructured) {}},
+		{"converted port type", func(src, dst *unstructured.Unstructured) {
+			src.Object["spec"].(map[string]any)["ports"] = []any{map[string]any{"name": "http", "port": "80"}}
+		}},
+		{"discarded plugin labels", func(src, dst *unstructured.Unstructured) {
+			dst.Object["metadata"].(map[string]any)["labels"] = map[string]any{"invalid": int64(1)}
+		}},
+		{"source-only field", func(src, dst *unstructured.Unstructured) {
+			src.Object["spec"].(map[string]any)["legacy"] = "removed"
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			src, dst := original.DeepCopy(), converted.DeepCopy()
+			tc.mutate(src, dst)
+			raw, err := dst.MarshalJSON()
+			require.NoError(t, err)
+			live, err := serializer.finishConversion(src, raw)
+			require.NoError(t, err)
+			require.Equal(t, fields, live.GetManagedFields())
+			require.Equal(t, src.GetLabels(), live.GetLabels())
+			require.Equal(t, converted.Object["spec"], live.Object["spec"])
+		})
+	}
 
 	original.Object["spec"].(map[string]any)["legacy"] = "removed in the served version"
-	require.Equal(t, fields, serializer.convertedManagedFields(original, converted))
-	require.Contains(t, original.Object["spec"], "legacy")
-
 	mixed := original.GetManagedFields()
 	mixed[0].FieldsV1 = metav1.NewFieldsV1(`{"f:spec":{"f:legacy":{},"f:ports":{"k:{\"name\":\"http\"}":{".":{},"f:name":{},"f:port":{}}}}}`)
 	original.SetManagedFields(mixed)

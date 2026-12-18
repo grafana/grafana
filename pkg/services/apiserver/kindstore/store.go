@@ -220,7 +220,6 @@ func New(
 			client:        conversion,
 			gvk:           gvk,
 			typeConverter: typeConverter,
-			structural:    wrap.structural,
 		}
 		// Stored objects may be in another version than the one served, so a
 		// selectable field is matched only once the serializer has converted it.
