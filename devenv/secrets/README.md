@@ -97,7 +97,7 @@ If `make run` alone doesn't start the API server, you can run it manually:
 make devenv sources="mt-db"
 
 # Start the API server
-CFG_secret_key__v1__secret_key=hunter2 go run -tags "enterprise" ./pkg/cmd/grafana apiserver \
+CFG_secret_key__v1__secret_key=hunter2 go run -tags "enterprise" github.com/grafana/grafana-enterprise/cmd/grafana-enterprise apiserver \
   --skip-auth=true \
   --runtime-config secret.grafana.app/v1beta1=true \
   --secure-port=6443 \

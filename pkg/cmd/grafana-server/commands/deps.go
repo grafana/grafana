@@ -4,10 +4,7 @@ import (
 	"github.com/grafana/grafana/pkg/server/bootstrap"
 )
 
-// ServerDeps carries the edition-specific injectors and metadata that a binary's
-// main supplies to the server commands. Passing these in keeps the commands
-// package free of Wire and edition (pkg/extensions) coupling, so Grafana
-// Enterprise can import and drive the same commands with its own injectors.
+// ServerDeps lets each command supply its server initializers and edition.
 type ServerDeps struct {
 	// Initialize builds the full Grafana server.
 	Initialize bootstrap.ServerInitializer

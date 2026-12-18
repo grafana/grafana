@@ -28,7 +28,7 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/dynamic"
 
-	"github.com/grafana/grafana/pkg/extensions"
+	"github.com/grafana/grafana/pkg/setting"
 	"github.com/grafana/grafana/pkg/tests/apis"
 	"github.com/grafana/grafana/pkg/tests/compat"
 )
@@ -72,7 +72,7 @@ func TestCompatSetup(t *testing.T) {
 	served := compat.Served(t, h)
 	ctx := t.Context()
 
-	for _, entry := range unservedSkipEntries(f, served, extensions.IsEnterprise) {
+	for _, entry := range unservedSkipEntries(f, served, setting.IsEnterprise) {
 		t.Errorf("skip.yaml lists %s, but this build does not serve it; remove the entry", entry)
 	}
 
@@ -612,7 +612,7 @@ func (f skipFile) resolve() (skips map[schema.GroupResource]string, stale map[sc
 	reasons := map[string]string{}
 	maps.Copy(reasons, f.All)
 	maps.Copy(reasons, f.Removed)
-	if extensions.IsEnterprise {
+	if setting.IsEnterprise {
 		maps.Copy(reasons, f.Enterprise)
 	} else {
 		maps.Copy(reasons, f.OSS)

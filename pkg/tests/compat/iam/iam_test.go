@@ -16,9 +16,9 @@ import (
 	"k8s.io/client-go/dynamic"
 
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
-	"github.com/grafana/grafana/pkg/extensions"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/services/org"
+	"github.com/grafana/grafana/pkg/setting"
 	"github.com/grafana/grafana/pkg/tests/apis"
 	"github.com/grafana/grafana/pkg/tests/compat"
 	"github.com/grafana/grafana/pkg/tests/testinfra"
@@ -92,7 +92,7 @@ func server(t *testing.T) api {
 			featuremgmt.FlagKubernetesServiceAccountsApi,
 		},
 	}
-	if extensions.IsEnterprise {
+	if setting.IsEnterprise {
 		// Listing Roles reads their built-in GlobalRole permission baselines.
 		opts.EnableFeatureToggles = append(opts.EnableFeatureToggles,
 			featuremgmt.FlagKubernetesAuthzRolesApi,
@@ -206,7 +206,7 @@ func identities(a api, updated bool) []fixture {
 		account.spec = map[string]any{"title": "Updated Service", "role": "Editor", "disabled": true}
 	}
 	fixtures := []fixture{team, user, account}
-	if extensions.IsEnterprise {
+	if setting.IsEnterprise {
 		action := "dashboards:read"
 		if updated {
 			action = "dashboards:write"

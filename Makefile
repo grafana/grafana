@@ -39,6 +39,7 @@ GO_BUILD_ENV = \
 	GOOS=$(OS) \
 	GOARCH=$(ARCH) \
 	$(if $(ARM),GOARM=$(ARM))
+GO_BUILD_CMD ?= ./pkg/cmd/grafana
 GO_BUILD_ARGS = \
 	-buildvcs=false \
 	$(GO_BUILD_TRIMPATH_FLAG) \
@@ -47,7 +48,7 @@ GO_BUILD_ARGS = \
 	$(if $(GO_BUILD_GCFLAGS_EFFECTIVE),-gcflags "$(GO_BUILD_GCFLAGS_EFFECTIVE)") \
 	-ldflags "$(GO_LDFLAGS)" \
 	-o ./bin/$(OS)/$(ARCH)/grafana$(if $(filter windows,$(OS)),.exe) \
-	./pkg/cmd/grafana
+	$(GO_BUILD_CMD)
 ifeq ($(filter undefined environment environment\ override,$(origin OS)),)
 else
 OS := $(or $(GOOS),$(shell $(GO) env GOOS))
@@ -120,8 +121,8 @@ swagger-oss-gen: ## Generate API Swagger specification
 
 # this file only exists if enterprise is enabled
 .PHONY: swagger-enterprise-gen
-ENTERPRISE_EXT_FILE = pkg/extensions/ext.go
-ifeq ("$(wildcard $(ENTERPRISE_EXT_FILE))","") ## if enterprise is not enabled
+ENTERPRISE_WIRE_FILE = pkg/server/wireexts_enterprise.go
+ifeq ("$(wildcard $(ENTERPRISE_WIRE_FILE))","") ## if enterprise is not enabled
 swagger-enterprise-gen:
 	@echo "skipping re-generating swagger for enterprise: not enabled"
 else
@@ -263,7 +264,7 @@ gen-feature-toggles:
 
 
 .PHONY: gen-go gen-enterprise-go
-ifeq ("$(wildcard $(ENTERPRISE_EXT_FILE))","") ## if enterprise is not enabled
+ifeq ("$(wildcard $(ENTERPRISE_WIRE_FILE))","") ## if enterprise is not enabled
 gen-enterprise-go:
 	@echo "skipping re-generating Wire graph for enterprise: not enabled"
 else
@@ -319,7 +320,7 @@ pkg/services/preference/themes_generated.go:
 	$(MAKE) gen-themes
 
 .PHONY: generate-enterprise-imports
-ifeq ("$(wildcard $(ENTERPRISE_EXT_FILE))","") ## if enterprise is not enabled
+ifeq ("$(wildcard $(ENTERPRISE_WIRE_FILE))","") ## if enterprise is not enabled
 generate-enterprise-imports:
 	@echo "skipping generating enterprise imports file"
 else
@@ -518,8 +519,8 @@ run: ## Build and run backend, and watch for changes. See .air.toml for configur
 
 .PHONY: run-go
 run-go: ## Build and run web server immediately.
-	$(GO) run -race $(if $(GO_BUILD_TAGS),-build-tags=$(GO_BUILD_TAGS)) \
-		./pkg/cmd/grafana -- server -profile -profile-addr=127.0.0.1 -profile-port=6000 -packaging=dev cfg:app_mode=development
+	$(GO) run -race $(if $(GO_BUILD_TAGS),-tags=$(GO_BUILD_TAGS)) \
+		$(GO_BUILD_CMD) server -profile -profile-addr=127.0.0.1 -profile-port=6000 -packaging=dev cfg:app_mode=development
 
 .PHONY: run-frontend
 run-frontend: deps-js ## Fetch js dependencies and watch frontend for rebuild.
