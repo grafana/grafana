@@ -283,6 +283,39 @@ export const preparePlotConfigBuilder: UPlotConfigPrepFn = ({
   let indexByName: Map<string, number> | undefined;
   let seriesIdx = 0;
 
+  // Horizontal center of each drawn bar, by series and data index. The bar width and the alignment shift
+  // only exist inside uPlot's path builder, so they are read from the bars it lays out.
+  const barCenters: number[][] = [];
+  // Distance from a point's x position to the left edge of its bar, and the bar's width, for points uPlot
+  // draws no bar for, such as a stacked series that adds nothing at a point.
+  const barOffsets: Array<{ left: number; width: number } | undefined> = [];
+  // Center of the part of a bar inside the plot. A bar at the edge of the axis, which Before and After
+  // alignment push past the frame, keeps its label at the visible edge instead.
+  const getVisibleBarCenter = (u: uPlot, lft: number, wid: number) => {
+    const plotLeft = u.bbox.left;
+    const plotRight = plotLeft + u.bbox.width;
+    const visibleLeft = Math.max(lft, plotLeft);
+    const visibleRight = Math.min(lft + wid, plotRight);
+
+    return visibleRight > visibleLeft
+      ? (visibleLeft + visibleRight) / 2
+      : Math.min(Math.max(lft + wid / 2, plotLeft), plotRight);
+  };
+  // The options that set a series' bar width and shift. A series that draws no bar in the current view
+  // takes the offset of a series laid out with the same options.
+  const barLayoutKeys: string[] = [];
+  // Labels read bar geometry from every bar series, so that a stacked series with no bar at a point can
+  // borrow it from a sibling that draws no values of its own. Without labels UPlotSeriesBuilder's shared
+  // path builder is left in place.
+  const barGeometryNeeded = frame.fields.some(
+    (field, i) =>
+      i > 0 &&
+      field !== xField &&
+      (field.type === FieldType.number || field.type === FieldType.enum) &&
+      field.config.custom?.drawStyle === GraphDrawStyle.Bars &&
+      field.config.custom?.showValues
+  );
+
   for (let i = 1; i < frame.fields.length; i++) {
     const field = frame.fields[i];
 
@@ -576,6 +609,35 @@ export const preparePlotConfigBuilder: UPlotConfigPrepFn = ({
       }
     }
 
+    if (
+      pathBuilder == null &&
+      customConfig.drawStyle === GraphDrawStyle.Bars &&
+      (barGeometryNeeded || customConfig.showValues)
+    ) {
+      barLayoutKeys[seriesIdx + 1] = [
+        customConfig.barAlignment,
+        customConfig.barWidthFactor,
+        customConfig.barMaxWidth,
+        customConfig.lineWidth,
+      ].join();
+
+      const barsBuilder = uPlot.paths.bars!({
+        size: [customConfig.barWidthFactor ?? 0.6, customConfig.barMaxWidth ?? 200],
+        align: customConfig.barAlignment,
+        each: (u, barSeriesIdx, dataIdx, lft, _top, wid) => {
+          barCenters[barSeriesIdx][dataIdx] = getVisibleBarCenter(u, lft, wid);
+          barOffsets[barSeriesIdx] = { left: lft - u.valToPos(u.data[0][dataIdx], 'x', true), width: wid };
+        },
+      });
+
+      pathBuilder = (u, barSeriesIdx, idx0, idx1) => {
+        // drop the positions of the previous layout, which may cover points that are now out of view
+        barCenters[barSeriesIdx] = [];
+        barOffsets[barSeriesIdx] = undefined;
+        return barsBuilder(u, barSeriesIdx, idx0, idx1);
+      };
+    }
+
     let dynamicSeriesColor: ((seriesIdx: number) => string | undefined) | undefined = undefined;
 
     if (colorMode.id === FieldColorModeId.Thresholds) {
@@ -638,6 +700,8 @@ export const preparePlotConfigBuilder: UPlotConfigPrepFn = ({
 
   builder.setStackingGroups(stackingGroups);
 
+  const stackingGroupOf = (seriesIdx: number) => stackingGroups.findIndex((group) => group.series.includes(seriesIdx));
+
   const mightShowValues = frame.fields.some((field, i) => {
     if (i === 0) {
       return false;
@@ -687,6 +751,18 @@ export const preparePlotConfigBuilder: UPlotConfigPrepFn = ({
           const xData = u.data[0];
           const yData = u.data[seriesIdx];
           const yScale = series.scale!;
+          const barOffset =
+            barOffsets[seriesIdx] ??
+            barOffsets.find(
+              (offset, i) =>
+                offset != null &&
+                u.series[i].show &&
+                barLayoutKeys[i] === barLayoutKeys[seriesIdx] &&
+                // bar width follows the spacing of the points a stacking group has values at
+                stackingGroupOf(i) === stackingGroupOf(seriesIdx)
+            );
+          const plotLeft = u.bbox.left;
+          const plotRight = plotLeft + u.bbox.width;
 
           for (let dataIdx = 0; dataIdx < yData.length; dataIdx++) {
             const yVal = yData[dataIdx];
@@ -699,7 +775,16 @@ export const preparePlotConfigBuilder: UPlotConfigPrepFn = ({
               ctx.textBaseline = isNegative ? 'top' : 'bottom';
 
               const xVal = xData[dataIdx];
-              const x = u.valToPos(xVal, 'x', true);
+              const pointX = u.valToPos(xVal, 'x', true);
+              let fallbackX = pointX;
+              if (barOffset != null) {
+                // A point outside the time range keeps its label where it was, by the axis it sits past
+                fallbackX =
+                  pointX >= plotLeft && pointX <= plotRight
+                    ? getVisibleBarCenter(u, pointX + barOffset.left, barOffset.width)
+                    : pointX + barOffset.left + barOffset.width / 2;
+              }
+              const x = barCenters[seriesIdx]?.[dataIdx] ?? fallbackX;
               const y = u.valToPos(yVal, yScale, true);
 
               ctx.fillText(text, x, y + textOffset);
