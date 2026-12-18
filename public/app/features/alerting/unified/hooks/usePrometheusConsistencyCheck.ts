@@ -117,29 +117,11 @@ export function useRuleGroupConsistencyCheck() {
   const { isGroupInSync } = useRuleGroupIsInSync();
   const [groupConsistent, setGroupConsistent] = useState<boolean | undefined>();
 
-  const apiCheckInterval = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const timeoutInterval = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const abortController = useRef<AbortController | undefined>(undefined);
 
   useEffect(() => {
-    return () => {
-      clearTimeoutInterval();
-      clearApiCheckInterval();
-    };
+    return () => abortController.current?.abort();
   }, []);
-
-  function clearTimeoutInterval() {
-    if (timeoutInterval.current) {
-      clearTimeout(timeoutInterval.current);
-      timeoutInterval.current = undefined;
-    }
-  }
-
-  function clearApiCheckInterval() {
-    if (apiCheckInterval.current) {
-      clearTimeout(apiCheckInterval.current);
-      apiCheckInterval.current = undefined;
-    }
-  }
 
   /**
    * Waits for the rule group to be consistent between Prometheus and the Ruler.
@@ -148,57 +130,45 @@ export function useRuleGroupConsistencyCheck() {
    */
   async function waitForGroupConsistency(groupIdentifier: RuleGroupIdentifierV2) {
     // We can wait only for one rule group at a time
-    clearTimeoutInterval();
-    clearApiCheckInterval();
+    abortController.current?.abort();
+    const { signal } = (abortController.current = new AbortController());
 
-    const timeoutPromise = new Promise<void>((_, reject) => {
-      timeoutInterval.current = setTimeout(() => {
-        clearApiCheckInterval();
-        const error = new Error('Timeout while waiting for rule group consistency');
-        logError(error, { groupOrigin: groupIdentifier.groupOrigin });
-        reject(error);
-      }, CONSISTENCY_CHECK_TIMEOUT);
-    });
+    performance.mark('waitForGroupConsistency:started');
+    const deadline = performance.now() + CONSISTENCY_CHECK_TIMEOUT;
 
-    const waitPromise = new Promise<void>((resolve, reject) => {
-      function logWaitingTime() {
-        performance.mark('waitForGroupConsistency:finished');
-        const duration = performance.measure(
-          'waitForGroupConsistency',
-          'waitForGroupConsistency:started',
-          'waitForGroupConsistency:finished'
-        );
-        logMeasurement(
-          'alerting:wait-for-group-consistency',
-          { duration: duration.duration },
-          { groupOrigin: groupIdentifier.groupOrigin }
-        );
+    while (performance.now() < deadline) {
+      if (signal.aborted) {
+        return;
       }
 
-      function checkGroupConsistency() {
-        isGroupInSync(groupIdentifier)
-          .then((inSync) => {
-            setGroupConsistent(inSync);
-            if (inSync) {
-              clearTimeoutInterval();
-              logWaitingTime();
-              resolve();
-            } else {
-              apiCheckInterval.current = setTimeout(checkGroupConsistency, CONSISTENCY_CHECK_POOL_INTERVAL);
-            }
-          })
-          .catch((error) => {
-            clearTimeoutInterval();
-            reject(error);
-          });
+      const inSync = await isGroupInSync(groupIdentifier);
+      setGroupConsistent(inSync);
+      if (inSync) {
+        logWaitingTime(groupIdentifier);
+        return;
       }
 
-      performance.mark('waitForGroupConsistency:started');
-      checkGroupConsistency();
-    });
+      await new Promise((resolve) => setTimeout(resolve, CONSISTENCY_CHECK_POOL_INTERVAL));
+    }
 
-    return Promise.race([timeoutPromise, waitPromise]);
+    const error = new Error('Timeout while waiting for rule group consistency');
+    logError(error, { groupOrigin: groupIdentifier.groupOrigin });
+    throw error;
   }
 
   return { waitForGroupConsistency, groupConsistent };
+}
+
+function logWaitingTime(groupIdentifier: RuleGroupIdentifierV2) {
+  performance.mark('waitForGroupConsistency:finished');
+  const duration = performance.measure(
+    'waitForGroupConsistency',
+    'waitForGroupConsistency:started',
+    'waitForGroupConsistency:finished'
+  );
+  logMeasurement(
+    'alerting:wait-for-group-consistency',
+    { duration: duration.duration },
+    { groupOrigin: groupIdentifier.groupOrigin }
+  );
 }
