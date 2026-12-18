@@ -1,7 +1,6 @@
 package conversion
 
 import (
-	"context"
 	"encoding/json"
 	"testing"
 
@@ -102,7 +101,7 @@ func panelDatasourceUID(dash map[string]interface{}, i int) interface{} {
 func TestResolveExportInputs(t *testing.T) {
 	t.Run("substitutes constant placeholders everywhere except __inputs", func(t *testing.T) {
 		dash := externallySharedExport()
-		resolveExportInputs(context.Background(), dash, testDSProvider)
+		resolveExportInputs(t.Context(), dash, testDSProvider)
 
 		variable := dash["templating"].(map[string]interface{})["list"].([]interface{})[0].(map[string]interface{})
 		require.Equal(t, "100", variable["query"])
@@ -119,7 +118,7 @@ func TestResolveExportInputs(t *testing.T) {
 
 	t.Run("resolves a datasource input to the only datasource of its type", func(t *testing.T) {
 		dash := externallySharedExport()
-		resolveExportInputs(context.Background(), dash, testDSProvider)
+		resolveExportInputs(t.Context(), dash, testDSProvider)
 
 		require.Equal(t, "non-default-test-ds-uid", panelDatasourceUID(dash, 1))
 		target := dash["panels"].([]interface{})[1].(map[string]interface{})["targets"].([]interface{})[0].(map[string]interface{})
@@ -128,7 +127,7 @@ func TestResolveExportInputs(t *testing.T) {
 
 	t.Run("leaves a datasource input unresolved when several datasources share its type", func(t *testing.T) {
 		dash := externallySharedExport()
-		resolveExportInputs(context.Background(), dash, testDSProvider)
+		resolveExportInputs(t.Context(), dash, testDSProvider)
 
 		require.Equal(t, "${DS_PROMETHEUS}", panelDatasourceUID(dash, 0))
 	})
@@ -140,7 +139,7 @@ func TestResolveExportInputs(t *testing.T) {
 			},
 			"uid": "${DS_TEMPO}",
 		}
-		resolveExportInputs(context.Background(), dash, testDSProvider)
+		resolveExportInputs(t.Context(), dash, testDSProvider)
 		require.Equal(t, "${DS_TEMPO}", dash["uid"])
 	})
 
@@ -151,13 +150,13 @@ func TestResolveExportInputs(t *testing.T) {
 			},
 			"uid": "${DS_EXPR}",
 		}
-		resolveExportInputs(context.Background(), dash, nil)
+		resolveExportInputs(t.Context(), dash, nil)
 		require.Equal(t, "__expr__", dash["uid"])
 	})
 
 	t.Run("without a datasource provider resolves constants only", func(t *testing.T) {
 		dash := externallySharedExport()
-		resolveExportInputs(context.Background(), dash, nil)
+		resolveExportInputs(t.Context(), dash, nil)
 
 		require.Equal(t, "${DS_LOKI}", panelDatasourceUID(dash, 1))
 		panel := dash["panels"].([]interface{})[0].(map[string]interface{})
@@ -168,7 +167,7 @@ func TestResolveExportInputs(t *testing.T) {
 		dash := map[string]interface{}{
 			"query": "${VAR_SPEED}",
 		}
-		resolveExportInputs(context.Background(), dash, testDSProvider)
+		resolveExportInputs(t.Context(), dash, testDSProvider)
 		require.Equal(t, "${VAR_SPEED}", dash["query"])
 	})
 
@@ -179,7 +178,7 @@ func TestResolveExportInputs(t *testing.T) {
 			},
 			"query": "${VAR_SPEED}",
 		}
-		resolveExportInputs(context.Background(), dash, testDSProvider)
+		resolveExportInputs(t.Context(), dash, testDSProvider)
 		require.Equal(t, "${VAR_SPEED}", dash["query"])
 	})
 
@@ -190,7 +189,7 @@ func TestResolveExportInputs(t *testing.T) {
 			},
 			"description": "from ${VAR_SPEED} to ${VAR_SPEED}",
 		}
-		resolveExportInputs(context.Background(), dash, testDSProvider)
+		resolveExportInputs(t.Context(), dash, testDSProvider)
 		require.Equal(t, "from 100 to 100", dash["description"])
 	})
 }
