@@ -15,16 +15,8 @@ import (
 // cannot see.
 const defaultFieldManager = "grafana"
 
-// newFieldManager builds the field manager a manifest kind uses to track
-// managedFields on create.
-//
-// The generic create handler already runs one, but it diffs the submitted object
-// against an empty object it asks the scheme for, and for a kind registered as
-// unstructured the scheme returns a bare &unstructured.Unstructured{}: no
-// apiVersion, no kind, and so nothing any converter can version. The handler
-// logs "[SHOULD NOT HAPPEN] failed to update managedFields" and drops
-// managedFields instead. This one starts from a live object that carries the
-// GVK, the same fix-up apimachinery already applies on the apply path.
+// newFieldManager tracks managedFields when callers create directly in the store
+// and therefore do not run the API handler's field manager.
 func newFieldManager(gvk schema.GroupVersionKind, resetFields map[fieldpath.APIVersion]*fieldpath.Set) (*managedfields.FieldManager, error) {
 	return managedfields.NewDefaultFieldManager(
 		// The OpenAPI model published for manifest kinds is an untyped object, so

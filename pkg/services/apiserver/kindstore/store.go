@@ -106,8 +106,7 @@ type Store struct {
 	// or declares one apiextensions could not serve as a CRD either.
 	structural *structuralschema.Structural
 
-	// fieldManager tracks managedFields on create, which the generic create
-	// handler cannot do for an unstructured kind. See newFieldManager.
+	// fieldManager tracks managedFields even when callers create directly in storage.
 	fieldManager *managedfields.FieldManager
 }
 
@@ -388,12 +387,7 @@ func (s *Store) Recognizes(gvk schema.GroupVersionKind) bool {
 	return gvk == s.gvk
 }
 
-// Create fills in the managedFields the generic create handler could not.
-//
-// That handler diffs the submitted object against an empty live object it asks
-// the scheme for, which for an unstructured kind carries no GVK, so the diff
-// fails and it strips managedFields off the object it hands us. Redo the diff
-// here, against a live object that has its GVK. See newFieldManager.
+// Create also tracks ownership for callers that do not go through the create handler.
 func (s *Store) Create(ctx context.Context, obj runtime.Object, createValidation rest.ValidateObjectFunc, options *metav1.CreateOptions) (runtime.Object, error) {
 	return s.Store.Create(ctx, s.trackManagedFields(obj, options), createValidation, options)
 }
