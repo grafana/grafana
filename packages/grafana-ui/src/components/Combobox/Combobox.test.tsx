@@ -592,6 +592,77 @@ describe('Combobox', () => {
     });
   });
 
+  describe('onOptionSelect', () => {
+    it('reports a click on the option that is already selected, without calling onChange', async () => {
+      const onOptionSelect = jest.fn();
+      render(<Combobox options={options} value="2" onChange={onChangeHandler} onOptionSelect={onOptionSelect} />);
+
+      await userEvent.click(screen.getByRole('combobox'));
+      await userEvent.click(screen.getByRole('option', { name: 'Option 2' }));
+
+      expect(onOptionSelect).toHaveBeenCalledTimes(1);
+      expect(onOptionSelect).toHaveBeenCalledWith(options[1]);
+      expect(onChangeHandler).not.toHaveBeenCalled();
+    });
+
+    it('reports Enter on the option that is already selected', async () => {
+      const onOptionSelect = jest.fn();
+      render(<Combobox options={options} value="2" onChange={onChangeHandler} onOptionSelect={onOptionSelect} />);
+
+      await userEvent.click(screen.getByRole('combobox'));
+      await userEvent.keyboard('{Enter}');
+
+      expect(onOptionSelect).toHaveBeenCalledTimes(1);
+      expect(onOptionSelect).toHaveBeenCalledWith(options[1]);
+      expect(onChangeHandler).not.toHaveBeenCalled();
+    });
+
+    it('reports a pick of a different option alongside onChange', async () => {
+      const onOptionSelect = jest.fn();
+      render(<Combobox options={options} value="2" onChange={onChangeHandler} onOptionSelect={onOptionSelect} />);
+
+      await userEvent.click(screen.getByRole('combobox'));
+      await userEvent.click(screen.getByRole('option', { name: 'Option 1' }));
+
+      expect(onChangeHandler).toHaveBeenCalledWith(options[0]);
+      expect(onOptionSelect).toHaveBeenCalledTimes(1);
+      expect(onOptionSelect).toHaveBeenCalledWith(options[0]);
+    });
+
+    it('does not report clearing the value', async () => {
+      const onOptionSelect = jest.fn();
+      render(
+        <Combobox options={options} value="2" isClearable onChange={onChangeHandler} onOptionSelect={onOptionSelect} />
+      );
+
+      await userEvent.click(screen.getByTitle('Clear value'));
+
+      expect(onChangeHandler).toHaveBeenCalledWith(null);
+      expect(onOptionSelect).not.toHaveBeenCalled();
+    });
+
+    it('does not report Enter when no option is highlighted', async () => {
+      const onOptionSelect = jest.fn();
+      render(<Combobox options={options} value="2" onChange={onChangeHandler} onOptionSelect={onOptionSelect} />);
+
+      await userEvent.type(screen.getByRole('combobox'), 'no such option');
+      await userEvent.keyboard('{Enter}');
+
+      expect(onOptionSelect).not.toHaveBeenCalled();
+      expect(onChangeHandler).not.toHaveBeenCalled();
+    });
+
+    it('does not report closing the menu without a pick', async () => {
+      const onOptionSelect = jest.fn();
+      render(<Combobox options={options} value="2" onChange={onChangeHandler} onOptionSelect={onOptionSelect} />);
+
+      await userEvent.click(screen.getByRole('combobox'));
+      await userEvent.keyboard('{Escape}');
+
+      expect(onOptionSelect).not.toHaveBeenCalled();
+    });
+  });
+
   describe('create custom value', () => {
     it('should allow creating a custom value', async () => {
       const onChangeHandler = jest.fn();
