@@ -1,7 +1,7 @@
 import { css, cx } from '@emotion/css';
 import { useEffect, useRef } from 'react';
 
-import { colorManipulator, type GrafanaTheme2 } from '@grafana/data';
+import { type GrafanaTheme2 } from '@grafana/data';
 import { useObservable } from '@grafana/data/unstable';
 import { t } from '@grafana/i18n';
 import { locationService, reportInteraction } from '@grafana/runtime';
@@ -28,11 +28,6 @@ import {
 } from './assistantWorkspaceRoute';
 
 const CHAT_ICON_GRADIENT_ID = 'grafana-assistant-chat-icon-gradient';
-// The Assistant's brand orange, the colour Exit Workspace had in the fullscreen workspace. On the light top bar it
-// is too pale to read, so light themes take a darker orange that meets 4.5:1 there and on its hover tint.
-function getExitWorkspaceOrange(theme: GrafanaTheme2) {
-  return theme.isDark ? '#FF8833' : '#A8460B';
-}
 const WORKSPACE_ICON_GRADIENT_ID = 'grafana-assistant-workspace-icon-gradient';
 
 function getOrangeColor(theme: GrafanaTheme2) {
@@ -102,7 +97,6 @@ export function AssistantToolbarButtons() {
       <>
         <ToolbarButton
           icon="signout"
-          className={styles.exitButton}
           onClick={() => {
             reportInteraction('grafana_assistant_workspace', { action: 'exit' });
             locationService.push(getPageBeforeWorkspace()?.url ?? '/');
@@ -227,14 +221,6 @@ const getStyles = (theme: GrafanaTheme2) => ({
   button: css({
     color: theme.colors.text.primary,
     fontWeight: theme.typography.fontWeightRegular,
-  }),
-  exitButton: css({
-    color: getExitWorkspaceOrange(theme),
-    border: `1px solid ${colorManipulator.alpha(getExitWorkspaceOrange(theme), 0.4)}`,
-    '&:hover:where(:not(:disabled))': {
-      color: getExitWorkspaceOrange(theme),
-      background: colorManipulator.alpha(getExitWorkspaceOrange(theme), 0.16),
-    },
   }),
   chatButtonActive: css({
     '&:hover, &:focus': {

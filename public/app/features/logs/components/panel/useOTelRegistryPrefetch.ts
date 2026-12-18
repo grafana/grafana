@@ -26,18 +26,19 @@ function getAttributeNames(logs: LogListModel[]): Set<string> {
 
 /**
  * Looks up the semantic categories of the attributes of OTel logs as soon as they are listed, so they are
- * ready by the time a log line's details are opened.
+ * ready by the time a log line's details are opened. Does nothing when log details can't be opened.
  */
-export function useOTelRegistryPrefetch(logs: LogListModel[]) {
+export function useOTelRegistryPrefetch(logs: LogListModel[], logDetailsEnabled: boolean) {
   const otelLogDetailsEnabled = useFlagGrafanaOtelLogDetails();
+  const enabled = otelLogDetailsEnabled && logDetailsEnabled;
 
   useEffect(() => {
-    if (!otelLogDetailsEnabled) {
+    if (!enabled) {
       return;
     }
     const names = getAttributeNames(logs);
     if (names.size) {
       prefetchRegistryNamespaces(names);
     }
-  }, [logs, otelLogDetailsEnabled]);
+  }, [logs, enabled]);
 }

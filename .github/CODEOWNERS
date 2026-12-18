@@ -115,7 +115,6 @@
 /apps/iam/ @grafana/access-squad
 /apps/sdk.mk @grafana/grafana-app-platform-squad
 /apps/correlations @grafana/dataviz-squad
-/apps/example/ @grafana/grafana-app-platform-squad
 /apps/custom/ @grafana/grafana-app-platform-squad
 /apps/logsdrilldown/ @grafana/observability-logs
 /apps/annotation/ @grafana/grafana-backend-services-squad
@@ -1412,6 +1411,7 @@ embed.go @grafana/grafana-as-code
 /.github/workflows/external-issue-status.yml @grafana/developer-advocacy
 /.github/workflows/external-issue-weekly-digest.yml @grafana/developer-advocacy
 /.github/workflows/external-pr-notify-handler.yml @grafana/developer-advocacy
+/.github/workflows/external-pr-notify-sweep.yml @grafana/developer-advocacy
 /.github/workflows/external-pr-notify-trigger.yml @grafana/developer-advocacy
 /.github/workflows/external-pr-status-handler.yml @grafana/developer-advocacy
 /.github/workflows/external-pr-status-trigger.yml @grafana/developer-advocacy
