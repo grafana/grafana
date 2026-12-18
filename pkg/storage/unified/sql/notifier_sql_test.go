@@ -435,6 +435,20 @@ func (s *fakePollStore) commitAt(grp, res string, rows map[string]int64) {
 	}
 }
 
+// commitWithoutRV stores rows without moving the resource_version table, like a
+// bulk import whose RV bump failed.
+func (s *fakePollStore) commitWithoutRV(grp, res string, rows map[string]int64) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, name := range slices.Sorted(maps.Keys(rows)) {
+		s.history = append(s.history, &historyPollResponse{
+			Key:             resourcepb.ResourceKey{Namespace: "default", Group: grp, Resource: res, Name: name},
+			ResourceVersion: rows[name],
+			Action:          int(resourcepb.WatchEvent_ADDED),
+		})
+	}
+}
+
 func (s *fakePollStore) listLatestRVs(context.Context) (groupResourceRV, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -729,5 +743,23 @@ func TestPollingNotifierBoundsPollToLatestRV(t *testing.T) {
 
 		waitTicks(50)
 		require.Equal(t, append([]string{"a/1", "b/2"}, want...), drainEvents(events))
+	})
+}
+
+func TestPollingNotifierDeliversRowsLeftPastLatestRV(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		store := newFakePollStore()
+		added := false
+		store.duringPoll = func(selected bool) {
+			if selected && !added {
+				added = true
+				store.commitWithoutRV("g", "r", map[string]int64{"c": 3, "d": 4})
+			}
+		}
+		events := startFakePoller(t, store, func(cfg *pollingNotifierConfig) { cfg.pollPageSize = 2 })
+
+		store.commitAt("g", "r", map[string]int64{"a": 1, "b": 2})
+		waitTicks(50)
+		require.Equal(t, []string{"a/1", "b/2", "c/3", "d/4"}, drainEvents(events), "rows held back when a poll stops at the latest RV must be delivered on a later tick")
 	})
 }

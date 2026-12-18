@@ -136,6 +136,8 @@ func (p *pollingNotifier) poller(ctx context.Context, since groupResourceRV, str
 	defer t.Stop()
 
 	polledAt := groupResourceRV{}
+	// Collections whose last poll stopped at the latest RV with rows left.
+	pending := map[string]bool{}
 	for {
 		select {
 		case <-ctx.Done():
@@ -166,12 +168,18 @@ func (p *pollingNotifier) poller(ctx context.Context, since groupResourceRV, str
 					}
 
 					// We don't need to poll if the RV hasn't changed.
-					if since[group][resource] >= latestRV || polledAt[group][resource] == latestRV {
+					pendingKey := group + "/" + resource
+					if !pending[pendingKey] && (since[group][resource] >= latestRV || polledAt[group][resource] == latestRV) {
 						continue
 					}
 
 					// Poll for new events since the last known RV.
-					next, err := p.poll(ctx, group, resource, since[group][resource], latestRV, stream)
+					next, more, err := p.poll(ctx, group, resource, since[group][resource], latestRV, stream)
+					if more {
+						pending[pendingKey] = true
+					} else {
+						delete(pending, pendingKey)
+					}
 					if next > since[group][resource] {
 						since[group][resource] = next
 					}
@@ -199,10 +207,11 @@ func (p *pollingNotifier) poller(ctx context.Context, since groupResourceRV, str
 // poll sends the events of a collection after since, one bounded page at a
 // time, and returns the RV up to which every page has been sent, which is
 // since when nothing was sent. It stops paging once until is reached, so a
-// collection that keeps being written to cannot starve the others. It returns
-// errPollerStopped if the poller is stopped while sending, even when the
-// stream is full.
-func (p *pollingNotifier) poll(ctx context.Context, grp string, res string, since int64, until int64, stream chan<- *resource.WrittenEvent) (int64, error) {
+// collection that keeps being written to cannot starve the others, and then
+// reports more, because rows past until may not have moved the latest RV
+// (e.g. a bulk import whose RV bump failed). It returns errPollerStopped if
+// the poller is stopped while sending, even when the stream is full.
+func (p *pollingNotifier) poll(ctx context.Context, grp string, res string, since int64, until int64, stream chan<- *resource.WrittenEvent) (int64, bool, error) {
 	ctx, span := tracer.Start(ctx, "sql.pollingNotifier.poll")
 	defer span.End()
 
@@ -212,7 +221,7 @@ func (p *pollingNotifier) poll(ctx context.Context, grp string, res string, sinc
 		start := time.Now()
 		records, err := p.historyPoll(ctx, grp, res, since, limit)
 		if err != nil {
-			return since, fmt.Errorf("poll history: %w", err)
+			return since, true, fmt.Errorf("poll history: %w", err)
 		}
 		queryTime += time.Since(start)
 
@@ -237,12 +246,12 @@ func (p *pollingNotifier) poll(ctx context.Context, grp string, res string, sinc
 		// group that is already partly sent.
 		for _, rec := range records {
 			if rec.Key.Group == "" || rec.Key.Resource == "" || rec.Key.Name == "" {
-				return since, fmt.Errorf("missing key in response")
+				return since, true, fmt.Errorf("missing key in response")
 			}
 		}
 		for _, rec := range records {
 			if err := p.sendEvent(ctx, stream, rec); err != nil {
-				return since, err
+				return since, true, err
 			}
 		}
 		if len(records) > 0 {
@@ -250,7 +259,7 @@ func (p *pollingNotifier) poll(ctx context.Context, grp string, res string, sinc
 		}
 		if !full || since >= until {
 			p.storageMetrics.PollerLatency.Observe(queryTime.Seconds())
-			return since, nil
+			return since, full, nil
 		}
 	}
 }
