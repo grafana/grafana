@@ -180,6 +180,7 @@ export function useRuleGroupConsistencyCheck() {
           .then((inSync) => {
             setGroupConsistent(inSync);
             if (inSync) {
+              clearTimeoutInterval();
               logWaitingTime();
               resolve();
             } else {
@@ -187,10 +188,8 @@ export function useRuleGroupConsistencyCheck() {
             }
           })
           .catch((error) => {
-            reject(error);
-          })
-          .finally(() => {
             clearTimeoutInterval();
+            reject(error);
           });
       }
 
