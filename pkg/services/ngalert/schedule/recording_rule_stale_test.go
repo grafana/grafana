@@ -16,6 +16,7 @@ import (
 
 	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/infra/tracing"
+	"github.com/grafana/grafana/pkg/services/ngalert/engine/rule"
 	"github.com/grafana/grafana/pkg/services/ngalert/eval"
 	"github.com/grafana/grafana/pkg/services/ngalert/metrics"
 	models "github.com/grafana/grafana/pkg/services/ngalert/models"
@@ -39,7 +40,7 @@ func (e *scriptedEvaluator) Evaluate(context.Context, time.Time) (eval.Results, 
 
 type scriptedEvaluatorFactory struct{ ev *scriptedEvaluator }
 
-func (f *scriptedEvaluatorFactory) Create(eval.EvaluationContext, models.Condition) (eval.ConditionEvaluator, error) {
+func (f *scriptedEvaluatorFactory) CreateForRule(eval.EvaluationContext, rule.Condition) (eval.ConditionEvaluator, error) {
 	return f.ev, nil
 }
 
@@ -117,7 +118,7 @@ func newStaleHarness(t *testing.T) *staleHarness {
 
 	h.rule = newRecordingRule(
 		parent,
-		models.AlertRuleKeyWithGroup{},
+		models.RuleKey{Type: models.RuleTypeRecording},
 		RetryConfig{MaxAttempts: 1},
 		clock.NewMock(),
 		&scriptedEvaluatorFactory{ev: h.ev},
@@ -158,7 +159,7 @@ func seriesResponse(series ...map[string]string) *backend.QueryDataResponse {
 func (h *staleHarness) tick() time.Time {
 	h.t.Helper()
 	h.now = h.now.Add(time.Minute)
-	h.rule.doEvaluate(context.Background(), &Evaluation{scheduledAt: h.now, rule: h.model})
+	h.rule.doEvaluate(context.Background(), &Evaluation{scheduledAt: h.now, rule: h.model, engine: engineRule(h.model)})
 	h.assertAccounting()
 	return h.now
 }

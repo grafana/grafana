@@ -212,22 +212,17 @@ function loadBootData(): Promise<{ redirect: string } | BootApiResponse> {
   });
 }
 
-async function fetchUser(): Promise<CurrentUserInfo | undefined> {
-  // Without a namespace we can't target the endpoint, so treat as anonymous
-  // and let the app render its unauthenticated flow.
-  const namespace = window.grafanaBootData?.settings?.namespace;
-  if (!namespace) {
-    return undefined;
-  }
+async function fetchWhoami(): Promise<CurrentUserInfo | undefined> {
+  const resp = await fetch('/apis/iam.grafana.app/v0alpha1/whoami');
 
-  // TODO... once it is widely deployed, this should be replaced with /apis/iam.grafana.app/v0alpha1/whoami
-  const resp = await fetch(`/apis/iam.grafana.app/v0alpha1/namespaces/${namespace}/users/~`);
   if (resp.status === 401) {
     return undefined;
   }
+
   if (!resp.ok) {
-    throw new Error(`Unexpected /users/~ response: ${resp.status}`);
+    throw new Error(`Unexpected whoami response: ${resp.status}`);
   }
+
   return resp.json();
 }
 
@@ -302,21 +297,21 @@ async function initBootDataFromLegacy() {
 async function initBootDataFromMT() {
   await rotateExpiredSession();
 
-  const display = await fetchUser();
-  if (display) {
+  const whoami = await fetchWhoami();
+  if (whoami) {
     window.grafanaBootData.user = {
       ...window.grafanaBootData.user,
       isSignedIn: true,
-      id: display.internalId ?? 0,
-      uid: display.identity?.name ?? '',
-      name: display.displayName,
-      email: display.email ?? '',
-      login: display.username ?? '',
-      authenticatedBy: display.authenticatedBy ?? '',
+      id: whoami.internalId ?? 0,
+      uid: whoami.identity?.name ?? '',
+      name: whoami.displayName,
+      email: whoami.email ?? '',
+      login: whoami.username ?? '',
+      authenticatedBy: whoami.authenticatedBy ?? '',
       orgId: 1,
-      gravatarUrl: display.avatarURL ?? '',
+      gravatarUrl: whoami.avatarURL ?? '',
       // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
-      orgRole: (display.role as OrgRole) ?? '',
+      orgRole: (whoami.role as OrgRole) ?? '',
     };
   } else {
     window.grafanaBootData.user = {

@@ -97,7 +97,7 @@ func TestProcessTicks(t *testing.T) {
 		BaseInterval:      cfg.BaseInterval,
 		C:                 mockedClock,
 		AppURL:            appUrl,
-		EvaluatorFactory:  evaluator,
+		EvaluatorFactory:  eval.ForRules(evaluator),
 		RuleStore:         ruleStore,
 		Metrics:           testMetrics.GetSchedulerMetrics(),
 		AlertSender:       notifier,
@@ -1184,7 +1184,7 @@ type mockAlertRuleStopReasonProvider struct {
 	mock.Mock
 }
 
-func (m *mockAlertRuleStopReasonProvider) FindReason(ctx context.Context, logger log.Logger, key models.AlertRuleKeyWithGroup) (error, error) {
+func (m *mockAlertRuleStopReasonProvider) FindReason(ctx context.Context, logger log.Logger, key models.RuleKey) (error, error) {
 	args := m.Called(ctx, logger, key)
 	return args.Error(0), args.Error(1)
 }
@@ -1225,7 +1225,7 @@ func TestSchedule_deleteAlertRule(t *testing.T) {
 
 			sch.deleteAlertRule(ctx, key)
 
-			mockReasonProvider.AssertCalled(t, "FindReason", mock.Anything, mock.Anything, rule.GetKeyWithGroup())
+			mockReasonProvider.AssertCalled(t, "FindReason", mock.Anything, mock.Anything, rule.GetRuleKey())
 
 			require.ErrorIs(t, info.(*alertRule).ctx.Err(), expectedReason)
 			require.False(t, sch.registry.exists(key))
@@ -1248,7 +1248,7 @@ func TestSchedule_deleteAlertRule(t *testing.T) {
 
 			sch.deleteAlertRule(ctx, key)
 
-			mockReasonProvider.AssertCalled(t, "FindReason", mock.Anything, mock.Anything, rule.GetKeyWithGroup())
+			mockReasonProvider.AssertCalled(t, "FindReason", mock.Anything, mock.Anything, rule.GetRuleKey())
 
 			require.ErrorIs(t, info.(*alertRule).ctx.Err(), errRuleDeleted)
 			require.False(t, sch.registry.exists(key))
@@ -1271,7 +1271,7 @@ func TestSchedule_deleteAlertRule(t *testing.T) {
 
 			sch.deleteAlertRule(ctx, key)
 
-			mockReasonProvider.AssertCalled(t, "FindReason", mock.Anything, mock.Anything, rule.GetKeyWithGroup())
+			mockReasonProvider.AssertCalled(t, "FindReason", mock.Anything, mock.Anything, rule.GetRuleKey())
 
 			require.ErrorIs(t, info.(*alertRule).ctx.Err(), expectedReason)
 			require.False(t, sch.registry.exists(key))
@@ -1392,7 +1392,7 @@ func setupScheduler(
 		BaseInterval:           cfg.BaseInterval,
 		C:                      opts.clock,
 		AppURL:                 appUrl,
-		EvaluatorFactory:       evaluator,
+		EvaluatorFactory:       eval.ForRules(evaluator),
 		RuleStore:              rs,
 		RecordingRulesCfg:      cfg.RecordingRules,
 		Metrics:                m.GetSchedulerMetrics(),
@@ -1434,6 +1434,11 @@ func withEngine(items []readyToRunItem) []readyToRunItem {
 		items[i].engine = engines[i]
 	}
 	return items
+}
+
+// engineRule decodes r on its own, without sequences.
+func engineRule(r *models.AlertRule) *rule.Rule {
+	return rule.Decode([]*models.AlertRule{r}, nil, nil, rule.DecodeOptions{})[0]
 }
 
 func withQueryForState(t *testing.T, evalResult eval.State) models.AlertRuleMutator {
