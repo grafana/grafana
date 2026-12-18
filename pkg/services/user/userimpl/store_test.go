@@ -39,7 +39,7 @@ func TestIntegrationUserDataAccess(t *testing.T) {
 	ss, cfg := db.InitTestDBWithCfg(t) //nolint:staticcheck // legacy shared-DB test setup; migrate to NewTestStore
 	cfgProvider, err := configprovider.ProvideService(cfg)
 	require.NoError(t, err)
-	quotaService := quotaimpl.ProvideService(t.Context(), legacysql.NewDatabaseProvider(ss), cfgProvider)
+	quotaService := quotaimpl.ProvideService(legacysql.NewDatabaseProvider(ss), cfgProvider)
 	orgService, err := orgimpl.ProvideService(legacysql.NewDatabaseProvider(ss), cfg, quotaService)
 	require.NoError(t, err)
 	userStore := ProvideStore(legacysql.NewDatabaseProvider(ss), setting.NewCfg())
@@ -557,6 +557,7 @@ func TestIntegrationUserDataAccess(t *testing.T) {
 
 	t.Run("Testing DB - return list of users that the SignedInUser has permission to read", func(t *testing.T) {
 		ss := db.InitTestDB(t) //nolint:staticcheck // legacy shared-DB test setup; migrate to NewTestStore
+		quotaService := quotaimpl.ProvideService(legacysql.NewDatabaseProvider(ss), cfgProvider)
 		orgService, err := orgimpl.ProvideService(legacysql.NewDatabaseProvider(ss), cfg, quotaService)
 		require.NoError(t, err)
 		usrSvc, err := ProvideService(
@@ -1126,7 +1127,7 @@ func TestIntegrationMetricsUsage(t *testing.T) {
 	userStore := ProvideStore(legacysql.NewDatabaseProvider(ss), setting.NewCfg())
 	cfgProvider, err := configprovider.ProvideService(cfg)
 	require.NoError(t, err)
-	quotaService := quotaimpl.ProvideService(t.Context(), legacysql.NewDatabaseProvider(ss), cfgProvider)
+	quotaService := quotaimpl.ProvideService(legacysql.NewDatabaseProvider(ss), cfgProvider)
 	orgService, err := orgimpl.ProvideService(legacysql.NewDatabaseProvider(ss), cfg, quotaService)
 	require.NoError(t, err)
 
@@ -1175,7 +1176,7 @@ func createOrgAndUserSvc(t *testing.T, store db.DB, cfg *setting.Cfg) (org.Servi
 
 	cfgProvider, err := configprovider.ProvideService(cfg)
 	require.NoError(t, err)
-	quotaService := quotaimpl.ProvideService(t.Context(), legacysql.NewDatabaseProvider(store), cfgProvider)
+	quotaService := quotaimpl.ProvideService(legacysql.NewDatabaseProvider(store), cfgProvider)
 	orgService, err := orgimpl.ProvideService(legacysql.NewDatabaseProvider(store), cfg, quotaService)
 	require.NoError(t, err)
 	usrSvc, err := ProvideService(
