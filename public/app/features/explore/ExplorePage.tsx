@@ -165,8 +165,10 @@ function ExplorePageContent(props: GrafanaRouteComponentProps<{}, ExploreQueryPa
                   let target: HTMLElement | null | undefined = trigger?.isConnected ? trigger : undefined;
                   if (!target) {
                     if (lastQueryHistoryButtonIndex !== undefined) {
+                      // Undefined when the pane that opened the drawer has since been closed.
                       target = buttons[lastQueryHistoryButtonIndex];
-                    } else if (buttons.length === 1) {
+                    }
+                    if (!target && buttons.length === 1) {
                       target = buttons[0];
                     }
                   }
