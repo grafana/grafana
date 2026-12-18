@@ -1082,3 +1082,20 @@ func TestDialAndSendClosesConnectionAfterSendPanic(t *testing.T) {
 		t.Fatal("the connection was not closed after the send panicked")
 	}
 }
+
+func TestBuildEmailFormatsNonASCIIRecipient(t *testing.T) {
+	t.Parallel()
+	sc := &SmtpClient{}
+	msg := &Message{
+		To:   []string{"Jörg Müller <joerg.mueller@example.com>"},
+		From: "from@example.com",
+	}
+	m := sc.buildEmail(context.Background(), setting.SmtpSettings{}, msg)
+	to := m.GetHeader("To")
+	require.Len(t, to, 1)
+	// The raw address must stay readable; only the display name is encoded.
+	assert.Contains(t, to[0], "<joerg.mueller@example.com>")
+	assert.Contains(t, to[0], "J=C3=B6rg")
+	// The buggy form encoded the whole "Name <address>" as one encoded-word.
+	assert.NotContains(t, to[0], "ller_<")
+}

@@ -203,7 +203,18 @@ func (sc *SmtpClient) buildEmail(ctx context.Context, smtp setting.SmtpSettings,
 		m.SetHeader(h, val)
 	}
 	m.SetHeader("From", msg.From)
-	m.SetHeader("To", msg.To...)
+	// Format each recipient separately so only the display name is encoded
+	// (RFC 2047); encoding the whole "Name <address>" string makes the
+	// address unreadable (mail: unclosed angle-addr).
+	to := make([]string, 0, len(msg.To))
+	for _, r := range msg.To {
+		if addr, err := mail.ParseAddress(r); err == nil {
+			to = append(to, m.FormatAddress(addr.Address, addr.Name))
+		} else {
+			to = append(to, r)
+		}
+	}
+	m.SetHeader("To", to...)
 	m.SetHeader("Subject", msg.Subject)
 
 	from, err := mail.ParseAddress(msg.From)
