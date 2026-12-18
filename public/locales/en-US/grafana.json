@@ -13516,6 +13516,9 @@
     },
     "clear": {
       "title": "Clear all"
+    },
+    "toggle-menu": {
+      "aria-label": "Toggle menu"
     }
   },
   "nav": {
