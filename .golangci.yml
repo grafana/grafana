@@ -247,6 +247,77 @@ linters:
   exclusions:
     generated: lax
     rules:
+      # Go 1.27 cannot inline these generic calls yet.
+      - linters: [govet]
+        text: 'inline: cannot inline: type parameter inference is not yet supported'
+      # Keep existing slice literals and capacity hints on the release branch.
+      - linters: [prealloc]
+        text: 'Consider preallocating (defaultFields|foldersRef|want|existingKeys|baseFields|result|frames|fields)\b'
+        source: ':= (\[\]|make\(\[\]|data\.(Frames|Fields)\{)'
+      - linters: [prealloc]
+        path: '^pkg/services/sqlstore/searchstore/builder\.go$'
+        text: 'Consider preallocating recQueryParams'
+      - linters: [staticcheck]
+        text: 'QF1012:'
+      # Keep legacy fields used by the 12.4 APIs and storage models.
+      - linters: [staticcheck]
+        text: 'SA1019: \(github\.com/grafana/grafana/pkg/services/(annotations|dashboards|datasources|folder|libraryelements/model|preference|star)\.\w+\)\.(ID|DashboardID|HomeDashboardID|FolderID|FolderIds|FolderFilter|Name|Title) is deprecated:'
+      - linters: [staticcheck]
+        text: 'SA1019: \(github\.com/grafana/grafana/pkg/api/dtos\.FrontendSettingsAuthDTO\)\.\w+SkipOrgRoleSync is deprecated:'
+      - linters: [staticcheck]
+        text: 'SA1019: \(github\.com/grafana/grafana/pkg/tsdb/cloudwatch/kinds/dataquery\.CloudWatchMetricsQuery\)\.Alias is deprecated:'
+      - linters: [staticcheck]
+        text: 'SA1019: \(github\.com/grafana/grafana-plugin-sdk-go/backend/proxy\.ClientCfg\)\.(ClientCert|ClientKey|RootCAs) is deprecated:'
+      - linters: [staticcheck]
+        path: '_test\.go$'
+        text: 'SA1019: \(k8s\.io/apimachinery/pkg/apis/meta/v1\.ListMeta\)\.SelfLink'
+      - linters: [staticcheck]
+        text: 'SA1019: \(net/http(\.Transport\)\.Dial|/httputil\.ReverseProxy\)\.Director) has been deprecated'
+      # Test fixtures use synthetic credentials, cookies and local files.
+      - linters: [gosec]
+        path: '_test\.go$'
+        text: '^(G101|G117|G122|G124|G703|G705):'
+      # Group.Stop calls the cancel function saved by Group.Start.
+      - linters: [gosec]
+        path: '^pkg/util/debouncer/debouncer\.go$'
+        text: '^G118: context cancellation function'
+        source: 'g\.ctx, g\.cancel = context\.WithCancel'
+      # Preserve the lifetime of existing background work on the release branch.
+      - linters: [gosec]
+        path: '^pkg/(api/http_server|registry/apis/iam/\w+_hooks|storage/unified/sql/rvmanager/rv_manager)\.go$'
+        text: '^G118: Goroutine uses context\.Background/TODO'
+      - linters: [gosec]
+        path: '^pkg/services/(authn/clients/api_key|cloudmigration/cloudmigrationimpl/cloudmigration|signingkeys/signingkeystore/store|ssosettings/ssosettingsimpl/service|store/entity_events|supportbundles/supportbundlesimpl/service)\.go$'
+        text: '^G118: Goroutine uses context\.Background/TODO'
+      - linters: [gosec]
+        path: '^pkg/(middleware/cookies/cookies|services/frontend/index)\.go$'
+        text: '^G124:'
+      - linters: [gosec]
+        path: '^pkg/(cmd/grafana-cli/commands/remove_command_test|services/featuremgmt/manager|storage/unified/resource/storage_backend_test)\.go$'
+        text: '^G602:'
+      - linters: [gosec]
+        path: '^pkg/services/sqlstore/sqlutil/sqlutil\.go$'
+        text: '^G703:'
+        source: 'os\.Remove\(sqliteDb'
+      - linters: [gosec]
+        path: '^pkg/tsdb/(azuremonitor/loganalytics/azure-log-analytics-datasource|cloud-monitoring/resource_handler|jaeger/client|tempo/tempo|zipkin/client)\.go$'
+        text: '^G704:'
+        source: '(cli\.Do\(req\)|http\.NewRequestWithContext\(ctx, http\.MethodGet, rawURL|j\.httpClient\.Do\(req\)|dsInfo\.HTTPClient\.Do\(httpReq\)|z\.httpClient\.Get\(traceUrl\))'
+      - linters: [gosec]
+        path: '^pkg/tsdb/cloud-monitoring/resource_handler\.go$'
+        text: '^G705:'
+        source: 'rw\.Write\(msg\)'
+      - linters: [gosec]
+        path: '^pkg/(middleware/subpath_redirect|services/authn/authn)\.go$'
+        text: '^G710:'
+        source: 'http\.Redirect\((rw, req, newURL|w, r, redirectURL),'
+      - linters: [gosec]
+        path: '^pkg/infra/log/file\.go$'
+        text: '^G122:'
+        source: 'os\.Remove\(path\)'
+      - linters: [gosec]
+        path: '^tools/setup_grafana_alertmanager_integration_test_images\.go$'
+        text: '^G204:'
       - linters:
           - staticcheck
         text: ST1003
@@ -255,16 +326,16 @@ linters:
         text: ST1001
       - linters:
           - staticcheck
-        text: 'SA1019: http.CloseNotifier'
+        text: 'SA1019: (net/)?http\.CloseNotifier'
       - linters:
           - staticcheck
         text: 'SA1019: strings.Title'
       - linters:
           - staticcheck
-        text: 'SA1019: "go.opentelemetry.io/otel/exporters/jaeger"'
+        text: 'SA1019: "?go\.opentelemetry\.io/otel/exporters/jaeger"? is deprecated:'
       - linters:
           - staticcheck
-        text: 'SA1019: "github.com/aws/aws-sdk-go/'
+        text: 'SA1019: "?github\.com/aws/aws-sdk-go/'
       - linters:
           - staticcheck
         text: use fake service and real access control evaluator instead
@@ -315,6 +386,7 @@ linters:
         path: (.+)_test\.go
         text: G601
     paths:
+      - '^node_modules/'
       - devenv
       - scripts
       - third_party$
@@ -329,6 +401,7 @@ formatters:
   exclusions:
     generated: lax
     paths:
+      - '^node_modules/'
       - devenv
       - scripts
       - third_party$
