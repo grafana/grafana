@@ -42,6 +42,67 @@ describe('copyTextToClipboard', () => {
     expect(execCommand).toHaveBeenCalledWith('copy');
   });
 
+  it('copies a ready string before the caller can unmount its focus-managed container', async () => {
+    const container = document.createElement('div');
+    const execCommand = jest.fn(() => {
+      expect(container.querySelector('textarea')).toHaveValue('copy me');
+      return true;
+    });
+    setupTests({ isSecureContext: false, execCommand });
+
+    const copied = copyTextToClipboard('copy me', { current: container });
+
+    expect(execCommand).toHaveBeenCalledWith('copy');
+    await copied;
+  });
+
+  it("writes through the clipboard of the button's window", async () => {
+    const iframe = document.createElement('iframe');
+    document.body.appendChild(iframe);
+    const otherWindow = iframe.contentDocument!.defaultView!;
+    const tabWriteText = jest.fn().mockResolvedValue(undefined);
+    const otherWriteText = jest.fn().mockResolvedValue(undefined);
+    setupTests({ isSecureContext: true, clipboard: { writeText: tabWriteText } });
+    Object.defineProperty(otherWindow.navigator, 'clipboard', {
+      value: { writeText: otherWriteText },
+      configurable: true,
+    });
+    Object.defineProperty(otherWindow, 'isSecureContext', { value: true, configurable: true });
+    const button = otherWindow.document.body.appendChild(otherWindow.document.createElement('button'));
+
+    try {
+      await copyTextToClipboard('log line', { current: button });
+
+      expect(otherWriteText).toHaveBeenCalledWith('log line');
+      expect(tabWriteText).not.toHaveBeenCalled();
+    } finally {
+      iframe.remove();
+    }
+  });
+
+  it("uses the fallback in the button's window and restores its focus", async () => {
+    const iframe = document.createElement('iframe');
+    document.body.appendChild(iframe);
+    const otherDocument = iframe.contentDocument!;
+    const button = otherDocument.body.appendChild(otherDocument.createElement('button'));
+    button.focus();
+    const execCommand = jest.fn(() => {
+      expect(button.querySelector('textarea')).toHaveValue('log line');
+      return true;
+    });
+    Object.defineProperty(otherDocument, 'execCommand', { value: execCommand, configurable: true });
+
+    try {
+      await copyTextToClipboard('log line', { current: button });
+
+      expect(execCommand).toHaveBeenCalledWith('copy');
+      expect(otherDocument.activeElement).toBe(button);
+      expect(button.querySelector('textarea')).toBeNull();
+    } finally {
+      iframe.remove();
+    }
+  });
+
   it('should append to ref when ref is set and the Clipboard API is unavailable', async () => {
     const execCommand = jest.fn().mockReturnValue(true);
     const appendChild = jest.fn();
