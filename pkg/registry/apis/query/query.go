@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
@@ -27,6 +28,7 @@ import (
 	"github.com/grafana/grafana/pkg/expr"
 	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/plugins/backendplugin/chunked"
+	"github.com/grafana/grafana/pkg/registry/apis/datasource/querystatus"
 	"github.com/grafana/grafana/pkg/services/datasources"
 	ds_service "github.com/grafana/grafana/pkg/services/datasources/service"
 	"github.com/grafana/grafana/pkg/services/dsquerierclient"
@@ -348,6 +350,7 @@ func handleQueryOrStream(
 
 	if chunked.IsRequestingChunkedResponse(httpreq.Header.Get("Accept")) {
 		sink := newStreamSink(w)
+		sink.gzip = useGzip(httpreq)
 		rsp, handled, err := service.QueryDataStream(ctx, pq.logger, pq.cache, pq.exprSvc, pq.mReq, pq.builder, pq.headers, b.concurrentQueryLimit, sink)
 		switch {
 		case rsp != nil && !sink.committed():
@@ -361,16 +364,36 @@ func handleQueryOrStream(
 			sink.abort()
 			pq.reportMetrics()
 			return nil, false, err
-		case err != nil:
-			connectLogger.Error("streamed query failed after part of the response was sent", "err", err, "client", getClient(ctx))
-			code := sink.fail(ctx, err)
+		case err != nil || handled:
+			var code int
+			// Only send a terminal Status line if the stream is still writable.
+			if err != nil && sink.w.gzipErr == nil {
+				code = sink.fail(ctx, err)
+			} else {
+				code = sink.finish()
+			}
+			if gzipErr := sink.w.gzipErr; gzipErr != nil {
+				if !errors.Is(err, gzipErr) {
+					err = errors.Join(err, gzipErr)
+				}
+				switch {
+				case errors.Is(ctx.Err(), context.Canceled), errors.Is(err, context.Canceled),
+					errors.Is(err, syscall.EPIPE), errors.Is(err, syscall.ECONNRESET):
+					code = 499
+				case querystatus.IsDeadlineExceeded(ctx, err):
+					code = http.StatusGatewayTimeout
+				default:
+					code = http.StatusInternalServerError
+				}
+			}
+			if err != nil {
+				logFailure := connectLogger.Error
+				if code == 499 {
+					logFailure = connectLogger.Debug
+				}
+				logFailure("streamed query failed", "err", err, "status", code)
+			}
 			setStreamSpanStatus(ctx, code, err)
-			b.reportStatus(ctx, code)
-			pq.reportMetrics()
-			return nil, true, nil
-		case handled:
-			code := sink.finish()
-			setStreamSpanStatus(ctx, code, nil)
 			b.reportStatus(ctx, code)
 			pq.reportMetrics()
 			return nil, true, nil
