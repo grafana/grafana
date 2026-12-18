@@ -155,7 +155,7 @@ func forEachTemplateCall(list *parse.ListNode, dotIsRoot, dollarIsRoot bool, fn 
 			forEachTemplateCall(n.List, false, dollarIsRoot, fn)
 			forEachTemplateCall(n.ElseList, dotIsRoot, dollarIsRoot, fn)
 		case *parse.WithNode:
-			forEachTemplateCall(n.List, false, dollarIsRoot, fn)
+			forEachTemplateCall(n.List, passesRootData(n.Pipe, dotIsRoot, dollarIsRoot), dollarIsRoot, fn)
 			forEachTemplateCall(n.ElseList, dotIsRoot, dollarIsRoot, fn)
 		}
 	}
@@ -198,7 +198,7 @@ func listHasExternalURLJoin(list *parse.ListNode, dotIsRoot, dollarIsRoot bool) 
 				return true
 			}
 		case *parse.WithNode:
-			if listHasExternalURLJoin(n.List, false, dollarIsRoot) || listHasExternalURLJoin(n.ElseList, dotIsRoot, dollarIsRoot) {
+			if listHasExternalURLJoin(n.List, passesRootData(n.Pipe, dotIsRoot, dollarIsRoot), dollarIsRoot) || listHasExternalURLJoin(n.ElseList, dotIsRoot, dollarIsRoot) {
 				return true
 			}
 		}
