@@ -32,7 +32,7 @@ func migrateV0Dashboard(ctx context.Context, dashboardObject map[string]interfac
 // frontend). The lookups take their namespace and identity from the scope's context, which the registered
 // conversion sets up.
 // The registered conversion sets up
-func ConvertDashboard_V0_to_V1(in *dashv0.Dashboard, out *dashv1.Dashboard, scope conversion.Scope) error {
+func ConvertDashboard_V0_to_V1(in *dashv0.Dashboard, out *dashv1.Dashboard, scope conversion.Scope, dsIndexProvider schemaversion.DataSourceIndexProvider) error {
 	out.ObjectMeta = in.ObjectMeta
 	out.APIVersion = dashv1.APIVERSION
 	out.Kind = in.Kind
@@ -68,11 +68,12 @@ func ConvertDashboard_V0_to_V1(in *dashv0.Dashboard, out *dashv1.Dashboard, scop
 	)
 	defer span.End()
 
-	// Resolve constant __inputs placeholders before the migration drops __inputs.
+	// Resolve __inputs placeholders before the migration drops __inputs.
 	// Classic "Export for sharing externally" templates written outside the import
-	// API (e.g. Terraform) are stored raw as v0alpha1; without this, the constant's
-	// ${VAR_*} placeholder would survive into v1/v2 once its value is gone.
-	resolveConstantExportInputs(out.Spec.Object)
+	// API (e.g. Terraform, file provisioning) are stored raw as v0alpha1; without
+	// this, ${VAR_*} and ${DS_*} placeholders would survive into v1/v2 once the
+	// inputs are gone.
+	resolveExportInputs(ctx, out.Spec.Object, dsIndexProvider)
 
 	if err := migrateV0Dashboard(ctx, out.Spec.Object, schemaversion.LATEST_VERSION); err != nil {
 		out.Status.Conversion.Failed = true
