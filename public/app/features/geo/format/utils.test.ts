@@ -1,4 +1,4 @@
-import { GeometryCollection, LineString, Point } from 'ol/geom';
+import { GeometryCollection, LineString, Point, Polygon } from 'ol/geom';
 import { fromLonLat } from 'ol/proj';
 
 import { type Field, FieldType } from '@grafana/data';
@@ -9,6 +9,7 @@ import { decodeGeohash } from './geohash';
 import {
   createGeometryCollection,
   createLineBetween,
+  geometryFieldFromGeoJSON,
   getGeoFieldFromGazetteer,
   pointFieldFromGeohash,
   pointFieldFromLonLat,
@@ -133,6 +134,35 @@ describe('createLineBetween', () => {
     const src = geometryField([new Point([0, 0]), undefined]);
     const dest = geometryField([undefined, new Point([1, 1])]);
     const out = createLineBetween(src, dest);
+    expect(out.values[0]).toBeUndefined();
+    expect(out.values[1]).toBeUndefined();
+  });
+});
+
+describe('geometryFieldFromGeoJSON', () => {
+  const geojsonField = (values: unknown[]): Field => ({ name: 'geojson', type: FieldType.string, values, config: {} });
+
+  it('parses GeoJSON geometry strings into a geo field', () => {
+    const out = geometryFieldFromGeoJSON(
+      geojsonField(['{"type":"Polygon","coordinates":[[[0,0],[0,1],[1,1],[1,0],[0,0]]]}'])
+    );
+
+    expect(out.type).toBe(FieldType.geo);
+    expect(out.values).toHaveLength(1);
+    expect(out.values[0]).toBeInstanceOf(Polygon);
+  });
+
+  it('reprojects coordinates from EPSG:4326 to EPSG:3857', () => {
+    const out = geometryFieldFromGeoJSON(geojsonField(['{"type":"Point","coordinates":[10,0]}']));
+
+    // lon 10° in EPSG:3857 is ~1113194.9 m; an un-reprojected value would be 10.
+    expect(out.values[0]?.getExtent()[0]).toBeCloseTo(1113194.9, 0);
+  });
+
+  it('returns undefined for null and unparseable entries without throwing', () => {
+    const out = geometryFieldFromGeoJSON(geojsonField(['not valid json', null]));
+
+    expect(out.values).toHaveLength(2);
     expect(out.values[0]).toBeUndefined();
     expect(out.values[1]).toBeUndefined();
   });

@@ -18,7 +18,7 @@ MapLayerOptions: {
 	tooltip?: bool
 } @cuetsy(kind="interface") @grafana(TSVeneer="type")
 
-FrameGeometrySourceMode: "auto" | "geohash" | "coords" | "lookup" @cuetsy(kind="enum",memberNames="Auto|Geohash|Coords|Lookup")
+FrameGeometrySourceMode: "auto" | "geohash" | "coords" | "lookup" | "geojson" @cuetsy(kind="enum",memberNames="Auto|Geohash|Coords|Lookup|GeoJSON")
 
 FrameGeometrySource: {
 	mode: FrameGeometrySourceMode
@@ -28,6 +28,8 @@ FrameGeometrySource: {
 	longitude?: string
 	wkt?:       string
 	lookup?:    string
+	// Field containing GeoJSON geometry (e.g. PostGIS ST_AsGeoJSON output)
+	geojson?:   string
 	// Path to Gazetteer
 	gazetteer?: string
 } @cuetsy(kind="interface")
