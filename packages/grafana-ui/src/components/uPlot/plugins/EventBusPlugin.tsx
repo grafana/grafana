@@ -95,9 +95,12 @@ export const EventBusPlugin = ({ config, eventBus, frame }: EventBusPluginProps)
     }
 
     function syncCursor(left: number, top: number) {
+      const { cursor } = u!;
       // @ts-ignore
-      if (!u!.cursor._lock) {
-        u!.cursor.event = undefined;
+      const isPinned = cursor._lock && cursor.event != null && cursor.left! >= 0;
+
+      if (!isPinned) {
+        cursor.event = undefined;
         u!.setCursor({ left, top });
       }
     }

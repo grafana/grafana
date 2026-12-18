@@ -165,7 +165,7 @@ describe('EventBusPlugin', () => {
     });
     it('DataHoverClearEvent: locked', () => {
       render(<EventBusPlugin config={config} eventBus={eventBus} />);
-      initUPlot({ cursor: { _lock: true } } as unknown as uPlot);
+      initUPlot({ cursor: { _lock: true, event: new MouseEvent('click'), left } } as unknown as uPlot);
       eventBus.publish(new DataHoverClearEvent());
       expect(setCursor).not.toHaveBeenCalled();
     });
@@ -267,7 +267,7 @@ describe('EventBusPlugin', () => {
       jest.useRealTimers();
     });
 
-    const createPlot = async (syncMode?: DashboardCursorSync) => {
+    const createPlot = async (syncMode?: DashboardCursorSync, hoverMode = TooltipHoverMode.xAll) => {
       const config = new UPlotConfigBuilder();
       config.addScale({
         scaleKey: 'x',
@@ -287,7 +287,7 @@ describe('EventBusPlugin', () => {
           {syncMode !== undefined && (
             <TooltipPlugin2
               config={config}
-              hoverMode={TooltipHoverMode.xAll}
+              hoverMode={hoverMode}
               syncMode={syncMode}
               render={(_u, dataIdxs, _seriesIdx, _isPinned, _dismiss, _timeRange, viaSync) => (
                 <span>{`${viaSync ? 'Synced tooltip' : 'Tooltip'} at ${dataIdxs[0]}`}</span>
@@ -364,14 +364,27 @@ describe('EventBusPlugin', () => {
       expect(plot.cursor.idx).toBe(2);
     });
 
-    it('keeps a locked cursor in place when another panel hovers', async () => {
-      const plot = await createPlot();
-      logsPanel.publish(new DataHoverEvent({ point: { time: 1000 } }));
-      expect(plot.cursor.idx).toBe(0);
-      Object.assign(plot.cursor, { _lock: true });
+    it('keeps a pinned cursor in place and follows another panel right after the tooltip is dismissed', async () => {
+      const plot = await createPlot(DashboardCursorSync.Crosshair, TooltipHoverMode.xOne);
+      const coords = { clientX: plot.valToPos(2000, 'x'), clientY: plot.valToPos(20, 'y') };
+      await user.pointer([
+        { target: plot.over, coords },
+        { keys: '[MouseLeft]', target: plot.over, coords },
+      ]);
+      expect(await screen.findByRole('button', { name: 'Close' })).toBeInTheDocument();
 
       logsPanel.publish(new DataHoverEvent({ point: { time: 3000 } }));
+      expect(plot.cursor.idx).toBe(1);
 
+      await user.keyboard('{Escape}');
+      logsPanel.publish(new DataHoverEvent({ point: { time: 3000 } }));
+      expect(plot.cursor.idx).toBe(2);
+      logsPanel.publish(new DataHoverClearEvent());
+      expect(plot.cursor.left).toBe(-10);
+      logsPanel.publish(new DataHoverEvent({ point: { time: 1000 } }));
+      expect(plot.cursor.idx).toBe(0);
+
+      await waitForElementToBeRemoved(() => screen.queryByRole('button', { name: 'Close' }));
       expect(plot.cursor.idx).toBe(0);
     });
   });
