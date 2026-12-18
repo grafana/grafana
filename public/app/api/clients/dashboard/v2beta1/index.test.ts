@@ -173,6 +173,31 @@ describe('dashboardAPIv2beta1 dashboard preferences', () => {
     subscription.unsubscribe();
   });
 
+  it('refetches a subscribed list after a create adds a tier', async () => {
+    setMockDashboardPreferences('namespace', { dashboard: { preload: true } });
+    const store = createTestStore();
+    const listNames = () =>
+      dashboardAPIv2beta1.endpoints.listDashboardPreferences
+        .select({})(store.getState())
+        .data?.items.map((item) => item.metadata.name);
+    const subscription = store.dispatch(dashboardAPIv2beta1.endpoints.listDashboardPreferences.initiate({}));
+    await subscription;
+    expect(listNames()).toEqual(['namespace']);
+
+    const folderTier = `folder-${folderA.item.uid}`;
+    await store
+      .dispatch(
+        dashboardAPIv2beta1.endpoints.createDashboardPreferences.initiate({
+          dashboardPreferences: { metadata: { name: folderTier }, spec: { dashboard: { preload: false } } },
+        })
+      )
+      .unwrap();
+
+    await waitFor(() => expect(listNames()).toEqual([folderTier, 'namespace']));
+
+    subscription.unsubscribe();
+  });
+
   it('shows a success notification after saving and an error notification with the reason when saving fails', async () => {
     const store = createTestStore();
     await store.dispatch(
