@@ -49,11 +49,11 @@ When you grant a user or team permission on a folder:
 
 Folders support three permission levels. Each level includes all capabilities of the levels below it.
 
-| Permission | Folder capabilities                                        | Resource capabilities                                                                                                                               |
-| ---------- | ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **View**   | View folder and navigate its contents                      | View dashboards, read alert rules, read silences, read annotations, read library panels                                                             |
-| **Edit**   | Create subfolders, modify folder properties, delete folder | Create and edit dashboards, create and write alert rules, create and write silences, create and write annotations, create and manage library panels |
-| **Admin**  | Manage folder permissions                                  | All Edit capabilities plus manage dashboard permissions                                                                                             |
+| Permission | Folder capabilities                                        | Resource capabilities                                                                                                                                                            |
+| ---------- | ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **View**   | View folder and navigate its contents                      | View dashboards, read alert rules, read silences, read annotations, read library panels, read notebooks                                                                          |
+| **Edit**   | Create subfolders, modify folder properties, delete folder | Create and edit dashboards, create and write alert rules, create and write silences, create and write annotations, create and manage library panels, create and manage notebooks |
+| **Admin**  | Manage folder permissions                                  | All Edit capabilities plus manage dashboard permissions                                                                                                                          |
 
 #### Detailed action breakdown
 
@@ -65,6 +65,7 @@ Folders support three permission levels. Each level includes all capabilities of
 - `alert.silences:read` - View alert silences
 - `annotations:read` - View annotations
 - `library.panels:read` - View library panels
+- `notebooks:read` - View notebooks
 
 **Edit permission grants (in addition to View):**
 
@@ -85,6 +86,9 @@ Folders support three permission levels. Each level includes all capabilities of
 - `library.panels:create` - Create library panels
 - `library.panels:write` - Edit library panels
 - `library.panels:delete` - Delete library panels
+- `notebooks:create` - Create notebooks
+- `notebooks:write` - Edit notebooks
+- `notebooks:delete` - Delete notebooks
 
 **Admin permission grants (in addition to Edit):**
 
@@ -119,6 +123,7 @@ The following resources are stored in folders and respect folder permissions:
 | **Alert rules**    | View/Edit controlled by folder permission                                                                     |
 | **Alert silences** | View/Create/Edit controlled by folder permission                                                              |
 | **Library panels** | View/Create/Edit/Delete controlled by folder permission                                                       |
+| **Notebooks**      | View/Create/Edit/Delete controlled by folder permission                                                       |
 | **SLOs**           | Folder permission + SLO role determines effective access (refer to [Plugin permissions](#plugin-permissions)) |
 | **Annotations**    | Stored on dashboards; inherit permissions from the dashboard's parent folder                                  |
 

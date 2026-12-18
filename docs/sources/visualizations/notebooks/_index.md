@@ -26,7 +26,7 @@ Notebooks facilitate troubleshooting, investigation handoffs, and post-incident 
 
 ## Manage notebooks
 
-The **Notebooks** page lists all of the notebooks in your organization, along with the following details for each notebook:
+The **Notebooks** page lists the notebooks in your organization that you have permission to view, along with the following details for each notebook:
 
 - Title
 - Author username
@@ -72,9 +72,37 @@ When you export a notebook as raw Markdown or in an .md file, panels render as J
 
 PDF exports retain the rendered visualizations.
 
+## Notebook permissions
+
+What you can do with a notebook depends on whether it's stored at the root level or in a folder.
+
+By default, organization roles have the following access:
+
+| Role   | Notebooks at the root level    | Notebooks in folders                |
+| ------ | ------------------------------ | ----------------------------------- |
+| Viewer | Read                           | Depends on the folder's permissions |
+| Editor | Create, read, edit, and delete | Depends on the folder's permissions |
+| Admin  | Create, read, edit, and delete | Create, read, edit, and delete      |
+
+Notebooks in a folder follow that folder's permissions, the same way dashboards do.
+With **View** permission on a folder, you can read the notebooks in it.
+With **Edit** or **Admin** permission, you can also create, edit, and delete notebooks in it.
+If you don't have access to a folder, its notebooks don't appear on the **Notebooks** page and you can't open them from a shared link.
+For more information, refer to [Folder access control](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/administration/roles-and-permissions/folder-access-control/).
+
+When you delete a folder, Grafana also deletes the notebooks in it and in its subfolders.
+To delete a folder that contains notebooks, you need permission to delete those notebooks.
+
+{{< admonition type="note" >}}
+If you manage notebook access with custom roles, grant the notebook actions on folder scopes, such as `folders:*` for all folders or `folders:uid:`_`<FOLDER_UID>`_ for one folder.
+Use `folders:uid:general` for notebooks at the root level.
+Custom roles that grant notebook actions on the `notebooks:*` scope no longer give access to notebooks.
+{{< /admonition >}}
+
 ## Add notebooks
 
-By default, Viewers can read notebooks. Editors and Admins can create, edit, and delete them.
+By default, Viewers can read notebooks at the root level, and Editors and Admins can create, edit, and delete them.
+For notebooks in folders, refer to [Notebook permissions](#notebook-permissions).
 
 To create a notebook from the **Notebooks** page, follow these steps:
 
