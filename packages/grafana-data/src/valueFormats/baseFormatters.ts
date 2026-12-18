@@ -132,11 +132,24 @@ export function scaledUnits(factor: number, extArray: string[], offset = 0): Val
       return { text: size.toLocaleString() };
     }
 
-    const siIndex = size === 0 ? 0 : Math.floor(logb(factor, Math.abs(size)));
+    let siIndex = size === 0 ? 0 : Math.floor(logb(factor, Math.abs(size)));
+
+    const maxIndex = extArray.length - offset - 1;
+    let text = toFixed(size / factor ** clamp(siIndex, -offset, maxIndex), decimals);
+
+    // Rounding the scaled value for display can push it back up to `factor`
+    // (e.g. 999999 with 0 decimals scales to 999.999 K, which rounds to
+    // "1000"). When a larger unit is available, promote to it so the value
+    // reads "1 Mil" instead of "1000 K".
+    if (siIndex < maxIndex && Math.abs(Number(text)) >= factor) {
+      siIndex += 1;
+      text = toFixed(size / factor ** clamp(siIndex, -offset, maxIndex), decimals);
+    }
+
     const suffix = extArray[clamp(offset + siIndex, 0, extArray.length - 1)];
 
     return {
-      text: toFixed(size / factor ** clamp(siIndex, -offset, extArray.length - offset - 1), decimals),
+      text,
       suffix,
     };
   };
