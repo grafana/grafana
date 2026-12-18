@@ -189,6 +189,26 @@ describe('AlertRuleActions', () => {
     expect(editor.value).not.toContain('namespace:');
   });
 
+  // v0alpha1 treats a missing notificationSettings.type as SimplifiedRouting; v1beta1 would drop the
+  // settings without the discriminator. The exporter stamps the default so the labeled v1beta1
+  // manifest keeps the rule's routing.
+  it('stamps SimplifiedRouting on notificationSettings missing the discriminator', async () => {
+    const rule: AlertRule = {
+      ...ruleWithPerms(),
+      spec: {
+        ...ruleWithPerms().spec,
+        notificationSettings: { receiver: 'oncall' } as AlertRule['spec']['notificationSettings'],
+      },
+    };
+    renderActions(rule);
+    await userEvent.click(screen.getByRole('button', { name: 'More' }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: /Export/i }));
+
+    const editor = (await screen.findByTestId('code-editor')) as HTMLTextAreaElement;
+    expect(editor.value).toMatch(/notificationSettings:[\s\S]*type:\s+SimplifiedRouting/);
+    expect(editor.value).toMatch(/notificationSettings:[\s\S]*receiver:\s+oncall/);
+  });
+
   it('does not show the legacy File Provisioning banner in the Export drawer', async () => {
     renderActions(ruleWithPerms());
     await userEvent.click(screen.getByRole('button', { name: 'More' }));

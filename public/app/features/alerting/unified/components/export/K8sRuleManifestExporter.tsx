@@ -43,6 +43,23 @@ export function K8sRuleManifestExporter({ rule, onClose }: K8sRuleManifestExport
   );
 }
 
+// v0alpha1 defaults a missing notificationSettings.type to SimplifiedRouting server-side; v1beta1
+// requires the discriminator and drops the settings otherwise. Stamp the default on export so a
+// labeled v1beta1 manifest keeps the rule's routing.
+function withExplicitNotificationType(spec: unknown): unknown {
+  if (!spec || typeof spec !== 'object' || !('notificationSettings' in spec)) {
+    return spec;
+  }
+  const notificationSettings = spec.notificationSettings;
+  if (!notificationSettings || typeof notificationSettings !== 'object' || 'type' in notificationSettings) {
+    return spec;
+  }
+  return {
+    ...spec,
+    notificationSettings: { ...notificationSettings, type: 'SimplifiedRouting' },
+  };
+}
+
 interface K8sRuleManifestPreviewProps {
   rule: AlertRule | RecordingRule;
   format: K8sManifestExportFormats;
@@ -51,8 +68,13 @@ interface K8sRuleManifestPreviewProps {
 
 function K8sRuleManifestPreview({ rule, format, onClose }: K8sRuleManifestPreviewProps) {
   const text = useMemo(() => {
-    const sanitized = { ...sanitizeRuleForExport(rule), apiVersion: K8S_RULE_API_VERSION };
-    return format === 'yaml' ? dump(sanitized, { noRefs: true }) : JSON.stringify(sanitized, null, 2);
+    const sanitized = sanitizeRuleForExport(rule);
+    const manifest = {
+      ...sanitized,
+      apiVersion: K8S_RULE_API_VERSION,
+      spec: withExplicitNotificationType(sanitized.spec),
+    };
+    return format === 'yaml' ? dump(manifest, { noRefs: true }) : JSON.stringify(manifest, null, 2);
   }, [rule, format]);
 
   const name = rule.metadata.name ?? 'rule';
