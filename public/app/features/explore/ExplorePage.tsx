@@ -57,8 +57,7 @@ function ExplorePageContent(props: GrafanaRouteComponentProps<{}, ExploreQueryPa
 
   useLayoutEffect(() => {
     if (!wasDrawerOpenedRef.current && drawerOpened) {
-      previousDrawerFocusRef.current =
-        document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      previousDrawerFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     }
     wasDrawerOpenedRef.current = drawerOpened;
   }, [drawerOpened]);
