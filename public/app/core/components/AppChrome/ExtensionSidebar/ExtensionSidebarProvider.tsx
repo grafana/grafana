@@ -168,8 +168,10 @@ interface PreviousFocus {
   element: HTMLElement;
   /** CSS selector matching the element, or for a menu trigger its replacement after the sidebar closes. */
   selector: string | undefined;
-  /** Position of the element among the elements matching `selector`, for when several match. */
-  index: number;
+  /** Position of the element among the elements matching `selector`. Undefined if it was not among them. */
+  index: number | undefined;
+  /** How many elements matched `selector` when the sidebar opened, to notice if the set changed. */
+  matchCount: number;
 }
 
 const MENU_ITEM_SELECTOR = '[role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"]';
@@ -192,13 +194,17 @@ function rememberPreviousFocus(): PreviousFocus | null {
       selector = controlsSelector;
     } else {
       // The extension toolbar menu trigger is replaced by the open plugin's button while the sidebar is open,
-      // and a new trigger with the same test id renders once it closes.
+      // and a new trigger with the same test id renders once it closes. The Assistant Chat button shares the test
+      // id, but points at its own menu with `aria-controls` while that menu is open, so leave it out.
       const triggers = document.querySelectorAll<HTMLElement>(
-        '[data-testid="extension-toolbar-button-open"][aria-expanded="true"]'
+        '[data-testid="extension-toolbar-button-open"][aria-expanded="true"]:not([aria-controls])'
       );
       if (triggers.length === 1) {
         element = triggers[0];
-        selector = '[data-testid="extension-toolbar-button-open"]';
+        const label = element.getAttribute('aria-label');
+        selector = label
+          ? `[data-testid="extension-toolbar-button-open"][aria-label="${CSS.escape(label)}"]`
+          : '[data-testid="extension-toolbar-button-open"]';
       }
     }
   }
@@ -213,19 +219,21 @@ function rememberPreviousFocus(): PreviousFocus | null {
     }
   }
 
-  const index = selector ? Array.from(document.querySelectorAll(selector)).indexOf(element) : -1;
-  return { element, selector, index: Math.max(index, 0) };
+  const matches = selector ? Array.from(document.querySelectorAll(selector)) : [];
+  const index = matches.indexOf(element);
+  return { element, selector, index: index >= 0 ? index : undefined, matchCount: matches.length };
 }
 
-function resolvePreviousFocus({ element, selector, index }: PreviousFocus): HTMLElement | null {
+function resolvePreviousFocus({ element, selector, index, matchCount }: PreviousFocus): HTMLElement | null {
   if (element.isConnected) {
     return element;
   }
-  if (!selector) {
+  if (!selector || index === undefined) {
     return null;
   }
   const matches = document.querySelectorAll<HTMLElement>(selector);
-  return matches[index] ?? matches[0] ?? null;
+  // Only trust the saved position if the same number of elements still match, so focus does not land elsewhere.
+  return matches.length === matchCount ? (matches[index] ?? null) : null;
 }
 
 export const ExtensionSidebarContextProvider = ({ children }: ExtensionSidebarContextProps) => {
