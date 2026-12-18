@@ -2,12 +2,14 @@ package ngalert
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
 
 	"golang.org/x/sync/errgroup"
 
+	"github.com/grafana/grafana/pkg/infra/kvstore"
 	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/services/apiserver/endpoints/request"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
@@ -33,13 +35,14 @@ type EvaluationCoordinator interface {
 //
 // The scheduler is recreated on each promotion to primary.
 //
-// On shutdown, a primary node with a handover period leaves the cluster first and keeps
-// evaluating for that period, so the next node takes over before evaluation stops here.
+// With a handover timeout, a primary node that shuts down hands evaluation over to the next
+// primary at a tick boundary, so that no tick is evaluated twice or skipped. See handOverAndStop.
 type evaluationRunner struct {
 	ng *AlertNG
 
-	handoverPeriod time.Duration
-	leaveCluster   func()
+	handoverTimeout time.Duration
+	leaveCluster    func()
+	kvStore         kvstore.KVStore
 
 	cancel  context.CancelFunc
 	done    chan error    // Receives error on crash, closed on clean exit
@@ -58,6 +61,7 @@ func (r *evaluationRunner) startEvaluation(ctx context.Context) {
 	if r.ng.schedule == nil {
 		r.ng.schedule = schedule.NewScheduler(r.ng.schedCfg, r.ng.stateManager)
 	}
+	r.acceptHandover(ctx)
 
 	// Detach from the parent context so that shutdown does not stop evaluation before
 	// the handover finishes. Evaluation is stopped explicitly by stopEvaluation.
@@ -125,27 +129,133 @@ func (r *evaluationRunner) stopEvaluation() {
 	r.stopped = nil
 }
 
-// handOverAndStop stops evaluation on shutdown. With a handover period, it first leaves
-// the cluster so another node becomes primary, and keeps evaluating until the period ends.
-// Both nodes evaluate for a short time, which avoids a gap in evaluations.
-func (r *evaluationRunner) handOverAndStop() {
-	if r.handoverPeriod > 0 && r.leaveCluster != nil {
-		r.ng.Log.Info("Shutting down primary node, handing over alert rule evaluation", "handoverPeriod", r.handoverPeriod)
-		// Start counting before leaving, since leaving can block and the whole handover
-		// has to fit in the shutdown timeout.
-		timer := time.NewTimer(r.handoverPeriod)
-		defer timer.Stop()
-		r.leaveCluster()
+const (
+	handoverKVNamespace = "alerting"
+	handoverKVKey       = "single_node_evaluation_handover"
+	handoverPollPeriod  = 500 * time.Millisecond
+	// handoverStartDelay gives the old primary time to learn the start tick before it is due.
+	handoverStartDelay = 2 * time.Second
+)
 
+// handoverRecord is how a primary that shuts down and the next primary agree on the first
+// tick that the next primary evaluates. Its time values come from the clocks of different nodes.
+type handoverRecord struct {
+	RequestedAt time.Time `json:"requestedAt"`
+	StartAt     time.Time `json:"startAt"`
+}
+
+// evaluationWindow limits the ticks that a scheduler evaluates.
+type evaluationWindow interface {
+	StartAt(t time.Time)
+	StopAt(ctx context.Context, t time.Time) error
+}
+
+func (r *evaluationRunner) readHandover(ctx context.Context) (handoverRecord, bool, error) {
+	var rec handoverRecord
+	value, ok, err := r.kvStore.Get(ctx, 0, handoverKVNamespace, handoverKVKey)
+	if err != nil || !ok {
+		return rec, false, err
+	}
+	if err := json.Unmarshal([]byte(value), &rec); err != nil {
+		return rec, false, err
+	}
+	return rec, true, nil
+}
+
+func (r *evaluationRunner) writeHandover(ctx context.Context, rec handoverRecord) error {
+	value, err := json.Marshal(rec)
+	if err != nil {
+		return err
+	}
+	return r.kvStore.Set(ctx, 0, handoverKVNamespace, handoverKVKey, string(value))
+}
+
+// acceptHandover runs on a node that has just become primary. If the previous primary is
+// waiting for a handover, it picks the first tick this node evaluates and tells it.
+// Otherwise this node starts evaluating right away.
+func (r *evaluationRunner) acceptHandover(ctx context.Context) {
+	window, ok := r.ng.schedule.(evaluationWindow)
+	if r.handoverTimeout <= 0 || r.kvStore == nil || !ok {
+		return
+	}
+	rec, ok, err := r.readHandover(ctx)
+	if err != nil {
+		r.ng.Log.Warn("Unable to read the evaluation handover request, starting evaluation now", "error", err)
+		return
+	}
+	now := time.Now()
+	if !ok || !rec.StartAt.IsZero() || now.Sub(rec.RequestedAt) > r.handoverTimeout {
+		return
+	}
+
+	interval := r.ng.Cfg.UnifiedAlerting.BaseInterval.Nanoseconds()
+	earliest := now.Add(handoverStartDelay).UnixNano()
+	rec.StartAt = time.Unix(0, (earliest/interval+1)*interval)
+	if err := r.writeHandover(ctx, rec); err != nil {
+		r.ng.Log.Warn("Unable to accept the evaluation handover, starting evaluation now", "error", err)
+		return
+	}
+	window.StartAt(rec.StartAt)
+	r.ng.Log.Info("Taking over alert rule evaluation from the previous primary node", "firstTick", rec.StartAt)
+}
+
+// handOverAndStop stops evaluation on shutdown. With a handover timeout, it asks the next
+// primary to take over, leaves the cluster, and keeps evaluating until the tick the next
+// primary starts from. Evaluations of earlier ticks are allowed to finish before it stops.
+// If no node takes over in time, evaluation stops when the timeout ends.
+func (r *evaluationRunner) handOverAndStop() {
+	defer r.stopEvaluation()
+
+	window, ok := r.ng.schedule.(evaluationWindow)
+	if r.handoverTimeout <= 0 || r.leaveCluster == nil || r.kvStore == nil || !ok {
+		return
+	}
+	// The whole handover, including leaving the cluster, has to fit in the shutdown timeout.
+	ctx, cancel := context.WithTimeout(context.Background(), r.handoverTimeout)
+	defer cancel()
+
+	r.ng.Log.Info("Shutting down primary node, handing over alert rule evaluation", "timeout", r.handoverTimeout)
+	request := handoverRecord{RequestedAt: time.Now()}
+	if err := r.writeHandover(ctx, request); err != nil {
+		r.ng.Log.Error("Unable to request the evaluation handover", "error", err)
+		return
+	}
+	r.leaveCluster()
+
+	startAt, err := r.waitForSuccessor(ctx, request.RequestedAt)
+	if err != nil {
+		r.ng.Log.Warn("No node took over alert rule evaluation before the handover timeout", "error", err)
+		return
+	}
+	r.ng.Log.Info("Next primary node takes over alert rule evaluation, evaluating until then", "firstTick", startAt)
+	if err := window.StopAt(ctx, startAt); err != nil {
+		r.ng.Log.Warn("Handover timed out before all evaluations finished", "error", err)
+	}
+}
+
+func (r *evaluationRunner) waitForSuccessor(ctx context.Context, requestedAt time.Time) (time.Time, error) {
+	ticker := time.NewTicker(handoverPollPeriod)
+	defer ticker.Stop()
+	for {
 		select {
-		case <-timer.C:
+		case <-ctx.Done():
+			return time.Time{}, ctx.Err()
 		case err, ok := <-r.done:
-			if ok {
-				r.ng.Log.Error("Alert rule evaluation stopped during handover", "error", err)
+			if !ok {
+				err = errors.New("evaluation stopped")
+			}
+			return time.Time{}, err
+		case <-ticker.C:
+			rec, ok, err := r.readHandover(ctx)
+			if err != nil {
+				r.ng.Log.Warn("Unable to read the evaluation handover", "error", err)
+				continue
+			}
+			if ok && rec.RequestedAt.Equal(requestedAt) && !rec.StartAt.IsZero() {
+				return rec.StartAt, nil
 			}
 		}
 	}
-	r.stopEvaluation()
 }
 
 // run manages the lifecycle of the scheduler and state manager based on HA coordination.

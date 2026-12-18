@@ -117,7 +117,7 @@ type UnifiedAlertingSettings struct {
 	HARedisTLSConfig                          dstls.ClientConfig
 	HASingleNodeEvaluation                    bool
 	HASingleEvaluationAlertBroadcastQueueSize int
-	HASingleNodeEvaluationHandoverPeriod      time.Duration
+	HASingleNodeEvaluationHandoverTimeout     time.Duration
 	InitializationTimeout                     time.Duration
 	MaxAttempts                               int64
 	InitialRetryDelay                         time.Duration
@@ -453,12 +453,12 @@ func (cfg *Cfg) ReadUnifiedAlertingSettings(iniFile *ini.File) error {
 	uaCfg.HARedisTLSConfig.MinVersion = ua.Key("ha_redis_tls_min_version").MustString("")
 	uaCfg.HASingleNodeEvaluation = ua.Key("ha_single_node_evaluation").MustBool(false)
 	uaCfg.HASingleEvaluationAlertBroadcastQueueSize = ua.Key("ha_single_evaluation_alert_broadcast_queue_size").MustInt(AlertBroadcastDefaultQueueSize)
-	uaCfg.HASingleNodeEvaluationHandoverPeriod, err = gtime.ParseDuration(valueAsString(ua, "ha_single_node_evaluation_handover_period", "0s"))
+	uaCfg.HASingleNodeEvaluationHandoverTimeout, err = gtime.ParseDuration(valueAsString(ua, "ha_single_node_evaluation_handover_timeout", "0s"))
 	if err != nil {
 		return err
 	}
-	if uaCfg.HASingleNodeEvaluationHandoverPeriod < 0 {
-		return fmt.Errorf("ha_single_node_evaluation_handover_period must not be negative, got %s", uaCfg.HASingleNodeEvaluationHandoverPeriod)
+	if uaCfg.HASingleNodeEvaluationHandoverTimeout < 0 {
+		return fmt.Errorf("ha_single_node_evaluation_handover_timeout must not be negative, got %s", uaCfg.HASingleNodeEvaluationHandoverTimeout)
 	}
 
 	// TODO load from ini file

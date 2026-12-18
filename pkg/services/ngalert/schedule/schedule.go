@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/url"
+	"sync"
 	"time"
 
 	"github.com/benbjohnson/clock"
@@ -108,6 +109,17 @@ type schedule struct {
 	tracer          tracing.Tracer
 	featureToggles  featuremgmt.FeatureToggles
 	recordingWriter RecordingWriter
+
+	// inFlight counts evaluations that were dispatched and have not finished yet,
+	// including pending sequence timers and rules waiting for their place in a sequence.
+	inFlight sync.WaitGroup
+
+	windowMu sync.Mutex
+	startAt  time.Time
+	stopAt   time.Time
+	// pastStop is closed once the scheduler skips its first tick at or after stopAt.
+	pastStop     chan struct{}
+	pastStopOnce sync.Once
 }
 
 // RetryConfig configures the exponential backoff for alert rule and recording rule evaluations.
@@ -180,9 +192,56 @@ func NewScheduler(cfg SchedulerCfg, stateManager *state.Manager) *schedule {
 		recordingWriter:        cfg.RecordingWriter,
 		ruleStopReasonProvider: cfg.RuleStopReasonProvider,
 		featureToggles:         cfg.FeatureToggles,
+		pastStop:               make(chan struct{}),
 	}
 
 	return &sch
+}
+
+// StartAt makes the scheduler skip ticks before t. Call it before Run.
+func (sch *schedule) StartAt(t time.Time) {
+	sch.windowMu.Lock()
+	defer sch.windowMu.Unlock()
+	sch.startAt = t
+}
+
+// StopAt makes the scheduler skip ticks at or after t, and waits until every evaluation
+// of earlier ticks has finished. Evaluations still running when ctx ends are not waited for.
+func (sch *schedule) StopAt(ctx context.Context, t time.Time) error {
+	sch.windowMu.Lock()
+	sch.stopAt = t
+	sch.windowMu.Unlock()
+
+	select {
+	case <-sch.pastStop:
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+
+	drained := make(chan struct{})
+	go func() {
+		sch.inFlight.Wait()
+		close(drained)
+	}()
+	select {
+	case <-drained:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func (sch *schedule) skipTick(tick time.Time) bool {
+	sch.windowMu.Lock()
+	defer sch.windowMu.Unlock()
+	if !sch.startAt.IsZero() && tick.Before(sch.startAt) {
+		return true
+	}
+	if !sch.stopAt.IsZero() && !tick.Before(sch.stopAt) {
+		sch.pastStopOnce.Do(func() { close(sch.pastStop) })
+		return true
+	}
+	return false
 }
 
 func (sch *schedule) Run(ctx context.Context) error {
@@ -261,6 +320,9 @@ func (sch *schedule) schedulePeriodic(ctx context.Context, t *ticker.T) error {
 	for {
 		select {
 		case tick := <-t.C:
+			if sch.skipTick(tick) {
+				continue
+			}
 			// We use Round(0) on the start time to remove the monotonic clock.
 			// This is required as ticks from the ticker and time.Now() can have
 			// a monotonic clock that when subtracted do not represent the delta
@@ -443,8 +505,14 @@ func (sch *schedule) runJobFn(next readyToRunItem, prev ...readyToRunItem) func(
 			sch.log.Debug("Rule evaluation triggered by previous rule", append(next.rule.GetKey().LogContext(), "previousRule", prev[0].rule.UID)...)
 		}
 		key := next.rule.GetKey()
+		sch.inFlight.Add(1)
+		next.done = sch.inFlight.Done
 		success, dropped := next.ruleRoutine.Eval(&next.Evaluation)
+		if dropped != nil {
+			dropped.finish()
+		}
 		if !success {
+			sch.inFlight.Done()
 			sch.log.Debug("Scheduled evaluation was canceled because evaluation routine was stopped", append(key.LogContext(), "time", next.scheduledAt)...)
 			return
 		}
@@ -458,6 +526,11 @@ func (sch *schedule) runJobFn(next readyToRunItem, prev ...readyToRunItem) func(
 
 func (sch *schedule) runSequences(sequences []sequence, step int64) {
 	for i := range sequences {
-		time.AfterFunc(time.Duration(int64(i)*step), sch.runJobFn(readyToRunItem(sequences[i])))
+		job := sch.runJobFn(readyToRunItem(sequences[i]))
+		sch.inFlight.Add(1)
+		time.AfterFunc(time.Duration(int64(i)*step), func() {
+			defer sch.inFlight.Done()
+			job()
+		})
 	}
 }

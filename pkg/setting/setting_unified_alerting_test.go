@@ -402,7 +402,7 @@ func TestHARedisTLSSettings(t *testing.T) {
 	require.Equal(t, minVersion, cfg.UnifiedAlerting.HARedisTLSConfig.MinVersion)
 }
 
-func TestHASingleNodeEvaluationHandoverPeriod(t *testing.T) {
+func TestHASingleNodeEvaluationHandoverTimeout(t *testing.T) {
 	testCases := []struct {
 		desc        string
 		value       string
@@ -419,7 +419,7 @@ func TestHASingleNodeEvaluationHandoverPeriod(t *testing.T) {
 			section, err := f.NewSection("unified_alerting")
 			require.NoError(t, err)
 			if tc.value != "" {
-				_, err = section.NewKey("ha_single_node_evaluation_handover_period", tc.value)
+				_, err = section.NewKey("ha_single_node_evaluation_handover_timeout", tc.value)
 				require.NoError(t, err)
 			}
 
@@ -430,7 +430,7 @@ func TestHASingleNodeEvaluationHandoverPeriod(t *testing.T) {
 				return
 			}
 			require.NoError(t, err)
-			require.Equal(t, tc.expected, cfg.UnifiedAlerting.HASingleNodeEvaluationHandoverPeriod)
+			require.Equal(t, tc.expected, cfg.UnifiedAlerting.HASingleNodeEvaluationHandoverTimeout)
 		})
 	}
 }

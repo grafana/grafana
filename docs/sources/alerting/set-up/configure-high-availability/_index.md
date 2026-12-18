@@ -169,7 +169,7 @@ The Grafana cluster automatically chooses a primary instance that is responsible
 
 - **Alert broadcasting:** The primary instance broadcasts fired alerts to all other instances through the cluster communication channel. This ensures that every instance's embedded Alertmanager has the current alerts, which is needed for failure recovery and for the Alertmanager API to return correct data on all instances.
 - **Automatic failure recovery:** When the primary instance becomes unavailable, the cluster reassigns positions and a new instance becomes responsible for evaluation. During failure recovery, there is a brief gap in evaluations. Existing alert states remain in the database.
-- **Planned shutdown handover:** When you set `ha_single_node_evaluation_handover_period`, a primary instance that shuts down leaves the cluster first and keeps evaluating for that period. Another instance takes over in the meantime, so restarts and rollouts don't leave a gap in evaluations or in recording rule data. Both instances evaluate for a short time, so a remote write target can receive duplicate samples for the same timestamp.
+- **Planned shutdown handover:** When you set `ha_single_node_evaluation_handover_timeout`, a primary instance that shuts down hands evaluation over to the next primary at a tick boundary. The old primary keeps evaluating until that tick and lets running evaluations finish, so restarts and rollouts don't skip evaluations or write the same recording rule sample twice.
 
 ### Tradeoffs
 

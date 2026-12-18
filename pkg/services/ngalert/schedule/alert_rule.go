@@ -375,6 +375,7 @@ func (a *alertRule) Run() error {
 				logger.Debug("Calling afterEval")
 				ctx.afterEval()
 			}
+			ctx.finish()
 		case <-grafanaCtx.Done():
 			reason := grafanaCtx.Err()
 

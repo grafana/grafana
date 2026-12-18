@@ -2,6 +2,7 @@ package ngalert
 
 import (
 	"context"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
@@ -12,6 +13,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/stretchr/testify/require"
 
+	"github.com/grafana/grafana/pkg/infra/kvstore"
 	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/infra/tracing"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
@@ -208,98 +210,202 @@ func TestEvaluationRunner_StartStopIdempotency(t *testing.T) {
 	})
 }
 
+// windowSchedule is a testSchedule that records the evaluation window it is given.
+type windowSchedule struct {
+	*testSchedule
+
+	mu      sync.Mutex
+	startAt time.Time
+	stopAt  time.Time
+}
+
+func (s *windowSchedule) StartAt(t time.Time) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.startAt = t
+}
+
+func (s *windowSchedule) StopAt(ctx context.Context, t time.Time) error {
+	s.mu.Lock()
+	s.stopAt = t
+	s.mu.Unlock()
+	select {
+	case <-time.After(time.Until(t)):
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func (s *windowSchedule) window() (time.Time, time.Time) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.startAt, s.stopAt
+}
+
+type syncKVStore struct {
+	mu sync.Mutex
+	kvstore.KVStore
+}
+
+func newSyncKVStore() *syncKVStore {
+	return &syncKVStore{KVStore: kvstore.NewFakeKVStore()}
+}
+
+func (s *syncKVStore) Get(ctx context.Context, orgID int64, namespace string, key string) (string, bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.KVStore.Get(ctx, orgID, namespace, key)
+}
+
+func (s *syncKVStore) Set(ctx context.Context, orgID int64, namespace string, key string, value string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.KVStore.Set(ctx, orgID, namespace, key, value)
+}
+
+type handoverNode struct {
+	sched   *windowSchedule
+	updates chan bool
+	left    *atomic.Bool
+	cancel  context.CancelFunc
+	done    chan error
+}
+
+func startHandoverNode(t *testing.T, kv kvstore.KVStore, handoverTimeout time.Duration, primary bool) handoverNode {
+	t.Helper()
+	sched := &windowSchedule{testSchedule: &testSchedule{}}
+	coordinator := &testEvaluationCoordinator{updates: make(chan bool, 1)}
+	coordinator.updates <- primary
+	ng := createTestAlertNG(sched.testSchedule, coordinator, func(ng *AlertNG) {
+		ng.schedule = sched
+		ng.Cfg.UnifiedAlerting.BaseInterval = 10 * time.Second
+	})
+	left := &atomic.Bool{}
+	runner := &evaluationRunner{
+		ng:              ng,
+		handoverTimeout: handoverTimeout,
+		leaveCluster:    func() { left.Store(true) },
+		kvStore:         kv,
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	finished := make(chan struct{})
+	go func() {
+		defer close(finished)
+		done <- runner.run(ctx)
+	}()
+	t.Cleanup(func() {
+		cancel()
+		<-finished
+	})
+	synctest.Wait()
+	return handoverNode{sched: sched, updates: coordinator.updates, left: left, cancel: cancel, done: done}
+}
+
 func TestEvaluationRunner_HandoverOnShutdown(t *testing.T) {
-	type runnerHarness struct {
-		sched  *testSchedule
-		left   *atomic.Bool
-		cancel context.CancelFunc
-		done   chan error
-	}
-	startWithLeaveDelay := func(t *testing.T, primary bool, handoverPeriod, leaveDelay time.Duration) runnerHarness {
-		t.Helper()
-		sched := &testSchedule{}
-		left := &atomic.Bool{}
-		ng := createTestAlertNG(sched, newTestCoordinator(primary))
-		runner := &evaluationRunner{
-			ng:             ng,
-			handoverPeriod: handoverPeriod,
-			leaveCluster: func() {
-				time.Sleep(leaveDelay)
-				left.Store(true)
-			},
-		}
-		ctx, cancel := context.WithCancel(t.Context())
-		done := make(chan error, 1)
-		go func() { done <- runner.run(ctx) }()
-		synctest.Wait()
-		return runnerHarness{sched: sched, left: left, cancel: cancel, done: done}
-	}
-	start := func(t *testing.T, primary bool, handoverPeriod time.Duration) runnerHarness {
-		t.Helper()
-		return startWithLeaveDelay(t, primary, handoverPeriod, 0)
-	}
-
-	t.Run("handover period includes the time spent leaving the cluster", func(t *testing.T) {
+	t.Run("next primary starts at a tick boundary and the old primary evaluates until that tick", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
-			h := startWithLeaveDelay(t, true, 10*time.Second, 5*time.Second)
-			require.True(t, h.sched.started.Load())
+			kv := newSyncKVStore()
+			oldPrimary := startHandoverNode(t, kv, 25*time.Second, true)
+			nextPrimary := startHandoverNode(t, kv, 25*time.Second, false)
+			require.True(t, oldPrimary.sched.started.Load())
+			require.False(t, nextPrimary.sched.started.Load())
 
-			h.cancel()
-			time.Sleep(9 * time.Second)
+			oldPrimary.cancel()
 			synctest.Wait()
-			require.True(t, h.left.Load())
-			require.False(t, h.sched.stopped.Load(), "evaluation should continue until the handover period ends")
+			require.True(t, oldPrimary.left.Load(), "old primary should leave the cluster")
+			require.False(t, oldPrimary.sched.stopped.Load(), "old primary should evaluate until the next primary takes over")
+
+			time.Sleep(3 * time.Second)
+			promotedAt := time.Now()
+			nextPrimary.updates <- true
+			synctest.Wait()
+			require.True(t, nextPrimary.sched.started.Load())
+
+			startAt, _ := nextPrimary.sched.window()
+			require.False(t, startAt.IsZero(), "next primary should wait for the start tick")
+			require.Zero(t, startAt.UnixNano()%(10*time.Second).Nanoseconds(), "start tick should be on an interval mark")
+			require.GreaterOrEqual(t, startAt.Sub(promotedAt), handoverStartDelay)
 
 			time.Sleep(time.Second)
 			synctest.Wait()
-			require.True(t, h.sched.stopped.Load(), "a slow leave should not extend the handover period")
-			require.NoError(t, <-h.done)
+			_, stopAt := oldPrimary.sched.window()
+			require.True(t, startAt.Equal(stopAt), "old primary should stop at the tick the next primary starts from, got %s and %s", startAt, stopAt)
+			require.False(t, oldPrimary.sched.stopped.Load())
+
+			time.Sleep(time.Until(startAt))
+			synctest.Wait()
+			require.True(t, oldPrimary.sched.stopped.Load())
+			require.NoError(t, <-oldPrimary.done)
+
+			nextPrimary.cancel()
+			synctest.Wait()
 		})
 	})
 
-	t.Run("primary leaves the cluster and keeps evaluating for the handover period", func(t *testing.T) {
+	t.Run("old primary stops when no node takes over before the timeout", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
-			h := start(t, true, 10*time.Second)
-			require.True(t, h.sched.started.Load())
+			oldPrimary := startHandoverNode(t, newSyncKVStore(), 25*time.Second, true)
 
-			h.cancel()
+			oldPrimary.cancel()
+			time.Sleep(25*time.Second - time.Millisecond)
 			synctest.Wait()
-			require.True(t, h.left.Load(), "primary should leave the cluster when shutdown starts")
-			require.False(t, h.sched.stopped.Load(), "evaluation should continue during the handover period")
+			require.False(t, oldPrimary.sched.stopped.Load())
 
-			time.Sleep(9 * time.Second)
+			time.Sleep(time.Millisecond)
 			synctest.Wait()
-			require.False(t, h.sched.stopped.Load(), "evaluation should continue during the handover period")
+			require.True(t, oldPrimary.sched.stopped.Load())
+			_, stopAt := oldPrimary.sched.window()
+			require.True(t, stopAt.IsZero())
+			require.NoError(t, <-oldPrimary.done)
+		})
+	})
+
+	t.Run("new primary starts right away without a recent handover request", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			kv := newSyncKVStore()
+			oldPrimary := startHandoverNode(t, kv, 25*time.Second, true)
+			oldPrimary.cancel()
+			time.Sleep(25 * time.Second)
+			synctest.Wait()
+			require.NoError(t, <-oldPrimary.done)
 
 			time.Sleep(time.Second)
+			nextPrimary := startHandoverNode(t, kv, 25*time.Second, true)
+			require.True(t, nextPrimary.sched.started.Load())
+			startAt, _ := nextPrimary.sched.window()
+			require.True(t, startAt.IsZero())
+			nextPrimary.cancel()
 			synctest.Wait()
-			require.True(t, h.sched.stopped.Load(), "evaluation should stop after the handover period")
-			require.NoError(t, <-h.done)
 		})
 	})
 
-	t.Run("primary stops immediately without a handover period", func(t *testing.T) {
+	t.Run("primary stops immediately without a handover timeout", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
-			h := start(t, true, 0)
-			require.True(t, h.sched.started.Load())
+			primary := startHandoverNode(t, newSyncKVStore(), 0, true)
+			require.True(t, primary.sched.started.Load())
 
-			h.cancel()
+			primary.cancel()
 			synctest.Wait()
-			require.False(t, h.left.Load())
-			require.True(t, h.sched.stopped.Load())
-			require.NoError(t, <-h.done)
+			require.False(t, primary.left.Load())
+			require.True(t, primary.sched.stopped.Load())
+			require.NoError(t, <-primary.done)
 		})
 	})
 
-	t.Run("secondary does not wait for the handover period", func(t *testing.T) {
+	t.Run("secondary does not hand over", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
-			h := start(t, false, 10*time.Second)
-			require.False(t, h.sched.started.Load())
+			kv := newSyncKVStore()
+			secondary := startHandoverNode(t, kv, 25*time.Second, false)
 
-			h.cancel()
+			secondary.cancel()
 			synctest.Wait()
-			require.False(t, h.left.Load())
-			require.NoError(t, <-h.done)
+			require.False(t, secondary.left.Load())
+			require.NoError(t, <-secondary.done)
+			_, found, err := kv.Get(t.Context(), 0, handoverKVNamespace, handoverKVKey)
+			require.NoError(t, err)
+			require.False(t, found)
 		})
 	})
 }

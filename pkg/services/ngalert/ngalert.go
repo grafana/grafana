@@ -825,8 +825,9 @@ func (ng *AlertNG) Run(ctx context.Context) error {
 			defer close(evaluationStopped)
 			runner := &evaluationRunner{ng: ng}
 			if ng.Cfg.UnifiedAlerting.HASingleNodeEvaluation {
-				runner.handoverPeriod = ng.Cfg.UnifiedAlerting.HASingleNodeEvaluationHandoverPeriod
+				runner.handoverTimeout = ng.Cfg.UnifiedAlerting.HASingleNodeEvaluationHandoverTimeout
 				runner.leaveCluster = ng.MultiOrgAlertmanager.LeaveCluster
+				runner.kvStore = ng.KVStore
 			}
 			return runner.run(subCtx)
 		})

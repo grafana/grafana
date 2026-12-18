@@ -92,6 +92,14 @@ type Evaluation struct {
 	rule        *models.AlertRule
 	folderTitle string
 	afterEval   func()
+	// done is called once the evaluation and its afterEval have finished, or when it is dropped.
+	done func()
+}
+
+func (e *Evaluation) finish() {
+	if e.done != nil {
+		e.done()
+	}
 }
 
 func (e *Evaluation) Fingerprint() fingerprint {
