@@ -13,6 +13,7 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/apimachinery/pkg/util/managedfields"
 	"k8s.io/apiserver/pkg/warning"
 
 	"github.com/grafana/grafana-app-sdk/app"
@@ -447,7 +448,7 @@ func TestConversionSerializerPreservesApplyConflicts(t *testing.T) {
 			sourceGVK := schema.GroupVersionKind{Group: "example-app", Version: versions[0], Kind: "TestKind"}
 			targetGVK := sourceGVK
 			targetGVK.Version = versions[1]
-			manager, err := newFieldManager(sourceGVK, nil)
+			manager, err := newFieldManager(sourceGVK, nil, nil)
 			require.NoError(t, err)
 			live := &unstructured.Unstructured{}
 			live.SetGroupVersionKind(sourceGVK)
@@ -473,7 +474,7 @@ func TestConversionSerializerPreservesApplyConflicts(t *testing.T) {
 			converted.SetManagedFields(fields)
 			decoded, err := conversionTestSerializer(t, converted).Decode(t.Context(), raw, nil)
 			require.NoError(t, err)
-			targetManager, err := newFieldManager(targetGVK, nil)
+			targetManager, err := newFieldManager(targetGVK, nil, nil)
 			require.NoError(t, err)
 			patch := converted.DeepCopy()
 			patch.SetManagedFields(nil)
@@ -578,7 +579,7 @@ func TestConversionSerializerPreservesOwnershipWhenConverterCopiesMetadata(t *te
 			require.NoError(t, err)
 			require.Equal(t, fields, decoded.(*unstructured.Unstructured).GetManagedFields())
 
-			manager, err := newFieldManager(converted.GroupVersionKind(), nil)
+			manager, err := newFieldManager(converted.GroupVersionKind(), nil, nil)
 			require.NoError(t, err)
 			patch := converted.DeepCopy()
 			patch.SetManagedFields(nil)
@@ -751,4 +752,34 @@ func TestConversionSerializerBatchRejectsPartialResults(t *testing.T) {
 			require.Empty(t, recorder.warnings)
 		})
 	}
+}
+
+func TestConversionPreservesListMapOwnership(t *testing.T) {
+	s, err := structuralFor(t, `{
+		"TestKind":{"type":"object","properties":{"spec":{"type":"object","properties":{
+			"ports":{"type":"array","x-kubernetes-list-type":"map","x-kubernetes-list-map-keys":["name"],"items":{
+				"type":"object","properties":{"name":{"type":"string"},"port":{"type":"integer"}},"required":["name"]
+			}}
+		}}}}
+	}`)
+	require.NoError(t, err)
+	models, err := s.ManagedFieldsModels()
+	require.NoError(t, err)
+	converter, err := managedfields.NewTypeConverter(models, false)
+	require.NoError(t, err)
+	original := newTestResource()
+	original.SetAPIVersion("test-app/v1")
+	original.Object["spec"] = map[string]any{"ports": []any{map[string]any{"name": "http", "port": int64(80)}}}
+	delete(original.Object, "status")
+	fields := []metav1.ManagedFieldsEntry{{
+		Manager: "owner", Operation: metav1.ManagedFieldsOperationApply,
+		APIVersion: original.GetAPIVersion(), FieldsType: "FieldsV1",
+		FieldsV1: metav1.NewFieldsV1(`{"f:spec":{"f:ports":{"k:{\"name\":\"http\"}":{".":{},"f:name":{},"f:port":{}}}}}`),
+	}}
+	original.SetManagedFields(fields)
+	converted := original.DeepCopy()
+	converted.SetGroupVersionKind(s.gvk)
+
+	retained := convertedManagedFields(original, converted, converted.GetAPIVersion(), converter)
+	require.Equal(t, fields, retained, "unchanged keyed list paths must not lose their owner during plugin conversion")
 }

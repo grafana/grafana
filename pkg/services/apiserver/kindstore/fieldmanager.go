@@ -1,12 +1,16 @@
 package kindstore
 
 import (
+	"encoding/json"
 	"fmt"
 
+	apiextensionsv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
+	crdopenapi "k8s.io/apiextensions-apiserver/pkg/controller/openapi/builder"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/util/managedfields"
+	"k8s.io/kube-openapi/pkg/validation/spec"
 	"sigs.k8s.io/structured-merge-diff/v6/fieldpath"
 )
 
@@ -17,12 +21,17 @@ const defaultFieldManager = "grafana"
 
 // newFieldManager tracks managedFields when callers create directly in the store
 // and therefore do not run the API handler's field manager.
-func newFieldManager(gvk schema.GroupVersionKind, resetFields map[fieldpath.APIVersion]*fieldpath.Set) (*managedfields.FieldManager, error) {
-	return managedfields.NewDefaultFieldManager(
-		// The OpenAPI model published for manifest kinds is an untyped object, so
-		// deducing the types from the object itself tracks the same fields the
-		// generic handler would track on later writes.
-		managedfields.NewDeducedTypeConverter(),
+func newFieldManager(gvk schema.GroupVersionKind, resetFields map[fieldpath.APIVersion]*fieldpath.Set, models map[string]*spec.Schema) (*managedfields.FieldManager, error) {
+	var converter managedfields.TypeConverter = managedfields.NewDeducedTypeConverter()
+	if models != nil {
+		var err error
+		converter, err = managedfields.NewTypeConverter(models, false)
+		if err != nil {
+			return nil, err
+		}
+	}
+	return managedfields.NewDefaultCRDFieldManager(
+		converter,
 		unstructuredConvertor{},
 		unstructuredDefaulter{},
 		unstructuredCreator{},
@@ -88,3 +97,34 @@ func (unstructuredConvertor) ConvertFieldLabel(gvk schema.GroupVersionKind, labe
 type unstructuredDefaulter struct{}
 
 func (unstructuredDefaulter) Default(runtime.Object) {}
+
+// ManagedFieldsModels uses the CRD builder so list/map topology, embedded resources,
+// and Kubernetes metadata have the same ownership model as custom resources.
+func (s *Store) ManagedFieldsModels() (map[string]*spec.Schema, error) {
+	version := apiextensionsv1.CustomResourceDefinitionVersion{Name: s.gvk.Version, Served: true, Storage: true}
+	if s.structural != nil {
+		raw, err := json.Marshal(s.structural.ToKubeOpenAPI())
+		if err != nil {
+			return nil, err
+		}
+		schema := &apiextensionsv1.JSONSchemaProps{}
+		if err := json.Unmarshal(raw, schema); err != nil {
+			return nil, err
+		}
+		version.Schema = &apiextensionsv1.CustomResourceValidation{OpenAPIV3Schema: schema}
+	}
+	scope := apiextensionsv1.NamespaceScoped
+	if s.clusterScoped {
+		scope = apiextensionsv1.ClusterScoped
+	}
+	crd := &apiextensionsv1.CustomResourceDefinition{Spec: apiextensionsv1.CustomResourceDefinitionSpec{
+		Group: s.gvk.Group, Scope: scope,
+		Names:    apiextensionsv1.CustomResourceDefinitionNames{Kind: s.gvk.Kind, ListKind: s.gvk.Kind + "List", Plural: "resources", Singular: "resource"},
+		Versions: []apiextensionsv1.CustomResourceDefinitionVersion{version},
+	}}
+	document, err := crdopenapi.BuildOpenAPIV3(crd, s.gvk.Version, crdopenapi.Options{})
+	if err != nil {
+		return nil, err
+	}
+	return document.Components.Schemas, nil
+}

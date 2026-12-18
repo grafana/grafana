@@ -191,7 +191,11 @@ func New(
 	}
 
 	// GetResetFields needs hasStatus, which the schema block above resolves.
-	fieldManager, err := newFieldManager(gvk, wrap.GetResetFields())
+	models, err := wrap.ManagedFieldsModels()
+	if err != nil {
+		return nil, fmt.Errorf("kind %s apply schema: %w", gvk.Kind, err)
+	}
+	fieldManager, err := newFieldManager(gvk, wrap.GetResetFields(), models)
 	if err != nil {
 		return nil, fmt.Errorf("kind %s: %w", gvk.Kind, err)
 	}
@@ -208,9 +212,14 @@ func New(
 		DeprecatedInternalID: apistore.DeprecatedID_None,
 	}
 	if conversion != nil {
+		typeConverter, err := managedfields.NewTypeConverter(models, false)
+		if err != nil {
+			return nil, fmt.Errorf("kind %s conversion schema: %w", gvk.Kind, err)
+		}
 		storageOpts.Serializer = &conversionSerializer{
-			client: conversion,
-			gvk:    gvk,
+			client:        conversion,
+			gvk:           gvk,
+			typeConverter: typeConverter,
 		}
 		// Stored objects may be in another version than the one served, so a
 		// selectable field is matched only once the serializer has converted it.
@@ -393,7 +402,8 @@ func (s *Store) Create(ctx context.Context, obj runtime.Object, createValidation
 }
 
 func (s *Store) trackManagedFields(obj runtime.Object, options *metav1.CreateOptions) runtime.Object {
-	if _, ok := obj.(*unstructured.Unstructured); !ok {
+	u, ok := obj.(*unstructured.Unstructured)
+	if !ok || len(u.GetManagedFields()) > 0 {
 		return obj
 	}
 	manager := defaultFieldManager

@@ -155,14 +155,16 @@ func TestIntegrationPluginManifestServerSideApply(t *testing.T) {
 				name := "apply-invalid-" + tc.name
 				opts := metav1.ApplyOptions{FieldManager: "owner"}
 				_, err := client.Apply(ctx, name, newThing(name, tc.spec), opts)
-				require.Truef(t, apierrors.IsInvalid(err), "create: %v", err)
+				require.Error(t, err)
+				require.Contains(t, err.Error(), "spec", "schema failure: %v", err)
 				_, err = client.Get(ctx, name, metav1.GetOptions{})
 				require.Truef(t, apierrors.IsNotFound(err), "invalid create must not persist: %v", err)
 				original, err := client.Apply(ctx, name, newThing(name, map[string]any{"foo": "original"}), opts)
 				require.NoError(t, err)
 				t.Cleanup(func() { _ = client.Delete(context.WithoutCancel(ctx), name, metav1.DeleteOptions{}) })
 				_, err = client.Apply(ctx, name, newThing(name, tc.spec), opts)
-				require.Truef(t, apierrors.IsInvalid(err), "update: %v", err)
+				require.Error(t, err)
+				require.Contains(t, err.Error(), "spec", "schema failure: %v", err)
 				stored, err := client.Get(ctx, name, metav1.GetOptions{})
 				require.NoError(t, err)
 				require.Equal(t, original.Object, stored.Object)

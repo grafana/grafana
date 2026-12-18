@@ -24,9 +24,7 @@ func newTestResource() *unstructured.Unstructured {
 	}}
 }
 
-// The generic create handler cannot diff an unstructured kind against the
-// kindless empty object the scheme hands it, so it logs "[SHOULD NOT HAPPEN]
-// failed to update managedFields" and strips them. The store redoes that diff.
+// Direct storage creates bypass the API handler's field manager.
 func TestStoreTrackManagedFields(t *testing.T) {
 	obj := testStore(false, true).
 		trackManagedFields(newTestResource(), &metav1.CreateOptions{FieldManager: "test-manager"})
@@ -87,4 +85,16 @@ func TestUnstructuredConvertor(t *testing.T) {
 		_, err := unstructuredConvertor{}.ConvertToVersion(in, schema.GroupVersion{Group: "other-app", Version: "v0alpha1"})
 		require.Error(t, err)
 	})
+}
+
+func TestStorePreservesHandlerManagedFields(t *testing.T) {
+	s := testStore(false, true)
+	obj := newTestResource()
+	obj.SetManagedFields([]metav1.ManagedFieldsEntry{{
+		Manager: "http-user-agent", Operation: metav1.ManagedFieldsOperationUpdate,
+		APIVersion: obj.GetAPIVersion(), FieldsType: "FieldsV1",
+		FieldsV1: metav1.NewFieldsV1(`{"f:spec":{"f:title":{}}}`),
+	}})
+	tracked := s.trackManagedFields(obj.DeepCopy(), &metav1.CreateOptions{})
+	require.Equal(t, obj, tracked, "the store must not replace the handler's manager or schema-aware field paths")
 }

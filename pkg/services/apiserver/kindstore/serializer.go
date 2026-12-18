@@ -25,7 +25,8 @@ type conversionSerializer struct {
 	gvk schema.GroupVersionKind
 
 	// The callback
-	client clientv3.ConversionClient
+	client        clientv3.ConversionClient
+	typeConverter managedfields.TypeConverter
 }
 
 func (c *conversionSerializer) Encode(ctx context.Context, obj runtime.Object) (json.RawMessage, error) {
@@ -140,7 +141,7 @@ func (s *conversionSerializer) finishConversion(original *unstructured.Unstructu
 			return nil, fmt.Errorf("invalid stored metadata: expected an object, found %T", metadata)
 		}
 	}
-	fields := convertedManagedFields(original, &result, s.gvk.GroupVersion().String())
+	fields := convertedManagedFields(original, &result, s.gvk.GroupVersion().String(), s.typeConverter)
 
 	// List selectors and repository checks use stored metadata before decoding.
 	// Only field ownership may change with the converted payload.
@@ -155,7 +156,7 @@ func (s *conversionSerializer) finishConversion(original *unstructured.Unstructu
 
 // Retain translated ownership, or copied ownership whose paths still exist
 // in both versions. Renamed paths need explicit translation from the plugin.
-func convertedManagedFields(original, converted *unstructured.Unstructured, apiVersion string) []metav1.ManagedFieldsEntry {
+func convertedManagedFields(original, converted *unstructured.Unstructured, apiVersion string, converter managedfields.TypeConverter) []metav1.ManagedFieldsEntry {
 	stored := readManagedFields(original)
 	fields := readManagedFields(converted)
 	type owner struct {
@@ -197,7 +198,7 @@ func convertedManagedFields(original, converted *unstructured.Unstructured, apiV
 		}
 		if entry.APIVersion != apiVersion {
 			if sharedPaths == nil {
-				sharedPaths = sharedManagedFieldPaths(original, converted)
+				sharedPaths = sharedManagedFieldPaths(original, converted, converter)
 			}
 			var paths fieldpath.Set
 			if err := paths.FromJSON(bytes.NewReader(entry.FieldsV1.GetRawBytes())); err != nil || !paths.Difference(sharedPaths).Empty() {
@@ -236,12 +237,16 @@ func convertedManagedFields(original, converted *unstructured.Unstructured, apiV
 	return cleaned
 }
 
-// The deduced type converter matches the field manager used by manifest kinds.
-// It also avoids treating paths into atomic lists as independently owned fields.
-func sharedManagedFieldPaths(original, converted *unstructured.Unstructured) *fieldpath.Set {
-	converter := managedfields.NewDeducedTypeConverter()
+// Ownership paths must use the same list/map topology as the field manager.
+func sharedManagedFieldPaths(original, converted *unstructured.Unstructured, converter managedfields.TypeConverter) *fieldpath.Set {
+	if converter == nil {
+		converter = managedfields.NewDeducedTypeConverter()
+	}
 	var shared *fieldpath.Set
 	for _, obj := range []*unstructured.Unstructured{original, converted} {
+		// Compare unchanged paths in the destination schema, including keyed list entries.
+		obj = obj.DeepCopy()
+		obj.SetGroupVersionKind(converted.GroupVersionKind())
 		typed, err := converter.ObjectToTyped(obj)
 		if err != nil {
 			return fieldpath.NewSet()

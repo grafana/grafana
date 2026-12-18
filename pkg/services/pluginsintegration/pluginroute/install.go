@@ -2,6 +2,7 @@ package pluginroute
 
 import (
 	"fmt"
+	"maps"
 	"strings"
 	"time"
 
@@ -17,8 +18,7 @@ import (
 	"k8s.io/apiserver/pkg/features"
 	"k8s.io/apiserver/pkg/registry/rest"
 	genericapiserver "k8s.io/apiserver/pkg/server"
-	"k8s.io/kube-openapi/pkg/builder3"
-	openapiutil "k8s.io/kube-openapi/pkg/util"
+	"k8s.io/kube-openapi/pkg/validation/spec"
 )
 
 // manifestObjectCreator gives native server-side apply a versionable empty
@@ -34,6 +34,20 @@ func (c manifestObjectCreator) New(gvk schema.GroupVersionKind) (runtime.Object,
 	return obj, err
 }
 
+// Manifest objects have no internal version. Preserve their external GVK when
+// the generic field manager passes through its internal conversion step.
+type manifestObjectConvertor struct{ runtime.ObjectConvertor }
+
+func (c manifestObjectConvertor) ConvertToVersion(obj runtime.Object, target runtime.GroupVersioner) (runtime.Object, error) {
+	if u, ok := obj.(*unstructured.Unstructured); ok {
+		gvk, matches := target.KindForGroupVersionKinds([]schema.GroupVersionKind{u.GroupVersionKind()})
+		if matches && gvk.Version == runtime.APIVersionInternal {
+			return u.DeepCopy(), nil
+		}
+	}
+	return c.ObjectConvertor.ConvertToVersion(obj, target)
+}
+
 // InstallAPIGroup fixes the creator to the scheme. Install the versions through
 // the lower-level API instead so all the handlers still use native apply.
 func (b *manifestBuilder) installAPIGroup(server *genericapiserver.GenericAPIServer, config *genericapiserver.Config, info *genericapiserver.APIGroupInfo) error {
@@ -45,13 +59,15 @@ func (b *manifestBuilder) installAPIGroup(server *genericapiserver.GenericAPISer
 		}
 	})
 
-	// Every manifest resource and its status subresource use this route model.
-	model := openapiutil.GetCanonicalTypeName(&unstructured.Unstructured{})
-	spec, err := builder3.BuildOpenAPIDefinitionsForResources(config.OpenAPIV3Config, model)
-	if err != nil {
-		return err
+	models := map[string]*spec.Schema{}
+	for _, store := range b.kinds {
+		definitions, err := store.ManagedFieldsModels()
+		if err != nil {
+			return err
+		}
+		maps.Copy(models, definitions)
 	}
-	typeConverter, err := managedfields.NewTypeConverter(spec, false)
+	typeConverter, err := managedfields.NewTypeConverter(models, false)
 	if err != nil {
 		return err
 	}
@@ -89,7 +105,7 @@ func (b *manifestBuilder) installAPIGroup(server *genericapiserver.GenericAPISer
 			ConvertabilityChecker:       info.Scheme,
 			Defaulter:                   info.Scheme,
 			Namer:                       runtime.Namer(meta.NewAccessor()),
-			UnsafeConvertor:             runtime.UnsafeObjectConvertor(info.Scheme),
+			UnsafeConvertor:             manifestObjectConvertor{runtime.UnsafeObjectConvertor(info.Scheme)},
 			TypeConverter:               typeConverter,
 			EquivalentResourceRegistry:  server.EquivalentResourceRegistry,
 			Authorizer:                  server.Authorizer,

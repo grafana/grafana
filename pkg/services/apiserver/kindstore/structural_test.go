@@ -274,3 +274,36 @@ func TestOpenObjectsArePublishedAsPreserveUnknownFields(t *testing.T) {
 	}
 	require.True(t, found, "spec schema not found in %v", defs)
 }
+
+func TestStructuralMergeExtensions(t *testing.T) {
+	s, err := structuralFor(t, `{
+  "TestKind":{"type":"object","properties":{"spec":{"$ref":"#/components/schemas/spec"}}},
+  "spec":{"type":"object","properties":{
+   "ports":{"$ref":"#/components/schemas/ports"},
+   "tags":{"type":"array","x-kubernetes-list-type":"set","items":{"type":"string"}},
+   "settings":{"type":"object","x-kubernetes-map-type":"atomic","additionalProperties":{"type":"string"}}
+  }},
+  "ports":{"type":"array","x-kubernetes-list-type":"map","x-kubernetes-list-map-keys":["name"],"items":{
+   "type":"object","properties":{"name":{"type":"string"}},"required":["name"]
+  }}
+ }`)
+	require.NoError(t, err)
+	props := s.structural.Properties["spec"].Properties
+	require.Equal(t, "map", *props["ports"].XListType)
+	require.Equal(t, []string{"name"}, props["ports"].XListMapKeys)
+	require.Equal(t, "set", *props["tags"].XListType)
+	require.Equal(t, "atomic", *props["settings"].XMapType)
+}
+
+func TestPruneNonNullableNulls(t *testing.T) {
+	s, err := structuralFor(t, `{
+  "TestKind":{"type":"object","properties":{"spec":{"type":"object","properties":{
+   "optional":{"type":"string"},"defaulted":{"type":"string","default":"value"},"nullable":{"type":"string","nullable":true}
+  }}}}
+ }`)
+	require.NoError(t, err)
+	obj := newTestResource()
+	obj.Object["spec"] = map[string]any{"optional": nil, "defaulted": nil, "nullable": nil}
+	s.PrepareForCreate(t.Context(), obj)
+	require.Equal(t, map[string]any{"defaulted": "value", "nullable": nil}, obj.Object["spec"])
+}
