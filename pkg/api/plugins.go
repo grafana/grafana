@@ -347,20 +347,23 @@ func (hs *HTTPServer) CollectPluginMetrics(c *contextmodel.ReqContext) response.
 // from the local filesystem. If hs.Cfg.PluginsCDNURLTemplate is not empty,
 // this handler returns a redirect to the plugin asset file on the specified CDN.
 //
+// The path can start with the installed plugin version: /public/plugins/:pluginId/:version/*
+//
 // /public/plugins/:pluginId/*
 func (hs *HTTPServer) getPluginAssets(c *contextmodel.ReqContext) {
 	pluginID := web.Params(c.Req)[":pluginId"]
 	plugin, exists := hs.pluginStore.Plugin(c.Req.Context(), pluginID)
 	if !exists {
-		c.JsonApiErr(404, "Plugin not found", nil)
+		pluginAssetErr(c, 404, "Plugin not found", nil)
 		return
 	}
 
+	assetPath, versioned := splitPluginAssetVersion(web.Params(c.Req)["*"], plugin.Info.Version)
 	// prepend slash for cleaning relative paths
-	requestedFile, err := plugins.CleanRelativePath(web.Params(c.Req)["*"])
+	requestedFile, err := plugins.CleanRelativePath(assetPath)
 	if err != nil {
 		// slash is prepended above therefore this is not expected to fail
-		c.JsonApiErr(500, "Failed to clean relative file path", err)
+		pluginAssetErr(c, 500, "Failed to clean relative file path", err)
 		return
 	}
 
@@ -371,23 +374,39 @@ func (hs *HTTPServer) getPluginAssets(c *contextmodel.ReqContext) {
 	}
 
 	// Send the actual file to the client from local filesystem
-	hs.serveLocalPluginAsset(c, plugin, requestedFile)
+	hs.serveLocalPluginAsset(c, plugin, requestedFile, versioned)
+}
+
+// splitPluginAssetVersion removes a leading path segment that equals the installed version.
+// It splits on "/" because plugins.CleanRelativePath returns OS-specific separators.
+func splitPluginAssetVersion(rawPath, version string) (assetPath string, versioned bool) {
+	first, rest, found := strings.Cut(strings.TrimLeft(rawPath, "/"), "/")
+	if !found || version == "" || first != version || rest == "" {
+		return rawPath, false
+	}
+	return rest, true
+}
+
+// pluginAssetErr stops the browser from caching an error, which would hide a fixed file.
+func pluginAssetErr(c *contextmodel.ReqContext, status int, message string, err error) {
+	c.Resp.Header().Set("Cache-Control", "no-store")
+	c.JsonApiErr(status, message, err)
 }
 
 // serveLocalPluginAsset returns the content of a plugin asset file from the local filesystem to the http client.
-func (hs *HTTPServer) serveLocalPluginAsset(c *contextmodel.ReqContext, plugin pluginstore.Plugin, assetPath string) {
+func (hs *HTTPServer) serveLocalPluginAsset(c *contextmodel.ReqContext, plugin pluginstore.Plugin, assetPath string, versioned bool) {
 	f, err := hs.pluginFileStore.File(c.Req.Context(), plugin.ID, plugin.Info.Version, assetPath)
 	if err != nil {
 		if errors.Is(err, plugins.ErrFileNotExist) {
-			c.JsonApiErr(404, "Plugin file not found", nil)
+			pluginAssetErr(c, 404, "Plugin file not found", nil)
 			return
 		}
-		c.JsonApiErr(500, "Could not open plugin file", err)
+		pluginAssetErr(c, 500, "Could not open plugin file", err)
 		return
 	}
 
 	switch {
-	case isOtherPluginVersionRequest(plugin.Info.Version, assetPath, c.Req.URL.RawQuery):
+	case !versioned && isOtherPluginVersionRequest(plugin.Info.Version, assetPath, c.Req.URL.RawQuery):
 		// Otherwise the browser keeps this file for the requested version.
 		c.Resp.Header().Set("Cache-Control", "no-store")
 	case hs.Cfg.Env == setting.Dev:
@@ -405,7 +424,7 @@ func (hs *HTTPServer) serveLocalPluginAsset(c *contextmodel.ReqContext, plugin p
 func (hs *HTTPServer) redirectCDNPluginAsset(c *contextmodel.ReqContext, plugin pluginstore.Plugin, assetPath string) {
 	remoteURL, err := hs.pluginsCDNService.AssetURL(plugin.ID, plugin.Info.Version, assetPath)
 	if err != nil {
-		c.JsonApiErr(500, "Failed to get CDN plugin asset remote URL", err)
+		pluginAssetErr(c, 500, "Failed to get CDN plugin asset remote URL", err)
 		return
 	}
 	hs.log.Warn(
