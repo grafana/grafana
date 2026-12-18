@@ -34,6 +34,9 @@ func (r *RecordingRules) List(ctx context.Context, user identity.Requester, orgI
 	if err != nil {
 		return nil, err
 	}
+	if err := r.service.attachSourceURLs(ctx, orgID, rules); err != nil {
+		return nil, err
+	}
 	return RecordingRulesToK8s(orgID, rules, managers, r.namespacer, next)
 }
 
@@ -45,6 +48,9 @@ func (r *RecordingRules) Get(ctx context.Context, user identity.Requester, orgID
 	}
 	if rule.Type() != models.RuleTypeRecording {
 		return nil, models.ErrAlertRuleNotFound
+	}
+	if err := r.service.attachSourceURL(ctx, orgID, &rule); err != nil {
+		return nil, err
 	}
 	return RecordingRuleToK8s(orgID, &rule, managerProps, r.namespacer)
 }

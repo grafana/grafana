@@ -28,11 +28,20 @@ type ManagerPropertiesStore interface {
 	SetManagerProperties(ctx context.Context, o models.Provisionable, org int64, m utils.ManagerProperties) error
 }
 
+// SourceURLStore reads and writes the optional source URL kept on a record's provenance row.
+type SourceURLStore interface {
+	SetSourceURL(ctx context.Context, o models.Provisionable, org int64, sourceURL string) error
+	GetSourceURL(ctx context.Context, o models.Provisionable, org int64) (string, error)
+	GetSourceURLs(ctx context.Context, org int64, resourceType string) (map[string]string, error)
+	GetSourceURLsByUIDs(ctx context.Context, org int64, resourceType string, uids []string) (map[string]string, error)
+}
+
 // store is the full surface implemented by *ProvenanceStore.
 type store interface {
 	ProvenanceReader
 	ProvenanceWriter
 	ManagerPropertiesStore
+	SourceURLStore
 }
 
 var (
