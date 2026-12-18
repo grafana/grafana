@@ -1,17 +1,19 @@
 import { css } from '@emotion/css';
 import { Fragment, Suspense, lazy } from 'react';
+import Skeleton from 'react-loading-skeleton';
 import { useEffectOnce } from 'react-use';
 
+import { isGrafanaBuiltInAlertmanager } from '@grafana/alerting/internal';
 import { type GrafanaTheme2 } from '@grafana/data';
 import { Trans, t } from '@grafana/i18n';
-import { Alert, Button, LoadingPlaceholder, Stack, Text, Tooltip, useStyles2 } from '@grafana/ui';
+import { Alert, Button, Stack, Text, Tooltip, useStyles2 } from '@grafana/ui';
 import { alertRuleApi } from 'app/features/alerting/unified/api/alertRuleApi';
 import { type AlertQuery } from 'app/types/unified-alerting-dto';
 
 import { isGranted } from '../../../hooks/abilities/abilityUtils';
 import { useNotificationPolicyAbility } from '../../../hooks/abilities/alertmanager/useNotificationPolicyAbility';
 import { NotificationPolicyAction } from '../../../hooks/abilities/types';
-import { useGetAlertManagerDataSourcesByPermissionAndConfig } from '../../../hooks/useAlertManagerSources';
+import { useDataSourcesForNotifications } from '../../../hooks/useDataSourcesForNotifications';
 import { AlertmanagerProvider } from '../../../state/AlertmanagerContext';
 import { type Folder, type KBObjectArray } from '../../../types/rule-form';
 import { GRAFANA_RULES_SOURCE_NAME } from '../../../utils/datasource';
@@ -76,8 +78,11 @@ export const NotificationPreview = ({
     onPreview();
   });
 
-  //  Get alert managers's data source information
-  const alertManagerDataSources = useGetAlertManagerDataSourcesByPermissionAndConfig('notification');
+  const {
+    items: alertManagerDataSources,
+    isLoading: alertManagersLoading,
+    error: alertManagersError,
+  } = useDataSourcesForNotifications();
   const singleAlertManagerConfigured = alertManagerDataSources.length === 1;
 
   const getTooltipContent = () => {
@@ -130,12 +135,22 @@ export const NotificationPreview = ({
           </Button>
         </ConditionalWrap>
       </Stack>
-      {potentialInstances.length > 0 && (
-        <Suspense
-          fallback={
-            <LoadingPlaceholder text={t('alerting.notification-preview.text-loading-preview', 'Loading preview...')} />
-          }
+      {potentialInstances.length > 0 && alertManagersError && (
+        <Alert
+          severity="warning"
+          title={t(
+            'alerting.notification-preview.title-external-alertmanagers-error',
+            'Could not load the external Alertmanagers'
+          )}
         >
+          <Trans i18nKey="alerting.notification-preview.external-alertmanagers-error">
+            The preview shows only the Grafana Alertmanager.
+          </Trans>
+        </Alert>
+      )}
+      {potentialInstances.length > 0 && alertManagersLoading && <NotificationPreviewSkeleton />}
+      {potentialInstances.length > 0 && !alertManagersLoading && (
+        <Suspense fallback={<NotificationPreviewSkeleton />}>
           {alertManagerDataSources.map((alertManagerSource) => (
             <Fragment key={alertManagerSource.name}>
               {!singleAlertManagerConfigured && (
@@ -143,13 +158,13 @@ export const NotificationPreview = ({
                   <div className={styles.firstAlertManagerLine} />
                   <div className={styles.alertManagerName}>
                     <Trans i18nKey="alerting.notification-preview.alertmanager">Alertmanager:</Trans>
-                    <img src={alertManagerSource.imgUrl || undefined} alt="" className={styles.img} />
+                    <img src={alertManagerSource.meta.info.logos.small || undefined} alt="" className={styles.img} />
                     {alertManagerSource.name}
                   </div>
                   <div className={styles.secondAlertManagerLine} />
                 </Stack>
               )}
-              {alertManagerSource.name === 'grafana' ? (
+              {isGrafanaBuiltInAlertmanager(alertManagerSource) ? (
                 <AlertmanagerProvider accessType="notification" alertmanagerSourceName={GRAFANA_RULES_SOURCE_NAME}>
                   <NotificationPreviewGrafanaPermissionCheck>
                     <NotificationPreviewForGrafanaManaged
@@ -173,6 +188,18 @@ export const NotificationPreview = ({
     </Stack>
   );
 };
+
+function NotificationPreviewSkeleton() {
+  return (
+    <div data-testid="notification-preview-skeleton">
+      <Stack direction="column" gap={1}>
+        <Skeleton height={16} width={240} />
+        <Skeleton height={32} />
+        <Skeleton height={32} />
+      </Stack>
+    </div>
+  );
+}
 
 /**
  * Permission check for Grafana notification preview.

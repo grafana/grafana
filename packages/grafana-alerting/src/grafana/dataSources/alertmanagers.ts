@@ -1,4 +1,4 @@
-import { type DataSourceInstanceListItem } from '@grafana/data';
+import { type DataSourceInstanceListItem, PluginType } from '@grafana/data';
 import { type GetDataSourceInstanceListFilters, getDataSourceInstanceList } from '@grafana/runtime/unstable';
 
 import { getAlertingDataSourceSettings, getAlertingDataSourceSettingsByName } from './bootDataSettings';
@@ -6,6 +6,10 @@ import { isAlertManagerWithConfigAPI } from './predicates';
 import { type AlertManagerDataSourceJsonData, AlertManagerImplementation } from './types';
 
 const ALERTMANAGER_TYPE = 'alertmanager';
+// Not 'grafana': the built-in `-- Grafana --` data source uses that type, and 'grafana' is also a legal data source uid.
+const BUILT_IN_ALERTMANAGER_TYPE = 'grafana-alertmanager';
+const BUILT_IN_ALERTMANAGER_NAME = 'grafana';
+const GRAFANA_ICON_URL = 'public/build/img/grafana_icon.svg';
 
 export interface AlertmanagerDataSourceInstance extends DataSourceInstanceListItem {
   type: typeof ALERTMANAGER_TYPE;
@@ -16,6 +20,48 @@ export interface AlertmanagerDataSourceInstance extends DataSourceInstanceListIt
   handleGrafanaManagedAlerts: boolean;
   /** The URL that the frontend sends requests to. For proxy access, this is the Grafana data source proxy. */
   url?: string;
+}
+
+/**
+ * The Alertmanager that runs inside Grafana. It is not a data source. Its uid and name are both `grafana`, which is
+ * also the value in the Alertmanager API paths.
+ */
+export interface BuiltInAlertmanager extends DataSourceInstanceListItem {
+  uid: typeof BUILT_IN_ALERTMANAGER_NAME;
+  name: typeof BUILT_IN_ALERTMANAGER_NAME;
+  type: typeof BUILT_IN_ALERTMANAGER_TYPE;
+  hasConfigurationAPI: true;
+}
+
+export type Alertmanager = BuiltInAlertmanager | AlertmanagerDataSourceInstance;
+
+export const GRAFANA_BUILT_IN_ALERTMANAGER: BuiltInAlertmanager = Object.freeze({
+  uid: BUILT_IN_ALERTMANAGER_NAME,
+  name: BUILT_IN_ALERTMANAGER_NAME,
+  type: BUILT_IN_ALERTMANAGER_TYPE,
+  hasConfigurationAPI: true,
+  meta: {
+    id: BUILT_IN_ALERTMANAGER_TYPE,
+    name: 'Grafana Alertmanager',
+    type: PluginType.datasource,
+    module: '',
+    baseUrl: '',
+    builtIn: true,
+    info: {
+      author: { name: 'Grafana Labs' },
+      description: 'The Alertmanager that runs inside Grafana',
+      links: [],
+      logos: { small: GRAFANA_ICON_URL, large: GRAFANA_ICON_URL },
+      screenshots: [],
+      updated: '',
+      version: '',
+    },
+  },
+});
+
+/** Checks the sentinel type, not the uid, because a data source can also have the uid `grafana`. */
+export function isGrafanaBuiltInAlertmanager(am: Alertmanager): am is BuiltInAlertmanager {
+  return am.type === BUILT_IN_ALERTMANAGER_TYPE;
 }
 
 // `all` keeps the instances whose plugin declares no query capabilities, as config.datasources does.

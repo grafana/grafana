@@ -1,29 +1,33 @@
 import { HttpResponse, http } from 'msw';
 import { render, screen, waitFor, within } from 'test/test-utils';
-import { byRole, byText } from 'testing-library-selector';
+import { byRole, byTestId, byText } from 'testing-library-selector';
 
+import {
+  type AlertManagerDataSourceJsonData,
+  AlertManagerImplementation,
+  useAlertmanagerDataSources,
+} from '@grafana/alerting/internal';
 import { setAlertmanagerConfig } from 'app/features/alerting/unified/mocks/server/entities/alertmanagers';
 import { AccessControlAction } from 'app/types/accessControl';
 
-import { MatcherOperator } from '../../../../../../plugins/datasource/alertmanager/types';
-import { useGetAlertManagerDataSourcesByPermissionAndConfig } from '../../../hooks/useAlertManagerSources';
+import { AlertmanagerChoice, MatcherOperator } from '../../../../../../plugins/datasource/alertmanager/types';
 import { getMockConfig, setupMswServer } from '../../../mockApi';
-import { grantUserPermissions, mockAlertQuery, mockAlertmanagerAlert } from '../../../mocks';
+import { grantUserPermissions, mockAlertQuery, mockAlertmanagerAlert, mockDataSource } from '../../../mocks';
 import { mockPreviewApiResponse } from '../../../mocks/grafanaRulerApi';
+import { setAlertmanagerChoices } from '../../../mocks/server/configure';
+import { setupDataSources } from '../../../testSetup/datasources';
 import { type Folder } from '../../../types/rule-form';
-import { type AlertManagerDataSource, GRAFANA_RULES_SOURCE_NAME } from '../../../utils/datasource';
+import { DataSourceType, GRAFANA_RULES_SOURCE_NAME } from '../../../utils/datasource';
 import { NAMED_ROOT_LABEL_NAME } from '../../notification-policies/useNotificationPolicyRoute';
 
 import { NotificationPreview } from './NotificationPreview';
 
 jest.mock('../../../useRouteGroupsMatcher');
 
-jest.mock('../../../hooks/useAlertManagerSources', () =>
-  jest
-    .requireActual('test/helpers/partialMock')
-    .partialMock(jest.requireActual('../../../hooks/useAlertManagerSources'), {
-      useGetAlertManagerDataSourcesByPermissionAndConfig: jest.fn(),
-    })
+jest.mock('@grafana/alerting/internal', () =>
+  jest.requireActual('test/helpers/partialMock').partialMock(jest.requireActual('@grafana/alerting/internal'), {
+    useAlertmanagerDataSources: jest.fn(),
+  })
 );
 
 jest.mock('../../../utils/datasource', () =>
@@ -32,13 +36,11 @@ jest.mock('../../../utils/datasource', () =>
   })
 );
 
-const getAlertManagerDataSourcesByPermissionAndConfigMock = jest.mocked(
-  useGetAlertManagerDataSourcesByPermissionAndConfig
-);
-
 const ui = {
   contactPointGroup: byRole('list'),
   grafanaAlertManagerLabel: byText(/alertmanager:grafana/i),
+  externalAlertmanagersError: byRole('alert', { name: /could not load the external alertmanagers/i }),
+  skeleton: byTestId('notification-preview-skeleton'),
   otherAlertManagerLabel: byText(/alertmanager:other_am/i),
   expandButton: byRole('button', { name: 'Expand policy route' }),
   seeDetails: byRole('button', { name: 'View route' }),
@@ -52,18 +54,13 @@ const server = setupMswServer();
 
 beforeEach(() => {
   jest.clearAllMocks();
-  getAlertManagerDataSourcesByPermissionAndConfigMock.mockReturnValue([
-    { name: GRAFANA_RULES_SOURCE_NAME, imgUrl: '', hasConfigurationAPI: true },
-  ]);
+  jest
+    .mocked(useAlertmanagerDataSources)
+    .mockImplementation(jest.requireActual('@grafana/alerting/internal').useAlertmanagerDataSources);
+  setupDataSources();
 });
 
 const alertQuery = mockAlertQuery({ datasourceUid: 'whatever', refId: 'A' });
-
-const grafanaAlertManagerDataSource: AlertManagerDataSource = {
-  name: GRAFANA_RULES_SOURCE_NAME,
-  imgUrl: '',
-  hasConfigurationAPI: true,
-};
 
 const mockConfig = getMockConfig((amConfigBuilder) =>
   amConfigBuilder
@@ -78,17 +75,21 @@ const mockConfig = getMockConfig((amConfigBuilder) =>
     .addReceivers((b) => b.withName('opsgenie'))
 );
 
-function mockOneAlertManager() {
-  getAlertManagerDataSourcesByPermissionAndConfigMock.mockReturnValue([grafanaAlertManagerDataSource]);
+const otherAlertmanager = mockDataSource<AlertManagerDataSourceJsonData>({
+  uid: 'other-am',
+  name: 'OTHER_AM',
+  type: DataSourceType.Alertmanager,
+  jsonData: { implementation: AlertManagerImplementation.mimir, handleGrafanaManagedAlerts: true },
+});
 
+function mockOneAlertManager() {
+  setAlertmanagerChoices(AlertmanagerChoice.Internal, 0);
   setAlertmanagerConfig(GRAFANA_RULES_SOURCE_NAME, mockConfig);
 }
 
 function mockTwoAlertManagers() {
-  getAlertManagerDataSourcesByPermissionAndConfigMock.mockReturnValue([
-    grafanaAlertManagerDataSource,
-    { name: 'OTHER_AM', imgUrl: '', hasConfigurationAPI: true },
-  ]);
+  setupDataSources(otherAlertmanager);
+  setAlertmanagerChoices(AlertmanagerChoice.All, 1);
 
   setAlertmanagerConfig(GRAFANA_RULES_SOURCE_NAME, mockConfig);
   setAlertmanagerConfig('OTHER_AM', mockConfig);
@@ -193,8 +194,8 @@ describe('NotificationPreview', () => {
     expect(screen.queryByRole('alert', { name: /preview not available/i })).not.toBeInTheDocument();
   });
 
-  it('should show permission warning when user has no alerting notification permissions', async () => {
-    grantUserPermissions([]);
+  it('should show permission warning when user cannot view notification policies', async () => {
+    grantUserPermissions([AccessControlAction.AlertingReceiversRead]);
     mockOneAlertManager();
     mockPreviewApiResponse(server, [
       mockAlertmanagerAlert({
@@ -312,5 +313,51 @@ describe('NotificationPreview', () => {
     expect(within(drawer).getByRole('heading', { name: 'Default policy' })).toBeInTheDocument();
     expect(within(drawer).getByText(/non-matching labels/i)).toBeInTheDocument();
     expect(ui.details.linkToPolicyTree.get()).toBeInTheDocument();
+  });
+
+  describe('when the Alertmanager data source list', () => {
+    beforeEach(() => {
+      mockHasEditPermission(false);
+      mockPreviewApiResponse(server, [mockAlertmanagerAlert({ labels: { tomato: 'red' } })]);
+    });
+
+    it('is loading, shows a skeleton instead of the Alertmanagers', async () => {
+      mockTwoAlertManagers();
+      jest.mocked(useAlertmanagerDataSources).mockReturnValue({ items: [], isLoading: true });
+
+      render(<NotificationPreview alertQueries={[alertQuery]} customLabels={[]} condition="A" folder={folder} />);
+
+      expect(await ui.skeleton.find()).toBeInTheDocument();
+      expect(ui.contactPointGroup.query()).not.toBeInTheDocument();
+    });
+
+    it('fails, shows the Grafana Alertmanager and a warning', async () => {
+      mockTwoAlertManagers();
+      jest
+        .mocked(useAlertmanagerDataSources)
+        .mockReturnValue({ items: [], isLoading: false, error: new Error('list failed') });
+
+      render(<NotificationPreview alertQueries={[alertQuery]} customLabels={[]} condition="A" folder={folder} />);
+
+      expect(await ui.externalAlertmanagersError.find()).toBeInTheDocument();
+      await waitFor(async () => {
+        expect(await ui.contactPointGroup.findAll()).toHaveLength(1);
+      });
+      expect(ui.otherAlertManagerLabel.query()).not.toBeInTheDocument();
+    });
+
+    it('fails while Grafana sends alerts only to the built-in Alertmanager, shows no warning', async () => {
+      mockOneAlertManager();
+      jest
+        .mocked(useAlertmanagerDataSources)
+        .mockReturnValue({ items: [], isLoading: false, error: new Error('list failed') });
+
+      render(<NotificationPreview alertQueries={[alertQuery]} customLabels={[]} condition="A" folder={folder} />);
+
+      await waitFor(async () => {
+        expect(await ui.contactPointGroup.findAll()).toHaveLength(1);
+      });
+      expect(ui.externalAlertmanagersError.query()).not.toBeInTheDocument();
+    });
   });
 });

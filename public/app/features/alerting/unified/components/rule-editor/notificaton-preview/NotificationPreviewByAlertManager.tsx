@@ -1,11 +1,11 @@
 import { groupBy } from 'lodash';
 
+import { type Alertmanager } from '@grafana/alerting/internal';
 import { t } from '@grafana/i18n';
 import { Alert, Box, LoadingPlaceholder, Stack, withErrorBoundary } from '@grafana/ui';
 import { stringifyErrorLike } from 'app/features/alerting/unified/utils/misc';
 
 import { type Labels } from '../../../../../../types/unified-alerting-dto';
-import { type AlertManagerDataSource } from '../../../utils/datasource';
 
 import { ExternalContactPointGroup } from './ContactPointGroup';
 import { InstanceMatch } from './NotificationRoute';
@@ -18,7 +18,7 @@ function NotificationPreviewByAlertManager({
   instances,
   policyName,
 }: {
-  alertManagerSource: AlertManagerDataSource;
+  alertManagerSource: Alertmanager;
   instances: Labels[];
   policyName?: string;
 }) {
