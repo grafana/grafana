@@ -1,5 +1,6 @@
 import { css } from '@emotion/css';
-import { useId, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
+import { useAsync } from 'react-use';
 
 import { createTheme, type GrafanaTheme2, type NewThemeOptions } from '@grafana/data';
 import { NewThemeOptionsSchema } from '@grafana/data/internal';
@@ -19,12 +20,11 @@ import tritanopia_light from '@grafana/data/themes/definitions/tritanopia_light.
 import tron from '@grafana/data/themes/definitions/tron.json';
 import victorian from '@grafana/data/themes/definitions/victorian.json';
 import zen from '@grafana/data/themes/definitions/zen.json';
-import themeJsonSchema from '@grafana/data/themes/schema.generated.json';
 import { t } from '@grafana/i18n';
 import { useChromeHeaderHeight } from '@grafana/runtime';
 import { useFlagGrafanaVisualDesignRefresh } from '@grafana/runtime/internal';
-import { CodeEditor, Combobox, Field, Stack, useStyles2 } from '@grafana/ui';
-import { ThemeDemo } from '@grafana/ui/internal';
+import { Combobox, Field, Stack, useStyles2 } from '@grafana/ui';
+import { InternalCodeMirrorEditor, ThemeDemo } from '@grafana/ui/internal';
 import { Page } from 'app/core/components/Page/Page';
 
 import { createErrorNotification } from '../../core/copy/appNotification';
@@ -97,6 +97,8 @@ export default function ThemePlayground() {
   const visualRefreshEnabled = useFlagGrafanaVisualDesignRefresh();
   const styles = useStyles2(getStyles, chromeHeaderHeight, visualRefreshEnabled);
   const dispatch = useDispatch();
+  const { value: schemaLinter } = useAsync(async () => (await import('./themeSchemaLinter')).themeSchemaLinter, []);
+  const editorExtensions = useMemo(() => (schemaLinter ? [schemaLinter] : []), [schemaLinter]);
 
   const [baseThemeId, setBaseThemeId] = useState(Object.keys(themeMap)[0]);
   const [theme, setTheme] = useState(createTheme(themeMap[baseThemeId]));
@@ -151,33 +153,17 @@ export default function ThemePlayground() {
               id={baseId}
             />
           </Field>
-          <CodeEditor
-            width="100%"
-            value={JSON.stringify(themeMap[baseThemeId], null, 2)}
-            language="json"
-            showLineNumbers={true}
-            showMiniMap={true}
-            containerStyles={styles.codeEditor}
-            onBlur={onEditorBlur}
-            onBeforeEditorMount={(monaco) => {
-              monaco.languages.json.jsonDefaults.setDiagnosticsOptions({
-                validate: true,
-                schemas: [
-                  {
-                    uri: 'theme-schema',
-                    fileMatch: ['*'],
-                    schema: themeJsonSchema,
-                  },
-                ],
-              });
-            }}
-            monacoOptions={{
-              alwaysConsumeMouseWheel: true,
-              minimap: {
-                enabled: false,
-              },
-            }}
-          />
+          <div className={styles.codeEditor}>
+            <InternalCodeMirrorEditor
+              value={JSON.stringify(themeMap[baseThemeId], null, 2)}
+              language="json"
+              height="100%"
+              extensions={editorExtensions}
+              aria-label={t('theme-playground.editor-label', 'Theme JSON')}
+              onChange={() => {}}
+              onBlur={onEditorBlur}
+            />
+          </div>
         </div>
         <ThemeProvider value={theme}>
           <ThemeDemo />
@@ -206,6 +192,16 @@ const getStyles = (theme: GrafanaTheme2, chromeHeaderHeight: number | undefined,
     zIndex: theme.zIndex.activePanel,
   }),
   codeEditor: css({
+    display: 'flex',
     flex: 1,
+    flexDirection: 'column',
+    minHeight: 0,
+    '.cm-theme': {
+      flex: 1,
+      minHeight: 0,
+    },
+    '.cm-scroller': {
+      overscrollBehavior: 'contain',
+    },
   }),
 });
