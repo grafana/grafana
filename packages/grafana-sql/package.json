@@ -49,7 +49,7 @@
     "@grafana/plugin-ui": "0.13.1",
     "@grafana/ui": "13.0.15",
     "@react-awesome-query-builder/ui": "6.6.15",
-    "immutable": "5.1.5",
+    "immutable": "5.1.9",
     "lodash": "4.18.1",
     "react-select": "5.10.2",
     "react-use": "17.6.0",
