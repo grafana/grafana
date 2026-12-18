@@ -209,9 +209,9 @@ func TestExecuteBatchTimeSeriesQuery(t *testing.T) {
 	})
 
 	t.Run("custom namespace equal to the metric namespace still uses the batch API", func(t *testing.T) {
-		// Regression: selecting the resource's own namespace in the query editor
-		// stores it in customNamespace. Such a multi-resource query must go to
-		// metrics:getBatch, not fan out to one ARM call per resource.
+		// Regression: queries saved by earlier versions of the query editor carry
+		// the resource's own namespace in customNamespace. Such a multi-resource
+		// query must go to metrics:getBatch, not fan out to one ARM call per resource.
 		id1 := "/subscriptions/sub-123/resourcegroups/rg/providers/microsoft.compute/virtualmachines/vm1"
 		id2 := "/subscriptions/sub-123/resourcegroups/rg/providers/microsoft.compute/virtualmachines/vm2"
 
@@ -242,7 +242,7 @@ func TestExecuteBatchTimeSeriesQuery(t *testing.T) {
 		})
 		var model dataquery.AzureMonitorQuery
 		require.NoError(t, json.Unmarshal(q.JSON, &model))
-		// The editor stores the option value, which Azure returns in lower case.
+		// As saved by earlier versions of the query editor, here in lower case.
 		model.AzureMonitor.CustomNamespace = strPtr("microsoft.compute/virtualmachines")
 		raw, err := json.Marshal(model)
 		require.NoError(t, err)
@@ -574,8 +574,8 @@ func TestIsBatchableModel(t *testing.T) {
 		{"custom namespace is not batchable", "Microsoft.Compute/virtualMachines", strPtr("myCustomNs"), false},
 		{"custom namespace without a metric namespace is not batchable", "", strPtr("myCustomNs"), false},
 		{"empty custom namespace is batchable", "Microsoft.Compute/virtualMachines", strPtr(""), true},
-		// The query editor stores the selected namespace in customNamespace even
-		// when it is the resource's own standard namespace.
+		// Queries saved by earlier versions of the query editor can carry the
+		// resource's own namespace in customNamespace.
 		{"custom namespace equal to the metric namespace is batchable", "microsoft.dbforpostgresql/flexibleservers", strPtr("microsoft.dbforpostgresql/flexibleservers"), true},
 		{"custom namespace equal to the metric namespace ignores case", "Microsoft.DBforPostgreSQL/flexibleServers", strPtr("microsoft.dbforpostgresql/flexibleservers"), true},
 		{"guest OS metrics are not batchable", "azure.vm.windows.guestmetrics", nil, false},

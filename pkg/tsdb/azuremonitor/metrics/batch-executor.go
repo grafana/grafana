@@ -59,9 +59,9 @@ func nonBatchableReason(model dataquery.AzureMonitorQuery) string {
 }
 
 // isCustomNamespace reports whether the query targets a namespace other than
-// the resource's own. The query editor stores every metric namespace the user
-// selects in customNamespace, standard ones included, so a customNamespace
-// equal to metricNamespace is the resource's own namespace and stays batchable.
+// the resource's own. Queries saved by earlier versions of the query editor can
+// carry the resource's own namespace in customNamespace, so a customNamespace
+// equal to metricNamespace stays batchable.
 func isCustomNamespace(az *dataquery.AzureMetricQuery) bool {
 	if az.CustomNamespace == nil || *az.CustomNamespace == "" {
 		return false
