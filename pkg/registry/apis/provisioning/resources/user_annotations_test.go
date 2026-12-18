@@ -248,6 +248,12 @@ func TestKeepGrantPermissions(t *testing.T) {
 			name:      "a committed value that is not a string is not kept",
 			committed: map[string]any{utils.AnnoKeyGrantPermissions: true},
 		},
+		{
+			name:      "a committed value other than default is not kept",
+			committed: map[string]any{utils.AnnoKeyGrantPermissions: "admin"},
+			updated:   map[string]any{"example.com/owner": "team-a"},
+			want:      map[string]string{"example.com/owner": "team-a"},
+		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			updated := withAnnotations(tt.updated)

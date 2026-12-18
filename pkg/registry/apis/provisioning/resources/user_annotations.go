@@ -154,8 +154,10 @@ func keepGrantPermissions(committed, updated *unstructured.Unstructured) {
 	if !sameResourceIdentity(committed, updated) {
 		return
 	}
+	// Only the value storage accepts: restoring another one would fail the dry run of a create, so
+	// the save that drops it from the file could never happen.
 	value, ok := rawAnnotations(committed.Object)[utils.AnnoKeyGrantPermissions].(string)
-	if !ok {
+	if !ok || value != utils.AnnoGrantPermissionsDefault {
 		return
 	}
 	annotations := updated.GetAnnotations()
