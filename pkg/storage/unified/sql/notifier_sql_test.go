@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"github.com/grafana/grafana-app-sdk/logging"
+	"github.com/prometheus/client_golang/prometheus"
+	dto "github.com/prometheus/client_model/go"
 	"github.com/stretchr/testify/require"
 
 	"github.com/grafana/grafana/pkg/storage/unified/resource"
@@ -698,9 +700,9 @@ func TestPollingNotifierPollsInPages(t *testing.T) {
 			"a": 1, "b": 2, "c1": 3, "c2": 3, "c3": 3, "d": 4, "e1": 5, "e2": 5, "f": 6,
 		})
 		waitTicks(1)
-		require.Equal(t, []string{
+		requireDeliveredInRVOrder(t, []string{
 			"a/1", "b/2", "c1/3", "c2/3", "c3/3", "d/4", "e1/5", "e2/5", "f/6",
-		}, drainEvents(events), "a new collection is delivered in order within one tick")
+		}, drainEvents(events))
 		for _, limit := range store.limits {
 			require.Positive(t, limit, "history must be read in bounded pages")
 		}
@@ -761,5 +763,57 @@ func TestPollingNotifierDeliversRowsLeftPastLatestRV(t *testing.T) {
 		store.commitAt("g", "r", map[string]int64{"a": 1, "b": 2})
 		waitTicks(50)
 		require.Equal(t, []string{"a/1", "b/2", "c/3", "d/4"}, drainEvents(events), "rows held back when a poll stops at the latest RV must be delivered on a later tick")
+	})
+}
+
+// requireDeliveredInRVOrder checks that RVs never decrease and that every RV
+// holds the expected names. SQL orders only by RV, so names sharing one may
+// arrive in any order.
+func requireDeliveredInRVOrder(t *testing.T, want, got []string) {
+	t.Helper()
+	rvOf := func(e string) int64 {
+		_, rv, _ := strings.Cut(e, "/")
+		var n int64
+		_, err := fmt.Sscan(rv, &n)
+		require.NoError(t, err)
+		return n
+	}
+	require.True(t, slices.IsSortedFunc(got, func(a, b string) int { return cmp.Compare(rvOf(a), rvOf(b)) }), "RVs must not decrease: %v", got)
+	byRV := func(events []string) []string {
+		sorted := slices.Clone(events)
+		slices.SortFunc(sorted, func(a, b string) int { return cmp.Or(cmp.Compare(rvOf(a), rvOf(b)), cmp.Compare(a, b)) })
+		return sorted
+	}
+	require.Equal(t, byRV(want), byRV(got))
+}
+
+func TestPollingNotifierDeliversRowsBeforeABadRow(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		store := newFakePollStore()
+		events := startFakePoller(t, store)
+
+		// The row without a name can never be sent.
+		store.commitAt("g", "r", map[string]int64{"a": 1, "b": 2, "": 3})
+		waitTicks(10)
+		require.Equal(t, []string{"a/1", "b/2"}, drainEvents(events), "rows before a bad RV group must be delivered once")
+	})
+}
+
+func TestPollingNotifierObservesEachQuery(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		store := newFakePollStore()
+		metrics := resource.ProvideStorageMetrics(prometheus.NewRegistry())
+		events := startFakePoller(t, store, func(cfg *pollingNotifierConfig) {
+			cfg.pollPageSize = 2
+			cfg.storageMetrics = metrics
+		})
+
+		store.commitAt("g", "r", map[string]int64{"a": 1, "b": 2, "c": 3})
+		waitTicks(1)
+		require.Len(t, drainEvents(events), 3)
+
+		m := &dto.Metric{}
+		require.NoError(t, metrics.PollerLatency.Write(m))
+		require.Equal(t, uint64(store.pollCount()), m.GetHistogram().GetSampleCount(), "every history query must be observed")
 	})
 }

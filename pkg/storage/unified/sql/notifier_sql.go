@@ -205,7 +205,7 @@ func (p *pollingNotifier) poller(ctx context.Context, since groupResourceRV, str
 }
 
 // poll sends the events of a collection after since, one bounded page at a
-// time, and returns the RV up to which every page has been sent, which is
+// time, and returns the RV up to which every RV group has been sent, which is
 // since when nothing was sent. It stops paging once until is reached, so a
 // collection that keeps being written to cannot starve the others, and then
 // reports more, because rows past until may not have moved the latest RV
@@ -216,14 +216,13 @@ func (p *pollingNotifier) poll(ctx context.Context, grp string, res string, sinc
 	defer span.End()
 
 	limit := p.pollPageSize
-	var queryTime time.Duration
 	for {
 		start := time.Now()
 		records, err := p.historyPoll(ctx, grp, res, since, limit)
 		if err != nil {
 			return since, true, fmt.Errorf("poll history: %w", err)
 		}
-		queryTime += time.Since(start)
+		p.storageMetrics.PollerLatency.Observe(time.Since(start).Seconds())
 
 		full := len(records) >= limit
 		if full {
@@ -242,23 +241,30 @@ func (p *pollingNotifier) poll(ctx context.Context, grp string, res string, sinc
 			limit = p.pollPageSize
 		}
 
-		// Validate the whole page first so a bad row cannot interrupt an RV
-		// group that is already partly sent.
-		for _, rec := range records {
-			if rec.Key.Group == "" || rec.Key.Resource == "" || rec.Key.Name == "" {
-				return since, true, fmt.Errorf("missing key in response")
+		// Send one RV group at a time, validating it first, so a bad row
+		// neither interrupts a partly sent group nor holds back the groups
+		// before it.
+		for i := 0; i < len(records); {
+			rv := records[i].ResourceVersion
+			j := i
+			for j < len(records) && records[j].ResourceVersion == rv {
+				j++
 			}
-		}
-		for _, rec := range records {
-			if err := p.sendEvent(ctx, stream, rec); err != nil {
-				return since, true, err
+			group := records[i:j]
+			for _, rec := range group {
+				if rec.Key.Group == "" || rec.Key.Resource == "" || rec.Key.Name == "" {
+					return since, true, fmt.Errorf("missing key in response")
+				}
 			}
-		}
-		if len(records) > 0 {
-			since = records[len(records)-1].ResourceVersion
+			for _, rec := range group {
+				if err := p.sendEvent(ctx, stream, rec); err != nil {
+					return since, true, err
+				}
+			}
+			since = rv
+			i = j
 		}
 		if !full || since >= until {
-			p.storageMetrics.PollerLatency.Observe(queryTime.Seconds())
 			return since, full, nil
 		}
 	}
