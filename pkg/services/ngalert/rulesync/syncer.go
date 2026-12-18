@@ -9,6 +9,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/open-feature/go-sdk/openfeature"
+
 	"github.com/grafana/grafana-app-sdk/resource"
 
 	alertingrulesv0alpha1 "github.com/grafana/grafana/apps/alerting/rules/pkg/apis/alerting/v0alpha1"
@@ -20,9 +22,11 @@ import (
 	"github.com/grafana/grafana/pkg/services/dashboards"
 	"github.com/grafana/grafana/pkg/services/datasourceproxy"
 	"github.com/grafana/grafana/pkg/services/datasources"
+	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/services/folder"
 	"github.com/grafana/grafana/pkg/services/ngalert/models"
 	"github.com/grafana/grafana/pkg/services/ngalert/prom"
+	"github.com/grafana/grafana/pkg/services/ngalert/prom/groupwriter"
 	"github.com/grafana/grafana/pkg/services/ngalert/provisioning"
 	"github.com/grafana/grafana/pkg/services/org"
 	"github.com/grafana/grafana/pkg/setting"
@@ -70,6 +74,12 @@ type ruleService interface {
 	ReplaceRuleGroups(ctx context.Context, user identity.Requester, groups []*models.AlertRuleGroup, manager utils.ManagerProperties, versionMessage string) error
 	DeleteRuleGroups(ctx context.Context, user identity.Requester, manager utils.ManagerProperties, filterOpts *provisioning.FilterOptions) error
 	GetAlertGroupsWithFolderFullpath(ctx context.Context, user identity.Requester, filterOpts *provisioning.FilterOptions) ([]models.AlertRuleGroupWithFolderFullpath, error)
+}
+
+// groupWriter writes converted rule groups and their rule sequences, with the identity in the context.
+type groupWriter interface {
+	ReplaceGroups(ctx context.Context, orgID int64, groups []*models.AlertRuleGroup, manager utils.ManagerProperties, message string) error
+	DeleteGroups(ctx context.Context, orgID int64, groups []groupwriter.GroupKey, manager utils.ManagerProperties) error
 }
 
 // namespaceStore creates/looks up the folders the imported rules live in.
@@ -120,6 +130,7 @@ type ExternalRulerSyncer struct {
 	datasources    datasourceGetter
 	fetcher        rulerFetcher
 	ruleService    ruleService
+	groups         groupWriter
 	namespaceStore namespaceStore
 	orgStore       orgStore
 	// folderPermissions restricts the sync folder to admin-only modification.
@@ -158,6 +169,7 @@ func NewExternalRulerSyncer(
 	folderPermissions accesscontrol.FolderPermissionsService,
 	clientGenerator resource.ClientGenerator,
 	namespaceMapper request.NamespaceMapper,
+	groups groupWriter,
 ) *ExternalRulerSyncer {
 	return &ExternalRulerSyncer{
 		settings:          settings,
@@ -166,6 +178,7 @@ func NewExternalRulerSyncer(
 		datasources:       datasourceService,
 		fetcher:           NewRulerFetcher(proxy, logger),
 		ruleService:       ruleSvc,
+		groups:            groups,
 		namespaceStore:    namespaceStore,
 		orgStore:          orgStore,
 		folderPermissions: folderPermissions,
@@ -584,7 +597,7 @@ func (s *ExternalRulerSyncer) apply(ctx context.Context, user identity.Requester
 		}
 	}
 
-	if err := s.ruleService.ReplaceRuleGroups(ctx, user, groups, convertedPrometheusManager, versionMessage); err != nil {
+	if err := s.replaceGroups(ctx, user, orgID, groups, versionMessage); err != nil {
 		return "", &SyncError{Reason: ReasonSave, Cause: err}
 	}
 
@@ -687,11 +700,7 @@ func (s *ExternalRulerSyncer) prune(ctx context.Context, user identity.Requester
 		if _, ok := desired[groupKey{folderUID: g.FolderUID, group: g.Title}]; ok {
 			continue // still present upstream
 		}
-		if err := s.ruleService.DeleteRuleGroups(ctx, user, convertedPrometheusManager, &provisioning.FilterOptions{
-			NamespaceUIDs:               []string{g.FolderUID},
-			RuleGroups:                  []string{g.Title},
-			HasPrometheusRuleDefinition: new(true),
-		}); err != nil {
+		if err := s.deleteGroup(ctx, user, orgID, g.FolderUID, g.Title); err != nil {
 			return fmt.Errorf("delete stale rule group %q in folder %q: %w", g.Title, g.FolderUID, err)
 		}
 		s.logger.Info("Pruned external ruler rule group no longer present upstream", "folder_uid", g.FolderUID, "group", g.Title)
@@ -714,4 +723,33 @@ func (s *ExternalRulerSyncer) recordFailure(ctx context.Context, orgID int64, or
 		s.stateMu.Unlock()
 	}
 	s.recordSyncResult(ctx, orgID, uid, origin, syncErr, "", "")
+}
+
+// writesThroughRulesAPI reports whether synced groups are written through the rules API, with a rule
+// sequence for each group that has a recording rule, rather than through the provisioning service.
+func writesThroughRulesAPI(ctx context.Context) bool {
+	return openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagAlertingPrometheusConversionRuleSequences, false, openfeature.TransactionContext(ctx))
+}
+
+func (s *ExternalRulerSyncer) replaceGroups(ctx context.Context, user identity.Requester, orgID int64, groups []*models.AlertRuleGroup, versionMessage string) error {
+	if writesThroughRulesAPI(ctx) {
+		return s.groups.ReplaceGroups(ctx, orgID, groups, convertedPrometheusManager, versionMessage)
+	}
+	return s.ruleService.ReplaceRuleGroups(ctx, user, groups, convertedPrometheusManager, versionMessage)
+}
+
+func (s *ExternalRulerSyncer) deleteGroup(ctx context.Context, user identity.Requester, orgID int64, folderUID, title string) error {
+	if writesThroughRulesAPI(ctx) {
+		err := s.groups.DeleteGroups(ctx, orgID, []groupwriter.GroupKey{{FolderUID: folderUID, Title: title}}, convertedPrometheusManager)
+		// The group's converted rules can be gone already, which leaves nothing to prune.
+		if errors.Is(err, models.ErrAlertRuleGroupNotFound) {
+			return nil
+		}
+		return err
+	}
+	return s.ruleService.DeleteRuleGroups(ctx, user, convertedPrometheusManager, &provisioning.FilterOptions{
+		NamespaceUIDs:               []string{folderUID},
+		RuleGroups:                  []string{title},
+		HasPrometheusRuleDefinition: new(true),
+	})
 }
