@@ -13,7 +13,7 @@ import (
 
 	"github.com/grafana/grafana/pkg/infra/log"
 	apimodels "github.com/grafana/grafana/pkg/services/ngalert/api/tooling/definitions"
-	"github.com/grafana/grafana/pkg/services/ngalert/eval"
+	"github.com/grafana/grafana/pkg/services/ngalert/engine/eval"
 	ngmodels "github.com/grafana/grafana/pkg/services/ngalert/models"
 	rulestore "github.com/grafana/grafana/pkg/services/ngalert/store/rules"
 )
