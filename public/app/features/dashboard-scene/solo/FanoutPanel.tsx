@@ -55,10 +55,13 @@ export function FanoutPanel({
     gridAutoRows: `minmax(250px, auto)`,
     columnGap: theme.spacing(1),
     rowGap: theme.spacing(1),
-    // Grows with its charts instead of letting them overflow it, so its box holds them all: Composer places
-    // picks and pins on it. Its rows still stretch to fill the panel when the charts fit.
+    // Composer places picks and pins on this box, so it holds all its charts instead of letting them overflow it,
+    // and still fills the panel when they fit. Without flexShrink, a column flex parent (the dashboard body in panel
+    // view) shrinks it back to its minHeight. Without the width, a row flex parent sizes it to its widest legend.
     height: 'max-content',
     minHeight: '100%',
+    flexShrink: 0,
+    width: '100%',
   };
 
   return (
