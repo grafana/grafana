@@ -35,8 +35,10 @@ func (c *pluginAssetETags) get(pluginID, pluginVersion, assetPath string, f *plu
 		}
 	}
 
+	// Weak, because the gzip middleware can send this ETag for both the gzip and the
+	// identity body. http.ServeContent compares If-None-Match weakly, so 304 still works.
 	sum := sha256.Sum256(f.Content)
-	etag := `"` + hex.EncodeToString(sum[:]) + `"`
+	etag := `W/"` + hex.EncodeToString(sum[:]) + `"`
 	c.entries.Store(key, pluginAssetETag{
 		version: pluginVersion,
 		modTime: f.ModTime,

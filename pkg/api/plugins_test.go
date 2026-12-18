@@ -358,9 +358,17 @@ func Test_GetPluginAssets_CacheHeaders(t *testing.T) {
 	pluginDir := t.TempDir()
 	moduleContent := "module content"
 	require.NoError(t, os.WriteFile(filepath.Join(pluginDir, "module.js"), []byte(moduleContent), 0o600))
-	require.NoError(t, os.WriteFile(filepath.Join(pluginDir, "chunk.js"), []byte("chunk content"), 0o600))
-	moduleSum := sha256.Sum256([]byte(moduleContent))
-	moduleETag := `"` + hex.EncodeToString(moduleSum[:]) + `"`
+	chunkContent := "chunk content"
+	require.NoError(t, os.WriteFile(filepath.Join(pluginDir, "chunk.js"), []byte(chunkContent), 0o600))
+	weakETag := func(content string) string {
+		sum := sha256.Sum256([]byte(content))
+		return `W/"` + hex.EncodeToString(sum[:]) + `"`
+	}
+	moduleETag := weakETag(moduleContent)
+	expectedETags := map[string]string{
+		"module.js": moduleETag,
+		"chunk.js":  weakETag(chunkContent),
+	}
 
 	tcs := []struct {
 		name                 string
@@ -446,7 +454,7 @@ func Test_GetPluginAssets_CacheHeaders(t *testing.T) {
 			expectedCacheControl: "public, max-age=3600",
 		},
 		{
-			// Chunks can use a content hash as _cache, so only module.js is compared.
+			// The issue covers module.js only, so other files keep the current headers.
 			name:                 "other file with different _cache keeps public cache",
 			env:                  setting.Prod,
 			version:              "1.2.3",
@@ -489,11 +497,7 @@ func Test_GetPluginAssets_CacheHeaders(t *testing.T) {
 
 					require.Equal(t, tc.expectedStatus, sc.resp.Code)
 					assert.Equal(t, tc.expectedCacheControl, sc.resp.Header().Get("Cache-Control"))
-					if tc.file == "module.js" {
-						assert.Equal(t, moduleETag, sc.resp.Header().Get("ETag"))
-					} else {
-						assert.NotEmpty(t, sc.resp.Header().Get("ETag"))
-					}
+					assert.Equal(t, expectedETags[tc.file], sc.resp.Header().Get("ETag"))
 					if tc.expectedStatus == http.StatusOK {
 						assert.NotEmpty(t, sc.resp.Body.String())
 					}

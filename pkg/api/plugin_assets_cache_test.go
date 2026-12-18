@@ -15,7 +15,7 @@ import (
 func TestPluginAssetETags(t *testing.T) {
 	etagOf := func(content string) string {
 		sum := sha256.Sum256([]byte(content))
-		return `"` + hex.EncodeToString(sum[:]) + `"`
+		return `W/"` + hex.EncodeToString(sum[:]) + `"`
 	}
 	installedAt := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
 
