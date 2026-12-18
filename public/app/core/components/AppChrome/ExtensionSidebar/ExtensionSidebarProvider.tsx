@@ -287,12 +287,16 @@ export const ExtensionSidebarContextProvider = ({ children }: ExtensionSidebarCo
     }
   }, [isLoading, availableComponents, dockedComponentId]);
 
+  const previousFocusRef = useRef<HTMLElement | null>(null);
   const setDockedComponentWithProps = useCallback(
     (componentId: string | undefined, props?: Record<string, unknown>) => {
+      if (componentId !== undefined && dockedComponentId === undefined) {
+        previousFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      }
       setProps(props);
       setDockedComponentId(componentId);
     },
-    [setDockedComponentId]
+    [dockedComponentId, setDockedComponentId]
   );
 
   useEffect(() => {
@@ -347,6 +351,17 @@ export const ExtensionSidebarContextProvider = ({ children }: ExtensionSidebarCo
     shownComponentId.current = dockedComponentId;
     if (previous !== undefined && previous !== dockedComponentId) {
       notifyExtensionSidebarClosed();
+      if (dockedComponentId === undefined) {
+        const target = previousFocusRef.current;
+        previousFocusRef.current = null;
+        if (target?.isConnected) {
+          requestAnimationFrame(() => {
+            if (target.isConnected && (!document.activeElement || document.activeElement === document.body)) {
+              target.focus();
+            }
+          });
+        }
+      }
     }
   }, [dockedComponentId]);
   // The sizes were the shown extension's. A layout cleanup runs before the next extension's effects, where it declares
