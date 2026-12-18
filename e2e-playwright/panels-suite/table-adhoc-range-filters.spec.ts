@@ -1,9 +1,11 @@
 import { test, expect } from '@grafana/plugin-e2e';
 
+import { PINNED_FLAGS } from '../dashboard-new-layouts/pinnedFlags';
+
 import { waitForTableLoad } from './table-utils';
 
 test.use({
-  openFeature: { flags: { 'table.refresh': true } },
+  openFeature: { flags: { ...PINNED_FLAGS, 'table.refresh': true } },
   viewport: { width: 1600, height: 1200 },
 });
 

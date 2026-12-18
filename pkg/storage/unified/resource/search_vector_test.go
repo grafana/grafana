@@ -657,6 +657,22 @@ func TestVectorSearch_AuthzCompileErrorReturnsInternal(t *testing.T) {
 	assert.Equal(t, codes.Internal, status.Code(err))
 }
 
+func TestVectorSearch_AuthzMissingServicePermissionReturnsPermissionDenied(t *testing.T) {
+	key := validKey()
+	access := &erroringAccessClient{err: missingServicePermissionError(true, key.Group, key.Resource, "", "get")}
+	backend := &fakeVectorBackend{
+		results: []vector.VectorSearchResult{{UID: "u1", Score: 0.1}},
+	}
+	s := newTestSearchServer(newTestEmbedder(&fakeTextEmbedder{dim: 4}), backend, access)
+	_, err := s.VectorSearch(authedCtx(), &resourcepb.VectorSearchRequest{
+		Key: key, Query: "q",
+	})
+	res := rpcErrorResult(t, err)
+	assert.Equal(t, codes.PermissionDenied, status.Code(err))
+	assert.Equal(t, int32(http.StatusForbidden), res.GetCode())
+	assert.Contains(t, res.GetMessage(), key.Group+"/"+key.Resource+":get")
+}
+
 type erroringAccessClient struct {
 	fakeAccessClient
 	err error
