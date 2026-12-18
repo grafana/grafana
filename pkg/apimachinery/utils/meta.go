@@ -40,6 +40,14 @@ const (
 	LabelValueFolderTerminating = "true"
 )
 
+// LabelKeyTerminating is stamped on a resource whose delete has started but is held back by a
+// finalizer. Search indexes labels but not the deletion timestamp, so this is what lets a list
+// leave out resources that are already being deleted.
+const (
+	LabelKeyTerminating   = "grafana.app/terminating"
+	LabelValueTerminating = "true"
+)
+
 // AnnoKeyKubectlLastAppliedConfig is the annotation kubectl writes with the entire previous config
 const AnnoKeyKubectlLastAppliedConfig = "kubectl.kubernetes.io/last-applied-configuration"
 
