@@ -80,6 +80,7 @@ func TestLoginConfigHandler(t *testing.T) {
 		fake := ssosettingstests.NewFakeService()
 		fake.ExpectedSSOSettings = []*models.SSOSettings{
 			{Provider: "generic_oauth", Settings: map[string]any{"enabled": true, "name": "OAuth", "icon": "signin", "client_secret": "topsecret"}},
+			{Provider: "unknown", Settings: map[string]any{"enabled": true}},
 			{Provider: "github", Settings: map[string]any{"enabled": false, "name": "GitHub", "icon": "github"}},
 			{Provider: "ldap", Settings: map[string]any{
 				"enabled": true,
@@ -136,6 +137,18 @@ func TestLoginConfigHandler(t *testing.T) {
 
 		_, err := h.build(t.Context())
 		require.ErrorIs(t, err, errBoom)
+	})
+
+	t.Run("handle returns 500 without exposing SSO list errors", func(t *testing.T) {
+		fake := ssosettingstests.NewFakeService()
+		fake.ExpectedError = errors.New("SAML fallback failed")
+		h := NewLoginConfigHandler(&fakeConfigProvider{cfg: setting.NewCfg()}, fake)
+
+		rec := httptest.NewRecorder()
+		h.handle(rec, httptest.NewRequest(http.MethodGet, "/"+loginConfigPath, nil))
+
+		assert.Equal(t, http.StatusInternalServerError, rec.Code)
+		assert.NotContains(t, rec.Body.String(), fake.ExpectedError.Error())
 	})
 
 	t.Run("handle responds 500 without leaking the cause", func(t *testing.T) {
