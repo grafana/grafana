@@ -109,6 +109,9 @@ export const supportsWebhooks = (type?: RepoType): type is 'github' | 'githubEnt
   return type === 'github' || type === 'githubEnterprise' || type === 'gitlab' || type === 'bitbucket';
 };
 
+export const supportsPDCNetwork = (type?: RepoType) =>
+  type === 'git' || type === 'githubEnterprise' || type === 'gitlab';
+
 /**
  * Get repository configurations ordered by provider type priority:
  * 1. Git providers first (github, gitlab, bitbucket) - excludes pure git

@@ -15936,6 +15936,11 @@
       "submit-error": "Failed to create job for orphaned resources",
       "title": "This resource is managed by a repository that no longer exists"
     },
+    "pdc-network-field": {
+      "description": "If your Git server is not publicly accessible, use Private data source connect (PDC) to reach it through your network.",
+      "label": "PDC network (optional)",
+      "placeholder": "No PDC network, connect directly"
+    },
     "provisioning-wizard": {
       "on-submit": {
         "error": {
