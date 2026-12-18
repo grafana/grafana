@@ -64,6 +64,7 @@ func ProvideExtendedJWTWithPluginAuth(cfg *setting.Cfg, tracer trace.Tracer, plu
 	// Without a real signer, the plugins Grafana starts call its API with
 	// tokens from the local token exchange, which only this process can sign.
 	localKeys := false
+	hybrid := false
 	// Without audiences the verifier skips the audience check, and would then
 	// accept the tokens Grafana sends to plugins.
 	if pluginAuth.LocalTokens() && len(cfg.ExtJWTAuth.Audiences) > 0 {
@@ -73,6 +74,15 @@ func ProvideExtendedJWTWithPluginAuth(cfg *setting.Cfg, tracer trace.Tracer, plu
 		} else {
 			keys = local
 			localKeys = true
+		}
+	} else if pluginAuth != nil && pluginAuth.Hybrid && len(cfg.ExtJWTAuth.Audiences) > 0 {
+		// A real signer is configured too: trust both, picking the key by its ID.
+		both, err := v3.CompositeKeyRetriever(keys)
+		if err != nil {
+			logger.Error("Failed to get the local plugin signing key", "error", err)
+		} else {
+			keys = both
+			hybrid = true
 		}
 	}
 
@@ -87,6 +97,7 @@ func ProvideExtendedJWTWithPluginAuth(cfg *setting.Cfg, tracer trace.Tracer, plu
 	return &ExtendedJWT{
 		cfg:                 cfg,
 		localKeys:           localKeys,
+		hybrid:              hybrid,
 		log:                 logger,
 		namespaceMapper:     request.GetNamespaceMapper(cfg),
 		accessTokenVerifier: accessTokenVerifier,
@@ -100,7 +111,11 @@ type ExtendedJWT struct {
 	cfg *setting.Cfg
 	// localKeys is set when tokens are verified with the local plugin signing
 	// key, which enables the client without [auth.extended_jwt] enabled.
-	localKeys           bool
+	localKeys bool
+	// hybrid is set when tokens are verified with both the real signer's keys and
+	// the local plugin signing key. Only the locally signed ones are handled as
+	// local plugins' tokens (see isLocalToken).
+	hybrid              bool
 	log                 log.Logger
 	accessTokenVerifier authlib.Verifier[authlib.AccessTokenClaims]
 	accessTokenKeys     authlib.KeyRetriever
@@ -121,7 +136,8 @@ func (s *ExtendedJWT) Authenticate(ctx context.Context, r *authn.Request) (*auth
 	}
 
 	orgID := s.cfg.DefaultOrgID()
-	if s.localKeys {
+	local := s.localKeys || (s.hybrid && isLocalToken(jwtToken))
+	if local {
 		orgID, err = s.localTokenOrgID(accessTokenClaims.Rest.Namespace, r.OrgID)
 		if err != nil {
 			return nil, err
@@ -142,7 +158,7 @@ func (s *ExtendedJWT) Authenticate(ctx context.Context, r *authn.Request) (*auth
 	} else {
 		identity, err = s.authenticateAsService(*accessTokenClaims, jwtToken, orgID)
 	}
-	if err == nil && s.localKeys {
+	if err == nil && local {
 		// User sync must use the signed tenant even when no org was supplied in the request.
 		r.OrgID = orgID
 	}
@@ -173,7 +189,14 @@ func (s *ExtendedJWT) localTokenOrgID(namespace string, requestedOrgID int64) (i
 }
 
 func (s *ExtendedJWT) IsEnabled(context.Context) bool {
-	return s.cfg.ExtJWTAuth.Enabled || s.localKeys
+	return s.cfg.ExtJWTAuth.Enabled || s.localKeys || s.hybrid
+}
+
+// isLocalToken reports whether rawToken names the local plugin signing key, so
+// that it was signed by this Grafana for one of its plugins.
+func isLocalToken(rawToken string) bool {
+	parsed, err := jwt.ParseSigned(rawToken, []jose.SignatureAlgorithm{jose.ES256})
+	return err == nil && len(parsed.Headers) > 0 && parsed.Headers[0].KeyID == v3.LocalKeyID
 }
 
 func (s *ExtendedJWT) authenticateAsUserViaIDToken(
