@@ -233,10 +233,11 @@ export function ContentOutline({
         />
       )}
 
-      <div className={styles.outlineSection}>
-        <ScrollContainer>
-          <div className={styles.content}>
-            {!signalExplorerVisible && toggleButton}
+      {(!signalExplorerVisible || visibleOutlineItems.length > 0) && (
+        <div className={styles.outlineSection}>
+          <ScrollContainer>
+            <div className={styles.content}>
+              {!signalExplorerVisible && toggleButton}
             {visibleOutlineItems.map((item) => {
               // Icon-only mode has no label to save space on, so sections render open and lose the
               // collapse affordance — a lone chevron next to an icon reads as nothing at all.
@@ -314,9 +315,10 @@ export function ContentOutline({
                 </Fragment>
               );
             })}
-          </div>
-        </ScrollContainer>
-      </div>
+            </div>
+          </ScrollContainer>
+        </div>
+      )}
     </PanelContainer>
   );
 }
