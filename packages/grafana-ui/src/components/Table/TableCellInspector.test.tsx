@@ -139,4 +139,74 @@ describe('TableCellInspector', () => {
     expect(screen.queryByTestId('code-mirror-editor')).not.toBeInTheDocument();
     expect(screen.getByText('{"a":1}')).toBeInTheDocument();
   });
+
+  describe('large integers in JSON strings', () => {
+    it.each([
+      { name: 'array', value: '[9007199254740993]', expected: '[\n  9007199254740993\n]' },
+      { name: 'object', value: '{"id":9007199254740993}', expected: '{\n  "id": 9007199254740993\n}' },
+      {
+        name: 'nested object and array',
+        value: '{"ids":[9007199254740993,-9007199254740995],"nested":{"big":123456789012345678901234567890}}',
+        expected:
+          '{\n  "ids": [\n    9007199254740993,\n    -9007199254740995\n  ],\n  "nested": {\n    "big": 123456789012345678901234567890\n  }\n}',
+      },
+      {
+        name: 'number-looking text inside strings and escaped quotes',
+        value: '{"label":"id 9007199254740993 QquotedQ","id":9007199254740993}'.replace(
+          /Q/g,
+          String.fromCharCode(92) + '"'
+        ),
+        expected: '{\n  "label": "id 9007199254740993 QquotedQ",\n  "id": 9007199254740993\n}'.replace(
+          /Q/g,
+          String.fromCharCode(92) + '"'
+        ),
+      },
+      {
+        name: 'surrounding whitespace',
+        value: '  [9007199254740993] \n',
+        expected: '[\n  9007199254740993\n]',
+      },
+    ])('keeps the original digits in the code editor for a JSON $name', ({ value, expected }) => {
+      render(<TableCellInspector value={value} onDismiss={() => {}} mode={TableCellInspectorMode.code} />);
+      expect(mockCodeMirrorEditor).toHaveBeenLastCalledWith(expect.objectContaining({ value: expected }));
+    });
+
+    it('copies the original digits from the code editor tab', async () => {
+      const user = userEvent.setup();
+      render(
+        <TableCellInspector value={'{"id":9007199254740993}'} onDismiss={() => {}} mode={TableCellInspectorMode.code} />
+      );
+
+      await user.click(screen.getByText('Copy to Clipboard'));
+      expect(copyTextToClipboard).toHaveBeenLastCalledWith('{\n  "id": 9007199254740993\n}', expect.anything());
+    });
+
+    it('keeps a bare large integer string unchanged in the code editor', () => {
+      render(<TableCellInspector value="9007199254740993" onDismiss={() => {}} mode={TableCellInspectorMode.code} />);
+      expect(mockCodeMirrorEditor).toHaveBeenLastCalledWith(expect.objectContaining({ value: '9007199254740993' }));
+    });
+
+    it('keeps the original digits in the plain text tab', () => {
+      render(
+        <TableCellInspector value={'{"id":9007199254740993}'} onDismiss={() => {}} mode={TableCellInspectorMode.text} />
+      );
+      expect(screen.getByRole('dialog').querySelector('pre')?.textContent).toBe('{"id":9007199254740993}');
+    });
+
+    it('keeps the existing formatting for ordinary JSON', () => {
+      render(
+        <TableCellInspector
+          value={'{"a":[1,{"b":null},[],{}],"c":true,"d":"x","e":-1.5e3}'}
+          onDismiss={() => {}}
+          mode={TableCellInspectorMode.code}
+        />
+      );
+      expect(mockCodeMirrorEditor).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          value:
+            '{\n  "a": [\n    1,\n    {\n      "b": null\n    },\n    [],\n    {}\n  ],\n  "c": true,\n  "d": "x",\n  "e": -1.5e3\n}',
+        })
+      );
+    });
+  });
 });
