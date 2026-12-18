@@ -66,7 +66,7 @@ type Historian interface {
 
 // ImageCapturer captures images.
 //
-//go:generate mockgen -destination=image_mock.go -package=state github.com/grafana/grafana/pkg/services/ngalert/state ImageCapturer
+//go:generate mockgen -destination=image_mock.go -package=state github.com/grafana/grafana/pkg/services/ngalert/engine/state ImageCapturer
 type ImageCapturer interface {
 	NewImageForRule(ctx context.Context, r *enginerule.Rule) (*models.Image, error)
 }

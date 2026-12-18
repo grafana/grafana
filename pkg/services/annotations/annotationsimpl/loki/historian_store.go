@@ -32,7 +32,7 @@ import (
 
 const (
 	subsystem         = "annotations"
-	defaultQueryRange = 6 * time.Hour // from grafana/pkg/services/ngalert/state/historian/loki.go
+	defaultQueryRange = 6 * time.Hour // from grafana/pkg/services/ngalert/engine/state/historian/loki.go
 )
 
 var (
