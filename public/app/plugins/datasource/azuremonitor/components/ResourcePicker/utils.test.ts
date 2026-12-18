@@ -244,6 +244,68 @@ describe('AzureMonitor ResourcePicker utils', () => {
       });
     });
 
+    it('clears the custom namespace when the resource type changes', () => {
+      const query = createMockQuery();
+      const result = setResources(
+        { ...query, azureMonitor: { ...query.azureMonitor, customNamespace: 'microsoft.compute/virtualmachines' } },
+        'metrics',
+        [
+          {
+            subscription: 'sub',
+            resourceGroup: 'rg',
+            metricNamespace: 'Microsoft.DBforPostgreSQL/flexibleServers',
+            resourceName: 'pg1',
+            region: 'westus',
+          },
+        ]
+      );
+      expect(result.azureMonitor?.metricNamespace).toEqual('microsoft.dbforpostgresql/flexibleservers');
+      expect(result.azureMonitor?.customNamespace).toBeUndefined();
+    });
+
+    it('keeps the custom namespace when the resource type is unchanged', () => {
+      const query = createMockQuery();
+      const result = setResources(
+        { ...query, azureMonitor: { ...query.azureMonitor, customNamespace: 'azure.vm.windows.guestmetrics' } },
+        'metrics',
+        [
+          {
+            subscription: 'sub',
+            resourceGroup: 'rg',
+            metricNamespace: 'Microsoft.Compute/virtualMachines',
+            resourceName: 'vm2',
+            region: 'westus',
+          },
+        ]
+      );
+      expect(result.azureMonitor?.customNamespace).toEqual('azure.vm.windows.guestmetrics');
+    });
+
+    it('keeps the custom namespace when re-applying a storage account with a service namespace selected', () => {
+      const storageAccount = {
+        subscription: 'sub',
+        resourceGroup: 'rg',
+        metricNamespace: 'Microsoft.Storage/storageAccounts',
+        resourceName: 'acct',
+        region: 'westus',
+      };
+      const query = createMockQuery();
+      const result = setResources(
+        {
+          ...query,
+          azureMonitor: {
+            ...query.azureMonitor,
+            metricNamespace: 'microsoft.storage/storageaccounts/blobservices',
+            customNamespace: 'custom/namespace',
+            resources: [storageAccount],
+          },
+        },
+        'metrics',
+        [storageAccount]
+      );
+      expect(result.azureMonitor?.customNamespace).toEqual('custom/namespace');
+    });
+
     it('ignores a partially empty metrics resource', () => {
       expect(
         setResources(createMockQuery(), 'metrics', [
