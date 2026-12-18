@@ -3618,6 +3618,21 @@
     },
     {
       "metadata": {
+        "name": "grafana.drilldownFrontDoor",
+        "resourceVersion": "1797274187841",
+        "creationTimestamp": "2026-12-14T18:49:47Z"
+      },
+      "spec": {
+        "description": "Shows the Drilldown home page with the services from the Knowledge Graph at /drilldown",
+        "stage": "experimental",
+        "codeowner": "@grafana/observability-metrics",
+        "frontend": true,
+        "hideFromDocs": true,
+        "expression": "false"
+      }
+    },
+    {
+      "metadata": {
         "name": "grafana.dynamicTraceToLogs",
         "resourceVersion": "1789554268270",
         "creationTimestamp": "2026-07-24T14:05:58Z"
