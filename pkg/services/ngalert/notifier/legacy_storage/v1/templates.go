@@ -163,7 +163,7 @@ func forEachTemplateCall(list *parse.ListNode, dotIsRoot, dollarIsRoot bool, fn 
 
 // passesRootData reports whether the argument of a template call is exactly . or $ and holds the root data.
 func passesRootData(pipe *parse.PipeNode, dotIsRoot, dollarIsRoot bool) bool {
-	if pipe == nil || len(pipe.Decl) > 0 || len(pipe.Cmds) != 1 || len(pipe.Cmds[0].Args) != 1 {
+	if pipe == nil || len(pipe.Cmds) != 1 || len(pipe.Cmds[0].Args) != 1 {
 		return false
 	}
 	switch arg := pipe.Cmds[0].Args[0].(type) {
