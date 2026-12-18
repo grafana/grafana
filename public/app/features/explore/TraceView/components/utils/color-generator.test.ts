@@ -76,3 +76,12 @@ it('should not allow a color that looks similar to the previous color', () => {
   // #1F78C1 is the next color that has a contrast ratio >= 3 for the current theme
   expect(colorTwo).toBe('#1F78C1');
 });
+
+it('should not give a new key a color that another key already holds', () => {
+  theme = createTheme();
+  clear(theme);
+  const checkout = getColorByKey('checkout', theme);
+  getColorByKey('frontend', theme);
+  // payment hashes near frontend's color, and the next color apart from frontend is checkout's
+  expect(getColorByKey('payment', theme)).not.toBe(checkout);
+});
