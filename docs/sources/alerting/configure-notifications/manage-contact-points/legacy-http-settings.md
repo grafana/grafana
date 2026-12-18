@@ -61,14 +61,17 @@ Specify the authentication scheme and credentials to send in the Authorization h
 
 ## TLS
 
-Use TLS settings to verify the server certificate and select TLS versions for HTTP or SMTP connections. The Legacy integration editor doesn't provide fields for a custom CA certificate, client certificate, or client key.
+Use TLS settings to verify the server certificate and select TLS versions for HTTP or SMTP connections. Enter certificate and key material inline in PEM format. If you specify a client certificate or key, you must provide both.
 
-| Field               | Configuration name     | Properties | Description                                                                     |
-| ------------------- | ---------------------- | ---------- | ------------------------------------------------------------------------------- |
-| **Server name**     | `server_name`          |            | Server name to use for TLS negotiation and certificate verification.            |
-| **Skip verify**     | `insecure_skip_verify` |            | Skip server certificate verification. Leave this disabled to verify the server. |
-| **Min TLS Version** | `min_version`          |            | Lowest TLS version to allow.                                                    |
-| **Max TLS Version** | `max_version`          |            | Highest TLS version to allow.                                                   |
+| Field                  | Configuration name     | Properties                                                                                                      | Description                                                                     |
+| ---------------------- | ---------------------- | --------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| **CA Certificate**     | `ca`                   |                                                                                                                 | Custom CA certificate to verify the server's certificate chain.                 |
+| **Client Certificate** | `cert`                 |                                                                                                                 | Certificate to present to the server for client authentication.                 |
+| **Client Key**         | `key`                  | [secret](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/manage-contact-points/#secure-fields) | Private key for the client certificate.                                         |
+| **Server name**        | `server_name`          |                                                                                                                 | Server name to use for TLS negotiation and certificate verification.            |
+| **Skip verify**        | `insecure_skip_verify` |                                                                                                                 | Skip server certificate verification. Leave this disabled to verify the server. |
+| **Min TLS Version**    | `min_version`          |                                                                                                                 | Lowest TLS version to allow.                                                    |
+| **Max TLS Version**    | `max_version`          |                                                                                                                 | Highest TLS version to allow.                                                   |
 
 ## OAuth2
 
