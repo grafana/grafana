@@ -90,6 +90,20 @@ cover every kind.
   - `schema` is the OpenAPI v3 schema of the kind's `spec`.
   - There are no selectable fields yet: the router serves manifest kinds through `kindstore`,
     whose field selectors cover only `metadata.name`. They can be added once it supports them.
+- `spec.search`: optional `{ endpoint, trash, hybrid, global }`, the manifest kind's `search`. Only
+  `endpoint` takes effect: `false` stops the router mounting the kind's `/search`. Admission refuses
+  `true` for the others:
+  - `trash`: storage serves trash search only for the kinds it allows, so it's never mounted.
+  - `hybrid`: runtime kinds declare no embeddings.
+  - `global`: storage builds the namespace-wide index from the router's published manifests,
+    which leave out runtime groups, and checks its results by RBAC roles, which runtime groups
+    don't have.
+  There are no search fields yet, for the first of those reasons: storage wouldn't index them.
+- `spec.extensions`: optional `{ provisioning: { enabled }, ui: { icon, route, createRoute, label,
+  labelPlural } }`, the manifest kind's `extensions`. The UI routes must be pages of the
+  CustomAPI's plugin, under `/a/<plugin>/`, because that's the only place user interfaces follow a
+  kind's routes to; `route` must contain `{name}`. An API without a plugin can have the icon and
+  labels but no routes.
 
 There is no `spec.scope`: declared kinds are always namespaced.
 
@@ -120,6 +134,8 @@ function with no I/O, so the router can feed it from an informer.
   - The object schema is `{type: object, properties: {spec: <schema>}, required: [spec]}`, built with
     `app.VersionSchemaFromMap`.
   - The schema is deep-copied, because informer objects are shared.
+  - `Search` and `Extensions` are copied from `spec.search` and `spec.extensions`, and stay nil when
+    those are unset, so every manifest default applies.
 - APIs with no kinds are left out.
 - Some kinds are left out and returned as errors for the caller to log:
   - one whose API is missing
@@ -178,6 +194,11 @@ function with no I/O, so the router can feed it from an informer.
     read, checks only this.
   - The kind passes `ManifestData.Validate()` in a manifest of its own, which is how the router will
     see it.
+  - `spec.search` sets none of `trash`, `hybrid` and `global` to `true`.
+  - `spec.extensions.ui`: `icon` is a lowercase, dash-separated name, and each label is 1 to 63
+    characters. `route` and `createRoute` need the API to have a plugin, and each is a clean path of
+    at most 255 characters under `/a/<plugin>/`, with no escapes, query, fragment, or parameter
+    other than `route`'s required `{name}`.
 - **Update:** `spec.api`, `spec.kind` and `spec.resource` can't change, because the router serves
   stored objects by API group and resource. Schema changes are allowed. Compatibility checks come later.
 

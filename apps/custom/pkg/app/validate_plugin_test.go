@@ -369,3 +369,70 @@ func TestValidateCustomRoutesComponents(t *testing.T) {
 		})
 	}
 }
+
+func TestValidateCustomKindUIRoutes(t *testing.T) {
+	const pages = "/a/" + ownerPlugin + "/"
+	for name, tc := range map[string]struct {
+		route, createRoute string
+		wantErr            string
+	}{
+		"plugin pages":              {route: pages + "widgets/{name}", createRoute: pages + "widgets/new"},
+		"route only":                {route: pages + "widgets/{name}/edit"},
+		"create route with a slash": {createRoute: pages + "widgets/new/"},
+		"route without name":        {route: pages + "widgets", wantErr: "spec.extensions.ui.route must contain {name}"},
+		"another plugin's page":     {route: "/a/other-app/widgets/{name}", wantErr: `must be a page of plugin "test-delegate-app"`},
+		"plugin id prefix only":     {route: "/a/" + ownerPlugin + "x/{name}", wantErr: "must be a page of plugin"},
+		"plugin root":               {createRoute: pages, wantErr: "must be a page of plugin"},
+		"outside the plugin":        {createRoute: "/dashboards/new", wantErr: "must be a page of plugin"},
+		"absolute url":              {createRoute: "https://example.com" + pages, wantErr: "must be a page of plugin"},
+		"protocol relative":         {createRoute: "//example.com" + pages, wantErr: "must be a page of plugin"},
+		"dot segments":              {route: pages + "../../admin/{name}", wantErr: "must be a clean path"},
+		"escapes":                   {createRoute: pages + "%2e%2e/new", wantErr: "must be a path of letters"},
+		"query":                     {createRoute: pages + "new?x=1", wantErr: "must be a path of letters"},
+		"backslash":                 {createRoute: pages + `\new`, wantErr: "must be a path of letters"},
+		"another parameter":         {route: pages + "{name}/{id}", wantErr: "with {name} as its only parameter"},
+		"name in create route":      {createRoute: pages + "{name}", wantErr: "with {name} as its only parameter"},
+		"too long":                  {route: pages + strings.Repeat("w", 255) + "/{name}", wantErr: "must be at most 255 characters"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			def := kindDef("stacks-1", "inventory", "Widget", "widgets")
+			ui := &customv0alpha1.CustomKindKindUI{}
+			if tc.route != "" {
+				ui.Route = &tc.route
+			}
+			if tc.createRoute != "" {
+				ui.CreateRoute = &tc.createRoute
+			}
+			def.Spec.Extensions = &customv0alpha1.CustomKindKindExtensions{Ui: ui}
+			err := newValidator(pluginStore(Caller{Plugin: ownerPlugin})).validateCustomKind(t.Context(), &app.AdmissionRequest{Action: resource.AdmissionActionCreate, Object: def})
+			if tc.wantErr == "" {
+				require.NoError(t, err)
+				return
+			}
+			require.ErrorContains(t, err, tc.wantErr)
+		})
+	}
+}
+
+func TestValidateCustomKindUIRouteNameOutsidePluginSegment(t *testing.T) {
+	// With the name replaced by "name", /a/my-{name}-app/ reads as the plugin's
+	// own pages, but an object named foo would link to plugin my-foo-app.
+	const plugin = "my-name-app"
+	store := &fakeStore{
+		apis:   map[resource.Identifier]*customv0alpha1.CustomAPI{{Namespace: "stacks-1", Name: "inventory"}: pluginAPI("stacks-1", "inventory", plugin)},
+		caller: Caller{Plugin: plugin},
+	}
+	for _, route := range []string{"/a/my-{name}-app/widgets", "/a/{name}/widgets"} {
+		t.Run(route, func(t *testing.T) {
+			def := kindDef("stacks-1", "inventory", "Widget", "widgets")
+			def.Spec.Extensions = &customv0alpha1.CustomKindKindExtensions{Ui: &customv0alpha1.CustomKindKindUI{Route: new(route)}}
+			err := newValidator(store).validateCustomKind(t.Context(), &app.AdmissionRequest{Action: resource.AdmissionActionCreate, Object: def})
+			require.ErrorContains(t, err, `must be a page of plugin "my-name-app"`)
+		})
+	}
+
+	def := kindDef("stacks-1", "inventory", "Widget", "widgets")
+	def.Spec.Extensions = &customv0alpha1.CustomKindKindExtensions{Ui: &customv0alpha1.CustomKindKindUI{Route: new("/a/my-name-app/widgets/{name}")}}
+	err := newValidator(store).validateCustomKind(t.Context(), &app.AdmissionRequest{Action: resource.AdmissionActionCreate, Object: def})
+	require.NoError(t, err)
+}
