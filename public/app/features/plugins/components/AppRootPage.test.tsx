@@ -307,7 +307,6 @@ describe('AppRootPage', () => {
       new Error(
         `${message} (SystemJS Error#${code} https://github.com/systemjs/systemjs/blob/main/docs/errors.md#${code})`
       );
-    // importPluginModule wraps every SystemJS error like this.
     const importError = (cause: unknown) => new Error('Could not load plugin', { cause });
     const appWithRoot = (root: AppPlugin['root']) => {
       const plugin = new AppPlugin();

@@ -60,7 +60,7 @@ interface State {
   plugin?: AppPlugin | null;
   // Used to display a tab navigation (used before the new Top Nav)
   pluginNav: NavModel | null;
-  // Set when the browser could not load the plugin files, for example during an update of the plugin.
+  // Set when the browser could not load the plugin files.
   filesLoadError?: string;
 }
 
@@ -88,7 +88,7 @@ function AppRootPage({ pluginId: pluginIdProp, pluginNavSection }: Props) {
   const grafanaContext = useGrafana();
 
   useEffect(() => {
-    // Show the loader, not the result of the previous app, while the next app loads.
+    // Hide the previous app's result while the next app loads.
     dispatch(stateSlice.actions.setState({ loading: true, filesLoadError: undefined }));
     loadAppPlugin(pluginId, dispatch);
   }, [pluginId]);
