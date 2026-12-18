@@ -84,7 +84,11 @@ func authorizeRemoteRequest(ctx context.Context, req *authzv1.LegacyGetUserPermi
 	if !ok {
 		return types.NamespaceInfo{}, status.Error(codes.Unauthenticated, "authenticated caller required")
 	}
-	if !authzlib.CheckServicePermissions(caller, "authz.grafana.app", "userpermissions", "", "get").Allowed {
+	// The request body names the target identity. A token that acts on behalf of
+	// a user must not choose it, so only service calls are accepted.
+	permission := authzlib.CheckServicePermissions(caller, "authz.grafana.app", "userpermissions", "", "get")
+	trace.SpanFromContext(ctx).SetAttributes(attribute.Bool("caller.service_call", permission.ServiceCall))
+	if !permission.ServiceCall || !permission.Allowed {
 		return types.NamespaceInfo{}, status.Error(codes.PermissionDenied, "user permissions request denied")
 	}
 	if req == nil || req.Identity == nil {
