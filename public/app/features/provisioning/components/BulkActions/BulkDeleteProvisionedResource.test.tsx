@@ -310,6 +310,28 @@ describe('BulkDeleteProvisionedResource', () => {
     expect(posted.body!.delete).not.toHaveProperty('ref');
   });
 
+  it('starts on the configured branch of a write-first repository even when the branch template is enforced', async () => {
+    // Bulk actions don't apply the branch template, so the workflow order alone decides the default.
+    const enforcedWriteFirstRepository: RepositoryView = {
+      name: 'test-folder',
+      type: 'github',
+      title: 'Test Repository',
+      target: 'folder',
+      branch: 'main',
+      workflows: ['write', 'branch'],
+      branchOptions: { nameTemplate: 'grafana/{{action}}', enforceTemplate: true },
+    };
+    const { user, posted } = setup(enforcedWriteFirstRepository);
+
+    await screen.findByRole('button', { name: /Delete/i });
+    expect(screen.queryByDisplayValue(/bulk-delete\//)).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /Delete/i }));
+
+    await waitFor(() => expect(posted.body).toBeDefined());
+    expect(posted.body!.delete).not.toHaveProperty('ref');
+  });
+
   it('shows the branch success message when the job completes on the branch workflow', async () => {
     // Default repo has workflows ['branch', 'write'], so the default workflow is 'branch'.
     const { user } = setup(null);
