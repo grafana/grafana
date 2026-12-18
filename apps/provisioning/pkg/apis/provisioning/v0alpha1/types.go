@@ -535,6 +535,9 @@ type RepositorySpec struct {
 	// The connection the repository references.
 	// This means the Repository is interacting with git via a Connection.
 	Connection *ConnectionInfo `json:"connection,omitempty"`
+
+	// The PDC network ID to reach the git server through. Empty connects directly.
+	SocksProxyUsername string `json:"socksProxyUsername,omitempty"`
 }
 
 func (RepositorySpec) OpenAPIModelName() string {

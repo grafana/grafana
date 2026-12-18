@@ -27,10 +27,17 @@ func ProvideFactory() *Factory {
 // ClientOptions holds the optional configuration for a GitHub client.
 type ClientOptions struct {
 	customServerURL string
+	httpClient      *http.Client
 }
 
 // ClientOption customizes how a GitHub client is created.
 type ClientOption func(*ClientOptions)
+
+func WithHTTPClient(httpClient *http.Client) ClientOption {
+	return func(o *ClientOptions) {
+		o.httpClient = httpClient
+	}
+}
 
 // WithCustomServerURL resolves a GitHub repo/web URL into the REST API base URL for its
 // deployment type and targets the client at it. An empty url or github.com keeps the default
@@ -72,6 +79,9 @@ func (r *Factory) New(owner, repo string, ghToken resource.RawSecureValue, opts 
 	httpClient := &http.Client{}
 	if r.Client != nil {
 		client := *r.Client
+		httpClient = &client
+	} else if options.httpClient != nil {
+		client := *options.httpClient
 		httpClient = &client
 	}
 	if !ghToken.IsZero() {

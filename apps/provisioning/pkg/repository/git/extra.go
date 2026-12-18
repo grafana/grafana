@@ -3,6 +3,7 @@ package git
 import (
 	"context"
 	"fmt"
+	"net/http"
 
 	provisioning "github.com/grafana/grafana/apps/provisioning/pkg/apis/provisioning/v0alpha1"
 	"github.com/grafana/grafana/apps/provisioning/pkg/repository"
@@ -17,16 +18,29 @@ type extra struct {
 	metrics       *repository.OperationMetrics
 	clientMetrics *ClientMetrics
 	userAgent     string
+	httpClient    func(ctx context.Context, r *provisioning.Repository) (*http.Client, error)
 }
 
-func Extra(decrypter repository.Decrypter, allowInsecure bool, metrics *repository.OperationMetrics, clientMetrics *ClientMetrics, userAgent string) repository.Extra {
-	return &extra{
+type ExtraOption func(*extra)
+
+func WithHTTPClient(httpClient func(ctx context.Context, r *provisioning.Repository) (*http.Client, error)) ExtraOption {
+	return func(e *extra) {
+		e.httpClient = httpClient
+	}
+}
+
+func Extra(decrypter repository.Decrypter, allowInsecure bool, metrics *repository.OperationMetrics, clientMetrics *ClientMetrics, userAgent string, opts ...ExtraOption) repository.Extra {
+	e := &extra{
 		decrypter:     decrypter,
 		allowInsecure: allowInsecure,
 		metrics:       metrics,
 		clientMetrics: clientMetrics,
 		userAgent:     userAgent,
 	}
+	for _, opt := range opts {
+		opt(e)
+	}
+	return e
 }
 
 func (e *extra) Type() provisioning.RepositoryType {
@@ -50,6 +64,13 @@ func (e *extra) Build(ctx context.Context, r *provisioning.Repository) (reposito
 		return nil, fmt.Errorf("unable to decrypt signing key: %w", err)
 	}
 
+	var httpClient *http.Client
+	if e.httpClient != nil {
+		if httpClient, err = e.httpClient(ctx, r); err != nil {
+			return nil, err
+		}
+	}
+
 	return NewRepository(ctx, r, RepositoryConfig{
 		URL:              cfg.URL,
 		Branch:           cfg.Branch,
@@ -61,6 +82,7 @@ func (e *extra) Build(ctx context.Context, r *provisioning.Repository) (reposito
 		SMIMECertificate: SMIMECertificateFromSpec(r),
 		SkipGitSuffix:    true,
 		UserAgent:        e.userAgent,
+		HTTPClient:       httpClient,
 	}, e.metrics, e.clientMetrics)
 }
 
