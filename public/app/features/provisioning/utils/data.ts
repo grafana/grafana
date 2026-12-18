@@ -190,6 +190,8 @@ export const dataToSpec = (data: RepositoryFormData, connectionName?: string): R
 
   if (finalConnectionName) {
     spec.connection = { name: finalConnectionName };
+  } else if (data.socksProxyUsername) {
+    spec.socksProxyUsername = data.socksProxyUsername;
   }
 
   // We need to deep clone the data, so it doesn't become immutable
