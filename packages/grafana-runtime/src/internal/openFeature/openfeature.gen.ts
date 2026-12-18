@@ -380,6 +380,8 @@ export const FlagKeys = {
   PreferLibraryPanelTitle: "preferLibraryPanelTitle",
   /** Enables possibility to preserve dashboard variables and time range when navigating between dashboards */
   PreserveDashboardStateWhenNavigating: "preserveDashboardStateWhenNavigating",
+  /** Lets Git Sync repositories reach git servers through Private Data source Connect */
+  ProvisioningPdc: "provisioning.pdc",
   /** Enable export functionality for provisioned resources */
   ProvisioningExport: "provisioningExport",
   /** Enables public dashboard sharing to be restricted to only allowed emails */
@@ -2463,6 +2465,17 @@ export const useFlagPreferLibraryPanelTitle = (options?: ReactFlagEvaluationOpti
  */
 export const useFlagPreserveDashboardStateWhenNavigating = (options?: ReactFlagEvaluationOptions): boolean => {
   return useFlag("preserveDashboardStateWhenNavigating", false, options).value;
+};
+
+/**
+ * Lets Git Sync repositories reach git servers through Private Data source Connect
+ *
+ * **Details:**
+ * - flag key: `provisioning.pdc`
+ * - default value: `false`
+ */
+export const useFlagProvisioningPdc = (options?: ReactFlagEvaluationOptions): boolean => {
+  return useFlag("provisioning.pdc", false, options).value;
 };
 
 /**
