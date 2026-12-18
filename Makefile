@@ -39,6 +39,7 @@ GO_BUILD_ENV = \
 	GOOS=$(OS) \
 	GOARCH=$(ARCH) \
 	$(if $(ARM),GOARM=$(ARM))
+# The Enterprise overlay selects its entrypoint in local/Makefile before this default.
 GO_BUILD_CMD ?= ./pkg/cmd/grafana
 GO_BUILD_ARGS = \
 	-buildvcs=false \
