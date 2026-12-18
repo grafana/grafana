@@ -6,7 +6,6 @@ import (
 
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	enginerule "github.com/grafana/grafana/pkg/services/ngalert/engine/rule"
-	ngmodels "github.com/grafana/grafana/pkg/services/ngalert/models"
 	"github.com/grafana/grafana/pkg/setting"
 )
 
@@ -65,9 +64,8 @@ func jitterOffsetInTicks(unit enginerule.EvalUnitKey, interval, baseInterval tim
 // JitterOffsetInDuration gives the jitter offset for a rule evaluated on its own, in terms of a duration relative
 // to its interval and a base interval. A rule in a stored sequence takes the sequence's offset in the scheduler,
 // which this function cannot know.
-func JitterOffsetInDuration(r *ngmodels.AlertRule, baseInterval time.Duration, strategy JitterStrategy) time.Duration {
-	decoded := enginerule.Decode([]*ngmodels.AlertRule{r}, nil, nil, enginerule.DecodeOptions{})[0]
-	return time.Duration(jitterOffsetInTicks(decoded.EvalUnit(), decoded.Interval(), baseInterval, strategy)) * baseInterval
+func JitterOffsetInDuration(r *enginerule.Rule, baseInterval time.Duration, strategy JitterStrategy) time.Duration {
+	return time.Duration(jitterOffsetInTicks(r.EvalUnit(), r.Interval(), baseInterval, strategy)) * baseInterval
 }
 
 func jitterHash(unit enginerule.EvalUnitKey) uint64 {

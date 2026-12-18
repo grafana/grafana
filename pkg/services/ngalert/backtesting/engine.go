@@ -107,7 +107,19 @@ func (e *Engine) Test(ctx context.Context, user identity.Requester, rule *models
 		warns = append(warns, "Jitter is enabled, but rule UID is not set. Ignore jitter. The results of testing will be different than real evaluations")
 		effectiveStrategy = schedule.JitterNever
 	}
-	jitterOffset := schedule.JitterOffsetInDuration(rule, e.baseInterval, effectiveStrategy)
+
+	// Ensure fallback if empty string is passed
+	if folderTitle == "" {
+		folderTitle = "Backtesting"
+	}
+	r := enginerule.Decode(
+		[]*models.AlertRule{rule},
+		map[models.FolderKey]string{rule.GetFolderKey(): folderTitle},
+		nil,
+		enginerule.DecodeOptions{Features: e.featureToggles, MinInterval: e.minInterval},
+	)[0]
+
+	jitterOffset := schedule.JitterOffsetInDuration(r, e.baseInterval, effectiveStrategy)
 	firstEval, err := getFirstEvaluationTime(from, rule, e.baseInterval, jitterOffset)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %s", ErrInvalidInputData, err)
@@ -169,16 +181,6 @@ func (e *Engine) Test(ctx context.Context, user identity.Requester, rule *models
 		return nil, err
 	}
 
-	// Ensure fallback if empty string is passed
-	if folderTitle == "" {
-		folderTitle = "Backtesting"
-	}
-	r := enginerule.Decode(
-		[]*models.AlertRule{rule},
-		map[models.FolderKey]string{rule.GetFolderKey(): folderTitle},
-		nil,
-		enginerule.DecodeOptions{Features: e.featureToggles, MinInterval: e.minInterval},
-	)[0]
 	extraLabels := state.GetRuleExtraLabels(r, folderTitle, !e.disableGrafanaFolder)
 
 	processFn := func(idx int, currentTime time.Time, results eval.Results) (bool, error) {
