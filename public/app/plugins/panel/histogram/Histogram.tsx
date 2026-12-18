@@ -124,21 +124,24 @@ const prepConfig = (frame: DataFrame, theme: GrafanaTheme2) => {
           return uPlot.rangeLog(wantedMin, (wantedMax ?? 1) * bucketFactor, 2, true);
         }
       : (u, wantedMin, wantedMax) => {
+          const xValues = u.data[0];
+          const fullRangeMax = xValues[xValues.length - 1];
+          const isSingleBucket = xValues.length === 1;
+
           // these settings will prevent zooming, probably okay?
           if (xScaleMin != null) {
             wantedMin = xScaleMin;
           }
           if (xScaleMax != null) {
             wantedMax = xScaleMax;
-          } else if (isOneValue) {
-            wantedMax = bucketSize; // if theres only one bucket, the max is the size of that bucket
+          } else if (isSingleBucket) {
+            wantedMax = isOrdinalX ? bucketSize : fullRangeMax;
           }
-
-          let fullRangeMax = u.data[0][u.data[0].length - 1];
 
           // isOrdinalX is when we have classic histograms, which are LE, ordinal X, and already have 0 dummy bucket prepended
           // else we have calculated histograms which are GE and cardinal+linear X, and have no next dummy bucket appended
-          wantedMin = incrRoundUp(wantedMin, bucketSize);
+          wantedMin =
+            isSingleBucket && !isOrdinalX && xScaleMin == null ? fullRangeMax : incrRoundUp(wantedMin, bucketSize);
           wantedMax =
             !isOrdinalX && wantedMax === fullRangeMax ? wantedMax + bucketSize : incrRoundDn(wantedMax, bucketSize);
 
