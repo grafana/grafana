@@ -134,18 +134,23 @@ function AppRootPage({ pluginId: pluginIdProp, pluginNavSection }: Props) {
   const pluginRoot = plugin.root && (
     <PluginContextProvider meta={plugin.meta}>
       <PluginErrorBoundary
-        fallback={({ error, errorInfo }) => {
+        onError={(error, info) => {
+          console.error(`Plugin "${pluginId}" failed to load:`, error, info);
           const details = getPluginFilesLoadErrorDetails(error);
-          return details !== undefined ? (
-            <PluginFilesLoadError details={details} />
-          ) : (
+          if (details !== undefined) {
+            // The plugin can own the page, so show the message on a page of our own.
+            dispatch(stateSlice.actions.setState({ plugin: null, loading: false, filesLoadError: details }));
+          }
+        }}
+        fallback={({ error, errorInfo }) =>
+          getPluginFilesLoadErrorDetails(error) !== undefined ? null : (
             <ErrorWithStack
               title={t('plugins.app-root-page.error-loading-plugin', 'Plugin failed to load')}
               error={error}
               errorInfo={errorInfo}
             />
-          );
-        }}
+          )
+        }
       >
         <RestrictedGrafanaApisProvider pluginId={pluginId}>
           <ExtensionRegistriesProvider

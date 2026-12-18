@@ -1,5 +1,5 @@
 import { Trans, t } from '@grafana/i18n';
-import { Banner, Button, CollapsableSection, Stack } from '@grafana/ui';
+import { Banner, Button, CollapsableSection, Stack, Text } from '@grafana/ui';
 
 interface Props {
   details?: string;
@@ -22,7 +22,10 @@ export function PluginFilesLoadError({ details }: Props) {
           the browser cache or contact your Grafana administrator.
         </Trans>
         {details && (
-          <CollapsableSection label={t('plugins.files-load-error.details', 'Error details')} isOpen={false}>
+          <CollapsableSection
+            label={<Text variant="body">{t('plugins.files-load-error.details', 'Error details')}</Text>}
+            isOpen={false}
+          >
             <pre>{details}</pre>
           </CollapsableSection>
         )}

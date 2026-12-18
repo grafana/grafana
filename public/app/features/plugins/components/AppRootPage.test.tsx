@@ -348,6 +348,7 @@ describe('AppRootPage', () => {
       renderUnderRouter('', pluginId);
 
       expect(await screen.findByText('Unable to load the plugin files')).toBeVisible();
+      expect(screen.getByText('Unable to load the plugin files').closest('[data-page-card]')).toBeInTheDocument();
       expect(screen.queryByText('Plugin failed to load')).not.toBeInTheDocument();
       expect(reload).not.toHaveBeenCalled();
       expect(hrefSetter).not.toHaveBeenCalled();
@@ -372,6 +373,7 @@ describe('AppRootPage', () => {
       renderUnderRouter('', pluginId);
 
       expect(await screen.findByText('Unable to load the plugin files')).toBeVisible();
+      expect(screen.getByText('Unable to load the plugin files').closest('[data-page-card]')).toBeInTheDocument();
       expect(screen.queryByText('App not found')).not.toBeInTheDocument();
       expect(reload).not.toHaveBeenCalled();
       expect(hrefSetter).not.toHaveBeenCalled();
