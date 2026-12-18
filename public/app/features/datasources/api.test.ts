@@ -17,9 +17,9 @@ import {
   setBackendSrv,
 } from '@grafana/runtime';
 import {
-  areAllInstalledDatasourcePluginsKnown,
   FlagKeys,
   getDataSourceConnections,
+  getDatasourcePluginInstalledCheck,
   getFeatureFlagClient,
   isMTDataSourceFillEnabled,
   setAPIDiscoveryForTesting,
@@ -51,7 +51,7 @@ jest.mock('@grafana/runtime', () => ({
 }));
 jest.mock('@grafana/runtime/internal', () => ({
   ...jest.requireActual('@grafana/runtime/internal'),
-  areAllInstalledDatasourcePluginsKnown: jest.fn(),
+  getDatasourcePluginInstalledCheck: jest.fn(),
   getFeatureFlagClient: jest.fn(),
   isMTDataSourceFillEnabled: jest.fn(),
   getDataSourceConnections: jest.fn(),
@@ -60,7 +60,7 @@ jest.mock('@grafana/runtime/internal', () => ({
 const mockGetFeatureFlagClient = jest.mocked(getFeatureFlagClient);
 const mockIsMTDataSourceFillEnabled = jest.mocked(isMTDataSourceFillEnabled);
 const mockGetDataSourceConnections = jest.mocked(getDataSourceConnections);
-const mockAreAllInstalledDatasourcePluginsKnown = jest.mocked(areAllInstalledDatasourcePluginsKnown);
+const mockGetDatasourcePluginInstalledCheck = jest.mocked(getDatasourcePluginInstalledCheck);
 const orphanConnection = {
   uid: 'orphan',
   name: 'Orphan',
@@ -136,7 +136,7 @@ describe('Datasources / API', () => {
     stubCRUDApisEnabled(false);
     mockIsMTDataSourceFillEnabled.mockReturnValue(false);
     mockGetDataSourceConnections.mockResolvedValue([]);
-    mockAreAllInstalledDatasourcePluginsKnown.mockResolvedValue(true);
+    mockGetDatasourcePluginInstalledCheck.mockResolvedValue((type) => type !== 'not-installed');
     setDataSourceInstanceSettings({ Marvin: marvinSettings, '-- Grafana --': grafanaSettings }, 'Marvin');
     config.namespace = 'default';
   });
@@ -251,18 +251,17 @@ describe('Datasources / API', () => {
       expect(error.dataSource).toEqual({ uid: 'orphan', name: 'Orphan', pluginType: 'not-installed' });
     });
 
-    it('should reject as unknown when the installed plugins are not all known', async () => {
+    it('should reject as unknown when it is unknown whether the plugin is installed', async () => {
       stubCRUDApisEnabled(true);
-      mockAreAllInstalledDatasourcePluginsKnown.mockResolvedValue(false);
+      mockGetDatasourcePluginInstalledCheck.mockResolvedValue(() => undefined);
       mockGetDataSourceConnections.mockResolvedValue([orphanConnection]);
 
       await expect(getDataSourceByUid('orphan')).rejects.toThrow('Could not find data source group with uid: "orphan"');
-      expect(mockGetDataSourceConnections).not.toHaveBeenCalled();
     });
 
     it('should reject as unknown when the installed plugins cannot be loaded', async () => {
       stubCRUDApisEnabled(true);
-      mockAreAllInstalledDatasourcePluginsKnown.mockRejectedValue(new Error('Plugin metas failed to load'));
+      mockGetDatasourcePluginInstalledCheck.mockRejectedValue(new Error('Plugin metas failed to load'));
       mockGetDataSourceConnections.mockResolvedValue([orphanConnection]);
 
       await expect(getDataSourceByUid('orphan')).rejects.toThrow('Could not find data source group with uid: "orphan"');

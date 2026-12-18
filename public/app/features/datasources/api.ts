@@ -4,10 +4,10 @@ import { lastValueFrom } from 'rxjs';
 import { type DataSourceSettings, type DataSourceJsonData } from '@grafana/data';
 import { config, getDataSourceInstanceList, isFetchError } from '@grafana/runtime';
 import {
-  areAllInstalledDatasourcePluginsKnown,
   type DataSourceConnectionWithMeta,
   FlagKeys,
   getDataSourceConnections,
+  getDatasourcePluginInstalledCheck,
   getFeatureFlagClient,
   isMTDataSourceFillEnabled,
 } from '@grafana/runtime/internal';
@@ -61,14 +61,14 @@ const getApiGroupNotFoundError = (uid: string) => new Error(`Could not find data
 
 // The cache drops data sources whose plugin is not installed, so the group lookup can't tell them apart.
 async function getDataSourceLoadError(uid: string): Promise<Error> {
-  if (!(await areAllInstalledDatasourcePluginsKnown().catch(() => false))) {
-    return getApiGroupNotFoundError(uid);
-  }
-  const connection = await getDataSourceConnections().then(
-    (connections) => connections.find((c) => c.uid === uid),
-    () => undefined
-  );
-  if (connection && !connection.meta) {
+  const [isPluginInstalled, connection] = await Promise.all([
+    getDatasourcePluginInstalledCheck().catch(() => undefined),
+    getDataSourceConnections().then(
+      (connections) => connections.find((c) => c.uid === uid),
+      () => undefined
+    ),
+  ]);
+  if (connection && isPluginInstalled?.(connection.type) === false) {
     return new DataSourcePluginNotInstalledError({ uid, name: connection.name, pluginType: connection.type });
   }
   return getApiGroupNotFoundError(uid);

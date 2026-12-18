@@ -7,7 +7,7 @@ import { locationUtil, type DataSourceSettings, type GrafanaTheme2 } from '@graf
 import { selectors } from '@grafana/e2e-selectors';
 import { Trans, t } from '@grafana/i18n';
 import { useFavoriteDatasources, type FavoriteDatasources } from '@grafana/runtime';
-import { areAllInstalledDatasourcePluginsKnown, getDatasourcePluginMetas } from '@grafana/runtime/internal';
+import { getDatasourcePluginInstalledCheck } from '@grafana/runtime/internal';
 import { Alert, EmptyState, LinkButton, TextLink, useStyles2, useTheme2 } from '@grafana/ui';
 import { useQueryParams } from 'app/core/hooks/useQueryParams';
 import { contextSrv } from 'app/core/services/context_srv';
@@ -64,16 +64,9 @@ export function DataSourcesList() {
   );
 }
 
-/** Undefined unless every installed plugin is known, so that a missing meta means the plugin is not installed. */
-export function useIsPluginInstalled(): ((type: string) => boolean) | undefined {
-  const { value } = useAsync(async () => {
-    if (!(await areAllInstalledDatasourcePluginsKnown())) {
-      return undefined;
-    }
-    const metas = await getDatasourcePluginMetas();
-    const installed = new Set(metas.flatMap((meta) => [meta.id, ...(meta.aliasIDs ?? [])]));
-    return (type: string) => installed.has(type);
-  }, []);
+/** Undefined while the installed plugins load, or when they can't be loaded. */
+export function useIsPluginInstalled(): ((type: string) => boolean | undefined) | undefined {
+  const { value } = useAsync(() => getDatasourcePluginInstalledCheck(), []);
 
   return value;
 }
@@ -89,8 +82,8 @@ export type ViewProps = {
   showFavoritesOnly?: boolean;
   handleFavoritesCheckboxChange?: (value: boolean) => void;
   favoriteDataSources?: FavoriteDatasources;
-  /** Undefined while the installed plugins are unknown, so no data source is marked. */
-  isPluginInstalled?: (type: string) => boolean;
+  /** Only a data source whose plugin is known to be missing (`false`) is marked; `undefined` means unknown. */
+  isPluginInstalled?: (type: string) => boolean | undefined;
 };
 
 export function DataSourcesListView({
@@ -225,7 +218,7 @@ interface DataSourcesListVirtualizedProps {
   hasWriteRights: boolean;
   hasExploreRights: boolean;
   datasourceFailureByUID: Map<string, DatasourceFailureDetails>;
-  isPluginInstalled?: (type: string) => boolean;
+  isPluginInstalled?: (type: string) => boolean | undefined;
   scrollRef: RefObject<HTMLDivElement | null>;
   rowVirtualizer: ReturnType<typeof useVirtualizer<HTMLDivElement, Element>>;
 }

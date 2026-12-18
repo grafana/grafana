@@ -3,10 +3,10 @@ import userEvent from '@testing-library/user-event';
 import { render } from 'test/test-utils';
 
 import { selectors } from '@grafana/e2e-selectors';
-import { areAllInstalledDatasourcePluginsKnown, getDatasourcePluginMetas } from '@grafana/runtime/internal';
+import { getDatasourcePluginInstalledCheck } from '@grafana/runtime/internal';
 import { mockBoundingClientRect } from '@grafana/test-utils';
 
-import { getMockDataSource, getMockDataSourceMeta, getMockDataSources } from '../mocks/dataSourcesMocks';
+import { getMockDataSource, getMockDataSources } from '../mocks/dataSourcesMocks';
 
 import { DataSourcesListView, useIsPluginInstalled, type ViewProps } from './DataSourcesList';
 
@@ -33,8 +33,7 @@ jest.mock('@grafana/runtime', () => {
 
 jest.mock('@grafana/runtime/internal', () => ({
   ...jest.requireActual('@grafana/runtime/internal'),
-  areAllInstalledDatasourcePluginsKnown: jest.fn(),
-  getDatasourcePluginMetas: jest.fn(),
+  getDatasourcePluginInstalledCheck: jest.fn(),
 }));
 
 // Mock the useQueryParams hook
@@ -212,38 +211,24 @@ describe('<DataSourcesList>', () => {
 });
 
 describe('useIsPluginInstalled', () => {
-  beforeEach(() => {
-    jest
-      .mocked(getDatasourcePluginMetas)
-      .mockResolvedValue([getMockDataSourceMeta({ id: 'grafana-postgresql-datasource', aliasIDs: ['postgres'] })]);
-  });
-
-  it('should tell the installed plugins and their aliases from the others when every installed plugin is known', async () => {
-    jest.mocked(areAllInstalledDatasourcePluginsKnown).mockResolvedValue(true);
+  it('should answer with the check of the installed plugins', async () => {
+    const isInstalled = (type: string) => (type === 'unresolved' ? undefined : type === 'postgres');
+    jest.mocked(getDatasourcePluginInstalledCheck).mockResolvedValue(isInstalled);
 
     const { result } = renderHook(() => useIsPluginInstalled());
 
     await waitFor(() => expect(result.current).toBeDefined());
-    expect(result.current?.('grafana-postgresql-datasource')).toBe(true);
     expect(result.current?.('postgres')).toBe(true);
     expect(result.current?.('not-installed')).toBe(false);
-  });
-
-  it('should stay unknown when not every installed plugin is known', async () => {
-    jest.mocked(areAllInstalledDatasourcePluginsKnown).mockResolvedValue(false);
-
-    const { result } = renderHook(() => useIsPluginInstalled());
-
-    await waitFor(() => expect(areAllInstalledDatasourcePluginsKnown).toHaveBeenCalled());
-    expect(result.current).toBeUndefined();
+    expect(result.current?.('unresolved')).toBeUndefined();
   });
 
   it('should stay unknown when the installed plugins cannot be loaded', async () => {
-    jest.mocked(areAllInstalledDatasourcePluginsKnown).mockRejectedValue(new Error('Plugin metas failed to load'));
+    jest.mocked(getDatasourcePluginInstalledCheck).mockRejectedValue(new Error('Plugin metas failed to load'));
 
     const { result } = renderHook(() => useIsPluginInstalled());
 
-    await waitFor(() => expect(areAllInstalledDatasourcePluginsKnown).toHaveBeenCalled());
+    await waitFor(() => expect(getDatasourcePluginInstalledCheck).toHaveBeenCalled());
     expect(result.current).toBeUndefined();
   });
 });

@@ -14,6 +14,7 @@ import type { DatasourcePluginMetas, FrontendSettings, PluginMetasResponse } fro
 let datasources: DatasourcePluginMetas = {};
 let datasourcesByAliasIDs: DatasourcePluginMetas = {};
 let fromMTPluginsAPI = false;
+let unresolvedPluginIds = new Set<string>();
 
 function initialized(): boolean {
   return Boolean(Object.keys(datasources).length);
@@ -41,10 +42,16 @@ function resolveAliasIDs(input: DatasourcePluginMetas): DatasourcePluginMetas {
   return byAliasIDs;
 }
 
-function setDatasourcesAndAliases(input: DatasourcePluginMetas, fromMTPlugins = false) {
+function setDatasourcesAndAliases(input: DatasourcePluginMetas, fromMTPlugins = false, unresolved = new Set<string>()) {
   datasources = input;
   datasourcesByAliasIDs = resolveAliasIDs(input);
   fromMTPluginsAPI = fromMTPlugins;
+  unresolvedPluginIds = unresolved;
+}
+
+// An installed plugin whose metadata failed to resolve is listed with an empty spec, so only its name identifies it.
+function getUnresolvedPluginIds(metas: PluginMetasResponse): Set<string> {
+  return new Set(metas.items.filter((item) => item.status?.resolution).map((item) => item.metadata.name));
 }
 
 export function getPluginIdFromDatasourceInstanceType(type: string, name: string) {
@@ -102,7 +109,7 @@ export async function setDatasourcePluginMetasFromResponse(metas: PluginMetasRes
   }
 
   const mapper = getDatasourcePluginMapper();
-  setDatasourcesAndAliases(mapper(metas), true);
+  setDatasourcesAndAliases(mapper(metas), true, getUnresolvedPluginIds(metas));
   logPluginMetaDebug('PluginMeta: initializing datasource plugins cache with meta values', {});
 }
 
@@ -146,16 +153,30 @@ export async function getDatasourcePluginMeta(pluginId: string): Promise<DataSou
 }
 
 /**
- * Whether a data source type without a meta means that its plugin is not installed. Only the MT
- * plugins API lists every installed plugin; the boot data metas, which it can also fall back to,
- * cover only the plugins of the data sources the user can query.
+ * Tells whether the plugin of a data source type is installed, or `undefined` when the metas can't
+ * tell. Only the MT plugins API lists every installed plugin, but not the metadata of a plugin it
+ * failed to resolve. The boot data metas, which it can also fall back to, cover only the plugins of
+ * the data sources the user can query.
  */
-export async function areAllInstalledDatasourcePluginsKnown(): Promise<boolean> {
+export async function getDatasourcePluginInstalledCheck(): Promise<(type: string) => boolean | undefined> {
   if (!initialized()) {
     await initDatasourcePluginMetas();
   }
 
-  return fromMTPluginsAPI && initialized();
+  const metas = datasources;
+  const metasByAliasIDs = datasourcesByAliasIDs;
+  const listsEveryInstalledPlugin = fromMTPluginsAPI && initialized();
+  const unresolved = unresolvedPluginIds;
+
+  return (type) => {
+    if (metas[type] || metasByAliasIDs[type]) {
+      return true;
+    }
+    if (!listsEveryInstalledPlugin || unresolved.has(type)) {
+      return undefined;
+    }
+    return false;
+  };
 }
 
 export function setDatasourcePluginMetas(override: DatasourcePluginMetas): void {

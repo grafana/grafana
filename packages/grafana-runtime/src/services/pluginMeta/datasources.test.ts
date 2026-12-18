@@ -8,7 +8,7 @@ import { setLogger } from '../logging/registry';
 
 import { FALLBACK_TO_BOOTDATA_ERROR_WARNING, FALLBACK_TO_BOOTDATA_WARNING } from './constants';
 import {
-  areAllInstalledDatasourcePluginsKnown,
+  getDatasourcePluginInstalledCheck,
   getDatasourcePluginMeta,
   getDatasourcePluginMetas,
   refetchDatasourcePluginMetas,
@@ -100,8 +100,25 @@ describe('when plugins.useMTPlugins flag is enabled', () => {
       expect(logPluginMetaWarningMock).not.toHaveBeenCalled();
     });
 
-    it('areAllInstalledDatasourcePluginsKnown should be true', async () => {
-      expect(await areAllInstalledDatasourcePluginsKnown()).toBe(true);
+    it('getDatasourcePluginInstalledCheck should tell installed plugins from the others', async () => {
+      const isInstalled = await getDatasourcePluginInstalledCheck();
+
+      expect(isInstalled(datasourceIdsFromApi[0])).toBe(true);
+      expect(isInstalled('not-installed-datasource')).toBe(false);
+    });
+
+    // An installed plugin whose metadata failed to resolve is listed with an empty spec.
+    it('getDatasourcePluginInstalledCheck should not know about a plugin whose metadata failed to resolve', async () => {
+      const unresolved = structuredClone(datasourceItemsFromApi[0]);
+      unresolved.metadata.name = 'unresolved-datasource';
+      unresolved.spec.pluginJson = { ...unresolved.spec.pluginJson, id: '', type: '' as 'datasource' };
+      unresolved.status = { resolution: { reason: 'Unavailable', message: 'unavailable', retryable: true } };
+      initPluginMetasMock.mockResolvedValue({ items: [...v0alpha1Response.items, unresolved] });
+
+      const isInstalled = await getDatasourcePluginInstalledCheck();
+
+      expect(isInstalled('unresolved-datasource')).toBeUndefined();
+      expect(isInstalled('not-installed-datasource')).toBe(false);
     });
 
     it('getDatasourcePluginMeta should return the mapped meta for a known id', async () => {
@@ -221,8 +238,11 @@ describe('when plugins.useMTPlugins flag is enabled', () => {
       config.datasources = originalConfigDatasources;
     });
 
-    it('areAllInstalledDatasourcePluginsKnown should be false after the fallback to bootdata', async () => {
-      expect(await areAllInstalledDatasourcePluginsKnown()).toBe(false);
+    it('getDatasourcePluginInstalledCheck should not know about plugins missing from bootdata', async () => {
+      const isInstalled = await getDatasourcePluginInstalledCheck();
+
+      expect(isInstalled('prometheus')).toBe(true);
+      expect(isInstalled('not-installed-datasource')).toBeUndefined();
     });
 
     it('should fall back to bootdata when API returns empty', async () => {
@@ -260,8 +280,10 @@ describe('when plugins.useMTPlugins flag is enabled', () => {
       config.datasources = originalConfigDatasources;
     });
 
-    it('areAllInstalledDatasourcePluginsKnown should be false after the fallback to bootdata', async () => {
-      expect(await areAllInstalledDatasourcePluginsKnown()).toBe(false);
+    it('getDatasourcePluginInstalledCheck should not know about plugins missing from bootdata', async () => {
+      const isInstalled = await getDatasourcePluginInstalledCheck();
+
+      expect(isInstalled('not-installed-datasource')).toBeUndefined();
     });
 
     it('should fall back to bootdata when plugin metas fail to load', async () => {
@@ -313,14 +335,14 @@ describe('when plugins.useMTPlugins flag is enabled', () => {
       expect(initPluginMetasMock).not.toHaveBeenCalled();
     });
 
-    it('areAllInstalledDatasourcePluginsKnown should be false after a refetch falls back to bootdata', async () => {
+    it('getDatasourcePluginInstalledCheck should stop telling missing plugins apart after a refetch falls back to bootdata', async () => {
       refetchPluginMetasMock.mockResolvedValueOnce(v0alpha1Response);
       await refetchDatasourcePluginMetas();
-      expect(await areAllInstalledDatasourcePluginsKnown()).toBe(true);
+      expect((await getDatasourcePluginInstalledCheck())('not-installed-datasource')).toBe(false);
 
       await refetchDatasourcePluginMetas();
 
-      expect(await areAllInstalledDatasourcePluginsKnown()).toBe(false);
+      expect((await getDatasourcePluginInstalledCheck())('not-installed-datasource')).toBeUndefined();
     });
   });
 });
@@ -354,8 +376,8 @@ describe('when plugins.useMTPlugins flag is disabled', () => {
       expect(initPluginMetasMock).not.toHaveBeenCalled();
     });
 
-    it('areAllInstalledDatasourcePluginsKnown should be false', async () => {
-      expect(await areAllInstalledDatasourcePluginsKnown()).toBe(false);
+    it('getDatasourcePluginInstalledCheck should not know about any plugin', async () => {
+      expect((await getDatasourcePluginInstalledCheck())('prometheus')).toBeUndefined();
     });
   });
 
