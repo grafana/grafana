@@ -113,8 +113,4 @@ grafana::codegen:run apps/scope/pkg
 grafana::codegen:run apps/alerting/alertenrichment/pkg
 grafana::codegen:run apps/alerting/alertrulequality/pkg
 
-if [ -d "pkg/extensions/apis" ]; then
-  grafana::codegen:run pkg/extensions
-fi
-
 echo "done."
