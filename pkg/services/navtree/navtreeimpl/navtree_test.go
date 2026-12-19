@@ -270,6 +270,35 @@ func TestBuildNotebooksNavLink(t *testing.T) {
 		wantCreate  bool
 	}{
 		{
+			name:        "a named folder alone does not expose folderless notebooks",
+			permissions: []ac.Permission{{Action: notebooks.ActionNotebooksRead, Scope: "folders:uid:team"}},
+		},
+		{
+			name: "a direct notebook grant still shows the section alongside a folder grant",
+			permissions: []ac.Permission{
+				{Action: notebooks.ActionNotebooksRead, Scope: "folders:uid:team"},
+				{Action: notebooks.ActionNotebooksRead, Scope: "notebooks:uid:one"},
+			},
+			wantSection: true,
+		},
+		{
+			name: "a reader with edit rights only in a named folder cannot create at root",
+			permissions: []ac.Permission{
+				{Action: notebooks.ActionNotebooksRead, Scope: "notebooks:*"},
+				{Action: notebooks.ActionNotebooksCreate, Scope: "folders:uid:team"},
+			},
+			wantSection: true,
+		},
+		{
+			name: "wildcard read and creation in General show both actions",
+			permissions: []ac.Permission{
+				{Action: notebooks.ActionNotebooksRead, Scope: "folders:uid:*"},
+				{Action: notebooks.ActionNotebooksCreate, Scope: "folders:uid:general"},
+			},
+			wantSection: true,
+			wantCreate:  true,
+		},
+		{
 			name:        "reader has no create action",
 			permissions: []ac.Permission{{Action: notebooks.ActionNotebooksRead}},
 			wantSection: true,
@@ -294,7 +323,10 @@ func TestBuildNotebooksNavLink(t *testing.T) {
 				accessControl: accesscontrolmock.New().WithPermissions(testCase.permissions),
 				features:      featuremgmt.WithFeatures(),
 			}
-			link := service.buildNotebooksNavLink(newReqCtx(true))
+			req := newReqCtx(true)
+			req.OrgID = 1
+			req.Permissions = map[int64]map[string][]string{1: ac.GroupScopesByActionContext(t.Context(), testCase.permissions)}
+			link := service.buildNotebooksNavLink(req)
 			if !testCase.wantSection {
 				require.Nil(t, link)
 				return

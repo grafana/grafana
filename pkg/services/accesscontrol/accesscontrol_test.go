@@ -11,6 +11,28 @@ import (
 	_ "github.com/grafana/grafana/pkg/api/response"
 )
 
+func TestBuildPermissionsMap_FolderlessNotebooks(t *testing.T) {
+	team := []Permission{
+		{Action: "dashboards:read", Scope: "folders:uid:team"},
+		{Action: "notebooks:read", Scope: "folders:uid:team"},
+		{Action: "notebooks:create", Scope: "folders:uid:team"},
+		{Action: "notebooks:write", Scope: "folders:uid:team"},
+		{Action: "notebooks:delete", Scope: "folders:uid:team"},
+	}
+	require.Equal(t, map[string]bool{"dashboards:read": true}, BuildPermissionsMap(team))
+
+	mixed := append(team,
+		Permission{Action: "notebooks:read", Scope: "notebooks:uid:one"},
+		Permission{Action: "notebooks:create", Scope: "folders:uid:general"},
+		Permission{Action: "notebooks:write", Scope: "notebooks:*"},
+		Permission{Action: "notebooks:delete", Scope: "folders:*"},
+	)
+	require.Equal(t, map[string]bool{
+		"dashboards:read": true, "notebooks:read": true, "notebooks:create": true,
+		"notebooks:write": true, "notebooks:delete": true,
+	}, BuildPermissionsMap(mixed))
+}
+
 func TestReduce(t *testing.T) {
 	tests := []struct {
 		name string

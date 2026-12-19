@@ -13,6 +13,7 @@ import (
 	"github.com/grafana/grafana/pkg/registry"
 	"github.com/grafana/grafana/pkg/services/authn"
 	contextmodel "github.com/grafana/grafana/pkg/services/contexthandler/model"
+	"github.com/grafana/grafana/pkg/services/notebooks"
 	"github.com/grafana/grafana/pkg/services/org"
 	"github.com/grafana/grafana/pkg/services/user"
 )
@@ -242,9 +243,31 @@ func ReqHasRole(role org.RoleType) func(c *contextmodel.ReqContext) bool {
 	return func(c *contextmodel.ReqContext) bool { return c.HasRole(role) }
 }
 
+// IsFolderOnlyNotebookGrant identifies grants that cannot be used in the UI
+// while notebookStorageOpts has folder support disabled. General is the create
+// target, but existing notebooks have no parent folder. Keep in sync with
+// public/app/core/services/userPermissions.ts. Authorization still uses all grants.
+func IsFolderOnlyNotebookGrant(action, scope string) bool {
+	uid, ok := strings.CutPrefix(scope, "folders:uid:")
+	if !ok || uid == "*" {
+		return false
+	}
+	switch action {
+	case notebooks.ActionNotebooksCreate:
+		return uid != GeneralFolderUID
+	case notebooks.ActionNotebooksRead, notebooks.ActionNotebooksWrite, notebooks.ActionNotebooksDelete:
+		return true
+	}
+	return false
+}
+
+// BuildPermissionsMap summarizes actions for UI boot and permission refresh.
 func BuildPermissionsMap(permissions []Permission) map[string]bool {
 	permissionsMap := make(map[string]bool)
 	for _, p := range permissions {
+		if IsFolderOnlyNotebookGrant(p.Action, p.Scope) {
+			continue
+		}
 		permissionsMap[p.Action] = true
 	}
 
