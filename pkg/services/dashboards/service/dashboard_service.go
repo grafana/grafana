@@ -1147,14 +1147,19 @@ func (dr *DashboardServiceImpl) UnprovisionDashboard(ctx context.Context, dashbo
 			continue
 		}
 
-		_, err = dr.saveProvisionedDashboardThroughK8s(ctx, &dashboards.SaveDashboardCommand{
+		cmd := &dashboards.SaveDashboardCommand{
 			OrgID:     org.ID,
 			PluginID:  dash.PluginID,
 			FolderUID: dash.FolderUID,
 			FolderID:  dash.FolderID, // nolint:staticcheck
 			UpdatedAt: time.Now(),
 			Dashboard: dash.Data,
-		}, nil, true)
+		}
+		// Write back at the version it was read at: a v2 dashboard that cannot convert to v0 is read as v2
+		if dash.APIVersion != "" {
+			cmd.APIVersion = dashboardv0.GROUP + "/" + dash.APIVersion
+		}
+		_, err = dr.saveProvisionedDashboardThroughK8s(ctx, cmd, nil, true)
 		if err != nil {
 			return err
 		}

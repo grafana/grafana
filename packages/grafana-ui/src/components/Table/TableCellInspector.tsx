@@ -1,7 +1,7 @@
 import { css } from '@emotion/css';
 import { useState } from 'react';
 
-import { type GrafanaTheme2 } from '@grafana/data';
+import { type Field, type GrafanaTheme2 } from '@grafana/data';
 import { t, Trans } from '@grafana/i18n';
 
 import { useStyles2 } from '../../themes/ThemeContext';
@@ -9,9 +9,10 @@ import { ClipboardButton } from '../ClipboardButton/ClipboardButton';
 import { CodeMirrorEditor } from '../CodeMirror/CodeEditorLazy';
 import { Drawer } from '../Drawer/Drawer';
 import { Stack } from '../Layout/Stack/Stack';
-import { CodeEditor } from '../Monaco/CodeEditor';
 import { Tab } from '../Tabs/Tab';
 import { TabsBar } from '../Tabs/TabsBar';
+
+import { formatForCodeEditor, formatForPlainText, type GeometryFormatter } from './TableCellInspectorFormatters';
 
 export enum TableCellInspectorMode {
   code = 'code',
@@ -20,39 +21,17 @@ export enum TableCellInspectorMode {
 
 interface TableCellInspectorProps {
   value: unknown;
+  field?: Field;
+  formatGeometry?: GeometryFormatter;
   onDismiss: () => void;
   mode: TableCellInspectorMode;
 }
 
-interface TableCellInspectorDrawerProps extends TableCellInspectorProps {
-  /** Show the code view in CodeMirror instead of Monaco. */
-  codeMirrorEnabled?: boolean;
-}
-
-const toString = (value: unknown): string => {
-  if (typeof value === 'string') {
-    return value;
-  }
-  return value?.toString?.() ?? '';
-};
-
-export function TableCellInspector(props: TableCellInspectorProps) {
-  return <TableCellInspectorDrawer {...props} />;
-}
-
-/**
- * @internal
- * Lets TableNG move the code view to CodeMirror behind `table.refresh` without
- * changing the public `TableCellInspector` props.
- */
-export function TableCellInspectorDrawer({
-  value,
-  onDismiss,
-  mode,
-  codeMirrorEnabled = false,
-}: TableCellInspectorDrawerProps) {
+export function TableCellInspector({ value, field, formatGeometry, onDismiss, mode }: TableCellInspectorProps) {
   const [currentMode, setMode] = useState(mode);
-  const text = toString(value).trim();
+  // The value arrives as the data source returned it; the formatters decide how each tab shows it.
+  const text = formatForCodeEditor(value, field, formatGeometry);
+  const textOnly = formatForPlainText(value, field, formatGeometry);
   const styles = useStyles2(getStyles);
 
   const tabs = [
@@ -81,10 +60,14 @@ export function TableCellInspectorDrawer({
   return (
     <Drawer onClose={onDismiss} title={t('grafana-ui.table.inspect-drawer-title', 'Inspect value')} tabs={tabBar}>
       <Stack direction="column" gap={2}>
-        <ClipboardButton icon="copy" getText={() => text} style={{ marginLeft: 'auto', width: '200px' }}>
+        <ClipboardButton
+          icon="copy"
+          getText={() => (currentMode === TableCellInspectorMode.code ? text : textOnly)}
+          style={{ marginLeft: 'auto', width: '200px' }}
+        >
           <Trans i18nKey="grafana-ui.table.copy">Copy to Clipboard</Trans>
         </ClipboardButton>
-        {currentMode === 'code' && codeMirrorEnabled ? (
+        {currentMode === 'code' ? (
           <CodeMirrorEditor
             height="500px"
             language="json"
@@ -94,19 +77,8 @@ export function TableCellInspectorDrawer({
             lineWrapping
             aria-label={t('grafana-ui.table.inspect-drawer-title', 'Inspect value')}
           />
-        ) : currentMode === 'code' ? (
-          <CodeEditor
-            width="100%"
-            height={500}
-            language="json"
-            showLineNumbers={true}
-            showMiniMap={(text ? text.length : 0) > 100}
-            value={text}
-            readOnly={true}
-            wordWrap={true}
-          />
         ) : (
-          <pre className={styles.textContainer}>{text}</pre>
+          <pre className={styles.textContainer}>{textOnly}</pre>
         )}
       </Stack>
     </Drawer>

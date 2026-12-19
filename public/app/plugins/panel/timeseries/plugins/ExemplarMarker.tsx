@@ -7,6 +7,7 @@ import { type DataFrame, type Field, formattedValueToString, type GrafanaTheme2,
 import { selectors } from '@grafana/e2e-selectors';
 import { type TimeZone } from '@grafana/schema';
 import {
+  CloseButton,
   floatingUtils,
   VizTooltipWrapper,
   Portal,
@@ -15,7 +16,6 @@ import {
   getFieldDisplayLinks,
   useStyles2,
 } from '@grafana/ui';
-import { CloseButton } from 'app/core/components/CloseButton/CloseButton';
 import { ExemplarTooltip } from 'app/features/visualization/data-hover/ExemplarTooltip';
 
 export interface ExemplarSelection {
@@ -48,7 +48,7 @@ export const ExemplarMarker = ({
   maxHeight,
   maxWidth,
 }: ExemplarMarkerProps) => {
-  const styles = useStyles2(getExemplarMarkerStyles, maxWidth);
+  const styles = useStyles2(getExemplarMarkerStyles);
   const [isOpen, setIsOpen] = useState(false);
   const isLocked = lockedExemplar?.dataFrame === dataFrame && lockedExemplar.rowIndex === rowIndex;
   const placement = 'bottom';
@@ -153,16 +153,12 @@ export const ExemplarMarker = ({
     });
 
     return (
-      <VizTooltipWrapper
-        scrollable={false}
-        className={cx(styles.tooltipWrapper, isLocked && styles.pinned)}
-        ref={setFloating}
-        style={floatingStyles}
-        {...getFloatingProps()}
-      >
-        {isLocked && <CloseButton onClick={onClose} />}
-        <ExemplarTooltip items={items} links={links} isPinned={isLocked} maxHeight={maxHeight} />
-      </VizTooltipWrapper>
+      <div className={styles.tooltip} ref={setFloating} style={floatingStyles} {...getFloatingProps()}>
+        <VizTooltipWrapper maxWidth={maxWidth} scrollable={false}>
+          {isLocked && <CloseButton onClick={onClose} />}
+          <ExemplarTooltip items={items} links={links} isPinned={isLocked} maxHeight={maxHeight} />
+        </VizTooltipWrapper>
+      </div>
     );
   }, [
     dataFrame.fields,
@@ -174,6 +170,7 @@ export const ExemplarMarker = ({
     getFloatingProps,
     setFloating,
     maxHeight,
+    maxWidth,
   ]);
 
   const seriesColor = config.getSeries().find((s) => s.props.dataFrameFieldIndex?.frameIndex === frameIndex)
@@ -214,7 +211,7 @@ export const ExemplarMarker = ({
   );
 };
 
-const getExemplarMarkerStyles = (theme: GrafanaTheme2, maxWidth: number | undefined) => {
+const getExemplarMarkerStyles = (theme: GrafanaTheme2) => {
   return {
     markerWrapper: css({
       padding: '0 4px 4px 4px',
@@ -250,18 +247,8 @@ const getExemplarMarkerStyles = (theme: GrafanaTheme2, maxWidth: number | undefi
       opacity: 1,
       filter: 'drop-shadow(0 0 8px rgba(0, 0, 0, 0.5))',
     }),
-    tooltipWrapper: css({
-      background: theme.colors.background.elevated,
-      maxWidth: maxWidth ?? 'none',
+    tooltip: css({
       whiteSpace: 'pre',
-      borderRadius: theme.shape.radius.default,
-      position: 'fixed',
-      border: `1px solid ${theme.colors.border.weak}`,
-      boxShadow: theme.shadows.z2,
-      userSelect: 'text',
-    }),
-    pinned: css({
-      boxShadow: theme.flags.visualDesignRefresh ? theme.shadows.z2 : theme.shadows.z3,
     }),
   };
 };

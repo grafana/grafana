@@ -1598,10 +1598,14 @@ export interface Prompt {
 	title?: string;
 	// The panels to answer it from. Unset for every panel in the dashboard, row, or tab the prompt is saved on.
 	sources?: PromptSource[];
+	// Placement can be used to display the prompt somewhere else on the dashboard other than above the visualisations.
+	// Only prompts saved on the dashboard have a controls menu to be placed in. Rows and tabs ignore it.
+	placement?: "inControlsMenu";
 }
 
 export const defaultPrompt = (): Prompt => ({
 	text: "",
+	placement: PromptPlacement,
 });
 
 /**
@@ -1615,6 +1619,12 @@ export interface PromptSource {
 export const defaultPromptSource = (): PromptSource => ({
 	element: defaultElementReference(),
 });
+
+/**
+ * Prompt placement. Defines where the prompt should be displayed.
+ * - "inControlsMenu" renders the prompt in the dashboard controls dropdown menu
+ */
+export const PromptPlacement = "inControlsMenu";
 
 /**
  * Links with references to other dashboards or external resources
@@ -1761,6 +1771,8 @@ export interface Spec {
 	liveNow?: boolean;
 	// When set to true, the dashboard will load all panels in the dashboard when it's loaded.
 	preload: boolean;
+	// When set to true, dashboard controls are hidden when viewing the dashboard in kiosk mode.
+	hideControlsInKiosk?: boolean;
 	// Plugins only. The version of the dashboard installed together with the plugin.
 	// This is used to determine if the dashboard should be updated when the plugin is updated.
 	revision?: number;

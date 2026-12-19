@@ -17,6 +17,7 @@ import {
   MIN_MENU_WIDTH,
   toCssWidth,
 } from './menuWidth';
+import { getNavExperimentPayload } from './navExperiment';
 
 const KEY_STEP = 16;
 const KEY_STEP_LARGE = 64;
@@ -61,7 +62,11 @@ export function MegaMenuResizeHandle({ width: savedWidth, controls, onWidthChang
     () =>
       debounce((next: number) => {
         onWidthChange(next);
-        reportInteraction('grafana_mega_menu_resized', { method: 'keyboard', width: next });
+        reportInteraction('grafana_mega_menu_resized', {
+          method: 'keyboard',
+          width: next,
+          ...getNavExperimentPayload(),
+        });
       }, KEY_SETTLE_DELAY),
     [onWidthChange]
   );
@@ -70,7 +75,7 @@ export function MegaMenuResizeHandle({ width: savedWidth, controls, onWidthChang
     // A key press still waiting to save would overwrite this width.
     settleKeyboardWidth.cancel();
     onWidthChange(next);
-    reportInteraction('grafana_mega_menu_resized', { method, width: next });
+    reportInteraction('grafana_mega_menu_resized', { method, width: next, ...getNavExperimentPayload() });
   };
 
   const endDrag = (active: Drag) => {

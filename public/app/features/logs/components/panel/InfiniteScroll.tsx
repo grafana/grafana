@@ -27,8 +27,10 @@ import {
   shouldLoadMore,
 } from '../infiniteScrollUtils';
 
-import { getStyles, LogLine } from './LogLine';
+import { LogLine } from './LogLine';
 import { LogLineMessage } from './LogLineMessage';
+import { useLogListContext } from './LogListContext';
+import { getStyles } from './logLineStyles';
 import { type LogListModel } from './processing';
 import { type LogLineVirtualization } from './virtualization';
 
@@ -68,6 +70,8 @@ export interface Props {
   loadingState?: LoadingState;
   loadMore?: LoadMoreLogsType;
   logs: LogListModel[];
+  /** The `logs` change merged rows into the current list instead of replacing it: don't reset paging and scroll. */
+  keepScrollOnLogsChange?: boolean;
   onClick: (e: MouseEvent<HTMLElement>, log: LogListModel) => void;
   scrollElement: HTMLDivElement | null;
   setInitialScrollPosition: (log?: LogListModel) => void;
@@ -94,6 +98,7 @@ export const InfiniteScroll = ({
   loadingState,
   loadMore,
   logs,
+  keepScrollOnLogsChange = false,
   onClick,
   scrollElement,
   setInitialScrollPosition,
@@ -123,8 +128,9 @@ export const InfiniteScroll = ({
   // The request backing a load-more is in flight while its state is Loading or Streaming.
   const requestInFlight = loadingState === LoadingState.Loading || loadingState === LoadingState.Streaming;
   const prevInFlight = usePrevious(requestInFlight);
-  // Fresh logs from a new query (not infinite scrolling).
-  const isFreshQuery = Boolean(prevLogs) && prevLogs !== logs && infiniteLoaderState !== 'loading';
+  // Any logs change (new query, dedup strategy, sort, filter), unless from infinite scroll or keepScrollOnLogsChange.
+  const isFreshQuery =
+    Boolean(prevLogs) && prevLogs !== logs && infiniteLoaderState !== 'loading' && !keepScrollOnLogsChange;
 
   useEffect(() => {
     // Reset paging and scroll, and clear a stale 'out-of-bounds' so re-running the query re-enables scrolling
@@ -333,11 +339,23 @@ export const InfiniteScroll = ({
     ]
   );
 
+  const { onRenderedLogsChanged } = useLogListContext();
+  const cachedIndicesRef = useRef<ListOnItemsRenderedProps | undefined>(undefined);
+
   const onItemsRendered = useCallback(
     (props: ListOnItemsRenderedProps) => {
+      // This only triggers if the indices are different, so we cache them for separate calls to onRenderedLogsChanged
+      cachedIndicesRef.current = props;
+      if (onRenderedLogsChanged) {
+        // undefined means nothing real is visible (e.g. only the loading row) - still notify, so a
+        // previous non-empty window doesn't linger once nothing is actually shown.
+        onRenderedLogsChanged(clampIndicesToLogs(props, logs), logs);
+      }
+
       if (!scrollElement) {
         return;
       }
+
       if (props.visibleStartIndex === 0) {
         noScrollRef.current = scrollElement.scrollHeight <= scrollElement.clientHeight;
       }
@@ -361,22 +379,41 @@ export const InfiniteScroll = ({
         setInfiniteLoaderState('idle');
       }
     },
-    [infiniteLoaderState, loadDirection, logs, scrollElement]
+    [infiniteLoaderState, loadDirection, logs, onRenderedLogsChanged, scrollElement]
   );
 
+  useEffect(() => {
+    if (!onRenderedLogsChanged) {
+      return;
+    }
+    if (logs.length === 0) {
+      // react-window never calls onItemsRendered for a zero-row list, so there's nothing cached to
+      // notice the empty state from (e.g. remounting after a filter clears all rows). Report it explicitly
+      // so a stale non-empty window doesn't linger.
+      onRenderedLogsChanged(undefined, logs);
+    } else if (cachedIndicesRef.current) {
+      // Cached indices are needed when the indices don't change but the logs do
+      onRenderedLogsChanged(clampIndicesToLogs(cachedIndicesRef.current, logs), logs);
+    }
+  }, [logs, onRenderedLogsChanged]);
+
   const getItemKey = useCallback((index: number) => (logs[index] ? logs[index].uniqueKey : index.toString()), [logs]);
+
+  // `loadMore` is defined, or a previously defined `loadMore` is already in flight.
+  const showLoadMore = Boolean(loadMore) || infiniteLoaderState === 'loading';
 
   // Messages related to the bottom direction are rendered as an extra line at the end of the list.
   const showBottomMessage =
     infiniteLoaderState === 'pre-scroll-bottom' ||
     ((infiniteLoaderState === 'loading' || infiniteLoaderState === 'out-of-bounds') &&
       loadDirection === ScrollDirection.Bottom);
-  const itemCount = logs.length && loadMore && showBottomMessage ? logs.length + 1 : logs.length;
+  const itemCount = logs.length && showLoadMore && showBottomMessage ? logs.length + 1 : logs.length;
 
   const showTopMessage =
-    infiniteLoaderState === 'pre-scroll-top' ||
-    ((infiniteLoaderState === 'loading' || infiniteLoaderState === 'out-of-bounds') &&
-      loadDirection === ScrollDirection.Top);
+    showLoadMore &&
+    (infiniteLoaderState === 'pre-scroll-top' ||
+      ((infiniteLoaderState === 'loading' || infiniteLoaderState === 'out-of-bounds') &&
+        loadDirection === ScrollDirection.Top));
 
   return (
     <>
@@ -395,6 +432,27 @@ export const InfiniteScroll = ({
     </>
   );
 };
+
+/**
+ * Narrows reported indices down to the first and last actual log indices
+ * (some post-logs indices are components appended to the window, like the loading message).
+ */
+export function clampIndicesToLogs(
+  indices: ListOnItemsRenderedProps,
+  logs: LogListModel[]
+): ListOnItemsRenderedProps | undefined {
+  if (indices.visibleStartIndex >= logs.length) {
+    return undefined;
+  }
+  let visibleStopIndex = indices.visibleStopIndex;
+  while (visibleStopIndex > indices.visibleStartIndex && !logs[visibleStopIndex]) {
+    visibleStopIndex--;
+  }
+  return {
+    ...indices,
+    visibleStopIndex,
+  };
+}
 
 function getMessageFromInfiniteLoaderState(
   state: InfiniteLoaderState,

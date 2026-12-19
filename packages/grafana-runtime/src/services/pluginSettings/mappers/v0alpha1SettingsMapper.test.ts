@@ -58,10 +58,6 @@ describe('v0alpha1SettingsMapper', () => {
     expect(v0alpha1SettingsMapper(myOrgTestAppMeta.spec, myOrgTestAppSettings).defaultNavUrl).toBeUndefined();
   });
 
-  it('should hardcode hasUpdate to false', () => {
-    expect(v0alpha1SettingsMapper(myOrgTestAppMeta.spec, myOrgTestAppSettings).hasUpdate).toBe(false);
-  });
-
   it('should map id correctly', () => {
     expect(v0alpha1SettingsMapper(myOrgTestAppMeta.spec, myOrgTestAppSettings).id).toStrictEqual('myorg-test-app');
   });
@@ -83,10 +79,6 @@ describe('v0alpha1SettingsMapper', () => {
     });
   });
 
-  it('should hardcode latestVersion to emptyString', () => {
-    expect(v0alpha1SettingsMapper(myOrgTestAppMeta.spec, myOrgTestAppSettings).latestVersion).toBe('');
-  });
-
   it('should map module correctly', () => {
     expect(v0alpha1SettingsMapper(myOrgTestAppMeta.spec, myOrgTestAppSettings).module).toStrictEqual(
       'public/plugins/myorg-test-app/module.js'
@@ -103,16 +95,6 @@ describe('v0alpha1SettingsMapper', () => {
 
   it('should map aliasIDs correctly', () => {
     expect(v0alpha1SettingsMapper(myOrgTestAppMeta.spec, myOrgTestAppSettings).aliasIDs).toStrictEqual(['fake-alias']);
-  });
-
-  it('should map angular correctly', () => {
-    expect(v0alpha1SettingsMapper(myOrgTestAppMeta.spec, myOrgTestAppSettings).angular).toStrictEqual({
-      detected: false,
-    });
-  });
-
-  it('should hardcode angularDetected to false', () => {
-    expect(v0alpha1SettingsMapper(myOrgTestAppMeta.spec, myOrgTestAppSettings).angularDetected).toBe(false);
   });
 
   it('should map dependencies correctly', () => {
@@ -255,24 +237,13 @@ describe('v0alpha1SettingsMapper', () => {
     expect(v0alpha1SettingsMapper(myOrgTestAppMeta.spec, myOrgTestAppSettings).moduleHash).toStrictEqual('fake hash');
   });
 
-  it('should map pinned correctly', () => {
-    expect(v0alpha1SettingsMapper(myOrgTestAppMeta.spec, myOrgTestAppSettings).pinned).toBe(false);
-  });
+  it.each([
+    { autoEnabled: false, enabled: false },
+    { autoEnabled: true, enabled: true },
+  ])('maps an app without settings to enabled=$enabled when autoEnabled=$autoEnabled', ({ autoEnabled, enabled }) => {
+    const spec = { ...myOrgTestAppMeta.spec, pluginJson: { ...myOrgTestAppMeta.spec.pluginJson, autoEnabled } };
 
-  it('should map pinned to true when autoEnabled is set to true', () => {
-    const updatedSpec = {
-      ...myOrgTestAppMeta.spec,
-      pluginJson: { ...myOrgTestAppMeta.spec.pluginJson, autoEnabled: true },
-    };
-    const updatedSettings = {
-      ...myOrgTestAppSettings,
-      spec: {
-        ...myOrgTestAppSettings.spec,
-        pinned: false,
-      },
-    };
-
-    expect(v0alpha1SettingsMapper(updatedSpec, updatedSettings).enabled).toBe(true);
+    expect(v0alpha1SettingsMapper(spec)).toMatchObject({ enabled, jsonData: {}, secureJsonFields: {} });
   });
 
   it('should map secureJsonFields correctly', () => {
@@ -467,24 +438,24 @@ describe('secureJsonFieldsMapper', () => {
 });
 
 describe('settingsSpecMapper', () => {
-  const stored = { enabled: true, pinned: true, jsonData: { a: 1, b: 2 } };
+  const stored = { enabled: true, jsonData: { a: 1, b: 2 } };
 
   it.each<{ desc: string; data: Partial<PluginMeta>; expected: SettingsSpec }>([
     { desc: 'keeps the stored spec when nothing is passed', data: {}, expected: stored },
     {
       desc: 'keeps the stored enabled when enabled is omitted',
       data: { jsonData: { a: 2 } },
-      expected: { enabled: true, pinned: true, jsonData: { a: 2 } },
+      expected: { enabled: true, jsonData: { a: 2 } },
     },
     {
       desc: 'sets enabled false when passed',
       data: { enabled: false },
-      expected: { enabled: false, pinned: true, jsonData: { a: 1, b: 2 } },
+      expected: { enabled: false, jsonData: { a: 1, b: 2 } },
     },
     {
       desc: 'replaces jsonData as a whole',
       data: { jsonData: { c: 3 } },
-      expected: { enabled: true, pinned: true, jsonData: { c: 3 } },
+      expected: { enabled: true, jsonData: { c: 3 } },
     },
     { desc: 'keeps the stored jsonData when jsonData is empty', data: { jsonData: {} }, expected: stored },
     {
@@ -495,9 +466,8 @@ describe('settingsSpecMapper', () => {
     {
       desc: 'drops undefined values from a replaced jsonData',
       data: { jsonData: { c: 3, optional: undefined } },
-      expected: { enabled: true, pinned: true, jsonData: { c: 3 } },
+      expected: { enabled: true, jsonData: { c: 3 } },
     },
-    { desc: 'ignores pinned', data: { pinned: false }, expected: stored },
     { desc: 'ignores unrelated fields', data: { id: 'some-plugin', name: 'Some Plugin' }, expected: stored },
   ])('$desc', ({ data, expected }) => {
     expect(settingsSpecMapper(stored, data)).toStrictEqual(expected);

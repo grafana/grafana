@@ -9,7 +9,7 @@ import { InspectTab } from 'app/features/inspector/types';
 
 import { PanelInspectDrawer } from '../../../../inspect/PanelInspectDrawer';
 import { getDashboardSceneFor } from '../../../../utils/utils';
-import { TIME_OPTION_PLACEHOLDER } from '../../constants';
+import { QUERY_OPTIONS_SIDEBAR_ID, TIME_OPTION_PLACEHOLDER } from '../../constants';
 import { trackQueryMenuAction, trackQueryOptionsToggle } from '../../tracking';
 import {
   useDatasourceContext,
@@ -26,6 +26,34 @@ interface QueryOptionItem {
   label: string;
   value: string;
   isActive?: boolean;
+  /** Unset pills can display a placeholder, so the name spells out whether the value is real. */
+  accessibleName: string;
+}
+
+// React escapes attribute values itself; i18next escaping would turn values like "now/d" into "now&#x2F;d".
+const noEscape = { escapeValue: false };
+
+function getSetName(label: string, value: string) {
+  return t('query-editor-next.query-options-bar.option-name.set', '{{label}} {{value}}', {
+    label,
+    value,
+    interpolation: noEscape,
+  });
+}
+
+function getDefaultName(label: string, value: string) {
+  return t('query-editor-next.query-options-bar.option-name.default', '{{label}} {{value}}, default', {
+    label,
+    value,
+    interpolation: noEscape,
+  });
+}
+
+function getNotSetName(label: string) {
+  return t('query-editor-next.query-options-bar.option-name.not-set', '{{label}}, not set', {
+    label,
+    interpolation: noEscape,
+  });
 }
 
 export function QueryOptionsBar() {
@@ -51,36 +79,73 @@ export function QueryOptionsBar() {
     const minIntervalOnDs =
       datasource?.interval ?? t('query-editor-next.query-options-bar.placeholder.no-limit', 'No limit');
 
+    const maxDataPointsLabel = t('query-editor-next.query-options-bar.label.max-data-points', 'Max data points');
+    const minIntervalLabel = t('query-editor-next.query-options-bar.label.min-interval', 'Min interval');
+    const intervalLabel = t('query-editor-next.query-options-bar.label.interval', 'Interval');
+    const relativeTimeLabel = t('query-editor-next.query-options-bar.label.relative-time', 'Relative time');
+    const timeShiftLabel = t('query-editor-next.query-options-bar.label.time-shift', 'Time shift');
+
+    const intervalName = t(
+      'query-editor-next.query-options-bar.option-name.interval-computed',
+      '{{label}} {{value}}, computed',
+      {
+        label: intervalLabel,
+        value: realInterval ?? t('query-editor-next.query-options-bar.interval-not-available', 'not available'),
+        interpolation: noEscape,
+      }
+    );
+
+    const maxDataPointsName =
+      options.maxDataPoints != null
+        ? getSetName(maxDataPointsLabel, String(options.maxDataPoints))
+        : realMaxDataPoints != null
+          ? getDefaultName(maxDataPointsLabel, String(realMaxDataPoints))
+          : getNotSetName(maxDataPointsLabel);
+
     return [
       {
         id: QueryOptionField.maxDataPoints,
-        label: t('query-editor-next.query-options-bar.label.max-data-points', 'Max data points'),
+        label: maxDataPointsLabel,
         value: options.maxDataPoints != null ? String(options.maxDataPoints) : String(realMaxDataPoints ?? '-'),
         isActive: options.maxDataPoints != null,
+        accessibleName: maxDataPointsName,
       },
       {
         id: QueryOptionField.minInterval,
-        label: t('query-editor-next.query-options-bar.label.min-interval', 'Min interval'),
+        label: minIntervalLabel,
         value: options.minInterval ?? minIntervalOnDs,
         isActive: options.minInterval != null,
+        accessibleName:
+          options.minInterval != null
+            ? getSetName(minIntervalLabel, options.minInterval)
+            : getDefaultName(minIntervalLabel, minIntervalOnDs),
       },
       {
         id: QueryOptionField.interval,
-        label: t('query-editor-next.query-options-bar.label.interval', 'Interval'),
+        label: intervalLabel,
         value: realInterval ?? '-',
         isActive: false, // Interval is always computed, never user-set
+        accessibleName: intervalName,
       },
       {
         id: QueryOptionField.relativeTime,
-        label: t('query-editor-next.query-options-bar.label.relative-time', 'Relative time'),
+        label: relativeTimeLabel,
         value: options.timeRange?.from ?? TIME_OPTION_PLACEHOLDER,
         isActive: options.timeRange?.from != null,
+        accessibleName:
+          options.timeRange?.from != null
+            ? getSetName(relativeTimeLabel, options.timeRange.from)
+            : getNotSetName(relativeTimeLabel),
       },
       {
         id: QueryOptionField.timeShift,
-        label: t('query-editor-next.query-options-bar.label.time-shift', 'Time shift'),
+        label: timeShiftLabel,
         value: options.timeRange?.shift ?? TIME_OPTION_PLACEHOLDER,
         isActive: options.timeRange?.shift != null,
+        accessibleName:
+          options.timeRange?.shift != null
+            ? getSetName(timeShiftLabel, options.timeRange.shift)
+            : getNotSetName(timeShiftLabel),
       },
     ];
   }, [options, data, datasource]);
@@ -104,31 +169,64 @@ export function QueryOptionsBar() {
   }, []);
   useEffect(updateClippedAtEnd, [updateClippedAtEnd, listWidth, items]);
 
-  const handleItemClick = (event: React.MouseEvent, fieldId?: QueryOptionField) => {
+  const lastTriggerRef = useRef<HTMLElement | null>(null);
+  const wasOpenRef = useRef(isQueryOptionsOpen);
+  useEffect(() => {
+    const wasOpen = wasOpenRef.current;
+    wasOpenRef.current = isQueryOptionsOpen;
+    if (!wasOpen || isQueryOptionsOpen) {
+      return;
+    }
+    // Closing from inside the sidebar (e.g. Escape) leaves focus on the body, or on a sidebar element
+    // that unmounts once the exit transition ends; either way focus would be lost.
+    const active = document.activeElement;
+    const sidebar = document.getElementById(QUERY_OPTIONS_SIDEBAR_ID);
+    if (!active || active === document.body || sidebar?.contains(active)) {
+      lastTriggerRef.current?.focus();
+    }
+  }, [isQueryOptionsOpen]);
+
+  const handleItemClick = (event: React.MouseEvent<HTMLElement>, fieldId?: QueryOptionField) => {
     // Stop propagation to prevent ClickOutsideWrapper from immediately closing
     event.stopPropagation();
+    lastTriggerRef.current = event.currentTarget;
 
-    // Don't focus interval since it's read-only
-    if (fieldId && fieldId !== QueryOptionField.interval) {
+    if (fieldId === QueryOptionField.interval) {
+      // Interval is read-only, so there is no field to focus; the sidebar takes focus itself.
+      trackQueryOptionsToggle(true);
+      openSidebar();
+    } else if (fieldId) {
       trackQueryOptionsToggle(true);
       openSidebar(fieldId);
     } else if (!isQueryOptionsOpen) {
       trackQueryOptionsToggle(true);
-      openSidebar();
+      // The sidebar is several Tab stops away from this button, so start keyboard users in its first field.
+      openSidebar(QueryOptionField.maxDataPoints);
     } else {
       trackQueryOptionsToggle(false);
       closeSidebar();
     }
   };
 
+  const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (event.key === 'Escape' && isQueryOptionsOpen) {
+      // Focus is still on a trigger here, so the global Escape binding would exit panel edit instead.
+      event.stopPropagation();
+      closeSidebar();
+    }
+  };
+
   return (
-    <div className={styles.container}>
+    // eslint-disable-next-line jsx-a11y/no-static-element-interactions -- only catches Escape bubbling up from the triggers
+    <div className={styles.container} onKeyDown={handleKeyDown}>
       <div className={styles.queryOptionsWrapper}>
         <Button
           fill="text"
           size="sm"
           onClick={(e) => handleItemClick(e)}
           aria-label={t('query-editor-next.query-options-bar.query-options', 'Query options')}
+          aria-expanded={isQueryOptionsOpen}
+          aria-controls={isQueryOptionsOpen ? QUERY_OPTIONS_SIDEBAR_ID : undefined}
         >
           <Stack direction="row" alignItems="center" gap={0.5}>
             <Trans i18nKey="query-editor-next.query-options-bar.query-options">Query options</Trans>
@@ -149,7 +247,7 @@ export function QueryOptionsBar() {
               size="sm"
               className={styles.itemButton}
               onClick={(e) => handleItemClick(e, item.id)}
-              aria-label={t('query-editor-next.query-options-bar.edit-option', 'Edit {{label}}', { label: item.label })}
+              aria-label={item.accessibleName}
             >
               {item.isActive && <span className={styles.activeIndicator} />}
               <span className={styles.label}>{item.label}</span>

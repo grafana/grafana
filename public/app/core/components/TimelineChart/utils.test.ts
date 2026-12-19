@@ -64,6 +64,47 @@ describe('prepare timeline graph', () => {
     expect(info.warn).toEqual('No graphable fields');
   });
 
+  it('warns "No graphable fields" when every value field is hidden from the viz', () => {
+    const hideFrom = { legend: false, tooltip: false, viz: true };
+    const frames = [
+      toDataFrame({
+        fields: [
+          { name: 'time', type: FieldType.time, values: [1, 2, 3] },
+          { name: 'a', type: FieldType.number, values: [1, 2, 3], config: { custom: { hideFrom } } },
+        ],
+      }),
+      toDataFrame({
+        fields: [
+          { name: 'time', type: FieldType.time, values: [1, 2, 3] },
+          { name: 'b', type: FieldType.string, values: ['x', 'y', 'z'], config: { custom: { hideFrom } } },
+        ],
+      }),
+    ];
+    const info = prepareTimelineFields(frames, true, timeRange, theme);
+    expect(info.warn).toEqual('No graphable fields');
+    expect(info.frames).toBeUndefined();
+  });
+
+  it('keeps frames when at least one value field is visible in the viz', () => {
+    const frames = [
+      toDataFrame({
+        fields: [
+          { name: 'time', type: FieldType.time, values: [1, 2, 3] },
+          {
+            name: 'hidden',
+            type: FieldType.number,
+            values: [1, 2, 3],
+            config: { custom: { hideFrom: { legend: false, tooltip: false, viz: true } } },
+          },
+          { name: 'visible', type: FieldType.number, values: [4, 5, 6] },
+        ],
+      }),
+    ];
+    const info = prepareTimelineFields(frames, true, timeRange, theme);
+    expect(info.warn).toBeUndefined();
+    expect(info.frames![0].fields.map((f) => f.name)).toEqual(['time', 'hidden', 'visible']);
+  });
+
   it('errors with no frame', () => {
     const info = prepareTimelineFields(undefined, true, timeRange, theme);
     expect(info.frames).toBeUndefined();
