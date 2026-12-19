@@ -17,7 +17,7 @@ import {
 } from 'app/api/clients/provisioning/v0alpha1';
 import { CORE_KINDS } from 'app/core/kinds/coreKinds';
 import kbn from 'app/core/utils/kbn';
-import { type Resource } from 'app/features/apiserver/types';
+import { AnnoKeyGrantPermissions, type Resource, type ResourceForCreate } from 'app/features/apiserver/types';
 import { isPendingChangesStale } from 'app/features/dashboard-scene/lifecycle/pendingChangePreview';
 import {
   finishCommittingPendingChanges,
@@ -419,7 +419,7 @@ export function SaveProvisionedDashboardForm({
       return;
     }
 
-    const body = rawDashboardJSON
+    const saveResource = rawDashboardJSON
       ? dashboard.getSaveResourceFromSpec(rawDashboardJSON)
       : isNew
         ? dashboard.getSaveResource({
@@ -437,6 +437,7 @@ export function SaveProvisionedDashboardForm({
           // no toggles and go in whole: the model their diff shows leaves out empty values a
           // dashboard needs.
           dashboard.getSaveResourceFromSpec(pendingChanges ? dashboard.getSaveModel() : changeInfo.changedSaveModel);
+    const body = createsFile && isTopLevelPath(repository, path) ? withDefaultPermissions(saveResource) : saveResource;
 
     // Single source of truth: baseline against exactly the spec we committed, so
     // post-save change detection matches what was written (handleDismiss → saveCompleted).
@@ -731,5 +732,23 @@ function createSaveResponseFromResource(resource?: Unstructured): SaveDashboardR
       })
     ),
     slug,
+  };
+}
+
+// A file at the repository root of a folderless or instance repository is a dashboard at the top of
+// the folder tree, which has no folder to inherit access from.
+function isTopLevelPath(repository: RepositoryView | undefined, path: string): boolean {
+  return repository !== undefined && repository.target !== 'folder' && splitPath(path).directory === '';
+}
+
+// Like the regular dashboard save, ask for the default permissions of a dashboard created at the top
+// level. Git Sync keeps the request in the file, so a sync that creates the dashboard applies it too.
+function withDefaultPermissions(resource: ResourceForCreate<unknown>): ResourceForCreate<unknown> {
+  return {
+    ...resource,
+    metadata: {
+      ...resource.metadata,
+      annotations: { ...resource.metadata.annotations, [AnnoKeyGrantPermissions]: 'default' },
+    },
   };
 }
