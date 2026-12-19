@@ -187,12 +187,61 @@ func yamlToJSON(data []byte) ([]byte, error) {
 		return data, nil
 	}
 
+	var doc yaml.Node
+	if err := yaml.Unmarshal(data, &doc); err != nil {
+		return nil, err
+	}
+	normalizeYAMLMappingKeys(&doc)
 	var raw any
-	if err := yaml.Unmarshal(data, &raw); err != nil {
+	if err := doc.Decode(&raw); err != nil {
 		return nil, err
 	}
 
 	return json.Marshal(normalizeYAMLKeys(raw))
+}
+
+// Preserve the previous decoder's last-key-wins behavior before yaml/v3
+// checks uniqueness. Visit anchored values even if their key is overwritten.
+func normalizeYAMLMappingKeys(node *yaml.Node) {
+	for _, child := range node.Content {
+		normalizeYAMLMappingKeys(child)
+	}
+	if node.Kind != yaml.MappingNode {
+		return
+	}
+
+	last := make(map[string]int)
+	var merges []*yaml.Node
+	for i := len(node.Content) - 2; i >= 0; i -= 2 {
+		key, value := node.Content[i], node.Content[i+1]
+		if key.Kind != yaml.ScalarNode {
+			continue
+		}
+		if _, ok := last[key.Value]; !ok {
+			last[key.Value] = i
+		}
+		// Earlier entries in a YAML merge sequence take precedence, so
+		// collect repeated merge directives from last to first.
+		if key.ShortTag() == "!!merge" {
+			if value.Kind == yaml.SequenceNode {
+				merges = append(merges, value.Content...)
+			} else {
+				merges = append(merges, value)
+			}
+		}
+	}
+	out := node.Content[:0]
+	for i := 0; i < len(node.Content); i += 2 {
+		key, value := node.Content[i], node.Content[i+1]
+		if key.Kind == yaml.ScalarNode && last[key.Value] != i {
+			continue
+		}
+		if key.ShortTag() == "!!merge" && len(merges) > 1 {
+			value = &yaml.Node{Kind: yaml.SequenceNode, Content: merges}
+		}
+		out = append(out, key, value)
+	}
+	node.Content = out
 }
 
 func normalizeYAMLKeys(v any) any {

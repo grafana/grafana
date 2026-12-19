@@ -453,3 +453,22 @@ spec:
 		}
 	})
 }
+
+func TestYAMLToJSONDuplicateKeys(t *testing.T) {
+	data, err := yamlToJSON([]byte(`
+first: &first {a: y, shared: old}
+second: &second {b: n, shared: new}
+spec:
+  <<: *first
+  <<: *second
+  y: 1
+  y: 2
+  b: explicit
+`))
+	require.NoError(t, err)
+	require.JSONEq(t, `{
+ "first":{"a":"y","shared":"old"},
+ "second":{"b":"n","shared":"new"},
+ "spec":{"a":"y","b":"explicit","shared":"new","y":2}
+ }`, string(data))
+}
