@@ -74,10 +74,11 @@ export function useWizardSubmission({
           // The backend rejects a repository that keeps webhooks on when its connection disables
           // them. Ask the server instead of relying on connection data the steps loaded, which can
           // still be loading or stale. If the lookup fails, the backend still enforces the rule.
+          // Only the saved spec is changed, not the form, so a later submit with PAT or another
+          // connection doesn't inherit the forced value.
           const { data: connection } = await fetchConnection({ name: connectionName });
           if (connection?.spec?.webhook?.disabled) {
             repository = { ...repository, webhook: { ...repository.webhook, disabled: true } };
-            setValue('repository.webhook.disabled', true);
           }
         }
         const spec = dataToSpec(repository, connectionName);

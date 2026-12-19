@@ -1,5 +1,5 @@
 import { act, renderHook } from '@testing-library/react';
-import { type UseFormReturn } from 'react-hook-form';
+import { type UseFormReturn, useForm } from 'react-hook-form';
 
 import { dataToSpec } from '../../utils/data';
 import { extractFormErrors, getFormErrors } from '../../utils/getFormErrors';
@@ -422,7 +422,7 @@ describe('useWizardSubmission', () => {
 
     describe('connection webhook setting', () => {
       const repository = {
-        type: 'github',
+        type: 'github' as const,
         url: 'https://github.com/test/repo',
         webhook: { baseUrl: 'https://grafana.example.com' },
       };
@@ -456,8 +456,35 @@ describe('useWizardSubmission', () => {
           { ...repository, webhook: { baseUrl: 'https://grafana.example.com', disabled: true } },
           'my-connection'
         );
-        expect(mockSetValue).toHaveBeenCalledWith('repository.webhook.disabled', true);
         expect(mockSubmitData).toHaveBeenCalledTimes(1);
+      });
+
+      it('does not carry the forced value into a retry after switching to PAT', async () => {
+        mockFetchConnection.mockResolvedValue({ data: { spec: { type: 'github', webhook: { disabled: true } } } });
+        mockSubmitData
+          .mockResolvedValueOnce({ error: new Error('Invalid URL') })
+          .mockResolvedValueOnce({ data: { metadata: { name: 'new-repo' } } });
+        const { result: form } = renderHook(() =>
+          useForm<WizardFormData>({
+            defaultValues: { repository, githubAuthType: 'github-app', githubApp: { connectionName: 'my-connection' } },
+          })
+        );
+        const { result } = renderHook(() =>
+          useWizardSubmission(
+            createParams({ activeStep: 'authType', currentStepConfig: authTypeStep, methods: form.current })
+          )
+        );
+
+        await act(async () => {
+          await result.current.handleSubmit();
+        });
+        act(() => form.current.setValue('githubAuthType', 'pat'));
+        await act(async () => {
+          await result.current.handleSubmit();
+        });
+
+        expect(mockDataToSpec).toHaveBeenCalledTimes(2);
+        expect(mockDataToSpec).toHaveBeenLastCalledWith(repository, undefined);
       });
 
       it.each([
