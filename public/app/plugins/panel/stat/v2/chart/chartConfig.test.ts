@@ -1,3 +1,4 @@
+import { fireEvent, waitFor } from '@testing-library/react';
 import uPlot from 'uplot';
 
 import { createTheme, type FieldSparkline, FieldType } from '@grafana/data';
@@ -196,7 +197,19 @@ describe('prepareChartConfig', () => {
       document.body.appendChild(container);
       const data = frame.fields.map((f) => Array.from(f.values)) as uPlot.AlignedData;
       const plot = new uPlot({ width: 300, height: 100, ...builder.getConfig() }, data, container);
-      return { plot, container };
+      return { plot, container, data };
+    }
+
+    async function mountRightAligned(onHover: (hover: ChartHover | null) => void) {
+      const mounted = mount(onHover);
+      const { plot } = mounted;
+      await waitFor(() => expect(plot.status).toBe(1));
+      const rect = plot.over.getBoundingClientRect();
+      jest.spyOn(plot.over, 'getBoundingClientRect').mockImplementation(() => {
+        const width = parseFloat(plot.over.style.width);
+        return { ...rect, left: 294 - width, width, height: parseFloat(plot.over.style.height) };
+      });
+      return mounted;
     }
 
     it('reports the value and time under the cursor', () => {
@@ -220,6 +233,68 @@ describe('prepareChartConfig', () => {
       plot.setCursor({ left: -10, top: -10 });
 
       expect(onHover).toHaveBeenLastCalledWith(null);
+      plot.destroy();
+      container.remove();
+    });
+
+    it('reports the point under the pointer after a resize and the refresh that follows', async () => {
+      const onHover = jest.fn();
+      const { plot, container, data } = await mountRightAligned(onHover);
+
+      fireEvent.mouseMove(plot.over, { clientX: 147, clientY: 20 });
+      expect(onHover).toHaveBeenLastCalledWith(expect.objectContaining({ index: 3, left: 147, top: 20 }));
+
+      plot.setSize({ width: 200, height: 100 });
+      await waitFor(() =>
+        expect(onHover).toHaveBeenLastCalledWith(expect.objectContaining({ index: 1, left: 147, top: 20 }))
+      );
+
+      onHover.mockClear();
+      plot.setData([...data]);
+      await waitFor(() => expect(onHover).toHaveBeenCalled());
+      expect(onHover).toHaveBeenLastCalledWith(expect.objectContaining({ index: 1, left: 147, top: 20 }));
+      plot.destroy();
+      container.remove();
+    });
+
+    it('moves the hover to the pointer when a resize leaves it on the same point', async () => {
+      const onHover = jest.fn();
+      const { plot, container } = await mountRightAligned(onHover);
+
+      fireEvent.mouseMove(plot.over, { clientX: 140, clientY: 20 });
+      fireEvent.mouseMove(plot.over, { clientX: 165, clientY: 20 });
+      plot.setSize({ width: 286, height: 100 });
+
+      await waitFor(() => expect(onHover).toHaveBeenLastCalledWith(expect.objectContaining({ index: 3, left: 165 })));
+      plot.destroy();
+      container.remove();
+    });
+
+    it('does not bring the hover back on a resize after the pointer has left', async () => {
+      const onHover = jest.fn();
+      const { plot, container } = await mountRightAligned(onHover);
+
+      fireEvent.mouseMove(plot.over, { clientX: 147, clientY: 20 });
+      fireEvent.mouseLeave(plot.over, { clientX: 147, clientY: 20 });
+      plot.setSize({ width: 200, height: 100 });
+
+      await waitFor(() => expect(plot.over).toHaveStyle({ width: '194px' }));
+      expect(onHover).toHaveBeenLastCalledWith(null);
+      plot.destroy();
+      container.remove();
+    });
+
+    it.each([
+      { width: 100, height: 100 },
+      { width: 300, height: 20 },
+    ])('clears the hover when a resize to $width x $height moves the chart away from the pointer', async (size) => {
+      const onHover = jest.fn();
+      const { plot, container } = await mountRightAligned(onHover);
+
+      fireEvent.mouseMove(plot.over, { clientX: 147, clientY: 20 });
+      plot.setSize(size);
+
+      await waitFor(() => expect(onHover).toHaveBeenLastCalledWith(null));
       plot.destroy();
       container.remove();
     });

@@ -249,6 +249,18 @@ export function prepareChartConfig(options: ChartConfigOptions): UPlotConfigBuil
         top: u.rect.top + (u.cursor.top ?? 0),
       });
     });
+    builder.addHook('setSize', (u) => {
+      const { event, left: cursorLeft = -1 } = u.cursor;
+      if (!event || cursorLeft < 0) {
+        return;
+      }
+
+      const left = event.clientX - u.rect.left;
+      const top = event.clientY - u.rect.top;
+      const isOverPlot = left >= 0 && left <= u.rect.width && top >= 0 && top <= u.rect.height;
+      previousData = undefined;
+      u.setCursor(isOverPlot ? { left, top } : { left: -10, top: -10 });
+    });
     builder.addHook('destroy', () => onHover(null));
   }
 

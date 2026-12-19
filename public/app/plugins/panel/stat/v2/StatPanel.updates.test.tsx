@@ -126,8 +126,8 @@ describe('StatPanel v2 updates', () => {
     const { props, getPlots, update } = setup();
     const over = getPlots()[0].querySelector('.u-over')!;
 
-    fireEvent.mouseEnter(over, { clientX: 0, clientY: 5 });
-    fireEvent.mouseMove(over, { clientX: 0, clientY: 5 });
+    fireEvent.mouseEnter(over, { clientX: 0, clientY: 0 });
+    fireEvent.mouseMove(over, { clientX: 0, clientY: 0 });
     expect(await screen.findByText('10')).toBeInTheDocument();
 
     update({ data: { ...props.data, series: makeSeries(15, 35) } });
