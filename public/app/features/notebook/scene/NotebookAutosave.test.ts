@@ -15,6 +15,7 @@ import { type DataQuery } from '@grafana/schema';
 import { appEvents } from 'app/core/app_events';
 import { contextSrv } from 'app/core/services/context_srv';
 import { buildVizPanelState } from 'app/features/dashboard-scene/serialization/layoutSerializers/utils';
+import { starsSrv } from 'app/features/stars/service';
 import { ShowConfirmModalEvent } from 'app/types/events';
 
 import { NotebookAnalytics } from '../analytics/main';
@@ -762,6 +763,40 @@ describe('NotebookAutosave', () => {
     await waiting;
 
     expect(settled).toBe(true);
+  });
+
+  // A starred notebook is listed under its title, and only its saves can say that the title changed.
+  describe('the starred lists', () => {
+    const NOTEBOOK = { group: 'dashboard.grafana.app', kind: 'Notebook', name: 'nb-1' };
+
+    // Most saves keep it, and each one told of would search the starred lists again.
+    it('are not told of a save that keeps the title', async () => {
+      const told = jest.spyOn(starsSrv, 'resourceUpdated');
+      const scene = activateEditing();
+
+      editFirstCell(scene, 'Hello world');
+      await jest.advanceTimersByTimeAsync(IDLE_BEFORE_SAVE_MS);
+
+      expect(scene.autosave.state.status).toBe('saved');
+      expect(told).not.toHaveBeenCalled();
+    });
+
+    it('are told only once the rename is stored, when its first save fails', async () => {
+      const told = jest.spyOn(starsSrv, 'resourceUpdated');
+      const scene = activateEditing();
+      jest.mocked(updateNotebook).mockRejectedValueOnce(new Error('apiserver said no'));
+
+      scene.onTitleChange('Renamed');
+      await jest.advanceTimersByTimeAsync(IDLE_BEFORE_SAVE_MS);
+      expect(scene.autosave.state.status).toBe('error');
+      expect(told).not.toHaveBeenCalled();
+
+      scene.autosave.retry();
+      await jest.advanceTimersByTimeAsync(0);
+
+      expect(scene.autosave.state.status).toBe('saved');
+      expect(told.mock.calls).toEqual([[NOTEBOOK]]);
+    });
   });
 
   describe('cell ids', () => {

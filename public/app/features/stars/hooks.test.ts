@@ -1,11 +1,13 @@
 import { http, HttpResponse } from 'msw';
 import { sendWindowFocus } from 'test/helpers/sendWindowFocus';
 import { testWithAppKind } from 'test/helpers/testWithAppKind';
+import { NOTEBOOK_KIND, testWithNotebooks } from 'test/helpers/testWithNotebooks';
 import { testWithStarsUser } from 'test/helpers/testWithStarsUser';
 import { act, getWrapper, renderHook, waitFor } from 'test/test-utils';
 
 import { type DashboardHit } from '@grafana/api-clients/rtkq/dashboard/v0alpha1';
 import { setBackendSrv } from '@grafana/runtime';
+import { FlagKeys } from '@grafana/runtime/internal';
 import {
   getAPIGroupHandler,
   getAppKindHandlers,
@@ -20,9 +22,11 @@ import {
   setMockStarred,
   setMockStarredDashboards,
   setMockStarredFolders,
+  setTestFlags,
 } from '@grafana/test-utils/unstable';
 import { addKinds } from 'app/core/kinds/coreKinds';
 import { backendSrv } from 'app/core/services/backend_srv';
+import { contextSrv } from 'app/core/services/context_srv';
 
 import { useStarredSearch } from './hooks';
 import { starsSrv } from './service';
@@ -30,6 +34,7 @@ import { starsSrv } from './service';
 const { group: GROUP, kind: KIND, version: VERSION, resource: RESOURCE } = MOCK_APP_KIND;
 const DASHBOARD: DashboardHit = { resource: 'dashboards', name: 'dash-1', title: 'Bravo dashboard', field: {} };
 const FOLDER: DashboardHit = { resource: 'folders', name: 'folder-1', title: 'Delta folder', field: {} };
+const NOTEBOOK = { group: NOTEBOOK_KIND.group, kind: NOTEBOOK_KIND.kind, name: 'nb-1' };
 
 /** One starred object of each search, with a way to serve it under a title. */
 const STARRED_OBJECTS = [
@@ -49,6 +54,7 @@ setBackendSrv(backendSrv);
 setupMockServer();
 testWithStarsUser();
 testWithAppKind();
+testWithNotebooks();
 
 /** The starred search, and the names of its rows. */
 function renderStarredSearch() {
@@ -114,6 +120,30 @@ describe('useStarredSearch', () => {
     });
     expect(starred.result.current.loading).toBe(false);
     expect(starred.result.current.error).toBe(false);
+  });
+
+  it.each([
+    { desc: 'notebooks are off', become: () => setTestFlags({ [FlagKeys.DashboardNotebooks]: false }) },
+    {
+      desc: 'the user may not read notebooks',
+      become: () => {
+        contextSrv.user.permissions = {};
+      },
+    },
+  ])('leaves out a starred notebook, without searching for it, while $desc', async ({ become }) => {
+    become();
+    setMockStarredDashboards([DASHBOARD.name]);
+    setMockStarred(NOTEBOOK.group, NOTEBOOK.kind, [NOTEBOOK.name]);
+    const asked = jest.fn(() => new HttpResponse(null, { status: 403 }));
+    server.use(http.post(kindSearchRoute(NOTEBOOK_KIND), asked));
+
+    const starred = renderStarredSearch();
+
+    await waitFor(() => {
+      expect(starred.rowNames()).toEqual(['Bravo dashboard']);
+    });
+    // The server refuses such a search, so it is not made
+    expect(asked).not.toHaveBeenCalled();
   });
 
   it('leaves out the stars of a kind that is not in the kind registry', async () => {

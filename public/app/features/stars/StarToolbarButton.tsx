@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { type ComponentProps, useMemo } from 'react';
 import { Provider } from 'react-redux';
 
 import { selectors } from '@grafana/e2e-selectors';
@@ -29,6 +29,8 @@ type Props = {
    * generates: stars are stored and searched by name.
    */
   id: string;
+  /** To match the buttons beside it; the toolbar's own default otherwise. */
+  variant?: ComponentProps<typeof ToolbarButton>['variant'];
 };
 
 /** Renders nothing for a user without a stars resource, such as an anonymous user, since starring would fail. */
@@ -39,7 +41,7 @@ export function StarToolbarButton(props: Props) {
   return <StarToggle {...props} />;
 }
 
-function StarToggle({ title, group, kind, id }: Props) {
+function StarToggle({ title, group, kind, id, variant }: Props) {
   const tooltips = getStarTooltips(title);
   const dispatch = useDispatch();
 
@@ -89,6 +91,7 @@ function StarToggle({ title, group, kind, id }: Props) {
   const icon = <Icon key={`${isLoading}-${isStarred}`} {...iconProps} size="lg" />;
   return (
     <ToolbarButton
+      variant={variant}
       disabled={isLoading}
       tooltip={tooltipAndLabel.tooltip}
       aria-label={tooltipAndLabel.label}
