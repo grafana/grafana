@@ -345,6 +345,8 @@ export interface GrafanaConfig {
   sqlConnectionLimits: SqlConnectionLimits;
   sharedWithMeFolderUID: string;
   rootFolderUID: string;
+  /** Whether notebook storage accepts a folder. Older servers may omit this capability. */
+  notebookFolderSupport?: boolean;
   localFileSystemAvailable: boolean;
   provisioningEnabled: boolean;
   cloudMigrationEnabled: boolean;

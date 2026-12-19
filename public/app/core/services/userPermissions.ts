@@ -1,7 +1,9 @@
-import { getBackendSrv, logError } from '@grafana/runtime';
+import { config, getBackendSrv, logError } from '@grafana/runtime';
+import { FlagKeys, getFeatureFlagClient } from '@grafana/runtime/internal';
 import { API_GROUP, API_VERSION, type UserPermissions } from 'app/api/clients/iam/v0alpha1';
 import { extractErrorMessage, getAPIBaseURL } from 'app/api/utils';
-import { type UserPermission } from 'app/types/accessControl';
+import { GENERAL_FOLDER_UID } from 'app/features/search/constants';
+import { AccessControlAction, type UserPermission } from 'app/types/accessControl';
 
 /**
  * Loads the current user's effective permissions from the multi-tenant AuthZ
@@ -25,7 +27,14 @@ export async function loadUserPermissions(): Promise<UserPermission | null> {
       { showErrorAlert: false }
     );
 
-    return permissions.reduce<UserPermission>((acc, { action }) => {
+    // Older servers and reduced boot responses can omit the capability. Preserve
+    // their folder grants so a rolling upgrade cannot hide accessible notebooks.
+    const folders = config.bootData.settings.notebookFolderSupport !== false;
+    const picker = folders && getFeatureFlagClient().getBooleanValue(FlagKeys.DashboardNotebookFolders, false);
+    return permissions.reduce<UserPermission>((acc, { action, scope }) => {
+      if (excludeNotebookGrant(action, scope, folders, picker)) {
+        return acc;
+      }
       acc[action] = true;
       return acc;
     }, {});
@@ -35,5 +44,27 @@ export async function loadUserPermissions(): Promise<UserPermission | null> {
     // already gave them instead of downgrading to "no permissions". A
     // successful response carrying none still returns an empty map.
     return null;
+  }
+}
+
+// General grants cover existing root notebooks during migration. Named folder
+// creation needs both storage support and a way to select a destination.
+function excludeNotebookGrant(action: string, scope: string | undefined, folders: boolean, picker: boolean): boolean {
+  if (
+    !scope?.startsWith('folders:uid:') ||
+    scope === 'folders:uid:*' ||
+    scope === `folders:uid:${GENERAL_FOLDER_UID}`
+  ) {
+    return false;
+  }
+  switch (action) {
+    case AccessControlAction.NotebooksCreate:
+      return !picker;
+    case AccessControlAction.NotebooksRead:
+    case AccessControlAction.NotebooksWrite:
+    case AccessControlAction.NotebooksDelete:
+      return !folders;
+    default:
+      return false;
   }
 }
