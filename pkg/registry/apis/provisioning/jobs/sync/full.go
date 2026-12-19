@@ -13,6 +13,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 
 	"github.com/grafana/grafana-app-sdk/logging"
+	dashboard "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v0alpha1"
 	"github.com/grafana/grafana/apps/provisioning/pkg/quotas"
 	"github.com/grafana/grafana/apps/provisioning/pkg/repository"
 	"github.com/grafana/grafana/apps/provisioning/pkg/safepath"
@@ -402,8 +403,8 @@ func applyChanges(
 
 	applyChangesSpan.SetAttributes(
 		attribute.Int("file_renames", len(buckets.fileRenames)),
-		attribute.Int("file_deletions", len(buckets.fileDeletions)),
-		attribute.Int("folder_deletions", len(buckets.folderDeletions)),
+		attribute.Int("file_deletions", len(buckets.fileDeletions)+len(buckets.panelDeletions)),
+		attribute.Int("folder_deletions", len(buckets.folderDeletions)+len(buckets.panelFolderDeletions)),
 		attribute.Int("orphan_folder_cleanups", len(buckets.orphanFolderCleanups)),
 		attribute.Int("folder_creations", len(buckets.folderCreations)),
 		attribute.Int("file_creations", len(buckets.fileCreations)),
@@ -448,6 +449,23 @@ func applyChanges(
 	if len(buckets.fileCreations) > 0 {
 		if err := instrumentedFullSyncPhase(jobs.FullSyncPhaseFileCreations, func() error {
 			return applyResourcesInParallel(ctx, buckets.fileCreations, clients, currentRef, repositoryResources, progress, tracer, maxSyncWorkers, quotaTracker, resourceTimeout)
+		}, metrics); err != nil {
+			return err
+		}
+	}
+
+	if len(buckets.panelDeletions) > 0 {
+		if err := instrumentedFullSyncPhase(jobs.FullSyncPhaseFileDeletions, func() error {
+			return applyResourcesInParallel(ctx, buckets.panelDeletions, clients, currentRef, repositoryResources, progress, tracer, maxSyncWorkers, quotaTracker, resourceTimeout)
+		}, metrics); err != nil {
+			return err
+		}
+	}
+
+	if len(buckets.panelFolderDeletions) > 0 {
+		if err := instrumentedFullSyncPhase(jobs.FullSyncPhaseFolderDeletions, func() error {
+			// Folder deletions do not ensure a folder path, so no relocations are needed.
+			return applyFoldersSerially(ctx, buckets.panelFolderDeletions, clients, currentRef, repositoryResources, progress, tracer, quotaTracker, resourceTimeout, nil)
 		}, metrics); err != nil {
 			return err
 		}
@@ -532,6 +550,8 @@ func relocatingFoldersForPath(path string, moves []folderMove) []folderMove {
 
 // changeBuckets groups resource changes by the phase in which they must be applied.
 type changeBuckets struct {
+	panelDeletions       []ResourceFileChange
+	panelFolderDeletions []ResourceFileChange
 	fileDeletions        []ResourceFileChange
 	folderCreations      []ResourceFileChange
 	fileRenames          []ResourceFileChange
@@ -542,16 +562,20 @@ type changeBuckets struct {
 }
 
 // categorizeChanges separates changes into ordered phases:
-// 1. File deletions (free up folder contents early, must happen before folder deletions)
+// 1. Non-panel file deletions (free up folder contents early, must happen before folder deletions)
 // 2. Folder creations (destination folders must exist before renames/creates)
 // 3. File renames (after destination folders exist, before old folders are deleted)
 // 4. Folder deletions for folders that are already empty
 // 5. File creations/updates (must happen after folder creations)
-// 6. Deferred folder deletions (must happen after all children have been re-parented)
+// 6. Library panel deletions (dashboard writes may remove the last references)
+// 7. Folder deletions for ancestors of deleted panels
+// 8. Deferred folder deletions (must happen after all children have been re-parented)
 // It also counts folder renames so callers can temporarily lift the quota for the
 // creation phase (the matching deletions happen later in the old-folder cleanup).
 func categorizeChanges(changes []ResourceFileChange) changeBuckets {
 	var buckets changeBuckets
+	panel := dashboard.LibraryPanelResourceInfo.GroupResource()
+	panelFolders := make(map[string]bool)
 	for _, change := range changes {
 		isFolder := safepath.IsDir(change.Path)
 
@@ -559,6 +583,13 @@ func categorizeChanges(changes []ResourceFileChange) changeBuckets {
 		case change.Action == repository.FileActionRenamed && !isFolder:
 			buckets.fileRenames = append(buckets.fileRenames, change)
 		case change.Action == repository.FileActionDeleted && !isFolder:
+			if existing := change.Existing; existing != nil && existing.Group == panel.Group && existing.Resource == panel.Resource {
+				buckets.panelDeletions = append(buckets.panelDeletions, change)
+				for dir := safepath.Dir(change.Path); dir != ""; dir = safepath.Dir(dir) {
+					panelFolders[dir] = true
+				}
+				continue
+			}
 			buckets.fileDeletions = append(buckets.fileDeletions, change)
 		case change.IsOrphanFolderCleanup():
 			buckets.orphanFolderCleanups = append(buckets.orphanFolderCleanups, change)
@@ -572,6 +603,18 @@ func categorizeChanges(changes []ResourceFileChange) changeBuckets {
 		default:
 			buckets.fileCreations = append(buckets.fileCreations, change)
 		}
+	}
+	// Preserve the deepest-first order supplied by compare in both phases.
+	if len(panelFolders) > 0 {
+		early := buckets.folderDeletions[:0]
+		for _, folder := range buckets.folderDeletions {
+			if panelFolders[folder.Path] {
+				buckets.panelFolderDeletions = append(buckets.panelFolderDeletions, folder)
+			} else {
+				early = append(early, folder)
+			}
+		}
+		buckets.folderDeletions = early
 	}
 	return buckets
 }

@@ -19,6 +19,7 @@ import (
 	dynamicfake "k8s.io/client-go/dynamic/fake"
 	k8testing "k8s.io/client-go/testing"
 
+	dashboard "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v0alpha1"
 	provisioning "github.com/grafana/grafana/apps/provisioning/pkg/apis/provisioning/v0alpha1"
 	"github.com/grafana/grafana/apps/provisioning/pkg/quotas"
 	"github.com/grafana/grafana/apps/provisioning/pkg/repository"
@@ -2411,4 +2412,83 @@ func TestFullSync_QuotaBlockedCreatesDoNotAccessResources(t *testing.T) {
 	require.Equal(t, limit, created)
 	require.Equal(t, files-limit, skipped)
 	require.False(t, tracker.TryAcquire())
+}
+
+func TestApplyChanges_LibraryPanelDeletions(t *testing.T) {
+	for _, tc := range []struct {
+		count           int
+		stillReferenced bool
+	}{{19, false}, {20, false}, {21, false}, {1, true}, {21, true}} {
+		t.Run(fmt.Sprintf("panels=%d/stillReferenced=%t", tc.count, tc.stillReferenced), func(t *testing.T) {
+			repo := resources.NewMockRepositoryResources(t)
+			clients := resources.NewMockResourceClients(t)
+			progress := jobs.NewJobProgressRecorder(func(context.Context, provisioning.JobStatus) error { return nil }, nil, provisioning.JobActionPull)
+			progress.StrictMaxErrors(20)
+			metrics := jobs.RegisterJobMetrics(prometheus.NewPedanticRegistry())
+			panel := dashboard.LibraryPanelResourceInfo.GroupVersionResource()
+			fake := dynamicfake.NewSimpleDynamicClient(runtime.NewScheme())
+			register := func(gvr schema.GroupVersionResource, gvk schema.GroupVersionKind) {
+				clients.On("ForResource", mock.Anything, gvr.GroupResource().WithVersion("")).Return(fake.Resource(gvr), gvk, nil)
+			}
+			register(panel, dashboard.LibraryPanelResourceInfo.GroupVersionKind())
+			register(resources.DashboardResource, resources.DashboardKind)
+			var deletedDashboard, updatedDashboard bool
+			var panels int
+			var folders []string
+			fake.PrependReactor("delete", "*", func(action k8testing.Action) (bool, runtime.Object, error) {
+				switch action.GetResource() {
+				case resources.DashboardResource:
+					deletedDashboard = true
+				case panel:
+					panels++
+					if !updatedDashboard || !deletedDashboard || tc.stillReferenced {
+						return true, nil, errors.New("the library element has connections")
+					}
+				case resources.FolderResource:
+					if panels != tc.count {
+						return true, nil, errors.New("folder still contains panels")
+					}
+					folders = append(folders, action.(k8testing.DeleteAction).GetName())
+				}
+				return true, nil, nil
+			})
+			repo.On("ReplaceResourceFromFile", mock.Anything, "keep.json", "ref", "keep", resources.DashboardResource.GroupResource().WithVersion("")).Run(func(mock.Arguments) {
+				updatedDashboard = true
+			}).Return("keep", resources.DashboardKind, 0, nil).Once()
+			if !tc.stillReferenced {
+				register(resources.FolderResource, resources.FolderKind)
+				repo.On("RemoveFolderFromTree", "child").Return().Once()
+				repo.On("RemoveFolderFromTree", "parent").Return().Once()
+			}
+			deletion := func(path, name string, gvr schema.GroupVersionResource) ResourceFileChange {
+				return ResourceFileChange{Path: path, Action: repository.FileActionDeleted, Existing: &provisioning.ResourceListItem{Name: name, Group: gvr.Group, Resource: gvr.Resource}}
+			}
+			var changes []ResourceFileChange
+			for i := range tc.count {
+				uid := fmt.Sprintf("panel-%d", i)
+				changes = append(changes, deletion("parent/child/"+uid+".json", uid, panel))
+			}
+			changes = append(changes,
+				deletion("parent/child/", "child", resources.FolderResource),
+				deletion("parent/", "parent", resources.FolderResource),
+				deletion("remove.json", "remove", resources.DashboardResource),
+				ResourceFileChange{Path: "keep.json", Action: repository.FileActionUpdated, Existing: &provisioning.ResourceListItem{Name: "keep", Group: resources.DashboardResource.Group, Resource: resources.DashboardResource.Resource}},
+			)
+			// A single worker makes the exact cutoff deterministic.
+			err := applyChanges(t.Context(), changes, clients, "ref", repo, progress, tracing.NewNoopTracerService(), 1, metrics, quotas.NewInMemoryQuotaTracker(0, 0), 0)
+			if tc.stillReferenced && tc.count >= 20 {
+				require.EqualError(t, err, "too many errors: 20")
+				require.Equal(t, 20, panels)
+			} else {
+				require.NoError(t, err)
+				require.Equal(t, tc.count, panels)
+			}
+			require.Equal(t, tc.stillReferenced, progress.HasDirPathFailedDeletion("parent/"))
+			if tc.stillReferenced {
+				require.Empty(t, folders)
+			} else {
+				require.Equal(t, []string{"child", "parent"}, folders)
+			}
+		})
+	}
 }
