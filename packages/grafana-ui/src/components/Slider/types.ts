@@ -16,8 +16,8 @@ interface CommonSliderProps {
   included?: boolean;
   /** Controls visibility of the input field. Defaults to true. */
   showInput?: boolean;
-  /** Custom data attributes (for example `data-analytics-id`), rendered on the slider handle(s) */
-  [key: `data-${string}`]: string | undefined;
+  // No `data-*` index signature, although the sliders forward `data-*` attributes. JSX accepts them without one, and
+  // an interface has no implicit index signature, so adding one would reject interface-typed props.
 }
 export interface SliderProps extends CommonSliderProps {
   value?: number;
