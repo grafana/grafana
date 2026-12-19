@@ -56,6 +56,7 @@ function getSelectedNames(fieldNames: FieldNameInfo[], options: FilterFieldsByNa
 
   if (options.include?.pattern) {
     try {
+      // Resolves from the dashboard scope. A repeated panel resolves its repeat variable locally, so the pills can differ there.
       const regex = stringToJsRegex(getTemplateSrv().replace(options.include.pattern));
 
       for (const info of fieldNames) {
