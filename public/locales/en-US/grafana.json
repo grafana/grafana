@@ -15179,6 +15179,9 @@
       "strong-password-validation-register": "Password does not comply with the strong password policy"
     },
     "change-theme": "Change theme",
+    "copy-support-id": "Copy support ID",
+    "copy-support-id-error": "Could not copy support ID",
+    "copy-support-id-success": "Support ID copied to clipboard",
     "enable-kiosk-mode": "Enable kiosk mode",
     "feature-toggle-page": {
       "profile-not-enabled": "Profile is not enabled."

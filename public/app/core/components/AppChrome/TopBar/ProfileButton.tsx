@@ -2,12 +2,14 @@ import { css } from '@emotion/css';
 import { cloneDeep } from 'lodash';
 import { useToggle } from 'react-use';
 
-import { type GrafanaTheme2, type NavModelItem, PluginExtensionPoints } from '@grafana/data';
+import { AppEvents, type GrafanaTheme2, type NavModelItem, PluginExtensionPoints } from '@grafana/data';
 import { t } from '@grafana/i18n';
-import { config, renderLimitedComponents } from '@grafana/runtime';
+import { config, logError, renderLimitedComponents } from '@grafana/runtime';
 import { Dropdown, Menu, MenuItem, ToolbarButton, useStyles2 } from '@grafana/ui';
 import { SETUPGUIDE_APP_ID } from 'app/core/appPluginIds';
+import { appEvents } from 'app/core/app_events';
 import { contextSrv } from 'app/core/services/context_srv';
+import { getFaroSessionId } from 'app/core/services/echo/backends/grafana-javascript-agent/faroSessionId';
 import { clearLoginSectionTitle } from 'app/core/services/loginSectionTitle';
 import { usePluginComponents } from 'app/features/plugins/extensions/usePluginComponents';
 
@@ -35,31 +37,40 @@ export function ProfileButton({ profileNode, onToggleKioskMode }: Props) {
     return null;
   }
 
-  const renderMenu = () => (
-    <TopNavBarMenu node={profileNode}>
-      <>
-        <MenuItem icon="palette" onClick={onToggleThemeDrawer} label={t('profile.change-theme', 'Change theme')} />
-        <Menu.Item
-          icon="monitor"
-          onClick={onToggleKioskMode}
-          label={t('profile.enable-kiosk-mode', 'Enable kiosk mode')}
-        />
-        {config.newsFeedEnabled && (
-          <MenuItem
-            icon="rss"
-            onClick={onToggleShowNewsDrawer}
-            label={t('navigation.rss-button', 'Latest from the blog')}
+  // Read each time the menu opens, because Faro starts a new session after inactivity.
+  const renderMenu = () => {
+    const supportId = getFaroSessionId();
+    return (
+      <TopNavBarMenu node={profileNode}>
+        <>
+          <MenuItem icon="palette" onClick={onToggleThemeDrawer} label={t('profile.change-theme', 'Change theme')} />
+          <Menu.Item
+            icon="monitor"
+            onClick={onToggleKioskMode}
+            label={t('profile.enable-kiosk-mode', 'Enable kiosk mode')}
           />
-        )}
-        {renderLimitedComponents({
-          props: {},
-          components,
-          limit: 1,
-          pluginId: SETUPGUIDE_APP_ID,
-        })}
-        {!config.auth.disableSignoutMenu && (
-          <>
-            <Menu.Divider />
+          {config.newsFeedEnabled && (
+            <MenuItem
+              icon="rss"
+              onClick={onToggleShowNewsDrawer}
+              label={t('navigation.rss-button', 'Latest from the blog')}
+            />
+          )}
+          {renderLimitedComponents({
+            props: {},
+            components,
+            limit: 1,
+            pluginId: SETUPGUIDE_APP_ID,
+          })}
+          {(supportId || !config.auth.disableSignoutMenu) && <Menu.Divider />}
+          {supportId && (
+            <MenuItem
+              icon="copy"
+              onClick={() => copySupportId(supportId)}
+              label={t('profile.copy-support-id', 'Copy support ID')}
+            />
+          )}
+          {!config.auth.disableSignoutMenu && (
             <MenuItem
               url={`${config.appSubUrl}/logout`}
               onClick={clearLoginSectionTitle}
@@ -67,11 +78,11 @@ export function ProfileButton({ profileNode, onToggleKioskMode }: Props) {
               icon="arrow-from-right"
               target={'_self'}
             />
-          </>
-        )}
-      </>
-    </TopNavBarMenu>
-  );
+          )}
+        </>
+      </TopNavBarMenu>
+    );
+  };
 
   return (
     <>
@@ -87,6 +98,16 @@ export function ProfileButton({ profileNode, onToggleKioskMode }: Props) {
       {showThemeDrawer && <ThemeSelectorDrawer onClose={onToggleThemeDrawer} />}
     </>
   );
+}
+
+async function copySupportId(supportId: string) {
+  try {
+    await navigator.clipboard.writeText(supportId);
+    appEvents.emit(AppEvents.alertSuccess, [t('profile.copy-support-id-success', 'Support ID copied to clipboard')]);
+  } catch (err) {
+    logError(err instanceof Error ? err : new Error('Failed to copy support ID'));
+    appEvents.emit(AppEvents.alertError, [t('profile.copy-support-id-error', 'Could not copy support ID')]);
+  }
 }
 
 const getStyles = (theme: GrafanaTheme2) => {
