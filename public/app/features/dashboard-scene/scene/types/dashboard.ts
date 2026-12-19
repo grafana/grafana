@@ -128,6 +128,12 @@ export function canArrangeLayout(
   return isFullDashboardEditing(state) || isArrangingPlan(state) || isComposerEditing(state);
 }
 
+export function canDuplicateOrRemovePanels(
+  state: Pick<DashboardSceneState, 'mode' | 'isEditing' | 'composerEditing'>
+): boolean {
+  return isFullDashboardEditing(state) || isComposerEditing(state);
+}
+
 export function isDashboardReviewing(state: Pick<DashboardSceneState, 'mode' | 'isEditing'>): boolean {
   const mode = getDashboardMode(state);
   return mode === 'composer' || (dashboardModesEnabled() && mode !== 'edit');
