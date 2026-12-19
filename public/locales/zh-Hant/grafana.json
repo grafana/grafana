@@ -8748,6 +8748,8 @@
       "editable-description": "設定為唯讀以停用所有編輯。重新載入儀表板以使變更生效",
       "editable-label": "可编辑",
       "folder-label": "資料夾",
+      "hide-controls-in-kiosk-description": "",
+      "hide-controls-in-kiosk-label": "",
       "panel-options-graph-tooltip-description": "控制不同面板上的工具提示和游標懸停醒目提示行為。重新載入儀表板以使變更生效",
       "panel-options-graph-tooltip-label": "圖形工具提示",
       "panel-options-label": "面板選項",
@@ -13397,6 +13399,9 @@
     },
     "clear": {
       "title": "全部清除"
+    },
+    "toggle-menu": {
+      "aria-label": ""
     }
   },
   "nav": {

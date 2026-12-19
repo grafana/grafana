@@ -8823,6 +8823,8 @@
       "editable-description": "Tüm düzenlemeleri devre dışı bırakmak için salt okunur olarak ayarlayın. Değişikliklerin geçerli olması için panoyu yeniden yükleyin",
       "editable-label": "Düzenlenebilir",
       "folder-label": "Klasör",
+      "hide-controls-in-kiosk-description": "",
+      "hide-controls-in-kiosk-label": "",
       "panel-options-graph-tooltip-description": "Farklı panellerdeki araç ipucu ve üzerine gelindiğinde vurgulama davranışını kontrol eder. Değişikliklerin geçerli olması için panoyu yeniden yükleyin",
       "panel-options-graph-tooltip-label": "Grafik araç ipucu",
       "panel-options-label": "Panel seçenekleri",
@@ -13514,6 +13516,9 @@
     },
     "clear": {
       "title": "Tümünü temizle"
+    },
+    "toggle-menu": {
+      "aria-label": ""
     }
   },
   "nav": {

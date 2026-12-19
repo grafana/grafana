@@ -8823,6 +8823,8 @@
       "editable-description": "Imposta su Sola lettura per disabilitare tutte le modifiche. Ricarica il dashboard per rendere effettive le modifiche",
       "editable-label": "Modificabile",
       "folder-label": "Cartella",
+      "hide-controls-in-kiosk-description": "",
+      "hide-controls-in-kiosk-label": "",
       "panel-options-graph-tooltip-description": "Controlla il comportamento dei tooltip e dell'evidenziazione al passaggio del mouse su diversi pannelli. Ricarica il dashboard per rendere effettive le modifiche",
       "panel-options-graph-tooltip-label": "Tooltip grafico",
       "panel-options-label": "Opzioni pannello",
@@ -13514,6 +13516,9 @@
     },
     "clear": {
       "title": "Cancella tutto"
+    },
+    "toggle-menu": {
+      "aria-label": ""
     }
   },
   "nav": {

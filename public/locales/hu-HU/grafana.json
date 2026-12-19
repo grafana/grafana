@@ -8823,6 +8823,8 @@
       "editable-description": "Állítsa írásvédettre az összes szerkesztés letiltásához. Töltse be újra az irányítópultot a módosítások életbe léptetéséhez",
       "editable-label": "Szerkeszthető",
       "folder-label": "Mappa",
+      "hide-controls-in-kiosk-description": "",
+      "hide-controls-in-kiosk-label": "",
       "panel-options-graph-tooltip-description": "Szabályozza az elemleírás és az egérmutató általi kiemelés viselkedését a különböző paneleken. Töltse be újra az irányítópultot a módosítások életbe léptetéséhez",
       "panel-options-graph-tooltip-label": "Grafikon elemleírása",
       "panel-options-label": "Panelbeállítások",
@@ -13514,6 +13516,9 @@
     },
     "clear": {
       "title": "Összes törlése"
+    },
+    "toggle-menu": {
+      "aria-label": ""
     }
   },
   "nav": {

@@ -8973,6 +8973,8 @@
       "editable-description": "Chcete-li zakázat všechny úpravy, nastavte možnost Jen pro čtení. Znovu načtěte nástěnku pro projevení se změn",
       "editable-label": "Upravitelné",
       "folder-label": "Složka",
+      "hide-controls-in-kiosk-description": "",
+      "hide-controls-in-kiosk-label": "",
       "panel-options-graph-tooltip-description": "Ovládá chování popisku a zvýraznění po najetí na různých panelech. Znovu načtěte nástěnku pro projevení se změn",
       "panel-options-graph-tooltip-label": "Popisek grafu",
       "panel-options-label": "Možnosti panelu",
@@ -13748,6 +13750,9 @@
     },
     "clear": {
       "title": "Vymazat vše"
+    },
+    "toggle-menu": {
+      "aria-label": ""
     }
   },
   "nav": {
