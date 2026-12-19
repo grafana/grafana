@@ -1,4 +1,10 @@
 import { getBackendSrv, logError } from '@grafana/runtime';
+import { canAddPanelToNotebook } from 'app/features/notebook/permissions';
+
+import { buildNavTree } from '../navtree/buildNavTree';
+import { NavID } from '../navtree/constants';
+import { setupNavTestState } from '../navtree/test-utils';
+import { findNavById } from '../navtree/utils';
 
 import { loadUserPermissions } from './userPermissions';
 
@@ -41,6 +47,67 @@ describe('loadUserPermissions', () => {
       undefined,
       { showErrorAlert: false }
     );
+  });
+
+  const grant = (scope: string, ...actions: string[]) => actions.map((action) => ({ action, scope }));
+  const view = ['notebooks:read'];
+  const edit = [...view, 'notebooks:write', 'notebooks:delete'];
+  const team = 'folders:uid:team';
+  it.each([
+    { role: 'no notebook grants', grants: [], section: false, create: false },
+    { role: 'folder viewer', grants: grant(team, ...view), section: false, create: false },
+    { role: 'folder editor', grants: grant(team, ...edit, 'notebooks:create'), section: false, create: false },
+    {
+      role: 'org Viewer',
+      grants: [...grant('notebooks:*', ...view), ...grant('folders:*', ...view)],
+      section: true,
+      create: false,
+    },
+    {
+      role: 'org Editor',
+      grants: [...grant('notebooks:*', ...edit), ...grant('folders:*', ...edit, 'notebooks:create')],
+      section: true,
+      create: true,
+    },
+  ])('shows usable notebook controls for $role', async ({ grants, section, create }) => {
+    mockResponse(Promise.resolve({ permissions: [...grant(team, 'dashboards:read'), ...grants] }));
+    const permissions = await loadUserPermissions();
+    expect(permissions).toHaveProperty('dashboards:read', true);
+    if (!section) {
+      expect(permissions).toEqual({ 'dashboards:read': true });
+    }
+
+    setupNavTestState({
+      permissions: Object.keys(permissions ?? {}),
+      openFeatureFlags: { 'dashboard.notebooks': true },
+    });
+    const tree = buildNavTree();
+    expect(findNavById(tree, NavID.dashboards)).toBeDefined();
+    expect(Boolean(findNavById(tree, NavID.notebooks))).toBe(section);
+    expect(Boolean(findNavById(tree, 'notebooks/new'))).toBe(create);
+    expect(canAddPanelToNotebook()).toBe(create);
+  });
+
+  it('keeps direct notebook grants and creation in General alongside named folder grants', async () => {
+    mockResponse(
+      Promise.resolve({
+        permissions: [
+          { action: 'notebooks:read', scope: 'folders:uid:team' },
+          { action: 'notebooks:read', scope: 'notebooks:uid:one' },
+          { action: 'notebooks:create', scope: 'folders:uid:general' },
+          { action: 'notebooks:create', scope: 'folders:uid:team' },
+          { action: 'notebooks:write', scope: 'notebooks:*' },
+          { action: 'notebooks:delete', scope: 'folders:*' },
+        ],
+      })
+    );
+
+    expect(await loadUserPermissions()).toEqual({
+      'notebooks:read': true,
+      'notebooks:create': true,
+      'notebooks:write': true,
+      'notebooks:delete': true,
+    });
   });
 
   // A successful response with no permissions is the real answer, so it stays an

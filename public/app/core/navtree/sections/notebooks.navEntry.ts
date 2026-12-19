@@ -19,8 +19,8 @@ const NOTEBOOKS_CHILDREN: NavEntryBuilder[] = [
   },
 ];
 
-// An unscoped notebooks:read grants the list page, and the apiserver filters the list down to
-// what the user may see.
+// The UI permission map excludes grants limited to named folders while notebooks
+// are stored at root. The API filters individual notebooks.
 export const notebooksNavEntry: NavEntryBuilder = {
   when: () =>
     isSignedIn() &&
