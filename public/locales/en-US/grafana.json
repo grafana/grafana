@@ -11608,6 +11608,8 @@
       "aria-label-toggle-collapse": "toggle collapse panel",
       "ariaLabel-panel-loading": "Panel loading bar",
       "ariaLabel-panel-status": "Panel status",
+      "description-aria-label": "More information",
+      "description-aria-label-with-title": "More information about {{title}}",
       "explain-with-assistant": "Explain with Assistant",
       "fix-with-assistant": "Fix with Assistant",
       "inspect": "Inspect",
