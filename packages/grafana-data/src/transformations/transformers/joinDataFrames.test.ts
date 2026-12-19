@@ -984,6 +984,48 @@ describe('align frames', () => {
       }
     );
 
+    it.each([JoinMode.inner, JoinMode.outerTabular])('%s preserves numeric and string key equality', (mode) => {
+      const left = toDataFrame({
+        fields: [
+          { name: 'key', type: FieldType.number, values: [1] },
+          { name: 'A', type: FieldType.number, values: [10] },
+        ],
+      });
+      const right = toDataFrame({
+        fields: [
+          { name: 'key', type: FieldType.string, values: ['1'] },
+          { name: 'B', type: FieldType.number, values: [20] },
+        ],
+      });
+      const out = joinDataFrames({
+        frames: [left, right],
+        joinBy: fieldMatchers.get(FieldMatcherID.byName).get('key'),
+        mode,
+      })!;
+      expect(out.fields.map((f) => f.values)).toEqual([[1], [10], [20]]);
+    });
+
+    it('keeps the only feasible key for a later point when tolerance windows overlap', () => {
+      const left = toDataFrame({
+        fields: [
+          { name: 'Time', type: FieldType.time, values: [1000, 1008] },
+          { name: 'A', type: FieldType.number, values: [1, 2] },
+        ],
+      });
+      const right = toDataFrame({
+        fields: [
+          { name: 'Time', type: FieldType.time, values: [1005, 1010] },
+          { name: 'B', type: FieldType.number, values: [10, 20] },
+        ],
+      });
+      const out = joinDataFrames({ frames: [left, right], mode: JoinMode.outer, tolerance: 5 })!;
+      expect(out.fields.map((f) => f.values)).toEqual([
+        [1000, 1008],
+        [1, 2],
+        [10, 20],
+      ]);
+    });
+
     it('does not merge points outside tolerance', () => {
       const farSeries = toDataFrame({
         fields: [
