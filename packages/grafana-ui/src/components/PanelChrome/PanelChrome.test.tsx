@@ -104,11 +104,11 @@ it('renders panel with title in place if prop title', () => {
 });
 
 describe('panel description info icon', () => {
-  it('is a focusable button named after the panel title', async () => {
+  it('is a focusable button named after the panel title', () => {
     setup({ title: 'CPU usage', description: 'Shows CPU usage' });
 
     const info = screen.getByRole('button', { name: 'More information about CPU usage' });
-    expect(info).toHaveAttribute('tabindex', '0');
+    expect(info).toBeInstanceOf(HTMLButtonElement);
     act(() => info.focus());
     expect(info).toHaveFocus();
   });
