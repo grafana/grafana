@@ -3,7 +3,7 @@ import { type UseFormReturn } from 'react-hook-form';
 
 import { t } from '@grafana/i18n';
 import { isFetchError } from '@grafana/runtime';
-import { type RepositorySpec } from 'app/api/clients/provisioning/v0alpha1';
+import { type RepositorySpec, useLazyGetConnectionQuery } from 'app/api/clients/provisioning/v0alpha1';
 
 import { type RepositorySecureChanges } from '../../hooks/useCreateOrUpdateRepository';
 import { dataToSpec, deriveSigningKeySecret } from '../../utils/data';
@@ -38,6 +38,7 @@ export function useWizardSubmission({
 }: UseWizardSubmissionParams): UseWizardSubmissionReturn {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const { setValue } = methods;
+  const [fetchConnection] = useLazyGetConnectionQuery();
 
   const repositoryRequestFailed = t(
     'provisioning.provisioning-wizard.on-submit.title.repository-request-failed',
@@ -68,7 +69,18 @@ export function useWizardSubmission({
       setIsSubmitting(true);
       try {
         const connectionName = formData.githubAuthType !== 'pat' ? formData.githubApp?.connectionName : undefined;
-        const spec = dataToSpec(formData.repository, connectionName);
+        let repository = formData.repository;
+        if (connectionName) {
+          // The backend rejects a repository that keeps webhooks on when its connection disables
+          // them. Ask the server instead of relying on connection data the steps loaded, which can
+          // still be loading or stale. If the lookup fails, the backend still enforces the rule.
+          const { data: connection } = await fetchConnection({ name: connectionName });
+          if (connection?.spec?.webhook?.disabled) {
+            repository = { ...repository, webhook: { ...repository.webhook, disabled: true } };
+            setValue('repository.webhook.disabled', true);
+          }
+        }
+        const spec = dataToSpec(repository, connectionName);
         const token = formData.githubAuthType === 'pat' ? formData.repository.token : undefined;
         // Wizard only creates repositories, so there is never an existing key to remove.
         const signingKeySecret = deriveSigningKeySecret(formData.repository, false);
@@ -190,6 +202,7 @@ export function useWizardSubmission({
     repositoryRequestFailed,
     repositoryConnectionFailed,
     setValue,
+    fetchConnection,
   ]);
 
   return {

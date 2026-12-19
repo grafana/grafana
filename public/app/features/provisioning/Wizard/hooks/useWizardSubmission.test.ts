@@ -1,6 +1,7 @@
 import { act, renderHook } from '@testing-library/react';
 import { type UseFormReturn } from 'react-hook-form';
 
+import { dataToSpec } from '../../utils/data';
 import { extractFormErrors, getFormErrors } from '../../utils/getFormErrors';
 import { type Step } from '../Stepper';
 import { type WizardFormData, type WizardStep } from '../types';
@@ -9,6 +10,12 @@ import { useWizardSubmission, type UseWizardSubmissionParams } from './useWizard
 
 const mockGetFormErrors = jest.mocked(getFormErrors);
 const mockExtractFormErrors = jest.mocked(extractFormErrors);
+const mockDataToSpec = jest.mocked(dataToSpec);
+
+const mockFetchConnection = jest.fn();
+jest.mock('app/api/clients/provisioning/v0alpha1', () => ({
+  useLazyGetConnectionQuery: () => [mockFetchConnection],
+}));
 
 jest.mock('@grafana/i18n', () => ({
   t: jest.fn((key: string, defaultValue: string) => defaultValue),
@@ -91,6 +98,7 @@ describe('useWizardSubmission', () => {
       githubAuthType: 'pat',
     });
     mockTrigger.mockResolvedValue(true);
+    mockFetchConnection.mockResolvedValue({ data: undefined });
   });
 
   describe('initial state', () => {
@@ -409,6 +417,70 @@ describe('useWizardSubmission', () => {
           token: { create: 'my-token' },
           commitSigningKey: undefined,
         });
+      });
+    });
+
+    describe('connection webhook setting', () => {
+      const repository = {
+        type: 'github',
+        url: 'https://github.com/test/repo',
+        webhook: { baseUrl: 'https://grafana.example.com' },
+      };
+
+      async function submitAuthTypeStep() {
+        mockSubmitData.mockResolvedValue({ data: { metadata: { name: 'new-repo' } } });
+        const { result } = renderHook(() =>
+          useWizardSubmission(createParams({ activeStep: 'authType', currentStepConfig: authTypeStep }))
+        );
+        await act(async () => {
+          await result.current.handleSubmit();
+        });
+      }
+
+      function selectConnection(githubAuthType: 'github-app' | 'pat') {
+        mockGetValues.mockReturnValue({
+          repository,
+          githubAuthType,
+          githubApp: { connectionName: 'my-connection' },
+        });
+      }
+
+      it('saves the repository with webhooks disabled when the selected connection disables them', async () => {
+        selectConnection('github-app');
+        mockFetchConnection.mockResolvedValue({ data: { spec: { type: 'github', webhook: { disabled: true } } } });
+
+        await submitAuthTypeStep();
+
+        expect(mockFetchConnection).toHaveBeenCalledWith({ name: 'my-connection' });
+        expect(mockDataToSpec).toHaveBeenCalledWith(
+          { ...repository, webhook: { baseUrl: 'https://grafana.example.com', disabled: true } },
+          'my-connection'
+        );
+        expect(mockSetValue).toHaveBeenCalledWith('repository.webhook.disabled', true);
+        expect(mockSubmitData).toHaveBeenCalledTimes(1);
+      });
+
+      it.each([
+        { name: 'the connection allows webhooks', response: { data: { spec: { type: 'github' } } } },
+        { name: 'the connection lookup fails', response: { error: { status: 500 } } },
+      ])('saves the repository webhook setting unchanged when $name', async ({ response }) => {
+        selectConnection('github-app');
+        mockFetchConnection.mockResolvedValue(response);
+
+        await submitAuthTypeStep();
+
+        expect(mockDataToSpec).toHaveBeenCalledWith(repository, 'my-connection');
+        expect(mockSetValue).not.toHaveBeenCalledWith('repository.webhook.disabled', expect.anything());
+        expect(mockSubmitData).toHaveBeenCalledTimes(1);
+      });
+
+      it('does not look up a connection that is still in the form after switching to PAT', async () => {
+        selectConnection('pat');
+
+        await submitAuthTypeStep();
+
+        expect(mockDataToSpec).toHaveBeenCalledWith(repository, undefined);
+        expect(mockFetchConnection).not.toHaveBeenCalled();
       });
     });
   });
