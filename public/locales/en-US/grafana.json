@@ -15794,6 +15794,8 @@
       "generate-folder-ids-confirm-button": "Keep existing IDs",
       "generate-folder-ids-confirm-title": "Keep existing folder IDs?",
       "generate-folder-ids-description": "Create the migrated folders anew instead of taking over the existing folders.",
+      "generate-folder-ids-info": "If this is enabled, permissions and the URLs for the folder will change.",
+      "generate-folder-ids-info-label": "More information about generating new folder IDs",
       "generate-folder-ids-label": "Generate new folder IDs",
       "generate-folder-ids-warning-body": "Keeping the existing folder IDs takes over the current folders instead of creating new ones, which may leave their alerts and library panels orphaned. Only disable this if you understand the impact.",
       "generate-folder-ids-warning-title": "Existing folders will be taken over",

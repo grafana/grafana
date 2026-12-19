@@ -11,10 +11,12 @@ import {
   ConfirmModal,
   Drawer,
   Field,
+  IconButton,
   Input,
   Select,
   Stack,
   Text,
+  Toggletip,
   useStyles2,
 } from '@grafana/ui';
 import { type ProvisioningResourceRef as ResourceRef, type Repository } from 'app/api/clients/provisioning/v0alpha1';
@@ -65,9 +67,12 @@ interface MigrateDrawerProps {
    * no dashboard refs is never silently treated as a migrate-everything.
    */
   selective: boolean;
-  /** Resource refs to migrate in selective mode. The folders that contain them come along. */
+  /**
+   * Refs to migrate in selective mode. A folder ref stands for the folder, its subfolders and the
+   * resources in them. The folders that contain the other refs come along.
+   */
   resources?: ResourceRef[];
-  /** Counts behind `resources`, used for the selective-mode summary copy. */
+  /** The folders picked and the resources they cover, used for the selective-mode summary copy. */
   selection?: { folders: number; resources: number };
 }
 
@@ -79,7 +84,7 @@ interface MigrateDrawerProps {
  *
  * Two modes: "migrate everything" (no `resources`) exports every unmanaged
  * dashboard and folder; selective (with `resources`) exports only the picked
- * dashboards.
+ * folders and the resources outside folders.
  */
 export function MigrateDrawer({ repos, onDismiss, onMigrated, selective, resources, selection }: MigrateDrawerProps) {
   const styles = useStyles2(getStyles);
@@ -147,13 +152,10 @@ export function MigrateDrawer({ repos, onDismiss, onMigrated, selective, resourc
   );
   // Keep the migrated resources on the instance instead of deleting them.
   const [skipResourceDeletion, setSkipResourceDeletion] = useState(false);
-  // Generate fresh folder UIDs on export. Defaults per target (instance sync
-  // preserves UIDs and takes folders over; every other target regenerates); the
-  // user can override, with a confirmation when turning it off.
-  const [generateNewFolderIDs, setGenerateNewFolderIDs] = useState(
-    () =>
-      getRepoWorkflowState(repos.find((repo) => repo.metadata?.name === initialSelectedRepo)).syncTarget !== 'instance'
-  );
+  // Generate fresh folder UIDs on export. Off by default, so the folders keep
+  // their UIDs, URLs and permissions. The user can turn it on, and must confirm
+  // when turning it off again.
+  const [generateNewFolderIDs, setGenerateNewFolderIDs] = useState(false);
   const [confirmDisableFolderIDs, setConfirmDisableFolderIDs] = useState(false);
 
   // The generated name is only a default; the user can edit it. Seeded on mount
@@ -174,7 +176,7 @@ export function MigrateDrawer({ repos, onDismiss, onMigrated, selective, resourc
       setSelectedRepo(repoName);
       setWorkflow(next.branchRequired ? 'branch' : 'write');
       setSkipResourceDeletion(false);
-      setGenerateNewFolderIDs(next.syncTarget !== 'instance');
+      setGenerateNewFolderIDs(false);
       setConfirmDisableFolderIDs(false);
       setBranchRef(next.branchRequired && repoName ? generateNewBranchName(`migrate-${repoName}`) : '');
     },
@@ -187,16 +189,14 @@ export function MigrateDrawer({ repos, onDismiss, onMigrated, selective, resourc
     setBranchRef((current) => current || (selectedRepo ? generateNewBranchName(`migrate-${selectedRepo}`) : ''));
   }, [selectedRepo]);
 
-  // The folder-ID and retain-resources overrides are only exposed in the
-  // pull-request workflow. Restore their defaults when switching to a direct
-  // commit so a choice made in the PR workflow doesn't silently ride along with
-  // the write (which would otherwise still submit the stale value).
+  // The retain-resources override is only exposed in the pull-request workflow.
+  // Restore its default when switching to a direct commit so a choice made in
+  // the PR workflow doesn't silently ride along with the write (which would
+  // otherwise still submit the stale value).
   const selectWriteWorkflow = useCallback(() => {
     setWorkflow('write');
     setSkipResourceDeletion(false);
-    setGenerateNewFolderIDs(syncTarget !== 'instance');
-    setConfirmDisableFolderIDs(false);
-  }, [syncTarget]);
+  }, []);
 
   const trimmedBranch = branchRef.trim();
 
@@ -426,45 +426,57 @@ export function MigrateDrawer({ repos, onDismiss, onMigrated, selective, resourc
           </>
         )}
 
-        {isBranchWorkflow && (
+        {folderIDsApplicable && (
           <>
-            {folderIDsApplicable && (
-              <>
-                <Field noMargin>
-                  <Checkbox
-                    label={t('provisioning.migrate.generate-folder-ids-label', 'Generate new folder IDs')}
-                    description={t(
-                      'provisioning.migrate.generate-folder-ids-description',
-                      'Create the migrated folders anew instead of taking over the existing folders.'
+            <Field noMargin>
+              <Stack direction="row" alignItems="flex-start" gap={1}>
+                <Checkbox
+                  label={t('provisioning.migrate.generate-folder-ids-label', 'Generate new folder IDs')}
+                  description={t(
+                    'provisioning.migrate.generate-folder-ids-description',
+                    'Create the migrated folders anew instead of taking over the existing folders.'
+                  )}
+                  value={generateNewFolderIDs}
+                  onChange={(e) => {
+                    if (e.currentTarget.checked) {
+                      setGenerateNewFolderIDs(true);
+                    } else {
+                      // Turning this off takes over existing folders — confirm first.
+                      setConfirmDisableFolderIDs(true);
+                    }
+                  }}
+                />
+                <Toggletip
+                  content={t(
+                    'provisioning.migrate.generate-folder-ids-info',
+                    'If this is enabled, permissions and the URLs for the folder will change.'
+                  )}
+                >
+                  <IconButton
+                    name="info-circle"
+                    size="sm"
+                    aria-label={t(
+                      'provisioning.migrate.generate-folder-ids-info-label',
+                      'More information about generating new folder IDs'
                     )}
-                    value={generateNewFolderIDs}
-                    onChange={(e) => {
-                      if (e.currentTarget.checked) {
-                        setGenerateNewFolderIDs(true);
-                      } else {
-                        // Turning this off takes over existing folders — confirm first.
-                        setConfirmDisableFolderIDs(true);
-                      }
-                    }}
                   />
-                </Field>
+                </Toggletip>
+              </Stack>
+            </Field>
 
-                {!generateNewFolderIDs && (
-                  <Alert
-                    severity="warning"
-                    title={t(
-                      'provisioning.migrate.generate-folder-ids-warning-title',
-                      'Existing folders will be taken over'
-                    )}
-                  >
-                    <Trans i18nKey="provisioning.migrate.generate-folder-ids-warning-body">
-                      Keeping the existing folder IDs takes over the current folders instead of creating new ones, which
-                      may leave their alerts and library panels orphaned. Only disable this if you understand the
-                      impact.
-                    </Trans>
-                  </Alert>
+            {!generateNewFolderIDs && (
+              <Alert
+                severity="warning"
+                title={t(
+                  'provisioning.migrate.generate-folder-ids-warning-title',
+                  'Existing folders will be taken over'
                 )}
-              </>
+              >
+                <Trans i18nKey="provisioning.migrate.generate-folder-ids-warning-body">
+                  Keeping the existing folder IDs takes over the current folders instead of creating new ones, which may
+                  leave their alerts and library panels orphaned. Only disable this if you understand the impact.
+                </Trans>
+              </Alert>
             )}
           </>
         )}
