@@ -7,6 +7,7 @@ import {
   type DataQueryResponse,
   type DataSourceInstanceSettings,
   type DataSourcePluginMeta,
+  LoadingState,
 } from '@grafana/data';
 import { getDataSourceInstance, setDataSourceSrv, setTemplateSrv } from '@grafana/runtime';
 import {
@@ -89,7 +90,8 @@ describe('MixedDatasource with the shared data source instance API', () => {
     } as DataQueryRequest;
 
     await expect(mixed.query(request)).toEmitValuesWith((results) => {
-      expect(results.map((r) => r.data)).toEqual([['Alpha:A'], ['Charlie:C']]);
+      expect(results.slice(0, -1).map((r) => r.data)).toEqual([['Alpha:A'], ['Charlie:C']]);
+      expect(results.at(-1)).toEqual({ ...results[1], state: LoadingState.Done });
     });
     expect(importer).not.toHaveBeenCalledWith(expect.objectContaining({ module: 'broken.js' }));
   });
