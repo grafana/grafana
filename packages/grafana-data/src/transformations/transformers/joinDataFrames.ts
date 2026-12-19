@@ -304,12 +304,7 @@ export function joinDataFrames(options: JoinOptions): DataFrame | undefined {
   };
 }
 
-function findClosestWithinTolerance(
-  sortedKeys: number[],
-  target: number,
-  tolerance: number,
-  excluded?: Set<number>
-): number | undefined {
+function findClosestWithinTolerance(sortedKeys: number[], target: number, tolerance: number): number | undefined {
   const len = sortedKeys.length;
   if (len === 0) {
     return undefined;
@@ -320,13 +315,6 @@ function findClosestWithinTolerance(
   while (lo <= hi) {
     const mid = (lo + hi) >>> 1;
     const val = sortedKeys[mid];
-    if (val === target) {
-      if (!excluded?.has(val)) {
-        return val;
-      }
-      lo = mid;
-      break;
-    }
     if (val < target) {
       lo = mid + 1;
     } else {
@@ -334,38 +322,12 @@ function findClosestWithinTolerance(
     }
   }
 
-  let bestKey: number | undefined;
-  let bestDiff = Infinity;
-
-  for (let i = Math.min(lo - 1, len - 1); i >= 0; i--) {
-    const key = sortedKeys[i];
-    const diff = Math.abs(target - key);
-    if (diff > tolerance) {
-      break;
-    }
-    if (!excluded?.has(key) && diff < bestDiff) {
-      bestDiff = diff;
-      bestKey = key;
-      break;
-    }
+  const left = lo > 0 ? target - sortedKeys[lo - 1] : Infinity;
+  const right = lo < len ? sortedKeys[lo] - target : Infinity;
+  if (Math.min(left, right) <= tolerance) {
+    return left <= right ? sortedKeys[lo - 1] : sortedKeys[lo];
   }
-
-  for (let i = Math.max(lo, 0); i < len; i++) {
-    const key = sortedKeys[i];
-    const diff = Math.abs(key - target);
-    if (diff > tolerance) {
-      break;
-    }
-    if (!excluded?.has(key)) {
-      if (diff < bestDiff) {
-        bestDiff = diff;
-        bestKey = key;
-      }
-      break;
-    }
-  }
-
-  return bestKey;
+  return undefined;
 }
 
 /**
@@ -388,10 +350,16 @@ function joinTabular(tables: AlignedData[], outer = false, tolerance = 0) {
      * where the keys are unique values and the arrays are indices where these values were found
      */
     // console.time('index right');
-    let index = new Map<string | number, number[]>();
+    // Preserve object-key equality (e.g. 1 and "1") for exact joins.
+    const index = new Map<string, number[]>();
+    const numericKeys = new Set<number>();
 
     for (let i = 0; i < rfield.length; i++) {
-      let val = rfield[i];
+      const key = rfield[i];
+      const val = String(key);
+      if (tolerance > 0 && typeof key === 'number' && !Number.isNaN(key)) {
+        numericKeys.add(key);
+      }
 
       let idxs = index.get(val);
 
@@ -404,12 +372,7 @@ function joinTabular(tables: AlignedData[], outer = false, tolerance = 0) {
     }
     // console.timeEnd('index right');
 
-    const sortedRKeys =
-      tolerance > 0
-        ? Array.from(index.keys())
-            .filter((k): k is number => typeof k === 'number' && !Number.isNaN(k))
-            .sort((a, b) => a - b)
-        : [];
+    const sortedRKeys = Array.from(numericKeys).sort((a, b) => a - b);
 
     /**
      * Loop over the left table's join column and match each non-null value to the right index,
@@ -418,7 +381,7 @@ function joinTabular(tables: AlignedData[], outer = false, tolerance = 0) {
      *
      * Also keep track of unmatched or null left values for outer join, since we'll need to include these
      */
-    let matchedKeys = new Set<string | number>();
+    const matchedKeys = new Set<string>();
     let unmatchedLeft = [];
     let unmatchedRight = [];
 
@@ -433,14 +396,14 @@ function joinTabular(tables: AlignedData[], outer = false, tolerance = 0) {
       let v = lfield[i];
 
       if (v != null) {
-        let matchedKey: string | number = v;
-        let idxs = index.get(v);
+        let matchedKey = String(v);
+        let idxs = index.get(matchedKey);
 
         if (idxs == null && tolerance > 0 && typeof v === 'number' && !Number.isNaN(v)) {
           const closest = findClosestWithinTolerance(sortedRKeys, v, tolerance);
           if (closest !== undefined) {
-            matchedKey = closest;
-            idxs = index.get(closest);
+            matchedKey = String(closest);
+            idxs = index.get(matchedKey);
           }
         }
 
@@ -656,28 +619,46 @@ function remapTablesWithTolerance(tables: AlignedData[], tolerance: number): Arr
       }
     }
 
-    // Pass 2: match remaining numeric points within tolerance or add new canonical keys
-    for (let i = 0; i < xs.length; i++) {
-      if (mapped[i] !== undefined) {
-        continue;
-      }
-      const x = xs[i];
-      if (typeof x === 'number' && !Number.isNaN(x)) {
-        const match = findClosestWithinTolerance(canonicalX, x, tolerance, claimed);
-        if (match !== undefined) {
-          mapped[i] = match;
-          claimed.add(match);
-        } else {
-          mapped[i] = x;
-          claimed.add(x);
-          if (!canonicalSet.has(x)) {
-            canonicalSet.add(x);
-            added = true;
-          }
-        }
+    // Assign the earliest feasible key in timestamp order. Later points cannot
+    // use an earlier expired key, so this maximizes matches after exact claims.
+    const available = canonicalX.filter((key) => !claimed.has(key));
+    const pending: Array<{ row: number; x: number }> = [];
+    for (let row = 0; row < xs.length; row++) {
+      const x = xs[row];
+      if (typeof x === 'number' && !Number.isNaN(x) && mapped[row] === undefined) {
+        pending.push({ row, x });
       } else {
-        mapped[i] = x;
+        mapped[row] = x;
       }
+    }
+    pending.sort((a, b) => a.x - b.x);
+
+    const matches: Array<{ row: number; x: number; key: number }> = [];
+    let key = 0;
+    for (const { row, x } of pending) {
+      while (key < available.length && x - available[key] > tolerance) {
+        key++;
+      }
+      if (key < available.length && Math.abs(available[key] - x) <= tolerance) {
+        matches.push({ row, x, key });
+        key++;
+      } else {
+        mapped[row] = x;
+        canonicalSet.add(x);
+        added = true;
+      }
+    }
+
+    // Move each match closer without taking a key reserved for a later point.
+    let limit = available.length;
+    for (let i = matches.length - 1; i >= 0; i--) {
+      const { row, x, key } = matches[i];
+      let best = limit - 1;
+      while (best > key && Math.abs(available[best - 1] - x) <= Math.abs(available[best] - x)) {
+        best--;
+      }
+      mapped[row] = available[best];
+      limit = best;
     }
 
     remapped.push(mapped);
