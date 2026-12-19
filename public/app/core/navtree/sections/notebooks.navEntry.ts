@@ -19,8 +19,7 @@ const NOTEBOOKS_CHILDREN: NavEntryBuilder[] = [
   },
 ];
 
-// The UI permission map excludes grants limited to named folders while notebooks
-// are stored at root. The API filters individual notebooks.
+// The permission map accounts for folder support. The API filters individual notebooks.
 export const notebooksNavEntry: NavEntryBuilder = {
   when: () =>
     isSignedIn() &&

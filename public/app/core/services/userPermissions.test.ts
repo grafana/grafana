@@ -1,4 +1,5 @@
-import { getBackendSrv, logError } from '@grafana/runtime';
+import { config, getBackendSrv, logError } from '@grafana/runtime';
+import { setTestFlags } from '@grafana/test-utils/unstable';
 import { canAddPanelToNotebook } from 'app/features/notebook/permissions';
 
 import { buildNavTree } from '../navtree/buildNavTree';
@@ -21,7 +22,14 @@ function mockResponse(result: Promise<unknown>) {
 }
 
 describe('loadUserPermissions', () => {
+  const originalSupport = config.bootData.settings.notebookFolderSupport;
+  afterEach(() => {
+    config.bootData.settings.notebookFolderSupport = originalSupport;
+    setTestFlags();
+  });
+
   beforeEach(() => {
+    config.bootData.settings.notebookFolderSupport = false;
     jest.clearAllMocks();
     jest.mocked(getBackendSrv).mockReturnValue({ get: mockGet } as unknown as ReturnType<typeof getBackendSrv>);
   });
@@ -87,6 +95,46 @@ describe('loadUserPermissions', () => {
     expect(Boolean(findNavById(tree, 'notebooks/new'))).toBe(create);
     expect(canAddPanelToNotebook()).toBe(create);
   });
+
+  it.each([
+    { support: false, picker: true, read: false, create: false },
+    { support: true, picker: false, read: true, create: false },
+    { support: true, picker: true, read: true, create: true },
+    { support: undefined, picker: false, read: true, create: false },
+    { support: undefined, picker: true, read: true, create: true },
+  ])(
+    'respects named folder grants with storage=$support and picker=$picker',
+    async ({ support, picker, read, create }) => {
+      config.bootData.settings.notebookFolderSupport = support;
+      const openFeatureFlags = { 'dashboard.notebooks': true, 'dashboard.notebookFolders': picker };
+      setTestFlags(openFeatureFlags);
+      mockResponse(Promise.resolve({ permissions: grant(team, ...edit, 'notebooks:create') }));
+      const permissions = await loadUserPermissions();
+      expect(permissions).not.toBeNull();
+      for (const action of edit) {
+        expect(Boolean(permissions?.[action])).toBe(read);
+      }
+      setupNavTestState({ permissions: Object.keys(permissions ?? {}), openFeatureFlags });
+      const tree = buildNavTree();
+      expect(Boolean(findNavById(tree, NavID.notebooks))).toBe(read);
+      expect(Boolean(findNavById(tree, 'notebooks/new'))).toBe(create);
+      expect(canAddPanelToNotebook()).toBe(read);
+    }
+  );
+
+  it.each([false, true, undefined])(
+    'keeps General grants during the root transition with storage=%s',
+    async (support) => {
+      config.bootData.settings.notebookFolderSupport = support;
+      mockResponse(Promise.resolve({ permissions: grant('folders:uid:general', ...edit, 'notebooks:create') }));
+      expect(await loadUserPermissions()).toEqual({
+        'notebooks:read': true,
+        'notebooks:write': true,
+        'notebooks:delete': true,
+        'notebooks:create': true,
+      });
+    }
+  );
 
   it('keeps direct notebook grants and creation in General alongside named folder grants', async () => {
     mockResponse(

@@ -1,4 +1,5 @@
-import { getBackendSrv, logError } from '@grafana/runtime';
+import { config, getBackendSrv, logError } from '@grafana/runtime';
+import { FlagKeys, getFeatureFlagClient } from '@grafana/runtime/internal';
 import { API_GROUP, API_VERSION, type UserPermissions } from 'app/api/clients/iam/v0alpha1';
 import { extractErrorMessage, getAPIBaseURL } from 'app/api/utils';
 import { GENERAL_FOLDER_UID } from 'app/features/search/constants';
@@ -26,8 +27,12 @@ export async function loadUserPermissions(): Promise<UserPermission | null> {
       { showErrorAlert: false }
     );
 
+    // Older servers and reduced boot responses can omit the capability. Preserve
+    // their folder grants so a rolling upgrade cannot hide accessible notebooks.
+    const folders = config.bootData.settings.notebookFolderSupport !== false;
+    const picker = folders && getFeatureFlagClient().getBooleanValue(FlagKeys.DashboardNotebookFolders, false);
     return permissions.reduce<UserPermission>((acc, { action, scope }) => {
-      if (isFolderOnlyNotebookGrant(action, scope)) {
+      if (excludeNotebookGrant(action, scope, folders, picker)) {
         return acc;
       }
       acc[action] = true;
@@ -42,19 +47,23 @@ export async function loadUserPermissions(): Promise<UserPermission | null> {
   }
 }
 
-// Until notebooks can be stored in folders, a folder grant cannot reach an
-// existing notebook. General is the creation target. Match the server's boot data.
-function isFolderOnlyNotebookGrant(action: string, scope?: string): boolean {
-  if (!scope?.startsWith('folders:uid:') || scope === 'folders:uid:*') {
+// General grants cover existing root notebooks during migration. Named folder
+// creation needs both storage support and a way to select a destination.
+function excludeNotebookGrant(action: string, scope: string | undefined, folders: boolean, picker: boolean): boolean {
+  if (
+    !scope?.startsWith('folders:uid:') ||
+    scope === 'folders:uid:*' ||
+    scope === `folders:uid:${GENERAL_FOLDER_UID}`
+  ) {
     return false;
   }
   switch (action) {
     case AccessControlAction.NotebooksCreate:
-      return scope !== `folders:uid:${GENERAL_FOLDER_UID}`;
+      return !picker;
     case AccessControlAction.NotebooksRead:
     case AccessControlAction.NotebooksWrite:
     case AccessControlAction.NotebooksDelete:
-      return true;
+      return !folders;
     default:
       return false;
   }
