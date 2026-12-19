@@ -36,7 +36,7 @@ function Safari26Wrapper(props: { children: React.ReactNode }) {
   return <div className={className}>{props.children}</div>;
 }
 
-export function TableNG(props: TableNGProps) {
+export function TableNG({ ref, ...props }: TableNGProps) {
   const frameCache = useMemo(() => {
     const cache = new WeakMap<
       DataFrame,
@@ -185,9 +185,9 @@ export function TableNG(props: TableNGProps) {
     initialSortBy && !tableProps.sortBy ? { sortBy: initialSortBy, sortByBehavior: 'initial' as const } : undefined;
 
   const inner = nestedDataField ? (
-    <TableNested {...tableProps} {...legacySort} data={data} nestedFramesField={nestedDataField} />
+    <TableNested {...tableProps} {...legacySort} data={data} nestedFramesField={nestedDataField} ref={ref} />
   ) : (
-    <TableFlat {...tableProps} {...legacySort} data={data} />
+    <TableFlat {...tableProps} {...legacySort} data={data} ref={ref} />
   );
   const rendered = IS_SAFARI_26 ? <Safari26Wrapper>{inner}</Safari26Wrapper> : inner;
   const table = tableHasGeoCell ? (
