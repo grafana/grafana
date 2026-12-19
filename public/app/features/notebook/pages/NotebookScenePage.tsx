@@ -16,6 +16,7 @@ import { KioskMode } from 'app/types/dashboard';
 
 import { NotebookAnalytics } from '../analytics/main';
 import { useTrackNotebookVisitForFeedback } from '../feedback/useTrackNotebookVisitForFeedback';
+import { NotebookCommentsProvider } from '../scene/NotebookCommentsProvider';
 import { NotebookPrompt } from '../scene/NotebookPrompt';
 import { type NotebookScene } from '../scene/NotebookScene';
 import { NotebookSceneControls } from '../scene/NotebookSceneControls';
@@ -145,21 +146,22 @@ function NotebookDocument({ scene, isNew }: { scene: NotebookScene; isNew: boole
           property of the surface. Page's own wrapper is already a flex column, so this and the
           document below sit in it as siblings. The toolbar rides inside the row. */}
       <NotebookSceneControls model={scene} stickyOffset={headerHeight ?? 0} onHeightChange={setControlsHeight} />
-      <Box display="flex" grow={1}>
-        <Box display="flex" direction="column" flex={1} minWidth={0}>
-          <div style={stickyStyle}>
-            <scene.Component model={scene} />
-          </div>
+      <NotebookCommentsProvider scene={scene}>
+        <Box display="flex" grow={1}>
+          <Box display="flex" direction="column" flex={1} minWidth={0}>
+            <div style={stickyStyle}>
+              <scene.Component model={scene} />
+            </div>
+          </Box>
+          {kioskMode !== KioskMode.Full && (
+            <NotebookSidebar
+              scene={scene}
+              stickyTop={(headerHeight ?? 0) + (controlsAreSticky ? controlsHeight : 0)}
+              scrollingChromeHeight={controlsAreSticky ? 0 : controlsHeight}
+            />
+          )}
         </Box>
-        {/* A display someone has put a notebook on has nobody navigating it, same as the dashboard. */}
-        {kioskMode !== KioskMode.Full && (
-          <NotebookSidebar
-            scene={scene}
-            stickyTop={(headerHeight ?? 0) + (controlsAreSticky ? controlsHeight : 0)}
-            scrollingChromeHeight={controlsAreSticky ? 0 : controlsHeight}
-          />
-        )}
-      </Box>
+      </NotebookCommentsProvider>
       <NotebookPrompt scene={scene} />
     </Page>
   );

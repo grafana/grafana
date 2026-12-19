@@ -32,6 +32,7 @@ import { gaugePresetsSupplier } from 'app/plugins/panel/gauge/presets';
 import { KioskMode } from 'app/types/dashboard';
 import { ShowConfirmModalEvent } from 'app/types/events';
 
+import { type ComposerOverlayState, type ComposerSession } from '../../composer/ComposerSession';
 import { transformSceneToSaveModel } from '../../serialization/transformSceneToSaveModel';
 import { getCloneKey } from '../../utils/clone';
 import { DashboardInteractions } from '../../utils/interactions';
@@ -275,10 +276,6 @@ describe('<PanelActionsWrapper />', () => {
   });
 
   describe('when grafana.panelActionsPopover is on', () => {
-    beforeEach(async () => {
-      await setPanelActionsPopoverFlag(true);
-    });
-
     test('in view mode, Edit, Explore, Expand and More actions are shown, with Edit and Explore grouped', async () => {
       const panel = createPanel();
       createDashboard(panel);
@@ -297,9 +294,6 @@ describe('<PanelActionsWrapper />', () => {
     });
 
     test('in view mode on a small screen, Edit is not shown, like in the panel menu', async () => {
-      await act(async () => {
-        setTestFlags({ [FlagKeys.GrafanaPanelActionsPopover]: true });
-      });
       setMobileViewport();
       const panel = createPanel();
       createDashboard(panel);
@@ -498,10 +492,6 @@ describe('<PanelActionsWrapper />', () => {
     });
 
     test('when explicit sidebar opening is enabled, clicking Settings opens the panel settings', async () => {
-      setTestFlags({
-        [FlagKeys.GrafanaPanelActionsPopover]: true,
-        [FlagKeys.GrafanaDashboardSidebarExplicitOpen]: true,
-      });
       const panel = createPanel();
       const dashboard = createDashboard(panel, { isEditing: true });
       const user = userEvent.setup();
@@ -515,10 +505,6 @@ describe('<PanelActionsWrapper />', () => {
     });
 
     test('when explicit sidebar opening is enabled, Settings in a repeated row opens the source panel settings', async () => {
-      setTestFlags({
-        [FlagKeys.GrafanaPanelActionsPopover]: true,
-        [FlagKeys.GrafanaDashboardSidebarExplicitOpen]: true,
-      });
       const { dashboard, panel } = buildDashboardWithRepeatedRow();
       const user = userEvent.setup();
 
@@ -570,7 +556,6 @@ describe('<PanelActionsWrapper />', () => {
     test('clicking Edit while viewing switches to edit mode, crediting the popover, and reports the view mode it was clicked in', async () => {
       await act(async () => {
         setTestFlags({
-          [FlagKeys.GrafanaPanelActionsPopover]: true,
           [FlagKeys.GrafanaDashboardPreviewMode]: true,
           dashboardNewLayouts: true,
         });
@@ -821,6 +806,85 @@ describe('<PanelActionsWrapper />', () => {
       expect(panelActionClicked).toHaveBeenCalledWith('view', 1, 'actions_popover', 'timeseries', 'composer');
     });
 
+    describe('in a Composer session', () => {
+      /**
+       * The panel's actions on a dashboard in Composer with the Pointer tool on, so no pick is pending. The session
+       * stands in for what they read of it: whether its overlay holds the dashboard body.
+       */
+      function setupComposer() {
+        const panel = createPanel();
+        const dashboard = createDashboard(panel, { mode: 'composer', isEditing: true });
+        const listeners = new Set<() => void>();
+        let overlayState: Pick<ComposerOverlayState, 'picking' | 'paused' | 'capturing'> = {
+          picking: false,
+          paused: false,
+          capturing: false,
+        };
+        const session = {
+          subscribe: (listener: () => void) => {
+            listeners.add(listener);
+            return () => listeners.delete(listener);
+          },
+          getOverlayState: () => overlayState,
+        };
+        jest.spyOn(dashboard, 'getComposerSession').mockReturnValue(session as unknown as ComposerSession);
+        renderWrapper(panel);
+        /** Changes the overlay state, as a pick starting or ending, a turn or a capture do. */
+        const setOverlayState = (update: Partial<typeof overlayState>) =>
+          act(() => {
+            overlayState = { ...overlayState, ...update };
+            listeners.forEach((listener) => listener());
+          });
+        return { setOverlayState };
+      }
+
+      // Also finds the toolbar while a menu it opened hides it from assistive technology.
+      const queryToolbar = () => screen.queryByRole('toolbar', { name: 'Panel actions', hidden: true });
+
+      test('with the Pointer tool, the panel actions show and work', async () => {
+        setupComposer();
+        const user = userEvent.setup();
+
+        await hoverAndRest(screen.getByTestId('reference-child'));
+        await user.click(within(getToolbar()).getByRole('button', { name: 'Expand (v)' }));
+
+        expect(mockLocationServicePartial).toHaveBeenCalledWith(expect.objectContaining({ viewPanel: 'panel-1' }));
+      });
+
+      test.each([
+        ['a pick is pending, as with any tool but Pointer', { picking: true }],
+        ['a turn pauses the session', { paused: true }],
+        ['a capture renders', { capturing: true }],
+      ])('while %s, hovering a panel shows no panel actions', async (_, update) => {
+        const { setOverlayState } = setupComposer();
+        setOverlayState(update);
+
+        await hoverAndRest(screen.getByTestId('reference-child'));
+
+        expect(queryToolbar()).not.toBeInTheDocument();
+      });
+
+      test('a pick that starts closes the panel actions and the menu they opened, which show again on the next hover once it ends', async () => {
+        const { setOverlayState } = setupComposer();
+        const user = userEvent.setup();
+        await hoverAndRest(screen.getByTestId('reference-child'));
+        await user.click(within(getToolbar()).getByTestId(selectors.components.Panels.Panel.menu('Test panel')));
+        expect(await screen.findByRole('menuitem', { name: 'Inspect' })).toBeInTheDocument();
+
+        setOverlayState({ picking: true });
+
+        expect(screen.queryByRole('menuitem', { name: 'Inspect' })).not.toBeInTheDocument();
+        expect(queryToolbar()).not.toBeInTheDocument();
+
+        setOverlayState({ picking: false });
+
+        expect(queryToolbar()).not.toBeInTheDocument();
+        await user.unhover(screen.getByTestId('reference-child'));
+        await hoverAndRest(screen.getByTestId('reference-child'));
+        expect(getToolbar()).toBeInTheDocument();
+      });
+    });
+
     test('in edit mode, when an untitled panel without a drag handle is one of several selected panels, no separator trails the actions', async () => {
       const panel = createPanel({ title: '', hoverHeader: true });
       const otherPanel = createPanel({ key: 'panel-2', title: 'Other panel' });
@@ -937,7 +1001,7 @@ describe('<PanelActionsWrapper />', () => {
         // The active dashboard applies the edits, and its keyboard shortcuts unsubscribe from app events on deactivate.
         jest.mocked(appEvents.subscribe).mockReturnValue(new Subscription());
         await act(async () => {
-          setTestFlags({ [FlagKeys.GrafanaPanelActionsPopover]: true, [FlagKeys.GrafanaPanelQuickEdits]: true });
+          setTestFlags({ [FlagKeys.GrafanaPanelQuickEdits]: true });
         });
       });
 

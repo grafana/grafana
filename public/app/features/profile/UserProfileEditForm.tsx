@@ -101,14 +101,13 @@ const UserProfileEditForm = ({ user, isSavingUser, updateProfile }: Props) => {
 export default UserProfileEditForm;
 
 const InputSuffix = () => {
+  const lockedLabel = t(
+    'profile.input-suffix.content-login-details-locked-because-managed-another',
+    'Login details locked because they are managed in another system.'
+  );
   return disableLoginForm ? (
-    <Tooltip
-      content={t(
-        'profile.input-suffix.content-login-details-locked-because-managed-another',
-        'Login details locked because they are managed in another system.'
-      )}
-    >
-      <Icon name="lock" />
+    <Tooltip content={lockedLabel}>
+      <Icon name="lock" aria-label={lockedLabel} />
     </Tooltip>
   ) : null;
 };

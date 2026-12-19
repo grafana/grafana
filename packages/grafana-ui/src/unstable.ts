@@ -45,3 +45,4 @@ export { getTextContentStyles } from './themes/GlobalStyles/textContentStyles';
 
 export { TimeRangeSelector } from './components/DateTimePickers/TimeRangePicker/TimeRangeSelector';
 export type { TimeRangeSelectorProps } from './components/DateTimePickers/TimeRangePicker/TimeRangeSelector';
+export { TruncatedText } from './components/Text/TruncatedText';
