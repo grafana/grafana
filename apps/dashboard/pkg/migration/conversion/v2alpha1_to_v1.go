@@ -82,6 +82,9 @@ func convertDashboardSpec_V2alpha1_to_V1(ctx context.Context, in *dashv2alpha1.D
 	if in.Revision != nil {
 		dashboard["revision"] = *in.Revision
 	}
+	if in.HideControlsInKiosk != nil && *in.HideControlsInKiosk {
+		dashboard["hideControlsInKiosk"] = *in.HideControlsInKiosk
+	}
 
 	// Convert time settings
 	convertTimeSettingsToV1(&in.TimeSettings, dashboard)

@@ -108,9 +108,15 @@ describe('onRemovePanel', () => {
   });
 });
 
+const panelActionsPopoverOff = { [FlagKeys.GrafanaPanelActionsPopover]: false };
+
 describe('panelMenuBehavior', () => {
   beforeAll(() => {
     locationService.push('/d/dash-1?from=now-5m&to=now');
+  });
+
+  beforeEach(() => {
+    setTestFlags(panelActionsPopoverOff);
   });
 
   afterEach(() => {
@@ -154,7 +160,7 @@ describe('panelMenuBehavior', () => {
   });
 
   it.each(['view', 'agent'] as const)('opens panel editing from the %s menu and enters Editing', async (mode) => {
-    setTestFlags({ dashboardNewLayouts: true, 'grafana.dashboardPreviewMode': true });
+    setTestFlags({ ...panelActionsPopoverOff, dashboardNewLayouts: true, 'grafana.dashboardPreviewMode': true });
     const { scene, panel, menu } = await buildTestScene({});
     let deactivateMenu = () => {};
     try {
@@ -203,7 +209,7 @@ describe('panelMenuBehavior', () => {
     });
 
     it.each(['view', 'composer'] as const)('offers the legend toggle and Time settings in %s mode', async (mode) => {
-      setTestFlags({ dashboardNewLayouts: true, 'grafana.dashboardPreviewMode': true });
+      setTestFlags({ ...panelActionsPopoverOff, dashboardNewLayouts: true, 'grafana.dashboardPreviewMode': true });
       const { scene, menu, panel } = await buildTestScene({});
       panel.getPlugin = () => getPanelPlugin({ skipDataQuery: false });
       panel.setState({ options: { legend: legend({}) } });
@@ -1528,7 +1534,7 @@ describe('panelMenuBehavior', () => {
     });
 
     async function itemsWith({ notebooks, permission }: { notebooks: boolean; permission: boolean }) {
-      setTestFlags({ [FlagKeys.DashboardNotebooks]: notebooks });
+      setTestFlags({ ...panelActionsPopoverOff, [FlagKeys.DashboardNotebooks]: notebooks });
       mocks.contextSrv.hasPermission.mockReturnValue(permission);
 
       const { menu, panel } = await buildTestScene({});
@@ -1564,7 +1570,7 @@ describe('panelMenuBehavior', () => {
     });
 
     it('sits in its own section immediately above Remove while editing', async () => {
-      setTestFlags({ [FlagKeys.DashboardNotebooks]: true });
+      setTestFlags({ ...panelActionsPopoverOff, [FlagKeys.DashboardNotebooks]: true });
       mocks.contextSrv.hasPermission.mockReturnValue(true);
 
       const { scene, menu, panel } = await buildTestScene({});
@@ -1598,7 +1604,7 @@ describe('panelMenuBehavior', () => {
     });
 
     it('drops Copy from the More... submenu when blocked on mobile', async () => {
-      setTestFlags({ 'grafana.mobileEditDeprecation': true });
+      setTestFlags(panelActionsPopoverOff);
       setMobileViewport();
       const { menu, panel } = await buildTestScene({});
       panel.getPlugin = () => getPanelPlugin({ skipDataQuery: false });
@@ -1628,7 +1634,7 @@ describe('panelMenuBehavior', () => {
     });
 
     it('drops Edit from the menu when blocked on mobile', async () => {
-      setTestFlags({ 'grafana.mobileEditDeprecation': true });
+      setTestFlags(panelActionsPopoverOff);
       setMobileViewport();
       const { scene, menu, panel } = await buildTestScene({});
       scene.setState({ editable: true });
@@ -1641,7 +1647,7 @@ describe('panelMenuBehavior', () => {
     });
 
     it('still offers Edit for a session already in full editing', async () => {
-      setTestFlags({ 'grafana.mobileEditDeprecation': true });
+      setTestFlags(panelActionsPopoverOff);
       setMobileViewport();
       const { scene, menu, panel } = await buildTestScene({});
       scene.setState({ editable: true, isEditing: true });

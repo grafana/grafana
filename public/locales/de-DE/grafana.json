@@ -1219,7 +1219,7 @@
     },
     "evaluation-group-creation-modal": {
       "description-group-name": "Eine Gruppe bewertet ihre gesamten Regeln über das gleiche Bewertungsintervall.",
-      "description-often-rules-group-evaluated": "Wie oft alle Regeln in der Gruppe bewertet werden.",
+      "description-often-rules-group-evaluated": "",
       "message": {
         "required": "Erforderlich."
       },
@@ -1356,7 +1356,7 @@
       }
     },
     "for-input": {
-      "description-pending": "Zeitraum, in dem die Schwellenwertbedingung erfüllt sein muss, damit eine Warnung ausgelöst wird. Wenn Sie „Keine“ auswählen, wird die Warnung sofort ausgelöst, sobald die Bedingung erfüllt ist."
+      "description-pending": ""
     },
     "for-validation-options": {
       "message": {
@@ -1618,6 +1618,10 @@
         "retry-rules-in-folder": "Erneut versuchen, Regeln zu laden in {{title}}",
         "rules-error": "Laden der Aufzeichnungsregeln fehlgeschlagen",
         "search-issues": "Ändern Sie die Suche, um Ergebnisse anzuzeigen"
+      },
+      "redirect": {
+        "dropped-filters": "",
+        "loading": ""
       },
       "routing": {
         "default-policy": "Standardrichtlinie",
@@ -1911,7 +1915,7 @@
         "folder-label": "Ordner",
         "group-name-label": "Name der Evaluierungsgruppe",
         "group-name-required": "Gruppenname ist erforderlich",
-        "interval-description": "Wie oft wird die Gruppe evaluiert?",
+        "interval-description": "",
         "interval-label": "Evaluierungsintervall",
         "namespace-label": "Namensraum",
         "namespace-required": "Namensraum ist erforderlich",
@@ -2122,6 +2126,7 @@
         "datasource": "Alertmanager-Datenquelle",
         "datasource-autosync-badge": "Automatische Synchronisierung",
         "datasource-prometheus-unsupported": "Gibt die vollständige Konfiguration nicht weiter. Laden Sie stattdessen die YAML-Datei hoch.",
+        "datasource-types-error": "",
         "embedded-yaml-parse-error": "Das YAML in „alertmanager_config“ weist einen Syntaxfehler auf: {{message}}",
         "heading": "Benachrichtigungskonfiguration importieren",
         "invalid-alertmanager-config": "Der Schlüssel „alertmanager_config“ muss ein Alertmanager-Konfigurationsobjekt oder eine YAML-Zeichenfolge sein",
@@ -3261,6 +3266,7 @@
         "group-name": "Name der Evaluierungsgruppe",
         "group-text": "Alle Regeln in der ausgewählten Gruppe werden alle {{evaluateEvery}} evaluiert.",
         "grouped-rule-description": "",
+        "interval-description": "",
         "interval-label": "Evaluierungsintervall",
         "new-group": "Neue Evaluierungsgruppe",
         "pause": {
@@ -3285,7 +3291,7 @@
           "link-title": "Warnregel-Bewertung"
         },
         "keep-firing-for": {
-          "label-description": "Zeitraum, in dem die Warnung weiterhin als ausgelöst angezeigt wird, obwohl kein Verstoß mehr gegen die Schwellenwertbedingung vorliegt. Wenn Sie „Keine“ auswählen, wird die Warnung sofort wieder auf „normal“ zurückgesetzt.",
+          "label-description": "",
           "label-text": "Weiter auslösen für"
         },
         "pending-period": "Wartezeit"
@@ -5170,6 +5176,24 @@
       }
     }
   },
+  "browse-resources": {
+    "feedback": {
+      "find": "",
+      "layout": "",
+      "missing": "",
+      "other": "",
+      "question": "",
+      "skip": "",
+      "slow": "",
+      "thanks": ""
+    },
+    "redirect": {
+      "dashboards": "",
+      "feedback": "",
+      "notebooks": "",
+      "switch-to-classic-view": ""
+    }
+  },
   "candlestick": {
     "additional-fields-options": {
       "label-ignore": "Ignorieren",
@@ -6354,6 +6378,8 @@
       "variable-adhoc-enable-group-by": "Option „Gruppieren nach“ der Variable ändern",
       "variable-allow-custom-value": "Option „Benutzerdefinierte Werte zulassen“ der Variable ändern",
       "variable-constant-value": "Variablenwert ändern",
+      "variable-create-folder": "",
+      "variable-create-global": "",
       "variable-custom-all-value": "„Alle Werte benutzerdefiniert“ der Variable ändern",
       "variable-datasource": "Datenquelle der Variable ändern",
       "variable-datasource-name-filter": "Namensfilter der Variable ändern",
@@ -6604,12 +6630,6 @@
     },
     "modes": {
       "agent-edit": "Agentenbearbeitung",
-      "composer": "Composer",
-      "composer-description": "Zeigen Sie auf ein beliebiges Element und fragen Sie den Assistant.",
-      "composer-no-permission": "Sie benötigen eine Berechtigung, um dieses Dashboard zu bearbeiten.",
-      "composer-opening": "Composer wird geöffnet …",
-      "composer-save-first": "Speichern Sie das Dashboard, bevor Sie Composer nutzen.",
-      "composer-unsupported": "Composer ist für dieses Dashboard derzeit nicht verfügbar.",
       "current": "Dashboard-Modus: {{mode}}",
       "discard": "Änderungen verwerfen",
       "discard-body": "Dadurch wird das zuletzt gespeicherte Dashboard wiederhergestellt.",
@@ -7123,6 +7143,27 @@
         },
         "remove": "Entfernen",
         "required-by": "Angefordert von {{names}}",
+        "scope": {
+          "changed-while-creating": "",
+          "create-description": "",
+          "create-folder": "",
+          "create-global": "",
+          "creating": "",
+          "dashboard": "",
+          "dashboard-description": "",
+          "folder": "",
+          "folder-description": "",
+          "folder-note": "",
+          "global": "",
+          "global-description": "",
+          "global-note": "",
+          "keep-on-dashboard": "",
+          "label": "",
+          "name-taken-folder": "",
+          "name-taken-global": "",
+          "name-taken-in-dashboard-folder": "",
+          "not-added": ""
+        },
         "selection-options": {
           "allow-custom-values": "Benutzerdefinierte Werte zulassen",
           "allow-custom-values-description": "Ermöglicht Nutzern die Eingabe von Werten",
@@ -7747,16 +7788,14 @@
         "discard": "Verwerfen",
         "keep-working": "Arbeit fortsetzen",
         "save": "Speichern",
-        "stop-and-leave": "Beenden und verlassen",
+        "save-as-copy": "",
         "stop-and-switch": "Beenden und wechseln",
         "text": {
           "composer-stop-editing": "Der Assistant nimmt noch Änderungen an diesem Dashboard vor. Wenn Sie zur Ansicht wechseln, wird er beendet. Bereits vorgenommene Änderungen bleiben erhalten.",
-          "leave-composer": "Der Assistant nimmt noch Änderungen an diesem Dashboard vor. Wenn Sie Composer verlassen, wird er beendet. Bereits vorgenommene Änderungen bleiben erhalten.",
           "save-changes-question": "Möchten Sie Ihre Änderungen speichern?"
         },
         "title": {
           "composer-stop-editing": "Zur Ansicht wechseln?",
-          "leave-composer": "Composer verlassen?",
           "unsaved-changes": "Nicht gespeicherte Änderungen"
         }
       },
@@ -8784,6 +8823,8 @@
       "editable-description": "Schreibgeschützt um alle Bearbeitung zu deaktivieren. Aktualisieren Sie das Dashboard, damit Änderungen wirksam werden",
       "editable-label": "Editierbar",
       "folder-label": "Ordner",
+      "hide-controls-in-kiosk-description": "",
+      "hide-controls-in-kiosk-label": "",
       "panel-options-graph-tooltip-description": "Steuert das Tooltip- und Hover-Highlight-Verhalten in verschiedenen Bereichen. Laden Sie das Dashboard neu, damit die Änderungen wirksam werden",
       "panel-options-graph-tooltip-label": "Graph-Tooltip",
       "panel-options-label": "Fenster-Optionen",
@@ -13475,6 +13516,9 @@
     },
     "clear": {
       "title": "Alles löschen"
+    },
+    "toggle-menu": {
+      "aria-label": ""
     }
   },
   "nav": {
@@ -14181,6 +14225,10 @@
       "confirm-title": "Nicht gespeicherte Änderungen am Panel"
     },
     "sidebar": {
+      "comments": {
+        "title": "",
+        "tooltip": ""
+      },
       "outline": {
         "title": "Übersicht",
         "tooltip": "Inhaltsübersicht"
@@ -15026,9 +15074,38 @@
       "text-disabled": "Deaktiviert"
     },
     "plugin-docs": {
+      "breadcrumb-label": "",
+      "callout": {
+        "caution": "",
+        "important": "",
+        "note": "",
+        "tip": "",
+        "warning": ""
+      },
+      "copy-code": "",
+      "empty": {
+        "title": ""
+      },
+      "error": {
+        "title": ""
+      },
+      "grafana-com-link": "",
+      "loading": "",
+      "nav-heading": "",
+      "nav-version": "",
       "newer-only": {
         "link": "",
         "title": ""
+      },
+      "not-found": {
+        "link": "",
+        "title": ""
+      },
+      "unsupported": {
+        "title": ""
+      },
+      "video": {
+        "play": ""
       }
     },
     "plugin-enterprise-badge": {
@@ -16597,6 +16674,7 @@
       "hide-time-override-tooltip": "Blendet die in der Kopfzeile des Panels angezeigte Zeitüberschreibung aus, wenn die relative Zeit oder die Zeitverschiebung festgelegt ist.",
       "interval": "Intervall",
       "interval-tooltip": "Das bewertete Intervall, das an die Datenquelle gesendet und in $__interval und $__interval_ms verwendet wird.",
+      "invalid-time-span": "",
       "max-data-points": "Max. Datenpunkte",
       "max-data-points-tooltip": "Die maximale Anzahl von Datenpunkten pro Reihe. Wird direkt von einigen Datenquellen genutzt und für die Berechnung des automatischen Intervalls verwendet.",
       "min-interval": "Min. Intervall",
@@ -16639,15 +16717,22 @@
       "add-query": "Abfrage hinzufügen",
       "message": "Fügen Sie zu Beginn eine Abfrage, einen Ausdruck oder eine Transformation hinzu"
     },
+    "query-name-input": "",
     "query-options-bar": {
-      "edit-option": "{{label}} bearbeiten",
       "inspect-queries": "Abfragen prüfen",
+      "interval-not-available": "",
       "label": {
         "interval": "Intervall",
         "max-data-points": "Max. Datenpunkte",
         "min-interval": "Min. Intervall",
         "relative-time": "Relative Zeit",
         "time-shift": "Zeitverschiebung"
+      },
+      "option-name": {
+        "default": "",
+        "interval-computed": "",
+        "not-set": "",
+        "set": ""
       },
       "placeholder": {
         "no-limit": "Kein Limit"
@@ -16657,16 +16742,18 @@
     },
     "sidebar": {
       "add": "Hinzufügen",
-      "add-below": "Unter {{id}} hinzufügen",
+      "add-below-card": "",
       "add-expression": "Ausdruck hinzufügen",
       "add-expression-disabled": "Ausdrücke werden bei der Dashboard-Datenquelle nicht unterstützt",
       "add-query": "Abfrage hinzufügen",
       "add-saved-query": "Gespeicherte Abfrage hinzufügen",
       "add-transformation": "Transformation hinzufügen",
-      "add-transformation-below": "Transformation unter {{id}} hinzufügen",
+      "add-transformation-below-card": "",
       "alerts-loading": "Warnungen",
-      "card-click": "Karte {{id}} auswählen",
-      "card-multi-select": "Karte {{id}} in Massenauswahl berücksichtigen",
+      "card-bulk-select": "",
+      "card-state-disabled": "",
+      "card-state-error": "",
+      "card-state-hidden": "",
       "data": "Daten",
       "drag-announce-cancel": "",
       "drag-announce-drop": "",
@@ -16712,7 +16799,8 @@
     },
     "transformation-name": {
       "auto-placeholder": "(Auto)",
-      "edit": "Transformationsnamen bearbeiten"
+      "edit": "Transformationsnamen bearbeiten",
+      "input": ""
     },
     "validation": {
       "duplicate-name": "Der Abfragename existiert bereits",
@@ -17517,6 +17605,13 @@
       "label-none": "Keine",
       "label-value": "Wert"
     },
+    "color-style-options": {
+      "label-default": "",
+      "label-fixed": "",
+      "label-gradient": "",
+      "label-solid": "",
+      "label-wash": ""
+    },
     "comparison": {
       "basis": "",
       "down": "",
@@ -17537,6 +17632,8 @@
       "label-percent": ""
     },
     "description-graph-mode": "Modus für Statistik-Panel-Diagramm/Sparkline",
+    "description-label-text": "",
+    "description-show-label": "",
     "description-text-mode": "Legen Sie fest, ob Name und Wert angezeigt werden oder nur der Name",
     "graph-mode": {
       "options": {
@@ -17551,10 +17648,14 @@
     "name-color-modcolor-mode-options": {
       "label": "Farbmodus"
     },
+    "name-color-style": "",
     "name-comparison": "",
     "name-comparison-value": "",
+    "name-fixed-color": "",
     "name-graph-mode": "Diagrammmodus",
+    "name-label-text": "",
     "name-layout": "",
+    "name-show-label": "",
     "name-show-percent-change": "Prozentuale Veränderung anzeigen",
     "name-size": "",
     "name-text-alignment": "Textausrichtung",
@@ -17566,13 +17667,36 @@
       "label-same-as-value": "Identisch mit Wert",
       "label-standard": "Standard"
     },
+    "placeholder-label-text": "",
     "presets": {
+      "bands": "",
+      "bands-desc": "",
+      "bands-wash": "",
+      "bands-wash-desc": "",
+      "columns": "",
+      "columns-desc": "",
+      "columns-wash": "",
+      "columns-wash-desc": "",
       "horizontal-threshold-value": "Horizontaler Schwellenwert",
       "horizontal-threshold-value-desc": "Horizontal, Wertfarbe ab Schwellenwerten, keine Sparkline",
       "horizontal-threshold-value-sparkline": "Horizontaler Schwellenwert mit Sparkline",
       "horizontal-threshold-value-sparkline-desc": "Horizontal, Wertfarbe ab Schwellenwerten, Bereichs-Sparkline",
+      "large": "",
+      "large-desc": "",
+      "large-wash": "",
+      "large-wash-desc": "",
       "list": "Liste",
       "list_desc": "Kompakte horizontale Liste, zentriert, Name und Wert, Sparkline",
+      "medium": "",
+      "medium-desc": "",
+      "medium-tall": "",
+      "medium-tall-desc": "",
+      "medium-wash": "",
+      "medium-wash-desc": "",
+      "small": "",
+      "small-desc": "",
+      "small-wash": "",
+      "small-wash-desc": "",
       "threshold-background": "Schwellenwert-Hintergrund",
       "threshold-background-desc": "Hintergrundfarbe ab Schwellenwerten, keine Sparkline",
       "threshold-background-sparkline": "Schwellenwert-Hintergrund mit Sparkline",
@@ -17587,6 +17711,10 @@
     "quick-edits": {
       "calculation": "Berechnung",
       "color": "Farbe",
+      "label-from-data": "",
+      "label-hidden": "",
+      "label-text": "",
+      "show-label": "",
       "text": "Text",
       "text-title-size": "Titelgröße",
       "text-value-size": "Wertgröße"
@@ -18030,11 +18158,15 @@
     "editor": {
       "aria-label-content": "Textinhalt",
       "aria-label-mode": "Textmodus: {{mode}}",
+      "css-file": "",
+      "css-size-warning": "",
+      "edit-file": "",
       "feedback": "Feedback geben",
       "footer-line-numbers": "Zeilennummern",
       "format-bold": "B",
       "format-heading": "H",
       "format-italic": "I",
+      "formatting-actions": "",
       "language-plaintext": "Klartext",
       "mode-code": "Code",
       "mode-html": "HTML",

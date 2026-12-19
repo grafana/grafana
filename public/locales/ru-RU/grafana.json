@@ -1233,7 +1233,7 @@
     },
     "evaluation-group-creation-modal": {
       "description-group-name": "Оценка всех правил группы осуществляется в одном и том же интервале оценки.",
-      "description-often-rules-group-evaluated": "Частота оценки всех правил в группе.",
+      "description-often-rules-group-evaluated": "",
       "message": {
         "required": "Обязательно."
       },
@@ -1370,7 +1370,7 @@
       }
     },
     "for-input": {
-      "description-pending": "Период, в течение которого должно быть выполнено пороговое условие для активации оповещения. Если выбрать «Нет», оповещение активируется сразу после выполнения условия."
+      "description-pending": ""
     },
     "for-validation-options": {
       "message": {
@@ -1644,6 +1644,10 @@
         "retry-rules-in-folder": "Повторить загрузку правил в {{title}}",
         "rules-error": "Не удалось загрузить правила записи",
         "search-issues": "Чтобы увидеть результаты, измените поисковый запрос"
+      },
+      "redirect": {
+        "dropped-filters": "",
+        "loading": ""
       },
       "routing": {
         "default-policy": "Политика по умолчанию",
@@ -1943,7 +1947,7 @@
         "folder-label": "Папка",
         "group-name-label": "Имя группы оценки",
         "group-name-required": "Необходимо указать имя группы",
-        "interval-description": "Частота оценки группы",
+        "interval-description": "",
         "interval-label": "Интервал оценки",
         "namespace-label": "Пространство имен",
         "namespace-required": "Требуется указать пространство имен",
@@ -2156,6 +2160,7 @@
         "datasource": "Источник данных Alertmanager",
         "datasource-autosync-badge": "Автосинхронизация",
         "datasource-prometheus-unsupported": "Не предоставляет свою полную конфигурацию. Вместо этого загрузите соответствующий YAML-файл.",
+        "datasource-types-error": "",
         "embedded-yaml-parse-error": "Ошибка синтаксиса YAML в alertmanager_config: {{message}}",
         "heading": "Импорт конфигурации уведомлений",
         "invalid-alertmanager-config": "Ключ alertmanager_config должен быть объектом конфигурации Alertmanager или YAML-строкой",
@@ -3321,6 +3326,7 @@
         "group-name": "Имя группы оценки",
         "group-text": "Все правила в выбранной группе оцениваются каждые {{evaluateEvery}}.",
         "grouped-rule-description": "",
+        "interval-description": "",
         "interval-label": "Интервал оценки",
         "new-group": "Новая группа оценки",
         "pause": {
@@ -3345,7 +3351,7 @@
           "link-title": "Оценка правила оповещения"
         },
         "keep-firing-for": {
-          "label-description": "Период, в течение которого оповещение будет продолжать отображаться как активное, даже если пороговое условие больше не нарушается. Если выбрать «Нет», оповещение сразу вернется в нормальное состояние.",
+          "label-description": "",
           "label-text": "Продолжать активацию для"
         },
         "pending-period": "Период ожидания"
@@ -5284,6 +5290,24 @@
       }
     }
   },
+  "browse-resources": {
+    "feedback": {
+      "find": "",
+      "layout": "",
+      "missing": "",
+      "other": "",
+      "question": "",
+      "skip": "",
+      "slow": "",
+      "thanks": ""
+    },
+    "redirect": {
+      "dashboards": "",
+      "feedback": "",
+      "notebooks": "",
+      "switch-to-classic-view": ""
+    }
+  },
   "candlestick": {
     "additional-fields-options": {
       "label-ignore": "Игнорировать",
@@ -6468,6 +6492,8 @@
       "variable-adhoc-enable-group-by": "Изменить параметр группировки переменной",
       "variable-allow-custom-value": "Изменить параметр переменной «Разрешить пользовательские значения»",
       "variable-constant-value": "Изменить значение переменной",
+      "variable-create-folder": "",
+      "variable-create-global": "",
       "variable-custom-all-value": "Изменить пользовательское значение «Все» переменной",
       "variable-datasource": "Изменить источник данных переменной",
       "variable-datasource-name-filter": "Изменить фильтр по имени переменной",
@@ -6718,12 +6744,6 @@
     },
     "modes": {
       "agent-edit": "Редактирование агентом",
-      "composer": "Composer",
-      "composer-description": "Укажите на любой элемент и обратитесь к Assistant.",
-      "composer-no-permission": "Для редактирования этого дашборда требуется разрешение.",
-      "composer-opening": "Открытие Composer…",
-      "composer-save-first": "Сохраните дашборд, прежде чем использовать Composer.",
-      "composer-unsupported": "Composer сейчас недоступен для этого дашборда.",
       "current": "Режим дашборда: {{mode}}",
       "discard": "Отменить изменения",
       "discard-body": "Это действие восстановит последнюю сохраненную версию дашборда.",
@@ -7245,6 +7265,27 @@
         },
         "remove": "Удалить",
         "required-by": "Обязательно для {{names}}",
+        "scope": {
+          "changed-while-creating": "",
+          "create-description": "",
+          "create-folder": "",
+          "create-global": "",
+          "creating": "",
+          "dashboard": "",
+          "dashboard-description": "",
+          "folder": "",
+          "folder-description": "",
+          "folder-note": "",
+          "global": "",
+          "global-description": "",
+          "global-note": "",
+          "keep-on-dashboard": "",
+          "label": "",
+          "name-taken-folder": "",
+          "name-taken-global": "",
+          "name-taken-in-dashboard-folder": "",
+          "not-added": ""
+        },
         "selection-options": {
           "allow-custom-values": "Разрешить пользовательские значения",
           "allow-custom-values-description": "Позволяет пользователям вводить значения.",
@@ -7873,16 +7914,14 @@
         "discard": "Отменить",
         "keep-working": "Продолжить работу",
         "save": "Сохранить",
-        "stop-and-leave": "Остановить и выйти",
+        "save-as-copy": "",
         "stop-and-switch": "Остановить и переключиться",
         "text": {
           "composer-stop-editing": "Assistant всё еще вносит изменения в этот дашборд. При переходе в режим просмотра его работа будет остановлена. Уже внесенные изменения сохранятся.",
-          "leave-composer": "Assistant всё еще вносит изменения в этот дашборд. При выходе из Composer его работа будет остановлена. Уже внесенные изменения сохранятся.",
           "save-changes-question": "Сохранить изменения?"
         },
         "title": {
           "composer-stop-editing": "Перейти в режим просмотра?",
-          "leave-composer": "Выйти из Composer?",
           "unsaved-changes": "Несохраненные изменения"
         }
       },
@@ -8934,6 +8973,8 @@
       "editable-description": "Чтобы отключить редактирование, установите значение «только для чтения». Чтобы изменения вступили в силу, перезагрузите дашборд.",
       "editable-label": "Редактируемый",
       "folder-label": "Папка",
+      "hide-controls-in-kiosk-description": "",
+      "hide-controls-in-kiosk-label": "",
       "panel-options-graph-tooltip-description": "Управляет всплывающими подсказками и выделением при наведении курсора на разных панелях. Чтобы изменения вступили в силу, перезагрузите дашборд.",
       "panel-options-graph-tooltip-label": "Всплывающая подсказка графа",
       "panel-options-label": "Параметры панели",
@@ -13709,6 +13750,9 @@
     },
     "clear": {
       "title": "Очистить всё"
+    },
+    "toggle-menu": {
+      "aria-label": ""
     }
   },
   "nav": {
@@ -14425,6 +14469,10 @@
       "confirm-title": "Несохраненные изменения на панели"
     },
     "sidebar": {
+      "comments": {
+        "title": "",
+        "tooltip": ""
+      },
       "outline": {
         "title": "Структура",
         "tooltip": "Структура содержимого"
@@ -15272,9 +15320,38 @@
       "text-disabled": "Отключено"
     },
     "plugin-docs": {
+      "breadcrumb-label": "",
+      "callout": {
+        "caution": "",
+        "important": "",
+        "note": "",
+        "tip": "",
+        "warning": ""
+      },
+      "copy-code": "",
+      "empty": {
+        "title": ""
+      },
+      "error": {
+        "title": ""
+      },
+      "grafana-com-link": "",
+      "loading": "",
+      "nav-heading": "",
+      "nav-version": "",
       "newer-only": {
         "link": "",
         "title": ""
+      },
+      "not-found": {
+        "link": "",
+        "title": ""
+      },
+      "unsupported": {
+        "title": ""
+      },
+      "video": {
+        "play": ""
       }
     },
     "plugin-enterprise-badge": {
@@ -16895,6 +16972,7 @@
       "hide-time-override-tooltip": "Скрывает информацию о переопределении времени, отображаемую в заголовке панели, если задано относительное время или временной сдвиг.",
       "interval": "Интервал",
       "interval-tooltip": "Оцениваемый интервал, который отправляется в источник данных и используется в $__interval и $__interval_ms.",
+      "invalid-time-span": "",
       "max-data-points": "Макс. количество точек данных",
       "max-data-points-tooltip": "Максимальное количество точек данных на ряд. Используется напрямую некоторыми источниками данных и при расчете автоматического интервала.",
       "min-interval": "Мин. интервал",
@@ -16939,15 +17017,22 @@
       "add-query": "Добавить запрос",
       "message": "Чтобы начать, добавьте запрос, выражение или преобразование"
     },
+    "query-name-input": "",
     "query-options-bar": {
-      "edit-option": "Редактировать {{label}}",
       "inspect-queries": "Проверить запросы",
+      "interval-not-available": "",
       "label": {
         "interval": "Интервал",
         "max-data-points": "Макс. количество точек данных",
         "min-interval": "Мин. интервал",
         "relative-time": "Относительное время",
         "time-shift": "Временной сдвиг"
+      },
+      "option-name": {
+        "default": "",
+        "interval-computed": "",
+        "not-set": "",
+        "set": ""
       },
       "placeholder": {
         "no-limit": "Без ограничений"
@@ -16957,16 +17042,18 @@
     },
     "sidebar": {
       "add": "Добавить",
-      "add-below": "Добавить под {{id}}",
+      "add-below-card": "",
       "add-expression": "Добавить выражение",
       "add-expression-disabled": "Выражения не поддерживаются для источника данных «Дашборд»",
       "add-query": "Добавить запрос",
       "add-saved-query": "Добавить сохраненный запрос",
       "add-transformation": "Добавить преобразование",
-      "add-transformation-below": "Добавить преобразование под {{id}}",
+      "add-transformation-below-card": "",
       "alerts-loading": "Оповещения",
-      "card-click": "Выбрать карту {{id}}",
-      "card-multi-select": "Добавьте карточку {{id}} в групповое выделение",
+      "card-bulk-select": "",
+      "card-state-disabled": "",
+      "card-state-error": "",
+      "card-state-hidden": "",
       "data": "Данные",
       "drag-announce-cancel": "",
       "drag-announce-drop": "",
@@ -17018,7 +17105,8 @@
     },
     "transformation-name": {
       "auto-placeholder": "(Авто)",
-      "edit": "Редактировать имя преобразования"
+      "edit": "Редактировать имя преобразования",
+      "input": ""
     },
     "validation": {
       "duplicate-name": "Имя запроса уже существует",
@@ -17831,6 +17919,13 @@
       "label-none": "Нет",
       "label-value": "Значение"
     },
+    "color-style-options": {
+      "label-default": "",
+      "label-fixed": "",
+      "label-gradient": "",
+      "label-solid": "",
+      "label-wash": ""
+    },
     "comparison": {
       "basis": "",
       "down": "",
@@ -17851,6 +17946,8 @@
       "label-percent": ""
     },
     "description-graph-mode": "Граф панели статистики / режим спарклайна",
+    "description-label-text": "",
+    "description-show-label": "",
     "description-text-mode": "Управление отображением имени и значения или только имени",
     "graph-mode": {
       "options": {
@@ -17865,10 +17962,14 @@
     "name-color-modcolor-mode-options": {
       "label": "Цветовой режим"
     },
+    "name-color-style": "",
     "name-comparison": "",
     "name-comparison-value": "",
+    "name-fixed-color": "",
     "name-graph-mode": "Режим графа",
+    "name-label-text": "",
     "name-layout": "",
+    "name-show-label": "",
     "name-show-percent-change": "Показать процентное изменение",
     "name-size": "",
     "name-text-alignment": "Выравнивание текста",
@@ -17880,13 +17981,36 @@
       "label-same-as-value": "Аналогичный значению",
       "label-standard": "Стандартный"
     },
+    "placeholder-label-text": "",
     "presets": {
+      "bands": "",
+      "bands-desc": "",
+      "bands-wash": "",
+      "bands-wash-desc": "",
+      "columns": "",
+      "columns-desc": "",
+      "columns-wash": "",
+      "columns-wash-desc": "",
       "horizontal-threshold-value": "Горизонтальная ориентация, пороговое значение",
       "horizontal-threshold-value-desc": "Горизонтальная ориентация, цвет значений в зависимости от пороговых значений, без спарклайна",
       "horizontal-threshold-value-sparkline": "Горизонтальная ориентация, пороговое значение, со спарклайном",
       "horizontal-threshold-value-sparkline-desc": "Горизонтальная ориентация, цвет значений в зависимости от пороговых значений, область со спарклайном",
+      "large": "",
+      "large-desc": "",
+      "large-wash": "",
+      "large-wash-desc": "",
       "list": "Список",
       "list_desc": "Компактный горизонтальный список, по центру, имя и значение, спарклайн",
+      "medium": "",
+      "medium-desc": "",
+      "medium-tall": "",
+      "medium-tall-desc": "",
+      "medium-wash": "",
+      "medium-wash-desc": "",
+      "small": "",
+      "small-desc": "",
+      "small-wash": "",
+      "small-wash-desc": "",
       "threshold-background": "Пороговое значение, фон",
       "threshold-background-desc": "Цвет фона в зависимости от пороговых значений, без спарклайна",
       "threshold-background-sparkline": "Пороговое значение, фон, со спарклайном",
@@ -17901,6 +18025,10 @@
     "quick-edits": {
       "calculation": "Расчет",
       "color": "Цвет",
+      "label-from-data": "",
+      "label-hidden": "",
+      "label-text": "",
+      "show-label": "",
       "text": "Текст",
       "text-title-size": "Размер заголовка",
       "text-value-size": "Размер значения"
@@ -18348,11 +18476,15 @@
     "editor": {
       "aria-label-content": "Содержимое текста",
       "aria-label-mode": "Текстовый режим: {{mode}}",
+      "css-file": "",
+      "css-size-warning": "",
+      "edit-file": "",
       "feedback": "Оставить отзыв",
       "footer-line-numbers": "Номера строк",
       "format-bold": "B",
       "format-heading": "H",
       "format-italic": "I",
+      "formatting-actions": "",
       "language-plaintext": "Простой текст",
       "mode-code": "Код",
       "mode-html": "HTML",

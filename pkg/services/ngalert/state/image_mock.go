@@ -10,6 +10,7 @@ import (
 
 	gomock "github.com/golang/mock/gomock"
 
+	enginerule "github.com/grafana/grafana/pkg/services/ngalert/engine/rule"
 	models "github.com/grafana/grafana/pkg/services/ngalert/models"
 )
 
@@ -36,17 +37,17 @@ func (m *MockImageCapturer) EXPECT() *MockImageCapturerMockRecorder {
 	return m.recorder
 }
 
-// NewImage mocks base method.
-func (m *MockImageCapturer) NewImage(arg0 context.Context, arg1 *models.AlertRule) (*models.Image, error) {
+// NewImageForRule mocks base method.
+func (m *MockImageCapturer) NewImageForRule(arg0 context.Context, arg1 *enginerule.Rule) (*models.Image, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "NewImage", arg0, arg1)
+	ret := m.ctrl.Call(m, "NewImageForRule", arg0, arg1)
 	ret0, _ := ret[0].(*models.Image)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
 
-// NewImage indicates an expected call of NewImage.
-func (mr *MockImageCapturerMockRecorder) NewImage(arg0, arg1 any) *gomock.Call {
+// NewImageForRule indicates an expected call of NewImageForRule.
+func (mr *MockImageCapturerMockRecorder) NewImageForRule(arg0, arg1 any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "NewImage", reflect.TypeOf((*MockImageCapturer)(nil).NewImage), arg0, arg1)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "NewImageForRule", reflect.TypeOf((*MockImageCapturer)(nil).NewImageForRule), arg0, arg1)
 }

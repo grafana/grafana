@@ -79,8 +79,6 @@ type PluginAppInstallerConfig struct {
 	// hooks always use the default provider so pre-commit storage mutations stay
 	// owned by this app.
 	WrapPluginStorageAfterHooks func(base PluginStorageAfterHookProvider) PluginStorageAfterHookProvider
-	// LocalMetaProvider makes metadata depend only on plugins installed in this process.
-	LocalMetaProvider meta.InstalledProvider
 }
 
 func NewPluginsAppInstaller(
@@ -151,20 +149,24 @@ func (p *PluginAppInstaller) InstallAPIs(
 
 	pluginMetaGVR := pluginsv0alpha1.MetaKind().GroupVersionResource()
 	pluginGVR := pluginsv0alpha1.PluginKind().GroupVersionResource()
-	metaStorage := NewMetaStorage(p.config.Logger, p.config.MetaProviderManager, clientFactory)
-	metaStorage.localMetaProvider = p.config.LocalMetaProvider
 	replacedStorage := map[schema.GroupVersionResource]rest.Storage{
-		pluginMetaGVR: metaStorage,
+		pluginMetaGVR: NewMetaStorage(p.config.Logger, p.config.MetaProviderManager, clientFactory),
 	}
 	wrappedStorage := map[schema.GroupVersionResource]func(rest.Storage) (rest.Storage, error){
 		pluginGVR: func(storage rest.Storage) (rest.Storage, error) {
 			return newPluginStorage(storage, p.config.Logger, p.config.MetaProviderManager, p.config.WrapPluginStorageAfterHooks)
 		},
 	}
+	// Meta is computed on read, so its generated status subresource would hit the default store and never
+	// return the computed status.resolution. The status is still part of every Meta response.
+	removedStorage := []schema.GroupVersionResource{
+		{Group: pluginMetaGVR.Group, Version: pluginMetaGVR.Version, Resource: pluginMetaGVR.Resource + "/status"},
+	}
 	wrappedServer := &customStorageWrapper{
 		wrapped: server,
 		replace: replacedStorage,
 		wrap:    wrappedStorage,
+		remove:  removedStorage,
 	}
 	if err := p.AppInstaller.InstallAPIs(wrappedServer, restOptsGetter); err != nil {
 		return err
