@@ -182,8 +182,6 @@ export const FlagKeys = {
   FavoriteDatasources: "favoriteDatasources",
   /** Enables the feedback button in the dashboard edit sidebar */
   FeedbackButton: "feedbackButton",
-  /** Renders the flame graph's top table using TableNG instead of the legacy Table */
-  FlameGraphTableNg: "flameGraph.tableNg",
   /** Enables global and folder-scoped dashboard variables via dashboard.grafana.app */
   GlobalDashboardVariables: "globalDashboardVariables",
   /** Allow admins to make announcement banners dismissible by users */
@@ -398,8 +396,6 @@ export const FlagKeys = {
   QueryWithAssistant: "queryWithAssistant",
   /** Enables AI-assisted coauthoring in code query editors */
   QueryeditorCoauthoringUi: "queryeditor.coauthoringUi",
-  /** Renders the raw Prometheus query results table using TableNG instead of the legacy Table */
-  RawPrometheusTableNg: "rawPrometheus.tableNg",
   /** Enables recently viewed dashboards section in the browsing dashboard page */
   RecentlyViewedDashboards: "recentlyViewedDashboards",
   /** Enables reload of dashboards on scopes, time range and variables changes */
@@ -436,8 +432,6 @@ export const FlagKeys = {
   SuggestedDashboards: "suggestedDashboards",
   /** Enables the 'Customize with Assistant' button on suggested dashboard cards */
   SuggestedDashboardsAssistantButton: "suggestedDashboardsAssistantButton",
-  /** Enables TableNG in the panel inspector's Data tab, replacing the legacy Table (TableRT) */
-  TableInspectDataTableNG: "table.inspectDataTableNG",
   /** Enables the refreshed table experience: reworked column headers and column interactions */
   TableRefresh: "table.refresh",
   /** Enables shared crosshair in table panel */
@@ -1374,17 +1368,6 @@ export const useFlagFavoriteDatasources = (options?: ReactFlagEvaluationOptions)
  */
 export const useFlagFeedbackButton = (options?: ReactFlagEvaluationOptions): boolean => {
   return useFlag("feedbackButton", true, options).value;
-};
-
-/**
- * Renders the flame graph's top table using TableNG instead of the legacy Table
- *
- * **Details:**
- * - flag key: `flameGraph.tableNg`
- * - default value: `true`
- */
-export const useFlagFlameGraphTableNg = (options?: ReactFlagEvaluationOptions): boolean => {
-  return useFlag("flameGraph.tableNg", true, options).value;
 };
 
 /**
@@ -2565,17 +2548,6 @@ export const useFlagQueryeditorCoauthoringUi = (options?: ReactFlagEvaluationOpt
 };
 
 /**
- * Renders the raw Prometheus query results table using TableNG instead of the legacy Table
- *
- * **Details:**
- * - flag key: `rawPrometheus.tableNg`
- * - default value: `true`
- */
-export const useFlagRawPrometheusTableNg = (options?: ReactFlagEvaluationOptions): boolean => {
-  return useFlag("rawPrometheus.tableNg", true, options).value;
-};
-
-/**
  * Enables recently viewed dashboards section in the browsing dashboard page
  *
  * **Details:**
@@ -2771,17 +2743,6 @@ export const useFlagSuggestedDashboards = (options?: ReactFlagEvaluationOptions)
  */
 export const useFlagSuggestedDashboardsAssistantButton = (options?: ReactFlagEvaluationOptions): boolean => {
   return useFlag("suggestedDashboardsAssistantButton", false, options).value;
-};
-
-/**
- * Enables TableNG in the panel inspector's Data tab, replacing the legacy Table (TableRT)
- *
- * **Details:**
- * - flag key: `table.inspectDataTableNG`
- * - default value: `true`
- */
-export const useFlagTableInspectDataTableNG = (options?: ReactFlagEvaluationOptions): boolean => {
-  return useFlag("table.inspectDataTableNG", true, options).value;
 };
 
 /**
