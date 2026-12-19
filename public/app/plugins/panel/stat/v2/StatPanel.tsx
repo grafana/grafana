@@ -2,10 +2,8 @@ import { isNumber } from 'lodash';
 import { memo, useCallback, type JSX } from 'react';
 
 import {
-  type DisplayValueAlignmentFactors,
   type FieldDisplay,
   FieldType,
-  getDisplayValueAlignmentFactors,
   getFieldDisplayValues,
   type NumericRange,
   type PanelProps,
@@ -16,16 +14,9 @@ import { BigValueGraphMode } from '@grafana/schema';
 import { DataLinksContextMenu, useTheme2 } from '@grafana/ui';
 import { type DataLinksContextMenuApi } from '@grafana/ui/internal';
 
+import { StatCard } from './StatCard';
 import { VizRepeater, type VizRepeaterRenderValueProps } from './VizRepeater/VizRepeater';
-import { StatChart } from './chart/StatChart';
-import { DEFAULT_FIXED_COLOR, resolveColorStyle } from './color/colorStyle';
-import { getStatColors } from './color/statColors';
-import { ComparisonBadge } from './comparison/ComparisonBadge';
-import { getComparisonContent, resolveComparison } from './comparison/comparison';
-import { getComparisonColor, getComparisonLabels } from './comparison/comparisonLabels';
-import { getComparisonInput } from './comparison/getComparisonInput';
-import { resolveLabel } from './label';
-import { StatLayout } from './layout/StatLayout';
+import { resolveComparison } from './comparison/comparison';
 import { getSeriesLayout } from './layout/seriesLayout';
 import { resolveLayout, resolveSize } from './layout/typeSpec';
 import { type StatV2Options } from './types';
@@ -43,100 +34,34 @@ export const StatPanel = memo(
     renderCounter,
   }: PanelProps<StatV2Options>) => {
     const theme = useTheme2();
-
-    const renderComponent = useCallback(
-      (
-        valueProps: VizRepeaterRenderValueProps<FieldDisplay, DisplayValueAlignmentFactors>,
-        menuProps: DataLinksContextMenuApi
-      ): JSX.Element => {
-        const { value, width, height, index, count, columns } = valueProps;
-        const { openMenu, targetClassName } = menuProps;
-        const size = resolveSize(options.size);
-        const comparison = resolveComparison(options, size);
-        const sparkline = value.sparkline?.y.type === FieldType.number ? { ...value.sparkline, timeRange } : undefined;
-        const input = comparison.form === 'off' ? undefined : getComparisonInput(value, theme, timeZone, timeRange);
-        const comparisonColor = input
-          ? getComparisonColor(
-              input.absoluteChange ?? input.percentChange ?? 0,
-              options.percentChangeColorMode,
-              value,
-              theme
-            )
-          : theme.colors.text.primary;
-        const colors = getStatColors(theme, {
-          style: resolveColorStyle(options),
-          mappedColor: value.display.color ?? theme.colors.text.primary,
-          comparisonColor,
-          fixedColor: theme.visualization.getColorByName(options.fixedColor ?? DEFAULT_FIXED_COLOR),
-        });
-
-        const series = getSeriesLayout(size, resolveLayout(size, options.layout), count);
-
-        return (
-          <StatLayout
-            value={{ ...value.display, title: resolveLabel(options, value.display.title, replaceVariables) }}
-            size={size}
-            format={series.format}
-            chartPlacement={series.chartPlacement}
-            divider={{ left: index % columns > 0, top: index >= columns }}
-            width={width}
-            height={height}
-            colors={colors}
-            onClick={openMenu}
-            className={targetClassName}
-            renderChart={
-              sparkline &&
-              ((box) => (
-                <StatChart
-                  sparkline={sparkline}
-                  width={box.width}
-                  height={box.height}
-                  color={colors.chart.line}
-                  areaColor={colors.chart.area}
-                  areaOpacity={colors.chart.areaOpacity}
-                  showArea={options.graphMode === BigValueGraphMode.Area}
-                  showAxes={size === 'large'}
-                  bleed={box.placement === 'backdrop' || box.placement === 'below-bleed'}
-                  timeZone={timeZone}
-                />
-              ))
-            }
-            comparison={
-              input && (
-                <ComparisonBadge
-                  content={getComparisonContent(input, comparison.value, getComparisonLabels())}
-                  color={comparisonColor}
-                  appearance={colors.filled ? colors.badge : undefined}
-                  size={size}
-                  showBasis={comparison.form === 'full'}
-                  inline={size !== 'large'}
-                />
-              )
-            }
-          />
-        );
-      },
-      [options, theme, timeZone, timeRange, replaceVariables]
-    );
+    const { series } = data;
 
     const renderValue = useCallback(
-      (valueProps: VizRepeaterRenderValueProps<FieldDisplay, DisplayValueAlignmentFactors>): JSX.Element => {
-        const { value } = valueProps;
-        const { getLinks, hasLinks } = value;
+      ({ value, width, height, index, count, columns }: VizRepeaterRenderValueProps<FieldDisplay>): JSX.Element => {
+        const renderCard = ({ openMenu, targetClassName }: DataLinksContextMenuApi) => (
+          <StatCard
+            value={value}
+            options={options}
+            timeRange={timeRange}
+            timeZone={timeZone}
+            replaceVariables={replaceVariables}
+            width={width}
+            height={height}
+            index={index}
+            count={count}
+            columns={columns}
+            onClick={openMenu}
+            className={targetClassName}
+          />
+        );
 
-        if (hasLinks && getLinks) {
-          return (
-            <DataLinksContextMenu links={getLinks}>
-              {(api) => {
-                return renderComponent(valueProps, api);
-              }}
-            </DataLinksContextMenu>
-          );
+        if (value.hasLinks && value.getLinks) {
+          return <DataLinksContextMenu links={value.getLinks}>{renderCard}</DataLinksContextMenu>;
         }
 
-        return renderComponent(valueProps, {});
+        return renderCard({});
       },
-      [renderComponent]
+      [options, timeRange, timeZone, replaceVariables]
     );
 
     const getLayout = useCallback(
@@ -155,7 +80,7 @@ export const StatPanel = memo(
     const getValues = useCallback((): FieldDisplay[] => {
       let globalRange: NumericRange | undefined = undefined;
 
-      for (let frame of data.series) {
+      for (let frame of series) {
         for (let field of frame.fields) {
           let { config } = field;
           // mostly copied from fieldOverrides, since they are skipped during streaming
@@ -165,7 +90,7 @@ export const StatPanel = memo(
               continue;
             }
             if (!globalRange && (!isNumber(config.min) || !isNumber(config.max))) {
-              globalRange = findNumericFieldMinMax(data.series);
+              globalRange = findNumericFieldMinMax(series);
             }
             const min = config.min ?? globalRange!.min;
             const max = config.max ?? globalRange!.max;
@@ -180,21 +105,20 @@ export const StatPanel = memo(
         reduceOptions: options.reduceOptions,
         replaceVariables,
         theme,
-        data: data.series,
+        data: series,
         sparkline: options.graphMode !== BigValueGraphMode.None,
         percentChange: resolveComparison(options, resolveSize(options.size)).form !== 'off',
         timeZone,
       });
-    }, [data, fieldConfig, theme, options, replaceVariables, timeZone]);
+    }, [series, fieldConfig, theme, options, replaceVariables, timeZone]);
 
     return (
       <VizRepeater
         getValues={getValues}
-        getAlignmentFactors={getDisplayValueAlignmentFactors}
         renderValue={renderValue}
         width={width}
         height={height}
-        source={data}
+        source={series}
         itemSpacing={0}
         renderCounter={renderCounter}
         getLayout={getLayout}
