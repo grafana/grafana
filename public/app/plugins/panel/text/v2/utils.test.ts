@@ -1,6 +1,28 @@
 import { CodeLanguage, TextMode } from '../panelcfg.gen';
 
-import { getCodeMirrorLanguage, getInterpolateFormat, transformContent } from './utils';
+import { getCodeMirrorLanguage, getInterpolateFormat, transformContent, transformContentWithReport } from './utils';
+
+describe('transformContentWithReport', () => {
+  const content = '# Title\n\n<button onclick="go()">Go</button>';
+
+  it.each([TextMode.Markdown, TextMode.HTML])('returns the same html as transformContent in %s mode', (mode) => {
+    expect(transformContentWithReport(mode, content, false).html).toBe(transformContent(mode, content, false));
+  });
+
+  it.each([TextMode.Markdown, TextMode.HTML])('reports what sanitization removed in %s mode', (mode) => {
+    expect(transformContentWithReport(mode, content, false).filtered).toEqual([
+      { tag: 'button', attribute: 'onclick' },
+    ]);
+  });
+
+  it('reports nothing when sanitization is disabled', () => {
+    expect(transformContentWithReport(TextMode.HTML, content, true).filtered).toEqual([]);
+  });
+
+  it('reports nothing in code mode', () => {
+    expect(transformContentWithReport(TextMode.Code, content, false).filtered).toEqual([]);
+  });
+});
 
 describe('transformContent', () => {
   describe('never returns an empty string', () => {

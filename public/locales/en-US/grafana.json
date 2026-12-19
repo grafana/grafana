@@ -18211,6 +18211,10 @@
       "diagram-error": "Diagram could not be rendered",
       "title": "Text panel content"
     },
+    "sanitize": {
+      "label": "HTML filtered",
+      "tooltip": "Sanitization removed markup that is not allowed in the Text panel: {{items}}"
+    },
     "suggestions": {
       "list": "Text - list",
       "no-data": "No data",

@@ -101,7 +101,7 @@ export {
 } from './text/string';
 export { type TextMatch, findHighlightChunksInText, findMatchesInText, parseFlags } from './text/text';
 export { type RenderMarkdownOptions, renderMarkdown, renderTextPanelMarkdown } from './text/markdown';
-export { textUtil, validatePath, PathValidationError } from './text/sanitize';
+export { textUtil, validatePath, PathValidationError, type FilteredMarkup } from './text/sanitize';
 
 // Events
 export { eventFactory } from './events/eventFactory';
