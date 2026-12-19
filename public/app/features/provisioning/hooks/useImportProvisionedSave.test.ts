@@ -218,9 +218,6 @@ describe('useImportProvisionedSave', () => {
   it('falls back to beta version when resolver has not been called', async () => {
     dashboardAPIVersionResolver.reset();
 
-    // Discovery will hit /apis/dashboard.grafana.app/ — return 404 so it falls back to beta
-    server.use(http.get('/apis/dashboard.grafana.app/', () => new HttpResponse(null, { status: 404 })));
-
     const { result } = renderImportSaveHook(repository);
 
     await act(async () => {
