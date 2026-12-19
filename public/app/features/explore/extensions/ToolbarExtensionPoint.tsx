@@ -10,6 +10,7 @@ import {
 import { reportInteraction, usePluginLinks } from '@grafana/runtime';
 import { type DataQuery, type TimeZone } from '@grafana/schema';
 import { contextSrv } from 'app/core/services/context_srv';
+import { type RecentNotebook, useRecentNotebook } from 'app/features/notebook/addPanel/recentNotebook';
 import { AccessControlAction } from 'app/types/accessControl';
 import { type ExplorePanelData } from 'app/types/explore';
 import { useSelector } from 'app/types/store';
@@ -37,18 +38,29 @@ export function ToolbarExtensionPoint(props: Props): ReactElement | null {
   const { exploreId, extensionsToShow } = props;
   const [selectedExtension, setSelectedExtension] = useState<PluginExtensionLink | undefined>();
   const [isOpen, setIsOpen] = useState<boolean>(false);
-  const context = useExtensionPointContext(props);
+  const recentNotebook = useRecentNotebook();
+  const context = useExtensionPointContext(props, recentNotebook);
   // TODO: Pull it up to avoid calling it twice
   const { links } = usePluginLinks({
     extensionPointId: PluginExtensionPoints.ExploreToolbarAction,
     context: context,
-    limitPerPlugin: 3,
+    limitPerPlugin: 4,
   });
   const selectExploreItem = getExploreItemSelector(exploreId);
   const noQueriesInPane = Boolean(useSelector(selectExploreItem)?.queries?.length);
 
-  const querylessLinks = links.filter((link) => QUERYLESS_APPS.includes(link.pluginId));
-  const commonLinks = links.filter((link) => !QUERYLESS_APPS.includes(link.pluginId));
+  // Grafana needs a fourth slot for recent notebook capture. Other plugins still get three.
+  const pluginLinkCounts = new Map<string, number>();
+  const visibleLinks = links.filter(({ pluginId }) => {
+    if (pluginId === 'grafana') {
+      return true;
+    }
+    const count = (pluginLinkCounts.get(pluginId) ?? 0) + 1;
+    pluginLinkCounts.set(pluginId, count);
+    return count <= 3;
+  });
+  const querylessLinks = visibleLinks.filter((link) => QUERYLESS_APPS.includes(link.pluginId));
+  const commonLinks = visibleLinks.filter((link) => !QUERYLESS_APPS.includes(link.pluginId));
 
   return (
     <>
@@ -96,9 +108,13 @@ export type PluginExtensionExploreContext = {
   timeZone: TimeZone;
   shouldShowAddCorrelation: boolean;
   panelsState?: ExplorePanelsState;
+  recentNotebook?: RecentNotebook;
 };
 
-function useExtensionPointContext(props: Props): PluginExtensionExploreContext {
+function useExtensionPointContext(
+  props: Props,
+  recentNotebook: RecentNotebook | undefined
+): PluginExtensionExploreContext {
   const { exploreId, timeZone } = props;
   const isCorrelationDetails = useSelector(selectCorrelationDetails);
   const isCorrelationsEditorMode = isCorrelationDetails?.editorMode || false;
@@ -118,6 +134,7 @@ function useExtensionPointContext(props: Props): PluginExtensionExploreContext {
       timeZone: getTimeZone({ timeZone }),
       shouldShowAddCorrelation: canWriteCorrelations && !isCorrelationsEditorMode && isLeftPane && numUniqueIds === 1,
       panelsState,
+      recentNotebook,
     };
   }, [
     canWriteCorrelations,
@@ -129,6 +146,7 @@ function useExtensionPointContext(props: Props): PluginExtensionExploreContext {
     queries,
     queryResponse,
     range.raw,
+    recentNotebook,
     timeZone,
   ]);
 }

@@ -10,7 +10,6 @@ import {
   type SceneObject,
   SceneQueryRunner,
   VizPanel,
-  VizPanelMenu,
   type VizPanelState,
 } from '@grafana/scenes';
 import { type DataSourceRef } from '@grafana/schema';
@@ -34,7 +33,7 @@ import { DashboardDatasourceBehaviour } from '../../scene/DashboardDatasourceBeh
 import { type DashboardScene } from '../../scene/DashboardScene';
 import { LibraryPanelBehavior } from '../../scene/LibraryPanelBehavior';
 import { VizPanelLinks, VizPanelLinksMenu } from '../../scene/PanelLinks';
-import { panelLinksBehavior, panelMenuBehavior } from '../../scene/PanelMenuBehavior';
+import { createDashboardPanelMenu, panelLinksBehavior } from '../../scene/PanelMenuBehavior';
 import { PanelNotices } from '../../scene/PanelNotices';
 import { PlanPlaceholderBadge } from '../../scene/PlanPlaceholderBadge';
 import { VizPanelHeaderActions } from '../../scene/VizPanelHeaderActions';
@@ -174,9 +173,7 @@ function addDashboardPanelChrome(vizPanelState: VizPanelState): void {
   vizPanelState.extendPanelContext = setDashboardPanelContext;
 
   if (!config.publicDashboardAccessToken) {
-    vizPanelState.menu = new VizPanelMenu({
-      $behaviors: [panelMenuBehavior],
-    });
+    vizPanelState.menu = createDashboardPanelMenu();
   }
 }
 

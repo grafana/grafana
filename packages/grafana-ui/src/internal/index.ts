@@ -85,6 +85,7 @@ export {
   type DataLinksMenuTriggerProps,
 } from '../components/DataLinks/DataLinksContextMenu';
 export { MenuDivider } from '../components/Menu/MenuDivider';
+export { MenuLabelTooltipContext } from '../components/Menu/MenuLabelTooltipContext';
 export { AbstractList } from '../components/List/AbstractList';
 export type { HttpSettingsBaseProps, AzureAuthSettings } from '../components/DataSourceSettings/types';
 export { TimeZoneOffset, formatUtcOffset } from '../components/DateTimePickers/TimeZonePicker/TimeZoneOffset';
