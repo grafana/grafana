@@ -2,14 +2,59 @@ package accesscontrol
 
 import (
 	"fmt"
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/grafana/grafana/pkg/services/notebooks"
+
 	// this import is needed for github.com/grafana/grafana/pkg/web hack_wrap to work
 	_ "github.com/grafana/grafana/pkg/api/response"
 )
+
+func TestBuildPermissionsMap_NotebookVisibility(t *testing.T) {
+	team := []Permission{
+		{Action: "dashboards:read", Scope: "folders:uid:team"},
+		{Action: "notebooks:read", Scope: "folders:uid:team"},
+		{Action: "notebooks:create", Scope: "folders:uid:team"},
+		{Action: "notebooks:write", Scope: "folders:uid:team"},
+		{Action: "notebooks:delete", Scope: "folders:uid:team"},
+	}
+	require.Equal(t, map[string]bool{"dashboards:read": true}, BuildFilteredPermissionsMap(team, notebooks.Visibility{}.ExcludesGrant))
+
+	for _, tc := range []struct {
+		visibility   notebooks.Visibility
+		read, create bool
+	}{
+		{notebooks.Visibility{FolderPicker: true}, false, false},
+		{notebooks.Visibility{FolderSupport: true}, true, false},
+		{notebooks.Visibility{FolderSupport: true, FolderPicker: true}, true, true},
+	} {
+		actions := BuildFilteredPermissionsMap(team, tc.visibility.ExcludesGrant)
+		require.True(t, actions["dashboards:read"])
+		for _, a := range []string{"notebooks:read", "notebooks:write", "notebooks:delete"} {
+			require.Equal(t, tc.read, actions[a], a)
+		}
+		require.Equal(t, tc.create, actions["notebooks:create"])
+	}
+
+	for _, a := range []string{"notebooks:read", "notebooks:create", "notebooks:write", "notebooks:delete"} {
+		require.True(t, BuildFilteredPermissionsMap([]Permission{{Action: a, Scope: "folders:uid:general"}}, notebooks.Visibility{}.ExcludesGrant)[a], a)
+	}
+
+	mixed := slices.Concat(team, []Permission{
+		{Action: "notebooks:read", Scope: "notebooks:uid:one"},
+		{Action: "notebooks:create", Scope: "folders:uid:general"},
+		{Action: "notebooks:write", Scope: "notebooks:*"},
+		{Action: "notebooks:delete", Scope: "folders:*"},
+	})
+	require.Equal(t, map[string]bool{
+		"dashboards:read": true, "notebooks:read": true, "notebooks:create": true,
+		"notebooks:write": true, "notebooks:delete": true,
+	}, BuildFilteredPermissionsMap(mixed, notebooks.Visibility{}.ExcludesGrant))
+}
 
 func TestReduce(t *testing.T) {
 	tests := []struct {
