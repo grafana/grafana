@@ -2737,14 +2737,13 @@ func (cfg *Cfg) readProvisioningSettings(iniFile *ini.File) error {
 
 // defaultProvisioningResources is the built-in set used when [provisioning] resources is
 // unset. Tokens use the shared "<group>/<Kind>[:cap...]" grammar (see
-// resources.ParseSupportedResources). Library panels and playlists are declared but
-// disabled by default.
+// resources.ParseSupportedResources). Library panels are declared but disabled by default.
 func defaultProvisioningResources() []string {
 	return []string{
 		"folder.grafana.app/Folder:folder",
 		"dashboard.grafana.app/Dashboard:folder",
 		"dashboard.grafana.app/LibraryPanel:folder:disabled",
-		"playlist.grafana.app/Playlist:disabled",
+		"playlist.grafana.app/Playlist",
 	}
 }
 
