@@ -2,7 +2,6 @@ import type uPlot from 'uplot';
 
 import {
   colorManipulator,
-  type DataFrame,
   dateTimeFormat,
   type FieldConfig,
   type FieldSparkline,
@@ -12,10 +11,17 @@ import {
   type GrafanaTheme2,
   type TimeZone,
 } from '@grafana/data';
-import { AxisPlacement, GraphDrawStyle, ScaleDirection, ScaleOrientation, VisibilityMode } from '@grafana/schema';
+import {
+  AxisPlacement,
+  GraphDrawStyle,
+  GraphGradientMode,
+  ScaleDirection,
+  ScaleOrientation,
+  VisibilityMode,
+} from '@grafana/schema';
 import { UPlotConfigBuilder } from '@grafana/ui';
 
-import { getMarkedIndex, getYRange } from './prepareChart';
+import { type ChartSource, getYRange } from './prepareChart';
 
 const LINE_WIDTH = 1.5;
 const END_DOT_SIZE = 6;
@@ -75,15 +81,9 @@ export interface ChartHover {
 }
 
 export interface ChartConfigOptions {
-  sparkline: FieldSparkline;
-  frame: DataFrame;
+  getSource: () => ChartSource;
+  unit?: string;
   theme: GrafanaTheme2;
-  /** Color of the line and the end dot. */
-  color: string;
-  /** Color of the area, which fades out toward the bottom of the chart. */
-  areaColor: string;
-  /** Opacity of the area at the line, from 0 to 1. */
-  areaOpacity: number;
   showArea: boolean;
   /** Large charts show a light grid and axis labels. */
   showAxes: boolean;
@@ -93,12 +93,13 @@ export interface ChartConfigOptions {
   onHover?: (hover: ChartHover | null) => void;
 }
 
-function createAreaFill(color: string, opacity: number) {
+function createAreaFill(getSource: () => ChartSource) {
   return (u: uPlot) => {
+    const { area, areaOpacity } = getSource().colors;
     const { top, height } = u.bbox;
     const gradient = u.ctx.createLinearGradient(0, top, 0, top + height);
-    gradient.addColorStop(0, colorManipulator.alpha(color, opacity));
-    gradient.addColorStop(1, colorManipulator.alpha(color, 0));
+    gradient.addColorStop(0, colorManipulator.alpha(area, areaOpacity));
+    gradient.addColorStop(1, colorManipulator.alpha(area, 0));
     return gradient;
   };
 }
@@ -131,17 +132,12 @@ class ChartConfigBuilder extends UPlotConfigBuilder {
 }
 
 export function prepareChartConfig(options: ChartConfigOptions): UPlotConfigBuilder {
-  const { sparkline, frame, theme, color, areaColor, areaOpacity, showArea, showAxes, bleed, timeZone, onHover } =
-    options;
+  const { getSource, unit, theme, showArea, showAxes, bleed, timeZone, onHover } = options;
+  const getLineColor = () => getSource().colors.line;
   const builder = new ChartConfigBuilder(timeZone, {
-    areaFill: showArea ? createAreaFill(areaColor, areaOpacity) : undefined,
+    areaFill: showArea ? createAreaFill(getSource) : undefined,
     gridDash: showAxes ? GRID_DASH : undefined,
   });
-
-  const xField = frame.fields[0];
-  const yField = frame.fields[1];
-  const display = yField.display ?? getDisplayProcessor({ field: yField, theme, timeZone });
-  const isTimeX = xField.type === FieldType.time;
 
   // Leave room for the end dot so it is not clipped at the edge of the plot.
   const pad = END_DOT_SIZE / 2;
@@ -153,7 +149,7 @@ export function prepareChartConfig(options: ChartConfigOptions): UPlotConfigBuil
     y: false,
     drag: { x: false, y: false, setScale: false },
     focus: { prox: Infinity },
-    points: { size: END_DOT_SIZE, stroke: color, fill: color },
+    points: { size: END_DOT_SIZE, stroke: getLineColor, fill: getLineColor },
   });
 
   builder.addScale({
@@ -161,11 +157,9 @@ export function prepareChartConfig(options: ChartConfigOptions): UPlotConfigBuil
     orientation: ScaleOrientation.Horizontal,
     direction: ScaleDirection.Right,
     isTime: false,
-    range: () => getXRange(sparkline),
+    range: () => getXRange(getSource().sparkline),
   });
 
-  const [xMin, xMax] = getXRange(sparkline);
-  const spanMs = isTimeX ? xMax - xMin : 0;
   const grid = { show: showAxes };
 
   // The first and last time are drawn under the chart by StatChart, where they cannot be clipped.
@@ -177,12 +171,15 @@ export function prepareChartConfig(options: ChartConfigOptions): UPlotConfigBuil
   });
 
   // The y axis draws only dashed grid lines, with no labels.
-  const scaleKey = yField.config.unit || '__fixed';
+  const scaleKey = unit || '__fixed';
   builder.addScale({
     scaleKey,
     orientation: ScaleOrientation.Vertical,
     direction: ScaleDirection.Up,
-    range: () => padRange(getYRange(yField), yField.config, bleed ? Y_HEADROOM_BLEED : Y_HEADROOM),
+    range: () => {
+      const field = getSource().frame.fields[1];
+      return padRange(getYRange(field), field.config, bleed ? Y_HEADROOM_BLEED : Y_HEADROOM);
+    },
   });
   builder.addAxis({
     scaleKey,
@@ -200,23 +197,26 @@ export function prepareChartConfig(options: ChartConfigOptions): UPlotConfigBuil
     values: (_u, splits) => splits.map(() => ''),
   });
 
-  const markedIndex = getMarkedIndex(sparkline, frame);
   builder.addSeries({
     pxAlign: false,
     scaleKey,
     theme,
     drawStyle: GraphDrawStyle.Line,
-    lineColor: color,
+    gradientMode: GraphGradientMode.None,
+    dynamicSeriesColor: getLineColor,
     lineWidth: LINE_WIDTH,
-    showPoints: markedIndex >= 0 ? VisibilityMode.Always : VisibilityMode.Never,
+    showPoints: VisibilityMode.Always,
     pointSize: END_DOT_SIZE,
-    pointColor: color,
-    pointsFilter: markedIndex >= 0 ? [markedIndex] : undefined,
+    pointsFilter: () => {
+      const { markedIndex } = getSource();
+      return markedIndex >= 0 ? [markedIndex] : [];
+    },
   });
 
   if (onHover) {
     const seriesIdx = 1;
     let previous: number | null = null;
+    let previousData: uPlot.AlignedData | undefined;
 
     builder.addHook('setCursor', (u) => {
       const idx = u.cursor.idxs?.[seriesIdx] ?? null;
@@ -229,17 +229,22 @@ export function prepareChartConfig(options: ChartConfigOptions): UPlotConfigBuil
         }
         return;
       }
-      if (idx === previous) {
+      if (idx === previous && u.data === previousData) {
         return;
       }
 
       previous = idx;
-      const timestamp = isTimeX ? u.data[0][idx] : undefined;
+      previousData = u.data;
+      const { sparkline, frame } = getSource();
+      const [xField, yField] = frame.fields;
+      const display = yField.display ?? getDisplayProcessor({ field: yField, theme, timeZone });
+      const [xMin, xMax] = getXRange(sparkline);
+      const timestamp = xField.type === FieldType.time ? u.data[0][idx] : undefined;
       onHover({
         index: idx,
         value,
         display: formattedValueToString(display(value)),
-        time: timestamp != null ? formatChartTime(timestamp, spanMs, timeZone) : undefined,
+        time: timestamp != null ? formatChartTime(timestamp, xMax - xMin, timeZone) : undefined,
         left: u.rect.left + (u.cursor.left ?? 0),
         top: u.rect.top + (u.cursor.top ?? 0),
       });

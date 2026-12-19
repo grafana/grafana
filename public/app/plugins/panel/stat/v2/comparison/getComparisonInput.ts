@@ -29,10 +29,12 @@ function getChangeUnit(unit: string | undefined, type: FieldType): string | unde
   return unit;
 }
 
-// Counts the samples the reducers compare, which includes nulls when the field treats them as zero.
-function countSamples(values: unknown[], nullValueMode: NullValueMode | undefined): number {
+// Looks for two of the samples the reducers compare, which includes nulls when the field treats them as zero.
+function hasTwoSamples(values: unknown[], nullValueMode: NullValueMode | undefined): boolean {
   const nullAsZero = nullValueMode === NullValueMode.AsZero;
-  return values.filter((v) => (v == null ? nullAsZero : typeof v === 'number' && !Number.isNaN(v))).length;
+  const isSample = (v: unknown) => (v == null ? nullAsZero : typeof v === 'number' && !Number.isNaN(v));
+  const first = values.findIndex(isSample);
+  return first >= 0 && values.some((v, i) => i > first && isSample(v));
 }
 
 /**
@@ -58,7 +60,7 @@ export function getComparisonInput(
   const field = value.colIndex != null ? value.view?.dataFrame.fields[value.colIndex] : undefined;
   if (field) {
     // One sample has nothing to compare with, and its change would read as a flat 0%.
-    if (countSamples(field.values, field.config.nullValueMode) < 2) {
+    if (!hasTwoSamples(field.values, field.config.nullValueMode)) {
       return undefined;
     }
 
