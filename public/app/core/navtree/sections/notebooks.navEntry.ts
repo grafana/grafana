@@ -1,5 +1,6 @@
 import { FlagKeys, getFeatureFlagClient } from '@grafana/runtime/internal';
 import { contextSrv } from 'app/core/services/context_srv';
+import { canCreateNotebooks } from 'app/features/notebook/permissions';
 import { AccessControlAction } from 'app/types/accessControl';
 
 import { NavID, NavWeight } from '../constants';
@@ -7,7 +8,7 @@ import { buildEntries, isSignedIn, type NavEntryBuilder } from '../utils';
 
 const NOTEBOOKS_CHILDREN: NavEntryBuilder[] = [
   {
-    when: () => contextSrv.hasPermission(AccessControlAction.NotebooksCreate),
+    when: canCreateNotebooks,
     build: () => ({
       text: 'New notebook',
       id: 'notebooks/new',
