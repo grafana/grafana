@@ -18,12 +18,15 @@ import {
 
 import { config } from '../config';
 import { type BackendSrv, type BackendSrvRequest, type FetchResponse } from '../services';
+import { invalidateAPIDiscovery, setAPIDiscoveryForTesting } from '../services/apiDiscovery/discovery';
+import { type APIGroupInfo } from '../services/apiDiscovery/types';
 
 import {
   DataSourceWithBackend,
   getDataSourceEndpoint,
   type HealthCheckResult,
   HealthStatus,
+  resetDataSourceEndpointVersionsForTesting,
   standardStreamOptionsProvider,
   toStreamingDataResponse,
 } from './DataSourceWithBackend';
@@ -145,6 +148,7 @@ describe('DataSourceWithBackend', () => {
 
   afterEach(() => {
     jest.useRealTimers();
+    resetDataSourceEndpointVersionsForTesting();
   });
 
   test('check the executed queries', async () => {
@@ -646,12 +650,12 @@ describe('DataSourceWithBackend', () => {
       });
     });
 
-    test('uses the new URL when the plugin is in the health list', () => {
+    test('uses the new URL when the plugin is in the health list', async () => {
       mockGetObjectValue.mockImplementation((key, defaultValue) =>
         key === 'datasources.apiserver.fe-allowed-types' ? { health: ['dummy', 'canonical-id'] } : defaultValue
       );
       const { mock, ds } = createMockDatasource();
-      ds.callHealthCheck();
+      await ds.callHealthCheck();
 
       expect(mock.calls.length).toBe(1);
       expect(mock.calls[0][0].url).toEqual(
@@ -669,10 +673,10 @@ describe('DataSourceWithBackend', () => {
 
     test.each([{ health: ['*'] }, { health: ['prometheus', '*'] }])(
       'uses the new health URL with wildcard list $health',
-      ({ health }) => {
+      async ({ health }) => {
         mockGetObjectValue.mockReturnValue({ health, resources: [] });
         const { mock, ds } = createMockDatasource({ type: 'community-datasource' });
-        ds.callHealthCheck();
+        await ds.callHealthCheck();
 
         expect(mock.calls[0][0].url).toEqual(
           '/apis/community-datasource.datasource.grafana.app/v0alpha1/namespaces/default/datasources/abc/health'
@@ -691,12 +695,12 @@ describe('DataSourceWithBackend', () => {
       }
     );
 
-    test('uses meta.id over type in the new URL when meta is present', () => {
+    test('uses meta.id over type in the new URL when meta is present', async () => {
       mockGetObjectValue.mockImplementation((key, defaultValue) =>
         key === 'datasources.apiserver.fe-allowed-types' ? { health: ['dummy', 'canonical-id'] } : defaultValue
       );
       const { mock, ds } = createMockDatasource({ meta: { id: 'canonical-id' } as DataSourcePluginMeta });
-      ds.callHealthCheck();
+      await ds.callHealthCheck();
 
       expect(mock.calls.length).toBe(1);
       expect(mock.calls[0][0].url).toEqual(
@@ -704,12 +708,12 @@ describe('DataSourceWithBackend', () => {
       );
     });
 
-    test('falls back to type in the new URL when meta is not present', () => {
+    test('falls back to type in the new URL when meta is not present', async () => {
       mockGetObjectValue.mockImplementation((key, defaultValue) =>
         key === 'datasources.apiserver.fe-allowed-types' ? { health: ['dummy', 'canonical-id'] } : defaultValue
       );
       const { mock, ds } = createMockDatasource({ meta: undefined });
-      ds.callHealthCheck();
+      await ds.callHealthCheck();
 
       expect(mock.calls.length).toBe(1);
       expect(mock.calls[0][0].url).toEqual(
@@ -827,6 +831,116 @@ describe('DataSourceWithBackend', () => {
       expect(result).toEqual(errorData);
       expect(result.status).toBe(HealthStatus.Error);
       expect(result.message).toBe('Service unavailable');
+    });
+  });
+
+  describe('data source API version', () => {
+    const group = 'dummy.datasource.grafana.app';
+    const endpoints = [
+      ['callHealthCheck', (ds: MyDataSource) => ds.callHealthCheck(), 'health', '/api/datasources/uid/abc/health'],
+      [
+        'getResource',
+        (ds: MyDataSource) => ds.getResource('foo'),
+        'resources/foo',
+        '/api/datasources/uid/abc/resources/foo',
+      ],
+      [
+        'postResource',
+        (ds: MyDataSource) => ds.postResource('foo'),
+        'resources/foo',
+        '/api/datasources/uid/abc/resources/foo',
+      ],
+    ] as const;
+
+    function served(versions: string[]): APIGroupInfo {
+      return { group, versions, preferredVersion: versions[0] };
+    }
+
+    beforeEach(() => {
+      mockGetObjectValue.mockImplementation((key, defaultValue) =>
+        key === 'datasources.apiserver.fe-allowed-types' ? { health: ['*'], resources: ['*'] } : defaultValue
+      );
+    });
+
+    afterEach(() => {
+      mockGetObjectValue.mockReturnValue({ types: ['prometheus'] });
+      invalidateAPIDiscovery();
+    });
+
+    test.each(endpoints)('%s calls the version the group prefers', async (_, call, path) => {
+      setAPIDiscoveryForTesting([served(['v0alpha2', 'v0alpha1'])]);
+      const { mock, ds } = createMockDatasource();
+
+      await call(ds);
+
+      expect(mock.calls[0][0].url).toBe(`/apis/${group}/v0alpha2/namespaces/default/datasources/abc/${path}`);
+    });
+
+    test.each(endpoints)('%s calls v0alpha1 when the group is not served', async (_, call, path) => {
+      setAPIDiscoveryForTesting([]);
+      const { mock, ds } = createMockDatasource();
+
+      await call(ds);
+
+      expect(mock.calls[0][0].url).toBe(`/apis/${group}/v0alpha1/namespaces/default/datasources/abc/${path}`);
+    });
+
+    test.each(endpoints)('%s calls v0alpha1 when discovery cannot answer', async (_, call, path) => {
+      invalidateAPIDiscovery();
+      const { mock, ds } = createMockDatasource();
+
+      await call(ds);
+
+      expect(mock.calls[0][0].url).toBe(`/apis/${group}/v0alpha1/namespaces/default/datasources/abc/${path}`);
+    });
+
+    test.each(endpoints)(
+      '%s keeps the legacy URL when the data source API is not selected',
+      (_, call, __, legacyURL) => {
+        mockGetObjectValue.mockReturnValue({ health: [], resources: [] });
+        setAPIDiscoveryForTesting([served(['v0alpha2', 'v0alpha1'])]);
+        const { mock, ds } = createMockDatasource();
+
+        // Not awaited: the request must not wait for discovery.
+        call(ds);
+
+        expect(mock.calls[0][0].url).toBe(legacyURL);
+      }
+    );
+
+    test('reuses the version a group resolved instead of asking discovery again', async () => {
+      setAPIDiscoveryForTesting([served(['v0alpha2', 'v0alpha1'])]);
+      const { mock, ds } = createMockDatasource();
+      await ds.callHealthCheck();
+
+      setAPIDiscoveryForTesting([served(['v0alpha1'])]);
+      await ds.getResource('foo');
+
+      expect(mock.calls[1][0].url).toBe(`/apis/${group}/v0alpha2/namespaces/default/datasources/abc/resources/foo`);
+    });
+
+    test('buildResourcesDatasourceUrl uses the version a request resolved', async () => {
+      setAPIDiscoveryForTesting([served(['v0alpha2', 'v0alpha1'])]);
+      const { ds } = createMockDatasource();
+      await ds.callHealthCheck();
+
+      expect(ds.buildResourcesDatasourceUrl('/bar')).toBe(
+        `/apis/${group}/v0alpha2/namespaces/default/datasources/abc/resources/bar`
+      );
+    });
+
+    test('buildResourcesDatasourceUrl starts resolving the version, so later calls use it', async () => {
+      setAPIDiscoveryForTesting([served(['v0alpha2', 'v0alpha1'])]);
+      const { ds } = createMockDatasource();
+
+      expect(ds.buildResourcesDatasourceUrl('bar')).toBe(
+        `/apis/${group}/v0alpha1/namespaces/default/datasources/abc/resources/bar`
+      );
+      await jest.advanceTimersByTimeAsync(0);
+
+      expect(ds.buildResourcesDatasourceUrl('bar')).toBe(
+        `/apis/${group}/v0alpha2/namespaces/default/datasources/abc/resources/bar`
+      );
     });
   });
 

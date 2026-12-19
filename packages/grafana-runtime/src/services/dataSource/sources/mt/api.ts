@@ -34,15 +34,6 @@ export async function resolveConnectionsApiVersion(): Promise<string | undefined
   return version;
 }
 
-/**
- * The version of a data source group to call, or `undefined` when the group is not served or
- * discovery cannot answer. The plugin's own frontend reads `jsonData`, so the version the plugin
- * promoted wins over any list in core.
- */
-export async function resolveDataSourceApiVersion(group: string): Promise<string | undefined> {
-  return (await getAPIGroup(group))?.preferredVersion;
-}
-
 export interface FetchConnectionsOptions {
   /** Shared by every page request, so a newer fetch with the same id cancels the request in flight. */
   requestId: string;
