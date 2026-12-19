@@ -12,7 +12,6 @@ import {
   MENU_ITEM_FONT_SIZE,
   MENU_ITEM_FONT_WEIGHT,
   MENU_ITEM_PADDING,
-  MENU_OPTION_HEIGHT,
   POPOVER_MAX_HEIGHT,
 } from './getComboboxStyles';
 import { type ComboboxOption } from './types';
@@ -71,7 +70,7 @@ export const useComboboxFloat = (
         const preferredMaxHeight = availableHeight - POPOVER_PADDING;
 
         const width = Math.max(preferredMaxWidth, 0);
-        const height = Math.min(Math.max(preferredMaxHeight, MENU_OPTION_HEIGHT * 6), POPOVER_MAX_HEIGHT);
+        const height = Math.min(Math.max(preferredMaxHeight, 0), POPOVER_MAX_HEIGHT);
 
         // Check against the existing size to avoid a rerender if the size hasn't changed
         // Calling `setPopoverMaxSize` with the same object still causes a rerender, so use a ref
