@@ -984,6 +984,29 @@ describe('calculateField transformer w/ timeseries', () => {
     });
   });
 
+  it('calculates trailing moving average when a null enters as a value leaves the window', async () => {
+    const cfg = {
+      id: DataTransformerID.calculateField,
+      options: {
+        mode: CalculateFieldMode.WindowFunctions,
+        window: {
+          windowAlignment: WindowAlignment.Trailing,
+          field: 'x',
+          windowSize: 2,
+          windowSizeMode: WindowSizeMode.Fixed,
+          reducer: ReducerID.mean,
+        },
+      },
+    };
+
+    const series = toDataFrame({
+      fields: [{ name: 'x', type: FieldType.number, values: [100, 100, null, 1, 1, 1] }],
+    });
+
+    await expect(transformDataFrame([cfg], [series])).toEmitValuesWith((received) => {
+      expect(received[0][0].fields[1].values).toEqual([100, 100, 100, 1, 1, 1]);
+    });
+  });
   it('throws error when calculating moving average if window size < 1', async () => {
     const cfg = {
       id: DataTransformerID.calculateField,
