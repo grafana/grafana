@@ -32,7 +32,7 @@ export const flows = {
   dashboards: {
     async importTestDashboard(
       page: Page,
-      selectors: E2ESelectorGroups,
+      selectors: Pick<E2ESelectorGroups, 'pages' | 'components'>,
       title: string,
       dashInput?: string,
       options: ImportTestDashboardOptions = {}
