@@ -1,6 +1,6 @@
 import { localTimeFormat, systemDateFormats } from '../datetime/formats';
 import { dateTimeFormat, dateTimeFormatTimeAgo } from '../datetime/formatter';
-import { toDuration as duration, toUtc, dateTime } from '../datetime/moment_wrapper';
+import { toDuration as duration, toUtc } from '../datetime/moment_wrapper';
 import { type DecimalCount } from '../types/displayValue';
 import { type TimeZone } from '../types/time';
 import { type FormattedValue, type ValueFormatter } from '../types/valueFormats';
@@ -432,7 +432,10 @@ export function toClockSeconds(size: number, decimals: DecimalCount): FormattedV
 export function toDateTimeValueFormatter(pattern: string, todayPattern?: string): ValueFormatter {
   return (value: number, decimals: DecimalCount, scaledDecimals: DecimalCount, timeZone?: TimeZone): FormattedValue => {
     if (todayPattern) {
-      if (dateTime().isSame(value, 'day')) {
+      const isSameDayInTimeZone =
+        dateTimeFormat(value, { format: 'YYYY-MM-DD', timeZone }) ===
+        dateTimeFormat(Date.now(), { format: 'YYYY-MM-DD', timeZone });
+      if (isSameDayInTimeZone) {
         return {
           text: dateTimeFormat(value, { format: todayPattern, timeZone }),
         };
