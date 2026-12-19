@@ -29,5 +29,43 @@ describe('ScaleDistributionEditor', () => {
       await userEvent.clear(el);
       expect(onChange).toHaveBeenCalledWith(origValue);
     });
+
+    it('warns on a negative threshold and accepts a positive fraction after correction', async () => {
+      const user = userEvent.setup();
+      const onChange = jest.fn();
+      const value = { type: ScaleDistribution.Symlog, log: 2 };
+      render(<ScaleDistributionEditor value={value} onChange={onChange} />);
+      const input = screen.getByRole('spinbutton', { name: 'Linear threshold' });
+
+      await user.click(input);
+      await user.paste('-0.1');
+      await user.tab();
+      expect(onChange).not.toHaveBeenCalled();
+      expect(screen.getByText('Linear threshold must be greater than zero')).toBeInTheDocument();
+
+      await user.clear(input);
+      await user.type(input, '0.3');
+      expect(onChange).toHaveBeenLastCalledWith({ ...value, linearThreshold: 0.3 });
+      expect(screen.queryByText('Linear threshold must be greater than zero')).not.toBeInTheDocument();
+    });
+
+    it('updates the linear threshold input when its value is restored', async () => {
+      const onChange = jest.fn();
+      const user = userEvent.setup();
+      const value = { type: ScaleDistribution.Symlog, log: 10, linearThreshold: 1 };
+      const { rerender } = render(<ScaleDistributionEditor value={value} onChange={onChange} />);
+      const input = screen.getByRole('spinbutton', { name: 'Linear threshold' });
+
+      await user.clear(input);
+      await user.type(input, '5');
+      expect(onChange).toHaveBeenLastCalledWith({ ...value, linearThreshold: 5 });
+      rerender(<ScaleDistributionEditor value={{ ...value, linearThreshold: 5 }} onChange={onChange} />);
+
+      rerender(<ScaleDistributionEditor value={value} onChange={onChange} />);
+      expect(input).toHaveValue(1);
+
+      rerender(<ScaleDistributionEditor value={{ ...value, linearThreshold: 5 }} onChange={onChange} />);
+      expect(input).toHaveValue(5);
+    });
   });
 });

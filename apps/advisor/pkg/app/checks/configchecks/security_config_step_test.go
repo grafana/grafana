@@ -1,7 +1,6 @@
 package configchecks
 
 import (
-	"context"
 	"testing"
 
 	"github.com/grafana/grafana-app-sdk/logging"
@@ -15,7 +14,7 @@ func TestSecurityConfigStepSuccess(t *testing.T) {
 		securitySection: cfg.SectionWithEnvOverrides("security"),
 	}
 
-	errs, err := step.Run(context.Background(), logging.DefaultLogger, nil, "security.secret_key")
+	errs, err := step.Run(t.Context(), logging.DefaultLogger, nil, "security.secret_key")
 	require.NoError(t, err)
 	require.Len(t, errs, 0)
 }
@@ -27,7 +26,7 @@ func TestSecurityConfigStepFailure(t *testing.T) {
 		securitySection: cfg.SectionWithEnvOverrides("security"),
 	}
 
-	errs, err := step.Run(context.Background(), logging.DefaultLogger, nil, "security.secret_key")
+	errs, err := step.Run(t.Context(), logging.DefaultLogger, nil, "security.secret_key")
 	require.NoError(t, err)
 	require.Len(t, errs, 1)
 }

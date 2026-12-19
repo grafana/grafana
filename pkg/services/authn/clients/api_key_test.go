@@ -14,6 +14,7 @@ import (
 
 	"github.com/grafana/grafana/pkg/components/satokengen"
 	"github.com/grafana/grafana/pkg/infra/tracing"
+	v3 "github.com/grafana/grafana/pkg/plugins/backendplugin/v3"
 	"github.com/grafana/grafana/pkg/services/apikey"
 	"github.com/grafana/grafana/pkg/services/apikey/apikeytest"
 	"github.com/grafana/grafana/pkg/services/authn"
@@ -59,8 +60,9 @@ func TestAPIKey_Authenticate(t *testing.T) {
 				},
 			}},
 			expectedKey: &apikey.APIKey{
-				ID:               1,
+				ID:               7,
 				OrgID:            1,
+				Name:             "cli-token",
 				Key:              hash,
 				ServiceAccountId: new(int64(1)),
 			},
@@ -72,7 +74,9 @@ func TestAPIKey_Authenticate(t *testing.T) {
 					FetchSyncedUser: true,
 					SyncPermissions: true,
 				},
-				AuthenticatedBy: login.APIKeyAuthModule,
+				AuthenticatedBy:         login.APIKeyAuthModule,
+				ServiceAccountTokenID:   7,
+				ServiceAccountTokenName: "cli-token",
 			},
 		},
 		{
@@ -110,7 +114,7 @@ func TestAPIKey_Authenticate(t *testing.T) {
 		t.Run(tt.desc, func(t *testing.T) {
 			c := ProvideAPIKey(&apikeytest.Service{ExpectedAPIKey: tt.expectedKey}, tracing.InitializeTracerForTest())
 
-			identity, err := c.Authenticate(context.Background(), tt.req)
+			identity, err := c.Authenticate(t.Context(), tt.req)
 			if tt.expectedErr != nil {
 				assert.Nil(t, identity)
 				assert.ErrorIs(t, err, tt.expectedErr)
@@ -151,6 +155,15 @@ func TestAPIKey_Test(t *testing.T) {
 			expected: true,
 		},
 		{
+			desc: "should not claim a local plugin access policy token",
+			req: &authn.Request{HTTPRequest: &http.Request{
+				Header: map[string][]string{
+					"Authorization": {"Bearer " + v3.LocalAccessPolicyTokenPrefix + "rmD8abc"},
+				},
+			}},
+			expected: false,
+		},
+		{
 			desc:     "should fail when no http request is passed",
 			req:      &authn.Request{},
 			expected: false,
@@ -176,7 +189,7 @@ func TestAPIKey_Test(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.desc, func(t *testing.T) {
 			c := ProvideAPIKey(&apikeytest.Service{}, tracing.InitializeTracerForTest())
-			assert.Equal(t, tt.expected, c.Test(context.Background(), tt.req))
+			assert.Equal(t, tt.expected, c.Test(t.Context(), tt.req))
 		})
 	}
 }
@@ -196,7 +209,7 @@ func TestAPIKey_Hook(t *testing.T) {
 		service := &capturingAPIKeyService{calls: make(chan context.Context, 1)}
 		c := ProvideAPIKey(service, tracing.InitializeTracerForTest())
 
-		ctx, cancel := context.WithCancel(request.WithNamespace(context.Background(), "stacks-11"))
+		ctx, cancel := context.WithCancel(request.WithNamespace(t.Context(), "stacks-11"))
 		req := &authn.Request{}
 		req.SetMeta(metaKeyID, "7")
 
@@ -222,7 +235,7 @@ func TestAPIKey_Hook(t *testing.T) {
 		req.SetMeta(metaKeyID, "7")
 		req.SetMeta(metaKeySkipLastUsed, "true")
 
-		assert.NoError(t, c.Hook(context.Background(), &authn.Identity{}, req))
+		assert.NoError(t, c.Hook(t.Context(), &authn.Identity{}, req))
 
 		select {
 		case <-service.calls:

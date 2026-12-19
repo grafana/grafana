@@ -1,6 +1,7 @@
-import { type RoutingTree, type RoutingTreeRoute } from '@grafana/api-clients/rtkq/notifications.alerting/v1beta1';
 import { t } from '@grafana/i18n';
 import { type ComboboxOption } from '@grafana/ui';
+
+import { type RoutingTree, type RoutingTreeRoute } from '../api/notifications';
 
 import { type Route } from './types';
 
@@ -94,12 +95,10 @@ export function buildRoutingTreeOptions(trees: RoutingTree[]): Array<ComboboxOpt
  */
 export function convertRoutingTreeToRoute(routingTree: RoutingTree): Route {
   const convertRoutingTreeRoutes = (routes: RoutingTreeRoute[]): Route[] => {
-    return routes.map(
-      (route): Route => ({
-        ...route,
-        routes: route.routes ? convertRoutingTreeRoutes(route.routes) : [],
-      })
-    );
+    return routes.map((route): Route => ({
+      ...route,
+      routes: route.routes ? convertRoutingTreeRoutes(route.routes) : [],
+    }));
   };
 
   // Create the root route by merging defaults with the route structure

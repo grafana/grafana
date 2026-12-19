@@ -1,3 +1,4 @@
+import { waitFor } from '@testing-library/react';
 import { lastValueFrom, Observable, Subject } from 'rxjs';
 import { getQueryOptions } from 'test/helpers/getQueryOptions';
 import { DatasourceSrvMock, MockObservableDataSourceApi } from 'test/mocks/datasource_srv';
@@ -22,6 +23,18 @@ import { TemplateSrv } from '../../../features/templating/template_srv';
 import { MixedDatasource, MIXED_DATASOURCE_NAME } from './MixedDataSource';
 
 jest.mock('app/core/services/backend_srv');
+jest.mock('@grafana/runtime', () => {
+  const actual = jest.requireActual('@grafana/runtime');
+  return {
+    ...actual,
+    getDataSourceInstance: jest.fn((ref: DataSourceRef | string) => {
+      // Most tests replace the runtime service, so resolve through it when available. A few
+      // template-variable tests install a partial service and rely on this mock's defaults.
+      const srv = actual.getDataSourceSrv() as DataSourceSrv | undefined;
+      return srv && typeof srv.get === 'function' ? srv.get(ref) : datasourceSrv.get(ref);
+    }),
+  };
+});
 
 const defaultDS = new MockObservableDataSourceApi('DefaultDS', [{ data: ['DDD'] }]);
 const datasourceSrv = new DatasourceSrvMock(defaultDS, {
@@ -84,49 +97,31 @@ class MockSubjectDataSourceApi extends DataSourceApi {
   }
 }
 
-/**
- * Test-only finite datasource that emits a single response after a delay and only then
- * completes, emulating a datasource whose data arrives in a later macrotask than the
- * others.
- */
-class MockDelayedCompletionDataSourceApi extends DataSourceApi {
-  constructor(
-    name: string,
-    private readonly response: DataQueryResponse,
-    private readonly emissionDelayMs: number
-  ) {
-    super({ name } as DataSourceInstanceSettings);
-  }
-
-  query(_request: DataQueryRequest): Observable<DataQueryResponse> {
-    return new Observable<DataQueryResponse>((observer) => {
-      const timer = setTimeout(() => {
-        observer.next(this.response);
-        observer.complete();
-      }, this.emissionDelayMs);
-      return () => clearTimeout(timer);
-    });
-  }
-
-  testDatasource(): Promise<TestDataSourceResponse> {
-    return Promise.resolve({ message: '', status: '' });
-  }
+function setSrv(datasources?: Record<string, DataSourceApi>) {
+  const srv = datasources ? new DatasourceSrvMock(defaultDS, datasources) : datasourceSrv;
+  setDataSourceSrv({
+    ...srv,
+    get: (uid: DataSourceRef) => srv.get(uid),
+    getInstanceSettings: jest.fn().mockReturnValue({ meta: {} }),
+    getList: jest.fn(),
+    reload: jest.fn(),
+    registerRuntimeDataSource: jest.fn(),
+  });
 }
 
-const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 20));
+async function waitForSubscription(...streams: Array<Subject<DataQueryResponse>>) {
+  await waitFor(() => {
+    for (const stream of streams) {
+      expect(stream.observed).toBe(true);
+    }
+  });
+}
 
 describe('MixedDatasource', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     setEchoSrv(new Echo());
-    setDataSourceSrv({
-      ...datasourceSrv,
-      get: (uid: DataSourceRef) => datasourceSrv.get(uid),
-      getInstanceSettings: jest.fn().mockReturnValue({ meta: {} }),
-      getList: jest.fn(),
-      reload: jest.fn(),
-      registerRuntimeDataSource: jest.fn(),
-    });
+    setSrv();
     setTemplateSrv(new TemplateSrv());
   });
 
@@ -142,14 +137,13 @@ describe('MixedDatasource', () => {
       });
 
       await expect(ds.query(requestMixed)).toEmitValuesWith((results) => {
-        expect(results.length).toBe(3);
+        expect(results).toHaveLength(4);
+        expect(results[3]).toEqual({ ...results[2], state: LoadingState.Done });
         expect(results[0].data).toEqual(['AAAA']);
-        // Each finite source resolves on its own, so every packet carries a terminal state
-        // the panel can render instead of being held at `Loading` until all sources finish.
-        expect(results[0].state).toEqual(LoadingState.Done);
+        expect(results[0].state).toEqual(LoadingState.Streaming);
         expect(results[1].data).toEqual(['BBBB']);
         expect(results[2].data).toEqual(['CCCC']);
-        expect(results[2].state).toEqual(LoadingState.Done);
+        expect(results[2].state).toEqual(LoadingState.Streaming);
       });
     });
   });
@@ -168,22 +162,24 @@ describe('MixedDatasource', () => {
       });
 
       await expect(ds.query(requestMixed)).toEmitValuesWith((results) => {
-        // Failed sources emit their own error packet alongside the healthy data; the error is
-        // no longer duplicated as a trailing packet because the aggregation in `runRequest`
-        // already surfaces an error state to the panel.
-        expect(results).toHaveLength(5);
+        // Failed sources emit their own error packet alongside the healthy data, and the first
+        // error is repeated after completion so the panel surfaces it (legacy behaviour).
+        expect(results).toHaveLength(6);
         expect(results[0].data).toEqual(['AAAA']);
-        expect(results[0].state).toEqual(LoadingState.Done);
+        expect(results[0].state).toEqual(LoadingState.Streaming);
         expect(results[1].data).toEqual([]);
         expect(results[1].state).toEqual(LoadingState.Error);
         expect(results[1].error).toEqual({ message: 'DSD: syntax error near FROM' });
         expect(results[2].data).toEqual(['BBBB']);
-        expect(results[2].state).toEqual(LoadingState.Done);
+        expect(results[2].state).toEqual(LoadingState.Streaming);
         expect(results[3].data).toEqual([]);
         expect(results[3].state).toEqual(LoadingState.Error);
         expect(results[3].error).toEqual({ message: 'DSE: syntax error near WHERE' });
         expect(results[4].data).toEqual(['CCCC']);
-        expect(results[4].state).toEqual(LoadingState.Done);
+        expect(results[4].state).toEqual(LoadingState.Streaming);
+        expect(results[5].data).toEqual([]);
+        expect(results[5].state).toEqual(LoadingState.Error);
+        expect(results[5].error).toEqual({ message: 'DSD: syntax error near FROM' });
       });
     });
   });
@@ -215,12 +211,31 @@ describe('MixedDatasource', () => {
       } as unknown as DataQueryRequest;
 
       await expect(ds.query(request)).toEmitValuesWith((results) => {
-        expect(results).toHaveLength(2);
+        expect(results).toHaveLength(3);
+        expect(results.at(-1)?.state).toBe(LoadingState.Done);
         expect(results[0].key).toBe('mixed-0-');
-        expect(results[0].state).toBe(LoadingState.Done);
+        expect(results[0].state).toBe(LoadingState.Streaming);
         expect(results[1].key).toBe('mixed-1-');
-        expect(results[1].state).toBe(LoadingState.Done);
+        expect(results[1].state).toBe(LoadingState.Streaming);
       });
+    });
+
+    it('should set the variable display name from the loaded data source', async () => {
+      const ds = new MixedDatasource({} as DataSourceInstanceSettings);
+      const querySpyB = jest.spyOn(datasourceSrv['datasources'].B, 'query');
+      const querySpyC = jest.spyOn(datasourceSrv['datasources'].C, 'query');
+
+      const request = {
+        targets: [{ refId: 'AA', datasource: { uid: '$ds' } }],
+        scopedVars: {
+          __sceneObject: { value: scene },
+        },
+      } as unknown as DataQueryRequest;
+
+      await lastValueFrom(ds.query(request));
+
+      expect(querySpyB.mock.calls[0][0].scopedVars.ds).toEqual({ value: 'B', text: 'DSB' });
+      expect(querySpyC.mock.calls[0][0].scopedVars.ds).toEqual({ value: 'C', text: 'DSC' });
     });
 
     it('should run query for picked datasource and template variable datasource', async () => {
@@ -236,15 +251,16 @@ describe('MixedDatasource', () => {
       } as unknown as DataQueryRequest;
 
       await expect(ds.query(request)).toEmitValuesWith((results) => {
-        expect(results).toHaveLength(4);
-        expect(results[0].key).toBe('mixed-0-');
-        expect(results[0].state).toBe(LoadingState.Done);
-        expect(results[1].key).toBe('mixed-1-');
-        expect(results[1].state).toBe(LoadingState.Done);
-        expect(results[2].key).toBe('mixed-2-A');
-        expect(results[2].state).toBe(LoadingState.Done);
-        expect(results[3].key).toBe('mixed-2-B');
-        expect(results[3].state).toBe(LoadingState.Done);
+        // Responses are forwarded as each source resolves, so only the set of packets is ordered.
+        expect(results).toHaveLength(5);
+        expect(results.at(-1)?.state).toBe(LoadingState.Done);
+        expect(
+          results
+            .slice(0, -1)
+            .map((r) => r.key)
+            .sort()
+        ).toEqual(['mixed-0-', 'mixed-1-', 'mixed-2-A', 'mixed-2-B']);
+        expect(results.slice(0, -1).every((r) => r.state === LoadingState.Streaming)).toBe(true);
       });
     });
   });
@@ -276,7 +292,8 @@ describe('MixedDatasource', () => {
       } as unknown as DataQueryRequest;
 
       await expect(ds.query(request)).toEmitValuesWith((results) => {
-        expect(results).toHaveLength(1);
+        expect(results).toHaveLength(2);
+        expect(results.at(-1)?.state).toBe(LoadingState.Done);
         expect(results[0].data).toEqual(['BBBB']);
       });
     });
@@ -293,12 +310,13 @@ describe('MixedDatasource', () => {
     } as DataQueryRequest;
 
     await expect(ds.query(request)).toEmitValuesWith((results) => {
-      expect(results).toHaveLength(3);
+      expect(results).toHaveLength(4);
+      expect(results.at(-1)?.state).toBe(LoadingState.Done);
       expect(results[0].key).toBe('mixed-0-A');
       expect(results[1].key).toBe('mixed-0-B');
-      expect(results[1].state).toBe(LoadingState.Done);
+      expect(results[1].state).toBe(LoadingState.Streaming);
       expect(results[2].key).toBe('mixed-1-');
-      expect(results[2].state).toBe(LoadingState.Done);
+      expect(results[2].state).toBe(LoadingState.Streaming);
     });
   });
 
@@ -322,39 +340,52 @@ describe('MixedDatasource', () => {
         ],
       } as DataQueryRequest)
     ).toEmitValuesWith((results) => {
-      expect(results).toHaveLength(2);
+      expect(results).toHaveLength(3);
+      expect(results.at(-1)?.state).toBe(LoadingState.Done);
       expect(results[0].key).toBe('mixed-0-');
       expect(results[1].key).toBe('mixed-1-');
-      expect(results[1].state).toBe(LoadingState.Done);
+      expect(results[1].state).toBe(LoadingState.Streaming);
     });
   });
 
-  it('should filter out MixedDataSource queries', async () => {
+  it('should return an error only for the batch whose data source fails to load', async () => {
     const ds = new MixedDatasource({} as DataSourceInstanceSettings);
+    const request = {
+      targets: [
+        { refId: 'QA', datasource: { uid: 'A' } },
+        { refId: 'QX', datasource: { uid: 'missing' } },
+        { refId: 'QB', datasource: { uid: 'B' } },
+      ],
+    } as DataQueryRequest;
 
-    await expect(
-      ds.query({
-        targets: [{ refId: 'A', datasource: { uid: MIXED_DATASOURCE_NAME, id: 'datasource' } }],
-      } as unknown as DataQueryRequest)
-    ).toEmitValuesWith((results) => {
-      expect(results).toHaveLength(1);
-      expect(results[0].data).toHaveLength(0);
+    await expect(ds.query(request)).toEmitValuesWith((results) => {
+      expect(results[0].data).toEqual(['AAAA']);
+      expect(results[1].state).toBe(LoadingState.Error);
+      expect(results[1].key).toBe('mixed-1-');
+      expect(results[1].error?.message).toBe('missing: Unknown Datasource: "missing"');
+      expect(results[2].data).toEqual(['BBBB']);
+      // The first error is repeated last so the panel shows it.
+      expect(results[3].state).toBe(LoadingState.Error);
     });
   });
+
+  it.each([{ uid: MIXED_DATASOURCE_NAME }, { type: 'mixed' }])(
+    'should filter out MixedDataSource queries with reference %j',
+    async (datasource) => {
+      const ds = new MixedDatasource({} as DataSourceInstanceSettings);
+
+      await expect(
+        ds.query({
+          targets: [{ refId: 'A', datasource }],
+        } as DataQueryRequest)
+      ).toEmitValuesWith((results) => {
+        expect(results).toHaveLength(1);
+        expect(results[0].data).toHaveLength(0);
+      });
+    }
+  );
 
   describe('finite and streaming datasources', () => {
-    const setSrv = (datasources: Record<string, DataSourceApi>) => {
-      const srv = new DatasourceSrvMock(new MockObservableDataSourceApi('DefaultDS'), datasources);
-      setDataSourceSrv({
-        ...srv,
-        get: (uid: DataSourceRef) => srv.get(uid),
-        getInstanceSettings: jest.fn().mockReturnValue({ meta: {} }),
-        getList: jest.fn(),
-        reload: jest.fn(),
-        registerRuntimeDataSource: jest.fn(),
-      } as unknown as DataSourceSrv);
-    };
-
     const mixedRequest = () =>
       getQueryOptions({
         targets: [
@@ -375,21 +406,21 @@ describe('MixedDatasource', () => {
       const received: DataQueryResponse[] = [];
       const subscription = ds.query(mixedRequest()).subscribe((response) => received.push(response));
 
-      await flush();
+      await waitFor(() => expect(received).toHaveLength(2));
       subscription.unsubscribe();
 
       const history = received.find((r) => r.data?.[0] === 'HISTORICAL');
       const streamed = received.find((r) => r.data?.[0] === 'STREAM-1');
       expect(history).toBeDefined();
-      // Historical data is terminal (renderable) even though the stream is still open.
-      expect(history?.state).toBe(LoadingState.Done);
+      expect(history?.state).toBe(LoadingState.Streaming);
       expect(streamed?.state).toBe(LoadingState.Streaming);
     });
 
     it('returns both datasets when the stream emits before the history resolves', async () => {
       const stream = new Subject<DataQueryResponse>();
+      const history = new Subject<DataQueryResponse>();
       setSrv({
-        HIST: new MockDelayedCompletionDataSourceApi('Historical', { data: ['HISTORICAL'] }, 150),
+        HIST: new MockSubjectDataSourceApi('Historical', history),
         STREAM: new MockSubjectDataSourceApi('Streaming', stream),
       });
 
@@ -397,15 +428,16 @@ describe('MixedDatasource', () => {
       const received: DataQueryResponse[] = [];
       const subscription = ds.query(mixedRequest()).subscribe((response) => received.push(response));
 
-      await flush();
+      await waitForSubscription(stream, history);
       stream.next({ data: ['STREAM-FIRST'], state: LoadingState.Streaming });
-      await flush();
 
       // The stream's early frame is available before the finite source resolves.
       expect(received.map((r) => r.data?.[0])).toEqual(['STREAM-FIRST']);
 
-      await new Promise((resolve) => setTimeout(resolve, 200));
-      expect(received.map((r) => r.data?.[0])).toEqual(expect.arrayContaining(['STREAM-FIRST', 'HISTORICAL']));
+      history.next({ data: ['HISTORICAL'], state: LoadingState.Done });
+      history.complete();
+      expect(received.map((r) => r.data?.[0])).toEqual(['STREAM-FIRST', 'HISTORICAL']);
+      expect(received.map((r) => r.state)).toEqual([LoadingState.Streaming, LoadingState.Streaming]);
 
       subscription.unsubscribe();
     });
@@ -422,11 +454,10 @@ describe('MixedDatasource', () => {
       const subscription = ds.query(mixedRequest()).subscribe((response) => received.push(response));
 
       // The streaming datasource has not emitted anything yet.
-      await flush();
+      await waitForSubscription(stream);
       expect(received.map((r) => r.data?.[0])).toEqual(['HISTORICAL']);
 
       stream.next({ data: ['STREAM-LATE'], state: LoadingState.Streaming });
-      await flush();
       expect(received.map((r) => r.data?.[0])).toEqual(['HISTORICAL', 'STREAM-LATE']);
 
       subscription.unsubscribe();
@@ -454,10 +485,9 @@ describe('MixedDatasource', () => {
         .subscribe((response) => received.push(response));
 
       // Wait for the datasources to resolve and subscribe before pushing frames.
-      await flush();
+      await waitForSubscription(stream0, stream1);
       stream0.next({ data: ['S0-1'], state: LoadingState.Streaming });
       stream1.next({ data: ['S1-1'], state: LoadingState.Streaming });
-      await flush();
 
       expect(received.map((r) => r.data?.[0])).toEqual(expect.arrayContaining(['S0-1', 'S1-1']));
       // Neither stream has completed, so every frame must stay streaming (never Loading,
@@ -480,14 +510,14 @@ describe('MixedDatasource', () => {
       const received: DataQueryResponse[] = [];
       const subscription = ds.query(mixedRequest()).subscribe((response) => received.push(response));
 
-      await flush();
+      await waitForSubscription(stream);
       stream.error(new Error('stream failed'));
-      await flush();
       subscription.unsubscribe();
 
       expect(received.some((r) => r.data?.[0] === 'HISTORICAL')).toBe(true);
       const error = received.find((r) => r.state === LoadingState.Error);
       expect(error?.error?.message).toBe('Streaming: stream failed');
+      expect(received.at(-1)?.state).toBe(LoadingState.Error);
     });
 
     it('keeps a healthy stream running when a finite datasource errors', async () => {
@@ -510,12 +540,11 @@ describe('MixedDatasource', () => {
         )
         .subscribe((response) => received.push(response));
 
-      await flush();
+      await waitForSubscription(stream);
       const error = received.find((r) => r.state === LoadingState.Error);
       expect(error?.error?.message).toBe('Broken: boom');
 
       stream.next({ data: ['STREAM-AFTER-ERROR'], state: LoadingState.Streaming });
-      await flush();
 
       expect(received.some((r) => r.data?.[0] === 'STREAM-AFTER-ERROR')).toBe(true);
       // The failing source must not have torn down the streaming subscription.
@@ -533,13 +562,15 @@ describe('MixedDatasource', () => {
       });
 
       const ds = new MixedDatasource({} as DataSourceInstanceSettings);
-      const subscription = ds.query(mixedRequest()).subscribe(() => {});
+      const received: DataQueryResponse[] = [];
+      const subscription = ds.query(mixedRequest()).subscribe((response) => received.push(response));
 
-      await flush();
+      await waitForSubscription(stream);
       expect(stream.observed).toBe(true);
 
       subscription.unsubscribe();
       expect(stream.observed).toBe(false);
+      expect(received.map((response) => response.state)).toEqual([LoadingState.Streaming]);
     });
 
     it('cleans up the previous subscription when the query is re-run', async () => {
@@ -552,7 +583,7 @@ describe('MixedDatasource', () => {
       const ds = new MixedDatasource({} as DataSourceInstanceSettings);
 
       const first = ds.query(mixedRequest()).subscribe(() => {});
-      await flush();
+      await waitForSubscription(firstStream);
       expect(firstStream.observed).toBe(true);
 
       // A refresh starts a new query and tears the old one down.
@@ -563,7 +594,7 @@ describe('MixedDatasource', () => {
         STREAM: new MockSubjectDataSourceApi('Streaming', secondStream),
       });
       const second = ds.query(mixedRequest()).subscribe(() => {});
-      await flush();
+      await waitForSubscription(secondStream);
 
       expect(firstStream.observed).toBe(false);
       expect(secondStream.observed).toBe(true);
@@ -583,13 +614,12 @@ describe('MixedDatasource', () => {
       const received: DataQueryResponse[] = [];
       const subscription = ds.query(mixedRequest()).subscribe((response) => received.push(response));
 
-      await flush();
+      await waitForSubscription(stream);
 
       const updates = 50;
       for (let i = 0; i < updates; i++) {
         stream.next({ data: [`STREAM-${i}`], state: LoadingState.Streaming });
       }
-      await flush();
       subscription.unsubscribe();
 
       const streamingResponses = received.filter((r) => r.data?.[0] !== 'HISTORICAL');
@@ -602,18 +632,6 @@ describe('MixedDatasource', () => {
   });
 
   describe('downstream response lifecycle', () => {
-    const setSrv = (datasources: Record<string, DataSourceApi>) => {
-      const srv = new DatasourceSrvMock(new MockObservableDataSourceApi('DefaultDS'), datasources);
-      setDataSourceSrv({
-        ...srv,
-        get: (uid: DataSourceRef) => srv.get(uid),
-        getInstanceSettings: jest.fn().mockReturnValue({ meta: {} }),
-        getList: jest.fn(),
-        reload: jest.fn(),
-        registerRuntimeDataSource: jest.fn(),
-      } as unknown as DataSourceSrv);
-    };
-
     it('makes historical frames displayable while a live stream stays open', async () => {
       const stream = new Subject<DataQueryResponse>();
       setSrv({
@@ -641,16 +659,15 @@ describe('MixedDatasource', () => {
         panelData.push(data);
       });
 
-      await flush();
+      await waitForSubscription(stream);
 
       expect(hasFetchedData).toBe(true);
       const latest = panelData[panelData.length - 1];
-      expect(latest.state).not.toBe(LoadingState.Loading);
+      expect(latest.state).toBe(LoadingState.Streaming);
       expect(latest.series).toContain('HISTORICAL');
 
       // The stream keeps updating after the history completed, retaining the earlier frames.
       stream.next({ data: ['STREAM-1'], state: LoadingState.Streaming });
-      await flush();
 
       const afterStream = panelData[panelData.length - 1];
       expect(afterStream.state).toBe(LoadingState.Streaming);
@@ -676,7 +693,7 @@ describe('MixedDatasource', () => {
 
       const panelData: PanelData[] = [];
       const subscription = runRequest(ds, request).subscribe((data) => panelData.push(data));
-      await flush();
+      await waitFor(() => expect(subscription.closed).toBe(true));
       subscription.unsubscribe();
 
       const latest = panelData[panelData.length - 1];
@@ -686,13 +703,11 @@ describe('MixedDatasource', () => {
       expect(latest.series).toContain('HEALTHY');
     });
 
-    // Regression for the Cursor Bugbot finding "Done overwrites active streaming state":
-    // a delayed finite source's Done must not clear the combined Streaming state while a
-    // Live source remains subscribed.
     it('keeps the combined state Streaming when a delayed history Done arrives while a live stream is open', async () => {
       const stream = new Subject<DataQueryResponse>();
+      const history = new Subject<DataQueryResponse>();
       setSrv({
-        HIST: new MockDelayedCompletionDataSourceApi('Historical', { data: ['HISTORICAL'] }, 150),
+        HIST: new MockSubjectDataSourceApi('Historical', history),
         STREAM: new MockSubjectDataSourceApi('Streaming', stream),
       });
 
@@ -711,58 +726,31 @@ describe('MixedDatasource', () => {
         seriesSnapshots.push((data.series as unknown as string[]).map(String));
       });
 
-      // The datasource promise must resolve before Mixed subscribes to the stream; wait for
-      // the subscription deterministically so the first live frame is not lost.
-      for (let i = 0; i < 50 && !stream.observed; i++) {
-        await flush();
-      }
-      expect(stream.observed).toBe(true);
+      await waitForSubscription(stream, history);
 
-      // 5. Live frame arrives first.
       stream.next({ data: ['STREAM-1'], state: LoadingState.Streaming });
-      await flush();
 
-      // 6. Combined state is Streaming.
       expect(states[states.length - 1]).toBe(LoadingState.Streaming);
 
-      // 7. The delayed historical datasource emits its Done packet.
-      await new Promise((resolve) => setTimeout(resolve, 250));
+      // The delayed historical datasource emits its Done packet.
+      history.next({ data: ['HISTORICAL'], state: LoadingState.Done });
+      history.complete();
 
-      // 8. Both frames are retained.
       expect(seriesSnapshots[seriesSnapshots.length - 1]).toEqual(expect.arrayContaining(['STREAM-1', 'HISTORICAL']));
 
-      // 9. State must remain Streaming because the Live subscription is still active.
       expect(states[states.length - 1]).toBe(LoadingState.Streaming);
 
-      // 10. No further live events: the state does not change.
-      await new Promise((resolve) => setTimeout(resolve, 60));
-      expect(states[states.length - 1]).toBe(LoadingState.Streaming);
-
-      // 11. A new live frame replaces the previous streaming frame and keeps both datasets.
+      // A new live frame replaces the previous streaming frame and keeps both datasets.
       stream.next({ data: ['STREAM-2'], state: LoadingState.Streaming });
-      await flush();
       expect(states[states.length - 1]).toBe(LoadingState.Streaming);
       expect(seriesSnapshots[seriesSnapshots.length - 1]).toEqual(expect.arrayContaining(['STREAM-2', 'HISTORICAL']));
 
-      // 12. Cancellation releases the live subscription.
       subscription.unsubscribe();
       expect(stream.observed).toBe(false);
     });
   });
 
   describe('combined lifecycle states', () => {
-    const setSrv = (datasources: Record<string, DataSourceApi>) => {
-      const srv = new DatasourceSrvMock(new MockObservableDataSourceApi('DefaultDS'), datasources);
-      setDataSourceSrv({
-        ...srv,
-        get: (uid: DataSourceRef) => srv.get(uid),
-        getInstanceSettings: jest.fn().mockReturnValue({ meta: {} }),
-        getList: jest.fn(),
-        reload: jest.fn(),
-        registerRuntimeDataSource: jest.fn(),
-      } as unknown as DataSourceSrv);
-    };
-
     const run = (targets: Array<{ refId: string; uid: string }>) => {
       const ds = new MixedDatasource({} as DataSourceInstanceSettings);
       const request = getQueryOptions({
@@ -783,13 +771,6 @@ describe('MixedDatasource', () => {
       };
     };
 
-    const waitForSubscription = async (stream: Subject<DataQueryResponse>) => {
-      for (let i = 0; i < 50 && !stream.observed; i++) {
-        await flush();
-      }
-      expect(stream.observed).toBe(true);
-    };
-
     it('renders historical data immediately when the live source has not started', async () => {
       const stream = new Subject<DataQueryResponse>();
       setSrv({
@@ -801,13 +782,9 @@ describe('MixedDatasource', () => {
         { refId: 'HIST', uid: 'HIST' },
         { refId: 'STREAM', uid: 'STREAM' },
       ]);
-      await flush();
       await waitForSubscription(stream);
 
-      // The live source is open but has not reported `Streaming`, so it is not an active
-      // stream yet; the completed finite source yields a renderable terminal state.
-      expect(r.lastState()).not.toBe(LoadingState.Loading);
-      expect(r.lastState()).toBe(LoadingState.Done);
+      expect(r.lastState()).toBe(LoadingState.Streaming);
       expect(r.lastSeries()).toContain('HISTORICAL');
 
       r.subscription.unsubscribe();
@@ -817,8 +794,9 @@ describe('MixedDatasource', () => {
     it('stays Streaming after a history Done when multiple live sources are open', async () => {
       const stream0 = new Subject<DataQueryResponse>();
       const stream1 = new Subject<DataQueryResponse>();
+      const history = new Subject<DataQueryResponse>();
       setSrv({
-        HIST: new MockDelayedCompletionDataSourceApi('Historical', { data: ['HISTORICAL'] }, 150),
+        HIST: new MockSubjectDataSourceApi('Historical', history),
         STREAM0: new MockSubjectDataSourceApi('Streaming0', stream0),
         STREAM1: new MockSubjectDataSourceApi('Streaming1', stream1),
       });
@@ -828,16 +806,15 @@ describe('MixedDatasource', () => {
         { refId: 'S0', uid: 'STREAM0' },
         { refId: 'S1', uid: 'STREAM1' },
       ]);
-      await waitForSubscription(stream0);
-      await waitForSubscription(stream1);
+      await waitForSubscription(stream0, stream1, history);
 
       stream0.next({ data: ['S0-1'], state: LoadingState.Streaming });
       stream1.next({ data: ['S1-1'], state: LoadingState.Streaming });
-      await flush();
       expect(r.lastState()).toBe(LoadingState.Streaming);
 
       // History resolves while both streams remain open.
-      await new Promise((resolve) => setTimeout(resolve, 250));
+      history.next({ data: ['HISTORICAL'], state: LoadingState.Done });
+      history.complete();
       expect(r.lastState()).toBe(LoadingState.Streaming);
       expect(r.lastSeries()).toEqual(expect.arrayContaining(['S0-1', 'S1-1', 'HISTORICAL']));
 
@@ -846,7 +823,7 @@ describe('MixedDatasource', () => {
       expect(stream1.observed).toBe(false);
     });
 
-    it('does not treat a live source that reports Loading as an active stream', async () => {
+    it('preserves Loading both before and after a streaming frame', async () => {
       const stream = new Subject<DataQueryResponse>();
       setSrv({ STREAM: new MockSubjectDataSourceApi('Streaming', stream) });
 
@@ -854,12 +831,13 @@ describe('MixedDatasource', () => {
       await waitForSubscription(stream);
 
       stream.next({ data: ['WARMUP'], state: LoadingState.Loading });
-      await flush();
       expect(r.lastState()).toBe(LoadingState.Loading);
 
       stream.next({ data: ['LIVE'], state: LoadingState.Streaming });
-      await flush();
       expect(r.lastState()).toBe(LoadingState.Streaming);
+
+      stream.next({ data: [], state: LoadingState.Loading });
+      expect(r.lastState()).toBe(LoadingState.Loading);
 
       r.subscription.unsubscribe();
       expect(stream.observed).toBe(false);
@@ -876,19 +854,44 @@ describe('MixedDatasource', () => {
         { refId: 'HIST', uid: 'HIST' },
         { refId: 'STREAM', uid: 'STREAM' },
       ]);
-      await flush();
       await waitForSubscription(stream);
 
       stream.next({ data: ['LIVE-1'], state: LoadingState.Streaming });
-      await flush();
       expect(r.lastState()).toBe(LoadingState.Streaming);
 
       // The stream terminates normally; with every source completed the query is done.
       stream.complete();
-      await flush();
 
       expect(r.lastState()).toBe(LoadingState.Done);
       expect(r.lastSeries()).toEqual(expect.arrayContaining(['LIVE-1', 'HISTORICAL']));
+    });
+
+    it('renders a fast finite result but waits for the slow source to complete before reporting Done', async () => {
+      const fast = new Subject<DataQueryResponse>();
+      const slow = new Subject<DataQueryResponse>();
+      setSrv({
+        A: new MockSubjectDataSourceApi('A', fast),
+        B: new MockSubjectDataSourceApi('B', slow),
+      });
+      const r = run([
+        { refId: 'A', uid: 'A' },
+        { refId: 'B', uid: 'B' },
+      ]);
+      await waitForSubscription(fast, slow);
+
+      fast.next({ data: ['FAST'], state: LoadingState.Done });
+      fast.complete();
+      expect(r.lastSeries()).toEqual(['FAST']);
+      expect(r.lastState()).toBe(LoadingState.Streaming);
+
+      slow.next({ data: ['SLOW'] });
+      expect(r.lastSeries()).toEqual(['FAST', 'SLOW']);
+      expect(r.states).not.toContain(LoadingState.Done);
+
+      slow.complete();
+      expect(r.lastState()).toBe(LoadingState.Done);
+      expect(r.lastSeries()).toEqual(['FAST', 'SLOW']);
+      expect(r.subscription.closed).toBe(true);
     });
 
     it('completes a finite-only query with terminal Done and all frames retained', async () => {
@@ -901,8 +904,7 @@ describe('MixedDatasource', () => {
         { refId: 'A', uid: 'A' },
         { refId: 'B', uid: 'B' },
       ]);
-      await flush();
-      await flush();
+      await waitFor(() => expect(r.subscription.closed).toBe(true));
 
       expect(r.lastState()).toBe(LoadingState.Done);
       expect(r.lastSeries()).toEqual(expect.arrayContaining(['AAAA', 'BBBB']));
@@ -932,18 +934,6 @@ describe('MixedDatasource', () => {
         return Promise.resolve({ message: '', status: '' });
       }
     }
-
-    const setSrv = (datasources: Record<string, DataSourceApi>) => {
-      const srv = new DatasourceSrvMock(new MockObservableDataSourceApi('DefaultDS'), datasources);
-      setDataSourceSrv({
-        ...srv,
-        get: (uid: DataSourceRef) => srv.get(uid),
-        getInstanceSettings: jest.fn().mockReturnValue({ meta: {} }),
-        getList: jest.fn(),
-        reload: jest.fn(),
-        registerRuntimeDataSource: jest.fn(),
-      } as unknown as DataSourceSrv);
-    };
 
     it('does not leak streaming lifecycle between two subscribers of the same observable', async () => {
       const histDS = new PerCallSubjectDataSourceApi('Historical');
@@ -983,48 +973,45 @@ describe('MixedDatasource', () => {
         bSeries.push((d.series as unknown as string[]).map(String));
       });
 
-      for (let i = 0; i < 10 && (histDS.streams.length < 2 || streamDS.streams.length < 2); i++) {
-        await flush();
-      }
+      await waitFor(() => expect(streamDS.streams).toHaveLength(2));
       // Each subscriber created its own inner streams.
       expect(histDS.streams.length).toBe(2);
       expect(streamDS.streams.length).toBe(2);
 
       // A is the first subscriber, B the second.
-      // 5. Subscriber A receives a Streaming packet.
+      // Subscriber A receives a Streaming packet.
       streamDS.streams[0].next({ data: ['A-LIVE'], state: LoadingState.Streaming });
-      await flush();
       expect(aStates[aStates.length - 1]).toBe(LoadingState.Streaming);
 
-      // 6. Subscriber B receives only a historical Done packet (B never emitted Streaming).
+      // Subscriber B receives only a historical Done packet (B never emitted Streaming).
       histDS.streams[1].next({ data: ['B-HIST'], state: LoadingState.Done });
-      await flush();
 
-      // 7. Subscriber B must not be influenced by subscriber A's streaming lifecycle.
-      expect(bStates[bStates.length - 1]).toBe(LoadingState.Done);
+      // Subscriber B must not be influenced by subscriber A's streaming lifecycle.
+      expect(bStates[bStates.length - 1]).toBe(LoadingState.Streaming);
       expect(bSeries[bSeries.length - 1]).toContain('B-HIST');
       expect(bSeries[bSeries.length - 1]).not.toContain('A-LIVE');
 
-      // 8. Subscriber A completes (all of its sources finish); only A closes.
+      // Subscriber A completes (all of its sources finish); only A closes.
       streamDS.streams[0].complete();
       histDS.streams[0].complete();
-      await flush();
+      expect(subA.closed).toBe(true);
+      expect(aStates.at(-1)).toBe(LoadingState.Done);
+      expect(aSeries.at(-1)).toEqual(['A-LIVE']);
+      expect(bStates).not.toContain(LoadingState.Done);
       expect(subB.closed).toBe(false);
 
-      // 9. Subscriber B's subsequent frames remain correct. The new packet uses the same
+      // Subscriber B's subsequent frames remain correct. The new packet uses the same
       // response key as B-HIST, so `runRequest` replaces it (that is the documented
       // key-based aggregation), leaving only the freshest frame for that key.
       histDS.streams[1].next({ data: ['B-HIST-2'], state: LoadingState.Done });
-      await flush();
-      expect(bStates[bStates.length - 1]).toBe(LoadingState.Done);
+      expect(bStates[bStates.length - 1]).toBe(LoadingState.Streaming);
       expect(bSeries[bSeries.length - 1]).toContain('B-HIST-2');
       expect(bSeries[bSeries.length - 1]).not.toContain('B-HIST');
       expect(bSeries[bSeries.length - 1]).not.toContain('A-LIVE');
 
-      // 10. Subscriber B completes and terminates cleanly.
+      // Subscriber B completes and terminates cleanly.
       histDS.streams[1].complete();
       streamDS.streams[1].complete();
-      await flush();
       const bTerminal = bStates[bStates.length - 1];
       expect(bTerminal).toBe(LoadingState.Done);
       expect(subB.closed).toBe(true);

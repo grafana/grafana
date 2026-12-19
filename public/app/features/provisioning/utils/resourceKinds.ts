@@ -1,18 +1,17 @@
 import { type UnknownAction } from '@reduxjs/toolkit';
 
-import { API_GROUP as DASHBOARD_API_GROUP } from '@grafana/api-clients/rtkq/dashboard/v0alpha1';
-import { API_GROUP as FOLDER_API_GROUP } from '@grafana/api-clients/rtkq/folder/v1beta1';
-import { API_GROUP as PLAYLIST_API_GROUP } from '@grafana/api-clients/rtkq/playlist/v1';
-import { t } from '@grafana/i18n';
 import { getBackendSrv } from '@grafana/runtime';
-import { type IconName } from '@grafana/ui';
+import { type KindInfo } from '@grafana/runtime/unstable';
 import { playlistAPIv1 } from 'app/api/clients/playlist/v1';
-import { type Repository, type SupportedResource } from 'app/api/clients/provisioning/v0alpha1';
+import { type SupportedResource } from 'app/api/clients/provisioning/v0alpha1';
 import { getAPIBaseURL } from 'app/api/utils';
+import { CORE_KINDS, coversGroup, findKind } from 'app/core/kinds/coreKinds';
+import { getAPIGroupDiscoveryList } from 'app/features/apiserver/discovery';
+import { AnnoKeyFolder } from 'app/features/apiserver/types';
 import { GENERAL_FOLDER_UID } from 'app/features/search/constants';
 import { getGrafanaSearcher } from 'app/features/search/service/searcher';
 import { type DashboardQueryResult } from 'app/features/search/service/types';
-import { getIconForKind, queryResultToViewItem } from 'app/features/search/service/utils';
+import { queryResultToViewItem } from 'app/features/search/service/utils';
 import { type AppDispatch } from 'app/store/configureStore';
 
 import { isManaged } from './managedResource';
@@ -28,177 +27,28 @@ export interface ListedResource {
   title: string;
   /** Immediate parent folder UID; undefined for root or non-folder-scoped kinds. */
   parentUid?: string;
-  /** Already owned by a manager (Git Sync, Terraform, …) — not a migration target. */
+  /** Owned by a manager (Git Sync, Terraform, …), or otherwise not writable — no migration target. */
   managed: boolean;
+  /**
+   * The API group serving this resource, for a kind whose registry group is a collection and so
+   * cannot supply it. A job addresses a resource through the group that serves it.
+   */
+  group?: string;
 }
 
-/** Dependencies a kind's `list()` may need. `dispatch` lets a kind read through
+/** Dependencies a kind's `list` may need. `dispatch` lets a kind read through
  * an RTK Query client imperatively. */
 interface ResourceListDeps {
   dispatch: AppDispatch;
+  /**
+   * The backend's declared resources, so a collection kind enumerates only the members provisioning
+   * acts on. Undefined before settings load, which enumerates every member served.
+   */
+  availableResources?: SupportedResource[];
 }
 
-/**
- * Registry of provisioning resource kinds, keyed by a stable identifier — the single source of truth
- * the UI reads from instead of scattering per-kind knowledge across switch statements (item types,
- * icons, count labels, resource-ref unions, how to enumerate each kind).
- *
- * `as const` preserves the literal field types so the keys ({@link ResourceKindKey}) and tree labels
- * ({@link ResourceItemType}) are derived from this object: adding a kind is ONE entry here (plus, if
- * needed, enabling it on the backend so it appears in the settings endpoint's `availableResources`) —
- * no parallel unions to keep in sync. Entries are validated against {@link ResourceKindInfo} where
- * `allKindInfos` is built below; `as const` is used instead of `satisfies ResourceKindInfo` because
- * the interface references the derived types, which `satisfies` would make a circular reference.
- */
-export const resourceKindInfos = {
-  folder: {
-    key: 'folder',
-    getLabel: () => t('provisioning.resource-kind.folder', 'folder'),
-    pluralLabel: () => t('provisioning.resource-kind.folders', 'Folders'),
-    group: FOLDER_API_GROUP,
-    kind: 'Folder',
-    resource: 'folders',
-    itemType: 'Folder',
-    icon: getIconForKind('folder'),
-    getRoute: (name: string) => `/dashboards/f/${name}`,
-    listRoute: '/dashboards',
-    folderScoped: true,
-    list: () => listViaSearch('folder'),
-    alwaysAvailable: true,
-  },
-  dashboard: {
-    key: 'dashboard',
-    getLabel: () => t('provisioning.resource-kind.dashboard', 'dashboard'),
-    pluralLabel: () => t('provisioning.resource-kind.dashboards', 'Dashboards'),
-    group: DASHBOARD_API_GROUP,
-    kind: 'Dashboard',
-    resource: 'dashboards',
-    itemType: 'Dashboard',
-    icon: getIconForKind('dashboard'),
-    getRoute: (name: string) => `/d/${name}`,
-    listRoute: '/dashboards',
-    folderScoped: true,
-    list: () => listViaSearch('dashboard'),
-    alwaysAvailable: true,
-  },
-  playlist: {
-    key: 'playlist',
-    getLabel: () => t('provisioning.resource-kind.playlist', 'playlist'),
-    pluralLabel: () => t('provisioning.resource-kind.playlists', 'Playlists'),
-    group: PLAYLIST_API_GROUP,
-    kind: 'Playlist',
-    resource: 'playlists',
-    itemType: 'Playlist',
-    // The search package's getIconForKind doesn't know playlists, so use the
-    // playlist nav icon directly.
-    icon: 'presentation-play',
-    // Link to the edit page (config + items), not /playlists/play, which would
-    // immediately launch the fullscreen slideshow — not a sensible "View" target.
-    getRoute: (name: string) => `/playlists/edit/${name}`,
-    // Playlists aren't folder-contained — they only have their own collection page.
-    listRoute: '/playlists',
-    folderScoped: false,
-    // Playlists aren't in the unified search index; list them through their
-    // generated apiserver client (which carries the v1→v0alpha1 fallback).
-    list: ({ dispatch }: ResourceListDeps) => listPlaylists(dispatch),
-    // Gated on availableResources — not part of the static folder+dashboard base.
-    alwaysAvailable: false,
-    // The playlist list is fetched elsewhere; invalidate it so a committed change shows up there.
-    invalidateListTags: () => playlistAPIv1.util.invalidateTags(['Playlist']),
-  },
-  librarypanel: {
-    key: 'librarypanel',
-    getLabel: () => t('provisioning.resource-kind.library-panel', 'library panel'),
-    pluralLabel: () => t('provisioning.resource-kind.library-panels', 'Library panels'),
-    // Library panels share the dashboards API group but are keyed by their own
-    // GroupResource (librarypanels.dashboard.grafana.app).
-    group: DASHBOARD_API_GROUP,
-    kind: 'LibraryPanel',
-    resource: 'librarypanels',
-    itemType: 'LibraryPanel',
-    // getIconForKind doesn't know library panels, so use the library-panel icon directly.
-    icon: 'library-panel',
-    // No deep-link route for a single library panel exists; they're only viewable
-    // from the library panels collection page.
-    listRoute: '/library-panels',
-    // Library panels live inside folders on the backend, but the dashboards folder
-    // browse doesn't list them — they have their own collection page — so for
-    // routing they behave like a non-foldered kind and always resolve to listRoute.
-    folderScoped: false,
-    // Library panels aren't in the unified search index; list them through their
-    // apiserver (same group as dashboards, v0alpha1). Gated out of migration by
-    // default — they ship disabled and aren't in the static base — so this only
-    // runs once the backend reports the kind as available.
-    list: () => listViaApiserver(DASHBOARD_API_GROUP, 'v0alpha1', 'librarypanels'),
-    alwaysAvailable: false,
-  },
-} as const;
-
-/**
- * Stable per-kind key (`folder`, `dashboard`, `playlist`, ...) used to identify a provisioning
- * resource kind across the UI: the commit-message noun, branch-name prefix, telemetry, the shared
- * edit-form fields, and each registry entry's own `key` all use this. Derived from the registry keys,
- * so a new kind only needs its registry entry.
- */
-export type ResourceKindKey = keyof typeof resourceKindInfos;
-
-/**
- * Tree-view labels for the provisioning *resource* kinds (`Folder`, `Dashboard`, ...), derived from
- * the registry's `itemType`s so the set stays in lockstep with the kinds above. The full tree
- * {@link ItemType} (these labels plus the `File` fallback) is assembled from this in `../types`, so a
- * new kind needs no edit there either.
- */
-export type ResourceItemType = (typeof resourceKindInfos)[ResourceKindKey]['itemType'];
-
-/**
- * Consumer-facing shape of a registry entry. `key`/`itemType` are typed as the derived unions, so a
- * {@link ResourceKindInfo} carries the kind's identity and tree label without a separate lookup.
- *
- * This is the single source of truth the UI reads from instead of scattering per-kind knowledge
- * across switch statements (item types, icons, count labels, resource-ref unions, how to enumerate
- * each kind). Adding a new provisioning kind is one {@link resourceKindInfos} entry, plus (if needed)
- * enabling it on the backend so it appears in the settings `availableResources`.
- */
-export interface ResourceKindInfo {
-  /**
-   * Stable lowercase identifier — equals this entry's key in {@link resourceKindInfos} (e.g.
-   * `dashboard`). The UI-facing resource type for commit messages, branch prefixes, telemetry and the
-   * shared edit-form fields. A test asserts each entry's `key` matches its registry key.
-   */
-  key: ResourceKindKey;
-  /**
-   * Returns the localized singular noun for this kind, interpolated into UI copy such as the drawer
-   * title (e.g. "Save provisioned {{resource}}"). It's a function rather than a string because i18n
-   * must resolve at render time, not at module load — and the literal `t()` call inside it is what
-   * the i18n extractor needs, so each kind contributes its translated noun right here on the entry.
-   */
-  getLabel: () => string;
-  /**
-   * Translated, pluralized label for this kind (e.g. "Dashboards"), used wherever
-   * a kind is named to the user — stat cards, the synthetic per-kind migrate
-   * folder, etc. A function so the translation resolves at render, not module load.
-   */
-  pluralLabel: () => string;
-  /** API group, e.g. `dashboard.grafana.app`. */
-  group: string;
-  /** Kubernetes Kind, e.g. `Dashboard`. */
-  kind: string;
-  /** Plural resource name as reported by the API (`ResourceListItem.resource`), e.g. `dashboards`. */
-  resource: string;
-  /** Label shown for this kind in the combined files/resources tree. */
-  itemType: ResourceItemType;
-  /** Icon shown for this kind in the resource tree. Sourced from the search package's getIconForKind. */
-  icon: IconName;
-  /** Builds the in-app route to view a single resource of this kind, given its k8s name. */
-  getRoute?: (name: string) => string;
-  /** The in-app collection page listing all resources of this kind, e.g. `/dashboards`. */
-  listRoute: string;
-  /**
-   * Whether resources of this kind are contained in folders, and so can be scoped
-   * to a repository's own folder. Foldered kinds (folders, dashboards) live in the
-   * dashboards browse; others (e.g. playlists) only have their `listRoute`.
-   */
-  folderScoped: boolean;
+/** What provisioning adds to a {@link CORE_KINDS} row for a kind it manages. */
+interface GitSyncKind {
   /**
    * Enumerates every resource of this kind on the instance. Each kind owns how it
    * lists itself — dashboards/folders through the unified search index, playlists
@@ -216,138 +66,105 @@ export interface ResourceKindInfo {
   /**
    * Builds the action that invalidates this kind's list-view cache, dispatched after a successful
    * commit so the change shows up when navigating back to the list. Optional — only kinds whose
-   * pages drive `SaveProvisionedResourceDrawer` need it. Defining it couples this registry to the
+   * pages drive `SaveProvisionedResourceDrawer` need it. Defining it couples this module to the
    * kind's RTK Query client (the cost of keeping per-kind invalidation here rather than in a hook).
    */
   invalidateListTags?: () => UnknownAction;
 }
 
-// Widening the `as const` registry to ResourceKindInfo[] here also validates every entry against the
-// interface — a missing or mis-typed field (e.g. an unknown `icon`) fails at this line rather than at
-// each call site. The literal `key`/`itemType` values stay the source of truth for the unions above.
-const allKindInfos: ResourceKindInfo[] = Object.values(resourceKindInfos);
-
 /**
- * Builds the in-app route to view a repository's resources of the given kind.
- * Folder-scoped kinds resolve to the repository's own folder (named after the
- * repository) for folder-target repos; everything else — non-folder targets, a
- * repo missing its name, or non-folder-scoped kinds — resolves to the kind's
- * collection page.
+ * The kinds that provisioning manages, keyed by their {@link CORE_KINDS} row, so a kind is found by
+ * the row the registry returns. Adding a kind is ONE entry here and one in {@link CORE_KINDS} (plus,
+ * if needed, enabling it on the backend so it appears in the settings endpoint's `availableResources`).
  */
-export function getRepositoryRoute(info: ResourceKindInfo, repo: Repository): string {
-  const repoName = repo.metadata?.name;
-  if (info.folderScoped && repo.spec?.sync.target === 'folder' && repoName) {
-    // The repository's folder is named after the repo, so reuse the folder kind's
-    // route rather than duplicating the `/dashboards/f/...` shape here.
-    return resourceKindInfos.folder.getRoute(repoName);
-  }
-  return info.listRoute;
+const gitSyncKinds = new Map<KindInfo, GitSyncKind>([
+  [CORE_KINDS.folder, { list: () => listViaSearch(CORE_KINDS.folder.searchKind), alwaysAvailable: true }],
+  [CORE_KINDS.dashboard, { list: () => listViaSearch(CORE_KINDS.dashboard.searchKind), alwaysAvailable: true }],
+  [
+    CORE_KINDS.playlist,
+    {
+      // Playlists aren't in the unified search index; list them through their
+      // generated apiserver client (which carries the v1→v0alpha1 fallback).
+      list: ({ dispatch }) => listPlaylists(dispatch),
+      // Gated on availableResources — not part of the static folder+dashboard base.
+      alwaysAvailable: false,
+      // The playlist list is fetched elsewhere; invalidate it so a committed change shows up there.
+      invalidateListTags: () => playlistAPIv1.util.invalidateTags(['Playlist']),
+    },
+  ],
+  [
+    CORE_KINDS.librarypanel,
+    {
+      // Library panels aren't in the unified search index; list them through their
+      // apiserver (same group as dashboards, v0alpha1). Gated out of migration by
+      // default — they ship disabled and aren't in the static base — so this only
+      // runs once the backend reports the kind as available.
+      list: () => listViaApiserver(CORE_KINDS.librarypanel.group, 'v0alpha1', CORE_KINDS.librarypanel.resource),
+      alwaysAvailable: false,
+    },
+  ],
+  // Provisioning's own configuration is never a migration target: it is the mechanism that
+  // moves resources into a repository, so it is not one of the resources moved.
+  [CORE_KINDS.repository, { list: async () => [], alwaysAvailable: false }],
+  [CORE_KINDS.connection, { list: async () => [], alwaysAvailable: false }],
+  [
+    CORE_KINDS.datasource,
+    {
+      list: ({ availableResources }) => {
+        const { group, resource, kind } = CORE_KINDS.datasource;
+        return listCollectionMembers(group, resource, kind, availableResources);
+      },
+      alwaysAvailable: false,
+    },
+  ],
+]);
+
+/** The Git Sync details provisioning keeps for a kind, if it manages it. */
+export function findGitSyncKind(kind: KindInfo): GitSyncKind | undefined {
+  const row = findKind(kind.group, kind.kind);
+  return row && gitSyncKinds.get(row);
 }
 
-/** Look up a kind by its plural resource name (`ResourceListItem.resource`). */
-export function getKindInfoByResource(resource?: string): ResourceKindInfo | undefined {
-  return allKindInfos.find((info) => info.resource === resource);
-}
-
-/**
- * Look up a kind by its tree item type. Accepts any string (tree items can be the `File` fallback,
- * which has no backing kind and resolves to `undefined`) so callers don't depend on the `ItemType`
- * union and create an import cycle with `../types`.
- */
-export function getKindInfoByItemType(itemType: string): ResourceKindInfo | undefined {
-  return allKindInfos.find((info) => info.itemType === itemType);
-}
-
-/**
- * Look up a kind by a resource-stat group, accepting both the full API group
- * (`folder.grafana.app`) and the legacy short plural (`folders`) that the stats
- * endpoint can return interchangeably.
- *
- * Prefer `getKindInfoByStat` when a `resource` is available: several kinds can
- * share an API group, so the group alone does not always identify the kind.
- */
-export function getKindInfoByStatGroup(group?: string): ResourceKindInfo | undefined {
-  return allKindInfos.find((info) => info.group === group || info.resource === group);
-}
-
-/**
- * Look up a kind from a job summary row, which carries both the API group
- * (`dashboard.grafana.app`) and the Kubernetes Kind (`Dashboard`). Matches on
- * whichever identifiers are present so partially-populated summary rows still resolve.
- */
-export function getKindInfoByGroupKind(group?: string, kind?: string): ResourceKindInfo | undefined {
-  if (!group && !kind) {
-    return undefined;
-  }
-  return allKindInfos.find((info) => (!group || info.group === group) && (!kind || info.kind === kind));
-}
-
-/**
- * Look up a kind from a resource-stat entry (`ResourceCount`), which carries both
- * an API `group` and a plural `resource` name. The plural resource uniquely
- * identifies the kind even when kinds share a group, so we match on it first and
- * fall back to a group-only match for stats that omit the resource.
- */
-export function getKindInfoByStat(stat: { group?: string; resource?: string }): ResourceKindInfo | undefined {
-  const byResource = allKindInfos.find((info) => info.resource === stat.resource);
-  if (byResource) {
-    return byResource;
-  }
-  return getKindInfoByStatGroup(stat.group);
+/** Every resource of a kind that provisioning manages. Rejects for any other kind. */
+export function listKind(kind: KindInfo, deps: ResourceListDeps): Promise<ListedResource[]> {
+  const gitSyncKind = findGitSyncKind(kind);
+  return gitSyncKind ? gitSyncKind.list(deps) : Promise.reject(new Error(`Provisioning cannot list ${kind.kind}`));
 }
 
 /**
- * Resolves which kinds the backend currently exposes for provisioning, gating on
- * the config-derived `availableResources` from the settings endpoint. Disabled
- * kinds (declared but not acted on) are excluded.
- *
- * When `availableResources` is unset (e.g. settings not loaded yet) we fall back
- * to the full registry as a best-effort default — this can include kinds the
- * backend currently ships disabled (e.g. playlists), so callers that must respect
- * the disabled state should wait for `availableResources` to be populated.
+ * Whether a given kind is currently enabled for provisioning per the settings endpoint's
+ * `availableResources`. Disabled kinds (declared but not acted on) are excluded.
  */
-export function getAvailableResourceKinds(availableResources?: SupportedResource[]): ResourceKindInfo[] {
-  if (!availableResources) {
-    return allKindInfos;
-  }
-  return allKindInfos.filter((info) =>
-    availableResources.some((r) => r.group === info.group && r.kind === info.kind && !r.disabled)
-  );
-}
-
-/** Whether a given kind is currently enabled for provisioning per the settings endpoint. */
-export function isResourceKindAvailable(info: ResourceKindInfo, availableResources?: SupportedResource[]): boolean {
-  // Compare on group/kind rather than object identity so callers can pass an
-  // equivalent descriptor that isn't the exact registry instance.
-  return getAvailableResourceKinds(availableResources).some(
-    (available) => available.group === info.group && available.kind === info.kind
+export function isResourceKindAvailable(info: KindInfo, availableResources: SupportedResource[]): boolean {
+  return availableResources.some(
+    (r) => r.group !== undefined && coversGroup(info, r.group) && r.kind === info.kind && !r.disabled
   );
 }
 
 /**
- * The kinds offered for migration on this instance: every registered kind except
- * folders (the container others nest under).
+ * The kinds offered for migration on this instance: every kind provisioning manages
+ * except folders (the container others nest under).
  *
  * Once `availableResources` is loaded the backend is authoritative for every
  * kind: only kinds it reports active are returned, so an overridden
  * `[provisioning] resources` config that omits or disables a kind (even
  * dashboards) is honored. Before settings load (`availableResources` undefined)
  * we fall back to the static base (`alwaysAvailable`, i.e. dashboards) so the
- * common case isn't blank during the initial render. Each returned kind knows
- * how to `list()` itself.
+ * common case isn't blank during the initial render. {@link listKind} lists each returned kind.
  */
-export function getMigratableKinds(availableResources?: SupportedResource[]): ResourceKindInfo[] {
-  return allKindInfos.filter((info) => {
-    if (info.kind === resourceKindInfos.folder.kind) {
-      return false;
-    }
-    return availableResources ? isResourceKindAvailable(info, availableResources) : info.alwaysAvailable;
-  });
+export function getMigratableKinds(availableResources?: SupportedResource[]): KindInfo[] {
+  return Array.from(gitSyncKinds)
+    .filter(
+      ([kind, { alwaysAvailable }]) =>
+        kind !== CORE_KINDS.folder &&
+        (availableResources ? isResourceKindAvailable(kind, availableResources) : alwaysAvailable)
+    )
+    .map(([kind]) => kind);
 }
 
 // --- Resource enumeration -------------------------------------------------
-// How each kind lists itself, backing the `list()` methods above. Kept here so
-// the registry stays the single place that knows how to enumerate each kind.
+// How each kind lists itself, backing the `list` functions above. Kept here so
+// this module stays the single place that knows how to enumerate each kind.
 
 const PAGE_SIZE = 200;
 // How many page requests to have in flight at once, so a large instance doesn't
@@ -427,23 +244,26 @@ async function listViaSearch(searchKind: string): Promise<ListedResource[]> {
 
 interface ApiserverListItem {
   metadata?: { name?: string; annotations?: Record<string, string> };
-  spec?: { title?: string };
+  spec?: { title?: string; readOnly?: boolean };
 }
 
 /**
  * Lists a kind through its apiserver collection — for kinds the unified search
  * index doesn't serve (e.g. playlists). Read directly (not via an RTK client) so
  * any kind can be listed from its group/version/resource without a bespoke
- * client. These kinds are org-scoped, so no parent folder is resolved.
+ * client.
  */
-/** Maps an apiserver list response into ListedResources: name as uid, spec title
- * (falling back to the name), manager presence; entries without a name dropped. */
+/** Maps an apiserver list response into ListedResources: name as uid, spec title (falling back to
+ * the name), parent folder, manager presence; entries without a name dropped. */
 function toListedResources(items: ApiserverListItem[] | undefined): ListedResource[] {
   return (items ?? [])
     .map((item) => ({
       uid: item.metadata?.name ?? '',
       title: item.spec?.title || item.metadata?.name || '',
-      managed: isManaged(item),
+      parentUid: readImmediateParent(item.metadata?.annotations?.[AnnoKeyFolder]),
+      // Classic file provisioning marks a data source read-only without a manager annotation, so
+      // the annotation alone would offer a resource no write can take over.
+      managed: isManaged(item) || item.spec?.readOnly === true,
     }))
     .filter((row) => row.uid);
 }
@@ -452,6 +272,65 @@ async function listViaApiserver(group: string, version: string, resource: string
   const url = `${getAPIBaseURL(group, version)}/${resource}`;
   const response = await getBackendSrv().get<{ items?: ApiserverListItem[] }>(url);
   return toListedResources(response.items);
+}
+
+/**
+ * Whether provisioning acts on a member of a collection it covers. A member declared on its own
+ * wins over the collection, disabled or not: that is the precedence job admission applies, so a
+ * member enumerated against it would be offered for migration and then rejected.
+ *
+ * Membership is already established, so a declaration covers the member only by naming the
+ * collection or the member itself -- a sibling's group covers nothing here.
+ *
+ * A pattern restricted to some of a collection's members is reported as the plain collection, so
+ * the members it excludes cannot be told from the ones it covers and are listed too.
+ */
+function actsOnMember(
+  collection: string,
+  group: string,
+  kind: string,
+  availableResources?: SupportedResource[]
+): boolean {
+  if (!availableResources) {
+    return true;
+  }
+  const declared = availableResources.find((r) => r.kind === kind && r.group === group);
+  if (declared) {
+    return !declared.disabled;
+  }
+  return availableResources.some((r) => r.kind === kind && r.group === collection && !r.disabled);
+}
+
+/**
+ * Lists a collection's members, through each of the groups serving the kind: a member has to be
+ * reported with the group that serves it, which the collection group does not name. Discovery is
+ * the source, as it is for the backend's own expansion, because a plugin can be installed without
+ * its group being served.
+ */
+async function listCollectionMembers(
+  collection: string,
+  resource: string,
+  kind: string,
+  availableResources?: SupportedResource[]
+): Promise<ListedResource[]> {
+  const apis = await getAPIGroupDiscoveryList();
+  const perGroup = await Promise.all(
+    apis.items
+      .filter((api) => api.metadata.name.endsWith(`.${collection}`))
+      .flatMap((api) => {
+        if (!actsOnMember(collection, api.metadata.name, kind, availableResources)) {
+          return [];
+        }
+        // Versions are listed preferred-first.
+        const version = api.versions.find((v) => v.resources?.some((r) => r.resource === resource));
+        return version ? [{ group: api.metadata.name, version: version.version }] : [];
+      })
+      .map(async ({ group, version }) => {
+        const listed = await listViaApiserver(group, version, resource);
+        return listed.map((item) => ({ ...item, group }));
+      })
+  );
+  return perGroup.flat();
 }
 
 /**

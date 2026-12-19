@@ -17,7 +17,6 @@ import {
   LoadingPlaceholder,
   Stack,
   Text,
-  TextLink,
   useStyles2,
   useTheme2,
 } from '@grafana/ui';
@@ -26,19 +25,18 @@ import { type AlertQuery, GrafanaAlertState, type GrafanaRuleDefinition } from '
 import { alertRuleApi } from '../../api/alertRuleApi';
 import { stateHistoryApi } from '../../api/stateHistoryApi';
 import { getThresholdsForQueries } from '../../components/rule-editor/util';
-import { EventState } from '../../components/rules/central-state-history/EventListSceneObject';
+import { EventState } from '../../components/rules/central-state-history/EventState';
 import { type LogRecord, historyDataFrameToLogRecords } from '../../components/rules/state-history/common';
+import { InstanceSilenceForm } from '../../components/silences/InstanceSilenceForm';
 import { isNotificationHistoryEnabled } from '../../featureToggles';
 import { isAlertQueryOfAlertData } from '../../rule-editor/formProcessing';
-import { GRAFANA_RULES_SOURCE_NAME } from '../../utils/datasource';
+import { useIsStateHistoryAvailable } from '../../utils/config';
 import { labelsToMatchersParam } from '../../utils/matchers';
 import { stringifyErrorLike } from '../../utils/misc';
-import { groups, rulesNav } from '../../utils/navigation';
 import { useWorkbenchContext } from '../WorkbenchContext';
 
 import { DrawerTimeRangeInfoBanner } from './DrawerTimeRangeInfoBanner';
 import { InstanceDetailsDrawerTitle } from './InstanceDetailsDrawerTitle';
-import { InstanceSilenceForm } from './InstanceSilenceForm';
 import { InstanceStateInfoBanner } from './InstanceStateInfoBanner';
 import { InstanceTimelineSection } from './InstanceTimelineSection';
 import { QueryVisualization } from './QueryVisualization';
@@ -105,16 +103,21 @@ export function InstanceDetailsDrawer({ ruleUID, instanceLabels, commonLabels, o
     return { dataQueries: [], thresholds: {} };
   }, [rule]);
 
+  const stateHistoryAvailable = useIsStateHistoryAvailable();
+
   // Fetch state history for this specific instance
   const {
     data: stateHistoryData,
     isFetching: stateHistoryFetching,
     isError: stateHistoryError,
-  } = useGetRuleHistoryQuery({
-    ruleUid: ruleUID,
-    matchers: labelsToMatchersParam(instanceLabels),
-    timeRange: { from: timeRange.from, to: timeRange.to },
-  });
+  } = useGetRuleHistoryQuery(
+    {
+      ruleUid: ruleUID,
+      matchers: labelsToMatchersParam(instanceLabels),
+      timeRange: { from: timeRange.from, to: timeRange.to },
+    },
+    { skip: !stateHistoryAvailable }
+  );
 
   // Convert state history to LogRecords and filter by instance labels
   const { historyRecords, annotations } = useMemo(() => {
@@ -270,33 +273,38 @@ export function InstanceDetailsDrawer({ ruleUID, instanceLabels, commonLabels, o
             historyRecords={historyRecords}
             stateHistoryFetching={stateHistoryFetching}
             stateHistoryError={stateHistoryError}
+            stateHistoryAvailable={stateHistoryAvailable}
             loadingBarRef={ref}
           />
         ) : (
-          <Box ref={ref}>
-            <Text variant="h5">{t('alerting.instance-details.state-history', 'Recent State Changes')}</Text>
-            {stateHistoryFetching && <LoadingBar width={loadingBarWidth} />}
-            {stateHistoryError && (
-              <Alert
-                severity="error"
-                title={t('alerting.instance-details.history-error', 'Failed to load state history')}
-              >
-                {t(
-                  'alerting.instance-details.history-error-desc',
-                  'Unable to fetch state transition history for this instance.'
-                )}
-              </Alert>
-            )}
-            {!stateHistoryFetching && !stateHistoryError && (
-              <Stack direction="column" gap={1}>
-                {historyRecords.length > 0 ? (
-                  <InstanceStateTransitions records={historyRecords} maxItems={10} />
-                ) : (
-                  <Text color="secondary">{t('alerting.instance-details.no-history', 'No recent state changes')}</Text>
-                )}
-              </Stack>
-            )}
-          </Box>
+          stateHistoryAvailable && (
+            <Box ref={ref}>
+              <Text variant="h5">{t('alerting.instance-details.state-history', 'Recent State Changes')}</Text>
+              {stateHistoryFetching && <LoadingBar width={loadingBarWidth} />}
+              {stateHistoryError && (
+                <Alert
+                  severity="error"
+                  title={t('alerting.instance-details.history-error', 'Failed to load state history')}
+                >
+                  {t(
+                    'alerting.instance-details.history-error-desc',
+                    'Unable to fetch state transition history for this instance.'
+                  )}
+                </Alert>
+              )}
+              {!stateHistoryFetching && !stateHistoryError && (
+                <Stack direction="column" gap={1}>
+                  {historyRecords.length > 0 ? (
+                    <InstanceStateTransitions records={historyRecords} maxItems={10} />
+                  ) : (
+                    <Text color="secondary">
+                      {t('alerting.instance-details.no-history', 'No recent state changes')}
+                    </Text>
+                  )}
+                </Stack>
+              )}
+            </Box>
+          )
         )}
       </Stack>
     );
@@ -354,48 +362,6 @@ export function InstanceDetailsDrawer({ ruleUID, instanceLabels, commonLabels, o
     >
       {getInstanceDetailsBody()}
     </Drawer>
-  );
-}
-
-export interface InstanceLocationProps {
-  folderTitle: string;
-  groupName: string;
-  ruleName: string;
-  namespaceUid?: string;
-  ruleUid?: string;
-}
-
-export function InstanceLocation({ folderTitle, groupName, ruleName, namespaceUid, ruleUid }: InstanceLocationProps) {
-  const groupUrl =
-    namespaceUid != null ? groups.detailsPageLink(GRAFANA_RULES_SOURCE_NAME, namespaceUid, groupName) : undefined;
-  const ruleViewUrl =
-    ruleUid != null
-      ? rulesNav.detailsPageLink(GRAFANA_RULES_SOURCE_NAME, { uid: ruleUid, ruleSourceName: 'grafana' })
-      : undefined;
-
-  return (
-    <Stack direction="row" alignItems="center" gap={1}>
-      <Icon size="xs" name="folder" />
-      <Stack direction="row" alignItems="center" gap={0.5}>
-        <Text variant="bodySmall">{folderTitle}</Text>
-        <Icon size="sm" name="angle-right" />
-        {groupUrl ? (
-          <TextLink href={groupUrl} variant="bodySmall" color="primary" inline={false}>
-            {groupName}
-          </TextLink>
-        ) : (
-          <Text variant="bodySmall">{groupName}</Text>
-        )}
-        <Icon size="sm" name="angle-right" />
-        {ruleViewUrl ? (
-          <TextLink href={ruleViewUrl} variant="bodySmall" color="primary" inline={false}>
-            {ruleName}
-          </TextLink>
-        ) : (
-          <Text variant="bodySmall">{ruleName}</Text>
-        )}
-      </Stack>
-    </Stack>
   );
 }
 

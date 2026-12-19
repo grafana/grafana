@@ -1,5 +1,5 @@
 import { OpenFeatureTestProvider } from '@openfeature/react-sdk';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
 import { Provider } from 'react-redux';
@@ -7,6 +7,7 @@ import { Provider } from 'react-redux';
 import {
   type AbsoluteTimeRange,
   CoreApp,
+  DataFrameType,
   type DataQueryRequest,
   type EventBus,
   EventBusSrv,
@@ -20,8 +21,10 @@ import {
 import { mockTransformationsRegistry, organizeFieldsTransformer } from '@grafana/data/internal';
 import { FlagKeys } from '@grafana/runtime/internal';
 import { defaultTableOptions } from '@grafana/schema';
-import { mockClientSize } from '@grafana/test-utils';
+import { mockBoundingClientRect } from '@grafana/test-utils';
 import { PanelContextProvider, type PanelContext } from '@grafana/ui';
+import { type TableNG } from '@grafana/ui/unstable';
+import { prefetchRegistryNamespaces } from 'app/features/logs/components/otel/registry';
 import { LOGS_DATAPLANE_BODY_NAME, LOGS_DATAPLANE_TIMESTAMP_NAME } from 'app/features/logs/logsFrame';
 import { DownloadFormat, downloadLogs } from 'app/features/logs/utils';
 import { extractFieldsTransformer } from 'app/features/transformers/extractFields/extractFields';
@@ -34,9 +37,28 @@ import { type Options } from './options/types';
 import { defaultOptions } from './panelcfg.gen';
 import { getPanelData } from './testsUtils';
 
+let tableNGTimeZone: string | undefined;
+let tableNGProps: React.ComponentProps<typeof TableNG>;
+jest.mock('@grafana/ui/unstable', () => {
+  const actual = jest.requireActual('@grafana/ui/unstable');
+  return {
+    ...actual,
+    TableNG: (props: React.ComponentProps<typeof TableNG>) => {
+      tableNGTimeZone = props.timeZone;
+      tableNGProps = props;
+      return <actual.TableNG {...props} />;
+    },
+  };
+});
+
 jest.mock('app/features/logs/utils', () => ({
   ...jest.requireActual('app/features/logs/utils'),
   downloadLogs: jest.fn(),
+}));
+
+jest.mock('app/features/logs/components/otel/registry', () => ({
+  ...jest.requireActual('app/features/logs/components/otel/registry'),
+  prefetchRegistryNamespaces: jest.fn(),
 }));
 
 const fieldConfig: FieldConfigSource = {
@@ -55,7 +77,7 @@ const mockEventBus: EventBus = {
 // react-data-grid sizes its virtualized viewport from the client box, which jsdom reports as 0 - without
 // this the table only renders a single column.
 beforeAll(() => {
-  mockClientSize({ width: 800, height: 600 });
+  mockBoundingClientRect({ width: 800, height: 600 });
 });
 
 const publishMockFn = jest.fn();
@@ -140,6 +162,12 @@ describe('LogsTable', () => {
     mockTransformationsRegistry([organizeFieldsTransformer, extractFieldsTransformer]);
   });
 
+  it('passes panel timezone to TableNG for value filtering', async () => {
+    setUp({ timeZone: 'Pacific/Auckland' });
+    await screen.findByRole('grid');
+    expect(tableNGTimeZone).toBe('Pacific/Auckland');
+  });
+
   beforeEach(() => {
     origResizeObserver = global.ResizeObserver;
     // Mock ResizeObserver
@@ -171,6 +199,81 @@ describe('LogsTable', () => {
     expect(headers[2].textContent).toEqual('body');
   });
 
+  describe('OTel schema registry', () => {
+    const otelData = () =>
+      getPanelData({
+        series: [
+          toDataFrame({
+            meta: { type: DataFrameType.LogLines },
+            fields: [
+              { name: LOGS_DATAPLANE_TIMESTAMP_NAME, type: FieldType.time, values: [1] },
+              { name: LOGS_DATAPLANE_BODY_NAME, type: FieldType.string, values: ['log 1'] },
+              {
+                name: 'labels',
+                type: FieldType.other,
+                values: [{ severity_number: '9', severity: 'info', k8s_pod_name: 'pod-1' }],
+              },
+            ],
+          }),
+        ],
+      });
+
+    beforeEach(() => {
+      jest.mocked(prefetchRegistryNamespaces).mockClear();
+    });
+
+    it('prefetches the attribute names of OTel logs so their details have categories ready', async () => {
+      setUp({ data: otelData() }, undefined, CoreApp.Dashboard, undefined, { [FlagKeys.GrafanaOtelLogDetails]: true });
+
+      await screen.findByRole('grid');
+
+      await waitFor(() => expect(prefetchRegistryNamespaces).toHaveBeenCalled());
+      expect([...jest.mocked(prefetchRegistryNamespaces).mock.calls[0][0]]).toEqual(
+        expect.arrayContaining(['severity_number', 'k8s_pod_name'])
+      );
+    });
+
+    it('does not prefetch when OTel log details are disabled', async () => {
+      setUp({ data: otelData() });
+
+      await screen.findByRole('grid');
+
+      expect(prefetchRegistryNamespaces).not.toHaveBeenCalled();
+    });
+
+    it('does not prefetch when the panel has log details disabled', async () => {
+      setUp({ data: otelData() }, { enableLogDetails: false }, CoreApp.Dashboard, undefined, {
+        [FlagKeys.GrafanaOtelLogDetails]: true,
+      });
+
+      await screen.findByRole('grid');
+
+      expect(prefetchRegistryNamespaces).not.toHaveBeenCalled();
+    });
+  });
+
+  it.each([false, true])(
+    'filters log rows with table.refresh=%s while preserving the legacy header',
+    async (enabled) => {
+      setUp(undefined, { showControls: false }, CoreApp.Dashboard, undefined, { [FlagKeys.TableRefresh]: enabled });
+
+      await userEvent.click(await screen.findByRole('button', { name: 'Filter level' }));
+      await userEvent.click(screen.getByRole('checkbox', { name: 'info' }));
+      await userEvent.click(screen.getByRole('button', { name: enabled ? 'Apply' : 'Ok' }));
+
+      expect(tableNGProps).toEqual(
+        expect.objectContaining({
+          tableRefreshEnabled: false,
+          jsonSyntaxHighlightingEnabled: false,
+          contentAwareWidthsEnabled: enabled,
+          rangeFiltersEnabled: enabled,
+        })
+      );
+      expect(screen.getByText('log 1')).toBeInTheDocument();
+      expect(screen.queryByText('log 2')).not.toBeInTheDocument();
+    }
+  );
+
   it.each([CoreApp.Dashboard, CoreApp.Explore])(
     'keeps JSON fields plain in %s with new table features enabled',
     async (app) => {
@@ -187,7 +290,7 @@ describe('LogsTable', () => {
         { displayedFields: [LOGS_DATAPLANE_TIMESTAMP_NAME, 'payload'], showControls: false },
         app,
         undefined,
-        { [FlagKeys.TableRefreshNewFeatures]: true }
+        { [FlagKeys.TableRefresh]: true }
       );
       const objectCell = await screen.findByRole('gridcell', { name: /count/ });
       const arrayCell = await screen.findByRole('gridcell', { name: /\[\s*1,\s*2,\s*3\s*\]/ });
@@ -485,6 +588,59 @@ describe('LogsTable', () => {
       await waitFor(() => expect(screen.queryByText('Selected fields')).toBeInTheDocument());
 
       expect(screen.queryByRole('button', { name: lokiTooltip })).not.toBeInTheDocument();
+    });
+  });
+
+  describe('filter popover menu', () => {
+    let selectionSpy: jest.SpyInstance;
+
+    // user-event drives its own selection on mouse down, which the mocked selection doesn't support, so use fireEvent.
+    function selectTextIn(cell: Element, text: string) {
+      selectionSpy = jest.spyOn(document, 'getSelection').mockReturnValue({
+        toString: () => text,
+        rangeCount: 1,
+        getRangeAt: () => ({ commonAncestorContainer: cell }),
+      } as unknown as Selection);
+    }
+
+    afterEach(() => {
+      selectionSpy?.mockRestore();
+    });
+
+    it('adds a line contains filter for the selected text and closes the menu', async () => {
+      const onClickFilterString = jest.fn();
+      const [frame] = getPanelData().series;
+      setUp({ data: getPanelData({ series: [{ ...frame, refId: 'A' }] }) }, { onClickFilterString });
+      const cell = (await screen.findByText('log 1')).closest('[role="gridcell"]')!;
+
+      selectTextIn(cell, 'log 1');
+      fireEvent.click(cell);
+      fireEvent.click(await screen.findByText('Add as line contains filter'));
+
+      expect(onClickFilterString).toHaveBeenCalledTimes(1);
+      expect(onClickFilterString).toHaveBeenCalledWith('log 1', 'A');
+      // The selection is still active, but clicking the menu must not reopen it.
+      expect(screen.queryByText('Add as line contains filter')).not.toBeInTheDocument();
+    });
+
+    it('does not show the menu when the selection is not inside a cell', async () => {
+      setUp(undefined, { onClickFilterString: jest.fn() });
+      const cell = (await screen.findByText('log 1')).closest('[role="gridcell"]')!;
+
+      selectTextIn(cell.parentElement!, 'log 1');
+      fireEvent.click(cell);
+
+      expect(screen.queryByText('Add as line contains filter')).not.toBeInTheDocument();
+    });
+
+    it('does not show the menu when no filter callbacks are provided', async () => {
+      setUp();
+      const cell = (await screen.findByText('log 1')).closest('[role="gridcell"]')!;
+
+      selectTextIn(cell, 'log 1');
+      fireEvent.click(cell);
+
+      expect(screen.queryByText('Copy selection')).not.toBeInTheDocument();
     });
   });
 });

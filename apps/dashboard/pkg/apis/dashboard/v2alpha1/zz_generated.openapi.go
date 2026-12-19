@@ -2110,6 +2110,20 @@ func schema_pkg_apis_dashboard_v2alpha1_DashboardFieldColor(ref common.Reference
 							Format:      "",
 						},
 					},
+					"reverse": {
+						SchemaProps: spec.SchemaProps{
+							Description: "Reverse the order of the colors in a by value color scheme.",
+							Type:        []string{"boolean"},
+							Format:      "",
+						},
+					},
+					"assignment": {
+						SchemaProps: spec.SchemaProps{
+							Description: "How a categorical palette assigns its colors. Defaults to the palette's own assignment.",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
 				},
 				Required: []string{"mode"},
 			},
@@ -2280,6 +2294,21 @@ func schema_pkg_apis_dashboard_v2alpha1_DashboardFieldConfig(ref common.Referenc
 							Description: "How null values should be handled when calculating field stats \"null\" - Include null values, \"connected\" - Ignore nulls, \"null as zero\" - Treat nulls as zero",
 							Type:        []string{"string"},
 							Format:      "",
+						},
+					},
+					"varMappings": {
+						SchemaProps: spec.SchemaProps{
+							Description: "Maps field-config property ids (e.g. `min`, `unit` or `custom.lineWidth`) to a dashboard-variable expression resolved at render time. The property's own value is the fallback when the expression doesn't resolve to a valid value for that property.",
+							Type:        []string{"object"},
+							AdditionalProperties: &spec.SchemaOrBool{
+								Allows: true,
+								Schema: &spec.Schema{
+									SchemaProps: spec.SchemaProps{
+										Type:   []string{"string"},
+										Format: "",
+									},
+								},
+							},
 						},
 					},
 				},
@@ -4008,6 +4037,13 @@ func schema_pkg_apis_dashboard_v2alpha1_DashboardSpec(ref common.ReferenceCallba
 						SchemaProps: spec.SchemaProps{
 							Description: "When set to true, the dashboard will load all panels in the dashboard when it's loaded.",
 							Default:     false,
+							Type:        []string{"boolean"},
+							Format:      "",
+						},
+					},
+					"hideControlsInKiosk": {
+						SchemaProps: spec.SchemaProps{
+							Description: "When set to true, dashboard controls are hidden when viewing the dashboard in kiosk mode.",
 							Type:        []string{"boolean"},
 							Format:      "",
 						},

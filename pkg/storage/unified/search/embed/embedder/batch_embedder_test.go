@@ -58,7 +58,7 @@ func TestBatchEmbedder_Embed_MapsItemsToVectors(t *testing.T) {
 		{UID: "dash-1", Title: "API — 5xx", Subresource: "panel/2", Content: "panel two body", Folder: "folder-prod"},
 	}
 
-	vecs, err := be.Embed(context.Background(), "default", "dashboards", 42, 3, items)
+	vecs, err := be.Embed(t.Context(), "default", "dashboards", 42, 3, items)
 	require.NoError(t, err)
 	require.Len(t, vecs, 2)
 
@@ -97,7 +97,7 @@ func TestBatchEmbedder_Embed_DropsEmptyContent(t *testing.T) {
 		{UID: "u", Subresource: "panel/2", Content: ""},
 		{UID: "u", Subresource: "panel/3", Content: "more text"},
 	}
-	vecs, err := be.Embed(context.Background(), "ns", "dashboards", 1, 1, items)
+	vecs, err := be.Embed(t.Context(), "ns", "dashboards", 1, 1, items)
 	require.NoError(t, err)
 	require.Len(t, vecs, 2)
 	assert.Equal(t, "panel/1", vecs[0].Subresource)
@@ -110,7 +110,7 @@ func TestBatchEmbedder_Embed_AllEmptyReturnsNil(t *testing.T) {
 	fake := &fakeTextEmbedder{dim: 3}
 	be := NewBatchEmbedder(newTestEmbedder(fake))
 
-	vecs, err := be.Embed(context.Background(), "ns", "dashboards", 1, 1, []embed.Item{
+	vecs, err := be.Embed(t.Context(), "ns", "dashboards", 1, 1, []embed.Item{
 		{UID: "u", Subresource: "panel/1", Content: ""},
 	})
 	require.NoError(t, err)
@@ -124,7 +124,7 @@ func TestBatchEmbedder_Embed_NormalizeWhenProviderDoesnt(t *testing.T) {
 	e.Normalized = false // provider does not normalize → ask client-side
 	be := NewBatchEmbedder(e)
 
-	_, err := be.Embed(context.Background(), "ns", "dashboards", 1, 1, []embed.Item{{Content: "x"}})
+	_, err := be.Embed(t.Context(), "ns", "dashboards", 1, 1, []embed.Item{{Content: "x"}})
 	require.NoError(t, err)
 	assert.True(t, fake.gotIn.Normalize)
 }
@@ -133,7 +133,7 @@ func TestBatchEmbedder_Embed_ProviderError(t *testing.T) {
 	wantErr := errors.New("upstream blew up")
 	be := NewBatchEmbedder(newTestEmbedder(&fakeTextEmbedder{dim: 3, wantErr: wantErr}))
 
-	_, err := be.Embed(context.Background(), "ns", "dashboards", 1, 1, []embed.Item{{Content: "x"}})
+	_, err := be.Embed(t.Context(), "ns", "dashboards", 1, 1, []embed.Item{{Content: "x"}})
 	require.Error(t, err)
 	assert.ErrorIs(t, err, wantErr)
 }
@@ -143,7 +143,7 @@ func TestBatchEmbedder_Embed_MismatchedResultLength(t *testing.T) {
 	bad := &lengthMismatchingEmbedder{returnCount: 1}
 	be := NewBatchEmbedder(newTestEmbedder(bad))
 
-	_, err := be.Embed(context.Background(), "ns", "dashboards", 1, 1, []embed.Item{
+	_, err := be.Embed(t.Context(), "ns", "dashboards", 1, 1, []embed.Item{
 		{Content: "a"}, {Content: "b"},
 	})
 	require.Error(t, err)

@@ -1,7 +1,6 @@
 package state
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"math"
@@ -588,7 +587,7 @@ func TestTransitionSetsResolvedAt(t *testing.T) {
 				EvaluatedAt: evaluatedAt,
 			}
 
-			transition := state.transition(baseRule, result, nil, logger, noImage, false)
+			transition := state.transition(testStateRule(baseRule), result, nil, logger, noImage, false)
 
 			if tc.expectResolved {
 				require.NotNil(t, state.ResolvedAt, "ResolvedAt should be set for %s -> %s", tc.initialState, tc.resultState)
@@ -715,12 +714,12 @@ func TestTakeImage(t *testing.T) {
 		ctrl := gomock.NewController(t)
 		defer ctrl.Finish()
 
-		ctx := context.Background()
-		r := ngmodels.AlertRule{}
+		ctx := t.Context()
+		r := ruleFrom(&ngmodels.AlertRule{}, nil)
 		s := NewMockImageCapturer(ctrl)
 
-		s.EXPECT().NewImage(ctx, &r).Return(nil, ngmodels.ErrNoDashboard)
-		image, err := takeImage(ctx, s, &r)
+		s.EXPECT().NewImageForRule(ctx, r).Return(nil, ngmodels.ErrNoDashboard)
+		image, err := takeImage(ctx, s, r)
 		assert.NoError(t, err)
 		assert.Nil(t, image)
 	})
@@ -729,12 +728,12 @@ func TestTakeImage(t *testing.T) {
 		ctrl := gomock.NewController(t)
 		defer ctrl.Finish()
 
-		ctx := context.Background()
-		r := ngmodels.AlertRule{DashboardUID: new("foo")}
+		ctx := t.Context()
+		r := ruleFrom(&ngmodels.AlertRule{DashboardUID: new("foo")}, nil)
 		s := NewMockImageCapturer(ctrl)
 
-		s.EXPECT().NewImage(ctx, &r).Return(nil, ngmodels.ErrNoPanel)
-		image, err := takeImage(ctx, s, &r)
+		s.EXPECT().NewImageForRule(ctx, r).Return(nil, ngmodels.ErrNoPanel)
+		image, err := takeImage(ctx, s, r)
 		assert.NoError(t, err)
 		assert.Nil(t, image)
 	})
@@ -743,12 +742,12 @@ func TestTakeImage(t *testing.T) {
 		ctrl := gomock.NewController(t)
 		defer ctrl.Finish()
 
-		ctx := context.Background()
-		r := ngmodels.AlertRule{DashboardUID: new("foo"), PanelID: new(int64(1))}
+		ctx := t.Context()
+		r := ruleFrom(&ngmodels.AlertRule{DashboardUID: new("foo"), PanelID: new(int64(1))}, nil)
 		s := NewMockImageCapturer(ctrl)
 
-		s.EXPECT().NewImage(ctx, &r).Return(nil, screenshot.ErrScreenshotsUnavailable)
-		image, err := takeImage(ctx, s, &r)
+		s.EXPECT().NewImageForRule(ctx, r).Return(nil, screenshot.ErrScreenshotsUnavailable)
+		image, err := takeImage(ctx, s, r)
 		assert.NoError(t, err)
 		assert.Nil(t, image)
 	})
@@ -757,12 +756,12 @@ func TestTakeImage(t *testing.T) {
 		ctrl := gomock.NewController(t)
 		defer ctrl.Finish()
 
-		ctx := context.Background()
-		r := ngmodels.AlertRule{DashboardUID: new("foo"), PanelID: new(int64(1))}
+		ctx := t.Context()
+		r := ruleFrom(&ngmodels.AlertRule{DashboardUID: new("foo"), PanelID: new(int64(1))}, nil)
 		s := NewMockImageCapturer(ctrl)
 
-		s.EXPECT().NewImage(ctx, &r).Return(nil, errors.New("unknown error"))
-		image, err := takeImage(ctx, s, &r)
+		s.EXPECT().NewImageForRule(ctx, r).Return(nil, errors.New("unknown error"))
+		image, err := takeImage(ctx, s, r)
 		assert.EqualError(t, err, "unknown error")
 		assert.Nil(t, image)
 	})
@@ -771,12 +770,12 @@ func TestTakeImage(t *testing.T) {
 		ctrl := gomock.NewController(t)
 		defer ctrl.Finish()
 
-		ctx := context.Background()
-		r := ngmodels.AlertRule{DashboardUID: new("foo"), PanelID: new(int64(1))}
+		ctx := t.Context()
+		r := ruleFrom(&ngmodels.AlertRule{DashboardUID: new("foo"), PanelID: new(int64(1))}, nil)
 		s := NewMockImageCapturer(ctrl)
 
-		s.EXPECT().NewImage(ctx, &r).Return(&ngmodels.Image{Path: "foo.png"}, nil)
-		image, err := takeImage(ctx, s, &r)
+		s.EXPECT().NewImageForRule(ctx, r).Return(&ngmodels.Image{Path: "foo.png"}, nil)
+		image, err := takeImage(ctx, s, r)
 		assert.NoError(t, err)
 		require.NotNil(t, image)
 		assert.Equal(t, ngmodels.Image{Path: "foo.png"}, *image)
@@ -816,8 +815,6 @@ func TestParseFormattedState(t *testing.T) {
 }
 
 func TestGetRuleExtraLabels(t *testing.T) {
-	logger := log.New()
-
 	rule := ngmodels.RuleGen.With(ngmodels.RuleMuts.WithNoNotificationSettings()).GenerateRef()
 	folderTitle := uuid.NewV4().String()
 
@@ -906,7 +903,7 @@ func TestGetRuleExtraLabels(t *testing.T) {
 			if tc.features == nil {
 				tc.features = featuremgmt.WithFeatures()
 			}
-			result := GetRuleExtraLabels(logger, tc.rule, folderTitle, tc.includeFolder, tc.features)
+			result := GetRuleExtraLabels(ruleFrom(tc.rule, tc.features), folderTitle, tc.includeFolder)
 			require.Equal(t, tc.expected, result)
 		})
 	}
@@ -930,7 +927,7 @@ func TestNewState(t *testing.T) {
 		result := eval.Result{
 			Instance: ngmodels.GenerateAlertLabels(5, "result-"),
 		}
-		state := newState(context.Background(), l, rule, result, extraLabels, url, 0, nil)
+		state := newState(t.Context(), l, testStateRule(rule), result, extraLabels, url, 0, nil)
 		for key, expected := range extraLabels {
 			require.Equal(t, expected, state.Labels[key])
 		}
@@ -958,7 +955,7 @@ func TestNewState(t *testing.T) {
 			result.Instance[key] = "result-" + util.GenerateShortUID()
 		}
 
-		state := newState(context.Background(), l, rule, result, extraLabels, url, 0, nil)
+		state := newState(t.Context(), l, testStateRule(rule), result, extraLabels, url, 0, nil)
 		for key, expected := range extraLabels {
 			require.Equal(t, expected, state.Labels[key])
 		}
@@ -974,7 +971,7 @@ func TestNewState(t *testing.T) {
 		for key := range rule.Labels {
 			result.Instance[key] = "result-" + util.GenerateShortUID()
 		}
-		state := newState(context.Background(), l, rule, result, extraLabels, url, 0, nil)
+		state := newState(t.Context(), l, testStateRule(rule), result, extraLabels, url, 0, nil)
 		for key, expected := range rule.Labels {
 			require.Equal(t, expected, state.Labels[key])
 		}
@@ -996,7 +993,7 @@ func TestNewState(t *testing.T) {
 		}
 		rule.Labels = labelTemplates
 
-		state := newState(context.Background(), l, rule, result, extraLabels, url, 0, nil)
+		state := newState(t.Context(), l, testStateRule(rule), result, extraLabels, url, 0, nil)
 		for key, expected := range extraLabels {
 			assert.Equal(t, expected, state.Labels["rule-"+key])
 		}
@@ -1022,7 +1019,7 @@ func TestNewState(t *testing.T) {
 		}
 		rule.Annotations = annotationTemplates
 
-		state := newState(context.Background(), l, rule, result, extraLabels, url, 0, nil)
+		state := newState(t.Context(), l, testStateRule(rule), result, extraLabels, url, 0, nil)
 		for key, expected := range extraLabels {
 			assert.Equal(t, expected, state.Annotations["rule-"+key])
 		}
@@ -1052,7 +1049,7 @@ func TestNewState(t *testing.T) {
 
 		rule := generateRule()
 
-		state := newState(context.Background(), l, rule, result, nil, url, 0, nil)
+		state := newState(t.Context(), l, testStateRule(rule), result, nil, url, 0, nil)
 
 		for key := range ngmodels.LabelsUserCannotSpecify {
 			assert.NotContains(t, state.Labels, key)
@@ -1074,7 +1071,7 @@ func TestNewState(t *testing.T) {
 			result.Instance["label1_user"] = uuid.NewV4().String()
 			result.Instance["label4_user"] = uuid.NewV4().String()
 
-			state = newState(context.Background(), l, rule, result, nil, url, 0, nil)
+			state = newState(t.Context(), l, testStateRule(rule), result, nil, url, 0, nil)
 			assert.NotContains(t, state.Labels, "__label1__")
 			assert.Contains(t, state.Labels, "label1")
 			assert.Equal(t, state.Labels["label1"], result.Instance["label1"])
@@ -1094,9 +1091,9 @@ func TestNewState(t *testing.T) {
 			Instance: ngmodels.GenerateAlertLabels(5, "result-"),
 		}
 
-		expectedLbl, expectedAnn := expandAnnotationsAndLabels(context.Background(), l, rule, result, extraLabels, url, 0, nil)
+		expectedLbl, expectedAnn := expandAnnotationsAndLabels(t.Context(), l, testStateRule(rule), result, extraLabels, url, 0, nil)
 
-		state := newState(context.Background(), l, rule, result, extraLabels, url, 0, nil)
+		state := newState(t.Context(), l, testStateRule(rule), result, extraLabels, url, 0, nil)
 
 		assert.Equal(t, rule.OrgID, state.OrgID)
 		assert.Equal(t, rule.UID, state.AlertRuleUID)
@@ -1250,7 +1247,7 @@ func TestResultStateReason(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			result := resultStateReason(tc.result, tc.rule)
+			result := resultStateReason(tc.result, testStateRule(tc.rule))
 			assert.Equal(t, tc.expected, result)
 		})
 	}

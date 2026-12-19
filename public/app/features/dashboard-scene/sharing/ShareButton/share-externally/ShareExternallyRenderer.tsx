@@ -1,12 +1,16 @@
 import { css } from '@emotion/css';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { type GrafanaTheme2, type SelectableValue } from '@grafana/data';
 import { selectors as e2eSelectors } from '@grafana/e2e-selectors';
 import { Trans, t } from '@grafana/i18n';
+import { config, isFetchError } from '@grafana/runtime';
 import { type SceneComponentProps } from '@grafana/scenes';
 import { Button, ClipboardButton, Divider, Spinner, Stack, useStyles2 } from '@grafana/ui';
+import { useAppNotification } from 'app/core/copy/appNotification';
 import { contextSrv } from 'app/core/services/context_srv';
+import { DashboardInteractions } from 'app/features/dashboard-scene/utils/interactions';
+import { getDashboardSceneFor } from 'app/features/dashboard-scene/utils/utils';
 import {
   useDeletePublicDashboardMutation,
   useGetPublicDashboardQuery,
@@ -18,8 +22,6 @@ import {
   type PublicDashboard,
   PublicDashboardShareType,
 } from 'app/features/dashboard/components/ShareModal/SharePublicDashboard/SharePublicDashboardUtils';
-import { DashboardInteractions } from 'app/features/dashboard-scene/utils/interactions';
-import { getDashboardSceneFor } from 'app/features/dashboard-scene/utils/utils';
 import { HorizontalGroup } from 'app/features/plugins/admin/components/HorizontalGroup';
 import { AccessControlAction } from 'app/types/accessControl';
 
@@ -47,8 +49,18 @@ export function ShareExternallyRenderer({ model }: SceneComponentProps<ShareExte
   const styles = useStyles2(getStyles);
   const dashboard = getDashboardSceneFor(model);
 
-  const { data: publicDashboard, isLoading } = useGetPublicDashboardQuery(dashboard.state.uid!);
+  const { data: publicDashboard, isLoading, isFetching, error } = useGetPublicDashboardQuery(dashboard.state.uid!);
   const [deletePublicDashboard, { isLoading: isDeleteLoading }] = useDeletePublicDashboardMutation();
+
+  const notifyApp = useAppNotification();
+  const wasFetching = useRef(false);
+  useEffect(() => {
+    // A failure cached before the drawer opened can be stale, so report only a request the drawer saw finish.
+    if (wasFetching.current && !isFetching && isFetchError(error) && config.publicDashboardsEnabled) {
+      notifyApp.error(error.data.message);
+    }
+    wasFetching.current = isFetching;
+  }, [isFetching, error, notifyApp]);
 
   const onRevokeClick = () => {
     setShowRevokeAccess(true);

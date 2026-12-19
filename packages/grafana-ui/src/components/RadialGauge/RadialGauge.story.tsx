@@ -25,10 +25,16 @@ interface StoryProps extends RadialGaugeProps {
 }
 
 const meta: Meta<StoryProps> = {
-  title: 'Plugins/RadialGauge',
+  id: 'plugins-radialgauge',
+  title: 'Plugins/Deprecated/RadialGauge',
   component: RadialGauge,
   excludeStories: ['RadialGaugeExample'],
   parameters: {
+    docs: {
+      description: {
+        component: 'Deprecated. Use `PanelRenderer` from `@grafana/runtime` with `pluginId="gauge"` to render a gauge.',
+      },
+    },
     controls: {
       exclude: ['theme', 'values', 'vizCount'],
     },
@@ -88,7 +94,7 @@ export const Basic: StoryFn<StoryProps> = (args) => {
     const color = args.colorScheme === FieldColorModeId.Fixed ? colors[i % colors.length] : undefined;
 
     visualizations.push(
-      <RadialGaugeExample {...args} key={i} color={color} seriesCount={0} vizCount={args.seriesCount} />
+      <RadialGaugeExample key={i} {...args} color={color} seriesCount={0} vizCount={args.seriesCount} />
     );
   }
 

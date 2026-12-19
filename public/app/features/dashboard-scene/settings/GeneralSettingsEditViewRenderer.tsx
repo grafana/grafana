@@ -40,7 +40,7 @@ export function GeneralSettingsEditViewRenderer({ model }: SceneComponentProps<G
   const { sync: graphTooltip } = model.getCursorSync()?.useState() || {};
   const { timeZone, weekStart, UNSAFE_nowDelay: nowDelay } = model.getTimeRange().useState();
   const { intervals } = model.getRefreshPicker().useState();
-  const { hideTimeControls } = model.getDashboardControls().useState();
+  const { hideTimeControls, hideControlsInKiosk } = model.getDashboardControls().useState();
   const { enabled: liveNow } = model.getLiveNowTimer().useState();
   const EDITABLE_OPTIONS = [
     {
@@ -138,6 +138,7 @@ export function GeneralSettingsEditViewRenderer({ model }: SceneComponentProps<G
                 onChange={dashboard.isManagedRepository() ? model.onProvisionedFolderChange : model.onFolderChange}
                 repositoryName={dashboard.getManagerIdentity()}
                 excludeUIDs={meta?.folderUid ? [meta.folderUid] : undefined}
+                permission="create"
               />
             </Field>
           )}
@@ -147,9 +148,7 @@ export function GeneralSettingsEditViewRenderer({ model }: SceneComponentProps<G
             <MoveProvisionedDashboardDrawer
               dashboard={dashboard}
               targetFolderUID={moveModalProps.targetFolderUID}
-              targetFolderTitle={moveModalProps.targetFolderTitle}
               onDismiss={model.onMoveModalDismiss}
-              onSuccess={model.onMoveSuccess}
             />
           )}
 
@@ -173,6 +172,21 @@ export function GeneralSettingsEditViewRenderer({ model }: SceneComponentProps<G
             )}
           >
             <RadioButtonGroup value={defaultGrid} options={DEFAULT_GRID_OPTIONS} onChange={model.onDefaultGridChange} />
+          </Field>
+
+          <Field
+            noMargin
+            label={t('dashboard-settings.general.hide-controls-in-kiosk-label', 'Hide controls in kiosk mode')}
+            description={t(
+              'dashboard-settings.general.hide-controls-in-kiosk-description',
+              'Hide the time picker, variables, links, and other dashboard controls when in kiosk mode.'
+            )}
+          >
+            <Switch
+              id="hide-controls-in-kiosk-toggle"
+              value={hideControlsInKiosk === true}
+              onChange={(e) => model.onHideControlsInKioskChange(e.currentTarget.checked)}
+            />
           </Field>
         </Box>
 

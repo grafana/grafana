@@ -1,16 +1,7 @@
-import { test, expect } from '../fixtures';
+import { expect, test } from '../fixtures';
 import { flows, type Variable } from '../helpers';
 
-import { importVariableTestDashboard, saveAndGotoDashboardUrl } from './flows';
-
-test.use({
-  featureToggles: {
-    dashboardNewLayouts: true,
-    dashboardUndoRedo: true,
-    groupByVariable: true,
-    dashboardUnifiedDrilldownControls: false,
-  },
-});
+import { importVariableTestDashboard, saveAndGotoDashboardUrl } from './helpers/flows';
 
 test.describe(
   'Dashboard edit - Ad hoc variables',
@@ -53,7 +44,7 @@ test.describe(
 
       await controls.enterEditMode();
       await sidebar.toolbar.clickButton('Outline');
-      await sidebar.contentOutline.toggleNode('Variables');
+      await sidebar.contentOutline.toggleNode('Filters');
       await sidebar.contentOutline.clickItem(variable.label);
 
       await expect(sidebar.getPaneTitle()).toHaveText('Filter');

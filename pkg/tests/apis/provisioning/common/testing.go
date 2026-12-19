@@ -37,43 +37,22 @@ import (
 	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/rest"
 
-	dashboardV0 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v0alpha1"
-	dashboardV1 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v1"
-	dashboardsV2 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v2"
-	dashboardsV2alpha1 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v2alpha1"
-	dashboardsV2beta1 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v2beta1"
 	folder "github.com/grafana/grafana/apps/folder/pkg/apis/folder/v1"
 	provisioning "github.com/grafana/grafana/apps/provisioning/pkg/apis/provisioning/v0alpha1"
 	githubConnection "github.com/grafana/grafana/apps/provisioning/pkg/connection/github"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
-	grafanarest "github.com/grafana/grafana/pkg/apiserver/rest"
 	"github.com/grafana/grafana/pkg/infra/db"
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/jobs"
-	"github.com/grafana/grafana/pkg/services/featuremgmt"
-	"github.com/grafana/grafana/pkg/setting"
 	"github.com/grafana/grafana/pkg/tests/apis"
+	"github.com/grafana/grafana/pkg/tests/apis/provisioning/fixture"
 	"github.com/grafana/grafana/pkg/tests/testinfra"
 	"github.com/grafana/grafana/pkg/util/testutil"
 	"github.com/grafana/nanogit/gittest"
 )
 
 const (
-	WaitTimeoutDefault  = 60 * time.Second
-	WaitIntervalDefault = 100 * time.Millisecond
-
-	// waitTimeoutCleanup is the per-step budget for non-folder steps in
-	// CleanupAllResources (repositories, connections, dashboards). It is
-	// larger than the default per-operation wait because finalizers and
-	// controller reconciliation can briefly hold these resources past the
-	// initial delete call.
-	waitTimeoutCleanup = 2 * WaitTimeoutDefault
-
-	// waitTimeoutFolderCleanup is the budget for the folders step in
-	// CleanupAllResources. Folders are force-deleted, so this is no longer
-	// gated on the eventually-consistent empty-folder check; the larger budget
-	// is a safety margin for the delete/list round-trips under SQLite write
-	// contention when many folders are left over.
-	waitTimeoutFolderCleanup = 4 * WaitTimeoutDefault
+	WaitTimeoutDefault  = fixture.WaitTimeoutDefault
+	WaitIntervalDefault = fixture.WaitIntervalDefault
 )
 
 //nolint:gosec // Test RSA private key (generated for testing purposes only, never used in production)
@@ -105,86 +84,16 @@ exECgYBFAGKYTIeGAvhIvD5TphLpbCyeVLBIq5hRyrdRY+6Iwqdr5PGvLPKwin5+
 u5/wOyuHp1cIBnjeN41/pluOWFBHI9xLW3ExLtmYMiecJ8VdRA==
 -----END RSA PRIVATE KEY-----` // trufflehog:ignore
 
-type ProvisioningTestHelper struct {
-	*apis.K8sTestHelper
-	ProvisioningPath string
-	Namespace        string // Namespace for this helper (set by WithNamespace or defaults to "default")
+type ProvisioningTestHelper struct{ *fixture.Helper }
 
-	// Default clients for Org1 (backwards compatibility)
-	Repositories       *apis.K8sResourceClient
-	Connections        *apis.K8sResourceClient
-	Jobs               *apis.K8sResourceClient
-	Folders            *apis.K8sResourceClient
-	DashboardsV0       *apis.K8sResourceClient
-	DashboardsV1       *apis.K8sResourceClient
-	DashboardsV2       *apis.K8sResourceClient
-	DashboardsV2alpha1 *apis.K8sResourceClient
-	DashboardsV2beta1  *apis.K8sResourceClient
-	AdminREST          *rest.RESTClient
-	EditorREST         *rest.RESTClient
-	ViewerREST         *rest.RESTClient
-}
-
-// WithNamespace returns a new ProvisioningTestHelper scoped to the specified namespace and user.
-// This is useful for multi-org testing where you need separate helpers for different organizations.
 func (h *ProvisioningTestHelper) WithNamespace(t *testing.T, namespace string, user apis.User) *ProvisioningTestHelper {
 	t.Helper()
-	gv := &schema.GroupVersion{Group: "provisioning.grafana.app", Version: "v0alpha1"}
+	return &ProvisioningTestHelper{h.Helper.WithNamespace(t, namespace, user)}
+}
 
-	return &ProvisioningTestHelper{
-		ProvisioningPath: h.ProvisioningPath,
-		Namespace:        namespace,
-		K8sTestHelper:    h.K8sTestHelper,
-
-		Repositories: h.GetResourceClient(apis.ResourceClientArgs{
-			User:      user,
-			Namespace: namespace,
-			GVR:       provisioning.RepositoryResourceInfo.GroupVersionResource(),
-		}),
-		Connections: h.GetResourceClient(apis.ResourceClientArgs{
-			User:      user,
-			Namespace: namespace,
-			GVR:       provisioning.ConnectionResourceInfo.GroupVersionResource(),
-		}),
-		Jobs: h.GetResourceClient(apis.ResourceClientArgs{
-			User:      user,
-			Namespace: namespace,
-			GVR:       provisioning.JobResourceInfo.GroupVersionResource(),
-		}),
-		Folders: h.GetResourceClient(apis.ResourceClientArgs{
-			User:      user,
-			Namespace: namespace,
-			GVR:       folder.FolderResourceInfo.GroupVersionResource(),
-		}),
-		DashboardsV0: h.GetResourceClient(apis.ResourceClientArgs{
-			User:      user,
-			Namespace: namespace,
-			GVR:       dashboardV0.DashboardResourceInfo.GroupVersionResource(),
-		}),
-		DashboardsV1: h.GetResourceClient(apis.ResourceClientArgs{
-			User:      user,
-			Namespace: namespace,
-			GVR:       dashboardV1.DashboardResourceInfo.GroupVersionResource(),
-		}),
-		DashboardsV2: h.GetResourceClient(apis.ResourceClientArgs{
-			User:      user,
-			Namespace: namespace,
-			GVR:       dashboardsV2.DashboardResourceInfo.GroupVersionResource(),
-		}),
-		DashboardsV2alpha1: h.GetResourceClient(apis.ResourceClientArgs{
-			User:      user,
-			Namespace: namespace,
-			GVR:       dashboardsV2alpha1.DashboardResourceInfo.GroupVersionResource(),
-		}),
-		DashboardsV2beta1: h.GetResourceClient(apis.ResourceClientArgs{
-			User:      user,
-			Namespace: namespace,
-			GVR:       dashboardsV2beta1.DashboardResourceInfo.GroupVersionResource(),
-		}),
-		AdminREST:  user.RESTClient(t, gv),
-		EditorREST: user.RESTClient(t, gv),
-		ViewerREST: user.RESTClient(t, gv),
-	}
+func NewProvisioningTestHelper(t *testing.T, k8sHelper *apis.K8sTestHelper, provisioningPath string) *ProvisioningTestHelper {
+	t.Helper()
+	return &ProvisioningTestHelper{fixture.New(t, k8sHelper, provisioningPath)}
 }
 
 // Cleanup deletes all provisioning resources in the helper's namespace.
@@ -217,7 +126,8 @@ func (h *ProvisioningTestHelper) Cleanup(t *testing.T) {
 	}
 }
 
-func (h *ProvisioningTestHelper) SyncAndWait(t *testing.T, repo string, options *provisioning.SyncJobOptions) {
+// SyncAndWait runs a pull for repo and returns the finished job.
+func (h *ProvisioningTestHelper) SyncAndWait(t *testing.T, repo string, options *provisioning.SyncJobOptions) *unstructured.Unstructured {
 	t.Helper()
 
 	if options == nil {
@@ -274,6 +184,7 @@ func (h *ProvisioningTestHelper) SyncAndWait(t *testing.T, repo string, options 
 		errs := MustNestedStringSlice(job.Object, "status", "errors")
 		t.Fatalf("sync job %q for repo %q ended in error state; errors: %v", name, repo, errs)
 	}
+	return job
 }
 
 func (h *ProvisioningTestHelper) TriggerJobAndWaitForSuccess(t *testing.T, repo string, spec provisioning.JobSpec) {
@@ -337,29 +248,28 @@ func (h *ProvisioningTestHelper) TriggerJobAndWaitForComplete(t *testing.T, repo
 	return h.AwaitJob(t, unstruct)
 }
 
-// CreatePullJob creates a pull Job resource directly, bypassing the
-// repositories/{name}/jobs subresource, and returns the created object. The
-// repository name need not refer to an existing repository — this lets tests
-// drive the job pipeline (pickup, processing, archival) without standing up a
-// repository. A job against a missing repository fails fast and is archived.
-func (h *ProvisioningTestHelper) CreatePullJob(t *testing.T, jobName, repository string) *unstructured.Unstructured {
+// BuildJob builds a Job object from a spec. It has no name, because the admission
+// mutator sets the name and the repository label.
+func (h *ProvisioningTestHelper) BuildJob(t *testing.T, spec provisioning.JobSpec) *unstructured.Unstructured {
 	t.Helper()
-	job := &unstructured.Unstructured{Object: map[string]any{
+
+	var specObj map[string]any
+	require.NoError(t, json.Unmarshal(AsJSON(spec), &specObj))
+
+	return &unstructured.Unstructured{Object: map[string]any{
 		"apiVersion": "provisioning.grafana.app/v0alpha1",
 		"kind":       "Job",
-		"metadata": map[string]any{
-			"name":      jobName,
-			"namespace": h.Namespace,
-			"labels":    map[string]any{jobs.LabelRepository: repository},
-		},
-		"spec": map[string]any{
-			"action":     string(provisioning.JobActionPull),
-			"repository": repository,
-			"pull":       map[string]any{},
-		},
+		"metadata":   map[string]any{"namespace": h.Namespace},
+		"spec":       specObj,
 	}}
-	created, err := h.Jobs.Resource.Create(t.Context(), job, metav1.CreateOptions{})
-	require.NoError(t, err, "should create job %s directly", jobName)
+}
+
+// CreateJob creates a Job directly on the jobs resource and returns the created object.
+func (h *ProvisioningTestHelper) CreateJob(t *testing.T, spec provisioning.JobSpec) *unstructured.Unstructured {
+	t.Helper()
+
+	created, err := h.Jobs.Resource.Create(t.Context(), h.BuildJob(t, spec), metav1.CreateOptions{})
+	require.NoError(t, err, "should create %s job for repository %s", spec.Action, spec.Repository)
 	return created
 }
 
@@ -368,7 +278,7 @@ func (h *ProvisioningTestHelper) AwaitLatestHistoricJob(t *testing.T, repo strin
 	t.Helper()
 	// Wait until no active jobs for this repo
 	require.EventuallyWithT(t, func(collect *assert.CollectT) {
-		list, err := h.Jobs.Resource.List(context.Background(), metav1.ListOptions{})
+		list, err := h.Jobs.Resource.List(t.Context(), metav1.ListOptions{})
 		if !assert.NoError(collect, err, "failed to list active jobs") {
 			return
 		}
@@ -385,7 +295,7 @@ func (h *ProvisioningTestHelper) AwaitLatestHistoricJob(t *testing.T, repo strin
 	}, WaitTimeoutDefault, WaitIntervalDefault, "job queue must be empty before reading historic jobs")
 
 	// Fetch historic jobs and pick the newest by creationTimestamp
-	result, err := h.Repositories.Resource.Get(context.Background(), repo, metav1.GetOptions{}, "jobs")
+	result, err := h.Repositories.Resource.Get(t.Context(), repo, metav1.GetOptions{}, "jobs")
 	require.NoError(t, err, "failed to list historic jobs")
 	list, err := result.ToList()
 	require.NoError(t, err, "results should be a list")
@@ -424,34 +334,6 @@ func (h *ProvisioningTestHelper) AwaitJobSuccess(t *testing.T, job *unstructured
 		"historic job '%s' was not successful (message: %q)", job.GetName(), lastMessage)
 }
 
-func (h *ProvisioningTestHelper) AwaitJob(t *testing.T, job *unstructured.Unstructured) *unstructured.Unstructured {
-	t.Helper()
-
-	repo := job.GetLabels()[jobs.LabelRepository]
-	require.NotEmpty(t, repo)
-
-	var lastResult *unstructured.Unstructured
-	require.EventuallyWithT(t, func(collect *assert.CollectT) {
-		result, err := h.Repositories.Resource.Get(t.Context(), repo, metav1.GetOptions{},
-			"jobs", string(job.GetUID()))
-
-		if !assert.False(collect, apierrors.IsNotFound(err)) {
-			collect.Errorf("job '%s' not found, still waiting for it to complete", job.GetName())
-			return
-		}
-
-		assert.NoError(collect, err, "failed to get job '%s' to be found", job.GetName())
-		if err != nil {
-			return
-		}
-
-		lastResult = result
-	}, WaitTimeoutDefault, WaitIntervalDefault)
-	require.NotNil(t, lastResult, "expected job result to be non-nil")
-
-	return lastResult
-}
-
 func (h *ProvisioningTestHelper) AwaitJobs(t *testing.T, repoName string) {
 	t.Helper()
 
@@ -464,7 +346,7 @@ func (h *ProvisioningTestHelper) AwaitJobs(t *testing.T, repoName string) {
 		}
 
 		// Wait for all current jobs for the repository to disappear (i.e. complete/fail).
-		j, err := h.Jobs.Resource.List(context.Background(), metav1.ListOptions{})
+		j, err := h.Jobs.Resource.List(t.Context(), metav1.ListOptions{})
 		require.NoError(t, err, "failed to list active jobs")
 
 		waitUntilComplete := map[string]bool{}
@@ -489,9 +371,9 @@ func (h *ProvisioningTestHelper) AwaitJobs(t *testing.T, repoName string) {
 				SubResource("jobs").
 				Body(body).
 				SetHeader("Content-Type", "application/json").
-				Do(context.Background())
+				Do(t.Context())
 
-			j, err = h.Jobs.Resource.List(context.Background(), metav1.ListOptions{})
+			j, err = h.Jobs.Resource.List(t.Context(), metav1.ListOptions{})
 			require.NoError(t, err, "failed to list active jobs")
 
 			for _, item := range j.Items {
@@ -504,7 +386,7 @@ func (h *ProvisioningTestHelper) AwaitJobs(t *testing.T, repoName string) {
 
 		require.EventuallyWithT(t, func(collect *assert.CollectT) {
 			for elem := range waitUntilComplete {
-				_, err := h.Jobs.Resource.Get(context.Background(), elem, metav1.GetOptions{})
+				_, err := h.Jobs.Resource.Get(t.Context(), elem, metav1.GetOptions{})
 				switch {
 				case err == nil:
 					collect.Errorf("job(%s) for repo %s still exists", elem, repoName)
@@ -527,7 +409,7 @@ func (h *ProvisioningTestHelper) AwaitJobs(t *testing.T, repoName string) {
 		// Then wait for them to be listed as historic jobs
 		var list *unstructured.UnstructuredList
 		require.EventuallyWithT(t, func(collect *assert.CollectT) {
-			result, err := h.Repositories.Resource.Get(context.Background(), repoName, metav1.GetOptions{}, "jobs")
+			result, err := h.Repositories.Resource.Get(t.Context(), repoName, metav1.GetOptions{}, "jobs")
 			if !assert.NoError(collect, err, "failed to list historic jobs") {
 				return
 			}
@@ -609,18 +491,6 @@ func (h *ProvisioningTestHelper) CopyToProvisioningPath(t *testing.T, from, to s
 	require.NoError(t, err, "failed to write file to provisioning path")
 }
 
-// WriteToProvisioningPath writes raw data to a file inside the provisioning path.
-// Parent directories are created automatically.
-func (h *ProvisioningTestHelper) WriteToProvisioningPath(t *testing.T, name string, data []byte) {
-	t.Helper()
-	fullPath := path.Join(h.ProvisioningPath, name)
-	t.Logf("Writing file to provisioning path '%s'", fullPath)
-	err := os.MkdirAll(path.Dir(fullPath), 0o750)
-	require.NoError(t, err, "failed to create directories for provisioning path")
-	err = os.WriteFile(fullPath, data, 0o600)
-	require.NoError(t, err, "failed to write file to provisioning path")
-}
-
 // readTestFile reads a file using the caller's testing.T instead of the shared
 // K8sTestHelper's stored t. This avoids goroutine panics when the shared
 // helper's t belongs to an already-completed test.
@@ -630,20 +500,6 @@ func readTestFile(t *testing.T, fpath string) []byte {
 	require.NoError(t, err, "failed to read test file %s", fpath)
 	require.NotEmpty(t, raw, "test file %s is empty", fpath)
 	return raw
-}
-
-// CleanProvisioningDir removes all entries from the provisioning directory
-// so that leftover files from a previous test don't interfere.
-func (h *ProvisioningTestHelper) CleanProvisioningDir(t *testing.T) {
-	t.Helper()
-	entries, err := os.ReadDir(h.ProvisioningPath)
-	if err != nil {
-		return
-	}
-	for _, entry := range entries {
-		require.NoError(t, os.RemoveAll(filepath.Join(h.ProvisioningPath, entry.Name())),
-			"failed to clean provisioning dir entry %s", entry.Name())
-	}
 }
 
 // DebugState logs the current state of filesystem, repository, and Grafana resources for debugging
@@ -959,6 +815,14 @@ func (h *ProvisioningTestHelper) CreateLocalRepo(t *testing.T, repo TestRepo) {
 	require.NoError(t, err)
 	h.WaitForHealthyRepository(t, repo.Name)
 
+	if !repo.SkipSync {
+		// The controller queues its own "<repo>-sync" as the repo turns healthy,
+		// and our sync below reuses that name. On SQLite the two jobs' watch
+		// events can arrive out of order, which loses our job in the job
+		// driver's informer, so let the controller's job finish and go first.
+		h.waitForControllerSync(t, repo.Name)
+	}
+
 	for from, to := range repo.Copies {
 		if repo.LocalPath != "" {
 			fullPath := path.Join(localPath, to)
@@ -979,6 +843,36 @@ func (h *ProvisioningTestHelper) CreateLocalRepo(t *testing.T, repo TestRepo) {
 	} else {
 		h.DebugState(t, repo.Name, "AFTER REPO CREATION")
 	}
+}
+
+// waitForControllerSync waits until the repository's sync is no longer pending
+// or working and no active job for it remains. Unlike AwaitJobs it never
+// queues a job itself.
+func (h *ProvisioningTestHelper) waitForControllerSync(t *testing.T, repo string) {
+	t.Helper()
+
+	require.EventuallyWithT(t, func(collect *assert.CollectT) {
+		obj, err := h.Repositories.Resource.Get(t.Context(), repo, metav1.GetOptions{})
+		if !assert.NoError(collect, err, "failed to get repository %s", repo) {
+			return
+		}
+		state := MustNestedString(obj.Object, "status", "sync", "state")
+		assert.NotContains(collect,
+			[]string{string(provisioning.JobStatePending), string(provisioning.JobStateWorking)},
+			state, "controller sync for repository %s is still %q", repo, state)
+
+		list, err := h.Jobs.Resource.List(t.Context(), metav1.ListOptions{})
+		if !assert.NoError(collect, err, "failed to list active jobs") {
+			return
+		}
+		var active []string
+		for _, item := range list.Items {
+			if item.GetLabels()[jobs.LabelRepository] == repo {
+				active = append(active, item.GetName())
+			}
+		}
+		assert.Empty(collect, active, "repository %s still has active jobs", repo)
+	}, WaitTimeoutDefault, WaitIntervalDefault, "controller sync for repository %s should finish", repo)
 }
 
 // filterManagedResources returns the resources managed by repoName.
@@ -1219,22 +1113,26 @@ func (h *ProvisioningTestHelper) RequireSingleRepoDashboard(t *testing.T, repoNa
 	return &dashboard
 }
 
-// TriggerConnectionReconciliation forces the controller to re-process a connection
-// by touching its status (aging the health timestamp by 1ms). A merge patch on the
-// status subresource carries no resourceVersion, so it never conflicts with
-// concurrent controller reconciliations.
+// TriggerConnectionReconciliation forces the controller to re-process a connection by touching
+// its status (aging the health timestamp by 1ms). The patch carries no resourceVersion, but the
+// apiserver still read-modify-writes it, so it races with the controller's own status writes.
 func (h *ProvisioningTestHelper) TriggerConnectionReconciliation(t *testing.T, name string) {
 	t.Helper()
-	statusPatch, err := json.Marshal(map[string]any{
-		"status": map[string]any{
-			"health": map[string]any{
-				"checked": time.Now().UnixMilli() - 1,
+	err := RetryOnConflict(t, func() error {
+		statusPatch, err := json.Marshal(map[string]any{
+			"status": map[string]any{
+				"health": map[string]any{
+					"checked": time.Now().UnixMilli() - 1,
+				},
 			},
-		},
+		})
+		if err != nil {
+			return err
+		}
+		_, err = h.Connections.Resource.Patch(t.Context(), name,
+			types.MergePatchType, statusPatch, metav1.PatchOptions{}, "status")
+		return err
 	})
-	require.NoError(t, err)
-	_, err = h.Connections.Resource.Patch(t.Context(), name,
-		types.MergePatchType, statusPatch, metav1.PatchOptions{}, "status")
 	require.NoError(t, err, "failed to patch status for connection %s", name)
 }
 
@@ -1285,23 +1183,6 @@ func (h *ProvisioningTestHelper) TriggerRepositoryReconciliation(t *testing.T, n
 	_, err = h.Repositories.Resource.Patch(t.Context(), name,
 		types.MergePatchType, statusPatch, metav1.PatchOptions{}, "status")
 	require.NoError(t, err, "failed to patch status for repository %s", name)
-}
-
-// WaitForHealthyRepository waits for a repository to become healthy.
-func (h *ProvisioningTestHelper) WaitForHealthyRepository(t *testing.T, name string) {
-	require.EventuallyWithT(t, func(collect *assert.CollectT) {
-		repoStatus, err := h.Repositories.Resource.Get(t.Context(), name, metav1.GetOptions{})
-		if !assert.NoError(collect, err, "failed to get repository status") {
-			return
-		}
-		errType := MustNestedString(repoStatus.Object, "status", "health", "error")
-		assert.Empty(collect, errType, "repository %s has health error: %s - %v", name, errType, repoStatus.Object)
-		msgs := MustNestedStringSlice(repoStatus.Object, "status", "health", "message")
-		assert.Empty(collect, msgs, "repository %s has health messages: %v", name, msgs)
-		status, found := mustNestedBool(repoStatus.Object, "status", "health", "healthy")
-		assert.True(collect, found, "repository %s does not have health status", name)
-		assert.True(collect, status, "repository %s is not healthy yet", name)
-	}, WaitTimeoutDefault, WaitIntervalDefault, "repository %s should become healthy", name)
 }
 
 func (h *ProvisioningTestHelper) WaitForUnhealthyRepository(t *testing.T, name string) {
@@ -1530,11 +1411,6 @@ type GrafanaOption func(opts *testinfra.GrafanaOpts)
 // Useful for debugging a test in development.
 //
 
-// WithoutProvisioningFolderMetadata disables the FlagProvisioningFolderMetadata feature toggle.
-func WithoutProvisioningFolderMetadata(opts *testinfra.GrafanaOpts) {
-	opts.DisableFeatureToggles = append(opts.DisableFeatureToggles, featuremgmt.FlagProvisioningFolderMetadata)
-}
-
 func WithRepositoryTypes(types []string) GrafanaOption {
 	return func(opts *testinfra.GrafanaOpts) {
 		opts.ProvisioningRepositoryTypes = types
@@ -1544,6 +1420,14 @@ func WithRepositoryTypes(types []string) GrafanaOption {
 func WithConnectionTypes(types []string) GrafanaOption {
 	return func(opts *testinfra.GrafanaOpts) {
 		opts.ProvisioningConnectionTypes = types
+	}
+}
+
+// WithProvisioningBootstrapPath sets [provisioning] bootstrap_path. The directory and its files
+// must exist before the server starts.
+func WithProvisioningBootstrapPath(path string) GrafanaOption {
+	return func(opts *testinfra.GrafanaOpts) {
+		opts.ProvisioningBootstrapPath = path
 	}
 }
 
@@ -1640,16 +1524,6 @@ func WithNATSReListOnly(resync time.Duration) GrafanaOption {
 	}
 }
 
-// WithKeysOnlyReList sets [provisioning] keys_only_relist, so the connection
-// informer's periodic re-list asks storage for keys instead of whole objects.
-// Off by default in Grafana, so a test that wants the keys path must say so, and
-// the tests that do not keep covering the full-object path.
-func WithKeysOnlyReList() GrafanaOption {
-	return func(opts *testinfra.GrafanaOpts) {
-		opts.ProvisioningKeysOnlyReList = true
-	}
-}
-
 // WithProvisioningHistoryExpiration overrides [provisioning] history_expiration,
 // which is both the HistoricJob retention and the historic-job informer's
 // resync. A short value lets tests exercise the re-list-driven cleanup quickly.
@@ -1671,130 +1545,35 @@ func WithoutExportFeatureFlag(opts *testinfra.GrafanaOpts) {
 	opts.EnableFeatureToggles = filtered
 }
 
-func defaultGrafanaOpts(provisioningPath string) testinfra.GrafanaOpts {
-	return testinfra.GrafanaOpts{
-		EnableFeatureToggles: []string{
-			featuremgmt.FlagProvisioningExport,
-			// Lets CleanupAllResources force-delete folders (gracePeriodSeconds=0),
-			// bypassing the eventually-consistent "folder is empty" admission check.
-			// Normal (non-force) deletes still enforce the check, so test behavior
-			// outside cleanup is unchanged.
-			featuremgmt.FlagKubernetesFolderCascadeDelete,
-		},
-		// Provisioning requires resources to be fully migrated to unified storage.
-		// Mode5 ensures reads/writes go to unified storage, and EnableMigration
-		// enables the data migration at startup to migrate legacy data.
-		UnifiedStorageConfig: map[string]setting.UnifiedStorageConfig{
-			"dashboards.dashboard.grafana.app": {
-				DualWriterMode:  grafanarest.Mode5,
-				EnableMigration: true,
-			},
-			"folders.folder.grafana.app": {
-				DualWriterMode:  grafanarest.Mode5,
-				EnableMigration: true,
-			},
-		},
-		// Longer batched RV WithTx deadline via [unified_storage] resource_version_batch_transaction_timeout.
-		UnifiedStorageResourceVersionBatchTransactionTimeout: 60 * time.Second,
-		PermittedProvisioningPaths:                           ".|" + provisioningPath,
-		// Allow folder, instance, and folderless sync targets for tests
-		// (instance is needed for export jobs, folder for most operations,
-		// folderless for top-level sync without a wrapper folder)
-		ProvisioningAllowedTargets: []string{"folder", "instance", "folderless"},
-		// Tests use a local Gitea server over http:// with a token, so permit the
-		// otherwise-rejected http:// + token combination.
-		ProvisioningAllowInsecure: true,
-	}
+// DefaultGrafanaOpts configures unified storage and allowed sync targets for provisioning tests.
+func DefaultGrafanaOpts(provisioningPath string) testinfra.GrafanaOpts {
+	return fixture.DefaultGrafanaOpts(provisioningPath)
 }
 
-func buildProvisioningHelper(t *testing.T, k8sHelper *apis.K8sTestHelper, provisioningPath string) *ProvisioningTestHelper {
+func buildProvisioningHelper(t *testing.T, k8sHelper *apis.K8sTestHelper, provisioningPath string, opts testinfra.GrafanaOpts) *ProvisioningTestHelper {
 	t.Helper()
 
 	k8sHelper.GetEnv().GithubRepoFactory.Client = ghmock.NewMockedHTTPClient()
 
-	repositories := k8sHelper.GetResourceClient(apis.ResourceClientArgs{
-		User:      k8sHelper.Org1.Admin,
-		Namespace: "default", // actually org1
-		GVR:       provisioning.RepositoryResourceInfo.GroupVersionResource(),
-	})
-	connections := k8sHelper.GetResourceClient(apis.ResourceClientArgs{
-		User:      k8sHelper.Org1.Admin,
-		Namespace: "default",
-		GVR:       provisioning.ConnectionResourceInfo.GroupVersionResource(),
-	})
-	jobsClient := k8sHelper.GetResourceClient(apis.ResourceClientArgs{
-		User:      k8sHelper.Org1.Admin,
-		Namespace: "default",
-		GVR:       provisioning.JobResourceInfo.GroupVersionResource(),
-	})
-	foldersClient := k8sHelper.GetResourceClient(apis.ResourceClientArgs{
-		User:      k8sHelper.Org1.Admin,
-		Namespace: "default",
-		GVR:       folder.FolderResourceInfo.GroupVersionResource(),
-	})
-	dashboardsV0 := k8sHelper.GetResourceClient(apis.ResourceClientArgs{
-		User:      k8sHelper.Org1.Admin,
-		Namespace: "default",
-		GVR:       dashboardV0.DashboardResourceInfo.GroupVersionResource(),
-	})
-	dashboardsV1 := k8sHelper.GetResourceClient(apis.ResourceClientArgs{
-		User:      k8sHelper.Org1.Admin,
-		Namespace: "default",
-		GVR:       dashboardV1.DashboardResourceInfo.GroupVersionResource(),
-	})
-	dashboardsV2Client := k8sHelper.GetResourceClient(apis.ResourceClientArgs{
-		User:      k8sHelper.Org1.Admin,
-		Namespace: "default",
-		GVR:       dashboardsV2.DashboardResourceInfo.GroupVersionResource(),
-	})
-	dashboardsV2alpha1Client := k8sHelper.GetResourceClient(apis.ResourceClientArgs{
-		User:      k8sHelper.Org1.Admin,
-		Namespace: "default",
-		GVR:       dashboardsV2alpha1.DashboardResourceInfo.GroupVersionResource(),
-	})
-	dashboardsV2beta1Client := k8sHelper.GetResourceClient(apis.ResourceClientArgs{
-		User:      k8sHelper.Org1.Admin,
-		Namespace: "default",
-		GVR:       dashboardsV2beta1.DashboardResourceInfo.GroupVersionResource(),
-	})
+	h := NewProvisioningTestHelper(t, k8sHelper, provisioningPath)
 
-	gv := &schema.GroupVersion{Group: "provisioning.grafana.app", Version: "v0alpha1"}
-	adminClient := k8sHelper.Org1.Admin.RESTClient(t, gv)
-	editorClient := k8sHelper.Org1.Editor.RESTClient(t, gv)
-	viewerClient := k8sHelper.Org1.Viewer.RESTClient(t, gv)
-
-	h := &ProvisioningTestHelper{
-		ProvisioningPath: provisioningPath,
-		Namespace:        "default", // Default namespace (org1)
-		K8sTestHelper:    k8sHelper,
-
-		Repositories:       repositories,
-		Connections:        connections,
-		AdminREST:          adminClient,
-		EditorREST:         editorClient,
-		ViewerREST:         viewerClient,
-		Jobs:               jobsClient,
-		Folders:            foldersClient,
-		DashboardsV0:       dashboardsV0,
-		DashboardsV1:       dashboardsV1,
-		DashboardsV2:       dashboardsV2Client,
-		DashboardsV2alpha1: dashboardsV2alpha1Client,
-		DashboardsV2beta1:  dashboardsV2beta1Client,
+	// A bootstrap repository is registered at startup and never re-registered, so
+	// wiping it here would leave the test nothing to assert on.
+	if opts.ProvisioningBootstrapPath == "" {
+		h.CleanupAllResources(t)
 	}
-
-	h.CleanupAllResources(t)
 
 	return h
 }
 
 func RunGrafana(t *testing.T, options ...GrafanaOption) *ProvisioningTestHelper {
 	provisioningPath := t.TempDir()
-	opts := defaultGrafanaOpts(provisioningPath)
+	opts := DefaultGrafanaOpts(provisioningPath)
 	for _, o := range options {
 		o(&opts)
 	}
 	k8sHelper := apis.NewK8sTestHelper(t, opts)
-	return buildProvisioningHelper(t, k8sHelper, provisioningPath)
+	return buildProvisioningHelper(t, k8sHelper, provisioningPath, opts)
 }
 
 // RunGrafanaShared is like RunGrafana but the server shutdown is not tied to
@@ -1802,10 +1581,10 @@ func RunGrafana(t *testing.T, options ...GrafanaOption) *ProvisioningTestHelper 
 // function (typically in TestMain after m.Run). The provisioning path uses
 // os.MkdirTemp so it survives beyond the initializing test's lifetime.
 func runGrafanaShared(t *testing.T, options ...GrafanaOption) (*ProvisioningTestHelper, func()) {
-	provisioningPath, err := os.MkdirTemp("", "grafana-provisioning-*")
+	provisioningPath, err := os.MkdirTemp("", "grafana-provisioning-*") //nolint:usetesting // must outlive the initializing test
 	require.NoError(t, err, "failed to create shared provisioning temp dir")
 
-	opts := defaultGrafanaOpts(provisioningPath)
+	opts := DefaultGrafanaOpts(provisioningPath)
 	for _, o := range options {
 		o(&opts)
 	}
@@ -1814,100 +1593,14 @@ func runGrafanaShared(t *testing.T, options ...GrafanaOption) (*ProvisioningTest
 		serverShutdown()
 		_ = os.RemoveAll(provisioningPath)
 	}
-	return buildProvisioningHelper(t, k8sHelper, provisioningPath), shutdownFunc
+	return buildProvisioningHelper(t, k8sHelper, provisioningPath, opts), shutdownFunc
 }
 
-// deleteAndWait deletes all resources from a dynamic client and polls until
-// none remain. It retries deletes on each iteration to handle transient
-// resource-version conflicts from concurrent controller updates. deleteOpts is
-// applied to every delete (e.g. gracePeriodSeconds=0 to force-delete folders
-// past the empty-folder admission check).
-func deleteAndWait(ctx context.Context, client dynamic.ResourceInterface, timeout time.Duration, deleteOpts metav1.DeleteOptions) error {
-	list, err := client.List(ctx, metav1.ListOptions{})
-	if err != nil {
-		return fmt.Errorf("deleteAndWait: initial list: %w", err)
-	}
-	if len(list.Items) == 0 {
-		return nil
-	}
-
-	var lastErr error
-	for _, item := range list.Items {
-		if err := client.Delete(ctx, item.GetName(), deleteOpts); err != nil && !apierrors.IsNotFound(err) {
-			lastErr = fmt.Errorf("deleteAndWait: delete %q: %w", item.GetName(), err)
-		}
-	}
-
-	timer := time.NewTimer(timeout)
-	defer timer.Stop()
-	ticker := time.NewTicker(200 * time.Millisecond)
-	defer ticker.Stop()
-
-	for {
-		remaining, err := client.List(ctx, metav1.ListOptions{})
-		if err != nil {
-			return fmt.Errorf("deleteAndWait: list while polling: %w", err)
-		}
-		if len(remaining.Items) == 0 {
-			return nil
-		}
-		for _, item := range remaining.Items {
-			if err := client.Delete(ctx, item.GetName(), deleteOpts); err != nil && !apierrors.IsNotFound(err) {
-				lastErr = fmt.Errorf("deleteAndWait: delete %q: %w", item.GetName(), err)
-			}
-		}
-		select {
-		case <-ctx.Done():
-			if lastErr != nil {
-				return fmt.Errorf("deleteAndWait: context cancelled (last delete error: %v): %w", lastErr, ctx.Err())
-			}
-			return fmt.Errorf("deleteAndWait: context cancelled: %w", ctx.Err())
-		case <-timer.C:
-			if lastErr != nil {
-				return fmt.Errorf("deleteAndWait: timed out with %d items remaining (last delete error: %v)", len(remaining.Items), lastErr)
-			}
-			return fmt.Errorf("deleteAndWait: timed out with %d items remaining", len(remaining.Items))
-		case <-ticker.C:
-		}
-	}
-}
-
-// CleanupAllResources deletes resources in dependency order: repositories
-// reference connections, so they go first; dashboards/folders are cleaned last.
-// It also clears the shared provisioning directory so leftover files from
-// a previous test don't leak into the next one.
-// Failures are fatal because cleanup is the primary test-isolation mechanism.
-//
-// Repositories, connections, and dashboards can be briefly blocked by an
-// eventually-consistent signal (finalizers draining orphans, the search index
-// catching up), so they get waitTimeoutCleanup.
-//
-// Folders are force-deleted (gracePeriodSeconds=0, enabled by
-// FlagKubernetesFolderCascadeDelete). The default folder delete is rejected
-// until the search index reflects that the folder is empty, and that index lag
-// is unbounded under SQLite write contention — repeatedly bumping the timeout
-// (see git history) only masks it. Cleanup deletes every folder anyway, so the
-// empty-folder check serves no purpose here; bypassing it makes folder cleanup
-// deterministic instead of racing the index.
-func (h *ProvisioningTestHelper) CleanupAllResources(t *testing.T) {
+// registerCleanupAfterTest schedules CleanupAllResources for when the test has finished; it does not clean
+// now. Neither the test's resources nor any orphan it left are then still there for the next test.
+func (h *ProvisioningTestHelper) registerCleanupAfterTest(t *testing.T) {
 	t.Helper()
-	forceDelete := metav1.DeleteOptions{GracePeriodSeconds: new(int64)} // gracePeriodSeconds=0
-	for _, c := range []struct {
-		name       string
-		client     dynamic.ResourceInterface
-		timeout    time.Duration
-		deleteOpts metav1.DeleteOptions
-	}{
-		{"repositories", h.Repositories.Resource, waitTimeoutCleanup, metav1.DeleteOptions{}},
-		{"connections", h.Connections.Resource, waitTimeoutCleanup, metav1.DeleteOptions{}},
-		{"dashboards", h.DashboardsV1.Resource, waitTimeoutCleanup, metav1.DeleteOptions{}},
-		{"folders", h.Folders.Resource, waitTimeoutFolderCleanup, forceDelete},
-	} {
-		if err := deleteAndWait(t.Context(), c.client, c.timeout, c.deleteOpts); err != nil {
-			t.Fatalf("CleanupAllResources(%s): %v", c.name, err)
-		}
-	}
-	h.CleanProvisioningDir(t)
+	t.Cleanup(func() { h.CleanupAllResources(t) })
 }
 
 // SharedEnv manages a single shared Grafana server for a test package.
@@ -1957,11 +1650,13 @@ func (e *SharedEnv) GetHelper(t *testing.T) *ProvisioningTestHelper {
 }
 
 // GetCleanHelper returns the shared helper after cleaning up all resources
-// from the previous test. This is the standard per-test entry point.
+// from the previous test, and cleans up again once this test has finished.
+// This is the standard per-test entry point.
 func (e *SharedEnv) GetCleanHelper(t *testing.T) *ProvisioningTestHelper {
 	t.Helper()
 	h := e.GetHelper(t)
-	h.CleanupAllResources(t)
+	h.CleanupAllResources(t)      // start from a clean state in case anything is leftover
+	h.registerCleanupAfterTest(t) // and clean up again when the test is done
 	return h
 }
 
@@ -1979,11 +1674,7 @@ func (e *SharedEnv) RunTestMain(m *testing.M) {
 }
 
 func MustNestedString(obj map[string]interface{}, fields ...string) string {
-	v, _, err := unstructured.NestedString(obj, fields...)
-	if err != nil {
-		panic(err)
-	}
-	return v
+	return fixture.MustNestedString(obj, fields...)
 }
 
 func mustNestedBool(obj map[string]interface{}, fields ...string) (bool, bool) {
@@ -1996,11 +1687,7 @@ func mustNestedBool(obj map[string]interface{}, fields ...string) (bool, bool) {
 }
 
 func MustNestedStringSlice(obj map[string]interface{}, fields ...string) []string {
-	v, _, err := unstructured.NestedStringSlice(obj, fields...)
-	if err != nil {
-		panic(err)
-	}
-	return v
+	return fixture.MustNestedStringSlice(obj, fields...)
 }
 
 func mustNestedInt64(obj map[string]interface{}, fields ...string) (int64, bool) {
@@ -2012,8 +1699,7 @@ func mustNestedInt64(obj map[string]interface{}, fields ...string) (int64, bool)
 }
 
 func AsJSON(obj any) []byte {
-	jj, _ := json.Marshal(obj)
-	return jj
+	return fixture.AsJSON(obj)
 }
 
 // ToUnstructured converts a typed K8s object to an unstructured representation
@@ -2029,9 +1715,7 @@ func ToUnstructured[T any](obj *T) (*unstructured.Unstructured, error) {
 // FromUnstructured converts an unstructured object to a typed K8s object
 // using the canonical DefaultUnstructuredConverter.
 func FromUnstructured[T any](obj *unstructured.Unstructured) (*T, error) {
-	result := new(T)
-	err := k8sruntime.DefaultUnstructuredConverter.FromUnstructured(obj.Object, result)
-	return result, err
+	return fixture.FromUnstructured[T](obj)
 }
 
 // MustToUnstructured is a test-fatal wrapper around ToUnstructured.
@@ -2045,9 +1729,7 @@ func MustToUnstructured[T any](t *testing.T, obj *T) *unstructured.Unstructured 
 // MustFromUnstructured is a test-fatal wrapper around FromUnstructured.
 func MustFromUnstructured[T any](t *testing.T, obj *unstructured.Unstructured) *T {
 	t.Helper()
-	result, err := FromUnstructured[T](obj)
-	require.NoError(t, err)
-	return result
+	return fixture.MustFromUnstructured[T](t, obj)
 }
 
 // ParseTestResults extracts TestResults from an API response k8sruntime.Object.
@@ -2436,10 +2118,20 @@ func (h *ProvisioningTestHelper) UpdateGithubConnection(
 	}
 
 	var res *unstructured.Unstructured
-	require.EventuallyWithT(t, func(collect *assert.CollectT) {
+	// The controller can write status between the caller's read and this update.
+	// Each attempt uses the latest resourceVersion so a conflict can resolve.
+	err = RetryOnConflict(t, func() error {
+		latest, getErr := h.Connections.Resource.Get(t.Context(), connection.GetName(), metav1.GetOptions{})
+		if getErr != nil {
+			return getErr
+		}
+		connection.SetResourceVersion(latest.GetResourceVersion())
 		res, err = h.Connections.Resource.Update(t.Context(), connection, metav1.UpdateOptions{FieldValidation: "Strict"})
-		require.NoError(collect, err)
-	}, WaitTimeoutDefault, WaitIntervalDefault, "connection should be updated")
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
 
 	return res, nil
 }
@@ -2615,37 +2307,14 @@ type ExpectedDashboard struct {
 // wait timeout elapses.
 func RequireRepoManagedDashboard(t *testing.T, dashboardClient *apis.K8sResourceClient, uid, repoName, sourcePath string) {
 	t.Helper()
-	require.EventuallyWithT(t, func(c *assert.CollectT) {
-		dash, err := dashboardClient.Resource.Get(t.Context(), uid, metav1.GetOptions{})
-		if !assert.NoError(c, err) {
-			return
-		}
-		annotations := dash.GetAnnotations()
-		assert.Equal(c, string(utils.ManagerKindRepo), annotations[utils.AnnoKeyManagerKind])
-		assert.Equal(c, repoName, annotations[utils.AnnoKeyManagerIdentity])
-		assert.Equal(c, sourcePath, annotations[utils.AnnoKeySourcePath])
-	}, WaitTimeoutDefault, WaitIntervalDefault, "dashboard %q should be managed by repo %q at %q", uid, repoName, sourcePath)
+	fixture.RequireRepoManagedDashboard(t, dashboardClient, uid, repoName, sourcePath)
 }
 
 // RequireDashboardTitle asserts that the dashboard with the given uid (K8s name)
 // has the expected title.
 func RequireDashboardTitle(t *testing.T, dashboardClient *apis.K8sResourceClient, uid, expectedTitle string) {
 	t.Helper()
-	require.EventuallyWithT(t, func(c *assert.CollectT) {
-		list, err := dashboardClient.Resource.List(t.Context(), metav1.ListOptions{})
-		if !assert.NoError(c, err, "failed to list dashboards") {
-			return
-		}
-		for _, d := range list.Items {
-			if d.GetName() != uid {
-				continue
-			}
-			title, _, _ := unstructured.NestedString(d.Object, "spec", "title")
-			assert.Equal(c, expectedTitle, title, "dashboard %q title mismatch", uid)
-			return
-		}
-		c.Errorf("dashboard with uid %q not found", uid)
-	}, WaitTimeoutDefault, WaitIntervalDefault, "dashboard %q should have title %q", uid, expectedTitle)
+	fixture.RequireDashboardTitle(t, dashboardClient, uid, expectedTitle)
 }
 
 // RequireDashboards lists dashboards once and asserts that exactly the expected
@@ -2772,7 +2441,7 @@ func waitForRepoLastRef(t *testing.T, repositories *apis.K8sResourceClient, repo
 	t.Helper()
 
 	require.EventuallyWithT(t, func(collect *assert.CollectT) {
-		repo, err := repositories.Resource.Get(context.Background(), repoName, metav1.GetOptions{})
+		repo, err := repositories.Resource.Get(t.Context(), repoName, metav1.GetOptions{})
 		if !assert.NoError(collect, err, "failed to get repository %s", repoName) {
 			return
 		}
@@ -3060,18 +2729,7 @@ func FindCondition(conditions []metav1.Condition, conditionType string) *metav1.
 
 // DashboardJSON generates a valid dashboard JSON payload for testing.
 func DashboardJSON(uid, title string, version int) []byte {
-	dashboard := map[string]interface{}{
-		"uid":           uid,
-		"title":         title,
-		"tags":          []string{},
-		"timezone":      "browser",
-		"schemaVersion": 39,
-		"version":       version,
-		"refresh":       "",
-		"panels":        []interface{}{},
-	}
-	data, _ := json.MarshalIndent(dashboard, "", "\t")
-	return data
+	return fixture.DashboardJSON(uid, title, version)
 }
 
 // NewManagedDashboard builds an unstructured Dashboard with the manager
@@ -3213,11 +2871,11 @@ func (h *GitTestHelper) GitServer() *gittest.Server {
 	return h.gitServer
 }
 
-func (h *GitTestHelper) githubTransportUser(t *testing.T) *gittest.User {
+func (h *GitTestHelper) GithubTransportUser(t *testing.T) *gittest.User {
 	t.Helper()
 
 	h.githubUserOnce.Do(func() {
-		h.githubUser, h.githubUserErr = h.gitServer.CreateUser(context.Background(), gittest.WithUsername("git"))
+		h.githubUser, h.githubUserErr = h.gitServer.CreateUser(t.Context(), gittest.WithUsername("git"))
 	})
 	require.NoError(t, h.githubUserErr, "failed to create github transport user")
 	require.NotNil(t, h.githubUser, "github transport user should be created")
@@ -3248,6 +2906,7 @@ func RunGrafanaWithGitServer(t *testing.T, options ...GrafanaOption) *GitTestHel
 	gitServer := startGitServer(t)
 	allOpts := append([]GrafanaOption{WithRepositoryTypes([]string{"git"})}, options...)
 	helper := RunGrafana(t, allOpts...)
+	helper.WaitForJobsBeforeCleanup = true
 
 	return &GitTestHelper{
 		ProvisioningTestHelper: helper,
@@ -3275,6 +2934,7 @@ func runGrafanaWithGitServerShared(t *testing.T, options ...GrafanaOption) (*Git
 
 	allOpts := append([]GrafanaOption{WithRepositoryTypes([]string{"git"})}, options...)
 	helper, serverShutdown := runGrafanaShared(t, allOpts...)
+	helper.WaitForJobsBeforeCleanup = true
 
 	shutdown := func() {
 		if err := gitServer.Cleanup(); err != nil {
@@ -3303,6 +2963,31 @@ func startGitServer(t *testing.T) *gittest.Server {
 	return gitServer
 }
 
+// StartPublicGitRemote starts a throwaway git server with one repository that has a
+// single commit on main. gittest repositories are readable without credentials, so
+// tests can exercise anonymous access without depending on a real Git host.
+func StartPublicGitRemote(t *testing.T, repoName string) (*gittest.RemoteRepository, *gittest.LocalRepo) {
+	t.Helper()
+
+	gitServer := startGitServer(t)
+	user, err := gitServer.CreateUser(t.Context())
+	require.NoError(t, err, "failed to create user")
+	remote, err := gitServer.CreateRepo(t.Context(), repoName, user)
+	require.NoError(t, err, "failed to create remote repository")
+
+	local, err := gittest.NewLocalRepo(t.Context())
+	require.NoError(t, err, "failed to create local repository")
+	t.Cleanup(func() {
+		if err := local.Cleanup(); err != nil {
+			t.Logf("failed to cleanup local repo: %v", err)
+		}
+	})
+	_, err = local.InitWithRemote(user, remote)
+	require.NoError(t, err, "failed to initialize local repo with remote")
+
+	return remote, local
+}
+
 // GetHelper returns the shared helper, starting it on first use.
 func (e *SharedGitEnv) GetHelper(t *testing.T) *GitTestHelper {
 	t.Helper()
@@ -3326,12 +3011,12 @@ func (e *SharedGitEnv) GetHelper(t *testing.T) *GitTestHelper {
 	return e.Helper
 }
 
-// GetCleanHelper returns the shared helper after removing resources left by a
-// previous test from Grafana. Git server state is intentionally not reset.
+// GetCleanHelper
 func (e *SharedGitEnv) GetCleanHelper(t *testing.T) *GitTestHelper {
 	t.Helper()
 	h := e.GetHelper(t)
-	h.CleanupAllResources(t)
+	h.CleanupAllResources(t)      // start from a clean state
+	h.registerCleanupAfterTest(t) // and clean up again when the test is done
 	return h
 }
 
@@ -3351,15 +3036,6 @@ func (e *SharedGitEnv) RunTestMain(m *testing.M) {
 	e.Shutdown()
 	db.CleanupTestDB()
 	os.Exit(code)
-}
-
-// CleanupAllResources removes Grafana-managed resources left by a previous
-// test. It first waits for active jobs to finish, then delegates to
-// ProvisioningTestHelper.CleanupAllResources.
-func (h *GitTestHelper) CleanupAllResources(t *testing.T) {
-	t.Helper()
-	h.waitForNoActiveJobs(t)
-	h.ProvisioningTestHelper.CleanupAllResources(t)
 }
 
 // CreateGitRepo creates a git repository with sync target "instance" and registers
@@ -3417,7 +3093,7 @@ func (h *GitTestHelper) CreateGithubRepo(t *testing.T, repoName string, initialF
 		waitForReady:      true,
 		initialFiles:      initialFiles,
 		templateVariables: extraValues,
-		user:              h.githubTransportUser(t),
+		user:              h.GithubTransportUser(t),
 		workflows:         workflows,
 	})
 }
@@ -3436,7 +3112,7 @@ func (h *GitTestHelper) CreateGithubRepoWithoutWaitingForReady(t *testing.T, rep
 		waitForReady:      false,
 		initialFiles:      initialFiles,
 		templateVariables: extraValues,
-		user:              h.githubTransportUser(t),
+		user:              h.GithubTransportUser(t),
 		workflows:         workflows,
 	})
 }
@@ -3448,7 +3124,7 @@ func (h *GitTestHelper) CreateGithubRepoWithWebhookDisabled(t *testing.T, repoNa
 		templateVariables: map[string]any{
 			"WebhookDisabled": true,
 		},
-		user:      h.githubTransportUser(t),
+		user:      h.GithubTransportUser(t),
 		workflows: workflows,
 	})
 }
@@ -3564,7 +3240,7 @@ func (h *GitTestHelper) waitForReadyRepository(t *testing.T, repoName string) {
 	t.Helper()
 
 	require.EventuallyWithT(t, func(collect *assert.CollectT) {
-		repo, err := h.Repositories.Resource.Get(context.Background(), repoName, metav1.GetOptions{})
+		repo, err := h.Repositories.Resource.Get(t.Context(), repoName, metav1.GetOptions{})
 		if !assert.NoError(collect, err, "failed to get repository") {
 			return
 		}
@@ -3620,7 +3296,7 @@ func (h *GitTestHelper) SyncAndWait(t *testing.T, repoName string) {
 		SubResource("jobs").
 		Body(jobJSON).
 		SetHeader("Content-Type", "application/json").
-		Do(context.Background())
+		Do(t.Context())
 
 	if apierrors.IsAlreadyExists(result.Error()) {
 		h.waitForJobsComplete(t, repoName)
@@ -3645,7 +3321,7 @@ func (h *GitTestHelper) waitForJobsComplete(t *testing.T, repoName string) {
 	t.Helper()
 
 	require.EventuallyWithT(t, func(collect *assert.CollectT) {
-		jobs, err := h.Jobs.Resource.List(context.Background(), metav1.ListOptions{})
+		jobs, err := h.Jobs.Resource.List(t.Context(), metav1.ListOptions{})
 		if !assert.NoError(collect, err, "failed to list jobs") {
 			return
 		}
@@ -3661,18 +3337,6 @@ func (h *GitTestHelper) waitForJobsComplete(t *testing.T, repoName string) {
 
 		assert.False(collect, hasActiveJobs, "jobs still active for repository %s", repoName)
 	}, WaitTimeoutDefault, WaitIntervalDefault, "jobs should complete for repository %s", repoName)
-}
-
-func (h *GitTestHelper) waitForNoActiveJobs(t *testing.T) {
-	t.Helper()
-
-	require.EventuallyWithT(t, func(collect *assert.CollectT) {
-		jobs, err := h.Jobs.Resource.List(context.Background(), metav1.ListOptions{})
-		if !assert.NoError(collect, err, "failed to list jobs") {
-			return
-		}
-		assert.Empty(collect, jobs.Items, "jobs still active from previous test")
-	}, WaitTimeoutDefault, WaitIntervalDefault, "jobs should complete before cleanup")
 }
 
 // RequireJobWarningContains asserts that at least one warning in the job status
@@ -3708,8 +3372,7 @@ func (h *GitTestHelper) cloneExportRepo(t *testing.T, repoName string) (string, 
 		t.Fatalf("repo %q not registered as export repo – call CreateExportGitRepo first", repoName)
 	}
 
-	tmpDir, err := os.MkdirTemp("", "grafana-test-clone-*")
-	require.NoError(t, err, "failed to create temp dir for git clone")
+	tmpDir := t.TempDir()
 
 	cloneDir := filepath.Join(tmpDir, "repo")
 	cmd := exec.CommandContext(t.Context(), "git", "clone", info.remote.AuthURL, cloneDir) //nolint:gosec

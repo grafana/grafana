@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/http"
 	"testing"
 	"time"
 
@@ -11,9 +12,11 @@ import (
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 
+	"github.com/grafana/grafana/pkg/api/response"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/services/ngalert/models"
 	v1 "github.com/grafana/grafana/pkg/services/ngalert/notifier/legacy_storage/v1"
+	"github.com/grafana/grafana/pkg/services/ngalert/notifier/legacy_storage/v1/store"
 	"github.com/grafana/grafana/pkg/setting"
 )
 
@@ -45,7 +48,7 @@ func TestAlertmanagerConfigStoreGet(t *testing.T) {
 
 		storeMock.EXPECT().GetLatestAlertmanagerConfiguration(mock.Anything, mock.Anything).Return(&expected, nil)
 
-		revision, err := store.Get(context.Background(), orgID)
+		revision, err := store.Get(t.Context(), orgID)
 		require.NoError(t, err)
 
 		require.Equal(t, expected.ConfigurationVersion, revision.Version)
@@ -68,7 +71,7 @@ func TestAlertmanagerConfigStoreGet(t *testing.T) {
 			expectedErr := errors.New("test=err")
 			storeMock.EXPECT().GetLatestAlertmanagerConfiguration(mock.Anything, mock.Anything).Return(nil, expectedErr)
 
-			_, err := store.Get(context.Background(), orgID)
+			_, err := store.Get(t.Context(), orgID)
 			require.ErrorIs(t, err, expectedErr)
 		})
 
@@ -77,7 +80,7 @@ func TestAlertmanagerConfigStoreGet(t *testing.T) {
 			store := NewAlertmanagerConfigStore(storeMock, newFakeCrypto(), featuremgmt.WithFeatures())
 			storeMock.EXPECT().GetLatestAlertmanagerConfiguration(mock.Anything, mock.Anything).Return(nil, nil)
 
-			_, err := store.Get(context.Background(), orgID)
+			_, err := store.Get(t.Context(), orgID)
 			require.Truef(t, ErrNoAlertmanagerConfiguration.Is(err), "expected ErrNoAlertmanagerConfiguration but got %s", err.Error())
 		})
 
@@ -88,7 +91,7 @@ func TestAlertmanagerConfigStoreGet(t *testing.T) {
 				AlertmanagerConfiguration: "invalid-json",
 			}, nil)
 
-			_, err := store.Get(context.Background(), orgID)
+			_, err := store.Get(t.Context(), orgID)
 			require.Truef(t, ErrBadAlertmanagerConfiguration.Base.Is(err), "expected ErrBadAlertmanagerConfiguration but got %s", err.Error())
 		})
 
@@ -105,7 +108,7 @@ func TestAlertmanagerConfigStoreGet(t *testing.T) {
 				AlertmanagerConfiguration: defaultConfig,
 			}, nil)
 
-			_, err := store.Get(context.Background(), orgID)
+			_, err := store.Get(t.Context(), orgID)
 			require.ErrorIs(t, err, expectedErr)
 		})
 	})
@@ -114,7 +117,7 @@ func TestAlertmanagerConfigStoreGet(t *testing.T) {
 func TestAlertmanagerConfigStoreSave(t *testing.T) {
 	orgID := int64(1)
 
-	dbCfg := v1.AMConfigDB{}
+	dbCfg := store.AMConfigDB{}
 	require.NoError(t, json.Unmarshal([]byte(defaultConfig), &dbCfg))
 	cfg := *v1.ToModel(&dbCfg)
 	expectedCfg, err := SerializeAlertmanagerConfig(cfg)
@@ -140,7 +143,7 @@ func TestAlertmanagerConfigStoreSave(t *testing.T) {
 			return nil
 		})
 
-		err := store.Save(context.Background(), &revision, orgID)
+		err := store.Save(t.Context(), &revision, orgID)
 		require.NoError(t, err)
 
 		storeMock.AssertCalled(t, "UpdateAlertmanagerConfiguration", mock.Anything, mock.Anything)
@@ -152,6 +155,41 @@ func TestAlertmanagerConfigStoreSave(t *testing.T) {
 		})
 	})
 
+	t.Run("with a max config size", func(t *testing.T) {
+		size := int64(len(expectedCfg))
+		cases := []struct {
+			name    string
+			limit   int64
+			wantErr bool
+		}{
+			{"under the limit", size + 1, false},
+			{"at the limit", size, false},
+			{"over the limit", size - 1, true},
+			{"no limit", 0, false},
+		}
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				storeMock := &MockAMConfigStore{}
+				store := NewAlertmanagerConfigStore(storeMock, newFakeCrypto(), featuremgmt.WithFeatures()).WithMaxConfigSize(tc.limit)
+				if !tc.wantErr {
+					storeMock.EXPECT().UpdateAlertmanagerConfiguration(mock.Anything, mock.Anything).Return(nil)
+				}
+
+				err := store.Save(t.Context(), &revision, orgID)
+
+				if tc.wantErr {
+					require.ErrorIs(t, err, ErrAlertmanagerConfigSizeExceeded)
+					resp := response.ErrOrFallback(http.StatusInternalServerError, "fallback", err)
+					require.Equal(t, http.StatusBadRequest, resp.Status())
+					require.Contains(t, string(resp.Body()), "Alertmanager configuration is too large")
+					storeMock.AssertNotCalled(t, "UpdateAlertmanagerConfiguration", mock.Anything, mock.Anything)
+					return
+				}
+				require.NoError(t, err)
+			})
+		}
+	})
+
 	t.Run("propagates errors", func(t *testing.T) {
 		t.Run("when underlying storage returns error", func(t *testing.T) {
 			storeMock := &MockAMConfigStore{}
@@ -160,7 +198,7 @@ func TestAlertmanagerConfigStoreSave(t *testing.T) {
 			expectedErr := errors.New("test-err")
 			storeMock.EXPECT().UpdateAlertmanagerConfiguration(mock.Anything, mock.Anything).Return(expectedErr)
 
-			err := store.Save(context.Background(), &revision, orgID)
+			err := store.Save(t.Context(), &revision, orgID)
 
 			require.ErrorIs(t, err, expectedErr)
 		})
@@ -175,7 +213,7 @@ func TestAlertmanagerConfigStoreSave(t *testing.T) {
 				return expectedErr
 			}
 
-			err := store.Save(context.Background(), &revision, orgID)
+			err := store.Save(t.Context(), &revision, orgID)
 			require.ErrorIs(t, err, expectedErr)
 		})
 	})

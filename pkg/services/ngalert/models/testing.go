@@ -1392,10 +1392,9 @@ func ReceiverGen(mutators ...Mutator[Receiver]) func() Receiver {
 		name := util.GenerateShortUID()
 		integration := IntegrationGen(IntegrationMuts.WithName(name))()
 		c := Receiver{
-			UID:          nameToUid(name),
+			UID:          util.GenerateShortUID(),
 			Name:         name,
 			Integrations: []*Integration{&integration},
-			Provenance:   ProvenanceNone,
 			Origin:       ResourceOriginGrafana,
 		}
 		for _, mutator := range mutators {
@@ -1415,13 +1414,12 @@ type ReceiverMutators struct{}
 func (n ReceiverMutators) WithName(name string) Mutator[Receiver] {
 	return func(r *Receiver) {
 		r.Name = name
-		r.UID = nameToUid(name)
 	}
 }
 
 func (n ReceiverMutators) WithProvenance(provenance Provenance) Mutator[Receiver] {
 	return func(r *Receiver) {
-		r.Provenance = provenance
+		r.Manager = ProvenanceToManagerProperties(provenance)
 	}
 }
 
@@ -1646,8 +1644,4 @@ func ConvertToRecordingRule(rule *AlertRule) {
 	rule.KeepFiringFor = 0
 	rule.NotificationSettings = nil
 	rule.MissingSeriesEvalsToResolve = nil
-}
-
-func nameToUid(name string) string { // Avoid legacy_storage.NameToUid import cycle.
-	return base64.RawURLEncoding.EncodeToString([]byte(name))
 }

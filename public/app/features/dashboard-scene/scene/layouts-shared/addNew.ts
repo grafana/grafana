@@ -1,4 +1,5 @@
 import { type SceneGridRow } from '@grafana/scenes';
+import { isFullDashboardEditing } from 'app/features/dashboard-scene/scene/types/dashboard';
 import { isDashboardNewLayoutsEnabled } from 'app/features/dashboard/api/utils';
 
 import { NewObjectAddedToCanvasEvent } from '../../sidebar/events';
@@ -25,7 +26,7 @@ function getDefaultLayoutForEmptyGrid(layout: DashboardLayoutManager): Dashboard
 
   // A template deserialized from preferences carries no edit-mode flags, so without this
   // panels in the new group would not be draggable/resizable until edit mode is re-entered
-  if (dashboard.state.isEditing) {
+  if (isFullDashboardEditing(dashboard.state)) {
     defaultLayout?.editModeChanged?.(true);
   }
 

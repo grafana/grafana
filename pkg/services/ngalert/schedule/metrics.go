@@ -4,7 +4,9 @@ import (
 	"fmt"
 	"hash/fnv"
 	"sort"
+	"time"
 
+	enginerule "github.com/grafana/grafana/pkg/services/ngalert/engine/rule"
 	"github.com/grafana/grafana/pkg/services/ngalert/metrics"
 	"github.com/grafana/grafana/pkg/services/ngalert/models"
 	"github.com/grafana/grafana/pkg/util"
@@ -25,7 +27,7 @@ func sanitizePluginOriginLabel(origin string) string {
 // hashUIDs returns a fnv64 hash of the UIDs for all alert rules.
 // The order of the alert rules does not matter as hashUIDs sorts
 // the UIDs in increasing order.
-func hashUIDs(alertRules []*models.AlertRule) uint64 {
+func hashUIDs(alertRules []*enginerule.Rule) uint64 {
 	h := fnv.New64()
 	for _, uid := range sortedUIDs(alertRules) {
 		// We can ignore err as fnv64 does not return an error
@@ -36,10 +38,10 @@ func hashUIDs(alertRules []*models.AlertRule) uint64 {
 }
 
 // sortedUIDs returns a slice of sorted UIDs.
-func sortedUIDs(alertRules []*models.AlertRule) []string {
+func sortedUIDs(alertRules []*enginerule.Rule) []string {
 	uids := make([]string, 0, len(alertRules))
 	for _, alertRule := range alertRules {
-		uids = append(uids, alertRule.UID)
+		uids = append(uids, alertRule.UID())
 	}
 	sort.Strings(uids)
 	return uids
@@ -50,9 +52,44 @@ type ruleKey struct {
 	ruleGroup models.AlertRuleGroupKeyWithFolderFullpath
 	ruleType  models.RuleType
 	state     string
+	// intervalBucket is derived from the rule's evaluation interval, which is shared by all
+	// rules in a group, so it does not add series beyond those of the group.
+	intervalBucket string
 }
 
-func (sch *schedule) updateRulesMetrics(alertRules []*models.AlertRule) {
+// intervalBuckets are the upper bounds (inclusive) of the interval_bucket label values, in ascending order.
+var intervalBuckets = []struct {
+	maxSeconds int64
+	label      string
+}{
+	{10, "<=10s"},
+	{30, "10s-30s"},
+	{60, "30s-1m"},
+	{5 * 60, "1m-5m"},
+	{15 * 60, "5m-15m"},
+	{30 * 60, "15m-30m"},
+	{60 * 60, "30m-1h"},
+	{6 * 60 * 60, "1h-6h"},
+	{12 * 60 * 60, "6h-12h"},
+	{24 * 60 * 60, "12h-1d"},
+}
+
+// intervalBucketOverflowLabel is the label value for intervals above the largest bucket.
+const intervalBucketOverflowLabel = ">1d"
+
+// intervalBucketLabel maps a rule evaluation interval to a bounded label value.
+// Buckets are non-overlapping and non-cumulative. A range such as "10s-30s" excludes its lower
+// bound and includes its upper bound (i.e. 10s < interval <= 30s), so each rule falls into exactly one bucket.
+func intervalBucketLabel(intervalSeconds int64) string {
+	for _, b := range intervalBuckets {
+		if intervalSeconds <= b.maxSeconds {
+			return b.label
+		}
+	}
+	return intervalBucketOverflowLabel
+}
+
+func (sch *schedule) updateRulesMetrics(alertRules []*enginerule.Rule) {
 	// main rule_group_rules metric labels
 	buckets := make(map[ruleKey]int64)
 	// gauge for rules with notification settings per org
@@ -66,68 +103,70 @@ func (sch *schedule) updateRulesMetrics(alertRules []*models.AlertRule) {
 
 	simplifiedEditorSettingsPerOrg := make(map[int64]map[string]int64) // orgID -> setting -> count
 
-	for _, rule := range alertRules {
+	for _, r := range alertRules {
+		orgID := r.OrgID()
+		group := displayGroup(r)
 		// Count rules by org, type and state
 		state := metrics.AlertRuleActiveLabelValue
-		if rule.IsPaused {
+		if r.Paused() {
 			state = metrics.AlertRulePausedLabelValue
 		}
+		folderKey := models.FolderKey{OrgID: orgID, UID: r.FolderUID()}
 		ruleGroup := models.AlertRuleGroupKeyWithFolderFullpath{
-			AlertRuleGroupKey: rule.GetGroupKey(),
-			FolderFullpath:    sch.schedulableAlertRules.folderTitles[rule.GetFolderKey()],
+			AlertRuleGroupKey: models.AlertRuleGroupKey{OrgID: orgID, NamespaceUID: r.FolderUID(), RuleGroup: group},
+			FolderFullpath:    sch.schedulableAlertRules.folderTitles[folderKey],
 		}
 		key := ruleKey{
-			orgID:     rule.OrgID,
+			orgID:     orgID,
 			ruleGroup: ruleGroup,
-			ruleType:  rule.Type(),
+			ruleType:  r.RuleKey().Type,
 			state:     state,
+
+			intervalBucket: intervalBucketLabel(int64(r.Interval() / time.Second)),
 		}
 		buckets[key]++
 
 		// Count rules with notification settings per org
-		if rule.NotificationSettings != nil {
-			orgsNfSettings[rule.OrgID]++
+		if r.RoutingLabels() != nil {
+			orgsNfSettings[orgID]++
 		}
 
 		// Count rules with simplified editor settings per org
+		editor := r.Editor()
 		editorSettingsMap := map[string]bool{
-			"simplified_query_and_expressions_section": rule.Metadata.EditorSettings.SimplifiedQueryAndExpressionsSection,
-			"simplified_notifications_section":         rule.Metadata.EditorSettings.SimplifiedNotificationsSection,
+			"simplified_query_and_expressions_section": editor.SimplifiedQueryAndExpressions,
+			"simplified_notifications_section":         editor.SimplifiedNotifications,
 		}
 		for key, value := range editorSettingsMap {
 			if value {
-				if _, ok := simplifiedEditorSettingsPerOrg[rule.OrgID]; !ok {
-					simplifiedEditorSettingsPerOrg[rule.OrgID] = make(map[string]int64)
+				if _, ok := simplifiedEditorSettingsPerOrg[orgID]; !ok {
+					simplifiedEditorSettingsPerOrg[orgID] = make(map[string]int64)
 				}
-				simplifiedEditorSettingsPerOrg[rule.OrgID][key]++
+				simplifiedEditorSettingsPerOrg[orgID][key]++
 			}
 		}
 
-		if rule.ImportedPrometheusRule() {
-			if orgsRulesPrometheusImported[rule.OrgID] == nil {
-				orgsRulesPrometheusImported[rule.OrgID] = make(map[string]int64)
+		if r.Display().ImportedPrometheus {
+			if orgsRulesPrometheusImported[orgID] == nil {
+				orgsRulesPrometheusImported[orgID] = make(map[string]int64)
 			}
-			state := metrics.AlertRuleActiveLabelValue
-			if rule.IsPaused {
-				state = metrics.AlertRulePausedLabelValue
-			}
-			orgsRulesPrometheusImported[rule.OrgID][state]++
+			orgsRulesPrometheusImported[orgID][state]++
 		}
 
-		if origin := sanitizePluginOriginLabel(rule.Labels[models.PluginGrafanaOriginLabel]); origin != "" {
-			if orgsRulesByOrigin[rule.OrgID] == nil {
-				orgsRulesByOrigin[rule.OrgID] = make(map[string]int64)
+		if origin := sanitizePluginOriginLabel(r.Labels()[models.PluginGrafanaOriginLabel]); origin != "" {
+			if orgsRulesByOrigin[orgID] == nil {
+				orgsRulesByOrigin[orgID] = make(map[string]int64)
 			}
-			orgsRulesByOrigin[rule.OrgID][origin]++
+			orgsRulesByOrigin[orgID][origin]++
 		}
 
 		// Count groups per org
-		orgGroups, ok := groupsPerOrg[rule.OrgID]
+		orgGroups, ok := groupsPerOrg[orgID]
 		if !ok {
 			orgGroups = make(map[string]struct{})
-			groupsPerOrg[rule.OrgID] = orgGroups
+			groupsPerOrg[orgID] = orgGroups
 		}
-		orgGroups[rule.RuleGroup] = struct{}{}
+		orgGroups[group] = struct{}{}
 	}
 
 	// Reset metrics to avoid stale data
@@ -135,7 +174,7 @@ func (sch *schedule) updateRulesMetrics(alertRules []*models.AlertRule) {
 
 	// Set metrics
 	for key, count := range buckets {
-		sch.metrics.GroupRules.WithLabelValues(fmt.Sprint(key.orgID), key.ruleType.String(), key.state, makeRuleGroupLabelValue(key.ruleGroup), key.ruleGroup.NamespaceUID).Set(float64(count))
+		sch.metrics.GroupRules.WithLabelValues(fmt.Sprint(key.orgID), key.ruleType.String(), key.state, makeRuleGroupLabelValue(key.ruleGroup), key.ruleGroup.NamespaceUID, key.intervalBucket).Set(float64(count))
 	}
 	for orgID, numRulesNfSettings := range orgsNfSettings {
 		sch.metrics.SimpleNotificationRules.WithLabelValues(fmt.Sprint(orgID)).Set(float64(numRulesNfSettings))

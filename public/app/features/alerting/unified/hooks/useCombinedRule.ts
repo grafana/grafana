@@ -2,7 +2,7 @@ import { skipToken } from '@reduxjs/toolkit/query';
 import { useEffect, useMemo } from 'react';
 import { useAsync } from 'react-use';
 
-import { isGrafanaRulesSource } from 'app/features/alerting/unified/utils/datasource';
+import { isGrafanaRulesSource } from 'app/features/alerting/unified/utils/rulesSource';
 import {
   type CombinedRule,
   type RuleGroupIdentifierV2,
@@ -228,12 +228,12 @@ export function useRuleLocation(ruleIdentifier: RuleIdentifier): RequestState<Ru
     }
 
     if (isGrafanaRuleIdentifier(ruleIdentifier)) {
-      if (isLoading || isUninitialized) {
-        return { loading: true };
-      }
-
       if (error) {
         return { loading: false, error };
+      }
+
+      if (isLoading || isUninitialized) {
+        return { loading: true };
       }
       if (currentData) {
         return {
@@ -282,10 +282,7 @@ export function useRuleWithLocation({
 }): RequestState<RuleWithLocation> {
   const ruleSource = getRulesSourceFromIdentifier(ruleIdentifier);
 
-  const { data: dsFeatures, isLoading: isLoadingDsFeatures } =
-    featureDiscoveryApi.endpoints.discoverDsFeatures.useQuery({
-      rulesSourceName: ruleIdentifier.ruleSourceName,
-    });
+  const { dsFeatures, isLoadingDsFeatures } = useDataSourceFeatures(ruleIdentifier.ruleSourceName);
 
   const {
     loading: isLoadingRuleLocation,
@@ -349,8 +346,11 @@ export function useRuleWithLocation({
 }
 
 export function useDataSourceFeatures(dataSourceName: string) {
-  const { currentData: dsFeatures, isLoading: isLoadingDsFeatures } =
-    featureDiscoveryApi.endpoints.discoverDsFeatures.useQuery({ rulesSourceName: dataSourceName });
+  const {
+    currentData: dsFeatures,
+    isLoading,
+    error,
+  } = featureDiscoveryApi.endpoints.discoverDsFeatures.useQuery({ rulesSourceName: dataSourceName });
 
-  return { isLoadingDsFeatures, dsFeatures };
+  return { isLoadingDsFeatures: isLoading && !error, dsFeatures };
 }

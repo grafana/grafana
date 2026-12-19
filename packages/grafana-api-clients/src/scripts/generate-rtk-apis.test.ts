@@ -9,8 +9,19 @@ describe('withoutPerResourceSearch', () => {
 
   it('drops the per-resource search and trash endpoints', () => {
     expect(include('/dashboards/search')).toBe(false);
-    expect(include('/folders/search')).toBe(false);
     expect(include('/users/trash')).toBe(false);
+  });
+
+  it('keeps the searches it is given, but no other per-resource search', () => {
+    const withSearches = withoutPerResourceSearch(undefined, ['/folders/search', '/dashboards/trash']);
+    if (typeof withSearches !== 'function') {
+      throw new Error('expected a function');
+    }
+
+    expect(withSearches('anyName', operation('/folders/search'))).toBe(true);
+    expect(withSearches('anyName', operation('/dashboards/trash'))).toBe(true);
+    expect(withSearches('anyName', operation('/folders/search/hybrid'))).toBe(false);
+    expect(withSearches('anyName', operation('/folders/trash'))).toBe(false);
   });
 
   // The dashboard search at the group root is a different, older endpoint that the

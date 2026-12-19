@@ -89,6 +89,7 @@ func convertDashboardSpec_V2beta1_to_V2alpha1(ctx context.Context, in *dashv2bet
 	out.CursorSync = dashv2alpha1.DashboardDashboardCursorSync(in.CursorSync)
 	out.Description = in.Description
 	out.Editable = in.Editable
+	out.HideControlsInKiosk = in.HideControlsInKiosk
 	out.LiveNow = in.LiveNow
 	out.Preload = in.Preload
 	out.Revision = in.Revision
@@ -359,6 +360,7 @@ func convertFieldConfig_V2beta1_to_V2alpha1(in *dashv2beta1.DashboardFieldConfig
 		Links:             in.Links,
 		NoValue:           in.NoValue,
 		Custom:            in.Custom,
+		VarMappings:       in.VarMappings,
 	}
 
 	// Convert thresholds
@@ -380,9 +382,12 @@ func convertFieldConfig_V2beta1_to_V2alpha1(in *dashv2beta1.DashboardFieldConfig
 	// Convert color
 	if in.Color != nil {
 		out.Color = &dashv2alpha1.DashboardFieldColor{
-			Mode:       dashv2alpha1.DashboardFieldColorModeId(in.Color.Mode),
-			FixedColor: in.Color.FixedColor,
-			SeriesBy:   (*dashv2alpha1.DashboardFieldColorSeriesByMode)(in.Color.SeriesBy),
+			Mode:            dashv2alpha1.DashboardFieldColorModeId(in.Color.Mode),
+			FixedColor:      in.Color.FixedColor,
+			GradientColorTo: in.Color.GradientColorTo,
+			SeriesBy:        (*dashv2alpha1.DashboardFieldColorSeriesByMode)(in.Color.SeriesBy),
+			Reverse:         in.Color.Reverse,
+			Assignment:      (*dashv2alpha1.DashboardFieldColorAssignment)(in.Color.Assignment),
 		}
 	}
 

@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"sync"
 	"testing"
 	"time"
@@ -16,7 +18,9 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/client-go/dynamic"
 	dynamicfake "k8s.io/client-go/dynamic/fake"
+	"k8s.io/client-go/rest"
 	k8stesting "k8s.io/client-go/testing"
 
 	"github.com/grafana/grafana/pkg/infra/log"
@@ -196,7 +200,7 @@ func TestTenantClearPendingDelete(t *testing.T) {
 
 func TestTenantResourceLabelling(t *testing.T) {
 	t.Run("adds pending-delete label to all tenant resources", func(t *testing.T) {
-		ds := newDataStore(setupBadgerKV(t), nil)
+		ds := newDataStore(setupBadgerKV(t))
 		collector := &writeEventCollector{}
 		tw := &TenantWatcher{
 			log:                log.NewNopLogger(),
@@ -230,7 +234,7 @@ func TestTenantResourceLabelling(t *testing.T) {
 	})
 
 	t.Run("removes pending-delete label when tenant is restored", func(t *testing.T) {
-		ds := newDataStore(setupBadgerKV(t), nil)
+		ds := newDataStore(setupBadgerKV(t))
 		collector := &writeEventCollector{}
 		tw := &TenantWatcher{
 			log:                log.NewNopLogger(),
@@ -267,7 +271,7 @@ func TestTenantResourceLabelling(t *testing.T) {
 	})
 
 	t.Run("record exists with LabelingComplete=false when labelling fails", func(t *testing.T) {
-		ds := newDataStore(setupBadgerKV(t), nil)
+		ds := newDataStore(setupBadgerKV(t))
 		failingWriter := func(_ context.Context, _ *WriteEvent) (int64, error) {
 			return 0, fmt.Errorf("simulated write failure")
 		}
@@ -289,7 +293,7 @@ func TestTenantResourceLabelling(t *testing.T) {
 	})
 
 	t.Run("does not delete record if unlabelling fails", func(t *testing.T) {
-		ds := newDataStore(setupBadgerKV(t), nil)
+		ds := newDataStore(setupBadgerKV(t))
 		failingWriter := func(_ context.Context, _ *WriteEvent) (int64, error) {
 			return 0, fmt.Errorf("simulated write failure")
 		}
@@ -318,7 +322,7 @@ func TestTenantResourceLabelling(t *testing.T) {
 	})
 
 	t.Run("skips resources that already have the correct label state", func(t *testing.T) {
-		ds := newDataStore(setupBadgerKV(t), nil)
+		ds := newDataStore(setupBadgerKV(t))
 		collector := &writeEventCollector{}
 		tw := &TenantWatcher{
 			log:                log.NewNopLogger(),
@@ -337,7 +341,7 @@ func TestTenantResourceLabelling(t *testing.T) {
 	})
 
 	t.Run("conflict error during labelling succeeds when latest version already has label", func(t *testing.T) {
-		ds := newDataStore(setupBadgerKV(t), nil)
+		ds := newDataStore(setupBadgerKV(t))
 
 		// Save the resource at RV 100 without the label (this is what the stale dataKey will read).
 		saveTestResource(t, ds, "tenant-1", "apps", "dashboards", "dash1", 100, nil)
@@ -367,7 +371,7 @@ func TestTenantResourceLabelling(t *testing.T) {
 	})
 
 	t.Run("conflict error during labelling fails when latest version does not have label", func(t *testing.T) {
-		ds := newDataStore(setupBadgerKV(t), nil)
+		ds := newDataStore(setupBadgerKV(t))
 
 		// Save the resource at RV 100 without the label.
 		saveTestResource(t, ds, "tenant-1", "apps", "dashboards", "dash1", 100, nil)
@@ -399,7 +403,7 @@ func TestTenantResourceLabelling(t *testing.T) {
 	})
 
 	t.Run("retry succeeds after transient conflict", func(t *testing.T) {
-		ds := newDataStore(setupBadgerKV(t), nil)
+		ds := newDataStore(setupBadgerKV(t))
 		saveTestResource(t, ds, "tenant-1", "apps", "dashboards", "dash1", 100, nil)
 
 		callCount := 0
@@ -431,7 +435,7 @@ func TestTenantResourceLabelling(t *testing.T) {
 	})
 
 	t.Run("context cancellation stops retry on conflict", func(t *testing.T) {
-		ds := newDataStore(setupBadgerKV(t), nil)
+		ds := newDataStore(setupBadgerKV(t))
 		saveTestResource(t, ds, "tenant-1", "apps", "dashboards", "dash1", 100, nil)
 
 		ctx, cancel := context.WithCancel(t.Context())
@@ -461,7 +465,7 @@ func TestTenantResourceLabelling(t *testing.T) {
 	})
 
 	t.Run("partial labelling failure followed by tenant unmark cleans up orphaned labels", func(t *testing.T) {
-		ds := newDataStore(setupBadgerKV(t), nil)
+		ds := newDataStore(setupBadgerKV(t))
 		collector := &writeEventCollector{}
 
 		// Two resources: the writer will fail on the second one.
@@ -509,7 +513,7 @@ func TestTenantResourceLabelling(t *testing.T) {
 	})
 
 	t.Run("incomplete record is retried on next event", func(t *testing.T) {
-		ds := newDataStore(setupBadgerKV(t), nil)
+		ds := newDataStore(setupBadgerKV(t))
 
 		saveTestResource(t, ds, "tenant-1", "apps", "dashboards", "dash1", 100, nil)
 
@@ -544,7 +548,7 @@ func TestTenantResourceLabelling(t *testing.T) {
 	})
 
 	t.Run("orphaned record prevents unlabelling during clear", func(t *testing.T) {
-		ds := newDataStore(setupBadgerKV(t), nil)
+		ds := newDataStore(setupBadgerKV(t))
 		collector := &writeEventCollector{}
 		tw := &TenantWatcher{
 			log:                log.NewNopLogger(),
@@ -589,6 +593,92 @@ func TestTenantResourceLabelling(t *testing.T) {
 }
 
 func TestRunPollCycle(t *testing.T) {
+	t.Run("resumes expired page with replacement token and clears stale records", func(t *testing.T) {
+		tw := newTestTenantWatcher(t)
+		collector := &writeEventCollector{}
+		tw.writeEvent = collector.append
+		const deleteAfter = "2026-03-01T00:00:00Z"
+		require.NoError(t, tw.pendingDeleteStore.Upsert(t.Context(), "tenant-stale", PendingDeleteRecord{
+			DeleteAfter: deleteAfter, LabelingComplete: true,
+		}))
+		saveTestResource(t, tw.dataStore, "tenant-stale", "apps", "dashboards", "dash1", 100,
+			map[string]string{labelPendingDelete: "true"})
+
+		var tokens []string
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			if r.Method == http.MethodGet && r.URL.Path == "/apis/cloud.grafana.com/v1alpha1/tenants/tenant-stale" {
+				_ = json.NewEncoder(w).Encode(&unstructured.Unstructured{Object: map[string]any{
+					"apiVersion": "cloud.grafana.com/v1alpha1", "kind": "Tenant",
+					"metadata": map[string]any{"name": "tenant-stale"},
+				}})
+				return
+			}
+			if r.URL.Path != "/apis/cloud.grafana.com/v1alpha1/tenants" || r.URL.Query().Get("limit") != fmt.Sprint(pollPageSize) {
+				t.Errorf("unexpected LIST request: %s", r.URL.String())
+				w.WriteHeader(http.StatusBadRequest)
+				return
+			}
+			token := r.URL.Query().Get("continue")
+			tokens = append(tokens, token)
+			if len(tokens) > 5 {
+				t.Error("too many LIST requests")
+				w.WriteHeader(http.StatusBadRequest)
+				return
+			}
+			page := &unstructured.UnstructuredList{}
+			page.SetGroupVersionKind(tenantGVR.GroupVersion().WithKind("TenantList"))
+			switch token {
+			case "":
+				page.Items = []unstructured.Unstructured{*pendingDeleteTenant("tenant-first", deleteAfter)}
+				page.SetContinue("expired-token")
+			case "expired-token":
+				status := apierrors.NewResourceExpired("continue token expired").Status()
+				status.APIVersion = "v1"
+				status.Kind = "Status"
+				status.Continue = "replacement-token"
+				w.WriteHeader(http.StatusGone)
+				_ = json.NewEncoder(w).Encode(status)
+				return
+			case "replacement-token":
+				page.Items = []unstructured.Unstructured{*pendingDeleteTenant("tenant-later", deleteAfter)}
+				page.SetContinue("next-token")
+			case "next-token":
+				status := apierrors.NewResourceExpired("continue token expired again").Status()
+				status.APIVersion = "v1"
+				status.Kind = "Status"
+				status.Continue = "next-replacement-token"
+				w.WriteHeader(http.StatusGone)
+				_ = json.NewEncoder(w).Encode(status)
+				return
+			case "next-replacement-token":
+				page.Items = []unstructured.Unstructured{*pendingDeleteTenant("tenant-last", deleteAfter)}
+			default:
+				t.Errorf("unexpected continue token %q", token)
+				w.WriteHeader(http.StatusBadRequest)
+				return
+			}
+			_ = json.NewEncoder(w).Encode(page)
+		}))
+		defer server.Close()
+		client, err := dynamic.NewForConfig(&rest.Config{Host: server.URL})
+		require.NoError(t, err)
+		tw.client = client
+
+		tw.runPollCycle(t.Context())
+
+		assert.Equal(t, []string{"", "expired-token", "replacement-token", "next-token", "next-replacement-token"}, tokens)
+		for _, name := range []string{"tenant-first", "tenant-later", "tenant-last"} {
+			record, err := tw.pendingDeleteStore.Get(t.Context(), name)
+			require.NoError(t, err, name)
+			assert.True(t, record.LabelingComplete, name)
+		}
+		_, err = tw.pendingDeleteStore.Get(t.Context(), "tenant-stale")
+		assert.ErrorIs(t, err, ErrNotFound)
+		require.Len(t, collector.all(), 1)
+		assert.Equal(t, "tenant-stale", collector.all()[0].Key.Namespace)
+	})
+
 	t.Run("reconciles pending-delete tenants and creates records", func(t *testing.T) {
 		tw := newTestTenantWatcher(t)
 		collector := &writeEventCollector{}
@@ -766,6 +856,50 @@ func TestRunPollCycle(t *testing.T) {
 		assert.True(t, r.LabelingComplete)
 	})
 
+	for _, tc := range []struct {
+		name         string
+		replacements []string
+	}{
+		{name: "expired page without replacement token", replacements: []string{""}},
+		{name: "expired page with unchanged token", replacements: []string{"old-token"}},
+		{name: "replacement page expires again", replacements: []string{"new-token", "another-token"}},
+	} {
+		t.Run(tc.name+" skips clear phase", func(t *testing.T) {
+			tw := newTestTenantWatcher(t)
+			require.NoError(t, tw.pendingDeleteStore.Upsert(t.Context(), "tenant-stale", PendingDeleteRecord{
+				DeleteAfter: "2026-03-01T00:00:00Z", LabelingComplete: true,
+			}))
+			unlabeled := &unstructured.Unstructured{}
+			unlabeled.SetName("tenant-stale")
+			fake := newFakeTenantClient(t, unlabeled)
+			var listCalls int
+			fake.PrependReactor("list", "tenants", func(k8stesting.Action) (bool, runtime.Object, error) {
+				listCalls++
+				if listCalls == 1 {
+					page := &unstructured.UnstructuredList{}
+					page.SetGroupVersionKind(tenantGVR.GroupVersion().WithKind("TenantList"))
+					page.SetContinue("old-token")
+					page.Items = []unstructured.Unstructured{*pendingDeleteTenant("tenant-active", "2026-03-01T00:00:00Z")}
+					return true, page, nil
+				}
+				if listCalls > len(tc.replacements)+1 {
+					t.Errorf("unexpected LIST retry %d", listCalls)
+					return true, nil, errors.New("unexpected retry")
+				}
+				status := apierrors.NewResourceExpired("continue token expired").Status()
+				status.Continue = tc.replacements[listCalls-2]
+				return true, nil, apierrors.FromObject(&status)
+			})
+			tw.client = fake
+
+			tw.runPollCycle(t.Context())
+
+			assert.Equal(t, len(tc.replacements)+1, listCalls)
+			_, err := tw.pendingDeleteStore.Get(t.Context(), "tenant-stale")
+			assert.NoError(t, err, "failed LIST must leave prior records for the next cycle")
+		})
+	}
+
 	t.Run("GET transient error preserves record for next cycle", func(t *testing.T) {
 		tw := newTestTenantWatcher(t)
 
@@ -879,7 +1013,7 @@ func newFakeTenantClient(t *testing.T, tenants ...*unstructured.Unstructured) *d
 
 func newTestTenantWatcher(t *testing.T) *TenantWatcher {
 	t.Helper()
-	ds := newDataStore(setupBadgerKV(t), nil)
+	ds := newDataStore(setupBadgerKV(t))
 	return &TenantWatcher{
 		log:                log.NewNopLogger(),
 		pendingDeleteStore: newPendingDeleteStore(ds.kv),

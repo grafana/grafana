@@ -1,7 +1,6 @@
 package authnimpl
 
 import (
-	"context"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -26,7 +25,7 @@ func TestService_getUsageStats(t *testing.T) {
 	//nolint:staticcheck
 	svc.cfg.ViewersCanEdit = true
 
-	got, err := svc.getUsageStats(context.Background())
+	got, err := svc.getUsageStats(t.Context())
 	require.NoError(t, err)
 	want := map[string]any{"stats.auth_enabled.anonymous.count": 0,
 		"stats.auth_enabled.auth_proxy.count":       1,

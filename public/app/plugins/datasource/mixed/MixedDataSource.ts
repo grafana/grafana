@@ -1,6 +1,6 @@
 import { cloneDeep, groupBy } from 'lodash';
 import { concat, defer, EMPTY, from, merge, type Observable, of } from 'rxjs';
-import { catchError, finalize, map, mergeMap } from 'rxjs/operators';
+import { catchError, map, mergeMap, tap } from 'rxjs/operators';
 
 import {
   type DataQuery,
@@ -12,7 +12,7 @@ import {
   LoadingState,
   type ScopedVars,
 } from '@grafana/data';
-import { getDataSourceSrv, getTemplateSrv, toDataQueryError } from '@grafana/runtime';
+import { getDataSourceInstance, getTemplateSrv, toDataQueryError } from '@grafana/runtime';
 import { type CustomFormatterVariable } from '@grafana/scenes';
 
 import { SHARED_DASHBOARD_QUERY } from '../dashboard/constants';
@@ -27,6 +27,8 @@ export interface BatchedQueries {
   datasource: Promise<DataSourceApi>;
   queries: DataQuery[];
   scopedVars: ScopedVars;
+  /** The data source uid, used to name the data source in the error when it cannot be loaded. */
+  uid?: string;
 }
 
 export class MixedDatasource extends DataSourceApi<DataQuery> {
@@ -37,7 +39,7 @@ export class MixedDatasource extends DataSourceApi<DataQuery> {
   query(request: DataQueryRequest<DataQuery>): Observable<DataQueryResponse> {
     // Remove any invalid queries
     const queries = request.targets.filter((t) => {
-      return t.datasource?.uid !== MIXED_DATASOURCE_NAME;
+      return t.datasource?.uid !== MIXED_DATASOURCE_NAME && t.datasource?.type !== 'mixed';
     });
 
     if (!queries.length) {
@@ -45,13 +47,15 @@ export class MixedDatasource extends DataSourceApi<DataQuery> {
     }
 
     // Build groups of queries to run in parallel
-    const sets: { [key: string]: DataQuery[] } = groupBy(queries, 'datasource.uid');
+    const sets: { [key: string]: DataQuery[] } = groupBy(queries, (query) =>
+      query.datasource?.uid ? `uid:${query.datasource.uid}` : `type:${query.datasource?.type}`
+    );
     const batches: BatchedQueries[] = [];
 
     for (const key in sets) {
       // dashboard ds expects to have only 1 query with const query = options.targets[0]; therefore
       //   we should not batch them together
-      if (key === SHARED_DASHBOARD_QUERY) {
+      if (sets[key][0].datasource?.uid === SHARED_DASHBOARD_QUERY) {
         sets[key].forEach((a) => {
           batches.push(...this.getBatchesForQueries([a], request));
         });
@@ -92,15 +96,20 @@ export class MixedDatasource extends DataSourceApi<DataQuery> {
             continue;
           }
 
-          const dsSettings = getDataSourceSrv().getInstanceSettings(uid);
+          const scopedVars: ScopedVars = {
+            ...request.scopedVars,
+            [variable.name]: { value: uid, text: undefined },
+          };
 
           batches.push({
-            datasource: getDataSourceSrv().get(uid),
+            // Keep batch construction sync. Set the display name before the query runs.
+            datasource: getDataSourceInstance(uid).then((api) => {
+              scopedVars[variable.name] = { value: uid, text: api.name };
+              return api;
+            }),
             queries: cloneDeep(queries),
-            scopedVars: {
-              ...request.scopedVars,
-              [variable.name]: { value: uid, text: dsSettings?.name },
-            },
+            scopedVars,
+            uid,
           });
         }
 
@@ -108,13 +117,15 @@ export class MixedDatasource extends DataSourceApi<DataQuery> {
       }
     );
 
-    if (datasourceUid !== '') {
+    // V2 exports can identify a datasource by type without an instance UID.
+    if (datasourceUid !== '' || (!dsRef?.uid && dsRef?.type)) {
       batches.push({
-        datasource: getDataSourceSrv().get(datasourceUid),
+        datasource: getDataSourceInstance(datasourceUid || dsRef, request.scopedVars),
         queries: cloneDeep(queries),
         scopedVars: {
           ...request.scopedVars,
         },
+        uid: datasourceUid || dsRef?.type,
       });
     }
 
@@ -124,14 +135,8 @@ export class MixedDatasource extends DataSourceApi<DataQuery> {
   batchQueries(mixed: BatchedQueries[], request: DataQueryRequest<DataQuery>): Observable<DataQueryResponse> {
     const batches = mixed.filter(this.isQueryable);
 
-    // `defer` gives every subscription its own lifecycle bookkeeping. The returned observable is
-    // cold, so without this the `streaming` flags and `lastResponse` below would be shared by all
-    // subscribers, letting one subscriber's stream leak a `Streaming` state into another's results.
+    // Each subscription needs its own terminal response.
     return defer(() => {
-      // Tracks which batches are currently an active stream (have emitted `Streaming` and not
-      // yet completed), so the combined lifecycle stays `Streaming` while any stream is open.
-      const streaming = batches.map(() => false);
-
       const runningQueries = batches.map((query, i) =>
         from(query.datasource).pipe(
           mergeMap((api: DataSourceApi) => {
@@ -141,74 +146,48 @@ export class MixedDatasource extends DataSourceApi<DataQuery> {
             dsRequest.scopedVars = query.scopedVars;
 
             return from(api.query(dsRequest)).pipe(
-              map((response) => {
-                if (response.state === LoadingState.Streaming) {
-                  streaming[i] = true;
-                }
-
-                return {
-                  ...response,
-                  data: response.data || [],
-                  // Preserve the source's state so a live source stays `Streaming` and a finite
-                  // source is `Done` (the same default `runRequest` applies to a packet with no
-                  // state), letting the panel render as soon as any source produces data.
-                  state: response.state ?? LoadingState.Done,
-                  key: mixedRequestId(i, response.key),
-                };
-              }),
-              catchError((err) => {
-                err = toDataQueryError(err);
-                err.message = `${api.name}: ${err.message}`;
-
-                return of<DataQueryResponse>({
-                  data: [],
-                  state: LoadingState.Error,
-                  error: err,
-                  key: mixedRequestId(i, dsRequest.requestId),
-                });
-              })
+              map((response) => ({
+                ...response,
+                data: response.data || [],
+                // runRequest uses the latest packet's state for the whole panel. A finite
+                // result is renderable even when another source has yet to respond.
+                state:
+                  response.state === LoadingState.Error || response.state === LoadingState.Loading
+                    ? response.state
+                    : LoadingState.Streaming,
+                key: mixedRequestId(i, response.key),
+              })),
+              catchError((err) =>
+                of<DataQueryResponse>(toErrorResponse(err, api.name, mixedRequestId(i, dsRequest.requestId)))
+              )
             );
           }),
-          // A completed batch is no longer an active stream. This runs before `merge` completes,
-          // so the trailing `Done` below is emitted only once no stream remains open.
-          finalize(() => {
-            streaming[i] = false;
-          })
+          // A data source that fails to load fails only its own batch, so the other queries still render.
+          catchError((err) =>
+            of<DataQueryResponse>(
+              toErrorResponse(err, query.uid ?? 'Data source', mixedRequestId(i, request.requestId))
+            )
+          )
         )
       );
 
-      // `merge` (rather than the previous `forkJoin` + `toArray`) forwards each datasource's
-      // responses as they arrive, so a datasource that emits without ever completing — e.g. a
-      // continuous streaming query — neither blocks the other results nor holds the response
-      // back until it finishes. Per-datasource `catchError` keeps a failure isolated: a failed
-      // source surfaces as an `Error` response without discarding the others.
       let lastResponse: DataQueryResponse | undefined;
-
+      let firstError: DataQueryResponse | undefined;
       return concat(
         merge(...runningQueries).pipe(
-          map((response) => {
-            // `runRequest` derives the combined state from the latest packet, so while any stream
-            // is open a finite source's terminal `Done` must be reported as `Streaming`. Errors
-            // are forwarded as-is: `runRequest` already treats them as authoritative.
-            const forwarded =
-              response.state !== LoadingState.Error && streaming.some(Boolean)
-                ? { ...response, state: LoadingState.Streaming }
-                : response;
-
-            lastResponse = forwarded;
-            return forwarded;
+          tap((response) => {
+            lastResponse = response;
+            if (response.state === LoadingState.Error) {
+              firstError ??= response;
+            }
           })
         ),
-        // Every underlying source has completed here (a never-completing stream keeps the source
-        // open and skips this). Emit one trailing `Done` so a stream that genuinely terminates
-        // does not leave the query reporting an active stream. Finite-only queries already ended
-        // on `Done`, and errors stay authoritative, so neither emits this packet.
+        // Reuse the last key so runRequest replaces that packet instead of adding duplicate frames.
         defer(() => {
-          if (lastResponse && lastResponse.state !== LoadingState.Done && lastResponse.state !== LoadingState.Error) {
-            return of<DataQueryResponse>({ ...lastResponse, state: LoadingState.Done });
+          if (firstError) {
+            return of(firstError);
           }
-
-          return EMPTY;
+          return lastResponse ? of({ ...lastResponse, state: LoadingState.Done }) : EMPTY;
         })
       );
     });
@@ -221,4 +200,11 @@ export class MixedDatasource extends DataSourceApi<DataQuery> {
   private isQueryable(query: BatchedQueries): boolean {
     return query && Array.isArray(query.queries) && query.queries.length > 0;
   }
+}
+
+function toErrorResponse(err: unknown, dataSourceName: string, key: string): DataQueryResponse {
+  const error = toDataQueryError(err);
+  error.message = `${dataSourceName}: ${error.message}`;
+
+  return { data: [], state: LoadingState.Error, error, key };
 }

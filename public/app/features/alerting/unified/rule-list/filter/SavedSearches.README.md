@@ -146,30 +146,9 @@ function MyFilterComponent() {
 }
 ```
 
-### Feature Toggle
+### Availability
 
-The feature is gated behind the `alertingSavedSearches` feature toggle:
-
-```tsx
-import { shouldUseSavedSearches } from '../../featureToggles';
-
-function MyComponent() {
-  const savedSearchesEnabled = shouldUseSavedSearches();
-
-  return (
-    <>
-      {savedSearchesEnabled && <SavedSearches ... />}
-    </>
-  );
-}
-```
-
-To enable during development, set in Grafana config:
-
-```ini
-[feature_toggles]
-alertingSavedSearches = true
-```
+Saved searches are available by default on the alert rules page. No feature toggle is required.
 
 ## Behavior
 
@@ -239,7 +218,7 @@ The feature tracks the following events via `reportInteraction`:
 Location: `SavedSearches.test.tsx`
 
 ```bash
-yarn test SavedSearches.test.tsx
+pnpm test SavedSearches.test.tsx
 ```
 
 Test categories:
@@ -257,7 +236,7 @@ Test categories:
 Location: `useSavedSearches.test.tsx`
 
 ```bash
-yarn test useSavedSearches.test.tsx
+pnpm test useSavedSearches.test.tsx
 ```
 
 Test categories:
@@ -394,7 +373,7 @@ public/app/features/alerting/unified/
 Location: `e2e-playwright/alerting-suite/saved-searches.spec.ts`
 
 ```bash
-yarn e2e:playwright --grep "saved-searches"
+pnpm e2e:playwright --grep "saved-searches"
 ```
 
 Test scenarios:

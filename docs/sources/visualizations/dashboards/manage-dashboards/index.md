@@ -66,8 +66,6 @@ The page lists all the dashboards to which you have access, grouped into folders
 
 The **Shared with me** section displays folders and dashboards that are directly shared with you. These folders and dashboards aren't shown in the main list because you don't have access to one or more of their parent folders.
 
-If you have permission to view all folders, you won't see a **Shared with me**.
-
 ### Team folders
 
 If you belong to teams that own folders, the **Dashboards** page displays a **My team folders** section near the top of the page.
@@ -136,7 +134,7 @@ After 12 months, Grafana permanently removes them.
 You can access the list of deleted dashboards from the **Dashboards** page by clicking the **Recently deleted** button, or by navigating to **Dashboards > Recently deleted**.
 
 {{% admonition type="note" %}}
-You can restore dashboards that you deleted. Users with admin rights can restore any dashboard.
+You can restore dashboards that you deleted. Users with admin permission on a given folder can restore any dashboard deleted from that folder. The **Recently deleted** list only shows dashboards you can restore.
 {{% /admonition %}}
 
 To restore one or more dashboards, follow these steps:

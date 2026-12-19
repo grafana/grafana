@@ -132,7 +132,9 @@ function FilterSidebarForm({
     }
   }
 
-  const { namespaceOptions, groupOptions, namespacePlaceholder, groupPlaceholder } = useNamespaceAndGroupOptions();
+  const { namespaceOptions, groupOptions, namespacePlaceholder, groupPlaceholder } = useNamespaceAndGroupOptions(
+    filterState.dataSourceNames
+  );
   const { labelOptions } = useLabelOptions();
   const dataSourceOptions = useAlertingDataSourceOptions();
 
@@ -146,20 +148,25 @@ function FilterSidebarForm({
       <button type="submit" style={{ display: 'none' }} aria-hidden="true" />
       <Stack direction="column" gap={2}>
         <SidebarSection>
-          <SidebarField label={<Trans i18nKey="alerting.search.property.rule-name">Rule name</Trans>}>
+          <SidebarField
+            label={<Trans i18nKey="alerting.search.property.rule-name">Rule name</Trans>}
+            htmlFor="filter-rule-name"
+          >
             <Input
+              id="filter-rule-name"
               {...register('ruleName')}
               onBlur={() => applyFormValues()}
               placeholder={t('alerting.rule-list.filter-sidebar.rule-name-placeholder', 'Filter by name...')}
               data-testid="rule-name-filter-input"
             />
           </SidebarField>
-          <SidebarField label={<Trans i18nKey="alerting.search.property.labels">Labels</Trans>}>
+          <SidebarField label={<Trans i18nKey="alerting.search.property.labels">Labels</Trans>} htmlFor="filter-labels">
             <Controller
               name="labels"
               control={control}
               render={({ field }) => (
                 <MultiCombobox
+                  id="filter-labels"
                   options={labelOptions}
                   value={field.value}
                   onChange={(selections) => {
@@ -223,12 +230,16 @@ function FilterSidebarForm({
         <div className={styles.divider} />
 
         <SidebarSection>
-          <SidebarField label={<Trans i18nKey="alerting.search.property.namespace">Folder / Namespace</Trans>}>
+          <SidebarField
+            label={<Trans i18nKey="alerting.search.property.namespace">Folder / Namespace</Trans>}
+            htmlFor="filter-namespace"
+          >
             <Controller
               name="namespace"
               control={control}
               render={({ field }) => (
                 <Combobox<string>
+                  id="filter-namespace"
                   placeholder={namespacePlaceholder}
                   options={namespaceOptions}
                   onChange={(option) => {
@@ -244,12 +255,16 @@ function FilterSidebarForm({
               )}
             />
           </SidebarField>
-          <SidebarField label={<Trans i18nKey="alerting.search.property.evaluation-group">Evaluation group</Trans>}>
+          <SidebarField
+            label={<Trans i18nKey="alerting.search.property.evaluation-group">Evaluation group</Trans>}
+            htmlFor="filter-evaluation-group"
+          >
             <Controller
               name="groupName"
               control={control}
               render={({ field }) => (
                 <Combobox<string>
+                  id="filter-evaluation-group"
                   placeholder={groupPlaceholder}
                   options={groupOptions}
                   onChange={(option) => {
@@ -315,37 +330,35 @@ function FilterSidebarForm({
           </SidebarField>
 
           <SidebarField
-            label={
-              <FieldLabelWithTooltip
-                label={<Trans i18nKey="alerting.search.property.data-source">Data source</Trans>}
-                tooltip={
-                  <div>
-                    <p>
-                      <Trans i18nKey="alerting.rules-filter.configured-alert-rules">
-                        Data sources containing configured alert rules are Mimir or Loki data sources where alert rules
-                        are stored and evaluated in the data source itself.
-                      </Trans>
-                    </p>
-                    <p>
-                      <Trans i18nKey="alerting.rules-filter.manage-alerts">
-                        In these data sources, you can select Manage alerts via Alerting UI to be able to manage these
-                        alert rules in the Grafana UI as well as in the data source where they were configured.
-                      </Trans>
-                    </p>
-                  </div>
-                }
-                tooltipTitle={t(
-                  'alerting.rules-filter.data-source-picker-inline-help-title-search-by-data-sources-help',
-                  'Search by data sources help'
-                )}
-              />
+            label={<Trans i18nKey="alerting.search.property.data-source">Data source</Trans>}
+            htmlFor="filter-data-source"
+            tooltip={
+              <div>
+                <p>
+                  <Trans i18nKey="alerting.rules-filter.configured-alert-rules">
+                    Data sources containing configured alert rules are Mimir or Loki data sources where alert rules are
+                    stored and evaluated in the data source itself.
+                  </Trans>
+                </p>
+                <p>
+                  <Trans i18nKey="alerting.rules-filter.manage-alerts">
+                    In these data sources, you can select Manage alerts via Alerting UI to be able to manage these alert
+                    rules in the Grafana UI as well as in the data source where they were configured.
+                  </Trans>
+                </p>
+              </div>
             }
+            tooltipTitle={t(
+              'alerting.rules-filter.data-source-picker-inline-help-title-search-by-data-sources-help',
+              'Search by data sources help'
+            )}
           >
             <Controller
               name="dataSourceNames"
               control={control}
               render={({ field }) => (
                 <MultiCombobox
+                  id="filter-data-source"
                   options={dataSourceOptions}
                   value={field.value}
                   onChange={(selections) => {
@@ -365,18 +378,15 @@ function FilterSidebarForm({
         <SidebarSection>
           {canRenderContactPointSelector && (
             <SidebarField
-              label={
-                <FieldLabelWithTooltip
-                  label={<Trans i18nKey="alerting.contactPointFilter.label">Contact point</Trans>}
-                  tooltip={
-                    <Trans i18nKey="alerting.rules-filter.contact-point-tooltip">
-                      Filters alert rules which route directly to the selected contact point. Alert rules routed to
-                      notification policies will not be displayed.
-                    </Trans>
-                  }
-                  tooltipTitle={t('alerting.rules-filter.contact-point-tooltip-title', 'Contact point filter help')}
-                />
+              label={<Trans i18nKey="alerting.contactPointFilter.label">Contact point</Trans>}
+              htmlFor="filter-contact-point"
+              tooltip={
+                <Trans i18nKey="alerting.rules-filter.contact-point-tooltip">
+                  Filters alert rules which route directly to the selected contact point. Alert rules routed to
+                  notification policies will not be displayed.
+                </Trans>
               }
+              tooltipTitle={t('alerting.rules-filter.contact-point-tooltip-title', 'Contact point filter help')}
             >
               <Controller
                 name="contactPoint"
@@ -384,6 +394,7 @@ function FilterSidebarForm({
                 render={({ field }) => {
                   const selector = (
                     <ContactPointSelector
+                      id="filter-contact-point"
                       placeholder={t('alerting.rules-filter.placeholder-contact-point', 'Select contact point')}
                       value={field.value}
                       isClearable
@@ -412,18 +423,15 @@ function FilterSidebarForm({
             </SidebarField>
           )}
           <SidebarField
-            label={
-              <FieldLabelWithTooltip
-                label={<Trans i18nKey="alerting.policyFilter.label">Notification policy</Trans>}
-                tooltip={
-                  <Trans i18nKey="alerting.rules-filter.policy-tooltip">
-                    Filters alert rules which route to the selected notification policy tree. Alert rules using direct
-                    contact point routing will not be displayed.
-                  </Trans>
-                }
-                tooltipTitle={t('alerting.rules-filter.policy-tooltip-title', 'Notification policy filter help')}
-              />
+            label={<Trans i18nKey="alerting.policyFilter.label">Notification policy</Trans>}
+            htmlFor="filter-notification-policy"
+            tooltip={
+              <Trans i18nKey="alerting.rules-filter.policy-tooltip">
+                Filters alert rules which route to the selected notification policy tree. Alert rules using direct
+                contact point routing will not be displayed.
+              </Trans>
             }
+            tooltipTitle={t('alerting.rules-filter.policy-tooltip-title', 'Notification policy filter help')}
           >
             <Controller
               name="policy"
@@ -431,6 +439,7 @@ function FilterSidebarForm({
               render={({ field }) => {
                 const selector = (
                   <RoutingTreeSelector
+                    id="filter-notification-policy"
                     placeholder={t('alerting.rules-filter.placeholder-policy', 'Select policy')}
                     value={field.value ?? undefined}
                     isClearable
@@ -550,20 +559,16 @@ function FilterSidebarForm({
             <div className={styles.divider} />
             <SidebarSection>
               <SidebarField
-                label={
-                  <FieldLabelWithTooltip
-                    label={<Trans i18nKey="alerting.rules-filter-sidebar.empty-data-sources">Empty data sources</Trans>}
-                    tooltip={
-                      <Trans i18nKey="alerting.rules-filter-sidebar.empty-data-sources-tooltip">
-                        Shows or hides data sources that have no alert rules configured.
-                      </Trans>
-                    }
-                    tooltipTitle={t(
-                      'alerting.rules-filter-sidebar.empty-data-sources-tooltip-title',
-                      'Empty data sources filter help'
-                    )}
-                  />
+                label={<Trans i18nKey="alerting.rules-filter-sidebar.empty-data-sources">Empty data sources</Trans>}
+                tooltip={
+                  <Trans i18nKey="alerting.rules-filter-sidebar.empty-data-sources-tooltip">
+                    Shows or hides data sources that have no alert rules configured.
+                  </Trans>
                 }
+                tooltipTitle={t(
+                  'alerting.rules-filter-sidebar.empty-data-sources-tooltip-title',
+                  'Empty data sources filter help'
+                )}
                 labelId="filter-label-empty-data-sources"
               >
                 <ToggleButtonGroup<boolean>
@@ -588,7 +593,7 @@ function FilterSidebarForm({
 // Section & field layout helpers
 // ---------------------------------------------------------------------------
 
-function SidebarSection({ children }: { children: React.ReactNode }) {
+export function SidebarSection({ children }: { children: React.ReactNode }) {
   const styles = useStyles2(getStyles);
   return (
     <div className={styles.section}>
@@ -599,46 +604,34 @@ function SidebarSection({ children }: { children: React.ReactNode }) {
   );
 }
 
-function SidebarField({
-  label,
-  children,
-  labelId,
-}: {
+type SidebarFieldProps = {
   label: React.ReactNode;
   children: React.ReactNode;
   labelId?: string;
-}) {
+  htmlFor?: string;
+} & ({ tooltip?: never; tooltipTitle?: never } | { tooltip: PropsOf<typeof Tooltip>['content']; tooltipTitle: string });
+
+export function SidebarField({ label, children, labelId, htmlFor, tooltip, tooltipTitle }: SidebarFieldProps) {
   const styles = useStyles2(getStyles);
   return (
     <div className={styles.field}>
-      <Label id={labelId} className={styles.fieldLabel}>
-        {label}
-      </Label>
+      <Stack gap={0.5} alignItems="center">
+        <Label id={labelId} htmlFor={htmlFor} className={styles.fieldLabel}>
+          {label}
+        </Label>
+        {/* Outside the label, so its title isn't part of the control's name. */}
+        {tooltip && (
+          <Tooltip content={tooltip}>
+            <Icon name="info-circle" size="sm" title={tooltipTitle} />
+          </Tooltip>
+        )}
+      </Stack>
       <div className={styles.fieldValue}>{children}</div>
     </div>
   );
 }
 
-function FieldLabelWithTooltip({
-  label,
-  tooltip,
-  tooltipTitle,
-}: {
-  label: React.ReactNode;
-  tooltip: PropsOf<typeof Tooltip>['content'];
-  tooltipTitle: string;
-}) {
-  return (
-    <Stack gap={0.5} alignItems="center">
-      <span>{label}</span>
-      <Tooltip content={tooltip}>
-        <Icon name="info-circle" size="sm" title={tooltipTitle} />
-      </Tooltip>
-    </Stack>
-  );
-}
-
-interface ToggleOption<T> {
+export interface ToggleOption<T> {
   label: string;
   value: T;
   icon?: PropsOf<typeof Icon>['name'];
@@ -653,19 +646,41 @@ interface ToggleButtonGroupProps<T> {
   'aria-labelledby': string;
 }
 
-function ToggleButtonGroup<T>({ options, value, onChange, 'aria-labelledby': labelledBy }: ToggleButtonGroupProps<T>) {
+export function ToggleButtonGroup<T>({
+  options,
+  value,
+  onChange,
+  'aria-labelledby': labelledBy,
+}: ToggleButtonGroupProps<T>) {
   const styles = useStyles2(getStyles);
+  const checkedIndex = options.findIndex((opt) => opt.value === value);
+  // One tab stop per group. Arrows only move focus and Space or Enter picks: picking applies the filter, and the
+  // RuleList.v2 sidebar remounts on every filter change, which would drop focus after one arrow.
+  const focusIndex = Math.max(checkedIndex, 0);
+
+  const onKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>, index: number) => {
+    const step = ARROW_STEPS[event.key];
+    if (!step) {
+      return;
+    }
+    event.preventDefault();
+    const next = (index + step + options.length) % options.length;
+    event.currentTarget.closest('[role="radiogroup"]')?.querySelectorAll<HTMLElement>('[role="radio"]')[next]?.focus();
+  };
+
   return (
     <div role="radiogroup" aria-labelledby={labelledBy}>
       <Stack direction="column" gap={0.5}>
-        {options.map((opt) => {
-          const isActive = opt.value === value;
+        {options.map((opt, index) => {
+          const isActive = index === checkedIndex;
           return (
             <button
               key={String(opt.value)}
               type="button"
               role="radio"
               aria-checked={isActive}
+              tabIndex={index === focusIndex ? 0 : -1}
+              onKeyDown={(event) => onKeyDown(event, index)}
               className={cx(styles.toggleButton, isActive && styles.toggleButtonActive)}
               onClick={() => onChange(opt.value)}
             >
@@ -685,6 +700,8 @@ function ToggleButtonGroup<T>({ options, value, onChange, 'aria-labelledby': lab
     </div>
   );
 }
+
+const ARROW_STEPS: Record<string, number | undefined> = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 };
 
 function getStyles(theme: GrafanaTheme2) {
   return {

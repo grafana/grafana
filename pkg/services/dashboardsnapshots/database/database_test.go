@@ -1,7 +1,6 @@
 package database
 
 import (
-	"context"
 	"testing"
 	"time"
 
@@ -45,7 +44,7 @@ func TestIntegrationDashboardSnapshotDBAccess(t *testing.T) {
 		rawDashboard, err := dashboard.Encode()
 		require.NoError(t, err)
 
-		encryptedDashboard, err := secretsService.Encrypt(context.Background(), rawDashboard, secrets.WithoutScope())
+		encryptedDashboard, err := secretsService.Encrypt(t.Context(), rawDashboard, secrets.WithoutScope())
 		require.NoError(t, err)
 
 		cmd := dashboardsnapshots.CreateDashboardSnapshotCommand{
@@ -55,18 +54,18 @@ func TestIntegrationDashboardSnapshotDBAccess(t *testing.T) {
 			OrgID:              1,
 		}
 
-		result, err := dashStore.CreateDashboardSnapshot(context.Background(), &cmd)
+		result, err := dashStore.CreateDashboardSnapshot(t.Context(), &cmd)
 		require.NoError(t, err)
 
 		t.Run("Should be able to get snapshot by key", func(t *testing.T) {
 			query := dashboardsnapshots.GetDashboardSnapshotQuery{Key: "hej"}
-			queryResult, err := dashStore.GetDashboardSnapshot(context.Background(), &query)
+			queryResult, err := dashStore.GetDashboardSnapshot(t.Context(), &query)
 			require.NoError(t, err)
 
 			assert.NotNil(t, queryResult)
 
 			decryptedDashboard, err := secretsService.Decrypt(
-				context.Background(),
+				t.Context(),
 				queryResult.DashboardEncrypted,
 			)
 			require.NoError(t, err)
@@ -82,7 +81,7 @@ func TestIntegrationDashboardSnapshotDBAccess(t *testing.T) {
 				OrgID:        1,
 				SignedInUser: &user.SignedInUser{OrgRole: org.RoleAdmin, UserID: 1000, OrgID: 1},
 			}
-			queryResult, err := dashStore.SearchDashboardSnapshots(context.Background(), &query)
+			queryResult, err := dashStore.SearchDashboardSnapshots(t.Context(), &query)
 			require.NoError(t, err)
 
 			t.Run("Should return all the snapshots", func(t *testing.T) {
@@ -96,7 +95,7 @@ func TestIntegrationDashboardSnapshotDBAccess(t *testing.T) {
 				OrgID:        1,
 				SignedInUser: &user.SignedInUser{OrgRole: org.RoleEditor, UserID: 1000},
 			}
-			queryResult, err := dashStore.SearchDashboardSnapshots(context.Background(), &query)
+			queryResult, err := dashStore.SearchDashboardSnapshots(t.Context(), &query)
 			require.NoError(t, err)
 
 			t.Run("Should return all the snapshots", func(t *testing.T) {
@@ -110,7 +109,7 @@ func TestIntegrationDashboardSnapshotDBAccess(t *testing.T) {
 				OrgID:        1,
 				SignedInUser: &user.SignedInUser{OrgRole: org.RoleEditor, UserID: 2},
 			}
-			queryResult, err := dashStore.SearchDashboardSnapshots(context.Background(), &query)
+			queryResult, err := dashStore.SearchDashboardSnapshots(t.Context(), &query)
 			require.NoError(t, err)
 
 			t.Run("Should not return any snapshots", func(t *testing.T) {
@@ -131,7 +130,7 @@ func TestIntegrationDashboardSnapshotDBAccess(t *testing.T) {
 				UserID: 0,
 				OrgID:  1,
 			}
-			_, err := dashStore.CreateDashboardSnapshot(context.Background(), &cmd)
+			_, err := dashStore.CreateDashboardSnapshot(t.Context(), &cmd)
 			require.NoError(t, err)
 
 			t.Run("Should not return any snapshots", func(t *testing.T) {
@@ -139,7 +138,7 @@ func TestIntegrationDashboardSnapshotDBAccess(t *testing.T) {
 					OrgID:        1,
 					SignedInUser: &user.SignedInUser{OrgRole: org.RoleEditor, IsAnonymous: true, UserID: 0},
 				}
-				queryResult, err := dashStore.SearchDashboardSnapshots(context.Background(), &query)
+				queryResult, err := dashStore.SearchDashboardSnapshots(t.Context(), &query)
 				require.NoError(t, err)
 
 				require.NotNil(t, queryResult)
@@ -149,7 +148,7 @@ func TestIntegrationDashboardSnapshotDBAccess(t *testing.T) {
 
 		t.Run("Should have encrypted dashboard data", func(t *testing.T) {
 			decryptedDashboard, err := secretsService.Decrypt(
-				context.Background(),
+				t.Context(),
 				result.DashboardEncrypted,
 			)
 			require.NoError(t, err)
@@ -169,13 +168,13 @@ func TestIntegrationDashboardSnapshotDuplicateKey(t *testing.T) {
 		first := dashboardsnapshots.CreateDashboardSnapshotCommand{
 			Key: "dupkey", DeleteKey: "del-a", UserID: 1000, OrgID: 1,
 		}
-		_, err := dashStore.CreateDashboardSnapshot(context.Background(), &first)
+		_, err := dashStore.CreateDashboardSnapshot(t.Context(), &first)
 		require.NoError(t, err)
 
 		second := dashboardsnapshots.CreateDashboardSnapshotCommand{
 			Key: "dupkey", DeleteKey: "del-b", UserID: 1000, OrgID: 1,
 		}
-		_, err = dashStore.CreateDashboardSnapshot(context.Background(), &second)
+		_, err = dashStore.CreateDashboardSnapshot(t.Context(), &second)
 		require.ErrorIs(t, err, dashboardsnapshots.ErrDashboardSnapshotAlreadyExists)
 	})
 
@@ -184,13 +183,13 @@ func TestIntegrationDashboardSnapshotDuplicateKey(t *testing.T) {
 			Key: "key-a", DeleteKey: "dupdelete", UserID: 1000, OrgID: 1,
 		}
 
-		_, err := dashStore.CreateDashboardSnapshot(context.Background(), &first)
+		_, err := dashStore.CreateDashboardSnapshot(t.Context(), &first)
 		require.NoError(t, err)
 
 		second := dashboardsnapshots.CreateDashboardSnapshotCommand{
 			Key: "key-b", DeleteKey: "dupdelete", UserID: 1000, OrgID: 1,
 		}
-		_, err = dashStore.CreateDashboardSnapshot(context.Background(), &second)
+		_, err = dashStore.CreateDashboardSnapshot(t.Context(), &second)
 		require.ErrorIs(t, err, dashboardsnapshots.ErrDashboardSnapshotAlreadyExists)
 	})
 
@@ -198,13 +197,13 @@ func TestIntegrationDashboardSnapshotDuplicateKey(t *testing.T) {
 		first := dashboardsnapshots.CreateDashboardSnapshotCommand{
 			Key: "unique-a", DeleteKey: "unique-del-a", UserID: 1000, OrgID: 1,
 		}
-		_, err := dashStore.CreateDashboardSnapshot(context.Background(), &first)
+		_, err := dashStore.CreateDashboardSnapshot(t.Context(), &first)
 		require.NoError(t, err)
 
 		second := dashboardsnapshots.CreateDashboardSnapshotCommand{
 			Key: "unique-b", DeleteKey: "unique-del-b", UserID: 1000, OrgID: 1,
 		}
-		_, err = dashStore.CreateDashboardSnapshot(context.Background(), &second)
+		_, err = dashStore.CreateDashboardSnapshot(t.Context(), &second)
 		require.NoError(t, err)
 	})
 }
@@ -220,27 +219,27 @@ func TestIntegrationDeleteExpiredSnapshots(t *testing.T) {
 		createTestSnapshot(t, dashStore, "key2", -1200)
 		createTestSnapshot(t, dashStore, "key3", -1200)
 
-		err := dashStore.DeleteExpiredSnapshots(context.Background(), &dashboardsnapshots.DeleteExpiredSnapshotsCommand{})
+		err := dashStore.DeleteExpiredSnapshots(t.Context(), &dashboardsnapshots.DeleteExpiredSnapshotsCommand{})
 		require.NoError(t, err)
 
 		query := dashboardsnapshots.GetDashboardSnapshotsQuery{
 			OrgID:        1,
 			SignedInUser: &user.SignedInUser{OrgRole: org.RoleAdmin, UserID: 1000, OrgID: 1},
 		}
-		queryResult, err := dashStore.SearchDashboardSnapshots(context.Background(), &query)
+		queryResult, err := dashStore.SearchDashboardSnapshots(t.Context(), &query)
 		require.NoError(t, err)
 
 		assert.Len(t, queryResult, 1)
 		assert.Equal(t, nonExpiredSnapshot.Key, queryResult[0].Key)
 
-		err = dashStore.DeleteExpiredSnapshots(context.Background(), &dashboardsnapshots.DeleteExpiredSnapshotsCommand{})
+		err = dashStore.DeleteExpiredSnapshots(t.Context(), &dashboardsnapshots.DeleteExpiredSnapshotsCommand{})
 		require.NoError(t, err)
 
 		query = dashboardsnapshots.GetDashboardSnapshotsQuery{
 			OrgID:        1,
 			SignedInUser: &user.SignedInUser{OrgRole: org.RoleAdmin, UserID: 1000, OrgID: 1},
 		}
-		queryResult, err = dashStore.SearchDashboardSnapshots(context.Background(), &query)
+		queryResult, err = dashStore.SearchDashboardSnapshots(t.Context(), &query)
 		require.NoError(t, err)
 
 		require.Len(t, queryResult, 1)
@@ -261,13 +260,13 @@ func createTestSnapshot(t *testing.T, dashStore *DashboardSnapshotStore, key str
 		UserID: 1000,
 		OrgID:  1,
 	}
-	result, err := dashStore.CreateDashboardSnapshot(context.Background(), &cmd)
+	result, err := dashStore.CreateDashboardSnapshot(t.Context(), &cmd)
 	require.NoError(t, err)
 
 	// Set expiry date manually - to be able to create expired snapshots
 	if expires < 0 {
 		expireDate := time.Now().Add(time.Second * time.Duration(expires))
-		err = dashStore.store.WithDbSession(context.Background(), func(sess *db.Session) error {
+		err = dashStore.store.WithDbSession(t.Context(), func(sess *db.Session) error {
 			_, err := sess.Exec("UPDATE dashboard_snapshot SET expires = ? WHERE id = ?", expireDate, result.ID)
 			return err
 		})

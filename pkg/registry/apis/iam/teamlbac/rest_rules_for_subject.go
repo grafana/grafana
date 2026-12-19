@@ -2,6 +2,7 @@ package teamlbac
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -11,18 +12,16 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
-	metainternalversion "k8s.io/apimachinery/pkg/apis/meta/internalversion"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/runtime"
 	k8srequest "k8s.io/apiserver/pkg/endpoints/request"
 	"k8s.io/apiserver/pkg/registry/rest"
 
 	iamv0 "github.com/grafana/grafana/apps/iam/pkg/apis/iam/v0alpha1"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
-	apiutils "github.com/grafana/grafana/pkg/apimachinery/utils"
-	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/registry/apis/iam/common"
+	"github.com/grafana/grafana/pkg/registry/apis/iam/user"
+	"github.com/grafana/grafana/pkg/storage/legacysql/dualwrite"
 )
 
 const userSubjectType = "user"
@@ -39,24 +38,22 @@ var (
 // representation.
 type RulesForSubjectREST struct {
 	ruleGetter rest.Getter
-	teamGetter rest.Getter
-	teamLister teamLister
+	userTeams  *dualwrite.Selector[MembershipBackend]
 	tracer     trace.Tracer
-	logger     log.Logger
 	metrics    *forSubjectMetrics
 }
 
-type teamLister interface {
-	List(ctx context.Context, options *metainternalversion.ListOptions) (runtime.Object, error)
+type MembershipBackend struct {
+	user.UserTeamsBackend
+	// Only legacy SQL guarantees numeric Team IDs are unique.
+	AllowNumericTeamKeys bool
 }
 
-func NewRulesForSubjectREST(ruleGetter rest.Getter, teamGetter rest.Getter, teamLister teamLister, tracer trace.Tracer, reg prometheus.Registerer) *RulesForSubjectREST {
+func NewRulesForSubjectREST(ruleGetter rest.Getter, userTeams *dualwrite.Selector[MembershipBackend], tracer trace.Tracer, reg prometheus.Registerer) *RulesForSubjectREST {
 	return &RulesForSubjectREST{
 		ruleGetter: ruleGetter,
-		teamGetter: teamGetter,
-		teamLister: teamLister,
+		userTeams:  userTeams,
 		tracer:     tracer,
-		logger:     log.New("teamlbac.for-subject"),
 		metrics:    newForSubjectMetrics(reg),
 	}
 }
@@ -123,15 +120,16 @@ func (s *RulesForSubjectREST) Connect(ctx context.Context, datasourceName string
 func (s *RulesForSubjectREST) getRulesForUser(ctx context.Context, datasourceName, userUID string) (*iamv0.GetTeamLBACRulesForSubjectResponse, forSubjectOutcome, error) {
 	// TeamLBACRule metadata.name identifies the datasource as
 	// "<datasource type>.<datasource UID>".
-	logger := s.logger.FromContext(ctx)
-	namespace := k8srequest.NamespaceValue(ctx)
 	response := iamv0.NewGetTeamLBACRulesForSubjectResponse()
 	response.TeamFilters = make(map[string][]string)
 
 	// Authorization for the caller is complete before this handler runs. Use an
 	// internal service identity for the mode-aware rule and Team storage reads so
 	// their own authorization does not depend on the calling service's permissions.
-	storageCtx, _ := identity.WithServiceIdentity(ctx, 0)
+	// Keep the tenant namespace on that identity: nested membership reads restore
+	// their storage namespace from AuthInfo, which must not become a wildcard.
+	namespace := k8srequest.NamespaceValue(ctx)
+	storageCtx, _ := identity.WithServiceIdentityForSingleNamespace(ctx, namespace)
 	obj, err := s.ruleGetter.Get(storageCtx, datasourceName, &metav1.GetOptions{})
 	if apierrors.IsNotFound(err) {
 		// No stored rule means this datasource has no LBAC rules, so return an
@@ -151,98 +149,124 @@ func (s *RulesForSubjectREST) getRulesForUser(ctx context.Context, datasourceNam
 		return response, forSubjectOutcomeEmptyRule, nil
 	}
 
-	// Looking up only the teams referenced by this rule keeps work proportional
-	// to the datasource policy and works through the same mode-aware Team store.
-	// The tradeoff is one Team read, including its full membership list, per key.
-	// A reverse membership lookup can therefore be cheaper when a rule references
-	// many teams, but it returns every team for the user and legacy numeric rule
-	// keys would still need separate resolution.
-	missingTeamKeys := make([]string, 0)
-	matchedTeam, returnedFilters := false, false
-	for teamKey, filters := range allRules.Spec.TeamFilters {
-		if _, err := strconv.ParseInt(teamKey, 10, 64); err == nil {
-			// Numeric keys are retained only for rules written before team UIDs
-			// were normalized. Keep each compatibility lookup visible until those
-			// rules have been migrated.
-			logger.Warn("TeamLBACRule contains numeric team key; using legacy-ID compatibility lookup",
-				"namespace", namespace, "datasource", datasourceName, "teamKey", teamKey)
-		}
-		team, err := s.getTeam(storageCtx, teamKey)
-		if err != nil {
-			return nil, "", err
-		}
-		if team == nil {
-			s.metrics.incMissingTeam()
-			missingTeamKeys = append(missingTeamKeys, teamKey)
-			continue
-		}
-		if !hasMember(team, userUID) {
-			continue
-		}
-		matchedTeam = true
-		returnedFilters = returnedFilters || len(filters) > 0
-		response.TeamFilters[teamKey] = append([]string(nil), filters...)
+	// Record one observation for the entire Team evaluation, not each Team/page.
+	// No-rule requests stay out of this timer; no-membership results and errors do not.
+	defer s.metrics.observeTeamEvaluation(datasourceName, time.Now())
+	evaluation := newSubjectRuleEvaluation(allRules.Spec.TeamFilters)
+	span := trace.SpanFromContext(ctx)
+	span.SetAttributes(attribute.Int("rule_team_count", len(allRules.Spec.TeamFilters)))
+
+	if err := s.evaluateMemberships(storageCtx, namespace, userUID, evaluation); err != nil {
+		return nil, "", err
 	}
-	if len(missingTeamKeys) > 0 {
-		// Admission removes references to missing teams, so seeing one here
-		// means the stored rule predates cleanup or bypassed normal writes.
-		logger.Warn("TeamLBACRule references teams that do not exist",
-			"namespace", namespace, "datasource", datasourceName, "teamKeys", missingTeamKeys)
-	}
-	if !matchedTeam {
+
+	response.TeamFilters = evaluation.subjectRulesByTeamKey
+	if !evaluation.subjectBelongsToAnyRuleTeam {
 		return response, forSubjectOutcomeNoTeamMembership, nil
 	}
-	if !returnedFilters {
+	if !evaluation.subjectHasNonEmptyRules {
 		return response, forSubjectOutcomeNoApplicableFilters, nil
 	}
 	return response, forSubjectOutcomeFiltersReturned, nil
 }
 
-func (s *RulesForSubjectREST) getTeam(ctx context.Context, teamKey string) (*iamv0.Team, error) {
-	// Non-numeric keys are canonical Team UIDs, which are also the Team resource names.
-	if _, err := strconv.ParseInt(teamKey, 10, 64); err != nil {
-		obj, err := s.teamGetter.Get(ctx, teamKey, &metav1.GetOptions{})
-		if apierrors.IsNotFound(err) {
-			return nil, nil
-		}
-		if err != nil {
-			return nil, err
-		}
-		team, ok := obj.(*iamv0.Team)
-		if !ok {
-			return nil, apierrors.NewInternalError(fmt.Errorf("unexpected Team object type %T", obj))
-		}
-		return team, nil
-	}
-
-	selector := labels.SelectorFromSet(labels.Set{
-		apiutils.LabelKeyDeprecatedInternalID: teamKey, //nolint:staticcheck // compatibility for pre-normalization TeamLBACRules
-	})
-	obj, err := s.teamLister.List(ctx, &metainternalversion.ListOptions{
-		LabelSelector: selector,
-		Limit:         2,
-	})
+func (s *RulesForSubjectREST) evaluateMemberships(ctx context.Context, namespace, userUID string, evaluation *subjectRuleEvaluation) error {
+	backend, err := s.userTeams.Resolve(ctx)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	teams, ok := obj.(*iamv0.TeamList)
-	if !ok {
-		return nil, apierrors.NewInternalError(fmt.Errorf("unexpected Team list object type %T", obj))
+	// Unified membership results cannot prove an ID is unique outside the
+	// user's Teams. Migration must normalize policy keys before cutover.
+	if !backend.AllowNumericTeamKeys && len(evaluation.ruleTeamKeysByLegacyID) > 0 {
+		return apierrors.NewInternalError(fmt.Errorf("numeric Team keys must be normalized to UIDs before reading memberships from Unified Storage"))
 	}
-	if len(teams.Items) == 0 {
-		return nil, nil
+	if backend.UserTeamsBackend == nil {
+		return apierrors.NewInternalError(fmt.Errorf("no Team membership backend is available"))
 	}
-	if len(teams.Items) > 1 {
-		return nil, apierrors.NewInternalError(fmt.Errorf("legacy team ID %q resolved to more than one team", teamKey))
+	span := trace.SpanFromContext(ctx)
+	listedMemberships, listPages := 0, 0
+	defer func() {
+		span.SetAttributes(attribute.Int("listed_membership_count", listedMemberships), attribute.Int("membership_list_page_count", listPages))
+	}()
+	seenCursors := make(map[string]struct{})
+	query := user.UserTeamsQuery{Namespace: namespace, UserUID: userUID, Limit: common.MaxListLimit}
+	for {
+		page, err := backend.ListUserTeams(ctx, query)
+		if err != nil {
+			return err
+		}
+		if page == nil {
+			return apierrors.NewInternalError(fmt.Errorf("nil user membership page"))
+		}
+		listPages++
+		listedMemberships += len(page.Items)
+		for _, membership := range page.Items {
+			if _, ok := evaluation.ruleTeamKeysByUID[membership.Team]; ok {
+				evaluation.collectRulesForSubject(membership.Team)
+			}
+			if id := membership.TeamInternalId; backend.AllowNumericTeamKeys && id != nil && *id > 0 {
+				evaluation.collectRulesForSubject(evaluation.ruleTeamKeysByLegacyID[*id]...)
+			}
+		}
+		if len(page.Next) == 0 {
+			return nil
+		}
+		cursor, err := json.Marshal(page.Next)
+		if err != nil {
+			return err
+		}
+		if _, ok := seenCursors[string(cursor)]; ok {
+			return apierrors.NewInternalError(fmt.Errorf("user membership list returned a repeated continue token"))
+		}
+		seenCursors[string(cursor)] = struct{}{}
+		query.After = page.Next
 	}
-	return &teams.Items[0], nil
 }
 
-func hasMember(team *iamv0.Team, userUID string) bool {
-	for _, member := range team.Spec.Members {
-		if member.Name == userUID {
-			return true
+// subjectRuleEvaluation intersects a user's memberships with a datasource's
+// policy. It retains both UID and legacy numeric rule keys, including when
+// both refer to the same Team.
+type subjectRuleEvaluation struct {
+	datasourceRulesByTeamKey    map[string][]string
+	subjectRulesByTeamKey       map[string][]string
+	ruleTeamKeysByUID           map[string]struct{}
+	ruleTeamKeysByLegacyID      map[int64][]string
+	subjectBelongsToAnyRuleTeam bool
+	subjectHasNonEmptyRules     bool
+}
+
+// newSubjectRuleEvaluation groups the stored Team keys (UIDs or legacy numeric
+// IDs) for matching against user memberships, and starts an empty user-rule result.
+func newSubjectRuleEvaluation(datasourceRulesByTeamKey map[string][]string) *subjectRuleEvaluation {
+	evaluation := &subjectRuleEvaluation{
+		datasourceRulesByTeamKey: datasourceRulesByTeamKey,
+		subjectRulesByTeamKey:    make(map[string][]string),
+		ruleTeamKeysByUID:        make(map[string]struct{}),
+		ruleTeamKeysByLegacyID:   make(map[int64][]string),
+	}
+	for ruleTeamKey := range datasourceRulesByTeamKey {
+		if legacyTeamID, err := strconv.ParseInt(ruleTeamKey, 10, 64); err == nil {
+			evaluation.ruleTeamKeysByLegacyID[legacyTeamID] = append(evaluation.ruleTeamKeysByLegacyID[legacyTeamID], ruleTeamKey)
+		} else {
+			evaluation.ruleTeamKeysByUID[ruleTeamKey] = struct{}{}
 		}
 	}
-	return false
+	return evaluation
+}
+
+// collectRulesForSubject adds a Team's rules to the result if the user belongs
+// to it. A matching Team with no rules is reported separately from no membership.
+func (e *subjectRuleEvaluation) collectRulesForSubject(ruleTeamKeys ...string) {
+	if len(ruleTeamKeys) == 0 {
+		return
+	}
+	e.subjectBelongsToAnyRuleTeam = true
+	for _, ruleTeamKey := range ruleTeamKeys {
+		teamRules := e.datasourceRulesByTeamKey[ruleTeamKey]
+		if len(teamRules) > 0 {
+			e.subjectHasNonEmptyRules = true
+		}
+		// Changing a returned rule must not change the in-memory source policy.
+		e.subjectRulesByTeamKey[ruleTeamKey] = append([]string(nil), teamRules...)
+	}
 }

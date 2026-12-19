@@ -8,6 +8,8 @@ import { Combobox } from './Combobox';
 
 A performant and accessible combobox component that supports both synchronous and asynchronous options loading. It provides type-ahead filtering, keyboard navigation, and virtual scrolling for handling large datasets efficiently.
 
+## When to use
+
 **Use Combobox when you need:**
 
 - A searchable dropdown with keyboard navigation
@@ -17,12 +19,18 @@ A performant and accessible combobox component that supports both synchronous an
 - Custom value creation
 - Inline form usage (e.g., query editors)
 
+## Never use for
+
 **Consider alternatives when:**
 
 - You have fewer than 4 options (consider `RadioButtonGroup` instead)
 - You need complex custom option styling
 
-## Usage & Guidelines
+## Do's and don'ts
+
+No component-specific guidance documented yet.
+
+## Usage
 
 ### Options
 
@@ -35,15 +43,47 @@ Options can be an array of objects with seperate label and values, or an array o
 
 While Combobox can handle large sets of options, you should consider both the user experience of searching through many options, and the performance of loading many options from an API.
 
+### Custom option rendering
+
+Use `renderOption` to replace the content inside an option row. Combobox continues to own the option element, selection, highlighting, and keyboard and pointer interactions.
+
+Combobox uses its default content for generated custom-value and select-all options.
+
+```tsx
+<Combobox
+  options={[
+    { label: 'API server', value: 'api' },
+    { label: 'Database', value: 'database' },
+  ]}
+  value={value}
+  onChange={setValue}
+  width={32}
+  renderOption={(option) => (
+    <Stack direction="row" alignItems="center" justifyContent="space-between">
+      <span>{option.label ?? option.value}</span>
+      <Badge text="Available" color="green" />
+    </Stack>
+  )}
+/>
+```
+
+Custom option renderers must meet these requirements:
+
+- Keep the renderer pure and free of side effects. Virtualized rows can render repeatedly, and the render function _may_ be called before an option is rendered, such as to measure layout.
+- Custom content can use variable heights. Combobox starts with a conservative two-line estimate, then measures each mounted custom row and updates the virtual layout.
+- Menu and option width is estimated from that `label` and `description` on items. It is currently not measured from the custom content, so ensure your custom content fits within the estimated width or can wrap.
+- Include the option label or equivalent accessible text in the rendered content. The plain string `label` is still used for filtering and for the selected input value.
+- Don't nest buttons, links, inputs, or other interactive controls. The option row owns focus and selection.
+
 ### Grouping
 
 Each option object may also have a `group` string property. Options with matching group names will be sorted together, as will options with undefined groups. Combobox will order these based on the first occurence of each `group` (or absence of `group`) in the `options` prop.
 
-### Async behaviour
+### Async behavior
 
 When using Combobox with options from a remote source as the user types, you can supply the `options` prop as an function that is called on each keypress with the current input value and returns a promise resolving to an array of options matching the input.
 
-Consider the following when implementing async behaviour:
+Consider the following when implementing async behavior:
 
 - Consumers should return filtered options matching the input. This is bested suited for APIs that support filtering/search.
 - When the menu is opened with blank input (e.g. initial click with no selected value) the function will be called with an empty string.
@@ -65,7 +105,7 @@ For inline usage, such as in query editors, it may be useful to size the input b
 
 ### Unit tests
 
-The component requires mocking `getBoundingClientRect` because of virtualisation:
+The component requires mocking `getBoundingClientRect` because of virtualization:
 
 ```typescript
 beforeAll(() => {
@@ -98,21 +138,21 @@ await userEvent.keyboard('{ArrowDown}{Enter}');
 expect(screen.getByDisplayValue('Option 3')).toBeInTheDocument();
 ```
 
-## Migrating from Select
+### Migrating from Select
 
 Combobox's API is similar to Select, but is greatly simplified. Any workarounds you may have implemented to workaround Select's slow performance are no longer necessary.
 
 Some differences to note:
 
-- Virtualisation is built in, so no separate `VirtualizedSelect` component is needed.
-- Async behaviour is built in so a seperate `AsyncSelect` component is not needed
+- Virtualization is built in, so no separate `VirtualizedSelect` component is needed.
+- Async behavior is built in so a seperate `AsyncSelect` component is not needed
 - `isLoading: boolean` has been renamed to `loading: boolean`
 - `allowCustomValue` has been renamed to `createCustomValue`.
 - When specifying `width="auto"`, `minWidth` is also required.
-- Many props used to control subtle behaviour have been removed to simplify the API and improve performance.
-  - Custom render props, or label as ReactNode is not supported at this time. Reach out if you have a hard requirement for this and we can discuss.
+- Many props used to control subtle behavior have been removed to simplify the API and improve performance.
+- Use `renderOption` for custom option content. It does not replace the option row or its interaction behavior; follow the renderer requirements above.
 
-For all async behaviour, pass in a function that returns `Promise<ComboboxOption[]>` that will be called when the menu is opened, and on keypress.
+For all async behavior, pass in a function that returns `Promise<ComboboxOption[]>` that will be called when the menu is opened, and on keypress.
 
 ```tsx
 const loadOptions = useCallback(async (input: string) => {
@@ -122,6 +162,8 @@ const loadOptions = useCallback(async (input: string) => {
 
 <Combobox options={loadOptions} />;
 ```
+
+## Accessibility
 
 ## Props
 

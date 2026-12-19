@@ -85,6 +85,7 @@ func newIAMAuthorizer(
 	resourceAuthorizer[legacyiamv0.SSOSettingResourceInfo.GetName()] = newSSOSettingAuthorizer(accessClient)
 	resourceAuthorizer["searchUsers"] = serviceAuthorizer
 	resourceAuthorizer["searchTeams"] = serviceAuthorizer
+	resourceAuthorizer["teamlbacusage"] = teamLbacApiInstaller.GetTeamLBACUsageAuthorizer()
 	// TODO: Implement fine-grained authorization for external group mapping search on the search level
 	resourceAuthorizer["searchExternalGroupMappings"] = serviceIdentityAuthorizer
 
@@ -103,22 +104,21 @@ func newTeamLBACRuleAuthorizer(base authorizer.Authorizer) authorizer.Authorizer
 
 		// The caller chooses the subject evaluated by this subresource, so user
 		// requests must not reach it even when they carry delegated service
-		// permissions. Only a direct service call with TeamLBACRule read access
-		// may evaluate rules for another identity.
+		// permissions. Only a direct service call may evaluate rules for another identity.
 		authInfo, ok := authlib.AuthInfoFrom(ctx)
 		if !ok {
 			return authorizer.DecisionDeny, "for-subject requires an authenticated service identity", nil
 		}
 		// for-subject lets a service select which user's rules are returned. Check
-		// the exact TeamLBACRule read permission instead of trusting attr to
-		// describe the permission this sensitive operation requires.
+		// for-subject read permission explicitly. During migration authlib
+		// also accepts a parent read grant and logs the fallback.
 		resource := iamv0.TeamLBACRuleInfo.GroupResource()
-		servicePermission := authzlib.CheckServicePermissions(authInfo, resource.Group, resource.Resource, utils.VerbGet)
+		servicePermission := authzlib.CheckServicePermissions(authInfo, resource.Group, resource.Resource, "for-subject", utils.VerbGet)
 		if !servicePermission.ServiceCall {
 			return authorizer.DecisionDeny, "for-subject only accepts direct service calls", nil
 		}
 		if !servicePermission.Allowed {
-			return authorizer.DecisionDeny, "calling service lacks TeamLBACRule read permission", nil
+			return authorizer.DecisionDeny, "calling service lacks TeamLBACRule for-subject read permission", nil
 		}
 		return authorizer.DecisionAllow, "", nil
 	})
@@ -127,9 +127,12 @@ func newTeamLBACRuleAuthorizer(base authorizer.Authorizer) authorizer.Authorizer
 func newWhoamiAuthorizer() authorizer.Authorizer {
 	return authorizer.AuthorizerFunc(func(ctx context.Context, attr authorizer.Attributes) (authorizer.Decision, string, error) {
 		// Kubernetes treats GET on a resource path without a name as a list request.
+		// For whoami/permissions, it parses permissions as the resource name.
+		readWhoami := attr.GetName() == "" && (attr.GetVerb() == utils.VerbList || attr.GetVerb() == utils.VerbGet)
+		readPermissions := attr.GetName() == "permissions" && attr.GetVerb() == utils.VerbGet
 		if !attr.IsResourceRequest() || attr.GetResource() != "whoami" ||
-			attr.GetName() != "" || attr.GetSubresource() != "" || attr.GetNamespace() != "" ||
-			(attr.GetVerb() != utils.VerbList && attr.GetVerb() != utils.VerbGet) {
+			attr.GetSubresource() != "" || attr.GetNamespace() != "" ||
+			(!readWhoami && !readPermissions) {
 			return authorizer.DecisionDeny, "only reading the current identity is supported", nil
 		}
 		if _, ok := authlib.AuthInfoFrom(ctx); !ok {
@@ -181,12 +184,39 @@ func allowListAuthorizer(base authorizer.Authorizer) authorizer.Authorizer {
 	})
 }
 
+// newSearchUsersAuthorizer gates the searchUsers route on the caller's users
+// read permission.
+func newSearchUsersAuthorizer(accessClient authlib.AccessClient) authorizer.Authorizer {
+	return authorizer.AuthorizerFunc(func(ctx context.Context, attr authorizer.Attributes) (authorizer.Decision, string, error) {
+		if attr.GetVerb() != utils.VerbGet && attr.GetVerb() != utils.VerbList {
+			return authorizer.DecisionDeny, "searchUsers is read-only", nil
+		}
+		ident, ok := authlib.AuthInfoFrom(ctx)
+		if !ok {
+			return authorizer.DecisionDeny, "", fmt.Errorf("no identity found for request")
+		}
+		res, err := accessClient.Check(ctx, ident, authlib.CheckRequest{
+			Verb:      utils.VerbGet,
+			Group:     iamv0.UserResourceInfo.GroupResource().Group,
+			Resource:  iamv0.UserResourceInfo.GroupResource().Resource,
+			Namespace: attr.GetNamespace(),
+		}, "")
+		if err != nil {
+			return authorizer.DecisionDeny, "", err
+		}
+		if !res.Allowed {
+			return authorizer.DecisionDeny, "requires users read", nil
+		}
+		return authorizer.DecisionAllow, "", nil
+	})
+}
+
 // newTeamAuthorizer authorizes the "members", "groups", "addmember" and
 // "removemember" subresources:
 //   - members / groups: read paths, gated on `get_permissions` on the
 //     parent team.
-//   - addmember / removemember: single-member writes, gated on `update`
-//     on the parent team — same bar as a full PUT.
+//   - addmember / removemember: single-member writes, gated on `set_permissions`
+//     on the parent team.
 func newTeamAuthorizer(accessClient authlib.AccessClient) authorizer.Authorizer {
 	check := func(verb string, denyReason string) gfauthorizer.SubresourceCheck {
 		return func(ctx context.Context, ident authlib.AuthInfo, attr authorizer.Attributes) (authorizer.Decision, string, error) {
@@ -207,12 +237,12 @@ func newTeamAuthorizer(accessClient authlib.AccessClient) authorizer.Authorizer 
 		}
 	}
 	getPermissions := check(utils.VerbGetPermissions, "requires team getpermissions")
-	update := check(utils.VerbUpdate, "requires team update")
+	setPermissions := check(utils.VerbSetPermissions, "requires team setpermissions")
 	base := gfauthorizer.NewResourceAuthorizerWithSubresourceHandlers(accessClient, map[string]gfauthorizer.SubresourceCheck{
 		"members":      getPermissions,
 		"groups":       getPermissions,
-		"addmember":    update,
-		"removemember": update,
+		"addmember":    setPermissions,
+		"removemember": setPermissions,
 	})
 
 	return allowListAuthorizer(base)

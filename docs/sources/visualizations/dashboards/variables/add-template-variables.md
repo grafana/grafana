@@ -83,7 +83,7 @@ To create a variable, follow these steps:
 {{< shared id="add-variable" >}}
 
 1. Navigate to the dashboard you want to update.
-1. Click **Edit**.
+1. Select **Editing** in the dashboard mode drop-down list.
 1. Click the plus sign **Add new element** icon in the sidebar and select **Variable**.
 
    You can also click the **Add variable** plus sign icon at the top of the dashboard.
@@ -91,6 +91,11 @@ To create a variable, follow these steps:
 1. Choose a variable type from the list.
 
    You can update the variable type by clicking **Change type** in the sidebar.
+
+1. (Optional) To share the variable with other dashboards, select **Folder** or **Global** under **Scope**.
+
+   The **Scope** option appears only if you have permission to create cross-dashboard variables.
+   For more information, refer to [Create cross-dashboard variables from a dashboard](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/visualizations/dashboards/variables/cross-dashboard-variables/#create-cross-dashboard-variables-from-a-dashboard).
 
 1. Enter a **Name** for the variable.
 1. (Optional) In the **Label** field, enter the display name for the variable drop-down list.
@@ -174,7 +179,7 @@ Query expressions are different for each data source. For more information, refe
 
 1. Click **Save** in the top-right corner.
 1. Enter an optional description of your changes and click **Save**.
-1. Click **Exit edit**.
+1. Select **Viewing** in the dashboard mode drop-down list.
 
 ### Query type
 
@@ -214,7 +219,7 @@ For example, if you have server names or region names that never change, then yo
 
 1. Click **Save** in the top-right corner.
 1. Enter an optional description of your changes and click **Save**.
-1. Click **Exit edit**.
+1. Select **Viewing** in the dashboard mode drop-down list.
 
 ## Add a textbox variable {#add-a-text-box-variable}
 
@@ -229,7 +234,7 @@ For more information about cardinality, refer to [What are cardinality spikes an
 
 1. Click **Save** in the top-right corner.
 1. Enter an optional description of your changes and click **Save**.
-1. Click **Exit edit**.
+1. Select **Viewing** in the dashboard mode drop-down list.
 
 ## Add a constant variable
 
@@ -246,7 +251,7 @@ Constant variables are useful when you have complex values that you need to incl
 
 1. Click **Save** in the top-right corner.
 1. Enter an optional description of your changes and click **Save**.
-1. Click **Exit edit**.
+1. Select **Viewing** in the dashboard mode drop-down list.
 
 ## Add a data source variable
 
@@ -264,7 +269,7 @@ _Data source_ variables enable you to quickly change the data source for an enti
 
 1. Click **Save** in the top-right corner.
 1. Enter an optional description of your changes and click **Save**.
-1. Click **Exit edit**.
+1. Select **Viewing** in the dashboard mode drop-down list.
 
 ## Add an interval variable
 
@@ -284,7 +289,7 @@ You can use an interval variable as a parameter to group by time (for InfluxDB),
 
 1. Click **Save** in the top-right corner.
 1. Enter an optional description of your changes and click **Save**.
-1. Click **Exit edit**.
+1. Select **Viewing** in the dashboard mode drop-down list.
 
 ### Interval variable examples
 
@@ -294,7 +299,7 @@ The following example shows a template variable `myinterval` in a Graphite funct
 summarize($myinterval, sum, false)
 ```
 
-The following example shows a more complex Graphite example, from the [Graphite Template Nested Requests panel](https://play.grafana.org/d/000000056/graphite-templated-nested?editPanel=2&orgId=1):
+The following example shows a more complex Graphite example, from the [Graphite Template Nested Requests panel](https://play.grafana.org/d/dbg1erw7kech6oe/placeholder-dashboard):
 
 ```
 groupByNode(summarize(movingAverage(apps.$app.$server.counters.requests.count, 5), '$interval', 'sum', false), 2, 'sum')
@@ -320,7 +325,7 @@ _Switch_ variables display a switch with two configurable values representing en
 
 1. Click **Save** in the top-right corner.
 1. Enter an optional description of your changes and click **Save**.
-1. Click **Exit edit**.
+1. Select **Viewing** in the dashboard mode drop-down list.
 
 ### Switch variable examples
 

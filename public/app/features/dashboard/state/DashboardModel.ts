@@ -75,6 +75,7 @@ export class DashboardModel implements TimeModel {
   time: any;
   liveNow?: boolean;
   preload?: boolean;
+  hideControlsInKiosk?: boolean;
   private originalTime: any;
   timepicker: any;
   templating: { list: any[] };
@@ -146,6 +147,7 @@ export class DashboardModel implements TimeModel {
     this.weekStart = data.weekStart ?? '';
     this.editable = data.editable !== false;
     this.preload = data.preload;
+    this.hideControlsInKiosk = data.hideControlsInKiosk === true ? true : undefined;
     this.graphTooltip = data.graphTooltip || 0;
     this.time = data.time ?? { from: 'now-6h', to: 'now' };
     this.timepicker = data.timepicker ?? {};
@@ -1144,14 +1146,12 @@ export class DashboardModel implements TimeModel {
   toggleExemplarsForAll() {
     for (const panel of this.panels) {
       for (const target of panel.targets) {
-        if (
-          !(
-            target.datasource &&
-            (target.datasource.type === 'prometheus' ||
-              target.datasource.type === 'grafana-amazonprometheus-datasource' ||
-              target.datasource.type === 'grafana-azureprometheus-datasource')
-          )
-        ) {
+        if (!(
+          target.datasource &&
+          (target.datasource.type === 'prometheus' ||
+            target.datasource.type === 'grafana-amazonprometheus-datasource' ||
+            target.datasource.type === 'grafana-azureprometheus-datasource')
+        )) {
           continue;
         }
 

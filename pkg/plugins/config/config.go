@@ -19,6 +19,10 @@ type PluginManagementCfg struct {
 	GrafanaComAPIURL   string
 	GrafanaComAPIToken string
 
+	// GrafanaEdition is "oss", "enterprise" or "cloud". It is reported to grafana.com
+	// with plugin downloads so installs can be split by where Grafana runs.
+	GrafanaEdition string
+
 	GrafanaAppURL string
 
 	Features Features
@@ -26,7 +30,6 @@ type PluginManagementCfg struct {
 
 // Features contains the feature toggles used for the plugin management system.
 type Features struct {
-	SriChecksEnabled       bool
 	LocalizationForPlugins bool
 	// Needed only until Tempo Alerting / metrics TraceQL is stable
 	// https://github.com/grafana/grafana/issues/106888

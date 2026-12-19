@@ -115,7 +115,7 @@ describe('annotationServer falls back to legacy when API group is not available'
 });
 
 describe('annotationServer with FE flag ON and API group available', () => {
-  const baseURL = '/apis/annotation.grafana.app/v0alpha1/namespaces/stack-1';
+  const baseURL = '/apis/annotation.grafana.app/v1beta1/namespaces/stack-1';
 
   beforeAll(() => {
     config.namespace = 'stack-1';
@@ -151,7 +151,6 @@ describe('annotationServer with FE flag ON and API group available', () => {
     expect(patchUrl).toBe(`${baseURL}/annotations/a-1`);
     expect(body.spec.scopes).toEqual(['scope-a']);
     expect(body.spec.text).toBe('new');
-    expect(body.spec.time).toBe(2);
     expect(opts.headers['Content-Type']).toBe('application/merge-patch+json');
   });
 
@@ -176,11 +175,11 @@ describe('annotationServer with FE flag ON and API group available', () => {
       if (url === `${baseURL}/search`) {
         return Promise.resolve({
           kind: 'AnnotationList',
-          apiVersion: 'annotation.grafana.app/v0alpha1',
+          apiVersion: 'annotation.grafana.app/v1beta1',
           metadata: {},
           items: [
             {
-              apiVersion: 'annotation.grafana.app/v0alpha1',
+              apiVersion: 'annotation.grafana.app/v1beta1',
               kind: 'Annotation',
               metadata: { name: 'a-7', resourceVersion: '1', creationTimestamp: '' },
               spec: { text: 'manual', time: 100, dashboardUID: 'd' },

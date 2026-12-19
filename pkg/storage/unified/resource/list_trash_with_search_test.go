@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 )
 
@@ -22,7 +23,7 @@ const (
 )
 
 func TestListTrashWithSearch(t *testing.T) {
-	ctx, metricsState := withRequestMetricsState(identity.WithServiceIdentityContext(context.Background(), 1))
+	ctx, metricsState := withRequestMetricsState(identity.WithServiceIdentityContext(t.Context(), 1))
 	key := &resourcepb.ResourceKey{
 		Namespace: "nsx",
 		Group:     trashSearchTestGroup,
@@ -42,7 +43,6 @@ func TestListTrashWithSearch(t *testing.T) {
 	resp, err := s.List(ctx, trashListRequest())
 
 	require.NoError(t, err)
-	require.Nil(t, resp.Error)
 	require.Len(t, resp.Items, 1)
 	require.Equal(t, int64(42), resp.Items[0].ResourceVersion)
 	require.Equal(t, 1, backend.batchCalls)
@@ -55,7 +55,7 @@ func TestListTrashWithSearch(t *testing.T) {
 
 func TestListTrashWithSearchNotOlderThan(t *testing.T) {
 	const requestedRV int64 = 1856241819843796993
-	ctx := identity.WithServiceIdentityContext(context.Background(), 1)
+	ctx := identity.WithServiceIdentityContext(t.Context(), 1)
 	searchResp := &resourcepb.ResourceSearchResponse{
 		ResourceVersion: requestedRV + 100,
 		ResultFormat:    resourcepb.ResourceSearchRequest_FIELD_VALUES,
@@ -69,7 +69,6 @@ func TestListTrashWithSearchNotOlderThan(t *testing.T) {
 	resp, err := s.List(ctx, req)
 
 	require.NoError(t, err)
-	require.Nil(t, resp.Error)
 	require.Equal(t, requestedRV+100, resp.ResourceVersion)
 	require.Equal(t, []*resourcepb.ResourceSearchRequest_Sort{{Field: SEARCH_FIELD_DELETED_RV}}, searchClient.last.SortBy)
 	require.Equal(t, []string{sortableResourceVersion(requestedRV), ""}, searchClient.last.SearchAfter)
@@ -78,7 +77,7 @@ func TestListTrashWithSearchNotOlderThan(t *testing.T) {
 
 func TestListTrashWithSearchNotOlderThanFallsBackWhenIndexIsBehind(t *testing.T) {
 	const requestedRV int64 = 1856241819843796993
-	ctx := identity.WithServiceIdentityContext(context.Background(), 1)
+	ctx := identity.WithServiceIdentityContext(t.Context(), 1)
 	searchResp := &resourcepb.ResourceSearchResponse{
 		ResourceVersion: requestedRV - 1,
 		ResultFormat:    resourcepb.ResourceSearchRequest_FIELD_VALUES,
@@ -92,14 +91,13 @@ func TestListTrashWithSearchNotOlderThanFallsBackWhenIndexIsBehind(t *testing.T)
 	resp, err := s.List(ctx, req)
 
 	require.NoError(t, err)
-	require.Nil(t, resp.Error)
 	require.Equal(t, int64(77), resp.ResourceVersion)
 	require.NotNil(t, searchClient.last)
 	require.Equal(t, 1, backend.listHistoryCalls)
 }
 
 func TestListTrashWithSearchContinuesNotOlderThanSort(t *testing.T) {
-	ctx := identity.WithServiceIdentityContext(context.Background(), 1)
+	ctx := identity.WithServiceIdentityContext(t.Context(), 1)
 	searchResp := &resourcepb.ResourceSearchResponse{
 		ResourceVersion: 100,
 		ResultFormat:    resourcepb.ResourceSearchRequest_FIELD_VALUES,
@@ -116,7 +114,7 @@ func TestListTrashWithSearchContinuesNotOlderThanSort(t *testing.T) {
 	resp, err := s.List(ctx, req)
 
 	require.NoError(t, err)
-	require.Nil(t, resp.Error)
+	require.NotNil(t, resp)
 	require.Equal(t, []*resourcepb.ResourceSearchRequest_Sort{{Field: SEARCH_FIELD_DELETED_RV}}, searchClient.last.SortBy)
 	require.Equal(t, []string{"0000000000000000042", "deleted-a"}, searchClient.last.SearchAfter)
 	require.Zero(t, backend.listHistoryCalls)
@@ -124,7 +122,7 @@ func TestListTrashWithSearchContinuesNotOlderThanSort(t *testing.T) {
 
 func TestListTrashWithSearchNotOlderThanTokenKeepsAscendingSort(t *testing.T) {
 	const requestedRV int64 = 1856241819843796993
-	ctx := identity.WithServiceIdentityContext(context.Background(), 1)
+	ctx := identity.WithServiceIdentityContext(t.Context(), 1)
 	key := &resourcepb.ResourceKey{
 		Namespace: "nsx", Group: "advisor.grafana.app", Resource: "advisors", Name: "deleted-a",
 	}
@@ -145,7 +143,6 @@ func TestListTrashWithSearchNotOlderThanTokenKeepsAscendingSort(t *testing.T) {
 	resp, err := s.List(ctx, req)
 
 	require.NoError(t, err)
-	require.Nil(t, resp.Error)
 	token, err := GetContinueToken(resp.NextPageToken)
 	require.NoError(t, err)
 	require.True(t, token.SortAscending)
@@ -228,15 +225,17 @@ func TestListTrashWithSearchFallsBackWhenIndexCannotServeTrash(t *testing.T) {
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			ctx, metricsState := withRequestMetricsState(identity.WithServiceIdentityContext(context.Background(), 1))
-			searchResp := &resourcepb.ResourceSearchResponse{Error: NewServiceUnavailableError(test.message)}
+			ctx, metricsState := withRequestMetricsState(identity.WithServiceIdentityContext(t.Context(), 1))
+			searchErr := NewServiceUnavailableError(test.message)
+			grpcStatus, err := status.New(codes.Unavailable, searchErr.Message).WithDetails(searchErr)
+			require.NoError(t, err)
 			backend := &trashBatchFakeBackend{listRV: 77}
-			s, _ := newSearchBackedTrashTestServer(searchResp, backend)
+			s, searchClient := newSearchBackedTrashTestServer(nil, backend)
+			searchClient.err = grpcStatus.Err()
 
 			resp, err := s.List(ctx, trashListRequest())
 
 			require.NoError(t, err)
-			require.Nil(t, resp.Error)
 			require.Equal(t, int64(77), resp.ResourceVersion)
 			require.Equal(t, 1, backend.listHistoryCalls)
 			require.Zero(t, backend.batchCalls)
@@ -246,19 +245,14 @@ func TestListTrashWithSearchFallsBackWhenIndexCannotServeTrash(t *testing.T) {
 }
 
 func TestListTrashWithSearchFallsBackFromRemoteUnavailableError(t *testing.T) {
-	ctx, metricsState := withRequestMetricsState(identity.WithServiceIdentityContext(context.Background(), 1))
-	searchErr := NewServiceUnavailableError("sorting trash by resource version is not available")
-	grpcStatus, err := status.New(codes.Unavailable, searchErr.Message).WithDetails(searchErr)
-	require.NoError(t, err)
-
+	ctx, metricsState := withRequestMetricsState(identity.WithServiceIdentityContext(t.Context(), 1))
 	backend := &trashBatchFakeBackend{listRV: 77}
 	s, searchClient := newSearchBackedTrashTestServer(nil, backend)
-	searchClient.err = grpcStatus.Err()
+	searchClient.err = status.Error(codes.Unavailable, "sorting trash by resource version is not available")
 
 	resp, err := s.List(ctx, trashListRequest())
 
 	require.NoError(t, err)
-	require.Nil(t, resp.Error)
 	require.Equal(t, int64(77), resp.ResourceVersion)
 	require.Equal(t, 1, backend.listHistoryCalls)
 	require.Zero(t, backend.batchCalls)
@@ -266,24 +260,25 @@ func TestListTrashWithSearchFallsBackFromRemoteUnavailableError(t *testing.T) {
 }
 
 func TestListTrashWithSearchDoesNotFallBackFromSearchContinueToken(t *testing.T) {
-	ctx := identity.WithServiceIdentityContext(context.Background(), 1)
-	searchResp := &resourcepb.ResourceSearchResponse{
-		Error: NewServiceUnavailableError("sorting trash by resource version is not available for this resource until its search index has been rebuilt"),
-	}
+	ctx := identity.WithServiceIdentityContext(t.Context(), 1)
+	searchErr := NewServiceUnavailableError("sorting trash by resource version is not available for this resource until its search index has been rebuilt")
+	grpcStatus, err := status.New(codes.Unavailable, searchErr.Message).WithDetails(searchErr)
+	require.NoError(t, err)
 	backend := &trashBatchFakeBackend{listRV: 77}
-	s, _ := newSearchBackedTrashTestServer(searchResp, backend)
+	s, searchClient := newSearchBackedTrashTestServer(nil, backend)
+	searchClient.err = grpcStatus.Err()
 	req := trashListRequest()
 	req.NextPageToken = ContinueToken{SearchAfter: []string{"42"}, ResourceVersion: 100}.String()
 
-	resp, err := s.List(ctx, req)
+	_, err = s.List(ctx, req)
 
-	require.NoError(t, err)
-	require.Equal(t, int32(http.StatusServiceUnavailable), resp.Error.GetCode())
+	respErr := rpcErrorResult(t, err)
+	require.Equal(t, int32(http.StatusServiceUnavailable), respErr.GetCode())
 	require.Zero(t, backend.listHistoryCalls)
 }
 
 func TestListTrashWithSearchContinuesAfterFilteringRows(t *testing.T) {
-	ctx := identity.WithServiceIdentityContext(context.Background(), 1)
+	ctx := identity.WithServiceIdentityContext(t.Context(), 1)
 	provisionedKey := &resourcepb.ResourceKey{Namespace: "nsx", Group: trashSearchTestGroup, Resource: trashSearchTestResource, Name: "provisioned"}
 	visibleKey := &resourcepb.ResourceKey{Namespace: "nsx", Group: trashSearchTestGroup, Resource: trashSearchTestResource, Name: "visible"}
 	searchResp := &resourcepb.ResourceSearchResponse{
@@ -305,7 +300,6 @@ func TestListTrashWithSearchContinuesAfterFilteringRows(t *testing.T) {
 	resp, err := s.List(ctx, req)
 
 	require.NoError(t, err)
-	require.Nil(t, resp.Error)
 	require.Len(t, resp.Items, 1)
 	token, err := GetContinueToken(resp.NextPageToken)
 	require.NoError(t, err)
@@ -313,7 +307,7 @@ func TestListTrashWithSearchContinuesAfterFilteringRows(t *testing.T) {
 }
 
 func TestListTrashWithSearchSkipsGarbageCollectedDeletionMarkers(t *testing.T) {
-	ctx := identity.WithServiceIdentityContext(context.Background(), 1)
+	ctx := identity.WithServiceIdentityContext(t.Context(), 1)
 	visibleKey := &resourcepb.ResourceKey{Namespace: "nsx", Group: trashSearchTestGroup, Resource: trashSearchTestResource, Name: "visible"}
 	staleKey := &resourcepb.ResourceKey{Namespace: "nsx", Group: trashSearchTestGroup, Resource: trashSearchTestResource, Name: "stale"}
 	searchResp := &resourcepb.ResourceSearchResponse{
@@ -335,7 +329,6 @@ func TestListTrashWithSearchSkipsGarbageCollectedDeletionMarkers(t *testing.T) {
 	resp, err := s.List(ctx, req)
 
 	require.NoError(t, err)
-	require.Nil(t, resp.Error)
 	require.Len(t, resp.Items, 1)
 	require.Equal(t, backend.values["visible"], resp.Items[0].Value)
 	token, err := GetContinueToken(resp.NextPageToken)
@@ -344,7 +337,7 @@ func TestListTrashWithSearchSkipsGarbageCollectedDeletionMarkers(t *testing.T) {
 }
 
 func TestListTrashWithSearchUsesStoreWhenBatchReadsAreUnsupported(t *testing.T) {
-	ctx, metricsState := withRequestMetricsState(identity.WithServiceIdentityContext(context.Background(), 1))
+	ctx, metricsState := withRequestMetricsState(identity.WithServiceIdentityContext(t.Context(), 1))
 	key := &resourcepb.ResourceKey{Namespace: "nsx", Group: trashSearchTestGroup, Resource: trashSearchTestResource, Name: "a"}
 	searchResp := &resourcepb.ResourceSearchResponse{
 		ResourceVersion: 100,
@@ -357,7 +350,6 @@ func TestListTrashWithSearchUsesStoreWhenBatchReadsAreUnsupported(t *testing.T) 
 	resp, err := s.List(ctx, trashListRequest())
 
 	require.NoError(t, err)
-	require.Nil(t, resp.Error)
 	require.Equal(t, int64(77), resp.ResourceVersion)
 	require.Equal(t, 1, backend.listHistoryCalls)
 	require.Zero(t, backend.batchCalls)
@@ -366,7 +358,7 @@ func TestListTrashWithSearchUsesStoreWhenBatchReadsAreUnsupported(t *testing.T) 
 }
 
 func TestListTrashWithSearchKeepsStoreTokenOnStorePath(t *testing.T) {
-	ctx := identity.WithServiceIdentityContext(context.Background(), 1)
+	ctx := identity.WithServiceIdentityContext(t.Context(), 1)
 	searchResp := &resourcepb.ResourceSearchResponse{
 		ResourceVersion: 100,
 		ResultFormat:    resourcepb.ResourceSearchRequest_FIELD_VALUES,
@@ -379,7 +371,6 @@ func TestListTrashWithSearchKeepsStoreTokenOnStorePath(t *testing.T) {
 	resp, err := s.List(ctx, req)
 
 	require.NoError(t, err)
-	require.Nil(t, resp.Error)
 	require.Equal(t, int64(77), resp.ResourceVersion)
 	require.Equal(t, 1, backend.listHistoryCalls)
 	require.Nil(t, searchClient.last)
@@ -513,22 +504,25 @@ func TestTrashListServicePermissionErrors(t *testing.T) {
 					if path == "store" {
 						resp, err = s.listFromTrash(ctx, req)
 					} else {
-						resp, err = s.listTrashFromSearch(ctx, req)
+						// Through List, so the error is checked as gRPC clients receive it.
+						// Search answers trash only for a collection, not a named object.
+						req.Options.Key = &resourcepb.ResourceKey{Namespace: key.Namespace, Group: key.Group, Resource: key.Resource}
+						listCtx, metricsState := withRequestMetricsState(ctx)
+						resp, err = s.List(listCtx, req)
+						// The store path returns the same error, so a fallback would skip the conversion under test.
+						require.Equal(t, listPathTrashSearch, metricsState.listPath)
 					}
 					if granted {
 						require.NoError(t, err)
-						require.Nil(t, resp.Error)
 						require.Empty(t, resp.Items)
 						return
 					}
-					if path == "store" {
-						require.NoError(t, err)
-						require.Equal(t, int32(http.StatusInternalServerError), resp.Error.GetCode())
-						require.Contains(t, resp.Error.GetMessage(), "dashboard.grafana.app/dashboards:set_permissions")
-					} else {
-						require.ErrorIs(t, err, ErrServiceCannotDelegate)
-						require.Nil(t, resp)
-					}
+					require.Nil(t, resp)
+					respErr := rpcErrorResult(t, err)
+					require.Equal(t, codes.PermissionDenied, status.Code(err))
+					require.Equal(t, int32(http.StatusForbidden), respErr.GetCode())
+					require.Equal(t, string(metav1.StatusReasonForbidden), respErr.GetReason())
+					require.Contains(t, respErr.GetMessage(), "dashboard.grafana.app/dashboards:set_permissions")
 				})
 			}
 		})

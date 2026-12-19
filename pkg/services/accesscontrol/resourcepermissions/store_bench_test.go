@@ -1,7 +1,6 @@
 package resourcepermissions
 
 import (
-	"context"
 	"fmt"
 	"math"
 	"strconv"
@@ -67,7 +66,7 @@ func benchmarkDSPermissions(b *testing.B, dsNum, usersNum int) {
 func getDSPermissions(b *testing.B, store *store, dataSources []int64) {
 	dsId := dataSources[0]
 
-	permissions, err := store.GetResourcePermissions(context.Background(), accesscontrol.GlobalOrgID, GetResourcePermissionsQuery{
+	permissions, err := store.GetResourcePermissions(b.Context(), accesscontrol.GlobalOrgID, GetResourcePermissionsQuery{
 		User:              &user.SignedInUser{OrgID: 1, Permissions: map[int64]map[string][]string{1: {"org.users:read": {"users:*"}, "teams:read": {"teams:*"}}}},
 		Actions:           []string{dsAction},
 		Resource:          dsResource,
@@ -95,7 +94,7 @@ func GenerateDatasourcePermissions(b *testing.B, db db.DB, cfg *setting.Cfg, ac 
 			URL:    "http://test",
 		}
 		dsStore := datasourcesService.CreateStore(db, log.New("publicdashboards.test"))
-		dataSource, _ := dsStore.AddDataSource(context.Background(), addDSCommand)
+		dataSource, _ := dsStore.AddDataSource(b.Context(), addDSCommand)
 		dataSources = append(dataSources, dataSource.ID)
 	}
 
@@ -106,7 +105,7 @@ func GenerateDatasourcePermissions(b *testing.B, db db.DB, cfg *setting.Cfg, ac 
 		maxPermissions := int(math.Min(float64(permissionsPerDs), float64(len(userIds))))
 		for i := 0; i < maxPermissions; i++ {
 			_, err := ac.SetUserResourcePermission(
-				context.Background(),
+				b.Context(),
 				accesscontrol.GlobalOrgID,
 				accesscontrol.User{ID: userIds[i]},
 				SetResourcePermissionCommand{
@@ -124,7 +123,7 @@ func GenerateDatasourcePermissions(b *testing.B, db db.DB, cfg *setting.Cfg, ac 
 		maxPermissions = int(math.Min(float64(permissionsPerDs), float64(len(teamIds))))
 		for i := 0; i < maxPermissions; i++ {
 			_, err := ac.SetTeamResourcePermission(
-				context.Background(),
+				b.Context(),
 				accesscontrol.GlobalOrgID,
 				teamIds[i],
 				SetResourcePermissionCommand{
@@ -143,7 +142,7 @@ func GenerateDatasourcePermissions(b *testing.B, db db.DB, cfg *setting.Cfg, ac 
 }
 
 func generateTeamsAndUsers(b *testing.B, store db.DB, cfg *setting.Cfg, users int) ([]int64, []int64) {
-	dbHelper, err := legacysql.NewDatabaseProvider(store)(context.Background())
+	dbHelper, err := legacysql.NewDatabaseProvider(store)(b.Context())
 	require.NoError(b, err)
 
 	teamSvc, err := teamimpl.ProvideService(legacysql.NewDatabaseProvider(store), cfg, tracing.InitializeTracerForTest(), nil, iam.Features{})
@@ -166,7 +165,7 @@ func generateTeamsAndUsers(b *testing.B, store db.DB, cfg *setting.Cfg, users in
 			Email: fmt.Sprintf("%s%v@example.org", "team", i),
 			OrgID: 1,
 		}
-		team, err := teamSvc.CreateTeam(context.Background(), &teamCmd)
+		team, err := teamSvc.CreateTeam(b.Context(), &teamCmd)
 		require.NoError(b, err)
 		teamId := team.ID
 		teamIds = append(teamIds, teamId)
@@ -177,13 +176,13 @@ func generateTeamsAndUsers(b *testing.B, store db.DB, cfg *setting.Cfg, users in
 			userEmail := fmt.Sprintf("%s@example.org", userName)
 			createUserCmd := user.CreateUserCommand{Email: userEmail, Name: userName, Login: userName, OrgID: 1}
 
-			user, err := usrSvc.Create(context.Background(), &createUserCmd)
+			user, err := usrSvc.Create(b.Context(), &createUserCmd)
 			require.NoError(b, err)
 			userId := user.ID
 			globalUserId++
 			userIds = append(userIds, userId)
 
-			err = store.WithDbSession(context.Background(), func(sess *db.Session) error {
+			err = store.WithDbSession(b.Context(), func(sess *db.Session) error {
 				return teamimpl.AddOrUpdateTeamMemberHook(dbHelper, sess, userId, 1, teamId, false, 1)
 			})
 			require.NoError(b, err)

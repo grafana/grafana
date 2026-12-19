@@ -11,6 +11,9 @@ import { type FolderDTO } from 'app/types/folders';
 import {
   GrafanaAlertStateDecision,
   type GrafanaAlertingRuleDefinition,
+  type GrafanaPromAlertingRuleDTO,
+  type GrafanaPromRecordingRuleDTO,
+  type GrafanaPromRuleGroupDTO,
   type GrafanaRecordingRuleDefinition,
   type PromAlertingRuleDTO,
   PromAlertingRuleState,
@@ -69,6 +72,47 @@ const prometheusRuleGroupFactory = Factory.define<PromRuleGroupDTO>(({ sequence 
 
   return group;
 });
+
+const grafanaPromAlertingRuleFactory = Factory.define<GrafanaPromAlertingRuleDTO>(({ sequence }) => ({
+  uid: `grafana-prom-rule-${sequence}`,
+  folderUid: 'test-folder',
+  isPaused: false,
+  name: `test-rule-${sequence}`,
+  query: 'test-query',
+  state: PromAlertingRuleState.Inactive,
+  type: PromRuleType.Alerting,
+  health: 'ok',
+  labels: {},
+  annotations: {},
+  totals: {},
+  totalsFiltered: {},
+}));
+
+const grafanaPromRecordingRuleFactory = Factory.define<GrafanaPromRecordingRuleDTO>(({ sequence }) => ({
+  uid: `grafana-prom-recording-rule-${sequence}`,
+  folderUid: 'test-folder',
+  isPaused: false,
+  name: `test_recording_rule_${sequence}`,
+  query: 'test-query',
+  type: PromRuleType.Recording,
+  health: 'ok',
+  labels: {},
+}));
+
+class GrafanaPromGroupFactory extends Factory<GrafanaPromRuleGroupDTO> {
+  /** The API names a group's folder by its full path, as `file`. */
+  inFolder(path: string, folderUid: string) {
+    return this.params({ file: path, folderUid });
+  }
+}
+
+const grafanaPromGroupFactory = GrafanaPromGroupFactory.define(({ sequence }) => ({
+  name: `test-group-${sequence}`,
+  file: 'test-folder',
+  folderUid: 'test-folder',
+  interval: 60,
+  rules: [grafanaPromAlertingRuleFactory.build()],
+}));
 
 const rulerAlertingRuleFactory = Factory.define<RulerAlertingRuleDTO>(({ sequence }) => ({
   alert: `test-rule-${sequence}`,
@@ -309,6 +353,11 @@ export const alertingFactory = {
   prometheus: {
     group: prometheusRuleGroupFactory,
     rule: prometheusRuleFactory,
+    grafana: {
+      group: grafanaPromGroupFactory,
+      alertingRule: grafanaPromAlertingRuleFactory,
+      recordingRule: grafanaPromRecordingRuleFactory,
+    },
   },
   ruler: {
     group: rulerGroupFactory,

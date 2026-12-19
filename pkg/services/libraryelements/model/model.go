@@ -136,6 +136,10 @@ var (
 	ErrLibraryElementProvisionedFolder = errors.New("resource type not supported in repository-managed folders")
 	// ErrLibraryElementInsufficientPermissions is returned when the caller lacks permission to perform a library element operation in a folder.
 	ErrLibraryElementInsufficientPermissions = errors.New("insufficient permissions for library element operation")
+	// ErrConnectedDashboardsFinderNotConfigured is returned when the folder-delete path needs to
+	// check for library elements still connected to a dashboard, but no ConnectedDashboardsFinder
+	// was configured on the service.
+	ErrConnectedDashboardsFinderNotConfigured = errors.New("connected dashboards finder not configured")
 )
 
 // Commands
@@ -175,12 +179,12 @@ type PatchLibraryElementCommand struct {
 	Name string `json:"name"`
 	// The JSON model for the library element.
 	Model json.RawMessage `json:"model,omitempty"`
-	// Kind of element to create, Use 1 for library panels or 2 for c.
-	// Description:
-	// * 1 - library panels
+	// Kind of library element to update. Use 1 for a library panel.
 	// Enum: 1
+	// required: true
 	Kind int64 `json:"kind" binding:"Required"`
-	// Version of the library element you are updating.
+	// Current version of the library element. Use result.version from GET /api/library-elements/{uid}.
+	// required: true
 	Version int64 `json:"version" binding:"Required"`
 	// required: false
 	UID string `json:"uid"`

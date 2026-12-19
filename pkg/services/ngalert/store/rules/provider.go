@@ -2,6 +2,7 @@ package rules
 
 import (
 	"context"
+	"time"
 
 	"github.com/grafana/grafana/pkg/infra/db"
 	"github.com/grafana/grafana/pkg/infra/log"
@@ -28,6 +29,9 @@ type RuleStore struct {
 	// LegacyDatabaseProvider resolves table names for this store's SQL queries. If unset, queries
 	// use bare table names.
 	LegacyDatabaseProvider legacysql.LegacyDatabaseProvider
+	// FolderRuleListTimeout bounds the UID lookup, including the re-list before a folder delete,
+	// without shortening the write transaction's deadline. Zero uses the caller's context.
+	FolderRuleListTimeout time.Duration
 }
 
 func ProvideRuleStore(
@@ -50,9 +54,6 @@ func ProvideRuleStore(
 		// explicitly routes to a different database, so DeleteAlertRulesByUID can tell "no routed
 		// database" apart from "identity provider" and keep the folder-key read on sess.
 		// legacyDatabaseProvider still supplies bare table names on demand when this is nil.
-	}
-	if err := folderService.RegisterService(&store); err != nil {
-		return nil, err
 	}
 	return &store, nil
 }

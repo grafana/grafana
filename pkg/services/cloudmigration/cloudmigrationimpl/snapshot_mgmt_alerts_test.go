@@ -35,7 +35,7 @@ var alertRulesPermissions = map[string][]string{
 func TestGetAlertMuteTimings(t *testing.T) {
 	t.Parallel()
 
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(t.Context())
 	t.Cleanup(cancel)
 
 	t.Run("it returns the mute timings", func(t *testing.T) {
@@ -58,7 +58,7 @@ func TestGetAlertMuteTimings(t *testing.T) {
 func TestGetNotificationTemplates(t *testing.T) {
 	t.Parallel()
 
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(t.Context())
 	t.Cleanup(cancel)
 
 	t.Run("it returns the notification templates", func(t *testing.T) {
@@ -81,7 +81,7 @@ func TestGetNotificationTemplates(t *testing.T) {
 func TestGetContactPoints(t *testing.T) {
 	t.Parallel()
 
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(t.Context())
 	t.Cleanup(cancel)
 
 	t.Run("it returns the contact points", func(t *testing.T) {
@@ -134,7 +134,7 @@ func TestGetContactPoints(t *testing.T) {
 func TestGetNotificationPolicies(t *testing.T) {
 	t.Parallel()
 
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(t.Context())
 	t.Cleanup(cancel)
 
 	t.Run("it returns the contact points", func(t *testing.T) {
@@ -170,7 +170,7 @@ func TestGetNotificationPolicies(t *testing.T) {
 func TestGetAlertRules(t *testing.T) {
 	t.Parallel()
 
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(t.Context())
 	t.Cleanup(cancel)
 
 	t.Run("it returns the alert rules", func(t *testing.T) {
@@ -216,7 +216,7 @@ func TestGetAlertRules(t *testing.T) {
 func TestGetAlertRuleGroups(t *testing.T) {
 	t.Parallel()
 
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(t.Context())
 	t.Cleanup(cancel)
 
 	t.Run("it returns the alert rule groups", func(t *testing.T) {
@@ -316,7 +316,7 @@ func createMuteTiming(t *testing.T, ctx context.Context, service *Service, user 
 	var mt definitions.MuteTimeInterval
 	require.NoError(t, json.Unmarshal([]byte(muteTiming), &mt))
 
-	interval := v1.NewTimeInterval(mt.Name, mt.TimeIntervals, models.ProvenanceNone)
+	interval := v1.NewTimeInterval(v1.TimeIntervalUID(mt.Name), mt.Name, mt.TimeIntervals, models.ProvenanceNone)
 	createdTiming, err := service.ngAlert.Api.MuteTimings.CreateMuteTiming(ctx, interval, user.GetOrgID())
 	require.NoError(t, err)
 

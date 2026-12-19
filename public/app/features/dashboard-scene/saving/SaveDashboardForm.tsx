@@ -1,13 +1,19 @@
+import { omit } from 'lodash';
 import { useState } from 'react';
 
 import { selectors } from '@grafana/e2e-selectors';
 import { Trans, t } from '@grafana/i18n';
+import { logWarning } from '@grafana/runtime';
 import { Button, Checkbox, TextArea, Stack, Alert, Box, Field } from '@grafana/ui';
+import { LabelKeyLifecycle } from 'app/features/apiserver/types';
 import { type SaveDashboardOptions } from 'app/features/dashboard/components/SaveDashboard/types';
 
 import { type DashboardScene } from '../scene/DashboardScene';
+import { DashboardInteractions } from '../utils/interactions';
+import { writePredefinedVariableValues } from '../utils/persistUseCrossDashboardVariables';
 
 import { type SaveDashboardDrawer } from './SaveDashboardDrawer';
+import { getDraftDashboardExtension } from './enterprise-components/DraftDashboardExtension';
 import { getSaveDashboardErrorInfo } from './saveErrors';
 import { type DashboardChangeInfo, SaveButton, SaveDashboardErrorAlert } from './shared';
 import { useSaveDashboard } from './useSaveDashboard';
@@ -21,7 +27,7 @@ export interface Props {
 export function SaveDashboardForm({ dashboard, drawer, changeInfo }: Props) {
   const { hasChanges, hasMigratedToV2, changedSaveModel } = changeInfo;
 
-  const { state, onSaveDashboard } = useSaveDashboard(false);
+  const { state, onSaveDashboard } = useSaveDashboard();
   const k8sMeta = dashboard.serializer.getK8SMetadata();
   const [options, setOptions] = useState<SaveDashboardOptions>({
     folderUid: dashboard.state.meta.folderUid,
@@ -37,7 +43,14 @@ export function SaveDashboardForm({ dashboard, drawer, changeInfo }: Props) {
     },
   });
 
-  const onSave = async (overwrite: boolean) => {
+  // The overwrite prompt after a failed save continues the action the user started, so it must
+  // keep publishing if that save was Save and publish.
+  const [publishIntent, setPublishIntent] = useState(false);
+
+  const onSave = async (overwrite: boolean, publish = false) => {
+    setPublishIntent(publish);
+    const publishesDraft = publish && dashboard.isDraft();
+    const restorePredefinedValues = drawer.state.saveVariables ? writePredefinedVariableValues(dashboard) : undefined;
     // Re-merge annotations at save time so denylist edits after the form mounted still persist.
     const latestK8s = dashboard.serializer.getK8SMetadata();
     const result = await onSaveDashboard(dashboard, {
@@ -53,21 +66,44 @@ export function SaveDashboardForm({ dashboard, drawer, changeInfo }: Props) {
       },
       rawDashboardJSON: changedSaveModel,
       overwrite,
+      publish,
     });
     if (result.status === 'success') {
+      if (publish) {
+        // The save response carries no labels, so update the open dashboard to match what was stored
+        dashboard.setK8sLabels(omit(dashboard.state.meta.k8s?.labels ?? {}, LabelKeyLifecycle));
+      }
+      if (publishesDraft) {
+        // Reporting must not stop a save that went through from closing the drawer
+        try {
+          DashboardInteractions.draftPublished({ dashboardUid: result.uid, publishedFrom: 'save_drawer' });
+        } catch (error) {
+          logWarning('Failed to report draft published', { error: String(error) });
+        }
+      }
       dashboard.closeModal();
       drawer.state.onSaveSuccess?.();
+    } else {
+      restorePredefinedValues?.();
     }
   };
 
   const cancelButton = (
-    <Button variant="secondary" onClick={() => dashboard.closeModal()} fill="outline">
+    <Button variant="secondary" onClick={drawer.onClose} fill="outline">
       <Trans i18nKey="dashboard-scene.save-dashboard-form.cancel-button.cancel">Cancel</Trans>
     </Button>
   );
 
+  const SaveAndPublishButton = dashboard.isDraft() ? getDraftDashboardExtension()?.SaveAndPublishButton : undefined;
+
   const saveButton = (overwrite: boolean) => (
-    <SaveButton isValid={hasChanges} isLoading={state.loading} onSave={onSave} overwrite={overwrite} />
+    <SaveButton
+      isValid={hasChanges}
+      isLoading={state.loading}
+      onSave={(ow) => onSave(ow, ow && publishIntent)}
+      overwrite={overwrite}
+      asDraft={SaveAndPublishButton !== undefined}
+    />
   );
 
   const isMessageTooLongError = (message?: string) => {
@@ -110,8 +146,8 @@ export function SaveDashboardForm({ dashboard, drawer, changeInfo }: Props) {
           {errorInfo.message}
           <Box paddingTop={2}>
             <Stack alignItems="center">
-              {cancelButton}
               {saveButton(true)}
+              {cancelButton}
             </Stack>
           </Box>
         </Alert>
@@ -132,8 +168,8 @@ export function SaveDashboardForm({ dashboard, drawer, changeInfo }: Props) {
           </p>
           <Box paddingTop={2}>
             <Stack alignItems="center">
-              {cancelButton}
               {saveButton(true)}
+              {cancelButton}
             </Stack>
           </Box>
         </Alert>
@@ -147,8 +183,11 @@ export function SaveDashboardForm({ dashboard, drawer, changeInfo }: Props) {
       <>
         {errorInfo && <SaveDashboardErrorAlert info={errorInfo} />}
         <Stack alignItems="center">
-          {cancelButton}
           {saveButton(false)}
+          {SaveAndPublishButton && (
+            <SaveAndPublishButton disabled={!hasChanges || state.loading} onClick={() => onSave(false, true)} />
+          )}
+          {cancelButton}
           {!hasChanges && (
             <div>
               <Trans i18nKey="dashboard-scene.save-dashboard-form.render-footer.no-changes-to-save">

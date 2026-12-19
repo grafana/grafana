@@ -1,7 +1,6 @@
 package accesscontrol_test
 
 import (
-	"context"
 	"fmt"
 	"strconv"
 	"testing"
@@ -43,7 +42,7 @@ func benchmarkFilter(b *testing.B, numDs, numPermissions int) {
 		require.NoError(b, err)
 
 		var datasources []datasources.DataSource
-		err = store.WithDbSession(context.Background(), func(sess *db.Session) error {
+		err = store.WithDbSession(b.Context(), func(sess *db.Session) error {
 			return sess.SQL(baseSql+acFilter.Where, acFilter.Args...).Find(&datasources)
 		})
 		require.NoError(b, err)
@@ -56,7 +55,7 @@ func setupFilterBenchmark(b *testing.B, numDs, numPermissions int) (db.DB, []acc
 	sqlStore := db.InitTestDB(b) //nolint:staticcheck // legacy shared-DB test setup; migrate to NewTestStore
 	store := dsService.CreateStore(sqlStore, log.New("accesscontrol.test"))
 	for i := 1; i <= numDs; i++ {
-		_, err := store.AddDataSource(context.Background(), &datasources.AddDataSourceCommand{
+		_, err := store.AddDataSource(b.Context(), &datasources.AddDataSourceCommand{
 			Name:  fmt.Sprintf("ds:%d", i),
 			OrgID: 1,
 		})

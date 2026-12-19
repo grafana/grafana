@@ -2,7 +2,7 @@ import test, { expect, type Locator, type Page } from '@playwright/test';
 
 import { type DashboardPage, type E2ESelectorGroups } from '@grafana/plugin-e2e';
 
-import { type Tabs, type Panels, type Rows } from '../page-objects';
+import { type Controls, type Tabs, type Panels, type Rows } from '../page-objects';
 
 /**
  * Reusable assertion bundles built on page-object locators (and occasional
@@ -129,20 +129,41 @@ export async function expectDashboardChangesToContain(
   await test.step('Expect JSON diff in save drawer to contain text', async () => {
     await dashboardPage.getByGrafanaSelector(selectors.components.NavToolbar.editDashboard.saveButton).click();
 
-    await dashboardPage.getByGrafanaSelector(selectors.components.Tab.title('Changes')).click();
+    const changesTab = dashboardPage.getByGrafanaSelector(selectors.components.Tab.title('Changes'));
+    await changesTab.click();
 
-    // The Monaco diff editor virtualizes its DOM, so assert against the loaded text models
-    // instead of the rendered text
-    await expect(page.locator('.monaco-diff-editor')).toBeVisible();
+    // CodeMirror only renders lines in the viewport, so read the modified document from the editor
+    // state instead of the rendered text
+    const saveDrawer = page.getByRole('dialog').filter({ has: changesTab });
+    const modifiedEditor = saveDrawer.getByRole('textbox', { name: 'Modified' });
+    await expect(modifiedEditor).toBeVisible();
     await expect
       .poll(() =>
-        page.evaluate(
-          (text) => window.monaco.editor.getModels().some((model) => model.getValue().includes(text)),
-          changeText
-        )
+        modifiedEditor.evaluate((content, text) => {
+          // cmTile is CodeMirror's back-reference from the content element to its editor view
+          const view = Reflect.get(content, 'cmTile')?.root?.view;
+          return Boolean(view?.state.doc.toString().includes(text));
+        }, changeText)
       )
       .toBe(true);
 
     await dashboardPage.getByGrafanaSelector(selectors.components.Drawer.General.close).click();
+  });
+}
+
+/**
+ * In edit mode, opens the save drawer and asserts it has nothing to save (its Save button is
+ * disabled), then closes it
+ */
+export async function expectNoUnsavedChanges(controls: Controls) {
+  await test.step('Expect the dashboard to have no unsaved changes', async () => {
+    await controls.openSaveDrawer();
+
+    const drawer = controls.getSaveDrawer();
+    await expect(drawer.getByText('No changes to save', { exact: true })).toBeVisible();
+    await expect(controls.getSaveDrawerSaveButton()).toBeDisabled();
+
+    await controls.closeSaveDrawer();
+    await expect(drawer).toBeHidden();
   });
 }

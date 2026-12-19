@@ -1,6 +1,6 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { BehaviorSubject } from 'rxjs';
+import { BehaviorSubject, Subscription } from 'rxjs';
 
 import {
   type AnnotationEvent,
@@ -123,9 +123,7 @@ async function setupTestContext({
     data: { state: LoadingState.Done, timeRange: getDefaultTimeRange(), series: [] },
     eventBus: {
       subscribe: jest.fn(),
-      getStream: jest.fn().mockImplementation(() => ({
-        subscribe: jest.fn(),
-      })),
+      getStream: jest.fn().mockImplementation(() => ({ subscribe: jest.fn(() => new Subscription()) })),
       publish: jest.fn(),
       removeAllListeners: jest.fn(),
       newScopedBus: jest.fn(),
@@ -399,11 +397,11 @@ describe('AnnoListPanel', () => {
   });
 
   describe('with the k8s annotations client gates ON (FE FF + backend platform)', () => {
-    const SEARCH_URL = '/apis/annotation.grafana.app/v0alpha1/namespaces/stack-1/search';
+    const SEARCH_URL = '/apis/annotation.grafana.app/v1beta1/namespaces/stack-1/search';
     const DISPLAY_URL = '/apis/iam.grafana.app/v0alpha1/namespaces/stack-1/display';
 
     const k8sAnnotation = {
-      apiVersion: 'annotation.grafana.app/v0alpha1',
+      apiVersion: 'annotation.grafana.app/v1beta1',
       kind: 'Annotation',
       metadata: {
         name: 'a-14',
@@ -452,7 +450,7 @@ describe('AnnoListPanel', () => {
         data: { state: LoadingState.Done, timeRange: getDefaultTimeRange(), series: [] },
         eventBus: {
           subscribe: jest.fn(),
-          getStream: jest.fn().mockImplementation(() => ({ subscribe: jest.fn() })),
+          getStream: jest.fn().mockImplementation(() => ({ subscribe: jest.fn(() => new Subscription()) })),
           publish: jest.fn(),
           removeAllListeners: jest.fn(),
           newScopedBus: jest.fn(),
@@ -478,12 +476,11 @@ describe('AnnoListPanel', () => {
           metadata: { name },
           spec: { title: name, filters: [] },
         }));
-        const state = { drawerOpened: false, enabled: true, loading: false, readOnly: false, value: scopes };
+        const state = { drawerOpened: false, enabled: true, loading: false, value: scopes };
         const ctx: ScopesContextValue = {
           state,
           stateObservable: new BehaviorSubject(state),
           changeScopes: jest.fn(),
-          setReadOnly: jest.fn(),
           setEnabled: jest.fn(),
         };
         render(<ScopesContext.Provider value={ctx}>{panel}</ScopesContext.Provider>);

@@ -6,6 +6,7 @@ import (
 	v2alpha1 "github.com/grafana/grafana/sdkkinds/dashboard/v2alpha1"
 	v2beta1 "github.com/grafana/grafana/sdkkinds/dashboard/v2beta1"
 	v2 "github.com/grafana/grafana/sdkkinds/dashboard/v2"
+	"strings"
 )
 
 // _dashboardSearchFields is shared by every served Dashboard version so their
@@ -172,7 +173,10 @@ manifest: {
 						spec:   v1.DashboardSpec
 						status: DashboardStatus
 					}
-					search: hybrid: true
+					search: {
+						hybrid: true
+						global: true
+					}
 					searchFields: _dashboardSearchFields
 				},
 			]
@@ -190,7 +194,10 @@ manifest: {
 						spec:   v0.DashboardSpec
 						status: DashboardStatus
 					}
-					search: hybrid: true
+					search: {
+						hybrid: true
+						global: true
+					}
 					searchFields: _dashboardSearchFields
 				},
 				snapshotV0alpha1, // Only exists in v0alpha (for now)
@@ -199,7 +206,7 @@ manifest: {
 		"v1beta1": {
 			codegen: {
 				ts: {enabled: false}
-				go: {enabled: false} // v1beta1 is a thin wrapper around v1, so we don't need to generate it
+				go: {enabled: false} // Dashboard is a thin wrapper around v1.
 			}
 			kinds: [
 				{
@@ -209,8 +216,30 @@ manifest: {
 						spec:   v1.DashboardSpec
 						status: DashboardStatus
 					}
-					search: hybrid: true
+					search: {
+						hybrid: true
+						global: true
+					}
 					searchFields: _dashboardSearchFields
+				},
+				{
+					kind:       "LibraryPanel"
+					pluralName: "LibraryPanels"
+					codegen: go: enabled: true
+					search: {
+						endpoint: false
+						trash:    false
+					}
+					// The dashboard API validates panel data against the shared Dashboard CUE schema.
+					schema: {
+						spec: {
+							title: string & strings.MinRunes(1)
+							panel: {...}
+						}
+						status: {
+							warnings?: [...string]
+						}
+					}
 				},
 			]
 		}
@@ -232,7 +261,10 @@ manifest: {
 						spec:   v2alpha1.DashboardSpec
 						status: DashboardStatus
 					}
-					search: hybrid: true
+					search: {
+						hybrid: true
+						global: true
+					}
 					searchFields: _dashboardSearchFields
 				},
 			]
@@ -255,11 +287,15 @@ manifest: {
 						spec:   v2beta1.DashboardSpec
 						status: DashboardStatus
 					}
-					search: hybrid: true
+					search: {
+						hybrid: true
+						global: true
+					}
 					searchFields: _dashboardSearchFields
 				},
 				globalVariableV2beta1,
 				notebookV2beta1,
+				dashboardPreferencesV2beta1,
 			]
 		}
 		"v2": {
@@ -280,9 +316,13 @@ manifest: {
 						spec:   v2.DashboardSpec
 						status: DashboardStatus
 					}
-					search: hybrid: true
+					search: {
+						hybrid: true
+						global: true
+					}
 					searchFields: _dashboardSearchFields
 				},
+				globalVariableV2,
 			]
 		}
 	}

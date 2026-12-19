@@ -987,10 +987,16 @@ func schema_pkg_apis_dashboard_v0alpha1_LibraryPanelSpec(ref common.ReferenceCal
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
-										Ref: ref(datasourcev0alpha1.DataQuery{}.OpenAPIModelName()),
+										Ref: ref(LibraryPanelQuery{}.OpenAPIModelName()),
 									},
 								},
 							},
+						},
+					},
+					"additionalProperties": {
+						SchemaProps: spec.SchemaProps{
+							Description: "Panel settings not represented by the typed fields above.",
+							Ref:         ref(commonv0alpha1.Unstructured{}.OpenAPIModelName()),
 						},
 					},
 				},
@@ -998,7 +1004,7 @@ func schema_pkg_apis_dashboard_v0alpha1_LibraryPanelSpec(ref common.ReferenceCal
 			},
 		},
 		Dependencies: []string{
-			datasourcev0alpha1.DataQuery{}.OpenAPIModelName(), datasourcev0alpha1.DataSourceRef{}.OpenAPIModelName(), GridPos{}.OpenAPIModelName(), commonv0alpha1.Unstructured{}.OpenAPIModelName()},
+			datasourcev0alpha1.DataSourceRef{}.OpenAPIModelName(), GridPos{}.OpenAPIModelName(), LibraryPanelQuery{}.OpenAPIModelName(), commonv0alpha1.Unstructured{}.OpenAPIModelName()},
 	}
 }
 
@@ -1053,6 +1059,13 @@ func schema_pkg_apis_dashboard_v0alpha1_ManagedBy(ref common.ReferenceCallback) 
 						SchemaProps: spec.SchemaProps{
 							Type:   []string{"string"},
 							Format: "",
+						},
+					},
+					"allowEdits": {
+						SchemaProps: spec.SchemaProps{
+							Description: "Whether the manager allows edits outside it (grafana.app/managerAllowsEdits); unset when the search backend did not return it",
+							Type:        []string{"boolean"},
+							Format:      "",
 						},
 					},
 				},
@@ -1209,9 +1222,15 @@ func schema_pkg_apis_dashboard_v0alpha1_SnapshotBlobReference(ref common.Referen
 				Properties: map[string]spec.Schema{
 					"uid": {
 						SchemaProps: spec.SchemaProps{
-							Default: "",
-							Type:    []string{"string"},
-							Format:  "",
+							Type:   []string{"string"},
+							Format: "",
+						},
+					},
+					"data": {
+						SchemaProps: spec.SchemaProps{
+							Description: "Write-only base64-encoded dashboard JSON, replaced by a server-issued reference on write.",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 					"size": {
@@ -1233,7 +1252,6 @@ func schema_pkg_apis_dashboard_v0alpha1_SnapshotBlobReference(ref common.Referen
 						},
 					},
 				},
-				Required: []string{"uid"},
 			},
 		},
 	}
@@ -1415,6 +1433,13 @@ func schema_pkg_apis_dashboard_v0alpha1_SnapshotSpec(ref common.ReferenceCallbac
 							Format:      "",
 						},
 					},
+					"externalDeleteUrl": {
+						SchemaProps: spec.SchemaProps{
+							Description: "The server-provided URL for deleting the external snapshot",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
 					"originalUrl": {
 						SchemaProps: spec.SchemaProps{
 							Description: "The URL that created the dashboard originally",
@@ -1434,21 +1459,6 @@ func schema_pkg_apis_dashboard_v0alpha1_SnapshotSpec(ref common.ReferenceCallbac
 							Description: "Snapshot delete key",
 							Type:        []string{"string"},
 							Format:      "",
-						},
-					},
-					"dashboard": {
-						SchemaProps: spec.SchemaProps{
-							Description: "The raw dashboard (unstructured for now)",
-							Type:        []string{"object"},
-							AdditionalProperties: &spec.SchemaOrBool{
-								Allows: true,
-								Schema: &spec.Schema{
-									SchemaProps: spec.SchemaProps{
-										Type:   []string{"object"},
-										Format: "",
-									},
-								},
-							},
 						},
 					},
 				},

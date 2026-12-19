@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/benbjohnson/clock"
@@ -35,6 +36,7 @@ import (
 	"github.com/grafana/grafana/pkg/services/ngalert/models"
 	"github.com/grafana/grafana/pkg/services/ngalert/state"
 	"github.com/grafana/grafana/pkg/services/ngalert/state/historian"
+	ngstore "github.com/grafana/grafana/pkg/services/ngalert/store"
 	"github.com/grafana/grafana/pkg/services/ngalert/tests"
 	alertTestUtil "github.com/grafana/grafana/pkg/services/ngalert/testutil"
 	"github.com/grafana/grafana/pkg/services/org"
@@ -48,12 +50,32 @@ func TestMain(m *testing.M) {
 	testsuite.Run(m)
 }
 
+type warmRuleReader interface {
+	ListAlertRules(ctx context.Context, query *models.ListAlertRulesQuery) (models.RulesGroup, error)
+}
+
+// warmFromStore warms the manager with every rule of every org, as Grafana does when evaluation starts.
+func warmFromStore(ctx context.Context, t *testing.T, st *state.Manager, orgs ngstore.OrgStore, ruleReader warmRuleReader, instances state.InstanceReader) {
+	t.Helper()
+	orgIDs, err := orgs.FetchOrgIds(ctx)
+	require.NoError(t, err)
+	var rules []state.WarmRule
+	for _, orgID := range orgIDs {
+		orgRules, err := ruleReader.ListAlertRules(ctx, &models.ListAlertRulesQuery{OrgID: orgID})
+		require.NoError(t, err)
+		for _, rule := range orgRules {
+			rules = append(rules, state.WarmRule{Key: rule.GetRuleKey(), Annotations: rule.Annotations})
+		}
+	}
+	st.Warm(ctx, rules, instances)
+}
+
 func TestIntegrationWarmStateCache(t *testing.T) {
 	tutil.SkipIntegrationTestInShortMode(t)
 
 	evaluationTime, err := time.Parse("2006-01-02", "2021-03-25")
 	require.NoError(t, err)
-	ctx := context.Background()
+	ctx := t.Context()
 	ng, dbstore, ruleStore := tests.SetupTestEnv(t, 1)
 
 	orgService, err := alertTestUtil.SetupOrgService(t, dbstore.SQLStore, setting.NewCfg())
@@ -263,7 +285,7 @@ func TestIntegrationWarmStateCache(t *testing.T) {
 		EvaluationDuration: 6 * time.Second,
 	})
 
-	err = ng.InstanceStore.SaveAlertInstancesForRule(ctx, rule.GetKeyWithGroup(), instances)
+	err = ng.InstanceStore.SaveAlertInstancesForRule(ctx, rule.GetRuleKey(), instances)
 	require.NoError(t, err)
 
 	cfg := state.ManagerCfg{
@@ -277,7 +299,7 @@ func TestIntegrationWarmStateCache(t *testing.T) {
 		Log:           log.New("ngalert.state.manager"),
 	}
 	st := state.NewManager(cfg, state.NewNoopPersister())
-	st.Warm(ctx, dbstore, ruleStore, ng.InstanceStore)
+	warmFromStore(ctx, t, st, dbstore, ruleStore, ng.InstanceStore)
 
 	t.Run("instance cache has expected entries", func(t *testing.T) {
 		for _, entry := range expectedEntries {
@@ -307,7 +329,7 @@ func TestIntegrationDashboardAnnotations(t *testing.T) {
 	evaluationTime, err := time.Parse("2006-01-02", "2022-01-01")
 	require.NoError(t, err)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	ng, dbstore, ruleStore := tests.SetupTestEnv(t, 1)
 
 	fakeAnnoRepo := annotationstest.NewFakeAnnotationsRepo()
@@ -335,10 +357,10 @@ func TestIntegrationDashboardAnnotations(t *testing.T) {
 		"test2": "{{ $labels.instance_label }}",
 	})
 
-	st.Warm(ctx, dbstore, ruleStore, ng.InstanceStore)
+	warmFromStore(ctx, t, st, dbstore, ruleStore, ng.InstanceStore)
 	bValue := float64(42)
 	cValue := float64(1)
-	_, _ = st.ProcessEvalResults(ctx, evaluationTime, rule, eval.Results{{
+	_, _ = st.ProcessEvalResults(ctx, evaluationTime, state.RuleFromForTest(rule), eval.Results{{
 		Instance:    data.Labels{"instance_label": "testValue2"},
 		State:       eval.Alerting,
 		EvaluatedAt: evaluationTime,
@@ -376,7 +398,7 @@ func TestIntegrationProcessEvalResultsTemplatedLabelKeysAreNotExpanded(t *testin
 	evaluationTime, err := time.Parse("2006-01-02", "2022-02-02")
 	require.NoError(t, err)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	ng, dbstore, ruleStore := tests.SetupTestEnv(t, 1)
 
 	cfg := state.ManagerCfg{
@@ -401,8 +423,8 @@ func TestIntegrationProcessEvalResultsTemplatedLabelKeysAreNotExpanded(t *testin
 		templatedKeyTwo: "error-key-value",
 	})
 
-	st.Warm(ctx, dbstore, ruleStore, ng.InstanceStore)
-	_, _ = st.ProcessEvalResults(ctx, evaluationTime, rule, eval.Results{{
+	warmFromStore(ctx, t, st, dbstore, ruleStore, ng.InstanceStore)
+	_, _ = st.ProcessEvalResults(ctx, evaluationTime, state.RuleFromForTest(rule), eval.Results{{
 		Instance:    data.Labels{"instance_label": "test-value"},
 		State:       eval.Alerting,
 		EvaluatedAt: evaluationTime,
@@ -1774,75 +1796,77 @@ func TestProcessEvalResults(t *testing.T) {
 			}
 			st := state.NewManager(cfg, state.NewNoopPersister())
 
-			evals := make([]time.Time, 0, len(tc.evalResults))
-			for evalTime := range tc.evalResults {
-				evals = append(evals, evalTime)
-			}
-			slices.SortFunc(evals, func(a, b time.Time) int {
-				return a.Compare(b)
-			})
-			results := 0
-			for _, evalTime := range evals {
-				res := tc.evalResults[evalTime]
-				for i := range res {
-					res[i].EvaluatedAt = evalTime
+			synctest.Test(t, func(t *testing.T) {
+				evals := make([]time.Time, 0, len(tc.evalResults))
+				for evalTime := range tc.evalResults {
+					evals = append(evals, evalTime)
 				}
-				clk.Set(evalTime)
-				_, _ = st.ProcessEvalResults(context.Background(), evalTime, tc.alertRule, res, systemLabels, state.NoopSender)
-				results += len(res)
-			}
+				slices.SortFunc(evals, func(a, b time.Time) int {
+					return a.Compare(b)
+				})
+				results := 0
+				for _, evalTime := range evals {
+					res := tc.evalResults[evalTime]
+					for i := range res {
+						res[i].EvaluatedAt = evalTime
+					}
+					clk.Set(evalTime)
+					_, _ = st.ProcessEvalResults(t.Context(), evalTime, state.RuleFromForTest(tc.alertRule), res, systemLabels, state.NoopSender)
+					results += len(res)
+				}
 
-			states := st.GetStatesForRuleUID(context.Background(), tc.alertRule.OrgID, tc.alertRule.UID)
-			assert.Len(t, states, len(tc.expectedStates))
+				states := st.GetStatesForRuleUID(t.Context(), tc.alertRule.OrgID, tc.alertRule.UID)
+				assert.Len(t, states, len(tc.expectedStates))
 
-			expectedStates := make(map[data.Fingerprint]*state.State, len(tc.expectedStates))
-			for _, s := range tc.expectedStates {
-				// patch all optional fields of the expected state
-				setCacheID(s)
-				if s.AlertRuleUID == "" {
-					s.AlertRuleUID = tc.alertRule.UID
+				expectedStates := make(map[data.Fingerprint]*state.State, len(tc.expectedStates))
+				for _, s := range tc.expectedStates {
+					// patch all optional fields of the expected state
+					setCacheID(s)
+					if s.AlertRuleUID == "" {
+						s.AlertRuleUID = tc.alertRule.UID
+					}
+					if s.OrgID == 0 {
+						s.OrgID = tc.alertRule.OrgID
+					}
+					if s.Annotations == nil {
+						s.Annotations = tc.alertRule.Annotations
+					}
+					if s.EvaluationDuration == 0 {
+						s.EvaluationDuration = evaluationDuration
+					}
+					if s.Values == nil {
+						s.Values = make(map[string]float64)
+					}
+					expectedStates[s.CacheID] = s
 				}
-				if s.OrgID == 0 {
-					s.OrgID = tc.alertRule.OrgID
-				}
-				if s.Annotations == nil {
-					s.Annotations = tc.alertRule.Annotations
-				}
-				if s.EvaluationDuration == 0 {
-					s.EvaluationDuration = evaluationDuration
-				}
-				if s.Values == nil {
-					s.Values = make(map[string]float64)
-				}
-				expectedStates[s.CacheID] = s
-			}
 
-			for _, actual := range states {
-				expected, ok := expectedStates[actual.CacheID]
-				if !ok {
-					assert.Failf(t, "state is not expected", "State: %#v", actual)
-					continue
+				for _, actual := range states {
+					expected, ok := expectedStates[actual.CacheID]
+					if !ok {
+						assert.Failf(t, "state is not expected", "State: %#v", actual)
+						continue
+					}
+					delete(expectedStates, actual.CacheID)
+					if !assert.ObjectsAreEqual(expected, actual) {
+						assert.Failf(t, "expected and actual states are not equal", "Diff: %s", cmp.Diff(expected, actual, cmpopts.EquateErrors()))
+					}
 				}
-				delete(expectedStates, actual.CacheID)
-				if !assert.ObjectsAreEqual(expected, actual) {
-					assert.Failf(t, "expected and actual states are not equal", "Diff: %s", cmp.Diff(expected, actual, cmpopts.EquateErrors()))
+
+				if len(expectedStates) > 0 {
+					vals := make([]state.State, 0, len(expectedStates))
+					for _, s := range expectedStates {
+						vals = append(vals, *s)
+					}
+					assert.Failf(t, "some expected states do not exist", "States: %#v", vals)
 				}
-			}
 
-			if len(expectedStates) > 0 {
-				vals := make([]state.State, 0, len(expectedStates))
-				for _, s := range expectedStates {
-					vals = append(vals, *s)
-				}
-				assert.Failf(t, "some expected states do not exist", "States: %#v", vals)
-			}
+				// Finish asynchronous annotation writes before comparing their persisted history.
+				synctest.Wait()
 
-			require.Eventuallyf(t, func() bool {
-				return tc.expectedAnnotations == fakeAnnoRepo.Len()
-			}, time.Second, 100*time.Millisecond, "%d annotations are present, expected %d. We have %+v", fakeAnnoRepo.Len(), tc.expectedAnnotations, printAllAnnotations(fakeAnnoRepo.Items()))
+				require.Equal(t, tc.expectedAnnotations, fakeAnnoRepo.Len(), "%+v", printAllAnnotations(fakeAnnoRepo.Items()))
 
-			expectedMetric := fmt.Sprintf(
-				`# HELP grafana_alerting_state_calculation_duration_seconds The duration of calculation of a single state.
+				expectedMetric := fmt.Sprintf(
+					`# HELP grafana_alerting_state_calculation_duration_seconds The duration of calculation of a single state.
         	            # TYPE grafana_alerting_state_calculation_duration_seconds histogram
         	            grafana_alerting_state_calculation_duration_seconds_bucket{le="0.01"} %[1]d
         	            grafana_alerting_state_calculation_duration_seconds_bucket{le="0.1"} %[1]d
@@ -1854,10 +1878,11 @@ func TestProcessEvalResults(t *testing.T) {
         	            grafana_alerting_state_calculation_duration_seconds_sum 0
         	            grafana_alerting_state_calculation_duration_seconds_count %[1]d
 						`, results)
-			err := testutil.GatherAndCompare(reg, bytes.NewBufferString(expectedMetric), "grafana_alerting_state_calculation_duration_seconds")
-			require.NoError(t, err)
-			err = testutil.GatherAndCompare(reg, bytes.NewBufferString(""), "grafana_alerting_state_calculation_total")
-			require.NoError(t, err)
+				err := testutil.GatherAndCompare(reg, bytes.NewBufferString(expectedMetric), "grafana_alerting_state_calculation_duration_seconds")
+				require.NoError(t, err)
+				err = testutil.GatherAndCompare(reg, bytes.NewBufferString(""), "grafana_alerting_state_calculation_total")
+				require.NoError(t, err)
+			})
 		})
 	}
 
@@ -1888,9 +1913,9 @@ func TestProcessEvalResults(t *testing.T) {
 			}),
 		)}
 
-		_, _ = st.ProcessEvalResults(context.Background(), time, rule, res, systemLabels, state.NoopSender)
+		_, _ = st.ProcessEvalResults(t.Context(), time, state.RuleFromForTest(rule), res, systemLabels, state.NoopSender)
 
-		states := st.GetStatesForRuleUID(context.Background(), rule.OrgID, rule.UID)
+		states := st.GetStatesForRuleUID(t.Context(), rule.OrgID, rule.UID)
 		require.Len(t, states, 1)
 		state := states[0]
 		require.NotNil(t, state.Values)
@@ -1918,7 +1943,7 @@ func TestProcessEvalResults(t *testing.T) {
 		now := clk.Now()
 		var results = eval.GenerateResults(rand.Intn(4)+1, eval.ResultGen(eval.WithEvaluatedAt(now)))
 
-		states, _ := st.ProcessEvalResults(context.Background(), now, rule, results, make(data.Labels), nil)
+		states, _ := st.ProcessEvalResults(t.Context(), now, state.RuleFromForTest(rule), results, make(data.Labels), nil)
 		require.NotEmpty(t, states)
 
 		savedStates := make(map[data.Fingerprint]models.AlertInstance)
@@ -1963,7 +1988,7 @@ func TestIntegrationStaleResultsHandler(t *testing.T) {
 	evaluationTime := time.Now().Truncate(time.Second).UTC()
 	interval := time.Minute
 
-	ctx := context.Background()
+	ctx := t.Context()
 	ng, dbstore, ruleStore := tests.SetupTestEnv(t, 1)
 
 	orgService, err := alertTestUtil.SetupOrgService(t, dbstore.SQLStore, setting.NewCfg())
@@ -2023,7 +2048,7 @@ func TestIntegrationStaleResultsHandler(t *testing.T) {
 		},
 	}
 
-	err = ng.InstanceStore.SaveAlertInstancesForRule(ctx, rule.GetKeyWithGroup(), instances)
+	err = ng.InstanceStore.SaveAlertInstancesForRule(ctx, rule.GetRuleKey(), instances)
 	require.NoError(t, err)
 
 	testCases := []struct {
@@ -2073,7 +2098,7 @@ func TestIntegrationStaleResultsHandler(t *testing.T) {
 	}
 
 	for _, tc := range testCases {
-		ctx := context.Background()
+		ctx := t.Context()
 		cfg := state.ManagerCfg{
 			Metrics:       metrics.NewNGAlert(prometheus.NewPedanticRegistry()).GetStateMetrics(),
 			ExternalURL:   nil,
@@ -2085,8 +2110,8 @@ func TestIntegrationStaleResultsHandler(t *testing.T) {
 			Log:           log.New("ngalert.state.manager"),
 		}
 		st := state.NewManager(cfg, state.NewNoopPersister())
-		st.Warm(ctx, dbstore, ruleStore, ng.InstanceStore)
-		existingStatesForRule := st.GetStatesForRuleUID(context.Background(), rule.OrgID, rule.UID)
+		warmFromStore(ctx, t, st, dbstore, ruleStore, ng.InstanceStore)
+		existingStatesForRule := st.GetStatesForRuleUID(t.Context(), rule.OrgID, rule.UID)
 
 		// We have loaded the expected number of entries from the db
 		assert.Equal(t, tc.startingStateCount, len(existingStatesForRule))
@@ -2097,7 +2122,7 @@ func TestIntegrationStaleResultsHandler(t *testing.T) {
 					evalTime = re.EvaluatedAt
 				}
 			}
-			_, _ = st.ProcessEvalResults(context.Background(), evalTime, rule, res, data.Labels{
+			_, _ = st.ProcessEvalResults(t.Context(), evalTime, state.RuleFromForTest(rule), res, data.Labels{
 				"alertname":                    rule.Title,
 				"__alert_rule_namespace_uid__": rule.NamespaceUID,
 				"__alert_rule_uid__":           rule.UID,
@@ -2108,7 +2133,7 @@ func TestIntegrationStaleResultsHandler(t *testing.T) {
 				assert.Equal(t, s, cachedState)
 			}
 		}
-		existingStatesForRule = st.GetStatesForRuleUID(context.Background(), rule.OrgID, rule.UID)
+		existingStatesForRule = st.GetStatesForRuleUID(t.Context(), rule.OrgID, rule.UID)
 
 		// The expected number of state entries remains after results are processed
 		assert.Equal(t, tc.finalStateCount, len(existingStatesForRule))
@@ -2145,7 +2170,7 @@ func TestStaleResults(t *testing.T) {
 		}
 	}
 
-	ctx := context.Background()
+	ctx := t.Context()
 	clk := clock.NewMock()
 
 	store := &state.FakeInstanceStore{}
@@ -2183,7 +2208,7 @@ func TestStaleResults(t *testing.T) {
 
 	// Init
 	var statesToSend state.StateTransitions
-	processed, _ := st.ProcessEvalResults(ctx, clk.Now(), rule, initResults, nil, func(_ context.Context, states state.StateTransitions) {
+	processed, _ := st.ProcessEvalResults(ctx, clk.Now(), state.RuleFromForTest(rule), initResults, nil, func(_ context.Context, states state.StateTransitions) {
 		statesToSend = states
 	})
 	checkExpectedStateTransitions(t, processed, initStates)
@@ -2191,7 +2216,7 @@ func TestStaleResults(t *testing.T) {
 	// Check that it returns just those state transitions that needs to be sent.
 	checkExpectedStateTransitions(t, statesToSend, map[data.Fingerprint]struct{}{state1: {}, state2: {}}) // Does not contain the Normal state3.
 
-	currentStates := st.GetStatesForRuleUID(context.Background(), rule.OrgID, rule.UID)
+	currentStates := st.GetStatesForRuleUID(t.Context(), rule.OrgID, rule.UID)
 	statesMap := checkExpectedStates(t, currentStates, initStates)
 	require.Equal(t, eval.Alerting, statesMap[state2].State) // make sure the state is alerting because we need it to be resolved later
 
@@ -2205,7 +2230,7 @@ func TestStaleResults(t *testing.T) {
 
 	var expectedStaleKeys []models.AlertInstanceKey
 	t.Run("should mark missing states as stale", func(t *testing.T) {
-		processed, _ = st.ProcessEvalResults(ctx, clk.Now(), rule, results, nil, nil)
+		processed, _ = st.ProcessEvalResults(ctx, clk.Now(), state.RuleFromForTest(rule), results, nil, nil)
 		checkExpectedStateTransitions(t, processed, initStates)
 		for _, s := range processed {
 			if s.CacheID == state1 {
@@ -2224,7 +2249,7 @@ func TestStaleResults(t *testing.T) {
 	})
 
 	t.Run("should remove stale states from cache", func(t *testing.T) {
-		currentStates = st.GetStatesForRuleUID(context.Background(), rule.OrgID, rule.UID)
+		currentStates = st.GetStatesForRuleUID(t.Context(), rule.OrgID, rule.UID)
 		checkExpectedStates(t, currentStates, map[data.Fingerprint]struct{}{
 			getCacheID(t, rule, results[0]): {},
 		})
@@ -2247,7 +2272,7 @@ func TestIntegrationDeleteStateByRuleUID(t *testing.T) {
 	tutil.SkipIntegrationTestInShortMode(t)
 
 	interval := time.Minute
-	ctx := context.Background()
+	ctx := t.Context()
 	ng, dbstore, ruleStore := tests.SetupTestEnv(t, 1)
 
 	orgService, err := alertTestUtil.SetupOrgService(t, dbstore.SQLStore, setting.NewCfg())
@@ -2282,7 +2307,7 @@ func TestIntegrationDeleteStateByRuleUID(t *testing.T) {
 		},
 	}
 
-	err = ng.InstanceStore.SaveAlertInstancesForRule(ctx, rule.GetKeyWithGroup(), instances)
+	err = ng.InstanceStore.SaveAlertInstancesForRule(ctx, rule.GetRuleKey(), instances)
 	require.NoError(t, err)
 
 	testCases := []struct {
@@ -2332,7 +2357,7 @@ func TestIntegrationDeleteStateByRuleUID(t *testing.T) {
 		}
 
 		t.Run(tc.desc, func(t *testing.T) {
-			ctx := context.Background()
+			ctx := t.Context()
 			clk := clock.NewMock()
 			clk.Set(time.Now())
 			cfg := state.ManagerCfg{
@@ -2346,17 +2371,17 @@ func TestIntegrationDeleteStateByRuleUID(t *testing.T) {
 				Log:           log.New("ngalert.state.manager"),
 			}
 			st := state.NewManager(cfg, state.NewNoopPersister())
-			st.Warm(ctx, dbstore, ruleStore, ng.InstanceStore)
+			warmFromStore(ctx, t, st, dbstore, ruleStore, ng.InstanceStore)
 			q := &models.ListAlertInstancesQuery{RuleOrgID: rule.OrgID, RuleUID: rule.UID}
 			alerts, _ := ng.InstanceStore.ListAlertInstances(ctx, q)
-			existingStatesForRule := st.GetStatesForRuleUID(context.Background(), rule.OrgID, rule.UID)
+			existingStatesForRule := st.GetStatesForRuleUID(t.Context(), rule.OrgID, rule.UID)
 
 			// We have loaded the expected number of entries from the db
 			assert.Equal(t, tc.startingStateCacheCount, len(existingStatesForRule))
 			assert.Equal(t, tc.startingInstanceDBCount, len(alerts))
 
 			expectedReason := util.GenerateShortUID()
-			transitions := st.DeleteStateByRuleUID(ctx, rule.GetKeyWithGroup(), expectedReason)
+			transitions := st.DeleteStateByRuleUID(ctx, rule.GetRuleKey(), expectedReason)
 
 			// Check that the deleted states are the same as the ones that were in cache
 			assert.Equal(t, tc.startingStateCacheCount, len(transitions))
@@ -2381,7 +2406,7 @@ func TestIntegrationDeleteStateByRuleUID(t *testing.T) {
 
 			q = &models.ListAlertInstancesQuery{RuleOrgID: rule.OrgID, RuleUID: rule.UID}
 			alertInstances, _ := ng.InstanceStore.ListAlertInstances(ctx, q)
-			existingStatesForRule = st.GetStatesForRuleUID(context.Background(), rule.OrgID, rule.UID)
+			existingStatesForRule = st.GetStatesForRuleUID(t.Context(), rule.OrgID, rule.UID)
 
 			// The expected number of state entries remains after states are deleted
 			assert.Equal(t, tc.finalStateCacheCount, len(existingStatesForRule))
@@ -2394,7 +2419,7 @@ func TestIntegrationResetStateByRuleUID(t *testing.T) {
 	tutil.SkipIntegrationTestInShortMode(t)
 
 	interval := time.Minute
-	ctx := context.Background()
+	ctx := t.Context()
 	ng, dbstore, ruleStore := tests.SetupTestEnv(t, 1)
 
 	orgService, err := alertTestUtil.SetupOrgService(t, dbstore.SQLStore, setting.NewCfg())
@@ -2429,7 +2454,7 @@ func TestIntegrationResetStateByRuleUID(t *testing.T) {
 		},
 	}
 
-	err = ng.InstanceStore.SaveAlertInstancesForRule(ctx, rule.GetKeyWithGroup(), instances)
+	err = ng.InstanceStore.SaveAlertInstancesForRule(ctx, rule.GetRuleKey(), instances)
 	require.NoError(t, err)
 
 	testCases := []struct {
@@ -2477,7 +2502,7 @@ func TestIntegrationResetStateByRuleUID(t *testing.T) {
 		expectedStatesMap := stateSliceToMap(tc.expectedStates)
 
 		t.Run(tc.desc, func(t *testing.T) {
-			ctx := context.Background()
+			ctx := t.Context()
 			fakeHistorian := &state.FakeHistorian{StateTransitions: make([]state.StateTransition, 0)}
 			clk := clock.NewMock()
 			clk.Set(time.Now())
@@ -2492,16 +2517,16 @@ func TestIntegrationResetStateByRuleUID(t *testing.T) {
 				Log:           log.New("ngalert.state.manager"),
 			}
 			st := state.NewManager(cfg, state.NewNoopPersister())
-			st.Warm(ctx, dbstore, ruleStore, ng.InstanceStore)
+			warmFromStore(ctx, t, st, dbstore, ruleStore, ng.InstanceStore)
 			q := &models.ListAlertInstancesQuery{RuleOrgID: rule.OrgID, RuleUID: rule.UID}
 			alerts, _ := ng.InstanceStore.ListAlertInstances(ctx, q)
-			existingStatesForRule := st.GetStatesForRuleUID(context.Background(), rule.OrgID, rule.UID)
+			existingStatesForRule := st.GetStatesForRuleUID(t.Context(), rule.OrgID, rule.UID)
 
 			// We have loaded the expected number of entries from the db
 			assert.Equal(t, tc.startingStateCacheCount, len(existingStatesForRule))
 			assert.Equal(t, tc.startingInstanceDBCount, len(alerts))
 
-			transitions := st.ResetStateByRuleUID(ctx, rule, models.StateReasonPaused)
+			transitions := st.ResetStateByRuleUID(ctx, state.RuleFromForTest(rule), models.StateReasonPaused)
 
 			// Check that the deleted states are the same as the ones that were in cache
 			assert.Equal(t, tc.startingStateCacheCount, len(transitions))
@@ -2530,7 +2555,7 @@ func TestIntegrationResetStateByRuleUID(t *testing.T) {
 
 			q = &models.ListAlertInstancesQuery{RuleOrgID: rule.OrgID, RuleUID: rule.UID}
 			alertInstances, _ := ng.InstanceStore.ListAlertInstances(ctx, q)
-			existingStatesForRule = st.GetStatesForRuleUID(context.Background(), rule.OrgID, rule.UID)
+			existingStatesForRule = st.GetStatesForRuleUID(t.Context(), rule.OrgID, rule.UID)
 
 			// The expected number of state entries remains after states are deleted
 			assert.Equal(t, tc.finalStateCacheCount, len(existingStatesForRule))
@@ -2540,7 +2565,7 @@ func TestIntegrationResetStateByRuleUID(t *testing.T) {
 }
 
 func TestResetStateByRuleUID(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 
 	setupManager := func(historian state.Historian) *state.Manager {
 		cfg := state.ManagerCfg{
@@ -2785,9 +2810,9 @@ func TestStateManager_HistorianIntegration(t *testing.T) {
 				historian.StateTransitions = nil
 
 				_, _ = mgr.ProcessEvalResults(
-					context.Background(),
+					t.Context(),
 					evalTime,
-					scenario.rule,
+					state.RuleFromForTest(scenario.rule),
 					results,
 					make(data.Labels),
 					nil,

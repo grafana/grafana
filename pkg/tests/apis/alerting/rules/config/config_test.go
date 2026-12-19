@@ -148,13 +148,13 @@ func configWildcardPermission(actions ...string) resourcepermissions.SetResource
 //   - patch/update gated by rules-configs:update, granted to Admin only.
 //   - create is service-identity only: forbidden for every human (the singleton
 //     is seeded by the sync worker).
-//   - delete/deletecollection is rejected for everyone ("cannot be deleted").
+//   - delete/deletecollection is rejected for humans ("cannot be deleted").
 //   - /status writes require the service-identity-only rules-configs/status:update
 //     and are forbidden for every human, including Admin.
 func TestIntegrationConfigAccessControl(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	helper := getTestHelper(t)
 	org1 := helper.Org1
 
@@ -253,7 +253,7 @@ func TestIntegrationConfigAccessControl(t *testing.T) {
 // does not yet exist.
 func TestIntegrationConfigCreate(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
-	ctx := context.Background()
+	ctx := t.Context()
 
 	t.Run("POST create is forbidden for humans", func(t *testing.T) {
 		helper := getTestHelper(t)
@@ -280,7 +280,7 @@ func TestIntegrationConfigCreate(t *testing.T) {
 func TestIntegrationConfigValidator(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	helper := getTestHelper(t)
 	adminClient := newConfigClient(t, helper.Org1.Admin)
 

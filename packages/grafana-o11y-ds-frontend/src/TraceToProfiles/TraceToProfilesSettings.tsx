@@ -5,13 +5,13 @@ import { useAsync } from 'react-use';
 
 import {
   type DataSourceJsonData,
-  type DataSourceInstanceSettings,
+  type DataSourceInstanceListItem,
   type DataSourcePluginOptionsEditorProps,
   updateDatasourcePluginJsonDataOption,
 } from '@grafana/data';
+import { useDataSourceInstance } from '@grafana/plugin-compat/datasources';
 import { ConfigDescriptionLink, ConfigSection } from '@grafana/plugin-ui';
 import { DataSourcePicker, DataSourceWithBackend } from '@grafana/runtime';
-import { useDataSourceInstance } from '@grafana/runtime/unstable';
 import { InlineField, InlineFieldRow, Input, InlineSwitch } from '@grafana/ui';
 
 import { TagMappingInput } from '../TraceToLogs/TagMappingInput';
@@ -74,7 +74,7 @@ export function TraceToProfilesSettings({ options, onOptionsChange }: Props) {
             current={options.jsonData.tracesToProfiles?.datasourceUid}
             noDefault={true}
             width={40}
-            onChange={(ds: DataSourceInstanceSettings) => {
+            onChange={(ds: DataSourceInstanceListItem) => {
               updateDatasourcePluginJsonDataOption({ onOptionsChange, options }, 'tracesToProfiles', {
                 ...options.jsonData.tracesToProfiles,
                 datasourceUid: ds.uid,

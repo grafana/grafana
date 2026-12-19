@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { selectOptionInTest } from 'test/helpers/selectOptionInTest';
 import { act, render, screen, waitFor, within } from 'test/test-utils';
 
+import { type ResultItem, type WhereNode } from '@grafana/api-clients/rtkq/dashboard/v0alpha1';
 import { locationService } from '@grafana/runtime';
 import { setTestFlags } from '@grafana/test-utils/unstable';
 import { useGetDisplayMappingQuery } from 'app/api/clients/iam/v0alpha1';
@@ -14,8 +15,6 @@ import { ROWS_PER_PAGE } from '../list/NotebooksTable';
 import {
   useLazyNotebookFieldFacetQuery,
   type NotebookSearchQuery,
-  type ResultItem,
-  type WhereNode,
   useSearchNotebooksInfiniteQuery,
 } from '../list/notebookSearchApi';
 import { NOTEBOOKS_PAGE_LIMIT } from '../list/useNotebooksList';
@@ -229,7 +228,7 @@ describe('NotebooksListPage', () => {
     render(<NotebooksListPage />);
 
     const link = await screen.findByRole('link', { name: 'Checkout error spike' });
-    expect(link).toHaveAttribute('href', '/notebooks/nb1');
+    expect(link).toHaveAttribute('href', '/notebooks/nb1?source=notebook_list');
     expect(screen.getByText('Marcus Chen')).toBeInTheDocument();
     expect(screen.getByText('errors')).toBeInTheDocument();
     expect(screen.getByText('1 notebook')).toBeInTheDocument();
@@ -241,7 +240,10 @@ describe('NotebooksListPage', () => {
 
     render(<NotebooksListPage />);
 
-    expect(await screen.findByRole('link', { name: 'Edit' })).toHaveAttribute('href', '/notebooks/nb1?edit=true');
+    expect(await screen.findByRole('link', { name: 'Edit' })).toHaveAttribute(
+      'href',
+      '/notebooks/nb1?edit=true&source=notebook_list'
+    );
   });
 
   it('hides the Edit action from a user who cannot edit notebooks', async () => {

@@ -412,6 +412,14 @@ export const versionedPages = {
     ControlsButton: {
       '12.3.0': 'data-testid dashboard controls button',
     },
+    EditHistory: {
+      undo: {
+        '13.4.0': 'data-testid dashboard undo button',
+      },
+      redo: {
+        '13.4.0': 'data-testid dashboard redo button',
+      },
+    },
     SubMenu: {
       submenu: {
         '13.1.0': 'data-testid Dashboard submenu',
@@ -1243,6 +1251,9 @@ export const versionedPages = {
       '10.3.0': 'data-testid Plugin disabled info',
       [MIN_GRAFANA_VERSION]: 'Plugin disabled info',
     },
+    docsContent: {
+      '13.4.0': 'data-testid Plugin docs content',
+    },
   },
   PlaylistForm: {
     name: {
@@ -1338,6 +1349,21 @@ export const versionedPages = {
       },
       controls: {
         '13.3.0': 'data-testid notebooks item controls',
+      },
+      outline: {
+        '13.4.0': 'data-testid notebooks item outline',
+      },
+      outlineEntry: {
+        '13.4.0': 'data-testid notebooks item outline entry',
+      },
+      outlineButton: {
+        '13.4.0': 'data-testid notebooks item outline button',
+      },
+      outlineSearchInput: {
+        '13.4.0': 'data-testid notebooks item outline search input',
+      },
+      commentsButton: {
+        '13.4.0': 'data-testid notebooks item comments button',
       },
     },
   },

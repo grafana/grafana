@@ -13,6 +13,7 @@ import (
 
 	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/infra/tracing"
+	enginerule "github.com/grafana/grafana/pkg/services/ngalert/engine/rule"
 	"github.com/grafana/grafana/pkg/services/ngalert/eval"
 	"github.com/grafana/grafana/pkg/services/ngalert/metrics"
 	ngModels "github.com/grafana/grafana/pkg/services/ngalert/models"
@@ -29,11 +30,12 @@ type takeImageFn func(reason string) *ngModels.Image
 type AlertInstanceManager interface {
 	GetAll(ctx context.Context, orgID int64) []*State
 	GetStatesForRuleUID(ctx context.Context, orgID int64, alertRuleUID string) []*State
+	QueryStates(ctx context.Context, query ngModels.AlertInstanceQuery) []*State
 }
 
 type StatePersister interface {
 	Async(ctx context.Context, instancesProvider AlertInstancesProvider)
-	Sync(ctx context.Context, span trace.Span, ruleKey ngModels.AlertRuleKeyWithGroup, states StateTransitions)
+	Sync(ctx context.Context, span trace.Span, ruleKey ngModels.RuleKey, states StateTransitions)
 }
 
 // Sender is an optional callback intended for sending the states to an alertmanager.
@@ -59,8 +61,6 @@ type Manager struct {
 	images        ImageCapturer
 	historian     Historian
 	externalURL   *url.URL
-
-	rulesPerRuleGroupLimit int64
 
 	// maxLabelValueSize caps the byte length of any single expanded label/annotation
 	// value written into state. A non-positive value disables the clamp.
@@ -90,8 +90,6 @@ type ManagerCfg struct {
 	StatePeriodicSaveInterval time.Duration
 	// StatePeriodicSaveJitterEnabled enables jitter for periodic state saves to distribute database load.
 	StatePeriodicSaveJitterEnabled bool
-
-	RulesPerRuleGroupLimit int64
 
 	// MaxLabelValueSize caps the byte length of any single expanded label/annotation
 	// value written into state. Zero uses [DefaultMaxLabelValueSize]; a negative
@@ -139,20 +137,19 @@ func NewManager(cfg ManagerCfg, statePersister StatePersister) *Manager {
 	}
 
 	m := &Manager{
-		cache:                  c,
-		ResendDelay:            ResendDelay, // TODO: make this configurable
-		ResolvedRetention:      cfg.ResolvedRetention,
-		log:                    cfg.Log,
-		metrics:                cfg.Metrics,
-		instanceStore:          cfg.InstanceStore,
-		images:                 cfg.Images,
-		historian:              cfg.Historian,
-		clock:                  cfg.Clock,
-		externalURL:            cfg.ExternalURL,
-		rulesPerRuleGroupLimit: cfg.RulesPerRuleGroupLimit,
-		maxLabelValueSize:      maxLabelValueSize,
-		persister:              statePersister,
-		tracer:                 cfg.Tracer,
+		cache:             c,
+		ResendDelay:       ResendDelay, // TODO: make this configurable
+		ResolvedRetention: cfg.ResolvedRetention,
+		log:               cfg.Log,
+		metrics:           cfg.Metrics,
+		instanceStore:     cfg.InstanceStore,
+		images:            cfg.Images,
+		historian:         cfg.Historian,
+		clock:             cfg.Clock,
+		externalURL:       cfg.ExternalURL,
+		maxLabelValueSize: maxLabelValueSize,
+		persister:         statePersister,
+		tracer:            cfg.Tracer,
 
 		ignorePendingForNoDataAndError: cfg.IgnorePendingForNoDataAndError,
 
@@ -177,12 +174,20 @@ func (st *Manager) Run(ctx context.Context) error {
 	return nil
 }
 
-func (st *Manager) Warm(ctx context.Context, orgReader OrgReader, rulesReader RuleReader, instanceReader InstanceReader) {
+// WarmRule is a rule whose persisted state Warm loads.
+type WarmRule struct {
+	Key ngModels.RuleKey
+	// Annotations are used for states that were persisted without annotations.
+	Annotations map[string]string
+}
+
+// Warm loads the persisted state of the given rules into the cache and marks the manager ready, even if loading fails.
+func (st *Manager) Warm(ctx context.Context, rules []WarmRule, instanceReader InstanceReader) {
 	logger := st.log.FromContext(ctx)
 
 	success := true
 	startTime := time.Now()
-	rulesCount := 0
+	rulesCount := len(rules)
 	statesCount := 0
 	defer func() {
 		// TODO this is how it works since the inception. This needs to be reviewed and changed because it has an implication for state history.
@@ -195,7 +200,7 @@ func (st *Manager) Warm(ctx context.Context, orgReader OrgReader, rulesReader Ru
 		logger.Info("State cache has been initialized", "rules", rulesCount, "states", statesCount, "duration", time.Since(startTime))
 	}()
 
-	if orgReader == nil || rulesReader == nil || instanceReader == nil {
+	if instanceReader == nil {
 		logger.Error("Unable to warm state cache, missing required store readers")
 		success = false
 		return
@@ -203,47 +208,24 @@ func (st *Manager) Warm(ctx context.Context, orgReader OrgReader, rulesReader Ru
 
 	logger.Info("Warming state cache for startup")
 
-	orgIds, err := orgReader.FetchOrgIds(ctx)
-	if err != nil {
-		logger.Error("Unable to warm state cache, failed to fetch org IDs", "error", err)
-		success = false
-		return
+	orgIds := make([]int64, 0)
+	annotationsByOrg := make(map[int64]map[string]map[string]string)
+	for _, rule := range rules {
+		// The cache holds alert rule state only, by UID, so a rule of another kind that shares the UID must not load it.
+		if rule.Key.Type != ngModels.RuleTypeAlerting {
+			continue
+		}
+		byUID, ok := annotationsByOrg[rule.Key.OrgID]
+		if !ok {
+			byUID = make(map[string]map[string]string)
+			annotationsByOrg[rule.Key.OrgID] = byUID
+			orgIds = append(orgIds, rule.Key.OrgID)
+		}
+		byUID[rule.Key.UID] = rule.Annotations
 	}
 
 	for _, orgId := range orgIds {
-		// Get Rules
-		ruleCmd := ngModels.ListAlertRulesQuery{
-			OrgID: orgId,
-		}
-		alertRules, err := rulesReader.ListAlertRules(ctx, &ruleCmd)
-		if err != nil {
-			logger.Error("Unable to fetch rules", "error", err)
-			success = false
-			continue
-		}
-		rulesCount += len(alertRules)
-
-		ruleByUID := make(map[string]*ngModels.AlertRule, len(alertRules))
-		groupSizes := make(map[string]int64)
-		for _, rule := range alertRules {
-			ruleByUID[rule.UID] = rule
-			groupSizes[rule.RuleGroup] += 1
-		}
-
-		// Emit a warning if we detect a large group.
-		// We will not enforce this here, but it's convenient to emit the warning here as we load up all the rules.
-		for name, size := range groupSizes {
-			if st.rulesPerRuleGroupLimit > 0 && size > st.rulesPerRuleGroupLimit {
-				logger.Warn(
-					"Large rule group was loaded. Large groups are discouraged and changes to them may be disallowed in the future.",
-					"limit", st.rulesPerRuleGroupLimit,
-					"actual", size,
-					"group", name,
-				)
-			}
-		}
-
-		// Get Instances
+		annotationsByUID := annotationsByOrg[orgId]
 		cmd := ngModels.ListAlertInstancesQuery{
 			RuleOrgID: orgId,
 		}
@@ -255,7 +237,7 @@ func (st *Manager) Warm(ctx context.Context, orgReader OrgReader, rulesReader Ru
 		}
 		// TODO change this to consider situation when there is already a state, e.g. when readiness probe expired and state started from scratch.
 		for _, entry := range alertInstances {
-			ruleForEntry, ok := ruleByUID[entry.RuleUID]
+			ruleAnnotations, ok := annotationsByUID[entry.RuleUID]
 			if !ok {
 				continue
 			}
@@ -264,7 +246,7 @@ func (st *Manager) Warm(ctx context.Context, orgReader OrgReader, rulesReader Ru
 
 			// Use persisted annotations if available, otherwise fall back to rule annotations
 			if len(state.Annotations) == 0 {
-				state.Annotations = ruleForEntry.Annotations
+				state.Annotations = ruleAnnotations
 			}
 			if state.Annotations == nil {
 				state.Annotations = make(map[string]string)
@@ -281,7 +263,7 @@ func (st *Manager) Get(orgID int64, alertRuleUID string, stateId data.Fingerprin
 }
 
 // DeleteStateByRuleUID removes the rule instances from cache and instanceStore.
-func (st *Manager) DeleteStateByRuleUID(ctx context.Context, ruleKey ngModels.AlertRuleKeyWithGroup, reason string) []StateTransition {
+func (st *Manager) DeleteStateByRuleUID(ctx context.Context, ruleKey ngModels.RuleKey, reason string) []StateTransition {
 	logger := st.log.FromContext(ctx)
 	logger.Debug("Resetting state of the rule")
 
@@ -328,7 +310,11 @@ func (st *Manager) DeleteStateByRuleUID(ctx context.Context, ruleKey ngModels.Al
 	return transitions
 }
 
-func (st *Manager) ForgetStateByRuleUID(ctx context.Context, ruleKey ngModels.AlertRuleKeyWithGroup) []*State {
+func (st *Manager) ForgetStateByRuleUID(ctx context.Context, ruleKey ngModels.RuleKey) []*State {
+	// The cache holds alert rule state only, by UID, so another kind must not remove it.
+	if ruleKey.Type != ngModels.RuleTypeAlerting {
+		return nil
+	}
 	logger := st.log.FromContext(ctx)
 	logger.Debug("Removing rule state from cache")
 
@@ -337,19 +323,19 @@ func (st *Manager) ForgetStateByRuleUID(ctx context.Context, ruleKey ngModels.Al
 
 // ResetStateByRuleUID removes the rule instances from cache and instanceStore and saves state history. If the state
 // history has to be saved, rule must not be nil.
-func (st *Manager) ResetStateByRuleUID(ctx context.Context, rule *ngModels.AlertRule, reason string) []StateTransition {
-	if rule == nil {
+func (st *Manager) ResetStateByRuleUID(ctx context.Context, r *enginerule.Rule, reason string) []StateTransition {
+	if r == nil {
 		return nil
 	}
 
-	ruleKey := rule.GetKeyWithGroup()
+	ruleKey := r.RuleKey()
 	transitions := st.DeleteStateByRuleUID(ctx, ruleKey, reason)
 
 	if st.historian == nil || len(transitions) == 0 {
 		return transitions
 	}
 
-	ruleMeta := history_model.NewRuleMeta(rule, st.log)
+	ruleMeta := history_model.NewRuleMeta(r, st.log)
 	errCh := st.historian.Record(ctx, ruleMeta, transitions)
 	go func() {
 		err := <-errCh
@@ -367,12 +353,13 @@ func (st *Manager) ResetStateByRuleUID(ctx context.Context, rule *ngModels.Alert
 func (st *Manager) ProcessEvalResults(
 	ctx context.Context,
 	evaluatedAt time.Time,
-	alertRule *ngModels.AlertRule,
+	r *enginerule.Rule,
 	results eval.Results,
 	extraLabels data.Labels,
 	send Sender,
 ) (StateTransitions, error) {
 	logger := st.log.FromContext(ctx)
+	alertRule := newStateRule(r)
 
 	// Don't apply results to a cold cache, or we write spurious transitions to state history.
 	switch st.readiness.Ready() {
@@ -403,20 +390,20 @@ func (st *Manager) ProcessEvalResults(
 				return image
 			}
 			imageTaken = true
-			previous := st.cache.getLastScreenshotAttempt(alertRule.GetKey())
+			previous := st.cache.getLastScreenshotAttempt(alertRule.key)
 			if !previous.readyForRetry(st.clock) {
 				logger.Info("Skip taking image because last attempt was not successful")
 				// The backoff belongs to the rule, so an instance that starts alerting
 				// during the cooldown doesn't get a capture attempt of its own.
 				return nil
 			}
-			logger.Debug("Taking image", "dashboard", alertRule.GetDashboardUID(), "panel", alertRule.GetPanelID(), "reason", reason)
-			img, err := takeImage(ctx, st.images, alertRule)
-			st.cache.setLastScreenshotAttempt(alertRule.GetKey(), newScreenshotAttempt(previous, err, st.clock))
+			logger.Debug("Taking image", "dashboard", alertRule.DashboardUID, "panel", alertRule.PanelID, "reason", reason)
+			img, err := takeImage(ctx, st.images, r)
+			st.cache.setLastScreenshotAttempt(alertRule.key, newScreenshotAttempt(previous, err, st.clock))
 			if err != nil {
 				logger.Warn("Failed to take an image",
-					"dashboard", alertRule.GetDashboardUID(),
-					"panel", alertRule.GetPanelID(), "reason", reason,
+					"dashboard", alertRule.DashboardUID,
+					"panel", alertRule.PanelID, "reason", reason,
 					"error", err)
 				return nil
 			}
@@ -443,9 +430,9 @@ func (st *Manager) ProcessEvalResults(
 		statesToSend = st.updateLastSentAt(allChanges, evaluatedAt)
 	}
 
-	st.persister.Sync(ctx, span, alertRule.GetKeyWithGroup(), allChanges)
+	st.persister.Sync(ctx, span, alertRule.ruleKey, allChanges)
 	if st.historian != nil {
-		st.historian.Record(ctx, history_model.NewRuleMeta(alertRule, logger), allChanges)
+		st.historian.Record(ctx, history_model.NewRuleMeta(r, logger), allChanges)
 	}
 
 	// Optional callback intended for sending the states to an alertmanager.
@@ -470,7 +457,7 @@ func (st *Manager) updateLastSentAt(states StateTransitions, evaluatedAt time.Ti
 	return result
 }
 
-func (st *Manager) setNextStateForRule(ctx context.Context, alertRule *ngModels.AlertRule, results eval.Results, extraLabels data.Labels, logger log.Logger, takeImageFn takeImageFn, now time.Time) []StateTransition {
+func (st *Manager) setNextStateForRule(ctx context.Context, alertRule *stateRule, results eval.Results, extraLabels data.Labels, logger log.Logger, takeImageFn takeImageFn, now time.Time) []StateTransition {
 	if results.IsNoData() && (alertRule.NoDataState == ngModels.Alerting || alertRule.NoDataState == ngModels.OK || alertRule.NoDataState == ngModels.KeepLast) { // If it is no data, check the mapping and switch all results to the new state
 		// aggregate UID of datasources that returned NoData into one and provide as auxiliary info via annotationa. See: https://github.com/grafana/grafana/issues/88184
 		var refIds strings.Builder
@@ -535,7 +522,7 @@ func (st *Manager) setNextStateForRule(ctx context.Context, alertRule *ngModels.
 	return transitions
 }
 
-func (st *Manager) setNextStateForAll(alertRule *ngModels.AlertRule, result eval.Result, logger log.Logger, extraAnnotations data.Labels, takeImageFn takeImageFn) []StateTransition {
+func (st *Manager) setNextStateForAll(alertRule *stateRule, result eval.Result, logger log.Logger, extraAnnotations data.Labels, takeImageFn takeImageFn) []StateTransition {
 	currentStates := st.cache.getStatesForRuleUID(alertRule.OrgID, alertRule.UID)
 	transitions := make([]StateTransition, 0, len(currentStates))
 	updated := ruleStates{
@@ -551,7 +538,7 @@ func (st *Manager) setNextStateForAll(alertRule *ngModels.AlertRule, result eval
 		updated.states[newState.CacheID] = newState
 		transitions = append(transitions, t)
 	}
-	st.cache.setRuleStates(alertRule.GetKey(), updated)
+	st.cache.setRuleStates(alertRule.key, updated)
 	return transitions
 }
 
@@ -562,6 +549,14 @@ func (st *Manager) GetAll(_ context.Context, orgID int64) []*State {
 
 func (st *Manager) GetStatesForRuleUID(_ context.Context, orgID int64, alertRuleUID string) []*State {
 	return st.cache.getStatesForRuleUID(orgID, alertRuleUID)
+}
+
+// QueryStates returns the cached states of the organization, limited to query.RuleUIDs when set.
+func (st *Manager) QueryStates(_ context.Context, query ngModels.AlertInstanceQuery) []*State {
+	if len(query.RuleUIDs) == 0 {
+		return st.cache.getAll(query.OrgID)
+	}
+	return st.cache.getStatesForRuleUIDs(query.OrgID, query.RuleUIDs)
 }
 
 func (st *Manager) GetStatusForRuleUID(ctx context.Context, orgID int64, alertRuleUID string) ngModels.RuleStatus {
@@ -577,7 +572,7 @@ func (st *Manager) Put(states []*State) {
 
 // processMissingSeriesStates finds cached states missing from the current evaluation,
 // resolves any that are stale, and returns them to be sent to the Alertmanager if needed.
-func (st *Manager) processMissingSeriesStates(logger log.Logger, evaluatedAt time.Time, alertRule *ngModels.AlertRule, takeImageFn takeImageFn) ([]StateTransition, int) {
+func (st *Manager) processMissingSeriesStates(logger log.Logger, evaluatedAt time.Time, alertRule *stateRule, takeImageFn takeImageFn) ([]StateTransition, int) {
 	missingTransitions := []StateTransition{}
 	staleStates := map[data.Fingerprint]struct{}{}
 
@@ -589,7 +584,7 @@ func (st *Manager) processMissingSeriesStates(logger log.Logger, evaluatedAt tim
 
 		// After this point, we know that the state is not in the current evaluation.
 		// Check if it's stale, and if so, resolve it.
-		missingEvalsToResolve := alertRule.GetMissingSeriesEvalsToResolve()
+		missingEvalsToResolve := alertRule.MissingSeriesEvalsToResolve
 
 		// 'Error' and 'NoData' states (including Pending with Error/NoData reason) should be resolved
 		// after 1 missing evaluation instead of waiting for the configured missing series evaluations.
@@ -628,7 +623,7 @@ func (st *Manager) processMissingSeriesStates(logger log.Logger, evaluatedAt tim
 	}
 
 	// deleteRuleStates holds a lock on the cache, thus the pre-computed map of states.
-	st.cache.deleteRuleStates(alertRule.GetKey(), func(s *State) bool {
+	st.cache.deleteRuleStates(alertRule.key, func(s *State) bool {
 		_, ok := staleStates[s.CacheID]
 		return ok
 	})

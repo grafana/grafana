@@ -1,5 +1,6 @@
+/* eslint-disable @emotion/jsx-import -- The css prop carries the panel stylesheet into the sandbox. */
 import { css, cx } from '@emotion/css';
-import { lazy, Suspense, useEffect, useMemo, useState, type Ref } from 'react';
+import { lazy, memo, Suspense, useEffect, useMemo, useState, type Ref } from 'react';
 import { useDebounce } from 'react-use';
 
 import {
@@ -10,7 +11,6 @@ import {
   type GrafanaTheme2,
   type PanelProps,
   type InterpolateFunction,
-  VariableSuggestionsScope,
 } from '@grafana/data';
 import { t, Trans } from '@grafana/i18n';
 import {
@@ -24,7 +24,6 @@ import {
   useTheme2,
 } from '@grafana/ui';
 import config from 'app/core/config';
-import { getDataLinksVariableSuggestions } from 'app/features/panel/panellinks/link_srv';
 
 import {
   type CodeOptions,
@@ -32,7 +31,7 @@ import {
   defaultCodeOptions,
   defaultOptions,
   type Options,
-  RenderMode,
+  type RenderMode,
   TextMode,
 } from '../panelcfg.gen';
 
@@ -40,12 +39,25 @@ import { TextNGCodeView } from './TextNGCodeView';
 import { TextNGFooter } from './TextNGFooter';
 import { TextNGHtmlView } from './TextNGHtmlView';
 import { TextNGTruncationNotice } from './TextNGTruncationNotice';
-import { type TextNGEditorChange } from './editor/TextNGEditor';
+import { type TextSandboxProps } from './TextSandbox';
+import { TextSandboxConsentNotice } from './TextSandboxConsentNotice';
+import { type EditorFile, type TextNGEditorChange } from './editor/TextNGEditor';
 import { getEditorLayoutStyles } from './editor/editorLayout';
+import { renderThemeCSS } from './editor/themeVariableSuggestions';
+import { useTextEditorChangeReporter } from './editor/useTextEditorChangeReporter';
 import { DEFAULT_VIEW_MODE, type ViewMode } from './editor/viewMode';
 import { usePagination } from './pagination';
-import { catchTemplateError, renderContent, type RenderedContent, type RowWindow } from './renderContent';
-import { EMPTY_CONTENT, getCurrentFrameIndex, getInterpolateFormat, isTextNewFeaturesEnabled } from './utils';
+import {
+  catchTemplateError,
+  MAX_CSS_CHARS,
+  renderContent,
+  type RenderedContent,
+  type RowWindow,
+} from './renderContent';
+import { useTextPanelHeight } from './useTextPanelHeight';
+import { useThemedReplaceVariables } from './useThemedReplaceVariables';
+import { EMPTY_CONTENT, getCurrentFrameIndex, getInterpolateFormat } from './utils';
+import { getTextVariableSuggestions } from './variableSuggestions';
 
 const TextNGEditor = lazy(() => import('./editor/TextNGEditor').then((m) => ({ default: m.TextNGEditor })));
 
@@ -55,7 +67,10 @@ const TextNGEditor = lazy(() => import('./editor/TextNGEditor').then((m) => ({ d
 // which flattens the `app` getter the dashboard installs and leaves Text stuck in edit mode.
 // So keep it here until that is fixed in scenes, keyed on the event bus: the only handle in
 // PanelProps unique to a panel instance, as ids repeat across dashboards.
+const splitSizeByPanel = new WeakMap<EventBus, number>();
 const viewModeByPanel = new WeakMap<EventBus, ViewMode>();
+
+const editorFileByPanel = new WeakMap<EventBus, EditorFile>();
 
 export interface Props extends PanelProps<Options> {}
 
@@ -65,40 +80,41 @@ export function TextNGPanel(props: Props) {
     eventBus,
     options,
     onOptionsChange,
-    replaceVariables,
     data,
     renderCounter,
     fitContent,
+    fitMaxHeight,
     transparent,
     height,
     width,
     title,
+    id,
   } = props;
   const styles = useStyles2(getStyles);
+  const replaceVariables = useThemedReplaceVariables(props.replaceVariables);
+  const reportEditorChange = useTextEditorChangeReporter(id);
   const isEditing = app === CoreApp.PanelEditor;
-  // Fit-content only applies to the rendered view: the inline editor keeps its
-  // bounded, scrollable layout since active editing needs stable interactive space.
-  const fitContentOn = fitContent && !isEditing;
+  // Repeated copies share `id`. The dashboard gives each copy its own id in the request.
+  const consent = useMemo(
+    () => ({ panelId: data.request?.panelId ?? id, panelTitle: title, dashboardUid: data.request?.dashboardUID }),
+    [data.request?.panelId, data.request?.dashboardUID, id, title]
+  );
+  const theme = useTheme2();
+  const renderedCSS =
+    options.mode === TextMode.HTML && options.css
+      ? renderThemeCSS(options.css.slice(0, MAX_CSS_CHARS), theme)
+      : undefined;
   const content = options.content ?? defaultOptions.content ?? '';
-  // Gated here and not only in the options pane: a panel saved while the flag was on
-  // still carries its per-row mode, and the pane cannot withhold what is already set.
-  const newFeatures = isTextNewFeaturesEnabled();
-  const renderMode = newFeatures ? options.renderMode : RenderMode.Once;
+  const renderMode = options.renderMode;
 
   const frames = data.series;
   const hasData = frames.length > 0;
-  // Withheld with the selector: a saved index would otherwise pick a frame the reader
-  // has no UI to change, and the macros read every frame again, as they did before it.
-  const currentFrameIndex = newFeatures ? getCurrentFrameIndex(frames, options) : 0;
-  const series = useMemo(
-    () => (newFeatures && frames.length > 1 ? [frames[currentFrameIndex]] : frames),
-    [newFeatures, frames, currentFrameIndex]
-  );
+  const currentFrameIndex = getCurrentFrameIndex(frames, options);
+  const series = useMemo(() => (frames.length > 1 ? [frames[currentFrameIndex]] : frames), [frames, currentFrameIndex]);
 
-  // Values scope, so the ${__value} macros the renderer resolves are offered.
   const suggestions = useMemo(
-    () => (isEditing ? getDataLinksVariableSuggestions(series, VariableSuggestionsScope.Values) : []),
-    [isEditing, series]
+    () => (isEditing ? getTextVariableSuggestions(series, renderMode) : []),
+    [isEditing, series, renderMode]
   );
 
   const [view, setViewState] = useState<ViewMode>(() => viewModeByPanel.get(eventBus) ?? DEFAULT_VIEW_MODE);
@@ -110,21 +126,40 @@ export function TextNGPanel(props: Props) {
   useEffect(() => {
     if (!isEditing) {
       viewModeByPanel.delete(eventBus);
+      editorFileByPanel.delete(eventBus);
+      splitSizeByPanel.delete(eventBus);
     }
   }, [isEditing, eventBus]);
 
-  const { active, page, numPages, rangeStart, rangeEnd, rowCount, rowWindow, smallVersion, setPage, contentRef } =
-    usePagination({
-      content,
-      mode: options.mode,
-      renderMode,
-      pageSize: options.pageSize,
-      series,
-      height,
-      width,
-      // Not fitContentOn: the editor must not offer a page the applied panel will not honour.
-      fitContent,
-    });
+  const {
+    active,
+    page,
+    numPages,
+    rangeStart,
+    rangeEnd,
+    rowCount,
+    rowWindow,
+    smallVersion,
+    fitHeight,
+    setPage,
+    contentRef,
+  } = usePagination({
+    content,
+    mode: options.mode,
+    renderMode,
+    pageSize: options.pageSize,
+    series,
+    height,
+    width,
+    // Not fitContentOn: the editor must not offer a page the applied panel will not honour.
+    fitContent,
+    fitMaxHeight,
+  });
+
+  // Fit-content only applies to the rendered view: the inline editor keeps its
+  // bounded, scrollable layout since active editing needs stable interactive space.
+  // A capped panel fitting pages to its cap lays out at the cap, as a fixed-height panel would.
+  const fitContentOn = fitContent && !isEditing && fitHeight === undefined;
 
   const [processed, setProcessed] = useState<ProcessedContent>(() =>
     // The editor renders its own preview, so skip the render pass on entry.
@@ -194,7 +229,7 @@ export function TextNGPanel(props: Props) {
 
   // Auto width so the dropdown hugs the query name instead of spanning the footer.
   const frameSelector =
-    newFeatures && frames.length > 1 ? (
+    frames.length > 1 ? (
       <Combobox
         aria-label={t('textng.frame-picker.label', 'Query')}
         options={frameOptions}
@@ -232,6 +267,7 @@ export function TextNGPanel(props: Props) {
     <Suspense
       fallback={
         <EditorLoadingFallback
+          css={renderedCSS}
           options={options}
           renderMode={renderMode}
           series={series}
@@ -243,6 +279,11 @@ export function TextNGPanel(props: Props) {
       }
     >
       <TextNGEditor
+        initialFile={editorFileByPanel.get(eventBus)}
+        onFileChange={(file) => editorFileByPanel.set(eventBus, file)}
+        css={options.css}
+        splitSize={splitSizeByPanel.get(eventBus)}
+        onSplitSizeChange={(size) => splitSizeByPanel.set(eventBus, size)}
         content={content}
         mode={options.mode}
         showLineNumbers={options.code?.showLineNumbers ?? false}
@@ -255,15 +296,27 @@ export function TextNGPanel(props: Props) {
         series={series}
         replaceVariables={replaceVariables}
         suggestions={suggestions}
-        onChange={(change) => onOptionsChange(applyEditorChange(options, change))}
+        onChange={(change) => {
+          onOptionsChange(applyEditorChange(options, change));
+          // `options` is still the state before this change, which is what the report compares against.
+          reportEditorChange(options, change);
+        }}
         view={view}
         onViewChange={setView}
         transparent={transparent}
         hasTitle={Boolean(title)}
+        consent={consent}
       />
     </Suspense>
   ) : (
-    <TextNGView {...processed} code={options.code} fitContent={fitContentOn} contentRef={contentRef} />
+    <TextNGView
+      {...processed}
+      css={renderedCSS}
+      code={options.code}
+      fitContent={fitContentOn}
+      contentRef={contentRef}
+      consent={consent}
+    />
   );
 
   // While editing, the footer belongs to the editor, below its panes.
@@ -272,8 +325,17 @@ export function TextNGPanel(props: Props) {
       <TextNGFooter left={frameSelector} center={paginationBar} right={truncationNotice} />
     ) : null;
 
+  // Publishes nothing visible itself; warns through the shared panel status UI
+  // while sandboxed content is blocked pending viewer consent.
+  const consentNotice = <TextSandboxConsentNotice consent={consent} />;
+
   if (!panelFooter) {
-    return panel;
+    return (
+      <>
+        {panel}
+        {consentNotice}
+      </>
+    );
   }
 
   // Fit-content: no fixed-height flex wrapper — the footer sits below the panel
@@ -284,16 +346,18 @@ export function TextNGPanel(props: Props) {
       <Stack direction="column" gap={1}>
         {panel}
         {panelFooter}
+        {consentNotice}
       </Stack>
     );
   }
 
   return (
-    <Stack direction="column" gap={1} height="100%">
+    <Stack direction="column" gap={1} height={fitHeight === undefined ? '100%' : `${fitHeight}px`}>
       <Stack direction="column" grow={1} minHeight={0}>
         {panel}
       </Stack>
       {panelFooter}
+      {consentNotice}
     </Stack>
   );
 }
@@ -309,14 +373,30 @@ interface ProcessedContent extends RenderedContent {
 }
 
 interface TextNGViewProps extends ProcessedContent {
+  css?: string;
   code: Options['code'];
   fitContent?: boolean;
   contentRef?: Ref<HTMLDivElement>;
   transparent?: boolean;
+  consent?: TextSandboxProps['consent'];
 }
 
-function TextNGView({ mode, content, error, code, fitContent, contentRef, transparent, hasData }: TextNGViewProps) {
+// Panel width changes flow through CSS; avoid rerendering unchanged content on every resize event.
+const TextNGView = memo(function TextNGView({
+  mode,
+  content,
+  error,
+  code,
+  fitContent,
+  contentRef,
+  transparent,
+  hasData,
+  css,
+  consent,
+}: TextNGViewProps) {
   const styles = useStyles2(getStyles);
+  // Measured on the panel's own box, which the frame cannot resize, so the fill cannot feed back.
+  const [fillRef, fillHeight] = useTextPanelHeight();
 
   if (error) {
     return <Alert severity="error" title={error} data-testid="TextNGPanel-error" />;
@@ -346,7 +426,10 @@ function TextNGView({ mode, content, error, code, fitContent, contentRef, transp
   const rendered = (
     <TextNGHtmlView
       html={content}
+      css={css}
       hasData={hasData}
+      minHeight={fitContent ? undefined : fillHeight}
+      consent={consent}
       className={cx('markdown-html', fitContent ? styles.markdownHtmlFit : styles.markdownHtml)}
       testId="TextNGPanel-converted-content"
     />
@@ -359,17 +442,18 @@ function TextNGView({ mode, content, error, code, fitContent, contentRef, transp
   }
 
   return (
-    <div className={styles.containStrict}>
+    <div className={styles.containStrict} ref={fillRef}>
       <ScrollContainer minHeight="100%" ref={contentRef}>
         {rendered}
       </ScrollContainer>
     </div>
   );
-}
+});
 
 // Only mounted while the lazy editor chunk loads, so the extra processing runs
 // at most once per edit session.
 function EditorLoadingFallback({
+  css,
   options,
   renderMode,
   series,
@@ -378,6 +462,7 @@ function EditorLoadingFallback({
   hasFooter,
   transparent,
 }: {
+  css?: string;
   options: Options;
   renderMode?: RenderMode;
   series: DataFrame[];
@@ -406,7 +491,7 @@ function EditorLoadingFallback({
             !isCode && layout.htmlPreviewPane
           )}
         >
-          <TextNGView {...rendered} code={options.code} transparent={transparent} />
+          <TextNGView {...rendered} css={css} code={options.code} transparent={transparent} />
         </div>
       </div>
       {(isCode || hasFooter) && <Stack minHeight={theme.components.height.md} />}
@@ -417,8 +502,13 @@ function EditorLoadingFallback({
 function applyEditorChange(options: Options, change: TextNGEditorChange): Options {
   const { content, mode = options.mode, codeLanguage, showLineNumbers } = change;
 
+  const nextOptions = { ...options, content, mode };
+  if (change.css !== undefined) {
+    nextOptions.css = change.css;
+  }
+
   if (codeLanguage === undefined && showLineNumbers === undefined) {
-    return { ...options, content, mode };
+    return nextOptions;
   }
 
   const code: CodeOptions = {
@@ -428,7 +518,7 @@ function applyEditorChange(options: Options, change: TextNGEditorChange): Option
     showLineNumbers: showLineNumbers ?? options.code?.showLineNumbers ?? false,
   };
 
-  return { ...options, content, mode, code };
+  return { ...nextOptions, code };
 }
 
 function renderPanelContent(

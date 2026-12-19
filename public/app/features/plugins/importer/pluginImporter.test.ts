@@ -10,6 +10,7 @@ import {
   PluginType,
 } from '@grafana/data';
 
+import * as restrictedGrafanaApis from '../components/restrictedGrafanaApis/restrictedGrafanaApis';
 import { AddedComponentsRegistry } from '../extensions/registry/AddedComponentsRegistry';
 import { AddedFunctionsRegistry } from '../extensions/registry/AddedFunctionsRegistry';
 import { AddedLinksRegistry } from '../extensions/registry/AddedLinksRegistry';
@@ -17,6 +18,11 @@ import { ExposedComponentsRegistry } from '../extensions/registry/ExposedCompone
 
 import * as importPluginModule from './importPluginModule';
 import { pluginImporter, clearCaches } from './pluginImporter';
+
+jest.mock('../components/restrictedGrafanaApis/restrictedGrafanaApis', () =>
+  makeSpyable('../components/restrictedGrafanaApis/restrictedGrafanaApis')
+);
+jest.mock('./importPluginModule', () => makeSpyable('./importPluginModule'));
 
 jest.mock('../extensions/registry/setup', () => ({
   ...jest.requireActual('../extensions/registry/setup'),
@@ -56,6 +62,21 @@ describe('pluginImporter', () => {
   });
 
   describe('importPanel', () => {
+    it('loads a panel without consulting legacy settings flags', async () => {
+      jest.spyOn(importPluginModule, 'importPluginModule').mockResolvedValue({ plugin: { ...panelPlugin } });
+      const meta = {
+        ...panelPlugin,
+        angular: { detected: true, hideDeprecation: false },
+        angularDetected: true,
+        hasUpdate: true,
+        latestVersion: '2.0.0',
+      };
+
+      const result = await pluginImporter.importPanel(meta);
+
+      expect(result).toEqual({ ...panelPlugin, meta });
+    });
+
     it('should import a panel plugin successfully with fallbackLoadingStrategy', async () => {
       const spy = jest
         .spyOn(importPluginModule, 'importPluginModule')
@@ -397,6 +418,43 @@ describe('pluginImporter', () => {
       });
 
       expect(result).toEqual({ ...new AppPlugin(), meta: { ...appPlugin } });
+    });
+  });
+
+  // AppPlugin.onRestrictedApis: the module's own way to the restricted APIs, before any of its roots mounts.
+  describe('restricted APIs at load', () => {
+    it('hands the module the APIs resolved for the id it was loaded for, once', async () => {
+      const apis = { alertingAlertRuleFormSchema: { parse: jest.fn(), safeParse: jest.fn() } };
+      const resolve = jest.spyOn(restrictedGrafanaApis, 'getRestrictedGrafanaApisAtLoad').mockReturnValue(apis);
+      const listener = jest.fn();
+      const plugin = new AppPlugin().onRestrictedApis(listener);
+      jest.spyOn(importPluginModule, 'importPluginModule').mockResolvedValue({ plugin });
+
+      await pluginImporter.importApp({ ...appPlugin });
+      await pluginImporter.importApp({ ...appPlugin });
+
+      expect(resolve).toHaveBeenCalledWith('test-plugin');
+      expect(listener).toHaveBeenCalledTimes(1);
+      expect(listener).toHaveBeenCalledWith(apis);
+    });
+
+    it('resolves nothing for a plugin that does not ask', async () => {
+      const resolve = jest.spyOn(restrictedGrafanaApis, 'getRestrictedGrafanaApisAtLoad');
+      jest.spyOn(importPluginModule, 'importPluginModule').mockResolvedValue({ plugin: new AppPlugin() });
+
+      await expect(pluginImporter.importApp({ ...appPlugin })).resolves.toBeInstanceOf(AppPlugin);
+
+      expect(resolve).not.toHaveBeenCalled();
+    });
+
+    it('still loads a plugin whose listener throws', async () => {
+      jest.spyOn(restrictedGrafanaApis, 'getRestrictedGrafanaApisAtLoad').mockReturnValue({});
+      const plugin = new AppPlugin().onRestrictedApis(() => {
+        throw new Error('boom');
+      });
+      jest.spyOn(importPluginModule, 'importPluginModule').mockResolvedValue({ plugin });
+
+      await expect(pluginImporter.importApp({ ...appPlugin })).resolves.toBe(plugin);
     });
   });
 

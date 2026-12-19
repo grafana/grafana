@@ -108,6 +108,16 @@ describe('dashboardEdit journey wiring', () => {
     expect(mockHandle.end).toHaveBeenCalledWith('success');
   });
 
+  it('should end journey with success when the dashboard is saved as a copy', () => {
+    loadWiring();
+
+    simulateInteraction('dashboards_edit_button_clicked', { dashboardUid: 'abc123' });
+    simulateInteraction('grafana_dashboard_copied', {});
+
+    expect(mockHandle.end).toHaveBeenCalledTimes(1);
+    expect(mockHandle.end).toHaveBeenCalledWith('success');
+  });
+
   it('should end journey with discarded when edit is discarded', () => {
     loadWiring();
 

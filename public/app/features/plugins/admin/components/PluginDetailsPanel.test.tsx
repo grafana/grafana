@@ -1,22 +1,14 @@
+import { act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { render, screen } from 'test/test-utils';
+import { render, screen, within } from 'test/test-utils';
 
 import { PluginSignatureStatus, PluginSignatureType, PluginType } from '@grafana/data';
-import { config } from '@grafana/runtime';
+import { FlagKeys } from '@grafana/runtime/internal';
+import { setTestFlags } from '@grafana/test-utils/unstable';
 
 import { type CatalogPlugin, SCORE_LEVELS } from '../types';
 
 import { PluginDetailsPanel } from './PluginDetailsPanel';
-
-jest.mock('@grafana/runtime', () => ({
-  ...jest.requireActual('@grafana/runtime'),
-  config: {
-    ...jest.requireActual('@grafana/runtime').config,
-    featureToggles: {
-      pluginInsights: false,
-    },
-  },
-}));
 
 const mockPlugin: CatalogPlugin = {
   description: 'Test plugin description',
@@ -176,6 +168,54 @@ describe('PluginDetailsPanel', () => {
     expect(sponsorshipLink).toHaveAttribute('href', 'https://github.com/sponsors/grafana');
   });
 
+  it('should link to the docs tab first and hide the external documentation link when the docs tab exists', () => {
+    render(
+      <PluginDetailsPanel
+        plugin={mockPlugin}
+        pluginExtentionsInfo={mockInfo}
+        docsTab={{ url: '/plugins/test-plugin?page=documentation', active: false, hasInAppDocs: true }}
+      />
+    );
+
+    const regularLinks = screen.getByTestId('plugin-details-regular-links');
+    const docsTabLink = screen.getByTestId('plugin-details-docs-tab-link');
+    expect(docsTabLink).toHaveAttribute('href', '/plugins/test-plugin?page=documentation');
+    expect(within(regularLinks).getAllByRole('link')[0]).toBe(docsTabLink);
+    expect(screen.queryByTestId('plugin-details-documentation-link')).not.toBeInTheDocument();
+    expect(screen.getAllByRole('link').map((link) => link.getAttribute('href'))).not.toContain(
+      'https://test-plugin.com/docs'
+    );
+  });
+
+  it('should show neither documentation link on the docs tab itself', () => {
+    render(
+      <PluginDetailsPanel
+        plugin={mockPlugin}
+        pluginExtentionsInfo={mockInfo}
+        docsTab={{ url: '/plugins/test-plugin?page=documentation', active: true, hasInAppDocs: true }}
+      />
+    );
+
+    expect(screen.queryByTestId('plugin-details-docs-tab-link')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('plugin-details-documentation-link')).not.toBeInTheDocument();
+  });
+
+  it('should only show the external documentation link when the docs tab only covers a newer version', () => {
+    render(
+      <PluginDetailsPanel
+        plugin={mockPlugin}
+        pluginExtentionsInfo={mockInfo}
+        docsTab={{ url: '/plugins/test-plugin?page=documentation', active: false, hasInAppDocs: false }}
+      />
+    );
+
+    expect(screen.queryByTestId('plugin-details-docs-tab-link')).not.toBeInTheDocument();
+    expect(screen.getByTestId('plugin-details-documentation-link')).toHaveAttribute(
+      'href',
+      'https://test-plugin.com/docs'
+    );
+  });
+
   it('should not render license, documentation, repository, raise issue links in custom links', () => {
     render(<PluginDetailsPanel plugin={mockPlugin} pluginExtentionsInfo={mockInfo} />);
     const repositoryLink = screen.getByTestId('plugin-details-repository-link');
@@ -201,8 +241,7 @@ describe('PluginDetailsPanel', () => {
     expect(regularLinks).not.toContainElement(websiteLink);
   });
 
-  it('should render plugin insights when plugin has insights', async () => {
-    config.featureToggles.pluginInsights = true;
+  describe('plugin insights', () => {
     const pluginWithInsights = {
       ...mockPlugin,
       insights: {
@@ -225,36 +264,58 @@ describe('PluginDetailsPanel', () => {
         ],
       },
     };
-    render(<PluginDetailsPanel plugin={pluginWithInsights} pluginExtentionsInfo={mockInfo} />);
-    expect(screen.getByTestId('plugin-insights-container')).toBeInTheDocument();
-    expect(screen.getByText('Plugin insights')).toBeInTheDocument();
-    expect(screen.queryByText('Security')).toBeInTheDocument();
-    await userEvent.click(screen.getByText('Security'));
-    expect(screen.getByTestId('plugin-insight-item-signature')).toBeInTheDocument();
-  });
 
-  it('should not render plugin insights when plugin has no insights', () => {
-    const pluginWithoutInsights = {
-      ...mockPlugin,
-      insights: undefined,
-    };
-    render(<PluginDetailsPanel plugin={pluginWithoutInsights} pluginExtentionsInfo={mockInfo} />);
-    expect(screen.queryByTestId('plugin-insights-container')).not.toBeInTheDocument();
-    expect(screen.queryByText('Plugin insights')).not.toBeInTheDocument();
-  });
+    beforeEach(() => {
+      setTestFlags({ [FlagKeys.PluginInsights]: true });
+    });
 
-  it('should not render plugin insights when insights array is empty', () => {
-    const pluginWithEmptyInsights = {
-      ...mockPlugin,
-      insights: {
-        id: 1,
-        name: 'test-plugin',
-        version: '1.0.0',
-        insights: [],
-      },
-    };
-    render(<PluginDetailsPanel plugin={pluginWithEmptyInsights} pluginExtentionsInfo={mockInfo} />);
-    expect(screen.queryByTestId('plugin-insights-container')).not.toBeInTheDocument();
-    expect(screen.queryByText('Plugin insights')).not.toBeInTheDocument();
+    afterEach(async () => {
+      await act(async () => {
+        setTestFlags({});
+      });
+    });
+
+    it('should render plugin insights when plugin has insights', async () => {
+      render(<PluginDetailsPanel plugin={pluginWithInsights} pluginExtentionsInfo={mockInfo} />);
+      expect(screen.getByTestId('plugin-insights-container')).toBeInTheDocument();
+      expect(screen.getByText('Plugin insights')).toBeInTheDocument();
+      expect(screen.queryByText('Security')).toBeInTheDocument();
+      await userEvent.click(screen.getByText('Security'));
+      expect(screen.getByTestId('plugin-insight-item-signature')).toBeInTheDocument();
+    });
+
+    it('should not render plugin insights when the pluginInsights flag is off', () => {
+      setTestFlags({ [FlagKeys.PluginInsights]: false });
+      render(<PluginDetailsPanel plugin={pluginWithInsights} pluginExtentionsInfo={mockInfo} />);
+      expect(screen.getByTestId('plugin-details-panel')).toBeInTheDocument();
+      expect(screen.queryByTestId('plugin-insights-container')).not.toBeInTheDocument();
+    });
+
+    it('should not render plugin insights when plugin has no insights', () => {
+      const pluginWithoutInsights = {
+        ...mockPlugin,
+        insights: undefined,
+      };
+      render(<PluginDetailsPanel plugin={pluginWithoutInsights} pluginExtentionsInfo={mockInfo} />);
+      expect(screen.getByTestId('plugin-details-panel')).toBeInTheDocument();
+      expect(screen.queryByTestId('plugin-insights-container')).not.toBeInTheDocument();
+      expect(screen.queryByText('Plugin insights')).not.toBeInTheDocument();
+    });
+
+    it('should not render plugin insights when insights array is empty', () => {
+      const pluginWithEmptyInsights = {
+        ...mockPlugin,
+        insights: {
+          id: 1,
+          name: 'test-plugin',
+          version: '1.0.0',
+          insights: [],
+        },
+      };
+      render(<PluginDetailsPanel plugin={pluginWithEmptyInsights} pluginExtentionsInfo={mockInfo} />);
+      expect(screen.getByTestId('plugin-details-panel')).toBeInTheDocument();
+      expect(screen.queryByTestId('plugin-insights-container')).not.toBeInTheDocument();
+      expect(screen.queryByText('Plugin insights')).not.toBeInTheDocument();
+    });
   });
 });

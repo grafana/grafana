@@ -3,7 +3,6 @@ import userEvent from '@testing-library/user-event';
 
 import { VariableHide } from '@grafana/data';
 import { selectors } from '@grafana/e2e-selectors';
-import { config } from '@grafana/runtime';
 import {
   AdHocFiltersVariable,
   ConstantVariable,
@@ -16,6 +15,7 @@ import { appEvents } from 'app/core/app_events';
 import { ShowConfirmModalEvent } from 'app/types/events';
 
 import { DashboardScene } from '../../scene/DashboardScene';
+import { DashboardInteractions } from '../../utils/interactions';
 import { toControlSourceRef } from '../../utils/predefinedVariables';
 import { activateFullSceneTree } from '../../utils/test-utils';
 
@@ -28,8 +28,12 @@ jest.mock('../add-new/AddFilters', () => ({
 jest.mock('../../utils/interactions', () => ({
   DashboardInteractions: {
     editSessionStarted: jest.fn(),
+    editPeriodStarted: jest.fn(),
+    editPeriodEnded: jest.fn(),
+    editActorFirstChange: jest.fn(),
     addFilterButtonClicked: jest.fn(),
     variableActionButtonClicked: jest.fn(),
+    variablesReordered: jest.fn(),
   },
 }));
 
@@ -201,6 +205,18 @@ describe('<DashboardFiltersList />', () => {
         expect(aboveNames).toEqual(['visibleFilter2', 'visibleFilter1']);
       });
 
+      test('reports a filter reorder as an edit pane variables reorder', async () => {
+        jest.mocked(DashboardInteractions.variablesReordered).mockClear();
+        const { visibleFilter1, visibleFilter2 } = buildTestFilters();
+        const { container, findByText, elements } = renderFiltersList([visibleFilter1, visibleFilter2]);
+
+        await dragItem(container, findByText, 0, 'down');
+
+        expect(elements.variableSet.state.variables).toEqual([visibleFilter2, visibleFilter1]);
+        expect(DashboardInteractions.variablesReordered).toHaveBeenCalledTimes(1);
+        expect(DashboardInteractions.variablesReordered).toHaveBeenCalledWith({ source: 'edit_pane' });
+      });
+
       test('drag-reorder does not move non-filter variables from their original positions', async () => {
         const { visibleFilter1, visibleFilter2 } = buildTestFilters();
         const nonFilterVar = new ConstantVariable({ name: 'queryVar', hide: VariableHide.dontHide });
@@ -233,16 +249,6 @@ describe('<DashboardFiltersList />', () => {
 });
 
 describe('predefined filters in the sidebar list', () => {
-  const previousUnified = config.featureToggles.dashboardUnifiedDrilldownControls;
-
-  beforeEach(() => {
-    config.featureToggles.dashboardUnifiedDrilldownControls = true;
-  });
-
-  afterEach(() => {
-    config.featureToggles.dashboardUnifiedDrilldownControls = previousUnified;
-  });
-
   test('places filter and group-by variables in the display bucket their hide setting selects', async () => {
     const localFilter = new AdHocFiltersVariable({ name: 'localFilter', type: 'adhoc', hide: VariableHide.dontHide });
     const localGroupBy = new GroupByVariable({ name: 'localGroupBy', datasource: null, hide: VariableHide.dontHide });

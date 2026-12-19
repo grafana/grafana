@@ -13,10 +13,12 @@ import {
   type VizPanel,
 } from '@grafana/scenes';
 import { type Spec as DashboardV2Spec } from '@grafana/schema/apis/dashboard.grafana.app/v2';
+import { canArrangeLayout, isDashboardReviewing } from 'app/features/dashboard-scene/scene/types/dashboard';
 
 import { addElement } from '../../actions/element/addElement';
 import { removeElement } from '../../actions/element/removeElement';
 import { edit } from '../../actions/utils/edit';
+import { remapQuestionSources } from '../../questions/questionSources';
 import { serializeRowsLayout } from '../../serialization/layoutSerializers/RowsLayoutSerializer';
 import { dashboardSceneGraph, type PanelIdGenerator } from '../../utils/dashboardSceneGraph';
 import { getDashboardSceneFor } from '../../utils/utils';
@@ -164,6 +166,7 @@ export class RowsLayoutManager
 
   public duplicateRow(row: RowItem) {
     const newRow = row.duplicate();
+    remapQuestionSources(row, newRow, { keepOutside: true });
     this.addNewRow(newRow);
   }
 
@@ -183,9 +186,7 @@ export class RowsLayoutManager
       perform: () => {
         this.setState({ rows: [...this.state.rows, newRow] });
         const dashboard = getDashboardSceneFor(this);
-        if (dashboard.state.isEditing) {
-          newRow.getLayout().editModeChanged?.(true);
-        }
+        newRow.getLayout().editModeChanged?.(canArrangeLayout(dashboard.state));
       },
       undo: () => this.setState({ rows: this.state.rows.filter((r) => r !== newRow) }),
     });
@@ -224,12 +225,12 @@ export class RowsLayoutManager
       switch (gridLayoutType) {
         case GridLayoutType.AutoGridLayout:
           if (!(row.getLayout() instanceof AutoGridLayoutManager)) {
-            row.switchLayout(AutoGridLayoutManager.createFromLayout(row.getLayout()));
+            row.switchLayout(AutoGridLayoutManager.createFromLayout(row.getLayout()), true);
           }
           break;
         case GridLayoutType.GridLayout:
           if (!(row.getLayout() instanceof DefaultGridLayoutManager)) {
-            row.switchLayout(DefaultGridLayoutManager.createFromLayout(row.getLayout()));
+            row.switchLayout(DefaultGridLayoutManager.createFromLayout(row.getLayout()), true);
           }
           break;
       }
@@ -398,7 +399,6 @@ export class RowsLayoutManager
     }
 
     this.setState({ rows: [firstRow] });
-    this.removeRow(firstRow, true);
     ungroupLayout(this, firstRow.state.layout, true);
   }
 
@@ -486,9 +486,11 @@ export class RowsLayoutManager
       throw new Error('Parent object is not a LayoutParent');
     }
 
+    const emptyLayout = rowsAfterRemoval.length ? undefined : AutoGridLayoutManager.createEmpty();
+
     const perform = () => {
-      if (!rowsAfterRemoval.length) {
-        parent.switchLayout(AutoGridLayoutManager.createEmpty());
+      if (emptyLayout) {
+        parent.switchLayout(emptyLayout, true);
       } else {
         this.setState({ rows: rowsAfterRemoval });
       }
@@ -496,8 +498,8 @@ export class RowsLayoutManager
 
     const thisLayout = this;
     const undo = () => {
-      if (!rowsAfterRemoval.length) {
-        parent.switchLayout(thisLayout);
+      if (emptyLayout) {
+        parent.switchLayout(thisLayout, true);
       } else {
         this.setState({ rows: rowsBeforeRemoval });
       }
@@ -541,18 +543,13 @@ export class RowsLayoutManager
           continue;
         }
 
-        const conditionalRendering = tab.state.conditionalRendering;
-        conditionalRendering?.clearParent();
-        // We need to clear the target since we don't want to point the original tab anymore (if it was set)
-        conditionalRendering?.setTarget(undefined);
-
         rows.push(
           new RowItem({
             layout: tab.state.layout.clone(),
             title: tab.state.title,
-            conditionalRendering,
+            conditionalRendering: tab.state.conditionalRendering?.clone(),
             repeatByVariable: tab.state.repeatByVariable,
-            $variables: tab.state.$variables,
+            $variables: tab.state.$variables?.clone(),
           })
         );
       }
@@ -658,6 +655,12 @@ export class RowsLayoutManager
       .filter((row) => row.getCollapsedState() !== collapse);
 
     if (rowsToToggle.length === 0) {
+      return;
+    }
+
+    // Edit actions are refused outside Editing mode, but collapsing rows is a viewing action
+    if (isDashboardReviewing(getDashboardSceneFor(this).state)) {
+      rowsToToggle.forEach((row) => row.setCollapsedState(collapse));
       return;
     }
 

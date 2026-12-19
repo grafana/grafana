@@ -1,6 +1,6 @@
 import { css } from '@emotion/css';
 import clsx from 'clsx';
-import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from 'react';
+import { type CSSProperties, type ReactNode, useEffect, useState } from 'react';
 import * as React from 'react';
 
 import { type GrafanaTheme2 } from '@grafana/data';
@@ -11,7 +11,8 @@ import { InlineToast } from '../InlineToast/InlineToast';
 import { Tooltip } from '../Tooltip/Tooltip';
 
 import { ColorIndicatorPosition, VizTooltipColorIndicator } from './VizTooltipColorIndicator';
-import { VizTooltipColorPlacement, type VizTooltipDelta, type VizTooltipItem } from './types';
+import { useVizTooltipSize } from './VizTooltipContext';
+import { VizTooltipColorPlacement, type VizTooltipDelta, type VizTooltipItem, type VizTooltipSize } from './types';
 
 interface VizTooltipRowProps extends Omit<VizTooltipItem, 'value'> {
   /** The formatted value to display. Widened from `VizTooltipItem.value` to also accept numbers, null, and ReactNode. */
@@ -46,7 +47,7 @@ const CAN_COPY = Boolean(navigator.clipboard && window.isSecureContext);
 
 /** @alpha */
 export const VizTooltipRow = ({
-  label,
+  label: labelProp,
   value,
   color,
   colorIndicator,
@@ -60,7 +61,8 @@ export const VizTooltipRow = ({
   isHiddenFromViz,
   delta,
 }: VizTooltipRowProps) => {
-  const styles = useStyles2(getStyles, justify, marginRight);
+  const size = useVizTooltipSize();
+  const styles = useStyles2(getStyles, justify, marginRight, size);
 
   const deltaDisplay = delta == null ? null : `(${delta.numeric > 0 ? '+' : ''}${delta.text})`;
 
@@ -79,26 +81,29 @@ export const VizTooltipRow = ({
   // the delta is a separate node for coloring, but copying the value should keep both values
   const copyText = deltaDisplay == null ? value : `${value} ${deltaDisplay}`;
 
-  const innerValueScrollStyle: CSSProperties = showValueScroll
-    ? {
-        maxHeight: 55,
-        whiteSpace: 'wrap',
-        wordBreak: 'break-word',
-        overflowY: 'auto',
-      }
-    : {
-        whiteSpace: 'pre-line',
-        wordBreak: 'break-word',
-        lineHeight: 1.2,
-      };
+  // A narrow tooltip wraps the value to its full height rather than boxing it into a fixed-height
+  // scroll area, so the fixed-height scroll is only used in the default (`auto`) layout.
+  const innerValueScrollStyle: CSSProperties =
+    showValueScroll && size !== 'narrow'
+      ? {
+          maxHeight: 55,
+          whiteSpace: 'wrap',
+          wordBreak: 'break-word',
+          overflowY: 'auto',
+        }
+      : {
+          whiteSpace: 'pre-line',
+          wordBreak: 'break-word',
+          lineHeight: 1.2,
+        };
 
   const [showLabelTooltip, setShowLabelTooltip] = useState(false);
 
   const [copiedText, setCopiedText] = useState<Record<string, string> | null>(null);
   const [showCopySuccess, setShowCopySuccess] = useState(false);
 
-  const labelRef = useRef<null | HTMLDivElement>(null);
-  const valueRef = useRef<null | HTMLDivElement>(null);
+  const [labelElement, setLabelElement] = useState<HTMLDivElement | null>(null);
+  const [valueElement, setValueElement] = useState<HTMLDivElement | null>(null);
 
   useEffect(() => {
     let timeoutId: ReturnType<typeof setTimeout>;
@@ -132,7 +137,7 @@ export const VizTooltipRow = ({
   const fallbackCopyToClipboard = (text: string, type: LabelValueTypes) => {
     // Use a fallback method for browsers/contexts that don't support the Clipboard API.
     const textarea = document.createElement('textarea');
-    labelRef.current?.appendChild(textarea);
+    labelElement?.appendChild(textarea);
     textarea.value = text;
     textarea.focus();
     textarea.select();
@@ -158,9 +163,10 @@ export const VizTooltipRow = ({
   const onMouseLeaveLabel = () => setShowLabelTooltip(false);
 
   // if label is > 50% window width, try to put label/value pairs on new lines
-  if (label.length * HORIZONTAL_PX_PER_CHAR > window.innerWidth / 2) {
-    label = label.replaceAll('{', '{\n  ').replaceAll('}', '\n}').replaceAll(', ', ',\n  ');
-  }
+  const label =
+    labelProp.length * HORIZONTAL_PX_PER_CHAR > window.innerWidth / 2
+      ? labelProp.replaceAll('{', '{\n  ').replaceAll('}', '\n}').replaceAll(', ', ',\n  ')
+      : labelProp;
 
   return (
     <div className={styles.contentWrapper}>
@@ -181,9 +187,9 @@ export const VizTooltipRow = ({
           ) : (
             <>
               <Tooltip content={label} interactive={false} show={showLabelTooltip}>
-                <>
+                <div className={styles.labelTooltipTarget}>
                   {showCopySuccess && copiedText?.label && (
-                    <InlineToast placement="top" referenceElement={labelRef.current}>
+                    <InlineToast placement="top" referenceElement={labelElement}>
                       {SUCCESSFULLY_COPIED_TEXT}
                     </InlineToast>
                   )}
@@ -193,11 +199,11 @@ export const VizTooltipRow = ({
                     onMouseEnter={onMouseEnterLabel}
                     onMouseLeave={onMouseLeaveLabel}
                     onClick={() => copyToClipboard(label, LabelValueTypes.label)}
-                    ref={labelRef}
+                    ref={setLabelElement}
                   >
                     {label}
                   </div>
-                </>
+                </div>
               </Tooltip>
             </>
           )}
@@ -222,7 +228,7 @@ export const VizTooltipRow = ({
         ) : (
           <>
             {showCopySuccess && copiedText?.value && (
-              <InlineToast placement="top" referenceElement={valueRef.current}>
+              <InlineToast placement="top" referenceElement={valueElement}>
                 {SUCCESSFULLY_COPIED_TEXT}
               </InlineToast>
             )}
@@ -231,7 +237,7 @@ export const VizTooltipRow = ({
               className={clsx(styles.value, CAN_COPY ? styles.copy : '')}
               style={innerValueScrollStyle}
               onClick={() => copyToClipboard(copyText ? copyText.toString() : '', LabelValueTypes.value)}
-              ref={valueRef}
+              ref={setValueElement}
             >
               {value}
               {deltaNode}
@@ -268,11 +274,11 @@ const getDeltaClass = (delta: VizTooltipDelta, styles: ReturnType<typeof getStyl
   return isFavorable ? styles.deltaFavorable : styles.deltaUnfavorable;
 };
 
-const getStyles = (theme: GrafanaTheme2, justify = 'start', marginRight?: string) => ({
+const getStyles = (theme: GrafanaTheme2, justify = 'start', marginRight?: string, size: VizTooltipSize = 'auto') => ({
   contentWrapper: css({
     display: 'flex',
     maxWidth: '100%',
-    alignItems: 'start',
+    alignItems: size === 'narrow' ? 'center' : 'start',
     justifyContent: justify,
     columnGap: theme.spacing(0.75),
   }),
@@ -282,6 +288,7 @@ const getStyles = (theme: GrafanaTheme2, justify = 'start', marginRight?: string
     fontVariantNumeric: theme.flags.tabularNums ? 'tabular-nums' : undefined,
     textOverflow: 'ellipsis',
     overflow: 'hidden',
+    ...(size === 'narrow' && { textAlign: 'right' }),
   }),
   colorWrapper: css({
     alignSelf: 'center',
@@ -289,15 +296,28 @@ const getStyles = (theme: GrafanaTheme2, justify = 'start', marginRight?: string
   }),
   labelWrapper: css({
     flexGrow: 1,
+    flexShrink: 1,
     overflow: 'hidden',
     textOverflow: 'ellipsis',
     color: theme.colors.text.secondary,
     fontWeight: 400,
+    ...(size === 'narrow' && {
+      maxWidth: '75%',
+      overflow: 'visible',
+      overflowWrap: 'break-word',
+    }),
+  }),
+  // block wrapper between labelWrapper and the inline label, so it must carry the ellipsis itself
+  labelTooltipTarget: css({
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
   }),
   valueWrapper: css({
     display: 'flex',
     alignItems: 'center',
-    flexShrink: 0,
+    flexShrink: size === 'narrow' ? 1 : 0,
+    minWidth: size === 'narrow' ? '25%' : undefined,
+    justifyContent: size === 'narrow' ? 'flex-end' : undefined,
     alignSelf: 'center',
     marginRight,
   }),

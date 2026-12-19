@@ -1,7 +1,6 @@
 package git
 
 import (
-	"context"
 	"errors"
 	"testing"
 
@@ -54,7 +53,7 @@ func writableClient() *mocks.FakeClient {
 // every operation on the repository interface is observed once, by the
 // repository itself, with no help from the caller.
 func TestGitRepository_OperationMetrics(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 
 	t.Run("read", func(t *testing.T) {
 		client := &mocks.FakeClient{}
@@ -181,7 +180,7 @@ func TestGitRepository_OperationMetrics(t *testing.T) {
 }
 
 func TestStagedGitRepository_OperationMetrics(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 	repo := newMetricsRepo(t, provisioning.GitRepositoryType, writableClient())
 
 	// StageModeCommitOnlyOnce defers the commit to Push, so the writes below
@@ -211,7 +210,7 @@ func TestStagedGitRepository_OperationMetrics(t *testing.T) {
 // pin that Push is where that outcome and latency are observed, so a batch that
 // never landed is visible even though its staged writes succeeded.
 func TestStagedGitRepository_PushMetrics(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 
 	newStaged := func(t *testing.T, client *mocks.FakeClient) repository.StagedRepository {
 		t.Helper()

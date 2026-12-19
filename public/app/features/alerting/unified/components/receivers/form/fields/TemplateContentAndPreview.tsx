@@ -2,11 +2,12 @@ import { css, cx } from '@emotion/css';
 import * as React from 'react';
 import AutoSizer, { type Size } from 'react-virtualized-auto-sizer';
 
+import { type TemplateGroupTemplateKind } from '@grafana/api-clients/rtkq/notifications.alerting/v1beta1';
 import { type GrafanaTheme2 } from '@grafana/data';
 import { t } from '@grafana/i18n';
 import { Box, useStyles2 } from '@grafana/ui';
 import { useAlertmanager } from 'app/features/alerting/unified/state/AlertmanagerContext';
-import { GRAFANA_RULES_SOURCE_NAME } from 'app/features/alerting/unified/utils/datasource';
+import { GRAFANA_RULES_SOURCE_NAME } from 'app/features/alerting/unified/utils/constants';
 
 import { EditorColumnHeader } from '../../../EditorColumnHeader';
 import { TemplateEditor } from '../../TemplateEditor';
@@ -21,6 +22,7 @@ export function TemplateContentAndPreview({
   payloadFormatError,
   setPayloadFormatError,
   className,
+  kind,
 }: {
   payload: string;
   templateName: string;
@@ -28,6 +30,7 @@ export function TemplateContentAndPreview({
   setPayloadFormatError: (value: React.SetStateAction<string | null>) => void;
   className?: string;
   templateContent: string;
+  kind?: TemplateGroupTemplateKind;
 }) {
   const styles = useStyles2(getStyles);
 
@@ -47,10 +50,10 @@ export function TemplateContentAndPreview({
               {({ width, height }: Size) => (
                 <TemplateEditor
                   value={templateContent}
-                  containerStyles={styles.editorContainer}
                   width={width}
-                  height={height}
+                  height={`${height}px`}
                   readOnly
+                  aria-label={t('alerting.template-content-and-preview.label-template-content', 'Template content')}
                 />
               )}
             </AutoSizer>
@@ -66,6 +69,7 @@ export function TemplateContentAndPreview({
           templateContent={getUseTemplateText(templateName)}
           setPayloadFormatError={setPayloadFormatError}
           payloadFormatError={payloadFormatError}
+          kind={kind}
           className={cx(styles.templatePreview, styles.minEditorSize)}
         />
       )}
@@ -100,8 +104,4 @@ const getStyles = (theme: GrafanaTheme2) => ({
       overflow: 'auto',
       backgroundColor: theme.colors.background.primary,
     }),
-  editorContainer: css({
-    width: 'fit-content',
-    border: 'none',
-  }),
 });

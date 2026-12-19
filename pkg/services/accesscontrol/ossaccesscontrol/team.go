@@ -14,6 +14,7 @@ import (
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/services/licensing"
 	"github.com/grafana/grafana/pkg/services/serviceaccounts"
+	"github.com/grafana/grafana/pkg/services/sqlstore"
 	"github.com/grafana/grafana/pkg/services/team"
 	"github.com/grafana/grafana/pkg/services/team/teamimpl"
 	"github.com/grafana/grafana/pkg/services/user"
@@ -55,7 +56,7 @@ func TeamPermissionsRoleRegistrations() []accesscontrol.RoleRegistration {
 }
 
 func ProvideTeamPermissions(
-	cfg *setting.Cfg, features featuremgmt.FeatureToggles, router routing.RouteRegister, sql db.DB,
+	cfg *setting.Cfg, features featuremgmt.FeatureToggles, router routing.RouteRegister, sql *sqlstore.SQLStore,
 	iamFeatures iamapi.Features,
 	ac accesscontrol.AccessControl, license licensing.Licensing, service accesscontrol.Service,
 	teamService team.Service, userService user.Service, serviceAccountRetriever serviceaccounts.ServiceAccountRetriever,
@@ -131,6 +132,32 @@ func ProvideTeamPermissions(
 			}
 			// Announcing is best effort: a failed lookup skips it rather than
 			// failing the permission write.
+			_ = teamimpl.QueueTeamMembershipChanged(dbHelper, session, orgID, teamId)
+			return nil
+		},
+		OnSetUsers: func(session *db.Session, orgID int64, users []accesscontrol.User, resourceID, permission string) error {
+			teamId, err := strconv.ParseInt(resourceID, 10, 64)
+			if err != nil {
+				return err
+			}
+			switch permission {
+			case "Member":
+				err = teamimpl.AddOrUpdateTeamMembersHook(dbHelper, session, orgID, teamId, users, team.PermissionTypeMember)
+			case "Admin":
+				err = teamimpl.AddOrUpdateTeamMembersHook(dbHelper, session, orgID, teamId, users, team.PermissionTypeAdmin)
+			case "":
+				userIDs := make([]int64, 0, len(users))
+				for _, u := range users {
+					userIDs = append(userIDs, u.ID)
+				}
+				err = teamimpl.RemoveTeamMembersHook(dbHelper, session, orgID, teamId, userIDs)
+			default:
+				return fmt.Errorf("invalid team permission type %s", permission)
+			}
+			if err != nil || !legacyWatch.Enabled() {
+				return err
+			}
+			// One announcement covers the whole batch: consumers re-fetch the team.
 			_ = teamimpl.QueueTeamMembershipChanged(dbHelper, session, orgID, teamId)
 			return nil
 		},

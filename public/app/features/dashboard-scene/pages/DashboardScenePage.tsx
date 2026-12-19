@@ -9,6 +9,7 @@ import { Box } from '@grafana/ui';
 import { Page } from 'app/core/components/Page/Page';
 import PageLoader from 'app/core/components/PageLoader/PageLoader';
 import { type GrafanaRouteComponentProps } from 'app/core/navigation/types';
+import { isKioskMode } from 'app/core/utils/url';
 import {
   DashboardBrandingFooter,
   DashboardBrandingFooterVariant,
@@ -32,6 +33,7 @@ import { DashboardTemplateUseBanner } from '../components/DashboardTemplateUseBa
 import { ScriptedDashboardDeprecationBanner } from '../components/ScriptedDashboardDeprecationBanner';
 import { ScriptedDashboardsDisabledPage } from '../components/ScriptedDashboardsDisabledPage';
 import { SuggestedDashboardsBanner } from '../components/SuggestedDashboardsBanner';
+import { DashboardLifecycleBanner } from '../lifecycle/DashboardLifecycleBanner';
 import { DashboardPrompt } from '../saving/DashboardPrompt';
 import { preserveDashboardSceneStateInLocalStorage } from '../utils/dashboardSessionState';
 import { useScenesFlickeringFix } from '../utils/utils';
@@ -54,8 +56,10 @@ function TemplateDashboardModal() {
   );
 }
 
-export interface Props
-  extends Omit<GrafanaRouteComponentProps<DashboardPageRouteParams, DashboardPageRouteSearchParams>, 'match'> {}
+export interface Props extends Omit<
+  GrafanaRouteComponentProps<DashboardPageRouteParams, DashboardPageRouteSearchParams>,
+  'match'
+> {}
 
 export function DashboardScenePage({ route, queryParams, location }: Props) {
   const params = useParams();
@@ -71,6 +75,8 @@ export function DashboardScenePage({ route, queryParams, location }: Props) {
   const { dashboard, isLoading, loadError } = stateManager.useState();
   // After scene migration is complete and we get rid of old dashboard we should refactor dashboardWatcher so this route reload is not need
   const routeReloadCounter = (location.state as any)?.routeReloadCounter;
+  // Selects which pending changes the same dashboard previews (see pendingChangePreview.ts).
+  const pendingChanges = queryParams.pendingChanges;
   const prevParams = useRef<Params<string>>(params);
 
   useScenesFlickeringFix();
@@ -115,6 +121,7 @@ export function DashboardScenePage({ route, queryParams, location }: Props) {
     queryParams.gnetId,
     queryParams.dashboardTemplateUid,
     queryParams.editTemplate,
+    pendingChanges,
   ]);
 
   useEffect(() => {
@@ -165,8 +172,6 @@ export function DashboardScenePage({ route, queryParams, location }: Props) {
     return null;
   }
 
-  // `locationSearchToObject()` parses `?kiosk` as `true` (boolean param). Some clients can emit `?kiosk=`, which parses as ''.
-  const isKioskMode = queryParams.kiosk === '1' || queryParams.kiosk === true || queryParams.kiosk === '';
   const hideFooter = shouldHideDashboardKioskFooter(queryParams.hideLogo);
 
   return (
@@ -185,6 +190,7 @@ export function DashboardScenePage({ route, queryParams, location }: Props) {
       <DashboardTemplateSavedBanner />
       <DashboardTemplateUseBanner dashboard={dashboard} />
       <DashboardTemplateEditBanner dashboard={dashboard} />
+      <DashboardLifecycleBanner dashboard={dashboard} />
       <dashboard.Component model={dashboard} key={dashboard.state.key} />
       <DashboardPrompt dashboard={dashboard} />
       {showCustomTemplates && <TemplateDashboardModal />}
@@ -192,7 +198,7 @@ export function DashboardScenePage({ route, queryParams, location }: Props) {
         variant={DashboardBrandingFooterVariant.Kiosk}
         paddingX={2}
         useMinHeight={true}
-        hide={!isKioskMode || hideFooter}
+        hide={!isKioskMode(queryParams.kiosk) || hideFooter}
       />
     </UrlSyncContextProvider>
   );

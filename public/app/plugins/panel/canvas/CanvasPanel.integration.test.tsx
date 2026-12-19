@@ -1,4 +1,5 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { OpenFeatureProvider } from '@openfeature/react-sdk';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import * as React from 'react';
 
@@ -6,7 +7,6 @@ import {
   createTheme,
   type DataFrame,
   EventBusSrv,
-  type FeatureToggles,
   type Field,
   FieldType,
   getDefaultTimeRange,
@@ -16,18 +16,23 @@ import {
   type PanelProps,
   toDataFrame,
 } from '@grafana/data';
-import { config } from '@grafana/runtime';
 import { TooltipDisplayMode } from '@grafana/schema';
 import { mockComboboxRect } from '@grafana/test-utils';
+import { getTestFeatureFlagClient, setTestFlags } from '@grafana/test-utils/unstable';
 import { PanelContextProvider } from '@grafana/ui';
 import { Scene } from 'app/features/canvas/runtime/scene';
-import * as sceneAbleManagement from 'app/features/canvas/runtime/sceneAbleManagement';
+import { calculateZoomToFitScale } from 'app/features/canvas/runtime/sceneAbleManagement';
+import type * as SceneAbleManagement from 'app/features/canvas/runtime/sceneAbleManagement';
 import { getDashboardSrv } from 'app/features/dashboard/services/DashboardSrv';
 import { type DashboardModel } from 'app/features/dashboard/state/DashboardModel';
 import { CanvasPanel } from 'app/plugins/panel/canvas/CanvasPanel';
 import { CONNECTION_ANCHOR_DIV_ID } from 'app/plugins/panel/canvas/components/connections/ConnectionAnchors';
 import { HorizontalConstraint, type Options, VerticalConstraint } from 'app/plugins/panel/canvas/panelcfg.gen';
 
+jest.mock('app/features/canvas/runtime/sceneAbleManagement', () => ({
+  ...jest.requireActual('app/features/canvas/runtime/sceneAbleManagement'),
+  calculateZoomToFitScale: jest.fn(),
+}));
 const theme = createTheme();
 
 jest.mock('react-router-dom-v5-compat', () => ({
@@ -564,32 +569,34 @@ describe('Canvas', () => {
     const timeRange = getDefaultTimeRange();
 
     return (
-      <CanvasPanel
-        onChangeTimeRange={onChangeTimeRange}
-        title={''}
-        timeZone={'utc'}
-        timeRange={timeRange}
-        id={0}
-        data={{
-          series: [successIconFrame, warningIconFrame, errorIconFrame, unmappedFrame],
-          state: LoadingState.Done,
-          timeRange,
-        }}
-        onFieldConfigChange={onFieldConfigChange}
-        eventBus={eventBus}
-        onOptionsChange={handleOptionsChange}
-        replaceVariables={(s) => s}
-        renderCounter={0}
-        fieldConfig={{
-          overrides: [],
-          defaults: {},
-        }}
-        height={height}
-        width={width}
-        transparent={false}
-        options={defaultOptions}
-        {...propsState}
-      />
+      <OpenFeatureProvider client={getTestFeatureFlagClient()}>
+        <CanvasPanel
+          onChangeTimeRange={onChangeTimeRange}
+          title={''}
+          timeZone={'utc'}
+          timeRange={timeRange}
+          id={0}
+          data={{
+            series: [successIconFrame, warningIconFrame, errorIconFrame, unmappedFrame],
+            state: LoadingState.Done,
+            timeRange,
+          }}
+          onFieldConfigChange={onFieldConfigChange}
+          eventBus={eventBus}
+          onOptionsChange={handleOptionsChange}
+          replaceVariables={(s) => s}
+          renderCounter={0}
+          fieldConfig={{
+            overrides: [],
+            defaults: {},
+          }}
+          height={height}
+          width={width}
+          transparent={false}
+          options={defaultOptions}
+          {...propsState}
+        />
+      </OpenFeatureProvider>
     );
   }
 
@@ -601,32 +608,34 @@ describe('Canvas', () => {
     const timeRange = getDefaultTimeRange();
 
     return (
-      <CanvasPanel
-        onChangeTimeRange={onChangeTimeRange}
-        title={''}
-        timeZone={'utc'}
-        timeRange={timeRange}
-        id={0}
-        data={{
-          series: seriesOverrides ?? [successIconFrame, warningIconFrame, errorIconFrame, unmappedFrame],
-          state: LoadingState.Done,
-          timeRange,
-        }}
-        onFieldConfigChange={onFieldConfigChange}
-        eventBus={eventBus}
-        onOptionsChange={onOptionsChange}
-        replaceVariables={(s) => s}
-        renderCounter={0}
-        fieldConfig={{
-          overrides: [],
-          defaults: {},
-        }}
-        height={height}
-        width={width}
-        transparent={false}
-        options={defaultOptions}
-        {...propsOverrides}
-      />
+      <OpenFeatureProvider client={getTestFeatureFlagClient()}>
+        <CanvasPanel
+          onChangeTimeRange={onChangeTimeRange}
+          title={''}
+          timeZone={'utc'}
+          timeRange={timeRange}
+          id={0}
+          data={{
+            series: seriesOverrides ?? [successIconFrame, warningIconFrame, errorIconFrame, unmappedFrame],
+            state: LoadingState.Done,
+            timeRange,
+          }}
+          onFieldConfigChange={onFieldConfigChange}
+          eventBus={eventBus}
+          onOptionsChange={onOptionsChange}
+          replaceVariables={(s) => s}
+          renderCounter={0}
+          fieldConfig={{
+            overrides: [],
+            defaults: {},
+          }}
+          height={height}
+          width={width}
+          transparent={false}
+          options={defaultOptions}
+          {...propsOverrides}
+        />
+      </OpenFeatureProvider>
     );
   };
   const setUp = (propsOverrides?: Partial<PanelProps<Options>>, seriesOverrides?: DataFrame[]) => {
@@ -708,6 +717,13 @@ describe('Canvas', () => {
   const user = userEvent.setup();
 
   beforeEach(() => {
+    jest
+      .mocked(calculateZoomToFitScale)
+      .mockReset()
+      .mockImplementation(
+        jest.requireActual<typeof SceneAbleManagement>('app/features/canvas/runtime/sceneAbleManagement')
+          .calculateZoomToFitScale
+      );
     jest.spyOn(getDashboardSrv(), 'getCurrent').mockReturnValue({ editable: true } as DashboardModel);
   });
 
@@ -716,9 +732,11 @@ describe('Canvas', () => {
   });
 
   describe('canvasPanelPanZoom enabled', () => {
-    const previousFlagValue = config.featureToggles.canvasPanelPanZoom;
-    beforeAll(() => (config.featureToggles.canvasPanelPanZoom = true));
-    afterAll(() => (config.featureToggles.canvasPanelPanZoom = previousFlagValue));
+    beforeEach(() => setTestFlags({ canvasPanelPanZoom: true }));
+    afterEach(() => {
+      cleanup();
+      setTestFlags({});
+    });
     it('Renders - kitchen sink', () => {
       setUp(undefined, []);
 
@@ -785,7 +803,7 @@ describe('Canvas', () => {
     });
 
     it('zoom to content', async () => {
-      const calculateZoomToFitScaleSpy = jest.spyOn(sceneAbleManagement, 'calculateZoomToFitScale').mockReturnValue({
+      const calculateZoomToFitScaleSpy = jest.mocked(calculateZoomToFitScale).mockReturnValue({
         scale: 2,
         centerX: 100,
         centerY: 100,
@@ -815,9 +833,11 @@ describe('Canvas', () => {
   });
 
   describe('canvasPanelPanZoom disabled', () => {
-    const previousFlagValue = config.featureToggles.canvasPanelPanZoom;
-    beforeAll(() => (config.featureToggles.canvasPanelPanZoom = false));
-    afterAll(() => (config.featureToggles.canvasPanelPanZoom = previousFlagValue));
+    beforeEach(() => setTestFlags({ canvasPanelPanZoom: false }));
+    afterEach(() => {
+      cleanup();
+      setTestFlags({});
+    });
     it('Renders - kitchen sink', () => {
       setUp(undefined, []);
 
@@ -921,13 +941,12 @@ describe('Canvas', () => {
     { flag: 'canvasPanelPanZoom', value: true },
     { flag: 'canvasPanelPanZoom', value: false },
   ])('$flag -> $value', ({ flag, value }) => {
-    const previousFlagValue = config.featureToggles[flag as keyof FeatureToggles] as boolean;
-
-    beforeAll(() => {
-      config.featureToggles[flag as keyof FeatureToggles] = value;
+    beforeEach(() => {
+      setTestFlags({ [flag]: value });
     });
-    afterAll(() => {
-      config.featureToggles[flag as keyof FeatureToggles] = previousFlagValue;
+    afterEach(() => {
+      cleanup();
+      setTestFlags({});
     });
 
     it('Unmounts without throwing', () => {

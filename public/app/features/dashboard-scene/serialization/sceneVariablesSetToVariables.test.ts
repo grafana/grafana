@@ -11,7 +11,7 @@ import {
   toDataFrame,
   VariableSupportType,
 } from '@grafana/data';
-import { config, setRunRequest } from '@grafana/runtime';
+import { setRunRequest } from '@grafana/runtime';
 import {
   AdHocFiltersVariable,
   ConstantVariable,
@@ -29,7 +29,8 @@ import { type DataSourceRef, VariableHide, VariableRefresh } from '@grafana/sche
 import { toControlSourceRef } from '../utils/predefinedVariables';
 
 import { SnapshotVariable } from './custom-variables/SnapshotVariable';
-import { sceneVariablesSetToSchemaV2Variables, sceneVariablesSetToVariables } from './sceneVariablesSetToVariables';
+import { sceneVariablesSetToSchemaV2Variables } from './sceneVariablesSetToSchemaV2Variables';
+import { sceneVariablesSetToVariables } from './sceneVariablesSetToVariables';
 
 const runRequestMock = jest.fn().mockReturnValue(
   of<PanelData>({
@@ -87,6 +88,7 @@ jest.mock('@grafana/runtime', () => ({
       getDataSourceMock(ds, vars);
       return Promise.resolve(fakeDsMock);
     },
+    getInstanceSettings: (name: string) => (name === 'fake-std' ? { uid: 'fake-uid', type: 'fake-type' } : undefined),
   }),
 }));
 
@@ -832,98 +834,29 @@ describe('sceneVariablesSetToVariables', () => {
     `);
   });
 
-  describe('when the groupByVariable feature toggle is enabled', () => {
-    beforeAll(() => {
-      config.featureToggles.groupByVariable = true;
-    });
-
-    afterAll(() => {
-      config.featureToggles.groupByVariable = false;
-    });
-
-    it('should handle GroupByVariable', () => {
-      const variable = new GroupByVariable({
-        name: 'test',
-        label: 'test-label',
-        description: 'test-desc',
-        allowCustomValue: true,
-        hide: VariableHide.inControlsMenu,
-        datasource: { uid: 'fake-uid', type: 'fake-type' },
-        defaultOptions: [
-          {
-            text: 'Foo',
-            value: 'foo',
-          },
-          {
-            text: 'Bar',
-            value: 'bar',
-          },
-        ],
-      });
-      const set = new SceneVariableSet({
-        variables: [variable],
-      });
-
-      const result = sceneVariablesSetToVariables(set);
-
-      expect(result).toHaveLength(1);
-      expect(result[0]).toMatchInlineSnapshot(`
-      {
-        "allowCustomValue": true,
-        "current": {
-          "text": [],
-          "value": [],
+  it('should not handle GroupByVariable and throw an error', () => {
+    const variable = new GroupByVariable({
+      name: 'test',
+      label: 'test-label',
+      description: 'test-desc',
+      hide: VariableHide.inControlsMenu,
+      datasource: { uid: 'fake-uid', type: 'fake-type' },
+      defaultOptions: [
+        {
+          text: 'Foo',
+          value: 'foo',
         },
-        "datasource": {
-          "type": "fake-type",
-          "uid": "fake-uid",
+        {
+          text: 'Bar',
+          value: 'bar',
         },
-        "defaultValue": undefined,
-        "description": "test-desc",
-        "hide": 3,
-        "label": "test-label",
-        "name": "test",
-        "options": [
-          {
-            "text": "Foo",
-            "value": "foo",
-          },
-          {
-            "text": "Bar",
-            "value": "bar",
-          },
-        ],
-        "type": "groupby",
-      }
-      `);
+      ],
     });
-  });
-
-  describe('when the groupByVariable feature toggle is disabled', () => {
-    it('should not handle GroupByVariable and throw an error', () => {
-      const variable = new GroupByVariable({
-        name: 'test',
-        label: 'test-label',
-        description: 'test-desc',
-        hide: VariableHide.inControlsMenu,
-        datasource: { uid: 'fake-uid', type: 'fake-type' },
-        defaultOptions: [
-          {
-            text: 'Foo',
-            value: 'foo',
-          },
-          {
-            text: 'Bar',
-            value: 'bar',
-          },
-        ],
-      });
-      const set = new SceneVariableSet({
-        variables: [variable],
-      });
-
-      expect(() => sceneVariablesSetToVariables(set)).toThrow('Unsupported variable type');
+    const set = new SceneVariableSet({
+      variables: [variable],
     });
+
+    expect(() => sceneVariablesSetToVariables(set)).toThrow('Unsupported variable type');
   });
 
   it('should handle SwitchVariable with "true" value', () => {
@@ -1132,6 +1065,33 @@ describe('sceneVariablesSetToVariables', () => {
     });
   });
 
+  describe('QueryVariable datasource', () => {
+    const datasourceOf = (datasource: unknown) => {
+      const variable = new QueryVariable({ name: 'test', query: 'query', datasource: datasource as DataSourceRef });
+      return sceneVariablesSetToVariables(new SceneVariableSet({ variables: [variable] }))[0].datasource;
+    };
+
+    it('keeps a full datasource ref', () => {
+      expect(datasourceOf({ uid: 'fake-uid', type: 'fake-type' })).toEqual({ uid: 'fake-uid', type: 'fake-type' });
+    });
+
+    it('keeps a uid-only datasource ref', () => {
+      expect(datasourceOf({ uid: 'fake-uid' })).toEqual({ uid: 'fake-uid' });
+    });
+
+    it('keeps a legacy variable reference as a uid', () => {
+      expect(datasourceOf('$ds')).toEqual({ uid: '$ds' });
+    });
+
+    it('keeps an unknown legacy datasource name as a uid', () => {
+      expect(datasourceOf('unknown')).toEqual({ uid: 'unknown' });
+    });
+
+    it.each([null, undefined, {}])('omits the datasource when it is %p', (datasource) => {
+      expect(datasourceOf(datasource)).toBeUndefined();
+    });
+  });
+
   describe('sceneVariablesSetToSchemaV2Variables', () => {
     it('should exclude variables with an origin (e.g. predefined global/folder variables)', () => {
       const predefinedVariable = new CustomVariable({
@@ -1226,6 +1186,29 @@ describe('sceneVariablesSetToVariables', () => {
           },
         }
       `);
+    });
+
+    it('should convert QueryVariable option property values to strings', () => {
+      const properties = { name: 'A', pk: 1, ratio: 1.5, enabled: false, empty: null, tags: ['x', 2] };
+      const variable = new QueryVariable({
+        name: 'test',
+        value: '1',
+        text: 'A',
+        query: 'query',
+        options: [{ label: 'A', value: '1', properties }],
+        staticOptions: [{ label: 'B', value: '2', properties }],
+      });
+      const set = new SceneVariableSet({ variables: [variable] });
+
+      const [result] = sceneVariablesSetToSchemaV2Variables(set, true);
+
+      const expected = { name: 'A', pk: '1', ratio: '1.5', enabled: 'false', tags: '["x",2]' };
+      if (result.kind !== 'QueryVariable') {
+        throw new Error(`expected a QueryVariable, got ${result.kind}`);
+      }
+      expect(result.spec.options).toEqual([{ text: 'A', value: '1', selected: true, properties: expected }]);
+      expect(result.spec.staticOptions).toEqual([{ text: 'B', value: '2', properties: expected }]);
+      expect(variable.state.options[0].properties).toEqual(properties);
     });
 
     it('should handle CustomVariable', () => {
@@ -1645,151 +1628,70 @@ describe('sceneVariablesSetToVariables', () => {
       expect(result).toHaveLength(0);
     });
 
-    describe('when the dashboardUnifiedDrilldownControls feature toggle is enabled', () => {
-      beforeAll(() => {
-        config.featureToggles.dashboardUnifiedDrilldownControls = true;
+    it('should persist enableGroupBy as enableGroupBy', () => {
+      const variable = new AdHocFiltersVariable({
+        name: 'test',
+        label: 'test-label',
+        description: 'test-desc',
+        hide: VariableHide.inControlsMenu,
+        datasource: { uid: 'fake-uid', type: 'fake-type' },
+        filters: [],
+        baseFilters: [],
+        enableGroupBy: true,
+      });
+      const set = new SceneVariableSet({
+        variables: [variable],
       });
 
-      afterAll(() => {
-        config.featureToggles.dashboardUnifiedDrilldownControls = false;
-      });
+      const result = sceneVariablesSetToSchemaV2Variables(set);
 
-      it('should persist enableGroupBy as enableGroupBy', () => {
-        const variable = new AdHocFiltersVariable({
-          name: 'test',
-          label: 'test-label',
-          description: 'test-desc',
-          hide: VariableHide.inControlsMenu,
-          datasource: { uid: 'fake-uid', type: 'fake-type' },
-          filters: [],
-          baseFilters: [],
-          enableGroupBy: true,
-        });
-        const set = new SceneVariableSet({
-          variables: [variable],
-        });
-
-        const result = sceneVariablesSetToSchemaV2Variables(set);
-
-        expect(result).toHaveLength(1);
-        expect((result[0] as { spec: { enableGroupBy: boolean } }).spec.enableGroupBy).toBe(true);
-      });
-
-      it('should persist enableGroupBy as false when enableGroupBy is not set', () => {
-        const variable = new AdHocFiltersVariable({
-          name: 'test',
-          label: 'test-label',
-          description: 'test-desc',
-          hide: VariableHide.inControlsMenu,
-          datasource: { uid: 'fake-uid', type: 'fake-type' },
-          filters: [],
-          baseFilters: [],
-        });
-        const set = new SceneVariableSet({
-          variables: [variable],
-        });
-
-        const result = sceneVariablesSetToSchemaV2Variables(set);
-
-        expect(result).toHaveLength(1);
-        expect((result[0] as { spec: { enableGroupBy: boolean } }).spec.enableGroupBy).toBe(false);
-      });
+      expect(result).toHaveLength(1);
+      expect((result[0] as { spec: { enableGroupBy: boolean } }).spec.enableGroupBy).toBe(true);
     });
 
-    describe('when the groupByVariable feature toggle is enabled', () => {
-      beforeAll(() => {
-        config.featureToggles.groupByVariable = true;
+    it('should persist enableGroupBy as false when enableGroupBy is not set', () => {
+      const variable = new AdHocFiltersVariable({
+        name: 'test',
+        label: 'test-label',
+        description: 'test-desc',
+        hide: VariableHide.inControlsMenu,
+        datasource: { uid: 'fake-uid', type: 'fake-type' },
+        filters: [],
+        baseFilters: [],
+      });
+      const set = new SceneVariableSet({
+        variables: [variable],
       });
 
-      afterAll(() => {
-        config.featureToggles.groupByVariable = false;
-      });
+      const result = sceneVariablesSetToSchemaV2Variables(set);
 
-      it('should handle GroupByVariable', () => {
-        const variable = new GroupByVariable({
-          name: 'test',
-          label: 'test-label',
-          description: 'test-desc',
-          hide: VariableHide.inControlsMenu,
-          datasource: { uid: 'fake-uid', type: 'fake-type' },
-          defaultOptions: [
-            {
-              text: 'Foo',
-              value: 'foo',
-            },
-            {
-              text: 'Bar',
-              value: 'bar',
-            },
-          ],
-        });
-        const set = new SceneVariableSet({
-          variables: [variable],
-        });
+      expect(result).toHaveLength(1);
+      expect((result[0] as { spec: { enableGroupBy: boolean } }).spec.enableGroupBy).toBe(false);
+    });
 
-        const result = sceneVariablesSetToSchemaV2Variables(set);
-
-        expect(result).toHaveLength(1);
-        expect(result[0]).toMatchInlineSnapshot(`
-      {
-        "datasource": {
-          "name": "fake-uid",
-        },
-        "group": "fake-type",
-        "kind": "GroupByVariable",
-        "spec": {
-          "current": {
-            "text": [],
-            "value": [],
+    it('should not handle GroupByVariable and throw an error', () => {
+      const variable = new GroupByVariable({
+        name: 'test',
+        label: 'test-label',
+        description: 'test-desc',
+        hide: VariableHide.inControlsMenu,
+        datasource: { uid: 'fake-uid', type: 'fake-type' },
+        defaultOptions: [
+          {
+            text: 'Foo',
+            value: 'foo',
           },
-          "defaultValue": undefined,
-          "description": "test-desc",
-          "hide": "inControlsMenu",
-          "label": "test-label",
-          "multi": true,
-          "name": "test",
-          "options": [
-            {
-              "text": "Foo",
-              "value": "foo",
-            },
-            {
-              "text": "Bar",
-              "value": "bar",
-            },
-          ],
-          "skipUrlSync": false,
-        },
-      }
-      `);
+          {
+            text: 'Bar',
+            value: 'bar',
+          },
+        ],
       });
-    });
-
-    describe('when the groupByVariable feature toggle is disabled', () => {
-      it('should not handle GroupByVariable and throw an error', () => {
-        const variable = new GroupByVariable({
-          name: 'test',
-          label: 'test-label',
-          description: 'test-desc',
-          hide: VariableHide.inControlsMenu,
-          datasource: { uid: 'fake-uid', type: 'fake-type' },
-          defaultOptions: [
-            {
-              text: 'Foo',
-              value: 'foo',
-            },
-            {
-              text: 'Bar',
-              value: 'bar',
-            },
-          ],
-        });
-        const set = new SceneVariableSet({
-          variables: [variable],
-        });
-
-        expect(() => sceneVariablesSetToSchemaV2Variables(set)).toThrow('Unsupported variable type');
+      const set = new SceneVariableSet({
+        variables: [variable],
       });
+
+      expect(() => sceneVariablesSetToSchemaV2Variables(set)).toThrow('Unsupported variable type');
     });
 
     it('should handle SwitchVariable with true value', () => {

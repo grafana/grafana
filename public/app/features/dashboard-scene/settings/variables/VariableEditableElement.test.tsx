@@ -1,15 +1,20 @@
-import { render, screen } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { type ReactNode } from 'react';
+import { of } from 'rxjs';
 import { getWrapper } from 'test/test-utils';
 
+import { VariableRefresh } from '@grafana/data';
 import { selectors } from '@grafana/e2e-selectors';
 import { setPluginLinksHook } from '@grafana/runtime';
-import { CustomVariable, SceneTimeRange, SceneVariableSet } from '@grafana/scenes';
+import { CustomVariable, QueryVariable, SceneTimeRange, type SceneVariable, SceneVariableSet } from '@grafana/scenes';
+import { mockBoundingClientRect } from '@grafana/test-utils';
 import { Sidebar, useSidebar } from '@grafana/ui';
 import { appEvents } from 'app/core/app_events';
+import { contextSrv } from 'app/core/services/context_srv';
 import { ShowConfirmModalEvent } from 'app/types/events';
 
+import { addVariable } from '../../actions/variable/addVariable';
 import { DashboardScene } from '../../scene/DashboardScene';
 import { AutoGridLayoutManager } from '../../scene/layout-auto-grid/AutoGridLayoutManager';
 import { RowItem } from '../../scene/layout-rows/RowItem';
@@ -24,6 +29,9 @@ import { VariableTypeChangePane } from './VariableTypeSelectionPane';
 jest.mock('../../utils/interactions', () => ({
   DashboardInteractions: {
     editSessionStarted: jest.fn(),
+    editPeriodStarted: jest.fn(),
+    editPeriodEnded: jest.fn(),
+    editActorFirstChange: jest.fn(),
     variableActionButtonClicked: jest.fn(),
     trackDeleteDashboardElement: jest.fn(),
   },
@@ -165,7 +173,7 @@ describe('VariableEditableElement', () => {
       isEditing: true,
     });
     activateFullSceneTree(dashboard);
-    dashboard.state.sidebar.selectObject(variable, { force: true });
+    dashboard.state.sidebar.openElementSettings(variable);
     renderVariableSidebar(dashboard);
 
     expect(await screen.findByText(notice)).toBeInTheDocument();
@@ -195,7 +203,7 @@ describe('VariableEditableElement', () => {
       isEditing: true,
     });
     activateFullSceneTree(dashboard);
-    dashboard.state.sidebar.selectObject(variable, { force: true });
+    dashboard.state.sidebar.openElementSettings(variable);
     renderVariableSidebar(dashboard);
 
     await userEvent.click(await screen.findByRole('button', { name: 'Remove' }));
@@ -224,6 +232,159 @@ describe('VariableEditableElement', () => {
   });
 });
 
+describe('VariableEditableElement scope', () => {
+  beforeEach(() => {
+    jest.spyOn(contextSrv, 'hasRole').mockImplementation((role) => role === 'Admin');
+    jest.spyOn(contextSrv, 'hasPermission').mockReturnValue(true);
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  function buildEditableDashboard() {
+    const existing = new CustomVariable({ name: 'service', query: 'api,web' });
+    const variableSet = new SceneVariableSet({ variables: [existing] });
+    const dashboard = new DashboardScene({
+      $variables: variableSet,
+      $timeRange: new SceneTimeRange({ from: 'now-6h', to: 'now' }),
+      body: AutoGridLayoutManager.createEmpty(),
+      isEditing: true,
+      meta: { canSave: true },
+    });
+    activateFullSceneTree(dashboard);
+    return { dashboard, variableSet, existing };
+  }
+
+  it('offers a scope for a variable that was just added', async () => {
+    const { dashboard, variableSet } = buildEditableDashboard();
+    const added = new CustomVariable({ name: 'env', query: 'dev,prod' });
+    addVariable({ source: variableSet, addedObject: added });
+    dashboard.state.sidebar.openElementSettings(added);
+    renderVariableSidebar(dashboard);
+
+    expect(await screen.findByRole('radio', { name: 'Dashboard' })).toBeChecked();
+    expect(screen.getByRole('radio', { name: 'Global' })).toBeInTheDocument();
+  });
+
+  it('does not offer a scope for a variable that already existed', async () => {
+    const { dashboard, existing } = buildEditableDashboard();
+    dashboard.state.sidebar.openElementSettings(existing);
+    renderVariableSidebar(dashboard);
+
+    expect(await screen.findByTestId(selectors.components.PanelEditor.ElementEditPane.variableNameInput)).toHaveValue(
+      'service'
+    );
+    expect(
+      screen.queryByTestId(selectors.components.PanelEditor.ElementEditPane.variableScope)
+    ).not.toBeInTheDocument();
+  });
+});
+
+describe('VariableEditableElement undo/redo', () => {
+  it.each([
+    { label: /Include All value/, property: 'includeAll' as const, initial: false, changed: true },
+    { label: /Allow custom values/, property: 'allowCustomValue' as const, initial: undefined, changed: false },
+  ])('restores $property through undo and redo', async ({ label, property, initial, changed }) => {
+    const variable = new CustomVariable({ name: 'service', query: 'api,web', [property]: initial });
+    const { dashboard } = buildDashboardVariableScene(variable);
+    const sidebar = dashboard.state.sidebar;
+    const user = userEvent.setup();
+    renderVariableSidebar(dashboard);
+
+    await user.click(await screen.findByLabelText(label));
+    expect(variable.state[property]).toBe(changed);
+    expect(screen.getByLabelText(label)).toHaveProperty('checked', changed);
+    expect(sidebar.state.undoStack).toHaveLength(1);
+
+    act(() => sidebar.undoAction());
+    expect(variable.state[property]).toBe(initial);
+    expect(screen.getByLabelText(label)).toHaveProperty('checked', initial ?? true);
+
+    act(() => sidebar.redoAction());
+    expect(variable.state[property]).toBe(changed);
+    expect(screen.getByLabelText(label)).toHaveProperty('checked', changed);
+  });
+
+  it('records a multi-value change as one undoable action', async () => {
+    const variable = new CustomVariable({ name: 'service', query: 'api,web' });
+    const { dashboard } = buildDashboardVariableScene(variable);
+    const sidebar = dashboard.state.sidebar;
+    const user = userEvent.setup();
+    renderVariableSidebar(dashboard);
+
+    await user.click(await screen.findByLabelText('Multi-value'));
+    expect(variable.state.isMulti).toBe(true);
+    expect(sidebar.state.undoStack).toHaveLength(1);
+
+    act(() => sidebar.undoAction());
+    expect(variable.state.isMulti).toBeFalsy();
+    expect(screen.getByLabelText('Multi-value')).not.toBeChecked();
+
+    act(() => sidebar.redoAction());
+    expect(variable.state.isMulti).toBe(true);
+  });
+
+  it('records a custom all value change as one undoable action', async () => {
+    const variable = new CustomVariable({ name: 'service', query: 'api,web', includeAll: true, allValue: '.*' });
+    const { dashboard } = buildDashboardVariableScene(variable);
+    const sidebar = dashboard.state.sidebar;
+    const user = userEvent.setup();
+    renderVariableSidebar(dashboard);
+
+    await user.clear(await screen.findByLabelText(/^Custom all value/));
+    await user.type(screen.getByLabelText(/^Custom all value/), 'all');
+    await user.tab();
+    expect(variable.state.allValue).toBe('all');
+    expect(sidebar.state.undoStack).toHaveLength(1);
+
+    act(() => sidebar.undoAction());
+    expect(variable.state.allValue).toBe('.*');
+    expect(screen.getByLabelText(/^Custom all value/)).toHaveValue('.*');
+
+    act(() => sidebar.redoAction());
+    expect(variable.state.allValue).toBe('all');
+    expect(screen.getByLabelText(/^Custom all value/)).toHaveValue('all');
+  });
+
+  it('does not record leaving an unset custom all value empty', async () => {
+    const variable = new CustomVariable({ name: 'service', query: 'api,web', includeAll: true });
+    const { dashboard } = buildDashboardVariableScene(variable);
+    const sidebar = dashboard.state.sidebar;
+    const user = userEvent.setup();
+    renderVariableSidebar(dashboard);
+
+    await user.click(await screen.findByLabelText(/^Custom all value/));
+    await user.tab();
+
+    expect(screen.getByLabelText(/^Custom all value/)).toHaveValue('');
+    expect(variable.state.allValue).toBeUndefined();
+    expect(sidebar.state.undoStack).toHaveLength(0);
+  });
+
+  it('records a query variable refresh change as one undoable action', async () => {
+    mockBoundingClientRect();
+    const variable = new QueryVariable({ name: 'query', refresh: VariableRefresh.onDashboardLoad });
+    jest.spyOn(variable, 'validateAndUpdate').mockReturnValue(of({}));
+    const { dashboard } = buildDashboardVariableScene(variable);
+    const sidebar = dashboard.state.sidebar;
+    const user = userEvent.setup();
+    renderVariableSidebar(dashboard);
+
+    const refreshField = await screen.findByTestId('data-testid variable-type Refresh field property editor');
+    await user.click(within(refreshField).getByRole('combobox'));
+    await user.click(await screen.findByRole('option', { name: 'On time range change' }));
+    expect(variable.state.refresh).toBe(VariableRefresh.onTimeRangeChanged);
+    expect(sidebar.state.undoStack).toHaveLength(1);
+
+    act(() => sidebar.undoAction());
+    expect(variable.state.refresh).toBe(VariableRefresh.onDashboardLoad);
+
+    act(() => sidebar.redoAction());
+    expect(variable.state.refresh).toBe(VariableRefresh.onTimeRangeChanged);
+  });
+});
+
 function WrapSidebar({ children }: { children: ReactNode }) {
   const sidebarContext = useSidebar({});
 
@@ -242,14 +403,15 @@ function renderVariableSidebar(dashboard: DashboardScene) {
   );
 }
 
-function buildDashboardVariableScene() {
-  const variable = new CustomVariable({
+function buildDashboardVariableScene(
+  variable: SceneVariable = new CustomVariable({
     name: 'service',
     label: 'Service',
     query: 'api,web',
     value: 'api',
     text: 'api',
-  });
+  })
+) {
   const variableSet = new SceneVariableSet({ variables: [variable] });
   const dashboard = new DashboardScene({
     $variables: variableSet,
@@ -259,7 +421,7 @@ function buildDashboardVariableScene() {
   });
 
   activateFullSceneTree(dashboard);
-  dashboard.state.sidebar.selectObject(variable, { force: true });
+  dashboard.state.sidebar.openElementSettings(variable);
 
   return { dashboard, variableSet };
 }

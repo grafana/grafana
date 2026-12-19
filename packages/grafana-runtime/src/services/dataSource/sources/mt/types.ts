@@ -1,6 +1,6 @@
 // Hand-written shapes of the MT responses the MT source reads. Only the fields it uses are typed.
 
-/** An item of `GET apis/query.grafana.app/v0alpha1/namespaces/{ns}/connections`. */
+/** An item of `GET apis/datasource.grafana.app/v0alpha1/namespaces/{ns}/connections`. */
 export interface DataSourceConnection {
   /** The data source name. */
   title: string;
@@ -8,8 +8,6 @@ export interface DataSourceConnection {
   name: string;
   /** The API group of the per-uid resource, e.g. `prometheus.datasource.grafana.app`. */
   group: string;
-  /** The version the API group serves, e.g. `v0alpha1`. */
-  version: string;
   /** The plugin type as stored on the data source. Can be an alias of the plugin id. */
   plugin?: string;
   labels?: Record<string, string>;

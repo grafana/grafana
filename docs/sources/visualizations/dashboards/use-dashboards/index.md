@@ -23,7 +23,7 @@ description: Learn about the features of a Grafana dashboard
 weight: 100
 image_maps:
   - key: annotated-dashboard
-    src: /media/docs/grafana/dashboards/screenshot-dashboard-image-map-v13.1.png
+    src: /media/docs/grafana/dashboards/screenshot-dashboard-imagemap-v13.3.png
     alt: An annotated image of a Grafana dashboard
     points:
       - x_coord: 8
@@ -108,9 +108,9 @@ image_maps:
       - x_coord: 98
         y_coord: 20
         content: |
-          **Edit**
+          **Dashboard mode selector**
 
-          Enter edit mode, so you can make changes and access dashboard settings.
+          Click to select either **Viewing** or **Editing** dashboard mode.
       - x_coord: 98
         y_coord: 27
         content: |
@@ -226,6 +226,9 @@ This can be useful if you want to display as much information as possible on the
 - **Turn on kiosk mode**: Click your user icon and select **Enable kiosk mode**.
 - **Turn off kiosk mode**: Press `Esc`.
 
+To also hide the time picker, variables, links, and other dashboard controls in kiosk mode, turn on **Hide controls in kiosk mode** in the dashboard settings.
+For steps on how to update this setting, refer to [Hide controls in kiosk mode](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/visualizations/dashboards/build-dashboards/modify-dashboard-settings/#hide-controls-in-kiosk-mode).
+
 ## Set dashboard time range
 
 Grafana provides several ways to manage the time ranges of the data being visualized, for dashboard, panels and also for alerting.
@@ -308,7 +311,7 @@ You can set an absolute time range in the following ways:
 - Type values into the **From** and **To** fields. You can type exact time values or relative values, such as `now-24h`, and then click **Apply time range**.
 - Click in the **From** or **To** field. Grafana displays a calendar. Click the day or days you want to use as the current time range and then click **Apply time range**.
 
-This section also displays recently used absolute ranges.
+For precise ranges, include milliseconds after the seconds, for example `2020-05-14 00:00:00.123`. The **From** and **To** fields and the time picker tooltip show non-zero milliseconds. The toolbar and recently used range labels show them only for ranges shorter than one minute.
 
 #### Semi-relative time range
 

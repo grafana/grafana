@@ -12,7 +12,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/grafana/grafana/pkg/api/webassets"
-	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/setting"
 	"github.com/grafana/grafana/pkg/web"
 )
@@ -117,12 +116,12 @@ func TestHTTPServer_readEncryptedCertificates(t *testing.T) {
 // returns Cfg and cleanup function for the created files
 func getHttpServerCfg(t *testing.T, cert []byte, pk []byte, pass string) (*setting.Cfg, func()) {
 	// create cert files
-	certFile, err := os.CreateTemp("", "certWithPass*.crt")
+	certFile, err := os.CreateTemp(t.TempDir(), "certWithPass*.crt")
 	require.NoError(t, err)
 	_, err = certFile.Write(cert)
 	require.NoError(t, err)
 
-	privateKeyFile, err := os.CreateTemp("", "privateKeyFile*.key")
+	privateKeyFile, err := os.CreateTemp(t.TempDir(), "privateKeyFile*.key")
 	require.NoError(t, err)
 	_, err = privateKeyFile.Write(pk)
 	require.NoError(t, err)
@@ -360,7 +359,7 @@ func TestHTTPServer_getListeners(t *testing.T) {
 		cfg.HTTPPort = "0"
 		cfg.ServeOnSocket = true
 		cfg.SocketGid = -1
-		cfg.SocketPath = os.TempDir() + "/grafana_test.sock"
+		cfg.SocketPath = os.TempDir() + "/grafana_test.sock" //nolint:usetesting // t.TempDir() can exceed the unix socket path limit on macOS
 		t.Cleanup(func() { _ = os.Remove(cfg.SocketPath) })
 
 		hs := &HTTPServer{
@@ -381,7 +380,7 @@ func TestHTTPServer_getListeners(t *testing.T) {
 		cfg := setting.NewCfg()
 		cfg.Protocol = setting.SocketScheme
 		cfg.SocketGid = -1
-		cfg.SocketPath = os.TempDir() + "/grafana_test_only.sock"
+		cfg.SocketPath = os.TempDir() + "/grafana_test_only.sock" //nolint:usetesting // t.TempDir() can exceed the unix socket path limit on macOS
 		t.Cleanup(func() { _ = os.Remove(cfg.SocketPath) })
 
 		hs := &HTTPServer{
@@ -398,56 +397,22 @@ func TestHTTPServer_getListeners(t *testing.T) {
 
 func TestHTTPServer_mapStaticBuildDir(t *testing.T) {
 	staticRoot := t.TempDir()
-	for dir, body := range map[string]string{
-		webassets.BuildDir:       "webpack",
-		webassets.RspackBuildDir: "rspack",
-	} {
-		require.NoError(t, os.MkdirAll(filepath.Join(staticRoot, dir), 0o750))
-		require.NoError(t, os.WriteFile(filepath.Join(staticRoot, dir, "app.js"), []byte(body), 0o644))
-	}
+	require.NoError(t, os.MkdirAll(filepath.Join(staticRoot, webassets.BuildDir), 0o750))
+	require.NoError(t, os.WriteFile(filepath.Join(staticRoot, webassets.BuildDir, "app.js"), []byte("rspack"), 0o644))
 
-	assets := []struct {
-		desc         string
-		url          string
-		expectedBody string
-	}{
-		{desc: "webpack assets", url: "/public/build/app.js", expectedBody: "webpack"},
-		{desc: "rspack assets", url: "/public/build/rspack/app.js", expectedBody: "rspack"},
-	}
+	cfg := setting.NewCfg()
+	cfg.Env = setting.Prod
+	cfg.StaticRootPath = staticRoot
 
-	flagStates := []struct {
-		desc         string
-		enabledFlags []string
-	}{
-		{desc: "flag off"},
-		{desc: "flag on", enabledFlags: []string{featuremgmt.FlagGrafanaRspackBuild}},
-	}
+	hs := &HTTPServer{Cfg: cfg}
 
-	for _, flagState := range flagStates {
-		t.Run(flagState.desc, func(t *testing.T) {
-			if len(flagState.enabledFlags) > 0 {
-				featuremgmt.WithEnabledFlags(t, flagState.enabledFlags...)
-			}
+	m := web.New()
+	hs.mapStatic(m, cfg.StaticRootPath, webassets.BuildDir, "public/build")
 
-			cfg := setting.NewCfg()
-			cfg.Env = setting.Prod
-			cfg.StaticRootPath = staticRoot
+	recorder := httptest.NewRecorder()
+	m.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/public/build/app.js", nil))
 
-			hs := &HTTPServer{Cfg: cfg}
-
-			m := web.New()
-			hs.mapStatic(m, cfg.StaticRootPath, webassets.BuildDir, "public/build")
-
-			for _, asset := range assets {
-				t.Run(asset.desc, func(t *testing.T) {
-					recorder := httptest.NewRecorder()
-					m.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, asset.url, nil))
-
-					require.Equal(t, http.StatusOK, recorder.Code)
-					require.Equal(t, asset.expectedBody, recorder.Body.String())
-					require.Equal(t, "public, max-age=31536000", recorder.Header().Get("Cache-Control"))
-				})
-			}
-		})
-	}
+	require.Equal(t, http.StatusOK, recorder.Code)
+	require.Equal(t, "rspack", recorder.Body.String())
+	require.Equal(t, "public, max-age=31536000", recorder.Header().Get("Cache-Control"))
 }

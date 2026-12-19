@@ -8,8 +8,10 @@ import { Alert, Box, useStyles2 } from '@grafana/ui';
 import PageLoader from 'app/core/components/PageLoader/PageLoader';
 import { EntityNotFound } from 'app/core/components/PageNotFound/EntityNotFound';
 
+import { NOTEBOOK_EDIT_SESSION_SOURCE } from '../analytics/types';
 import { notebookResourceFor } from '../api/notebookResource';
 import { NotebookPageStateManager, type NotebookLoadError } from '../pages/NotebookPageStateManager';
+import { NotebookCommentsProvider } from '../scene/NotebookCommentsProvider';
 import { NotebookEmbeddedHost } from '../scene/NotebookEmbeddedContext';
 import { type NotebookScene } from '../scene/NotebookScene';
 import { NotebookSceneControls } from '../scene/NotebookSceneControls';
@@ -39,9 +41,11 @@ interface CommonProps {
 }
 
 /** A notebook that exists. Its autosave writes edits straight through to the resource. */
-export interface SavedNotebookViewProps extends CommonProps {
+interface SavedNotebookViewProps extends CommonProps {
   /** The notebook to render, by `metadata.name`. */
   uid: string;
+  /** Enters edit mode when this becomes true, e.g. right after content was added. False does nothing. */
+  enterEditMode?: boolean;
   spec?: never;
   onChange?: never;
 }
@@ -56,6 +60,7 @@ export interface SavedNotebookViewProps extends CommonProps {
  */
 export interface DraftNotebookViewProps extends CommonProps {
   uid?: never;
+  enterEditMode?: never;
   /** The document to edit. Read once, as the starting point — see the note in DraftNotebookView. */
   spec: NotebookSpec;
   /**
@@ -76,7 +81,7 @@ export type NotebookViewProps = SavedNotebookViewProps | DraftNotebookViewProps;
  * Assistant renders one of these in a canvas tab. Fully editable: the scene brings its own edit
  * toggle, save status, undo/redo and time controls, and its autosave persists through the same
  * endpoints the route uses, so a notebook edited here is the same notebook listed under
- * /notebooks.
+ * /notebooks. A host that has just added content can pass `enterEditMode` to open it for editing.
  *
  * Takes a uid rather than a document, and deliberately so — this renders a notebook that EXISTS.
  * A host holding a draft has nothing to pass here and nothing to gain: core's editor writes
@@ -98,7 +103,7 @@ export function NotebookView(props: NotebookViewProps) {
   return (
     <NotebookEmbeddedHost controlsBackground={props.controlsBackground}>
       {props.uid !== undefined ? (
-        <SavedNotebookView uid={props.uid} onTitleChange={props.onTitleChange} />
+        <SavedNotebookView uid={props.uid} enterEditMode={props.enterEditMode} onTitleChange={props.onTitleChange} />
       ) : (
         <DraftNotebookView
           spec={props.spec}
@@ -111,11 +116,11 @@ export function NotebookView(props: NotebookViewProps) {
   );
 }
 
-function SavedNotebookView({ uid, onTitleChange }: SavedNotebookViewProps) {
+function SavedNotebookView({ uid, enterEditMode, onTitleChange }: SavedNotebookViewProps) {
   // Per instance, not the module singleton, so this view has its own loading and error state. The
   // scenes themselves are still shared, through the module-level cache in NotebookPageStateManager:
   // one notebook on screen twice has to be one scene, and therefore one autosave.
-  const stateManager = useMemo(() => new NotebookPageStateManager({ isLoading: false }), []);
+  const stateManager = useMemo(() => new NotebookPageStateManager({ isLoading: false }, true), []);
   const { scene, isLoading, loadError } = stateManager.useState();
 
   useEffect(() => {
@@ -125,6 +130,25 @@ function SavedNotebookView({ uid, onTitleChange }: SavedNotebookViewProps) {
       stateManager.clearState();
     };
   }, [stateManager, uid]);
+
+  // Held, per notebook, until it has loaded: a host may turn the prop back off before then.
+  const editRequestedFor = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (enterEditMode) {
+      editRequestedFor.current = uid;
+    } else if (editRequestedFor.current !== uid) {
+      editRequestedFor.current = undefined;
+    }
+    // Right after a uid change, `scene` is still the previous notebook's.
+    if (!scene || scene.state.uid !== uid || editRequestedFor.current !== uid) {
+      return;
+    }
+    editRequestedFor.current = undefined;
+    // Guarded: re-entering would reset what autosave counts as edited while an add is still saving.
+    if (!scene.state.isEditing) {
+      scene.onEnterEditMode(NOTEBOOK_EDIT_SESSION_SOURCE.ADD_TO_NOTEBOOK);
+    }
+  }, [scene, uid, enterEditMode]);
 
   if (!scene) {
     return loadError ? <NotebookViewError error={loadError} /> : <Centered>{isLoading && <PageLoader />}</Centered>;
@@ -297,10 +321,12 @@ function NotebookDocument({ scene, onTitleChange }: { scene: NotebookScene; onTi
    * explicit because the host is not ours, and the sticky row needs one above it.
    */
   return (
-    <div className={styles.host}>
-      <NotebookSceneControls model={scene} stickyOffset={0} />
-      <scene.Component model={scene} />
-    </div>
+    <NotebookCommentsProvider scene={scene}>
+      <div className={styles.host}>
+        <NotebookSceneControls model={scene} stickyOffset={0} />
+        <scene.Component model={scene} />
+      </div>
+    </NotebookCommentsProvider>
   );
 }
 

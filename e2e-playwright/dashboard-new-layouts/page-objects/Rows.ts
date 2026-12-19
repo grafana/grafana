@@ -4,20 +4,54 @@ import { PageObject } from './PageObject';
 
 /** A row of a rows layout in the dashboard canvas */
 export class Rows extends PageObject {
-  /** Returns the row's title element in the row header */
-  getTitle(rowTitle: string): Locator {
-    return this.getByGrafanaSelector(this.selectors.components.DashboardRow.title(rowTitle));
+  /** Returns the row wrapper, including its header and panels */
+  getContainer(rowTitle: string): Locator {
+    return this.getByGrafanaSelector(this.selectors.components.DashboardRow.wrapper(rowTitle));
   }
 
-  /** Returns the row's content wrapper (grid or nested tabs) right after the row header */
+  /** Returns the row's own header, excluding headers of nested rows */
+  getRowHeader(rowTitle: string): Locator {
+    return this.getContainer(rowTitle).locator('> .dashboard-row-header');
+  }
+
+  /** Returns the row's collapse or expand button */
+  getToggle(rowTitle: string): Locator {
+    return this.getRowHeader(rowTitle).getByTestId(this.selectors.components.DashboardRow.toggle(rowTitle));
+  }
+
+  /** Returns the row header's copy-link button, available in view mode */
+  getCopyLinkButton(rowTitle: string): Locator {
+    return this.getRowHeader(rowTitle).getByRole('button', { name: 'Copy link to row', exact: true });
+  }
+
+  /**
+   * Returns all row title elements matching the given title
+   * @param rowTitle row title to match; omit it to get the titles of every rendered row, in display order
+   */
+  getTitles(rowTitle?: string): Locator {
+    if (rowTitle === undefined) {
+      return this.page.locator(`[data-testid^="${this.selectors.components.DashboardRow.title('')}"]`);
+    }
+
+    return this.getRowHeader(rowTitle).getByTestId(this.selectors.components.DashboardRow.title(rowTitle));
+  }
+
+  /** Returns the first row title element matching the given title */
+  getTitle(rowTitle: string): Locator {
+    return this.getTitles(rowTitle).first();
+  }
+
+  /** Returns the row's content wrapper (grid or nested tabs) after the row header */
   getContent(rowTitle: string): Locator {
-    // The row's content (grid or nested tabs) is the direct sibling right after the
-    // row header, inside the row wrapper.
+    // The row's content (grid or nested tabs) is the sibling div after the row header that
+    // carries the id the row toggle's aria-controls points at.
+    // It's not always the adjacent sibling: while the row's edit actions popover is open, its
+    // floating-ui portal renders hidden focus-guard spans right after the header.
     // Note: it's not LayoutContainer(`row ...`): that testid
     // only exists when the row's body is a grid, never when it hosts a tabs layout.
     return this.page
       .getByTestId(this.selectors.components.DashboardRow.wrapper(rowTitle))
-      .locator('> .dashboard-row-header + div');
+      .locator('> .dashboard-row-header ~ div[id]');
   }
 
   /**
@@ -42,7 +76,7 @@ export class Rows extends PageObject {
   /** Collapses an expanded row, expands a collapsed one */
   async toggle(rowTitle: string) {
     await test.step(`Toggle row "${rowTitle}"`, async () => {
-      await this.getByGrafanaSelector(this.selectors.components.DashboardRow.toggle(rowTitle)).click();
+      await this.getToggle(rowTitle).click();
     });
   }
 }
