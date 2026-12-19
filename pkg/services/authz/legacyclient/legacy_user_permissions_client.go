@@ -13,8 +13,9 @@ import (
 // This is Grafana's legacy compatibility seam, not a general authorization
 // interface. New consumers should check access instead of enumerating it.
 type LegacyUserPermissionsClient interface {
-	// caller is the authenticated service identity, distinct from req.Identity.
-	LegacyGetUserPermissions(ctx context.Context, caller types.AuthInfo, req LegacyGetUserPermissionsRequest) (LegacyGetUserPermissionsResponse, error)
+	// The server authenticates the caller: the remote server reads the transport
+	// token, and the embedded server accepts only its private in-process channel.
+	LegacyGetUserPermissions(ctx context.Context, req LegacyGetUserPermissionsRequest) (LegacyGetUserPermissionsResponse, error)
 	// Search accepts typed assertions from Grafana authentication and is available only in process.
 	// It preserves the backend's result even when the backend also returns an error.
 	LegacySearchUsersPermissions(ctx context.Context, caller types.AuthInfo, req LegacySearchUsersPermissionsRequest) (LegacySearchUsersPermissionsResponse, error)

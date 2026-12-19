@@ -63,7 +63,7 @@ func TestIntegrationShadowDoesNotWritePermissionCache(t *testing.T) {
 						},
 					}
 					client := legacypermissions.NewEmbeddedClient(loader, cfg)
-					res, err := client.LegacyGetUserPermissions(shadow.WithContext(t.Context()), legacypermissions.LegacyPermissionCaller(req.Namespace), req)
+					res, err := client.LegacyGetUserPermissions(shadow.WithContext(t.Context()), req)
 					require.NoError(t, err)
 					require.NotEmpty(t, res.Permissions)
 					for _, key := range keys {
@@ -75,7 +75,7 @@ func TestIntegrationShadowDoesNotWritePermissionCache(t *testing.T) {
 					}
 					// Normal calls refresh caches except the combined basic-role cache in OSS.
 					req.ReloadCache = true
-					_, err = client.LegacyGetUserPermissions(t.Context(), legacypermissions.LegacyPermissionCaller(req.Namespace), req)
+					_, err = client.LegacyGetUserPermissions(t.Context(), req)
 					require.NoError(t, err)
 					for _, key := range keys {
 						value, found := cache.Get(key)

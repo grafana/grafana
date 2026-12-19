@@ -7,14 +7,12 @@ import (
 	"io"
 	"slices"
 
-	authzlib "github.com/grafana/authlib/authz"
 	"github.com/grafana/authlib/types"
 
 	authzv1 "github.com/grafana/grafana/pkg/services/authz/proto/v1"
 )
 
 var (
-	ErrLegacyUserPermissionsDenied          = errors.New("legacy user permissions request denied")
 	ErrInvalidLegacyUserPermissionsRequest  = errors.New("invalid legacy user permissions request")
 	ErrInvalidLegacyUserPermissionsResponse = errors.New("invalid legacy user permissions response")
 )
@@ -23,24 +21,13 @@ var _ LegacyUserPermissionsClient = (*LegacyClient)(nil)
 
 // LegacyGetUserPermissions implements the legacy compatibility contract for the
 // embedded and the remote server. It deliberately bypasses the client cache:
-// cache ownership and invalidation belong to the server's loader. The caller is
-// a service, not the target user.
-// Client checks do not replace server-side authentication and scope validation.
-func (c *LegacyClient) LegacyGetUserPermissions(ctx context.Context, caller types.AuthInfo, req LegacyGetUserPermissionsRequest) (LegacyGetUserPermissionsResponse, error) {
+// cache ownership and invalidation belong to the server's loader.
+// The server authenticates the caller and validates the tenant scope.
+func (c *LegacyClient) LegacyGetUserPermissions(ctx context.Context, req LegacyGetUserPermissionsRequest) (LegacyGetUserPermissionsResponse, error) {
 	ctx, span := c.tracer.Start(ctx, "LegacyClient.LegacyGetUserPermissions")
 	defer span.End()
-	if caller == nil || caller.GetSubject() == "" {
-		return LegacyGetUserPermissionsResponse{}, authzlib.ErrMissingAuthInfo
-	}
-	permission := authzlib.CheckServicePermissions(caller, "authz.grafana.app", "legacyuserpermissions", "", "get")
-	if !permission.ServiceCall || !permission.Allowed {
-		return LegacyGetUserPermissionsResponse{}, ErrLegacyUserPermissionsDenied
-	}
 	if req.GlobalOrg && req.NoOrgMembership {
 		return LegacyGetUserPermissionsResponse{}, fmt.Errorf("%w: global org and no org membership are mutually exclusive", ErrInvalidLegacyUserPermissionsRequest)
-	}
-	if !types.NamespaceMatches(caller.GetNamespace(), req.Namespace) {
-		return LegacyGetUserPermissionsResponse{}, fmt.Errorf("%w: got %s but expected %s", authzlib.ErrNamespaceMismatch, caller.GetNamespace(), req.Namespace)
 	}
 	if err := validateLegacyPermissionNamespace(req.Namespace); err != nil {
 		return LegacyGetUserPermissionsResponse{}, err
