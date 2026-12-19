@@ -22,30 +22,23 @@ type duplicateEntries struct {
 	UIDs   map[string]*duplicate
 }
 
-func (d *duplicateEntries) InvolvedReaders() map[string]struct{} {
-	involvedReaders := make(map[string]struct{})
+// blockedFor returns the duplicated UIDs and titles that the named reader uses.
+func (d *duplicateEntries) blockedFor(readerName string) blockedDashboards {
+	blocked := blockedDashboards{uids: map[string]struct{}{}, titles: map[dashboardIdentity]struct{}{}}
 
-	for _, duplicate := range d.UIDs {
-		if duplicate.Sum <= 1 {
-			continue
-		}
-
-		for readerName := range duplicate.InvolvedReaders {
-			involvedReaders[readerName] = struct{}{}
+	for uid, duplicate := range d.UIDs {
+		if _, ok := duplicate.InvolvedReaders[readerName]; ok && duplicate.Sum > 1 {
+			blocked.uids[uid] = struct{}{}
 		}
 	}
 
-	for _, duplicate := range d.Titles {
-		if duplicate.Sum <= 1 {
-			continue
-		}
-
-		for readerName := range duplicate.InvolvedReaders {
-			involvedReaders[readerName] = struct{}{}
+	for id, duplicate := range d.Titles {
+		if _, ok := duplicate.InvolvedReaders[readerName]; ok && duplicate.Sum > 1 {
+			blocked.titles[id] = struct{}{}
 		}
 	}
 
-	return involvedReaders
+	return blocked
 }
 
 type duplicateValidator struct {
@@ -112,22 +105,17 @@ func (c *duplicateValidator) logWarnings(duplicatesByOrg map[int64]duplicateEntr
 	}
 }
 
+// takeAwayWritePermissions stops each reader from writing the dashboards that are duplicated, to
+// prevent overloading the database. Its other dashboards are still written.
 func (c *duplicateValidator) takeAwayWritePermissions(duplicatesByOrg map[int64]duplicateEntries) {
-	// reset write permissions for all readers
 	for _, reader := range c.readers {
-		reader.changeWritePermissions(false)
-	}
+		duplicates := duplicatesByOrg[reader.Cfg.OrgID]
+		blocked := duplicates.blockedFor(reader.Cfg.Name)
 
-	for orgID, duplicates := range duplicatesByOrg {
-		involvedReaders := duplicates.InvolvedReaders()
-		for _, reader := range c.readers {
-			_, exists := involvedReaders[reader.Cfg.Name]
-
-			if exists {
-				// We restrict reader permissions to write to the database here to prevent overloading
-				reader.changeWritePermissions(true)
-				c.logger.Warn("dashboards provisioning provider has no database write permissions because of duplicates", "provider", reader.Cfg.Name, "orgId", orgID)
-			}
+		reader.setBlockedDashboards(blocked)
+		if len(blocked.uids) > 0 || len(blocked.titles) > 0 {
+			c.logger.Warn("dashboards provisioning provider skips duplicated dashboards", "provider", reader.Cfg.Name,
+				"orgId", reader.Cfg.OrgID, "uids", len(blocked.uids), "titles", len(blocked.titles))
 		}
 	}
 }
