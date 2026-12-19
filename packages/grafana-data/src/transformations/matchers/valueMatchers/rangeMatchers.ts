@@ -4,11 +4,26 @@ import { ValueMatcherID } from '../ids';
 
 import { type RangeValueMatcherOptions } from './types';
 
+function parseBound(bound: unknown): number {
+  if (typeof bound === 'number') {
+    return bound;
+  }
+
+  // Keep legacy parsing for saved bounds that aren't plain decimals, including numeric prefixes.
+  if (typeof bound === 'string' && /^[+-]?\d*\.\d+$/.test(bound.trim())) {
+    return Number(bound);
+  }
+  return parseInt(String(bound), 10);
+}
+
 const isBetweenValueMatcher: ValueMatcherInfo<RangeValueMatcherOptions> = {
   id: ValueMatcherID.between,
   name: 'Is between',
   description: 'Match when field value is between given option values.',
   get: (options) => {
+    const fromVal = parseBound(options.from);
+    const toVal = parseBound(options.to);
+
     return (valueIndex: number, field: Field) => {
       const value = field.values[valueIndex];
       if (options.includeMissing !== undefined && (typeof value !== 'number' || !Number.isFinite(value))) {
@@ -25,10 +40,6 @@ const isBetweenValueMatcher: ValueMatcherInfo<RangeValueMatcherOptions> = {
       if (isNaN(value)) {
         return false;
       }
-
-      // if it is a time, it is interpolated as a string, so convert before comparing
-      const fromVal = typeof options.from !== 'number' ? parseInt(options.from, 10) : options.from;
-      const toVal = typeof options.to !== 'number' ? parseInt(options.to, 10) : options.to;
 
       const aboveFrom =
         (options.allowOpenBounds && options.from === undefined) ||
