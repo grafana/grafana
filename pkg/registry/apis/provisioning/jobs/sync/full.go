@@ -198,6 +198,7 @@ func applyChange(
 	tracer tracing.Tracer,
 	quotaTracker quotas.QuotaTracker,
 	folderMoves []folderMove,
+	writtenPanels *sync.Map,
 ) bool {
 	if ctx.Err() != nil {
 		return false
@@ -231,6 +232,15 @@ func applyChange(
 		versionlessGVR := schema.GroupVersionResource{
 			Group:    change.Existing.Group,
 			Resource: change.Existing.Resource,
+		}
+
+		if writtenPanels != nil && versionlessGVR.GroupResource() == dashboard.LibraryPanelResourceInfo.GroupResource() {
+			if _, reused := writtenPanels.Load(change.Existing.Name); reused {
+				// Only the old path disappeared. The live panel still consumes quota.
+				progress.Record(deleteCtx, resultBuilder.WithName(change.Existing.Name).WithGVK(dashboard.LibraryPanelResourceInfo.GroupVersionKind()).Build())
+				deleteSpan.End()
+				return false
+			}
 		}
 
 		// TODO: should we use the clients or the resource manager instead?
@@ -341,6 +351,9 @@ func applyChange(
 	} else {
 		name, gvk, size, err = repositoryResources.WriteResourceFromFile(writeCtx, change.Path, currentRef, writeOpts...)
 	}
+	if writtenPanels != nil && err == nil && name != "" && gvk.GroupKind() == dashboard.LibraryPanelResourceInfo.GroupVersionKind().GroupKind() {
+		writtenPanels.Store(name, struct{}{})
+	}
 	resultBuilder.WithName(name).WithGVK(gvk).WithBytes(size)
 	if err != nil {
 		if change.Action == repository.FileActionCreated && createdNothing(err) {
@@ -386,6 +399,12 @@ func applyChanges(
 	defer applyChangesSpan.End()
 
 	buckets := categorizeChanges(changes)
+	// A move with edits can appear as a create plus a deferred delete.
+	// Track the identities returned by successful writes across both write phases.
+	var writtenPanels *sync.Map
+	if len(buckets.panelDeletions) > 0 {
+		writtenPanels = &sync.Map{}
+	}
 
 	// Collect the stable-UID folder relocations in this batch. Each folder ensure
 	// then exempts only the moving folders on its own ancestor chain from the
@@ -397,8 +416,9 @@ func applyChanges(
 	// Folder renames (FolderRenamed) are net-zero: each creates a new folder
 	// and deletes the old one in the cleanup phase. Temporarily raise the
 	// quota limit so the creations succeed before the deletions free the slots.
-	if buckets.folderRenames > 0 {
-		quotaTracker.AllowOverLimit(buckets.folderRenames)
+	// Deferred deletions also occupy slots during the creation phases.
+	if extra := buckets.folderRenames + len(buckets.panelDeletions) + len(buckets.panelFolderDeletions); extra > 0 {
+		quotaTracker.AllowOverLimit(extra)
 	}
 
 	applyChangesSpan.SetAttributes(
@@ -412,7 +432,7 @@ func applyChanges(
 
 	if len(buckets.fileDeletions) > 0 {
 		if err := instrumentedFullSyncPhase(jobs.FullSyncPhaseFileDeletions, func() error {
-			return applyResourcesInParallel(ctx, buckets.fileDeletions, clients, currentRef, repositoryResources, progress, tracer, maxSyncWorkers, quotaTracker, resourceTimeout)
+			return applyResourcesInParallel(ctx, buckets.fileDeletions, clients, currentRef, repositoryResources, progress, tracer, maxSyncWorkers, quotaTracker, resourceTimeout, writtenPanels)
 		}, metrics); err != nil {
 			return err
 		}
@@ -431,7 +451,7 @@ func applyChanges(
 
 	if len(buckets.fileRenames) > 0 {
 		if err := instrumentedFullSyncPhase(jobs.FullSyncPhaseFileRenames, func() error {
-			return applyResourcesInParallel(ctx, buckets.fileRenames, clients, currentRef, repositoryResources, progress, tracer, maxSyncWorkers, quotaTracker, resourceTimeout)
+			return applyResourcesInParallel(ctx, buckets.fileRenames, clients, currentRef, repositoryResources, progress, tracer, maxSyncWorkers, quotaTracker, resourceTimeout, writtenPanels)
 		}, metrics); err != nil {
 			return err
 		}
@@ -448,7 +468,7 @@ func applyChanges(
 
 	if len(buckets.fileCreations) > 0 {
 		if err := instrumentedFullSyncPhase(jobs.FullSyncPhaseFileCreations, func() error {
-			return applyResourcesInParallel(ctx, buckets.fileCreations, clients, currentRef, repositoryResources, progress, tracer, maxSyncWorkers, quotaTracker, resourceTimeout)
+			return applyResourcesInParallel(ctx, buckets.fileCreations, clients, currentRef, repositoryResources, progress, tracer, maxSyncWorkers, quotaTracker, resourceTimeout, writtenPanels)
 		}, metrics); err != nil {
 			return err
 		}
@@ -456,7 +476,7 @@ func applyChanges(
 
 	if len(buckets.panelDeletions) > 0 {
 		if err := instrumentedFullSyncPhase(jobs.FullSyncPhaseFileDeletions, func() error {
-			return applyResourcesInParallel(ctx, buckets.panelDeletions, clients, currentRef, repositoryResources, progress, tracer, maxSyncWorkers, quotaTracker, resourceTimeout)
+			return applyResourcesInParallel(ctx, buckets.panelDeletions, clients, currentRef, repositoryResources, progress, tracer, maxSyncWorkers, quotaTracker, resourceTimeout, writtenPanels)
 		}, metrics); err != nil {
 			return err
 		}
@@ -725,7 +745,7 @@ func applyFoldersSerially(
 		}
 
 		wrapWithTimeout(ctx, resourceTimeout, func(timeoutCtx context.Context) {
-			applyChange(timeoutCtx, folder, clients, currentRef, repositoryResources, progress, tracer, quotaTracker, folderMoves)
+			applyChange(timeoutCtx, folder, clients, currentRef, repositoryResources, progress, tracer, quotaTracker, folderMoves, nil)
 		})
 	}
 
@@ -745,6 +765,7 @@ func applyResourcesInParallel(
 	maxSyncWorkers int,
 	quotaTracker quotas.QuotaTracker,
 	resourceTimeout time.Duration,
+	writtenPanels *sync.Map,
 ) error {
 	if len(resources) == 0 {
 		return nil
@@ -769,7 +790,7 @@ loop:
 			// A previous worker may have failed while this task waited for a slot.
 			if progress.TooManyErrors() == nil && ctx.Err() == nil {
 				wrapWithTimeout(ctx, resourceTimeout, func(timeoutCtx context.Context) {
-					quotaBlocked[i] = applyChange(timeoutCtx, change, clients, currentRef, repositoryResources, progress, tracer, quotaTracker, nil)
+					quotaBlocked[i] = applyChange(timeoutCtx, change, clients, currentRef, repositoryResources, progress, tracer, quotaTracker, nil, writtenPanels)
 				})
 			}
 		})
@@ -789,7 +810,7 @@ loop:
 		}
 		change := resources[i]
 		wrapWithTimeout(ctx, resourceTimeout, func(timeoutCtx context.Context) {
-			blocked = applyChange(timeoutCtx, change, clients, currentRef, repositoryResources, progress, tracer, quotaTracker, nil)
+			blocked = applyChange(timeoutCtx, change, clients, currentRef, repositoryResources, progress, tracer, quotaTracker, nil, writtenPanels)
 		})
 		if blocked {
 			progress.Record(ctx, jobs.NewPathOnlyResult(change.Path).
