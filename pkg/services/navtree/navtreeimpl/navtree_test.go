@@ -263,12 +263,34 @@ func TestBuildNotebooksNavLink(t *testing.T) {
 		require.Nil(t, newService(true).buildNotebooksNavLink(newReqCtx(false)))
 	})
 
+	folderEditor := []ac.Permission{
+		{Action: notebooks.ActionNotebooksRead, Scope: "folders:uid:team"},
+		{Action: notebooks.ActionNotebooksCreate, Scope: "folders:uid:team"},
+	}
 	for _, testCase := range []struct {
-		name        string
-		permissions []ac.Permission
-		wantSection bool
-		wantCreate  bool
+		name            string
+		permissions     []ac.Permission
+		folders, picker bool
+		wantSection     bool
+		wantCreate      bool
 	}{
+		{
+			name:        "General reader keeps the section throughout the migration",
+			permissions: []ac.Permission{{Action: notebooks.ActionNotebooksRead, Scope: "folders:uid:general"}},
+			wantSection: true,
+		},
+		{
+			name:        "a picker cannot enable folder storage",
+			permissions: folderEditor, picker: true,
+		},
+		{
+			name:        "a folder editor can see existing notebooks before the picker ships",
+			permissions: folderEditor, folders: true, wantSection: true,
+		},
+		{
+			name:        "a folder editor can choose a target once the picker ships",
+			permissions: folderEditor, folders: true, picker: true, wantSection: true, wantCreate: true,
+		},
 		{
 			name:        "a named folder alone does not expose folderless notebooks",
 			permissions: []ac.Permission{{Action: notebooks.ActionNotebooksRead, Scope: "folders:uid:team"}},
@@ -315,7 +337,13 @@ func TestBuildNotebooksNavLink(t *testing.T) {
 		},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
-			setOpenFeatureFlags(t, map[string]bool{featuremgmt.FlagDashboardNotebooks: true})
+			setOpenFeatureFlags(t, map[string]bool{
+				featuremgmt.FlagDashboardNotebooks:       true,
+				featuremgmt.FlagDashboardNotebookFolders: testCase.picker,
+			})
+			saved := notebooks.FolderSupport
+			notebooks.FolderSupport = &testCase.folders
+			t.Cleanup(func() { notebooks.FolderSupport = saved })
 			cfg := setting.NewCfg()
 			cfg.AppSubURL = "/grafana"
 			service := &ServiceImpl{

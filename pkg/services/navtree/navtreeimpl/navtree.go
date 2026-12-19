@@ -320,13 +320,14 @@ func (s *ServiceImpl) getProfileNode(c *contextmodel.ReqContext) *navtree.NavLin
 }
 
 // buildNotebooksNavLink returns the top-level Notebooks section, or nil when the feature is off
-// or the user's grants cannot reach any folderless notebooks.
+// or the user's grants cannot reach notebooks in the current storage mode.
 func (s *ServiceImpl) buildNotebooksNavLink(c *contextmodel.ReqContext) *navtree.NavLink {
 	if !c.IsSignedIn {
 		return nil
 	}
 
 	hasAccess := ac.HasAccess(s.accessControl, c)
+	visibility := notebooks.UIVisibility(c.Req.Context())
 	hasNotebookAccess := func(action string) bool {
 		if !hasAccess(ac.EvalPermission(action)) {
 			return false
@@ -334,7 +335,7 @@ func (s *ServiceImpl) buildNotebooksNavLink(c *contextmodel.ReqContext) *navtree
 		// Delegated access checks may have no local scopes to filter.
 		scopes := c.GetPermissions()[action]
 		return len(scopes) == 0 || slices.ContainsFunc(scopes, func(scope string) bool {
-			return !ac.IsFolderOnlyNotebookGrant(action, scope)
+			return !visibility.ExcludesGrant(action, scope)
 		})
 	}
 	if !hasNotebookAccess(notebooks.ActionNotebooksRead) {
