@@ -131,17 +131,19 @@ function getUrlSearchParams(): UrlQueryMap {
   const searchParamsSegments = search.split('&');
   const params: UrlQueryMap = {};
   for (const p of searchParamsSegments) {
-    const keyValuePair = p.split('=');
-    if (keyValuePair.length > 1) {
+    // Only the first equals sign separates the key from the value, so a
+    // value containing equals signs of its own is kept whole.
+    const separatorIndex = p.indexOf('=');
+    if (separatorIndex !== -1) {
       // key-value param
-      const key = decodeURIComponent(keyValuePair[0]);
-      const value = decodeURIComponent(keyValuePair[1]);
+      const key = decodeURIComponent(p.substring(0, separatorIndex));
+      const value = decodeURIComponent(p.substring(separatorIndex + 1));
       // a value wins over a bare key (`?a`), so `?a&a=b` and `?a=b&a` both give `['b']`
       const existing = params[key];
       params[key] = Array.isArray(existing) ? [...(existing as string[]), value] : [value];
-    } else if (keyValuePair.length === 1) {
+    } else {
       // boolean param
-      const key = decodeURIComponent(keyValuePair[0]);
+      const key = decodeURIComponent(p);
       if (!Array.isArray(params[key])) {
         params[key] = true;
       }
