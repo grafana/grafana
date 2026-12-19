@@ -189,7 +189,7 @@ function PanelActions({
   const isRepeat = isRepeatCloneOrChildOf(panel);
   // Like isEditEntryBlocked, which the panel menu checks: on small screens, editing can't be started from here.
   const isEditEntryBlocked = useIsMobileEditDeprecated() && !isEditing;
-  // Like the panel menu: no Edit in composer mode, where only the Composer session writes.
+  // Like the panel menu: no Edit in composer mode, where hand edits are limited to Duplicate and Remove over Editing.
   const canEdit =
     (canManuallyEditDashboard(dashboardState) || isViewingDashboard(dashboardState)) &&
     dashboard.canEditDashboard() &&
