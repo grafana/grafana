@@ -1,6 +1,6 @@
 import { localTimeFormat, systemDateFormats } from '../datetime/formats';
 import { dateTimeFormat, dateTimeFormatTimeAgo } from '../datetime/formatter';
-import { toDuration as duration, toUtc, dateTime } from '../datetime/moment_wrapper';
+import { toDuration as duration, toUtc } from '../datetime/moment_wrapper';
 import { type DecimalCount } from '../types/displayValue';
 import { type TimeZone } from '../types/time';
 import { type FormattedValue, type ValueFormatter } from '../types/valueFormats';
