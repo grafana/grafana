@@ -105,7 +105,7 @@ func (f *fakeRepo) FindTags(ctx context.Context, query *annotations.TagsQuery) (
 func TestSQLAdapter_QueriesExcludeAlertAnnotations(t *testing.T) {
 	repo := newFakeRepo()
 	repo.addItem(&annotations.ItemDTO{ID: 1, Text: "test"})
-	adapter := NewSQLAdapter(repo, nil, annotations.CleanupSettings{})
+	adapter := NewSQLAdapter(repo)
 
 	ctx := identity.WithRequester(t.Context(), &identity.StaticRequester{
 		OrgID: 1,
@@ -133,7 +133,7 @@ func TestSQLAdapter_Get(t *testing.T) {
 	repo.addItem(&annotations.ItemDTO{ID: 2, Text: "second"})
 	repo.addItem(&annotations.ItemDTO{ID: 3, Text: "third"})
 
-	adapter := NewSQLAdapter(repo, nil, annotations.CleanupSettings{})
+	adapter := NewSQLAdapter(repo)
 
 	ctx := identity.WithRequester(t.Context(), &identity.StaticRequester{
 		OrgID: 1,
@@ -172,7 +172,7 @@ func TestSQLAdapter_ListPagination(t *testing.T) {
 		})
 	}
 
-	adapter := NewSQLAdapter(repo, nil, annotations.CleanupSettings{})
+	adapter := NewSQLAdapter(repo)
 
 	ctx := identity.WithRequester(t.Context(), &identity.StaticRequester{
 		OrgID: 1,
@@ -291,7 +291,7 @@ func TestSQLAdapter_ListWithCreatedByFilter(t *testing.T) {
 		dashSvc,
 		nil,
 	)
-	adapter := NewSQLAdapter(repo, nil, annotations.CleanupSettings{})
+	adapter := NewSQLAdapter(repo)
 
 	ctx := identity.WithRequester(t.Context(), &identity.StaticRequester{
 		OrgID: 1,

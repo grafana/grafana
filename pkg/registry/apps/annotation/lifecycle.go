@@ -8,9 +8,9 @@ import (
 )
 
 // startCleanup starts a background goroutine that periodically runs cleanup on the store
-func (a *AppInstaller) startCleanup(parentCtx context.Context, lifecycleMgr LifecycleManager, retentionTTL time.Duration) {
-	if retentionTTL <= 0 {
-		a.logger.Info("Annotation cleanup disabled (no retention TTL configured)")
+func (a *AppInstaller) startCleanup(parentCtx context.Context, lifecycleMgr LifecycleManager, retentionTTL time.Duration, countLimits bool) {
+	if retentionTTL <= 0 && !countLimits {
+		a.logger.Info("Annotation cleanup disabled (no retention TTL and count limits disabled)")
 		return
 	}
 
@@ -24,12 +24,12 @@ func (a *AppInstaller) startCleanup(parentCtx context.Context, lifecycleMgr Life
 		a.logger.Info("Starting annotation cleanup loop", "interval", cleanupInterval, "retention", retentionTTL)
 
 		// Run immediately on startup
-		a.runCleanup(ctx, lifecycleMgr, retentionTTL)
+		a.runCleanup(ctx, lifecycleMgr)
 
 		for {
 			select {
 			case <-ticker.C:
-				a.runCleanup(ctx, lifecycleMgr, retentionTTL)
+				a.runCleanup(ctx, lifecycleMgr)
 			case <-ctx.Done():
 				a.logger.Info("Stopping annotation cleanup loop")
 				return
@@ -39,7 +39,7 @@ func (a *AppInstaller) startCleanup(parentCtx context.Context, lifecycleMgr Life
 }
 
 // runCleanup executes the cleanup operation with a timeout
-func (a *AppInstaller) runCleanup(ctx context.Context, lifecycleMgr LifecycleManager, retentionTTL time.Duration) {
+func (a *AppInstaller) runCleanup(ctx context.Context, lifecycleMgr LifecycleManager) {
 	// Set a 5-minute timeout for the cleanup
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
 	defer cancel()
@@ -47,9 +47,8 @@ func (a *AppInstaller) runCleanup(ctx context.Context, lifecycleMgr LifecycleMan
 	ctx, span := a.tracer.Start(ctx, "annotation.cleanup")
 	defer span.End()
 
-	before := time.Now().UTC().Add(-retentionTTL)
 	start := time.Now()
-	deleted, err := lifecycleMgr.Cleanup(ctx, before)
+	deleted, err := lifecycleMgr.Cleanup(ctx)
 	dur := time.Since(start)
 
 	if err != nil {

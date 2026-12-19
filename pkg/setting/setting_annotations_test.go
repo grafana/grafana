@@ -11,6 +11,13 @@ import (
 )
 
 func TestLoadAnnotationAppPlatformSettings(t *testing.T) {
+	t.Run("count limits default to disabled and dry run", func(t *testing.T) {
+		settings, err := loadAnnotationAppPlatformSettings(&Cfg{Raw: ini.Empty()})
+		require.NoError(t, err)
+		assert.False(t, settings.CountLimitsEnabled)
+		assert.True(t, settings.CountLimitsDryRun)
+	})
+
 	t.Run("MaxScopeCount", func(t *testing.T) {
 		cases := []struct {
 			name                  string
