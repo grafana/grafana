@@ -8,8 +8,27 @@ import (
 	"testing"
 	"time"
 
+	"github.com/fsnotify/fsnotify"
 	"github.com/stretchr/testify/require"
 )
+
+func TestWatch_ClosesWatcherOnCancel(t *testing.T) {
+	tmpdir := t.TempDir()
+	watcher, err := NewFileWatcher(tmpdir, func(string) bool { return true })
+	require.NoError(t, err)
+
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	events := make(chan string)
+	watcher.Watch(ctx, events)
+
+	_, ok := <-events
+	require.False(t, ok, "event channel should be closed")
+
+	f, ok := watcher.(*fileWatcher)
+	require.True(t, ok, "explicit cast")
+	require.ErrorIs(t, f.watcher.Add(tmpdir), fsnotify.ErrClosed)
+}
 
 func TestWatch_TempFiles(t *testing.T) {
 	tmpdir := t.TempDir()
