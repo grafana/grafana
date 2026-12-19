@@ -26,7 +26,7 @@ import {
   useTheme2,
 } from '@grafana/ui';
 import { getDashboardSrv } from 'app/features/dashboard/services/DashboardSrv';
-import { readHeatmapRowsCustomMeta } from 'app/features/transformers/calculateHeatmap/heatmap';
+import { getHeatmapRowFields, readHeatmapRowsCustomMeta } from 'app/features/transformers/calculateHeatmap/heatmap';
 import { getDisplayValuesAndLinks } from 'app/features/visualization/data-hover/DataHoverView';
 import { ExemplarTooltip } from 'app/features/visualization/data-hover/ExemplarTooltip';
 
@@ -314,7 +314,7 @@ const HeatmapHoverCell = ({
     let links: Array<LinkModel<Field>> = [];
     let actions: Array<ActionModel<Field>> = [];
 
-    const linksField = data.series?.fields[yValueIdx + 1];
+    const linksField = data.series ? getHeatmapRowFields(data.series)[yValueIdx] : undefined;
 
     if (linksField != null) {
       const visible = !Boolean(linksField.config.custom?.hideFrom?.tooltip);

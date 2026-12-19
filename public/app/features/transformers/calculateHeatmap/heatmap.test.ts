@@ -1,7 +1,7 @@
 import { FieldType, toDataFrame } from '@grafana/data';
 import { type HeatmapCalculationOptions, HeatmapCellLayout, ScaleDistribution } from '@grafana/schema';
 
-import { rowsToCellsHeatmap, calculateHeatmapFromData, calculateBucketFactor } from './heatmap';
+import { rowsToCellsHeatmap, calculateHeatmapFromData, calculateBucketFactor, getHeatmapRowFields } from './heatmap';
 
 describe('Heatmap transformer', () => {
   it('calculate heatmap from input data', async () => {
@@ -442,6 +442,23 @@ describe('Heatmap transformer', () => {
       // yMax: [10, 100, 1000] - last one calculated as 100 * 10
       const yMaxField = heatmap.fields.find((f) => f.name === 'yMax');
       expect(yMaxField?.values).toEqual([10, 100, 1000]);
+    });
+  });
+
+  describe('getHeatmapRowFields', () => {
+    it('returns only numeric fields after index 0', () => {
+      const frame = toDataFrame({
+        fields: [
+          { name: 'x', type: FieldType.number, values: [1, 2] },
+          { name: 'note', type: FieldType.string, values: ['a', 'b'] },
+          { name: 'rowA', type: FieldType.number, values: [10, 20] },
+          { name: 'prev_bucket_ms', type: FieldType.time, values: [500, 1500] },
+          { name: 'rowB', type: FieldType.number, values: [30, 40] },
+          { name: 'flag', type: FieldType.boolean, values: [true, false] },
+        ],
+      });
+
+      expect(getHeatmapRowFields(frame).map((f) => f.name)).toEqual(['rowA', 'rowB']);
     });
   });
 });
