@@ -75,6 +75,7 @@ test.describe('Dashboard edit - variable edit actions popover', { tag: ['@dashbo
       await expect(variableOptions.getLabelInput()).toHaveValue('Renamed custom');
       await expect(variableOptions.getDescriptionInput()).toHaveValue(description);
       await variableOptions.setLabel('Custom copy');
+      await expect(variableLabels).toHaveText(['Renamed custom', 'Query', 'Textbox', 'Custom copy']);
 
       await controls.variables.clickEditAction('Custom copy', 'Edit values');
       await expect(variableOptions.custom.getValuesInput()).toHaveValue('stage, prod');
