@@ -130,6 +130,7 @@ export async function initLayer(
     options.config.attribution = textUtil.sanitizeTextPanelContent(options.config.attribution);
   }
 
+  const revision = panel.mapRevision;
   const handler = await item.create(map, options, panel.props.eventBus, panel.props.theme);
   const layer = handler.init(); // eslint-disable-line
   if (options.opacity != null) {
@@ -156,7 +157,10 @@ export async function initLayer(
     },
   };
 
-  panel.byName.set(UID, state);
+  // A layer for a map that has since been replaced must not take over the name of its successor
+  if (panel.mapRevision === revision) {
+    panel.byName.set(UID, state);
+  }
   layerStateMap.set(state.layer, state);
   // Must run before the attribution is captured so the recorded value is the filtered one
   guardLayerAttribution(layer);
@@ -198,13 +202,16 @@ export function reinitLayers(panel: GeomapPanel): Promise<void> {
 
 async function rebuildLayers(panel: GeomapPanel): Promise<void> {
   const map = panel.map;
-  if (!map) {
+  const revision = panel.mapRevision;
+  // While a map is loading, `map` is missing or already disposed. initMapAsync handles a theme switch made then.
+  if (!map || panel.readyRevision !== revision) {
     return;
   }
 
   const group = map.getLayers();
   const layers = panel.layers.slice(0);
-  for (let i = 0; i < layers.length; i++) {
+  const rebuilt: MapLayerState[] = [];
+  for (let i = 0; i < layers.length && panel.mapRevision === revision; i++) {
     const current = layers[i];
     // Layers the panel does not own, such as the measure layer, sit in between
     const layerIndex = group.getArray().indexOf(current.layer);
@@ -213,12 +220,22 @@ async function rebuildLayers(panel: GeomapPanel): Promise<void> {
     }
     try {
       const info = await initLayer(panel, map, current.options, current.isBasemap);
+      rebuilt.push(info);
+      if (panel.mapRevision !== revision) {
+        break;
+      }
       current.handler.dispose?.();
       layers[i] = info;
       group.setAt(layerIndex, info.layer);
     } catch (err) {
       console.warn('ERROR', err); // eslint-disable-line no-console
     }
+  }
+
+  // The map was replaced or removed meanwhile, so this list no longer describes what is on screen
+  if (panel.mapRevision !== revision) {
+    rebuilt.forEach((state) => state.handler.dispose?.());
+    return;
   }
 
   panel.layers = layers;
