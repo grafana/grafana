@@ -39,8 +39,8 @@ import (
 	"k8s.io/apiserver/pkg/endpoints/request"
 
 	"github.com/grafana/grafana-app-sdk/app"
-	appclientv3 "github.com/grafana/grafana-app-sdk/plugin/client/v3"
-	pluginv3 "github.com/grafana/grafana-app-sdk/plugin/genproto/grafana/plugin/v3"
+	pluginproto "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/v3/plugin"
+	clientv3 "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
 )
 
 // defaultMaxResponseBytes bounds a webhook response when no limit is given.
@@ -54,7 +54,7 @@ const routeChunkBytes = 32 << 10
 // have none there either, and are bounded by the request alone.
 var admissionTimeout = 10 * time.Second
 
-var _ appclientv3.Client = (*client)(nil)
+var _ clientv3.Client = (*client)(nil)
 
 // client calls an operator written for apiextensions-apiserver
 // through the plugin v3 interface. Such an operator serves the Kubernetes
@@ -63,6 +63,8 @@ var _ appclientv3.Client = (*client)(nil)
 //
 // It is a transition path: the operator is expected to move to gRPC.
 type client struct {
+	// The legacy HTTP operator serves no data queries, health or metrics.
+	clientv3.UnimplementedClient
 	base             *url.URL
 	client           *http.Client
 	maxResponseBytes int64
@@ -76,8 +78,8 @@ type client struct {
 
 type httpAdmissionKind struct {
 	plural     string
-	validation map[pluginv3.AdmissionReviewRequest_Operation]bool
-	mutation   map[pluginv3.AdmissionReviewRequest_Operation]bool
+	validation map[pluginproto.AdmissionReviewRequest_Operation]bool
+	mutation   map[pluginproto.AdmissionReviewRequest_Operation]bool
 }
 
 // IsHTTPHost reports whether a deployment host names an operator served over
@@ -118,7 +120,7 @@ type Options struct {
 // text. Its operator.webhooks names the webhook paths. Routes do not use it.
 //
 // Deprecated: see the package documentation.
-func NewClient(host string, manifest *app.ManifestData, opts Options) (appclientv3.Client, error) {
+func NewClient(host string, manifest *app.ManifestData, opts Options) (clientv3.Client, error) {
 	base, err := url.Parse(host)
 	if err != nil {
 		return nil, fmt.Errorf("baasbridge: parsing plugin host %q: %w", host, err)
@@ -166,7 +168,7 @@ func webhookPaths(manifest *app.ManifestData) app.ManifestOperatorWebhookPropert
 // IsClient reports whether client was returned by NewClient.
 //
 // Deprecated: see the package documentation.
-func IsClient(c appclientv3.Client) bool {
+func IsClient(c clientv3.Client) bool {
 	_, ok := c.(*client)
 	return ok
 }
@@ -216,20 +218,20 @@ func httpAdmissionKinds(manifest *app.ManifestData) map[schema.GroupVersionKind]
 	return out
 }
 
-func httpAdmissionOperations(ops []app.AdmissionOperation) map[pluginv3.AdmissionReviewRequest_Operation]bool {
-	out := map[pluginv3.AdmissionReviewRequest_Operation]bool{}
+func httpAdmissionOperations(ops []app.AdmissionOperation) map[pluginproto.AdmissionReviewRequest_Operation]bool {
+	out := map[pluginproto.AdmissionReviewRequest_Operation]bool{}
 	for _, op := range ops {
 		switch op {
 		case app.AdmissionOperationAny:
-			out[pluginv3.AdmissionReviewRequest_OPERATION_CREATE] = true
-			out[pluginv3.AdmissionReviewRequest_OPERATION_UPDATE] = true
-			out[pluginv3.AdmissionReviewRequest_OPERATION_DELETE] = true
+			out[pluginproto.AdmissionReviewRequest_OPERATION_CREATE] = true
+			out[pluginproto.AdmissionReviewRequest_OPERATION_UPDATE] = true
+			out[pluginproto.AdmissionReviewRequest_OPERATION_DELETE] = true
 		case app.AdmissionOperationCreate:
-			out[pluginv3.AdmissionReviewRequest_OPERATION_CREATE] = true
+			out[pluginproto.AdmissionReviewRequest_OPERATION_CREATE] = true
 		case app.AdmissionOperationUpdate:
-			out[pluginv3.AdmissionReviewRequest_OPERATION_UPDATE] = true
+			out[pluginproto.AdmissionReviewRequest_OPERATION_UPDATE] = true
 		case app.AdmissionOperationDelete:
-			out[pluginv3.AdmissionReviewRequest_OPERATION_DELETE] = true
+			out[pluginproto.AdmissionReviewRequest_OPERATION_DELETE] = true
 		case app.AdmissionOperationConnect:
 			// The v3 review cannot express CONNECT.
 		}
@@ -237,13 +239,13 @@ func httpAdmissionOperations(ops []app.AdmissionOperation) map[pluginv3.Admissio
 	return out
 }
 
-func httpAdmissionOperation(op pluginv3.AdmissionReviewRequest_Operation) (admissionv1.Operation, bool) {
+func httpAdmissionOperation(op pluginproto.AdmissionReviewRequest_Operation) (admissionv1.Operation, bool) {
 	switch op {
-	case pluginv3.AdmissionReviewRequest_OPERATION_CREATE:
+	case pluginproto.AdmissionReviewRequest_OPERATION_CREATE:
 		return admissionv1.Create, true
-	case pluginv3.AdmissionReviewRequest_OPERATION_UPDATE:
+	case pluginproto.AdmissionReviewRequest_OPERATION_UPDATE:
 		return admissionv1.Update, true
-	case pluginv3.AdmissionReviewRequest_OPERATION_DELETE:
+	case pluginproto.AdmissionReviewRequest_OPERATION_DELETE:
 		return admissionv1.Delete, true
 	default:
 		return "", false
@@ -252,7 +254,7 @@ func httpAdmissionOperation(op pluginv3.AdmissionReviewRequest_Operation) (admis
 
 // AdmissionReview mutates and then validates, like the v3 admission service,
 // so that validation sees the object as it will be stored.
-func (c *client) AdmissionReview(ctx context.Context, in *pluginv3.AdmissionReviewRequest) (*pluginv3.AdmissionReviewResponse, error) {
+func (c *client) AdmissionReview(ctx context.Context, in *pluginproto.AdmissionReviewRequest) (*pluginproto.AdmissionReviewResponse, error) {
 	gvk := schema.GroupVersionKind{Group: in.GetKind().GetGroup(), Version: in.GetKind().GetVersion(), Kind: in.GetKind().GetKind()}
 	kind, ok := c.kinds[gvk]
 	if !ok {
@@ -270,7 +272,7 @@ func (c *client) AdmissionReview(ctx context.Context, in *pluginv3.AdmissionRevi
 		review.meta = objectIdentity(review.oldObject)
 	}
 
-	rsp := &pluginv3.AdmissionReviewResponse{}
+	rsp := &pluginproto.AdmissionReviewResponse{}
 	object := in.GetObjectBytes()
 	var warnings []string
 	if kind.mutation[in.GetOperation()] {
@@ -390,8 +392,8 @@ func objectIdentity(raw []byte) metav1.ObjectMeta {
 	return obj.Metadata
 }
 
-func httpAdmissionDenied(result *metav1.Status, warnings []string) *pluginv3.AdmissionReviewResponse {
-	rsp := &pluginv3.AdmissionReviewResponse{}
+func httpAdmissionDenied(result *metav1.Status, warnings []string) *pluginproto.AdmissionReviewResponse {
+	rsp := &pluginproto.AdmissionReviewResponse{}
 	rsp.SetAllowed(false)
 	rsp.SetWarnings(warnings)
 	if result != nil {
@@ -401,7 +403,7 @@ func httpAdmissionDenied(result *metav1.Status, warnings []string) *pluginv3.Adm
 }
 
 // ConvertObjects sends the objects as one ConversionReview.
-func (c *client) ConvertObjects(ctx context.Context, in *pluginv3.ConvertObjectsRequest) (*pluginv3.ConvertObjectsResponse, error) {
+func (c *client) ConvertObjects(ctx context.Context, in *pluginproto.ConvertObjectsRequest) (*pluginproto.ConvertObjectsResponse, error) {
 	uid := types.UID(in.GetUid())
 	if uid == "" {
 		uid = uuid.NewUUID()
@@ -431,7 +433,7 @@ func (c *client) ConvertObjects(ctx context.Context, in *pluginv3.ConvertObjects
 		return nil, fmt.Errorf("baasbridge: conversion webhook answered request %q, expected %q", out.Response.UID, uid)
 	}
 
-	rsp := &pluginv3.ConvertObjectsResponse{}
+	rsp := &pluginproto.ConvertObjectsResponse{}
 	rsp.SetUid(in.GetUid())
 	if out.Response.Result.Status != metav1.StatusSuccess {
 		result := out.Response.Result
@@ -444,9 +446,9 @@ func (c *client) ConvertObjects(ctx context.Context, in *pluginv3.ConvertObjects
 		rsp.SetError(statusResult(result))
 		return rsp, nil
 	}
-	converted := make([]*pluginv3.ConvertObjectsResponse_Object, len(out.Response.ConvertedObjects))
+	converted := make([]*pluginproto.ConvertObjectsResponse_Object, len(out.Response.ConvertedObjects))
 	for i, obj := range out.Response.ConvertedObjects {
-		converted[i] = pluginv3.ConvertObjectsResponse_Object_builder{Raw: obj.Raw}.Build()
+		converted[i] = pluginproto.ConvertObjectsResponse_Object_builder{Raw: obj.Raw}.Build()
 	}
 	rsp.SetConverted(converted)
 	return rsp, nil
@@ -454,7 +456,7 @@ func (c *client) ConvertObjects(ctx context.Context, in *pluginv3.ConvertObjects
 
 // CallRoute serves the route at the request's URL path on the operator, which
 // registers custom routes under their full /apis path.
-func (c *client) CallRoute(ctx context.Context, in *pluginv3.CallRouteRequest) (grpc.ServerStreamingClient[pluginv3.CallRouteResponse], error) {
+func (c *client) CallRoute(ctx context.Context, in *pluginproto.CallRouteRequest) (grpc.ServerStreamingClient[pluginproto.CallRouteResponse], error) {
 	u, err := url.Parse(in.GetUrl())
 	if err != nil {
 		return nil, status.Errorf(codes.InvalidArgument, "parsing route URL: %v", err)
@@ -579,22 +581,22 @@ func transportError(ctx context.Context, err error) error {
 	return status.Error(codes.Unavailable, err.Error())
 }
 
-func statusResult(s metav1.Status) *pluginv3.StatusResult {
-	out := &pluginv3.StatusResult{}
+func statusResult(s metav1.Status) *pluginproto.StatusResult {
+	out := &pluginproto.StatusResult{}
 	out.SetStatus(s.Status)
 	out.SetMessage(s.Message)
 	out.SetReason(string(s.Reason))
 	out.SetCode(s.Code)
 	if d := s.Details; d != nil {
-		details := &pluginv3.StatusDetails{}
+		details := &pluginproto.StatusDetails{}
 		details.SetName(d.Name)
 		details.SetGroup(d.Group)
 		details.SetKind(d.Kind)
 		details.SetUid(string(d.UID))
 		details.SetRetryAfterSeconds(d.RetryAfterSeconds)
-		causes := make([]*pluginv3.StatusCause, len(d.Causes))
+		causes := make([]*pluginproto.StatusCause, len(d.Causes))
 		for i, cause := range d.Causes {
-			causes[i] = &pluginv3.StatusCause{}
+			causes[i] = &pluginproto.StatusCause{}
 			causes[i].SetReason(string(cause.Type))
 			causes[i].SetMessage(cause.Message)
 			causes[i].SetField(cause.Field)
@@ -662,16 +664,16 @@ func newHTTPRouteStream(ctx context.Context, resp *http.Response) *httpRouteStre
 // Recv returns the status and headers first, without a body: an operator may
 // flush them and then wait, as a watch does, and the caller must be able to
 // send them, and settle the call, before any body arrives.
-func (s *httpRouteStream) Recv() (*pluginv3.CallRouteResponse, error) {
+func (s *httpRouteStream) Recv() (*pluginproto.CallRouteResponse, error) {
 	if !s.sentHeader {
 		s.sentHeader = true
-		out := &pluginv3.CallRouteResponse{}
+		out := &pluginproto.CallRouteResponse{}
 		out.SetCode(int32(s.resp.StatusCode))
 		header := s.resp.Header.Clone()
 		deleteHeaders(header, hopByHopHeaders)
-		headers := make(map[string]*pluginv3.StringList, len(header))
+		headers := make(map[string]*pluginproto.StringList, len(header))
 		for key, values := range header {
-			headers[key] = pluginv3.StringList_builder{Values: values}.Build()
+			headers[key] = pluginproto.StringList_builder{Values: values}.Build()
 		}
 		out.SetHeaders(headers)
 		return out, nil
@@ -693,7 +695,7 @@ func (s *httpRouteStream) Recv() (*pluginv3.CallRouteResponse, error) {
 			return nil, io.EOF
 		}
 	}
-	out := &pluginv3.CallRouteResponse{}
+	out := &pluginproto.CallRouteResponse{}
 	out.SetBody(bytes.Clone(s.buf[:n]))
 	return out, nil
 }
@@ -707,7 +709,7 @@ func (s *httpRouteStream) SendMsg(any) error {
 }
 
 func (s *httpRouteStream) RecvMsg(m any) error {
-	out, ok := m.(*pluginv3.CallRouteResponse)
+	out, ok := m.(*pluginproto.CallRouteResponse)
 	if !ok {
 		return fmt.Errorf("baasbridge: unexpected route message type %T", m)
 	}

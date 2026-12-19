@@ -20,6 +20,7 @@ import { LOG_LINE_BODY_FIELD_NAME } from 'app/features/logs/components/fieldSele
 import { getSuggestedFieldsFromLogList } from 'app/features/logs/components/fieldSelector/suggestedFields';
 import { getLogsPanelState } from 'app/features/logs/components/panel/panelState/getLogsPanelState';
 import { LogListModel } from 'app/features/logs/components/panel/processing';
+import { useOTelRegistryPrefetch } from 'app/features/logs/components/panel/useOTelRegistryPrefetch';
 import {
   DATAPLANE_SEVERITY_NAME,
   LOGS_DATAPLANE_BODY_NAME,
@@ -288,6 +289,8 @@ export const LogsTable = ({
       : null;
     return logs ?? [];
   }, [panelData.request?.targets, rawTableFrame, timeZone]);
+
+  useOTelRegistryPrefetch(logRows, options.enableLogDetails ?? true);
 
   const getSuggestedFields = useCallback(
     (_dataFrame: DataFrame, displayedColumns: string[], defaultColumns: string[] = []) =>

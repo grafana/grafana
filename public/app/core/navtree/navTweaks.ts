@@ -2,7 +2,7 @@ import { type NavModelItem } from '@grafana/data';
 import { FlagKeys, getFeatureFlagClient } from '@grafana/runtime/internal';
 
 import { NavID, NavWeight } from './constants';
-import { findNavById, moveNavItemToSection, pluginPageId } from './utils';
+import { findNavById, isStandalonePluginPage, moveNavItemToSection, pluginPageId } from './utils';
 
 /**
  * Transitional nav adjustments, every one of them meant to be deleted. Each
@@ -74,9 +74,12 @@ const NAV_TWEAKS: NavTweak[] = [
 ];
 
 function ungroupedAdministrationIds(tree: NavModelItem[]): string[] {
-  return (findNavById(tree, NavID.cfg)?.children ?? [])
-    .filter((child) => !child.children && !child.isCreateAction && child.id)
-    .map((child) => child.id!);
+  return (
+    (findNavById(tree, NavID.cfg)?.children ?? [])
+      // A plugin page placed here is a link even once pages nest under it, not a group
+      .filter((child) => (!child.children || isStandalonePluginPage(child)) && !child.isCreateAction && child.id)
+      .map((child) => child.id!)
+  );
 }
 
 /**

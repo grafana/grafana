@@ -14,9 +14,9 @@ import (
 
 	authlib "github.com/grafana/authlib/types"
 
-	v3 "github.com/grafana/grafana-app-sdk/plugin/client/v3"
 	"github.com/grafana/grafana-app-sdk/routes"
 	"github.com/grafana/grafana-plugin-sdk-go/backend"
+	v3 "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
 	"github.com/grafana/grafana/pkg/plugins/auth"
 	"github.com/grafana/grafana/pkg/plugins/backendplugin"
 	"github.com/grafana/grafana/pkg/plugins/log"

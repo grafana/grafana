@@ -9,7 +9,7 @@ import { Button, Spinner, useStyles2, Tooltip, Toggletip, Text, Stack } from '@g
 import { GenAIHistory } from './GenAIHistory';
 import { StreamStatus, TIMEOUT, useLLMStream } from './hooks';
 import { AutoGenerateItem, type EventTrackingSrc, reportAutoGenerateInteraction } from './tracking';
-import { DEFAULT_LLM_MODEL, type Message, sanitizeReply } from './utils';
+import { DEFAULT_LLM_MODEL, type Message, sanitizeReply, STOP_GENERATION_TEXT } from './utils';
 
 export interface GenAIButtonProps {
   // Button label text
@@ -41,7 +41,6 @@ export interface GenAIButtonProps {
   // Optional timeout for the LLM stream. Default is 10 seconds
   timeout?: number;
 }
-export const STOP_GENERATION_TEXT = 'Stop generating';
 
 export const GenAIButton = ({
   text = 'Auto-generate',

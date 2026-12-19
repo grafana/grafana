@@ -548,6 +548,20 @@ describe('transformSceneToSaveModelSchemaV2', () => {
     expect(transformSceneToSaveModelSchemaV2(new DashboardScene({ questions: [] }))).not.toHaveProperty('prompts');
   });
 
+  it('persists hideControlsInKiosk only when true and keeps JSON byte-identical otherwise', () => {
+    const unset = transformSceneToSaveModelSchemaV2(new DashboardScene({ controls: new DashboardControls({}) }));
+    const disabled = transformSceneToSaveModelSchemaV2(
+      new DashboardScene({ controls: new DashboardControls({ hideControlsInKiosk: false }) })
+    );
+    expect('hideControlsInKiosk' in unset).toBe(false);
+    expect(JSON.stringify(disabled)).toBe(JSON.stringify(unset));
+
+    const enabled = transformSceneToSaveModelSchemaV2(
+      new DashboardScene({ controls: new DashboardControls({ hideControlsInKiosk: true }) })
+    );
+    expect(enabled.hideControlsInKiosk).toBe(true);
+  });
+
   describe('getPersistedDSFor query', () => {
     it('should respect datasource reference mapping when determining query datasource', () => {
       // Setup test data
@@ -2171,6 +2185,10 @@ describe('validateDashboardSchemaV2', () => {
     );
     expect(() => validateDashboardSchemaV2({ ...validDashboard, liveNow: 'true' })).toThrow('LiveNow is not a boolean');
     expect(() => validateDashboardSchemaV2({ ...validDashboard, preload: 'true' })).toThrow('Preload is not a boolean');
+    expect(() => validateDashboardSchemaV2({ ...validDashboard, hideControlsInKiosk: 'true' })).toThrow(
+      'HideControlsInKiosk is not a boolean'
+    );
+    expect(validateDashboardSchemaV2({ ...validDashboard, hideControlsInKiosk: true })).toBe(true);
     expect(() => validateDashboardSchemaV2({ ...validDashboard, editable: 'true' })).toThrow(
       'Editable is not a boolean'
     );

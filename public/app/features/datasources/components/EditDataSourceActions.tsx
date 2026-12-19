@@ -16,7 +16,7 @@ import { trackDsConfigClicked } from '../tracking';
 import { constructDataSourceExploreUrl } from '../utils';
 
 import { BuildDashboardButton } from './BuildDashboardButton';
-import { INTERACTION_EVENT_NAME, INTERACTION_ITEM } from './picker/DataSourcePicker';
+import { INTERACTION_EVENT_NAME, INTERACTION_ITEM } from './picker/interaction';
 
 interface Props {
   uid: string;

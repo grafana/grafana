@@ -7,7 +7,10 @@ import { Label, RadioButtonGroup, Tag, useStyles2 } from '@grafana/ui';
 import { GrafanaAlertState, PromAlertingRuleState } from 'app/types/unified-alerting-dto';
 
 export type InstanceStateFilter =
-  GrafanaAlertState | PromAlertingRuleState.Pending | PromAlertingRuleState.Firing | PromAlertingRuleState.Recovering;
+  | GrafanaAlertState
+  | PromAlertingRuleState.Pending
+  | PromAlertingRuleState.Firing
+  | PromAlertingRuleState.Recovering;
 
 interface Props {
   className?: string;

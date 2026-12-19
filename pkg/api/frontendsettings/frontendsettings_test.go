@@ -189,6 +189,40 @@ func TestGetBaseFrontendSettings(t *testing.T) {
 		}, settings.Navigation.AppStandalonePages)
 	})
 
+	t.Run("sends the CARTO API key only to visitors who can view a map", func(t *testing.T) {
+		for _, tc := range []struct {
+			name              string
+			subURL            string
+			snapshotsDisabled bool
+			reqCtx            func(*contextmodel.ReqContext)
+			wantKey           string
+		}{
+			{name: "signed-in user", reqCtx: func(c *contextmodel.ReqContext) { c.IsSignedIn = true }, wantKey: "carto-key"},
+			{name: "anonymous viewer", reqCtx: func(c *contextmodel.ReqContext) { c.AllowAnonymous = true }, wantKey: "carto-key"},
+			{name: "public dashboard viewer", reqCtx: func(c *contextmodel.ReqContext) { c.PublicDashboardAccessToken = "token" }, wantKey: "carto-key"},
+			{name: "signed-out snapshot viewer", reqCtx: func(c *contextmodel.ReqContext) { c.Req.URL.Path = "/dashboard/snapshot/abc" }, wantKey: "carto-key"},
+			{name: "signed-out viewer of an embedded snapshot panel", reqCtx: func(c *contextmodel.ReqContext) { c.Req.URL.Path = "/dashboard-solo/snapshot/abc" }, wantKey: "carto-key"},
+			{name: "signed-out snapshot viewer under a sub path", subURL: "/grafana", reqCtx: func(c *contextmodel.ReqContext) { c.Req.URL.Path = "/grafana/dashboard/snapshot/abc" }, wantKey: "carto-key"},
+			{name: "signed-out visitor on the snapshot list", reqCtx: func(c *contextmodel.ReqContext) { c.Req.URL.Path = "/dashboard/snapshots/" }, wantKey: ""},
+			{name: "signed-out snapshot viewer with snapshots disabled", snapshotsDisabled: true, reqCtx: func(c *contextmodel.ReqContext) { c.Req.URL.Path = "/dashboard/snapshot/abc" }, wantKey: ""},
+			{name: "signed-out visitor, such as on the login page", reqCtx: func(c *contextmodel.ReqContext) { c.Req.URL.Path = "/login" }, wantKey: ""},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				cfg := setting.NewCfg()
+				cfg.AppSubURL = tc.subURL
+				cfg.SnapshotEnabled = !tc.snapshotsDisabled
+				cfg.GeomapCartoAPIKey = "carto-key"
+				license := &licensing.OSSLicensingService{Cfg: cfg}
+				reqCtx := newTestReqContext()
+				tc.reqCtx(reqCtx)
+
+				settings, err := GetBaseFrontendSettings(reqCtx, cfg, license, nil)
+				require.NoError(t, err)
+				assert.Equal(t, tc.wantKey, settings.GeomapCartoApiKey)
+			})
+		}
+	})
+
 	t.Run("leaves the nav overrides empty when no sections are configured", func(t *testing.T) {
 		cfg := setting.NewCfg()
 		license := &licensing.OSSLicensingService{Cfg: cfg}

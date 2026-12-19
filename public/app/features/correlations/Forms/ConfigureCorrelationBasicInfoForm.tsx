@@ -3,7 +3,7 @@ import { useFormContext } from 'react-hook-form';
 
 import { type GrafanaTheme2 } from '@grafana/data';
 import { Trans, t } from '@grafana/i18n';
-import { Field, FieldSet, Input, TextArea, useStyles2 } from '@grafana/ui';
+import { Box, Field, FieldSet, Input, TextArea, useStyles2 } from '@grafana/ui';
 
 import { useCorrelationsFormContext } from './correlationsFormContext';
 import { type FormDTO } from './types';
@@ -30,40 +30,45 @@ export const ConfigureCorrelationBasicInfoForm = () => {
           <p>Define text that will describe the correlation.</p>
         </Trans>
         <input type="hidden" {...register('type')} />
-        <Field
-          label={t('correlations.basic-info-form.label-label', 'Label')}
-          description={t(
-            'correlations.basic-info-form.label-description',
-            'This name will be used as the label for the correlation. This will show as button text, a menu item, or hover text on a link.'
-          )}
-          className={styles.label}
-          invalid={!!formState.errors.label}
-          error={formState.errors.label?.message}
-        >
-          <Input
-            id={getInputId('label', correlation)}
-            {...register('label', {
-              required: {
-                value: true,
-                message: t('correlations.basic-info-form.label-required', 'This field is required.'),
-              },
-            })}
-            readOnly={readOnly}
-            placeholder={t('correlations.basic-info-form.label-placeholder', 'e.g. Tempo traces')}
-          />
-        </Field>
+        <Box marginBottom={2}>
+          <Field
+            noMargin
+            label={t('correlations.basic-info-form.label-label', 'Label')}
+            description={t(
+              'correlations.basic-info-form.label-description',
+              'This name will be used as the label for the correlation. This will show as button text, a menu item, or hover text on a link.'
+            )}
+            className={styles.label}
+            invalid={!!formState.errors.label}
+            error={formState.errors.label?.message}
+          >
+            <Input
+              id={getInputId('label', correlation)}
+              {...register('label', {
+                required: {
+                  value: true,
+                  message: t('correlations.basic-info-form.label-required', 'This field is required.'),
+                },
+              })}
+              readOnly={readOnly}
+              placeholder={t('correlations.basic-info-form.label-placeholder', 'e.g. Tempo traces')}
+            />
+          </Field>
+        </Box>
 
-        <Field
-          label={t('correlations.basic-info-form.description-label', 'Description')}
-          description={t(
-            'correlations.basic-info-form.description-description',
-            'Optional description with more information about the link'
-          )}
-          // the Field component automatically adds margin to itself, so we are forced to workaround it by overriding  its styles
-          className={cx(styles.description)}
-        >
-          <TextArea id={getInputId('description', correlation)} {...register('description')} readOnly={readOnly} />
-        </Field>
+        <Box marginBottom={2}>
+          <Field
+            noMargin
+            label={t('correlations.basic-info-form.description-label', 'Description')}
+            description={t(
+              'correlations.basic-info-form.description-description',
+              'Optional description with more information about the link'
+            )}
+            className={cx(styles.description)}
+          >
+            <TextArea id={getInputId('description', correlation)} {...register('description')} readOnly={readOnly} />
+          </Field>
+        </Box>
       </FieldSet>
     </>
   );

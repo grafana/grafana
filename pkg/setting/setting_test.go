@@ -730,6 +730,12 @@ func TestRedactedValue(t *testing.T) {
 			value:    "http://example.com/token-exchange",
 			expected: "http://example.com/token-exchange",
 		},
+		{
+			desc:     "carto api key",
+			key:      "GF_GEOMAP_CARTO_API_KEY",
+			value:    "some-key",
+			expected: RedactedPassword,
+		},
 	}
 
 	for _, tc := range testCases {

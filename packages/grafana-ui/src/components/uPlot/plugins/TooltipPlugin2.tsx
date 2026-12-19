@@ -645,10 +645,7 @@ export const TooltipPlugin2 = ({
     updateWinSize();
     config.addHook('ready', updatePlotVisible);
 
-    // fires on mousemoves
-    config.addHook('setCursor', (u) => {
-      viaSync = u.cursor.event == null;
-
+    const updateTooltipPosition = (u: uPlot) => {
       if (!_isHovering) {
         return;
       }
@@ -708,7 +705,20 @@ export const TooltipPlugin2 = ({
           scheduleRender();
         }
       }
+    };
+
+    // fires on mousemoves
+    config.addHook('setCursor', (u) => {
+      viaSync = u.cursor.event == null;
+      updateTooltipPosition(u);
     });
+
+    config.addHook('setSize', updateTooltipPosition);
+
+    const onWinResize = () => {
+      updateWinSize();
+      _plot != null && updateTooltipPosition(_plot);
+    };
 
     const onscroll = (e: Event) => {
       // uPlot refreshes its cached plot position on scrolls in the window it was loaded in, not in this one
@@ -718,12 +728,12 @@ export const TooltipPlugin2 = ({
     };
 
     const addWindowListeners = () => {
-      plotWindow.addEventListener('resize', updateWinSize);
+      plotWindow.addEventListener('resize', onWinResize);
       plotWindow.addEventListener('scroll', onscroll, true);
     };
 
     const removeWindowListeners = () => {
-      plotWindow.removeEventListener('resize', updateWinSize);
+      plotWindow.removeEventListener('resize', onWinResize);
       plotWindow.removeEventListener('scroll', onscroll, true);
     };
 

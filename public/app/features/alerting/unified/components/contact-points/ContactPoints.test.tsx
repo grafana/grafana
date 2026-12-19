@@ -189,7 +189,7 @@ describe('contact points', () => {
       expect(screen.getAllByTestId('contact-point')).toHaveLength(5);
 
       // check for available actions – our mock 4 contact points, 1 of them is provisioned
-      expect(screen.getByRole('link', { name: 'add contact point' })).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'New contact point' })).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'export all' })).toBeInTheDocument();
 
       const unusedBadge = screen.getAllByLabelText('unused');
@@ -252,7 +252,7 @@ describe('contact points', () => {
       await waitForElementToBeRemoved(screen.queryByText('Loading...'));
 
       // should disable create contact point
-      expect(screen.getByRole('link', { name: 'add contact point' })).toHaveAttribute('aria-disabled', 'true');
+      expect(screen.getByRole('link', { name: 'New contact point' })).toHaveAttribute('aria-disabled', 'true');
 
       // edit permission is based on API response - we should have 3 buttons
       const editButtons = await screen.findAllByRole('link', { name: /^edit$/i });
@@ -413,7 +413,7 @@ describe('contact points', () => {
       expect(screen.getAllByTestId('contact-point')).toHaveLength(2);
 
       // check for available actions – export should be disabled
-      expect(screen.getByRole('link', { name: 'add contact point' })).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'New contact point' })).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'export all' })).not.toBeInTheDocument();
 
       // 1 of them is used by a route in the mock response
@@ -451,7 +451,7 @@ describe('contact points', () => {
       await waitForElementToBeRemoved(screen.queryByText('Loading...'));
       expect(screen.queryByTestId(selectors.components.Alert.alertV2('error'))).not.toBeInTheDocument();
 
-      expect(screen.queryByRole('link', { name: 'add contact point' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: 'New contact point' })).not.toBeInTheDocument();
 
       const viewButton = screen.getByRole('link', { name: /^view$/i });
       expect(viewButton).toBeInTheDocument();

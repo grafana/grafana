@@ -178,7 +178,8 @@ export interface SelectableOptGroup<T = any> {
 }
 
 export type SelectOptions<T = any> =
-  SelectableValue<T> | Array<SelectableValue<T> | SelectableOptGroup<T> | Array<SelectableOptGroup<T>>>;
+  | SelectableValue<T>
+  | Array<SelectableValue<T> | SelectableOptGroup<T> | Array<SelectableOptGroup<T>>>;
 
 export type FormatOptionLabelMeta<T> = { context: string; inputValue: string; selectValue: Array<SelectableValue<T>> };
 

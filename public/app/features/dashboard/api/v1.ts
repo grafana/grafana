@@ -24,6 +24,7 @@ import {
   type ResourceList,
 } from 'app/features/apiserver/types';
 import { getDraftDashboardExtension } from 'app/features/dashboard-scene/saving/enterprise-components/DraftDashboardExtension';
+import { trackDashboardCreate } from 'app/features/dashboard-scene/saving/trackDashboardCreate';
 import { getDashboardUrl } from 'app/features/dashboard-scene/utils/getDashboardUrl';
 import { type DeleteDashboardResponse } from 'app/features/manage-dashboards/types';
 import { removeExistingSourceLinks } from 'app/features/provisioning/utils/sourceLink';
@@ -97,6 +98,8 @@ export class K8sDashboardAPI implements DashboardAPI<DashboardDTO, Dashboard> {
 
     // for v1 in g12, we will ignore the schema version validation from all default clients,
     // as we implement the necessary backend conversions, we will drop this query param
+    // An update can also create the dashboard, for example an import that keeps the uid from its JSON. Such a create
+    // gets no draft labels and reports no create event: the update response does not say whether it was new.
     if (dashboard.uid) {
       obj.metadata.name = dashboard.uid;
       delete obj.metadata.labels?.[DeprecatedInternalId];
@@ -119,7 +122,16 @@ export class K8sDashboardAPI implements DashboardAPI<DashboardDTO, Dashboard> {
     if (createLabels && Object.keys(createLabels).length > 0) {
       obj.metadata.labels = { ...obj.metadata.labels, ...createLabels };
     }
-    return this.client.create(obj, { fieldValidation: 'Ignore' }).then((v) => this.asSaveDashboardResponseDTO(v));
+    return this.client.create(obj, { fieldValidation: 'Ignore' }).then((v) => {
+      trackDashboardCreate({
+        dashboardUid: v.metadata.name,
+        storedLabels: v.metadata.labels,
+        requestedLabels: createLabels,
+        createdFrom: options.createdFrom,
+        published: options.publish,
+      });
+      return this.asSaveDashboardResponseDTO(v);
+    });
   }
 
   asSaveDashboardResponseDTO(v: Resource<DashboardDataDTO>): SaveDashboardResponseDTO {

@@ -12,7 +12,7 @@ import (
 	"k8s.io/apiserver/pkg/storage/storagebackend"
 
 	"github.com/grafana/grafana-app-sdk/app"
-	pluginv3 "github.com/grafana/grafana-app-sdk/plugin/genproto/grafana/plugin/v3"
+	pluginproto "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/v3/plugin"
 	"github.com/grafana/grafana/pkg/services/apiserver/builder"
 	"github.com/grafana/grafana/pkg/services/apiserver/kindstore"
 	"github.com/grafana/grafana/pkg/storage/unified/apistore"
@@ -24,13 +24,13 @@ var testAdmissionGVR = testAdmissionGVK.GroupVersion().WithResource("testkinds")
 // countingReviewClient allows every review and counts the calls, which is what
 // dispatch is measured in.
 type countingReviewClient struct {
-	pluginv3.AdmissionServiceClient
+	pluginproto.AdmissionServiceClient
 	call int
 }
 
-func (c *countingReviewClient) AdmissionReview(context.Context, *pluginv3.AdmissionReviewRequest) (*pluginv3.AdmissionReviewResponse, error) {
+func (c *countingReviewClient) AdmissionReview(context.Context, *pluginproto.AdmissionReviewRequest) (*pluginproto.AdmissionReviewResponse, error) {
 	c.call++
-	rsp := &pluginv3.AdmissionReviewResponse{}
+	rsp := &pluginproto.AdmissionReviewResponse{}
 	rsp.SetAllowed(true)
 	return rsp, nil
 }

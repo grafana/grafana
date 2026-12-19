@@ -260,3 +260,34 @@ func (m *Manager) GetPluginsInfo(ctx context.Context, options GetPluginsInfoOpti
 
 	return results, nil
 }
+
+func (m *Manager) GetLatestVersions(ctx context.Context, pluginIDs []string, compatOpts CompatOpts) (map[string]string, error) {
+	u, err := url.Parse(m.client.grafanaComAPIURL)
+	if err != nil {
+		return nil, err
+	}
+
+	grafanaVersion, _ := compatOpts.GrafanaVersion()
+	u.Path = path.Join(u.Path, "versioncheck")
+	u.RawQuery = url.Values{
+		"slugIn":         {strings.Join(pluginIDs, ",")},
+		"grafanaVersion": {grafanaVersion},
+	}.Encode()
+
+	body, err := m.client.SendReq(ctx, u, compatOpts)
+	if err != nil {
+		return nil, err
+	}
+
+	var plugins []PluginInfo
+	if err = json.Unmarshal(body, &plugins); err != nil {
+		return nil, err
+	}
+
+	versions := make(map[string]string, len(plugins))
+	for _, p := range plugins {
+		versions[p.Slug] = p.Version
+	}
+
+	return versions, nil
+}

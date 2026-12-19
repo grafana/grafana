@@ -1,9 +1,17 @@
 import { useCallback, useState } from 'react';
 
 import { t } from '@grafana/i18n';
+import { type DataQuery } from '@grafana/schema';
 
 import { PENDING_CARD_ID, QueryEditorType } from '../../constants';
-import { usePanelContext, useQueryEditorUIContext, useQueryRunnerContext } from '../QueryEditorContext';
+import {
+  usePanelContext,
+  useQueryEditorTypeConfig,
+  useQueryEditorUIContext,
+  useQueryRunnerContext,
+} from '../QueryEditorContext';
+import { type Transformation } from '../types';
+import { getEditorType } from '../utils';
 
 import { GhostSidebarCard } from './Cards/GhostSidebarCard';
 import { QueryCard } from './Cards/QueryCard';
@@ -19,6 +27,18 @@ export function QueriesAndTransformationsView() {
   const { transformations } = usePanelContext();
   const { pendingExpression, pendingSavedQuery, pendingTransformation, multiSelectMode } = useQueryEditorUIContext();
   const { onQueryDragEnd, onTransformationDragEnd } = useSidebarDragAndDrop();
+  const typeConfig = useQueryEditorTypeConfig();
+
+  const getQueryLabel = (query: DataQuery) =>
+    t('query-editor-next.sidebar.drag-item-label', '{{type}} {{name}}', {
+      type: typeConfig[getEditorType(query)].getLabel(),
+      name: query.refId,
+    });
+  const getTransformationLabel = (transformation: Transformation) =>
+    t('query-editor-next.sidebar.drag-item-label', '{{type}} {{name}}', {
+      type: typeConfig[QueryEditorType.Transformation].getLabel(),
+      name: transformation.registryItem?.name || transformation.transformConfig.id,
+    });
 
   const [queriesOpen, setQueriesOpen] = useState(true);
   const [transformationsOpen, setTransformationsOpen] = useState(true);
@@ -53,6 +73,7 @@ export function QueriesAndTransformationsView() {
             droppableId="query-sidebar-queries"
             items={queries}
             keyExtractor={(query) => query.refId}
+            getItemLabel={getQueryLabel}
             renderItem={(query) => <QueryCard query={query} />}
             onDragEnd={onQueryDragEnd}
           />
@@ -75,6 +96,7 @@ export function QueriesAndTransformationsView() {
             droppableId="query-sidebar-transformations"
             items={transformations}
             keyExtractor={(t) => t.transformId}
+            getItemLabel={getTransformationLabel}
             renderItem={(t) => <TransformationCard transformation={t} />}
             onDragEnd={onTransformationDragEnd}
           />

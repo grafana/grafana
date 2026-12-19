@@ -209,17 +209,8 @@ const getStyles = (theme: GrafanaTheme2) => ({
     padding: 0,
     background: 'none',
   }),
-  // NOTE: shares much with TooltipPlugin2
   annoBox: css({
-    top: 0,
-    left: 0,
     zIndex: theme.zIndex.tooltip,
-    borderRadius: theme.shape.radius.lg,
-    position: 'absolute',
-    background: theme.colors.background.primary,
-    border: `1px solid ${theme.colors.border.weak}`,
-    boxShadow: theme.shadows.z2,
-    userSelect: 'text',
     minWidth: '300px',
   }),
 });

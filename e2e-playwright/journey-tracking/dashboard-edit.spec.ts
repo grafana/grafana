@@ -3,7 +3,7 @@ import { test, expect } from './fixture';
 test.use({
   openFeature: {
     flags: {
-      cujTracking: true,
+      'grafana.cujTracking': true,
       dashboardNewLayouts: false,
     },
   },

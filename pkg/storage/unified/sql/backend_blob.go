@@ -93,16 +93,19 @@ func (b *backend) GetResourceBlob(ctx context.Context, key *resourcepb.ResourceK
 		if err != nil {
 			return err
 		}
-		if rows.Next() {
-			uid := ""
-			err = rows.Scan(&uid, &rsp.Value, &rsp.ContentType)
-			if info.UID != "" && info.UID != uid {
-				return fmt.Errorf("unexpected uid in result")
-			}
-			found = err == nil
+		defer func() { _ = rows.Close() }()
+		if !rows.Next() {
+			return rows.Err()
+		}
+		uid := ""
+		if err := rows.Scan(&uid, &rsp.Value, &rsp.ContentType); err != nil {
 			return err
 		}
-		return err
+		if info.UID != "" && info.UID != uid {
+			return fmt.Errorf("unexpected uid in result")
+		}
+		found = true
+		return nil
 	})
 	if err != nil {
 		return nil, resource.GRPCStatusError(resource.AsErrorResult(err))

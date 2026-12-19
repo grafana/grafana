@@ -106,6 +106,14 @@ func (v propertyValue) bytes() []byte {
 	return bytes.Repeat(pattern, (v.size+len(pattern)-1)/len(pattern))[:v.size]
 }
 
+// propertyValueSize gives sizes around block multiples two of the three
+// generator choices.
+func propertyValueSize() *rapid.Generator[int] {
+	const c = propertyBlockSize
+	boundarySize := rapid.SampledFrom([]int{1, c - 1, c, c + 1, 2 * c, 3*c + 1})
+	return rapid.OneOf(boundarySize, boundarySize, rapid.IntRange(1, 4*c+1))
+}
+
 func drawPropertyValue(t *rapid.T, size *rapid.Generator[int]) propertyValue {
 	return propertyValue{
 		size: size.Draw(t, "size"),
@@ -141,9 +149,7 @@ type propertyOp struct {
 // An overwrite command expands to two saves of the same key.
 func drawPropertyOps(t *rapid.T, pool []string) []propertyOp {
 	const c = propertyBlockSize
-	// Give sizes around block multiples two of the three generator choices.
-	boundarySize := rapid.SampledFrom([]int{1, c - 1, c, c + 1, 2 * c, 3*c + 1})
-	valueSize := rapid.OneOf(boundarySize, boundarySize, rapid.IntRange(1, 4*c+1))
+	valueSize := propertyValueSize()
 	largeSize := rapid.SampledFrom([]int{c + 1, 2 * c, 3*c + 1})
 	key := rapid.SampledFrom(pool)
 	section := rapid.SampledFrom(propertySections)

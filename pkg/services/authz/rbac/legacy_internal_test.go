@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/fullstorydev/grpchan/inprocgrpc"
 	"github.com/grafana/authlib/authn"
@@ -15,8 +17,12 @@ import (
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/services/accesscontrol"
 	"github.com/grafana/grafana/pkg/services/accesscontrol/acimpl"
+	"github.com/grafana/grafana/pkg/services/accesscontrol/shadow"
 	"github.com/grafana/grafana/pkg/services/authz/legacyclient"
 	authzv1 "github.com/grafana/grafana/pkg/services/authz/proto/v1"
+	"github.com/grafana/grafana/pkg/services/authz/rbac/store"
+	"github.com/grafana/grafana/pkg/services/featuremgmt"
+	"github.com/grafana/grafana/pkg/services/org"
 )
 
 const (
@@ -79,7 +85,8 @@ func TestLegacyCheckInternalProfiles(t *testing.T) {
 		t.Run(profile.String(), func(t *testing.T) {
 			ac := acimpl.ProvideAccessControlTest()
 			registry := acimpl.ProvideScopeResolverRegistry(ac)
-			service := NewTestService(legacyInternalTestUserUID, nil, nil).WithLegacyScopeResolvers(registry, types.OrgNamespaceFormatter)
+			service, scopeResolverErr := NewTestService(legacyInternalTestUserUID, nil, nil).WithLegacyScopeResolvers(registry, types.OrgNamespaceFormatter)
+			require.NoError(t, scopeResolverErr)
 
 			// Internal checks must not read user, role, or permission stores.
 			service.store, service.permissionStore = nil, nil
@@ -104,7 +111,9 @@ func TestLegacyCheckInternalProfiles(t *testing.T) {
 }
 
 func TestLegacyCheckInternalIdentityValidation(t *testing.T) {
-	service := NewTestService(legacyInternalTestUserUID, nil, nil).WithLegacyScopeResolvers(nil, types.OrgNamespaceFormatter)
+	service, scopeResolverErr := NewTestService(legacyInternalTestUserUID, nil, nil).WithLegacyScopeResolvers(nil, types.OrgNamespaceFormatter)
+	require.NoError(t, scopeResolverErr)
+
 	client := newEmbeddedLegacyCheckTestClient(t, service)
 
 	tests := []struct {
@@ -185,7 +194,9 @@ func TestLegacyCheckInternalIdentityRequiresEmbeddedServer(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			service := NewTestService(legacyInternalTestUserUID, nil, nil).WithLegacyScopeResolvers(nil, types.OrgNamespaceFormatter)
+			service, scopeResolverErr := NewTestService(legacyInternalTestUserUID, nil, nil).WithLegacyScopeResolvers(nil, types.OrgNamespaceFormatter)
+			require.NoError(t, scopeResolverErr)
+
 			channel := (&inprocgrpc.Channel{}).WithServerUnaryInterceptor(func(ctx context.Context, req any, _ *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (any, error) {
 				_, caller := identity.WithServiceIdentity(ctx, legacyInternalTestOrgID)
 
@@ -213,7 +224,9 @@ func TestLegacyCheckInternalIdentityRequiresEmbeddedServer(t *testing.T) {
 }
 
 func TestLegacyCheckInternalClientPreservesUserGrants(t *testing.T) {
-	service := NewTestService(legacyInternalTestUserUID, nil, nil).WithLegacyScopeResolvers(nil, types.OrgNamespaceFormatter)
+	service, scopeResolverErr := NewTestService(legacyInternalTestUserUID, nil, nil).WithLegacyScopeResolvers(nil, types.OrgNamespaceFormatter)
+	require.NoError(t, scopeResolverErr)
+
 	client := newEmbeddedLegacyCheckTestClient(t, service)
 	subject := types.NewTypeID(types.TypeUser, legacyInternalTestUserUID)
 
@@ -283,7 +296,9 @@ func TestLegacyCheckInternalResolverRequester(t *testing.T) {
 			}), tc.requiredActions...))
 
 			registry := acimpl.ProvideScopeResolverRegistry(ac)
-			service := NewTestService(legacyInternalTestUserUID, nil, nil).WithLegacyScopeResolvers(registry, types.OrgNamespaceFormatter)
+			service, scopeResolverErr := NewTestService(legacyInternalTestUserUID, nil, nil).WithLegacyScopeResolvers(registry, types.OrgNamespaceFormatter)
+			require.NoError(t, scopeResolverErr)
+
 			service.store, service.permissionStore = nil, nil
 			client := newEmbeddedLegacyCheckTestClient(t, service)
 			evaluator := accesscontrol.EvalPermission(tc.action, fmt.Sprintf("users:id:%d", targetUserID))
@@ -318,4 +333,199 @@ func internalLegacyRequest(profile legacyclient.LegacyInternalIdentityProfile, e
 		InternalIdentity: &legacyclient.LegacyInternalIdentity{Profile: profile},
 		Evaluator:        evaluator,
 	}
+}
+
+func TestLegacyCheckPrimaryAndShadowShareMetadata(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		firstShadow bool
+		skipCache   bool
+	}{
+		{name: "primary then shadow with expiry"},
+		{name: "primary then shadow with skip cache", skipCache: true},
+		{name: "shadow then primary with expiry", firstShadow: true},
+		{name: "shadow then primary with skip cache", firstShadow: true, skipCache: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			service := NewTestService("checked-user", nil, nil)
+			metadata := service.store.(*fakeStore)
+			metadata.basicRole = &store.BasicRole{Role: string(org.RoleViewer)}
+			memberships := service.identityStore.(*fakeIdentityStore)
+			memberships.userTeams = []int64{legacyGrantedTeamID}
+			permissions := &legacyTeamGrantStore{}
+			service.permissionStore = permissions
+			client := newEmbeddedLegacyCheckTestClient(t, service)
+			synctest.Test(t, func(t *testing.T) {
+				orgID := int64(12)
+				req := legacyclient.LegacyCheckRequest{
+					Namespace:      "org-12",
+					Subject:        "user:checked-user",
+					RequesterOrgID: &orgID,
+					Evaluator:      accesscontrol.EvalPermission("dashboards:read", "folders:uid:parent"),
+				}
+
+				firstContext, secondContext := t.Context(), shadow.WithContext(t.Context())
+				if tc.firstShadow {
+					firstContext, secondContext = secondContext, firstContext
+				}
+				type checkResult struct {
+					allowed         bool
+					query           store.PermissionsQuery
+					metadataCalls   int
+					membershipCalls int
+				}
+				check := func(ctx context.Context, want checkResult) {
+					t.Helper()
+					allowed, err := client.LegacyCheck(ctx, req)
+					require.NoError(t, err)
+					require.NotEmpty(t, permissions.queries)
+					require.Equal(t, want, checkResult{
+						allowed:         allowed,
+						query:           permissions.queries[len(permissions.queries)-1],
+						metadataCalls:   metadata.calls,
+						membershipCalls: memberships.calls,
+					})
+				}
+				initial := checkResult{
+					allowed: true,
+					query: store.PermissionsQuery{
+						UserID:  1,
+						TeamIDs: []int64{legacyGrantedTeamID},
+						Role:    string(org.RoleViewer),
+						Action:  "dashboards:read",
+					},
+					metadataCalls:   2,
+					membershipCalls: 1,
+				}
+				check(firstContext, initial)
+
+				// Store changes remain hidden while the shared metadata entries are valid.
+				metadata.userID = &store.UserIdentifiers{ID: 2, UID: "checked-user"}
+				metadata.basicRole = &store.BasicRole{Role: string(org.RoleEditor)}
+				memberships.userTeams = []int64{}
+				check(secondContext, initial)
+
+				if tc.skipCache {
+					req.SkipCache = true
+				} else {
+					time.Sleep(longCacheTTL + time.Nanosecond)
+				}
+				updated := checkResult{
+					query: store.PermissionsQuery{
+						UserID:  2,
+						TeamIDs: []int64{},
+						Role:    string(org.RoleEditor),
+						Action:  "dashboards:read",
+					},
+					metadataCalls:   4,
+					membershipCalls: 2,
+				}
+				check(secondContext, updated)
+				req.SkipCache = false
+				check(firstContext, updated)
+			})
+		})
+	}
+}
+
+func TestLegacyCheckShadowCacheIsolation(t *testing.T) {
+	service := NewTestService("first-user", []accesscontrol.Permission{{Action: "dashboards:read", Scope: "dashboards:*"}}, nil)
+	metadata := service.store.(*fakeStore)
+	memberships := service.identityStore.(*fakeIdentityStore)
+	client := newEmbeddedLegacyCheckTestClient(t, service)
+
+	for _, tc := range []struct {
+		name                string
+		orgID               int64
+		userID              int64
+		uid                 string
+		wantStoreCalls      int
+		wantMembershipCalls int
+	}{
+		{name: "first subject", orgID: 12, userID: 1, uid: "first-user", wantStoreCalls: 3, wantMembershipCalls: 1},
+		{name: "repeated subject", orgID: 12, userID: 1, uid: "first-user", wantStoreCalls: 4, wantMembershipCalls: 1},
+		{name: "different subject", orgID: 12, userID: 2, uid: "second-user", wantStoreCalls: 7, wantMembershipCalls: 2},
+		{name: "different namespace", orgID: 13, userID: 1, uid: "first-user", wantStoreCalls: 10, wantMembershipCalls: 3},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			metadata.userID = &store.UserIdentifiers{ID: tc.userID, UID: tc.uid}
+			allowed, err := client.LegacyCheck(shadow.WithContext(t.Context()), legacyclient.LegacyCheckRequest{
+				Namespace:      types.OrgNamespaceFormatter(tc.orgID),
+				Subject:        fmt.Sprintf("user:%s", tc.uid),
+				RequesterOrgID: &tc.orgID,
+				Evaluator:      accesscontrol.EvalPermission("dashboards:read", "dashboards:uid:one"),
+			})
+			require.NoError(t, err)
+			require.True(t, allowed)
+			require.Equal(t, tc.wantStoreCalls, metadata.calls)
+			require.Equal(t, tc.wantMembershipCalls, memberships.calls)
+		})
+	}
+}
+
+func TestLegacyCheckShadowNestedResolverUsesLocalEvaluation(t *testing.T) {
+	featuremgmt.WithEnabledFlags(t, featuremgmt.FlagAuthzUseLegacyCheck, featuremgmt.FlagAuthzUseLegacyCheckShadow)
+	ac := acimpl.ProvideAccessControlTest()
+	service, scopeResolverErr := NewTestService("checked-user", []accesscontrol.Permission{
+		{Action: "folders:read", Scope: "folders:uid:allowed"},
+	}, nil).
+		WithLegacyScopeResolvers(acimpl.ProvideScopeResolverRegistry(ac), types.OrgNamespaceFormatter)
+	require.NoError(t, scopeResolverErr)
+
+	// A nested RPC would fail because no client is attached. The shadow marker must keep it local.
+	calls := 0
+	ac.RegisterScopeAttributeResolver("test:id:", accesscontrol.ScopeAttributeResolverFunc(func(ctx context.Context, _ int64, _ string) ([]string, error) {
+		calls++
+		requester, err := identity.GetRequester(ctx)
+		if err != nil {
+			return nil, err
+		}
+
+		allowed, err := ac.Evaluate(ctx, requester, accesscontrol.EvalPermission("folders:read", "folders:uid:allowed"))
+		if err != nil {
+			return nil, err
+		}
+		if !allowed {
+			return nil, fmt.Errorf("nested evaluation denied")
+		}
+		return []string{"folders:uid:allowed"}, nil
+	}))
+	client := newEmbeddedLegacyCheckTestClient(t, service)
+	orgID := int64(12)
+
+	allowed, err := client.LegacyCheck(shadow.WithContext(t.Context()), legacyclient.LegacyCheckRequest{
+		Namespace:      "org-12",
+		Subject:        "user:checked-user",
+		RequesterOrgID: &orgID,
+		Evaluator:      accesscontrol.EvalPermission("folders:read", "test:id:one"),
+	})
+
+	require.NoError(t, err)
+	require.True(t, allowed)
+	require.Equal(t, 1, calls)
+}
+
+func TestLegacyCheckShadowContainsResolverPanic(t *testing.T) {
+	ac := acimpl.ProvideAccessControlTest()
+	service, scopeResolverErr := NewTestService("checked-user", []accesscontrol.Permission{
+		{Action: "folders:read", Scope: "folders:uid:allowed"},
+	}, nil).
+		WithLegacyScopeResolvers(acimpl.ProvideScopeResolverRegistry(ac), types.OrgNamespaceFormatter)
+	require.NoError(t, scopeResolverErr)
+
+	ac.RegisterScopeAttributeResolver("test:id:", accesscontrol.ScopeAttributeResolverFunc(func(context.Context, int64, string) ([]string, error) {
+		panic("resolver failed")
+	}))
+	client := newEmbeddedLegacyCheckTestClient(t, service)
+	orgID := int64(12)
+
+	allowed, err := client.LegacyCheck(shadow.WithContext(t.Context()), legacyclient.LegacyCheckRequest{
+		Namespace:      "org-12",
+		Subject:        "user:checked-user",
+		RequesterOrgID: &orgID,
+		Evaluator:      accesscontrol.EvalPermission("folders:read", "test:id:one"),
+	})
+
+	require.False(t, allowed)
+	require.ErrorContains(t, err, "legacy check shadow panicked: resolver failed")
 }

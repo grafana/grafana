@@ -6,8 +6,7 @@ import (
 
 	authnlib "github.com/grafana/authlib/authn"
 
-	appclientv3 "github.com/grafana/grafana-app-sdk/plugin/client/v3"
-	appgrpcplugin "github.com/grafana/grafana-app-sdk/plugin/grpcplugin"
+	v3grpcplugin "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 )
 
@@ -42,11 +41,11 @@ func NewTokenExchanger(token, tokenExchangeURL string) (authnlib.TokenExchanger,
 // request's API group. Requests for any other group fail before a token is
 // minted. Requests made as Grafana's own service identity use Grafana's
 // service token. A nil exchanger returns client unchanged.
-func WithAuthentication(client appclientv3.Client, pluginID string, groups []string, exchanger authnlib.TokenExchanger) (appclientv3.Client, error) {
+func WithAuthentication(client v3grpcplugin.Client, pluginID string, groups []string, exchanger authnlib.TokenExchanger) (v3grpcplugin.Client, error) {
 	if exchanger == nil || client == nil {
 		return client, nil
 	}
-	return appgrpcplugin.WithAuthentication(client, appgrpcplugin.ClientV3Options{
+	return v3grpcplugin.WithAuthentication(client, v3grpcplugin.ClientV3Options{
 		TokenExchanger:    exchanger,
 		PluginID:          pluginID,
 		Groups:            groups,

@@ -7,12 +7,14 @@ import { Box, Spinner } from '@grafana/ui';
 import { type DashboardScene } from '../scene/DashboardScene';
 
 import { ViewPanelWrapper } from './ViewPanelWrapper';
+import { matchesViewPanel } from './matchesViewPanel';
 
 export interface SoloPanelContextValue {
   matches: (VizPanel: VizPanel) => boolean;
   matchFound: boolean;
   matchedPanels?: VizPanel[];
   showControlsPane?: boolean;
+  onTitleChange?: (title?: string) => void;
   renderRow?: (row: SceneGridRow, header: React.ReactNode) => React.ReactNode;
 }
 
@@ -21,17 +23,13 @@ export class SoloPanelContextWithPathIdFilter implements SoloPanelContextValue {
   public matchedPanels: VizPanel[] = [];
   public showControlsPane = true;
 
-  public constructor(public keyPath: string) {}
+  public constructor(
+    public keyPath: string,
+    public onTitleChange?: SoloPanelContextValue['onTitleChange']
+  ) {}
 
   public matches(panel: VizPanel): boolean {
-    let found = false;
-
-    // Check if keyPath is just an old legacy panel id
-    if (/^\d+$/.test(this.keyPath) && `panel-${this.keyPath}` === panel.state.key!) {
-      found = true;
-    } else if (this.keyPath === panel.getPathId()) {
-      found = true;
-    }
+    const found = matchesViewPanel(panel, this.keyPath);
 
     if (found) {
       this.matchFound = true;
@@ -61,13 +59,16 @@ export class SoloPanelContextForPanelEdit implements SoloPanelContextValue {
 
 export const SoloPanelContext = React.createContext<SoloPanelContextValue | null>(null);
 
-export function useDefineSoloPanelContext(keyPath?: string): SoloPanelContextValue | null {
+export function useDefineSoloPanelContext(
+  keyPath?: string,
+  onTitleChange?: SoloPanelContextValue['onTitleChange']
+): SoloPanelContextValue | null {
   return React.useMemo(() => {
     if (!keyPath) {
       return null;
     }
-    return new SoloPanelContextWithPathIdFilter(keyPath);
-  }, [keyPath]);
+    return new SoloPanelContextWithPathIdFilter(keyPath, onTitleChange);
+  }, [keyPath, onTitleChange]);
 }
 
 export function useSoloPanelContext() {
@@ -90,7 +91,12 @@ export function renderMatchingSoloPanels(
         );
       } else {
         matches.push(
-          <ViewPanelWrapper panel={panel} key={panel.state.key} showControlsPane={soloPanelContext.showControlsPane} />
+          <ViewPanelWrapper
+            panel={panel}
+            key={panel.state.key}
+            showControlsPane={soloPanelContext.showControlsPane}
+            onTitleChange={soloPanelContext.onTitleChange}
+          />
         );
       }
     }

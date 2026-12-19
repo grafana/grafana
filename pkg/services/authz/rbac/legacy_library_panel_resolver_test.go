@@ -79,8 +79,10 @@ func TestIntegrationLegacyCheckReusesLibraryPanelResolver(t *testing.T) {
 					Scope:  "folders:uid:parent",
 				})
 			}
-			s := rbac.NewTestService("checked-user", permissions, nil).
+			s, scopeResolverErr := rbac.NewTestService("checked-user", permissions, nil).
 				WithLegacyScopeResolvers(acimpl.ProvideScopeResolverRegistry(ac), types.OrgNamespaceFormatter)
+			require.NoError(t, scopeResolverErr)
+
 			folders := &legacyCheckFolders{ac: ac}
 			// Normal service initialization registers the existing callback after
 			// AuthZ has already obtained the shared registry.

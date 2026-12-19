@@ -13,9 +13,8 @@ import (
 	"google.golang.org/grpc"
 
 	"github.com/grafana/grafana-app-sdk/app"
-	appclientv3 "github.com/grafana/grafana-app-sdk/plugin/client/v3"
-	"github.com/grafana/grafana-app-sdk/plugin/grpcplugin"
 	"github.com/grafana/grafana-plugin-sdk-go/genproto/pluginv2"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/plugins"
 	backendgrpcplugin "github.com/grafana/grafana/pkg/plugins/backendplugin/grpcplugin"
@@ -67,7 +66,7 @@ func (p *RemotePlugins) Backend(entry definition.PluginDeployment, manifest *app
 		return nil, fmt.Errorf("plugin %q: missing manifest", id)
 	}
 	connectionID := cmp.Or(id, manifest.Group)
-	clients := func(context.Context, string) (plugins.Client, appclientv3.Client, error) {
+	clients := func(context.Context, string) (plugins.Client, grpcplugin.Client, error) {
 		return p.pluginClients(entry.Host, connectionID, manifest)
 	}
 	backend, err := buildPluginBackend(id, manifest, clients, p.deps, nil, trusted)
@@ -98,7 +97,7 @@ func (p *RemotePlugins) Backend(entry definition.PluginDeployment, manifest *app
 func (p *RemotePlugins) SettingsBackend(ctx context.Context, entry definition.PluginDeployment) (Backend, error) {
 	plugin := entry.Definition
 	loadSettingsManifest(ctx, &plugin)
-	clients := func(context.Context, string) (plugins.Client, appclientv3.Client, error) {
+	clients := func(context.Context, string) (plugins.Client, grpcplugin.Client, error) {
 		client, _, err := p.pluginClients(entry.Host, plugin.JSONData.ID, plugin.Settings)
 		if err != nil {
 			return nil, nil, err
@@ -187,7 +186,7 @@ type pluginConnectionKey struct {
 // pluginClients returns the clients for a deployment's host. A host that is an
 // http or https URL is an operator written for apiextensions-apiserver, which
 // serves only the v3 calls, over HTTP; manifest declares its admission hooks.
-func (p *pluginConnections) pluginClients(host, pluginID string, manifest *app.ManifestData) (plugins.Client, appclientv3.Client, error) {
+func (p *pluginConnections) pluginClients(host, pluginID string, manifest *app.ManifestData) (plugins.Client, grpcplugin.Client, error) {
 	if host == "" {
 		return nil, nil, nil // no client exists
 	}

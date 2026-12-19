@@ -171,7 +171,7 @@ func (b *DashboardsAPIBuilder) validateDashboardIfStrict(ctx context.Context, a 
 	var validationProcessingError error
 	if migrationErr == nil {
 		// Migration check passed, validate the spec now - this will respect the field validation mode!
-		validationErrorList, validationProcessingError = b.ValidateDashboardSpec(ctx, obj, fieldValidationMode)
+		validationErrorList, validationProcessingError = b.ValidateDashboardSpec(ctx, obj, a.GetOldObject(), fieldValidationMode)
 	}
 
 	// Only fail if the field validation mode is strict

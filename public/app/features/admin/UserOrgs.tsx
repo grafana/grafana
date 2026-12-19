@@ -20,8 +20,8 @@ interface Props {
   isExternalUser?: boolean;
 
   onOrgRemove: (orgId: number) => void;
-  onOrgRoleChange: (orgId: number, newRole: OrgRole) => void;
-  onOrgAdd: (orgId: number, role: OrgRole) => void;
+  onOrgRoleChange: (orgId: number, newRole: OrgRole) => void | Promise<unknown>;
+  onOrgAdd: (orgId: number, role: OrgRole) => void | Promise<unknown>;
 }
 
 export const UserOrgs = memo(({ user, orgs, isExternalUser, onOrgRoleChange, onOrgRemove, onOrgAdd }: Props) => {
@@ -41,9 +41,6 @@ export const UserOrgs = memo(({ user, orgs, isExternalUser, onOrgRoleChange, onO
 
   return (
     <div>
-      <h3 className="page-heading">
-        <Trans i18nKey="admin.user-orgs.title">Organizations</Trans>
-      </h3>
       <Stack gap={1.5} direction="column">
         <table className="filter-table form-inline">
           <tbody>
@@ -72,6 +69,7 @@ export const UserOrgs = memo(({ user, orgs, isExternalUser, onOrgRoleChange, onO
           userOrgs={orgs}
           isOpen={showAddOrgModal}
           onOrgAdd={onOrgAdd}
+          onOrgRoleChange={onOrgRoleChange}
           onDismiss={dismissOrgAddModal}
         />
       </Stack>
@@ -114,7 +112,7 @@ interface OrgRowProps {
   org: UserOrg;
   isExternalUser?: boolean;
   onOrgRemove: (orgId: number) => void;
-  onOrgRoleChange: (orgId: number, newRole: OrgRole) => void;
+  onOrgRoleChange: (orgId: number, newRole: OrgRole) => void | Promise<unknown>;
 }
 
 const OrgRow = memo(({ user, org, isExternalUser, onOrgRemove, onOrgRoleChange }: OrgRowProps) => {
@@ -146,8 +144,13 @@ const OrgRow = memo(({ user, org, isExternalUser, onOrgRemove, onOrgRoleChange }
     setCurrentRole(newRole);
   };
 
-  const handleOrgRoleSave = () => {
-    onOrgRoleChange(org.orgId, currentRole);
+  const handleOrgRoleSave = async () => {
+    try {
+      await onOrgRoleChange(org.orgId, currentRole);
+      setIsChangingRole(false);
+    } catch {
+      setCurrentRole(org.role);
+    }
   };
 
   const handleCancelClick = () => {
@@ -155,7 +158,7 @@ const OrgRow = memo(({ user, org, isExternalUser, onOrgRemove, onOrgRoleChange }
   };
 
   const handleBasicRoleChange = (newRole: OrgRole) => {
-    onOrgRoleChange(org.orgId, newRole);
+    return onOrgRoleChange(org.orgId, newRole);
   };
 
   const authSource = user?.authLabels?.length && user?.authLabels[0];
@@ -244,69 +247,79 @@ interface AddToOrgModalProps {
   isOpen: boolean;
   user?: UserDTO;
   userOrgs: UserOrg[];
-  onOrgAdd(orgId: number, role: string): void;
+  onOrgAdd(orgId: number, role: string): void | Promise<unknown>;
+  onOrgRoleChange(orgId: number, role: OrgRole): void | Promise<unknown>;
 
   onDismiss?(): void;
 }
 
-const AddToOrgModal = memo(({ isOpen, user, userOrgs, onOrgAdd, onDismiss }: AddToOrgModalProps) => {
+const AddToOrgModal = memo(({ isOpen, user, userOrgs, onOrgAdd, onOrgRoleChange, onDismiss }: AddToOrgModalProps) => {
   const [selectedOrg, setSelectedOrg] = useState<Organization | null>(null);
   const [role, setRole] = useState<OrgRole>(OrgRole.Viewer);
   const [roleOptions, setRoleOptions] = useState<Role[]>([]);
-  const [pendingOrgId, setPendingOrgId] = useState<number | null>(null);
-  const [pendingUserId, setPendingUserId] = useState<number | null>(null);
   const [pendingRoles, setPendingRoles] = useState<Role[]>([]);
+  const [isAdding, setIsAdding] = useState(false);
+  const addedOrgRoles = useRef(new Map<number, OrgRole>());
+  const selectedOrgId = useRef<number | undefined>(undefined);
   const styles = useStyles2(getAddToOrgModalStyles);
 
   const onOrgSelect = (org: OrgSelectItem) => {
+    selectedOrgId.current = org.value?.id;
+    setPendingRoles([]);
+    setRoleOptions([]);
     const userOrg = userOrgs.find((userOrg) => userOrg.orgId === org.value?.id);
     setSelectedOrg(org.value!);
     setRole(userOrg?.role || OrgRole.Viewer);
     if (contextSrv.licensedAccessControlEnabled()) {
       if (contextSrv.hasPermission(AccessControlAction.ActionRolesList)) {
         fetchRoleOptions(org.value?.id)
-          .then((roles) => setRoleOptions(roles))
+          .then((roles) => {
+            if (selectedOrgId.current === org.value?.id) {
+              setRoleOptions(roles);
+            }
+          })
           .catch((e) => console.error(e));
       }
     }
   };
 
-  const onOrgRoleChange = (newRole: OrgRole) => {
-    setRole(newRole);
-  };
-
   const onAddUserToOrg = async () => {
-    onOrgAdd(selectedOrg!.id, role);
-    // add the stored userRoles also
-    if (contextSrv.licensedAccessControlEnabled()) {
-      if (contextSrv.hasPermission(AccessControlAction.ActionUserRolesAdd)) {
-        if (pendingUserId) {
-          await updateUserRoles(pendingRoles, pendingUserId, pendingOrgId!);
-          // clear pending state
-          setPendingOrgId(null);
-          setPendingRoles([]);
-          setPendingUserId(null);
+    const orgId = selectedOrg!.id;
+    setIsAdding(true);
+    try {
+      if (!addedOrgRoles.current.has(orgId)) {
+        await onOrgAdd(orgId, role);
+        addedOrgRoles.current.set(orgId, role);
+      } else if (addedOrgRoles.current.get(orgId) !== role) {
+        await onOrgRoleChange(orgId, role);
+        addedOrgRoles.current.set(orgId, role);
+      }
+      if (contextSrv.licensedAccessControlEnabled()) {
+        if (contextSrv.hasPermission(AccessControlAction.ActionUserRolesAdd)) {
+          if (user && pendingRoles.length) {
+            await updateUserRoles(pendingRoles, user.id, orgId);
+          }
         }
       }
+      onCancel();
+    } catch {
+      // The mutation handler reports the error; keep the dialog open for correction.
+    } finally {
+      setIsAdding(false);
     }
   };
 
   const onCancel = () => {
     // clear selectedOrg when modal is canceled
     setSelectedOrg(null);
+    selectedOrgId.current = undefined;
+    addedOrgRoles.current.clear();
     setPendingRoles([]);
-    setPendingOrgId(null);
-    setPendingUserId(null);
+    setRoleOptions([]);
+    setRole(OrgRole.Viewer);
     if (onDismiss) {
       onDismiss();
     }
-  };
-
-  const onRoleUpdate = async (roles: Role[], userId: number, orgId: number | undefined) => {
-    // keep the new role assignments for user
-    setPendingRoles(roles);
-    setPendingOrgId(orgId!);
-    setPendingUserId(userId);
   };
 
   return (
@@ -326,11 +339,11 @@ const AddToOrgModal = memo(({ isOpen, user, userOrgs, onOrgAdd, onDismiss }: Add
             userId={user?.id || 0}
             orgId={selectedOrg?.id}
             basicRole={role}
-            onBasicRoleChange={onOrgRoleChange}
+            onBasicRoleChange={setRole}
             basicRoleDisabled={false}
             roleOptions={roleOptions}
             apply={true}
-            onApplyRoles={onRoleUpdate}
+            onApplyRoles={setPendingRoles}
             pendingRoles={pendingRoles}
           />
         </Field>
@@ -339,7 +352,7 @@ const AddToOrgModal = memo(({ isOpen, user, userOrgs, onOrgAdd, onDismiss }: Add
             <Button variant="secondary" fill="outline" onClick={onCancel}>
               <Trans i18nKey="admin.user-orgs-modal.cancel-button">Cancel</Trans>
             </Button>
-            <Button variant="primary" disabled={selectedOrg === null} onClick={onAddUserToOrg}>
+            <Button variant="primary" disabled={selectedOrg === null || isAdding} onClick={onAddUserToOrg}>
               <Trans i18nKey="admin.user-orgs-modal.add-button">Add to organization</Trans>
             </Button>
           </Stack>
@@ -427,7 +440,7 @@ interface ExternalUserTooltipProps {
   lockMessage?: string;
 }
 
-export const ExternalUserTooltip = ({ lockMessage }: ExternalUserTooltipProps) => {
+const ExternalUserTooltip = ({ lockMessage }: ExternalUserTooltipProps) => {
   const styles = useStyles2(getTooltipStyles);
 
   return (

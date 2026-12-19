@@ -1058,11 +1058,9 @@ func TestIntegrationConnectionController_UnhealthyWithValidationErrors(t *testin
 			},
 		}}
 
-		createdUnstructured, err := helper.CreateGithubConnection(t, connUnstructured)
-		require.NoError(t, err)
-		require.NotNil(t, createdUnstructured)
-
-		// Now set up a mock that will fail for this installation ID
+		// Install the failing GitHub mock before creating the connection so the first
+		// reconcile already sees the invalid installation. CreateGithubConnection would
+		// replace it with a healthy mock, which can be reconciled before a later swap.
 		var appID int64 = 123456
 		appSlug := "appSlug"
 		connectionFactory := helper.GetEnv().GithubConnectionFactory.(*githubConnection.Factory)
@@ -1098,6 +1096,10 @@ func TestIntegrationConnectionController_UnhealthyWithValidationErrors(t *testin
 			),
 		)
 		helper.SetGithubConnectionFactory(connectionFactory)
+
+		createdUnstructured, err := helper.Connections.Resource.Create(t.Context(), connUnstructured, metav1.CreateOptions{FieldValidation: "Strict"})
+		require.NoError(t, err)
+		require.NotNil(t, createdUnstructured)
 
 		connName := createdUnstructured.GetName()
 

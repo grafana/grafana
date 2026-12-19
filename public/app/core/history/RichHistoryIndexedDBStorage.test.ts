@@ -1,5 +1,4 @@
 import 'fake-indexeddb/auto';
-
 import { type DataQuery } from '@grafana/data';
 import { reportInteraction } from '@grafana/runtime';
 import {

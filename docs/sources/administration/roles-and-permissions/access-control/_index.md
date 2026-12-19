@@ -103,6 +103,11 @@ refs:
       destination: /docs/grafana/<GRAFANA_VERSION>/administration/service-accounts/migrate-api-keys/
     - pattern: /docs/grafana-cloud/
       destination: /docs/grafana-cloud/account-management/authentication-and-permissions/service-accounts/migrate-api-keys/
+  plan-access-management:
+    - pattern: /docs/grafana/
+      destination: /docs/grafana/<GRAFANA_VERSION>/setup-grafana/configure-access/
+    - pattern: /docs/grafana-cloud/
+      destination: /docs/grafana-cloud/platform/security-and-account-management/security-and-access/authentication-and-permissions/plan-access-management/
 ---
 
 # Role-based access control (RBAC) overview
@@ -118,6 +123,8 @@ You can use RBAC to:
 - Modify existing basic roles: for example, enable an editor to create reports.
 - Assign fixed roles to users and teams: for example, grant an engineering team the ability to create data sources.
 - Create custom roles: for example, a role that allows users to create and edit dashboards, but not delete them.
+
+RBAC works alongside other access controls, such as authentication, teams, and folder and data source permissions. To plan how they fit together, refer to the [access management planning guide](ref:plan-access-management).
 
 ## RBAC roles and permissions
 

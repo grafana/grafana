@@ -1,10 +1,10 @@
 import { css, cx } from '@emotion/css';
-import { type ReactElement, useState } from 'react';
+import { useState } from 'react';
 import { useLocation } from 'react-router-dom-v5-compat';
 import { useMeasure } from 'react-use';
 
 import { AlertLabels } from '@grafana/alerting/unstable';
-import { type GrafanaTheme2, type IconName, type TimeRange } from '@grafana/data';
+import { type GrafanaTheme2, type TimeRange } from '@grafana/data';
 import { Trans, t } from '@grafana/i18n';
 import {
   CustomVariable,
@@ -17,13 +17,7 @@ import {
   sceneGraph,
 } from '@grafana/scenes';
 import { Alert, Icon, LoadingBar, Pagination, Stack, Text, Tooltip, useStyles2 } from '@grafana/ui';
-import {
-  type GrafanaAlertStateWithReason,
-  isAlertStateWithReason,
-  isGrafanaAlertState,
-  mapStateWithReasonToBaseState,
-  mapStateWithReasonToReason,
-} from 'app/types/unified-alerting-dto';
+import { type GrafanaAlertStateWithReason } from 'app/types/unified-alerting-dto';
 
 import { trackUseCentralHistoryFilterByClicking, trackUseCentralHistoryMaxEventsReached } from '../../../Analytics';
 import { stateHistoryApi } from '../../../api/stateHistoryApi';
@@ -37,13 +31,13 @@ import { createRelativeUrl } from '../../../utils/url';
 import { CollapseToggle } from '../../CollapseToggle';
 import { type LogRecord } from '../state-history/common';
 
-import { STATE_FILTER_FROM, STATE_FILTER_TO } from './CentralAlertHistoryScene';
 import { EventDetails } from './EventDetails';
+import { EventState } from './EventState';
 import { HistoryErrorMessage } from './HistoryErrorMessage';
+import { LIMIT_EVENTS, STATE_FILTER_FROM, STATE_FILTER_TO } from './constants';
 import { useRuleHistoryRecords } from './useRuleHistoryRecords';
 import { toMatchersParam } from './utils';
 
-export const LIMIT_EVENTS = 5000; // limit is hard-capped at 5000 at the BE level.
 const PAGE_SIZE = 100;
 
 /**
@@ -307,118 +301,6 @@ function EventTransition({ previous, current, addFilter }: EventTransitionProps)
   );
 }
 
-interface StateIconProps {
-  iconName: IconName;
-  iconColor: string;
-  tooltipContent: string;
-  labelText: ReactElement;
-  showLabel: boolean;
-}
-const StateIcon = ({ iconName, iconColor, tooltipContent, labelText, showLabel }: StateIconProps) => (
-  <Tooltip content={tooltipContent} placement="top">
-    <Stack gap={0.5} direction={'row'} alignItems="center">
-      <Icon name={iconName} size="md" className={iconColor} />
-      {showLabel && (
-        <Text variant="body" weight="light">
-          {labelText}
-        </Text>
-      )}
-    </Stack>
-  </Tooltip>
-);
-
-interface EventStateProps {
-  state: GrafanaAlertStateWithReason;
-  showLabel?: boolean;
-  addFilter: (key: string, value: string, type: FilterType) => void;
-  type: 'from' | 'to';
-}
-export function EventState({ state, showLabel = false, addFilter, type }: EventStateProps) {
-  const styles = useStyles2(getStyles);
-
-  const toolTip = t('alerting.central-alert-history.details.no-recognized-state', 'No recognized state');
-  if (!isGrafanaAlertState(state) && !isAlertStateWithReason(state)) {
-    return (
-      <StateIcon
-        iconName="exclamation-triangle"
-        tooltipContent={toolTip}
-        labelText={<Trans i18nKey="alerting.central-alert-history.details.unknown-event-state">Unknown</Trans>}
-        showLabel={showLabel}
-        iconColor={styles.warningColor}
-      />
-    );
-  }
-  const baseState = mapStateWithReasonToBaseState(state);
-  const reason = mapStateWithReasonToReason(state);
-  interface StateConfig {
-    iconName: IconName;
-    iconColor: string;
-    tooltipContent: string;
-    labelText: ReactElement;
-  }
-  interface StateConfigMap {
-    [key: string]: StateConfig;
-  }
-  const stateConfig: StateConfigMap = {
-    Normal: {
-      iconName: 'check-circle',
-      iconColor: Boolean(reason) ? styles.warningColor : styles.normalColor,
-      tooltipContent: Boolean(reason) ? `Normal (${reason})` : 'Normal',
-      labelText: <Trans i18nKey="alerting.central-alert-history.details.state.normal">Normal</Trans>,
-    },
-    Alerting: {
-      iconName: 'exclamation-circle',
-      iconColor: styles.alertingColor,
-      tooltipContent: 'Alerting',
-      labelText: <Trans i18nKey="alerting.central-alert-history.details.state.alerting">Alerting</Trans>,
-    },
-    NoData: {
-      iconName: 'exclamation-triangle',
-      iconColor: styles.warningColor,
-      tooltipContent: 'Insufficient data',
-      labelText: <Trans i18nKey="alerting.central-alert-history.details.state.no-data">No data</Trans>,
-    },
-    Error: {
-      iconName: 'exclamation-circle',
-      tooltipContent: 'Error',
-      iconColor: styles.warningColor,
-      labelText: <Trans i18nKey="alerting.central-alert-history.details.state.error">Error</Trans>,
-    },
-    Pending: {
-      iconName: 'circle',
-      iconColor: styles.warningColor,
-      tooltipContent: Boolean(reason) ? `Pending (${reason})` : 'Pending',
-      labelText: <Trans i18nKey="alerting.central-alert-history.details.state.pending">Pending</Trans>,
-    },
-    Recovering: {
-      iconName: 'circle',
-      iconColor: styles.warningColor,
-      tooltipContent: Boolean(reason) ? `Recovering (${reason})` : 'Recovering',
-      labelText: <Trans i18nKey="alerting.central-alert-history.details.state.recovering">Recovering</Trans>,
-    },
-  };
-  function onStateClick() {
-    addFilter('state', baseState, type === 'from' ? 'stateFrom' : 'stateTo');
-  }
-
-  const config = stateConfig[baseState] || { iconName: 'exclamation-triangle', tooltipContent: 'Unknown State' };
-  return (
-    <div
-      onClick={onStateClick}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          onStateClick();
-        }
-      }}
-      className={styles.state}
-      role="button"
-      tabIndex={0}
-    >
-      <StateIcon {...config} showLabel={showLabel} />
-    </div>
-  );
-}
-
 interface TimestampProps {
   time: number; // epoch timestamp
 }
@@ -470,15 +352,6 @@ const getStyles = (theme: GrafanaTheme2) => {
         marginBottom: 0,
       },
     }),
-    normalColor: css({
-      fill: theme.colors.success.text,
-    }),
-    warningColor: css({
-      fill: theme.colors.warning.text,
-    }),
-    alertingColor: css({
-      fill: theme.colors.error.text,
-    }),
     timeCol: css({
       width: '150px',
     }),
@@ -512,12 +385,6 @@ const getStyles = (theme: GrafanaTheme2) => {
       color: theme.colors.primary.text,
       '&:hover': {
         opacity: 0.8,
-      },
-    }),
-    state: css({
-      '&:hover': {
-        opacity: 0.8,
-        cursor: 'pointer',
       },
     }),
     mainHeader: css({

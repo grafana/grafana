@@ -441,16 +441,19 @@ func (r *sqlVectorBackfillJobsCompleteRequest) Validate() error {
 type sqlVectorCollectionGetContentResponse struct {
 	Subresource string
 	Content     string
+	Title       string
+	Metadata    []byte
 	Folder      string
 }
 
 type sqlVectorCollectionGetContentRequest struct {
 	sqltemplate.SQLTemplate
-	Resource  string
-	Namespace string
-	Model     string
-	UID       string
-	Response  *sqlVectorCollectionGetContentResponse
+	Resource        string
+	Namespace       string
+	Model           string
+	UID             string
+	IncludeMetadata bool
+	Response        *sqlVectorCollectionGetContentResponse
 }
 
 func (r *sqlVectorCollectionGetContentRequest) Validate() error {
@@ -509,12 +512,13 @@ func (r *vectorSearchFilterArgs) FolderFilterSlice() reflect.Value {
 
 type sqlVectorCollectionSearchRequest struct {
 	sqltemplate.SQLTemplate
-	Resource       string
-	Namespace      string
-	Model          string
-	QueryEmbedding any // pgvector.HalfVector
-	Limit          int64
-	Response       *sqlVectorCollectionSearchResponse
+	Resource           string
+	Namespace          string
+	Model              string
+	QueryEmbedding     any // pgvector.HalfVector
+	DashboardLifecycle DashboardLifecycle
+	Limit              int64
+	Response           *sqlVectorCollectionSearchResponse
 
 	vectorSearchFilterArgs
 }

@@ -78,7 +78,9 @@ func TestIntegrationLegacyCheckGlobalParity(t *testing.T) {
 				cfg := setting.NewCfg()
 				cfg.RBAC.PermissionCache = cached
 				loader := legacypermissions.NewLoader(database, catalog, actions, localcache.New(0, 0), cfg, license, nil)
-				s := setupService().WithLegacyScopeResolvers(accesscontrol.NewScopeResolverRegistry(), types.OrgNamespaceFormatter)
+				s, scopeResolverErr := setupService().WithLegacyScopeResolvers(accesscontrol.NewScopeResolverRegistry(), types.OrgNamespaceFormatter)
+				require.NoError(t, scopeResolverErr)
+
 				s.store = store.NewStore(legacysql.NewDatabaseProvider(database), tracing.NewNoopTracerService())
 				s.userPermissionsEvaluator = loader
 
@@ -319,7 +321,9 @@ func TestIntegrationLegacyCheckGlobalManagedPermissions(t *testing.T) {
 			cfg := setting.NewCfg()
 			cfg.RBAC.PermissionCache = cached
 			loader := legacypermissions.NewLoader(database, legacypermissions.NewRoleCatalog(), actions, localcache.New(0, 0), cfg, license, nil)
-			service := setupService().WithLegacyScopeResolvers(accesscontrol.NewScopeResolverRegistry(), types.OrgNamespaceFormatter)
+			service, scopeResolverErr := setupService().WithLegacyScopeResolvers(accesscontrol.NewScopeResolverRegistry(), types.OrgNamespaceFormatter)
+			require.NoError(t, scopeResolverErr)
+
 			service.store = store.NewStore(legacysql.NewDatabaseProvider(database), tracing.NewNoopTracerService())
 			service.userPermissionsEvaluator = loader
 			requester := &user.SignedInUser{UserID: userID, UserUID: userUID, OrgID: accesscontrol.GlobalOrgID, OrgRole: org.RoleNone, Namespace: "org-12"}

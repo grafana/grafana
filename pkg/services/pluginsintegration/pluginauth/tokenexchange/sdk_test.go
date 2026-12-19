@@ -14,14 +14,15 @@ import (
 	"github.com/go-jose/go-jose/v4/jwt"
 	authnlib "github.com/grafana/authlib/authn"
 	"github.com/grafana/authlib/types"
-	sdkauth "github.com/grafana/grafana-plugin-sdk-go/backend/auth"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc/metadata"
 	"gopkg.in/ini.v1"
-	"k8s.io/client-go/rest"
 
 	"github.com/grafana/grafana-app-sdk/app"
-	appplugin "github.com/grafana/grafana-app-sdk/plugin"
+	sdkapp "github.com/grafana/grafana-plugin-sdk-go/v3/app"
+	sdkauth "github.com/grafana/grafana-plugin-sdk-go/v3/auth"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/env"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/grafanaclient"
 	"github.com/grafana/grafana/pkg/infra/tracing"
 	v3 "github.com/grafana/grafana/pkg/plugins/backendplugin/v3"
 	"github.com/grafana/grafana/pkg/services/authn"
@@ -31,13 +32,13 @@ import (
 	"github.com/grafana/grafana/pkg/setting"
 )
 
-// Exercise the SDK's actual HTTP transport: its audiences, caller context and
+// Exercise the plugin SDK's actual HTTP client: its audiences, caller context and
 // authentication headers must all agree with the local exchange and Grafana.
 func TestSDKLocalTokenRoundTrip(t *testing.T) {
 	featuremgmt.WithEnabledFlags(t, featuremgmt.FlagApppluginsLoadAppManifest)
 	for _, name := range []string{
-		sdkauth.EnvVarGrafanaJWKS, sdkauth.EnvVarGrafanaJWKSURL,
-		sdkauth.EnvVarAPIAccessBearerToken, sdkauth.EnvVarAPIAccessCAFile, sdkauth.EnvVarAPIAccessInsecureTLS, //nolint:gosec,staticcheck // SA1019: includes a deprecated variable name; names, not credentials
+		env.JWKS, env.JWKSURL,
+		env.APIAccessBearerToken, env.APIAccessCAFile, env.APIAccessInsecureTLS,
 	} {
 		t.Setenv(name, "")
 	}
@@ -98,16 +99,17 @@ func TestSDKLocalTokenRoundTrip(t *testing.T) {
 					})
 				}))
 				defer api.Close()
-				t.Setenv(sdkauth.EnvVarAPIAccessRouterURL, api.URL)
-				t.Setenv(sdkauth.EnvVarAPIAccessTokenExchangeURL, signer.URL)
-				t.Setenv(sdkauth.EnvVarAPIAccessCAPToken, capToken)
-				kubeConfig, err := appplugin.BuildKubeConfig(*m.manifest)
-				require.NoError(t, err)
-				client, err := rest.HTTPClientFor(kubeConfig)
+				t.Setenv(env.APIAccessRouterURL, api.URL)
+				t.Setenv(env.APIAccessTokenExchangeURL, signer.URL)
+				t.Setenv(env.APIAccessCAPToken, capToken)
+				client, err := grafanaclient.New(grafanaclient.WithAudiences(sdkapp.TokenExchangeAudiences(sdkManifest(t, m.manifest))...))
 				require.NoError(t, err)
 
 				ctx := t.Context()
-				if tc.obo {
+				if !tc.obo {
+					ctx, err = sdkauth.WithRequestNamespace(ctx, tc.namespace)
+					require.NoError(t, err)
+				} else {
 					inbound, err := exchanger.Exchange(ctx, authnlib.TokenExchangeRequest{
 						Namespace: tc.namespace, Audiences: []string{"example-app"},
 						SubjectToken: sdkTestIDToken(t, tc.namespace),
@@ -117,7 +119,7 @@ func TestSDKLocalTokenRoundTrip(t *testing.T) {
 					require.NoError(t, err)
 					ctx = types.WithAuthInfo(ctx, caller)
 				}
-				req, err := http.NewRequestWithContext(ctx, http.MethodGet, api.URL+"/apis/dashboard.grafana.app/v1/namespaces/"+tc.namespace+"/dashboards", nil)
+				req, err := client.NewRequest(ctx, http.MethodGet, "/apis/dashboard.grafana.app/v1/namespaces/"+tc.namespace+"/dashboards", nil)
 				require.NoError(t, err)
 				rsp, err := client.Do(req)
 				require.NoError(t, err)
@@ -145,6 +147,17 @@ func TestSDKLocalTokenRoundTrip(t *testing.T) {
 			})
 		}
 	}
+}
+
+// sdkManifest converts an app-sdk manifest to the plugin SDK's, which has the
+// same JSON form.
+func sdkManifest(t *testing.T, m *app.ManifestData) sdkapp.ManifestData {
+	t.Helper()
+	raw, err := json.Marshal(m)
+	require.NoError(t, err)
+	var out sdkapp.ManifestData
+	require.NoError(t, json.Unmarshal(raw, &out))
+	return out
 }
 
 // sdkTestIdentity is what the test API returns about the authenticated identity:

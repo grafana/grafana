@@ -28,7 +28,7 @@ func (b *manifestBuilder) GetOpenAPIDefinitions() common.GetOpenAPIDefinitions {
 		if b.manifest != nil {
 			maps.Copy(base, kindstore.LoadOpenAPIDefinitions(ref, b.group, b.manifest))
 
-			// Server-side apply finds manifest GVKs through these generic route models.
+			// The route builder needs models for the unstructured Go types.
 			base[openapiutil.GetCanonicalTypeName(unstructured.Unstructured{})] = b.unstructuredOpenAPIDefinition("")
 			base[openapiutil.GetCanonicalTypeName(unstructured.UnstructuredList{})] = b.unstructuredOpenAPIDefinition("List")
 		}
@@ -36,7 +36,7 @@ func (b *manifestBuilder) GetOpenAPIDefinitions() common.GetOpenAPIDefinitions {
 	}
 }
 
-// unstructuredOpenAPIDefinition adds the GVK metadata required by server-side apply.
+// unstructuredOpenAPIDefinition identifies kinds sharing a generic route model.
 func (b *manifestBuilder) unstructuredOpenAPIDefinition(kindSuffix string) common.OpenAPIDefinition {
 	s := spec.Schema{SchemaProps: spec.SchemaProps{Type: []string{"object"}}}
 	gvks := []any{}
@@ -242,10 +242,8 @@ func (b *manifestBuilder) postProcessManifestKinds(oas *spec3.OpenAPI, root stri
 // postProcessManifestKinds points every one of those bodies at the kind's own
 // schema, which leaves the models in the spec with nothing referring to them.
 //
-// They stay in GetOpenAPIDefinitions, which is a different consumer: server-side
-// apply resolves a manifest GVK through the group-version-kind extension on
-// them. That is the server's own bookkeeping, and a client reading this spec has
-// the kind's real schema instead.
+// They stay in GetOpenAPIDefinitions for route generation. Field management uses
+// separate per-kind CRD models, including their declared merge topology.
 func (b *manifestBuilder) dropUnstructuredModels(oas *spec3.OpenAPI, version string) {
 	if b.manifest == nil || oas.Components == nil || oas.Components.Schemas == nil {
 		return

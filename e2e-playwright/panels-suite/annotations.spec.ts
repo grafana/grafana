@@ -2,6 +2,8 @@ import { type Locator, type Page } from '@playwright/test';
 
 import { type DashboardPage, type E2ESelectorGroups, expect, test } from '@grafana/plugin-e2e';
 
+import { PINNED_FLAGS } from '../dashboard-new-layouts/pinnedFlags';
+
 const DASHBOARD_UID = 'ad7p5pj';
 
 // "wip annotations panel" plots a static CSV with a point at 2025-10-02 10:57:59 UTC.
@@ -11,7 +13,7 @@ const LOAD_ORDER_PANEL_TITLE = 'wip annotations panel';
 // Outside 10:30-11:30, inside the 10:00-12:00 range that one zoom out gives.
 const ANNOTATION_TIME = Date.UTC(2025, 9, 2, 10, 10);
 
-test.use({ viewport: { width: 1000, height: 1440 } });
+test.use({ openFeature: { flags: PINNED_FLAGS }, viewport: { width: 1000, height: 1440 } });
 
 test.describe('Panels test: Annotations', { tag: ['@panels', '@annotations'] }, () => {
   test('renders a marker after zooming out from a range without annotations, when the plot drew before annotations loaded', async ({

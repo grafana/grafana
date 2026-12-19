@@ -42,7 +42,6 @@ import {
   AnnoKeyUpdatedTimestamp,
   DeprecatedInternalId,
 } from 'app/features/apiserver/types';
-import { convertRowsToGridPanels, type LegacyRow } from 'app/features/dashboard/state/convertRowsToGridPanels';
 import { GRID_ROW_HEIGHT } from 'app/features/dashboard-scene/serialization/const';
 import { validateFiltersOrigin } from 'app/features/dashboard-scene/serialization/sceneVariablesSetToVariables';
 import { getDefaultDataSourceRef } from 'app/features/dashboard-scene/serialization/transformSceneToSaveModelSchemaV2';
@@ -54,6 +53,7 @@ import {
   transformVariableHideToEnum,
   transformVariableRefreshToEnum,
 } from 'app/features/dashboard-scene/serialization/transformToV2TypesUtils';
+import { convertRowsToGridPanels, type LegacyRow } from 'app/features/dashboard/state/convertRowsToGridPanels';
 import { type DashboardDataDTO, type DashboardDTO } from 'app/types/dashboard';
 
 import { type DashboardWithAccessInfo, type DashboardWithLoadInfo } from './types';
@@ -167,6 +167,7 @@ export function ensureV2Response(
     liveNow: dashboard.liveNow ?? Boolean(dashboardDefaults.liveNow),
     editable: dashboard.editable ?? dashboardDefaults.editable,
     ...(dashboard.revision !== undefined && { revision: dashboard.revision }),
+    ...(dashboard.hideControlsInKiosk === true && { hideControlsInKiosk: true }),
     timeSettings: {
       from: dashboard.time?.from || timeSettingsDefaults.from,
       to: dashboard.time?.to || timeSettingsDefaults.to,

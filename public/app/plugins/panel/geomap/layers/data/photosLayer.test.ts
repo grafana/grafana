@@ -1,7 +1,7 @@
+import Photo from 'ol-ext/style/Photo';
 import type Feature from 'ol/Feature';
 import type OpenLayersMap from 'ol/Map';
 import VectorImage from 'ol/layer/VectorImage';
-import Photo from 'ol-ext/style/Photo';
 
 import {
   createTheme,

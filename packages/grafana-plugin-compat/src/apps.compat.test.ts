@@ -14,7 +14,7 @@ jest.mock('@grafana/runtime', () => ({
 
 const mockBackendSrv = getMockedBackendSrv();
 
-const mockData: Partial<PluginMeta> = { enabled: true, pinned: true };
+const mockData: Partial<PluginMeta> = { enabled: true };
 
 describe('getPluginSettings', () => {
   beforeEach(() => {

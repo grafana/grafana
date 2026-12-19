@@ -610,9 +610,8 @@ func validateOnDelete(ctx context.Context,
 	if (cascadeDeleteEnabled || finalizer) && forceDeleteFromDeleteOptions(deleteOptions) {
 		msg := "folder force-delete bypassing empty check; its subtree (child folders and dashboards) will be cascade-deleted, along with alert rules and library elements when running in-process (monolith)"
 		if finalizer {
-			// Delete hands these folders to the cascade controller, which removes only child folders and
-			// dashboards.
-			msg = "folder force-delete bypassing empty check; its child folders and dashboards will be deleted by the cascade controller"
+			// Delete hands these folders to the cascade controller, which removes the contents it handles.
+			msg = "folder force-delete bypassing empty check; its contents will be deleted by the cascade controller"
 		}
 		logging.FromContext(ctx).Warn(msg, "folder", f.Name, "namespace", f.Namespace)
 		metrics.record(deleteCheckBypassedForce, blockingKindNone)

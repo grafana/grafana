@@ -1,7 +1,9 @@
 name: External PR Notify Handler
+run-name: "${{ inputs.pr_number && format('Sweep PR #{0}', inputs.pr_number) || 'External PR Notify Handler' }}"
 
-# Consumer-side handler. Triggered by the trigger workflow's run completion,
-# so it executes in THIS repo's trusted context with elevated permissions.
+# Consumer-side handler. Triggered by the trigger workflow's run completion, or by
+# external-pr-notify-sweep with a PR number, so it executes in THIS repo's trusted
+# context with elevated permissions.
 # It carries NO logic: every job mints a short-lived community-triage-app
 # token, checks out the private grafana/community-triage repo (pinned by SHA)
 # into ./community-triage/, and runs the scripts/docker from there. Config
@@ -9,32 +11,128 @@ name: External PR Notify Handler
 # community-triage) is resolved at this repo's root.
 
 on:
-  workflow_run:  # zizmor: ignore[dangerous-triggers]
+  workflow_run:  # zizmor: ignore[dangerous-triggers] the PR is found from the run before triage
     workflows: ["External PR Notify Trigger"]
     types: [completed]
+  # Started by external-pr-notify-sweep for PRs whose trigger run is waiting for approval.
+  # The run name records the PR, so the sweep hands each waiting run over once.
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: PR number
+        required: true
+        type: string
 
 permissions: {}
 
 concurrency:
   # Unique per triggering run so each external PR's handler runs to completion
   # without cancelling others. Branch names are not unique across PRs.
-  group: notify-pr-handler-${{ github.event.workflow_run.id }}
+  group: notify-pr-handler-${{ github.event.workflow_run.id || format('sweep-{0}', inputs.pr_number) }}
   cancel-in-progress: false
 
 env:
   # community-triage logic version this repo is pinned to.
   # Bump deliberately; re-resolve with:
   #   git ls-remote https://github.com/grafana/community-triage main
-  TRIAGE_REF: 95ae47424472d4e243e28a94169703b1f51b9bf8 # trufflehog:ignore
+  TRIAGE_REF: 731d2165cbef41d1d0b82f3c704a42fa0786ee49 # trufflehog:ignore
 
 jobs:
+  resolve:
+    name: Resolve the PR from the triggering run
+    runs-on: ubuntu-arm64-small
+    timeout-minutes: 5
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    permissions:
+      contents: read       # checkout the resolve action
+      actions: read        # download trigger artifact
+      pull-requests: read  # check the PR against the run
+    outputs:
+      pr_number: ${{ steps.eligible.outputs.pr_number }}
+      author: ${{ steps.pr.outputs.author || steps.named.outputs.author }}
+    steps:
+      - name: Checkout the resolve action
+        if: github.event_name == 'workflow_run'
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/actions/resolve-workflow-run-pr
+
+      - name: Download PR number
+        if: github.event_name == 'workflow_run'
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c  # v8.0.1
+        with:
+          name: pr-number
+          path: /tmp/pr-number
+          github-token: ${{ github.token }}
+          run-id: ${{ github.event.workflow_run.id }}
+
+      - name: Resolve the PR from the triggering run
+        id: pr
+        if: github.event_name == 'workflow_run'
+        uses: ./.github/actions/resolve-workflow-run-pr
+        with:
+          pr-number-file: /tmp/pr-number/pr-number.txt
+
+      - name: Read the PR the sweep named
+        id: named
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ inputs.pr_number }}
+        run: |
+          if ! [[ "$PR_NUMBER" =~ ^[0-9]+$ ]]; then
+            echo "::error::pr_number must be a number"
+            exit 1
+          fi
+          PR=$(gh api "repos/$REPO/pulls/$PR_NUMBER")
+          if [[ "$(jq -r .state <<<"$PR")" != "open" ]]; then
+            echo "::notice::PR #$PR_NUMBER is not open"
+            exit 0
+          fi
+          {
+            printf 'number=%s\n' "$PR_NUMBER"
+            printf 'author=%s\n' "$(jq -r .user.login <<<"$PR")"
+            printf 'author_association=%s\n' "$(jq -r .author_association <<<"$PR")"
+            printf 'labels=%s\n' "$(jq -c '[.labels[].name]' <<<"$PR")"
+          } >>"$GITHUB_OUTPUT"
+
+      - name: Check the PR still needs triage
+        id: eligible
+        if: steps.pr.outputs.number != '' || steps.named.outputs.number != ''
+        env:
+          PR_NUMBER: ${{ steps.pr.outputs.number || steps.named.outputs.number }}
+          LABELS: ${{ steps.pr.outputs.labels || steps.named.outputs.labels }}
+          ASSOCIATION: ${{ steps.pr.outputs.author_association || steps.named.outputs.author_association }}
+        run: |
+          # Same filter as the trigger, against the PR's current state on GitHub.
+          if jq -e 'index("pr/auto-triaged")' <<<"$LABELS" >/dev/null; then
+            echo "::notice::PR #$PR_NUMBER is already triaged"
+            exit 0
+          fi
+          case "$ASSOCIATION" in
+            NONE|FIRST_TIME_CONTRIBUTOR|FIRST_TIMER|CONTRIBUTOR) ;;
+            *)
+              echo "::notice::PR #$PR_NUMBER author is $ASSOCIATION, not an external contributor"
+              exit 0
+              ;;
+          esac
+          printf 'pr_number=%s\n' "$PR_NUMBER" >> "$GITHUB_OUTPUT"
+
   triage:
     name: Triage external PR
     runs-on: ubuntu-latest
-    if: github.event.workflow_run.conclusion == 'success'
+    timeout-minutes: 15
+    needs: resolve
+    if: needs.resolve.outputs.pr_number != ''
+    # Two pushes can start two handlers for one PR. Running triage one at a time per PR means
+    # the second starts after the first added pr/auto-triaged, and its metadata step skips.
+    concurrency:
+      group: notify-pr-triage-${{ needs.resolve.outputs.pr_number }}
+      cancel-in-progress: false
     permissions:
       contents: read      # checkout config + CODEOWNERS
-      actions: read        # download trigger artifact
       pull-requests: write # add classification and auto-triaged labels
       id-token: write      # vault OIDC token exchange
     outputs:
@@ -61,23 +159,11 @@ jobs:
       is_champion: ${{ steps.metadata.outputs.is_champion }}
 
     steps:
-      - name: Download PR number
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c  # v8.0.1
-        with:
-          name: pr-number
-          path: /tmp/pr-number
-          github-token: ${{ github.token }}
-          run-id: ${{ github.event.workflow_run.id }}
-
       - name: Get PR number
         id: validate
+        env:
+          PR_NUMBER: ${{ needs.resolve.outputs.pr_number }}
         run: |
-          PR_NUMBER=$(cat /tmp/pr-number/pr-number.txt)
-          if ! [[ "$PR_NUMBER" =~ ^[0-9]+$ ]]; then
-            echo "::error::Invalid PR number: $PR_NUMBER"
-            exit 1
-          fi
-
           echo "Processing PR #$PR_NUMBER"
           printf '%s\n' "pr_number=$PR_NUMBER" >> "$GITHUB_OUTPUT"
 
@@ -89,6 +175,7 @@ jobs:
             .github/team-notifications-config.json
             .github/actions/setup-node
             .github/CODEOWNERS
+            .github/community-champions.json
 
       - name: Setup Node.js
         uses: ./.github/actions/setup-node
@@ -115,6 +202,33 @@ jobs:
           persist-credentials: false
           sparse-checkout: |
             .github/workflows/scripts
+
+      - name: Apply community/champion label if author is a known champion
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ steps.validate.outputs.pr_number }}
+          PR_AUTHOR: ${{ needs.resolve.outputs.author }}
+          REPO: ${{ github.repository }}
+        run: |
+          if [ ! -f ".github/community-champions.json" ]; then
+            echo "::notice::No community-champions.json found, skipping champion check"
+          else
+            IS_CHAMPION=$(node -e "
+              const data = JSON.parse(require('fs').readFileSync('.github/community-champions.json', 'utf-8'));
+              const list = Array.isArray(data.champions) ? data.champions : [];
+              const author = process.env.PR_AUTHOR || '';
+              const match = list.some(h => typeof h === 'string' && h.toLowerCase() === author.toLowerCase());
+              process.stdout.write(match ? 'true' : 'false');
+            ")
+            echo "Author: $PR_AUTHOR | Champion: $IS_CHAMPION"
+            if [ "$IS_CHAMPION" = "true" ]; then
+              gh label create "community/champion" \
+                --color "FFD700" \
+                --description "Opened by a community champion" \
+                --repo "$REPO" 2>/dev/null || true
+              gh pr edit "$PR_NUMBER" --repo "$REPO" --add-label "community/champion"
+            fi
+          fi
 
       - name: Get PR metadata
         id: metadata
@@ -177,6 +291,7 @@ jobs:
   review:
     name: Docker-isolated Oz review
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     needs: triage
     if: needs.triage.outputs.skip_processing != 'true' && needs.triage.outputs.has_enabled_team == 'true' && needs.triage.outputs.agent_review == 'true'
     permissions:
@@ -426,6 +541,7 @@ jobs:
   notify:
     name: Notify teams
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     needs: [triage, review]
     if: always() && needs.triage.result == 'success' && needs.triage.outputs.skip_processing != 'true' && needs.triage.outputs.has_enabled_team == 'true'
     permissions:

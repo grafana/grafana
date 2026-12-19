@@ -277,8 +277,15 @@ describe('TextNGPanel', () => {
       setup(props, CoreApp.PanelEditor);
 
       expect(await screen.findByRole('radio', { name: 'Split' })).toBeChecked();
-      expect(screen.getByRole('textbox')).toHaveValue('# Hello');
+      expect(await screen.findByRole('textbox')).toHaveTextContent('# Hello');
+      expect(screen.queryByRole('radio', { name: 'CSS' })).not.toBeInTheDocument();
       expect(screen.getByTestId(PREVIEW_TEST_ID).innerHTML).toContain('<h1');
+    });
+
+    it('warns when the stylesheet exceeds the limit', async () => {
+      const props = createProps(replaceVariablesMock, { options: { mode: TextMode.HTML, css: 'x'.repeat(100_001) } });
+      renderPanel(props, CoreApp.PanelEditor);
+      expect(await screen.findByText(/Only the first 100,000 characters of CSS/)).toBeVisible();
     });
 
     describe('view mode', () => {
@@ -301,6 +308,15 @@ describe('TextNGPanel', () => {
         expect(await screen.findByRole('radio', { name: 'Write' })).toBeChecked();
       });
 
+      it('restores the CSS file across editor remounts', async () => {
+        const props = createProps(replaceVariablesMock, { options: { content: 'hello', mode: TextMode.HTML } });
+        const { unmount } = renderPanel(props, CoreApp.PanelEditor);
+        await userEvent.click(await screen.findByRole('radio', { name: 'CSS' }));
+        unmount();
+        renderPanel(props, CoreApp.PanelEditor);
+        expect(await screen.findByRole('radio', { name: 'CSS' })).toBeChecked();
+      });
+
       it('resets to the split view once the panel is actually shown outside edit mode', async () => {
         const props = createProps(replaceVariablesMock, { options: { content: 'hello', mode: TextMode.Markdown } });
 
@@ -319,6 +335,26 @@ describe('TextNGPanel', () => {
 
         renderPanel(createProps(replaceVariablesMock, { options }), CoreApp.PanelEditor);
         expect(await screen.findByRole('radio', { name: 'Split' })).toBeChecked();
+      });
+    });
+
+    it('preserves the HTML stylesheet in options when switching to Markdown', async () => {
+      const onOptionsChange = jest.fn();
+      setup(
+        createProps(replaceVariablesMock, {
+          options: { content: 'hello', mode: TextMode.HTML, css: 'p { color: red }' },
+          onOptionsChange,
+        }),
+        CoreApp.PanelEditor
+      );
+
+      await userEvent.click(await screen.findByRole('button', { name: /^Text mode/ }));
+      await userEvent.click(screen.getByRole('menuitemradio', { name: 'Markdown' }));
+      expect(onOptionsChange).toHaveBeenCalledWith({
+        content: 'hello',
+        mode: TextMode.Markdown,
+        frameIndex: 0,
+        css: 'p { color: red }',
       });
     });
 

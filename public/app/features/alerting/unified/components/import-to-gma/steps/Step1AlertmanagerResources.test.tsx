@@ -6,7 +6,11 @@ import React, { useEffect } from 'react';
 import { FormProvider, useForm } from 'react-hook-form';
 import { getWrapper, render, screen, testWithFeatureToggles, waitFor, within } from 'test/test-utils';
 
-import { type AlertManagerDataSourceJsonData, AlertManagerImplementation } from '@grafana/alerting/internal';
+import {
+  type AlertManagerDataSourceJsonData,
+  AlertManagerImplementation,
+  useAlertmanagerDataSources,
+} from '@grafana/alerting/internal';
 import { mockBoundingClientRect } from '@grafana/test-utils';
 import { useAppNotification } from 'app/core/copy/appNotification';
 import { setupMswServer } from 'app/features/alerting/unified/mockApi';
@@ -33,9 +37,20 @@ const server = setupMswServer();
 // Toasts are reported through app notifications, so that is where drop-confirmation text has to be
 // asserted — it never reaches the DOM from here.
 jest.mock('app/core/copy/appNotification');
+jest.mock('@grafana/alerting/internal', () =>
+  jest.requireActual('test/helpers/partialMock').partialMock(jest.requireActual('@grafana/alerting/internal'), {
+    useAlertmanagerDataSources: jest.fn(),
+  })
+);
 const notifySuccess = jest.fn();
 
 // Wrapper to provide react-hook-form context
+// The data source picker shows a spinner until the Alertmanager types load. Waiting for it keeps the
+// state update inside the test.
+async function waitForDataSourcePicker() {
+  await waitFor(() => expect(screen.queryByTestId('Spinner')).not.toBeInTheDocument());
+}
+
 function TestWrapper({
   children,
   defaultValues,
@@ -114,6 +129,9 @@ describe('Step1AlertmanagerResources', () => {
   });
 
   beforeEach(() => {
+    jest
+      .mocked(useAlertmanagerDataSources)
+      .mockImplementation(jest.requireActual('@grafana/alerting/internal').useAlertmanagerDataSources);
     setupDataSources(alertmanagerDataSource);
     grantUserPermissions([AccessControlAction.AlertingNotificationsWrite]);
     notifySuccess.mockClear();
@@ -274,12 +292,13 @@ describe('Step1AlertmanagerResources', () => {
       expect(notifySuccess).toHaveBeenCalledWith('Configuration file uploaded', 'am.yaml');
     });
 
-    it('should render datasource picker when datasource source selected', () => {
+    it('should render datasource picker when datasource source selected', async () => {
       render(
         <TestWrapper defaultValues={{ notificationsSource: 'datasource' }}>
           <Step1Content {...defaultStep1Props} />
         </TestWrapper>
       );
+      await waitForDataSourcePicker();
 
       const alertmanagerDataSourceLabels = screen.getAllByText(/alertmanager data source/i);
 
@@ -298,12 +317,13 @@ describe('Step1AlertmanagerResources', () => {
       expect(await screen.findByText(/drop template files here or click to upload/i)).toBeInTheDocument();
     });
 
-    it('should NOT render the templates uploader for the datasource source', () => {
+    it('should NOT render the templates uploader for the datasource source', async () => {
       render(
         <TestWrapper defaultValues={{ notificationsSource: 'datasource' }}>
           <Step1Content {...defaultStep1Props} />
         </TestWrapper>
       );
+      await waitForDataSourcePicker();
 
       expect(screen.queryByText(/drop template files here or click to upload/i)).not.toBeInTheDocument();
     });
@@ -676,6 +696,41 @@ describe('Step1AlertmanagerResources', () => {
       // Nothing was picked, so the name isn't filled in from it.
       expect(screen.getByPlaceholderText(/prometheus-prod/i)).toHaveValue('');
     });
+
+    it('disables an option that the Alertmanager list does not have', async () => {
+      jest.mocked(useAlertmanagerDataSources).mockReturnValue({ items: [], isLoading: false });
+      const user = userEvent.setup();
+      render(
+        <TestWrapper defaultValues={{ notificationsSource: 'datasource', policyTreeName: '' }}>
+          <Step1Content {...defaultStep1Props} />
+        </TestWrapper>
+      );
+
+      await user.click(screen.getByRole('combobox'));
+      await user.click(screen.getByText('Alertmanager'));
+
+      expect(screen.getByPlaceholderText(/prometheus-prod/i)).toHaveValue('');
+      expect(screen.queryByText('Failed to load the Alertmanager data sources')).not.toBeInTheDocument();
+    });
+
+    it('shows an error and disables every option when the Alertmanager types fail to load', async () => {
+      jest
+        .mocked(useAlertmanagerDataSources)
+        .mockReturnValue({ items: [], isLoading: false, error: new Error('list request failed') });
+      const user = userEvent.setup();
+      render(
+        <TestWrapper defaultValues={{ notificationsSource: 'datasource', policyTreeName: '' }}>
+          <Step1Content {...defaultStep1Props} />
+        </TestWrapper>
+      );
+
+      expect(screen.getByText('Failed to load the Alertmanager data sources')).toBeInTheDocument();
+
+      await user.click(screen.getByRole('combobox'));
+      await user.click(screen.getByText('Alertmanager'));
+
+      expect(screen.getByPlaceholderText(/prometheus-prod/i)).toHaveValue('');
+    });
   });
 
   describe('AlertmanagerDataSourceSelect auto-population', () => {
@@ -818,13 +873,14 @@ describe('Step1AlertmanagerResources', () => {
       setupAlertmanagersStatus(server);
     });
 
-    it('is not rendered without the feature toggle, even for admins', () => {
+    it('is not rendered without the feature toggle, even for admins', async () => {
       grantUserRole('Admin');
       render(
         <TestWrapper defaultValues={{ notificationsSource: 'datasource' }}>
           <Step1Content {...defaultStep1Props} />
         </TestWrapper>
       );
+      await waitForDataSourcePicker();
 
       expect(screen.queryByRole('switch', { name: /auto-sync/i })).not.toBeInTheDocument();
     });
@@ -1087,13 +1143,14 @@ describe('Step1AlertmanagerResources', () => {
         });
       });
 
-      it('is not rendered for non-admins', () => {
+      it('is not rendered for non-admins', async () => {
         grantUserRole('Editor');
         render(
           <TestWrapper defaultValues={{ notificationsSource: 'datasource' }}>
             <Step1Content {...defaultStep1Props} />
           </TestWrapper>
         );
+        await waitForDataSourcePicker();
 
         expect(screen.queryByRole('switch', { name: /auto-sync/i })).not.toBeInTheDocument();
       });
@@ -1109,13 +1166,14 @@ describe('Step1AlertmanagerResources', () => {
         expect(screen.queryByRole('switch', { name: /auto-sync/i })).not.toBeInTheDocument();
       });
 
-      it('is rendered for admins on the datasource source', () => {
+      it('is rendered for admins on the datasource source', async () => {
         grantUserRole('Admin');
         render(
           <TestWrapper defaultValues={{ notificationsSource: 'datasource' }}>
             <Step1Content {...defaultStep1Props} />
           </TestWrapper>
         );
+        await waitForDataSourcePicker();
 
         expect(screen.getByRole('switch', { name: /auto-sync/i })).toBeInTheDocument();
       });

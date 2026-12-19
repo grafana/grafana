@@ -18,6 +18,7 @@ import (
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	ac "github.com/grafana/grafana/pkg/services/accesscontrol"
+	"github.com/grafana/grafana/pkg/services/accesscontrol/shadow"
 	"github.com/grafana/grafana/pkg/services/authz/zanzana/common"
 	"github.com/grafana/grafana/pkg/services/authz/zanzana/legacyscopes"
 	"github.com/grafana/grafana/pkg/services/user"
@@ -35,6 +36,30 @@ func (c *verbErroringZanzanaClient) List(_ context.Context, req *authzv1.ListReq
 		return nil, errors.New("failed to perform list request")
 	}
 	return c.allResp, nil
+}
+
+type panickingSearchListClient struct {
+	fakeZanzanaClient
+	skipCache bool
+}
+
+func (c *panickingSearchListClient) List(_ context.Context, req *authzv1.ListRequest) (*authzv1.ListResponse, error) {
+	c.skipCache = req.GetOptions().GetSkipcache()
+	panic("Zanzana list panic")
+}
+
+func TestSearchShadowRecoversZanzanaWorkerPanic(t *testing.T) {
+	client := &panickingSearchListClient{}
+	users := &usertest.FakeUserService{ExpectedSearchUsers: user.SearchUserQueryResult{
+		Users: []*user.UserSearchHitDTO{{ID: 3, UID: "target"}},
+	}}
+	resolver := NewZanzanaPermissionResolver(client, users, nil, false)
+	caller := &identity.StaticRequester{OrgID: 1}
+
+	got, err := resolver.SearchUsersPermissions(shadow.WithContext(t.Context()), caller, 1, ac.SearchOptions{Action: "dashboards:read"})
+	require.ErrorContains(t, err, "shadow Zanzana user search panicked")
+	require.Nil(t, got)
+	require.True(t, client.skipCache)
 }
 
 func TestListAllWithPrefix_SkipsFailingAction(t *testing.T) {

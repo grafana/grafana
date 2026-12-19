@@ -13,8 +13,8 @@ import { type RepositoryView } from 'app/api/clients/provisioning/v0alpha1';
 import { AppNotificationList } from 'app/core/components/AppNotifications/AppNotificationList';
 import { contextSrv } from 'app/core/services/context_srv';
 import { AnnoKeyFolder, ManagerKind } from 'app/features/apiserver/types';
-import { getDashboardTemplatesTab } from 'app/features/dashboard/dashgrid/DashboardLibrary/enterprise-components/DashboardTemplatesTabExtension';
 import { setMobileViewport } from 'app/features/dashboard-scene/utils/mobileViewportTestUtils';
+import { getDashboardTemplatesTab } from 'app/features/dashboard/dashgrid/DashboardLibrary/enterprise-components/DashboardTemplatesTabExtension';
 import { setupProvisioningMswServer } from 'app/features/provisioning/mocks/server';
 import { AccessControlAction } from 'app/types/accessControl';
 import { type FolderDTO } from 'app/types/folders';
@@ -122,8 +122,7 @@ describe('NewActionsButton', () => {
     expect(screen.getByRole('menuitem', { name: 'New folder' })).toBeInTheDocument();
   });
 
-  it('should hide New dashboard but keep Import dashboard and New folder on mobile when mobileEditDeprecation is enabled', async () => {
-    setTestFlags({ 'grafana.mobileEditDeprecation': true });
+  it('should hide New dashboard but keep Import dashboard and New folder on mobile', async () => {
     setMobileViewport();
     const { user } = render(
       <CreateNewButton canCreateDashboard canCreateFolder parentFolder={mockParentFolder} isReadOnlyRepo={false} />

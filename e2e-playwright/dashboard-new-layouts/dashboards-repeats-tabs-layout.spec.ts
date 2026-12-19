@@ -9,12 +9,14 @@ import {
   getTabBox,
   moveTab,
 } from './helpers';
+import { PINNED_FLAGS } from './pinnedFlags';
 
 const REPEAT_TITLE_BASE = 'Tab - ';
 const NEW_TITLE_BASE = 'edited tab rep - ';
 const REPEAT_OPTIONS = [1, 2, 3, 4];
 
 test.use({
+  openFeature: { flags: PINNED_FLAGS },
   viewport: { width: 1920, height: 1080 },
 });
 

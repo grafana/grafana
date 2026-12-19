@@ -7,6 +7,8 @@ import (
 	"net/http"
 
 	"k8s.io/apiserver/pkg/endpoints/request"
+
+	"github.com/grafana/grafana/pkg/apimachinery/identity"
 )
 
 // How the router dispatched a request, for the request metrics' route label.
@@ -48,7 +50,8 @@ type requestOutcome struct {
 	// info is the request's info, parsed once by the request metrics for the
 	// verb label and reused by the handler. nil when the request did not
 	// parse, or was not instrumented.
-	info *request.RequestInfo
+	info   *request.RequestInfo
+	caller identity.Requester
 }
 
 // withoutRequestOutcome detaches ctx from its request's outcome, for the
@@ -66,6 +69,12 @@ func outcomeOf(req *http.Request) *requestOutcome {
 func setRoute(req *http.Request, route string) {
 	if outcome := outcomeOf(req); outcome != nil && outcome.route == "" {
 		outcome.route = route
+	}
+}
+
+func setCaller(req *http.Request, caller identity.Requester) {
+	if outcome := outcomeOf(req); outcome != nil {
+		outcome.caller = caller
 	}
 }
 

@@ -13,6 +13,8 @@ type PanelSummaryInfo struct {
 	Transformer   []string        `json:"transformer,omitempty"`  // ids of the transformation steps
 	// Rows define panels as sub objects
 	Collapsed []PanelSummaryInfo `json:"collapsed,omitempty"`
+
+	isV2 bool
 }
 
 type DashboardSummaryInfo struct {

@@ -16,7 +16,7 @@ import (
 	"k8s.io/apiserver/pkg/warning"
 
 	"github.com/grafana/grafana-app-sdk/app"
-	pluginv3 "github.com/grafana/grafana-app-sdk/plugin/genproto/grafana/plugin/v3"
+	pluginproto "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/v3/plugin"
 )
 
 // admissionOps is the set of operations one admission capability is declared for.
@@ -95,7 +95,7 @@ func (s *Store) ValidateAdmission(ctx context.Context, a admission.Attributes) e
 
 // admissionReview sends one AdmissionReview to the plugin, surfaces its warnings
 // and turns a denial into an API error.
-func (s *Store) admissionReview(ctx context.Context, a admission.Attributes) (*pluginv3.AdmissionReviewResponse, error) {
+func (s *Store) admissionReview(ctx context.Context, a admission.Attributes) (*pluginproto.AdmissionReviewResponse, error) {
 	op, ok := admissionOperation(a.GetOperation())
 	if !ok {
 		// Unreachable: newAdmissionOps only records the three operations the v3
@@ -105,12 +105,12 @@ func (s *Store) admissionReview(ctx context.Context, a admission.Attributes) (*p
 			"admission hook for %s cannot review a %q request", s.gvk.Kind, a.GetOperation()))
 	}
 
-	gvk := &pluginv3.GroupVersionKind{}
+	gvk := &pluginproto.GroupVersionKind{}
 	gvk.SetGroup(s.gvk.Group)
 	gvk.SetVersion(s.gvk.Version)
 	gvk.SetKind(s.gvk.Kind)
 
-	req := &pluginv3.AdmissionReviewRequest{}
+	req := &pluginproto.AdmissionReviewRequest{}
 	req.SetOperation(op)
 	req.SetKind(gvk)
 	// DELETE carries only the stored object; CREATE carries only the incoming one.
@@ -181,7 +181,7 @@ func (s *Store) applyMutation(obj runtime.Object, raw []byte) error {
 
 // admissionDenied converts the plugin's status into an API error, mirroring how
 // the apiserver reports a rejection from an admission webhook.
-func (s *Store) admissionDenied(status *pluginv3.StatusResult) error {
+func (s *Store) admissionDenied(status *pluginproto.StatusResult) error {
 	out := metav1.Status{
 		Status:  metav1.StatusFailure,
 		Message: fmt.Sprintf("admission hook for %s denied the request", s.gvk.Kind),
@@ -210,7 +210,7 @@ func (s *Store) admissionDenied(status *pluginv3.StatusResult) error {
 	return &apierrors.StatusError{ErrStatus: out}
 }
 
-func admissionDetails(details *pluginv3.StatusDetails) *metav1.StatusDetails {
+func admissionDetails(details *pluginproto.StatusDetails) *metav1.StatusDetails {
 	if details == nil {
 		return nil
 	}
@@ -234,16 +234,16 @@ func admissionDetails(details *pluginv3.StatusDetails) *metav1.StatusDetails {
 	return out
 }
 
-func admissionOperation(op admission.Operation) (pluginv3.AdmissionReviewRequest_Operation, bool) {
+func admissionOperation(op admission.Operation) (pluginproto.AdmissionReviewRequest_Operation, bool) {
 	switch op {
 	case admission.Create:
-		return pluginv3.AdmissionReviewRequest_OPERATION_CREATE, true
+		return pluginproto.AdmissionReviewRequest_OPERATION_CREATE, true
 	case admission.Update:
-		return pluginv3.AdmissionReviewRequest_OPERATION_UPDATE, true
+		return pluginproto.AdmissionReviewRequest_OPERATION_UPDATE, true
 	case admission.Delete:
-		return pluginv3.AdmissionReviewRequest_OPERATION_DELETE, true
+		return pluginproto.AdmissionReviewRequest_OPERATION_DELETE, true
 	case admission.Connect:
 		// should not be called
 	}
-	return pluginv3.AdmissionReviewRequest_OPERATION_UNSPECIFIED, false
+	return pluginproto.AdmissionReviewRequest_OPERATION_UNSPECIFIED, false
 }

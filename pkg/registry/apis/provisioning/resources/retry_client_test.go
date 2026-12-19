@@ -117,7 +117,7 @@ func TestRetryResourceInterface_Create(t *testing.T) {
 		{
 			name: "success on first attempt",
 			setupMock: func(m *MockDynamicResourceInterface) {
-				m.On("Create", mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(&unstructured.Unstructured{}, nil).Once()
+				m.On("Create", mock.Anything, mock.Anything, mock.Anything).Return(&unstructured.Unstructured{}, nil).Once()
 			},
 			backoff:       defaultRetryBackoff(),
 			expectedCalls: 1,
@@ -126,9 +126,9 @@ func TestRetryResourceInterface_Create(t *testing.T) {
 		{
 			name: "success after transient errors",
 			setupMock: func(m *MockDynamicResourceInterface) {
-				m.On("Create", mock.Anything, mock.Anything, mock.Anything, mock.Anything).
+				m.On("Create", mock.Anything, mock.Anything, mock.Anything).
 					Return(nil, apierrors.NewServiceUnavailable("service unavailable")).Twice()
-				m.On("Create", mock.Anything, mock.Anything, mock.Anything, mock.Anything).
+				m.On("Create", mock.Anything, mock.Anything, mock.Anything).
 					Return(&unstructured.Unstructured{}, nil).Once()
 			},
 			backoff: wait.Backoff{
@@ -144,7 +144,7 @@ func TestRetryResourceInterface_Create(t *testing.T) {
 		{
 			name: "max retries exceeded",
 			setupMock: func(m *MockDynamicResourceInterface) {
-				m.On("Create", mock.Anything, mock.Anything, mock.Anything, mock.Anything).
+				m.On("Create", mock.Anything, mock.Anything, mock.Anything).
 					Return(nil, apierrors.NewServiceUnavailable("service unavailable"))
 			},
 			backoff: wait.Backoff{
@@ -160,7 +160,7 @@ func TestRetryResourceInterface_Create(t *testing.T) {
 		{
 			name: "non-transient error - no retry",
 			setupMock: func(m *MockDynamicResourceInterface) {
-				m.On("Create", mock.Anything, mock.Anything, mock.Anything, mock.Anything).
+				m.On("Create", mock.Anything, mock.Anything, mock.Anything).
 					Return(nil, apierrors.NewBadRequest("bad request")).Once()
 			},
 			backoff:       defaultRetryBackoff(),
@@ -190,9 +190,9 @@ func TestRetryResourceInterface_Create(t *testing.T) {
 
 func TestRetryResourceInterface_Update(t *testing.T) {
 	mockClient := &MockDynamicResourceInterface{}
-	mockClient.On("Update", mock.Anything, mock.Anything, mock.Anything, mock.Anything).
+	mockClient.On("Update", mock.Anything, mock.Anything, mock.Anything).
 		Return(nil, apierrors.NewServiceUnavailable("service unavailable")).Once()
-	mockClient.On("Update", mock.Anything, mock.Anything, mock.Anything, mock.Anything).
+	mockClient.On("Update", mock.Anything, mock.Anything, mock.Anything).
 		Return(&unstructured.Unstructured{}, nil).Once()
 
 	retryClient := newRetryResourceInterface(mockClient, wait.Backoff{
@@ -213,9 +213,9 @@ func TestRetryResourceInterface_Update(t *testing.T) {
 
 func TestRetryResourceInterface_Get(t *testing.T) {
 	mockClient := &MockDynamicResourceInterface{}
-	mockClient.On("Get", mock.Anything, mock.Anything, mock.Anything, mock.Anything).
+	mockClient.On("Get", mock.Anything, mock.Anything, mock.Anything).
 		Return(nil, apierrors.NewServerTimeout(schema.GroupResource{}, "operation", 0)).Twice()
-	mockClient.On("Get", mock.Anything, mock.Anything, mock.Anything, mock.Anything).
+	mockClient.On("Get", mock.Anything, mock.Anything, mock.Anything).
 		Return(&unstructured.Unstructured{}, nil).Once()
 
 	retryClient := newRetryResourceInterface(mockClient, wait.Backoff{
@@ -235,9 +235,9 @@ func TestRetryResourceInterface_Get(t *testing.T) {
 
 func TestRetryResourceInterface_Delete(t *testing.T) {
 	mockClient := &MockDynamicResourceInterface{}
-	mockClient.On("Delete", mock.Anything, mock.Anything, mock.Anything, mock.Anything).
+	mockClient.On("Delete", mock.Anything, mock.Anything, mock.Anything).
 		Return(apierrors.NewTooManyRequests("too many requests", 0)).Once()
-	mockClient.On("Delete", mock.Anything, mock.Anything, mock.Anything, mock.Anything).
+	mockClient.On("Delete", mock.Anything, mock.Anything, mock.Anything).
 		Return(nil).Once()
 
 	retryClient := newRetryResourceInterface(mockClient, wait.Backoff{
@@ -278,9 +278,9 @@ func TestRetryResourceInterface_List(t *testing.T) {
 
 func TestRetryResourceInterface_Patch(t *testing.T) {
 	mockClient := &MockDynamicResourceInterface{}
-	mockClient.On("Patch", mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything).
+	mockClient.On("Patch", mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything).
 		Return(nil, &net.OpError{Op: "read", Err: errors.New("connection refused")}).Once()
-	mockClient.On("Patch", mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything).
+	mockClient.On("Patch", mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything).
 		Return(&unstructured.Unstructured{}, nil).Once()
 
 	retryClient := newRetryResourceInterface(mockClient, wait.Backoff{
@@ -300,9 +300,9 @@ func TestRetryResourceInterface_Patch(t *testing.T) {
 
 func TestRetryResourceInterface_Apply(t *testing.T) {
 	mockClient := &MockDynamicResourceInterface{}
-	mockClient.On("Apply", mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything).
+	mockClient.On("Apply", mock.Anything, mock.Anything, mock.Anything, mock.Anything).
 		Return(nil, apierrors.NewServiceUnavailable("service unavailable")).Once()
-	mockClient.On("Apply", mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything).
+	mockClient.On("Apply", mock.Anything, mock.Anything, mock.Anything, mock.Anything).
 		Return(&unstructured.Unstructured{}, nil).Once()
 
 	retryClient := newRetryResourceInterface(mockClient, wait.Backoff{
@@ -405,7 +405,7 @@ func TestRetryResourceInterface_Watch(t *testing.T) {
 
 func TestRetryResourceInterface_ContextCancellation(t *testing.T) {
 	mockClient := &MockDynamicResourceInterface{}
-	mockClient.On("Create", mock.Anything, mock.Anything, mock.Anything, mock.Anything).
+	mockClient.On("Create", mock.Anything, mock.Anything, mock.Anything).
 		Return(nil, apierrors.NewServiceUnavailable("service unavailable")).Maybe()
 
 	retryClient := newRetryResourceInterface(mockClient, wait.Backoff{
@@ -433,12 +433,12 @@ func TestRetryResourceInterface_ExponentialBackoff(t *testing.T) {
 	callCount := 0
 
 	// Set up expectations for multiple calls
-	mockClient.On("Create", mock.Anything, mock.Anything, mock.Anything, mock.Anything).
+	mockClient.On("Create", mock.Anything, mock.Anything, mock.Anything).
 		Run(func(args mock.Arguments) {
 			callCount++
 		}).
 		Return(nil, apierrors.NewServiceUnavailable("service unavailable")).Twice()
-	mockClient.On("Create", mock.Anything, mock.Anything, mock.Anything, mock.Anything).
+	mockClient.On("Create", mock.Anything, mock.Anything, mock.Anything).
 		Run(func(args mock.Arguments) {
 			callCount++
 		}).
@@ -471,7 +471,7 @@ func TestRetryResourceInterface_MaxDelayRespected(t *testing.T) {
 	callCount := 0
 
 	// Set up expectations for multiple calls - always return transient error
-	mockClient.On("Create", mock.Anything, mock.Anything, mock.Anything, mock.Anything).
+	mockClient.On("Create", mock.Anything, mock.Anything, mock.Anything).
 		Run(func(args mock.Arguments) {
 			callCount++
 		}).

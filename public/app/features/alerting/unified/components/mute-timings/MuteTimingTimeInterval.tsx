@@ -5,7 +5,7 @@ import { useFieldArray, useFormContext } from 'react-hook-form';
 
 import { type GrafanaTheme2 } from '@grafana/data';
 import { Trans, t } from '@grafana/i18n';
-import { Button, Field, FieldSet, Icon, InlineSwitch, Input, Stack, useStyles2 } from '@grafana/ui';
+import { Box, Button, Field, FieldSet, Icon, InlineSwitch, Input, Stack, useStyles2 } from '@grafana/ui';
 
 import { useAlertmanager } from '../../state/AlertmanagerContext';
 import { type MuteTimingFields } from '../../types/mute-timing-form';
@@ -48,101 +48,110 @@ export const MuteTimingTimeInterval = () => {
             return (
               <div key={timeInterval.id} className={styles.timeIntervalSection}>
                 <MuteTimingTimeRange intervalIndex={timeIntervalIndex} />
-                <Field
-                  label={t('alerting.mute-timing-time-interval.label-location', 'Location')}
-                  invalid={Boolean(errors.time_intervals?.[timeIntervalIndex]?.location)}
-                  error={errors.time_intervals?.[timeIntervalIndex]?.location?.message}
-                >
-                  <TimezoneSelect
-                    prefix={<Icon name="map-marker" />}
-                    width={50}
-                    onChange={(selectedTimezone) => {
-                      setValue(`time_intervals.${timeIntervalIndex}.location`, selectedTimezone.value);
-                    }}
-                    // @ts-ignore react-hook-form doesn't handle nested field arrays well
-                    defaultValue={{ label: timeInterval.location, value: timeInterval.location }}
-                    data-testid="mute-timing-location"
-                  />
-                </Field>
-                <Field label={t('alerting.mute-timing-time-interval.label-days-of-the-week', 'Days of the week')}>
-                  <DaysOfTheWeek
-                    onChange={(daysOfWeek) => {
-                      setValue(`time_intervals.${timeIntervalIndex}.weekdays`, daysOfWeek);
-                    }}
-                    // @ts-ignore react-hook-form doesn't handle nested field arrays well
-                    defaultValue={timeInterval.weekdays}
-                  />
-                </Field>
-                <Field
-                  label={t('alerting.mute-timing-time-interval.label-days-of-the-month', 'Days of the month')}
-                  description={t(
-                    'alerting.mute-timing-time-interval.description-dats-of-the-month',
-                    'The days of the month, 1:31, of a month. Negative values can be used to represent days which begin at the end of the month'
-                  )}
-                  invalid={!!errors.time_intervals?.[timeIntervalIndex]?.days_of_month}
-                  error={errors.time_intervals?.[timeIntervalIndex]?.days_of_month?.message}
-                >
-                  <Input
-                    {...register(`time_intervals.${timeIntervalIndex}.days_of_month`, {
-                      validate: validateDaysOfMonth,
-                    })}
-                    width={50}
-                    // @ts-ignore react-hook-form doesn't handle nested field arrays well
-                    defaultValue={timeInterval.days_of_month}
-                    placeholder={t(
-                      'alerting.mute-timing-time-interval.mute-timing-days-placeholder-example',
-                      'Example: 1, 14:16, -1'
+                <Box display="flex" direction="column" gap={2} marginBottom={2}>
+                  <Field
+                    noMargin
+                    label={t('alerting.mute-timing-time-interval.label-location', 'Location')}
+                    invalid={Boolean(errors.time_intervals?.[timeIntervalIndex]?.location)}
+                    error={errors.time_intervals?.[timeIntervalIndex]?.location?.message}
+                  >
+                    <TimezoneSelect
+                      prefix={<Icon name="map-marker" />}
+                      width={50}
+                      onChange={(selectedTimezone) => {
+                        setValue(`time_intervals.${timeIntervalIndex}.location`, selectedTimezone.value);
+                      }}
+                      // @ts-ignore react-hook-form doesn't handle nested field arrays well
+                      defaultValue={{ label: timeInterval.location, value: timeInterval.location }}
+                      data-testid="mute-timing-location"
+                    />
+                  </Field>
+                  <Field
+                    noMargin
+                    label={t('alerting.mute-timing-time-interval.label-days-of-the-week', 'Days of the week')}
+                  >
+                    <DaysOfTheWeek
+                      onChange={(daysOfWeek) => {
+                        setValue(`time_intervals.${timeIntervalIndex}.weekdays`, daysOfWeek);
+                      }}
+                      // @ts-ignore react-hook-form doesn't handle nested field arrays well
+                      defaultValue={timeInterval.weekdays}
+                    />
+                  </Field>
+                  <Field
+                    noMargin
+                    label={t('alerting.mute-timing-time-interval.label-days-of-the-month', 'Days of the month')}
+                    description={t(
+                      'alerting.mute-timing-time-interval.description-dats-of-the-month',
+                      'The days of the month, 1:31, of a month. Negative values can be used to represent days which begin at the end of the month'
                     )}
-                    data-testid="mute-timing-days"
-                  />
-                </Field>
-                <Field
-                  label={t('alerting.mute-timing-time-interval.label-months', 'Months')}
-                  description={t(
-                    'alerting.mute-timing-time-interval.description-months',
-                    'The months of the year in either numerical or the full calendar month'
-                  )}
-                  invalid={!!errors.time_intervals?.[timeIntervalIndex]?.months}
-                  error={errors.time_intervals?.[timeIntervalIndex]?.months?.message}
-                >
-                  <Input
-                    {...register(`time_intervals.${timeIntervalIndex}.months`, {
-                      validate: (value) =>
-                        validateArrayField(
-                          value,
-                          (month) => MONTHS.includes(month) || (parseInt(month, 10) < 13 && parseInt(month, 10) > 0),
-                          'Invalid month'
-                        ),
-                    })}
-                    width={50}
-                    placeholder={t(
-                      'alerting.mute-timing-time-interval.mute-timing-months-placeholder-example-mayaugust-december',
-                      'Example: 1:3, may:august, december'
+                    invalid={!!errors.time_intervals?.[timeIntervalIndex]?.days_of_month}
+                    error={errors.time_intervals?.[timeIntervalIndex]?.days_of_month?.message}
+                  >
+                    <Input
+                      {...register(`time_intervals.${timeIntervalIndex}.days_of_month`, {
+                        validate: validateDaysOfMonth,
+                      })}
+                      width={50}
+                      // @ts-ignore react-hook-form doesn't handle nested field arrays well
+                      defaultValue={timeInterval.days_of_month}
+                      placeholder={t(
+                        'alerting.mute-timing-time-interval.mute-timing-days-placeholder-example',
+                        'Example: 1, 14:16, -1'
+                      )}
+                      data-testid="mute-timing-days"
+                    />
+                  </Field>
+                  <Field
+                    noMargin
+                    label={t('alerting.mute-timing-time-interval.label-months', 'Months')}
+                    description={t(
+                      'alerting.mute-timing-time-interval.description-months',
+                      'The months of the year in either numerical or the full calendar month'
                     )}
-                    // @ts-ignore react-hook-form doesn't handle nested field arrays well
-                    defaultValue={timeInterval.months}
-                    data-testid="mute-timing-months"
-                  />
-                </Field>
-                <Field
-                  label={t('alerting.mute-timing-time-interval.label-years', 'Years')}
-                  invalid={!!errors.time_intervals?.[timeIntervalIndex]?.years}
-                  error={errors.time_intervals?.[timeIntervalIndex]?.years?.message ?? ''}
-                >
-                  <Input
-                    {...register(`time_intervals.${timeIntervalIndex}.years`, {
-                      validate: (value) => validateArrayField(value, (year) => /^\d{4}$/.test(year), 'Invalid year'),
-                    })}
-                    width={50}
-                    placeholder={t(
-                      'alerting.mute-timing-time-interval.mute-timing-years-placeholder-example',
-                      'Example: 2021:2022, 2030'
-                    )}
-                    // @ts-ignore react-hook-form doesn't handle nested field arrays well
-                    defaultValue={timeInterval.years}
-                    data-testid="mute-timing-years"
-                  />
-                </Field>
+                    invalid={!!errors.time_intervals?.[timeIntervalIndex]?.months}
+                    error={errors.time_intervals?.[timeIntervalIndex]?.months?.message}
+                  >
+                    <Input
+                      {...register(`time_intervals.${timeIntervalIndex}.months`, {
+                        validate: (value) =>
+                          validateArrayField(
+                            value,
+                            (month) => MONTHS.includes(month) || (parseInt(month, 10) < 13 && parseInt(month, 10) > 0),
+                            'Invalid month'
+                          ),
+                      })}
+                      width={50}
+                      placeholder={t(
+                        'alerting.mute-timing-time-interval.mute-timing-months-placeholder-example-mayaugust-december',
+                        'Example: 1:3, may:august, december'
+                      )}
+                      // @ts-ignore react-hook-form doesn't handle nested field arrays well
+                      defaultValue={timeInterval.months}
+                      data-testid="mute-timing-months"
+                    />
+                  </Field>
+                  <Field
+                    noMargin
+                    label={t('alerting.mute-timing-time-interval.label-years', 'Years')}
+                    invalid={!!errors.time_intervals?.[timeIntervalIndex]?.years}
+                    error={errors.time_intervals?.[timeIntervalIndex]?.years?.message ?? ''}
+                  >
+                    <Input
+                      {...register(`time_intervals.${timeIntervalIndex}.years`, {
+                        validate: (value) => validateArrayField(value, (year) => /^\d{4}$/.test(year), 'Invalid year'),
+                      })}
+                      width={50}
+                      placeholder={t(
+                        'alerting.mute-timing-time-interval.mute-timing-years-placeholder-example',
+                        'Example: 2021:2022, 2030'
+                      )}
+                      // @ts-ignore react-hook-form doesn't handle nested field arrays well
+                      defaultValue={timeInterval.years}
+                      data-testid="mute-timing-years"
+                    />
+                  </Field>
+                </Box>
                 <Stack direction="row" gap={2}>
                   <Button
                     type="button"

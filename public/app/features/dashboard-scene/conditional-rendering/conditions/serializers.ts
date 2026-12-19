@@ -11,7 +11,9 @@ import { ConditionalRenderingVariable } from './ConditionalRenderingVariable';
 import { type ConditionalRenderingConditions } from './types';
 
 type ConditionalRenderingConditionsKindTypes =
-  ConditionalRenderingVariableKind | ConditionalRenderingDataKind | ConditionalRenderingTimeRangeSizeKind;
+  | ConditionalRenderingVariableKind
+  | ConditionalRenderingDataKind
+  | ConditionalRenderingTimeRangeSizeKind;
 
 export interface ConditionalRenderingConditionsSerializerRegistryItem extends RegistryItem {
   deserialize(model: ConditionalRenderingConditionsKindTypes): ConditionalRenderingConditions;

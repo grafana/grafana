@@ -206,9 +206,11 @@ func TestStructuralSchemaLeavesDefinitions(t *testing.T) {
 // each value against that schema.
 func TestPruneKeepsOpenObjects(t *testing.T) {
 	for name, open := range map[string]string{
-		"true":         `true`,
-		"empty object": `{"type":"object"}`,
-		"empty":        `{}`,
+		"true":                    `true`,
+		"empty object":            `{"type":"object"}`,
+		"empty":                   `{}`,
+		"vendor metadata":         `{"type":"object","x-catalog-ref":{"kind":"Team"}}`,
+		"untyped vendor metadata": `{"x-catalog-type":"relationship"}`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			s, err := structuralFor(t, `{
@@ -271,4 +273,53 @@ func TestOpenObjectsArePublishedAsPreserveUnknownFields(t *testing.T) {
 		}
 	}
 	require.True(t, found, "spec schema not found in %v", defs)
+}
+
+func TestStructuralMergeExtensions(t *testing.T) {
+	s, err := structuralFor(t, `{
+  "TestKind":{"type":"object","properties":{"spec":{"$ref":"#/components/schemas/spec"}}},
+  "spec":{"type":"object","properties":{
+   "ports":{"$ref":"#/components/schemas/ports"},
+   "tags":{"type":"array","x-kubernetes-list-type":"set","items":{"type":"string"}},
+   "settings":{"type":"object","x-kubernetes-map-type":"atomic","additionalProperties":{"type":"string"}}
+  }},
+  "ports":{"type":"array","x-kubernetes-list-type":"map","x-kubernetes-list-map-keys":["name"],"items":{
+   "type":"object","properties":{"name":{"type":"string"}},"required":["name"]
+  }}
+ }`)
+	require.NoError(t, err)
+	props := s.structural.Properties["spec"].Properties
+	require.Equal(t, "map", *props["ports"].XListType)
+	require.Equal(t, []string{"name"}, props["ports"].XListMapKeys)
+	require.Equal(t, "set", *props["tags"].XListType)
+	require.Equal(t, "atomic", *props["settings"].XMapType)
+}
+
+func TestPruneNonNullableNulls(t *testing.T) {
+	s, err := structuralFor(t, `{
+  "TestKind":{"type":"object","properties":{"spec":{"type":"object","properties":{
+   "optional":{"type":"string"},"defaulted":{"type":"string","default":"value"},"nullable":{"type":"string","nullable":true}
+  }}}}
+ }`)
+	require.NoError(t, err)
+	obj := newTestResource()
+	obj.Object["spec"] = map[string]any{"optional": nil, "defaulted": nil, "nullable": nil}
+	s.PrepareForCreate(t.Context(), obj)
+	require.Equal(t, map[string]any{"defaulted": "value", "nullable": nil}, obj.Object["spec"])
+}
+
+func TestOpenAPIDefinitionSurvivesUnsupportedMergeMarkerSource(t *testing.T) {
+	for _, property := range []string{
+		`{"type":"number","exclusiveMinimum":3}`,
+		`{"type":"object","discriminator":{"propertyName":"kind"}}`,
+	} {
+		t.Run(property, func(t *testing.T) {
+			manifest := testManifest(t)
+			version := &manifest.Versions[0]
+			version.Kinds[0].Schema = testVersionSchema(t, `{"TestKind":{"type":"object","properties":{"spec":`+property+`}}}`)
+			defs := LoadOpenAPIDefinitions(func(name string) spec.Ref { return spec.MustCreateRef(name) }, manifest.Group, manifest)
+			gvk := schema.GroupVersionKind{Group: manifest.Group, Version: version.Name, Kind: "TestKind"}
+			require.Contains(t, defs[OpenAPIName(gvk)].Schema.Properties, "spec")
+		})
+	}
 }

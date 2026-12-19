@@ -90,13 +90,19 @@ export const ResourceEditFormSharedFields = memo<DashboardEditFormSharedFieldsPr
 
     const canPushToNonConfiguredBranch = repository?.workflows?.includes('branch');
     const canOnlyPushToConfiguredBranch = canPushToConfiguredBranch && !canPushToNonConfiguredBranch;
+    const isBranchReadOnly = canOnlyPushToConfiguredBranch || lockBranch;
 
+    // Only the selected repository's refs: after switching repositories, the previous one's branches
+    // must not reach the branch dropdown or decide which branch the folder picker lists.
     const {
-      data: branchData,
-      isLoading: branchLoading,
+      currentData: branchData,
+      isFetching: branchFetching,
       error: branchError,
     } = useGetRepositoryRefsQuery(
-      !repository?.name || !isGitProvider(repository.type) ? skipToken : { name: repository.name }
+      // Without the branch workflow the ref is always the configured branch, so the list is never used.
+      !repository?.name || !isGitProvider(repository.type) || !canPushToNonConfiguredBranch
+        ? skipToken
+        : { name: repository.name }
     );
 
     const { getLastBranch } = useLastBranch();
@@ -166,11 +172,12 @@ export const ResourceEditFormSharedFields = memo<DashboardEditFormSharedFieldsPr
                         'Select an existing branch or enter a new branch name to create a branch'
                       )
               }
-              invalid={Boolean(errors.ref || branchError)}
+              // A refs failure (e.g. 403 for folder-scoped users) is irrelevant when the branch can't be picked.
+              invalid={Boolean(errors.ref || (!isBranchReadOnly && branchError))}
               error={
                 errors.ref
                   ? errors.ref.message || <BranchValidationError />
-                  : branchError
+                  : !isBranchReadOnly && branchError
                     ? t('provisioning.config-form.error-fetch-branches', 'Failed to fetch branches')
                     : undefined
               }
@@ -197,7 +204,7 @@ export const ResourceEditFormSharedFields = memo<DashboardEditFormSharedFieldsPr
                 }}
                 render={({ field: { ref, onChange, ...field } }) => (
                   <>
-                    {canOnlyPushToConfiguredBranch || lockBranch ? (
+                    {isBranchReadOnly ? (
                       // If only allow to push to configured branch, show a read-only input with that branch
                       <Input {...field} id="provisioned-ref" readOnly />
                     ) : (
@@ -211,7 +218,8 @@ export const ResourceEditFormSharedFields = memo<DashboardEditFormSharedFieldsPr
                           'Select or enter branch name'
                         )}
                         options={branchOptions}
-                        loading={branchLoading}
+                        // Spins until the selected repository's refs arrive, but not during a background refetch.
+                        loading={branchFetching && !branchData}
                         createCustomValue
                         isClearable
                         customValueDescription={t(

@@ -184,3 +184,19 @@ func setupHelper(t *testing.T) *apis.K8sTestHelper {
 	t.Cleanup(func() { helper.Shutdown() })
 	return helper
 }
+
+// setupHelperWithInstallSync syncs the installed plugins to Plugin records.
+func setupHelperWithInstallSync(t *testing.T) *apis.K8sTestHelper {
+	t.Helper()
+	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
+		AppModeProduction:      true,
+		DisableAnonymous:       true,
+		APIServerRuntimeConfig: "plugins.grafana.app/v0alpha1=true",
+		EnableFeatureToggles: []string{
+			featuremgmt.FlagPluginStoreServiceLoading,
+			featuremgmt.FlagPluginInstallAPISync,
+		},
+	})
+	t.Cleanup(func() { helper.Shutdown() })
+	return helper
+}

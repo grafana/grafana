@@ -14,6 +14,8 @@ type LegacyInternalIdentity = legacyclient.LegacyInternalIdentity
 
 type LegacyBackgroundIdentity = legacyclient.LegacyBackgroundIdentity
 
+type LegacyAccessPolicyIdentity = legacyclient.LegacyAccessPolicyIdentity
+
 type LegacyInternalIdentityProfile = legacyclient.LegacyInternalIdentityProfile
 
 const (

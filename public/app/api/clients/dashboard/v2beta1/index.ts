@@ -6,8 +6,70 @@ import { notifyApp } from 'app/core/reducers/appNotification';
 
 const variableListTag = { type: 'Variable' as const, id: 'LIST' };
 
+const preferencesListTag = { type: 'DashboardPreferences' as const, id: 'LIST' };
+// One tag for every merged query: a write to any tier can change the cascade for any folder below it.
+const preferencesMergedTag = { type: 'DashboardPreferences' as const, id: 'MERGED' };
+const preferencesTag = (name: string) => ({ type: 'DashboardPreferences' as const, id: name });
+const preferencesWriteTags = (name: string) => [preferencesTag(name), preferencesListTag, preferencesMergedTag];
+
+const notifyPreferencesWrite = async (
+  queryFulfilled: Promise<unknown>,
+  dispatch: Parameters<typeof handleError>[1],
+  messages: { success: string; error: string }
+) => {
+  try {
+    await queryFulfilled;
+    dispatch(notifyApp(createSuccessNotification(messages.success)));
+  } catch (e) {
+    handleError(e, dispatch, messages.error);
+  }
+};
+
+const notifyPreferencesSaved = (queryFulfilled: Promise<unknown>, dispatch: Parameters<typeof handleError>[1]) =>
+  notifyPreferencesWrite(queryFulfilled, dispatch, {
+    success: t('dashboard-preferences.api.save-success', 'Dashboard preferences saved'),
+    error: t('dashboard-preferences.api.save-error', 'Failed to save dashboard preferences'),
+  });
+
 export const dashboardAPIv2beta1 = generatedAPI.enhanceEndpoints({
   endpoints: {
+    getDashboardPreferences: {
+      // Provided on error too: a tier that doesn't exist yet is a 404, and a later PATCH creates it.
+      providesTags: (_result, _error, arg) => [preferencesTag(arg.name)],
+    },
+    listDashboardPreferences: {
+      providesTags: (result) =>
+        result
+          ? [
+              preferencesListTag,
+              ...result.items.flatMap((item) => (item.metadata.name ? [preferencesTag(item.metadata.name)] : [])),
+            ]
+          : [preferencesListTag],
+    },
+    getMergedDashboardPreferences: {
+      providesTags: [preferencesMergedTag],
+    },
+    createDashboardPreferences: {
+      // A nameless create is the org tier, which the server names "namespace".
+      invalidatesTags: (result, error) => (error ? [] : preferencesWriteTags(result?.metadata.name ?? 'namespace')),
+      onQueryStarted: async (_, { queryFulfilled, dispatch }) => notifyPreferencesSaved(queryFulfilled, dispatch),
+    },
+    replaceDashboardPreferences: {
+      invalidatesTags: (_result, error, arg) => (error ? [] : preferencesWriteTags(arg.name)),
+      onQueryStarted: async (_, { queryFulfilled, dispatch }) => notifyPreferencesSaved(queryFulfilled, dispatch),
+    },
+    updateDashboardPreferences: {
+      invalidatesTags: (_result, error, arg) => (error ? [] : preferencesWriteTags(arg.name)),
+      onQueryStarted: async (_, { queryFulfilled, dispatch }) => notifyPreferencesSaved(queryFulfilled, dispatch),
+    },
+    deleteDashboardPreferences: {
+      invalidatesTags: (_result, error, arg) => (error ? [] : preferencesWriteTags(arg.name)),
+      onQueryStarted: async (_, { queryFulfilled, dispatch }) =>
+        notifyPreferencesWrite(queryFulfilled, dispatch, {
+          success: t('dashboard-preferences.api.delete-success', 'Dashboard preferences cleared'),
+          error: t('dashboard-preferences.api.delete-error', 'Failed to clear dashboard preferences'),
+        }),
+    },
     getVariable: {
       providesTags: (result, error, arg) => (result ? [{ type: 'Variable', id: arg.name }] : []),
     },
@@ -111,6 +173,14 @@ export const {
   // every row's up front.
   useLazyGetNotebookQuery,
   useDeleteNotebookMutation,
+  useGetDashboardPreferencesQuery,
+  useListDashboardPreferencesQuery,
+  useGetMergedDashboardPreferencesQuery,
+  useLazyGetMergedDashboardPreferencesQuery,
+  useCreateDashboardPreferencesMutation,
+  useReplaceDashboardPreferencesMutation,
+  useUpdateDashboardPreferencesMutation,
+  useDeleteDashboardPreferencesMutation,
 } = dashboardAPIv2beta1;
 
 // eslint-disable-next-line no-barrel-files/no-barrel-files
@@ -124,4 +194,11 @@ export type {
   Notebook,
   NotebookList,
   NotebookSpec,
+  DashboardPreferences,
+  DashboardPreferencesSpec,
+  DashboardPreferencesDashboardDefaults,
+  DashboardPreferencesList,
+  DashboardPreferencesMerged,
+  DashboardPreferencesMergedSource,
+  GetMergedDashboardPreferencesApiArg,
 } from '@grafana/api-clients/rtkq/dashboard/v2beta1';

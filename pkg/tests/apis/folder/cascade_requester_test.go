@@ -21,6 +21,7 @@ func TestIntegrationFolderCascadeRecordsRequesterInStatus(t *testing.T) {
 		DisableAnonymous:     true,
 		APIServerStorageType: "unified",
 		EnableFeatureToggles: []string{featuremgmt.FlagFolderAsyncCascadeDeleteThroughController},
+		DisableControllers:   true,
 	})
 	client := helper.GetResourceClient(apis.ResourceClientArgs{User: helper.Org1.Admin, GVR: gvr})
 	ctx := t.Context()

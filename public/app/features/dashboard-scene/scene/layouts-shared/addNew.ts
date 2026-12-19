@@ -1,6 +1,6 @@
 import { type SceneGridRow } from '@grafana/scenes';
-import { isDashboardNewLayoutsEnabled } from 'app/features/dashboard/api/utils';
 import { isFullDashboardEditing } from 'app/features/dashboard-scene/scene/types/dashboard';
+import { isDashboardNewLayoutsEnabled } from 'app/features/dashboard/api/utils';
 
 import { NewObjectAddedToCanvasEvent } from '../../sidebar/events';
 import { DefaultGridLayoutManager } from '../layout-default/DefaultGridLayoutManager';

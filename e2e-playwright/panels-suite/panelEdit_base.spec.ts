@@ -1,11 +1,12 @@
 import { test, expect } from '@grafana/plugin-e2e';
 
 import { VisualizationSelectPaneTab } from '../../public/app/features/dashboard/components/PanelEditor/types';
+import { PINNED_FLAGS } from '../dashboard-new-layouts/pinnedFlags';
 
 const PANEL_UNDER_TEST = 'Lines 500 data points';
 
 test.use({
-  openFeature: { flags: { queryEditorNext: false } },
+  openFeature: { flags: { ...PINNED_FLAGS, queryEditorNext: false } },
 });
 
 test.describe(

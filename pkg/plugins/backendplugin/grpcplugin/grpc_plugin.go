@@ -8,9 +8,8 @@ import (
 	"github.com/hashicorp/go-plugin"
 	"go.opentelemetry.io/otel/trace"
 
-	v3 "github.com/grafana/grafana-app-sdk/plugin/client/v3"
-	appgrpcplugin "github.com/grafana/grafana-app-sdk/plugin/grpcplugin"
 	"github.com/grafana/grafana-plugin-sdk-go/backend"
+	v3grpcplugin "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
 	"github.com/grafana/grafana/pkg/plugins"
 	"github.com/grafana/grafana/pkg/plugins/backendplugin"
 	localv3 "github.com/grafana/grafana/pkg/plugins/backendplugin/v3"
@@ -22,7 +21,7 @@ type grpcPlugin struct {
 	clientFactory  func() (*plugin.Client, string, error)
 	client         *plugin.Client
 	pluginClient   *ClientV2
-	clientV3       v3.Client
+	clientV3       v3grpcplugin.Client
 	logger         log.Logger
 	mutex          sync.RWMutex
 	decommissioned bool
@@ -134,9 +133,9 @@ func (p *grpcPlugin) Start(_ context.Context) error {
 }
 
 // loadClientV3 returns the plugin's v3 transport client. Consumers add caller
-// authentication with v3.WithAuthentication.
-func loadClientV3(rpcClient plugin.ClientProtocol) v3.Client {
-	client, err := appgrpcplugin.NewClientV3(rpcClient, appgrpcplugin.ClientV3Options{})
+// authentication with v3grpcplugin.WithAuthentication.
+func loadClientV3(rpcClient plugin.ClientProtocol) v3grpcplugin.Client {
+	client, err := v3grpcplugin.NewClientV3(rpcClient, v3grpcplugin.ClientV3Options{})
 	if err != nil {
 		// Plugins that predate v3 do not dispense these services, which is the
 		// common case for now, so a failure here is not worth surfacing.
@@ -198,7 +197,7 @@ func (p *grpcPlugin) Target() backendplugin.Target {
 }
 
 // ClientV3 implements [backendplugin.PluginV3].
-func (p *grpcPlugin) ClientV3(ctx context.Context) (v3.Client, bool) {
+func (p *grpcPlugin) ClientV3(ctx context.Context) (v3grpcplugin.Client, bool) {
 	p.mutex.RLock()
 	defer p.mutex.RUnlock()
 	if p.client != nil && !p.client.Exited() && p.clientV3 != nil {

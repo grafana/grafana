@@ -138,6 +138,34 @@ func TestResponseAdapter(t *testing.T) {
 		require.ErrorIs(t, err, context.Canceled)
 	}) //nolint:govet
 
+	t.Run("should end the body with an error when the handler aborts", func(t *testing.T) {
+		client := &http.Client{
+			Transport: &roundTripperFunc{
+				ready: make(chan struct{}),
+				// ignore the lint error because the response is passed directly to the client,
+				// so the client will be responsible for closing the response body.
+				//nolint:bodyclose
+				fn: grafanaresponsewriter.WrapHandler(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+					_, _ = w.Write([]byte("first line\n"))
+					w.(http.Flusher).Flush()
+					_, _ = w.Write([]byte("never flushed"))
+					panic(http.ErrAbortHandler)
+				})),
+			},
+		}
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://localhost/test", nil)
+		require.NoError(t, err)
+
+		resp, err := client.Do(req)
+		require.NoError(t, err)
+		defer func() { _ = resp.Body.Close() }()
+
+		require.Equal(t, http.StatusOK, resp.StatusCode)
+		body, err := io.ReadAll(resp.Body)
+		require.ErrorIs(t, err, io.ErrUnexpectedEOF)
+		require.Equal(t, "first line\n", string(body))
+	})
+
 	t.Run("should gracefully handle concurrent WriteHeader calls", func(t *testing.T) {
 		t.Parallel()
 

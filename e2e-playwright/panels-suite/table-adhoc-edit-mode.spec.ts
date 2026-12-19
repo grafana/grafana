@@ -2,12 +2,14 @@ import { type Locator, type Page } from '@playwright/test';
 
 import { test, expect, type DashboardPage, type E2ESelectorGroups } from '@grafana/plugin-e2e';
 
+import { PINNED_FLAGS } from '../dashboard-new-layouts/pinnedFlags';
+
 import { waitForTableLoad } from './table-utils';
 
 const DASHBOARDS_API = '/apis/dashboard.grafana.app/v2/namespaces/stacks-12345/dashboards';
 
 test.use({
-  openFeature: { flags: { 'table.refresh': true } },
+  openFeature: { flags: { ...PINNED_FLAGS, 'table.refresh': true } },
   viewport: { width: 1600, height: 1200 },
 });
 

@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
-	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	v1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/rest"
 
@@ -164,14 +163,6 @@ func TestIntegrationRuleSequenceSearch(t *testing.T) {
 		recs := []string{newRecording(t, sequenceFolderA)}
 		name := createRuleSequence(t, ctx, seqClient, sequenceFolderA, "1m", recs, nil)
 		require.Equal(t, []string{name}, sequenceNames(findSequences(t, ctx, adminRC, recs)))
-
-		// The app-sdk watcher adds a finalizer in the background; wait for it so
-		// the delete does not race with that patch.
-		waitFor(t, func() bool {
-			got, err := seqClient.Get(ctx, name, v1.GetOptions{})
-			require.NoError(t, err)
-			return len(got.Finalizers) > 0
-		}, "finalizer was not added to RuleSequence")
 		require.NoError(t, seqClient.Delete(ctx, name, v1.DeleteOptions{}))
 
 		waitFor(t, func() bool {
@@ -350,19 +341,13 @@ func createRuleSequenceV1beta1(t *testing.T, ctx context.Context, rc *rest.RESTC
 
 func updateRuleSequence(t *testing.T, ctx context.Context, client *apis.TypedClient[v0alpha1.RuleSequence, v0alpha1.RuleSequenceList], name, interval string, recordingUIDs, alertingUIDs []string) *v0alpha1.RuleSequence {
 	t.Helper()
-	var updated *v0alpha1.RuleSequence
-	// The background finalizer patch can bump the resource version between our
-	// get and update, so retry on conflict.
-	waitFor(t, func() bool {
-		current, err := client.Get(ctx, name, v1.GetOptions{})
-		require.NoError(t, err)
-		current.Spec.Trigger.Interval = v0alpha1.RuleSequencePromDuration(interval)
-		current.Spec.RecordingRules = toRuleRefs(recordingUIDs)
-		current.Spec.AlertingRules = toRuleRefs(alertingUIDs)
-		updated, err = client.Update(ctx, current, v1.UpdateOptions{})
-		require.Truef(t, err == nil || apierrors.IsConflict(err), "updating sequence: %v", err)
-		return err == nil
-	}, "sequence update did not succeed")
+	current, err := client.Get(ctx, name, v1.GetOptions{})
+	require.NoError(t, err)
+	current.Spec.Trigger.Interval = v0alpha1.RuleSequencePromDuration(interval)
+	current.Spec.RecordingRules = toRuleRefs(recordingUIDs)
+	current.Spec.AlertingRules = toRuleRefs(alertingUIDs)
+	updated, err := client.Update(ctx, current, v1.UpdateOptions{})
+	require.NoError(t, err, "updating sequence")
 	return updated
 }
 

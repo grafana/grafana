@@ -164,6 +164,9 @@ func (s *DashboardDocumentBuilder) BuildDocument(ctx context.Context, key *resou
 
 	for _, ds := range summary.Datasource {
 		dsTypes = append(dsTypes, ds.Type)
+		if ds.UID == "" {
+			continue
+		}
 		doc.References = append(doc.References, resource.ResourceReference{
 			Group:    ds.Type,
 			Kind:     "DataSource",

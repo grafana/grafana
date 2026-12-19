@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 
@@ -57,15 +58,16 @@ func (u *proxyUpstream) take() []string {
 func enableTestApp(t *testing.T, helper *apis.K8sTestHelper) {
 	t.Helper()
 	client := helper.GetResourceClient(apis.ResourceClientArgs{User: helper.Org1.Admin, GVR: gvrSettings})
-	_, err := client.Resource.Update(t.Context(), &unstructured.Unstructured{Object: map[string]any{
+	obj := &unstructured.Unstructured{Object: map[string]any{
 		"apiVersion": testAppID + "/v0alpha1",
 		"kind":       "Settings",
 		"metadata":   map[string]any{"name": instanceName},
-		"spec": map[string]any{
-			"enabled":  true,
-			"jsonData": map[string]any{"upstream": "from-settings"},
-		},
-	}}, metav1.UpdateOptions{})
+		"spec":       map[string]any{"upstream": "from-settings"},
+	}}
+	_, err := client.Resource.Create(t.Context(), obj, metav1.CreateOptions{})
+	if apierrors.IsAlreadyExists(err) {
+		_, err = client.Resource.Update(t.Context(), obj, metav1.UpdateOptions{})
+	}
 	require.NoError(t, err)
 }
 

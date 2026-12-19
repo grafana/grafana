@@ -1,7 +1,7 @@
 import { Preview } from '@storybook/react';
 import { initialize, mswLoader } from 'msw-storybook-addon';
-
 import 'jquery';
+
 import { getBuiltInThemes, getTimeZone, getTimeZones, GrafanaTheme2 } from '@grafana/data';
 
 import '../../../public/vendor/flot/jquery.flot.js';
@@ -13,15 +13,13 @@ import '../../../public/vendor/flot/jquery.flot.fillbelow';
 import '../../../public/vendor/flot/jquery.flot.crosshair';
 import '../../../public/vendor/flot/jquery.flot.dashes';
 import '../../../public/vendor/flot/jquery.flot.gauge';
-
-import { withTheme } from '../src/utils/storybook/withTheme';
-import { withTimeZone } from '../src/utils/storybook/withTimeZone';
-import { ThemedDocsContainer } from '../src/utils/storybook/ThemedDocsContainer';
-
-// @ts-ignore
-import lightTheme from '../../../public/sass/grafana.light.css';
 // @ts-ignore
 import darkTheme from '../../../public/sass/grafana.dark.css';
+// @ts-ignore
+import lightTheme from '../../../public/sass/grafana.light.css';
+import { ThemedDocsContainer } from '../src/utils/storybook/ThemedDocsContainer';
+import { withTheme } from '../src/utils/storybook/withTheme';
+import { withTimeZone } from '../src/utils/storybook/withTimeZone';
 
 const handleThemeChange = (theme: GrafanaTheme2) => {
   if (theme.colors.mode !== 'light') {

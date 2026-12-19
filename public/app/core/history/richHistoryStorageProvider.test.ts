@@ -1,5 +1,4 @@
 import 'fake-indexeddb/auto';
-
 import { config, reportInteraction } from '@grafana/runtime';
 import { getFeatureFlagClient } from '@grafana/runtime/internal';
 import { dispatch } from 'app/store/store';

@@ -5,8 +5,8 @@
 // Note: Storybook has a static copying feature but it copies entire directories which can contain thousands of icons.
 
 import { copySync } from 'fs-extra/esm';
-import { resolve } from 'node:path';
 import { existsSync, lstatSync } from 'node:fs';
+import { resolve } from 'node:path';
 
 // avoid importing from @grafana/data to prevent error: window is not defined
 import { availableIconsIndex, IconName } from '../../grafana-data/src/types/icon.ts';

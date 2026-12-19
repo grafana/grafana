@@ -2,6 +2,8 @@ import { HttpResponse, http } from 'msw';
 import { render, screen, userEvent } from 'test/test-utils';
 
 import { API_GROUP, API_VERSION, type RecordingRule } from '@grafana/api-clients/rtkq/rules.alerting/v0alpha1';
+import { type PluginExtensionLink, PluginExtensionTypes } from '@grafana/data';
+import { setPluginLinksHook } from '@grafana/runtime';
 import { AnnoKeyFolder } from 'app/features/apiserver/types';
 import { AccessControlAction } from 'app/types/accessControl';
 
@@ -10,6 +12,15 @@ import { setFolderResponse } from '../../mocks/server/configure';
 import { grantPermissionsHelper } from '../../test/test-utils';
 
 import { RecordingRuleActions } from './RecordingRuleActions';
+
+function pluginLink(pluginId: string, title: string): PluginExtensionLink {
+  return { id: title, pluginId, title, description: title, type: PluginExtensionTypes.link, onClick: jest.fn() };
+}
+
+setPluginLinksHook(() => ({
+  links: [pluginLink('grafana-slo-app', 'Edit this SLO'), pluginLink('other-app', 'Other plugin action')],
+  isLoading: false,
+}));
 
 const server = setupMswServer();
 
@@ -143,5 +154,22 @@ describe('RecordingRuleActions', () => {
     await userEvent.click(await screen.findByRole('button', { name: /Delete/i }));
 
     expect(deleteCalled).toBe(true);
+  });
+
+  it('shows the actions of the plugin that created the rule', async () => {
+    const rule = ruleWithPerms();
+    rule.spec.labels = { __grafana_origin: 'plugin/grafana-slo-app' };
+    renderActions(rule);
+
+    await userEvent.click(screen.getByRole('button', { name: 'More' }));
+    expect(await screen.findByRole('menuitem', { name: 'Edit this SLO' })).toBeInTheDocument();
+  });
+
+  it('shows no plugin actions for a rule no plugin created', async () => {
+    renderActions(ruleWithPerms());
+
+    await userEvent.click(screen.getByRole('button', { name: 'More' }));
+    expect(await screen.findByRole('menuitem', { name: /Copy link/i })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Edit this SLO' })).not.toBeInTheDocument();
   });
 });

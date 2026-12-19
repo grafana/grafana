@@ -23,8 +23,8 @@ import (
 	"k8s.io/client-go/dynamic"
 	k8srest "k8s.io/client-go/rest"
 
-	pluginv3 "github.com/grafana/grafana-app-sdk/plugin/genproto/grafana/plugin/v3"
-	"github.com/grafana/grafana-app-sdk/plugin/grpcplugin"
+	pluginproto "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/v3/plugin"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/apiserver/rest"
 	"github.com/grafana/grafana/pkg/infra/db"
@@ -36,11 +36,11 @@ import (
 )
 
 type selectableFieldConverter struct {
-	pluginv3.UnimplementedConversionServiceServer
+	pluginproto.UnimplementedConversionServiceServer
 }
 
-func (selectableFieldConverter) ConvertObjects(_ context.Context, req *pluginv3.ConvertObjectsRequest) (*pluginv3.ConvertObjectsResponse, error) {
-	converted := make([]*pluginv3.ConvertObjectsResponse_Object, 0, len(req.GetObjects()))
+func (selectableFieldConverter) ConvertObjects(_ context.Context, req *pluginproto.ConvertObjectsRequest) (*pluginproto.ConvertObjectsResponse, error) {
+	converted := make([]*pluginproto.ConvertObjectsResponse_Object, 0, len(req.GetObjects()))
 	for _, raw := range req.GetObjects() {
 		obj := &unstructured.Unstructured{}
 		if err := obj.UnmarshalJSON(raw); err != nil {
@@ -63,11 +63,11 @@ func (selectableFieldConverter) ConvertObjects(_ context.Context, req *pluginv3.
 		if err != nil {
 			return nil, err
 		}
-		out := &pluginv3.ConvertObjectsResponse_Object{}
+		out := &pluginproto.ConvertObjectsResponse_Object{}
 		out.SetRaw(raw)
 		converted = append(converted, out)
 	}
-	rsp := &pluginv3.ConvertObjectsResponse{}
+	rsp := &pluginproto.ConvertObjectsResponse{}
 	rsp.SetUid(req.GetUid())
 	rsp.SetConverted(converted)
 	return rsp, nil
@@ -99,7 +99,7 @@ func TestPluginManifestSelectableFieldsAcrossVersions(t *testing.T) {
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)
 	pluginServer := grpc.NewServer()
-	pluginv3.RegisterConversionServiceServer(pluginServer, selectableFieldConverter{})
+	pluginproto.RegisterConversionServiceServer(pluginServer, selectableFieldConverter{})
 	go func() { _ = pluginServer.Serve(listener) }()
 	t.Cleanup(pluginServer.Stop)
 	conn, err := grpc.NewClient(listener.Addr().String(), grpc.WithTransportCredentials(insecure.NewCredentials()))

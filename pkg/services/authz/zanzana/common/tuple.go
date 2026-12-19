@@ -372,6 +372,8 @@ func TranslateToResourceTuples(subject, action, kind, name string) ([]*openfgav1
 	switch action {
 	case "folders:edit", "folders:admin":
 		relations = []string{RelationCreate}
+	case "reports.settings:write":
+		relations = []string{RelationCreate, RelationDelete}
 	case "dashboards:view", "dashboards:edit", "dashboards:admin":
 		m.subresource = annotationsSubresource
 		relations = DashboardAnnotationRelations(strings.TrimPrefix(action, "dashboards:"), translation.typ == TypeFolder)

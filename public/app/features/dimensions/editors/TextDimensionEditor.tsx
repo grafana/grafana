@@ -3,7 +3,6 @@ import { useCallback, useId } from 'react';
 import {
   type FieldNamePickerConfigSettings,
   type StandardEditorProps,
-  type StandardEditorsRegistryItem,
   type StringFieldConfigSettings,
 } from '@grafana/data';
 import { t } from '@grafana/i18n';
@@ -14,13 +13,17 @@ import { StringValueEditor } from 'app/core/components/OptionsUI/string';
 
 import { type TextDimensionOptions } from '../types';
 
-const dummyFieldSettings = {
+const dummyFieldSettings: StandardEditorProps<string, FieldNamePickerConfigSettings>['item'] = {
+  id: 'dummyFieldSettings',
+  name: 'dummyFieldSettings',
   settings: {},
-} as StandardEditorsRegistryItem<string, FieldNamePickerConfigSettings>;
+};
 
-const dummyStringSettings = {
+const dummyStringSettings: StandardEditorProps<string, StringFieldConfigSettings>['item'] = {
+  id: 'dummyStringSettings',
+  name: 'dummyStringSettings',
   settings: {},
-} as StandardEditorsRegistryItem<string, StringFieldConfigSettings>;
+};
 
 type Props = StandardEditorProps<TextDimensionConfig, TextDimensionOptions>;
 

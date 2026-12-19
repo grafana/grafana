@@ -137,8 +137,9 @@ func TestLegacyCheckResolverUsesSharedWithMe(t *testing.T) {
 					return []string{sharedWithMe.Scope}, nil
 				},
 			))
-			s := NewTestService("u-1", nil, nil).
+			s, scopeResolverErr := NewTestService("u-1", nil, nil).
 				WithLegacyScopeResolvers(acimpl.ProvideScopeResolverRegistry(ac), types.OrgNamespaceFormatter)
+			require.NoError(t, scopeResolverErr)
 
 			got, err := s.LegacyCheck(legacyCheckContext(t),
 				legacyPermissionRequest(subject, sharedWithMe.Action, "folders:uid:alias"))

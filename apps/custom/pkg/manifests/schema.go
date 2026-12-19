@@ -4,13 +4,14 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 )
 
 // schemaKeywords are the keywords a served kind's schema keeps: the ones the
 // app-sdk copies when it converts a manifest schema for the API server. A
-// schema using any other keyword would be accepted and then served without
-// it, so a constraint such as const or exclusiveMinimum would quietly stop
-// applying.
+// schema using an unsupported validation keyword would be accepted and then
+// served without it, so a constraint such as const or exclusiveMinimum would
+// quietly stop applying. Vendor extensions are preserved separately as metadata.
 var schemaKeywords = map[string]bool{
 	"type": true, "format": true, "title": true, "description": true,
 	"default": true, "enum": true, "nullable": true,
@@ -39,7 +40,7 @@ func validateSchema(path string, schema map[string]any, errs *[]error) {
 	}
 	slices.Sort(keys)
 	for _, k := range keys {
-		if !schemaKeywords[k] {
+		if !schemaKeywords[k] && !isVendorSchemaExtension(k) {
 			*errs = append(*errs, fmt.Errorf("%s: %s is not supported", path, k))
 			continue
 		}
@@ -76,6 +77,12 @@ func validateSchema(path string, schema map[string]any, errs *[]error) {
 			}
 		}
 	}
+}
+
+func isVendorSchemaExtension(name string) bool {
+	// Platform extensions can affect serving and must remain explicitly supported.
+	return len(name) > len("x-") && strings.HasPrefix(name, "x-") &&
+		!strings.HasPrefix(name, "x-kubernetes-") && !strings.HasPrefix(name, "x-grafana-")
 }
 
 func subschema(path string, v any, errs *[]error) {

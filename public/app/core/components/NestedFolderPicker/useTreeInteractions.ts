@@ -4,13 +4,13 @@ import type * as React from 'react';
 import { type DashboardsTreeItem } from 'app/features/browse-dashboards/types';
 import { type DashboardViewItem } from 'app/features/search/types';
 
-import { getDOMId } from './NestedFolderList';
+import { getRowDOMId } from './NestedFolderList';
 
 interface TreeInteractionProps {
   tree: DashboardsTreeItem[];
   handleCloseOverlay: () => void;
   handleFolderSelect: (item: DashboardViewItem) => void;
-  handleFolderExpand: (uid: string, newOpenState: boolean) => Promise<void>;
+  handleFolderExpand: (row: DashboardsTreeItem, newOpenState: boolean) => Promise<void>;
   idPrefix: string;
   search: string;
   visible: boolean;
@@ -41,7 +41,7 @@ export function useTreeInteractions({
 
   useEffect(() => {
     document
-      .getElementById(getDOMId(idPrefix, tree[focusedItemIndex]?.item.uid))
+      .getElementById(getRowDOMId(idPrefix, tree[focusedItemIndex]))
       ?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }, [focusedItemIndex, idPrefix, tree]);
 
@@ -54,7 +54,10 @@ export function useTreeInteractions({
         case 'ArrowLeft':
           if (foldersAreOpenable) {
             ev.preventDefault();
-            handleFolderExpand(tree[focusedItemIndex].item.uid, ev.key === 'ArrowRight');
+            const focusedRow = tree[focusedItemIndex];
+            if (focusedRow?.item.kind === 'folder') {
+              handleFolderExpand(focusedRow, ev.key === 'ArrowRight');
+            }
           }
           break;
         case 'ArrowUp':

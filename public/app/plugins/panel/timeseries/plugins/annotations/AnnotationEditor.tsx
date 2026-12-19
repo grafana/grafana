@@ -5,12 +5,20 @@ import { useAsyncFn, useClickAway } from 'react-use';
 
 import { type AnnotationEventUIModel, type GrafanaTheme2, dateTimeFormat, systemDateFormats } from '@grafana/data';
 import { Trans, t } from '@grafana/i18n';
-import { Button, Field, Stack, TextArea, usePanelContext, useStyles2 } from '@grafana/ui';
+import {
+  Button,
+  CloseButton,
+  Field,
+  Stack,
+  TextArea,
+  usePanelContext,
+  useStyles2,
+  VizTooltipHeader,
+} from '@grafana/ui';
 import { Form } from 'app/core/components/Form/Form';
 import { TagFilter } from 'app/core/components/TagFilter/TagFilter';
 import { annotationServer } from 'app/features/annotations/api';
 
-import { AnnotationTooltipHeaderCloseIcon } from './AnnotationTooltipHeaderCloseIcon';
 import { type AnnotationVals } from './types';
 
 interface Props {
@@ -28,14 +36,14 @@ interface AnnotationEditFormDTO {
 export const AnnotationEditor = ({ annoVals, annoIdx, dismiss, timeZone, ...otherProps }: Props) => {
   const styles = useStyles2(getStyles);
   const { onAnnotationCreate, onAnnotationUpdate } = usePanelContext();
-  const focusRef = useRef<HTMLButtonElement | null>(null);
+  const headerRef = useRef<HTMLDivElement | null>(null);
   const clickAwayRef = useRef(null);
 
   useClickAway(clickAwayRef, dismiss);
 
   // focus text area on render
   useEffect(() => {
-    focusRef.current?.focus();
+    headerRef.current?.querySelector('button')?.focus();
   }, []);
 
   const [createAnnotationState, createAnnotation] = useAsyncFn(async (event: AnnotationEventUIModel) => {
@@ -80,25 +88,24 @@ export const AnnotationEditor = ({ annoVals, annoIdx, dismiss, timeZone, ...othe
   // Annotation editor
   return (
     <div ref={clickAwayRef} className={styles.editor} {...otherProps}>
-      <div className={styles.header}>
-        <Stack justifyContent={'space-between'} alignItems={'center'}>
-          <Stack gap={0} width="100%" justifyContent={'space-between'} alignItems={'center'}>
-            <div>
-              {isUpdatingAnnotation
-                ? t('timeseries.annotation-editor2.edit-annotation', 'Edit annotation')
-                : t('timeseries.annotation-editor2.add-annotation', 'Add annotation')}
-            </div>
-            <div>{time}</div>
-          </Stack>
-          <AnnotationTooltipHeaderCloseIcon
-            forwardRef={focusRef}
-            onClick={(e) => {
-              // Don't trigger onClick
-              e.stopPropagation();
-              dismiss();
-            }}
-          />
-        </Stack>
+      <div ref={headerRef} className={styles.header}>
+        <VizTooltipHeader
+          item={{
+            label: isUpdatingAnnotation
+              ? t('timeseries.annotation-editor2.edit-annotation', 'Edit annotation')
+              : t('timeseries.annotation-editor2.add-annotation', 'Add annotation'),
+            value: time,
+          }}
+          isPinned
+        />
+        <CloseButton
+          aria-label={t('timeseries.annotation-editor2.tooltip-close', 'Close')}
+          onClick={(e) => {
+            // Don't trigger onClick
+            e.stopPropagation();
+            dismiss();
+          }}
+        />
       </div>
       <Form<AnnotationEditFormDTO>
         onSubmit={onSubmit}
@@ -180,10 +187,7 @@ const getStyles = (theme: GrafanaTheme2) => {
     }),
     header: css({
       borderBottom: `1px solid ${theme.colors.border.weak}`,
-      padding: theme.spacing(0.5, 1),
-      fontWeight: theme.typography.fontWeightBold,
-      fontSize: theme.typography.fontSize,
-      color: theme.colors.text.primary,
+      fontSize: theme.typography.bodySmall.fontSize,
     }),
     footer: css({
       borderTop: `1px solid ${theme.colors.border.weak}`,

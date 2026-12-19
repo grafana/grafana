@@ -21,6 +21,20 @@ import {
   type NotebookBlockInsertedProperties,
   type NotebookBlockInsertVia,
   type NotebookCellAddedFromAddToNotebookProperties,
+  type NotebookCommentsLoadedProperties,
+  type NotebookCommentNewThreadStartedProperties,
+  type NotebookCommentThreadCreatedProperties,
+  type NotebookCommentReplyPostedProperties,
+  type NotebookCommentEditedProperties,
+  type NotebookCommentDeletedProperties,
+  type NotebookCommentThreadResolutionChangedProperties,
+  type NotebookCommentPanelOpenedProperties,
+  type NotebookCommentPanelFilteredProperties,
+  type NotebookCommentThreadSelectedProperties,
+  type NotebookCommentActionFailedProperties,
+  type NotebookCommentSurface,
+  type NotebookCommentAction,
+  type NotebookCommentPanelFilter,
   type NotebookCreatedProperties,
   type NotebookDeletedProperties,
   type NotebookDeleteSource,
@@ -31,6 +45,7 @@ import {
   type NotebookEntryPoint,
   type NotebookExportedProperties,
   type NotebookExportDestination,
+  type NotebookExportPageKind,
   type NotebookExportSource,
   type NotebookIncidentAction,
   type NotebookIncidentActionClickedProperties,
@@ -133,6 +148,46 @@ const createAutosaveRetriedEvent = createNotebookEvent<NotebookAutosaveRetriedPr
 const createIncidentActionCompletedEvent =
   createNotebookEvent<NotebookIncidentActionCompletedProperties>('incident_action_completed');
 
+/** Fired once per notebook view that has comments, when they first arrive. Not for a notebook with none, nor for one whose first comment turns up later. */
+const createCommentsLoadedEvent = createNotebookEvent<NotebookCommentsLoadedProperties>('comments_loaded');
+
+/** Fired when the add-comment button opens the box for a first comment on a cell. Pairs with `comment_thread_created` for abandonment. */
+const createCommentNewThreadStartedEvent =
+  createNotebookEvent<NotebookCommentNewThreadStartedProperties>('comment_new_thread_started');
+
+/** Fired once a first comment on a cell has been saved. */
+const createCommentThreadCreatedEvent =
+  createNotebookEvent<NotebookCommentThreadCreatedProperties>('comment_thread_created');
+
+/** Fired once a reply has been saved. */
+const createCommentReplyPostedEvent = createNotebookEvent<NotebookCommentReplyPostedProperties>('comment_reply_posted');
+
+/** Fired once an edit of a comment has been saved. */
+const createCommentEditedEvent = createNotebookEvent<NotebookCommentEditedProperties>('comment_edited');
+
+/** Fired once a delete has landed, of a reply or of a whole thread. */
+const createCommentDeletedEvent = createNotebookEvent<NotebookCommentDeletedProperties>('comment_deleted');
+
+/** Fired once a thread has been resolved or reopened. */
+const createCommentThreadResolutionChangedEvent = createNotebookEvent<NotebookCommentThreadResolutionChangedProperties>(
+  'comment_thread_resolution_changed'
+);
+
+/** Fired when the Comments pane opens in the sidebar. Not for it closing. */
+const createCommentPanelOpenedEvent = createNotebookEvent<NotebookCommentPanelOpenedProperties>('comment_panel_opened');
+
+/** Fired when a search settles, or the tab or the sort of the Comments pane changes. */
+const createCommentPanelFilteredEvent =
+  createNotebookEvent<NotebookCommentPanelFilteredProperties>('comment_panel_filtered');
+
+/** Fired when a thread is picked in the Comments pane. */
+const createCommentThreadSelectedEvent =
+  createNotebookEvent<NotebookCommentThreadSelectedProperties>('comment_thread_selected');
+
+/** Fired when the server or the network refuses a comment action. Nothing was saved. */
+const createCommentActionFailedEvent =
+  createNotebookEvent<NotebookCommentActionFailedProperties>('comment_action_failed');
+
 /** The one panel an add or a create came with, so both events describe it the same way. */
 interface AddedPanel {
   panel: PanelElement;
@@ -223,8 +278,13 @@ export const NotebookAnalytics = {
     createAutosaveConflictResolvedEvent({ notebookUid, resolution });
   },
 
-  exported(notebookUid: string, destination: NotebookExportDestination, source: NotebookExportSource): void {
-    createExportedEvent({ notebookUid, destination, source });
+  exported(
+    notebookUid: string,
+    destination: NotebookExportDestination,
+    source: NotebookExportSource,
+    pageKind?: NotebookExportPageKind
+  ): void {
+    createExportedEvent({ notebookUid, destination, source, ...(pageKind ? { pageKind } : {}) });
   },
 
   linkCopied(notebookUid: string, source: NotebookLinkCopySource): void {
@@ -308,5 +368,76 @@ export const NotebookAnalytics = {
 
   incidentActionCompleted(notebookUid: string, action: NotebookIncidentAction): void {
     createIncidentActionCompletedEvent({ notebookUid, action });
+  },
+
+  commentsLoaded(
+    notebookUid: string,
+    openThreadCount: number,
+    resolvedThreadCount: number,
+    commentCount: number,
+    canWrite: boolean
+  ): void {
+    createCommentsLoadedEvent({ notebookUid, openThreadCount, resolvedThreadCount, commentCount, canWrite });
+  },
+
+  commentNewThreadStarted(notebookUid: string): void {
+    createCommentNewThreadStartedEvent({ notebookUid });
+  },
+
+  commentThreadCreated(notebookUid: string, length: number): void {
+    createCommentThreadCreatedEvent({ notebookUid, length });
+  },
+
+  commentReplyPosted(notebookUid: string, surface: NotebookCommentSurface, length: number): void {
+    createCommentReplyPostedEvent({ notebookUid, surface, length });
+  },
+
+  commentEdited(notebookUid: string, surface: NotebookCommentSurface, isRoot: boolean, length: number): void {
+    createCommentEditedEvent({ notebookUid, surface, isRoot, length });
+  },
+
+  commentDeleted(notebookUid: string, surface: NotebookCommentSurface, isRoot: boolean, replyCount: number): void {
+    createCommentDeletedEvent({ notebookUid, surface, isRoot, replyCount });
+  },
+
+  commentThreadResolutionChanged(
+    notebookUid: string,
+    surface: NotebookCommentSurface,
+    resolved: boolean,
+    replyCount: number,
+    ageSeconds: number
+  ): void {
+    createCommentThreadResolutionChangedEvent({ notebookUid, surface, resolved, replyCount, ageSeconds });
+  },
+
+  commentPanelOpened(notebookUid: string, openThreadCount: number, resolvedThreadCount: number): void {
+    createCommentPanelOpenedEvent({ notebookUid, openThreadCount, resolvedThreadCount });
+  },
+
+  commentPanelFiltered(
+    notebookUid: string,
+    filter: NotebookCommentPanelFilter,
+    resultCount: number,
+    detail: { value?: string; queryLength?: number } = {}
+  ): void {
+    createCommentPanelFilteredEvent({ notebookUid, filter, resultCount, ...detail });
+  },
+
+  commentThreadSelected(notebookUid: string, isResolved: boolean, blockDeleted: boolean): void {
+    createCommentThreadSelectedEvent({ notebookUid, isResolved, blockDeleted });
+  },
+
+  commentActionFailed(
+    notebookUid: string,
+    action: NotebookCommentAction,
+    surface: NotebookCommentSurface,
+    httpStatus?: number
+  ): void {
+    createCommentActionFailedEvent({
+      notebookUid,
+      action,
+      surface,
+      ...(httpStatus === undefined ? {} : { httpStatus }),
+    });
   },
 };

@@ -12,35 +12,35 @@ import (
 	"google.golang.org/grpc"
 	"k8s.io/kube-openapi/pkg/spec3"
 
-	appclientv3 "github.com/grafana/grafana-app-sdk/plugin/client/v3"
-	pluginv3 "github.com/grafana/grafana-app-sdk/plugin/genproto/grafana/plugin/v3"
+	pluginproto "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/v3/plugin"
+	clientv3 "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
 )
 
 // answeringRouteClient answers every route call with a status, a header and a
 // body, so a test can see what reaches the caller.
 type answeringRouteClient struct {
-	appclientv3.Client
+	clientv3.Client
 	method string
 }
 
-func (c *answeringRouteClient) CallRoute(_ context.Context, req *pluginv3.CallRouteRequest) (grpc.ServerStreamingClient[pluginv3.CallRouteResponse], error) {
+func (c *answeringRouteClient) CallRoute(_ context.Context, req *pluginproto.CallRouteRequest) (grpc.ServerStreamingClient[pluginproto.CallRouteResponse], error) {
 	c.method = req.GetMethod()
 	return &answeringRouteStream{}, nil
 }
 
 type answeringRouteStream struct {
-	grpc.ServerStreamingClient[pluginv3.CallRouteResponse]
+	grpc.ServerStreamingClient[pluginproto.CallRouteResponse]
 	sent bool
 }
 
-func (s *answeringRouteStream) Recv() (*pluginv3.CallRouteResponse, error) {
+func (s *answeringRouteStream) Recv() (*pluginproto.CallRouteResponse, error) {
 	if s.sent {
 		return nil, io.EOF
 	}
 	s.sent = true
-	rsp := &pluginv3.CallRouteResponse{}
+	rsp := &pluginproto.CallRouteResponse{}
 	rsp.SetCode(http.StatusOK)
-	rsp.SetHeaders(map[string]*pluginv3.StringList{"X-Report": pluginv3.StringList_builder{Values: []string{"ready"}}.Build()})
+	rsp.SetHeaders(map[string]*pluginproto.StringList{"X-Report": pluginproto.StringList_builder{Values: []string{"ready"}}.Build()})
 	rsp.SetBody([]byte("the report"))
 	return rsp, nil
 }

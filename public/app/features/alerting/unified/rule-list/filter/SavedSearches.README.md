@@ -146,30 +146,9 @@ function MyFilterComponent() {
 }
 ```
 
-### Feature Toggle
+### Availability
 
-The feature is gated behind the `alertingSavedSearches` feature toggle:
-
-```tsx
-import { shouldUseSavedSearches } from '../../featureToggles';
-
-function MyComponent() {
-  const savedSearchesEnabled = shouldUseSavedSearches();
-
-  return (
-    <>
-      {savedSearchesEnabled && <SavedSearches ... />}
-    </>
-  );
-}
-```
-
-To enable during development, set in Grafana config:
-
-```ini
-[feature_toggles]
-alertingSavedSearches = true
-```
+Saved searches are available by default on the alert rules page. No feature toggle is required.
 
 ## Behavior
 

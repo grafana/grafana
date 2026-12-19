@@ -3,7 +3,7 @@ import { type ReactNode, useMemo } from 'react';
 import { AlertLabels, StateText } from '@grafana/alerting/unstable';
 import { type Labels } from '@grafana/data';
 import { Trans, t } from '@grafana/i18n';
-import { Box, Button, LinkButton, Stack, Text, Tooltip } from '@grafana/ui';
+import { Box, Button, Icon, LinkButton, Stack, Text, TextLink, Tooltip } from '@grafana/ui';
 import { GrafanaAlertState, type GrafanaRuleDefinition } from 'app/types/unified-alerting-dto';
 
 import { createBridgeURL } from '../../components/PluginBridge';
@@ -13,11 +13,11 @@ import { SilenceAction } from '../../hooks/abilities/types';
 import { stringifyFolder, useFolder } from '../../hooks/useFolder';
 import { canAccessPluginPage, useIrmPlugin, usePluginBridge } from '../../hooks/usePluginBridge';
 import { SupportedPlugin } from '../../types/pluginBridges';
-import { MATCHER_ALERT_RULE_UID } from '../../utils/constants';
+import { GRAFANA_RULES_SOURCE_NAME, MATCHER_ALERT_RULE_UID } from '../../utils/constants';
 import { isLocalDevEnv, isOpenSourceEdition } from '../../utils/environment';
 import { makeLabelBasedSilenceLink } from '../../utils/misc';
+import { groups, rulesNav } from '../../utils/navigation';
 
-import { InstanceLocation } from './InstanceDetailsDrawer';
 import { StartInvestigationButton } from './StartInvestigationButton';
 import { useManualAssistantInvestigationEnabled } from './startInvestigationFromAlert';
 
@@ -225,6 +225,48 @@ export function InstanceDetailsDrawerTitle({
           <Text color="secondary">{t('alerting.triage.no-labels', 'No labels')}</Text>
         )}
       </Box>
+    </Stack>
+  );
+}
+
+interface InstanceLocationProps {
+  folderTitle: string;
+  groupName: string;
+  ruleName: string;
+  namespaceUid?: string;
+  ruleUid?: string;
+}
+
+function InstanceLocation({ folderTitle, groupName, ruleName, namespaceUid, ruleUid }: InstanceLocationProps) {
+  const groupUrl =
+    namespaceUid != null ? groups.detailsPageLink(GRAFANA_RULES_SOURCE_NAME, namespaceUid, groupName) : undefined;
+  const ruleViewUrl =
+    ruleUid != null
+      ? rulesNav.detailsPageLink(GRAFANA_RULES_SOURCE_NAME, { uid: ruleUid, ruleSourceName: 'grafana' })
+      : undefined;
+
+  return (
+    <Stack direction="row" alignItems="center" gap={1}>
+      <Icon size="xs" name="folder" />
+      <Stack direction="row" alignItems="center" gap={0.5}>
+        <Text variant="bodySmall">{folderTitle}</Text>
+        <Icon size="sm" name="angle-right" />
+        {groupUrl ? (
+          <TextLink href={groupUrl} variant="bodySmall" color="primary" inline={false}>
+            {groupName}
+          </TextLink>
+        ) : (
+          <Text variant="bodySmall">{groupName}</Text>
+        )}
+        <Icon size="sm" name="angle-right" />
+        {ruleViewUrl ? (
+          <TextLink href={ruleViewUrl} variant="bodySmall" color="primary" inline={false}>
+            {ruleName}
+          </TextLink>
+        ) : (
+          <Text variant="bodySmall">{ruleName}</Text>
+        )}
+      </Stack>
     </Stack>
   );
 }

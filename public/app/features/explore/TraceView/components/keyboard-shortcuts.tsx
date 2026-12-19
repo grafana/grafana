@@ -18,7 +18,9 @@ import type * as React from 'react';
 import keyboardMappings from './keyboard-mappings';
 
 type CombokeysHandler =
-  (() => void) | ((event: React.KeyboardEvent) => void) | ((event: React.KeyboardEvent, s: string) => void);
+  | (() => void)
+  | ((event: React.KeyboardEvent) => void)
+  | ((event: React.KeyboardEvent, s: string) => void);
 
 export type ShortcutCallbacks = {
   [name: string]: CombokeysHandler;

@@ -13,7 +13,14 @@ import {
 } from './sharedRuleFilter';
 
 export type SharedFilterKey =
-  'rule' | 'folder' | 'folderUid' | 'datasource' | 'label' | 'plugins' | 'health' | 'paused';
+  | 'rule'
+  | 'folder'
+  | 'folderUid'
+  | 'datasource'
+  | 'label'
+  | 'plugins'
+  | 'health'
+  | 'paused';
 
 /** The filters both pages support. */
 export const sharedFilters = {

@@ -5420,6 +5420,10 @@
           "text"
         ],
         "properties": {
+          "placement": {
+            "description": "Placement can be used to display the prompt somewhere else on the dashboard other than above the visualisations. Only prompts saved on the dashboard have a controls menu to be placed in. Rows and tabs ignore it.",
+            "type": "string"
+          },
           "sources": {
             "description": "The panels to answer it from. Unset for every panel in the dashboard, row, or tab the prompt is saved on.",
             "type": "array",
@@ -5933,6 +5937,10 @@
             "additionalProperties": {
               "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2beta1.DashboardPanelKindOrLibraryPanelKind"
             }
+          },
+          "hideControlsInKiosk": {
+            "description": "When set to true, dashboard controls are hidden when viewing the dashboard in kiosk mode.",
+            "type": "boolean"
           },
           "layout": {
             "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2beta1.DashboardGridLayoutKindOrRowsLayoutKindOrAutoGridLayoutKindOrTabsLayoutKind"
@@ -8688,7 +8696,7 @@
         ],
         "properties": {
           "field": {
-            "description": "Field is uid or folder for all resources. A single dashboard resource type additionally supports datasource_uid and language (promql, logql, traceql or sql). Searches across multiple types support only uid and folder.",
+            "description": "Field can be uid for any resource or folder for namespaced resources. When a search includes dashboards, lifecycle accepts draft (draft dashboards only) or all (draft and published dashboards). Omitting lifecycle excludes drafts. In mixed searches, lifecycle applies only to dashboards. Dashboard-only searches also support datasource_uid and language (promql, logql, traceql or sql).",
             "type": "string",
             "default": ""
           },

@@ -66,10 +66,16 @@ type OAuthConnectionFormData = ConnectionFormDataBase &
   Partial<GitHubConnectionConfig> & { type: OAuthConnectionType; serverUrl?: string };
 
 export type OAuthConnectionType =
-  'githubOAuth' | 'githubEnterpriseOAuth' | 'gitlabOAuth' | 'bitbucketOAuth' | 'gitOAuth';
+  | 'githubOAuth'
+  | 'githubEnterpriseOAuth'
+  | 'gitlabOAuth'
+  | 'bitbucketOAuth'
+  | 'gitOAuth';
 
 export type ConnectionFormData =
-  GitHubConnectionFormData | GitHubEnterpriseConnectionFormData | OAuthConnectionFormData;
+  | GitHubConnectionFormData
+  | GitHubEnterpriseConnectionFormData
+  | OAuthConnectionFormData;
 
 // Added to DashboardDTO to help editor
 export interface ProvisioningPreview {

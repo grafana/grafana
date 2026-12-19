@@ -1,11 +1,12 @@
 import { cx } from '@emotion/css';
 import { Global } from '@emotion/react';
 import Slider, { type SliderProps } from '@rc-component/slider';
-import { useCallback } from 'react';
+import { cloneElement, useCallback } from 'react';
 
 import { t } from '@grafana/i18n';
 
 import { useStyles2 } from '../../themes/ThemeContext';
+import { pickDataAttributes } from '../../utils/dataAttributes';
 
 import HandleTooltip from './HandleTooltip';
 import { getStyles } from './styles';
@@ -24,7 +25,9 @@ export const RangeSliderG14 = ({
   formatTooltipResult,
   value,
   tooltipAlwaysVisible = true,
+  ...restProps
 }: RangeSliderG14Props) => {
+  const dataAttributes = pickDataAttributes(restProps);
   const handleChange = useCallback(
     (v: number | number[]) => {
       const value = typeof v === 'number' ? [v, v] : v;
@@ -53,7 +56,7 @@ export const RangeSliderG14 = ({
         tipFormatter={formatTooltipResult ? () => formatTooltipResult(handleProps.value) : undefined}
         placement={isHorizontal ? 'top' : 'right'}
       >
-        {node}
+        {cloneElement(node, dataAttributes)}
       </HandleTooltip>
     );
   };

@@ -119,7 +119,7 @@ func TestPluginStorage_CreateMetaUnavailable_OmitsAnnotation(t *testing.T) {
 func TestPluginStorage_CreateMetaNotFound_OmitsAnnotation(t *testing.T) {
 	ctx := request.WithNamespace(t.Context(), "default")
 	parentStorage := newFakePluginRESTStorage()
-	storage := newTestPluginStorageWithProvider(t, parentStorage, &fakeMetaProvider{err: meta.ErrMetaNotFound})
+	storage := newTestPluginStorageWithProvider(t, parentStorage, &fakeMetaProvider{absent: true})
 
 	parent := plugin("default", "parent-app", "1.0.0", "")
 	_, err := storage.(rest.Creater).Create(ctx, parent, nil, &metav1.CreateOptions{})
@@ -859,6 +859,7 @@ type fakeMetaProvider struct {
 	children     map[string][]string
 	dependencies map[string][]string
 	err          error
+	absent       bool
 	calls        int
 }
 
@@ -866,18 +867,18 @@ func (p *fakeMetaProvider) Name() string {
 	return "fake"
 }
 
-func (p *fakeMetaProvider) GetMeta(_ context.Context, ref meta.PluginRef) (*meta.Result, error) {
+func (p *fakeMetaProvider) Resolve(_ context.Context, ref meta.PluginRef) meta.Resolution {
 	p.calls++
-	if p.err != nil {
-		return nil, p.err
+	if p.absent {
+		return meta.Absent("")
 	}
-	return &meta.Result{
-		Meta: pluginsv0alpha1.MetaSpec{
-			Children:   p.children[ref.ID+":"+ref.Version],
-			PluginJson: metaJSONWithDependencies(p.dependencies[ref.ID+":"+ref.Version]),
-		},
-		TTL: time.Minute,
-	}, nil
+	if p.err != nil {
+		return meta.Failed(meta.FailureUnavailable, "", p.err)
+	}
+	return meta.Found(pluginsv0alpha1.MetaSpec{
+		Children:   p.children[ref.ID+":"+ref.Version],
+		PluginJson: metaJSONWithDependencies(p.dependencies[ref.ID+":"+ref.Version]),
+	}, time.Minute)
 }
 
 func metaJSONWithDependencies(ids []string) pluginsv0alpha1.MetaJSONData {

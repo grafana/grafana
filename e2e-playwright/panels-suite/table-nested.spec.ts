@@ -1,11 +1,13 @@
 import { test, expect } from '@grafana/plugin-e2e';
 
+import { PINNED_FLAGS } from '../dashboard-new-layouts/pinnedFlags';
+
 import { getCell, waitForTableLoad, getColumnIdx, getCellHeight } from './table-utils';
 
 const DASHBOARD_UID = 'dcb9f5e9-8066-4397-889e-864b99555dbb';
 const NESTED_COMPLEX_DASHBOARD_UID = '1846eebb-eb2f-4d86-a17e-f0084118cdad';
 
-test.use({ viewport: { width: 2000, height: 4000 } });
+test.use({ openFeature: { flags: PINNED_FLAGS }, viewport: { width: 2000, height: 4000 } });
 
 test.describe('Panels test: Table - Nested', { tag: ['@panels', '@table'] }, () => {
   test('a11y', { tag: ['@a11y'] }, async ({ gotoDashboardPage, scanForA11yViolations, selectors, page }) => {
@@ -313,8 +315,16 @@ test.describe('Panels test: Table - Nested', { tag: ['@panels', '@table'] }, () 
     const infoCellValue = (await infoCell.textContent())?.trim() ?? '';
     expect(infoCellValue, 'Info cell has a non-empty value').not.toBe('');
 
+    // Table menus dismiss on ancestor scroll. Scroll the link into view and let the resulting scroll events
+    // flush first, so Playwright's own scroll-into-view cannot dismiss the tooltip right after it opens.
+    const infoLink = infoCell.locator('a[aria-haspopup]');
+    await infoLink.scrollIntoViewIfNeeded();
+    await page.evaluate(
+      () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
+    );
+
     // 1 link + 1 action renders as <a aria-haspopup="menu"> — click to open the tooltip.
-    await infoCell.locator('a[aria-haspopup]').click();
+    await infoLink.click();
 
     const tooltip = page.getByTestId(selectors.components.DataLinksActionsTooltip.tooltipWrapper);
     await expect(tooltip, 'data link tooltip appears after clicking Info cell').toBeVisible();

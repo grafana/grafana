@@ -82,8 +82,8 @@ func withPluginSchema(kind *app.ManifestVersionKind, version *app.ManifestVersio
 }
 
 // withSettingsSchema sets kind's schema to the settings object, whose spec is
-// enabled next to jsonData as the settings API describes them (AppSettingsSpec),
-// and its secure values. settings may be nil: jsonData is then any object.
+// the plugin's settings as the settings API describes them (AppSettingsSpec),
+// and its secure values. settings may be nil: the spec is then any object.
 func withSettingsSchema(kind *app.ManifestVersionKind, settings *pluginschema.Settings) error {
 	if settings != nil {
 		for _, v := range settings.SecureValues {

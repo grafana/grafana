@@ -1,4 +1,4 @@
-FROM golang:1.27.4
+FROM golang:1.27.5
 
 ADD main.go /go/src/webhook/main.go
 

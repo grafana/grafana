@@ -8,7 +8,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	appclientv3 "github.com/grafana/grafana-app-sdk/plugin/client/v3"
+	clientv3 "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
 	"github.com/grafana/grafana/pkg/plugins"
 	"github.com/grafana/grafana/pkg/plugins/backendplugin"
 	"github.com/grafana/grafana/pkg/plugins/log"
@@ -399,10 +399,10 @@ func (p *clientV3Plugin) IsDecommissioned() bool {
 	return false
 }
 
-func (p *clientV3Plugin) ClientV3(_ context.Context) (appclientv3.Client, bool) {
+func (p *clientV3Plugin) ClientV3(_ context.Context) (clientv3.Client, bool) {
 	return &fakeClientV3{}, true
 }
 
 type fakeClientV3 struct {
-	appclientv3.Client
+	clientv3.Client
 }

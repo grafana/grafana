@@ -4,8 +4,10 @@ import { QueryField, makeValue } from '@grafana/ui';
 
 import { sandboxPluginDependencies } from '../sandbox/pluginDependencies';
 
+// SystemJS has to be imported before the sharedDependenciesMap
+// oxfmt-ignore
 import { SystemJS } from './systemjs';
-// eslint-disable-next-line import/order
+import { PluginTable } from './PluginTable';
 import { sharedDependenciesMap } from './sharedDependencies';
 import { buildImportMap } from './utils';
 
@@ -45,6 +47,7 @@ describe('shared Grafana UI', () => {
     expect(plugin.lines).toEqual(['first line', 'second line']);
     expect(plugin.QueryField).toBe(QueryField);
     expect(plugin.makeValue).toBe(makeValue);
+    expect(shared.Table).toBe(PluginTable);
     expect(shared.PanelPlugin).toBe(grafanaData.PanelPlugin);
     expect(shared.DataSourcePlugin).toBe(grafanaData.DataSourcePlugin);
     expect(shared.AppPlugin).toBe(grafanaData.AppPlugin);
@@ -60,6 +63,7 @@ describe('shared Grafana UI', () => {
     const systemUI = await SystemJS.import('@grafana/ui');
 
     expect(sandboxUI.makeFragment('query').getTexts().first().text).toBe('query');
+    expect(sandboxUI.Table).toBe(PluginTable);
     expect(sandboxUI.QueryField).toBe(systemUI.QueryField);
     expect(sandboxUI.makeValue).toBe(systemUI.makeValue);
     expect(sandboxUI.PanelPlugin).toBe(grafanaData.PanelPlugin);

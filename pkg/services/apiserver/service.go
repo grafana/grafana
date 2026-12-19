@@ -301,16 +301,6 @@ func (s *service) RegisterAppInstaller(i appsdkapiserver.AppInstaller) {
 	s.appInstallers = append(s.appInstallers, i)
 }
 
-// applyOpenAPIV2Setting disables unused v2 generation by default. Keep v3
-// enabled for Grafana clients and structural schemas; v2 requires an explicit
-// deployment opt-in for compatibility and must not become the default again.
-func applyOpenAPIV2Setting(serverConfig *genericapiserver.RecommendedConfig, apiserverSection *setting.DynamicSection) {
-	if apiserverSection.Key("openapi_v2_enabled").MustBool(false) {
-		return
-	}
-	serverConfig.OpenAPIConfig = nil
-}
-
 // nolint:gocyclo
 func (s *service) start(ctx context.Context) error {
 	// Get the list of groups the server will support
@@ -506,7 +496,8 @@ func (s *service) start(ctx context.Context) error {
 		return err
 	}
 
-	applyOpenAPIV2Setting(serverConfig, apiserverSection)
+	// OpenAPI v2 is unsupported; keep v3 enabled for clients and structural schemas.
+	serverConfig.OpenAPIConfig = nil
 
 	serverConfig.AdmissionControl, err = appinstaller.RegisterAdmission(
 		serverConfig.AdmissionControl,

@@ -2,7 +2,7 @@
 aliases:
   - ../../manage-notifications/template-notifications/reference/ # /docs/grafana/<GRAFANA_VERSION>/alerting/manage-notifications/template-notifications/reference/
 canonical: https://grafana.com/docs/grafana/latest/alerting/configure-notifications/template-notifications/reference/
-description: Learn about templating notifications options
+description: Find the defaults, data, and functions available in Grafana notification templates.
 keywords:
   - grafana
   - alerting
@@ -13,20 +13,18 @@ labels:
     - cloud
     - enterprise
     - oss
-title: Notification template reference
-menuTitle: Template reference
+title: Grafana notification template reference
+menuTitle: Grafana template reference
 weight: 102
 ---
 
-# Notification template reference
+# Grafana notification template reference
 
-By default, Grafana provides predefined templates to format notification messages.
+Use this reference for templates of kind `grafana`, which Grafana integrations (`v1`) use. For templates of kind `mimir`, refer to the [Legacy notification template reference](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/template-notifications/legacy-reference/).
 
-You can also customize your notifications with custom templates, which are based on the [Go template language](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/template-notifications/language/).
+Grafana provides `default.title` and `default.message` for notification content. You can customize that content with the [Go template language](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/template-notifications/language/).
 
-This documentation lists the data available for use in notification templates.
-
-## Notification Data
+## Notification data
 
 In notification templates, dot (`.`) is initialized with the following data:
 
@@ -72,17 +70,17 @@ You can execute this template by passing the dot (`.`):
 
 `Alert` contains data for an individual alert:
 
-| Name           | Type          | Description                                                                                                                                                                                                                         |
-| -------------- | ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Status`       | string        | Firing or resolved.                                                                                                                                                                                                                 |
-| `Labels`       | [KV](#kv)     | The labels associated with this alert. <br/> It includes all [types of labels](/docs/grafana/<GRAFANA_VERSION>/alerting/fundamentals/alert-rules/annotation-label/#label-types), but only query labels used in the alert condition. |
-| `Annotations`  | [KV](#kv)     | The annotations for this alert.                                                                                                                                                                                                     |
-| `StartsAt`     | [Time](#time) | The time the alert fired                                                                                                                                                                                                            |
-| `EndsAt`       | [Time](#time) | Only set if the end time of an alert is known. Otherwise set to a configurable timeout period from the time since the last alert was received.                                                                                      |
-| `GeneratorURL` | string        | A link to Grafana, or the source of the alert if using an external alert generator.                                                                                                                                                 |
-| `Fingerprint`  | string        | A unique string that identifies the alert.                                                                                                                                                                                          |
+| Name           | Type          | Description                                                                                                                                                                                                                     |
+| -------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Status`       | string        | Firing or resolved.                                                                                                                                                                                                             |
+| `Labels`       | [KV](#kv)     | The labels associated with this alert. This includes all [types of labels](/docs/grafana/<GRAFANA_VERSION>/alerting/fundamentals/alert-rules/annotation-label/#label-types), but only query labels used in the alert condition. |
+| `Annotations`  | [KV](#kv)     | The annotations for this alert.                                                                                                                                                                                                 |
+| `StartsAt`     | [Time](#time) | The time the alert fired                                                                                                                                                                                                        |
+| `EndsAt`       | [Time](#time) | Only set if the end time of an alert is known. Otherwise set to a configurable timeout period from the time since the last alert was received.                                                                                  |
+| `GeneratorURL` | string        | A link to Grafana, or the source of the alert if using an external alert generator.                                                                                                                                             |
+| `Fingerprint`  | string        | A unique string that identifies the alert.                                                                                                                                                                                      |
 
-Grafana-managed alerts include these additional properties:
+Grafana integrations provide these additional properties. Some values are available only if the alert rule supplies the required data.
 
 | Name           | Type      | Description                                                                                                                                          |
 | -------------- | --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -106,7 +104,7 @@ This example iterates over the list of firing and resolved alerts (`.Alerts`) in
   {{ .GeneratorURL }}
   {{ .Fingerprint }}
 
-  {{/* Only available for Grafana-managed alerts */}}
+  {{/* Additional fields supplied by Grafana integrations */}}
   {{ .DashboardURL }}
   {{ .PanelURL }}
   {{ .SilenceURL }}
@@ -122,11 +120,11 @@ You can run this template by passing the dot (`.`):
 {{ template "custom_template" . }}
 ```
 
-## KV
+## Key-value maps {#kv}
 
 `KV` is a set of key value pairs, where each key and value is a string.
 
-Similarly to accessing variable properties, you can use `.` to retrieve the value of a value. For example:
+Use dot notation to retrieve a value from a `KV` map. For example:
 
 ```go
 {{ define "custom_template" }}
@@ -134,7 +132,7 @@ Similarly to accessing variable properties, you can use `.` to retrieve the valu
 {{ end }}
 ```
 
-If a KV happens to contain numbers or bools then these are string representations of the numeric or boolean value.
+A `KV` map stores numbers and Boolean values as strings.
 
 Additionally, KV provides methods to sort the pairs, remove keys, and iterate over just the keys or values:
 
@@ -181,23 +179,24 @@ When accessing a `Time` object, you can use various [`Time` functions](https://p
 
 Functions can perform actions in templates such as transforming or formatting data.
 
-Note that the [functions provided by Go's template language](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/template-notifications/language/#functions), such as `index`, `and`, `printf`, and `len`, are available, along with many others.
+Grafana templates support [Go template functions](https://pkg.go.dev/text/template#hdr-Functions) such as `index`, `and`, `printf`, and `len`.
 
-In addition, the following functions are also available for templating notifications:
+Grafana templates also support these Alertmanager functions:
 
-| Name           | Arguments                  | Returns       | Description                                                                                                                                                                                                      |
-| -------------- | -------------------------- | ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `title`        | string                     | string        | Capitalizes the first character of each word.                                                                                                                                                                    |
-| `toUpper`      | string                     | string        | Returns all text in uppercase.                                                                                                                                                                                   |
-| `toLower`      | string                     | string        | Returns all text in lowercase.                                                                                                                                                                                   |
-| `trimSpace`    | string                     | string        | Removes leading and trailing white spaces.                                                                                                                                                                       |
-| `match`        | pattern, text              | boolean       | Matches the text against a regular expression pattern.                                                                                                                                                           |
-| `reReplaceAll` | pattern, replacement, text | string        | Replaces text matching the regular expression.                                                                                                                                                                   |
-| `join`         | sep string, s []string     | string        | Concatenates the elements of s to create a single string. The separator string sep is placed between elements in the resulting string.                                                                           |
-| `safeHtml`     | string                     | string        | Marks string as HTML not requiring auto-escaping.                                                                                                                                                                |
-| `stringSlice`  | ...string                  | string        | Returns the passed strings as a slice of strings. auto-escaping.                                                                                                                                                 |
-| `date`         | string, [Time](#time)      | string        | Format a time in the specified format. For format options, refer to [Go's time format documentation](https://pkg.go.dev/time#pkg-constants).                                                                     |
-| `tz`           | string, [Time](#time)      | [Time](#time) | Returns the time in the specified timezone, such as `Europe/Paris`. For available timezone options, refer to the [list of tz database time zones](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones). |
+| Name           | Arguments                   | Returns       | Description                                                                                                                                                                                                |
+| -------------- | --------------------------- | ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `title`        | string                      | string        | Capitalizes the first character of each word.                                                                                                                                                              |
+| `toUpper`      | string                      | string        | Returns all text in uppercase.                                                                                                                                                                             |
+| `toLower`      | string                      | string        | Returns all text in lowercase.                                                                                                                                                                             |
+| `trimSpace`    | string                      | string        | Removes leading and trailing white spaces.                                                                                                                                                                 |
+| `match`        | pattern, text               | boolean       | Matches the text against a regular expression pattern.                                                                                                                                                     |
+| `reReplaceAll` | pattern, replacement, text  | string        | Replaces text matching the regular expression.                                                                                                                                                             |
+| `join`         | Separator, slice of strings | string        | Joins strings with the specified separator.                                                                                                                                                                |
+| `safeHtml`     | string                      | string        | Marks string as HTML not requiring auto-escaping.                                                                                                                                                          |
+| `stringSlice`  | Zero or more strings        | []string      | Returns the arguments as a slice of strings.                                                                                                                                                               |
+| `toJson`       | any                         | string        | Encodes a value as JSON.                                                                                                                                                                                   |
+| `date`         | string, [Time](#time)       | string        | Format a time in the specified format. For format options, refer to [Go's time format documentation](https://pkg.go.dev/time#pkg-constants).                                                               |
+| `tz`           | string, [Time](#time)       | [Time](#time) | Returns the time in the specified time zone, such as `Europe/Paris`. For available time zones, refer to the [list of time zone identifiers](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones). |
 
 Here's an example using some functions to format text:
 
@@ -241,23 +240,33 @@ You can then use `tz` to change the timezone from UTC to local time, such as `Eu
 21:01:45 CET
 ```
 
-## Namespaced Functions
+## Mimir helper functions
+
+Grafana templates also support the following Mimir helpers. These helpers run in Grafana Alertmanager and use its notification data.
+
+- `tenantID` takes no arguments. It returns the Grafana organization ID during notification delivery. In Mimir Alertmanager, it returns the Mimir tenant ID instead.
+- `grafanaExploreURL` takes the Grafana base URL, data source UID, start time, end time, and PromQL query. It returns a Grafana Explore URL for the range query.
+- `queryFromGeneratorURL` takes a Prometheus generator URL. It returns the PromQL query in `g0.expr`, or an error if the URL doesn't contain that parameter.
+
+For examples, refer to [Mimir Alertmanager templating](https://grafana.com/docs/mimir/latest/references/architecture/components/alertmanager/#templating).
+
+## Additional Grafana functions {#namespaced-functions}
 
 {{< admonition type="note" >}}
 
-Namespaced Functions are not yet [generally available](https://grafana.com/docs/release-life-cycle/#general-availability) in Grafana Cloud.
+These additional functions are not yet [generally available](https://grafana.com/docs/release-life-cycle/#general-availability) in Grafana Cloud.
 
 {{< /admonition >}}
 
-In addition to the top-level functions, the following namespaced functions are also available:
+Grafana templates support the following additional functions.
 
-### Collection Functions
+### Collection functions
 
-| Name          | Arguments                  | Returns | Description                                                                                                                                                                      |
-| ------------- | -------------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `coll.Dict`   | key string, value any, ... | map     | Creates a map with string keys from key/value pairs. All keys are converted to strings. If an odd number of arguments is provided, the last key will have an empty string value. |
-| `coll.Slice`  | ...any                     | []any   | Creates a slice (array/list) from the provided arguments. Useful for creating lists that can be iterated over with `range`.                                                      |
-| `coll.Append` | value any, list []any      | []any   | Creates a new list by appending a value to the end of an existing list. Does not modify the original list.                                                                       |
+| Name          | Arguments                   | Returns | Description                                                                                                        |
+| ------------- | --------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------ |
+| `coll.Dict`   | Alternating keys and values | map     | Creates a map and converts its keys to strings. If you omit the final value, the last key maps to an empty string. |
+| `coll.Slice`  | Zero or more values         | []any   | Creates a slice from the arguments. Use `range` to iterate over the slice.                                         |
+| `coll.Append` | value any, list []any       | []any   | Creates a new list by appending a value to the end of an existing list. Does not modify the original list.         |
 
 Example using collection functions:
 
@@ -297,13 +306,13 @@ Alert Metadata:
   team: infrastructure
 ```
 
-### Data Functions
+### Data functions
 
-| Name                | Arguments              | Returns | Description                                                                                                                      |
-| ------------------- | ---------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| `data.JSON`         | jsonString string      | any     | Parses a JSON string into an object that can be manipulated in the template. Works with both JSON objects and arrays.            |
-| `data.ToJSON`       | obj any                | string  | Serializes any object (maps, arrays, etc.) into a JSON string. Useful for creating webhook payloads.                             |
-| `data.ToJSONPretty` | indent string, obj any | string  | Creates an indented JSON string representation of an object. The first argument specifies the indentation string (e.g., spaces). |
+| Name                | Arguments              | Returns | Description                                                                                                                           |
+| ------------------- | ---------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `data.JSON`         | JSON string            | any     | Parses a JSON object or array for use in the template.                                                                                |
+| `data.ToJSON`       | obj any                | string  | Serializes any object (maps, arrays, etc.) into a JSON string. Useful for creating webhook payloads.                                  |
+| `data.ToJSONPretty` | indent string, obj any | string  | Creates an indented JSON string representation of an object. The first argument specifies the indentation string, such as two spaces. |
 
 Example using data functions:
 
@@ -354,7 +363,7 @@ Pretty JSON with 2-space indent:
 }
 ```
 
-### Template Functions
+### Template functions
 
 | Name          | Arguments                    | Returns | Description                                                                                                                                  |
 | ------------- | ---------------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -389,11 +398,11 @@ Output:
 }
 ```
 
-### Time Functions
+### Time functions
 
 | Name       | Arguments | Returns | Description                                                                                                  |
 | ---------- | --------- | ------- | ------------------------------------------------------------------------------------------------------------ |
-| `time.Now` |           | Time    | Returns the current local time as a time.Time object. Can be formatted using Go's time formatting functions. |
+| `time.Now` |           | Time    | Returns the current local time as a `time.Time` value. Use Go time formatting functions to format the value. |
 
 Example using time functions:
 
@@ -403,18 +412,19 @@ Example using time functions:
 Current Time (UTC): {{ (time.Now).UTC.Format "2006-01-02 15:04:05 MST" }}
 Current Time (Local): {{ (time.Now).Format "Monday, January 2, 2006 at 15:04:05" }}
 
-{{- /* Compare alert time with current time */ -}}
-{{ $timeAgo := (time.Now).Sub .StartsAt }}
-Alert fired: {{ $timeAgo }} ago
+{{- /* Compare each alert's start time with the current time. */ -}}
+{{ range .Alerts }}
+Alert started: {{ (time.Now).Sub .StartsAt }} ago
+{{- end }}
 {{ end }}
 ```
 
-Output:
+Example output for a notification that contains one alert:
 
-```
+```text
 Current Time (UTC): 2025-03-08 18:14:27 UTC
 Current Time (Local): Saturday, March 8, 2025 at 14:14:27
-Alert fired: 25h49m32.78574723s ago
+Alert started: 25h49m32.78574723s ago
 ```
 
 ## Differences with annotation and label templates

@@ -50,7 +50,7 @@ function clickSidebarCard(card: Locator, options?: { delay?: number }) {
 
 // Selected state lives on the card's select control, not the card container that also holds the actions.
 function cardSelectControl(card: Locator) {
-  return card.getByRole('button', { name: /^Select card/ });
+  return card.locator('[role="button"][aria-pressed]');
 }
 
 async function switchDatasource(
@@ -139,7 +139,7 @@ test.describe('Query Editor Next: Layout & Navigation', { tag: ['@panels', '@que
 
     await expect(page.getByRole('button', { name: 'Queries & Expressions' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Transformations' })).toBeVisible();
-    await expect(page.getByRole('button', { name: /Query Options/i })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Query options', exact: true })).toBeVisible();
   });
 
   test('sidebar can toggle between mini and full size', async ({ gotoDashboardPage, page }) => {
@@ -495,7 +495,7 @@ test.describe('Query Editor Next: Query Options', { tag: ['@panels', '@queryEdit
   test('can open the query options sidebar from the footer', async ({ gotoDashboardPage, page }) => {
     await gotoDashboardPage({ uid: DASHBOARD_UID, queryParams: editPanelUrl() });
 
-    await page.getByRole('button', { name: /Query Options/i }).click();
+    await page.getByRole('button', { name: 'Query options', exact: true }).click();
 
     await expect(page.getByRole('spinbutton', { name: 'Max data points' })).toBeVisible();
     await expect(page.getByRole('textbox', { name: 'Min interval' })).toBeVisible();
@@ -504,7 +504,7 @@ test.describe('Query Editor Next: Query Options', { tag: ['@panels', '@queryEdit
   test('can edit max data points', async ({ gotoDashboardPage, page }) => {
     await gotoDashboardPage({ uid: DASHBOARD_UID, queryParams: editPanelUrl() });
 
-    await page.getByRole('button', { name: /Edit Max data points/i }).click();
+    await page.getByRole('button', { name: /^Max data points/ }).click();
 
     const maxDataPointsInput = page.getByRole('spinbutton', { name: 'Max data points' });
     await expect(maxDataPointsInput).toBeVisible();
@@ -512,13 +512,13 @@ test.describe('Query Editor Next: Query Options', { tag: ['@panels', '@queryEdit
     await maxDataPointsInput.fill('500');
     await maxDataPointsInput.press('Tab');
 
-    await expect(page.getByRole('button', { name: /Edit Max data points/i })).toContainText('500');
+    await expect(page.getByRole('button', { name: 'Max data points 500' })).toBeVisible();
   });
 
   test('can set relative time override', async ({ gotoDashboardPage, page }) => {
     await gotoDashboardPage({ uid: DASHBOARD_UID, queryParams: editPanelUrl() });
 
-    await page.getByRole('button', { name: /Edit Relative time/i }).click();
+    await page.getByRole('button', { name: /^Relative time/ }).click();
 
     const relativeTimeInput = page.getByRole('textbox', { name: 'Relative time' });
     await expect(relativeTimeInput).toBeVisible();
@@ -526,13 +526,13 @@ test.describe('Query Editor Next: Query Options', { tag: ['@panels', '@queryEdit
     await relativeTimeInput.fill('1h');
     await relativeTimeInput.press('Tab');
 
-    await expect(page.getByRole('button', { name: /Edit Relative time/i })).toContainText('1h');
+    await expect(page.getByRole('button', { name: 'Relative time 1h' })).toBeVisible();
   });
 
   test('clicking outside closes the query options sidebar', async ({ gotoDashboardPage, page, selectors }) => {
     const dashboardPage = await gotoDashboardPage({ uid: DASHBOARD_UID, queryParams: editPanelUrl() });
 
-    await page.getByRole('button', { name: /Query Options/i }).click();
+    await page.getByRole('button', { name: 'Query options', exact: true }).click();
     const maxDataPointsInput = page.getByRole('spinbutton', { name: 'Max data points' });
     await expect(maxDataPointsInput).toBeVisible();
 

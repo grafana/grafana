@@ -115,7 +115,10 @@ func (b *versionSplitBackend) Load(ctx context.Context) (http.Handler, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &versionSplitHandler{remote: remote, embedded: embedded, local: b.local, groupDoc: doc}, nil
+	return &versionSplitHandler{
+		remote: remote, embedded: embedded, local: b.local, groupDoc: doc,
+		group: b.group.Name, localDiscovery: b.localVersionsDiscovery(),
+	}, nil
 }
 
 // Discovery lists the remote's versions, then the embedded server's other
@@ -131,8 +134,16 @@ func (b *versionSplitBackend) Discovery() (apidiscoveryv2.APIGroupDiscovery, boo
 	if !ok {
 		return apidiscoveryv2.APIGroupDiscovery{}, false
 	}
-	discovery.Versions = slices.Clone(discovery.Versions)
+	discovery.Versions = append(slices.Clone(discovery.Versions), b.localVersionsDiscovery()...)
+	return discovery, true
+}
+
+// localVersionsDiscovery is the discovery of the versions only the embedded
+// server serves, as it listed them at startup, in the group's order. A version
+// it listed without resources is stale.
+func (b *versionSplitBackend) localVersionsDiscovery() []apidiscoveryv2.APIVersionDiscovery {
 	embedded, hasResources := b.embedded.Discovery()
+	var versions []apidiscoveryv2.APIVersionDiscovery
 	for _, v := range b.group.Versions {
 		if _, ok := b.local[v.Version]; !ok {
 			continue
@@ -143,9 +154,9 @@ func (b *versionSplitBackend) Discovery() (apidiscoveryv2.APIGroupDiscovery, boo
 				version = embedded.Versions[i]
 			}
 		}
-		discovery.Versions = append(discovery.Versions, version)
+		versions = append(versions, version)
 	}
-	return discovery, true
+	return versions
 }
 
 // Manifest implements [ManifestProvider] for the remote.
@@ -173,12 +184,16 @@ func apiGroupDoc(group metav1.APIGroup, key string) (cachedDoc, error) {
 
 // versionSplitHandler sends each request for a version only the embedded
 // server serves to the embedded server, and every other request to the remote.
-// It answers /apis/<group> itself, since neither backend lists every version.
+// It answers /apis/<group> itself, since neither backend lists every version,
+// and adds the embedded versions to the remote's /apis (splitDiscovery).
 type versionSplitHandler struct {
 	remote   http.Handler
 	embedded http.Handler
 	local    map[string]struct{}
 	groupDoc cachedDoc
+
+	group          string
+	localDiscovery []apidiscoveryv2.APIVersionDiscovery
 }
 
 var _ RequestRouter = (*versionSplitHandler)(nil)
@@ -186,6 +201,9 @@ var _ RequestRouter = (*versionSplitHandler)(nil)
 // HandlerFor implements [RequestRouter]. The embedded server bypasses the
 // group breaker, so a failing remote never blocks the embedded versions.
 func (h *versionSplitHandler) HandlerFor(req *http.Request) http.Handler {
+	if req.URL.Path == APIsPrefix {
+		return splitDiscovery{h}
+	}
 	version, groupRoot := requestedVersion(req.URL.Path)
 	if groupRoot {
 		return groupDocHandler{&h.groupDoc}
@@ -202,6 +220,51 @@ func (h *versionSplitHandler) GroupHandler() http.Handler { return h.remote }
 
 func (h *versionSplitHandler) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 	h.HandlerFor(req).ServeHTTP(w, req)
+}
+
+// splitDiscovery answers the group's aggregated discovery: the versions the
+// remote serves as its /apis lists them, then the embedded server's others. The
+// router asks for it only when the remote's resources aren't known up front,
+// as for a backend nothing polls (NewAggregateBackend). Without it, the
+// remote's answer would be complete without the embedded versions, which would
+// drop out of discovery. Any other answer passes through unchanged, so the
+// router falls back to reading each version from its own backend. It reaches
+// the remote, so it keeps the group breaker.
+type splitDiscovery struct{ h *versionSplitHandler }
+
+func (d splitDiscovery) ServeHTTP(w http.ResponseWriter, req *http.Request) {
+	rec := NewCaptureWriter(maxDiscoveryDocBytes, nil)
+	d.h.remote.ServeHTTP(rec, req)
+	if rec.Overflowed() {
+		// The remote's own status with no document, as the router's reader
+		// sees an oversized one from any backend: it then reads each version
+		// on its own, and the breaker doesn't count the remote's answer as a
+		// failure.
+		w.WriteHeader(rec.StatusCode())
+		return
+	}
+	body := rec.Body()
+	var list apidiscoveryv2.APIGroupDiscoveryList
+	if rec.StatusCode() == http.StatusOK && json.Unmarshal(body, &list) == nil && list.Kind == "APIGroupDiscoveryList" {
+		if i := slices.IndexFunc(list.Items, func(g apidiscoveryv2.APIGroupDiscovery) bool { return g.Name == d.h.group }); i >= 0 {
+			// A version the remote serves but doesn't list is the embedded
+			// server's, so its discovery is too.
+			versions := slices.DeleteFunc(list.Items[i].Versions, func(v apidiscoveryv2.APIVersionDiscovery) bool {
+				_, local := d.h.local[v.Version]
+				return local
+			})
+			list.Items[i].Versions = append(versions, d.h.localDiscovery...)
+			if merged, err := json.Marshal(list); err == nil {
+				body = merged
+			}
+		}
+	}
+	for k, v := range rec.Header() {
+		w.Header()[k] = v
+	}
+	w.Header().Del("Content-Length")
+	w.WriteHeader(rec.StatusCode())
+	_, _ = w.Write(body)
 }
 
 // requestedVersion returns the version that path addresses, in /apis or

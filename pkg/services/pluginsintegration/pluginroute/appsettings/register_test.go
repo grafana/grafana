@@ -61,7 +61,7 @@ func TestApplyDefaultStorageConfig(t *testing.T) {
 		b := newBuilder("my-app")
 		storageOpts := &options.StorageOptions{
 			UnifiedStorageConfig: map[string]setting.UnifiedStorageConfig{
-				setting.AppPluginSettingsWildcard: {DualWriterMode: rest.Mode2},
+				setting.AppPluginSettingsResource: {DualWriterMode: rest.Mode2},
 			},
 		}
 		opts := builder.APIGroupOptions{StorageOpts: storageOpts}
@@ -74,11 +74,12 @@ func TestApplyDefaultStorageConfig(t *testing.T) {
 		require.Equal(t, rest.Mode2, cfg.DualWriterMode)
 	})
 
-	t.Run("specific config takes precedence over wildcard", func(t *testing.T) {
+	t.Run("shared config overrides specific config and wildcard", func(t *testing.T) {
 		b := newBuilder("my-app")
 		storageOpts := &options.StorageOptions{
 			UnifiedStorageConfig: map[string]setting.UnifiedStorageConfig{
 				setting.AppPluginSettingsWildcard: {DualWriterMode: rest.Mode2},
+				setting.AppPluginSettingsResource: {DualWriterMode: rest.Mode5},
 				"app.my-app":                      {DualWriterMode: rest.Mode4},
 			},
 		}
@@ -88,13 +89,25 @@ func TestApplyDefaultStorageConfig(t *testing.T) {
 		b.applyDefaultStorageConfig(opts, ri)
 
 		cfg := storageOpts.UnifiedStorageConfig["app.my-app"]
-		require.Equal(t, rest.Mode4, cfg.DualWriterMode)
+		require.Equal(t, rest.Mode5, cfg.DualWriterMode)
+	})
+
+	t.Run("shared mode zero overrides the wildcard without inheriting migration settings", func(t *testing.T) {
+		cfg := map[string]setting.UnifiedStorageConfig{
+			setting.AppPluginSettingsResource: {DualWriterMode: rest.Mode0, EnableMigration: true},
+			setting.AppPluginSettingsWildcard: {DualWriterMode: rest.Mode5},
+			"app.my-app":                      {DualWriterMode: rest.Mode2},
+		}
+		ApplyDefaultSettingsStorageConfig(cfg, "my-app")
+		got, exists := cfg["app.my-app"]
+		require.True(t, exists)
+		require.Equal(t, setting.UnifiedStorageConfig{DualWriterMode: rest.Mode0}, got)
 	})
 
 	t.Run("wildcard applies independently per plugin", func(t *testing.T) {
 		storageOpts := &options.StorageOptions{
 			UnifiedStorageConfig: map[string]setting.UnifiedStorageConfig{
-				setting.AppPluginSettingsWildcard: {DualWriterMode: rest.Mode1},
+				setting.AppPluginSettingsResource: {DualWriterMode: rest.Mode1},
 			},
 		}
 		opts := builder.APIGroupOptions{StorageOpts: storageOpts}

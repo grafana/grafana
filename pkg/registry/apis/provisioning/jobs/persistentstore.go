@@ -3,7 +3,6 @@ package jobs
 import (
 	"context"
 	"errors"
-	"fmt"
 	"maps"
 	"strconv"
 	"time"
@@ -38,7 +37,7 @@ const (
 	// RenewLease and Complete verify the claim in the store is still the one we placed.
 	LabelJobClaimOwner = "provisioning.grafana.app/claim-owner"
 	// LabelRepository contains the repository name as a label. This allows for label selectors to find the archived version of a job.
-	LabelRepository = "provisioning.grafana.app/repository"
+	LabelRepository = appjobs.LabelRepository
 	// LabelJobOriginalUID contains the Job's original uid as a label. This allows for label selectors to find the archived version of a job.
 	LabelJobOriginalUID = "provisioning.grafana.app/original-uid"
 )
@@ -76,6 +75,9 @@ type Queue interface {
 	// Jobs already claimed by a worker are left to finish. Returns the number
 	// of jobs deleted.
 	CleanupQueue(ctx context.Context, namespace, repository string) (int, error)
+
+	// CountRunning returns the number of claimed jobs and pending orphan-cleanup jobs for the repository.
+	CountRunning(ctx context.Context, namespace, repository string) (int, error)
 }
 
 var (
@@ -566,26 +568,26 @@ func (s *persistentStore) Insert(ctx context.Context, namespace string, spec pro
 		},
 		Spec: spec,
 	}
-	if err := mutateJobAction(job); err != nil {
-		span.RecordError(err)
-		return nil, err
-	}
-	generateJobName(job) // Side-effect: updates the job's name.
+	// The admission mutator sets the same name and label. An older apiserver does not, and it
+	// rejects a job without a name, so the repository operator must still send them during a rollout.
+	// A test job name has a random part, so the stored name can differ from this one.
+	job.Name = appjobs.GenerateJobName(job)
 
-	logger = logger.With("job", job.GetName())
-	span.SetAttributes(attribute.String("job.name", job.GetName()))
-
+	// Do not add any other mutations or validations here -
+	// Modify the jobs mutator so both endpoints:
+	// /jobs and /repositories/repo/jobs can share the logic
 	created, err := s.client.Jobs(namespace).Create(ctx, job, metav1.CreateOptions{})
-	if apierrors.IsAlreadyExists(err) {
-		span.RecordError(err)
-		return nil, apifmt.Errorf("job '%s' in '%s' already exists: %w", job.GetName(), job.GetNamespace(), err)
-	}
 	if err != nil {
 		span.RecordError(err)
-		return nil, apifmt.Errorf("failed to create job '%s' in '%s': %w", job.GetName(), job.GetNamespace(), err)
+		var status apierrors.APIStatus
+		if errors.As(err, &status) {
+			return nil, err
+		}
+		return nil, apifmt.Errorf("failed to create '%s' job for repository '%s' in '%s': %w", spec.Action, spec.Repository, namespace, err)
 	}
 
-	logger.Info("insert job complete")
+	span.SetAttributes(attribute.String("job.name", created.GetName()))
+	logger.Info("insert job complete", "job", created.GetName())
 	return created, nil
 }
 
@@ -673,6 +675,36 @@ func (s *persistentStore) CleanupQueue(ctx context.Context, namespace, repositor
 	return deleted, nil
 }
 
+func (s *persistentStore) CountRunning(ctx context.Context, namespace, repository string) (int, error) {
+	ctx, span := tracing.Start(ctx, "provisioning.jobs.count_running")
+	defer span.End()
+	span.SetAttributes(
+		attribute.String("job.namespace", namespace),
+		attribute.String("job.repository", repository),
+	)
+
+	ctx, _, err := identity.WithProvisioningIdentity(ctx, namespace)
+	if err != nil {
+		span.RecordError(err)
+		return 0, apifmt.Errorf("failed to get provisioning identity for '%s': %w", namespace, err)
+	}
+	list, err := s.client.Jobs(namespace).List(ctx, metav1.ListOptions{})
+	if err != nil {
+		span.RecordError(err)
+		return 0, apifmt.Errorf("failed to list jobs in '%s': %w", namespace, err)
+	}
+	var running int
+	for _, job := range list.Items {
+		if job.Spec.Repository != repository {
+			continue
+		}
+		if _, claimed := job.Labels[LabelJobClaim]; claimed || IsOrphanCleanupAction(job.Spec.Action) {
+			running++
+		}
+	}
+	return running, nil
+}
+
 // cleanupConflictRetries bounds the re-fetch/retry loop in deleteUnclaimedJob so
 // a job whose ResourceVersion keeps changing cannot spin forever. Reaching the
 // limit leaves the job in place, which is safe: a leftover pending job is picked
@@ -746,54 +778,6 @@ func (s *persistentStore) deleteUnclaimedJob(ctx context.Context, logger logging
 
 	logger.Warn("leaving job in queue after repeated delete conflicts", "job", name)
 	return false, nil
-}
-
-// generateJobName creates and updates the job's name to one that fits it.
-func generateJobName(job *provisioning.Job) {
-	switch job.Spec.Action {
-	case provisioning.JobActionMigrate, provisioning.JobActionPull:
-		// Pull and migrate jobs should never run at the same time. Hence, the name encapsulates them both (and the spec differentiates them).
-		job.Name = job.Spec.Repository + "-sync"
-	case provisioning.JobActionPullRequest:
-		var pr int
-		if job.Spec.PullRequest != nil {
-			pr = job.Spec.PullRequest.PR
-		}
-		// There may be multiple pull requests at the same time. They need different names.
-		job.Name = fmt.Sprintf("%s-pr-%d", job.Spec.Repository, pr)
-	case provisioning.JobActionTest:
-		// Test jobs exist to generate concurrent load, so many must be queued
-		// against the same repository at once. A unique suffix avoids the
-		// already-exists collision a deterministic name would cause.
-		job.Name = fmt.Sprintf("%s-test-%s", job.Spec.Repository, util.GenerateShortUID())
-	default:
-		job.Name = fmt.Sprintf("%s-%s", job.Spec.Repository, job.Spec.Action)
-	}
-}
-
-func mutateJobAction(job *provisioning.Job) error {
-	kinds := map[provisioning.JobAction]any{}
-	spec := job.Spec
-	if spec.Migrate != nil {
-		job.Spec.Action = provisioning.JobActionMigrate
-		kinds[provisioning.JobActionMigrate] = spec.Migrate
-	}
-	if spec.Pull != nil {
-		job.Spec.Action = provisioning.JobActionPull
-		kinds[provisioning.JobActionPull] = spec.Pull
-	}
-	if spec.Push != nil {
-		job.Spec.Action = provisioning.JobActionPush
-		kinds[provisioning.JobActionPush] = spec.Push
-	}
-	if spec.PullRequest != nil {
-		job.Spec.Action = provisioning.JobActionPullRequest
-		kinds[provisioning.JobActionPullRequest] = spec.PullRequest
-	}
-	if len(kinds) > 1 {
-		return apierrors.NewBadRequest("multiple job types found")
-	}
-	return nil
 }
 
 type webhookAttributionCtxKey struct{}

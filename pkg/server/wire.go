@@ -83,6 +83,12 @@ func InitializeRouterAdmission(cfg *setting.Cfg) (router.Admission, error) {
 	return nil, nil
 }
 
+// InitializeRouterTokenAuthentication builds what wraps the router target's token authenticator.
+func InitializeRouterTokenAuthentication(cfg *setting.Cfg) (router.TokenAuthentication, error) {
+	wire.Build(wireExtsRouterTokenAuthenticationSet)
+	return nil, nil
+}
+
 func provideRoutesLoaderContext() context.Context {
 	return context.Background()
 }

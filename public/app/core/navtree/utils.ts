@@ -10,6 +10,11 @@ export function isClientNavTreeEnabled(): boolean {
   return getFeatureFlagClient().getBooleanValue(FlagKeys.GrafanaMultiTenantNavTree, false);
 }
 
+/** Whether app plugin nav items nest under their path ancestor instead of sitting flat. */
+export function isPluginPathNestingEnabled(): boolean {
+  return getFeatureFlagClient().getBooleanValue(FlagKeys.GrafanaPluginPathNesting, false);
+}
+
 /** Whether app plugin nav items are fetched and folded in, on top of the client build. */
 function arePluginNavItemsEnabled(): boolean {
   return isClientNavTreeEnabled() && getFeatureFlagClient().getBooleanValue(FlagKeys.PluginsUseMTPlugins, false);
@@ -312,6 +317,9 @@ export const pluginPageId = (pluginId: string) => `plugin-page-${pluginId}`;
 
 /** Nav id of a plugin page rendered standalone inside a core section */
 export const standalonePluginPageId = (key: string) => `standalone-plugin-page-${key}`;
+
+/** Whether the item is a plugin page placed outside its app */
+export const isStandalonePluginPage = (item: NavModelItem) => Boolean(item.id?.startsWith(standalonePluginPageId('')));
 
 /**
  * Nav id of a page hoisted out of its app. The path is flattened rather than

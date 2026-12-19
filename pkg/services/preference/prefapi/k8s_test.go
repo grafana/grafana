@@ -14,9 +14,12 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 
+	claims "github.com/grafana/authlib/types"
 	"github.com/grafana/grafana-app-sdk/resource"
 	preferences "github.com/grafana/grafana/apps/preferences/pkg/apis/preferences/v1"
 	"github.com/grafana/grafana/pkg/api/dtos"
+	"github.com/grafana/grafana/pkg/apimachinery/identity"
+	"github.com/grafana/grafana/pkg/services/authn"
 	contextmodel "github.com/grafana/grafana/pkg/services/contexthandler/model"
 	"github.com/grafana/grafana/pkg/services/dashboards"
 	"github.com/grafana/grafana/pkg/services/user"
@@ -42,11 +45,12 @@ func newUnauthenticatedReqContext() *contextmodel.ReqContext {
 	}
 }
 
-func newAnonymousReqContext(orgID int64) *contextmodel.ReqContext {
-	httpReq := httptest.NewRequest(http.MethodGet, "/", nil)
+func newReqContextWithIdentity(ctx context.Context, id *authn.Identity) *contextmodel.ReqContext {
+	ctx = identity.WithRequester(ctx, id)
 	return &contextmodel.ReqContext{
-		Context:      &web.Context{Req: httpReq},
-		SignedInUser: &user.SignedInUser{OrgID: orgID, IsAnonymous: true},
+		Context:      &web.Context{Req: httptest.NewRequestWithContext(ctx, http.MethodGet, "/", nil)},
+		SignedInUser: id.SignedInUser(),
+		IsSignedIn:   !id.IsIdentityType(claims.TypeAnonymous),
 	}
 }
 
@@ -285,9 +289,49 @@ func TestK8sHandler_GetPreferencesWithDefaults(t *testing.T) {
 		}, nil)
 
 		h := NewK8sHandler(client, dashboards.NewFakeDashboardService(t), preferences.PreferencesSpec{})
-		got, err := h.GetPreferencesWithDefaults(newAnonymousReqContext(1))
+		c := newReqContextWithIdentity(t.Context(), &authn.Identity{Type: claims.TypeAnonymous, OrgID: 1})
+		got, err := h.GetPreferencesWithDefaults(c)
 		require.NoError(t, err)
 
+		assert.Equal(t, "dark", got.Theme)
+	})
+
+	t.Run("anonymous viewer of a public dashboard in another org uses defaults without an API call", func(t *testing.T) {
+		c := newReqContextWithIdentity(t.Context(), &authn.Identity{Type: claims.TypeAnonymous, OrgID: 5})
+		c.PublicDashboardAccessToken = "token"
+		c.OrgID = 6
+
+		defaults := preferences.PreferencesSpec{Theme: new("system")}
+		h := NewK8sHandler(NewMockK8sClient(t), dashboards.NewFakeDashboardService(t), defaults)
+		got, err := h.GetPreferencesWithDefaults(c)
+		require.NoError(t, err)
+		assert.Equal(t, "system", got.Theme)
+		require.NotNil(t, got.JSONData)
+	})
+
+	t.Run("signed-in viewer of a public dashboard in another org uses defaults without an API call", func(t *testing.T) {
+		viewer := &authn.Identity{Type: claims.TypeUser, ID: "1", UID: "u1", OrgID: 5}
+		c := newReqContextWithIdentity(t.Context(), viewer)
+		c.PublicDashboardAccessToken = "token"
+		c.OrgID = 6
+
+		defaults := preferences.PreferencesSpec{Theme: new("system")}
+		h := NewK8sHandler(NewMockK8sClient(t), dashboards.NewFakeDashboardService(t), defaults)
+		got, err := h.GetPreferencesWithDefaults(c)
+		require.NoError(t, err)
+		assert.Equal(t, "system", got.Theme)
+		require.NotNil(t, got.JSONData)
+	})
+
+	t.Run("anonymous public dashboard in the same org uses merged preferences", func(t *testing.T) {
+		c := newReqContextWithIdentity(t.Context(), &authn.Identity{Type: claims.TypeAnonymous, OrgID: 5})
+		c.PublicDashboardAccessToken = "token"
+
+		client := NewMockK8sClient(t)
+		client.EXPECT().GetMerged(mock.Anything).Return(&preferences.PreferencesSpec{Theme: new("dark")}, nil)
+		h := NewK8sHandler(client, dashboards.NewFakeDashboardService(t), preferences.PreferencesSpec{})
+		got, err := h.GetPreferencesWithDefaults(c)
+		require.NoError(t, err)
 		assert.Equal(t, "dark", got.Theme)
 	})
 }

@@ -43,7 +43,7 @@ func TestHandlerDoesNotBuildOpenAPIV2(t *testing.T) {
 	b := &countedOpenAPIBuilder{manifestBuilder: base}
 	authz, err := b.unionAuthorizer()
 	require.NoError(t, err)
-	h, err := newServerHandler(b, opts, prometheus.NewRegistry(), authz, b.buildHandlerChain)
+	h, err := newServerHandler(b, opts, prometheus.NewRegistry(), authz, b.buildHandlerChain, b.installAPIGroup)
 	require.NoError(t, err)
 	t.Cleanup(h.Destroy)
 	require.Zero(t, b.v2Builds.Load())

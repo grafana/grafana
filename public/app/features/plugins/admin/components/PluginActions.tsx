@@ -20,9 +20,10 @@ import { type CatalogPlugin, PluginStatus, type Version } from '../types';
 
 interface Props {
   plugin?: CatalogPlugin;
+  activeTab?: string;
 }
 
-export const PluginActions = ({ plugin }: Props) => {
+export const PluginActions = ({ plugin, activeTab }: Props) => {
   const styles = useStyles2(getStyles);
   const isRemotePluginsAvailable = useIsRemotePluginsAvailable();
   const latestCompatibleVersion = getLatestCompatibleVersion(plugin?.details?.versions);
@@ -48,6 +49,7 @@ export const PluginActions = ({ plugin }: Props) => {
             setNeedReload={setNeedReload}
             hasInstallWarning={hasInstallWarning}
             entitlement={entitlement}
+            activeTab={activeTab}
           />
         )}
         <GetStartedWithPlugin plugin={plugin} />

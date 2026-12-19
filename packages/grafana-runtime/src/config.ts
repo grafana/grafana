@@ -197,6 +197,7 @@ export class GrafanaBootConfig {
   };
   geomapDefaultBaseLayerConfig?: MapLayerOptions;
   geomapDisableCustomBaseLayer?: boolean;
+  geomapCartoApiKey?: string;
   unifiedAlertingEnabled = false;
   unifiedAlerting: UnifiedAlertingConfig = {
     minInterval: '',
@@ -308,7 +309,6 @@ export class GrafanaBootConfig {
 
     // Creating theme after applying feature toggle overrides in case we need to toggle anything
     this.theme2 = getThemeById(this.bootData.user.theme);
-    this.bootData.user.lightTheme = this.theme2.isLight;
     this.theme = this.theme2.v1;
   }
 }

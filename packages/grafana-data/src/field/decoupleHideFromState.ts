@@ -17,8 +17,10 @@ export function decoupleHideFromState(frames: DataFrame[], fieldConfig: FieldCon
         ...fieldConfig.defaults.custom?.hideFrom,
       };
 
-      // with ad hoc __system override applied
-      const hideFromState = field.config.custom?.hideFrom;
+      // with ad hoc __system override applied. Fields are mutated below and panels can be handed the same
+      // fields again (e.g. remounted with cached field config data), at which point config.custom.hideFrom
+      // no longer carries the ad hoc override, so the state captured on the first pass has to win.
+      const hideFromState = field.state?.hideFrom ?? field.config.custom?.hideFrom;
 
       fieldConfig.overrides.forEach((o) => {
         if ('__systemRef' in o) {

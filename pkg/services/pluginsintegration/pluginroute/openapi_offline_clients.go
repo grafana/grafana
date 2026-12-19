@@ -6,31 +6,16 @@ import (
 	"google.golang.org/grpc"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 
-	appclientv3 "github.com/grafana/grafana-app-sdk/plugin/client/v3"
-	pluginv3 "github.com/grafana/grafana-app-sdk/plugin/genproto/grafana/plugin/v3"
+	clientv3 "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
 	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
 )
 
 // The offline clients stand in for dependencies BuildOpenAPI needs to register
 // routes but that are only called while serving requests.
 
-var _ appclientv3.Client = offlineClientV3{}
-
 // offlineClientV3 satisfies dependencies used by admission, conversion, and
 // custom routes without starting the plugin backend.
-type offlineClientV3 struct{}
-
-func (offlineClientV3) AdmissionReview(context.Context, *pluginv3.AdmissionReviewRequest) (*pluginv3.AdmissionReviewResponse, error) {
-	return nil, errOffline
-}
-
-func (offlineClientV3) CallRoute(context.Context, *pluginv3.CallRouteRequest) (grpc.ServerStreamingClient[pluginv3.CallRouteResponse], error) {
-	return nil, errOffline
-}
-
-func (offlineClientV3) ConvertObjects(context.Context, *pluginv3.ConvertObjectsRequest) (*pluginv3.ConvertObjectsResponse, error) {
-	return nil, errOffline
-}
+var offlineClientV3 = clientv3.ClientFunc(func(context.Context) (clientv3.Client, error) { return nil, errOffline })
 
 var errOffline = apierrors.NewServiceUnavailable("the plugin backend is not running")
 

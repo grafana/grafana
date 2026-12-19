@@ -4005,6 +4005,13 @@ func schema_pkg_apis_dashboard_v2beta1_DashboardPrompt(ref common.ReferenceCallb
 							},
 						},
 					},
+					"placement": {
+						SchemaProps: spec.SchemaProps{
+							Description: "Placement can be used to display the prompt somewhere else on the dashboard other than above the visualisations. Only prompts saved on the dashboard have a controls menu to be placed in. Rows and tabs ignore it.",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
 				},
 				Required: []string{"text"},
 			},
@@ -4808,6 +4815,13 @@ func schema_pkg_apis_dashboard_v2beta1_DashboardSpec(ref common.ReferenceCallbac
 						SchemaProps: spec.SchemaProps{
 							Description: "When set to true, the dashboard will load all panels in the dashboard when it's loaded.",
 							Default:     false,
+							Type:        []string{"boolean"},
+							Format:      "",
+						},
+					},
+					"hideControlsInKiosk": {
+						SchemaProps: spec.SchemaProps{
+							Description: "When set to true, dashboard controls are hidden when viewing the dashboard in kiosk mode.",
 							Type:        []string{"boolean"},
 							Format:      "",
 						},

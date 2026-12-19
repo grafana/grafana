@@ -20,6 +20,7 @@ import (
 	"github.com/grafana/grafana/pkg/infra/usagestats"
 	"github.com/grafana/grafana/pkg/registry/apis/secret/contracts"
 	"github.com/grafana/grafana/pkg/registry/apis/secret/decrypt"
+	"github.com/grafana/grafana/pkg/registry/apis/secret/encryption"
 	cipher "github.com/grafana/grafana/pkg/registry/apis/secret/encryption/cipher/service"
 	osskmsproviders "github.com/grafana/grafana/pkg/registry/apis/secret/encryption/kmsproviders"
 	"github.com/grafana/grafana/pkg/registry/apis/secret/encryption/manager"
@@ -42,6 +43,7 @@ import (
 )
 
 type SetupConfig struct {
+	DataKeyCache             encryption.DataKeyCache
 	DataKeyMigrationExecutor contracts.EncryptedValueMigrationExecutor
 	RunSecretsDBMigrations   bool
 	RunDataKeyMigration      bool
@@ -50,7 +52,7 @@ type SetupConfig struct {
 }
 
 func defaultSetupCfg() SetupConfig {
-	return SetupConfig{StorageType: contracts.StorageBackendSQL}
+	return SetupConfig{StorageType: contracts.StorageBackendSQL, DataKeyCache: &manager.NoopDataKeyCache{}}
 }
 
 func WithMutateCfg(f func(*SetupConfig)) func(*SetupConfig) {
@@ -146,7 +148,7 @@ func Setup(t *testing.T, opts ...func(*SetupConfig)) Sut {
 		usageStats,
 		enc,
 		ossProviders,
-		&manager.NoopDataKeyCache{},
+		setupCfg.DataKeyCache,
 		cfg,
 	)
 	require.NoError(t, err)
@@ -206,6 +208,7 @@ func Setup(t *testing.T, opts ...func(*SetupConfig)) Sut {
 		tracer)
 
 	return Sut{
+		SQLStore:                        testDB,
 		SecureValueService:              secureValueService,
 		SecureValueMetadataStorage:      secureValueMetadataStorage,
 		DecryptStorage:                  decryptStorage,
@@ -230,6 +233,7 @@ func Setup(t *testing.T, opts ...func(*SetupConfig)) Sut {
 // The system under test and all of its dependencies.
 // This type can also contain generic methods to make testing easier (e.g. CreateSv).
 type Sut struct {
+	SQLStore                        *sqlstore.SQLStore
 	SecureValueService              contracts.SecureValueService
 	SecureValueMetadataStorage      contracts.SecureValueMetadataStorage
 	DecryptStorage                  contracts.DecryptStorage

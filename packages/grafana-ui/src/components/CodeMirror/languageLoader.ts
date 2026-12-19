@@ -6,6 +6,9 @@ import { type CodeMirrorEditorLanguage, type CodeMirrorExtension, type CodeMirro
 
 const DEFAULT_SQL_DIALECT: CodeMirrorSqlDialect = 'standardSql';
 
+const loadCss = async (): Promise<CodeMirrorExtension> =>
+  (await import(/* webpackChunkName: "codemirror-lang-css" */ '@codemirror/lang-css')).css();
+
 const loadGo = async (): Promise<CodeMirrorExtension> =>
   (await import(/* webpackChunkName: "codemirror-lang-go" */ '@codemirror/lang-go')).go();
 
@@ -79,6 +82,8 @@ const resolveLoad = (
   options: LoadLanguageOptions
 ): { cacheKey: string; load: () => Promise<CodeMirrorExtension> } => {
   switch (language) {
+    case 'css':
+      return { cacheKey: 'css', load: loadCss };
     case 'go':
       return { cacheKey: 'go', load: loadGo };
     case 'html':

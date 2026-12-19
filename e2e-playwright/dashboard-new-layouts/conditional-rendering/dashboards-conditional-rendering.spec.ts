@@ -1,5 +1,6 @@
 import { expect, test } from '../fixtures';
 import { expectRowVisibility, expectTabVisibility, flows } from '../helpers';
+import { PINNED_FLAGS } from '../pinnedFlags';
 
 import { buildDashboardEditModeSpec } from './fixtures/dashboard-edit-mode-spec';
 import { buildDashboardOnlyApplicableRulesSpec } from './fixtures/dashboard-only-applicable-rules-spec';
@@ -8,6 +9,8 @@ import { buildDashboardRepeatedPanelsSpec } from './fixtures/dashboard-repeated-
 import { buildDashboardSeveralRulesSpec } from './fixtures/dashboard-several-rules-spec';
 import { buildDashboardTimeRangeSpec } from './fixtures/dashboard-timerange-spec';
 import { buildDashboardVariableValueSpec } from './fixtures/dashboard-variable-value-spec';
+
+test.use({ openFeature: { flags: PINNED_FLAGS } });
 
 const HIDDEN_WRAPPER_SELECTOR = '.dashboard-visible-hidden-element';
 const HIDDEN_ICON_TEST_ID = 'icon-eye-slash';
