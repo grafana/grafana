@@ -1,4 +1,5 @@
 import {
+  AbstractLabelOperator,
   type DataSourceApi,
   type DataSourceWithQueryExportSupport,
   type DataSourceWithQueryImportSupport,
@@ -507,6 +508,266 @@ describe('updateQueries with import', () => {
 
       expect(updated.length).toEqual(1);
       expect(updated[0].datasource).toEqual({ type: 'new-type', uid: 'new-uid' });
+    });
+
+    it('should strip __name__ and import valid label matchers when switching from Prometheus to non-Prometheus datasource', async () => {
+      const exportSpy = jest.fn();
+      const importSpy = jest.fn();
+
+      const nonPromDS = {
+        uid: 'loki-uid',
+        type: 'loki',
+        meta: {
+          id: 'loki',
+        },
+        importFromAbstractQueries: (queries) => {
+          importSpy(queries);
+          return Promise.resolve([{ refId: 'A', expr: '{job="grafana"}' }]);
+        },
+        getRef: () => ({ uid: 'loki-uid', type: 'loki' }),
+      } as DataSourceWithQueryImportSupport<DataQuery>;
+
+      const promDS = {
+        uid: 'prom-uid',
+        type: 'prometheus',
+        meta: {
+          id: 'prometheus',
+        },
+        exportToAbstractQueries: (queries) => {
+          exportSpy(queries);
+          return Promise.resolve([
+            {
+              refId: 'A',
+              labelMatchers: [
+                { name: '__name__', operator: AbstractLabelOperator.Equal, value: 'up' },
+                { name: 'job', operator: AbstractLabelOperator.Equal, value: 'grafana' },
+              ],
+            },
+          ]);
+        },
+        getRef: () => ({ uid: 'prom-uid', type: 'prometheus' }),
+      } as DataSourceWithQueryExportSupport<DataQuery>;
+
+      const queries = [
+        {
+          refId: 'A',
+          datasource: { uid: 'prom-uid', type: 'prometheus' },
+          expr: 'up{job="grafana"}',
+        },
+      ];
+
+      const updated = await updateQueries(
+        nonPromDS as unknown as DataSourceApi,
+        (nonPromDS as unknown as DataSourceApi).uid,
+        queries,
+        promDS as unknown as DataSourceApi
+      );
+
+      expect(exportSpy).toHaveBeenCalledWith(queries);
+      expect(importSpy).toHaveBeenCalledWith([
+        {
+          refId: 'A',
+          labelMatchers: [{ name: 'job', operator: AbstractLabelOperator.Equal, value: 'grafana' }],
+        },
+      ]);
+      expect(updated[0]).toMatchObject({
+        refId: 'A',
+        datasource: { type: 'loki', uid: 'loki-uid' },
+        expr: '{job="grafana"}',
+      });
+    });
+
+    it('should return default query when source Prometheus query only contains __name__ metric name', async () => {
+      const importSpy = jest.fn();
+
+      const nonPromDS = {
+        uid: 'loki-uid',
+        type: 'loki',
+        meta: {
+          id: 'loki',
+        },
+        getDefaultQuery: () => ({ refId: 'A', expr: '' }),
+        importFromAbstractQueries: (queries) => {
+          importSpy(queries);
+          return Promise.resolve(queries);
+        },
+        getRef: () => ({ uid: 'loki-uid', type: 'loki' }),
+      } as DataSourceWithQueryImportSupport<DataQuery>;
+
+      const promDS = {
+        uid: 'prom-uid',
+        type: 'prometheus',
+        meta: {
+          id: 'prometheus',
+        },
+        exportToAbstractQueries: () => {
+          return Promise.resolve([
+            {
+              refId: 'A',
+              labelMatchers: [{ name: '__name__', operator: AbstractLabelOperator.Equal, value: 'up' }],
+            },
+          ]);
+        },
+        getRef: () => ({ uid: 'prom-uid', type: 'prometheus' }),
+      } as DataSourceWithQueryExportSupport<DataQuery>;
+
+      const queries = [
+        {
+          refId: 'A',
+          datasource: { uid: 'prom-uid', type: 'prometheus' },
+          expr: 'up',
+        },
+      ];
+
+      const updated = await updateQueries(
+        nonPromDS as unknown as DataSourceApi,
+        (nonPromDS as unknown as DataSourceApi).uid,
+        queries,
+        promDS as unknown as DataSourceApi
+      );
+
+      expect(importSpy).not.toHaveBeenCalled();
+      expect(updated).toEqual([
+        {
+          refId: 'A',
+          datasource: { type: 'loki', uid: 'loki-uid' },
+          expr: '',
+        },
+      ]);
+    });
+
+    it('should preserve __name__ when target datasource is also a Prometheus flavor', async () => {
+      const importSpy = jest.fn();
+
+      const targetPromDS = {
+        uid: 'prom-target-uid',
+        type: 'grafana-amazonprometheus-datasource',
+        meta: {
+          id: 'grafana-amazonprometheus-datasource',
+        },
+        importFromAbstractQueries: (queries) => {
+          importSpy(queries);
+          return Promise.resolve([{ refId: 'A', expr: 'up' }]);
+        },
+        getRef: () => ({ uid: 'prom-target-uid', type: 'grafana-amazonprometheus-datasource' }),
+      } as DataSourceWithQueryImportSupport<DataQuery>;
+
+      const sourcePromDS = {
+        uid: 'prom-source-uid',
+        type: 'prometheus',
+        meta: {
+          id: 'prometheus',
+        },
+        exportToAbstractQueries: () => {
+          return Promise.resolve([
+            {
+              refId: 'A',
+              labelMatchers: [{ name: '__name__', operator: AbstractLabelOperator.Equal, value: 'up' }],
+            },
+          ]);
+        },
+        getRef: () => ({ uid: 'prom-source-uid', type: 'prometheus' }),
+      } as DataSourceWithQueryExportSupport<DataQuery>;
+
+      const queries = [
+        {
+          refId: 'A',
+          datasource: { uid: 'prom-source-uid', type: 'prometheus' },
+          expr: 'up',
+        },
+      ];
+
+      const updated = await updateQueries(
+        targetPromDS as unknown as DataSourceApi,
+        (targetPromDS as unknown as DataSourceApi).uid,
+        queries,
+        sourcePromDS as unknown as DataSourceApi
+      );
+
+      expect(importSpy).toHaveBeenCalledWith([
+        {
+          refId: 'A',
+          labelMatchers: [{ name: '__name__', operator: AbstractLabelOperator.Equal, value: 'up' }],
+        },
+      ]);
+      expect(updated[0]).toMatchObject({
+        refId: 'A',
+        datasource: { type: 'grafana-amazonprometheus-datasource', uid: 'prom-target-uid' },
+        expr: 'up',
+      });
+    });
+
+    it('should keep __name__ when the source is not a Prometheus datasource', async () => {
+      const importSpy = jest.fn().mockResolvedValue([{ refId: 'A', expr: '{app="frontend"}' }]);
+
+      const targetLokiDS = {
+        uid: 'loki-target-uid',
+        type: 'loki',
+        meta: { id: 'loki' },
+        importFromAbstractQueries: importSpy,
+        getRef: () => ({ uid: 'loki-target-uid', type: 'loki' }),
+      } as DataSourceWithQueryImportSupport<DataQuery>;
+
+      const sourceGraphiteDS = {
+        uid: 'graphite-source-uid',
+        type: 'graphite',
+        meta: { id: 'graphite' },
+        exportToAbstractQueries: () =>
+          Promise.resolve([
+            {
+              refId: 'A',
+              labelMatchers: [{ name: '__name__', operator: AbstractLabelOperator.Equal, value: 'server' }],
+            },
+          ]),
+        getRef: () => ({ uid: 'graphite-source-uid', type: 'graphite' }),
+      } as DataSourceWithQueryExportSupport<DataQuery>;
+
+      const queries = [{ refId: 'A', datasource: { uid: 'graphite-source-uid', type: 'graphite' }, expr: 'server' }];
+
+      await updateQueries(
+        targetLokiDS as unknown as DataSourceApi,
+        (targetLokiDS as unknown as DataSourceApi).uid,
+        queries,
+        sourceGraphiteDS as unknown as DataSourceApi
+      );
+
+      expect(importSpy).toHaveBeenCalledWith([
+        {
+          refId: 'A',
+          labelMatchers: [{ name: '__name__', operator: AbstractLabelOperator.Equal, value: 'server' }],
+        },
+      ]);
+    });
+
+    it('should pass an empty matcher list to the importer unchanged', async () => {
+      const importSpy = jest.fn().mockResolvedValue([{ refId: 'A', expr: '' }]);
+
+      const targetLokiDS = {
+        uid: 'loki-target-uid-2',
+        type: 'loki',
+        meta: { id: 'loki' },
+        importFromAbstractQueries: importSpy,
+        getRef: () => ({ uid: 'loki-target-uid-2', type: 'loki' }),
+      } as DataSourceWithQueryImportSupport<DataQuery>;
+
+      const sourcePromDS = {
+        uid: 'prom-source-uid-2',
+        type: 'prometheus',
+        meta: { id: 'prometheus' },
+        exportToAbstractQueries: () => Promise.resolve([{ refId: 'A', labelMatchers: [] }]),
+        getRef: () => ({ uid: 'prom-source-uid-2', type: 'prometheus' }),
+      } as DataSourceWithQueryExportSupport<DataQuery>;
+
+      const queries = [{ refId: 'A', datasource: { uid: 'prom-source-uid-2', type: 'prometheus' }, expr: 'up' }];
+
+      await updateQueries(
+        targetLokiDS as unknown as DataSourceApi,
+        (targetLokiDS as unknown as DataSourceApi).uid,
+        queries,
+        sourcePromDS as unknown as DataSourceApi
+      );
+
+      expect(importSpy).toHaveBeenCalledWith([{ refId: 'A', labelMatchers: [] }]);
     });
   });
 

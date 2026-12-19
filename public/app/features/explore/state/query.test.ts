@@ -4,12 +4,15 @@ import { thunkTester } from 'test/core/thunk/thunkTester';
 import { assertIsDefined } from 'test/helpers/asserts';
 
 import {
+  AbstractLabelOperator,
   type DataFrame,
   type DataQueryRequest,
   type DataQueryResponse,
   type DataSourceApi,
   type DataSourceJsonData,
   type DataSourcePluginMeta,
+  type DataSourceWithQueryExportSupport,
+  type DataSourceWithQueryImportSupport,
   type DataSourceWithSupplementaryQueriesSupport,
   LoadingState,
   type LogRowModel,
@@ -1238,6 +1241,236 @@ describe('importing queries', () => {
         datasource: targetDS.getRef(),
         expr: 'up',
       });
+    });
+  });
+
+  describe('when importing queries with abstract query support', () => {
+    const promDS = {
+      name: 'Prometheus',
+      type: 'prometheus',
+      uid: 'prom-abstract',
+      meta: { id: 'prometheus' } as DataSourcePluginMeta,
+      getRef: () => ({ type: 'prometheus', uid: 'prom-abstract' }),
+      exportToAbstractQueries: jest.fn(),
+    } as unknown as DataSourceApi & DataSourceWithQueryExportSupport<DataQuery>;
+
+    const lokiDS = {
+      name: 'Loki',
+      type: 'loki',
+      uid: 'loki-abstract',
+      meta: { id: 'loki' } as DataSourcePluginMeta,
+      getRef: () => ({ type: 'loki', uid: 'loki-abstract' }),
+      getDefaultQuery: () => ({ expr: '' }),
+      importFromAbstractQueries: jest.fn(),
+    } as unknown as DataSourceApi & DataSourceWithQueryImportSupport<DataQuery>;
+
+    const targetPromDS = {
+      name: 'Amazon Prometheus',
+      type: 'grafana-amazonprometheus-datasource',
+      uid: 'amazonprom-abstract',
+      meta: { id: 'grafana-amazonprometheus-datasource' } as DataSourcePluginMeta,
+      getRef: () => ({ type: 'grafana-amazonprometheus-datasource', uid: 'amazonprom-abstract' }),
+      importFromAbstractQueries: jest.fn(),
+    } as unknown as DataSourceApi & DataSourceWithQueryImportSupport<DataQuery>;
+
+    const graphiteSourceDS = {
+      name: 'Graphite',
+      type: 'graphite',
+      uid: 'graphite-source-abstract',
+      meta: { id: 'graphite' } as DataSourcePluginMeta,
+      getRef: () => ({ type: 'graphite', uid: 'graphite-source-abstract' }),
+      exportToAbstractQueries: jest.fn(),
+    } as unknown as DataSourceApi & DataSourceWithQueryExportSupport<DataQuery>;
+
+    beforeAll(() => {
+      datasources.push(promDS, lokiDS, targetPromDS, graphiteSourceDS);
+    });
+
+    afterAll(() => {
+      const uidsToRemove = ['prom-abstract', 'loki-abstract', 'amazonprom-abstract', 'graphite-source-abstract'];
+      const indices = datasources
+        .map((ds, i) => (uidsToRemove.includes(ds.uid) ? i : -1))
+        .filter((i) => i !== -1)
+        .reverse();
+      for (const idx of indices) {
+        datasources.splice(idx, 1);
+      }
+    });
+
+    it('should reset to empty query without __name__ or expr when switching from Prometheus with metric name only to a non-Prometheus datasource', async () => {
+      const { dispatch, getState }: { dispatch: ThunkDispatch; getState: () => StoreState } = configureStore({
+        ...defaultInitialState,
+        explore: {
+          panes: {
+            left: {
+              ...defaultInitialState.explore.panes.left,
+              datasourceInstance: promDS,
+            },
+          },
+        },
+      } as unknown as Partial<StoreState>);
+
+      jest.mocked(promDS.exportToAbstractQueries).mockResolvedValue([
+        {
+          refId: 'A',
+          labelMatchers: [{ name: '__name__', operator: AbstractLabelOperator.Equal, value: 'up' }],
+        },
+      ]);
+
+      await dispatch(
+        importQueries('left', [{ refId: 'A', datasource: promDS.getRef(), expr: 'up' }], promDS, lokiDS)
+      );
+
+      expect(lokiDS.importFromAbstractQueries).not.toHaveBeenCalled();
+      const resultQueries = getState().explore.panes.left!.queries;
+      expect(resultQueries).toHaveLength(1);
+      expect(resultQueries[0]).toMatchObject({
+        refId: 'A',
+        datasource: lokiDS.getRef(),
+        expr: '',
+      });
+      expect(resultQueries[0]).not.toHaveProperty('__name__');
+    });
+
+    it('should strip __name__ and import valid label matchers when switching from Prometheus with labels to a non-Prometheus datasource', async () => {
+      const { dispatch, getState }: { dispatch: ThunkDispatch; getState: () => StoreState } = configureStore({
+        ...defaultInitialState,
+        explore: {
+          panes: {
+            left: {
+              ...defaultInitialState.explore.panes.left,
+              datasourceInstance: promDS,
+            },
+          },
+        },
+      } as unknown as Partial<StoreState>);
+
+      jest.mocked(promDS.exportToAbstractQueries).mockResolvedValue([
+        {
+          refId: 'A',
+          labelMatchers: [
+            { name: '__name__', operator: AbstractLabelOperator.Equal, value: 'up' },
+            { name: 'job', operator: AbstractLabelOperator.Equal, value: 'grafana' },
+          ],
+        },
+      ]);
+
+      jest.mocked(lokiDS.importFromAbstractQueries).mockResolvedValue([
+        { refId: 'A', expr: '{job="grafana"}' } as DataQuery,
+      ]);
+
+      await dispatch(
+        importQueries(
+          'left',
+          [{ refId: 'A', datasource: promDS.getRef(), expr: 'up{job="grafana"}' }],
+          promDS,
+          lokiDS
+        )
+      );
+
+      expect(lokiDS.importFromAbstractQueries).toHaveBeenCalledWith([
+        {
+          refId: 'A',
+          labelMatchers: [{ name: 'job', operator: AbstractLabelOperator.Equal, value: 'grafana' }],
+        },
+      ]);
+      const resultQueries = getState().explore.panes.left!.queries;
+      expect(resultQueries[0]).toMatchObject({
+        refId: 'A',
+        datasource: lokiDS.getRef(),
+        expr: '{job="grafana"}',
+      });
+    });
+
+    it('should preserve __name__ when switching to another Prometheus flavor', async () => {
+      const { dispatch, getState }: { dispatch: ThunkDispatch; getState: () => StoreState } = configureStore({
+        ...defaultInitialState,
+        explore: {
+          panes: {
+            left: {
+              ...defaultInitialState.explore.panes.left,
+              datasourceInstance: promDS,
+            },
+          },
+        },
+      } as unknown as Partial<StoreState>);
+
+      jest.mocked(promDS.exportToAbstractQueries).mockResolvedValue([
+        {
+          refId: 'A',
+          labelMatchers: [{ name: '__name__', operator: AbstractLabelOperator.Equal, value: 'up' }],
+        },
+      ]);
+
+      jest.mocked(targetPromDS.importFromAbstractQueries).mockResolvedValue([
+        { refId: 'A', expr: 'up' } as DataQuery,
+      ]);
+
+      await dispatch(
+        importQueries('left', [{ refId: 'A', datasource: promDS.getRef(), expr: 'up' }], promDS, targetPromDS)
+      );
+
+      expect(targetPromDS.importFromAbstractQueries).toHaveBeenCalledWith([
+        {
+          refId: 'A',
+          labelMatchers: [{ name: '__name__', operator: AbstractLabelOperator.Equal, value: 'up' }],
+        },
+      ]);
+      const resultQueries = getState().explore.panes.left!.queries;
+      expect(resultQueries[0]).toMatchObject({
+        refId: 'A',
+        datasource: targetPromDS.getRef(),
+        expr: 'up',
+      });
+    });
+
+    it('should keep __name__ when the source is not a Prometheus datasource', async () => {
+      const { dispatch }: { dispatch: ThunkDispatch; getState: () => StoreState } = configureStore({
+        ...defaultInitialState,
+      } as Partial<StoreState>);
+
+      jest.mocked(graphiteSourceDS.exportToAbstractQueries).mockResolvedValue([
+        {
+          refId: 'A',
+          labelMatchers: [{ name: '__name__', operator: AbstractLabelOperator.Equal, value: 'server' }],
+        },
+      ]);
+      jest.mocked(lokiDS.importFromAbstractQueries).mockClear();
+      jest
+        .mocked(lokiDS.importFromAbstractQueries)
+        .mockResolvedValue([{ refId: 'A', expr: '{app="frontend"}' } as DataQuery]);
+
+      await dispatch(
+        importQueries(
+          'left',
+          [{ refId: 'A', datasource: graphiteSourceDS.getRef(), expr: 'server' }],
+          graphiteSourceDS,
+          lokiDS
+        )
+      );
+
+      expect(lokiDS.importFromAbstractQueries).toHaveBeenCalledWith([
+        {
+          refId: 'A',
+          labelMatchers: [{ name: '__name__', operator: AbstractLabelOperator.Equal, value: 'server' }],
+        },
+      ]);
+    });
+
+    it('should pass an empty matcher list to the importer unchanged', async () => {
+      const { dispatch }: { dispatch: ThunkDispatch; getState: () => StoreState } = configureStore({
+        ...defaultInitialState,
+      } as Partial<StoreState>);
+
+      jest.mocked(promDS.exportToAbstractQueries).mockResolvedValue([{ refId: 'A', labelMatchers: [] }]);
+      jest.mocked(lokiDS.importFromAbstractQueries).mockClear();
+      jest.mocked(lokiDS.importFromAbstractQueries).mockResolvedValue([{ refId: 'A', expr: '' } as DataQuery]);
+
+      await dispatch(
+        importQueries('left', [{ refId: 'A', datasource: promDS.getRef(), expr: 'up' }], promDS, lokiDS)
+      );
+
+      expect(lokiDS.importFromAbstractQueries).toHaveBeenCalledWith([{ refId: 'A', labelMatchers: [] }]);
     });
   });
 });
