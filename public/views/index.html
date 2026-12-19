@@ -224,6 +224,7 @@
           <h1>If you're seeing this Grafana has failed to load its application files</h1>
           <ol class="preloader__error-list">
             <li>This could be caused by your reverse proxy settings.</li>
+            <li>It could also mean your download speed is insufficient: try and connect from another network.</li>
             <li>If you host grafana under a subpath make sure your <code>grafana.ini</code> <code>root_url</code> setting
               includes subpath. If not using a reverse proxy make sure to set <code>serve_from_sub_path</code> to true.</li>
             <li>If you have a local dev build make sure you build frontend using: <code>pnpm start</code>, or
