@@ -120,6 +120,8 @@ github.com/grafana/grafana-app-sdk/logging v0.68.1 h1:9QMR5wH7CFLXyr/i6NMGhryuJl
 github.com/grafana/grafana-app-sdk/logging v0.68.1/go.mod h1:+peJPbmKDacDxwnLQE/BrbuRtj94elCFpsNceYToQlc=
 github.com/grafana/grafana/apps/dashboard v0.0.0-20260424050122-76eba5631b44 h1:/aHFQcMfdIWkNMGMAdx3URhRc9sulLVfhOKTw3xvQ8Y=
 github.com/grafana/grafana/apps/dashboard v0.0.0-20260424050122-76eba5631b44/go.mod h1:EmAylyKtOt1DFHMmb9mOqITWsX0Czr76zK2LJ1f+pOs=
+github.com/grafana/grafana/apps/folder v0.0.0-20261217002628-3a36a7571f7a h1:SO4TNUrS9myfdy35DI0t1QeSLKKBj7m9KTvNUiZoZ4A=
+github.com/grafana/grafana/apps/folder v0.0.0-20261217002628-3a36a7571f7a/go.mod h1:ywpTyVLfYGwwayzE+EdERYveucNJB6VmFjKGfk6z+KE=
 github.com/grafana/grafana/apps/secret v0.0.0-20260118065639-60cb766a97d6 h1:TJdvWzgR/2oTWUV2qw0OGTJiw4qlnxKDCTUt8khbc2M=
 github.com/grafana/grafana/apps/secret v0.0.0-20260118065639-60cb766a97d6/go.mod h1:6ZLwJmNc+7dWXQ+NRBV09HZbg/XZ6yN7kWFf7w301Lo=
 github.com/grafana/grafana/pkg/apimachinery v0.0.0-20261124135737-97bc0de877b4 h1:ikvAW5v+qSnQCAlK8l/UsfiPW2UFRPXkmedGq+04B6I=
