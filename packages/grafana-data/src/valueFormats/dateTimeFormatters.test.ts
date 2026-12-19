@@ -494,6 +494,12 @@ describe('minutes', () => {
     expect(fiftyWeeks.suffix).toBe(' weeks');
   });
 
+  it('should show exactly one year as 1 year', () => {
+    const oneYear = toMinutes(525600);
+    expect(oneYear.text).toBe('1');
+    expect(oneYear.suffix).toBe(' year');
+  });
+
   it('should show a year or more as years', () => {
     const fiftyFiveWeeks = toMinutes(554400);
     expect(fiftyFiveWeeks.text).toBe('1.05');

@@ -160,7 +160,7 @@ export function toMinutes(size: number, decimals?: DecimalCount): FormattedValue
   } else if (Math.abs(size) < 525600) {
     return toFixedScaled(size / 10080, decimals, ' week');
   } else {
-    return toFixedScaled(size / 5.25948e5, decimals, ' year');
+    return toFixedScaled(size / 525600, decimals, ' year');
   }
 }
 
