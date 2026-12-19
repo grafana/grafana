@@ -59,7 +59,12 @@ export const TitleItem = forwardRef<TitleItemElement, TitleItemProps>(
       );
     } else {
       return (
-        <span ref={ref} className={cx(styles.item, slotClassName, className)} {...rest}>
+        <span
+          ref={ref}
+          className={cx(styles.item, slotClassName, className)}
+          {...(rest['aria-label'] ? { role: 'button', tabIndex: 0 } : {})}
+          {...rest}
+        >
           {children}
         </span>
       );
