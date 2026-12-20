@@ -10,9 +10,11 @@ Only `app` is an API server resource. `SubresourceHandler` serves `health`,
 handler chain, so they are authenticated and authorized like `app`, and dispatch
 on the request info the chain adds. They are not listed in discovery;
 `PostProcessOpenAPI` passes the compiled routes and settings kind to
-`grafana-plugin-sdk-go/v3/openapi.Build`. The settings manifest builder uses
-the SDK to fill missing operation IDs before routes are compiled. Grafana includes proxy paths only
-when enabled and removes writes to the instance in read-only mode.
+`grafana-plugin-sdk-go/v3/openapi.Build`. Grafana loads the settings group from
+the decoded `plugin.json` with `plugin.DeriveSettingsFromPluginJSON`. Explicit
+app manifest paths and legacy resource schemas take precedence over defaults.
+Grafana includes proxy paths only when enabled and removes writes to the
+instance in read-only mode.
 
 The object's `spec` is the plugin's settings (its `jsonData`), with no enabled flag:
 settings that exist are enabled. Creating them installs the plugin and deleting

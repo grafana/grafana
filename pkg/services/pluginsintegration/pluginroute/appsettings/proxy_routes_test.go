@@ -18,7 +18,6 @@ import (
 	manifestroutes "github.com/grafana/grafana-app-sdk/routes"
 	"github.com/grafana/grafana-plugin-sdk-go/backend"
 
-	"github.com/grafana/grafana/pkg/api/pluginproxy"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	apppluginV0 "github.com/grafana/grafana/pkg/apis/appplugin/v0alpha1"
 	"github.com/grafana/grafana/pkg/infra/tracing"
@@ -106,7 +105,7 @@ func pluginWithRoutes(routes []*plugins.Route, manifests ...*app.ManifestData) d
 			p.Manifests = append(p.Manifests, m)
 		}
 	}
-	_ = p.LoadSettings(pluginproxy.MatchRoute)
+	_ = p.LoadSettings()
 	return p
 }
 

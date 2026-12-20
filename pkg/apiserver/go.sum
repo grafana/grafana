@@ -120,8 +120,8 @@ github.com/grafana/grafana-app-sdk v0.68.1 h1:C+M4H7GKHO9Fbq/oqO8ENWcB7QXAfeOSd7
 github.com/grafana/grafana-app-sdk v0.68.1/go.mod h1:3hiB731iM2kr/odNYVHhQ+klaa2OuL+lYeE7i2VlFMY=
 github.com/grafana/grafana-app-sdk/logging v0.68.1 h1:9QMR5wH7CFLXyr/i6NMGhryuJllhfkfp7nKsFIqDZgI=
 github.com/grafana/grafana-app-sdk/logging v0.68.1/go.mod h1:+peJPbmKDacDxwnLQE/BrbuRtj94elCFpsNceYToQlc=
-github.com/grafana/grafana-plugin-sdk-go/v3 v3.0.0-alpha.4.0.20261220111621-6098628a6321 h1:RkUICtsXiPbM1Cmd4NrFDQ/oGiLbYohD5WdAjO2QxcU=
-github.com/grafana/grafana-plugin-sdk-go/v3 v3.0.0-alpha.4.0.20261220111621-6098628a6321/go.mod h1:mAWFG8t7RygxEJvz+7O4x+rqmRv7OJKCcJ2nBFP16TQ=
+github.com/grafana/grafana-plugin-sdk-go/v3 v3.0.0-alpha.4.0.20261220120426-0f064419a40a h1:TzwxfT1DeSjnUsULyrmES2kOK2JvqEGE9M3iHT/xbrE=
+github.com/grafana/grafana-plugin-sdk-go/v3 v3.0.0-alpha.4.0.20261220120426-0f064419a40a/go.mod h1:mAWFG8t7RygxEJvz+7O4x+rqmRv7OJKCcJ2nBFP16TQ=
 github.com/grafana/grafana/pkg/apimachinery v0.0.0-20261124135737-97bc0de877b4 h1:ikvAW5v+qSnQCAlK8l/UsfiPW2UFRPXkmedGq+04B6I=
 github.com/grafana/grafana/pkg/apimachinery v0.0.0-20261124135737-97bc0de877b4/go.mod h1:H+69NtUdXXcJkr7z/mYWp5r7jof7/sd7PG+RVHjucVc=
 github.com/grafana/otel-profiling-go v0.7.0 h1:Q6CBLSgAnYmNQNNrj4ipG0S/K/K8iazA9E4kYRzZf0I=

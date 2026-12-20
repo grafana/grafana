@@ -13,7 +13,7 @@ require (
 	github.com/grafana/authlib/types v0.0.0-20261219071304-dc464b17feec
 	github.com/grafana/grafana-app-sdk v0.68.1
 	github.com/grafana/grafana-plugin-sdk-go v0.303.3
-	github.com/grafana/grafana-plugin-sdk-go/v3 v3.0.0-alpha.4.0.20261220111621-6098628a6321
+	github.com/grafana/grafana-plugin-sdk-go/v3 v3.0.0-alpha.4.0.20261220120426-0f064419a40a
 	github.com/grafana/grafana/pkg/apimachinery v0.0.0-20260424202308-770920975880
 	github.com/hashicorp/go-hclog v1.6.3
 	github.com/hashicorp/go-plugin v1.8.0

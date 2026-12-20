@@ -1,6 +1,7 @@
 package definition
 
 import (
+	"errors"
 	"maps"
 	"net/http"
 	"net/url"
@@ -52,25 +53,30 @@ func settingsPaths(t *testing.T, manifest *app.ManifestData) map[string]spec3.Pa
 	return version.OpenAPI.Paths
 }
 
-func TestNewSettingsManifest(t *testing.T) {
+func loadSettings(p PluginDefinition) (*app.ManifestData, error) {
+	err := p.LoadSettings()
+	return p.Settings, err
+}
+
+func TestSettingsFromPluginJSON(t *testing.T) {
 	t.Run("only apps have one", func(t *testing.T) {
-		manifest, err := NewSettingsManifest(PluginDefinition{JSONData: plugins.JSONData{ID: "ds", Type: plugins.TypeDataSource}}, testMatcher)
+		manifest, err := loadSettings(PluginDefinition{JSONData: plugins.JSONData{ID: "ds", Type: plugins.TypeDataSource}})
 		require.NoError(t, err)
 		require.Nil(t, manifest)
 	})
 
 	t.Run("an app without routes serves only its settings", func(t *testing.T) {
-		manifest, err := NewSettingsManifest(appWithRoutes(nil), testMatcher)
+		manifest, err := loadSettings(appWithRoutes(nil))
 		require.NoError(t, err)
 		require.Empty(t, settingsPaths(t, manifest))
 	})
 
 	t.Run("plugin.json routes are declared below the proxy subresource", func(t *testing.T) {
-		manifest, err := NewSettingsManifest(appWithRoutes([]*plugins.Route{
+		manifest, err := loadSettings(appWithRoutes([]*plugins.Route{
 			{Path: "api/items/:id", Method: http.MethodGet, URL: "https://items"},
 			{Path: "api/*", URL: "https://api"},
 			{Path: "/rooted", Method: http.MethodGet, URL: "https://rooted"},
-		}), testMatcher)
+		}))
 		require.NoError(t, err)
 		paths := settingsPaths(t, manifest)
 		require.Contains(t, paths, SettingsProxyRoot+"/api/items/{id}")
@@ -96,16 +102,16 @@ func TestNewSettingsManifest(t *testing.T) {
 	t.Run("plugin.json routes matched differently are left out", func(t *testing.T) {
 		// The plugin proxy never reaches the second route, since the first
 		// matches its requests, but ServeMux would choose it as the more specific path.
-		manifest, err := NewSettingsManifest(appWithRoutes([]*plugins.Route{
+		manifest, err := loadSettings(appWithRoutes([]*plugins.Route{
 			{Path: "api/*", URL: "https://api"},
 			{Path: "api/special", URL: "https://special"},
-		}), testMatcher)
-		require.ErrorContains(t, err, `GET "api/special" would be forwarded with route "api/special", not route "api/*"`)
+		}))
+		require.ErrorContains(t, err, "changes legacy matching")
 		require.Empty(t, settingsPaths(t, manifest))
 	})
 
 	t.Run("plugin.json routes that cannot be converted are left out", func(t *testing.T) {
-		manifest, err := NewSettingsManifest(appWithRoutes([]*plugins.Route{{Path: "ids/:id([0-9]+)"}}), testMatcher)
+		manifest, err := loadSettings(appWithRoutes([]*plugins.Route{{Path: "ids/:id([0-9]+)"}}))
 		require.Error(t, err)
 		require.Empty(t, settingsPaths(t, manifest))
 	})
@@ -120,7 +126,7 @@ func TestNewSettingsManifest(t *testing.T) {
 	resource := &spec3.Operation{OperationProps: spec3.OperationProps{Description: "list things"}}
 
 	t.Run("the manifest of the plugin ID's group is the foundation", func(t *testing.T) {
-		manifest, err := NewSettingsManifest(appWithRoutes(
+		manifest, err := loadSettings(appWithRoutes(
 			[]*plugins.Route{{Path: "api/*", URL: "https://api"}},
 			&app.ManifestData{Group: "example.ext.grafana.app", Versions: []app.ManifestVersion{{
 				Name: "v1", Served: true, OpenAPI: app.ManifestVersionOpenAPI{Paths: map[string]spec3.PathProps{"/other": {Get: proxy}}},
@@ -129,7 +135,7 @@ func TestNewSettingsManifest(t *testing.T) {
 				"/namespaces/{namespace}/app/instance/proxy/v2/{path:*}": {Get: proxy},
 				SettingsResourcesRoot + "/things":                        {Get: resource},
 			}),
-		), testMatcher)
+		))
 		require.NoError(t, err)
 		require.Equal(t, "example", manifest.AppName)
 		paths := settingsPaths(t, manifest)
@@ -145,16 +151,16 @@ func TestNewSettingsManifest(t *testing.T) {
 		components := app.ManifestVersionOpenAPIComponents{Schemas: map[string]spec.Schema{"Thing": *spec.StringProperty()}}
 		base := foundation(map[string]spec3.PathProps{SettingsResourcesRoot + "/things": {Get: resource}})
 		base.Versions[0].OpenAPI.Components = components
-		manifest, err := NewSettingsManifest(appWithRoutes(nil, base), testMatcher)
+		manifest, err := loadSettings(appWithRoutes(nil, base))
 		require.NoError(t, err)
 		require.Equal(t, components, manifest.Versions[0].OpenAPI.Components)
 	})
 
 	t.Run("plugin.json routes are used when the foundation declares no proxy routes", func(t *testing.T) {
-		manifest, err := NewSettingsManifest(appWithRoutes(
+		manifest, err := loadSettings(appWithRoutes(
 			[]*plugins.Route{{Path: "api/*", URL: "https://api"}},
 			foundation(map[string]spec3.PathProps{SettingsResourcesRoot + "/things": {Get: resource}}),
-		), testMatcher)
+		))
 		require.NoError(t, err)
 		paths := settingsPaths(t, manifest)
 		require.Contains(t, paths, SettingsResourcesRoot+"/things")
@@ -162,11 +168,11 @@ func TestNewSettingsManifest(t *testing.T) {
 	})
 
 	t.Run("what the settings API does not serve is left out", func(t *testing.T) {
-		manifest, err := NewSettingsManifest(appWithRoutes(nil, foundation(map[string]spec3.PathProps{
+		manifest, err := loadSettings(appWithRoutes(nil, foundation(map[string]spec3.PathProps{
 			"/namespaces/{namespace}/other":    {Get: resource},
 			SettingsResourcesRoot + "/proxied": {Get: proxy},
 			SettingsResourcesRoot + "/things":  {Get: resource},
-		}, app.ManifestVersion{Name: "v1", Served: true})), testMatcher)
+		}, app.ManifestVersion{Name: "v1", Served: true})))
 		require.ErrorContains(t, err, "/namespaces/{namespace}/other is not served")
 		require.ErrorContains(t, err, "version v1 is not served")
 		require.ErrorContains(t, err, manifestroutes.ExtensionProxy+" is only served below the proxy subresource")
@@ -176,10 +182,10 @@ func TestNewSettingsManifest(t *testing.T) {
 	})
 
 	t.Run("a manifest's proxy routes must declare where they forward to", func(t *testing.T) {
-		manifest, err := NewSettingsManifest(appWithRoutes(nil, foundation(map[string]spec3.PathProps{
+		manifest, err := loadSettings(appWithRoutes(nil, foundation(map[string]spec3.PathProps{
 			SettingsProxyRoot + "/v2":         {Get: &spec3.Operation{}},
 			SettingsResourcesRoot + "/things": {Get: resource},
-		})), testMatcher)
+		})))
 		require.ErrorContains(t, err, "must declare "+manifestroutes.ExtensionProxy)
 		require.Equal(t, []string{SettingsResourcesRoot + "/things"}, slices.Collect(maps.Keys(settingsPaths(t, manifest))),
 			"the resource routes are kept")
@@ -190,11 +196,11 @@ func TestNewSettingsManifest(t *testing.T) {
 		valid.AddExtension(manifestroutes.ExtensionProxy, manifestroutes.ProxyTarget{URL: "https://example"})
 		invalid := &spec3.Operation{}
 		invalid.AddExtension(manifestroutes.ExtensionProxy, manifestroutes.ProxyTarget{URL: "https://{{.JsonData.host"})
-		manifest, err := NewSettingsManifest(appWithRoutes(nil, foundation(map[string]spec3.PathProps{
+		manifest, err := loadSettings(appWithRoutes(nil, foundation(map[string]spec3.PathProps{
 			SettingsProxyRoot + "/v2":  {Get: valid, Post: invalid},
 			SettingsProxyRoot + "/bad": {Get: invalid},
 			SettingsProxyRoot + "/ok":  {Get: valid},
-		})), testMatcher)
+		})))
 		require.ErrorContains(t, err, "POST "+SettingsProxyRoot+"/v2")
 		require.ErrorContains(t, err, "GET "+SettingsProxyRoot+"/bad")
 		paths := settingsPaths(t, manifest)
@@ -216,7 +222,7 @@ func TestWithTrailingSlashesLeavesOutConflictingCopies(t *testing.T) {
 			SettingsProxyRoot + "/c/d/{z}": {Get: op},
 		}},
 	}}})
-	require.NoError(t, p.LoadSettings(testMatcher))
+	require.NoError(t, p.LoadSettings())
 	mux, err := settingsRouteMux(p.Settings.Versions[0])
 	require.NoError(t, err)
 
@@ -236,9 +242,25 @@ func TestWithTrailingSlashesLeavesOutConflictingCopies(t *testing.T) {
 	require.Empty(t, matched("a/1/"), "the conflicting copy is left out")
 }
 
+func TestLoadSettingsFromInstalledPluginJSON(t *testing.T) {
+	data, err := plugins.ReadPluginJSON(strings.NewReader(`{
+ "id":"test-app-with-backend","type":"app","name":"Legacy","backend":true,
+ "routes":[{"path":"items/:id","method":"GET","url":"https://example.com"}]
+ }`))
+	require.NoError(t, err)
+	p := PluginDefinition{JSONData: data}
+	require.NoError(t, p.LoadSettings())
+	require.Equal(t, data.ID, p.Settings.Group)
+	version := p.Settings.Versions[0]
+	require.Equal(t, "proxyGetItemsId", version.OpenAPI.Paths[SettingsProxyRoot+"/items/{id}"].Get.OperationId)
+	require.Len(t, version.OpenAPI.Paths, 1)
+	require.NoError(t, p.LoadSettings(), "remote definitions can be prepared twice")
+	require.Equal(t, version.OpenAPI.Paths, p.Settings.Versions[0].OpenAPI.Paths)
+}
+
 func TestLoadSettings(t *testing.T) {
 	p := appWithRoutes([]*plugins.Route{{Path: "ids/:id([0-9]+)"}})
-	require.Error(t, p.LoadSettings(testMatcher))
+	require.Error(t, p.LoadSettings())
 	require.NotNil(t, p.Settings, "the settings API is described even without its proxy routes")
 
 	// The loader sets the manifest the settings manifest is founded on.
@@ -249,48 +271,41 @@ func TestLoadSettings(t *testing.T) {
 			"/namespaces/{namespace}/app/instance/resources/things": {Get: resource},
 		}},
 	}}}
-	require.NoError(t, p.LoadSettings(testMatcher))
+	require.NoError(t, p.LoadSettings())
 	require.Equal(t, "example", p.Settings.AppName)
-	require.Same(t, resource, settingsPaths(t, p.Settings)[SettingsResourcesRoot+"/things"].Get)
+	require.Equal(t, "getThings", settingsPaths(t, p.Settings)[SettingsResourcesRoot+"/things"].Get.OperationId)
 }
 
-func TestNewSettingsManifestNeedsAMatcherForPluginJSONRoutes(t *testing.T) {
-	manifest, err := NewSettingsManifest(appWithRoutes([]*plugins.Route{{Path: "api/*", URL: "https://api"}}), nil)
-	require.ErrorContains(t, err, "route matcher")
-	require.Empty(t, settingsPaths(t, manifest), "unchecked routes are left out")
-}
+// matchedRoute is the handler a probed route is registered with, so a match
+// is told apart from the redirects and refusals ServeMux makes up.
+type matchedRoute struct{ route *plugins.Route }
 
-// testMatcher stands in for the plugin proxy's matcher, which this module
-// cannot import, for the patterns these tests use: literal segments, a :name
-// segment, and a final * that matches at least one more segment. The settings
-// API's tests check the real one.
-func testMatcher(routes []*plugins.Route, method, path string) (*plugins.Route, string, bool) {
-	path = strings.TrimSuffix(strings.TrimPrefix(path, "/"), "/")
-	got := strings.Split(path, "/")
-	for _, route := range routes {
-		if route.Method != "" && route.Method != "*" && route.Method != method {
+func (matchedRoute) ServeHTTP(http.ResponseWriter, *http.Request) {}
+
+// settingsRouteMux parses a settings version's routes, and registers its
+// proxy routes on a mux the way the settings API mounts them, relative to the
+// version.
+func settingsRouteMux(version app.ManifestVersion) (*http.ServeMux, error) {
+	parsed, problems := manifestroutes.Parse(version, SettingsRouteOptions)
+	if len(problems) > 0 {
+		errs := make([]error, len(problems))
+		for i, p := range problems {
+			errs[i] = p
+		}
+		return nil, errors.Join(errs...)
+	}
+	mux := http.NewServeMux()
+	for _, r := range WithTrailingSlashes(parsed) {
+		if !IsBelow(r.Declared, SettingsProxyRoot) {
 			continue
 		}
-		want := strings.Split(strings.TrimSuffix(strings.TrimPrefix(route.Path, "/"), "/"), "/")
-		for i, segment := range want {
-			if segment == "*" && i == len(want)-1 {
-				if len(got) > i && path != "" {
-					return route, strings.Join(got[i:], "/"), true
-				}
-				break
+		for method, op := range manifestroutes.Operations(&r.Operations) {
+			route, err := ProxyRouteFor(r, method, op)
+			if err != nil {
+				return nil, err
 			}
-			if i >= len(got) || (got[i] != segment && !strings.HasPrefix(segment, ":") && segment != "*") {
-				break
-			}
-			if i == len(want)-1 && len(got) == len(want) {
-				return route, "", false
-			}
+			mux.Handle(method+" /"+r.Pattern, matchedRoute{route: route})
 		}
 	}
-	return nil, "", false
-}
-
-func TestProxyProbesCoverEachRoute(t *testing.T) {
-	require.ElementsMatch(t, []string{"", "api/v/v", "api/v/v/", "api/v/v/v", "api/v/v/v/v", "api/v"},
-		proxyProbes([]*plugins.Route{{Path: "api/:id/*"}}))
+	return mux, nil
 }

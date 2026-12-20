@@ -37,7 +37,7 @@ func (b *Builder) settingsKind() (sdkapp.ManifestVersionKind, error) {
 			for _, value := range k.SecureValues {
 				kind.SecureValues = append(kind.SecureValues, sdkapp.ManifestVersionKindSecureValue(value))
 			}
-			// NewSettingsManifest synthesizes an unrestricted spec when none
+			// The SDK derives an unrestricted spec when none
 			// is declared. Keep the SDK default and its example in that case.
 			pluginSchema := b.schemas[v.Name]
 			if k.Schema != nil && pluginSchema != nil && pluginSchema.SettingsSchema != nil && pluginSchema.SettingsSchema.Spec != nil {

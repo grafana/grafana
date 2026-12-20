@@ -19,7 +19,7 @@ import (
 var logger = log.New("plugins.appsettings")
 
 // settingsRoutes are the routes the settings manifest declares below the
-// settings object (definition.NewSettingsManifest).
+// settings object (definition.PluginDefinition.LoadSettings).
 type settingsRoutes struct {
 	// proxy are the proxy subresource's routes, or nil when it has none.
 	proxy *proxyRoutes
