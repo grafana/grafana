@@ -268,13 +268,12 @@ does not match the manifest schema is rejected before it is stored.
 without storage or a running plugin backend. `grafana cli write-openapi` is
 built on it; see the [command's README](../../../cmd/grafana-cli/commands/README.md).
 
-It builds the handler with `NewHandler`, using a no-op REST options getter and
-offline stand-ins for the plugin, search, and resource store clients, and then
-requests `/openapi/v3/apis/<group>/<version>` from it as a service identity.
-The spec is therefore produced by the same code that serves it, rather than by
-a separate pipeline that has to be kept in step.
+Both the live handler and the CLI use `grafana-plugin-sdk-go/v3/openapi.Build`.
+Grafana passes the custom operations accepted by the router and the plugin
+metadata to the SDK. The live handler limits built-in paths to those registered
+by the API server. The CLI renders the full contract without an API server.
 
-The rendered spec always registers search, trash, hybrid, and list-keys
+The offline spec includes search, trash, hybrid, and list-keys
 routes, since it describes every route a plugin can get. The usual per-kind
 eligibility rules still apply: trash is limited to dashboards, and hybrid
 requires `search.hybrid: true` on a namespaced kind.

@@ -18,9 +18,8 @@ import (
 	"github.com/grafana/grafana/pkg/setting"
 )
 
-// writeOpenAPICommand renders the OpenAPI v3 spec an app plugin's API server
-// serves, without starting Grafana. The spec is requested from the same handler
-// that serves GET /openapi/v3/apis/{group}/{version} on a running server.
+// writeOpenAPICommand renders the manifest with the same plugin SDK
+// renderer as the live server, including all eligible built-in routes.
 func writeOpenAPICommand(c *cli.Context) error {
 	target, output, version, err := writeOpenAPIArgs(c)
 	if err != nil {
