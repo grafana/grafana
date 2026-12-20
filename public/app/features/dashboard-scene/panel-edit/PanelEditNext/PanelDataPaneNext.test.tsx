@@ -28,7 +28,7 @@ const mockGetDataSourceInstance = jest.fn();
 const mockVariables: { scope?: unknown; values: Record<string, string | string[]> } = { values: {} };
 const mockTemplateReplace = jest.fn(
   (target: string, scopedVars: ScopedVars, format?: (value: string | string[]) => string) =>
-    target.replace(/\$\{(\w+)\}|\$(\w+)/g, (match, braced, plain) => {
+    target.replace(/\$\{([\w:]+)\}|\$(\w+)/g, (match, braced, plain) => {
       const value = mockVariables.values[braced ?? plain];
       const inScope = scopedVars.__sceneObject?.value.valueOf() === mockVariables.scope;
       if (value === undefined || !inScope) {
@@ -1181,6 +1181,86 @@ describe('PanelDataPaneNext', () => {
         expect(queries?.[1]).toEqual({ refId: 'B', hide: false, datasource: variableRef, expr: 'up', ...defaults });
       }
     );
+
+    describe('when the variable holds a data source name', () => {
+      const loadedDatasource = {
+        uid: 'prom-1',
+        name: 'Prometheus',
+        getDefaultQuery: () => ({ expr: '', range: true, instant: false }),
+      } as unknown as DataSourceApi;
+
+      beforeEach(() => {
+        dataPane.setState({ datasource: loadedDatasource });
+      });
+
+      it.each([
+        { name: '${ds} holding the name', panelRef: variableRef, key: 'ds' },
+        { name: '${ds:text}', panelRef: { type: 'prometheus', uid: '${ds:text}' }, key: 'ds:text' },
+      ])('keeps a panel on $name when the added query is on that data source', ({ panelRef, key }) => {
+        mockVariables.values = { [key]: 'Prometheus' };
+        mockQueryRunnerState.datasource = panelRef;
+        mockQueryRunnerState.queries = [{ refId: 'A', datasource: panelRef }];
+        const savedQuery = { refId: 'A', datasource: { type: 'prometheus', uid: 'prom-1' }, expr: 'up' };
+
+        dataPane.addQuery(savedQuery);
+
+        expect(mockQueryRunner.setState).toHaveBeenCalledWith({
+          queries: [
+            { refId: 'A', datasource: panelRef },
+            {
+              refId: 'B',
+              hide: false,
+              datasource: { type: 'prometheus', uid: 'prom-1' },
+              expr: 'up',
+              range: true,
+              instant: false,
+            },
+          ],
+        });
+      });
+
+      it('keeps a panel on its data source when the added query names it by name', () => {
+        mockQueryRunnerState.datasource = { type: 'prometheus', uid: 'prom-1' };
+        mockQueryRunnerState.queries = [{ refId: 'A', datasource: { type: 'prometheus', uid: 'prom-1' } }];
+        const savedQuery = { refId: 'A', datasource: { type: 'prometheus', uid: 'Prometheus' }, expr: 'up' };
+
+        dataPane.addQuery(savedQuery);
+
+        const [update] = jest.mocked(mockQueryRunner.setState).mock.calls[0];
+        expect(update).not.toHaveProperty('datasource');
+      });
+
+      it('does not count a query on the loaded data source when the variable points at another one', () => {
+        mockVariables.values = { ds: 'Other Prometheus' };
+        mockQueryRunnerState.datasource = variableRef;
+        mockQueryRunnerState.queries = [{ refId: 'A', datasource: variableRef }];
+        const savedQuery = { refId: 'A', datasource: { type: 'prometheus', uid: 'prom-1' }, expr: 'up' };
+
+        dataPane.addQuery(savedQuery);
+
+        const [update] = jest.mocked(mockQueryRunner.setState).mock.calls[0];
+        expect(update.datasource).toEqual({ type: 'mixed', uid: '-- Mixed --' });
+      });
+
+      it('merges the panel data source defaults when the variable a query names holds its name', () => {
+        mockVariables.values = { ds: 'Prometheus' };
+        mockQueryRunnerState.datasource = { type: 'prometheus', uid: 'prom-1' };
+        mockQueryRunnerState.queries = [{ refId: 'A', datasource: { type: 'prometheus', uid: 'prom-1' } }];
+        const pluginQuery = { refId: 'A', datasource: variableRef, expr: 'up' };
+
+        dataPane.addQuery(pluginQuery);
+
+        const [{ queries }] = jest.mocked(mockQueryRunner.setState).mock.calls[0];
+        expect(queries?.[1]).toEqual({
+          refId: 'B',
+          hide: false,
+          datasource: variableRef,
+          expr: 'up',
+          range: true,
+          instant: false,
+        });
+      });
+    });
   });
 
   describe('replacing a query with several saved queries', () => {

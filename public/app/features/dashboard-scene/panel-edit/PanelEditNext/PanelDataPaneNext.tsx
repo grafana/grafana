@@ -100,7 +100,7 @@ function getUniformDatasource(queries: DataQuery[]): DataSourceRef | undefined {
   return allSame ? { ...firstDs } : undefined;
 }
 
-function interpolateDatasourceUid(ref: DataSourceRef | null | undefined, scopedVars: ScopedVars): string | undefined {
+function interpolateDatasourceKey(ref: DataSourceRef | null | undefined, scopedVars: ScopedVars): string | undefined {
   if (!ref?.uid?.includes('$')) {
     return ref?.uid;
   }
@@ -113,7 +113,7 @@ function getPanelDatasourceUpdate(
   queries: DataQuery[],
   panelDatasource: DataSourceRef | undefined,
   inheritedDatasource: DataSourceRef | undefined,
-  inheritedUid: string | undefined
+  inheritedKeys: Array<string | undefined>
 ): { queries: DataQuery[]; datasource: DataSourceRef } | undefined {
   if (panelDatasource?.uid === MIXED_DATASOURCE_NAME) {
     const datasource = getUniformDatasource(queries);
@@ -125,8 +125,9 @@ function getPanelDatasourceUpdate(
       .filter((query) => !isExpressionReference(query.datasource))
       .map((query) => query.datasource?.uid ?? inheritedDatasource?.uid)
   );
-  uids.delete(inheritedDatasource?.uid);
-  uids.delete(inheritedUid);
+  for (const key of inheritedKeys) {
+    uids.delete(key);
+  }
   if (uids.size === 0) {
     return undefined;
   }
@@ -384,16 +385,25 @@ export class PanelDataPaneNext extends SceneObjectBase<PanelDataPaneNextState> {
       queries,
       panelDatasource,
       inheritedDatasource,
-      interpolateDatasourceUid(inheritedDatasource, this.getPanelContext())
+      this.getDatasourceKeys(inheritedDatasource)
     );
     setQueryRunnerQueries(queryRunner, update?.queries ?? queries, update && { datasource: update.datasource });
+  }
+
+  private getDatasourceKeys(ref: DataSourceRef | null | undefined): Array<string | undefined> {
+    const key = interpolateDatasourceKey(ref, this.getPanelContext());
+    const { datasource } = this.state;
+    if (datasource && (key === datasource.uid || key === datasource.name)) {
+      return [ref?.uid, datasource.uid, datasource.name];
+    }
+    return [ref?.uid, key];
   }
 
   private buildNewQuery(query?: Partial<DataQuery>): Partial<DataQuery> {
     const { datasource, dsSettings, defaultDatasourceRef } = this.state;
     const callerDatasource = query?.datasource;
     const defaultQuery =
-      !callerDatasource || interpolateDatasourceUid(callerDatasource, this.getPanelContext()) === datasource?.uid
+      !callerDatasource || (datasource && this.getDatasourceKeys(callerDatasource).includes(datasource.uid))
         ? datasource?.getDefaultQuery?.(CoreApp.PanelEditor)
         : undefined;
 
