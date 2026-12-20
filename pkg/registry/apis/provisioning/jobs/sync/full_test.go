@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	dynamicfake "k8s.io/client-go/dynamic/fake"
@@ -2587,6 +2588,81 @@ func TestDeferredPanelQuotaStopsBeforeCleanup(t *testing.T) {
 			require.ErrorAs(t, err, &denied)
 			require.False(t, tracker.TryAcquire())
 			clients.AssertNotCalled(t, "ForResource", mock.Anything, mock.Anything)
+		})
+	}
+}
+
+type inspectingRepo struct {
+	resources.RepositoryResources
+	parsed *resources.ParsedResource
+	err    error
+}
+
+func (r inspectingRepo) InspectResourceFile(context.Context, string, string) (*resources.ParsedResource, error) {
+	return r.parsed, r.err
+}
+
+func TestDeferredPanelAtLimit(t *testing.T) {
+	for _, tc := range []string{"move", "failed move", "replace", "failed delete", "unreadable", "reference", "folder"} {
+		t.Run(tc, func(t *testing.T) {
+			repo := resources.NewMockRepositoryResources(t)
+			clients := resources.NewMockResourceClients(t)
+			progress := jobs.NewJobProgressRecorder(func(context.Context, provisioning.JobStatus) error { return nil }, nil, provisioning.JobActionPull)
+			metrics := jobs.RegisterJobMetrics(prometheus.NewPedanticRegistry())
+			panel := dashboard.LibraryPanelResourceInfo.GroupVersionResource()
+			kind := dashboard.LibraryPanelResourceInfo.GroupVersionKind()
+			tracker := quotas.NewInMemoryQuotaTracker(1, 1)
+			name := "new"
+			if tc == "move" || tc == "failed move" {
+				name = "old"
+			}
+			obj := &unstructured.Unstructured{}
+			obj.SetName(name)
+			reader := inspectingRepo{parsed: &resources.ParsedResource{Obj: obj, GVK: kind}, RepositoryResources: repo}
+			if tc == "reference" {
+				obj.Object["spec"] = map[string]any{"panels": []any{map[string]any{"uid": "old"}}}
+			}
+			if tc == "unreadable" {
+				reader.err = errors.New("cannot read revision")
+			}
+			changes := []ResourceFileChange{
+				{Path: "old.json", Action: repository.FileActionDeleted, Existing: &provisioning.ResourceListItem{Name: "old", Group: panel.Group, Resource: panel.Resource}},
+				{Path: "new.json", Action: repository.FileActionCreated},
+			}
+			if tc == "replace" || tc == "failed delete" || tc == "folder" {
+				fake := dynamicfake.NewSimpleDynamicClient(runtime.NewScheme())
+				clients.On("ForResource", mock.Anything, panel.GroupResource().WithVersion("")).Return(fake.Resource(panel), kind, nil).Once()
+				fake.PrependReactor("delete", "*", func(k8testing.Action) (bool, runtime.Object, error) {
+					if tc == "failed delete" {
+						return true, nil, errors.New("connected")
+					}
+					return true, nil, nil
+				})
+			}
+			if tc == "failed move" {
+				repo.On("WriteResourceFromFile", mock.Anything, "new.json", "ref").Return("", kind, 0, errors.New("move failed")).Once()
+			}
+			if tc == "move" || tc == "replace" {
+				repo.On("WriteResourceFromFile", mock.Anything, "new.json", "ref").Return(name, kind, 0, nil).Once()
+			}
+			if tc == "folder" {
+				changes[1] = ResourceFileChange{Path: "new/", Action: repository.FileActionCreated}
+				repo.On("EnsureFolderPathExist", mock.Anything, "new/", "ref").Return("", quotas.NewQuotaExceededError(errors.New("full"))).Once()
+				repo.On("EnsureFolderPathExist", mock.Anything, "new/", "ref").Run(func(mock.Arguments) { require.True(t, tracker.TryAcquire()) }).Return("new", nil).Once()
+			}
+			err := applyChanges(t.Context(), changes, clients, "ref", reader, progress, tracing.NewNoopTracerService(), 2, metrics, tracker, 0)
+			switch tc {
+			case "reference", "failed delete":
+				var denied *quotas.QuotaExceededError
+				require.ErrorAs(t, err, &denied)
+			case "unreadable":
+				require.ErrorIs(t, err, reader.err)
+			default:
+				require.NoError(t, err)
+			}
+			require.False(t, tracker.TryAcquire())
+			tracker.Release()
+			require.True(t, tracker.TryAcquire())
 		})
 	}
 }

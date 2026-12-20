@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
 	"time"
 
@@ -456,12 +457,91 @@ func applyChanges(
 		}
 	}
 
+	cleanupPanels := func() error {
+		if len(buckets.panelDeletions) > 0 {
+			if err := instrumentedFullSyncPhase(jobs.FullSyncPhaseFileDeletions, func() error {
+				return applyResourcesInParallel(ctx, buckets.panelDeletions, clients, currentRef, repositoryResources, progress, tracer, maxSyncWorkers, quotaTracker, resourceTimeout, writtenPanels)
+			}, metrics); err != nil {
+				return err
+			}
+		}
+
+		if len(buckets.panelFolderDeletions) > 0 {
+			if err := instrumentedFullSyncPhase(jobs.FullSyncPhaseFolderDeletions, func() error {
+				// Folder deletions do not ensure a folder path, so no relocations are needed.
+				return applyFoldersSerially(ctx, buckets.panelFolderDeletions, clients, currentRef, repositoryResources, progress, tracer, quotaTracker, resourceTimeout, nil, false)
+			}, metrics); err != nil {
+				return err
+			}
+		}
+
+		buckets.panelDeletions = nil
+		buckets.panelFolderDeletions = nil
+		return nil
+	}
+
+	// Only retry after checking every outstanding file at this revision. A move
+	// keeps its UID and needs no new slot. Never spend an unconfirmed deletion.
+	resolveQuota := func(files []ResourceFileChange, denied error) error {
+		inspector, ok := repositoryResources.(interface {
+			InspectResourceFile(context.Context, string, string) (*resources.ParsedResource, error)
+		})
+		if !ok || currentRef == "" {
+			return denied
+		}
+		protected := false
+		for i, change := range files {
+			if change.Action == repository.FileActionIgnored {
+				continue
+			}
+			var parsed *resources.ParsedResource
+			var err error
+			wrapWithTimeout(ctx, resourceTimeout, func(readCtx context.Context) {
+				parsed, err = inspector.InspectResourceFile(readCtx, change.Path, currentRef)
+			})
+			if err != nil {
+				return fmt.Errorf("inspecting %s before panel cleanup: %w", change.Path, err)
+			}
+			if parsed == nil || parsed.Obj == nil {
+				return denied
+			}
+			if parsed.GVK.GroupKind() == dashboard.LibraryPanelResourceInfo.GroupVersionKind().GroupKind() {
+				if pending, ok := writtenPanels.Load(parsed.Obj.GetName()); ok && pending == false {
+					protected = true
+					if change.Action == repository.FileActionCreated {
+						// Keep the original UID even if the move fails.
+						writtenPanels.Store(parsed.Obj.GetName(), true)
+						files[i].Action = repository.FileActionRenamed
+					}
+				}
+			}
+			if mentionsPanel(parsed.Obj.Object["spec"], writtenPanels) {
+				protected = true
+			}
+		}
+		if protected {
+			return nil
+		}
+		return cleanupPanels()
+	}
+
 	if len(buckets.folderCreations) > 0 {
 		// Process folder creations/updates shallowest-first so that parent folders are set up (and their old tree entries removed)
 		// before children are walked to ensure consistency in moves and renames.
 		safepath.SortByDepth(buckets.folderCreations, func(c ResourceFileChange) string { return c.Path }, true)
 		if err := instrumentedFullSyncPhase(jobs.FullSyncPhaseFolderCreations, func() error {
-			return applyFoldersSerially(ctx, buckets.folderCreations, clients, currentRef, repositoryResources, progress, tracer, quotaTracker, resourceTimeout, folderMoves, writtenPanels != nil)
+			err := applyFoldersSerially(ctx, buckets.folderCreations, clients, currentRef, repositoryResources, progress, tracer, quotaTracker, resourceTimeout, folderMoves, writtenPanels != nil)
+			blocked, ok := err.(*quotaBlockedChanges)
+			if !ok {
+				return err
+			}
+			files := slices.Concat(buckets.fileRenames, buckets.fileCreations)
+			if err := resolveQuota(files, blocked); err != nil {
+				return err
+			}
+			buckets.fileRenames = files[:len(buckets.fileRenames)]
+			buckets.fileCreations = files[len(buckets.fileRenames):]
+			return applyFoldersSerially(ctx, blocked.pending, clients, currentRef, repositoryResources, progress, tracer, quotaTracker, resourceTimeout, folderMoves, writtenPanels != nil)
 		}, metrics); err != nil {
 			return err
 		}
@@ -486,27 +566,24 @@ func applyChanges(
 
 	if len(buckets.fileCreations) > 0 {
 		if err := instrumentedFullSyncPhase(jobs.FullSyncPhaseFileCreations, func() error {
-			return applyResourcesInParallel(ctx, buckets.fileCreations, clients, currentRef, repositoryResources, progress, tracer, maxSyncWorkers, quotaTracker, resourceTimeout, writtenPanels)
+			err := applyResourcesInParallel(ctx, buckets.fileCreations, clients, currentRef, repositoryResources, progress, tracer, maxSyncWorkers, quotaTracker, resourceTimeout, writtenPanels)
+			blocked, ok := err.(*quotaBlockedChanges)
+			if !ok {
+				return err
+			}
+			files := blocked.pending
+			if err := resolveQuota(files, blocked); err != nil {
+				return err
+			}
+
+			return applyResourcesInParallel(ctx, blocked.pending, clients, currentRef, repositoryResources, progress, tracer, maxSyncWorkers, quotaTracker, resourceTimeout, writtenPanels)
 		}, metrics); err != nil {
 			return err
 		}
 	}
 
-	if len(buckets.panelDeletions) > 0 {
-		if err := instrumentedFullSyncPhase(jobs.FullSyncPhaseFileDeletions, func() error {
-			return applyResourcesInParallel(ctx, buckets.panelDeletions, clients, currentRef, repositoryResources, progress, tracer, maxSyncWorkers, quotaTracker, resourceTimeout, writtenPanels)
-		}, metrics); err != nil {
-			return err
-		}
-	}
-
-	if len(buckets.panelFolderDeletions) > 0 {
-		if err := instrumentedFullSyncPhase(jobs.FullSyncPhaseFolderDeletions, func() error {
-			// Folder deletions do not ensure a folder path, so no relocations are needed.
-			return applyFoldersSerially(ctx, buckets.panelFolderDeletions, clients, currentRef, repositoryResources, progress, tracer, quotaTracker, resourceTimeout, nil, false)
-		}, metrics); err != nil {
-			return err
-		}
+	if err := cleanupPanels(); err != nil {
+		return err
 	}
 
 	orphanFolders := make([]ResourceFileChange, 0, buckets.folderRenames+len(buckets.orphanFolderCleanups))
@@ -754,7 +831,7 @@ func applyFoldersSerially(
 	folderMoves []folderMove,
 	stopOnQuota bool,
 ) error {
-	for _, folder := range folders {
+	for index, folder := range folders {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
@@ -769,7 +846,7 @@ func applyFoldersSerially(
 		})
 		if blocked {
 			// Neither dependent writes nor panel cleanup are safe without the parent.
-			return quotas.NewQuotaExceededError(fmt.Errorf("cannot ensure %s before panel cleanup", folder.Path))
+			return &quotaBlockedChanges{quotas.NewQuotaExceededError(fmt.Errorf("cannot ensure %s before panel cleanup", folder.Path)), folders[index:]}
 		}
 	}
 
@@ -840,7 +917,13 @@ loop:
 			// An unread file could adopt a panel UID or reference a panel.
 			// Never delete panels to fund a write whose dependencies are unknown.
 			if writtenPanels != nil {
-				return quotas.NewQuotaExceededError(fmt.Errorf("cannot write %s before panel cleanup", change.Path))
+				var pending []ResourceFileChange
+				for j := i; j < len(resources); j++ {
+					if quotaBlocked[j] {
+						pending = append(pending, resources[j])
+					}
+				}
+				return &quotaBlockedChanges{quotas.NewQuotaExceededError(fmt.Errorf("cannot write %s before panel cleanup", change.Path)), pending}
 			}
 			progress.Record(ctx, jobs.NewPathOnlyResult(change.Path).
 				WithError(quotas.NewQuotaExceededError(fmt.Errorf("resource quota exceeded, skipping creation of %s", change.Path))).
@@ -920,4 +1003,33 @@ func checkQuotaBeforeSync(ctx context.Context, repo repository.Repository, chang
 	}
 
 	return nil
+}
+
+type quotaBlockedChanges struct {
+	error
+	pending []ResourceFileChange
+}
+
+func (q *quotaBlockedChanges) Unwrap() error { return q.error }
+
+// Check decoded values, including nested panels and escaped UIDs, conservatively.
+func mentionsPanel(value any, panels *sync.Map) bool {
+	switch v := value.(type) {
+	case string:
+		_, ok := panels.Load(v)
+		return ok
+	case map[string]any:
+		for _, item := range v {
+			if mentionsPanel(item, panels) {
+				return true
+			}
+		}
+	case []any:
+		for _, item := range v {
+			if mentionsPanel(item, panels) {
+				return true
+			}
+		}
+	}
+	return false
 }

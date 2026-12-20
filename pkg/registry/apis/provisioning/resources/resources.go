@@ -257,6 +257,15 @@ func WithExistingHash(hash string) WriteResourceOption {
 	}
 }
 
+// InspectResourceFile resolves the same identity and references as a write without persisting anything.
+func (r *ResourcesManager) InspectResourceFile(ctx context.Context, path, ref string) (*ParsedResource, error) {
+	file, err := r.repo.Read(ctx, path, ref)
+	if err != nil {
+		return nil, err
+	}
+	return r.parser.Parse(ctx, file)
+}
+
 // WriteResourceFromFile reads, parses and writes the resource at path/ref. The
 // returned size is the number of raw bytes read from the repository file, so
 // callers can record how large the written resource was.
