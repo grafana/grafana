@@ -95,6 +95,19 @@ func (b *manifestBuilder) buildOpenAPI(version string, installed map[string]*spe
 		paths := map[string]spec3.PathProps{}
 		if v.Name == version {
 			for _, route := range parseManifestRoutes(v, ignoreSkipped) {
+				// SDK alpha.3 can drop empty operations during its JSON copy.
+				// Apply the SDK's operationId rule before handing it the paths.
+				ops := sdkroutes.Operations(&route.Operations)
+				for method, op := range ops {
+					if strings.TrimSpace(op.OperationId) == "" {
+						logging.DefaultLogger.Warn("skipping manifest operation without operationId in OpenAPI",
+							"group", b.group, "version", version, "path", route.Declared, "method", method)
+						route.Operations = withoutOperation(route.Operations, method)
+					}
+				}
+				if len(sdkroutes.Operations(&route.Operations)) == 0 {
+					continue
+				}
 				paths[route.Declared] = route.Operations
 				custom["/apis/"+b.group+"/"+version+"/"+route.SpecPath] = true
 			}
@@ -110,19 +123,6 @@ func (b *manifestBuilder) buildOpenAPI(version string, installed map[string]*spe
 		return nil, fmt.Errorf("decode plugin SDK manifest: %w", err)
 	}
 
-	// The SDK copies paths with JSON v2, which omits operations that
-	// encode as {}. Give undocumented methods a response on the private copy.
-	for _, v := range data.Versions {
-		for _, path := range v.OpenAPI.Paths {
-			for _, op := range sdkroutes.Operations(&path) {
-				if op.Responses == nil {
-					op.Responses = &spec3.Responses{ResponsesProps: spec3.ResponsesProps{
-						Default: &spec3.Response{ResponseProps: spec3.ResponseProps{Description: "Plugin response"}},
-					}}
-				}
-			}
-		}
-	}
 	info := b.opts.PluginInfo
 	doc, err := sdkopenapi.Build(&data, version, sdkopenapi.BuildOptions{
 		PluginID:        b.pluginID,

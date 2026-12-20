@@ -227,7 +227,7 @@ func TestAddRouteComponents(t *testing.T) {
 	const existing = "example.ext.grafana.app.v1alpha1.TestKindSpec"
 	manifest := testManifest(t)
 	manifest.Versions[1].OpenAPI = app.ManifestVersionOpenAPI{
-		Paths: map[string]spec3.PathProps{"/x": {Get: &spec3.Operation{}}},
+		Paths: map[string]spec3.PathProps{"/x": {Get: testOperation("getX")}},
 		Components: app.ManifestVersionOpenAPIComponents{
 			Schemas:   map[string]spec.Schema{"Result": *spec.StringProperty(), existing: *spec.BoolProperty()},
 			Responses: map[string]*spec3.Response{"NotFound": {ResponseProps: spec3.ResponseProps{Description: "missing"}}},
@@ -267,4 +267,20 @@ func TestPostProcessClusterScopedKind(t *testing.T) {
 	}
 	require.Equal(t, "#/components/schemas/"+kind+"List", ref(root+"nodes"))
 	require.Equal(t, "#/components/schemas/"+kind, ref(root+"nodes/{name}"))
+}
+
+func TestOpenAPISkipsMissingOperationIDs(t *testing.T) {
+	manifest := offlineManifest(t)
+	paths := manifest.Versions[0].OpenAPI.Paths
+	paths["/empty"] = spec3.PathProps{Get: &spec3.Operation{}}
+	paths["/mixed"] = spec3.PathProps{Get: testOperation("readMixed"), Post: testOperation("")}
+	doc, err := BuildOpenAPI("example-app", manifest, "", OpenAPIOptions{})
+	require.NoError(t, err)
+	root := "/apis/" + manifest.Group + "/v1alpha1"
+	require.NotContains(t, doc.Paths.Paths, root+"/empty")
+	mixed := doc.Paths.Paths[root+"/mixed"]
+	require.NotNil(t, mixed)
+	require.Equal(t, "readMixed", mixed.Get.OperationId)
+	require.Nil(t, mixed.Post)
+	require.NotNil(t, paths["/mixed"].Post)
 }

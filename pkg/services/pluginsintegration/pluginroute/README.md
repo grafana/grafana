@@ -270,7 +270,9 @@ built on it; see the [command's README](../../../cmd/grafana-cli/commands/README
 
 Both the live handler and the CLI use `grafana-plugin-sdk-go/v3/openapi.Build`.
 Grafana passes the custom operations accepted by the router and the plugin
-metadata to the SDK. The live handler limits built-in paths to those registered
+metadata to the SDK. OpenAPI skips methods without an `operationId` and
+logs a warning. This does not change how Grafana dispatches legacy routes.
+The live handler limits built-in paths to those registered
 by the API server. The CLI renders the full contract without an API server.
 
 The offline spec includes search, trash, hybrid, and list-keys

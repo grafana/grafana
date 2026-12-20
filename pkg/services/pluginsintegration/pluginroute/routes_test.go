@@ -212,8 +212,9 @@ func TestWithPathParametersIsIdempotent(t *testing.T) {
 	}}
 	props := spec3.PathProps{
 		Get: &spec3.Operation{OperationProps: spec3.OperationProps{
-			Parameters: []*spec3.Parameter{declared},
-			Tags:       []string{"manifest"},
+			OperationId: "getFoobar",
+			Parameters:  []*spec3.Parameter{declared},
+			Tags:        []string{"manifest"},
 		}},
 		// A nil operation is left alone rather than being materialised.
 		Post: nil,
@@ -346,8 +347,8 @@ func TestRouteMux(t *testing.T) {
 // the shared manifest keeps them.
 func TestVersionRoutesDropUnservedMethods(t *testing.T) {
 	manifest := testManifest(t)
-	op := &spec3.Operation{}
-	manifest.Versions[1].OpenAPI.Paths["/mixed"] = spec3.PathProps{Get: op, Head: op, Options: op, Trace: op}
+	op := testOperation("unserved")
+	manifest.Versions[1].OpenAPI.Paths["/mixed"] = spec3.PathProps{Get: testOperation("getMixed"), Head: testOperation("headMixed"), Options: op, Trace: op}
 	manifest.Versions[1].OpenAPI.Paths["/traceonly"] = spec3.PathProps{Trace: op}
 	b := &manifestBuilder{group: manifest.Group, manifest: manifest, pluginID: "example-app"}
 
@@ -367,7 +368,7 @@ func TestVersionRoutesDropUnservedMethods(t *testing.T) {
 // for matching; a path that still cannot be mounted is left out of the spec and
 // the authorizer too, so neither describes a route that answers 404.
 func TestVersionRoutesMuxPatterns(t *testing.T) {
-	op := spec3.PathProps{Get: &spec3.Operation{}}
+	op := spec3.PathProps{Get: testOperation("getRoute")}
 	manifest := testManifest(t)
 	manifest.Versions[1].OpenAPI.Paths = map[string]spec3.PathProps{
 		"/flags/{flag-key}": op,
@@ -403,7 +404,7 @@ func TestVersionRoutesMuxPatterns(t *testing.T) {
 // A final {name:*} or {name...} segment matches the rest of the path, and is
 // published as an ordinary parameter since OpenAPI has no catch-all syntax.
 func TestVersionRoutesCatchAll(t *testing.T) {
-	op := spec3.PathProps{Get: &spec3.Operation{}}
+	op := spec3.PathProps{Get: testOperation("getRoute")}
 	manifest := testManifest(t)
 	manifest.Versions[1].OpenAPI.Paths = map[string]spec3.PathProps{
 		"/files/{path:*}":                                         op,
@@ -931,7 +932,7 @@ func TestValidateManifestRejectsDeprecatedRoutes(t *testing.T) {
 // OpenAPI paths that would shadow resource storage, or that mount a kind's
 // subresource at the wrong scope, are dropped.
 func TestVersionRoutesFromOpenAPIPathsSkipShadowing(t *testing.T) {
-	op := spec3.PathProps{Get: &spec3.Operation{}}
+	op := spec3.PathProps{Get: testOperation("getRoute")}
 	manifest := testManifest(t)
 	manifest.Versions[1].OpenAPI.Paths = map[string]spec3.PathProps{
 		"/namespaces/{namespace}/ok": op,
