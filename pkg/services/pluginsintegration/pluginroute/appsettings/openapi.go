@@ -74,12 +74,11 @@ func (b *Builder) PostProcessOpenAPI(oas *spec3.OpenAPI) (*spec3.OpenAPI, error)
 	}}}
 	info := b.pluginJSON.Info
 	doc, err := sdkopenapi.Build(&group, version, sdkopenapi.BuildOptions{
-		LegacyAppSettings: true,
-		PluginID:          b.group,
-		Description:       info.Description,
-		PluginVersion:     info.Version,
-		PluginBuildTime:   info.Build.Time,
-		BuildVersion:      oas.Info.Version,
+		PluginID:        b.group,
+		Description:     info.Description,
+		PluginVersion:   info.Version,
+		PluginBuildTime: info.Build.Time,
+		BuildVersion:    oas.Info.Version,
 		ReportRouteProblem: func(p sdkroutes.Problem) {
 			logger.Warn("skipping settings route in OpenAPI", "plugin", b.group, "reason", p.Error())
 		},

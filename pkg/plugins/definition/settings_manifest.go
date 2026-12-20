@@ -14,6 +14,7 @@ import (
 
 	"github.com/grafana/grafana-app-sdk/app"
 	"github.com/grafana/grafana-app-sdk/routes"
+	sdkroutes "github.com/grafana/grafana-plugin-sdk-go/v3/routes"
 	"github.com/grafana/grafana/pkg/plugins"
 )
 
@@ -102,6 +103,8 @@ func NewSettingsManifest(p PluginDefinition, match RouteMatcher) (manifest *app.
 		Served: true,
 	}
 	defer func() {
+		// Reserve explicit IDs across all accepted paths, including partial manifests.
+		sdkroutes.FillLegacySettingsOperationIDs(version.OpenAPI.Paths)
 		version.Kinds = []app.ManifestVersionKind{kind}
 		manifest.Versions = []app.ManifestVersion{version}
 	}()

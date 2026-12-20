@@ -74,6 +74,7 @@ func TestNewSettingsManifest(t *testing.T) {
 		require.NoError(t, err)
 		paths := settingsPaths(t, manifest)
 		require.Contains(t, paths, SettingsProxyRoot+"/api/items/{id}")
+		require.Equal(t, "proxyGetApiItemsId", paths[SettingsProxyRoot+"/api/items/{id}"].Get.OperationId)
 		require.Contains(t, paths, SettingsProxyRoot+"/api/{path:*}")
 		require.Contains(t, paths, SettingsProxyRoot+"/rooted", "the plugin proxy ignores a leading slash")
 
@@ -134,7 +135,10 @@ func TestNewSettingsManifest(t *testing.T) {
 		paths := settingsPaths(t, manifest)
 		require.Len(t, paths, 2, "the manifest's proxy routes replace plugin.json's")
 		require.Contains(t, paths, SettingsProxyRoot+"/v2/{path:*}", "the instance is named as on any settings path")
-		require.Same(t, resource, paths[SettingsResourcesRoot+"/things"].Get)
+		got := paths[SettingsResourcesRoot+"/things"].Get
+		require.Equal(t, "resourcesGetThings", got.OperationId)
+		require.Equal(t, resource.Description, got.Description)
+		require.Empty(t, resource.OperationId, "the original operation is unchanged")
 	})
 
 	t.Run("the components its routes refer to are kept", func(t *testing.T) {
@@ -238,7 +242,7 @@ func TestLoadSettings(t *testing.T) {
 	require.NotNil(t, p.Settings, "the settings API is described even without its proxy routes")
 
 	// The loader sets the manifest the settings manifest is founded on.
-	resource := &spec3.Operation{}
+	resource := &spec3.Operation{OperationProps: spec3.OperationProps{OperationId: "getThings"}}
 	p = appWithRoutes(nil)
 	p.Settings = &app.ManifestData{AppName: "example", Group: "example-app", Versions: []app.ManifestVersion{{
 		Name: "v0alpha1", Served: true, OpenAPI: app.ManifestVersionOpenAPI{Paths: map[string]spec3.PathProps{
