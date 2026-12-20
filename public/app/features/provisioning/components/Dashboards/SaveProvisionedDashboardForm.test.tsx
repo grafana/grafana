@@ -1297,13 +1297,19 @@ describe('SaveProvisionedDashboardForm', () => {
       jest.mocked(getCommittedPendingChanges).mockReturnValue(undefined);
     });
 
-    function setupPendingChanges(ref: string) {
+    function setupPendingChanges(
+      ref: string,
+      { rawJson, collapseRows }: { rawJson?: Dashboard; collapseRows?: boolean } = {}
+    ) {
       // Loaded as the dashboard, pending changes leave the scene clean.
       const dashboard = makeNotDirtyDashboard();
       dashboard.getSaveModel = jest.fn().mockReturnValue(fullSaveModel);
       dashboard.getSaveResourceFromSpec = jest.fn((spec) => ({ metadata: { name: 'test-dashboard' }, spec }));
+      dashboard.getRawJsonFromEditor = jest.fn().mockReturnValue(rawJson);
       return setup({
         dashboard,
+        // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
+        drawer: { onClose: jest.fn(), state: { collapseRows } } as unknown as SaveDashboardDrawer,
         isNew: false,
         defaultValues: {
           ref,
@@ -1337,6 +1343,32 @@ describe('SaveProvisionedDashboardForm', () => {
       await waitFor(() => expect(finishCommittingPendingChanges).toHaveBeenCalled());
       expect(requireCapturedRequest(capturedRequest).url.searchParams.get('ref')).toBe('dashboard/2023-01-01-abcde');
       expect(finishCommittingPendingChanges).toHaveBeenCalledWith(props.dashboard, committed, { showSaved: false });
+    });
+
+    it('commits the JSON Model editor edits, which their diff leaves out', async () => {
+      // Same schema version as the change model, so only the pending changes decide what is committed
+      const editedJson: Dashboard = { title: 'Edited in JSON Model', panels: [], schemaVersion: 36 };
+      const { user, props } = setupPendingChanges('main', { rawJson: editedJson });
+
+      await user.click(screen.getByRole('button', { name: /save/i }));
+
+      await waitFor(() => expect(finishCommittingPendingChanges).toHaveBeenCalled());
+      expect(props.dashboard.getSaveResourceFromSpec).toHaveBeenCalledTimes(1);
+      expect(props.dashboard.getSaveResourceFromSpec).toHaveBeenCalledWith(editedJson);
+      expect(requireCapturedRequest(capturedRequest).body).toEqual({
+        metadata: { name: 'test-dashboard' },
+        spec: editedJson,
+      });
+    });
+
+    it('leaves the live rows alone when Collapse all rows is ticked, since they are committed whole', async () => {
+      const { user, props } = setupPendingChanges('main', { collapseRows: true });
+
+      await user.click(screen.getByRole('button', { name: /save/i }));
+
+      await waitFor(() => expect(props.dashboard.saveCompleted).toHaveBeenCalled());
+      expect(props.dashboard.getSaveResourceFromSpec).toHaveBeenCalledWith(fullSaveModel);
+      expect(collapseRowsAfterSave).not.toHaveBeenCalled();
     });
 
     it('asks before committing them over a version someone saved since they started', async () => {
