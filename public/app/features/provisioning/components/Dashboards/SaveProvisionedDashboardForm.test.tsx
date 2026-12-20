@@ -1141,6 +1141,76 @@ describe('SaveProvisionedDashboardForm', () => {
     expect(await screen.findByRole('button', { name: /save/i })).toBeEnabled();
   });
 
+  describe('Collapse all rows on an unedited dashboard', () => {
+    const setupUnedited = (collapseRows: boolean, hasExpandedRows: boolean, hasChanges = true) => {
+      server.use(
+        http.put(`${BASE}/repositories/:name/files/*`, async ({ request }) => {
+          capturedRequest = { url: new URL(request.url), body: await request.json() };
+          return saveSuccessResponse(request, 'test-dashboard', 'Test Dashboard');
+        })
+      );
+      const dashboard = makeNotDirtyDashboard();
+      dashboard.getSaveResourceFromSpec = jest.fn((spec) => ({ metadata: { name: 'test-dashboard' }, spec }));
+      const collapsedModel = { title: 'Test Dashboard', panels: [], schemaVersion: 36 };
+      return setup({
+        dashboard,
+        isNew: false,
+        // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
+        drawer: { onClose: jest.fn(), state: { collapseRows } } as unknown as SaveDashboardDrawer,
+        changeInfo: {
+          changedSaveModel: collapsedModel,
+          initialSaveModel: collapsedModel,
+          diffCount: hasChanges ? 1 : 0,
+          hasChanges,
+          hasTimeChanges: false,
+          hasVariableValueChanges: false,
+          hasRefreshChange: false,
+          hasExpandedRows,
+          diffs: {},
+        },
+      });
+    };
+
+    it('enables Save and commits the collapsed model when Collapse all rows is ticked', async () => {
+      const { user, props } = setupUnedited(true, true);
+
+      const saveButton = screen.getByRole('button', { name: /save/i });
+      await waitFor(() => expect(saveButton).toBeEnabled());
+      await user.click(saveButton);
+
+      await waitFor(() => expect(capturedRequest).not.toBeNull());
+      expect(props.dashboard.getSaveResourceFromSpec).toHaveBeenCalledWith(props.changeInfo.changedSaveModel);
+      await waitFor(() => expect(collapseRowsAfterSave).toHaveBeenCalledWith(props.dashboard));
+    });
+
+    it('keeps Save disabled when Collapse all rows is not ticked', async () => {
+      setupUnedited(false, true);
+
+      // Let the branch target settle, so Save is disabled for want of changes alone
+      await screen.findByRole('form');
+      await waitFor(() => expect(screen.getByRole('combobox', { name: /branch/i })).toBeEnabled());
+      expect(screen.getByRole('button', { name: /save/i })).toBeDisabled();
+    });
+
+    it('keeps Save disabled when there are no expanded rows to collapse', async () => {
+      setupUnedited(true, false);
+
+      // Let the branch target settle, so Save is disabled for want of changes alone
+      await screen.findByRole('form');
+      await waitFor(() => expect(screen.getByRole('combobox', { name: /branch/i })).toBeEnabled());
+      expect(screen.getByRole('button', { name: /save/i })).toBeDisabled();
+    });
+
+    it('keeps Save disabled when collapsing would commit the file unchanged', async () => {
+      setupUnedited(true, true, false);
+
+      // Let the branch target settle, so Save is disabled for want of changes alone
+      await screen.findByRole('form');
+      await waitFor(() => expect(screen.getByRole('combobox', { name: /branch/i })).toBeEnabled());
+      expect(screen.getByRole('button', { name: /save/i })).toBeDisabled();
+    });
+  });
+
   it('should enable save for a copy of an unedited dashboard', async () => {
     setup({ dashboard: makeNotDirtyDashboard(), isNew: true, saveAsCopy: true });
 

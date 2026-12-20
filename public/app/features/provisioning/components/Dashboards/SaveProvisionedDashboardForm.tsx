@@ -147,6 +147,8 @@ export function SaveProvisionedDashboardForm({
     isDirty ||
     // Pending changes are changes to commit, though the page loaded them.
     Boolean(pendingChanges) ||
+    // Collapsing expanded rows changes the committed file, though the scene is unchanged.
+    Boolean(drawer.state.collapseRows && changeInfo.hasExpandedRows && changeInfo.hasChanges) ||
     Boolean(rawDashboardJSON);
   const ref = watch('ref') ?? '';
   const isFolderless = repository?.target === 'folderless';
