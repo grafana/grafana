@@ -5,6 +5,7 @@ import {
   getDataSourceRef,
   LoadingState,
   PluginType,
+  type ScopedVars,
 } from '@grafana/data';
 import { config, reportInteraction } from '@grafana/runtime';
 import {
@@ -24,12 +25,25 @@ import { PanelDataPaneNext } from './PanelDataPaneNext';
 
 const mockGetInstanceSettings = jest.fn();
 const mockGetDataSourceInstance = jest.fn();
+const mockVariables: { scope?: unknown; values: Record<string, string | string[]> } = { values: {} };
+const mockTemplateReplace = jest.fn(
+  (target: string, scopedVars: ScopedVars, format?: (value: string | string[]) => string) =>
+    target.replace(/\$\{(\w+)\}|\$(\w+)/g, (match, braced, plain) => {
+      const value = mockVariables.values[braced ?? plain];
+      const inScope = scopedVars.__sceneObject?.value.valueOf() === mockVariables.scope;
+      if (value === undefined || !inScope) {
+        return match;
+      }
+      return format ? format(value) : [value].flat().join(',');
+    })
+);
 
 jest.mock('@grafana/runtime', () => ({
   ...jest.requireActual('@grafana/runtime'),
   reportInteraction: jest.fn(),
   getDataSourceInstance: (ref?: unknown, scopedVars?: unknown) => mockGetDataSourceInstance(ref, scopedVars),
   getDataSourceInstanceSettings: (ref?: unknown, scopedVars?: unknown) => mockGetInstanceSettings(ref, scopedVars),
+  getTemplateSrv: () => ({ replace: mockTemplateReplace }),
 }));
 
 jest.mock('app/features/dashboard/utils/dashboard', () => ({
@@ -1036,6 +1050,137 @@ describe('PanelDataPaneNext', () => {
         datasource: { type: 'prometheus', uid: 'prom-1' },
       });
     });
+  });
+
+  describe('data source variables', () => {
+    const variableRef = { type: 'prometheus', uid: '${ds}' };
+
+    beforeEach(() => {
+      mockVariables.scope = mockPanel;
+      mockVariables.values = { ds: 'prom-1' };
+    });
+
+    afterEach(() => {
+      mockVariables.scope = undefined;
+      mockVariables.values = {};
+    });
+
+    it.each([
+      { name: '${ds}', panelRef: variableRef, value: 'prom-1' },
+      { name: '$ds', panelRef: { type: 'prometheus', uid: '$ds' }, value: 'prom-1' },
+      { name: 'a multi-value ${ds}', panelRef: variableRef, value: ['prom-1', 'prom-2'] },
+    ])(
+      'keeps a panel on $name when the added query is on the data source the variable points at',
+      ({ panelRef, value }) => {
+        mockVariables.values.ds = value;
+        mockQueryRunnerState.datasource = panelRef;
+        mockQueryRunnerState.queries = [{ refId: 'A', datasource: panelRef }];
+        const savedQuery = { refId: 'A', datasource: { type: 'prometheus', uid: 'prom-1' }, expr: 'up' };
+
+        dataPane.addQuery(savedQuery);
+
+        expect(mockQueryRunner.setState).toHaveBeenCalledWith({
+          queries: [
+            { refId: 'A', datasource: panelRef },
+            { refId: 'B', hide: false, datasource: { type: 'prometheus', uid: 'prom-1' }, expr: 'up' },
+          ],
+        });
+      }
+    );
+
+    it('keeps a panel without a data source on the variable its queries use when the added query is on the data source it points at', () => {
+      mockQueryRunnerState.queries = [{ refId: 'A', datasource: variableRef }, { refId: 'B' }];
+      dataPane.setState({ defaultDatasourceRef: { type: 'testdata', uid: 'gdev-testdata' } });
+
+      const savedQuery = { refId: 'A', datasource: { type: 'prometheus', uid: 'prom-1' }, expr: 'up' };
+
+      dataPane.addQuery(savedQuery);
+
+      expect(mockQueryRunner.setState).toHaveBeenCalledWith({
+        queries: [
+          { refId: 'A', datasource: variableRef },
+          { refId: 'B' },
+          { refId: 'C', hide: false, datasource: { type: 'prometheus', uid: 'prom-1' }, expr: 'up' },
+        ],
+      });
+    });
+
+    it('keeps a panel on its variable when its only query is replaced with one on the data source the variable points at', () => {
+      mockQueryRunnerState.datasource = variableRef;
+      mockQueryRunnerState.queries = [{ refId: 'A', datasource: variableRef }];
+      const replacement = { refId: 'A', datasource: { type: 'prometheus', uid: 'prom-1' }, expr: 'up' };
+
+      dataPane.updateSelectedQuery(replacement, 'A');
+
+      expect(mockQueryRunner.setState).toHaveBeenCalledWith({ queries: [replacement] });
+    });
+
+    it('keeps a panel on its variable when a query is replaced with several saved queries on the data source it points at', () => {
+      mockQueryRunnerState.datasource = variableRef;
+      mockQueryRunnerState.queries = [{ refId: 'A', datasource: variableRef }];
+
+      dataPane.replaceQuery('A', [
+        { refId: 'X', datasource: { type: 'prometheus', uid: 'prom-1' }, expr: 'up' } as DataQuery,
+        { refId: 'Y', datasource: { type: 'prometheus', uid: 'prom-1' }, expr: 'rate(x[5m])' } as DataQuery,
+      ]);
+
+      expect(mockQueryRunner.setState).toHaveBeenCalledWith({
+        queries: [
+          { refId: 'A', datasource: { type: 'prometheus', uid: 'prom-1' }, expr: 'up' },
+          { refId: 'B', hide: false, datasource: { type: 'prometheus', uid: 'prom-1' }, expr: 'rate(x[5m])' },
+        ],
+      });
+    });
+
+    it('stamps the variable on queries without a data source when a query on another data source makes the panel Mixed', () => {
+      mockQueryRunnerState.datasource = variableRef;
+      mockQueryRunnerState.queries = [{ refId: 'A' }];
+
+      dataPane.addQuery({ datasource: { type: 'prometheus', uid: 'prom-2' } });
+
+      expect(mockQueryRunner.setState).toHaveBeenCalledWith({
+        queries: [
+          { refId: 'A', datasource: variableRef },
+          { refId: 'B', hide: false, datasource: { type: 'prometheus', uid: 'prom-2' } },
+        ],
+        datasource: { type: 'mixed', uid: '-- Mixed --' },
+      });
+    });
+
+    it('moves a panel to the variable a replacement names even when it points at the panel data source', () => {
+      mockQueryRunnerState.datasource = { type: 'prometheus', uid: 'prom-1' };
+      mockQueryRunnerState.queries = [{ refId: 'A', datasource: { type: 'prometheus', uid: 'prom-1' } }];
+      const replacement = { refId: 'A', datasource: variableRef, expr: 'up' };
+
+      dataPane.updateSelectedQuery(replacement, 'A');
+
+      expect(mockQueryRunner.setState).toHaveBeenCalledWith({ queries: [replacement], datasource: variableRef });
+    });
+
+    it.each([
+      { name: 'the panel data source', uid: 'prom-1', defaults: { range: true, instant: false } },
+      { name: 'another data source', uid: 'prom-2', defaults: {} },
+    ])(
+      'merges the panel data source defaults only when the variable a query names points at $name',
+      ({ uid, defaults }) => {
+        mockVariables.values.ds = uid;
+        mockQueryRunnerState.datasource = { type: 'prometheus', uid: 'prom-1' };
+        mockQueryRunnerState.queries = [{ refId: 'A', datasource: { type: 'prometheus', uid: 'prom-1' } }];
+        dataPane.setState({
+          datasource: {
+            uid: 'prom-1',
+            getDefaultQuery: () => ({ expr: '', range: true, instant: false }),
+          } as unknown as DataSourceApi,
+        });
+
+        const pluginQuery = { refId: 'A', datasource: variableRef, expr: 'up' };
+
+        dataPane.addQuery(pluginQuery);
+
+        const [{ queries }] = jest.mocked(mockQueryRunner.setState).mock.calls[0];
+        expect(queries?.[1]).toEqual({ refId: 'B', hide: false, datasource: variableRef, expr: 'up', ...defaults });
+      }
+    );
   });
 
   describe('replacing a query with several saved queries', () => {

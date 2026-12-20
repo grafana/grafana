@@ -16,6 +16,7 @@ import {
   reportInteraction,
   getDataSourceInstance,
   getDataSourceInstanceSettings,
+  getTemplateSrv,
 } from '@grafana/runtime';
 import {
   SceneDataTransformer,
@@ -99,10 +100,20 @@ function getUniformDatasource(queries: DataQuery[]): DataSourceRef | undefined {
   return allSame ? { ...firstDs } : undefined;
 }
 
+function interpolateDatasourceUid(ref: DataSourceRef | null | undefined, scopedVars: ScopedVars): string | undefined {
+  if (!ref?.uid?.includes('$')) {
+    return ref?.uid;
+  }
+  return getTemplateSrv().replace(ref.uid, scopedVars, (value: string | string[]) =>
+    Array.isArray(value) ? value[0] : value
+  );
+}
+
 function getPanelDatasourceUpdate(
   queries: DataQuery[],
   panelDatasource: DataSourceRef | undefined,
-  inheritedDatasource: DataSourceRef | undefined
+  inheritedDatasource: DataSourceRef | undefined,
+  inheritedUid: string | undefined
 ): { queries: DataQuery[]; datasource: DataSourceRef } | undefined {
   if (panelDatasource?.uid === MIXED_DATASOURCE_NAME) {
     const datasource = getUniformDatasource(queries);
@@ -114,7 +125,9 @@ function getPanelDatasourceUpdate(
       .filter((query) => !isExpressionReference(query.datasource))
       .map((query) => query.datasource?.uid ?? inheritedDatasource?.uid)
   );
-  if (uids.size === 0 || (uids.size === 1 && uids.has(inheritedDatasource?.uid))) {
+  uids.delete(inheritedDatasource?.uid);
+  uids.delete(inheritedUid);
+  if (uids.size === 0) {
     return undefined;
   }
 
@@ -366,10 +379,12 @@ export class PanelDataPaneNext extends SceneObjectBase<PanelDataPaneNextState> {
     const firstDatasource = previousQueries.find(
       (query) => query.datasource !== null && !isExpressionReference(query.datasource)
     )?.datasource;
+    const inheritedDatasource = panelDatasource ?? firstDatasource ?? this.state.defaultDatasourceRef;
     const update = getPanelDatasourceUpdate(
       queries,
       panelDatasource,
-      panelDatasource ?? firstDatasource ?? this.state.defaultDatasourceRef
+      inheritedDatasource,
+      interpolateDatasourceUid(inheritedDatasource, this.getPanelContext())
     );
     setQueryRunnerQueries(queryRunner, update?.queries ?? queries, update && { datasource: update.datasource });
   }
@@ -378,7 +393,7 @@ export class PanelDataPaneNext extends SceneObjectBase<PanelDataPaneNextState> {
     const { datasource, dsSettings, defaultDatasourceRef } = this.state;
     const callerDatasource = query?.datasource;
     const defaultQuery =
-      !callerDatasource || callerDatasource.uid === datasource?.uid
+      !callerDatasource || interpolateDatasourceUid(callerDatasource, this.getPanelContext()) === datasource?.uid
         ? datasource?.getDefaultQuery?.(CoreApp.PanelEditor)
         : undefined;
 
