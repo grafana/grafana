@@ -234,7 +234,7 @@ export const calculateFieldTransformer: DataTransformerInfo<CalculateFieldTransf
                 });
 
                 if (options.replaceFields && !didAddNewFields) {
-                  return undefined;
+                  return asTimeSeries && timeField ? undefined : frame;
                 }
 
                 return { ...frame, fields: newFields };
@@ -277,11 +277,8 @@ export const calculateFieldTransformer: DataTransformerInfo<CalculateFieldTransf
           // delegate field creation to the specific function
           const values = creator!(frame);
           if (!values) {
-            // if nothing was done to frame, omit it when replacing fields
-            if (options.replaceFields) {
-              return undefined;
-            }
-            return frame;
+            // Preserve the existing time-series output while retaining untouched table data.
+            return options.replaceFields && asTimeSeries && getTimeField(frame).timeField ? undefined : frame;
           }
 
           const field: Field = {
