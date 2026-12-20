@@ -56,6 +56,7 @@ import {
   getPillCellHeightMeasurer,
   getRowHeight,
   getSparklineColumnRange,
+  getSparklineRangeForScope,
   getTextHeightEstimator,
   getTextHeightMeasurerFromUwrapCount,
   getTypographyContext,
@@ -3583,6 +3584,51 @@ describe('TableNG utils', () => {
           config: {},
         })
       ).toBeUndefined();
+    });
+  });
+
+  describe('getSparklineRangeForScope', () => {
+    const sparkline = (values: number[]) =>
+      createDataFrame({
+        fields: [
+          { name: 'time', type: FieldType.time, values: values.map((_, i) => i * 1000) },
+          { name: 'value', type: FieldType.number, values },
+        ],
+      });
+
+    const trendField = (name: string, values: unknown[]): Field => ({
+      name,
+      type: FieldType.frame,
+      config: { custom: { cellOptions: { type: TableCellDisplayMode.Sparkline } } },
+      values,
+    });
+
+    // row 0: a is 0..10, b is 100..200. row 1: a is 20..30, b is 1000..2000
+    const a = trendField('a', [sparkline([0, 10]), sparkline([20, 30])]);
+    const b = trendField('b', [sparkline([100, 200]), sparkline([1000, 2000])]);
+    const label: Field = { name: 'label', type: FieldType.string, config: {}, values: ['x', 'y'] };
+    const frame = createDataFrame({ fields: [label, a, b] });
+
+    it('cell has no shared range', () => {
+      expect(getSparklineRangeForScope('cell', a, frame, 0)).toBeUndefined();
+    });
+
+    it('column shares the range of the column only', () => {
+      expect(getSparklineRangeForScope('column', a, frame, 0)).toEqual({ min: 0, max: 30, delta: 30 });
+    });
+
+    it('row shares the range of every sparkline column in that row', () => {
+      expect(getSparklineRangeForScope('row', a, frame, 0)).toEqual({ min: 0, max: 200, delta: 200 });
+      expect(getSparklineRangeForScope('row', a, frame, 1)).toEqual({ min: 20, max: 2000, delta: 1980 });
+    });
+
+    it('table shares the range of every sparkline column and row', () => {
+      expect(getSparklineRangeForScope('table', a, frame, 0)).toEqual({ min: 0, max: 2000, delta: 2000 });
+    });
+
+    it('row and table need a frame', () => {
+      expect(getSparklineRangeForScope('row', a, undefined, 0)).toBeUndefined();
+      expect(getSparklineRangeForScope('table', a, undefined, 0)).toBeUndefined();
     });
   });
 
