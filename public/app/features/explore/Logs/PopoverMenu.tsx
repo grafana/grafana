@@ -10,6 +10,7 @@ import { copyText } from '../../logs/utils';
 
 interface PopoverMenuProps {
   selection: string;
+  rawLine?: string;
   x: number;
   y: number;
   onClickFilterString?: (value: string, refId?: string) => void;
@@ -28,6 +29,7 @@ export const PopoverMenu = ({
   onClickFilterOutString,
   onClickSearchString,
   selection,
+  rawLine,
   refId,
   datasourceType,
   close,
@@ -78,7 +80,7 @@ export const PopoverMenu = ({
             <Menu.Item
               label={t('logs.popover-menu.line-contains', 'Add as line contains filter')}
               onClick={() => {
-                onClickFilterString(selection, refId);
+                onClickFilterString(getFilterText(selection, rawLine), refId);
                 close();
                 track('line_contains', selection.length, datasourceType);
               }}
@@ -88,7 +90,7 @@ export const PopoverMenu = ({
             <Menu.Item
               label={t('logs.popover-menu.line-contains-not', 'Add as line does not contain filter')}
               onClick={() => {
-                onClickFilterOutString(selection, refId);
+                onClickFilterOutString(getFilterText(selection, rawLine), refId);
                 close();
                 track('line_does_not_contain', selection.length, datasourceType);
               }}
@@ -112,6 +114,36 @@ export const PopoverMenu = ({
     </>
   );
 };
+
+function getFilterText(selection: string, rawLine?: string): string {
+  if (!rawLine || rawLine.includes(selection) || selection.includes('\\')) {
+    return selection;
+  }
+
+  try {
+    JSON.parse(rawLine);
+  } catch {
+    return selection;
+  }
+
+  // Keep strings intact and compare complete tokens so partial values cannot match.
+  const tokens = rawLine.matchAll(/"(?:\\.|[^"\\])*"|[{}[\],:]|[^\s"{}[\],:]+/g);
+  let previous: RegExpExecArray | undefined;
+  let result: string | undefined;
+  for (const token of tokens) {
+    if (token[0] === ':' && previous) {
+      const value = tokens.next().value;
+      if (value && value[0] !== '{' && value[0] !== '[' && selection === `${previous[0]}: ${value[0]}`) {
+        if (result !== undefined) {
+          return selection;
+        }
+        result = rawLine.slice(previous.index, value.index + value[0].length);
+      }
+    }
+    previous = token;
+  }
+  return result ?? selection;
+}
 
 function track(action: string, selectionLength: number, dataSourceType: string | undefined) {
   reportInteraction(`grafana_explore_logs_popover_menu`, {

@@ -577,6 +577,9 @@ const LogListComponent = ({
             refId={popoverState.selectedRow.dataFrame.refId}
             datasourceType={popoverState.selectedRow.datasourceType}
             selection={popoverState.selection}
+            rawLine={
+              app === CoreApp.Explore && wrapLogMessage && prettifyJSON ? popoverState.selectedRow.raw : undefined
+            }
             {...popoverState.popoverMenuCoordinates}
             onClickFilterString={onClickFilterString}
             onClickFilterOutString={onClickFilterOutString}

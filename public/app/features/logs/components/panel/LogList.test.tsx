@@ -383,6 +383,23 @@ describe('LogList', () => {
       expect(screen.getByText('Add as line contains filter')).toBeInTheDocument();
       expect(screen.getByText('Add as line does not contain filter')).toBeInTheDocument();
     });
+    it('filters a prettified JSON field using its original spacing in Explore', async () => {
+      const onClickFilterString = jest.fn();
+      const selection = jest.spyOn(document.getSelection()!, 'toString').mockReturnValue('"method": "GET"');
+      try {
+        setup({
+          logs: [createLogRow({ raw: '{"method":"GET"}' })],
+          wrapLogMessage: true,
+          prettifyJSON: true,
+          onClickFilterString,
+        });
+        await userEvent.click(screen.getByText(/method/));
+        await userEvent.click(screen.getByText('Add as line contains filter'));
+        expect(onClickFilterString).toHaveBeenCalledWith('"method":"GET"', expect.anything());
+      } finally {
+        selection.mockRestore();
+      }
+    });
     it('Can be disabled', async () => {
       setup();
       await userEvent.click(screen.getByText('log message 1'));

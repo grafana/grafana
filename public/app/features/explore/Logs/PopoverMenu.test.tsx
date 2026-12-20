@@ -134,3 +134,41 @@ test('Can be disabled', async () => {
   await userEvent.click(screen.getByText('Disable menu'));
   expect(onDisable).toHaveBeenCalledTimes(1);
 });
+
+test.each([
+  ['{"method":"GET"}', '"method": "GET"', '"method":"GET"'],
+  ['{"msg" \t:  "a  b : c"}', '"msg": "a  b : c"', '"msg" \t:  "a  b : c"'],
+  ['[{"id":10},{"id" :2}]', '"id": 2', '"id" :2'],
+  ['[{"id":2},{"id" :2}]', '"id": 2', '"id": 2'],
+  ['prefix {"id":2}', '"id": 2', '"id": 2'],
+  ['{"id":20}', '"id": 2', '"id": 2'],
+  ['{"method":"GET"}', '"method": "GE', '"method": "GE'],
+  ['{"msg":"a\\nb"}', '"msg": "a\\nb"', '"msg": "a\\nb"'],
+  ['{"msg":"a  b"}', '"msg": "a b"', '"msg": "a b"'],
+])('filters %s using the raw text for %s only when unambiguous', async (rawLine, selection, expected) => {
+  const include = jest.fn();
+  const exclude = jest.fn();
+  const search = jest.fn();
+  render(
+    <PopoverMenu
+      selection={selection}
+      rawLine={rawLine}
+      x={0}
+      y={0}
+      refId="A"
+      close={() => {}}
+      onDisable={() => {}}
+      onClickFilterString={include}
+      onClickFilterOutString={exclude}
+      onClickSearchString={search}
+    />
+  );
+
+  await userEvent.click(screen.getByText('Add as line contains filter'));
+  await userEvent.click(screen.getByText('Add as line does not contain filter'));
+  await userEvent.click(screen.getByText('Search in results'));
+
+  expect(include).toHaveBeenCalledWith(expected, 'A');
+  expect(exclude).toHaveBeenCalledWith(expected, 'A');
+  expect(search).toHaveBeenCalledWith(selection);
+});
