@@ -24,6 +24,7 @@ type Kind = 'folder' | 'dashboard';
 type Selection = Omit<DashboardTreeSelection, 'panel' | '$all'>;
 
 const REPO = { kind: ManagerKind.Repo, id: 'my-repo' };
+const OTHER_REPO = { kind: ManagerKind.Repo, id: 'other-repo' };
 const PROVISIONED = { hasProvisioned: true, hasNonProvisioned: false };
 const NOT_PROVISIONED = { hasProvisioned: false, hasNonProvisioned: true };
 
@@ -47,6 +48,8 @@ const HITS = [
   // A dashboard can share its folder's UID
   hit('folder', 'shared', REPO),
   hit('dashboard', 'shared'),
+  // A second repository manages this one
+  hit('dashboard', 'd-other', OTHER_REPO),
 ];
 
 /** A loaded search result that holds `hits`, built the way the searcher builds it. */
@@ -60,18 +63,34 @@ function loadedRows(hits: SearchHit[] = HITS): QueryResponse {
 }
 
 /**
- * The browse tree, which holds none of `HITS` but `d-plain`. A repository manages the folder
- * `tree-repo` and `d-plain`. The dashboard `tree-dash` sits in that folder and names no manager.
+ * The browse tree, which holds none of `HITS` but `d-plain`. The repository `my-repo` manages the
+ * folder `tree-repo` and `d-plain`. Three dashboards sit in that folder: `tree-dash` names no
+ * manager, `tree-other` names another repository, and `tree-unnamed` is managed without naming one.
  */
 const TREE: BrowseDashboardsState = {
   rootItems: fullyLoadedViewItemCollection([
-    { kind: 'folder', uid: 'tree-repo', title: 'tree-repo', managedBy: ManagerKind.Repo },
+    { kind: 'folder', uid: 'tree-repo', title: 'tree-repo', managedBy: ManagerKind.Repo, managerId: 'my-repo' },
     { kind: 'dashboard', uid: 'tree-plain', title: 'tree-plain' },
-    { kind: 'dashboard', uid: 'd-plain', title: 'd-plain', managedBy: ManagerKind.Repo },
+    { kind: 'dashboard', uid: 'd-plain', title: 'd-plain', managedBy: ManagerKind.Repo, managerId: 'my-repo' },
   ]),
   childrenByParentUID: {
     'tree-repo': fullyLoadedViewItemCollection([
       { kind: 'dashboard', uid: 'tree-dash', title: 'tree-dash', parentUID: 'tree-repo' },
+      {
+        kind: 'dashboard',
+        uid: 'tree-other',
+        title: 'tree-other',
+        parentUID: 'tree-repo',
+        managedBy: ManagerKind.Repo,
+        managerId: 'other-repo',
+      },
+      {
+        kind: 'dashboard',
+        uid: 'tree-unnamed',
+        title: 'tree-unnamed',
+        parentUID: 'tree-repo',
+        managedBy: ManagerKind.Repo,
+      },
     ]),
   },
   openFolders: {},
@@ -134,7 +153,7 @@ describe('useSelectionProvisioningStatus', () => {
   ])('reports $name', ({ selection, expected }) => {
     const { result } = renderStatus(selection);
 
-    expect(result.current).toEqual(expected);
+    expect(result.current).toMatchObject(expected);
   });
 
   it.each([
@@ -144,51 +163,144 @@ describe('useSelectionProvisioningStatus', () => {
   ])('reads $name from the browse tree when no search row holds it', ({ selection, expected }) => {
     const { result } = renderStatus(selection);
 
-    expect(result.current).toEqual(expected);
+    expect(result.current).toMatchObject(expected);
   });
 
   it('counts an item that neither the search rows nor the browse tree know as not provisioned', () => {
     const { result } = renderStatus(select({ dashboard: ['unknown'] }));
 
-    expect(result.current).toEqual(NOT_PROVISIONED);
+    expect(result.current).toMatchObject(NOT_PROVISIONED);
   });
 
   it('keeps what a search row said about a selected item once a new search no longer holds it', () => {
     const { result, rerender } = renderStatus(select({ dashboard: ['d-repo'] }));
-    expect(result.current).toEqual(PROVISIONED);
+    expect(result.current).toMatchObject(PROVISIONED);
 
     act(() => searchStateManager.setState({ result: loadedRows([hit('folder', 'f-plain')]) }));
     rerender(select({ folder: ['f-plain'], dashboard: ['d-repo'] }));
 
-    expect(result.current).toEqual({ hasProvisioned: true, hasNonProvisioned: true });
+    expect(result.current).toMatchObject({ hasProvisioned: true, hasNonProvisioned: true });
   });
 
   it('keeps what the search said about a selected item once the search is cleared', () => {
     const { result } = renderStatus(select({ dashboard: ['d-repo'] }));
-    expect(result.current).toEqual(PROVISIONED);
+    expect(result.current).toMatchObject(PROVISIONED);
 
     act(() => searchStateManager.setState({ query: '' }));
 
-    expect(result.current).toEqual(PROVISIONED);
+    expect(result.current).toMatchObject(PROVISIONED);
   });
 
   it('does not let a row answer for an item that was not selected when the row was on screen', () => {
     const { result, rerender } = renderStatus(select({ folder: ['f-plain'] }));
-    expect(result.current).toEqual(NOT_PROVISIONED);
+    expect(result.current).toMatchObject(NOT_PROVISIONED);
 
     // `d-repo` was on screen as repository-managed, but nobody had selected it
     act(() => searchStateManager.setState({ result: loadedRows([hit('folder', 'f-plain')]) }));
     rerender(select({ dashboard: ['d-repo'] }));
 
-    expect(result.current).toEqual(NOT_PROVISIONED);
+    expect(result.current).toMatchObject(NOT_PROVISIONED);
   });
 
   it('prefers the browse tree to what a search row said earlier', () => {
     const { result } = renderStatus(select({ dashboard: ['d-plain'] }));
-    expect(result.current).toEqual(NOT_PROVISIONED);
+    expect(result.current).toMatchObject(NOT_PROVISIONED);
 
     act(() => searchStateManager.setState({ result: loadedRows([hit('folder', 'f-plain')]) }));
 
-    expect(result.current).toEqual(PROVISIONED);
+    expect(result.current).toMatchObject(PROVISIONED);
+  });
+
+  describe('the repository that manages every selected item', () => {
+    it.each([
+      {
+        name: 'search results that the browse tree does not hold',
+        selection: select({ folder: ['f-repo'], dashboard: ['d-repo'] }),
+      },
+      {
+        name: 'a browse tree item next to a search result',
+        selection: select({ folder: ['tree-repo'], dashboard: ['d-repo'] }),
+      },
+      {
+        name: 'a dashboard that names no manager, in a folder that does',
+        selection: select({ dashboard: ['tree-dash'] }),
+      },
+      {
+        name: 'a managed dashboard that names no repository, in a folder that does',
+        selection: select({ dashboard: ['tree-unnamed'] }),
+      },
+    ])('names it for $name', ({ selection }) => {
+      const { result } = renderStatus(selection);
+
+      expect(result.current.getRepositoryName()).toBe('my-repo');
+    });
+
+    it('names the repository that a dashboard names itself, whatever its folder names', () => {
+      const { result } = renderStatus(select({ dashboard: ['tree-other'] }));
+
+      expect(result.current.getRepositoryName()).toBe('other-repo');
+    });
+
+    it.each([
+      { name: 'items of two repositories', selection: select({ dashboard: ['d-repo', 'd-other'] }) },
+      {
+        name: 'a browse tree item next to a search result of another repository',
+        selection: select({ folder: ['tree-repo'], dashboard: ['d-other'] }),
+      },
+      {
+        name: 'an item that no repository manages',
+        selection: select({ folder: ['f-plain'], dashboard: ['d-repo'] }),
+      },
+      {
+        name: 'an item that neither the search rows nor the browse tree know',
+        selection: select({ dashboard: ['d-repo', 'unknown'] }),
+      },
+      {
+        name: 'a dashboard that names another repository than its folder, next to one that names none',
+        selection: select({ dashboard: ['tree-other', 'tree-dash'] }),
+      },
+    ])('names none for $name', ({ selection }) => {
+      const { result } = renderStatus(selection);
+
+      expect(result.current.getRepositoryName()).toBeUndefined();
+    });
+
+    it('still names it once a new search no longer holds the selected item', () => {
+      const { result, rerender } = renderStatus(select({ dashboard: ['d-repo'] }));
+
+      // The user searches again and selects another result
+      act(() => searchStateManager.setState({ result: loadedRows([hit('folder', 'f-repo', REPO)]) }));
+      rerender(select({ folder: ['f-repo'], dashboard: ['d-repo'] }));
+
+      expect(result.current.getRepositoryName()).toBe('my-repo');
+    });
+
+    it('prefers the browse tree to the repository that a search row named earlier', () => {
+      // The row names another repository than the browse tree does for the same dashboard
+      act(() => searchStateManager.setState({ result: loadedRows([hit('dashboard', 'd-plain', OTHER_REPO)]) }));
+      const { result } = renderStatus(select({ dashboard: ['d-plain'] }));
+      expect(result.current.getRepositoryName()).toBe('other-repo');
+
+      act(() => searchStateManager.setState({ query: '' }));
+
+      expect(result.current.getRepositoryName()).toBe('my-repo');
+    });
+
+    it('names none for an item that was not selected when its row was on screen', () => {
+      const { result, rerender } = renderStatus(select({ folder: ['f-plain'] }));
+
+      act(() => searchStateManager.setState({ result: loadedRows([hit('folder', 'f-plain')]) }));
+      rerender(select({ dashboard: ['d-repo'] }));
+
+      expect(result.current.getRepositoryName()).toBeUndefined();
+    });
+
+    it('reads no row while no search is active', () => {
+      // The rows of the last search stay in the search state
+      act(() => searchStateManager.setState({ query: '' }));
+      const { result } = renderStatus(select({ dashboard: ['d-repo'] }));
+
+      expect(result.current.getRepositoryName()).toBeUndefined();
+    });
   });
 });

@@ -38,7 +38,7 @@ import { FIXED_UNIT, UPlotConfigBuilder, type UPlotConfigPrepFn, type VizLegendI
 import { preparePlotData2, getStackingGroups, shouldShowLegend } from '@grafana/ui/internal';
 import { findFrameWithNullTimeValue } from 'app/features/panel/frames/validation';
 
-import { getConfig, type TimelineCoreOptions } from './timeline';
+import { getConfig, type TimelineCoreOptions, type TimelineMode } from './timeline';
 
 /**
  * @internal
@@ -63,11 +63,6 @@ interface UPlotConfigOptions {
 interface PanelFieldConfig extends HideableFieldConfig {
   fillOpacity?: number;
   lineWidth?: number;
-}
-
-export enum TimelineMode {
-  Changes = 'changes',
-  Samples = 'samples',
 }
 
 const defaultConfig: PanelFieldConfig = {
@@ -209,9 +204,9 @@ export const preparePlotConfigBuilder: UPlotConfigPrepFn<UPlotConfigOptions> = (
     ...xAxisConfig,
   });
 
-  const yCustomConfig = frame.fields[1].config.custom;
-  const yAxisWidth = yCustomConfig.axisWidth;
-  const yAxisHidden = yCustomConfig.axisPlacement === AxisPlacement.Hidden;
+  const yCustomConfig = frame.fields[1]?.config.custom;
+  const yAxisWidth = yCustomConfig?.axisWidth;
+  const yAxisHidden = yCustomConfig?.axisPlacement === AxisPlacement.Hidden;
 
   builder.addAxis({
     scaleKey: FIXED_UNIT, // y
@@ -493,7 +488,13 @@ export function prepareTimelineFields(
   if (!hasTimeseries) {
     return { warn: t('timeline.missing-field.time', 'Data does not have a time field') };
   }
-  if (!frames.length) {
+  // GraphNG drops fields hidden from viz (omitHideFromViz), so a frame whose value fields are all
+  // hidden would reach the chart builder with only a time field
+  const hasVisibleValueField = frames.some((frame) =>
+    frame.fields.some((field) => field.type !== FieldType.time && field.config.custom?.hideFrom?.viz !== true)
+  );
+
+  if (!frames.length || !hasVisibleValueField) {
     return { warn: t('timeline.missing-field.all', 'No graphable fields') };
   }
 

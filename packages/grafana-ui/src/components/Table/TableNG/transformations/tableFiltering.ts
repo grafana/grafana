@@ -1,5 +1,5 @@
 import { type DataFrame, FieldType } from '@grafana/data';
-import { filterByValueTransformer, type FilterByValueConfig } from '@grafana/data/internal';
+import { filterByValueTransformer, type FilterByValueConfig } from '@grafana/data/unstable';
 
 /** The caller has already selected the frame and parent represented by these rows. */
 export function transformTableFrame(

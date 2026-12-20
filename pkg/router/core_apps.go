@@ -7,7 +7,7 @@ import (
 
 	"github.com/grafana/grafana-app-sdk/app"
 	"github.com/grafana/grafana-app-sdk/logging"
-	appclientv3 "github.com/grafana/grafana-app-sdk/plugin/client/v3"
+	clientv3 "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
 
 	"github.com/grafana/grafana/pkg/plugins"
 )
@@ -15,14 +15,14 @@ import (
 // CoreApp is an app Grafana runs in its own process and serves through the
 // router, in place of the group's embedded API server implementation. Its
 // client authenticates requests like a plugin process does (see
-// v3.NewInProcessClient), so the app acts as the caller as an external one
+// grpcplugin.NewInProcessClient), so the app acts as the caller as an external one
 // would.
 type CoreApp struct {
 	// PluginID is the app's identity: the audience of the tokens it is called
 	// with and the plugin_id its requests are recorded under.
 	PluginID string
 	Manifest *app.ManifestData
-	Client   appclientv3.Client
+	Client   clientv3.Client
 }
 
 // coreAppsLoader serves core apps next to the groups of the loader it wraps. A
@@ -42,7 +42,7 @@ func newCoreAppsLoader(base RoutesLoader, deps PluginDependencies, apps []CoreAp
 	// Core apps have no plugin settings for the legacy app-access check, and
 	// no plugin of their own for it to name. The router has authenticated the
 	// caller, and the kind authorizer decides the rest.
-	deps.AccessControl = pluginManifestAccessControl{}
+	deps.AccessControl = nonPluginAccessControl{}
 	return &coreAppsLoader{base: base, deps: deps, apps: apps}
 }
 
@@ -74,7 +74,7 @@ func (l *coreAppsLoader) backend(a CoreApp) (*PluginBackend, error) {
 	if err != nil {
 		return nil, err
 	}
-	client := func(context.Context, string) (plugins.Client, appclientv3.Client, error) {
+	client := func(context.Context, string) (plugins.Client, clientv3.Client, error) {
 		return nil, a.Client, nil
 	}
 	// Core apps are built from Grafana's own installers, so they may serve
@@ -83,7 +83,7 @@ func (l *coreAppsLoader) backend(a CoreApp) (*PluginBackend, error) {
 	if err != nil {
 		return nil, err
 	}
-	backend.source = sourceCore
+	backend.source = SourceCore
 	return backend, nil
 }
 

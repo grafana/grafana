@@ -4,18 +4,14 @@ import { type E2ESelectorGroups } from '@grafana/plugin-e2e';
 
 import { test, expect } from '../fixtures';
 import { dragAndDrop, expectNoUnsavedChanges, flows, startPointerDrag } from '../helpers';
+import { PINNED_FLAGS } from '../pinnedFlags';
 
 import { buildDashboardRowsWithAutoGridsSpec } from './fixtures/dashboard-rows-with-auto-grids-spec';
 import { COLLAPSED_ROW, expectRowsToHold } from './helpers/assertions';
 import { getPanelHalfPoint } from './helpers/utils';
 
 test.use({
-  // the Undo/Redo toolbar buttons are gated by an OpenFeature flag, not a feature toggle
-  openFeature: {
-    flags: {
-      dashboardUndoRedo: true,
-    },
-  },
+  openFeature: { flags: PINNED_FLAGS },
   viewport: { width: 1920, height: 1080 },
 });
 

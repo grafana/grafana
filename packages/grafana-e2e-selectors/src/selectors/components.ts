@@ -1003,6 +1003,12 @@ export const versionedComponents = {
       variableNameInput: {
         '12.0.0': 'data-testid variable name input',
       },
+      variableScope: {
+        '13.4.0': 'data-testid variable scope',
+      },
+      createScopedVariableButton: {
+        '13.4.0': 'data-testid create scoped variable button',
+      },
       variableLabelInput: {
         '12.0.0': 'data-testid variable label input',
       },
@@ -1415,6 +1421,9 @@ export const versionedComponents = {
     },
     sectionToggleButton: {
       '13.2.0': (navUrl: string) => `data-testid navigation mega-menu section toggle ${navUrl}`,
+    },
+    resizeHandle: {
+      '13.4.0': 'data-testid navigation mega-menu resize handle',
     },
   },
   NavToolbar: {

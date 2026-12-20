@@ -1,4 +1,5 @@
-import { isPluginManagedFolderReadOnly } from 'app/features/provisioning/utils/managedResource';
+import { isPluginManagedFolderReadOnly, isRepositoryRootFolder } from 'app/features/provisioning/utils/managedResource';
+import { getManagedReadOnlyTooltip, getRepositoryRootFolderTooltip } from 'app/features/provisioning/utils/tooltip';
 import { type DashboardQueryResult, type QueryResponse } from 'app/features/search/service/types';
 import { extractManagerFields } from 'app/features/search/service/utils';
 
@@ -7,9 +8,19 @@ import { type BrowseDashboardsPermissions, type DashboardTreeSelection } from '.
 
 import { type SelectedItemRef } from './dashboards';
 
-/** Whether a search row is a plugin-managed folder whose plugin doesn't allow edits, so it can't be selected. */
-export function isReadOnlyPluginFolderHit(hit: Pick<DashboardQueryResult, 'kind' | 'managedBy'>): boolean {
-  return isPluginManagedFolderReadOnly({ kind: hit.kind, ...extractManagerFields(hit.managedBy) });
+/**
+ * Why a search row is locked for everyone, as the tooltip of its disabled checkbox. Undefined
+ * when a user who can edit its kind can select it.
+ */
+export function getLockedHitReason(hit: Pick<DashboardQueryResult, 'kind' | 'uid' | 'managedBy'>): string | undefined {
+  const item = { kind: hit.kind, uid: hit.uid, ...extractManagerFields(hit.managedBy) };
+  if (isPluginManagedFolderReadOnly(item)) {
+    return getManagedReadOnlyTooltip();
+  }
+  if (isRepositoryRootFolder(item)) {
+    return getRepositoryRootFolderTooltip();
+  }
+  return undefined;
 }
 
 /** The editable folders and dashboards among the loaded rows from `start` up to (not including) `end`. */
@@ -29,7 +40,7 @@ export function getSelectableItems(
       (kind === 'folder' || kind === 'dashboard') &&
       uid &&
       canEditItemType(kind, permissions) &&
-      !isReadOnlyPluginFolderHit(row)
+      !getLockedHitReason(row)
     ) {
       items.push({ kind, uid });
     }

@@ -29,6 +29,7 @@ import {
   sceneUtils,
   type SceneVariable,
   type SceneVariableDependencyConfigLike,
+  SceneVariableSet,
   MultiValueVariable,
   NewSceneObjectAddedEvent,
   type VizPanel,
@@ -39,7 +40,12 @@ import { appEvents } from 'app/core/app_events';
 import { type ScrollRefElement } from 'app/core/components/NativeScrollbar';
 import { LS_PANEL_COPY_KEY, LS_STYLES_COPY_KEY } from 'app/core/constants';
 import { getNavModel } from 'app/core/selectors/navModel';
+import { contextSrv } from 'app/core/services/context_srv';
 import { sortedDeepCloneWithoutNulls } from 'app/core/utils/object';
+import {
+  keepRowInViewWhileLayoutSettles,
+  scrollToRow,
+} from 'app/features/dashboard-scene/scene/layout-rows/scrollToRow';
 import { dashboardAPIVersionResolver } from 'app/features/dashboard/api/DashboardAPIVersionResolver';
 import { getDashboardAPI } from 'app/features/dashboard/api/dashboard_api';
 import { type DashboardWithAccessInfo } from 'app/features/dashboard/api/types';
@@ -50,10 +56,6 @@ import { getDashboardSceneProfiler } from 'app/features/dashboard/services/Dashb
 import { getDashboardSrv } from 'app/features/dashboard/services/DashboardSrv';
 import { PanelModel } from 'app/features/dashboard/state/PanelModel';
 import { type DecoratedRevisionModel } from 'app/features/dashboard/types/revisionModels';
-import {
-  keepRowInViewWhileLayoutSettles,
-  scrollToRow,
-} from 'app/features/dashboard-scene/scene/layout-rows/scrollToRow';
 import { dashboardWatcher } from 'app/features/live/dashboard/dashboardWatcher';
 import { type DashboardJson } from 'app/features/manage-dashboards/types';
 import { PROVISIONING_PREVIEW_URL } from 'app/features/provisioning/constants';
@@ -78,7 +80,7 @@ import { duplicatePanel } from '../actions/layout/duplicatePanel';
 import { edit } from '../actions/utils/edit';
 import { type ComposerSession } from '../composer/ComposerSession';
 import { clearPendingComposerEnterRequest } from '../composer/composerEntryRequests';
-import { type ComposerExitReason } from '../composer/types';
+import { type ComposerExitReason, type ComposerTool } from '../composer/types';
 import { getLifecycleBreadcrumbLabel } from '../lifecycle/lifecycle';
 import {
   getPendingChangePreview,
@@ -92,7 +94,11 @@ import {
   recordPendingChange,
   startRecordingPendingChanges,
 } from '../lifecycle/pendingChangesHistory';
-import { discardScenePendingChanges, getPendingChangesDiff } from '../lifecycle/pendingChangesSave';
+import {
+  discardScenePendingChanges,
+  getPendingChangesDiff,
+  savesPendingChanges,
+} from '../lifecycle/pendingChangesSave';
 import { createMutationClient } from '../mutation-api/clientBridge';
 import { DashboardSceneChangeTracker } from '../saving/DashboardSceneChangeTracker';
 import { type DashboardChangeInfo, isNewDashboard } from '../saving/shared';
@@ -108,11 +114,13 @@ import { resolveLegacyDatasourceNames } from '../serialization/resolveLegacyData
 import {
   createSceneVariablesFromVariableKinds,
   transformSaveModelSchemaV2ToScene,
+  withUniqueElementIds,
 } from '../serialization/transformSaveModelSchemaV2ToScene';
 import { buildGridItemForPanel, transformSaveModelToScene } from '../serialization/transformSaveModelToScene';
 import { gridItemToPanel } from '../serialization/transformSceneToSaveModel';
 import { normalizeTransformation } from '../serialization/transformationCompat';
 import { getDashboardTemplateExtension } from '../settings/enterprise-components/DashboardTemplateExtension';
+import { replaceShadowedPredefinedVariables } from '../settings/variables/utils';
 import { DashboardSidebar } from '../sidebar/DashboardSidebar';
 import { type DashboardActionMeta, DashboardStateChangedEvent } from '../sidebar/events';
 import { type DashboardSidebarState } from '../sidebar/types';
@@ -180,6 +188,7 @@ import { DashboardGridItem } from './layout-default/DashboardGridItem';
 import { DefaultGridLayoutManager } from './layout-default/DefaultGridLayoutManager';
 import { addNewRowTo } from './layouts-shared/addNew';
 import { clearClipboard } from './layouts-shared/paste';
+import { getLayoutSwitchCallbacks } from './layouts-shared/utils';
 import {
   type AdHocTransformationsByPanelKey,
   collectAdHocTransformations,
@@ -288,7 +297,11 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
 
   private _sidebarActivation?: CancelActivationHandler;
   private _assistantWrites = 0;
-  /** The open Composer session and the mode to return to when it ends. Set only while mode is `composer`. */
+  /**
+   * The open Composer session, and the mode Composer was last entered from.
+   * A session with an optional tool stays open in any mode.
+   * Any other session exists only while the mode is Composer.
+   */
   private _composer?: { session: ComposerSession; modeBefore: DashboardMode };
   private _modePickerShown = false;
   private _modePickerOpened = false;
@@ -335,7 +348,7 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
       manualEdits: new Map(),
       aiEdits: new Map(),
       // A save ends a period without leaving Composer, so the next one can start with Composer already open.
-      composerUsed: this.getComposerSession() !== undefined,
+      composerUsed: isComposerMode(this.state),
     };
     DashboardInteractions.editPeriodStarted({
       dashboard_uid: this.state.uid,
@@ -543,6 +556,11 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
    */
   private _predefinedVariablesRefreshId = 0;
 
+  /** Replaced predefined variables to load once their variable set activates. */
+  private _replacedVariablesToValidate: SceneVariable[] = [];
+  /** The variable set that has the activation handler draining `_replacedVariablesToValidate`. */
+  private _replacedVariablesHandlerSet?: SceneObject;
+
   public serializer: DashboardSceneSerializerLike<
     Dashboard | DashboardV2Spec,
     DashboardMeta | DashboardWithAccessInfo<DashboardV2Spec>['metadata'],
@@ -651,20 +669,33 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
         this.applyDashboardMode();
       }
     });
-    // Composer owns the keyboard while active: no dashboard shortcut can edit around it. Leaving the
-    // mode by any path (exit, discard, a manual-edit entry point) closes the session.
+    // While Composer is the dashboard mode, dashboard shortcuts are off, so none can edit around it.
+    // Leaving that mode closes the session.
+    // A session with an optional tool stays open and keeps its tool, and the dashboard goes back into Composer once it shows again.
     const composerSubscription = this.subscribeToState((state, previousState) => {
+      const session = this._composer?.session;
+      // The panel editor and settings hide Composer's tools bar, so the dashboard can't stay in Composer under them.
+      if (session?.optionalTool && isComposerMode(state) && hidesComposerTools(state)) {
+        this.exitComposerMode();
+        return;
+      }
       const active = isComposerMode(state);
-      if (active === isComposerMode(previousState)) {
-        return;
+      if (active !== isComposerMode(previousState)) {
+        if (active) {
+          clearKeyBindings();
+          clearKeyBindings = () => {};
+          return;
+        }
+        bindKeys();
+        if (!session?.optionalTool) {
+          this.closeComposerSession('mode_change');
+          return;
+        }
       }
-      if (active) {
-        clearKeyBindings();
-        clearKeyBindings = () => {};
-        return;
+      if (!active && session?.optionalTool && session.tool !== null) {
+        // Deferred, so whatever left Composer finishes first: an editor sets its view only after leaving.
+        queueMicrotask(() => this.resumeComposerTool());
       }
-      bindKeys();
-      this.closeComposerSession('mode_change');
     });
 
     // Panel actions ask for their ad hoc changes to be saved with an event, so they do not import the dashboard's saving code.
@@ -767,6 +798,31 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
       });
 
     variableSet.setState({ variables: [...predefinedVarObjects, ...keptVars] });
+    // The variable set records values by name when it deactivates and then skips validating
+    // variables with a recorded name, assuming their options are already loaded. Replacements of
+    // previously injected variables are new objects with those names, so load them here.
+    this._validateReplacedVariables(
+      variableSet,
+      predefinedVarObjects.filter((v) => previousByName.has(v.state.name))
+    );
+  }
+
+  private _validateReplacedVariables(variableSet: SceneObject, variables: SceneVariable[]) {
+    if (variableSet.isActive) {
+      validateVariablesInSet(variableSet, variables);
+      return;
+    }
+    // Each call replaces every predefined variable, so earlier pending ones are already gone.
+    this._replacedVariablesToValidate = variables;
+    // Scenes never removes activation handlers, so register one per variable set rather than per call.
+    if (this._replacedVariablesHandlerSet !== variableSet) {
+      this._replacedVariablesHandlerSet = variableSet;
+      variableSet.addActivationHandler(() => {
+        const pending = this._replacedVariablesToValidate;
+        this._replacedVariablesToValidate = [];
+        validateVariablesInSet(variableSet, pending);
+      });
+    }
   }
 
   /**
@@ -797,6 +853,7 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
         return;
       }
       this.setPredefinedVariables([]);
+      this.stashShadowedPredefinedVariables([]);
       return;
     }
 
@@ -810,6 +867,36 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
       return;
     }
     this.setPredefinedVariables(resolvePredefinedVariablesForDashboard(candidates, resolutionInput));
+    this.stashShadowedPredefinedVariables(candidates);
+  }
+
+  /**
+   * Stashes the opted-in variables that a local hides, so removing the local or undoing its add
+   * shows them. Resolves without the local names, which leave the hidden ones out. Reads the
+   * locals now, not before the fetch, so a local added meanwhile still gets its stash entry.
+   * Called after each refresh and when the dashboard loads.
+   */
+  public stashShadowedPredefinedVariables(candidates: VariableKind[]) {
+    const variableSet = sceneGraph.getVariables(this);
+    if (!(variableSet instanceof SceneVariableSet)) {
+      return;
+    }
+    const annotations: Record<string, string | undefined> = {};
+    for (const [key, value] of Object.entries(this.state.meta.k8s?.annotations ?? {})) {
+      if (typeof value === 'string') {
+        annotations[key] = value;
+      }
+    }
+    const localNames = new Set(
+      variableSet.state.variables.filter((v) => !isPredefinedOrigin(v.state.origin)).map((v) => v.state.name)
+    );
+    const shadowed = resolvePredefinedVariablesForDashboard(candidates, { annotations }).filter((kind) =>
+      localNames.has(kind.spec.name)
+    );
+    replaceShadowedPredefinedVariables(
+      variableSet,
+      createSceneVariablesFromVariableKinds(shadowed, { migrateUrlState: false })
+    );
   }
 
   /** Drops an in-flight refreshPredefinedVariables() so its result is not applied to the current variable set. */
@@ -915,7 +1002,7 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
       this.state.planning ||
       this.state.editPanel ||
       this.state.editview ||
-      (this.state.viewPanel && mode !== 'edit') ||
+      (this.state.viewPanel && mode !== 'edit' && mode !== 'composer') ||
       this.state.layoutOrchestrator.isDragging()
     ) {
       return false;
@@ -975,15 +1062,23 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
     if (trigger !== 'restore' && startsEditing) {
       this.startEditPeriod(source);
     }
+    const { openPane, selectionContext } = this.state.sidebar.state;
+    // The View panel pane belongs to the expanded panel, which stays expanded in Composer. Its panel view opens
+    // it only on mount and reads fan-out and toggles from that instance, so it stays open as it is, with
+    // nothing saved to restore on the way out.
+    const viewPanelPane = mode === 'composer' ? this.getOpenViewPanelPane() : undefined;
     if (previous === 'edit') {
-      this._sidebarBeforeViewing = {
-        openPane: this.state.sidebar.state.openPane,
-        selectionContext: this.state.sidebar.state.selectionContext,
-      };
+      this._sidebarBeforeViewing = viewPanelPane ? undefined : { openPane, selectionContext };
     }
-    this.state.sidebar.closePane();
+    if (!viewPanelPane) {
+      this.state.sidebar.closePane();
+    }
     this.setState({ mode });
     this.applyDashboardMode();
+    // Leaving Editing turns selection off, which also closes the open pane.
+    if (viewPanelPane && !this.state.sidebar.state.openPane) {
+      this.state.sidebar.setState({ openPane: viewPanelPane });
+    }
     if (mode === 'edit') {
       this.restoreSidebarAfterViewing();
     }
@@ -994,7 +1089,8 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
   private restoreSidebarAfterViewing() {
     const saved = this._sidebarBeforeViewing;
     this._sidebarBeforeViewing = undefined;
-    if (!saved?.openPane) {
+    // A panel expanded since then keeps its View panel pane, which its panel view won't open again.
+    if (!saved?.openPane || this.getOpenViewPanelPane()) {
       return;
     }
 
@@ -1008,6 +1104,11 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
     sidebar.setState({ selectionContext: { ...sidebar.state.selectionContext, selected } });
     // A spec replacement may have replaced the sidebar too; attach a pane belonging to this tree.
     sidebar.openPane(saved.openPane.clone());
+  }
+
+  private getOpenViewPanelPane() {
+    const { openPane } = this.state.sidebar.state;
+    return this.state.viewPanel && openPane?.getId() === 'view-panel-pane' ? openPane : undefined;
   }
 
   public openFullEditor() {
@@ -1024,23 +1125,92 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
   }
 
   /**
-   * Enters Composer for `session`, over the mode it is entered from; every manual edit surface is hidden.
-   * From Editing it writes inside the edit session, as unsaved changes with native undo. From Viewing it
-   * starts no edit session until the user (`setComposerEditing`) or an Assistant edit switches it to Editing.
+   * Enters Composer for `session`, on top of the current mode. Manual editing is hidden.
+   * From Editing, writes stay in the edit session, with the usual undo.
+   * From Viewing, editing starts only when the user or an Assistant edit switches to Editing.
+   * With `optionalTool`, the session starts with no tool and the dashboard stays as it is until `setComposerTool`.
    */
-  public enterComposerMode(session: ComposerSession): boolean {
+  public enterComposerMode(session: ComposerSession, { optionalTool = false } = {}): boolean {
     if (this._composer || !dashboardComposerEnabled()) {
       return false;
     }
     const modeBefore = getDashboardMode(this.state);
-    this.setState({ composerEditing: modeBefore === 'edit' });
+    if (!optionalTool && !this.switchToComposerMode()) {
+      return false;
+    }
+    this._composer = { session, modeBefore };
+    if (optionalTool) {
+      // Nothing in the state changed, so the overlay needs a render to mount.
+      this.forceRender();
+    } else {
+      this.markComposerUsed();
+    }
+    return true;
+  }
+
+  /** Puts the dashboard in Composer over the mode it is in. False when the switch is refused. */
+  private switchToComposerMode(): boolean {
+    this.setState({ composerEditing: getDashboardMode(this.state) === 'edit' });
     if (!this.setDashboardMode('composer', 'composer')) {
       this.setState({ composerEditing: undefined });
       return false;
     }
-    this._composer = { session, modeBefore };
+    return true;
+  }
+
+  /**
+   * The optional tool is about to change.
+   * Null leaves Composer and returns to the mode underneath.
+   * A tool enters Composer on top of the current mode.
+   * Returns false when Composer cannot be entered, such as while the panel editor or settings are open. The tool stays.
+   */
+  public setComposerTool(tool: ComposerTool | null): boolean {
+    const composer = this._composer;
+    if (!composer?.session.optionalTool) {
+      return true;
+    }
+    if (tool === null) {
+      this.exitComposerMode();
+      return true;
+    }
+    if (isComposerMode(this.state)) {
+      return true;
+    }
+    const modeBefore = getDashboardMode(this.state);
+    if (!this.switchToComposerMode()) {
+      return false;
+    }
+    composer.modeBefore = modeBefore;
     this.markComposerUsed();
     return true;
+  }
+
+  /**
+   * The dashboard left Composer another way while the optional tool was selected, such as through Discard or an editor.
+   * The tool stays, and once the dashboard shows again it goes back into Composer over the mode it is in then.
+   * If Composer can't be entered then, the tool is cleared, because no tool works outside Composer.
+   */
+  private resumeComposerTool() {
+    const composer = this._composer;
+    const session = composer?.session;
+    if (
+      !composer ||
+      !session?.optionalTool ||
+      session.tool === null ||
+      !this.isActive ||
+      isComposerMode(this.state) ||
+      delaysComposerResume(this.state)
+    ) {
+      return;
+    }
+    const modeBefore = getDashboardMode(this.state);
+    if (!this.switchToComposerMode()) {
+      // Not retried: a refused switch changes state itself, which would schedule another try.
+      session.clearTool();
+      return;
+    }
+    composer.modeBefore = modeBefore;
+    this.markComposerUsed();
   }
 
   /** Marks the period already running when Composer opens. One that starts while Composer is open is marked as it starts. */
@@ -1050,13 +1220,18 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
     }
   }
 
-  /** Leaves Composer for the mode it is over: Editing, or what it was entered from. Never saves or discards. */
+  /**
+   * Leaves Composer for Editing, or for the mode it was entered from.
+   * Does not save or discard.
+   * A session with an optional tool stays open. `reason` is recorded only for other sessions.
+   */
   public exitComposerMode(reason?: ComposerExitReason) {
     if (!isComposerMode(this.state)) {
       return;
     }
-    if (reason) {
-      this._composer?.session.noteExitReason(reason);
+    const session = this._composer?.session;
+    if (reason && !session?.optionalTool) {
+      session?.noteExitReason(reason);
     }
     const modeBefore = this._composer?.modeBefore;
     const mode: DashboardMode = isComposerEditing(this.state) ? 'edit' : modeBefore === 'agent' ? 'agent' : 'view';
@@ -1070,9 +1245,20 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
     this.reportModeChange('composer', 'composer');
   }
 
-  /** Whether the open Composer session may write: only over Editing. */
+  /**
+   * Whether the open session may write. That requires Editing.
+   * A session with no tool selected can also write in Editing, unless the panel editor, settings, or a plan is open.
+   */
   public canComposerWrite(): boolean {
-    return isComposerEditing(this.state);
+    if (isComposerMode(this.state)) {
+      return isComposerEditing(this.state);
+    }
+    return this.toollessSessionCanWrite() && getDashboardMode(this.state) === 'edit';
+  }
+
+  private toollessSessionCanWrite(): boolean {
+    const { editPanel, editview, planning } = this.state;
+    return Boolean(this._composer?.session.optionalTool) && !editPanel && !editview && !planning;
   }
 
   /**
@@ -1126,8 +1312,18 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
    * or entering edit mode was blocked.
    */
   public startComposerEditingForAssistant(): boolean {
-    if (!isComposerMode(this.state) || !this.state.editable || !this.canEditDashboard()) {
+    if (!this.state.editable || !this.canEditDashboard()) {
       return false;
+    }
+    if (!isComposerMode(this.state)) {
+      // A session with no tool selected, over Viewing: the edit opens Editing.
+      if (!this.toollessSessionCanWrite()) {
+        return false;
+      }
+      if (!this.state.isEditing && !this.onEnterEditMode('assistant', 'assistant')) {
+        return false;
+      }
+      return getDashboardMode(this.state) === 'edit' || this.setDashboardMode('edit', 'assistant');
     }
     if (!isComposerEditing(this.state)) {
       if (this.state.isEditing) {
@@ -1143,7 +1339,7 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
   /** Asks to save or discard unsaved changes, then runs `done`; Cancel skips it. */
   private offerToSaveComposerEdits(done: () => void) {
     this.clearDirtyIfUnchanged();
-    if (!this.state.isDirty || this.managedResourceCannotBeEdited()) {
+    if (!this.state.isDirty) {
       done();
       return;
     }
@@ -1160,40 +1356,34 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
     }
   }
 
-  /**
-   * Turns Composer off (its toolbar button), back to the mode it is over. Ending the session stops a running
-   * turn, so while one runs it asks first: Keep working stays in Composer. Never saves or discards.
-   */
-  public leaveComposer() {
-    if (!this.getComposerSession()?.assistantWorking) {
-      this.exitComposerMode('toolbar_button');
-      return;
-    }
-    appEvents.publish(
-      new ShowConfirmModalEvent({
-        title: t('dashboard-scene.dashboard-scene.modal.title.leave-composer', 'Leave Composer?'),
-        text: t(
-          'dashboard-scene.dashboard-scene.modal.text.leave-composer',
-          'Assistant is still making changes to this dashboard. Leaving Composer stops it. Changes it has already made stay.'
-        ),
-        yesText: t('dashboard-scene.dashboard-scene.modal.stop-and-leave', 'Stop and leave'),
-        noText: t('dashboard-scene.dashboard-scene.modal.keep-working', 'Keep working'),
-        onConfirm: () => this.exitComposerMode('toolbar_button'),
-      })
-    );
+  /** The open session: any while in Composer, and one whose tool is optional in any mode. */
+  public getComposerSession(): ComposerSession | undefined {
+    return this._composer?.session;
   }
 
-  public getComposerSession(): ComposerSession | undefined {
-    return isComposerMode(this.state) ? this._composer?.session : undefined;
+  /** `session` ended from its side (`exit`): leaves Composer, then lets the session go. */
+  public detachComposerSession(session: ComposerSession) {
+    if (this._composer?.session !== session) {
+      return;
+    }
+    this.exitComposerMode();
+    this.closeComposerSession();
   }
 
   private closeComposerSession(reason?: ComposerExitReason) {
     const composer = this._composer;
+    if (!composer) {
+      return;
+    }
     this._composer = undefined;
     if (reason) {
-      composer?.session.noteExitReason(reason);
+      composer.session.noteExitReason(reason);
     }
-    composer?.session.close();
+    composer.session.close();
+    // Out of Composer nothing in the state changes when such a session ends, so the overlay needs a render to go.
+    if (composer.session.optionalTool && this.isActive) {
+      this.forceRender();
+    }
   }
 
   public applyDashboardMode() {
@@ -1365,7 +1555,7 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
       return;
     }
 
-    if (!this.state.isDirty || skipConfirm || !hasActualSaveChanges(this) || this.managedResourceCannotBeEdited()) {
+    if (!this.state.isDirty || skipConfirm || !hasActualSaveChanges(this)) {
       this.exitEditModeConfirmed(restoreInitialState || this.state.isDirty);
       return;
     }
@@ -1416,7 +1606,14 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
   }
 
   private showUnsavedChangesDialog(onSaveSuccess: () => void, onDiscard: () => void) {
-    const canSave = Boolean(this.state.meta.canSave);
+    // A managed dashboard that cannot be edited has no save over the original: its save form only exports
+    // JSON and never reports success, so Save would leave what follows undone. The prompt offers a copy
+    // instead. Pending changes are saved through their plugin, which reports it.
+    const copyOnly = this.managedResourceCannotBeEdited() && !savesPendingChanges(this);
+    const canSave = copyOnly ? contextSrv.hasEditPermissionInFolders : Boolean(this.state.meta.canSave);
+    const saveText = copyOnly
+      ? t('dashboard-scene.dashboard-scene.modal.save-as-copy', 'Save as copy')
+      : t('dashboard-scene.dashboard-scene.modal.save', 'Save');
 
     appEvents.publish(
       new ShowConfirmModalEvent({
@@ -1425,15 +1622,13 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
           'dashboard-scene.dashboard-scene.modal.text.save-changes-question',
           'Do you want to save your changes?'
         ),
-        altActionText: canSave ? t('dashboard-scene.dashboard-scene.modal.save', 'Save') : undefined,
+        altActionText: canSave ? saveText : undefined,
         noText: t('dashboard-scene.dashboard-scene.modal.cancel', 'Cancel'),
         yesText: t('dashboard-scene.dashboard-scene.modal.discard', 'Discard'),
         yesButtonVariant: 'destructive',
         onAltAction: canSave
           ? () => {
-              this.openSaveDrawer({
-                onSaveSuccess,
-              });
+              this.openSaveDrawer(copyOnly ? { saveAsCopy: true, onSaveSuccess } : { onSaveSuccess });
             }
           : undefined,
         onConfirm: onDiscard,
@@ -1477,6 +1672,8 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
       this.setState({ ...initialState, isEditing: false, mode: undefined, composerEditing: undefined });
       restoreAdHocTransformations(this, adHocTransformations, this._initialAdHocTransformations);
       this.restoreSerializerAnnotationsFromInitialState();
+      // A Composer session stays open over Viewing, and a write it read before the discard must come back stale.
+      this.publishEvent(new DashboardStateChangedEvent({ source: this }), true);
       appEvents.publish(new DashboardDiscardedEvent());
       DashboardInteractions.dashboardEditDiscarded();
     } else {
@@ -1618,6 +1815,8 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
 
     this.restoreSerializerAnnotationsFromInitialState();
     this._changeTracker.startTrackingChanges();
+    // An open Composer session must refuse a write it read before the discard.
+    this.publishEvent(new DashboardStateChangedEvent({ source: this }), true);
   }
 
   /**
@@ -2293,18 +2492,15 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
   }
 
   public switchLayout(layout: DashboardLayoutManager, skipUndo?: boolean) {
-    const currentLayout = this.state.body;
-    const perform = () => this.setState({ body: layout });
-    const undo = () => this.setState({ body: currentLayout });
+    const setLayout = (body: DashboardLayoutManager) => this.setState({ body });
     if (skipUndo) {
-      perform();
+      setLayout(layout);
     } else {
       edit({
         meta: { actionId: 'layout.switch', scope: 'dashboard' },
         description: t('dashboard.edit-actions.switch-layout', 'Switch layout'),
         source: this,
-        perform,
-        undo,
+        ...getLayoutSwitchCallbacks(this.state.body, layout, setLayout),
       });
     }
   }
@@ -2375,9 +2571,12 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
     meta?: DashboardMeta | DashboardWithAccessInfo<DashboardV2Spec>['metadata'],
     apiVersion?: string
   ): void {
-    this.serializer.initializeElementMapping(saveModel);
-    this.serializer.initializeDSReferencesMapping(saveModel);
-    const sortedModel = sortedDeepCloneWithoutNulls(saveModel);
+    // Callers that reload a dashboard pass the spec from the API. Give colliding element ids the same
+    // new values the scene was built with, or the element mapping saves two panels as one.
+    const model = saveModel && isDashboardV2Spec(saveModel) ? withUniqueElementIds(saveModel) : saveModel;
+    this.serializer.initializeElementMapping(model);
+    this.serializer.initializeDSReferencesMapping(model);
+    const sortedModel = sortedDeepCloneWithoutNulls(model);
     this.serializer.initialSaveModel = sortedModel;
     this.serializer.metadata = meta;
     this.serializer.apiVersion = apiVersion;
@@ -2763,4 +2962,25 @@ class DashboardVariableDependency implements SceneVariableDependencyConfigLike {
       }
     }
   }
+}
+
+function validateVariablesInSet(variableSet: SceneObject, variables: SceneVariable[]) {
+  for (const variable of variables) {
+    // Skip variables that a later refresh already replaced.
+    if (variable.parent === variableSet) {
+      variable.validateAndUpdate?.().subscribe();
+    }
+  }
+}
+
+/** The panel editor and settings, where Composer's tools bar isn't shown. */
+function hidesComposerTools(state: Pick<DashboardSceneState, 'editPanel' | 'editview'>): boolean {
+  return Boolean(state.editPanel || state.editview);
+}
+
+/** A selected tool waits for these to end before the dashboard goes back into Composer. */
+function delaysComposerResume(
+  state: Pick<DashboardSceneState, 'editPanel' | 'editview' | 'planning' | 'loadingView'>
+): boolean {
+  return hidesComposerTools(state) || Boolean(state.planning || state.loadingView);
 }

@@ -7,7 +7,6 @@ import { type VariableKind } from '@grafana/schema/apis/dashboard.grafana.app/v2
 import type { PanelStatusActions, PanelStatusActionContext, PanelStatusItem } from '../panel/PanelNotices';
 import { deprecationWarning } from '../utils/deprecationWarning';
 import { makeClassES5Compatible } from '../utils/makeClassES5Compatible';
-import { throwIfAngular } from '../utils/throwIfAngular';
 
 import { type ScopedVars } from './ScopedVars';
 import { type WithAccessControlMetadata } from './accesscontrol';
@@ -161,8 +160,6 @@ export class DataSourcePlugin<
   }
 
   setComponentsFromLegacyExports(pluginExports: System.Module) {
-    throwIfAngular(pluginExports);
-
     this.components.QueryCtrl = pluginExports.QueryCtrl;
     this.components.AnnotationsQueryCtrl = pluginExports.AnnotationsQueryCtrl;
     this.components.ExploreQueryField = pluginExports.ExploreQueryField;
@@ -853,7 +850,7 @@ export interface DataSourceInstanceSettings<T extends DataSourceJsonData = DataS
 
 /**
  * A lightweight view of a data source used for listing and selection. Carries
- * identity fields (`uid`, `type`, `apiVersion`) and plugin metadata (`meta`),
+ * identity fields (`uid`, `type`, `name`) and plugin metadata (`meta`),
  * but not the per-instance settings (`jsonData`, `url`, secrets, `access`, …)
  * which are fetched on demand when a data source is actually used.
  */

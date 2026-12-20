@@ -251,9 +251,20 @@ export const NOTEBOOK_EXPORT_DESTINATION = {
   // Reported once the PDF tab is pointed at the renderer. The render itself happens in that tab, so
   // this says the export started, not that a PDF came out.
   PDF: 'pdf',
+  // Reported once the Assistant opens with the notebook attached. Whether a Page gets built is up to
+  // the conversation that follows, which the Assistant reports on its own.
+  PAGE: 'page',
 } as const;
 
 export type NotebookExportDestination = (typeof NOTEBOOK_EXPORT_DESTINATION)[keyof typeof NOTEBOOK_EXPORT_DESTINATION];
+
+/** Which kind of Page the user asked the Assistant for, from the notebook's "Create page" menu. */
+export const NOTEBOOK_EXPORT_PAGE_KIND = {
+  PRESENTATION: 'presentation',
+  EXEC_SUMMARY: 'exec_summary',
+} as const;
+
+export type NotebookExportPageKind = (typeof NOTEBOOK_EXPORT_PAGE_KIND)[keyof typeof NOTEBOOK_EXPORT_PAGE_KIND];
 
 export interface NotebookExportedProperties extends EventProperty {
   /**
@@ -266,6 +277,8 @@ export interface NotebookExportedProperties extends EventProperty {
   destination: NotebookExportDestination;
   /** Which surface held the export menu. */
   source: NotebookExportSource;
+  /** Set only when `destination` is `page`: the kind of Page the Assistant was asked for. */
+  pageKind?: NotebookExportPageKind;
 }
 
 export interface NotebookLinkCopiedProperties extends EventProperty {
@@ -561,4 +574,148 @@ export interface NotebookIncidentActionCompletedProperties extends EventProperty
    * callback for the incident being created, only for it closing.
    */
   action: NotebookIncidentAction;
+}
+
+/** Where a comment action happened: the box floating beside a cell, or the Comments pane in the sidebar. */
+const NOTEBOOK_COMMENT_SURFACE = {
+  BOX: 'box',
+  PANEL: 'panel',
+} as const;
+
+export type NotebookCommentSurface = (typeof NOTEBOOK_COMMENT_SURFACE)[keyof typeof NOTEBOOK_COMMENT_SURFACE];
+
+/** What a comment mutation was trying to do. `resolve` and `reopen` change the state of a whole thread. */
+const NOTEBOOK_COMMENT_ACTION = {
+  CREATE: 'create',
+  REPLY: 'reply',
+  EDIT: 'edit',
+  DELETE: 'delete',
+  RESOLVE: 'resolve',
+  REOPEN: 'reopen',
+} as const;
+
+export type NotebookCommentAction = (typeof NOTEBOOK_COMMENT_ACTION)[keyof typeof NOTEBOOK_COMMENT_ACTION];
+
+/** Which control of the Comments pane changed what it lists. */
+const NOTEBOOK_COMMENT_PANEL_FILTER = {
+  SEARCH: 'search',
+  TAB: 'tab',
+  SORT: 'sort',
+} as const;
+
+export type NotebookCommentPanelFilter =
+  (typeof NOTEBOOK_COMMENT_PANEL_FILTER)[keyof typeof NOTEBOOK_COMMENT_PANEL_FILTER];
+
+// None of the comment events carries what was written: the text, who wrote it, or what was searched for.
+// Lengths and counts only.
+
+export interface NotebookCommentsLoadedProperties extends EventProperty {
+  /** Identifier and join key for this notebook. */
+  notebookUid: string;
+  /** Threads that are not resolved. */
+  openThreadCount: number;
+  /** Threads that are resolved. */
+  resolvedThreadCount: number;
+  /** Every comment on the notebook, replies included. */
+  commentCount: number;
+  /** Whether the user may add comments, as opposed to only reading them. */
+  canWrite: boolean;
+}
+
+export interface NotebookCommentNewThreadStartedProperties extends EventProperty {
+  /** Identifier and join key for this notebook. */
+  notebookUid: string;
+}
+
+export interface NotebookCommentThreadCreatedProperties extends EventProperty {
+  /** Identifier and join key for this notebook. */
+  notebookUid: string;
+  /** Characters in the comment. */
+  length: number;
+}
+
+export interface NotebookCommentReplyPostedProperties extends EventProperty {
+  /** Identifier and join key for this notebook. */
+  notebookUid: string;
+  /** Where the reply was written. */
+  surface: NotebookCommentSurface;
+  /** Characters in the reply. */
+  length: number;
+}
+
+export interface NotebookCommentEditedProperties extends EventProperty {
+  /** Identifier and join key for this notebook. */
+  notebookUid: string;
+  /** Where the edit was made. */
+  surface: NotebookCommentSurface;
+  /** Whether the edited comment starts its thread, as opposed to being a reply. */
+  isRoot: boolean;
+  /** Characters in the comment after the edit. */
+  length: number;
+}
+
+export interface NotebookCommentDeletedProperties extends EventProperty {
+  /** Identifier and join key for this notebook. */
+  notebookUid: string;
+  /** Where the delete was confirmed. */
+  surface: NotebookCommentSurface;
+  /** Whether the deleted comment starts its thread, which takes the whole thread with it. */
+  isRoot: boolean;
+  /** Replies the thread had when it went with its root. 0 when a reply was deleted. */
+  replyCount: number;
+}
+
+export interface NotebookCommentThreadResolutionChangedProperties extends EventProperty {
+  /** Identifier and join key for this notebook. */
+  notebookUid: string;
+  /** Where the button was pressed. */
+  surface: NotebookCommentSurface;
+  /** The state the thread is in now: true when it was resolved, false when it was reopened. */
+  resolved: boolean;
+  /** Replies the thread has. */
+  replyCount: number;
+  /** Seconds from the thread being started to this change. For a resolve, the time it took to resolve. */
+  ageSeconds: number;
+}
+
+export interface NotebookCommentPanelOpenedProperties extends EventProperty {
+  /** Identifier and join key for this notebook. */
+  notebookUid: string;
+  /** Threads that are not resolved when the pane opened. */
+  openThreadCount: number;
+  /** Threads that are resolved when the pane opened. */
+  resolvedThreadCount: number;
+}
+
+export interface NotebookCommentPanelFilteredProperties extends EventProperty {
+  /** Identifier and join key for this notebook. */
+  notebookUid: string;
+  /** Which control changed. */
+  filter: NotebookCommentPanelFilter;
+  /** The tab (`open`, `resolved`) or the sort (`newest`, `oldest`, `location`) chosen. Absent for a search. */
+  value?: string;
+  /** Characters in the search once it settled. Absent for a tab or a sort. Never the text itself. */
+  queryLength?: number;
+  /** Threads the list shows after the change. */
+  resultCount: number;
+}
+
+export interface NotebookCommentThreadSelectedProperties extends EventProperty {
+  /** Identifier and join key for this notebook. */
+  notebookUid: string;
+  /** Whether the thread is resolved. */
+  isResolved: boolean;
+  /** Whether the cell the thread was on has since been deleted. */
+  blockDeleted: boolean;
+}
+
+export interface NotebookCommentActionFailedProperties extends EventProperty {
+  /** Identifier and join key for this notebook. */
+  notebookUid: string;
+  /** What the user was trying to do. */
+  action: NotebookCommentAction;
+  /** Where they were doing it. */
+  surface: NotebookCommentSurface;
+  /** The HTTP status of the refusal, when the failure was one. Absent for a network error. */
+  httpStatus?: number;
 }

@@ -6,7 +6,7 @@ import { type Variable, type VariableList } from 'app/api/clients/dashboard/v2be
 import { AnnoKeyFolder } from 'app/features/apiserver/types';
 import { getVariableKind, getVariableSpecName } from 'app/features/variables-management/utils';
 
-import { predefinedVariablesCache } from './cache';
+import { getPredefinedVariablesCacheGeneration, predefinedVariablesCache } from './cache';
 
 /**
  * Predefined variables are org-wide (global) and folder-scoped Variable resources
@@ -15,13 +15,21 @@ import { predefinedVariablesCache } from './cache';
  * persisted dashboard spec and out of the editable variables list.
  */
 
+/** The definition's own `current`, kept so the dashboard can tell a saved override from the default. */
+export type PredefinedVariableCurrent = {
+  text: string | string[];
+  value: string | string[];
+};
+
 interface GlobalControlSourceRef {
   type: 'global';
+  defaultCurrent?: PredefinedVariableCurrent;
 }
 
 interface FolderControlSourceRef {
   type: 'folder';
   folderUid: string;
+  defaultCurrent?: PredefinedVariableCurrent;
 }
 
 export type PredefinedControlSourceRef = GlobalControlSourceRef | FolderControlSourceRef;
@@ -85,6 +93,7 @@ export async function fetchPredefinedVariables(folderUid?: string): Promise<Vari
     return cached.variables;
   }
 
+  const generation = getPredefinedVariablesCacheGeneration();
   try {
     const [globalVariables, folderVariables] = await Promise.all([
       listVariables(`!${FOLDER_LABEL_KEY}`),
@@ -92,7 +101,9 @@ export async function fetchPredefinedVariables(folderUid?: string): Promise<Vari
     ]);
 
     const variables = mergePredefinedVariables(globalVariables, folderVariables, folderUid);
-    predefinedVariablesCache.set(cacheKey, { ts: Date.now(), variables });
+    if (generation === getPredefinedVariablesCacheGeneration()) {
+      predefinedVariablesCache.set(cacheKey, { ts: Date.now(), variables });
+    }
     return variables;
   } catch (err) {
     console.warn('Failed to load predefined dashboard variables', err);

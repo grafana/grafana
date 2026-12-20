@@ -63,7 +63,7 @@ var (
 			Name:        "canvasPanelNesting",
 			Description: "Allow elements nesting",
 			Stage:       FeatureStageExperimental,
-			Generate:    Generate{LegacyFrontend: true, React: true},
+			Generate:    Generate{React: true},
 			Owner:       grafanaDatavizSquad,
 			Expression:  "false",
 		},
@@ -461,6 +461,15 @@ var (
 			Generate:        Generate{React: true},
 		},
 		{
+			Name:         "grafana.annotationsProxyAPIVersion",
+			Description:  "The annotation.grafana.app API version used by the legacy API migration proxy.",
+			Stage:        FeatureStageExperimental,
+			Owner:        grafanaBackendServicesSquad,
+			HideFromDocs: true,
+			Expression:   "v0alpha1",
+			Generate:     Generate{Go: true},
+		},
+		{
 			Name:            "grafana.newPanelQueryErrorsUI",
 			Description:     "Enables a new UI for query errors and notices",
 			Stage:           FeatureStageGeneralAvailability,
@@ -690,14 +699,6 @@ var (
 			Expression:  "true",
 		},
 		{
-			Name:        "grafana.mobileEditDeprecation",
-			Description: "Disables dashboard edit mode (manual and assistant-driven) on mobile/small-screen viewports",
-			Stage:       FeatureStagePublicPreview,
-			Generate:    Generate{React: true},
-			Owner:       grafanaDashboardsSquad,
-			Expression:  "false",
-		},
-		{
 			Name:        "dashboards.libraryPanelRepeatFromServerResolution",
 			Description: "Migrates a library panel repeat on the frontend only when the server did not already resolve it, instead of deciding from dashboard sharing state",
 			Stage:       FeatureStageExperimental,
@@ -746,6 +747,14 @@ var (
 			Expression:  "false",
 		},
 		{
+			Name:        "dashboard.notebookFolders",
+			Description: "Lets notebooks be organized in folders: a folder tree in the notebooks list, moving notebooks, and a folder picker when creating one",
+			Stage:       FeatureStageExperimental,
+			Generate:    Generate{React: true},
+			Owner:       grafanaSharingSquad,
+			Expression:  "false",
+		},
+		{
 			Name:        "dashboard.notebookComments",
 			Description: "Enables commenting on Notebook cells",
 			Stage:       FeatureStageExperimental,
@@ -756,6 +765,14 @@ var (
 		{
 			Name:        "dashboard.notebookAnnotations",
 			Description: "Copies the annotations a dashboard panel shows into a notebook when the panel is added to it",
+			Stage:       FeatureStageExperimental,
+			Generate:    Generate{React: true},
+			Owner:       grafanaSharingSquad,
+			Expression:  "false",
+		},
+		{
+			Name:        "dashboard.notebookCreatePage",
+			Description: "Adds a Create page action to notebooks that asks Grafana Assistant to build a Page telling the notebook's story",
 			Stage:       FeatureStageExperimental,
 			Generate:    Generate{React: true},
 			Owner:       grafanaSharingSquad,
@@ -784,14 +801,6 @@ var (
 			Generate:    Generate{React: true},
 			Owner:       grafanaDashboardsSquad,
 			Expression:  "false",
-		},
-		{
-			Name:        "dashboardUndoRedo",
-			Description: "Enables undo/redo in dynamic dashboards",
-			Stage:       FeatureStageGeneralAvailability,
-			Generate:    Generate{LegacyFrontend: true, React: true}, // legacy frontend for old naming convention
-			Owner:       grafanaDashboardsSquad,
-			Expression:  "true",
 		},
 		{
 			Name:        "perPanelNonApplicableDrilldowns",
@@ -845,7 +854,7 @@ var (
 			Name:        "canvasPanelPanZoom",
 			Description: "Allow pan and zoom in canvas panel",
 			Stage:       FeatureStagePublicPreview,
-			Generate:    Generate{LegacyFrontend: true, React: true},
+			Generate:    Generate{React: true},
 			Owner:       grafanaDatavizSquad,
 			Expression:  "false",
 		},
@@ -882,16 +891,6 @@ var (
 			Owner:       grafanaAlertingSquad,
 			Expression:  "false",
 			Generate:    Generate{LegacyGo: true, LegacyFrontend: true},
-		},
-		{
-			Name:            "jitterAlertRulesWithinGroups",
-			Description:     "Distributes alert rule evaluations more evenly over time, including spreading out rules within the same group. Disables sequential evaluation if enabled.",
-			Generate:        Generate{LegacyGo: true, LegacyFrontend: true},
-			Stage:           FeatureStagePublicPreview,
-			Owner:           grafanaAlertingSquad,
-			HideFromDocs:    true,
-			RequiresRestart: true,
-			Expression:      "false",
 		},
 		{
 			Name:            "auditLoggingAppPlatform",
@@ -1081,8 +1080,8 @@ var (
 		},
 		{
 			Name:        "suggestedDashboards",
-			Description: "Displays datasource provisioned and community dashboards in dashboard empty page, only when coming from datasource configuration page",
-			Stage:       FeatureStageExperimental,
+			Description: "Displays data source provisioned and community dashboards in dashboard empty page, only when coming from data source configuration page",
+			Stage:       FeatureStagePublicPreview,
 			Owner:       grafanaSharingSquad,
 			Generate:    Generate{LegacyGo: true, LegacyFrontend: true, React: true},
 			Expression:  "false",
@@ -1130,7 +1129,7 @@ var (
 		{
 			Name:        "suggestedDashboardsAssistantButton",
 			Description: "Enables the 'Customize with Assistant' button on suggested dashboard cards",
-			Stage:       FeatureStageExperimental,
+			Stage:       FeatureStagePublicPreview,
 			Owner:       grafanaSharingSquad,
 			Generate:    Generate{LegacyFrontend: true, React: true}, // legacy frontend for old naming convention
 			Expression:  "false",
@@ -1150,14 +1149,6 @@ var (
 			Generate:    Generate{LegacyFrontend: true, React: true},
 			Owner:       grafanaAlertingSquad,
 			Expression:  "false",
-		},
-		{
-			Name:        "alertingNavigationV2",
-			Description: "Enables the new Alerting navigation structure with improved menu grouping",
-			Stage:       FeatureStageGeneralAvailability,
-			Owner:       grafanaAlertingSquad,
-			Generate:    Generate{LegacyGo: true, LegacyFrontend: true, React: true}, // legacy frontend for old naming convention
-			Expression:  "true",
 		},
 
 		{
@@ -1221,8 +1212,26 @@ var (
 			Generate:     Generate{Go: true},
 		},
 		{
+			Name:         "authz.legacyUserPermissionsSearchShadow",
+			Description:  "Compare local user permission searches with embedded AuthZ when authz.legacyUserPermissionsSearch is enabled.",
+			Stage:        FeatureStageExperimental,
+			Owner:        identityAccessTeam,
+			HideFromDocs: true,
+			Expression:   "false",
+			Generate:     Generate{Go: true},
+		},
+		{
 			Name:         "authz.legacyUserPermissionsShadow",
 			Description:  "Compare local permissions with embedded AuthZ in the background when authz.legacyUserPermissions is enabled.",
+			Stage:        FeatureStageExperimental,
+			Owner:        identityAccessTeam,
+			HideFromDocs: true,
+			Expression:   "false",
+			Generate:     Generate{Go: true},
+		},
+		{
+			Name:         "authz.legacyUserPermissionsRemote",
+			Description:  "Send legacy Access Control permission loading to the remote AuthZ service instead of embedded AuthZ, when authz.legacyUserPermissions is enabled.",
 			Stage:        FeatureStageExperimental,
 			Owner:        identityAccessTeam,
 			HideFromDocs: true,
@@ -1334,7 +1343,7 @@ var (
 			Description:  "Allows authenticated API calls in actions",
 			Stage:        FeatureStagePublicPreview,
 			Owner:        grafanaDatavizSquad,
-			Generate:     Generate{LegacyFrontend: true, React: true},
+			Generate:     Generate{React: true},
 			HideFromDocs: true,
 			Expression:   "false",
 		},
@@ -1482,15 +1491,6 @@ var (
 			Generate:     Generate{React: true},
 		},
 		{
-			Name:         "alerting.watchersBanner",
-			Description:  "Show the Assistant Watchers banner on the alert rule list. Watchers are only available in Grafana Cloud.",
-			Stage:        FeatureStageExperimental,
-			Owner:        grafanaAlertingSquad,
-			HideFromDocs: true,
-			Expression:   "false",
-			Generate:     Generate{React: true},
-		},
-		{
 			Name:         "alerting.manualAssistantInvestigation",
 			Description:  "Enable manually starting an Assistant investigation from the alert instance drawer.",
 			Stage:        FeatureStageExperimental,
@@ -1509,6 +1509,15 @@ var (
 			Generate:     Generate{LegacyGo: true, LegacyFrontend: true},
 		},
 		{
+			Name:         "alerting.optimizer",
+			Description:  "Enable published findings in the Optimizer tab on the alert quality page.",
+			Stage:        FeatureStageExperimental,
+			Owner:        grafanaAlertingSquad,
+			HideFromDocs: true,
+			Expression:   "false",
+			Generate:     Generate{React: true},
+		},
+		{
 			Name:         "alerting.ruleReviews",
 			Description:  "Enable assistant reviews on the alert quality page.",
 			Stage:        FeatureStageExperimental,
@@ -1525,15 +1534,6 @@ var (
 			HideFromDocs: true,
 			Expression:   "false",
 			Generate:     Generate{Go: true, LegacyFrontend: true, React: true},
-		},
-		{
-			Name:         "alerting.ruleQualityTeamPolicies",
-			Description:  "Enable team-scoped alert rule quality policies, one per team, alongside the org policy.",
-			Stage:        FeatureStageExperimental,
-			Owner:        grafanaAlertingSquad,
-			HideFromDocs: true,
-			Expression:   "false",
-			Generate:     Generate{Go: true, React: true},
 		},
 		{
 			Name:         "alerting.ruleQualityFix",
@@ -2215,14 +2215,6 @@ var (
 			Generate:    Generate{LegacyGo: true, LegacyFrontend: true},
 		},
 		{
-			Name:        "transformationsEmptyPlaceholder",
-			Description: "Show transformation quick-start cards in empty transformations state",
-			Stage:       FeatureStagePublicPreview,
-			Generate:    Generate{LegacyFrontend: true, React: true},
-			Owner:       grafanaDashboardsEditSquad,
-			Expression:  "false",
-		},
-		{
 			Name:        "ttlPluginInstanceManager",
 			Description: "Enable TTL plugin instance manager",
 			Stage:       FeatureStageExperimental,
@@ -2298,10 +2290,10 @@ var (
 		{
 			Name:        "grafana.dashboardVariablesMigration",
 			Description: "Enables the tool that finds identical local variables across dashboards and promotes them to shared variables. Requires grafana.dashboardGlobalVariables",
-			Stage:       FeatureStageExperimental,
+			Stage:       FeatureStageGeneralAvailability,
 			Generate:    Generate{Go: true, React: true},
 			Owner:       grafanaDashboardsSquad,
-			Expression:  "false",
+			Expression:  "true",
 		},
 		{
 			Name:        "grafana.dashboardPreferences",
@@ -2594,6 +2586,14 @@ var (
 			RequiresRestart: true,
 			Expression:      "false",
 			Generate:        Generate{Go: true},
+		},
+		{
+			Name:        "appplugins.rewriteLegacyAPIs",
+			Description: "Serve legacy app plugin settings, health, resources, and proxy endpoints from the app plugin settings API. Requires router middleware, appplugins.registerAPIServer, and the plugins.grafana.app metadata API",
+			Stage:       FeatureStageExperimental,
+			Owner:       grafanaCatalogSquad,
+			Expression:  "false",
+			Generate:    Generate{Go: true},
 		},
 		{
 			Name:         "alertingIgnorePendingForNoDataAndError",
@@ -2906,14 +2906,6 @@ var (
 			Generate:     Generate{Go: true},
 		},
 		{
-			Name:        "datasources.useNewStackInfoToSettingsCache",
-			Description: "Use the new cache for datasource.StackInfoToSettings, backend flag",
-			Stage:       FeatureStageGeneralAvailability,
-			Generate:    Generate{Go: true},
-			Owner:       grafanaDatasourcesCoreServicesSquad,
-			Expression:  "false",
-		},
-		{
 			Name:            "plugins.marketplaceLicensing",
 			Description:     "Enables marketplace plugin licensing",
 			Stage:           FeatureStageExperimental,
@@ -3014,10 +3006,10 @@ var (
 		{
 			Name:         "grafana.visualDesignRefresh",
 			Description:  "Enables the new visual design refresh for the Grafana UI",
-			Stage:        FeatureStagePublicPreview,
+			Stage:        FeatureStageGeneralAvailability,
 			Owner:        grafanaFrontendPlatformSquad,
 			HideFromDocs: true,
-			Expression:   "false",
+			Expression:   "true",
 			Generate:     Generate{React: true},
 		},
 		{
@@ -3053,6 +3045,15 @@ var (
 			Owner:       grafanaSearchAndStorageSquad,
 			Expression:  "false",
 			Generate:    Generate{Go: true},
+		},
+		{
+			Name:         "grafana.browseResourcesRedirect",
+			Description:  "Redirects the Dashboards and Notebooks lists to Browse resources when the app is available",
+			Stage:        FeatureStageExperimental,
+			Owner:        grafanaFrontendNavigation,
+			HideFromDocs: true,
+			Expression:   "false",
+			Generate:     Generate{React: true},
 		},
 		{
 			Name:        "grafana.cmdkHybridSearch",
@@ -3112,6 +3113,15 @@ var (
 			Generate:    Generate{React: true},
 		},
 		{
+			Name:         "grafana.deprecationsV14",
+			Description:  "Preview replacements for deprecated APIs ahead of Grafana 14",
+			Stage:        FeatureStageExperimental,
+			Owner:        grafanaDatavizSquad,
+			HideFromDocs: true,
+			Expression:   "false",
+			Generate:     Generate{React: true},
+		},
+		{
 			Name:         "table.inspectDataTableNG",
 			Description:  "Enables TableNG in the panel inspector's Data tab, replacing the legacy Table (TableRT)",
 			Stage:        FeatureStageGeneralAvailability,
@@ -3163,7 +3173,7 @@ var (
 		},
 		{
 			Name:        "cujTracking",
-			Description: "Enables Critical User Journey (CUJ) tracking",
+			Description: "Deprecated: replaced by grafana.cujTracking. Enables Critical User Journey (CUJ) tracking",
 			Stage:       FeatureStageExperimental,
 			Generate:    Generate{LegacyFrontend: true, React: true},
 			Owner:       grafanaDashboardsSquad,
@@ -3260,9 +3270,9 @@ var (
 		{
 			Name:        "assistant.dashboardPlanning",
 			Description: "Enables the assistant-powered Generate dashboard prompt and the plan card that approves the dashboard before it is built",
-			Stage:       FeatureStageExperimental,
+			Stage:       FeatureStageGeneralAvailability,
 			Owner:       grafanaDashboardsSquad,
-			Expression:  "false",
+			Expression:  "true",
 			Generate:    Generate{React: true},
 		},
 		{
@@ -3539,6 +3549,14 @@ var (
 			Expression:  "false",
 		},
 		{
+			Name:        "grafana.megaMenuResizable",
+			Description: "Lets users resize the mega menu by dragging a handle on its edge",
+			Stage:       FeatureStageExperimental,
+			Generate:    Generate{React: true},
+			Owner:       grafanaFrontendNavigation,
+			Expression:  "false",
+		},
+		{
 			Name:        "grafana.assistantPageCanvas",
 			Description: "Lets Grafana Assistant show a conversation's canvas as tabs above the page",
 			Stage:       FeatureStageExperimental,
@@ -3610,19 +3628,19 @@ var (
 		{
 			Name:         "grafana.panelActionsPopover",
 			Description:  "Replaces the dashboard panel menu button and hover widget with a panel actions popover in view and edit mode",
-			Stage:        FeatureStageExperimental,
+			Stage:        FeatureStageGeneralAvailability,
 			Owner:        grafanaDashboardsSquad,
 			HideFromDocs: true,
-			Expression:   "false",
+			Expression:   "true",
 			Generate:     Generate{React: true},
 		},
 		{
 			Name:         "grafana.dashboardSidebarExplicitOpen",
 			Description:  "In dashboard edit mode, opens the sidebar only through explicit user actions and keeps it closed until explicitly reopened",
-			Stage:        FeatureStageExperimental,
+			Stage:        FeatureStageGeneralAvailability,
 			Owner:        grafanaDashboardsSquad,
 			HideFromDocs: true,
-			Expression:   "false",
+			Expression:   "true",
 			Generate:     Generate{React: true},
 		},
 		{
@@ -3655,7 +3673,7 @@ var (
 		{
 			Name:        "grafana.panelOptionInterpolation",
 			Description: "Enables setting panel field config options from dashboard variable expressions on v2 dashboards",
-			Stage:       FeatureStageExperimental,
+			Stage:       FeatureStagePublicPreview,
 			Owner:       grafanaDashboardsSquad,
 			Expression:  "false",
 			Generate:    Generate{React: true},
@@ -3713,6 +3731,40 @@ var (
 			HideFromDocs: true,
 			Expression:   "false",
 			Generate:     Generate{React: true, Go: true},
+		},
+		{
+			Name:        "grafana.pluginCatalogDocs",
+			Description: "Shows a Documentation tab on the plugin details page for plugins that ship catalog docs",
+			Stage:       FeatureStageExperimental,
+			Owner:       grafanaCatalogSquad,
+			Generate:    Generate{React: true},
+			Expression:  "false",
+		},
+		{
+			Name:        "datasources.jsonQueryDataFormat",
+			Description: "Requests the JSON data frame wire format from backend plugins for unary QueryData",
+			Stage:       FeatureStagePublicPreview,
+			Owner:       grafanaDataSourcesPlugins,
+			Expression:  "false",
+			Generate:    Generate{Go: true},
+		},
+
+		{
+			Name:        "grafana.cujTracking",
+			Description: "Enables Critical User Journey (CUJ) tracking",
+			Stage:       FeatureStageExperimental,
+			Owner:       grafanaDashboardsSquad,
+			Expression:  "false",
+			Generate:    Generate{React: true},
+		},
+		{
+			Name:         "alerting.prometheusConversionRuleSequences",
+			Description:  "Writes rule groups imported through the Prometheus conversion API through the rules API, with a rule sequence for each group that has a recording rule",
+			Stage:        FeatureStageExperimental,
+			Owner:        grafanaAlertingSquad,
+			HideFromDocs: true,
+			Expression:   "false",
+			Generate:     Generate{Go: true},
 		},
 
 		// tl;dr: name your new flag `component.featureName`, specify Go and/or React generation targets, and use with OpenFeature!

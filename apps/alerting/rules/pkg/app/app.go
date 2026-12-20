@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/grafana/grafana-app-sdk/app"
+	"github.com/grafana/grafana-app-sdk/k8s"
 	"github.com/grafana/grafana-app-sdk/logging"
 	"github.com/grafana/grafana-app-sdk/operator"
 	"github.com/grafana/grafana-app-sdk/resource"
@@ -26,6 +27,7 @@ func New(cfg app.Config) (app.App, error) {
 	if !ok {
 		return nil, config.ErrInvalidRuntimeConfig
 	}
+	clients := k8s.NewClientRegistry(cfg.KubeConfig, k8s.DefaultClientConfig())
 
 	for _, kinds := range apis.GetKinds() {
 		for _, kind := range kinds {
@@ -34,8 +36,7 @@ func New(cfg app.Config) (app.App, error) {
 				return nil, err
 			}
 			managedKind := simple.AppManagedKind{
-				Kind:    kind,
-				Watcher: buildKindWatcher(kind, runtimeCfg),
+				Kind: kind,
 			}
 			// Assign the validator/mutator only when non-nil: these builders return
 			// concrete pointer types, so assigning a nil result straight into the
@@ -49,10 +50,16 @@ func New(cfg app.Config) (app.App, error) {
 			if mutator := buildKindMutator(kind, runtimeCfg); mutator != nil {
 				managedKind.Mutator = mutator
 			}
-			// Only kinds with a watcher run an informer (RuleSequence), so this
-			// scopes that watch to WatchNamespace; empty means all namespaces.
-			if managedKind.Watcher != nil && runtimeCfg.WatchNamespace != "" {
-				managedKind.ReconcileOptions.Namespace = runtimeCfg.WatchNamespace
+			if isFinalizerCleanupKind(kind) {
+				seqClient, err := clients.ClientFor(kind)
+				if err != nil {
+					return nil, err
+				}
+				managedKind.Watcher = rulesequence.NewFinalizerCleanup(seqClient)
+				managedKind.ReconcileOptions = simple.BasicReconcileOptions{
+					UsePlain:  true,
+					Namespace: runtimeCfg.WatchNamespace,
+				}
 			}
 			managedKinds = append(managedKinds, managedKind)
 		}
@@ -151,6 +158,13 @@ func buildKindValidator(kind resource.Kind, cfg config.RuntimeConfig, md app.Man
 	return nil, nil
 }
 
+// isFinalizerCleanupKind selects the one RuleSequence version that runs the
+// finalizer cleanup watcher. Every served version lists the same objects, so a
+// second informer would only repeat the work.
+func isFinalizerCleanupKind(kind resource.Kind) bool {
+	return kind.Kind() == v1beta1.RuleSequenceKind().Kind() && kind.Version() == v1beta1.APIVersion
+}
+
 func buildKindMutator(kind resource.Kind, cfg config.RuntimeConfig) *simple.Mutator {
 	switch kind.Kind() {
 	case "AlertRule":
@@ -159,21 +173,6 @@ func buildKindMutator(kind resource.Kind, cfg config.RuntimeConfig) *simple.Muta
 		return recordingrule.NewMutator(cfg)
 	case "RuleSequence":
 		return rulesequence.NewMutator(cfg)
-	}
-	return nil
-}
-
-// One informer is enough, on the version the index is typed for: every served
-// version lists the same objects.
-func buildKindWatcher(kind resource.Kind, cfg config.RuntimeConfig) operator.ResourceWatcher {
-	if kind.Version() != v1beta1.APIVersion {
-		return nil
-	}
-	switch kind.Kind() {
-	case "RuleSequence":
-		if idx, ok := cfg.MembershipResolver.(*rulesequence.MembershipIndex); ok {
-			return idx
-		}
 	}
 	return nil
 }

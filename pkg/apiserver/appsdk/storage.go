@@ -17,7 +17,6 @@ import (
 	"sigs.k8s.io/structured-merge-diff/v6/fieldpath"
 
 	"github.com/grafana/grafana-app-sdk/logging"
-	"github.com/grafana/grafana-app-sdk/resource"
 )
 
 // RESTOptionsGetterForResource is an optional interface a generic.RESTOptionsGetter
@@ -55,7 +54,7 @@ func restOptionsGetterForResource(
 	return optsGetter
 }
 
-func newGenericStoreForKind(scheme *runtime.Scheme, kind resource.Kind, optsGetter generic.RESTOptionsGetter) (*genericregistry.Store, error) {
+func newGenericStoreForKind(scheme *runtime.Scheme, kind Kind, optsGetter generic.RESTOptionsGetter) (*genericregistry.Store, error) {
 	strategy := newStrategy(scheme, kind)
 
 	store := &genericregistry.Store{
@@ -68,8 +67,8 @@ func newGenericStoreForKind(scheme *runtime.Scheme, kind resource.Kind, optsGett
 		PredicateFunc:            matchKindFunc(kind),
 		DefaultQualifiedResource: kind.GroupVersionResource().GroupResource(),
 		SingularQualifiedResource: schema.GroupResource{
-			Group:    kind.Group(),
-			Resource: strings.ToLower(kind.Kind()),
+			Group:    kind.Group,
+			Resource: strings.ToLower(kind.Kind),
 		},
 
 		CreateStrategy: strategy,
@@ -80,17 +79,17 @@ func newGenericStoreForKind(scheme *runtime.Scheme, kind resource.Kind, optsGett
 
 	options := &generic.StoreOptions{RESTOptions: optsGetter, AttrFunc: getAttrsFunc(kind)}
 	if err := store.CompleteWithOptions(options); err != nil {
-		return nil, fmt.Errorf("failed completing storage options for %s: %w", kind.Kind(), err)
+		return nil, fmt.Errorf("failed completing storage options for %s: %w", kind.Kind, err)
 	}
 
 	return store, nil
 }
 
-func getAttrsFunc(kind resource.Kind) func(obj runtime.Object) (labels.Set, fields.Set, error) {
+func getAttrsFunc(kind Kind) func(obj runtime.Object) (labels.Set, fields.Set, error) {
 	return func(obj runtime.Object) (labels.Set, fields.Set, error) {
-		resourceObj, ok := obj.(resource.Object)
-		if !ok {
-			return nil, nil, fmt.Errorf("object (%T) is not a resource.Object", obj)
+		resourceObj, err := objectMeta(obj)
+		if err != nil {
+			return nil, nil, err
 		}
 
 		m := metav1.ObjectMeta{
@@ -109,12 +108,12 @@ func getAttrsFunc(kind resource.Kind) func(obj runtime.Object) (labels.Set, fiel
 			ManagedFields:              resourceObj.GetManagedFields(),
 		}
 
-		flds := generic.ObjectMetaFieldsSet(&m, kind.Scope() != resource.ClusterScope)
-		for _, selectableField := range kind.SelectableFields() {
-			val, err := selectableField.FieldValueFunc(resourceObj)
+		flds := generic.ObjectMetaFieldsSet(&m, kind.Namespaced)
+		for _, selectableField := range kind.SelectableFields {
+			val, err := selectableField.FieldValueFunc(obj)
 			if err != nil {
 				// TODO: better warning than using the default logger?
-				logging.DefaultLogger.Warn("failed to retrieve field value", "error", err, "group", kind.Group(), "version", kind.Version(), "kind", kind.Kind(), "field", selectableField.FieldSelector)
+				logging.DefaultLogger.Warn("failed to retrieve field value", "error", err, "group", kind.Group, "version", kind.Version, "kind", kind.Kind, "field", selectableField.FieldSelector)
 				// Set the value to an empty string
 				val = ""
 			}
@@ -125,7 +124,7 @@ func getAttrsFunc(kind resource.Kind) func(obj runtime.Object) (labels.Set, fiel
 	}
 }
 
-func matchKindFunc(kind resource.Kind) func(label labels.Selector, field fields.Selector) storage.SelectionPredicate {
+func matchKindFunc(kind Kind) func(label labels.Selector, field fields.Selector) storage.SelectionPredicate {
 	return func(label labels.Selector, field fields.Selector) storage.SelectionPredicate {
 		return storage.SelectionPredicate{
 			Label:    label,
@@ -135,8 +134,8 @@ func matchKindFunc(kind resource.Kind) func(label labels.Selector, field fields.
 	}
 }
 
-func newRegistryStatusStoreForKind(scheme *runtime.Scheme, kind resource.Kind, specStore *genericregistry.Store) *StatusREST {
-	strategy := newStatusStrategy(scheme, kind.GroupVersionKind().GroupVersion(), kind.Scope() != resource.ClusterScope)
+func newRegistryStatusStoreForKind(scheme *runtime.Scheme, kind Kind, specStore *genericregistry.Store) *StatusREST {
+	strategy := newStatusStrategy(scheme, kind.GroupVersionKind().GroupVersion(), kind.Namespaced)
 	return newStatusREST(specStore, strategy)
 }
 
@@ -189,16 +188,16 @@ func (r *StatusREST) GetResetFields() map[fieldpath.APIVersion]*fieldpath.Set {
 	return r.Store.GetResetFields()
 }
 
-func newSubresourceREST(store *genericregistry.Store, scheme *runtime.Scheme, kind resource.Kind, subresource string) *SubresourceREST {
+func newSubresourceREST(store *genericregistry.Store, scheme *runtime.Scheme, kind Kind, subresource string) *SubresourceREST {
 	resetFields := make([]string, 0)
 	resetFields = append(resetFields, "spec")
-	for k := range kind.ZeroValue().GetSubresources() {
+	for _, k := range kind.Subresources {
 		if k == subresource {
 			continue
 		}
 		resetFields = append(resetFields, k)
 	}
-	return newSubresourceRESTWithResetFields(store, scheme, kind.GroupVersionKind().GroupVersion(), subresource, resetFields, kind.Scope() != resource.ClusterScope)
+	return newSubresourceRESTWithResetFields(store, scheme, kind.GroupVersionKind().GroupVersion(), subresource, resetFields, kind.Namespaced)
 }
 
 func newSubresourceRESTWithResetFields(store *genericregistry.Store, typer runtime.ObjectTyper, gv schema.GroupVersion, subresource string, resetFields []string, namespaced bool) *SubresourceREST {

@@ -107,12 +107,6 @@ The query works as follows:
 4. The alert rule uses a threshold condition that fires when the predicted utilization exceeds `85%`.
 5. The alert rule evaluates every `12` hours because disk utilization changes relatively slowly.
 
-{{< admonition type="tip" >}}
-You can explore [this alert example in Grafana Play](https://play.grafana.org/alerting/grafana/qp_pvc_disk_capacity_forecast/view?tech=docs&pg=alerting-examples&plcmt=learn-more&cta=alert-forecast-with-predict-linear).
-
-**Alert description**: The PVC is forecast to reach more than 85% used capacity within the next 7 days based on the last 14 days of usage. Review disk growth and plan capacity expansion before the volume reaches the threshold.
-{{< /admonition >}}
-
 ## Seasonal forecast with Grafana Cloud Machine Learning
 
 When a signal follows recurring patterns, such as daily or weekly traffic cycles, a linear forecast cannot accurately represent its future behavior.
@@ -151,10 +145,6 @@ In this example, the alert query uses the upper forecast bound (`yhat_upper`) ra
 
 In this example, the forecast provides up to 15 days of future prediction data. The maximum function value is used so that the alert fires if the forecast is expected to exceed the threshold at any point during the next 7 days.
 
-{{< admonition type="tip" >}}
-You can explore [this alert example in Grafana Play](https://play.grafana.org/alerting/grafana/qp_db_utilization_forecast/view?tab=query&tech=docs&pg=alerting-examples&plcmt=callout-tip&cta=db-utilization-forecast-alert-example).
-{{< /admonition >}}
-
 ### Alert when the actual state is outside the forecast
 
 A forecast-based alert can also detect when the current signal deviates from the prediction.
@@ -191,10 +181,6 @@ Alternatively, you can compare the actual value directly with the predicted uppe
 <forecast_metric_name>:actual >
 ignoring (ml_forecast) <forecast_metric_name>:predicted{ml_forecast="yhat_upper"}
 ```
-
-{{< admonition type="tip" >}}
-You can explore a similar [alert example in Grafana Play](https://play.grafana.org/alerting/grafana/qp_rec_ratio_below_predicted/view?tab=query&tech=docs&pg=alerting-examples&plcmt=callout-tip&cta=forecast-outside-range-alert-example).
-{{< /admonition >}}
 
 {{< admonition type="note" >}}
 

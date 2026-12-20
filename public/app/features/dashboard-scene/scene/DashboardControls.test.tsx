@@ -6,11 +6,13 @@ import { getGrafanaContextMock } from 'test/mocks/getGrafanaContextMock';
 
 import { selectors } from '@grafana/e2e-selectors';
 import { locationService, useScopes } from '@grafana/runtime';
-import { FlagKeys, useFlagDashboardUndoRedo, useFlagGrafanaScopesDashboardsMegaMenu } from '@grafana/runtime/internal';
+import { FlagKeys, useFlagGrafanaScopesDashboardsMegaMenu } from '@grafana/runtime/internal';
 import {
   CustomVariable,
   LocalValueVariable,
   SceneGridLayout,
+  SceneRefreshPicker,
+  SceneTimeRange,
   type SceneVariable,
   SceneVariableSet,
   ScopesVariable,
@@ -75,23 +77,24 @@ jest.mock('app/features/scopes/ScopesContextProvider', () => ({
 jest.mock('@grafana/runtime/internal', () => ({
   ...jest.requireActual('@grafana/runtime/internal'),
   useFlagGrafanaScopesDashboardsMegaMenu: jest.fn(),
-  useFlagDashboardUndoRedo: jest.fn(),
 }));
 
 const mockUseScopes = jest.mocked(useScopes);
 const mockUseFlagScopesDashboardsMegaMenu = jest.mocked(useFlagGrafanaScopesDashboardsMegaMenu);
-const mockUseFlagDashboardUndoRedo = jest.mocked(useFlagDashboardUndoRedo);
 
 function renderInGrafanaContext(child: React.ReactNode, kioskMode?: KioskMode) {
   const context = getGrafanaContextMock();
   if (kioskMode !== undefined) {
     context.chrome.update({ kioskMode: KioskMode.Full });
   }
-  return render(
-    <OpenFeatureProvider client={getTestFeatureFlagClient()}>
-      <GrafanaContext.Provider value={context}>{child}</GrafanaContext.Provider>
-    </OpenFeatureProvider>
-  );
+  return {
+    ...render(
+      <OpenFeatureProvider client={getTestFeatureFlagClient()}>
+        <GrafanaContext.Provider value={context}>{child}</GrafanaContext.Provider>
+      </OpenFeatureProvider>
+    ),
+    context,
+  };
 }
 
 describe('DashboardControls', () => {
@@ -225,6 +228,114 @@ describe('DashboardControls', () => {
       renderInGrafanaContext(<scene.Component model={scene} />, KioskMode.Full);
 
       expect(screen.queryByTestId(selectors.pages.Dashboard.Controls)).not.toBeInTheDocument();
+    });
+
+    describe('hideControlsInKiosk', () => {
+      it('hides all dashboard controls in kiosk mode while keeping refreshPicker active and hidden variables mounted', () => {
+        const scopeVariable = new ScopesVariable({ enable: true });
+        Object.defineProperty(scopeVariable, 'Component', {
+          value: () => <div data-testid="hidden-scope-var">Scope</div>,
+        });
+        const controls = buildTestScene({ hideControlsInKiosk: true });
+        getDashboardSceneFor(controls).setState({
+          $variables: new SceneVariableSet({
+            variables: [scopeVariable, new TextBoxVariable({ name: 'test', value: 'hello' })],
+          }),
+        });
+
+        renderInGrafanaContext(<controls.Component model={controls} />, KioskMode.Full);
+
+        expect(screen.getByTestId('hidden-scope-var')).toBeInTheDocument();
+        expect(controls.state.refreshPicker.isActive).toBe(true);
+        expect(screen.queryByTestId(selectors.pages.Dashboard.Controls)).not.toBeInTheDocument();
+        expect(screen.queryByTestId(selectors.components.TimePicker.openButton)).not.toBeInTheDocument();
+        expect(screen.queryByTestId(selectors.pages.Dashboard.SubMenu.submenuItem)).not.toBeInTheDocument();
+        expect(screen.queryByTestId(selectors.components.DashboardLinks.container)).not.toBeInTheDocument();
+      });
+
+      it('keeps auto-refresh ticking once per interval while hidden and stops on unmount', () => {
+        jest.useFakeTimers();
+        try {
+          const timeRange = new SceneTimeRange({ from: 'now-1h', to: 'now' });
+          const onRefreshSpy = jest.spyOn(timeRange, 'onRefresh');
+          const refreshPicker = new SceneRefreshPicker({ refresh: '5s', intervals: ['5s'] });
+          const dashboard = new DashboardScene({
+            uid: 'test-refresh',
+            $timeRange: timeRange,
+            controls: new DashboardControls({ hideControlsInKiosk: true, refreshPicker }),
+          });
+          const controls = dashboard.state.controls as DashboardControls;
+          const { context, unmount } = renderInGrafanaContext(<controls.Component model={controls} />, KioskMode.Full);
+
+          expect(refreshPicker.isActive).toBe(true);
+          act(() => jest.advanceTimersByTime(10000));
+          expect(onRefreshSpy).toHaveBeenCalledTimes(2);
+
+          act(() => context.chrome.update({ kioskMode: undefined }));
+          act(() => context.chrome.update({ kioskMode: KioskMode.Full }));
+          act(() => jest.advanceTimersByTime(5000));
+          expect(onRefreshSpy).toHaveBeenCalledTimes(3);
+
+          unmount();
+          expect(refreshPicker.isActive).toBe(false);
+          act(() => jest.advanceTimersByTime(15000));
+          expect(onRefreshSpy).toHaveBeenCalledTimes(3);
+        } finally {
+          jest.useRealTimers();
+        }
+      });
+
+      it('activates the refresh picker as the setting is switched on and off mid-session', () => {
+        const refreshPicker = new SceneRefreshPicker({ intervals: ['5s'] });
+        const controls = new DashboardControls({ refreshPicker });
+        const deactivate = controls.activate();
+        controls.setState({ hideControlsInKiosk: true });
+        expect(refreshPicker.isActive).toBe(true);
+        controls.setState({ hideControlsInKiosk: false });
+        expect(refreshPicker.isActive).toBe(false);
+        deactivate();
+      });
+
+      it('restores controls on kiosk exit (including with viewPanel) and fails open for non-full or non-boolean states', async () => {
+        const scene = buildTestScene({ hideControlsInKiosk: true });
+        getDashboardSceneFor(scene).setState({ viewPanel: 'panel-1' });
+        const { context } = renderInGrafanaContext(<scene.Component model={scene} />, KioskMode.Full);
+        expect(screen.queryByTestId(selectors.pages.Dashboard.Controls)).not.toBeInTheDocument();
+
+        act(() => context.chrome.update({ kioskMode: undefined }));
+        expect(await screen.findByTestId(selectors.pages.Dashboard.Controls)).toBeInTheDocument();
+
+        act(() => context.chrome.update({ kioskMode: 'tv' as unknown as KioskMode }));
+        expect(screen.getByTestId(selectors.pages.Dashboard.Controls)).toBeInTheDocument();
+
+        act(() => {
+          scene.setState({ hideControlsInKiosk: 'true' as unknown as boolean });
+          context.chrome.update({ kioskMode: KioskMode.Full });
+        });
+        expect(screen.getByTestId(selectors.pages.Dashboard.Controls)).toBeInTheDocument();
+      });
+
+      it('shows controls when entering panel edit mid-session in kiosk mode and hides them again on leave', () => {
+        const panel = new VizPanel({ key: 'panel-1', pluginId: 'text' });
+        new DashboardGridItem({ body: panel });
+        const dashboard = new DashboardScene({
+          uid: 'test-dashboard',
+          controls: new DashboardControls({ hideControlsInKiosk: true }),
+        });
+        dashboard.activate();
+        const controls = dashboard.state.controls as DashboardControls;
+
+        renderInGrafanaContext(<controls.Component model={controls} />, KioskMode.Full);
+        expect(screen.queryByTestId(selectors.pages.Dashboard.Controls)).not.toBeInTheDocument();
+
+        act(() => dashboard.setState({ editPanel: buildPanelEditScene(panel) }));
+        expect(screen.getByTestId(selectors.pages.Dashboard.Controls)).toBeInTheDocument();
+        expect(screen.getByTestId('mock-panel-edit-controls')).toBeInTheDocument();
+
+        act(() => dashboard.setState({ editPanel: undefined }));
+        expect(screen.queryByTestId(selectors.pages.Dashboard.Controls)).not.toBeInTheDocument();
+        expect(controls.state.refreshPicker.isActive).toBe(true);
+      });
     });
 
     it('in edit mode, should render the "Add variable" button when hasControls returns false and time controls are hidden', async () => {
@@ -515,8 +626,7 @@ describe('DashboardControls', () => {
       expect(screen.queryByRole('button', { name: /make editable/i })).not.toBeInTheDocument();
     });
 
-    it('should not show EditDashboardSwitch or MakeDashboardEditableButton on mobile when mobileEditDeprecation is enabled', async () => {
-      setTestFlags({ dashboardNewLayouts: true, 'grafana.mobileEditDeprecation': true });
+    it('should not show EditDashboardSwitch or MakeDashboardEditableButton on mobile', async () => {
       setMobileViewport();
       const controls = buildTestSceneWithEditable({ editable: true, canEdit: true });
       renderInGrafanaContext(<controls.Component model={controls} />, undefined);
@@ -533,8 +643,7 @@ describe('DashboardControls', () => {
       expect(screen.queryByRole('button', { name: /^edit$/i })).not.toBeInTheDocument();
     });
 
-    it('should not show MakeDashboardEditableButton on mobile when mobileEditDeprecation is enabled', async () => {
-      setTestFlags({ dashboardNewLayouts: true, 'grafana.mobileEditDeprecation': true });
+    it('should not show MakeDashboardEditableButton on mobile', async () => {
       setMobileViewport();
       const controls = buildTestSceneWithEditable({ editable: false, canEdit: false, canMakeEditable: true });
       renderInGrafanaContext(<controls.Component model={controls} />, undefined);
@@ -712,12 +821,10 @@ describe('DashboardControls', () => {
     beforeEach(() => {
       jest.mocked(playlistSrv.useState).mockReturnValue({ isPlaying: false });
       setTestFlags({ dashboardNewLayouts: true });
-      mockUseFlagDashboardUndoRedo.mockReturnValue(true);
     });
 
     afterEach(() => {
       jest.clearAllMocks();
-      mockUseFlagDashboardUndoRedo.mockReset();
     });
 
     function editAction(description: string) {
@@ -804,15 +911,6 @@ describe('DashboardControls', () => {
 
     it('is hidden when the dashboard is not being edited', async () => {
       const controls = buildTestSceneWithEditable({ isEditing: false });
-      renderInGrafanaContext(<controls.Component model={controls} />);
-
-      expect(await screen.findByTestId(selectors.components.TimePicker.openButton)).toBeInTheDocument();
-      expect(screen.queryByTestId(undoTestId)).not.toBeInTheDocument();
-    });
-
-    it('is hidden when the dashboardUndoRedo flag is off', async () => {
-      mockUseFlagDashboardUndoRedo.mockReturnValue(false);
-      const controls = buildTestSceneWithEditable({ isEditing: true });
       renderInGrafanaContext(<controls.Component model={controls} />);
 
       expect(await screen.findByTestId(selectors.components.TimePicker.openButton)).toBeInTheDocument();

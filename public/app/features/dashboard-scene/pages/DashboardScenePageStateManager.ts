@@ -24,6 +24,9 @@ import {
   AnnoKeyManagerKind,
   AnnoKeySourcePath,
 } from 'app/features/apiserver/types';
+import { CustomDashboardTemplateInteractions } from 'app/features/dashboard-scene/analytics/dashboard-templates/main';
+import { transformTemplateToSaveModelSchemaV2 } from 'app/features/dashboard-scene/utils/dashboardTemplateEnvelope';
+import { trackDashboardSceneLoaded } from 'app/features/dashboard-scene/utils/tracking';
 import { dashboardAPIVersionResolver } from 'app/features/dashboard/api/DashboardAPIVersionResolver';
 import { ensureV2Response } from 'app/features/dashboard/api/ResponseTransformers';
 import { DashboardVersionError, type DashboardWithAccessInfo } from 'app/features/dashboard/api/types';
@@ -44,9 +47,6 @@ import { initializeReportRenderReadinessObserver } from 'app/features/dashboard/
 import { initializeScenePerformanceLogger } from 'app/features/dashboard/services/ScenePerformanceLogger';
 import { isRenderTarget } from 'app/features/dashboard/services/isRenderTarget';
 import { emitDashboardViewEvent } from 'app/features/dashboard/state/analyticsProcessor';
-import { CustomDashboardTemplateInteractions } from 'app/features/dashboard-scene/analytics/dashboard-templates/main';
-import { transformTemplateToSaveModelSchemaV2 } from 'app/features/dashboard-scene/utils/dashboardTemplateEnvelope';
-import { trackDashboardSceneLoaded } from 'app/features/dashboard-scene/utils/tracking';
 import { interpolateV1Dashboard } from 'app/features/manage-dashboards/import/utils/inputs';
 import { playlistSrv } from 'app/features/playlist/PlaylistSrv';
 import { isRefNotFoundError } from 'app/features/provisioning/components/utils/errors';
@@ -153,6 +153,8 @@ export interface LoadDashboardOptions {
   dashboardTemplateUid?: string;
   editTemplate?: boolean;
   defaultVariables?: VariableKind[];
+  /** Global and folder variables fetched for this load, including ones a local variable hides. */
+  predefinedVariableCandidates?: VariableKind[];
   defaultLinks?: DashboardLink[];
   /**
    * Pending changes to preview (see pendingChangePreview.ts). The dashboard page reads them
@@ -173,7 +175,9 @@ type HomeDashboardDTO = DashboardDTO & {
  * `default_home_dashboard_path` points at a `dashboard.grafana.app/*` file.
  */
 type HomeDashboardFetchResult =
-  HomeDashboardDTO | DashboardWithAccessInfo<DashboardV2Spec> | DashboardWithAccessInfo<DashboardDataDTO>;
+  | HomeDashboardDTO
+  | DashboardWithAccessInfo<DashboardV2Spec>
+  | DashboardWithAccessInfo<DashboardDataDTO>;
 
 interface DashboardScenePageStateManagerLike<T> {
   fetchDashboard(options: LoadDashboardOptions): Promise<T | null>;
@@ -1150,6 +1154,7 @@ export class DashboardScenePageStateManagerV2 extends DashboardScenePageStateMan
       return {
         ...options,
         defaultVariables: [...(options.defaultVariables ?? [])],
+        predefinedVariableCandidates: [],
       };
     }
 
@@ -1171,6 +1176,7 @@ export class DashboardScenePageStateManagerV2 extends DashboardScenePageStateMan
     return {
       ...options,
       defaultVariables: [...predefinedVariables, ...(options.defaultVariables ?? [])],
+      predefinedVariableCandidates: candidates,
     };
   }
 
@@ -1197,6 +1203,9 @@ export class DashboardScenePageStateManagerV2 extends DashboardScenePageStateMan
         if (options.defaultVariables !== undefined) {
           fromCache.setPredefinedVariables(options.defaultVariables);
         }
+        if (options.predefinedVariableCandidates) {
+          fromCache.stashShadowedPredefinedVariables(options.predefinedVariableCandidates);
+        }
 
         const profiler = getDashboardSceneProfiler();
         profiler.setMetadata({
@@ -1209,6 +1218,9 @@ export class DashboardScenePageStateManagerV2 extends DashboardScenePageStateMan
 
     if (rsp) {
       const scene = transformSaveModelSchemaV2ToScene(rsp, options);
+      if (options.predefinedVariableCandidates) {
+        scene.stashShadowedPredefinedVariables(options.predefinedVariableCandidates);
+      }
 
       // A new dashboard proposed as pending changes is unsaved; saving creates it under this uid.
       if (pendingChanges && proposesNewDashboard(pendingChanges.pending) && !scene.state.uid) {
@@ -1277,7 +1289,7 @@ export class DashboardScenePageStateManagerV2 extends DashboardScenePageStateMan
     try {
       switch (route) {
         case DashboardRoutes.New:
-          rsp = await buildNewDashboardSaveModelV2(urlFolderUid);
+          rsp = await buildNewDashboardSaveModelV2(urlFolderUid, { seedPreferences: true });
           break;
         case DashboardRoutes.Provisioning: {
           return await this.loadProvisioningDashboard(slug || '', uid);
@@ -1456,6 +1468,9 @@ export class DashboardScenePageStateManagerV2 extends DashboardScenePageStateMan
       // Re-apply predefined variables so param-triggered reloads keep the injected variables.
       const reloadOptions = await this.enrichLoadOptions(rsp, { uid, route: DashboardRoutes.Normal });
       const scene = transformSaveModelSchemaV2ToScene(rsp, reloadOptions);
+      if (reloadOptions.predefinedVariableCandidates) {
+        scene.stashShadowedPredefinedVariables(reloadOptions.predefinedVariableCandidates);
+      }
 
       // we need to call and restore dashboard state on every reload that pulls a new dashboard version
       if (
@@ -1514,7 +1529,8 @@ export class UnifiedDashboardScenePageStateManager extends DashboardScenePageSta
   }
 
   private async withVersionHandling<T>(
-    operation: (manager: DashboardScenePageStateManager | DashboardScenePageStateManagerV2) => Promise<T>
+    operation: (manager: DashboardScenePageStateManager | DashboardScenePageStateManagerV2) => Promise<T>,
+    { syncState = true }: { syncState?: boolean } = {}
   ): Promise<T> {
     try {
       return await operation(this.activeManager);
@@ -1529,7 +1545,9 @@ export class UnifiedDashboardScenePageStateManager extends DashboardScenePageSta
     } finally {
       // need to sync the state of the active manager with the unified manager
       // in cases when components are subscribed to unified manager's state
-      this.setState(this.activeManager.state);
+      if (syncState) {
+        this.setState(this.activeManager.state);
+      }
     }
   }
 
@@ -1543,10 +1561,14 @@ export class UnifiedDashboardScenePageStateManager extends DashboardScenePageSta
         : Promise.resolve(undefined);
     let rsp: DashboardDTO | DashboardWithAccessInfo<DashboardV2Spec> | null;
     try {
-      rsp = await this.withVersionHandling<DashboardDTO | DashboardWithAccessInfo<DashboardV2Spec> | null>((manager) =>
-        // The id the page read from its URL too, so a missing dashboard isn't alerted before the
-        // pending changes say whether they propose it.
-        manager.fetchDashboard({ ...options, pendingChanges: id })
+      rsp = await this.withVersionHandling<DashboardDTO | DashboardWithAccessInfo<DashboardV2Spec> | null>(
+        (manager) =>
+          // The id the page read from its URL too, so a missing dashboard isn't alerted before the
+          // pending changes say whether they propose it.
+          manager.fetchDashboard({ ...options, pendingChanges: id }),
+        // A fetch leaves the managers' state as it is. The active manager still holds the dashboard
+        // shown before this load, which would show again while the pending changes load.
+        { syncState: false }
       );
     } catch (error) {
       const preview = await loadingPreview;
@@ -1554,6 +1576,11 @@ export class UnifiedDashboardScenePageStateManager extends DashboardScenePageSta
         return this.newDashboardPreview(preview, options.route);
       }
       throw error;
+    }
+    if (!rsp) {
+      // A cancelled fetch ends the load without a dashboard, so the page shows the one the active
+      // manager loaded last, as before.
+      this.setState(this.activeManager.state);
     }
     const preview = await loadingPreview;
     // Only a dashboard that loaded shows it exists: a cancelled load also returns null.
@@ -1881,6 +1908,10 @@ async function swapInFromServer(
     return false;
   }
   swapInReloadedDashboard(open, reloaded);
+  // The reload stashed the variables its locals hide on the scene it built, which the swap leaves behind.
+  if (enriched.predefinedVariableCandidates) {
+    open.stashShadowedPredefinedVariables(enriched.predefinedVariableCandidates);
+  }
   // As a load does: changes from here are measured against what was just loaded, not the spec before it.
   open.setInitialSaveModel(rsp.spec, rsp.metadata, rsp.apiVersion);
   open.rebaselineEditSession();

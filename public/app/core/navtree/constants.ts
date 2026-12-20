@@ -187,10 +187,10 @@ export const PLUGIN_SECTION_SHELLS: Record<string, PluginSectionShell> = {
   },
   [NavID.testingAndSynthetics]: {
     shell: {
-      text: 'Testing & synthetics',
+      text: 'Testing and Synthetics',
       id: NavID.testingAndSynthetics,
       subTitle: 'Optimize performance with k6 and Synthetic Monitoring insights',
-      icon: 'k6',
+      icon: 'synthetics',
       sortWeight: NavWeight.testingAndSynthetics,
       url: '/testing-and-synthetics',
     },

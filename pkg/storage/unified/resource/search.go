@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"hash/fnv"
 	"iter"
+	"maps"
 	"math/rand/v2"
 	"net/http"
 	"slices"
@@ -35,6 +36,7 @@ import (
 
 	authnlib "github.com/grafana/authlib/authn"
 	"github.com/grafana/authlib/types"
+	"github.com/grafana/dskit/backoff"
 
 	dashboardv1 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v1"
 	folders "github.com/grafana/grafana/apps/folder/pkg/apis/folder/v1"
@@ -424,6 +426,9 @@ type DocumentRef struct {
 	RV int64
 }
 
+// ErrListDocumentRefsUnsupported means the adapter has not implemented the scan RPC.
+var ErrListDocumentRefsUnsupported = errors.New("index does not support listing document references")
+
 type BuildFn func(index ResourceIndex) (int64, error)
 
 var ErrIndexBuildInProgress = errors.New("another replica is building the index")
@@ -543,7 +548,8 @@ type searchServer struct {
 
 	ownsIndexFn func(key NamespacedResource) (bool, error)
 
-	buildIndex singleflight.Group
+	buildIndex           singleflight.Group
+	externalIndexWorkers sync.Map // NamespacedResource -> struct{}
 
 	// since usage insights is not in unified storage, we need to periodically rebuild the index
 	// to make sure these data points are up to date.
@@ -1079,17 +1085,175 @@ func permissionError(span trace.Span, err error) error {
 	return rpcErrorFrom(err)
 }
 
-// remoteSearchSelector is used only for the primary index in a search. Startup,
-// maintenance and managed-object operations always use the default backend.
-type remoteSearchSelector interface {
-	RemoteBackendForSearch(NamespacedResource, *resourcepb.ResourceSearchRequest) (SearchBackend, error)
+// externalSearchBackend routes the primary index and owns its writer lifecycle.
+// The search server supplies documents without knowing how generations are stored.
+type externalSearchBackend interface {
+	SearchBackend
+	RemoteBackendForSearch(context.Context, KV, NamespacedResource, *resourcepb.ResourceSearchRequest) (SearchBackend, error)
+	// MaintainExternalIndex owns the writer lease and watch. Build returns the
+	// initial listing's resource version; apply writes verified changes and returns names to retry.
+	MaintainExternalIndex(ctx context.Context, storage KVBackend, key NamespacedResource,
+		build func(context.Context, ResourceIndex) (int64, error), apply ExternalIndexApplyFunc, reconcile ExternalIndexReconcileFunc) error
+}
+
+// ExternalIndexApplyFunc returns keys to reread. A write error stops the writer because a batch may have partially applied.
+type ExternalIndexApplyFunc func(context.Context, ResourceIndex, []string) ([]string, error)
+
+// ExternalIndexReconcileFunc finds names to reread without changing the index.
+type ExternalIndexReconcileFunc func(context.Context, ResourceIndex) ([]string, error)
+
+// ErrExternalSearchIndexPending signals that an eligible search needs its first shared generation.
+var ErrExternalSearchIndexPending = status.Error(codes.Unavailable, "no external search generation has been published")
+
+func (s *searchServer) startExternalIndexMaintenance(ctx context.Context, backend externalSearchBackend, storage KVBackend, key NamespacedResource) {
+	if _, running := s.externalIndexWorkers.LoadOrStore(key, struct{}{}); running {
+		return
+	}
+	ctx, done, err := s.detachBuild(ctx)
+	if err != nil {
+		s.externalIndexWorkers.Delete(key)
+		return
+	}
+	go func() {
+		defer done()
+		defer s.externalIndexWorkers.Delete(key)
+		logger := s.log.New("namespace", key.Namespace, "group", key.Group, "resource", key.Resource)
+		build := func(ctx context.Context, index ResourceIndex) (int64, error) {
+			builder, err := s.builders.get(ctx, key)
+			if err != nil {
+				return 0, err
+			}
+			phases := newBuildPhaseRecorder(s.indexMetrics, IndexPathBuild, key)
+			defer phases.flush()
+			rv, _, _, err := s.indexResourceType(ctx, index, key, builder, phases, logger, indexResourceOptions{requireComplete: true})
+			return rv, err
+		}
+		apply := func(ctx context.Context, index ResourceIndex, names []string) ([]string, error) {
+			return s.applyExternalIndexUpdates(ctx, index, key, names)
+		}
+		reconcile := func(ctx context.Context, index ResourceIndex) ([]string, error) {
+			diff, err := s.diffLiveDocumentRefs(ctx, index, key, true)
+			if err != nil {
+				return nil, err
+			}
+			names := slices.AppendSeq(diff.outdated, maps.Keys(diff.onlyStored))
+			names = slices.AppendSeq(names, maps.Keys(diff.onlyIndexed))
+			slices.Sort(names)
+			return names, nil
+		}
+		if err := backend.MaintainExternalIndex(ctx, storage, key, build, apply, reconcile); err != nil && ctx.Err() == nil {
+			logger.Warn("external search index writer stopped", "error", err)
+		}
+	}()
+}
+
+func (s *searchServer) applyExternalIndexUpdates(ctx context.Context, index ResourceIndex, key NamespacedResource, names []string) ([]string, error) {
+	logger := s.log.New("namespace", key.Namespace, "resource", key.GroupResource())
+	builder, builderErr := retryExternalIndexPreparation(ctx, func() (DocumentBuilder, error) {
+		return s.builders.get(ctx, key)
+	})
+	var retry []string
+	items := make([]*BulkIndexItem, 0, len(names))
+	for _, name := range names {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		k := &resourcepb.ResourceKey{Namespace: key.Namespace, Group: key.Group, Resource: key.Resource, Name: name}
+		item, err := s.prepareExternalIndexUpdate(ctx, k, builder, builderErr)
+		if err != nil {
+			logger.Warn("failed to prepare external search document", "name", name, "error", err)
+			retry = append(retry, name)
+		}
+		if item != nil {
+			items = append(items, item)
+		}
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if len(items) == 0 {
+		return retry, nil
+	}
+	// An adapter write may have partially applied, so retry only preparation.
+	return retry, index.BulkIndex(&BulkIndexRequest{Items: items, Path: IndexPathUpdate})
+}
+
+func (s *searchServer) prepareExternalIndexUpdate(ctx context.Context, key *resourcepb.ResourceKey, builder DocumentBuilder, builderErr error) (*BulkIndexItem, error) {
+	request := BatchReadRequest{ReadRequest: &resourcepb.ReadRequest{Key: key}}
+	// A failed body read can stop a storage batch. Read keys independently so one
+	// failure cannot prevent removing another resource's stale hit.
+	reads, err := s.storage.BatchReadResource(ctx, []BatchReadRequest{request}, false)
+	if err != nil {
+		return nil, err
+	}
+	next, stop := iter.Pull(reads)
+	defer stop()
+	response, ok := next()
+	if _, extra := next(); extra || !ok || response == nil {
+		return nil, fmt.Errorf("expected one storage response")
+	}
+	remove := &BulkIndexItem{Action: ActionDelete, Key: key}
+	if response.Error != nil {
+		// A 404 with a resolved version means the body is missing, not the key.
+		if response.Error.Code == http.StatusNotFound && response.ResourceVersion == 0 {
+			return remove, nil
+		}
+		return nil, fmt.Errorf("read resource: %s", response.Error.Message)
+	}
+	if builderErr != nil {
+		// The resource may have moved even if we cannot build a replacement yet.
+		return remove, fmt.Errorf("load document builder: %w", builderErr)
+	}
+	doc, err := buildCompleteExternalDocument(ctx, builder, key, response.ResourceVersion, response.Value)
+	if err != nil {
+		// Hide the old hit while we retry, since its folder may have changed.
+		return remove, err
+	}
+	return &BulkIndexItem{Action: ActionIndex, Doc: doc}, nil
+}
+
+func buildCompleteExternalDocument(ctx context.Context, builder DocumentBuilder, key *resourcepb.ResourceKey, rv int64, value []byte) (*IndexableDocument, error) {
+	return retryExternalIndexPreparation(ctx, func() (*IndexableDocument, error) {
+		doc, err := builder.BuildDocument(ctx, key, rv, value)
+		if err != nil {
+			return nil, err
+		}
+		if doc == nil || (doc.RV == 0 && rv != 0) {
+			return nil, fmt.Errorf("incomplete document")
+		}
+		return doc, nil
+	})
+}
+
+func retryExternalIndexPreparation[T any](ctx context.Context, prepare func() (T, error)) (T, error) {
+	retry := backoff.New(ctx, backoff.Config{MinBackoff: time.Second, MaxBackoff: time.Second, MaxRetries: 3})
+	var result T
+	var err error
+	for ; retry.Ongoing(); retry.Wait() {
+		result, err = prepare()
+		if err == nil {
+			return result, nil
+		}
+	}
+	if ctx.Err() != nil {
+		return result, ctx.Err()
+	}
+	return result, err
 }
 
 // searchIndex searches the index for nsr, with the indexes req federates.
 func (s *searchServer) searchIndex(ctx context.Context, stats *SearchStats, req *resourcepb.ResourceSearchRequest, nsr NamespacedResource, prepare func(ResourceIndex)) (*resourcepb.ResourceSearchResponse, error) {
 	backend, buildKey := s.search, nsr.String()
-	if selector, ok := s.search.(remoteSearchSelector); ok {
-		remote, err := selector.RemoteBackendForSearch(nsr, req)
+	if external, ok := s.search.(externalSearchBackend); ok {
+		var sharedKV KV
+		storage, _ := s.storage.(KVBackend)
+		if storage != nil {
+			sharedKV = storage.KV()
+		}
+		remote, err := external.RemoteBackendForSearch(ctx, sharedKV, nsr, req)
+		if sharedKV != nil && (remote != nil || errors.Is(err, ErrExternalSearchIndexPending)) {
+			s.startExternalIndexMaintenance(ctx, external, storage, nsr)
+		}
 		if err != nil {
 			return nil, rpcErrorFrom(err)
 		}
@@ -1217,6 +1381,17 @@ func (s *searchServer) VectorSearch(ctx context.Context, req *resourcepb.VectorS
 	if !collAllowed {
 		return nil, GRPCStatusError(NewNotFoundError(req.Key))
 	}
+	filters := translateVectorSearchFilters(req.Filters)
+	if isDashboardSearchTarget(req.Key, target.collection.IsExternal) {
+		mode, err := dashboardSearchLifecycle(req.Filters)
+		if err != nil {
+			return nil, err
+		}
+		filters = translateVectorSearchFilters(withoutLifecycleRequirements(req.Filters))
+		if mode != "" {
+			filters = append(filters, vector.SearchFilter{DashboardLifecycle: mode})
+		}
+	}
 
 	dense, err := s.embedVectorSearchQuery(ctx, queryEmbeddingNamespace(req.Key.Namespace), req.Query)
 	if err != nil {
@@ -1225,7 +1400,7 @@ func (s *searchServer) VectorSearch(ctx context.Context, req *resourcepb.VectorS
 
 	results, err := s.vectorBackend.Search(ctx,
 		target.storageNamespace, s.embedder.Model, target.collection.PartitionKey,
-		dense, limit, translateVectorSearchFilters(req.Filters)...)
+		dense, limit, filters...)
 	if err != nil {
 		if ctx.Err() != nil {
 			return nil, status.FromContextError(ctx.Err()).Err()
@@ -1241,6 +1416,9 @@ func (s *searchServer) VectorSearch(ctx context.Context, req *resourcepb.VectorS
 	if err != nil {
 		if ctx.Err() != nil {
 			return nil, status.FromContextError(ctx.Err()).Err()
+		}
+		if isServicePermissionError(err) {
+			return nil, GRPCStatusError(AsErrorResult(err))
 		}
 		s.log.Error("vector search: authz batch check", "err", err)
 		return nil, status.Error(codes.Internal, "authz batch check")
@@ -1348,6 +1526,9 @@ func (s *searchServer) embedVectorSearchQuery(ctx context.Context, namespace, qu
 			return nil, status.FromContextError(ctx.Err()).Err()
 		}
 		s.log.Error("vector search: embed query", "err", err)
+		if retryErr := retryableEmbedError(err, "embed query"); retryErr != nil {
+			return nil, retryErr
+		}
 		return nil, status.Error(codes.Internal, "embed query")
 	}
 	if len(out.Embeddings) != 1 || len(out.Embeddings[0].Dense) == 0 {
@@ -2735,7 +2916,7 @@ func (s *searchServer) buildWithBackend(ctx context.Context, backend SearchBacke
 					return indexRV, err
 				}
 			}
-			listRV, docs, partial, err := s.indexResourceType(ctx, index, src, builder, phases, logger, deferInterruptedDocs)
+			listRV, docs, partial, err := s.indexResourceType(ctx, index, src, builder, phases, logger, indexResourceOptions{deferInterruptedDocs: deferInterruptedDocs})
 			incomplete = incomplete || partial
 			indexedDocs[src.GroupResource()] += docs
 			if indexRV == 0 || (listRV > 0 && listRV < indexRV) {
@@ -2860,6 +3041,12 @@ func (s *searchServer) buildWithBackend(ctx context.Context, backend SearchBacke
 	return index, nil
 }
 
+type indexResourceOptions struct {
+	deferInterruptedDocs bool
+	// NATS does not repair errors building dashboards that have not changed.
+	requireComplete bool
+}
+
 // indexResourceType indexes live objects of one resource type and returns the
 // listing version even on failure. A global index can defer interrupted
 // documents to reconciliation; a per-resource index must not skip those versions.
@@ -2870,7 +3057,7 @@ func (s *searchServer) indexResourceType(
 	builder DocumentBuilder,
 	phases *buildPhaseRecorder,
 	logger log.Logger,
-	deferInterruptedDocs bool,
+	options indexResourceOptions,
 ) (rv int64, docs int, incomplete bool, err error) {
 	span := trace.SpanFromContext(ctx)
 	// Storage does some of its work before handing over the iterator, so the
@@ -2917,15 +3104,24 @@ func (s *searchServer) indexResourceType(
 			span.AddEvent("building document", trace.WithAttributes(attribute.String("name", iter.Name())))
 			convertStart := time.Now()
 			resourceVersion := iter.ResourceVersion()
-			doc, err := builder.BuildDocument(ctx, key, resourceVersion, value)
+			var doc *IndexableDocument
+			var err error
+			if options.requireComplete {
+				doc, err = buildCompleteExternalDocument(ctx, builder, key, resourceVersion, value)
+			} else {
+				doc, err = builder.BuildDocument(ctx, key, resourceVersion, value)
+			}
 			phases.recordConvert(time.Since(convertStart), err == nil)
 			if err != nil {
 				span.RecordError(err)
 				if ctx.Err() != nil {
 					return ctx.Err()
 				}
+				if options.requireComplete {
+					return fmt.Errorf("build search document %s: %w", SearchID(key), err)
+				}
 				if isDocumentBuildInterrupted(err) {
-					if !deferInterruptedDocs {
+					if !options.deferInterruptedDocs {
 						return err
 					}
 					incomplete = true

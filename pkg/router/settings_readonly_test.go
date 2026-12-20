@@ -8,10 +8,12 @@ import (
 	"slices"
 	"testing"
 
-	appclientv3 "github.com/grafana/grafana-app-sdk/plugin/client/v3"
+	"github.com/grafana/grafana-plugin-sdk-go/backend"
 	"github.com/grafana/grafana-plugin-sdk-go/experimental/pluginschema"
+	clientv3 "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
 	"github.com/stretchr/testify/require"
 	"k8s.io/apiserver/pkg/authorization/authorizer"
+	"k8s.io/apiserver/pkg/endpoints/request"
 	"k8s.io/kube-openapi/pkg/spec3"
 	"k8s.io/kube-openapi/pkg/validation/spec"
 
@@ -24,6 +26,14 @@ import (
 	"github.com/grafana/grafana/pkg/storage/legacysql/dualwrite"
 	"github.com/grafana/grafana/pkg/storage/unified/resource"
 )
+
+// namespacePluginContext builds the plugin context from the request's
+// namespace alone, as a multi-tenant deployment does.
+type namespacePluginContext struct{}
+
+func (namespacePluginContext) PluginContextForApp(ctx context.Context, id string, settings *backend.AppInstanceSettings) (context.Context, backend.PluginContext, error) {
+	return ctx, backend.PluginContext{Namespace: request.NamespaceValue(ctx), PluginID: id, AppInstanceSettings: settings}, nil
+}
 
 // Read-only settings, as the cloud loader serves them, must be described as
 // writable ones are, with only the writes to the settings kind left out: the
@@ -61,11 +71,11 @@ func TestReadOnlySettingsOpenAPI(t *testing.T) {
 		allow := func(context.Context, identity.Requester, string) (authorizer.Decision, string, error) {
 			return authorizer.DecisionAllow, "", nil
 		}
-		b, err := newPluginSettingsBackend(plugin, func(context.Context, string) (plugins.Client, appclientv3.Client, error) {
+		b, err := newPluginSettingsBackend(plugin, func(context.Context, string) (plugins.Client, clientv3.Client, error) {
 			return struct{ plugins.Client }{}, nil, nil
 		}, PluginDependencies{
 			DualWrite:       dualwrite.ProvideServiceForTests(nil),
-			ContextProvider: cloudPluginContext{},
+			ContextProvider: namespacePluginContext{},
 			Unified:         &resource.MockResourceClient{},
 			Settings: SettingsDependencies{
 				ReadOnly:      readOnly,

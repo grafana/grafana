@@ -17,9 +17,7 @@ import {
   toDataFrame,
 } from '@grafana/data';
 import { config } from '@grafana/runtime';
-import { FlagKeys } from '@grafana/runtime/internal';
 import { mockComboboxRect } from '@grafana/test-utils';
-import { setTestFlags } from '@grafana/test-utils/unstable';
 import { PanelContextProvider, type PanelContext } from '@grafana/ui';
 import { getAllOptionEditors, getAllStandardFieldConfigs } from 'app/core/components/OptionsUI/registry';
 import { allowOrigins, getBlockedSummary } from 'app/features/dashboard-scene/scene/sandbox-consent/sandboxConsent';
@@ -40,14 +38,6 @@ jest.mock('./SandboxFrame');
 
 standardEditorsRegistry.setInit(getAllOptionEditors);
 standardFieldConfigEditorRegistry.setInit(getAllStandardFieldConfigs);
-
-beforeAll(() => {
-  setTestFlags({ [FlagKeys.GrafanaNewTextPanel]: true });
-});
-
-afterAll(() => {
-  setTestFlags({});
-});
 
 // Stub the lazy CodeMirror bundle used by the inline editor and the read-only code view.
 jest.mock('@grafana/ui/unstable', () => ({
@@ -287,8 +277,15 @@ describe('TextNGPanel', () => {
       setup(props, CoreApp.PanelEditor);
 
       expect(await screen.findByRole('radio', { name: 'Split' })).toBeChecked();
-      expect(screen.getByRole('textbox')).toHaveValue('# Hello');
+      expect(await screen.findByRole('textbox')).toHaveTextContent('# Hello');
+      expect(screen.queryByRole('radio', { name: 'CSS' })).not.toBeInTheDocument();
       expect(screen.getByTestId(PREVIEW_TEST_ID).innerHTML).toContain('<h1');
+    });
+
+    it('warns when the stylesheet exceeds the limit', async () => {
+      const props = createProps(replaceVariablesMock, { options: { mode: TextMode.HTML, css: 'x'.repeat(100_001) } });
+      renderPanel(props, CoreApp.PanelEditor);
+      expect(await screen.findByText(/Only the first 100,000 characters of CSS/)).toBeVisible();
     });
 
     describe('view mode', () => {
@@ -311,6 +308,15 @@ describe('TextNGPanel', () => {
         expect(await screen.findByRole('radio', { name: 'Write' })).toBeChecked();
       });
 
+      it('restores the CSS file across editor remounts', async () => {
+        const props = createProps(replaceVariablesMock, { options: { content: 'hello', mode: TextMode.HTML } });
+        const { unmount } = renderPanel(props, CoreApp.PanelEditor);
+        await userEvent.click(await screen.findByRole('radio', { name: 'CSS' }));
+        unmount();
+        renderPanel(props, CoreApp.PanelEditor);
+        expect(await screen.findByRole('radio', { name: 'CSS' })).toBeChecked();
+      });
+
       it('resets to the split view once the panel is actually shown outside edit mode', async () => {
         const props = createProps(replaceVariablesMock, { options: { content: 'hello', mode: TextMode.Markdown } });
 
@@ -329,6 +335,26 @@ describe('TextNGPanel', () => {
 
         renderPanel(createProps(replaceVariablesMock, { options }), CoreApp.PanelEditor);
         expect(await screen.findByRole('radio', { name: 'Split' })).toBeChecked();
+      });
+    });
+
+    it('preserves the HTML stylesheet in options when switching to Markdown', async () => {
+      const onOptionsChange = jest.fn();
+      setup(
+        createProps(replaceVariablesMock, {
+          options: { content: 'hello', mode: TextMode.HTML, css: 'p { color: red }' },
+          onOptionsChange,
+        }),
+        CoreApp.PanelEditor
+      );
+
+      await userEvent.click(await screen.findByRole('button', { name: /^Text mode/ }));
+      await userEvent.click(screen.getByRole('menuitemradio', { name: 'Markdown' }));
+      expect(onOptionsChange).toHaveBeenCalledWith({
+        content: 'hello',
+        mode: TextMode.Markdown,
+        frameIndex: 0,
+        css: 'p { color: red }',
       });
     });
 
@@ -509,7 +535,6 @@ describe('TextNGPanel', () => {
 
     afterEach(() => {
       Object.defineProperty(Element.prototype, 'clientHeight', clientHeight!);
-      setTestFlags({ [FlagKeys.GrafanaNewTextPanel]: true });
     });
 
     const reportRowIndex: InterpolateFunction = (target, scopedVars) => {
@@ -621,35 +646,11 @@ describe('TextNGPanel', () => {
       expect(screen.getByTestId('TextNGPanel-converted-content')).toHaveTextContent('row');
       expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
     });
-
-    // A panel saved while the flag was on keeps its per-row mode, so the gate has to
-    // hold at render time and not only in the options pane.
-    it('renders a saved per-row panel once, unpaged, when the grafana.newTextPanel flag is off', () => {
-      act(() => {
-        setTestFlags({ [FlagKeys.GrafanaNewTextPanel]: false });
-      });
-
-      setupPaged({ pageSize: 10 });
-
-      expect(screen.getByTestId('TextNGPanel-converted-content')).toHaveTextContent('row');
-      expect(renderedRows()).toEqual([]);
-      expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
-      expect(screen.queryByTestId(FOOTER_TEST_ID)).not.toBeInTheDocument();
-    });
   });
 
   describe('frame selector', () => {
-    afterEach(() => {
-      setTestFlags({ [FlagKeys.GrafanaNewTextPanel]: true });
-    });
-
     const frameA = toDataFrame({ name: 'Frame A', fields: [{ name: 'host', values: ['web-1'] }] });
     const frameB = toDataFrame({ name: 'Frame B', fields: [{ name: 'host', values: ['web-2'] }] });
-
-    // Reports how many frames the render pass was handed, so the flag-off case covers
-    // the selection itself and not only the missing picker.
-    const reportFrameCount: InterpolateFunction = (_target, scopedVars) =>
-      `${scopedVars?.__dataContext?.value.data.length} frames`;
 
     it('does not show a frame picker for a single frame', () => {
       setup(createProps(replaceVariablesMock, { data: createData([frameA]) }), CoreApp.Dashboard);
@@ -696,21 +697,6 @@ describe('TextNGPanel', () => {
 
       expect(within(left).getByRole('combobox')).toHaveValue('Frame C');
       expect(center).toHaveTextContent('1 - 10 of 150 rows');
-    });
-
-    it('hides the picker and ignores a saved frame index when the grafana.newTextPanel flag is off', () => {
-      act(() => {
-        setTestFlags({ [FlagKeys.GrafanaNewTextPanel]: false });
-      });
-      const props = createProps(reportFrameCount, {
-        data: createData([frameA, frameB]),
-        options: { content: 'hello', mode: TextMode.Markdown, frameIndex: 1 },
-      });
-
-      setup(props, CoreApp.Dashboard);
-
-      expect(screen.getByTestId('TextNGPanel-converted-content')).toHaveTextContent('2 frames');
-      expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
     });
 
     it('holds the frame selector in the editor footer while editing, not in a row of its own', async () => {
@@ -1028,10 +1014,6 @@ describe('TextNGPanel', () => {
   describe('mermaid', () => {
     const fence = '```mermaid\ngraph TD; A-->B;\n```';
 
-    afterEach(() => {
-      setTestFlags({ [FlagKeys.GrafanaNewTextPanel]: true });
-    });
-
     it('sends a Mermaid fence and its rendering configuration to the iframe', async () => {
       replaceVariablesMock.mockImplementation((str: string) => str);
       setup(
@@ -1045,23 +1027,6 @@ describe('TextNGPanel', () => {
         securityLevel: 'strict',
         htmlLabels: false,
       });
-    });
-
-    it('leaves the fence as code when the grafana.newTextPanel flag is off', async () => {
-      act(() => {
-        setTestFlags({ [FlagKeys.GrafanaNewTextPanel]: false });
-      });
-      replaceVariablesMock.mockImplementation((str: string) => str);
-      setup(
-        Object.assign({}, defaultProps, { options: { content: fence, mode: TextMode.Markdown } }),
-        CoreApp.Dashboard
-      );
-
-      const content = screen.getByTestId('TextNGPanel-converted-content');
-      // Let any pending lazy import settle before asserting nothing rendered.
-      await act(async () => {});
-      expect(content.querySelector('code.language-mermaid')).not.toBeNull();
-      expect(jest.mocked(SandboxFrame).mock.calls.at(-1)![0].mermaid).toBeUndefined();
     });
   });
 

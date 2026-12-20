@@ -32,7 +32,6 @@ import {
 import { type PromAlertingRuleState, PromRuleType } from 'app/types/unified-alerting-dto';
 
 import { logError } from '../../Analytics';
-import { defaultPageNav } from '../../RuleViewer';
 import { useRuleViewExtensionsNav } from '../../enterprise-components/rule-view-page/navigation';
 import {
   isNotificationHistoryEnabled,
@@ -78,7 +77,7 @@ import { Details } from './Details';
 import { FederatedRuleWarning } from './FederatedRuleWarning';
 import { useAlertRule } from './RuleContext';
 import { ActiveTab } from './activeTab';
-import { type RuleViewerNamespaceInfo, buildRuleViewerParentItem } from './pageNav';
+import { type RuleViewerNamespaceInfo, buildRuleViewerParentItem, defaultPageNav } from './pageNav';
 import { AlertVersionHistory } from './tabs/AlertVersionHistory';
 import { History } from './tabs/History';
 import { InstancesList } from './tabs/Instances';

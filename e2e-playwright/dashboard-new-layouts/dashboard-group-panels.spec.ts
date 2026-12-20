@@ -1,14 +1,10 @@
 import { expect, test } from './fixtures';
 import { expectRowVisibility, expectTabVisibility, flows } from './helpers';
-
-test.use({
-  featureToggles: {
-    dashboardUndoRedo: true,
-  },
-});
+import { PINNED_FLAGS } from './pinnedFlags';
 
 // these tests require a larger viewport
 test.use({
+  openFeature: { flags: PINNED_FLAGS },
   viewport: { width: 1920, height: 1080 },
 });
 

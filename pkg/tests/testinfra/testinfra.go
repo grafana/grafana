@@ -49,10 +49,10 @@ import (
 	_ "github.com/grafana/grafana/pkg/server/bootstrap/wire"
 )
 
-// findTestLicense returns the absolute path to the enterprise test license
+// FindTestLicense returns the absolute path to the enterprise test license
 // fixture, or "" if it is not present. Used when wiring MT-mode
 // Zanzana tests that need FeatureAccessControl enabled.
-func findTestLicense() string {
+func FindTestLicense() string {
 	_, thisFile, _, ok := runtime.Caller(0)
 	if !ok {
 		return ""
@@ -1048,7 +1048,7 @@ func createGrafDir(t *testing.T, tmpDir string, opts GrafanaOpts) (string, strin
 		// in its CRD list, so without a license the reconciler can never complete a
 		// namespace. Wire a test license if one is present in the merged enterprise tree.
 		if extensions.IsEnterprise && opts.LicensePath == "" {
-			if licensePath := findTestLicense(); licensePath != "" {
+			if licensePath := FindTestLicense(); licensePath != "" {
 				enterpriseSect, err := cfg.NewSection("enterprise")
 				require.NoError(t, err)
 				_, err = enterpriseSect.NewKey("license_path", licensePath)

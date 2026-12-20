@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/http"
 	"testing"
 	"time"
 
@@ -11,6 +12,7 @@ import (
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 
+	"github.com/grafana/grafana/pkg/api/response"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/services/ngalert/models"
 	v1 "github.com/grafana/grafana/pkg/services/ngalert/notifier/legacy_storage/v1"
@@ -151,6 +153,41 @@ func TestAlertmanagerConfigStoreSave(t *testing.T) {
 			require.Equal(t, "EncryptExtraConfigs", cryptoMock.Calls[0].Method)
 			require.Equal(t, &cfg, cryptoMock.Calls[0].Args[1])
 		})
+	})
+
+	t.Run("with a max config size", func(t *testing.T) {
+		size := int64(len(expectedCfg))
+		cases := []struct {
+			name    string
+			limit   int64
+			wantErr bool
+		}{
+			{"under the limit", size + 1, false},
+			{"at the limit", size, false},
+			{"over the limit", size - 1, true},
+			{"no limit", 0, false},
+		}
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				storeMock := &MockAMConfigStore{}
+				store := NewAlertmanagerConfigStore(storeMock, newFakeCrypto(), featuremgmt.WithFeatures()).WithMaxConfigSize(tc.limit)
+				if !tc.wantErr {
+					storeMock.EXPECT().UpdateAlertmanagerConfiguration(mock.Anything, mock.Anything).Return(nil)
+				}
+
+				err := store.Save(t.Context(), &revision, orgID)
+
+				if tc.wantErr {
+					require.ErrorIs(t, err, ErrAlertmanagerConfigSizeExceeded)
+					resp := response.ErrOrFallback(http.StatusInternalServerError, "fallback", err)
+					require.Equal(t, http.StatusBadRequest, resp.Status())
+					require.Contains(t, string(resp.Body()), "Alertmanager configuration is too large")
+					storeMock.AssertNotCalled(t, "UpdateAlertmanagerConfiguration", mock.Anything, mock.Anything)
+					return
+				}
+				require.NoError(t, err)
+			})
+		}
 	})
 
 	t.Run("propagates errors", func(t *testing.T) {

@@ -902,10 +902,8 @@ function QueryCoauthoringPreviewResult({ outcome, tiny }: { outcome?: QueryPrevi
 
 function QueryCoauthoringInlineDiff({ baseline, hunks }: { baseline: string; hunks: QueryCoauthoringDiffHunk[] }) {
   const styles = useStyles2(getQueryCoauthoringStyles);
-  let cursor = 0;
   const fragments = hunks.map((hunk, index) => {
-    const unchanged = baseline.slice(cursor, hunk.from);
-    cursor = hunk.to;
+    const unchanged = baseline.slice(hunks[index - 1]?.to ?? 0, hunk.from);
     const label =
       hunk.focus === 'outside'
         ? t('query-editor-coauthoring.change-outside-focus', 'Change outside Focus')
@@ -929,7 +927,7 @@ function QueryCoauthoringInlineDiff({ baseline, hunks }: { baseline: string; hun
     <pre className={styles.inlineDiff} aria-label={t('query-editor-coauthoring.query-diff', 'Query diff')}>
       <code>
         {fragments}
-        {baseline.slice(cursor)}
+        {baseline.slice(hunks[hunks.length - 1]?.to ?? 0)}
       </code>
     </pre>
   );
