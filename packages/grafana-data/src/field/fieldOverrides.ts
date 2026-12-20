@@ -643,6 +643,29 @@ const defaultInternalLinkPostProcessor: DataLinkPostProcessor = (options) => {
   }
 };
 
+function interpolateDataLink(href: string, interpolate: (text: string) => string): string {
+  if (!href.includes('/d/') || !href.includes('var-') || !href.includes('|')) {
+    return interpolate(href);
+  }
+
+  // Scenes separates values with pipes and display labels with commas. Only escape
+  // commas introduced by interpolation, while we can still distinguish them from labels.
+  const filter = /[?&]var-[^=&#]+=[^|&#]+\|[^|&#]+\|([^&#]*)/g;
+  let result = '';
+  let offset = 0;
+  for (const match of href.matchAll(filter)) {
+    const values = match[1];
+    const end = match.index + match[0].length;
+    result += interpolate(href.slice(offset, end - values.length));
+    result += values
+      .split(/([|,])/)
+      .map((part) => (part.includes('$') ? interpolate(part).replace(/%2c|,/gi, '__gfc__') : part))
+      .join('');
+    offset = end;
+  }
+  return result + interpolate(href.slice(offset));
+}
+
 export const getLinksSupplier =
   (
     frame: DataFrame,
@@ -681,7 +704,9 @@ export const getLinksSupplier =
 
       if (href) {
         href = locationUtil.assureBaseUrl(href.replace(/\n/g, ''));
-        href = replaceVariables(href, dataLinkScopedVars, VariableFormatID.UriEncode);
+        href = interpolateDataLink(href, (text) =>
+          replaceVariables(text, dataLinkScopedVars, VariableFormatID.UriEncode)
+        );
 
         if (href?.length > 0) {
           href = locationUtil.processUrl(href);
