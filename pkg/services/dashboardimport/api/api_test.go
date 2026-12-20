@@ -210,6 +210,20 @@ func TestImportDashboardAPI(t *testing.T) {
 				serviceCalled:   false,
 			},
 			{
+				name:            "pluginId with spaces-only path should return 422",
+				request:         dashboardimport.ImportDashboardRequest{PluginId: "test-app", Path: "   "},
+				expectedStatus:  http.StatusUnprocessableEntity,
+				expectedMessage: "Path must be set when pluginId is set",
+				serviceCalled:   false,
+			},
+			{
+				name:            "pluginId with whitespace-only path should return 422",
+				request:         dashboardimport.ImportDashboardRequest{PluginId: "test-app", Path: "\t\n"},
+				expectedStatus:  http.StatusUnprocessableEntity,
+				expectedMessage: "Path must be set when pluginId is set",
+				serviceCalled:   false,
+			},
+			{
 				name:            "plugin not installed should return 404",
 				request:         dashboardimport.ImportDashboardRequest{PluginId: "does-not-exist", Path: "dashboards/dash.json"},
 				serviceErr:      plugins.NotFoundError{PluginID: "does-not-exist"},

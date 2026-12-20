@@ -3,6 +3,7 @@ package api
 import (
 	"errors"
 	"net/http"
+	"strings"
 
 	"github.com/grafana/grafana/pkg/api/apierrors"
 	"github.com/grafana/grafana/pkg/api/response"
@@ -113,7 +114,7 @@ func (api *ImportDashboardAPI) ImportDashboard(c *contextmodel.ReqContext) respo
 	if req.PluginId == "" && req.Dashboard == nil {
 		return response.Error(http.StatusUnprocessableEntity, "Dashboard must be set", nil)
 	}
-	if req.PluginId != "" && req.Path == "" {
+	if req.PluginId != "" && strings.TrimSpace(req.Path) == "" {
 		return response.Error(http.StatusUnprocessableEntity, "Path must be set when pluginId is set", nil)
 	}
 
