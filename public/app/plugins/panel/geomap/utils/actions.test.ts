@@ -148,6 +148,24 @@ describe('getActions', () => {
       expect(panel.doOptionsUpdate).toHaveBeenLastCalledWith(panel.layers.length - 1);
     });
 
+    it('drops a layer whose map was replaced while it was being created', async () => {
+      const { panel, map } = createPanel({ mapRevision: 1 });
+      const newLayer = layerState('Layer 1');
+      const dispose = jest.fn();
+      newLayer.handler.dispose = dispose;
+      getIfExists.mockReturnValue({ id: 'markers', name: 'Markers', create: jest.fn() });
+      initLayerMock.mockResolvedValue(newLayer);
+
+      getActions(panel).addlayer('markers');
+      panel.mapRevision = 2;
+      await flush();
+
+      expect(dispose).toHaveBeenCalled();
+      expect(panel.layers).not.toContain(newLayer);
+      expect(map.addLayer).not.toHaveBeenCalled();
+      expect(panel.doOptionsUpdate).not.toHaveBeenCalled();
+    });
+
     it('omits opacity and location when the layer type opts out', async () => {
       const { panel } = createPanel();
       getIfExists.mockReturnValue({

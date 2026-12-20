@@ -43,6 +43,7 @@ export const getActions = (panel: GeomapPanel) => {
       if (!item) {
         return; // ignore empty request
       }
+      const revision = panel.mapRevision;
       initLayer(
         panel,
         panel.map!,
@@ -56,6 +57,11 @@ export const getActions = (panel: GeomapPanel) => {
         },
         false
       ).then((lyr) => {
+        // The map was replaced or removed meanwhile, so this layer was built for a map that is gone
+        if (panel.mapRevision !== revision) {
+          lyr.handler.dispose?.();
+          return;
+        }
         panel.layers = panel.layers.slice(0);
         panel.layers.push(lyr);
         panel.map?.addLayer(lyr.layer);
