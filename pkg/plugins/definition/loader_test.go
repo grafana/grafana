@@ -369,3 +369,88 @@ func TestLoadPluginDefinition(t *testing.T) {
 		require.ErrorContains(t, err, "error loading schema child-one")
 	})
 }
+
+const pluginAPIJSON = `{
+	"apiVersion": "app.grafana.app/v1alpha1",
+	"kind": "PluginManifest",
+	"spec": {
+		"id": "test-app",
+		"server": true,
+		"apis": [
+			{
+				"apiVersion": "app.grafana.app/v1alpha1",
+				"kind": "GroupDefinition",
+				"spec": {
+					"appName": "test-app",
+					"group": "test-app",
+					"versions": [{"name": "v1", "served": true, "kinds": [{"kind": "Settings", "plural": "Settings", "resource": "app", "namespaced": true, "health": {"endpoint": true}, "schemas": {"Settings": {"type": "object"}}}]}]
+				}
+			},
+			{
+				"apiVersion": "app.grafana.app/v1alpha1",
+				"kind": "GroupDefinition",
+				"spec": {
+					"appName": "test-app",
+					"group": "things.ext.grafana.app",
+					"versions": [{"name": "v1", "served": true, "kinds": []}]
+				}
+			}
+		]
+	}
+}`
+
+func TestLoadManifestsPluginAPI(t *testing.T) {
+	legacy := `{"apiVersion":"apps.grafana.app/v1alpha2","kind":"AppManifest","spec":{"appName":"legacy","group":"legacy.ext.grafana.app","versions":[]}}`
+
+	t.Run("neither file", func(t *testing.T) {
+		m, err := LoadManifests(fstest.MapFS{})
+		require.NoError(t, err)
+		require.Empty(t, m)
+	})
+
+	t.Run("legacy file only", func(t *testing.T) {
+		m, err := LoadManifests(manifestFS(legacy))
+		require.NoError(t, err)
+		require.Len(t, m, 1)
+		require.Equal(t, "legacy.ext.grafana.app", m[0].Group)
+	})
+
+	t.Run("plugin.api.json yields one manifest per group", func(t *testing.T) {
+		m, err := LoadManifests(fstest.MapFS{pluginAPIManifestFile: &fstest.MapFile{Data: []byte(pluginAPIJSON)}})
+		require.NoError(t, err)
+		require.Len(t, m, 2)
+		require.Equal(t, "test-app", m[0].Group)
+		require.Equal(t, "things.ext.grafana.app", m[1].Group)
+		require.Equal(t, "v1", m[0].Versions[0].Name)
+	})
+
+	t.Run("plugin.api.json wins over the legacy file", func(t *testing.T) {
+		m, err := LoadManifests(fstest.MapFS{
+			pluginAPIManifestFile: &fstest.MapFile{Data: []byte(pluginAPIJSON)},
+			appSDKManifestFile:    &fstest.MapFile{Data: []byte(legacy)},
+		})
+		require.NoError(t, err)
+		require.Len(t, m, 2)
+		for _, manifest := range m {
+			require.NotEqual(t, "legacy.ext.grafana.app", manifest.Group)
+		}
+	})
+
+	t.Run("invalid plugin.api.json is an error, not a fallback", func(t *testing.T) {
+		_, err := LoadManifests(fstest.MapFS{
+			pluginAPIManifestFile: &fstest.MapFile{Data: []byte(`{"apiVersion":"app.grafana.app/v1alpha1","kind":"Other","spec":{}}`)},
+			appSDKManifestFile:    &fstest.MapFile{Data: []byte(legacy)},
+		})
+		require.ErrorContains(t, err, pluginAPIManifestFile)
+	})
+}
+
+func TestLoadInfoSplitsPluginAPIGroups(t *testing.T) {
+	fsys := fstest.MapFS{pluginAPIManifestFile: &fstest.MapFile{Data: []byte(pluginAPIJSON)}}
+	info, err := loadInfo(fsys, plugins.JSONData{ID: "test-app"}, Options{AppManifest: true})
+	require.NoError(t, err)
+	require.NotNil(t, info.Settings)
+	require.Equal(t, "test-app", info.Settings.Group)
+	require.Len(t, info.Manifests, 1)
+	require.Equal(t, "things.ext.grafana.app", info.Manifests[0].Group)
+}
