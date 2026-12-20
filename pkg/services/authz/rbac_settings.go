@@ -39,6 +39,41 @@ type authzClientSettings struct {
 	grpcClientTimeout          time.Duration
 }
 
+// defaultLegacyUserPermissionsTimeout bounds one remote enumeration stream when
+// the caller has no earlier deadline.
+const defaultLegacyUserPermissionsTimeout = 5 * time.Second
+
+// readLegacyUserPermissionsClientSettings reads the connection that only legacy
+// permission enumeration uses. It works in both client modes. An empty
+// remoteAddress means that legacy_user_permissions_remote_address is not set.
+func readLegacyUserPermissionsClientSettings(cfg *setting.Cfg) (*authzClientSettings, error) {
+	authzSection := cfg.SectionWithEnvOverrides("authorization")
+	address := authzSection.Key("legacy_user_permissions_remote_address").MustString("")
+	if address == "" {
+		return &authzClientSettings{}, nil
+	}
+	grpcClientAuthSection := cfg.SectionWithEnvOverrides("grpc_client_authentication")
+	s := &authzClientSettings{
+		mode:                       clientModeCloud,
+		remoteAddress:              address,
+		certFile:                   authzSection.Key("legacy_user_permissions_cert_file").MustString(""),
+		loadBalancingEnabled:       authzSection.Key("legacy_user_permissions_load_balancing_enabled").MustBool(false),
+		grpcClientKeepaliveTime:    authzSection.Key("grpc_client_keepalive_time").MustDuration(0),
+		grpcClientKeepaliveTimeout: authzSection.Key("grpc_client_keepalive_timeout").MustDuration(10 * time.Second),
+		// A value of 0 or less disables the client deadline.
+		grpcClientTimeout: authzSection.Key("legacy_user_permissions_timeout").MustDuration(defaultLegacyUserPermissionsTimeout),
+		token:             grpcClientAuthSection.Key("token").MustString(""),
+		tokenNamespace:    grpcClientAuthSection.Key("token_namespace").MustString("stacks-" + cfg.StackID),
+		tokenExchangeURL:  grpcClientAuthSection.Key("token_exchange_url").MustString(""),
+	}
+	// Report which key is missing, but never the token value.
+	if s.token == "" || s.tokenExchangeURL == "" {
+		return nil, fmt.Errorf("authorization: legacy_user_permissions_remote_address %q requires [grpc_client_authentication] token (set: %t) and token_exchange_url %q",
+			address, s.token != "", s.tokenExchangeURL)
+	}
+	return s, nil
+}
+
 func readAuthzClientSettings(cfg *setting.Cfg) (*authzClientSettings, error) {
 	authzSection := cfg.SectionWithEnvOverrides("authorization")
 	grpcClientAuthSection := cfg.SectionWithEnvOverrides("grpc_client_authentication")

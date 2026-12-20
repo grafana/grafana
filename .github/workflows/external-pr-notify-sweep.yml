@@ -1,0 +1,116 @@
+name: External PR Notify Sweep
+
+# Starts the PR notify and status handlers for fork PRs whose trigger run waits for approval.
+
+on:
+  schedule:
+    - cron: '*/30 * * * *'
+  workflow_dispatch:
+    inputs:
+      backfill_since:
+        description: Also pick untriaged external PRs created since this date (YYYY-MM-DD)
+        required: false
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: notify-pr-sweep
+  cancel-in-progress: false
+
+env:
+  # community-triage logic version this repo is pinned to.
+  TRIAGE_REF: 731d2165cbef41d1d0b82f3c704a42fa0786ee49 # trufflehog:ignore
+
+jobs:
+  find:
+    name: Find PRs whose triage never started
+    if: github.repository == 'grafana/grafana'
+    runs-on: ubuntu-arm64-small
+    timeout-minutes: 10
+    permissions:
+      contents: read       # checkout setup-node
+      actions: read        # list trigger and handler runs
+      pull-requests: read  # read the PRs behind them
+      id-token: write      # app token for community-triage
+    outputs:
+      prs: ${{ steps.find.outputs.prs }}
+      status_prs: ${{ steps.status.outputs.status_prs }}
+    steps:
+      - name: Checkout this repo (setup-node only)
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/actions/setup-node
+
+      - name: Setup Node.js
+        uses: ./.github/actions/setup-node
+
+      - name: Mint token for community-triage
+        id: triage-token
+        uses: grafana/shared-workflows/actions/create-github-app-token@46f48da11e78ebdba7a8747ae456b11062fac83e # create-github-app-token/v0.3.1
+        with:
+          github_app: grafana-community-triage
+
+      - name: Checkout community-triage logic (pinned by SHA)
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
+        with:
+          repository: grafana/community-triage
+          ref: ${{ env.TRIAGE_REF }}
+          path: community-triage
+          token: ${{ steps.triage-token.outputs.token }}
+          persist-credentials: false
+          sparse-checkout: |
+            .github/workflows/scripts
+
+      - name: Find PRs
+        id: find
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BACKFILL_SINCE: ${{ inputs.backfill_since }}
+        run: node ./community-triage/.github/workflows/scripts/pr-sweep.mts run
+
+      - name: Find carded PRs whose status update is waiting
+        id: status
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: node ./community-triage/.github/workflows/scripts/pr-sweep.mts status
+
+  start:
+    name: Start the handlers for each PR
+    needs: find
+    if: needs.find.outputs.prs != '' || needs.find.outputs.status_prs != ''
+    runs-on: ubuntu-arm64-small
+    timeout-minutes: 5
+    permissions:
+      actions: write  # start the notify and status handlers
+    steps:
+      - name: Start the handlers
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PRS: ${{ needs.find.outputs.prs }}
+          STATUS_PRS: ${{ needs.find.outputs.status_prs }}
+        run: |
+          failed=0
+          start() {
+            local workflow=$1 list=$2 n
+            IFS=',' read -ra NUMBERS <<<"$list"
+            for n in "${NUMBERS[@]}"; do
+              if ! [[ "$n" =~ ^[0-9]+$ ]]; then
+                echo "::warning::skipping $n, not a PR number"
+                continue
+              fi
+              if gh workflow run "$workflow" --repo "$REPO" --ref main -f "pr_number=$n"; then
+                echo "Started $workflow for #$n"
+              else
+                echo "::warning::could not start $workflow for #$n"
+                failed=1
+              fi
+            done
+          }
+          start external-pr-notify-handler.yml "$PRS"
+          start external-pr-status-handler.yml "$STATUS_PRS"
+          exit "$failed"

@@ -24,10 +24,10 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	"github.com/grafana/grafana-app-sdk/app"
-	appclientv3 "github.com/grafana/grafana-app-sdk/plugin/client/v3"
-	pluginv3 "github.com/grafana/grafana-app-sdk/plugin/genproto/grafana/plugin/v3"
 	sdkbackend "github.com/grafana/grafana-plugin-sdk-go/backend"
 	"github.com/grafana/grafana-plugin-sdk-go/genproto/pluginv2"
+	pluginproto "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/v3/plugin"
+	clientv3 "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	grafanarest "github.com/grafana/grafana/pkg/apiserver/rest"
 	"github.com/grafana/grafana/pkg/plugins"
@@ -172,9 +172,9 @@ func TestRemotePluginsRemoteClient(t *testing.T) {
 			}),
 		)
 		backend := &manifestTestPluginServer{calls: make(chan string, 3)}
-		pluginv3.RegisterAdmissionServiceServer(server, backend)
-		pluginv3.RegisterConversionServiceServer(server, backend)
-		pluginv3.RegisterRouteServiceServer(server, backend)
+		pluginproto.RegisterAdmissionServiceServer(server, backend)
+		pluginproto.RegisterConversionServiceServer(server, backend)
+		pluginproto.RegisterRouteServiceServer(server, backend)
 		legacyBackend := &manifestTestLegacyPluginServer{}
 		pluginv2.RegisterDiagnosticsServer(server, legacyBackend)
 		pluginv2.RegisterResourceServer(server, legacyBackend)
@@ -210,11 +210,11 @@ func TestRemotePluginsRemoteClient(t *testing.T) {
 		require.Equal(t, []byte("test-resource"), responses[0].Body)
 		require.Equal(t, []byte("request body"), responses[1].Body)
 
-		_, err = client.AdmissionReview(ctx, &pluginv3.AdmissionReviewRequest{})
+		_, err = client.AdmissionReview(ctx, &pluginproto.AdmissionReviewRequest{})
 		require.NoError(t, err)
-		_, err = client.ConvertObjects(ctx, &pluginv3.ConvertObjectsRequest{})
+		_, err = client.ConvertObjects(ctx, &pluginproto.ConvertObjectsRequest{})
 		require.NoError(t, err)
-		stream, err := client.CallRoute(ctx, &pluginv3.CallRouteRequest{})
+		stream, err := client.CallRoute(ctx, &pluginproto.CallRouteRequest{})
 		require.NoError(t, err)
 		_, err = stream.Recv()
 		require.NoError(t, err)
@@ -269,25 +269,25 @@ func TestRemotePluginsWithoutBackendClient(t *testing.T) {
 }
 
 type manifestTestPluginServer struct {
-	pluginv3.UnimplementedAdmissionServiceServer
-	pluginv3.UnimplementedConversionServiceServer
-	pluginv3.UnimplementedRouteServiceServer
+	pluginproto.UnimplementedAdmissionServiceServer
+	pluginproto.UnimplementedConversionServiceServer
+	pluginproto.UnimplementedRouteServiceServer
 	calls chan string
 }
 
-func (s *manifestTestPluginServer) AdmissionReview(context.Context, *pluginv3.AdmissionReviewRequest) (*pluginv3.AdmissionReviewResponse, error) {
+func (s *manifestTestPluginServer) AdmissionReview(context.Context, *pluginproto.AdmissionReviewRequest) (*pluginproto.AdmissionReviewResponse, error) {
 	s.calls <- "admission"
-	return &pluginv3.AdmissionReviewResponse{}, nil
+	return &pluginproto.AdmissionReviewResponse{}, nil
 }
 
-func (s *manifestTestPluginServer) ConvertObjects(context.Context, *pluginv3.ConvertObjectsRequest) (*pluginv3.ConvertObjectsResponse, error) {
+func (s *manifestTestPluginServer) ConvertObjects(context.Context, *pluginproto.ConvertObjectsRequest) (*pluginproto.ConvertObjectsResponse, error) {
 	s.calls <- "conversion"
-	return &pluginv3.ConvertObjectsResponse{}, nil
+	return &pluginproto.ConvertObjectsResponse{}, nil
 }
 
-func (s *manifestTestPluginServer) CallRoute(_ *pluginv3.CallRouteRequest, stream grpc.ServerStreamingServer[pluginv3.CallRouteResponse]) error {
+func (s *manifestTestPluginServer) CallRoute(_ *pluginproto.CallRouteRequest, stream grpc.ServerStreamingServer[pluginproto.CallRouteResponse]) error {
 	s.calls <- "route"
-	return stream.Send(&pluginv3.CallRouteResponse{})
+	return stream.Send(&pluginproto.CallRouteResponse{})
 }
 
 type manifestTestLegacyPluginServer struct {
@@ -478,10 +478,10 @@ func TestPluginConnectionClosesWithItsLastHandler(t *testing.T) {
 // when the load panics and the router recovers it.
 func TestPluginBackendLoadFailureReleases(t *testing.T) {
 	for name, client := range map[string]PluginClientProvider{
-		"error": func(context.Context, string) (plugins.Client, appclientv3.Client, error) {
+		"error": func(context.Context, string) (plugins.Client, clientv3.Client, error) {
 			return nil, nil, errors.New("unreachable")
 		},
-		"panic": func(context.Context, string) (plugins.Client, appclientv3.Client, error) {
+		"panic": func(context.Context, string) (plugins.Client, clientv3.Client, error) {
 			panic("unreachable")
 		},
 	} {
@@ -561,7 +561,7 @@ func TestPluginSettingsStoreLifecycle(t *testing.T) {
 			}
 			plugin := definition.PluginDefinition{JSONData: plugins.JSONData{ID: "example-app", Type: plugins.TypeApp}}
 			loadSettingsManifest(t.Context(), &plugin)
-			b, err := newPluginSettingsBackend(plugin, func(context.Context, string) (plugins.Client, appclientv3.Client, error) {
+			b, err := newPluginSettingsBackend(plugin, func(context.Context, string) (plugins.Client, clientv3.Client, error) {
 				return struct{ plugins.Client }{}, nil, nil
 			}, deps)
 			require.NoError(t, err)

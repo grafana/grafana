@@ -126,6 +126,42 @@ function toHealthCheckResult(v: DatasourcesV0HealthCheckResult): HealthCheckResu
   };
 }
 
+// Callers with instance settings can select a route without loading the datasource plugin.
+export function getDataSourceEndpoint(
+  endpoint: 'resources' | 'health' | 'proxy',
+  settings: DataSourceInstanceSettings,
+  apiVersion = 'v0alpha1'
+) {
+  // @ts-expect-error featuremgmt/registry.go does not support object feature flags yet
+  const allowedTypes = getFeatureFlagClient().getObjectValue('datasources.apiserver.fe-allowed-types', {
+    resources: [],
+    health: [],
+    proxy: [],
+  });
+  const pluginIds =
+    allowedTypes && typeof allowedTypes === 'object' && !Array.isArray(allowedTypes)
+      ? allowedTypes[endpoint]
+      : undefined;
+  const pluginId = settings.meta?.id ?? settings.type;
+  const useNewApi =
+    Array.isArray(pluginIds) &&
+    (pluginIds.includes('*') || pluginIds.includes(pluginId)) &&
+    isDatasourceAuthCompatible(settings);
+
+  if (useNewApi) {
+    return {
+      url: `/apis/${pluginId}.datasource.grafana.app/${apiVersion}/namespaces/${config.namespace}/datasources/${settings.uid}/${endpoint}`,
+      useNewApi,
+    };
+  }
+
+  const url =
+    endpoint === 'proxy'
+      ? `/api/datasources/proxy/uid/${settings.uid}`
+      : `/api/datasources/uid/${settings.uid}/${endpoint}`;
+  return { url, useNewApi };
+}
+
 interface PreparedQuery {
   query: DataQuery;
   /** Absent for expression queries, which are not backed by a data source instance. */
@@ -461,40 +497,15 @@ class DataSourceWithBackend<
    */
   buildResourcesDatasourceUrl(rawPath: string): string {
     const path = rawPath.replace(/^\/+/, '');
-    if (this.supportsDatasourceApi('resources')) {
-      // example:
-      // /apis/prometheus.datasource.grafana.app/v0alpha1/namespaces/stacks-1/datasources/local-prometheus/resources/api/v1/labels
-      const apiVersion = 'v0alpha1';
-      return `/apis/${this.meta?.id ?? this.type}.datasource.grafana.app/${apiVersion}/namespaces/${config.namespace}/datasources/${this.uid}/resources/${path}`;
-    }
-    return `/api/datasources/uid/${this.uid}/resources/${path}`;
-  }
-
-  private supportsDatasourceApi(endpoint: 'resources' | 'health'): boolean {
-    // @ts-expect-error featuremgmt/registry.go does not support object feature flags yet
-    const allowedTypes = getFeatureFlagClient().getObjectValue('datasources.apiserver.fe-allowed-types', {
-      resources: [],
-      health: [],
-    });
-    if (!allowedTypes || typeof allowedTypes !== 'object' || Array.isArray(allowedTypes)) {
-      return false;
-    }
-    const pluginIds = allowedTypes[endpoint];
-    return (
-      Array.isArray(pluginIds) &&
-      (pluginIds.includes('*') || pluginIds.includes(this.meta?.id ?? this.type)) &&
-      isDatasourceAuthCompatible(this.datasourceInstanceSettings)
-    );
+    const { url } = getDataSourceEndpoint('resources', this.datasourceInstanceSettings);
+    return `${url}/${path}`;
   }
 
   /**
    * Run the datasource healthcheck
    */
   async callHealthCheck(): Promise<HealthCheckResult> {
-    const useNewApi = this.supportsDatasourceApi('health');
-    const healthCheckURL = useNewApi
-      ? `/apis/${this.meta?.id ?? this.type}.datasource.grafana.app/v0alpha1/namespaces/${config.namespace}/datasources/${this.uid}/health`
-      : `/api/datasources/uid/${this.uid}/health`;
+    const { url: healthCheckURL, useNewApi } = getDataSourceEndpoint('health', this.datasourceInstanceSettings);
 
     if (useNewApi) {
       return lastValueFrom(
