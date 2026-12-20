@@ -220,7 +220,6 @@ func ParsePluginManifest(raw []byte) ([]*app.ManifestData, error) {
 		if manifest.AppName == "" {
 			manifest.AppName = pm.ID
 		}
-		MigrateDeprecatedRoutes(&manifest)
 		manifests = append(manifests, &manifest)
 	}
 	return manifests, nil
