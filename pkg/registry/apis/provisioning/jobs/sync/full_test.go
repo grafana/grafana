@@ -2342,7 +2342,7 @@ func TestFullSync_DeferredCreates(t *testing.T) {
 				{Path: "first.json", Action: repository.FileActionCreated},
 				{Path: "second.json", Action: repository.FileActionCreated},
 				{Path: "valid.json", Action: repository.FileActionCreated},
-			}, resources.NewMockResourceClients(t), "ref", repoResources, progress, tracing.NewNoopTracerService(), 10, observedQuota, 0, nil, nil)
+			}, resources.NewMockResourceClients(t), "ref", repoResources, progress, tracing.NewNoopTracerService(), 10, observedQuota, 0, nil)
 			require.ErrorIs(t, err, tt.stopErr)
 			if tt.stopErr != nil {
 				require.Len(t, results, 1)
@@ -2530,6 +2530,9 @@ func TestDeferredPanelWithCapacity(t *testing.T) {
 			require.NoError(t, applyChanges(t.Context(), changes, clients, "ref", repo, progress, tracing.NewNoopTracerService(), 2, metrics, tracker, 0))
 			if name == "old" {
 				require.Len(t, fake.Actions(), 1)
+				require.True(t, tracker.TryAcquire())
+				require.True(t, tracker.TryAcquire())
+				require.False(t, tracker.TryAcquire())
 			} else {
 				require.Len(t, fake.Actions(), 2)
 				require.Equal(t, "old", fake.Actions()[0].(k8testing.DeleteAction).GetName())
@@ -2562,80 +2565,28 @@ func TestDeferredPanelAdoptedBySurvivingFile(t *testing.T) {
 	}
 }
 
-func TestDeferredPanelQuotaReleasedOnlyOnDelete(t *testing.T) {
-	for _, fail := range []bool{true, false} {
-		t.Run(fmt.Sprintf("failed=%t", fail), func(t *testing.T) {
+func TestDeferredPanelQuotaStopsBeforeCleanup(t *testing.T) {
+	for _, folder := range []bool{false, true} {
+		t.Run(fmt.Sprintf("folder=%t", folder), func(t *testing.T) {
 			repo := resources.NewMockRepositoryResources(t)
 			clients := resources.NewMockResourceClients(t)
 			progress := jobs.NewJobProgressRecorder(func(context.Context, provisioning.JobStatus) error { return nil }, nil, provisioning.JobActionPull)
 			metrics := jobs.RegisterJobMetrics(prometheus.NewPedanticRegistry())
-			panel := dashboard.LibraryPanelResourceInfo.GroupVersionResource()
-			kind := dashboard.LibraryPanelResourceInfo.GroupVersionKind()
-			fake := dynamicfake.NewSimpleDynamicClient(runtime.NewScheme())
-			clients.On("ForResource", mock.Anything, panel.GroupResource().WithVersion("")).Return(fake.Resource(panel), kind, nil).Once()
-			fake.PrependReactor("delete", "*", func(k8testing.Action) (bool, runtime.Object, error) {
-				if fail {
-					return true, nil, errors.New("still connected")
-				}
-				return true, nil, nil
-			})
-			if !fail {
-				repo.On("WriteResourceFromFile", mock.Anything, "new.json", "ref").Run(func(mock.Arguments) {
-					require.Len(t, fake.Actions(), 1)
-				}).Return("new", kind, 0, nil).Once()
-			}
+			panel := dashboard.LibraryPanelResourceInfo.GroupResource()
 			changes := []ResourceFileChange{
 				{Path: "old.json", Action: repository.FileActionDeleted, Existing: &provisioning.ResourceListItem{Name: "old", Group: panel.Group, Resource: panel.Resource}},
-				{Path: "new.json", Action: repository.FileActionCreated},
-			}
-			tracker := quotas.NewInMemoryQuotaTracker(1, 1)
-			require.NoError(t, applyChanges(t.Context(), changes, clients, "ref", repo, progress, tracing.NewNoopTracerService(), 2, metrics, tracker, 0))
-			require.False(t, tracker.TryAcquire())
-		})
-	}
-}
-
-func TestDeferredPanelFolderAtQuota(t *testing.T) {
-	for _, fail := range []bool{false, true} {
-		t.Run(fmt.Sprintf("failed=%t", fail), func(t *testing.T) {
-			repo := resources.NewMockRepositoryResources(t)
-			clients := resources.NewMockResourceClients(t)
-			progress := jobs.NewJobProgressRecorder(func(context.Context, provisioning.JobStatus) error { return nil }, nil, provisioning.JobActionPull)
-			metrics := jobs.RegisterJobMetrics(prometheus.NewPedanticRegistry())
-			panel := dashboard.LibraryPanelResourceInfo.GroupVersionResource()
-			fake := dynamicfake.NewSimpleDynamicClient(runtime.NewScheme())
-			tracker := quotas.NewInMemoryQuotaTracker(2, 2)
-			clients.On("ForResource", mock.Anything, panel.GroupResource().WithVersion("")).Return(fake.Resource(panel), dashboard.LibraryPanelResourceInfo.GroupVersionKind(), nil).Once()
-			fake.PrependReactor("delete", "*", func(k8testing.Action) (bool, runtime.Object, error) {
-				if fail {
-					return true, nil, errors.New("still connected")
-				}
-				return true, nil, nil
-			})
-			ensure := func() *mock.Call {
-				return repo.On("EnsureFolderPathExist", mock.Anything, "new/", "ref")
-			}
-			denied := quotas.NewQuotaExceededError(errors.New("at quota"))
-			ensure().Return("", denied).Once()
-			if fail {
-				ensure().Return("", denied).Once()
-			} else {
-				clients.On("ForResource", mock.Anything, resources.FolderResource.GroupResource().WithVersion("")).Return(fake.Resource(resources.FolderResource), resources.FolderKind, nil).Once()
-				repo.On("RemoveFolderFromTree", "old-folder").Return().Once()
-				ensure().Run(func(mock.Arguments) {
-					require.Len(t, fake.Actions(), 2)
-					require.True(t, tracker.TryAcquire())
-				}).Return("new-folder", nil).Once()
-				repo.On("WriteResourceFromFile", mock.Anything, "new/panel.json", "ref").Return("new", dashboard.LibraryPanelResourceInfo.GroupVersionKind(), 0, nil).Once()
-			}
-			changes := []ResourceFileChange{
-				{Path: "old/panel.json", Action: repository.FileActionDeleted, Existing: &provisioning.ResourceListItem{Name: "old", Group: panel.Group, Resource: panel.Resource}},
-				{Path: "old/", Action: repository.FileActionDeleted, Existing: &provisioning.ResourceListItem{Name: "old-folder", Group: resources.FolderResource.Group, Resource: resources.FolderResource.Resource}},
-				{Path: "new/", Action: repository.FileActionCreated},
 				{Path: "new/panel.json", Action: repository.FileActionCreated},
 			}
-			require.NoError(t, applyChanges(t.Context(), changes, clients, "ref", repo, progress, tracing.NewNoopTracerService(), 2, metrics, tracker, 0))
+			if folder {
+				repo.On("EnsureFolderPathExist", mock.Anything, "new/", "ref").Return("", quotas.NewQuotaExceededError(errors.New("full"))).Once()
+				changes = append(changes, ResourceFileChange{Path: "new/", Action: repository.FileActionCreated}, ResourceFileChange{Path: "new/dashboard.json", Action: repository.FileActionUpdated})
+			}
+			tracker := quotas.NewInMemoryQuotaTracker(1, 1)
+			err := applyChanges(t.Context(), changes, clients, "ref", repo, progress, tracing.NewNoopTracerService(), 2, metrics, tracker, 0)
+			var denied *quotas.QuotaExceededError
+			require.ErrorAs(t, err, &denied)
 			require.False(t, tracker.TryAcquire())
+			clients.AssertNotCalled(t, "ForResource", mock.Anything, mock.Anything)
 		})
 	}
 }
