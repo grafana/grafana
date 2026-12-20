@@ -18,6 +18,11 @@ describe('ad hoc filter data links', () => {
     expect(variable.state.filters).toMatchObject([{ key: 'country', value }]);
   });
 
+  it('preserves an encoded label delimiter next to a variable', () => {
+    const query = getQuery('/d/test/details?var-Filters=city|=|${__value.raw}%2CNY', 'New,York');
+    expect(query['var-Filters']).toBe('city|=|New__gfc__York,NY');
+  });
+
   it('keeps commas inside scalar and list entries across dashboard URL sync', () => {
     const url =
       '/d/test/details?var-Filters=country|=|${__value.raw:percentencode}' +

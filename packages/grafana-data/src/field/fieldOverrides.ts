@@ -644,12 +644,17 @@ const defaultInternalLinkPostProcessor: DataLinkPostProcessor = (options) => {
 };
 
 function interpolateDataLink(href: string, interpolate: (text: string) => string): string {
-  if (!href.includes('/d/') || !href.includes('var-') || !href.includes('|')) {
+  if (!href.includes('var-') || !href.includes('|')) {
     return interpolate(href);
   }
 
   // Scenes separates values with pipes and display labels with commas. Only escape
   // commas introduced by interpolation, while we can still distinguish them from labels.
+  const path = interpolate(href.split(/[?#]/, 1)[0]);
+  if (!path.includes('/d/')) {
+    return interpolate(href);
+  }
+
   const filter = /[?&]var-[^=&#]+=[^|&#]+\|[^|&#]+\|([^&#]*)/g;
   let result = '';
   let offset = 0;
@@ -657,10 +662,11 @@ function interpolateDataLink(href: string, interpolate: (text: string) => string
     const values = match[1];
     const end = match.index + match[0].length;
     result += interpolate(href.slice(offset, end - values.length));
-    result += values
-      .split(/([|,])/)
-      .map((part) => (part.includes('$') ? interpolate(part).replace(/%2c|,/gi, '__gfc__') : part))
-      .join('');
+    // Match whole templates so format arguments and literal URL escapes survive.
+    result += values.replace(/\$\{[^}]+\}|\[\[.*?\]\]|\$\w+/g, (token) => {
+      const value = interpolate(token);
+      return value === token ? token : value.replace(/%2c|,/gi, '__gfc__');
+    });
     offset = end;
   }
   return result + interpolate(href.slice(offset));
