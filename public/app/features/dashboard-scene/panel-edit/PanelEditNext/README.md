@@ -163,7 +163,47 @@ flowchart TD
 
 ## Flow 4 — A query brings its own datasource (`addQuery`, `updateSelectedQuery`, `replaceQuery`)
 
-Saved queries (Add saved query and Replace), queries a plugin adds through `onAddQuery`, and anything else that hands over a query with a datasource can bring one that isn't the panel's. A non-Mixed `SceneQueryRunner` sends every non-expression query to the panel datasource, whatever the query says, so the panel datasource has to follow the queries:
+Saved queries (Add saved query and Replace), queries a plugin adds through `onAddQuery`, and anything else that hands over a query with a datasource can bring one that isn't the panel's. A non-Mixed `SceneQueryRunner` sends every non-expression query to the panel datasource, whatever the query says, so the panel datasource has to follow the queries.
+
+```mermaid
+flowchart TD
+    A1([addQuery]) --> B1{New query names a DS<br/>that isn't an expression?}
+    A2([updateSelectedQuery]) --> B2{Query DS uid changed?}
+    A3([replaceQuery]) --> C
+
+    B1 -- No --> W[Write queries only]
+    B2 -- No --> W
+    B1 -- Yes --> C
+    B2 -- Yes --> C
+
+    C[setQueriesWithPanelDatasource] --> D[Inherited DS = panel DS,<br/>else first non-expression query DS<br/>before the change, else default]
+    D --> E{Panel already Mixed?}
+
+    E -- Yes --> F{Non-expression queries<br/>all on one DS?}
+    F -- Yes --> G[Switch panel DS to it]
+    F -- No --> K[Write queries only<br/>panel DS unchanged]
+
+    E -- No --> H{Any non-expression query<br/>off the inherited DS?}
+    H -- No --> K
+    H -- Yes --> I{All on one other DS?}
+    I -- Yes --> G
+    I -- No --> J[Stamp inherited DS<br/>onto orphan queries]
+    J --> L[Set panel DS to Mixed]
+
+    G --> M[One setState<br/>queries + panel DS]
+    L --> M
+    M --> N[Subscription fires<br/>loadDatasource re-runs]
+
+    style C fill:#4a90d9,color:#fff
+    style G fill:#27ae60,color:#fff
+    style J fill:#e67e22,color:#fff
+    style L fill:#e74c3c,color:#fff
+    style N fill:#4a90d9,color:#fff
+    style W fill:#95a5a6,color:#fff
+    style K fill:#95a5a6,color:#fff
+```
+
+Where the panel datasource ends up:
 
 | Datasources the queries use afterwards | Panel datasource                                               |
 | -------------------------------------- | -------------------------------------------------------------- |
@@ -193,19 +233,23 @@ flowchart LR
         CTX["QueryEditorContextWrapper<br/>(Scene → React bridge)"]
         F2["useSelectedQueryDatasource<br/>(per-query DS resolution)"]
         Sidebar["Sidebar<br/>(query list)"]
+        Incoming["Add saved query, Replace,<br/>plugin onAddQuery"]
     end
 
     QR -- "Flow 1: onActivate" --> PDP
     PDP -- "via context" --> CTX
     CTX --> F2
     CTX --> Sidebar
+    CTX --> Incoming
     Sidebar -- "Flow 3: changeDataSource" --> QR
+    Incoming -- "Flow 4: addQuery, updateSelectedQuery,<br/>replaceQuery" --> QR
 
     style QR fill:#2c3e50,color:#fff
     style PDP fill:#4a90d9,color:#fff
     style CTX fill:#7f8c8d,color:#fff
     style F2 fill:#27ae60,color:#fff
     style Sidebar fill:#7f8c8d,color:#fff
+    style Incoming fill:#7f8c8d,color:#fff
 ```
 
 ---
