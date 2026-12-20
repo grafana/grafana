@@ -445,6 +445,103 @@ describe('calculateField transformer w/ timeseries', () => {
     });
   });
 
+  it.each([
+    {
+      mode: CalculateFieldMode.UnaryOperation,
+      operation: { unary: { fieldName: 'value', operator: UnaryOperationID.Abs }, alias: 'absolute' },
+      expected: { absolute: 2 },
+    },
+    {
+      mode: CalculateFieldMode.BinaryOperation,
+      operation: {
+        binary: {
+          left: { matcher: { id: FieldMatcherID.byType, options: FieldType.number } },
+          operator: BinaryOperationID.Add,
+          right: 'value',
+        },
+      },
+      expected: { 'value + value': -4 },
+    },
+  ])(
+    'keeps a frame without the input field when replacing fields in $mode mode',
+    async ({ mode, operation, expected }) => {
+      const matchingFrame = toDataFrame({
+        fields: [
+          { name: 'name', type: FieldType.string, values: ['a'] },
+          { name: 'value', type: FieldType.number, values: [-2] },
+        ],
+      });
+      const unmatchedFrame = toDataFrame({
+        fields: [
+          { name: 'host', type: FieldType.string, values: ['x'] },
+          { name: 'count', type: FieldType.number, values: [2] },
+        ],
+      });
+      const cfg = {
+        id: DataTransformerID.calculateField,
+        options: { mode, ...operation, replaceFields: true },
+      };
+
+      await expect(transformDataFrame([cfg], [matchingFrame, unmatchedFrame])).toEmitValuesWith(([frames]) => {
+        expect(frames.map((frame) => new DataFrameView(frame).toArray())).toEqual([
+          [expected],
+          [{ host: 'x', count: 2 }],
+        ]);
+      });
+    }
+  );
+
+  it.each([
+    { timeSeries: undefined, expectedRefs: ['C', 'A', 'E'], expectedFields: ['Time', 'cpu * 100'] },
+    { timeSeries: true, expectedRefs: ['C', 'A', 'E'], expectedFields: ['Time', 'cpu * 100'] },
+    { timeSeries: false, expectedRefs: ['B', 'C', 'A', 'E'], expectedFields: ['cpu * 100'] },
+  ])(
+    'preserves unrelated table frames with timeSeries=$timeSeries',
+    async ({ timeSeries, expectedRefs, expectedFields }) => {
+      const cpu = toDataFrame({
+        refId: 'A',
+        fields: [
+          { name: 'Time', type: FieldType.time, values: [1000] },
+          { name: 'cpu', type: FieldType.number, values: [2] },
+        ],
+      });
+      const mem = toDataFrame({
+        refId: 'B',
+        fields: [
+          { name: 'Time', type: FieldType.time, values: [1000] },
+          { name: 'mem', type: FieldType.number, values: [9] },
+        ],
+      });
+      const table = toDataFrame({
+        refId: 'C',
+        fields: [{ name: 'host', type: FieldType.string, values: ['x'] }],
+      });
+      const empty = toDataFrame({ refId: 'E', fields: [] });
+      const cfg = {
+        id: DataTransformerID.calculateField,
+        options: {
+          mode: CalculateFieldMode.BinaryOperation,
+          binary: {
+            left: { matcher: { id: FieldMatcherID.byName, options: 'cpu' } },
+            operator: BinaryOperationID.Multiply,
+            right: { fixed: '100' },
+          },
+          replaceFields: true,
+          timeSeries,
+        },
+      };
+
+      await expect(transformDataFrame([cfg], [mem, table, cpu, empty])).toEmitValuesWith(([frames]) => {
+        expect(frames.map(({ refId }) => refId)).toEqual(expectedRefs);
+        expect(frames.find(({ refId }) => refId === 'C')).toBe(table);
+        expect(frames.find(({ refId }) => refId === 'E')).toBe(empty);
+        const calculated = frames.find(({ refId }) => refId === 'A');
+        expect(calculated?.fields.map(({ name }) => name)).toEqual(expectedFields);
+        expect(calculated?.fields.at(-1)?.values).toEqual([200]);
+      });
+    }
+  );
+
   describe('unary math', () => {
     it('calculates absolute value accurately', async () => {
       const unarySeries = toDataFrame({
