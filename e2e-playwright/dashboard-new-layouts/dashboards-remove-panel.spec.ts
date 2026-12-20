@@ -1,14 +1,10 @@
 import { expect, test } from './fixtures';
-
-test.use({
-  featureToggles: {
-    dashboardUndoRedo: true,
-  },
-});
+import { PINNED_FLAGS } from './pinnedFlags';
 
 const PAGE_UNDER_TEST = 'edediimbjhdz4b/a-tall-dashboard';
 
 test.use({
+  openFeature: { flags: PINNED_FLAGS },
   viewport: { width: 1920, height: 1080 },
 });
 

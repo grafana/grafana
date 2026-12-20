@@ -1,6 +1,8 @@
-import { firstValueFrom, of } from 'rxjs';
+import { firstValueFrom, of, throwError } from 'rxjs';
+import { toArray } from 'rxjs/operators';
 
 import {
+  CoreApp,
   type DataQuery,
   type DataQueryRequest,
   type DataQueryResponseData,
@@ -19,6 +21,7 @@ import { type BackendSrv, type BackendSrvRequest, type FetchResponse } from '../
 
 import {
   DataSourceWithBackend,
+  getDataSourceEndpoint,
   type HealthCheckResult,
   HealthStatus,
   standardStreamOptionsProvider,
@@ -50,11 +53,13 @@ class MyDataSource extends DataSourceWithBackend<MyQuery, DataSourceJsonData> {
 }
 
 const mockDatasourceRequest = jest.fn<Promise<FetchResponse>, BackendSrvRequest[]>();
+const mockChunkedRequest = jest.fn();
 
 const backendSrv = {
   fetch: (options: BackendSrvRequest) => {
     return of(mockDatasourceRequest(options));
   },
+  chunked: (options: BackendSrvRequest) => mockChunkedRequest(options),
 } as unknown as BackendSrv;
 
 jest.mock('../services', () => ({
@@ -98,6 +103,39 @@ jest.mock('../internal/openFeature', () => ({
     getObjectValue: mockGetObjectValue,
   }),
 }));
+
+describe('getDataSourceEndpoint', () => {
+  test('uses the canonical plugin ID and requested API version for an enabled proxy', () => {
+    const { ds } = createMockDatasource({ meta: { id: 'canonical-id' } as DataSourcePluginMeta });
+    mockGetObjectValue.mockReturnValueOnce({ proxy: ['canonical-id'] });
+
+    expect(getDataSourceEndpoint('proxy', ds.datasourceInstanceSettings, 'v1')).toEqual({
+      url: '/apis/canonical-id.datasource.grafana.app/v1/namespaces/default/datasources/abc/proxy',
+      useNewApi: true,
+    });
+  });
+
+  test('keeps the legacy proxy URL when only other endpoints are enabled', () => {
+    const { ds } = createMockDatasource();
+    mockGetObjectValue.mockReturnValueOnce({ resources: ['*'], health: ['*'] });
+
+    expect(getDataSourceEndpoint('proxy', ds.datasourceInstanceSettings)).toEqual({
+      url: '/api/datasources/proxy/uid/abc',
+      useNewApi: false,
+    });
+  });
+
+  test('keeps OAuth passthrough on the legacy proxy even with a wildcard', () => {
+    const { ds } = createMockDatasource();
+    mockGetObjectValue.mockReturnValueOnce({ proxy: ['*'] });
+    const settings = {
+      ...ds.datasourceInstanceSettings,
+      jsonData: { ...ds.datasourceInstanceSettings.jsonData, oauthPassThru: true },
+    };
+
+    expect(getDataSourceEndpoint('proxy', settings).url).toBe('/api/datasources/proxy/uid/abc');
+  });
+});
 
 describe('DataSourceWithBackend', () => {
   beforeEach(async () => {
@@ -980,6 +1018,7 @@ describe('DataSourceWithBackend', () => {
       mockGetBooleanValue.mockReset().mockReturnValue(false);
       mockGetObjectValue.mockReset().mockReturnValue({ types: ['prometheus'] });
       mockIsQueryServiceCompatible.mockReset().mockReturnValue(false);
+      mockChunkedRequest.mockReset();
     });
 
     const prometheus = {
@@ -1034,6 +1073,204 @@ describe('DataSourceWithBackend', () => {
 
       expect(mock.calls[0][0].url).toBe('/apis/datasource.grafana.app/v0alpha1/namespaces/default/query?ds_type=dummy');
       expect(mockGetBooleanValue).toHaveBeenCalledWith('datasources.querier.newName', false);
+    });
+
+    it('uses chunked query streaming when every datasource type is enabled', async () => {
+      mockIsQueryServiceCompatible.mockReturnValue(true);
+      mockGetObjectValue.mockImplementation((key: string) => {
+        if (key === 'datasources.querier.fe-chunked-types') {
+          return { types: ['dummy'] };
+        }
+        return { types: ['dummy'] };
+      });
+      mockChunkedRequest.mockReturnValue(
+        of({
+          data: new TextEncoder().encode('{"refId":"A","frame":{"schema":{"fields":[]},"data":{"values":[]}}}\n'),
+          status: 200,
+          statusText: 'OK',
+          ok: true,
+          headers: new Headers(),
+          redirected: false,
+          type: 'basic',
+          url: '/query',
+          config: { url: '/query' },
+        })
+      );
+
+      const { ds, mock } = createMockDatasource();
+      await firstValueFrom(
+        ds.query({
+          maxDataPoints: 10,
+          intervalMs: 5000,
+          app: CoreApp.Dashboard,
+          targets: [{ refId: 'A' }],
+          range: getDefaultTimeRange(),
+        } as DataQueryRequest)
+      );
+
+      expect(mock.calls).toHaveLength(0);
+      expect(mockChunkedRequest).toHaveBeenCalledWith(
+        expect.objectContaining({
+          headers: expect.objectContaining({ Accept: 'text/jsonl' }),
+          url: '/apis/query.grafana.app/v0alpha1/namespaces/default/query?ds_type=dummy',
+        })
+      );
+    });
+
+    it('does not add Accept to the headers object of the caller', async () => {
+      mockIsQueryServiceCompatible.mockReturnValue(true);
+      mockGetObjectValue.mockReturnValue({ types: ['dummy'] });
+      mockChunkedRequest.mockReturnValue(
+        of({
+          data: new TextEncoder().encode('{"refId":"A","frame":{"schema":{"fields":[]},"data":{"values":[]}}}\n'),
+          status: 200,
+          statusText: 'OK',
+          ok: true,
+          headers: new Headers(),
+          redirected: false,
+          type: 'basic',
+          url: '/query',
+          config: { url: '/query' },
+        })
+      );
+      const callerHeaders: Record<string, string> = { 'X-Custom': 'yes' };
+
+      const { ds } = createMockDatasource();
+      await firstValueFrom(
+        ds.query({
+          maxDataPoints: 10,
+          intervalMs: 5000,
+          app: CoreApp.Dashboard,
+          targets: [{ refId: 'A' }],
+          range: getDefaultTimeRange(),
+          headers: callerHeaders,
+        } as DataQueryRequest)
+      );
+
+      expect(mockChunkedRequest.mock.calls[0][0].headers).toMatchObject({ Accept: 'text/jsonl', 'X-Custom': 'yes' });
+      expect(callerHeaders).toEqual({ 'X-Custom': 'yes' });
+    });
+
+    it('does not use chunked query streaming when the datasource type is not enabled', async () => {
+      mockIsQueryServiceCompatible.mockReturnValue(true);
+      mockGetObjectValue.mockImplementation((key: string) => {
+        if (key === 'datasources.querier.fe-chunked-types') {
+          return { types: ['prometheus'] };
+        }
+        return { types: ['dummy'] };
+      });
+
+      const { ds, mock } = createMockDatasource();
+      await firstValueFrom(
+        ds.query({
+          maxDataPoints: 10,
+          intervalMs: 5000,
+          app: CoreApp.Dashboard,
+          targets: [{ refId: 'A' }],
+          range: getDefaultTimeRange(),
+        } as DataQueryRequest)
+      );
+
+      expect(mock.calls[0][0]).toMatchObject({
+        headers: expect.not.objectContaining({ Accept: 'text/jsonl' }),
+        url: '/apis/query.grafana.app/v0alpha1/namespaces/default/query?ds_type=dummy',
+      });
+      expect(mockChunkedRequest).not.toHaveBeenCalled();
+    });
+
+    it('returns a query error response when a chunked request fails', async () => {
+      mockIsQueryServiceCompatible.mockReturnValue(true);
+      mockGetObjectValue.mockReturnValue({ types: ['dummy'] });
+      mockChunkedRequest.mockReturnValue(
+        of({
+          data: undefined,
+          status: 502,
+          statusText: 'Bad Gateway',
+          ok: false,
+          headers: new Headers(),
+          redirected: false,
+          type: 'basic',
+          url: '/query',
+          config: { url: '/query' },
+        })
+      );
+
+      const { ds } = createMockDatasource();
+      const responses = await firstValueFrom(
+        ds
+          .query({
+            maxDataPoints: 10,
+            intervalMs: 5000,
+            app: CoreApp.Dashboard,
+            targets: [{ refId: 'A' }],
+            range: getDefaultTimeRange(),
+          } as DataQueryRequest)
+          .pipe(toArray())
+      );
+
+      expect(responses).toEqual([
+        expect.objectContaining({
+          data: [],
+          state: 'Error',
+          error: expect.objectContaining({ status: 502, statusText: 'Bad Gateway' }),
+        }),
+      ]);
+    });
+
+    it('falls back to the regular query when a chunked request fails before it delivered anything', async () => {
+      mockIsQueryServiceCompatible.mockReturnValue(true);
+      mockGetObjectValue.mockReturnValue({ types: ['dummy'] });
+      mockChunkedRequest.mockReturnValue(throwError(() => new Error('network down')));
+
+      const { ds, mock } = createMockDatasource();
+      await firstValueFrom(
+        ds.query({
+          maxDataPoints: 10,
+          intervalMs: 5000,
+          app: CoreApp.Dashboard,
+          targets: [{ refId: 'A' }],
+          range: getDefaultTimeRange(),
+        } as DataQueryRequest)
+      );
+
+      expect(mockChunkedRequest).toHaveBeenCalledTimes(1);
+      expect(mockChunkedRequest.mock.calls[0][0].headers).toMatchObject({ Accept: 'text/jsonl' });
+      expect(mock.calls).toHaveLength(1);
+      expect(mock.calls[0][0].headers).not.toHaveProperty('Accept');
+      expect(mock.calls[0][0]).toMatchObject({
+        url: '/apis/query.grafana.app/v0alpha1/namespaces/default/query?ds_type=dummy',
+        method: 'POST',
+      });
+    });
+
+    it('keeps the one-shot response when the request contains an expression', async () => {
+      mockIsQueryServiceCompatible.mockReturnValue(true);
+      mockGetObjectValue.mockReturnValue({ types: ['dummy'] });
+
+      const { ds, mock } = createMockDatasource();
+      await firstValueFrom(
+        ds.query({
+          ...chunkedRequest,
+          targets: [{ refId: 'A' }, { refId: 'B', datasource: { type: '__expr__' } }],
+        })
+      );
+
+      expect(mockChunkedRequest).not.toHaveBeenCalled();
+      expect(mock.calls[0][0].headers).not.toHaveProperty('Accept');
+      expect(mock.calls[0][0].url).toBe(
+        '/apis/query.grafana.app/v0alpha1/namespaces/default/query?ds_type=dummy&expression=true'
+      );
+    });
+
+    it('keeps the one-shot response when the datasource is not query-service compatible', async () => {
+      mockIsQueryServiceCompatible.mockReturnValue(false);
+      mockGetObjectValue.mockReturnValue({ types: ['dummy'] });
+
+      const { ds, mock } = createMockDatasource();
+      await firstValueFrom(ds.query(chunkedRequest));
+
+      expect(mockChunkedRequest).not.toHaveBeenCalled();
+      expect(mock.calls[0][0].url).toBe('/api/ds/query?ds_type=dummy');
     });
 
     it('uses the legacy endpoint when the datasource is not query-service compatible', async () => {
@@ -1097,6 +1334,14 @@ describe('DataSourceWithBackend', () => {
     });
   });
 });
+
+const chunkedRequest = {
+  maxDataPoints: 10,
+  intervalMs: 5000,
+  app: CoreApp.Dashboard,
+  targets: [{ refId: 'A' }],
+  range: getDefaultTimeRange(),
+} as DataQueryRequest;
 
 function createMockDatasource(settingsOverrides: Partial<DataSourceInstanceSettings<DataSourceJsonData>> = {}) {
   const settings = {

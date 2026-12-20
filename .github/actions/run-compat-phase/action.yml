@@ -54,8 +54,10 @@ runs:
           bin="$newer"
           dir="$CHECKOUT"
           role="$GRAFANA_COMPAT_ROLE"
+          same_build=1
           if [ -e "$OLDER_BINARIES/$pkg.test" ]; then
             ran=$((ran + 1))
+            if [ ! "$newer" -ef "$OLDER_BINARIES/$pkg.test" ]; then same_build=0; fi
             if [ "$GRAFANA_COMPAT_ROLE" = older ]; then bin="$OLDER_BINARIES/$pkg.test"; fi
           else
             # Every phase of a package must run the same version, or update and verify find no
@@ -68,7 +70,7 @@ runs:
           echo "=== $pkg"
           events="${LOG%.log}-$pkg.json"
           failed=0
-          (cd "$dir/pkg/tests/compat/$pkg" && GRAFANA_COMPAT_ROLE="$role" "$test2json" -t -p "$pkg" "$bin" -test.count=1 -test.timeout=20m -test.v=test2json -test.run "^${TEST}\$") \
+          (cd "$dir/pkg/tests/compat/$pkg" && GRAFANA_COMPAT_ROLE="$role" GRAFANA_COMPAT_SAME_BUILD="$same_build" "$test2json" -t -p "$pkg" "$bin" -test.count=1 -test.timeout=20m -test.v=test2json -test.run "^${TEST}\$") \
             | tee "$events" | jq --unbuffered -rj 'select(.Action == "output") | .Output' | tee -a "$LOG" || failed=1
           # A binary without the test, or a test that skips, exits 0 without checking anything.
           if ! jq -e --arg test "$TEST" 'select(.Test == $test and .Action == "pass")' "$events" > /dev/null; then

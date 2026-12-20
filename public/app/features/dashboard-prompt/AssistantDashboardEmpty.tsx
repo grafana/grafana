@@ -8,11 +8,10 @@ import { t, Trans } from '@grafana/i18n';
 import { reportInteraction } from '@grafana/runtime';
 import { Button, Icon, useStyles2 } from '@grafana/ui';
 import { appEvents } from 'app/core/app_events';
-import { useHoldFloatingExtensionSidebar } from 'app/core/components/AppChrome/ExtensionSidebar/ExtensionSidebarProvider';
 import { contextSrv } from 'app/core/services/context_srv';
+import { type DashboardScene } from 'app/features/dashboard-scene/scene/DashboardScene';
 import { useTemplateDashboardsAvailability } from 'app/features/dashboard/dashgrid/DashboardLibrary/hooks/useTemplateDashboardsAvailability';
 import { OPEN_TEMPLATE_PROMPT } from 'app/features/dashboard/dashgrid/DashboardLibrary/utils/assistantHelpers';
-import { type DashboardScene } from 'app/features/dashboard-scene/scene/DashboardScene';
 
 import { DashboardLandingPrompt, PROMPT_HEIGHT } from './DashboardLandingPrompt';
 import { LandingTemplates } from './LandingTemplates';
@@ -50,9 +49,6 @@ export function AssistantDashboardEmpty({ dashboard }: Props) {
   // (create_dashboard), or on submit from this landing so the same session
   // tag applies without a remount.
   const [assistantDriven, setAssistantDriven] = useState(() => dashboard.getEditSessionSource() === 'assistant');
-  // This page's own prompt stands in for the floating Assistant until it is submitted, which opens the
-  // Assistant with it; opening the Assistant from the toolbar shows it too.
-  useHoldFloatingExtensionSidebar(!assistantDriven);
 
   const { testDataSource, showGrafanaTemplates, showCustomTemplates, isAvailable } =
     useTemplateDashboardsAvailability();

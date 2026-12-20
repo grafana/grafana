@@ -13,13 +13,14 @@ import (
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc"
+	genericapirequest "k8s.io/apiserver/pkg/endpoints/request"
 
 	iamapis "github.com/grafana/grafana/apps/iam/pkg/apis"
 	iamv0 "github.com/grafana/grafana/apps/iam/pkg/apis/iam/v0alpha1"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
-	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	"github.com/grafana/grafana/pkg/apiserver/rest"
 	"github.com/grafana/grafana/pkg/infra/tracing"
+	zanzanacommon "github.com/grafana/grafana/pkg/services/authz/zanzana/common"
 	"github.com/grafana/grafana/pkg/services/org"
 	"github.com/grafana/grafana/pkg/services/org/orgtest"
 	legacyuser "github.com/grafana/grafana/pkg/services/user"
@@ -62,8 +63,8 @@ func TestSearchFallback(t *testing.T) {
 			dual := dualwrite.ProvideServiceForTests(cfg)
 
 			searchClient := dualwrite.NewSelector[SearchBackend](dual, iamv0.UserResourceInfo.GroupResource(),
-				NewUserLegacySearchClient(legacyService, tracing.NewNoopTracerService(), cfg),
-				NewUnifiedSearchClient(mockClient, cfg))
+				NewUserLegacySearchClient(legacyService, tracing.NewNoopTracerService(), cfg, nil),
+				NewUnifiedSearchClient(mockClient, cfg, nil))
 			searchHandler := NewSearchHandler(tracing.NewNoopTracerService(), searchClient, nil, nil)
 
 			rr := httptest.NewRecorder()
@@ -327,7 +328,7 @@ func TestSearchSort(t *testing.T) {
 			mockClient := mockClientWithHits()
 			searchHandler := NewSearchHandler(
 				tracing.NewNoopTracerService(),
-				selectorForBackend(NewUnifiedSearchClient(mockClient, &setting.Cfg{})),
+				selectorForBackend(NewUnifiedSearchClient(mockClient, &setting.Cfg{}, nil)),
 				authlib.FixedAccessClient(true),
 				nil,
 			)
@@ -346,25 +347,18 @@ func TestSearchSort(t *testing.T) {
 	}
 }
 
-// The authz model's "user" type defines only get/update/delete relations
-// (schema_core.fga). A check whose verb maps to any other relation fails the
-// whole batch check at the authz server, blanking out all metadata, so guard
-// against re-adding one for the "users" resource.
+// The Zanzana authz model's "user" type defines get, update, delete,
+// get_permissions and set_permissions relations (schema_core.fga). Guard
+// against checking a relation the type lacks for the "users" resource.
 func TestUserAccessControlChecksUseSupportedVerbs(t *testing.T) {
-	supportedUserVerbs := map[string]bool{
-		utils.VerbGet:    true,
-		utils.VerbList:   true,
-		utils.VerbWatch:  true,
-		utils.VerbUpdate: true,
-		utils.VerbPatch:  true,
-		utils.VerbDelete: true,
-	}
 	for _, c := range userAccessControlChecks {
 		if c.resource != "users" {
 			continue
 		}
-		assert.True(t, supportedUserVerbs[c.verb],
-			"check %q uses verb %q whose relation is not defined on the authz \"user\" type", c.action, c.verb)
+		relation, ok := zanzanacommon.VerbMapping[c.verb]
+		require.True(t, ok, "check %q uses verb %q with no Zanzana relation", c.action, c.verb)
+		assert.Contains(t, zanzanacommon.RelationsUser, relation,
+			"check %q uses verb %q whose relation %q is not defined on the authz \"user\" type", c.action, c.verb, relation)
 	}
 }
 
@@ -396,7 +390,7 @@ func TestAccessControl(t *testing.T) {
 				for _, c := range userAccessControlChecks {
 					if c.group == check.Group && c.resource == check.Resource && c.verb == check.Verb {
 						if check.Name == "user-1" {
-							allowed = c.action == "org.users:read" || c.action == "org.users:write"
+							allowed = c.action == "org.users:read" || c.action == "org.users:write" || c.action == "users.permissions:read"
 						}
 						break
 					}
@@ -476,6 +470,7 @@ func TestAccessControl(t *testing.T) {
 					require.NotNil(t, hit.AccessControl)
 					assert.True(t, hit.AccessControl["org.users:read"])
 					assert.True(t, hit.AccessControl["users.roles:read"])
+					assert.False(t, hit.AccessControl["users.permissions:read"])
 					assert.False(t, hit.AccessControl["org.users:remove"])
 					assert.False(t, hit.AccessControl["org.users:write"])
 				}
@@ -492,6 +487,7 @@ func TestAccessControl(t *testing.T) {
 						require.NotNil(t, hit.AccessControl)
 						assert.True(t, hit.AccessControl["org.users:read"])
 						assert.True(t, hit.AccessControl["org.users:write"])
+						assert.True(t, hit.AccessControl["users.permissions:read"])
 						assert.False(t, hit.AccessControl["org.users:add"])
 						assert.False(t, hit.AccessControl["org.users:remove"])
 					} else {
@@ -517,7 +513,7 @@ func TestAccessControl(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			searchHandler := NewSearchHandler(
 				tracing.NewNoopTracerService(),
-				selectorForBackend(NewUnifiedSearchClient(mockClientWithHits(), &setting.Cfg{})),
+				selectorForBackend(NewUnifiedSearchClient(mockClientWithHits(), &setting.Cfg{}, nil)),
 				tc.client,
 				nil,
 			)
@@ -709,4 +705,42 @@ func TestParseResults(t *testing.T) {
 		})
 		require.ErrorContains(t, err, "field index 0 is out of range")
 	})
+}
+
+func TestRequestNamespace(t *testing.T) {
+	requester := &legacyuser.SignedInUser{Namespace: "requester-ns"}
+
+	t.Run("uses the request namespace when set", func(t *testing.T) {
+		ctx := genericapirequest.WithNamespace(t.Context(), "org-1")
+		require.Equal(t, "org-1", requestNamespace(ctx, requester))
+	})
+
+	t.Run("falls back to the requester namespace", func(t *testing.T) {
+		require.Equal(t, "requester-ns", requestNamespace(t.Context(), requester))
+	})
+}
+
+func TestSearchUsesRequestNamespace(t *testing.T) {
+	var got string
+	backend := searchBackendFunc(func(_ context.Context, q SearchQuery) (*iamv0.GetSearchUsersResponse, error) {
+		got = q.Namespace
+		return iamv0.NewGetSearchUsersResponse(), nil
+	})
+	handler := NewSearchHandler(tracing.NewNoopTracerService(), selectorForBackend(backend), nil, nil)
+
+	ctx := genericapirequest.WithNamespace(t.Context(), "org-1")
+	ctx = identity.WithRequester(ctx, &legacyuser.SignedInUser{})
+	req := httptest.NewRequest("GET", "/searchUsers", nil).WithContext(ctx)
+	rr := httptest.NewRecorder()
+
+	handler.DoSearch(rr, req)
+
+	require.Equal(t, 200, rr.Code)
+	require.Equal(t, "org-1", got)
+}
+
+type searchBackendFunc func(context.Context, SearchQuery) (*iamv0.GetSearchUsersResponse, error)
+
+func (f searchBackendFunc) Search(ctx context.Context, q SearchQuery) (*iamv0.GetSearchUsersResponse, error) {
+	return f(ctx, q)
 }

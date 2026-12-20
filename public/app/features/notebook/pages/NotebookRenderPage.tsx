@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { type CSSProperties, useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom-v5-compat';
 
 import { t } from '@grafana/i18n';
@@ -97,7 +97,15 @@ function NotebookRenderDocument({ scene, reportRenderComplete }: NotebookRenderD
     };
   }, [scene, reportRenderComplete]);
 
-  return <scene.Component model={scene} />;
+  const stickyStyle: CSSProperties & { '--notebook-sticky-top': string } = {
+    '--notebook-sticky-top': '0px',
+  };
+
+  return (
+    <div style={stickyStyle}>
+      <scene.Component model={scene} />
+    </div>
+  );
 }
 
 export default NotebookRenderPage;

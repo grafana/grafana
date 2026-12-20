@@ -957,14 +957,27 @@ func (ss *sqlStore) SearchOrgUsers(ctx context.Context, query *org.SearchOrgUser
 
 		var hiddenUserLogins []string
 		if query.ExcludeHiddenUsers {
-			hiddenUserLogins = filteredHiddenUsers(query.User, ss.cfg.HiddenUsers)
+			var configured map[string]struct{}
+			if ss.cfg != nil {
+				configured = ss.cfg.HiddenUsers
+			}
+			if query.HiddenUsers != nil {
+				configured = query.HiddenUsers
+			}
+			hiddenUserLogins = filteredHiddenUsers(query.User, configured)
 		}
 
 		sorts := make([]string, 0)
-		for i := range query.SortOpts {
-			for j := range query.SortOpts[i].Filter {
-				sorts = append(sorts, query.SortOpts[i].Filter[j].OrderBy())
+		sortByName := false
+		for _, opt := range query.SortOpts {
+			sortByName = sortByName || opt.Name == "name-asc" || opt.Name == "name-desc"
+			for _, filter := range opt.Filter {
+				sorts = append(sorts, filter.OrderBy())
 			}
+		}
+		if sortByName {
+			// Match unified search's UID tie-breaker after all explicit sorts.
+			sorts = append(sorts, "u.uid ASC")
 		}
 
 		templateQuery := newSearchOrgUsersQuery(dbHelper, query, accessAll, accessUserIDs, hiddenUserLogins, sorts)

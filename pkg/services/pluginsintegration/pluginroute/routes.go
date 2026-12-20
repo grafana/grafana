@@ -19,9 +19,9 @@ import (
 
 	"github.com/grafana/grafana-app-sdk/app"
 	"github.com/grafana/grafana-app-sdk/logging"
-	pluginv3 "github.com/grafana/grafana-app-sdk/plugin/genproto/grafana/plugin/v3"
-	"github.com/grafana/grafana-app-sdk/plugin/httpadapter"
 	manifestroutes "github.com/grafana/grafana-app-sdk/routes"
+	pluginproto "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/v3/plugin"
+	v3grpcplugin "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	apppluginV0 "github.com/grafana/grafana/pkg/apis/appplugin/v0alpha1"
 	"github.com/grafana/grafana/pkg/services/apiserver/builder"
@@ -313,7 +313,7 @@ func (b *manifestBuilder) routeHandler(gv schema.GroupVersion, route manifestrou
 	if route.Kind != nil {
 		path, resource = route.Subresource, route.Kind.Resource
 	}
-	forward := httpadapter.HandlerFunc(b.clientV3)
+	forward := v3grpcplugin.NewRouteHTTPHandler(b.clientV3)
 	checks := routeChecks(gv, route, resource)
 	// ServeMux matches HEAD against a GET pattern, so a route that declares GET
 	// but not HEAD is called for HEAD too.
@@ -331,7 +331,7 @@ func (b *manifestBuilder) routeHandler(gv schema.GroupVersion, route manifestrou
 		// namespace or parent object. Path is the declared route, not the one it
 		// was called with, because app-sdk's simple.App finds handlers by exact
 		// declared path; the request URL still carries the concrete one.
-		info := httpadapter.RouteInfo{
+		info := v3grpcplugin.RouteInfo{
 			Group:     gv.Group,
 			Version:   gv.Version,
 			Namespace: ns,
@@ -383,8 +383,9 @@ func (b *manifestBuilder) routeHandler(gv schema.GroupVersion, route manifestrou
 		}
 
 		if resource != "" {
-			parent := &pluginv3.RouteResource{}
+			parent := &pluginproto.ResourceObject{}
 			parent.SetResource(resource)
+			parent.SetKind(route.Kind.Kind)
 			parent.SetName(name)
 			if parentObj != nil {
 				raw, err := json.Marshal(parentObj)
@@ -401,13 +402,13 @@ func (b *manifestBuilder) routeHandler(gv schema.GroupVersion, route manifestrou
 				parent.SetRaw(raw)
 				parent.SetDecryptedSecureValues(sv)
 			}
-			info.Parent = parent
+			info.Resource = parent
 		}
 
 		// The caller's identity reaches the plugin only as the access token the
-		// v3 client exchanges for it: httpadapter drops the ID token and the other
+		// v3 client exchanges for it: the route handler drops the ID token and the other
 		// credential headers, so the request is not cloned to remove them.
-		req := r.WithContext(httpadapter.WithRouteInfo(ctx, info))
+		req := r.WithContext(v3grpcplugin.WithRouteInfo(ctx, info))
 		if headAsGet && req.Method == http.MethodHead {
 			// The plugin is asked for what it declared, and a plugin that finds its
 			// handler by method, as app-sdk's simple.App does, has none for HEAD.

@@ -3,11 +3,14 @@ import { useState } from 'react';
 
 import { selectors } from '@grafana/e2e-selectors';
 import { Trans, t } from '@grafana/i18n';
+import { logWarning } from '@grafana/runtime';
 import { Button, Checkbox, TextArea, Stack, Alert, Box, Field } from '@grafana/ui';
 import { LabelKeyLifecycle } from 'app/features/apiserver/types';
 import { type SaveDashboardOptions } from 'app/features/dashboard/components/SaveDashboard/types';
 
 import { type DashboardScene } from '../scene/DashboardScene';
+import { DashboardInteractions } from '../utils/interactions';
+import { writePredefinedVariableValues } from '../utils/persistUseCrossDashboardVariables';
 
 import { type SaveDashboardDrawer } from './SaveDashboardDrawer';
 import { getDraftDashboardExtension } from './enterprise-components/DraftDashboardExtension';
@@ -46,6 +49,8 @@ export function SaveDashboardForm({ dashboard, drawer, changeInfo }: Props) {
 
   const onSave = async (overwrite: boolean, publish = false) => {
     setPublishIntent(publish);
+    const publishesDraft = publish && dashboard.isDraft();
+    const restorePredefinedValues = drawer.state.saveVariables ? writePredefinedVariableValues(dashboard) : undefined;
     // Re-merge annotations at save time so denylist edits after the form mounted still persist.
     const latestK8s = dashboard.serializer.getK8SMetadata();
     const result = await onSaveDashboard(dashboard, {
@@ -68,8 +73,18 @@ export function SaveDashboardForm({ dashboard, drawer, changeInfo }: Props) {
         // The save response carries no labels, so update the open dashboard to match what was stored
         dashboard.setK8sLabels(omit(dashboard.state.meta.k8s?.labels ?? {}, LabelKeyLifecycle));
       }
+      if (publishesDraft) {
+        // Reporting must not stop a save that went through from closing the drawer
+        try {
+          DashboardInteractions.draftPublished({ dashboardUid: result.uid, publishedFrom: 'save_drawer' });
+        } catch (error) {
+          logWarning('Failed to report draft published', { error: String(error) });
+        }
+      }
       dashboard.closeModal();
       drawer.state.onSaveSuccess?.();
+    } else {
+      restorePredefinedValues?.();
     }
   };
 
@@ -79,16 +94,17 @@ export function SaveDashboardForm({ dashboard, drawer, changeInfo }: Props) {
     </Button>
   );
 
+  const SaveAndPublishButton = dashboard.isDraft() ? getDraftDashboardExtension()?.SaveAndPublishButton : undefined;
+
   const saveButton = (overwrite: boolean) => (
     <SaveButton
       isValid={hasChanges}
       isLoading={state.loading}
       onSave={(ow) => onSave(ow, ow && publishIntent)}
       overwrite={overwrite}
+      asDraft={SaveAndPublishButton !== undefined}
     />
   );
-
-  const SaveAndPublishButton = dashboard.isDraft() ? getDraftDashboardExtension()?.SaveAndPublishButton : undefined;
 
   const isMessageTooLongError = (message?: string) => {
     return message && message.length > 500;

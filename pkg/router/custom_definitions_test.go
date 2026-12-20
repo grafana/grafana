@@ -107,6 +107,27 @@ func TestAuthorizeDefinitions(t *testing.T) {
 		{name: "discovery needs no permission", requester: user, method: http.MethodGet, path: "/apis/custom.grafana.app/v0alpha1", want: http.StatusOK},
 		{name: "an access policy with the action", requester: policy("custom.grafana.app:*"), method: http.MethodPost, path: apis, want: http.StatusOK},
 		{name: "an access policy without it", requester: policy("other.grafana.app:*"), method: http.MethodPost, path: apis, want: http.StatusForbidden},
+		{
+			name:      "parent grant allows status during migration",
+			requester: policy("custom.grafana.app/customapis:update"),
+			method:    http.MethodPatch,
+			path:      apis + "/inventory/status",
+			want:      http.StatusOK,
+		},
+		{
+			name:      "sibling grant does not allow status",
+			requester: policy("custom.grafana.app/customapis/other:update"),
+			method:    http.MethodPatch,
+			path:      apis + "/inventory/status",
+			want:      http.StatusForbidden,
+		},
+		{
+			name:      "explicit status grant",
+			requester: policy("custom.grafana.app/customapis/status:update"),
+			method:    http.MethodPatch,
+			path:      apis + "/inventory/status",
+			want:      http.StatusOK,
+		},
 		{name: "Grafana's service identity", requester: service, method: http.MethodPost, path: apis, want: http.StatusOK},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -159,7 +180,7 @@ func requireDefinitionRolesDeclared(t *testing.T, features featuremgmt.FeatureTo
 	cfg, err := setting.NewCfgFromBytes([]byte("[router]\ncustom_apis_enabled = true"))
 	require.NoError(t, err)
 	roles := &recordingACService{}
-	_, err = withCustomAPIs(t.Context(), cfg, PluginDependencies{Features: features}, roles, noRoutesLoader{})
+	_, err = WithCustomAPIs(t.Context(), cfg, PluginDependencies{Features: features}, roles, noRoutesLoader{})
 	require.NoError(t, err)
 
 	grants := map[string][]string{}

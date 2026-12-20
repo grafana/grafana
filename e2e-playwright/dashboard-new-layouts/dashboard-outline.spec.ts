@@ -1,10 +1,7 @@
 import { expect, test } from './fixtures';
+import { PINNED_FLAGS } from './pinnedFlags';
 
-test.use({
-  featureToggles: {
-    dashboardUndoRedo: true,
-  },
-});
+test.use({ openFeature: { flags: PINNED_FLAGS } });
 
 const PAGE_UNDER_TEST = 'edediimbjhdz4b/a-tall-dashboard';
 
@@ -60,23 +57,33 @@ test.describe(
 
     test('outline expanded state persists after discarding edit mode changes', async ({
       gotoDashboardPage,
+      selectors,
       controls,
+      panels,
       sidebar,
     }) => {
-      await gotoDashboardPage({ uid: PAGE_UNDER_TEST });
+      const dashboardPage = await gotoDashboardPage({ uid: PAGE_UNDER_TEST });
       await controls.enterEditMode();
+
+      await panels.selectByTitle('Panel #1');
+      await sidebar.panelOptions.setTitle('Renamed panel');
       await sidebar.toolbar.clickButton('Outline');
+      await expect(sidebar.contentOutline.getItem('Renamed panel')).toBeVisible();
 
-      const outlineTree = sidebar.contentOutline.getTree();
-
+      const emptyIndicator = sidebar.contentOutline.getTree().getByText('(empty)').first();
       await sidebar.contentOutline.toggleNode('Variables');
-      await expect(outlineTree.getByText('(empty)').first()).toBeVisible();
+      await expect(emptyIndicator).toBeVisible();
 
-      await controls.exitEditMode();
+      // Exit edit only prompts once the change tracker has marked the dashboard dirty.
+      await expect(
+        dashboardPage.getByGrafanaSelector(selectors.components.NavToolbar.editDashboard.saveButton)
+      ).toHaveAttribute('data-testactive');
+      await controls.exitEditMode({ discardChanges: true });
 
       await controls.enterEditMode();
       await sidebar.toolbar.clickButton('Outline');
-      await expect(outlineTree.getByText('(empty)').first()).toBeVisible();
+      await expect(sidebar.contentOutline.getItem('Panel #1')).toBeVisible();
+      await expect(emptyIndicator).toBeVisible();
     });
   }
 );

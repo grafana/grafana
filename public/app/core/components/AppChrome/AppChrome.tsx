@@ -13,6 +13,7 @@ import {
   useFlagGrafanaMegaMenuPeekAndDock,
   useFlagGrafanaScopesDashboardsMegaMenu,
   useFlagGrafanaVisualDesignRefresh,
+  isSignedInOrAnonymous,
 } from '@grafana/runtime/internal';
 import { ErrorBoundaryAlert, floatingUtils, getDragStyles, LinkButton, useStyles2 } from '@grafana/ui';
 import { DRAWER_INSIDE_ATTRIBUTE } from '@grafana/ui/internal';
@@ -32,7 +33,10 @@ import {
   MIN_EXTENSION_SIDEBAR_WIDTH,
 } from './ExtensionSidebar/constants';
 import { LazyFeatureControlFloating } from './FeatureControl/LazyFeatureControl';
-import { MegaMenu, MENU_WIDTH } from './MegaMenu/MegaMenu';
+import { MegaMenu } from './MegaMenu/MegaMenu';
+import { MENU_WIDTH, SCOPES_PANEL_WIDTH } from './MegaMenu/menuWidth';
+import { useApplyMegaMenuWidth } from './MegaMenu/useApplyMegaMenuWidth';
+import { useNavFlagExposures } from './MegaMenu/useNavFlagExposures';
 import { useMegaMenuFocusHelper } from './MegaMenu/utils';
 import { PageAreaEndsAboveDockContext } from './PageAreaEnd';
 import { isPageCovered, PAGE_CANVAS_PANE_ID, PageCanvasFrame } from './PageCanvas/PageCanvasFrame';
@@ -57,6 +61,7 @@ export function AppChrome({ children }: Props) {
   const visualRefreshEnabled = useFlagGrafanaVisualDesignRefresh();
   const scopesMegaMenuEnabled = useFlagGrafanaScopesDashboardsMegaMenu();
   const megaMenuPeekAndDock = useFlagGrafanaMegaMenuPeekAndDock();
+  useApplyMegaMenuWidth();
   const {
     isOpen: isExtensionSidebarOpen,
     extensionSidebarWidth,
@@ -66,7 +71,6 @@ export function AppChrome({ children }: Props) {
     floatingExtensionSidebarWidth,
     presentation: extensionSidebarPresentation,
     dockSide: extensionSidebarDockSide,
-    floatingHidden: isExtensionSidebarFloatingHidden,
   } = useExtensionSidebarContext();
   const isExtensionSidebarFloating = isExtensionSidebarOpen && extensionSidebarPresentation === 'floating';
   const isExtensionSidebarDockedLeft =
@@ -76,10 +80,13 @@ export function AppChrome({ children }: Props) {
   // Floating, the sidebar sits above drawers, so an open drawer must not hide it from keyboard and screen reader users.
   const floatingSidebarAttributes = isExtensionSidebarFloating ? { [DRAWER_INSIDE_ATTRIBUTE]: '' } : {};
   const state = chrome.useState();
+  useNavFlagExposures(!state.chromeless);
   const scopes = useScopes();
   const isSplashScreenEnabled = useBooleanFlagValue('splashScreen', false);
   const pageCanvasEnabled = useFlagGrafanaAssistantPageCanvas();
-  const { canvas: pageCanvas, pane: pageCanvasPane } = usePageCanvas(pageCanvasEnabled && !state.chromeless, state);
+  // A signed-out user gets no canvas
+  const shouldShowCanvas = pageCanvasEnabled && !state.chromeless && isSignedInOrAnonymous();
+  const { canvas: pageCanvas, pane: pageCanvasPane } = usePageCanvas(shouldShowCanvas, state);
   // With a canvas, its tab strip stays above the page, so the page scrolls inside the page area as it does beside the
   // docked sidebar.
   const pageAreaContained = !state.chromeless && (isExtensionSidebarOpen || pageCanvas !== null);
@@ -93,9 +100,11 @@ export function AppChrome({ children }: Props) {
 
   // How far the page content starts from the window's left edge: past the docked nav and the scopes dashboards,
   // matching `pageContainerMenuDocked*`. A left-docked sidebar sits there.
-  const navOffset = ['0px', MENU_WIDTH, `calc(${MENU_WIDTH} * 2)`][
-    Number(menuDockedAndOpen) + Number(isScopesDashboardsOpen)
-  ];
+  const navOffset = [
+    '0px',
+    menuDockedAndOpen ? MENU_WIDTH : `${SCOPES_PANEL_WIDTH}px`,
+    `calc(${MENU_WIDTH} + ${SCOPES_PANEL_WIDTH}px)`,
+  ][Number(menuDockedAndOpen) + Number(isScopesDashboardsOpen)];
 
   const headerLevels = useChromeHeaderLevels();
   const fitsSidePanel = useMediaQueryMinWidth('md');
@@ -127,7 +136,8 @@ export function AppChrome({ children }: Props) {
   // Where the page area starts and how wide it is, past the docked nav and beside the docked sidebar. With the page
   // canvas these apply to its frame, so the tab strip, the pane and the page share them.
   const pageAreaClass = cx({
-    [styles.pageContainerMenuDocked]: menuDockedAndOpen || isScopesDashboardsOpen,
+    [styles.pageContainerMenuDocked]: menuDockedAndOpen,
+    [styles.pageContainerScopesDocked]: isScopesDashboardsOpen && !menuDockedAndOpen,
     [styles.pageContainerMenuDockedScopes]: menuDockedAndOpen && isScopesDashboardsOpen,
     [styles.pageContainerSidePanel]: showSidePanel && !menuDockedAndOpen,
     [styles.pageContainerSidePanelDocked]: showSidePanel && menuDockedAndOpen,
@@ -277,8 +287,7 @@ export function AppChrome({ children }: Props) {
               <div
                 className={cx(
                   styles.sidebarContainerFloating,
-                  isExtensionSidebarFloating && [styles.sidebarContainerFloatingBar, contentSizeStyles.floatingWidth],
-                  isExtensionSidebarFloatingHidden && styles.sidebarContainerHidden
+                  isExtensionSidebarFloating && [styles.sidebarContainerFloatingBar, contentSizeStyles.floatingWidth]
                 )}
                 data-testid={EXTENSION_SIDEBAR_FLOATING_TESTID}
                 {...floatingSidebarAttributes}
@@ -301,7 +310,6 @@ export function AppChrome({ children }: Props) {
                     isExtensionSidebarDockedLeft || isExtensionSidebarDockedBottom,
                   [styles.sidebarContainerFloatingBar]: isExtensionSidebarFloating,
                   [contentSizeStyles.floatingWidth]: isExtensionSidebarFloating,
-                  [styles.sidebarContainerHidden]: isExtensionSidebarFloatingHidden,
                 })}
                 // Docked at the bottom it spans the page; on a side, the page's full height.
                 size={
@@ -569,8 +577,11 @@ const getStyles = (theme: GrafanaTheme2, headerLevels: number, headerHeight: num
     pageContainerMenuDocked: css({
       paddingLeft: MENU_WIDTH,
     }),
+    pageContainerScopesDocked: css({
+      paddingLeft: `${SCOPES_PANEL_WIDTH}px`,
+    }),
     pageContainerMenuDockedScopes: css({
-      paddingLeft: `calc(${MENU_WIDTH} * 2)`,
+      paddingLeft: `calc(${MENU_WIDTH} + ${SCOPES_PANEL_WIDTH}px)`,
     }),
     pageContainer: css({
       label: 'page-container',
@@ -629,10 +640,6 @@ const getStyles = (theme: GrafanaTheme2, headerLevels: number, headerHeight: num
       // Above drawers and their mask (modalBackdrop), so the Assistant stays usable beside, for example, panel
       // inspect; below modal dialogs, and below the portal that tooltips and menus (its own included) render in.
       zIndex: theme.zIndex.modalBackdrop + 1,
-    }),
-    // A page holds the floating sidebar hidden: it stays mounted, so it takes over the page's prompt at once.
-    sidebarContainerHidden: css({
-      display: 'none',
     }),
     sidebarContainerFloating: css({
       position: 'fixed',

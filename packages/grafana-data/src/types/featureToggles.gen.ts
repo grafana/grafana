@@ -34,11 +34,6 @@ export interface FeatureToggles {
   */
   lokiExperimentalStreaming?: boolean;
   /**
-  * Allow elements nesting
-  * @default false
-  */
-  canvasPanelNesting?: boolean;
-  /**
   * Enables cross-account querying in CloudWatch datasources
   * @default true
   */
@@ -280,11 +275,6 @@ export interface FeatureToggles {
   */
   disableScriptedDashboards?: boolean;
   /**
-  * Enables undo/redo in dynamic dashboards
-  * @default true
-  */
-  dashboardUndoRedo?: boolean;
-  /**
   * Enables viewing non-applicable drilldowns on a panel level
   * @default false
   */
@@ -310,11 +300,6 @@ export interface FeatureToggles {
   */
   reportRenderBinding?: boolean;
   /**
-  * Allow pan and zoom in canvas panel
-  * @default false
-  */
-  canvasPanelPanZoom?: boolean;
-  /**
   * Enables shared crosshair in table panel
   * @default false
   */
@@ -329,11 +314,6 @@ export interface FeatureToggles {
   * @default false
   */
   alertingQueryOptimization?: boolean;
-  /**
-  * Distributes alert rule evaluations more evenly over time, including spreading out rules within the same group. Disables sequential evaluation if enabled.
-  * @default false
-  */
-  jitterAlertRulesWithinGroups?: boolean;
   /**
   * Enable audit logging with Kubernetes under app platform
   * @default true
@@ -425,7 +405,7 @@ export interface FeatureToggles {
   */
   dashboardLibrary?: boolean;
   /**
-  * Displays datasource provisioned and community dashboards in dashboard empty page, only when coming from datasource configuration page
+  * Displays data source provisioned and community dashboards in dashboard empty page, only when coming from data source configuration page
   * @default false
   */
   suggestedDashboards?: boolean;
@@ -459,11 +439,6 @@ export interface FeatureToggles {
   * @default false
   */
   alertingAlertListPanelEnhancements?: boolean;
-  /**
-  * Enables the new Alerting navigation structure with improved menu grouping
-  * @default true
-  */
-  alertingNavigationV2?: boolean;
   /**
   * Disables the ability to send alerts to an external Alertmanager datasource.
   * @default false
@@ -530,11 +505,6 @@ export interface FeatureToggles {
   * @default true
   */
   prometheusAzureOverrideAudience?: boolean;
-  /**
-  * Allows authenticated API calls in actions
-  * @default false
-  */
-  vizActionsAuth?: boolean;
   /**
   * Uses Prometheus rules as the primary source of truth for ruler-enabled data sources
   * @default false
@@ -943,11 +913,6 @@ export interface FeatureToggles {
   */
   awsDatasourcesHttpProxy?: boolean;
   /**
-  * Show transformation quick-start cards in empty transformations state
-  * @default false
-  */
-  transformationsEmptyPlaceholder?: boolean;
-  /**
   * Enable TTL plugin instance manager
   * @default false
   */
@@ -1168,7 +1133,7 @@ export interface FeatureToggles {
   */
   ['alerting.syncExternalAlertmanager']?: boolean;
   /**
-  * Enables Critical User Journey (CUJ) tracking
+  * Deprecated: replaced by grafana.cujTracking. Enables Critical User Journey (CUJ) tracking
   * @default false
   */
   cujTracking?: boolean;

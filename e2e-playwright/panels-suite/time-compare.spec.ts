@@ -1,6 +1,10 @@
 import { test, expect } from '@grafana/plugin-e2e';
 
+import { PINNED_FLAGS } from '../dashboard-new-layouts/pinnedFlags';
+
 import { drawnLegend, type EmptyResponseShape, mockQueryApi, observeQueryApi } from './time-compare-utils';
+
+test.use({ openFeature: { flags: PINNED_FLAGS } });
 
 const DASHBOARD_UID = 'time-compare-example';
 

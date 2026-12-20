@@ -161,7 +161,7 @@ export function getConfig(opts: TimelineCoreOptions) {
     boxWidth = Math.max(1, boxWidth);
 
     const valueColor = getValueColor(seriesIdx + 1, value);
-    const fieldConfig = getFieldConfig(seriesIdx);
+    const fieldConfig = getFieldConfig(seriesIdx + 1);
     const fillColor = getFillColor(fieldConfig, valueColor);
 
     boxRectsBySeries[seriesIdx][valueIdx] = {

@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useParams } from 'react-router-dom-v5-compat';
 
 import { PageLayoutType } from '@grafana/data';
+import { t } from '@grafana/i18n';
 import {
   useFlagGrafanaPreserveDashboardLoginTabTitle,
   useFlagGrafanaPreserveLoginTabTitle,
@@ -12,8 +13,8 @@ import { Page } from 'app/core/components/Page/Page';
 import PageLoader from 'app/core/components/PageLoader/PageLoader';
 import { getNavModel } from 'app/core/selectors/navModel';
 import { rememberLoginDashboardTitle } from 'app/core/services/loginSectionTitle';
-import { isDashboardNewLayoutsEnabled } from 'app/features/dashboard/api/utils';
 import { isFullDashboardEditing } from 'app/features/dashboard-scene/scene/types/dashboard';
+import { isDashboardNewLayoutsEnabled } from 'app/features/dashboard/api/utils';
 import { useScopesServices } from 'app/features/scopes/ScopesContextProvider';
 import { useScopeActions } from 'app/features/scopes/selector/useScopeActions';
 import { useSelector } from 'app/types/store';
@@ -44,11 +45,12 @@ export function DashboardSceneRenderer({ model }: SceneComponentProps<DashboardS
     isEditing,
     layoutOrchestrator,
     planning,
-    mode,
     uid,
     title,
   } = model.useState();
-  const composerSession = mode === 'composer' ? model.getComposerSession() : undefined;
+  // A session with no tool selected stays open in any mode. Its pins and tools bar show over the dashboard and an
+  // expanded panel, where its tools work, and never in the panel editor or settings.
+  const composerSession = model.getComposerSession();
 
   const scopesServices = useScopesServices();
   const { setRedirectEnabled } = useScopeActions();
@@ -98,7 +100,20 @@ export function DashboardSceneRenderer({ model }: SceneComponentProps<DashboardS
         )
       : getNavModel(navIndex, 'dashboards/browse');
   const isSettingsOpen = editview !== undefined;
-  const soloPanelContext = useDefineSoloPanelContext(viewPanel);
+  const [viewedPanelTitle, setViewedPanelTitle] = useState<{ pathId: string; title: string }>();
+  const onViewPanelTitleChange = useCallback(
+    (panelTitle?: string) =>
+      setViewedPanelTitle(viewPanel && panelTitle ? { pathId: viewPanel, title: panelTitle } : undefined),
+    [viewPanel]
+  );
+  const soloPanelContext = useDefineSoloPanelContext(viewPanel, onViewPanelTitleChange);
+  const browserTitle =
+    viewedPanelTitle && viewedPanelTitle.pathId === viewPanel
+      ? t('dashboard-scene.dashboard-scene.text.view-panel-with-title', 'View panel {{title}}', {
+          title: viewedPanelTitle.title,
+          interpolation: { escapeValue: false },
+        })
+      : undefined;
   const isPanelEditorLoading = loadingView === 'editPanel';
   const subViewOpen = useRef(false);
 
@@ -176,7 +191,7 @@ export function DashboardSceneRenderer({ model }: SceneComponentProps<DashboardS
   return (
     <>
       {layoutOrchestrator && <layoutOrchestrator.Component model={layoutOrchestrator} />}
-      <Page navModel={navModel} pageNav={pageNav} layout={PageLayoutType.Custom}>
+      <Page navModel={navModel} pageNav={pageNav} browserTitle={browserTitle} layout={PageLayoutType.Custom}>
         {editPanel && <editPanel.Component model={editPanel} />}
         {!editPanel && <SandboxConsentBanner dashboardUid={uid} />}
         {!editPanel && (
@@ -191,7 +206,9 @@ export function DashboardSceneRenderer({ model }: SceneComponentProps<DashboardS
           />
         )}
         <DashboardOverlay dashboard={model} />
-        {dashboardComposerEnabled() && <ComposerOverAssistantEdit uid={uid} isEditing={Boolean(isEditing)} />}
+        {dashboardComposerEnabled() && (
+          <ComposerOverAssistantEdit uid={uid} isEditing={Boolean(isEditing)} sessionOpen={Boolean(composerSession)} />
+        )}
       </Page>
     </>
   );

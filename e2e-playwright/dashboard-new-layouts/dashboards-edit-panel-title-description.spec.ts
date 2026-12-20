@@ -4,12 +4,9 @@ import { type Components, type DashboardPage, type E2ESelectorGroups } from '@gr
 
 import { expect, test } from './fixtures';
 import { Controls, Panels, Sidebar } from './page-objects';
+import { PINNED_FLAGS } from './pinnedFlags';
 
-test.use({
-  featureToggles: {
-    dashboardUndoRedo: true,
-  },
-});
+test.use({ openFeature: { flags: PINNED_FLAGS } });
 
 const PAGE_UNDER_TEST = '5SdHCadmz/panel-tests-graph';
 

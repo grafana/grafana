@@ -17,9 +17,11 @@ import (
 	"github.com/grafana/grafana-plugin-sdk-go/data"
 
 	"github.com/grafana/grafana/pkg/apimachinery/errutil"
+	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/expr"
 	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/services/datasources"
+	enginerule "github.com/grafana/grafana/pkg/services/ngalert/engine/rule"
 	"github.com/grafana/grafana/pkg/services/ngalert/models"
 	"github.com/grafana/grafana/pkg/services/ngalert/writer"
 	"github.com/grafana/grafana/pkg/setting"
@@ -31,6 +33,25 @@ var logger = log.New("ngalert.eval")
 type EvaluatorFactory interface {
 	// Create builds an evaluator pipeline ready to evaluate a rule's query
 	Create(ctx EvaluationContext, condition models.Condition) (ConditionEvaluator, error)
+}
+
+// RuleEvaluatorFactory builds evaluators for engine rules. The scheduler depends on it instead of
+// EvaluatorFactory so that the engine does not need models.Condition.
+type RuleEvaluatorFactory interface {
+	CreateForRule(ctx EvaluationContext, condition enginerule.Condition) (ConditionEvaluator, error)
+}
+
+// ForRules adapts an EvaluatorFactory into a RuleEvaluatorFactory.
+func ForRules(f EvaluatorFactory) RuleEvaluatorFactory {
+	return ruleEvaluatorFactory{f}
+}
+
+type ruleEvaluatorFactory struct {
+	EvaluatorFactory
+}
+
+func (f ruleEvaluatorFactory) CreateForRule(ctx EvaluationContext, condition enginerule.Condition) (ConditionEvaluator, error) {
+	return f.Create(ctx, condition.ToModel())
 }
 
 //go:generate mockery --name ConditionEvaluator --structname ConditionEvaluatorMock --with-expecter --output eval_mocks --outpkg eval_mocks
@@ -52,6 +73,7 @@ type expressionBuilder interface {
 
 type conditionEvaluator struct {
 	pipeline          expr.DataPipeline
+	requester         identity.Requester
 	expressionService expressionExecutor
 	condition         models.Condition
 	evalTimeout       time.Duration
@@ -71,6 +93,12 @@ func (r *conditionEvaluator) EvaluateRaw(ctx context.Context, now time.Time) (re
 		}
 	}()
 
+	// Scheduled evaluations have no requester in their execution context. Use
+	// the query requester as a fallback, preserving the authenticated identity
+	// already present for previews and backtesting rather than its snapshot.
+	if _, err := identity.GetRequester(ctx); err != nil && r.requester != nil {
+		ctx = identity.WithRequester(ctx, r.requester)
+	}
 	execCtx := ctx
 	if r.evalTimeout >= 0 {
 		timeoutCtx, cancel := context.WithTimeout(ctx, r.evalTimeout)
@@ -867,6 +895,7 @@ func (e *evaluatorImpl) create(ctx context.Context, condition models.Condition, 
 		if node.RefID() == condition.Condition {
 			return &conditionEvaluator{
 				pipeline:          pipeline,
+				requester:         req.User,
 				expressionService: e.expressionService,
 				condition:         condition,
 				evalTimeout:       e.evaluationTimeout,

@@ -2432,11 +2432,16 @@ type DashboardPrompt struct {
 	Title *string `json:"title,omitempty"`
 	// The panels to answer it from. Unset for every panel in the dashboard, row, or tab the prompt is saved on.
 	Sources []DashboardPromptSource `json:"sources,omitempty"`
+	// Placement can be used to display the prompt somewhere else on the dashboard other than above the visualisations.
+	// Only prompts saved on the dashboard have a controls menu to be placed in. Rows and tabs ignore it.
+	Placement *string `json:"placement,omitempty"`
 }
 
 // NewDashboardPrompt creates a new DashboardPrompt object.
 func NewDashboardPrompt() *DashboardPrompt {
-	return &DashboardPrompt{}
+	return &DashboardPrompt{
+		Placement: (func(input string) *string { return &input })(DashboardPromptPlacement),
+	}
 }
 
 // OpenAPIModelName returns the OpenAPI model name for DashboardPrompt.
@@ -2462,6 +2467,11 @@ func NewDashboardPromptSource() *DashboardPromptSource {
 func (DashboardPromptSource) OpenAPIModelName() string {
 	return "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2beta1.DashboardPromptSource"
 }
+
+// Prompt placement. Defines where the prompt should be displayed.
+// - "inControlsMenu" renders the prompt in the dashboard controls dropdown menu
+// +k8s:openapi-gen=true
+const DashboardPromptPlacement = "inControlsMenu"
 
 // Links with references to other dashboards or external resources
 // +k8s:openapi-gen=true
@@ -2623,6 +2633,8 @@ type DashboardSpec struct {
 	LiveNow *bool `json:"liveNow,omitempty"`
 	// When set to true, the dashboard will load all panels in the dashboard when it's loaded.
 	Preload bool `json:"preload"`
+	// When set to true, dashboard controls are hidden when viewing the dashboard in kiosk mode.
+	HideControlsInKiosk *bool `json:"hideControlsInKiosk,omitempty"`
 	// Plugins only. The version of the dashboard installed together with the plugin.
 	// This is used to determine if the dashboard should be updated when the plugin is updated.
 	Revision *uint16 `json:"revision,omitempty"`

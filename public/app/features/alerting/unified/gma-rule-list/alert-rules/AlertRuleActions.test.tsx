@@ -3,6 +3,8 @@ import { render, screen, userEvent } from 'test/test-utils';
 
 import { API_GROUP, API_VERSION, type AlertRule } from '@grafana/api-clients/rtkq/rules.alerting/v0alpha1';
 import { useAssistant } from '@grafana/assistant';
+import { type GrafanaConfig, type PluginExtensionLink, PluginExtensionTypes, locationUtil } from '@grafana/data';
+import { setPluginLinksHook } from '@grafana/runtime';
 import { AnnoKeyFolder } from 'app/features/apiserver/types';
 import { AccessControlAction } from 'app/types/accessControl';
 
@@ -16,6 +18,27 @@ jest.mock('@grafana/assistant', () => ({
   useAssistant: jest.fn(),
 }));
 const mockUseAssistant = jest.mocked(useAssistant);
+
+function pluginLink(pluginId: string, title: string): PluginExtensionLink {
+  return { id: title, pluginId, title, description: title, type: PluginExtensionTypes.link, onClick: jest.fn() };
+}
+
+setPluginLinksHook(() => ({
+  links: [
+    pluginLink('grafana-slo-app', 'Edit this SLO'),
+    { ...pluginLink('grafana-slo-app', 'SLO Dashboard'), onClick: undefined, path: '/d/slo', openInNewTab: true },
+    pluginLink('other-app', 'Other plugin action'),
+  ],
+  isLoading: false,
+}));
+
+function setAppSubUrl(appSubUrl: string) {
+  locationUtil.initialize({
+    config: { appSubUrl } as GrafanaConfig,
+    getVariablesUrlParams: jest.fn(),
+    getTimeRangeForUrl: jest.fn(),
+  });
+}
 
 function setAssistantAvailable(isAvailable: boolean) {
   mockUseAssistant.mockReturnValue({
@@ -83,6 +106,7 @@ describe('AlertRuleActions', () => {
 
   afterEach(() => {
     jest.restoreAllMocks();
+    setAppSubUrl('');
   });
 
   it('shows Edit, Pause and Duplicate with write access to the rule folder and the create permission', async () => {
@@ -169,5 +193,38 @@ describe('AlertRuleActions', () => {
     await userEvent.click(await screen.findByRole('menuitem', { name: /Silence notifications/i }));
 
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
+  });
+
+  it("shows only the actions of the plugin that created the rule, not other plugins' actions", async () => {
+    const rule = ruleWithPerms();
+    rule.spec.labels = { __grafana_origin: 'plugin/grafana-slo-app' };
+    renderActions(rule);
+
+    await userEvent.click(screen.getByRole('button', { name: 'More' }));
+    expect(await screen.findByRole('menuitem', { name: 'Edit this SLO' })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Other plugin action' })).not.toBeInTheDocument();
+  });
+
+  it.each(['', '/grafana'])(
+    'links a plugin action that only has a path to that path under app subpath "%s", in a new tab',
+    async (appSubUrl) => {
+      setAppSubUrl(appSubUrl);
+      const rule = ruleWithPerms();
+      rule.spec.labels = { __grafana_origin: 'plugin/grafana-slo-app' };
+      renderActions(rule);
+
+      await userEvent.click(screen.getByRole('button', { name: 'More' }));
+      const dashboardLink = await screen.findByRole('menuitem', { name: 'SLO Dashboard' });
+      expect(dashboardLink).toHaveAttribute('href', `${appSubUrl}/d/slo`);
+      expect(dashboardLink).toHaveAttribute('target', '_blank');
+    }
+  );
+
+  it('shows no plugin actions for a rule no plugin created', async () => {
+    renderActions(ruleWithPerms());
+
+    await userEvent.click(screen.getByRole('button', { name: 'More' }));
+    expect(await screen.findByRole('menuitem', { name: /Copy link/i })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Edit this SLO' })).not.toBeInTheDocument();
   });
 });
