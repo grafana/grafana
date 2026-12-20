@@ -41,7 +41,7 @@ import (
 // its manifest alone.
 //
 //nolint:revive
-func NewV3AppInstaller(manifest v3app.Manifest, kinds []v3resource.Kind, newHandlers func(api resourceclient.APIClient) (plugin.Handlers, error)) (*defaultInstaller, error) {
+func NewV3AppInstaller(manifest v3app.GroupDefinition, kinds []v3resource.Kind, newHandlers func(api resourceclient.APIClient) (plugin.Handlers, error)) (*defaultInstaller, error) {
 	md, err := V3ManifestData(manifest)
 	if err != nil {
 		return nil, err
@@ -72,14 +72,13 @@ func NewV3AppInstaller(manifest v3app.Manifest, kinds []v3resource.Kind, newHand
 	})
 }
 
-// V3ManifestData returns a grafana-plugin-sdk-go/v3 manifest's data as the
-// installer reads it, in the grafana-app-sdk type. The two SDKs' manifests have
-// the same JSON form; fields only v3 has are dropped.
-func V3ManifestData(manifest v3app.Manifest) (*app.ManifestData, error) {
-	if manifest.ManifestData == nil {
+// V3ManifestData converts one plugin SDK group to the app SDK manifest
+// used by the installer. The shared fields have the same JSON representation.
+func V3ManifestData(manifest v3app.GroupDefinition) (*app.ManifestData, error) {
+	if manifest.IsEmpty() {
 		return nil, errors.New("the manifest has no data")
 	}
-	raw, err := json.Marshal(manifest.ManifestData)
+	raw, err := json.Marshal(manifest)
 	if err != nil {
 		return nil, fmt.Errorf("encoding the manifest: %w", err)
 	}

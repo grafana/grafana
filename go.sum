@@ -1597,10 +1597,10 @@ github.com/grafana/alerting v0.0.0-20261217195417-0bbf36bcee57 h1:TVDTMnMzu8WDkk
 github.com/grafana/alerting v0.0.0-20261217195417-0bbf36bcee57/go.mod h1:eHLjmUNZIEfKKLHf3QkK7gQucNd13TFgD1m5Z6+CpFo=
 github.com/grafana/alerting/apps/historian v0.0.0-20261124162315-60774c99f9aa h1:zAyqIV+Z1DWUaXtNkAZA5s4IdnA26pJQsI1tWohKEbY=
 github.com/grafana/alerting/apps/historian v0.0.0-20261124162315-60774c99f9aa/go.mod h1:T6fPU/JU2ClxBeonpv8CWVfFEikJhcs5036J2byhpQk=
-github.com/grafana/authlib v0.0.0-20261215163247-eb72f3808904 h1:PFhju3oz8X+bNdLfzRmsiSp8rBPSlSYf6nROxaLqPSI=
-github.com/grafana/authlib v0.0.0-20261215163247-eb72f3808904/go.mod h1:sCuwbSUWVNbarc0ujergZigaeY4zsawOaSUu+ZtMrAE=
-github.com/grafana/authlib/types v0.0.0-20261211011153-4b874a68d322 h1:p0u6WhCxi8J29KEAAydlnMyRJuQ8CywmL54Yex8Ph/E=
-github.com/grafana/authlib/types v0.0.0-20261211011153-4b874a68d322/go.mod h1:iF7SaqGTzHn5LHUVaxuuVn1PW3F8HYEF+d3bl/aSZ10=
+github.com/grafana/authlib v0.0.0-20261219071304-dc464b17feec h1:Gm8irYYBiuxR040vacpt20gQtRlwaqOAewE/10gfo+w=
+github.com/grafana/authlib v0.0.0-20261219071304-dc464b17feec/go.mod h1:sCuwbSUWVNbarc0ujergZigaeY4zsawOaSUu+ZtMrAE=
+github.com/grafana/authlib/types v0.0.0-20261219071304-dc464b17feec h1:dRgezAoE8N6S/FsHdw+i9JG388TCYE0WaZSzEKMsvDw=
+github.com/grafana/authlib/types v0.0.0-20261219071304-dc464b17feec/go.mod h1:iF7SaqGTzHn5LHUVaxuuVn1PW3F8HYEF+d3bl/aSZ10=
 github.com/grafana/dataplane/examples v0.0.1 h1:K9M5glueWyLoL4//H+EtTQq16lXuHLmOhb6DjSCahzA=
 github.com/grafana/dataplane/examples v0.0.1/go.mod h1:h5YwY8s407/17XF5/dS8XrUtsTVV2RnuW8+m1Mp46mg=
 github.com/grafana/dataplane/sdata v0.0.10 h1:mQaAfxW8O0H6Y/RHB0OABhG0CGSoCQuitFe5F5Q0KSQ=
@@ -1633,8 +1633,8 @@ github.com/grafana/grafana-openapi-client-go v0.0.0-20231213163343-bd475d63fb79 
 github.com/grafana/grafana-openapi-client-go v0.0.0-20231213163343-bd475d63fb79/go.mod h1:wc6Hbh3K2TgCUSfBC/BOzabItujtHMESZeFk5ZhdxhQ=
 github.com/grafana/grafana-plugin-sdk-go v0.303.3 h1:y+7srYQh/ifsEP8V8aqMDqcPTgh3Txvd6ElcFK1gYAk=
 github.com/grafana/grafana-plugin-sdk-go v0.303.3/go.mod h1:RcLmeqT/wCdyFqOF35Qqfcz3ZB6i4OwvFtvqIj2SnWk=
-github.com/grafana/grafana-plugin-sdk-go/v3 v3.0.0-alpha.3 h1:U7OCBfH/VVkmLZWDSh220xNucmsZ1QQPb8bwjCSqzIE=
-github.com/grafana/grafana-plugin-sdk-go/v3 v3.0.0-alpha.3/go.mod h1:jLaxM219LFmo4kGkFxK3QKRrQaTXP4FLUIN/Llw+CHI=
+github.com/grafana/grafana-plugin-sdk-go/v3 v3.0.0-alpha.4.0.20261220105019-040ea842f273 h1:kuBVJur9Qk9ahs/Ob52SLdXso2KletrHN4jC5uICt6M=
+github.com/grafana/grafana-plugin-sdk-go/v3 v3.0.0-alpha.4.0.20261220105019-040ea842f273/go.mod h1:mAWFG8t7RygxEJvz+7O4x+rqmRv7OJKCcJ2nBFP16TQ=
 github.com/grafana/loki/pkg/push v0.0.0-20250823105456-332df2b20000 h1:/5LKSYgLmAhwA4m6iGUD4w1YkydEWWjazn9qxCFT8W0=
 github.com/grafana/loki/pkg/push v0.0.0-20250823105456-332df2b20000/go.mod h1:/ZklAgE1i4f3Z8uriXwESmCr1VLF8lBGaJspuaGuf78=
 github.com/grafana/memberlist v0.3.1-0.20260515134459-1798cf41aca7 h1:F5hMoc+tCK4AeUKfaL1XFEVEPSg+eKQe712fsSO/JA0=

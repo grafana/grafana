@@ -134,8 +134,8 @@ require (
 	github.com/gorilla/websocket v1.5.4-0.20250319132907-e064f32e3674 // @grafana/grafana-app-platform-squad
 	github.com/grafana/alerting v0.0.0-20261217195417-0bbf36bcee57 // @grafana/alerting-backend
 	github.com/grafana/alerting/apps/historian v0.0.0-20261124162315-60774c99f9aa // @grafana/alerting-backend
-	github.com/grafana/authlib v0.0.0-20261215163247-eb72f3808904 // @grafana/identity-access-team
-	github.com/grafana/authlib/types v0.0.0-20261211011153-4b874a68d322 // @grafana/identity-access-team
+	github.com/grafana/authlib v0.0.0-20261219071304-dc464b17feec // @grafana/identity-access-team
+	github.com/grafana/authlib/types v0.0.0-20261219071304-dc464b17feec // @grafana/identity-access-team
 	github.com/grafana/dataplane/examples v0.0.1 // @grafana/observability-metrics
 	github.com/grafana/dataplane/sdata v0.0.10 // @grafana/observability-metrics
 	github.com/grafana/dskit v0.0.0-20260907092321-7585a53bb600 // @grafana/grafana-backend-group
@@ -151,7 +151,7 @@ require (
 	github.com/grafana/grafana-google-sdk-go v0.4.2 // @grafana/data-sources-plugins
 	github.com/grafana/grafana-openapi-client-go v0.0.0-20231213163343-bd475d63fb79 // @grafana/grafana-backend-group
 	github.com/grafana/grafana-plugin-sdk-go v0.303.3 // @grafana/grafana-catalog
-	github.com/grafana/grafana-plugin-sdk-go/v3 v3.0.0-alpha.3 // @grafana/grafana-app-platform-squad
+	github.com/grafana/grafana-plugin-sdk-go/v3 v3.0.0-alpha.4.0.20261220105019-040ea842f273 // @grafana/grafana-app-platform-squad
 	github.com/grafana/grafana/apps/advisor v0.0.0 // @grafana/grafana-catalog
 	github.com/grafana/grafana/apps/alerting/alertenrichment v0.0.0 // @grafana/alerting-backend
 	github.com/grafana/grafana/apps/alerting/alertrulequality v0.0.0 // @grafana/alerting-backend

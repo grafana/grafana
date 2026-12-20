@@ -52,13 +52,12 @@ type wrappedInstaller struct {
 	appsdk.AppInstaller
 }
 
-func v3TestManifest() v3app.Manifest {
-	return v3app.Manifest{ManifestData: &v3app.ManifestData{
-		AppName:          "widget",
+func v3TestManifest() v3app.GroupDefinition {
+	return v3app.GroupDefinition{
 		Group:            "widget.grafana.app",
 		PreferredVersion: "v1",
 		Versions:         []v3app.ManifestVersion{{Name: "v1", Served: true}},
-	}}
+	}
 }
 
 func TestCoreAppHandlers(t *testing.T) {

@@ -91,21 +91,20 @@ var widgetKinds = []v3resource.Kind{
 		}}))},
 }
 
-func widgetManifest() v3app.Manifest {
+func widgetManifest() v3app.GroupDefinition {
 	adm := &v3app.AdmissionCapabilities{
 		Mutation:   &v3app.MutationCapability{Operations: []v3app.AdmissionOperation{v3app.AdmissionOperationCreate}},
 		Validation: &v3app.ValidationCapability{Operations: []v3app.AdmissionOperation{v3app.AdmissionOperationCreate, v3app.AdmissionOperationUpdate}},
 	}
 	kind := v3app.ManifestVersionKind{Kind: "Widget", Plural: "Widgets", Resource: "widgets", Scope: "Namespaced", Conversion: true, Admission: adm}
-	return v3app.Manifest{ManifestData: &v3app.ManifestData{
-		AppName:          "widget",
+	return v3app.GroupDefinition{
 		Group:            widgetGroup,
 		PreferredVersion: "v1",
 		Versions: []v3app.ManifestVersion{
 			{Name: "v0alpha1", Served: true, Kinds: []v3app.ManifestVersionKind{kind}},
 			{Name: "v1", Served: true, Kinds: []v3app.ManifestVersionKind{kind}},
 		},
-	}}
+	}
 }
 
 // widgetConversion converts widgets by changing apiVersion: the versions have
@@ -220,7 +219,7 @@ func TestV3ManifestData(t *testing.T) {
 	require.NotNil(t, k.Admission)
 	assert.Equal(t, []app.AdmissionOperation{app.AdmissionOperationCreate}, k.Admission.Mutation.Operations)
 
-	_, err = V3ManifestData(v3app.Manifest{})
+	_, err = V3ManifestData(v3app.GroupDefinition{})
 	assert.Error(t, err)
 }
 

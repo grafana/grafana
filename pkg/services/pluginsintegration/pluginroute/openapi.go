@@ -86,28 +86,12 @@ func (b *manifestBuilder) buildOpenAPI(version string, installed map[string]*spe
 	// The app SDK and plugin SDK share the manifest wire format. Filter custom
 	// operations before conversion so the document follows routeMux's policy.
 	manifest := *b.manifest
-	// APIGroup already selected the version. Avoid reordering it again in
-	// SDK alpha.3, which loses a preferred version in the middle of the list.
-	manifest.PreferredVersion = ""
 	manifest.Versions = slices.Clone(manifest.Versions)
 	custom := map[string]bool{}
 	for i, v := range manifest.Versions {
 		paths := map[string]spec3.PathProps{}
 		if v.Name == version {
 			for _, route := range parseManifestRoutes(v, ignoreSkipped) {
-				// SDK alpha.3 can drop empty operations during its JSON copy.
-				// Apply the SDK's operationId rule before handing it the paths.
-				ops := sdkroutes.Operations(&route.Operations)
-				for method, op := range ops {
-					if strings.TrimSpace(op.OperationId) == "" {
-						logging.DefaultLogger.Warn("skipping manifest operation without operationId in OpenAPI",
-							"group", b.group, "version", version, "path", route.Declared, "method", method)
-						route.Operations = withoutOperation(route.Operations, method)
-					}
-				}
-				if len(sdkroutes.Operations(&route.Operations)) == 0 {
-					continue
-				}
 				paths[route.Declared] = route.Operations
 				custom["/apis/"+b.group+"/"+version+"/"+route.SpecPath] = true
 			}
@@ -118,7 +102,7 @@ func (b *manifestBuilder) buildOpenAPI(version string, installed map[string]*spe
 	if err != nil {
 		return nil, fmt.Errorf("encode app manifest: %w", err)
 	}
-	var data sdkapp.ManifestData
+	var data sdkapp.GroupDefinition
 	if err := json.Unmarshal(raw, &data); err != nil {
 		return nil, fmt.Errorf("decode plugin SDK manifest: %w", err)
 	}

@@ -149,14 +149,20 @@ func TestSDKLocalTokenRoundTrip(t *testing.T) {
 	}
 }
 
-// sdkManifest converts an app-sdk manifest to the plugin SDK's, which has the
-// same JSON form.
-func sdkManifest(t *testing.T, m *app.ManifestData) sdkapp.ManifestData {
+func sdkManifest(t *testing.T, m *app.ManifestData) sdkapp.PluginManifest {
 	t.Helper()
-	raw, err := json.Marshal(m)
-	require.NoError(t, err)
-	var out sdkapp.ManifestData
-	require.NoError(t, json.Unmarshal(raw, &out))
+	out := sdkapp.PluginManifest{APIs: []sdkapp.GroupDefinition{{Group: m.Group}}}
+	if permissions := m.ExtraPermissions; permissions != nil {
+		convert := func(kinds []app.KindPermission) []sdkapp.KindPermission {
+			raw, err := json.Marshal(kinds)
+			require.NoError(t, err)
+			var result []sdkapp.KindPermission
+			require.NoError(t, json.Unmarshal(raw, &result))
+			return result
+		}
+		out.Access.Kinds = convert(permissions.AccessKinds)
+		out.Access.Delegated = convert(permissions.DelegatedAccessKinds)
+	}
 	return out
 }
 

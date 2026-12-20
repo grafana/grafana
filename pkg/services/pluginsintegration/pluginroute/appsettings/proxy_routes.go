@@ -3,7 +3,6 @@ package appsettings
 import (
 	"errors"
 	"net/http"
-	"strings"
 
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/kube-openapi/pkg/spec3"
@@ -25,7 +24,7 @@ type settingsRoutes struct {
 	// proxy are the proxy subresource's routes, or nil when it has none.
 	proxy *proxyRoutes
 
-	// resources are the resources subresource's routes, relative to it, for
+	// resources are the resources subresource's declared paths for
 	// publishing. The plugin serves its resources, so every request is passed
 	// on, not only those of these routes.
 	resources map[string]spec3.PathProps
@@ -42,7 +41,7 @@ type proxyRoutes struct {
 	// routes holds each route's plugin route by method, by its declared path.
 	routes map[string]map[string]*plugins.Route
 
-	// paths are the routes' OpenAPI paths relative to the proxy subresource,
+	// paths are the routes' OpenAPI paths as declared,
 	// without what they forward to, for publishing.
 	paths map[string]spec3.PathProps
 }
@@ -82,7 +81,7 @@ func compileSettingsRoutes(settings *app.ManifestData) (*settingsRoutes, error) 
 	for _, r := range parsed {
 		switch {
 		case definition.IsBelow(r.Declared, definition.SettingsResourcesRoot):
-			compiled.resources[relativeSpecPath(r.SpecPath, definition.SettingsResourcesRoot)] = r.Operations
+			compiled.resources[r.Declared] = r.Operations
 		case definition.IsBelow(r.Declared, definition.SettingsProxyRoot):
 			byMethod := map[string]*plugins.Route{}
 			for method, op := range manifestroutes.Operations(&r.Operations) {
@@ -94,7 +93,7 @@ func compileSettingsRoutes(settings *app.ManifestData) (*settingsRoutes, error) 
 			}
 			proxy.routes[r.Declared] = byMethod
 			proxied = append(proxied, r)
-			proxy.paths[relativeSpecPath(r.SpecPath, definition.SettingsProxyRoot)] = definition.WithoutProxyExtension(r.Operations)
+			proxy.paths[r.Declared] = definition.WithoutProxyExtension(r.Operations)
 		}
 	}
 	if len(proxied) > 0 {
@@ -102,12 +101,6 @@ func compileSettingsRoutes(settings *app.ManifestData) (*settingsRoutes, error) 
 		compiled.proxy = proxy
 	}
 	return compiled, nil
-}
-
-// relativeSpecPath returns a route's published path below a subresource root.
-func relativeSpecPath(specPath, root string) string {
-	rest := strings.TrimPrefix(specPath, strings.TrimPrefix(root, "/"))
-	return strings.TrimPrefix(rest, "/")
 }
 
 // routeFor returns the plugin route a request is forwarded with. ServeMux

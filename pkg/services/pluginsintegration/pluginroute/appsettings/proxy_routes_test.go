@@ -237,24 +237,23 @@ func TestManifestDeclaredProxyRoutes(t *testing.T) {
 }
 
 func TestOpenAPIPublishesProxyRoutes(t *testing.T) {
-	const item = "/apis/" + exampleApp + "/v0alpha1/namespaces/{namespace}/app/{name}"
+	const item = "/apis/" + exampleApp + "/v0alpha1/namespaces/{namespace}/app/instance"
 	publish := func(plugin definition.PluginDefinition) map[string]*spec3.Path {
 		b := &Builder{group: exampleApp, pluginJSON: plugin.JSONData, settings: plugin.Settings,
 			opts: Options{RegisterProxy: true}}
-		oas := &spec3.OpenAPI{
-			Paths: &spec3.Paths{Paths: map[string]*spec3.Path{item: {PathProps: spec3.PathProps{
-				Parameters: []*spec3.Parameter{
-					{ParameterProps: spec3.ParameterProps{Name: "namespace", In: "path", Required: true, Schema: spec.StringProperty()}},
-					{ParameterProps: spec3.ParameterProps{Name: "name", In: "path", Required: true, Schema: spec.StringProperty()}},
-				},
-			}}}},
-			Components: &spec3.Components{Schemas: map[string]*spec.Schema{}},
-		}
-		require.NoError(t, b.addSubresourcePaths(oas, item, apppluginV0.VERSION))
+		oas, err := b.PostProcessOpenAPI(&spec3.OpenAPI{Info: &spec.Info{}})
+		require.NoError(t, err)
 		return oas.Paths.Paths
 	}
 
-	paths := publish(pluginWithRoutes(exampleRoutes("https://example")))
+	plugin := pluginWithRoutes(exampleRoutes("https://example"))
+	disabled := &Builder{group: exampleApp, pluginJSON: plugin.JSONData, settings: plugin.Settings}
+	doc, err := disabled.PostProcessOpenAPI(&spec3.OpenAPI{Info: &spec.Info{}})
+	require.NoError(t, err)
+	for path := range doc.Paths.Paths {
+		require.NotContains(t, path, "/proxy/")
+	}
+	paths := publish(plugin)
 	require.NotContains(t, paths, item+"/proxy", "the routes replace the opaque proxy path")
 	require.NotContains(t, paths, item+"/proxy/health/", "the trailing slash copies are not published")
 	items := paths[item+"/proxy/api/items/{id}"]
@@ -262,7 +261,9 @@ func TestOpenAPIPublishesProxyRoutes(t *testing.T) {
 	require.NotNil(t, items.Get)
 	require.Nil(t, items.Post)
 	require.Equal(t, []string{"Settings"}, items.Get.Tags)
-	require.Len(t, items.Parameters, 2, "the settings path parameters are documented")
+	require.Len(t, items.Get.Parameters, 2)
+	require.Equal(t, "id", items.Get.Parameters[0].Name)
+	require.Equal(t, "namespace", items.Get.Parameters[1].Name)
 	require.Contains(t, paths, item+"/proxy/api/{path}", "a catch-all is published as an ordinary parameter")
 	require.Equal(t, "proxyGetApiItemsId", items.Get.OperationId, "an unnamed operation is named by its route")
 	require.Equal(t, "proxyDeleteApiPath", paths[item+"/proxy/api/{path}"].Delete.OperationId)
@@ -284,47 +285,31 @@ func TestOpenAPIPublishesProxyRoutes(t *testing.T) {
 	require.Contains(t, declared, item+"/proxy/v2/{path}")
 }
 
-func TestSubresourceOperationID(t *testing.T) {
-	require.Equal(t, "proxyPostFleetManagementApiSetK8sInstrumentation",
-		subresourceOperationID(http.MethodPost, "proxy", "/fleet-management-api/set-k8s-instrumentation"))
-	require.Equal(t, "resourcesGetThingsIdPath", subresourceOperationID(http.MethodGet, "resources", "things/{id}/{path:*}"))
-}
-
 func TestOpenAPIPublishesResourceRoutes(t *testing.T) {
-	const item = "/apis/" + exampleApp + "/v0alpha1/namespaces/{namespace}/app/{name}"
+	const item = "/apis/" + exampleApp + "/v0alpha1/namespaces/{namespace}/app/instance"
 	b := &Builder{group: exampleApp}
-	newSpec := func() *spec3.OpenAPI {
-		return &spec3.OpenAPI{
-			Paths: &spec3.Paths{Paths: map[string]*spec3.Path{item: {PathProps: spec3.PathProps{
-				Parameters: []*spec3.Parameter{
-					{ParameterProps: spec3.ParameterProps{Name: "namespace", In: "path", Required: true, Schema: spec.StringProperty()}},
-					{ParameterProps: spec3.ParameterProps{Name: "name", In: "path", Required: true, Schema: spec.StringProperty()}},
-				},
-			}}}},
-			Components: &spec3.Components{Schemas: map[string]*spec.Schema{}},
-		}
-	}
-
-	oas := newSpec()
-	require.NoError(t, b.addSubresourcePaths(oas, item, apppluginV0.VERSION))
+	oas, err := b.PostProcessOpenAPI(&spec3.OpenAPI{Info: &spec.Info{}})
+	require.NoError(t, err)
 	require.Contains(t, oas.Paths.Paths, item+"/resources", "without declared routes, the opaque resources path is published")
 
 	plugin := pluginWithRoutes(nil, manifestDeclaring(map[string]spec3.PathProps{
 		declaredResources + "things/{id}": {Get: &spec3.Operation{OperationProps: spec3.OperationProps{OperationId: "getThing"}}},
 	}))
 	b = &Builder{group: exampleApp, pluginJSON: plugin.JSONData, settings: plugin.Settings}
-	oas = newSpec()
-	require.NoError(t, b.addSubresourcePaths(oas, item, apppluginV0.VERSION))
+	oas, err = b.PostProcessOpenAPI(&spec3.OpenAPI{Info: &spec.Info{}})
+	require.NoError(t, err)
 	require.NotContains(t, oas.Paths.Paths, item+"/resources", "the routes replace the opaque resources path")
 	thing := oas.Paths.Paths[item+"/resources/things/{id}"]
 	require.NotNil(t, thing)
 	require.Equal(t, "getThing", thing.Get.OperationId)
 	require.Equal(t, []string{"Settings"}, thing.Get.Tags)
-	require.Len(t, thing.Parameters, 3, "the settings path parameters are documented with the route's own")
+	require.Len(t, thing.Parameters, 1)
+	require.Equal(t, "id", thing.Parameters[0].Name)
+	require.Equal(t, "namespace", thing.Get.Parameters[0].Name)
 }
 
 func TestOpenAPIPublishesSettingsManifestComponents(t *testing.T) {
-	const item = "/apis/" + exampleApp + "/v0alpha1/namespaces/{namespace}/app/{name}"
+	const item = "/apis/" + exampleApp + "/v0alpha1/namespaces/{namespace}/app/instance"
 	base := manifestDeclaring(map[string]spec3.PathProps{
 		declaredResources + "things": {Get: &spec3.Operation{OperationProps: spec3.OperationProps{
 			Responses: &spec3.Responses{ResponsesProps: spec3.ResponsesProps{StatusCodeResponses: map[int]*spec3.Response{
@@ -334,33 +319,24 @@ func TestOpenAPIPublishesSettingsManifestComponents(t *testing.T) {
 	})
 	things := &spec3.Response{ResponseProps: spec3.ResponseProps{Description: "things"}}
 	base.Versions[0].OpenAPI.Components = app.ManifestVersionOpenAPIComponents{
-		Schemas:   map[string]spec.Schema{"Thing": *spec.StringProperty(), "Settings": *spec.StringProperty()},
+		Schemas:   map[string]spec.Schema{"Thing": *spec.StringProperty(), "SettingsSpec": *spec.StringProperty()},
 		Responses: map[string]*spec3.Response{"Things": things},
 	}
 	plugin := pluginWithRoutes(nil, base)
 	b := &Builder{group: exampleApp, pluginJSON: plugin.JSONData, settings: plugin.Settings}
 
-	generated := &spec.Schema{SchemaProps: spec.SchemaProps{Type: []string{"object"}}}
-	oas := &spec3.OpenAPI{
-		Paths: &spec3.Paths{Paths: map[string]*spec3.Path{item: {PathProps: spec3.PathProps{
-			Parameters: []*spec3.Parameter{
-				{ParameterProps: spec3.ParameterProps{Name: "namespace", In: "path", Required: true, Schema: spec.StringProperty()}},
-				{ParameterProps: spec3.ParameterProps{Name: "name", In: "path", Required: true, Schema: spec.StringProperty()}},
-			},
-		}}}},
-		Components: &spec3.Components{Schemas: map[string]*spec.Schema{"Settings": generated}},
-	}
-	require.NoError(t, b.addSubresourcePaths(oas, item, apppluginV0.VERSION))
+	oas, err := b.PostProcessOpenAPI(&spec3.OpenAPI{Info: &spec.Info{}})
+	require.NoError(t, err)
 	require.Contains(t, oas.Paths.Paths, item+"/resources/things")
 	require.Contains(t, oas.Components.Schemas, "Thing")
-	require.Same(t, things, oas.Components.Responses["Things"], "the route's reference resolves")
-	require.Same(t, generated, oas.Components.Schemas["Settings"], "a generated component is not replaced")
+	require.Equal(t, things, oas.Components.Responses["Things"], "the route's reference resolves")
+	require.NotEqual(t, spec.StringProperty(), oas.Components.Schemas["SettingsSpec"], "a generated component is not replaced")
 }
 
 // A route declared with a trailing slash is published with it, so it does not
 // replace a route declared without one.
 func TestOpenAPIKeepsDeclaredTrailingSlashes(t *testing.T) {
-	const item = "/apis/" + exampleApp + "/v0alpha1/namespaces/{namespace}/app/{name}"
+	const item = "/apis/" + exampleApp + "/v0alpha1/namespaces/{namespace}/app/instance"
 	get := &spec3.Operation{OperationProps: spec3.OperationProps{Responses: &spec3.Responses{}}}
 	base := manifestDeclaring(map[string]spec3.PathProps{
 		declaredResources + "things/": {Get: get},
@@ -368,12 +344,8 @@ func TestOpenAPIKeepsDeclaredTrailingSlashes(t *testing.T) {
 	})
 	plugin := pluginWithRoutes(nil, base)
 	b := &Builder{group: exampleApp, pluginJSON: plugin.JSONData, settings: plugin.Settings}
-	oas := &spec3.OpenAPI{
-		Paths:      &spec3.Paths{Paths: map[string]*spec3.Path{item: {}}},
-		Components: &spec3.Components{Schemas: map[string]*spec.Schema{}},
-	}
-
-	require.NoError(t, b.addSubresourcePaths(oas, item, apppluginV0.VERSION))
+	oas, err := b.PostProcessOpenAPI(&spec3.OpenAPI{Info: &spec.Info{}})
+	require.NoError(t, err)
 	require.NotNil(t, oas.Paths.Paths[item+"/resources/things/"].Get)
 	require.NotNil(t, oas.Paths.Paths[item+"/resources/things"].Post)
 }

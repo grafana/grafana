@@ -9,7 +9,10 @@ Only `app` is an API server resource. `SubresourceHandler` serves `health`,
 `resources` and `proxy` as plain HTTP handlers mounted inside the API server's
 handler chain, so they are authenticated and authorized like `app`, and dispatch
 on the request info the chain adds. They are not listed in discovery;
-`PostProcessOpenAPI` documents them.
+`PostProcessOpenAPI` passes the compiled routes and settings kind to
+`grafana-plugin-sdk-go/v3/openapi.Build`. The SDK names legacy operations
+that lack IDs and preserves explicit IDs. Grafana includes proxy paths only
+when enabled and removes writes to the instance in read-only mode.
 
 The object's `spec` is the plugin's settings (its `jsonData`), with no enabled flag:
 settings that exist are enabled. Creating them installs the plugin and deleting
