@@ -338,7 +338,7 @@ function joinTabular(tables: AlignedData[], outer = false) {
      *
      * Also keep track of unmatched or null left values for outer join, since we'll need to include these
      */
-    let matchedKeys = new Set();
+    const matchedKeys = new Set<string>();
     let unmatchedLeft = [];
     let unmatchedRight = [];
 
@@ -358,7 +358,8 @@ function joinTabular(tables: AlignedData[], outer = false) {
         if (idxs != null) {
           matched.push([i, idxs]);
           count += idxs.length;
-          outer && matchedKeys.add(v);
+          // Enumerating the right index yields string keys even for numeric fields.
+          outer && matchedKeys.add(String(v));
         } else if (outer) {
           unmatchedLeft.push(i);
         }
