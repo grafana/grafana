@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/cenkalti/backoff/v7"
@@ -65,4 +66,24 @@ func TestRetryOptions_DelaysWithinBounds(t *testing.T) {
 		require.GreaterOrEqual(t, d, initialDelay)
 		require.LessOrEqual(t, d, maxDelay)
 	}
+}
+
+func TestRetryOptions_NoElapsedTimeLimit(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		cfg := RetryConfig{
+			MaxAttempts:       3,
+			InitialRetryDelay: time.Second,
+			MaxRetryDelay:     time.Second,
+		}
+
+		attempts := 0
+		_, err := backoff.Retry(context.Background(), func() (struct{}, error) {
+			attempts++
+			time.Sleep(10 * time.Minute)
+			return struct{}{}, errors.New("failed")
+		}, retryOptions(cfg)...)
+
+		require.ErrorIs(t, err, backoff.ErrExhausted)
+		require.Equal(t, int(cfg.MaxAttempts), attempts)
+	})
 }

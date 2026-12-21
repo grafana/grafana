@@ -298,8 +298,10 @@ func (r *recordingRule) doEvaluate(ctx context.Context, ev *Evaluation) {
 	switch {
 	case cancelled:
 		return
-	case errors.Is(err, backoff.ErrExhausted), errors.Is(err, backoff.ErrMaxElapsedTime):
+	case errors.Is(err, backoff.ErrExhausted):
 		logger.Error("Recording rule evaluation failed after all attempts", "lastError", latestError)
+	case errors.Is(err, backoff.ErrPermanent):
+		// Non-retryable error: record the failure below.
 	case err != nil && ctx.Err() != nil:
 		logger.Error("Context has been cancelled while backing off", "attempt", attempt)
 		return
