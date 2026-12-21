@@ -587,7 +587,6 @@ func (s *Service) getCachedTeamsPermissions(ctx context.Context, user identity.R
 
 func (s *Service) ClearUserPermissionCache(user identity.Requester) {
 	accesscontrol.ClearManagedPermissionCache(s.cache.ExclusiveDelete, accesscontrol.GetUserDirectPermissionCacheKey(user))
-	s.cache.ExclusiveDelete(accesscontrol.GetZanzanaUserPermissionCacheKey(user))
 }
 
 func (s *Service) DeleteUserPermissions(ctx context.Context, orgID int64, userID int64) error {

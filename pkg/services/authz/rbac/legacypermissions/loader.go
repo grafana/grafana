@@ -460,12 +460,11 @@ func recordCacheError(ctx context.Context, operation string, err error) {
 }
 
 // ClearUserPermissionCache removes the direct entries for both filtering policies
-// and the Zanzana entry of the user in the tenant of ctx. Remote callers cannot
+// of the user in the tenant of ctx. Remote callers cannot
 // reach it; remote entries expire after the TTL.
 func (l *Loader) ClearUserPermissionCache(ctx context.Context, user identity.Requester) error {
 	var errs []error
 	deleteEntry := func(key string) { errs = append(errs, l.deleteEntry(ctx, tenantCacheKey(ctx, key))) }
 	ac.ClearManagedPermissionCache(deleteEntry, ac.GetUserDirectPermissionCacheKey(user))
-	deleteEntry(ac.GetZanzanaUserPermissionCacheKey(user))
 	return errors.Join(errs...)
 }
