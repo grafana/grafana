@@ -86,7 +86,7 @@ The bar gauge visualization also supports multiple records (rows) in the dataset
 | ----- | ------ | ------ | ------ |
 | Row1  | 5      | 3      | 2      |
 | Row2  | 10     | 6      | 4      |
-| Row3  | 20     | 8      | 2      |
+| Row3  | 20     | 8      | 7      |
 
 ![Bar gauge with multiple rows of data displaying last row](/media/docs/grafana/panels-visualizations/screenshot-grafana-12.1-bargauge-example4.png)
 
