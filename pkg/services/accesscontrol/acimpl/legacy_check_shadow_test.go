@@ -90,6 +90,7 @@ func TestLegacyCheckShadowSnapshotsResolverCredentials(t *testing.T) {
 				allowed, err := ac.Evaluate(ctx, checkShadowUser(), accesscontrol.EvalPermission("folders:read", "folders:uid:allowed"))
 				caller.IDToken = "replaced-token"
 				caller.UserUID = "replaced-user"
+				caller.UserID = 99
 				close(release)
 				synctest.Wait()
 
@@ -99,6 +100,9 @@ func TestLegacyCheckShadowSnapshotsResolverCredentials(t *testing.T) {
 				require.NotNil(t, received)
 				require.Equal(t, "user:"+callerUID, received.GetUID())
 				require.Equal(t, "original-token", received.GetIDToken())
+				internalID, internalIDErr := received.GetInternalID()
+				require.NoError(t, internalIDErr)
+				require.Equal(t, int64(7), internalID)
 				require.Equal(t, int64(12), received.GetOrgID())
 				require.Equal(t, "org-12", received.GetNamespace())
 				require.Empty(t, received.GetPermissions())

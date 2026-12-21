@@ -47,6 +47,7 @@ type legacyResolverCredentialsKey struct{}
 
 type legacyResolverCredentials struct {
 	subject   string
+	userID    int64
 	namespace string
 	orgID     int64
 	idToken   string
@@ -63,18 +64,31 @@ func (s *embeddedLegacyCheckServer) withLegacyResolverCredentials(ctx context.Co
 	}
 
 	namespace := caller.GetNamespace()
+	namespaceOrgID := caller.GetOrgID()
+	if namespaceOrgID == accesscontrol.NoOrgID || namespaceOrgID == accesscontrol.GlobalOrgID {
+		// Match the request builder's instance anchor without treating a global
+		// organization ID as a tenant namespace.
+		if namespace == "" || namespace == types.OrgNamespaceFormatter(namespaceOrgID) {
+			const globalNamespaceAnchorOrgID int64 = 1
+			namespaceOrgID, namespace = globalNamespaceAnchorOrgID, ""
+		}
+	}
 	if namespace == "" && s.service.legacyScopeNamespace != nil {
-		namespace = s.service.legacyScopeNamespace(caller.GetOrgID())
+		namespace = s.service.legacyScopeNamespace(namespaceOrgID)
 	}
 
 	// In-process gRPC strips context values. Preserve only credentials for downstream
 	// API calls; the resolver must verify the checked subject before using them.
-	return context.WithValue(ctx, legacyResolverCredentialsKey{}, legacyResolverCredentials{
+	credentials := legacyResolverCredentials{
 		subject:   caller.GetUID(),
 		namespace: namespace,
 		orgID:     caller.GetOrgID(),
 		idToken:   caller.GetIDToken(),
-	})
+	}
+	if userID, err := caller.GetInternalID(); err == nil {
+		credentials.userID = userID
+	}
+	return context.WithValue(ctx, legacyResolverCredentialsKey{}, credentials)
 }
 
 func (s *embeddedLegacyCheckServer) legacyShadowCheck(ctx context.Context, req *authzv1.LegacyCheckRequest) (response *authzv1.LegacyCheckResponse, err error) {

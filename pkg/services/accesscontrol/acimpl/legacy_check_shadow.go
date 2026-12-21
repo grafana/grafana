@@ -142,6 +142,9 @@ func (s *legacyCheckShadow) evaluate(ctx context.Context, ac *AccessControl, use
 					Namespace: caller.GetNamespace(),
 					IDToken:   caller.GetIDToken(),
 				}
+				if userID, err := caller.GetInternalID(); err == nil {
+					resolverCaller.UserID = userID
+				}
 			}
 
 			var expected, actual bool

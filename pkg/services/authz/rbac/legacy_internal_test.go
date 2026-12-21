@@ -31,6 +31,7 @@ import (
 	"github.com/grafana/grafana/pkg/services/authz/rbac/store"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/services/org"
+	"github.com/grafana/grafana/pkg/services/user"
 )
 
 const (
@@ -41,16 +42,32 @@ const (
 func TestLegacyCheckResolverCredentials(t *testing.T) {
 	for _, mode := range []string{"primary", "shadow", "ordinary server"} {
 		for _, tc := range []struct {
-			name        string
-			modify      func(*identity.StaticRequester)
-			wantToken   bool
-			noCaller    bool
-			subjectType types.IdentityType
-			cloud       bool
+			name           string
+			modify         func(*identity.StaticRequester)
+			wantToken      bool
+			noCaller       bool
+			subjectType    types.IdentityType
+			cloud          bool
+			numericCaller  bool
+			subject        string
+			resolvedUserID int64
+			globalOrgID    *int64
 		}{
 			{name: "matching user", wantToken: true},
 			{name: "matching cloud user", cloud: true, wantToken: true},
 			{name: "matching service account", subjectType: types.TypeServiceAccount, wantToken: true},
+			{name: "numeric ID fallback", numericCaller: true, subject: "1", wantToken: true},
+			{name: "numeric service account ID fallback", numericCaller: true, subjectType: types.TypeServiceAccount, subject: "1", wantToken: true},
+			{name: "numeric fallback for different user", numericCaller: true, subject: "2", resolvedUserID: 2},
+			{name: "numeric UID is not another users ID", subject: "1", modify: func(c *identity.StaticRequester) { c.UserUID, c.UserID = "1", 2 }},
+			{name: "global user", globalOrgID: ptr.To(int64(accesscontrol.GlobalOrgID)), wantToken: true},
+			{name: "user without organization", globalOrgID: ptr.To(int64(accesscontrol.NoOrgID)), wantToken: true},
+			{name: "global numeric fallback", globalOrgID: ptr.To(int64(accesscontrol.GlobalOrgID)), numericCaller: true, subject: "1", wantToken: true},
+			{name: "global namespace inferred", globalOrgID: ptr.To(int64(accesscontrol.GlobalOrgID)), modify: func(c *identity.StaticRequester) { c.Namespace = "" }, wantToken: true},
+			{name: "global organization namespace normalized", globalOrgID: ptr.To(int64(accesscontrol.GlobalOrgID)), modify: func(c *identity.StaticRequester) { c.Namespace = "org-0" }, wantToken: true},
+			{name: "global different namespace", globalOrgID: ptr.To(int64(accesscontrol.GlobalOrgID)), modify: func(c *identity.StaticRequester) { c.Namespace = "stacks-99" }},
+			{name: "global different user", globalOrgID: ptr.To(int64(accesscontrol.GlobalOrgID)), modify: func(c *identity.StaticRequester) { c.UserUID = "another-user" }},
+			{name: "global different organization", globalOrgID: ptr.To(int64(accesscontrol.GlobalOrgID)), modify: func(c *identity.StaticRequester) { c.OrgID = 12 }},
 			{name: "namespace inferred from organization", modify: func(c *identity.StaticRequester) { c.Namespace = "" }, wantToken: true},
 			{name: "different user", modify: func(c *identity.StaticRequester) { c.UserUID = "another-user" }},
 			{name: "different identity type", modify: func(c *identity.StaticRequester) { c.Type = types.TypeServiceAccount }},
@@ -65,17 +82,27 @@ func TestLegacyCheckResolverCredentials(t *testing.T) {
 				if tc.cloud {
 					orgID, namespace = 1, "stacks-4693"
 				}
+				if tc.globalOrgID != nil {
+					orgID = *tc.globalOrgID
+				}
 				kind := tc.subjectType
 				if kind == "" {
 					kind = types.TypeUser
 				}
 				caller := &identity.StaticRequester{
-					Type: kind, UserUID: legacyInternalTestUserUID, OrgID: orgID,
+					Type: kind, UserUID: legacyInternalTestUserUID, UserID: 1, OrgID: orgID,
 					Namespace: namespace, IDToken: "caller-id-token", IsGrafanaAdmin: true,
 					Permissions: map[int64]map[string][]string{orgID: {"users:delete": {"*"}}},
 				}
 				if tc.modify != nil {
 					tc.modify(caller)
+				}
+				var callerIdentity identity.Requester = caller
+				if tc.numericCaller {
+					callerIdentity = &user.SignedInUser{
+						UserID: caller.UserID, OrgID: caller.OrgID, Namespace: caller.Namespace,
+						IDToken: caller.IDToken, IsServiceAccount: kind == types.TypeServiceAccount,
+					}
 				}
 
 				// Exercise the folder API client with the same credential requirement as aggregation.
@@ -111,6 +138,14 @@ func TestLegacyCheckResolverCredentials(t *testing.T) {
 					{Action: "library.panels:read", Scope: "folders:uid:parent"},
 				}, nil).WithLegacyScopeResolvers(acimpl.ProvideScopeResolverRegistry(ac), namespaceMapper)
 				require.NoError(t, err)
+				if tc.resolvedUserID != 0 {
+					service.store.(*fakeStore).userID.ID = tc.resolvedUserID
+				}
+				if tc.globalOrgID != nil {
+					service.store.(*fakeStore).basicRole = &store.BasicRole{Role: "Viewer"}
+					globalStore := &legacyGlobalPermissionStore{legacyPermissionStore: legacyPermissionStore{PermissionStore: service.permissionStore}}
+					service.permissionStore, service.userPermissionsEvaluator = globalStore, globalStore
+				}
 
 				legacyClient := newEmbeddedLegacyCheckTestClient(t, service)
 				if mode == "ordinary server" {
@@ -125,16 +160,24 @@ func TestLegacyCheckResolverCredentials(t *testing.T) {
 				}
 				ctx := t.Context()
 				if !tc.noCaller {
-					ctx = identity.WithRequester(ctx, caller)
+					ctx = identity.WithRequester(ctx, callerIdentity)
 				}
 				if mode == "shadow" {
 					ctx = shadow.WithContext(ctx)
 				}
-				allowed, err := legacyClient.LegacyCheck(ctx, legacyclient.LegacyCheckRequest{
-					Namespace: namespace, Subject: types.NewTypeID(kind, legacyInternalTestUserUID),
+				subject := legacyInternalTestUserUID
+				if tc.subject != "" {
+					subject = tc.subject
+				}
+				checkRequest := legacyclient.LegacyCheckRequest{
+					Namespace: namespace, Subject: types.NewTypeID(kind, subject),
 					RequesterOrgID: ptr.To(orgID),
 					Evaluator:      accesscontrol.EvalPermission("library.panels:read", "library.panels:uid:panel"),
-				})
+				}
+				if tc.globalOrgID != nil {
+					checkRequest.Restriction = &legacyclient.LegacyActionRestriction{Actions: []string{"library.panels:read"}}
+				}
+				allowed, err := legacyClient.LegacyCheck(ctx, checkRequest)
 				wantToken := tc.wantToken && mode != "ordinary server"
 				if wantToken {
 					require.NoError(t, err)
@@ -145,8 +188,13 @@ func TestLegacyCheckResolverCredentials(t *testing.T) {
 				require.NotNil(t, downstreamRequester)
 				require.Equal(t, types.NewTypeID(kind, legacyInternalTestUserUID), downstreamRequester.GetUID())
 				require.False(t, downstreamRequester.GetIsGrafanaAdmin())
-				require.Empty(t, downstreamRequester.GetPermissions()["users:delete"])
-				require.Equal(t, []string{"folders:uid:parent"}, downstreamRequester.GetPermissions()["library.panels:read"])
+				grants := downstreamRequester.GetPermissions()
+				if tc.globalOrgID != nil {
+					grants = downstreamRequester.GetGlobalPermissions()
+				}
+				require.Equal(t, orgID, downstreamRequester.GetOrgID())
+				require.Empty(t, grants["users:delete"])
+				require.Equal(t, []string{"folders:uid:parent"}, grants["library.panels:read"])
 				if wantToken {
 					require.Equal(t, "caller-id-token", downstreamRequester.GetIDToken())
 				} else {

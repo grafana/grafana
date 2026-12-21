@@ -255,7 +255,9 @@ func (s *Service) legacyResolverRequester(
 	}
 
 	if req.globalIdentity != nil {
-		return legacyGlobalResolverRequester(req, permissions), nil
+		requester := legacyGlobalResolverRequester(req, permissions)
+		restoreLegacyResolverCredentials(ctx, requester)
+		return requester, nil
 	}
 
 	requester := &identity.StaticRequester{
@@ -298,11 +300,22 @@ func (s *Service) legacyResolverRequester(
 		req.namespace.OrgID: grants,
 	}
 
+	restoreLegacyResolverCredentials(ctx, requester)
+	return requester, nil
+}
+
+func restoreLegacyResolverCredentials(ctx context.Context, requester *identity.StaticRequester) {
 	// Aggregated APIs require an ID token. A caller checking another subject must
 	// never lend that subject its credentials or replace the freshly loaded grants.
 	credentials, ok := ctx.Value(legacyResolverCredentialsKey{}).(legacyResolverCredentials)
 	if ok {
-		credentialsMatchRequester := credentials.subject == requester.GetUID() &&
+		subjectMatches := credentials.subject == requester.GetUID()
+		if !subjectMatches && credentials.userID > 0 {
+			// Legacy callers without a UID use their numeric ID. Verify both the
+			// typed fallback and stored ID so a numeric UID cannot borrow another user's token.
+			subjectMatches = credentials.subject == requester.GetID() && credentials.userID == requester.UserID
+		}
+		credentialsMatchRequester := subjectMatches &&
 			credentials.namespace == requester.GetNamespace() &&
 			credentials.orgID == requester.GetOrgID()
 
@@ -310,6 +323,4 @@ func (s *Service) legacyResolverRequester(
 			requester.IDToken = credentials.idToken
 		}
 	}
-
-	return requester, nil
 }
