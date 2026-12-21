@@ -125,8 +125,7 @@ func (s *Service) getAllIdentityPermissions(ctx context.Context, ns types.Namesp
 		}
 		if s.userPermissionsEvaluator != nil {
 			permissions, err := s.userPermissionsEvaluator.GetLocalUserPermissions(ctx, requester, accesscontrol.Options{
-				ReloadCache:      skipCache,
-				SkipZanzanaCache: true,
+				ReloadCache: skipCache,
 			})
 			return permissions, true, err
 		}
@@ -151,8 +150,7 @@ func (s *Service) getAllIdentityPermissions(ctx context.Context, ns types.Namesp
 		}
 		if s.userPermissionsEvaluator != nil {
 			permissions, err := s.userPermissionsEvaluator.GetLocalUserPermissions(ctx, requester, accesscontrol.Options{
-				ReloadCache:      skipCache,
-				SkipZanzanaCache: true,
+				ReloadCache: skipCache,
 			})
 			return permissions, true, err
 		}

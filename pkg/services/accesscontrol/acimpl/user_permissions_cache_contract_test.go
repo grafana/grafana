@@ -23,8 +23,6 @@ func TestIntegrationGetUserPermissions_ContractDirectCache(t *testing.T) {
 		}{
 			{name: "reload", options: accesscontrol.Options{ReloadCache: true}},
 			{name: "clear", clear: true},
-			{name: "skip-zanzana", options: accesscontrol.Options{SkipZanzanaCache: true}},
-			{name: "reload-and-skip-zanzana", options: accesscontrol.Options{ReloadCache: true, SkipZanzanaCache: true}},
 		} {
 			t.Run(fmt.Sprintf("cache=%t/%s", cache, refresh.name), func(t *testing.T) {
 				s := setupTestEnv(t, false)

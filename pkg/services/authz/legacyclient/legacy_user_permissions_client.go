@@ -65,9 +65,6 @@ type LegacyGetUserPermissionsRequest struct {
 	// evaluation uses the namespace's organization.
 	NoOrgMembership bool
 	ReloadCache     bool
-	// SkipZanzanaCache bypasses reading and writing the Zanzana cache only.
-	// It does not imply ReloadCache.
-	SkipZanzanaCache bool
 }
 
 type LegacyGetUserPermissionsResponse struct {

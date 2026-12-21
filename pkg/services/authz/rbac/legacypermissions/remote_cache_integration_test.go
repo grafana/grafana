@@ -38,23 +38,22 @@ func TestIntegrationRemoteLegacyPermissionsSharedCache(t *testing.T) {
 		return startRemoteReplica(t, loader)
 	}
 	a, b := replica(), replica()
-	request := func(reload, skipZanzana bool) *authzv1.LegacyGetUserPermissionsRequest {
+	request := func(reload bool) *authzv1.LegacyGetUserPermissionsRequest {
 		return &authzv1.LegacyGetUserPermissionsRequest{
-			Namespace:        "stacks-1",
-			Identity:         &authzv1.LegacyPermissionIdentity{Type: "user", Uid: "user-7"},
-			ReloadCache:      reload,
-			SkipZanzanaCache: skipZanzana,
+			Namespace:   "stacks-1",
+			Identity:    &authzv1.LegacyPermissionIdentity{Type: "user", Uid: "user-7"},
+			ReloadCache: reload,
 		}
 	}
 
-	require.ElementsMatch(t, []ac.Permission{direct, viewer, teamGrant, sharedWithMe}, receivePermissions(t, a, request(false, false)))
+	require.ElementsMatch(t, []ac.Permission{direct, viewer, teamGrant, sharedWithMe}, receivePermissions(t, a, request(false)))
 
 	seedGrant(t, sql, "managed:added", 1, 7, added)
-	require.ElementsMatch(t, []ac.Permission{direct, viewer, teamGrant, sharedWithMe}, receivePermissions(t, b, request(false, false)),
+	require.ElementsMatch(t, []ac.Permission{direct, viewer, teamGrant, sharedWithMe}, receivePermissions(t, b, request(false)),
 		"replica B must read the entries that replica A filled")
 
-	require.ElementsMatch(t, []ac.Permission{direct, added, viewer, teamGrant, sharedWithMe}, receivePermissions(t, a, request(true, false)))
-	require.ElementsMatch(t, []ac.Permission{direct, added, viewer, teamGrant, sharedWithMe}, receivePermissions(t, b, request(false, false)),
+	require.ElementsMatch(t, []ac.Permission{direct, added, viewer, teamGrant, sharedWithMe}, receivePermissions(t, a, request(true)))
+	require.ElementsMatch(t, []ac.Permission{direct, added, viewer, teamGrant, sharedWithMe}, receivePermissions(t, b, request(false)),
 		"a refresh on replica A must be visible on replica B")
 
 	// The server loads the role from SQL on each call, so a role change selects new entries at once.
@@ -62,14 +61,14 @@ func TestIntegrationRemoteLegacyPermissionsSharedCache(t *testing.T) {
 		_, err := sess.Exec("UPDATE org_user SET role = ? WHERE org_id = ? AND user_id = ?", "Editor", 1, 7)
 		return err
 	}))
-	require.ElementsMatch(t, []ac.Permission{direct, added, teamGrant, sharedWithMe}, receivePermissions(t, b, request(false, false)))
+	require.ElementsMatch(t, []ac.Permission{direct, added, teamGrant, sharedWithMe}, receivePermissions(t, b, request(false)))
 
 	// Team IDs are also loaded per call, so a membership change selects a new team-set entry at once.
 	require.NoError(t, sql.WithDbSession(t.Context(), func(sess *db.Session) error {
 		_, err := sess.Exec("DELETE FROM team_member WHERE org_id = ? AND user_id = ? AND team_id = ?", 1, 7, 9)
 		return err
 	}))
-	require.ElementsMatch(t, []ac.Permission{direct, added, sharedWithMe}, receivePermissions(t, a, request(false, false)))
+	require.ElementsMatch(t, []ac.Permission{direct, added, sharedWithMe}, receivePermissions(t, a, request(false)))
 }
 
 func seedTeamGrant(t *testing.T, sql db.DB, teamID int64, permission ac.Permission) {

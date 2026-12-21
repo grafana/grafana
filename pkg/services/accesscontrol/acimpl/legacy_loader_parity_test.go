@@ -57,7 +57,7 @@ func TestIntegrationLegacyLoaderParity(t *testing.T) {
 				{UserID: 7, OrgID: 0, OrgRole: org.RoleViewer},
 				{UserID: 7, OrgID: 0, OrgRole: org.RoleNone, IsGrafanaAdmin: true},
 			} {
-				for _, options := range []ac.Options{{}, {}, {SkipZanzanaCache: true}, {ReloadCache: true}, {ReloadCache: true, SkipZanzanaCache: true}} {
+				for _, options := range []ac.Options{{}, {}, {ReloadCache: true}} {
 					want, err := s.GetUserPermissions(t.Context(), &requester, options)
 					require.NoError(t, err)
 					// A call back into any Access Control store method would now panic.
@@ -98,7 +98,7 @@ func TestIntegrationLegacyLoaderRegistrationAndInvalidation(t *testing.T) {
 		return err
 	}))
 	// Basic-role SQL is fresh; team and direct grants retain their shared caches.
-	check(ac.Options{SkipZanzanaCache: true}, baseline, b, a, a)
+	check(ac.Options{}, baseline, b, a, a)
 	s.ClearUserPermissionCache(requester)
 	check(ac.Options{}, baseline, b, b, a)
 	check(ac.Options{ReloadCache: true}, baseline, b, b, b)
