@@ -54,6 +54,18 @@ describe('StatLayout fit', () => {
     expect(getComputedStyle(screen.getByText('value')).fontSize).toBe(`${Math.floor(12 * 1.5)}px`);
   });
 
+  it('keeps the badge at its size when a long label leaves it no room to grow', () => {
+    const comparison = jest.fn((badgeHeight: number) => <span>badge</span>);
+    setup({
+      fit: true,
+      value: { ...value, title: 'A label that already fills the panel width' },
+      comparison,
+      comparisonText: { badge: '+100' },
+    });
+
+    expect(comparison).toHaveBeenCalledWith(16);
+  });
+
   it('passes the size badge height when the panel has no room to spare', () => {
     const comparison = jest.fn((badgeHeight: number) => <span>badge</span>);
     setup({ fit: true, width: 120, height: 60, comparison });

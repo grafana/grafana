@@ -29,6 +29,8 @@ export interface StatLayoutProps {
    * badge height, which grows with the stat when the layout fits a single stat to the panel.
    */
   comparison?: ReactNode | ((badgeHeight: number) => ReactNode);
+  /** The comparison's badge and basis text, used by fit to keep the badge within the panel width. */
+  comparisonText?: { badge: string; basis?: string };
   /** Grows the type to use the panel when it is larger than the size needs. For a panel with a single stat. */
   fit?: boolean;
   /**
@@ -115,6 +117,7 @@ export const StatLayout = memo(
     colors,
     onClick,
     comparison: comparisonProp,
+    comparisonText,
     fit,
     renderChart,
   }: StatLayoutProps) => {
@@ -134,6 +137,9 @@ export const StatLayout = memo(
             unit: value.suffix,
             hasLabel: Boolean(value.title),
             hasBadge: Boolean(comparisonProp),
+            label: value.title,
+            badgeText: comparisonText?.badge,
+            basisText: comparisonText?.basis,
             chart: renderChart ? (placement === 'beside' ? 'width' : 'height') : undefined,
             width: width - 2 * padding,
             height: height - 2 * padding,

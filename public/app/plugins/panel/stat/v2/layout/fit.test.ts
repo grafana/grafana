@@ -56,6 +56,41 @@ describe('getStatScale', () => {
     expect(scaleFor({ chart: 'width' }).stat).toBeCloseTo(150 / 100.8);
   });
 
+  it('stops growing the label and badge when they would not fit the width beside each other', () => {
+    // A 201.6px label, the 8px gap and a 56.2px badge fit 300px about 1.13 times.
+    const scale = scaleFor({ label: 'A very long label for a stat', badgeText: '+100' });
+
+    expect(scale.support).toBeCloseTo(300 / (201.6 + 8 + 56.2));
+    expect(scale.stat).toBeCloseTo(300 / 100.8);
+  });
+
+  it('counts the basis text beside the badge', () => {
+    const withoutBasis = scaleFor({ width: 200, label: 'Requests', badgeText: '+100' });
+    const withBasis = scaleFor({ width: 200, label: 'Requests', badgeText: '+100', basisText: 'vs. last 6 hours' });
+
+    expect(withBasis.support).toBeLessThan(withoutBasis.support);
+  });
+
+  it('never shrinks the label and badge below the type spec', () => {
+    expect(scaleFor({ label: 'A label much longer than the panel is wide, by far', badgeText: '+100' }).support).toBe(
+      1
+    );
+  });
+
+  it('measures the label and badge on separate rows on large', () => {
+    const large = {
+      size: 'large' as const,
+      spec: getTypeSpec('large'),
+      label: 'Requests per second',
+      badgeText: '+100',
+    };
+
+    expect(scaleFor({ ...large, width: 240 }).support).toBe(MAX_SUPPORT_SCALE);
+    expect(scaleFor({ ...large, size: 'medium', spec: getTypeSpec('medium'), width: 240 }).support).toBeLessThan(
+      MAX_SUPPORT_SCALE
+    );
+  });
+
   it('counts the large badge row below the stat', () => {
     const withBadge = scaleFor({ size: 'large', spec: getTypeSpec('large'), height: 120 });
     const withoutBadge = scaleFor({ size: 'large', spec: getTypeSpec('large'), height: 120, hasBadge: false });

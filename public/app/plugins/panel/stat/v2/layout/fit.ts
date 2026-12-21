@@ -12,6 +12,13 @@ export const MAX_SUPPORT_SCALE = 1.5;
 const TEXT_SHARE_WITH_CHART = 0.5;
 const BADGE_MARGIN = 4;
 const UNIT_GAP = 4;
+// Mirror the ComparisonBadge and header styles, so the supporting text is measured as it renders.
+const HEADER_GAP = 8;
+const BADGE_PADDING_X = 12;
+const BADGE_ICON_GAP = 4;
+const BADGE_FONT_RATIO = 0.7;
+const BADGE_ICON_RATIO = 0.5;
+const LABEL_FONT_WEIGHT = 400;
 
 export interface FitInput {
   size: StatSize;
@@ -20,6 +27,11 @@ export interface FitInput {
   unit?: string;
   hasLabel: boolean;
   hasBadge: boolean;
+  /** The label text, so it does not grow wider than the panel. */
+  label?: string;
+  /** The badge and basis text, so they do not grow wider than the panel. */
+  badgeText?: string;
+  basisText?: string;
   /** Where the chart sits, if there is one. */
   chart?: 'width' | 'height';
   /** The space inside the panel padding. */
@@ -49,6 +61,9 @@ export function getStatScale({
   unit,
   hasLabel,
   hasBadge,
+  label,
+  badgeText,
+  basisText,
   chart,
   width,
   height,
@@ -79,7 +94,32 @@ export function getStatScale({
   }
 
   const stat = Math.min(MAX_STAT_SCALE, Math.max(1, Math.min(byWidth, byHeight)));
-  return { stat, support: Math.min(stat, MAX_SUPPORT_SCALE) };
+
+  // The badge does not shrink, so the label and badge only grow while they still fit the width beside each other
+  // (or each on its own row on large).
+  const labelWidth = hasLabel && label ? measure(label, spec.labelFontSize, LABEL_FONT_WEIGHT) : 0;
+  const badgeWidth = hasBadge ? getBadgeWidth(spec.badgeHeight, badgeText, basisText, measure) : 0;
+  const headerWidth = badgeBelow
+    ? Math.max(labelWidth, badgeWidth)
+    : labelWidth + (labelWidth && badgeWidth ? HEADER_GAP : 0) + badgeWidth;
+  const supportByWidth = headerWidth > 0 ? availWidth / headerWidth : Infinity;
+
+  return { stat, support: Math.max(1, Math.min(stat, MAX_SUPPORT_SCALE, supportByWidth)) };
+}
+
+function getBadgeWidth(
+  height: number,
+  badgeText: string | undefined,
+  basisText: string | undefined,
+  measure: NonNullable<FitInput['measure']>
+): number {
+  const fontSize = Math.round(height * BADGE_FONT_RATIO);
+  const pill =
+    BADGE_PADDING_X +
+    Math.round(height * BADGE_ICON_RATIO) +
+    BADGE_ICON_GAP +
+    (badgeText ? measure(badgeText, fontSize, LABEL_FONT_WEIGHT) : 0);
+  return pill + (basisText ? HEADER_GAP + measure(basisText, fontSize, LABEL_FONT_WEIGHT) : 0);
 }
 
 export function scaleTypeSpec(spec: StatTypeSpec, scale: StatScale): StatTypeSpec {
