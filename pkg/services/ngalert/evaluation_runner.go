@@ -43,6 +43,8 @@ type evaluationRunner struct {
 	handoverTimeout time.Duration
 	leaveCluster    func()
 	kvStore         kvstore.KVStore
+	// startAt is the first tick this node evaluates when it took over from another node.
+	startAt time.Time
 
 	cancel  context.CancelFunc
 	done    chan error    // Receives error on crash, closed on clean exit
@@ -124,6 +126,7 @@ func (r *evaluationRunner) stopEvaluation() {
 	<-r.stopped
 	r.ng.stateManager.ClearCache()
 	r.ng.schedule = nil
+	r.startAt = time.Time{}
 	r.cancel = nil
 	r.done = nil
 	r.stopped = nil
@@ -141,7 +144,12 @@ const (
 // tick that the next primary evaluates. Its time values come from the clocks of different nodes.
 type handoverRecord struct {
 	RequestedAt time.Time `json:"requestedAt"`
-	StartAt     time.Time `json:"startAt"`
+	// NotBefore is set when the node asking for the handover has not started evaluating yet,
+	// because it took over itself only moments ago and its predecessor still evaluates until then.
+	NotBefore time.Time `json:"notBefore"`
+	// Deadline is when the node asking for the handover stops evaluating whether or not it was accepted.
+	Deadline time.Time `json:"deadline"`
+	StartAt  time.Time `json:"startAt"`
 }
 
 // evaluationWindow limits the ticks that a scheduler evaluates.
@@ -189,13 +197,22 @@ func (r *evaluationRunner) acceptHandover(ctx context.Context) {
 	}
 
 	interval := r.ng.Cfg.UnifiedAlerting.BaseInterval.Nanoseconds()
-	earliest := now.Add(handoverStartDelay).UnixNano()
-	rec.StartAt = time.Unix(0, (earliest/interval+1)*interval)
+	earliest := now.Add(handoverStartDelay)
+	if rec.NotBefore.After(earliest) {
+		earliest = rec.NotBefore
+	}
+	rec.StartAt = time.Unix(0, (earliest.UnixNano()+interval-1)/interval*interval)
+	if !rec.Deadline.IsZero() && rec.StartAt.After(rec.Deadline) {
+		// The previous primary stops before this tick, so waiting for it would leave a gap.
+		r.ng.Log.Warn("Previous primary node stops evaluating before the next possible handover tick, starting evaluation now", "firstTick", rec.StartAt, "deadline", rec.Deadline)
+		return
+	}
 	if err := r.writeHandover(ctx, rec); err != nil {
-		r.ng.Log.Warn("Unable to accept the evaluation handover, starting evaluation now", "error", err)
+		r.ng.Log.Warn("Unable to accept the evaluation handover, starting evaluation now. The previous primary node can keep evaluating until its handover timeout", "error", err)
 		return
 	}
 	window.StartAt(rec.StartAt)
+	r.startAt = rec.StartAt
 	r.ng.Log.Info("Taking over alert rule evaluation from the previous primary node", "firstTick", rec.StartAt)
 }
 
@@ -211,11 +228,13 @@ func (r *evaluationRunner) handOverAndStop() {
 		return
 	}
 	// The whole handover, including leaving the cluster, has to fit in the shutdown timeout.
-	ctx, cancel := context.WithTimeout(context.Background(), r.handoverTimeout)
+	now := time.Now()
+	deadline := now.Add(r.handoverTimeout)
+	ctx, cancel := context.WithDeadline(context.Background(), deadline)
 	defer cancel()
 
 	r.ng.Log.Info("Shutting down primary node, handing over alert rule evaluation", "timeout", r.handoverTimeout)
-	request := handoverRecord{RequestedAt: time.Now()}
+	request := handoverRecord{RequestedAt: now, NotBefore: r.startAt, Deadline: deadline}
 	if err := r.writeHandover(ctx, request); err != nil {
 		r.ng.Log.Error("Unable to request the evaluation handover", "error", err)
 		return
@@ -223,9 +242,16 @@ func (r *evaluationRunner) handOverAndStop() {
 	r.leaveCluster()
 
 	startAt, err := r.waitForSuccessor(ctx, request.RequestedAt)
-	if err != nil {
-		r.ng.Log.Warn("No node took over alert rule evaluation before the handover timeout", "error", err)
+	if ctx.Err() != nil {
+		r.ng.Log.Warn("No node took over alert rule evaluation before the handover timeout")
 		return
+	}
+	if err != nil {
+		r.ng.Log.Error("Alert rule evaluation stopped during handover", "error", err)
+		return
+	}
+	if !time.Now().Before(startAt) {
+		r.ng.Log.Warn("Learned the handover tick after it passed, so that tick can be evaluated twice", "firstTick", startAt)
 	}
 	r.ng.Log.Info("Next primary node takes over alert rule evaluation, evaluating until then", "firstTick", startAt)
 	if err := window.StopAt(ctx, startAt); err != nil {
@@ -253,6 +279,10 @@ func (r *evaluationRunner) waitForSuccessor(ctx context.Context, requestedAt tim
 			}
 			if ok && rec.RequestedAt.Equal(requestedAt) && !rec.StartAt.IsZero() {
 				return rec.StartAt, nil
+			}
+			// The node that took over is already handing over itself and replaced the record.
+			if ok && rec.RequestedAt.After(requestedAt) && !rec.NotBefore.IsZero() {
+				return rec.NotBefore, nil
 			}
 		}
 	}

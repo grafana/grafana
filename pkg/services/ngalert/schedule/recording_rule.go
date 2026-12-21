@@ -192,6 +192,8 @@ func (r *recordingRule) Run() error {
 			if !r.cfg.Enabled {
 				r.logger.Warn("Recording rule scheduled but subsystem is not enabled. Skipping")
 				eval.finish()
+				// Cancel the routine so later Eval calls return instead of blocking forever.
+				r.Stop(nil)
 				return nil
 			}
 			// TODO: Skipping the "evalRunning" guard that the alert rule routine does, because it seems to be dead code and impossible to hit.

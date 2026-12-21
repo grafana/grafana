@@ -136,3 +136,31 @@ func TestScheduleEvaluationWindow(t *testing.T) {
 		})
 	})
 }
+
+func TestRecordingRuleDisabledDoesNotBlockLaterEvaluations(t *testing.T) {
+	r := blankRecordingRuleForTests(t.Context())
+	r.cfg.Enabled = false
+	stopped := make(chan struct{})
+	go func() {
+		defer close(stopped)
+		_ = r.Run()
+	}()
+
+	finished := 0
+	ok, _ := r.Eval(&Evaluation{done: func() { finished++ }})
+	require.True(t, ok)
+	<-stopped
+	require.Equal(t, 1, finished)
+
+	result := make(chan bool)
+	go func() {
+		ok, _ := r.Eval(&Evaluation{})
+		result <- ok
+	}()
+	select {
+	case ok := <-result:
+		require.False(t, ok, "evaluation should be rejected once the routine stopped")
+	case <-time.After(5 * time.Second):
+		t.Fatal("Eval blocked after the routine stopped")
+	}
+}

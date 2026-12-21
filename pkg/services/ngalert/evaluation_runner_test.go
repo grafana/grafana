@@ -344,6 +344,51 @@ func TestEvaluationRunner_HandoverOnShutdown(t *testing.T) {
 		})
 	})
 
+	t.Run("a node handing over before its own start tick never lets the next one start earlier", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			kv := newSyncKVStore()
+			first := startHandoverNode(t, kv, 25*time.Second, true)
+			second := startHandoverNode(t, kv, 25*time.Second, false)
+			third := startHandoverNode(t, kv, 25*time.Second, false)
+
+			first.cancel()
+			synctest.Wait()
+			second.updates <- true
+			synctest.Wait()
+			secondStart, _ := second.sched.window()
+			require.False(t, secondStart.IsZero())
+
+			time.Sleep(time.Second)
+			second.cancel()
+			synctest.Wait()
+			third.updates <- true
+			synctest.Wait()
+
+			thirdStart, _ := third.sched.window()
+			require.True(t, thirdStart.Equal(secondStart), "expected %s, got %s", secondStart, thirdStart)
+			_, firstStop := first.sched.window()
+			require.True(t, firstStop.Equal(secondStart))
+		})
+	})
+
+	t.Run("next primary starts right away when the old primary stops before the next possible tick", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			kv := newSyncKVStore()
+			oldPrimary := startHandoverNode(t, kv, 5*time.Second, true)
+			nextPrimary := startHandoverNode(t, kv, 25*time.Second, false)
+
+			oldPrimary.cancel()
+			synctest.Wait()
+			time.Sleep(3 * time.Second)
+			nextPrimary.updates <- true
+			synctest.Wait()
+
+			require.True(t, nextPrimary.sched.started.Load())
+			startAt, _ := nextPrimary.sched.window()
+			require.True(t, startAt.IsZero(), "a start tick after the old primary stops would leave a gap")
+		})
+	})
+
 	t.Run("old primary stops when no node takes over before the timeout", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			oldPrimary := startHandoverNode(t, newSyncKVStore(), 25*time.Second, true)
