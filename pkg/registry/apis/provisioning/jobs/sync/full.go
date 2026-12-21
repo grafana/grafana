@@ -489,7 +489,7 @@ func applyChanges(
 		if !ok || currentRef == "" {
 			return denied
 		}
-		protected := false
+		protected := make(map[string]bool)
 		for i, change := range files {
 			if change.Action == repository.FileActionIgnored {
 				continue
@@ -507,7 +507,7 @@ func applyChanges(
 			}
 			if parsed.GVK.GroupKind() == dashboard.LibraryPanelResourceInfo.GroupVersionKind().GroupKind() {
 				if pending, ok := writtenPanels.Load(parsed.Obj.GetName()); ok && pending == false {
-					protected = true
+					protected[parsed.Obj.GetName()] = true
 					if change.Action == repository.FileActionCreated {
 						// Keep the original UID even if the move fails.
 						writtenPanels.Store(parsed.Obj.GetName(), true)
@@ -515,14 +515,39 @@ func applyChanges(
 					}
 				}
 			}
-			if mentionsPanel(parsed.Obj.Object["spec"], writtenPanels) {
-				protected = true
+			collectPanelReferences(parsed.Obj.Object["spec"], writtenPanels, protected)
+		}
+		if len(protected) == 0 {
+			return cleanupPanels()
+		}
+		// Keep ancestors until the protected panels have been processed.
+		ancestors := make(map[string]bool)
+		var deferredPanels, deferredFolders []ResourceFileChange
+		ready := buckets.panelDeletions[:0]
+		for _, deletion := range buckets.panelDeletions {
+			if deletion.Existing == nil || protected[deletion.Existing.Name] {
+				deferredPanels = append(deferredPanels, deletion)
+				for dir := safepath.Dir(deletion.Path); dir != ""; dir = safepath.Dir(dir) {
+					ancestors[dir] = true
+				}
+			} else {
+				ready = append(ready, deletion)
 			}
 		}
-		if protected {
-			return nil
+		readyFolders := buckets.panelFolderDeletions[:0]
+		for _, folder := range buckets.panelFolderDeletions {
+			if ancestors[folder.Path] {
+				deferredFolders = append(deferredFolders, folder)
+			} else {
+				readyFolders = append(readyFolders, folder)
+			}
 		}
-		return cleanupPanels()
+		buckets.panelDeletions, buckets.panelFolderDeletions = ready, readyFolders
+		if err := cleanupPanels(); err != nil {
+			return err
+		}
+		buckets.panelDeletions, buckets.panelFolderDeletions = deferredPanels, deferredFolders
+		return nil
 	}
 
 	if len(buckets.folderCreations) > 0 {
@@ -534,6 +559,15 @@ func applyChanges(
 			blocked, ok := err.(*quotaBlockedChanges)
 			if !ok {
 				return err
+			}
+			// In-place updates can drop live dashboard references. Apply them
+			// before spending the quota freed by removing those panels.
+			updates, remaining := splitInPlaceUpdates(buckets.fileCreations, blocked.pending)
+			if len(updates) > 0 {
+				if err := applyResourcesInParallel(ctx, updates, clients, currentRef, repositoryResources, progress, tracer, maxSyncWorkers, quotaTracker, resourceTimeout, writtenPanels); err != nil {
+					return err
+				}
+				buckets.fileCreations = remaining
 			}
 			files := slices.Concat(buckets.fileRenames, buckets.fileCreations)
 			if err := resolveQuota(files, blocked); err != nil {
@@ -1012,24 +1046,42 @@ type quotaBlockedChanges struct {
 
 func (q *quotaBlockedChanges) Unwrap() error { return q.error }
 
-// Check decoded values, including nested panels and escaped UIDs, conservatively.
-func mentionsPanel(value any, panels *sync.Map) bool {
+func splitInPlaceUpdates(files, folders []ResourceFileChange) (updates, remaining []ResourceFileChange) {
+	blocked := make(map[string]bool, len(folders))
+	for _, folder := range folders {
+		blocked[folder.Path] = true
+	}
+	for _, file := range files {
+		waiting := false
+		for dir := safepath.Dir(file.Path); dir != ""; dir = safepath.Dir(dir) {
+			if blocked[dir] {
+				waiting = true
+				break
+			}
+		}
+		if !waiting && file.Action == repository.FileActionUpdated && file.Existing != nil && (file.Existing.Path == "" || file.Existing.Path == file.Path) {
+			updates = append(updates, file)
+		} else {
+			remaining = append(remaining, file)
+		}
+	}
+	return
+}
+
+// Collect every tracked UID, including nested panels and escaped values.
+func collectPanelReferences(value any, panels *sync.Map, protected map[string]bool) {
 	switch v := value.(type) {
 	case string:
-		_, ok := panels.Load(v)
-		return ok
+		if _, ok := panels.Load(v); ok {
+			protected[v] = true
+		}
 	case map[string]any:
 		for _, item := range v {
-			if mentionsPanel(item, panels) {
-				return true
-			}
+			collectPanelReferences(item, panels, protected)
 		}
 	case []any:
 		for _, item := range v {
-			if mentionsPanel(item, panels) {
-				return true
-			}
+			collectPanelReferences(item, panels, protected)
 		}
 	}
-	return false
 }
