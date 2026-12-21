@@ -517,11 +517,11 @@ func applyChanges(
 			}
 			collectPanelReferences(parsed.Obj.Object["spec"], writtenPanels, protected)
 		}
-		if len(protected) == 0 {
+		ancestors := pendingMoveAncestors(files)
+		if len(protected) == 0 && len(ancestors) == 0 {
 			return cleanupPanels()
 		}
-		// Keep ancestors until the protected panels have been processed.
-		ancestors := make(map[string]bool)
+		// Keep ancestors until pending moves and protected panels have been processed.
 		var deferredPanels, deferredFolders []ResourceFileChange
 		ready := buckets.panelDeletions[:0]
 		for _, deletion := range buckets.panelDeletions {
@@ -1066,6 +1066,23 @@ func splitInPlaceUpdates(files, folders []ResourceFileChange) (updates, remainin
 		}
 	}
 	return
+}
+
+// A pending move still occupies its old folder during quota recovery.
+func pendingMoveAncestors(files []ResourceFileChange) map[string]bool {
+	ancestors := make(map[string]bool)
+	for _, file := range files {
+		if file.Action != repository.FileActionRenamed && file.Action != repository.FileActionUpdated {
+			continue
+		}
+		if file.Existing == nil || file.Existing.Path == "" || file.Existing.Path == file.Path {
+			continue
+		}
+		for dir := safepath.Dir(file.Existing.Path); dir != ""; dir = safepath.Dir(dir) {
+			ancestors[dir] = true
+		}
+	}
+	return ancestors
 }
 
 // Collect every tracked UID, including nested panels and escaped values.

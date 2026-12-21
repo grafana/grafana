@@ -2713,3 +2713,13 @@ func TestPanelQuotaDependencies(t *testing.T) {
 	require.Equal(t, files[1:2], updates)
 	require.Equal(t, []ResourceFileChange{files[0], files[2], files[3]}, remaining)
 }
+
+func TestPendingMoveAncestors(t *testing.T) {
+	files := []ResourceFileChange{
+		{Action: repository.FileActionRenamed, Path: "new/a.json", Existing: &provisioning.ResourceListItem{Path: "old/sub/a.json"}},
+		{Action: repository.FileActionUpdated, Path: "new/b.json", Existing: &provisioning.ResourceListItem{Path: "other/b.json"}},
+		{Action: repository.FileActionUpdated, Path: "same/c.json", Existing: &provisioning.ResourceListItem{Path: "same/c.json"}},
+		{Action: repository.FileActionCreated, Path: "new/d.json"},
+	}
+	require.Equal(t, map[string]bool{"old/": true, "old/sub/": true, "other/": true}, pendingMoveAncestors(files))
+}
