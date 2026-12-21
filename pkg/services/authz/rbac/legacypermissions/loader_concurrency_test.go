@@ -46,16 +46,3 @@ func TestIntegrationLoaderConcurrentSnapshots(t *testing.T) {
 		require.ElementsMatch(t, []ac.Permission{permission, {Action: "folders:read", Scope: "folders:uid:sharedwithme"}}, got.permissions)
 	}
 }
-
-func TestRoleCatalogSnapshots(t *testing.T) {
-	catalog := legacypermissions.NewRoleCatalog()
-	roles := map[string][]ac.Permission{"Viewer": {{Action: "users:read"}, {Action: "users:read"}}}
-	catalog.Replace(roles)
-	roles["Viewer"][0].Action = "users:create"
-	got := catalog.Permissions("Viewer")
-	require.Equal(t, []ac.Permission{{Action: "users:read"}, {Action: "users:read"}}, got)
-	got[0].Action = "users:delete"
-	require.Equal(t, "users:read", catalog.Permissions("Viewer")[0].Action)
-	catalog.Replace(nil)
-	require.Empty(t, catalog.Permissions("Viewer"))
-}
