@@ -290,7 +290,6 @@ func (a *alertRule) Run() error {
 				a.retryConfig.InitialRetryDelay,
 				a.retryConfig.MaxRetryDelay,
 				a.retryConfig.RandomizationFactor,
-				a.clock,
 			)
 
 			func() {

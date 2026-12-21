@@ -3,14 +3,15 @@ package schedule
 import (
 	"time"
 
-	"github.com/benbjohnson/clock"
-	"github.com/cenkalti/backoff/v4"
+	"github.com/cenkalti/backoff/v7"
 )
 
 const retryStop = backoff.Stop
 
 type exponentialBackoffRetryer struct {
-	backoff.BackOff
+	backoff    *backoff.ExponentialBackOff
+	maxRetries int64
+	retries    int64
 }
 
 func newExponentialBackoffRetryer(
@@ -18,20 +19,23 @@ func newExponentialBackoffRetryer(
 	initialRetryDelay time.Duration,
 	maxRetryDelay time.Duration,
 	randomizationFactor float64,
-	clock clock.Clock,
 ) *exponentialBackoffRetryer {
-	b := backoff.NewExponentialBackOff(
-		backoff.WithClockProvider(clock),
-		backoff.WithMaxInterval(maxRetryDelay),
-		backoff.WithInitialInterval(initialRetryDelay),
-		backoff.WithRandomizationFactor(randomizationFactor),
-	)
+	b := backoff.NewExponentialBackOff()
+	b.MaxInterval = maxRetryDelay
+	b.InitialInterval = initialRetryDelay
+	b.RandomizationFactor = randomizationFactor
+	b.Reset()
 
 	return &exponentialBackoffRetryer{
-		BackOff: backoff.WithMaxRetries(b, uint64(maxRetries)),
+		backoff:    b,
+		maxRetries: maxRetries,
 	}
 }
 
-func (b *exponentialBackoffRetryer) NextAttemptIn() time.Duration {
-	return b.NextBackOff()
+func (r *exponentialBackoffRetryer) NextAttemptIn() time.Duration {
+	if r.retries >= r.maxRetries {
+		return retryStop
+	}
+	r.retries++
+	return r.backoff.NextBackOff()
 }

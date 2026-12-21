@@ -269,7 +269,6 @@ func (r *recordingRule) doEvaluate(ctx context.Context, ev *Evaluation) {
 		r.retryConfig.InitialRetryDelay,
 		r.retryConfig.MaxRetryDelay,
 		r.retryConfig.RandomizationFactor,
-		r.clock,
 	)
 	attempt := 1
 
