@@ -64,7 +64,9 @@ func TestMigrationWorker_Migrate(t *testing.T) {
 				ew.On("Process", mock.Anything, rw, mock.MatchedBy(func(job provisioning.Job) bool {
 					return job.Spec.Push != nil
 				}), mock.Anything).Return(nil)
-				pr.On("ResetResults", true).Return()
+				pr.On("WarningSummaries").Return(nil)
+				pr.On("ResetResults", false).Return()
+				pr.On("RestoreWarnings", mock.Anything).Return()
 				pr.On("SetMessage", mock.Anything, "pull resources").Return()
 				sw.On("Process", mock.Anything, rw, mock.MatchedBy(func(job provisioning.Job) bool {
 					return job.Spec.Pull != nil && !job.Spec.Pull.Incremental
@@ -94,7 +96,9 @@ func TestMigrationWorker_Migrate(t *testing.T) {
 				ew.On("Process", mock.Anything, rw, mock.MatchedBy(func(job provisioning.Job) bool {
 					return job.Spec.Push != nil
 				}), mock.Anything).Return(nil)
-				pr.On("ResetResults", true).Return()
+				pr.On("WarningSummaries").Return(nil)
+				pr.On("ResetResults", false).Return()
+				pr.On("RestoreWarnings", mock.Anything).Return()
 				pr.On("SetMessage", mock.Anything, "pull resources").Return()
 				sw.On("Process", mock.Anything, rw, mock.MatchedBy(func(job provisioning.Job) bool {
 					return job.Spec.Pull != nil && !job.Spec.Pull.Incremental
@@ -126,7 +130,9 @@ func TestMigrationWorker_Migrate(t *testing.T) {
 
 				nc.On("Clean", mock.Anything, "test-namespace", pr).Return(nil)
 				// Reset progress and sync job succeeds
-				pr.On("ResetResults", true).Return()
+				pr.On("WarningSummaries").Return(nil)
+				pr.On("ResetResults", false).Return()
+				pr.On("RestoreWarnings", mock.Anything).Return()
 				pr.On("SetMessage", mock.Anything, "pull resources").Return()
 				sw.On("Process", mock.Anything, rw, mock.MatchedBy(func(job provisioning.Job) bool {
 					return job.Spec.Pull != nil && !job.Spec.Pull.Incremental
@@ -156,7 +162,9 @@ func TestMigrationWorker_Migrate(t *testing.T) {
 				ew.On("Process", mock.Anything, rw, mock.MatchedBy(func(job provisioning.Job) bool {
 					return job.Spec.Push != nil
 				}), mock.Anything).Return(nil)
-				pr.On("ResetResults", true).Return()
+				pr.On("WarningSummaries").Return(nil)
+				pr.On("ResetResults", false).Return()
+				pr.On("RestoreWarnings", mock.Anything).Return()
 				// Cleaner should be skipped - no cleaner-related mocks
 				// Sync job should run
 				pr.On("SetMessage", mock.Anything, "pull resources").Return()
@@ -186,7 +194,9 @@ func TestMigrationWorker_Migrate(t *testing.T) {
 				ew.On("Process", mock.Anything, rw, mock.MatchedBy(func(job provisioning.Job) bool {
 					return job.Spec.Push != nil
 				}), mock.Anything).Return(nil)
-				pr.On("ResetResults", true).Return()
+				pr.On("WarningSummaries").Return(nil)
+				pr.On("ResetResults", false).Return()
+				pr.On("RestoreWarnings", mock.Anything).Return()
 				// Cleaner should be skipped - folderless coexists with unmanaged resources
 				pr.On("SetMessage", mock.Anything, "pull resources").Return()
 				sw.On("Process", mock.Anything, rw, mock.MatchedBy(func(job provisioning.Job) bool {
@@ -215,7 +225,9 @@ func TestMigrationWorker_Migrate(t *testing.T) {
 				ew.On("Process", mock.Anything, rw, mock.MatchedBy(func(job provisioning.Job) bool {
 					return job.Spec.Push != nil
 				}), mock.Anything).Return(nil)
-				pr.On("ResetResults", true).Return()
+				pr.On("WarningSummaries").Return(nil)
+				pr.On("ResetResults", false).Return()
+				pr.On("RestoreWarnings", mock.Anything).Return()
 				// Sync job should run and fail
 				pr.On("SetMessage", mock.Anything, "pull resources").Return()
 				sw.On("Process", mock.Anything, rw, mock.MatchedBy(func(job provisioning.Job) bool {
@@ -244,7 +256,9 @@ func TestMigrationWorker_Migrate(t *testing.T) {
 				ew.On("Process", mock.Anything, rw, mock.MatchedBy(func(job provisioning.Job) bool {
 					return job.Spec.Push != nil
 				}), mock.Anything).Return(nil)
-				pr.On("ResetResults", true).Return()
+				pr.On("WarningSummaries").Return(nil)
+				pr.On("ResetResults", false).Return()
+				pr.On("RestoreWarnings", mock.Anything).Return()
 
 				// Sync job and cleanup should also run
 				pr.On("SetMessage", mock.Anything, "pull resources").Return()
@@ -276,7 +290,9 @@ func TestMigrationWorker_Migrate(t *testing.T) {
 				ew.On("Process", mock.Anything, rw, mock.MatchedBy(func(job provisioning.Job) bool {
 					return job.Spec.Push != nil
 				}), mock.Anything).Return(nil)
-				pr.On("ResetResults", true).Return()
+				pr.On("WarningSummaries").Return(nil)
+				pr.On("ResetResults", false).Return()
+				pr.On("RestoreWarnings", mock.Anything).Return()
 				pr.On("SetMessage", mock.Anything, "pull resources").Return()
 				sw.On("Process", mock.Anything, rw, mock.MatchedBy(func(job provisioning.Job) bool {
 					return job.Spec.Pull != nil && !job.Spec.Pull.Incremental
@@ -306,7 +322,9 @@ func TestMigrationWorker_Migrate(t *testing.T) {
 				ew.On("Process", mock.Anything, rw, mock.MatchedBy(func(job provisioning.Job) bool {
 					return job.Spec.Push != nil && job.Spec.Push.Message == "test migration message"
 				}), mock.Anything).Return(nil)
-				pr.On("ResetResults", true).Return()
+				pr.On("WarningSummaries").Return(nil)
+				pr.On("ResetResults", false).Return()
+				pr.On("RestoreWarnings", mock.Anything).Return()
 				pr.On("SetMessage", mock.Anything, "pull resources").Return()
 				sw.On("Process", mock.Anything, rw, mock.MatchedBy(func(job provisioning.Job) bool {
 					return job.Spec.Pull != nil && !job.Spec.Pull.Incremental
@@ -571,7 +589,9 @@ func TestMigrationWorker_BranchMigration(t *testing.T) {
 		repo.On("Config").Return(gitInstanceRepo("main"))
 		pr.On("SetMessage", mock.Anything, mock.Anything).Return()
 		pr.On("StrictMaxErrors", 1).Return()
-		pr.On("ResetResults", true).Return()
+		pr.On("WarningSummaries").Return(nil)
+		pr.On("ResetResults", false).Return()
+		pr.On("RestoreWarnings", mock.Anything).Return()
 
 		exportWorker.On("Process", mock.Anything, repo, mock.MatchedBy(func(job provisioning.Job) bool {
 			return job.Spec.Push != nil && job.Spec.Push.Branch == "main"
@@ -617,7 +637,9 @@ func TestMigrationWorker_SkipResourceDeletion(t *testing.T) {
 		repo.On("Config").Return(instanceRepo)
 		pr.On("SetMessage", mock.Anything, mock.Anything).Return()
 		pr.On("StrictMaxErrors", 1).Return()
-		pr.On("ResetResults", true).Return()
+		pr.On("WarningSummaries").Return(nil)
+		pr.On("ResetResults", false).Return()
+		pr.On("RestoreWarnings", mock.Anything).Return()
 
 		exportWorker.On("Process", mock.Anything, repo, mock.MatchedBy(func(job provisioning.Job) bool {
 			return job.Spec.Push != nil
@@ -699,7 +721,9 @@ func TestMigrationWorker_CommitMessagePrecedence(t *testing.T) {
 			})
 			pr.On("SetMessage", mock.Anything, mock.Anything).Return()
 			pr.On("StrictMaxErrors", 1).Return()
-			pr.On("ResetResults", true).Return()
+			pr.On("WarningSummaries").Return(nil)
+			pr.On("ResetResults", false).Return()
+			pr.On("RestoreWarnings", mock.Anything).Return()
 
 			exportWorker.On("Process", mock.Anything, repo, mock.MatchedBy(func(job provisioning.Job) bool {
 				return job.Spec.Message == tt.wantSpec &&
@@ -738,7 +762,9 @@ func TestMigrationWorker_TakeoverAllowlist(t *testing.T) {
 		})
 		pr.On("SetMessage", mock.Anything, mock.Anything).Return()
 		pr.On("StrictMaxErrors", 1).Return()
-		pr.On("ResetResults", true).Return()
+		pr.On("WarningSummaries").Return(nil)
+		pr.On("ResetResults", false).Return()
+		pr.On("RestoreWarnings", mock.Anything).Return()
 
 		pr.On("Record", mock.Anything, mock.Anything).Return()
 
@@ -785,7 +811,9 @@ func TestMigrationWorker_TakeoverAllowlist(t *testing.T) {
 		})
 		pr.On("SetMessage", mock.Anything, mock.Anything).Return()
 		pr.On("StrictMaxErrors", 1).Return()
-		pr.On("ResetResults", true).Return()
+		pr.On("WarningSummaries").Return(nil)
+		pr.On("ResetResults", false).Return()
+		pr.On("RestoreWarnings", mock.Anything).Return()
 
 		exportWorker.On("Process", mock.Anything, repo, mock.MatchedBy(func(job provisioning.Job) bool {
 			return job.Spec.Push != nil
@@ -818,7 +846,9 @@ func TestMigrationWorker_TakeoverAllowlist(t *testing.T) {
 		})
 		pr.On("SetMessage", mock.Anything, mock.Anything).Return()
 		pr.On("StrictMaxErrors", 1).Return()
-		pr.On("ResetResults", true).Return()
+		pr.On("WarningSummaries").Return(nil)
+		pr.On("ResetResults", false).Return()
+		pr.On("RestoreWarnings", mock.Anything).Return()
 
 		pr.On("Record", mock.Anything, mock.Anything).Return()
 
@@ -874,7 +904,9 @@ func TestMigrationWorker_SelectiveResources(t *testing.T) {
 		})
 		pr.On("SetMessage", mock.Anything, mock.Anything).Return()
 		pr.On("StrictMaxErrors", 1).Return()
-		pr.On("ResetResults", true).Return()
+		pr.On("WarningSummaries").Return(nil)
+		pr.On("ResetResults", false).Return()
+		pr.On("RestoreWarnings", mock.Anything).Return()
 
 		exportWorker.On("Process", mock.Anything, repo, mock.MatchedBy(func(job provisioning.Job) bool {
 			if job.Spec.Push == nil {
@@ -974,4 +1006,52 @@ func TestMigrationWorker_CleanupSeesTheKindsOfTheExport(t *testing.T) {
 
 	require.Equal(t, exported, cleaned)
 	require.Len(t, supportedResourceProvider.Get(), len(exported)+1, "the provider did get the new kind")
+}
+
+func TestMigrationWorker_ExportWarningsAreRestoredAfterThePull(t *testing.T) {
+	for _, tt := range []struct {
+		name    string
+		pullErr error
+	}{
+		{name: "pull succeeds"},
+		{name: "pull fails", pullErr: errors.New("sync failed")},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			exportWorker := jobs.NewMockWorker(t)
+			syncWorker := jobs.NewMockWorker(t)
+			pr := jobs.NewMockJobProgressRecorder(t)
+			repo := repository.NewMockRepository(t)
+			nc := NewMockNamespaceCleaner(t)
+
+			repo.On("Config").Return(&provisioning.Repository{
+				ObjectMeta: metav1.ObjectMeta{Name: "test-repo", Namespace: "test-ns"},
+				Spec:       provisioning.RepositorySpec{Sync: provisioning.SyncOptions{Target: provisioning.SyncTargetTypeFolder}},
+			})
+
+			exportWarnings := []provisioning.JobResourceSummary{{Group: "folder.grafana.app", Kind: "Folder", Warning: 1, Warnings: []string{"skipped"}}}
+			var calls []string
+			pr.On("SetMessage", mock.Anything, mock.Anything).Return()
+			pr.On("StrictMaxErrors", 1).Return()
+			pr.On("WarningSummaries").Run(func(mock.Arguments) { calls = append(calls, "warnings") }).Return(exportWarnings)
+			pr.On("ResetResults", false).Run(func(mock.Arguments) { calls = append(calls, "reset") }).Return()
+			pr.On("RestoreWarnings", exportWarnings).Run(func(mock.Arguments) { calls = append(calls, "restore") }).Return()
+
+			exportWorker.On("Process", mock.Anything, repo, mock.Anything, mock.Anything).Return(nil)
+			syncWorker.On("Process", mock.Anything, repo, mock.Anything, pr).
+				Run(func(mock.Arguments) { calls = append(calls, "pull") }).Return(tt.pullErr)
+
+			migrator := NewMigrationWorker(nc, exportWorker, syncWorker)
+			job := provisioning.Job{Spec: provisioning.JobSpec{Migrate: &provisioning.MigrateJobOptions{}}}
+			err := migrator.migrate(t.Context(), repo, job, pr)
+			if tt.pullErr != nil {
+				require.ErrorIs(t, err, tt.pullErr)
+			} else {
+				require.NoError(t, err)
+			}
+
+			// The pull sets the repository status from the same recorder, so it must run
+			// without the export warnings.
+			require.Equal(t, []string{"warnings", "reset", "pull", "restore"}, calls)
+		})
+	}
 }

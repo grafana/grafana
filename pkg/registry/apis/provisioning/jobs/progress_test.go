@@ -1248,3 +1248,49 @@ func TestJobProgressRecorderResetResultsKeepsOnlyTheWarnings(t *testing.T) {
 	assert.Zero(t, folders.Write)
 	assert.Zero(t, folders.TotalChanges)
 }
+
+func TestJobProgressRecorderRestoreWarnings(t *testing.T) {
+	ctx := t.Context()
+	recorder := NewJobProgressRecorder(func(context.Context, provisioning.JobStatus) error { return nil }, nil, "")
+
+	folderGVK := schema.GroupVersionKind{Group: "folder.grafana.app", Kind: "Folder"}
+	dashboardGVK := schema.GroupVersionKind{Group: "dashboard.grafana.app", Kind: "Dashboard"}
+	recorder.Record(ctx, NewGVKResult("folder-a", folderGVK).WithAction(repository.FileActionCreated).Build())
+	recorder.Record(ctx, NewGVKResult("dash-1", dashboardGVK).WithAction(repository.FileActionCreated).Build())
+	recorder.Record(ctx, NewGVKResult("dash-2", dashboardGVK).WithAction(repository.FileActionIgnored).WithWarning(assert.AnError).Build())
+
+	warnings := recorder.WarningSummaries()
+	require.Len(t, warnings, 1)
+	assert.Equal(t, "Dashboard", warnings[0].Kind)
+	assert.Equal(t, int64(1), warnings[0].Warning)
+	assert.Len(t, warnings[0].Warnings, 1)
+	assert.Zero(t, warnings[0].Create)
+
+	recorder.ResetResults(false)
+	recorder.Record(ctx, NewGVKResult("folder-a", folderGVK).WithAction(repository.FileActionUpdated).Build())
+
+	// The pull sets the repository status from this state, so it must not see the export warnings.
+	pullStatus := recorder.Complete(ctx, nil)
+	assert.Equal(t, provisioning.JobStateSuccess, pullStatus.State)
+	assert.Empty(t, pullStatus.Warnings)
+
+	recorder.RestoreWarnings(warnings)
+
+	jobStatus := recorder.Complete(ctx, nil)
+	assert.Equal(t, provisioning.JobStateWarning, jobStatus.State)
+	assert.Len(t, jobStatus.Warnings, 1)
+	require.Len(t, jobStatus.Summary, 2)
+	for _, summary := range jobStatus.Summary {
+		switch summary.Kind {
+		case "Folder":
+			assert.Equal(t, int64(1), summary.Update)
+			assert.Zero(t, summary.Create)
+			assert.Zero(t, summary.Warning)
+		case "Dashboard":
+			assert.Equal(t, int64(1), summary.Warning)
+			assert.Zero(t, summary.Create)
+		default:
+			t.Fatalf("unexpected kind %q", summary.Kind)
+		}
+	}
+}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
 	"time"
 
@@ -248,6 +249,41 @@ func (r *jobProgressRecorder) ResetResults(keepWarnings bool) {
 
 	if !keepWarnings {
 		r.resultReasons = make(map[string]struct{})
+	}
+}
+
+func (r *jobProgressRecorder) WarningSummaries() []provisioning.JobResourceSummary {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+
+	var warnings []provisioning.JobResourceSummary
+	for _, summary := range r.summaries {
+		if len(summary.Warnings) == 0 {
+			continue
+		}
+		warnings = append(warnings, provisioning.JobResourceSummary{
+			Group:    summary.Group,
+			Kind:     summary.Kind,
+			Warning:  summary.Warning,
+			Warnings: slices.Clone(summary.Warnings),
+		})
+	}
+	return warnings
+}
+
+func (r *jobProgressRecorder) RestoreWarnings(warnings []provisioning.JobResourceSummary) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	for _, w := range warnings {
+		key := w.Group + ":" + w.Kind
+		summary, exists := r.summaries[key]
+		if !exists {
+			summary = &provisioning.JobResourceSummary{Group: w.Group, Kind: w.Kind}
+			r.summaries[key] = summary
+		}
+		summary.Warning += w.Warning
+		summary.Warnings = append(summary.Warnings, w.Warnings...)
 	}
 }
 
