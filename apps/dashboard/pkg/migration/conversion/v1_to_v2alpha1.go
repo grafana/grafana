@@ -1812,15 +1812,26 @@ func transformMetricFindValues(values []interface{}) []dashv2alpha1.DashboardMet
 
 	for _, value := range values {
 		if valueMap, ok := value.(map[string]interface{}); ok {
-			// Convert object format to string format to match frontend behavior
 			text := schemaversion.GetStringValue(valueMap, "text")
 			if text != "" {
-				// Use text as the string value to match frontend behavior
+				// Keep the value when present, it can differ from the display text
 				metricFindValue := dashv2alpha1.DashboardMetricFindValue{
 					Text: text,
 					Value: &dashv2alpha1.DashboardStringOrFloat64{
 						String: &text,
 					},
+				}
+				switch v := valueMap["value"].(type) {
+				case string:
+					metricFindValue.Value = &dashv2alpha1.DashboardStringOrFloat64{String: &v}
+				case float64:
+					metricFindValue.Value = &dashv2alpha1.DashboardStringOrFloat64{Float64: &v}
+				case int:
+					f := float64(v)
+					metricFindValue.Value = &dashv2alpha1.DashboardStringOrFloat64{Float64: &f}
+				case int64:
+					f := float64(v)
+					metricFindValue.Value = &dashv2alpha1.DashboardStringOrFloat64{Float64: &f}
 				}
 				result = append(result, metricFindValue)
 			}

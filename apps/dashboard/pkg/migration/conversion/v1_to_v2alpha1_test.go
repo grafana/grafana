@@ -805,3 +805,61 @@ func TestV1ToV2alpha1_AnnotationPanelFilterInt64Ids(t *testing.T) {
 	require.NotNil(t, filter)
 	require.Equal(t, []float64{float64(largePanelID), 9999999999}, filter.Ids)
 }
+
+// TestV1ToV2alpha1_AdhocDefaultKeysKeepValue verifies that adhoc defaultKeys keep
+// their value when it differs from the display text.
+func TestV1ToV2alpha1_AdhocDefaultKeysKeepValue(t *testing.T) {
+	dsProvider := migrationtestutil.NewDataSourceProvider(migrationtestutil.StandardTestConfig)
+	leProvider := migrationtestutil.NewLibraryElementProvider()
+	migration.Initialize(dsProvider, leProvider, migration.DefaultCacheTTL)
+
+	scheme := runtime.NewScheme()
+	err := RegisterConversions(scheme, dsProvider, leProvider, nil)
+	require.NoError(t, err)
+
+	v1Dash := &dashv1.Dashboard{
+		Spec: dashv1.DashboardSpec{
+			Object: map[string]interface{}{
+				"title": "Adhoc default keys",
+				"templating": map[string]interface{}{
+					"list": []interface{}{
+						map[string]interface{}{
+							"name": "filters",
+							"type": "adhoc",
+							"datasource": map[string]interface{}{
+								"type": "loki",
+								"uid":  "loki-uid",
+							},
+							"defaultKeys": []interface{}{
+								map[string]interface{}{"text": "PathId", "value": "pathId"},
+								map[string]interface{}{"text": "Status", "value": float64(200)},
+								map[string]interface{}{"text": "Code", "value": int64(404)},
+								map[string]interface{}{"text": "job"},
+								"instance",
+							},
+						},
+					},
+				},
+			},
+		},
+	}
+
+	var v2alpha1Dash dashv2alpha1.Dashboard
+	err = scheme.Convert(v1Dash, &v2alpha1Dash, nil)
+	require.NoError(t, err)
+
+	require.Len(t, v2alpha1Dash.Spec.Variables, 1)
+	adhoc := v2alpha1Dash.Spec.Variables[0].AdhocVariableKind
+	require.NotNil(t, adhoc)
+
+	pathID, job, instance := "pathId", "job", "instance"
+	status := float64(200)
+	code := float64(404)
+	assert.Equal(t, []dashv2alpha1.DashboardMetricFindValue{
+		{Text: "PathId", Value: &dashv2alpha1.DashboardStringOrFloat64{String: &pathID}},
+		{Text: "Status", Value: &dashv2alpha1.DashboardStringOrFloat64{Float64: &status}},
+		{Text: "Code", Value: &dashv2alpha1.DashboardStringOrFloat64{Float64: &code}},
+		{Text: "job", Value: &dashv2alpha1.DashboardStringOrFloat64{String: &job}},
+		{Text: "instance", Value: &dashv2alpha1.DashboardStringOrFloat64{String: &instance}},
+	}, adhoc.Spec.DefaultKeys)
+}
