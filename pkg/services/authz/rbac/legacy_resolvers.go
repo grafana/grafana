@@ -7,6 +7,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/fullstorydev/grpchan/inprocgrpc"
 	"go.opentelemetry.io/otel/attribute"
 
 	"github.com/grafana/authlib/types"
@@ -164,6 +165,7 @@ func (s *Service) newLegacyScopeMutator(
 
 		// The authenticated RPC caller can be a service acting for another user.
 		// Resolvers must observe the checked subject, never that caller's privileges.
+		ctx = withLegacyResolverCallerContext(ctx, requester)
 		ctx = identity.WithRequester(ctx, requester)
 
 		scopes, err = resolver.Resolve(ctx, requester.GetOrgID(), scope)
@@ -184,6 +186,10 @@ func legacyScopeCacheable(ctx context.Context, resolver accesscontrol.ScopeAttri
 	// Transaction-local data must not escape into the shared cache. Global and
 	// internal requesters can resolve against a different organization.
 	if sqlstore.IsInTransaction(ctx) || req.globalIdentity != nil || req.internalRequester != nil {
+		return false
+	}
+	// The resolver may inherit this transaction after its requester is loaded.
+	if clientCtx := inprocgrpc.ClientContext(ctx); clientCtx != nil && sqlstore.IsInTransaction(clientCtx) {
 		return false
 	}
 

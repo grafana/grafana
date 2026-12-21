@@ -45,6 +45,47 @@ func (s *embeddedLegacyCheckServer) LegacyCheck(ctx context.Context, req *authzv
 
 type legacyResolverCredentialsKey struct{}
 
+// Keep the RPC deadline, cancellation and server values while making the
+// matching caller's request-local resolver data available as a fallback.
+type legacyResolverCallerContext struct {
+	context.Context
+	caller context.Context
+}
+
+func (c legacyResolverCallerContext) Value(key any) any {
+	if value := c.Context.Value(key); value != nil {
+		return value
+	}
+	return c.caller.Value(key)
+}
+
+func withLegacyResolverCallerContext(ctx context.Context, requester identity.Requester) context.Context {
+	clientCtx := inprocgrpc.ClientContext(ctx)
+	if clientCtx == nil {
+		return ctx
+	}
+	caller, err := identity.GetRequester(clientCtx)
+	if err != nil || requester.GetOrgID() <= 0 || requester.GetNamespace() == "" {
+		return ctx
+	}
+	if caller.GetOrgID() != requester.GetOrgID() || caller.GetNamespace() != requester.GetNamespace() {
+		return ctx
+	}
+
+	subjectMatches := caller.GetUID() == requester.GetUID()
+	if !subjectMatches {
+		callerID, callerErr := caller.GetInternalID()
+		requesterID, requesterErr := requester.GetInternalID()
+		subjectMatches = callerErr == nil && requesterErr == nil && callerID > 0 &&
+			callerID == requesterID && caller.GetUID() == requester.GetID()
+	}
+	if !subjectMatches {
+		return ctx
+	}
+
+	return legacyResolverCallerContext{Context: ctx, caller: clientCtx}
+}
+
 type legacyResolverCredentials struct {
 	subject   string
 	userID    int64
