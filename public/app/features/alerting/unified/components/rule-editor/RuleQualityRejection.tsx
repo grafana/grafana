@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 
+import { locationUtil } from '@grafana/data';
 import { Trans, t } from '@grafana/i18n';
 import { Alert, Stack, Text, TextLink } from '@grafana/ui';
 
@@ -15,9 +16,10 @@ export function RuleQualityRejectionAlert({ rejection }: Props) {
 
   useEffect(() => {
     // The save button is far below this alert, so bring it into view.
-    ref.current?.scrollIntoView?.({ block: 'center' });
+    ref.current?.scrollIntoView?.({ block: 'start' });
   }, [rejection]);
 
+  // Links open in a new tab to keep the unsaved form.
   return (
     <div ref={ref}>
       <Alert
@@ -31,7 +33,11 @@ export function RuleQualityRejectionAlert({ rejection }: Props) {
               return (
                 <li key={`${detail.ruleUID || detail.title}-${index}`}>
                   {detail.ruleUID ? (
-                    <TextLink href={grafanaRulesNav.viewLink(detail.ruleUID)} inline>
+                    <TextLink
+                      href={locationUtil.assureBaseUrl(grafanaRulesNav.viewLink(detail.ruleUID))}
+                      external
+                      inline
+                    >
                       {title}
                     </TextLink>
                   ) : (
@@ -46,7 +52,11 @@ export function RuleQualityRejectionAlert({ rejection }: Props) {
                   {detail.folderUID && (
                     <>
                       {' '}
-                      <TextLink href={`/dashboards/f/${encodeURIComponent(detail.folderUID)}`} inline>
+                      <TextLink
+                        href={locationUtil.assureBaseUrl(`/dashboards/f/${encodeURIComponent(detail.folderUID)}`)}
+                        external
+                        inline
+                      >
                         {t('alerting.rule-quality-rejection.folder-link', 'Open folder')}
                       </TextLink>
                     </>
@@ -68,7 +78,7 @@ export function RuleQualityRejectionAlert({ rejection }: Props) {
               );
             })}
           </ul>
-          <TextLink href={RULE_QUALITY_SETTINGS_PATH} external={false}>
+          <TextLink href={locationUtil.assureBaseUrl(RULE_QUALITY_SETTINGS_PATH)} external>
             {t('alerting.rule-quality-rejection.settings-link', 'View rule quality policy settings')}
           </TextLink>
         </Stack>
