@@ -174,6 +174,8 @@ type Rule struct {
 	labels        map[string]string
 	annotations   map[string]string
 	routingLabels map[string]string
+	// notificationFingerprint is nil when the rule has no notification settings.
+	notificationFingerprint *uint64
 
 	alerting  *AlertingSpec
 	recording *RecordingSpec
@@ -182,15 +184,25 @@ type Rule struct {
 	editor  EditorFlags
 }
 
-// Key is the rule's storage key. It has no kind: an alert rule and a recording rule may share it, so use Kind or
-// EvalUnit to tell them apart.
+// Key is the rule's storage key. It has no kind: an alert rule and a recording rule may share it, so use RuleKey,
+// Kind or EvalUnit to tell them apart.
 func (r *Rule) Key() models.AlertRuleKey { return r.key }
-func (r *Rule) OrgID() int64             { return r.key.OrgID }
-func (r *Rule) UID() string              { return r.key.UID }
-func (r *Rule) Version() int64           { return r.version }
-func (r *Rule) Title() string            { return r.title }
-func (r *Rule) FolderUID() string        { return r.folderUID }
-func (r *Rule) FolderTitle() string      { return r.folderTitle }
+
+// RuleKey is the rule's key with its kind, as rule state keys rules.
+func (r *Rule) RuleKey() models.RuleKey {
+	t := models.RuleTypeAlerting
+	if r.kind == KindRecording {
+		t = models.RuleTypeRecording
+	}
+	return models.RuleKey{OrgID: r.key.OrgID, Type: t, UID: r.key.UID}
+}
+
+func (r *Rule) OrgID() int64        { return r.key.OrgID }
+func (r *Rule) UID() string         { return r.key.UID }
+func (r *Rule) Version() int64      { return r.version }
+func (r *Rule) Title() string       { return r.title }
+func (r *Rule) FolderUID() string   { return r.folderUID }
+func (r *Rule) FolderTitle() string { return r.folderTitle }
 
 // LegacyID is the SQL row ID. It only breaks ordering ties and labels state history.
 func (r *Rule) LegacyID() int64 { return r.legacyID }
@@ -227,6 +239,16 @@ func (r *Rule) Annotations() map[string]string { return maps.Clone(r.annotations
 // It is nil when the rule has no notification settings.
 func (r *Rule) RoutingLabels() map[string]string { return maps.Clone(r.routingLabels) }
 
+// NotificationSettingsFingerprint returns the fingerprint of the rule's notification settings, and false when
+// the rule has none. Unlike RoutingLabels it is always computed with the new simplified routing hash, which
+// tells mute from active time intervals whatever the feature toggle says.
+func (r *Rule) NotificationSettingsFingerprint() (uint64, bool) {
+	if r.notificationFingerprint == nil {
+		return 0, false
+	}
+	return *r.notificationFingerprint, true
+}
+
 // Alerting returns the alerting fields, or nil for a recording rule.
 func (r *Rule) Alerting() *AlertingSpec {
 	if r.alerting == nil {
@@ -256,8 +278,8 @@ func (r *Rule) EvalUnit() EvalUnitKey {
 	return EvalUnitKey{OrgID: r.key.OrgID, Kind: ruleUnitKind(r.kind), ID: r.key.UID}
 }
 
-// GetEvalCondition returns what the evaluator runs. It matches models.AlertRule.GetEvalCondition.
-func (r *Rule) GetEvalCondition() models.Condition {
+// GetEvalCondition returns what the evaluator runs. Its ToModel matches models.AlertRule.GetEvalCondition.
+func (r *Rule) GetEvalCondition() Condition {
 	meta := map[string]string{
 		"Name":    r.title,
 		"Uid":     r.key.UID,
@@ -279,10 +301,10 @@ func (r *Rule) GetEvalCondition() models.Condition {
 	if r.recording != nil {
 		condition = r.recording.From
 	}
-	return models.Condition{
-		Metadata:  meta,
-		Condition: condition,
-		Data:      cloneQueries(r.queries),
+	return Condition{
+		RefID:    condition,
+		Queries:  cloneQueries(r.queries),
+		Metadata: meta,
 	}
 }
 

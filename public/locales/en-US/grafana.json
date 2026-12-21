@@ -6630,12 +6630,6 @@
     },
     "modes": {
       "agent-edit": "Agent editing",
-      "composer": "Composer",
-      "composer-description": "Point at anything and ask the Assistant.",
-      "composer-no-permission": "You need permission to edit this dashboard.",
-      "composer-opening": "Opening Composer…",
-      "composer-save-first": "Save the dashboard before using Composer.",
-      "composer-unsupported": "Composer is not available for this dashboard right now.",
       "current": "Dashboard mode: {{mode}}",
       "discard": "Discard changes",
       "discard-body": "This restores the last saved dashboard.",
@@ -7795,16 +7789,13 @@
         "keep-working": "Keep working",
         "save": "Save",
         "save-as-copy": "Save as copy",
-        "stop-and-leave": "Stop and leave",
         "stop-and-switch": "Stop and switch",
         "text": {
           "composer-stop-editing": "Assistant is still making changes to this dashboard. Switching to Viewing stops it. Changes it has already made stay.",
-          "leave-composer": "Assistant is still making changes to this dashboard. Leaving Composer stops it. Changes it has already made stay.",
           "save-changes-question": "Do you want to save your changes?"
         },
         "title": {
           "composer-stop-editing": "Switch to Viewing?",
-          "leave-composer": "Leave Composer?",
           "unsaved-changes": "Unsaved changes"
         }
       },
@@ -8832,6 +8823,8 @@
       "editable-description": "Set to read-only to disable all editing. Reload the dashboard for changes to take effect",
       "editable-label": "Editable",
       "folder-label": "Folder",
+      "hide-controls-in-kiosk-description": "Hide the time picker, variables, links, and other dashboard controls when in kiosk mode.",
+      "hide-controls-in-kiosk-label": "Hide controls in kiosk mode",
       "panel-options-graph-tooltip-description": "Controls tooltip and hover highlight behavior across different panels. Reload the dashboard for changes to take effect",
       "panel-options-graph-tooltip-label": "Graph tooltip",
       "panel-options-label": "Panel options",
@@ -13525,6 +13518,9 @@
     },
     "clear": {
       "title": "Clear all"
+    },
+    "toggle-menu": {
+      "aria-label": "Toggle menu"
     }
   },
   "nav": {

@@ -3,8 +3,8 @@ module github.com/grafana/grafana/apps/alerting/notifications
 go 1.27.5
 
 require (
-	github.com/grafana/grafana-app-sdk v0.67.0
-	github.com/grafana/grafana-app-sdk/logging v0.67.0
+	github.com/grafana/grafana-app-sdk v0.68.1
+	github.com/grafana/grafana-app-sdk/logging v0.68.1
 	k8s.io/apimachinery v0.37.4
 	k8s.io/kube-openapi v0.0.0-20260821135717-be32def86098
 )

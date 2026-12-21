@@ -214,10 +214,6 @@ func TestIntegrationPluginManifestKindCRUD(t *testing.T) {
 	})
 
 	t.Run("create tracks managed fields", func(t *testing.T) {
-		// The generic create handler cannot diff an unstructured kind against the
-		// kindless empty object the scheme hands it, so it drops managedFields; the
-		// kind store redoes that diff. Without this a later apply has nothing to
-		// merge against and every field looks unowned.
 		fields := created.GetManagedFields()
 		require.Len(t, fields, 1, "the create is tracked as one entry")
 		require.Equal(t, thingAPIVersion, fields[0].APIVersion)

@@ -1411,6 +1411,7 @@ embed.go @grafana/grafana-as-code
 /.github/workflows/external-issue-status.yml @grafana/developer-advocacy
 /.github/workflows/external-issue-weekly-digest.yml @grafana/developer-advocacy
 /.github/workflows/external-pr-notify-handler.yml @grafana/developer-advocacy
+/.github/workflows/external-pr-notify-sweep.yml @grafana/developer-advocacy
 /.github/workflows/external-pr-notify-trigger.yml @grafana/developer-advocacy
 /.github/workflows/external-pr-status-handler.yml @grafana/developer-advocacy
 /.github/workflows/external-pr-status-trigger.yml @grafana/developer-advocacy

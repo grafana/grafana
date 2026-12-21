@@ -17,7 +17,7 @@ import (
 	"github.com/grafana/grafana/pkg/apimachinery/errutil"
 	"github.com/grafana/grafana/pkg/expr"
 	"github.com/grafana/grafana/pkg/infra/log"
-	"github.com/grafana/grafana/pkg/services/featuremgmt"
+	enginerule "github.com/grafana/grafana/pkg/services/ngalert/engine/rule"
 	"github.com/grafana/grafana/pkg/services/ngalert/eval"
 	ngmetrics "github.com/grafana/grafana/pkg/services/ngalert/metrics"
 	"github.com/grafana/grafana/pkg/services/ngalert/models"
@@ -81,7 +81,7 @@ type State struct {
 	EvaluationDuration   time.Duration
 }
 
-func newState(ctx context.Context, log log.Logger, alertRule *models.AlertRule, result eval.Result, extraLabels data.Labels, externalURL *url.URL, maxLabelValueSize int, stateMetrics *ngmetrics.State) *State {
+func newState(ctx context.Context, log log.Logger, alertRule *stateRule, result eval.Result, extraLabels data.Labels, externalURL *url.URL, maxLabelValueSize int, stateMetrics *ngmetrics.State) *State {
 	lbs, annotations := expandAnnotationsAndLabels(ctx, log, alertRule, result, extraLabels, externalURL, maxLabelValueSize, stateMetrics)
 
 	cacheID := lbs.Fingerprint()
@@ -221,7 +221,7 @@ func (a *State) Maintain(interval int64, evaluatedAt time.Time) {
 }
 
 // addErrorInfoToAnnotations adds annotations to the state to indicate that an error occurred.
-func (a *State) addErrorInfoToAnnotations(err error, rule *models.AlertRule) {
+func (a *State) addErrorInfoToAnnotations(err error, rule *stateRule) {
 	if err == nil {
 		return
 	}
@@ -243,7 +243,7 @@ func (a *State) addErrorInfoToAnnotations(err error, rule *models.AlertRule) {
 
 // datasourceErrorInfo returns ref_id and datasource_uid if the evaluation
 // failed because a query returned an error.
-func datasourceErrorInfo(err error, rule *models.AlertRule) (string, string) {
+func datasourceErrorInfo(err error, rule *stateRule) (string, string) {
 	// If the evaluation failed because a query returned an error then add the Ref ID and
 	// Datasource UID as labels or annotations
 	var utilError errutil.Error
@@ -345,7 +345,7 @@ func NewEvaluationValues(m map[string]eval.NumberValueCapture) map[string]float6
 	return result
 }
 
-func resultNormal(state *State, rule *models.AlertRule, result eval.Result, logger log.Logger, reason string) {
+func resultNormal(state *State, rule *stateRule, result eval.Result, logger log.Logger, reason string) {
 	switch {
 	case state.State == eval.Normal:
 		logger.Debug("Keeping state", "state", state.State)
@@ -405,7 +405,7 @@ func resultNormal(state *State, rule *models.AlertRule, result eval.Result, logg
 	}
 }
 
-func resultAlerting(state *State, rule *models.AlertRule, result eval.Result, logger log.Logger, reason string) {
+func resultAlerting(state *State, rule *stateRule, result eval.Result, logger log.Logger, reason string) {
 	switch state.State {
 	case eval.Alerting:
 		prevEndsAt := state.EndsAt
@@ -464,7 +464,7 @@ func resultAlerting(state *State, rule *models.AlertRule, result eval.Result, lo
 	}
 }
 
-func resultError(state *State, rule *models.AlertRule, result eval.Result, logger log.Logger, ignorePending bool) {
+func resultError(state *State, rule *stateRule, result eval.Result, logger log.Logger, ignorePending bool) {
 	handlerStr := "resultError"
 
 	switch rule.ExecErrState {
@@ -529,7 +529,7 @@ func resultError(state *State, rule *models.AlertRule, result eval.Result, logge
 	}
 }
 
-func resultNoData(state *State, rule *models.AlertRule, result eval.Result, logger log.Logger, ignorePending bool) {
+func resultNoData(state *State, rule *stateRule, result eval.Result, logger log.Logger, ignorePending bool) {
 	handlerStr := "resultNoData"
 
 	switch rule.NoDataState {
@@ -588,7 +588,7 @@ func resultNoData(state *State, rule *models.AlertRule, result eval.Result, logg
 	}
 }
 
-func resultKeepLast(state *State, rule *models.AlertRule, result eval.Result, logger log.Logger) {
+func resultKeepLast(state *State, rule *stateRule, result eval.Result, logger log.Logger) {
 	reason := models.ConcatReasons(result.State.String(), models.StateReasonKeepLast)
 
 	switch state.State {
@@ -732,8 +732,8 @@ func shouldTakeImage(state, previousState eval.State, previousImage *models.Imag
 
 // takeImage takes an image for the alert rule. It returns nil if screenshots are disabled or
 // the rule is not associated with a dashboard panel.
-func takeImage(ctx context.Context, s ImageCapturer, r *models.AlertRule) (*models.Image, error) {
-	img, err := s.NewImage(ctx, r)
+func takeImage(ctx context.Context, s ImageCapturer, r *enginerule.Rule) (*models.Image, error) {
+	img, err := s.NewImageForRule(ctx, r)
 	if err != nil {
 		if errors.Is(err, screenshot.ErrScreenshotsUnavailable) ||
 			errors.Is(err, models.ErrNoDashboard) ||
@@ -782,20 +782,18 @@ func ParseFormattedState(stateStr string) (eval.State, string, error) {
 }
 
 // GetRuleExtraLabels returns a map of built-in labels that should be added to an alert before it is sent to the Alertmanager or its state is cached.
-func GetRuleExtraLabels(l log.Logger, rule *models.AlertRule, folderTitle string, includeFolder bool, features featuremgmt.FeatureToggles) map[string]string {
+func GetRuleExtraLabels(r *enginerule.Rule, folderTitle string, includeFolder bool) map[string]string {
 	extraLabels := make(map[string]string, 4)
 
-	extraLabels[alertingModels.NamespaceUIDLabel] = rule.NamespaceUID
-	extraLabels[prometheusModel.AlertNameLabel] = rule.Title
-	extraLabels[alertingModels.RuleUIDLabel] = rule.UID
+	extraLabels[alertingModels.NamespaceUIDLabel] = r.FolderUID()
+	extraLabels[prometheusModel.AlertNameLabel] = r.Title()
+	extraLabels[alertingModels.RuleUIDLabel] = r.UID()
 
 	if includeFolder {
 		extraLabels[models.FolderTitleLabel] = folderTitle
 	}
 
-	if rule.NotificationSettings != nil {
-		maps.Copy(extraLabels, rule.NotificationSettings.ToLabels(features))
-	}
+	maps.Copy(extraLabels, r.RoutingLabels())
 	return extraLabels
 }
 
@@ -829,7 +827,7 @@ func patch(newState, existingState *State, result eval.Result) {
 	}
 }
 
-func (a *State) transition(alertRule *models.AlertRule, result eval.Result, extraAnnotations data.Labels, logger log.Logger, takeImageFn takeImageFn, ignorePendingForNoDataAndError bool) StateTransition {
+func (a *State) transition(alertRule *stateRule, result eval.Result, extraAnnotations data.Labels, logger log.Logger, takeImageFn takeImageFn, ignorePendingForNoDataAndError bool) StateTransition {
 	a.LastEvaluationTime = result.EvaluatedAt
 	a.EvaluationDuration = result.EvaluationDuration
 	a.SetNextValues(result)
@@ -900,7 +898,7 @@ func (a *State) transition(alertRule *models.AlertRule, result eval.Result, extr
 	return nextState
 }
 
-func resultStateReason(result eval.Result, rule *models.AlertRule) string {
+func resultStateReason(result eval.Result, rule *stateRule) string {
 	if result.State == eval.Error && rule.ExecErrState == models.KeepLastErrState ||
 		result.State == eval.NoData && rule.NoDataState == models.KeepLast {
 		return models.ConcatReasons(result.State.String(), models.StateReasonKeepLast)

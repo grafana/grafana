@@ -1219,7 +1219,7 @@
     },
     "evaluation-group-creation-modal": {
       "description-group-name": "Bir grup, tüm kurallarını aynı değerlendirme aralığında değerlendirir.",
-      "description-often-rules-group-evaluated": "Gruptaki tüm kuralların ne sıklıkla değerlendirileceği.",
+      "description-often-rules-group-evaluated": "",
       "message": {
         "required": "Zorunlu."
       },
@@ -1356,7 +1356,7 @@
       }
     },
     "for-input": {
-      "description-pending": "Bir uyarının tetiklenebilmesi için eşik koşulunun karşılanması gereken süre. \"Hiçbiri\" seçilirse koşul sağlanır sağlanmaz uyarı hemen tetiklenir."
+      "description-pending": ""
     },
     "for-validation-options": {
       "message": {
@@ -1915,7 +1915,7 @@
         "folder-label": "Klasör",
         "group-name-label": "Değerlendirme grubu adı",
         "group-name-required": "Grup adı gereklidir",
-        "interval-description": "Grubun ne sıklıkla değerlendirildiği",
+        "interval-description": "",
         "interval-label": "Değerlendirme aralığı",
         "namespace-label": "Ad alanı",
         "namespace-required": "Ad alanı zorunludur",
@@ -2126,6 +2126,7 @@
         "datasource": "Alertmanager veri kaynağı",
         "datasource-autosync-badge": "Otomatik eşitleme",
         "datasource-prometheus-unsupported": "Tam yapılandırmasını paylaşmıyor. Bunun yerine YAML dosyasını yükleyin.",
+        "datasource-types-error": "",
         "embedded-yaml-parse-error": "\"alertmanager_config\" içindeki YAML'de söz dizimi hatası var: {{message}}",
         "heading": "Bildirim yapılandırmasını içe aktar",
         "invalid-alertmanager-config": "\"alertmanager_config\" anahtarı bir Alertmanager yapılandırma nesnesi veya YAML metni olmalıdır.",
@@ -3265,6 +3266,7 @@
         "group-name": "Değerlendirme grubu adı",
         "group-text": " Seçilen gruptaki tüm kurallar {{evaluateEvery}} aralıklarla değerlendirilir.",
         "grouped-rule-description": "",
+        "interval-description": "",
         "interval-label": "Değerlendirme aralığı",
         "new-group": "Yeni değerlendirme grubu",
         "pause": {
@@ -3289,7 +3291,7 @@
           "link-title": "Uyarı kuralı değerlendirmesi"
         },
         "keep-firing-for": {
-          "label-description": "Eşik koşulu artık ihlal edilmese bile uyarının tetiklenmiş olarak görünmeye devam edeceği süre. \"Hiçbiri\" seçilirse uyarı hemen normale döner.",
+          "label-description": "",
           "label-text": "Şu süre boyunca uyarı vermeye devam et:"
         },
         "pending-period": "Bekleme süresi"
@@ -6628,12 +6630,6 @@
     },
     "modes": {
       "agent-edit": "Ajan düzenleniyor",
-      "composer": "Düzenleyici",
-      "composer-description": "Herhangi bir ögeyi işaret edip Assistant'a soru sorun.",
-      "composer-no-permission": "Bu panoyu düzenlemek için izne ihtiyacınız var.",
-      "composer-opening": "Düzenleyici açılıyor…",
-      "composer-save-first": "Düzenleyici'yi kullanmadan önce panoyu kaydedin.",
-      "composer-unsupported": "Düzenleyici şu anda bu pano için kullanılamıyor.",
       "current": "Pano modu: {{mode}}",
       "discard": "Değişiklikleri sil",
       "discard-body": "Bu işlem kaydedilen son panoyu geri yükler.",
@@ -7793,16 +7789,13 @@
         "keep-working": "Çalışmaya devam et",
         "save": "Kaydet",
         "save-as-copy": "",
-        "stop-and-leave": "Durdur ve çık",
         "stop-and-switch": "Durdur ve geçiş yap",
         "text": {
           "composer-stop-editing": "Assistant hâlâ bu panoda değişiklik yapıyor. Görüntüleme moduna geçerseniz bu işlem durdurulur. Ancak Assistant'ın şimdiye kadar yaptığı değişiklikler korunur.",
-          "leave-composer": "Asistan bu panoda hâlâ değişiklik yapıyor. Düzenleyici'den ayrılırsanız işlem durur. Şimdiye kadar yapılan değişiklikler korunur.",
           "save-changes-question": "Değişikliklerinizi kaydetmek istiyor musunuz?"
         },
         "title": {
           "composer-stop-editing": "Görüntüleme moduna geçilsin mi?",
-          "leave-composer": "Düzenleyici'den ayrılmak istiyor musunuz?",
           "unsaved-changes": "Kaydedilmemiş değişiklikler"
         }
       },
@@ -8830,6 +8823,8 @@
       "editable-description": "Tüm düzenlemeleri devre dışı bırakmak için salt okunur olarak ayarlayın. Değişikliklerin geçerli olması için panoyu yeniden yükleyin",
       "editable-label": "Düzenlenebilir",
       "folder-label": "Klasör",
+      "hide-controls-in-kiosk-description": "",
+      "hide-controls-in-kiosk-label": "",
       "panel-options-graph-tooltip-description": "Farklı panellerdeki araç ipucu ve üzerine gelindiğinde vurgulama davranışını kontrol eder. Değişikliklerin geçerli olması için panoyu yeniden yükleyin",
       "panel-options-graph-tooltip-label": "Grafik araç ipucu",
       "panel-options-label": "Panel seçenekleri",
@@ -13521,6 +13516,9 @@
     },
     "clear": {
       "title": "Tümünü temizle"
+    },
+    "toggle-menu": {
+      "aria-label": ""
     }
   },
   "nav": {
@@ -14227,6 +14225,10 @@
       "confirm-title": "Kaydedilmemiş panel değişiklikleri"
     },
     "sidebar": {
+      "comments": {
+        "title": "",
+        "tooltip": ""
+      },
       "outline": {
         "title": "Taslak",
         "tooltip": "İçerik taslağı"
@@ -16672,6 +16674,7 @@
       "hide-time-override-tooltip": "Göreceli zaman veya zaman kaydırma ayarlandığında panel başlığında görüntülenen zaman geçersiz kılmasını gizler.",
       "interval": "Aralık",
       "interval-tooltip": "Veri kaynağına gönderilen ve $__interval ile $__interval_ms içinde kullanılan, hesaplanmış aralık.",
+      "invalid-time-span": "",
       "max-data-points": "Maksimum veri noktaları",
       "max-data-points-tooltip": "Seri başına maksimum veri noktası. Bazı veri kaynakları tarafından doğrudan kullanılır ve otomatik aralık hesaplamasında görev alır.",
       "min-interval": "Min. aralık",
@@ -16714,15 +16717,22 @@
       "add-query": "Sorgu ekle",
       "message": "Başlamak için bir sorgu, ifade veya dönüşüm ekleyin"
     },
+    "query-name-input": "",
     "query-options-bar": {
-      "edit-option": "{{label}} ögesini düzenle",
       "inspect-queries": "Sorguları incele",
+      "interval-not-available": "",
       "label": {
         "interval": "Aralık",
         "max-data-points": "Maksimum veri noktaları",
         "min-interval": "Min. aralık",
         "relative-time": "Göreceli zaman",
         "time-shift": "Zaman kayması"
+      },
+      "option-name": {
+        "default": "",
+        "interval-computed": "",
+        "not-set": "",
+        "set": ""
       },
       "placeholder": {
         "no-limit": "Sınır yok"
@@ -16732,16 +16742,18 @@
     },
     "sidebar": {
       "add": "Ekle",
-      "add-below": "{{id}} ögesini aşağıya ekleyin",
+      "add-below-card": "",
       "add-expression": "İfade ekle",
       "add-expression-disabled": "İfadeler, Pano veri kaynağı ile desteklenmez",
       "add-query": "Sorgu ekle",
       "add-saved-query": "Kayıtlı sorgu ekle",
       "add-transformation": "Dönüşüm ekle",
-      "add-transformation-below": "{{id}} ögesinin altına dönüştürme ekle",
+      "add-transformation-below-card": "",
       "alerts-loading": "Uyarılar",
-      "card-click": "{{id}} kartını seçin",
-      "card-multi-select": "{{id}} kartını toplu seçime dâhil et",
+      "card-bulk-select": "",
+      "card-state-disabled": "",
+      "card-state-error": "",
+      "card-state-hidden": "",
       "data": "Veri",
       "drag-announce-cancel": "",
       "drag-announce-drop": "",
@@ -16787,7 +16799,8 @@
     },
     "transformation-name": {
       "auto-placeholder": "(Otomatik)",
-      "edit": "Dönüştürme adını düzenle"
+      "edit": "Dönüştürme adını düzenle",
+      "input": ""
     },
     "validation": {
       "duplicate-name": "Sorgu adı zaten var",
@@ -17592,6 +17605,13 @@
       "label-none": "Yok",
       "label-value": "Değer"
     },
+    "color-style-options": {
+      "label-default": "",
+      "label-fixed": "",
+      "label-gradient": "",
+      "label-solid": "",
+      "label-wash": ""
+    },
     "comparison": {
       "basis": "",
       "down": "",
@@ -17628,8 +17648,10 @@
     "name-color-modcolor-mode-options": {
       "label": "Renk modu"
     },
+    "name-color-style": "",
     "name-comparison": "",
     "name-comparison-value": "",
+    "name-fixed-color": "",
     "name-graph-mode": "Grafik modu",
     "name-label-text": "",
     "name-layout": "",
@@ -17647,12 +17669,34 @@
     },
     "placeholder-label-text": "",
     "presets": {
+      "bands": "",
+      "bands-desc": "",
+      "bands-wash": "",
+      "bands-wash-desc": "",
+      "columns": "",
+      "columns-desc": "",
+      "columns-wash": "",
+      "columns-wash-desc": "",
       "horizontal-threshold-value": "Yatay eşik değeri",
       "horizontal-threshold-value-desc": "Yatay, eşiklerden alınan değer rengi, mini grafik yok",
       "horizontal-threshold-value-sparkline": "Mini grafik ile yatay eşik değeri",
       "horizontal-threshold-value-sparkline-desc": "Yatay, eşiklerden alınan değer rengi, alan mini grafiği",
+      "large": "",
+      "large-desc": "",
+      "large-wash": "",
+      "large-wash-desc": "",
       "list": "Liste",
       "list_desc": "Kompakt yatay liste, ortalanmış, ad ve değer, mini grafik",
+      "medium": "",
+      "medium-desc": "",
+      "medium-tall": "",
+      "medium-tall-desc": "",
+      "medium-wash": "",
+      "medium-wash-desc": "",
+      "small": "",
+      "small-desc": "",
+      "small-wash": "",
+      "small-wash-desc": "",
       "threshold-background": "Eşik arka planı",
       "threshold-background-desc": "Eşiklerden alınan arka plan rengi, mini grafik yok",
       "threshold-background-sparkline": "Mini grafik ile eşik arka planı",

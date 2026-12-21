@@ -16,8 +16,10 @@ import (
 	"github.com/grafana/grafana-app-sdk/app"
 	"github.com/grafana/grafana-app-sdk/k8s"
 	"github.com/grafana/grafana-app-sdk/logging"
+	"github.com/grafana/grafana-app-sdk/plugin/appadapter"
 	"github.com/grafana/grafana-app-sdk/simple"
 	"github.com/grafana/grafana-plugin-sdk-go/v3/auth"
+	sdkplugin "github.com/grafana/grafana-plugin-sdk-go/v3/plugin"
 	"github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
 	collectionsmanifest "github.com/grafana/grafana/apps/collections/pkg/apis/manifestdata"
 	collectionsapp "github.com/grafana/grafana/apps/collections/pkg/app"
@@ -29,7 +31,6 @@ import (
 	userstorageapp "github.com/grafana/grafana/apps/userstorage/pkg/app"
 	"github.com/grafana/grafana/pkg/apiserver/appsdk"
 	v3 "github.com/grafana/grafana/pkg/plugins/backendplugin/v3"
-	"github.com/grafana/grafana/pkg/plugins/backendplugin/v3/appadapter"
 	"github.com/grafana/grafana/pkg/plugins/definition"
 	"github.com/grafana/grafana/pkg/registry/apis/dashboard/home"
 	prefsapi "github.com/grafana/grafana/pkg/registry/apis/preferences"
@@ -70,6 +71,11 @@ func registerCoreAPIs() bool {
 // external app plugin does: through the local token exchange, as the caller. An
 // installer that cannot be served is skipped with a warning, so one bad app
 // does not leave the others unserved.
+//
+// Installers of app-sdk apps and of apps written with grafana-plugin-sdk-go/v3
+// (appsdk.NewV3AppInstaller) are served. Another installer made from handlers
+// (appsdk.NewAppInstallerFromHandlers) is skipped: the embedded API server still
+// serves its APIs.
 func coreAppsFromInstallers(ctx context.Context, installers []appsdk.AppInstaller, cfg *setting.Cfg, pluginAuth *pluginauth.Config) ([]CoreApp, error) {
 	if !pluginAuth.LocalTokens() || pluginAuth.LocalAPIURL() == "" {
 		return nil, fmt.Errorf("%s needs Grafana to sign plugin tokens itself, and a local API URL to reach", featuremgmt.FlagRouterRegisterCoreAPIs)
@@ -85,6 +91,10 @@ func coreAppsFromInstallers(ctx context.Context, installers []appsdk.AppInstalle
 			continue
 		}
 		coreApp, err := newCoreAppFromInstaller(installer, pluginAuth)
+		if errors.Is(err, appsdk.ErrNoAppSDKApp) {
+			log.Info("router: not serving a core app installed from handlers that are not grafana-plugin-sdk-go/v3", "group", installer.ManifestData().Group)
+			continue
+		}
 		if err != nil {
 			log.Warn("router: skipping core app installer", "group", installer.ManifestData().Group, "err", err)
 			continue
@@ -229,6 +239,8 @@ func tokenExchangeAudiences(manifest *app.ManifestData) []string {
 // newCoreAppFromInstaller initializes the installer's app with credentials to
 // call Grafana's API as the caller, and serves it from an in-process client.
 // An app the embedded API server initialized first keeps that configuration.
+// It returns appsdk.ErrNoAppSDKApp for an installer made from handlers that
+// are not grafana-plugin-sdk-go/v3 handlers.
 func newCoreAppFromInstaller(installer appsdk.AppInstaller, pluginAuth *pluginauth.Config) (CoreApp, error) {
 	manifest, err := routerManifest(installer.ManifestData())
 	if err != nil {
@@ -253,7 +265,7 @@ func newCoreAppFromInstaller(installer appsdk.AppInstaller, pluginAuth *pluginau
 	if err := installer.InitializeApp(*kubeConfig); err != nil && !errors.Is(err, appsdk.ErrAppAlreadyInitialized) {
 		return CoreApp{}, fmt.Errorf("%s: %w", pluginID, err)
 	}
-	a, err := installer.App()
+	handlers, err := coreAppHandlers(installer)
 	if err != nil {
 		return CoreApp{}, fmt.Errorf("%s: %w", pluginID, err)
 	}
@@ -266,9 +278,32 @@ func newCoreAppFromInstaller(installer appsdk.AppInstaller, pluginAuth *pluginau
 		Authenticator: authn.NewAccessTokenAuthenticator(authn.NewAccessTokenVerifier(
 			authn.VerifierConfig{AllowedAudiences: []string{pluginID, manifest.Group}}, keys)),
 	}}
-	client, _, err := grpcplugin.NewInProcessClient(appadapter.Handlers(a), opts) // lives as long as the process
+	client, _, err := grpcplugin.NewInProcessClient(handlers, opts) // lives as long as the process
 	if err != nil {
 		return CoreApp{}, fmt.Errorf("%s: %w", pluginID, err)
 	}
 	return CoreApp{PluginID: pluginID, Manifest: manifest, Client: client}, nil
+}
+
+// coreAppHandlers returns the handlers to serve an initialized installer's app
+// with: an app-sdk App's, through appadapter, or the handlers of an app written
+// with grafana-plugin-sdk-go/v3. It returns appsdk.ErrNoAppSDKApp for an app
+// installed from other handlers.
+func coreAppHandlers(installer appsdk.AppInstaller) (sdkplugin.Handlers, error) {
+	a, err := installer.App()
+	if err == nil {
+		return appadapter.Handlers(a), nil
+	}
+	if !errors.Is(err, appsdk.ErrNoAppSDKApp) {
+		return sdkplugin.Handlers{}, err
+	}
+	v3Installer, ok := installer.(appsdk.PluginHandlersInstaller)
+	if !ok {
+		return sdkplugin.Handlers{}, err
+	}
+	handlers, hErr := v3Installer.PluginHandlers()
+	if errors.Is(hErr, appsdk.ErrNoPluginHandlers) {
+		return sdkplugin.Handlers{}, err
+	}
+	return handlers, hErr
 }

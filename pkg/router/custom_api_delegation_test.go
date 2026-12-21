@@ -93,8 +93,8 @@ func (p *fakeDelegatePlugin) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 func (p *fakeDelegatePlugin) client(t *testing.T) v3grpcplugin.Client {
 	t.Helper()
 	client, stop, err := v3grpcplugin.NewInProcessClient(sdkplugin.Handlers{
-		Admission:    p,
-		RouteHandler: routes.NewRouteHandler(p),
+		Admission: p,
+		CallRoute: routes.NewHandler(p),
 	}, v3grpcplugin.ServiceOptions{
 		Authentication: auth.Settings{InsecureSkipAuthentication: true},
 	})
