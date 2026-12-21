@@ -3,9 +3,9 @@ package cascadedelete
 import (
 	"context"
 	"fmt"
-	authnlib "github.com/grafana/authlib/authn"
 	"testing"
 
+	authnlib "github.com/grafana/authlib/authn"
 	"github.com/stretchr/testify/require"
 	"k8s.io/apiserver/pkg/endpoints/request"
 

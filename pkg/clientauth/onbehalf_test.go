@@ -41,7 +41,7 @@ func TestOnBehalfOfTransport(t *testing.T) {
 	t.Run("asserts the user in the user's namespace instead of the static one", func(t *testing.T) {
 		subject := &authnlib.TokenExchangeSubject{Sub: "user:42", Identifier: "user-uid", Type: "user", Namespace: "stacks-1"}
 
-		got, sent := send(t, WithOnBehalfOf(context.Background(), subject))
+		got, sent := send(t, WithOnBehalfOf(t.Context(), subject))
 
 		require.Equal(t, subject, got.Subject)
 		require.Equal(t, "stacks-1", got.Namespace)
@@ -50,7 +50,7 @@ func TestOnBehalfOfTransport(t *testing.T) {
 	})
 
 	t.Run("without a user the exchange is the service's own", func(t *testing.T) {
-		got, sent := send(t, context.Background())
+		got, sent := send(t, t.Context())
 
 		require.Nil(t, got.Subject)
 		require.Equal(t, "*", got.Namespace)

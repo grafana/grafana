@@ -1,7 +1,6 @@
 package cascadedelete
 
 import (
-	"context"
 	"testing"
 	"time"
 
@@ -71,13 +70,13 @@ func TestRequesterFrom(t *testing.T) {
 func TestRequesterContextKeysAreIndependent(t *testing.T) {
 	subject := &authnlib.TokenExchangeSubject{Sub: "user:42"}
 
-	reconcile := WithRequesterSubject(context.Background(), subject)
+	reconcile := WithRequesterSubject(t.Context(), subject)
 	got, ok := requesterSubjectFrom(reconcile)
 	require.True(t, ok)
 	require.Same(t, subject, got)
 	require.Nil(t, clientauth.OnBehalfOfFrom(reconcile), "a reconcile is not itself a request made on behalf of anyone")
 
-	request := clientauth.WithOnBehalfOf(context.Background(), subject)
+	request := clientauth.WithOnBehalfOf(t.Context(), subject)
 	require.Same(t, subject, clientauth.OnBehalfOfFrom(request))
 	_, ok = requesterSubjectFrom(request)
 	require.False(t, ok)

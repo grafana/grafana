@@ -54,7 +54,7 @@ func TestDynamicClients_DeleteActsAsTheRequester(t *testing.T) {
 
 	t.Run("only the delete is made on behalf of the requester", func(t *testing.T) {
 		rec := &ctxRecorder{Interface: newFake(unstructuredDashboard("d1", false))}
-		_, err := NewDynamicClients(rec).Delete(WithRequesterSubject(context.Background(), subject), testNamespace, testParent, Child{Kind: ChildDashboard, Name: "d1"})
+		_, err := NewDynamicClients(rec).Delete(WithRequesterSubject(t.Context(), subject), testNamespace, testParent, Child{Kind: ChildDashboard, Name: "d1"})
 		require.NoError(t, err)
 
 		require.Equal(t, subject, clientauth.OnBehalfOfFrom(rec.deleteCtx))
@@ -63,7 +63,7 @@ func TestDynamicClients_DeleteActsAsTheRequester(t *testing.T) {
 
 	t.Run("without a requester the delete is the service's own", func(t *testing.T) {
 		rec := &ctxRecorder{Interface: newFake(unstructuredDashboard("d1", false))}
-		_, err := NewDynamicClients(rec).Delete(context.Background(), testNamespace, testParent, Child{Kind: ChildDashboard, Name: "d1"})
+		_, err := NewDynamicClients(rec).Delete(t.Context(), testNamespace, testParent, Child{Kind: ChildDashboard, Name: "d1"})
 		require.NoError(t, err)
 
 		require.Nil(t, clientauth.OnBehalfOfFrom(rec.deleteCtx))
