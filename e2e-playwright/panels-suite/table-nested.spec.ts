@@ -8,8 +8,7 @@ const NESTED_COMPLEX_DASHBOARD_UID = '1846eebb-eb2f-4d86-a17e-f0084118cdad';
 test.use({ viewport: { width: 2000, height: 4000 } });
 
 test.describe('Panels test: Table - Nested', { tag: ['@panels', '@table'] }, () => {
-  // With grafana.panelActionsPopover on, axe reports aria-hidden-focus on the popover's floating-ui focus guards.
-  test.fixme('a11y', { tag: ['@a11y'] }, async ({ gotoDashboardPage, scanForA11yViolations, selectors, page }) => {
+  test('a11y', { tag: ['@a11y'] }, async ({ gotoDashboardPage, scanForA11yViolations, selectors, page }) => {
     const dashboardPage = await gotoDashboardPage({
       uid: DASHBOARD_UID,
       queryParams: new URLSearchParams({ viewPanel: '4' }),
@@ -29,6 +28,9 @@ test.describe('Panels test: Table - Nested', { tag: ['@panels', '@table'] }, () 
 
     await firstRowExpander.click();
     await expect(page.locator('[role="row"]').filter({ visible: true })).not.toHaveCount(3);
+
+    await page.mouse.move(0, 0);
+    await expect(dashboardPage.getByGrafanaSelector(selectors.components.EditActionsPopover.container)).toBeHidden();
 
     const report = await scanForA11yViolations({
       options: {
