@@ -30,8 +30,8 @@ describe('parseRuleQualityRejection', () => {
       message: 'rejected',
       details: {
         causes: [
-          { type: 'RuleQualityPolicyViolation', message: JSON.stringify(rejected) },
-          { type: 'Other', message: 'x' },
+          { reason: 'RuleQualityPolicyViolation', message: JSON.stringify(rejected) },
+          { reason: 'Other', message: 'x' },
         ],
       },
     };
@@ -43,7 +43,7 @@ describe('parseRuleQualityRejection', () => {
     expect(parseRuleQualityRejection({ data: { message: 'nope', details: [] } })).toBeUndefined();
     expect(
       parseRuleQualityRejection({
-        data: { details: { causes: [{ type: 'RuleQualityPolicyViolation', message: 'x' }] } },
+        data: { details: { causes: [{ reason: 'RuleQualityPolicyViolation', message: 'x' }] } },
       })
     ).toBeUndefined();
     expect(parseRuleQualityRejection('str')).toBeUndefined();

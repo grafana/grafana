@@ -96,7 +96,7 @@ export function parseRuleQualityRejection(error: unknown): RuleQualityRejection 
   } else if (isRecord(details) && isArray(details.causes)) {
     parsed = details.causes
       .map((cause) =>
-        isRecord(cause) && cause.type === RULE_REJECTED_CAUSE_TYPE ? parseCauseMessage(cause.message) : undefined
+        isRecord(cause) && cause.reason === RULE_REJECTED_CAUSE_TYPE ? parseCauseMessage(cause.message) : undefined
       )
       .filter((d) => d !== undefined);
   }
