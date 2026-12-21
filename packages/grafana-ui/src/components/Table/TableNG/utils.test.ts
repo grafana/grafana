@@ -3630,6 +3630,25 @@ describe('TableNG utils', () => {
       expect(getSparklineRangeForScope('row', a, undefined, 0)).toBeUndefined();
       expect(getSparklineRangeForScope('table', a, undefined, 0)).toBeUndefined();
     });
+
+    it('ignores sparkline fields hidden from the visualization', () => {
+      const hidden: Field = {
+        ...trendField('hidden', [sparkline([-500, 5000]), sparkline([-500, 5000])]),
+        config: {
+          custom: { cellOptions: { type: TableCellDisplayMode.Sparkline }, hideFrom: { viz: true } },
+        },
+      };
+      const withHidden = createDataFrame({ fields: [label, a, b, hidden] });
+      expect(getSparklineRangeForScope('row', a, withHidden, 0)).toEqual({ min: 0, max: 200, delta: 200 });
+      expect(getSparklineRangeForScope('table', a, withHidden, 0)).toEqual({ min: 0, max: 2000, delta: 2000 });
+    });
+
+    it('table range follows the frame when its fields change', () => {
+      const one = createDataFrame({ fields: [label, trendField('a', [sparkline([0, 10]), sparkline([20, 30])])] });
+      expect(getSparklineRangeForScope('table', one.fields[1], one, 0)).toEqual({ min: 0, max: 30, delta: 30 });
+      one.fields[1] = trendField('a', [sparkline([0, 10]), sparkline([20, 300])]);
+      expect(getSparklineRangeForScope('table', one.fields[1], one, 0)).toEqual({ min: 0, max: 300, delta: 300 });
+    });
   });
 
   describe('getSparklineColumnRange', () => {
