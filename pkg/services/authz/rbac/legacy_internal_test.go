@@ -61,7 +61,7 @@ func TestLegacyCheckResolverCredentials(t *testing.T) {
 			{name: "numeric fallback for different user", numericCaller: true, subject: "2", resolvedUserID: 2},
 			{name: "numeric UID is not another users ID", subject: "1", modify: func(c *identity.StaticRequester) { c.UserUID, c.UserID = "1", 2 }},
 			{name: "global user", globalOrgID: ptr.To(int64(accesscontrol.GlobalOrgID)), wantToken: true},
-			{name: "user without organization", globalOrgID: ptr.To(int64(accesscontrol.NoOrgID)), wantToken: true},
+			{name: "user without organization", globalOrgID: ptr.To(accesscontrol.NoOrgID), wantToken: true},
 			{name: "global numeric fallback", globalOrgID: ptr.To(int64(accesscontrol.GlobalOrgID)), numericCaller: true, subject: "1", wantToken: true},
 			{name: "global namespace inferred", globalOrgID: ptr.To(int64(accesscontrol.GlobalOrgID)), modify: func(c *identity.StaticRequester) { c.Namespace = "" }, wantToken: true},
 			{name: "global organization namespace normalized", globalOrgID: ptr.To(int64(accesscontrol.GlobalOrgID)), modify: func(c *identity.StaticRequester) { c.Namespace = "org-0" }, wantToken: true},

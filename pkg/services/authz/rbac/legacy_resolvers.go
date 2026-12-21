@@ -315,15 +315,7 @@ func restoreLegacyResolverCredentials(ctx context.Context, requester *identity.S
 	// never lend that subject its credentials or replace the freshly loaded grants.
 	credentials, ok := ctx.Value(legacyResolverCredentialsKey{}).(legacyResolverCredentials)
 	if ok {
-		subjectMatches := credentials.subject == requester.GetUID()
-		if !subjectMatches && credentials.userID > 0 {
-			// Legacy callers without a UID use their numeric ID. Verify both the
-			// typed fallback and stored ID so a numeric UID cannot borrow another user's token.
-			subjectMatches = credentials.subject == requester.GetID() && credentials.userID == requester.UserID
-		}
-		credentialsMatchRequester := subjectMatches &&
-			credentials.namespace == requester.GetNamespace() &&
-			credentials.orgID == requester.GetOrgID()
+		credentialsMatchRequester := credentials.matchesRequester(requester)
 
 		if credentialsMatchRequester {
 			requester.IDToken = credentials.idToken

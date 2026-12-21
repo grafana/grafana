@@ -64,22 +64,8 @@ func withLegacyResolverCallerContext(ctx context.Context, requester identity.Req
 	if clientCtx == nil {
 		return ctx
 	}
-	caller, err := identity.GetRequester(clientCtx)
-	if err != nil || requester.GetOrgID() <= 0 || requester.GetNamespace() == "" {
-		return ctx
-	}
-	if caller.GetOrgID() != requester.GetOrgID() || caller.GetNamespace() != requester.GetNamespace() {
-		return ctx
-	}
-
-	subjectMatches := caller.GetUID() == requester.GetUID()
-	if !subjectMatches {
-		callerID, callerErr := caller.GetInternalID()
-		requesterID, requesterErr := requester.GetInternalID()
-		subjectMatches = callerErr == nil && requesterErr == nil && callerID > 0 &&
-			callerID == requesterID && caller.GetUID() == requester.GetID()
-	}
-	if !subjectMatches {
+	credentials, ok := ctx.Value(legacyResolverCredentialsKey{}).(legacyResolverCredentials)
+	if !ok || !credentials.matchesRequester(requester) {
 		return ctx
 	}
 
@@ -94,13 +80,24 @@ type legacyResolverCredentials struct {
 	idToken   string
 }
 
+func (c legacyResolverCredentials) matchesRequester(requester identity.Requester) bool {
+	subjectMatches := c.subject == requester.GetUID()
+	if !subjectMatches && c.userID > 0 {
+		// Numeric fallback subjects must match both the typed ID and the stored
+		// internal ID, so a numeric UID cannot borrow another user's context.
+		requesterID, err := requester.GetInternalID()
+		subjectMatches = err == nil && c.subject == requester.GetID() && c.userID == requesterID
+	}
+	return subjectMatches && c.namespace == requester.GetNamespace() && c.orgID == requester.GetOrgID()
+}
+
 func (s *embeddedLegacyCheckServer) withLegacyResolverCredentials(ctx context.Context) context.Context {
 	clientCtx := inprocgrpc.ClientContext(ctx)
 	if clientCtx == nil {
 		return ctx
 	}
 	caller, err := identity.GetRequester(clientCtx)
-	if err != nil || caller.GetIDToken() == "" {
+	if err != nil {
 		return ctx
 	}
 
@@ -118,8 +115,8 @@ func (s *embeddedLegacyCheckServer) withLegacyResolverCredentials(ctx context.Co
 		namespace = s.service.legacyScopeNamespace(namespaceOrgID)
 	}
 
-	// In-process gRPC strips context values. Preserve only credentials for downstream
-	// API calls; the resolver must verify the checked subject before using them.
+	// Snapshot normalized caller identity even without a token: both credentials
+	// and request-local context use it to verify the checked subject.
 	credentials := legacyResolverCredentials{
 		subject:   caller.GetUID(),
 		namespace: namespace,
