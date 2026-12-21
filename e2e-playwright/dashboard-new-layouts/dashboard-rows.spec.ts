@@ -12,10 +12,8 @@ import {
 import { expect, test } from './fixtures';
 import { createDashboardViaAPI, flows } from './helpers';
 import { type Canvas, type Controls, type Rows, type Sidebar } from './page-objects';
-import { PINNED_FLAGS } from './pinnedFlags';
 
 test.use({
-  openFeature: { flags: PINNED_FLAGS },
   viewport: { width: 1920, height: 1080 },
 });
 
