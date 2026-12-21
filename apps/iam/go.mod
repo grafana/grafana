@@ -17,7 +17,6 @@ replace (
 	github.com/grafana/grafana/apps/custom => ../custom
 	github.com/grafana/grafana/apps/dashboard => ../dashboard
 	github.com/grafana/grafana/apps/dashvalidator => ../dashvalidator
-	github.com/grafana/grafana/apps/example => ../example
 	github.com/grafana/grafana/apps/folder => ../folder
 	github.com/grafana/grafana/apps/iam => ../iam
 	github.com/grafana/grafana/apps/live => ../live
@@ -47,12 +46,12 @@ replace (
 	github.com/grafana/grafana/pkg/util/sqlite => ../../pkg/util/sqlite
 	github.com/grafana/grafana/pkg/util/swrcache => ../../pkg/util/swrcache
 
-	github.com/prometheus/alertmanager => github.com/grafana/prometheus-alertmanager v0.25.1-0.20261123164510-58da70cb0ac7
+	github.com/prometheus/alertmanager => github.com/grafana/prometheus-alertmanager v0.25.1-0.20261123170322-eba0fc53ac1f
 )
 
 require (
 	github.com/grafana/grafana v0.0.0-00010101000000-000000000000
-	github.com/grafana/grafana-app-sdk v0.67.0
+	github.com/grafana/grafana-app-sdk v0.68.1
 	github.com/grafana/grafana/pkg/apimachinery v0.0.0
 	github.com/stretchr/testify v1.12.1
 	k8s.io/apimachinery v0.37.4
@@ -93,7 +92,7 @@ require (
 	github.com/grafana/authlib v0.0.0-20261215163247-eb72f3808904 // indirect
 	github.com/grafana/authlib/types v0.0.0-20261211011153-4b874a68d322 // indirect
 	github.com/grafana/dskit v0.0.0-20260907092321-7585a53bb600 // indirect
-	github.com/grafana/grafana-app-sdk/logging v0.67.0 // indirect
+	github.com/grafana/grafana-app-sdk/logging v0.68.1 // indirect
 	github.com/grpc-ecosystem/grpc-gateway/v2 v2.34.0 // indirect
 	github.com/hashicorp/errwrap v1.1.0 // indirect
 	github.com/hashicorp/go-multierror v1.1.1 // indirect

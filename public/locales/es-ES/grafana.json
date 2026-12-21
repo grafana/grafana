@@ -1219,7 +1219,7 @@
     },
     "evaluation-group-creation-modal": {
       "description-group-name": "Un grupo evalúa todas sus reglas en el mismo intervalo de evaluación.",
-      "description-often-rules-group-evaluated": "Frecuencia de evaluación de todas las reglas del grupo.",
+      "description-often-rules-group-evaluated": "",
       "message": {
         "required": "Este valor es obligatorio."
       },
@@ -1356,7 +1356,7 @@
       }
     },
     "for-input": {
-      "description-pending": "Periodo durante el cual debe cumplirse la condición de umbral para activar una alerta. Al seleccionar «Ninguno» se activa la alerta inmediatamente una vez que se cumple la condición."
+      "description-pending": ""
     },
     "for-validation-options": {
       "message": {
@@ -1915,7 +1915,7 @@
         "folder-label": "Carpeta",
         "group-name-label": "Nombre del grupo de evaluación",
         "group-name-required": "El nombre del grupo es obligatorio",
-        "interval-description": "Frecuencia de evaluación del grupo",
+        "interval-description": "",
         "interval-label": "Intervalo de evaluación",
         "namespace-label": "Nombre del espacio",
         "namespace-required": "El nombre del espacio es obligatorio",
@@ -2126,6 +2126,7 @@
         "datasource": "Fuente de datos de Alertmanager",
         "datasource-autosync-badge": "Sincronización automática",
         "datasource-prometheus-unsupported": "No comparte toda su configuración. Sube su archivo YAML.",
+        "datasource-types-error": "",
         "embedded-yaml-parse-error": "El YAML en «alertmanager_config» tiene un error de sintaxis: {{message}}",
         "heading": "Importar configuración de notificaciones",
         "invalid-alertmanager-config": "La clave «alertmanager_config» debe ser un objeto de configuración de Alertmanager o una cadena YAML",
@@ -3265,6 +3266,7 @@
         "group-name": "Nombre del grupo de evaluación",
         "group-text": "Todas las reglas del grupo seleccionado se evalúan cada {{evaluateEvery}}.",
         "grouped-rule-description": "",
+        "interval-description": "",
         "interval-label": "Intervalo de evaluación",
         "new-group": "Nuevo grupo de evaluación",
         "pause": {
@@ -3289,7 +3291,7 @@
           "link-title": "Evaluación de la regla de alerta"
         },
         "keep-firing-for": {
-          "label-description": "Periodo durante el cual la alerta seguirá mostrándose como activada aunque ya no se incumpla la condición de umbral. Seleccionar «Ninguno» significa que la alerta volverá a la normalidad inmediatamente.",
+          "label-description": "",
           "label-text": "Seguir activando durante"
         },
         "pending-period": "Periodo pendiente"
@@ -6628,12 +6630,6 @@
     },
     "modes": {
       "agent-edit": "Edición de agentes",
-      "composer": "Composer",
-      "composer-description": "Señala cualquier elemento y pregunta al asistente.",
-      "composer-no-permission": "Necesitas permiso para editar este dashboard.",
-      "composer-opening": "Abriendo Composer…",
-      "composer-save-first": "Guarda el dashboard antes de usar Composer.",
-      "composer-unsupported": "Composer no está disponible para este dashboard en este momento.",
       "current": "Modo del dashboard: {{mode}}",
       "discard": "Descartar cambios",
       "discard-body": "Esto restaura el último dashboard guardado.",
@@ -7793,16 +7789,13 @@
         "keep-working": "Seguir trabajando",
         "save": "Guardar",
         "save-as-copy": "",
-        "stop-and-leave": "Detener y salir",
         "stop-and-switch": "Detener y cambiar",
         "text": {
           "composer-stop-editing": "El asistente aún está realizando cambios en este dashboard. Si pasas al modo de visualización, el asistente se detendrá. Los cambios que ya haya realizado se mantendrán.",
-          "leave-composer": "El asistente aún está realizando cambios en este dashboard. Al salir de Composer, se detiene. Los cambios que ya haya realizado se mantendrán.",
           "save-changes-question": "¿Quieres guardar los cambios?"
         },
         "title": {
           "composer-stop-editing": "¿Cambiar al modo de visualización?",
-          "leave-composer": "¿Salir de Composer?",
           "unsaved-changes": "Cambios sin guardar"
         }
       },
@@ -8830,6 +8823,8 @@
       "editable-description": "Establecer como de solo lectura para desactivar toda la edición. Recargar el tablero para que los cambios surtan efecto",
       "editable-label": "Editable",
       "folder-label": "Carpeta",
+      "hide-controls-in-kiosk-description": "",
+      "hide-controls-in-kiosk-label": "",
       "panel-options-graph-tooltip-description": "Controla la descripción y el comportamiento de resaltado en diferentes paneles. Recargar el tablero para que los cambios surtan efecto",
       "panel-options-graph-tooltip-label": "Descripción gráfica",
       "panel-options-label": "Opciones del panel",
@@ -13521,6 +13516,9 @@
     },
     "clear": {
       "title": "Borrar todo"
+    },
+    "toggle-menu": {
+      "aria-label": ""
     }
   },
   "nav": {
@@ -14227,6 +14225,10 @@
       "confirm-title": "Cambios del panel sin guardar"
     },
     "sidebar": {
+      "comments": {
+        "title": "",
+        "tooltip": ""
+      },
       "outline": {
         "title": "Esquema",
         "tooltip": "Esquema de contenidos"
@@ -16672,6 +16674,7 @@
       "hide-time-override-tooltip": "Oculta la anulación de tiempo que se muestra en el encabezado del panel cuando se establece el tiempo relativo o el desplazamiento temporal.",
       "interval": "Intervalo",
       "interval-tooltip": "El intervalo evaluado que se envía a la fuente de datos y se utiliza en $__interval y $__interval_ms.",
+      "invalid-time-span": "",
       "max-data-points": "Puntos de datos máximos",
       "max-data-points-tooltip": "El número máximo de puntos de datos por serie. Utilizado directamente por algunas fuentes de datos y empleado en el cálculo del intervalo automático.",
       "min-interval": "Intervalo mínimo",
@@ -16714,15 +16717,22 @@
       "add-query": "Añadir consulta",
       "message": "Añade una consulta, expresión o transformación para empezar"
     },
+    "query-name-input": "",
     "query-options-bar": {
-      "edit-option": "Editar {{label}}",
       "inspect-queries": "Inspeccionar consultas",
+      "interval-not-available": "",
       "label": {
         "interval": "Intervalo",
         "max-data-points": "Puntos de datos máximos",
         "min-interval": "Intervalo mínimo",
         "relative-time": "Tiempo relativo",
         "time-shift": "Cambio de tiempo"
+      },
+      "option-name": {
+        "default": "",
+        "interval-computed": "",
+        "not-set": "",
+        "set": ""
       },
       "placeholder": {
         "no-limit": "Sin límite"
@@ -16732,16 +16742,18 @@
     },
     "sidebar": {
       "add": "Añadir",
-      "add-below": "Añadir debajo de {{id}}",
+      "add-below-card": "",
       "add-expression": "Añadir expresión",
       "add-expression-disabled": "Las expresiones no son compatibles con la fuente de datos del dashboard.",
       "add-query": "Añadir consulta",
       "add-saved-query": "Añadir consulta guardada",
       "add-transformation": "Añadir transformación",
-      "add-transformation-below": "Añadir transformación debajo de {{id}}",
+      "add-transformation-below-card": "",
       "alerts-loading": "Alertas",
-      "card-click": "Seleccionar tarjeta {{id}}",
-      "card-multi-select": "Incluir la tarjeta {{id}} en la selección masiva",
+      "card-bulk-select": "",
+      "card-state-disabled": "",
+      "card-state-error": "",
+      "card-state-hidden": "",
       "data": "Datos",
       "drag-announce-cancel": "",
       "drag-announce-drop": "",
@@ -16787,7 +16799,8 @@
     },
     "transformation-name": {
       "auto-placeholder": "(Auto)",
-      "edit": "Editar nombre de transformación"
+      "edit": "Editar nombre de transformación",
+      "input": ""
     },
     "validation": {
       "duplicate-name": "El nombre de la consulta ya existe",
@@ -17592,6 +17605,13 @@
       "label-none": "Ninguno",
       "label-value": "Valor"
     },
+    "color-style-options": {
+      "label-default": "",
+      "label-fixed": "",
+      "label-gradient": "",
+      "label-solid": "",
+      "label-wash": ""
+    },
     "comparison": {
       "basis": "",
       "down": "",
@@ -17628,8 +17648,10 @@
     "name-color-modcolor-mode-options": {
       "label": "Modo de color"
     },
+    "name-color-style": "",
     "name-comparison": "",
     "name-comparison-value": "",
+    "name-fixed-color": "",
     "name-graph-mode": "Modo gráfico",
     "name-label-text": "",
     "name-layout": "",
@@ -17647,12 +17669,34 @@
     },
     "placeholder-label-text": "",
     "presets": {
+      "bands": "",
+      "bands-desc": "",
+      "bands-wash": "",
+      "bands-wash-desc": "",
+      "columns": "",
+      "columns-desc": "",
+      "columns-wash": "",
+      "columns-wash-desc": "",
       "horizontal-threshold-value": "Valor de umbral horizontal",
       "horizontal-threshold-value-desc": "Horizontal, color de valor a partir de los umbrales, sin minigráfico",
       "horizontal-threshold-value-sparkline": "Valor de umbral horizontal con minigráfico",
       "horizontal-threshold-value-sparkline-desc": "Horizontal, color de valor a partir de los umbrales, minigráfico de área",
+      "large": "",
+      "large-desc": "",
+      "large-wash": "",
+      "large-wash-desc": "",
       "list": "Lista",
       "list_desc": "Lista horizontal compacta, centrada, nombre y valor, minigráfico",
+      "medium": "",
+      "medium-desc": "",
+      "medium-tall": "",
+      "medium-tall-desc": "",
+      "medium-wash": "",
+      "medium-wash-desc": "",
+      "small": "",
+      "small-desc": "",
+      "small-wash": "",
+      "small-wash-desc": "",
       "threshold-background": "Fondo de umbral",
       "threshold-background-desc": "Color de fondo a partir de los umbrales, sin minigráfico",
       "threshold-background-sparkline": "Fondo según umbral con minigráfico",

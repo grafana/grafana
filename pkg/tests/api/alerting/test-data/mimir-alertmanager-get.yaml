@@ -9,6 +9,8 @@ global:
   smtp_auth_username: alertmanager
   smtp_auth_password: <secret>
   smtp_require_tls: false
+  smtp_tls_config:
+    insecure_skip_verify: false
   slack_api_url: <secret>
   pagerduty_url: http://localhost/pagerduty-default
   opsgenie_api_url: http://localhost/opsgenie-default
@@ -109,6 +111,8 @@ receivers:
         from: alertmanager@example.com
         hello: localhost
         smarthost: smtp.example.com:587
+        tls_config:
+          insecure_skip_verify: false
         auth_username: alertmanager
         auth_password: <secret>
         headers:
