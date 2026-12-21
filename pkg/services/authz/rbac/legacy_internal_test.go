@@ -3,6 +3,9 @@ package rbac
 import (
 	"context"
 	"fmt"
+	"io"
+	"net/http"
+	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -12,12 +15,17 @@ import (
 	"github.com/grafana/authlib/types"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/client-go/rest"
 	"k8s.io/utils/ptr"
 
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/services/accesscontrol"
 	"github.com/grafana/grafana/pkg/services/accesscontrol/acimpl"
 	"github.com/grafana/grafana/pkg/services/accesscontrol/shadow"
+	"github.com/grafana/grafana/pkg/services/apiserver/client"
+	"github.com/grafana/grafana/pkg/services/apiserver/options"
 	"github.com/grafana/grafana/pkg/services/authz/legacyclient"
 	authzv1 "github.com/grafana/grafana/pkg/services/authz/proto/v1"
 	"github.com/grafana/grafana/pkg/services/authz/rbac/store"
@@ -29,6 +37,125 @@ const (
 	legacyInternalTestOrgID   int64 = 12
 	legacyInternalTestUserUID       = "u-1"
 )
+
+func TestLegacyCheckResolverCredentials(t *testing.T) {
+	for _, mode := range []string{"primary", "shadow", "ordinary server"} {
+		for _, tc := range []struct {
+			name        string
+			modify      func(*identity.StaticRequester)
+			wantToken   bool
+			noCaller    bool
+			subjectType types.IdentityType
+			cloud       bool
+		}{
+			{name: "matching user", wantToken: true},
+			{name: "matching cloud user", cloud: true, wantToken: true},
+			{name: "matching service account", subjectType: types.TypeServiceAccount, wantToken: true},
+			{name: "namespace inferred from organization", modify: func(c *identity.StaticRequester) { c.Namespace = "" }, wantToken: true},
+			{name: "different user", modify: func(c *identity.StaticRequester) { c.UserUID = "another-user" }},
+			{name: "different identity type", modify: func(c *identity.StaticRequester) { c.Type = types.TypeServiceAccount }},
+			{name: "different namespace", modify: func(c *identity.StaticRequester) { c.Namespace = "stacks-99" }},
+			{name: "different organization", modify: func(c *identity.StaticRequester) { c.OrgID = 99 }},
+			{name: "missing token", modify: func(c *identity.StaticRequester) { c.IDToken = "" }},
+			{name: "missing caller", noCaller: true},
+		} {
+			t.Run(mode+"/"+tc.name, func(t *testing.T) {
+				orgID := legacyInternalTestOrgID
+				namespace := "org-12"
+				if tc.cloud {
+					orgID, namespace = 1, "stacks-4693"
+				}
+				kind := tc.subjectType
+				if kind == "" {
+					kind = types.TypeUser
+				}
+				caller := &identity.StaticRequester{
+					Type: kind, UserUID: legacyInternalTestUserUID, OrgID: orgID,
+					Namespace: namespace, IDToken: "caller-id-token", IsGrafanaAdmin: true,
+					Permissions: map[int64]map[string][]string{orgID: {"users:delete": {"*"}}},
+				}
+				if tc.modify != nil {
+					tc.modify(caller)
+				}
+
+				// Exercise the folder API client with the same credential requirement as aggregation.
+				var downstreamRequester identity.Requester
+				namespaceMapper := func(int64) string { return namespace }
+				folderClient := client.NewK8sHandler(namespaceMapper,
+					schema.GroupVersionResource{Group: "folder.grafana.app", Version: "v1", Resource: "folders"},
+					func(context.Context) (*rest.Config, error) {
+						return &rest.Config{Host: "https://folders.example.test", Transport: &options.RoundTripperFunc{
+							Fn: func(r *http.Request) (*http.Response, error) {
+								var err error
+								downstreamRequester, err = identity.GetRequester(r.Context())
+								if err != nil {
+									return nil, err
+								}
+								if downstreamRequester.GetIDToken() == "" {
+									return nil, fmt.Errorf("missing authorization for aggregated request")
+								}
+								return &http.Response{StatusCode: http.StatusOK,
+									Header: http.Header{"Content-Type": {"application/json"}},
+									Body:   io.NopCloser(strings.NewReader(`{"apiVersion":"folder.grafana.app/v1","kind":"Folder","metadata":{"name":"parent"}}`)),
+								}, nil
+							},
+						}}, nil
+					}, nil, nil)
+				ac := acimpl.ProvideAccessControlTest()
+				ac.RegisterScopeAttributeResolver("library.panels:uid:", accesscontrol.ScopeAttributeResolverFunc(
+					func(ctx context.Context, orgID int64, _ string) ([]string, error) {
+						_, err := folderClient.Get(ctx, "parent", orgID, metav1.GetOptions{})
+						return []string{"folders:uid:parent"}, err
+					}))
+				service, err := NewTestService(legacyInternalTestUserUID, []accesscontrol.Permission{
+					{Action: "library.panels:read", Scope: "folders:uid:parent"},
+				}, nil).WithLegacyScopeResolvers(acimpl.ProvideScopeResolverRegistry(ac), namespaceMapper)
+				require.NoError(t, err)
+
+				legacyClient := newEmbeddedLegacyCheckTestClient(t, service)
+				if mode == "ordinary server" {
+					channel := (&inprocgrpc.Channel{}).WithServerUnaryInterceptor(func(ctx context.Context, req any, _ *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (any, error) {
+						authInfo := authn.NewAccessTokenAuthInfo(authn.Claims[authn.AccessTokenClaims]{
+							Rest: authn.AccessTokenClaims{Namespace: namespace},
+						})
+						return handler(types.WithAuthInfo(ctx, authInfo), req)
+					})
+					authzv1.RegisterLegacyAuthzServiceServer(channel, service)
+					legacyClient = legacyclient.NewLegacyClient(channel)
+				}
+				ctx := t.Context()
+				if !tc.noCaller {
+					ctx = identity.WithRequester(ctx, caller)
+				}
+				if mode == "shadow" {
+					ctx = shadow.WithContext(ctx)
+				}
+				allowed, err := legacyClient.LegacyCheck(ctx, legacyclient.LegacyCheckRequest{
+					Namespace: namespace, Subject: types.NewTypeID(kind, legacyInternalTestUserUID),
+					RequesterOrgID: ptr.To(orgID),
+					Evaluator:      accesscontrol.EvalPermission("library.panels:read", "library.panels:uid:panel"),
+				})
+				wantToken := tc.wantToken && mode != "ordinary server"
+				if wantToken {
+					require.NoError(t, err)
+				} else {
+					require.ErrorContains(t, err, "missing authorization for aggregated request")
+				}
+				require.Equal(t, wantToken, allowed)
+				require.NotNil(t, downstreamRequester)
+				require.Equal(t, types.NewTypeID(kind, legacyInternalTestUserUID), downstreamRequester.GetUID())
+				require.False(t, downstreamRequester.GetIsGrafanaAdmin())
+				require.Empty(t, downstreamRequester.GetPermissions()["users:delete"])
+				require.Equal(t, []string{"folders:uid:parent"}, downstreamRequester.GetPermissions()["library.panels:read"])
+				if wantToken {
+					require.Equal(t, "caller-id-token", downstreamRequester.GetIDToken())
+				} else {
+					require.Empty(t, downstreamRequester.GetIDToken())
+				}
+			})
+		}
+	}
+}
 
 func TestLegacyCheckInternalProfiles(t *testing.T) {
 	tests := []struct {

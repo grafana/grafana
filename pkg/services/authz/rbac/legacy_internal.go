@@ -34,12 +34,47 @@ func RegisterEmbeddedLegacyCheckServer(channel *inprocgrpc.Channel, service *Ser
 }
 
 func (s *embeddedLegacyCheckServer) LegacyCheck(ctx context.Context, req *authzv1.LegacyCheckRequest) (*authzv1.LegacyCheckResponse, error) {
+	ctx = s.withLegacyResolverCredentials(ctx)
 	if shadow.IsShadow(inprocgrpc.ClientContext(ctx)) {
 		ctx = shadow.WithContext(ctx)
 		return s.service.withLegacyCheckInstrumentation(ctx, req, s.legacyShadowCheck)
 	}
 
 	return s.service.withLegacyCheckInstrumentation(ctx, req, s.service.legacyCheck)
+}
+
+type legacyResolverCredentialsKey struct{}
+
+type legacyResolverCredentials struct {
+	subject   string
+	namespace string
+	orgID     int64
+	idToken   string
+}
+
+func (s *embeddedLegacyCheckServer) withLegacyResolverCredentials(ctx context.Context) context.Context {
+	clientCtx := inprocgrpc.ClientContext(ctx)
+	if clientCtx == nil {
+		return ctx
+	}
+	caller, err := identity.GetRequester(clientCtx)
+	if err != nil || caller.GetIDToken() == "" {
+		return ctx
+	}
+
+	namespace := caller.GetNamespace()
+	if namespace == "" && s.service.legacyScopeNamespace != nil {
+		namespace = s.service.legacyScopeNamespace(caller.GetOrgID())
+	}
+
+	// In-process gRPC strips context values. Preserve only credentials for downstream
+	// API calls; the resolver must verify the checked subject before using them.
+	return context.WithValue(ctx, legacyResolverCredentialsKey{}, legacyResolverCredentials{
+		subject:   caller.GetUID(),
+		namespace: namespace,
+		orgID:     caller.GetOrgID(),
+		idToken:   caller.GetIDToken(),
+	})
 }
 
 func (s *embeddedLegacyCheckServer) legacyShadowCheck(ctx context.Context, req *authzv1.LegacyCheckRequest) (response *authzv1.LegacyCheckResponse, err error) {

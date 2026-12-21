@@ -298,5 +298,18 @@ func (s *Service) legacyResolverRequester(
 		req.namespace.OrgID: grants,
 	}
 
+	// Aggregated APIs require an ID token. A caller checking another subject must
+	// never lend that subject its credentials or replace the freshly loaded grants.
+	credentials, ok := ctx.Value(legacyResolverCredentialsKey{}).(legacyResolverCredentials)
+	if ok {
+		credentialsMatchRequester := credentials.subject == requester.GetUID() &&
+			credentials.namespace == requester.GetNamespace() &&
+			credentials.orgID == requester.GetOrgID()
+
+		if credentialsMatchRequester {
+			requester.IDToken = credentials.idToken
+		}
+	}
+
 	return requester, nil
 }
