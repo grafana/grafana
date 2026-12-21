@@ -264,6 +264,9 @@ func applyChange(
 			resultBuilder.WithError(fmt.Errorf("deleting resource %s/%s %s: %w", change.Existing.Group, gvk.Kind, change.Existing.Name, err))
 		} else {
 			quotaTracker.Release()
+			if writtenPanels != nil && versionlessGVR.GroupResource() == dashboard.LibraryPanelResourceInfo.GroupResource() {
+				writtenPanels.Delete(change.Existing.Name)
+			}
 			if change.Warning != nil {
 				resultBuilder.WithWarning(change.Warning)
 			}
@@ -358,12 +361,13 @@ func applyChange(
 	} else {
 		name, gvk, size, err = repositoryResources.WriteResourceFromFile(writeCtx, change.Path, currentRef, writeOpts...)
 	}
-	// A panel can have been persisted even when the write reports a warning.
+	// A replacement can persist the new UID and then fail deleting the previous one.
+	// Protect the reported target on ambiguous replacement failures until the next sync.
 	if writtenPanels != nil && name != "" && gvk.GroupKind() == dashboard.LibraryPanelResourceInfo.GroupVersionKind().GroupKind() &&
-		(err == nil || errors.Is(err, resources.ErrInvalidAnnotations) || errors.Is(err, resources.ErrResourceManagedByOtherFile)) {
-		previous, tracked := writtenPanels.Swap(name, true)
-		if tracked && previous == false && change.Action == repository.FileActionCreated && (err == nil || !createdNothing(err)) {
-			// A moved panel consumed a reservation but reused an existing UID.
+		(err == nil || errors.Is(err, resources.ErrInvalidAnnotations) || errors.Is(err, resources.ErrResourceManagedByOtherFile) ||
+			(change.Action == repository.FileActionUpdated && change.Existing != nil && change.Existing.Name != "" && change.Existing.Name != name)) {
+		if markExistingPanel(writtenPanels, name) && change.Action == repository.FileActionCreated && (err == nil || !createdNothing(err)) {
+			// Each create reserved a slot, even when several files reused the same UID.
 			quotaTracker.Release()
 		}
 	}
@@ -379,6 +383,16 @@ func applyChange(
 	progress.Record(writeCtx, resultBuilder.Build())
 	writeSpan.End()
 	return false
+}
+
+// markExistingPanel reports reuse only for UIDs seeded by deferred deletions.
+// Cleanup and writes run in separate phases, so membership is stable during writes.
+func markExistingPanel(panels *sync.Map, name string) bool {
+	if _, tracked := panels.Load(name); !tracked {
+		return false
+	}
+	panels.Store(name, true)
+	return true
 }
 
 // instrumentedFullSyncPhase records timing metrics around a full-sync phase.

@@ -2543,8 +2543,30 @@ func TestDeferredPanelWithCapacity(t *testing.T) {
 	}
 }
 
+func TestConcurrentPanelReuse(t *testing.T) {
+	repo := resources.NewMockRepositoryResources(t)
+	clients := resources.NewMockResourceClients(t)
+	progress := jobs.NewJobProgressRecorder(func(context.Context, provisioning.JobStatus) error { return nil }, nil, provisioning.JobActionPull)
+	metrics := jobs.RegisterJobMetrics(prometheus.NewPedanticRegistry())
+	panel := dashboard.LibraryPanelResourceInfo.GroupResource()
+	tracker := quotas.NewInMemoryQuotaTracker(1, 3)
+	changes := []ResourceFileChange{
+		{Path: "old.json", Action: repository.FileActionDeleted, Existing: &provisioning.ResourceListItem{Name: "shared", Group: panel.Group, Resource: panel.Resource}},
+	}
+	for _, path := range []string{"first.json", "second.json"} {
+		repo.On("WriteResourceFromFile", mock.Anything, path, "ref").Return("shared", dashboard.LibraryPanelResourceInfo.GroupVersionKind(), 0, nil).Once()
+		changes = append(changes, ResourceFileChange{Path: path, Action: repository.FileActionCreated})
+	}
+
+	require.NoError(t, applyChanges(t.Context(), changes, clients, "ref", repo, progress, tracing.NewNoopTracerService(), 2, metrics, tracker, 0))
+	clients.AssertNotCalled(t, "ForResource", mock.Anything, mock.Anything)
+	require.True(t, tracker.TryAcquire())
+	require.True(t, tracker.TryAcquire())
+	require.False(t, tracker.TryAcquire())
+}
+
 func TestDeferredPanelAdoptedBySurvivingFile(t *testing.T) {
-	for _, warning := range []error{nil, fmt.Errorf("persisted: %w", resources.ErrInvalidAnnotations), fmt.Errorf("persisted: %w", resources.ErrResourceManagedByOtherFile)} {
+	for _, warning := range []error{nil, fmt.Errorf("persisted: %w", resources.ErrInvalidAnnotations), fmt.Errorf("persisted: %w", resources.ErrResourceManagedByOtherFile), errors.New("failed to delete previous panel")} {
 		t.Run(fmt.Sprint(warning), func(t *testing.T) {
 			repo := resources.NewMockRepositoryResources(t)
 			clients := resources.NewMockResourceClients(t)
