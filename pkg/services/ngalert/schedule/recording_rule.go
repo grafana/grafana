@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/benbjohnson/clock"
+	"github.com/cenkalti/backoff/v7"
 	"github.com/grafana/grafana-plugin-sdk-go/backend"
 	"github.com/grafana/grafana-plugin-sdk-go/data"
 	"go.opentelemetry.io/otel/attribute"
@@ -264,52 +265,44 @@ func (r *recordingRule) doEvaluate(ctx context.Context, ev *Evaluation) {
 	))
 	defer span.End()
 
-	retryer := newExponentialBackoffRetryer(
-		r.retryConfig.MaxAttempts-1, // first attempt is not a retry
-		r.retryConfig.InitialRetryDelay,
-		r.retryConfig.MaxRetryDelay,
-		r.retryConfig.RandomizationFactor,
-	)
-	attempt := 1
-
+	attempt := 0
+	cancelled := false
 	var latestError error
-	for {
+	operation := func() (struct{}, error) {
+		attempt++
 		logger := logger.New("attempt", attempt)
 		if ctx.Err() != nil {
 			span.SetStatus(codes.Error, "rule evaluation cancelled")
 			logger.Error("Skipping recording rule evaluation because context has been cancelled")
-			return
+			cancelled = true
+			return struct{}{}, backoff.Permanent(ctx.Err())
 		}
 
 		evalAttemptTotal.Inc()
 		err := r.tryEvaluation(ctx, ev, logger)
 		latestError = err
 		if err == nil {
-			break
+			return struct{}{}, nil
 		}
 
 		logger.Error("Failed to evaluate rule", "attempt", attempt, "error", err)
 		evalAttemptFailures.Inc()
 
 		if eval.IsNonRetryableError(err) {
-			break
+			return struct{}{}, backoff.Permanent(err)
 		}
+		return struct{}{}, err
+	}
 
-		retryIn := retryer.NextAttemptIn()
-		if retryIn == retryStop {
-			logger.Error("Recording rule evaluation failed after all attempts", "lastError", latestError)
-			break
-		}
-
-		attempt++
-
-		select {
-		case <-ctx.Done():
-			logger.Error("Context has been cancelled while backing off", "attempt", attempt)
-			return
-		case <-r.clock.After(retryIn):
-			continue
-		}
+	_, err := backoff.Retry(ctx, operation, retryOptions(r.retryConfig)...)
+	switch {
+	case cancelled:
+		return
+	case errors.Is(err, backoff.ErrExhausted), errors.Is(err, backoff.ErrMaxElapsedTime):
+		logger.Error("Recording rule evaluation failed after all attempts", "lastError", latestError)
+	case err != nil && ctx.Err() != nil:
+		logger.Error("Context has been cancelled while backing off", "attempt", attempt)
+		return
 	}
 
 	if latestError != nil {

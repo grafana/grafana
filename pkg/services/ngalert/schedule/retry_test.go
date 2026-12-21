@@ -1,6 +1,8 @@
 package schedule
 
 import (
+	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -8,55 +10,59 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestExponentialBackoffRetryProvider_New(t *testing.T) {
-	maxRetries := int64(5)
-	initialDelay := 100 * time.Millisecond
-	maxDelay := 1 * time.Second
+func TestRetryOptions_MaxAttempts(t *testing.T) {
+	errFailed := errors.New("failed")
 
-	retry := newExponentialBackoffRetryer(maxRetries, initialDelay, maxDelay, 0)
-	require.NotNil(t, retry, "Retry instance should not be nil")
+	for _, tc := range []struct {
+		name         string
+		maxAttempts  int64
+		wantAttempts int
+	}{
+		{name: "zero runs once", maxAttempts: 0, wantAttempts: 1},
+		{name: "one runs once", maxAttempts: 1, wantAttempts: 1},
+		{name: "five runs five times", maxAttempts: 5, wantAttempts: 5},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := RetryConfig{
+				MaxAttempts:       tc.maxAttempts,
+				InitialRetryDelay: time.Millisecond,
+				MaxRetryDelay:     time.Millisecond,
+			}
 
-	for range maxRetries {
-		delay := retry.NextAttemptIn()
-		require.GreaterOrEqual(t, delay, initialDelay, "Delay should be at least the initial delay")
-		require.LessOrEqual(t, delay, maxDelay, "Delay should not exceed the max delay")
+			attempts := 0
+			_, err := backoff.Retry(context.Background(), func() (struct{}, error) {
+				attempts++
+				return struct{}{}, errFailed
+			}, retryOptions(cfg)...)
+
+			require.ErrorIs(t, err, backoff.ErrExhausted)
+			require.ErrorIs(t, err, errFailed)
+			require.Equal(t, tc.wantAttempts, attempts)
+		})
+	}
+}
+
+func TestRetryOptions_DelaysWithinBounds(t *testing.T) {
+	initialDelay := 2 * time.Millisecond
+	maxDelay := 10 * time.Millisecond
+	cfg := RetryConfig{
+		MaxAttempts:       6,
+		InitialRetryDelay: initialDelay,
+		MaxRetryDelay:     maxDelay,
 	}
 
-	delay := retry.NextAttemptIn()
-	require.Equal(t, backoff.Stop, delay, "Delay should be backoff.Stop after max retries")
-}
+	var delays []time.Duration
+	opts := append(retryOptions(cfg), backoff.WithNotify(func(_ error, d time.Duration) {
+		delays = append(delays, d)
+	}))
+	_, err := backoff.Retry(context.Background(), func() (struct{}, error) {
+		return struct{}{}, errors.New("failed")
+	}, opts...)
 
-func TestExponentialBackoffRetryProvider_MaxRetries(t *testing.T) {
-	t.Run("max retries is zero", func(t *testing.T) {
-		retry := newExponentialBackoffRetryer(0, 100*time.Millisecond, 1*time.Second, 0)
-		require.NotNil(t, retry, "Retry instance should not be nil")
-		delay := retry.NextAttemptIn()
-		require.Equal(t, backoff.Stop, delay, "Should immediately stop when maxRetries is 0")
-	})
-
-	t.Run("max retries is not zero", func(t *testing.T) {
-		maxRetries := int64(10)
-		retry := newExponentialBackoffRetryer(maxRetries, 10*time.Millisecond, 1*time.Second, 0)
-		for range maxRetries {
-			delay := retry.NextAttemptIn()
-			require.NotEqual(t, backoff.Stop, delay, "Should not stop before reaching max retries")
-		}
-
-		delay := retry.NextAttemptIn()
-		require.Equal(t, backoff.Stop, delay, "Should stop after reaching maxRetries")
-	})
-}
-
-func TestExponentialBackoffRetryProvider_DelaysWithinBounds(t *testing.T) {
-	initialDelay := 200 * time.Millisecond
-	maxDelay := 2 * time.Second
-	maxRetries := int64(10)
-
-	retry := newExponentialBackoffRetryer(maxRetries, initialDelay, maxDelay, 0)
-
-	for range maxRetries {
-		delay := retry.NextAttemptIn()
-		require.GreaterOrEqual(t, delay, initialDelay, "Delay should not be less than initial delay")
-		require.LessOrEqual(t, delay, maxDelay, "Delay should not exceed max delay")
+	require.ErrorIs(t, err, backoff.ErrExhausted)
+	require.Len(t, delays, int(cfg.MaxAttempts)-1)
+	for _, d := range delays {
+		require.GreaterOrEqual(t, d, initialDelay)
+		require.LessOrEqual(t, d, maxDelay)
 	}
 }
