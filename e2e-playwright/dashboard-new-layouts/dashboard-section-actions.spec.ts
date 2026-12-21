@@ -366,6 +366,7 @@ async function expectTabCopies(tabs: Tabs, panels: Panels, sidebar: Sidebar, can
     await expect(tabs.getTitles(canvas.getContainer())).toHaveText(tabTitles);
     const gridOptions = sidebar.dashboardOptions.gridLayoutOptions;
     for (const tabTitle of tabTitles) {
+      await tabs.select(tabTitle);
       await tabs.openSettings(tabTitle);
       await expect(sidebar.tabOptions.getTitleInput()).toHaveValue(tabTitle);
       await expect(panels.getHeaders(undefined, tabs.getContent(tabTitle))).toHaveText(['CPU', 'Memory', 'Latency']);

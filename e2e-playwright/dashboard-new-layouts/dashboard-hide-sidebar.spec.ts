@@ -61,7 +61,7 @@ test.describe(
       await expect(sidebar.toolbar.getVisibilityToggle()).toBeVisible();
     });
 
-    test('selecting a panel while hidden temporarily shows the sidebar and de-selecting re-hides it', async ({
+    test('opening panel settings temporarily reveals the hidden sidebar and closing the pane hides it again', async ({
       gotoDashboardPage,
       controls,
       sidebar,

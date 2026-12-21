@@ -26,9 +26,7 @@ export class EditActions<Action extends string> extends PageObject {
    * @param action the button's accessible name
    */
   async clickAction(reference: Locator, action: Action) {
-    await test.step(`Click "${action}" in the edit actions popover`, async () => {
-      const popover = await this.openPopover(reference);
-      await popover.getByRole('button', { name: action, exact: true }).click();
-    });
+    const popover = await this.openPopover(reference);
+    await popover.getByRole('button', { name: action, exact: true }).click();
   }
 }
