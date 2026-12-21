@@ -84,6 +84,7 @@ export const StatPanel = memo(
             colors={colors}
             onClick={openMenu}
             className={targetClassName}
+            fit={count <= 1}
             renderChart={
               sparkline &&
               ((box) => (
@@ -102,16 +103,18 @@ export const StatPanel = memo(
               ))
             }
             comparison={
-              input && (
+              input &&
+              ((badgeHeight: number) => (
                 <ComparisonBadge
                   content={getComparisonContent(input, comparison.value, getComparisonLabels())}
                   color={comparisonColor}
                   appearance={colors.filled ? colors.badge : undefined}
                   size={size}
+                  height={badgeHeight}
                   showBasis={comparison.form === 'full'}
                   inline={size !== 'large'}
                 />
-              )
+              ))
             }
           />
         );

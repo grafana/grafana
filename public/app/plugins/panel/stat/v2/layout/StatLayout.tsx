@@ -8,6 +8,7 @@ import { clearButtonStyles, Stack, useStyles2, useTheme2 } from '@grafana/ui';
 import { type StatColors } from '../color/statColors';
 import { type StatLayoutFormat, type StatSize } from '../types';
 
+import { getStatScale, scaleTypeSpec, STAT_LINE_HEIGHT } from './fit';
 import { getTypeSpec, type StatTypeSpec } from './typeSpec';
 
 export interface StatLayoutProps {
@@ -23,8 +24,13 @@ export interface StatLayoutProps {
   colors?: Pick<StatColors, 'background' | 'text' | 'label'>;
   /** Makes the panel a button, used as the data links menu target. */
   onClick?: MouseEventHandler<HTMLElement>;
-  /** Comparison badge: top right on small, below the stat on medium and large. */
-  comparison?: ReactNode;
+  /**
+   * Comparison badge: top right on small and medium, below the stat on large. As a function it gets the
+   * badge height, which grows with the stat when the layout fits a single stat to the panel.
+   */
+  comparison?: ReactNode | ((badgeHeight: number) => ReactNode);
+  /** Grows the type to use the panel when it is larger than the size needs. For a panel with a single stat. */
+  fit?: boolean;
   /**
    * Renders the chart in the space the layout gives it. It is not called when that space is too small for
    * a chart.
@@ -108,15 +114,33 @@ export const StatLayout = memo(
     chartPlacement,
     colors,
     onClick,
-    comparison,
+    comparison: comparisonProp,
+    fit,
     renderChart,
   }: StatLayoutProps) => {
     const theme = useTheme2();
-    const spec = getTypeSpec(size);
+    const baseSpec = getTypeSpec(size);
     const badgeInHeader = size !== 'large';
     const placement = chartPlacement ?? getChartPlacement(size, format);
     const padding = theme.spacing.gridSize * (size === 'small' ? 1.5 : 2);
     const gap = theme.spacing.gridSize;
+    const spec = fit
+      ? scaleTypeSpec(
+          baseSpec,
+          getStatScale({
+            size,
+            spec: baseSpec,
+            text: `${value.prefix ?? ''}${value.text}`,
+            unit: value.suffix,
+            hasLabel: Boolean(value.title),
+            hasBadge: Boolean(comparisonProp),
+            chart: renderChart ? (placement === 'beside' ? 'width' : 'height') : undefined,
+            width: width - 2 * padding,
+            height: height - 2 * padding,
+          })
+        )
+      : baseSpec;
+    const comparison = typeof comparisonProp === 'function' ? comparisonProp(spec.badgeHeight) : comparisonProp;
     const styles = useStyles2(getStyles, spec, format, placement, padding, divider, colors);
     const [textRef, textSize] = useMeasure<HTMLDivElement>();
     const [headRef, headSize] = useMeasure<HTMLDivElement>();
@@ -264,7 +288,7 @@ const getStyles = (
     fontSize: spec.statFontSize,
     fontWeight: spec.statFontWeight,
     fontVariantNumeric: 'tabular-nums',
-    lineHeight: 1.1,
+    lineHeight: STAT_LINE_HEIGHT,
     whiteSpace: 'nowrap',
   }),
   statWithoutLabel: css({
