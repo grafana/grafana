@@ -494,8 +494,9 @@ func applyChanges(
 		return nil
 	}
 
-	// Only retry after checking every outstanding file at this revision. A move
-	// keeps its UID and needs no new slot. Never spend an unconfirmed deletion.
+	// Only retry after checking every outstanding file at this revision. A moved
+	// panel keeps its UID, but its new parent may need a temporary slot.
+	moveTargets := make(map[string]string)
 	resolveQuota := func(files []ResourceFileChange, denied error) error {
 		inspector, ok := repositoryResources.(interface {
 			InspectResourceFile(context.Context, string, string) (*resources.ParsedResource, error)
@@ -526,6 +527,7 @@ func applyChanges(
 						// Keep the original UID even if the move fails.
 						writtenPanels.Store(parsed.Obj.GetName(), true)
 						files[i].Action = repository.FileActionRenamed
+						moveTargets[parsed.Obj.GetName()] = change.Path
 					}
 				}
 			}
@@ -589,7 +591,24 @@ func applyChanges(
 			}
 			buckets.fileRenames = files[:len(buckets.fileRenames)]
 			buckets.fileCreations = files[len(buckets.fileRenames):]
-			return applyFoldersSerially(ctx, blocked.pending, clients, currentRef, repositoryResources, progress, tracer, quotaTracker, resourceTimeout, folderMoves, writtenPanels != nil)
+			// Only a destination replacing a deferred source folder can
+			// borrow its slot. Do not lend it to unrelated creates.
+			replacements := panelFolderReplacements(moveTargets, buckets.panelDeletions, buckets.panelFolderDeletions, blocked.pending)
+			allowance := 0
+			for _, folder := range blocked.pending {
+				overlap := 0
+				if replacements[folder.Path] {
+					allowance++
+					overlap = allowance
+				}
+				err := quotas.WithTemporaryAllowance(quotaTracker, overlap, func() error {
+					return applyFoldersSerially(ctx, []ResourceFileChange{folder}, clients, currentRef, repositoryResources, progress, tracer, quotaTracker, resourceTimeout, folderMoves, writtenPanels != nil)
+				})
+				if err != nil {
+					return err
+				}
+			}
+			return nil
 		}, metrics); err != nil {
 			return err
 		}
@@ -1080,6 +1099,46 @@ func splitInPlaceUpdates(files, folders []ResourceFileChange) (updates, remainin
 		}
 	}
 	return
+}
+
+// Match each destination to at most one source ancestor awaiting deletion.
+// Several panels leaving one folder must not grant several extra slots.
+func panelFolderReplacements(targets map[string]string, panels, sources, pending []ResourceFileChange) map[string]bool {
+	available := make(map[string]bool)
+	for _, folder := range sources {
+		available[folder.Path] = true
+	}
+	destinations := make(map[string]bool)
+	for _, folder := range pending {
+		if folder.Action == repository.FileActionCreated && !folder.FolderRenamed {
+			destinations[folder.Path] = true
+		}
+	}
+	matched := make(map[string]bool)
+	for _, panel := range panels {
+		if panel.Existing == nil {
+			continue
+		}
+		target := targets[panel.Existing.Name]
+		if target == "" {
+			continue
+		}
+		source := safepath.Dir(panel.Path)
+		for dest := safepath.Dir(target); dest != ""; dest = safepath.Dir(dest) {
+			if !destinations[dest] || matched[dest] {
+				continue
+			}
+			for source != "" && !available[source] {
+				source = safepath.Dir(source)
+			}
+			if source == "" {
+				break
+			}
+			delete(available, source)
+			matched[dest] = true
+		}
+	}
+	return matched
 }
 
 // A pending move still occupies its old folder during quota recovery.

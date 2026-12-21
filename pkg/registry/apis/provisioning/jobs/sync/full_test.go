@@ -2495,8 +2495,12 @@ func TestApplyChanges_LibraryPanelDeletions(t *testing.T) {
 }
 
 func TestDeferredPanelWithCapacity(t *testing.T) {
-	for _, name := range []string{"old", "replacement"} {
-		t.Run(name, func(t *testing.T) {
+	for _, scenario := range []string{"old", "replacement", "move at limit"} {
+		t.Run(scenario, func(t *testing.T) {
+			name := scenario
+			if scenario == "move at limit" {
+				name = "old"
+			}
 			repo := resources.NewMockRepositoryResources(t)
 			clients := resources.NewMockResourceClients(t)
 			progress := jobs.NewJobProgressRecorder(func(context.Context, provisioning.JobStatus) error { return nil }, nil, provisioning.JobActionPull)
@@ -2512,6 +2516,14 @@ func TestDeferredPanelWithCapacity(t *testing.T) {
 			}
 			// Both the old folder and panel still occupy quota when the new folder is ensured.
 			tracker := quotas.NewInMemoryQuotaTracker(2, 4)
+			var reader resources.RepositoryResources = repo
+			if scenario == "move at limit" {
+				tracker = quotas.NewInMemoryQuotaTracker(2, 2)
+				obj := &unstructured.Unstructured{}
+				obj.SetName(name)
+				reader = inspectingRepo{parsed: &resources.ParsedResource{Obj: obj, GVK: kind}, RepositoryResources: repo}
+				repo.On("EnsureFolderPathExist", mock.Anything, "new/", "ref").Return("", quotas.NewQuotaExceededError(errors.New("full"))).Once()
+			}
 			repo.On("EnsureFolderPathExist", mock.Anything, "new/", "ref").Run(func(mock.Arguments) {
 				require.True(t, tracker.TryAcquire())
 			}).Return("new-folder", nil).Once()
@@ -2528,11 +2540,13 @@ func TestDeferredPanelWithCapacity(t *testing.T) {
 				{Path: "new/", Action: repository.FileActionCreated},
 				{Path: "new/panel.json", Action: repository.FileActionCreated},
 			}
-			require.NoError(t, applyChanges(t.Context(), changes, clients, "ref", repo, progress, tracing.NewNoopTracerService(), 2, metrics, tracker, 0))
+			require.NoError(t, applyChanges(t.Context(), changes, clients, "ref", reader, progress, tracing.NewNoopTracerService(), 2, metrics, tracker, 0))
 			if name == "old" {
 				require.Len(t, fake.Actions(), 1)
-				require.True(t, tracker.TryAcquire())
-				require.True(t, tracker.TryAcquire())
+				if scenario != "move at limit" {
+					require.True(t, tracker.TryAcquire())
+					require.True(t, tracker.TryAcquire())
+				}
 				require.False(t, tracker.TryAcquire())
 			} else {
 				require.Len(t, fake.Actions(), 2)
@@ -2744,4 +2758,22 @@ func TestPendingMoveAncestors(t *testing.T) {
 		{Action: repository.FileActionCreated, Path: "new/d.json"},
 	}
 	require.Equal(t, map[string]bool{"old/": true, "old/sub/": true, "other/": true}, pendingMoveAncestors(files))
+}
+
+func TestPanelFolderReplacements(t *testing.T) {
+	targets := map[string]string{"a": "first/a.json", "b": "second/b.json"}
+	panels := []ResourceFileChange{
+		{Path: "old/a.json", Existing: &provisioning.ResourceListItem{Name: "a"}},
+		{Path: "old/b.json", Existing: &provisioning.ResourceListItem{Name: "b"}},
+	}
+	sources := []ResourceFileChange{{Path: "old/", Action: repository.FileActionDeleted}}
+	pending := []ResourceFileChange{
+		{Path: "other/", Action: repository.FileActionCreated},
+		{Path: "first/", Action: repository.FileActionCreated},
+		{Path: "second/", Action: repository.FileActionCreated},
+	}
+	require.Equal(t, map[string]bool{"first/": true}, panelFolderReplacements(targets, panels, sources, pending))
+	pending[1].FolderRenamed = true
+	require.Equal(t, map[string]bool{"second/": true}, panelFolderReplacements(targets, panels, sources, pending))
+	require.Empty(t, panelFolderReplacements(targets, panels, nil, pending))
 }
