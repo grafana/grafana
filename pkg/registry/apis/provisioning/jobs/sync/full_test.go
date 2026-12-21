@@ -2772,8 +2772,16 @@ func TestPanelFolderReplacements(t *testing.T) {
 		{Path: "first/", Action: repository.FileActionCreated},
 		{Path: "second/", Action: repository.FileActionCreated},
 	}
+	require.Equal(t, map[string]bool{"second/": true}, panelFolderReplacements(targets, panels, sources, pending))
+	pending[1], pending[2] = pending[2], pending[1]
 	require.Equal(t, map[string]bool{"first/": true}, panelFolderReplacements(targets, panels, sources, pending))
-	pending[1].FolderRenamed = true
+	pending[2].FolderRenamed = true
 	require.Equal(t, map[string]bool{"second/": true}, panelFolderReplacements(targets, panels, sources, pending))
 	require.Empty(t, panelFolderReplacements(targets, panels, nil, pending))
+
+	panels = append(panels, ResourceFileChange{Path: "extra/c.json", Existing: &provisioning.ResourceListItem{Name: "c"}})
+	targets["c"] = "first/c.json"
+	sources = append(sources, ResourceFileChange{Path: "extra/", Action: repository.FileActionDeleted})
+	pending[2].FolderRenamed = false
+	require.Equal(t, map[string]bool{"first/": true, "second/": true}, panelFolderReplacements(targets, panels, sources, pending))
 }

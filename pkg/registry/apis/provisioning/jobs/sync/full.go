@@ -1114,27 +1114,45 @@ func panelFolderReplacements(targets map[string]string, panels, sources, pending
 			destinations[folder.Path] = true
 		}
 	}
-	matched := make(map[string]bool)
+	candidates := make(map[string][]string)
 	for _, panel := range panels {
 		if panel.Existing == nil {
 			continue
 		}
-		target := targets[panel.Existing.Name]
-		if target == "" {
-			continue
-		}
-		source := safepath.Dir(panel.Path)
-		for dest := safepath.Dir(target); dest != ""; dest = safepath.Dir(dest) {
-			if !destinations[dest] || matched[dest] {
+		for dest := safepath.Dir(targets[panel.Existing.Name]); dest != ""; dest = safepath.Dir(dest) {
+			if !destinations[dest] {
 				continue
 			}
-			for source != "" && !available[source] {
-				source = safepath.Dir(source)
+			for source := safepath.Dir(panel.Path); source != ""; source = safepath.Dir(source) {
+				if available[source] {
+					candidates[dest] = append(candidates[dest], source)
+				}
 			}
-			if source == "" {
-				break
+		}
+	}
+
+	// Earlier retries consume ordinary slots freed by quota recovery first.
+	// Reserve shared sources for later retries, reassigning a source only
+	// when its destination can borrow from another ancestor.
+	owner := make(map[string]string)
+	var assign func(string, map[string]bool) bool
+	assign = func(dest string, seen map[string]bool) bool {
+		for _, source := range candidates[dest] {
+			if seen[source] {
+				continue
 			}
-			delete(available, source)
+			seen[source] = true
+			if previous := owner[source]; previous == "" || assign(previous, seen) {
+				owner[source] = dest
+				return true
+			}
+		}
+		return false
+	}
+	matched := make(map[string]bool)
+	for i := len(pending) - 1; i >= 0; i-- {
+		dest := pending[i].Path
+		if !matched[dest] && assign(dest, make(map[string]bool)) {
 			matched[dest] = true
 		}
 	}
