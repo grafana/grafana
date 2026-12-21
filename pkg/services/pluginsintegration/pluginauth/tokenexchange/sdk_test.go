@@ -19,10 +19,10 @@ import (
 	"gopkg.in/ini.v1"
 
 	"github.com/grafana/grafana-app-sdk/app"
-	sdkapp "github.com/grafana/grafana-plugin-sdk-go/v3/app"
 	sdkauth "github.com/grafana/grafana-plugin-sdk-go/v3/auth"
 	"github.com/grafana/grafana-plugin-sdk-go/v3/env"
 	"github.com/grafana/grafana-plugin-sdk-go/v3/grafanaclient"
+	sdkmanifest "github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
 	"github.com/grafana/grafana/pkg/infra/tracing"
 	v3 "github.com/grafana/grafana/pkg/plugins/backendplugin/v3"
 	"github.com/grafana/grafana/pkg/services/authn"
@@ -102,7 +102,7 @@ func TestSDKLocalTokenRoundTrip(t *testing.T) {
 				t.Setenv(env.APIAccessRouterURL, api.URL)
 				t.Setenv(env.APIAccessTokenExchangeURL, signer.URL)
 				t.Setenv(env.APIAccessCAPToken, capToken)
-				client, err := grafanaclient.New(grafanaclient.WithAudiences(sdkapp.TokenExchangeAudiences(sdkManifest(t, m.manifest))...))
+				client, err := grafanaclient.New(grafanaclient.WithAudiences(sdkmanifest.TokenExchangeAudiences(sdkManifest(t, m.manifest))...))
 				require.NoError(t, err)
 
 				ctx := t.Context()
@@ -149,14 +149,14 @@ func TestSDKLocalTokenRoundTrip(t *testing.T) {
 	}
 }
 
-func sdkManifest(t *testing.T, m *app.ManifestData) sdkapp.PluginManifest {
+func sdkManifest(t *testing.T, m *app.ManifestData) sdkmanifest.PluginManifest {
 	t.Helper()
-	out := sdkapp.PluginManifest{APIs: []sdkapp.GroupDefinition{{Group: m.Group}}}
+	out := sdkmanifest.PluginManifest{APIs: []sdkmanifest.GroupDefinition{{Group: m.Group}}}
 	if permissions := m.ExtraPermissions; permissions != nil {
-		convert := func(kinds []app.KindPermission) []sdkapp.KindPermission {
+		convert := func(kinds []app.KindPermission) []sdkmanifest.KindPermission {
 			raw, err := json.Marshal(kinds)
 			require.NoError(t, err)
-			var result []sdkapp.KindPermission
+			var result []sdkmanifest.KindPermission
 			require.NoError(t, json.Unmarshal(raw, &result))
 			return result
 		}

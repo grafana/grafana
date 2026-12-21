@@ -15,6 +15,7 @@ import (
 	"github.com/grafana/grafana-plugin-sdk-go/backend"
 	"github.com/grafana/grafana-plugin-sdk-go/experimental/pluginschema"
 	sdkplugin "github.com/grafana/grafana-plugin-sdk-go/v3/plugin"
+	"github.com/grafana/grafana/pkg/apimachinery/manifestcompat"
 	"github.com/grafana/grafana/pkg/plugins"
 	"github.com/grafana/grafana/pkg/plugins/manager/sources"
 )
@@ -98,7 +99,7 @@ func loadInfo(rootfs fs.FS, jsondata plugins.JSONData, opts Options) (PluginDefi
 	}
 
 	if opts.AppManifest {
-		manifests, err := LoadManifests(rootfs)
+		manifests, err := LoadManifests(rootfs, jsondata.ID)
 		if err != nil {
 			// A malformed manifest must not take down every other plugin's API:
 			// this runs during server startup via DI, so serve the plugin
@@ -143,13 +144,13 @@ func loadInfo(rootfs fs.FS, jsondata plugins.JSONData, opts Options) (PluginDefi
 // nil if the plugin has neither. A plugin.api.json that cannot be read is an
 // error, even when app-sdk-manifest.json is valid: the two must not silently
 // disagree about which APIs the plugin serves.
-func LoadManifests(rootfs fs.FS) ([]*app.ManifestData, error) {
+func LoadManifests(rootfs fs.FS, pluginID string) ([]*app.ManifestData, error) {
 	raw, err := readRootFile(rootfs, pluginAPIManifestFile)
 	if err != nil {
 		return nil, err
 	}
 	if raw != nil {
-		manifests, err := ParsePluginManifest(raw)
+		manifests, err := parsePluginManifest(raw, pluginID)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", pluginAPIManifestFile, err)
 		}
@@ -199,28 +200,26 @@ func readRootFile(rootfs fs.FS, name string) ([]byte, error) {
 	return raw, nil
 }
 
-// ParsePluginManifest decodes the PluginManifest a plugin ships as
+// parsePluginManifest decodes the PluginManifest a plugin ships as
 // plugin.api.json into one app manifest per API group. The SDK validates it.
-func ParsePluginManifest(raw []byte) ([]*app.ManifestData, error) {
+func parsePluginManifest(raw []byte, pluginID string) ([]*app.ManifestData, error) {
 	pm, err := sdkplugin.ReadPluginManifest(bytes.NewReader(raw))
 	if err != nil {
 		return nil, err
 	}
+	if pm.ID != pluginID {
+		return nil, fmt.Errorf("manifest plugin ID %q does not match installed plugin %q", pm.ID, pluginID)
+	}
 	manifests := make([]*app.ManifestData, 0, len(pm.APIs))
 	for _, api := range pm.APIs {
-		// The shared fields have the same JSON representation.
-		encoded, err := json.Marshal(api)
+		manifest, err := manifestcompat.AppManifest(api)
 		if err != nil {
-			return nil, fmt.Errorf("encoding group %q: %w", api.Group, err)
+			return nil, fmt.Errorf("group %q: %w", api.Group, err)
 		}
-		var manifest app.ManifestData
-		if err := json.Unmarshal(encoded, &manifest); err != nil {
-			return nil, fmt.Errorf("decoding group %q: %w", api.Group, err)
-		}
-		if manifest.AppName == "" {
-			manifest.AppName = pm.ID
-		}
-		manifests = append(manifests, &manifest)
+		manifest.AppName = pm.ID
+		manifest.AppDisplayName = pm.Title
+		applyPluginAccess(manifest, pm.Access, pm.Roles)
+		manifests = append(manifests, manifest)
 	}
 	return manifests, nil
 }

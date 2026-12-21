@@ -1096,6 +1096,8 @@ github.com/davecgh/go-spew v1.1.2-0.20180830191138-d8f796af33cc h1:U9qPSI2PIWSS1
 github.com/davecgh/go-spew v1.1.2-0.20180830191138-d8f796af33cc/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=
 github.com/davecgh/go-xdr v0.0.0-20161123171359-e6a2ba005892/go.mod h1:CTDl0pzVzE5DEzZhPfvhY/9sPFMQIxaJ9VAMs9AagrE=
 github.com/dchest/siphash v1.2.3/go.mod h1:0NvQU092bT0ipiFN++/rXm69QG9tVxLAlQHIXMPAkHc=
+github.com/deepnoodle-ai/risor/go/v3 v3.0.1-0.20261210173208-6826b6a9a615 h1:XJqL8pzBzmn8BSguAxP/MmqUmi/V/16UTfG/UOi+eQE=
+github.com/deepnoodle-ai/risor/go/v3 v3.0.1-0.20261210173208-6826b6a9a615/go.mod h1:B+ot700yblZynZyEdPM5aWpEBdQtsVQvykWg9FoImpI=
 github.com/dennwc/varint v1.0.0 h1:kGNFFSSw8ToIy3obO/kKr8U9GZYUAxQEVuix4zfDWzE=
 github.com/dennwc/varint v1.0.0/go.mod h1:hnItb35rvZvJrbTALZtY/iQfDs48JKRG1RPpgziApxA=
 github.com/dgraph-io/badger/v4 v4.9.6 h1:IQqMPVGLNCQr1b4Mu8lHkYm/xyqFRsyKaFEtyLi9CCQ=
@@ -1633,8 +1635,8 @@ github.com/grafana/grafana-openapi-client-go v0.0.0-20231213163343-bd475d63fb79 
 github.com/grafana/grafana-openapi-client-go v0.0.0-20231213163343-bd475d63fb79/go.mod h1:wc6Hbh3K2TgCUSfBC/BOzabItujtHMESZeFk5ZhdxhQ=
 github.com/grafana/grafana-plugin-sdk-go v0.303.3 h1:y+7srYQh/ifsEP8V8aqMDqcPTgh3Txvd6ElcFK1gYAk=
 github.com/grafana/grafana-plugin-sdk-go v0.303.3/go.mod h1:RcLmeqT/wCdyFqOF35Qqfcz3ZB6i4OwvFtvqIj2SnWk=
-github.com/grafana/grafana-plugin-sdk-go/v3 v3.0.0-alpha.4.0.20261220120426-0f064419a40a h1:TzwxfT1DeSjnUsULyrmES2kOK2JvqEGE9M3iHT/xbrE=
-github.com/grafana/grafana-plugin-sdk-go/v3 v3.0.0-alpha.4.0.20261220120426-0f064419a40a/go.mod h1:mAWFG8t7RygxEJvz+7O4x+rqmRv7OJKCcJ2nBFP16TQ=
+github.com/grafana/grafana-plugin-sdk-go/v3 v3.0.0-alpha.5.0.20261221105626-2bb08c2caea0 h1:UpYvYYr4NtA/CQ2O7Z/lBCuE+uEdGWT7xzRDhCIEdYw=
+github.com/grafana/grafana-plugin-sdk-go/v3 v3.0.0-alpha.5.0.20261221105626-2bb08c2caea0/go.mod h1:l38Oai4zTvLD+PS3O6qaQIaBHqahTmiX9gdffQBClNs=
 github.com/grafana/loki/pkg/push v0.0.0-20250823105456-332df2b20000 h1:/5LKSYgLmAhwA4m6iGUD4w1YkydEWWjazn9qxCFT8W0=
 github.com/grafana/loki/pkg/push v0.0.0-20250823105456-332df2b20000/go.mod h1:/ZklAgE1i4f3Z8uriXwESmCr1VLF8lBGaJspuaGuf78=
 github.com/grafana/memberlist v0.3.1-0.20260515134459-1798cf41aca7 h1:F5hMoc+tCK4AeUKfaL1XFEVEPSg+eKQe712fsSO/JA0=

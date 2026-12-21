@@ -15,6 +15,7 @@ import (
 	"github.com/grafana/grafana-app-sdk/app"
 	"github.com/grafana/grafana-app-sdk/routes"
 	sdkplugin "github.com/grafana/grafana-plugin-sdk-go/v3/plugin"
+	"github.com/grafana/grafana/pkg/apimachinery/manifestcompat"
 	"github.com/grafana/grafana/pkg/plugins"
 )
 
@@ -97,6 +98,9 @@ func (p *PluginDefinition) LoadSettings() error {
 	if err != nil {
 		return errors.Join(append(errs, err)...)
 	}
+	settings.ExtraPermissions = foundation.ExtraPermissions
+	settings.Roles = foundation.Roles
+	settings.RoleBindings = foundation.RoleBindings
 	settings.AppName = p.JSONData.ID
 	if foundation.AppName != "" {
 		settings.AppName = foundation.AppName
@@ -113,6 +117,19 @@ func (p *PluginDefinition) LoadSettings() error {
 	kind := &version.Kinds[0]
 	// Only publish the secure keys declared by the installed plugin.
 	kind.SecureValues = nil
+	for _, v := range foundation.Versions {
+		if v.Name != SettingsAPIVersion || !v.Served {
+			continue
+		}
+		for _, declared := range v.Kinds {
+			if declared.Kind == "Settings" && declared.Resource == SettingsAPIResource {
+				if declared.Schema != nil {
+					kind.Schema = declared.Schema
+				}
+				kind.SecureValues = slices.Clone(declared.SecureValues)
+			}
+		}
+	}
 	if schema != nil && schema.SettingsSchema != nil {
 		if err := withSettingsSchema(kind, schema.SettingsSchema); err != nil {
 			errs = append(errs, fmt.Errorf("the settings schema is left out: %w", err))
@@ -131,21 +148,7 @@ func deriveSettings(data plugins.JSONData, paths map[string]spec3.PathProps) (*a
 	if err != nil {
 		return nil, err
 	}
-	// The router still publishes app-sdk manifests. Both SDKs share the wire format.
-	// Keep the shared OpenAPI types intact. Decoding proxy extensions into
-	// map[string]any would round large numbers in request body templates.
-	derived := group.Versions[0].OpenAPI.Paths
-	group.Versions[0].OpenAPI.Paths = nil
-	raw, err = json.Marshal(group)
-	if err != nil {
-		return nil, err
-	}
-	var settings app.ManifestData
-	if err := json.Unmarshal(raw, &settings); err != nil {
-		return nil, err
-	}
-	settings.Versions[0].OpenAPI.Paths = derived
-	return &settings, nil
+	return manifestcompat.AppManifest(group)
 }
 
 // settingsRoutes returns the resource and proxy routes the settings manifest's

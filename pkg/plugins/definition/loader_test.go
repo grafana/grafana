@@ -376,25 +376,17 @@ const pluginAPIJSON = `{
 	"spec": {
 		"id": "test-app",
 		"server": true,
+		"access": {"kinds":[{"group":"folders.grafana.app","resource":"folders","actions":["get"]}]},
 		"apis": [
 			{
-				"apiVersion": "app.grafana.app/v1alpha1",
-				"kind": "GroupDefinition",
-				"spec": {
-					"appName": "test-app",
-					"group": "test-app",
-					"versions": [{"name": "v1", "served": true, "kinds": [{"kind": "Settings", "plural": "Settings", "resource": "app", "namespaced": true, "health": {"endpoint": true}, "schemas": {"Settings": {"type": "object"}}}]}]
-				}
+				"group":"test-app",
+				"versions":[{"name":"v1","served":true}],
+				"kinds":{"Settings":{"plural":"Settings","resource":"app","versions":{"v1":{
+					"health":{"endpoint":true},"schemas":{"Settings":{"type":"object"}},
+					"routes":{"/resources/test":{"get":{"operationId":"test"}}}
+				}}}}
 			},
-			{
-				"apiVersion": "app.grafana.app/v1alpha1",
-				"kind": "GroupDefinition",
-				"spec": {
-					"appName": "test-app",
-					"group": "things.ext.grafana.app",
-					"versions": [{"name": "v1", "served": true, "kinds": []}]
-				}
-			}
+			{"group":"things.ext.grafana.app","versions":[{"name":"v1","served":true}]}
 		]
 	}
 }`
@@ -403,32 +395,48 @@ func TestLoadManifestsPluginAPI(t *testing.T) {
 	legacy := `{"apiVersion":"apps.grafana.app/v1alpha2","kind":"AppManifest","spec":{"appName":"legacy","group":"legacy.ext.grafana.app","versions":[]}}`
 
 	t.Run("neither file", func(t *testing.T) {
-		m, err := LoadManifests(fstest.MapFS{})
+		m, err := LoadManifests(fstest.MapFS{}, "test-app")
 		require.NoError(t, err)
 		require.Empty(t, m)
 	})
 
 	t.Run("legacy file only", func(t *testing.T) {
-		m, err := LoadManifests(manifestFS(legacy))
+		m, err := LoadManifests(manifestFS(legacy), "test-app")
 		require.NoError(t, err)
 		require.Len(t, m, 1)
 		require.Equal(t, "legacy.ext.grafana.app", m[0].Group)
 	})
 
 	t.Run("plugin.api.json yields one manifest per group", func(t *testing.T) {
-		m, err := LoadManifests(fstest.MapFS{pluginAPIManifestFile: &fstest.MapFile{Data: []byte(pluginAPIJSON)}})
+		m, err := LoadManifests(fstest.MapFS{pluginAPIManifestFile: &fstest.MapFile{Data: []byte(pluginAPIJSON)}}, "test-app")
 		require.NoError(t, err)
 		require.Len(t, m, 2)
 		require.Equal(t, "test-app", m[0].Group)
 		require.Equal(t, "things.ext.grafana.app", m[1].Group)
 		require.Equal(t, "v1", m[0].Versions[0].Name)
+		v := m[0].Versions[0]
+		require.Len(t, v.Kinds, 1)
+		require.Equal(t, "Namespaced", v.Kinds[0].Scope)
+		require.Contains(t, v.Kinds[0].Schema.AsOpenAPI3SchemasMap(), "Settings")
+		require.NotNil(t, v.OpenAPI.Paths["/namespaces/{namespace}/app/{name}/resources/test"].Get)
+		for _, api := range m {
+			require.Equal(t, "test-app", api.AppName)
+			require.NotNil(t, api.ExtraPermissions)
+			require.Len(t, api.ExtraPermissions.AccessKinds, 1)
+			require.Equal(t, "folders", api.ExtraPermissions.AccessKinds[0].Resource)
+		}
+	})
+
+	t.Run("wrong plugin ID", func(t *testing.T) {
+		_, err := LoadManifests(fstest.MapFS{pluginAPIManifestFile: &fstest.MapFile{Data: []byte(pluginAPIJSON)}}, "other-app")
+		require.ErrorContains(t, err, "does not match installed plugin")
 	})
 
 	t.Run("plugin.api.json wins over the legacy file", func(t *testing.T) {
 		m, err := LoadManifests(fstest.MapFS{
 			pluginAPIManifestFile: &fstest.MapFile{Data: []byte(pluginAPIJSON)},
 			appSDKManifestFile:    &fstest.MapFile{Data: []byte(legacy)},
-		})
+		}, "test-app")
 		require.NoError(t, err)
 		require.Len(t, m, 2)
 		for _, manifest := range m {
@@ -440,7 +448,7 @@ func TestLoadManifestsPluginAPI(t *testing.T) {
 		_, err := LoadManifests(fstest.MapFS{
 			pluginAPIManifestFile: &fstest.MapFile{Data: []byte(`{"apiVersion":"app.grafana.app/v1alpha1","kind":"Other","spec":{}}`)},
 			appSDKManifestFile:    &fstest.MapFile{Data: []byte(legacy)},
-		})
+		}, "test-app")
 		require.ErrorContains(t, err, pluginAPIManifestFile)
 	})
 }

@@ -381,7 +381,7 @@ func (p *EnvVarsProvider) apiAccessEnvVars(plugin *plugins.Plugin) []string {
 	if plugin.FS == nil {
 		return nil
 	}
-	manifests, err := definition.LoadManifests(plugin.FS)
+	manifests, err := definition.LoadManifests(plugin.FS, plugin.ID)
 	if err != nil {
 		p.logger.Error("Failed to load the plugin's app manifest; it gets no credentials for Grafana's API", "pluginId", plugin.ID, "error", err)
 		return nil

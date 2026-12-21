@@ -25,6 +25,8 @@ github.com/davecgh/go-spew v1.1.0/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSs
 github.com/davecgh/go-spew v1.1.1/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=
 github.com/davecgh/go-spew v1.1.2-0.20180830191138-d8f796af33cc h1:U9qPSI2PIWSS1VwoXQT9A3Wy9MM3WgvqSxFWenqJduM=
 github.com/davecgh/go-spew v1.1.2-0.20180830191138-d8f796af33cc/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=
+github.com/deepnoodle-ai/risor/go/v3 v3.0.1-0.20261210173208-6826b6a9a615 h1:XJqL8pzBzmn8BSguAxP/MmqUmi/V/16UTfG/UOi+eQE=
+github.com/deepnoodle-ai/risor/go/v3 v3.0.1-0.20261210173208-6826b6a9a615/go.mod h1:B+ot700yblZynZyEdPM5aWpEBdQtsVQvykWg9FoImpI=
 github.com/dlclark/regexp2 v1.12.0 h1:0j4c5qQmnC6XOWNjP3PIXURXN2gWx76rd3KvgdPkCz8=
 github.com/dlclark/regexp2 v1.12.0/go.mod h1:DHkYz0B9wPfa6wondMfaivmHpzrQ3v9q8cnmRbL6yW8=
 github.com/dustin/go-humanize v1.1.0 h1:dbKTrvD0klcbBV/h4AWJdMuZogJACoMlvWIWZ5b2xWg=
@@ -120,10 +122,8 @@ github.com/grafana/grafana-app-sdk v0.68.1 h1:C+M4H7GKHO9Fbq/oqO8ENWcB7QXAfeOSd7
 github.com/grafana/grafana-app-sdk v0.68.1/go.mod h1:3hiB731iM2kr/odNYVHhQ+klaa2OuL+lYeE7i2VlFMY=
 github.com/grafana/grafana-app-sdk/logging v0.68.1 h1:9QMR5wH7CFLXyr/i6NMGhryuJllhfkfp7nKsFIqDZgI=
 github.com/grafana/grafana-app-sdk/logging v0.68.1/go.mod h1:+peJPbmKDacDxwnLQE/BrbuRtj94elCFpsNceYToQlc=
-github.com/grafana/grafana-plugin-sdk-go/v3 v3.0.0-alpha.4.0.20261220120426-0f064419a40a h1:TzwxfT1DeSjnUsULyrmES2kOK2JvqEGE9M3iHT/xbrE=
-github.com/grafana/grafana-plugin-sdk-go/v3 v3.0.0-alpha.4.0.20261220120426-0f064419a40a/go.mod h1:mAWFG8t7RygxEJvz+7O4x+rqmRv7OJKCcJ2nBFP16TQ=
-github.com/grafana/grafana/pkg/apimachinery v0.0.0-20261124135737-97bc0de877b4 h1:ikvAW5v+qSnQCAlK8l/UsfiPW2UFRPXkmedGq+04B6I=
-github.com/grafana/grafana/pkg/apimachinery v0.0.0-20261124135737-97bc0de877b4/go.mod h1:H+69NtUdXXcJkr7z/mYWp5r7jof7/sd7PG+RVHjucVc=
+github.com/grafana/grafana-plugin-sdk-go/v3 v3.0.0-alpha.5.0.20261221105626-2bb08c2caea0 h1:UpYvYYr4NtA/CQ2O7Z/lBCuE+uEdGWT7xzRDhCIEdYw=
+github.com/grafana/grafana-plugin-sdk-go/v3 v3.0.0-alpha.5.0.20261221105626-2bb08c2caea0/go.mod h1:l38Oai4zTvLD+PS3O6qaQIaBHqahTmiX9gdffQBClNs=
 github.com/grafana/otel-profiling-go v0.7.0 h1:Q6CBLSgAnYmNQNNrj4ipG0S/K/K8iazA9E4kYRzZf0I=
 github.com/grafana/otel-profiling-go v0.7.0/go.mod h1:Gt7LHg3HEfBoU8ZVArhqYaiA65EjcBe3nd3+arX6eMY=
 github.com/grafana/pyroscope-go/godeltaprof v0.1.12 h1:X6OemT2WcLtxdmNukEQuIp0c+efWVI/tBTd0oeWeDHI=

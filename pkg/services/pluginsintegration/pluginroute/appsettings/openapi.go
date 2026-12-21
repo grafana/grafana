@@ -3,12 +3,13 @@ package appsettings
 import (
 	"fmt"
 	"maps"
+	"reflect"
 
 	"k8s.io/kube-openapi/pkg/common"
 	"k8s.io/kube-openapi/pkg/spec3"
 	"k8s.io/kube-openapi/pkg/validation/spec"
 
-	sdkapp "github.com/grafana/grafana-plugin-sdk-go/v3/app"
+	sdkmanifest "github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
 	sdkopenapi "github.com/grafana/grafana-plugin-sdk-go/v3/openapi"
 	sdkroutes "github.com/grafana/grafana-plugin-sdk-go/v3/routes"
 	apppluginV0 "github.com/grafana/grafana/pkg/apis/appplugin/v0alpha1"
@@ -18,10 +19,9 @@ func (b *Builder) GetOpenAPIDefinitions() common.GetOpenAPIDefinitions {
 	return apppluginV0.GetOpenAPIDefinitions
 }
 
-func (b *Builder) settingsKind() (sdkapp.ManifestVersionKind, error) {
-	kind := sdkapp.ManifestVersionKind{
-		Kind: "Settings", Plural: "Settings", Resource: apppluginV0.APP_RESOURCE_NAME, Scope: "Namespaced",
-		Health: &sdkapp.ManifestVersionKindHealth{Endpoint: new(true)},
+func (b *Builder) settingsKind() (sdkmanifest.VersionedKindDefinition, error) {
+	kind := sdkmanifest.VersionedKindDefinition{
+		Health: &sdkmanifest.Health{Endpoint: new(true)},
 	}
 	if b.settings == nil {
 		return kind, nil
@@ -31,17 +31,20 @@ func (b *Builder) settingsKind() (sdkapp.ManifestVersionKind, error) {
 			continue
 		}
 		for _, k := range v.Kinds {
-			if k.Resource != kind.Resource {
+			if k.Resource != apppluginV0.APP_RESOURCE_NAME {
 				continue
 			}
 			for _, value := range k.SecureValues {
-				kind.SecureValues = append(kind.SecureValues, sdkapp.ManifestVersionKindSecureValue(value))
+				kind.SecureValues = append(kind.SecureValues, sdkmanifest.SecureValue(value))
 			}
 			// The SDK derives an unrestricted spec when none
 			// is declared. Keep the SDK default and its example in that case.
-			pluginSchema := b.schemas[v.Name]
-			if k.Schema != nil && pluginSchema != nil && pluginSchema.SettingsSchema != nil && pluginSchema.SettingsSchema.Spec != nil {
-				schema, err := sdkapp.VersionSchemaFromMap(k.Schema.AsOpenAPI3SchemasMap(), kind.Kind)
+			if k.Schema != nil {
+				raw := k.Schema.AsOpenAPI3SchemasMap()
+				if len(raw) == 2 && reflect.DeepEqual(raw["spec"], map[string]any{"type": "object", "additionalProperties": true}) {
+					return kind, nil
+				}
+				schema, err := sdkmanifest.RawSchemaFromMap(raw, "Settings")
 				if err != nil {
 					return kind, fmt.Errorf("settings schema: %w", err)
 				}
@@ -68,10 +71,17 @@ func (b *Builder) PostProcessOpenAPI(oas *spec3.OpenAPI) (*spec3.OpenAPI, error)
 	if proxy := b.proxyRoutes(); proxy != nil {
 		maps.Copy(paths, proxy.paths)
 	}
-	group := sdkapp.GroupDefinition{Group: b.group, Versions: []sdkapp.ManifestVersion{{
-		Name: version, Served: true, Kinds: []sdkapp.ManifestVersionKind{kind},
-		OpenAPI: sdkapp.ManifestVersionOpenAPI{Paths: paths, Components: sdkapp.ManifestVersionOpenAPIComponents(routes.components)},
-	}}}
+	group := sdkmanifest.GroupDefinition{
+		Group: b.group,
+		Kinds: map[string]sdkmanifest.KindDefinition{"Settings": {
+			Resource: apppluginV0.APP_RESOURCE_NAME, Plural: "Settings", FixedNames: []string{"instance"},
+			Versions: map[string]sdkmanifest.VersionedKindDefinition{version: kind},
+		}},
+		Versions: []sdkmanifest.VersionDefinition{{
+			Name: version, Served: true,
+			OpenAPI: sdkmanifest.VersionOpenAPI{Paths: paths, Components: sdkmanifest.OpenAPIComponents(routes.components)},
+		}},
+	}
 	info := b.pluginJSON.Info
 	doc, err := sdkopenapi.Build(&group, version, sdkopenapi.BuildOptions{
 		PluginID:        b.group,

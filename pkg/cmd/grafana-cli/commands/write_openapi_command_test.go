@@ -201,3 +201,29 @@ func TestWriteOpenAPICommand(t *testing.T) {
 		require.ErrorIs(t, err, os.ErrNotExist)
 	})
 }
+
+func TestWriteOpenAPIPluginManifest(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "plugin.api.json")
+	raw := `{"apiVersion":"app.grafana.app/v1alpha1","kind":"PluginManifest","spec":{
+ "id":"example-app","server":true,"apis":[
+ {"group":"example-app","versions":[{"name":"v1","served":true}],"kinds":{"Settings":{
+ "resource":"app","plural":"Settings","versions":{"v1":{"health":{"endpoint":true},"schemas":{"Settings":{"type":"object","properties":{"spec":{"type":"object","additionalProperties":true}}}}}}}}},
+ {"group":"example.ext.grafana.app","versions":[{"name":"v1","served":true}],"kinds":{"Widget":{
+ "resource":"widgets","plural":"Widgets","versions":{"v1":{"schemas":{"Widget":{"type":"object","properties":{"spec":{"type":"object","additionalProperties":true}}}},"routes":{"/describe":{"get":{"operationId":"describe"}}}}}}}}
+ ]}}`
+	require.NoError(t, os.WriteFile(path, []byte(raw), 0o600))
+	out := filepath.Join(dir, "specs")
+	require.NoError(t, writeOpenAPICommand(writeOpenAPIContext(t, []string{path, "-o", out})))
+	files, err := os.ReadDir(out)
+	require.NoError(t, err)
+	require.Len(t, files, 2)
+	require.FileExists(t, filepath.Join(out, "example-app-v1.json"))
+	require.FileExists(t, filepath.Join(out, "example.ext.grafana.app-v1.json"))
+	require.ErrorContains(t, writeOpenAPICommand(writeOpenAPIContext(t, []string{path, "--api-version", "v1"})), "multiple groups")
+	ctx := writeOpenAPIContext(t, []string{path, "--api-version", "example.ext.grafana.app/v1"})
+	var output bytes.Buffer
+	ctx.App.Writer = &output
+	require.NoError(t, writeOpenAPICommand(ctx))
+	require.Contains(t, output.String(), "/apis/example.ext.grafana.app/v1/namespaces/{namespace}/widgets/{name}/describe")
+}

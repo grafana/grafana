@@ -8,7 +8,7 @@ require (
 	github.com/grafana/authlib/types v0.0.0-20261219071304-dc464b17feec
 	github.com/grafana/grafana-app-sdk v0.68.1
 	github.com/grafana/grafana-app-sdk/logging v0.68.1
-	github.com/grafana/grafana-plugin-sdk-go/v3 v3.0.0-alpha.4.0.20261220120426-0f064419a40a
+	github.com/grafana/grafana-plugin-sdk-go/v3 v3.0.0-alpha.5.0.20261221105626-2bb08c2caea0
 	github.com/grafana/grafana/pkg/apimachinery v0.0.0-20261124135737-97bc0de877b4
 	github.com/prometheus/client_golang v1.25.0
 	github.com/stretchr/testify v1.12.1
@@ -152,3 +152,5 @@ require (
 	sigs.k8s.io/randfill v1.0.0 // indirect
 	sigs.k8s.io/yaml v1.6.0 // indirect
 )
+
+replace github.com/grafana/grafana/pkg/apimachinery => ../apimachinery

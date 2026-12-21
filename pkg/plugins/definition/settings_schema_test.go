@@ -121,3 +121,20 @@ func TestLoadSettingsWithoutAPluginSchema(t *testing.T) {
 		})
 	}
 }
+
+func TestLoadSettingsKeepsManifestSchema(t *testing.T) {
+	schema, err := app.VersionSchemaFromMap(map[string]any{
+		"Settings": map[string]any{"type": "object", "properties": map[string]any{"spec": map[string]any{"type": "object", "description": "plugin settings"}}},
+	}, "Settings")
+	require.NoError(t, err)
+	base := &app.ManifestData{Group: "example-app", Versions: []app.ManifestVersion{{
+		Name: SettingsAPIVersion, Served: true, Kinds: []app.ManifestVersionKind{{
+			Kind: "Settings", Resource: "app", Schema: schema, SecureValues: []app.ManifestVersionKindSecureValue{{Key: "token"}},
+		}},
+	}}}
+	settings, err := loadSettings(appWithRoutes(nil, base))
+	require.NoError(t, err)
+	kind := settings.Versions[0].Kinds[0]
+	require.Equal(t, schema, kind.Schema)
+	require.Equal(t, base.Versions[0].Kinds[0].SecureValues, kind.SecureValues)
+}

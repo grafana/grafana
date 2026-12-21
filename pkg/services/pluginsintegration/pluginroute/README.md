@@ -183,7 +183,7 @@ watch does.
 
 Without an external token signer, Grafana signs v3 requests with an in-memory
 key and passes its public key to the plugin as `GRAFANA_JWKS`. App plugins that
-ship an `app-sdk-manifest.json` also receive `API_ACCESS_ROUTER_URL`,
+ship a valid `plugin.api.json` or `app-sdk-manifest.json` also receive `API_ACCESS_ROUTER_URL`,
 `API_ACCESS_TOKEN_EXCHANGE_URL`, and a process-specific `API_ACCESS_CAP_TOKEN`. The app SDK's `BuildKubeConfig` uses
 these to call Grafana through the same token-exchange transport used in Cloud.
 Pass the handler's context to the SDK client to act on behalf of the caller;
@@ -262,11 +262,22 @@ fields.
 Schema validation runs after mutation. A mutation that produces an object that
 does not match the manifest schema is rejected before it is stored.
 
+## Loading installed plugin APIs
+
+Grafana reads `plugin.api.json` first. Its plugin ID must match `plugin.json`.
+Only when the file is absent does Grafana read `app-sdk-manifest.json`.
+Each API group gets its own manifest, with the plugin’s access grants and
+the roles for that group. The plugin ID group supplies app settings.
+
+The app SDK installer supports plugin callbacks. It rejects declarative hook
+rules that it cannot execute. Offline OpenAPI export can still describe those APIs.
+
 ## Rendering the spec offline
 
 `BuildOpenAPI` renders the OpenAPI v3 spec for one served version of a manifest
-without storage or a running plugin backend. `grafana cli write-openapi` is
-built on it; see the [command's README](../../../cmd/grafana-cli/commands/README.md).
+without storage or a running plugin backend. The CLI uses it for app-sdk
+manifests and renders `plugin.api.json` groups directly with the SDK.
+See the [command's README](../../../cmd/grafana-cli/commands/README.md).
 
 Both the live handler and the CLI use `grafana-plugin-sdk-go/v3/openapi.Build`.
 Grafana passes the custom operations accepted by the router and the plugin

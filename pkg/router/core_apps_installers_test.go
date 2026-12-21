@@ -10,9 +10,9 @@ import (
 	clientrest "k8s.io/client-go/rest"
 
 	"github.com/grafana/grafana-app-sdk/app"
-	v3app "github.com/grafana/grafana-plugin-sdk-go/v3/app"
 	"github.com/grafana/grafana-plugin-sdk-go/v3/auth"
 	pluginproto "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/v3/plugin"
+	sdkmanifest "github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
 	sdkplugin "github.com/grafana/grafana-plugin-sdk-go/v3/plugin"
 	"github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
 	"github.com/grafana/grafana-plugin-sdk-go/v3/resourceclient"
@@ -52,11 +52,11 @@ type wrappedInstaller struct {
 	appsdk.AppInstaller
 }
 
-func v3TestManifest() v3app.GroupDefinition {
-	return v3app.GroupDefinition{
+func v3TestManifest() sdkmanifest.GroupDefinition {
+	return sdkmanifest.GroupDefinition{
 		Group:            "widget.grafana.app",
 		PreferredVersion: "v1",
-		Versions:         []v3app.ManifestVersion{{Name: "v1", Served: true}},
+		Versions:         []sdkmanifest.VersionDefinition{{Name: "v1", Served: true}},
 	}
 }
 

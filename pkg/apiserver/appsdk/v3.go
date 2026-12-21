@@ -20,11 +20,12 @@ import (
 	clientrest "k8s.io/client-go/rest"
 
 	"github.com/grafana/grafana-app-sdk/app"
-	v3app "github.com/grafana/grafana-plugin-sdk-go/v3/app"
 	pluginproto "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/v3/plugin"
+	sdkmanifest "github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
 	"github.com/grafana/grafana-plugin-sdk-go/v3/plugin"
 	v3resource "github.com/grafana/grafana-plugin-sdk-go/v3/resource"
 	"github.com/grafana/grafana-plugin-sdk-go/v3/resourceclient"
+	"github.com/grafana/grafana/pkg/apimachinery/manifestcompat"
 )
 
 // NewV3AppInstaller returns an installer for an app written with
@@ -41,7 +42,7 @@ import (
 // its manifest alone.
 //
 //nolint:revive
-func NewV3AppInstaller(manifest v3app.GroupDefinition, kinds []v3resource.Kind, newHandlers func(api resourceclient.APIClient) (plugin.Handlers, error)) (*defaultInstaller, error) {
+func NewV3AppInstaller(manifest sdkmanifest.GroupDefinition, kinds []v3resource.Kind, newHandlers func(api resourceclient.APIClient) (plugin.Handlers, error)) (*defaultInstaller, error) {
 	md, err := V3ManifestData(manifest)
 	if err != nil {
 		return nil, err
@@ -73,20 +74,9 @@ func NewV3AppInstaller(manifest v3app.GroupDefinition, kinds []v3resource.Kind, 
 }
 
 // V3ManifestData converts one plugin SDK group to the app SDK manifest
-// used by the installer. The shared fields have the same JSON representation.
-func V3ManifestData(manifest v3app.GroupDefinition) (*app.ManifestData, error) {
-	if manifest.IsEmpty() {
-		return nil, errors.New("the manifest has no data")
-	}
-	raw, err := json.Marshal(manifest)
-	if err != nil {
-		return nil, fmt.Errorf("encoding the manifest: %w", err)
-	}
-	out := &app.ManifestData{}
-	if err := json.Unmarshal(raw, out); err != nil {
-		return nil, fmt.Errorf("reading the manifest: %w", err)
-	}
-	return out, nil
+// used by the installer.
+func V3ManifestData(group sdkmanifest.GroupDefinition) (*app.ManifestData, error) {
+	return manifestcompat.AppManifest(group)
 }
 
 // KindsFromV3 describes grafana-plugin-sdk-go/v3 kinds for the installer. The
