@@ -12,8 +12,8 @@ github.com/emicklei/go-restful/v3 v3.14.0 h1:6V6Ba8/5W1Z7amPinklZeCMlHBMwj53thpf
 github.com/emicklei/go-restful/v3 v3.14.0/go.mod h1:6n3XBCmQQb25CM2LCACGz8ukIrRry+4bhvbpWn3mrbc=
 github.com/fxamacker/cbor/v2 v2.9.6 h1:NHZPxuUjJXQjX9itA785y/5NKSlI4HQ+S7noZsmI7hs=
 github.com/fxamacker/cbor/v2 v2.9.6/go.mod h1:4EaZp6ClVunETjQ4GHmGNzysDK91Lr+r6Yz6tJqzVCw=
-github.com/getkin/kin-openapi v0.153.0 h1:Qo4qWW+Pj8o90LUTE6MDyG5TJAtWnfvrcWOBcWg7eBw=
-github.com/getkin/kin-openapi v0.153.0/go.mod h1:mEZ6Ip3gyqPDokUsJsttZhv3r46/NeH3tGwrFUMcoSE=
+github.com/getkin/kin-openapi v0.154.0 h1:hO4Dp5xrMktSYxqHuXNcG0DDiRvYD/yjDa7v4vtxviE=
+github.com/getkin/kin-openapi v0.154.0/go.mod h1:gsgcqzr7KS9yu2SGRe3RAN/GILJGckDIpqZ8LZsCOzY=
 github.com/go-logr/logr v1.4.4 h1:tG4xh9yMsRCAiodLVTxyrkzSZ9+o0L1Kg/+cPVcbP/8=
 github.com/go-logr/logr v1.4.4/go.mod h1:9T104GzyrTigFIr8wt5mBrctHMim0Nb2HLGrmQ40KvY=
 github.com/go-openapi/jsonpointer v1.0.3 h1:iEtrz/inxw+0za5lr10whyxplQdwJruNoQAFA6Sogso=
@@ -57,10 +57,10 @@ github.com/google/go-cmp v0.7.0/go.mod h1:pXiqmnSA92OHEEa9HXL2W4E7lf9JzCmGVUdgjX
 github.com/google/gofuzz v1.0.0/go.mod h1:dBl0BpW6vV/+mYPU4Po3pmUjxk6FQPldtuIdl/M65Eg=
 github.com/google/uuid v1.6.0 h1:NIvaJDMOsjHA8n1jAhLSgzrAzy1Hgr+hNrb57e+94F0=
 github.com/google/uuid v1.6.0/go.mod h1:TIyPZe4MgqvfeYDBFedMoGGpEw/LqOeaOT+nhxU+yHo=
-github.com/grafana/grafana-app-sdk v0.66.0 h1:sCoN/28tyjHKuRrEKd+WtNSifScSJJbBuhktwftSbds=
-github.com/grafana/grafana-app-sdk v0.66.0/go.mod h1:uwgGa8t6p/Ir2oWb7umuzQhT2DkVE5JYLQRnorBPAZA=
-github.com/grafana/grafana-app-sdk/logging v0.66.0 h1:jwL+jC5gX+LM6vSUxM2XTLZprI7OPNjzWGDkikwrJiQ=
-github.com/grafana/grafana-app-sdk/logging v0.66.0/go.mod h1:+peJPbmKDacDxwnLQE/BrbuRtj94elCFpsNceYToQlc=
+github.com/grafana/grafana-app-sdk v0.68.1 h1:C+M4H7GKHO9Fbq/oqO8ENWcB7QXAfeOSd7CkdDrP9F0=
+github.com/grafana/grafana-app-sdk v0.68.1/go.mod h1:3hiB731iM2kr/odNYVHhQ+klaa2OuL+lYeE7i2VlFMY=
+github.com/grafana/grafana-app-sdk/logging v0.68.1 h1:9QMR5wH7CFLXyr/i6NMGhryuJllhfkfp7nKsFIqDZgI=
+github.com/grafana/grafana-app-sdk/logging v0.68.1/go.mod h1:+peJPbmKDacDxwnLQE/BrbuRtj94elCFpsNceYToQlc=
 github.com/grafana/grafana/pkg/apimachinery v0.0.0-20260118065639-60cb766a97d6 h1:Meoq0neEejGlmclgCInZM7EXl3Dw27zlGGwvEmJwvaY=
 github.com/grafana/grafana/pkg/apimachinery v0.0.0-20260118065639-60cb766a97d6/go.mod h1:BpUYFztGINSLZmkzcS9dSHdNwBZAb8w1KD5unG1oNeg=
 github.com/hashicorp/errwrap v1.0.0/go.mod h1:YH+1FKiLXxHSkmPseP+kNlulaMuP3n2brvKWEqk/Jc4=

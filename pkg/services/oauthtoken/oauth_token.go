@@ -31,8 +31,10 @@ import (
 	"github.com/grafana/grafana/pkg/setting"
 )
 
-// assistantServiceIdentity is the service identity in the access tokens of Grafana Assistant.
-const assistantServiceIdentity = "assistant"
+const (
+	assistantServiceIdentity = "assistant"
+	cloudMCPServiceIdentity  = "cloud-mcp"
+)
 
 var (
 	logger = log.New("oauthtoken")
@@ -566,8 +568,8 @@ func getExpiryWithSkew(expiry time.Time) (adjustedExpiry time.Time, hasTokenExpi
 
 // getExternalSession fetches the external session based on the user and session token.
 // When using the render module, it fetches the most recent external session for the user
-// since the session token ID is not available. Grafana Assistant calling Grafana on the user's
-// behalf with an extended JWT gets the external session of the user's most recent valid session.
+// since the session token ID is not available. Trusted services acting on a user's behalf
+// with an extended JWT get the external session of the user's most recent valid session.
 // For regular users, it uses the session token ID to fetch the external session.
 func (o *Service) getExternalSession(ctx context.Context, usr identity.Requester, userID int64, sessionToken *auth.UserToken) (*auth.ExternalSession, error) {
 	if usr.GetAuthenticatedBy() == login.RenderModule {
@@ -591,14 +593,17 @@ func (o *Service) getExternalSession(ctx context.Context, usr identity.Requester
 	return o.sessionService.GetExternalSession(ctx, sessionToken.ExternalSessionId)
 }
 
-// canForwardForDelegatingService reports whether usr is Grafana Assistant acting for a user with an extended JWT,
-// the only service allowed to forward the user's OAuth identity without a session.
+// Only explicitly trusted services may use a user's OAuth identity without presenting a session token.
 func canForwardForDelegatingService(usr identity.Requester) bool {
 	if usr.GetAuthenticatedBy() != login.ExtendedJWTModule {
 		return false
 	}
 	ids := serviceIdentities(usr)
-	return len(ids) == 1 && strings.TrimSpace(ids[0]) == assistantServiceIdentity
+	if len(ids) != 1 {
+		return false
+	}
+	id := strings.TrimSpace(ids[0])
+	return id == assistantServiceIdentity || id == cloudMCPServiceIdentity
 }
 
 // serviceIdentities returns the service identities in the access token that authenticated usr.

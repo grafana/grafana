@@ -1212,7 +1212,7 @@
     },
     "evaluation-group-creation-modal": {
       "description-group-name": "组将在相同的评估间隔内评估其所有规则。",
-      "description-often-rules-group-evaluated": "对组中的所有规则进行评估的频率。",
+      "description-often-rules-group-evaluated": "",
       "message": {
         "required": "必填。"
       },
@@ -1349,7 +1349,7 @@
       }
     },
     "for-input": {
-      "description-pending": "必须满足阈值条件才能触发警报的时间段。选择“无”将在条件满足后立即触发警报。"
+      "description-pending": ""
     },
     "for-validation-options": {
       "message": {
@@ -1605,6 +1605,10 @@
         "retry-rules-in-folder": "重试在 {{title}} 中加载规则",
         "rules-error": "加载录制规则失败",
         "search-issues": "更改搜索以查看结果"
+      },
+      "redirect": {
+        "dropped-filters": "",
+        "loading": ""
       },
       "routing": {
         "default-policy": "默认策略",
@@ -1895,7 +1899,7 @@
         "folder-label": "文件夹",
         "group-name-label": "评估组名称",
         "group-name-required": "组名称为必填项",
-        "interval-description": "对组进行评估的频率",
+        "interval-description": "",
         "interval-label": "评估间隔",
         "namespace-label": "命名空间",
         "namespace-required": "命名空间为必填项",
@@ -2105,6 +2109,7 @@
         "datasource": "Alertmanager 数据源",
         "datasource-autosync-badge": "自动同步",
         "datasource-prometheus-unsupported": "不共享其完整配置。请改为上传其 YAML 文件。",
+        "datasource-types-error": "",
         "embedded-yaml-parse-error": "“alertmanager_config”中的 YAML 存在语法错误：{{message}}",
         "heading": "导入通知配置",
         "invalid-alertmanager-config": "“alertmanager_config”键必须是 Alertmanager 配置对象或 YAML 字符串",
@@ -3231,6 +3236,7 @@
         "group-name": "评估组名称",
         "group-text": "系统每隔 {{evaluateEvery}} 会对所选组中的所有规则进行评估。",
         "grouped-rule-description": "",
+        "interval-description": "",
         "interval-label": "评估间隔",
         "new-group": "新的评估组",
         "pause": {
@@ -3255,7 +3261,7 @@
           "link-title": "警报规则评估"
         },
         "keep-firing-for": {
-          "label-description": "即使不再违反阈值条件，警报仍将继续显示为触发状态的时间段。选择“无”意味着警报将立即恢复正常。",
+          "label-description": "",
           "label-text": "保持对此触发："
         },
         "pending-period": "待处理时段"
@@ -5113,6 +5119,24 @@
       }
     }
   },
+  "browse-resources": {
+    "feedback": {
+      "find": "",
+      "layout": "",
+      "missing": "",
+      "other": "",
+      "question": "",
+      "skip": "",
+      "slow": "",
+      "thanks": ""
+    },
+    "redirect": {
+      "dashboards": "",
+      "feedback": "",
+      "notebooks": "",
+      "switch-to-classic-view": ""
+    }
+  },
   "candlestick": {
     "additional-fields-options": {
       "label-ignore": "忽略",
@@ -6297,6 +6321,8 @@
       "variable-adhoc-enable-group-by": "更改变量分组方式选项",
       "variable-allow-custom-value": "更改变量允许自定义值",
       "variable-constant-value": "更改变量值",
+      "variable-create-folder": "",
+      "variable-create-global": "",
       "variable-custom-all-value": "更改变量自定义所有值",
       "variable-datasource": "更改变量数据源",
       "variable-datasource-name-filter": "更改变量名称筛选条件",
@@ -6547,12 +6573,6 @@
     },
     "modes": {
       "agent-edit": "Agent 编辑",
-      "composer": "编辑器",
-      "composer-description": "指向任何内容，并询问助手。",
-      "composer-no-permission": "您需要有权限才能编辑此数据面板。",
-      "composer-opening": "正在打开编辑器…",
-      "composer-save-first": "在使用编辑器之前保存数据面板。",
-      "composer-unsupported": "编辑器目前不适用于此数据面板。",
       "current": "数据面板模式：{{mode}}",
       "discard": "放弃更改",
       "discard-body": "此操作将还原上次保存的数据面板。",
@@ -7062,6 +7082,27 @@
         },
         "remove": "移除",
         "required-by": "要求者：{{names}}",
+        "scope": {
+          "changed-while-creating": "",
+          "create-description": "",
+          "create-folder": "",
+          "create-global": "",
+          "creating": "",
+          "dashboard": "",
+          "dashboard-description": "",
+          "folder": "",
+          "folder-description": "",
+          "folder-note": "",
+          "global": "",
+          "global-description": "",
+          "global-note": "",
+          "keep-on-dashboard": "",
+          "label": "",
+          "name-taken-folder": "",
+          "name-taken-global": "",
+          "name-taken-in-dashboard-folder": "",
+          "not-added": ""
+        },
         "selection-options": {
           "allow-custom-values": "允许自定义值",
           "allow-custom-values-description": "允许用户输入值",
@@ -7684,16 +7725,14 @@
         "discard": "丢弃",
         "keep-working": "继续工作",
         "save": "保存",
-        "stop-and-leave": "停止并离开",
+        "save-as-copy": "",
         "stop-and-switch": "停止并切换",
         "text": {
           "composer-stop-editing": "助手仍在对此数据面板进行更改。切换至“正在查看”将停止操作。它已经完成的变更将保留。",
-          "leave-composer": "助手仍在对此数据面板进行更改。离开编辑器将停止操作。它已经完成的变更将保留。",
           "save-changes-question": "是否保存更改？"
         },
         "title": {
           "composer-stop-editing": "切换至“正在查看”？",
-          "leave-composer": "要离开编辑器吗？",
           "unsaved-changes": "未保存的更改"
         }
       },
@@ -8709,6 +8748,8 @@
       "editable-description": "设置为只读以禁用所有编辑。重新加载仪表板以使更改生效",
       "editable-label": "可编辑",
       "folder-label": "文件夹",
+      "hide-controls-in-kiosk-description": "",
+      "hide-controls-in-kiosk-label": "",
       "panel-options-graph-tooltip-description": "控制不同面板上的工具提示和悬停高亮行为。重新加载仪表板以使更改生效",
       "panel-options-graph-tooltip-label": "图表工具提示",
       "panel-options-label": "面板选项",
@@ -13358,6 +13399,9 @@
     },
     "clear": {
       "title": "全部清除"
+    },
+    "toggle-menu": {
+      "aria-label": ""
     }
   },
   "nav": {
@@ -14059,6 +14103,10 @@
       "confirm-title": "未保存的面板更改"
     },
     "sidebar": {
+      "comments": {
+        "title": "",
+        "tooltip": ""
+      },
       "outline": {
         "title": "大纲",
         "tooltip": "内容大纲"
@@ -14903,9 +14951,38 @@
       "text-disabled": "已禁用"
     },
     "plugin-docs": {
+      "breadcrumb-label": "",
+      "callout": {
+        "caution": "",
+        "important": "",
+        "note": "",
+        "tip": "",
+        "warning": ""
+      },
+      "copy-code": "",
+      "empty": {
+        "title": ""
+      },
+      "error": {
+        "title": ""
+      },
+      "grafana-com-link": "",
+      "loading": "",
+      "nav-heading": "",
+      "nav-version": "",
       "newer-only": {
         "link": "",
         "title": ""
+      },
+      "not-found": {
+        "link": "",
+        "title": ""
+      },
+      "unsupported": {
+        "title": ""
+      },
+      "video": {
+        "play": ""
       }
     },
     "plugin-enterprise-badge": {
@@ -16448,6 +16525,7 @@
       "hide-time-override-tooltip": "在设置了相对时间或时间偏移时，隐藏面板标题中显示的时间覆盖。",
       "interval": "间隔",
       "interval-tooltip": "已估算的间隔被发送到数据源，并用于 $__interval 和 $__interval_ms。",
+      "invalid-time-span": "",
       "max-data-points": "最大数据点",
       "max-data-points-tooltip": "每个序列的最大数据点数。由某些数据源直接使用，并用于计算自动间隔。",
       "min-interval": "最小间隔",
@@ -16489,15 +16567,22 @@
       "add-query": "添加查询",
       "message": "添加查询、表达式或转换以开始操作"
     },
+    "query-name-input": "",
     "query-options-bar": {
-      "edit-option": "编辑 {{label}}",
       "inspect-queries": "检查查询",
+      "interval-not-available": "",
       "label": {
         "interval": "间隔",
         "max-data-points": "最大数据点",
         "min-interval": "最小间隔",
         "relative-time": "相对时间",
         "time-shift": "时间偏移"
+      },
+      "option-name": {
+        "default": "",
+        "interval-computed": "",
+        "not-set": "",
+        "set": ""
       },
       "placeholder": {
         "no-limit": "无限制"
@@ -16507,16 +16592,18 @@
     },
     "sidebar": {
       "add": "添加",
-      "add-below": "在 {{id}} 下添加",
+      "add-below-card": "",
       "add-expression": "添加表达式",
       "add-expression-disabled": "数据面板数据源不支持表达式",
       "add-query": "添加查询",
       "add-saved-query": "添加已保存的查询",
       "add-transformation": "添加转换",
-      "add-transformation-below": "在 {{id}} 下方添加转换",
+      "add-transformation-below-card": "",
       "alerts-loading": "警报",
-      "card-click": "选择卡片 {{id}}",
-      "card-multi-select": "将卡片 {{id}} 包含在批量选择中",
+      "card-bulk-select": "",
+      "card-state-disabled": "",
+      "card-state-error": "",
+      "card-state-hidden": "",
       "data": "数据",
       "drag-announce-cancel": "",
       "drag-announce-drop": "",
@@ -16559,7 +16646,8 @@
     },
     "transformation-name": {
       "auto-placeholder": "（自动）",
-      "edit": "编辑转换名称"
+      "edit": "编辑转换名称",
+      "input": ""
     },
     "validation": {
       "duplicate-name": "查询名称已存在",
@@ -17360,6 +17448,13 @@
       "label-none": "无",
       "label-value": "值"
     },
+    "color-style-options": {
+      "label-default": "",
+      "label-fixed": "",
+      "label-gradient": "",
+      "label-solid": "",
+      "label-wash": ""
+    },
     "comparison": {
       "basis": "",
       "down": "",
@@ -17380,6 +17475,8 @@
       "label-percent": ""
     },
     "description-graph-mode": "统计面板图表/迷你图模式",
+    "description-label-text": "",
+    "description-show-label": "",
     "description-text-mode": "控制是显示名称和值还是仅显示名称",
     "graph-mode": {
       "options": {
@@ -17394,10 +17491,14 @@
     "name-color-modcolor-mode-options": {
       "label": "颜色模式"
     },
+    "name-color-style": "",
     "name-comparison": "",
     "name-comparison-value": "",
+    "name-fixed-color": "",
     "name-graph-mode": "图形模式",
+    "name-label-text": "",
     "name-layout": "",
+    "name-show-label": "",
     "name-show-percent-change": "显示百分比变化",
     "name-size": "",
     "name-text-alignment": "文字对齐",
@@ -17409,13 +17510,36 @@
       "label-same-as-value": "与值相同",
       "label-standard": "标准"
     },
+    "placeholder-label-text": "",
     "presets": {
+      "bands": "",
+      "bands-desc": "",
+      "bands-wash": "",
+      "bands-wash-desc": "",
+      "columns": "",
+      "columns-desc": "",
+      "columns-wash": "",
+      "columns-wash-desc": "",
       "horizontal-threshold-value": "水平阈值",
       "horizontal-threshold-value-desc": "水平，根据阈值确定值颜色，无迷你图",
       "horizontal-threshold-value-sparkline": "带迷你图的水平阈值",
       "horizontal-threshold-value-sparkline-desc": "水平，根据阈值确定值颜色，区域迷你图",
+      "large": "",
+      "large-desc": "",
+      "large-wash": "",
+      "large-wash-desc": "",
       "list": "列表",
       "list_desc": "紧凑型水平列表，居中，名称和值，迷你图",
+      "medium": "",
+      "medium-desc": "",
+      "medium-tall": "",
+      "medium-tall-desc": "",
+      "medium-wash": "",
+      "medium-wash-desc": "",
+      "small": "",
+      "small-desc": "",
+      "small-wash": "",
+      "small-wash-desc": "",
       "threshold-background": "阈值背景",
       "threshold-background-desc": "根据阈值确定背景颜色，无迷你图",
       "threshold-background-sparkline": "阈值背景，带迷你图",
@@ -17430,6 +17554,10 @@
     "quick-edits": {
       "calculation": "计算",
       "color": "颜色",
+      "label-from-data": "",
+      "label-hidden": "",
+      "label-text": "",
+      "show-label": "",
       "text": "文字",
       "text-title-size": "标题大小",
       "text-value-size": "值大小"
@@ -17871,11 +17999,15 @@
     "editor": {
       "aria-label-content": "文本内容",
       "aria-label-mode": "文本模式：{{mode}}",
+      "css-file": "",
+      "css-size-warning": "",
+      "edit-file": "",
       "feedback": "提供反馈",
       "footer-line-numbers": "行号",
       "format-bold": "B",
       "format-heading": "H",
       "format-italic": "I",
+      "formatting-actions": "",
       "language-plaintext": "纯文本",
       "mode-code": "代码",
       "mode-html": "HTML",
