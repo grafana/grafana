@@ -1,6 +1,5 @@
 import { test, expect, type DashboardPage, type DashboardPageArgs, type E2ESelectorGroups } from '@grafana/plugin-e2e';
 
-import { PINNED_FLAGS } from '../dashboard-new-layouts/pinnedFlags';
 import { clickPanelAction } from '../utils/panel-actions';
 
 const DASHBOARD_UID = 'gdev-view-panel-tests';
@@ -12,7 +11,6 @@ test.use({
   },
   openFeature: {
     flags: {
-      ...PINNED_FLAGS,
       'grafana.viewPanelPane': true,
     },
   },

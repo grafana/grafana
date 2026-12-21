@@ -153,6 +153,7 @@ jest.mock('@grafana/runtime', () => ({
       dataTrails: false,
     },
     theme2: {
+      ...jest.requireActual('@grafana/runtime').config.theme2,
       visualization: {
         getColorByName: jest.fn().mockReturnValue('red'),
       },
@@ -208,6 +209,21 @@ describe('transformSceneToSaveModel', () => {
       const saveModel = transformSceneToSaveModel(scene);
 
       expect(saveModel).toMatchSnapshot();
+    });
+
+    it('Should persist hideControlsInKiosk only when true and keep JSON byte-identical otherwise', () => {
+      const save = (extra?: Record<string, unknown>) =>
+        transformSceneToSaveModel(
+          transformSaveModelToScene({
+            dashboard: { ...dashboardWithCustomSettings, ...extra } as DashboardDataDTO,
+            meta: {},
+          })
+        );
+      const savedUnset = save();
+      expect('hideControlsInKiosk' in savedUnset).toBe(false);
+      expect(JSON.stringify(save({ hideControlsInKiosk: false }))).toBe(JSON.stringify(savedUnset));
+      expect(JSON.stringify(save({ hideControlsInKiosk: 'true' }))).toBe(JSON.stringify(savedUnset));
+      expect(save({ hideControlsInKiosk: true }).hideControlsInKiosk).toBe(true);
     });
 
     it('Should not transform back links that are registered by a datasource', () => {

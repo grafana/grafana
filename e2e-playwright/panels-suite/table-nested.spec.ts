@@ -1,13 +1,11 @@
 import { test, expect } from '@grafana/plugin-e2e';
 
-import { PINNED_FLAGS } from '../dashboard-new-layouts/pinnedFlags';
-
 import { getCell, waitForTableLoad, getColumnIdx, getCellHeight } from './table-utils';
 
 const DASHBOARD_UID = 'dcb9f5e9-8066-4397-889e-864b99555dbb';
 const NESTED_COMPLEX_DASHBOARD_UID = '1846eebb-eb2f-4d86-a17e-f0084118cdad';
 
-test.use({ viewport: { width: 2000, height: 4000 }, openFeature: { flags: PINNED_FLAGS } });
+test.use({ viewport: { width: 2000, height: 4000 } });
 
 test.describe('Panels test: Table - Nested', { tag: ['@panels', '@table'] }, () => {
   // With grafana.panelActionsPopover on, axe reports aria-hidden-focus on the popover's floating-ui focus guards.

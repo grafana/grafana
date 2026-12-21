@@ -204,9 +204,9 @@ export const preparePlotConfigBuilder: UPlotConfigPrepFn<UPlotConfigOptions> = (
     ...xAxisConfig,
   });
 
-  const yCustomConfig = frame.fields[1].config.custom;
-  const yAxisWidth = yCustomConfig.axisWidth;
-  const yAxisHidden = yCustomConfig.axisPlacement === AxisPlacement.Hidden;
+  const yCustomConfig = frame.fields[1]?.config.custom;
+  const yAxisWidth = yCustomConfig?.axisWidth;
+  const yAxisHidden = yCustomConfig?.axisPlacement === AxisPlacement.Hidden;
 
   builder.addAxis({
     scaleKey: FIXED_UNIT, // y
@@ -488,7 +488,13 @@ export function prepareTimelineFields(
   if (!hasTimeseries) {
     return { warn: t('timeline.missing-field.time', 'Data does not have a time field') };
   }
-  if (!frames.length) {
+  // GraphNG drops fields hidden from viz (omitHideFromViz), so a frame whose value fields are all
+  // hidden would reach the chart builder with only a time field
+  const hasVisibleValueField = frames.some((frame) =>
+    frame.fields.some((field) => field.type !== FieldType.time && field.config.custom?.hideFrom?.viz !== true)
+  );
+
+  if (!frames.length || !hasVisibleValueField) {
     return { warn: t('timeline.missing-field.all', 'No graphable fields') };
   }
 

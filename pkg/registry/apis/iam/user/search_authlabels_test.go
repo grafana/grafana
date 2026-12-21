@@ -65,7 +65,7 @@ func TestSearchAuthLabels(t *testing.T) {
 				res.TotalHits = int64(len(res.Hits))
 				return res, nil
 			}}
-			handler := NewSearchHandler(tracing.NewNoopTracerService(), selectorForBackend(backend), nil, tc.provider)
+			handler := NewSearchHandler(tracing.NewNoopTracerService(), selectorForBackend(backend), nil, NewLoginStoreAuthLabels(tc.provider))
 
 			req := httptest.NewRequest(http.MethodGet, "/searchUsers", nil)
 			req = req.WithContext(identity.WithRequester(req.Context(), &legacyuser.SignedInUser{Namespace: "default"}))

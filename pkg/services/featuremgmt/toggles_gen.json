@@ -209,6 +209,20 @@
     },
     {
       "metadata": {
+        "name": "alerting.prometheusConversionRuleSequences",
+        "resourceVersion": "1797275775888",
+        "creationTimestamp": "2026-12-14T19:16:15Z"
+      },
+      "spec": {
+        "description": "Writes rule groups imported through the Prometheus conversion API through the rules API, with a rule sequence for each group that has a recording rule",
+        "stage": "experimental",
+        "codeowner": "@grafana/alerting-squad",
+        "hideFromDocs": true,
+        "expression": "false"
+      }
+    },
+    {
+      "metadata": {
         "name": "alerting.remoteSmtpDisabled",
         "resourceVersion": "1796124820692",
         "creationTimestamp": "2026-12-01T11:33:40Z"
@@ -272,7 +286,8 @@
       "metadata": {
         "name": "alerting.ruleQualityTeamPolicies",
         "resourceVersion": "1794592743390",
-        "creationTimestamp": "2026-11-13T17:59:03Z"
+        "creationTimestamp": "2026-11-13T17:59:03Z",
+        "deletionTimestamp": "2026-12-08T19:05:15Z"
       },
       "spec": {
         "description": "Enable team-scoped alert rule quality policies, one per team, alongside the org policy.",
@@ -1156,6 +1171,23 @@
     },
     {
       "metadata": {
+        "name": "appplugins.proxyLegacyAPIs",
+        "resourceVersion": "1797308364950",
+        "creationTimestamp": "2026-12-15T03:37:27Z",
+        "deletionTimestamp": "2026-12-15T12:19:48Z",
+        "annotations": {
+          "grafana.app/updatedTimestamp": "2026-12-15 04:19:24.950545 +0000 UTC"
+        }
+      },
+      "spec": {
+        "description": "Serve legacy app plugin settings, health, resources, and proxy endpoints from the app plugin settings API. Requires router middleware, appplugins.registerAPIServer, and the plugins.grafana.app metadata API",
+        "stage": "experimental",
+        "codeowner": "@grafana/grafana-catalog",
+        "expression": "false"
+      }
+    },
+    {
+      "metadata": {
         "name": "appplugins.registerAPIServer",
         "resourceVersion": "1789554268270",
         "creationTimestamp": "2026-05-06T11:24:22Z"
@@ -1165,6 +1197,19 @@
         "stage": "experimental",
         "codeowner": "@grafana/grafana-catalog",
         "requiresRestart": true,
+        "expression": "false"
+      }
+    },
+    {
+      "metadata": {
+        "name": "appplugins.rewriteLegacyAPIs",
+        "resourceVersion": "1797337188581",
+        "creationTimestamp": "2026-12-15T12:19:48Z"
+      },
+      "spec": {
+        "description": "Serve legacy app plugin settings, health, resources, and proxy endpoints from the app plugin settings API. Requires router middleware, appplugins.registerAPIServer, and the plugins.grafana.app metadata API",
+        "stage": "experimental",
+        "codeowner": "@grafana/grafana-catalog",
         "expression": "false"
       }
     },
@@ -1309,6 +1354,20 @@
       },
       "spec": {
         "description": "Load legacy Access Control permissions through embedded AuthZ.",
+        "stage": "experimental",
+        "codeowner": "@grafana/identity-access-team",
+        "hideFromDocs": true,
+        "expression": "false"
+      }
+    },
+    {
+      "metadata": {
+        "name": "authz.legacyUserPermissionsRemote",
+        "resourceVersion": "1797347902386",
+        "creationTimestamp": "2026-12-15T15:18:22Z"
+      },
+      "spec": {
+        "description": "Send legacy Access Control permission loading to the remote AuthZ service instead of embedded AuthZ, when authz.legacyUserPermissions is enabled.",
         "stage": "experimental",
         "codeowner": "@grafana/identity-access-team",
         "hideFromDocs": true,
@@ -1825,6 +1884,20 @@
       },
       "spec": {
         "description": "Adds a Create page action to notebooks that asks Grafana Assistant to build a Page telling the notebook's story",
+        "stage": "experimental",
+        "codeowner": "@grafana/sharing-squad",
+        "frontend": true,
+        "expression": "false"
+      }
+    },
+    {
+      "metadata": {
+        "name": "dashboard.notebookFolders",
+        "resourceVersion": "1797265042395",
+        "creationTimestamp": "2026-12-14T16:17:22Z"
+      },
+      "spec": {
+        "description": "Lets notebooks be organized in folders: a folder tree in the notebooks list, moving notebooks, and a folder picker when creating one",
         "stage": "experimental",
         "codeowner": "@grafana/sharing-squad",
         "frontend": true,
@@ -3207,6 +3280,21 @@
     },
     {
       "metadata": {
+        "name": "grafana.browseResourcesRedirect",
+        "resourceVersion": "1797277518122",
+        "creationTimestamp": "2026-12-14T19:45:18Z"
+      },
+      "spec": {
+        "description": "Redirects the Dashboards and Notebooks lists to Browse resources when the app is available",
+        "stage": "experimental",
+        "codeowner": "@grafana/grafana-frontend-navigation",
+        "frontend": true,
+        "hideFromDocs": true,
+        "expression": "false"
+      }
+    },
+    {
+      "metadata": {
         "name": "grafana.cmdkDashboardTags",
         "resourceVersion": "1793824807529",
         "creationTimestamp": "2026-10-29T16:13:33Z",
@@ -3436,32 +3524,35 @@
     {
       "metadata": {
         "name": "grafana.dashboardSidebarExplicitOpen",
-        "resourceVersion": "1794214035595",
-        "creationTimestamp": "2026-11-09T08:47:15Z"
+        "resourceVersion": "1797257872791",
+        "creationTimestamp": "2026-11-09T08:47:15Z",
+        "annotations": {
+          "grafana.app/updatedTimestamp": "2026-12-14 14:17:52.791705 +0000 UTC"
+        }
       },
       "spec": {
         "description": "In dashboard edit mode, opens the sidebar only through explicit user actions and keeps it closed until explicitly reopened",
-        "stage": "experimental",
+        "stage": "GA",
         "codeowner": "@grafana/dashboards-squad",
         "frontend": true,
         "hideFromDocs": true,
-        "expression": "false"
+        "expression": "true"
       }
     },
     {
       "metadata": {
         "name": "grafana.dashboardVariablesMigration",
-        "resourceVersion": "1796673512300",
+        "resourceVersion": "1797439047568",
         "creationTimestamp": "2026-10-15T03:06:41Z",
         "annotations": {
-          "grafana.app/updatedTimestamp": "2026-12-07 19:58:32.300401 +0000 UTC"
+          "grafana.app/updatedTimestamp": "2026-12-16 16:37:27.568118 +0000 UTC"
         }
       },
       "spec": {
         "description": "Enables the tool that finds identical local variables across dashboards and promotes them to shared variables. Requires grafana.dashboardGlobalVariables",
-        "stage": "preview",
+        "stage": "GA",
         "codeowner": "@grafana/dashboards-squad",
-        "expression": "false"
+        "expression": "true"
       }
     },
     {
@@ -3491,6 +3582,24 @@
         "description": "Use a dedicated auth token for Grafana.com proxy requests and plugin installs",
         "stage": "experimental",
         "codeowner": "@grafana/grafana-catalog",
+        "expression": "false"
+      }
+    },
+    {
+      "metadata": {
+        "name": "grafana.deprecationsV14",
+        "resourceVersion": "1797350122925",
+        "creationTimestamp": "2026-12-15T13:57:38Z",
+        "annotations": {
+          "grafana.app/updatedTimestamp": "2026-12-15 15:55:22.925772 +0000 UTC"
+        }
+      },
+      "spec": {
+        "description": "Preview replacements for deprecated APIs ahead of Grafana 14",
+        "stage": "experimental",
+        "codeowner": "@grafana/dataviz-squad",
+        "frontend": true,
+        "hideFromDocs": true,
         "expression": "false"
       }
     },
@@ -3820,6 +3929,7 @@
         "name": "grafana.mobileEditDeprecation",
         "resourceVersion": "1796653343284",
         "creationTimestamp": "2026-10-21T16:14:15Z",
+        "deletionTimestamp": "2026-12-15T13:05:54Z",
         "annotations": {
           "grafana.app/updatedTimestamp": "2026-12-07 14:22:23.284088 +0000 UTC"
         }
@@ -4003,16 +4113,19 @@
     {
       "metadata": {
         "name": "grafana.panelActionsPopover",
-        "resourceVersion": "1792493817898",
-        "creationTimestamp": "2026-10-20T10:56:57Z"
+        "resourceVersion": "1797257872791",
+        "creationTimestamp": "2026-10-20T10:56:57Z",
+        "annotations": {
+          "grafana.app/updatedTimestamp": "2026-12-14 14:17:52.791705 +0000 UTC"
+        }
       },
       "spec": {
         "description": "Replaces the dashboard panel menu button and hover widget with a panel actions popover in view and edit mode",
-        "stage": "experimental",
+        "stage": "GA",
         "codeowner": "@grafana/dashboards-squad",
         "frontend": true,
         "hideFromDocs": true,
-        "expression": "false"
+        "expression": "true"
       }
     },
     {
@@ -4727,7 +4840,8 @@
       "metadata": {
         "name": "jitterAlertRulesWithinGroups",
         "resourceVersion": "1789554268270",
-        "creationTimestamp": "2024-01-18T18:48:11Z"
+        "creationTimestamp": "2024-01-18T18:48:11Z",
+        "deletionTimestamp": "2026-12-02T00:08:41Z"
       },
       "spec": {
         "description": "Distributes alert rule evaluations more evenly over time, including spreading out rules within the same group. Disables sequential evaluation if enabled.",
@@ -7332,6 +7446,7 @@
         "name": "transformationsEmptyPlaceholder",
         "resourceVersion": "1795699798510",
         "creationTimestamp": "2025-11-17T13:57:05Z",
+        "deletionTimestamp": "2026-12-09T16:16:21Z",
         "annotations": {
           "grafana.app/updatedTimestamp": "2026-11-26 13:29:58.510529 +0000 UTC"
         }

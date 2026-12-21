@@ -2,13 +2,12 @@ import { type Page } from '@playwright/test';
 
 import { test, expect, type DashboardPage, type E2ESelectorGroups } from '@grafana/plugin-e2e';
 
-import { PINNED_FLAGS } from '../dashboard-new-layouts/pinnedFlags';
 import { clickPanelAction, openPanelMoreActions } from '../utils/panel-actions';
 
 const PANEL_UNDER_TEST = 'Value reducers 1';
 
 test.use({
-  openFeature: { flags: { ...PINNED_FLAGS, queryEditorNext: false } },
+  openFeature: { flags: { queryEditorNext: false } },
 });
 
 test.describe(

@@ -55,6 +55,7 @@ export interface SandboxFrameProps {
   /** Sanitized when protected; legacy HTML respects the administrator's sanitizer setting. */
   html: string;
   globalCss: string;
+  css?: string;
   /** Omitted, not empty, for panels without dataframes. */
   policy?: string;
   mermaid?: MermaidConfig;
@@ -131,6 +132,7 @@ function FrameDocument(props: SandboxFrameProps & { onRecreate: () => void }) {
 function useFrameRuntime({
   html,
   globalCss,
+  css,
   policy,
   mermaid,
   diagramError = 'Diagram could not be rendered',
@@ -146,8 +148,17 @@ function useFrameRuntime({
 
   const controllerRef = useRef<ReturnType<typeof createFrameController> | null>(null);
   const command = useMemo<FullRenderCommand>(
-    () => ({ protocol: TEXT_FRAME_PROTOCOL, channel, type: 'render', html, globalCss, mermaid, diagramError }),
-    [channel, html, globalCss, mermaid, diagramError]
+    () => ({
+      protocol: TEXT_FRAME_PROTOCOL,
+      channel,
+      type: 'render',
+      html,
+      globalCss,
+      css,
+      mermaid,
+      diagramError,
+    }),
+    [channel, html, globalCss, css, mermaid, diagramError]
   );
   const latestCommand = useRef(command);
   useLayoutEffect(() => {
@@ -168,6 +179,7 @@ function useFrameRuntime({
       nonce,
       protectedFrame,
       renderCommand: latestCommand.current,
+      onRecreate,
       onReset: () => setSandboxState({ status: 'loading', resources: [] }),
       onStatus: (status) =>
         setSandboxState((current) => (current.status === status ? current : { ...current, status })),
@@ -186,7 +198,7 @@ function useFrameRuntime({
       controllerRef.current = null;
       controller.dispose();
     };
-  }, [channel, nonce, policy, protectedFrame]);
+  }, [channel, nonce, policy, protectedFrame, onRecreate]);
 
   return { iframeRef, sandboxState, dimensions, protectedFrame };
 }
@@ -197,6 +209,7 @@ interface FrameControllerOptions {
   nonce: string;
   protectedFrame: boolean;
   renderCommand: FullRenderCommand;
+  onRecreate: () => void;
   onReset: () => void;
   onStatus: (status: TextSandboxState['status']) => void;
   onResize: (dimensions: { height: number; contentHeight: number }) => void;
@@ -209,6 +222,7 @@ function createFrameController({
   nonce,
   protectedFrame,
   renderCommand,
+  onRecreate,
   onReset,
   onStatus,
   onResize,
@@ -220,6 +234,7 @@ function createFrameController({
   let styleRevision = 0;
   let hasFailed = false;
   let hasBlocked = false;
+  let panelStylesChangedSinceRender = false;
   let mermaidRequested = false;
   let disposed = false;
   const expectedOrigin = protectedFrame ? 'null' : window.location.origin;
@@ -293,8 +308,14 @@ function createFrameController({
       clearTimeout(watchdog);
       watchdog = window.setTimeout(fail, WATCHDOG_TIMEOUT_MS);
     } else if (hasFailed) {
-      return;
+      // A busy main thread can delay the first ready past the watchdog, for example while a large
+      // dashboard mounts during a report render. The frame passed its CSP check, so give it a fresh attempt.
+      hasFailed = false;
+      onReset();
+      clearTimeout(watchdog);
+      watchdog = window.setTimeout(fail, WATCHDOG_TIMEOUT_MS);
     }
+    panelStylesChangedSinceRender = false;
     renderedDocument = documentId;
     iframe.contentWindow?.postMessage({ ...renderCommand, revision }, targetOrigin);
   }
@@ -345,6 +366,12 @@ function createFrameController({
 
   function recordBlockedResources(resources: BlockedResource[]) {
     if (renderedDocument !== undefined) {
+      // CSP reports can arrive after a stylesheet is replaced. A fresh document reports
+      // only resources still blocked by the current HTML and styles.
+      if (panelStylesChangedSinceRender) {
+        onRecreate();
+        return;
+      }
       hasBlocked = true;
       onBlocked(resources);
     }
@@ -369,29 +396,33 @@ function createFrameController({
       next.mermaid !== renderCommand.mermaid ||
       next.diagramError !== renderCommand.diagramError;
     const cssChanged = next.globalCss !== renderCommand.globalCss;
-    if (!contentChanged && !cssChanged) {
+    const panelCssChanged = next.css !== renderCommand.css;
+    if (!contentChanged && !cssChanged && !panelCssChanged) {
       return true;
     }
-    if (contentChanged && (hasFailed || hasBlocked)) {
+    if ((contentChanged || panelCssChanged) && (hasFailed || hasBlocked)) {
       return false;
     }
     renderCommand = next;
     if (!contentChanged) {
       // Fonts can finish after content or diagrams start rendering. Keep their revision and reports intact.
       if (renderedDocument !== undefined) {
+        panelStylesChangedSinceRender ||= panelCssChanged;
         const styles: StylesCommand = {
           protocol: TEXT_FRAME_PROTOCOL,
           channel: renderCommand.channel,
           type: 'styles',
           revision,
           styleRevision: ++styleRevision,
-          globalCss: renderCommand.globalCss,
+          globalCss: cssChanged ? renderCommand.globalCss : undefined,
+          css: renderCommand.css,
         };
         iframe.contentWindow?.postMessage(styles, targetOrigin);
       }
       return true;
     }
     revision++;
+    panelStylesChangedSinceRender = false;
     hasFailed = false;
     mermaidRequested = false;
     onReset();
