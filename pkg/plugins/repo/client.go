@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -277,11 +278,39 @@ func (c *Client) createReq(ctx context.Context, url *url.URL, compatOpts CompatO
 		req.Header.Set("grafana-edition", c.grafanaEdition)
 	}
 
-	if strings.HasPrefix(url.String(), c.grafanaComAPIURL) && c.grafanaComAPIToken != "" {
+	if c.grafanaComAPIToken != "" && isGrafanaComAPIURL(req.URL, c.grafanaComAPIURL) {
 		req.Header.Set("Authorization", "Bearer "+c.grafanaComAPIToken)
 	}
 
 	return req, err
+}
+
+// isGrafanaComAPIURL reports whether reqURL shares scheme, host, and path
+// boundary with apiBase so bearer tokens are only sent to the configured API.
+func isGrafanaComAPIURL(reqURL *url.URL, apiBase string) bool {
+	if reqURL == nil || apiBase == "" {
+		return false
+	}
+	baseURL, err := url.Parse(apiBase)
+	if err != nil || baseURL.Scheme == "" || baseURL.Host == "" || baseURL.Opaque != "" || baseURL.User != nil {
+		return false
+	}
+	if reqURL.Opaque != "" || reqURL.User != nil {
+		return false
+	}
+	if !strings.EqualFold(reqURL.Scheme, baseURL.Scheme) || !strings.EqualFold(reqURL.Host, baseURL.Host) {
+		return false
+	}
+	basePath := strings.TrimSuffix(path.Clean("/"+baseURL.Path), "/")
+	return isPathWithinBase(reqURL.Path, basePath) && isPathWithinBase(reqURL.EscapedPath(), basePath)
+}
+
+func isPathWithinBase(rawPath, basePath string) bool {
+	if basePath == "" {
+		return true
+	}
+	cleaned := path.Clean("/" + rawPath)
+	return cleaned == basePath || strings.HasPrefix(cleaned, basePath+"/")
 }
 
 func (c *Client) handleResp(res *http.Response, compatOpts CompatOpts) (io.ReadCloser, error) {
