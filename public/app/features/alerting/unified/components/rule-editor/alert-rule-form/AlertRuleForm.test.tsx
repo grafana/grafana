@@ -246,6 +246,10 @@ describe('AlertRuleForm — alerting.gmaOnlyListView on (k8s rules API)', () => 
     expect(ui.inputs.name.get()).toHaveValue('my new rule');
     expect(ui.inputs.annotationValue(1).get()).toHaveValue('some description');
     expect(screen.queryByText('The rule does not meet the alert rule quality policy')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Add custom annotation' }));
+    await user.type(screen.getByPlaceholderText('Enter custom annotation name...'), 'service_url');
+    expect(screen.getByDisplayValue('service_url')).toBeInTheDocument();
   });
 
   it('saves an existing grouped alert rule through the ruler API, in its group', async () => {

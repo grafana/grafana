@@ -39,6 +39,6 @@ export function getRuleQualityFormFeedback(rejection: RuleQualityRejection, rule
     return missingFields.length ? [{ ...detail, missingFields }] : [];
   });
 
-  const summary = remainingDetails.length ? { ...rejection, details: remainingDetails } : undefined;
+  const summary = remainingDetails.length ? { details: remainingDetails } : undefined;
   return { labels, annotations, summary };
 }

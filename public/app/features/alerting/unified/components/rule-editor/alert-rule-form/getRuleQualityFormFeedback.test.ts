@@ -2,7 +2,7 @@ import { getRuleQualityFormFeedback } from './getRuleQualityFormFeedback';
 
 describe('getRuleQualityFormFeedback', () => {
   it('keeps other rules and fields without editable inputs in the rejection summary', () => {
-    const policies = [{ name: 'Platform', uid: 'platform' }];
+    const policies = [{ name: 'Platform' }];
     const internalField = { field: 'annotations.__dashboardUid__', policies };
     const editedRule = {
       ruleUID: 'abc',
@@ -13,7 +13,7 @@ describe('getRuleQualityFormFeedback', () => {
     };
     const otherRule = { ...editedRule, ruleUID: 'def', missingFields: [{ field: 'annotations.summary', policies }] };
 
-    const feedback = getRuleQualityFormFeedback({ message: 'Rejected', details: [editedRule, otherRule] }, 'abc');
+    const feedback = getRuleQualityFormFeedback({ details: [editedRule, otherRule] }, 'abc');
 
     expect(feedback.labels).toEqual(new Map([['service.owner', 'Required by Platform']]));
     expect(feedback.annotations.size).toBe(0);

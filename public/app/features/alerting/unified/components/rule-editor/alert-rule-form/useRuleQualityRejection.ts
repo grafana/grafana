@@ -30,12 +30,13 @@ export function useRuleQualityRejection({ watch, getValues, setValue }: UseFormR
     }
 
     const feedback = getRuleQualityFormFeedback(parsed, ruleUID);
-    const annotations = getValues('annotations');
-    const presentKeys = new Set(annotations.map(({ key }) => key.trim()));
-    const missingAnnotations = [...feedback.annotations.keys()]
-      .filter((key) => !presentKeys.has(key))
-      .map((key) => ({ key, value: '' }));
-    if (missingAnnotations.length) {
+    if (feedback.annotations.size) {
+      const annotations = getValues('annotations');
+      const presentKeys = new Set(annotations.map(({ key }) => key.trim()));
+      const missingAnnotations = [...feedback.annotations.keys()]
+        .filter((key) => !presentKeys.has(key))
+        .map((key) => ({ key, value: '' }));
+      // Refresh the field array snapshot so required keys are matched at rejection, not while typing.
       setValue('annotations', [...annotations, ...missingAnnotations]);
     }
 

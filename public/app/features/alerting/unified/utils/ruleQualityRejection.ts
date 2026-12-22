@@ -1,106 +1,50 @@
-import { isArray, isString } from 'lodash';
+import * as z from 'zod/mini';
 
-const RULE_REJECTED_CAUSE_TYPE = 'RuleQualityPolicyViolation';
+import { parseJsonWithSchema } from 'app/core/utils/parseJsonWithSchema';
 
-interface RuleQualityRejectionPolicy {
-  name: string;
-  uid: string;
+function validItems<T>(schema: z.ZodMiniType<T>) {
+  return z.pipe(
+    z.array(z.unknown()),
+    z.transform((items) => items.map((item) => schema.safeParse(item).data).filter((item) => item !== undefined))
+  );
 }
 
-interface RuleQualityRejectionMissingField {
-  field: string;
-  policies: RuleQualityRejectionPolicy[];
-}
+const missingFieldSchema = z.object({
+  field: z.string(),
+  policies: z.catch(validItems(z.object({ name: z.string() })), []),
+});
 
-interface RuleQualityRejectionDetail {
-  /** Empty for rules that are being created. */
-  ruleUID: string;
-  folderUID: string;
-  group: string;
-  title: string;
-  missingFields: RuleQualityRejectionMissingField[];
-}
+const detailSchema = z.object({
+  // New rules don't have a UID yet.
+  ruleUID: z.catch(z.string(), ''),
+  folderUID: z.catch(z.string(), ''),
+  group: z.catch(z.string(), ''),
+  title: z.catch(z.string(), ''),
+  missingFields: validItems(missingFieldSchema).check(z.minLength(1)),
+});
 
-export interface RuleQualityRejection {
-  message: string;
-  details: RuleQualityRejectionDetail[];
-}
+const rulerSchema = z.object({ details: validItems(detailSchema) });
+const causeSchema = z.object({ reason: z.literal('RuleQualityPolicyViolation'), message: z.string() });
+const statusSchema = z.object({ details: z.object({ causes: validItems(causeSchema) }) });
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !isArray(value);
-}
+export type RuleQualityRejection = z.infer<typeof rulerSchema>;
 
-function toPolicy(value: unknown): RuleQualityRejectionPolicy | undefined {
-  if (!isRecord(value) || !isString(value.name)) {
-    return undefined;
-  }
-  return { name: value.name, uid: isString(value.uid) ? value.uid : '' };
-}
-
-function toMissingField(value: unknown): RuleQualityRejectionMissingField | undefined {
-  if (!isRecord(value) || !isString(value.field)) {
-    return undefined;
-  }
-  const policies = isArray(value.policies) ? value.policies.map(toPolicy).filter((p) => p !== undefined) : [];
-  return { field: value.field, policies };
-}
-
-function toDetail(value: unknown): RuleQualityRejectionDetail | undefined {
-  if (!isRecord(value)) {
-    return undefined;
-  }
-  const { ruleUID, folderUID, group, title, missingFields } = value;
-  if (!isArray(missingFields)) {
-    return undefined;
-  }
-  const fields = missingFields.map(toMissingField).filter((f) => f !== undefined);
-  if (fields.length === 0) {
-    return undefined;
-  }
-  return {
-    ruleUID: isString(ruleUID) ? ruleUID : '',
-    folderUID: isString(folderUID) ? folderUID : '',
-    group: isString(group) ? group : '',
-    title: isString(title) ? title : '',
-    missingFields: fields,
-  };
-}
-
-function parseCauseMessage(message: unknown): RuleQualityRejectionDetail | undefined {
-  if (!isString(message)) {
-    return undefined;
-  }
-  try {
-    return toDetail(JSON.parse(message));
-  } catch {
-    return undefined;
-  }
-}
-
-/**
- * Extracts a structured rule quality rejection from a failed rule write.
- * Handles the ruler and provisioning body (`details` array) and the k8s Status (`details.causes`).
- */
 export function parseRuleQualityRejection(error: unknown): RuleQualityRejection | undefined {
-  const body = isRecord(error) && 'data' in error ? error.data : error;
-  if (!isRecord(body)) {
-    return undefined;
-  }
-  const { message, details } = body;
-
-  let parsed: RuleQualityRejectionDetail[] = [];
-  if (isArray(details)) {
-    parsed = details.map(toDetail).filter((d) => d !== undefined);
-  } else if (isRecord(details) && isArray(details.causes)) {
-    parsed = details.causes
-      .map((cause) =>
-        isRecord(cause) && cause.reason === RULE_REJECTED_CAUSE_TYPE ? parseCauseMessage(cause.message) : undefined
-      )
-      .filter((d) => d !== undefined);
+  const body = typeof error === 'object' && error !== null && 'data' in error ? error.data : error;
+  const ruler = rulerSchema.safeParse(body);
+  if (ruler.success) {
+    return ruler.data.details.length ? ruler.data : undefined;
   }
 
-  if (parsed.length === 0) {
+  const status = statusSchema.safeParse(body);
+  if (!status.success) {
     return undefined;
   }
-  return { message: isString(message) ? message : '', details: parsed };
+
+  // Kubernetes encodes each rejected rule as JSON in a Status cause message.
+  const details = status.data.details.causes
+    .map(({ message }) => parseJsonWithSchema(message, detailSchema, undefined))
+    .filter((detail) => detail !== undefined);
+
+  return details.length ? { details } : undefined;
 }

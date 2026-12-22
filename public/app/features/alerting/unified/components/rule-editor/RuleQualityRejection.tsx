@@ -15,8 +15,10 @@ export function RuleQualityRejectionAlert({ rejection }: Props) {
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    // The save button is far below this alert, so bring it into view.
-    ref.current?.scrollIntoView?.({ block: 'start' });
+    const summary = ref.current;
+    if (!summary?.closest('form')?.querySelector('[data-rule-quality-invalid]')) {
+      summary?.scrollIntoView?.({ block: 'start' });
+    }
   }, [rejection]);
 
   // Links open in a new tab to keep the unsaved form.

@@ -144,7 +144,7 @@ const AnnotationsStep = ({ qualityErrors }: AnnotationsStepProps) => {
           const ValueInputComponent = isUrl ? Input : TextArea;
           // eslint-disable-next-line
           const annotation = annotationField.key as Annotation;
-          const qualityRequirement = qualityErrors?.get(currentAnnotation?.key.trim() ?? '');
+          const qualityRequirement = qualityErrors?.get(annotationField.key.trim());
           const qualityError = currentAnnotation?.value.trim() ? undefined : qualityRequirement;
           const error = errors.annotations?.[index]?.value?.message ?? qualityError;
           return (
