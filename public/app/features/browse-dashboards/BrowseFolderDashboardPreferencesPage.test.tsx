@@ -4,6 +4,7 @@ import { act, render, screen, waitFor } from 'test/test-utils';
 
 import { locationService, setBackendSrv } from '@grafana/runtime';
 import { FlagKeys } from '@grafana/runtime/internal';
+import { DASHBOARD_PREFERENCES_MERGED_URL } from '@grafana/test-utils/handlers';
 import server, { setupMockServer } from '@grafana/test-utils/server';
 import {
   folderHandlers,
@@ -101,6 +102,51 @@ describe('BrowseFolderDashboardPreferencesPage', () => {
     await waitFor(() =>
       expect(mockDashboardPreferences[`folder-${folderAUid}`]).toEqual({ dashboard: { cursorSync: 'Crosshair' } })
     );
+  });
+
+  it('a folder whose parent is unreadable inherits through itself', async () => {
+    const child = folderA_folderA.item;
+    // Like the API, the parents stop at the unreadable parent, which comes back detached with an empty title.
+    server.use(
+      http.get(`${folderHandlers.FOLDER_BY_NAME}/parents`, () =>
+        HttpResponse.json({
+          kind: 'FolderInfoList',
+          apiVersion: 'folder.grafana.app/v1beta1',
+          metadata: {},
+          items: [
+            { name: folderAUid, title: '', detached: true },
+            { name: child.uid, title: child.title, parent: folderAUid },
+          ],
+        })
+      )
+    );
+    setMockDashboardPreferences(`folder-${folderAUid}`, { dashboard: { cursorSync: 'Tooltip' } });
+    setMockDashboardPreferences(`folder-${child.uid}`, { dashboard: { cursorSync: 'Crosshair' } });
+    const requests = recordRequests();
+    const { user } = renderPage(child.uid);
+
+    expect(await screen.findByRole('radio', { name: 'Crosshair' })).toBeChecked();
+    const merged = requests.filter((url) => url.includes('dashboardpreferences/merged'));
+    expect(merged.map((url) => new URL(url).searchParams.get('folder'))).toEqual([child.uid]);
+    expect(screen.getByText(`Grafana default › Main Org. › … › ${child.title}`)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Revert Cursor sync to the inherited value' }));
+    expect(screen.getByText('Inherited value, shown after you save')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Save preferences' }));
+    expect(await screen.findByRole('radio', { name: 'Tooltip' })).toBeChecked();
+    expect(screen.getByText('Inherited from a parent folder')).toBeInTheDocument();
+  });
+
+  it('a merged failure shows an alert and no false defaults', async () => {
+    server.use(http.get(DASHBOARD_PREFERENCES_MERGED_URL, () => HttpResponse.json({}, { status: 500 })));
+    setMockDashboardPreferences(`folder-${folderAUid}`, { dashboard: { preload: true } });
+    renderPage(folderAUid);
+
+    expect(await screen.findByText("Couldn't load inherited values")).toBeInTheDocument();
+    expect(screen.getByText(`Set for ${folderATitle}`)).toBeInTheDocument();
+    expect(screen.getAllByText('Inherited value, shown after you save')).toHaveLength(4);
+    expect(screen.queryByText('Grafana default')).not.toBeInTheDocument();
   });
 
   it('is read-only without folder admin', async () => {

@@ -39,6 +39,10 @@ import {
   toPreferenceValues,
 } from './model';
 
+/** 'set-fields': inherited values were read for the folder itself, so fields this tier sets hide what's under them.
+ *  'all': inherited values couldn't be read at all. */
+export type InheritedUnknown = 'set-fields' | 'all';
+
 export interface DashboardPreferencesFormProps {
   tierName: string;
   /** Shown in "Set for {tierLabel}". */
@@ -50,6 +54,8 @@ export interface DashboardPreferencesFormProps {
   /** What the tier inherits from the tiers above it; undefined for the org tier. */
   inherited?: Inherited;
   inheritedLabel: (source: DashboardPreferencesMergedSource) => string;
+  /** Set when some inherited values can't be known; see InheritedUnknown. */
+  inheritedUnknown?: InheritedUnknown;
   stored?: DashboardPreferences;
   readOnly: boolean;
   onSaved: () => void;
@@ -87,6 +93,7 @@ export function DashboardPreferencesForm({
   chain,
   inherited,
   inheritedLabel,
+  inheritedUnknown,
   stored,
   readOnly,
   onSaved,
@@ -107,8 +114,23 @@ export function DashboardPreferencesForm({
   const patch = buildPreferencesPatch(baseline, values, clearResets);
   const unsavedCount = countPatchChanges(baseline, patch);
   const defaults = getGrafanaDefaults();
+  // With 'set-fields', `inherited` was read for this tier itself, so what this tier sets there is its own value.
+  const selfSourced =
+    inheritedUnknown === 'set-fields'
+      ? Object.entries(inherited?.sources ?? {}).flatMap(([field, source]) =>
+          source?.name === tierName ? [field] : []
+        )
+      : [];
+  const known =
+    inheritedUnknown === 'all' || !inherited
+      ? undefined
+      : { values: omit(inherited.values, selfSourced), sources: omit(inherited.sources, selfSourced) };
+  // Fields this tier stores, or stored when `inherited` was read: what they would fall back to is unknown.
+  const hidesInherited = new Set<string>([...Object.keys(saved), ...resetFields(baseline?.spec), ...selfSourced]);
+  const inheritsUnknown = (field: PreferenceField) =>
+    inheritedUnknown === 'all' || (inheritedUnknown === 'set-fields' && hidesInherited.has(field));
   // A reset field takes Grafana's default, whatever the tiers above set.
-  const shown = { ...defaults, ...omit(inherited?.values, resets), ...values };
+  const shown = { ...defaults, ...omit(known?.values, resets), ...values };
 
   const sourceOf = (field: PreferenceField): PreferenceSource => {
     if (values[field] !== undefined) {
@@ -117,8 +139,11 @@ export function DashboardPreferencesForm({
     if (resets.includes(field)) {
       return { kind: 'reset' };
     }
-    const source = inherited?.sources[field];
-    return source ? { kind: 'inherited', fromLabel: inheritedLabel(source) } : { kind: 'default' };
+    const source = known?.sources[field];
+    if (source) {
+      return { kind: 'inherited', fromLabel: inheritedLabel(source) };
+    }
+    return inheritsUnknown(field) ? { kind: 'inherited-unknown' } : { kind: 'default' };
   };
 
   const setField = <F extends PreferenceField>(field: F, value: PreferenceValues[F]) => {
@@ -140,15 +165,16 @@ export function DashboardPreferencesForm({
   };
 
   const rowProps = (field: PreferenceField) => {
-    const inheritedSource = inherited?.sources[field];
+    const inheritedSource = known?.sources[field];
+    const fallbackLabel = inheritsUnknown(field)
+      ? t('dashboard-preferences.form.inherited-value', 'the inherited value')
+      : t('dashboard-preferences.row.grafana-default', 'Grafana default');
     return {
       source: sourceOf(field),
       unsaved: !isEqual(values[field], saved[field]) || clearResets.includes(field),
       readOnly,
       onRevert: () => revertField(field),
-      revertTargetLabel: inheritedSource
-        ? inheritedLabel(inheritedSource)
-        : t('dashboard-preferences.row.grafana-default', 'Grafana default'),
+      revertTargetLabel: inheritedSource ? inheritedLabel(inheritedSource) : fallbackLabel,
       error: errors[field],
     };
   };

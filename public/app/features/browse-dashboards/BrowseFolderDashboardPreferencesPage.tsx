@@ -79,9 +79,11 @@ function BrowseFolderDashboardPreferencesPage() {
 
   const storedQuery = useGetDashboardPreferencesQuery({ name: tierName }, { skip: !enabled });
   const parentUID = folder && inheritanceFolder(folder);
+  // merged refuses a folder the caller can't read, so for an unreadable parent read it for this folder instead.
+  const mergedFolder = folder && (parentUID ?? folder.uid);
   const mergedQuery = useGetMergedDashboardPreferencesQuery(
-    { folder: parentUID, includeUser: false },
-    { skip: !enabled || !parentUID }
+    { folder: mergedFolder, includeUser: false },
+    { skip: !enabled || !mergedFolder }
   );
   // Remounting the form replaces its edits with the stored tier, which only a conflict calls for.
   const [formKey, setFormKey] = useState(0);
@@ -99,7 +101,9 @@ function BrowseFolderDashboardPreferencesPage() {
   // A refetch keeps the last error until it settles, so only the first load blanks the page. After a save, the
   // form shows what was saved, and a refetch that fails doesn't replace it.
   const storedLoading = !stored && !storedQuery.error;
-  const mergedLoading = Boolean(parentUID) && !merged && !mergedQuery.error;
+  const mergedLoading = Boolean(mergedFolder) && !merged && !mergedQuery.error;
+  const mergedFailed = Boolean(mergedQuery.error) && !merged;
+  const inheritedUnknown = mergedFailed ? 'all' : parentUID ? undefined : 'set-fields';
   const loading = folder ? storedLoading || mergedLoading : isFolderLoading || Boolean(folderDTO);
   const failed = Boolean(storedQuery.error) && !notFound && !stored && savedFolderUID !== folderUID;
 
@@ -130,6 +134,15 @@ function BrowseFolderDashboardPreferencesPage() {
             )}
           />
         )}
+        {folder && !loading && !failed && mergedFailed && (
+          <Alert
+            severity="warning"
+            title={t(
+              'browse-dashboards.folder-dashboard-preferences.inherited-load-error',
+              "Couldn't load inherited values"
+            )}
+          />
+        )}
         {folder && !loading && !failed && (
           <DashboardPreferencesForm
             key={`${folder.uid}-${formKey}`}
@@ -149,6 +162,7 @@ function BrowseFolderDashboardPreferencesPage() {
             chain={folderChain(folder, orgName)}
             inherited={toInherited(merged)}
             inheritedLabel={folderInheritedLabel(folder, orgName)}
+            inheritedUnknown={inheritedUnknown}
             stored={notFound ? undefined : stored}
             readOnly={!folder.canAdmin}
             onSaved={() => setSavedFolderUID(folderUID)}

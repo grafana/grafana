@@ -2,14 +2,16 @@ import { css, cx } from '@emotion/css';
 
 import { type GrafanaTheme2 } from '@grafana/data';
 import { t } from '@grafana/i18n';
-import { Badge, type BadgeColor, Field, type FieldProps, IconButton, useStyles2 } from '@grafana/ui';
+import { Badge, type BadgeColor, Field, type FieldProps, IconButton, Text, useStyles2 } from '@grafana/ui';
 
 /** Where a row's value comes from. */
 export type PreferenceSource =
   | { kind: 'default' }
   | { kind: 'set'; tierLabel: string }
   | { kind: 'inherited'; fromLabel: string }
-  | { kind: 'reset' };
+  | { kind: 'reset' }
+  /** Inherited from a parent folder the viewer can't read, so the value isn't known until the tier is saved. */
+  | { kind: 'inherited-unknown' };
 
 export interface PreferenceRowProps {
   label: string;
@@ -53,7 +55,16 @@ export function PreferenceRow({
         noMargin
         className={cx(!isSet && styles.inherited)}
       >
-        {children}
+        {source.kind === 'inherited-unknown' ? (
+          // Field passes `invalid` and `disabled` to its child unless it is a fragment.
+          <>
+            <Text color="secondary" italic>
+              {t('dashboard-preferences.row.inherited-unknown-value', 'Inherited value, shown after you save')}
+            </Text>
+          </>
+        ) : (
+          children
+        )}
       </Field>
       <div className={styles.source}>
         {unsaved && (
@@ -81,8 +92,10 @@ function badgeColor(source: PreferenceSource): BadgeColor {
     case 'set':
       return 'blue';
     case 'inherited':
+    case 'inherited-unknown':
       return 'purple';
-    default:
+    case 'default':
+    case 'reset':
       return 'darkgrey';
   }
 }
@@ -95,9 +108,11 @@ function badgeText(source: PreferenceSource): string {
       return t('dashboard-preferences.row.inherited-from', 'Inherited from {{fromLabel}}', {
         fromLabel: source.fromLabel,
       });
+    case 'inherited-unknown':
+      return t('dashboard-preferences.row.inherited-unknown', 'Inherited from a parent folder');
     case 'reset':
       return t('dashboard-preferences.row.default-reset', 'Grafana default (reset)');
-    default:
+    case 'default':
       return t('dashboard-preferences.row.default', 'Grafana default');
   }
 }

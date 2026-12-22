@@ -131,6 +131,49 @@ describe('DashboardPreferencesForm', () => {
     expect(options).toEqual(['Off', '1m', '7m']);
   });
 
+  describe('when inherited values were read for the tier itself', () => {
+    // From `merged` on the folder itself, so the tier's own cursor sync hides what's under it.
+    const inheritedFromSelf: Inherited = {
+      values: { cursorSync: 'Crosshair', preload: true },
+      sources: { cursorSync: { tier: 'folder', name: TIER_NAME }, preload: { tier: 'folder' } },
+    };
+    const renderSetFields = () =>
+      renderForm({
+        stored: storedTier({ dashboard: { cursorSync: 'Crosshair' } }),
+        inherited: inheritedFromSelf,
+        inheritedUnknown: 'set-fields',
+        inheritedLabel: (source) => (source.tier === 'org' ? 'Main Org.' : 'a parent folder'),
+      });
+
+    it('shows a field the tier does not set as inherited', () => {
+      renderSetFields();
+
+      expect(screen.getByText('Inherited from a parent folder')).toBeInTheDocument();
+      expect(screen.getByLabelText(/^Preload panels/)).toBeChecked();
+    });
+
+    it('reverting a field the tier sets shows that its inherited value is unknown', async () => {
+      const { user } = renderSetFields();
+
+      await user.click(screen.getByRole('button', { name: 'Revert Cursor sync to the inherited value' }));
+
+      expect(screen.getByText('Inherited value, shown after you save')).toBeInTheDocument();
+      expect(screen.queryByRole('radio', { name: 'Crosshair' })).not.toBeInTheDocument();
+    });
+  });
+
+  it('with no inherited values, shows unknown values rather than Grafana defaults', () => {
+    renderForm({
+      stored: storedTier({ dashboard: { preload: true }, reset: ['dashboard.cursorSync'] }),
+      inheritedUnknown: 'all',
+    });
+
+    expect(screen.getByText('Set for Team A')).toBeInTheDocument();
+    expect(screen.getByText('Grafana default (reset)')).toBeInTheDocument();
+    expect(screen.getAllByText('Inherited value, shown after you save')).toHaveLength(3);
+    expect(screen.queryByText('Grafana default')).not.toBeInTheDocument();
+  });
+
   it('renders the chain', () => {
     renderForm();
 

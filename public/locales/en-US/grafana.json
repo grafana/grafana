@@ -5052,6 +5052,7 @@
     },
     "folder-dashboard-preferences": {
       "folder-not-found": "Folder not found",
+      "inherited-load-error": "Couldn't load inherited values",
       "intro": "New dashboards in this folder and its subfolders start with these values. People can still change them for the dashboards they create. Existing dashboards don't change.",
       "load-error": "Failed to load dashboard preferences",
       "parent-folder": "a parent folder",
@@ -7621,6 +7622,7 @@
         "refresh": "Refresh",
         "time": "Time"
       },
+      "inherited-value": "the inherited value",
       "intervals": {
         "description": "The choices in the refresh picker.",
         "invalid": "{{interval}} is not a valid refresh interval, or is below the minimum refresh interval",
@@ -7643,6 +7645,8 @@
       "default-reset": "Grafana default (reset)",
       "grafana-default": "Grafana default",
       "inherited-from": "Inherited from {{fromLabel}}",
+      "inherited-unknown": "Inherited from a parent folder",
+      "inherited-unknown-value": "Inherited value, shown after you save",
       "revert": "Revert {{label}} to {{target}}",
       "set-for": "Set for {{tierLabel}}",
       "unsaved": "Unsaved change"
