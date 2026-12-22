@@ -15265,6 +15265,15 @@
       "strong-password-validation-register": "Password does not comply with the strong password policy"
     },
     "change-theme": "Change theme",
+    "dashboard-preferences": {
+      "chain-you": "You",
+      "inherited-error": "Couldn't load inherited values",
+      "intro": "New dashboards you create in {{orgName}} start with these values, even in folders that set their own. Existing dashboards don't change.",
+      "load-error": "Failed to load dashboard preferences",
+      "loading": "Loading dashboard preferences...",
+      "tier-label": "you",
+      "title": "Dashboard preferences"
+    },
     "enable-kiosk-mode": "Enable kiosk mode",
     "feature-toggle-page": {
       "profile-not-enabled": "Profile is not enabled."
