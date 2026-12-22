@@ -143,7 +143,10 @@ export function DashboardPreferencesForm({
     if (source) {
       return { kind: 'inherited', fromLabel: inheritedLabel(source) };
     }
-    return inheritsUnknown(field) ? { kind: 'inherited-unknown' } : { kind: 'default' };
+    if (!inheritsUnknown(field)) {
+      return { kind: 'default' };
+    }
+    return { kind: 'inherited-unknown', reason: inheritedUnknown === 'all' ? 'unavailable' : 'unsaved' };
   };
 
   const setField = <F extends PreferenceField>(field: F, value: PreferenceValues[F]) => {

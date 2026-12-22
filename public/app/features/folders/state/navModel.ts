@@ -2,9 +2,9 @@ import { type NavModelItem } from '@grafana/data';
 import { t } from '@grafana/i18n';
 import { config } from '@grafana/runtime';
 import { FlagKeys, getFeatureFlagClient } from '@grafana/runtime/internal';
+import { getVirtualFolder } from 'app/api/clients/folder/v1beta1/virtualFolders';
 import { contextSrv } from 'app/core/services/context_srv';
 import { getNavSubTitle } from 'app/core/utils/navBarItem-translations';
-import { isSharedWithMe } from 'app/features/browse-dashboards/utils/dashboards';
 import { isItemManagedByRepository } from 'app/features/provisioning/utils/managedResource';
 import { AccessControlAction } from 'app/types/accessControl';
 import { type FolderDTO, type FolderParent } from 'app/types/folders';
@@ -17,10 +17,13 @@ export const getAlertingTabID = (folderUID: string) => `folder-alerting-${folder
 export const getVariablesTabID = (folderUID: string) => `folder-variables-${folderUID}`;
 export const getDashboardPreferencesTabID = (folderUID: string) => `folder-dashboard-preferences-${folderUID}`;
 
+const isProvisionedFolder = (folder: FolderDTO | FolderParent) =>
+  'managedBy' in folder && isItemManagedByRepository(folder);
+
 /** Whether a folder can have the Dashboard preferences tab, flag aside. */
 export function canHaveDashboardPreferences(folder: FolderDTO | FolderParent): boolean {
-  const isProvisioned = 'managedBy' in folder && isItemManagedByRepository(folder);
-  return !isProvisioned && !isSharedWithMe(folder.uid);
+  // The root and Shared with me folders aren't stored folders, so they have no folder tier.
+  return !isProvisionedFolder(folder) && !getVirtualFolder(folder.uid);
 }
 
 export function buildNavModel(
@@ -29,7 +32,7 @@ export function buildNavModel(
   counts?: { panels: number; rules: number; variables: number }
 ): NavModelItem {
   const parents = parentsArg ?? ('parents' in folder ? folder.parents : undefined);
-  const isProvisioned = 'managedBy' in folder && isItemManagedByRepository(folder);
+  const isProvisioned = isProvisionedFolder(folder);
 
   const model: NavModelItem = {
     icon: 'folder',

@@ -7646,6 +7646,7 @@
       "grafana-default": "Grafana default",
       "inherited": "Inherited",
       "inherited-from": "Inherited from {{fromLabel}}",
+      "inherited-unavailable-value": "Couldn't load the inherited value",
       "inherited-unknown-value": "Inherited value, shown after you save",
       "revert": "Revert {{label}} to {{target}}",
       "set-for": "Set for {{tierLabel}}",

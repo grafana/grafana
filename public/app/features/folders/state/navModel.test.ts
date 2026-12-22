@@ -182,5 +182,11 @@ describe('buildNavModel', () => {
 
       expect(findTab(mockFolder)).toBeUndefined();
     });
+
+    it('hides the tab on the root folder', () => {
+      setTestFlags({ [DASHBOARD_PREFERENCES_FLAG]: true });
+
+      expect(findTab({ ...mockFolder, uid: 'general', title: 'Dashboards', url: '' })).toBeUndefined();
+    });
   });
 });

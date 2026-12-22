@@ -2,7 +2,8 @@ import { http, HttpResponse } from 'msw';
 import { Route, Routes } from 'react-router-dom-v5-compat';
 import { act, render, screen, waitFor } from 'test/test-utils';
 
-import { locationService, setBackendSrv } from '@grafana/runtime';
+import { type GrafanaConfig, locationUtil } from '@grafana/data';
+import { config, locationService, setBackendSrv } from '@grafana/runtime';
 import { FlagKeys } from '@grafana/runtime/internal';
 import { DASHBOARD_PREFERENCES_MERGED_URL } from '@grafana/test-utils/handlers';
 import server, { setupMockServer } from '@grafana/test-utils/server';
@@ -19,6 +20,7 @@ import { contextSrv } from 'app/core/services/context_srv';
 import BrowseFolderDashboardPreferencesPage, {
   folderChain,
   folderInheritedLabel,
+  folderRedirect,
   inheritanceFolder,
 } from './BrowseFolderDashboardPreferencesPage';
 import { mockFolderDTO } from './fixtures/folder.fixture';
@@ -148,7 +150,8 @@ describe('BrowseFolderDashboardPreferencesPage', () => {
     expect(await screen.findByText("Couldn't load inherited values")).toBeInTheDocument();
     expect(screen.getByText(`Set for ${folderATitle}`)).toBeInTheDocument();
     expect(screen.getAllByText('Inherited')).toHaveLength(4);
-    expect(screen.getAllByText('Inherited value, shown after you save')).toHaveLength(4);
+    expect(screen.getAllByText("Couldn't load the inherited value")).toHaveLength(4);
+    expect(screen.queryByText('Inherited value, shown after you save')).not.toBeInTheDocument();
     // folderA is top level: its values come from the org or Grafana's default, never a parent folder.
     expect(screen.queryByText('Inherited from a parent folder')).not.toBeInTheDocument();
     expect(screen.queryByText('Grafana default')).not.toBeInTheDocument();
@@ -188,12 +191,95 @@ describe('BrowseFolderDashboardPreferencesPage', () => {
     expect(requests.filter((url) => url.includes('dashboardpreferences'))).toEqual([]);
   });
 
-  it('redirects on a Git Sync folder', async () => {
+  it('redirects to the folder when the flag turns off and stops reading preferences', async () => {
+    renderPage(folderAUid);
+    expect(await screen.findByRole('radio', { name: 'Tooltip' })).toBeInTheDocument();
+    const requests = recordRequests();
+
+    act(() => setTestFlags({ [FlagKeys.GrafanaDashboardPreferences]: false }));
+
+    await waitFor(() =>
+      expect(locationService.getLocation().pathname).toBe(`/dashboards/f/${folderAUid}/nifuzu-ahapuvecu-fa`)
+    );
+    expect(requests.filter((url) => url.includes('dashboardpreferences'))).toEqual([]);
+  });
+
+  it('redirects on a Git Sync folder and sends no preferences request', async () => {
+    const requests = recordRequests();
+
     renderPage(folderD.item.uid);
 
     await waitFor(() =>
       expect(locationService.getLocation().pathname).toBe(`/dashboards/f/${folderD.item.uid}/reboj-wew-ola`)
     );
+    expect(requests.filter((url) => url.includes('dashboardpreferences'))).toEqual([]);
+  });
+
+  describe('on a virtual folder', () => {
+    const originalSharedWithMeFolderUID = config.sharedWithMeFolderUID;
+
+    afterEach(() => {
+      config.sharedWithMeFolderUID = originalSharedWithMeFolderUID;
+    });
+
+    it('redirects the Shared with me folder and sends no preferences request', async () => {
+      config.sharedWithMeFolderUID = 'sharedwithme';
+      const requests = recordRequests();
+
+      renderPage('sharedwithme');
+
+      await waitFor(() =>
+        expect(locationService.getLocation().pathname).toBe('/dashboards/f/sharedwithme/shared-with-me')
+      );
+      expect(requests.filter((url) => url.includes('dashboardpreferences'))).toEqual([]);
+    });
+
+    it('redirects the root folder to Dashboards and sends no preferences request', async () => {
+      const requests = recordRequests();
+
+      renderPage('general');
+
+      await waitFor(() => expect(locationService.getLocation().pathname).toBe('/dashboards'));
+      expect(requests.filter((url) => url.includes('dashboardpreferences'))).toEqual([]);
+    });
+  });
+
+  describe('with appSubUrl', () => {
+    const originalAppSubUrl = config.appSubUrl;
+    const initializeLocationUtil = (appSubUrl: string) =>
+      locationUtil.initialize({
+        config: { appSubUrl } as GrafanaConfig,
+        getVariablesUrlParams: jest.fn(),
+        getTimeRangeForUrl: jest.fn(),
+      });
+
+    beforeEach(() => {
+      config.appSubUrl = '/grafana';
+      initializeLocationUtil('/grafana');
+    });
+
+    afterEach(() => {
+      config.appSubUrl = originalAppSubUrl;
+      initializeLocationUtil(originalAppSubUrl);
+    });
+
+    // The app's router adds appSubUrl itself, so the redirect it's given must not already have it.
+    it('redirects to the folder without the sub path', async () => {
+      setTestFlags({ [FlagKeys.GrafanaDashboardPreferences]: false });
+
+      renderPage(folderAUid);
+
+      await waitFor(() =>
+        expect(locationService.getLocation().pathname).toBe(`/dashboards/f/${folderAUid}/nifuzu-ahapuvecu-fa`)
+      );
+    });
+
+    it.each([
+      { name: 'a folder', url: '/grafana/dashboards/f/abc/team', expected: '/dashboards/f/abc/team' },
+      { name: 'the root folder', url: '', expected: '/dashboards' },
+    ])('folderRedirect sends $name to $expected', ({ url, expected }) => {
+      expect(folderRedirect(mockFolderDTO(1, { url }))).toBe(expected);
+    });
   });
 });
 
@@ -259,6 +345,19 @@ describe('folderChain', () => {
     });
 
     expect(folderChain(folder, 'Main Org.')).toEqual(['Grafana default', 'Main Org.', 'Root', 'Parent', 'Team']);
+  });
+
+  it('collapses an unreadable parent, where the parents stop, into one entry', () => {
+    // The API stops the parents at the first one the caller can't read.
+    const folder = mockFolderDTO(1, {
+      title: 'Team',
+      parents: [
+        { uid: 'hidden', title: '', url: '' },
+        { uid: 'parent', title: 'Parent', url: '' },
+      ],
+    });
+
+    expect(folderChain(folder, 'Main Org.')).toEqual(['Grafana default', 'Main Org.', '…', 'Parent', 'Team']);
   });
 
   it('collapses an unreadable parent and everything above it into one entry', () => {

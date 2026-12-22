@@ -72,12 +72,23 @@ describe('PreferenceRow', () => {
   });
 
   it('an unknown inherited value shows text instead of the control', () => {
-    setup({ source: { kind: 'inherited-unknown' }, revertTargetLabel: 'the inherited value' });
+    setup({ source: { kind: 'inherited-unknown', reason: 'unsaved' }, revertTargetLabel: 'the inherited value' });
 
     expect(screen.getByText('Inherited')).toBeInTheDocument();
     expect(screen.getByText('Inherited value, shown after you save')).toBeInTheDocument();
     expect(screen.queryByRole('switch')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Revert/ })).not.toBeInTheDocument();
+    // The label doesn't point at the control that isn't rendered.
+    expect(screen.getByText('Preload panels').closest('label')).not.toHaveAttribute('for', 'preload');
+  });
+
+  it('an inherited value that failed to load says so instead of promising it after a save', () => {
+    setup({ source: { kind: 'inherited-unknown', reason: 'unavailable' }, revertTargetLabel: 'the inherited value' });
+
+    expect(screen.getByText('Inherited')).toBeInTheDocument();
+    expect(screen.getByText("Couldn't load the inherited value")).toBeInTheDocument();
+    expect(screen.queryByText('Inherited value, shown after you save')).not.toBeInTheDocument();
+    expect(screen.queryByRole('switch')).not.toBeInTheDocument();
   });
 
   it('marks an unsaved change', () => {

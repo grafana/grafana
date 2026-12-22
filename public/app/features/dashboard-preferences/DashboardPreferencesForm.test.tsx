@@ -172,7 +172,9 @@ describe('DashboardPreferencesForm', () => {
     expect(screen.getByText('Set for Team A')).toBeInTheDocument();
     expect(screen.getByText('Grafana default (reset)')).toBeInTheDocument();
     expect(screen.getAllByText('Inherited')).toHaveLength(3);
-    expect(screen.getAllByText('Inherited value, shown after you save')).toHaveLength(3);
+    expect(screen.getAllByText("Couldn't load the inherited value")).toHaveLength(3);
+    // Saving doesn't load them, and a read-only viewer can't save.
+    expect(screen.queryByText('Inherited value, shown after you save')).not.toBeInTheDocument();
     expect(screen.queryByText('Grafana default')).not.toBeInTheDocument();
   });
 

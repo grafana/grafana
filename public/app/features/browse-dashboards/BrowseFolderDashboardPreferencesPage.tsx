@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Navigate, useParams } from 'react-router-dom-v5-compat';
 
+import { locationUtil } from '@grafana/data';
 import { t, Trans } from '@grafana/i18n';
 import { isFetchError } from '@grafana/runtime';
 import { useFlagGrafanaDashboardPreferences } from '@grafana/runtime/internal';
@@ -50,6 +51,12 @@ export function folderInheritedLabel(
   };
 }
 
+/** Where the page sends a folder that can't have dashboard preferences: its Dashboards tab. */
+export function folderRedirect(folder: FolderDTO): string {
+  // The root folder has no url. A folder url includes appSubUrl, which the router adds again.
+  return folder.url ? locationUtil.stripBaseFromUrl(folder.url) : '/dashboards';
+}
+
 export function folderChain(folder: FolderDTO, orgName: string): string[] {
   const parents = folder.parents ?? [];
   // Nothing above an unreadable parent is known, so it and everything above it become one entry.
@@ -77,20 +84,19 @@ function BrowseFolderDashboardPreferencesPage() {
   const folder = folderDTO?.uid === folderUID ? folderDTO : undefined;
   const tierName = folderTierName(folderUID);
 
-  const storedQuery = useGetDashboardPreferencesQuery({ name: tierName }, { skip: !enabled });
+  // Wait for the folder, so one that can't have preferences is redirected without reading them.
+  const skip = !enabled || !folder || !canHaveDashboardPreferences(folder);
+  const storedQuery = useGetDashboardPreferencesQuery({ name: tierName }, { skip });
   const parentUID = folder && inheritanceFolder(folder);
   // merged refuses a folder the caller can't read, so for an unreadable parent read it for this folder instead.
   const mergedFolder = folder && (parentUID ?? folder.uid);
-  const mergedQuery = useGetMergedDashboardPreferencesQuery(
-    { folder: mergedFolder, includeUser: false },
-    { skip: !enabled || !mergedFolder }
-  );
+  const mergedQuery = useGetMergedDashboardPreferencesQuery({ folder: mergedFolder, includeUser: false }, { skip });
   // Remounting the form replaces its edits with the stored tier, which only a conflict calls for.
   const [formKey, setFormKey] = useState(0);
   const [savedFolderUID, setSavedFolderUID] = useState<string>();
 
   if (folder && (!enabled || !canHaveDashboardPreferences(folder))) {
-    return <Navigate replace to={folder.url} />;
+    return <Navigate replace to={folderRedirect(folder)} />;
   }
 
   // currentData, not data: on another folder, data still holds the previous folder's tier.

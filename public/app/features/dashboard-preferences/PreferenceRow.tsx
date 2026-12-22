@@ -10,8 +10,9 @@ export type PreferenceSource =
   | { kind: 'set'; tierLabel: string }
   | { kind: 'inherited'; fromLabel: string }
   | { kind: 'reset' }
-  /** Inherited, but the value isn't known here: a parent can't be read, or inherited values failed to load. */
-  | { kind: 'inherited-unknown' };
+  /** Inherited, but the value isn't known here. 'unsaved': it comes from a parent that can't be read, and saving
+   *  the tier shows it. 'unavailable': inherited values failed to load. */
+  | { kind: 'inherited-unknown'; reason: 'unsaved' | 'unavailable' };
 
 export interface PreferenceRowProps {
   label: string;
@@ -49,7 +50,7 @@ export function PreferenceRow({
       <Field
         label={label}
         description={description}
-        htmlFor={htmlFor}
+        htmlFor={source.kind === 'inherited-unknown' ? undefined : htmlFor}
         invalid={Boolean(error)}
         error={error}
         noMargin
@@ -59,7 +60,9 @@ export function PreferenceRow({
           // Field passes `invalid` and `disabled` to its child unless it is a fragment.
           <>
             <Text color="secondary" italic>
-              {t('dashboard-preferences.row.inherited-unknown-value', 'Inherited value, shown after you save')}
+              {source.reason === 'unsaved'
+                ? t('dashboard-preferences.row.inherited-unknown-value', 'Inherited value, shown after you save')
+                : t('dashboard-preferences.row.inherited-unavailable-value', "Couldn't load the inherited value")}
             </Text>
           </>
         ) : (
