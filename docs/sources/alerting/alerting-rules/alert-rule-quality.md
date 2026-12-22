@@ -269,6 +269,12 @@ When you save changes in the rule group editor, Grafana shows a summary instead 
 The summary lists missing fields and the policies that require them, with links to the affected rules when available.
 Follow the links to update those rules, or update their source configuration if they're provisioned, then retry the original change.
 
+Other places that save rules show the same details:
+
+- The **New alert rule** drawer that opens from a panel stays open and lists the rejected rules below the form.
+- When you convert a legacy group into a subfolder, Grafana stops at the rule the policy rejects, shows how many rules it moved, and lists the missing fields.
+- When a policy rejects pausing or resuming a rule, or pausing or resuming the rules in a folder, Grafana shows a notification that names each rejected rule and its missing fields.
+
 ## Optional: Enforce quality requirements
 
 After reviewing and resolving findings, enable enforcement for the requirements you want to apply to [supported rule writes](#supported-enforcement-paths).
