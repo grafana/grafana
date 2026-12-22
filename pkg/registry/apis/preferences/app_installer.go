@@ -7,7 +7,6 @@ import (
 
 	"github.com/grafana/grafana/apps/preferences/pkg/apis/manifestdata"
 	prefsv1 "github.com/grafana/grafana/apps/preferences/pkg/apis/preferences/v1"
-	prefsv1alpha1 "github.com/grafana/grafana/apps/preferences/pkg/apis/preferences/v1alpha1"
 	preferencesapp "github.com/grafana/grafana/apps/preferences/pkg/app"
 	"github.com/grafana/grafana/pkg/apiserver/appsdk"
 	"github.com/grafana/grafana/pkg/registry/apis/dashboard/home"
@@ -24,7 +23,7 @@ func NewAppInstaller(cfg *setting.Cfg) (appsdk.PluginHandlersInstaller, error) {
 		HomeDashboardName: home.DASHBOARD_NAME,
 		IsValidTheme:      pref.IsValidThemeID,
 	}
-	kinds := []resource.Kind{prefsv1.PreferencesKind(), prefsv1alpha1.PreferencesKind()}
+	kinds := []resource.Kind{prefsv1.PreferencesKind()}
 	installer, err := appsdk.NewV3AppInstaller(manifestdata.Group(), kinds, func(api resourceclient.APIClient) (plugin.Handlers, error) {
 		return preferencesapp.New(api, config)
 	})

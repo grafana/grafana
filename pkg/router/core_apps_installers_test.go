@@ -124,7 +124,7 @@ func TestDirectCoreAppInstallers(t *testing.T) {
 			require.NoError(t, err)
 			switch md.Group {
 			case "preferences.grafana.app":
-				require.NotNil(t, handlers.Conversion)
+				require.Nil(t, handlers.Conversion, "v1alpha1 is a rewrite of v1, so there is nothing to convert")
 				permissions := withOwnAccessKinds(md).ExtraPermissions.AccessKinds
 				require.Len(t, permissions, 1)
 				require.Equal(t, ownAccessActions, permissions[0].Actions, "a core app gets full access to its own kinds")

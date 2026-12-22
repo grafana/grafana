@@ -22,6 +22,8 @@ func AppManifest(group manifest.GroupDefinition) (*app.ManifestData, error) {
 	out := &app.ManifestData{Group: group.Group, PreferredVersion: group.PreferredVersion}
 	for _, v := range group.Versions {
 		if v.Rewrite != "" {
+			// The host serves an identical version from the version it names.
+			out.Versions = append(out.Versions, app.ManifestVersion{Name: v.Name, Rewrite: v.Rewrite})
 			continue
 		}
 		paths, err := v.ResolvedPaths(group.Kinds)

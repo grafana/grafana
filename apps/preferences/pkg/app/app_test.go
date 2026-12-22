@@ -141,22 +141,20 @@ func TestMergedRoute(t *testing.T) {
 	config := &Config{Defaults: v1.PreferencesSpec{Theme: new("settings.ini"), Language: new("settings.ini")}}
 
 	t.Run("merges what the caller owns over the defaults", func(t *testing.T) {
-		for _, version := range []string{"v1", "v1alpha1"} {
-			lister := &fakeLister{items: []v1.Preferences{
-				{ObjectMeta: metav1.ObjectMeta{Name: "user-1"}, Spec: v1.PreferencesSpec{Theme: new("dark")}},
-				{ObjectMeta: metav1.ObjectMeta{Name: "namespace"}, Spec: v1.PreferencesSpec{Theme: new("light"), Language: new("fr")}},
-			}}
-			code, body := callMerged(t, &mergedRoute{config: config, lister: lister}, version)
-			require.Equal(t, http.StatusOK, code, version)
-			require.Equal(t, "default", lister.ns)
+		lister := &fakeLister{items: []v1.Preferences{
+			{ObjectMeta: metav1.ObjectMeta{Name: "user-1"}, Spec: v1.PreferencesSpec{Theme: new("dark")}},
+			{ObjectMeta: metav1.ObjectMeta{Name: "namespace"}, Spec: v1.PreferencesSpec{Theme: new("light"), Language: new("fr")}},
+		}}
+		code, body := callMerged(t, &mergedRoute{config: config, lister: lister}, "v1")
+		require.Equal(t, http.StatusOK, code)
+		require.Equal(t, "default", lister.ns)
 
-			var got v1.Preferences
-			require.NoError(t, json.Unmarshal(body, &got))
-			require.Equal(t, v1.GroupVersion.String(), got.APIVersion)
-			require.Equal(t, "dark", *got.Spec.Theme)
-			require.Equal(t, "fr", *got.Spec.Language)
-			require.Equal(t, "user-1,namespace", got.Annotations[v1.APIGroup+"/source"])
-		}
+		var got v1.Preferences
+		require.NoError(t, json.Unmarshal(body, &got))
+		require.Equal(t, v1.GroupVersion.String(), got.APIVersion)
+		require.Equal(t, "dark", *got.Spec.Theme)
+		require.Equal(t, "fr", *got.Spec.Language)
+		require.Equal(t, "user-1,namespace", got.Annotations[v1.APIGroup+"/source"])
 	})
 
 	t.Run("nothing owned is the defaults", func(t *testing.T) {
@@ -186,6 +184,9 @@ func TestRoutesMatchManifest(t *testing.T) {
 	handler := (&mergedRoute{config: &Config{}}).handler()
 	group := manifestdata.Group()
 	for _, version := range group.Versions {
+		if version.Rewrite != "" {
+			continue // the host serves it from the version it names
+		}
 		declared, problems := routes.Parse(group, version.Name, routes.Options{})
 		require.Empty(t, problems)
 		require.NotEmpty(t, declared)
