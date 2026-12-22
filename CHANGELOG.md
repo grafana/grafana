@@ -2,6 +2,16 @@
 
 # 13.3.4 (2026-12-22)
 
+### Security
+
+- Security: Fix CVE-2026-110329
+- Security: Fix CVE-2026-111023
+- Security: Fix CVE-2026-119063
+- Security: Fix CVE-2026-130388
+- Security: Fix CVE-2026-130389
+- Security: Fix CVE-2026-130404
+- Security: Fix CVE-2026-142621
+
 ### Bug fixes
 
 - **OpenFeature:** Return 404 for undefined flags on the static OFREP endpoint [#140450](https://github.com/grafana/grafana/pull/140450), [@grafana-writer[bot]](https://github.com/grafana-writer[bot])
