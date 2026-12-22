@@ -143,7 +143,7 @@ function reduceSeriesToRows(
 
       for (const info of calculators) {
         const v = results[info.id];
-        if (v === null) {
+        if (v == null) {
           // NaN ensures proper row index, null results in shift
           calcs[info.id][i] = NaN;
         } else {

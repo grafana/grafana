@@ -202,6 +202,24 @@ describe('Reducer Transformer', () => {
     );
   });
 
+  it('keeps percentiles in the right row when a series has only NaN', async () => {
+    const cfg = {
+      id: DataTransformerID.reduce,
+      options: {
+        reducers: [ReducerID.p95],
+      },
+    };
+    const series = [
+      [1, 3],
+      [NaN, NaN],
+      [100, 300],
+    ].map((values) => toDataFrame({ fields: [{ name: 'value', type: FieldType.number, values }] }));
+
+    await expect(transformDataFrame([cfg], series)).toEmitValuesWith((received) => {
+      expect(received[0][0].fields[1].values).toEqual([3, NaN, 300]);
+    });
+  });
+
   it('reduces multiple data frames, one having all null values', async () => {
     const cfg = {
       id: DataTransformerID.reduce,
