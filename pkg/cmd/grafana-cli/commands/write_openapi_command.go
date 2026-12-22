@@ -13,6 +13,7 @@ import (
 
 	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest/manifestio"
 	sdkopenapi "github.com/grafana/grafana-plugin-sdk-go/v3/openapi"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/routes"
 	"github.com/grafana/grafana/pkg/cmd/grafana-cli/logger"
 	"github.com/grafana/grafana/pkg/services/pluginsintegration/pluginroute"
 	"github.com/grafana/grafana/pkg/setting"
@@ -100,8 +101,13 @@ func openAPISpecs(c *cli.Context, target string) ([]openAPISpec, error) {
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", target, err)
 		}
-		opts := sdkopenapi.BuildOptions{PluginID: pm.ID, PluginVersion: pm.Version, Description: pm.Description, BuildVersion: setting.BuildVersion}
 		for _, group := range pm.APIs {
+			opts := sdkopenapi.BuildOptions{
+				PluginID: pm.ID, PluginVersion: pm.Version, Description: pm.Description, BuildVersion: setting.BuildVersion,
+				ReportRouteProblem: func(problem routes.Problem) {
+					_, _ = fmt.Fprintf(c.App.ErrWriter, "Warning: skipping OpenAPI route in %s: %s\n", group.Group, problem.Error())
+				},
+			}
 			for _, v := range sdkopenapi.ServedVersions(&group) {
 				specs = append(specs, openAPISpec{group.Group, v, func() (*spec3.OpenAPI, error) { return sdkopenapi.Build(&group, v, opts) }})
 			}

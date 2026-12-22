@@ -226,4 +226,22 @@ func TestWriteOpenAPIPluginManifest(t *testing.T) {
 	ctx.App.Writer = &output
 	require.NoError(t, writeOpenAPICommand(ctx))
 	require.Contains(t, output.String(), "/apis/example.ext.grafana.app/v1/namespaces/{namespace}/widgets/{name}/describe")
+
+	t.Run("skips only the method missing an operation ID", func(t *testing.T) {
+		mixed := strings.Replace(raw, `"get":{"operationId":"describe"}`, `"get":{"operationId":"describe"},"post":{"description":"missing ID"}`, 1)
+		require.NoError(t, os.WriteFile(path, []byte(mixed), 0o600))
+		var stdout, stderr bytes.Buffer
+		ctx.App.Writer, ctx.App.ErrWriter = &stdout, &stderr
+		require.NoError(t, writeOpenAPICommand(ctx))
+		var doc struct {
+			Paths map[string]map[string]json.RawMessage `json:"paths"`
+		}
+		require.NoError(t, json.Unmarshal(stdout.Bytes(), &doc))
+		methods := doc.Paths["/apis/example.ext.grafana.app/v1/namespaces/{namespace}/widgets/{name}/describe"]
+		require.Contains(t, methods, "get")
+		require.NotContains(t, methods, "post")
+		require.Contains(t, stderr.String(), "example.ext.grafana.app")
+		require.Contains(t, stderr.String(), "POST")
+		require.Contains(t, stderr.String(), "operationId")
+	})
 }
