@@ -21,7 +21,7 @@ import (
 
 func TestRenderHandler(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "render")
-	require.NoError(t, os.WriteFile(file, []byte("rendered"), 0600))
+	require.NoError(t, os.WriteFile(file, []byte("rendered"), 0o600))
 
 	cfg := setting.NewCfg()
 	cfg.RendererDefaultImageWidth = 1200
@@ -80,7 +80,7 @@ func TestRenderHandler(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			c, resp := newTestContext(t, http.MethodGet, "/render/d/uid?"+tc.query, map[string]string{"*": "d/uid"})
-			c.SignedInUser.UserID = 42
+			c.UserID = 42
 			c.Req.Header["Accept-Language"] = []string{"en", "de"}
 
 			service := rendering.NewMockService(gomock.NewController(t))
