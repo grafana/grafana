@@ -3,6 +3,7 @@ package collections
 plugin: apis: "collections.grafana.app": {
 	versions: v1alpha1: codegen: goServer: true
 	kinds: Stars: {
+		pluralName:   "Stars"
 		resource:     "stars"
 		folderScoped: false
 		namingStrategy: {mode: "owner", owner: {owners: ["user"], allowOrgAdmin: true}}
