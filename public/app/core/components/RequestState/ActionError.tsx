@@ -6,7 +6,7 @@ export function ActionError({ error }: { error: unknown }) {
   return (
     <Alert
       severity="error"
-      title={t('admin.user-overview.action-error', 'Unable to complete the request. Please try again.')}
+      title={t('request-state.action-error', 'Unable to complete the request. Please try again.')}
     >
       {getMessageFromError(error)}
     </Alert>
