@@ -25,12 +25,19 @@ describe('UserDashboardPreferences', () => {
   const originalOrgName = contextSrv.user.orgName;
   const originalUid = contextSrv.user.uid;
 
+  let requests: string[];
+
   beforeEach(() => {
     contextSrv.user.orgName = 'Main Org.';
     contextSrv.user.uid = MOCK_DASHBOARD_PREFERENCES_USER_UID;
+    requests = [];
+    server.events.on('request:start', ({ request }) => {
+      requests.push(request.url);
+    });
   });
 
   afterEach(async () => {
+    server.events.removeAllListeners();
     contextSrv.user.orgName = originalOrgName;
     contextSrv.user.uid = originalUid;
     // setTestFlags fires OpenFeature events that update the still-mounted section.
@@ -41,16 +48,15 @@ describe('UserDashboardPreferences', () => {
 
   it('renders nothing and sends no request with the flag off', async () => {
     setTestFlags({ [FlagKeys.GrafanaDashboardPreferences]: false });
-    const requests: string[] = [];
-    server.events.on('request:start', ({ request }) => {
-      requests.push(request.url);
-    });
 
     const { container } = render(<UserDashboardPreferences />);
+    // A request from a query that wasn't skipped starts after the render, so let it get that far.
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    });
 
     expect(container).toBeEmptyDOMElement();
     expect(requests.filter((url) => url.includes('dashboardpreferences'))).toEqual([]);
-    server.events.removeAllListeners();
   });
 
   describe('with the flag on', () => {
