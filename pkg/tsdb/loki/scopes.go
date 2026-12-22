@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
+	"strings"
 	"time"
 
 	"github.com/grafana/grafana-plugin-sdk-go/backend"
@@ -71,6 +72,9 @@ func GetSuggestions(ctx context.Context, lokiAPI *LokiAPI, req *backend.CallReso
 
 	var path string
 	if sugReq.LabelName != "" {
+		if strings.ContainsAny(sugReq.LabelName, `/\`) || sugReq.LabelName == "." || sugReq.LabelName == ".." {
+			return RawLokiResponse{}, errResourcePathOutsidePrefix
+		}
 		path = "/loki/api/v1/label/" + url.QueryEscape(sugReq.LabelName) + "/values?" + values.Encode()
 	} else {
 		path = "/loki/api/v1/labels?" + values.Encode()

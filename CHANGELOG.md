@@ -2,6 +2,17 @@
 
 # 13.0.16 (2026-12-22)
 
+### Security
+
+- Security: Fix CVE-2026-110329
+- Security: Fix CVE-2026-111019
+- Security: Fix CVE-2026-111023
+- Security: Fix CVE-2026-119063
+- Security: Fix CVE-2026-130388
+- Security: Fix CVE-2026-130389
+- Security: Fix CVE-2026-130404
+- Security: Fix CVE-2026-142621
+
 <!-- 13.0.16 END -->
 <!-- 13.0.15 START -->
 
