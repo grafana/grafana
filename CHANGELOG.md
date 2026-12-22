@@ -81,6 +81,16 @@
 - **Menu:** Forward data attributes on Menu.Item to the menuitem element [#138235](https://github.com/grafana/grafana/pull/138235), [@ckbedwell](https://github.com/ckbedwell)
 
 <!-- 13.4.0 END -->
+<!-- 13.3.4 START -->
+
+# 13.3.4 (2026-12-22)
+
+### Bug fixes
+
+- **OpenFeature:** Return 404 for undefined flags on the static OFREP endpoint [#140450](https://github.com/grafana/grafana/pull/140450), [@grafana-writer[bot]](https://github.com/grafana-writer[bot])
+- **Public dashboards:** Fix rendering across organizations [#140564](https://github.com/grafana/grafana/pull/140564), [@macabu](https://github.com/macabu)
+
+<!-- 13.3.4 END -->
 <!-- 13.3.3 START -->
 
 # 13.3.3 (2026-12-08)
