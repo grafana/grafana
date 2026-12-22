@@ -255,13 +255,15 @@ func TestPluginEnvVarsProvider_apiAccessEnvVars(t *testing.T) {
 		require.Contains(t, env, sdkauth.EnvVarAPIAccessTokenExchangeURL+"=https://grafana.internal:8443/grafana"+pluginauth.TokenExchangePath)
 	})
 	t.Run("binds the started plugin's own manifest to its token", func(t *testing.T) {
-		pluginID, manifest, ok := v3.LookupLocalAccessPolicyToken(capToken(envVars(true, app(false))))
+		pluginID, manifests, ok := v3.LookupLocalAccessPolicyToken(capToken(envVars(true, app(false))))
 		require.True(t, ok)
 		require.Equal(t, "example-app", pluginID)
+		require.Len(t, manifests, 1)
+		manifest := manifests[0]
 		require.Equal(t, "example.ext.grafana.app", manifest.Group)
 		require.Equal(t, "dashboards", manifest.ExtraPermissions.AccessKinds[0].Resource)
 	})
-	t.Run("plugin.api.json supplies the settings group and plugin access", func(t *testing.T) {
+	t.Run("plugin.api.json supplies all groups and plugin access", func(t *testing.T) {
 		dir := t.TempDir()
 		raw := `{"apiVersion":"app.grafana.app/v1alpha1","kind":"PluginManifest","spec":{
   "id":"example-app","server":true,
@@ -273,9 +275,12 @@ func TestPluginEnvVarsProvider_apiAccessEnvVars(t *testing.T) {
 		require.NoError(t, os.WriteFile(filepath.Join(dir, "app-sdk-manifest.json"), []byte(manifest), 0o600))
 		plugin := app(true)
 		plugin.FS = plugins.NewLocalFS(dir)
-		id, policy, ok := v3.LookupLocalAccessPolicyToken(capToken(envVars(true, plugin)))
+		id, manifests, ok := v3.LookupLocalAccessPolicyToken(capToken(envVars(true, plugin)))
 		require.True(t, ok)
 		require.Equal(t, "example-app", id)
+		require.Len(t, manifests, 2)
+		require.Equal(t, "example.ext.grafana.app", manifests[0].Group)
+		policy := manifests[1]
 		require.Equal(t, id, policy.Group)
 		require.NotNil(t, policy.ExtraPermissions)
 		require.Len(t, policy.ExtraPermissions.AccessKinds, 1)

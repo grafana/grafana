@@ -389,15 +389,7 @@ func (p *EnvVarsProvider) apiAccessEnvVars(plugin *plugins.Plugin) []string {
 	if len(manifests) == 0 {
 		return nil
 	}
-	// The policy is that of the plugin's own group, else its first API.
-	manifest := manifests[0]
-	for _, m := range manifests {
-		if m.Group == plugin.ID {
-			manifest = m
-			break
-		}
-	}
-	token, err := v3.IssueLocalAccessPolicyToken(plugin.ID, manifest)
+	token, err := v3.IssueLocalAccessPolicyToken(plugin.ID, manifests...)
 	if err != nil {
 		p.logger.Error("Failed to create the local plugin access policy token", "pluginId", plugin.ID, "error", err)
 		return nil
