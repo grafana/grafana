@@ -2,7 +2,7 @@
   "author": "Grafana Labs",
   "license": "Apache-2.0",
   "name": "@grafana/openapi",
-  "version": "13.0.15",
+  "version": "13.0.16",
   "description": "Grafana OpenApi Library",
   "keywords": [
     "grafana",

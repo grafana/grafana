@@ -10,7 +10,7 @@
 
 // Generated from public/app/plugins/panel/text/panelcfg.cue file.
 
-export const pluginVersion = "13.0.15";
+export const pluginVersion = "13.0.16";
 
 export enum TextMode {
   Code = 'code',
