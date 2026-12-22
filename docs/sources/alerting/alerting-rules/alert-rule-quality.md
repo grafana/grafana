@@ -53,7 +53,7 @@ With Alert Optimizer, you can:
 
 - Define which labels and annotations your Grafana-managed alert rules must have.
 - Find rules that are missing required labels or annotations and update them.
-- Optionally block alert rule writes that don't meet selected requirements, including saves in the Grafana rule editor.
+- Optionally block alert rule writes that don't meet selected requirements.
 - Give a team its own policy for the folders it owns, so teams can hold their rules to different standards.
 
 ## Before you begin
@@ -93,7 +93,6 @@ Enabling enforcement doesn't stop existing rules from evaluating or sending noti
 ### Supported enforcement paths
 
 Grafana enforces quality requirements when you create or update an alert rule in the Grafana rule editor, with Terraform or `kubectl`, or through the ruler API or Alerting provisioning HTTP API.
-Grafana also checks provisioning API writes that set the `X-Disable-Provenance` header, including writes from Terraform `grafana_rule_group` resources that set `disable_provenance = true`.
 Moving a rule to another folder or evaluation group counts as an update.
 The ruler API skips enforcement when pausing a rule is the only change. Resuming a rule can still be rejected.
 
@@ -138,9 +137,6 @@ If a team owns a folder but has no Team policy, it doesn't affect which policy a
 A rejected write identifies each affected rule, its folder and, if it belongs to a group, its group.
 For each missing field, Grafana names the policies that require it, including policies from teams you don't belong to.
 Use these details to [fix a rejected save in Grafana](#fix-a-rejected-save-in-grafana) or update the rule in its source configuration and reapply it.
-
-Team policies change which requirements apply, not the [supported enforcement paths](#supported-enforcement-paths).
-Each check keeps its own **Require** setting in its policy.
 
 Grafana evaluates policies when a write happens, using the folder's current owners.
 
