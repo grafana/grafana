@@ -2,12 +2,15 @@ package options
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/grafana/dskit/middleware"
+	"github.com/prometheus/client_golang/prometheus"
 	"github.com/spf13/pflag"
 	"go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc"
 	"google.golang.org/grpc"
@@ -65,6 +68,9 @@ type StorageOptions struct {
 	GrpcClientAuthenticationAllowInsecure    bool
 	GrpcClientKeepaliveTime                  time.Duration
 	GrpcClientMaxRecvMsgSize                 int
+	// MetricsRegisterer receives resource_server_client_request_duration_seconds for the unified-grpc
+	// connections ApplyTo opens. Nil records nothing.
+	MetricsRegisterer prometheus.Registerer
 
 	// Secrets Manager Configuration for InlineSecureValueSupport
 	SecretsManagerGrpcClientEnable               bool
@@ -336,10 +342,22 @@ func (o *StorageOptions) buildGrpcDialOptions() []grpc.DialOption {
 		grpc_retry.WithCodes(codes.ResourceExhausted, codes.Unavailable),
 	))
 
+	unaryInterceptors := []grpc.UnaryClientInterceptor{retryInterceptor}
+	var streamInterceptors []grpc.StreamClientInterceptor
+	if o.MetricsRegisterer != nil {
+		requestDuration := registerClientRequestDuration(o.MetricsRegisterer)
+		unaryInterceptors = append([]grpc.UnaryClientInterceptor{
+			middleware.UnaryClientInstrumentInterceptor(requestDuration, middleware.ReportGRPCStatusOption),
+		}, unaryInterceptors...)
+		streamInterceptors = append(streamInterceptors,
+			middleware.StreamClientInstrumentInterceptor(requestDuration, middleware.ReportGRPCStatusOption))
+	}
+
 	opts := []grpc.DialOption{
 		grpc.WithStatsHandler(otelgrpc.NewClientHandler()),
 		grpc.WithTransportCredentials(insecure.NewCredentials()),
-		grpc.WithChainUnaryInterceptor(retryInterceptor),
+		grpc.WithChainUnaryInterceptor(unaryInterceptors...),
+		grpc.WithChainStreamInterceptor(streamInterceptors...),
 		grpc.WithDefaultServiceConfig(`{"loadBalancingPolicy":"round_robin","healthCheckConfig":{"serviceName":""}}`),
 		grpc.WithConnectParams(grpc.ConnectParams{
 			Backoff: backoff.Config{
@@ -364,4 +382,27 @@ func (o *StorageOptions) buildGrpcDialOptions() []grpc.DialOption {
 	}
 
 	return opts
+}
+
+// registerClientRequestDuration matches the histogram pkg/storage/unified registers for its own
+// clients, which this package cannot import without a cycle.
+func registerClientRequestDuration(reg prometheus.Registerer) *prometheus.HistogramVec {
+	requestDuration := prometheus.NewHistogramVec(prometheus.HistogramOpts{
+		Name:    "resource_server_client_request_duration_seconds",
+		Help:    "Time spent executing requests to the resource server.",
+		Buckets: prometheus.ExponentialBuckets(0.008, 4, 7),
+
+		NativeHistogramBucketFactor:     1.1,
+		NativeHistogramMaxBucketNumber:  160,
+		NativeHistogramMinResetDuration: time.Hour,
+	}, []string{"operation", "status_code"})
+	if err := reg.Register(requestDuration); err != nil {
+		var already prometheus.AlreadyRegisteredError
+		if errors.As(err, &already) {
+			if existing, ok := already.ExistingCollector.(*prometheus.HistogramVec); ok {
+				return existing
+			}
+		}
+	}
+	return requestDuration
 }

@@ -10,6 +10,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/prometheus/client_golang/prometheus"
 	"github.com/spf13/pflag"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -277,4 +278,76 @@ type healthTestStorageServer struct {
 func (s *healthTestStorageServer) Read(context.Context, *resourcepb.ReadRequest) (*resourcepb.ReadResponse, error) {
 	s.calls.Add(1)
 	return &resourcepb.ReadResponse{}, nil
+}
+
+func TestStorageOptionsClientRequestDuration(t *testing.T) {
+	dial := func(t *testing.T, opts *StorageOptions, srv resourcepb.ResourceStoreServer) resourcepb.ResourceStoreClient {
+		listener := bufconn.Listen(1024 * 1024)
+		t.Cleanup(func() { require.NoError(t, listener.Close()) })
+		server := grpc.NewServer()
+		resourcepb.RegisterResourceStoreServer(server, srv)
+		t.Cleanup(server.Stop)
+		go func() { _ = server.Serve(listener) }()
+		dialOpts := append(opts.buildGrpcDialOptions(), grpc.WithContextDialer(func(ctx context.Context, _ string) (net.Conn, error) {
+			return listener.DialContext(ctx)
+		}))
+		conn, err := grpc.NewClient("passthrough:///storage", dialOpts...)
+		require.NoError(t, err)
+		t.Cleanup(func() { require.NoError(t, conn.Close()) })
+		return resourcepb.NewResourceStoreClient(conn)
+	}
+
+	t.Run("when MetricsRegisterer is set and Update is retried once, resource_server_client_request_duration_seconds has 1 sample with status_code OK", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			reg := prometheus.NewPedanticRegistry()
+			opts := NewStorageOptions()
+			opts.MetricsRegisterer = reg
+			srv := &retryTestStorageServer{failure: status.Error(codes.Unavailable, "unavailable")}
+			client := dial(t, opts, srv)
+
+			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+			defer cancel()
+			_, err := client.Update(ctx, &resourcepb.UpdateRequest{})
+			require.NoError(t, err)
+			require.Equal(t, int32(2), srv.attempts.Load())
+
+			require.Equal(t, map[string]uint64{"/resource.ResourceStore/Update OK": 1}, clientRequestDurationCounts(t, reg))
+		})
+	})
+
+	t.Run("when buildGrpcDialOptions runs twice on one MetricsRegisterer, resource_server_client_request_duration_seconds counts both connections", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			reg := prometheus.NewPedanticRegistry()
+			opts := NewStorageOptions()
+			opts.MetricsRegisterer = reg
+			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+			defer cancel()
+			for range 2 {
+				_, err := dial(t, opts, &healthTestStorageServer{}).Read(ctx, &resourcepb.ReadRequest{})
+				require.NoError(t, err)
+			}
+
+			require.Equal(t, map[string]uint64{"/resource.ResourceStore/Read OK": 2}, clientRequestDurationCounts(t, reg))
+		})
+	})
+}
+
+func clientRequestDurationCounts(t *testing.T, reg *prometheus.Registry) map[string]uint64 {
+	t.Helper()
+	families, err := reg.Gather()
+	require.NoError(t, err)
+	counts := map[string]uint64{}
+	for _, family := range families {
+		if family.GetName() != "resource_server_client_request_duration_seconds" {
+			continue
+		}
+		for _, m := range family.GetMetric() {
+			labels := map[string]string{}
+			for _, l := range m.GetLabel() {
+				labels[l.GetName()] = l.GetValue()
+			}
+			counts[labels["operation"]+" "+labels["status_code"]] += m.GetHistogram().GetSampleCount()
+		}
+	}
+	return counts
 }
