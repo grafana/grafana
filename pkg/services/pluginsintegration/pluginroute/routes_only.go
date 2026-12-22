@@ -16,8 +16,6 @@ import (
 	genericapifilters "k8s.io/apiserver/pkg/endpoints/filters"
 	"k8s.io/apiserver/pkg/endpoints/request"
 	genericfilters "k8s.io/apiserver/pkg/server/filters"
-	"k8s.io/kube-openapi/pkg/spec3"
-	"k8s.io/kube-openapi/pkg/validation/spec"
 
 	"github.com/grafana/grafana-app-sdk/app"
 	"github.com/grafana/grafana/pkg/apiserver/endpoints/filters"
@@ -122,7 +120,7 @@ func (b *manifestBuilder) versionDocuments(versions []schema.GroupVersion) (func
 			GroupVersion: gv.String(),
 			APIResources: []metav1.APIResource{},
 		})
-		oas, err := b.routesOnlyOpenAPI(gv)
+		oas, err := b.buildOpenAPI(gv.Version, nil)
 		if err != nil {
 			return nil, fmt.Errorf("%s: openapi: %w", gv, err)
 		}
@@ -139,20 +137,6 @@ func (b *manifestBuilder) versionDocuments(versions []schema.GroupVersion) (func
 			next.ServeHTTP(w, r)
 		})
 	}, nil
-}
-
-// routesOnlyOpenAPI builds the OpenAPI document of a version without kinds from
-// its routes alone, with the same post-processing as the API server's.
-func (b *manifestBuilder) routesOnlyOpenAPI(gv schema.GroupVersion) (*spec3.OpenAPI, error) {
-	return b.PostProcessOpenAPI(&spec3.OpenAPI{
-		Version: "3.0.0",
-		Info: &spec.Info{InfoProps: spec.InfoProps{
-			Title:   gv.String(),
-			Version: b.opts.BuildVersion,
-		}},
-		Paths:      &spec3.Paths{Paths: map[string]*spec3.Path{}},
-		Components: &spec3.Components{Schemas: map[string]*spec.Schema{}},
-	})
 }
 
 // jsonDocument serves a document that does not change once built.

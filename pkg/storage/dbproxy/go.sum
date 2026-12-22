@@ -11,10 +11,10 @@ github.com/golang/protobuf v1.5.4 h1:i7eJL8qZTpSEXOPTxNKhASYpMn+8e5Q6AdndVa1dWek
 github.com/golang/protobuf v1.5.4/go.mod h1:lnTiLA8Wa4RWRcIUkrtSVa5nRhsEGBg48fD6rSs7xps=
 github.com/google/go-cmp v0.7.0 h1:wk8382ETsv4JYUZwIsn6YpYiWiBsYLSJiTsyBybVuN8=
 github.com/google/go-cmp v0.7.0/go.mod h1:pXiqmnSA92OHEEa9HXL2W4E7lf9JzCmGVUdgjX3N/iU=
-github.com/grafana/authlib v0.0.0-20261211011153-4b874a68d322 h1:GRnf3qBiiuIFOj5I5zmOROXgTiiHIw0BbMSRi5sWLpU=
-github.com/grafana/authlib v0.0.0-20261211011153-4b874a68d322/go.mod h1:D8ymEizlkmbjzrPkHlfOcDrv84/a8aYyzkpKBCKCmzA=
-github.com/grafana/authlib/types v0.0.0-20261211011153-4b874a68d322 h1:p0u6WhCxi8J29KEAAydlnMyRJuQ8CywmL54Yex8Ph/E=
-github.com/grafana/authlib/types v0.0.0-20261211011153-4b874a68d322/go.mod h1:iF7SaqGTzHn5LHUVaxuuVn1PW3F8HYEF+d3bl/aSZ10=
+github.com/grafana/authlib v0.0.0-20261219071304-dc464b17feec h1:Gm8irYYBiuxR040vacpt20gQtRlwaqOAewE/10gfo+w=
+github.com/grafana/authlib v0.0.0-20261219071304-dc464b17feec/go.mod h1:sCuwbSUWVNbarc0ujergZigaeY4zsawOaSUu+ZtMrAE=
+github.com/grafana/authlib/types v0.0.0-20261219071304-dc464b17feec h1:dRgezAoE8N6S/FsHdw+i9JG388TCYE0WaZSzEKMsvDw=
+github.com/grafana/authlib/types v0.0.0-20261219071304-dc464b17feec/go.mod h1:iF7SaqGTzHn5LHUVaxuuVn1PW3F8HYEF+d3bl/aSZ10=
 github.com/grafana/dskit v0.0.0-20260907092321-7585a53bb600 h1:rwDtKOQ5KHVRRenS+nvAwPbyUsJM4oDUtiXpX5YPrOA=
 github.com/grafana/dskit v0.0.0-20260907092321-7585a53bb600/go.mod h1:yrs6e5IkcA0luNJDbqWTc26jO+4egqd0avrB40dvOE0=
 github.com/patrickmn/go-cache v2.1.0+incompatible h1:HRMgzkcYKYpi3C8ajMPV8OFXaaRUnok+kx1WdO15EQc=

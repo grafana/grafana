@@ -14,6 +14,7 @@ import { type StoreState } from 'app/types/store';
 import { SharedPreferences } from '../../core/components/SharedPreferences/SharedPreferences';
 
 import OrgProfile from './OrgProfile';
+import { useOrgSettingsPageNav } from './dashboard-preferences/orgSettingsNav';
 import { loadOrganization, updateOrganization } from './state/actions';
 import { setOrganizationName } from './state/reducers';
 
@@ -56,9 +57,10 @@ export const OrgDetailsPage = memo(function OrgDetailsPage({
   const canWritePreferences = contextSrv.hasPermission(AccessControlAction.OrgsPreferencesWrite);
 
   const orgResourceUri = 'namespace';
+  const pageNav = useOrgSettingsPageNav('general');
 
   return (
-    <Page navModel={navModel}>
+    <Page navModel={navModel} pageNav={pageNav}>
       <Page.Contents isLoading={isLoading}>
         {!isLoading && (
           <Stack direction="column" gap={3}>

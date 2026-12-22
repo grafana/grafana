@@ -96,7 +96,7 @@ test.describe('Dashboard add panel by drag and drop', { tag: ['@dashboards'] }, 
   }) => {
     await openDashboard(page, request, selectors);
     await controls.enterEditMode();
-    await panels.selectByTitle('A1');
+    await panels.openSettings('A1');
     await sidebar.copySelection();
     await sidebar.toolbar.clickButton('Add');
 

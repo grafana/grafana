@@ -159,7 +159,8 @@ func (s *Storage) isOrphanedRepositoryRootFolder(ctx context.Context, obj utils.
 // AND
 // 2. One of:
 //   - drops the manager annotations, which releases it from the manager
-//   - marks the resource for delete (i.e. with the folder terminating label), with no spec change
+//   - marks the resource for delete (i.e. with the folder terminating label), or removes that label
+//     again after a failed delete, with no spec change
 //
 // Other updates keep the original error.
 func (s *Storage) allowOrphanedUpdateBypass(ctx context.Context, obj, previous utils.GrafanaMetaAccessor) bool {
@@ -178,14 +179,16 @@ func isManagerRelease(obj, previous utils.GrafanaMetaAccessor) bool {
 	return !managed && wasManaged && !hasManagerAnnotation
 }
 
-// isMarkForDeleteOnly ignores the annotations that prepareObjectForUpdate sets itself. The manager
-// and source annotations must not change. Blobs are not checked here: only the serializer can read them,
-// so checkManagerOnUpdate compares them.
+// isMarkForDeleteOnly reports a write that only starts a delete, or that only adds or removes the folder
+// terminating label, as a sync cascade does when it starts and when it fails. It ignores the
+// annotations the server sets itself: those prepareObjectForUpdate sets and the cascade's walk token.
+// The manager and source annotations must not change. Blobs are not checked here: only the serializer
+// can read them, so checkManagerOnUpdate compares them.
 func isMarkForDeleteOnly(obj, previous utils.GrafanaMetaAccessor) bool {
 	if !maps.Equal(mapWithout(obj.GetLabels(), utils.LabelKeyFolderTerminating), mapWithout(previous.GetLabels(), utils.LabelKeyFolderTerminating)) {
 		return false
 	}
-	serverAnnotations := []string{utils.AnnoKeyUpdatedBy, utils.AnnoKeyUpdatedTimestamp, utils.AnnoKeyGrantPermissions}
+	serverAnnotations := []string{utils.AnnoKeyUpdatedBy, utils.AnnoKeyUpdatedTimestamp, utils.AnnoKeyGrantPermissions, utils.AnnoKeyFolderTerminatingWalk}
 	if !maps.Equal(mapWithout(obj.GetAnnotations(), serverAnnotations...), mapWithout(previous.GetAnnotations(), serverAnnotations...)) {
 		return false
 	}
@@ -194,7 +197,9 @@ func isMarkForDeleteOnly(obj, previous utils.GrafanaMetaAccessor) bool {
 		return false
 	}
 	terminating := obj.GetLabels()[utils.LabelKeyFolderTerminating] == utils.LabelValueFolderTerminating
-	if !terminating && obj.GetDeletionTimestamp() == nil {
+	// A sync cascade whose walk failed removes the label again, which must not be blocked either.
+	wasTerminating := previous.GetLabels()[utils.LabelKeyFolderTerminating] == utils.LabelValueFolderTerminating
+	if !terminating && !wasTerminating && obj.GetDeletionTimestamp() == nil {
 		return false
 	}
 	return contentUnchanged(obj, previous)

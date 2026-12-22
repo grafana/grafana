@@ -58,10 +58,6 @@ describe('v0alpha1SettingsMapper', () => {
     expect(v0alpha1SettingsMapper(myOrgTestAppMeta.spec, myOrgTestAppSettings).defaultNavUrl).toBeUndefined();
   });
 
-  it('should hardcode hasUpdate to false', () => {
-    expect(v0alpha1SettingsMapper(myOrgTestAppMeta.spec, myOrgTestAppSettings).hasUpdate).toBe(false);
-  });
-
   it('should map id correctly', () => {
     expect(v0alpha1SettingsMapper(myOrgTestAppMeta.spec, myOrgTestAppSettings).id).toStrictEqual('myorg-test-app');
   });
@@ -83,10 +79,6 @@ describe('v0alpha1SettingsMapper', () => {
     });
   });
 
-  it('should hardcode latestVersion to emptyString', () => {
-    expect(v0alpha1SettingsMapper(myOrgTestAppMeta.spec, myOrgTestAppSettings).latestVersion).toBe('');
-  });
-
   it('should map module correctly', () => {
     expect(v0alpha1SettingsMapper(myOrgTestAppMeta.spec, myOrgTestAppSettings).module).toStrictEqual(
       'public/plugins/myorg-test-app/module.js'
@@ -103,16 +95,6 @@ describe('v0alpha1SettingsMapper', () => {
 
   it('should map aliasIDs correctly', () => {
     expect(v0alpha1SettingsMapper(myOrgTestAppMeta.spec, myOrgTestAppSettings).aliasIDs).toStrictEqual(['fake-alias']);
-  });
-
-  it('should map angular correctly', () => {
-    expect(v0alpha1SettingsMapper(myOrgTestAppMeta.spec, myOrgTestAppSettings).angular).toStrictEqual({
-      detected: false,
-    });
-  });
-
-  it('should hardcode angularDetected to false', () => {
-    expect(v0alpha1SettingsMapper(myOrgTestAppMeta.spec, myOrgTestAppSettings).angularDetected).toBe(false);
   });
 
   it('should map dependencies correctly', () => {
@@ -486,7 +468,6 @@ describe('settingsSpecMapper', () => {
       data: { jsonData: { c: 3, optional: undefined } },
       expected: { enabled: true, jsonData: { c: 3 } },
     },
-    { desc: 'ignores pinned', data: { pinned: false }, expected: stored },
     { desc: 'ignores unrelated fields', data: { id: 'some-plugin', name: 'Some Plugin' }, expected: stored },
   ])('$desc', ({ data, expected }) => {
     expect(settingsSpecMapper(stored, data)).toStrictEqual(expected);

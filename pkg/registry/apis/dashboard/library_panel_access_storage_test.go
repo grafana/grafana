@@ -16,9 +16,46 @@ import (
 	requestcontext "k8s.io/apiserver/pkg/endpoints/request"
 	"k8s.io/apiserver/pkg/registry/rest"
 
+	dashv0 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v0alpha1"
+	common "github.com/grafana/grafana/pkg/apimachinery/apis/common/v0alpha1"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 )
+
+func TestLibraryPanelSettingsPrecedence(t *testing.T) {
+	type settings = map[string]any
+	first, second, empty := settings{"value": int64(1)}, settings{"value": int64(2)}, settings{}
+	object := func(spec, status settings) *dashv0.LibraryPanel {
+		p := &dashv0.LibraryPanel{Status: &dashv0.LibraryPanelStatus{Warnings: []string{"keep"}}}
+		if spec != nil {
+			p.Spec.AdditionalProperties = &common.Unstructured{Object: spec}
+		}
+		p.Status.Missing.Object = status
+		return p
+	}
+	for _, tc := range []struct {
+		name                                   string
+		oldSpec, oldStatus, spec, status, want settings
+	}{
+		{"legacy create", nil, nil, nil, first, first},
+		{"status absent after spec-only storage", first, nil, nil, nil, first},
+		{"old status wins over stale mirror", second, first, nil, nil, first},
+		{"clear spec-only storage through status", first, nil, first, empty, empty},
+		{"updated mirror wins over stale status", first, first, second, first, second},
+		{"explicit empty mirror", first, first, empty, first, empty},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			before, after := object(tc.oldSpec, tc.oldStatus), object(tc.spec, tc.status)
+			snapshot := before.DeepCopy()
+			syncLibraryPanelSettings(after, before)
+			require.Equal(t, snapshot, before)
+			require.Equal(t, tc.want, after.Status.Missing.Object)
+			require.NotNil(t, after.Spec.AdditionalProperties)
+			require.Equal(t, tc.want, after.Spec.AdditionalProperties.Object)
+			require.Equal(t, []string{"keep"}, after.Status.Warnings)
+		})
+	}
+}
 
 func TestLibraryPanelAccessStorageMaterializesAndAuthorizesUpdate(t *testing.T) {
 	oldPanel := testLibraryPanel("panel-a", "source")
