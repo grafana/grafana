@@ -33,6 +33,7 @@ export function useOrgSettingsPageNav(active: OrgSettingsTab): NavModelItem | un
 
   return {
     text: node.text,
+    icon: node.icon,
     subTitle: node.subTitle,
     // The node's url carries the sub path, and breadcrumbs only drop this duplicate when the urls match.
     url: node.url ?? ORG_SETTINGS_URL,
