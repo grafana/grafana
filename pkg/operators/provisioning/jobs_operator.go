@@ -345,7 +345,7 @@ func setupWorkers(
 	workers = append(workers, moveWorker)
 
 	// Fix Metadata
-	fixMetadataWorker := fixfoldermetadata.NewWorker(resources.FolderGVKForVersion(folderAPIVersion))
+	fixMetadataWorker := fixfoldermetadata.NewWorker(resources.FolderGVKForVersion(folderAPIVersion), clients)
 	workers = append(workers, fixMetadataWorker)
 
 	// Release Resources (orphan cleanup — removes ownership annotations)

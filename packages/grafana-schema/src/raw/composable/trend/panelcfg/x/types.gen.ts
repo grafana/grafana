@@ -12,7 +12,7 @@
 
 import * as common from '@grafana/schema';
 
-export const pluginVersion = "13.0.15";
+export const pluginVersion = "13.0.16";
 
 /**
  * Identical to timeseries... except it does not have timezone settings
