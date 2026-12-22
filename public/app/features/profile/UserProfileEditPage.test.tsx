@@ -7,9 +7,10 @@ import { selectors } from '@grafana/e2e-selectors';
 import { setBackendSrv, setPluginComponentsHook, type usePluginComponents } from '@grafana/runtime';
 import { FlagKeys } from '@grafana/runtime/internal';
 import { setupMockServer } from '@grafana/test-utils/server';
-import { setTestFlags } from '@grafana/test-utils/unstable';
+import { MOCK_DASHBOARD_PREFERENCES_USER_UID, setTestFlags } from '@grafana/test-utils/unstable';
 
 import { backendSrv } from '../../core/services/backend_srv';
+import { contextSrv } from '../../core/services/context_srv';
 import { createComponentWithMeta } from '../plugins/extensions/usePluginComponents';
 import { getMockTeam } from '../teams/mocks/teamMocks';
 
@@ -219,11 +220,15 @@ describe('UserProfileEditPage', () => {
     });
 
     describe('with dashboard preferences on', () => {
+      const originalUid = contextSrv.user.uid;
+
       beforeEach(() => {
+        contextSrv.user.uid = MOCK_DASHBOARD_PREFERENCES_USER_UID;
         setTestFlags({ [FlagKeys.GrafanaDashboardPreferences]: true });
       });
 
       afterEach(async () => {
+        contextSrv.user.uid = originalUid;
         await act(async () => {
           setTestFlags({});
         });

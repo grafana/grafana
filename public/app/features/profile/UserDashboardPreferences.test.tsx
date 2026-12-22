@@ -64,6 +64,18 @@ describe('UserDashboardPreferences', () => {
       setTestFlags({ [FlagKeys.GrafanaDashboardPreferences]: true });
     });
 
+    it('renders nothing and sends no request without a user uid', async () => {
+      contextSrv.user.uid = '';
+
+      const { container } = render(<UserDashboardPreferences />);
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      });
+
+      expect(container).toBeEmptyDOMElement();
+      expect(requests.filter((url) => url.includes('dashboardpreferences'))).toEqual([]);
+    });
+
     it('shows the intro naming the org', async () => {
       render(<UserDashboardPreferences />);
 
@@ -151,6 +163,34 @@ describe('UserDashboardPreferences', () => {
 
       await waitFor(() => expect(screen.getByRole('radio', { name: 'Crosshair' })).toBeChecked());
       expect(screen.queryByRole('button', { name: 'Save preferences' })).not.toBeInTheDocument();
+    });
+
+    it('a conflict whose reload fails keeps the edits', async () => {
+      setMockDashboardPreferences(USER_TIER, { dashboard: { preload: true } });
+      let tierUnavailable = false;
+      server.use(
+        http.get(/\/dashboardpreferences\/user-[^/]+$/, () =>
+          tierUnavailable ? HttpResponse.json({ message: 'unavailable' }, { status: 500 }) : undefined
+        ),
+        http.patch(
+          /\/dashboardpreferences\/[^/]+$/,
+          () => {
+            tierUnavailable = true;
+            return HttpResponse.json(
+              { kind: 'Status', apiVersion: 'v1', metadata: {}, status: 'Failure', code: 409 },
+              { status: 409 }
+            );
+          },
+          { once: true }
+        )
+      );
+      const { user } = render(<UserDashboardPreferences />);
+
+      await user.click(await screen.findByRole('radio', { name: 'Tooltip' }));
+      await user.click(screen.getByRole('button', { name: 'Save preferences' }));
+
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Save preferences' })).toBeEnabled());
+      expect(screen.getByRole('radio', { name: 'Tooltip' })).toBeChecked();
     });
   });
 });

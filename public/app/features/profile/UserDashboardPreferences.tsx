@@ -13,8 +13,10 @@ import { DashboardPreferencesForm } from 'app/features/dashboard-preferences/Das
 import { toInherited, userTierName } from 'app/features/dashboard-preferences/model';
 
 export function UserDashboardPreferences() {
-  const enabled = useFlagGrafanaDashboardPreferences();
-  const tierName = userTierName(contextSrv.user.uid);
+  const userUID = contextSrv.user.uid;
+  // Without a uid there is no valid tier name to read or write.
+  const enabled = useFlagGrafanaDashboardPreferences() && Boolean(userUID);
+  const tierName = userTierName(userUID);
   const {
     data,
     error,
@@ -45,8 +47,11 @@ export function UserDashboardPreferences() {
   const orgName = contextSrv.user.orgName;
 
   const onConflict = async () => {
-    await refetchTier();
-    setFormKey((key) => key + 1);
+    const result = await refetchTier();
+    // A failed refetch keeps the last tier, so remounting would drop the edits for the same stale tier.
+    if (!result.error || (isFetchError(result.error) && result.error.status === 404)) {
+      setFormKey((key) => key + 1);
+    }
   };
 
   if (loading) {
@@ -83,7 +88,7 @@ export function UserDashboardPreferences() {
           </Trans>
         }
         chain={[
-          t('dashboard-preferences.row.grafana-default', 'Grafana default'),
+          t('dashboard-preferences.row.default', 'Grafana default'),
           orgName,
           t('profile.dashboard-preferences.chain-you', 'You'),
         ]}
