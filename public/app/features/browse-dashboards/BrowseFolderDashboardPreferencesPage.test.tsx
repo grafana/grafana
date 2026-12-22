@@ -35,9 +35,9 @@ const folderATitle = folderA.item.title;
 const renderPage = (uid: string) =>
   render(
     <Routes>
-      <Route path="/dashboards/f/:uid/dashboard-preferences" element={<BrowseFolderDashboardPreferencesPage />} />
+      <Route path="/dashboards/f/:uid/:slug/dashboard-preferences" element={<BrowseFolderDashboardPreferencesPage />} />
     </Routes>,
-    { historyOptions: { initialEntries: [`/dashboards/f/${uid}/dashboard-preferences`] } }
+    { historyOptions: { initialEntries: [`/dashboards/f/${uid}/folder/dashboard-preferences`] } }
   );
 
 const recordRequests = () => {

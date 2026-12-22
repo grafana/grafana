@@ -105,6 +105,17 @@ describe('DashboardPreferencesForm', () => {
     expect(mockDashboardPreferences[TIER_NAME]).not.toHaveProperty('reset');
   });
 
+  it('reverting a value set over a reset goes back to the reset', async () => {
+    const stored = storedTier({ reset: ['dashboard.cursorSync'] });
+    const { user } = renderForm({ stored, inherited: inheritedTooltip });
+
+    await user.click(screen.getByRole('radio', { name: 'Crosshair' }));
+    await user.click(screen.getByRole('button', { name: 'Revert Cursor sync to Grafana default' }));
+
+    expect(screen.getByRole('radio', { name: 'Off' })).toBeChecked();
+    expect(screen.getByText('Grafana default (reset)')).toBeInTheDocument();
+  });
+
   it('discard restores a cleared reset', async () => {
     const stored = storedTier({ reset: ['dashboard.cursorSync'] });
     const { user } = renderForm({ stored, inherited: inheritedTooltip });

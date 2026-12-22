@@ -7643,7 +7643,6 @@
     "row": {
       "default": "Grafana default",
       "default-reset": "Grafana default (reset)",
-      "grafana-default": "Grafana default",
       "inherited": "Inherited",
       "inherited-from": "Inherited from {{fromLabel}}",
       "inherited-unavailable-value": "Couldn't load the inherited value",
@@ -14612,7 +14611,6 @@
   },
   "org": {
     "dashboard-preferences": {
-      "chain-grafana-default": "Grafana default",
       "intro": "New dashboards in this organization start with these values. Folders and people can change them for the dashboards they create. Existing dashboards don't change.",
       "load-error": "Failed to load dashboard preferences",
       "title": "Dashboard preferences for {{orgName}}"

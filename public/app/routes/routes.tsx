@@ -659,15 +659,6 @@ export function getAppRoutes(): RouteDescriptor[] {
       ),
     },
     {
-      path: '/dashboards/f/:uid/dashboard-preferences',
-      component: SafeDynamicImport(
-        () =>
-          import(
-            /* webpackChunkName: "FolderDashboardPreferencesPage"*/ 'app/features/browse-dashboards/BrowseFolderDashboardPreferencesPage'
-          )
-      ),
-    },
-    {
       path: '/library-panels',
       component: SafeDynamicImport(
         () => import(/* webpackChunkName: "LibraryPanelsPage"*/ 'app/features/library-panels/LibraryPanelsPage')

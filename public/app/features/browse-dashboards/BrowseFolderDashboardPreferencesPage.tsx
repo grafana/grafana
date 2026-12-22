@@ -67,7 +67,7 @@ export function folderChain(folder: FolderDTO, orgName: string): string[] {
     }
   });
   return [
-    t('dashboard-preferences.row.grafana-default', 'Grafana default'),
+    t('dashboard-preferences.row.default', 'Grafana default'),
     orgName,
     ...(firstShown > 0 ? ['…'] : []),
     ...parents.slice(firstShown).map((parent) => parent.title),
@@ -116,8 +116,12 @@ function BrowseFolderDashboardPreferencesPage() {
   const orgName = contextSrv.user.orgName;
 
   const onConflict = async () => {
-    await storedQuery.refetch();
-    setFormKey((key) => key + 1);
+    // A conflict means someone else changed the tier, so what it inherits may have changed too.
+    const [result] = await Promise.all([storedQuery.refetch(), mergedQuery.refetch()]);
+    // A failed refetch keeps the last tier, so remounting would drop the edits for the same stale tier.
+    if (!result.error || (isFetchError(result.error) && result.error.status === 404)) {
+      setFormKey((key) => key + 1);
+    }
   };
 
   return (

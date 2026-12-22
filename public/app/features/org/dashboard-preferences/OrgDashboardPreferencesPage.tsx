@@ -38,8 +38,11 @@ export default function OrgDashboardPreferencesPage() {
   const orgName = contextSrv.user.orgName;
 
   const onConflict = async () => {
-    await refetch();
-    setFormKey((key) => key + 1);
+    const result = await refetch();
+    // A failed refetch keeps the last tier, so remounting would drop the edits for the same stale tier.
+    if (!result.error || (isFetchError(result.error) && result.error.status === 404)) {
+      setFormKey((key) => key + 1);
+    }
   };
 
   return (
@@ -63,8 +66,7 @@ export default function OrgDashboardPreferencesPage() {
                 dashboards they create. Existing dashboards don&apos;t change.
               </Trans>
             }
-            chain={[t('org.dashboard-preferences.chain-grafana-default', 'Grafana default'), orgName]}
-            inherited={undefined}
+            chain={[t('dashboard-preferences.row.default', 'Grafana default'), orgName]}
             inheritedLabel={() => orgName}
             stored={notFound ? undefined : data}
             readOnly={!contextSrv.hasPermission(AccessControlAction.OrgsPreferencesWrite)}

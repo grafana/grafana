@@ -110,7 +110,8 @@ export function DashboardPreferencesForm({
   const [reloading, setReloading] = useState(false);
 
   const saved = useMemo(() => toPreferenceValues(baseline?.spec), [baseline]);
-  const resets = resetFields(baseline?.spec).filter((field) => !clearResets.includes(field));
+  const storedResets = useMemo(() => resetFields(baseline?.spec), [baseline]);
+  const resets = storedResets.filter((field) => !clearResets.includes(field));
   const patch = buildPreferencesPatch(baseline, values, clearResets);
   const unsavedCount = countPatchChanges(baseline, patch);
   const defaults = getGrafanaDefaults();
@@ -126,7 +127,7 @@ export function DashboardPreferencesForm({
       ? undefined
       : { values: omit(inherited.values, selfSourced), sources: omit(inherited.sources, selfSourced) };
   // Fields this tier stores, or stored when `inherited` was read: what they would fall back to is unknown.
-  const hidesInherited = new Set<string>([...Object.keys(saved), ...resetFields(baseline?.spec), ...selfSourced]);
+  const hidesInherited = new Set<string>([...Object.keys(saved), ...storedResets, ...selfSourced]);
   const inheritsUnknown = (field: PreferenceField) =>
     inheritedUnknown === 'all' || (inheritedUnknown === 'set-fields' && hidesInherited.has(field));
   // A reset field takes Grafana's default, whatever the tiers above set.
@@ -168,10 +169,13 @@ export function DashboardPreferencesForm({
   };
 
   const rowProps = (field: PreferenceField) => {
-    const inheritedSource = known?.sources[field];
-    const fallbackLabel = inheritsUnknown(field)
-      ? t('dashboard-preferences.form.inherited-value', 'the inherited value')
-      : t('dashboard-preferences.row.grafana-default', 'Grafana default');
+    // Reverting a field set over this tier's reset goes back to the reset, not to what is inherited.
+    const revertsToReset = values[field] !== undefined && resets.includes(field);
+    const inheritedSource = revertsToReset ? undefined : known?.sources[field];
+    const fallbackLabel =
+      !revertsToReset && inheritsUnknown(field)
+        ? t('dashboard-preferences.form.inherited-value', 'the inherited value')
+        : t('dashboard-preferences.row.default', 'Grafana default');
     return {
       source: sourceOf(field),
       unsaved: !isEqual(values[field], saved[field]) || clearResets.includes(field),
