@@ -12,6 +12,7 @@ import (
 	"github.com/grafana/grafana/pkg/services/accesscontrol"
 	contextmodel "github.com/grafana/grafana/pkg/services/contexthandler/model"
 	"github.com/grafana/grafana/pkg/services/user"
+	"github.com/grafana/grafana/pkg/setting"
 	"github.com/grafana/grafana/pkg/web"
 	"github.com/grafana/grafana/pkg/web/webtest"
 )
@@ -91,4 +92,18 @@ func TestOrgDashboardPreferencesPageRoute(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestChangePasswordRedirect(t *testing.T) {
+	server := SetupAPITestServer(t, func(hs *HTTPServer) {
+		hs.Cfg = setting.NewCfg()
+		hs.Cfg.AppSubURL = "/grafana"
+	})
+	server.HttpClient.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+
+	res, err := server.Send(server.NewGetRequest("/.well-known/change-password"))
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, res.Body.Close()) })
+	require.Equal(t, http.StatusFound, res.StatusCode)
+	require.Equal(t, "/grafana/profile/password", res.Header.Get("Location"))
 }
