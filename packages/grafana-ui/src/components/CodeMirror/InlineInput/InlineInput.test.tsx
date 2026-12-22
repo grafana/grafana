@@ -66,8 +66,8 @@ describe('singleLineFilter', () => {
 
   it('allows a change that keeps the line count of a multi-line doc', () => {
     const view = createEditor('one\ntwo');
-    view.dispatch({ changes: { from: 3, to: 4, insert: '\n' } });
-    expect(view.state.doc.lines).toBe(2);
+    view.dispatch({ changes: { from: 3, to: 4, insert: '\nX' } });
+    expect(view.state.doc.toString()).toBe('one\nXtwo');
     view.destroy();
   });
 
