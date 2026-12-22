@@ -81,3 +81,7 @@ const getStyles = (theme: GrafanaTheme2) => {
 ```
 
 For more information about themes at Grafana, refer to the [themes guide](./themes.md).
+
+### Deriving colors in CSS
+
+See the [shared pattern for deriving colors in CSS](../../packages/grafana-ui/src/guidance/patterns/css-color-math.md).

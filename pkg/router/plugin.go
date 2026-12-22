@@ -23,10 +23,9 @@ import (
 
 	"github.com/grafana/grafana-app-sdk/app"
 	"github.com/grafana/grafana-app-sdk/logging"
-	appclientv3 "github.com/grafana/grafana-app-sdk/plugin/client/v3"
 	"github.com/grafana/grafana-plugin-sdk-go/backend"
+	clientv3 "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
 	"github.com/grafana/grafana/apps/secret/pkg/decrypt"
-	"github.com/grafana/grafana/pkg/api/pluginproxy"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	apppluginV0 "github.com/grafana/grafana/pkg/apis/appplugin/v0alpha1"
 	grafanarest "github.com/grafana/grafana/pkg/apiserver/rest"
@@ -54,7 +53,7 @@ import (
 	"github.com/grafana/grafana/pkg/storage/unified/resource"
 )
 
-type PluginClientProvider = func(ctx context.Context, id string) (plugins.Client, appclientv3.Client, error)
+type PluginClientProvider = func(ctx context.Context, id string) (plugins.Client, clientv3.Client, error)
 
 // LegacySettingsStoreProvider binds a store to a plugin, not a tenant. The store
 // must resolve the namespace and requester from each storage operation's context.
@@ -65,6 +64,13 @@ type SettingsDependencies struct {
 	ReadOnly bool
 	// LegacyStore gets the legacy store for a plugin. Without one, settings use unified storage.
 	LegacyStore LegacySettingsStoreProvider
+	// WritableStore gets a writable legacy store for the plugins Writable
+	// selects. Those plugins read from it too, instead of LegacyStore, and accept
+	// writes even when ReadOnly is set.
+	WritableStore LegacySettingsStoreProvider
+	Writable      func(pluginID string) bool
+	// WriteChecker replaces the legacy write permission check for settings writes.
+	WriteChecker pluginaccesscontrol.AppAccessChecker
 	// AccessChecker overrides the shared AuthZ check for ST compatibility.
 	AccessChecker pluginaccesscontrol.AppAccessChecker
 	// NamespaceAuthorizer replaces the default apiserver namespace authorizer.
@@ -230,7 +236,7 @@ func initLocalPlugins(ctx context.Context, deps PluginLoaderDependencies) error 
 	}
 	for _, plugin := range pluginDefs {
 		// The handler installs settings on a copy of the storage config, so resolve
-		// the wildcard default where the shared dual-write service reads it.
+		// the shared default where the shared dual-write service reads it.
 		if deps.Cfg != nil {
 			appsettings.ApplyDefaultSettingsStorageConfig(deps.Cfg.UnifiedStorage, plugin.JSONData.ID)
 		}
@@ -317,7 +323,7 @@ func (pl PluginLoader) Load(ctx context.Context) ([]Backend, error) {
 func (pl PluginLoader) prepareBackends(ctx context.Context, pluginDefs []definition.PluginDefinition) ([]Backend, error) {
 	backends := make([]Backend, 0, len(pluginDefs))
 	for _, plugin := range pluginDefs {
-		client := func(ctx context.Context, id string) (plugins.Client, appclientv3.Client, error) {
+		client := func(ctx context.Context, id string) (plugins.Client, clientv3.Client, error) {
 			return pl.deps.PluginClient, v3.NewLazyClient(pl.deps.ClientV3Loader, id), nil
 		}
 
@@ -625,16 +631,21 @@ func (b *PluginBackend) loadSettings(ctx context.Context, cfg *setting.Cfg, opts
 	}
 	opts.ContextProvider = b.deps.ContextProvider
 	opts.Features = b.deps.Features
+	readOnly, storeFor := b.deps.Settings.ReadOnly, b.deps.Settings.LegacyStore
+	if b.deps.Settings.WritableStore != nil && b.deps.Settings.Writable != nil && b.deps.Settings.Writable(b.pluginID) {
+		readOnly, storeFor = false, b.deps.Settings.WritableStore
+	}
 	opts.Settings = appsettings.Options{
-		ReadOnly:                 b.deps.Settings.ReadOnly,
+		ReadOnly:                 readOnly,
+		WriteChecker:             b.deps.Settings.WriteChecker,
 		RegisterProxy:            openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagApppluginsHandleProxyRequests, false, openfeature.TransactionContext(ctx)),
 		AccessControl:            b.deps.AccessControl,
 		DataProxyLogging:         cfg.DataProxyLogging,
 		SendUserHeader:           cfg.SendUserHeader,
 		PluginsAppsSkipVerifyTLS: cfg.PluginsAppsSkipVerifyTLS,
 	}
-	if b.deps.Settings.LegacyStore != nil {
-		store, err := b.deps.Settings.LegacyStore(ctx, b.pluginID)
+	if storeFor != nil {
+		store, err := storeFor(ctx, b.pluginID)
 		if err != nil {
 			return nil, fmt.Errorf("plugin %q: legacy settings store: %w", b.pluginID, err)
 		}
@@ -655,7 +666,7 @@ func (b *PluginBackend) loadSettings(ctx context.Context, cfg *setting.Cfg, opts
 
 // loadManifest serves a manifest's kinds and routes, which call the plugin
 // through its v3 client only.
-func (b *PluginBackend) loadManifest(cfg *setting.Cfg, opts pluginroute.Options, client appclientv3.Client) (*pluginroute.Handler, error) {
+func (b *PluginBackend) loadManifest(cfg *setting.Cfg, opts pluginroute.Options, client clientv3.Client) (*pluginroute.Handler, error) {
 	// A baasbridge client forwards the requester's own credentials, so an
 	// exchanged token would go unused.
 	bridged := baasbridge.IsClient(client) //nolint:staticcheck
@@ -705,7 +716,7 @@ func (e *authOutcomeExchanger) Exchange(ctx context.Context, r authn.TokenExchan
 // loadSettingsManifest describes the plugin's settings API, with the proxy
 // routes it serves, once its manifests are loaded.
 func loadSettingsManifest(ctx context.Context, plugin *definition.PluginDefinition) {
-	if err := plugin.LoadSettings(pluginproxy.MatchRoute); err != nil {
+	if err := plugin.LoadSettings(); err != nil {
 		// Every poll loads each plugin's manifest again, and the reason does
 		// not change until the plugin does, so say it once.
 		if _, seen := settingsManifestWarned.LoadOrStore(plugin.JSONData.ID+"\x00"+stableErrorText(err), struct{}{}); !seen {

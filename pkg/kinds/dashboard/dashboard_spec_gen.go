@@ -77,6 +77,8 @@ type Spec struct {
 	Snapshot *Snapshot `json:"snapshot,omitempty"`
 	// When set to true, the dashboard will load all panels in the dashboard when it's loaded.
 	Preload *bool `json:"preload,omitempty"`
+	// When set to true, dashboard controls are hidden when viewing the dashboard in kiosk mode.
+	HideControlsInKiosk *bool `json:"hideControlsInKiosk,omitempty"`
 }
 
 // NewSpec creates a new Spec object.
@@ -646,6 +648,8 @@ type FieldColor struct {
 	FixedColor *string `json:"fixedColor,omitempty"`
 	// Some visualizations need to know how to assign a series color from by value color schemes.
 	SeriesBy *FieldColorSeriesByMode `json:"seriesBy,omitempty"`
+	// Reverse the selected color scale.
+	Reverse *bool `json:"reverse,omitempty"`
 }
 
 // NewFieldColor creates a new FieldColor object.
@@ -679,26 +683,31 @@ func NewFieldColor() *FieldColor {
 type FieldColorModeId string
 
 const (
-	FieldColorModeIdThresholds           FieldColorModeId = "thresholds"
-	FieldColorModeIdPaletteClassic       FieldColorModeId = "palette-classic"
-	FieldColorModeIdPaletteClassicByName FieldColorModeId = "palette-classic-by-name"
-	FieldColorModeIdContinuousViridis    FieldColorModeId = "continuous-viridis"
-	FieldColorModeIdContinuousMagma      FieldColorModeId = "continuous-magma"
-	FieldColorModeIdContinuousPlasma     FieldColorModeId = "continuous-plasma"
-	FieldColorModeIdContinuousInferno    FieldColorModeId = "continuous-inferno"
-	FieldColorModeIdContinuousCividis    FieldColorModeId = "continuous-cividis"
-	FieldColorModeIdContinuousGrYlRd     FieldColorModeId = "continuous-GrYlRd"
-	FieldColorModeIdContinuousRdYlGr     FieldColorModeId = "continuous-RdYlGr"
-	FieldColorModeIdContinuousBlYlRd     FieldColorModeId = "continuous-BlYlRd"
-	FieldColorModeIdContinuousYlRd       FieldColorModeId = "continuous-YlRd"
-	FieldColorModeIdContinuousBlPu       FieldColorModeId = "continuous-BlPu"
-	FieldColorModeIdContinuousYlBl       FieldColorModeId = "continuous-YlBl"
-	FieldColorModeIdContinuousBlues      FieldColorModeId = "continuous-blues"
-	FieldColorModeIdContinuousReds       FieldColorModeId = "continuous-reds"
-	FieldColorModeIdContinuousGreens     FieldColorModeId = "continuous-greens"
-	FieldColorModeIdContinuousPurples    FieldColorModeId = "continuous-purples"
-	FieldColorModeIdFixed                FieldColorModeId = "fixed"
-	FieldColorModeIdShades               FieldColorModeId = "shades"
+	FieldColorModeIdThresholds              FieldColorModeId = "thresholds"
+	FieldColorModeIdPaletteClassic          FieldColorModeId = "palette-classic"
+	FieldColorModeIdPaletteClassicByName    FieldColorModeId = "palette-classic-by-name"
+	FieldColorModeIdPaletteColorblind       FieldColorModeId = "palette-colorblind"
+	FieldColorModeIdPaletteCategoricalNext  FieldColorModeId = "palette-categorical-next"
+	FieldColorModeIdPaletteCategoricalNext2 FieldColorModeId = "palette-categorical-next-2"
+	FieldColorModeIdPaletteCategoricalNext3 FieldColorModeId = "palette-categorical-next-3"
+	FieldColorModeIdContinuousViridis       FieldColorModeId = "continuous-viridis"
+	FieldColorModeIdContinuousMagma         FieldColorModeId = "continuous-magma"
+	FieldColorModeIdContinuousPlasma        FieldColorModeId = "continuous-plasma"
+	FieldColorModeIdContinuousInferno       FieldColorModeId = "continuous-inferno"
+	FieldColorModeIdContinuousCividis       FieldColorModeId = "continuous-cividis"
+	FieldColorModeIdContinuousGrYlRd        FieldColorModeId = "continuous-GrYlRd"
+	FieldColorModeIdContinuousRdYlGr        FieldColorModeId = "continuous-RdYlGr"
+	FieldColorModeIdContinuousBlYlRd        FieldColorModeId = "continuous-BlYlRd"
+	FieldColorModeIdContinuousYlRd          FieldColorModeId = "continuous-YlRd"
+	FieldColorModeIdContinuousBlPu          FieldColorModeId = "continuous-BlPu"
+	FieldColorModeIdContinuousYlBl          FieldColorModeId = "continuous-YlBl"
+	FieldColorModeIdContinuousBlues         FieldColorModeId = "continuous-blues"
+	FieldColorModeIdContinuousReds          FieldColorModeId = "continuous-reds"
+	FieldColorModeIdContinuousGreens        FieldColorModeId = "continuous-greens"
+	FieldColorModeIdContinuousPurples       FieldColorModeId = "continuous-purples"
+	FieldColorModeIdFixed                   FieldColorModeId = "fixed"
+	FieldColorModeIdShades                  FieldColorModeId = "shades"
+	FieldColorModeIdGradient                FieldColorModeId = "gradient"
 )
 
 // Defines how to assign a series color from "by value" color schemes. For example for an aggregated data points like a timeseries, the color can be assigned by the min, max or last value.

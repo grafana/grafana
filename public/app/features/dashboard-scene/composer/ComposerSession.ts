@@ -10,7 +10,7 @@ import type { DashboardScene } from '../scene/DashboardScene';
 import { type ComposerDocument } from './ComposerDocument';
 import { DashboardComposerDocument } from './DashboardComposerDocument';
 import { canEnterComposer } from './composerAccess';
-import { type Box, clamp01 } from './composerGeometry';
+import { type Box, clamp01, overlapsDashboardActions, visibleControls } from './composerGeometry';
 import { CAPTURE_TIMEOUT_MS, failed, renderRegionImage } from './regionCapture';
 import {
   type ApplyOutcome,
@@ -46,9 +46,6 @@ const MAX_TEXT_CLONES = 50;
 /** Left out of region captures: Composer's own layer and the extension sidebar. */
 const CAPTURE_EXCLUDE_SELECTOR = '[data-composer-capture-exclude], [data-extension-sidebar]';
 
-/** The dashboard's own buttons (time picker, refresh, share, mode): a region over them is not captured. */
-const DASHBOARD_ACTIONS_SELECTOR = '[data-dashboard-actions]';
-
 /** The dashboard body's scroll container in the sidebar layout, a sibling of the overlay. */
 const BODY_SCROLLER_SELECTOR = `[data-testid="${selectors.components.DashboardSidebarSplitter.bodyContainer}"]`;
 
@@ -62,12 +59,17 @@ interface StoredRegion {
   box: Box;
   /** The tabs that were selected when it was drawn; it is shown only while all of them still are. */
   tabKeys: string[];
+  /** The element shown on its own when it was drawn (an expanded panel); it is shown only while that one still is. */
+  view?: string;
   /**
    * Drawn wholly on the dashboard controls, which do not scroll: kept relative to the overlay instead, so it
    * stays on the controls.
    */
   fixed: boolean;
-  /** Drawn starting on the controls: seen through the whole overlay, since its top is above the scroller's. */
+  /**
+   * Drawn starting on the controls: seen through the whole overlay and not clipped under the controls, since it
+   * covers them itself.
+   */
   onControls: boolean;
 }
 
@@ -87,8 +89,8 @@ export interface ComposerOverlayState {
   picking: boolean;
   /** Which pick is pending: an element (any tool) or a region only; null when none is. */
   pickMode: 'element' | 'region' | null;
-  /** What a press does during an element pick. */
-  tool: ComposerTool;
+  /** What a press does during an element pick; null while no tool is selected. */
+  tool: ComposerTool | null;
   /** What a Select drag picks during the pending element pick: see `PickElementOptions.drag`. */
   drag: NonNullable<PickElementOptions['drag']>;
   /** A region capture is running: picking and tab switching wait for it. */
@@ -134,8 +136,10 @@ export class ComposerSession<Spec = ComposerDashboardSpec> implements ComposerSe
   private ended = false;
   private pendingPick?: (pick: PickResult) => void;
   private readonly regions = new Map<string, StoredRegion>();
-  /** Text picks made in a repeat clone: the pick's signature, and the clone's DOM key. */
-  private readonly textClones: Array<{ signature: string; elementKey: string }> = [];
+  /** Text picks made in a repeat clone or a fan-out chart: the pick's signature, and that element's DOM key. */
+  private readonly textClones: TextClone[] = [];
+  /** The Text pick each annotation was matched to, by annotation id, with the signature it was matched by. */
+  private readonly annotationTextClones = new Map<string, { signature: string; clone?: TextClone }>();
   private overlayState: ComposerOverlayState = INITIAL_OVERLAY_STATE;
   private readonly listeners = new Set<() => void>();
   private readonly annotationListeners = new Set<(id: string) => void>();
@@ -145,22 +149,27 @@ export class ComposerSession<Spec = ComposerDashboardSpec> implements ComposerSe
   private anchorHost: HTMLElement | null = null;
   /** The container the plugin portals its tools bar into; the overlay places it. */
   private toolsHost: HTMLDivElement | null = null;
-  private readonly toolListeners = new Set<(tool: ComposerTool) => void>();
+  private readonly toolListeners = new Set<(tool: ComposerTool | null) => void>();
   private requestMeasure?: () => void;
   private readonly cleanups: Array<() => void> = [];
+  /** Entered with `optionalTool` on a document that supports it: see `ComposerEnterOptions.optionalTool`. */
+  private readonly toolOptional: boolean;
 
   /** Enters Composer on `scene`. Throws when it cannot, with the reason `canEnterComposer` gives. */
-  public static enter(scene: DashboardScene | null): ComposerSession {
+  public static enter(scene: DashboardScene | null, { optionalTool = false } = {}): ComposerSession {
     const check = canEnterComposer(scene);
     if (!check.ok || !scene) {
       throw new Error(`Composer is not available: ${check.ok ? 'no_document' : check.reason}`);
     }
-    return ComposerSession.open(new DashboardComposerDocument(scene));
+    return ComposerSession.open(new DashboardComposerDocument(scene), { optionalTool });
   }
 
   /** Enters Composer on `document`, whose own checks have passed. Throws when its scene refuses. */
-  public static open<S>(document: ComposerDocument<S, ComposerSession<S>>): ComposerSession<S> {
-    const session = new ComposerSession<S>(document);
+  public static open<S>(
+    document: ComposerDocument<S, ComposerSession<S>>,
+    { optionalTool = false } = {}
+  ): ComposerSession<S> {
+    const session = new ComposerSession<S>(document, optionalTool && document.changeTool !== undefined);
     if (!document.attach(session)) {
       throw new Error('Composer is not available: unsupported');
     }
@@ -168,7 +177,14 @@ export class ComposerSession<Spec = ComposerDashboardSpec> implements ComposerSe
     return session;
   }
 
-  private constructor(private readonly document: ComposerDocument<Spec, ComposerSession<Spec>>) {
+  private constructor(
+    private readonly document: ComposerDocument<Spec, ComposerSession<Spec>>,
+    toolOptional: boolean
+  ) {
+    this.toolOptional = toolOptional;
+    if (toolOptional) {
+      this.overlayState = { ...INITIAL_OVERLAY_STATE, tool: null };
+    }
     this.target = document.target;
     this.closed = new Promise((resolve) => {
       this.resolveClosed = resolve;
@@ -202,6 +218,11 @@ export class ComposerSession<Spec = ComposerDashboardSpec> implements ComposerSe
     return TOOLS;
   }
 
+  /** @internal Whether this session can have no tool selected, and so outlives the dashboard's mode changes. */
+  public get optionalTool(): boolean {
+    return this.toolOptional;
+  }
+
   /**
    * Presses reach the dashboard while no pick is pending, so a consumer can offer a pointer mode (Select off)
    * that drags panels, rows and tabs. A core without it blocks them for the whole session.
@@ -210,21 +231,40 @@ export class ComposerSession<Spec = ComposerDashboardSpec> implements ComposerSe
     return true;
   }
 
-  public get tool(): ComposerTool {
+  public get tool(): ComposerTool | null {
     return this.overlayState.tool;
   }
 
-  public setTool(tool: ComposerTool): void {
-    if (this.ended || !TOOLS.includes(tool) || tool === this.overlayState.tool) {
+  public setTool(tool: ComposerTool | null): void {
+    const allowed = tool === null ? this.toolOptional : TOOLS.includes(tool);
+    if (this.ended || !allowed || tool === this.overlayState.tool) {
       return;
     }
+    // Clearing the tool takes the document out of Composer, and selecting one puts it in, which it may refuse.
+    if (this.toolOptional && !this.document.changeTool?.(tool)) {
+      return;
+    }
+    this.applyTool(tool);
+  }
+
+  /** @internal The document left Composer another way and can't go back, so a session with an optional tool clears it. */
+  public clearTool(): void {
+    if (!this.ended && this.toolOptional && this.overlayState.tool !== null) {
+      this.applyTool(null);
+    }
+  }
+
+  private applyTool(tool: ComposerTool | null) {
     // A selection begun with the Text tool must not survive into a tool that blocks it.
     window.getSelection()?.removeAllRanges();
     this.setOverlayState({ tool });
+    if (tool === null) {
+      this.cancelPick();
+    }
     this.toolListeners.forEach((listener) => listener(tool));
   }
 
-  public onToolChange(listener: (tool: ComposerTool) => void): () => void {
+  public onToolChange(listener: (tool: ComposerTool | null) => void): () => void {
     if (this.ended) {
       return () => {};
     }
@@ -296,7 +336,7 @@ export class ComposerSession<Spec = ComposerDashboardSpec> implements ComposerSe
     drag: ComposerOverlayState['drag']
   ): Promise<PickResult> {
     this.cancelPick();
-    if (this.ended || this.overlayState.paused || signal.aborted) {
+    if (this.ended || this.overlayState.paused || this.overlayState.tool === null || signal.aborted) {
       return Promise.resolve(null);
     }
     return new Promise((resolve) => {
@@ -325,7 +365,7 @@ export class ComposerSession<Spec = ComposerDashboardSpec> implements ComposerSe
     if (!rect || !isFullyVisible(rect, getVisibleBounds(getRegionView(overlay, region)))) {
       return failed('not_visible');
     }
-    if (overlapsAny(rect, container.querySelectorAll(DASHBOARD_ACTIONS_SELECTOR))) {
+    if (overlapsDashboardActions(rect, container)) {
       return failed('controls');
     }
 
@@ -402,6 +442,12 @@ export class ComposerSession<Spec = ComposerDashboardSpec> implements ComposerSe
     if (this.ended) {
       return;
     }
+    const liveIds = new Set(items.map(({ id }) => id));
+    for (const id of this.annotationTextClones.keys()) {
+      if (!liveIds.has(id)) {
+        this.annotationTextClones.delete(id);
+      }
+    }
     const annotations = items.map(({ id, ref, point, label, state, alsoRefs, tone, textRects }): OverlayAnnotation => ({
       id,
       ref: { ...ref },
@@ -420,7 +466,7 @@ export class ComposerSession<Spec = ComposerDashboardSpec> implements ComposerSe
             })),
           }
         : {}),
-      ...this.findTextClone(ref, point, Array.isArray(textRects) ? textRects : []),
+      ...this.findTextClone(id, ref, point, Array.isArray(textRects) ? textRects : []),
     }));
     const ids = new Set(annotations.map(({ id }) => id));
     for (const [id, anchor] of this.anchors) {
@@ -462,8 +508,9 @@ export class ComposerSession<Spec = ComposerDashboardSpec> implements ComposerSe
     if (!anchor) {
       anchor = document.createElement('div');
       anchor.dataset.composerAnnotationAnchor = id;
-      // Zero-sized so the plugin's content lays itself out from this point; the overlay sets left/top.
-      Object.assign(anchor.style, { position: 'absolute', width: '0', height: '0', pointerEvents: 'auto' });
+      // Floating UI only observes movement of non-empty anchors. The body scrolls beside the overlay.
+      // The pixel sits over the pin's centre, so it lets the pointer through; the content takes it back itself.
+      Object.assign(anchor.style, { position: 'absolute', width: '1px', height: '1px', pointerEvents: 'none' });
       this.anchors.set(id, anchor);
       this.anchorHost?.appendChild(anchor);
       this.requestMeasure?.();
@@ -625,16 +672,20 @@ export class ComposerSession<Spec = ComposerDashboardSpec> implements ComposerSe
       return null;
     }
     const rootRect = root.getBoundingClientRect();
-    const { tabKeys, tabPath, timeRange } = this.document.regionContext();
+    const { tabKeys, view, tabPath, timeRange } = this.document.regionContext();
     const regionId = `region-${generateUUID()}`;
     const scrollerTop = getVisibleBounds(getRegionScroller(root)).top;
+    // The controls sit above the scroller in the sidebar layout, but inside it, sticky, where the page itself
+    // scrolls: there the scroller's top is the viewport's, above the controls.
+    const controlsBottom = Math.max(scrollerTop, visibleControls(root.parentElement)?.bottom ?? -Infinity);
     const fixed = rect.top + rect.height <= scrollerTop;
     const origin = getContentOrigin(getRegionFrame(root, { fixed }));
     this.regions.set(regionId, {
       box: { left: rect.left - origin.left, top: rect.top - origin.top, width: rect.width, height: rect.height },
       tabKeys,
+      view,
       fixed,
-      onControls: rect.top < scrollerTop,
+      onControls: rect.top < controlsBottom,
     });
 
     // Normalised to the visible part of the dashboard.
@@ -659,6 +710,14 @@ export class ComposerSession<Spec = ComposerDashboardSpec> implements ComposerSe
     };
   }
 
+  /** @internal Variables, layers and regions drawn from the controls can cover the controls themselves. */
+  public scrollsUnderControls(ref: ElementRef): boolean {
+    if (ref.kind === 'region') {
+      return !this.regions.get(ref.regionId)?.onControls;
+    }
+    return ref.kind !== 'variable' && ref.kind !== 'annotation';
+  }
+
   /** @internal Where an annotation's element sits relative to the overlay: see `findAnnotationRoot`. */
   public resolveAnnotationBox(item: OverlayAnnotation, rootRect: DOMRect): Box | null {
     if (item.ref.kind === 'region') {
@@ -677,6 +736,14 @@ export class ComposerSession<Spec = ComposerDashboardSpec> implements ComposerSe
   public findAnnotationRoot(item: OverlayAnnotation): HTMLElement | null {
     const clone = item.elementKey ? this.findElementByKey(item.elementKey) : null;
     return clone ?? this.findElementRoot(item.ref);
+  }
+
+  /**
+   * @internal Whether an annotation's element should be on the page now, mounted yet or not: it is in a part
+   * of the document shown. A region has no element of its own.
+   */
+  public expectsElement(item: OverlayAnnotation): boolean {
+    return item.ref.kind !== 'region' && !this.document.isHidden(item.ref);
   }
 
   /**
@@ -785,15 +852,20 @@ export class ComposerSession<Spec = ComposerDashboardSpec> implements ComposerSe
 
   /**
    * @internal Resolves a Text pick made inside the DOM root whose `elementKeyAttribute` is `key`. In a repeat
-   * clone the pick's ref names the source panel, so the clone is remembered and its annotation, which the
-   * plugin draws with the pick's ref, point and rects, is drawn on the clone the text came from.
+   * clone or a fanned-out chart the pick's ref names the panel, so that element is remembered and its
+   * annotation, which the plugin draws with the pick's ref, point and rects, is drawn on the element the text
+   * came from. `point` and the rects are relative to that element.
    */
   public resolveTextPick(key: string, point: ElementPoint, text: PickedText): ElementPick | null {
-    const pick = this.resolveElementPick(key, point);
-    if (!pick) {
+    const resolved = this.resolveElementPick(key, point);
+    if (!resolved) {
       return null;
     }
-    if (this.findElementRoot(pick.ref)?.getAttribute(this.elementKeyAttribute) !== key) {
+    // Not the point a Select pick there gets: a fanned-out chart's is moved onto the grid of charts.
+    const pick = { ...resolved, point: { x: clamp01(point.x), y: clamp01(point.y) } };
+    const elementKey =
+      this.document.getElementKey?.(pick.ref) ?? this.findElementRoot(pick.ref)?.getAttribute(this.elementKeyAttribute);
+    if (elementKey !== key) {
       this.textClones.push({ signature: textSignature(pick.ref, pick.point, text.rects), elementKey: key });
       if (this.textClones.length > MAX_TEXT_CLONES) {
         this.textClones.shift();
@@ -802,18 +874,35 @@ export class ComposerSession<Spec = ComposerDashboardSpec> implements ComposerSe
     return { ...pick, tool: 'text', text };
   }
 
-  /** The repeat clone a Text pick with this ref, point and rects was made in, as an annotation's field. */
-  private findTextClone(ref: ElementRef, point: ElementPoint, rects: ElementRect[] = []): { elementKey?: string } {
-    if (ref.kind === 'region' || this.textClones.length === 0) {
+  /**
+   * The repeat clone or fan-out chart a Text pick with this ref, point and rects was made in, as the field of
+   * annotation `id`. Alike picks in alike elements share a signature, so an annotation keeps the pick it was
+   * first matched to, and a new one takes the latest pick no other annotation has.
+   */
+  private findTextClone(
+    id: string,
+    ref: ElementRef,
+    point: ElementPoint,
+    rects: ElementRect[] = []
+  ): { elementKey?: string } {
+    if (ref.kind === 'region') {
       return {};
     }
     const signature = textSignature(ref, point, rects);
-    for (let index = this.textClones.length - 1; index >= 0; index--) {
-      if (this.textClones[index].signature === signature) {
-        return { elementKey: this.textClones[index].elementKey };
+    let match = this.annotationTextClones.get(id);
+    if (match?.signature !== signature) {
+      const taken = new Set([...this.annotationTextClones.values()].map(({ clone }) => clone));
+      let clone: TextClone | undefined;
+      for (let index = this.textClones.length - 1; index >= 0 && !clone; index--) {
+        const candidate = this.textClones[index];
+        if (candidate.signature === signature && !taken.has(candidate)) {
+          clone = candidate;
+        }
       }
+      match = { signature, clone };
+      this.annotationTextClones.set(id, match);
     }
-    return {};
+    return match.clone ? { elementKey: match.clone.elementKey } : {};
   }
 
   private findElementByKey(key: string): HTMLElement | null {
@@ -828,8 +917,8 @@ export class ComposerSession<Spec = ComposerDashboardSpec> implements ComposerSe
     return Boolean(this.findElementRoot(ref));
   }
 
-  private isRegionShown({ tabKeys }: StoredRegion): boolean {
-    return this.document.isRegionShown(tabKeys);
+  private isRegionShown({ tabKeys, view }: StoredRegion): boolean {
+    return this.document.isRegionShown(tabKeys, view);
   }
 
   /** The region in viewport coordinates, or null when it is unknown or its tab is not selected. */
@@ -866,27 +955,16 @@ export class ComposerSession<Spec = ComposerDashboardSpec> implements ComposerSe
   }
 }
 
+/** A Text pick made in a repeat clone or a fan-out chart: the element its annotation is drawn on. */
+interface TextClone {
+  signature: string;
+  elementKey: string;
+}
+
 /** Tells one Text pick from another by what the plugin draws its annotation with. */
 function textSignature(ref: ElementRef, point: ElementPoint, rects: ElementRect[]): string {
   const fields = Object.entries(ref).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
   return JSON.stringify([fields, point.x, point.y, rects.map(({ x, y, width, height }) => [x, y, width, height])]);
-}
-
-function overlapsAny(rect: Box, elements: Iterable<Element>): boolean {
-  for (const element of elements) {
-    const bounds = element.getBoundingClientRect();
-    if (
-      bounds.width > 0 &&
-      bounds.height > 0 &&
-      rect.left < bounds.right &&
-      rect.left + rect.width > bounds.left &&
-      rect.top < bounds.bottom &&
-      rect.top + rect.height > bounds.top
-    ) {
-      return true;
-    }
-  }
-  return false;
 }
 
 function isFullyVisible(rect: Box, visible: { top: number; bottom: number }): boolean {

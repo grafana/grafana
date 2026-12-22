@@ -8,7 +8,9 @@ import { type ConnectionFormData, type RepositoryFormData } from '../types';
 
 type RepositoryField = keyof WizardFormData['repository'];
 type RepositoryFormPath =
-  `repository.${RepositoryField}` | 'repository.sync.intervalSeconds' | 'repository.webhook.disabled';
+  | `repository.${RepositoryField}`
+  | 'repository.sync.intervalSeconds'
+  | 'repository.webhook.disabled';
 
 type GenericFormPath = string;
 type GenericFormErrors<T extends GenericFormPath> = Array<[T, { message: string }]>;

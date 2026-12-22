@@ -31,12 +31,13 @@ concurrency:
 env:
   # community-triage logic version this repo is pinned to. Bump deliberately;
   # re-resolve with: git ls-remote https://github.com/grafana/community-triage main
-  TRIAGE_REF: 95ae47424472d4e243e28a94169703b1f51b9bf8 # trufflehog:ignore
+  TRIAGE_REF: 731d2165cbef41d1d0b82f3c704a42fa0786ee49 # trufflehog:ignore
 
 jobs:
   digest:
     name: Generate FR weekly digest
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     permissions:
       contents: read  # checkout config + community-triage logic
       issues: read    # query feature request issues
@@ -168,7 +169,7 @@ jobs:
         continue-on-error: true
         env:
           WARP_IP: ${{ steps.egress.outputs.warp_ip }}
-          DATA_FILE: ${{ steps.fetch-frs.outputs.data_file }}
+          DATA_FILE: ${{ steps.fetch-frs.outputs.agent_file || steps.fetch-frs.outputs.data_file }}
         run: |
           mkdir -p /tmp/oz-output /tmp/oz-context
 

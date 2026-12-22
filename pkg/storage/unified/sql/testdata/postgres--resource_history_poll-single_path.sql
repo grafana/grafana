@@ -15,4 +15,5 @@ SELECT
     AND "resource" = 'res'
     AND "resource_version" > 1234
     ORDER BY "resource_version" ASC
+    LIMIT 100
 ;

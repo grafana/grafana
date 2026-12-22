@@ -17,6 +17,7 @@ import {
   sceneGraph,
   UrlSyncManager,
   type SceneObject,
+  SceneVariableSet,
 } from '@grafana/scenes';
 import {
   defaultAdhocVariableKind,
@@ -29,8 +30,8 @@ import {
   type Spec as DashboardV2Spec,
   type VariableKind,
 } from '@grafana/schema/apis/dashboard.grafana.app/v2';
-import { type DashboardWithAccessInfo } from 'app/features/dashboard/api/types';
 import { DashboardCodePane } from 'app/features/dashboard-scene/sidebar/DashboardCodePane';
+import { type DashboardWithAccessInfo } from 'app/features/dashboard/api/types';
 
 import { type DashboardScene } from '../../scene/DashboardScene';
 import { RowsLayoutManager } from '../../scene/layout-rows/RowsLayoutManager';
@@ -38,10 +39,16 @@ import { TabsLayoutManager } from '../../scene/layout-tabs/TabsLayoutManager';
 import { transformSaveModelSchemaV2ToScene } from '../../serialization/transformSaveModelSchemaV2ToScene';
 import { AddNewPane } from '../../sidebar/add-new/AddNewPane';
 import { findVizPanelByKey } from '../../utils/findVizPanel';
-import { toControlSourceRef } from '../../utils/predefinedVariables';
+import { fetchPredefinedVariables, getPredefinedOrigin, toControlSourceRef } from '../../utils/predefinedVariables';
 import { getEditableElementFor } from '../utils/getEditableElementFor';
+import { removeVariable } from '../variable/removeVariable';
 
 import { applyDashboardSpec } from './applyDashboardSpec';
+
+jest.mock('../../utils/predefinedVariables', () => ({
+  ...jest.requireActual('../../utils/predefinedVariables'),
+  fetchPredefinedVariables: jest.fn(),
+}));
 
 const variableDatasource = {
   name: 'Variables',
@@ -305,6 +312,16 @@ describe('applyDashboardSpec', () => {
     expect(scene.state.meta.libraryPanelRepeatUnresolved).toBe(undefined);
   });
 
+  it('keeps what a loader sets from where the dashboard is stored, which the spec cannot restate', () => {
+    const scene = buildScene(makeSpec('Old title'));
+    scene.setState({ meta: { ...scene.state.meta, provisioned: true, provisionedExternalId: 'dashboards/old.json' } });
+
+    applyDashboardSpec({ scene, spec: makeSpec('New title'), description: 'Apply spec', scope: 'code-pane' });
+
+    expect(scene.state.title).toBe('New title');
+    expect(scene.state.meta).toMatchObject({ provisioned: true, provisionedExternalId: 'dashboards/old.json' });
+  });
+
   it('applies the spec, and undo/redo toggle between the old and new scene', () => {
     const scene = buildScene(makeSpec('Old title'));
     const originalBody = scene.state.body;
@@ -429,7 +446,7 @@ describe('applyDashboardSpec', () => {
   it('rebinds panel selection by ID across layouts on apply, undo, and redo', () => {
     const scene = buildScene(makeRowsSpec('Dashboard'));
     const sidebar = scene.state.sidebar;
-    sidebar.selectObject(findVizPanelByKey(scene, 'panel-1')!);
+    sidebar.openElementSettings(findVizPanelByKey(scene, 'panel-1')!);
     const originalSelection = sidebar.state.selectionContext.selected;
     const originalPane = sidebar.state.openPane!;
     const originalPanel = sidebar.getSelectedObject();
@@ -457,7 +474,7 @@ describe('applyDashboardSpec', () => {
   it('closes the pane when a selected ID no longer exists', () => {
     const scene = buildScene(makeRowsSpec('Dashboard'));
     const sidebar = scene.state.sidebar;
-    sidebar.selectObject(findVizPanelByKey(scene, 'panel-1')!);
+    sidebar.openElementSettings(findVizPanelByKey(scene, 'panel-1')!);
     expect(sidebar.state.openPane?.getId()).toBe('element');
 
     applyDashboardSpec({ scene, spec: makeSpec('Empty dashboard'), description: 'Apply spec', scope: 'code-pane' });
@@ -471,7 +488,7 @@ describe('applyDashboardSpec', () => {
     const scene = buildScene(makeRowsSpec('Dashboard'));
     const sidebar = scene.state.sidebar;
     const originalPanel = findVizPanelByKey(scene, 'panel-1')!;
-    sidebar.selectObject(originalPanel);
+    sidebar.openElementSettings(originalPanel);
 
     applyDashboardSpec({ scene, spec: makeTabsSpec('Dashboard'), description: 'Apply spec', scope: 'code-pane' });
     getEditableElementFor(sidebar.getSelectedObject())!.onChangeName!('Renamed after rebuild');
@@ -483,7 +500,7 @@ describe('applyDashboardSpec', () => {
   it('preserves multiple selected IDs and closes the pane if any selected panel is removed', () => {
     const scene = buildScene(makeRowsSpec('Dashboard'));
     const sidebar = scene.state.sidebar;
-    sidebar.selectObject(findVizPanelByKey(scene, 'panel-1')!);
+    sidebar.openElementSettings(findVizPanelByKey(scene, 'panel-1')!);
     sidebar.selectObject(findVizPanelByKey(scene, 'panel-2')!, { multi: true });
 
     applyDashboardSpec({ scene, spec: makeTabsSpec('Dashboard'), description: 'Apply spec', scope: 'code-pane' });
@@ -498,6 +515,27 @@ describe('applyDashboardSpec', () => {
 
     expect(sidebar.state.selectionContext.selected).toEqual([]);
     expect(sidebar.state.openPane).toBeUndefined();
+  });
+
+  it('shows the global variable a restored local hid once the local is removed after an undo', async () => {
+    jest.mocked(fetchPredefinedVariables).mockResolvedValue([globalVariable('env', ['dev', 'prod'])]);
+    const localEnv = defaultCustomVariableKind();
+    localEnv.spec = { ...localEnv.spec, name: 'env', query: 'x,y' };
+    const scene = buildScene({ ...makeSpec('With local env'), variables: [localEnv] });
+    await scene.setUseCrossDashboardVariables({ global: ['env'], folder: 'none' });
+
+    applyDashboardSpec({ scene, spec: makeSpec('Without local env'), description: 'Apply spec', scope: 'code-pane' });
+    await settle();
+    scene.state.sidebar.undoAction();
+    const variableSet = sceneGraph.getVariables(scene);
+    if (!(variableSet instanceof SceneVariableSet)) {
+      throw new Error('expected a variable set');
+    }
+    removeVariable({ source: variableSet, removedObject: variableSet.getByName('env')! });
+
+    expect(variableSet.state.variables.map((v) => [v.state.name, getPredefinedOrigin(v.state.origin)?.type])).toEqual([
+      ['env', 'global'],
+    ]);
   });
 
   describe('with url sync', () => {

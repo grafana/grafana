@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -13,6 +14,7 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/trace"
+	genericapirequest "k8s.io/apiserver/pkg/endpoints/request"
 	k8scommon "k8s.io/kube-openapi/pkg/common"
 	"k8s.io/kube-openapi/pkg/spec3"
 	"k8s.io/kube-openapi/pkg/validation/spec"
@@ -39,21 +41,61 @@ type accessControlCheck struct {
 	name     string // user UID of the resource being checked
 }
 
-// Only verbs whose relation is defined on the authz model's "user" type may be
-// checked here. A check for a relation the type lacks fails the whole batch
-// (e.g. "relation 'user#create' not found"), blanking out all access control
-// metadata. The "user" type defines only get/update/delete, so VerbCreate
-// (org.users:add) and VerbGetPermissions (users.permissions:read) are omitted.
+// Checks are per user, so only verbs whose relation is defined on the authz
+// model's "user" type may be listed here. That type defines get, update,
+// delete, get_permissions and set_permissions; VerbCreate (org.users:add) is
+// omitted because it has no per-object relation and is governed by the
+// group_resource.
 var userAccessControlChecks = []accessControlCheck{
 	{action: "org.users:read", group: iamv0.GROUP, resource: "users", verb: utils.VerbList},
 	{action: "org.users:remove", group: iamv0.GROUP, resource: "users", verb: utils.VerbDelete},
 	{action: "org.users:write", group: iamv0.GROUP, resource: "users", verb: utils.VerbUpdate},
+	{action: "users.permissions:read", group: iamv0.GROUP, resource: "users", verb: utils.VerbGetPermissions},
 	{action: "users.roles:read", group: iamv0.GROUP, resource: "rolebindings", verb: utils.VerbList},
 }
 
-// AuthLabelProvider resolves the most recently used auth module per user.
+// AuthLabelProvider returns the most recent auth module per user, keyed by hit name (user UID).
 type AuthLabelProvider interface {
+	GetAuthModules(ctx context.Context, namespace string, hits []iamv0.GetSearchUsersUserHit) (map[string]string, error)
+}
+
+type loginStoreAuthLabels struct {
+	store interface {
+		GetUsersRecentlyUsedLabel(ctx context.Context, query login.GetUserLabelsQuery) (map[int64]string, error)
+	}
+}
+
+// NewLoginStoreAuthLabels adapts a reader keyed by legacy user ID; hits without an internal ID are skipped.
+func NewLoginStoreAuthLabels(store interface {
 	GetUsersRecentlyUsedLabel(ctx context.Context, query login.GetUserLabelsQuery) (map[int64]string, error)
+}) AuthLabelProvider {
+	if store == nil {
+		return nil
+	}
+	return loginStoreAuthLabels{store: store}
+}
+
+func (p loginStoreAuthLabels) GetAuthModules(ctx context.Context, _ string, hits []iamv0.GetSearchUsersUserHit) (map[string]string, error) {
+	ids := make([]int64, 0, len(hits))
+	for _, hit := range hits {
+		if hit.InternalId > 0 {
+			ids = append(ids, hit.InternalId)
+		}
+	}
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	modules, err := p.store.GetUsersRecentlyUsedLabel(ctx, login.GetUserLabelsQuery{UserIDs: ids})
+	if err != nil {
+		return nil, err
+	}
+	result := make(map[string]string, len(modules))
+	for _, hit := range hits {
+		if module, ok := modules[hit.InternalId]; ok {
+			result[hit.Name] = module
+		}
+	}
+	return result, nil
 }
 
 type SearchHandler struct {
@@ -260,46 +302,25 @@ func (s *SearchHandler) DoSearch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	limit := common.DefaultListLimit
-	offset := 0
-	page := 1
-	if queryParams.Has("limit") {
-		limit, _ = strconv.Atoi(queryParams.Get("limit"))
-	}
-	if queryParams.Has("offset") {
-		offset, _ = strconv.Atoi(queryParams.Get("offset"))
-		if offset > 0 && limit > 0 {
-			page = (offset / limit) + 1
-		}
-	} else if queryParams.Has("page") {
-		page, _ = strconv.Atoi(queryParams.Get("page"))
-		offset = (page - 1) * limit
-	}
-
-	if limit > common.MaxListLimit {
-		http.Error(w, fmt.Sprintf("limit parameter exceeds maximum of %d", common.MaxListLimit), http.StatusBadRequest)
+	limit, offset, err := parsePagination(queryParams)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
 
-	if limit < 1 {
-		limit = common.DefaultListLimit
-	}
-
 	query := SearchQuery{
-		Namespace: requester.GetNamespace(),
+		Namespace: requestNamespace(ctx, requester),
 		Query:     queryParams.Get("query"),
-		Limit:     int64(limit),
-		Page:      int64(page),
-		Offset:    int64(offset),
+		Limit:     limit,
+		Offset:    offset,
 		Sort:      queryParams["sort"],
 	}
 	if !queryParams.Has("sort") {
 		query.Sort = []string{"login"}
 	}
 
-	span.SetAttributes(attribute.Int("limit", limit),
-		attribute.Int("page", page),
-		attribute.Int("offset", offset),
+	span.SetAttributes(attribute.Int64("limit", limit),
+		attribute.Int64("offset", offset),
 		attribute.String("query", query.Query))
 
 	backend, err := s.client.Resolve(ctx)
@@ -317,7 +338,7 @@ func (s *SearchHandler) DoSearch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	s.addAuthLabels(ctx, result.Hits)
+	s.addAuthLabels(ctx, query.Namespace, result.Hits)
 
 	if queryParams.Get("accesscontrol") == "true" && s.accessClient != nil {
 		if err := s.stampAccessControl(ctx, requester, result.Hits); err != nil {
@@ -329,8 +350,53 @@ func (s *SearchHandler) DoSearch(w http.ResponseWriter, r *http.Request) {
 	s.write(w, result)
 }
 
+// parsePagination reads the limit and offset, falling back to defaults for out of range
+// values like the legacy search. Only non-integers are rejected. Offset wins over page.
+func parsePagination(params url.Values) (limit, offset int64, err error) {
+	limit = common.DefaultListLimit
+	if v := params.Get("limit"); v != "" {
+		if limit, err = strconv.ParseInt(v, 10, 64); err != nil {
+			return 0, 0, fmt.Errorf("invalid limit %q", v)
+		}
+	}
+	if limit > common.MaxListLimit {
+		return 0, 0, fmt.Errorf("limit parameter exceeds maximum of %d", common.MaxListLimit)
+	}
+	if limit < 1 {
+		limit = common.DefaultListLimit
+	}
+
+	if v := params.Get("offset"); v != "" {
+		if offset, err = strconv.ParseInt(v, 10, 64); err != nil {
+			return 0, 0, fmt.Errorf("invalid offset %q", v)
+		}
+		return limit, max(offset, 0), nil
+	}
+
+	page := int64(1)
+	if v := params.Get("page"); v != "" {
+		if page, err = strconv.ParseInt(v, 10, 64); err != nil {
+			return 0, 0, fmt.Errorf("invalid page %q", v)
+		}
+	}
+	page = max(page, 1)
+	if page-1 > math.MaxInt64/limit {
+		return 0, 0, fmt.Errorf("page %d is out of range", page)
+	}
+	return limit, (page - 1) * limit, nil
+}
+
+// requestNamespace is the namespace the route is authorized against. Callers whose
+// identity namespace is a wildcard do not carry the tenant's namespace themselves.
+func requestNamespace(ctx context.Context, requester identity.Requester) string {
+	if ns := genericapirequest.NamespaceValue(ctx); ns != "" {
+		return ns
+	}
+	return requester.GetNamespace()
+}
+
 func (s *SearchHandler) stampAccessControl(ctx context.Context, requester identity.Requester, hits []iamv0.GetSearchUsersUserHit) error {
-	namespace := requester.GetNamespace()
+	namespace := requestNamespace(ctx, requester)
 
 	items := func(yield func(accessControlCheck) bool) {
 		for _, hit := range hits {
@@ -373,29 +439,19 @@ func (s *SearchHandler) stampAccessControl(ctx context.Context, requester identi
 	return nil
 }
 
-func (s *SearchHandler) addAuthLabels(ctx context.Context, hits []iamv0.GetSearchUsersUserHit) {
+func (s *SearchHandler) addAuthLabels(ctx context.Context, namespace string, hits []iamv0.GetSearchUsersUserHit) {
 	if s.authLabel == nil || len(hits) == 0 {
 		return
 	}
 
-	ids := make([]int64, 0, len(hits))
-	for _, hit := range hits {
-		if hit.InternalId > 0 {
-			ids = append(ids, hit.InternalId)
-		}
-	}
-	if len(ids) == 0 {
-		return
-	}
-
-	modules, err := s.authLabel.GetUsersRecentlyUsedLabel(ctx, login.GetUserLabelsQuery{UserIDs: ids})
+	modules, err := s.authLabel.GetAuthModules(ctx, namespace, hits)
 	if err != nil {
 		s.log.Warn("failed to get user auth labels", "error", err)
 		return
 	}
 
 	for i := range hits {
-		if module, ok := modules[hits[i].InternalId]; ok {
+		if module, ok := modules[hits[i].Name]; ok {
 			hits[i].AuthLabels = []string{login.GetAuthProviderLabel(module)}
 		}
 	}
