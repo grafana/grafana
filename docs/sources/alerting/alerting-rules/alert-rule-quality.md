@@ -93,13 +93,15 @@ Enabling enforcement doesn't stop existing rules from evaluating or sending noti
 ### Where enforcement applies
 
 Enforcement applies to alert rule writes made in the Grafana rule editor, with Terraform, with `kubectl`, and through the Alerting provisioning HTTP API, including requests that set the `X-Disable-Provenance` header.
-Pausing a rule and moving it to another folder or group are writes too.
+Moving a rule to another folder or group counts as a write.
+The ruler API skips enforcement when pausing is the only change. Resuming a rule can still be rejected.
 
 File provisioning, Git Sync, Prometheus rule imports that don't set `X-Disable-Provenance`, and the Import to Grafana-managed wizard aren't enforced, but the resulting rules can still have quality findings.
 
 A rejected write returns a short message and a list of the rejected rules.
 Each entry has the rule, its folder and group, and the missing fields, with the policies that require each one.
-The rule editor shows this list with links to the rules and to the policy settings.
+In the rule editor, Grafana shows which policies require each missing field next to its input and focuses the first missing input.
+When editing a rule group, Grafana lists the affected rules and links to them so you can make the changes.
 
 ## Team policies
 

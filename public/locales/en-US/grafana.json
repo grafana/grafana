@@ -3472,6 +3472,8 @@
       "title-unknown-error": "Unknown error"
     },
     "rule-quality-rejection": {
+      "field-required": "Required by an alert rule quality policy",
+      "field-required-by": "Required by {{policies}}",
       "folder-link": "Open folder",
       "group": "in group {{group}}",
       "required-by": "required by {{policies}}",

@@ -208,6 +208,46 @@ describe('AlertRuleForm — alerting.gmaOnlyListView on (k8s rules API)', () => 
     expect(replaceSpy).not.toHaveBeenCalled();
   });
 
+  it('focuses the rejected runbook input and keeps the alert draft', async () => {
+    setCreateGrafanaRuleResolver(() =>
+      HttpResponse.json(
+        {
+          kind: 'Status',
+          reason: 'BadRequest',
+          message: 'Alert rule quality policy not met',
+          details: {
+            causes: [
+              {
+                reason: 'RuleQualityPolicyViolation',
+                message: JSON.stringify({
+                  title: 'my new rule',
+                  folderUID: folderA.uid,
+                  missingFields: [
+                    { field: 'annotations.runbook_url', policies: [{ name: 'Platform', uid: 'platform' }] },
+                    { field: 'annotations.service', policies: [{ name: 'Platform', uid: 'platform' }] },
+                  ],
+                }),
+              },
+            ],
+          },
+        },
+        { status: 400 }
+      )
+    );
+
+    const { user } = renderForm();
+    await fillRuleBasics(user);
+    await user.click(ui.buttons.save.get());
+
+    const runbook = await screen.findByRole('textbox', { name: 'Runbook URL' });
+    expect(runbook).toHaveAccessibleDescription('Required by Platform');
+    expect(runbook).toHaveFocus();
+    expect(screen.getByRole('textbox', { name: 'service' })).toHaveAccessibleDescription('Required by Platform');
+    expect(ui.inputs.name.get()).toHaveValue('my new rule');
+    expect(ui.inputs.annotationValue(1).get()).toHaveValue('some description');
+    expect(screen.queryByText('The rule does not meet the alert rule quality policy')).not.toBeInTheDocument();
+  });
+
   it('saves an existing grouped alert rule through the ruler API, in its group', async () => {
     setReplaceGrafanaRuleResolver(failWith('k8s rules API was used'));
     setUpdateGrafanaRulerRuleNamespaceResolver(rulerUpdated(grafanaRulerRule.grafana_alert.uid));
@@ -470,6 +510,43 @@ describe('AlertRuleForm — alerting.gmaOnlyListView off (ruler API)', () => {
     await user.click(ui.buttons.save.get());
 
     expect(await screen.findByText(/Rule updated successfully/i)).toBeInTheDocument();
+  });
+
+  it('lets the user fix a rejected label without opening the labels editor', async () => {
+    setUpdateGrafanaRulerRuleNamespaceResolver(async ({ request }) => {
+      const body = await request.json();
+      const draft = body.rules.find((rule) => 'grafana_alert' in rule && rule.grafana_alert.title === 'my new rule');
+      if (draft?.labels?.team === 'alerting') {
+        return HttpResponse.json({ message: 'updated', created: ['my-new-rule'], updated: [] });
+      }
+      return HttpResponse.json(
+        {
+          message: 'Alert rule quality policy not met',
+          details: [
+            {
+              title: 'my new rule',
+              folderUID: folderA.uid,
+              missingFields: [{ field: 'labels.team', policies: [{ name: 'Platform', uid: 'platform' }] }],
+            },
+          ],
+        },
+        { status: 400 }
+      );
+    });
+
+    const { user } = renderForm();
+    await fillRuleBasics(user);
+    await selectGroup(user);
+    await user.click(ui.buttons.save.get());
+
+    const team = await screen.findByRole('textbox', { name: /^team\b/ });
+    expect(team).toHaveAccessibleDescription('Required by Platform');
+    expect(team).toHaveFocus();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    await user.type(team, 'alerting');
+    await user.click(ui.buttons.save.get());
+
+    expect(await screen.findByText('Rule added successfully')).toBeInTheDocument();
   });
 
   it('surfaces a form-level error notification when the legacy ruler call fails and does not redirect', async () => {
