@@ -83,12 +83,20 @@ func (o *widgetV0) DeepCopyObject() runtime.Object {
 }
 
 var widgetKinds = []v3resource.Kind{
-	{Schema: v3resource.NewSimpleSchema(widgetGroup, "v0alpha1", &widgetV0{}, &v3resource.TypedList[*widgetV0]{}, v3resource.WithKind("Widget"))},
-	{Schema: v3resource.NewSimpleSchema(widgetGroup, "v1", &widgetV1{}, &v3resource.TypedList[*widgetV1]{}, v3resource.WithKind("Widget"),
-		v3resource.WithSelectableFields([]v3resource.SelectableField{{
+	{
+		Group: widgetGroup, Version: "v0alpha1", Kind: "Widget",
+		NewObject: func() runtime.Object { return &widgetV0{} },
+		NewList:   func() v3resource.ListObject { return &v3resource.TypedList[*widgetV0]{} },
+	},
+	{
+		Group: widgetGroup, Version: "v1", Kind: "Widget",
+		NewObject: func() runtime.Object { return &widgetV1{} },
+		NewList:   func() v3resource.ListObject { return &v3resource.TypedList[*widgetV1]{} },
+		SelectableFields: []v3resource.SelectableField{{
 			FieldSelector:  ".spec.title",
 			FieldValueFunc: func(obj runtime.Object) (string, error) { return obj.(*widgetV1).Spec.Title, nil },
-		}}))},
+		}},
+	},
 }
 
 func widgetManifest() sdkmanifest.GroupDefinition {
@@ -236,7 +244,16 @@ func TestKindsFromV3(t *testing.T) {
 	assert.True(t, v1.Namespaced)
 	assert.Equal(t, []string{"status"}, v1.Subresources)
 	assert.IsType(t, &widgetV1{}, v1.ZeroValue())
+	assert.IsType(t, &v3resource.TypedList[*widgetV1]{}, v1.ZeroListValue())
 	require.Len(t, v1.SelectableFields, 1)
+
+	missingObject, missingList := widgetKinds[1], widgetKinds[1]
+	missingObject.NewObject = nil
+	missingList.NewList = nil
+	for _, k := range []v3resource.Kind{missingObject, missingList} {
+		_, err := KindsFromV3(md, []v3resource.Kind{k})
+		require.ErrorContains(t, err, "requires NewObject and NewList")
+	}
 
 	md.Versions[1].Kinds[0].Scope = "Cluster"
 	kinds, err = KindsFromV3(md, widgetKinds)

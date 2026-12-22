@@ -11,8 +11,8 @@ import (
 	"github.com/urfave/cli/v2"
 	"k8s.io/kube-openapi/pkg/spec3"
 
+	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest/manifestio"
 	sdkopenapi "github.com/grafana/grafana-plugin-sdk-go/v3/openapi"
-	sdkplugin "github.com/grafana/grafana-plugin-sdk-go/v3/plugin"
 	"github.com/grafana/grafana/pkg/cmd/grafana-cli/logger"
 	"github.com/grafana/grafana/pkg/services/pluginsintegration/pluginroute"
 	"github.com/grafana/grafana/pkg/setting"
@@ -96,7 +96,7 @@ func openAPISpecs(c *cli.Context, target string) ([]openAPISpec, error) {
 			return nil, err
 		}
 		defer func() { _ = file.Close() }()
-		pm, err := sdkplugin.ReadPluginManifest(file)
+		pm, err := manifestio.Read(file)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", target, err)
 		}

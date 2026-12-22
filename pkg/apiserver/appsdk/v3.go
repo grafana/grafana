@@ -81,15 +81,15 @@ func V3ManifestData(group sdkmanifest.GroupDefinition) (*app.ManifestData, error
 
 // KindsFromV3 describes grafana-plugin-sdk-go/v3 kinds for the installer. The
 // resource name and scope of each kind come from its entry in manifest, so that
-// they do not depend on what the SDK version's schemas carry. Subresources are
+// they do not depend on the SDK kind's resource and scope fields. Subresources are
 // the fields of the kind's Go type besides metadata and spec.
 func KindsFromV3(manifest *app.ManifestData, kinds []v3resource.Kind) ([]Kind, error) {
 	out := make([]Kind, 0, len(kinds))
 	for _, k := range kinds {
-		if k.Group() != manifest.Group {
+		if k.Group != manifest.Group {
 			return nil, fmt.Errorf("kind %s is not in the manifest's group %s", k.GroupVersionKind(), manifest.Group)
 		}
-		mk, ok := manifestVersionKind(manifest, k.Version(), k.Kind())
+		mk, ok := manifestVersionKind(manifest, k.Version, k.Kind)
 		if !ok {
 			return nil, fmt.Errorf("kind %s is not in the manifest", k.GroupVersionKind())
 		}
@@ -100,17 +100,20 @@ func KindsFromV3(manifest *app.ManifestData, kinds []v3resource.Kind) ([]Kind, e
 		if resourceName == "" {
 			return nil, fmt.Errorf("kind %s has no resource name in the manifest", k.GroupVersionKind())
 		}
+		if k.NewObject == nil || k.NewList == nil {
+			return nil, fmt.Errorf("kind %s requires NewObject and NewList", k.GroupVersionKind())
+		}
 		kind := Kind{
-			Group:         k.Group(),
-			Version:       k.Version(),
-			Kind:          k.Kind(),
+			Group:         k.Group,
+			Version:       k.Version,
+			Kind:          k.Kind,
 			Plural:        resourceName,
 			Namespaced:    !strings.EqualFold(mk.Scope, "Cluster"),
-			Subresources:  StructSubresources(k.ZeroValue()),
-			ZeroValue:     k.ZeroValue,
-			ZeroListValue: func() runtime.Object { return k.ZeroListValue() },
+			Subresources:  StructSubresources(k.NewObject()),
+			ZeroValue:     k.NewObject,
+			ZeroListValue: func() runtime.Object { return k.NewList() },
 		}
-		for _, f := range k.SelectableFields() {
+		for _, f := range k.SelectableFields {
 			kind.SelectableFields = append(kind.SelectableFields, SelectableField{
 				FieldSelector:  f.FieldSelector,
 				FieldValueFunc: f.FieldValueFunc,

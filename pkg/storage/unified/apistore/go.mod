@@ -4,11 +4,11 @@ go 1.27.5
 
 require (
 	github.com/bwmarrin/snowflake v0.3.0
-	github.com/grafana/authlib v0.0.0-20261215163247-eb72f3808904
-	github.com/grafana/authlib/types v0.0.0-20261211011153-4b874a68d322
+	github.com/grafana/authlib v0.0.0-20261219071304-dc464b17feec
+	github.com/grafana/authlib/types v0.0.0-20261219071304-dc464b17feec
 	github.com/grafana/dskit v0.0.0-20260907092321-7585a53bb600
-	github.com/grafana/grafana-app-sdk v0.68.1
-	github.com/grafana/grafana-app-sdk/logging v0.68.1
+	github.com/grafana/grafana-app-sdk v0.68.2
+	github.com/grafana/grafana-app-sdk/logging v0.68.2
 	github.com/grafana/grafana/apps/alerting/alertrulequality v0.0.0-20260930150852-c73965d1f90d
 	github.com/grafana/grafana/apps/dashboard v0.0.0-20260930150852-c73965d1f90d
 	github.com/grafana/grafana/apps/folder v0.0.0-20260930143952-2d0116f02123
@@ -85,7 +85,7 @@ require (
 	github.com/jaegertracing/jaeger-idl v0.14.0 // indirect
 	github.com/json-iterator/go v1.1.12 // indirect
 	github.com/jszwedko/go-datemath v0.1.1-0.20260113213115-7f666eef0523 // indirect
-	github.com/klauspost/compress v1.20.5 // indirect
+	github.com/klauspost/compress v1.21.0 // indirect
 	github.com/klauspost/cpuid/v2 v2.4.2 // indirect
 	github.com/kylelemons/godebug v1.1.0 // indirect
 	github.com/mattetti/filebuffer v1.0.1 // indirect

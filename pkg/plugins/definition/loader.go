@@ -14,7 +14,7 @@ import (
 	appmanifestV1alpha2 "github.com/grafana/grafana-app-sdk/app/appmanifest/v1alpha2"
 	"github.com/grafana/grafana-plugin-sdk-go/backend"
 	"github.com/grafana/grafana-plugin-sdk-go/experimental/pluginschema"
-	sdkplugin "github.com/grafana/grafana-plugin-sdk-go/v3/plugin"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest/manifestio"
 	"github.com/grafana/grafana/pkg/apimachinery/manifestcompat"
 	"github.com/grafana/grafana/pkg/plugins"
 	"github.com/grafana/grafana/pkg/plugins/manager/sources"
@@ -203,7 +203,7 @@ func readRootFile(rootfs fs.FS, name string) ([]byte, error) {
 // parsePluginManifest decodes the PluginManifest a plugin ships as
 // plugin.api.json into one app manifest per API group. The SDK validates it.
 func parsePluginManifest(raw []byte, pluginID string) ([]*app.ManifestData, error) {
-	pm, err := sdkplugin.ReadPluginManifest(bytes.NewReader(raw))
+	pm, err := manifestio.Read(bytes.NewReader(raw))
 	if err != nil {
 		return nil, err
 	}

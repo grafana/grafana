@@ -14,7 +14,7 @@ import (
 
 	"github.com/grafana/grafana-app-sdk/app"
 	"github.com/grafana/grafana-app-sdk/routes"
-	sdkplugin "github.com/grafana/grafana-plugin-sdk-go/v3/plugin"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest/manifestio"
 	"github.com/grafana/grafana/pkg/apimachinery/manifestcompat"
 	"github.com/grafana/grafana/pkg/plugins"
 )
@@ -144,7 +144,7 @@ func deriveSettings(data plugins.JSONData, paths map[string]spec3.PathProps) (*a
 	if err != nil {
 		return nil, err
 	}
-	group, err := sdkplugin.DeriveSettingsFromPluginJSON(bytes.NewReader(raw), paths)
+	group, err := manifestio.SettingsFromPluginJSON(bytes.NewReader(raw), paths)
 	if err != nil {
 		return nil, err
 	}
