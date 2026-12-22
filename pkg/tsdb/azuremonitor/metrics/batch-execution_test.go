@@ -208,6 +208,56 @@ func TestExecuteBatchTimeSeriesQuery(t *testing.T) {
 		assert.NoError(t, resp.Responses["A"].Error)
 	})
 
+	t.Run("custom namespace equal to the metric namespace still uses the batch API", func(t *testing.T) {
+		// Regression: queries saved by earlier versions of the query editor carry
+		// the resource's own namespace in customNamespace. Such a multi-resource
+		// query must go to metrics:getBatch, not fan out to one ARM call per resource.
+		id1 := "/subscriptions/sub-123/resourcegroups/rg/providers/microsoft.compute/virtualmachines/vm1"
+		id2 := "/subscriptions/sub-123/resourcegroups/rg/providers/microsoft.compute/virtualmachines/vm2"
+
+		var mu sync.Mutex
+		var batchCalls, armMetricCalls int
+		var batchNamespace string
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			mu.Lock()
+			defer mu.Unlock()
+			switch {
+			case r.URL.Path == "/subscriptions/sub-123/metrics:getBatch":
+				batchCalls++
+				batchNamespace = r.URL.Query().Get("metricnamespace")
+				_, _ = w.Write(batchSuccessResponse([]string{id1, id2}, 42.0))
+			case strings.HasSuffix(r.URL.Path, "/providers/microsoft.insights/metrics"):
+				armMetricCalls++
+				w.WriteHeader(http.StatusInternalServerError)
+			default:
+				_, _ = w.Write([]byte(`{"displayName":"My Subscription"}`))
+			}
+		}))
+		defer srv.Close()
+
+		q := makeBatchQuery("A", "sub-123", "eastus", []dataquery.AzureMonitorResource{
+			{Subscription: strPtr("sub-123"), ResourceGroup: strPtr("rg"), ResourceName: strPtr("vm1"), Region: strPtr("eastus")},
+			{Subscription: strPtr("sub-123"), ResourceGroup: strPtr("rg"), ResourceName: strPtr("vm2"), Region: strPtr("eastus")},
+		})
+		var model dataquery.AzureMonitorQuery
+		require.NoError(t, json.Unmarshal(q.JSON, &model))
+		// As saved by earlier versions of the query editor, here in lower case.
+		model.AzureMonitor.CustomNamespace = strPtr("microsoft.compute/virtualmachines")
+		raw, err := json.Marshal(model)
+		require.NoError(t, err)
+		q.JSON = raw
+
+		resp, err := ds.ExecuteTimeSeriesQuery(stubBatchFlag(t, true), []backend.DataQuery{q}, makeBatchDsInfo(srv), &http.Client{}, "", false)
+		require.NoError(t, err)
+		dr := resp.Responses["A"]
+		require.NoError(t, dr.Error)
+		assert.Len(t, dr.Frames, 2)
+		assert.Equal(t, 1, batchCalls, "the query must be sent to metrics:getBatch")
+		assert.Equal(t, 0, armMetricCalls, "the query must not fan out to per-resource ARM calls")
+		assert.Equal(t, "microsoft.compute/virtualmachines", batchNamespace, "the batch request asks for the resource's namespace")
+	})
+
 	t.Run("empty batch response still assigns a response entry per refID", func(t *testing.T) {
 		// Regression: a successful batch that parses to zero frames (e.g. empty
 		// timeseries for the window) must still leave an entry for the refID,
@@ -522,6 +572,12 @@ func TestIsBatchableModel(t *testing.T) {
 	}{
 		{"standard resource-type namespace is batchable", "Microsoft.Compute/virtualMachines", nil, true},
 		{"custom namespace is not batchable", "Microsoft.Compute/virtualMachines", strPtr("myCustomNs"), false},
+		{"custom namespace without a metric namespace is not batchable", "", strPtr("myCustomNs"), false},
+		{"empty custom namespace is batchable", "Microsoft.Compute/virtualMachines", strPtr(""), true},
+		// Queries saved by earlier versions of the query editor can carry the
+		// resource's own namespace in customNamespace.
+		{"custom namespace equal to the metric namespace is batchable", "microsoft.dbforpostgresql/flexibleservers", strPtr("microsoft.dbforpostgresql/flexibleservers"), true},
+		{"custom namespace equal to the metric namespace ignores case", "Microsoft.DBforPostgreSQL/flexibleServers", strPtr("microsoft.dbforpostgresql/flexibleservers"), true},
 		{"guest OS metrics are not batchable", "azure.vm.windows.guestmetrics", nil, false},
 		{"guest OS namespace match is case-insensitive", "Azure.VM.Linux.GuestMetrics", nil, false},
 		{"WAD namespace is not batchable", "WAD", nil, false},
@@ -546,6 +602,126 @@ func TestIsBatchableModel(t *testing.T) {
 		}}
 		assert.False(t, isBatchableModel(m))
 	})
+}
+
+func TestNonBatchableReason(t *testing.T) {
+	vm := []dataquery.AzureMonitorResource{{Subscription: strPtr("sub-123"), ResourceGroup: strPtr("rg"), ResourceName: strPtr("vm1")}}
+	tests := []struct {
+		name  string
+		model dataquery.AzureMonitorQuery
+		want  string
+	}{
+		{"batchable", dataquery.AzureMonitorQuery{AzureMonitor: &dataquery.AzureMetricQuery{MetricNamespace: strPtr("Microsoft.Compute/virtualMachines"), Resources: vm}}, ""},
+		{"resource namespace in customNamespace", dataquery.AzureMonitorQuery{AzureMonitor: &dataquery.AzureMetricQuery{MetricNamespace: strPtr("Microsoft.Compute/virtualMachines"), CustomNamespace: strPtr("microsoft.compute/virtualmachines"), Resources: vm}}, ""},
+		{"no azureMonitor object", dataquery.AzureMonitorQuery{}, "no azureMonitor object"},
+		{"no resources", dataquery.AzureMonitorQuery{AzureMonitor: &dataquery.AzureMetricQuery{MetricNamespace: strPtr("Microsoft.Compute/virtualMachines")}}, "no resources (subscription-scoped or legacy query)"},
+		{"custom namespace", dataquery.AzureMonitorQuery{AzureMonitor: &dataquery.AzureMetricQuery{MetricNamespace: strPtr("Microsoft.Compute/virtualMachines"), CustomNamespace: strPtr("azure.vm.linux.guestmetrics"), Resources: vm}}, "customNamespace differs from metricNamespace"},
+		{"guest OS namespace", dataquery.AzureMonitorQuery{AzureMonitor: &dataquery.AzureMetricQuery{MetricNamespace: strPtr("azure.vm.windows.guestmetrics"), Resources: vm}}, "Guest OS or Windows Azure Diagnostics namespace"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, nonBatchableReason(tt.model))
+		})
+	}
+}
+
+func TestExecuteBatchTimeSeriesQueryLogsNonBatchableQueries(t *testing.T) {
+	resourceID := "/subscriptions/sub-123/resourcegroups/rg/providers/microsoft.compute/virtualmachines/vm1"
+	armResponse := loadTestFile(t, "azuremonitor/1-azure-monitor-response-avg.json")
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/metrics:getBatch"):
+			_, _ = w.Write(batchSuccessResponse([]string{resourceID}, 10.0))
+		case strings.HasSuffix(r.URL.Path, "/providers/microsoft.insights/metrics"):
+			b, _ := json.Marshal(armResponse)
+			_, _ = w.Write(b)
+		default:
+			_, _ = w.Write([]byte(`{"displayName":"My Subscription"}`))
+		}
+	}))
+	defer srv.Close()
+
+	resources := []dataquery.AzureMonitorResource{
+		{Subscription: strPtr("sub-123"), ResourceGroup: strPtr("rg"), ResourceName: strPtr("vm1"), Region: strPtr("eastus")},
+	}
+	batchable := makeBatchQuery("A", "sub-123", "eastus", resources)
+	custom := makeBatchQuery("B", "sub-123", "eastus", resources)
+	var model dataquery.AzureMonitorQuery
+	require.NoError(t, json.Unmarshal(custom.JSON, &model))
+	model.AzureMonitor.CustomNamespace = strPtr("azure.vm.linux.guestmetrics")
+	raw, err := json.Marshal(model)
+	require.NoError(t, err)
+	custom.JSON = raw
+
+	logger := &debugRecorder{Logger: log.DefaultLogger}
+	ds := &AzureMonitorDatasource{Logger: logger}
+	_, err = ds.ExecuteTimeSeriesQuery(stubBatchFlag(t, true), []backend.DataQuery{batchable, custom}, makeBatchDsInfo(srv), &http.Client{}, "", false)
+	require.NoError(t, err)
+
+	var notBatched []map[string]any
+	for _, entry := range logger.debug {
+		if entry["msg"] == "metrics query can't use the Batch API; sending it to the ARM metrics endpoint" {
+			notBatched = append(notBatched, entry)
+		}
+	}
+	require.Len(t, notBatched, 1, "only the query with a custom namespace is logged")
+	assert.Equal(t, "B", notBatched[0]["refID"])
+	assert.Equal(t, "customNamespace differs from metricNamespace", notBatched[0]["reason"])
+	assert.Equal(t, "Microsoft.Compute/virtualMachines", notBatched[0]["metricNamespace"])
+	assert.Equal(t, "azure.vm.linux.guestmetrics", notBatched[0]["customNamespace"])
+}
+
+func TestExecuteTimeSeriesQueryLogsRouting(t *testing.T) {
+	resourceID := "/subscriptions/sub-123/resourcegroups/rg/providers/microsoft.compute/virtualmachines/vm1"
+	armResponse := loadTestFile(t, "azuremonitor/1-azure-monitor-response-avg.json")
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/metrics:getBatch"):
+			_, _ = w.Write(batchSuccessResponse([]string{resourceID}, 1.0))
+		case strings.HasSuffix(r.URL.Path, "/providers/microsoft.insights/metrics"):
+			b, _ := json.Marshal(armResponse)
+			_, _ = w.Write(b)
+		default:
+			_, _ = w.Write([]byte(`{"displayName":"My Subscription"}`))
+		}
+	}))
+	defer srv.Close()
+	q := makeBatchQuery("A", "sub-123", "eastus", []dataquery.AzureMonitorResource{
+		{Subscription: strPtr("sub-123"), ResourceGroup: strPtr("rg"), ResourceName: strPtr("vm1"), Region: strPtr("eastus")},
+	})
+
+	tests := []struct {
+		name         string
+		batchEnabled bool
+		wantMsg      string
+		wantAPI      string
+	}{
+		{"batch API on", true, "routing metrics queries to the Batch data-plane API", "batch"},
+		{"batch API off", false, "routing metrics queries to the ARM control-plane API", "arm"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dsInfo := makeBatchDsInfo(srv)
+			dsInfo.Settings.BatchAPIEnabled = tt.batchEnabled
+			logger := &debugRecorder{Logger: log.DefaultLogger}
+			ds := &AzureMonitorDatasource{Logger: logger}
+			_, err := ds.ExecuteTimeSeriesQuery(stubBatchFlag(t, true), []backend.DataQuery{q}, dsInfo, &http.Client{}, srv.URL, false)
+			require.NoError(t, err)
+
+			var routing []map[string]any
+			for _, entry := range logger.debug {
+				if msg, _ := entry["msg"].(string); strings.HasPrefix(msg, "routing metrics queries") {
+					routing = append(routing, entry)
+				}
+			}
+			require.Len(t, routing, 1, "each request logs one routing line")
+			assert.Equal(t, tt.wantMsg, routing[0]["msg"])
+			assert.Equal(t, tt.wantAPI, routing[0]["api"])
+			assert.Equal(t, 1, routing[0]["numQueries"])
+		})
+	}
 }
 
 func TestApplyLegacyDimensions(t *testing.T) {
