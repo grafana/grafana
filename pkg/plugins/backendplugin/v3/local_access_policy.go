@@ -55,8 +55,8 @@ const LocalAccessPolicyTokenPrefix = "g_local_plugin_"
 
 // localAccessPolicyHolder is what a local access policy token was issued to.
 type localAccessPolicyHolder struct {
-	pluginID string
-	manifest *app.ManifestData
+	pluginID  string
+	manifests []*app.ManifestData
 }
 
 var localAccessPolicyTokens = struct {
@@ -70,9 +70,9 @@ var localAccessPolicyTokens = struct {
 // starts the plugin's process, passes it only to that process, and revokes it
 // when the process stops or is replaced (see RevokeLocalAccessPolicyToken).
 //
-// manifest is the app manifest of that process's plugin. The exchange builds
-// the token's policy from it, not from other copies of the plugin on disk.
-func IssueLocalAccessPolicyToken(pluginID string, manifest *app.ManifestData) (string, error) {
+// The exchange uses the manifests loaded for this process, which can differ
+// from other copies of the plugin on disk.
+func IssueLocalAccessPolicyToken(pluginID string, manifests ...*app.ManifestData) (string, error) {
 	if pluginID == "" {
 		return "", errors.New("local plugin token exchange: a plugin ID is required")
 	}
@@ -84,7 +84,7 @@ func IssueLocalAccessPolicyToken(pluginID string, manifest *app.ManifestData) (s
 
 	localAccessPolicyTokens.Lock()
 	defer localAccessPolicyTokens.Unlock()
-	localAccessPolicyTokens.byToken[token] = localAccessPolicyHolder{pluginID: pluginID, manifest: manifest}
+	localAccessPolicyTokens.byToken[token] = localAccessPolicyHolder{pluginID: pluginID, manifests: slices.Clone(manifests)}
 	return token, nil
 }
 
@@ -107,13 +107,13 @@ func LocalAccessPolicyTokenFromEnv(env []string) string {
 	return ""
 }
 
-// LookupLocalAccessPolicyToken returns the plugin and app manifest token was
+// LookupLocalAccessPolicyToken returns the plugin and manifests the token was
 // issued with by IssueLocalAccessPolicyToken, if it has not since been revoked.
-func LookupLocalAccessPolicyToken(token string) (pluginID string, manifest *app.ManifestData, ok bool) {
+func LookupLocalAccessPolicyToken(token string) (pluginID string, manifests []*app.ManifestData, ok bool) {
 	localAccessPolicyTokens.Lock()
 	defer localAccessPolicyTokens.Unlock()
 	holder, ok := localAccessPolicyTokens.byToken[token]
-	return holder.pluginID, holder.manifest, ok
+	return holder.pluginID, slices.Clone(holder.manifests), ok
 }
 
 // SignLocalAccessToken signs an access token for the plugin of policy, as a

@@ -381,15 +381,15 @@ func (p *EnvVarsProvider) apiAccessEnvVars(plugin *plugins.Plugin) []string {
 	if plugin.FS == nil {
 		return nil
 	}
-	manifest, err := definition.LoadManifest(plugin.FS)
+	manifests, err := definition.LoadManifests(plugin.FS, plugin.ID)
 	if err != nil {
 		p.logger.Error("Failed to load the plugin's app manifest; it gets no credentials for Grafana's API", "pluginId", plugin.ID, "error", err)
 		return nil
 	}
-	if manifest == nil {
+	if len(manifests) == 0 {
 		return nil
 	}
-	token, err := v3.IssueLocalAccessPolicyToken(plugin.ID, manifest)
+	token, err := v3.IssueLocalAccessPolicyToken(plugin.ID, manifests...)
 	if err != nil {
 		p.logger.Error("Failed to create the local plugin access policy token", "pluginId", plugin.ID, "error", err)
 		return nil
