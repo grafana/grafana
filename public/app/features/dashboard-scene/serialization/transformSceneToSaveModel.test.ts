@@ -418,6 +418,27 @@ describe('transformSceneToSaveModel', () => {
       expect(timeRange.state.compareWith).toBe('1w');
     });
 
+    it('keeps the description in the save model as an empty string when it is cleared', () => {
+      const gridItem = buildGridItemFromPanelSchema({ description: '' });
+      const saveModel = gridItemToPanel(gridItem);
+
+      expect(saveModel).toHaveProperty('description', '');
+    });
+
+    it('leaves description undefined when the panel has none', () => {
+      const gridItem = buildGridItemFromPanelSchema({});
+      const saveModel = gridItemToPanel(gridItem);
+
+      expect(saveModel.description).toBeUndefined();
+    });
+
+    it('keeps the description text in the save model when it is set', () => {
+      const gridItem = buildGridItemFromPanelSchema({ description: 'My description' });
+      const saveModel = gridItemToPanel(gridItem);
+
+      expect(saveModel.description).toBe('My description');
+    });
+
     it('transparent panel', () => {
       const gridItem = buildGridItemFromPanelSchema({ transparent: true });
       const saveModel = gridItemToPanel(gridItem);

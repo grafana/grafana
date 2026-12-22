@@ -41,7 +41,7 @@ test.describe(
 
         await controls.enterEditMode();
 
-        await panels.openSettingsByIndex(0);
+        await panels.editActionsByIndex(0).openSettings();
         await sidebar.panelOptions.setTitle(`${REPEAT_TITLE_BASE}$c1`);
         await sidebar.panelOptions.repeatOptions.repeatByVariable('c1');
 
@@ -65,7 +65,7 @@ test.describe(
 
         await controls.enterEditMode();
 
-        await panels.openSettings(`${REPEAT_TITLE_BASE}${REPEAT_OPTIONS.at(0)}`);
+        await panels.editActions(`${REPEAT_TITLE_BASE}${REPEAT_OPTIONS.at(0)}`).openSettings();
         await sidebar.panelOptions.repeatOptions.disableRepeatByVariable();
 
         await expect(panels.getPanel(`${REPEAT_TITLE_BASE}${REPEAT_OPTIONS.join(' + ')}`)).toBeVisible();
@@ -92,7 +92,7 @@ test.describe(
 
         await controls.enterEditMode();
 
-        await panels.openSettings(`${REPEAT_TITLE_BASE}${REPEAT_OPTIONS.at(0)}`);
+        await panels.editActions(`${REPEAT_TITLE_BASE}${REPEAT_OPTIONS.at(0)}`).openSettings();
         await sidebar.panelOptions.repeatOptions.setRepeatDirection('Vertical');
 
         await expect(sidebar.panelOptions.repeatOptions.getMaxPerRowSelect()).toBeHidden();
@@ -119,7 +119,7 @@ test.describe(
 
         await controls.enterEditMode();
 
-        await panels.openSettings(`${REPEAT_TITLE_BASE}${REPEAT_OPTIONS.at(0)}`);
+        await panels.editActions(`${REPEAT_TITLE_BASE}${REPEAT_OPTIONS.at(0)}`).openSettings();
         await sidebar.panelOptions.repeatOptions.setRepeatDirection('Horizontal');
 
         await expect(sidebar.panelOptions.repeatOptions.getMaxPerRowSelect()).toBeVisible();
@@ -162,7 +162,7 @@ test.describe(
         await controls.enterEditMode();
 
         // select first/original repeat panel to activate sidebar
-        await panels.openSettings(`${REPEAT_TITLE_BASE}${REPEAT_OPTIONS.at(0)}`);
+        await panels.editActions(`${REPEAT_TITLE_BASE}${REPEAT_OPTIONS.at(0)}`).openSettings();
 
         await sidebar.panelOptions.setTitle(`${NEW_TITLE_BASE}$c1`);
 
@@ -601,7 +601,7 @@ async function expectRepeatedPanelsWrappedHorizontally(
 }
 
 async function openPanelEditor(panels: Panels, sidebar: Sidebar, panelEditor: PanelEditor, panelTitle: string) {
-  await panels.openSettings(panelTitle);
+  await panels.editActions(panelTitle).openSettings();
   await sidebar.panelOptions.editVisualization();
   await expect(panelEditor.getContainer()).toBeVisible();
 }

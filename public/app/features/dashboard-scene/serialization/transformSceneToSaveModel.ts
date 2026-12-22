@@ -232,7 +232,7 @@ export function vizPanelToPanel(
       id: getPanelIdForVizPanel(vizPanel),
       type: vizPanel.state.pluginId,
       title: vizPanel.state.title,
-      description: vizPanel.state.description || undefined,
+      description: vizPanel.state.description,
       gridPos,
       fieldConfig: (vizPanel.state.fieldConfig as FieldConfigSource) ?? { defaults: {}, overrides: [] },
       transformations: [],

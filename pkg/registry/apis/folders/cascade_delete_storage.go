@@ -233,16 +233,7 @@ func (s *cascadeDeleteStorage) Delete(ctx context.Context, name string, deleteVa
 	// contents behind. The decision was made on this version, so a folder released or replaced since
 	// must fail the delete.
 	if deletedByItsRepository(user, f) {
-		pinned, err := pinToCheckedVersion(options, f)
-		if err != nil {
-			return nil, false, err
-		}
-		obj, deleted, err := s.Storage.Delete(withCascadeFinalizerOnDelete(ctx, false), name, deleteValidation, pinned)
-		// Answer 202 for a folder still held by a finalizer wherever the cascade paths below would.
-		if folderAsyncCascadeDeleteEnabled(ctx) || (f.DeletionTimestamp != nil && hasCascadeDeleteFinalizer(f)) {
-			return acceptedIfPending(options, obj, deleted, err)
-		}
-		return obj, deleted, err
+		return s.deleteForRepository(ctx, f, deleteValidation, options)
 	}
 	parentUID := f.GetAnnotations()[utils.AnnoKeyFolder]
 	isCascadeSubfolder, err := s.isCascadeSubfolderDelete(ctx, user, parentUID)
@@ -317,6 +308,20 @@ func (s *cascadeDeleteStorage) Delete(ctx context.Context, name string, deleteVa
 	// otherwise enumerate (and thus delete) only the visible subset, orphaning the rest.
 	cascadeCtx := identity.WithServiceIdentityContext(ctx, ns.OrgID)
 	return s.cascadeDelete(cascadeCtx, user, ns.OrgID, ns.Value, rootParent, name, options, true)
+}
+
+// deleteForRepository deletes a folder its own repository removes, without the cascade.
+func (s *cascadeDeleteStorage) deleteForRepository(ctx context.Context, f *foldersv1.Folder, deleteValidation rest.ValidateObjectFunc, options *metav1.DeleteOptions) (runtime.Object, bool, error) {
+	pinned, err := pinToCheckedVersion(options, f)
+	if err != nil {
+		return nil, false, err
+	}
+	obj, deleted, err := s.Storage.Delete(withCascadeFinalizerOnDelete(ctx, false), f.Name, deleteValidation, pinned)
+	// Answer 202 for a folder still held by a finalizer wherever the cascade paths in Delete would.
+	if folderAsyncCascadeDeleteEnabled(ctx) || (f.DeletionTimestamp != nil && hasCascadeDeleteFinalizer(f)) {
+		return acceptedIfPending(options, obj, deleted, err)
+	}
+	return obj, deleted, err
 }
 
 // cascadeDeleteOptions returns the options reused for descendant deletes, carrying only the
