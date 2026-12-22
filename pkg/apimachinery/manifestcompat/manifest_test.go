@@ -16,7 +16,7 @@ func TestAppManifest(t *testing.T) {
 		Group: "sample.ext.grafana.app", PreferredVersion: "v2",
 		Versions: []manifest.VersionDefinition{{Name: "v1", Served: true}, {Name: "v2", Served: true}},
 		Kinds: map[string]manifest.KindDefinition{"Widget": {
-			Resource: "widgets", Plural: "Widgets", ClusterScoped: &manifest.ClusterScopedKind{UserReadable: true},
+			Resource: "widgets", ClusterScoped: &manifest.ClusterScopedKind{UserReadable: true},
 			Capabilities: manifest.KindCapabilities{Storage: &manifest.Storage{ListKeys: new(true)}},
 			Hooks: manifest.KindHooks{Validation: []manifest.AdmissionHook{{
 				Versions:   map[string]manifest.HookHandler{"v2": {Engine: "plugin"}},

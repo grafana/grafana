@@ -3,7 +3,7 @@ module github.com/grafana/grafana/apps/playlist
 go 1.27.5
 
 require (
-	github.com/grafana/grafana-plugin-sdk-go/v3 v3.0.0-alpha.6
+	github.com/grafana/grafana-plugin-sdk-go/v3 v3.0.0-alpha.6.0.20261222081116-61e8a767029c
 	github.com/stretchr/testify v1.12.1
 	k8s.io/apimachinery v0.37.4
 )

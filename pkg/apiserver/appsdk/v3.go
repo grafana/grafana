@@ -108,9 +108,6 @@ func KindsFromV3(manifest *app.ManifestData, kinds []v3resource.Kind) ([]Kind, e
 		}
 		resourceName := mk.Resource
 		if resourceName == "" {
-			resourceName = strings.ToLower(mk.Plural)
-		}
-		if resourceName == "" {
 			return nil, fmt.Errorf("kind %s has no resource name in the manifest", k.GroupVersionKind())
 		}
 		if k.NewObject == nil || k.NewList == nil {

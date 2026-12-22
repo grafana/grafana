@@ -7,7 +7,7 @@ require (
 	github.com/grafana/authlib v0.0.0-20261219071304-dc464b17feec // @grafana/identity-access-team
 	github.com/grafana/authlib/types v0.0.0-20261219071304-dc464b17feec // @grafana/identity-access-team
 	github.com/grafana/grafana-app-sdk v0.68.2
-	github.com/grafana/grafana-plugin-sdk-go/v3 v3.0.0-alpha.6
+	github.com/grafana/grafana-plugin-sdk-go/v3 v3.0.0-alpha.6.0.20261222081116-61e8a767029c
 	github.com/stretchr/testify v1.12.1
 	k8s.io/apimachinery v0.37.4
 	k8s.io/apiserver v0.37.4

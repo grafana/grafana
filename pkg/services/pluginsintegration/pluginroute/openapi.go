@@ -143,7 +143,7 @@ func openAPIGroup(group string, v app.ManifestVersion) (sdkmanifest.GroupDefinit
 			entry.SecureValues = append(entry.SecureValues, sdkmanifest.SecureValue(value))
 		}
 		kind := sdkmanifest.KindDefinition{
-			Resource: k.Resource, Plural: k.Plural, FixedNames: k.FixedNames, FolderScoped: k.FolderScoped,
+			Resource: k.Resource, FixedNames: k.FixedNames, FolderScoped: k.FolderScoped,
 			Versions:     map[string]sdkmanifest.VersionedKindDefinition{v.Name: entry},
 			Capabilities: sdkmanifest.KindCapabilities{Storage: (*sdkmanifest.Storage)(k.Storage), Search: (*sdkmanifest.Search)(k.Search)},
 		}

@@ -55,7 +55,7 @@ func versionKind(name, version string, k manifest.KindDefinition) (app.ManifestV
 	v := k.Versions[version]
 	c := k.Capabilities
 	out := app.ManifestVersionKind{
-		Kind: name, Plural: k.Plural, Resource: k.Resource, Scope: "Namespaced",
+		Kind: name, Plural: k.Resource, Resource: k.Resource, Scope: "Namespaced",
 		FolderScoped: k.FolderScoped, FixedNames: k.FixedNames, SelectableFields: v.SelectableFields,
 		Storage: (*app.ManifestVersionKindStorage)(c.Storage),
 		Search:  (*app.ManifestVersionKindSearch)(c.Search),

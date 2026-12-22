@@ -30,7 +30,6 @@ var appManifestData = sdkmanifest.GroupDefinition{
 	Kinds: map[string]sdkmanifest.KindDefinition{
 		"UserStorage": {
 			Resource: "user-storage",
-			Plural:   "UserStorages",
 
 			FolderScoped: new(false),
 
