@@ -11624,6 +11624,7 @@
       "aria-label-toggle-collapse": "toggle collapse panel",
       "ariaLabel-panel-loading": "Panel loading bar",
       "ariaLabel-panel-status": "Panel status",
+      "description": "Panel description",
       "explain-with-assistant": "Explain with Assistant",
       "fix-with-assistant": "Fix with Assistant",
       "inspect": "Inspect",
