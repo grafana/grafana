@@ -23,9 +23,11 @@ import (
 	"github.com/grafana/grafana/pkg/infra/tracing"
 	"github.com/grafana/grafana/pkg/services/accesscontrol"
 	"github.com/grafana/grafana/pkg/services/apiserver/endpoints/request"
+	"github.com/grafana/grafana/pkg/services/authz/legacyclient"
 	"github.com/grafana/grafana/pkg/services/datasources"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/services/oauthtoken"
+	pluginac "github.com/grafana/grafana/pkg/services/pluginsintegration/pluginaccesscontrol"
 	"github.com/grafana/grafana/pkg/services/validations"
 	"github.com/grafana/grafana/pkg/setting"
 	"github.com/grafana/grafana/pkg/util/proxyutil"
@@ -231,42 +233,47 @@ func proxyPathFromRequest(req *http.Request, name string) string {
 	return strings.TrimPrefix(after, "/")
 }
 
-// ProxyAppActionChecker evaluates a matched route's custom action for its owning app.
-// Implementations must reject actions that do not belong to that app.
-type ProxyAppActionChecker func(ctx context.Context, user identity.Requester, namespace, action string) (bool, error)
-
 func (b *DataSourceAPIBuilder) checkProxyRouteAccess(ctx context.Context, user identity.Requester, uid, action string) (bool, error) {
 	ns, err := request.NamespaceInfoFrom(ctx, false)
 	if err != nil {
 		return false, err
 	}
-	group := b.GetGroupVersion().Group
-	check, ok := proxyRouteChecks[action]
-	if !ok {
-		if b.cfg.CheckProxyAppAction == nil || user == nil {
-			return false, nil
-		}
-		if ns.OrgID < 1 || user.GetOrgID() != ns.OrgID || user.GetNamespace() != ns.Value {
-			return false, nil
-		}
-		// The app evaluator checks the subject's grants. Independently require
-		// the calling service to be allowed to delegate this route action.
-		permission := authz.CheckServicePermissions(user, group, "datasources", "proxy", action)
-		if !permission.Allowed || permission.ServiceCall {
-			return false, nil
-		}
-		return b.cfg.CheckProxyAppAction(ctx, user, ns.Value, action)
+	if check, ok := proxyRouteChecks[action]; ok {
+		result, err := b.accessClient.Check(ctx, user, authlib.CheckRequest{
+			Namespace:   ns.Value,
+			Group:       b.GetGroupVersion().Group,
+			Resource:    "datasources",
+			Name:        uid,
+			Subresource: check.subresource,
+			Verb:        check.verb,
+		}, "")
+		return result.Allowed, err
 	}
 
-	result, err := b.accessClient.Check(ctx, user, authlib.CheckRequest{
-		Namespace:   ns.Value,
-		Group:       group,
-		Resource:    "datasources",
-		Name:        uid,
-		Subresource: check.subresource,
-		Verb:        check.verb,
-	}, "")
-	return result.Allowed, err
+	client := b.cfg.ProxyLegacyAccessClient
+	if client == nil || user == nil || user.GetIdentifier() == "" || action == "" {
+		return false, nil
+	}
+	if !user.IsIdentityType(authlib.TypeUser, authlib.TypeServiceAccount) {
+		return false, nil
+	}
+	orgID := user.GetOrgID()
+	if ns.OrgID < 1 || orgID != ns.OrgID || user.GetNamespace() != ns.Value {
+		return false, nil
+	}
+
+	// LegacyCheck evaluates the subject's grants, so check the calling service's
+	// delegated permission before evaluating the matched route's action.
+	permission := authz.CheckServicePermissions(user, b.GetGroupVersion().Group, "datasources", "proxy", action)
+	if !permission.Allowed {
+		return false, nil
+	}
+	return client.LegacyCheck(ctx, legacyclient.LegacyCheckRequest{
+		Namespace:      ns.Value,
+		RequesterOrgID: &orgID,
+		Subject:        user.GetUID(),
+		Evaluator:      pluginac.GetDataSourceRouteEvaluator(uid, action),
+	})
 }
 
 type proxyRouteCheck struct {
@@ -277,7 +284,7 @@ type proxyRouteCheck struct {
 // proxyRouteChecks maps plugin route actions (reqAction) to the datasource
 // subresource and verb that pkg/services/authz/rbac/mapper.go resolves back to
 // the same action, scoped to datasources:uid:<UID>. A mapped action never
-// retries through the app checker, even on denial or error.
+// retries through LegacyCheck, even on denial or error.
 var proxyRouteChecks = map[string]proxyRouteCheck{
 	datasources.ActionQuery:                                {"query", utils.VerbCreate},
 	datasources.ActionRead:                                 {"", utils.VerbGet},

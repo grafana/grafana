@@ -34,6 +34,7 @@ import (
 	"github.com/grafana/grafana/pkg/registry/apis/iam/resourcepermission/rpclient"
 	"github.com/grafana/grafana/pkg/registry/apis/query/queryschema"
 	"github.com/grafana/grafana/pkg/services/apiserver/builder"
+	"github.com/grafana/grafana/pkg/services/authz/legacyclient"
 	"github.com/grafana/grafana/pkg/services/datasources"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/services/validations"
@@ -52,7 +53,7 @@ type DataSourceAPIBuilderConfig struct {
 	EnableResourceEndpoint      bool
 	EnableHealthEndpoint        bool
 	EnableProxyEndpoint         bool
-	CheckProxyAppAction         ProxyAppActionChecker
+	ProxyLegacyAccessClient     legacyclient.LegacyAccessClient
 	EnableChunkedQueryStreaming bool
 
 	// HandlerOrigin, when non-empty, is written as the X-Grafana-DS-Apiserver

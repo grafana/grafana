@@ -26,6 +26,7 @@ import (
 	"github.com/grafana/grafana/pkg/infra/httpclient"
 	"github.com/grafana/grafana/pkg/infra/tracing"
 	"github.com/grafana/grafana/pkg/plugins"
+	"github.com/grafana/grafana/pkg/services/authz/legacyclient"
 	"github.com/grafana/grafana/pkg/services/datasources"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/services/oauthtoken"
@@ -368,8 +369,8 @@ func TestSubProxyREST_RouteAuthorization(t *testing.T) {
 	}
 }
 
-func TestSubProxyREST_AppAction(t *testing.T) {
-	const action = "example-app.tokens:write"
+func TestSubProxyREST_LegacyRouteAction(t *testing.T) {
+	const action = "example-app.access-tokens:write"
 	const grant = "test.datasource.grafana.app/datasources/proxy:" + action
 	for _, tc := range []struct {
 		name       string
@@ -384,7 +385,7 @@ func TestSubProxyREST_AppAction(t *testing.T) {
 		{"allowed", grant, "stacks-11", true, true, nil, 1, 200},
 		{"denied", grant, "stacks-11", true, false, nil, 1, 403},
 		{"authz error", grant, "stacks-11", true, true, errors.New("unavailable"), 1, 403},
-		{"no checker", grant, "stacks-11", false, false, nil, 0, 403},
+		{"no legacy client", grant, "stacks-11", false, false, nil, 0, 403},
 		{"wrong stack", grant, "stacks-12", true, true, nil, 0, 403},
 		{"query only", "test.datasource.grafana.app/datasources/query:create", "stacks-11", true, true, nil, 0, 403},
 	} {
@@ -408,13 +409,18 @@ func TestSubProxyREST_AppAction(t *testing.T) {
 			}
 			checks := 0
 			if tc.checker {
-				b.cfg.CheckProxyAppAction = func(_ context.Context, got identity.Requester, namespace, gotAction string) (bool, error) {
+				b.cfg.ProxyLegacyAccessClient = proxyLegacyClient(func(req legacyclient.LegacyCheckRequest) (bool, error) {
 					checks++
-					require.Same(t, caller, got)
-					require.Equal(t, "stacks-11", namespace)
-					require.Equal(t, action, gotAction)
-					return tc.allowed, tc.err
-				}
+					require.Equal(t, "user:user-1", req.Subject)
+					require.Equal(t, "stacks-11", req.Namespace)
+					require.NotNil(t, req.RequesterOrgID)
+					require.Equal(t, int64(1), *req.RequesterOrgID)
+					grants := map[string][]string{"example-app:write": {}}
+					if tc.allowed {
+						grants[action] = nil
+					}
+					return req.Evaluator.Evaluate(grants), tc.err
+				})
 			}
 			ctx := identity.WithRequester(krequest.WithNamespace(t.Context(), "stacks-11"), caller)
 			storage := &subProxyREST{builder: b, transports: newProxyTransportCache()}
