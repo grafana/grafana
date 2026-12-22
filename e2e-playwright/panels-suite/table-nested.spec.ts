@@ -29,13 +29,14 @@ test.describe('Panels test: Table - Nested', { tag: ['@panels', '@table'] }, () 
     await firstRowExpander.click();
     await expect(page.locator('[role="row"]').filter({ visible: true })).not.toHaveCount(3);
 
-    await page.mouse.move(0, 0);
-    await expect(dashboardPage.getByGrafanaSelector(selectors.components.EditActionsPopover.container)).toBeHidden();
-
     const report = await scanForA11yViolations({
       options: {
         runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'best-practice'],
       },
+      // Floating UI adds focusable aria-hidden guard spans around the popover so Tab
+      // can move in and out of the portalled content. Axe reports them as aria-hidden-focus
+      // more info [here](https://github.com/grafana/grafana/issues/140537#issuecomment-7952527829)
+      exclude: '[data-floating-ui-focus-guard]',
     });
     expect(report).toHaveNoA11yViolations({
       ignoredRules: ['page-has-heading-one', 'region'],
