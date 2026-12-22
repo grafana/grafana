@@ -448,3 +448,37 @@ func TestErrorSources(t *testing.T) {
 		require.Equal(t, 0, res.Status)
 	})
 }
+
+func TestRawQuery(t *testing.T) {
+	tests := []struct {
+		name    string
+		path    string
+		wantErr bool
+	}{
+		{name: "accepts the prefix itself", path: "/loki/api/v1"},
+		{name: "accepts a path under the prefix", path: "/loki/api/v1/labels?start=1&end=2"},
+		{name: "rejects traversal out of the prefix", path: "/loki/api/v1/../../../a/b", wantErr: true},
+		{name: "rejects percent-encoded traversal", path: "/loki/api/v1/label/%2e%2e/%2e%2e/a", wantErr: true},
+		{name: "rejects traversal to a sibling prefix", path: "/loki/api/v1/../v2/a", wantErr: true},
+		{name: "rejects a path that only shares the prefix string", path: "/loki/api/v10/labels", wantErr: true},
+		{name: "rejects an unrelated path", path: "/metrics", wantErr: true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			called := false
+			api := makeMockedAPI(200, "application/json", []byte("{}"), func(req *http.Request) {
+				called = true
+			})
+
+			_, err := api.RawQuery(context.Background(), tt.path)
+			if tt.wantErr {
+				require.ErrorIs(t, err, errResourcePathOutsidePrefix)
+				require.False(t, called, "request must not be sent")
+				return
+			}
+			require.NoError(t, err)
+			require.True(t, called)
+		})
+	}
+}

@@ -10,7 +10,7 @@
 
 // Generated from public/app/plugins/panel/annotationslist/panelcfg.cue file.
 
-export const pluginVersion = "12.4.17";
+export const pluginVersion = "12.4.18";
 
 export interface Options {
   limit: number;
