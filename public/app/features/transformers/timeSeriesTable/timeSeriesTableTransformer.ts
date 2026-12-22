@@ -177,14 +177,14 @@ export function timeSeriesToTableTransform(options: TimeSeriesTableTransformerOp
       const frame = framesForRef[i];
 
       // Retrieve the time field that's been configured
-      // If one isn't configured then use the first found
-      let timeField = null;
-      let timeFieldName = options[refId]?.timeField;
-      if (timeFieldName && timeFieldName.length > 0) {
-        timeField = frame.fields.find((field) => field.name === timeFieldName);
-      } else {
-        timeField = frame.fields.find((field) => isTimeSeriesField(field));
-      }
+      // If one isn't configured then use the first found.
+      // The time field options are collected from all frames of the query,
+      // so a frame can be missing the configured one. Falling back keeps
+      // the frame's trend in the same row as its labels.
+      const timeFieldName = options[refId]?.timeField;
+      const timeField =
+        (timeFieldName ? frame.fields.find((field) => field.name === timeFieldName) : undefined) ??
+        frame.fields.find((field) => isTimeSeriesField(field));
 
       // If it's not a time series frame we add
       // it unmodified to the result
