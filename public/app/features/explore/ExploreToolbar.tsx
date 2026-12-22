@@ -1,6 +1,6 @@
 import { css, cx } from '@emotion/css';
 import { pick } from 'lodash';
-import { useMemo } from 'react';
+import { type RefObject, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { shallowEqual } from 'react-redux';
 
 import { type DataSourceInstanceListItem, type RawTimeRange, type GrafanaTheme2 } from '@grafana/data';
@@ -63,6 +63,139 @@ const getStyles = (theme: GrafanaTheme2, splitted: Boolean, visualRefreshEnabled
   }),
 });
 
+const MAX_COMPACTION_LEVEL = 3;
+
+function measureToolbarWidths(nav: HTMLElement, rightItemCount: number) {
+  const navStyle = getComputedStyle(nav);
+  const paddingX = (parseFloat(navStyle.paddingLeft) || 0) + (parseFloat(navStyle.paddingRight) || 0);
+  const availableWidth = nav.clientWidth - paddingX;
+
+  const leftWrapper = nav.firstElementChild;
+  const rightRow = nav.lastElementChild;
+  if (!(leftWrapper instanceof HTMLElement) || !(rightRow instanceof HTMLElement) || leftWrapper === rightRow) {
+    return { availableWidth, neededWidth: 0 };
+  }
+
+  const navGap = parseFloat(navStyle.columnGap) || 0;
+  const leftWidth = Math.max(leftWrapper.scrollWidth, leftWrapper.offsetWidth);
+
+  const rightGap = parseFloat(getComputedStyle(rightRow).columnGap) || 0;
+  const count = Math.min(rightItemCount, rightRow.children.length);
+  let rightWidth = Math.max(0, count - 1) * rightGap;
+  for (let i = 0; i < count; i++) {
+    const child = rightRow.children[i];
+    if (child instanceof HTMLElement) {
+      rightWidth += child.offsetWidth;
+    }
+  }
+
+  return { availableWidth, neededWidth: leftWidth + navGap + rightWidth };
+}
+
+interface CompactionState {
+  contentKey: string;
+  level: number;
+  requiredWidths: number[];
+}
+
+// Progressively compacts toolbar items based on the toolbar's own measured overflow instead of the
+// pane's scroll-container width (which excludes ContentOutline) or hardcoded pixel thresholds.
+function useToolbarCompaction(
+  rightItemCount: number,
+  contentKey: string
+): { toolbarRef: RefObject<HTMLDivElement | null>; compactionLevel: number } {
+  const toolbarRef = useRef<HTMLDivElement | null>(null);
+  const [compaction, setCompaction] = useState<CompactionState>({
+    contentKey,
+    level: 0,
+    requiredWidths: [],
+  });
+  const compactionLevel = compaction.contentKey === contentKey ? compaction.level : 0;
+
+  const evaluate = useCallback(
+    (allowExpand: boolean) => {
+      const nav = toolbarRef.current?.firstElementChild;
+      if (!(nav instanceof HTMLElement)) {
+        return;
+      }
+
+      const { availableWidth, neededWidth } = measureToolbarWidths(nav, rightItemCount);
+      if (availableWidth <= 0) {
+        return;
+      }
+
+      setCompaction((prev) => {
+        const currentLevel = prev.contentKey === contentKey ? prev.level : 0;
+        const requiredWidths = prev.contentKey === contentKey ? prev.requiredWidths : [];
+
+        if (neededWidth > availableWidth && currentLevel < MAX_COMPACTION_LEVEL) {
+          const nextRequiredWidths = requiredWidths.slice(0, currentLevel);
+          nextRequiredWidths[currentLevel] = neededWidth;
+          return { contentKey, level: currentLevel + 1, requiredWidths: nextRequiredWidths };
+        }
+
+        if (allowExpand && currentLevel > 0) {
+          let targetLevel = currentLevel;
+          while (targetLevel > 0) {
+            const requiredWidth = requiredWidths[targetLevel - 1];
+            if (requiredWidth === undefined || availableWidth < requiredWidth) {
+              break;
+            }
+            targetLevel--;
+          }
+          if (targetLevel !== currentLevel) {
+            return {
+              contentKey,
+              level: targetLevel,
+              requiredWidths: requiredWidths.slice(0, targetLevel),
+            };
+          }
+        }
+
+        return prev;
+      });
+    },
+    [contentKey, rightItemCount]
+  );
+
+  useLayoutEffect(() => {
+    evaluate(false);
+  }, [compactionLevel, evaluate]);
+
+  useLayoutEffect(() => {
+    const nav = toolbarRef.current?.firstElementChild;
+    if (!(nav instanceof HTMLElement) || typeof ResizeObserver === 'undefined') {
+      return;
+    }
+
+    // Container resize can both collapse and expand; child resize only collapses (e.g. lazy-loaded
+    // toolbar extensions) so shrinking items after compaction cannot trigger an expand loop.
+    const containerObserver = new ResizeObserver(() => evaluate(true));
+    containerObserver.observe(nav);
+
+    const contentObserver = new ResizeObserver(() => evaluate(false));
+    const leftWrapper = nav.firstElementChild;
+    const rightRow = nav.lastElementChild;
+    if (leftWrapper instanceof HTMLElement) {
+      contentObserver.observe(leftWrapper);
+    }
+    if (rightRow instanceof HTMLElement && rightRow !== leftWrapper) {
+      contentObserver.observe(rightRow);
+      const count = Math.min(rightItemCount, rightRow.children.length);
+      for (let i = 0; i < count; i++) {
+        contentObserver.observe(rightRow.children[i]);
+      }
+    }
+
+    return () => {
+      containerObserver.disconnect();
+      contentObserver.disconnect();
+    };
+  }, [evaluate, rightItemCount]);
+
+  return { toolbarRef, compactionLevel };
+}
+
 interface Props {
   exploreId: string;
   onChangeTime: (range: RawTimeRange, changedByScanner?: boolean) => void;
@@ -87,15 +220,24 @@ export function ExploreToolbar({ exploreId, onChangeTime, onContentOutlineToogle
   );
   const loading = useSelector(selectIsWaitingForData(exploreId));
   const isLargerPane = useSelector((state: StoreState) => state.explore.largerExploreId === exploreId);
-  const showSmallTimePicker = useSelector((state) => splitted || state.explore.panes[exploreId]!.containerWidth < 1210);
-  const showSmallDataSourcePicker = useSelector(
-    (state) => state.explore.panes[exploreId]!.containerWidth < (splitted ? 700 : 800)
-  );
 
   const panes = useSelector(selectPanesEntries);
   const correlationDetails = useSelector(selectCorrelationDetails);
   const isCorrelationsEditorMode = correlationDetails?.editorMode || false;
   const isLeftPane = useSelector(isLeftPaneSelector(exploreId));
+
+  const showTimeControls = !isLive;
+  const showShareButton = !splitted || !isLeftPane;
+  const showLiveTailButton = Boolean(datasourceInstance?.meta.streaming);
+  const rightItemCount = 3 + Number(showTimeControls) + Number(showShareButton) + Number(showLiveTailButton);
+
+  const timeRangeKey = `${typeof range.raw.from === 'string' ? range.raw.from : range.from.valueOf()}:${typeof range.raw.to === 'string' ? range.raw.to : range.to.valueOf()}:${timeZone}`;
+  const contentKey = `${splitted}:${isLeftPane}:${isLive}:${showLiveTailButton}:${refreshInterval ?? ''}:${datasourceInstance?.uid ?? ''}:${timeRangeKey}`;
+
+  const { toolbarRef, compactionLevel } = useToolbarCompaction(rightItemCount, contentKey);
+  const compactActions = compactionLevel >= 1;
+  const showSmallTimePicker = compactionLevel >= 2;
+  const showSmallDataSourcePicker = compactionLevel >= 3;
 
   const shouldRotateSplitIcon = useMemo(
     () => (isLeftPane && isLargerPane) || (!isLeftPane && !isLargerPane),
@@ -209,7 +351,7 @@ export function ExploreToolbar({ exploreId, onChangeTime, onContentOutlineToogle
   };
 
   return (
-    <div>
+    <div ref={toolbarRef}>
       {refreshInterval && <SetInterval func={onRunQuery} interval={refreshInterval} loading={loading} />}
       <PageToolbar
         aria-label={t('explore.toolbar.aria-label', 'Explore toolbar')}
@@ -221,7 +363,7 @@ export function ExploreToolbar({ exploreId, onChangeTime, onContentOutlineToogle
             tooltip={t('explore.explore-toolbar.tooltip-content-outline', 'Content outline')}
             data-testid={selectors.pages.Explore.toolbar.contentOutline}
             icon="list-ui-alt"
-            iconOnly={splitted}
+            iconOnly={splitted || compactActions}
             onClick={onContentOutlineToogle}
             aria-expanded={isContentOutlineOpen}
             aria-controls={isContentOutlineOpen ? `content-outline-container-${exploreId}` : undefined}
@@ -256,6 +398,7 @@ export function ExploreToolbar({ exploreId, onChangeTime, onContentOutlineToogle
               tooltip={t('explore.toolbar.split-tooltip', 'Split the pane')}
               onClick={onOpenSplitView}
               icon="columns"
+              iconOnly={compactActions}
               disabled={isLive}
             >
               <Trans i18nKey="explore.toolbar.split-title">Split</Trans>
@@ -279,6 +422,7 @@ export function ExploreToolbar({ exploreId, onChangeTime, onContentOutlineToogle
                 tooltip={t('explore.toolbar.split-close-tooltip', 'Close split pane')}
                 onClick={onCloseSplitView}
                 icon="times"
+                iconOnly={compactActions}
                 variant="canvas"
               >
                 <Trans i18nKey="explore.toolbar.split-close"> Close </Trans>
@@ -291,7 +435,7 @@ export function ExploreToolbar({ exploreId, onChangeTime, onContentOutlineToogle
             timeZone={timeZone}
             extensionsToShow="basic"
           />,
-          !isLive && (
+          showTimeControls && (
             <ExploreTimeControls
               key="timeControls"
               exploreId={exploreId}
@@ -312,19 +456,19 @@ export function ExploreToolbar({ exploreId, onChangeTime, onContentOutlineToogle
             onIntervalChanged={onChangeRefreshInterval}
             value={refreshInterval}
             isLoading={loading}
-            text={showSmallTimePicker ? undefined : refreshPickerLabel}
-            loadingText={showSmallTimePicker ? undefined : refreshPickerCancelLabel}
-            tooltip={showSmallTimePicker ? tooltipLabel : undefined}
+            text={compactActions ? undefined : refreshPickerLabel}
+            loadingText={compactActions ? undefined : refreshPickerCancelLabel}
+            tooltip={compactActions ? tooltipLabel : undefined}
             intervals={contextSrv.getValidIntervals(defaultIntervals)}
             isLive={isLive}
             onRefresh={() => onRunQuery(loading)}
             noIntervalPicker={isLive}
             primary={true}
-            width={showSmallTimePicker ? '35px' : undefined}
+            width={compactActions ? '35px' : undefined}
             data-testid={selectors.pages.Explore.toolbar.refreshPicker}
           />,
-          (!splitted || !isLeftPane) && <ShortLinkButtonMenu key="share" hideText={showSmallTimePicker} />,
-          datasourceInstance?.meta.streaming && (
+          showShareButton && <ShortLinkButtonMenu key="share" hideText={compactActions} />,
+          showLiveTailButton && (
             <LiveTailControls key="liveControls" exploreId={exploreId}>
               {(c) => {
                 const controls = {
@@ -338,7 +482,7 @@ export function ExploreToolbar({ exploreId, onChangeTime, onContentOutlineToogle
                 };
                 return (
                   <LiveTailButton
-                    splitted={splitted}
+                    splitted={splitted || compactActions}
                     isLive={isLive}
                     isPaused={isPaused}
                     start={controls.start}
