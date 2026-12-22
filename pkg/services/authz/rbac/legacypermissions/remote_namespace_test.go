@@ -28,10 +28,10 @@ func TestRemoteRequesterNamespaces(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx := types.WithAuthInfo(t.Context(), authn.NewAccessTokenAuthInfo(authn.Claims[authn.AccessTokenClaims]{Rest: authn.AccessTokenClaims{Namespace: tc.tenant, Permissions: []string{"authz.grafana.app/userpermissions:get"}}}))
 			req := &authzv1.LegacyGetUserPermissionsRequest{Namespace: tc.tenant, GlobalOrg: tc.global, NoOrgMembership: tc.noOrg, Identity: &authzv1.LegacyPermissionIdentity{Type: "user", Uid: "user-7", RequesterNamespace: &tc.original}}
-			ns, _, err := authorizeRemoteRequest(ctx, req)
+			scope, _, err := authorizeRemoteRequest(ctx, req)
 			if tc.allowed {
 				require.NoError(t, err)
-				require.Equal(t, tc.tenant, ns.Value)
+				require.Equal(t, tc.tenant, scope.tenant.Value)
 			} else {
 				require.Error(t, err)
 			}

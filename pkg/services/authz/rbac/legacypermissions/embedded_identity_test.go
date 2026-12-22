@@ -92,7 +92,7 @@ func TestIntegrationEmbeddedLegacySentinelNamespaceValidation(t *testing.T) {
 				Namespace: tc.namespace, NoOrgMembership: tc.noOrgMembership, GlobalOrg: tc.globalOrg,
 				Identity: legacyclient.LegacyPermissionIdentity{RequesterNamespace: &tc.original},
 			})
-			require.ErrorContains(t, err, "requester namespace does not match tenant scope")
+			require.ErrorContains(t, err, "does not match tenant namespace")
 			require.Empty(t, got.Permissions)
 		})
 	}
@@ -133,5 +133,5 @@ func TestIntegrationEmbeddedLegacyRequesterAssertions(t *testing.T) {
 	_, err := client.LegacyGetUserPermissions(t.Context(), legacypermissions.LegacyPermissionCaller("stacks-12"), legacyclient.LegacyGetUserPermissionsRequest{
 		Namespace: "stacks-12", Identity: legacyclient.LegacyPermissionIdentity{RequesterNamespace: &wrongNamespace},
 	})
-	require.ErrorContains(t, err, "requester namespace does not match tenant scope")
+	require.ErrorContains(t, err, "does not match tenant namespace")
 }

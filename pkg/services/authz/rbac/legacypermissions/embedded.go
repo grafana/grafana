@@ -142,51 +142,23 @@ func newEmbeddedClient(loader *Loader, cfg *setting.Cfg, reg prometheus.Register
 
 func (s *embeddedServer) LegacyGetUserPermissions(req *authzv1.LegacyGetUserPermissionsRequest, stream authzv1.LegacyAuthzService_LegacyGetUserPermissionsServer) (err error) {
 	started := time.Now()
-	defer func() {
-		result := "ok"
-		if err != nil {
-			result = "error"
-		}
-		s.metrics.observe(started, result)
-	}()
+	defer func() { s.metrics.observe(started, err) }()
 	ctx := stream.Context()
 	if s.guard == nil || ctx.Value(embeddedCallKey{}) != s.guard {
 		return status.Error(codes.PermissionDenied, "legacy enumeration is embedded-only")
 	}
-	if req == nil || req.Identity == nil {
-		return status.Error(codes.InvalidArgument, "legacy identity is required")
-	}
-	if req.GlobalOrg && req.NoOrgMembership {
-		return status.Error(codes.InvalidArgument, "global org and no org membership are mutually exclusive")
-	}
-	ns, err := types.ParseNamespace(req.Namespace)
-	if err != nil || ns.OrgID < 1 {
-		return status.Error(codes.InvalidArgument, "concrete namespace required")
+	scope, err := parseRequestScope(req)
+	if err != nil {
+		return err
 	}
 	if s.cfg.StackID != "" {
 		if req.Namespace != "stacks-"+s.cfg.StackID {
 			return status.Error(codes.PermissionDenied, "namespace does not match this instance")
 		}
-	} else if ns.StackID != 0 {
+	} else if scope.tenant.StackID != 0 {
 		return status.Error(codes.PermissionDenied, "stack namespace is not configured")
 	}
-	namespace := req.Namespace
-	if original := req.Identity.RequesterNamespace; original != nil {
-		sentinelNamespace := s.cfg.StackID == "" &&
-			((req.GlobalOrg && *original == types.OrgNamespaceFormatter(ac.GlobalOrgID)) ||
-				(req.NoOrgMembership && *original == types.OrgNamespaceFormatter(-1)))
-		if *original != "" && *original != req.Namespace && !sentinelNamespace {
-			return status.Error(codes.PermissionDenied, "requester namespace does not match tenant scope")
-		}
-		namespace = *original
-	}
-	orgID := ns.OrgID
-	if req.GlobalOrg {
-		orgID = ac.GlobalOrgID
-	} else if req.NoOrgMembership {
-		orgID = -1
-	}
-	return s.loader.streamPermissions(ctx, req, stream, namespace, orgID)
+	return s.loader.streamPermissions(ctx, req, stream, scope.requesterNamespace, scope.orgID)
 }
 
 func (l *Loader) streamPermissions(ctx context.Context, req *authzv1.LegacyGetUserPermissionsRequest, stream authzv1.LegacyAuthzService_LegacyGetUserPermissionsServer, namespace string, orgID int64) error {
