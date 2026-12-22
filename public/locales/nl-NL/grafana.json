@@ -8823,6 +8823,8 @@
       "editable-description": "Instellen op alleen-lezen om alle bewerkingen uit te schakelen. Laad het dashboard opnieuw om wijzigingen door te voeren",
       "editable-label": "Bewerkbaar",
       "folder-label": "Map",
+      "hide-controls-in-kiosk-description": "",
+      "hide-controls-in-kiosk-label": "",
       "panel-options-graph-tooltip-description": "Regelt tooltip en hover-markeergedrag over verschillende panelen. Laad het dashboard opnieuw om wijzigingen door te voeren",
       "panel-options-graph-tooltip-label": "Grafiek-tooltip",
       "panel-options-label": "Paneelopties",
@@ -13514,6 +13516,9 @@
     },
     "clear": {
       "title": "Alles wissen"
+    },
+    "toggle-menu": {
+      "aria-label": ""
     }
   },
   "nav": {

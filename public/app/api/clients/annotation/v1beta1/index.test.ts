@@ -70,7 +70,7 @@ describe('buildCreatePayload', () => {
       'scope-1',
     ]);
     expect(payload).toEqual({
-      apiVersion: 'annotation.grafana.app/v0alpha1',
+      apiVersion: 'annotation.grafana.app/v1beta1',
       kind: 'Annotation',
       metadata: {},
       spec: {
@@ -86,7 +86,7 @@ describe('buildCreatePayload', () => {
 });
 
 describe('annotationK8sClient', () => {
-  const baseURL = '/apis/annotation.grafana.app/v0alpha1/namespaces/stack-1';
+  const baseURL = '/apis/annotation.grafana.app/v1beta1/namespaces/stack-1';
 
   it('create POSTs to the annotations resource and forwards scopes in spec', async () => {
     postFn.mockResolvedValue({});
@@ -188,17 +188,17 @@ describe('annotationK8sClient', () => {
   it('search hits /search, translates params, and unwraps items into AnnotationEvents', async () => {
     getFn.mockResolvedValue({
       kind: 'AnnotationList',
-      apiVersion: 'annotation.grafana.app/v0alpha1',
+      apiVersion: 'annotation.grafana.app/v1beta1',
       metadata: {},
       items: [
         {
-          apiVersion: 'annotation.grafana.app/v0alpha1',
+          apiVersion: 'annotation.grafana.app/v1beta1',
           kind: 'Annotation',
           metadata: { name: 'a-7', resourceVersion: '1', creationTimestamp: '' },
           spec: { text: 'hi', time: 100, timeEnd: 200, dashboardUID: 'd', panelID: 4, tags: ['t'] },
         },
         {
-          apiVersion: 'annotation.grafana.app/v0alpha1',
+          apiVersion: 'annotation.grafana.app/v1beta1',
           kind: 'Annotation',
           metadata: { name: 'a-8', resourceVersion: '1', creationTimestamp: '' },
           spec: { text: 'hello', time: 50 },
@@ -255,7 +255,7 @@ describe('annotationK8sClient', () => {
 describe('annotationToEvent', () => {
   it('strips the a- prefix and returns id as a string', () => {
     const event = annotationToEvent({
-      apiVersion: 'annotation.grafana.app/v0alpha1',
+      apiVersion: 'annotation.grafana.app/v1beta1',
       kind: 'Annotation',
       metadata: { name: 'a-42', resourceVersion: '1', creationTimestamp: '' },
       spec: { text: 'x', time: 1 },
@@ -265,7 +265,7 @@ describe('annotationToEvent', () => {
 
   it('keeps the original name when the prefix is absent', () => {
     const event = annotationToEvent({
-      apiVersion: 'annotation.grafana.app/v0alpha1',
+      apiVersion: 'annotation.grafana.app/v1beta1',
       kind: 'Annotation',
       metadata: { name: 'foo', resourceVersion: '1', creationTimestamp: '' },
       spec: { text: 'x', time: 1 },
@@ -275,7 +275,7 @@ describe('annotationToEvent', () => {
 
   it('exposes the createdBy identity ref when present in metadata.annotations', () => {
     const event = annotationToEvent({
-      apiVersion: 'annotation.grafana.app/v0alpha1',
+      apiVersion: 'annotation.grafana.app/v1beta1',
       kind: 'Annotation',
       metadata: {
         name: 'a-1',
@@ -290,7 +290,7 @@ describe('annotationToEvent', () => {
 
   it('omits createdBy when metadata.annotations is missing the key', () => {
     const event = annotationToEvent({
-      apiVersion: 'annotation.grafana.app/v0alpha1',
+      apiVersion: 'annotation.grafana.app/v1beta1',
       kind: 'Annotation',
       metadata: { name: 'a-1', resourceVersion: '1', creationTimestamp: '' },
       spec: { text: 'x', time: 1 },

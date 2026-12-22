@@ -8748,6 +8748,8 @@
       "editable-description": "Atur ke hanya baca untuk menonaktifkan semua pengeditan. Muat ulang dasbor agar perubahan diterapkan",
       "editable-label": "Dapat diedit",
       "folder-label": "Folder",
+      "hide-controls-in-kiosk-description": "",
+      "hide-controls-in-kiosk-label": "",
       "panel-options-graph-tooltip-description": "Mengontrol tooltip dan perilaku fungsi sorotan di berbagai panel. Muat ulang dasbor agar perubahan diterapkan",
       "panel-options-graph-tooltip-label": "Tooltip grafik",
       "panel-options-label": "Opsi panel",
@@ -13397,6 +13399,9 @@
     },
     "clear": {
       "title": "Hapus semua"
+    },
+    "toggle-menu": {
+      "aria-label": ""
     }
   },
   "nav": {

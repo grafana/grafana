@@ -8748,6 +8748,8 @@
       "editable-description": "すべての編集を無効にするには、読み取り専用に設定します。変更を有効にするには、ダッシュボードを再読み込みしてください",
       "editable-label": "編集可能",
       "folder-label": "フォルダ",
+      "hide-controls-in-kiosk-description": "",
+      "hide-controls-in-kiosk-label": "",
       "panel-options-graph-tooltip-description": "さまざまなパネルでヒントとホバーハイライトの動作を制御します。変更を有効にするには、ダッシュボードを再読み込みしてください",
       "panel-options-graph-tooltip-label": "グラフのツールチップ",
       "panel-options-label": "パネルオプション",
@@ -13397,6 +13399,9 @@
     },
     "clear": {
       "title": "すべてをクリア"
+    },
+    "toggle-menu": {
+      "aria-label": ""
     }
   },
   "nav": {

@@ -127,6 +127,12 @@ func TestEvalUnitSeparatesKindsSharingAUID(t *testing.T) {
 	assert.Equal(t, "1/recordingrule/test-uid", r.EvalUnit().String())
 }
 
+func TestRuleKeyMatchesModel(t *testing.T) {
+	for _, src := range []*models.AlertRule{testAlertRule(), testRecordingRule()} {
+		assert.Equal(t, src.GetRuleKey(), decodeSingle(t, src).RuleKey())
+	}
+}
+
 func TestDecodeEditorFlagsAndImported(t *testing.T) {
 	src := testAlertRule()
 	src.Metadata.EditorSettings = models.EditorSettings{SimplifiedQueryAndExpressionsSection: true, SimplifiedNotificationsSection: true}
@@ -151,6 +157,31 @@ func TestDecodeRoutingLabels(t *testing.T) {
 			assert.NotNil(t, r.RoutingLabels(), "a rule with notification settings has non-nil routing labels")
 		})
 	}
+}
+
+func TestDecodeNotificationSettingsFingerprint(t *testing.T) {
+	t.Run("no settings", func(t *testing.T) {
+		_, ok := decodeSingle(t, testAlertRule()).NotificationSettingsFingerprint()
+		assert.False(t, ok)
+	})
+	mute := &models.NotificationSettings{ContactPointRouting: &models.ContactPointRouting{Receiver: "receiver", MuteTimeIntervals: []string{"t1"}}}
+	active := &models.NotificationSettings{ContactPointRouting: &models.ContactPointRouting{Receiver: "receiver", ActiveTimeIntervals: []string{"t1"}}}
+	for name, settings := range map[string]*models.NotificationSettings{
+		"mute":   mute,
+		"active": active,
+		"policy": {PolicyRouting: &models.PolicyRouting{Policy: "policy"}},
+		"empty":  {},
+	} {
+		t.Run(name, func(t *testing.T) {
+			src := testAlertRule()
+			src.NotificationSettings = settings
+			// The toggle is off, so the routing labels of mute and active are the same: the fingerprint must not follow it.
+			fp, ok := Decode([]*models.AlertRule{src}, nil, nil, DecodeOptions{Features: featuremgmt.WithFeatures()})[0].NotificationSettingsFingerprint()
+			assert.True(t, ok)
+			assert.Equal(t, uint64(settings.Fingerprint(nil)), fp)
+		})
+	}
+	assert.NotEqual(t, mute.Fingerprint(nil), active.Fingerprint(nil))
 }
 
 func TestGetEvalConditionMatchesModel(t *testing.T) {

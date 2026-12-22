@@ -8823,6 +8823,8 @@
       "editable-description": "Defina como somente leitura para desativar toda a edição. Recarregue o painel de controle para que as alterações tenham efeito",
       "editable-label": "Editável",
       "folder-label": "Pasta",
+      "hide-controls-in-kiosk-description": "",
+      "hide-controls-in-kiosk-label": "",
       "panel-options-graph-tooltip-description": "Controla as dicas e o comportamento de destaque do mouse em diferentes painéis. Recarregue o painel de controle para que as alterações tenham efeito",
       "panel-options-graph-tooltip-label": "Gráfico de dica",
       "panel-options-label": "Opções do painel",
@@ -13514,6 +13516,9 @@
     },
     "clear": {
       "title": "Limpar tudo"
+    },
+    "toggle-menu": {
+      "aria-label": ""
     }
   },
   "nav": {

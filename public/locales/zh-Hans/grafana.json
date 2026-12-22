@@ -8748,6 +8748,8 @@
       "editable-description": "设置为只读以禁用所有编辑。重新加载仪表板以使更改生效",
       "editable-label": "可编辑",
       "folder-label": "文件夹",
+      "hide-controls-in-kiosk-description": "",
+      "hide-controls-in-kiosk-label": "",
       "panel-options-graph-tooltip-description": "控制不同面板上的工具提示和悬停高亮行为。重新加载仪表板以使更改生效",
       "panel-options-graph-tooltip-label": "图表工具提示",
       "panel-options-label": "面板选项",
@@ -13397,6 +13399,9 @@
     },
     "clear": {
       "title": "全部清除"
+    },
+    "toggle-menu": {
+      "aria-label": ""
     }
   },
   "nav": {

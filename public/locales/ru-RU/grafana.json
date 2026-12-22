@@ -8973,6 +8973,8 @@
       "editable-description": "Чтобы отключить редактирование, установите значение «только для чтения». Чтобы изменения вступили в силу, перезагрузите дашборд.",
       "editable-label": "Редактируемый",
       "folder-label": "Папка",
+      "hide-controls-in-kiosk-description": "",
+      "hide-controls-in-kiosk-label": "",
       "panel-options-graph-tooltip-description": "Управляет всплывающими подсказками и выделением при наведении курсора на разных панелях. Чтобы изменения вступили в силу, перезагрузите дашборд.",
       "panel-options-graph-tooltip-label": "Всплывающая подсказка графа",
       "panel-options-label": "Параметры панели",
@@ -13748,6 +13750,9 @@
     },
     "clear": {
       "title": "Очистить всё"
+    },
+    "toggle-menu": {
+      "aria-label": ""
     }
   },
   "nav": {

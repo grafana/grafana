@@ -8823,6 +8823,8 @@
       "editable-description": "Ställ in på skrivskyddad om du vill inaktivera all redigering. Ladda om instrumentpanelen för att ändringarna ska träda i kraft",
       "editable-label": "Redigerbar",
       "folder-label": "Mapp",
+      "hide-controls-in-kiosk-description": "",
+      "hide-controls-in-kiosk-label": "",
       "panel-options-graph-tooltip-description": "Reglerar verktygstips och hovrande markeringsbeteende över olika paneler. Ladda om instrumentpanelen för att ändringarna ska träda i kraft",
       "panel-options-graph-tooltip-label": "Verktygstips för diagram",
       "panel-options-label": "Panelalternativ",
@@ -13514,6 +13516,9 @@
     },
     "clear": {
       "title": "Rensa alla"
+    },
+    "toggle-menu": {
+      "aria-label": ""
     }
   },
   "nav": {
