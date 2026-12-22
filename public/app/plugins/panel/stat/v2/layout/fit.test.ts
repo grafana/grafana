@@ -64,6 +64,16 @@ describe('getStatScale', () => {
     expect(scale.stat).toBeCloseTo(300 / 100.8);
   });
 
+  it('gives the stat the height a width-limited label and badge do not take', () => {
+    // The label and badge stop at about 1.13 times, so the 18px header takes less of the 100px than the stat.
+    const support = 300 / (201.6 + 8 + 56.2);
+    const scale = scaleFor({ height: 100, label: 'A very long label for a stat', badgeText: '+100' });
+
+    expect(scale.support).toBeCloseTo(support);
+    expect(scale.stat).toBeCloseTo((100 - 18 * support) / 61.6);
+    expect(scale.stat).toBeGreaterThan(scaleFor({ height: 100 }).stat);
+  });
+
   it('counts the basis text beside the badge', () => {
     const withoutBasis = scaleFor({ width: 200, label: 'Requests', badgeText: '+100' });
     const withBasis = scaleFor({ width: 200, label: 'Requests', badgeText: '+100', basisText: 'vs. last 6 hours' });

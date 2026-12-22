@@ -86,15 +86,6 @@ export function getStatScale({
     return NO_SCALE;
   }
 
-  const byWidth = availWidth / statWidth;
-  // The support rows stop growing at MAX_SUPPORT_SCALE, so the height limit is solved in two pieces.
-  let byHeight = availHeight / (supportHeight + statHeight);
-  if (byHeight > MAX_SUPPORT_SCALE) {
-    byHeight = (availHeight - supportHeight * MAX_SUPPORT_SCALE) / statHeight;
-  }
-
-  const stat = Math.min(MAX_STAT_SCALE, Math.max(1, Math.min(byWidth, byHeight)));
-
   // The badge does not shrink, so the label and badge only grow while they still fit the width beside each other
   // (or each on its own row on large).
   const labelWidth = hasLabel && label ? measure(label, spec.labelFontSize, LABEL_FONT_WEIGHT) : 0;
@@ -102,9 +93,18 @@ export function getStatScale({
   const headerWidth = badgeBelow
     ? Math.max(labelWidth, badgeWidth)
     : labelWidth + (labelWidth && badgeWidth ? HEADER_GAP : 0) + badgeWidth;
-  const supportByWidth = headerWidth > 0 ? availWidth / headerWidth : Infinity;
+  const supportCap = Math.max(1, Math.min(MAX_SUPPORT_SCALE, headerWidth > 0 ? availWidth / headerWidth : Infinity));
 
-  return { stat, support: Math.max(1, Math.min(stat, MAX_SUPPORT_SCALE, supportByWidth)) };
+  const byWidth = availWidth / statWidth;
+  // The support rows stop growing at their cap, so the height limit is solved in two pieces. Using the width-limited
+  // cap gives the stat any height the label and badge do not take.
+  let byHeight = availHeight / (supportHeight + statHeight);
+  if (byHeight > supportCap) {
+    byHeight = (availHeight - supportHeight * supportCap) / statHeight;
+  }
+
+  const stat = Math.min(MAX_STAT_SCALE, Math.max(1, Math.min(byWidth, byHeight)));
+  return { stat, support: Math.max(1, Math.min(stat, supportCap)) };
 }
 
 function getBadgeWidth(
