@@ -77,8 +77,9 @@ func NewModule(opts Options,
 	storeProvider zStore.StoreProvider,
 	reconcileCRDs []schema.GroupVersionResource,
 	reconcilerState reconciler.StateStore,
+	initializers ModuleInitializers,
 ) (*ModuleServer, error) {
-	s, err := newModuleServer(opts, apiOpts, features, cfg, storageMetrics, indexMetrics, vectorMetrics, reg, promGatherer, tracer, license, moduleRegisterer, kvStore, hooksService, storeProvider, reconcileCRDs, reconcilerState)
+	s, err := newModuleServer(opts, apiOpts, features, cfg, storageMetrics, indexMetrics, vectorMetrics, reg, promGatherer, tracer, license, moduleRegisterer, kvStore, hooksService, storeProvider, reconcileCRDs, reconcilerState, initializers)
 	if err != nil {
 		return nil, err
 	}
@@ -107,6 +108,7 @@ func newModuleServer(opts Options,
 	storeProvider zStore.StoreProvider,
 	reconcileCRDs []schema.GroupVersionResource,
 	reconcilerState reconciler.StateStore,
+	initializers ModuleInitializers,
 ) (*ModuleServer, error) {
 	rootCtx, shutdownFn := context.WithCancel(context.Background())
 
@@ -117,6 +119,7 @@ func newModuleServer(opts Options,
 	}
 
 	s := &ModuleServer{
+		initializers:     initializers,
 		opts:             opts,
 		apiOpts:          apiOpts,
 		context:          rootCtx,
@@ -153,8 +156,9 @@ func newModuleServer(opts Options,
 // ModuleServer has the minimal set of dependencies to launch dskit services,
 // but it can be used to launch the entire Grafana server.
 type ModuleServer struct {
-	opts    Options
-	apiOpts api.ServerOptions
+	initializers ModuleInitializers
+	opts         Options
+	apiOpts      api.ServerOptions
 
 	features         featuremgmt.FeatureToggles
 	context          context.Context
@@ -299,7 +303,7 @@ func (s *ModuleServer) Run() error {
 	})
 
 	m.RegisterModule(modules.Core, func() (services.Service, error) {
-		return NewService(s.cfg, s.opts, s.apiOpts)
+		return NewService(s.cfg, s.opts, s.apiOpts, s.initializers.Server)
 	})
 
 	m.RegisterModule(modules.StorageServer, s.initStorageServerModule)
@@ -333,7 +337,7 @@ func (s *ModuleServer) initRouterModule() (services.Service, error) {
 	if err != nil {
 		return nil, fmt.Errorf("creating routes loader: %w", err)
 	}
-	admission, err := InitializeRouterAdmission(s.cfg)
+	admission, err := s.initializers.RouterAdmission(s.cfg)
 	if err != nil {
 		return nil, fmt.Errorf("creating router admission: %w", err)
 	}
@@ -341,7 +345,7 @@ func (s *ModuleServer) initRouterModule() (services.Service, error) {
 	if err != nil {
 		return nil, err
 	}
-	tokenAuthentication, err := InitializeRouterTokenAuthentication(s.cfg)
+	tokenAuthentication, err := s.initializers.RouterTokenAuthentication(s.cfg)
 	if err != nil {
 		return nil, fmt.Errorf("creating router token authentication: %w", err)
 	}
@@ -485,7 +489,7 @@ func (s *ModuleServer) initStorageServerModule() (services.Service, error) {
 		// The document builders and the vector backfiller share one
 		// stats instance; building them from one graph also avoids
 		// registering the sprinkles metrics twice.
-		support, err := InitializeSearchSupport(s.cfg, s.features, s.tracer, s.registerer)
+		support, err := s.initializers.SearchSupport(s.cfg, s.features, s.tracer, s.registerer)
 		if err != nil {
 			return nil, err
 		}
@@ -495,7 +499,7 @@ func (s *ModuleServer) initStorageServerModule() (services.Service, error) {
 	} else if s.cfg.VectorIndexingEnabled {
 		// The vector backfiller views filter needs dashboard stats.
 		var err error
-		dashboardStats, err = InitializeDashboardStats(s.cfg, s.features, s.tracer, s.registerer)
+		dashboardStats, err = s.initializers.DashboardStats(s.cfg, s.features, s.tracer, s.registerer)
 		if err != nil {
 			return nil, err
 		}
@@ -533,7 +537,7 @@ func (s *ModuleServer) initZanzanaServerModule() (services.Service, error) {
 		// that targets which don't need a database don't open one. Zanzana does
 		// need one, so build it here, where only this target pays for it.
 		var err error
-		reconcilerState, err = InitializeZanzanaReconcilerState(s.cfg, s.features, s.tracer)
+		reconcilerState, err = s.initializers.ZanzanaReconcilerState(s.cfg, s.features, s.tracer)
 		if err != nil {
 			return nil, err
 		}
@@ -547,7 +551,7 @@ func (s *ModuleServer) unifiedServiceOptions() []sql.ServiceOption {
 }
 
 func (s *ModuleServer) initSearchServerModule() (services.Service, error) {
-	support, err := InitializeSearchSupport(s.cfg, s.features, s.tracer, s.registerer)
+	support, err := s.initializers.SearchSupport(s.cfg, s.features, s.tracer, s.registerer)
 	if err != nil {
 		return nil, err
 	}

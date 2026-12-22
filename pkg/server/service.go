@@ -11,24 +11,26 @@ import (
 
 type coreService struct {
 	*services.BasicService
-	cfg     *setting.Cfg
-	opts    Options
-	apiOpts api.ServerOptions
-	server  *Server
+	cfg        *setting.Cfg
+	opts       Options
+	apiOpts    api.ServerOptions
+	server     *Server
+	initialize ServerInitializer
 }
 
-func NewService(cfg *setting.Cfg, opts Options, apiOpts api.ServerOptions) (*coreService, error) {
+func NewService(cfg *setting.Cfg, opts Options, apiOpts api.ServerOptions, initialize ServerInitializer) (*coreService, error) {
 	s := &coreService{
-		opts:    opts,
-		apiOpts: apiOpts,
-		cfg:     cfg,
+		initialize: initialize,
+		opts:       opts,
+		apiOpts:    apiOpts,
+		cfg:        cfg,
 	}
 	s.BasicService = services.NewBasicService(s.start, s.running, s.stop)
 	return s, nil
 }
 
 func (s *coreService) start(ctx context.Context) error {
-	serv, err := Initialize(ctx, s.cfg, s.opts, s.apiOpts)
+	serv, err := s.initialize(ctx, s.cfg, s.opts, s.apiOpts)
 	if err != nil {
 		return err
 	}

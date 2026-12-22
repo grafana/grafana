@@ -120,8 +120,7 @@ swagger-oss-gen: ## Generate API Swagger specification
 
 # this file only exists if enterprise is enabled
 .PHONY: swagger-enterprise-gen
-ENTERPRISE_EXT_FILE = pkg/extensions/ext.go
-ifeq ("$(wildcard $(ENTERPRISE_EXT_FILE))","") ## if enterprise is not enabled
+ifeq ("$(wildcard local/enterprise.enabled)","") ## if enterprise is not enabled
 swagger-enterprise-gen:
 	@echo "skipping re-generating swagger for enterprise: not enabled"
 else
@@ -262,16 +261,8 @@ gen-feature-toggles:
 	fi
 
 
-.PHONY: gen-go gen-enterprise-go
-ifeq ("$(wildcard $(ENTERPRISE_EXT_FILE))","") ## if enterprise is not enabled
-gen-enterprise-go:
-	@echo "skipping re-generating Wire graph for enterprise: not enabled"
-else
-gen-enterprise-go: ## Generate Wire graph (Enterprise)
-	@echo "re-generating Wire graph for enterprise"
-	$(GO) run ./pkg/build/wire/cmd/wire/main.go gen -tags "enterprise" -gen_tags "(enterprise || pro)" -output_file_prefix="enterprise_" ./pkg/server
-endif
-gen-go: gen-enterprise-go ## Generate Wire graph
+.PHONY: gen-go
+gen-go: ## Generate OSS Wire graphs
 	@echo "generating Wire graph"
 	$(GO) run ./pkg/build/wire/cmd/wire/main.go gen -tags "oss" -gen_tags "(!enterprise && !pro)" ./pkg/server/bootstrap/wire ./pkg/server
 
@@ -319,7 +310,7 @@ pkg/services/preference/themes_generated.go:
 	$(MAKE) gen-themes
 
 .PHONY: generate-enterprise-imports
-ifeq ("$(wildcard $(ENTERPRISE_EXT_FILE))","") ## if enterprise is not enabled
+ifeq ("$(wildcard local/enterprise.enabled)","") ## if enterprise is not enabled
 generate-enterprise-imports:
 	@echo "skipping generating enterprise imports file"
 else
@@ -335,10 +326,15 @@ update-workspace: gen-go generate-enterprise-imports
 
 .PHONY: build-go
 build-go: pkg/services/preference/themes_generated.go
+ifneq ($(BACKEND_DIR),)
+	$(MAKE) -C "$(BACKEND_DIR)" GRAFANA_DIR="$(CURDIR)" BIN_DIR="$(CURDIR)/bin" build-go
+else
 	@echo "compiling backend ($(OS)/$(ARCH))"
 	$(GO_BUILD_ENV) \
 	$(GO) build $(GO_BUILD_ARGS)
 	if [ "$(OS)" = "$(GO_HOST_OS)" ] && [ "$(ARCH)" = "$(GO_HOST_ARCH)" ]; then cp ./bin/$(OS)/$(ARCH)/grafana ./bin/grafana; fi
+
+endif
 
 bin/$(OS)/$(ARCH)/grafana$(if $(filter windows,$(OS)),.exe):
 	$(MAKE) build-go
@@ -512,14 +508,19 @@ $(MSI_FILE): $(TARGZ_FILE)
 	ENTERPRISE="$(if $(filter grafana-enterprise,$(TARGZ_PACKAGE_NAME)),true,false)" \
 	bash scripts/build-msi.sh
 
-.PHONY: run
+.PHONY: run run-go
+ifneq ($(BACKEND_DIR),)
+run run-go:
+	$(MAKE) -C "$(BACKEND_DIR)" GRAFANA_DIR="$(CURDIR)" $@
+else
 run: ## Build and run backend, and watch for changes. See .air.toml for configuration.
 	$(air) -c .air.toml
 
-.PHONY: run-go
 run-go: ## Build and run web server immediately.
 	$(GO) run -race $(if $(GO_BUILD_TAGS),-build-tags=$(GO_BUILD_TAGS)) \
 		./pkg/cmd/grafana -- server -profile -profile-addr=127.0.0.1 -profile-port=6000 -packaging=dev cfg:app_mode=development
+
+endif
 
 .PHONY: run-frontend
 run-frontend: deps-js ## Fetch js dependencies and watch frontend for rebuild.

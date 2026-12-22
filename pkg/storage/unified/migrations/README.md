@@ -285,7 +285,7 @@ If the migrator sends inline blobs, set `RequiresInlineBlobs: true`, as the [sna
 
 ### 3. Wire it up
 
-Register the definition in [`ProvideMigrationRegistry`](../../../server/wire_helpers.go) and update its [registry test](../../../server/wire_helpers_test.go). Add the migrator provider to both [the server Wire set](../../../server/wire_core.go) and [the bootstrap Wire set](../../../server/bootstrap/wire/sets.go), then run `make gen-go`.
+Register the definition in [`ProvideMigrationRegistry`](../../../server/wire_helpers.go) and update its [registry test](../../../server/wire_helpers_test.go). Add the migrator provider to [the shared bootstrap Wire set](../../../server/bootstrap/wire/sets.go), then run `make gen-go`.
 
 ### 4. Declare the resource in settings
 

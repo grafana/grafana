@@ -23,7 +23,6 @@ import (
 	"github.com/grafana/dskit/services"
 	"github.com/grafana/grafana/pkg/api"
 	"github.com/grafana/grafana/pkg/configprovider"
-	"github.com/grafana/grafana/pkg/extensions"
 	"github.com/grafana/grafana/pkg/infra/db"
 	"github.com/grafana/grafana/pkg/infra/tracing"
 	"github.com/grafana/grafana/pkg/server"
@@ -42,11 +41,8 @@ import (
 	"github.com/grafana/grafana/pkg/storage/unified/resource"
 	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
 	"github.com/grafana/grafana/pkg/storage/unified/sql"
+	"github.com/grafana/grafana/pkg/tests/testbackend"
 	"github.com/grafana/grafana/pkg/util/testutil"
-
-	// Registers the OSS dependency-injection entrypoints (server.InitializeForTest etc.)
-	// via bootstrap/wire's init(); without this side-effect import they are nil.
-	_ "github.com/grafana/grafana/pkg/server/bootstrap/wire"
 )
 
 // FindTestLicense returns the absolute path to the enterprise test license
@@ -103,7 +99,6 @@ func startGrafana(t *testing.T, testDBT sqlutil.ITestDB, grafDir, cfgPath string
 	t.Helper()
 	ctx := context.WithoutCancel(t.Context())
 
-	setting.IsEnterprise = extensions.IsEnterprise
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)
 	cfg, err := setting.NewCfgFromArgs(setting.CommandLineArgs{Config: cfgPath, HomePath: grafDir})
@@ -162,7 +157,7 @@ func startGrafana(t *testing.T, testDBT sqlutil.ITestDB, grafDir, cfgPath string
 
 	t.Log("Using test database", "type", testDB.DriverName, "host", testDB.Host, "port", testDB.Port, "user", testDB.User, "name", testDB.Database, "path", testDB.Path)
 
-	env, err := server.InitializeForTest(ctx, testDBT, t, cfg, serverOpts, apiServerOpts)
+	env, err := testbackend.InitializeForTest(ctx, testDBT, t, cfg, serverOpts, apiServerOpts)
 	require.NoError(t, err)
 
 	require.NotNil(t, env.Cfg)
@@ -1047,7 +1042,7 @@ func createGrafDir(t *testing.T, tmpDir string, opts GrafanaOpts) (string, strin
 		// FeatureAccessControl. The enterprise MT reconciler includes Roles+RoleBindings
 		// in its CRD list, so without a license the reconciler can never complete a
 		// namespace. Wire a test license if one is present in the merged enterprise tree.
-		if extensions.IsEnterprise && opts.LicensePath == "" {
+		if testbackend.IsEnterprise && opts.LicensePath == "" {
 			if licensePath := FindTestLicense(); licensePath != "" {
 				enterpriseSect, err := cfg.NewSection("enterprise")
 				require.NoError(t, err)

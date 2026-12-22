@@ -47,13 +47,11 @@ jobs:
       with:
         persist-credentials: false
 
-    # Runs before Setup Enterprise, so it inspects committed module files rather than
-    # the overlay's local edits.
     - name: Go modules must not reference grafana-enterprise
       run: |
         for mod in go.mod apps/{advisor,dashvalidator,iam,plugins}/go.mod; do
           if grep -q 'github.com/grafana/grafana-enterprise' "$mod"; then
-            echo "::error file=$mod::$mod references grafana-enterprise. The enterprise overlay adds these lines locally; they must not be committed."
+            echo "::error file=$mod::$mod references grafana-enterprise. Keep Enterprise dependencies in the Enterprise workspace."
             exit 1
           fi
         done
@@ -82,12 +80,6 @@ jobs:
 
     - name: Check for go mod & workspace changes
       run: |
-        # Drop the local enterprise overlay before checking for genuine module drift.
-        # A committed overlay would already have failed the earlier check.
-        go mod edit -droprequire=github.com/grafana/grafana-enterprise -dropreplace=github.com/grafana/grafana-enterprise
-        for mod in apps/{advisor,dashvalidator,iam,plugins}/go.mod; do
-          go mod edit -dropreplace=github.com/grafana/grafana-enterprise "$mod"
-        done
         if ! git diff --exit-code --quiet -- go.mod go.sum '**/go.mod' '**/go.sum' go.work go.work.sum pkg/extensions/enterprise_imports*.go; then
           echo "Changes detected:"
           git diff -- go.mod go.sum '**/go.mod' '**/go.sum' go.work go.work.sum pkg/extensions/enterprise_imports*.go
@@ -131,57 +123,17 @@ jobs:
       with:
         cache-build: 'false'
 
-    - name: Calculate generated wire checksums
-      id: pre_gen_oss
+    - name: Check OSS Wire graphs
       run: |
-        OSS_WIRE_CHECKSUM="$(sha256sum pkg/server/wire_gen.go | cut -d' ' -f1)"
-        echo "wire_checksum=$OSS_WIRE_CHECKSUM" >> "$GITHUB_OUTPUT"
+        make gen-go
+        git diff --exit-code -- pkg/server/wire_gen.go pkg/server/bootstrap/wire/wire_gen.go
 
-    - name: Calculate generated enterprise wire checksums
-      id: pre_gen_enterprise
+    - name: Check Enterprise Wire graph
       if: github.event.pull_request.head.repo.fork == false
       run: |
-        ENTERPRISE_WIRE_CHECKSUM="$(sha256sum pkg/server/enterprise_wire_gen.go | cut -d' ' -f1)"
-        echo "wire_checksum=$ENTERPRISE_WIRE_CHECKSUM" >> "$GITHUB_OUTPUT"
-
-    - name: Generate Go files
-      run: make gen-go
-
-    - name: Check for generated file changes
-      run: |
-        OSS_WIRE_CHANGED=false
-        CURRENT_OSS_WIRE_CHECKSUM=$(sha256sum pkg/server/wire_gen.go | cut -d' ' -f1)
-        if [ "$CURRENT_OSS_WIRE_CHECKSUM" != "${{ steps.pre_gen_oss.outputs.wire_checksum }}" ]; then
-          OSS_WIRE_CHANGED=true
-          OSS_DIFF=$(git diff pkg/server/wire_gen.go)
-          echo "Uncomitted changes detected in pkg/server/wire_gen.go"
-        fi
-
-        ENTERPRISE_WIRE_CHANGED=false
-        if [ -f "pkg/server/enterprise_wire_gen.go" ]; then
-          CURRENT_ENTERPRISE_WIRE_CHECKSUM=$(sha256sum pkg/server/enterprise_wire_gen.go | cut -d' ' -f1)
-          if [ "$CURRENT_ENTERPRISE_WIRE_CHECKSUM" != "${{ steps.pre_gen_enterprise.outputs.wire_checksum }}" ]; then
-            ENTERPRISE_WIRE_CHANGED=true
-            ENTERPRISE_DIFF=$(git diff pkg/server/enterprise_wire_gen.go)
-            echo "Uncomitted changes detected in pkg/server/enterprise_wire_gen.go"
-          fi
-        fi
-
-        if [ "$OSS_WIRE_CHANGED" = "false" ] && [ "$ENTERPRISE_WIRE_CHANGED" = "false" ]; then
-          echo "No changes in generated Go files"
-        else
-          if [[ "${{ github.event.pull_request.head.repo.fork }}" == "false" ]]; then
-            echo "> !!! Please synchronize the grafana OSS and grafana enterprise code bases as defined in the enterprise readme, then run 'make gen-go' in the OSS folder and commit the changes to both repositories."
-            if [[ "$OSS_WIRE_CHANGED" == "true" ]]; then
-              echo "OSS changes:"
-              echo "$OSS_DIFF"
-            fi
-            if [[ "$ENTERPRISE_WIRE_CHANGED" == "true" ]]; then
-              echo "Enterprise changes:"
-              echo "$ENTERPRISE_DIFF"
-            fi
-          else
-            echo "> !!! Please run 'make gen-go' and commit the changes."
-          fi
-          exit 1
-        fi
+        test ! -e pkg/extensions/ext.go
+        test ! -e pkg/server/enterprise_wire_gen.go
+        test ! -e pkg/server/wireexts_enterprise.go
+        cd ../grafana-enterprise
+        make gen-go GRAFANA_DIR="$GITHUB_WORKSPACE"
+        git diff --exit-code -- pkg/wire/wire_gen.go

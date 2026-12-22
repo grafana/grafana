@@ -44,6 +44,7 @@ var ossBaseCLISet = wire.NewSet(
 
 var moduleServerSet = wire.NewSet(
 	NewModule,
+	ProvideModuleInitializers,
 	ossBaseCLISet,
 	tracingsetting.ProvideTracingConfig,
 	tracing.ProvideService,
@@ -120,4 +121,17 @@ func InitializeSearchSupport(cfg *setting.Cfg, features featuremgmt.FeatureToggl
 func InitializeDashboardStats(cfg *setting.Cfg, features featuremgmt.FeatureToggles, tracer tracing.Tracer, reg promclient.Registerer) (builders.DashboardStats, error) {
 	wire.Build(dashboardStatsSet)
 	return nil, nil
+}
+
+func ProvideModuleInitializers() ModuleInitializers {
+	return ModuleInitializers{
+		Server:                    Initialize,
+		RoutesLoader:              InitializeRoutesLoader,
+		CloudRoutesLoader:         InitializeCloudRoutesLoader,
+		RouterAdmission:           InitializeRouterAdmission,
+		RouterTokenAuthentication: InitializeRouterTokenAuthentication,
+		ZanzanaReconcilerState:    InitializeZanzanaReconcilerState,
+		SearchSupport:             InitializeSearchSupport,
+		DashboardStats:            InitializeDashboardStats,
+	}
 }

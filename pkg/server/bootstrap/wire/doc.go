@@ -23,11 +23,4 @@
 // program actually loads this package, which is why main, grafana-cli, and
 // testinfra import it with a blank identifier (_) — the import runs the init()
 // above. Without it those functions are never registered.
-//
-// Enterprise doesn't do any of this: its generated enterprise_wire_gen.go
-// defines server.Initialize directly, and it keeps its own copy of the sets in
-// pkg/server/wire_core.go. This init() setup and that copied file both exist to
-// work around the same import limitation; there's a plan to remove them by
-// moving server.New and server.NewRunner into their own package. See
-// docs/design/ge-standalone/unify-wire-core-sets.md.
 package wire

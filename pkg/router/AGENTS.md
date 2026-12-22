@@ -506,8 +506,8 @@ Each `Backend.Key()` encodes its source: `aggregate:<target>:<hash>`,
   The loader depends on storage, so this order keeps the graph acyclic.
 - **No `http.Server` in this package.** The caller owns the listener, TLS, and the security of the
   port.
-- **Wire:** keep `wire.go` and each edition's `wireExts*.go` in sync with the generated files, so
-  that `make gen-go` reproduces them.
+- **Wire:** run `make gen-go` in both repos after editing shared sets in `pkg/server/bootstrap/wire`.
+  Edition bindings live in OSS `pkg/server/wireext` and Enterprise `pkg/wire`.
 
 ## Source API
 

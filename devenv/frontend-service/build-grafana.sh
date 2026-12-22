@@ -17,16 +17,11 @@ fi
 # Need to build version into the binary so plugin compatibility works correctly
 VERSION=$(jq -r .version package.json)
 
-# Build enterprise if it is linked in
-EXTRA_TAGS=""
-if [[ -f pkg/extensions/ext.go ]]; then
-  EXTRA_TAGS="-tags enterprise"
+output="$PWD/devenv/frontend-service/build/grafana"
+args=(-v -ldflags "-X main.version=${VERSION}" -gcflags "all=-N -l" -o "$output")
+if [[ -f local/enterprise.enabled ]]; then
+  cd "${ENTERPRISE_DIR:-../grafana-enterprise}" || exit 1
+  go build "${args[@]}" -tags enterprise ./cmd/grafana-enterprise
+else
+  go build "${args[@]}" ./pkg/cmd/grafana
 fi
-
-# EXTRA_TAGS is intentionally unquoted to build the command
-# shellcheck disable=SC2086
-go build -v \
-  -ldflags "-X main.version=${VERSION}" \
-  -gcflags "all=-N -l" \
-  ${EXTRA_TAGS} \
-  -o ./devenv/frontend-service/build/grafana ./pkg/cmd/grafana

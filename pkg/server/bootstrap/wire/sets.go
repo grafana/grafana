@@ -2,7 +2,7 @@
 // +build wireinject
 
 // Core Wire provider sets shared by OSS and Enterprise builds.
-// Edition-specific bindings live in pkg/server/wireext (OSS) or wireexts_enterprise.go (overlay).
+// Edition-specific bindings live in pkg/server/wireext (OSS) or grafana-enterprise/pkg/wire.
 package wire
 
 import (

@@ -1,4 +1,4 @@
-package server
+package server_test
 
 import (
 	"context"
@@ -32,6 +32,7 @@ import (
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/infra/tracing"
 	"github.com/grafana/grafana/pkg/modules"
+	"github.com/grafana/grafana/pkg/server"
 	zStore "github.com/grafana/grafana/pkg/services/authz/zanzana/store"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/services/hooks"
@@ -43,6 +44,7 @@ import (
 	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
 	"github.com/grafana/grafana/pkg/storage/unified/search"
 	"github.com/grafana/grafana/pkg/storage/unified/sql"
+	"github.com/grafana/grafana/pkg/tests/testbackend"
 	"github.com/grafana/grafana/pkg/util/testutil"
 )
 
@@ -349,7 +351,7 @@ func startAndWaitHealthy(t *testing.T, testServer testModuleServer) {
 }
 
 type testModuleServer struct {
-	server         *ModuleServer
+	server         *server.ModuleServer
 	healthClient   grpc_health_v1.HealthClient
 	resourceClient resource.ResourceClient
 	connections    []*grpc.ClientConn
@@ -394,7 +396,7 @@ func initDistributorServerForTest(t *testing.T, memberlistPort int) testModuleSe
 	require.NoError(t, err)
 	client := resource.NewLegacyResourceClient(conn, conn)
 
-	server := initModuleServerForTest(t, cfg, Options{}, api.ServerOptions{})
+	server := initModuleServerForTest(t, cfg, server.Options{}, api.ServerOptions{})
 
 	server.resourceClient = client
 	server.connections = append(server.connections, conn)
@@ -432,7 +434,7 @@ func createStorageServerApi(t *testing.T, instanceId int, dbType, dbConnStr stri
 	cfg.ResourceServerJoinRingTimeout = 300 * time.Second
 	cfg.EnableSearch = true
 
-	server := initModuleServerForTest(t, cfg, Options{}, api.ServerOptions{})
+	server := initModuleServerForTest(t, cfg, server.Options{}, api.ServerOptions{})
 	server.server.StorageServiceOptions = []sql.ServiceOption{
 		sql.WithAuthenticator(func(ctx context.Context) (context.Context, error) {
 			auth := &resourcegrpc.Authenticator{Tracer: tracing.InitializeTracerForTest()}
@@ -445,13 +447,13 @@ func createStorageServerApi(t *testing.T, instanceId int, dbType, dbConnStr stri
 func initModuleServerForTest(
 	t *testing.T,
 	cfg *setting.Cfg,
-	opts Options,
+	opts server.Options,
 	apiOpts api.ServerOptions,
 ) testModuleServer {
 	tracer := tracing.InitializeTracerForTest()
 	hooksService := hooks.ProvideService()
 	license := &licensing.OSSLicensingService{}
-	ms, err := NewModule(opts, apiOpts, featuremgmt.WithFeatures(), cfg, nil, nil, nil, prometheus.NewRegistry(), prometheus.DefaultGatherer, tracer, license, ProvideNoopModuleRegisterer(), nil, hooksService, zStore.ProvideDefaultStoreProvider(), nil, nil)
+	ms, err := server.NewModule(opts, apiOpts, featuremgmt.WithFeatures(), cfg, nil, nil, nil, prometheus.NewRegistry(), prometheus.DefaultGatherer, tracer, license, server.ProvideNoopModuleRegisterer(), nil, hooksService, zStore.ProvideDefaultStoreProvider(), nil, nil, testbackend.ProvideModuleInitializers())
 	require.NoError(t, err)
 
 	conn, err := grpc.NewClient(cfg.GRPCServer.Address,
@@ -484,7 +486,7 @@ func createBaselineServer(t *testing.T, dbType, dbConnStr string, testNamespaces
 	cfg.IndexFileThreshold = testIndexFileThreshold
 	cfg.EnableSearch = true
 	features := featuremgmt.WithFeatures()
-	support, err := InitializeSearchSupport(cfg, features, tracing.InitializeTracerForTest(), prometheus.NewRegistry())
+	support, err := testbackend.ProvideModuleInitializers().SearchSupport(cfg, features, tracing.InitializeTracerForTest(), prometheus.NewRegistry())
 	require.NoError(t, err)
 	searchOpts, err := search.NewSearchOptions(cfg, support.DocBuilders, nil, nil, nil)
 	require.NoError(t, err)

@@ -18,16 +18,21 @@ elif [[ -n "$enterprise_dir" ]]; then
     test_flags=(-timeout=16m)
 fi
 
-grafana_packages=$("$discover" -b TestIntegration -i)
+discovery_tags=()
 enterprise_packages=""
 build_tags=()
 if [[ -n "$enterprise_dir" ]]; then
+    GOWORK="$(cd "$enterprise_dir" && pwd)/go.work"
+    export GOWORK
+    discovery_tags=(-t enterprise)
     build_tags=(-tags=enterprise)
     # Keep the SAML exclusion in sync with the Enterprise root-module job.
     enterprise_packages=$(cd "$enterprise_dir" &&
-        "$discover" -b TestIntegration -i -d ./pkg/... |
+        "$discover" -b TestIntegration -i "${discovery_tags[@]}" -d ./pkg/... |
         awk '$0 != "github.com/grafana/grafana-enterprise/pkg/saml"')
 fi
+
+grafana_packages=$("$discover" -b TestIntegration -i "${discovery_tags[@]}")
 
 # The two module runs share the same CI job, so their weights must be added together.
 packages=$(printf '%s\n' "$grafana_packages" "$enterprise_packages" |

@@ -42,10 +42,10 @@ func (s *ModuleServer) provideRoutesLoader() (router.RoutesLoader, error) {
 	// Enterprise builds return the cloud loader when it has a source to
 	// serve. Only the local plugin loader needs the SQL database, which
 	// InitializeRoutesLoader opens and migrates.
-	if cloud, err := InitializeCloudRoutesLoader(s.cfg, clients, s.tracer, s.features, s.registerer); err != nil || cloud != nil {
+	if cloud, err := s.initializers.CloudRoutesLoader(s.cfg, clients, s.tracer, s.features, s.registerer); err != nil || cloud != nil {
 		return cloud, err
 	}
-	return InitializeRoutesLoader(s.cfg, clients)
+	return s.initializers.RoutesLoader(s.cfg, clients)
 }
 
 // routerSecureValues returns the secrets manager's gRPC inline client, or nil

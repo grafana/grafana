@@ -6,7 +6,7 @@ Grafana uses [Wire](https://github.com/google/wire), which is a code generation 
 
 Even though the services in Grafana do different things, they share a number of patterns. To better understand how a service works, let's build one from scratch!
 
-Before a service can start communicating with the rest of Grafana, it needs to be registered with Wire. Refer to the `ProvideService` factory method in the following service example and note how it's being referenced in the `wire.go` example.
+Before a service can start communicating with the rest of Grafana, it needs to be registered with Wire. Refer to the `ProvideService` factory method in the following service example and note how it's being referenced in the shared provider set below.
 
 When you run Wire, it inspects the parameters of `ProvideService` and makes sure that all its dependencies have been wired up and initialized properly.
 
@@ -66,43 +66,14 @@ func (s *Service) Run(ctx context.Context) error {
 }
 ```
 
-[wire.go](/pkg/server/wire.go)
+Add the provider to the appropriate [shared Wire set](/pkg/server/bootstrap/wire/sets.go).
+For example, to make it available to both the server and CLI, add it to `Basic`.
 
 ```go
-// +build wireinject
-
-package server
-
-import (
-	"github.com/google/wire"
-	"github.com/grafana/grafana/pkg/example"
-    "github.com/grafana/grafana/pkg/infra/db"
+var Basic = wire.NewSet(
+    // Other providers...
+    example.ProvideService,
 )
-
-var wireBasicSet = wire.NewSet(
-	example.ProvideService,
-
-)
-
-var wireSet = wire.NewSet(
-	wireBasicSet,
-	sqlstore.ProvideService,
-)
-
-var wireTestSet = wire.NewSet(
-	wireBasicSet,
-)
-
-func Initialize(cla setting.CommandLineArgs, opts Options, apiOpts api.ServerOptions) (*Server, error) {
-	wire.Build(wireExtsSet)
-	return &Server{}, nil
-}
-
-func InitializeForTest(cla setting.CommandLineArgs, opts Options, apiOpts api.ServerOptions, sqlStore db.DB) (*Server, error) {
-	wire.Build(wireExtsTestSet)
-	return &Server{}, nil
-}
-
 ```
 
 ## Background services
@@ -121,7 +92,8 @@ For an example of the `IsDisabled` method and custom initialization code when th
 
 ## Run Wire (generate code)
 
-Running `make run` calls `make gen-go` on the first run. This runs the repository's Wire generator in `pkg/build/wire` using `go run`. The OSS bootstrap injectors in [`pkg/server/bootstrap/wire/wire_gen.go`](/pkg/server/bootstrap/wire/wire_gen.go) and server injectors in [`pkg/server/wire_gen.go`](/pkg/server/wire_gen.go) are generated together, sharing the same loaded dependency graph. Enterprise injectors are generated separately with the Enterprise build tags when enabled.
+Run `make gen-go` to generate the OSS injectors in `pkg/server/bootstrap/wire` and `pkg/server`.
+When a shared set changes, run `make gen-go` in the Enterprise checkout as well.
 
 Wire reuses Go's current cached type information for dependencies. It loads source for injector packages, Wire itself, packages importing Wire, and their importers so provider sets remain available for analysis. Cache misses are checked from source without compiling dependencies; generation failures retry with all dependency source to support function aliases and preserve diagnostics. Go validates the cached type information against the current sources and build configuration on every run.
 
@@ -139,11 +111,10 @@ Choose the count using timings on your machine. More workers can add scheduling 
 
 Grafana OSS and Grafana Enterprise share code and dependencies. Grafana Enterprise overrides or extends certain OSS services.
 
-There's a [`wireexts_oss.go`](/pkg/server/wireexts_oss.go) that has the `wireinject` and `oss` build tags as requirements. Here you can register services that might have other implementations, for example, Grafana Enterprise.
-
-Similarly, there's a `wireexts_enterprise.go` file in the Enterprise source code repository where you can override or register other service implementations.
-
-To extend an OSS background service, create a specific background interface for that type and inject that type to [`ProvideBackgroundServiceRegistry`](/pkg/registry/backgroundsvcs/background_services.go) instead of the concrete type. Next, add a Wire binding for that interface in [`wireexts_oss.go`](/pkg/server/wireexts_oss.go) and in the enterprise `wireexts` file.
+Define OSS bindings in [wireext/oss.go](/pkg/server/wireext/oss.go) and Enterprise
+bindings in `grafana-enterprise/pkg/wire/providers.go`. To extend a background
+service, inject an interface into [ProvideBackgroundServiceRegistry](/pkg/registry/backgroundsvcs/background_services.go)
+and bind it to the appropriate implementation in each edition.
 
 ## Methods
 

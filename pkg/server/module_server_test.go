@@ -1,4 +1,4 @@
-package server
+package server_test
 
 import (
 	"context"
@@ -10,6 +10,8 @@ import (
 	"github.com/grafana/grafana/pkg/api"
 	"github.com/grafana/grafana/pkg/infra/db"
 	"github.com/grafana/grafana/pkg/modules"
+	"github.com/grafana/grafana/pkg/server"
+	"github.com/grafana/grafana/pkg/tests/testbackend"
 	"github.com/grafana/grafana/pkg/tests/testsuite"
 	"github.com/grafana/grafana/pkg/util/testutil"
 	"github.com/stretchr/testify/require"
@@ -32,7 +34,7 @@ func TestIntegrationWillRunInstrumentationServerWhenTargetHasNoHttpServer(t *tes
 	cfg.GRPCServer.Address = "localhost:10000"
 	cfg.Target = []string{modules.StorageServer}
 
-	ms, err := InitializeModuleServer(cfg, Options{}, api.ServerOptions{})
+	ms, err := testbackend.InitializeModuleServer(cfg, server.Options{}, api.ServerOptions{})
 	require.NoError(t, err)
 
 	errChan := make(chan error, 1)

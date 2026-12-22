@@ -88,7 +88,7 @@ jobs:
           GOARCH: ${{ matrix.goarch || matrix.arch }}
           GOARM: ${{ matrix.goarm }}
         run: |
-          make build-go
+          make -C ../grafana-enterprise build-go GRAFANA_DIR="$PWD" BIN_DIR="$PWD/bin"
           build_info=$(go version -m "bin/$GOOS/$GOARCH/grafana$(go env GOEXE)")
           grep -Fx $'\tbuild\tGOOS='"$GOOS" <<< "$build_info"
           grep -Fx $'\tbuild\tGOARCH='"$GOARCH" <<< "$build_info"

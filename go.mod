@@ -44,6 +44,7 @@ replace (
 	github.com/grafana/grafana/pkg/storage/unified/resource/kv => ./pkg/storage/unified/resource/kv
 	github.com/grafana/grafana/pkg/storage/unified/resourceclient => ./pkg/storage/unified/resourceclient
 	github.com/grafana/grafana/pkg/storage/unified/resourcepb => ./pkg/storage/unified/resourcepb
+	github.com/grafana/grafana/pkg/tests/testbackend => ./pkg/tests/testbackend
 	github.com/grafana/grafana/pkg/util/sqlite => ./pkg/util/sqlite
 	github.com/grafana/grafana/pkg/util/swrcache => ./pkg/util/swrcache
 )
@@ -190,6 +191,7 @@ require (
 	github.com/grafana/grafana/pkg/storage/unified/resource/kv v0.0.0 // @grafana/grafana-search-and-storage
 	github.com/grafana/grafana/pkg/storage/unified/resourceclient v0.0.0 // @grafana/grafana-search-and-storage
 	github.com/grafana/grafana/pkg/storage/unified/resourcepb v0.0.0 // @grafana/grafana-search-and-storage
+	github.com/grafana/grafana/pkg/tests/testbackend v0.0.0 // @grafana/grafana-backend-services-squad
 	github.com/grafana/grafana/pkg/util/sqlite v0.0.0 // @grafana/grafana-backend-group
 	github.com/grafana/grafana/pkg/util/swrcache v0.0.0 // @grafana/grafana-backend-services-squad
 	github.com/grafana/loki/pkg/push v0.0.0-20250823105456-332df2b20000 // @grafana/alerting-backend

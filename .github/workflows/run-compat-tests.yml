@@ -223,13 +223,25 @@ jobs:
       - name: Build tests with this commit
         id: build-newer
         if: ${{ !cancelled() && steps.setup-go.outcome == 'success' }}
-        run: go test -c -o "$NEWER_BIN/" ./pkg/tests/compat/...
+        env:
+          EDITION: ${{ inputs.edition }}
+        run: |
+          if [[ "$EDITION" == enterprise && -f pkg/tests/testbackend/go.mod ]]; then
+            export GOWORK="$GITHUB_WORKSPACE/../grafana-enterprise/go.work"
+          fi
+          go test -c -o "$NEWER_BIN/" ./pkg/tests/compat/...
 
       - name: Build tests with ${{ steps.old.outputs.ref }}
         id: build-older
         if: ${{ !cancelled() && steps.setup-go.outcome == 'success' && steps.old.outputs.ref != '' && steps.older-cache.outputs.cache-hit != 'true' }}
         working-directory: ${{ env.OLD_DIR }}
-        run: go test -c -o "$OLDER_BIN/" ./pkg/tests/compat/...
+        env:
+          EDITION: ${{ inputs.edition }}
+        run: |
+          if [[ "$EDITION" == enterprise && -f pkg/tests/testbackend/go.mod ]]; then
+            export GOWORK="$GITHUB_WORKSPACE/../grafana-enterprise-old/go.work"
+          fi
+          go test -c -o "$OLDER_BIN/" ./pkg/tests/compat/...
 
       - name: Cache the tests of ${{ steps.old.outputs.ref }}
         if: steps.build-older.outcome == 'success' && steps.older-key.outputs.key != ''

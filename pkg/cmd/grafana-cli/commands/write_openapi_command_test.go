@@ -104,7 +104,7 @@ func writeOpenAPIContext(t *testing.T, args []string) *cli.Context {
 	t.Helper()
 
 	var cmd *cli.Command
-	for _, c := range Commands {
+	for _, c := range CLICommand("test", nil).Subcommands {
 		if c.Name == "write-openapi" {
 			copied := *c
 			cmd = &copied

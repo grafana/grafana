@@ -70,7 +70,8 @@ func InitializeModuleServer(cfg *setting.Cfg, opts Options, apiOpts api.ServerOp
 	storeProvider := store.ProvideDefaultStoreProvider()
 	v := authz.ProvideReconcileCRDs()
 	stateStore := authz.ProvideDeferredZanzanaReconcilerState()
-	moduleServer, err := NewModule(opts, apiOpts, featureToggles, cfg, storageMetrics, bleveIndexMetrics, vectorMetrics, registerer, gatherer, tracingService, ossLicensingService, moduleRegisterer, kv, hooksService, storeProvider, v, stateStore)
+	moduleInitializers := ProvideModuleInitializers()
+	moduleServer, err := NewModule(opts, apiOpts, featureToggles, cfg, storageMetrics, bleveIndexMetrics, vectorMetrics, registerer, gatherer, tracingService, ossLicensingService, moduleRegisterer, kv, hooksService, storeProvider, v, stateStore, moduleInitializers)
 	if err != nil {
 		return nil, err
 	}
@@ -130,6 +131,7 @@ var ossBaseCLISet = wire.NewSet(
 
 var moduleServerSet = wire.NewSet(
 	NewModule,
+	ProvideModuleInitializers,
 	ossBaseCLISet, tracingsetting.ProvideTracingConfig, tracing.ProvideService, wire.Bind(new(tracing.Tracer), new(*tracing.TracingService)), resource.ProvideStorageMetrics, resource.ProvideIndexMetrics, resource.ProvideVectorMetrics, ProvideNoopModuleRegisterer, sql.ProvideModuleServerKV, store.ProvideDefaultStoreProvider, authz.ProvideReconcileCRDs, authz.ProvideDeferredZanzanaReconcilerState,
 )
 
@@ -143,3 +145,16 @@ var zanzanaReconcilerStateSet = wire.NewSet(migrations.ProvideOSSMigrations, wir
 var searchSupportSet = wire.NewSet(
 	dashboardStatsSet, migrations.ProvideOSSMigrations, wire.Bind(new(registry.DatabaseMigrator), new(*migrations.OSSMigrations)), bus.ProvideBus, wire.Bind(new(bus.Bus), new(*bus.InProcBus)), sqlstore.ProvideService, wire.Bind(new(db.DB), new(*sqlstore.SQLStore)), search.ProvideDocumentBuilders,
 )
+
+func ProvideModuleInitializers() ModuleInitializers {
+	return ModuleInitializers{
+		Server:                    Initialize,
+		RoutesLoader:              InitializeRoutesLoader,
+		CloudRoutesLoader:         InitializeCloudRoutesLoader,
+		RouterAdmission:           InitializeRouterAdmission,
+		RouterTokenAuthentication: InitializeRouterTokenAuthentication,
+		ZanzanaReconcilerState:    InitializeZanzanaReconcilerState,
+		SearchSupport:             InitializeSearchSupport,
+		DashboardStats:            InitializeDashboardStats,
+	}
+}

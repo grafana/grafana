@@ -7,20 +7,13 @@ import (
 	// Fallback IANA time zone database for hosts without one, such as Windows.
 	_ "time/tzdata"
 
-	"github.com/fatih/color"
 	"github.com/urfave/cli/v2"
 
 	gcli "github.com/grafana/grafana/pkg/cmd/grafana-cli/commands"
 	"github.com/grafana/grafana/pkg/cmd/grafana-server/commands"
-	"github.com/grafana/grafana/pkg/extensions"
 	_ "github.com/grafana/grafana/pkg/operators"
-	"github.com/grafana/grafana/pkg/server"
 	"github.com/grafana/grafana/pkg/server/bootstrap"
 	"github.com/grafana/grafana/pkg/services/apiserver/standalone"
-
-	// Registers the OSS dependency-injection entrypoints (server.InitializeAPIServerFactory etc.)
-	// via bootstrap/wire's init(); without this side-effect import they are nil.
-	_ "github.com/grafana/grafana/pkg/server/bootstrap/wire"
 )
 
 // The following variables cannot be constants, since they can be overridden through the -X link flag
@@ -30,18 +23,7 @@ var enterpriseCommit = bootstrap.DefaultCommitValue
 var buildBranch = "main"
 var buildstamp string
 
-func main() {
-	app := MainApp()
-
-	if err := app.Run(os.Args); err != nil {
-		fmt.Printf("%s: %s %s\n", color.RedString("Error"), color.RedString("✗"), err)
-		os.Exit(1)
-	}
-
-	os.Exit(0)
-}
-
-func MainApp() *cli.App {
+func MainApp(initialize bootstrap.ServerInitializer, moduleInitialize bootstrap.ModuleServerInitializer, cliInitialize gcli.RunnerInitializer, apiFactory func() (standalone.APIServerFactory, error)) *cli.App {
 	buildInfo := standalone.BuildInfo{
 		Version:          version,
 		Commit:           commit,
@@ -50,13 +32,10 @@ func MainApp() *cli.App {
 		BuildStamp:       buildstamp,
 	}
 
-	// deps supplies the edition-specific injectors and metadata to the server
-	// commands. server.Initialize / server.InitializeModuleServer are dispatched
-	// to the OSS or enterprise Wire graph by build tag.
 	deps := commands.ServerDeps{
-		Initialize:       server.Initialize,
-		ModuleInitialize: server.InitializeModuleServer,
-		IsEnterprise:     extensions.IsEnterprise,
+		Initialize:       initialize,
+		ModuleInitialize: moduleInitialize,
+		IsEnterprise:     false,
 	}
 
 	app := &cli.App{
@@ -70,7 +49,7 @@ func MainApp() *cli.App {
 		},
 		Version: version,
 		Commands: []*cli.Command{
-			gcli.CLICommand(version),
+			gcli.CLICommand(version, cliInitialize),
 			commands.ServerCommand(buildInfo, deps),
 		},
 		CommandNotFound:      cmdNotFound,
@@ -78,10 +57,10 @@ func MainApp() *cli.App {
 	}
 
 	// Set the global build info
-	bootstrap.SetBuildInfo(buildInfo, "", extensions.IsEnterprise)
+	bootstrap.SetBuildInfo(buildInfo, "", deps.IsEnterprise)
 
 	// Add the enterprise command line to build an api server
-	f, err := server.InitializeAPIServerFactory()
+	f, err := apiFactory()
 	if err == nil {
 		cmd := f.GetCLICommand(buildInfo)
 		if cmd != nil {

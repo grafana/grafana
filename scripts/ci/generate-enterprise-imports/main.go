@@ -45,10 +45,8 @@ import (
 `))
 
 func run() error {
-	// Enterprise code lives in two places while it migrates out of the overlay: the copied
-	// tree in src/, and the grafana-enterprise Go module in pkg/. Both are scanned so a
-	// migrated package keeps its third-party dependencies in this repo's go.mod, which is
-	// the module graph the shared SBOM is built from.
+	// Include development tools in src/ and the backend in pkg/ so the shared
+	// module graph and SBOM retain their third-party dependencies.
 	scanDirs := []string{
 		filepath.Join(*enterprisePath, "src"),
 		filepath.Join(*enterprisePath, "pkg"),
@@ -99,8 +97,9 @@ func run() error {
 				continue
 			}
 
-			// Skip grafana-enterprise internal packages
+			// Exclude Enterprise packages and the generated package itself.
 			if strings.HasPrefix(importPath, "github.com/grafana/grafana-enterprise/") ||
+				importPath == "github.com/grafana/grafana/pkg/extensions" ||
 				strings.HasPrefix(importPath, "github.com/grafana/grafana/pkg/extensions/") {
 				continue
 			}

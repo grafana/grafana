@@ -344,6 +344,8 @@ import (
 	_ "github.com/grafana/grafana/pkg/registry/operators"
 	_ "github.com/grafana/grafana/pkg/registry/usagestatssvcs"
 	_ "github.com/grafana/grafana/pkg/router"
+	_ "github.com/grafana/grafana/pkg/server"
+	_ "github.com/grafana/grafana/pkg/server/bootstrap/wire"
 	_ "github.com/grafana/grafana/pkg/services/accesscontrol"
 	_ "github.com/grafana/grafana/pkg/services/accesscontrol/acimpl"
 	_ "github.com/grafana/grafana/pkg/services/accesscontrol/actest"

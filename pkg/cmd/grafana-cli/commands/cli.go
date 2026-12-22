@@ -12,7 +12,7 @@ import (
 )
 
 // CLICommand is the entrypoint for the grafana-cli command. It returns the exit code for the grafana-cli program.
-func CLICommand(version string) *cli.Command {
+func CLICommand(version string, initialize RunnerInitializer) *cli.Command {
 	return &cli.Command{
 		Name:  "cli",
 		Usage: "run the grafana cli",
@@ -57,7 +57,7 @@ func CLICommand(version string) *cli.Command {
 				Usage: "Skip TLS verification (insecure)",
 			},
 		},
-		Subcommands: Commands,
+		Subcommands: initialize.commands(),
 		Before: func(c *cli.Context) error {
 			// backward-compatible handling for cli version flag
 			if c.Bool("version") {

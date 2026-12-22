@@ -132,6 +132,7 @@ profile.cov
 /pkg/cmd/grafana-server/debug
 
 # Extensions
+# Keep private files left by older development watchers out of OSS commits.
 /pkg/cmd/grafana-cli/runner/wireexts_enterprise.go
 /pkg/server/wireexts_enterprise.go
 /pkg/server/enterprise_wire_gen.go
@@ -140,9 +141,8 @@ profile.cov
 /pkg/build/cmd/artifactspage.tmpl.html
 /pkg/build/cmd/exportversion.go
 /pkg/extensions/*
-!/pkg/extensions/.keep
-!/pkg/extensions/main.go
 !/pkg/extensions/enterprise_imports.go
+!/pkg/extensions/enterprise_imports_test.go
 /public/app/extensions
 !/public/app/extensions/.keep
 # so knip can analyse linked enterprise code (see `pnpm run knip`)

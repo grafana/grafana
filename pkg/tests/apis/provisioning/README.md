@@ -111,7 +111,7 @@ var env = common.NewSharedEnv(
 
 func sharedHelper(t *testing.T) *common.ProvisioningTestHelper {
     t.Helper()
-    if !extensions.IsEnterprise {
+    if !testbackend.IsEnterprise {
         t.Skip("Skipping enterprise integration test")
     }
     return env.GetCleanHelper(t)

@@ -116,7 +116,7 @@ make lefthook-install                             # Pre-commit hooks
 | ----------------- | ----------------------------------------------------------- |
 | `pkg/api/`        | HTTP API handlers and routes                                |
 | `pkg/services/`   | Business logic by domain (alerting, dashboards, auth, etc.) |
-| `pkg/server/`     | Server init and Wire DI setup (`wire.go`)                   |
+| `pkg/server/`     | Server init and shared Wire sets (`bootstrap/wire`)          |
 | `pkg/tsdb/`       | Time series database query backends                         |
 | `pkg/plugins/`    | Plugin system and loader                                    |
 | `pkg/infra/`      | Logging, metrics, database access                           |

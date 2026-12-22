@@ -118,10 +118,11 @@ jobs:
         run: |
           set -euo pipefail
 
-          readarray -t PACKAGES <<< "$(./scripts/ci/backend-tests/shard.sh -N"$SHARD")"
+          export GOWORK="$PWD/../grafana-enterprise/go.work"
+          readarray -t PACKAGES <<< "$(GOFLAGS=-tags=enterprise ./scripts/ci/backend-tests/shard.sh -N"$SHARD")"
           # This tee requires pipefail to be set, otherwise `go test`'s exit code is thrown away.
           # That means having no `-o pipefail` => failing tests => exit code 0, which is wrong.
-          CGO_ENABLED=0 go test -vet=off -short -timeout=30m "${PACKAGES[@]}"
+          CGO_ENABLED=0 go test -vet=off -tags=enterprise -short -timeout=30m "${PACKAGES[@]}"
 
       # The enterprise module beside this checkout is a separate Go module, so shard.sh's
       # `find . -name go.mod` never reaches it and its packages need their own run.
@@ -133,9 +134,9 @@ jobs:
 
           grafana_root="$PWD"
           cd ../grafana-enterprise
-          readarray -t PACKAGES <<< "$("$grafana_root"/scripts/ci/backend-tests/shard.sh -N"$SHARD" -d ./pkg/...)"
+          readarray -t PACKAGES <<< "$(GOFLAGS=-tags=enterprise "$grafana_root"/scripts/ci/backend-tests/shard.sh -N"$SHARD" -d ./pkg/...)"
           if [ "${#PACKAGES[@]}" -eq 0 ] || [ -z "${PACKAGES[0]}" ]; then
             echo "No enterprise packages in this shard"
             exit 0
           fi
-          CGO_ENABLED=0 go test -vet=off -short -timeout=30m "${PACKAGES[@]}"
+          CGO_ENABLED=0 go test -vet=off -tags=enterprise -short -timeout=30m "${PACKAGES[@]}"

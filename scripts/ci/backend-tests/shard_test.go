@@ -244,3 +244,44 @@ func runShard(t *testing.T, root, stdin string, args ...string) string {
 	require.NoError(t, err, "shard.sh %v: %s", args, stderr.String())
 	return string(output)
 }
+
+func TestSQLIntegrationEnterpriseWorkspace(t *testing.T) {
+	root := t.TempDir()
+	oss := filepath.Join(root, "grafana")
+	enterprise := filepath.Join(root, "grafana-enterprise")
+	for _, dir := range []string{oss, enterprise} {
+		require.NoError(t, os.MkdirAll(filepath.Join(dir, "pkg"), 0o755))
+		module := "module github.com/grafana/" + filepath.Base(dir) + "\n\ngo 1.23\n"
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "go.mod"), []byte(module), 0o600))
+	}
+	require.NoError(t, os.WriteFile(filepath.Join(enterprise, "go.work"), []byte("go 1.23\nuse (\n .\n ../grafana\n)\n"), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(enterprise, "pkg", "backend.go"), []byte("package backend\nconst Edition = \"enterprise\"\n"), 0o600))
+	// Both test packages need the tag for discovery. The OSS package also
+	// needs the sibling workspace to resolve the Enterprise fixture.
+	for _, dir := range []string{oss, enterprise} {
+		fixture := `//go:build enterprise
+
+package backend_test
+
+import (
+ "testing"
+ "github.com/grafana/grafana-enterprise/pkg"
+)
+
+func ` + "TestIntegrationWorkspace" + `(t *testing.T) {
+ if backend.Edition != "enterprise" { t.Fatal(backend.Edition) }
+}
+`
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "pkg", "backend_test.go"), []byte(fixture), 0o600))
+	}
+	script, err := filepath.Abs("run-sql-integration-shard.sh")
+	require.NoError(t, err)
+	cmd := exec.CommandContext(t.Context(), "bash", script, "--sqlite", "1/1", "../grafana-enterprise")
+	cmd.Dir = oss
+	cmd.Env = append(cmd.Environ(), "GOWORK=off", "GOPROXY=off", "GOFLAGS=")
+	output, err := cmd.CombinedOutput()
+	require.NoError(t, err, "%s", output)
+	for _, module := range []string{"grafana", "grafana-enterprise"} {
+		require.Regexp(t, `(?m)^ok\s+github.com/grafana/`+module+`/pkg\s+`, string(output))
+	}
+}
