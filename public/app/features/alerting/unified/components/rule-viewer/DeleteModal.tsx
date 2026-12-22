@@ -1,3 +1,4 @@
+import { createAction } from '@reduxjs/toolkit';
 import { type JSX, useCallback, useMemo, useState } from 'react';
 
 import { t } from '@grafana/i18n';
@@ -6,9 +7,9 @@ import { ConfirmModal } from '@grafana/ui';
 import { dispatch } from 'app/store/store';
 import { type EditableRuleIdentifier, type RuleGroupIdentifierV2 } from 'app/types/unified-alerting';
 
-import { shouldUsePrometheusRulesPrimary } from '../../featureToggles';
+import { logError } from '../../Analytics';
 import { useDeleteRuleFromGroup } from '../../hooks/ruleGroup/useDeleteRuleFromGroup';
-import { usePrometheusConsistencyCheck } from '../../hooks/usePrometheusConsistencyCheck';
+import { useRuleGroupConsistencyCheck, useUnmountSignal } from '../../hooks/usePrometheusConsistencyCheck';
 import { fetchPromAndRulerRulesAction, fetchRulerRulesAction } from '../../state/actions';
 import { isAdmin } from '../../utils/environment';
 import { ruleGroupIdentifierV2toV1 } from '../../utils/groupIdentifier';
@@ -21,12 +22,11 @@ type DeleteModalHook = [
 ];
 type DeleteRuleInfo = { ruleIdentifier: EditableRuleIdentifier; groupIdentifier: RuleGroupIdentifierV2 } | undefined;
 
-const prometheusRulesPrimary = shouldUsePrometheusRulesPrimary();
-
 export const useDeleteModal = (redirectToListView = false): DeleteModalHook => {
   const [ruleToDelete, setRuleToDelete] = useState<DeleteRuleInfo>();
   const [deleteRuleFromGroup] = useDeleteRuleFromGroup();
-  const { waitForRemoval } = usePrometheusConsistencyCheck();
+  const { waitForGroupConsistency } = useRuleGroupConsistencyCheck();
+  const getUnmountSignal = useUnmountSignal();
   const isSoftDeleteEnabled = isAdmin();
 
   const dismissModal = useCallback(() => {
@@ -53,19 +53,22 @@ export const useDeleteModal = (redirectToListView = false): DeleteModalHook => {
     // @TODO remove this when we moved everything to RTKQ – then the endpoint will simply invalidate the tags
     dispatch(fetchPromAndRulerRulesAction({ rulesSourceName }));
 
-    if (prometheusRulesPrimary && isCloudRuleIdentifier(ruleIdentifier)) {
-      await waitForRemoval(ruleIdentifier);
-    } else {
-      // Without this the delete popup will close and the user will still see the deleted rule
-      await dispatch(fetchRulerRulesAction({ rulesSourceName }));
+    // Prometheus serves data source rules with a delay, and the rule lists read them from there.
+    if (isCloudRuleIdentifier(ruleIdentifier)) {
+      // No signal: the rule is already deleted, and the lists must reload even if this modal's row is gone by then.
+      // A failed wait must not leave the deleted rule on screen either.
+      await waitForGroupConsistency(groupIdentifier).catch((error) => logError(error));
     }
+    // Without this the delete popup will close and the user will still see the deleted rule
+    await dispatch(fetchRulerRulesAction({ rulesSourceName }));
 
+    dispatch(ruleDeleted(ruleIdentifier));
     dismissModal();
 
-    if (redirectToListView) {
+    if (redirectToListView && !getUnmountSignal()?.aborted) {
       locationService.replace('/alerting/list');
     }
-  }, [deleteRuleFromGroup, dismissModal, ruleToDelete, redirectToListView, waitForRemoval]);
+  }, [deleteRuleFromGroup, dismissModal, ruleToDelete, redirectToListView, waitForGroupConsistency, getUnmountSignal]);
 
   const modal = useMemo(
     () => (
@@ -93,3 +96,5 @@ export const useDeleteModal = (redirectToListView = false): DeleteModalHook => {
 
   return [modal, showModal, dismissModal];
 };
+
+export const ruleDeleted = createAction<EditableRuleIdentifier>('unifiedAlerting/ruleDeleted');

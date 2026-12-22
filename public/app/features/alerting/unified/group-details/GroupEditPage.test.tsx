@@ -1,6 +1,6 @@
 import { HttpResponse } from 'msw';
 import { Route, Routes } from 'react-router-dom-v5-compat';
-import { render, screen } from 'test/test-utils';
+import { act, render, screen, waitFor } from 'test/test-utils';
 import { byRole, byTestId, byText } from 'testing-library-selector';
 
 import { locationService } from '@grafana/runtime';
@@ -24,13 +24,15 @@ import { alertingFactory } from '../mocks/server/db';
 
 import GroupEditPage from './GroupEditPage';
 
-// Mock the useRuleGroupConsistencyCheck hook
+const mockWaitForGroupConsistency = jest.fn();
 jest.mock('../hooks/usePrometheusConsistencyCheck', () => ({
   ...jest.requireActual('../hooks/usePrometheusConsistencyCheck'),
-  useRuleGroupConsistencyCheck: () => ({
-    waitForGroupConsistency: jest.fn().mockResolvedValue(undefined),
-  }),
+  useRuleGroupConsistencyCheck: () => ({ waitForGroupConsistency: mockWaitForGroupConsistency }),
 }));
+
+beforeEach(() => {
+  mockWaitForGroupConsistency.mockReset().mockResolvedValue(undefined);
+});
 
 window.performance.mark = jest.fn();
 window.performance.measure = jest.fn();
@@ -256,6 +258,37 @@ describe('GroupEditPage', () => {
       );
     });
 
+    it('should not report a rename once the page is left during the wait', async () => {
+      const { resolveWait } = holdWait();
+      const { user } = renderGroupEditPage(mimirDs.uid, 'test-mimir-namespace', 'test-group-cpu');
+
+      await user.clear(await ui.nameInput.find());
+      await user.type(await ui.nameInput.find(), 'new-group-name');
+      await user.click(await ui.saveButton.find());
+      await waitFor(() => expect(mockWaitForGroupConsistency).toHaveBeenCalled());
+
+      act(() => locationService.push('/alerting/silences'));
+      await act(async () => resolveWait());
+
+      expect(ui.successMessage.query()).not.toBeInTheDocument();
+      expect(locationService.getLocation().pathname).toBe('/alerting/silences');
+    });
+
+    it('should not redirect after deleting a group once the page is left during the wait', async () => {
+      const { resolveWait } = holdWait();
+      setDeleteRulerRuleNamespaceResolver(async () => HttpResponse.json({}, { status: 202 }));
+      const { user } = renderGroupEditPage(mimirDs.uid, 'test-mimir-namespace', 'test-group-cpu');
+
+      await user.click(await ui.deleteButton.find());
+      await user.click(ui.confirmDeleteModal.confirmButton.get(await ui.confirmDeleteModal.dialog.find()));
+      await waitFor(() => expect(mockWaitForGroupConsistency).toHaveBeenCalled());
+
+      act(() => locationService.push('/alerting/silences'));
+      await act(async () => resolveWait());
+
+      expect(locationService.getLocation().pathname).toBe('/alerting/silences');
+    });
+
     it('should display confirmation modal before deleting a group', async () => {
       const { user } = renderGroupEditPage(mimirDs.uid, 'test-mimir-namespace', 'test-group-cpu');
 
@@ -342,6 +375,20 @@ describe('GroupEditPage', () => {
     });
   });
 });
+
+/**
+ * Makes the next wait for group consistency finish only when `resolveWait` is called.
+ */
+function holdWait() {
+  let resolveWait = () => {};
+  mockWaitForGroupConsistency.mockImplementationOnce(
+    () =>
+      new Promise<void>((resolve) => {
+        resolveWait = resolve;
+      })
+  );
+  return { resolveWait: () => resolveWait() };
+}
 
 function renderGroupEditPage(dsUid: string, namespaceId: string, groupName: string) {
   return render(

@@ -3524,6 +3524,8 @@
         "success": "Rule added successfully"
       },
       "delete-rule": {
+        "already-deleted": "This rule has already been deleted",
+        "error": "Failed to delete the rule",
         "success": "Rule successfully deleted"
       },
       "health": {
