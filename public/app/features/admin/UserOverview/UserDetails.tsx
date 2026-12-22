@@ -6,14 +6,15 @@ import {
   useAdminUpdateUserPermissionsMutation,
   useUpdateUserMutation,
 } from 'app/api/clients/legacy';
+import { BooleanRow, DetailRow, DetailTable, TextRow } from 'app/core/components/DetailRows/DetailRows';
+import { useStoredAction } from 'app/core/components/DetailRows/useStoredAction';
+import { ActionError } from 'app/core/components/RequestState/ActionError';
+import { LoadError, LoadState } from 'app/core/components/RequestState/LoadState';
 import { contextSrv } from 'app/core/services/context_srv';
 import { AccessControlAction } from 'app/types/accessControl';
 
 import { AccountActions } from './AccountActions';
-import { ActionError } from './ActionError';
-import { BooleanRow, DetailRow, DetailTable, TextRow } from './DetailRows';
-import { LoadError, LoadState } from './LoadState';
-import { type OverviewUser, useAction, useUserOverview } from './hooks';
+import { type OverviewUser, useUserOverview } from './hooks';
 
 function formatLastActive({ lastSeenAt, createdAt }: OverviewUser) {
   if (!lastSeenAt) {
@@ -29,8 +30,8 @@ function formatLastActive({ lastSeenAt, createdAt }: OverviewUser) {
 
 export function UserDetails({ uid }: { uid: string }) {
   const { user, profile, account, members, isMembershipUnknown } = useUserOverview(uid);
-  const { run, error } = useAction();
-  const [updateProfile, profileUpdate] = useUpdateUserMutation();
+  const { save, run, busy, error } = useStoredAction(account);
+  const [updateProfile] = useUpdateUserMutation();
   const [updatePassword] = useAdminUpdateUserPasswordMutation();
   const [updateAdmin] = useAdminUpdateUserPermissionsMutation();
   if (!user) {
@@ -44,17 +45,13 @@ export function UserDetails({ uid }: { uid: string }) {
   const yes = t('admin.user-overview.yes', 'Yes');
   const no = t('admin.user-overview.no', 'No');
 
-  // A field closes once the account is read again, so that it shows what the server stored.
-  const stored = (update: Promise<unknown>) => run(update.then(() => account.refetch().unwrap()));
-  // A profile save sends login, name and email together. A second save waits for the first and the
-  // account it stored: sent earlier, it would write back a value from before the first save.
-  const savingProfile = profileUpdate.isLoading || account.isFetching;
+  // A profile save sends login, name and email together, so these rows wait for each other while busy.
   const saveProfile = (field: 'login' | 'name' | 'email') => {
     if (profileLock || !can(AccessControlAction.UsersWrite)) {
       return undefined;
     }
     return (value: string) =>
-      stored(
+      save(
         updateProfile({
           userId: uid,
           updateUserCommand: { login: user.login, name: user.name, email: user.email, [field]: value },
@@ -69,7 +66,7 @@ export function UserDetails({ uid }: { uid: string }) {
     adminLock || !can(AccessControlAction.UsersPermissionsUpdate)
       ? undefined
       : (isGrafanaAdmin: boolean) =>
-          stored(updateAdmin({ userId: uid, adminUpdateUserPermissionsForm: { isGrafanaAdmin } }).unwrap());
+          save(updateAdmin({ userId: uid, adminUpdateUserPermissionsForm: { isGrafanaAdmin } }).unwrap());
 
   return (
     <Stack direction="column" gap={3}>
@@ -80,14 +77,14 @@ export function UserDetails({ uid }: { uid: string }) {
           value={user.login}
           locked={profileLock}
           onSave={saveProfile('login')}
-          busy={savingProfile}
+          busy={busy}
         />
         <TextRow
           label={t('admin.user-overview.name', 'Name')}
           value={user.name}
           locked={profileLock}
           onSave={saveProfile('name')}
-          busy={savingProfile}
+          busy={busy}
         />
         <TextRow
           label={t('admin.user-overview.email', 'Email')}
@@ -95,7 +92,7 @@ export function UserDetails({ uid }: { uid: string }) {
           type="email"
           locked={profileLock}
           onSave={saveProfile('email')}
-          busy={savingProfile}
+          busy={busy}
         />
         <DetailRow
           label={t('admin.user-overview.origin', 'Origin')}

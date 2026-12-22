@@ -245,6 +245,7 @@ func TestUnifiedStorageQueries(t *testing.T) {
 						Resource:             "res",
 						Group:                "group",
 						SinceResourceVersion: 1234,
+						Limit:                100,
 						Response:             new(historyPollResponse),
 					},
 				},

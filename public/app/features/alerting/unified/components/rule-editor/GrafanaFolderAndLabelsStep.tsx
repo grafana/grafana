@@ -19,7 +19,7 @@ const { usePrefetch } = alertRuleApi;
 
 /** Precondition: rule is Grafana managed.
  */
-export function GrafanaFolderAndLabelsStep() {
+export function GrafanaFolderAndLabelsStep({ qualityErrors }: { qualityErrors?: ReadonlyMap<string, string> }) {
   const { setValue, getValues } = useFormContext<RuleFormValues>();
   const [showLabelsEditor, setShowLabelsEditor] = useState(false);
 
@@ -44,7 +44,7 @@ export function GrafanaFolderAndLabelsStep() {
     >
       <Stack direction="column" justify-content="flex-start" align-items="flex-start">
         <FolderSelector />
-        <LabelsFieldInForm onEditClick={() => setShowLabelsEditor(true)} />
+        <LabelsFieldInForm onEditClick={() => setShowLabelsEditor(true)} qualityErrors={qualityErrors} />
         <LabelsEditorModal
           isOpen={showLabelsEditor}
           onClose={onCloseLabelsEditor}

@@ -59,6 +59,8 @@ interface StoredRegion {
   box: Box;
   /** The tabs that were selected when it was drawn; it is shown only while all of them still are. */
   tabKeys: string[];
+  /** The element shown on its own when it was drawn (an expanded panel); it is shown only while that one still is. */
+  view?: string;
   /**
    * Drawn wholly on the dashboard controls, which do not scroll: kept relative to the overlay instead, so it
    * stays on the controls.
@@ -87,8 +89,8 @@ export interface ComposerOverlayState {
   picking: boolean;
   /** Which pick is pending: an element (any tool) or a region only; null when none is. */
   pickMode: 'element' | 'region' | null;
-  /** What a press does during an element pick. */
-  tool: ComposerTool;
+  /** What a press does during an element pick; null while no tool is selected. */
+  tool: ComposerTool | null;
   /** What a Select drag picks during the pending element pick: see `PickElementOptions.drag`. */
   drag: NonNullable<PickElementOptions['drag']>;
   /** A region capture is running: picking and tab switching wait for it. */
@@ -134,8 +136,10 @@ export class ComposerSession<Spec = ComposerDashboardSpec> implements ComposerSe
   private ended = false;
   private pendingPick?: (pick: PickResult) => void;
   private readonly regions = new Map<string, StoredRegion>();
-  /** Text picks made in a repeat clone: the pick's signature, and the clone's DOM key. */
-  private readonly textClones: Array<{ signature: string; elementKey: string }> = [];
+  /** Text picks made in a repeat clone or a fan-out chart: the pick's signature, and that element's DOM key. */
+  private readonly textClones: TextClone[] = [];
+  /** The Text pick each annotation was matched to, by annotation id, with the signature it was matched by. */
+  private readonly annotationTextClones = new Map<string, { signature: string; clone?: TextClone }>();
   private overlayState: ComposerOverlayState = INITIAL_OVERLAY_STATE;
   private readonly listeners = new Set<() => void>();
   private readonly annotationListeners = new Set<(id: string) => void>();
@@ -145,22 +149,27 @@ export class ComposerSession<Spec = ComposerDashboardSpec> implements ComposerSe
   private anchorHost: HTMLElement | null = null;
   /** The container the plugin portals its tools bar into; the overlay places it. */
   private toolsHost: HTMLDivElement | null = null;
-  private readonly toolListeners = new Set<(tool: ComposerTool) => void>();
+  private readonly toolListeners = new Set<(tool: ComposerTool | null) => void>();
   private requestMeasure?: () => void;
   private readonly cleanups: Array<() => void> = [];
+  /** Entered with `optionalTool` on a document that supports it: see `ComposerEnterOptions.optionalTool`. */
+  private readonly toolOptional: boolean;
 
   /** Enters Composer on `scene`. Throws when it cannot, with the reason `canEnterComposer` gives. */
-  public static enter(scene: DashboardScene | null): ComposerSession {
+  public static enter(scene: DashboardScene | null, { optionalTool = false } = {}): ComposerSession {
     const check = canEnterComposer(scene);
     if (!check.ok || !scene) {
       throw new Error(`Composer is not available: ${check.ok ? 'no_document' : check.reason}`);
     }
-    return ComposerSession.open(new DashboardComposerDocument(scene));
+    return ComposerSession.open(new DashboardComposerDocument(scene), { optionalTool });
   }
 
   /** Enters Composer on `document`, whose own checks have passed. Throws when its scene refuses. */
-  public static open<S>(document: ComposerDocument<S, ComposerSession<S>>): ComposerSession<S> {
-    const session = new ComposerSession<S>(document);
+  public static open<S>(
+    document: ComposerDocument<S, ComposerSession<S>>,
+    { optionalTool = false } = {}
+  ): ComposerSession<S> {
+    const session = new ComposerSession<S>(document, optionalTool && document.changeTool !== undefined);
     if (!document.attach(session)) {
       throw new Error('Composer is not available: unsupported');
     }
@@ -168,7 +177,14 @@ export class ComposerSession<Spec = ComposerDashboardSpec> implements ComposerSe
     return session;
   }
 
-  private constructor(private readonly document: ComposerDocument<Spec, ComposerSession<Spec>>) {
+  private constructor(
+    private readonly document: ComposerDocument<Spec, ComposerSession<Spec>>,
+    toolOptional: boolean
+  ) {
+    this.toolOptional = toolOptional;
+    if (toolOptional) {
+      this.overlayState = { ...INITIAL_OVERLAY_STATE, tool: null };
+    }
     this.target = document.target;
     this.closed = new Promise((resolve) => {
       this.resolveClosed = resolve;
@@ -202,6 +218,11 @@ export class ComposerSession<Spec = ComposerDashboardSpec> implements ComposerSe
     return TOOLS;
   }
 
+  /** @internal Whether this session can have no tool selected, and so outlives the dashboard's mode changes. */
+  public get optionalTool(): boolean {
+    return this.toolOptional;
+  }
+
   /**
    * Presses reach the dashboard while no pick is pending, so a consumer can offer a pointer mode (Select off)
    * that drags panels, rows and tabs. A core without it blocks them for the whole session.
@@ -210,21 +231,40 @@ export class ComposerSession<Spec = ComposerDashboardSpec> implements ComposerSe
     return true;
   }
 
-  public get tool(): ComposerTool {
+  public get tool(): ComposerTool | null {
     return this.overlayState.tool;
   }
 
-  public setTool(tool: ComposerTool): void {
-    if (this.ended || !TOOLS.includes(tool) || tool === this.overlayState.tool) {
+  public setTool(tool: ComposerTool | null): void {
+    const allowed = tool === null ? this.toolOptional : TOOLS.includes(tool);
+    if (this.ended || !allowed || tool === this.overlayState.tool) {
       return;
     }
+    // Clearing the tool takes the document out of Composer, and selecting one puts it in, which it may refuse.
+    if (this.toolOptional && !this.document.changeTool?.(tool)) {
+      return;
+    }
+    this.applyTool(tool);
+  }
+
+  /** @internal The document left Composer another way and can't go back, so a session with an optional tool clears it. */
+  public clearTool(): void {
+    if (!this.ended && this.toolOptional && this.overlayState.tool !== null) {
+      this.applyTool(null);
+    }
+  }
+
+  private applyTool(tool: ComposerTool | null) {
     // A selection begun with the Text tool must not survive into a tool that blocks it.
     window.getSelection()?.removeAllRanges();
     this.setOverlayState({ tool });
+    if (tool === null) {
+      this.cancelPick();
+    }
     this.toolListeners.forEach((listener) => listener(tool));
   }
 
-  public onToolChange(listener: (tool: ComposerTool) => void): () => void {
+  public onToolChange(listener: (tool: ComposerTool | null) => void): () => void {
     if (this.ended) {
       return () => {};
     }
@@ -296,7 +336,7 @@ export class ComposerSession<Spec = ComposerDashboardSpec> implements ComposerSe
     drag: ComposerOverlayState['drag']
   ): Promise<PickResult> {
     this.cancelPick();
-    if (this.ended || this.overlayState.paused || signal.aborted) {
+    if (this.ended || this.overlayState.paused || this.overlayState.tool === null || signal.aborted) {
       return Promise.resolve(null);
     }
     return new Promise((resolve) => {
@@ -402,6 +442,12 @@ export class ComposerSession<Spec = ComposerDashboardSpec> implements ComposerSe
     if (this.ended) {
       return;
     }
+    const liveIds = new Set(items.map(({ id }) => id));
+    for (const id of this.annotationTextClones.keys()) {
+      if (!liveIds.has(id)) {
+        this.annotationTextClones.delete(id);
+      }
+    }
     const annotations = items.map(({ id, ref, point, label, state, alsoRefs, tone, textRects }): OverlayAnnotation => ({
       id,
       ref: { ...ref },
@@ -420,7 +466,7 @@ export class ComposerSession<Spec = ComposerDashboardSpec> implements ComposerSe
             })),
           }
         : {}),
-      ...this.findTextClone(ref, point, Array.isArray(textRects) ? textRects : []),
+      ...this.findTextClone(id, ref, point, Array.isArray(textRects) ? textRects : []),
     }));
     const ids = new Set(annotations.map(({ id }) => id));
     for (const [id, anchor] of this.anchors) {
@@ -626,7 +672,7 @@ export class ComposerSession<Spec = ComposerDashboardSpec> implements ComposerSe
       return null;
     }
     const rootRect = root.getBoundingClientRect();
-    const { tabKeys, tabPath, timeRange } = this.document.regionContext();
+    const { tabKeys, view, tabPath, timeRange } = this.document.regionContext();
     const regionId = `region-${generateUUID()}`;
     const scrollerTop = getVisibleBounds(getRegionScroller(root)).top;
     // The controls sit above the scroller in the sidebar layout, but inside it, sticky, where the page itself
@@ -637,6 +683,7 @@ export class ComposerSession<Spec = ComposerDashboardSpec> implements ComposerSe
     this.regions.set(regionId, {
       box: { left: rect.left - origin.left, top: rect.top - origin.top, width: rect.width, height: rect.height },
       tabKeys,
+      view,
       fixed,
       onControls: rect.top < controlsBottom,
     });
@@ -689,6 +736,14 @@ export class ComposerSession<Spec = ComposerDashboardSpec> implements ComposerSe
   public findAnnotationRoot(item: OverlayAnnotation): HTMLElement | null {
     const clone = item.elementKey ? this.findElementByKey(item.elementKey) : null;
     return clone ?? this.findElementRoot(item.ref);
+  }
+
+  /**
+   * @internal Whether an annotation's element should be on the page now, mounted yet or not: it is in a part
+   * of the document shown. A region has no element of its own.
+   */
+  public expectsElement(item: OverlayAnnotation): boolean {
+    return item.ref.kind !== 'region' && !this.document.isHidden(item.ref);
   }
 
   /**
@@ -797,15 +852,20 @@ export class ComposerSession<Spec = ComposerDashboardSpec> implements ComposerSe
 
   /**
    * @internal Resolves a Text pick made inside the DOM root whose `elementKeyAttribute` is `key`. In a repeat
-   * clone the pick's ref names the source panel, so the clone is remembered and its annotation, which the
-   * plugin draws with the pick's ref, point and rects, is drawn on the clone the text came from.
+   * clone or a fanned-out chart the pick's ref names the panel, so that element is remembered and its
+   * annotation, which the plugin draws with the pick's ref, point and rects, is drawn on the element the text
+   * came from. `point` and the rects are relative to that element.
    */
   public resolveTextPick(key: string, point: ElementPoint, text: PickedText): ElementPick | null {
-    const pick = this.resolveElementPick(key, point);
-    if (!pick) {
+    const resolved = this.resolveElementPick(key, point);
+    if (!resolved) {
       return null;
     }
-    if (this.findElementRoot(pick.ref)?.getAttribute(this.elementKeyAttribute) !== key) {
+    // Not the point a Select pick there gets: a fanned-out chart's is moved onto the grid of charts.
+    const pick = { ...resolved, point: { x: clamp01(point.x), y: clamp01(point.y) } };
+    const elementKey =
+      this.document.getElementKey?.(pick.ref) ?? this.findElementRoot(pick.ref)?.getAttribute(this.elementKeyAttribute);
+    if (elementKey !== key) {
       this.textClones.push({ signature: textSignature(pick.ref, pick.point, text.rects), elementKey: key });
       if (this.textClones.length > MAX_TEXT_CLONES) {
         this.textClones.shift();
@@ -814,18 +874,35 @@ export class ComposerSession<Spec = ComposerDashboardSpec> implements ComposerSe
     return { ...pick, tool: 'text', text };
   }
 
-  /** The repeat clone a Text pick with this ref, point and rects was made in, as an annotation's field. */
-  private findTextClone(ref: ElementRef, point: ElementPoint, rects: ElementRect[] = []): { elementKey?: string } {
-    if (ref.kind === 'region' || this.textClones.length === 0) {
+  /**
+   * The repeat clone or fan-out chart a Text pick with this ref, point and rects was made in, as the field of
+   * annotation `id`. Alike picks in alike elements share a signature, so an annotation keeps the pick it was
+   * first matched to, and a new one takes the latest pick no other annotation has.
+   */
+  private findTextClone(
+    id: string,
+    ref: ElementRef,
+    point: ElementPoint,
+    rects: ElementRect[] = []
+  ): { elementKey?: string } {
+    if (ref.kind === 'region') {
       return {};
     }
     const signature = textSignature(ref, point, rects);
-    for (let index = this.textClones.length - 1; index >= 0; index--) {
-      if (this.textClones[index].signature === signature) {
-        return { elementKey: this.textClones[index].elementKey };
+    let match = this.annotationTextClones.get(id);
+    if (match?.signature !== signature) {
+      const taken = new Set([...this.annotationTextClones.values()].map(({ clone }) => clone));
+      let clone: TextClone | undefined;
+      for (let index = this.textClones.length - 1; index >= 0 && !clone; index--) {
+        const candidate = this.textClones[index];
+        if (candidate.signature === signature && !taken.has(candidate)) {
+          clone = candidate;
+        }
       }
+      match = { signature, clone };
+      this.annotationTextClones.set(id, match);
     }
-    return {};
+    return match.clone ? { elementKey: match.clone.elementKey } : {};
   }
 
   private findElementByKey(key: string): HTMLElement | null {
@@ -840,8 +917,8 @@ export class ComposerSession<Spec = ComposerDashboardSpec> implements ComposerSe
     return Boolean(this.findElementRoot(ref));
   }
 
-  private isRegionShown({ tabKeys }: StoredRegion): boolean {
-    return this.document.isRegionShown(tabKeys);
+  private isRegionShown({ tabKeys, view }: StoredRegion): boolean {
+    return this.document.isRegionShown(tabKeys, view);
   }
 
   /** The region in viewport coordinates, or null when it is unknown or its tab is not selected. */
@@ -876,6 +953,12 @@ export class ComposerSession<Spec = ComposerDashboardSpec> implements ComposerSe
   private notify() {
     this.listeners.forEach((listener) => listener());
   }
+}
+
+/** A Text pick made in a repeat clone or a fan-out chart: the element its annotation is drawn on. */
+interface TextClone {
+  signature: string;
+  elementKey: string;
 }
 
 /** Tells one Text pick from another by what the plugin draws its annotation with. */

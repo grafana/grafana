@@ -1219,7 +1219,7 @@
     },
     "evaluation-group-creation-modal": {
       "description-group-name": "Un gruppo valuta tutte le sue regole sullo stesso intervallo di valutazione.",
-      "description-often-rules-group-evaluated": "Con quale frequenza vengono valutate tutte le regole del gruppo.",
+      "description-often-rules-group-evaluated": "",
       "message": {
         "required": "Obbligatorio."
       },
@@ -1356,7 +1356,7 @@
       }
     },
     "for-input": {
-      "description-pending": "Periodo durante il quale la condizione di soglia deve essere soddisfatta per attivare un avviso. Selezionando \"Nessuno\" si attiva l'avviso non appena viene soddisfatta la condizione."
+      "description-pending": ""
     },
     "for-validation-options": {
       "message": {
@@ -1915,7 +1915,7 @@
         "folder-label": "Cartella",
         "group-name-label": "Nome del gruppo di valutazione",
         "group-name-required": "Il nome del gruppo è obbligatorio",
-        "interval-description": "Con quale frequenza viene valutato il gruppo",
+        "interval-description": "",
         "interval-label": "Intervallo di valutazione",
         "namespace-label": "Namespace",
         "namespace-required": "Lo spazio dei nomi è obbligatorio",
@@ -2126,6 +2126,7 @@
         "datasource": "Origine dati Alertmanager",
         "datasource-autosync-badge": "Sincronizzazione automatica",
         "datasource-prometheus-unsupported": "Non condivide la sua configurazione completa. Invece, carica il suo file YAML.",
+        "datasource-types-error": "",
         "embedded-yaml-parse-error": "Il codice YAML in \"alertmanager_config\" presenta un errore di sintassi: {{message}}",
         "heading": "Importa la configurazione delle notifiche",
         "invalid-alertmanager-config": "La chiave \"alertmanager_config\" deve essere un oggetto di configurazione di Alertmanager o una stringa YAML",
@@ -3265,6 +3266,7 @@
         "group-name": "Nome del gruppo di valutazione",
         "group-text": "Tutte le regole nel gruppo selezionato vengono valutate ogni {{evaluateEvery}}.",
         "grouped-rule-description": "",
+        "interval-description": "",
         "interval-label": "Intervallo di valutazione",
         "new-group": "Nuovo gruppo di valutazione",
         "pause": {
@@ -3289,7 +3291,7 @@
           "link-title": "Valutazione delle regole di avviso"
         },
         "keep-firing-for": {
-          "label-description": "Periodo in cui l'avviso continua a essere visualizzato come attivo anche se la condizione di soglia non è più stata superata. Selezionando \"Nessuno\" significa che l'avviso tornerà immediatamente alla normalità.",
+          "label-description": "",
           "label-text": "Mantieni attivazione per"
         },
         "pending-period": "Periodo di attesa"
@@ -6628,12 +6630,6 @@
     },
     "modes": {
       "agent-edit": "Modifica dell'agente",
-      "composer": "Composer",
-      "composer-description": "Seleziona qualsiasi elemento e chiedi ad Assistant.",
-      "composer-no-permission": "Hai bisogno dell'autorizzazione per modificare questa dashboard.",
-      "composer-opening": "Apertura di Composer in corso…",
-      "composer-save-first": "Salva la dashboard prima di utilizzare Composer.",
-      "composer-unsupported": "Composer non è disponibile per questa dashboard in questo momento.",
       "current": "Modalità dashboard: {{mode}}",
       "discard": "Ignora modifiche",
       "discard-body": "Questa operazione ripristina l'ultima dashboard salvata.",
@@ -7793,16 +7789,13 @@
         "keep-working": "Continua a lavorare",
         "save": "Salva",
         "save-as-copy": "",
-        "stop-and-leave": "Interrompi ed esci",
         "stop-and-switch": "Interrompi e passa",
         "text": {
           "composer-stop-editing": "Assistant sta ancora apportando modifiche a questa dashboard. Passando alla modalità Visualizzazione, l'operazione verrà interrotta. Le modifiche già apportate vengono mantenute.",
-          "leave-composer": "Assistant sta ancora apportando modifiche a questa dashboard. Uscendo da Composer, l'operazione verrà interrotta. Le modifiche già apportate vengono mantenute.",
           "save-changes-question": "Desideri salvare le modifiche?"
         },
         "title": {
           "composer-stop-editing": "Passare alla modalità Visualizzazione?",
-          "leave-composer": "Uscire da Composer?",
           "unsaved-changes": "Modifiche non salvate"
         }
       },
@@ -8830,6 +8823,8 @@
       "editable-description": "Imposta su Sola lettura per disabilitare tutte le modifiche. Ricarica il dashboard per rendere effettive le modifiche",
       "editable-label": "Modificabile",
       "folder-label": "Cartella",
+      "hide-controls-in-kiosk-description": "",
+      "hide-controls-in-kiosk-label": "",
       "panel-options-graph-tooltip-description": "Controlla il comportamento dei tooltip e dell'evidenziazione al passaggio del mouse su diversi pannelli. Ricarica il dashboard per rendere effettive le modifiche",
       "panel-options-graph-tooltip-label": "Tooltip grafico",
       "panel-options-label": "Opzioni pannello",
@@ -13521,6 +13516,9 @@
     },
     "clear": {
       "title": "Cancella tutto"
+    },
+    "toggle-menu": {
+      "aria-label": ""
     }
   },
   "nav": {
@@ -14227,6 +14225,10 @@
       "confirm-title": "Modifiche del pannello non salvate"
     },
     "sidebar": {
+      "comments": {
+        "title": "",
+        "tooltip": ""
+      },
       "outline": {
         "title": "Schema",
         "tooltip": "Schema dei contenuti"
@@ -16672,6 +16674,7 @@
       "hide-time-override-tooltip": "Nasconde la sovrascrittura dell'ora visualizzata nell'intestazione del pannello quando sono impostati l'ora relativa o lo spostamento temporale.",
       "interval": "Intervallo",
       "interval-tooltip": "L'intervallo valutato che viene inviato all'origine di dati e utilizzato in $__interval e $__interval_ms.",
+      "invalid-time-span": "",
       "max-data-points": "Punti dati massimi",
       "max-data-points-tooltip": "Il numero massimo di punti dati per serie. Viene utilizzato direttamente da alcune origini di dati e nel calcolo dell'intervallo automatico.",
       "min-interval": "Intervallo minimo",
@@ -16714,15 +16717,22 @@
       "add-query": "Aggiungi query",
       "message": "Aggiungi una query, un'espressione o una trasformazione per iniziare"
     },
+    "query-name-input": "",
     "query-options-bar": {
-      "edit-option": "Modifica {{label}}",
       "inspect-queries": "Ispeziona query",
+      "interval-not-available": "",
       "label": {
         "interval": "Intervallo",
         "max-data-points": "Punti dati massimi",
         "min-interval": "Intervallo minimo",
         "relative-time": "Tempo relativo",
         "time-shift": "Spostamento temporale"
+      },
+      "option-name": {
+        "default": "",
+        "interval-computed": "",
+        "not-set": "",
+        "set": ""
       },
       "placeholder": {
         "no-limit": "Nessun limite"
@@ -16732,16 +16742,18 @@
     },
     "sidebar": {
       "add": "Aggiungi",
-      "add-below": "Aggiungi {{id}} sotto",
+      "add-below-card": "",
       "add-expression": "Aggiungi espressione",
       "add-expression-disabled": "Le espressioni non sono supportate con l'origine di dati della dashboard",
       "add-query": "Aggiungi query",
       "add-saved-query": "Aggiungi query salvata",
       "add-transformation": "Aggiungi trasformazione",
-      "add-transformation-below": "Aggiungi trasformazione sotto {{id}}",
+      "add-transformation-below-card": "",
       "alerts-loading": "Avvisi",
-      "card-click": "Seleziona scheda {{id}}",
-      "card-multi-select": "Includi la scheda {{id}} nella selezione in blocco",
+      "card-bulk-select": "",
+      "card-state-disabled": "",
+      "card-state-error": "",
+      "card-state-hidden": "",
       "data": "Dati",
       "drag-announce-cancel": "",
       "drag-announce-drop": "",
@@ -16787,7 +16799,8 @@
     },
     "transformation-name": {
       "auto-placeholder": "(Automatico)",
-      "edit": "Modifica nome trasformazione"
+      "edit": "Modifica nome trasformazione",
+      "input": ""
     },
     "validation": {
       "duplicate-name": "Il nome della query esiste già",
@@ -17592,6 +17605,13 @@
       "label-none": "Nessuno",
       "label-value": "Valore"
     },
+    "color-style-options": {
+      "label-default": "",
+      "label-fixed": "",
+      "label-gradient": "",
+      "label-solid": "",
+      "label-wash": ""
+    },
     "comparison": {
       "basis": "",
       "down": "",
@@ -17628,8 +17648,10 @@
     "name-color-modcolor-mode-options": {
       "label": "Modalità colore"
     },
+    "name-color-style": "",
     "name-comparison": "",
     "name-comparison-value": "",
+    "name-fixed-color": "",
     "name-graph-mode": "Modalità grafico",
     "name-label-text": "",
     "name-layout": "",
@@ -17647,12 +17669,34 @@
     },
     "placeholder-label-text": "",
     "presets": {
+      "bands": "",
+      "bands-desc": "",
+      "bands-wash": "",
+      "bands-wash-desc": "",
+      "columns": "",
+      "columns-desc": "",
+      "columns-wash": "",
+      "columns-wash-desc": "",
       "horizontal-threshold-value": "Valore soglia orizzontale",
       "horizontal-threshold-value-desc": "Orizzontale, colore del valore in base alle soglie, senza grafico sparkline",
       "horizontal-threshold-value-sparkline": "Valore soglia orizzontale con grafico sparkline",
       "horizontal-threshold-value-sparkline-desc": "Orizzontale, colore del valore in base alle soglie, grafico sparkline ad area",
+      "large": "",
+      "large-desc": "",
+      "large-wash": "",
+      "large-wash-desc": "",
       "list": "Elenco",
       "list_desc": "Elenco orizzontale compatto, centrato, nome e valore, grafico sparkline",
+      "medium": "",
+      "medium-desc": "",
+      "medium-tall": "",
+      "medium-tall-desc": "",
+      "medium-wash": "",
+      "medium-wash-desc": "",
+      "small": "",
+      "small-desc": "",
+      "small-wash": "",
+      "small-wash-desc": "",
       "threshold-background": "Sfondo soglia",
       "threshold-background-desc": "Colore di sfondo in base alle soglie, senza grafico sparkline",
       "threshold-background-sparkline": "Sfondo soglia con grafico sparkline",

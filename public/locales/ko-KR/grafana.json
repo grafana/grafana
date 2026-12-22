@@ -1212,7 +1212,7 @@
     },
     "evaluation-group-creation-modal": {
       "description-group-name": "그룹은 동일한 평가 간격으로 모든 규칙을 평가합니다.",
-      "description-often-rules-group-evaluated": "그룹의 모든 규칙을 평가하는 빈도입니다.",
+      "description-often-rules-group-evaluated": "",
       "message": {
         "required": "필수 사항입니다."
       },
@@ -1349,7 +1349,7 @@
       }
     },
     "for-input": {
-      "description-pending": "경고를 트리거하기 위해 임계값 조건을 충족해야 하는 기간입니다. '없음'을 선택하면 조건이 충족되는 즉시 경고가 트리거됩니다."
+      "description-pending": ""
     },
     "for-validation-options": {
       "message": {
@@ -1899,7 +1899,7 @@
         "folder-label": "폴더",
         "group-name-label": "평가 그룹 이름",
         "group-name-required": "그룹 이름은 필수 입력 항목입니다.",
-        "interval-description": "그룹 평가 빈도",
+        "interval-description": "",
         "interval-label": "평가 간격",
         "namespace-label": "네임스페이스",
         "namespace-required": "네임스페이스는 필수 입력 항목입니다.",
@@ -2109,6 +2109,7 @@
         "datasource": "Alertmanager 데이터 소스",
         "datasource-autosync-badge": "자동 동기화",
         "datasource-prometheus-unsupported": "전체 구성을 공유하지 않습니다. 대신 YAML 파일을 업로드하세요.",
+        "datasource-types-error": "",
         "embedded-yaml-parse-error": "\"alertmanager_config\"의 YAML에 구문 오류가 있습니다: {{message}}",
         "heading": "알림 구성 가져오기",
         "invalid-alertmanager-config": "\"alertmanager_config\" 키는 Alertmanager 구성 객체 또는 YAML 문자열이어야 합니다.",
@@ -3235,6 +3236,7 @@
         "group-name": "평가 그룹 이름",
         "group-text": "선택한 그룹의 모든 규칙은 {{evaluateEvery}}마다 평가됩니다.",
         "grouped-rule-description": "",
+        "interval-description": "",
         "interval-label": "평가 간격",
         "new-group": "새 평가 그룹",
         "pause": {
@@ -3259,7 +3261,7 @@
           "link-title": "경고 규칙 평가"
         },
         "keep-firing-for": {
-          "label-description": "임계값 조건이 더 이상 침해되지 않더라도 경고가 계속 발생 중으로 표시되는 기간입니다. '없음'을 선택하면 경고가 즉시 정상으로 돌아갑니다.",
+          "label-description": "",
           "label-text": "발생 유지 기간"
         },
         "pending-period": "보류 기간"
@@ -6571,12 +6573,6 @@
     },
     "modes": {
       "agent-edit": "에이전트 편집",
-      "composer": "Composer",
-      "composer-description": "원하는 항목을 가리키고 Assistant에게 요청하세요.",
-      "composer-no-permission": "이 대시보드를 편집하려면 권한이 필요합니다.",
-      "composer-opening": "Composer를 여는 중…",
-      "composer-save-first": "Composer를 사용하기 전에 대시보드를 저장하세요.",
-      "composer-unsupported": "현재 이 대시보드에서는 Composer를 사용할 수 없습니다.",
       "current": "대시보드 모드: {{mode}}",
       "discard": "변경 사항 취소",
       "discard-body": "마지막으로 저장된 대시보드로 복원됩니다.",
@@ -7730,16 +7726,13 @@
         "keep-working": "계속 작업하기",
         "save": "저장",
         "save-as-copy": "",
-        "stop-and-leave": "중지하고 나가기",
         "stop-and-switch": "중지 및 전환",
         "text": {
           "composer-stop-editing": "Assistant가 아직 이 대시보드를 변경하는 중입니다. 보기 모드로 전환하면 작업이 중지됩니다. 이미 적용된 변경 사항은 유지됩니다.",
-          "leave-composer": "Assistant가 아직 이 대시보드를 변경하는 중입니다. Composer를 나가면 작업이 중지됩니다. 이미 적용된 변경 사항은 유지됩니다.",
           "save-changes-question": "변경 사항을 저장하시겠어요?"
         },
         "title": {
           "composer-stop-editing": "보기 모드로 전환하시겠어요?",
-          "leave-composer": "Composer에서 나가시겠어요?",
           "unsaved-changes": "저장되지 않은 변경 사항"
         }
       },
@@ -8755,6 +8748,8 @@
       "editable-description": "모든 편집을 비활성화하려면 읽기 전용으로 설정하세요. 변경 사항을 적용하려면 대시보드를 다시 불러오세요.",
       "editable-label": "편집 가능",
       "folder-label": "폴더",
+      "hide-controls-in-kiosk-description": "",
+      "hide-controls-in-kiosk-label": "",
       "panel-options-graph-tooltip-description": "여러 패널에서 툴팁을 제어하고, 마우스 갖다대기로 강조되는 부분을 제어합니다. 변경 사항을 적용하려면 대시보드를 다시 불러오세요.",
       "panel-options-graph-tooltip-label": "그래프 툴팁",
       "panel-options-label": "패널 옵션",
@@ -13404,6 +13399,9 @@
     },
     "clear": {
       "title": "전체 초기화"
+    },
+    "toggle-menu": {
+      "aria-label": ""
     }
   },
   "nav": {
@@ -14105,6 +14103,10 @@
       "confirm-title": "저장되지 않은 패널 변경 사항"
     },
     "sidebar": {
+      "comments": {
+        "title": "",
+        "tooltip": ""
+      },
       "outline": {
         "title": "개요",
         "tooltip": "콘텐츠 개요"
@@ -16523,6 +16525,7 @@
       "hide-time-override-tooltip": "상대 시간 또는 시간 이동이 설정된 경우 패널 헤더에 표시되는 시간 재정의를 숨깁니다.",
       "interval": "간격",
       "interval-tooltip": "데이터 소스로 전송되며 $__interval 및 $__interval_ms에 사용되는 계산된 간격.",
+      "invalid-time-span": "",
       "max-data-points": "최대 데이터 포인트",
       "max-data-points-tooltip": "시리즈당 최대 데이터 포인트 수. 일부 데이터 소스에 바로 사용하며 자동 간격 계산에 사용합니다.",
       "min-interval": "최소 간격",
@@ -16564,15 +16567,22 @@
       "add-query": "쿼리 추가",
       "message": "시작하려면 쿼리, 표현식 또는 변환을 추가하세요"
     },
+    "query-name-input": "",
     "query-options-bar": {
-      "edit-option": "{{label}} 편집",
       "inspect-queries": "쿼리 검사",
+      "interval-not-available": "",
       "label": {
         "interval": "간격",
         "max-data-points": "최대 데이터 포인트",
         "min-interval": "최소 간격",
         "relative-time": "상대 시간",
         "time-shift": "시간 이동"
+      },
+      "option-name": {
+        "default": "",
+        "interval-computed": "",
+        "not-set": "",
+        "set": ""
       },
       "placeholder": {
         "no-limit": "한도 없음"
@@ -16582,16 +16592,18 @@
     },
     "sidebar": {
       "add": "추가",
-      "add-below": "{{id}} 아래에 추가",
+      "add-below-card": "",
       "add-expression": "표현식 추가",
       "add-expression-disabled": "대시보드 데이터 소스에서는 표현식이 지원되지 않습니다.",
       "add-query": "쿼리 추가",
       "add-saved-query": "저장된 쿼리 추가",
       "add-transformation": "변환 추가",
-      "add-transformation-below": "{{id}} 아래에 변환 추가",
+      "add-transformation-below-card": "",
       "alerts-loading": "경고",
-      "card-click": "{{id}} 카드 선택",
-      "card-multi-select": "일괄 선택에 카드 {{id}} 포함",
+      "card-bulk-select": "",
+      "card-state-disabled": "",
+      "card-state-error": "",
+      "card-state-hidden": "",
       "data": "데이터",
       "drag-announce-cancel": "",
       "drag-announce-drop": "",
@@ -16634,7 +16646,8 @@
     },
     "transformation-name": {
       "auto-placeholder": "(자동)",
-      "edit": "변환 이름 편집"
+      "edit": "변환 이름 편집",
+      "input": ""
     },
     "validation": {
       "duplicate-name": "쿼리 이름이 이미 존재합니다",
@@ -17435,6 +17448,13 @@
       "label-none": "없음",
       "label-value": "값"
     },
+    "color-style-options": {
+      "label-default": "",
+      "label-fixed": "",
+      "label-gradient": "",
+      "label-solid": "",
+      "label-wash": ""
+    },
     "comparison": {
       "basis": "",
       "down": "",
@@ -17471,8 +17491,10 @@
     "name-color-modcolor-mode-options": {
       "label": "색상 모드"
     },
+    "name-color-style": "",
     "name-comparison": "",
     "name-comparison-value": "",
+    "name-fixed-color": "",
     "name-graph-mode": "그래프 모드",
     "name-label-text": "",
     "name-layout": "",
@@ -17490,12 +17512,34 @@
     },
     "placeholder-label-text": "",
     "presets": {
+      "bands": "",
+      "bands-desc": "",
+      "bands-wash": "",
+      "bands-wash-desc": "",
+      "columns": "",
+      "columns-desc": "",
+      "columns-wash": "",
+      "columns-wash-desc": "",
       "horizontal-threshold-value": "가로 임계값",
       "horizontal-threshold-value-desc": "가로, 임계값에 따른 색상 값, 스파크라인 없음",
       "horizontal-threshold-value-sparkline": "가로 임계값, 스파크라인 포함",
       "horizontal-threshold-value-sparkline-desc": "가로, 임계값에 따른 색상 값, 영역 스파크라인",
+      "large": "",
+      "large-desc": "",
+      "large-wash": "",
+      "large-wash-desc": "",
       "list": "목록",
       "list_desc": "간단한 가로 목록, 중앙 정렬, 이름 및 값, 스파크라인",
+      "medium": "",
+      "medium-desc": "",
+      "medium-tall": "",
+      "medium-tall-desc": "",
+      "medium-wash": "",
+      "medium-wash-desc": "",
+      "small": "",
+      "small-desc": "",
+      "small-wash": "",
+      "small-wash-desc": "",
       "threshold-background": "임계값 배경",
       "threshold-background-desc": "임계값에 따른 배경 색상, 스파크라인 없음",
       "threshold-background-sparkline": "임계값 배경, 스파크라인 포함",

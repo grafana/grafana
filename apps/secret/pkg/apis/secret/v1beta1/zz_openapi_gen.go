@@ -87,13 +87,12 @@ func schema_pkg_apis_secret_v1beta1_KeeperAWSAssumeRole(ref common.ReferenceCall
 					},
 					"externalID": {
 						SchemaProps: spec.SchemaProps{
-							Default: "",
-							Type:    []string{"string"},
-							Format:  "",
+							Type:   []string{"string"},
+							Format: "",
 						},
 					},
 				},
-				Required: []string{"assumeRoleArn", "externalID"},
+				Required: []string{"assumeRoleArn"},
 			},
 		},
 	}

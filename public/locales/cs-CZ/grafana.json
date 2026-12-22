@@ -1233,7 +1233,7 @@
     },
     "evaluation-group-creation-modal": {
       "description-group-name": "Skupina vyhodnotí všechna svá pravidla ve stejném intervalu hodnocení.",
-      "description-often-rules-group-evaluated": "Jak často jsou vyhodnocena všechna pravidla ve skupině.",
+      "description-often-rules-group-evaluated": "",
       "message": {
         "required": "Povinné."
       },
@@ -1370,7 +1370,7 @@
       }
     },
     "for-input": {
-      "description-pending": "Období, během kterého musí být splněna podmínka prahové hodnoty pro spuštění výstrahy. Výběrem možnosti „Žádné“ se spustí výstraha okamžitě po splnění podmínky."
+      "description-pending": ""
     },
     "for-validation-options": {
       "message": {
@@ -1947,7 +1947,7 @@
         "folder-label": "Složka",
         "group-name-label": "Název hodnotící skupiny",
         "group-name-required": "Název skupiny je povinný",
-        "interval-description": "Jak často je skupina hodnocena",
+        "interval-description": "",
         "interval-label": "Interval hodnocení",
         "namespace-label": "Jmenný prostor",
         "namespace-required": "Jmenný prostor je povinný",
@@ -2160,6 +2160,7 @@
         "datasource": "Zdroj dat správce výstrah",
         "datasource-autosync-badge": "Automatická synchronizace",
         "datasource-prometheus-unsupported": "Nesdílí celou svou konfiguraci. Místo toho nahrajte jeho soubor YAML.",
+        "datasource-types-error": "",
         "embedded-yaml-parse-error": "YAML v „alertmanager_config“ obsahuje syntaktickou chybu: {{message}}",
         "heading": "Import konfigurace oznámení",
         "invalid-alertmanager-config": "Klíč „alertmanager_config“ musí být konfigurační objekt správce výstrah nebo řetězec YAML",
@@ -3325,6 +3326,7 @@
         "group-name": "Název hodnotící skupiny",
         "group-text": "Všechna pravidla ve vybrané skupině jsou vyhodnocena každých {{evaluateEvery}}.",
         "grouped-rule-description": "",
+        "interval-description": "",
         "interval-label": "Interval hodnocení",
         "new-group": "Nová hodnotící skupina",
         "pause": {
@@ -3349,7 +3351,7 @@
           "link-title": "Vyhodnocení pravidla výstrahy"
         },
         "keep-firing-for": {
-          "label-description": "Období, během kterého se bude výstraha nadále zobrazovat jako aktivní, i když není porušena podmínka prahové hodnoty. Výběrem možnosti „Žádné“ se výstraha okamžitě vrátí do normálu.",
+          "label-description": "",
           "label-text": "Ponechat spuštěné"
         },
         "pending-period": "Čekající období"
@@ -6742,12 +6744,6 @@
     },
     "modes": {
       "agent-edit": "Úpravy pomocí agenta",
-      "composer": "Composer",
-      "composer-description": "Ukažte na libovolný prvek a zeptejte se na něj asistenta.",
-      "composer-no-permission": "K úpravě tohoto dashboardu potřebujete oprávnění.",
-      "composer-opening": "Otevírání Composeru…",
-      "composer-save-first": "Před použitím nástroje Composer uložte dashboard.",
-      "composer-unsupported": "Composer momentálně není pro tento dashboard k dispozici.",
       "current": "Režim dashboardu: {{mode}}",
       "discard": "Zahodit změny",
       "discard-body": "Tím se obnoví naposledy uložený dashboard.",
@@ -7919,16 +7915,13 @@
         "keep-working": "Pokračovat v práci",
         "save": "Uložit",
         "save-as-copy": "",
-        "stop-and-leave": "Zastavit a odejít",
         "stop-and-switch": "Zastavit a přepnout",
         "text": {
           "composer-stop-editing": "Asistent stále provádí změny tohoto dashboardu. Přepnutím do režimu Prohlížení asistenta zastavíte. Provedené změny zůstanou zachovány.",
-          "leave-composer": "Asistent stále provádí změny tohoto dashboardu. Když zavřete Composer, jeho činnost se zastaví. Provedené změny zůstanou zachovány.",
           "save-changes-question": "Chcete uložit změny?"
         },
         "title": {
           "composer-stop-editing": "Přepnout do režimu Prohlížení?",
-          "leave-composer": "Chcete opustit Composer?",
           "unsaved-changes": "Neuložené změny"
         }
       },
@@ -8980,6 +8973,8 @@
       "editable-description": "Chcete-li zakázat všechny úpravy, nastavte možnost Jen pro čtení. Znovu načtěte nástěnku pro projevení se změn",
       "editable-label": "Upravitelné",
       "folder-label": "Složka",
+      "hide-controls-in-kiosk-description": "",
+      "hide-controls-in-kiosk-label": "",
       "panel-options-graph-tooltip-description": "Ovládá chování popisku a zvýraznění po najetí na různých panelech. Znovu načtěte nástěnku pro projevení se změn",
       "panel-options-graph-tooltip-label": "Popisek grafu",
       "panel-options-label": "Možnosti panelu",
@@ -13755,6 +13750,9 @@
     },
     "clear": {
       "title": "Vymazat vše"
+    },
+    "toggle-menu": {
+      "aria-label": ""
     }
   },
   "nav": {
@@ -14471,6 +14469,10 @@
       "confirm-title": "Neuložené změny panelu"
     },
     "sidebar": {
+      "comments": {
+        "title": "",
+        "tooltip": ""
+      },
       "outline": {
         "title": "Osnova",
         "tooltip": "Osnova obsahu"
@@ -16970,6 +16972,7 @@
       "hide-time-override-tooltip": "Skryje přepsání času zobrazené v záhlaví panelu, pokud je nastaven relativní čas nebo časový posun.",
       "interval": "Interval",
       "interval-tooltip": "Vyhodnocený interval, který je odeslán do zdroje dat a používá se ve zdroji $__interval a $__interval_ms.",
+      "invalid-time-span": "",
       "max-data-points": "Max. počet datových bodů",
       "max-data-points-tooltip": "Maximální počet datových bodů na řadu. Používá se přímo některými zdroji dat a při výpočtu automatického intervalu.",
       "min-interval": "Min. interval",
@@ -17014,15 +17017,22 @@
       "add-query": "Přidat dotaz",
       "message": "Chcete-li začít, přidejte dotaz, výraz nebo transformaci"
     },
+    "query-name-input": "",
     "query-options-bar": {
-      "edit-option": "Upravit {{label}}",
       "inspect-queries": "Zkontrolovat dotazy",
+      "interval-not-available": "",
       "label": {
         "interval": "Interval",
         "max-data-points": "Max. počet datových bodů",
         "min-interval": "Min. interval",
         "relative-time": "Relativní čas",
         "time-shift": "Časový posun"
+      },
+      "option-name": {
+        "default": "",
+        "interval-computed": "",
+        "not-set": "",
+        "set": ""
       },
       "placeholder": {
         "no-limit": "Bez limitu"
@@ -17032,16 +17042,18 @@
     },
     "sidebar": {
       "add": "Přidat",
-      "add-below": "Přidat {{id}} níže",
+      "add-below-card": "",
       "add-expression": "Přidat výraz",
       "add-expression-disabled": "Výrazy nejsou podporovány u zdroje dat nástěnky",
       "add-query": "Přidat dotaz",
       "add-saved-query": "Přidat uložený dotaz",
       "add-transformation": "Přidat transformaci",
-      "add-transformation-below": "Přidat transformaci {{id}} níže",
+      "add-transformation-below-card": "",
       "alerts-loading": "Výstrahy",
-      "card-click": "Vybrat kartu {{id}}",
-      "card-multi-select": "Zahrnout kartu {{id}} do hromadného výběru",
+      "card-bulk-select": "",
+      "card-state-disabled": "",
+      "card-state-error": "",
+      "card-state-hidden": "",
       "data": "Data",
       "drag-announce-cancel": "",
       "drag-announce-drop": "",
@@ -17093,7 +17105,8 @@
     },
     "transformation-name": {
       "auto-placeholder": "(automaticky)",
-      "edit": "Upravit název transformace"
+      "edit": "Upravit název transformace",
+      "input": ""
     },
     "validation": {
       "duplicate-name": "Název dotazu již existuje",
@@ -17906,6 +17919,13 @@
       "label-none": "Žádné",
       "label-value": "Hodnota"
     },
+    "color-style-options": {
+      "label-default": "",
+      "label-fixed": "",
+      "label-gradient": "",
+      "label-solid": "",
+      "label-wash": ""
+    },
     "comparison": {
       "basis": "",
       "down": "",
@@ -17942,8 +17962,10 @@
     "name-color-modcolor-mode-options": {
       "label": "Barevný režim"
     },
+    "name-color-style": "",
     "name-comparison": "",
     "name-comparison-value": "",
+    "name-fixed-color": "",
     "name-graph-mode": "Režim grafu",
     "name-label-text": "",
     "name-layout": "",
@@ -17961,12 +17983,34 @@
     },
     "placeholder-label-text": "",
     "presets": {
+      "bands": "",
+      "bands-desc": "",
+      "bands-wash": "",
+      "bands-wash-desc": "",
+      "columns": "",
+      "columns-desc": "",
+      "columns-wash": "",
+      "columns-wash-desc": "",
       "horizontal-threshold-value": "Horizontální prahová hodnota",
       "horizontal-threshold-value-desc": "Horizontální, barva hodnoty podle prahových hodnot, bez minigrafu",
       "horizontal-threshold-value-sparkline": "Horizontální prahová hodnota s minigrafem",
       "horizontal-threshold-value-sparkline-desc": "Horizontální, barva hodnoty podle prahových hodnot, plošný minigraf",
+      "large": "",
+      "large-desc": "",
+      "large-wash": "",
+      "large-wash-desc": "",
       "list": "Seznam",
       "list_desc": "Kompaktní vodorovný seznam, vycentrovaný, název a hodnota, minigraf",
+      "medium": "",
+      "medium-desc": "",
+      "medium-tall": "",
+      "medium-tall-desc": "",
+      "medium-wash": "",
+      "medium-wash-desc": "",
+      "small": "",
+      "small-desc": "",
+      "small-wash": "",
+      "small-wash-desc": "",
       "threshold-background": "Pozadí prahové hodnoty",
       "threshold-background-desc": "Barva pozadí podle prahových hodnot, bez minigrafu",
       "threshold-background-sparkline": "Pozadí prahové hodnoty s minigrafem",

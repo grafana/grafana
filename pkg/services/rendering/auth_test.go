@@ -110,6 +110,18 @@ func TestRenderingService_GetRenderUserFromJWT(t *testing.T) {
 		assertNotAuthenticated(t, key)
 	})
 
+	t.Run("returns nil for token without expiry", func(t *testing.T) {
+		key := mustSignRenderJWT(t, authToken, renderJWT{
+			RenderUser: &RenderUser{
+				OrgID:   1,
+				UserID:  2,
+				OrgRole: "Viewer",
+			},
+		})
+
+		assertNotAuthenticated(t, key)
+	})
+
 	t.Run("returns nil for token signed with wrong key", func(t *testing.T) {
 		key := mustSignRenderJWT(t, "wrong-secret", renderJWT{
 			RenderUser: &RenderUser{
@@ -296,6 +308,59 @@ func TestRenderingService_RenderKeyNamespace(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestValidateRenderKey(t *testing.T) {
+	const authToken = "render-secret"
+	renderUser := &RenderUser{OrgID: 1, UserID: 2, OrgRole: "Viewer", Namespace: "stacks-1"}
+	expiry := jwt.RegisteredClaims{ExpiresAt: jwt.NewNumericDate(time.Now().UTC().Add(time.Hour))}
+	namespacer := func(int64) string { return "stacks-1" }
+
+	t.Run("returns render user from valid token", func(t *testing.T) {
+		key := mustSignRenderJWT(t, authToken, renderJWT{RenderUser: renderUser, RegisteredClaims: expiry})
+
+		got, err := ValidateRenderKey([]byte(authToken), key, 1, namespacer)
+		require.NoError(t, err)
+		require.Equal(t, renderUser, got)
+	})
+
+	t.Run("rejects remote cache keys", func(t *testing.T) {
+		key := "AbCdEfGhIjKlMnOpQrStUvWxYz012345"
+		require.False(t, IsJWTRenderKey(key))
+
+		_, err := ValidateRenderKey([]byte(authToken), key, 1, namespacer)
+		require.ErrorIs(t, err, errRenderKeyNotJWT)
+	})
+
+	t.Run("returns an error for token signed with wrong key", func(t *testing.T) {
+		key := mustSignRenderJWT(t, "wrong-secret", renderJWT{RenderUser: renderUser, RegisteredClaims: expiry})
+
+		_, err := ValidateRenderKey([]byte(authToken), key, 1, namespacer)
+		require.Error(t, err)
+		require.NotErrorIs(t, err, errRenderKeyNotJWT)
+	})
+
+	t.Run("returns an error for token without expiry", func(t *testing.T) {
+		key := mustSignRenderJWT(t, authToken, renderJWT{RenderUser: renderUser})
+
+		_, err := ValidateRenderKey([]byte(authToken), key, 1, namespacer)
+		require.ErrorIs(t, err, errRenderKeyWithoutExpiry)
+	})
+
+	t.Run("returns an error for token without render user", func(t *testing.T) {
+		key := mustSignRenderJWT(t, authToken, renderJWT{RegisteredClaims: expiry})
+
+		_, err := ValidateRenderKey([]byte(authToken), key, 1, namespacer)
+		require.ErrorIs(t, err, errRenderKeyWithoutUser)
+	})
+
+	t.Run("returns an error for token from another namespace", func(t *testing.T) {
+		other := &RenderUser{OrgID: 1, UserID: 2, OrgRole: "Viewer", Namespace: "stacks-2"}
+		key := mustSignRenderJWT(t, authToken, renderJWT{RenderUser: other, RegisteredClaims: expiry})
+
+		_, err := ValidateRenderKey([]byte(authToken), key, 1, namespacer)
+		require.ErrorIs(t, err, errRenderKeyWrongNamespace)
+	})
 }
 
 func mustSignRenderJWT(t *testing.T, authToken string, claims renderJWT) string {

@@ -101,6 +101,19 @@ it('waits until the sidebar knows the Assistant, then asks once', () => {
   expect(openedSidebars()).toEqual([{ pluginId: ASSISTANT, componentTitle: TITLE }]);
 });
 
+it('drops the request when a session is already open, such as one Assistant entered by itself', () => {
+  jest.mocked(useExtensionSidebarContext).mockReturnValue(sidebarContext('available'));
+  const listener = jest.fn();
+  const stop = addComposerEnterRequestListener(listener);
+
+  renderHook(() => useComposerOverAssistantEdit(TARGET.uid, true, true));
+
+  expect(openedSidebars()).toEqual([]);
+  expect(listener).not.toHaveBeenCalled();
+  expect(takeComposerRequestOverAssistantEdit).toHaveBeenCalledWith(TARGET.uid);
+  act(() => stop());
+});
+
 it('asks nothing for a dashboard the page did not open an Assistant edit on', () => {
   jest.mocked(useExtensionSidebarContext).mockReturnValue(sidebarContext('available'));
 
