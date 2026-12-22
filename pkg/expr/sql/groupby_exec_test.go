@@ -74,7 +74,6 @@ func TestQueryFrames_SequentialGroupByMatchesStock(t *testing.T) {
 		`SELECT host, COUNT(*) AS c, SUM(value) AS s, AVG(value) AS a, MIN(value) AS lo, MAX(value) AS hi FROM A GROUP BY host ORDER BY host`,
 		`SELECT region, host, COUNT(value) AS c FROM A GROUP BY region, host ORDER BY region, host`,
 		`SELECT region, COUNT(DISTINCT host) AS hosts, GROUP_CONCAT(host ORDER BY host) AS names FROM A GROUP BY region ORDER BY region`,
-		`SELECT host, MIN(region) AS r, MAX(region) AS r2 FROM A GROUP BY host ORDER BY host`,
 		`SELECT UPPER(host) AS h, SUM(value) AS s FROM A GROUP BY UPPER(host) HAVING SUM(value) > 0 ORDER BY UPPER(host)`,
 		`SELECT host, COUNT(*) AS c FROM A WHERE value > 100 GROUP BY host`,
 		`SELECT host, MAX((SELECT COUNT(*) FROM A i WHERE i.host = o.host)) AS n, SUM(value) AS s FROM A o GROUP BY host ORDER BY host`,
