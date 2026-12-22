@@ -2,6 +2,16 @@
 
 # 13.4.1 (2026-12-22)
 
+### Security
+
+- Security: Fix CVE-2026-110329
+- Security: Fix CVE-2026-111006
+- Security: Fix CVE-2026-119063
+- Security: Fix CVE-2026-130388
+- Security: Fix CVE-2026-130389
+- Security: Fix CVE-2026-130404
+- Security: Fix CVE-2026-142621
+
 ### Features and enhancements
 
 - **Git Sync:** Keep user annotations in files and report the ones it ignores [#140177](https://github.com/grafana/grafana/pull/140177), [@grafana-writer[bot]](https://github.com/grafana-writer[bot])
@@ -101,6 +111,16 @@
 <!-- 13.3.4 START -->
 
 # 13.3.4 (2026-12-22)
+
+### Security
+
+- Security: Fix CVE-2026-110329
+- Security: Fix CVE-2026-111023
+- Security: Fix CVE-2026-119063
+- Security: Fix CVE-2026-130388
+- Security: Fix CVE-2026-130389
+- Security: Fix CVE-2026-130404
+- Security: Fix CVE-2026-142621
 
 ### Bug fixes
 
@@ -341,6 +361,16 @@
 <!-- 13.2.9 START -->
 
 # 13.2.9 (2026-12-22)
+
+### Security
+
+- Security: Fix CVE-2026-110329
+- Security: Fix CVE-2026-111023
+- Security: Fix CVE-2026-119063
+- Security: Fix CVE-2026-130388
+- Security: Fix CVE-2026-130389
+- Security: Fix CVE-2026-130404
+- Security: Fix CVE-2026-142621
 
 ### Bug fixes
 
@@ -676,6 +706,17 @@
 <!-- 13.1.13 START -->
 
 # 13.1.13 (2026-12-22)
+
+### Security
+
+- Security: Fix CVE-2026-110329
+- Security: Fix CVE-2026-111019
+- Security: Fix CVE-2026-111023
+- Security: Fix CVE-2026-119063
+- Security: Fix CVE-2026-130388
+- Security: Fix CVE-2026-130389
+- Security: Fix CVE-2026-130404
+- Security: Fix CVE-2026-142621
 
 <!-- 13.1.13 END -->
 <!-- 13.1.12 START -->
@@ -1074,6 +1115,17 @@
 <!-- 13.0.16 START -->
 
 # 13.0.16 (2026-12-22)
+
+### Security
+
+- Security: Fix CVE-2026-110329
+- Security: Fix CVE-2026-111019
+- Security: Fix CVE-2026-111023
+- Security: Fix CVE-2026-119063
+- Security: Fix CVE-2026-130388
+- Security: Fix CVE-2026-130389
+- Security: Fix CVE-2026-130404
+- Security: Fix CVE-2026-142621
 
 <!-- 13.0.16 END -->
 <!-- 13.0.15 START -->
@@ -1667,6 +1719,14 @@
 <!-- 12.4.18 START -->
 
 # 12.4.18 (2026-12-22)
+
+### Security
+
+- Security: Fix CVE-2026-110329
+- Security: Fix CVE-2026-111019
+- Security: Fix CVE-2026-130388
+- Security: Fix CVE-2026-130389
+- Security: Fix CVE-2026-142621
 
 <!-- 12.4.18 END -->
 <!-- 12.4.17 START -->
