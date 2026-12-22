@@ -309,18 +309,8 @@ gen-themes:
 pkg/services/preference/themes_generated.go:
 	$(MAKE) gen-themes
 
-.PHONY: generate-enterprise-imports
-ifeq ("$(wildcard local/enterprise.enabled)","") ## if enterprise is not enabled
-generate-enterprise-imports:
-	@echo "skipping generating enterprise imports file"
-else
-generate-enterprise-imports: ## Generate Enterprise imports file
-	@echo "re-generating enterprise imports file"
-	$(GO) run ./scripts/ci/generate-enterprise-imports/main.go
-endif
-
 .PHONY: update-workspace
-update-workspace: gen-go generate-enterprise-imports
+update-workspace: gen-go
 	@echo "updating workspace"
 	bash scripts/go-workspace/update-workspace.sh
 

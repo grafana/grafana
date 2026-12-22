@@ -1112,7 +1112,7 @@ func requiresAPIGroup(resource string, k8sActionFormat bool, iamFeatures iamapi.
 	//     resolve an APIGroup.
 	//   - datasources resolve a per-plugin group at request time (the group is a
 	//     wildcard, e.g. loki.datasource.grafana.app, configured in
-	//     pkg/extensions/accesscontrol/permission_services.go), so there is no
+	//     grafana-enterprise/pkg/accesscontrol/permission_services.go), so there is no
 	//     single value.
 	switch resource {
 	case iamv0.TeamResourceInfo.GetName(), datasources.ScopeRoot:

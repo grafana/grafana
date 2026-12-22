@@ -113,8 +113,6 @@ linters:
               desc: Core plugins are not allowed to depend on Grafana core packages
             - pkg: github.com/grafana/grafana/pkg/cuectx
               desc: Core plugins are not allowed to depend on Grafana core packages
-            - pkg: github.com/grafana/grafana/pkg/extensions
-              desc: Core plugins are not allowed to depend on Grafana core packages
             - pkg: github.com/grafana/grafana/pkg/kinds
               desc: Core plugins are not allowed to depend on Grafana core packages
             - pkg: github.com/grafana/grafana/pkg/middleware

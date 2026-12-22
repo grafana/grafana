@@ -109,7 +109,7 @@ CFG_secret_key__v1__secret_key=hunter2 go run -tags "enterprise" ./pkg/cmd/grafa
 ```
 
 For more advanced setups (auth, port-forwarding, gRPC), see:
-`grafana-enterprise/src/pkg/extensions/apiserver/dev-docs/secrets.md`
+`grafana-enterprise/pkg/apiserver/dev-docs/secrets.md`
 
 ### "Authentication failed (HTTP 401/403)"
 

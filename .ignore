@@ -1,8 +1,6 @@
 # This is a trick to ignore files only by git but not by other tools
 !/public/app/extensions
-!/pkg/extensions/*
 !/pkg/build/cmd/enterprise.go
-!/pkg/extensions/*
 
 # Enterprise emails
 !/emails/templates/enterprise_*

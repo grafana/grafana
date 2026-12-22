@@ -691,7 +691,7 @@ func (s *service) registerUnifiedResourceServer(provider grpcserver.Provider, se
 // snapshot operation.
 //
 // Exported so wiring paths outside this package (notably the
-// unified-kv-grpc client in pkg/extensions/storage/unified/kv) can
+// unified-kv-grpc client in grafana-enterprise/pkg/storage/unified/kv) can
 // reuse the same construction and validation when they build their
 // own search options.
 func BuildKVSnapshotStore(cfg *setting.Cfg, backend resource.StorageBackend, logger log.Logger) (search.RemoteIndexStore, error) {

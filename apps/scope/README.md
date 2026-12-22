@@ -3,7 +3,7 @@
 Change the desired types, then run these commands, with the linked Enterprise repo:
 
 ```
-go test --tags "pro" -timeout 30s -run ^TestIntegrationOpenAPIs$ github.com/grafana/grafana/pkg/extensions/apiserver/tests -count=1
+go -C ../grafana-enterprise test -tags enterprise -timeout 30s -run ^TestIntegrationOpenAPIs$ ./pkg/apiserver/tests -count=1
 ```
 
 ```
@@ -24,7 +24,7 @@ The scope API is split across two repos:
 **Enterprise (`pkg/registry/scope/`)**
 
 - `register.go` — API server registration and `PostProcessOpenAPI()` (path rewrites, parameter overrides)
-- - OpenAPI JSON snapshot — produced by running a real Enterprise server, so it can't live in OSS
+- OpenAPI JSON snapshot — produced by running a real Enterprise server, so it can't live in OSS
 
 **OSS (`public/app/api/clients/scope/v0alpha1/`)**
 
@@ -54,11 +54,12 @@ from the OpenAPI spec and synced from Enterprise. After updating the spec, regen
 ```
 
 This script requires the OpenAPI spec to already exist at data/openapi/scope.grafana.app-v0alpha1.json.
-If it doesn't (e.g. after a fresh clone), generate it first by running the integration test:
+If it doesn't (e.g. after a fresh clone), generate it from the Enterprise snapshot:
 
 ```bash
-  go test --tags "pro" -timeout 5m \
+  go -C ../grafana-enterprise test -tags enterprise -timeout 5m \
     -run ^TestIntegrationOpenAPIs$ \
-    github.com/grafana/grafana/pkg/extensions/apiserver/tests \
+    ./pkg/apiserver/tests \
     -count=1
+  pnpm --filter @grafana/openapi run process-specs
 ```

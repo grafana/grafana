@@ -46,7 +46,7 @@ type UploadRequest struct {
 // Deprecated: This service will be removed in the future -- do not write anything new that depends on it.
 // Currently used for:
 // - "grafana" datasource, will list static files from the public static root
-// - pkg/extensions/report/brandingstorage/storage.go to upload custom branding
+// - grafana-enterprise/pkg/report/brandingstorage/storage.go to upload custom branding
 type StorageService interface {
 	registry.BackgroundService
 

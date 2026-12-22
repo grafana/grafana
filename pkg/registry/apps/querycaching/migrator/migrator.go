@@ -125,7 +125,7 @@ type objectMeta struct {
 }
 
 // queryCacheConfigSpec mirrors querycaching/v1beta1.QueryCacheConfigSpec.
-// Keep in sync with pkg/extensions/apps/querycaching/pkg/apis/querycaching/v1beta1/querycacheconfig_spec_gen.go.
+// Keep in sync with grafana-enterprise/pkg/apps/querycaching/pkg/apis/querycaching/v1beta1/querycacheconfig_spec_gen.go.
 type queryCacheConfigSpec struct {
 	DatasourceUID  string `json:"datasource_uid"`
 	PluginID       string `json:"plugin_id"`

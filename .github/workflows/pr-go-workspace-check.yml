@@ -39,7 +39,6 @@ jobs:
 
     permissions:
       contents: read
-      id-token: write
 
     steps:
     - name: Checkout repository
@@ -56,20 +55,6 @@ jobs:
           fi
         done
 
-    - name: Get GitHub App token
-      if: github.event.pull_request.head.repo.fork == false
-      id: get-github-app-token
-      uses: grafana/shared-workflows/actions/create-github-app-token@46f48da11e78ebdba7a8747ae456b11062fac83e # create-github-app-token/v0.3.1
-      with:
-        github_app: grafana-ci-bot
-    - name: Setup Enterprise
-      if: github.event.pull_request.head.repo.fork == false
-      uses: ./.github/actions/setup-enterprise
-      with:
-        token: ${{ steps.get-github-app-token.outputs.token }}
-
-    # Enterprise must be cloned before setup-go so that enterprise
-    # modules are visible when the Go cache key is computed.
     - name: Setup Go
       uses: ./.github/actions/setup-go
       with:
@@ -80,9 +65,9 @@ jobs:
 
     - name: Check for go mod & workspace changes
       run: |
-        if ! git diff --exit-code --quiet -- go.mod go.sum '**/go.mod' '**/go.sum' go.work go.work.sum pkg/extensions/enterprise_imports*.go; then
+        if ! git diff --exit-code --quiet -- go.mod go.sum '**/go.mod' '**/go.sum' go.work go.work.sum; then
           echo "Changes detected:"
-          git diff -- go.mod go.sum '**/go.mod' '**/go.sum' go.work go.work.sum pkg/extensions/enterprise_imports*.go
+          git diff -- go.mod go.sum '**/go.mod' '**/go.sum' go.work go.work.sum
           echo ""
           echo "Please run 'make update-workspace' and commit the changes."
           exit 1
@@ -131,7 +116,6 @@ jobs:
     - name: Check Enterprise Wire graph
       if: github.event.pull_request.head.repo.fork == false
       run: |
-        test ! -e pkg/extensions/ext.go
         test ! -e pkg/server/enterprise_wire_gen.go
         test ! -e pkg/server/wireexts_enterprise.go
         cd ../grafana-enterprise

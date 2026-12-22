@@ -64,7 +64,7 @@ func (e *onBehalfOfExchanger) Exchange(ctx context.Context, req authnlib.TokenEx
 // so it is re-parsed unverified here.
 //
 // The implementation is inspired from:
-// pkg/extensions/apiserver/middleware/accessTokenClientMiddleware.go
+// grafana-enterprise/pkg/apiserver/middleware/accessTokenClientMiddleware.go
 func onBehalfOfSubjectToken(info types.AuthInfo) string {
 	token := info.GetAccessToken()
 	if token == "" {

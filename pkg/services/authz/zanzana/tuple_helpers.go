@@ -31,7 +31,7 @@ const (
 )
 
 // User-management actions. Hardcoded for the same reason as the role-management
-// actions above: the enterprise-only users.roles:* actions live in pkg/extensions
+// actions above: the enterprise-only users.roles:* actions live in the Enterprise module
 // and these shared helpers must not depend on it.
 const (
 	actionUsersCreate = "users:create"
@@ -53,7 +53,7 @@ const (
 )
 
 // Team-management actions. Hardcoded for the same reason as the user-management
-// actions above (the enterprise-only teams.roles:* actions live in pkg/extensions).
+// actions above (the enterprise-only teams.roles:* actions live in the Enterprise module).
 const (
 	actionTeamsRolesRead   = "teams.roles:read"
 	actionTeamsRolesAdd    = "teams.roles:add"

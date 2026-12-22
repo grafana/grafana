@@ -201,7 +201,7 @@ Grafana uses [OpenTelemetry](https://opentelemetry.io/) for distributed tracing.
    For enterprise, refer to the enterprise repo
 
    ```Go
-   var tracer = otel.Tracer("github.com/grafana/grafana-enterprise/src/pkg/extensions/accesscontrol")
+   var tracer = otel.Tracer("github.com/grafana/grafana-enterprise/pkg/accesscontrol")
    ```
 
 3. Create a span

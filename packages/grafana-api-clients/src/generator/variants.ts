@@ -32,7 +32,7 @@ import { createBaseQuery } from '../../createBaseQuery';`,
 const ENTERPRISE: Variant = {
   clientBase: 'public/app/extensions/api/clients',
   codegenScript: 'local/generate-enterprise-apis.ts',
-  openapiSnapshots: 'pkg/extensions/apiserver/tests/openapi_snapshots',
+  openapiSnapshots: '../grafana-enterprise/pkg/apiserver/tests/openapi_snapshots',
   generateCommand:
     'pnpm --filter @grafana/openapi --fail-if-no-match run process-specs && pnpm --filter @grafana/api-clients --fail-if-no-match exec rtk-query-codegen-openapi ../../local/generate-enterprise-apis.ts',
   baseAPIImports: `import { getAPIBaseURL } from '@grafana/api-clients';

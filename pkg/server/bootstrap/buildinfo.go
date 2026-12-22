@@ -33,8 +33,7 @@ func validPackaging(packaging string) string {
 // SetBuildInfo records build metadata on the global setting package so it is
 // available to services during startup. packaging describes how Grafana was
 // installed (see validPackaging) and isEnterprise reports the edition; both are
-// supplied by the caller rather than read from CLI flag globals or
-// pkg/extensions so bootstrap stays independent of the CLI layer and edition.
+// supplied by the caller so bootstrap stays independent of the CLI and edition.
 func SetBuildInfo(opts BuildInfo, packaging string, isEnterprise bool) {
 	setting.BuildVersion = opts.Version
 	setting.BuildCommit = opts.Commit

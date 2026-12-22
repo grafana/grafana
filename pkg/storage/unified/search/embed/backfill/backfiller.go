@@ -37,7 +37,7 @@ const (
 	dashboardResource = "dashboards"
 )
 
-// viewsLast30DaysKey matches pkg/extensions/usageinsights.statsToMap.
+// viewsLast30DaysKey matches grafana-enterprise/pkg/usageinsights.statsToMap.
 const viewsLast30DaysKey = "views_last_30_days"
 
 type Options struct {

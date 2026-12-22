@@ -140,9 +140,6 @@ profile.cov
 /pkg/build/cmd/artifactspage.go
 /pkg/build/cmd/artifactspage.tmpl.html
 /pkg/build/cmd/exportversion.go
-/pkg/extensions/*
-!/pkg/extensions/enterprise_imports.go
-!/pkg/extensions/enterprise_imports_test.go
 /public/app/extensions
 !/public/app/extensions/.keep
 # so knip can analyse linked enterprise code (see `pnpm run knip`)
