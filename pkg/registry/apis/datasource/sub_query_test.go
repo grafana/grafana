@@ -20,6 +20,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apiserver/pkg/endpoints/handlers/responsewriters"
+	"k8s.io/apiserver/pkg/server/filters"
 
 	"github.com/grafana/grafana-plugin-sdk-go/backend"
 	"github.com/grafana/grafana-plugin-sdk-go/data"
@@ -225,7 +226,7 @@ func handleChunkedClientError(ctx context.Context, err error) error {
 	return pluginclient.HandleQueryError(ctx, err, "client: query chunked data request canceled", "client: failed to query chunked data")
 }
 
-func executeChunkedSubQueryWithContext(t *testing.T, ctx context.Context, enabled bool, fn func(context.Context, *backend.QueryChunkedDataRequest, backend.ChunkedDataWriter) error) (*httptest.ResponseRecorder, *recordingResponder) {
+func setupChunkedSubQuery(t *testing.T, ctx context.Context, enabled bool, fn func(context.Context, *backend.QueryChunkedDataRequest, backend.ChunkedDataWriter) error) (http.Handler, *http.Request, *recordingResponder) {
 	t.Helper()
 
 	headers := map[string]string{}
@@ -261,6 +262,12 @@ func executeChunkedSubQueryWithContext(t *testing.T, ctx context.Context, enable
 	}`))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", chunked.CONTENT_TYPE)
+	return handler, req, responder
+}
+
+func executeChunkedSubQueryWithContext(t *testing.T, ctx context.Context, enabled bool, fn func(context.Context, *backend.QueryChunkedDataRequest, backend.ChunkedDataWriter) error) (*httptest.ResponseRecorder, *recordingResponder) {
+	t.Helper()
+	handler, req, responder := setupChunkedSubQuery(t, ctx, enabled, fn)
 	recorder := httptest.NewRecorder()
 	handler.ServeHTTP(recorder, req)
 	return recorder, responder
@@ -269,6 +276,23 @@ func executeChunkedSubQueryWithContext(t *testing.T, ctx context.Context, enable
 func executeChunkedSubQuery(t *testing.T, enabled bool, fn func(context.Context, *backend.QueryChunkedDataRequest, backend.ChunkedDataWriter) error) (*httptest.ResponseRecorder, *recordingResponder) {
 	t.Helper()
 	return executeChunkedSubQueryWithContext(t, t.Context(), enabled, fn)
+}
+
+func TestSubQueryConnectChunkedEmptyResponse(t *testing.T) {
+	handler, req, responder := setupChunkedSubQuery(t, t.Context(), true, func(context.Context, *backend.QueryChunkedDataRequest, backend.ChunkedDataWriter) error {
+		return nil
+	})
+	// The API server timeout filter buffers headers until Write or WriteHeader.
+	handler = filters.WithTimeout(handler, func(r *http.Request) (*http.Request, bool, func(), *k8serrors.StatusError) {
+		return r, false, func() {}, nil
+	})
+	recorder := httptest.NewRecorder()
+	handler.ServeHTTP(recorder, req)
+
+	require.NoError(t, responder.err)
+	require.Equal(t, http.StatusOK, recorder.Code)
+	require.Equal(t, chunked.CONTENT_TYPE, recorder.Result().Header.Get("Content-Type"))
+	require.Empty(t, recorder.Body.String())
 }
 
 func TestSubQueryConnectChunkedPreStreamErrors(t *testing.T) {

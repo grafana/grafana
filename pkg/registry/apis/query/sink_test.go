@@ -103,7 +103,7 @@ func TestStreamSink(t *testing.T) {
 		sink := newStreamSink(rec)
 
 		assert.Equal(t, http.StatusOK, sink.finish())
-
+		assert.True(t, sink.committed())
 		assert.Equal(t, "text/jsonl", rec.Header().Get("Content-Type"))
 		assert.Empty(t, rec.Body.String())
 	})
