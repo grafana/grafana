@@ -1820,18 +1820,21 @@ func (b *bleveBackend) isInFlightBuildDir(path string) bool {
 
 // isPathWithinRoot verifies that path is within given absoluteRoot.
 func isPathWithinRoot(path, absoluteRoot string) bool {
-	if path == "" || absoluteRoot == "" {
+	if path == "" || !filepath.IsAbs(absoluteRoot) {
 		return false
 	}
 
-	path, err := filepath.Abs(path)
+	absPath, err := filepath.Abs(path)
 	if err != nil {
 		return false
 	}
-	if !strings.HasPrefix(path, absoluteRoot) {
+	absRoot := filepath.Clean(absoluteRoot)
+
+	rel, err := filepath.Rel(absRoot, absPath)
+	if err != nil {
 		return false
 	}
-	return true
+	return rel != "." && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
 // TotalDocs returns the total number of documents across all indices
