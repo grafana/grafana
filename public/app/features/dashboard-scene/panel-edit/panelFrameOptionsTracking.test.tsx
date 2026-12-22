@@ -45,8 +45,8 @@ function setup({ description = 'Original description', subtitle }: { description
     pluginId: 'timeseries',
     titleItems: [links],
   });
-  new DashboardScene({ isEditing: true, body: DefaultGridLayoutManager.fromVizPanels([panel]) });
-  return { panel, links };
+  const scene = new DashboardScene({ isEditing: true, body: DefaultGridLayoutManager.fromVizPanels([panel]) });
+  return { panel, links, scene };
 }
 
 const fromEditPane = { source: 'edit_pane', panel_type: 'timeseries', panel_id: 2 };
@@ -106,6 +106,29 @@ describe('panel frame option tracking', () => {
 
     expect(panel.state.description).toBe('Original description');
     expect(panelSettingChanged).not.toHaveBeenCalled();
+  });
+
+  it('leaves a missing description undefined when the field is focused and left empty', async () => {
+    const panel = new VizPanel({ key: 'panel-2', title: 'Original title', pluginId: 'timeseries' });
+    const scene = new DashboardScene({ isEditing: true, body: DefaultGridLayoutManager.fromVizPanels([panel]) });
+    scene.activateSidebar();
+    render(<PanelDescriptionTextArea panel={panel} />);
+
+    await userEvent.click(screen.getByRole('textbox'));
+    await userEvent.tab();
+
+    expect(panel.state.description).toBeUndefined();
+  });
+
+  it('saves an empty description when existing text is cleared', async () => {
+    const { panel, scene } = setup();
+    scene.activateSidebar();
+    render(<PanelDescriptionTextArea panel={panel} />);
+
+    await userEvent.clear(screen.getByRole('textbox'));
+    await userEvent.tab();
+
+    expect(panel.state.description).toBe('');
   });
 
   it('reports a title generated with AI as coming from genai', async () => {

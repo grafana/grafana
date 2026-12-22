@@ -171,6 +171,12 @@ export function PanelDescriptionTextArea({ panel, id }: { panel: VizPanel; id?: 
   const [prevValue, setPrevValue] = React.useState(value);
 
   const onCommitDescriptionChange = (evt: React.ChangeEvent<HTMLTextAreaElement>) => {
+    // The field commits on every blur. Skipping an unchanged value keeps a missing description undefined
+    // instead of writing '' over it, which the panel editor would read as an unsaved change.
+    if (value === prevValue) {
+      return;
+    }
+
     edit({
       meta: { actionId: 'panel.changeDescription' },
       description: t('dashboard.edit-actions.panel-description', 'panel description change'),
@@ -178,10 +184,7 @@ export function PanelDescriptionTextArea({ panel, id }: { panel: VizPanel; id?: 
       perform: () => panel.setState({ [propName]: value }),
       undo: () => panel.setState({ [propName]: prevValue }),
     });
-    // The field commits on every blur, so only report a description that changed.
-    if (value !== prevValue) {
-      trackPanelSettingChange(panel, 'change_panel_description');
-    }
+    trackPanelSettingChange(panel, 'change_panel_description');
   };
 
   const onToggleSubtitle = (evt: React.ChangeEvent<HTMLInputElement>) => {
