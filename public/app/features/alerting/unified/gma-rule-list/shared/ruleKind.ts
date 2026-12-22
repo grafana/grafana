@@ -1,6 +1,11 @@
+import { type AlertRule, type RecordingRule } from '@grafana/api-clients/rtkq/rules.alerting/v0alpha1';
 import { t } from '@grafana/i18n';
 
 export type RuleKind = 'alert' | 'recording';
+
+export function isAlertRule(rule: AlertRule | RecordingRule): rule is AlertRule {
+  return rule.kind === 'AlertRule';
+}
 
 /** "12 alert rules", with the number formatted for the locale and a `+` when it is only a lower bound. */
 export function ruleCountLabel(kind: RuleKind, count: number, isLowerBound = false): string {

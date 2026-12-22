@@ -427,7 +427,8 @@ func (ps *ProvisioningServiceImpl) ProvisionAlerting(ctx context.Context) error 
 		alertingauthz.NewRuleService(ps.ac),
 		ps.ruleMutationValidator,
 	)
-	configStore := legacy_storage.NewAlertmanagerConfigStore(ps.alertingStore, notifier.NewExtraConfigsCrypto(ps.secretService), ps.features)
+	configStore := legacy_storage.NewAlertmanagerConfigStore(ps.alertingStore, notifier.NewExtraConfigsCrypto(ps.secretService), ps.features).
+		WithMaxConfigSize(ps.Cfg.UnifiedAlerting.AlertmanagerMaxConfigSize)
 	routeService := routes.NewService(
 		configStore,
 		ps.provenanceStore,

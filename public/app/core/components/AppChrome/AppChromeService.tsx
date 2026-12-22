@@ -9,10 +9,13 @@ import { appEvents } from 'app/core/app_events';
 import { contextSrv } from 'app/core/services/context_srv';
 import { rememberLoginSectionTitle } from 'app/core/services/loginSectionTitle';
 import { isShallowEqual } from 'app/core/utils/isShallowEqual';
+import { isKioskMode } from 'app/core/utils/url';
 import { KioskMode } from 'app/types/dashboard';
 
 import { type RouteDescriptor } from '../../navigation/types';
 
+import { clampMenuWidth, DEFAULT_MENU_WIDTH } from './MegaMenu/menuWidth';
+import { getNavExperimentPayload } from './MegaMenu/navExperiment';
 import { type ReturnToPreviousProps } from './ReturnToPrevious/ReturnToPrevious';
 
 export interface AppChromeState {
@@ -24,6 +27,8 @@ export interface AppChromeState {
   sidePanel?: { full: React.ReactNode; compact: React.ReactNode };
   megaMenuOpen: boolean;
   megaMenuDocked: boolean;
+  /** In pixels. Only applied while `grafana.megaMenuResizable` is on. */
+  megaMenuWidth: number;
   /** The undocked mega menu is open only while the pointer rests on its toggle or on the menu itself. */
   megaMenuPeek?: boolean;
   kioskMode: KioskMode | null;
@@ -35,6 +40,7 @@ export interface AppChromeState {
 }
 
 export const DOCKED_LOCAL_STORAGE_KEY = 'grafana.navigation.docked';
+export const MENU_WIDTH_LOCAL_STORAGE_KEY = 'grafana.navigation.menuWidth';
 const DOCKED_MENU_OPEN_LOCAL_STORAGE_KEY = 'grafana.navigation.open';
 /** Long enough that a pointer passing over the toggle on its way elsewhere does not open the menu. */
 export const MEGA_MENU_PEEK_OPEN_DELAY = 150;
@@ -79,6 +85,7 @@ export class AppChromeService {
     sectionNav: placeholderSectionNav(),
     megaMenuOpen: this.megaMenuDocked && store.getBool(DOCKED_MENU_OPEN_LOCAL_STORAGE_KEY, true),
     megaMenuDocked: this.megaMenuDocked,
+    megaMenuWidth: this.storedMegaMenuWidth(),
     kioskMode: null,
     layout: PageLayoutType.Canvas,
     returnToPrevious: this.returnToPreviousData,
@@ -184,6 +191,19 @@ export class AppChromeService {
     return useObservable(this.state, this.state.getValue());
   }
 
+  private storedMegaMenuWidth(): number {
+    const stored = Number(store.get(MENU_WIDTH_LOCAL_STORAGE_KEY));
+    return Number.isFinite(stored) && stored > 0 ? clampMenuWidth(stored) : DEFAULT_MENU_WIDTH;
+  }
+
+  public setMegaMenuWidth = (width: number, updatePersistedState = true) => {
+    const clamped = clampMenuWidth(width);
+    if (updatePersistedState) {
+      store.set(MENU_WIDTH_LOCAL_STORAGE_KEY, clamped);
+    }
+    this.update({ megaMenuWidth: clamped });
+  };
+
   public setMegaMenuOpen = (newOpenState: boolean, updatePersistedState = true) => {
     this.clearMegaMenuPeekTimer();
     const { megaMenuDocked } = this.state.getValue();
@@ -192,6 +212,7 @@ export class AppChromeService {
     }
     reportInteraction('grafana_mega_menu_open', {
       state: newOpenState,
+      ...getNavExperimentPayload(),
     });
     this.update({
       megaMenuOpen: newOpenState,
@@ -206,7 +227,7 @@ export class AppChromeService {
     if (updatePersistedState) {
       store.set(DOCKED_LOCAL_STORAGE_KEY, newDockedState);
     }
-    reportInteraction('grafana_mega_menu_docked', { state: newDockedState });
+    reportInteraction('grafana_mega_menu_docked', { state: newDockedState, ...getNavExperimentPayload() });
     this.update({
       megaMenuDocked: newDockedState,
       megaMenuPeek: false,
@@ -288,16 +309,8 @@ export class AppChromeService {
   }
 
   public setKioskModeFromUrl(kiosk: UrlQueryValue) {
-    let newKioskMode: KioskMode | undefined;
-
-    switch (kiosk) {
-      case '1':
-      case true:
-        newKioskMode = KioskMode.Full;
-    }
-
-    if (newKioskMode && newKioskMode !== this.state.getValue().kioskMode) {
-      this.update({ kioskMode: newKioskMode });
+    if (isKioskMode(kiosk) && this.state.getValue().kioskMode !== KioskMode.Full) {
+      this.update({ kioskMode: KioskMode.Full });
     }
   }
 

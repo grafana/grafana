@@ -448,6 +448,14 @@ func (f *fakeVector) GetSubresourceContent(_ context.Context, ns, model, res, ui
 	}
 	return out, folder, nil
 }
+func (f *fakeVector) GetSubresourceState(ctx context.Context, ns, model, res, uid string) (map[string]vector.SubresourceState, string, error) {
+	content, folder, err := f.GetSubresourceContent(ctx, ns, model, res, uid)
+	rows := make(map[string]vector.SubresourceState, len(content))
+	for sub, text := range content {
+		rows[sub] = vector.SubresourceState{Content: text}
+	}
+	return rows, folder, err
+}
 func (f *fakeVector) Exists(_ context.Context, ns, model, res, uid string) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -509,7 +517,6 @@ func (f *fakeVector) SetLatestRV(context.Context, int64) error { return nil }
 func (f *fakeVector) TryAcquireReconcilerLock(context.Context) (func(), bool, error) {
 	return func() {}, true, nil
 }
-func (f *fakeVector) EnsureResourcePartition(context.Context, string) error { return nil }
 func (f *fakeVector) CreateBackfillJob(_ context.Context, _, _ string, _ int64, _ int) error {
 	return nil
 }

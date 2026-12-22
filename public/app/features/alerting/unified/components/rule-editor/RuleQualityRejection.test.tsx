@@ -9,7 +9,6 @@ describe('RuleQualityRejectionAlert', () => {
       <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
         <RuleQualityRejectionAlert
           rejection={{
-            message: '2 of 2 alert rules do not meet an alert rule quality policy',
             details: [
               {
                 ruleUID: 'abc',
@@ -19,10 +18,7 @@ describe('RuleQualityRejectionAlert', () => {
                 missingFields: [
                   {
                     field: 'annotations.summary',
-                    policies: [
-                      { name: 'Platform', uid: 'ee3f9a2c' },
-                      { name: 'default', uid: 'default' },
-                    ],
+                    policies: [{ name: 'Platform' }, { name: 'default' }],
                   },
                 ],
               },
@@ -31,7 +27,7 @@ describe('RuleQualityRejectionAlert', () => {
                 folderUID: 'f1',
                 group: 'g',
                 title: 'New rule',
-                missingFields: [{ field: 'labels.team', policies: [{ name: 'default', uid: 'default' }] }],
+                missingFields: [{ field: 'labels.team', policies: [{ name: 'default' }] }],
               },
             ],
           }}
@@ -51,7 +47,7 @@ describe('RuleQualityRejectionAlert', () => {
     expect(screen.getAllByRole('link', { name: 'Open folder' })).toHaveLength(2);
     expect(screen.getByRole('link', { name: /policy settings/ })).toHaveAttribute(
       'href',
-      expect.stringContaining('/alerting/admin/rule-quality')
+      expect.stringContaining('/alerting/list/quality')
     );
   });
 });

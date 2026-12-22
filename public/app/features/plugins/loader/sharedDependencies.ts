@@ -36,8 +36,9 @@ export const sharedDependenciesMap = {
   '@grafana/slate-react': () => import('slate-react'),
   // Load the complete namespace before plugin execution, without retaining plugin-only UI in the initial bundle.
   '@grafana/ui': () =>
-    import('@grafana/ui').then((module) => ({
+    Promise.all([import('@grafana/ui'), import('./PluginTable')]).then(([module, { PluginTable }]) => ({
       ...module,
+      Table: PluginTable,
       // These classes moved to @grafana/data in 6.5 but remain available to older plugins.
       PanelPlugin,
       DataSourcePlugin,

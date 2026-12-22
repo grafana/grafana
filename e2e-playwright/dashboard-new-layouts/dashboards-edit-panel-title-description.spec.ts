@@ -18,7 +18,7 @@ test.describe(
       await controls.enterEditMode();
 
       const oldTitle = /^No Data Points Warning$/;
-      await panels.selectByTitle(oldTitle);
+      await panels.openSettings(oldTitle);
 
       const titleInput = sidebar.panelOptions.getTitleInput();
       await expect(titleInput).toHaveValue(oldTitle);
@@ -43,6 +43,7 @@ test.describe(
       await controls.enterEditMode();
 
       await panel.selectByTitle(/^No Data Points Warning$/);
+      await panel.openSettings(/^No Data Points Warning$/);
 
       const newDescription = `New panel description (${Date.now()})`;
       await sidebar.panelOptions.getDescriptionTextarea().fill(newDescription);
@@ -63,6 +64,7 @@ test.describe(
       await controls.enterEditMode();
 
       await panel.selectByTitle(/^No Data Points Warning$/);
+      await panel.openSettings(/^No Data Points Warning$/);
 
       await sidebar.panelOptions.getDescriptionTextarea().fill('test description');
       await sidebar.panelOptions.getSubtitleSwitch().click();

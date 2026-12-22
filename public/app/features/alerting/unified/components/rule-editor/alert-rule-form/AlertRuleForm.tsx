@@ -67,7 +67,6 @@ import {
   formValuesToRulerRuleDTO,
 } from '../../../utils/rule-form';
 import { fromRulerRule, fromRulerRuleAndRuleGroupIdentifier } from '../../../utils/rule-id';
-import { type RuleQualityRejection, parseRuleQualityRejection } from '../../../utils/ruleQualityRejection';
 import { BacktestDropdownButton } from '../../backtesting/BacktestDropdownButton';
 import { GrafanaRuleExporter } from '../../export/GrafanaRuleExporter';
 import { AlertRuleNameAndMetric } from '../AlertRuleNameInput';
@@ -82,6 +81,7 @@ import { RuleQualityRejectionAlert } from '../RuleQualityRejection';
 import { QueryAndExpressionsStep } from '../query-and-alert-condition/QueryAndExpressionsStep';
 
 import { legacyRuleCacheTagsForUid } from './formValuesToAppPlatform';
+import { useRuleQualityRejection } from './useRuleQualityRejection';
 
 type Props = {
   existing?: RuleWithLocation;
@@ -151,15 +151,8 @@ export const AlertRuleForm = ({ existing, prefill, isManualRestore }: Props) => 
   const showDataSourceDependantStep = Boolean(type && (isGrafanaManagedRuleByType(type) || !!dataSourceName));
 
   const [conditionErrorMsg, setConditionErrorMsg] = useState('');
-  const [rejection, setRejection] = useState<RuleQualityRejection>();
-
-  const handleSaveError = (errorTitle: string, err: unknown) => {
-    const parsed = parseRuleQualityRejection(err);
-    setRejection(parsed);
-    if (!parsed) {
-      notifyApp.error(errorTitle, stringifyErrorLike(err));
-    }
-  };
+  const existingUid = getRuleUID(existing?.rule);
+  const { qualityFeedback, handleRejection, clearRejection, formRef } = useRuleQualityRejection(formAPI, existingUid);
 
   const checkAlertCondition = (msg = '') => {
     setConditionErrorMsg(msg);
@@ -177,7 +170,7 @@ export const AlertRuleForm = ({ existing, prefill, isManualRestore }: Props) => 
       return;
     }
 
-    setRejection(undefined);
+    clearRejection();
     trackAlertRuleFormSaved({ formAction: existing ? 'update' : 'create', ruleType: type });
 
     const ruleDefinition = grafanaTypeRule ? formValuesToRulerGrafanaRuleDTO(values) : formValuesToRulerRuleDTO(values);
@@ -188,7 +181,14 @@ export const AlertRuleForm = ({ existing, prefill, isManualRestore }: Props) => 
 
     const targetRuleGroupIdentifier = getRuleGroupLocationFromFormValues(values);
 
-    const errorTitle = t('alerting.alert-rule-form.error-title', 'Failed to save alert rule');
+    function handleSaveError(err: unknown) {
+      if (!handleRejection(err, values.folder?.uid)) {
+        notifyApp.error(
+          t('alerting.alert-rule-form.error-title', 'Failed to save alert rule'),
+          stringifyErrorLike(err)
+        );
+      }
+    }
 
     // Rules still in an evaluation group are saved through the ruler API so they stay in their group.
     const isInEvaluationGroup = Boolean(existing && !isUngroupedRuleGroup(existing.group.name));
@@ -199,7 +199,6 @@ export const AlertRuleForm = ({ existing, prefill, isManualRestore }: Props) => 
           storeInLocalStorageValues(values);
         }
 
-        const existingUid = existing ? getRuleUID(existing.rule) : undefined;
         const savedUid = await upsertUngroupedGrafanaRule({ values, existingUid });
 
         dispatch(alertingApi.util.invalidateTags(legacyRuleCacheTagsForUid(savedUid)));
@@ -222,7 +221,7 @@ export const AlertRuleForm = ({ existing, prefill, isManualRestore }: Props) => 
         redirectToGrafanaRuleByUid(savedUid);
         return;
       } catch (err) {
-        handleSaveError(errorTitle, err);
+        handleSaveError(err);
         return;
       }
     }
@@ -258,7 +257,7 @@ export const AlertRuleForm = ({ existing, prefill, isManualRestore }: Props) => 
 
       redirectToDetailsPage(ruleDefinition, targetRuleGroupIdentifier, saveResult);
     } catch (err) {
-      handleSaveError(errorTitle, err);
+      handleSaveError(err);
     }
   };
 
@@ -292,7 +291,7 @@ export const AlertRuleForm = ({ existing, prefill, isManualRestore }: Props) => 
 
   return (
     <FormProvider {...formAPI}>
-      <form onSubmit={(e) => e.preventDefault()} className={styles.form}>
+      <form ref={formRef} onSubmit={(e) => e.preventDefault()} className={styles.form}>
         <div className={styles.contentOuter}>
           {isManualRestore && (
             <Alert
@@ -306,7 +305,7 @@ export const AlertRuleForm = ({ existing, prefill, isManualRestore }: Props) => 
             </Alert>
           )}
           {isPaused && <InfoPausedRule />}
-          {rejection && <RuleQualityRejectionAlert rejection={rejection} />}
+          {qualityFeedback?.summary && <RuleQualityRejectionAlert rejection={qualityFeedback.summary} />}
           <Stack direction="column" gap={3}>
             {/* Step 1 */}
             <AlertRuleNameAndMetric />
@@ -317,7 +316,9 @@ export const AlertRuleForm = ({ existing, prefill, isManualRestore }: Props) => 
             {showDataSourceDependantStep && (
               <>
                 {/* Step 3 */}
-                {isGrafanaManagedRuleByType(type) && <GrafanaFolderAndLabelsStep />}
+                {isGrafanaManagedRuleByType(type) && (
+                  <GrafanaFolderAndLabelsStep qualityErrors={qualityFeedback?.labels} />
+                )}
 
                 {isCloudAlertingRuleByType(type) && <CloudEvaluationBehavior />}
 
@@ -330,7 +331,7 @@ export const AlertRuleForm = ({ existing, prefill, isManualRestore }: Props) => 
                 {/* Notifications step*/}
                 <NotificationsStep alertUid={uidFromParams} />
                 {/* Annotations only for alerting rules */}
-                {!isRecordingRuleByType(type) && <AnnotationsStep />}
+                {!isRecordingRuleByType(type) && <AnnotationsStep qualityErrors={qualityFeedback?.annotations} />}
               </>
             )}
 

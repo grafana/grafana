@@ -65,7 +65,7 @@ func (p *countingLibraryElementProvider) getCallCount() int64 {
 func newCachingScheme(t *testing.T, dsProvider schemaversion.DataSourceIndexProvider, leProvider schemaversion.LibraryElementIndexProvider) *runtime.Scheme {
 	t.Helper()
 	scheme := runtime.NewScheme()
-	require.NoError(t, RegisterConversions(scheme, dsProvider, leProvider))
+	require.NoError(t, RegisterConversions(scheme, dsProvider, leProvider, nil))
 	return scheme
 }
 

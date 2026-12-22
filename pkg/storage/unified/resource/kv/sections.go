@@ -8,6 +8,7 @@ const (
 	LastImportTimeSection         = "unified/lastimport"
 	PendingDeleteSection          = "unified/pendingdelete"
 	LeasesSection                 = "unified/leases"
+	ExternalSearchIndexSection    = "search/external-index"
 	SearchSnapshotManifestSection = "search/snapshot-manifest"
 	SearchSnapshotDataSection     = "search/snapshot-data"
 	NATSPeersSection              = "nats/peers"
@@ -19,6 +20,7 @@ const (
 var AllSections = []string{
 	VersionPolicySection,
 	NATSPeersSection,
+	ExternalSearchIndexSection,
 	SearchSnapshotDataSection,
 	SearchSnapshotManifestSection,
 	BlobDataSection,

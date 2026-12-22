@@ -44,7 +44,7 @@ func TestProcessTick_MinRuleIntervalClamp(t *testing.T) {
 		// Tick 3 is on the clamped 3s frequency, but not on the stored 1s one alone.
 		scheduled, _, _ := sch.processTick(ctx, dispatcherGroup, time.Time{}.Add(3*sch.baseInterval))
 		require.Len(t, scheduled, 1)
-		require.Equal(t, rule.UID, scheduled[0].rule.UID)
+		require.Equal(t, rule.UID, scheduled[0].rule.UID())
 
 		scheduled, _, _ = sch.processTick(ctx, dispatcherGroup, time.Time{}.Add(4*sch.baseInterval))
 		require.Empty(t, scheduled)
@@ -71,7 +71,7 @@ func TestProcessTick_MinRuleIntervalClamp(t *testing.T) {
 				}
 				rules, _ := sch.Rules()
 				for _, r := range rules {
-					_ = r.IntervalSeconds
+					_ = r.Interval()
 				}
 			}
 		})
