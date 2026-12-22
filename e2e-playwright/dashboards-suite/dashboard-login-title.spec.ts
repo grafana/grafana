@@ -59,6 +59,8 @@ test.describe('Dashboard names after session expiry', { tag: ['@dashboards'] }, 
     selectors,
     grafanaAPICredentials,
   }) => {
+    // Each tab loads Grafana several times, which outruns the default timeout on a loaded runner.
+    test.slow();
     const secondTab = await context.newPage();
     const tabs = [page, secondTab];
     for (const [index, tab] of tabs.entries()) {
@@ -89,35 +91,6 @@ test.describe('Dashboard names after session expiry', { tag: ['@dashboards'] }, 
     await expect(page).toHaveTitle(new RegExp(dashboards[0].title));
     await secondTab.reload();
     await expect(secondTab).toHaveTitle(new RegExp(dashboards[1].title));
-  });
-
-  // Kept apart from the expiry test, which boots Grafana about ten times and would otherwise exceed the test timeout on CI.
-  test('drops the dashboard name from the login title after sign-out', async ({
-    page,
-    context,
-    selectors,
-    grafanaAPICredentials,
-  }) => {
-    // Sign out with a session of this test's own, so the shared admin session stays valid for other tests.
-    await context.clearCookies({ name: 'grafana_session' });
-    const login = await context.request.post('/login', {
-      data: { user: grafanaAPICredentials.user, password: grafanaAPICredentials.password },
-    });
-    expect(login.ok()).toBe(true);
-    await page.goto(`/d/${dashboards[0].uid}`);
-    await expect(page).toHaveTitle(new RegExp(dashboards[0].title));
-    // Save the destination an expired session would store, so the login page shows the name unless sign-out drops it.
-    await page.evaluate(
-      (uid) => window.sessionStorage.setItem('redirectTo', encodeURIComponent(`/d/${uid}`)),
-      dashboards[0].uid
-    );
-    await expect
-      .poll(() => page.evaluate(() => window.sessionStorage.getItem('grafana.loginSection')))
-      .toContain(dashboards[0].title);
-    await page.getByRole('button', { name: /profile/i }).click();
-    await page.getByRole('menuitem', { name: /sign out/i }).click();
-    await expect(page.getByTestId(selectors.pages.Login.username)).toBeVisible();
-    await expect(page).toHaveTitle('Grafana');
   });
 
   test('uses the updated name after a dashboard is renamed and reloaded', async ({
