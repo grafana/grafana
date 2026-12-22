@@ -14,6 +14,7 @@ import (
 
 	"github.com/go-jose/go-jose/v4/jwt"
 	authnlib "github.com/grafana/authlib/authn"
+	"github.com/grafana/authlib/authz"
 	"github.com/grafana/authlib/types"
 	sdkauth "github.com/grafana/grafana-plugin-sdk-go/backend/auth"
 
@@ -132,6 +133,62 @@ func SignLocalAccessToken(ctx context.Context, policy LocalAccessPolicy, req aut
 	return e.signForPolicy(ctx, policy, req)
 }
 
+// narrowDelegated is what a token delegates when restricted to restriction:
+// each permission the restriction names that a delegated permission covers.
+// A delegated permission covers itself and anything narrower, as Grafana
+// checks a token's permissions: a group it matches, any resource if it names
+// none, and any verb if its verb is *. So a plugin delegated acme.ext.grafana.app:*
+// can ask for a token for acme.ext.grafana.app/widgets:get alone.
+func narrowDelegated(delegated, restriction []string) []string {
+	var narrowed []string
+	for _, r := range restriction {
+		if !slices.Contains(narrowed, r) && slices.ContainsFunc(delegated, func(p string) bool { return covers(p, r) }) {
+			narrowed = append(narrowed, r)
+		}
+	}
+	return narrowed
+}
+
+// covers reports whether a token delegating granted allows everything one
+// delegating requested allows: the same group or one granted's wildcard group
+// matches, the same resource and subresource or any if granted names none, and
+// the same verb or any if granted's is *.
+func covers(granted, requested string) bool {
+	if granted == requested {
+		return true
+	}
+	g, ok := authz.ParseTokenPermission(granted)
+	if !ok {
+		return false
+	}
+	r, ok := authz.ParseTokenPermission(requested)
+	if !ok || !groupMatches(g.Group, r.Group) {
+		return false
+	}
+	if g.Verb != "*" && g.Verb != r.Verb {
+		return false
+	}
+	return g.Resource == "" || (g.Resource == r.Resource && g.Subresource == r.Subresource)
+}
+
+// groupMatches reports whether a permission on group pattern applies to group,
+// as authlib matches a token's permission against a request's group: exactly,
+// or for an allowlisted wildcard group, with each * one non-empty segment.
+func groupMatches(pattern, group string) bool {
+	if !strings.HasPrefix(pattern, "*") {
+		return pattern == group
+	}
+	if !authz.IsAllowedWildcardGroup(pattern) {
+		return false
+	}
+	prefix, ok := strings.CutSuffix(group, pattern[strings.LastIndex(pattern, "*")+1:])
+	if !ok {
+		return false
+	}
+	segments := strings.Split(prefix, ".")
+	return len(segments) == strings.Count(pattern, "*") && !slices.Contains(segments, "")
+}
+
 // LocalServiceIdentity is the service identity claim on tokens signed for
 // pluginID, so APIs can tell which plugin a request came from.
 func LocalServiceIdentity(pluginID string) string {
@@ -163,9 +220,7 @@ func (e *localExchanger) signForPolicy(ctx context.Context, policy LocalAccessPo
 	// Like a token exchange, the restriction narrows only what is delegated.
 	delegated := policy.DelegatedPermissions
 	if len(req.RestrictedDelegatedPermissions) > 0 {
-		delegated = slices.DeleteFunc(slices.Clone(delegated), func(p string) bool {
-			return !slices.Contains(req.RestrictedDelegatedPermissions, p)
-		})
+		delegated = narrowDelegated(delegated, req.RestrictedDelegatedPermissions)
 	}
 	lifetime := localTokenTTL
 	if req.Subject == nil && req.SubjectToken == "" {
