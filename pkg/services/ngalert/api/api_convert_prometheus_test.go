@@ -2727,6 +2727,8 @@ receivers:
           enable_http2: true
       smtp_hello: localhost
       smtp_require_tls: true
+      smtp_tls_config:
+          insecure_skip_verify: false
       pagerduty_url: https://events.pagerduty.com/v2/enqueue
       opsgenie_api_url: https://api.opsgenie.com/
       wechat_api_url: https://qyapi.weixin.qq.com/cgi-bin/

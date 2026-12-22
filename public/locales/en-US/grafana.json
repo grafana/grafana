@@ -15,6 +15,11 @@
     "add-permissions": {
       "save": "Save"
     },
+    "edit-roles": {
+      "done": "Done",
+      "edit": "Edit roles",
+      "options-error": "Unable to load available roles"
+    },
     "permission-list": {
       "permission": "Permission"
     },
@@ -33,6 +38,9 @@
       "serviceaccount": "Service Account",
       "team": "Team",
       "user": "User"
+    },
+    "role-column": {
+      "role": "Role"
     }
   },
   "action-editor": {
@@ -276,19 +284,14 @@
       "cancel-button": "Cancel"
     },
     "user-overview": {
-      "action-error": "Unable to complete the request. Please try again.",
       "assignment": "Assignment type",
       "authentication": "Authentication",
       "basic": "Basic role",
-      "cancel": "Cancel",
       "created": "Created",
       "default": "Default basic role",
       "details": "User details",
       "direct": "Directly assigned",
       "disabled": "Disabled",
-      "done": "Done",
-      "edit-field": "Edit {{field}}",
-      "edit-roles": "Edit roles",
       "email": "Email",
       "enabled": "Enabled",
       "external-group-mapping": "External group mapping",
@@ -296,8 +299,6 @@
       "grafana-admin": "Grafana admin",
       "inherited": "Inherited from team",
       "last-active": "Last active",
-      "load-error": "Unable to load this information. Please try again.",
-      "loading": "Loading…",
       "local": "Grafana",
       "login": "Login",
       "managed-externally": "Managed externally",
@@ -312,10 +313,7 @@
       "organizations": "Organizations",
       "origin": "Origin",
       "provisioned": "Provisioned",
-      "role": "Role",
-      "role-options-error": "Unable to load available roles",
       "roles": "Roles",
-      "save": "Save",
       "sessions": "Sessions",
       "source": "Source",
       "status": "Status",
@@ -331,7 +329,6 @@
       "confirmText-disable-user": "Disable user",
       "delete-button": "Delete user",
       "disable-button": "Disable user",
-      "edit-button": "Edit",
       "enable-button": "Enable user",
       "label-numerical-identifier": "Numerical identifier",
       "label-password": "Password",
@@ -1219,7 +1216,7 @@
     },
     "evaluation-group-creation-modal": {
       "description-group-name": "A group evaluates all its rules over the same evaluation interval.",
-      "description-often-rules-group-evaluated": "How often all rules in the group are evaluated.",
+      "description-often-rules-group-evaluated": "How often all rules in the group are evaluated. Pick a preset or enter a custom interval using units like m and s, for example 2m30s. The default increment is 10 seconds.",
       "message": {
         "required": "Required."
       },
@@ -1356,7 +1353,7 @@
       }
     },
     "for-input": {
-      "description-pending": "Period during which the threshold condition must be met to trigger an alert. Selecting \"None\" triggers the alert immediately once the condition is met."
+      "description-pending": "Period during which the threshold condition must be met to trigger an alert. Selecting \"None\" triggers the alert immediately once the condition is met. You can also type a custom duration such as 2m30s."
     },
     "for-validation-options": {
       "message": {
@@ -1915,7 +1912,7 @@
         "folder-label": "Folder",
         "group-name-label": "Evaluation group name",
         "group-name-required": "Group name is required",
-        "interval-description": "How often is the group evaluated",
+        "interval-description": "How often is the group evaluated. Pick a preset or enter a custom interval using units like m and s, for example 2m30s. The default increment is 10 seconds.",
         "interval-label": "Evaluation interval",
         "namespace-label": "Namespace",
         "namespace-required": "Namespace is required",
@@ -2130,6 +2127,7 @@
         "datasource": "Alertmanager data source",
         "datasource-autosync-badge": "Auto-sync",
         "datasource-prometheus-unsupported": "Doesn't share its full configuration. Upload its YAML file instead.",
+        "datasource-types-error": "Failed to load the Alertmanager data sources",
         "embedded-yaml-parse-error": "The YAML in \"alertmanager_config\" has a syntax error: {{message}}",
         "heading": "Import notification configuration",
         "invalid-alertmanager-config": "The \"alertmanager_config\" key must be an Alertmanager configuration object or a YAML string",
@@ -3265,6 +3263,7 @@
         "group-name": "Evaluation group name",
         "group-text": "All rules in the selected group are evaluated every {{evaluateEvery}}.",
         "grouped-rule-description": "This rule is in an evaluation group, which sets the interval for every rule in it. Evaluation groups are being retired: new rules get their own interval.",
+        "interval-description": "Pick a preset or enter a custom interval using units like m and s, for example 2m30s. The default increment is 10 seconds.",
         "interval-label": "Evaluation interval",
         "new-group": "New evaluation group",
         "pause": {
@@ -3289,7 +3288,7 @@
           "link-title": "Alert rule evaluation"
         },
         "keep-firing-for": {
-          "label-description": "Period during which the alert will continue to show up as firing even though the threshold condition is no longer breached. Selecting \"None\" means the alert will be back to normal immediately.",
+          "label-description": "Period during which the alert will continue to show up as firing even though the threshold condition is no longer breached. Selecting \"None\" means the alert will be back to normal immediately. You can also type a custom duration such as 2m30s.",
           "label-text": "Keep firing for"
         },
         "pending-period": "Pending period"
@@ -3468,6 +3467,15 @@
       "title-cannot-load-modify-export": "Cannot load modify export",
       "title-grafanamanaged-alert": "This rule is not a Grafana-managed alert rule",
       "title-unknown-error": "Unknown error"
+    },
+    "rule-quality-rejection": {
+      "field-required": "Required by an alert rule quality policy",
+      "field-required-by": "Required by {{policies}}",
+      "folder-link": "Open folder",
+      "group": "in group {{group}}",
+      "required-by": "required by {{policies}}",
+      "settings-link": "View rule quality policy settings",
+      "title": "The rule does not meet the alert rule quality policy"
     },
     "rule-state": {
       "creating": "Creating",
@@ -4988,6 +4996,22 @@
       "success-multiple": "Dashboards deleted",
       "success-single": "Dashboard deleted",
       "view-recently-deleted": "View deleted dashboards"
+    },
+    "delete-counts": {
+      "alert-rules_one": "{{count}} alert rule",
+      "alert-rules_other": "{{count}} alert rules",
+      "caption": "Direct contents: {{resources, list}}.",
+      "caption-with-subfolders": "Direct contents: {{resources, list}}. Resources inside subfolders will also be deleted.",
+      "dashboards_one": "{{count}} dashboard",
+      "dashboards_other": "{{count}} dashboards",
+      "library-panels_one": "{{count}} library panel",
+      "library-panels_other": "{{count}} library panels",
+      "recording-rules_one": "{{count}} recording rule",
+      "recording-rules_other": "{{count}} recording rules",
+      "subfolders_one": "{{count}} subfolder",
+      "subfolders_other": "{{count}} subfolders",
+      "variables_one": "{{count}} variable",
+      "variables_other": "{{count}} variables"
     },
     "delete-folder": {
       "read-only-message": "To delete this folder, please remove the folder from your repository."
@@ -6628,12 +6652,6 @@
     },
     "modes": {
       "agent-edit": "Agent editing",
-      "composer": "Composer",
-      "composer-description": "Point at anything and ask the Assistant.",
-      "composer-no-permission": "You need permission to edit this dashboard.",
-      "composer-opening": "Opening Composer…",
-      "composer-save-first": "Save the dashboard before using Composer.",
-      "composer-unsupported": "Composer is not available for this dashboard right now.",
       "current": "Dashboard mode: {{mode}}",
       "discard": "Discard changes",
       "discard-body": "This restores the last saved dashboard.",
@@ -7793,16 +7811,13 @@
         "keep-working": "Keep working",
         "save": "Save",
         "save-as-copy": "Save as copy",
-        "stop-and-leave": "Stop and leave",
         "stop-and-switch": "Stop and switch",
         "text": {
           "composer-stop-editing": "Assistant is still making changes to this dashboard. Switching to Viewing stops it. Changes it has already made stay.",
-          "leave-composer": "Assistant is still making changes to this dashboard. Leaving Composer stops it. Changes it has already made stay.",
           "save-changes-question": "Do you want to save your changes?"
         },
         "title": {
           "composer-stop-editing": "Switch to Viewing?",
-          "leave-composer": "Leave Composer?",
           "unsaved-changes": "Unsaved changes"
         }
       },
@@ -8830,6 +8845,8 @@
       "editable-description": "Set to read-only to disable all editing. Reload the dashboard for changes to take effect",
       "editable-label": "Editable",
       "folder-label": "Folder",
+      "hide-controls-in-kiosk-description": "Hide the time picker, variables, links, and other dashboard controls when in kiosk mode.",
+      "hide-controls-in-kiosk-label": "Hide controls in kiosk mode",
       "panel-options-graph-tooltip-description": "Controls tooltip and hover highlight behavior across different panels. Reload the dashboard for changes to take effect",
       "panel-options-graph-tooltip-label": "Graph tooltip",
       "panel-options-label": "Panel options",
@@ -9183,6 +9200,14 @@
       "current-value": "Current value: {{currentValue}} ",
       "label-state-name": "State name"
     }
+  },
+  "detail-rows": {
+    "cancel": "Cancel",
+    "edit": "Edit",
+    "edit-field": "Edit {{field}}",
+    "no": "No",
+    "save": "Save",
+    "yes": "Yes"
   },
   "dimensions": {
     "background-size-editor": {
@@ -13523,6 +13548,9 @@
     },
     "clear": {
       "title": "Clear all"
+    },
+    "toggle-menu": {
+      "aria-label": "Toggle menu"
     }
   },
   "nav": {
@@ -14229,6 +14257,10 @@
       "confirm-title": "Unsaved panel changes"
     },
     "sidebar": {
+      "comments": {
+        "title": "Comments",
+        "tooltip": "Comments"
+      },
       "outline": {
         "title": "Outline",
         "tooltip": "Content outline"
@@ -14523,6 +14555,53 @@
     }
   },
   "org": {
+    "dashboard-preferences": {
+      "auto-refresh": {
+        "description": "How often a new dashboard refreshes its data.",
+        "label": "Auto refresh",
+        "off": "Off"
+      },
+      "chain": "Grafana default › {{orgName}}",
+      "cursor-sync": {
+        "crosshair": "Crosshair",
+        "description": "Share the cursor position across panels.",
+        "label": "Cursor sync",
+        "off": "Off",
+        "tooltip": "Tooltip"
+      },
+      "discard": "Discard",
+      "group": {
+        "loading": "Loading",
+        "panels": "Panels",
+        "refresh": "Refresh",
+        "time": "Time"
+      },
+      "intervals": {
+        "description": "The choices in the refresh picker.",
+        "invalid": "{{interval}} is not a valid refresh interval, or is below the minimum refresh interval",
+        "label": "Refresh intervals"
+      },
+      "intro": "New dashboards in this organization start with these values. Folders and people can change them for the dashboards they create. Existing dashboards don't change.",
+      "load-error": "Failed to load dashboard preferences",
+      "preload": {
+        "description": "Load every panel when the dashboard opens, not when it scrolls into view.",
+        "label": "Preload panels"
+      },
+      "row": {
+        "default": "Grafana default",
+        "revert": "Revert {{label}} to Grafana default",
+        "set-for": "Set for {{tierLabel}}",
+        "unsaved": "Unsaved change"
+      },
+      "save": "Save preferences",
+      "time-range": {
+        "description": "The time range a new dashboard opens with.",
+        "label": "Default time range"
+      },
+      "title": "Dashboard preferences for {{orgName}}",
+      "unsaved_one": "{{count}} unsaved change",
+      "unsaved_other": "{{count}} unsaved changes"
+    },
     "new-org-page": {
       "create": "Create",
       "description": "Each organization contains their own dashboards, data sources, and configuration, which cannot be shared shared between organizations. While users might belong to more than one organization, multiple organizations are most frequently used in multi-tenant deployments.",
@@ -14541,6 +14620,10 @@
     },
     "select-org-page": {
       "description": "You have been invited to another organization! Please select which organization that you want to use right now. You can change this later at any time."
+    },
+    "settings-tabs": {
+      "dashboards": "Dashboards",
+      "general": "General"
     },
     "user-invite-form": {
       "back": "Back",
@@ -16677,6 +16760,7 @@
       "hide-time-override-tooltip": "Hides the time override displayed in the panel header when relative time or time shift is set.",
       "interval": "Interval",
       "interval-tooltip": "The evaluated interval that is sent to data source and is used in $__interval and $__interval_ms.",
+      "invalid-time-span": "Not a valid time span. Use a value such as 5m or 1h.",
       "max-data-points": "Max data points",
       "max-data-points-tooltip": "The maximum data points per series. Used directly by some data sources and used in calculation of auto interval.",
       "min-interval": "Min interval",
@@ -16719,15 +16803,22 @@
       "add-query": "Add query",
       "message": "Add a query, expression, or transformation to get started"
     },
+    "query-name-input": "Query name",
     "query-options-bar": {
-      "edit-option": "Edit {{label}}",
       "inspect-queries": "Inspect queries",
+      "interval-not-available": "not available",
       "label": {
         "interval": "Interval",
         "max-data-points": "Max data points",
         "min-interval": "Min interval",
         "relative-time": "Relative time",
         "time-shift": "Time shift"
+      },
+      "option-name": {
+        "default": "{{label}} {{value}}, default",
+        "interval-computed": "{{label}} {{value}}, computed",
+        "not-set": "{{label}}, not set",
+        "set": "{{label}} {{value}}"
       },
       "placeholder": {
         "no-limit": "No limit"
@@ -16737,18 +16828,20 @@
     },
     "sidebar": {
       "add": "Add",
-      "add-below": "Add below {{id}}",
+      "add-below-card": "Add below {{name}}",
       "add-expression": "Add expression",
       "add-expression-disabled": "Expressions are not supported with the Dashboard data source",
       "add-query": "Add query",
       "add-saved-query": "Add saved query",
       "add-transformation": "Add transformation",
-      "add-transformation-below": "Add transformation below {{id}}",
+      "add-transformation-below-card": "Add transformation below {{name}}",
       "alerts_one": "Alerts ({{count}})",
       "alerts_other": "Alerts ({{count}})",
       "alerts-loading": "Alerts",
-      "card-click": "Select card {{id}}",
-      "card-multi-select": "Include card {{id}} in bulk selection",
+      "card-bulk-select": "Include {{name}} in bulk selection",
+      "card-state-disabled": "Disabled",
+      "card-state-error": "Error: {{error}}",
+      "card-state-hidden": "Hidden",
       "data": "Data",
       "drag-announce-cancel": "Reordering cancelled. {{item}} returned to position {{position}} of {{total}}.",
       "drag-announce-drop": "Dropped {{item}} at position {{position}} of {{total}}.",
@@ -16792,7 +16885,8 @@
     },
     "transformation-name": {
       "auto-placeholder": "(Auto)",
-      "edit": "Edit transformation name"
+      "edit": "Edit transformation name",
+      "input": "Transformation name"
     },
     "validation": {
       "duplicate-name": "Query name already exists",
@@ -16936,6 +17030,13 @@
       "interval-selected": "Set auto refresh interval",
       "turned-off": "Auto refresh off"
     }
+  },
+  "request-state": {
+    "action-error": "Unable to complete the request. Please try again.",
+    "forbidden": "You do not have permission to view this information",
+    "load-error": "Unable to load this information. Please try again.",
+    "loading": "Loading…",
+    "not-found": "This information is not available"
   },
   "return-to-previous": {
     "button": {
@@ -17597,6 +17698,13 @@
       "label-none": "None",
       "label-value": "Value"
     },
+    "color-style-options": {
+      "label-default": "Default background",
+      "label-fixed": "Fixed color",
+      "label-gradient": "Gradient",
+      "label-solid": "Solid",
+      "label-wash": "Text color and wash"
+    },
     "comparison": {
       "basis": "over {{duration}}",
       "down": "Down",
@@ -17617,6 +17725,8 @@
       "label-percent": "Percent"
     },
     "description-graph-mode": "Stat panel graph / sparkline mode",
+    "description-label-text": "Replaces the name from the data. Leave empty to use the name.",
+    "description-show-label": "Show the name above the value",
     "description-text-mode": "Control if name and value is displayed or just name",
     "graph-mode": {
       "options": {
@@ -17631,10 +17741,14 @@
     "name-color-modcolor-mode-options": {
       "label": "Color mode"
     },
+    "name-color-style": "Color style",
     "name-comparison": "Comparison",
     "name-comparison-value": "Comparison value",
+    "name-fixed-color": "Fixed color",
     "name-graph-mode": "Graph mode",
+    "name-label-text": "Label text",
     "name-layout": "Layout",
+    "name-show-label": "Show label",
     "name-show-percent-change": "Show percent change",
     "name-size": "Size",
     "name-text-alignment": "Text alignment",
@@ -17646,13 +17760,36 @@
       "label-same-as-value": "Same as Value",
       "label-standard": "Standard"
     },
+    "placeholder-label-text": "From data",
     "presets": {
+      "bands": "Bands",
+      "bands-desc": "Series stacked as bands, with the chart beside each stat",
+      "bands-wash": "Bands wash",
+      "bands-wash-desc": "Series stacked as bands, each colored by its thresholds",
+      "columns": "Columns",
+      "columns-desc": "One column per series, each with its own chart",
+      "columns-wash": "Columns wash",
+      "columns-wash-desc": "One column per series, each colored by its thresholds",
       "horizontal-threshold-value": "Horizontal threshold value",
       "horizontal-threshold-value-desc": "Horizontal, value color from thresholds, no sparkline",
       "horizontal-threshold-value-sparkline": "Horizontal threshold value with sparkline",
       "horizontal-threshold-value-sparkline-desc": "Horizontal, value color from thresholds, area sparkline",
+      "large": "Large",
+      "large-desc": "Large stat with a chart that has its own grid and time labels",
+      "large-wash": "Large wash",
+      "large-wash-desc": "Large stat colored by thresholds, with a faint wash of the color",
       "list": "List",
       "list_desc": "Compact horizontal list, centered, name and value, sparkline",
+      "medium": "Medium",
+      "medium-desc": "Stat with a comparison badge and the chart behind it",
+      "medium-tall": "Medium tall",
+      "medium-tall-desc": "Stat and comparison with the chart below",
+      "medium-wash": "Medium wash",
+      "medium-wash-desc": "Medium stat colored by thresholds, with a faint wash of the color",
+      "small": "Small",
+      "small-desc": "Compact card with the chart behind the stat",
+      "small-wash": "Small wash",
+      "small-wash-desc": "Compact card colored by thresholds, with a faint wash of the color",
       "threshold-background": "Threshold background",
       "threshold-background-desc": "Background color from thresholds, no sparkline",
       "threshold-background-sparkline": "Threshold background with sparkline",
@@ -17667,6 +17804,10 @@
     "quick-edits": {
       "calculation": "Calculation",
       "color": "Color",
+      "label-from-data": "Label from data",
+      "label-hidden": "No label",
+      "label-text": "Label text",
+      "show-label": "Show label",
       "text": "Text",
       "text-title-size": "Title size",
       "text-value-size": "Value size"
@@ -17972,7 +18113,7 @@
           "manage-members-and-settings": "Manage members and settings"
         },
         "text": {
-          "settings": "Settings"
+          "team-details": "Team details"
         }
       },
       "team-folders": {
@@ -17986,7 +18127,9 @@
         }
       },
       "text": {
-        "members": "Members"
+        "members": "Members",
+        "preferences": "Preferences",
+        "roles": "Roles"
       }
     },
     "create-team": {
@@ -18018,12 +18161,25 @@
       "pro-tip": "Assign folder and dashboard permissions to teams instead of users to ease administration. <2>Learn more</2>",
       "title": "You haven't created any teams yet"
     },
+    "team-details": {
+      "delete-button": "Delete team",
+      "email": "Email",
+      "external-uid": "External UID",
+      "managed-externally": "Managed externally",
+      "members": "Members",
+      "name": "Name",
+      "no": "No",
+      "numerical-identifier": "Numerical identifier",
+      "provisioned": "Provisioned",
+      "provisioned-scim": "SCIM",
+      "uid": "UID"
+    },
     "team-group-sync": {
       "add-group": "Add group",
       "add-group-button": "Add group",
       "aria-label-remove": "Remove group {{groupName}}",
+      "description": "Sync LDAP, OAuth or SAML groups with your Grafana teams. <2>Learn more</2>",
       "external-group-id": "External Group ID",
-      "external-group-sync": "External group sync",
       "label-add-external-group": "Add external group",
       "title-there-external-groups": "There are no external groups to sync with",
       "tooltip-add-external-group": "LDAP group example: {{example}}"
@@ -18043,6 +18199,7 @@
         "delete-modal-text": "This action will delete the team \"<1>{{ teamName }}</1>\".",
         "title-edit-team": "Edit team",
         "tooltip-delete-button": "Delete {{teamName}}",
+        "tooltip-delete-provisioned": "Provisioned teams cannot be deleted",
         "tooltip-edit-team": "Edit team"
       },
       "failed-to-check-folders": "Failed to check if the team owns folders. Please try again.",
@@ -18061,16 +18218,15 @@
           "name": "Name",
           "path": "Full path"
         }
-      }
+      },
+      "title": "Team"
     },
-    "team-settings": {
-      "description-email": "This is optional and is primarily used to set the team profile avatar (via the Gravatar service)",
-      "label-email": "Email",
-      "label-name": "Name",
-      "label-numerical-identifier": "Numerical identifier",
-      "label-role": "Role",
-      "label-team-details": "Team details",
-      "save": "Save team details"
+    "team-permissions": {
+      "permission-tooltip": "Controls whether this member can manage the team. Admins can edit and delete the team and manage its members; Members can only view it. Both inherit the roles assigned to the team."
+    },
+    "team-roles": {
+      "empty": "This team has no roles assigned.",
+      "unavailable": "Role assignments are not available for this team"
     }
   },
   "text": {

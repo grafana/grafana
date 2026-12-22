@@ -148,9 +148,6 @@ profile.cov
 # so knip can analyse linked enterprise code (see `pnpm run knip`)
 !/public/app/extensions/**
 
-# Enterprise operators
-/pkg/operators/enterprise_*
-
 debug.test
 /examples/*/dist
 /packaging/**/*.rpm

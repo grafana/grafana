@@ -426,3 +426,124 @@ describe('plugin add failure attribution', () => {
     }
   });
 });
+
+describe('NotebookAnalytics comment events', () => {
+  function capture(eventName: string) {
+    setEchoSrv(new Echo());
+    const received: unknown[] = [];
+    const unsubscribe = onInteraction(eventName, (properties) => received.push(properties));
+    return { received, unsubscribe };
+  }
+
+  it('reports each comment event under its name with the properties it was given and the schema version', () => {
+    const cases: Array<[string, () => void, Record<string, unknown>]> = [
+      [
+        'grafana_notebook_comments_loaded',
+        () => NotebookAnalytics.commentsLoaded('nb-1', 2, 1, 5, true),
+        { openThreadCount: 2, resolvedThreadCount: 1, commentCount: 5, canWrite: true },
+      ],
+      ['grafana_notebook_comment_new_thread_started', () => NotebookAnalytics.commentNewThreadStarted('nb-1'), {}],
+      [
+        'grafana_notebook_comment_thread_created',
+        () => NotebookAnalytics.commentThreadCreated('nb-1', 12),
+        { length: 12 },
+      ],
+      [
+        'grafana_notebook_comment_reply_posted',
+        () => NotebookAnalytics.commentReplyPosted('nb-1', 'panel', 4),
+        { surface: 'panel', length: 4 },
+      ],
+      [
+        'grafana_notebook_comment_edited',
+        () => NotebookAnalytics.commentEdited('nb-1', 'box', true, 9),
+        { surface: 'box', isRoot: true, length: 9 },
+      ],
+      [
+        'grafana_notebook_comment_deleted',
+        () => NotebookAnalytics.commentDeleted('nb-1', 'box', true, 3),
+        { surface: 'box', isRoot: true, replyCount: 3 },
+      ],
+      [
+        'grafana_notebook_comment_thread_resolution_changed',
+        () => NotebookAnalytics.commentThreadResolutionChanged('nb-1', 'panel', true, 1, 60),
+        { surface: 'panel', resolved: true, replyCount: 1, ageSeconds: 60 },
+      ],
+      [
+        'grafana_notebook_comment_panel_opened',
+        () => NotebookAnalytics.commentPanelOpened('nb-1', 2, 1),
+        { openThreadCount: 2, resolvedThreadCount: 1 },
+      ],
+      [
+        'grafana_notebook_comment_thread_selected',
+        () => NotebookAnalytics.commentThreadSelected('nb-1', false, true),
+        { isResolved: false, blockDeleted: true },
+      ],
+    ];
+
+    for (const [eventName, fire, expected] of cases) {
+      const { received, unsubscribe } = capture(eventName);
+      fire();
+      unsubscribe();
+      expect(received).toEqual([{ notebookUid: 'nb-1', ...expected, schema_version: 1 }]);
+    }
+  });
+
+  it('sends the detail of a panel filter only for the control that changed', () => {
+    const { received, unsubscribe } = capture('grafana_notebook_comment_panel_filtered');
+    NotebookAnalytics.commentPanelFiltered('nb-1', 'search', 3, { queryLength: 5 });
+    NotebookAnalytics.commentPanelFiltered('nb-1', 'sort', 3, { value: 'oldest' });
+    unsubscribe();
+
+    expect(received).toEqual([
+      { notebookUid: 'nb-1', filter: 'search', resultCount: 3, queryLength: 5, schema_version: 1 },
+      { notebookUid: 'nb-1', filter: 'sort', resultCount: 3, value: 'oldest', schema_version: 1 },
+    ]);
+  });
+
+  it('leaves the status out of a failure that had none', () => {
+    const { received, unsubscribe } = capture('grafana_notebook_comment_action_failed');
+    NotebookAnalytics.commentActionFailed('nb-1', 'reply', 'panel');
+    NotebookAnalytics.commentActionFailed('nb-1', 'resolve', 'box', 403);
+    unsubscribe();
+
+    expect(received).toEqual([
+      { notebookUid: 'nb-1', action: 'reply', surface: 'panel', schema_version: 1 },
+      { notebookUid: 'nb-1', action: 'resolve', surface: 'box', httpStatus: 403, schema_version: 1 },
+    ]);
+  });
+});
+
+describe('NotebookAnalytics.exported', () => {
+  let reported: Array<Record<string, unknown>>;
+  let unsubscribe: () => void;
+
+  beforeEach(() => {
+    setEchoSrv(new Echo());
+    reported = [];
+    unsubscribe = onInteraction('grafana_notebook_exported', (properties) => reported.push(properties));
+  });
+
+  afterEach(() => {
+    unsubscribe();
+  });
+
+  it('reports the page kind for a page export', () => {
+    NotebookAnalytics.exported('nb-1', 'page', 'notebook_toolbar', 'exec_summary');
+
+    expect(reported).toEqual([
+      expect.objectContaining({
+        notebookUid: 'nb-1',
+        destination: 'page',
+        source: 'notebook_toolbar',
+        pageKind: 'exec_summary',
+      }),
+    ]);
+  });
+
+  it('leaves the page kind out when the export is not a page', () => {
+    NotebookAnalytics.exported('nb-1', 'clipboard', 'notebook_list');
+
+    expect(reported).toHaveLength(1);
+    expect(reported[0]).not.toHaveProperty('pageKind');
+  });
+});

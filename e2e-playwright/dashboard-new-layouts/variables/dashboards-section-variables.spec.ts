@@ -31,7 +31,7 @@ test.describe(
       const sectionRowContent = rows.getContent('Section row');
 
       await controls.enterEditMode();
-      await rows.select('Section row');
+      await rows.openSettings('Section row');
       await addNewSectionVariable(sidebar, sidebar.rowOptions, sectionVariable);
       await variableOptions.textbox.setValue('section');
 
@@ -55,7 +55,7 @@ test.describe(
       );
 
       await test.step(`Add a row variable that shadows the dashboard variable "${shadowingVariable.name}"`, async () => {
-        await rows.select('Section row');
+        await rows.openSettings('Section row');
         await addNewSectionVariable(sidebar, sidebar.rowOptions, shadowingVariable);
 
         await expect(
@@ -122,7 +122,7 @@ test.describe(
       const sectionControlLabel = controls.variables.getLabel(sectionVariable.label);
 
       await controls.enterEditMode();
-      await tabs.select('Section tab');
+      await tabs.openSettings('Section tab');
       await addNewSectionVariable(sidebar, sidebar.tabOptions, sectionVariable);
       await variableOptions.textbox.setValue('section');
 
