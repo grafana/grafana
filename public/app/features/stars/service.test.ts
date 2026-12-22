@@ -6,7 +6,6 @@ import { act, getWrapper, renderHook, waitFor } from 'test/test-utils';
 
 import { setBackendSrv } from '@grafana/runtime';
 import {
-  getAppKindHandlers,
   getCustomSearchHandler,
   getKindSearchHandler,
   starsRoute,
@@ -302,7 +301,7 @@ describe('starsSrv.resourceUpdated and resourceDeleted', () => {
   it('drops a starred app object from the starred rows once its deletion is reported', async () => {
     setMockStarredDashboards([]);
     setMockStarred(THING.group, THING.kind, [THING.name]);
-    server.use(...getAppKindHandlers(MOCK_APP_KIND, [{ name: THING.name, title: 'Capacity review' }]));
+    server.use(getKindSearchHandler(MOCK_APP_KIND, [{ name: THING.name, title: 'Capacity review' }]));
     const { result } = renderHook(() => useStarredSearch(), { wrapper: getWrapper({}) });
     await waitFor(() => expect(result.current.rows?.map((row) => row.name)).toEqual(['Capacity review']));
 

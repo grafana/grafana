@@ -26,7 +26,6 @@ import (
 	"github.com/grafana/grafana-plugin-sdk-go/backend"
 	clientv3 "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
 	"github.com/grafana/grafana/apps/secret/pkg/decrypt"
-	"github.com/grafana/grafana/pkg/api/pluginproxy"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	apppluginV0 "github.com/grafana/grafana/pkg/apis/appplugin/v0alpha1"
 	grafanarest "github.com/grafana/grafana/pkg/apiserver/rest"
@@ -717,7 +716,7 @@ func (e *authOutcomeExchanger) Exchange(ctx context.Context, r authn.TokenExchan
 // loadSettingsManifest describes the plugin's settings API, with the proxy
 // routes it serves, once its manifests are loaded.
 func loadSettingsManifest(ctx context.Context, plugin *definition.PluginDefinition) {
-	if err := plugin.LoadSettings(pluginproxy.MatchRoute); err != nil {
+	if err := plugin.LoadSettings(); err != nil {
 		// Every poll loads each plugin's manifest again, and the reason does
 		// not change until the plugin does, so say it once.
 		if _, seen := settingsManifestWarned.LoadOrStore(plugin.JSONData.ID+"\x00"+stableErrorText(err), struct{}{}); !seen {

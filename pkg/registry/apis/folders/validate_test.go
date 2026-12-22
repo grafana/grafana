@@ -2225,3 +2225,22 @@ func TestValidateOnDeleteUsesTheFinalizerDecision(t *testing.T) {
 	require.ErrorContains(t, validateOnDelete(withCascadeFinalizerOnDelete(t.Context(), false), folder(cascade), notEmpty, force, false, nil), "folder.not-empty")
 	require.NoError(t, validateOnDelete(t.Context(), folder(cascade), notEmpty, force, false, nil), "without a decision the stored folder decides")
 }
+
+func TestValidateOnDeleteDoesNotLetProvisioningForceItsFolders(t *testing.T) {
+	zero := int64(0)
+	notEmpty := &mockSearchClient{stats: &resourcepb.ResourceStatsResponse{Stats: []*resourcepb.ResourceStatsResponse_Stats{
+		{Group: "rules.alerting.grafana.app", Resource: "alertrules", Count: 1},
+	}}}
+	f := &folders.Folder{ObjectMeta: metav1.ObjectMeta{
+		Name:        "f",
+		Finalizers:  []string{folders.CascadeDeleteFinalizer},
+		Annotations: map[string]string{utils.AnnoKeyManagerKind: string(utils.ManagerKindRepo), utils.AnnoKeyManagerIdentity: "repo"},
+	}}
+	force := &metav1.DeleteOptions{GracePeriodSeconds: &zero}
+	provisioning, _, err := identity.WithProvisioningIdentity(t.Context(), "default")
+	require.NoError(t, err)
+
+	// Delete does not cascade these, so a forced delete would leave the contents behind.
+	require.ErrorContains(t, validateOnDelete(provisioning, f, notEmpty, force, true, nil), "folder.not-empty")
+	require.NoError(t, validateOnDelete(identity.WithRequester(t.Context(), &identity.StaticRequester{}), f, notEmpty, force, true, nil), "other callers still go through the cascade")
+}

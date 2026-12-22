@@ -2,7 +2,7 @@ import { css } from '@emotion/css';
 import { type ReactNode, useState } from 'react';
 
 import { type GrafanaTheme2 } from '@grafana/data';
-import { t } from '@grafana/i18n';
+import { Trans, t } from '@grafana/i18n';
 import { Button, Input, RadioButtonGroup, Stack, useStyles2 } from '@grafana/ui';
 
 /** Saves a value and resolves to whether that succeeded. */
@@ -29,17 +29,26 @@ interface RowEditor {
   submit: () => void;
 }
 
-function useEditor<T>(saved: T, onSave?: Save<T>, busy = false) {
+interface EditorOptions<T> {
+  saved: T;
+  onSave?: Save<T>;
+  busy?: boolean;
+  /** Whether a draft may be saved. Any draft may, unless this says otherwise. */
+  isValid?: (draft: T) => boolean;
+}
+
+function useEditor<T>({ saved, onSave, busy = false, isValid }: EditorOptions<T>) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(saved);
   const [pending, setPending] = useState(false);
   const unchanged = draft === saved;
+  const valid = isValid?.(draft) ?? true;
 
   const editor: RowEditor = {
     canEdit: !!onSave,
     editing,
     pending,
-    canSave: !pending && !unchanged && !busy,
+    canSave: !pending && !unchanged && !busy && valid,
     start: () => {
       setDraft(saved);
       setEditing(true);
@@ -50,7 +59,7 @@ function useEditor<T>(saved: T, onSave?: Save<T>, busy = false) {
         setEditing(false);
         return;
       }
-      if (busy) {
+      if (busy || !valid) {
         return;
       }
       setPending(true);
@@ -62,7 +71,7 @@ function useEditor<T>(saved: T, onSave?: Save<T>, busy = false) {
       }
     },
   };
-  return { editor, draft, setDraft };
+  return { editor, draft, setDraft, valid };
 }
 
 export function DetailTable({ children }: { children: ReactNode }) {
@@ -116,10 +125,10 @@ function Row({ label, display, locked, editor, children }: RowProps) {
               {children}
               <Stack gap={1}>
                 <Button type="submit" disabled={!editor.canSave}>
-                  {t('admin.user-overview.save', 'Save')}
+                  <Trans i18nKey="detail-rows.save">Save</Trans>
                 </Button>
                 <Button fill="text" disabled={editor.pending} onClick={editor.cancel}>
-                  {t('admin.user-overview.cancel', 'Cancel')}
+                  <Trans i18nKey="detail-rows.cancel">Cancel</Trans>
                 </Button>
               </Stack>
             </Stack>
@@ -132,10 +141,10 @@ function Row({ label, display, locked, editor, children }: RowProps) {
             {editor?.canEdit ? (
               <Button
                 fill="text"
-                aria-label={t('admin.user-overview.edit-field', 'Edit {{field}}', { field: label })}
+                aria-label={t('detail-rows.edit-field', 'Edit {{field}}', { field: label })}
                 onClick={editor.start}
               >
-                {t('admin.user-profile.edit-button', 'Edit')}
+                <Trans i18nKey="detail-rows.edit">Edit</Trans>
               </Button>
             ) : (
               locked && <span className={styles.locked}>{locked}</span>
@@ -158,11 +167,17 @@ export function TextRow({
   locked,
   onSave,
   busy,
-}: EditableRowProps<string> & { type?: 'text' | 'email' | 'password' }) {
+  required,
+}: EditableRowProps<string> & { type?: 'text' | 'email' | 'password'; required?: boolean }) {
   const styles = useStyles2(getStyles);
   const secret = type === 'password';
-  // A password is never shown, so its editor starts empty.
-  const { editor, draft, setDraft } = useEditor(secret ? '' : value, onSave, busy);
+  const { editor, draft, setDraft, valid } = useEditor({
+    // A password is never shown, so its editor starts empty.
+    saved: secret ? '' : value,
+    onSave,
+    busy,
+    isValid: (text) => !required || !!text.trim(),
+  });
 
   return (
     <Row label={label} display={secret ? '••••••••' : value} locked={locked} editor={editor}>
@@ -172,6 +187,7 @@ export function TextRow({
         type={type}
         value={draft}
         onChange={(event) => setDraft(event.currentTarget.value)}
+        invalid={!valid}
         disabled={editor.pending}
         autoFocus
       />
@@ -180,9 +196,9 @@ export function TextRow({
 }
 
 export function BooleanRow({ label, value, locked, onSave, busy }: EditableRowProps<boolean>) {
-  const { editor, draft, setDraft } = useEditor(value, onSave, busy);
-  const yes = t('admin.user-overview.yes', 'Yes');
-  const no = t('admin.user-overview.no', 'No');
+  const { editor, draft, setDraft } = useEditor({ saved: value, onSave, busy });
+  const yes = t('detail-rows.yes', 'Yes');
+  const no = t('detail-rows.no', 'No');
 
   return (
     <Row label={label} display={value ? yes : no} locked={locked} editor={editor}>

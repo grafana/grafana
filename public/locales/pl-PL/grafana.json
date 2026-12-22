@@ -8973,6 +8973,8 @@
       "editable-description": "Ustaw jako tylko do odczytu, aby wyłączyć możliwość edytowania. Odśwież pulpit, aby zastosować zmiany",
       "editable-label": "Możliwość edycji",
       "folder-label": "Folder",
+      "hide-controls-in-kiosk-description": "",
+      "hide-controls-in-kiosk-label": "",
       "panel-options-graph-tooltip-description": "Steruje zachowaniem podświetlenia podpowiedzi i efektami najeżdżania kursorem na elementy w obrębie różnych paneli. Odśwież pulpit, aby zastosować zmiany",
       "panel-options-graph-tooltip-label": "Podpowiedź do wykresu",
       "panel-options-label": "Opcje panelu",
@@ -13748,6 +13750,9 @@
     },
     "clear": {
       "title": "Wyczyść wszystko"
+    },
+    "toggle-menu": {
+      "aria-label": ""
     }
   },
   "nav": {

@@ -8823,6 +8823,8 @@
       "editable-description": "Définissez en lecture seule pour désactiver toutes les modifications. Les modifications seront appliquées au prochain chargement du tableau de bord",
       "editable-label": "Modifiable",
       "folder-label": "Dossier",
+      "hide-controls-in-kiosk-description": "",
+      "hide-controls-in-kiosk-label": "",
       "panel-options-graph-tooltip-description": "Contrôle le comportement des infobulles et surbrillances sur différents panneaux. Les modifications seront appliquées au prochain chargement du tableau de bord",
       "panel-options-graph-tooltip-label": "Info-bulle graphique",
       "panel-options-label": "Options du panneau",
@@ -13514,6 +13516,9 @@
     },
     "clear": {
       "title": "Tout effacer"
+    },
+    "toggle-menu": {
+      "aria-label": ""
     }
   },
   "nav": {

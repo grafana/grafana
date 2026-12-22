@@ -8823,6 +8823,8 @@
       "editable-description": "Establecer como de solo lectura para desactivar toda la edición. Recargar el tablero para que los cambios surtan efecto",
       "editable-label": "Editable",
       "folder-label": "Carpeta",
+      "hide-controls-in-kiosk-description": "",
+      "hide-controls-in-kiosk-label": "",
       "panel-options-graph-tooltip-description": "Controla la descripción y el comportamiento de resaltado en diferentes paneles. Recargar el tablero para que los cambios surtan efecto",
       "panel-options-graph-tooltip-label": "Descripción gráfica",
       "panel-options-label": "Opciones del panel",
@@ -13514,6 +13516,9 @@
     },
     "clear": {
       "title": "Borrar todo"
+    },
+    "toggle-menu": {
+      "aria-label": ""
     }
   },
   "nav": {

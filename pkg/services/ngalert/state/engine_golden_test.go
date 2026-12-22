@@ -15,6 +15,7 @@ import (
 	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/infra/tracing"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
+	enginerule "github.com/grafana/grafana/pkg/services/ngalert/engine/rule"
 	"github.com/grafana/grafana/pkg/services/ngalert/eval"
 	"github.com/grafana/grafana/pkg/services/ngalert/metrics"
 	"github.com/grafana/grafana/pkg/services/ngalert/models"
@@ -25,6 +26,11 @@ import (
 // The tests in this file pin today's state behaviour with literal values, so a later refactor
 // (the engine rule type) can prove it did not change them. The expected values were recorded by running
 // the tests on unmodified main. Do not update them to make a refactor pass.
+
+// decodeGolden decodes r on its own, as state is given it.
+func decodeGolden(r *models.AlertRule, features featuremgmt.FeatureToggles) *enginerule.Rule {
+	return enginerule.Decode([]*models.AlertRule{r}, nil, nil, enginerule.DecodeOptions{Features: features})[0]
+}
 
 func goldenStateRule() *models.AlertRule {
 	return &models.AlertRule{
@@ -129,8 +135,9 @@ func TestGoldenCacheIDsAndLabels(t *testing.T) {
 					Log:           log.New("ngalert.state.manager"),
 				}, state.NewNoopPersister())
 
-				extra := state.GetRuleExtraLabels(log.NewNopLogger(), rule, folderTitle, v.includeFolder, features)
-				transitions, err := st.ProcessEvalResults(t.Context(), evaluatedAt, rule, s.results(), extra, nil)
+				r := decodeGolden(rule, features)
+				extra := state.GetRuleExtraLabels(r, folderTitle, v.includeFolder)
+				transitions, err := st.ProcessEvalResults(t.Context(), evaluatedAt, r, s.results(), extra, nil)
 				require.NoError(t, err)
 
 				got := make([]string, 0, len(transitions))
@@ -194,31 +201,169 @@ var (
 	}
 )
 
-func TestGoldenRuleMeta(t *testing.T) {
+// decodeGoldenSequenceMember decodes r as the second member of the stored sequence golden-sequence, whose
+// interval is 30s, the way the scheduler decodes it.
+func decodeGoldenSequenceMember(r *models.AlertRule) *enginerule.Rule {
+	seqs := []models.SchedulableRuleSequence{{
+		UID:               "golden-sequence",
+		IntervalSeconds:   30,
+		RecordingRuleRefs: []string{"golden-recording-member"},
+		AlertRuleRefs:     []string{r.UID},
+	}}
+	return enginerule.Decode([]*models.AlertRule{r}, nil, seqs, enginerule.DecodeOptions{Features: featuremgmt.WithFeatures()})[0]
+}
+
+// TestGoldenStateTimeline pins how states move over consecutive evaluations: pending and firing (For),
+// keep firing (KeepFiringFor), EndsAt (interval), and missing series resolving (interval and
+// MissingSeriesEvalsToResolve).
+func TestGoldenStateTimeline(t *testing.T) {
+	start := time.Date(2026, 1, 2, 3, 4, 0, 0, time.UTC)
+
+	lone := func(r *models.AlertRule) *enginerule.Rule { return decodeGolden(r, featuremgmt.WithFeatures()) }
 	cases := []struct {
 		name string
-		rule func() *models.AlertRule
+		rule func() *enginerule.Rule
+		want [][]string
+	}{
+		{"lone rule", func() *enginerule.Rule {
+			r := goldenStateRule()
+			r.For = 2 * time.Minute
+			r.KeepFiringFor = time.Minute
+			return lone(r)
+		}, goldenTimelineLone},
+		{"lone rule resolving missing series after one evaluation", func() *enginerule.Rule {
+			r := goldenStateRule()
+			r.MissingSeriesEvalsToResolve = new(int64(1))
+			return lone(r)
+		}, goldenTimelineMissingOne},
+		{"stored sequence member", func() *enginerule.Rule {
+			r := goldenStateRule()
+			r.For = time.Minute
+			return decodeGoldenSequenceMember(r)
+		}, goldenTimelineSequenceMember},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			rule := c.rule()
+			st := state.NewManager(state.ManagerCfg{
+				Metrics:       metrics.NewNGAlert(prometheus.NewPedanticRegistry()).GetStateMetrics(),
+				InstanceStore: &state.FakeInstanceStore{},
+				Images:        &state.NoopImageService{},
+				Clock:         clock.NewMock(),
+				Historian:     &state.FakeHistorian{},
+				Tracer:        tracing.InitializeTracerForTest(),
+				Log:           log.New("ngalert.state.manager"),
+			}, state.NewNoopPersister())
+			extra := state.GetRuleExtraLabels(rule, "Golden Folder", false)
+
+			interval := rule.Interval()
+			// Series a fires on every tick but the last two; b is present only on the first tick.
+			ticks := []func(at time.Time) eval.Results{
+				func(at time.Time) eval.Results {
+					return eval.Results{
+						{Instance: data.Labels{"instance": "a"}, State: eval.Alerting, EvaluatedAt: at},
+						{Instance: data.Labels{"instance": "b"}, State: eval.Alerting, EvaluatedAt: at},
+					}
+				},
+				func(at time.Time) eval.Results {
+					return eval.Results{{Instance: data.Labels{"instance": "a"}, State: eval.Alerting, EvaluatedAt: at}}
+				},
+				func(at time.Time) eval.Results {
+					return eval.Results{{Instance: data.Labels{"instance": "a"}, State: eval.Alerting, EvaluatedAt: at}}
+				},
+				func(at time.Time) eval.Results {
+					return eval.Results{{Instance: data.Labels{"instance": "a"}, State: eval.Normal, EvaluatedAt: at}}
+				},
+				func(at time.Time) eval.Results {
+					return eval.Results{{Instance: data.Labels{"instance": "a"}, State: eval.Normal, EvaluatedAt: at}}
+				},
+			}
+			rel := func(t *time.Time) string {
+				if t == nil {
+					return "-"
+				}
+				return t.Sub(start).String()
+			}
+			got := make([][]string, 0, len(ticks))
+			for i, results := range ticks {
+				at := start.Add(time.Duration(i) * interval)
+				transitions, err := st.ProcessEvalResults(t.Context(), at, rule, results(at), extra, nil)
+				require.NoError(t, err)
+				tick := make([]string, 0, len(transitions))
+				for _, tr := range transitions {
+					tick = append(tick, fmt.Sprintf("%s %s %s starts=%s ends=%s resolved=%s",
+						tr.Labels["instance"], tr.PreviousFormatted(), tr.Formatted(),
+						rel(&tr.StartsAt), rel(&tr.EndsAt), rel(tr.ResolvedAt)))
+				}
+				slices.Sort(tick)
+				got = append(got, tick)
+			}
+			require.Equal(t, c.want, got)
+		})
+	}
+}
+
+// Each tick lists "<instance> <previous state> <state> starts=… ends=… resolved=…", with times relative to
+// the first tick.
+var (
+	// Interval 1m, For 2m, KeepFiringFor 1m, missing series resolve after 2 evaluations.
+	goldenTimelineLone = [][]string{
+		{"a Normal Pending starts=0s ends=4m0s resolved=-", "b Normal Pending starts=0s ends=4m0s resolved=-"},
+		{"a Pending Pending starts=0s ends=4m0s resolved=-", "b Pending Pending starts=0s ends=4m0s resolved=-"},
+		{"a Pending Alerting starts=2m0s ends=6m0s resolved=-", "b Pending Normal (MissingSeries) starts=0s ends=2m0s resolved=-"},
+		{"a Alerting Recovering starts=3m0s ends=7m0s resolved=-"},
+		{"a Recovering Normal starts=4m0s ends=4m0s resolved=4m0s"},
+	}
+	// Interval 1m, missing series resolve after 1 evaluation.
+	goldenTimelineMissingOne = [][]string{
+		{"a Normal Alerting starts=0s ends=4m0s resolved=-", "b Normal Alerting starts=0s ends=4m0s resolved=-"},
+		{"a Alerting Alerting starts=0s ends=5m0s resolved=-", "b Alerting Normal (MissingSeries) starts=0s ends=1m0s resolved=1m0s"},
+		{"a Alerting Alerting starts=0s ends=6m0s resolved=-"},
+		{"a Alerting Normal starts=3m0s ends=3m0s resolved=3m0s"},
+		{"a Normal Normal starts=3m0s ends=3m0s resolved=3m0s"},
+	}
+	// The sequence's interval of 30s, For 1m.
+	goldenTimelineSequenceMember = [][]string{
+		{"a Normal Pending starts=0s ends=2m0s resolved=-", "b Normal Pending starts=0s ends=2m0s resolved=-"},
+		{"a Pending Pending starts=0s ends=2m0s resolved=-", "b Pending Pending starts=0s ends=2m0s resolved=-"},
+		{"a Pending Alerting starts=1m0s ends=3m0s resolved=-", "b Pending Normal (MissingSeries) starts=0s ends=1m0s resolved=-"},
+		{"a Alerting Normal starts=1m30s ends=1m30s resolved=1m30s"},
+		{"a Normal Normal starts=1m30s ends=1m30s resolved=1m30s"},
+	}
+)
+
+func TestGoldenRuleMeta(t *testing.T) {
+	lone := func(r *models.AlertRule) *enginerule.Rule { return decodeGolden(r, featuremgmt.WithFeatures()) }
+	cases := []struct {
+		name string
+		rule func() *enginerule.Rule
 		want model.RuleMeta
 	}{
-		{"alerting rule", goldenStateRule, model.RuleMeta{
+		{"alerting rule", func() *enginerule.Rule { return lone(goldenStateRule()) }, model.RuleMeta{
 			ID: 42, OrgID: 1, UID: "golden-uid", Title: "golden alert", Group: "golden-group",
 			NamespaceUID: "golden-folder", Condition: "B",
 		}},
-		{"alerting rule with dashboard annotations", func() *models.AlertRule {
+		{"alerting rule with dashboard annotations", func() *enginerule.Rule {
 			r := goldenStateRule()
 			r.Annotations = map[string]string{models.DashboardUIDAnnotation: "golden-dashboard", models.PanelIDAnnotation: "7"}
-			return r
+			return lone(r)
 		}, model.RuleMeta{
 			ID: 42, OrgID: 1, UID: "golden-uid", Title: "golden alert", Group: "golden-group",
 			NamespaceUID: "golden-folder", DashboardUID: "golden-dashboard", PanelID: 7, Condition: "B",
 		}},
-		{"recording rule", func() *models.AlertRule {
+		// State history used to write a stored sequence's members under the sequence's padded group name. It
+		// now writes the group the rule was saved in.
+		{"stored sequence member", func() *enginerule.Rule { return decodeGoldenSequenceMember(goldenStateRule()) }, model.RuleMeta{
+			ID: 42, OrgID: 1, UID: "golden-uid", Title: "golden alert", Group: "golden-group",
+			NamespaceUID: "golden-folder", Condition: "B",
+		}},
+		{"recording rule", func() *enginerule.Rule {
 			r := goldenStateRule()
 			r.UID = "golden-recording-uid"
 			r.Title = "golden recording"
 			r.Condition = "A"
 			r.Record = &models.Record{Metric: "golden_metric", From: "A", TargetDatasourceUID: "golden-target-ds"}
-			return r
+			return lone(r)
 		}, model.RuleMeta{
 			ID: 42, OrgID: 1, UID: "golden-recording-uid", Title: "golden recording", Group: "golden-group",
 			NamespaceUID: "golden-folder", Condition: "A",
