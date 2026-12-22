@@ -14538,6 +14538,53 @@
     }
   },
   "org": {
+    "dashboard-preferences": {
+      "auto-refresh": {
+        "description": "How often a new dashboard refreshes its data.",
+        "label": "Auto refresh",
+        "off": "Off"
+      },
+      "chain": "Grafana default › {{orgName}}",
+      "cursor-sync": {
+        "crosshair": "Crosshair",
+        "description": "Share the cursor position across panels.",
+        "label": "Cursor sync",
+        "off": "Off",
+        "tooltip": "Tooltip"
+      },
+      "discard": "Discard",
+      "group": {
+        "loading": "Loading",
+        "panels": "Panels",
+        "refresh": "Refresh",
+        "time": "Time"
+      },
+      "intervals": {
+        "description": "The choices in the refresh picker.",
+        "invalid": "{{interval}} is not a valid refresh interval, or is below the minimum refresh interval",
+        "label": "Refresh intervals"
+      },
+      "intro": "New dashboards in this organization start with these values. Folders and people can change them for the dashboards they create. Existing dashboards don't change.",
+      "load-error": "Failed to load dashboard preferences",
+      "preload": {
+        "description": "Load every panel when the dashboard opens, not when it scrolls into view.",
+        "label": "Preload panels"
+      },
+      "row": {
+        "default": "Grafana default",
+        "revert": "Revert {{label}} to Grafana default",
+        "set-for": "Set for {{tierLabel}}",
+        "unsaved": "Unsaved change"
+      },
+      "save": "Save preferences",
+      "time-range": {
+        "description": "The time range a new dashboard opens with.",
+        "label": "Default time range"
+      },
+      "title": "Dashboard preferences for {{orgName}}",
+      "unsaved_one": "{{count}} unsaved change",
+      "unsaved_other": "{{count}} unsaved changes"
+    },
     "new-org-page": {
       "create": "Create",
       "description": "Each organization contains their own dashboards, data sources, and configuration, which cannot be shared shared between organizations. While users might belong to more than one organization, multiple organizations are most frequently used in multi-tenant deployments.",
@@ -14556,6 +14603,10 @@
     },
     "select-org-page": {
       "description": "You have been invited to another organization! Please select which organization that you want to use right now. You can change this later at any time."
+    },
+    "settings-tabs": {
+      "dashboards": "Dashboards",
+      "general": "General"
     },
     "user-invite-form": {
       "back": "Back",
