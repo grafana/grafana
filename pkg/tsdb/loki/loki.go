@@ -3,10 +3,10 @@ package loki
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	neturl "net/url"
-	"path"
 	"regexp"
 	"strings"
 	"sync"
@@ -163,7 +163,7 @@ func callResource(ctx context.Context, req *backend.CallResourceRequest, sender 
 	if perr != nil {
 		return sender.Send(&backend.CallResourceResponse{Status: http.StatusBadRequest})
 	}
-	if cleaned := path.Clean(parsed.Path); cleaned != "/loki/api/v1" && !strings.HasPrefix(cleaned, "/loki/api/v1/") {
+	if !isWithinLokiAPIPrefix(parsed.Path) {
 		return sender.Send(&backend.CallResourceResponse{Status: http.StatusBadRequest})
 	}
 
@@ -185,6 +185,9 @@ func callResource(ctx context.Context, req *backend.CallResourceRequest, sender 
 		if err != nil {
 			span.RecordError(err)
 			span.SetStatus(codes.Error, err.Error())
+			if errors.Is(err, errResourcePathOutsidePrefix) {
+				return sender.Send(&backend.CallResourceResponse{Status: http.StatusBadRequest})
+			}
 			plog.FromContext(ctx).Error("Failed to get suggestions from loki", "err", err)
 			return err
 		}

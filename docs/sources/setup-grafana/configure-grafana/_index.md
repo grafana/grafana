@@ -849,10 +849,6 @@ List of allowed headers to be set by the user. Suggested to use for if authentic
 
 Set to `true` to execute the CSRF check even if the login cookie is not in a request (default `false`).
 
-#### `enable_frontend_sandbox_for_plugins`
-
-Comma-separated list of plugins IDs to load inside the frontend sandbox.
-
 ### `[snapshots]`
 
 #### `enabled`

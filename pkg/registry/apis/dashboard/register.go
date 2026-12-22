@@ -571,6 +571,16 @@ func (b *DashboardsAPIBuilder) validateUpdate(ctx context.Context, a admission.A
 		}
 	}
 
+	// "general" and "" both name the root folder, so normalize it before the access checks.
+	oldFolderUID := toAuthzFolderUID(oldAccessor.GetFolder())
+	newFolderUID := toAuthzFolderUID(newAccessor.GetFolder())
+	// Validate that a move between folders does not raise user's permission on the dashboard.
+	if newFolderUID != oldFolderUID {
+		if err := b.checkMoveAccess(ctx, a.GetNamespace(), newAccessor.GetName(), oldFolderUID, newFolderUID); err != nil {
+			return err
+		}
+	}
+
 	// Validate refresh interval
 	if err := b.dashboardService.ValidateDashboardRefreshInterval(b.minRefreshInterval, refresh); err != nil {
 		return apierrors.NewBadRequest(err.Error())

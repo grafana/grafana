@@ -1,4 +1,17 @@
-import { sanitizeTextPanelContent, sanitizeUrl, sanitize, validatePath, PathValidationError } from './sanitize';
+import {
+  textUtil,
+  sanitizeTextPanelContent,
+  sanitizeUrl,
+  sanitize,
+  validatePath,
+  PathValidationError,
+} from './sanitize';
+
+describe('sanitizeUntrustedSVGContent', () => {
+  it('returns an empty string when the parsed document has no body', () => {
+    expect(textUtil.sanitizeUntrustedSVGContent('<frameset></frameset>')).toBe('');
+  });
+});
 
 describe('sanitizeTextPanelContent', () => {
   it('should allow whitelisted styles in text panel', () => {
