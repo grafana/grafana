@@ -3277,6 +3277,20 @@ func TestCascadeDelete_AsyncDeleteIsAccepted(t *testing.T) {
 		require.True(t, accepted(opts), "the folder is not gone yet, so the caller has to wait")
 	})
 
+	for _, async := range []bool{true, false} {
+		t.Run(fmt.Sprintf("provisioning's delete of its terminating folder is accepted, async=%v", async), func(t *testing.T) {
+			setCascadeToggles(t, false, async)
+			store := terminating("example.com/other", foldersv1.CascadeDeleteFinalizer)
+			store.existing["root"].Annotations = map[string]string{utils.AnnoKeyManagerKind: string(utils.ManagerKindRepo), utils.AnnoKeyManagerIdentity: "repo"}
+			ctx, _, err := identity.WithProvisioningIdentity(apirequest.WithNamespace(t.Context(), "default"), "default")
+			require.NoError(t, err)
+			opts := &metav1.DeleteOptions{}
+			_, _, err = (&cascadeDeleteStorage{Storage: store}).Delete(ctx, "root", nil, opts)
+			require.NoError(t, err)
+			require.True(t, accepted(opts), "the folder is not gone yet, so the caller has to wait")
+		})
+	}
+
 	t.Run("a failed delete is not", func(t *testing.T) {
 		setCascadeToggles(t, false, true)
 		opts := &metav1.DeleteOptions{}
@@ -3286,4 +3300,71 @@ func TestCascadeDelete_AsyncDeleteIsAccepted(t *testing.T) {
 		require.Error(t, err)
 		require.Nil(t, orphanDependents(opts))
 	})
+}
+
+func TestCascadeDelete_ProvisioningDeletesItsFoldersWithoutTheCascade(t *testing.T) {
+	repoManaged := map[string]string{utils.AnnoKeyManagerKind: string(utils.ManagerKindRepo), utils.AnnoKeyManagerIdentity: "repo"}
+	for _, tt := range []struct {
+		name        string
+		annotations map[string]string
+		cascades    bool
+	}{
+		{"repository-managed", repoManaged, false},
+		{"managed by the legacy repository annotation", map[string]string{"grafana.app/repoName": "repo"}, false},
+		{"not managed", nil, true},
+	} {
+		for _, async := range []bool{true, false} {
+			t.Run(fmt.Sprintf("%s, async=%v", tt.name, async), func(t *testing.T) {
+				setRequesterToggles(t, async)
+				root := newFolder("root")
+				root.Finalizers = []string{foldersv1.CascadeDeleteFinalizer}
+				root.Annotations = tt.annotations
+				store := &fakeFolderStorage{existing: map[string]*foldersv1.Folder{"root": root}}
+				s := &cascadeDeleteStorage{Storage: store, searcher: &fakeCascadeSearcher{}, dashboardClient: nilDashboardClient, variableClient: nilVariableClient}
+				ctx, _, err := identity.WithProvisioningIdentity(apirequest.WithNamespace(t.Context(), "default"), "default")
+				require.NoError(t, err)
+
+				_, _, err = s.Delete(ctx, "root", nil, forceDelete())
+				require.NoError(t, err)
+
+				// A repository's folders get no finalizer for the controller and no walk, as their writes
+				// would go to the repository. Other folders still cascade.
+				cascaded := len(store.finalizersAtDelete["root"]) > 0 || len(store.stamped) > 0
+				require.Equal(t, tt.cascades, cascaded)
+			})
+		}
+	}
+}
+
+func TestCascadeDelete_ProvisioningDeletesOnlyTheFolderItChecked(t *testing.T) {
+	for name, change := range map[string]func(*foldersv1.Folder){
+		"released from the repository": func(f *foldersv1.Folder) { f.Annotations = nil },
+		"replaced under the same name": func(f *foldersv1.Folder) {
+			f.Annotations = nil
+			f.UID = "uid-2"
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			setRequesterToggles(t, true)
+			root := newFolder("root")
+			root.UID, root.ResourceVersion = "uid-1", "7"
+			root.Annotations = map[string]string{utils.AnnoKeyManagerKind: string(utils.ManagerKindRepo), utils.AnnoKeyManagerIdentity: "repo"}
+			store := &fakeFolderStorage{existing: map[string]*foldersv1.Folder{"root": root}}
+			store.beforeDelete = func() {
+				changed := root.DeepCopy()
+				change(changed)
+				changed.ResourceVersion = "8"
+				store.existing["root"] = changed
+			}
+			s := &cascadeDeleteStorage{Storage: store, searcher: &fakeCascadeSearcher{}, dashboardClient: nilDashboardClient, variableClient: nilVariableClient}
+			ctx, _, err := identity.WithProvisioningIdentity(apirequest.WithNamespace(t.Context(), "default"), "default")
+			require.NoError(t, err)
+
+			// Skipping the cascade was decided on the folder read first, so a folder changed since must
+			// not be deleted on that decision.
+			_, _, err = s.Delete(ctx, "root", nil, &metav1.DeleteOptions{})
+			require.True(t, apierrors.IsConflict(err), "got %v", err)
+			require.Empty(t, store.deleted)
+		})
+	}
 }

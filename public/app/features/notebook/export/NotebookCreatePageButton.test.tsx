@@ -143,7 +143,7 @@ describe('NotebookCreatePageButton', () => {
       })
     );
     expect(flushPendingChanges.mock.invocationCallOrder[0]).toBeLessThan(mockOpenAssistant.mock.invocationCallOrder[0]);
-    expect(mockExported).toHaveBeenCalledWith('nb1', 'page', 'notebook_toolbar');
+    expect(mockExported).toHaveBeenCalledWith('nb1', 'page', 'notebook_toolbar', 'presentation');
   });
 
   it('opens the Assistant with an exec summary prompt', async () => {
@@ -155,6 +155,7 @@ describe('NotebookCreatePageButton', () => {
     expect(mockOpenAssistant.mock.calls[0][0]).toEqual(
       expect.objectContaining({ prompt: expect.stringContaining('exec summary') })
     );
+    expect(mockExported).toHaveBeenCalledWith('nb1', 'page', 'notebook_toolbar', 'exec_summary');
   });
 
   it('does not open the Assistant when the pending edits cannot be saved', async () => {

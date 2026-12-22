@@ -8,9 +8,9 @@ import (
 	"slices"
 	"testing"
 
-	appclientv3 "github.com/grafana/grafana-app-sdk/plugin/client/v3"
 	"github.com/grafana/grafana-plugin-sdk-go/backend"
 	"github.com/grafana/grafana-plugin-sdk-go/experimental/pluginschema"
+	clientv3 "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
 	"github.com/stretchr/testify/require"
 	"k8s.io/apiserver/pkg/authorization/authorizer"
 	"k8s.io/apiserver/pkg/endpoints/request"
@@ -71,7 +71,7 @@ func TestReadOnlySettingsOpenAPI(t *testing.T) {
 		allow := func(context.Context, identity.Requester, string) (authorizer.Decision, string, error) {
 			return authorizer.DecisionAllow, "", nil
 		}
-		b, err := newPluginSettingsBackend(plugin, func(context.Context, string) (plugins.Client, appclientv3.Client, error) {
+		b, err := newPluginSettingsBackend(plugin, func(context.Context, string) (plugins.Client, clientv3.Client, error) {
 			return struct{ plugins.Client }{}, nil, nil
 		}, PluginDependencies{
 			DualWrite:       dualwrite.ProvideServiceForTests(nil),
@@ -122,6 +122,8 @@ func TestReadOnlySettingsOpenAPI(t *testing.T) {
 	require.Equal(t, want, methods(readOnly), "only the writes to the settings kind are left out")
 	require.Equal(t, []string{"DELETE", "GET", "POST"}, methods(readOnly)[root+"/instance/resources/things"], "custom routes keep every method")
 	require.Contains(t, methods(readOnly), root+"/instance/health")
+	require.Equal(t, "resourcesPostThings", readOnly.Paths.Paths[root+"/instance/resources/things"].Post.OperationId)
+	require.Equal(t, []string{"apiKey"}, readOnly.Components.Schemas["SecureValues"].Required)
 
 	for _, name := range []string{"SettingsSpec", "SecureValues"} {
 		require.Contains(t, readOnly.Components.Schemas, name)

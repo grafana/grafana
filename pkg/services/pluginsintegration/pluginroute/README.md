@@ -87,6 +87,17 @@ The manifest group must be a DNS name ending in `.ext.grafana.app`
 version first. The generated OpenAPI document uses each kind's schema for
 request bodies, responses, and examples.
 
+### Known issue with field ownership during plugin conversion
+
+When a plugin converts a stored resource to another API version, Grafana clears
+`metadata.managedFields` on the converted object. Field paths can change between
+versions, so copied ownership may refer to different fields. A subsequent
+server-side apply through that version can overwrite fields without reporting
+a conflict with the previous manager.
+
+Use the same API version for all writers that rely on ownership conflicts.
+Reads without plugin conversion retain the stored ownership information.
+
 ## Custom routes
 
 A version's custom routes are the paths in its manifest `openapi` section,
@@ -172,7 +183,7 @@ watch does.
 
 Without an external token signer, Grafana signs v3 requests with an in-memory
 key and passes its public key to the plugin as `GRAFANA_JWKS`. App plugins that
-ship an `app-sdk-manifest.json` also receive `API_ACCESS_ROUTER_URL`,
+ship a valid `plugin.api.json` or `app-sdk-manifest.json` also receive `API_ACCESS_ROUTER_URL`,
 `API_ACCESS_TOKEN_EXCHANGE_URL`, and a process-specific `API_ACCESS_CAP_TOKEN`. The app SDK's `BuildKubeConfig` uses
 these to call Grafana through the same token-exchange transport used in Cloud.
 Pass the handler's context to the SDK client to act on behalf of the caller;
@@ -251,19 +262,31 @@ fields.
 Schema validation runs after mutation. A mutation that produces an object that
 does not match the manifest schema is rejected before it is stored.
 
+## Loading installed plugin APIs
+
+Grafana reads `plugin.api.json` first. Its plugin ID must match `plugin.json`.
+Only when the file is absent does Grafana read `app-sdk-manifest.json`.
+Each API group gets its own manifest, with the plugin’s access grants and
+the roles for that group. The plugin ID group supplies app settings.
+
+The app SDK installer supports plugin callbacks. It rejects declarative hook
+rules that it cannot execute. Offline OpenAPI export can still describe those APIs.
+
 ## Rendering the spec offline
 
 `BuildOpenAPI` renders the OpenAPI v3 spec for one served version of a manifest
-without storage or a running plugin backend. `grafana cli write-openapi` is
-built on it; see the [command's README](../../../cmd/grafana-cli/commands/README.md).
+without storage or a running plugin backend. The CLI uses it for app-sdk
+manifests and renders `plugin.api.json` groups directly with the SDK.
+See the [command's README](../../../cmd/grafana-cli/commands/README.md).
 
-It builds the handler with `NewHandler`, using a no-op REST options getter and
-offline stand-ins for the plugin, search, and resource store clients, and then
-requests `/openapi/v3/apis/<group>/<version>` from it as a service identity.
-The spec is therefore produced by the same code that serves it, rather than by
-a separate pipeline that has to be kept in step.
+Both the live handler and the CLI use `grafana-plugin-sdk-go/v3/openapi.Build`.
+Grafana passes the custom operations accepted by the router and the plugin
+metadata to the SDK. OpenAPI skips methods without an `operationId` and
+logs a warning. This does not change how Grafana dispatches legacy routes.
+The live handler limits built-in paths to those registered
+by the API server. The CLI renders the full contract without an API server.
 
-The rendered spec always registers search, trash, hybrid, and list-keys
+The offline spec includes search, trash, hybrid, and list-keys
 routes, since it describes every route a plugin can get. The usual per-kind
 eligibility rules still apply: trash is limited to dashboards, and hybrid
 requires `search.hybrid: true` on a namespaced kind.

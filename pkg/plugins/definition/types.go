@@ -25,7 +25,7 @@ type PluginDefinition struct {
 	// app resource and the routes of its resources and proxy subresources. The
 	// loader sets it to the app manifest whose group is the plugin ID, and
 	// LoadSettings completes it, with plugin.json's routes when that declares
-	// no proxy routes; see NewSettingsManifest.
+	// no proxy routes.
 	Settings *app.ManifestData `json:"settings,omitempty"`
 }
 

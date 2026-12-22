@@ -6,8 +6,10 @@ import { createFetchResponse } from 'test/helpers/createFetchResponse';
 
 import { store } from '@grafana/data';
 import { type BackendSrv, config, locationService, setBackendSrv } from '@grafana/runtime';
+import { type SceneVariableSet } from '@grafana/scenes';
 import {
   type Spec as DashboardV2Spec,
+  defaultCustomVariableSpec,
   defaultSpec as defaultDashboardV2Spec,
 } from '@grafana/schema/apis/dashboard.grafana.app/v2';
 import { setTestFlags, testWithFlags } from '@grafana/test-utils/unstable';
@@ -28,6 +30,7 @@ import { getDashboardSnapshotSrv } from 'app/features/dashboard/services/Snapsho
 import { playlistSrv } from 'app/features/playlist/PlaylistSrv';
 import { DASHBOARD_FROM_LS_KEY, type DashboardDataDTO, type DashboardDTO, DashboardRoutes } from 'app/types/dashboard';
 
+import { removeVariable } from '../actions/variable/removeVariable';
 import {
   getPendingChangePreview,
   getScenePendingChangePreview,
@@ -48,6 +51,7 @@ import {
   UnifiedDashboardScenePageStateManager,
   DASHBOARD_CACHE_TTL,
   getDashboardScenePageStateManager,
+  reloadDashboardInPlace,
 } from './DashboardScenePageStateManager';
 
 jest.mock('../settings/enterprise-components/DashboardTemplateExtension', () => ({
@@ -982,6 +986,115 @@ describe('DashboardScenePageStateManager v2', () => {
         expect(mockFetchPredefinedVariables).toHaveBeenCalledWith(undefined);
         const names = loader.state.dashboard?.state.$variables?.state.variables.map((v) => v.state.name);
         expect(names).toContain('injectedGlobalVar');
+      });
+
+      it('should show an opted-in variable that a saved local variable hid once the local is removed', async () => {
+        mockFetchPredefinedVariables.mockResolvedValueOnce([predefinedVariable]);
+        const rsp = v2Response(optedInAnnotations());
+        rsp.spec.variables = [
+          { kind: 'CustomVariable', spec: { ...defaultCustomVariableSpec(), name: 'injectedGlobalVar', query: 'x,y' } },
+        ];
+        setupDashboardAPI(rsp, jest.fn());
+
+        const loader = new DashboardScenePageStateManagerV2({});
+        await loader.loadDashboard({ uid: 'fake-dash', route: DashboardRoutes.Normal });
+        const dashboard = loader.state.dashboard!;
+        // The sidebar runs edit actions such as removeVariable.
+        dashboard.state.sidebar.activate();
+        const variableSet = dashboard.state.$variables as SceneVariableSet;
+        const local = variableSet.getByName('injectedGlobalVar')!;
+        expect(local.state.origin).toBeUndefined();
+
+        removeVariable({ source: variableSet, removedObject: local });
+
+        expect(variableSet.state.variables.map((v) => [v.state.name, v.state.origin?.type])).toEqual([
+          ['injectedGlobalVar', 'global'],
+        ]);
+      });
+
+      it('should stash the hidden variable on a scene-cache hit too', async () => {
+        mockFetchPredefinedVariables.mockResolvedValueOnce([]).mockResolvedValueOnce([predefinedVariable]);
+        const rsp = v2Response(optedInAnnotations());
+        rsp.spec.variables = [
+          { kind: 'CustomVariable', spec: { ...defaultCustomVariableSpec(), name: 'injectedGlobalVar', query: 'x,y' } },
+        ];
+        setupDashboardAPI(rsp, jest.fn());
+
+        const loader = new DashboardScenePageStateManagerV2({});
+        await loader.loadDashboard({ uid: 'fake-dash', route: DashboardRoutes.Normal });
+        const firstScene = loader.state.dashboard;
+        loader.clearState();
+        await loader.loadDashboard({ uid: 'fake-dash', route: DashboardRoutes.Normal });
+        expect(loader.state.dashboard).toBe(firstScene);
+        const dashboard = loader.state.dashboard!;
+        // The sidebar runs edit actions such as removeVariable.
+        dashboard.state.sidebar.activate();
+        const variableSet = dashboard.state.$variables as SceneVariableSet;
+        const local = variableSet.getByName('injectedGlobalVar')!;
+        expect(local.state.origin).toBeUndefined();
+
+        removeVariable({ source: variableSet, removedObject: local });
+
+        expect(variableSet.state.variables.map((v) => [v.state.name, v.state.origin?.type])).toEqual([
+          ['injectedGlobalVar', 'global'],
+        ]);
+      });
+
+      it('should stash the hidden variable when the dashboard reloads', async () => {
+        mockFetchPredefinedVariables.mockResolvedValueOnce([]).mockResolvedValueOnce([predefinedVariable]);
+        const localVariables: DashboardV2Spec['variables'] = [
+          { kind: 'CustomVariable', spec: { ...defaultCustomVariableSpec(), name: 'injectedGlobalVar', query: 'x,y' } },
+        ];
+        const rsp = v2Response(optedInAnnotations());
+        rsp.spec.variables = localVariables;
+        setupDashboardAPI(rsp, jest.fn());
+        const loader = new DashboardScenePageStateManagerV2({});
+        await loader.loadDashboard({ uid: 'fake-dash', route: DashboardRoutes.Normal });
+
+        const reloaded = v2Response(optedInAnnotations());
+        reloaded.metadata.generation = 2;
+        reloaded.spec.variables = localVariables;
+        setupDashboardAPI(reloaded, jest.fn());
+        await loader.reloadDashboard({ version: 2, scopes: [], from: 'now-1h', to: 'now' });
+
+        const dashboard = loader.state.dashboard!;
+        expect(dashboard.state.version).toBe(2);
+        dashboard.state.sidebar.activate();
+        const variableSet = dashboard.state.$variables as SceneVariableSet;
+        removeVariable({ source: variableSet, removedObject: variableSet.getByName('injectedGlobalVar')! });
+
+        expect(variableSet.state.variables.map((v) => [v.state.name, v.state.origin?.type])).toEqual([
+          ['injectedGlobalVar', 'global'],
+        ]);
+      });
+
+      it('should stash the hidden variable when the dashboard reloads in place', async () => {
+        mockFetchPredefinedVariables.mockResolvedValue([predefinedVariable]);
+        setupDashboardAPI(v2Response(optedInAnnotations()), jest.fn());
+        const loader = new DashboardScenePageStateManagerV2({});
+        await loader.loadDashboard({ uid: 'fake-dash', route: DashboardRoutes.Normal });
+        const open = loader.state.dashboard!;
+
+        // The stored dashboard now has a local variable that hides the global one.
+        const reloaded = v2Response(optedInAnnotations());
+        reloaded.metadata.generation = 2;
+        reloaded.spec.variables = [
+          { kind: 'CustomVariable', spec: { ...defaultCustomVariableSpec(), name: 'injectedGlobalVar', query: 'x,y' } },
+        ];
+        setupDashboardAPI(reloaded, jest.fn());
+        const manager = loader as unknown as UnifiedDashboardScenePageStateManager;
+        await expect(
+          reloadDashboardInPlace(manager, open, { uid: 'fake-dash', route: DashboardRoutes.Normal })
+        ).resolves.toBe(true);
+
+        expect(loader.state.dashboard).toBe(open);
+        open.state.sidebar.activate();
+        const variableSet = open.state.$variables as SceneVariableSet;
+        removeVariable({ source: variableSet, removedObject: variableSet.getByName('injectedGlobalVar')! });
+
+        expect(variableSet.state.variables.map((v) => [v.state.name, v.state.origin?.type])).toEqual([
+          ['injectedGlobalVar', 'global'],
+        ]);
       });
 
       it('should load the value this dashboard saved for a predefined variable', async () => {
@@ -2235,7 +2348,7 @@ describe('DashboardScenePageStateManager v2', () => {
     });
 
     it('redirects to /dashboards instead of auto-entering edit mode when the viewport is mobile-sized', async () => {
-      setTestFlags({ 'grafana.customDashboardTemplates': true, 'grafana.mobileEditDeprecation': true });
+      setTestFlags({ 'grafana.customDashboardTemplates': true });
       setMobileViewport();
       const replaceSpy = jest.spyOn(locationService, 'replace');
 
@@ -3264,7 +3377,6 @@ describe('UnifiedDashboardScenePageStateManager', () => {
     });
 
     it('redirects to /dashboards instead of auto-entering edit mode when the viewport is mobile-sized', async () => {
-      setTestFlags({ 'grafana.mobileEditDeprecation': true });
       config.featureToggles.suggestedDashboards = true;
       setMobileViewport();
 

@@ -37,7 +37,8 @@ func TestIntegrationLoadRemoteIdentity(t *testing.T) {
 		return nil
 	}))
 	cfg := setting.NewCfg()
-	cfg.Anonymous.OrgRole = "Viewer"
+	// The server ignores the process anonymous role.
+	cfg.Anonymous.OrgRole = "Editor"
 	server := NewRemoteServer(&Loader{store: permissionStore{database: legacysql.NewDatabaseProvider(sql)}, cfg: cfg}, nil, tracing.InitializeTracerForTest())
 	ns, err := types.ParseNamespace("stacks-1")
 	require.NoError(t, err)
@@ -61,21 +62,24 @@ func TestIntegrationLoadRemoteIdentity(t *testing.T) {
 		require.Empty(t, global.TeamIds)
 		require.False(t, global.IsGrafanaAdmin)
 	}
-	supplied.Uid = "7"
-	got, err = server.loadIdentity(ctx, ns, supplied, 1)
-	require.NoError(t, err)
-	require.Equal(t, "stored-user", got.Uid)
 	supplied.Uid = "missing"
 	_, err = server.loadIdentity(ctx, ns, supplied, 1)
 	require.Error(t, err)
 	supplied.Type = "anonymous"
 	got, err = server.loadIdentity(ctx, ns, supplied, 1)
 	require.NoError(t, err)
+	require.Equal(t, "0", got.Uid)
+	require.Empty(t, got.Groups)
 	require.Equal(t, "Viewer", got.OrgRole)
 	require.Nil(t, got.InternalId)
 	require.False(t, got.IsGrafanaAdmin)
 	require.Empty(t, got.TeamIds)
 	require.False(t, got.HasUniqueId)
+	got, err = server.loadIdentity(ctx, ns, supplied, 0)
+	require.NoError(t, err)
+	require.Empty(t, got.Uid)
+	require.Empty(t, got.Groups)
+	require.Equal(t, "None", got.OrgRole)
 	require.NoError(t, sql.WithDbSession(t.Context(), func(sess *db.Session) error {
 		_, err := sess.Where("id = ?", 7).Cols("is_admin").Update(&user.User{IsAdmin: true})
 		return err
@@ -86,4 +90,52 @@ func TestIntegrationLoadRemoteIdentity(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, got.IsGrafanaAdmin)
 	require.Equal(t, "None", got.OrgRole)
+}
+
+// TestIntegrationLoadRemoteIdentityNumericUID checks that a numeric UID is an
+// internal ID only when the request's internal ID has the same value.
+func TestIntegrationLoadRemoteIdentityNumericUID(t *testing.T) {
+	testutil.SkipIntegrationTestInShortMode(t)
+	sql := db.NewTestStore(t)
+	now := time.Now()
+	require.NoError(t, sql.WithDbSession(t.Context(), func(sess *db.Session) error {
+		// User 8 has the numeric UID "7", which is also the internal ID of user 7.
+		_, err := sess.Insert(
+			&user.User{ID: 7, UID: "stored-user", Login: "stored-user", Created: now, Updated: now},
+			&user.User{ID: 8, UID: "7", Login: "numeric-uid", Email: "numeric-uid@example.com", Created: now, Updated: now},
+			&org.OrgUser{OrgID: 1, UserID: 7, Role: org.RoleViewer, Created: now, Updated: now},
+			&org.OrgUser{OrgID: 1, UserID: 8, Role: org.RoleEditor, Created: now, Updated: now})
+		return err
+	}))
+	server := NewRemoteServer(&Loader{store: permissionStore{database: legacysql.NewDatabaseProvider(sql)}, cfg: setting.NewCfg()}, nil, tracing.InitializeTracerForTest())
+	ns, err := types.ParseNamespace("stacks-1")
+	require.NoError(t, err)
+	ctx := request.WithNamespace(t.Context(), ns.Value)
+	id := func(v int64) *int64 { return &v }
+	for _, tc := range []struct {
+		name       string
+		uid        string
+		internalID *int64
+		// wantID is the internal ID of the loaded user. Zero means the lookup fails.
+		wantID  int64
+		wantUID string
+	}{
+		{name: "UID", uid: "stored-user", internalID: id(7), wantID: 7, wantUID: "stored-user"},
+		{name: "numeric UID without internal ID", uid: "7", wantID: 8, wantUID: "7"},
+		{name: "numeric UID with a different internal ID", uid: "7", internalID: id(999), wantID: 8, wantUID: "7"},
+		{name: "internal ID fallback", uid: "7", internalID: id(7), wantID: 7, wantUID: "stored-user"},
+		{name: "internal ID fallback for the numeric UID user", uid: "8", internalID: id(8), wantID: 8, wantUID: "7"},
+		{name: "numeric value is not an internal ID", uid: "8"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := server.loadIdentity(ctx, ns, &authzv1.LegacyPermissionIdentity{Type: "user", Uid: tc.uid, InternalId: tc.internalID}, 1)
+			if tc.wantID == 0 {
+				require.Error(t, err)
+				return
+			}
+			require.NoError(t, err)
+			require.Equal(t, tc.wantID, got.GetInternalId())
+			require.Equal(t, tc.wantUID, got.Uid)
+		})
+	}
 }
