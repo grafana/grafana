@@ -1,52 +1,30 @@
 package preferences
 
-manifest: {
-	appName:          "preferences"
-	groupOverride:    "preferences.grafana.app"
+plugin: apis: "preferences.grafana.app": {
 	preferredVersion: "v1"
 	versions: {
-		"v1": {
-			storage: true
-			codegen: {
-				ts: {enabled: false}
-				go: {enabled: true} // v1 is the generated version
+		v1: {routes: namespaced: _mergedRoutes, codegen: goServer: true}
+		v1alpha1: {routes: namespaced: _mergedRoutes, codegen: goServer: true}
+	}
+	kinds: Preferences: {
+		pluralName:   "Preferences"
+		folderScoped: false
+		namingStrategy: {mode: "owner", owner: owners: ["namespace", "user", "team"]}
+		fixedNames: ["merged"]
+		capabilities: {storage: listKeys: false, search: endpoint: false}
+		hooks: {
+			validation: [{operations: ["CREATE", "UPDATE"], default: engine: "plugin"}]
+			conversions: source: {
+				v1: target: v1alpha1: engine: "noop"
+				v1alpha1: target: v1: engine: "noop"
 			}
-			kinds: [
-				preferencesV1,
-			]
-			routes: namespaced: _mergedRoutes
 		}
-		"v1alpha1": {
-			codegen: {
-				ts: {enabled: false}
-				go: {enabled: false} // v1alpha1 is now a thin wrapper around v1
-			}
-			kinds: [
-				preferencesV1alpha1,
-			]
-			routes: namespaced: _mergedRoutesAlpha
-		}
+		versions: {v1: preferences, v1alpha1: preferences}
 	}
-	// preferences/merged is a fixed name of the kind: no object is stored under it.
-	_mergedRoute: {
-		operationId:        "mergedPreferences"
-		description:        "Get preferences for requester.  This combines the user preferences with the team and global defaults"
-		allowMissingParent: true
-	}
-	_mergedRoutes: "/preferences/merged": GET: _mergedRoute & {responseKind: "Preferences"}
-	// v1alpha1 generates no kind Go code, so it has no kind to return. The response is the same object.
-	_mergedRoutesAlpha: "/preferences/merged": GET: _mergedRoute & {response: {}}
-	// preferences/merged lists the caller's preferences. An anonymous caller has no
-	// identity to list as, so the app lists as itself, and sees what any identity
-	// that is not a user sees: the namespace's preferences.
-	extraPermissions: {
-		accessKinds: [
-			{
-				group:    "preferences.grafana.app"
-				resource: "preferences"
-				actions: ["get"]
-			},
-		]
-	}
-	roles: {}
+}
+_mergedRoutes: "/preferences/merged": GET: {
+	operationId:        "mergedPreferences"
+	description:        "Get preferences for the requester, merged with team and namespace defaults"
+	allowMissingParent: true
+	responseKind:       "Preferences"
 }

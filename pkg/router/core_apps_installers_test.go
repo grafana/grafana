@@ -112,3 +112,31 @@ func TestCoreAppHandlers(t *testing.T) {
 		assert.ErrorIs(t, err, appsdk.ErrNoAppSDKApp)
 	})
 }
+
+func TestDirectCoreAppInstallers(t *testing.T) {
+	installers := directInstallers(t.Context(), nil)
+	require.Len(t, installers, 3)
+	for _, installer := range installers {
+		md := installer.ManifestData()
+		t.Run(md.Group, func(t *testing.T) {
+			require.NoError(t, installer.InitializeApp(clientrest.Config{}))
+			handlers, err := coreAppHandlers(installer)
+			require.NoError(t, err)
+			switch md.Group {
+			case "preferences.grafana.app":
+				require.NotNil(t, handlers.Conversion)
+				permissions := withOwnAccessKinds(md).ExtraPermissions.AccessKinds
+				require.Len(t, permissions, 1)
+				require.Equal(t, []app.KindPermissionAction{"get"}, permissions[0].Actions)
+			case "userstorage.grafana.app":
+				require.Nil(t, handlers.CallRoute)
+				return
+			case "collections.grafana.app":
+			default:
+				t.Fatalf("unexpected direct installer %q", md.Group)
+			}
+			require.NotNil(t, handlers.CallRoute)
+			require.NotNil(t, handlers.Admission)
+		})
+	}
+}

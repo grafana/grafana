@@ -17,15 +17,17 @@ import (
 	"github.com/grafana/grafana-app-sdk/k8s"
 	"github.com/grafana/grafana-app-sdk/logging"
 	"github.com/grafana/grafana-app-sdk/plugin/appadapter"
-	"github.com/grafana/grafana-app-sdk/simple"
 	"github.com/grafana/grafana-plugin-sdk-go/v3/auth"
 	sdkplugin "github.com/grafana/grafana-plugin-sdk-go/v3/plugin"
 	"github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/resource"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/resourceclient"
+	stars "github.com/grafana/grafana/apps/collections/pkg/apis/collections/v1alpha1"
 	collectionsmanifest "github.com/grafana/grafana/apps/collections/pkg/apis/manifestdata"
 	collectionsapp "github.com/grafana/grafana/apps/collections/pkg/app"
-	playlistmanifest "github.com/grafana/grafana/apps/playlist/pkg/apis/manifestdata"
-	playlistapp "github.com/grafana/grafana/apps/playlist/pkg/app"
 	preferencesmanifest "github.com/grafana/grafana/apps/preferences/pkg/apis/manifestdata"
+	prefsv1 "github.com/grafana/grafana/apps/preferences/pkg/apis/preferences/v1"
+	prefsalpha "github.com/grafana/grafana/apps/preferences/pkg/apis/preferences/v1alpha1"
 	preferencesapp "github.com/grafana/grafana/apps/preferences/pkg/app"
 	userstoragemanifest "github.com/grafana/grafana/apps/userstorage/pkg/apis/manifestdata"
 	userstorageapp "github.com/grafana/grafana/apps/userstorage/pkg/app"
@@ -40,22 +42,6 @@ import (
 	pref "github.com/grafana/grafana/pkg/services/preference"
 	"github.com/grafana/grafana/pkg/setting"
 )
-
-// CoreAppProviders returns the core apps the router serves in-process. A nil
-// cfg leaves the preferences app with zero-value defaults.
-func CoreAppProviders(cfg *setting.Cfg) []app.Provider {
-	return []app.Provider{
-		simple.NewAppProvider(playlistmanifest.LocalManifest(), &playlistapp.PlaylistConfig{}, playlistapp.New),
-		// collections serves stars.
-		simple.NewAppProvider(collectionsmanifest.LocalManifest(), nil, collectionsapp.New),
-		// Without Defaults, preferences has no configured defaults to merge.
-		simple.NewAppProvider(preferencesmanifest.LocalManifest(), &preferencesapp.Config{
-			Defaults:          prefsapi.DefaultSpec(cfg),
-			HomeDashboardName: home.DASHBOARD_NAME,
-			IsValidTheme:      pref.IsValidThemeID,
-		}, preferencesapp.New),
-	}
-}
 
 // registerCoreAPIs reports whether the router serves the core apps' groups.
 // Like settingsEnabled, it is evaluated through OpenFeature, so a remote
@@ -111,15 +97,7 @@ func directInstallers(ctx context.Context, cfg *setting.Cfg) []appsdk.AppInstall
 	log := logging.FromContext(ctx)
 	installers := []appsdk.AppInstaller{}
 
-	collectionsManifest := collectionsmanifest.LocalManifest()
-	collections, err := appsdk.NewDefaultAppInstaller(
-		simple.NewAppProvider(collectionsManifest, nil, collectionsapp.New),
-		app.Config{
-			KubeConfig:   rest.Config{}, // replaced when the installer initializes the app
-			ManifestData: *collectionsManifest.ManifestData,
-		},
-		collectionsmanifest.NewGoTypeAssociator(),
-	)
+	collections, err := appsdk.NewV3AppInstaller(collectionsmanifest.Group(), []resource.Kind{stars.StarsKind()}, collectionsapp.New)
 	if err != nil {
 		log.Warn("router: skipping the collections app", "err", err)
 	} else {
@@ -132,31 +110,21 @@ func directInstallers(ctx context.Context, cfg *setting.Cfg) []appsdk.AppInstall
 		HomeDashboardName: home.DASHBOARD_NAME,
 		IsValidTheme:      pref.IsValidThemeID,
 	}
-	preferencesManifest := preferencesmanifest.LocalManifest()
-	preferences, err := appsdk.NewDefaultAppInstaller(
-		simple.NewAppProvider(preferencesManifest, preferencesConfig, preferencesapp.New),
-		app.Config{
-			KubeConfig:     rest.Config{}, // replaced when the installer initializes the app
-			ManifestData:   *preferencesManifest.ManifestData,
-			SpecificConfig: preferencesConfig,
-		},
-		preferencesmanifest.NewGoTypeAssociator(),
-	)
+	kinds := []resource.Kind{prefsv1.PreferencesKind(), prefsalpha.PreferencesKind()}
+	preferences, err := appsdk.NewV3AppInstaller(preferencesmanifest.Group(), kinds, func(api resourceclient.APIClient) (sdkplugin.Handlers, error) {
+		return preferencesapp.New(api, preferencesConfig)
+	})
 	if err != nil {
 		log.Warn("router: skipping the preferences app", "err", err)
 	} else {
+		// Merging needs only read access, including when listing for an anonymous caller.
+		preferences.ManifestData().ExtraPermissions = &app.Permissions{AccessKinds: []app.KindPermission{{
+			Group: prefsv1.APIGroup, Resource: prefsv1.RESOURCE, Actions: []app.KindPermissionAction{"get"},
+		}}}
 		installers = append(installers, preferences)
 	}
 
-	userstorageManifest := userstoragemanifest.LocalManifest()
-	userstorage, err := appsdk.NewDefaultAppInstaller(
-		simple.NewAppProvider(userstorageManifest, nil, userstorageapp.New),
-		app.Config{
-			KubeConfig:   rest.Config{}, // replaced when the installer initializes the app
-			ManifestData: *userstorageManifest.ManifestData,
-		},
-		userstoragemanifest.NewGoTypeAssociator(),
-	)
+	userstorage, err := appsdk.NewV3AppInstaller(userstoragemanifest.Group(), userstorageapp.Kinds(), nil)
 	if err != nil {
 		log.Warn("router: skipping the userstorage app", "err", err)
 	} else {

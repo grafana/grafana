@@ -2,20 +2,15 @@ package app
 
 import (
 	"context"
-	"encoding/json"
 	"net/http"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
-	"github.com/grafana/grafana-app-sdk/app"
-	"github.com/grafana/grafana-app-sdk/resource"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/resource"
+
 	v1 "github.com/grafana/grafana/apps/preferences/pkg/apis/preferences/v1"
+	v1alpha1 "github.com/grafana/grafana/apps/preferences/pkg/apis/preferences/v1alpha1"
 )
-
-// mergedPath is the route that answers with the caller's preferences, merged.
-// merged is a fixed name of the kind, so no object is stored under it.
-const mergedPath = "preferences/merged"
 
 // preferencesLister lists preferences as the caller. The host limits the list to
 // the objects the caller owns, most specific first: their own, their teams' and
@@ -29,29 +24,35 @@ type mergedRoute struct {
 	lister preferencesLister
 }
 
-func (r *mergedRoute) get(ctx context.Context, w app.CustomRouteResponseWriter, req *app.CustomRouteRequest) error {
-	if r.lister == nil {
-		return writeError(w, apierrors.NewServiceUnavailable("no connection to the API server is configured"))
-	}
-	list, err := r.lister.ListAll(ctx, req.ResourceIdentifier.Namespace, resource.ListOptions{})
-	if err != nil {
-		return writeError(w, err)
-	}
-	merged, err := r.config.Merge(list.Items)
-	if err != nil {
-		return writeError(w, err)
-	}
-	w.Header().Set("Content-Type", "application/json")
-	return json.NewEncoder(w).Encode(merged)
+func (r *mergedRoute) handler() http.Handler {
+	mux := http.NewServeMux()
+	v1.RegisterRoutes(mux, r)
+	v1alpha1.RegisterRoutes(mux, alphaRoute{r})
+	return mux
 }
 
-func writeError(w http.ResponseWriter, err error) error {
-	status := apierrors.NewInternalError(err).Status()
-	if apiStatus, ok := err.(apierrors.APIStatus); ok { //nolint:errorlint // the status error is the error itself
-		status = apiStatus.Status()
+func (r *mergedRoute) MergedPreferences(ctx context.Context, ns string, _ v1.MergedPreferencesRequest) (*v1.Preferences, error) {
+	if r.lister == nil {
+		return nil, apierrors.NewServiceUnavailable("no connection to the API server is configured")
 	}
-	status.TypeMeta = metav1.TypeMeta{Kind: "Status", APIVersion: "v1"}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(int(status.Code))
-	return json.NewEncoder(w).Encode(status)
+	list, err := r.lister.ListAll(ctx, ns, resource.ListOptions{})
+	if err != nil {
+		return nil, err
+	}
+	return r.config.Merge(list.Items)
+}
+
+type alphaRoute struct{ *mergedRoute }
+
+func (r alphaRoute) MergedPreferences(ctx context.Context, ns string, _ v1alpha1.MergedPreferencesRequest) (*v1alpha1.Preferences, error) {
+	p, err := r.mergedRoute.MergedPreferences(ctx, ns, v1.MergedPreferencesRequest{})
+	if err != nil {
+		return nil, err
+	}
+	// Both merged routes have always returned the canonical v1 object.
+	s := p.Spec
+	return &v1alpha1.Preferences{TypeMeta: p.TypeMeta, ObjectMeta: p.ObjectMeta, Spec: v1alpha1.PreferencesSpec{
+		HomeURL: s.HomeURL, HomeDashboardUID: s.HomeDashboardUID, Timezone: s.Timezone, WeekStart: s.WeekStart, Theme: s.Theme, Language: s.Language,
+		QueryHistory: (*v1alpha1.PreferencesQueryHistoryPreference)(s.QueryHistory), Navbar: (*v1alpha1.PreferencesNavbarPreference)(s.Navbar),
+	}}, nil
 }
