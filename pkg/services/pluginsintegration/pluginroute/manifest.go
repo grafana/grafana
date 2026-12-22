@@ -43,6 +43,8 @@ type manifestBuilder struct {
 	kinds         map[schema.GroupVersionResource]*kindstore.Store
 	kindPolicies  map[string]kindPolicy
 
+	clusterHybridRoutes map[schema.GroupVersion][]clusterHybridRoute
+
 	// documents serves what the API server cannot for versions without kinds.
 	// NewHandler sets it before the handler chain is built.
 	documents func(next http.Handler) http.Handler
