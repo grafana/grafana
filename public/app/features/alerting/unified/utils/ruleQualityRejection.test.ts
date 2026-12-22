@@ -76,7 +76,7 @@ describe('parseRuleQualityRejection', () => {
 describe('summarizeRuleQualityRejection', () => {
   it('names each rejected rule with its missing fields', () => {
     const second = { ...detail, ruleUID: 'def', title: '' };
-    expect(summarizeRuleQualityRejection({ message: '', details: [detail, second] })).toBe(
+    expect(summarizeRuleQualityRejection({ details: [detail, second] })).toBe(
       'High CPU: annotations.summary; def: annotations.summary'
     );
   });
