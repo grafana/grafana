@@ -307,7 +307,6 @@ export function NestedFolderPicker({
     handleCloseOverlay,
     handleFolderSelect,
     handleFolderExpand,
-    idPrefix: overlayId,
     search,
     visible: overlayOpen,
   });

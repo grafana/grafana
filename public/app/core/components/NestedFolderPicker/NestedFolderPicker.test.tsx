@@ -273,6 +273,115 @@ describe('NestedFolderPicker', () => {
     expect(mockOnChange).toHaveBeenCalledWith('loaded', 'Loaded');
   });
 
+  it('selects nothing and stays open when Enter is pressed before a row has the focus', async () => {
+    // Drop the team section so the first row is the root, which Enter could select
+    useGetTeamFoldersMock.mockReturnValue({ foldersByTeam: [], isLoading: false, error: undefined });
+    const { user } = render(<NestedFolderPicker onChange={mockOnChange} />);
+    await user.click(await screen.findByRole('button', { name: 'Select folder' }));
+    await screen.findByLabelText(folderA.item.title);
+
+    await user.keyboard('{Enter}');
+
+    expect(screen.getByPlaceholderText('Search folders')).toBeInTheDocument();
+    expect(mockOnChange).not.toHaveBeenCalled();
+  });
+
+  it('selects the first search result with Enter when the search before it found nothing', async () => {
+    server.use(
+      http.get(searchRoute, ({ request }) => {
+        const isMatch = new URL(request.url).searchParams.get('query') === 'match';
+        const hits = isMatch ? [{ resource: 'folders', name: 'matching-folder', title: 'Matching folder' }] : [];
+        return HttpResponse.json({ hits, totalHits: hits.length });
+      })
+    );
+    const { user } = render(<NestedFolderPicker onChange={mockOnChange} />);
+    await user.click(await screen.findByRole('button', { name: 'Select folder' }));
+    const searchInput = screen.getByPlaceholderText('Search folders');
+
+    fireEvent.change(searchInput, { target: { value: 'nothing' } });
+    expect(await screen.findByText('No folders found')).toBeInTheDocument();
+
+    fireEvent.change(searchInput, { target: { value: 'match' } });
+    expect(await screen.findByLabelText('Matching folder')).toBeInTheDocument();
+    await user.keyboard('{Enter}');
+
+    expect(mockOnChange).toHaveBeenCalledWith('matching-folder', 'Matching folder');
+  });
+
+  it('keeps the focus on its folder while the folder above it loads its children', async () => {
+    useGetTeamFoldersMock.mockReturnValue({ foldersByTeam: [], isLoading: false, error: undefined });
+    let answerChildren = () => {};
+    const childrenAnswered = new Promise<void>((resolve) => {
+      answerChildren = resolve;
+    });
+    server.use(
+      // Holds back the children of Folder A, then leaves the answer to the default handler
+      http.get(searchRoute, async ({ request }) => {
+        if (new URL(request.url).searchParams.get('folder') === folderA.item.uid) {
+          await childrenAnswered;
+        }
+      })
+    );
+    const { user } = render(<NestedFolderPicker permission="view" onChange={mockOnChange} />);
+    await user.click(await screen.findByRole('button', { name: 'Select folder' }));
+    await screen.findByLabelText(folderA.item.title);
+
+    // The root and the virtual "Shared with me" folder come first, so Folder B is the fourth row
+    await user.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}');
+    // Opening Folder A with the mouse puts placeholders for its children between it and the focused folder
+    fireEvent.mouseDown(screen.getByRole('button', { name: `Expand folder ${folderA.item.title}` }));
+    // The focus cannot move up into the placeholders, and the list does not follow the focused folder down
+    await user.keyboard('{ArrowUp}');
+    expect(screen.getByLabelText(folderA.item.title)).toBeInTheDocument();
+    answerChildren();
+    expect(await screen.findByLabelText(folderA_folderA.item.title)).toBeInTheDocument();
+
+    await user.keyboard('{Enter}');
+    expect(mockOnChange).toHaveBeenCalledWith(folderB.item.uid, folderB.item.title);
+  });
+
+  it('starts from the first row again when the row that has the focus goes away', async () => {
+    useGetTeamFoldersMock.mockReturnValue({ foldersByTeam: [], isLoading: false, error: undefined });
+    const { user } = render(<NestedFolderPicker permission="view" onChange={mockOnChange} />);
+    await user.click(await screen.findByRole('button', { name: 'Select folder' }));
+    await screen.findByLabelText(folderA.item.title);
+
+    // Open Folder A, the third row, and move to its second child
+    await user.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}{ArrowRight}');
+    await screen.findByLabelText(folderA_folderB.item.title);
+    await user.keyboard('{ArrowDown}{ArrowDown}');
+    // Closing the folder with the mouse takes away the row that has the focus
+    fireEvent.mouseDown(screen.getByRole('button', { name: `Collapse folder ${folderA.item.title}` }));
+
+    await user.keyboard('{Enter}');
+    expect(screen.getByPlaceholderText('Search folders')).toBeInTheDocument();
+    expect(mockOnChange).not.toHaveBeenCalled();
+
+    await user.keyboard('{ArrowDown}{Enter}');
+    expect(mockOnChange).toHaveBeenCalledWith('', 'Dashboards');
+  });
+
+  it('scrolls the list along with the focus, which loads the next page', async () => {
+    useGetTeamFoldersMock.mockReturnValue({ foldersByTeam: [], isLoading: false, error: undefined });
+    const folders = Array.from({ length: 60 }, (_, index) => ({
+      resource: 'folders',
+      name: `folder-${index}`,
+      title: `Folder ${String(index).padStart(2, '0')}`,
+      folder: 'general',
+    }));
+    server.use(getCustomSearchHandler(folders));
+    const { user } = render(<NestedFolderPicker onChange={mockOnChange} />);
+    await user.click(await screen.findByRole('button', { name: 'Select folder' }));
+    await screen.findByLabelText('Folder 00');
+
+    // Down to the last folder of the first page, past the root and the virtual "Shared with me" folder
+    await user.keyboard('{ArrowDown}'.repeat(52));
+    expect(await screen.findByLabelText('Folder 50')).toBeInTheDocument();
+
+    await user.keyboard('{ArrowDown}{ArrowDown}{Enter}');
+    expect(mockOnChange).toHaveBeenCalledWith('folder-51', 'Folder 51');
+  });
+
   it('keeps loading pages until it reaches a folder the filter lets through', async () => {
     const hidden = Array.from({ length: 50 }, (_, index) => ({
       resource: 'folders',
