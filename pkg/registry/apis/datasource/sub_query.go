@@ -173,6 +173,12 @@ func (r *subQueryREST) Connect(ctx context.Context, name string, opts runtime.Ob
 
 				w.Header().Del("Content-Type")
 				responder.Error(&k8serrors.StatusError{ErrStatus: *querystatus.ErrorStatus(chunkCtx, err)})
+				return
+			}
+			if !cw.Started() {
+				// The API server timeout filter only forwards the JSONL header on a write.
+				// Without it, the querier tries to parse an empty stream as a unary response.
+				w.WriteHeader(http.StatusOK)
 			}
 			return
 		}
