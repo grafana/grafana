@@ -106,6 +106,14 @@ test.describe('Dashboard names after session expiry', { tag: ['@dashboards'] }, 
     expect(login.ok()).toBe(true);
     await page.goto(`/d/${dashboards[0].uid}`);
     await expect(page).toHaveTitle(new RegExp(dashboards[0].title));
+    // Save the destination an expired session would store, so the login page shows the name unless sign-out drops it.
+    await page.evaluate(
+      (uid) => window.sessionStorage.setItem('redirectTo', encodeURIComponent(`/d/${uid}`)),
+      dashboards[0].uid
+    );
+    await expect
+      .poll(() => page.evaluate(() => window.sessionStorage.getItem('grafana.loginSection')))
+      .toContain(dashboards[0].title);
     await page.getByRole('button', { name: /profile/i }).click();
     await page.getByRole('menuitem', { name: /sign out/i }).click();
     await expect(page.getByTestId(selectors.pages.Login.username)).toBeVisible();
