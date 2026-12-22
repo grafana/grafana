@@ -1,4 +1,4 @@
-package httpclientprovider
+package httpmiddleware
 
 import (
 	"fmt"
