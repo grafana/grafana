@@ -58,8 +58,13 @@ const (
 	ApplicationName  = "Grafana"
 )
 
-// Default renderer auth token from [rendering]renderer_token.
-const DefaultRendererAuthToken = "-"
+// Defaults for the [rendering] section.
+const (
+	DefaultRendererAuthToken   = "-"
+	DefaultRendererImageWidth  = 1000
+	DefaultRendererImageHeight = 500
+	DefaultRendererImageScale  = 1
+)
 
 // ProvisioningMaxFileSizeDefault is the default value for the
 // [provisioning] max_file_size key (5 MiB). It bounds files read from or
@@ -2364,9 +2369,9 @@ func (cfg *Cfg) readRenderingSettings(iniFile *ini.File) {
 
 	cfg.RendererConcurrentRequestLimit = renderSec.Key("concurrent_render_request_limit").MustInt(30)
 	cfg.RendererRenderKeyLifeTime = renderSec.Key("render_key_lifetime").MustDuration(5 * time.Minute)
-	cfg.RendererDefaultImageWidth = renderSec.Key("default_image_width").MustInt(1000)
-	cfg.RendererDefaultImageHeight = renderSec.Key("default_image_height").MustInt(500)
-	cfg.RendererDefaultImageScale = renderSec.Key("default_image_scale").MustFloat64(1)
+	cfg.RendererDefaultImageWidth = renderSec.Key("default_image_width").MustInt(DefaultRendererImageWidth)
+	cfg.RendererDefaultImageHeight = renderSec.Key("default_image_height").MustInt(DefaultRendererImageHeight)
+	cfg.RendererDefaultImageScale = renderSec.Key("default_image_scale").MustFloat64(DefaultRendererImageScale)
 	cfg.RendererCACert = valueAsString(renderSec, "ca_cert_file_path", "")
 	cfg.ImagesDir = filepath.Join(cfg.DataPath, "png")
 	cfg.CSVsDir = filepath.Join(cfg.DataPath, "csv")
