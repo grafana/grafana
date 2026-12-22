@@ -8,7 +8,7 @@ import { getFolderFixtures } from '@grafana/test-utils/unstable';
 import { backendSrv } from 'app/core/services/backend_srv';
 import { ManagerKind } from 'app/features/apiserver/types';
 import { type DashboardsTreeItem } from 'app/features/browse-dashboards/types';
-import { type DashboardViewItem } from 'app/features/search/types';
+import { configureStore } from 'app/store/configureStore';
 
 import { useFoldersQuery, type UseFoldersQueryProps } from './useFoldersQuery';
 import { getCustomRootFolderItem, getRootFolderItem } from './utils';
@@ -19,21 +19,48 @@ const [, { folderA, folderB, folderC, folderD, folderA_folderA, folderA_folderB,
 setBackendSrv(backendSrv);
 setupMockServer();
 
-const collator = new Intl.Collator();
-
-// The hook sorts siblings by title, so expectations are built from the fixtures in that order.
-function sortedUids(folders: Array<DashboardsTreeItem<DashboardViewItem>>) {
-  return [...folders].sort((a, b) => collator.compare(a.item.title, b.item.title)).map((folder) => folder.item.uid);
-}
-
+// The search API sorts siblings by title and the hook keeps its order, so expectations follow the order the mock
+// server returns the fixtures in.
 function uids(items: DashboardsTreeItem[]) {
   return items.map((treeItem) => treeItem.item.uid);
 }
 
-function renderFoldersQuery(props: Partial<UseFoldersQueryProps> = {}) {
-  return renderHook(() => useFoldersQuery({ isBrowsing: true, openFolders: {}, ...props }), {
-    wrapper: getWrapper({}),
-  });
+function folderUids(items: DashboardsTreeItem[]) {
+  return items.flatMap(({ item }) => (item.kind === 'folder' ? [item.uid] : []));
+}
+
+function placeholdersUnder(items: DashboardsTreeItem[], parent: string) {
+  return items.filter(({ item, parentUID }) => item.kind === 'ui' && parentUID === parent);
+}
+
+/** Sibling folders under `parent`, with titles that a sort on the client would put in another order */
+function folderHits(count: number, parent: string) {
+  return Array.from({ length: count }, (_, index) => ({
+    name: `folder-${index}`,
+    title: `Folder ${index}`,
+    folder: parent,
+    resource: 'folders',
+  }));
+}
+
+/** Query params of every search request made from now on, in request order */
+function recordSearchRequests() {
+  const requests: Array<Record<string, string>> = [];
+  server.use(
+    // Returns no response, which hands the request on to the handler that answers it
+    http.get(searchRoute, ({ request }) => {
+      requests.push(Object.fromEntries(new URL(request.url).searchParams));
+    })
+  );
+  return requests;
+}
+
+/** Hooks that get the same store share what they have loaded */
+function renderFoldersQuery(props: Partial<UseFoldersQueryProps> = {}, store = configureStore()) {
+  return renderHook(
+    (current: Partial<UseFoldersQueryProps>) => useFoldersQuery({ isBrowsing: true, openFolders: {}, ...current }),
+    { initialProps: props, wrapper: getWrapper({ store }) }
+  );
 }
 
 describe('useFoldersQuery', () => {
@@ -54,7 +81,7 @@ describe('useFoldersQuery', () => {
       disabled: true,
       item: { kind: 'folder', uid: 'sharedwithme', title: 'Shared with me', parentUID: undefined },
     });
-    expect(uids(folders)).toEqual(sortedUids([folderA, folderB, folderC, folderD]));
+    expect(uids(folders)).toEqual(uids([folderA, folderB, folderC, folderD]));
     expect(folders).toEqual(
       folders.map(() => expect.objectContaining({ level: 1, item: expect.objectContaining({ parentUID: undefined }) }))
     );
@@ -67,7 +94,7 @@ describe('useFoldersQuery', () => {
     await waitFor(() => expect(result.current.isLoading).toBe(false));
 
     const [, , ...folders] = result.current.items;
-    expect(uids(folders)).toEqual(sortedUids([folderA, folderC, folderD]));
+    expect(uids(folders)).toEqual(uids([folderA, folderC, folderD]));
   });
 
   it('nests loaded children under their open parent and tracks parents that turn out empty', async () => {
@@ -76,7 +103,8 @@ describe('useFoldersQuery', () => {
     act(() => result.current.requestNextPage(undefined));
     await waitFor(() => expect(result.current.isLoading).toBe(false));
 
-    // Children are only fetched on request, so open folders without a response render as leaves.
+    // Children are only fetched on request, so an open folder lists the placeholders that ask for them until then
+    expect(placeholdersUnder(result.current.items, folderA.item.uid)).toHaveLength(50);
     expect(uids(result.current.items)).not.toContain(folderA_folderA.item.uid);
     expect(result.current.emptyFolders.size).toBe(0);
 
@@ -89,7 +117,7 @@ describe('useFoldersQuery', () => {
     const items = result.current.items;
     const indexOfA = uids(items).indexOf(folderA.item.uid);
     const childrenOfA = items.slice(indexOfA + 1, indexOfA + 4);
-    expect(uids(childrenOfA)).toEqual(sortedUids([folderA_folderA, folderA_folderB, folderA_folderC]));
+    expect(uids(childrenOfA)).toEqual(uids([folderA_folderA, folderA_folderB, folderA_folderC]));
     expect(childrenOfA).toEqual(
       childrenOfA.map(() =>
         expect.objectContaining({ level: 2, item: expect.objectContaining({ parentUID: folderA.item.uid }) })
@@ -128,7 +156,7 @@ describe('useFoldersQuery', () => {
 
     const [root, ...children] = result.current.items;
     expect(root).toEqual(rootFolderItem);
-    expect(uids(children)).toEqual(sortedUids([folderA_folderA, folderA_folderB, folderA_folderC]));
+    expect(uids(children)).toEqual(uids([folderA_folderA, folderA_folderB, folderA_folderC]));
     expect(children.map((child) => child.parentManager)).toEqual(children.map(() => rootFolderItem.item));
   });
 
@@ -189,5 +217,134 @@ describe('useFoldersQuery', () => {
     await waitFor(() => expect(result.current.isLoading).toBe(false));
 
     expect(result.current.error).toEqual(new Error('search unavailable'));
+  });
+
+  it('reloads the tree under the new permission when it changes', async () => {
+    const requests = recordSearchRequests();
+    const { result, rerender } = renderFoldersQuery({ permission: 'view' });
+
+    act(() => result.current.requestNextPage(undefined));
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(uids(result.current.items)).toContain(folderB.item.uid);
+
+    // The loaded tree belongs to the old permission, so it is dropped and the placeholders ask for it again
+    rerender({ permission: 'edit' });
+    await waitFor(() => expect(placeholdersUnder(result.current.items, 'general')).toHaveLength(50));
+
+    act(() => result.current.requestNextPage(undefined));
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    const [, , ...folders] = result.current.items;
+    expect(uids(folders)).toEqual(uids([folderA, folderC, folderD]));
+    expect(requests.map((request) => request.permission)).toEqual(['view', 'edit']);
+  });
+
+  describe('pagination', () => {
+    // A custom root has no virtual "Shared with me" folder, so the folders after the root item are the loaded ones
+    function renderPagedRoot() {
+      const { result } = renderFoldersQuery({ rootFolderUID: 'general', permission: 'edit' });
+      return {
+        result,
+        loadPage: () => act(() => result.current.requestNextPage('general')),
+        loadedUids: () => folderUids(result.current.items).slice(1),
+        placeholders: () => placeholdersUnder(result.current.items, 'general'),
+      };
+    }
+
+    it('loads the folders past the first page in server order, one page per request', async () => {
+      const hits = folderHits(103, 'general');
+      server.use(getCustomSearchHandler(hits));
+      const requests = recordSearchRequests();
+      const { loadPage, loadedUids, placeholders } = renderPagedRoot();
+
+      loadPage();
+      await waitFor(() => expect(loadedUids()).toEqual(hits.slice(0, 50).map((hit) => hit.name)));
+      // The placeholders after the loaded folders ask for the next page when they come into view
+      expect(placeholders()).toHaveLength(50);
+
+      loadPage();
+      await waitFor(() => expect(loadedUids()).toHaveLength(100));
+
+      loadPage();
+      await waitFor(() => expect(loadedUids()).toEqual(hits.map((hit) => hit.name)));
+      expect(placeholders()).toHaveLength(0);
+      expect(requests).toEqual(
+        ['0', '50', '100'].map((offset) => ({
+          folder: 'general',
+          permission: 'edit',
+          type: 'folder',
+          sort: 'title',
+          limit: '50',
+          offset,
+        }))
+      );
+    });
+
+    it('keeps paging after a short page while the server reports more folders', async () => {
+      // Post-rank authorization can return fewer folders than asked for, and report a total that counts folders the
+      // user cannot see
+      const hits = folderHits(70, 'general');
+      server.use(
+        http.get(searchRoute, ({ request }) => {
+          const offset = Number(new URL(request.url).searchParams.get('offset'));
+          return HttpResponse.json({ hits: hits.slice(offset, offset + 30), totalHits: 200 });
+        })
+      );
+      const requests = recordSearchRequests();
+      const { loadPage, loadedUids, placeholders } = renderPagedRoot();
+
+      loadPage();
+      await waitFor(() => expect(loadedUids()).toHaveLength(30));
+      loadPage();
+      await waitFor(() => expect(loadedUids()).toHaveLength(60));
+      loadPage();
+      await waitFor(() => expect(loadedUids()).toHaveLength(70));
+      expect(placeholders()).toHaveLength(50);
+
+      // The total is an overcount, so only an empty page ends paging
+      loadPage();
+      await waitFor(() => expect(placeholders()).toHaveLength(0));
+      expect(loadedUids()).toEqual(hits.map((hit) => hit.name));
+      expect(requests.map((request) => request.offset)).toEqual(['0', '30', '60', '70']);
+    });
+
+    it('keeps the loaded folders when a page fails, and leaves no placeholders to ask for it again', async () => {
+      const hits = folderHits(60, 'general');
+      server.use(
+        http.get(searchRoute, ({ request }) =>
+          new URL(request.url).searchParams.get('offset') === '0'
+            ? HttpResponse.json({ hits: hits.slice(0, 50), totalHits: hits.length })
+            : HttpResponse.json({ message: 'Search unavailable' }, { status: 500 })
+        )
+      );
+      const { result, loadPage, loadedUids, placeholders } = renderPagedRoot();
+
+      loadPage();
+      await waitFor(() => expect(loadedUids()).toHaveLength(50));
+      loadPage();
+      await waitFor(() => expect(result.current.error).toEqual(new Error('Search unavailable')));
+
+      expect(loadedUids()).toEqual(hits.slice(0, 50).map((hit) => hit.name));
+      // Placeholders would ask for the failed page again and again, for as long as the search is down
+      expect(placeholders()).toHaveLength(0);
+    });
+
+    it('shows the pages another picker has loaded without asking for the page after them', async () => {
+      server.use(getCustomSearchHandler(folderHits(120, 'general')));
+      const store = configureStore();
+      const first = renderFoldersQuery({}, store);
+      act(() => first.result.current.requestNextPage(undefined));
+      await waitFor(() => expect(folderUids(first.result.current.items)).toContain('folder-49'));
+
+      // A list asks more than once before its rows show what the cache holds
+      const second = renderFoldersQuery({}, store);
+      act(() => {
+        second.result.current.requestNextPage(undefined);
+        second.result.current.requestNextPage(undefined);
+      });
+
+      expect(folderUids(second.result.current.items)).toContain('folder-49');
+      expect(second.result.current.isLoading).toBe(false);
+    });
   });
 });

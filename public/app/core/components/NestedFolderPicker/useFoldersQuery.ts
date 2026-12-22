@@ -29,20 +29,19 @@ export interface UseFoldersQueryProps {
   rootFolderItem?: DashboardsTreeItem;
 }
 
-type GetFolderChildrenQuery = ReturnType<
-  ReturnType<typeof dashboardAPIv0alpha1.endpoints.searchDashboardsAndFolders.select>
->;
+const { searchFolderChildren } = dashboardAPIv0alpha1.endpoints;
+
+type GetFolderChildrenQuery = ReturnType<ReturnType<typeof searchFolderChildren.select>>;
 type GetFolderChildrenRequest = {
   unsubscribe: () => void;
 };
 
 const rootFolderToken = 'general';
 const sharedWithMeFolderToken = 'sharedwithme';
-const collator = new Intl.Collator();
 
 /**
  * Returns a loaded folder hierarchy as a flat list and a function to load folders. Children are fetched per parent
- * through the dashboard search API, which returns a folder's children in one page.
+ * through the dashboard search API, one page of PAGE_SIZE at a time.
  */
 export function useFoldersQuery({
   isBrowsing,
@@ -55,19 +54,11 @@ export function useFoldersQuery({
 }: UseFoldersQueryProps) {
   const dispatch = useDispatch();
 
-  // Keep a list of all request subscriptions so we can unsubscribe from them when the component is unmounted
-  const requestsRef = useRef<GetFolderChildrenRequest[]>([]);
-
-  // Set of UIDs for which children were requested but were empty.
-  const [emptyFolders, setEmptyFolders] = useState<Set<string>>(new Set());
-  function addEmptyFolder(folderUid: string) {
-    setEmptyFolders((prev) => new Set(prev).add(folderUid));
-  }
+  // Keep the request subscription of each parent so we can unsubscribe from them when the tree is released
+  const requestsRef = useRef(new Map<string, GetFolderChildrenRequest>());
 
   // Keep a list of selectors for dynamic state selection
-  const [selectors, setSelectors] = useState<
-    Array<ReturnType<typeof dashboardAPIv0alpha1.endpoints.searchDashboardsAndFolders.select>>
-  >([]);
+  const [selectors, setSelectors] = useState<Array<ReturnType<typeof searchFolderChildren.select>>>([]);
 
   // This is an aggregated dynamic selector of all the selectors for all the request issued while loading the folder
   // tree and returns the whole tree that was loaded so far.
@@ -78,6 +69,8 @@ export function useFoldersQuery({
       let error: unknown = undefined;
 
       const responseByParent: Record<string, GetFolderChildrenQuery> = {};
+      // Parents whose children all loaded and came back empty, so we don't show the caret next to them anymore
+      const emptyFolders = new Set<string>();
 
       for (const response of responses) {
         if (response.status === QueryStatus.pending) {
@@ -91,6 +84,9 @@ export function useFoldersQuery({
         const parentName = response.originalArgs?.folder;
         if (parentName) {
           responseByParent[parentName] = response;
+          if (isEmptyResponse(response)) {
+            emptyFolders.add(parentName);
+          }
         }
       }
 
@@ -98,53 +94,54 @@ export function useFoldersQuery({
         isLoading,
         error,
         responseByParent,
+        emptyFolders,
       };
     });
   }, [selectors]);
 
   const state = useSelector(listAllFoldersSelector);
 
-  // Loads folders for the given parent UID
+  // Loads the next page of folders for the given parent UID
   const requestNextPage = useCallback(
     (parentUid: string | undefined) => {
       const finalParentUid = parentUid ?? rootFolderToken;
-      const response = state.responseByParent[finalParentUid];
-      const isLoading = response?.status === QueryStatus.pending;
-
-      // If already loading, don't request again
-      if (isLoading) {
-        return;
-      }
 
       // Keep a create filter, so a server that ignores `include` still only lists folders the user can pick
       const args = {
         folder: finalParentUid,
-        type: 'folder',
         permission,
         include: permission === 'create' && includePathToCreatable ? 'pathToCreatable' : undefined,
       } as const;
 
-      // Make a request
-      const subscription = dispatch(dashboardAPIv0alpha1.endpoints.searchDashboardsAndFolders.initiate(args));
+      // The first request subscribes, which loads the first page unless another picker already has it. The
+      // subscription is saved in a ref so it can be released, and its selector joins the aggregated one.
+      if (!requestsRef.current.has(finalParentUid)) {
+        requestsRef.current.set(finalParentUid, dispatch(searchFolderChildren.initiate(args)));
+        setSelectors((selectors) => selectors.concat(searchFolderChildren.select(args)));
+        return;
+      }
 
-      // Add selector for the response to the list so we can then have an aggregated selector for all the folders
-      const selector = dashboardAPIv0alpha1.endpoints.searchDashboardsAndFolders.select(args);
-      setSelectors((selectors) => selectors.concat(selector));
-
-      // the subscriptions are saved in a ref so they can be unsubscribed on unmount
-      requestsRef.current = requestsRef.current.concat([subscription]);
+      // Only rows that show what has loaded get the page after it, since the rows that ask can be out of date. A
+      // failed load stays as it is: asking again would repeat for as long as the search is down.
+      const response = state.responseByParent[finalParentUid];
+      if (response?.hasNextPage && response.status === QueryStatus.fulfilled) {
+        dispatch(searchFolderChildren.initiate(args, { subscribe: false, direction: 'forward' }));
+      }
     },
     [state, dispatch, permission, includePathToCreatable]
   );
 
-  // Unsubscribe from all requests when the component is unmounted
+  // Release the loaded tree when the filters change or the component is unmounted
   useEffect(() => {
+    const requests = requestsRef.current;
     return () => {
-      for (const req of requestsRef.current) {
+      for (const req of requests.values()) {
         req.unsubscribe();
       }
+      requests.clear();
+      setSelectors([]);
     };
-  }, []);
+  }, [permission, includePathToCreatable]);
 
   // Convert the individual responses into a flat list of folders, with level indicating
   // the depth in the hierarchy.
@@ -156,8 +153,8 @@ export function useFoldersQuery({
       parentManager?: ManagedResourceItem,
       sectionPath?: string
     ): Array<DashboardsTreeItem<DashboardViewItemWithUIItems>> {
-      let folders = response?.data?.hits ? [...response.data.hits] : [];
-      folders.sort((a, b) => collator.compare(a.title, b.title));
+      // Pages arrive in server order (sorted by title), so no client-side sort is needed
+      let folders = response?.data?.pages.flatMap((page) => page.hits) ?? [];
 
       // Add virtual "Shared with me" folder under the top-level "Dashboards" root.
       // This is backed by the same search endpoint, using `folder=sharedwithme`.
@@ -192,13 +189,8 @@ export function useFoldersQuery({
           item: folder,
         };
 
-        const childResponse = folderIsOpen && state.responseByParent[name];
-        if (childResponse) {
-          // If we finished loading and there are no children add folder to empty folders list so we don't show
-          // the caret next to the folder anymore
-          if (isEmptyResponse(childResponse)) {
-            addEmptyFolder(name);
-          }
+        if (folderIsOpen) {
+          const childResponse = state.responseByParent[name];
           const childFlatItems = createFlatList(name, childResponse, level + 1, folder, getChildSectionPath(flatItem));
           return [flatItem, ...childFlatItems];
         }
@@ -206,25 +198,17 @@ export function useFoldersQuery({
         return flatItem;
       });
 
-      // We could return early but we are adding the "shared with me" folder statically, so even if response is empty
-      // there could be a folder to process
-      if (!response) {
-        // The pagination placeholders are what actually triggers the call to the next page. So if there is no response,
-        // meaning to request for some children, we add these placeholders, and they will trigger the load.
+      // The pagination placeholders are what actually triggers the call to the next page: the first one while nothing
+      // has loaded, then the one after the loaded folders. A failed load leaves none, so it is not asked for again.
+      const hasMore = response?.data ? response.hasNextPage : true;
+      if (hasMore && !response?.isError) {
         list.push(...getPaginationPlaceholders(PAGE_SIZE, parentUid, level));
       }
       return list;
     }
 
     function listChildren(parentUid: string, level: number, parentManager?: ManagedResourceItem, sectionPath?: string) {
-      const response = state.responseByParent[parentUid];
-      if (!response) {
-        return [];
-      }
-      if (isEmptyResponse(response)) {
-        addEmptyFolder(parentUid);
-      }
-      return createFlatList(parentUid, response, level, parentManager, sectionPath);
+      return createFlatList(parentUid, state.responseByParent[parentUid], level, parentManager, sectionPath);
     }
 
     if (!isBrowsing) {
@@ -241,9 +225,9 @@ export function useFoldersQuery({
   }, [state, isBrowsing, openFolders, rootFolderUID, rootFolderItem, permission, includePathToCreatable]);
 
   return {
-    emptyFolders,
+    emptyFolders: state.emptyFolders,
     items: treeList,
-    /** The loaded subtree under a folder listed in a section, with open state kept per section. */
+    /** The subtree under a folder listed in a section, with open state kept per section. */
     listChildren,
     isLoading: state.isLoading,
     error: state.error ? new Error(getMessageFromError(state.error)) : undefined,
@@ -260,6 +244,6 @@ function makeSharedWithMeFolder() {
   };
 }
 
-function isEmptyResponse(response: { data?: { hits: unknown[] }; status: QueryStatus }) {
-  return response.data && response.status !== QueryStatus.pending && response.data.hits.length === 0;
+function isEmptyResponse(response: GetFolderChildrenQuery) {
+  return response.data && !response.hasNextPage && response.data.pages.every((page) => page.hits.length === 0);
 }
