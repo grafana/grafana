@@ -117,10 +117,6 @@ func directInstallers(ctx context.Context, cfg *setting.Cfg) []appsdk.AppInstall
 	if err != nil {
 		log.Warn("router: skipping the preferences app", "err", err)
 	} else {
-		// Merging needs only read access, including when listing for an anonymous caller.
-		preferences.ManifestData().ExtraPermissions = &app.Permissions{AccessKinds: []app.KindPermission{{
-			Group: prefsv1.APIGroup, Resource: prefsv1.RESOURCE, Actions: []app.KindPermissionAction{"get"},
-		}}}
 		installers = append(installers, preferences)
 	}
 

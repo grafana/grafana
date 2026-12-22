@@ -127,7 +127,7 @@ func TestDirectCoreAppInstallers(t *testing.T) {
 				require.NotNil(t, handlers.Conversion)
 				permissions := withOwnAccessKinds(md).ExtraPermissions.AccessKinds
 				require.Len(t, permissions, 1)
-				require.Equal(t, []app.KindPermissionAction{"get"}, permissions[0].Actions)
+				require.Equal(t, ownAccessActions, permissions[0].Actions, "a core app gets full access to its own kinds")
 			case "userstorage.grafana.app":
 				require.Nil(t, handlers.CallRoute)
 				return
