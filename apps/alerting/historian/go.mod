@@ -4,7 +4,7 @@ go 1.26.12
 
 require (
 	github.com/go-kit/log v0.2.1
-	github.com/grafana/alerting v0.0.0-20261006175226-b4dbe97caa73
+	github.com/grafana/alerting v0.0.0-20261222134108-dab22e738597
 	github.com/grafana/dskit v0.0.0-20260209132809-8d1c6d34bb5a
 	github.com/grafana/grafana-app-sdk v0.50.2
 	github.com/grafana/grafana-app-sdk/logging v0.50.2
@@ -184,7 +184,7 @@ require (
 )
 
 // Use our fork of the upstream Alertmanager.
-replace github.com/prometheus/alertmanager => github.com/grafana/prometheus-alertmanager v0.25.1-0.20250911094103-5456b6e45604
+replace github.com/prometheus/alertmanager => github.com/grafana/prometheus-alertmanager v0.25.1-0.20261222134347-59fbb340b1e3
 
 replace (
 	github.com/olekukonko/tablewriter => github.com/olekukonko/tablewriter v0.0.5
