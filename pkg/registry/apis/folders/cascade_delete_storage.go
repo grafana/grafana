@@ -199,9 +199,14 @@ func (s *cascadeDeleteStorage) Delete(ctx context.Context, name string, deleteVa
 	// empty yet, so its deletes need no cascade. The controller would also fail on them: while the
 	// repository exists, the store routes the controller's writes to a managed folder to the
 	// repository, which cannot act for it. validateOnDelete keeps a forced delete from leaving the
-	// contents behind.
+	// contents behind. The decision was made on this version, so a folder released or replaced since
+	// must fail the delete.
 	if deletedByItsRepository(user, f) {
-		return s.Storage.Delete(withCascadeFinalizerOnDelete(ctx, false), name, deleteValidation, options)
+		pinned, err := pinToCheckedVersion(options, f)
+		if err != nil {
+			return nil, false, err
+		}
+		return s.Storage.Delete(withCascadeFinalizerOnDelete(ctx, false), name, deleteValidation, pinned)
 	}
 	parentUID := f.GetAnnotations()[utils.AnnoKeyFolder]
 	isCascadeSubfolder, err := s.isCascadeSubfolderDelete(ctx, user, parentUID)

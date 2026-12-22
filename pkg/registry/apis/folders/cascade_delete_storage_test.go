@@ -3321,3 +3321,36 @@ func TestCascadeDelete_ProvisioningDeletesItsFoldersWithoutTheCascade(t *testing
 		}
 	}
 }
+
+func TestCascadeDelete_ProvisioningDeletesOnlyTheFolderItChecked(t *testing.T) {
+	for name, change := range map[string]func(*foldersv1.Folder){
+		"released from the repository": func(f *foldersv1.Folder) { f.Annotations = nil },
+		"replaced under the same name": func(f *foldersv1.Folder) {
+			f.Annotations = nil
+			f.UID = "uid-2"
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			setRequesterToggles(t, true)
+			root := newFolder("root")
+			root.UID, root.ResourceVersion = "uid-1", "7"
+			root.Annotations = map[string]string{utils.AnnoKeyManagerKind: string(utils.ManagerKindRepo), utils.AnnoKeyManagerIdentity: "repo"}
+			store := &fakeFolderStorage{existing: map[string]*foldersv1.Folder{"root": root}}
+			store.beforeDelete = func() {
+				changed := root.DeepCopy()
+				change(changed)
+				changed.ResourceVersion = "8"
+				store.existing["root"] = changed
+			}
+			s := &cascadeDeleteStorage{Storage: store, searcher: &fakeCascadeSearcher{}, dashboardClient: nilDashboardClient, variableClient: nilVariableClient}
+			ctx, _, err := identity.WithProvisioningIdentity(apirequest.WithNamespace(t.Context(), "default"), "default")
+			require.NoError(t, err)
+
+			// Skipping the cascade was decided on the folder read first, so a folder changed since must
+			// not be deleted on that decision.
+			_, _, err = s.Delete(ctx, "root", nil, &metav1.DeleteOptions{})
+			require.True(t, apierrors.IsConflict(err), "got %v", err)
+			require.Empty(t, store.deleted)
+		})
+	}
+}
