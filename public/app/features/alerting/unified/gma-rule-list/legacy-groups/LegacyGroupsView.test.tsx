@@ -409,7 +409,7 @@ describe('LegacyGroupsView', () => {
       status: 400,
       body: {
         message: 'rule rejected',
-        details: { causes: [{ type: 'RuleQualityPolicyViolation', message: JSON.stringify(violation) }] },
+        details: { causes: [{ reason: 'RuleQualityPolicyViolation', message: JSON.stringify(violation) }] },
       },
     });
 
