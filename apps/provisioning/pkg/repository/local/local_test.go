@@ -1077,6 +1077,24 @@ func TestLocalRepository_Create(t *testing.T) {
 }
 
 func TestLocalRepository_Read(t *testing.T) {
+	rootWithOutsidePaths := func(t *testing.T) (string, *localRepository) {
+		parent := t.TempDir()
+		root := filepath.Join(parent, "repo")
+		require.NoError(t, os.Mkdir(root, 0o750))
+		require.NoError(t, os.Mkdir(filepath.Join(parent, "secret-dir"), 0o750))
+		require.NoError(t, os.WriteFile(filepath.Join(parent, "secret.txt"), []byte("secret"), 0o600))
+
+		return root, &localRepository{
+			config: &provisioning.Repository{
+				Spec: provisioning.RepositorySpec{
+					Local: &provisioning.LocalRepositoryConfig{Path: root},
+				},
+			},
+			resolver: &LocalFolderResolver{PermittedPrefixes: []string{root}},
+			path:     root,
+		}
+	}
+
 	testCases := []struct {
 		name        string
 		setup       func(t *testing.T) (string, *localRepository)
@@ -1203,6 +1221,24 @@ func TestLocalRepository_Read(t *testing.T) {
 				Modified: &metav1.Time{Time: time.Now()},
 			},
 			expectedErr: nil,
+		},
+		{
+			name:        "read directory outside the repository root",
+			setup:       rootWithOutsidePaths,
+			path:        "../secret-dir",
+			expectedErr: apierrors.NewBadRequest("the path '../secret-dir' escapes the repository root"),
+		},
+		{
+			name:        "read file outside the repository root",
+			setup:       rootWithOutsidePaths,
+			path:        "../secret.txt",
+			expectedErr: apierrors.NewBadRequest("the path '../secret.txt' escapes the repository root"),
+		},
+		{
+			name:        "read missing path outside the repository root",
+			setup:       rootWithOutsidePaths,
+			path:        "../does-not-exist.txt",
+			expectedErr: apierrors.NewBadRequest("the path '../does-not-exist.txt' escapes the repository root"),
 		},
 	}
 
@@ -1705,6 +1741,163 @@ func TestLocalRepository_Move(t *testing.T) {
 					require.NoError(t, err)
 					assert.Equal(t, tc.expectedContent, string(content), "Content should be preserved")
 				}
+			}
+		})
+	}
+}
+
+func TestResolvePath(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		homePath string
+		path     string
+		want     string
+	}{
+		{"absolute path is kept", "/usr/share/grafana", "/etc/grafana/bootstrap", "/etc/grafana/bootstrap"},
+		{"absolute path is cleaned", "/usr/share/grafana", "/etc/grafana/bootstrap/", "/etc/grafana/bootstrap"},
+		{"relative path resolves against the home path", "/usr/share/grafana", "conf/bootstrap/", "/usr/share/grafana/conf/bootstrap"},
+		{"traversal is collapsed against the home path", "/usr/share/grafana", "../../etc/passwd", "/usr/etc/passwd"},
+		{"an unclean home path is cleaned", "/usr/share/grafana/", "conf/bootstrap", "/usr/share/grafana/conf/bootstrap"},
+		{"an empty path is the home path", "/usr/share/grafana", "", "/usr/share/grafana"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.want, ResolvePath(tc.homePath, tc.path))
+		})
+	}
+}
+
+func TestResolvePathMatchesLocalPath(t *testing.T) {
+	const homePath = "/usr/share/grafana"
+
+	for _, p := range []string{
+		"/etc/grafana/bootstrap",
+		"/etc/grafana/bootstrap/",
+		"conf/bootstrap",
+		"conf/bootstrap/",
+		filepath.Join(homePath, "conf", "bootstrap"),
+	} {
+		t.Run(p, func(t *testing.T) {
+			resolved := ResolvePath(homePath, p)
+			r := &LocalFolderResolver{PermittedPrefixes: []string{resolved}, HomePath: homePath}
+
+			got, err := r.LocalPath(p)
+			require.NoError(t, err, "a path permitted by its own resolution must resolve")
+			assert.Equal(t, resolved, got)
+		})
+	}
+}
+
+func TestLocalPathAcceptsSlashSuffixedPermittedPrefix(t *testing.T) {
+	// Absolute permitted paths keep their trailing slash through setting.makeAbsolute.
+	const prefix = "/srv/grafana/repo/"
+
+	for _, p := range []string{"repo", "repo/", "/srv/grafana/repo", "/srv/grafana/repo/", "repo/nested/"} {
+		t.Run(p, func(t *testing.T) {
+			r := &LocalFolderResolver{PermittedPrefixes: []string{prefix}, HomePath: "/srv/grafana"}
+
+			got, err := r.LocalPath(p)
+			require.NoError(t, err)
+			assert.Equal(t, ResolvePath("/srv/grafana", p), got)
+		})
+	}
+}
+
+func TestLocalPathRejectsSiblingOfPermittedPrefix(t *testing.T) {
+	for _, prefix := range []string{"/srv/grafana/repo", "/srv/grafana/repo/"} {
+		t.Run(prefix, func(t *testing.T) {
+			r := &LocalFolderResolver{PermittedPrefixes: []string{prefix}, HomePath: "/srv/grafana"}
+
+			_, err := r.LocalPath("repo2/")
+			require.Error(t, err, "a sibling sharing a name prefix must not be permitted")
+			assert.Contains(t, err.Error(), "matches no permitted prefix")
+		})
+	}
+}
+
+func TestLocalPathDoesNotDependOnARepositoryHavingBeenBuilt(t *testing.T) {
+	// The prefixes were once cleaned in NewRepository, which mutated the shared resolver and
+	// made admission's answer depend on whether a repository had been built first.
+	const configured = "/srv/grafana/repo/"
+	resolver := &LocalFolderResolver{PermittedPrefixes: []string{configured}, HomePath: "/srv/grafana"}
+
+	before, err := resolver.LocalPath("repo/")
+	require.NoError(t, err)
+
+	NewRepository(&provisioning.Repository{
+		Spec: provisioning.RepositorySpec{
+			Type:  provisioning.LocalRepositoryType,
+			Local: &provisioning.LocalRepositoryConfig{Path: "repo/"},
+		},
+	}, resolver)
+
+	after, err := resolver.LocalPath("repo/")
+	require.NoError(t, err)
+	assert.Equal(t, before, after)
+	// Built fresh from the literal: comparing against the slice the resolver was handed would
+	// compare an in-place mutation against itself.
+	assert.Equal(t, []string{configured}, resolver.PermittedPrefixes, "the resolver's prefixes must not be mutated")
+}
+
+func TestLocalRepositoryRejectedSiblingFailsOperations(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		run  func(*testing.T, *localRepository) error
+	}{
+		{"read", func(t *testing.T, repo *localRepository) error {
+			file, err := repo.Read(t.Context(), "README.md", "")
+			assert.Nil(t, file, "must not expose a file from the working directory")
+			return err
+		}},
+		{"read tree", func(t *testing.T, repo *localRepository) error {
+			_, err := repo.ReadTree(t.Context(), "")
+			return err
+		}},
+		{"create", func(t *testing.T, repo *localRepository) error {
+			return repo.Create(t.Context(), "created.json", "", []byte("replacement"), "")
+		}},
+		{"update", func(t *testing.T, repo *localRepository) error {
+			return repo.Update(t.Context(), "existing.json", "", []byte("replacement"), "")
+		}},
+		{"write", func(t *testing.T, repo *localRepository) error {
+			return repo.Write(t.Context(), "existing.json", "", []byte("replacement"), "")
+		}},
+		{"delete", func(t *testing.T, repo *localRepository) error {
+			return repo.Delete(t.Context(), "existing.json", "", "")
+		}},
+		{"move", func(t *testing.T, repo *localRepository) error {
+			return repo.Move(t.Context(), "existing.json", "moved.json", "", "")
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			workDir := t.TempDir()
+			t.Chdir(workDir)
+			for _, name := range []string{"README.md", "existing.json"} {
+				require.NoError(t, os.WriteFile(name, []byte("original"), 0600))
+			}
+
+			// This stored sibling was accepted by the old name-prefix check.
+			repo := NewRepository(&provisioning.Repository{
+				Spec: provisioning.RepositorySpec{
+					Type:  provisioning.LocalRepositoryType,
+					Local: &provisioning.LocalRepositoryConfig{Path: filepath.Join(workDir, "repo2")},
+				},
+			}, &LocalFolderResolver{
+				HomePath:          workDir,
+				PermittedPrefixes: []string{filepath.Join(workDir, "repo")},
+			})
+			require.Empty(t, repo.path)
+
+			err := tc.run(t, repo)
+			assert.True(t, apierrors.IsBadRequest(err), "expected an unresolved-root error, got %v", err)
+			for _, name := range []string{"README.md", "existing.json"} {
+				//nolint:gosec // G304: names are fixed fixtures in the test's temporary working directory.
+				data, err := os.ReadFile(name)
+				assert.NoError(t, err)
+				assert.Equal(t, "original", string(data), "working-directory files must remain untouched")
+			}
+			for _, name := range []string{"created.json", "moved.json"} {
+				_, err := os.Stat(name)
+				assert.ErrorIs(t, err, os.ErrNotExist)
 			}
 		})
 	}
