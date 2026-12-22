@@ -859,10 +859,18 @@ export function heatmapPathsSparse(opts: PathbuilderOpts) {
           }
         }
 
-        // uniform x size (interval, step). When the interval is unknown, use the smallest gap
-        // between distinct x values rather than the first gap, which is too wide when the
-        // series starts with an isolated point and would make every cell overlap its neighbors.
-        let xStep = xInterval != null && xInterval > 0 ? xInterval : minDistinctDelta(xMaxs);
+        // uniform x size (interval, step). Use the smallest gap between distinct x values rather
+        // than the first gap, which is too wide when the series starts with an isolated point and
+        // would make every cell overlap its neighbors. The interval is a lower bound: when points
+        // are sparser than the interval (e.g. a query step below the scrape interval), cells
+        // widen to the smallest gap instead of shrinking to slivers.
+        let minGap = minDistinctDelta(xMaxs);
+        let xStep =
+          xInterval != null && xInterval > 0
+            ? Number.isFinite(minGap)
+              ? Math.max(xInterval, minGap)
+              : xInterval
+            : minGap;
         let xSizeUniform =
           xStep > 0 && Number.isFinite(xStep)
             ? xOffs.get(xMaxs[0]) - round(valToPosX(xMaxs[0] - xStep, scaleX, xDim, xOff))
