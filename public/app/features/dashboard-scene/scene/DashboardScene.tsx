@@ -357,13 +357,6 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
       source,
       edit_session_id: this._editSession.id,
     });
-    if (this._editSession.assistantChanges) {
-      DashboardInteractions.editActorFirstChange({
-        edit_session_id: this._editSession.id,
-        actor: 'assistant',
-        mode: getDashboardMode(this.state),
-      });
-    }
   }
 
   public getEditSessionTracking(): Partial<DashboardEditSessionTracking> {
@@ -1464,13 +1457,6 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
     }
 
     return { savedFields, fieldsAfterSave };
-  }
-
-  /** Pending changes save through their plugin, not saveCompleted, and end the edit period as it does. */
-  public pendingChangesSaved() {
-    this._editSession = undefined;
-    // Leaving edit mode reads a still-dirty panel editor as a new manual edit.
-    this.state.editPanel?.dashboardSaved();
   }
 
   public async saveCompleted(

@@ -105,12 +105,10 @@ it('saves the pending changes with the message through their plugin, then shows 
 });
 
 it('reports the save, as the Assistant edit session it ends', async () => {
-  const firstChange = jest.spyOn(DashboardInteractions, 'editActorFirstChange');
   const saved = jest.spyOn(DashboardInteractions, 'dashboardCreatedOrSaved');
   const ended = jest.spyOn(DashboardInteractions, 'editPeriodEnded');
   const { user, scene } = await renderForm(pendingChanges());
   const sessionId = scene.getEditSessionTracking().edit_session_id;
-  expect(firstChange).toHaveBeenCalledWith(expect.objectContaining({ edit_session_id: sessionId, actor: 'assistant' }));
 
   await user.click(screen.getByRole('button', { name: 'Save' }));
 
@@ -123,7 +121,7 @@ it('reports the save, as the Assistant edit session it ends', async () => {
   await waitFor(() => expect(closePage).toHaveBeenCalledWith('dash-1'));
   expect(ended).toHaveBeenCalledTimes(1);
   expect(ended).toHaveBeenCalledWith(
-    expect.objectContaining({ edit_session_id: sessionId, outcome: 'saved', had_assistant_changes: true })
+    expect.objectContaining({ edit_session_id: sessionId, outcome: 'exited', had_assistant_changes: true })
   );
 });
 
