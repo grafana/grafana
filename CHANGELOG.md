@@ -2,6 +2,16 @@
 
 # 13.2.9 (2026-12-22)
 
+### Security
+
+- Security: Fix CVE-2026-110329
+- Security: Fix CVE-2026-111023
+- Security: Fix CVE-2026-119063
+- Security: Fix CVE-2026-130388
+- Security: Fix CVE-2026-130389
+- Security: Fix CVE-2026-130404
+- Security: Fix CVE-2026-142621
+
 ### Bug fixes
 
 - **Azure Monitor:** Fix metrics queries skipping the Batch API after picking a metric namespace [#140864](https://github.com/grafana/grafana/pull/140864), [@bossinc](https://github.com/bossinc)
