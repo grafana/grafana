@@ -2,6 +2,16 @@
 
 # 13.4.1 (2026-12-22)
 
+### Security
+
+- Security: Fix CVE-2026-110329
+- Security: Fix CVE-2026-111006
+- Security: Fix CVE-2026-119063
+- Security: Fix CVE-2026-130388
+- Security: Fix CVE-2026-130389
+- Security: Fix CVE-2026-130404
+- Security: Fix CVE-2026-142621
+
 ### Features and enhancements
 
 - **Git Sync:** Keep user annotations in files and report the ones it ignores [#140177](https://github.com/grafana/grafana/pull/140177), [@grafana-writer[bot]](https://github.com/grafana-writer[bot])
