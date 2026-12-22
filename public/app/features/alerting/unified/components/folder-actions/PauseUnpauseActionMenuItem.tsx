@@ -9,7 +9,7 @@ import {
   trackFolderBulkActionsUnpauseSuccess,
 } from '../../Analytics';
 import { stringifyErrorLike } from '../../utils/misc';
-import { parseRuleQualityRejection, summarizeRuleQualityRejection } from '../../utils/ruleQualityRejection';
+import { notifyRuleQualityRejection } from '../../utils/ruleQualityRejection';
 
 interface Props {
   folderUID: string;
@@ -34,12 +34,7 @@ export function PauseUnpauseActionMenuItem({ folderUID, executeAction, isLoading
       trackActionSuccess();
     } catch (error) {
       trackActionFail();
-      const rejection = parseRuleQualityRejection(error);
-      if (rejection) {
-        notifyApp.error(
-          t('alerting.rule-quality-rejection.title', 'The rule does not meet the alert rule quality policy'),
-          summarizeRuleQualityRejection(rejection)
-        );
+      if (notifyRuleQualityRejection(notifyApp, error)) {
         return;
       }
       notifyApp.error(

@@ -53,7 +53,6 @@ export const alertingFolderActionsApi = alertingApi.injectEndpoints({
           notificationOptions: {
             ...notificationOptions,
             showSuccessAlert: false,
-            // The caller shows the error, including the rule quality rejection.
             showErrorAlert: false,
           },
         };

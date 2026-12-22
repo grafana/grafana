@@ -1,4 +1,3 @@
-import { t } from '@grafana/i18n';
 import { Menu } from '@grafana/ui';
 import { useAppNotification } from 'app/core/copy/appNotification';
 import { type GrafanaRuleGroupIdentifier } from 'app/types/unified-alerting';
@@ -6,7 +5,7 @@ import { type GrafanaRuleGroupIdentifier } from 'app/types/unified-alerting';
 import { usePauseRuleInGroup } from '../hooks/ruleGroup/usePauseAlertRule';
 import { isLoading } from '../hooks/useAsync';
 import { stringifyErrorLike } from '../utils/misc';
-import { parseRuleQualityRejection, summarizeRuleQualityRejection } from '../utils/ruleQualityRejection';
+import { notifyRuleQualityRejection } from '../utils/ruleQualityRejection';
 
 interface Props {
   uid: string;
@@ -35,12 +34,7 @@ const MenuItemPauseRule = ({ uid, isPaused, groupIdentifier, onPauseChange }: Pr
     try {
       await pauseRule.execute(groupIdentifier, uid, newIsPaused);
     } catch (error) {
-      const rejection = parseRuleQualityRejection(error);
-      if (rejection) {
-        notifyApp.error(
-          t('alerting.rule-quality-rejection.title', 'The rule does not meet the alert rule quality policy'),
-          summarizeRuleQualityRejection(rejection)
-        );
+      if (notifyRuleQualityRejection(notifyApp, error)) {
         return;
       }
       notifyApp.error(`Failed to ${newIsPaused ? 'pause' : 'resume'} the rule: ${stringifyErrorLike(error)}`);
