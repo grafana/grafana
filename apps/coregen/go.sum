@@ -86,10 +86,10 @@ github.com/grafana/codejen v0.0.4 h1:yZaWnoFvEXlz92mFlsRfEifZmU8pe0cj224GnDEZ7Y4
 github.com/grafana/codejen v0.0.4/go.mod h1:1iFLhqDkKHy7C+CE21wGJP+p1oPipkJGOUo5Ilj7eZ0=
 github.com/grafana/cog v0.2.4 h1:hEeng3Z6h7Y13/hrWyHNg5el350WYFYcW7JjTZFfMao=
 github.com/grafana/cog v0.2.4/go.mod h1:9wlupuu4RuRxushQqi6EFb4EZfULVXwxtQ2AvH37kSE=
-github.com/grafana/grafana-plugin-sdk-go/tools/v3 v3.0.0-alpha.6.0.20261222081116-61e8a767029c h1:P2PGG6993Qec6XKBHilPME9Wrc+LCTdC/IUsU3sZHYo=
-github.com/grafana/grafana-plugin-sdk-go/tools/v3 v3.0.0-alpha.6.0.20261222081116-61e8a767029c/go.mod h1:8laFmzG5lJviSqmJsZNkAwn3T39Y18iBFFsSoUvgEcI=
-github.com/grafana/grafana-plugin-sdk-go/v3 v3.0.0-alpha.6.0.20261222081116-61e8a767029c h1:pCuwm1kbv1zCaykPYyPl9iQ9diL9BVYZtPtjjudr/Ys=
-github.com/grafana/grafana-plugin-sdk-go/v3 v3.0.0-alpha.6.0.20261222081116-61e8a767029c/go.mod h1:N9Jn8pUTC2DitHvnU0Uk+dwQa4yQMDAWjgbUIn0Ukg0=
+github.com/grafana/grafana-plugin-sdk-go/tools/v3 v3.0.0-alpha.6 h1:xoxZ83WmNjRVEQABir4S9eNgn4QyMrNSA46n9Vl4J4M=
+github.com/grafana/grafana-plugin-sdk-go/tools/v3 v3.0.0-alpha.6/go.mod h1:8WLoMEOJhBOl4pNQaE42GOXLJUr5/GGPz0yU0/19DX0=
+github.com/grafana/grafana-plugin-sdk-go/v3 v3.0.0-alpha.6 h1:uD9eI0fSVXrV0ZWjZGSiGs468uniwszebk8aXaH+tvE=
+github.com/grafana/grafana-plugin-sdk-go/v3 v3.0.0-alpha.6/go.mod h1:N9Jn8pUTC2DitHvnU0Uk+dwQa4yQMDAWjgbUIn0Ukg0=
 github.com/hashicorp/errwrap v1.0.0/go.mod h1:YH+1FKiLXxHSkmPseP+kNlulaMuP3n2brvKWEqk/Jc4=
 github.com/hashicorp/errwrap v1.1.0 h1:OxrOeh75EUXMY8TBjag2fzXGZ40LB6IKw45YeGUDY2I=
 github.com/hashicorp/errwrap v1.1.0/go.mod h1:YH+1FKiLXxHSkmPseP+kNlulaMuP3n2brvKWEqk/Jc4=

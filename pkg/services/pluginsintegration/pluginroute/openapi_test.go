@@ -193,7 +193,7 @@ func TestDropUnstructuredModels(t *testing.T) {
 		}
 	})
 
-	t.Run("dropped for a kind that declares no schema", func(t *testing.T) {
+	t.Run("kept for a kind that declares no schema", func(t *testing.T) {
 		manifest := testManifest(t)
 		manifest.Versions[1].Kinds = append(manifest.Versions[1].Kinds, app.ManifestVersionKind{
 			Kind: "Schemaless", Plural: "schemaless", Resource: "schemaless", Scope: "Namespaced",
@@ -204,11 +204,9 @@ func TestDropUnstructuredModels(t *testing.T) {
 		require.NoError(t, err)
 
 		for _, name := range unstructuredModels {
-			require.NotContains(t, oas.Components.Schemas, name)
+			require.Contains(t, oas.Components.Schemas, name,
+				"that kind's bodies still refer to the generic model")
 		}
-		require.Contains(t, oas.Components.Schemas, manifest.Group+".v1alpha1.Schemaless",
-			"the SDK models a schemaless kind under its own name")
-		require.Contains(t, oas.Components.Schemas, manifest.Group+".v1alpha1.SchemalessList")
 	})
 
 	// Route generation still needs the generic model before post-processing.

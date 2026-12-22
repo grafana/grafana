@@ -79,8 +79,6 @@ github.com/grafana/grafana-app-sdk/logging v0.68.2 h1:9KVt2bHo5C+upkLYYSPRyEvoJU
 github.com/grafana/grafana-app-sdk/logging v0.68.2/go.mod h1:+peJPbmKDacDxwnLQE/BrbuRtj94elCFpsNceYToQlc=
 github.com/grafana/grafana-plugin-sdk-go/v3 v3.0.0-alpha.6 h1:uD9eI0fSVXrV0ZWjZGSiGs468uniwszebk8aXaH+tvE=
 github.com/grafana/grafana-plugin-sdk-go/v3 v3.0.0-alpha.6/go.mod h1:N9Jn8pUTC2DitHvnU0Uk+dwQa4yQMDAWjgbUIn0Ukg0=
-github.com/grafana/grafana-plugin-sdk-go/v3 v3.0.0-alpha.6.0.20261222081116-61e8a767029c h1:pCuwm1kbv1zCaykPYyPl9iQ9diL9BVYZtPtjjudr/Ys=
-github.com/grafana/grafana-plugin-sdk-go/v3 v3.0.0-alpha.6.0.20261222081116-61e8a767029c/go.mod h1:N9Jn8pUTC2DitHvnU0Uk+dwQa4yQMDAWjgbUIn0Ukg0=
 github.com/grpc-ecosystem/grpc-gateway/v2 v2.34.0 h1:vzlTzzi4tHLa/JQdIE5LeXw6SEX5EVVhq/VPqKHnKOk=
 github.com/grpc-ecosystem/grpc-gateway/v2 v2.34.0/go.mod h1:FHXQZnW5pA0txiMr3jApv9uNJzZ+7mYZd+u+PPenCFU=
 github.com/hashicorp/errwrap v1.0.0/go.mod h1:YH+1FKiLXxHSkmPseP+kNlulaMuP3n2brvKWEqk/Jc4=

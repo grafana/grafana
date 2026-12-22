@@ -16,6 +16,7 @@
         "kinds": {
           "Settings": {
             "resource": "app",
+            "plural": "Settings",
             "versions": {
               "v0alpha1": {
                 "schemas": {
@@ -55,6 +56,7 @@
         "kinds": {
           "Widget": {
             "resource": "widgets",
+            "plural": "Widgets",
             "versions": {
               "v1": {
                 "schemas": {
@@ -84,6 +86,7 @@
         "kinds": {
           "Thing": {
             "resource": "things",
+            "plural": "Things",
             "versions": {
               "v1": {
                 "schemas": {

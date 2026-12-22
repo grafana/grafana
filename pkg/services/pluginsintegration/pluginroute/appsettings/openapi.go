@@ -74,7 +74,7 @@ func (b *Builder) PostProcessOpenAPI(oas *spec3.OpenAPI) (*spec3.OpenAPI, error)
 	group := sdkmanifest.GroupDefinition{
 		Group: b.group,
 		Kinds: map[string]sdkmanifest.KindDefinition{"Settings": {
-			Resource: apppluginV0.APP_RESOURCE_NAME, FixedNames: []string{"instance"},
+			Resource: apppluginV0.APP_RESOURCE_NAME, Plural: "Settings", FixedNames: []string{"instance"},
 			Versions: map[string]sdkmanifest.VersionedKindDefinition{version: kind},
 		}},
 		Versions: []sdkmanifest.VersionDefinition{{

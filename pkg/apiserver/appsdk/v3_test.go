@@ -105,7 +105,7 @@ func widgetManifest() sdkmanifest.GroupDefinition {
 		Group: widgetGroup, PreferredVersion: "v1",
 		Versions: []sdkmanifest.VersionDefinition{{Name: "v0alpha1", Served: true}, {Name: "v1", Served: true}},
 		Kinds: map[string]sdkmanifest.KindDefinition{"Widget": {
-			Resource: "widgets",
+			Plural: "Widgets", Resource: "widgets",
 			Versions: map[string]sdkmanifest.VersionedKindDefinition{"v0alpha1": {}, "v1": {}},
 			Hooks: sdkmanifest.KindHooks{
 				Conversions: []sdkmanifest.ObjectConversion{{Engine: "plugin"}},

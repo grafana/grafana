@@ -381,8 +381,8 @@ const pluginAPIJSON = `{
 			{
 				"group":"test-app",
 				"versions":[{"name":"v1","served":true}],
-				"kinds":{"Settings":{"resource":"app","versions":{"v1":{
-					"health":{"endpoint":true},"schemas":{"Settings":{"type":"object","properties":{"spec":{"type":"object"}}}},
+				"kinds":{"Settings":{"plural":"Settings","resource":"app","versions":{"v1":{
+					"health":{"endpoint":true},"schemas":{"Settings":{"type":"object"}},
 					"routes":{"/resources/test":{"get":{"operationId":"test"}}}
 				}}}}
 			},

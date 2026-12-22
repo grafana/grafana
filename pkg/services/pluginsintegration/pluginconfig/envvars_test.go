@@ -270,7 +270,7 @@ func TestPluginEnvVarsProvider_apiAccessEnvVars(t *testing.T) {
   "access":{"kinds":[{"group":"folders.grafana.app","resource":"folders","actions":["get"]}]},
   "apis":[{"group":"example.ext.grafana.app","versions":[{"name":"v1","served":true}]},
   {"group":"example-app","versions":[{"name":"v1","served":true}],"kinds":{"Settings":{
-  "resource":"app","versions":{"v1":{"schemas":{"Settings":{"type":"object","properties":{"spec":{"type":"object"}}}},"health":{"endpoint":true}}}}}}]}}`
+  "plural":"Settings","resource":"app","versions":{"v1":{"schemas":{"Settings":{"type":"object"}},"health":{"endpoint":true}}}}}}]}}`
 		require.NoError(t, os.WriteFile(filepath.Join(dir, "plugin.api.json"), []byte(raw), 0o600))
 		require.NoError(t, os.WriteFile(filepath.Join(dir, "app-sdk-manifest.json"), []byte(manifest), 0o600))
 		plugin := app(true)

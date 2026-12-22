@@ -2,7 +2,7 @@ module github.com/grafana/grafana/apps/coregen
 
 go 1.27.5
 
-require github.com/grafana/grafana-plugin-sdk-go/tools/v3 v3.0.0-alpha.6.0.20261222081116-61e8a767029c
+require github.com/grafana/grafana-plugin-sdk-go/tools/v3 v3.0.0-alpha.6
 
 require (
 	cuelabs.dev/go/oci/ociregistry v0.0.0-20261008151123-94f4aa6e0087 // indirect
@@ -38,7 +38,7 @@ require (
 	github.com/grafana/authlib/types v0.0.0-20261219071304-dc464b17feec // indirect
 	github.com/grafana/codejen v0.0.4 // indirect
 	github.com/grafana/cog v0.2.4 // indirect
-	github.com/grafana/grafana-plugin-sdk-go/v3 v3.0.0-alpha.6.0.20261222081116-61e8a767029c // indirect
+	github.com/grafana/grafana-plugin-sdk-go/v3 v3.0.0-alpha.6 // indirect
 	github.com/hashicorp/errwrap v1.1.0 // indirect
 	github.com/hashicorp/go-hclog v1.6.3 // indirect
 	github.com/hashicorp/go-multierror v1.1.1 // indirect
