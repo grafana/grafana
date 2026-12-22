@@ -385,7 +385,9 @@ func TestSubProxyREST_LegacyRouteAction(t *testing.T) {
 		{"allowed", grant, "stacks-11", true, true, nil, 1, 200},
 		{"denied", grant, "stacks-11", true, false, nil, 1, 403},
 		{"authz error", grant, "stacks-11", true, true, errors.New("unavailable"), 1, 403},
-		{"no legacy client", grant, "stacks-11", false, false, nil, 0, 403},
+		{"standalone allowed", "", "stacks-11", false, true, nil, 1, 200},
+		{"standalone denied", "", "stacks-11", false, false, nil, 1, 403},
+		{"standalone error", "", "stacks-11", false, true, errors.New("unavailable"), 1, 403},
 		{"wrong stack", grant, "stacks-12", true, true, nil, 0, 403},
 		{"query only", "test.datasource.grafana.app/datasources/query:create", "stacks-11", true, true, nil, 0, 403},
 	} {
@@ -421,6 +423,16 @@ func TestSubProxyREST_LegacyRouteAction(t *testing.T) {
 					}
 					return req.Evaluator.Evaluate(grants), tc.err
 				})
+			} else {
+				b.accessClient = proxyAccessClient{check: func(_ context.Context, got authlib.AuthInfo, req authlib.CheckRequest, _ string) (authlib.CheckResponse, error) {
+					checks++
+					require.Same(t, caller, got)
+					require.Equal(t, authlib.CheckRequest{
+						Namespace: "stacks-11", Group: "test.datasource.grafana.app",
+						Resource: "datasources", Name: ds.Name, Verb: action,
+					}, req)
+					return authlib.CheckResponse{Allowed: tc.allowed}, tc.err
+				}}
 			}
 			ctx := identity.WithRequester(krequest.WithNamespace(t.Context(), "stacks-11"), caller)
 			storage := &subProxyREST{builder: b, transports: newProxyTransportCache()}

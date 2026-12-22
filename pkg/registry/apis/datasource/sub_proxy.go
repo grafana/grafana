@@ -238,20 +238,25 @@ func (b *DataSourceAPIBuilder) checkProxyRouteAccess(ctx context.Context, user i
 	if err != nil {
 		return false, err
 	}
-	if check, ok := proxyRouteChecks[action]; ok {
-		result, err := b.accessClient.Check(ctx, user, authlib.CheckRequest{
-			Namespace:   ns.Value,
-			Group:       b.GetGroupVersion().Group,
-			Resource:    "datasources",
-			Name:        uid,
-			Subresource: check.subresource,
-			Verb:        check.verb,
-		}, "")
-		return result.Allowed, err
+	req := authlib.CheckRequest{
+		Namespace: ns.Value,
+		Group:     b.GetGroupVersion().Group,
+		Resource:  "datasources",
+		Name:      uid,
+		Verb:      action,
 	}
+	// Route actions describe the required permission independently of the proxied HTTP method.
+	if check, ok := proxyRouteChecks[action]; ok {
+		req.Subresource, req.Verb = check.subresource, check.verb
+	} else if b.cfg.ProxyLegacyAccessClient != nil {
+		return b.checkLegacyProxyRouteAccess(ctx, user, ns, uid, action)
+	}
+	result, err := b.accessClient.Check(ctx, user, req, "")
+	return result.Allowed, err
+}
 
-	client := b.cfg.ProxyLegacyAccessClient
-	if client == nil || user == nil || user.GetIdentifier() == "" || action == "" {
+func (b *DataSourceAPIBuilder) checkLegacyProxyRouteAccess(ctx context.Context, user identity.Requester, ns authlib.NamespaceInfo, uid, action string) (bool, error) {
+	if user == nil || user.GetIdentifier() == "" || action == "" {
 		return false, nil
 	}
 	if !user.IsIdentityType(authlib.TypeUser, authlib.TypeServiceAccount) {
@@ -268,7 +273,7 @@ func (b *DataSourceAPIBuilder) checkProxyRouteAccess(ctx context.Context, user i
 	if !permission.Allowed {
 		return false, nil
 	}
-	return client.LegacyCheck(ctx, legacyclient.LegacyCheckRequest{
+	return b.cfg.ProxyLegacyAccessClient.LegacyCheck(ctx, legacyclient.LegacyCheckRequest{
 		Namespace:      ns.Value,
 		RequesterOrgID: &orgID,
 		Subject:        user.GetUID(),
@@ -283,8 +288,8 @@ type proxyRouteCheck struct {
 
 // proxyRouteChecks maps plugin route actions (reqAction) to the datasource
 // subresource and verb that pkg/services/authz/rbac/mapper.go resolves back to
-// the same action, scoped to datasources:uid:<UID>. A mapped action never
-// retries through LegacyCheck, even on denial or error.
+// the same action, scoped to datasources:uid:<UID>. Without a legacy client,
+// unmapped actions keep their original verb for the standard AuthZ check.
 var proxyRouteChecks = map[string]proxyRouteCheck{
 	datasources.ActionQuery:                                {"query", utils.VerbCreate},
 	datasources.ActionRead:                                 {"", utils.VerbGet},

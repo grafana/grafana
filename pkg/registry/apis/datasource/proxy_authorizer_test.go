@@ -49,6 +49,7 @@ func TestProxyRouteAccessChecker(t *testing.T) {
 		{"alert.instances.external:write", "alertinstances", "update"},
 		{"alert.notifications.external:read", "alertnotifications", "get"},
 		{"alert.notifications.external:write", "alertnotifications", "update"},
+		{"custom:action", "", "custom:action"},
 	} {
 		t.Run(tc.action, func(t *testing.T) {
 			user := &user.SignedInUser{UserUID: "user-1", OrgID: 1}
@@ -72,6 +73,14 @@ func TestProxyRouteAccessChecker(t *testing.T) {
 			require.True(t, allowed)
 			require.Equal(t, 2, calls)
 		})
+	}
+	for _, backendErr := range []error{nil, errors.New("authz unavailable")} {
+		check := proxyRouteAccessChecker(proxyAccessClient{check: func(context.Context, authlib.AuthInfo, authlib.CheckRequest, string) (authlib.CheckResponse, error) {
+			return authlib.CheckResponse{}, backendErr
+		}})
+		allowed, err := check(krequest.WithNamespace(t.Context(), "stacks-11"), &user.SignedInUser{}, "ds-1", "custom:action")
+		require.False(t, allowed)
+		require.Equal(t, backendErr, err)
 	}
 }
 
