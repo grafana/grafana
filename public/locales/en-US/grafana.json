@@ -5050,6 +5050,13 @@
       "manage-permissions": "Manage permissions",
       "move": "Move this folder"
     },
+    "folder-dashboard-preferences": {
+      "folder-not-found": "Folder not found",
+      "intro": "New dashboards in this folder and its subfolders start with these values. People can still change them for the dashboards they create. Existing dashboards don't change.",
+      "load-error": "Failed to load dashboard preferences",
+      "parent-folder": "a parent folder",
+      "title": "Dashboard preferences for {{folderTitle}}"
+    },
     "folder-owners": {
       "owned-by": "Owned by:"
     },

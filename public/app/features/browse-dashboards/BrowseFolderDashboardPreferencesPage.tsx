@@ -1,5 +1,163 @@
+import { useState } from 'react';
+import { Navigate, useParams } from 'react-router-dom-v5-compat';
+
+import { t, Trans } from '@grafana/i18n';
+import { isFetchError } from '@grafana/runtime';
+import { useFlagGrafanaDashboardPreferences } from '@grafana/runtime/internal';
+import { Alert } from '@grafana/ui';
+import {
+  type DashboardPreferencesMergedSource,
+  useGetDashboardPreferencesQuery,
+  useGetMergedDashboardPreferencesQuery,
+} from 'app/api/clients/dashboard/v2beta1';
+import { useGetCombinedFolderQuery } from 'app/api/clients/folder/v1beta1/hooks';
+import { Page } from 'app/core/components/Page/Page';
+import { contextSrv } from 'app/core/services/context_srv';
+import { DashboardPreferencesForm } from 'app/features/dashboard-preferences/DashboardPreferencesForm';
+import { folderTierName, toInherited } from 'app/features/dashboard-preferences/model';
+import { canHaveDashboardPreferences } from 'app/features/folders/state/navModel';
+import { type FolderDTO } from 'app/types/folders';
+
+import { FolderDetailsActions } from './components/FolderDetailsActions/FolderDetailsActions';
+import { FolderPageTitle } from './components/FolderPageTitle';
+import { useNavModel } from './hooks/useNavModel';
+
+// The parents subresource stops at a parent the caller can't read and gives it an empty title.
+const isReadable = (parent: { title: string }) => parent.title !== '';
+
+const parentFolderLabel = () => t('browse-dashboards.folder-dashboard-preferences.parent-folder', 'a parent folder');
+
+/** The nearest parent's uid, or 'general' at the top level; undefined when that parent can't be read. */
+export function inheritanceFolder(folder: FolderDTO): string | undefined {
+  const parent = folder.parents?.at(-1);
+  if (!parent) {
+    return 'general';
+  }
+  return isReadable(parent) ? parent.uid : undefined;
+}
+
+export function folderInheritedLabel(
+  folder: FolderDTO,
+  orgName: string
+): (source: DashboardPreferencesMergedSource) => string {
+  return (source) => {
+    if (source.tier === 'org') {
+      return orgName;
+    }
+    // The API leaves out the name of a parent folder the caller can't read.
+    const parent = folder.parents?.find((candidate) => folderTierName(candidate.uid) === source.name);
+    return parent && isReadable(parent) ? parent.title : parentFolderLabel();
+  };
+}
+
+export function folderChain(folder: FolderDTO, orgName: string): string[] {
+  const parents = folder.parents ?? [];
+  // Nothing above an unreadable parent is known, so it and everything above it become one entry.
+  let firstShown = 0;
+  parents.forEach((parent, index) => {
+    if (!isReadable(parent)) {
+      firstShown = index + 1;
+    }
+  });
+  return [
+    t('dashboard-preferences.row.grafana-default', 'Grafana default'),
+    orgName,
+    ...(firstShown > 0 ? ['…'] : []),
+    ...parents.slice(firstShown).map((parent) => parent.title),
+    folder.title,
+  ];
+}
+
 function BrowseFolderDashboardPreferencesPage() {
-  return null;
+  const { uid: folderUID = '' } = useParams();
+  const enabled = useFlagGrafanaDashboardPreferences();
+  const { data: folderDTO, isLoading: isFolderLoading } = useGetCombinedFolderQuery(folderUID);
+  const navModel = useNavModel(folderDTO, 'dashboard-preferences');
+  // The combined folder query keeps returning the previous folder while the next one loads.
+  const folder = folderDTO?.uid === folderUID ? folderDTO : undefined;
+  const tierName = folderTierName(folderUID);
+
+  const storedQuery = useGetDashboardPreferencesQuery({ name: tierName }, { skip: !enabled });
+  const parentUID = folder && inheritanceFolder(folder);
+  const mergedQuery = useGetMergedDashboardPreferencesQuery(
+    { folder: parentUID, includeUser: false },
+    { skip: !enabled || !parentUID }
+  );
+  // Remounting the form replaces its edits with the stored tier, which only a conflict calls for.
+  const [formKey, setFormKey] = useState(0);
+  const [savedFolderUID, setSavedFolderUID] = useState<string>();
+
+  if (folder && (!enabled || !canHaveDashboardPreferences(folder))) {
+    return <Navigate replace to={folder.url} />;
+  }
+
+  // currentData, not data: on another folder, data still holds the previous folder's tier.
+  const stored = storedQuery.currentData;
+  const merged = mergedQuery.currentData;
+  // The folder tier doesn't exist until someone first saves it.
+  const notFound = isFetchError(storedQuery.error) && storedQuery.error.status === 404;
+  // A refetch keeps the last error until it settles, so only the first load blanks the page. After a save, the
+  // form shows what was saved, and a refetch that fails doesn't replace it.
+  const storedLoading = !stored && !storedQuery.error;
+  const mergedLoading = Boolean(parentUID) && !merged && !mergedQuery.error;
+  const loading = folder ? storedLoading || mergedLoading : isFolderLoading || Boolean(folderDTO);
+  const failed = Boolean(storedQuery.error) && !notFound && !stored && savedFolderUID !== folderUID;
+
+  const orgName = contextSrv.user.orgName;
+
+  const onConflict = async () => {
+    await storedQuery.refetch();
+    setFormKey((key) => key + 1);
+  };
+
+  return (
+    <Page
+      navId="dashboards/browse"
+      pageNav={navModel}
+      renderTitle={(title) => <FolderPageTitle title={title} folder={folderDTO} />}
+      actions={folderDTO && <FolderDetailsActions folderDTO={folderDTO} />}
+    >
+      <Page.Contents isLoading={loading}>
+        {!folderDTO && (
+          <Alert title={t('browse-dashboards.folder-dashboard-preferences.folder-not-found', 'Folder not found')} />
+        )}
+        {folder && failed && (
+          <Alert
+            severity="error"
+            title={t(
+              'browse-dashboards.folder-dashboard-preferences.load-error',
+              'Failed to load dashboard preferences'
+            )}
+          />
+        )}
+        {folder && !loading && !failed && (
+          <DashboardPreferencesForm
+            key={`${folder.uid}-${formKey}`}
+            tierName={tierName}
+            tierLabel={folder.title}
+            title={t(
+              'browse-dashboards.folder-dashboard-preferences.title',
+              'Dashboard preferences for {{folderTitle}}',
+              { folderTitle: folder.title }
+            )}
+            intro={
+              <Trans i18nKey="browse-dashboards.folder-dashboard-preferences.intro">
+                New dashboards in this folder and its subfolders start with these values. People can still change them
+                for the dashboards they create. Existing dashboards don&apos;t change.
+              </Trans>
+            }
+            chain={folderChain(folder, orgName)}
+            inherited={toInherited(merged)}
+            inheritedLabel={folderInheritedLabel(folder, orgName)}
+            stored={notFound ? undefined : stored}
+            readOnly={!folder.canAdmin}
+            onSaved={() => setSavedFolderUID(folderUID)}
+            onConflict={onConflict}
+          />
+        )}
+      </Page.Contents>
+    </Page>
+  );
 }
 
 export default BrowseFolderDashboardPreferencesPage;
