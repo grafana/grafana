@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/emicklei/go-restful/v3"
@@ -23,9 +24,9 @@ import (
 	"k8s.io/kube-openapi/pkg/spec3"
 
 	"github.com/grafana/grafana-app-sdk/app"
-	appclientv3 "github.com/grafana/grafana-app-sdk/plugin/client/v3"
-	pluginv3 "github.com/grafana/grafana-app-sdk/plugin/genproto/grafana/plugin/v3"
 	manifestroutes "github.com/grafana/grafana-app-sdk/routes"
+	pluginproto "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/v3/plugin"
+	clientv3 "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
 	"github.com/grafana/grafana/apps/secret/pkg/decrypt"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/plugins/definition"
@@ -45,10 +46,13 @@ type stubIndexClient struct {
 
 // mountedRoutes returns the specs routeMux serves for a version, keyed by path
 // relative to the group version root.
-func mountedRoutes(b *manifestBuilder, gv schema.GroupVersion) map[string]*spec3.PathProps {
+func mountedRoutes(t *testing.T, b *manifestBuilder, gv schema.GroupVersion) map[string]*spec3.PathProps {
+	t.Helper()
+	doc, err := b.buildOpenAPI(gv.Version, map[string]*spec3.Path{})
+	require.NoError(t, err)
 	out := map[string]*spec3.PathProps{}
-	for _, route := range b.versionRoutes(gv, ignoreSkipped) {
-		out[route.VersionPath()] = routeSpec(route)
+	for path, item := range doc.Paths.Paths {
+		out[strings.TrimPrefix(path, "/apis/"+gv.String()+"/")] = &item.PathProps
 	}
 	return out
 }
@@ -111,7 +115,7 @@ func TestVersionRoutesSkipReservedPaths(t *testing.T) {
 		"foobar",
 		"namespaces/{namespace}/foobar",
 		"namespaces/{namespace}/testkinds/{name}/reload",
-	}, slices.Sorted(maps.Keys(mountedRoutes(b, gv))))
+	}, slices.Sorted(maps.Keys(mountedRoutes(t, b, gv))))
 }
 
 // A plugin without a manifest has no custom routes at all.
@@ -131,8 +135,8 @@ func TestKindsWithoutResourceNeverReachRouteRegistration(t *testing.T) {
 	})
 	manifest.Versions[1].OpenAPI.Paths["/namespaces/{namespace}//{name}/orphan"] = spec3.PathProps{Get: &spec3.Operation{}}
 	b := testBuilder(t, manifest)
-	for path := range mountedRoutes(b, schema.GroupVersion{Group: manifest.Group, Version: "v1alpha1"}) {
-		require.NotContains(t, path, "orphan")
+	for _, route := range b.versionRoutes(schema.GroupVersion{Group: manifest.Group, Version: "v1alpha1"}, ignoreSkipped) {
+		require.NotContains(t, route.Path, "orphan")
 	}
 
 	info, opts := testAPIGroupOptions(t, b)
@@ -173,7 +177,7 @@ func TestVersionRoutesKindRoutes(t *testing.T) {
 	manifest.Versions[1].OpenAPI.Paths["/namespaces/{namespace}/testkinds/{name}/status"] = manifest.Versions[1].OpenAPI.Paths["/namespaces/{namespace}/testkinds/{name}/reload"]
 
 	b := &manifestBuilder{group: manifest.Group, manifest: manifest, pluginID: "example-app"}
-	byPath := mountedRoutes(b, schema.GroupVersion{Group: "example.ext.grafana.app", Version: "v1alpha1"})
+	byPath := mountedRoutes(t, b, schema.GroupVersion{Group: "example.ext.grafana.app", Version: "v1alpha1"})
 	require.Contains(t, byPath, "namespaces/{namespace}/testkinds/{name}/reload", "namespaced kinds mount under the namespace")
 	require.Contains(t, byPath, "clusterkinds/{name}/rebuild", "cluster kinds mount at the group version root")
 	require.NotContains(t, byPath, "namespaces/{namespace}/testkinds/{name}/status", "status is served by the kind store")
@@ -208,17 +212,22 @@ func TestWithPathParametersIsIdempotent(t *testing.T) {
 	}}
 	props := spec3.PathProps{
 		Get: &spec3.Operation{OperationProps: spec3.OperationProps{
-			Parameters: []*spec3.Parameter{declared},
-			Tags:       []string{"manifest"},
+			OperationId: "getFoobar",
+			Parameters:  []*spec3.Parameter{declared},
+			Tags:        []string{"manifest"},
 		}},
 		// A nil operation is left alone rather than being materialised.
 		Post: nil,
 	}
 
-	out := withPathParameters(props, nil, namespacePathParameter(), namePathParameter())
+	manifest := testManifest(t)
+	path := "namespaces/{namespace}/foobar"
+	manifest.Versions[1].OpenAPI.Paths["/"+path] = props
+	b := &manifestBuilder{group: manifest.Group, manifest: manifest}
+	out := mountedRoutes(t, b, schema.GroupVersion{Group: manifest.Group, Version: "v1alpha1"})[path]
 
 	require.Len(t, out.Get.Parameters, 2)
-	require.Same(t, declared, out.Get.Parameters[0])
+	require.Equal(t, declared, out.Get.Parameters[0])
 	require.Equal(t, namespaceParameter, out.Get.Parameters[1].Name)
 	require.Equal(t, []string{"manifest"}, out.Get.Tags)
 	require.Nil(t, out.Post)
@@ -229,7 +238,7 @@ func TestWithPathParametersIsIdempotent(t *testing.T) {
 func TestVersionRouteNamespaceParameter(t *testing.T) {
 	manifest := testManifest(t)
 	b := &manifestBuilder{group: manifest.Group, manifest: manifest, pluginID: "example-app"}
-	byPath := mountedRoutes(b, schema.GroupVersion{Group: "example.ext.grafana.app", Version: "v1alpha1"})
+	byPath := mountedRoutes(t, b, schema.GroupVersion{Group: "example.ext.grafana.app", Version: "v1alpha1"})
 
 	namespaced := byPath["namespaces/{namespace}/foobar"]
 	require.NotNil(t, namespaced)
@@ -287,7 +296,7 @@ func TestRouteMux(t *testing.T) {
 	serve(http.MethodPost, root+"namespaces/org-2/testkinds/thing-1/reload")
 	require.NotNil(t, client.req, "kind route reaches the plugin")
 	require.Equal(t, "reload", client.req.GetPath())
-	require.Equal(t, "thing-1", client.req.GetParent().GetName())
+	require.Equal(t, "thing-1", client.req.GetResource().GetName())
 	require.Equal(t, "thing-1", get.gotName)
 
 	serve(http.MethodPut, root+"namespaces/org-2/items/abc")
@@ -338,12 +347,12 @@ func TestRouteMux(t *testing.T) {
 // the shared manifest keeps them.
 func TestVersionRoutesDropUnservedMethods(t *testing.T) {
 	manifest := testManifest(t)
-	op := &spec3.Operation{}
-	manifest.Versions[1].OpenAPI.Paths["/mixed"] = spec3.PathProps{Get: op, Head: op, Options: op, Trace: op}
+	op := testOperation("unserved")
+	manifest.Versions[1].OpenAPI.Paths["/mixed"] = spec3.PathProps{Get: testOperation("getMixed"), Head: testOperation("headMixed"), Options: op, Trace: op}
 	manifest.Versions[1].OpenAPI.Paths["/traceonly"] = spec3.PathProps{Trace: op}
 	b := &manifestBuilder{group: manifest.Group, manifest: manifest, pluginID: "example-app"}
 
-	byPath := mountedRoutes(b, schema.GroupVersion{Group: "example.ext.grafana.app", Version: "v1alpha1"})
+	byPath := mountedRoutes(t, b, schema.GroupVersion{Group: "example.ext.grafana.app", Version: "v1alpha1"})
 	require.NotContains(t, byPath, "traceonly", "a route with no served method is dropped")
 	mixed := byPath["mixed"]
 	require.NotNil(t, mixed)
@@ -359,7 +368,7 @@ func TestVersionRoutesDropUnservedMethods(t *testing.T) {
 // for matching; a path that still cannot be mounted is left out of the spec and
 // the authorizer too, so neither describes a route that answers 404.
 func TestVersionRoutesMuxPatterns(t *testing.T) {
-	op := spec3.PathProps{Get: &spec3.Operation{}}
+	op := spec3.PathProps{Get: testOperation("getRoute")}
 	manifest := testManifest(t)
 	manifest.Versions[1].OpenAPI.Paths = map[string]spec3.PathProps{
 		"/flags/{flag-key}": op,
@@ -379,8 +388,8 @@ func TestVersionRoutesMuxPatterns(t *testing.T) {
 	}, skipped)
 	require.Empty(t, kindPolicies(manifest)["testkinds"].customRoutes)
 
-	oas := &spec3.OpenAPI{}
-	b.addRoutePaths(oas, "/apis/"+gv.String()+"/", gv.Version)
+	oas, err := b.buildOpenAPI(gv.Version, map[string]*spec3.Path{})
+	require.NoError(t, err)
 	require.Equal(t, []string{"/apis/" + gv.String() + "/flags/{flag-key}"}, slices.Collect(maps.Keys(oas.Paths.Paths)))
 
 	client := &fakeRouteClient{}
@@ -395,7 +404,7 @@ func TestVersionRoutesMuxPatterns(t *testing.T) {
 // A final {name:*} or {name...} segment matches the rest of the path, and is
 // published as an ordinary parameter since OpenAPI has no catch-all syntax.
 func TestVersionRoutesCatchAll(t *testing.T) {
-	op := spec3.PathProps{Get: &spec3.Operation{}}
+	op := spec3.PathProps{Get: testOperation("getRoute")}
 	manifest := testManifest(t)
 	manifest.Versions[1].OpenAPI.Paths = map[string]spec3.PathProps{
 		"/files/{path:*}":                                         op,
@@ -415,9 +424,9 @@ func TestVersionRoutesCatchAll(t *testing.T) {
 	b.versionRoutes(gv, func(p manifestroutes.Problem) { skipped = append(skipped, p.Path) })
 	require.Equal(t, []string{"/broken/{path:*}/more"}, skipped)
 
-	oas := &spec3.OpenAPI{}
+	oas, err := b.buildOpenAPI(gv.Version, map[string]*spec3.Path{})
+	require.NoError(t, err)
 	root := "/apis/" + gv.String() + "/"
-	b.addRoutePaths(oas, root, gv.Version)
 	require.ElementsMatch(t, []string{
 		root + "files/{path}",
 		root + "namespaces/{namespace}/files/{path}",
@@ -444,7 +453,7 @@ func TestVersionRoutesCatchAll(t *testing.T) {
 	serve(root + "namespaces/org-2/testkinds/thing-1/files/deep/er")
 	require.NotNil(t, client.req, "a kind catch-all matches below the object")
 	require.Equal(t, "files/{path:*}", client.req.GetPath())
-	require.Equal(t, "thing-1", client.req.GetParent().GetName())
+	require.Equal(t, "thing-1", client.req.GetResource().GetName())
 
 	// ServeMux lets a catch-all match nothing, so the bare directory with a
 	// trailing slash reaches the route, and without one is redirected to it.
@@ -546,7 +555,7 @@ func withPathValues(req *http.Request, kv ...string) *http.Request {
 
 func TestRouteHandlerRouteInfo(t *testing.T) {
 	gv := schema.GroupVersion{Group: "example.ext.grafana.app", Version: "v1alpha1"}
-	newBuilder := func(client appclientv3.Client, get getter) *manifestBuilder {
+	newBuilder := func(client clientv3.Client, get getter) *manifestBuilder {
 		return &manifestBuilder{
 			group:    "example.ext.grafana.app",
 			pluginID: "example-app",
@@ -569,7 +578,7 @@ func TestRouteHandlerRouteInfo(t *testing.T) {
 		require.Equal(t, "v1alpha1", client.req.GetVersion())
 		require.Equal(t, "org-2", client.req.GetNamespace())
 		require.Equal(t, "foobar", client.req.GetPath())
-		require.Nil(t, client.req.GetParent())
+		require.Nil(t, client.req.GetResource())
 	})
 
 	// The plugin is handed the stored object so it does not have to read it back
@@ -600,10 +609,14 @@ func TestRouteHandlerRouteInfo(t *testing.T) {
 		require.Equal(t, gv.WithResource("testkinds"), get.gotGVR)
 		require.Equal(t, "thing-1", get.gotName)
 
-		parent := client.req.GetParent()
+		parent := client.req.GetResource()
 		require.NotNil(t, parent)
 		require.Equal(t, "reload", client.req.GetPath())
 		require.Equal(t, "testkinds", parent.GetResource())
+		require.Equal(t, gv.Group, parent.GetGroup())
+		require.Equal(t, gv.Version, parent.GetVersion())
+		require.Equal(t, "org-2", parent.GetNamespace())
+		require.Equal(t, "TestKind", parent.GetKind())
 		require.Equal(t, "thing-1", parent.GetName())
 		require.Equal(t, "42", parent.GetRv())
 
@@ -622,7 +635,7 @@ func TestRouteHandlerRouteInfo(t *testing.T) {
 			httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, "/reload", nil))
 
 		require.Equal(t, "reload", client.req.GetPath())
-		require.Equal(t, "testkinds", client.req.GetParent().GetResource())
+		require.Equal(t, "testkinds", client.req.GetResource().GetResource())
 		require.Empty(t, get.gotName, "storage is not read when there is no name")
 	})
 
@@ -750,13 +763,13 @@ func TestRouteHandlerDoesNotForwardCredentials(t *testing.T) {
 
 // fakeRouteClient records the request and returns an empty response stream.
 type fakeRouteClient struct {
-	appclientv3.Client
-	req *pluginv3.CallRouteRequest
+	clientv3.Client
+	req *pluginproto.CallRouteRequest
 	ctx context.Context
 	err error
 }
 
-func (f *fakeRouteClient) CallRoute(ctx context.Context, req *pluginv3.CallRouteRequest) (grpc.ServerStreamingClient[pluginv3.CallRouteResponse], error) {
+func (f *fakeRouteClient) CallRoute(ctx context.Context, req *pluginproto.CallRouteRequest) (grpc.ServerStreamingClient[pluginproto.CallRouteResponse], error) {
 	if f.err != nil {
 		return nil, f.err
 	}
@@ -765,10 +778,10 @@ func (f *fakeRouteClient) CallRoute(ctx context.Context, req *pluginv3.CallRoute
 }
 
 type fakeRouteStream struct {
-	grpc.ServerStreamingClient[pluginv3.CallRouteResponse]
+	grpc.ServerStreamingClient[pluginproto.CallRouteResponse]
 }
 
-func (*fakeRouteStream) Recv() (*pluginv3.CallRouteResponse, error) { return nil, io.EOF }
+func (*fakeRouteStream) Recv() (*pluginproto.CallRouteResponse, error) { return nil, io.EOF }
 
 // recordingGetter stands in for the per-GVR storage lookup built in
 // UpdateAPIGroupInfo.
@@ -919,7 +932,7 @@ func TestValidateManifestRejectsDeprecatedRoutes(t *testing.T) {
 // OpenAPI paths that would shadow resource storage, or that mount a kind's
 // subresource at the wrong scope, are dropped.
 func TestVersionRoutesFromOpenAPIPathsSkipShadowing(t *testing.T) {
-	op := spec3.PathProps{Get: &spec3.Operation{}}
+	op := spec3.PathProps{Get: testOperation("getRoute")}
 	manifest := testManifest(t)
 	manifest.Versions[1].OpenAPI.Paths = map[string]spec3.PathProps{
 		"/namespaces/{namespace}/ok": op,
@@ -937,7 +950,7 @@ func TestVersionRoutesFromOpenAPIPathsSkipShadowing(t *testing.T) {
 		"namespaces/{namespace}/ok",
 		"namespaces/{namespace}/testkinds/{name}/sub",
 		"ok",
-	}, slices.Sorted(maps.Keys(mountedRoutes(b, schema.GroupVersion{Group: "example.ext.grafana.app", Version: "v1alpha1"}))))
+	}, slices.Sorted(maps.Keys(mountedRoutes(t, b, schema.GroupVersion{Group: "example.ext.grafana.app", Version: "v1alpha1"}))))
 
 	// The authorizer allows exactly the subresources that are mounted.
 	require.Equal(t, map[string]bool{"sub": true}, kindPolicies(manifest)["testkinds"].customRoutes)
@@ -996,7 +1009,7 @@ func TestGetAPIRoutesWithInvalidSearchDeclarations(t *testing.T) {
 	gv := schema.GroupVersion{Group: manifest.Group, Version: "v1alpha1"}
 
 	require.Nil(t, b.GetAPIRoutes(gv), "no search, trash or hybrid routes")
-	require.Contains(t, mountedRoutes(b, gv), "namespaces/{namespace}/foobar")
+	require.Contains(t, mountedRoutes(t, b, gv), "namespaces/{namespace}/foobar")
 }
 
 // Proxy routes are served only by the app settings API, so the manifest's API

@@ -42,7 +42,7 @@ function loadTile(source: PMTilesVectorSource, z = 10, x = 163, y = 395) {
 
 describe('PMTilesVectorSource', () => {
   beforeEach(() => {
-    mockGetHeader.mockReset().mockResolvedValue({});
+    mockGetHeader.mockReset().mockResolvedValue({ minZoom: 0, maxZoom: 15 });
     mockGetZxy.mockReset();
   });
 
@@ -65,6 +65,28 @@ describe('PMTilesVectorSource', () => {
 
       expect(source.getState()).toBe('error');
       expect(source.getError()).toBe(cause);
+    });
+  });
+
+  describe('zoom', () => {
+    it.each([6, 15])('stops the tile grid at the archive’s maximum zoom of %i', async (maxZoom) => {
+      mockGetHeader.mockResolvedValue({ minZoom: 0, maxZoom });
+      const source = createSource();
+
+      await settle();
+
+      expect(source.getTileGrid()?.getMaxZoom()).toBe(maxZoom);
+      expect(source.getTileGrid()?.getTileSize(maxZoom)).toBe(512);
+    });
+
+    it('draws a view zoomed past the archive with tiles from the archive’s deepest zoom', async () => {
+      mockGetHeader.mockResolvedValue({ minZoom: 0, maxZoom: 6 });
+      const source = createSource();
+      await settle();
+
+      const viewResolution = source.getTileGridForProjection(getProjection('EPSG:3857')!).getResolution(10);
+
+      expect(source.getTileGrid()?.getZForResolution(viewResolution, 1)).toBe(6);
     });
   });
 

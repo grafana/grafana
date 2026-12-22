@@ -1,10 +1,11 @@
+import { applyBackground, applyStyle } from 'ol-mapbox-style';
 import { unByKey } from 'ol/Observable';
 import MVT from 'ol/format/MVT';
 import VectorTileLayer from 'ol/layer/VectorTile';
 import VectorTileSource from 'ol/source/VectorTile';
-import { applyBackground, applyStyle } from 'ol-mapbox-style';
 
 import { type GrafanaTheme2, type MapLayerHandler, type MapLayerRegistryItem } from '@grafana/data';
+import { config } from '@grafana/runtime';
 import { FlagKeys, getFeatureFlagClient } from '@grafana/runtime/internal';
 
 import { PMTilesVectorSource } from './pmtilesSource';
@@ -12,8 +13,13 @@ import { PMTilesVectorSource } from './pmtilesSource';
 // The build is an ODbL Produced Work, so the OpenStreetMap credit must stay visible
 const ATTRIBUTION = `<a href="https://protomaps.com">Protomaps</a> <a href="https://www.openstreetmap.org/copyright">©OpenStreetMap</a> contributors`;
 
-/** Where a local Protomaps tile server listens by default; replaced by a real host before this leaves dev */
-const DEV_SERVER_URL = 'http://localhost:8095/';
+/**
+ * The lightweight map shipped in public/maps/basemap. Grafana serves it itself rather than through
+ * `cdn_url`, so it stays same-origin and the default CSP allows it.
+ */
+function bundledServerUrl(): URL {
+  return new URL(`${config.appSubUrl}/public/maps/basemap/`, window.location.origin);
+}
 
 /** The source id the Protomaps style generator gives every layer */
 const SOURCE_ID = 'protomaps';
@@ -317,7 +323,6 @@ const defaultProtomapsConfig: ProtomapsConfig = {
   flavor: ProtomapsFlavor.Auto,
   showLabels: true,
   delivery: TileDelivery.PMTiles,
-  server: DEV_SERVER_URL,
 };
 
 /** Style filters and expressions are plain JSON */
@@ -545,18 +550,22 @@ function resolveFlavor(flavor: ProtomapsFlavor | undefined, theme: GrafanaTheme2
 }
 
 /** A trailing slash makes every asset resolve inside the configured path, not beside it */
-function resolveServer(server?: string): URL {
+function resolveServer(server?: string): { url: URL; bundled: boolean } {
+  if (!server) {
+    return { url: bundledServerUrl(), bundled: true };
+  }
   try {
-    const url = new URL(server || DEV_SERVER_URL);
+    const url = new URL(server);
     if (url.protocol === 'http:' || url.protocol === 'https:') {
       if (!url.pathname.endsWith('/')) {
         url.pathname += '/';
       }
-      return url;
+      return { url, bundled: false };
     }
   } catch {}
-  console.warn(`Ignoring Protomaps basemap server "${server}", using ${DEV_SERVER_URL}`);
-  return new URL(DEV_SERVER_URL);
+  const url = bundledServerUrl();
+  console.warn(`Ignoring Protomaps basemap server "${server}", using the bundled map at ${url.href}`);
+  return { url, bundled: true };
 }
 
 function createSource(delivery: TileDelivery | undefined, server: URL) {
@@ -575,7 +584,6 @@ function createSource(delivery: TileDelivery | undefined, server: URL) {
   const source = new PMTilesVectorSource({
     attributions: ATTRIBUTION,
     format,
-    maxZoom: MAX_TILE_ZOOM,
     url: new URL('planet.pmtiles', server).href,
   });
   // The source also changes for reasons unrelated to the archive, so keep listening until it leaves `loading`
@@ -782,12 +790,14 @@ function createHandler(config: ProtomapsConfig | undefined, theme: GrafanaTheme2
   return {
     init: () => {
       const cfg = { ...defaultProtomapsConfig, ...config };
-      const server = resolveServer(cfg.server);
-      const flavor = resolveFlavor(cfg.flavor, theme);
+      const { url: server, bundled } = resolveServer(cfg.server);
+      // The bundled map ships only the white and black styles and one archive, without tiles/
+      const flavor = resolveFlavor(bundled ? ProtomapsFlavor.Auto : cfg.flavor, theme);
+      const delivery = bundled ? TileDelivery.PMTiles : cfg.delivery;
       const styleUrl = new URL(`styles/${flavor}.json`, server).href;
       // A null style draws nothing, so tiles can load alongside the style request without flashing
       // OpenLayers' default blue.
-      const layer = new VectorTileLayer({ declutter: true, source: createSource(cfg.delivery, server), style: null });
+      const layer = new VectorTileLayer({ declutter: true, source: createSource(delivery, server), style: null });
 
       fetch(styleUrl)
         .then((response) => {
@@ -826,6 +836,7 @@ function createHandler(config: ProtomapsConfig | undefined, theme: GrafanaTheme2
             ],
           },
           defaultValue: defaultProtomapsConfig.flavor,
+          showIf: (cfg) => !!cfg.config?.server,
         })
         .addBooleanSwitch({
           path: 'config.showLabels',
@@ -842,13 +853,15 @@ function createHandler(config: ProtomapsConfig | undefined, theme: GrafanaTheme2
             ],
           },
           defaultValue: defaultProtomapsConfig.delivery,
+          showIf: (cfg) => !!cfg.config?.server,
         })
         .addTextInput({
           path: 'config.server',
           name: 'Tile server',
-          description: 'Base URL serving planet.pmtiles, tiles/, styles/ and sprites/',
+          description:
+            'Base URL serving planet.pmtiles, tiles/, styles/ and sprites/. Leave empty for the map bundled with Grafana',
           settings: {
-            placeholder: DEV_SERVER_URL,
+            placeholder: 'Bundled map',
           },
         });
     },

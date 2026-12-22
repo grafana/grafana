@@ -173,8 +173,7 @@
       "external-sync-label": "外部同步",
       "next-sync-label": "下一次排程的同步處理",
       "not-enabled": "未啟用",
-      "sync-button": "同步使用者",
-      "title": "LDAP 同步處理"
+      "sync-button": "同步使用者"
     },
     "ldap-sync-info": {
       "title": "LDAP 同步處理"
@@ -239,21 +238,11 @@
     "upgrade-info": {
       "title": "企業版授權"
     },
-    "user-admin-page": {
-      "page-nav": {
-        "subTitle": {
-          "manage-settings-for-an-individual-user": "管理個別使用者的設定。"
-        }
-      }
-    },
     "user-create-page": {
       "label-email": "電子郵件",
       "label-name": "名稱",
       "label-password": "密碼",
       "label-username": "使用者名稱"
-    },
-    "user-ldap-sync-info": {
-      "label-ldap": "LDAP"
     },
     "user-list-admin-page-un-connected": {
       "label": {
@@ -280,20 +269,60 @@
       "change-role-button": "變更角色",
       "external-user-tooltip": "此使用者的內建角色無法編輯，因其同步自身分驗證提供者。詳情請參閱 <1>Grafana 身分驗證文件</1>。",
       "remove-button": "從組織中移除",
-      "role-not-editable": "此使用者的角色無法編輯，因其同步自身分驗證提供者。詳情請參閱 <1>Grafana 身分驗證文件</1>。",
-      "title": "組織"
+      "role-not-editable": "此使用者的角色無法編輯，因其同步自身分驗證提供者。詳情請參閱 <1>Grafana 身分驗證文件</1>。"
     },
     "user-orgs-modal": {
       "add-button": "新增至組織",
       "cancel-button": "取消"
     },
-    "user-permissions": {
-      "change-button": "變更",
-      "confirmText-change": "變更",
-      "grafana-admin-key": "Grafana 管理員",
-      "grafana-admin-no": "否",
-      "grafana-admin-yes": "是",
-      "title": "權限"
+    "user-overview": {
+      "action-error": "",
+      "assignment": "",
+      "authentication": "",
+      "basic": "",
+      "cancel": "",
+      "created": "",
+      "default": "",
+      "details": "",
+      "direct": "",
+      "disabled": "",
+      "done": "",
+      "edit-field": "",
+      "edit-roles": "",
+      "email": "",
+      "enabled": "",
+      "external-group-mapping": "",
+      "forbidden": "",
+      "grafana-admin": "",
+      "inherited": "",
+      "last-active": "",
+      "load-error": "",
+      "loading": "",
+      "local": "",
+      "login": "",
+      "managed-externally": "",
+      "mapped": "",
+      "name": "",
+      "never": "",
+      "no": "",
+      "no-basic-role": "",
+      "no-teams": "",
+      "not-found": "",
+      "not-member": "",
+      "organizations": "",
+      "origin": "",
+      "provisioned": "",
+      "role": "",
+      "role-options-error": "",
+      "roles": "",
+      "save": "",
+      "sessions": "",
+      "source": "",
+      "status": "",
+      "team-name": "",
+      "teams": "",
+      "title": "",
+      "yes": ""
     },
     "user-profile": {
       "body-delete": "確定要刪除此使用者嗎？",
@@ -304,17 +333,10 @@
       "disable-button": "停用使用者",
       "edit-button": "編輯",
       "enable-button": "啟用使用者",
-      "label-email": "電子郵件",
-      "label-name": "名稱",
       "label-numerical-identifier": "數字識別碼",
       "label-password": "密碼",
-      "label-username": "使用者名稱",
-      "title": "使用者資訊",
       "title-delete-user": "刪除使用者",
       "title-disable-user": "停用使用者"
-    },
-    "user-profile-row": {
-      "confirmText-save": "儲存"
     },
     "user-sessions": {
       "browser-column": "瀏覽器和作業系統",
@@ -323,8 +345,7 @@
       "ip-column": "IP 位址",
       "last-seen-column": "上次看到",
       "logged-on-column": "已登入",
-      "now": "現在",
-      "title": "工作階段"
+      "now": "現在"
     },
     "users-create": {
       "create-button": "建立使用者"
@@ -335,7 +356,7 @@
     "users-table": {
       "columns": {
         "content-grafana-admin": "Grafana 管理員",
-        "title-edit-user": "編輯使用者"
+        "title-view-user": ""
       },
       "edit-aria-label": "編輯使用者：{{name}}",
       "edit-tooltip": "編輯使用者",
@@ -884,7 +905,7 @@
       "message": {
         "please-select-a-data-source": "請選擇一個資料來源"
       },
-      "rules-sources-error": ""
+      "rules-sources-error": "無法載入設有 Ruler 的資料來源清單"
     },
     "cloud-evaluation-behavior": {
       "description-pending-period": "必須滿足閾值條件才能觸發警報的期間。選擇「無」表示條件一旦符合，即可觸發警報。",
@@ -988,7 +1009,6 @@
       "placeholder-search": "搜尋"
     },
     "contact-points-tab": {
-      "aria-label-add-contact-point": "新增聯絡點",
       "aria-label-export-all": "匯出全部",
       "export-all": "匯出全部",
       "text-loading": "正在載入…",
@@ -1192,7 +1212,7 @@
     },
     "evaluation-group-creation-modal": {
       "description-group-name": "群組會在相同的評估間隔內評估其所有規則。",
-      "description-often-rules-group-evaluated": "評估的群組中所有規則的頻率。",
+      "description-often-rules-group-evaluated": "",
       "message": {
         "required": "必填。"
       },
@@ -1329,7 +1349,7 @@
       }
     },
     "for-input": {
-      "description-pending": "必須滿足閾值條件才能觸發警報的期間。選擇「無」表示條件一旦符合，即可觸發警報。"
+      "description-pending": ""
     },
     "for-validation-options": {
       "message": {
@@ -1443,23 +1463,23 @@
     },
     "gma-rule-list": {
       "actions": {
-        "copy-link": "",
-        "copy-link-error": "",
-        "copy-link-success": "",
-        "delete": "",
-        "delete-confirm-body": "",
-        "delete-confirm-button": "",
-        "delete-confirm-title": "",
-        "delete-error": "",
-        "duplicate": "",
-        "manage-enrichments": "",
-        "pause": "",
-        "pause-action": "",
-        "pause-error": "",
-        "resume": "",
-        "resume-action": "",
-        "silence": "",
-        "view": ""
+        "copy-link": "複製連結",
+        "copy-link-error": "無法複製連結",
+        "copy-link-success": "已複製連結",
+        "delete": "刪除",
+        "delete-confirm-body": "要刪除「{{title}}」嗎？",
+        "delete-confirm-button": "刪除",
+        "delete-confirm-title": "刪除警示規則",
+        "delete-error": "無法刪除規則",
+        "duplicate": "複製",
+        "manage-enrichments": "管理增強功能",
+        "pause": "暫停",
+        "pause-action": "暫停",
+        "pause-error": "無法 {{action}} 規則",
+        "resume": "恢復",
+        "resume-action": "恢復",
+        "silence": "靜音通知",
+        "view": "檢視"
       },
       "alert-rules": {
         "folders-error": "無法載入資料夾",
@@ -1481,17 +1501,17 @@
         "expand": "展開「{{title}}」"
       },
       "header": {
-        "design-for-provisioning": "",
-        "new-alert-rule": ""
+        "design-for-provisioning": "設計供佈建使用的規則",
+        "new-alert-rule": "新增警示規則"
       },
       "instances": {
-        "error": "",
-        "firing": "",
-        "healthy": "",
-        "nodata": "",
-        "pending": "",
-        "recovering": "",
-        "view-instances": ""
+        "error": "錯誤",
+        "firing": "觸發",
+        "healthy": "正常",
+        "nodata": "無資料",
+        "pending": "待處理",
+        "recovering": "還原中",
+        "view-instances": "檢視執行個體"
       },
       "interval": "評估間隔為每 {{interval}}",
       "legacy-groups": {
@@ -1555,48 +1575,52 @@
         "to": "至"
       },
       "recording-rule-actions": {
-        "copy-link": "",
-        "copy-link-error": "",
-        "copy-link-success": "",
-        "delete": "",
-        "delete-confirm-body": "",
-        "delete-confirm-button": "",
-        "delete-confirm-title": "",
-        "delete-error": "",
-        "duplicate": "",
-        "pause": "",
-        "pause-action": "",
-        "pause-error": "",
-        "resume": "",
-        "resume-action": "",
-        "view": ""
+        "copy-link": "複製連結",
+        "copy-link-error": "無法複製連結",
+        "copy-link-success": "已複製連結",
+        "delete": "刪除",
+        "delete-confirm-body": "要刪除「{{title}}」嗎？",
+        "delete-confirm-button": "刪除",
+        "delete-confirm-title": "刪除記錄規則",
+        "delete-error": "無法刪除規則",
+        "duplicate": "複製",
+        "pause": "暫停",
+        "pause-action": "暫停",
+        "pause-error": "無法 {{action}} 規則",
+        "resume": "恢復",
+        "resume-action": "恢復",
+        "view": "檢視"
       },
       "recording-rules": {
-        "folder-rules-error": "",
-        "folders-error": "",
+        "folder-rules-error": "無法載入規則",
+        "folders-error": "無法載入資料夾",
         "header": {
-          "new-rule": ""
+          "new-rule": "新的記錄規則"
         },
-        "load-more-rules-in-folder": "",
-        "loading-folders": "",
+        "load-more-rules-in-folder": "於「{{title}}」載入更多規則",
+        "loading-folders": "正在載入資料夾…",
         "no-rules": "找不到錄製規則",
-        "no-rules-in-folder": "",
-        "no-rules-match-folder": "",
-        "retry-rules-in-folder": "",
+        "no-rules-in-folder": "此資料夾中沒有記錄規則",
+        "no-rules-match-folder": "沒有符合此資料夾篩選條件的記錄規則",
+        "retry-rules-in-folder": "於「{{title}}」中再次嘗試載入規則",
         "rules-error": "無法載入錄製規則",
         "search-issues": "變更搜尋以查看結果"
       },
+      "redirect": {
+        "dropped-filters": "",
+        "loading": ""
+      },
       "routing": {
-        "default-policy": "",
-        "delivered-to": "",
-        "policy": ""
+        "default-policy": "預設政策",
+        "delivered-to": "已傳送至",
+        "policy": "原則：{{name}}"
       },
       "rule-count": {
         "alert-rules_other": "{{formatted}} 警示規則",
         "recording-rules_other": "{{formatted}} 錄製規則"
       },
       "saved-searches": {
-        "applied-default": ""
+        "applied-default": "{{name}}（預設）"
       },
       "search": {
         "default-policy-unavailable": "目前尚不支援依預設政策篩選。",
@@ -1605,13 +1629,13 @@
           "contact-point": "直接聯絡點（與政策互斥：）。",
           "dashboard": "規則連結至其中的儀表板（標準值是儀表板 UID）。",
           "datasource": "規則參照的查詢資料來源（標準值是 UID）。",
-          "folder": "",
-          "folder-uid": "",
+          "folder": "完整或部分資料夾名稱，不區分大小寫。如果名稱包含空格，請使用引號括住名稱：folder:\"Team 01\"。",
+          "folder-uid": "資料夾 UID。指定多個 UID 時，會比對其中任一資料夾內的規則。",
           "health": "規則健康狀態：正常、無資料、錯誤或未知。",
           "label": "標籤比對器：label:key（存在）、label:!key（不存在）、label:key=value（等於）、label:key!=value（不等於）、label:key=~re（正規表達式）、label:key!~re（非正規表達式）。將含有空格的值加上引號：label:team=\"a b\"。",
           "metric": "已記錄的指標名稱（完全相符）。",
           "panel-id": "規則連結至其中的面板。面板 ID 僅限於該儀表板內；請搭配 dashboard: 使用。",
-          "paused": "",
+          "paused": "paused:true 僅顯示已暫停的規則。",
           "plugins": "plugins:hide 會排除由外掛程式建立的規則。",
           "policy": "已命名的通知政策（與聯絡點互斥：）。",
           "rule": "規則標題文字搜尋（相當於自由文字）。",
@@ -1627,14 +1651,14 @@
         "invalid-tokens": "無法套用部分篩選條件：{{tokens}}",
         "invalid-value": "使用其中一個值，適用於 {{key}}：{{values}}",
         "label": "搜尋",
-        "missing-value": "",
+        "missing-value": "在冒號後直接輸入值，不加空格：{{tokens}}",
         "placeholder": "按名稱搜尋或輸入篩選條件查詢…",
         "property": {
           "contact-point": "聯絡點",
           "dashboard": "儀表板",
           "datasource": "查詢資料來源",
           "folder": "資料夾",
-          "folder-uid": "",
+          "folder-uid": "資料夾 UID",
           "health": "使用情況",
           "labels": "標籤",
           "metric": "已記錄的指標",
@@ -1657,21 +1681,21 @@
         "wildcard-in-text": "搜尋文字不能包含 * 或 %。"
       },
       "sequence-drawer": {
-        "alert-rules": "",
-        "error": "",
-        "interval": "",
-        "missing-rule": "",
-        "recording-rules": "",
-        "this-rule": "",
-        "title": ""
+        "alert-rules": "警示規則",
+        "error": "無法載入規則序列",
+        "interval": "每隔 {{interval}} 評估一次",
+        "missing-rule": "找不到規則或無法存取規則",
+        "recording-rules": "記錄規則",
+        "this-rule": "此規則",
+        "title": "規則序列"
       },
       "sequence-pill": {
-        "label-with-interval": "",
-        "tooltip-with-interval": ""
+        "label-with-interval": "規則序列 · {{interval}}",
+        "tooltip-with-interval": "由所屬規則序列每隔 {{interval}} 評估一次"
       },
       "shared": {
-        "folder-search-limit": "",
-        "folder-search-limit-description": "",
+        "folder-search-limit": "已達資料夾搜尋上限",
+        "folder-search-limit-description": "僅顯示前 {{limit}} 個符合條件的資料夾中的結果。請縮小搜尋範圍，以查看其他資料夾中的結果。",
         "load-more": "載入更多",
         "load-more-error": "無法載入更多結果",
         "loading-rules": "正在載入規則",
@@ -1679,63 +1703,63 @@
         "retry": "再試一次"
       },
       "sidebar": {
-        "all": "",
-        "contact-point": "",
-        "contact-point-description": "",
-        "contact-point-help": "",
-        "contact-point-placeholder": "",
-        "dashboard": "",
-        "datasource": "",
-        "datasource-placeholder": "",
-        "filters": "",
-        "folder": "",
-        "folder-description": "",
-        "folder-help": "",
-        "folder-placeholder": "",
-        "health": "",
-        "health-error": "",
-        "health-nodata": "",
-        "health-ok": "",
-        "health-unknown": "",
-        "label-add": "",
-        "label-key": "",
-        "label-key-placeholder": "",
-        "label-operator": "",
-        "label-remove": "",
-        "label-value": "",
-        "label-value-any": "",
-        "label-value-placeholder": "",
-        "label-value-unset": "",
-        "labels": "",
-        "metric": "",
-        "metric-placeholder": "",
-        "operator-absent": "",
-        "operator-absent-description": "",
-        "operator-equal": "",
-        "operator-exists": "",
-        "operator-exists-description": "",
-        "operator-not-equal": "",
-        "operator-not-regex": "",
-        "operator-regex": "",
-        "panel-id": "",
-        "paused": "",
-        "paused-true": "",
-        "plugin-rules": "",
-        "plugin-rules-hide": "",
-        "plugin-rules-show": "",
-        "policy": "",
-        "policy-description": "",
-        "policy-help": "",
-        "policy-placeholder": "",
-        "rule-name": "",
-        "rule-name-placeholder": "",
-        "state": "",
-        "state-firing": "",
-        "state-normal": "",
-        "state-pending": "",
-        "state-recovering": "",
-        "target-datasource": "",
-        "target-datasource-placeholder": ""
+        "all": "全部",
+        "contact-point": "聯絡點",
+        "contact-point-description": "直接路由至此聯絡點，而不經由通知原則的規則",
+        "contact-point-help": "聯絡點篩選器說明",
+        "contact-point-placeholder": "選擇聯絡點",
+        "dashboard": "儀表板",
+        "datasource": "查詢資料來源",
+        "datasource-placeholder": "選擇資料來源",
+        "filters": "篩選條件",
+        "folder": "資料夾",
+        "folder-description": "直接位於此資料夾中的規則",
+        "folder-help": "資料夾篩選說明",
+        "folder-placeholder": "選取資料夾",
+        "health": "運作狀態",
+        "health-error": "錯誤",
+        "health-nodata": "無資料",
+        "health-ok": "確定",
+        "health-unknown": "未知",
+        "label-add": "新增標籤",
+        "label-key": "記錄標籤鍵",
+        "label-key-placeholder": "鍵",
+        "label-operator": "運算子",
+        "label-remove": "移除標籤比對條件",
+        "label-value": "標籤值",
+        "label-value-any": "任何",
+        "label-value-placeholder": "值",
+        "label-value-unset": "無",
+        "labels": "標籤",
+        "metric": "記錄的指標",
+        "metric-placeholder": "完全相符的指標名稱",
+        "operator-absent": "不存在",
+        "operator-absent-description": "不具有此標籤",
+        "operator-equal": "等於",
+        "operator-exists": "存在",
+        "operator-exists-description": "具有此標籤",
+        "operator-not-equal": "不等於",
+        "operator-not-regex": "不符合正則表達式",
+        "operator-regex": "匹配正則表達式",
+        "panel-id": "面板 ID",
+        "paused": "已暫停",
+        "paused-true": "已暫停",
+        "plugin-rules": "外掛程式規則",
+        "plugin-rules-hide": "隱藏",
+        "plugin-rules-show": "顯示",
+        "policy": "通知政策",
+        "policy-description": "透過此通知原則進行路由，而非直接路由至聯絡點的規則",
+        "policy-help": "通知政策篩選條件說明",
+        "policy-placeholder": "選取政策",
+        "rule-name": "規則名稱",
+        "rule-name-placeholder": "依名稱篩選",
+        "state": "警報狀態",
+        "state-firing": "觸發",
+        "state-normal": "一般",
+        "state-pending": "待處理",
+        "state-recovering": "正在還原",
+        "target-datasource": "目標資料來源",
+        "target-datasource-placeholder": "選擇資料來源"
       },
       "status": {
         "error": "無法評估規則",
@@ -1875,7 +1899,7 @@
         "folder-label": "資料夾",
         "group-name-label": "評估群組名稱",
         "group-name-required": "群組名稱為必填",
-        "interval-description": "評估群組的頻率",
+        "interval-description": "",
         "interval-label": "評估間隔",
         "namespace-label": "命名空間",
         "namespace-required": "命名空間為必填",
@@ -1935,32 +1959,32 @@
       "additional-settings": "附加設定",
       "alert-rules": "警報規則",
       "autosync-active-block": {
-        "description": "",
+        "description": "Grafana 正在持續同步資料來源中的警示設定，因此通知設定為唯讀鏡像，無法匯入其他設定。請在下方停用同步功能以匯入通知設定，或繼續匯入規則。",
         "title": "已啟用自動同步"
       },
       "confirm": {
         "autosync-body": "確定要啟用自動同步嗎？Grafana 會持續同步來自此資料來源的警報設定，直到您在警報設定中關閉為止。",
         "autosync-confirm": "啟用自動同步",
-        "autosync-error-body": "",
+        "autosync-error-body": "無法啟用自動同步。請再試一次。",
         "autosync-error-title": "自動同步失敗",
         "autosync-importing-body": "正在啟用自動同步。請稍後…",
         "autosync-importing-title": "正在啟用自動同步…",
-        "autosync-rules-error-body": "",
+        "autosync-rules-error-body": "已啟用自動同步，但匯入警報規則失敗。請查看下方的錯誤詳細資料後再試一次。",
         "autosync-rules-error-title": "規則匯入失敗",
         "autosync-rules-imported-note": "您選取的警報規則也已匯入。",
         "autosync-rules-note": "您選取的警報規則也將被匯入。",
-        "autosync-success-body": "",
+        "autosync-success-body": "已啟用自動同步。",
         "autosync-success-title": "已啟用自動同步",
         "autosync-title": "確認自動同步",
         "body": "確定要開始匯入嗎？此動作將在 Grafana 警示中建立新資源。",
         "confirm": "開始匯入",
-        "continue": "",
-        "error-body": "",
-        "error-details": "",
+        "continue": "繼續",
+        "error-body": "無法匯入資源。請查看下方的錯誤詳細資料後再試一次。",
+        "error-details": "錯誤詳細資料",
         "error-title": "匯入失敗",
         "importing-body": "正在將資源匯入 Grafana 警示。請稍候…",
         "importing-title": "正在匯入...",
-        "success-body": "",
+        "success-body": "已成功匯入資源。",
         "success-title": "匯入成功",
         "title": "確認匯入"
       },
@@ -1989,7 +2013,7 @@
         },
         "label": "資料來源",
         "required-message": "請選擇一個資料來源",
-        "rules-sources-error": ""
+        "rules-sources-error": "無法載入設有 Ruler 的資料來源清單"
       },
       "error": "無法匯入警報規則：{{error}}",
       "group": {
@@ -1997,12 +2021,12 @@
         "label": "群組"
       },
       "import-api-disabled": {
-        "description": "",
-        "title": ""
+        "description": "此 Grafana 執行個體尚未啟用通知設定匯入功能。請繼續匯入規則。",
+        "title": "無法使用通知設定匯入功能"
       },
       "import-location-and-filters": "匯入位置和篩選條件",
       "import-source": "匯入來源",
-      "info-description": "",
+      "info-description": "此精靈可協助您將外部來源的警示規則和通知設定匯入 Grafana Alerting。如需詳細資訊，請參閱<2>文件</2>。",
       "loading": "載入中…",
       "namespace": {
         "description": "輸入以搜尋現有的命名空間",
@@ -2028,16 +2052,16 @@
       "recording-rules": "錄製規則",
       "review": {
         "autosync-badge": "將持續同步",
-        "back": "",
+        "back": "規則",
         "enable-autosync": "啟用自動同步",
         "filter": "篩選",
         "folder": "目標資料夾",
         "heading": "檢查匯入",
         "namespace": "命名空間",
         "nothing": "沒有要匯入的內容",
-        "nothing-desc": "",
-        "notifications-skipped": "",
-        "notifications-title": "",
+        "nothing-desc": "尚未設定要匯入的通知設定或警示規則。請返回並設定至少一個匯入來源。",
+        "notifications-skipped": "將不會匯入通知設定。",
+        "notifications-title": "通知設定",
         "pause": "暫停規則",
         "pause-alerting": "警示規則已暫停",
         "pause-all": "所有規則已暫停",
@@ -2049,9 +2073,9 @@
         "preview-rules-aria": "預覽警示規則",
         "routing": "通知路由",
         "routing-tree": "政策樹：{{name}}",
-        "rules-error": "",
+        "rules-error": "無法讀取規則檔案",
         "rules-skipped": "警示規則不會匯入。",
-        "rules-title": "",
+        "rules-title": "規則",
         "skipped": "已跳過",
         "source": "來源",
         "start": "開始匯入",
@@ -2062,7 +2086,7 @@
         "validation-warning": "為避免衝突，某些資源將重新命名。",
         "will-import-config": "將匯入此設定",
         "will-import-rules": "將匯入規則",
-        "yaml-datasource": "",
+        "yaml-datasource": "資料來源",
         "will-import-rules-count_other": "將匯入 {{count}} 個規則"
       },
       "rules-preview": "警示規則預覽",
@@ -2073,45 +2097,46 @@
         "yaml-description": "從 Prometheus YAML 檔案匯入規則。"
       },
       "staged-block": {
-        "description": "",
-        "title": ""
+        "description": "請先正式套用或還原下方的暫存設定，再匯入其他設定，或繼續匯入規則。",
+        "title": "已有暫存設定"
       },
       "step1": {
         "autosync-label": "自動同步",
-        "autosync-name-reserved": "",
-        "autosync-name-taken": "",
+        "autosync-name-reserved": "同步作業將使用名稱「{{name}}」，但此名稱已保留供預設原則使用。請重新命名資料來源。",
+        "autosync-name-taken": "同步作業將使用名稱「{{name}}」，但已有原則樹狀結構使用此名稱。請重新命名資料來源或原則樹狀結構。",
         "autosync-tooltip": "持續同步來自此資料來源的警報設定，而非匯入一次。警報規則不會自動同步，如有需要，請在下一步中分別匯入。",
         "autosync-tooltip-unsupported": "此 Alertmanager 類型不支援自動同步。選取 Mimir 或 Cortex 資料來源以啟用此功能。",
         "datasource": "Alertmanager 資料來源",
         "datasource-autosync-badge": "自動同步",
-        "datasource-prometheus-unsupported": "",
+        "datasource-prometheus-unsupported": "未分享完整設定。請改為上傳其 YAML 檔案。",
+        "datasource-types-error": "",
         "embedded-yaml-parse-error": "「alertmanager_config」中的 YAML 存在語法錯誤：{{message}}",
-        "heading": "",
+        "heading": "匯入通知設定",
         "invalid-alertmanager-config": "「alertmanager_config」金鑰必須為 Alertmanager 設定物件或 YAML 字串",
         "next-disabled-tooltip": "請先填寫必要欄位，然後再繼續。",
         "no-datasources": "找不到 Alertmanager 資料來源",
-        "no-permission-desc": "",
+        "no-permission-desc": "您沒有匯入通知設定的權限。您需要具備 <strong>alerting.notifications:write</strong> 權限。您可以略過此步驟。",
         "no-permission-title": "權限不足",
-        "policy-tree-autosync-disabled": "",
-        "policy-tree-autosync-name": "",
+        "policy-tree-autosync-disabled": "不需要。自動同步會以資料來源的名稱命名原則樹狀結構。",
+        "policy-tree-autosync-name": "自動同步會以資料來源的名稱命名原則樹狀結構：{{name}}",
         "policy-tree-desc": "匯入時，Grafana 會建立一個獨立的通知政策樹。請輸入一個您能辨識的名稱。",
         "policy-tree-help": "匯入此 Alertmanager 設定時，Grafana 將為其建立一個獨立的通知政策樹。您在此處輸入的名稱將用於在使用者介面中識別該政策樹，並且是您在匯入應使用此路由的警示規則時所選擇的名稱。請使用您能夠辨識的標籤，例如資料來源、團隊、叢集或環境（如 prometheus-prod 或 platform-team）。",
         "policy-tree-help-title": "關於政策樹名稱",
         "policy-tree-name": "政策樹名稱",
-        "policy-tree-placeholder": "",
+        "policy-tree-placeholder": "例如：prometheus-prod",
         "policy-tree-required": "政策樹名稱為必填",
-        "policy-tree-reserved": "",
-        "policy-tree-taken": "",
+        "policy-tree-reserved": "此名稱已保留供預設原則使用",
+        "policy-tree-taken": "已有同名的原則樹狀結構",
         "policy-tree-title": "政策樹名稱",
         "select-datasource": "選擇資料來源",
-        "skip": "",
+        "skip": "略過",
         "source": {
           "datasource": "資料來源",
           "datasource-desc": "從 Alertmanager 資料來源匯入",
           "yaml": "YAML 檔案",
           "yaml-desc": "從 Alertmanager 設定 YAML 檔案匯入"
         },
-        "source-title": "",
+        "source-title": "匯入來源",
         "subtitle": "從外部 Alertmanager 匯入聯絡點、通知政策、範本和靜音時間。",
         "templates-desc": "選填。上傳 Alertmanager 設定參照的範本檔案。每個檔案都會匯入為以檔案命名的範本。",
         "templates-dropzone": "拖放範本檔案至此或點擊上傳",
@@ -2133,7 +2158,7 @@
         "datasource": "資料來源",
         "group": "群組",
         "group-desc": "依群組篩選（可選）",
-        "heading": "",
+        "heading": "匯入規則",
         "namespace": "命名空間",
         "namespace-desc": "依命名空間篩選（可選）",
         "no-permission-desc": "您沒有匯入警示規則的權限。您需要 <strong>alerting.rules:create</strong> 和 <strong>alerting.provisioning:write</strong> 權限。可以跳過此步驟。",
@@ -2146,35 +2171,35 @@
         "plugin-rules-warning-body": "系統已偵測到由外掛程式、整合或合成監控管理的規則，因此不會匯入這些規則。",
         "plugin-rules-warning-title": "某些規則被排除在匯入之外",
         "policy-desc": "選擇如何將匯入的警示傳送至聯絡點。",
-        "policy-title": "",
+        "policy-title": "通知路由",
         "policy-tree": "政策樹",
         "policy-tree-desc": "選取通知政策樹以傳送已匯入的警示",
         "select-group": "所有群組",
         "select-namespace": "所有命名空間",
         "select-policy": "選取政策樹",
-        "settings-title": "",
-        "skip": "",
+        "settings-title": "附加設定",
+        "skip": "略過",
         "source": {
           "datasource": "資料來源",
           "datasource-desc": "從 Prometheus、Mimir 或 Loki 資料來源匯入",
           "yaml": "YAML 檔案",
           "yaml-desc": "從 Prometheus 規則 YAML 檔案匯入"
         },
-        "source-title": "",
+        "source-title": "匯入來源",
         "subtitle": "從外部來源匯入警示規則和錄製規則。",
         "target-datasource": "目標資料來源",
         "target-datasource-desc": "Prometheus 資料來源用於儲存錄製規則",
         "target-datasource-required": "請選擇目標資料來源",
         "target-folder": "目標資料夾",
         "target-folder-desc": "用於儲存匯入的規則的資料夾",
-        "yaml-empty-group": "",
+        "yaml-empty-group": "群組「{{group}}」中沒有規則",
         "yaml-error": "無法剖析 YAML 檔案：{{error}}",
         "yaml-file": "規則 YAML 檔案",
-        "yaml-no-rules": "",
+        "yaml-no-rules": "在此檔案中找不到規則",
         "yaml-required": "請選擇一個檔案",
-        "yaml-target-datasource": "",
-        "yaml-target-datasource-desc": "",
-        "yaml-target-datasource-required": ""
+        "yaml-target-datasource": "資料來源",
+        "yaml-target-datasource-desc": "選擇匯入規則所要查詢的資料來源。請確保匯入規則中使用的指標在此資料來源中為可用。",
+        "yaml-target-datasource-required": "請選擇一個資料來源"
       },
       "success": "已成功將警報規則匯入至 Grafana 管理的規則。",
       "target-folder": {
@@ -2186,14 +2211,14 @@
         "duplicate-file-name": "複製範本檔案名稱：「{{name}}」"
       },
       "wizard": {
-        "continue": "",
-        "review": "",
+        "continue": "繼續",
+        "review": "審查",
         "skip": "跳過",
-        "step-notifications": "",
+        "step-notifications": "通知設定",
         "step-notifications-desc": "聯絡點、政策、範本",
         "step-review": "檢查並匯入",
         "step-review-desc": "預覽並確認匯入",
-        "step-rules": "",
+        "step-rules": "規則",
         "step-rules-desc": "警示和錄製規則"
       },
       "yaml": {
@@ -2206,11 +2231,11 @@
       },
       "yaml-error": "無法剖析 YAML 檔案：{{error}}",
       "yaml-file": {
-        "description": "",
-        "invalid-type": "",
-        "remove": "",
-        "remove-button": "",
-        "upload": ""
+        "description": "可接受的檔案類型：{{extensions}}",
+        "invalid-type": "檔案必須為 YAML 檔案 ({{extensions}})",
+        "remove": "移除{{name}}",
+        "remove-button": "移除",
+        "upload": "將 YAML 拖放到此處或按一下以上傳"
       },
       "renamed-intervals_other": "{{count}} 個時間間隔將重新命名",
       "renamed-receivers_other": "{{count}} 個聯絡點將重新命名"
@@ -2244,7 +2269,7 @@
     },
     "inspector-yaml-tab": {
       "apply": "套用",
-      "editor-label": ""
+      "editor-label": "警示規則 YAML"
     },
     "instance-details": {
       "drawer-time-range-short": {
@@ -2547,7 +2572,7 @@
       "legacy-groups": "",
       "notification-policies": "通知政策",
       "recently-deleted": "最近刪除",
-      "recording-rules": "",
+      "recording-rules": "記錄規則",
       "templates": "範本",
       "time-intervals": "時間間隔"
     },
@@ -2675,7 +2700,7 @@
       "no-condition-tooltip": "選取查詢條件以預覽路由",
       "permission-warning": "無可用的預覽",
       "permission-warning-message": "您沒有檢視通知政策的權限。無可用的預覽。",
-      "policy-not-found": "",
+      "policy-not-found": "找不到通知原則「{{policyName}}」。",
       "preview-routing": "預覽路由",
       "select-folder-tooltip": "選取資料夾以預覽路由",
       "text-loading-preview": "正在載入預覽…",
@@ -2834,8 +2859,8 @@
       "filter-description": "使用以逗號分隔的比對條件清單來篩選路由，例如：<1>severity=critical, region=EMEA</1>",
       "generated-policies": "自動產生的政策",
       "manage-import": {
-        "label": "",
-        "return-title": ""
+        "label": "在「匯入設定」中管理",
+        "return-title": "通知政策"
       },
       "matchers": "匹配條件",
       "metadata": {
@@ -3056,24 +3081,24 @@
     "recently-deleted": {
       "action": {
         "clone": "",
-        "review": ""
+        "review": "審查"
       },
-      "empty": "",
-      "error": "",
-      "retry": "",
+      "empty": "找不到最近刪除的規則",
+      "error": "無法載入已刪除的規則",
+      "retry": "再試一次",
       "review": {
-        "advanced": "",
-        "deleted-at": "",
-        "deleted-by": "",
-        "title": ""
+        "advanced": "進階",
+        "deleted-at": "刪除時間：{{time}}",
+        "deleted-by": "執行者：{{name}}",
+        "title": "檢閱：{{title}}"
       },
       "table": {
-        "deleted": "",
-        "deleted-by": "",
-        "folder": "",
-        "title": ""
+        "deleted": "已刪除",
+        "deleted-by": "刪除者",
+        "folder": "資料夾",
+        "title": "標題"
       },
-      "unknown": ""
+      "unknown": "未知"
     },
     "recording-rule": {
       "term": "錄製規則"
@@ -3126,8 +3151,8 @@
       "title": "還原為之前的體驗"
     },
     "route-timings": {
-      "error-format": "",
-      "error-zero": ""
+      "error-format": "持續時間格式無效。必須為 {number}{time_unit}",
+      "error-zero": "必須大於零"
     },
     "routing": {
       "routing": "路由"
@@ -3211,6 +3236,7 @@
         "group-name": "評估群組名稱",
         "group-text": "所選群組中的所有規則都會每 {{evaluateEvery}} 評估一次。",
         "grouped-rule-description": "",
+        "interval-description": "",
         "interval-label": "評估間隔",
         "new-group": "新的評估群組",
         "pause": {
@@ -3235,7 +3261,7 @@
           "link-title": "警報規則評估"
         },
         "keep-firing-for": {
-          "label-description": "即使不再違反閾值條件，警報仍將繼續顯示為觸發的期間。選擇「無」表示警報將立即恢復正常。",
+          "label-description": "",
           "label-text": "保持觸發"
         },
         "pending-period": "待處理期間"
@@ -3309,12 +3335,16 @@
     },
     "rule-list": {
       "configure-datasource": "設定",
+      "data-source-filter": {
+        "error-description": "",
+        "error-title": ""
+      },
       "datasource-managed-notice": {
         "action": "在 Prometheus Alerting 中檢視規則",
         "body": "這裡不再顯示其警示和錄製規則。",
         "inline-action": "檢視",
-        "inline-unknown-count": "",
-        "title-unknown-count": "",
+        "inline-unknown-count": "資料來源由 Prometheus Alerting 外掛程式管理",
+        "title-unknown-count": "資料來源由 Prometheus Alerting 外掛程式管理",
         "inline_other": "{{count}} 個資料來源由 Prometheus Alerting 外掛程式管理",
         "title_other": "{{count}} 個資料來源由 Prometheus Alerting 外掛程式管理"
       },
@@ -3363,8 +3393,8 @@
         "title": "警報規則"
       },
       "rules-sources-error": {
-        "body": "",
-        "title": ""
+        "body": "結果中缺少由資料來源管理的規則。",
+        "title": "無法載入資料來源清單"
       },
       "toggle": {
         "use-new-experience": "使用新體驗",
@@ -3376,7 +3406,7 @@
     },
     "rule-list-errors": {
       "cloud-rulessource-errors-title-errors-loading-rules": "載入規則時發生錯誤",
-      "failed-to-load-data-sources": "",
+      "failed-to-load-data-sources": "無法載入資料來源：",
       "failed-to-load-grafana-rules-config": "無法載入 Grafana 規則設定：",
       "failed-to-load-grafana-rules-state": "無法載入 Grafana 規則狀態：",
       "failed-to-load-rules-config": "無法從 <2>{{dataSource}}</2> 載入規則設定",
@@ -3392,7 +3422,8 @@
         "switch-button": "切換至新清單",
         "title": "此版本的警示規則清單已停用"
       },
-      "expand-all": "展開全部"
+      "expand-all": "展開全部",
+      "loading": ""
     },
     "rule-list-v2": {
       "import-to-gma": "匯入警示規則"
@@ -3620,7 +3651,7 @@
     "settings": {
       "auto-sync": {
         "action-disable": "停用同步",
-        "action-enable": "",
+        "action-enable": "啟用同步",
         "add-datasource-link": "新增 Mimir 資料來源",
         "badge-active": "啟用",
         "badge-failing": "同步失敗",
@@ -3644,7 +3675,7 @@
         "orphan-warning-title": "找不到已設定的資料來源",
         "picker-empty": "沒有可用的 Mimir 或 Cortex 資料來源",
         "picker-label": "資料來源",
-        "picker-locked-description": "",
+        "picker-locked-description": "停用同步功能，即可選擇其他資料來源。",
         "picker-placeholder": "選擇 Mimir 或 Cortex Alertmanager 資料來源…",
         "read-error-message": "無法載入自動同步設定：{{-error}}",
         "read-error-title": "無法載入自動同步設定",
@@ -3655,10 +3686,10 @@
         "staged-conflict-active-title": "自動同步未執行",
         "staged-conflict-body": "Grafana 一次只能保留一個已匯入的設定，而 {{identifier}} 目前占用了該位置。請在下方將其提升為正式設定或還原，以供自動同步使用。",
         "staged-conflict-title": "設定處於暫存狀態時，無法使用自動同步",
-        "stopped-description": "",
+        "stopped-description": "自動同步已關閉。這是上次同步的設定，不會再變更。啟用同步功能以繼續更新此設定，或將其正式套用或還原。",
         "sync-failed-title": "上次嘗試同步失敗",
         "title": "自動同步設定",
-        "waiting-first-sync": ""
+        "waiting-first-sync": "正在等待首次同步。這通常需要一至兩分鐘。"
       },
       "import": {
         "any": "任何",
@@ -3691,9 +3722,9 @@
           "rules-note-body": "警報規則和記錄規則已作為 Grafana 管理的規則生效，使設定生效只會合併上述 Alertmanager 資源。",
           "success-body": "已將匯入的資源合併至您的即時設定。",
           "success-title": "設定已提升",
-          "sync-ini-managed-body": "",
+          "sync-ini-managed-body": "Grafana 會持續從 grafana.ini 中指定的資料來源同步設定。移除該鍵即可停止同步，並再次匯入通知設定。",
           "sync-ini-managed-title": "設定已提升，但自動同步仍處於作用中狀態",
-          "sync-not-cleared-body": "",
+          "sync-not-cleared-body": "無法清除自動同步設定。請在警示設定中停用自動同步功能，以再次匯入通知設定。",
           "sync-not-cleared-title": "設定已提升，但仍設定了自動同步",
           "sync-stops-body": "合併後，這些資源會成為一般 Grafana 資源，並停止追蹤資料來源。自動同步也會在合併過程中關閉。",
           "sync-stops-title": "這將停止自動同步",
@@ -3703,7 +3734,7 @@
           "merge-templates_other": "已新增範本",
           "merge-time-intervals_other": "已新增時間間隔"
         },
-        "promote-button": "",
+        "promote-button": "推廣",
         "resources": "資源",
         "revert": {
           "body": "這會從 Grafana 移除已匯入設定的暫存副本。",
@@ -4346,7 +4377,7 @@
     "unified-alert-list": {
       "clear": "清除",
       "text-loading": "正在載入…",
-      "title-rules-source-list-error": ""
+      "title-rules-source-list-error": "無法載入由資料來源管理的規則"
     },
     "unified-alert-list-panel": {
       "body-permission-required": "抱歉，您沒有讀取警示規則的權限。",
@@ -4949,10 +4980,10 @@
       "owned-by": "擁有者："
     },
     "folder-permissions": {
-      "no-access": ""
+      "no-access": "您沒有檢視此資料夾權限的權限。"
     },
     "folder-permissions-exposed": {
-      "not-found": ""
+      "not-found": "無法載入此資料夾。"
     },
     "folder-picker": {
       "accessible-label": "選取資料夾：「{{ label }}」目前已選取",
@@ -5086,6 +5117,24 @@
         "deleted-newest": "已刪除（最新排前）",
         "deleted-oldest": "已刪除（最舊排前）"
       }
+    }
+  },
+  "browse-resources": {
+    "feedback": {
+      "find": "",
+      "layout": "",
+      "missing": "",
+      "other": "",
+      "question": "",
+      "skip": "",
+      "slow": "",
+      "thanks": ""
+    },
+    "redirect": {
+      "dashboards": "",
+      "feedback": "",
+      "notebooks": "",
+      "switch-to-classic-view": ""
     }
   },
   "candlestick": {
@@ -5522,7 +5571,7 @@
       "change-theme": "變更主題",
       "dark-theme": "深色",
       "dashboard-from-template": "來自範本的儀表板",
-      "experimental": "",
+      "experimental": "實驗性",
       "light-theme": "淺色",
       "open-saved-queries": "開啟已儲存的查詢",
       "scopes": "範圍"
@@ -5551,7 +5600,7 @@
       "recent-scopes": "最近的範圍"
     },
     "tags": {
-      "label": ""
+      "label": "標籤"
     }
   },
   "common": {
@@ -5763,36 +5812,36 @@
   },
   "core-kinds": {
     "connection": {
-      "label": "",
-      "label-plural": ""
+      "label": "連線",
+      "label-plural": "連線"
     },
     "dashboard": {
-      "label": "",
-      "label-plural": ""
+      "label": "儀表板",
+      "label-plural": "儀表板"
     },
     "datasource": {
-      "label": "",
-      "label-plural": ""
+      "label": "資料來源",
+      "label-plural": "資料來源"
     },
     "folder": {
-      "label": "",
-      "label-plural": ""
+      "label": "資料夾",
+      "label-plural": "資料夾"
     },
     "librarypanel": {
-      "label": "",
-      "label-plural": ""
+      "label": "資料庫面板",
+      "label-plural": "資料庫面板"
     },
     "notebook": {
-      "label": "",
-      "label-plural": ""
+      "label": "筆記本",
+      "label-plural": "筆記本"
     },
     "playlist": {
-      "label": "",
-      "label-plural": ""
+      "label": "播放清單",
+      "label-plural": "播放清單"
     },
     "repository": {
-      "label": "",
-      "label-plural": ""
+      "label": "儲存庫",
+      "label-plural": "儲存庫"
     }
   },
   "correlations": {
@@ -6008,21 +6057,21 @@
     },
     "composer": {
       "annotation-pin": "評論 {{label}}",
-      "annotation-pin-remove": "",
+      "annotation-pin-remove": "註解 {{label}}，已標記為要移除",
       "apply-undo-title": "助理撰寫器編輯",
       "overlay": {
-        "hint-elements": "",
-        "hint-layer": "",
-        "hint-layer-select": "",
-        "hint-not-removable": "",
-        "hint-panel": "",
-        "hint-panel-select": "",
+        "hint-elements": "拖曳以選取面板",
+        "hint-layer": "按一下以詢問註解相關問題，或拖曳以框選區域",
+        "hint-layer-select": "按一下以詢問註解相關問題，或拖曳以選取",
+        "hint-not-removable": "無法移除內建圖層",
+        "hint-panel": "按一下以詢問面板相關問題，或拖曳以框選區域",
+        "hint-panel-select": "按一下以詢問面板相關問題，或拖曳以選取面板",
         "hint-region": "拖曳以繪製區域",
-        "hint-remove": "",
-        "hint-screenshot": "",
-        "hint-text": "",
-        "hint-variable": "",
-        "hint-variable-select": ""
+        "hint-remove": "按一下以標記為待移除",
+        "hint-screenshot": "拖曳以擷取區域",
+        "hint-text": "選取文字以詢問相關問題",
+        "hint-variable": "按一下以詢問變數相關問題，或拖曳以框選區域",
+        "hint-variable-select": "按一下以詢問變數相關問題，或拖曳以選取"
       },
       "region": "區域",
       "untitled-panel": "面板 {{panelId}}",
@@ -6206,7 +6255,7 @@
       }
     },
     "edit": {
-      "mobile-not-available": ""
+      "mobile-not-available": "小螢幕不支援儀表板編輯功能。請切換至較大的螢幕以繼續。"
     },
     "edit-actions": {
       "add": "新增 {{typeName}}",
@@ -6272,6 +6321,8 @@
       "variable-adhoc-enable-group-by": "變更變數分組依據選項",
       "variable-allow-custom-value": "變更變數允許自訂值",
       "variable-constant-value": "變更變數值",
+      "variable-create-folder": "",
+      "variable-create-global": "",
       "variable-custom-all-value": "變更變數自訂所有數值",
       "variable-datasource": "變更變數資料來源",
       "variable-datasource-name-filter": "變更變數名稱篩選條件",
@@ -6299,10 +6350,10 @@
       "add-visualization-body": "選取資料來源，然後使用圖表、統計資料及表格查詢並將資料可視化，或建立清單、標記及其他小工具。",
       "add-visualization-button": "新增可視化",
       "add-visualization-header": "透過新增可視化來啟動您的新儀表板",
-      "assistant-limit-reached": "",
+      "assistant-limit-reached": "您已用完本月助理提示的使用額度。",
       "assistant-placeholder": "描述您的儀表板。這將開啟助理聊天，並開始對話。",
-      "assistant-placeholder-template": "",
-      "assistant-sign-in": "",
+      "assistant-placeholder-template": "新增變更，或直接傳送",
+      "assistant-sign-in": "登入以使用助理。",
       "auto-grid": "自動網格",
       "auto-grid-description": "面板調整大小以調整並形成統一的網格",
       "build-assistant": "使用助理建立您的儀表板",
@@ -6313,11 +6364,11 @@
       "import-a-dashboard-header": "匯入儀表板",
       "import-dashboard-button": "匯入儀表板",
       "layout-default-hint": "所選版面配置也將用作所有新分頁和列的預設版面。您可以稍後在「儀表板設定」>「一般」中變更此設定。",
-      "mobile-not-available": "",
+      "mobile-not-available": "小螢幕不支援建立新的儀表板。請切換至較大的螢幕以繼續。",
       "or-start-blank": "或者自行建立",
       "select-layout-header": "選取版面",
-      "templates-empty": "",
-      "templates-title": "",
+      "templates-empty": "沒有可用的範本",
+      "templates-title": "從範本開始",
       "title": "新儀表板"
     },
     "errors": {
@@ -6422,7 +6473,7 @@
       }
     },
     "get-var-mapping-option-overrides": {
-      "uses-variables": ""
+      "uses-variables": "此選項使用變數"
     },
     "inspect": {
       "data-tab": "資料",
@@ -6522,12 +6573,6 @@
     },
     "modes": {
       "agent-edit": "代理程式編輯",
-      "composer": "撰寫器",
-      "composer-description": "",
-      "composer-no-permission": "您需要權限才能編輯此儀表板。",
-      "composer-opening": "",
-      "composer-save-first": "在使用撰寫器之前，請先儲存儀表板。",
-      "composer-unsupported": "目前此儀表板無法使用撰寫器。",
       "current": "儀表板模式：{{mode}}",
       "discard": "捨棄變更",
       "discard-body": "此操作將還原上次儲存的儀表板。",
@@ -6643,8 +6688,8 @@
       "try-again-later": "稍後再試"
     },
     "quick-edits": {
-      "close": "",
-      "presets-unavailable": ""
+      "close": "關閉",
+      "presets-unavailable": "此面板的資料沒有可顯示的樣式"
     },
     "remove-panel": {
       "text": {
@@ -6711,7 +6756,7 @@
           "title": "標題"
         },
         "section-annotations": {
-          "title": ""
+          "title": "註解"
         },
         "section-filters": {
           "title": "篩選條件"
@@ -6773,8 +6818,8 @@
           "title": "貼上面板"
         },
         "question": {
-          "label": "",
-          "tooltip": ""
+          "label": "問題",
+          "tooltip": "新增供檢視者詢問面板相關資訊的問題"
         },
         "row": {
           "add-label": "新增列",
@@ -6799,9 +6844,9 @@
         "display": "在以下方地方顯示註解控制項",
         "display-options": {
           "controls-menu": "控制選單",
-          "controls-menu-description": "",
+          "controls-menu-description": "開啟控制項選單時顯示",
           "hidden": "隱藏",
-          "hidden-description": ""
+          "hidden-description": "僅在編輯模式下顯示"
         },
         "enabled": "已啟用",
         "enabled-description": "啟用後，每次儀表板重新整理時都會發出註解查詢",
@@ -6837,7 +6882,7 @@
         "global-section": "全球",
         "load-error": "無法載入全域變數和資料夾變數。",
         "pane-header": "全域或資料夾變數",
-        "required-by": "",
+        "required-by": "由 {{names}} 要求",
         "select-all-folder": "所有資料夾",
         "select-all-global": "所有全域"
       },
@@ -6899,7 +6944,7 @@
         "objects": "對象",
         "panel": "面板",
         "panels": "面板",
-        "question": "",
+        "question": "問題",
         "row": "列",
         "rows": "列",
         "section-filters-set": "篩選條件",
@@ -6907,7 +6952,7 @@
         "tabs": "分頁",
         "variable": "{{type}}變數",
         "variable-set": "變數",
-        "selected-panels_other": ""
+        "selected-panels_other": "{{count}} 個面板"
       },
       "export": {
         "title": "匯出"
@@ -6951,32 +6996,35 @@
         }
       },
       "questions": {
-        "add-question": "",
-        "description-dashboard": "",
-        "description-row": "",
-        "description-tab": "",
-        "new-question": "",
-        "placeholder": "",
-        "question": "",
-        "question-title": "",
-        "question-title-description": "",
-        "question-title-placeholder": "",
+        "add-question": "新增問題",
+        "description-dashboard": "檢視者可以透過此問題詢問此儀表板的相關資訊。",
+        "description-row": "檢視者可以透過此問題詢問此列中面板的相關資訊。",
+        "description-tab": "檢視者可以透過此問題詢問此索引標籤中面板的相關資訊。",
+        "new-question": "新的問題",
+        "placeholder": "與上一個期間相比，有哪些變化？",
+        "question": "問題",
+        "question-title": "標題",
+        "question-title-description": "檢視者會在儀表板上看到此標題，而非問題本身。留空即可顯示問題。",
+        "question-title-placeholder": "有哪些變化？",
+        "show-in-controls-menu": "",
         "sources": {
-          "collapse": "",
-          "description-dashboard": "",
-          "description-row": "",
-          "description-tab": "",
-          "entire-dashboard": "",
-          "expand": "",
-          "label": "",
-          "no-panels": "",
-          "unavailable-panel": "",
-          "untitled-row": "",
-          "untitled-tab": "",
-          "panel-count_other": "",
-          "picked-count_other": ""
+          "collapse": "收合 {{name}}",
+          "description-dashboard": "若未選取任何面板，將根據此儀表板中的所有面板回答問題。",
+          "description-row": "若未選取任何面板，將根據此列中的所有面板回答問題。",
+          "description-tab": "若未選取任何面板，將根據此索引標籤中的所有面板回答問題。",
+          "entire-dashboard": "整個儀表板",
+          "expand": "展開{{name}}",
+          "label": "來源面板",
+          "no-panels": "此儀表板沒有包含可供回答問題之查詢的面板。",
+          "unavailable-panel": "面板 {{panelId}}（無法使用）",
+          "untitled-row": "未命名的列",
+          "untitled-tab": "未命名的索引標籤",
+          "panel-count_other": "{{count}} 個面板",
+          "picked-count_other": "已選取 {{count}} 個面板"
         },
-        "title": ""
+        "title": "問題",
+        "title-above-dashboard": "",
+        "title-controls-menu": ""
       },
       "row": {
         "header": {
@@ -7033,7 +7081,28 @@
           "preview": "預覽"
         },
         "remove": "移除",
-        "required-by": "",
+        "required-by": "由 {{names}} 要求",
+        "scope": {
+          "changed-while-creating": "",
+          "create-description": "",
+          "create-folder": "",
+          "create-global": "",
+          "creating": "",
+          "dashboard": "",
+          "dashboard-description": "",
+          "folder": "",
+          "folder-description": "",
+          "folder-note": "",
+          "global": "",
+          "global-description": "",
+          "global-note": "",
+          "keep-on-dashboard": "",
+          "label": "",
+          "name-taken-folder": "",
+          "name-taken-global": "",
+          "name-taken-in-dashboard-folder": "",
+          "not-added": ""
+        },
         "selection-options": {
           "allow-custom-values": "允許自訂值",
           "allow-custom-values-description": "允許使用者輸入數值",
@@ -7113,7 +7182,7 @@
           }
         },
         "section-annotations": {
-          "title": ""
+          "title": "註解"
         },
         "section-filters": {
           "title": "篩選條件"
@@ -7200,8 +7269,8 @@
       "playlist-next": "前往下一個儀表板",
       "playlist-previous": "前往上一個儀表板",
       "playlist-stop": "停止播放清單",
-      "redo": "",
-      "redo-action": "",
+      "redo": "重做",
+      "redo-action": "重做：{{action}}",
       "save-as-template": {
         "label": "儲存為範本"
       },
@@ -7220,8 +7289,8 @@
       "star-added": "已新增至星號標記",
       "star-remove-error": "無法從星號標記中移除",
       "star-removed": "已從星號標記中移除",
-      "undo": "",
-      "undo-action": "",
+      "undo": "復原",
+      "undo-action": "復原：{{action}}",
       "unlink-library-panel": "取消連結資料庫面板",
       "unlink-library-panel-short": "取消連結"
     },
@@ -7238,8 +7307,8 @@
     },
     "transformation-operation-row": {
       "body-delete": "請注意，移除一個轉換可能會破壞其他轉換。如果只有一個轉換，您將返回主選擇畫面。",
-      "expander-close": "",
-      "expander-open": "",
+      "expander-close": "收合轉換列 {{number}} - {{name}}",
+      "expander-open": "展開轉換列 {{number}} - {{name}}",
       "render-actions": {
         "confirmText-delete": "刪除",
         "title-debug": "除錯",
@@ -7324,7 +7393,7 @@
   },
   "dashboard-library": {
     "card": {
-      "attach-template-button-label": "",
+      "attach-template-button-label": "附加範本：{{title}}",
       "community-badge": "社群",
       "customize-with-assistant-button": "使用助理進行自訂",
       "customize-with-assistant-button-label": "使用助理進行自訂：{{title}}",
@@ -7341,9 +7410,9 @@
       "edit-template-menu-item": "編輯",
       "more-actions-label": "更多動作，適用於{{title}}",
       "no-preview": "無預覽可用",
-      "preview-template-button": "",
-      "preview-template-button-label": "",
-      "provisioned-by-grafana": "",
+      "preview-template-button": "預覽",
+      "preview-template-button-label": "預覽範本：{{title}}",
+      "provisioned-by-grafana": "<0>佈建者：</0> Grafana",
       "use-template-button": "使用範本",
       "use-template-button-label": "使用範本：{{title}}",
       "view-dashboard-button": "檢視儀表板",
@@ -7379,8 +7448,8 @@
       "creator-placeholder": "依建立者篩選",
       "search-placeholder": "搜尋",
       "sort": {
-        "asc": "",
-        "desc": ""
+        "asc": "依字母順序 (A–Z)",
+        "desc": "依字母順序 (Z–A)"
       },
       "sort-placeholder": "排序"
     },
@@ -7431,6 +7500,14 @@
     "no-options": "未找到儀表板",
     "placeholder": "選擇儀表板",
     "unknown-dashboard": "未知儀表板（{{uid}} 個）"
+  },
+  "dashboard-preferences": {
+    "api": {
+      "delete-error": "",
+      "delete-success": "",
+      "save-error": "",
+      "save-success": ""
+    }
   },
   "dashboard-scene": {
     "ad-hoc-filters-variable-editor": {
@@ -7490,8 +7567,8 @@
         "change-annotation-panel-filter": "變更註解面板篩選條件",
         "change-annotation-query": "變更註解查詢"
       },
-      "tooltip-edit-annotation-query": "",
-      "tooltip-edit-annotation-settings": ""
+      "tooltip-edit-annotation-query": "編輯查詢",
+      "tooltip-edit-annotation-settings": "註解設定"
     },
     "annotation-editable-element": {
       "delete-confirm": "刪除註解查詢",
@@ -7574,7 +7651,7 @@
       "duplicate-tooltip": "複製",
       "duplicate-tooltip-disabled": "無法個別複製重複的面板",
       "remove-tooltip": "移除",
-      "required-by": "",
+      "required-by": "由 {{names}} 要求",
       "view": "檢視"
     },
     "conversion-warning-banner": {
@@ -7648,22 +7725,21 @@
         "discard": "捨棄",
         "keep-working": "繼續工作",
         "save": "儲存",
-        "stop-and-leave": "停止並離開",
-        "stop-and-switch": "",
+        "save-as-copy": "",
+        "stop-and-switch": "停止並切換",
         "text": {
-          "composer-stop-editing": "",
-          "leave-composer": "助理仍在變更此儀表板。離開撰寫器將停止該功能。它已完成的變更將會保留。",
+          "composer-stop-editing": "助理仍在變更此儀表板。切換至檢視模式將停止助理的作業。已完成的變更會予以保留。",
           "save-changes-question": "要儲存您的變更嗎？"
         },
         "title": {
-          "composer-stop-editing": "",
-          "leave-composer": "要離開撰寫器嗎？",
+          "composer-stop-editing": "切換至檢視模式？",
           "unsaved-changes": "未儲存變更"
         }
       },
       "text": {
         "edit-panel": "編輯面板",
-        "view-panel": "檢視面板"
+        "view-panel": "檢視面板",
+        "view-panel-with-title": ""
       },
       "title": {
         "dashboard": "儀表板",
@@ -7693,9 +7769,9 @@
         "title-moved": "正在尋找 JSON 模型嗎？"
       },
       "links": {
-        "button-moved": "",
-        "description-moved": "",
-        "title-moved": ""
+        "button-moved": "帶我前往",
+        "description-moved": "連結設定已移至儀表板的側邊欄。",
+        "title-moved": "正在尋找連結設定？"
       },
       "variables": {
         "button-moved": "帶我去那裡",
@@ -7908,7 +7984,7 @@
       "error-invalid-json": "無效的 JSON",
       "error-invalid-layout": "版面配置 JSON 未通過驗證。請檢查 JSON，然後再試一次。",
       "error-invalid-v2-panel": "面板 JSON 未通過驗證。請檢查 JSON，然後再試一次。",
-      "mobile-edit-unavailable": "",
+      "mobile-edit-unavailable": "小螢幕不支援編輯功能",
       "validation-error": "驗證錯誤"
     },
     "interval-variable-form": {
@@ -7934,17 +8010,12 @@
       "resource-validation-error-title": "無法儲存變更",
       "save-and-overwrite": "儲存並覆寫"
     },
-    "legacy": {
-      "empty-transformations-message": {
-        "add-transformation": "新增轉換"
-      }
-    },
     "library-viz-panel-info": {
       "last-edited": "<person />在 {{timeAgo}}前",
       "usage-count_other": "用於 {{count}} 個儀表板"
     },
     "lifecycle": {
-      "ask-assistant-to-update": "",
+      "ask-assistant-to-update": "請助理更新",
       "breadcrumb-pending-changes": "",
       "breadcrumb-unsaved": "",
       "change-added": "已加入",
@@ -7973,7 +8044,7 @@
       "discard-unsaved-failed": "",
       "discard-unsaved-title": "",
       "draft-body": "正在預覽新儀表板，在您儲存之前，只有您可以看到它。",
-      "edited-dashboard": "",
+      "edited-dashboard": "編輯儀表板",
       "pending-body": "",
       "pending-body-source": "",
       "pending-changes-changed": "",
@@ -7984,20 +8055,20 @@
       "preview-changes": "預覽變更",
       "record-pending-change-failed": "",
       "save": "儲存",
-      "save-failed": "",
-      "save-needs-permission": "",
-      "save-pending-body": "",
-      "save-pending-failed": "",
-      "saved-pending": "",
+      "save-failed": "無法儲存變更",
+      "save-needs-permission": "您沒有儲存「{{title}}」的權限，因此只能預覽這些變更，無法儲存。請向管理員申請儲存權限。",
+      "save-pending-body": "所有有存取權限的人員都會看到這些變更。您可以從版本歷程記錄還原先前的版本。",
+      "save-pending-failed": "無法儲存變更。請再試一次，或先比較變更內容。",
+      "saved-pending": "已將您的變更儲存至「{{title}}」",
       "show-original-dashboard": "顯示原始儀表板",
       "unsaved-discarded": "",
       "unsaved-title": "",
-      "save-pending-title_other": ""
+      "save-pending-title_other": "將 {{count}} 項變更儲存至「{{title}}」？"
     },
     "link-edit-actions": {
       "add-link": "新增連結",
       "remove-link": "移除連結",
-      "tooltip-links-settings": "",
+      "tooltip-links-settings": "連結設定",
       "update-link": "更新連結"
     },
     "link-editable-element": {
@@ -8052,17 +8123,17 @@
       "tooltip-remove-option": "移除選項"
     },
     "panel-actions-popover": {
-      "aria-label": "",
-      "edit": "",
-      "edit-tooltip-disabled": "",
-      "expand": "",
-      "explore": "",
-      "more-actions": "",
-      "remove": "",
-      "remove-confirm": "",
-      "remove-tooltip-disabled": "",
-      "restore-size": "",
-      "settings": ""
+      "aria-label": "面板操作",
+      "edit": "編輯視覺化 (e)",
+      "edit-tooltip-disabled": "無法個別編輯重複面板",
+      "expand": "展開 (v)",
+      "explore": "探索 (p x)",
+      "more-actions": "更多動作",
+      "remove": "移除 (p r)",
+      "remove-confirm": "移除",
+      "remove-tooltip-disabled": "無法個別移除重複面板",
+      "restore-size": "還原大小 (v)",
+      "settings": "面板設定"
     },
     "panel-data-alerting-tab": {
       "tab-label": "警示"
@@ -8095,12 +8166,12 @@
       "title-delete-all-transformations": "是否要刪除所有轉換？"
     },
     "panel-edit-actions": {
-      "no-quick-edits": "",
-      "show-panel-actions": "",
-      "show-quick-edits": "",
-      "tooltip-edit-panel-visualization": "",
-      "tooltip-panel-settings": "",
-      "panels-selected_other": ""
+      "no-quick-edits": "此面板沒有可快速編輯的設定",
+      "show-panel-actions": "返回面板操作",
+      "show-quick-edits": "快速編輯",
+      "tooltip-edit-panel-visualization": "編輯視覺化",
+      "tooltip-panel-settings": "面板設定",
+      "panels-selected_other": "已選取 {{count}} 個面板"
     },
     "panel-edit-controls": {
       "table-view-aria-label-toggletableview": "切換表格檢視",
@@ -8212,18 +8283,18 @@
       "static-options-legend": "靜態選項"
     },
     "question-actions": {
-      "add": "",
-      "remove": "",
-      "reorder": "",
-      "update": ""
+      "add": "新增問題",
+      "remove": "移除問題",
+      "reorder": "重新排序問題",
+      "update": "變更問題"
     },
     "question-edit": {
-      "delete-confirm": "",
-      "delete-text": "",
-      "delete-title": ""
+      "delete-confirm": "刪除問題",
+      "delete-text": "確定要刪除 {{name}} 嗎？",
+      "delete-title": "刪除問題"
     },
     "question-edit-actions": {
-      "tooltip-question-settings": ""
+      "tooltip-question-settings": "問題設定"
     },
     "refresh-select": {
       "options": {
@@ -8251,10 +8322,10 @@
       "title-restore-version": "還原版本"
     },
     "row-edit-actions": {
-      "copy-disabled": "",
-      "delete-disabled": "",
-      "duplicate-disabled": "",
-      "tooltip-row-settings": ""
+      "copy-disabled": "無法個別複製重複列",
+      "delete-disabled": "無法個別刪除重複列",
+      "duplicate-disabled": "無法個別複製重複列",
+      "tooltip-row-settings": "列設定"
     },
     "sandbox-consent": {
       "allow": "允許",
@@ -8446,10 +8517,10 @@
       "value-pair-type-description": "選擇開關狀態的值類型"
     },
     "tab-edit-actions": {
-      "copy-disabled": "",
-      "delete-disabled": "",
-      "duplicate-disabled": "",
-      "tooltip-tab-settings": ""
+      "copy-disabled": "無法個別複製重複索引標籤",
+      "delete-disabled": "無法個別刪除重複索引標籤",
+      "duplicate-disabled": "無法個別建立重複索引標籤的副本",
+      "tooltip-tab-settings": "索引標籤設定"
     },
     "text-box-variable": {
       "name-default-value": "預設值"
@@ -8543,15 +8614,15 @@
     "variable-edit-actions": {
       "edit-custom-values": "編輯值",
       "edit-query": "編輯查詢",
-      "tooltip-filter-settings": "",
-      "tooltip-variable-settings": ""
+      "tooltip-filter-settings": "篩選條件設定",
+      "tooltip-variable-settings": "變數設定"
     },
     "variable-editable-element": {
       "delete-confirm": "刪除變數",
       "delete-text": "確定要刪除 {{name}} 嗎？",
       "delete-title": "刪除變數",
       "remove-confirm": "移除",
-      "remove-required": "",
+      "remove-required": "{{name}}需要使用{{names}}",
       "remove-text": "您是否確定要移除：{{name}}？",
       "remove-title": "移除變數"
     },
@@ -8638,8 +8709,8 @@
     },
     "viz-and-data-pane": {
       "aria-label-open-query-pane": "開啟查詢窗格",
-      "open-query-pane": "",
-      "open-sidebar": "",
+      "open-query-pane": "開啟查詢窗格",
+      "open-sidebar": "開啟側邊欄",
       "tooltip-open-query-pane": "開啟查詢窗格"
     },
     "viz-panel-links-renderer": {
@@ -8677,6 +8748,8 @@
       "editable-description": "設定為唯讀以停用所有編輯。重新載入儀表板以使變更生效",
       "editable-label": "可编辑",
       "folder-label": "資料夾",
+      "hide-controls-in-kiosk-description": "",
+      "hide-controls-in-kiosk-label": "",
       "panel-options-graph-tooltip-description": "控制不同面板上的工具提示和游標懸停醒目提示行為。重新載入儀表板以使變更生效",
       "panel-options-graph-tooltip-label": "圖形工具提示",
       "panel-options-label": "面板選項",
@@ -8792,10 +8865,10 @@
   "data-sources": {
     "datasource-add-button": {
       "label": "新增資料來源",
-      "setup-assistant": "",
-      "setup-assistant-description": "",
-      "setup-manually": "",
-      "setup-manually-description": ""
+      "setup-assistant": "使用助理設定",
+      "setup-assistant-description": "引導式設定",
+      "setup-manually": "手動設定",
+      "setup-manually-description": "自行完成所有設定"
     },
     "empty-state": {
       "message": "沒有找到資料來源"
@@ -8927,7 +9000,7 @@
     },
     "edit-data-source-actions": {
       "add-favorite": "新增至收藏夾",
-      "configure-with-assistant": "",
+      "configure-with-assistant": "使用助理進行設定",
       "explore-data": "探索資料",
       "open-in-explore": "在「探索」檢視畫面中開啟",
       "remove-favorite": "從收藏夾中移除"
@@ -10032,17 +10105,17 @@
     }
   },
   "feature-control": {
-    "add-new-flag": "",
+    "add-new-flag": "新增新的旗標覆寫",
     "button": {
       "aria-label": "功能控制項",
       "close-tooltip": "關閉功能控制項",
       "open-tooltip": "開啟功能控制項"
     },
-    "cancel-flag": "",
-    "close": "",
+    "cancel-flag": "取消",
+    "close": "關閉",
     "delete-flag": "刪除",
     "description": "為了測試和開發目的，在本機覆寫前端功能標記。",
-    "disable-overrides": "",
+    "disable-overrides": "停用覆蓋",
     "dismiss": {
       "label": "移除使用者介面和工具列按鈕",
       "tooltip": "任何已定義的功能標記覆寫都將保持有效狀態。<br/>在網址中使用 <3>{{ param }}</3> 以再次啟用 UI。"
@@ -10056,14 +10129,14 @@
     "ofrep-reason": "原因：<2>{{reason}}</2>",
     "ofrep-variant": "變體：<2>{{variant}}</2>",
     "override-status": {
-      "different": "",
-      "new": "",
-      "same": ""
+      "different": "與評估值不同",
+      "new": "設定原本不會經過評估的值",
+      "same": "與評估值相符"
     },
-    "restore-overrides": "",
+    "restore-overrides": "還原覆寫",
     "save-flag": "儲存",
-    "suspended-warning": "",
-    "suspended-warning-body": "",
+    "suspended-warning": "覆寫已暫時停用",
+    "suspended-warning-body": "旗標目前的評估結果為其預設值。還原覆寫即可重新啟用。",
     "title": "功能控制項"
   },
   "folder-filter": {
@@ -10071,7 +10144,7 @@
     "select-placeholder": "按資料夾篩選"
   },
   "folder-picker": {
-    "read-only-folder-tooltip": ""
+    "read-only-folder-tooltip": "您無法在此資料夾中建立儀表板"
   },
   "folders": {
     "api": {
@@ -10524,20 +10597,20 @@
     },
     "quick-edits": {
       "presets": {
-        "title": ""
+        "title": "樣式"
       },
       "range": {
-        "auto": "",
-        "title": ""
+        "auto": "自動",
+        "title": "最小／最大"
       },
       "thresholds": {
-        "base-only": "",
-        "title": ""
+        "base-only": "僅基準",
+        "title": "臨界值"
       },
       "unit": {
-        "none": "",
-        "title": "",
-        "with-decimals_other": ""
+        "none": "無",
+        "title": "單位",
+        "with-decimals_other": "{{unit}}，小數點後 {{count}} 位"
       }
     },
     "valueFormats": {
@@ -11042,6 +11115,7 @@
       "legend": {
         "category": "圖例",
         "description-limit": "限制預設顯示的項目數量",
+        "description-sort-by": "",
         "description-values": "選擇要在圖例中顯示的值或計算",
         "mode-options": {
           "label-list": "清單",
@@ -11051,6 +11125,8 @@
         "name-mode": "模式",
         "name-overflow": "溢流",
         "name-placement": "放置",
+        "name-sort-by": "",
+        "name-sort-direction": "",
         "name-values": "值",
         "name-visibility": "可見性",
         "name-width": "寬度",
@@ -11058,14 +11134,22 @@
           "label-ellipsis": "省略",
           "label-wrap": "斷行"
         },
+        "placeholder-sort-by": "",
         "placeholder-width": "自動、像素或 %（例如 220 或 35%）",
         "placement-options": {
           "label-bottom": "底部",
           "label-right": "靠右"
         },
         "quick-edit": {
-          "hidden": "",
-          "values_other": ""
+          "hidden": "隱藏",
+          "values_other": "{{count}} 個值"
+        },
+        "sort-by-options": {
+          "label-name": ""
+        },
+        "sort-direction-options": {
+          "label-ascending": "",
+          "label-descending": ""
         }
       },
       "stacking": {
@@ -11083,8 +11167,8 @@
       "tooltip": {
         "category": "工具提示",
         "description-hover-proximity": "游標必須距離某個點多近（以像素為單位）才能觸發工具提示",
-        "description-max-height": "",
-        "description-max-width": "",
+        "description-max-height": "工具提示的最大高度，以像素為單位",
+        "description-max-width": "工具提示的最大寬度，以像素為單位",
         "modeOptions": {
           "label-all": "全部",
           "label-hidden": "隱藏",
@@ -11114,8 +11198,8 @@
       "clear-button": "清空選項"
     },
     "code-mirror": {
-      "diff-modified": "",
-      "diff-original": "",
+      "diff-modified": "已修改",
+      "diff-original": "原始",
       "error-label": "CodeMirror 編輯器無法載入",
       "language-load-failed": "語法醒目提示無法載入",
       "language-load-failed-description": "編輯器將繼續，但不會有特定語言的功能。",
@@ -11163,7 +11247,7 @@
       "one-click": "一鍵"
     },
     "data-link-menu-items": {
-      "link": ""
+      "link": "連結"
     },
     "data-links-inline-editor": {
       "add-link": "新增連結",
@@ -11590,8 +11674,8 @@
         "unbounded": "無限制"
       },
       "reorder-column-label": "重新排序 {{columnName}}",
-      "row-number": "",
-      "row-number-column": "",
+      "row-number": "列編號",
+      "row-number-column": "列編號",
       "show-column-label": "顯示 {{columnName}}",
       "sort-by-column": "按欄 {{column}} 排序",
       "sort-by-column-ascending": "按欄 {{column}} 以升序排序",
@@ -11606,7 +11690,7 @@
       "wrapping-disabled-warning": "由於某個值過長，此欄位的文字自動換行功能已停用。使用「檢查值」以檢視完整內容。"
     },
     "tag": {
-      "remove": ""
+      "remove": "移除標籤：{{name}}"
     },
     "tags": {
       "list-label": "標籤"
@@ -12051,8 +12135,8 @@
           },
           "website-monitoring": {
             "cta": "開始設定",
-            "description": "",
-            "title": ""
+            "description": "從使用者所在位置測量可用性、速度及關鍵使用者操作流程。",
+            "title": "監控網站的使用者體驗"
           }
         },
         "show-less": "顯示更少指南",
@@ -12090,19 +12174,19 @@
       "filter-apps": "應用程式",
       "filter-dashboards": "儀表板",
       "filter-explore": "探索",
-      "filter-folders": "",
+      "filter-folders": "資料夾",
       "filter-label": "僅顯示",
-      "filter-notebooks": "",
+      "filter-notebooks": "筆記本",
       "filter-pages": "頁面",
-      "filter-playlists": "",
+      "filter-playlists": "播放清單",
       "kind-alerting": "警報",
       "kind-app": "應用程式",
       "kind-dashboard": "儀表板",
       "kind-explore": "探索",
-      "kind-folder": "",
-      "kind-notebook": "",
+      "kind-folder": "資料夾",
+      "kind-notebook": "筆記本",
       "kind-page": "頁面",
-      "kind-playlist": "",
+      "kind-playlist": "播放清單",
       "loading": "正在載入您最近的活動……"
     },
     "recommendations": {
@@ -12179,10 +12263,10 @@
       "switchSolution": "切換解決方案",
       "synthetic-monitoring": {
         "action": "啟用綜合監控",
-        "context": "",
-        "description": "",
+        "context": "服務的終端使用者可觀測性",
+        "description": "從全球各地執行瀏覽器、API 和網路檢查，以追蹤可用性、速度及關鍵使用者操作流程。",
         "setup-action": "建立您的第一個檢查",
-        "title": ""
+        "title": "從使用者的角度查看應用程式"
       },
       "title": "針對您的堆疊的建議"
     },
@@ -12270,7 +12354,7 @@
       },
       "synthetics": {
         "create-check": "建立檢查",
-        "description": "",
+        "description": "透過遍布全球的探查站點，監控端點和使用者操作流程的數位體驗。",
         "failing-worst": "{{check}} 為 {{percent}}%",
         "filter": {
           "instances": "略過目標",
@@ -12687,7 +12771,7 @@
     },
     "description-allow-download": "啟用控制項時，在顯示器上顯示下載記錄的選項。",
     "description-enable-field-selector": "實驗性。顯示一個元件，用於管理記錄中顯示的欄位。",
-    "description-enable-infinite-scrolling": "",
+    "description-enable-infinite-scrolling": "實驗性。捲動至日誌清單的邊緣即可要求更多結果。",
     "description-enable-logs-highlighting": "使用預先定義的著色方案，來突顯記錄行中的相關部分。",
     "description-order": "先顯示最新或最舊的記錄。選取「最舊記錄優先」時，檢視畫面會自動捲動至最下方的最新記錄。",
     "description-prettify-json": "使用縮排和換行來格式化 JSON 記錄項目。",
@@ -12735,7 +12819,7 @@
       "error": {
         "diagnose-with-assistant": "使用助理診斷",
         "error-details": "錯誤詳細資料",
-        "expand-stacktrace": ""
+        "expand-stacktrace": "展開堆疊追蹤"
       }
     },
     "log-labels": {
@@ -13315,6 +13399,9 @@
     },
     "clear": {
       "title": "全部清除"
+    },
+    "toggle-menu": {
+      "aria-label": ""
     }
   },
   "nav": {
@@ -13324,9 +13411,6 @@
     "admin": {
       "subtitle": "管理整個伺服器的設定，以及存取組織、使用者及授權等資源",
       "title": "伺服器管理員"
-    },
-    "agentic-testing": {
-      "title": "代理測試"
     },
     "alert-list-legacy": {
       "title": "警報規則"
@@ -13376,8 +13460,8 @@
       "title": "聯絡點"
     },
     "alerting-recording-rules": {
-      "subtitle": "",
-      "title": ""
+      "subtitle": "預先計算數值並將其記錄為新的時間序列的規則",
+      "title": "記錄規則"
     },
     "alerting-silences": {
       "subtitle": "停止來自一個或多個警報規則的通知",
@@ -13565,7 +13649,7 @@
       "title": "新資料夾"
     },
     "new-grafana-page": {
-      "title": ""
+      "title": "新的 Grafana 頁面"
     },
     "new-notebook": {
       "title": "新筆記本"
@@ -13695,7 +13779,7 @@
     },
     "testing-and-synthetics": {
       "subtitle": "利用 k6 及合成監控深入解析來最佳化效能",
-      "title": "測試與合成"
+      "title": ""
     },
     "upgrading": {
       "title": "統計資料與授權"
@@ -13707,26 +13791,26 @@
   },
   "navigation": {
     "administration-section-nav": {
-      "label": ""
+      "label": "管理"
     },
     "assistant-toolbar-button": {
-      "arrange-window": "",
-      "assistant-page": "",
-      "bottom": "",
-      "floating": "",
-      "left": "",
-      "menu": "",
-      "move": "",
-      "navigation-assistant-page": "",
-      "page-only": "",
-      "pop-out": "",
-      "right": ""
+      "arrange-window": "排列視窗",
+      "assistant-page": "助理和頁面",
+      "bottom": "底部",
+      "floating": "浮動",
+      "left": "左側",
+      "menu": "Grafana 助理版面配置",
+      "move": "移動助理",
+      "navigation-assistant-page": "導覽、助理和頁面",
+      "page-only": "僅頁面",
+      "pop-out": "彈出",
+      "right": "右側"
     },
     "assistant-workspace": {
-      "exit": "",
-      "exit-tooltip": "",
-      "open": "",
-      "open-tooltip": ""
+      "exit": "離開工作空間",
+      "exit-tooltip": "返回先前所在的頁面",
+      "open": "工作空間",
+      "open-tooltip": "開啟助理工作空間"
     },
     "breadcrumbs": {
       "aria-label": "麵包屑"
@@ -13743,7 +13827,7 @@
         "open-all": "開啟 AI 助理和側邊欄應用程式"
       },
       "floating-resize": "調整側邊欄寬度",
-      "floating-resize-height": ""
+      "floating-resize-height": "調整側邊欄高度"
     },
     "help": {
       "aria-label": "說明",
@@ -13781,7 +13865,7 @@
       "tv-alert": "按 ESC 結束資訊站模式"
     },
     "megamenu": {
-      "click-to-dock": "",
+      "click-to-dock": "按一下以停駐",
       "close": "關閉選項",
       "customise": "自訂導覽",
       "customise-cancel": "取消",
@@ -13798,12 +13882,12 @@
       "resize": "",
       "resize-hint": "",
       "resize-value": "",
-      "section-resize": "",
+      "section-resize": "調整導覽區大小",
       "undock": "取消快速存取功能表"
     },
     "megamenu-item": {
       "children-error": "無法載入項目",
-      "children-partial-error": "",
+      "children-partial-error": "無法載入部分項目",
       "collapse-aria-label": "收闔工作階段：{{sectionName}}",
       "expand-aria-label": "展開工作階段：{{sectionName}}",
       "loading-aria-label": "正在載入{{sectionName}}",
@@ -13821,7 +13905,7 @@
     },
     "rss-button": "部落格的最新消息",
     "section-nav-menu": {
-      "label": ""
+      "label": "功能表"
     }
   },
   "news": {
@@ -13917,12 +14001,12 @@
       "code": "代碼",
       "heading": "標題",
       "label": "點選以在上方新增",
-      "more-visualization-options": "",
-      "new-from-saved-queries": "",
+      "more-visualization-options": "更多視覺化選項",
+      "new-from-saved-queries": "從已儲存的查詢建立新項目",
       "paragraph": "段落",
       "prompt": "輸入內容以開始撰寫 — 按下 / 以新增區塊",
-      "saved-query-no-suggestion": "",
-      "saved-query-no-suggestion-detail": "",
+      "saved-query-no-suggestion": "未找到視覺效果",
+      "saved-query-no-suggestion-detail": "查詢未傳回足夠的資料，因此無法建議視覺效果類型。",
       "visualization": "視覺化"
     },
     "cell": {
@@ -13940,21 +14024,21 @@
       "drag-handle": "拖曳以重新排序",
       "duplicate": "複製區塊",
       "frame": {
-        "aria-label-collapsed-titled": "",
-        "aria-label-collapsed-untitled": "",
-        "aria-label-panel-titled": "",
-        "aria-label-panel-untitled": ""
+        "aria-label-collapsed-titled": "已收合的區塊：{{title}}",
+        "aria-label-collapsed-untitled": "已收合的區塊",
+        "aria-label-panel-titled": "視覺化區塊：{{title}}",
+        "aria-label-panel-untitled": "視覺化區塊"
       },
       "markdown": {
         "aria-label-editor": "Markdown",
-        "checklist-item": "",
+        "checklist-item": "檢查清單項目",
         "format-bold": "B",
         "format-italic": "I",
         "format-strikethrough": "S",
         "loading-editor": "正在載入編輯器",
         "tooltip-bold": "粗體",
         "tooltip-bulleted-list": "項目符號清單",
-        "tooltip-checklist": "",
+        "tooltip-checklist": "檢查清單",
         "tooltip-code": "代碼",
         "tooltip-italic": "斜體",
         "tooltip-link": "連結",
@@ -13998,18 +14082,18 @@
       }
     },
     "outline": {
-      "aria-label": "",
-      "pane-header": "",
+      "aria-label": "筆記本大綱",
+      "pane-header": "內容大綱",
       "search": {
-        "no-results": ""
+        "no-results": "未找到您的查詢結果"
       },
       "tree-item": {
-        "collapse": "",
-        "empty": "",
-        "expand": "",
-        "no-title": ""
+        "collapse": "收合 {{label}}",
+        "empty": "（空）",
+        "expand": "展開 {{label}}",
+        "no-title": "<無標題>"
       },
-      "untitled-panel": ""
+      "untitled-panel": "未命名的面板"
     },
     "panel-changes": {
       "confirm-cancel": "取消",
@@ -14019,9 +14103,13 @@
       "confirm-title": "未儲存的面板變更"
     },
     "sidebar": {
-      "outline": {
+      "comments": {
         "title": "",
         "tooltip": ""
+      },
+      "outline": {
+        "title": "外框",
+        "tooltip": "內容大綱"
       }
     }
   },
@@ -14030,8 +14118,8 @@
       "cancel": "取消",
       "card-author": "由{{author}}執行",
       "card-updated": "{{when}} 已更新",
-      "convert-to-absolute": "",
-      "convert-to-absolute-description": "",
+      "convert-to-absolute": "轉換為絕對時間範圍",
+      "convert-to-absolute-description": "鎖定目前相對時間範圍所涵蓋的確切起訖時間。",
       "create-name": "筆記本名稱",
       "create-name-required": "必須輸入筆記本名稱",
       "create-name-taken": "已有同名的筆記本",
@@ -14049,11 +14137,11 @@
       "list-none-read-only": "您目前沒有筆記本，也沒有建立筆記本的權限。",
       "list-truncated": "並非所有筆記本都會顯示。請縮小搜尋範圍以尋找其他筆記本。",
       "lock-time-range-description": "將此視覺化保留在其擷取時所在的視窗中。解鎖後，它會遵循筆記本的時間範圍。",
-      "lock-time-range-short": "",
+      "lock-time-range-short": "鎖定時間範圍",
       "lock-time-ranges": "將面板鎖定在其顯示的時間範圍",
       "lock-time-ranges-description": "將每個視覺化保留在其擷取時所在的視窗中。未鎖定的話，它們會遵循筆記本的時間範圍。",
-      "note-description": "",
-      "note-label": "",
+      "note-description": "已以文字區塊的形式新增至筆記本中面板的前方。",
+      "note-label": "面板上方的文字（選填）",
       "search-placeholder": "依標題搜尋",
       "sort-alphabetical": "依字母順序 (A–Z)",
       "sort-label": "排序筆記本",
@@ -14062,7 +14150,7 @@
       "submit": "新增至筆記本",
       "success": "已將面板新增至 {{title}}",
       "success-cells": "已新增至「{{title}}」",
-      "success-open-link": "",
+      "success-open-link": "開啟筆記本",
       "tag-placeholder": "依標籤篩選",
       "target-description": "選擇要新增面板的位置。",
       "target-existing": "現有筆記本",
@@ -14084,6 +14172,15 @@
       "error-conflict": "其他人已先儲存此筆記本。",
       "error-title": ""
     },
+    "create-page": {
+      "context-title": "",
+      "error": "",
+      "exec-summary": "",
+      "menu": "",
+      "presentation": "",
+      "save-error": "",
+      "title": ""
+    },
     "delete": {
       "body": "您確定要刪除「{{title}}」嗎？",
       "confirm": "刪除",
@@ -14099,7 +14196,8 @@
       "error": "無法匯出筆記本",
       "label": "匯出",
       "pdf": "匯出為 PDF",
-      "pdf-popup-blocked": "您的瀏覽器封鎖了 PDF 匯出分頁"
+      "pdf-popup-blocked": "您的瀏覽器封鎖了 PDF 匯出分頁",
+      "save-error": ""
     },
     "history": {
       "add-block": "新增區塊",
@@ -14195,12 +14293,12 @@
     "view": {
       "available-once-created": "撰寫內容後即可使用",
       "copy-link": "複製連結",
-      "mode-current": "",
-      "mode-edit-description": "",
-      "mode-editing": "",
-      "mode-label": "",
-      "mode-view-description": "",
-      "mode-viewing": "",
+      "mode-current": "筆記本模式：{{mode}}",
+      "mode-edit-description": "編輯文字和面板。",
+      "mode-editing": "編輯",
+      "mode-label": "筆記本模式",
+      "mode-view-description": "檢視並探索筆記本。",
+      "mode-viewing": "檢視",
       "more-actions": "更多動作"
     }
   },
@@ -14242,7 +14340,7 @@
       "assignment-value": "",
       "assignment-value-description": "",
       "color-by-label": "系列顏色依據",
-      "reverse-label": ""
+      "reverse-label": "反轉色彩"
     },
     "number-input": {
       "error-out-of-range": "超出範圍。{{range}}",
@@ -14271,7 +14369,7 @@
         "description-no-value": "沒有數值時顯示的內容",
         "description-value-mappings": "根據輸入值修改顯示文字",
         "name-actions": "動作",
-        "name-ad-hoc": "",
+        "name-ad-hoc": "交叉篩選",
         "name-color-scheme": "配色方案",
         "name-data-links": "資料連結",
         "name-decimals": "小數位數",
@@ -14289,6 +14387,10 @@
         "placeholder-min": "自動",
         "placeholder-unit": "無"
       }
+    },
+    "strings": {
+      "remove-aria-label": "",
+      "remove-item-aria-label": ""
     },
     "units": {
       "clear-tooltip": "清除單元選擇"
@@ -14389,20 +14491,20 @@
     "get-panel-links-variable-suggestions": {
       "label": {
         "all-variables": "所有變數",
-        "current-dashboard-tabs": ""
+        "current-dashboard-tabs": "目前儀表板的索引標籤"
       }
     },
     "header-menu": {
       "add-to-notebook": "新增至筆記本",
       "copy": "複製",
-      "copy-repeated-panel": "",
+      "copy-repeated-panel": "複製重複面板",
       "copy-styles": "複製樣式",
       "download-diagnostics": "下載診斷",
       "duplicate": "重複",
       "edit": "編輯",
       "explore": "探索",
       "get-help": "取得說明",
-      "group-by": "",
+      "group-by": "分組依據…",
       "hide-legend": "隱藏圖例",
       "inspect": "檢測",
       "inspect-data": "資料",
@@ -14471,10 +14573,10 @@
     }
   },
   "panel-adhoc-changes": {
-    "remove-changes": "",
-    "save-to-dashboard": "",
-    "tooltip": "",
-    "undo-title": ""
+    "remove-changes": "移除變更",
+    "save-to-dashboard": "儲存至儀表板",
+    "tooltip": "此面板有影響其檢視畫面的未儲存變更",
+    "undo-title": "儲存檢視變更"
   },
   "panel-data-pane": {
     "try-new-editor": {
@@ -14730,7 +14832,7 @@
       "message": "未找到外掛程式"
     },
     "errors": {
-      "app-plugin-metas-error": ""
+      "app-plugin-metas-error": "無法載入應用程式外掛程式的中繼資料"
     },
     "extensions": {
       "extension-error-alert-description": "檢查主控台以了解有關錯誤的更多詳細資訊。",
@@ -14849,9 +14951,38 @@
       "text-disabled": "已停用"
     },
     "plugin-docs": {
+      "breadcrumb-label": "",
+      "callout": {
+        "caution": "",
+        "important": "",
+        "note": "",
+        "tip": "",
+        "warning": ""
+      },
+      "copy-code": "",
+      "empty": {
+        "title": ""
+      },
+      "error": {
+        "title": ""
+      },
+      "grafana-com-link": "",
+      "loading": "",
+      "nav-heading": "",
+      "nav-version": "",
       "newer-only": {
         "link": "",
         "title": ""
+      },
+      "not-found": {
+        "link": "",
+        "title": ""
+      },
+      "unsupported": {
+        "title": ""
+      },
+      "video": {
+        "play": ""
       }
     },
     "plugin-enterprise-badge": {
@@ -14972,7 +15103,7 @@
       "description-filename": "儀表板的檔案名稱（.json 或 .yaml）",
       "description-folder": "儲存庫中的資料夾。對於儲存庫根目錄留為空白。",
       "description-folder-path": "",
-      "description-folder-with-path": "",
+      "description-folder-with-path": "儲存庫中的資料夾。留空即可使用已設定的儲存庫路徑 ({{path}})。",
       "description-inside-repository": "",
       "error-configured-branch-disabled": "此儲存庫已停用推送至所設定分支的功能",
       "info-branch-disabled": "推送至已設定分支已停用",
@@ -15227,7 +15358,7 @@
       "delete-confirm": "確定要刪除此連線嗎？此動作無法還原。",
       "delete-title": "刪除連線",
       "error-loading": "無法載入連線",
-      "export": "",
+      "export": "匯出",
       "kind-github-app": "GitHub 應用程式",
       "kind-oauth-app": "OAuth 應用程式",
       "no-connections": "未設定任何連線",
@@ -15480,26 +15611,26 @@
       "path-required": "儲存庫路徑為必填"
     },
     "managed-badge": {
-      "actions": "",
+      "actions": "受管理資源的操作",
       "classic-file-provisioning": "管理者：檔案佈建",
-      "file-provisioning": "",
-      "grafana-cloud": "",
+      "file-provisioning": "管理來源：Grafana 設定",
+      "grafana-cloud": "管理者：Grafana Cloud",
       "kubectl": "管理者：Kubectl",
       "manage-repository": "管理儲存庫",
       "plugin": "管理者：外掛程式 {{id}}",
       "provisioned": "已佈建",
-      "read-only": "",
+      "read-only": "唯讀，{{managedBy}}",
       "terraform": "管理者：Terraform",
-      "view-source": "",
+      "view-source": "檢視來源",
       "view-source-file": "檢視來源檔案"
     },
     "managed-by-repository-tooltip": "管理者：儲存庫",
     "managed-by-repository-tooltip-with-title": "管理者：儲存庫 {{title}}",
     "managed-read-only-banner": {
-      "body": "",
-      "title": ""
+      "body": "此資源的設定由 Grafana 外部管理，在此處為唯讀。請在定義此設定的位置進行變更。",
+      "title": "此資源由外部管理"
     },
-    "managed-read-only-tooltip": "",
+    "managed-read-only-tooltip": "此資源由外部管理，且為唯讀",
     "message": {
       "show-less": "顯示更少",
       "show-more": "顯示更多",
@@ -15726,7 +15857,7 @@
       "view-folder": "檢視資料夾"
     },
     "repository-card": {
-      "export": "",
+      "export": "匯出",
       "last-sync": "上次同步：{{date}}",
       "settings": "設定",
       "view": "檢視"
@@ -15838,8 +15969,8 @@
       "header-title": "標題",
       "header-type": "類型",
       "missing-folder-metadata": "缺少資料夾中繼資料檔案",
-      "resource-filter-aria-label": "",
-      "resource-filter-placeholder": "",
+      "resource-filter-aria-label": "依資源類型篩選",
+      "resource-filter-placeholder": "依資源類型篩選",
       "search-placeholder": "按路徑或標題搜尋",
       "source": "來源",
       "status-filter-aria-label": "按狀態篩選",
@@ -16087,15 +16218,15 @@
       "error-save-repository-setting": "無法儲存儲存庫設定"
     },
     "workflow": {
-      "direct-push": "",
-      "direct-push-description": "",
-      "direct-push-description-no-branch": "",
-      "merge-request": "",
-      "merge-request-description": "",
-      "merge-request-description-no-branch": "",
-      "pull-request": "",
-      "pull-request-description": "",
-      "pull-request-description-no-branch": ""
+      "direct-push": "直接推送",
+      "direct-push-description": "變更會直接提交至 {{branch}}。",
+      "direct-push-description-no-branch": "變更會直接提交至同步的分支。",
+      "merge-request": "合併請求",
+      "merge-request-description": "變更會儲存至其他分支，您可以建立合併請求，將變更合併至 {{branch}}。",
+      "merge-request-description-no-branch": "變更會儲存至其他分支，您可以建立合併請求。",
+      "pull-request": "提取請求",
+      "pull-request-description": "變更會儲存至其他分支，您可以建立提取請求，將變更合併至 {{branch}}。",
+      "pull-request-description-no-branch": "變更會儲存至其他分支，您可以建立提取請求。"
     }
   },
   "public-dashboard": {
@@ -16394,11 +16525,13 @@
       "hide-time-override-tooltip": "在設定相對時間或時間偏移時，隱藏面板標題中顯示的時間覆寫。",
       "interval": "間隔",
       "interval-tooltip": "評估的間隔會傳送至資料來源，並用於 $__interval 和 $__interval_ms。",
+      "invalid-time-span": "",
       "max-data-points": "最大資料點",
       "max-data-points-tooltip": "每個序列的最大資料點數。由某些資料來源直接使用，並用於計算自動間隔。",
       "min-interval": "最小間隔",
       "min-interval-tooltip": "間隔的下限。建議設定為寫入頻率，例如，如果您的資料每分鐘寫入一次，則設定為 1 分鐘。",
       "no-limit": "無限制",
+      "region-label": "",
       "relative-time": "相對時間",
       "relative-time-tooltip": "覆寫單個面板的相對時間範圍。例如，要設定最近 5 分鐘，請使用 now-5m。",
       "time-range-max-data-points": "時間範圍/最大資料點",
@@ -16409,15 +16542,15 @@
     "edit-query-name": "編輯查詢名稱",
     "header": {
       "alert": "警示",
-      "enter-stacked-view": "",
-      "exit-stacked-view": "",
+      "enter-stacked-view": "進入堆疊檢視",
+      "exit-stacked-view": "結束堆疊檢視",
       "pending-expression": "選取運算式",
       "pending-expression-cancel": "取消",
       "pending-transformation": "選取轉換",
       "pending-transformation-cancel": "取消",
-      "stacked-view": "",
+      "stacked-view": "堆疊檢視",
       "transformation": "轉換",
-      "showing-items_other": ""
+      "showing-items_other": "正在顯示 {{count}} 個項目"
     },
     "help": {
       "close": "關閉說明",
@@ -16434,38 +16567,55 @@
       "add-query": "新增查詢",
       "message": "新增查詢、運算式或轉換以開始使用"
     },
+    "query-name-input": "",
     "query-options-bar": {
-      "edit-option": "",
-      "inspect-queries": "",
+      "inspect-queries": "檢查查詢",
+      "interval-not-available": "",
       "label": {
-        "interval": "",
-        "max-data-points": "",
-        "min-interval": "",
-        "relative-time": "",
-        "time-shift": ""
+        "interval": "間隔",
+        "max-data-points": "最大資料點",
+        "min-interval": "最小間隔",
+        "relative-time": "相對時間",
+        "time-shift": "時間遷移"
+      },
+      "option-name": {
+        "default": "",
+        "interval-computed": "",
+        "not-set": "",
+        "set": ""
       },
       "placeholder": {
-        "no-limit": ""
+        "no-limit": "無限制"
       },
-      "query-inspector": "",
-      "query-options": ""
+      "query-inspector": "查詢檢查器",
+      "query-options": "查詢選項"
     },
     "sidebar": {
       "add": "新增",
-      "add-below": "在 {{id}} 下方新增",
+      "add-below-card": "",
       "add-expression": "新增運算式",
       "add-expression-disabled": "儀表板資料來源不支援運算式",
       "add-query": "新增查詢",
       "add-saved-query": "新增已儲存的查詢",
       "add-transformation": "新增轉換",
-      "add-transformation-below": "在 {{id}} 下方新增轉換",
+      "add-transformation-below-card": "",
       "alerts-loading": "警示",
-      "card-click": "選取卡片 {{id}}",
-      "card-multi-select": "將卡片 {{id}} 納入批次選取",
+      "card-bulk-select": "",
+      "card-state-disabled": "",
+      "card-state-error": "",
+      "card-state-hidden": "",
       "data": "資料",
+      "drag-announce-cancel": "",
+      "drag-announce-drop": "",
+      "drag-announce-move": "",
+      "drag-announce-outside": "",
+      "drag-announce-start": "",
+      "drag-handle-instructions": "",
+      "drag-handle-label": "",
+      "drag-item-label": "",
       "footer-select": "選取…",
       "footer-select-label": "選取多個項目",
-      "more-add-options": "",
+      "more-add-options": "更多新增選項",
       "new-type": "新 {{type}}",
       "queries-empty": "無查詢或運算式",
       "queries-expressions": "查詢和運算式",
@@ -16478,8 +16628,8 @@
       "footer-items-alert_other": "{{count}} 個警示"
     },
     "stacked": {
-      "heading": "",
-      "heading-with-detail": "",
+      "heading": "{{type}} {{name}}",
+      "heading-with-detail": "{{type}} {{name}}，{{detail}}",
       "scroll-area-aria-label": "堆疊編輯器項目"
     },
     "transformation-debug": {
@@ -16496,7 +16646,8 @@
     },
     "transformation-name": {
       "auto-placeholder": "（自動）",
-      "edit": "編輯轉換名稱"
+      "edit": "編輯轉換名稱",
+      "input": ""
     },
     "validation": {
       "duplicate-name": "查詢名稱已存在",
@@ -16529,7 +16680,7 @@
     "query-editor-not-exported": "資料來源外掛程式不匯出任何查詢編輯器元件"
   },
   "read-only-badge": {
-    "text": ""
+    "text": "唯讀"
   },
   "recent-queries": {
     "error-state": {
@@ -16631,7 +16782,7 @@
       "label": "關閉"
     },
     "refresh-button": {
-      "label": ""
+      "label": "重新整理"
     },
     "tooltip": {
       "interval-selected": "設定自動重新整理間隔",
@@ -17297,7 +17448,35 @@
       "label-none": "無",
       "label-value": "值"
     },
+    "color-style-options": {
+      "label-default": "",
+      "label-fixed": "",
+      "label-gradient": "",
+      "label-solid": "",
+      "label-wash": ""
+    },
+    "comparison": {
+      "basis": "",
+      "down": "",
+      "start": "",
+      "tooltip-down": "",
+      "tooltip-flat": "",
+      "tooltip-up": "",
+      "up": ""
+    },
+    "comparison-options": {
+      "label-full": "",
+      "label-off": "",
+      "label-short": ""
+    },
+    "comparison-value-options": {
+      "label-absolute": "",
+      "label-both": "",
+      "label-percent": ""
+    },
     "description-graph-mode": "統計面板圖表/迷你趨勢圖模式",
+    "description-label-text": "",
+    "description-show-label": "",
     "description-text-mode": "控制是否顯示名稱和數值，還是僅顯示名稱",
     "graph-mode": {
       "options": {
@@ -17312,8 +17491,14 @@
     "name-color-modcolor-mode-options": {
       "label": "彩色模式"
     },
+    "name-color-style": "",
+    "name-comparison": "",
+    "name-comparison-value": "",
+    "name-fixed-color": "",
     "name-graph-mode": "圖表模式",
+    "name-label-text": "",
     "name-layout": "",
+    "name-show-label": "",
     "name-show-percent-change": "顯示百分比變化",
     "name-size": "",
     "name-text-alignment": "文字對齊",
@@ -17325,13 +17510,36 @@
       "label-same-as-value": "與值相同",
       "label-standard": "標準"
     },
+    "placeholder-label-text": "",
     "presets": {
+      "bands": "",
+      "bands-desc": "",
+      "bands-wash": "",
+      "bands-wash-desc": "",
+      "columns": "",
+      "columns-desc": "",
+      "columns-wash": "",
+      "columns-wash-desc": "",
       "horizontal-threshold-value": "水平臨界值",
       "horizontal-threshold-value-desc": "水平，根據臨界值顯示數值色彩，無迷你圖",
       "horizontal-threshold-value-sparkline": "水平臨界值，含迷你圖",
       "horizontal-threshold-value-sparkline-desc": "水平，根據臨界值顯示數值色彩，區域迷你圖",
+      "large": "",
+      "large-desc": "",
+      "large-wash": "",
+      "large-wash-desc": "",
       "list": "清單",
       "list_desc": "精簡水平清單，居中，名稱和數值，迷你圖",
+      "medium": "",
+      "medium-desc": "",
+      "medium-tall": "",
+      "medium-tall-desc": "",
+      "medium-wash": "",
+      "medium-wash-desc": "",
+      "small": "",
+      "small-desc": "",
+      "small-wash": "",
+      "small-wash-desc": "",
       "threshold-background": "臨界值背景",
       "threshold-background-desc": "根據臨界值顯示背景色彩，無迷你圖",
       "threshold-background-sparkline": "臨界值背景，含迷你圖",
@@ -17344,11 +17552,15 @@
       "wide-list-desc": "水平，名稱和數值，區域迷你圖，單色"
     },
     "quick-edits": {
-      "calculation": "",
-      "color": "",
-      "text": "",
-      "text-title-size": "",
-      "text-value-size": ""
+      "calculation": "計算",
+      "color": "色彩",
+      "label-from-data": "",
+      "label-hidden": "",
+      "label-text": "",
+      "show-label": "",
+      "text": "文字",
+      "text-title-size": "標題大小",
+      "text-value-size": "數值大小"
     },
     "size-options": {
       "label-large": "",
@@ -17556,8 +17768,8 @@
     "description-min-column-width": "欄自動調整大小的最小寬度",
     "description-page-size": "每頁的列數。留空時，頁面大小會依面板高度決定。",
     "description-show-columns-sidebar": "使用面板開啟欄管理側邊欄，而非從欄選單開啟",
-    "description-show-row-numbers": "",
-    "description-sparkline-select-time-range": "",
+    "description-show-row-numbers": "顯示各列在目前表格中的位置",
+    "description-sparkline-select-time-range": "拖曳以選取時間範圍。具有資料連結或操作的欄位不支援此功能。",
     "description-styling-from-field": "包含 JSON 物件與 CSS 屬性的欄位",
     "description-tooltip-from-field": "在工具提示中從欄位（無論隱藏或顯示）轉譯儲存格",
     "description-zebra-striping": "每隔一列變更背景色彩",
@@ -17600,9 +17812,9 @@
     "name-min-column-width": "最小欄寬",
     "name-page-size": "頁面大小",
     "name-show-columns-sidebar": "顯示欄側邊欄",
-    "name-show-row-numbers": "",
+    "name-show-row-numbers": "顯示列編號",
     "name-show-table-header": "顯示表格頁首",
-    "name-sparkline-select-time-range": "",
+    "name-sparkline-select-time-range": "啟用時間範圍選取功能",
     "name-sparkline-show-tooltip": "顯示滑鼠懸停工具提示",
     "name-styling-from-field": "欄位的樣式",
     "name-tooltip-from-field": "",
@@ -17771,27 +17983,31 @@
       "aria-label-code-content": "代碼內容"
     },
     "consent-notice": {
-      "review": "",
-      "text_other": ""
+      "review": "檢閱遭封鎖的內容",
+      "text_other": "來自 {{count}} 個來源的外部內容已遭封鎖，正在等待檢視者核准"
     },
     "display-completion": {
-      "color": "",
-      "helper": "",
-      "icon": "",
-      "numeric": "",
-      "percent": "",
-      "prefix": "",
-      "suffix": "",
-      "text": ""
+      "color": "相符值對應的色彩，若無相符的值對應，則使用閾值的色彩",
+      "helper": "目前列中欄位的顯示值：格式化文字、單位，以及值對應或閾值的色彩",
+      "icon": "相符值對應的圖示",
+      "numeric": "以數字表示的值",
+      "percent": "值在所有數值欄位的最小值與最大值之間的相對位置，以 0 至 1 表示，但查詢結果已設定欄位最小值或最大值的情況除外",
+      "prefix": "顯示於值前方的單位，例如 $",
+      "suffix": "顯示於值後方的單位，例如 %",
+      "text": "不含單位的格式化值，或相符值對應的文字"
     },
     "editor": {
       "aria-label-content": "文字內容",
       "aria-label-mode": "文字模式：{{mode}}",
+      "css-file": "",
+      "css-size-warning": "",
+      "edit-file": "",
       "feedback": "提供意見回饋",
       "footer-line-numbers": "行號",
       "format-bold": "B",
       "format-heading": "H",
       "format-italic": "I",
+      "formatting-actions": "",
       "language-plaintext": "純文字",
       "mode-code": "代碼",
       "mode-html": "HTML",
@@ -17835,15 +18051,15 @@
       "title": "文字面板內容"
     },
     "suggestions": {
-      "list": "",
-      "no-data": "",
-      "statistic-field": "",
-      "statistic-last": "",
-      "statistic-max": "",
-      "statistic-mean": "",
-      "statistic-min": "",
-      "statistics": "",
-      "summary": ""
+      "list": "文字 - 清單",
+      "no-data": "無資料",
+      "statistic-field": "欄位",
+      "statistic-last": "最後",
+      "statistic-max": "最大",
+      "statistic-mean": "平均值",
+      "statistic-min": "最小",
+      "statistics": "文字 - 統計資料",
+      "summary": "文字 - 摘要"
     },
     "truncation": {
       "label": "內容已截斷",
@@ -17908,8 +18124,8 @@
       "time-zone-selection": "時區選擇"
     },
     "inline-calendar": {
-      "label": "",
-      "update-inputs": ""
+      "label": "行事曆",
+      "update-inputs": "更新輸入"
     },
     "range-content": {
       "apply-button": "套用時間範圍",
@@ -17930,10 +18146,10 @@
       "zoom-out-tooltip-new": "時間範圍縮小 <br/> t -"
     },
     "tabs": {
-      "absolute": "",
-      "relative": "",
-      "search-label": "",
-      "search-placeholder": ""
+      "absolute": "絕對值",
+      "relative": "相對",
+      "search-label": "搜尋快速範圍",
+      "search-placeholder": "輸入快速時間範圍，例如 3h"
     },
     "time-range": {
       "apply": "套用時間範圍",
@@ -18117,12 +18333,6 @@
     "empty": {
       "add-transformation-body": "在顯示視覺化呈現前，轉換功能允許以各種方式變更資料。<br/>這包括連接資料、重新命名欄位、進行計算、格式化資料以便顯示等。",
       "add-transformation-header": "新增轉換"
-    },
-    "legacy": {
-      "empty": {
-        "add-transformation-body": "在顯示視覺化呈現前，轉換功能允許以各種方式變更資料。<br/>這包括連接資料、重新命名欄位、進行計算、格式化資料以便顯示等。",
-        "add-transformation-header": "開始轉換資料"
-      }
     }
   },
   "transformers": {
@@ -18163,7 +18373,7 @@
           "binary-operation": "二元運算",
           "reduce-row": "減少列",
           "row-index": "列索引",
-          "template": "",
+          "template": "範本",
           "unary-operation": "一元運算"
         }
       },
@@ -18868,16 +19078,16 @@
       }
     },
     "template-options-editor": {
-      "aria-label-insert-field": "",
-      "error-unknown-fields": "",
-      "label-decimals": "",
-      "label-insert-field": "",
-      "label-template": "",
-      "placeholder-decimals": "",
-      "placeholder-insert-field": "",
-      "placeholder-template": "",
-      "tooltip-decimals": "",
-      "tooltip-template": ""
+      "aria-label-insert-field": "插入欄位",
+      "error-unknown-fields": "未知欄位：{{fields}}",
+      "label-decimals": "小數位數",
+      "label-insert-field": "插入欄位",
+      "label-template": "範本",
+      "placeholder-decimals": "自動",
+      "placeholder-insert-field": "選擇欄位",
+      "placeholder-template": "${__data.fields.host}: ${__data.fields.message}",
+      "tooltip-decimals": "範本中數字的小數位數。面板的小數位數設定不適用，因為該設定是在執行轉換後才套用。",
+      "tooltip-template": "將文字和欄位值組合成字串。使用 ${__data.fields.name} 參照欄位。"
     },
     "time-series-table": {
       "description": {
@@ -18991,7 +19201,7 @@
     "current-org-button": "目前",
     "name-column": "名稱",
     "role-column": "角色",
-    "select-org-button": "",
+    "select-org-button": "選取組織",
     "title": "組織"
   },
   "user-picker": {
@@ -19179,7 +19389,7 @@
       "folder-description-folder-only": "將變數範圍設定為您可以編輯的資料夾",
       "folder-label": "資料夾",
       "load-error-title": "無法編輯此變數",
-      "missing-datasource-variable": "",
+      "missing-datasource-variable": "${{name}} 不是全域變數，也不在此資料夾中，因此只有在自行定義 {{name}} 的儀表板中才能解析此變數",
       "moved": "變數已移動",
       "name-exists": "所選資料夾中已存在使用此名稱的變數",
       "save": "儲存",

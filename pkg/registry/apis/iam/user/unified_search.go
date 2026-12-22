@@ -53,7 +53,6 @@ func (c *unifiedSearchClient) Search(ctx context.Context, query SearchQuery) (*i
 		Fields:       []string{resource.SEARCH_FIELD_TITLE, fieldEmail, fieldLogin, fieldLastSeenAt, fieldRole, fieldDisabled, fieldProvisioned, fieldExternalAuthModules, resource.SEARCH_FIELD_CREATED, legacyIDField},
 		ResultFormat: resourcepb.ResourceSearchRequest_FIELD_VALUES,
 		Limit:        query.Limit,
-		Page:         query.Page,
 		Offset:       query.Offset,
 	}
 

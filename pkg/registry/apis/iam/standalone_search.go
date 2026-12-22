@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/grafana/authlib/types"
+	"k8s.io/apiserver/pkg/registry/rest"
 
 	iamv0 "github.com/grafana/grafana/apps/iam/pkg/apis/iam/v0alpha1"
 	"github.com/grafana/grafana/pkg/registry/apis/iam/common"
@@ -15,6 +16,7 @@ import (
 	"github.com/grafana/grafana/pkg/setting"
 	"github.com/grafana/grafana/pkg/storage/legacysql/dualwrite"
 	"github.com/grafana/grafana/pkg/storage/unified/apistore"
+	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
 )
 
 func (b *IdentityAccessManagementAPIBuilder) configureStandaloneAdmissionSearch(opts builder.APIGroupOptions, teamsEnabled, usersEnabled bool) error {
@@ -32,15 +34,50 @@ func (b *IdentityAccessManagementAPIBuilder) configureStandaloneAdmissionSearch(
 	if index == nil {
 		return errors.New("standalone IAM admission requires a unified storage search client")
 	}
-	b.userSearchClient = dualwrite.NewSelector[user.SearchBackend](opts.DualWriteService, iamv0.UserResourceInfo.GroupResource(),
-		standaloneUserSearch{b.store}, user.NewUnifiedSearchClient(index, &setting.Cfg{}, nil))
-	b.teamSearchClient = dualwrite.NewSelector[team.SearchBackend](opts.DualWriteService, iamv0.TeamResourceInfo.GroupResource(),
-		standaloneTeamSearch{b.store}, team.NewUnifiedSearchClient(index))
+	if usersEnabled {
+		b.userSearchClient = dualwrite.NewSelector[user.SearchBackend](opts.DualWriteService, iamv0.UserResourceInfo.GroupResource(),
+			standaloneUserSearch{b.store}, user.NewUnifiedSearchClient(index, &setting.Cfg{}, nil))
+		b.configureStandaloneUserSearchRoute(opts, index)
+	}
+	if teamsEnabled {
+		b.teamSearchClient = dualwrite.NewSelector[team.SearchBackend](opts.DualWriteService, iamv0.TeamResourceInfo.GroupResource(),
+			standaloneTeamSearch{b.store}, team.NewUnifiedSearchClient(index))
+	}
 	return nil
 }
 
+func (b *IdentityAccessManagementAPIBuilder) configureStandaloneUserSearchRoute(opts builder.APIGroupOptions, index resourcepb.ResourceIndexClient) {
+	searchClient := dualwrite.NewSelector[user.SearchBackend](opts.DualWriteService, iamv0.UserResourceInfo.GroupResource(),
+		b.standaloneUserSearchLegacy, user.NewUnifiedSearchClient(index, nil, b.hiddenUsers))
+	authLabels := standaloneAuthLabelsSelector{
+		selector: dualwrite.NewSelector[user.AuthLabelProvider](opts.DualWriteService, iamv0.AuthInfoResourceInfo.GroupResource(),
+			b.standaloneAuthLabels, unifiedAuthLabels{storage: func() rest.Storage { return b.authInfoStorage }, index: index}),
+		legacy: b.standaloneAuthLabels,
+		// AuthInfo storage is registered after this route, so check per request.
+		enabled: func() bool { return b.authInfoStorage != nil },
+	}
+	b.userSearchHandler = user.NewSearchHandler(b.tracing, searchClient, b.accessClient, authLabels)
+}
+
 // Standalone only uses these backends for exact admission lookups, not search routes.
+// standaloneUserSearch also answers in-process admission lookups (see legacyUserSearch).
 type standaloneUserSearch struct{ store legacy.LegacyIdentityStore }
+
+// legacyUserSearch sends exact login and email lookups to the identity store and
+// every other query to search. Only admission sets Login or Email; the legacy
+// search backend matches substrings and pages its results, which cannot prove
+// that an identifier is free.
+type legacyUserSearch struct {
+	lookup standaloneUserSearch
+	search user.SearchBackend
+}
+
+func (s legacyUserSearch) Search(ctx context.Context, q user.SearchQuery) (*iamv0.GetSearchUsersResponse, error) {
+	if q.Email != nil || q.Login != nil {
+		return s.lookup.Search(ctx, q)
+	}
+	return s.search.Search(ctx, q)
+}
 
 type standaloneTeamSearch struct{ store legacy.LegacyIdentityStore }
 
@@ -49,7 +86,7 @@ func (s standaloneUserSearch) Search(ctx context.Context, q user.SearchQuery) (*
 	if err != nil {
 		return nil, err
 	}
-	query := legacy.ListUserQuery{Pagination: common.Pagination{Limit: 2}}
+	query := legacy.ListUserQuery{FoldCase: true, Pagination: common.Pagination{Limit: 2}}
 	if q.Email != nil {
 		query.Email = *q.Email
 	}

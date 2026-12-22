@@ -113,10 +113,8 @@ export const isUsableTimeInterval = (timing: MuteTiming): boolean => {
 /**
  * Depending on alertmanager source, fetches mute timings.
  *
- * If the alertmanager source is Grafana, and `alertingApiServer` feature toggle is enabled,
- * fetches time intervals from k8s API.
- *
- * Otherwise, fetches and parses from the alertmanager config API
+ * For the Grafana Alertmanager, fetches time intervals from the Kubernetes API.
+ * For other sources, fetches and parses time intervals from the Alertmanager config API.
  *
  * Non-usable intervals are included — callers offering them for selection should disable them via
  * {@link isUsableTimeInterval} rather than drop them.
@@ -146,10 +144,8 @@ type CreateUpdateMuteTimingArgs = { interval: MuteTimeInterval };
 /**
  * Create a new mute timing.
  *
- * If the alertmanager source is Grafana, and `alertingApiServer` feature toggle is enabled,
- * fetches time intervals from k8s API.
- *
- * Otherwise, creates the new timing in `time_intervals` via AM config API
+ * For the Grafana Alertmanager, creates a time interval through the Kubernetes API.
+ * For other sources, adds the timing to `time_intervals` through the Alertmanager config API.
  */
 export const useCreateMuteTiming = ({ alertmanager }: BaseAlertmanagerArgs) => {
   const useK8sApi = shouldUseK8sApi(alertmanager);
@@ -258,10 +254,8 @@ export const useSearchMuteTiming = ({ alertmanager, name: nameToFind }: BaseAler
 /**
  * Updates an existing mute timing.
  *
- * If the alertmanager source is Grafana, and `alertingApiServer` feature toggle is enabled,
- * uses the k8s API. At the time of writing, the name of the timing cannot be changed via this API
- *
- * Otherwise, updates the timing via AM config API, and also ensures any referenced routes are updated
+ * For the Grafana Alertmanager, updates the time interval through the Kubernetes API without changing its resource name.
+ * For other sources, updates the timing and any routes that reference it through the Alertmanager config API.
  */
 export const useUpdateMuteTiming = ({ alertmanager }: BaseAlertmanagerArgs) => {
   const useK8sApi = shouldUseK8sApi(alertmanager);

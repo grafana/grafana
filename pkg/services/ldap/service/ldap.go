@@ -126,6 +126,16 @@ func (s *LDAPImpl) Enabled() bool {
 }
 
 func (s *LDAPImpl) Validate(ctx context.Context, settings models.SSOSettings, oldSettings models.SSOSettings, requester identity.Requester) error {
+	if err := validateSettings(settings); err != nil {
+		// Make sure the inner error gets to the end user
+		invalid := ssosettings.ErrInvalidSettings.Errorf("invalid LDAP settings: %w", err)
+		invalid.PublicMessage = err.Error()
+		return invalid
+	}
+	return nil
+}
+
+func validateSettings(settings models.SSOSettings) error {
 	ldapCfg, err := resolveServerConfig(settings.Settings["config"])
 	if err != nil {
 		return err

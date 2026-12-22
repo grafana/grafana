@@ -14,17 +14,6 @@ window.__grafana_load_failed = function (err: unknown) {
   console.error('Failed to load Grafana', err);
   document.querySelector('.fs-variant-loader')?.classList.add('fs-hidden');
   document.querySelector('.fs-variant-error')?.classList.remove('fs-hidden');
-
-  // not a secure random value, but collisions are highly unlikely and 1/1000_000_000 lost requests
-  // doesn't make a difference.
-  fetch(`/-/fe-boot-error?ts=${Date.now()}${Math.random()}`, {
-    // This "should" be a POST request, but we must use GET to interact with the correct service.
-    // no-store and ?ts=_ are used to ensure the request isn't cached.
-    method: 'GET',
-    cache: 'no-store',
-  }).catch((err) => {
-    console.error('Failed to report boot error to backend: ', err);
-  });
 };
 
 window.onload = function () {
@@ -212,22 +201,17 @@ function loadBootData(): Promise<{ redirect: string } | BootApiResponse> {
   });
 }
 
-async function fetchUser(): Promise<CurrentUserInfo | undefined> {
-  // Without a namespace we can't target the endpoint, so treat as anonymous
-  // and let the app render its unauthenticated flow.
-  const namespace = window.grafanaBootData?.settings?.namespace;
-  if (!namespace) {
-    return undefined;
-  }
+async function fetchWhoami(): Promise<CurrentUserInfo | undefined> {
+  const resp = await fetch('/apis/iam.grafana.app/v0alpha1/whoami');
 
-  // TODO... once it is widely deployed, this should be replaced with /apis/iam.grafana.app/v0alpha1/whoami
-  const resp = await fetch(`/apis/iam.grafana.app/v0alpha1/namespaces/${namespace}/users/~`);
   if (resp.status === 401) {
     return undefined;
   }
+
   if (!resp.ok) {
-    throw new Error(`Unexpected /users/~ response: ${resp.status}`);
+    throw new Error(`Unexpected whoami response: ${resp.status}`);
   }
+
   return resp.json();
 }
 
@@ -284,12 +268,10 @@ async function initBootDataFromLegacy() {
   cssLink.rel = 'stylesheet';
 
   const theme = window.grafanaBootData.user.theme;
-  if (theme === 'system') {
-    const darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
-    window.grafanaBootData.user.lightTheme = !darkQuery.matches;
-  }
-
-  const isLightTheme = window.grafanaBootData.user.lightTheme;
+  // hardcoded instead of getThemeById, which would pull all of @grafana/data into this inlined script.
+  const lightThemes = ['light', 'deut_prot_light', 'tritanopia_light', 'desertbloom', 'zen'];
+  const isLightTheme =
+    theme === 'system' ? !window.matchMedia('(prefers-color-scheme: dark)').matches : lightThemes.includes(theme);
   document.body.classList.add(isLightTheme ? 'theme-light' : 'theme-dark');
 
   const lang = window.grafanaBootData.user.language;
@@ -304,21 +286,21 @@ async function initBootDataFromLegacy() {
 async function initBootDataFromMT() {
   await rotateExpiredSession();
 
-  const display = await fetchUser();
-  if (display) {
+  const whoami = await fetchWhoami();
+  if (whoami) {
     window.grafanaBootData.user = {
       ...window.grafanaBootData.user,
       isSignedIn: true,
-      id: display.internalId ?? 0,
-      uid: display.identity?.name ?? '',
-      name: display.displayName,
-      email: display.email ?? '',
-      login: display.username ?? '',
-      authenticatedBy: display.authenticatedBy ?? '',
+      id: whoami.internalId ?? 0,
+      uid: whoami.identity?.name ?? '',
+      name: whoami.displayName,
+      email: whoami.email ?? '',
+      login: whoami.username ?? '',
+      authenticatedBy: whoami.authenticatedBy ?? '',
       orgId: 1,
-      gravatarUrl: display.avatarURL ?? '',
+      gravatarUrl: whoami.avatarURL ?? '',
       // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
-      orgRole: (display.role as OrgRole) ?? '',
+      orgRole: (whoami.role as OrgRole) ?? '',
     };
   } else {
     window.grafanaBootData.user = {

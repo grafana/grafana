@@ -52,12 +52,29 @@ interface ComposerEnterOptions {
    * sidebar ends the session. 'none' leaves the sidebar alone and does not tie the session to it.
    */
   presentation?: 'floating' | 'none';
+  /**
+   * Opens with no tool selected. `setTool(null)` clears it later.
+   * The dashboard stays in Viewing or Editing, with its usual edits and shortcuts.
+   * Only the pins and the tools bar belong to Composer.
+   * Selecting a tool enters Composer. Clearing the tool leaves it.
+   * Leaving Composer another way, such as Discard or an editor, keeps the tool and the session.
+   * The dashboard goes back into Composer once it shows again. Expanding a panel stays in Composer.
+   * The session ends on exit, navigation, the flag turning off, or closing a floating sidebar.
+   * Dashboards only.
+   * Without this option the session starts on Select, and leaving Composer ends it.
+   */
+  optionalTool?: boolean;
 }
 
 export type ComposerEnterCheck = { ok: true } | { ok: false; reason: 'no_document' | 'no_permission' | 'unsupported' };
 
 export interface ComposerAPI {
   readonly version: 1;
+  /**
+   * Dashboard sessions can open with no tool (`enter`'s `optionalTool`).
+   * Absent on older cores, so Assistant can tell them apart.
+   */
+  readonly optionalToolSessions: true;
   /**
    * Whether Composer can start on `target`, or on the mounted dashboard when it is omitted. 'no_document'
    * when that document is not the one mounted. A notebook is supported only on its own route; one rendered
@@ -70,16 +87,15 @@ export interface ComposerAPI {
     options?: ComposerEnterOptions
   ): Promise<ComposerSessionAPI | ComposerSessionAPI<ComposerNotebookSpec>>;
   /**
-   * Called with the target when the user asks for Composer from Grafana's own UI (the dashboard mode
-   * picker, the notebook mode switch). Grafana offers Composer only on the document types in
+   * Called with the target when Grafana asks Assistant for Composer, such as when it opens the Assistant's own
+   * edit in Editing (`request.assistantEdit`). Grafana sends requests only for the document types in
    * `options.resources` of some live listener (dashboards only when `options` is omitted), and delivers each
    * request once, to the first listener that supports its type. To change the types, unsubscribe and
    * register again.
    * Core does not enter Composer itself: the listener calls `enter` as usual. A listener that will not take
-   * a request returns `false`: the request then ends at once (the sidebar goes back to its layout, the
-   * picker or switch stops showing it pending) and goes to no other listener. Any other return leaves it
-   * outstanding until `enter` settles it or 10 seconds pass. `request` says what asked for it. Returns an
-   * unsubscribe.
+   * a request returns `false`: the request then ends at once (the sidebar goes back to its layout) and goes
+   * to no other listener. Any other return leaves it outstanding until `enter` settles it or 10 seconds
+   * pass. `request` says what asked for it. Returns an unsubscribe.
    */
   onEnterRequested(
     listener: (target: ComposerTarget, request: ComposerEnterRequest) => boolean | void,
@@ -271,7 +287,12 @@ interface ComposerSaveOutcome {
  * reason leaves the signal's default reason, which is not one of these.
  */
 export type ComposerExitReason =
-  'sidebar_closed' | 'toolbar_button' | 'mode_change' | 'manual_edit' | 'navigation' | 'flag_off' | 'plugin_exit';
+  | 'sidebar_closed'
+  | 'mode_change'
+  | 'manual_edit'
+  | 'navigation'
+  | 'flag_off'
+  | 'plugin_exit';
 
 /** What a session reports once it has ended. Dashboards never save, so theirs carries no `save`. */
 export interface ComposerExitResult {
@@ -285,12 +306,22 @@ export interface ComposerSessionAPI<Spec = ComposerDashboardSpec> {
 
   /** The tools this session offers, in display order. */
   readonly tools: readonly ComposerTool[];
-  /** The tool picks use. 'select' at entry. */
-  readonly tool: ComposerTool;
-  /** Changes the tool. A pending pick stays pending and continues with the new tool. */
-  setTool(tool: ComposerTool): void;
-  /** Fires when the tool changes. Returns an unsubscribe. */
-  onToolChange(listener: (tool: ComposerTool) => void): () => void;
+  /**
+   * The tool in use. 'select' when the session opens.
+   * Null when a session opened with `optionalTool` has no tool selected.
+   * The dashboard then works as usual, and `pickElement` returns null right away.
+   */
+  readonly tool: ComposerTool | null;
+  /**
+   * Switches the tool. A pick that is already waiting continues with the new tool.
+   * Null clears the tool and cancels that pick, but only on a session opened with `optionalTool`.
+   * Other sessions ignore null.
+   * A tool is refused when Composer cannot be entered, such as while the panel editor or settings are open. The current tool stays.
+   * Leaving Composer another way keeps the tool. Core clears it only if the dashboard can't go back into Composer.
+   */
+  setTool(tool: ComposerTool | null): void;
+  /** Fires when the tool changes, with null when it is cleared. Returns an unsubscribe. */
+  onToolChange(listener: (tool: ComposerTool | null) => void): () => void;
   /**
    * A container over the visible part of the dashboard body, for the plugin to portal its tools bar into. It
    * takes no pointer events itself and is left out of hit-testing and region captures, so whatever the
@@ -353,13 +384,18 @@ export interface ComposerSessionAPI<Spec = ComposerDashboardSpec> {
    */
   onAnnotationHover(listener: (id: string | null) => void): () => void;
   /**
-   * A stable, zero-size container for the plugin to portal its editor or a read-only preview into. Works
+   * A stable, one-pixel container for the plugin to portal its editor or a read-only preview into. Works
    * for active and staged items alike. It sits at the pin's visual centre (half a pin right of and above
-   * the tail on the item's point, clamped to the viewport), so a popover placed beside it sits beside the
-   * pin, and it follows scroll, resize and layout like the pin. An active item's anchor (the open editor)
-   * stays at the nearest visible edge while its element is scrolled away or under the sticky controls; a
-   * staged item's is hidden (`display: none`) then. Core does no collision handling and never reads, styles
-   * or clears its content. Null when the item is not set or does not resolve.
+   * the tail on the item's point), clamped to the viewport and to at least one spacing step below the sticky
+   * controls, so a popover placed beside it sits beside the pin, and it follows scroll, resize and layout
+   * like the pin. That includes a variable's or a layer's pin, whose editor opens below the controls, not
+   * beside it. The container sits in a host that clips what lies above the controls, so an editor never
+   * covers them, and Floating UI treats the host as the boundary a popover flips within. An active item's
+   * anchor (the open editor) stays at the nearest visible edge while its element is scrolled away or under
+   * the sticky controls; a staged item's is hidden (`display: none`) then. The container takes no pointer
+   * events, since it sits over the pin: content that should take them sets `pointer-events: auto`. Core does
+   * no collision handling of its own and never reads, styles or clears the content. Null when the item is
+   * not set or does not resolve.
    */
   getAnnotationAnchor(id: string): HTMLElement | null;
   /**
@@ -376,9 +412,11 @@ export interface ComposerSessionAPI<Spec = ComposerDashboardSpec> {
   readSpec(): Promise<{ spec: Spec; revision: number }>;
   applySpec(spec: Spec, opts: ComposerApplyOptions): Promise<ApplyOutcome<Spec>>;
   /**
-   * Whether the dashboard is in Editing, where Composer writes. Over Viewing, an `applySpec` first switches
-   * the dashboard to Editing, as an Assistant edit from Viewing starts Agent editing. False once the
-   * session has ended.
+   * True in Editing, where Composer can write.
+   * From Viewing, `applySpec` switches to Editing first, the same way an Assistant edit from Viewing starts editing.
+   * With no tool selected, the user can edit by hand. A write prepared before an edit action, undo or redo is refused as stale.
+   * Some settings edits, such as General and Variables, don't change the revision.
+   * False while the panel editor, settings or a plan are open, and after the session has ended.
    */
   readonly canWrite: boolean;
   /** Fires when `canWrite` changes (Viewing and Editing switched). Returns an unsubscribe. */
