@@ -636,6 +636,11 @@
 - **Tag:** Fix crash when picking an out of bounds `colorIndex` [#129579](https://github.com/grafana/grafana/pull/129579), [@ashharrison90](https://github.com/ashharrison90)
 
 <!-- 13.2.0 END -->
+<!-- 13.1.13 START -->
+
+# 13.1.13 (2026-12-22)
+
+<!-- 13.1.13 END -->
 <!-- 13.1.12 START -->
 
 # 13.1.12 (2026-12-08)
