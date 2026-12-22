@@ -276,12 +276,11 @@ func TestIntegrationHealth(t *testing.T) {
 	})
 }
 
-// TestIntegrationProvisioning_UnhealthyRepositorySkipsJobs verifies the driver's
-// job-skip gate: once a repository's health check reports an authentication
-// failure, work jobs are completed with a warning instead of running the worker
-// against the known-bad credential (which would fail deterministically and count
-// against the job success-rate SLI).
-func TestIntegrationProvisioning_UnhealthyRepositorySkipsJobs(t *testing.T) {
+// TestIntegrationProvisioning_UnhealthyRepositoryRejectsJobs verifies that, once a
+// repository's health check reports an authentication failure, creating a job
+// directly on /jobs is rejected with 424 instead of running the worker against
+// the known-bad credential.
+func TestIntegrationProvisioning_UnhealthyRepositoryRejectsJobs(t *testing.T) {
 	helper := sharedHelper(t)
 
 	const repo = "test-authz-skip-jobs"
@@ -350,17 +349,41 @@ func TestIntegrationProvisioning_UnhealthyRepositorySkipsJobs(t *testing.T) {
 	}, common.WaitTimeoutDefault, common.WaitIntervalDefault,
 		"repository should become unhealthy with an AuthenticationFailed Ready condition")
 
-	// Create the job directly, bypassing the jobs subresource connector (which
-	// already rejects unhealthy repos with 424), so the driver's in-flight skip
-	// gate is what's exercised. It must complete as a warning without running the
-	// worker against the broken credential.
-	job := helper.CreatePullJob(t, repo+"-job", repo)
-	completed := helper.AwaitJob(t, job)
-	common.RequireJobWarning(t, completed)
-	// Assert the exact skip message so this proves the auth-failure gate fired,
-	// not some other warning that happens to leave the job in a warning state.
-	completedJob := common.MustFromUnstructured[provisioning.Job](t, completed)
-	common.RequireJobWarningContains(t, completedJob, "repository authentication failed - job skipped")
+	// A direct create on /jobs goes through the same admission as the repository
+	// jobs subresource, so an unhealthy repository must be rejected with 424.
+	for name, spec := range map[string]map[string]any{
+		"pull": {
+			"action": string(provisioning.JobActionPull),
+			"pull":   map[string]any{},
+		},
+		"delete": {
+			"action": string(provisioning.JobActionDelete), "delete": map[string]any{
+				"paths": []any{"dashboard.json"},
+			},
+		},
+		"move": {
+			"action": string(provisioning.JobActionMove),
+			"move": map[string]any{
+				"paths":      []any{"dashboard.json"},
+				"targetPath": "moved/",
+			}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			spec["repository"] = repo
+			job := &unstructured.Unstructured{Object: map[string]any{
+				"apiVersion": "provisioning.grafana.app/v0alpha1",
+				"kind":       "Job",
+				"metadata":   map[string]any{"name": repo + "-" + name, "namespace": helper.Namespace},
+				"spec":       spec,
+			}}
+			_, err := helper.Jobs.Resource.Create(t.Context(), job, metav1.CreateOptions{})
+			require.Error(t, err, "job creation should be rejected for an unhealthy repository")
+			var statusErr *k8serrors.StatusError
+			require.ErrorAs(t, err, &statusErr)
+			require.Equal(t, int32(http.StatusFailedDependency), statusErr.Status().Code,
+				"should return 424 Failed Dependency for an unhealthy repository")
+		})
+	}
 }
 
 // parseTestResults extracts TestResults from the API response

@@ -141,6 +141,7 @@ export function transformSceneToSaveModel(scene: DashboardScene, isSnapshot = fa
     uid: state.uid,
     editable: state.editable,
     preload: state.preload,
+    ...(controlsState?.hideControlsInKiosk === true ? { hideControlsInKiosk: true } : {}),
     time: {
       from: timeRange.from,
       to: timeRange.to,
@@ -231,7 +232,7 @@ export function vizPanelToPanel(
       id: getPanelIdForVizPanel(vizPanel),
       type: vizPanel.state.pluginId,
       title: vizPanel.state.title,
-      description: vizPanel.state.description || undefined,
+      description: vizPanel.state.description,
       gridPos,
       fieldConfig: (vizPanel.state.fieldConfig as FieldConfigSource) ?? { defaults: {}, overrides: [] },
       transformations: [],

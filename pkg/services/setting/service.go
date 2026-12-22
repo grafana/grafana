@@ -32,9 +32,9 @@ import (
 	"github.com/grafana/dskit/instrument"
 	"github.com/grafana/grafana-plugin-sdk-go/backend/httpclient"
 
-	"github.com/grafana/grafana/pkg/infra/httpclient/httpclientprovider"
 	logging "github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/infra/tracing"
+	"github.com/grafana/grafana/pkg/infra/tracing/httpmiddleware"
 	"github.com/grafana/grafana/pkg/util/swrcache"
 )
 
@@ -616,7 +616,7 @@ func getRestClient(config Config, log logging.Logger, m clientMetrics) (*rest.RE
 	}
 
 	// Wrap with tracing middleware to propagate trace context to all outbound requests
-	tracingMiddleware := httpclientprovider.TracingMiddleware(logging.NewNopLogger(), tracer)
+	tracingMiddleware := httpmiddleware.TracingMiddleware(logging.NewNopLogger(), tracer)
 	wrapTransport := func(rt http.RoundTripper) http.RoundTripper {
 		if baseTransport, ok := rt.(*http.Transport); ok && idleConnTimeout > 0 {
 			baseTransport.IdleConnTimeout = idleConnTimeout

@@ -9,7 +9,33 @@ Only `app` is an API server resource. `SubresourceHandler` serves `health`,
 `resources` and `proxy` as plain HTTP handlers mounted inside the API server's
 handler chain, so they are authenticated and authorized like `app`, and dispatch
 on the request info the chain adds. They are not listed in discovery;
-`PostProcessOpenAPI` documents them.
+`PostProcessOpenAPI` passes the compiled routes and settings kind to
+`grafana-plugin-sdk-go/v3/openapi.Build`. Grafana loads the settings group from
+the decoded `plugin.json` with `plugin.DeriveSettingsFromPluginJSON`. Explicit
+app manifest paths and legacy resource schemas take precedence over defaults.
+Grafana includes proxy paths only when enabled and removes writes to the
+instance in read-only mode.
+
+The object's `spec` is the plugin's settings (its `jsonData`), with no enabled flag:
+settings that exist are enabled. Creating them installs the plugin and deleting
+them removes it, which both need the `plugins:install` permission, while updating
+them needs `plugins:write` on the plugin. Updating settings that do not exist creates them. The settings of an `autoEnabled` plugin always
+exist, even when none are saved, and deleting them is an error. Legacy storage
+keeps its enabled flag, which `create` sets and `delete` clears with the
+`jsonData` and secure values kept.
+
+The shared legacy settings POST adapter checks the caller's scoped `plugins:write`
+permission before accessing settings with a service-authenticated upstream. This
+also works across HTTP from a standalone gateway. The settings API does not need
+an in-process legacy context marker, and direct API permissions remain unchanged.
+
+While the API is alpha, unified storage objects saved with the earlier wrapped spec
+(`enabled` next to `jsonData`) are not migrated or converted on read. They are served as
+settings that contain those keys, so one saved with `enabled: false` is listed as an
+enabled object. The optional legacy migration copies enabled `plugin_setting` rows
+and saved settings for auto-enabled plugins into unified storage, recreating their
+secure values. It fails if stored secrets cannot be decrypted. Before migration,
+writes can be mirrored by the dual writer.
 
 Unified storage saves all app settings in the `plugins.grafana.app` group and
 `app` resource, with the plugin ID as the object name. The settings API continues
@@ -39,3 +65,11 @@ the wildcard. For plugins loaded after startup, the wildcard matches only IDs
 ending in `-app`. The wildcard supports only `dualWriterMode`. Grafana ignores
 `enableMigration` in that section. Changing the writer mode does not migrate
 existing data.
+
+The router resolves the shared settings storage configuration (`[unified_storage.app.plugins.grafana.app]`) at startup, before the
+shared dual-write service starts serving requests.
+
+The namespaced MT store preserves its lifecycle restrictions: it can create missing
+settings enabled and update existing enabled settings, but cannot enable disabled
+settings or delete settings. Auto-enabled plugins keep their stored legacy flag on
+updates. The cloud loader supplies a write checker for MT authorization.

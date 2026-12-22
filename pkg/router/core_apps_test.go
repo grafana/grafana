@@ -6,7 +6,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/grafana/grafana-app-sdk/app"
-	appclientv3 "github.com/grafana/grafana-app-sdk/plugin/client/v3"
+	clientv3 "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
 )
 
 func TestCoreAppPluginID(t *testing.T) {
@@ -29,7 +29,7 @@ func TestCoreAppsLoader(t *testing.T) {
 			Versions:         []app.ManifestVersion{{Name: "v0alpha1", Served: true}},
 		}
 		loader := newCoreAppsLoader(base, PluginDependencies{}, []CoreApp{
-			{PluginID: "grafana-advisor-app", Manifest: manifest, Client: struct{ appclientv3.Client }{}},
+			{PluginID: "grafana-advisor-app", Manifest: manifest, Client: struct{ clientv3.Client }{}},
 		})
 		_, berr := loader.(*coreAppsLoader).backend(loader.(*coreAppsLoader).apps[0])
 		require.NoError(t, berr)
