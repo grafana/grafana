@@ -75,6 +75,7 @@ export function UserDashboardPreferences() {
         tierName={tierName}
         tierLabel={t('profile.dashboard-preferences.tier-label', 'you')}
         title={t('profile.dashboard-preferences.title', 'Dashboard preferences')}
+        titleVariant="h2"
         intro={
           <Trans i18nKey="profile.dashboard-preferences.intro" values={{ orgName }}>
             New dashboards you create in {{ orgName }} start with these values, even in folders that set their own.

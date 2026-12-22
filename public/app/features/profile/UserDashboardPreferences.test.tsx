@@ -1,5 +1,5 @@
 import { http, HttpResponse } from 'msw';
-import { act, render, screen, waitFor } from 'test/test-utils';
+import { act, render, screen, waitFor, within } from 'test/test-utils';
 
 import { setBackendSrv } from '@grafana/runtime';
 import { FlagKeys } from '@grafana/runtime/internal';
@@ -84,11 +84,16 @@ describe('UserDashboardPreferences', () => {
       setMockDashboardPreferences('namespace', { dashboard: { cursorSync: 'Crosshair' } });
       setMockDashboardPreferences(USER_TIER, { dashboard: { cursorSync: 'Tooltip' } });
 
-      render(<UserDashboardPreferences />);
+      const { user } = render(<UserDashboardPreferences />);
 
       expect(await screen.findByText('Set for you')).toBeInTheDocument();
       expect(screen.getByRole('radio', { name: 'Tooltip' })).toBeChecked();
-      expect(screen.getByRole('button', { name: 'Revert Cursor sync to Main Org.' })).toBeInTheDocument();
+
+      // Reverting shows the inherited value, which is the org's only when the merged query leaves the user's tier out.
+      await user.click(screen.getByRole('button', { name: 'Revert Cursor sync to Main Org.' }));
+
+      expect(screen.getByRole('radio', { name: 'Crosshair' })).toBeChecked();
+      expect(screen.getByText('Inherited from Main Org.')).toBeInTheDocument();
     });
 
     it('saves to the user tier', async () => {
@@ -102,13 +107,23 @@ describe('UserDashboardPreferences', () => {
     });
 
     it('a merged failure shows an alert and still saves', async () => {
+      setMockDashboardPreferences('namespace', { dashboard: { preload: true } });
       server.use(
         http.get(DASHBOARD_PREFERENCES_MERGED_URL, () => HttpResponse.json({ message: 'unavailable' }, { status: 500 }))
       );
       const { user } = render(<UserDashboardPreferences />);
 
       expect(await screen.findByText("Couldn't load inherited values")).toBeInTheDocument();
-      await user.click(screen.getByLabelText(/^Preload panels/));
+      // Without the merged values the form falls back to Grafana defaults, not the org's stored preload.
+      const preload = screen.getByLabelText(/^Preload panels/);
+      expect(preload).not.toBeChecked();
+      let row = preload.parentElement;
+      while (row && !within(row).queryByText('Grafana default')) {
+        row = row.parentElement;
+      }
+      expect(row).not.toBeNull();
+      expect(within(row!).queryByText(/^Inherited from/)).not.toBeInTheDocument();
+      await user.click(preload);
       await user.click(screen.getByRole('button', { name: 'Save preferences' }));
 
       await waitFor(() => expect(mockDashboardPreferences[USER_TIER]).toEqual({ dashboard: { preload: true } }));

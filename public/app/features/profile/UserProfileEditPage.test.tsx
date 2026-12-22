@@ -238,6 +238,15 @@ describe('UserProfileEditPage', () => {
         const order = ['Preferences', 'Dashboard preferences', 'Teams'].map((name) => headings.indexOf(name));
         expect(order).toEqual([...order].sort((a, b) => a - b));
       });
+
+      it('should size the Dashboard preferences heading like the Preferences heading', async () => {
+        await getTestContext();
+
+        const dashboardPreferences = await screen.findByRole('heading', { name: 'Dashboard preferences', level: 2 });
+        const preferences = screen.getByRole('heading', { name: 'Preferences', level: 2 });
+        // Emotion derives the class from the variant's styles, so equal classes mean the same variant.
+        expect(dashboardPreferences.className).toBe(preferences.className);
+      });
     });
 
     describe('and teams are loading', () => {

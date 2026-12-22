@@ -44,6 +44,8 @@ export interface DashboardPreferencesFormProps {
   /** Shown in "Set for {tierLabel}". */
   tierLabel: string;
   title: string;
+  /** Text variant of the title; sections on the profile page use h2. */
+  titleVariant?: 'h2' | 'h3';
   intro: ReactNode;
   /** From Grafana default to this tier. */
   chain: string[];
@@ -83,6 +85,7 @@ export function DashboardPreferencesForm({
   tierName,
   tierLabel,
   title,
+  titleVariant = 'h3',
   intro,
   chain,
   inherited,
@@ -219,7 +222,7 @@ export function DashboardPreferencesForm({
   return (
     <Stack direction="column" gap={3}>
       <div className={styles.intro}>
-        <Text element="h2" variant="h3">
+        <Text element="h2" variant={titleVariant}>
           {title}
         </Text>
         <Text color="secondary">
