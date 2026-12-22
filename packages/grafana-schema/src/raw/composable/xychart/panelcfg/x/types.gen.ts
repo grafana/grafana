@@ -12,7 +12,7 @@
 
 import * as common from '@grafana/schema';
 
-export const pluginVersion = "13.3.3";
+export const pluginVersion = "13.3.4";
 
 export enum PointShape {
   Circle = 'circle',
