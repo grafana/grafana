@@ -9,6 +9,8 @@ import { getMessageFromError } from 'app/core/utils/errors';
 import { type SaveDashboardDrawer } from '../saving/SaveDashboardDrawer';
 import { type DashboardChangeInfo, SaveButton } from '../saving/shared';
 import { type DashboardScene } from '../scene/DashboardScene';
+import { DashboardInteractions } from '../utils/interactions';
+import { trackDashboardSceneCreatedOrSaved } from '../utils/tracking';
 
 import { getScenePendingChangePreview, isPendingChangesStale, previewedDashboardUid } from './pendingChangePreview';
 import { hasUnrecordedPendingChange, pendingChangesSuperseded } from './pendingChangesHistory';
@@ -36,6 +38,9 @@ export function SavePendingChangesForm({ dashboard, drawer, changeInfo }: Props)
 
   const [state, onSave] = useAsyncFn(
     async (force: boolean) => {
+      // Read before saving, as the dashboard's own save does: saving clears what they count.
+      const editSessionTracking = dashboard.getEditSessionTracking();
+      const saveModel = dashboard.getSaveModel();
       const result = await savePendingChanges(dashboard, { force, message });
       if (!result.saved) {
         if (result.currentGeneration !== undefined) {
@@ -48,6 +53,22 @@ export function SavePendingChangesForm({ dashboard, drawer, changeInfo }: Props)
         return;
       }
       const uid = previewedDashboardUid(dashboard.state);
+      dashboard.pendingChangesSaved();
+      if (editSessionTracking.edit_session_id) {
+        DashboardInteractions.editPeriodEnded({
+          ...editSessionTracking,
+          edit_session_id: editSessionTracking.edit_session_id,
+          outcome: 'saved',
+        });
+      }
+      trackDashboardSceneCreatedOrSaved(false, dashboard, {
+        name: saveModel.title || '',
+        url: dashboard.state.meta.url || '',
+        diff_count: changeInfo.diffCount,
+        ...editSessionTracking,
+        transformation_counts: dashboard.getTransformationCounts(saveModel),
+        expression_counts: dashboard.getExpressionCounts(saveModel),
+      });
       notifyApp.success(t('dashboard-scene.use-save-dashboard.message-dashboard-saved', 'Dashboard saved'));
       dashboard.closeModal();
       dashboard.setState({ isDirty: false });
@@ -57,7 +78,7 @@ export function SavePendingChangesForm({ dashboard, drawer, changeInfo }: Props)
         await showSavedPendingChanges(dashboard, uid);
       }
     },
-    [dashboard, drawer, message, notifyApp]
+    [changeInfo, dashboard, drawer, message, notifyApp]
   );
 
   const messageLength = message.length;

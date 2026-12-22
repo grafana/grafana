@@ -9,6 +9,7 @@ import { getAppPluginConfigs, getExtensionPointPluginDependencies } from 'app/fe
 import { SaveDashboardDrawer } from '../saving/SaveDashboardDrawer';
 import { useDashboardSaveChanges } from '../saving/useDashboardSaveChanges';
 import { transformSaveModelSchemaV2ToScene } from '../serialization/transformSaveModelSchemaV2ToScene';
+import { DashboardInteractions } from '../utils/interactions';
 
 import { SavePendingChangesForm } from './SavePendingChangesForm';
 import {
@@ -100,6 +101,28 @@ it('saves the pending changes with the message through their plugin, then shows 
 
   await waitFor(() => expect(closePage).toHaveBeenCalledWith('dash-1'));
   expect(pending.apply).toHaveBeenCalledWith({ force: false, message: 'Tidy up' });
+});
+
+it('reports the save, as the Assistant edit session it ends', async () => {
+  const saved = jest.spyOn(DashboardInteractions, 'dashboardCreatedOrSaved');
+  const ended = jest.spyOn(DashboardInteractions, 'editPeriodEnded');
+  const { user, scene } = await renderForm(pendingChanges());
+  const sessionId = scene.getEditSessionTracking().edit_session_id;
+
+  await user.click(screen.getByRole('button', { name: 'Save' }));
+
+  await waitFor(() =>
+    expect(saved).toHaveBeenCalledWith(
+      false,
+      expect.objectContaining({ name: 'Proposed', edit_session_id: sessionId, had_assistant_changes: true })
+    )
+  );
+  expect(ended).toHaveBeenCalledTimes(1);
+  expect(ended).toHaveBeenCalledWith(
+    expect.objectContaining({ edit_session_id: sessionId, outcome: 'saved', had_assistant_changes: true })
+  );
+  saved.mockRestore();
+  ended.mockRestore();
 });
 
 it('opens on the conflict once someone saved the dashboard since, and saves over their save', async () => {
