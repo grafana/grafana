@@ -52,6 +52,7 @@ type DataSourceAPIBuilderConfig struct {
 	EnableResourceEndpoint      bool
 	EnableHealthEndpoint        bool
 	EnableProxyEndpoint         bool
+	CheckProxyAppAction         ProxyAppActionChecker
 	EnableChunkedQueryStreaming bool
 
 	// HandlerOrigin, when non-empty, is written as the X-Grafana-DS-Apiserver

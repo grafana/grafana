@@ -9,6 +9,7 @@ import (
 	"github.com/grafana/grafana-plugin-sdk-go/config"
 
 	authnlib "github.com/grafana/authlib/authn"
+	"github.com/grafana/authlib/authz"
 	authlib "github.com/grafana/authlib/types"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -230,23 +231,41 @@ func proxyPathFromRequest(req *http.Request, name string) string {
 	return strings.TrimPrefix(after, "/")
 }
 
+// ProxyAppActionChecker evaluates a matched route's custom action for its owning app.
+// Implementations must reject actions that do not belong to that app.
+type ProxyAppActionChecker func(ctx context.Context, user identity.Requester, namespace, action string) (bool, error)
+
 func (b *DataSourceAPIBuilder) checkProxyRouteAccess(ctx context.Context, user identity.Requester, uid, action string) (bool, error) {
 	ns, err := request.NamespaceInfoFrom(ctx, false)
 	if err != nil {
 		return false, err
 	}
-	req := authlib.CheckRequest{
-		Namespace: ns.Value,
-		Group:     b.GetGroupVersion().Group,
-		Resource:  "datasources",
-		Name:      uid,
-		Verb:      action,
+	group := b.GetGroupVersion().Group
+	check, ok := proxyRouteChecks[action]
+	if !ok {
+		if b.cfg.CheckProxyAppAction == nil || user == nil {
+			return false, nil
+		}
+		if ns.OrgID < 1 || user.GetOrgID() != ns.OrgID || user.GetNamespace() != ns.Value {
+			return false, nil
+		}
+		// The app evaluator checks the subject's grants. Independently require
+		// the calling service to be allowed to delegate this route action.
+		permission := authz.CheckServicePermissions(user, group, "datasources", "proxy", action)
+		if !permission.Allowed || permission.ServiceCall {
+			return false, nil
+		}
+		return b.cfg.CheckProxyAppAction(ctx, user, ns.Value, action)
 	}
-	// Route actions describe the required permission independently of the proxied HTTP method.
-	if check, ok := proxyRouteChecks[action]; ok {
-		req.Subresource, req.Verb = check.subresource, check.verb
-	}
-	result, err := b.accessClient.Check(ctx, user, req, "")
+
+	result, err := b.accessClient.Check(ctx, user, authlib.CheckRequest{
+		Namespace:   ns.Value,
+		Group:       group,
+		Resource:    "datasources",
+		Name:        uid,
+		Subresource: check.subresource,
+		Verb:        check.verb,
+	}, "")
 	return result.Allowed, err
 }
 
@@ -257,8 +276,8 @@ type proxyRouteCheck struct {
 
 // proxyRouteChecks maps plugin route actions (reqAction) to the datasource
 // subresource and verb that pkg/services/authz/rbac/mapper.go resolves back to
-// the same action, scoped to datasources:uid:<UID>. Unlisted actions are sent
-// as-is and rejected by authz as unsupported verbs.
+// the same action, scoped to datasources:uid:<UID>. A mapped action never
+// retries through the app checker, even on denial or error.
 var proxyRouteChecks = map[string]proxyRouteCheck{
 	datasources.ActionQuery:                                {"query", utils.VerbCreate},
 	datasources.ActionRead:                                 {"", utils.VerbGet},
