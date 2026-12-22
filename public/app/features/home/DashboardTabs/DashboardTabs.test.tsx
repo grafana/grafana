@@ -9,12 +9,7 @@ import { type DashboardHit } from '@grafana/api-clients/rtkq/dashboard/v0alpha1'
 import { config, reportInteraction, setBackendSrv } from '@grafana/runtime';
 import { setDataSourceInstanceSettings } from '@grafana/runtime/internal';
 import { mockComboboxRect } from '@grafana/test-utils';
-import {
-  getAppKindHandlers,
-  getCustomSearchHandler,
-  getKindSearchHandler,
-  searchRoute,
-} from '@grafana/test-utils/handlers';
+import { getCustomSearchHandler, getKindSearchHandler, searchRoute } from '@grafana/test-utils/handlers';
 import server, { setupMockServer } from '@grafana/test-utils/server';
 import {
   MOCK_APP_KIND,
@@ -164,7 +159,7 @@ describe('DashboardTabs', () => {
   it('lists a starred object of an app kind among the starred dashboards, under its kind and linking into the plugin', async () => {
     setMockStarredDashboards(['starred-1']);
     setMockStarred(MOCK_APP_KIND.group, MOCK_APP_KIND.kind, ['t1']);
-    server.use(...getAppKindHandlers(MOCK_APP_KIND, [{ name: 't1', title: 'Capacity review' }]));
+    server.use(getKindSearchHandler(MOCK_APP_KIND, [{ name: 't1', title: 'Capacity review' }]));
 
     render(<DashboardTabs />);
 
@@ -198,7 +193,7 @@ describe('DashboardTabs', () => {
     setMockStarred(MOCK_APP_KIND.group, MOCK_APP_KIND.kind, ['t1']);
     server.use(
       http.get(searchRoute, () => HttpResponse.json({}, { status: 500 })),
-      ...getAppKindHandlers(MOCK_APP_KIND, [{ name: 't1', title: 'Capacity review' }])
+      getKindSearchHandler(MOCK_APP_KIND, [{ name: 't1', title: 'Capacity review' }])
     );
 
     const { user } = render(<DashboardTabs />);
