@@ -279,7 +279,7 @@ func (l *Loader) withoutUniqueID(ctx context.Context, user identity.Requester, o
 	}
 	// The remote key hashes the identity type, org, and role that the server set.
 	key := ac.ManagedPermissionCacheKey(ac.GetUserDirectPermissionCacheKey(user), p.excludeRedundantManagedPermissions)
-	return l.cached(ctx, "identity", key, options, load)
+	return l.cached(ctx, string(user.GetIdentityType()), key, options, load)
 }
 
 func (l *Loader) uncached(ctx context.Context, user identity.Requester, p loadSettings) ([]ac.Permission, error) {
