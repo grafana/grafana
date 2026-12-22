@@ -21,25 +21,18 @@ import (
 	sdkplugin "github.com/grafana/grafana-plugin-sdk-go/v3/plugin"
 	"github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
 	"github.com/grafana/grafana-plugin-sdk-go/v3/resource"
-	"github.com/grafana/grafana-plugin-sdk-go/v3/resourceclient"
 	stars "github.com/grafana/grafana/apps/collections/pkg/apis/collections/v1alpha1"
 	collectionsmanifest "github.com/grafana/grafana/apps/collections/pkg/apis/manifestdata"
 	collectionsapp "github.com/grafana/grafana/apps/collections/pkg/app"
-	preferencesmanifest "github.com/grafana/grafana/apps/preferences/pkg/apis/manifestdata"
-	prefsv1 "github.com/grafana/grafana/apps/preferences/pkg/apis/preferences/v1"
-	prefsalpha "github.com/grafana/grafana/apps/preferences/pkg/apis/preferences/v1alpha1"
-	preferencesapp "github.com/grafana/grafana/apps/preferences/pkg/app"
 	userstoragemanifest "github.com/grafana/grafana/apps/userstorage/pkg/apis/manifestdata"
 	userstorageapp "github.com/grafana/grafana/apps/userstorage/pkg/app"
 	"github.com/grafana/grafana/pkg/apiserver/appsdk"
 	v3 "github.com/grafana/grafana/pkg/plugins/backendplugin/v3"
 	"github.com/grafana/grafana/pkg/plugins/definition"
-	"github.com/grafana/grafana/pkg/registry/apis/dashboard/home"
 	prefsapi "github.com/grafana/grafana/pkg/registry/apis/preferences"
 	"github.com/grafana/grafana/pkg/services/accesscontrol/manifestroles"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/services/pluginsintegration/pluginauth"
-	pref "github.com/grafana/grafana/pkg/services/preference"
 	"github.com/grafana/grafana/pkg/setting"
 )
 
@@ -104,16 +97,7 @@ func directInstallers(ctx context.Context, cfg *setting.Cfg) []appsdk.AppInstall
 		installers = append(installers, collections)
 	}
 
-	// Without its config the app has no defaults to merge, and accepts any theme.
-	preferencesConfig := &preferencesapp.Config{
-		Defaults:          prefsapi.DefaultSpec(cfg),
-		HomeDashboardName: home.DASHBOARD_NAME,
-		IsValidTheme:      pref.IsValidThemeID,
-	}
-	kinds := []resource.Kind{prefsv1.PreferencesKind(), prefsalpha.PreferencesKind()}
-	preferences, err := appsdk.NewV3AppInstaller(preferencesmanifest.Group(), kinds, func(api resourceclient.APIClient) (sdkplugin.Handlers, error) {
-		return preferencesapp.New(api, preferencesConfig)
-	})
+	preferences, err := prefsapi.NewAppInstaller(cfg)
 	if err != nil {
 		log.Warn("router: skipping the preferences app", "err", err)
 	} else {
