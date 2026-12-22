@@ -7592,6 +7592,15 @@
       "delete-success": "Dashboard preferences cleared",
       "save-error": "Failed to save dashboard preferences",
       "save-success": "Dashboard preferences saved"
+    },
+    "row": {
+      "default": "Grafana default",
+      "default-reset": "Grafana default (reset)",
+      "grafana-default": "Grafana default",
+      "inherited-from": "Inherited from {{fromLabel}}",
+      "revert": "Revert {{label}} to {{target}}",
+      "set-for": "Set for {{tierLabel}}",
+      "unsaved": "Unsaved change"
     }
   },
   "dashboard-scene": {
@@ -14583,12 +14592,6 @@
       "preload": {
         "description": "Load every panel when the dashboard opens, not when it scrolls into view.",
         "label": "Preload panels"
-      },
-      "row": {
-        "default": "Grafana default",
-        "revert": "Revert {{label}} to Grafana default",
-        "set-for": "Set for {{tierLabel}}",
-        "unsaved": "Unsaved change"
       },
       "save": "Save preferences",
       "time-range": {

@@ -18,7 +18,7 @@ import {
 } from '@grafana/ui';
 import { type DashboardPreferences, useUpdateDashboardPreferencesMutation } from 'app/api/clients/dashboard/v2beta1';
 
-import { PreferenceRow } from './PreferenceRow';
+import { PreferenceRow } from '../../dashboard-preferences/PreferenceRow';
 import {
   buildPreferencesPatch,
   effectiveIntervals,
@@ -30,7 +30,7 @@ import {
   type PreferenceValues,
   rebaseOnSave,
   toPreferenceValues,
-} from './model';
+} from '../../dashboard-preferences/model';
 
 export const ORG_TIER_NAME = 'namespace';
 
@@ -101,6 +101,7 @@ export function OrgDashboardPreferencesForm({
     unsaved: !isEqual(values[field], saved[field]),
     readOnly,
     onRevert: () => revertField(field),
+    revertTargetLabel: t('dashboard-preferences.row.grafana-default', 'Grafana default'),
     error: errors[field],
   });
 

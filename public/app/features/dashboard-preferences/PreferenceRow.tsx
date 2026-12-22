@@ -2,10 +2,14 @@ import { css, cx } from '@emotion/css';
 
 import { type GrafanaTheme2 } from '@grafana/data';
 import { t } from '@grafana/i18n';
-import { Badge, Field, type FieldProps, IconButton, useStyles2 } from '@grafana/ui';
+import { Badge, type BadgeColor, Field, type FieldProps, IconButton, useStyles2 } from '@grafana/ui';
 
-/** Where a row's value comes from. Other tiers' forms can add kinds, such as a parent folder. */
-type PreferenceSource = { kind: 'default' } | { kind: 'set'; tierLabel: string };
+/** Where a row's value comes from. */
+export type PreferenceSource =
+  | { kind: 'default' }
+  | { kind: 'set'; tierLabel: string }
+  | { kind: 'inherited'; fromLabel: string }
+  | { kind: 'reset' };
 
 export interface PreferenceRowProps {
   label: string;
@@ -15,6 +19,8 @@ export interface PreferenceRowProps {
   unsaved: boolean;
   readOnly: boolean;
   onRevert: () => void;
+  /** What the value falls back to on revert, shown in the revert tooltip. */
+  revertTargetLabel: string;
   error?: string;
   /** The control. Field passes it `invalid` and links the label to its id. */
   children: FieldProps['children'];
@@ -28,11 +34,13 @@ export function PreferenceRow({
   unsaved,
   readOnly,
   onRevert,
+  revertTargetLabel,
   error,
   children,
 }: PreferenceRowProps) {
   const styles = useStyles2(getStyles);
   const isSet = source.kind === 'set';
+  const canRevert = (source.kind === 'set' || source.kind === 'reset') && !readOnly;
 
   return (
     <div className={styles.row}>
@@ -49,27 +57,49 @@ export function PreferenceRow({
       </Field>
       <div className={styles.source}>
         {unsaved && (
-          <span className={styles.unsaved} title={t('org.dashboard-preferences.row.unsaved', 'Unsaved change')} />
+          <span className={styles.unsaved} title={t('dashboard-preferences.row.unsaved', 'Unsaved change')} />
         )}
-        {isSet ? (
-          <Badge
-            color="blue"
-            text={t('org.dashboard-preferences.row.set-for', 'Set for {{tierLabel}}', { tierLabel: source.tierLabel })}
-          />
-        ) : (
-          <Badge color="darkgrey" text={t('org.dashboard-preferences.row.default', 'Grafana default')} />
-        )}
-        {isSet && !readOnly && (
+        <Badge color={badgeColor(source)} text={badgeText(source)} />
+        {canRevert && (
           <IconButton
             name="history-alt"
             size="sm"
-            tooltip={t('org.dashboard-preferences.row.revert', 'Revert {{label}} to Grafana default', { label })}
+            tooltip={t('dashboard-preferences.row.revert', 'Revert {{label}} to {{target}}', {
+              label,
+              target: revertTargetLabel,
+            })}
             onClick={onRevert}
           />
         )}
       </div>
     </div>
   );
+}
+
+function badgeColor(source: PreferenceSource): BadgeColor {
+  switch (source.kind) {
+    case 'set':
+      return 'blue';
+    case 'inherited':
+      return 'purple';
+    default:
+      return 'darkgrey';
+  }
+}
+
+function badgeText(source: PreferenceSource): string {
+  switch (source.kind) {
+    case 'set':
+      return t('dashboard-preferences.row.set-for', 'Set for {{tierLabel}}', { tierLabel: source.tierLabel });
+    case 'inherited':
+      return t('dashboard-preferences.row.inherited-from', 'Inherited from {{fromLabel}}', {
+        fromLabel: source.fromLabel,
+      });
+    case 'reset':
+      return t('dashboard-preferences.row.default-reset', 'Grafana default (reset)');
+    default:
+      return t('dashboard-preferences.row.default', 'Grafana default');
+  }
 }
 
 const getStyles = (theme: GrafanaTheme2) => ({

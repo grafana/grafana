@@ -15,6 +15,7 @@ const setup = (props: Partial<PreferenceRowProps> = {}) => {
       unsaved={false}
       readOnly={false}
       onRevert={onRevert}
+      revertTargetLabel="Grafana default"
       {...props}
     >
       <Switch id="preload" />
@@ -46,6 +47,28 @@ describe('PreferenceRow', () => {
 
     expect(screen.getByText('Set for Main Org.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Revert Preload panels to Grafana default' })).not.toBeInTheDocument();
+  });
+
+  it('shows "Inherited from <tier>" and no revert for an inherited value', () => {
+    setup({ source: { kind: 'inherited', fromLabel: 'Team A' } });
+
+    expect(screen.getByText('Inherited from Team A')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Revert/ })).not.toBeInTheDocument();
+  });
+
+  it('shows "Grafana default (reset)" with a revert to the inherited value', async () => {
+    const { user, onRevert } = setup({ source: { kind: 'reset' }, revertTargetLabel: 'Team A' });
+
+    expect(screen.getByText('Grafana default (reset)')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Revert Preload panels to Team A' }));
+    expect(onRevert).toHaveBeenCalledTimes(1);
+  });
+
+  it('a reset row has no revert when read-only', () => {
+    setup({ source: { kind: 'reset' }, readOnly: true, revertTargetLabel: 'Team A' });
+
+    expect(screen.getByText('Grafana default (reset)')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Revert/ })).not.toBeInTheDocument();
   });
 
   it('marks an unsaved change', () => {
