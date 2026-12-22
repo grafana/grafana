@@ -39,7 +39,7 @@ import {
   toPreferenceValues,
 } from './model';
 
-/** 'set-fields': inherited values were read for the folder itself, so fields this tier sets hide what's under them.
+/** 'set-fields': inherited values were read for this tier itself, so fields this tier sets hide what's under them.
  *  'all': inherited values couldn't be read at all. */
 export type InheritedUnknown = 'set-fields' | 'all';
 

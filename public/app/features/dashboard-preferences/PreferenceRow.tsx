@@ -10,7 +10,7 @@ export type PreferenceSource =
   | { kind: 'set'; tierLabel: string }
   | { kind: 'inherited'; fromLabel: string }
   | { kind: 'reset' }
-  /** Inherited from a parent folder the viewer can't read, so the value isn't known until the tier is saved. */
+  /** Inherited, but the value isn't known here: a parent can't be read, or inherited values failed to load. */
   | { kind: 'inherited-unknown' };
 
 export interface PreferenceRowProps {
@@ -109,7 +109,7 @@ function badgeText(source: PreferenceSource): string {
         fromLabel: source.fromLabel,
       });
     case 'inherited-unknown':
-      return t('dashboard-preferences.row.inherited-unknown', 'Inherited from a parent folder');
+      return t('dashboard-preferences.row.inherited', 'Inherited');
     case 'reset':
       return t('dashboard-preferences.row.default-reset', 'Grafana default (reset)');
     case 'default':

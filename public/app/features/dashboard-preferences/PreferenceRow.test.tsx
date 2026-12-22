@@ -74,7 +74,7 @@ describe('PreferenceRow', () => {
   it('an unknown inherited value shows text instead of the control', () => {
     setup({ source: { kind: 'inherited-unknown' }, revertTargetLabel: 'the inherited value' });
 
-    expect(screen.getByText('Inherited from a parent folder')).toBeInTheDocument();
+    expect(screen.getByText('Inherited')).toBeInTheDocument();
     expect(screen.getByText('Inherited value, shown after you save')).toBeInTheDocument();
     expect(screen.queryByRole('switch')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Revert/ })).not.toBeInTheDocument();

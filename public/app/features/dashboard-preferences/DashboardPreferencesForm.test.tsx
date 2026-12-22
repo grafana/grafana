@@ -157,6 +157,7 @@ describe('DashboardPreferencesForm', () => {
 
       await user.click(screen.getByRole('button', { name: 'Revert Cursor sync to the inherited value' }));
 
+      expect(screen.getByText('Inherited')).toBeInTheDocument();
       expect(screen.getByText('Inherited value, shown after you save')).toBeInTheDocument();
       expect(screen.queryByRole('radio', { name: 'Crosshair' })).not.toBeInTheDocument();
     });
@@ -170,6 +171,7 @@ describe('DashboardPreferencesForm', () => {
 
     expect(screen.getByText('Set for Team A')).toBeInTheDocument();
     expect(screen.getByText('Grafana default (reset)')).toBeInTheDocument();
+    expect(screen.getAllByText('Inherited')).toHaveLength(3);
     expect(screen.getAllByText('Inherited value, shown after you save')).toHaveLength(3);
     expect(screen.queryByText('Grafana default')).not.toBeInTheDocument();
   });

@@ -131,11 +131,13 @@ describe('BrowseFolderDashboardPreferencesPage', () => {
     expect(screen.getByText(`Grafana default › Main Org. › … › ${child.title}`)).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Revert Cursor sync to the inherited value' }));
+    expect(screen.getByText('Inherited')).toBeInTheDocument();
     expect(screen.getByText('Inherited value, shown after you save')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Save preferences' }));
     expect(await screen.findByRole('radio', { name: 'Tooltip' })).toBeChecked();
     expect(screen.getByText('Inherited from a parent folder')).toBeInTheDocument();
+    expect(screen.queryByText('Inherited value, shown after you save')).not.toBeInTheDocument();
   });
 
   it('a merged failure shows an alert and no false defaults', async () => {
@@ -145,7 +147,10 @@ describe('BrowseFolderDashboardPreferencesPage', () => {
 
     expect(await screen.findByText("Couldn't load inherited values")).toBeInTheDocument();
     expect(screen.getByText(`Set for ${folderATitle}`)).toBeInTheDocument();
+    expect(screen.getAllByText('Inherited')).toHaveLength(4);
     expect(screen.getAllByText('Inherited value, shown after you save')).toHaveLength(4);
+    // folderA is top level: its values come from the org or Grafana's default, never a parent folder.
+    expect(screen.queryByText('Inherited from a parent folder')).not.toBeInTheDocument();
     expect(screen.queryByText('Grafana default')).not.toBeInTheDocument();
   });
 
