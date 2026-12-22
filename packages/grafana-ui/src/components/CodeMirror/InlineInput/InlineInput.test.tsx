@@ -48,6 +48,43 @@ describe('singleLineFilter', () => {
     expect(view.state.doc.toString()).toBe('abc');
     view.destroy();
   });
+
+  it('allows editing text in a doc that already has multiple lines', () => {
+    const view = createEditor('one\ntwo');
+    view.dispatch({ changes: { from: 7, insert: '!' } });
+    expect(view.state.doc.toString()).toBe('one\ntwo!');
+    view.destroy();
+  });
+
+  it('allows deleting a line break from a multi-line doc', () => {
+    const view = createEditor('one\ntwo');
+    view.dispatch({ changes: { from: 3, to: 4 } });
+    expect(view.state.doc.lines).toBe(1);
+    expect(view.state.doc.toString()).toBe('onetwo');
+    view.destroy();
+  });
+
+  it('allows a change that keeps the line count of a multi-line doc', () => {
+    const view = createEditor('one\ntwo');
+    view.dispatch({ changes: { from: 3, to: 4, insert: '\n' } });
+    expect(view.state.doc.lines).toBe(2);
+    view.destroy();
+  });
+
+  it('rejects adding another line to a multi-line doc', () => {
+    const view = createEditor('one\ntwo');
+    view.dispatch({ changes: { from: 7, insert: '\nthree' } });
+    expect(view.state.doc.lines).toBe(2);
+    expect(view.state.doc.toString()).toBe('one\ntwo');
+    view.destroy();
+  });
+
+  it('allows transactions that do not change the document', () => {
+    const view = createEditor('one\ntwo');
+    view.dispatch({ selection: { anchor: 2 } });
+    expect(view.state.selection.main.anchor).toBe(2);
+    view.destroy();
+  });
 });
 
 describe('stripNewlinesOnPaste', () => {
@@ -153,6 +190,17 @@ describe('CodeMirrorInlineInput', () => {
     await user.keyboard('abc');
     expect(onChange).toHaveBeenCalled();
     expect(onChange.mock.calls.at(-1)?.[0]).not.toContain('\n');
+  });
+
+  it('keeps a stored multi-line value editable', async () => {
+    const onChange = jest.fn();
+    const user = userEvent.setup();
+    render(<CodeMirrorInlineInput value={'http://a\nb'} onChange={onChange} />);
+    const textbox = await screen.findByRole('textbox');
+    await user.click(textbox);
+    await user.keyboard('{Control>}{End}{/Control}c');
+    expect(onChange).toHaveBeenCalled();
+    expect(onChange.mock.calls.at(-1)?.[0]).toBe('http://a\nbc');
   });
 
   it('uses a monospace font by default', async () => {
