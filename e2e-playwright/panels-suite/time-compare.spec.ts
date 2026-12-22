@@ -1,5 +1,7 @@
 import { test, expect } from '@grafana/plugin-e2e';
 
+import { openPanelMoreActions } from '../utils/panel-actions';
+
 import { drawnLegend, type EmptyResponseShape, mockQueryApi, observeQueryApi } from './time-compare-utils';
 
 const DASHBOARD_UID = 'time-compare-example';
@@ -201,9 +203,7 @@ test.describe('Panels test: Time Comparison', { tag: ['@panels', '@timeseries'] 
       // drawer has to build its panel time range from scratch rather than amend an existing one.
       await recorder.waitForRequest(['B']);
 
-      await dashboardPage
-        .getByGrafanaSelector(selectors.components.Panels.Panel.menu('Compare disabled'))
-        .click({ force: true });
+      await openPanelMoreActions(dashboardPage, selectors, 'Compare disabled');
       await dashboardPage.getByGrafanaSelector(selectors.components.Panels.Panel.menuItems('Time settings')).click();
 
       const drawer = dashboardPage.getByGrafanaSelector(

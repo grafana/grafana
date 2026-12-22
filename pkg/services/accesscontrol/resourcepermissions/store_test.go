@@ -94,11 +94,11 @@ func TestIntegrationStore_SetUserResourcePermission(t *testing.T) {
 			store, _, _ := setupTestEnv(t)
 
 			for _, s := range test.seeds {
-				_, err := store.SetUserResourcePermission(context.Background(), test.orgID, accesscontrol.User{ID: test.userID}, s, nil)
+				_, err := store.SetUserResourcePermission(t.Context(), test.orgID, accesscontrol.User{ID: test.userID}, s, nil)
 				require.NoError(t, err)
 			}
 
-			added, err := store.SetUserResourcePermission(context.Background(), test.userID, accesscontrol.User{ID: test.userID}, SetResourcePermissionCommand{
+			added, err := store.SetUserResourcePermission(t.Context(), test.userID, accesscontrol.User{ID: test.userID}, SetResourcePermissionCommand{
 				Actions:           test.actions,
 				Resource:          test.resource,
 				ResourceID:        test.resourceID,
@@ -181,11 +181,11 @@ func TestIntegrationStore_SetTeamResourcePermission(t *testing.T) {
 			store, _, _ := setupTestEnv(t)
 
 			for _, s := range test.seeds {
-				_, err := store.SetTeamResourcePermission(context.Background(), test.orgID, test.teamID, s, nil)
+				_, err := store.SetTeamResourcePermission(t.Context(), test.orgID, test.teamID, s, nil)
 				require.NoError(t, err)
 			}
 
-			added, err := store.SetTeamResourcePermission(context.Background(), test.orgID, test.teamID, SetResourcePermissionCommand{
+			added, err := store.SetTeamResourcePermission(t.Context(), test.orgID, test.teamID, SetResourcePermissionCommand{
 				Actions:           test.actions,
 				Resource:          test.resource,
 				ResourceID:        test.resourceID,
@@ -268,11 +268,11 @@ func TestIntegrationStore_SetBuiltInResourcePermission(t *testing.T) {
 			store, _, _ := setupTestEnv(t)
 
 			for _, s := range test.seeds {
-				_, err := store.SetBuiltInResourcePermission(context.Background(), test.orgID, test.builtInRole, s, nil)
+				_, err := store.SetBuiltInResourcePermission(t.Context(), test.orgID, test.builtInRole, s, nil)
 				require.NoError(t, err)
 			}
 
-			added, err := store.SetBuiltInResourcePermission(context.Background(), test.orgID, test.builtInRole, SetResourcePermissionCommand{
+			added, err := store.SetBuiltInResourcePermission(t.Context(), test.orgID, test.builtInRole, SetResourcePermissionCommand{
 				Actions:           test.actions,
 				Resource:          test.resource,
 				ResourceID:        test.resourceID,
@@ -341,7 +341,7 @@ func TestIntegrationStore_SetResourcePermissions(t *testing.T) {
 		t.Run(tt.desc, func(t *testing.T) {
 			store, _, _ := setupTestEnv(t)
 
-			permissions, err := store.SetResourcePermissions(context.Background(), tt.orgID, tt.commands, ResourceHooks{})
+			permissions, err := store.SetResourcePermissions(t.Context(), tt.orgID, tt.commands, ResourceHooks{})
 			require.NoError(t, err)
 
 			require.Len(t, permissions, len(tt.commands))
@@ -472,7 +472,7 @@ func TestIntegrationStore_GetResourcePermissions(t *testing.T) {
 			orgService, err := orgimpl.ProvideService(legacysql.NewDatabaseProvider(sql), cfg, quotatest.New(false, nil))
 			require.NoError(t, err)
 
-			err = sql.WithDbSession(context.Background(), func(sess *db.Session) error {
+			err = sql.WithDbSession(t.Context(), func(sess *db.Session) error {
 				role := &accesscontrol.Role{
 					OrgID:   tt.user.OrgID,
 					UID:     "seeded",
@@ -510,7 +510,7 @@ func TestIntegrationStore_GetResourcePermissions(t *testing.T) {
 			seedResourcePermissions(t, store, sql, cfg, orgService, tt.query.Actions, tt.query.Resource, tt.query.ResourceID, tt.query.ResourceAttribute, tt.numUsers, tt.numServiceAccounts)
 
 			tt.query.User = tt.user
-			permissions, err := store.GetResourcePermissions(context.Background(), tt.user.OrgID, tt.query)
+			permissions, err := store.GetResourcePermissions(t.Context(), tt.user.OrgID, tt.query)
 			require.NoError(t, err)
 			assert.Len(t, permissions, tt.expectedLen)
 		})
@@ -523,7 +523,7 @@ func seedResourcePermissions(
 ) {
 	t.Helper()
 
-	orgID, err := orgService.GetOrCreate(context.Background(), "test")
+	orgID, err := orgService.GetOrCreate(t.Context(), "test")
 	require.NoError(t, err)
 
 	usrSvc, err := userimpl.ProvideService(
@@ -533,7 +533,7 @@ func seedResourcePermissions(
 	require.NoError(t, err)
 
 	create := func(login string, isServiceAccount bool) {
-		u, err := usrSvc.Create(context.Background(), &user.CreateUserCommand{
+		u, err := usrSvc.Create(t.Context(), &user.CreateUserCommand{
 			Login:            login,
 			IsServiceAccount: isServiceAccount,
 			OrgID:            orgID,
@@ -541,7 +541,7 @@ func seedResourcePermissions(
 
 		require.NoError(t, err)
 
-		_, err = store.SetUserResourcePermission(context.Background(), orgID, accesscontrol.User{ID: u.ID}, SetResourcePermissionCommand{
+		_, err = store.SetUserResourcePermission(t.Context(), orgID, accesscontrol.User{ID: u.ID}, SetResourcePermissionCommand{
 			Actions:           actions,
 			Resource:          resource,
 			ResourceID:        resourceID,
@@ -563,7 +563,7 @@ func TestIntegrationStore_GetPermissionIDsByRoleNames(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
 	const orgID int64 = 1
-	ctx := context.Background()
+	ctx := t.Context()
 	store, sql, _ := setupTestEnv(t)
 	scope := accesscontrol.Scope("folders", "uid", "folder-1")
 
@@ -762,7 +762,7 @@ func TestIntegrationStore_DeleteResourcePermissions(t *testing.T) {
 		t.Run(tt.desc, func(t *testing.T) {
 			store, _, _ := setupTestEnv(t)
 
-			_, err := store.SetResourcePermissions(context.Background(), 1, []SetResourcePermissionsCommand{
+			_, err := store.SetResourcePermissions(t.Context(), 1, []SetResourcePermissionsCommand{
 				{
 					User: accesscontrol.User{ID: 1},
 					SetResourcePermissionCommand: SetResourcePermissionCommand{
@@ -775,7 +775,7 @@ func TestIntegrationStore_DeleteResourcePermissions(t *testing.T) {
 			}, ResourceHooks{})
 			require.NoError(t, err)
 
-			_, err = store.SetResourcePermissions(context.Background(), 1, []SetResourcePermissionsCommand{
+			_, err = store.SetResourcePermissions(t.Context(), 1, []SetResourcePermissionsCommand{
 				{
 					User: accesscontrol.User{ID: 1},
 					SetResourcePermissionCommand: SetResourcePermissionCommand{
@@ -788,7 +788,7 @@ func TestIntegrationStore_DeleteResourcePermissions(t *testing.T) {
 			}, ResourceHooks{})
 			require.NoError(t, err)
 
-			_, err = store.SetResourcePermissions(context.Background(), 2, []SetResourcePermissionsCommand{
+			_, err = store.SetResourcePermissions(t.Context(), 2, []SetResourcePermissionsCommand{
 				{
 					User: accesscontrol.User{ID: 1},
 					SetResourcePermissionCommand: SetResourcePermissionCommand{
@@ -801,7 +801,7 @@ func TestIntegrationStore_DeleteResourcePermissions(t *testing.T) {
 			}, ResourceHooks{})
 			require.NoError(t, err)
 
-			err = store.DeleteResourcePermissions(context.Background(), tt.orgID, &tt.command)
+			err = store.DeleteResourcePermissions(t.Context(), tt.orgID, &tt.command)
 			require.NoError(t, err)
 
 			permissions := retrievePermissionsHelper(store, t)
@@ -972,7 +972,7 @@ func TestIntegrationStore_setResourcePermission(t *testing.T) {
 			setPermissionsHelper(store, test.orgID, test.userID, test.existingPermissions, t)
 
 			// Set new permission
-			_, err := store.SetResourcePermissions(context.Background(), test.orgID, []SetResourcePermissionsCommand{
+			_, err := store.SetResourcePermissions(t.Context(), test.orgID, []SetResourcePermissionsCommand{
 				{
 					User: accesscontrol.User{ID: test.userID},
 					SetResourcePermissionCommand: SetResourcePermissionCommand{

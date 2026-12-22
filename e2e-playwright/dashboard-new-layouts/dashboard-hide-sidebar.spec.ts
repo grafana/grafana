@@ -59,7 +59,7 @@ test.describe(
       await expect(sidebar.toolbar.getVisibilityToggle()).toBeVisible();
     });
 
-    test('selecting a panel while hidden temporarily shows the sidebar and de-selecting re-hides it', async ({
+    test('opening panel settings temporarily reveals the hidden sidebar and closing the pane hides it again', async ({
       gotoDashboardPage,
       controls,
       sidebar,
@@ -75,8 +75,8 @@ test.describe(
       await sidebar.toolbar.getVisibilityToggle().click();
       await expect(sidebar.getContainer()).not.toBeVisible();
 
-      // Select a panel — sidebar should reappear temporarily
-      await panels.selectByTitle('No Data Points Warning');
+      // Open the settings of a panel — sidebar should reappear temporarily
+      await panels.editActions('No Data Points Warning').openSettings();
 
       await expect(sidebar.getContainer()).toBeVisible();
       // The dock toggle is hidden during temp-show — the user shouldn't dock from this state

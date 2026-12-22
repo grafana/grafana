@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
+	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/infra/tracing"
 	"github.com/grafana/grafana/pkg/services/accesscontrol"
@@ -130,17 +131,15 @@ func TestGetManagedRoute(t *testing.T) {
 
 		sut := createServiceSut(configStore, provStore, features, &acfakes.FakeRouteAccessService[*v1.ManagedRoute]{})
 
-		route, err := sut.GetManagedRoute(context.Background(), orgID, "imported", user)
+		route, err := sut.GetManagedRoute(t.Context(), orgID, "imported", user)
 		require.NoError(t, err)
 
-		assert.Equal(t, models.ProvenanceConvertedPrometheus, route.Provenance)
+		assert.Equal(t, models.ProvenanceConvertedPrometheus, route.Provenance())
+		assert.Equal(t, models.ProvenanceToManagerProperties(models.ProvenanceConvertedPrometheus), route.Manager)
 		assert.Equal(t, models.ResourceOriginImported, route.Origin)
 
 		// Provenance store should NOT have been called for imported routes.
-		for _, call := range provStore.Calls {
-			assert.NotEqual(t, "GetProvenance", call.MethodName,
-				"provenance store should not be queried for imported routes")
-		}
+		assert.Empty(t, provStore.Calls, "provenance store should not be queried for imported routes")
 	})
 
 	t.Run("grafana route uses provenance from store", func(t *testing.T) {
@@ -151,21 +150,23 @@ func TestGetManagedRoute(t *testing.T) {
 			},
 		}
 		provStore := fakes.NewFakeProvisioningStore()
-		provStore.GetProvenanceFunc = func(_ context.Context, _ models.Provisionable, _ int64) (models.Provenance, error) {
-			return models.ProvenanceAPI, nil
+		terraform := utils.ManagerProperties{Kind: utils.ManagerKindTerraform, Identity: "tf-id"}
+		provStore.GetManagerPropertiesFunc = func(_ context.Context, _ models.Provisionable, _ int64) (utils.ManagerProperties, error) {
+			return terraform, nil
 		}
 		features := featuremgmt.WithFeatures(featuremgmt.FlagAlertingImportAlertmanagerAPI)
 
 		sut := createServiceSut(configStore, provStore, features, &acfakes.FakeRouteAccessService[*v1.ManagedRoute]{})
 
-		route, err := sut.GetManagedRoute(context.Background(), orgID, models.DefaultRoutingTreeName, user)
+		route, err := sut.GetManagedRoute(t.Context(), orgID, models.DefaultRoutingTreeName, user)
 		require.NoError(t, err)
 
-		assert.Equal(t, models.ProvenanceAPI, route.Provenance)
+		assert.Equal(t, models.ProvenanceAPI, route.Provenance())
+		assert.Equal(t, terraform, route.Manager)
 		assert.Equal(t, models.ResourceOriginGrafana, route.Origin)
 
 		require.Len(t, provStore.Calls, 1)
-		assert.Equal(t, "GetProvenance", provStore.Calls[0].MethodName)
+		assert.Equal(t, "GetManagerProperties", provStore.Calls[0].MethodName)
 	})
 
 	t.Run("propagates provenance store error for grafana route", func(t *testing.T) {
@@ -177,14 +178,14 @@ func TestGetManagedRoute(t *testing.T) {
 		}
 		expectedErr := errors.New("provenance store failure")
 		provStore := fakes.NewFakeProvisioningStore()
-		provStore.GetProvenanceFunc = func(_ context.Context, _ models.Provisionable, _ int64) (models.Provenance, error) {
-			return models.ProvenanceNone, expectedErr
+		provStore.GetManagerPropertiesFunc = func(_ context.Context, _ models.Provisionable, _ int64) (utils.ManagerProperties, error) {
+			return utils.ManagerProperties{}, expectedErr
 		}
 		features := featuremgmt.WithFeatures(featuremgmt.FlagAlertingImportAlertmanagerAPI)
 
 		sut := createServiceSut(configStore, provStore, features, &acfakes.FakeRouteAccessService[*v1.ManagedRoute]{})
 
-		_, err := sut.GetManagedRoute(context.Background(), orgID, models.DefaultRoutingTreeName, user)
+		_, err := sut.GetManagedRoute(t.Context(), orgID, models.DefaultRoutingTreeName, user)
 		require.ErrorIs(t, err, expectedErr)
 	})
 
@@ -200,10 +201,10 @@ func TestGetManagedRoute(t *testing.T) {
 
 		sut := createServiceSut(configStore, provStore, features, &acfakes.FakeRouteAccessService[*v1.ManagedRoute]{})
 
-		singleRoute, err := sut.GetManagedRoute(context.Background(), orgID, "imported", user)
+		singleRoute, err := sut.GetManagedRoute(t.Context(), orgID, "imported", user)
 		require.NoError(t, err)
 
-		allRoutes, err := sut.GetManagedRoutes(context.Background(), orgID, user)
+		allRoutes, err := sut.GetManagedRoutes(t.Context(), orgID, user)
 		require.NoError(t, err)
 
 		var listRoute *v1.ManagedRoute
@@ -214,9 +215,9 @@ func TestGetManagedRoute(t *testing.T) {
 			}
 		}
 		require.NotNil(t, listRoute, "imported route should be present in list")
-		assert.Equal(t, singleRoute.Provenance, listRoute.Provenance,
+		assert.Equal(t, singleRoute.Provenance(), listRoute.Provenance(),
 			"provenance should be the same in single-get and list views")
-		assert.Equal(t, models.ProvenanceConvertedPrometheus, singleRoute.Provenance)
+		assert.Equal(t, models.ProvenanceConvertedPrometheus, singleRoute.Provenance())
 	})
 
 	t.Run("returns not found for unknown route", func(t *testing.T) {
@@ -231,7 +232,7 @@ func TestGetManagedRoute(t *testing.T) {
 
 		sut := createServiceSut(configStore, provStore, features, &acfakes.FakeRouteAccessService[*v1.ManagedRoute]{})
 
-		_, err := sut.GetManagedRoute(context.Background(), orgID, "does-not-exist", user)
+		_, err := sut.GetManagedRoute(t.Context(), orgID, "does-not-exist", user)
 		require.ErrorIs(t, err, models.ErrRouteNotFound)
 	})
 
@@ -241,7 +242,7 @@ func TestGetManagedRoute(t *testing.T) {
 		features := featuremgmt.WithFeatures()
 		sut := createServiceSut(configStore, provStore, features, acfakes.NewDenyAllRouteAccessService[*v1.ManagedRoute]())
 
-		_, err := sut.GetManagedRoute(context.Background(), orgID, models.DefaultRoutingTreeName, user)
+		_, err := sut.GetManagedRoute(t.Context(), orgID, models.DefaultRoutingTreeName, user)
 		require.ErrorIs(t, err, ac.ErrAuthorizationBase)
 	})
 }
@@ -261,8 +262,42 @@ func TestGetManagedRoutes(t *testing.T) {
 		features := featuremgmt.WithFeatures()
 		sut := createServiceSut(configStore, provStore, features, acfakes.NewDenyAllRouteAccessService[*v1.ManagedRoute]())
 
-		_, err := sut.GetManagedRoutes(context.Background(), orgID, usr)
+		_, err := sut.GetManagedRoutes(t.Context(), orgID, usr)
 		require.ErrorIs(t, err, ac.ErrAuthorizationBase)
+	})
+
+	t.Run("assigns the stored manager to each route's metadata", func(t *testing.T) {
+		rev := configRevisionWithManagedRoutes()
+		configStore := &legacy_storage.AlertmanagerConfigStoreFake{
+			GetFn: func(_ context.Context, _ int64) (*legacy_storage.ConfigRevision, error) {
+				return rev, nil
+			},
+		}
+		terraform := utils.ManagerProperties{Kind: utils.ManagerKindTerraform, Identity: "tf-id"}
+		provStore := fakes.NewFakeProvisioningStore()
+		// The provisioning store keys the default tree by "" (the legacy root route), not its UID. For
+		// legacy rows without a manager kind, it returns the manager derived from the stored provenance.
+		provStore.GetAllManagerPropertiesFunc = func(_ context.Context, _ int64, _ string) (map[string]utils.ManagerProperties, error) {
+			return map[string]utils.ManagerProperties{
+				"":        terraform,
+				"route-a": models.ProvenanceToManagerProperties(models.ProvenanceFile),
+			}, nil
+		}
+		sut := createServiceSut(configStore, provStore, featuremgmt.WithFeatures(), &acfakes.FakeRouteAccessService[*v1.ManagedRoute]{})
+
+		routes, err := sut.GetManagedRoutes(t.Context(), orgID, usr)
+		require.NoError(t, err)
+
+		byUID := make(map[string]*v1.ManagedRoute, len(routes))
+		for _, r := range routes {
+			byUID[r.GetUID()] = r
+		}
+		require.Contains(t, byUID, models.DefaultRoutingTreeName)
+		assert.Equal(t, terraform, byUID[models.DefaultRoutingTreeName].Manager)
+		assert.Equal(t, models.ProvenanceAPI, byUID[models.DefaultRoutingTreeName].Provenance())
+		require.Contains(t, byUID, "route-a")
+		assert.Equal(t, models.ProvenanceToManagerProperties(models.ProvenanceFile), byUID["route-a"].Manager)
+		assert.Equal(t, models.ProvenanceFile, byUID["route-a"].Provenance())
 	})
 
 	t.Run("filters out routes the user does not have access to", func(t *testing.T) {
@@ -290,7 +325,7 @@ func TestGetManagedRoutes(t *testing.T) {
 			},
 		})
 
-		routes, err := sut.GetManagedRoutes(context.Background(), orgID, usr)
+		routes, err := sut.GetManagedRoutes(t.Context(), orgID, usr)
 		require.NoError(t, err)
 
 		names := make([]string, 0, len(routes))
@@ -315,7 +350,7 @@ func TestGetManagedRoutes(t *testing.T) {
 			},
 		})
 
-		routes, err := sut.GetManagedRoutes(context.Background(), orgID, usr)
+		routes, err := sut.GetManagedRoutes(t.Context(), orgID, usr)
 		require.NoError(t, err)
 		assert.Empty(t, routes)
 	})
@@ -331,7 +366,7 @@ func TestGetManagedRoutes(t *testing.T) {
 		features := featuremgmt.WithFeatures()
 		sut := createServiceSut(configStore, provStore, features, &acfakes.FakeRouteAccessService[*v1.ManagedRoute]{})
 
-		routes, err := sut.GetManagedRoutes(context.Background(), orgID, usr)
+		routes, err := sut.GetManagedRoutes(t.Context(), orgID, usr)
 		require.NoError(t, err)
 		// user-defined + route-a + route-b
 		assert.Len(t, routes, 3)
@@ -348,7 +383,7 @@ func TestCreateManagedRoute(t *testing.T) {
 		features := featuremgmt.WithFeatures()
 		sut := createServiceSut(configStore, provStore, features, acfakes.NewDenyAllRouteAccessService[*v1.ManagedRoute]())
 
-		_, err := sut.CreateManagedRoute(context.Background(), orgID, "new-route", v1.Route{Receiver: "grafana-default"}, models.ProvenanceNone, user)
+		_, err := sut.CreateManagedRoute(t.Context(), orgID, "new-route", v1.Route{Receiver: "grafana-default"}, utils.ManagerProperties{}, user)
 		require.ErrorIs(t, err, ac.ErrAuthorizationBase)
 	})
 	t.Run("sets default permissions when create", func(t *testing.T) {
@@ -369,7 +404,7 @@ func TestCreateManagedRoute(t *testing.T) {
 		}
 		sut := createServiceSut(configStore, provStore, features, authz)
 
-		_, err := sut.CreateManagedRoute(context.Background(), orgID, "new-route", v1.Route{Receiver: "grafana-default"}, models.ProvenanceNone, user)
+		_, err := sut.CreateManagedRoute(t.Context(), orgID, "new-route", v1.Route{Receiver: "grafana-default"}, utils.ManagerProperties{}, user)
 		require.NoError(t, err)
 		assert.Equal(t, []string{"AuthorizeCreate", "SetDefaultPermissions"}, authz.Calls.Methods())
 	})
@@ -385,7 +420,7 @@ func TestUpdateManagedRoute(t *testing.T) {
 		features := featuremgmt.WithFeatures()
 		sut := createServiceSut(configStore, provStore, features, acfakes.NewDenyAllRouteAccessService[*v1.ManagedRoute]())
 
-		_, err := sut.UpdateManagedRoute(context.Background(), orgID, models.DefaultRoutingTreeName, v1.Route{Receiver: "grafana-default"}, models.ProvenanceNone, "v1", user)
+		_, err := sut.UpdateManagedRoute(t.Context(), orgID, models.DefaultRoutingTreeName, v1.Route{Receiver: "grafana-default"}, utils.ManagerProperties{}, "v1", user)
 		require.ErrorIs(t, err, ac.ErrAuthorizationBase)
 	})
 }
@@ -400,7 +435,7 @@ func TestDeleteManagedRoute(t *testing.T) {
 		features := featuremgmt.WithFeatures()
 		sut := createServiceSut(configStore, provStore, features, acfakes.NewDenyAllRouteAccessService[*v1.ManagedRoute]())
 
-		err := sut.DeleteManagedRoute(context.Background(), orgID, models.DefaultRoutingTreeName, models.ProvenanceNone, "v1", user)
+		err := sut.DeleteManagedRoute(t.Context(), orgID, models.DefaultRoutingTreeName, models.ProvenanceNone, "v1", user)
 		require.ErrorIs(t, err, ac.ErrAuthorizationBase)
 	})
 
@@ -422,7 +457,7 @@ func TestDeleteManagedRoute(t *testing.T) {
 		}
 		sut := createServiceSut(configStore, provStore, features, authz)
 
-		err := sut.DeleteManagedRoute(context.Background(), orgID, "route-a", models.ProvenanceNone, "", user)
+		err := sut.DeleteManagedRoute(t.Context(), orgID, "route-a", models.ProvenanceNone, "", user)
 		require.NoError(t, err)
 		assert.Equal(t, []string{"AuthorizeDeleteByUID", "DeleteAllPermissions"}, authz.Calls.Methods())
 	})
@@ -439,7 +474,7 @@ func TestDeleteManagedRoute(t *testing.T) {
 		authz := &acfakes.FakeRouteAccessService[*v1.ManagedRoute]{}
 		sut := createServiceSut(configStore, provStore, features, authz)
 
-		err := sut.DeleteManagedRoute(context.Background(), orgID, models.DefaultRoutingTreeName, models.ProvenanceNone, "", user)
+		err := sut.DeleteManagedRoute(t.Context(), orgID, models.DefaultRoutingTreeName, models.ProvenanceNone, "", user)
 		require.NoError(t, err)
 		assert.Equal(t, []string{"AuthorizeDeleteByUID"}, authz.Calls.Methods())
 	})
@@ -465,7 +500,7 @@ func TestManagedRouteCRUD_DefaultTreeAlias(t *testing.T) {
 		rev := configRevisionWithManagedRoutes()
 		sut := newSut(rev, featuremgmt.WithFeatures(), &acfakes.FakeRouteAccessService[*v1.ManagedRoute]{})
 
-		route, err := sut.GetManagedRoute(context.Background(), orgID, models.DefaultRoutingTreeNameAlias, user)
+		route, err := sut.GetManagedRoute(t.Context(), orgID, models.DefaultRoutingTreeNameAlias, user)
 		require.NoError(t, err)
 		// The route resolves to the root route...
 		assert.Equal(t, rev.Config.AlertmanagerConfig.Route.Receiver, route.Receiver)
@@ -478,10 +513,10 @@ func TestManagedRouteCRUD_DefaultTreeAlias(t *testing.T) {
 		sut := newSut(rev, featuremgmt.WithFeatures(), &acfakes.FakeRouteAccessService[*v1.ManagedRoute]{})
 
 		// Fetch the current version so the optimistic concurrency check passes.
-		current, err := sut.GetManagedRoute(context.Background(), orgID, models.DefaultRoutingTreeNameAlias, user)
+		current, err := sut.GetManagedRoute(t.Context(), orgID, models.DefaultRoutingTreeNameAlias, user)
 		require.NoError(t, err)
 
-		updated, err := sut.UpdateManagedRoute(context.Background(), orgID, models.DefaultRoutingTreeNameAlias, v1.Route{Receiver: "empty"}, models.ProvenanceNone, current.Version, user)
+		updated, err := sut.UpdateManagedRoute(t.Context(), orgID, models.DefaultRoutingTreeNameAlias, v1.Route{Receiver: "empty"}, utils.ManagerProperties{}, current.Version, user)
 		require.NoError(t, err)
 		assert.Equal(t, models.DefaultRoutingTreeName, updated.GetUID())
 		// The root route was modified in place; no managed route was created under the alias.
@@ -494,7 +529,7 @@ func TestManagedRouteCRUD_DefaultTreeAlias(t *testing.T) {
 		authz := &acfakes.FakeRouteAccessService[*v1.ManagedRoute]{}
 		sut := newSut(rev, featuremgmt.WithFeatures(), authz)
 
-		err := sut.DeleteManagedRoute(context.Background(), orgID, models.DefaultRoutingTreeNameAlias, models.ProvenanceNone, "", user)
+		err := sut.DeleteManagedRoute(t.Context(), orgID, models.DefaultRoutingTreeNameAlias, models.ProvenanceNone, "", user)
 		require.NoError(t, err)
 		// Same as deleting by the emitted name: it resets (not deletes) and keeps the route's permissions.
 		assert.Equal(t, []string{"AuthorizeDeleteByUID"}, authz.Calls.Methods())
@@ -504,7 +539,7 @@ func TestManagedRouteCRUD_DefaultTreeAlias(t *testing.T) {
 		rev := configRevisionWithManagedRoutes()
 		sut := newSut(rev, featuremgmt.WithFeatures(), &acfakes.FakeRouteAccessService[*v1.ManagedRoute]{})
 
-		_, err := sut.CreateManagedRoute(context.Background(), orgID, models.DefaultRoutingTreeNameAlias, v1.Route{Receiver: "grafana-default"}, models.ProvenanceNone, user)
+		_, err := sut.CreateManagedRoute(t.Context(), orgID, models.DefaultRoutingTreeNameAlias, v1.Route{Receiver: "grafana-default"}, utils.ManagerProperties{}, user)
 		require.ErrorIs(t, err, models.ErrRouteExists)
 		assert.NotContains(t, rev.Config.ManagedRoutes, models.DefaultRoutingTreeNameAlias)
 	})

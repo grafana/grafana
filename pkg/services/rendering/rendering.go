@@ -59,7 +59,7 @@ func ProvideService(cfg *setting.Cfg, features featuremgmt.FeatureToggles, remot
 
 	// ensure folders exists
 	for _, f := range folders {
-		err := os.MkdirAll(f, 0700)
+		err := os.MkdirAll(f, 0o700)
 		if err != nil {
 			return nil, fmt.Errorf("failed to create directory %q: %w", f, err)
 		}
@@ -280,6 +280,15 @@ func (rs *RenderingService) renderUnavailableImage() *RenderResult {
 	}
 }
 
+// Direct rendering callers can bypass ParseRenderQuery.
+func normalizeScale(scale float64) float64 {
+	if scale == 0 || math.IsNaN(scale) || math.IsInf(scale, 0) {
+		return setting.DefaultRendererImageScale
+	}
+
+	return scale
+}
+
 // Render calls the grafana image renderer and returns Grafana resource as PNG or PDF
 func (rs *RenderingService) Render(ctx context.Context, renderType RenderType, opts Opts) (*RenderResult, error) {
 	startTime := time.Now()
@@ -341,9 +350,8 @@ func (rs *RenderingService) render(ctx context.Context, renderType RenderType, o
 	}
 
 	logger.Info("Rendering", "path", opts.Path, "userID", opts.UserID)
-	if math.IsInf(opts.DeviceScaleFactor, 0) || math.IsNaN(opts.DeviceScaleFactor) || opts.DeviceScaleFactor == 0 {
-		opts.DeviceScaleFactor = 1
-	}
+	opts.DeviceScaleFactor = normalizeScale(opts.DeviceScaleFactor)
+
 	renderKey, err := renderKeyProvider.get(ctx, opts.AuthOpts)
 	if err != nil {
 		return nil, err
@@ -461,8 +469,9 @@ func (rs *RenderingService) getGrafanaCallbackURL(path string) string {
 	return fmt.Sprintf("%s://%s:%s%s/%s&render=1", protocol, rs.domain, rs.Cfg.HTTPPort, subPath, path)
 }
 
-func isoTimeOffsetToPosixTz(isoOffset string) string {
-	// invert offset
+// ToRendererTimezone swaps UTC+ and UTC- prefixes for the renderer's POSIX
+// offset convention and leaves other time zone values unchanged.
+func ToRendererTimezone(isoOffset string) string {
 	if strings.HasPrefix(isoOffset, "UTC+") {
 		return strings.Replace(isoOffset, "UTC+", "UTC-", 1)
 	}

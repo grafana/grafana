@@ -91,7 +91,7 @@ func TestProcessCheck(t *testing.T) {
 	meta.SetCreatedBy("user:1")
 	client := &mockClient{}
 	typesClient := &mockTypesClient{}
-	ctx := context.TODO()
+	ctx := t.Context()
 	check := &mockCheck{
 		items: []any{"item"},
 	}
@@ -111,7 +111,7 @@ func TestProcessMultipleCheckItems(t *testing.T) {
 	meta.SetCreatedBy("user:1")
 	client := &mockClient{}
 	typesClient := &mockTypesClient{}
-	ctx := context.TODO()
+	ctx := t.Context()
 	items := make([]any, 100)
 	for i := range items {
 		if i%2 == 0 {
@@ -148,7 +148,7 @@ func TestProcessCheck_RecordsReportMetrics(t *testing.T) {
 	itemsBefore := testutil.ToFloat64(metrics.CheckItemsTotal.WithLabelValues("mock"))
 	failuresBefore := testutil.ToFloat64(metrics.CheckFailuresTotal.WithLabelValues("mock", "mock"))
 
-	err = processCheck(context.TODO(), logging.DefaultLogger, &mockClient{}, &mockTypesClient{}, obj, check)
+	err = processCheck(t.Context(), logging.DefaultLogger, &mockClient{}, &mockTypesClient{}, obj, check)
 	require.NoError(t, err)
 
 	assert.Equal(t, float64(4), testutil.ToFloat64(metrics.CheckItemsTotal.WithLabelValues("mock"))-itemsBefore)
@@ -166,7 +166,7 @@ func TestProcessCheck_RecordsZeroFailures(t *testing.T) {
 	check := &mockCheck{items: []any{"item-1"}}
 
 	metrics.CheckFailuresTotal.Reset()
-	err = processCheck(context.TODO(), logging.DefaultLogger, &mockClient{}, &mockTypesClient{}, obj, check)
+	err = processCheck(t.Context(), logging.DefaultLogger, &mockClient{}, &mockTypesClient{}, obj, check)
 	require.NoError(t, err)
 
 	assert.Equal(t, 1, testutil.CollectAndCount(metrics.CheckFailuresTotal))
@@ -178,7 +178,7 @@ func TestProcessCheck_AlreadyProcessed(t *testing.T) {
 	obj.SetAnnotations(map[string]string{checks.StatusAnnotation: checks.StatusAnnotationProcessed})
 	client := &mockClient{}
 	typesClient := &mockTypesClient{}
-	ctx := context.TODO()
+	ctx := t.Context()
 	check := &mockCheck{}
 
 	err := processCheck(ctx, logging.DefaultLogger, client, typesClient, obj, check)
@@ -195,7 +195,7 @@ func TestProcessCheck_RunError(t *testing.T) {
 	meta.SetCreatedBy("user:1")
 	client := &mockClient{}
 	typesClient := &mockTypesClient{}
-	ctx := context.TODO()
+	ctx := t.Context()
 
 	check := &mockCheck{
 		items: []any{"item"},
@@ -213,7 +213,7 @@ func TestProcessCheck_IgnoreSteps(t *testing.T) {
 	typesClient := &mockTypesClient{
 		res: checkType,
 	}
-	ctx := context.TODO()
+	ctx := t.Context()
 	check := &mockCheck{
 		items: []any{"item"},
 		err:   errors.New("run error, should not be triggered"),
@@ -243,7 +243,7 @@ func TestProcessCheck_RunRecoversFromPanic(t *testing.T) {
 	meta.SetCreatedBy("user:1")
 	client := &mockClient{}
 	typesClient := &mockTypesClient{}
-	ctx := context.TODO()
+	ctx := t.Context()
 
 	check := &mockCheck{
 		items:     []any{"item"},
@@ -265,7 +265,7 @@ func TestProcessCheckRetry_NoRetry(t *testing.T) {
 	meta.SetCreatedBy("user:1")
 	client := &mockClient{}
 	typesClient := &mockTypesClient{}
-	ctx := context.TODO()
+	ctx := t.Context()
 
 	check := &mockCheck{}
 
@@ -286,7 +286,7 @@ func TestProcessCheckRetry_RetryError(t *testing.T) {
 	meta.SetCreatedBy("user:1")
 	client := &mockClient{res: obj}
 	typesClient := &mockTypesClient{}
-	ctx := context.TODO()
+	ctx := t.Context()
 
 	check := &mockCheck{
 		items: []any{"item"},
@@ -321,7 +321,7 @@ func TestProcessCheckRetry_DryRun_NeverPersisted(t *testing.T) {
 	})
 	client := &mockClient{res: storedObj}
 	typesClient := &mockTypesClient{}
-	ctx := context.TODO()
+	ctx := t.Context()
 
 	check := &mockCheck{
 		items: []any{"item"},
@@ -355,7 +355,7 @@ func TestProcessCheckRetry_SkipMissingItem(t *testing.T) {
 		res: obj,
 	}
 	typesClient := &mockTypesClient{}
-	ctx := context.TODO()
+	ctx := t.Context()
 
 	check := &mockCheck{
 		items: []any{nil},
@@ -389,7 +389,7 @@ func TestProcessCheckRetry_Success(t *testing.T) {
 		res: obj,
 	}
 	typesClient := &mockTypesClient{}
-	ctx := context.TODO()
+	ctx := t.Context()
 
 	check := &mockCheck{
 		items: []any{"item"},
@@ -435,7 +435,7 @@ func TestProcessCheckRetry_Success_Polling(t *testing.T) {
 		},
 	}
 	typesClient := &mockTypesClient{}
-	ctx := context.TODO()
+	ctx := t.Context()
 
 	check := &mockCheck{
 		items: []any{"item"},
@@ -463,7 +463,7 @@ func TestProcessCheckRetry_PreservesOtherItemsFailures(t *testing.T) {
 	meta.SetCreatedBy("user:1")
 	client := &mockClient{res: obj}
 	typesClient := &mockTypesClient{}
-	ctx := context.TODO()
+	ctx := t.Context()
 
 	check := &mockCheck{
 		items: []any{"item"},
@@ -491,7 +491,7 @@ func TestProcessCheckRetry_AddsNewFailuresFromRetry(t *testing.T) {
 	meta.SetCreatedBy("user:1")
 	client := &mockClient{res: obj}
 	typesClient := &mockTypesClient{}
-	ctx := context.TODO()
+	ctx := t.Context()
 
 	check := &mockCheck{
 		items: []any{"item"},
@@ -521,7 +521,7 @@ func TestProcessCheckRetry_AddsFailuresWhenNoneExisted(t *testing.T) {
 	meta.SetCreatedBy("user:1")
 	client := &mockClient{res: obj}
 	typesClient := &mockTypesClient{}
-	ctx := context.TODO()
+	ctx := t.Context()
 
 	check := &mockCheck{
 		items: []any{"item"},
@@ -568,7 +568,7 @@ func TestProcessCheckRetry_OverlappingRetries(t *testing.T) {
 	stored.SetAnnotations(objB.GetAnnotations())
 	client := &statefulClient{stored: stored}
 	typesClient := &mockTypesClient{}
-	ctx := context.TODO()
+	ctx := t.Context()
 
 	synctest.Test(t, func(t *testing.T) {
 		checkA := &mockCheck{items: []any{"a"}, retryFailures: []advisorv0alpha1.CheckReportFailure{{ItemID: "a", StepID: "new"}}}
@@ -650,7 +650,7 @@ func TestWaitForRetryAnnotation_Superseded(t *testing.T) {
 	}
 
 	synctest.Test(t, func(t *testing.T) {
-		err := waitForRetryAnnotation(context.TODO(), logging.DefaultLogger, client, obj, "item")
+		err := waitForRetryAnnotation(t.Context(), logging.DefaultLogger, client, obj, "item")
 		assert.NoError(t, err)
 		assert.Equal(t, 6, gets, "should keep polling for its own annotation before giving up")
 	})
@@ -661,7 +661,7 @@ func TestWaitForRetryAnnotation_NeverSet(t *testing.T) {
 	client := &mockClient{res: &advisorv0alpha1.Check{}}
 
 	synctest.Test(t, func(t *testing.T) {
-		err := waitForRetryAnnotation(context.TODO(), logging.DefaultLogger, client, obj, "item")
+		err := waitForRetryAnnotation(t.Context(), logging.DefaultLogger, client, obj, "item")
 		assert.Error(t, err)
 	})
 }
@@ -683,7 +683,7 @@ func TestRunStepsInParallel_ConcurrentHeaderAccess(t *testing.T) {
 		SignedInUser: &user.SignedInUser{},
 	}
 
-	ctx := ctxkey.Set(context.Background(), reqCtx)
+	ctx := ctxkey.Set(t.Context(), reqCtx)
 
 	// Create steps that modify headers concurrently (simulating CookiesMiddleware behavior)
 	steps := []checks.Step{

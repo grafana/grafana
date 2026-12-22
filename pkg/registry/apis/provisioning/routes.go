@@ -192,6 +192,7 @@ func (b *APIBuilder) handleSettings(w http.ResponseWriter, r *http.Request) {
 		AvailableConnectionTypes: b.connectionFactory.Types(),
 		AvailableResources:       availableResources,
 		AllowImageRendering:      b.allowImageRendering,
+		FolderCountsEnabled:      b.folderCountsEnabled,
 		MaxRepositories:          quotaStatus.MaxRepositories,
 	}
 

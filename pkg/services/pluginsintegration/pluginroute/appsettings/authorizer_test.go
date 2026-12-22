@@ -28,7 +28,7 @@ func TestGetAuthorizer(t *testing.T) {
 	}{
 		{
 			name:             "denies when access control evaluation fails",
-			ctx:              identity.WithRequester(context.Background(), &user.SignedInUser{UserID: 1, OrgID: 1}),
+			ctx:              identity.WithRequester(t.Context(), &user.SignedInUser{UserID: 1, OrgID: 1}),
 			fakeAC:           actest.FakeAccessControl{ExpectedEvaluate: false, ExpectedErr: fmt.Errorf("eval error")},
 			expectedDecision: authorizer.DecisionDeny,
 			expectedReason:   "authorization check failed",
@@ -36,7 +36,7 @@ func TestGetAuthorizer(t *testing.T) {
 		},
 		{
 			name:             "denies when user lacks permission",
-			ctx:              identity.WithRequester(context.Background(), &user.SignedInUser{UserID: 1, OrgID: 1}),
+			ctx:              identity.WithRequester(t.Context(), &user.SignedInUser{UserID: 1, OrgID: 1}),
 			fakeAC:           actest.FakeAccessControl{ExpectedEvaluate: false},
 			expectedDecision: authorizer.DecisionDeny,
 			expectedReason:   "access denied",
@@ -44,7 +44,7 @@ func TestGetAuthorizer(t *testing.T) {
 		},
 		{
 			name:             "allows when user has permission",
-			ctx:              identity.WithRequester(context.Background(), &user.SignedInUser{UserID: 1, OrgID: 1}),
+			ctx:              identity.WithRequester(t.Context(), &user.SignedInUser{UserID: 1, OrgID: 1}),
 			fakeAC:           actest.FakeAccessControl{ExpectedEvaluate: true},
 			expectedDecision: authorizer.DecisionAllow,
 			expectedReason:   "",
@@ -91,12 +91,14 @@ func TestGetAuthorizerPermissions(t *testing.T) {
 		permissions                  map[string][]string
 		readOnly, missingWriteAccess bool
 		appDecision, writeDecision   authorizer.Decision
+		installDecision              authorizer.Decision // create and delete
 	}{
-		{name: "app access", permissions: map[string][]string{pluginaccesscontrol.ActionAppAccess: {"plugins:id:test-app"}}, appDecision: authorizer.DecisionAllow, writeDecision: authorizer.DecisionDeny},
-		{name: "settings write access", permissions: map[string][]string{pluginaccesscontrol.ActionWrite: {"plugins:id:test-app"}}, appDecision: authorizer.DecisionDeny, writeDecision: authorizer.DecisionAllow},
-		{name: "another plugin", permissions: map[string][]string{pluginaccesscontrol.ActionAppAccess: {"plugins:id:other-app"}, pluginaccesscontrol.ActionWrite: {"plugins:id:other-app"}}, appDecision: authorizer.DecisionDeny, writeDecision: authorizer.DecisionDeny},
-		{name: "read-only with write permission", permissions: map[string][]string{pluginaccesscontrol.ActionAppAccess: {"plugins:id:test-app"}, pluginaccesscontrol.ActionWrite: {"plugins:id:test-app"}}, readOnly: true, appDecision: authorizer.DecisionAllow, writeDecision: authorizer.DecisionDeny},
-		{name: "missing write access control", permissions: map[string][]string{pluginaccesscontrol.ActionAppAccess: {"plugins:id:test-app"}, pluginaccesscontrol.ActionWrite: {"plugins:id:test-app"}}, missingWriteAccess: true, appDecision: authorizer.DecisionAllow, writeDecision: authorizer.DecisionDeny},
+		{name: "app access", permissions: map[string][]string{pluginaccesscontrol.ActionAppAccess: {"plugins:id:test-app"}}, appDecision: authorizer.DecisionAllow, writeDecision: authorizer.DecisionDeny, installDecision: authorizer.DecisionDeny},
+		{name: "settings write access", permissions: map[string][]string{pluginaccesscontrol.ActionWrite: {"plugins:id:test-app"}}, appDecision: authorizer.DecisionDeny, writeDecision: authorizer.DecisionAllow, installDecision: authorizer.DecisionDeny},
+		{name: "install access", permissions: map[string][]string{pluginaccesscontrol.ActionInstall: nil}, appDecision: authorizer.DecisionDeny, writeDecision: authorizer.DecisionDeny, installDecision: authorizer.DecisionAllow},
+		{name: "another plugin", permissions: map[string][]string{pluginaccesscontrol.ActionAppAccess: {"plugins:id:other-app"}, pluginaccesscontrol.ActionWrite: {"plugins:id:other-app"}}, appDecision: authorizer.DecisionDeny, writeDecision: authorizer.DecisionDeny, installDecision: authorizer.DecisionDeny},
+		{name: "read-only with write permission", permissions: map[string][]string{pluginaccesscontrol.ActionAppAccess: {"plugins:id:test-app"}, pluginaccesscontrol.ActionWrite: {"plugins:id:test-app"}, pluginaccesscontrol.ActionInstall: nil}, readOnly: true, appDecision: authorizer.DecisionAllow, writeDecision: authorizer.DecisionDeny, installDecision: authorizer.DecisionDeny},
+		{name: "missing write access control", permissions: map[string][]string{pluginaccesscontrol.ActionAppAccess: {"plugins:id:test-app"}, pluginaccesscontrol.ActionWrite: {"plugins:id:test-app"}, pluginaccesscontrol.ActionInstall: nil}, missingWriteAccess: true, appDecision: authorizer.DecisionAllow, writeDecision: authorizer.DecisionDeny, installDecision: authorizer.DecisionDeny},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ac := settingsPermissionAccessControl{permissions: tc.permissions}
@@ -105,10 +107,16 @@ func TestGetAuthorizerPermissions(t *testing.T) {
 				opts.AccessControl = nil
 			}
 			auth := newSettingsAuthorizer("test-app", pluginaccesscontrol.NewAppAccessChecker(ac), opts)
-			for _, verb := range []string{"create", "update", "patch", "delete", "deletecollection"} {
+			for verb, want := range map[string]authorizer.Decision{
+				"create":           tc.installDecision,
+				"delete":           tc.installDecision,
+				"deletecollection": tc.installDecision,
+				"update":           tc.writeDecision,
+				"patch":            tc.writeDecision,
+			} {
 				decision, _, err := auth.Authorize(ctx, authorizer.AttributesRecord{Verb: verb, Resource: "app", Name: "instance", ResourceRequest: true})
 				require.NoError(t, err)
-				require.Equal(t, tc.writeDecision, decision, "%s settings", verb)
+				require.Equal(t, want, decision, "%s settings", verb)
 			}
 			for _, attr := range []authorizer.AttributesRecord{
 				{Verb: "get", Resource: "app", Name: "instance", ResourceRequest: true},
@@ -130,7 +138,7 @@ func TestGetAuthorizerPermissions(t *testing.T) {
 
 func TestNewBuilderChecksSettingsWritesWithAccessControl(t *testing.T) {
 	plugin := definition.PluginDefinition{JSONData: plugins.JSONData{ID: "test-app"}}
-	ctx := identity.WithRequester(context.Background(), &user.SignedInUser{UserID: 1, OrgID: 1})
+	ctx := identity.WithRequester(t.Context(), &user.SignedInUser{UserID: 1, OrgID: 1})
 	ac := &actest.FakeAccessControl{ExpectedEvaluate: false}
 	b, err := NewBuilder(plugin, struct{ PluginClient }{}, struct{ PluginContextWrapper }{}, nil,
 		func(context.Context, identity.Requester, string) (authorizer.Decision, string, error) {
@@ -145,4 +153,34 @@ func TestNewBuilderChecksSettingsWritesWithAccessControl(t *testing.T) {
 	decision, _, err = b.GetAuthorizer().Authorize(ctx, authorizer.AttributesRecord{Verb: "update", Resource: "app", Name: "instance", ResourceRequest: true})
 	require.NoError(t, err)
 	require.Equal(t, authorizer.DecisionAllow, decision)
+}
+
+func TestGetAuthorizerWriteChecker(t *testing.T) {
+	ctx := identity.WithRequester(t.Context(), &user.SignedInUser{UserID: 1, OrgID: 1})
+	// The legacy write permission alone must not authorize writes once a write checker is set.
+	ac := settingsPermissionAccessControl{permissions: map[string][]string{pluginaccesscontrol.ActionWrite: {"plugins:id:test-app"}}}
+	var checked []string
+	writeChecker := func(_ context.Context, _ identity.Requester, pluginID string) (authorizer.Decision, string, error) {
+		checked = append(checked, pluginID)
+		return authorizer.DecisionDeny, "denied by the write checker", nil
+	}
+	for _, verb := range []string{"create", "update", "patch", "delete", "deletecollection"} {
+		for _, tc := range []struct {
+			name     string
+			readOnly bool
+			checks   int
+		}{
+			{name: "writable", checks: 1},
+			{name: "read-only", readOnly: true},
+		} {
+			t.Run(verb+"/"+tc.name, func(t *testing.T) {
+				checked = nil
+				auth := newSettingsAuthorizer("test-app", pluginaccesscontrol.NewAppAccessChecker(ac), Options{AccessControl: ac, WriteChecker: writeChecker, ReadOnly: tc.readOnly})
+				decision, _, err := auth.Authorize(ctx, authorizer.AttributesRecord{Verb: verb, Resource: "app", Name: "instance", ResourceRequest: true})
+				require.NoError(t, err)
+				require.Equal(t, authorizer.DecisionDeny, decision)
+				require.Len(t, checked, tc.checks)
+			})
+		}
+	}
 }

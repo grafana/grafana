@@ -6,11 +6,16 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	authlib "github.com/grafana/authlib/types"
+	"github.com/prometheus/client_golang/prometheus"
+	promtest "github.com/prometheus/client_golang/prometheus/testutil"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/grafana/grafana/pkg/api/routing"
@@ -24,6 +29,7 @@ import (
 	"github.com/grafana/grafana/pkg/services/accesscontrol/database"
 	"github.com/grafana/grafana/pkg/services/accesscontrol/permreg"
 	"github.com/grafana/grafana/pkg/services/accesscontrol/resourcepermissions"
+	"github.com/grafana/grafana/pkg/services/accesscontrol/shadow"
 	"github.com/grafana/grafana/pkg/services/authz/legacyclient"
 	"github.com/grafana/grafana/pkg/services/authz/rbac/legacypermissions"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
@@ -145,7 +151,7 @@ func testPermissionSearchBasicRoles(t *testing.T, enabled bool) {
 			Grants: []string{grant.role},
 		}))
 	}
-	require.NoError(t, f.service.RegisterFixedRoles(context.Background()))
+	require.NoError(t, f.service.RegisterFixedRoles(t.Context()))
 	stored := f.createRole(t, f.orgID, "managed:read", []accesscontrol.Permission{
 		{Action: "test:read", Scope: "tests:id:basic"},
 		{Action: "test:read", Scope: "tests:id:stored"},
@@ -254,7 +260,7 @@ func testPermissionSearchStaticScopes(t *testing.T, enabled bool) {
 		}},
 		Grants: []string{string(org.RoleViewer)},
 	}))
-	require.NoError(t, f.service.RegisterFixedRoles(context.Background()))
+	require.NoError(t, f.service.RegisterFixedRoles(t.Context()))
 	tests := []struct {
 		scope string
 		want  map[string][]string
@@ -306,7 +312,7 @@ func TestIntegrationSearchUsersPermissions_ActionSets(t *testing.T) {
 func testPermissionSearchActionSets(t *testing.T, enabled bool) {
 	f := newSearchPermissionsFixture(t, enabled)
 	alice := f.createUser(t, user.CreateUserCommand{UID: "alice", OrgID: f.orgID, DefaultOrgRole: "None"})
-	require.NoError(t, f.orgs.AddOrgUser(context.Background(), &org.AddOrgUserCommand{OrgID: f.otherOrgID, UserID: alice.ID, Role: org.RoleNone}))
+	require.NoError(t, f.orgs.AddOrgUser(t.Context(), &org.AddOrgUserCommand{OrgID: f.otherOrgID, UserID: alice.ID, Role: org.RoleNone}))
 	f.actions.StoreActionSet("dashboards:edit", []string{"dashboards:read", "dashboards:write", "dashboards.permissions:read"})
 	role := f.createRole(t, f.orgID, "managed:action-set", []accesscontrol.Permission{
 		{Action: "dashboards:edit", Scope: "dashboards:uid:one"},
@@ -418,6 +424,77 @@ func testPermissionSearchVisibility(t *testing.T, enabled bool) {
 	}
 }
 
+func TestIntegrationSearchUsersPermissions_ShadowHTTP(t *testing.T) {
+	featuremgmt.WithFlagValues(t, map[string]any{
+		featuremgmt.FlagAuthzLegacyUserPermissionsSearch:       true,
+		featuremgmt.FlagAuthzLegacyUserPermissionsSearchShadow: true,
+	})
+	f := newSearchPermissionsFixture(t, true)
+	alice := f.createUser(t, user.CreateUserCommand{UID: "alice", OrgID: f.orgID, DefaultOrgRole: "None"})
+	bob := f.createUser(t, user.CreateUserCommand{UID: "bob", OrgID: f.orgID, DefaultOrgRole: "None"})
+	role := f.createRole(t, f.orgID, "managed:read", []accesscontrol.Permission{
+		{Action: "test:read", Scope: "tests:id:*"},
+		{Action: "test:read", Scope: "tests:id:one"},
+	})
+	f.assignUser(t, f.orgID, alice.ID, role)
+	f.assignUser(t, f.orgID, bob.ID, role)
+	reg := prometheus.NewRegistry()
+	searchShadow, err := acimpl.NewLegacyUserPermissionsSearchShadow(reg)
+	require.NoError(t, err)
+	f.service.SetLegacyUserPermissionsSearchShadow(searchShadow)
+
+	shadowStarted := make(chan struct{}, 1)
+	release := make(chan struct{})
+	releaseShadow := sync.OnceFunc(func() { close(release) })
+	t.Cleanup(releaseShadow)
+	f.client.beforeSearch = func(ctx context.Context) {
+		if !shadow.IsShadow(ctx) {
+			return
+		}
+		select {
+		case shadowStarted <- struct{}{}:
+		default:
+		}
+		select {
+		case <-release:
+		case <-ctx.Done():
+		}
+	}
+
+	// External SQL drivers can reuse connections whose goroutines belong to
+	// the fixture. Synchronize at the HTTP and RPC boundaries without a bubble.
+	const timeout = 5 * time.Second
+	ctx, cancel := context.WithTimeout(t.Context(), timeout)
+	defer cancel()
+	req := f.server.NewGetRequest("/api/access-control/users/permissions/search?action=test:read").WithContext(ctx)
+	webtest.RequestWithSignedInUser(req, f.caller(f.orgID, fmt.Sprintf("users:id:%d", alice.ID)))
+	resp, err := f.server.Send(req)
+	require.NoError(t, err)
+	defer func() { require.NoError(t, resp.Body.Close()) }()
+	body, err := io.ReadAll(resp.Body)
+	require.NoError(t, err)
+	require.Equal(t, http.StatusOK, resp.StatusCode, string(body))
+	var got searchPermissionsResponse
+	require.NoError(t, json.Unmarshal(body, &got))
+	require.Equal(t, searchPermissionsResponse{alice.ID: {"test:read": {"tests:id:*"}}}, got)
+
+	select {
+	case <-shadowStarted:
+	case <-ctx.Done():
+		t.Fatal("shadow RPC did not start")
+	}
+	releaseShadow()
+
+	const metric = "grafana_accesscontrol_user_permissions_search_shadow_comparisons_total"
+	wantMetric := "# HELP " + metric + " Permission search shadow comparisons by outcome.\n" +
+		"# TYPE " + metric + " counter\n" +
+		metric + "{result=\"match\"} 1\n"
+	require.EventuallyWithT(t, func(c *assert.CollectT) {
+		assert.NoError(c, promtest.GatherAndCompare(reg, strings.NewReader(wantMetric), metric))
+	}, timeout, 10*time.Millisecond)
+	require.EqualValues(t, 1, f.client.calls.Load())
+}
+
 func TestIntegrationSearchUsersPermissions_Validation(t *testing.T) {
 	runSearchTransports(t, testPermissionSearchValidation)
 }
@@ -463,7 +540,7 @@ func testPermissionSearchCacheIsolation(t *testing.T, enabled bool) {
 	f := newSearchPermissionsFixture(t, enabled)
 	alice := f.createUser(t, user.CreateUserCommand{UID: "alice", OrgID: f.orgID, DefaultOrgRole: "None"})
 	bob := f.createUser(t, user.CreateUserCommand{UID: "bob", OrgID: f.orgID, DefaultOrgRole: "None"})
-	require.NoError(t, f.orgs.AddOrgUser(context.Background(), &org.AddOrgUserCommand{OrgID: f.otherOrgID, UserID: alice.ID, Role: org.RoleNone}))
+	require.NoError(t, f.orgs.AddOrgUser(t.Context(), &org.AddOrgUserCommand{OrgID: f.otherOrgID, UserID: alice.ID, Role: org.RoleNone}))
 	role := f.createRole(t, f.orgID, "managed:alice", []accesscontrol.Permission{
 		{Action: "test:read", Scope: "tests:id:one"}, {Action: "test:read", Scope: "tests:id:two"}, {Action: "test:write", Scope: "tests:id:one"},
 	})
@@ -512,12 +589,16 @@ func runSearchTransports(t *testing.T, test func(*testing.T, bool)) {
 
 type searchClient struct {
 	legacyclient.LegacyUserPermissionsClient
-	calls       atomic.Int64
-	legacyCalls atomic.Int64
+	calls        atomic.Int64
+	legacyCalls  atomic.Int64
+	beforeSearch func(context.Context)
 }
 
 func (c *searchClient) LegacySearchUsersPermissions(ctx context.Context, caller authlib.AuthInfo, req legacyclient.LegacySearchUsersPermissionsRequest) (legacyclient.LegacySearchUsersPermissionsResponse, error) {
 	c.calls.Add(1)
+	if c.beforeSearch != nil {
+		c.beforeSearch(ctx)
+	}
 	return c.LegacyUserPermissionsClient.LegacySearchUsersPermissions(ctx, caller, req)
 }
 
@@ -553,9 +634,9 @@ func newSearchPermissionsFixture(t *testing.T, enabled bool) *searchPermissionsF
 
 	orgs, err := orgimpl.ProvideService(provider, cfg, quotatest.New(false, nil))
 	require.NoError(t, err)
-	orgID, err := orgs.GetOrCreate(context.Background(), "permission-search")
+	orgID, err := orgs.GetOrCreate(t.Context(), "permission-search")
 	require.NoError(t, err)
-	otherOrgID, err := orgs.GetOrCreate(context.Background(), "other-org")
+	otherOrgID, err := orgs.GetOrCreate(t.Context(), "other-org")
 	require.NoError(t, err)
 
 	cfg.AutoAssignOrg = true
@@ -594,14 +675,14 @@ func (f *searchPermissionsFixture) createUser(t *testing.T, cmd user.CreateUserC
 	t.Helper()
 	cmd.Login = cmd.UID
 	cmd.Email = cmd.UID + "@example.com"
-	usr, err := f.users.Create(context.Background(), &cmd)
+	usr, err := f.users.Create(t.Context(), &cmd)
 	require.NoError(t, err)
 	return usr
 }
 
 func (f *searchPermissionsFixture) insert(t *testing.T, table string, value any) {
 	t.Helper()
-	require.NoError(t, f.sql.WithDbSession(context.Background(), func(sess *db.Session) error {
+	require.NoError(t, f.sql.WithDbSession(t.Context(), func(sess *db.Session) error {
 		_, err := sess.Table(table).Insert(value)
 		return err
 	}))

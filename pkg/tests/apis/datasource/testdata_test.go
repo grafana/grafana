@@ -2,7 +2,6 @@ package datasource
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"maps"
 	"net/http"
@@ -44,7 +43,7 @@ func TestIntegrationTestDatasource(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 	expectedAPIVersion := "grafana-testdata-datasource.datasource.grafana.app/v0alpha1"
 
-	ctx := context.Background()
+	ctx := t.Context()
 	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
 		DisableAnonymous: true,
 		EnableFeatureToggles: []string{

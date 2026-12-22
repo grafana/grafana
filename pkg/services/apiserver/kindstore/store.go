@@ -9,6 +9,7 @@ import (
 	structuralschema "k8s.io/apiextensions-apiserver/pkg/apiserver/schema"
 	"k8s.io/apiextensions-apiserver/pkg/apiserver/validation"
 	"k8s.io/apiextensions-apiserver/pkg/registry/customresource/tableconvertor"
+	"k8s.io/apimachinery/pkg/api/errors"
 	metainternalversion "k8s.io/apimachinery/pkg/apis/meta/internalversion"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -27,7 +28,7 @@ import (
 	claims "github.com/grafana/authlib/types"
 	"github.com/grafana/grafana-app-sdk/app"
 	"github.com/grafana/grafana-app-sdk/logging"
-	appclientv3 "github.com/grafana/grafana-app-sdk/plugin/client/v3"
+	clientv3 "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	grafanaregistry "github.com/grafana/grafana/pkg/apiserver/registry/generic"
 	"github.com/grafana/grafana/pkg/storage/unified/apistore"
@@ -84,7 +85,7 @@ type Store struct {
 	namespaceReadable bool
 
 	// used for admission hooks
-	admission appclientv3.AdmissionClient
+	admission clientv3.AdmissionClient
 
 	// mutation and validation are the operations the manifest declared each
 	// admission capability for. Nil when the kind declares none.
@@ -94,6 +95,10 @@ type Store struct {
 	// hasStatus prevents main-resource writes from changing status.
 	hasStatus bool
 
+	// selectable marks a kind that declares selectable fields. Its list and
+	// watch can be narrowed by them; bulk deletion cannot.
+	selectable bool
+
 	// validator is nil when the kind has no schema.
 	validator validation.SchemaValidator
 
@@ -101,8 +106,7 @@ type Store struct {
 	// or declares one apiextensions could not serve as a CRD either.
 	structural *structuralschema.Structural
 
-	// fieldManager tracks managedFields on create, which the generic create
-	// handler cannot do for an unstructured kind. See newFieldManager.
+	// fieldManager tracks managedFields even when callers create directly in storage.
 	fieldManager *managedfields.FieldManager
 }
 
@@ -117,8 +121,8 @@ var (
 func New(
 	gvk schema.GroupVersionKind,
 	kind app.ManifestVersionKind,
-	admission appclientv3.AdmissionClient,
-	conversion appclientv3.ConversionClient,
+	admission clientv3.AdmissionClient,
+	conversion clientv3.ConversionClient,
 	opts Options,
 	defs map[string]common.OpenAPIDefinition,
 ) (*Store, error) {
@@ -187,11 +191,16 @@ func New(
 	}
 
 	// GetResetFields needs hasStatus, which the schema block above resolves.
-	fieldManager, err := newFieldManager(gvk, wrap.GetResetFields())
+	models, err := wrap.ManagedFieldsModels()
+	if err != nil {
+		return nil, fmt.Errorf("kind %s apply schema: %w", gvk.Kind, err)
+	}
+	fieldManager, err := wrap.newFieldManager(models)
 	if err != nil {
 		return nil, fmt.Errorf("kind %s: %w", gvk.Kind, err)
 	}
 	wrap.fieldManager = fieldManager
+	wrap.selectable = len(kind.SelectableFields) > 0
 
 	// Scoped to this group+version+resource, so a kind that changes its folder
 	// scope between versions gets what each version declared.
@@ -203,12 +212,17 @@ func New(
 		DeprecatedInternalID: apistore.DeprecatedID_None,
 	}
 	if conversion != nil {
-		storageOpts.Serializer = &conversionSerializer{
-			client: conversion,
-			gvk:    gvk,
-		}
+		storageOpts.Serializer = &conversionSerializer{client: conversion, gvk: gvk}
+		// Stored objects may be in another version than the one served, so a
+		// selectable field is matched only once the serializer has converted it.
+		storageOpts.FieldSelectorsAfterDecode = len(kind.SelectableFields) > 0
 	}
 	optsGetter := opts.StorageOptsGetter(storageOpts)
+
+	// Every kind is selected by its name and namespace, plus any selectable
+	// fields it declares.
+	attrFunc := selectableAttrs(selectableFields(kind))
+	predicateFunc := selectableMatcher(attrFunc)
 
 	store := &registry.Store{
 		NewFunc: func() runtime.Object {
@@ -223,7 +237,7 @@ func New(
 		},
 		KeyRootFunc:              grafanaregistry.KeyRootFunc(gr),
 		KeyFunc:                  keyFunc,
-		PredicateFunc:            grafanaregistry.Matcher,
+		PredicateFunc:            predicateFunc,
 		DefaultQualifiedResource: gr,
 		// Used by discovery and error messages.
 		SingularQualifiedResource: schema.GroupResource{Group: gvk.Group, Resource: strings.ToLower(gvk.Kind)},
@@ -236,7 +250,7 @@ func New(
 	wrap.Store = store
 	if err := store.CompleteWithOptions(&generic.StoreOptions{
 		RESTOptions: optsGetter,
-		AttrFunc:    grafanaregistry.GetAttrs,
+		AttrFunc:    attrFunc,
 	}); err != nil {
 		return nil, err
 	}
@@ -279,6 +293,22 @@ func (s *Store) HasStatus() bool {
 
 func (s *Store) Get(ctx context.Context, name string, options *metav1.GetOptions) (runtime.Object, error) {
 	return s.Store.Get(s.readContext(ctx), name, options)
+}
+
+// DeleteCollection refuses field selectors beyond the name and namespace. The
+// selected objects come from the search index, which can still hold a revision
+// that matched before the object changed, and the delete would then remove the
+// current object by name. List and watch tolerate that staleness; a delete does
+// not.
+func (s *Store) DeleteCollection(ctx context.Context, deleteValidation rest.ValidateObjectFunc, options *metav1.DeleteOptions, listOptions *metainternalversion.ListOptions) (runtime.Object, error) {
+	if s.selectable && listOptions != nil && listOptions.FieldSelector != nil {
+		for _, r := range listOptions.FieldSelector.Requirements() {
+			if r.Field != fieldName && r.Field != fieldNamespace {
+				return nil, errors.NewBadRequest("field selector " + r.Field + " is not supported when deleting a collection")
+			}
+		}
+	}
+	return s.Store.DeleteCollection(ctx, deleteValidation, options, listOptions)
 }
 
 func (s *Store) List(ctx context.Context, options *metainternalversion.ListOptions) (runtime.Object, error) {
@@ -358,18 +388,14 @@ func (s *Store) Recognizes(gvk schema.GroupVersionKind) bool {
 	return gvk == s.gvk
 }
 
-// Create fills in the managedFields the generic create handler could not.
-//
-// That handler diffs the submitted object against an empty live object it asks
-// the scheme for, which for an unstructured kind carries no GVK, so the diff
-// fails and it strips managedFields off the object it hands us. Redo the diff
-// here, against a live object that has its GVK. See newFieldManager.
+// Create also tracks ownership for callers that do not go through the create handler.
 func (s *Store) Create(ctx context.Context, obj runtime.Object, createValidation rest.ValidateObjectFunc, options *metav1.CreateOptions) (runtime.Object, error) {
 	return s.Store.Create(ctx, s.trackManagedFields(obj, options), createValidation, options)
 }
 
 func (s *Store) trackManagedFields(obj runtime.Object, options *metav1.CreateOptions) runtime.Object {
-	if _, ok := obj.(*unstructured.Unstructured); !ok {
+	u, ok := obj.(*unstructured.Unstructured)
+	if !ok || len(u.GetManagedFields()) > 0 {
 		return obj
 	}
 	manager := defaultFieldManager

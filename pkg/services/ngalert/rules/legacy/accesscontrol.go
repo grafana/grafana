@@ -82,3 +82,13 @@ func (p *rulesRuleAccessControl) CanWriteAllRules(ctx context.Context, user iden
 		ac.EvalPermission(ac.ActionAlertingRulesProvisioningWrite),
 	))
 }
+
+// CanSetProvisioningStatus checks if the user may change the provenance of rules: the same permissions the
+// provisioning API requires to write rules with a provenance.
+func (p *rulesRuleAccessControl) CanSetProvisioningStatus(ctx context.Context, user identity.Requester) (bool, error) {
+	return p.HasAccess(ctx, user, ac.EvalAny(
+		ac.EvalPermission(ac.ActionAlertingProvisioningWrite),
+		ac.EvalPermission(ac.ActionAlertingRulesProvisioningWrite),
+		ac.EvalPermission(ac.ActionAlertingProvisioningSetStatus),
+	))
+}

@@ -11,6 +11,7 @@ import { EntityNotFound } from 'app/core/components/PageNotFound/EntityNotFound'
 import { NOTEBOOK_EDIT_SESSION_SOURCE } from '../analytics/types';
 import { notebookResourceFor } from '../api/notebookResource';
 import { NotebookPageStateManager, type NotebookLoadError } from '../pages/NotebookPageStateManager';
+import { NotebookCommentsProvider } from '../scene/NotebookCommentsProvider';
 import { NotebookEmbeddedHost } from '../scene/NotebookEmbeddedContext';
 import { type NotebookScene } from '../scene/NotebookScene';
 import { NotebookSceneControls } from '../scene/NotebookSceneControls';
@@ -40,7 +41,7 @@ interface CommonProps {
 }
 
 /** A notebook that exists. Its autosave writes edits straight through to the resource. */
-export interface SavedNotebookViewProps extends CommonProps {
+interface SavedNotebookViewProps extends CommonProps {
   /** The notebook to render, by `metadata.name`. */
   uid: string;
   /** Enters edit mode when this becomes true, e.g. right after content was added. False does nothing. */
@@ -320,10 +321,12 @@ function NotebookDocument({ scene, onTitleChange }: { scene: NotebookScene; onTi
    * explicit because the host is not ours, and the sticky row needs one above it.
    */
   return (
-    <div className={styles.host}>
-      <NotebookSceneControls model={scene} stickyOffset={0} />
-      <scene.Component model={scene} />
-    </div>
+    <NotebookCommentsProvider scene={scene}>
+      <div className={styles.host}>
+        <NotebookSceneControls model={scene} stickyOffset={0} />
+        <scene.Component model={scene} />
+      </div>
+    </NotebookCommentsProvider>
   );
 }
 

@@ -51,7 +51,7 @@ describe('callDataSourcePluginProxy', () => {
       pluginId: 'grafana-testdata-datasource',
       uid: 'tempo-dev',
       routePath: 'render',
-      request: { method: 'POST', data: { query: 'cpu' }, responseType: 'blob' },
+      request: { method: 'POST', data: { query: 'cpu' }, params: { format: 'pprof' }, responseType: 'blob' },
     });
 
     expect(mockStableCallDataSourcePluginProxy).toHaveBeenCalledTimes(1);
@@ -59,7 +59,7 @@ describe('callDataSourcePluginProxy', () => {
       pluginId: 'grafana-testdata-datasource',
       uid: 'tempo-dev',
       routePath: 'render',
-      request: { method: 'POST', data: { query: 'cpu' }, responseType: 'blob' },
+      request: { method: 'POST', data: { query: 'cpu' }, params: { format: 'pprof' }, responseType: 'blob' },
     });
   });
 

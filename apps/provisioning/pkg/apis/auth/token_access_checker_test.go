@@ -59,7 +59,7 @@ func TestTokenAccessChecker_Check(t *testing.T) {
 			checker := NewTokenAccessChecker(mock)
 
 			// Add auth info to context
-			testCtx := authlib.WithAuthInfo(context.Background(), tt.authInfo)
+			testCtx := authlib.WithAuthInfo(t.Context(), tt.authInfo)
 
 			err := checker.Check(testCtx, req, "")
 
@@ -79,7 +79,7 @@ func TestTokenAccessChecker_NoAuthInfo(t *testing.T) {
 	}
 
 	checker := NewTokenAccessChecker(mock)
-	err := checker.Check(context.Background(), authlib.CheckRequest{}, "")
+	err := checker.Check(t.Context(), authlib.CheckRequest{}, "")
 
 	require.Error(t, err)
 	assert.True(t, apierrors.IsUnauthorized(err), "expected Unauthorized error")
@@ -104,7 +104,7 @@ func TestTokenAccessChecker_FillsNamespace(t *testing.T) {
 
 	checker := NewTokenAccessChecker(mock)
 
-	ctx := authlib.WithAuthInfo(context.Background(), &identity.StaticRequester{
+	ctx := authlib.WithAuthInfo(t.Context(), &identity.StaticRequester{
 		Type:      authlib.TypeUser,
 		Namespace: "org-123",
 	})

@@ -13,9 +13,9 @@ import (
 	"testing/synctest"
 	"time"
 
-	appclientv3 "github.com/grafana/grafana-app-sdk/plugin/client/v3"
-	pluginv3 "github.com/grafana/grafana-app-sdk/plugin/genproto/grafana/plugin/v3"
 	"github.com/grafana/grafana-plugin-sdk-go/backend"
+	pluginproto "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/v3/plugin"
+	clientv3 "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/testutil"
 	"github.com/sony/gobreaker/v2"
@@ -30,30 +30,30 @@ import (
 )
 
 type stubPluginClientV3 struct {
-	appclientv3.Client
+	clientv3.Client
 	panicValue any
 	err        error
 	calls      int
-	stream     grpc.ServerStreamingClient[pluginv3.CallRouteResponse]
+	stream     grpc.ServerStreamingClient[pluginproto.CallRouteResponse]
 }
 
-func (c *stubPluginClientV3) AdmissionReview(context.Context, *pluginv3.AdmissionReviewRequest) (*pluginv3.AdmissionReviewResponse, error) {
+func (c *stubPluginClientV3) AdmissionReview(context.Context, *pluginproto.AdmissionReviewRequest) (*pluginproto.AdmissionReviewResponse, error) {
 	if c.panicValue != nil {
 		panic(c.panicValue)
 	}
 	c.calls++
-	return &pluginv3.AdmissionReviewResponse{}, c.err
+	return &pluginproto.AdmissionReviewResponse{}, c.err
 }
 
-func (c *stubPluginClientV3) ConvertObjects(context.Context, *pluginv3.ConvertObjectsRequest) (*pluginv3.ConvertObjectsResponse, error) {
+func (c *stubPluginClientV3) ConvertObjects(context.Context, *pluginproto.ConvertObjectsRequest) (*pluginproto.ConvertObjectsResponse, error) {
 	if c.panicValue != nil {
 		panic(c.panicValue)
 	}
 	c.calls++
-	return &pluginv3.ConvertObjectsResponse{}, c.err
+	return &pluginproto.ConvertObjectsResponse{}, c.err
 }
 
-func (c *stubPluginClientV3) CallRoute(context.Context, *pluginv3.CallRouteRequest) (grpc.ServerStreamingClient[pluginv3.CallRouteResponse], error) {
+func (c *stubPluginClientV3) CallRoute(context.Context, *pluginproto.CallRouteRequest) (grpc.ServerStreamingClient[pluginproto.CallRouteResponse], error) {
 	if c.panicValue != nil {
 		panic(c.panicValue)
 	}
@@ -72,7 +72,7 @@ func TestPluginBreakerLeavesStorageReadsAvailable(t *testing.T) {
 			w.WriteHeader(http.StatusOK)
 			return
 		}
-		_, err := client.AdmissionReview(r.Context(), &pluginv3.AdmissionReviewRequest{})
+		_, err := client.AdmissionReview(r.Context(), &pluginproto.AdmissionReviewRequest{})
 		if err != nil {
 			w.WriteHeader(http.StatusServiceUnavailable)
 			return
@@ -81,18 +81,18 @@ func TestPluginBreakerLeavesStorageReadsAvailable(t *testing.T) {
 	})}}
 	for i := 0; i < 7; i++ {
 		response := httptest.NewRecorder()
-		serveThroughBreaker(cb, "plugin", handler, response, httptest.NewRequest(http.MethodPost, "/plugin", nil))
+		ServeThroughBreaker(cb, "plugin", handler, response, httptest.NewRequest(http.MethodPost, "/plugin", nil))
 		require.Equal(t, http.StatusServiceUnavailable, response.Code)
 	}
 	require.Equal(t, gobreaker.StateOpen, cb.State())
 	require.Equal(t, 6, raw.calls)
 	response := httptest.NewRecorder()
-	serveThroughBreaker(cb, "plugin", handler, response, httptest.NewRequest(http.MethodGet, "/saved", nil))
+	ServeThroughBreaker(cb, "plugin", handler, response, httptest.NewRequest(http.MethodGet, "/saved", nil))
 	require.Equal(t, http.StatusOK, response.Code)
 	require.Equal(t, 1, storageReads)
 	require.Equal(t, gobreaker.StateOpen, cb.State())
 	response = httptest.NewRecorder()
-	serveThroughBreaker(cb, "plugin", handler, response, httptest.NewRequest(http.MethodGet, "/plugin", nil))
+	ServeThroughBreaker(cb, "plugin", handler, response, httptest.NewRequest(http.MethodGet, "/plugin", nil))
 	require.Equal(t, http.StatusServiceUnavailable, response.Code)
 	require.Equal(t, 6, raw.calls)
 }
@@ -134,16 +134,16 @@ func TestPluginClientOutcome(t *testing.T) {
 }
 
 type stubPluginRouteStream struct {
-	grpc.ServerStreamingClient[pluginv3.CallRouteResponse]
+	grpc.ServerStreamingClient[pluginproto.CallRouteResponse]
 	panicValue any
 	err        error
 }
 
-func (s *stubPluginRouteStream) Recv() (*pluginv3.CallRouteResponse, error) {
+func (s *stubPluginRouteStream) Recv() (*pluginproto.CallRouteResponse, error) {
 	if s.panicValue != nil {
 		panic(s.panicValue)
 	}
-	res := &pluginv3.CallRouteResponse{}
+	res := &pluginproto.CallRouteResponse{}
 	res.SetCode(http.StatusServiceUnavailable)
 	return res, s.err
 }
@@ -154,7 +154,7 @@ func TestPluginStreamBreaker(t *testing.T) {
 	stream := &stubPluginRouteStream{err: status.Error(codes.Unavailable, "offline")}
 	client := &breakerPluginClientV3{Client: &stubPluginClientV3{stream: stream}}
 	for i := 0; i < 6; i++ {
-		result, err := client.CallRoute(ctx, &pluginv3.CallRouteRequest{})
+		result, err := client.CallRoute(ctx, &pluginproto.CallRouteRequest{})
 		require.NoError(t, err)
 		_, err = result.Recv()
 		require.Error(t, err)
@@ -168,9 +168,9 @@ func TestPluginResponsesDoNotTripBreaker(t *testing.T) {
 	stream := &stubPluginRouteStream{}
 	client := &breakerPluginClientV3{Client: &stubPluginClientV3{stream: stream}}
 	for i := 0; i < 7; i++ {
-		_, err := client.AdmissionReview(ctx, &pluginv3.AdmissionReviewRequest{})
+		_, err := client.AdmissionReview(ctx, &pluginproto.AdmissionReviewRequest{})
 		require.NoError(t, err)
-		result, err := client.CallRoute(ctx, &pluginv3.CallRouteRequest{})
+		result, err := client.CallRoute(ctx, &pluginproto.CallRouteRequest{})
 		require.NoError(t, err)
 		res, err := result.Recv()
 		require.NoError(t, err)
@@ -241,7 +241,7 @@ func TestPluginStreamClosesHalfOpenBreakerOnFirstResponse(t *testing.T) {
 		ctx := withClientBreaker(t.Context(), cb)
 		stream := &stubPluginRouteStream{err: status.Error(codes.Unavailable, "offline")}
 		client := &breakerPluginClientV3{Client: &stubPluginClientV3{stream: stream}}
-		response, err := client.CallRoute(ctx, &pluginv3.CallRouteRequest{})
+		response, err := client.CallRoute(ctx, &pluginproto.CallRouteRequest{})
 		require.NoError(t, err)
 		_, err = response.Recv()
 		require.Error(t, err)
@@ -253,9 +253,9 @@ func TestPluginStreamClosesHalfOpenBreakerOnFirstResponse(t *testing.T) {
 		require.Equal(t, gobreaker.StateHalfOpen, cb.State())
 
 		stream.err = nil
-		response, err = client.CallRoute(ctx, &pluginv3.CallRouteRequest{})
+		response, err = client.CallRoute(ctx, &pluginproto.CallRouteRequest{})
 		require.NoError(t, err)
-		_, err = client.CallRoute(ctx, &pluginv3.CallRouteRequest{})
+		_, err = client.CallRoute(ctx, &pluginproto.CallRouteRequest{})
 		require.True(t, apierrors.IsServiceUnavailable(err), "only one trial call is allowed")
 		_, err = response.Recv()
 		require.NoError(t, err)
@@ -266,11 +266,11 @@ func TestPluginStreamClosesHalfOpenBreakerOnFirstResponse(t *testing.T) {
 // These clients allow the test to hold failed calls in flight without racing
 // on the counters used by the sequential stubs above.
 type unavailablePluginClientV3 struct {
-	appclientv3.Client
+	clientv3.Client
 	fail func(context.Context) error
 }
 
-func (c *unavailablePluginClientV3) AdmissionReview(ctx context.Context, _ *pluginv3.AdmissionReviewRequest) (*pluginv3.AdmissionReviewResponse, error) {
+func (c *unavailablePluginClientV3) AdmissionReview(ctx context.Context, _ *pluginproto.AdmissionReviewRequest) (*pluginproto.AdmissionReviewResponse, error) {
 	return nil, c.fail(ctx)
 }
 
@@ -295,7 +295,7 @@ func TestPluginBreakerGETDuringUnavailableClientFlood(t *testing.T) {
 			newCall: func(fail func(context.Context) error) func(context.Context) error {
 				client := &breakerPluginClientV3{Client: &unavailablePluginClientV3{fail: fail}}
 				return func(ctx context.Context) error {
-					_, err := client.AdmissionReview(ctx, &pluginv3.AdmissionReviewRequest{})
+					_, err := client.AdmissionReview(ctx, &pluginproto.AdmissionReviewRequest{})
 					return err
 				}
 			},
@@ -458,7 +458,7 @@ func TestPluginBreakerRejectionMetrics(t *testing.T) {
 				raw := &stubPluginClientV3{}
 				client := &breakerPluginClientV3{Client: raw}
 				handler := &tracedPluginHandler{Handler: &pluginroute.Handler{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-					_, err := client.AdmissionReview(r.Context(), &pluginv3.AdmissionReviewRequest{})
+					_, err := client.AdmissionReview(r.Context(), &pluginproto.AdmissionReviewRequest{})
 					require.True(t, apierrors.IsServiceUnavailable(err))
 					w.WriteHeader(http.StatusServiceUnavailable)
 				})}, pluginID: "test-app"}
@@ -499,15 +499,15 @@ func TestPluginPanicSettlesHalfOpenAttempt(t *testing.T) {
 				require.PanicsWithValue(t, panicValue, func() {
 					switch method {
 					case "admission":
-						_, _ = client.AdmissionReview(ctx, &pluginv3.AdmissionReviewRequest{})
+						_, _ = client.AdmissionReview(ctx, &pluginproto.AdmissionReviewRequest{})
 					case "conversion":
-						_, _ = client.ConvertObjects(ctx, &pluginv3.ConvertObjectsRequest{})
+						_, _ = client.ConvertObjects(ctx, &pluginproto.ConvertObjectsRequest{})
 					case "route":
-						_, _ = client.CallRoute(ctx, &pluginv3.CallRouteRequest{})
+						_, _ = client.CallRoute(ctx, &pluginproto.CallRouteRequest{})
 					case "receive":
 						raw.panicValue = nil
 						raw.stream = &stubPluginRouteStream{panicValue: panicValue}
-						stream, err := client.CallRoute(ctx, &pluginv3.CallRouteRequest{})
+						stream, err := client.CallRoute(ctx, &pluginproto.CallRouteRequest{})
 						require.NoError(t, err)
 						_, _ = stream.Recv()
 					case "health":
@@ -523,7 +523,7 @@ func TestPluginPanicSettlesHalfOpenAttempt(t *testing.T) {
 
 				require.Equal(t, gobreaker.StateHalfOpen, cb.State())
 				raw.panicValue = nil
-				_, err = client.AdmissionReview(ctx, &pluginv3.AdmissionReviewRequest{})
+				_, err = client.AdmissionReview(ctx, &pluginproto.AdmissionReviewRequest{})
 				require.NoError(t, err)
 				require.Equal(t, gobreaker.StateClosed, cb.State())
 			})
@@ -536,7 +536,7 @@ func TestPluginStreamPanicAfterFirstResponsePreservesOutcome(t *testing.T) {
 	ctx := withClientBreaker(t.Context(), cb)
 	raw := &stubPluginRouteStream{}
 	client := &breakerPluginClientV3{Client: &stubPluginClientV3{stream: raw}}
-	stream, err := client.CallRoute(ctx, &pluginv3.CallRouteRequest{})
+	stream, err := client.CallRoute(ctx, &pluginproto.CallRouteRequest{})
 	require.NoError(t, err)
 	_, err = stream.Recv()
 	require.NoError(t, err)
@@ -568,9 +568,9 @@ func TestPluginStreamCancellationReleasesHalfOpenAttempt(t *testing.T) {
 		defer cancel()
 		raw := &stubPluginRouteStream{}
 		client := &breakerPluginClientV3{Client: &stubPluginClientV3{stream: raw}}
-		abandoned, err := client.CallRoute(trialCtx, &pluginv3.CallRouteRequest{})
+		abandoned, err := client.CallRoute(trialCtx, &pluginproto.CallRouteRequest{})
 		require.NoError(t, err)
-		_, err = client.CallRoute(ctx, &pluginv3.CallRouteRequest{})
+		_, err = client.CallRoute(ctx, &pluginproto.CallRouteRequest{})
 		require.True(t, apierrors.IsServiceUnavailable(err))
 		cancel()
 
@@ -581,7 +581,7 @@ func TestPluginStreamCancellationReleasesHalfOpenAttempt(t *testing.T) {
 		require.Equal(t, gobreaker.StateHalfOpen, cb.State())
 		require.Zero(t, cb.Counts().TotalFailures)
 		require.Zero(t, cb.Counts().TotalSuccesses)
-		retry, err := client.CallRoute(ctx, &pluginv3.CallRouteRequest{})
+		retry, err := client.CallRoute(ctx, &pluginproto.CallRouteRequest{})
 		require.NoError(t, err)
 		// A late result from the canceled stream must not settle the new trial.
 		_, err = abandoned.Recv()
@@ -594,7 +594,7 @@ func TestPluginStreamCancellationReleasesHalfOpenAttempt(t *testing.T) {
 }
 
 // withClientBreaker gives ctx a backend call gated by cb, as
-// serveThroughBreaker does for a handler that breaks on client calls.
-func withClientBreaker(ctx context.Context, cb *groupBreaker) context.Context {
+// ServeThroughBreaker does for a handler that breaks on client calls.
+func withClientBreaker(ctx context.Context, cb *GroupBreaker) context.Context {
 	return context.WithValue(ctx, backendCallKey{}, &backendCall{breaker: cb})
 }

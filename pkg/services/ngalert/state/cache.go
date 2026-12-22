@@ -148,7 +148,7 @@ func (c *cache) RegisterMetrics(r prometheus.Registerer) {
 	r.MustRegister(newAlertCountByState(eval.Recovering))
 }
 
-func expandAnnotationsAndLabels(ctx context.Context, log log.Logger, alertRule *ngModels.AlertRule, result eval.Result, extraLabels data.Labels, externalURL *url.URL, maxLabelValueSize int, stateMetrics *metrics.State) (data.Labels, data.Labels) {
+func expandAnnotationsAndLabels(ctx context.Context, log log.Logger, alertRule *stateRule, result eval.Result, extraLabels data.Labels, externalURL *url.URL, maxLabelValueSize int, stateMetrics *metrics.State) (data.Labels, data.Labels) {
 	var reserved []string
 	resultLabels := result.Instance
 	if len(resultLabels) > 0 {
@@ -380,6 +380,31 @@ func (c *cache) getStatesForRuleUID(orgID int64, alertRuleUID string) []*State {
 	result := make([]*State, 0, len(rs.states))
 	for _, state := range rs.states {
 		result = append(result, state)
+	}
+	return result
+}
+
+func (c *cache) getStatesForRuleUIDs(orgID int64, alertRuleUIDs []string) []*State {
+	c.mtxStates.RLock()
+	defer c.mtxStates.RUnlock()
+	orgRules, ok := c.states[orgID]
+	if !ok {
+		return nil
+	}
+	var result []*State
+	seen := make(map[string]struct{}, len(alertRuleUIDs))
+	for _, uid := range alertRuleUIDs {
+		if _, dup := seen[uid]; dup {
+			continue
+		}
+		seen[uid] = struct{}{}
+		rs, ok := orgRules[uid]
+		if !ok {
+			continue
+		}
+		for _, state := range rs.states {
+			result = append(result, state)
+		}
 	}
 	return result
 }

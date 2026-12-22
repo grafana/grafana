@@ -17,6 +17,7 @@ import (
 	authlib "github.com/grafana/authlib/types"
 	"github.com/open-feature/go-sdk/openfeature"
 	"github.com/open-feature/go-sdk/openfeature/memprovider"
+	"github.com/prometheus/client_golang/prometheus"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc"
@@ -87,6 +88,12 @@ func (testManagerKind) CheckAssignment(auth authlib.AuthInfo, _ utils.GrafanaMet
 		}
 	}
 	return errors.New("not the manager")
+}
+
+func (testManagerKind) CheckTransition(oldObj, newObj utils.GrafanaMetaAccessor) (bool, error) {
+	oldManager, _ := oldObj.GetManagerProperties()
+	newManager, _ := newObj.GetManagerProperties()
+	return oldManager.Kind == utils.ManagerKindClassicFP && newManager.Kind == registeredManagerKind, nil //nolint:staticcheck
 }
 
 func init() {
@@ -237,7 +244,7 @@ func TestDashboardAPIBuilder_Validate(t *testing.T) {
 					name = ""
 				}
 
-				ctx := context.Background()
+				ctx := t.Context()
 				if tt.caller != nil {
 					ctx = identity.WithRequester(ctx, tt.caller)
 				}
@@ -268,6 +275,110 @@ func TestDashboardAPIBuilder_Validate(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestDashboardAPIBuilder_ValidateRejectsV2SpecOnV0AndV1(t *testing.T) {
+	v2Spec := map[string]any{
+		"title":    "Provisioned dashboard",
+		"elements": map[string]any{},
+		"layout":   map[string]any{"kind": "GridLayout"},
+	}
+	v1Spec := map[string]any{"title": "Provisioned dashboard", "panels": []any{}}
+	objectMeta := metav1.ObjectMeta{Name: "test", Namespace: "default"}
+	v1Dashboard := func(spec map[string]any) *dashv1.Dashboard {
+		return &dashv1.Dashboard{ObjectMeta: objectMeta, Spec: common.Unstructured{Object: spec}}
+	}
+	v0Dashboard := func(spec map[string]any) *dashv0.Dashboard {
+		return &dashv0.Dashboard{ObjectMeta: objectMeta, Spec: common.Unstructured{Object: spec}}
+	}
+
+	tests := []struct {
+		name    string
+		op      admission.Operation
+		obj     runtime.Object
+		oldObj  runtime.Object
+		gvk     schema.GroupVersionKind
+		gvr     schema.GroupVersionResource
+		wantErr bool
+	}{
+		{
+			name:    "rejects a v2 spec created through v1",
+			op:      admission.Create,
+			obj:     v1Dashboard(v2Spec),
+			gvk:     dashv1.DashboardResourceInfo.GroupVersionKind(),
+			gvr:     dashv1.DashboardResourceInfo.GroupVersionResource(),
+			wantErr: true,
+		},
+		{
+			name:    "rejects a v2 spec created through v0alpha1",
+			op:      admission.Create,
+			obj:     v0Dashboard(v2Spec),
+			gvk:     dashv0.DashboardResourceInfo.GroupVersionKind(),
+			gvr:     dashv0.DashboardResourceInfo.GroupVersionResource(),
+			wantErr: true,
+		},
+		{
+			name:    "rejects a v2 spec updated through v1",
+			op:      admission.Update,
+			obj:     v1Dashboard(v2Spec),
+			oldObj:  v1Dashboard(v1Spec),
+			gvk:     dashv1.DashboardResourceInfo.GroupVersionKind(),
+			gvr:     dashv1.DashboardResourceInfo.GroupVersionResource(),
+			wantErr: true,
+		},
+		{
+			name:    "rejects a v2 spec updated through v0alpha1",
+			op:      admission.Update,
+			obj:     v0Dashboard(v2Spec),
+			oldObj:  v0Dashboard(v1Spec),
+			gvk:     dashv0.DashboardResourceInfo.GroupVersionKind(),
+			gvr:     dashv0.DashboardResourceInfo.GroupVersionResource(),
+			wantErr: true,
+		},
+		{
+			name:   "allows a v1 spec updated through v1",
+			op:     admission.Update,
+			obj:    v1Dashboard(v1Spec),
+			oldObj: v1Dashboard(v1Spec),
+			gvk:    dashv1.DashboardResourceInfo.GroupVersionKind(),
+			gvr:    dashv1.DashboardResourceInfo.GroupVersionResource(),
+		},
+		{
+			// Dashboards already stored with a v2 spec must stay repairable with a v1 write
+			name:   "allows a v1 spec over a stored v2 spec through v0alpha1",
+			op:     admission.Update,
+			obj:    v0Dashboard(v1Spec),
+			oldObj: v0Dashboard(v2Spec),
+			gvk:    dashv0.DashboardResourceInfo.GroupVersionKind(),
+			gvr:    dashv0.DashboardResourceInfo.GroupVersionResource(),
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dashboardService := dashboards.NewFakeDashboardService(t)
+			dashboardService.On("ValidateBasicDashboardProperties", mock.Anything, mock.Anything, mock.Anything).Return(nil)
+			b := &DashboardsAPIBuilder{
+				dashboardService: dashboardService,
+				QuotaService:     quotatest.New(false, nil),
+			}
+
+			var opts runtime.Object = &metav1.CreateOptions{}
+			if tt.op == admission.Update {
+				opts = &metav1.UpdateOptions{}
+			}
+			err := b.Validate(t.Context(), admission.NewAttributesRecord(
+				tt.obj, tt.oldObj, tt.gvk, "default", "test", tt.gvr, "", tt.op, opts, false, nil,
+			), nil)
+
+			if tt.wantErr {
+				require.True(t, apierrors.IsBadRequest(err), "expected a 400, got %v", err)
+				require.EqualError(t, err, dashboards.LooksLikeV2SpecMessage)
+			} else {
+				require.NoError(t, err)
+			}
+		})
 	}
 }
 
@@ -394,7 +505,7 @@ func TestDashboardAPIBuilder_ValidateCreateInRootFolder(t *testing.T) {
 				}
 			}
 
-			err := b.Validate(identity.WithRequester(context.Background(), requester), admission.NewAttributesRecord(
+			err := b.Validate(identity.WithRequester(t.Context(), requester), admission.NewAttributesRecord(
 				tt.obj, nil, tt.gvk, "default", "", tt.gvr, "", admission.Create, &metav1.CreateOptions{}, tt.dryRun, nil,
 			), nil)
 
@@ -508,7 +619,7 @@ func TestDashboardAPIBuilder_StandaloneLibraryPanelAdmissionEnforcesAccess(t *te
 			default:
 				object = panel
 			}
-			ctx := identity.WithRequester(context.Background(), requester)
+			ctx := identity.WithRequester(t.Context(), requester)
 			err := admissionPlugin.Validate(ctx, admission.NewAttributesRecord(
 				object,
 				oldObject,
@@ -679,7 +790,7 @@ func TestDashboardAPIBuilder_StandaloneLibraryPanelMoveRequiresSourceAndDestinat
 	}}
 	updatedPanel := oldPanel.DeepCopy()
 	updatedPanel.SetAnnotations(map[string]string{utils.AnnoKeyFolder: "destination-folder"})
-	ctx := identity.WithRequester(context.Background(), requester)
+	ctx := identity.WithRequester(t.Context(), requester)
 	err := admissionPlugin.Validate(ctx, admission.NewAttributesRecord(
 		updatedPanel,
 		oldPanel,
@@ -728,7 +839,7 @@ func TestValidateLibraryPanelDeleteChecksUnifiedReferences(t *testing.T) {
 			}}
 			builder := &DashboardsAPIBuilder{unified: client}
 
-			err := builder.validateLibraryPanelDelete(context.Background(), "panel-a", "stacks-1")
+			err := builder.validateLibraryPanelDelete(t.Context(), "panel-a", "stacks-1")
 			if tt.forbidden {
 				require.True(t, apierrors.IsForbidden(err))
 			} else {
@@ -780,7 +891,7 @@ func TestCodecPathResourcesRegisterOneVersionPerType(t *testing.T) {
 	assertNoTypeSpansMultipleGVKs(t, scheme)
 }
 
-// commonMultiVersionTypes are known-safe exceptions to assertNoTypeSpansMultipleGVKs: k8s bookkeeping
+// commonMultiVersionTypes are known-safe external version exceptions to assertNoTypeSpansMultipleGVKs: k8s bookkeeping
 // types every group-version registers by convention (never round-trip through Storage.Create), plus
 // v1beta1's documented type aliases to v1 (Dashboard's StorageOptions sets Scheme, so it never takes
 // the codec path, and declares a per-version GVK, so the shared type cannot resolve to the wrong
@@ -800,7 +911,7 @@ var commonMultiVersionTypes = func() map[reflect.Type]bool {
 }()
 
 // assertNoTypeSpansMultipleGVKs fails if any type a real InstallSchema registers has 2+
-// GroupVersionKinds, or is registered at runtime.APIVersionInternal at all. Either shape activates
+// GroupVersionKinds, or is registered at runtime.APIVersionInternal before any external version. Either shape activates
 // apimachinery's LegacyCodec order-fallback (a type sharing a GVK with the internal version, or with
 // another external version, has no exact match in the codec's version list), which would let
 // preferred_api_version silently pick the persisted version instead of only discovery order. A
@@ -812,7 +923,8 @@ func assertNoTypeSpansMultipleGVKs(t *testing.T, scheme *runtime.Scheme) {
 	t.Helper()
 	byType := map[reflect.Type][]schema.GroupVersionKind{}
 	for gvk, typ := range scheme.AllKnownTypes() {
-		if commonMultiVersionTypes[typ] {
+		internal := gvk.Version == runtime.APIVersionInternal
+		if commonMultiVersionTypes[typ] && (!internal || typ == reflect.TypeFor[metav1.InternalEvent]()) {
 			continue
 		}
 		obj, ok := reflect.TypeAssert[runtime.Object](reflect.New(typ))
@@ -822,10 +934,15 @@ func assertNoTypeSpansMultipleGVKs(t *testing.T, scheme *runtime.Scheme) {
 		if unversioned, ok := scheme.IsUnversioned(obj); ok && unversioned {
 			continue // e.g. metav1.Status - genuinely version-independent, not a codec-fallback risk
 		}
-		require.NotEqualf(t, runtime.APIVersionInternal, gvk.Version,
-			"%s is registered at the internal version (%v) - a hub type never exactly matches any "+
-				"external version in the LegacyCodec's list, so encoding it always hits the "+
-				"order-fallback and lets preferred_api_version pick the persisted version", typ, gvk)
+		if internal {
+			kinds, _, err := scheme.ObjectKinds(obj)
+			require.NoError(t, err)
+			require.NotEqualf(t, runtime.APIVersionInternal, kinds[0].Version,
+				"%s is registered at the internal version (%v) before any external version - a hub type never "+
+					"exactly matches any external version in the LegacyCodec's list, so encoding it always hits "+
+					"the order-fallback and lets preferred_api_version pick the persisted version", typ, gvk)
+			continue
+		}
 		byType[typ] = append(byType[typ], gvk)
 	}
 	for typ, gvks := range byType {
@@ -954,13 +1071,13 @@ func TestSnapshotBlobEligibilityWithLegacyOnlyStore(t *testing.T) {
 	}
 
 	// Even if another instance finishes migration, this instance retains its legacy-only store.
-	enabled, err := b.snapshotReadFromUnified(context.Background())
+	enabled, err := b.snapshotReadFromUnified(t.Context())
 	require.NoError(t, err)
 	require.False(t, enabled)
 
 	b.snapshotStorage = grafanarest.NewMockStorage(t)
-	mode.On("ReadFromUnified", context.Background(), dashv0.SnapshotResourceInfo.GroupResource()).Return(true, nil)
-	enabled, err = b.snapshotReadFromUnified(context.Background())
+	mode.On("ReadFromUnified", t.Context(), dashv0.SnapshotResourceInfo.GroupResource()).Return(true, nil)
+	enabled, err = b.snapshotReadFromUnified(t.Context())
 	require.NoError(t, err)
 	require.True(t, enabled)
 }
@@ -1086,7 +1203,7 @@ func TestSnapshotRegistrationFiltersEveryServedVersion(t *testing.T) {
 			lister, ok := snapStorage.(rest.Lister)
 			require.True(t, ok, "registered snapshot storage must support List")
 
-			ctx := k8srequest.WithNamespace(context.Background(), authlib.OrgNamespaceFormatter(1))
+			ctx := k8srequest.WithNamespace(t.Context(), authlib.OrgNamespaceFormatter(1))
 
 			// GET omits deleteKey and dashboard payload.
 			getObj, err := getter.Get(identity.WithRequester(ctx, &user.SignedInUser{OrgID: 1, UserID: 1, UserUID: "alice"}), "mine", &metav1.GetOptions{})
@@ -1136,6 +1253,7 @@ func TestOtherDashboardGroupResourcesDeclareGVK(t *testing.T) {
 		folder bool
 	}{
 		{"variables", dashv2beta1.VariableResourceInfo, variableStorageOpts(), true},
+		{"variables v2", dashv2.VariableResourceInfo, variableStorageOpts(), true},
 		{"notebooks", dashv2beta1.NotebookResourceInfo, notebookStorageOpts(), false},
 		{"snapshots", dashv0.SnapshotResourceInfo, snapshotStorageOpts(), false},
 		{"dashboardpreferences", dashv2beta1.DashboardPreferencesResourceInfo, dashboardPreferencesStorageOpts(), false},
@@ -1250,4 +1368,30 @@ func (c *stalledPermissionClient) Delete(ctx context.Context, _ string, _ metav1
 	case <-time.After(time.Hour):
 		return nil
 	}
+}
+
+func TestDashboardsAPIBuilderCollectsConversionMetrics(t *testing.T) {
+	migration.ResetForTesting()
+	b := NewAPIService(authlib.FixedAccessClient(true), nil, testutil.NewDataSourceProvider(testutil.StandardTestConfig), testutil.NewLibraryElementProvider(), nil, nil, nil, nil, NoopDashboardLifecycleExtras{})
+
+	reg := prometheus.NewPedanticRegistry()
+	require.NoError(t, reg.Register(b))
+
+	scheme := runtime.NewScheme()
+	require.NoError(t, b.InstallSchema(scheme))
+
+	src := &dashv0.Dashboard{
+		ObjectMeta: metav1.ObjectMeta{Name: "test", Namespace: "default"},
+		Spec:       common.Unstructured{Object: map[string]any{"title": "test", "schemaVersion": 41}},
+	}
+	require.NoError(t, scheme.Convert(src, &dashv1.Dashboard{}, nil))
+
+	families, err := reg.Gather()
+	require.NoError(t, err)
+
+	names := make([]string, 0, len(families))
+	for _, f := range families {
+		names = append(names, f.GetName())
+	}
+	require.Contains(t, names, "grafana_dashboard_migration_conversion_success_total")
 }

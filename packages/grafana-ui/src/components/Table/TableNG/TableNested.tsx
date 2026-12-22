@@ -31,6 +31,7 @@ import { COLUMN, NESTED_LAST_ROW_CLASS, TABLE } from './constants';
 import {
   useColumnResize,
   useColWidths,
+  useColumnWidthReset,
   useContentAwareWidths,
   useFilteredRows,
   useHeaderHeight,
@@ -87,7 +88,6 @@ export function TableNested(props: TableNGProps & { nestedFramesField: Field<Dat
     hoverOverflow,
     disableSanitizeHtml,
     onTimeRangeSelected,
-    jsonSyntaxHighlightingEnabled,
     enablePagination = false,
     enableSharedCrosshair = false,
     enableVirtualization,
@@ -114,8 +114,10 @@ export function TableNested(props: TableNGProps & { nestedFramesField: Field<Dat
     initialRowIndex,
     sortBy,
     sortByBehavior = 'initial',
-    contentAwareWidthsEnabled = false,
     tableRefreshEnabled = false,
+    contentAwareWidthsEnabled = tableRefreshEnabled,
+    jsonSyntaxHighlightingEnabled = tableRefreshEnabled,
+    autoDetectJsonEnabled = tableRefreshEnabled,
     preventHorizontalOverflow = false,
     zebraStriping = false,
     showRowNumbers = false,
@@ -215,7 +217,11 @@ export function TableNested(props: TableNGProps & { nestedFramesField: Field<Dat
       if (ev.target instanceof HTMLElement && ev.target.closest('a[aria-haspopup], .rdg-cell')?.matches('a')) {
         const rowIdx = row.__index;
         setTooltipState({
-          coords: { clientX: ev.clientX, clientY: ev.clientY },
+          coords: {
+            clientX: ev.clientX,
+            clientY: ev.clientY,
+            contextElement: ev.target.closest('.rdg-cell') ?? ev.target,
+          },
           links: getCellLinks(field, rowIdx),
           actions: getCellActions(field, rowIdx),
         });
@@ -284,11 +290,11 @@ export function TableNested(props: TableNGProps & { nestedFramesField: Field<Dat
     (count, field) => count + (field.config.custom?.width != null ? 1 : 0),
     0
   );
-  const prevConfiguredWidthCount = useRef(configuredWidthCount);
-  const widthConfigResetKey = configuredWidthCount < prevConfiguredWidthCount.current ? Symbol() : undefined;
-  const resetColumnWidths = widthConfigResetKey != null ? new Map() : undefined;
-
-  prevConfiguredWidthCount.current = configuredWidthCount;
+  const {
+    resetKey: widthConfigResetKey,
+    columnWidths: resetColumnWidths,
+    setColumnWidths,
+  } = useColumnWidthReset(configuredWidthCount);
 
   const contentAwareWidths = useContentAwareWidths({
     hasAssistantAction: onFieldAddToAssistant != null,
@@ -414,20 +420,23 @@ export function TableNested(props: TableNGProps & { nestedFramesField: Field<Dat
     zebraStriping
   );
 
-  const rowHeightFn = useMemo((): ((row: TableRow) => number) => {
-    if (typeof defaultNestedRowHeight === 'string') {
-      return (row: TableRow) => (expandedRows.has(getRowStableKeyForRowIdx(row.__index)) ? TABLE.MAX_CELL_HEIGHT : 0);
-    }
-    if (typeof rowHeight === 'function') {
-      // safe: we only return a (row: TableRow) => string function when defaultNestedRowHeight is a string.
-      // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
-      return rowHeight as unknown as (row: TableRow) => number;
-    }
-    if (typeof rowHeight === 'string') {
-      return () => TABLE.MAX_CELL_HEIGHT;
-    }
-    return () => rowHeight;
-  }, [rowHeight, defaultNestedRowHeight, expandedRows, getRowStableKeyForRowIdx]);
+  const rowHeightFn = useCallback(
+    (row: TableRow): number => {
+      if (typeof defaultNestedRowHeight === 'string') {
+        return expandedRows.has(getRowStableKeyForRowIdx(row.__index)) ? TABLE.MAX_CELL_HEIGHT : 0;
+      }
+      if (typeof rowHeight === 'function') {
+        // safe: we only return a (row: TableRow) => string function when defaultNestedRowHeight is a string.
+        // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
+        return (rowHeight as unknown as (row: TableRow) => number)(row);
+      }
+      if (typeof rowHeight === 'string') {
+        return TABLE.MAX_CELL_HEIGHT;
+      }
+      return rowHeight;
+    },
+    [rowHeight, defaultNestedRowHeight, expandedRows, getRowStableKeyForRowIdx]
+  );
 
   const renderRow = useDataGridRows(
     data.fields,
@@ -503,6 +512,7 @@ export function TableNested(props: TableNGProps & { nestedFramesField: Field<Dat
       disableKeyboardEvents,
       hoverOverflow,
       disableSanitizeHtml,
+      autoDetectJsonEnabled,
       onTimeRangeSelected,
       jsonSyntaxHighlightingEnabled,
       showTypeIcons,
@@ -517,6 +527,7 @@ export function TableNested(props: TableNGProps & { nestedFramesField: Field<Dat
       disableKeyboardEvents,
       hoverOverflow,
       disableSanitizeHtml,
+      autoDetectJsonEnabled,
       onTimeRangeSelected,
       jsonSyntaxHighlightingEnabled,
       getCellActions,
@@ -766,7 +777,7 @@ export function TableNested(props: TableNGProps & { nestedFramesField: Field<Dat
       noValue={noValue}
       renderers={{ renderRow, renderCell: renderCellRoot }}
       columnWidths={resetColumnWidths}
-      onColumnWidthsChange={resetColumnWidths != null ? () => {} : undefined}
+      onColumnWidthsChange={resetColumnWidths != null ? setColumnWidths : undefined}
       onColumnResize={resizeHandler}
       onCellClick={onCellClick}
       onCellKeyDown={({ column, row }, event) => {

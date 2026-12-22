@@ -163,12 +163,15 @@ export const TimePickerContentWithScreenSize = (props: PropsWithScreenSize) => {
   );
 };
 
-export const TimePickerContent = (props: Props) => {
-  const { widthOverride } = props;
+export const useIsFullscreen = (widthOverride?: number) => {
   const theme = useTheme2();
   const { width } = useWindowSize();
   const isWide = width >= theme.breakpoints.values.lg;
-  const isFullscreen = widthOverride ? widthOverride >= theme.breakpoints.values.lg : isWide;
+  return widthOverride ? widthOverride >= theme.breakpoints.values.lg : isWide;
+};
+
+export const TimePickerContent = (props: Props) => {
+  const isFullscreen = useIsFullscreen(props.widthOverride);
   return <TimePickerContentWithScreenSize {...props} isFullscreen={isFullscreen} />;
 };
 

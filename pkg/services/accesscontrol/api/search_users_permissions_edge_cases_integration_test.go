@@ -1,7 +1,6 @@
 package api_test
 
 import (
-	"context"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -113,7 +112,7 @@ func testPermissionSearchActionPrefixCharacters(t *testing.T, enabled bool) {
 		Role:   accesscontrol.RoleDTO{Name: "fixed:test:prefix", Permissions: []accesscontrol.Permission{{Action: "test:read", Scope: "tests:id:static"}}},
 		Grants: []string{string(org.RoleViewer)},
 	}))
-	require.NoError(t, f.service.RegisterFixedRoles(context.Background()))
+	require.NoError(t, f.service.RegisterFixedRoles(t.Context()))
 	role := f.createRole(t, f.orgID, "managed:prefix", []accesscontrol.Permission{{Action: "test:read", Scope: "tests:id:stored"}})
 	f.assignUser(t, f.orgID, usr.ID, role)
 	caseScopes := []string{"tests:id:stored"}
@@ -180,7 +179,7 @@ func testPermissionSearchCacheHitsAndExpiry(t *testing.T, enabled bool) {
 				f.assignBuiltin(t, f.orgID, string(org.RoleViewer), role)
 			}
 			if change == downgradeBasicRoleChange {
-				require.NoError(t, f.sql.WithDbSession(context.Background(), func(sess *db.Session) error {
+				require.NoError(t, f.sql.WithDbSession(t.Context(), func(sess *db.Session) error {
 					_, err := sess.Exec("UPDATE org_user SET role = ? WHERE org_id = ? AND user_id = ?", string(org.RoleViewer), f.orgID, usr.ID)
 					return err
 				}))
@@ -205,12 +204,12 @@ func testPermissionSearchCacheHitsAndExpiry(t *testing.T, enabled bool) {
 			case teamMembershipChange:
 				f.assignTeam(t, f.orgID, role, usr.ID)
 			case removeTeamMembershipChange:
-				require.NoError(t, f.sql.WithDbSession(context.Background(), func(sess *db.Session) error {
+				require.NoError(t, f.sql.WithDbSession(t.Context(), func(sess *db.Session) error {
 					_, err := sess.Exec("DELETE FROM team_member WHERE org_id = ? AND user_id = ?", f.orgID, usr.ID)
 					return err
 				}))
 			case revokeChange:
-				require.NoError(t, f.sql.WithDbSession(context.Background(), func(sess *db.Session) error {
+				require.NoError(t, f.sql.WithDbSession(t.Context(), func(sess *db.Session) error {
 					_, err := sess.Exec("DELETE FROM user_role WHERE user_id = ? AND role_id = ?", usr.ID, role)
 					return err
 				}))
@@ -219,7 +218,7 @@ func testPermissionSearchCacheHitsAndExpiry(t *testing.T, enabled bool) {
 				if change == downgradeBasicRoleChange {
 					nextRole = org.RoleNone
 				}
-				require.NoError(t, f.sql.WithDbSession(context.Background(), func(sess *db.Session) error {
+				require.NoError(t, f.sql.WithDbSession(t.Context(), func(sess *db.Session) error {
 					_, err := sess.Exec("UPDATE org_user SET role = ? WHERE org_id = ? AND user_id = ?", string(nextRole), f.orgID, usr.ID)
 					return err
 				}))

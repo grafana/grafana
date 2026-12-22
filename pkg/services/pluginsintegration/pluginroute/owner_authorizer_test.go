@@ -15,6 +15,7 @@ import (
 	"github.com/grafana/grafana-app-sdk/resource"
 	collectionsmanifest "github.com/grafana/grafana/apps/collections/pkg/apis/manifestdata"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
+	"github.com/grafana/grafana/pkg/apimachinery/manifestcompat"
 	"github.com/grafana/grafana/pkg/services/accesscontrol/actest"
 	"github.com/grafana/grafana/pkg/services/pluginsintegration/pluginaccesscontrol"
 )
@@ -26,7 +27,9 @@ func ownerFor(t *testing.T, group, resource string) *ownerFromName {
 	var manifest *app.ManifestData
 	switch group {
 	case "collections.grafana.app":
-		manifest = collectionsmanifest.LocalManifest().ManifestData
+		var err error
+		manifest, err = manifestcompat.AppManifest(collectionsmanifest.Group())
+		require.NoError(t, err)
 	default:
 		return nil
 	}
@@ -87,7 +90,7 @@ func TestOwnerFromNameAuthorize(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			attr := authorizer.AttributesRecord{User: nil, Verb: tt.verb, Name: tt.obj, ResourceRequest: true}
-			d, _, err := tt.policy.authorize(context.Background(), tt.user, attr, tt.access)
+			d, _, err := tt.policy.authorize(t.Context(), tt.user, attr, tt.access)
 			if tt.err != "" {
 				require.ErrorContains(t, err, tt.err)
 			} else {

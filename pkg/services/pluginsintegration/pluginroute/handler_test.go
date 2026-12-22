@@ -5,10 +5,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	claims "github.com/grafana/authlib/types"
 	"github.com/prometheus/client_golang/prometheus"
@@ -24,9 +27,10 @@ import (
 	"k8s.io/kube-openapi/pkg/spec3"
 
 	"github.com/grafana/grafana-app-sdk/app"
-	appclientv3 "github.com/grafana/grafana-app-sdk/plugin/client/v3"
-	pluginv3 "github.com/grafana/grafana-app-sdk/plugin/genproto/grafana/plugin/v3"
+	pluginproto "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/v3/plugin"
+	clientv3 "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
+	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	apppluginV0 "github.com/grafana/grafana/pkg/apis/appplugin/v0alpha1"
 	"github.com/grafana/grafana/pkg/plugins"
 	"github.com/grafana/grafana/pkg/plugins/definition"
@@ -239,17 +243,29 @@ var errStubRoute = errors.New("the stub plugin client was called")
 
 type stubClientV3 struct{}
 
-var _ appclientv3.Client = stubClientV3{}
+var _ clientv3.Client = stubClientV3{}
 
-func (stubClientV3) AdmissionReview(context.Context, *pluginv3.AdmissionReviewRequest) (*pluginv3.AdmissionReviewResponse, error) {
+func (stubClientV3) AdmissionReview(context.Context, *pluginproto.AdmissionReviewRequest) (*pluginproto.AdmissionReviewResponse, error) {
 	return nil, errStubRoute
 }
 
-func (stubClientV3) CallRoute(context.Context, *pluginv3.CallRouteRequest) (grpc.ServerStreamingClient[pluginv3.CallRouteResponse], error) {
+func (stubClientV3) CallRoute(context.Context, *pluginproto.CallRouteRequest) (grpc.ServerStreamingClient[pluginproto.CallRouteResponse], error) {
 	return nil, errStubRoute
 }
 
-func (stubClientV3) ConvertObjects(context.Context, *pluginv3.ConvertObjectsRequest) (*pluginv3.ConvertObjectsResponse, error) {
+func (stubClientV3) ConvertObjects(context.Context, *pluginproto.ConvertObjectsRequest) (*pluginproto.ConvertObjectsResponse, error) {
+	return nil, errStubRoute
+}
+
+func (stubClientV3) QueryChunkedData(context.Context, *pluginproto.QueryChunkedDataRequest) (grpc.ServerStreamingClient[pluginproto.QueryChunkedDataResponse], error) {
+	return nil, errStubRoute
+}
+
+func (stubClientV3) CheckHealth(context.Context, *pluginproto.CheckHealthRequest) (*pluginproto.CheckHealthResponse, error) {
+	return nil, errStubRoute
+}
+
+func (stubClientV3) CollectMetrics(context.Context, *pluginproto.CollectMetricsRequest) (*pluginproto.CollectMetricsResponse, error) {
 	return nil, errStubRoute
 }
 
@@ -451,10 +467,115 @@ func TestHandlerResourceStorage(t *testing.T) {
 	require.Contains(t, res.Body.String(), errStubRoute.Error())
 }
 
+func TestHandlerTrashListFieldSelectors(t *testing.T) {
+	plugin := testPlugin()
+	plugin.Manifests[0].Versions[0].Kinds[0].SelectableFields = []string{".spec.testField"}
+	client := &resourceClient{list: &resourcepb.ListResponse{
+		ResourceVersion: 1,
+		Items:           []*resourcepb.ResourceWrapper{{ResourceVersion: 1, Value: []byte(testObjectJSON)}},
+	}}
+	opts := allowAll(testOptions())
+	opts.Storage = UnifiedStorage(client, nil, nil)
+	handler := withRequester(loadHandler(t, plugin, opts))
+	root := "/apis/example.ext.grafana.app/v1alpha1/namespaces/default/testkinds"
+	const trash = "labelSelector=grafana.app%2Fget-trash%3Dtrue"
+
+	res := get(t, handler, root+"?"+trash)
+	require.Equal(t, http.StatusOK, res.Code, res.Body.String())
+	require.Contains(t, res.Body.String(), "hello")
+
+	res = get(t, handler, root+"?fieldSelector=spec.testField%3Dhello")
+	require.Equal(t, http.StatusOK, res.Code, res.Body.String())
+	require.Contains(t, res.Body.String(), "hello")
+
+	for _, selector := range []string{"spec.testField=other", ".spec.testField="} {
+		res = get(t, handler, root+"?"+trash+"&fieldSelector="+url.QueryEscape(selector))
+		require.Equal(t, http.StatusBadRequest, res.Code, res.Body.String())
+	}
+
+	t.Run("watch rejects trash requests", func(t *testing.T) {
+		server := httptest.NewServer(handler)
+		t.Cleanup(server.Close)
+		client := server.Client()
+		client.Timeout = 5 * time.Second
+		for _, tc := range []struct {
+			selector string
+			want     string
+		}{
+			{"spec.testField=other", "field selector spec.testField is not supported for trash requests"},
+			{"metadata.name!=example", "watch is not supported for trash requests"},
+		} {
+			t.Run(tc.selector, func(t *testing.T) {
+				req, err := http.NewRequestWithContext(t.Context(), http.MethodGet,
+					server.URL+root+"?"+trash+"&watch=true&fieldSelector="+url.QueryEscape(tc.selector), nil)
+				require.NoError(t, err)
+				res, err := client.Do(req)
+				require.NoError(t, err)
+				t.Cleanup(func() { _ = res.Body.Close() })
+				require.Equal(t, http.StatusBadRequest, res.StatusCode)
+
+				var status metav1.Status
+				require.NoError(t, json.NewDecoder(res.Body).Decode(&status))
+				require.Contains(t, status.Message, tc.want)
+			})
+		}
+	})
+
+	for _, tc := range []struct {
+		selector string
+		want     int
+	}{
+		{"metadata.name=example", 1},
+		{"metadata.name=other", 0},
+		{"metadata.name!=example", 0},
+		{"metadata.namespace=default", 1},
+		{"metadata.namespace!=default", 0},
+		{"metadata.name=example,metadata.namespace!=default", 0},
+	} {
+		t.Run(tc.selector, func(t *testing.T) {
+			var list metav1.PartialObjectMetadataList
+			getJSON(t, handler, root+"?"+trash+"&fieldSelector="+url.QueryEscape(tc.selector), &list)
+			require.Len(t, list.Items, tc.want)
+		})
+	}
+}
+
+func TestHandlerSettingsTrashWatchRejectsInvalidName(t *testing.T) {
+	plugin := testPlugin()
+	opts := allowAll(testOptions())
+	opts.Storage = UnifiedStorage(&resourceClient{}, nil, nil)
+	handler, err := NewAppSettingsHandler(plugin, opts)
+	require.NoError(t, err)
+	t.Cleanup(handler.Destroy)
+
+	query := url.Values{
+		"watch":         {"true"},
+		"labelSelector": {utils.LabelKeyGetTrash + "=true"},
+		"fieldSelector": {"metadata.name=other"},
+	}
+	path := "/apis/" + plugin.JSONData.ID + "/" + apppluginV0.VERSION + "/namespaces/default/app"
+	res := &watchResponseRecorder{httptest.NewRecorder()}
+	req := httptest.NewRequest(http.MethodGet, path+"?"+query.Encode(), nil)
+	withRequester(handler).ServeHTTP(res, req)
+	require.Equal(t, http.StatusBadRequest, res.Code, res.Body.String())
+
+	var status metav1.Status
+	require.NoError(t, json.Unmarshal(res.Body.Bytes(), &status))
+	require.Contains(t, status.Message, "name must be \"instance\"")
+}
+
+type watchResponseRecorder struct {
+	*httptest.ResponseRecorder
+}
+
+// The apiserver preserves Flush through its wrappers only when CloseNotify is also present.
+func (*watchResponseRecorder) CloseNotify() <-chan bool { return nil }
+
 type resourceClient struct {
 	resource.ResourceClient
 	created *resourcepb.CreateRequest
 	read    *resourcepb.ReadRequest
+	list    *resourcepb.ListResponse
 }
 
 func (c *resourceClient) Create(_ context.Context, req *resourcepb.CreateRequest, _ ...grpc.CallOption) (*resourcepb.CreateResponse, error) {
@@ -465,6 +586,14 @@ func (c *resourceClient) Create(_ context.Context, req *resourcepb.CreateRequest
 func (c *resourceClient) Read(_ context.Context, req *resourcepb.ReadRequest, _ ...grpc.CallOption) (*resourcepb.ReadResponse, error) {
 	c.read = req
 	return &resourcepb.ReadResponse{ResourceVersion: 1, Value: c.created.Value}, nil
+}
+
+func (c *resourceClient) List(_ context.Context, _ *resourcepb.ListRequest, _ ...grpc.CallOption) (*resourcepb.ListResponse, error) {
+	return c.list, nil
+}
+
+func (c *resourceClient) Watch(context.Context, *resourcepb.WatchRequest, ...grpc.CallOption) (resourcepb.ResourceStore_WatchClient, error) {
+	return nil, io.EOF
 }
 
 func TestHandlerAdmission(t *testing.T) {
@@ -498,12 +627,12 @@ func TestHandlerAdmission(t *testing.T) {
 
 type admissionClient struct {
 	stubClientV3
-	review *pluginv3.AdmissionReviewRequest
+	review *pluginproto.AdmissionReviewRequest
 }
 
-func (c *admissionClient) AdmissionReview(_ context.Context, req *pluginv3.AdmissionReviewRequest) (*pluginv3.AdmissionReviewResponse, error) {
+func (c *admissionClient) AdmissionReview(_ context.Context, req *pluginproto.AdmissionReviewRequest) (*pluginproto.AdmissionReviewResponse, error) {
 	c.review = req
-	return &pluginv3.AdmissionReviewResponse{}, nil
+	return &pluginproto.AdmissionReviewResponse{}, nil
 }
 
 func TestHandlerExcludesLegacySettings(t *testing.T) {
@@ -614,4 +743,42 @@ func TestStrategicMergeAsMergePatch(t *testing.T) {
 		h.ServeHTTP(httptest.NewRecorder(), req)
 		require.Equal(t, tc.want, got, "%s %s", tc.method, tc.in)
 	}
+}
+
+func TestHandlerListKindMatchesResource(t *testing.T) {
+	opts := allowAll(testOptions())
+	opts.Storage = UnifiedStorage(listClient{}, nil, nil)
+	plugin := testPlugin()
+	version := &plugin.Manifests[0].Versions[0]
+	second := version.Kinds[0]
+	second.Kind, second.Plural, second.Resource, second.Schema = "OtherKind", "OtherKinds", "otherkinds", nil
+	version.Kinds = append(version.Kinds, second)
+	handler := withRequester(loadHandler(t, plugin, opts))
+
+	root := "/apis/example.ext.grafana.app/v1alpha1/namespaces/default/"
+	for _, tc := range []struct{ resource, kind string }{
+		{"testkinds", "TestKind"},
+		{"otherkinds", "OtherKind"}, // registered second, so the stock encoder labelled it TestKindList
+	} {
+		t.Run(tc.kind, func(t *testing.T) {
+			var list metav1.TypeMeta
+			getJSON(t, handler, root+tc.resource, &list)
+			require.Equal(t, metav1.TypeMeta{Kind: tc.kind + "List", APIVersion: "example.ext.grafana.app/v1alpha1"}, list)
+
+			req := httptest.NewRequest(http.MethodGet, root+tc.resource, nil)
+			req.Header.Set("Accept", runtime.ContentTypeYAML)
+			res := httptest.NewRecorder()
+			handler.ServeHTTP(res, req)
+			require.Equal(t, http.StatusOK, res.Code, res.Body.String())
+			require.Contains(t, res.Body.String(), "kind: "+tc.kind+"List\n")
+		})
+	}
+}
+
+type listClient struct {
+	resource.ResourceClient
+}
+
+func (listClient) List(context.Context, *resourcepb.ListRequest, ...grpc.CallOption) (*resourcepb.ListResponse, error) {
+	return &resourcepb.ListResponse{ResourceVersion: 1}, nil
 }

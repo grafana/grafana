@@ -987,10 +987,16 @@ func schema_pkg_apis_dashboard_v0alpha1_LibraryPanelSpec(ref common.ReferenceCal
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
-										Ref: ref(datasourcev0alpha1.DataQuery{}.OpenAPIModelName()),
+										Ref: ref(LibraryPanelQuery{}.OpenAPIModelName()),
 									},
 								},
 							},
+						},
+					},
+					"additionalProperties": {
+						SchemaProps: spec.SchemaProps{
+							Description: "Panel settings not represented by the typed fields above.",
+							Ref:         ref(commonv0alpha1.Unstructured{}.OpenAPIModelName()),
 						},
 					},
 				},
@@ -998,7 +1004,7 @@ func schema_pkg_apis_dashboard_v0alpha1_LibraryPanelSpec(ref common.ReferenceCal
 			},
 		},
 		Dependencies: []string{
-			datasourcev0alpha1.DataQuery{}.OpenAPIModelName(), datasourcev0alpha1.DataSourceRef{}.OpenAPIModelName(), GridPos{}.OpenAPIModelName(), commonv0alpha1.Unstructured{}.OpenAPIModelName()},
+			datasourcev0alpha1.DataSourceRef{}.OpenAPIModelName(), GridPos{}.OpenAPIModelName(), LibraryPanelQuery{}.OpenAPIModelName(), commonv0alpha1.Unstructured{}.OpenAPIModelName()},
 	}
 }
 
@@ -1053,6 +1059,13 @@ func schema_pkg_apis_dashboard_v0alpha1_ManagedBy(ref common.ReferenceCallback) 
 						SchemaProps: spec.SchemaProps{
 							Type:   []string{"string"},
 							Format: "",
+						},
+					},
+					"allowEdits": {
+						SchemaProps: spec.SchemaProps{
+							Description: "Whether the manager allows edits outside it (grafana.app/managerAllowsEdits); unset when the search backend did not return it",
+							Type:        []string{"boolean"},
+							Format:      "",
 						},
 					},
 				},

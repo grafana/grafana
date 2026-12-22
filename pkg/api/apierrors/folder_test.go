@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"testing"
 
+	foldersv1 "github.com/grafana/grafana/apps/folder/pkg/apis/folder/v1"
 	"github.com/grafana/grafana/pkg/api/apierrors"
 	"github.com/grafana/grafana/pkg/api/response"
 	"github.com/grafana/grafana/pkg/registry/apis/folders"
@@ -301,6 +302,15 @@ func TestToFolderStatusErrorPreservesKubernetesStatus(t *testing.T) {
 		})
 	}
 	require.Equal(t, before, original.ErrStatus)
+}
+
+func TestToFolderStatusErrorKeepsTheFolderTerminatingMessage(t *testing.T) {
+	// Retrying only fails again while the folder is being deleted, so the message must not say to.
+	original := foldersv1.NewTerminatingError(foldersv1.FolderResourceInfo.GroupResource(), "child", "parent", false)
+	mapped := apierrors.ToFolderStatusError(original)
+	require.Equal(t, int32(http.StatusConflict), mapped.ErrStatus.Code)
+	require.Contains(t, mapped.ErrStatus.Message, `folder "parent" is being deleted`)
+	require.Equal(t, foldersv1.CauseTypeFolderTerminating, mapped.ErrStatus.Details.Causes[0].Type)
 }
 
 func TestToFolderStatusErrorNormalizesReasonOnlyConflicts(t *testing.T) {

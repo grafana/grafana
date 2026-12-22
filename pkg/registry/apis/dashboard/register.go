@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
@@ -86,6 +87,7 @@ var (
 	_ builder.APIGroupMutation         = (*DashboardsAPIBuilder)(nil)
 	_ builder.APIGroupValidation       = (*DashboardsAPIBuilder)(nil)
 	_ builder.APIGroupAuditor          = (*DashboardsAPIBuilder)(nil)
+	_ prometheus.Collector             = (*DashboardsAPIBuilder)(nil)
 )
 
 const (
@@ -140,6 +142,7 @@ type DashboardsAPIBuilder struct {
 	dashboardActivityChannel    live.DashboardActivityChannel
 	isStandalone                bool // skips any handling including anything to do with legacy storage
 	lifecycleExtras             DashboardLifecycleExtras
+	conversionMetrics           *conversion.Metrics
 }
 
 func RegisterAPIService(
@@ -210,6 +213,7 @@ func RegisterAPIService(
 		dashboardActivityChannel: dashboardActivityChannel,
 		legacy:                   legacy.NewDashboardSQLAccess(dbp, namespacer, provisioning, accessControl),
 		homeDashboard:            home.NewHomeDashboardSupport(cfg),
+		conversionMetrics:        conversion.NewMetrics(),
 		lifecycleExtras:          lifecycleExtras,
 	}
 
@@ -224,7 +228,9 @@ func RegisterAPIService(
 		}
 	}
 
-	migration.RegisterMetrics(reg)
+	if reg != nil {
+		reg.MustRegister(builder)
+	}
 	migration.Initialize(&datasourceIndexProvider{
 		datasourceService: datasourceService,
 	}, &libraryElementIndexProvider{
@@ -269,10 +275,19 @@ func NewAPIService(ac authlib.AccessClient, folderClientProvider client.K8sHandl
 		// The resource client doubles as the search index client used to enforce
 		// deprecatedInternalID uniqueness (StorageOptions.Index). Without it,
 		// ensureSingleDeprecatedInternalID is skipped and duplicate IDs slip through.
-		unified:      unified,
-		isStandalone: true,
+		unified:           unified,
+		isStandalone:      true,
+		conversionMetrics: conversion.NewMetrics(),
 	}
 	return b
+}
+
+func (b *DashboardsAPIBuilder) Describe(ch chan<- *prometheus.Desc) {
+	b.conversionMetrics.Describe(ch)
+}
+
+func (b *DashboardsAPIBuilder) Collect(ch chan<- prometheus.Metric) {
+	b.conversionMetrics.Collect(ch)
 }
 
 func (b *DashboardsAPIBuilder) GetGroupVersions() []schema.GroupVersion {
@@ -308,26 +323,41 @@ func (b *DashboardsAPIBuilder) InstallSchema(scheme *runtime.Scheme) error {
 		return err
 	}
 
-	if err := scheme.AddFieldLabelConversionFunc(
-		dashv2beta1.VariableResourceInfo.GroupVersionKind(),
-		func(label, value string) (string, string, error) {
-			switch label {
-			case "metadata.name", "metadata.namespace", "spec.spec.name":
-				return label, value, nil
-			default:
-				return "", "", fmt.Errorf("field label not supported for Variable: %s", label)
-			}
-		},
-	); err != nil {
-		return err
-	}
-
 	if err := dashv2.AddToScheme(scheme); err != nil {
 		return err
 	}
 
+	hub := schema.GroupVersion{Group: dashv0.GROUP, Version: runtime.APIVersionInternal}
+	for _, info := range []utils.ResourceInfo{
+		dashv0.DashboardResourceInfo,
+		dashv0.LibraryPanelResourceInfo,
+		dashv1.DashboardResourceInfo,
+		dashv2alpha1.DashboardResourceInfo,
+		dashv2beta1.DashboardResourceInfo,
+		dashv2beta1.VariableResourceInfo,
+		dashv2beta1.NotebookResourceInfo,
+		dashv2beta1.DashboardPreferencesResourceInfo,
+		dashv2.DashboardResourceInfo,
+		dashv2.VariableResourceInfo,
+	} {
+		gvk := info.GroupVersionKind()
+		scheme.AddKnownTypeWithName(hub.WithKind(gvk.Kind+gvk.Version), info.NewFunc())
+	}
+
+	for _, gvk := range []schema.GroupVersionKind{
+		dashv2beta1.VariableResourceInfo.GroupVersionKind(),
+		dashv2.VariableResourceInfo.GroupVersionKind(),
+	} {
+		if err := scheme.AddFieldLabelConversionFunc(gvk, variableFieldLabelConversion); err != nil {
+			return err
+		}
+	}
+
 	// Register the explicit conversions
-	if err := conversion.RegisterConversions(scheme, migration.GetDataSourceIndexProvider(), migration.GetLibraryElementIndexProvider()); err != nil {
+	if err := conversion.RegisterConversions(scheme, migration.GetDataSourceIndexProvider(), migration.GetLibraryElementIndexProvider(), b.conversionMetrics); err != nil {
+		return err
+	}
+	if err := registerLibraryPanelConversions(scheme); err != nil {
 		return err
 	}
 
@@ -768,6 +798,11 @@ func (b *DashboardsAPIBuilder) validateUpdate(ctx context.Context, a admission.A
 		return apierrors.NewBadRequest(err.Error())
 	}
 
+	// Without this, an update stores a v2 spec as a v1 dashboard with no panels, which renders blank
+	if err := validateNotV2Object(newDashObj); err != nil {
+		return apierrors.NewBadRequest(err.Error())
+	}
+
 	// Validate folder existence if specified and changed
 	if !a.IsDryRun() && newAccessor.GetFolder() != oldAccessor.GetFolder() && !folder.IsRootFolderUID(newAccessor.GetFolder()) {
 		id, err := identity.GetRequester(ctx)
@@ -784,6 +819,16 @@ func (b *DashboardsAPIBuilder) validateUpdate(ctx context.Context, a admission.A
 		}
 	}
 
+	// Storage writes the root folder as "general", so normalize it before the access checks as well.
+	oldFolderUID := folder.ToLegacyFolderUID(oldAccessor.GetFolder())
+	newFolderUID := folder.ToLegacyFolderUID(newAccessor.GetFolder())
+	// Validate that a move between folders does not raise user's permission on the dashboard.
+	if newFolderUID != oldFolderUID {
+		if err := b.checkMoveAccess(ctx, a.GetNamespace(), newAccessor.GetName(), oldFolderUID, newFolderUID); err != nil {
+			return err
+		}
+	}
+
 	// Validate refresh interval
 	if err := b.validateRefreshInterval(ctx, a.GetNamespace(), refresh); err != nil {
 		return apierrors.NewBadRequest(err.Error())
@@ -793,22 +838,22 @@ func (b *DashboardsAPIBuilder) validateUpdate(ctx context.Context, a admission.A
 }
 
 func (b *DashboardsAPIBuilder) validateVariableCreate(ctx context.Context, a admission.Attributes) error {
-	variable, ok := a.GetObject().(*dashv2beta1.Variable)
-	if !ok {
-		return fmt.Errorf("unsupported variable version: %T", a.GetObject())
+	spec, err := variableSpecOf(a.GetObject())
+	if err != nil {
+		return err
 	}
 
-	if err := validateVariable(variable); err != nil {
+	if err := validateVariable(spec); err != nil {
 		return apierrors.NewBadRequest(err.Error())
 	}
 
-	accessor, err := utils.MetaAccessor(variable)
+	accessor, err := utils.MetaAccessor(a.GetObject())
 	if err != nil {
 		return fmt.Errorf("error getting variable meta accessor: %w", err)
 	}
 
 	folderUID := accessor.GetFolder()
-	if err := validateVariableMetadataName(variable.GetName(), getVariableName(variable.Spec), folderUID); err != nil {
+	if err := validateVariableMetadataName(accessor.GetName(), getVariableName(spec), folderUID); err != nil {
 		return apierrors.NewBadRequest(err.Error())
 	}
 
@@ -831,31 +876,31 @@ func (b *DashboardsAPIBuilder) validateVariableCreate(ctx context.Context, a adm
 }
 
 func (b *DashboardsAPIBuilder) validateVariableUpdate(ctx context.Context, a admission.Attributes) error {
-	newVariable, ok := a.GetObject().(*dashv2beta1.Variable)
-	if !ok {
-		return fmt.Errorf("unsupported variable version: %T", a.GetObject())
+	newSpec, err := variableSpecOf(a.GetObject())
+	if err != nil {
+		return err
 	}
 
-	oldVariable, ok := a.GetOldObject().(*dashv2beta1.Variable)
-	if !ok {
-		return fmt.Errorf("unsupported old variable version: %T", a.GetOldObject())
+	oldSpec, err := variableSpecOf(a.GetOldObject())
+	if err != nil {
+		return fmt.Errorf("old variable: %w", err)
 	}
 
-	if err := validateVariable(newVariable); err != nil {
+	if err := validateVariable(newSpec); err != nil {
 		return apierrors.NewBadRequest(err.Error())
 	}
 
-	oldAccessor, err := utils.MetaAccessor(oldVariable)
+	oldAccessor, err := utils.MetaAccessor(a.GetOldObject())
 	if err != nil {
 		return fmt.Errorf("error getting old variable meta accessor: %w", err)
 	}
 
-	newAccessor, err := utils.MetaAccessor(newVariable)
+	newAccessor, err := utils.MetaAccessor(a.GetObject())
 	if err != nil {
 		return fmt.Errorf("error getting new variable meta accessor: %w", err)
 	}
 
-	if getVariableName(newVariable.Spec) != getVariableName(oldVariable.Spec) {
+	if getVariableName(newSpec) != getVariableName(oldSpec) {
 		return apierrors.NewBadRequest("spec.spec.name cannot be changed; delete the variable and create a new one")
 	}
 
@@ -871,12 +916,11 @@ func (b *DashboardsAPIBuilder) validateVariableDelete(ctx context.Context, a adm
 	if obj == nil {
 		obj = a.GetObject()
 	}
-	variable, ok := obj.(*dashv2beta1.Variable)
-	if !ok {
-		return fmt.Errorf("unsupported variable version: %T", obj)
+	if _, err := variableSpecOf(obj); err != nil {
+		return err
 	}
 
-	accessor, err := utils.MetaAccessor(variable)
+	accessor, err := utils.MetaAccessor(obj)
 	if err != nil {
 		return fmt.Errorf("error getting variable meta accessor: %w", err)
 	}
@@ -1021,7 +1065,7 @@ func isV2Dashboard(obj runtime.Object) bool {
 	}
 }
 
-// validateNotV2Object validates that all dashboard tags are within the maximum length
+// validateNotV2Object rejects v0 and v1 dashboards whose spec has v2 top-level fields (elements, layout)
 func validateNotV2Object(obj runtime.Object) error {
 	var spec map[string]any
 
@@ -1187,6 +1231,14 @@ func (b *DashboardsAPIBuilder) UpdateAPIGroupInfo(apiGroupInfo *genericapiserver
 		return err
 	}
 
+	alphaLibraryPanels := apiGroupInfo.VersionedResourcesStorageMap[dashv0.VERSION][dashv0.LIBRARY_PANEL_RESOURCE].(libraryPanelStorage)
+	betaLibraryPanels := &libraryPanelBetaStorage{alpha: alphaLibraryPanels}
+	var betaStorage rest.Storage = betaLibraryPanels
+	if watcher, ok := alphaLibraryPanels.(rest.Watcher); ok {
+		betaStorage = &libraryPanelBetaWatchStorage{libraryPanelBetaStorage: betaLibraryPanels, watcher: watcher}
+	}
+	apiGroupInfo.VersionedResourcesStorageMap[dashv1beta1.VERSION][dashv1beta1.LIBRARY_PANEL_RESOURCE] = betaStorage
+
 	// v1 (identical schema to v1beta1, thin wrapper)
 	if err := b.storageForVersion(apiGroupInfo, opts,
 		dashv1.DashboardResourceInfo,
@@ -1265,20 +1317,11 @@ func (b *DashboardsAPIBuilder) UpdateAPIGroupInfo(apiGroupInfo *genericapiserver
 	// Variable storage is always registered so FlagGrafanaDashboardGlobalVariables
 	// can be evaluated per request (and targeted per tenant) via OpenFeature in the
 	// authorizer, without requiring a restart. See GetAuthorizer.
-	gvStore, err := grafanaregistry.NewRegistryStoreWithSelectableFields(
-		opts.Scheme,
-		dashv2beta1.VariableResourceInfo,
-		opts.StorageOptsGetterFor(dashv2beta1.VariableResourceInfo, variableStorageOpts()),
-		grafanaregistry.SelectableFieldsOptions{
-			GetAttrs: VariableGetAttrs,
-		},
-	)
-	if err != nil {
-		return err
+	for _, info := range []utils.ResourceInfo{dashv2beta1.VariableResourceInfo, dashv2.VariableResourceInfo} {
+		if err := registerVariableStorage(apiGroupInfo, opts, info); err != nil {
+			return err
+		}
 	}
-
-	variableStorage := apiGroupInfo.VersionedResourcesStorageMap[dashv2beta1.VERSION]
-	variableStorage[dashv2beta1.VariableResourceInfo.StoragePath()] = gvStore
 
 	// Notebook storage is always registered so FlagDashboardNotebooks can be
 	// evaluated per request (and targeted per tenant) via OpenFeature in the
@@ -1298,6 +1341,25 @@ func (b *DashboardsAPIBuilder) UpdateAPIGroupInfo(apiGroupInfo *genericapiserver
 		return err
 	}
 
+	return nil
+}
+
+// registerVariableStorage serves Variable at one version. Every version shares the
+// same objects in unified storage: each object keeps the version it was written
+// in, and reading it at another version converts it through the scheme.
+func registerVariableStorage(apiGroupInfo *genericapiserver.APIGroupInfo, opts builder.APIGroupOptions, info utils.ResourceInfo) error {
+	store, err := grafanaregistry.NewRegistryStoreWithSelectableFields(
+		opts.Scheme,
+		info,
+		opts.StorageOptsGetterFor(info, variableStorageOpts()),
+		grafanaregistry.SelectableFieldsOptions{
+			GetAttrs: VariableGetAttrs,
+		},
+	)
+	if err != nil {
+		return err
+	}
+	apiGroupInfo.VersionedResourcesStorageMap[info.GroupVersion().Version][info.StoragePath()] = store
 	return nil
 }
 
@@ -1334,6 +1396,7 @@ func (b *DashboardsAPIBuilder) storageForVersion(
 		return err
 	}
 	unified.AfterDelete = b.afterDelete
+	unified.UpdateStrategy = dashboardUpdateStrategy{unified.UpdateStrategy, dashboards.GroupVersion().String()}
 
 	if b.isStandalone {
 		storage[dashboards.StoragePath()] = draftHidingStorage{Store: unified, lifecycleExtras: b.lifecycleExtras}
@@ -1548,6 +1611,7 @@ func (b *DashboardsAPIBuilder) GetOpenAPIDefinitions() common.GetOpenAPIDefiniti
 	return func(ref common.ReferenceCallback) map[string]common.OpenAPIDefinition {
 		defs := dashv0.GetOpenAPIDefinitions(ref)
 		maps.Copy(defs, dashv1.GetOpenAPIDefinitions(ref))
+		maps.Copy(defs, dashv1beta1.GetOpenAPIDefinitions(ref))
 		maps.Copy(defs, dashv2alpha1.GetOpenAPIDefinitions(ref))
 		maps.Copy(defs, dashv2beta1.GetOpenAPIDefinitions(ref))
 		maps.Copy(defs, dashv2.GetOpenAPIDefinitions(ref))
@@ -1556,12 +1620,17 @@ func (b *DashboardsAPIBuilder) GetOpenAPIDefinitions() common.GetOpenAPIDefiniti
 		// from the manifest CUE, as it correctly handles the CUE disjunctions in the dashboard spec.
 		// We don't touch any types which were not specified in the manifest CUE (such as custom route types).
 		for _, version := range md.Versions {
-			// We don't need to correct the v0 or v1 openAPI as the spec type is just `any`
-			if len(version.Name) > 1 && (version.Name[1] == '0' || version.Name[1] == '1') {
-				continue
-			}
 			for _, kind := range version.Kinds {
+				// Older dashboard specs are unstructured. Use the manifest for beta
+				// library panels so OpenAPI describes panel as an open object.
+				isBetaLibraryPanel := version.Name == dashv1beta1.VERSION && kind.Kind == "LibraryPanel"
+				if len(version.Name) > 1 && (version.Name[1] == '0' || version.Name[1] == '1') && !isBetaLibraryPanel {
+					continue
+				}
 				pkgPrefix := fmt.Sprintf("github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/%s", version.Name)
+				if isBetaLibraryPanel {
+					pkgPrefix = strings.TrimSuffix(dashv1beta1.LibraryPanel{}.OpenAPIModelName(), ".LibraryPanel")
+				}
 				oapi, err := kind.Schema.AsKubeOpenAPI(schema.GroupVersionKind{
 					Group:   md.Group,
 					Version: version.Name,
@@ -1572,6 +1641,17 @@ func (b *DashboardsAPIBuilder) GetOpenAPIDefinitions() common.GetOpenAPIDefiniti
 					continue
 				}
 				maps.Copy(defs, oapi)
+			}
+		}
+
+		// The SDK's OpenAPI conversion drops the open-object marker. Keep the
+		// published panel map open even though writes use the shared CUE schema.
+		panelSpecKey := dashv1beta1.LibraryPanelSpec{}.OpenAPIModelName()
+		if def, ok := defs[panelSpecKey]; ok {
+			if panel, ok := def.Schema.Properties["panel"]; ok {
+				panel.AdditionalProperties = &spec.SchemaOrBool{Allows: true}
+				def.Schema.Properties["panel"] = panel
+				defs[panelSpecKey] = def
 			}
 		}
 

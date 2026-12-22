@@ -36,7 +36,7 @@ func newTestKVStore(t *testing.T, clusterName string, now *time.Time) *kvPeerSto
 }
 
 func TestKVPeerStore(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 
 	t.Run("upsert then list round-trips the row", func(t *testing.T) {
 		now := time.Unix(1_000, 0)

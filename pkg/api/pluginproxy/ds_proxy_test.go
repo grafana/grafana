@@ -1330,7 +1330,7 @@ func createAuthTest(t *testing.T, secretsStore secretskvs.SecretsKVStore, dsType
 		})
 		require.NoError(t, err)
 
-		err = secretsStore.Set(context.Background(), test.datasource.OrgID, test.datasource.Name, "datasource", string(secureJsonData))
+		err = secretsStore.Set(t.Context(), test.datasource.OrgID, test.datasource.Name, "datasource", string(secureJsonData))
 		require.NoError(t, err)
 	} else {
 		message = fmt.Sprintf("%v should add basic auth username and password", dsType)
@@ -1341,7 +1341,7 @@ func createAuthTest(t *testing.T, secretsStore secretskvs.SecretsKVStore, dsType
 		})
 		require.NoError(t, err)
 
-		err = secretsStore.Set(context.Background(), test.datasource.OrgID, test.datasource.Name, "datasource", string(secureJsonData))
+		err = secretsStore.Set(t.Context(), test.datasource.OrgID, test.datasource.Name, "datasource", string(secureJsonData))
 		require.NoError(t, err)
 	}
 	require.NoError(t, err)

@@ -1,11 +1,11 @@
 package legacypermissions_test
 
 import (
-	"context"
 	"fmt"
 	"testing"
 	"time"
 
+	authcache "github.com/grafana/authlib/cache"
 	"github.com/stretchr/testify/require"
 
 	"github.com/grafana/grafana/pkg/infra/db"
@@ -41,7 +41,7 @@ func loaderConfig(cached bool) *setting.Cfg {
 
 func seedGrant(t *testing.T, sql db.DB, name string, orgID, userID int64, permission accesscontrol.Permission) {
 	t.Helper()
-	require.NoError(t, sql.WithDbSession(context.Background(), func(sess *db.Session) error {
+	require.NoError(t, sql.WithDbSession(t.Context(), func(sess *db.Session) error {
 		now := time.Now()
 		role := accesscontrol.Role{Name: name, UID: name, OrgID: orgID, Created: now, Updated: now}
 		if _, err := sess.Insert(&role); err != nil {
@@ -72,7 +72,7 @@ func TestIntegrationGetUserPermissionsSources(t *testing.T) {
 				)
 				if mode == "standalone" {
 					loader = legacypermissions.NewEnforcedLoader(legacysql.NewDatabaseProvider(sql), resolver,
-						localcache.New(0, 0), loaderConfig(cached), nil, nil)
+						authcache.NewLocalCache(authcache.Config{}), loaderConfig(cached), nil, nil)
 				}
 				seedGrant(t, sql, "managed:direct", 1, 7, accesscontrol.Permission{Action: "folders:view", Scope: "folders:uid:one"})
 				seedGrant(t, sql, "custom:direct", 1, 7, accesscontrol.Permission{Action: "users:create"})
@@ -92,7 +92,7 @@ func TestIntegrationGetUserPermissionsSources(t *testing.T) {
 				}
 				requester := &user.SignedInUser{UserID: 7, UserUID: "8", OrgID: 1, OrgRole: org.RoleViewer}
 				for _, options := range []accesscontrol.Options{{}, {}, {ReloadCache: true}} {
-					got, err := loader.GetUserPermissions(context.Background(), requester, options)
+					got, err := loader.GetUserPermissions(t.Context(), requester, options)
 					require.NoError(t, err)
 					require.ElementsMatch(t, want, got)
 				}

@@ -32,7 +32,7 @@ with the legacy store in `Options.Settings.LegacyStore`.
 The caller owns authentication and must populate `identity.Requester` in the
 request context. The handler then checks namespace access, plugin access, and
 manifest kind policies. Resource and folder permissions remain enforced by
-unified storage. The router declares manifest roles and resolves wildcard settings
+unified storage. The router declares manifest roles and resolves default settings
 storage configuration at startup. Other callers must provision roles and configure
 their dual-write service for the plugin's settings resource before constructing a
 handler.
@@ -53,6 +53,21 @@ requests, callers can release storage with `Handler.Destroy()`. The router's
 existing backend contract has no teardown hook, so handler retirement there
 still follows the router's current lifecycle.
 
+The router supports OpenAPI v3 only: it routes `/openapi/v3` and its children,
+and does not route `/openapi/v2` or its children to these group handlers.
+OpenAPI v3 and the structural schemas needed for resource validation and
+server-side apply are built during handler construction.
+
+For manifest groups with kinds and app-plugin settings, OpenAPI v2 generation
+and serving are disabled in the underlying API server. Direct authenticated
+requests to a group's `/openapi/v2` endpoint return 404.
+
+Previously, the shared builder enabled v2 by default and Kubernetes' `PrepareRun`
+generated and registered its document inside every group server. That endpoint
+was never exposed by the router. V2 is intentionally unsupported, not missing
+functionality: do not reintroduce eager generation, lazy generation, or a
+placeholder v2 handler. Keep OpenAPI work focused on v3.
+
 ## Manifest resources
 
 Each manifest kind is stored as an unstructured resource in unified storage.
@@ -71,6 +86,17 @@ The manifest group must be a DNS name ending in `.ext.grafana.app`
 (`ValidateManifest`). Only served versions are exposed, with the preferred
 version first. The generated OpenAPI document uses each kind's schema for
 request bodies, responses, and examples.
+
+### Known issue with field ownership during plugin conversion
+
+When a plugin converts a stored resource to another API version, Grafana clears
+`metadata.managedFields` on the converted object. Field paths can change between
+versions, so copied ownership may refer to different fields. A subsequent
+server-side apply through that version can overwrite fields without reporting
+a conflict with the previous manager.
+
+Use the same API version for all writers that rely on ownership conflicts.
+Reads without plugin conversion retain the stored ownership information.
 
 ## Custom routes
 
@@ -144,11 +170,20 @@ declares GET but not HEAD is sent to the plugin as the GET it declared, with the
 response body dropped. A route that declares a check is refused when no access
 client is configured.
 
+The API server ends a request after 60 seconds unless it is long-running, which
+by default only a watch is. A route operation that sets the boolean extension
+`x-grafana-long-running: true` is long-running too, with or without an API
+server, so a route that streams its response or waits on the plugin is not cut
+off. A HEAD request served by a GET operation is long-running when that GET is.
+A proxy in front of the handler may still bound how long it waits for response
+headers, so such a route should send its headers as soon as it starts, as a
+watch does.
+
 ## Local plugin authentication
 
 Without an external token signer, Grafana signs v3 requests with an in-memory
 key and passes its public key to the plugin as `GRAFANA_JWKS`. App plugins that
-ship an `app-sdk-manifest.json` also receive `API_ACCESS_ROUTER_URL`,
+ship a valid `plugin.api.json` or `app-sdk-manifest.json` also receive `API_ACCESS_ROUTER_URL`,
 `API_ACCESS_TOKEN_EXCHANGE_URL`, and a process-specific `API_ACCESS_CAP_TOKEN`. The app SDK's `BuildKubeConfig` uses
 these to call Grafana through the same token-exchange transport used in Cloud.
 Pass the handler's context to the SDK client to act on behalf of the caller;
@@ -227,19 +262,31 @@ fields.
 Schema validation runs after mutation. A mutation that produces an object that
 does not match the manifest schema is rejected before it is stored.
 
+## Loading installed plugin APIs
+
+Grafana reads `plugin.api.json` first. Its plugin ID must match `plugin.json`.
+Only when the file is absent does Grafana read `app-sdk-manifest.json`.
+Each API group gets its own manifest, with the plugin’s access grants and
+the roles for that group. The plugin ID group supplies app settings.
+
+The app SDK installer supports plugin callbacks. It rejects declarative hook
+rules that it cannot execute. Offline OpenAPI export can still describe those APIs.
+
 ## Rendering the spec offline
 
 `BuildOpenAPI` renders the OpenAPI v3 spec for one served version of a manifest
-without storage or a running plugin backend. `grafana cli write-openapi` is
-built on it; see the [command's README](../../../cmd/grafana-cli/commands/README.md).
+without storage or a running plugin backend. The CLI uses it for app-sdk
+manifests and renders `plugin.api.json` groups directly with the SDK.
+See the [command's README](../../../cmd/grafana-cli/commands/README.md).
 
-It builds the handler with `NewHandler`, using a no-op REST options getter and
-offline stand-ins for the plugin, search, and resource store clients, and then
-requests `/openapi/v3/apis/<group>/<version>` from it as a service identity.
-The spec is therefore produced by the same code that serves it, rather than by
-a separate pipeline that has to be kept in step.
+Both the live handler and the CLI use `grafana-plugin-sdk-go/v3/openapi.Build`.
+Grafana passes the custom operations accepted by the router and the plugin
+metadata to the SDK. OpenAPI skips methods without an `operationId` and
+logs a warning. This does not change how Grafana dispatches legacy routes.
+The live handler limits built-in paths to those registered
+by the API server. The CLI renders the full contract without an API server.
 
-The rendered spec always registers search, trash, hybrid, and list-keys
+The offline spec includes search, trash, hybrid, and list-keys
 routes, since it describes every route a plugin can get. The usual per-kind
 eligibility rules still apply: trash is limited to dashboards, and hybrid
 requires `search.hybrid: true` on a namespaced kind.

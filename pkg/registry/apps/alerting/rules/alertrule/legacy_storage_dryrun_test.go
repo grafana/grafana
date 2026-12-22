@@ -59,7 +59,7 @@ func newDryRunFixture(t *testing.T, quotaReached bool) *dryRunFixture {
 		60, log.NewNopLogger(), nil, fakeRuleAccessControl{}, validator,
 		request.GetNamespaceMapper(&setting.Cfg{}),
 	)
-	ctx := genericapirequest.WithNamespace(context.Background(), "default")
+	ctx := genericapirequest.WithNamespace(t.Context(), "default")
 	ctx = identity.WithRequester(ctx, &user.SignedInUser{OrgID: 1, UserUID: "test-user"})
 	return &dryRunFixture{
 		storage:   &legacyStorage{rules: svc.AlertRules()},

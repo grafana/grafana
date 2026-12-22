@@ -8,28 +8,24 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/go-logr/logr"
 	"github.com/urfave/cli/v2"
-	"k8s.io/klog/v2"
 	"k8s.io/kube-openapi/pkg/spec3"
 
+	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest/manifestio"
+	sdkopenapi "github.com/grafana/grafana-plugin-sdk-go/v3/openapi"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/routes"
 	"github.com/grafana/grafana/pkg/cmd/grafana-cli/logger"
 	"github.com/grafana/grafana/pkg/services/pluginsintegration/pluginroute"
 	"github.com/grafana/grafana/pkg/setting"
 )
 
-// writeOpenAPICommand renders the OpenAPI v3 spec an app plugin's API server
-// serves, without starting Grafana. The spec is requested from the same handler
-// that serves GET /openapi/v3/apis/{group}/{version} on a running server.
+// writeOpenAPICommand renders the manifest with the same plugin SDK
+// renderer as the live server, including all eligible built-in routes.
 func writeOpenAPICommand(c *cli.Context) error {
 	target, output, version, err := writeOpenAPIArgs(c)
 	if err != nil {
 		return cli.Exit(err.Error(), 1)
 	}
-
-	// The apiserver machinery reports on the server it is building ("Authorization
-	// is disabled", "Adding GroupVersion ..."), which says nothing about the spec.
-	klog.SetLogger(logr.Discard())
 
 	info, err := os.Stat(target)
 	if err != nil {
@@ -38,49 +34,100 @@ func writeOpenAPICommand(c *cli.Context) error {
 	if info.IsDir() {
 		return cli.Exit(fmt.Sprintf("%s is a directory; pass the manifest file inside it", target), 1)
 	}
-	plugin, err := loadOpenAPIManifest(c.Context, target)
+	specs, err := openAPISpecs(c, target)
 	if err != nil {
 		return err
 	}
-
-	opts := pluginroute.OpenAPIOptions{PluginInfo: plugin.JSONData.Info, BuildVersion: setting.BuildVersion}
-	manifest := plugin.Manifests[0]
-	if version != "" {
-		oas, err := pluginroute.BuildOpenAPI(plugin.JSONData.ID, manifest, version, opts)
-		if err != nil {
-			return err
-		}
-		if output == "" {
-			return writeSpecTo(c.App.Writer, oas)
-		}
-		return writeSpecFile(output, oas)
-	}
-
-	if err := pluginroute.ValidateManifest(plugin.JSONData.ID, manifest); err != nil {
-		return err
-	}
-	versions := pluginroute.ServedVersions(manifest)
-	if len(versions) == 0 {
+	if len(specs) == 0 {
 		return fmt.Errorf("manifest %q has no served versions", target)
 	}
+	if version != "" {
+		var matches []openAPISpec
+		for _, spec := range specs {
+			if version == spec.version || version == spec.group+"/"+spec.version {
+				matches = append(matches, spec)
+			}
+		}
+		switch len(matches) {
+		case 0:
+			return fmt.Errorf("manifest %q does not serve version %q", target, version)
+		case 1:
+			oas, err := matches[0].build()
+			if err != nil {
+				return err
+			}
+			if output == "" {
+				return writeSpecTo(c.App.Writer, oas)
+			}
+			return writeSpecFile(output, oas)
+		default:
+			return fmt.Errorf("multiple groups serve %q, select one with --api-version <group>/<version>", version)
+		}
+	}
 	if output == "" {
-		return cli.Exit(fmt.Sprintf(
-			"%s serves %s: pass -o <directory> to write them all, or select one with --api-version",
-			manifest.Group, strings.Join(versions, ", ")), 1)
+		return cli.Exit("pass -o <directory> to write all versions, or select one with --api-version", 1)
 	}
 	if err := ensureOutputDir(output); err != nil {
 		return err
 	}
-	for _, v := range versions {
-		oas, err := pluginroute.BuildOpenAPI(plugin.JSONData.ID, manifest, v, opts)
+	for _, spec := range specs {
+		oas, err := spec.build()
 		if err != nil {
 			return err
 		}
-		if err := writeSpecFile(filepath.Join(output, manifest.Group+"-"+v+".json"), oas); err != nil {
+		if err := writeSpecFile(filepath.Join(output, spec.group+"-"+spec.version+".json"), oas); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+type openAPISpec struct {
+	group, version string
+	build          func() (*spec3.OpenAPI, error)
+}
+
+func openAPISpecs(c *cli.Context, target string) ([]openAPISpec, error) {
+	var specs []openAPISpec
+	// Render native groups directly. The app SDK cannot represent every hook
+	// or the settings health and query contracts.
+	if filepath.Base(target) == "plugin.api.json" {
+		file, err := os.Open(target) // #nosec G304 -- operator-selected manifest.
+		if err != nil {
+			return nil, err
+		}
+		defer func() { _ = file.Close() }()
+		pm, err := manifestio.Read(file)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", target, err)
+		}
+		for _, group := range pm.APIs {
+			opts := sdkopenapi.BuildOptions{
+				PluginID: pm.ID, PluginVersion: pm.Version, Description: pm.Description, BuildVersion: setting.BuildVersion,
+				ReportRouteProblem: func(problem routes.Problem) {
+					_, _ = fmt.Fprintf(c.App.ErrWriter, "Warning: skipping OpenAPI route in %s: %s\n", group.Group, problem.Error())
+				},
+			}
+			for _, v := range sdkopenapi.ServedVersions(&group) {
+				specs = append(specs, openAPISpec{group.Group, v, func() (*spec3.OpenAPI, error) { return sdkopenapi.Build(&group, v, opts) }})
+			}
+		}
+		return specs, nil
+	}
+	plugin, err := loadOpenAPIManifest(c.Context, target)
+	if err != nil {
+		return nil, err
+	}
+	opts := pluginroute.OpenAPIOptions{PluginInfo: plugin.JSONData.Info, BuildVersion: setting.BuildVersion}
+	for _, m := range plugin.Manifests {
+		if err := pluginroute.ValidateManifest(plugin.JSONData.ID, m); err != nil {
+			return nil, err
+		}
+		for _, v := range pluginroute.ServedVersions(m) {
+			specs = append(specs, openAPISpec{m.Group, v, func() (*spec3.OpenAPI, error) { return pluginroute.BuildOpenAPI(plugin.JSONData.ID, m, v, opts) }})
+		}
+	}
+	return specs, nil
 }
 
 // ensureOutputDir prepares the directory the per-version specs are written to.
@@ -93,7 +140,7 @@ func ensureOutputDir(path string) error {
 	if strings.HasSuffix(path, ".json") {
 		return cli.Exit(fmt.Sprintf("%s names a file; pass a directory to write every version, or select one with --api-version", path), 1)
 	}
-	return os.MkdirAll(path, 0750)
+	return os.MkdirAll(path, 0o750)
 }
 
 func writeSpecFile(path string, oas *spec3.OpenAPI) error {

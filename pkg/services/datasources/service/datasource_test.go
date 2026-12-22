@@ -19,6 +19,7 @@ import (
 	"github.com/grafana/authlib/types"
 
 	sdkhttpclient "github.com/grafana/grafana-plugin-sdk-go/backend/httpclient"
+	iamv0 "github.com/grafana/grafana/apps/iam/pkg/apis/iam/v0alpha1"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/apis/datasource/v0alpha1"
 	"github.com/grafana/grafana/pkg/components/simplejson"
@@ -91,7 +92,7 @@ func TestIntegrationService_AddDataSource(t *testing.T) {
 			Name:  "test",
 		}
 
-		ds, err := dsService.AddDataSource(context.Background(), cmd)
+		ds, err := dsService.AddDataSource(t.Context(), cmd)
 		require.NoError(t, err)
 		require.Equal(t, "test", ds.Name)
 	})
@@ -104,7 +105,7 @@ func TestIntegrationService_AddDataSource(t *testing.T) {
 			Name:  string(make([]byte, 256)),
 		}
 
-		_, err := dsService.AddDataSource(context.Background(), cmd)
+		_, err := dsService.AddDataSource(t.Context(), cmd)
 		require.EqualError(t, err, "[datasource.nameInvalid] max length is 190")
 	})
 
@@ -116,7 +117,7 @@ func TestIntegrationService_AddDataSource(t *testing.T) {
 			URL:   string(make([]byte, 256)),
 		}
 
-		_, err := dsService.AddDataSource(context.Background(), cmd)
+		_, err := dsService.AddDataSource(t.Context(), cmd)
 		require.EqualError(t, err, "[datasource.urlInvalid] max length is 255")
 	})
 
@@ -136,7 +137,7 @@ func TestIntegrationService_AddDataSource(t *testing.T) {
 			Name:  "test",
 		}
 
-		ds, err := dsService.AddDataSource(context.Background(), cmd)
+		ds, err := dsService.AddDataSource(t.Context(), cmd)
 		assert.Nil(t, ds)
 		assert.ErrorContains(t, err, "failed to set datasource permissions")
 	})
@@ -238,7 +239,7 @@ func TestIntegrationService_UpdateDataSource(t *testing.T) {
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				svc := initDSService(t)
-				ds, err := svc.AddDataSource(context.Background(), &datasources.AddDataSourceCommand{
+				ds, err := svc.AddDataSource(t.Context(), &datasources.AddDataSourceCommand{
 					OrgID: 1, Name: "test", Type: "test", BasicAuth: true, BasicAuthUser: "original-user",
 				})
 				require.NoError(t, err)
@@ -251,11 +252,11 @@ func TestIntegrationService_UpdateDataSource(t *testing.T) {
 				cmd.APIVersion = "v0alpha1"
 				usernameSet := cmd.BasicAuthUserSet
 				username := cmd.BasicAuthUser
-				_, err = svc.UpdateDataSource(context.Background(), &cmd)
+				_, err = svc.UpdateDataSource(t.Context(), &cmd)
 				require.NoError(t, err)
 				require.Equal(t, usernameSet, cmd.BasicAuthUserSet)
 				require.Equal(t, username, cmd.BasicAuthUser)
-				stored, err := svc.SQLStore.GetDataSource(context.Background(), &datasources.GetDataSourceQuery{UID: ds.UID, OrgID: ds.OrgID})
+				stored, err := svc.SQLStore.GetDataSource(t.Context(), &datasources.GetDataSourceQuery{UID: ds.UID, OrgID: ds.OrgID})
 				require.NoError(t, err)
 				require.Equal(t, tc.want, stored.BasicAuthUser)
 				require.True(t, stored.BasicAuth)
@@ -272,7 +273,7 @@ func TestIntegrationService_UpdateDataSource(t *testing.T) {
 			OrgID: 1,
 		}
 
-		_, err := dsService.UpdateDataSource(context.Background(), cmd)
+		_, err := dsService.UpdateDataSource(t.Context(), cmd)
 		require.ErrorIs(t, err, datasources.ErrDataSourceNotFound)
 	})
 
@@ -280,7 +281,7 @@ func TestIntegrationService_UpdateDataSource(t *testing.T) {
 		dsService := initDSService(t)
 
 		// First add the datasource
-		ds, err := dsService.AddDataSource(context.Background(), &datasources.AddDataSourceCommand{
+		ds, err := dsService.AddDataSource(t.Context(), &datasources.AddDataSourceCommand{
 			OrgID:  1,
 			Name:   "test",
 			Type:   "test",
@@ -295,7 +296,7 @@ func TestIntegrationService_UpdateDataSource(t *testing.T) {
 			Name:  string(make([]byte, 256)),
 		}
 
-		_, err = dsService.UpdateDataSource(context.Background(), cmd)
+		_, err = dsService.UpdateDataSource(t.Context(), cmd)
 		require.EqualError(t, err, "[datasource.nameInvalid] max length is 190")
 
 		cmd = &datasources.UpdateDataSourceCommand{
@@ -305,14 +306,14 @@ func TestIntegrationService_UpdateDataSource(t *testing.T) {
 			URL:   string(make([]byte, 256)),
 		}
 
-		_, err = dsService.UpdateDataSource(context.Background(), cmd)
+		_, err = dsService.UpdateDataSource(t.Context(), cmd)
 		require.EqualError(t, err, "[datasource.urlInvalid] max length is 255")
 	})
 
 	t.Run("should return no error if updated datasource", func(t *testing.T) {
 		dsService := initDSService(t)
 
-		ds, err := dsService.AddDataSource(context.Background(), &datasources.AddDataSourceCommand{
+		ds, err := dsService.AddDataSource(t.Context(), &datasources.AddDataSourceCommand{
 			OrgID: 1,
 			Name:  "test-datasource",
 		})
@@ -324,14 +325,14 @@ func TestIntegrationService_UpdateDataSource(t *testing.T) {
 			Name:  "test-datasource-updated",
 		}
 
-		_, err = dsService.UpdateDataSource(context.Background(), cmd)
+		_, err = dsService.UpdateDataSource(t.Context(), cmd)
 		require.NoError(t, err)
 	})
 
 	t.Run("should update with UID", func(t *testing.T) {
 		dsService := initDSService(t)
 
-		ds, err := dsService.AddDataSource(context.Background(), &datasources.AddDataSourceCommand{
+		ds, err := dsService.AddDataSource(t.Context(), &datasources.AddDataSourceCommand{
 			OrgID: 1,
 			Name:  "test-datasource",
 			URL:   "http://before",
@@ -344,7 +345,7 @@ func TestIntegrationService_UpdateDataSource(t *testing.T) {
 			URL:   "http://after",
 		}
 
-		after, err := dsService.UpdateDataSource(context.Background(), cmd)
+		after, err := dsService.UpdateDataSource(t.Context(), cmd)
 		require.NoError(t, err)
 		require.Equal(t, "http://after", after.URL)
 	})
@@ -352,13 +353,13 @@ func TestIntegrationService_UpdateDataSource(t *testing.T) {
 	t.Run("should return error if datasource with same name exist", func(t *testing.T) {
 		dsService := initDSService(t)
 
-		dsToUpdate, err := dsService.AddDataSource(context.Background(), &datasources.AddDataSourceCommand{
+		dsToUpdate, err := dsService.AddDataSource(t.Context(), &datasources.AddDataSourceCommand{
 			OrgID: 1,
 			Name:  "test-datasource",
 		})
 		require.NoError(t, err)
 
-		existingDs, err := dsService.AddDataSource(context.Background(), &datasources.AddDataSourceCommand{
+		existingDs, err := dsService.AddDataSource(t.Context(), &datasources.AddDataSourceCommand{
 			OrgID: 1,
 			Name:  "name already taken",
 		})
@@ -370,7 +371,7 @@ func TestIntegrationService_UpdateDataSource(t *testing.T) {
 			Name:  existingDs.Name,
 		}
 
-		_, err = dsService.UpdateDataSource(context.Background(), cmd)
+		_, err = dsService.UpdateDataSource(t.Context(), cmd)
 		require.ErrorIs(t, err, datasources.ErrDataSourceNameExists)
 	})
 
@@ -379,7 +380,7 @@ func TestIntegrationService_UpdateDataSource(t *testing.T) {
 
 		expectedDbKey := "db-secure-key"
 		expectedDbValue := "db-secure-value"
-		ds, err := dsService.AddDataSource(context.Background(), &datasources.AddDataSourceCommand{
+		ds, err := dsService.AddDataSource(t.Context(), &datasources.AddDataSourceCommand{
 			OrgID: 1,
 			Name:  "test-datasource",
 			SecureJsonData: map[string]string{
@@ -400,10 +401,10 @@ func TestIntegrationService_UpdateDataSource(t *testing.T) {
 			},
 		}
 
-		ds, err = dsService.UpdateDataSource(context.Background(), cmd)
+		ds, err = dsService.UpdateDataSource(t.Context(), cmd)
 		require.NoError(t, err)
 
-		secret, err := dsService.DecryptedValues(context.Background(), ds)
+		secret, err := dsService.DecryptedValues(t.Context(), ds)
 		require.NoError(t, err)
 
 		assert.Equal(t, secret[expectedDbKey], expectedDbValue)
@@ -415,7 +416,7 @@ func TestIntegrationService_UpdateDataSource(t *testing.T) {
 
 		notExpectedDbKey := "db-secure-key"
 		dbValue := "db-secure-value"
-		ds, err := dsService.AddDataSource(context.Background(), &datasources.AddDataSourceCommand{
+		ds, err := dsService.AddDataSource(t.Context(), &datasources.AddDataSourceCommand{
 			OrgID: 1,
 			Name:  "test-datasource",
 			SecureJsonData: map[string]string{
@@ -437,10 +438,10 @@ func TestIntegrationService_UpdateDataSource(t *testing.T) {
 			IgnoreOldSecureJsonData: true,
 		}
 
-		ds, err = dsService.UpdateDataSource(context.Background(), cmd)
+		ds, err = dsService.UpdateDataSource(t.Context(), cmd)
 		require.NoError(t, err)
 
-		secret, err := dsService.DecryptedValues(context.Background(), ds)
+		secret, err := dsService.DecryptedValues(t.Context(), ds)
 		require.NoError(t, err)
 
 		assert.Equal(t, secret[expectedOgKey], expectedOgValue)
@@ -463,7 +464,7 @@ func TestIntegrationService_UpdateDataSource(t *testing.T) {
 			"teamHttpHeaders": existingRules,
 		})
 
-		ds, err := dsService.AddDataSource(context.Background(), &datasources.AddDataSourceCommand{
+		ds, err := dsService.AddDataSource(t.Context(), &datasources.AddDataSourceCommand{
 			OrgID:    1,
 			Name:     "test-datasource",
 			Type:     "prometheus",
@@ -471,7 +472,7 @@ func TestIntegrationService_UpdateDataSource(t *testing.T) {
 		})
 		require.NoError(t, err)
 		// Verify that the datasource was created with the correct JsonData
-		createdDS, err := dsService.GetDataSource(context.Background(), &datasources.GetDataSourceQuery{
+		createdDS, err := dsService.GetDataSource(t.Context(), &datasources.GetDataSourceQuery{
 			OrgID: ds.OrgID,
 			ID:    ds.ID, //nolint:staticcheck // Exercise legacy field compatibility.
 		})
@@ -498,7 +499,7 @@ func TestIntegrationService_UpdateDataSource(t *testing.T) {
 			AllowLBACRuleUpdates: true,
 		}
 
-		updatedDS, err := dsService.UpdateDataSource(context.Background(), updateCmd)
+		updatedDS, err := dsService.UpdateDataSource(t.Context(), updateCmd)
 		require.NoError(t, err)
 
 		// Check if the LBAC rules are updated
@@ -519,7 +520,7 @@ func TestIntegrationService_UpdateDataSource(t *testing.T) {
 			"teamHttpHeaders": existingRules,
 		})
 
-		ds, err := dsService.AddDataSource(context.Background(), &datasources.AddDataSourceCommand{
+		ds, err := dsService.AddDataSource(t.Context(), &datasources.AddDataSourceCommand{
 			OrgID:    1,
 			Name:     "test-datasource",
 			Type:     "prometheus",
@@ -527,7 +528,7 @@ func TestIntegrationService_UpdateDataSource(t *testing.T) {
 		})
 		require.NoError(t, err)
 		// Verify that the datasource was created with the correct JsonData
-		createdDS, err := dsService.GetDataSource(context.Background(), &datasources.GetDataSourceQuery{
+		createdDS, err := dsService.GetDataSource(t.Context(), &datasources.GetDataSourceQuery{
 			OrgID: ds.OrgID,
 			ID:    ds.ID, //nolint:staticcheck // Exercise legacy field compatibility.
 		})
@@ -548,7 +549,7 @@ func TestIntegrationService_UpdateDataSource(t *testing.T) {
 			AllowLBACRuleUpdates: false,
 		}
 
-		updatedDS, err := dsService.UpdateDataSource(context.Background(), updateCmd)
+		updatedDS, err := dsService.UpdateDataSource(t.Context(), updateCmd)
 		require.NoError(t, err)
 
 		// Check if the LBAC rules are preserved
@@ -571,7 +572,7 @@ func TestIntegrationService_UpdateDataSource(t *testing.T) {
 			"teamHttpHeaders": existingRules,
 		})
 
-		ds, err := dsService.AddDataSource(context.Background(), &datasources.AddDataSourceCommand{
+		ds, err := dsService.AddDataSource(t.Context(), &datasources.AddDataSourceCommand{
 			OrgID:    1,
 			Name:     "test-datasource",
 			Type:     "prometheus",
@@ -588,7 +589,7 @@ func TestIntegrationService_UpdateDataSource(t *testing.T) {
 			AllowLBACRuleUpdates: false,
 		}
 
-		updatedDS, err := dsService.UpdateDataSource(context.Background(), updateCmd)
+		updatedDS, err := dsService.UpdateDataSource(t.Context(), updateCmd)
 		require.NoError(t, err)
 
 		// Check if the LBAC rules are preserved
@@ -603,7 +604,7 @@ func TestIntegrationService_UpdateDataSource(t *testing.T) {
 		// Create a datasource with empty LBAC rules
 		jsonData := simplejson.New()
 
-		ds, err := dsService.AddDataSource(context.Background(), &datasources.AddDataSourceCommand{
+		ds, err := dsService.AddDataSource(t.Context(), &datasources.AddDataSourceCommand{
 			OrgID:    1,
 			Name:     "test-datasource",
 			Type:     "prometheus",
@@ -629,7 +630,7 @@ func TestIntegrationService_UpdateDataSource(t *testing.T) {
 			AllowLBACRuleUpdates: false,
 		}
 
-		updatedDS, err := dsService.UpdateDataSource(context.Background(), updateCmd)
+		updatedDS, err := dsService.UpdateDataSource(t.Context(), updateCmd)
 		require.NoError(t, err)
 
 		// Check if the LBAC rules are still empty
@@ -641,7 +642,7 @@ func TestIntegrationService_UpdateDataSource(t *testing.T) {
 	t.Run("Should update with UID", func(t *testing.T) {
 		dsService := initDSService(t)
 
-		ds, err := dsService.AddDataSource(context.Background(), &datasources.AddDataSourceCommand{
+		ds, err := dsService.AddDataSource(t.Context(), &datasources.AddDataSourceCommand{
 			OrgID: 1,
 			Name:  "test-datasource",
 			Type:  "test",
@@ -655,7 +656,7 @@ func TestIntegrationService_UpdateDataSource(t *testing.T) {
 			URL:   "http://after",
 		}
 
-		updatedDS, err := dsService.UpdateDataSource(context.Background(), updateCmd)
+		updatedDS, err := dsService.UpdateDataSource(t.Context(), updateCmd)
 		require.NoError(t, err)
 		require.Equal(t, "http://after", updatedDS.URL)
 	})
@@ -682,7 +683,7 @@ func TestIntegrationService_DeleteDataSource(t *testing.T) {
 			OrgID: 1,
 		}
 
-		err = dsService.DeleteDataSource(context.Background(), cmd)
+		err = dsService.DeleteDataSource(t.Context(), cmd)
 		require.NoError(t, err)
 	})
 
@@ -703,7 +704,7 @@ func TestIntegrationService_DeleteDataSource(t *testing.T) {
 		require.NoError(t, err)
 
 		// First add the datasource
-		ds, err := dsService.AddDataSource(context.Background(), &datasources.AddDataSourceCommand{
+		ds, err := dsService.AddDataSource(t.Context(), &datasources.AddDataSourceCommand{
 			OrgID:  1,
 			Name:   "test",
 			Type:   "test",
@@ -717,11 +718,11 @@ func TestIntegrationService_DeleteDataSource(t *testing.T) {
 			OrgID: 1,
 		}
 
-		err = dsService.DeleteDataSource(context.Background(), cmd)
+		err = dsService.DeleteDataSource(t.Context(), cmd)
 		require.NoError(t, err)
 
 		// Data source doesn't exist anymore
-		ds, err = dsService.GetDataSource(context.Background(), &datasources.GetDataSourceQuery{
+		ds, err = dsService.GetDataSource(t.Context(), &datasources.GetDataSourceQuery{
 			OrgID: 1,
 			UID:   ds.UID,
 		})
@@ -731,34 +732,86 @@ func TestIntegrationService_DeleteDataSource(t *testing.T) {
 		permissionSvc.AssertExpectations(t)
 	})
 
-	t.Run("with a permissions deleter it replaces the SQL permission cleanup", func(t *testing.T) {
+	t.Run("with a permissions client, direct creates use IAM and deletion uses the client", func(t *testing.T) {
 		sqlStore := db.InitTestDB(t) //nolint:staticcheck // legacy shared-DB test setup; migrate to NewTestStore
 		secretsService := secretsmng.SetupTestService(t, fakes.NewFakeSecretsStore())
 		secretsStore := secretskvs.NewSQLSecretsKVStore(legacysql.NewDatabaseProvider(sqlStore), secretsService, log.New("test.logger"))
 		permissionSvc := acmock.NewMockedPermissionsService()
-		permissionSvc.On("SetPermissions", mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return([]accesscontrol.ResourcePermission{}, nil).Maybe()
-		deleter := &recordingPermissionsDeleter{}
+		permissionsClient := &recordingDatasourcePermissionsClient{}
 		features := featuremgmt.WithFeatures()
-		dsService, err := ProvideService(sqlStore, secretsService, secretsStore, &setting.Cfg{}, features, acmock.New(), permissionSvc, quotatest.New(false, nil), &pluginstore.FakePluginStore{}, ProvideDataSourceRetriever(sqlStore, features), deleter)
+		cfg := &setting.Cfg{}
+		enableRBACManagedPermissions(t, cfg)
+		dsService, err := ProvideService(sqlStore, secretsService, secretsStore, cfg, features, acmock.New(), permissionSvc, quotatest.New(false, nil), &pluginstore.FakePluginStore{}, ProvideDataSourceRetriever(sqlStore, features), permissionsClient)
 		require.NoError(t, err)
-		ds, err := dsService.AddDataSource(context.Background(), &datasources.AddDataSourceCommand{OrgID: 2, Name: "test", Type: "test", UID: "ds-uid"})
+		ctx := types.WithAuthInfo(t.Context(), &identity.StaticRequester{Type: types.TypeUser, UserID: 12, UserUID: "stable-creator-uid"})
+		ds, err := dsService.AddDataSource(ctx, &datasources.AddDataSourceCommand{OrgID: 2, Name: "test", Type: "test"})
+		require.NoError(t, err)
+		require.NotEmpty(t, ds.UID, "the IAM resource must use the UID assigned by persistence")
+
+		skipped, err := dsService.AddDataSource(ctx, &datasources.AddDataSourceCommand{
+			OrgID: 2, Name: "skip-defaults", Type: "test", UID: "skip-defaults", SkipDefaultPermissions: true,
+		})
+		require.NoError(t, err)
+		require.Equal(t, "skip-defaults", skipped.UID)
+		require.Len(t, permissionsClient.defaulted, 1, "SkipDefaultPermissions must suppress the service IAM grant")
+
+		cfg.RBAC = setting.RBACSettings{}
+		disabled, err := dsService.AddDataSource(ctx, &datasources.AddDataSourceCommand{
+			OrgID: 2, Name: "defaults-disabled", Type: "test", UID: "defaults-disabled",
+		})
+		require.NoError(t, err)
+		require.Equal(t, "defaults-disabled", disabled.UID)
+		require.Len(t, permissionsClient.defaulted, 1, "disabled creation policy must suppress IAM grants")
+		permissionSvc.AssertNotCalled(t, "SetPermissions", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
+
+		err = dsService.DeleteDataSource(t.Context(), &datasources.DeleteDataSourceCommand{UID: ds.UID, OrgID: 2})
 		require.NoError(t, err)
 
-		err = dsService.DeleteDataSource(context.Background(), &datasources.DeleteDataSourceCommand{UID: ds.UID, OrgID: 2})
-		require.NoError(t, err)
-
-		require.Equal(t, []deletedPermissions{{namespace: "org-2", name: "ds-uid"}}, deleter.calls)
+		require.Equal(t, []deletedPermissions{{namespace: "org-2", name: ds.UID}}, permissionsClient.deleted)
+		require.Equal(t, []deletedPermissions{{namespace: "org-2", name: ds.UID}}, permissionsClient.defaulted)
+		require.Equal(t, [][]iamv0.ResourcePermissionspecPermission{{
+			{Kind: iamv0.ResourcePermissionSpecPermissionKindBasicRole, Name: "Viewer", Verb: "query"},
+			{Kind: iamv0.ResourcePermissionSpecPermissionKindBasicRole, Name: "Editor", Verb: "query"},
+			{Kind: iamv0.ResourcePermissionSpecPermissionKindUser, Name: "stable-creator-uid", Verb: "admin"},
+		}}, permissionsClient.grants)
 		permissionSvc.AssertNotCalled(t, "DeleteResourcePermissions", mock.Anything, mock.Anything, mock.Anything)
+		permissionSvc.AssertExpectations(t)
+	})
+
+	t.Run("IAM default failure leaves direct datasource create successful", func(t *testing.T) {
+		sqlStore := db.InitTestDB(t) //nolint:staticcheck // legacy shared-DB test setup; migrate to NewTestStore
+		secretsService := secretsmng.SetupTestService(t, fakes.NewFakeSecretsStore())
+		secretsStore := secretskvs.NewSQLSecretsKVStore(legacysql.NewDatabaseProvider(sqlStore), secretsService, log.New("test.logger"))
+		cfg := &setting.Cfg{}
+		enableRBACManagedPermissions(t, cfg)
+		permissionsClient := &recordingDatasourcePermissionsClient{defaultErr: errors.New("IAM unavailable")}
+		dsService, err := ProvideService(sqlStore, secretsService, secretsStore, cfg, featuremgmt.WithFeatures(), acmock.New(), acmock.NewMockedPermissionsService(), quotatest.New(false, nil), &pluginstore.FakePluginStore{}, ProvideDataSourceRetriever(sqlStore, featuremgmt.WithFeatures()), permissionsClient)
+		require.NoError(t, err)
+		created, err := dsService.AddDataSource(t.Context(), &datasources.AddDataSourceCommand{OrgID: 2, Name: "test", Type: "test", UID: "iam-failure"})
+		require.NoError(t, err)
+		require.Equal(t, "iam-failure", created.UID)
+		require.Equal(t, []deletedPermissions{{namespace: "org-2", name: "iam-failure"}}, permissionsClient.defaulted)
 	})
 }
 
 type deletedPermissions struct{ namespace, name string }
 
-type recordingPermissionsDeleter struct{ calls []deletedPermissions }
+type recordingDatasourcePermissionsClient struct {
+	deleted    []deletedPermissions
+	defaulted  []deletedPermissions
+	grants     [][]iamv0.ResourcePermissionspecPermission
+	defaultErr error
+}
 
-func (r *recordingPermissionsDeleter) DeletePermissions(_ context.Context, namespace, name string) error {
-	r.calls = append(r.calls, deletedPermissions{namespace: namespace, name: name})
+func (r *recordingDatasourcePermissionsClient) DeletePermissions(_ context.Context, namespace, name string) error {
+	r.deleted = append(r.deleted, deletedPermissions{namespace: namespace, name: name})
 	return nil
+}
+
+func (r *recordingDatasourcePermissionsClient) SetDefault(_ context.Context, namespace, name string, permissions []iamv0.ResourcePermissionspecPermission) error {
+	r.defaulted = append(r.defaulted, deletedPermissions{namespace: namespace, name: name})
+	r.grants = append(r.grants, permissions)
+	return r.defaultErr
 }
 
 func TestService_NameScopeResolver(t *testing.T) {
@@ -825,7 +878,7 @@ func TestService_NameScopeResolver(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.desc, func(t *testing.T) {
-			resolved, err := resolver.Resolve(context.Background(), 1, tc.given)
+			resolved, err := resolver.Resolve(t.Context(), 1, tc.given)
 			if tc.wantErr != nil {
 				require.Error(t, err)
 				require.Equal(t, tc.wantErr, err)
@@ -881,7 +934,7 @@ func TestService_IDScopeResolver(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.desc, func(t *testing.T) {
-			resolved, err := resolver.Resolve(context.Background(), 1, tc.given)
+			resolved, err := resolver.Resolve(t.Context(), 1, tc.given)
 			if tc.wantErr != nil {
 				require.Error(t, err)
 				require.Equal(t, tc.wantErr, err)
@@ -1000,12 +1053,12 @@ func TestIntegrationService_GetHttpTransport(t *testing.T) {
 		dsService, err := ProvideService(sqlStore, secretsService, secretsStore, cfg, features, acmock.New(), acmock.NewMockedPermissionsService(), quotaService, &pluginstore.FakePluginStore{}, dsRetriever, nil)
 		require.NoError(t, err)
 
-		rt1, err := dsService.GetHTTPTransport(context.Background(), &ds, provider)
+		rt1, err := dsService.GetHTTPTransport(t.Context(), &ds, provider)
 		require.NoError(t, err)
 		require.NotNil(t, rt1)
 		tr1 := configuredTransport
 
-		rt2, err := dsService.GetHTTPTransport(context.Background(), &ds, provider)
+		rt2, err := dsService.GetHTTPTransport(t.Context(), &ds, provider)
 		require.NoError(t, err)
 		require.NotNil(t, rt2)
 		tr2 := configuredTransport
@@ -1047,7 +1100,7 @@ func TestIntegrationService_GetHttpTransport(t *testing.T) {
 			Updated:        time.Now().Add(-2 * time.Minute),
 		}
 
-		rt1, err := dsService.GetHTTPTransport(context.Background(), &ds, provider)
+		rt1, err := dsService.GetHTTPTransport(t.Context(), &ds, provider)
 		require.NotNil(t, rt1)
 		require.NoError(t, err)
 
@@ -1061,7 +1114,7 @@ func TestIntegrationService_GetHttpTransport(t *testing.T) {
 		ds.SecureJsonData = map[string][]byte{}
 		ds.Updated = time.Now()
 
-		rt2, err := dsService.GetHTTPTransport(context.Background(), &ds, provider)
+		rt2, err := dsService.GetHTTPTransport(t.Context(), &ds, provider)
 		require.NoError(t, err)
 		require.NotNil(t, rt2)
 		tr2 := configuredTransport
@@ -1107,10 +1160,10 @@ func TestIntegrationService_GetHttpTransport(t *testing.T) {
 		})
 		require.NoError(t, err)
 
-		err = secretsStore.Set(context.Background(), ds.OrgID, ds.Name, secretskvs.DataSourceSecretType, string(secureJsonData))
+		err = secretsStore.Set(t.Context(), ds.OrgID, ds.Name, secretskvs.DataSourceSecretType, string(secureJsonData))
 		require.NoError(t, err)
 
-		rt, err := dsService.GetHTTPTransport(context.Background(), &ds, provider)
+		rt, err := dsService.GetHTTPTransport(t.Context(), &ds, provider)
 		require.NoError(t, err)
 		require.NotNil(t, rt)
 		tr := configuredTransport
@@ -1156,15 +1209,15 @@ func TestIntegrationService_GetHttpTransport(t *testing.T) {
 		})
 		require.NoError(t, err)
 
-		err = secretsStore.Set(context.Background(), ds.OrgID, ds.Name, secretskvs.DataSourceSecretType, string(secureJsonData))
+		err = secretsStore.Set(t.Context(), ds.OrgID, ds.Name, secretskvs.DataSourceSecretType, string(secureJsonData))
 		require.NoError(t, err)
 
-		rt, err := dsService.GetHTTPTransport(context.Background(), &ds, provider)
+		rt, err := dsService.GetHTTPTransport(t.Context(), &ds, provider)
 		require.NoError(t, err)
 		require.NotNil(t, rt)
 		tr := configuredTransport
 
-		opts, err := dsService.httpClientOptions(context.Background(), &ds)
+		opts, err := dsService.httpClientOptions(t.Context(), &ds)
 		require.NoError(t, err)
 		require.Equal(t, ds.JsonDataMap()["grafanaData"], opts.CustomOptions["grafanaData"])
 
@@ -1207,12 +1260,12 @@ func TestIntegrationService_GetHttpTransport(t *testing.T) {
 			JsonData: sjson,
 		}
 
-		rt1, err := dsService.GetHTTPTransport(context.Background(), &ds, provider)
+		rt1, err := dsService.GetHTTPTransport(t.Context(), &ds, provider)
 		require.NoError(t, err)
 		require.NotNil(t, rt1)
 		tr1 := configuredTransport
 
-		rt2, err := dsService.GetHTTPTransport(context.Background(), &ds, provider)
+		rt2, err := dsService.GetHTTPTransport(t.Context(), &ds, provider)
 		require.NoError(t, err)
 		require.NotNil(t, rt2)
 		tr2 := configuredTransport
@@ -1251,7 +1304,7 @@ func TestIntegrationService_GetHttpTransport(t *testing.T) {
 		})
 		require.NoError(t, err)
 
-		err = secretsStore.Set(context.Background(), ds.OrgID, ds.Name, secretskvs.DataSourceSecretType, string(secureJsonData))
+		err = secretsStore.Set(t.Context(), ds.OrgID, ds.Name, secretskvs.DataSourceSecretType, string(secureJsonData))
 		require.NoError(t, err)
 
 		headers := dsService.getCustomHeaders(sjson, map[string]string{"httpHeaderValue1": "Bearer xf5yhfkpsnmgo"})
@@ -1274,7 +1327,7 @@ func TestIntegrationService_GetHttpTransport(t *testing.T) {
 
 		// 2. Get HTTP transport from datasource which uses the test server as backend
 		ds.URL = backend.URL
-		rt, err := dsService.GetHTTPTransport(context.Background(), &ds, provider)
+		rt, err := dsService.GetHTTPTransport(t.Context(), &ds, provider)
 		require.NoError(t, err)
 		require.NotNil(t, rt)
 
@@ -1322,7 +1375,7 @@ func TestIntegrationService_GetHttpTransport(t *testing.T) {
 		})
 		require.NoError(t, err)
 
-		err = secretsStore.Set(context.Background(), ds.OrgID, ds.Name, secretskvs.DataSourceSecretType, string(secureJsonData))
+		err = secretsStore.Set(t.Context(), ds.OrgID, ds.Name, secretskvs.DataSourceSecretType, string(secureJsonData))
 		require.NoError(t, err)
 
 		headers := dsService.getCustomHeaders(sjson, map[string]string{"httpHeaderValue1": "example.com"})
@@ -1345,7 +1398,7 @@ func TestIntegrationService_GetHttpTransport(t *testing.T) {
 
 		// 2. Get HTTP transport from datasource which uses the test server as backend
 		ds.URL = backend.URL
-		rt, err := dsService.GetHTTPTransport(context.Background(), &ds, provider)
+		rt, err := dsService.GetHTTPTransport(t.Context(), &ds, provider)
 		require.NoError(t, err)
 		require.NotNil(t, rt)
 
@@ -1394,7 +1447,7 @@ func TestIntegrationService_GetHttpTransport(t *testing.T) {
 			JsonData: sjson,
 		}
 
-		_, err = dsService.GetHTTPTransport(context.Background(), &ds, provider)
+		_, err = dsService.GetHTTPTransport(t.Context(), &ds, provider)
 		require.NoError(t, err)
 		require.NotNil(t, configuredOpts)
 		require.NotNil(t, configuredOpts.SigV4)
@@ -1423,7 +1476,7 @@ func TestIntegrationService_GetDataSourcesByType(t *testing.T) {
 	require.NoError(t, err)
 
 	// Provision data sources using the privileged provisioning identity.
-	adminCtx, _, err := identity.WithProvisioningIdentity(context.Background(), "default")
+	adminCtx, _, err := identity.WithProvisioningIdentity(t.Context(), "default")
 	require.NoError(t, err)
 	for _, uid := range []string{"aaa", "bbb", "ccc"} {
 		_, err = dsService.AddDataSource(adminCtx, &datasources.AddDataSourceCommand{
@@ -1436,7 +1489,7 @@ func TestIntegrationService_GetDataSourcesByType(t *testing.T) {
 	}
 
 	userWith := func(scopes ...string) context.Context {
-		return identity.WithRequester(context.Background(), &identity.StaticRequester{
+		return identity.WithRequester(t.Context(), &identity.StaticRequester{
 			OrgID: 1,
 			Permissions: map[int64]map[string][]string{
 				1: {datasources.ActionRead: scopes},
@@ -1487,7 +1540,7 @@ func TestIntegrationService_GetDataSourcesByType(t *testing.T) {
 
 	t.Run("returns all (unfiltered) when no requester is in context", func(t *testing.T) {
 		// System/background callers have no requester and must not be filtered.
-		res, err := dsService.GetDataSourcesByType(context.Background(), &datasources.GetDataSourcesByTypeQuery{
+		res, err := dsService.GetDataSourcesByType(t.Context(), &datasources.GetDataSourcesByTypeQuery{
 			OrgID: 1,
 			Type:  "test",
 		})
@@ -1546,7 +1599,7 @@ func TestIntegrationService_getConnections(t *testing.T) {
 	dsService, err := ProvideService(sqlStore, secretsService, secretsStore, &setting.Cfg{}, features, acmock.New(), acmock.NewMockedPermissionsService(), quotaService, plugins, dsRetriever, nil)
 	require.NoError(t, err)
 
-	ctx, _, err := identity.WithProvisioningIdentity(context.Background(), "default")
+	ctx, _, err := identity.WithProvisioningIdentity(t.Context(), "default")
 	require.NoError(t, err)
 	_, err = dsService.AddDataSource(ctx, &datasources.AddDataSourceCommand{
 		OrgID:     1,
@@ -1639,7 +1692,7 @@ func TestIntegrationService_getConnections(t *testing.T) {
 
 	t.Run("Should filter connections by user permissions when querying", func(t *testing.T) {
 		// Provisioning identity has wildcard read. Swap in a user that can only see "aaa".
-		restrictedCtx := identity.WithRequester(context.Background(), &identity.StaticRequester{
+		restrictedCtx := identity.WithRequester(t.Context(), &identity.StaticRequester{
 			OrgID: 1,
 			Permissions: map[int64]map[string][]string{
 				1: {datasources.ActionRead: {datasources.ScopeProvider.GetResourceScopeUID("aaa")}},
@@ -1653,7 +1706,7 @@ func TestIntegrationService_getConnections(t *testing.T) {
 		require.Equal(t, "aaa", res.Items[0].Name)
 
 		// Same query, user without the matching scope, returns nothing.
-		emptyCtx := identity.WithRequester(context.Background(), &identity.StaticRequester{
+		emptyCtx := identity.WithRequester(t.Context(), &identity.StaticRequester{
 			OrgID: 1,
 			Permissions: map[int64]map[string][]string{
 				1: {datasources.ActionRead: {datasources.ScopeProvider.GetResourceScopeUID("xyz")}},
@@ -1689,7 +1742,7 @@ func TestIntegrationService_getProxySettings(t *testing.T) {
 			Type:  "Graphite",
 		}
 
-		opts, err := dsService.httpClientOptions(context.Background(), &ds)
+		opts, err := dsService.httpClientOptions(t.Context(), &ds)
 		require.NoError(t, err)
 		require.Nil(t, opts.ProxyOptions)
 	})
@@ -1707,7 +1760,7 @@ func TestIntegrationService_getProxySettings(t *testing.T) {
 			JsonData: sjson,
 		}
 
-		opts, err := dsService.httpClientOptions(context.Background(), &ds)
+		opts, err := dsService.httpClientOptions(t.Context(), &ds)
 		require.NoError(t, err)
 		require.True(t, opts.ProxyOptions.Enabled)
 		require.Equal(t, opts.ProxyOptions.Auth.Username, ds.UID)
@@ -1736,10 +1789,10 @@ func TestIntegrationService_getProxySettings(t *testing.T) {
 		})
 		require.NoError(t, err)
 
-		err = secretsStore.Set(context.Background(), ds.OrgID, ds.Name, secretskvs.DataSourceSecretType, string(secureJsonData))
+		err = secretsStore.Set(t.Context(), ds.OrgID, ds.Name, secretskvs.DataSourceSecretType, string(secureJsonData))
 		require.NoError(t, err)
 
-		opts, err := dsService.httpClientOptions(context.Background(), &ds)
+		opts, err := dsService.httpClientOptions(t.Context(), &ds)
 		require.NoError(t, err)
 		require.True(t, opts.ProxyOptions.Enabled)
 		require.Equal(t, opts.ProxyOptions.Auth.Username, user)
@@ -1809,12 +1862,12 @@ func TestIntegrationService_GetDecryptedValues(t *testing.T) {
 		jsonData := map[string]string{
 			"password": "securePassword",
 		}
-		secureJsonData, err := dsService.SecretsService.EncryptJsonData(context.Background(), jsonData, secrets.WithoutScope())
+		secureJsonData, err := dsService.SecretsService.EncryptJsonData(t.Context(), jsonData, secrets.WithoutScope())
 
 		require.NoError(t, err)
 		ds.SecureJsonData = secureJsonData
 
-		values, err := dsService.DecryptedValues(context.Background(), ds)
+		values, err := dsService.DecryptedValues(t.Context(), ds)
 		require.NoError(t, err)
 
 		require.Equal(t, jsonData, values)
@@ -1842,10 +1895,10 @@ func TestIntegrationService_GetDecryptedValues(t *testing.T) {
 		jsonString, err := json.Marshal(jsonData)
 		require.NoError(t, err)
 
-		err = secretsStore.Set(context.Background(), ds.OrgID, ds.Name, secretskvs.DataSourceSecretType, string(jsonString))
+		err = secretsStore.Set(t.Context(), ds.OrgID, ds.Name, secretskvs.DataSourceSecretType, string(jsonString))
 		require.NoError(t, err)
 
-		values, err := dsService.DecryptedValues(context.Background(), ds)
+		values, err := dsService.DecryptedValues(t.Context(), ds)
 		require.NoError(t, err)
 
 		require.Equal(t, jsonData, values)
@@ -1868,7 +1921,7 @@ func TestIntegrationDataSource_CustomHeaders(t *testing.T) {
 
 	testValue := "HeaderValue1"
 
-	encryptedValue, err := secretsService.Encrypt(context.Background(), []byte(testValue), secrets.WithoutScope())
+	encryptedValue, err := secretsService.Encrypt(t.Context(), []byte(testValue), secrets.WithoutScope())
 	require.NoError(t, err)
 
 	testCases := []struct {
@@ -1929,7 +1982,7 @@ func TestIntegrationDataSource_CustomHeaders(t *testing.T) {
 				SecureJsonData: tc.secureJsonData,
 			}
 
-			headers, err := dsService.CustomHeaders(context.Background(), ds)
+			headers, err := dsService.CustomHeaders(t.Context(), ds)
 
 			if tc.expectedErrorMsg != "" {
 				require.Error(t, err)

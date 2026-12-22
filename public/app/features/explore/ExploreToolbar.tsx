@@ -3,7 +3,7 @@ import { pick } from 'lodash';
 import { useMemo } from 'react';
 import { shallowEqual } from 'react-redux';
 
-import { type DataSourceInstanceSettings, type RawTimeRange, type GrafanaTheme2 } from '@grafana/data';
+import { type DataSourceInstanceListItem, type RawTimeRange, type GrafanaTheme2 } from '@grafana/data';
 import { selectors } from '@grafana/e2e-selectors';
 import { Trans, t } from '@grafana/i18n';
 import { reportInteraction } from '@grafana/runtime';
@@ -106,7 +106,7 @@ export function ExploreToolbar({ exploreId, onChangeTime, onContentOutlineToogle
   const refreshPickerCancelLabel = t('explore.toolbar.refresh-picker-cancel', 'Cancel');
   const tooltipLabel = loading ? refreshPickerCancelLabel : refreshPickerLabel;
 
-  const onChangeDatasource = async (dsSettings: DataSourceInstanceSettings) => {
+  const onChangeDatasource = async (dsSettings: DataSourceInstanceListItem) => {
     if (!isCorrelationsEditorMode) {
       dispatch(changeDatasource({ exploreId, datasource: dsSettings.uid, options: { importQueries: true } }));
     } else {

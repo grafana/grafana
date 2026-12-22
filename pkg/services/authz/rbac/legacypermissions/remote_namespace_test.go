@@ -1,7 +1,6 @@
 package legacypermissions
 
 import (
-	"context"
 	"testing"
 
 	authn "github.com/grafana/authlib/authn"
@@ -27,7 +26,7 @@ func TestRemoteRequesterNamespaces(t *testing.T) {
 		{"stack no membership sentinel", "stacks-1", "org--1", false, true, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			ctx := types.WithAuthInfo(context.Background(), authn.NewAccessTokenAuthInfo(authn.Claims[authn.AccessTokenClaims]{Rest: authn.AccessTokenClaims{Namespace: tc.tenant, Permissions: []string{"authz.grafana.app/userpermissions:get"}}}))
+			ctx := types.WithAuthInfo(t.Context(), authn.NewAccessTokenAuthInfo(authn.Claims[authn.AccessTokenClaims]{Rest: authn.AccessTokenClaims{Namespace: tc.tenant, Permissions: []string{"authz.grafana.app/userpermissions:get"}}}))
 			req := &authzv1.LegacyGetUserPermissionsRequest{Namespace: tc.tenant, GlobalOrg: tc.global, NoOrgMembership: tc.noOrg, Identity: &authzv1.LegacyPermissionIdentity{Type: "user", Uid: "user-7", RequesterNamespace: &tc.original}}
 			ns, err := authorizeRemoteRequest(ctx, req)
 			if tc.allowed {

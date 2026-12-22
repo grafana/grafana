@@ -29,7 +29,7 @@ func TestCanGetRouteNameFromContext(t *testing.T) {
 		req, err := http.NewRequest(http.MethodPost, "https://ops.grafana.net"+tc.path, nil)
 
 		if tc.namedHandler != "" {
-			req = req.WithContext(context.WithValue(context.Background(), routeOperationNameKey, tc.namedHandler))
+			req = req.WithContext(context.WithValue(t.Context(), routeOperationNameKey, tc.namedHandler))
 		}
 
 		assert.NoError(t, err)
@@ -40,7 +40,7 @@ func TestCanGetRouteNameFromContext(t *testing.T) {
 }
 
 func TestOperationNameCanOnlyBeSetOnce(t *testing.T) {
-	req, _ := http.NewRequestWithContext(context.Background(), http.MethodPost, "https://grafana.com", nil)
+	req, _ := http.NewRequestWithContext(t.Context(), http.MethodPost, "https://grafana.com", nil)
 
 	// set the initial operation name
 	req = addRouteNameToContext(req, "first")

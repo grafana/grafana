@@ -81,6 +81,7 @@ func (m mockProvisioningV0alpha1Interface) Repositories(namespace string) client
 
 type mockRepoInterface struct {
 	patchFunc func(ctx context.Context, name string, pt types.PatchType, data []byte, opts metav1.PatchOptions, subresources ...string) (result *provisioning.Repository, err error)
+	getFunc   func(ctx context.Context, name string, opts metav1.GetOptions) (*provisioning.Repository, error)
 }
 
 func (m mockRepoInterface) Create(ctx context.Context, repository *provisioning.Repository, opts metav1.CreateOptions) (*provisioning.Repository, error) {
@@ -104,7 +105,16 @@ func (m mockRepoInterface) DeleteCollection(ctx context.Context, opts metav1.Del
 }
 
 func (m mockRepoInterface) Get(ctx context.Context, name string, opts metav1.GetOptions) (*provisioning.Repository, error) {
+	if m.getFunc != nil {
+		return m.getFunc(ctx, name, opts)
+	}
 	panic("not needed for testing")
+}
+
+func repoClientWith(repoClient mockRepoInterface) *mockProvisioningV0alpha1Interface {
+	return &mockProvisioningV0alpha1Interface{
+		repositoriesFunc: func(string) client.RepositoryInterface { return repoClient },
+	}
 }
 
 func (m mockRepoInterface) List(ctx context.Context, opts metav1.ListOptions) (*provisioning.RepositoryList, error) {
@@ -195,6 +205,7 @@ func TestRepositoryController_handleDelete(t *testing.T) {
 		statusPatcher StatusPatcher
 		repo          *provisioning.Repository
 		expectedErr   string
+		expectedIs    error
 	}{
 		{
 			name:          "No finalizers",
@@ -275,6 +286,23 @@ func TestRepositoryController_handleDelete(t *testing.T) {
 			expectedErr: "process finalizers: " + assert.AnError.Error(),
 		},
 		{
+			name: "Running jobs do not record a delete error",
+			finalizer: func() finalizerProcessor {
+				f := NewMockFinalizerProcessor(t)
+				f.On("process", mock.Anything, mock.Anything).Once().Return(errJobsRunning)
+				return f
+			}(),
+			statusPatcher: mocks.NewStatusPatcher(t),
+			repo: &provisioning.Repository{
+				ObjectMeta: metav1.ObjectMeta{
+					Finalizers: []string{
+						repository.RemovePendingJobsFinalizer,
+					},
+				},
+			},
+			expectedIs: errJobsRunning,
+		},
+		{
 			name: "Error when patching finalizers",
 			finalizer: func() finalizerProcessor {
 				f := NewMockFinalizerProcessor(t)
@@ -330,11 +358,14 @@ func TestRepositoryController_handleDelete(t *testing.T) {
 				tracer:        tracing.InitializeTracerForTest(),
 			}
 
-			err := c.handleDelete(context.Background(), tc.repo)
-			if tc.expectedErr != "" {
+			err := c.handleDelete(t.Context(), tc.repo)
+			switch {
+			case tc.expectedIs != nil:
+				assert.Same(t, tc.expectedIs, err)
+			case tc.expectedErr != "":
 				assert.Error(t, err)
 				assert.ErrorContains(t, err, tc.expectedErr)
-			} else {
+			default:
 				assert.NoError(t, err)
 			}
 		})
@@ -381,9 +412,162 @@ func TestRepositoryController_handleDelete_RetriesOnConflict(t *testing.T) {
 			Finalizers: []string{repository.CleanFinalizer},
 		},
 	}
-	err := c.handleDelete(context.Background(), repo)
+	err := c.handleDelete(t.Context(), repo)
 	require.NoError(t, err)
 	require.Equal(t, int32(2), calls.Load(), "finalizer-removal patch should retry once after a conflict")
+}
+
+// TestRepositoryController_handleDelete_FinalizerNotFound verifies that a NotFound
+// from the finalizers sends handleDelete to the live repository. The reconcile
+// read can be behind the API server, so another reconcile may have finished the
+// deletion already.
+func TestRepositoryController_handleDelete_FinalizerNotFound(t *testing.T) {
+	now := metav1.Now()
+	repo := &provisioning.Repository{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:              "my-repo",
+			UID:               "uid-1",
+			DeletionTimestamp: &now,
+			Finalizers:        []string{repository.CleanFinalizer},
+		},
+	}
+	gr := schema.GroupResource{Group: provisioning.GROUP, Resource: "repositories"}
+	notFound := apierrors.NewNotFound(gr, "my-repo")
+
+	finished := []struct {
+		name string
+		live *provisioning.Repository
+		err  error
+	}{
+		{name: "repository is gone", err: notFound},
+		{
+			name: "repository has no finalizers left",
+			live: &provisioning.Repository{ObjectMeta: metav1.ObjectMeta{Name: "my-repo", UID: "uid-1", DeletionTimestamp: &now}},
+		},
+		{
+			name: "a new repository has the same name",
+			live: &provisioning.Repository{ObjectMeta: metav1.ObjectMeta{Name: "my-repo", UID: "uid-2", Finalizers: []string{repository.CleanFinalizer}}},
+		},
+	}
+	for _, tc := range finished {
+		t.Run(tc.name, func(t *testing.T) {
+			finalizer := NewMockFinalizerProcessor(t)
+			finalizer.On("process", mock.Anything, mock.Anything).Once().Return(notFound)
+			repoClient := mockRepoInterface{
+				getFunc: func(context.Context, string, metav1.GetOptions) (*provisioning.Repository, error) {
+					return tc.live, tc.err
+				},
+				patchFunc: func(context.Context, string, types.PatchType, []byte, metav1.PatchOptions, ...string) (*provisioning.Repository, error) {
+					t.Error("the finalizers must not be patched")
+					return nil, nil
+				},
+			}
+			c := &RepositoryController{
+				finalizer: finalizer,
+				tracer:    tracing.InitializeTracerForTest(),
+				client:    repoClientWith(repoClient),
+			}
+
+			require.NoError(t, c.handleDelete(t.Context(), repo))
+		})
+	}
+
+	failed := []struct {
+		name string
+		live *provisioning.Repository
+		err  error
+	}{
+		{name: "repository still waits for its finalizers", live: repo},
+		{name: "live repository cannot be read", err: assert.AnError},
+	}
+	for _, tc := range failed {
+		t.Run(tc.name, func(t *testing.T) {
+			finalizer := NewMockFinalizerProcessor(t)
+			finalizer.On("process", mock.Anything, mock.Anything).Once().Return(notFound)
+			statusPatcher := mocks.NewStatusPatcher(t)
+			statusPatcher.
+				On("Patch", mock.Anything, mock.AnythingOfType("*v0alpha1.Repository"), mock.Anything, mock.Anything).
+				Once().
+				Return(nil)
+			repoClient := mockRepoInterface{
+				getFunc: func(context.Context, string, metav1.GetOptions) (*provisioning.Repository, error) {
+					return tc.live, tc.err
+				},
+			}
+			c := &RepositoryController{
+				finalizer:       finalizer,
+				statusPatcher:   statusPatcher,
+				tracer:          tracing.InitializeTracerForTest(),
+				deletionMetrics: registerRepositoryDeletionMetrics(prometheus.NewPedanticRegistry()),
+				client:          repoClientWith(repoClient),
+			}
+
+			err := c.handleDelete(t.Context(), repo)
+			require.ErrorIs(t, err, notFound)
+			require.ErrorContains(t, err, "process finalizers")
+		})
+	}
+
+	t.Run("other finalizer errors do not read the live repository", func(t *testing.T) {
+		finalizer := NewMockFinalizerProcessor(t)
+		finalizer.On("process", mock.Anything, mock.Anything).Once().Return(assert.AnError)
+		statusPatcher := mocks.NewStatusPatcher(t)
+		statusPatcher.
+			On("Patch", mock.Anything, mock.AnythingOfType("*v0alpha1.Repository"), mock.Anything, mock.Anything).
+			Once().
+			Return(nil)
+		repoClient := mockRepoInterface{
+			getFunc: func(context.Context, string, metav1.GetOptions) (*provisioning.Repository, error) {
+				t.Error("the live repository must not be read")
+				return nil, nil
+			},
+		}
+		c := &RepositoryController{
+			finalizer:       finalizer,
+			statusPatcher:   statusPatcher,
+			tracer:          tracing.InitializeTracerForTest(),
+			deletionMetrics: registerRepositoryDeletionMetrics(prometheus.NewPedanticRegistry()),
+			client:          repoClientWith(repoClient),
+		}
+
+		require.ErrorIs(t, c.handleDelete(t.Context(), repo), assert.AnError)
+	})
+}
+
+// TestRepositoryController_handleDelete_RepositoryAlreadyDeleted verifies that a
+// NotFound from the finalizer-removal patch ends the deletion without an error.
+// Another reconcile removed the finalizers first, and that reconcile counted the
+// deletion.
+func TestRepositoryController_handleDelete_RepositoryAlreadyDeleted(t *testing.T) {
+	finalizer := NewMockFinalizerProcessor(t)
+	finalizer.
+		On("process", mock.Anything, mock.Anything).
+		Once().
+		Return(nil)
+
+	repoClient := &mockRepoInterface{
+		patchFunc: func(ctx context.Context, name string, pt types.PatchType, data []byte, opts metav1.PatchOptions, subresources ...string) (*provisioning.Repository, error) {
+			return nil, apierrors.NewNotFound(schema.GroupResource{Group: provisioning.GROUP, Resource: "repositories"}, name)
+		},
+	}
+
+	reg := prometheus.NewPedanticRegistry()
+	c := &RepositoryController{
+		finalizer:       finalizer,
+		tracer:          tracing.InitializeTracerForTest(),
+		deletionMetrics: registerRepositoryDeletionMetrics(reg),
+		client: &mockProvisioningV0alpha1Interface{
+			repositoriesFunc: func(string) client.RepositoryInterface { return repoClient },
+		},
+	}
+
+	repo := &provisioning.Repository{
+		ObjectMeta: metav1.ObjectMeta{
+			Finalizers: []string{repository.CleanFinalizer},
+		},
+	}
+	require.NoError(t, c.handleDelete(t.Context(), repo))
+	assert.Equal(t, 0.0, counterValue(t, reg, repositoryDeletionsMetric), "the reconcile that finished the deletion counts it")
 }
 
 func TestRepositoryController_handleDelete_ReturnsErrorWhenConflictPersists(t *testing.T) {
@@ -435,7 +619,7 @@ func TestRepositoryController_handleDelete_ReturnsErrorWhenConflictPersists(t *t
 			Finalizers: []string{repository.CleanFinalizer},
 		},
 	}
-	err := c.handleDelete(context.Background(), repo)
+	err := c.handleDelete(t.Context(), repo)
 	require.Error(t, err)
 	require.ErrorContains(t, err, "remove finalizers")
 	require.Greater(t, calls.Load(), int32(1), "should retry at least once before giving up")
@@ -476,7 +660,7 @@ func TestRepositoryController_handleDelete_ObservesPendingAge(t *testing.T) {
 			Finalizers:        []string{repository.CleanFinalizer},
 		},
 	}
-	err := c.handleDelete(context.Background(), repo)
+	err := c.handleDelete(t.Context(), repo)
 	require.NoError(t, err)
 	assert.Equal(t, uint64(1), histogramCount(t, reg, repositoryDeletionPendingMetric))
 	assert.Equal(t, 1.0, counterValue(t, reg, repositoryDeletionsMetric))
@@ -552,7 +736,7 @@ func TestRepositoryController_handleDelete_ObservesPendingCauseBeforeFinalizers(
 				},
 				Status: tc.status,
 			}
-			require.NoError(t, c.handleDelete(context.Background(), repo))
+			require.NoError(t, c.handleDelete(t.Context(), repo))
 			family := gatherMetrics(t, reg)[repositoryDeletionPendingMetric]
 			require.NotNil(t, family)
 			require.Len(t, family.GetMetric(), 1)
@@ -591,12 +775,6 @@ func TestRepositoryController_handleDelete_RecordsCauseForNextReconcile(t *testi
 			})
 			patcher := &capturePatcher{}
 			reg := prometheus.NewPedanticRegistry()
-			c := &RepositoryController{
-				finalizer:       finalizer,
-				statusPatcher:   patcher,
-				tracer:          tracing.InitializeTracerForTest(),
-				deletionMetrics: registerRepositoryDeletionMetrics(reg),
-			}
 			deletion := metav1.NewTime(time.Now().Add(-30 * time.Minute))
 			repo := &provisioning.Repository{
 				ObjectMeta: metav1.ObjectMeta{
@@ -604,8 +782,14 @@ func TestRepositoryController_handleDelete_RecordsCauseForNextReconcile(t *testi
 					Finalizers:        []string{repository.CleanFinalizer},
 				},
 			}
+			c := &RepositoryController{
+				finalizer:       finalizer,
+				statusPatcher:   patcher,
+				tracer:          tracing.InitializeTracerForTest(),
+				deletionMetrics: registerRepositoryDeletionMetrics(reg),
+			}
 
-			require.ErrorIs(t, c.handleDelete(context.Background(), repo), tc.err)
+			require.ErrorIs(t, c.handleDelete(t.Context(), repo), tc.err)
 			require.Len(t, patcher.ops, 2)
 			recorded := patcher.ops[1]["value"].(*provisioning.DeletionStatus)
 			assert.Equal(t, tc.cause, recorded.Cause)
@@ -616,7 +800,7 @@ func TestRepositoryController_handleDelete_RecordsCauseForNextReconcile(t *testi
 			require.NoError(t, err)
 			require.NoError(t, json.Unmarshal(data, &repo.Status.Deletion))
 			repo.Status.DeleteError = recorded.Message
-			require.ErrorIs(t, c.handleDelete(context.Background(), repo), tc.err)
+			require.ErrorIs(t, c.handleDelete(t.Context(), repo), tc.err)
 			assert.Equal(t, uint64(1), histogramCountWithLabel(t, reg, repositoryDeletionPendingMetric, "cause", string(tc.cause)))
 			assert.Len(t, patcher.ops, 2, "unchanged status must not trigger another patch")
 		})
@@ -641,7 +825,7 @@ func TestRepositoryController_handleDelete_EmptyFinalizersDoesNotCount(t *testin
 			DeletionTimestamp: &deletion,
 		},
 	}
-	err := c.handleDelete(context.Background(), repo)
+	err := c.handleDelete(t.Context(), repo)
 	require.NoError(t, err)
 	// Age is still observed, but the deletion is not (re-)counted.
 	assert.Equal(t, uint64(1), histogramCount(t, reg, repositoryDeletionPendingMetric))
@@ -666,7 +850,7 @@ func TestRepositoryController_updateDeleteStatus_SkipsWhenUnchanged(t *testing.T
 			},
 		},
 	}
-	err := c.updateDeleteStatus(context.Background(), repo, errors.New("boom"))
+	err := c.updateDeleteStatus(t.Context(), repo, errors.New("boom"))
 	require.NoError(t, err)
 }
 
@@ -686,7 +870,7 @@ func TestRepositoryController_updateDeleteStatus_BackfillsCause(t *testing.T) {
 					},
 				},
 			}
-			require.NoError(t, c.updateDeleteStatus(context.Background(), repo, err))
+			require.NoError(t, c.updateDeleteStatus(t.Context(), repo, err))
 			require.Len(t, patcher.ops, 2)
 			deletion := patcher.ops[1]["value"].(*provisioning.DeletionStatus)
 			assert.Equal(t, provisioning.DeletionCauseUser, deletion.Cause)
@@ -721,7 +905,7 @@ func TestRepositoryController_updateDeleteStatus_BackfillsMissingStructuredStatu
 	repo := &provisioning.Repository{
 		Status: provisioning.RepositoryStatus{DeleteError: wrapped.Error()},
 	}
-	err := c.updateDeleteStatus(context.Background(), repo, wrapped)
+	err := c.updateDeleteStatus(t.Context(), repo, wrapped)
 	require.NoError(t, err)
 }
 
@@ -750,7 +934,7 @@ func TestRepositoryController_updateDeleteStatus_UsesAddOp(t *testing.T) {
 	repo := &provisioning.Repository{
 		Status: provisioning.RepositoryStatus{DeleteError: "old"},
 	}
-	err := c.updateDeleteStatus(context.Background(), repo, errors.New("new"))
+	err := c.updateDeleteStatus(t.Context(), repo, errors.New("new"))
 	require.NoError(t, err)
 }
 
@@ -778,7 +962,7 @@ func TestRepositoryController_updateDeleteStatus_NamesBlockingFinalizer(t *testi
 		finalizer: repository.CleanFinalizer,
 		err:       errors.New("boom"),
 	})
-	err := c.updateDeleteStatus(context.Background(), repo, wrapped)
+	err := c.updateDeleteStatus(t.Context(), repo, wrapped)
 	require.NoError(t, err)
 }
 
@@ -803,7 +987,7 @@ func TestRepositoryController_updateDeleteStatus_UsesNonEmptyFolderError(t *test
 
 	c := &RepositoryController{statusPatcher: patcher}
 	wrapped := fmt.Errorf("remove finalizers: %w", &finalizerError{finalizer: repository.RemoveOrphanResourcesFinalizer, err: folderErr})
-	err := c.updateDeleteStatus(context.Background(), &provisioning.Repository{}, wrapped)
+	err := c.updateDeleteStatus(t.Context(), &provisioning.Repository{}, wrapped)
 	require.NoError(t, err)
 }
 
@@ -821,25 +1005,25 @@ func TestShouldUseIncrementalSync(t *testing.T) {
 	largePolicy := repository.NewIncrementalSyncPolicy(1000)
 
 	t.Run("should use incremental sync", func(t *testing.T) {
-		versioned.On("CompareFiles", context.Background(), obj.Status.Sync.LastRef, latestRef).Return([]repository.VersionedFileChange{
+		versioned.On("CompareFiles", t.Context(), obj.Status.Sync.LastRef, latestRef).Return([]repository.VersionedFileChange{
 			{
 				Action: repository.FileActionDeleted,
 				Path:   "test.json",
 			},
 		}, nil).Once()
-		got, err := shouldUseIncrementalSync(context.Background(), versioned, obj, latestRef, largePolicy)
+		got, err := shouldUseIncrementalSync(t.Context(), versioned, obj, latestRef, largePolicy)
 		assert.NoError(t, err)
 		assert.True(t, got)
 	})
 
 	t.Run("should not use incremental sync when folder-only metadata is deleted", func(t *testing.T) {
-		versioned.On("CompareFiles", context.Background(), obj.Status.Sync.LastRef, latestRef).Return([]repository.VersionedFileChange{
+		versioned.On("CompareFiles", t.Context(), obj.Status.Sync.LastRef, latestRef).Return([]repository.VersionedFileChange{
 			{
 				Action: repository.FileActionDeleted,
 				Path:   "test/.keep",
 			},
 		}, nil).Once()
-		got, err := shouldUseIncrementalSync(context.Background(), versioned, obj, latestRef, largePolicy)
+		got, err := shouldUseIncrementalSync(t.Context(), versioned, obj, latestRef, largePolicy)
 		assert.NoError(t, err)
 		assert.False(t, got)
 	})
@@ -850,8 +1034,8 @@ func TestShouldUseIncrementalSync(t *testing.T) {
 		for i := range changes {
 			changes[i] = repository.VersionedFileChange{Action: repository.FileActionCreated, Path: "dashboards/d.json"}
 		}
-		versioned.On("CompareFiles", context.Background(), obj.Status.Sync.LastRef, latestRef).Return(changes, nil).Once()
-		got, err := shouldUseIncrementalSync(context.Background(), versioned, obj, latestRef, policy)
+		versioned.On("CompareFiles", t.Context(), obj.Status.Sync.LastRef, latestRef).Return(changes, nil).Once()
+		got, err := shouldUseIncrementalSync(t.Context(), versioned, obj, latestRef, policy)
 		assert.NoError(t, err)
 		assert.True(t, got, "diff one under threshold must stay incremental")
 	})
@@ -862,8 +1046,8 @@ func TestShouldUseIncrementalSync(t *testing.T) {
 		for i := range changes {
 			changes[i] = repository.VersionedFileChange{Action: repository.FileActionCreated, Path: "dashboards/d.json"}
 		}
-		versioned.On("CompareFiles", context.Background(), obj.Status.Sync.LastRef, latestRef).Return(changes, nil).Once()
-		got, err := shouldUseIncrementalSync(context.Background(), versioned, obj, latestRef, policy)
+		versioned.On("CompareFiles", t.Context(), obj.Status.Sync.LastRef, latestRef).Return(changes, nil).Once()
+		got, err := shouldUseIncrementalSync(t.Context(), versioned, obj, latestRef, policy)
 		assert.NoError(t, err)
 		assert.True(t, got, "diff at threshold must stay incremental (strict >)")
 	})
@@ -874,8 +1058,8 @@ func TestShouldUseIncrementalSync(t *testing.T) {
 		for i := range changes {
 			changes[i] = repository.VersionedFileChange{Action: repository.FileActionCreated, Path: "dashboards/d.json"}
 		}
-		versioned.On("CompareFiles", context.Background(), obj.Status.Sync.LastRef, latestRef).Return(changes, nil).Once()
-		got, err := shouldUseIncrementalSync(context.Background(), versioned, obj, latestRef, policy)
+		versioned.On("CompareFiles", t.Context(), obj.Status.Sync.LastRef, latestRef).Return(changes, nil).Once()
+		got, err := shouldUseIncrementalSync(t.Context(), versioned, obj, latestRef, policy)
 		assert.NoError(t, err)
 		assert.False(t, got, "diff above threshold must force a full sync")
 	})
@@ -886,15 +1070,15 @@ func TestShouldUseIncrementalSync(t *testing.T) {
 		for i := range changes {
 			changes[i] = repository.VersionedFileChange{Action: repository.FileActionCreated, Path: "dashboards/d.json"}
 		}
-		versioned.On("CompareFiles", context.Background(), obj.Status.Sync.LastRef, latestRef).Return(changes, nil).Once()
-		got, err := shouldUseIncrementalSync(context.Background(), versioned, obj, latestRef, policy)
+		versioned.On("CompareFiles", t.Context(), obj.Status.Sync.LastRef, latestRef).Return(changes, nil).Once()
+		got, err := shouldUseIncrementalSync(t.Context(), versioned, obj, latestRef, policy)
 		assert.NoError(t, err)
 		assert.True(t, got, "max_incremental_changes=0 disables the size check (unlimited)")
 	})
 
 	t.Run("propagates CompareFiles error without deciding", func(t *testing.T) {
-		versioned.On("CompareFiles", context.Background(), obj.Status.Sync.LastRef, latestRef).Return(nil, assert.AnError).Once()
-		got, err := shouldUseIncrementalSync(context.Background(), versioned, obj, latestRef, largePolicy)
+		versioned.On("CompareFiles", t.Context(), obj.Status.Sync.LastRef, latestRef).Return(nil, assert.AnError).Once()
+		got, err := shouldUseIncrementalSync(t.Context(), versioned, obj, latestRef, largePolicy)
 		assert.Error(t, err)
 		assert.False(t, got, "on CompareFiles error the decision defaults to full sync (returned as false)")
 	})
@@ -1247,7 +1431,7 @@ func TestRepositoryController_shouldResync_StaleSyncStatus(t *testing.T) {
 			}
 
 			// Test shouldResync
-			ctx := context.Background()
+			ctx := t.Context()
 			result := rc.shouldResync(ctx, tc.repo)
 
 			// Verify
@@ -1338,7 +1522,7 @@ func TestRepositoryController_process_IntervalNoop(t *testing.T) {
 			updated := obj.DeepCopy()
 			updated.Status.Sync.LastChecked = lastChecked
 			require.NoError(t, indexer.Update(updated))
-			assert.False(t, rc.shouldResync(context.Background(), updated))
+			assert.False(t, rc.shouldResync(t.Context(), updated))
 			patcher.ops = nil
 			_, err = rc.process("default/repo")
 			require.NoError(t, err)
@@ -1348,7 +1532,7 @@ func TestRepositoryController_process_IntervalNoop(t *testing.T) {
 			updated = updated.DeepCopy()
 			updated.Status.Sync.LastChecked = time.Now().Add(-10 * time.Minute).UnixMilli()
 			require.NoError(t, indexer.Update(updated))
-			assert.True(t, rc.shouldResync(context.Background(), updated))
+			assert.True(t, rc.shouldResync(t.Context(), updated))
 			repo.MockVersioned.On("LatestRef", mock.Anything).Return(obj.Status.Sync.LastRef, nil).Once()
 			_, err = rc.process("default/repo")
 			require.NoError(t, err)
@@ -1370,7 +1554,7 @@ func TestRepositoryController_process_IntervalNoopPatchFailure(t *testing.T) {
 	_, found := patcher.findPatchOp("/status/sync/lastChecked")
 	assert.True(t, found)
 	assert.Equal(t, original, obj)
-	assert.True(t, rc.shouldResync(context.Background(), obj), "a failed patch must leave the interval eligible for retry")
+	assert.True(t, rc.shouldResync(t.Context(), obj), "a failed patch must leave the interval eligible for retry")
 }
 
 func TestRepositoryController_shouldResync_LastChecked(t *testing.T) {
@@ -1440,7 +1624,7 @@ func TestRepositoryController_shouldResync_LastChecked(t *testing.T) {
 				}},
 				Status: provisioning.RepositoryStatus{Sync: tt.sync},
 			}
-			assert.Equal(t, tt.want, rc.shouldResync(context.Background(), obj))
+			assert.Equal(t, tt.want, rc.shouldResync(t.Context(), obj))
 		})
 	}
 }
@@ -1462,9 +1646,9 @@ func TestRepositoryController_shouldResync_MissingJobUsesFinished(t *testing.T) 
 				}},
 			}
 
-			assert.True(t, rc.shouldResync(context.Background(), obj), "a recent interval check must not delay missing-job recovery")
+			assert.True(t, rc.shouldResync(t.Context(), obj), "a recent interval check must not delay missing-job recovery")
 			obj.Status.Sync.Finished = time.Now().UnixMilli()
-			assert.False(t, rc.shouldResync(context.Background(), obj), "missing-job recovery must respect the interval since the last completed sync")
+			assert.False(t, rc.shouldResync(t.Context(), obj), "missing-job recovery must respect the interval since the last completed sync")
 		})
 	}
 }
@@ -1585,7 +1769,7 @@ func TestRepositoryController_FullSyncLastChecked(t *testing.T) {
 			health := provisioning.RepositoryHealthStatus{Healthy: true}
 			before := time.Now().UnixMilli()
 
-			opts := rc.determineSyncStrategy(context.Background(), obj, repo, tt.interval, false, health)
+			opts := rc.determineSyncStrategy(t.Context(), obj, repo, tt.interval, false, health)
 			require.Equal(t, &provisioning.SyncJobOptions{}, opts)
 			patcher := &capturePatcher{ops: rc.determineSyncStatusOps(obj, opts, health, tt.interval)}
 			op, found := patcher.findPatchOp("/status/sync/lastChecked")
@@ -1626,7 +1810,7 @@ func TestRepositoryController_determineSyncStrategy_SkippedInterval(t *testing.T
 				health.Healthy = false
 			}
 
-			opts := rc.determineSyncStrategy(context.Background(), obj, repo, shouldResync, tt.blocked, health)
+			opts := rc.determineSyncStrategy(t.Context(), obj, repo, shouldResync, tt.blocked, health)
 			assert.Nil(t, opts)
 			ops := rc.determineSyncStatusOps(obj, opts, health, shouldResync)
 			for _, op := range ops {
@@ -1674,7 +1858,7 @@ func TestRepositoryController_resolveQuotaStatus(t *testing.T) {
 			Status:     provisioning.RepositoryStatus{ObservedGeneration: 0},
 		}
 
-		status, err := rc.resolveQuotaStatus(context.Background(), repo)
+		status, err := rc.resolveQuotaStatus(t.Context(), repo)
 		require.ErrorIs(t, err, lookupErr)
 		assert.ErrorContains(t, err, "failed to get quota status")
 		assert.Equal(t, provisioning.QuotaStatus{}, status)
@@ -1704,7 +1888,7 @@ func TestRepositoryController_resolveQuotaStatus(t *testing.T) {
 			},
 		}
 
-		status, err := rc.resolveQuotaStatus(context.Background(), repo)
+		status, err := rc.resolveQuotaStatus(t.Context(), repo)
 		require.NoError(t, err)
 		assert.Equal(t, int64(5), status.MaxRepositories)
 		assert.Equal(t, int64(100), status.MaxResourcesPerRepository)
@@ -1734,7 +1918,7 @@ func TestRepositoryController_resolveQuotaStatus(t *testing.T) {
 			},
 		}
 
-		status, err := rc.resolveQuotaStatus(context.Background(), repo)
+		status, err := rc.resolveQuotaStatus(t.Context(), repo)
 		require.NoError(t, err)
 		assert.Equal(t, updatedAt, status.UpdatedAt)
 		family := gatherMetrics(t, reg)[repositoryQuotaAgeMetric]
@@ -1744,7 +1928,7 @@ func TestRepositoryController_resolveQuotaStatus(t *testing.T) {
 		firstAge := histogram.GetSampleSum()
 
 		repo.Status.Quota = status
-		status, err = rc.resolveQuotaStatus(context.Background(), repo)
+		status, err = rc.resolveQuotaStatus(t.Context(), repo)
 		require.NoError(t, err)
 		assert.Equal(t, updatedAt, status.UpdatedAt)
 		histogram = gatherMetrics(t, reg)[repositoryQuotaAgeMetric].GetMetric()[0].GetHistogram()
@@ -1777,7 +1961,7 @@ func TestRepositoryController_resolveQuotaStatus(t *testing.T) {
 		}
 		before := time.Now().UnixMilli()
 
-		status, err := rc.resolveQuotaStatus(context.Background(), repo)
+		status, err := rc.resolveQuotaStatus(t.Context(), repo)
 		require.NoError(t, err)
 		assert.Equal(t, int64(8), status.MaxRepositories)
 		assert.Equal(t, int64(200), status.MaxResourcesPerRepository)
@@ -2262,6 +2446,183 @@ func TestRepositoryController_process_NonUserCausedDeleteFailureSurfacedOnStatus
 	}
 	require.NotNil(t, readyCond, "expected Ready condition to be present")
 	assert.Equal(t, metav1.ConditionFalse, readyCond.Status)
+}
+
+func TestRepositoryController_process_DeleteWaitsForRunningJobs(t *testing.T) {
+	removeOp := func(path string) interface{} {
+		return mock.MatchedBy(func(op map[string]interface{}) bool {
+			return op["op"] == "remove" && op["path"] == path
+		})
+	}
+	staleDeleteError := "remove finalizers: count running jobs: boom"
+	staleDeletion := &provisioning.DeletionStatus{State: provisioning.DeletionStateBlocked, Message: "boom"}
+
+	testCases := []struct {
+		name         string
+		status       provisioning.RepositoryStatus
+		clearOps     []interface{}
+		patchErr     error
+		checkRequeue bool
+	}{
+		{
+			name:         "no stale delete status is not patched",
+			checkRequeue: true,
+		},
+		{
+			name: "clears stale delete error and restores delete-error health",
+			status: provisioning.RepositoryStatus{
+				DeleteError: staleDeleteError,
+				Deletion:    staleDeletion,
+				Health: provisioning.RepositoryHealthStatus{
+					Healthy: false,
+					Error:   provisioning.HealthFailureHealth,
+					Checked: 1234,
+					Message: []string{deleteErrorHealthMessage},
+				},
+				Conditions: []metav1.Condition{{
+					Type:    provisioning.ConditionTypeReady,
+					Status:  metav1.ConditionFalse,
+					Reason:  provisioning.ReasonServiceUnavailable,
+					Message: deleteErrorHealthMessage,
+				}},
+			},
+			clearOps: []interface{}{
+				removeOp("/status/deleteError"),
+				removeOp("/status/deletion"),
+				mock.MatchedBy(func(op map[string]interface{}) bool {
+					health, ok := op["value"].(provisioning.RepositoryHealthStatus)
+					return op["path"] == "/status/health" && ok && health.Healthy && len(health.Message) == 0 &&
+						health.Checked == 1234
+				}),
+				mock.MatchedBy(func(op map[string]interface{}) bool {
+					ready, ok := op["value"].(metav1.Condition)
+					return op["path"] == "/status/conditions/0" && ok &&
+						ready.Type == provisioning.ConditionTypeReady && ready.Status == metav1.ConditionTrue && ready.Reason == provisioning.ReasonAvailable
+				}),
+			},
+		},
+		{
+			name: "keeps a health failure that is not the delete error",
+			status: provisioning.RepositoryStatus{
+				DeleteError: staleDeleteError,
+				Deletion:    staleDeletion,
+				Health: provisioning.RepositoryHealthStatus{
+					Healthy: false,
+					Error:   provisioning.HealthFailureHealth,
+					Message: []string{"authentication failed"},
+				},
+			},
+			clearOps: []interface{}{removeOp("/status/deleteError"), removeOp("/status/deletion")},
+		},
+		{
+			name:         "requeues when the clear patch fails",
+			status:       provisioning.RepositoryStatus{DeleteError: staleDeleteError},
+			clearOps:     []interface{}{removeOp("/status/deleteError")},
+			patchErr:     assert.AnError,
+			checkRequeue: true,
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				now := metav1.Now()
+				repo := &provisioning.Repository{
+					ObjectMeta: metav1.ObjectMeta{
+						Name:              "test-repo",
+						Namespace:         "default",
+						DeletionTimestamp: &now,
+						Finalizers:        []string{repository.RemoveOrphanResourcesFinalizer},
+					},
+					Spec:   provisioning.RepositorySpec{Type: provisioning.LocalRepositoryType},
+					Status: tc.status,
+				}
+
+				mockNamespaceLister := &MockRepositoryNamespaceLister{}
+				mockNamespaceLister.On("Get", repo.Name).Return(repo, nil)
+				mockLister := &MockRepositoryLister{namespaceLister: mockNamespaceLister}
+
+				f := NewMockFinalizerProcessor(t)
+				f.On("process", mock.Anything, mock.Anything).Once().Return(errJobsRunning)
+
+				patcher := mocks.NewStatusPatcher(t)
+				if tc.clearOps != nil {
+					patchArgs := append([]interface{}{mock.Anything, mock.AnythingOfType("*v0alpha1.Repository")}, tc.clearOps...)
+					patcher.On("Patch", patchArgs...).Once().Return(tc.patchErr)
+				}
+				rc := &RepositoryController{
+					repos:     informer.NewCachedRepositoryGetter(mockLister),
+					finalizer: f,
+					queue: workqueue.NewTypedRateLimitingQueueWithConfig(
+						workqueue.DefaultTypedControllerRateLimiter[string](),
+						workqueue.TypedRateLimitingQueueConfig[string]{Name: "test-running-jobs"},
+					),
+					statusPatcher: patcher,
+					logger:        logging.DefaultLogger,
+					tracer:        tracing.NewNoopTracerService(),
+				}
+				t.Cleanup(rc.queue.ShutDown)
+
+				_, err := rc.process("default/test-repo")
+				require.NoError(t, err)
+
+				if tc.checkRequeue {
+					time.Sleep(runningJobsRetryDelay)
+					synctest.Wait()
+					require.Equal(t, 1, rc.queue.Len(), "repository must be requeued while jobs run")
+				}
+			})
+		})
+	}
+}
+
+func TestRepositoryController_process_RunningJobsWaitIsNotQueueLag(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		now := metav1.Now()
+		repo := &provisioning.Repository{
+			ObjectMeta: metav1.ObjectMeta{
+				Name:              "test-repo",
+				Namespace:         "default",
+				DeletionTimestamp: &now,
+				Finalizers:        []string{repository.RemoveOrphanResourcesFinalizer},
+			},
+			Spec: provisioning.RepositorySpec{Type: provisioning.LocalRepositoryType},
+		}
+
+		mockNamespaceLister := &MockRepositoryNamespaceLister{}
+		mockNamespaceLister.On("Get", repo.Name).Return(repo, nil)
+		mockLister := &MockRepositoryLister{namespaceLister: mockNamespaceLister}
+
+		f := NewMockFinalizerProcessor(t)
+		f.On("process", mock.Anything, mock.Anything).Once().Return(errJobsRunning)
+
+		rc := &RepositoryController{
+			repos:     informer.NewCachedRepositoryGetter(mockLister),
+			finalizer: f,
+			logger:    logging.DefaultLogger,
+			tracer:    tracing.NewNoopTracerService(),
+		}
+		rc.queue = newWorkerQueue(&rc.queueLag, workqueue.DefaultTypedControllerRateLimiter[string](), workqueue.TypedQueueConfig[string]{})
+		t.Cleanup(rc.queue.ShutDown)
+		rc.processFn = rc.process
+
+		rc.queue.Add("default/test-repo")
+		require.True(t, rc.processNextWorkItem(t.Context()))
+		synctest.Wait()
+		require.Zero(t, rc.queue.Len())
+		assert.Zero(t, rc.queueLag.lag(), "the running-jobs wait must not count as queue lag")
+
+		time.Sleep(runningJobsRetryDelay - time.Nanosecond)
+		synctest.Wait()
+		require.Zero(t, rc.queue.Len(), "the delete retry must wait for the configured delay")
+		assert.Zero(t, rc.queueLag.lag(), "the running-jobs wait must not count as queue lag")
+
+		time.Sleep(time.Nanosecond)
+		synctest.Wait()
+		require.Equal(t, 1, rc.queue.Len())
+		_, ok := rc.queueLag.get("default/test-repo")
+		assert.True(t, ok, "the requeued key must be tracked once it enters the queue")
+	})
 }
 
 // TestRepositoryController_process_DeleteStatusPatchFailure verifies how a
@@ -4692,7 +5053,7 @@ func TestRepositoryController_process_ConfirmsOnlyToReleaseABlock(t *testing.T) 
 	rc, patcher, _, _ := newQuotaController(t, 1, repo)
 
 	store := usinformer.NewStore()
-	store.Update(context.Background(), &metav1.PartialObjectMetadata{ObjectMeta: other.ObjectMeta})
+	store.Update(t.Context(), &metav1.PartialObjectMetadata{ObjectMeta: other.ObjectMeta})
 	clientset := fake.NewClientset(repo, other)
 	getter := informer.NewClientRepositoryGetter(clientset.ProvisioningV0alpha1(), store)
 	rc.repos = getter
@@ -5473,7 +5834,7 @@ func TestRepositoryController_Run_DrainWaitsForInFlight(t *testing.T) {
 
 	rc.queue.Add("test/repo")
 
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(t.Context())
 	runDone := make(chan struct{})
 	go func() {
 		rc.Run(ctx, 1, func() {}, func() {})
@@ -5528,7 +5889,7 @@ func TestRepositoryController_Run_DrainTimeoutForcesShutdown(t *testing.T) {
 
 	rc.queue.Add("test/stuck")
 
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(t.Context())
 	runDone := make(chan struct{})
 	go func() {
 		rc.Run(ctx, 1, func() {}, func() {})
@@ -5574,7 +5935,7 @@ func TestRepositoryController_Run_OnShutdownCalledBeforeDrain(t *testing.T) {
 
 	rc.queue.Add("test/ordering")
 
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(t.Context())
 	runDone := make(chan struct{})
 	go func() {
 		rc.Run(ctx, 1, func() {}, func() {
@@ -5662,7 +6023,7 @@ func TestRepositoryController_RecordsProcessingByTrigger(t *testing.T) {
 
 			tt.feed(rc.EventHandler())
 
-			ctx, cancel := context.WithCancel(context.Background())
+			ctx, cancel := context.WithCancel(t.Context())
 			runDone := make(chan struct{})
 			go func() {
 				rc.Run(ctx, 1, func() {}, func() {})
@@ -5717,7 +6078,7 @@ func TestRepositoryController_DirtyRedeliveryKeepsLiveTrigger(t *testing.T) {
 	// Initial live add (apiserver watch, full RV, non-initial).
 	rc.EventHandler().AddFunc(&provisioning.Repository{ObjectMeta: metav1.ObjectMeta{Namespace: "ns", Name: "repo", ResourceVersion: "5"}}, false)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	require.True(t, rc.processNextWorkItem(ctx)) // first pickup: live; enqueues the dirty live update
 	require.True(t, rc.processNextWorkItem(ctx)) // dirty redelivery: must stay live
 
@@ -5752,7 +6113,7 @@ func TestRepositoryController_InternalRescheduleNotCounted(t *testing.T) {
 	// informer event, no trigger entry.
 	rc.queue.Add("ns/repo")
 
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(t.Context())
 	runDone := make(chan struct{})
 	go func() {
 		rc.Run(ctx, 1, func() {}, func() {})

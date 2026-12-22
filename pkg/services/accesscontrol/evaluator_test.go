@@ -139,7 +139,7 @@ func TestPermission_Inject(t *testing.T) {
 
 	for _, test := range tests {
 		t.Run(test.desc, func(t *testing.T) {
-			injected, err := test.evaluator.MutateScopes(context.TODO(), scopeInjector(test.params))
+			injected, err := test.evaluator.MutateScopes(t.Context(), scopeInjector(test.params))
 			assert.NoError(t, err)
 			ok := injected.Evaluate(test.permissions)
 			assert.Equal(t, test.expected, ok)
@@ -267,7 +267,7 @@ func TestAll_Inject(t *testing.T) {
 
 	for _, test := range tests {
 		t.Run(test.desc, func(t *testing.T) {
-			injected, err := test.evaluator.MutateScopes(context.TODO(), scopeInjector(test.params))
+			injected, err := test.evaluator.MutateScopes(t.Context(), scopeInjector(test.params))
 			assert.NoError(t, err)
 			ok := injected.Evaluate(test.permissions)
 			assert.NoError(t, err)
@@ -388,7 +388,7 @@ func TestAny_Inject(t *testing.T) {
 
 	for _, test := range tests {
 		t.Run(test.desc, func(t *testing.T) {
-			injected, err := test.evaluator.MutateScopes(context.TODO(), scopeInjector(test.params))
+			injected, err := test.evaluator.MutateScopes(t.Context(), scopeInjector(test.params))
 			assert.NoError(t, err)
 			ok := injected.Evaluate(test.permissions)
 			assert.NoError(t, err)
@@ -497,7 +497,7 @@ func TestEval_MutateScopes(t *testing.T) {
 		)
 
 		calls := 0
-		_, err := eval.MutateScopes(context.Background(), func(ctx context.Context, s string) ([]string, error) {
+		_, err := eval.MutateScopes(t.Context(), func(ctx context.Context, s string) ([]string, error) {
 			calls += 1
 			return nil, ErrResolverNotFound
 		})
@@ -514,7 +514,7 @@ func TestEval_MutateScopes(t *testing.T) {
 
 		calls := 0
 		resolved := 0
-		eval, err := eval.MutateScopes(context.Background(), func(ctx context.Context, s string) ([]string, error) {
+		eval, err := eval.MutateScopes(t.Context(), func(ctx context.Context, s string) ([]string, error) {
 			calls += 1
 			if s == "scope:id:1" {
 				resolved += 1

@@ -1,7 +1,6 @@
 package dashboards
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -116,7 +115,7 @@ func TestIntegrationDashboardPreferencesUserCleanupKubernetesUsers(t *testing.T)
 			})
 			t.Cleanup(helper.Shutdown)
 
-			ctx := context.Background()
+			ctx := t.Context()
 			users := helper.GetResourceClient(apis.ResourceClientArgs{
 				User:      helper.Org1.Admin,
 				Namespace: helper.Namespacer(1),
@@ -221,7 +220,7 @@ func createDashboardPreferencesCleanupUser(t *testing.T, helper *apis.K8sTestHel
 // also works while the API refuses writes because grafana.dashboardPreferences is off.
 func seedDashboardPreferencesUserTier(t *testing.T, helper *apis.K8sTestHelper, orgID int64, userUID string) {
 	t.Helper()
-	ctx, _ := identity.WithServiceIdentity(context.Background(), orgID)
+	ctx, _ := identity.WithServiceIdentity(t.Context(), orgID)
 	key := dashboardPreferencesUserTierKey(helper, orgID, userUID)
 	value, err := json.Marshal(map[string]any{
 		"apiVersion": dashv2beta1.DashboardPreferencesResourceInfo.GroupVersion().String(),
@@ -240,7 +239,7 @@ func seedDashboardPreferencesUserTier(t *testing.T, helper *apis.K8sTestHelper, 
 // requireDashboardPreferencesUserTier checks whether user-<userUID> is in unified storage.
 func requireDashboardPreferencesUserTier(t *testing.T, helper *apis.K8sTestHelper, orgID int64, userUID string, wantPresent bool) {
 	t.Helper()
-	serviceCtx, _ := identity.WithServiceIdentity(context.Background(), orgID)
+	serviceCtx, _ := identity.WithServiceIdentity(t.Context(), orgID)
 	rsp, err := helper.GetEnv().ResourceClient.Read(serviceCtx, &resourcepb.ReadRequest{Key: dashboardPreferencesUserTierKey(helper, orgID, userUID)})
 	if wantPresent {
 		require.NoError(t, err)

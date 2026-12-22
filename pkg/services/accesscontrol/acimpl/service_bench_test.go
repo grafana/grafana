@@ -1,7 +1,6 @@
 package acimpl
 
 import (
-	"context"
 	"fmt"
 	"sync"
 	"testing"
@@ -51,7 +50,7 @@ func setupBenchEnv(b *testing.B, usersCount, resourceCount int) (accesscontrol.S
 		Grants: []string{string(org.RoleViewer)},
 	})
 	require.NoError(b, err)
-	err = acService.RegisterFixedRoles(context.Background())
+	err = acService.RegisterFixedRoles(b.Context())
 	require.NoError(b, err)
 
 	// Populate users, roles and assignments
@@ -96,7 +95,7 @@ func setupBenchEnv(b *testing.B, usersCount, resourceCount int) (accesscontrol.S
 				Created: now,
 			})
 		}
-		err := sqlStore.WithDbSession(context.Background(), func(sess *db.Session) error {
+		err := sqlStore.WithDbSession(b.Context(), func(sess *db.Session) error {
 			if _, err := sess.Insert(users); err != nil {
 				return err
 			}
@@ -129,7 +128,7 @@ func setupBenchEnv(b *testing.B, usersCount, resourceCount int) (accesscontrol.S
 			})
 		}
 
-		return sqlStore.WithDbSession(context.Background(), func(sess *db.Session) error {
+		return sqlStore.WithDbSession(b.Context(), func(sess *db.Session) error {
 			_, err := sess.Insert(permissions)
 			return err
 		})
@@ -152,7 +151,7 @@ func benchSearchUsersWithActionPrefix(b *testing.B, usersCount, resourceCount in
 	b.ResetTimer()
 
 	for n := 0; n < b.N; n++ {
-		usersPermissions, err := acService.SearchUsersPermissions(context.Background(), siu, accesscontrol.SearchOptions{ActionPrefix: "resources:"})
+		usersPermissions, err := acService.SearchUsersPermissions(b.Context(), siu, accesscontrol.SearchOptions{ActionPrefix: "resources:"})
 		require.NoError(b, err)
 		require.Len(b, usersPermissions, usersCount)
 		for _, permissions := range usersPermissions {
@@ -230,7 +229,7 @@ func benchSearchUsersWithPerm(b *testing.B, usersCount, resourceCount int) {
 	b.ResetTimer()
 
 	for n := 0; n < b.N; n++ {
-		usersPermissions, err := acService.SearchUsersPermissions(context.Background(), siu,
+		usersPermissions, err := acService.SearchUsersPermissions(b.Context(), siu,
 			accesscontrol.SearchOptions{Action: "resources:action2", Scope: "resources:id:1"})
 		require.NoError(b, err)
 		require.Len(b, usersPermissions, usersCount)
@@ -268,7 +267,7 @@ func benchSearchUserWithAction(b *testing.B, usersCount, resourceCount int) {
 	b.ResetTimer()
 
 	for n := 0; n < b.N; n++ {
-		usersPermissions, err := acService.SearchUsersPermissions(context.Background(), siu,
+		usersPermissions, err := acService.SearchUsersPermissions(b.Context(), siu,
 			accesscontrol.SearchOptions{Action: "resources:action2", UserID: 14})
 		require.NoError(b, err)
 		require.Len(b, usersPermissions, 1)
@@ -303,10 +302,10 @@ func setupBenchManyTeams(b *testing.B, teamCount int) (*Service, *user.SignedInU
 		permRegistry:      permreg.ProvidePermissionRegistry(),
 		actionResolver:    resourcepermissions.NewActionSetService(),
 	}
-	require.NoError(b, acService.RegisterFixedRoles(context.Background()))
+	require.NoError(b, acService.RegisterFixedRoles(b.Context()))
 
 	userID := int64(1)
-	require.NoError(b, sqlStore.WithDbSession(context.Background(), func(sess *db.Session) error {
+	require.NoError(b, sqlStore.WithDbSession(b.Context(), func(sess *db.Session) error {
 		if _, err := sess.Insert(user.User{
 			ID: userID, UID: "user1", Name: "user1",
 			Login: "user1", Email: "user1@example.org",
@@ -343,7 +342,7 @@ func setupBenchManyTeams(b *testing.B, teamCount int) (*Service, *user.SignedInU
 		}
 	}
 
-	require.NoError(b, sqlStore.WithDbSession(context.Background(), func(sess *db.Session) error {
+	require.NoError(b, sqlStore.WithDbSession(b.Context(), func(sess *db.Session) error {
 		if _, err := sess.Insert(roles); err != nil {
 			return err
 		}
@@ -383,7 +382,7 @@ func benchGetUserPermissionsManyTeamsConcurrent(b *testing.B, teamCount, concurr
 		for range concurrency {
 			go func() {
 				defer wg.Done()
-				_, err := acService.GetUserPermissions(context.Background(), signedInUser, accesscontrol.Options{})
+				_, err := acService.GetUserPermissions(b.Context(), signedInUser, accesscontrol.Options{})
 				require.NoError(b, err)
 			}()
 		}

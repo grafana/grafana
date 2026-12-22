@@ -250,7 +250,7 @@ func BenchmarkParseSettingList(b *testing.B) {
 
 	for b.Loop() {
 		reader := bytes.NewReader(jsonBytes)
-		_, _, _ = parseSettingList(context.Background(), reader)
+		_, _, _ = parseSettingList(b.Context(), reader)
 	}
 }
 
@@ -262,7 +262,7 @@ func BenchmarkParseSettingList_SinglePage(b *testing.B) {
 	b.ReportAllocs()
 	for b.Loop() {
 		reader := bytes.NewReader(jsonBytes)
-		_, _, _ = parseSettingList(context.Background(), reader)
+		_, _, _ = parseSettingList(b.Context(), reader)
 	}
 }
 

@@ -5,7 +5,6 @@ import (
 	"errors"
 	"maps"
 	"slices"
-	"strings"
 
 	claims "github.com/grafana/authlib/types"
 	"github.com/open-feature/go-sdk/openfeature"
@@ -15,7 +14,6 @@ import (
 	"github.com/grafana/grafana/pkg/apimachinery/errutil"
 	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/infra/tracing"
-	"github.com/grafana/grafana/pkg/registry/apis/iam/datasourcek8s"
 	"github.com/grafana/grafana/pkg/services/accesscontrol"
 	"github.com/grafana/grafana/pkg/services/accesscontrol/permreg"
 	"github.com/grafana/grafana/pkg/services/authn"
@@ -133,22 +131,10 @@ func (s *RBACSync) fetchPermissions(ctx context.Context, ident *authn.Identity) 
 	// from local Zanzana, the merge would have to happen here and be reconciled against the token's
 	// delegated scope.
 	if len(roles) > 0 || len(actions) > 0 || len(k8s) > 0 {
-		for _, role := range roles {
-			roleDTO, err := s.ac.GetRoleByName(ctx, ident.GetOrgID(), role)
-			if err != nil && !errors.Is(err, accesscontrol.ErrRoleNotFound) {
-				s.log.FromContext(ctx).Error("Failed to fetch role from db", "error", err, "role", role)
-				return nil, errSyncPermissionsForbidden
-			}
-			if roleDTO != nil {
-				permissions = append(permissions, roleDTO.Permissions...)
-			}
+		permissions, err := s.tokenPermissionExpander().Expand(ctx, ident.GetOrgID(), roles, actions, k8s)
+		if err != nil {
+			return nil, errSyncPermissionsForbidden
 		}
-		for _, action := range actions {
-			s.addPermissionsForAction(action, &permissions)
-		}
-		// Add K8s permissions
-		k8sPermissions := s.translateK8sPermissions(ctx, k8s)
-		permissions = append(permissions, k8sPermissions...)
 		return permissions, nil
 	}
 
@@ -168,102 +154,12 @@ func (s *RBACSync) fetchPermissions(ctx context.Context, ident *authn.Identity) 
 	return permissions, nil
 }
 
-// addPermissionsForAction is a helper method that handles the common pattern of:
-// 1. Getting scope prefixes for an action
-// 2. Adding permissions with appropriate scopes
-// 3. Logging warnings for unknown actions
-func (s *RBACSync) addPermissionsForAction(action string, permissions *[]accesscontrol.Permission) {
-	scopes, ok := s.permRegistry.GetScopePrefixes(action)
-	if !ok {
-		s.log.Warn("Unknown action scopes", "action", action)
-		return
-	}
-	if len(scopes) == 0 {
-		*permissions = append(*permissions, accesscontrol.Permission{Action: action})
-		return
-	}
-	for scope := range scopes {
-		*permissions = append(*permissions, accesscontrol.Permission{Action: action, Scope: scope + "*"})
-	}
+func (s *RBACSync) tokenPermissionExpander() *rbac.TokenPermissionExpander {
+	return rbac.NewTokenPermissionExpander(s.ac, s.permRegistry, s.mapper, s.log)
 }
 
-func (s *RBACSync) translateK8sPermissions(_ context.Context, k8sPerms []string) []accesscontrol.Permission {
-	permissions := make([]accesscontrol.Permission, 0, len(k8sPerms))
-	for _, k8sPerm := range k8sPerms {
-		parts := strings.Split(k8sPerm, ":")
-		if len(parts) != 2 {
-			s.log.Warn("Invalid K8s permission format", "permission", k8sPerm)
-			continue
-		}
-		groupResource := strings.Split(parts[0], "/")
-		group := groupResource[0]
-		verb := parts[1]
-		switch {
-		case len(groupResource) == 1:
-			// Case group:verb
-			resourceMappings := s.tokenGroupMappings(group)
-			if len(resourceMappings) == 0 {
-				s.log.Warn("No mappings found for group", "group", group)
-				continue
-			}
-			for _, mapping := range resourceMappings {
-				if verb == "*" {
-					actions := mapping.AllActions()
-					for _, action := range actions {
-						s.addPermissionsForAction(action, &permissions)
-					}
-					continue
-				}
-				action, ok := mapping.Action(verb)
-				if !ok {
-					s.log.Warn("Unknown K8s verb for group", "group", group, "verb", verb)
-					continue
-				}
-				s.addPermissionsForAction(action, &permissions)
-			}
-		case len(groupResource) == 2:
-			// Case group/resource:verb
-			resource := groupResource[1]
-			resourceMappings, ok := s.mapper.Get(group, resource, "")
-			if !ok {
-				s.log.Warn("Unknown K8s resource", "group", group, "resource", resource)
-				continue
-			}
-			if verb == "*" {
-				actions := resourceMappings.AllActions()
-				for _, action := range actions {
-					s.addPermissionsForAction(action, &permissions)
-				}
-				continue
-			}
-			action, ok := resourceMappings.Action(verb)
-			if !ok {
-				s.log.Warn("Unknown K8s verb", "group", group, "resource", resource, "verb", verb)
-				continue
-			}
-			s.addPermissionsForAction(action, &permissions)
-		default:
-			s.log.Warn("Invalid K8s permission format", "permission", k8sPerm)
-			continue
-		}
-	}
-	return permissions
-}
-
-// tokenGroupMappings expands group-wide token grants without changing registry
-// enumeration or the original claims used for token authorization.
-func (s *RBACSync) tokenGroupMappings(group string) []rbac.Mapping {
-	mappings := s.mapper.GetAll(group)
-	if datasourcek8s.DSTypeFromDatasourceAPIGroup(group) != "" {
-		// Keep plugin-specific resources alongside the shared datasource mappings.
-		mappings = append(mappings, s.mapper.GetAll(datasourcek8s.Group)...)
-	} else if group == "query.grafana.app" {
-		// The query alias grants only query execution, not datasource configuration or caching.
-		if mapping, ok := s.mapper.Get(group, "query", ""); ok {
-			mappings = append(mappings, mapping)
-		}
-	}
-	return mappings
+func (s *RBACSync) translateK8sPermissions(ctx context.Context, permissions []string) []accesscontrol.Permission {
+	return s.tokenPermissionExpander().TranslateK8sPermissions(ctx, permissions)
 }
 
 func (s *RBACSync) cloudRolesToAddAndRemove(ctx context.Context, ident *authn.Identity) ([]string, []string, error) {

@@ -1,7 +1,6 @@
 package metadata_test
 
 import (
-	"context"
 	"errors"
 	"maps"
 	"slices"
@@ -775,7 +774,7 @@ func TestModelExampleBased(t *testing.T) {
 // ###
 
 func Test_KV_SecureValueMetadataStorage_CreateAndRead(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 	sut := testutils.Setup(t, testutils.WithKVStorage())
 
 	t.Run("create and read a secure value", func(t *testing.T) {
@@ -900,7 +899,7 @@ func Test_KV_SecureValueMetadataStorage_CreateAndRead(t *testing.T) {
 }
 
 func Test_KV_SetExternalID(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 	sut := testutils.Setup(t, testutils.WithKVStorage())
 
 	testSecureValue := &secretv1beta1.SecureValue{
@@ -931,7 +930,7 @@ func Test_KV_SetExternalID(t *testing.T) {
 }
 
 func Test_KV_SetVersionToActive(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 	sut := testutils.Setup(t, testutils.WithKVStorage())
 
 	testSecureValue := &secretv1beta1.SecureValue{
@@ -971,7 +970,7 @@ func Test_KV_SetVersionToActive(t *testing.T) {
 }
 
 func Test_KV_LeaseInactiveSecureValues(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 	sut := testutils.Setup(t, testutils.WithKVStorage())
 
 	t.Run("no secure value exists", func(t *testing.T) {
@@ -1019,7 +1018,7 @@ func Test_KV_LeaseInactiveSecureValues(t *testing.T) {
 }
 
 func Test_KV_Delete(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 	sut := testutils.Setup(t, testutils.WithKVStorage())
 
 	testSecureValue := &secretv1beta1.SecureValue{
@@ -1051,7 +1050,7 @@ func Test_KV_Delete(t *testing.T) {
 }
 
 func Test_KV_List(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 	sut := testutils.Setup(t, testutils.WithKVStorage())
 
 	// Create multiple secure values in different namespaces

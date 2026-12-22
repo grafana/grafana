@@ -283,6 +283,10 @@ type KVBackend interface {
 	// opening a second connection.
 	KV() KV
 
+	// WatchWrittenKeysForResource watches one namespaced resource type on NATS.
+	// onLost must not block. Cancel ctx to stop the subscription.
+	WatchWrittenKeysForResource(ctx context.Context, key NamespacedResource, onLost func()) (<-chan *WrittenEvent, error)
+
 	// LeaseManager returns the lease manager used by this backend. It is never nil.
 	// Exposed so other subsystems can share the same manager and avoid running a
 	// second heartbeat loop.
@@ -1208,6 +1212,10 @@ func (k *kvStorageBackend) generateResourceVersion() (int64, error) {
 		}
 	}
 	return 0, err
+}
+
+func (k *kvStorageBackend) FetchLatestRV(ctx context.Context, _, _ string) (int64, error) {
+	return k.latestResourceVersion(ctx)
 }
 
 func (k *kvStorageBackend) latestResourceVersion(ctx context.Context) (int64, error) {
@@ -3125,6 +3133,14 @@ func (b *kvStorageBackend) ProcessBulk(ctx context.Context, setting BulkSettings
 	ctx, span := tracer.Start(ctx, "resource.kvStorageBackend.ProcessBulk")
 	defer span.End()
 
+	// Checked before the collections are cleared, so a rejected import keeps
+	// the data already stored there.
+	for _, key := range setting.Collection {
+		if errs := validation.IsValidNewObjectScope(key.Namespace, key.Name); errs != nil {
+			return nil, apierrors.NewBadRequest(errs[0])
+		}
+	}
+
 	usingExternalTx := false
 	if clientCtx := inprocgrpc.ClientContext(ctx); clientCtx != nil {
 		if externalTx := TransactionFromContext(clientCtx); externalTx != nil {
@@ -3287,7 +3303,11 @@ func (b *kvStorageBackend) ProcessBulk(ctx context.Context, setting BulkSettings
 				continue
 			}
 
-			if errs := validation.IsReservedName(dataKey.Name); errs != nil {
+			errs := validation.IsReservedName(dataKey.Name)
+			if errs == nil {
+				errs = validation.IsValidNewObjectScope(dataKey.Namespace, dataKey.Name)
+			}
+			if errs != nil {
 				rsp.Rejected = append(rsp.Rejected, &resourcepb.BulkResponse_Rejected{
 					Key:    req.Key,
 					Action: req.Action,

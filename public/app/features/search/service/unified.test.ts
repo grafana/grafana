@@ -137,6 +137,37 @@ describe('Unified Storage Searcher', () => {
     // expect(response.view.get(1).description).toBe('foobar');
   });
 
+  it('fetches later pages with the requested page size, then goes back to the default', async () => {
+    const requests: string[] = [];
+    server.use(
+      http.get(searchRoute, ({ request }) => {
+        const params = new URL(request.url).searchParams;
+        const offset = Number(params.get('offset') ?? '0');
+        const size = Number(params.get('limit'));
+        // The searcher also loads folder location info in the background
+        if (params.get('type') !== 'folder') {
+          requests.push(`${offset}:${size}`);
+        }
+        return HttpResponse.json({
+          totalHits: 6,
+          hits: Array.from({ length: Math.min(size, 6 - offset) }, (_, i) => ({
+            name: `dashboard${offset + i}`,
+            title: `Dashboard ${offset + i}`,
+            resource: 'dashboards',
+          })),
+        });
+      })
+    );
+
+    const response = await new UnifiedSearcher().search({ query: '*', limit: 1 });
+    await response.loadMoreItems(4, 4);
+    expect(response.view.length).toBe(5);
+
+    await response.loadMoreItems(5);
+    expect(response.view.length).toBe(6);
+    expect(requests).toEqual(['0:1', '1:4', '5:1']);
+  });
+
   it('stops fetching and reduces the row count when an upper-bound total outlasts the visible results', async () => {
     const offsets: string[] = [];
     server.use(
@@ -240,6 +271,27 @@ describe('Unified Storage Searcher', () => {
     expect(response.view.length).toBe(1);
     expect(response.view.get(0).name).toBe('Team owned dashboard');
     expect(response.view.get(0).uid).toBe('team-owned-dashboard');
+  });
+
+  it.each([
+    { lifecycle: 'draft' as const, expected: 'draft' },
+    { lifecycle: undefined, expected: null },
+  ])('sends lifecycle=$expected when the query lifecycle is $lifecycle', async ({ lifecycle, expected }) => {
+    const sent: Array<string | null> = [];
+    server.use(
+      http.get(searchRoute, ({ request }) => {
+        const params = new URL(request.url).searchParams;
+        // skip the folder lookup the searcher makes on its own
+        if (params.get('query') === 'cpu') {
+          sent.push(params.get('lifecycle'));
+        }
+        return HttpResponse.json({ totalHits: 0, hits: [] });
+      })
+    );
+
+    await new UnifiedSearcher().search({ query: 'cpu', kind: ['dashboard'], lifecycle });
+
+    expect(sent).toEqual([expected]);
   });
 
   describe('sort request parameters', () => {

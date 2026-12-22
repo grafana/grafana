@@ -20,7 +20,7 @@ import (
 	k8srequest "k8s.io/apiserver/pkg/endpoints/request"
 	"k8s.io/utils/ptr"
 
-	annotationV0 "github.com/grafana/grafana/apps/annotation/pkg/apis/annotation/v0alpha1"
+	annotationv1beta1 "github.com/grafana/grafana/apps/annotation/pkg/apis/annotation/v1beta1"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	storev1 "github.com/grafana/grafana/pkg/registry/apps/annotation/storepb/v1"
 )
@@ -205,12 +205,12 @@ func TestGRPCStore_CreateAndGet(t *testing.T) {
 	namespace := metav1.NamespaceDefault
 
 	// Create annotation
-	anno := &annotationV0.Annotation{
+	anno := &annotationv1beta1.Annotation{
 		ObjectMeta: metav1.ObjectMeta{
 			Name:      "test-1",
 			Namespace: namespace,
 		},
-		Spec: annotationV0.AnnotationSpec{
+		Spec: annotationv1beta1.AnnotationSpec{
 			Text: "Test annotation",
 			Time: 1000,
 			Tags: []string{"tag1", "tag2"},
@@ -244,12 +244,12 @@ func TestGRPCStore_Update(t *testing.T) {
 	namespace := metav1.NamespaceDefault
 
 	// Create annotation
-	anno := &annotationV0.Annotation{
+	anno := &annotationv1beta1.Annotation{
 		ObjectMeta: metav1.ObjectMeta{
 			Name:      "test-1",
 			Namespace: namespace,
 		},
-		Spec: annotationV0.AnnotationSpec{
+		Spec: annotationv1beta1.AnnotationSpec{
 			Text: "Original text",
 			Time: 1000,
 			Tags: []string{"tag1"},
@@ -282,12 +282,12 @@ func TestGRPCStore_Delete(t *testing.T) {
 	namespace := metav1.NamespaceDefault
 
 	// Create annotation
-	anno := &annotationV0.Annotation{
+	anno := &annotationv1beta1.Annotation{
 		ObjectMeta: metav1.ObjectMeta{
 			Name:      "test-1",
 			Namespace: namespace,
 		},
-		Spec: annotationV0.AnnotationSpec{
+		Spec: annotationv1beta1.AnnotationSpec{
 			Text: "Test annotation",
 			Time: 1000,
 			Tags: []string{"tag1"},
@@ -317,18 +317,18 @@ func TestGRPCStore_List(t *testing.T) {
 	// Create multiple annotations
 	dashUID := "dash-1"
 	panelID := int64(5)
-	annotations := []*annotationV0.Annotation{
+	annotations := []*annotationv1beta1.Annotation{
 		{
 			ObjectMeta: metav1.ObjectMeta{Name: "anno-1", Namespace: namespace, Annotations: map[string]string{"grafana.com/createdBy": "user:alice"}},
-			Spec:       annotationV0.AnnotationSpec{Text: "First", Time: 1000, DashboardUID: &dashUID, PanelID: &panelID, Tags: []string{"tag1", "tag2"}},
+			Spec:       annotationv1beta1.AnnotationSpec{Text: "First", Time: 1000, DashboardUID: &dashUID, PanelID: &panelID, Tags: []string{"tag1", "tag2"}},
 		},
 		{
 			ObjectMeta: metav1.ObjectMeta{Name: "anno-2", Namespace: namespace, Annotations: map[string]string{"grafana.com/createdBy": "user:bob"}},
-			Spec:       annotationV0.AnnotationSpec{Text: "Second", Time: 2000, Tags: []string{"tag2", "tag3"}},
+			Spec:       annotationv1beta1.AnnotationSpec{Text: "Second", Time: 2000, Tags: []string{"tag2", "tag3"}},
 		},
 		{
 			ObjectMeta: metav1.ObjectMeta{Name: "anno-3", Namespace: namespace, Annotations: map[string]string{"grafana.com/createdBy": "user:alice"}},
-			Spec:       annotationV0.AnnotationSpec{Text: "Third", Time: 3000, Tags: []string{"tag1"}},
+			Spec:       annotationv1beta1.AnnotationSpec{Text: "Third", Time: 3000, Tags: []string{"tag1"}},
 		},
 	}
 
@@ -400,7 +400,7 @@ func TestGRPCStore_List(t *testing.T) {
 	t.Run("Deleted filter round-trips and surfaces tombstones", func(t *testing.T) {
 		require.NoError(t, store.Delete(ctx, namespace, "anno-3"))
 
-		findTombstone := func(items []annotationV0.Annotation) *annotationV0.Annotation {
+		findTombstone := func(items []annotationv1beta1.Annotation) *annotationv1beta1.Annotation {
 			for i := range items {
 				if items[i].Name == "anno-3" {
 					return &items[i]
@@ -409,7 +409,7 @@ func TestGRPCStore_List(t *testing.T) {
 			return nil
 		}
 
-		findLive := func(items []annotationV0.Annotation, name string) *annotationV0.Annotation {
+		findLive := func(items []annotationv1beta1.Annotation, name string) *annotationv1beta1.Annotation {
 			for i := range items {
 				if items[i].Name == name && items[i].DeletionTimestamp == nil {
 					return &items[i]
@@ -449,18 +449,18 @@ func TestGRPCStore_ListTags(t *testing.T) {
 	namespace := metav1.NamespaceDefault
 
 	// Create annotations with various tags
-	annotations := []*annotationV0.Annotation{
+	annotations := []*annotationv1beta1.Annotation{
 		{
 			ObjectMeta: metav1.ObjectMeta{Name: "anno-1", Namespace: namespace},
-			Spec:       annotationV0.AnnotationSpec{Text: "First", Time: 1000, Tags: []string{"prod", "error"}},
+			Spec:       annotationv1beta1.AnnotationSpec{Text: "First", Time: 1000, Tags: []string{"prod", "error"}},
 		},
 		{
 			ObjectMeta: metav1.ObjectMeta{Name: "anno-2", Namespace: namespace},
-			Spec:       annotationV0.AnnotationSpec{Text: "Second", Time: 2000, Tags: []string{"prod", "warning"}},
+			Spec:       annotationv1beta1.AnnotationSpec{Text: "Second", Time: 2000, Tags: []string{"prod", "warning"}},
 		},
 		{
 			ObjectMeta: metav1.ObjectMeta{Name: "anno-3", Namespace: namespace},
-			Spec:       annotationV0.AnnotationSpec{Text: "Third", Time: 3000, Tags: []string{"dev", "error"}},
+			Spec:       annotationv1beta1.AnnotationSpec{Text: "Third", Time: 3000, Tags: []string{"dev", "error"}},
 		},
 	}
 
@@ -500,9 +500,9 @@ func TestGRPCStore_ErrorCases(t *testing.T) {
 	})
 
 	t.Run("update non-existent annotation", func(t *testing.T) {
-		anno := &annotationV0.Annotation{
+		anno := &annotationv1beta1.Annotation{
 			ObjectMeta: metav1.ObjectMeta{Name: "does-not-exist", Namespace: namespace},
-			Spec:       annotationV0.AnnotationSpec{Text: "Test", Time: 1000},
+			Spec:       annotationv1beta1.AnnotationSpec{Text: "Test", Time: 1000},
 		}
 		_, err := store.Update(ctx, anno)
 		require.Error(t, err)
@@ -510,9 +510,9 @@ func TestGRPCStore_ErrorCases(t *testing.T) {
 	})
 
 	t.Run("create duplicate annotation", func(t *testing.T) {
-		anno := &annotationV0.Annotation{
+		anno := &annotationv1beta1.Annotation{
 			ObjectMeta: metav1.ObjectMeta{Name: "test-1", Namespace: namespace},
-			Spec:       annotationV0.AnnotationSpec{Text: "First", Time: 1000},
+			Spec:       annotationv1beta1.AnnotationSpec{Text: "First", Time: 1000},
 		}
 		_, err := store.Create(ctx, anno)
 		require.NoError(t, err)
@@ -562,9 +562,9 @@ func TestGRPCStore_APISendsTimeEnd(t *testing.T) {
 	t.Run("create point sends time_end equal to time", func(t *testing.T) {
 		adapter, srv, ctx := setup(t)
 
-		_, err := adapter.Create(ctx, &annotationV0.Annotation{
+		_, err := adapter.Create(ctx, &annotationv1beta1.Annotation{
 			ObjectMeta: metav1.ObjectMeta{Name: "point", Namespace: ns},
-			Spec:       annotationV0.AnnotationSpec{Text: "point", Time: 1000},
+			Spec:       annotationv1beta1.AnnotationSpec{Text: "point", Time: 1000},
 		}, nil, &metav1.CreateOptions{})
 		require.NoError(t, err)
 
@@ -577,9 +577,9 @@ func TestGRPCStore_APISendsTimeEnd(t *testing.T) {
 	t.Run("create range sends caller-supplied time_end", func(t *testing.T) {
 		adapter, srv, ctx := setup(t)
 
-		_, err := adapter.Create(ctx, &annotationV0.Annotation{
+		_, err := adapter.Create(ctx, &annotationv1beta1.Annotation{
 			ObjectMeta: metav1.ObjectMeta{Name: "range", Namespace: ns},
-			Spec:       annotationV0.AnnotationSpec{Text: "range", Time: 1000, TimeEnd: ptr.To(int64(2000))},
+			Spec:       annotationv1beta1.AnnotationSpec{Text: "range", Time: 1000, TimeEnd: ptr.To(int64(2000))},
 		}, nil, &metav1.CreateOptions{})
 		require.NoError(t, err)
 
@@ -592,15 +592,15 @@ func TestGRPCStore_APISendsTimeEnd(t *testing.T) {
 	t.Run("update point sends stored time_end", func(t *testing.T) {
 		adapter, srv, ctx := setup(t)
 
-		_, err := adapter.Create(ctx, &annotationV0.Annotation{
+		_, err := adapter.Create(ctx, &annotationv1beta1.Annotation{
 			ObjectMeta: metav1.ObjectMeta{Name: "point", Namespace: ns},
-			Spec:       annotationV0.AnnotationSpec{Text: "point", Time: 1000},
+			Spec:       annotationv1beta1.AnnotationSpec{Text: "point", Time: 1000},
 		}, nil, &metav1.CreateOptions{})
 		require.NoError(t, err)
 
 		got, err := adapter.Get(ctx, "point", &metav1.GetOptions{})
 		require.NoError(t, err)
-		existing := got.(*annotationV0.Annotation)
+		existing := got.(*annotationv1beta1.Annotation)
 		existing.Spec.Text = "updated"
 
 		_, _, err = adapter.Update(ctx, "point", &updatedObjectInfo{obj: existing}, nil, nil, false, &metav1.UpdateOptions{})
@@ -615,15 +615,15 @@ func TestGRPCStore_APISendsTimeEnd(t *testing.T) {
 	t.Run("update omitting time_end on a point sends time_end equal to time", func(t *testing.T) {
 		adapter, srv, ctx := setup(t)
 
-		_, err := adapter.Create(ctx, &annotationV0.Annotation{
+		_, err := adapter.Create(ctx, &annotationv1beta1.Annotation{
 			ObjectMeta: metav1.ObjectMeta{Name: "point", Namespace: ns},
-			Spec:       annotationV0.AnnotationSpec{Text: "point", Time: 1000},
+			Spec:       annotationv1beta1.AnnotationSpec{Text: "point", Time: 1000},
 		}, nil, &metav1.CreateOptions{})
 		require.NoError(t, err)
 
-		_, _, err = adapter.Update(ctx, "point", &updatedObjectInfo{obj: &annotationV0.Annotation{
+		_, _, err = adapter.Update(ctx, "point", &updatedObjectInfo{obj: &annotationv1beta1.Annotation{
 			ObjectMeta: metav1.ObjectMeta{Name: "point", Namespace: ns},
-			Spec:       annotationV0.AnnotationSpec{Text: "updated", Time: 1000},
+			Spec:       annotationv1beta1.AnnotationSpec{Text: "updated", Time: 1000},
 		}}, nil, nil, false, &metav1.UpdateOptions{})
 		require.NoError(t, err)
 

@@ -1,7 +1,6 @@
 package api
 
 import (
-	"context"
 	"encoding/json"
 	"net/http"
 	"strings"
@@ -229,7 +228,7 @@ func TestAPIEndpoint_DeleteOrgs(t *testing.T) {
 			expectedIdentity := &authn.Identity{
 				OrgID: 1,
 				Permissions: map[int64]map[string][]string{
-					1: accesscontrol.GroupScopesByActionContext(context.Background(), tt.permission),
+					1: accesscontrol.GroupScopesByActionContext(t.Context(), tt.permission),
 				},
 			}
 
@@ -317,8 +316,8 @@ func TestAPIEndpoint_GetOrg(t *testing.T) {
 				Type:  claims.TypeUser,
 				OrgID: 1,
 				Permissions: map[int64]map[string][]string{
-					0: accesscontrol.GroupScopesByActionContext(context.Background(), tt.permissions),
-					1: accesscontrol.GroupScopesByActionContext(context.Background(), tt.permissions),
+					0: accesscontrol.GroupScopesByActionContext(t.Context(), tt.permissions),
+					1: accesscontrol.GroupScopesByActionContext(t.Context(), tt.permissions),
 				},
 			}
 

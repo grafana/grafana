@@ -1,12 +1,13 @@
 import { css, cx } from '@emotion/css';
 import { useEffect, useRef } from 'react';
 
-import { colorManipulator, type GrafanaTheme2 } from '@grafana/data';
+import { type GrafanaTheme2 } from '@grafana/data';
 import { useObservable } from '@grafana/data/unstable';
 import { t } from '@grafana/i18n';
 import { locationService, reportInteraction } from '@grafana/runtime';
-import { useFlagAssistantFullscreenWorkspace } from '@grafana/runtime/internal';
+import { useFlagAssistantFullscreenWorkspace, useFlagGrafanaAssistantPageCanvas } from '@grafana/runtime/internal';
 import { Icon, ToolbarButton, useStyles2, useTheme2 } from '@grafana/ui';
+import { ASSISTANT_APP_ID } from 'app/core/appPluginIds';
 import { getAssistantChatIdToContinue } from 'app/core/assistant/assistantSidebarState';
 import { useGrafana } from 'app/core/context/GrafanaContext';
 import { useMediaQueryMinWidth } from 'app/core/hooks/useMediaQueryMinWidth';
@@ -20,7 +21,6 @@ import { NavToolbarSeparator } from '../NavToolbar/NavToolbarSeparator';
 
 import { AssistantChatButton } from './AssistantChatButton';
 import {
-  ASSISTANT_PLUGIN_ID,
   getPageBeforeWorkspace,
   isAssistantWorkspacePath,
   rememberPageBeforeWorkspace,
@@ -28,11 +28,6 @@ import {
 } from './assistantWorkspaceRoute';
 
 const CHAT_ICON_GRADIENT_ID = 'grafana-assistant-chat-icon-gradient';
-// The Assistant's brand orange, the colour Exit Workspace had in the fullscreen workspace. On the light top bar it
-// is too pale to read, so light themes take a darker orange that meets 4.5:1 there and on its hover tint.
-function getExitWorkspaceOrange(theme: GrafanaTheme2) {
-  return theme.isDark ? '#FF8833' : '#A8460B';
-}
 const WORKSPACE_ICON_GRADIENT_ID = 'grafana-assistant-workspace-icon-gradient';
 
 function getOrangeColor(theme: GrafanaTheme2) {
@@ -66,25 +61,27 @@ function AssistantIconGradientDefs() {
 /**
  * The Grafana Assistant's top-bar buttons. Elsewhere they are a "Chat" pill (the sidebar toggle, with a menu that
  * moves the Assistant and arranges the window) and a "Workspace" button that opens the Assistant Workspace page; on
- * that page they are a single "Exit Workspace" button back to the page the user came from. Self-contained like
+ * that page they are a single "Exit Workspace" button back to the page the user came from. With the page canvas on,
+ * the Assistant shows a conversation's canvas above the page instead of in the Workspace, so there is no Workspace
+ * button; Exit Workspace stays for links that still lead there. Self-contained like
  * `NavRightButton`/`InviteUserButton`: it decides for itself whether it should render (workspace flag on, not a small
  * screen, and the assistant available).
  */
 export function AssistantToolbarButtons() {
   const styles = useStyles2(getStyles);
   const workspaceEnabled = useFlagAssistantFullscreenWorkspace();
+  const pageCanvasEnabled = useFlagGrafanaAssistantPageCanvas();
   const isSmallScreen = !useMediaQueryMinWidth('sm');
-  const { availableComponents, dockedComponentId, floatingHidden } = useExtensionSidebarContext();
+  const { availableComponents, dockedComponentId } = useExtensionSidebarContext();
   // The top bar also renders outside a router, so the location comes from the location service.
   const location = useObservable(locationService.getLocationObservable(), locationService.getLocation());
   const onWorkspace = isAssistantWorkspacePath(location.pathname);
 
-  const assistantComponentTitle = availableComponents.get(ASSISTANT_PLUGIN_ID)?.addedComponents[0]?.title;
+  const assistantComponentTitle = availableComponents.get(ASSISTANT_APP_ID)?.addedComponents[0]?.title;
   const assistantComponentId = assistantComponentTitle
-    ? getComponentIdFromComponentMeta(ASSISTANT_PLUGIN_ID, assistantComponentTitle)
+    ? getComponentIdFromComponentMeta(ASSISTANT_APP_ID, assistantComponentTitle)
     : undefined;
-  // Held hidden, the sidebar reads as closed, so the button shows it instead of closing it unseen.
-  const isOpen = assistantComponentId !== undefined && dockedComponentId === assistantComponentId && !floatingHidden;
+  const isOpen = assistantComponentId !== undefined && dockedComponentId === assistantComponentId;
 
   useRememberPageBeforeWorkspace(workspaceEnabled, location, onWorkspace);
   useCollapseMegaMenuOnWorkspace(workspaceEnabled && onWorkspace);
@@ -100,7 +97,6 @@ export function AssistantToolbarButtons() {
       <>
         <ToolbarButton
           icon="signout"
-          className={styles.exitButton}
           onClick={() => {
             reportInteraction('grafana_assistant_workspace', { action: 'exit' });
             locationService.push(getPageBeforeWorkspace()?.url ?? '/');
@@ -132,24 +128,28 @@ export function AssistantToolbarButtons() {
         }
         className={cx(styles.button, isOpen && styles.chatButtonActive)}
       />
-      <NavToolbarSeparator />
-      <ToolbarButton
-        icon={
-          <span className={styles.workspaceIcon}>
-            <Icon name="message-sparkles" size="lg" />
-          </span>
-        }
-        className={styles.button}
-        onClick={() => {
-          reportInteraction('grafana_assistant_workspace', { action: 'open' });
-          // Continues the chat open in the sidebar, if any; the workspace closes the sidebar itself.
-          locationService.push(workspaceUrlFor(getAssistantChatIdToContinue()));
-        }}
-        aria-label={t('navigation.assistant-workspace.open', 'Workspace')}
-        tooltip={t('navigation.assistant-workspace.open-tooltip', 'Open Assistant Workspace')}
-      >
-        {t('navigation.assistant-workspace.open', 'Workspace')}
-      </ToolbarButton>
+      {!pageCanvasEnabled && (
+        <>
+          <NavToolbarSeparator />
+          <ToolbarButton
+            icon={
+              <span className={styles.workspaceIcon}>
+                <Icon name="message-sparkles" size="lg" />
+              </span>
+            }
+            className={styles.button}
+            onClick={() => {
+              reportInteraction('grafana_assistant_workspace', { action: 'open' });
+              // Continues the chat open in the sidebar, if any; the workspace closes the sidebar itself.
+              locationService.push(workspaceUrlFor(getAssistantChatIdToContinue()));
+            }}
+            aria-label={t('navigation.assistant-workspace.open', 'Workspace')}
+            tooltip={t('navigation.assistant-workspace.open-tooltip', 'Open Assistant Workspace')}
+          >
+            {t('navigation.assistant-workspace.open', 'Workspace')}
+          </ToolbarButton>
+        </>
+      )}
       <NavToolbarSeparator className={styles.separator} />
     </>
   );
@@ -165,11 +165,10 @@ function useRememberPageBeforeWorkspace(
   location: { pathname: string; search: string; hash: string },
   onWorkspace: boolean
 ) {
-  const { dockedComponentId, setDockedComponentId, floatingHidden } = useExtensionSidebarContext();
+  const { dockedComponentId, setDockedComponentId } = useExtensionSidebarContext();
   const previousPathname = useRef(location.pathname);
   const { pathname, search, hash } = location;
-  const assistantDocked =
-    !floatingHidden && getComponentMetaFromComponentId(dockedComponentId ?? '')?.pluginId === ASSISTANT_PLUGIN_ID;
+  const assistantDocked = getComponentMetaFromComponentId(dockedComponentId ?? '')?.pluginId === ASSISTANT_APP_ID;
 
   useEffect(() => {
     const leftWorkspace = isAssistantWorkspacePath(previousPathname.current) && !onWorkspace;
@@ -222,14 +221,6 @@ const getStyles = (theme: GrafanaTheme2) => ({
   button: css({
     color: theme.colors.text.primary,
     fontWeight: theme.typography.fontWeightRegular,
-  }),
-  exitButton: css({
-    color: getExitWorkspaceOrange(theme),
-    border: `1px solid ${colorManipulator.alpha(getExitWorkspaceOrange(theme), 0.4)}`,
-    '&:hover:where(:not(:disabled))': {
-      color: getExitWorkspaceOrange(theme),
-      background: colorManipulator.alpha(getExitWorkspaceOrange(theme), 0.16),
-    },
   }),
   chatButtonActive: css({
     '&:hover, &:focus': {

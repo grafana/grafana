@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apiserver/pkg/admission"
@@ -806,6 +807,65 @@ func TestValidateJob(t *testing.T) {
 			wantErr: false,
 		},
 		{
+			name: "push action with a folder",
+			job: &provisioning.Job{
+				ObjectMeta: metav1.ObjectMeta{Name: "test-job"},
+				Spec: provisioning.JobSpec{
+					Action:     provisioning.JobActionPush,
+					Repository: "test-repo",
+					Push: &provisioning.ExportJobOptions{
+						Resources: []provisioning.ResourceRef{{Name: "team", Kind: "Folder", Group: "folder.grafana.app"}},
+					},
+				},
+			},
+			supportedResources: []provisioning.SupportedResource{
+				{Group: "folder.grafana.app", Kind: "Folder"},
+			},
+			wantErr: false,
+		},
+		{
+			name: "push action with the root folder",
+			job: &provisioning.Job{
+				Name: "test-job",
+				Spec: provisioning.JobSpec{
+					Action:     provisioning.JobActionPush,
+					Repository: "test-repo",
+					Push: &provisioning.ExportJobOptions{
+						Resources: []provisioning.ResourceRef{{Name: "general", Kind: "Folder", Group: "folder.grafana.app"}},
+					},
+				},
+			},
+			supportedResources: []provisioning.SupportedResource{
+				{Group: "folder.grafana.app", Kind: "Folder"},
+			},
+			wantErr: true,
+			validateError: func(t *testing.T, err error) {
+				require.Contains(t, err.Error(), "spec.push.resources[0].name")
+				require.Contains(t, err.Error(), "the root folder cannot be selected; select all of its subfolders instead")
+			},
+		},
+		{
+			name: "migrate action with the root folder",
+			job: &provisioning.Job{
+				Name: "test-job",
+				Spec: provisioning.JobSpec{
+					Action:     provisioning.JobActionMigrate,
+					Repository: "test-repo",
+					Migrate: &provisioning.MigrateJobOptions{
+						Resources: []provisioning.ResourceRef{{Name: "general", Kind: "Folder"}},
+					},
+				},
+			},
+			supportedResources: []provisioning.SupportedResource{
+				{Group: "folder.grafana.app", Kind: "Folder"},
+			},
+			wantErr: true,
+			validateError: func(t *testing.T, err error) {
+				require.Contains(t, err.Error(), "spec.migrate.resources[0].name")
+				require.Contains(t, err.Error(), "the root folder cannot be selected; select all of its subfolders instead")
+			},
+		},
+		{
 			name: "push action with kind absent from configured set",
 			job: &provisioning.Job{
 				ObjectMeta: metav1.ObjectMeta{Name: "test-job"},
@@ -1347,7 +1407,7 @@ func TestAdmissionValidator_Validate(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			v := NewAdmissionValidator(func() []provisioning.SupportedResource { return nil }, func(context.Context) bool { return tt.perfEnabled })
+			v := NewAdmissionValidator(func() []provisioning.SupportedResource { return nil }, func(context.Context) bool { return tt.perfEnabled }, nil)
 
 			var obj runtime.Object
 			if tt.obj != nil {
@@ -1377,7 +1437,7 @@ func TestAdmissionValidator_ReadsTheSupportedResourcesOnEachValidation(t *testin
 	dashboard := provisioning.SupportedResource{Group: "dashboard.grafana.app", Kind: "Dashboard"}
 	widget := provisioning.SupportedResource{Group: "example.ext.grafana.app", Kind: "Widget"}
 	supported := []provisioning.SupportedResource{dashboard}
-	v := NewAdmissionValidator(func() []provisioning.SupportedResource { return supported }, nil)
+	v := NewAdmissionValidator(func() []provisioning.SupportedResource { return supported }, nil, func(context.Context) bool { return true })
 	job := &provisioning.Job{
 		ObjectMeta: metav1.ObjectMeta{Name: "test-job"},
 		Spec: provisioning.JobSpec{
@@ -1394,6 +1454,96 @@ func TestAdmissionValidator_ReadsTheSupportedResourcesOnEachValidation(t *testin
 
 	supported = []provisioning.SupportedResource{dashboard, widget}
 	require.NoError(t, v.Validate(t.Context(), newAdmissionTestAttributes(job, admission.Create), nil))
+}
+
+func TestAdmissionValidator_RejectsActionsUsersCannotCreate(t *testing.T) {
+	serviceCtx, _, err := identity.WithProvisioningIdentity(t.Context(), "default")
+	require.NoError(t, err)
+	userCtx := identity.WithRequester(t.Context(), &identity.StaticRequester{Type: authlib.TypeUser, UserUID: "u1"})
+
+	pullRequest := provisioning.JobSpec{
+		Action:      provisioning.JobActionPullRequest,
+		Repository:  "test-repo",
+		PullRequest: &provisioning.PullRequestJobOptions{PR: 1, Ref: "ref"},
+	}
+	push := provisioning.JobSpec{Action: provisioning.JobActionPush, Repository: "test-repo", Push: &provisioning.ExportJobOptions{}}
+	migrate := provisioning.JobSpec{Action: provisioning.JobActionMigrate, Repository: "test-repo", Migrate: &provisioning.MigrateJobOptions{}}
+
+	tests := []struct {
+		name          string
+		ctx           context.Context
+		spec          provisioning.JobSpec
+		exportEnabled bool
+		wantErr       string
+	}{
+		{name: "user cannot create a pull request job", ctx: userCtx, spec: pullRequest, wantErr: "pull request jobs cannot be created via the API"},
+		{name: "service identity can create a pull request job", ctx: serviceCtx, spec: pullRequest},
+		{name: "push is rejected when export is disabled", ctx: userCtx, spec: push, wantErr: "push jobs require the provisioningExport feature flag"},
+		{name: "migrate is rejected when export is disabled", ctx: userCtx, spec: migrate, wantErr: "migrate jobs require the provisioningExport feature flag"},
+		{name: "push passes when export is enabled", ctx: userCtx, spec: push, exportEnabled: true},
+		{name: "migrate passes when export is enabled", ctx: userCtx, spec: migrate, exportEnabled: true},
+		{name: "service identity can create a push job when export is disabled", ctx: serviceCtx, spec: push},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			v := NewAdmissionValidator(
+				func() []provisioning.SupportedResource { return nil },
+				nil,
+				func(context.Context) bool { return tt.exportEnabled },
+			)
+			job := &provisioning.Job{ObjectMeta: metav1.ObjectMeta{Name: "test-job"}, Spec: tt.spec}
+
+			err := v.Validate(tt.ctx, newAdmissionTestAttributes(job, admission.Create), nil)
+
+			if tt.wantErr == "" {
+				require.NoError(t, err)
+				return
+			}
+			require.ErrorContains(t, err, tt.wantErr)
+			require.True(t, apierrors.IsInvalid(err), "should be a 422 so every job action fails the same way")
+		})
+	}
+}
+
+func TestAdmissionValidator_RejectsOptionsForAnotherActionOnCreate(t *testing.T) {
+	tests := []struct {
+		name    string
+		spec    provisioning.JobSpec
+		wantErr string
+	}{
+		{
+			name: "options for another action",
+			spec: provisioning.JobSpec{
+				Action:     provisioning.JobActionDelete,
+				Repository: "test-repo",
+				Delete:     &provisioning.DeleteJobOptions{Paths: []string{"a.json"}},
+				Pull:       &provisioning.SyncJobOptions{},
+			},
+			wantErr: `spec.pull: Forbidden: pull options are not allowed for action "delete"`,
+		},
+		{
+			name: "options on an orphan cleanup action",
+			spec: provisioning.JobSpec{
+				Action:     provisioning.JobActionDeleteResources,
+				Repository: "test-repo",
+				Pull:       &provisioning.SyncJobOptions{},
+			},
+			wantErr: "spec.pull: Forbidden",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			v := NewAdmissionValidator(func() []provisioning.SupportedResource { return nil }, nil, nil)
+			job := &provisioning.Job{ObjectMeta: metav1.ObjectMeta{Name: "test-job"}, Spec: tt.spec}
+
+			err := v.Validate(t.Context(), newAdmissionTestAttributes(job, admission.Create), nil)
+
+			require.ErrorContains(t, err, tt.wantErr)
+			require.True(t, apierrors.IsInvalid(err))
+		})
+	}
 }
 
 func newAdmissionTestAttributes(obj runtime.Object, op admission.Operation) admission.Attributes {
@@ -1497,7 +1647,7 @@ func TestHistoricJobAdmissionValidator_Validate(t *testing.T) {
 
 			attr := newHistoricJobAdmissionTestAttributes(obj, tt.operation)
 
-			err := v.Validate(context.Background(), attr, nil)
+			err := v.Validate(t.Context(), attr, nil)
 
 			if tt.wantErr {
 				require.Error(t, err)

@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"slices"
 
 	authlib "github.com/grafana/authlib/types"
 	"github.com/prometheus/client_golang/prometheus"
@@ -15,13 +14,12 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apiserver/pkg/endpoints/request"
 	"k8s.io/kube-openapi/pkg/spec3"
-	"k8s.io/kube-openapi/pkg/validation/spec"
 
 	"github.com/grafana/grafana-app-sdk/app"
 	"github.com/grafana/grafana-app-sdk/logging"
-	pluginv3 "github.com/grafana/grafana-app-sdk/plugin/genproto/grafana/plugin/v3"
-	"github.com/grafana/grafana-app-sdk/plugin/httpadapter"
 	manifestroutes "github.com/grafana/grafana-app-sdk/routes"
+	pluginproto "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/v3/plugin"
+	v3grpcplugin "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	apppluginV0 "github.com/grafana/grafana/pkg/apis/appplugin/v0alpha1"
 	"github.com/grafana/grafana/pkg/services/apiserver/builder"
@@ -162,33 +160,54 @@ func (b *manifestBuilder) routeMux(next http.Handler, reg prometheus.Registerer)
 	if b.manifest == nil {
 		return next
 	}
+	versions := b.routeVersions(func(gv schema.GroupVersion, p manifestroutes.Problem) {
+		logging.DefaultLogger.Warn("skipping manifest route",
+			"group", gv.Group, "version", gv.Version, "path", p.Path, "method", p.Method, "reason", p.Reason)
+	})
+	return routemux.Wrap(b.group, versions, func(gv schema.GroupVersion, route manifestroutes.Route) http.Handler {
+		return b.routeHandler(gv, route)
+	}, next, reg)
+}
+
+// routeVersions returns the custom routes of every served version.
+func (b *manifestBuilder) routeVersions(skip func(schema.GroupVersion, manifestroutes.Problem)) []routemux.Version {
+	if b.manifest == nil {
+		return nil
+	}
 	var versions []routemux.Version
 	for _, version := range b.manifest.Versions {
 		if !version.Served {
 			continue
 		}
 		gv := schema.GroupVersion{Group: b.group, Version: version.Name}
-		warn := func(p manifestroutes.Problem) {
-			logging.DefaultLogger.Warn("skipping manifest route",
-				"group", gv.Group, "version", gv.Version, "path", p.Path, "method", p.Method, "reason", p.Reason)
-		}
-		versions = append(versions, routemux.Version{Name: version.Name, Routes: b.versionRoutes(gv, warn)})
+		routes := b.versionRoutes(gv, func(p manifestroutes.Problem) { skip(gv, p) })
+		versions = append(versions, routemux.Version{Name: version.Name, Routes: routes})
 	}
-	return routemux.Wrap(b.group, versions, func(gv schema.GroupVersion, route manifestroutes.Route) http.Handler {
-		return b.routeHandler(gv, route)
-	}, next, reg)
+	return versions
 }
 
-// routeSpec documents the path segments a route is mounted under.
-func routeSpec(route manifestroutes.Route) *spec3.PathProps {
-	var params []*spec3.Parameter
-	if route.Namespaced {
-		params = append(params, namespacePathParameter())
+// extensionLongRunning declares, on an operation of a route, that its requests
+// may last as long as a watch: the API server's request timeout does not end
+// them. It is for a route that streams its response or waits on the plugin for
+// longer than the timeout.
+const extensionLongRunning = "x-grafana-long-running"
+
+func isLongRunningOperation(op *spec3.Operation) bool {
+	long, _ := op.Extensions[extensionLongRunning].(bool)
+	return long
+}
+
+// withLongRunningRoutes extends the API server's long-running check, which the
+// request timeout and in-flight limits consult before a request reaches
+// routeMux, to the route operations that declare extensionLongRunning.
+func (b *manifestBuilder) withLongRunningRoutes(base request.LongRunningRequestCheck) request.LongRunningRequestCheck {
+	routes := routemux.LongRunning(b.group, b.routeVersions(func(schema.GroupVersion, manifestroutes.Problem) {}), isLongRunningOperation)
+	if routes == nil {
+		return base
 	}
-	if route.Kind == nil {
-		return withPathParameters(route.Operations, nil, params...)
+	return func(r *http.Request, info *request.RequestInfo) bool {
+		return base(r, info) || routes(r)
 	}
-	return withPathParameters(route.Operations, []string{route.Kind.Kind}, append(params, namePathParameter())...)
 }
 
 // searchRoutes builds the generic search, trash and hybrid endpoints for the kinds this
@@ -280,7 +299,7 @@ func (b *manifestBuilder) routeHandler(gv schema.GroupVersion, route manifestrou
 	if route.Kind != nil {
 		path, resource = route.Subresource, route.Kind.Resource
 	}
-	forward := httpadapter.HandlerFunc(b.clientV3)
+	forward := v3grpcplugin.NewRouteHTTPHandler(b.clientV3)
 	checks := routeChecks(gv, route, resource)
 	// ServeMux matches HEAD against a GET pattern, so a route that declares GET
 	// but not HEAD is called for HEAD too.
@@ -298,7 +317,7 @@ func (b *manifestBuilder) routeHandler(gv schema.GroupVersion, route manifestrou
 		// namespace or parent object. Path is the declared route, not the one it
 		// was called with, because app-sdk's simple.App finds handlers by exact
 		// declared path; the request URL still carries the concrete one.
-		info := httpadapter.RouteInfo{
+		info := v3grpcplugin.RouteInfo{
 			Group:     gv.Group,
 			Version:   gv.Version,
 			Namespace: ns,
@@ -350,8 +369,9 @@ func (b *manifestBuilder) routeHandler(gv schema.GroupVersion, route manifestrou
 		}
 
 		if resource != "" {
-			parent := &pluginv3.RouteResource{}
+			parent := &pluginproto.ResourceObject{}
 			parent.SetResource(resource)
+			parent.SetKind(route.Kind.Kind)
 			parent.SetName(name)
 			if parentObj != nil {
 				raw, err := json.Marshal(parentObj)
@@ -368,13 +388,13 @@ func (b *manifestBuilder) routeHandler(gv schema.GroupVersion, route manifestrou
 				parent.SetRaw(raw)
 				parent.SetDecryptedSecureValues(sv)
 			}
-			info.Parent = parent
+			info.Resource = parent
 		}
 
 		// The caller's identity reaches the plugin only as the access token the
-		// v3 client exchanges for it: httpadapter drops the ID token and the other
+		// v3 client exchanges for it: the route handler drops the ID token and the other
 		// credential headers, so the request is not cloned to remove them.
-		req := r.WithContext(httpadapter.WithRouteInfo(ctx, info))
+		req := r.WithContext(v3grpcplugin.WithRouteInfo(ctx, info))
 		if headAsGet && req.Method == http.MethodHead {
 			// The plugin is asked for what it declared, and a plugin that finds its
 			// handler by method, as app-sdk's simple.App does, has none for HEAD.
@@ -459,68 +479,4 @@ func (b *manifestBuilder) checkDeclaredAccess(ctx context.Context, rc routeCheck
 
 func forbidden(check authlib.CheckRequest, reason string) error {
 	return apierrors.NewForbidden(schema.GroupResource{Group: check.Group, Resource: check.Resource}, check.Name, errors.New(reason))
-}
-
-// namespacePathParameter documents the {namespace} segment that namespaced
-// routes mount under.
-func namespacePathParameter() *spec3.Parameter {
-	return &spec3.Parameter{
-		ParameterProps: spec3.ParameterProps{
-			Name:        namespaceParameter,
-			In:          "path",
-			Required:    true,
-			Example:     "default",
-			Description: "workspace",
-			Schema:      spec.StringProperty(),
-		},
-	}
-}
-
-// namePathParameter documents the {name} segment that kind routes mount under.
-func namePathParameter() *spec3.Parameter {
-	return &spec3.Parameter{
-		ParameterProps: spec3.ParameterProps{
-			Name:        nameParameter,
-			In:          "path",
-			Required:    true,
-			Description: "name of the parent resource",
-			Schema:      spec.StringProperty(),
-		},
-	}
-}
-
-// withPathParameters documents the path segments a route is mounted under, since
-// a path parameter missing from the spec makes the operation invalid. The
-// operations are copied because they are shared with the loaded manifest.
-func withPathParameters(props spec3.PathProps, tags []string, params ...*spec3.Parameter) *spec3.PathProps {
-	out := props
-	for _, op := range []**spec3.Operation{
-		&out.Get, &out.Head, &out.Delete, &out.Post,
-		&out.Put, &out.Patch, &out.Trace, &out.Options,
-	} {
-		if *op == nil {
-			continue
-		}
-		*op = operationWithPathParameters(**op, tags, params...)
-	}
-	return &out
-}
-
-func operationWithPathParameters(op spec3.Operation, tags []string, params ...*spec3.Parameter) *spec3.Operation {
-	// Each operation gets its own copy so the spec has no aliased parameters.
-	declared := slices.Clone(op.Parameters)
-	for _, param := range params {
-		if slices.ContainsFunc(declared, func(p *spec3.Parameter) bool {
-			return p != nil && p.Name == param.Name && p.In == "path"
-		}) {
-			continue
-		}
-		p := *param
-		declared = append(declared, &p)
-	}
-	op.Parameters = declared
-	if tags != nil {
-		op.Tags = slices.Clone(tags)
-	}
-	return &op
 }

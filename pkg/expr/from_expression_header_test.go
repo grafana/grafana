@@ -95,7 +95,7 @@ func TestDatasourceRequestsAreMarkedAsFromExpression(t *testing.T) {
 
 			pl, err := s.BuildPipeline(t.Context(), req)
 			require.NoError(t, err)
-			_, err = s.ExecutePipeline(context.Background(), time.Now(), pl)
+			_, err = s.ExecutePipeline(t.Context(), time.Now(), pl)
 			require.NoError(t, err)
 
 			require.Len(t, endpoint.requests, 1)

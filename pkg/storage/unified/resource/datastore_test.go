@@ -60,7 +60,7 @@ func setupSqlKVWithDB(t *testing.T) (kv.KV, *sql.DB) {
 	dbstore := db.InitTestDB(t) //nolint:staticcheck // legacy shared-DB test setup; migrate to NewTestStore
 	eDB, err := dbimpl.ProvideResourceDB(dbstore, setting.NewCfg(), nil)
 	require.NoError(t, err)
-	dbConn, err := eDB.Init(context.Background())
+	dbConn, err := eDB.Init(t.Context())
 	require.NoError(t, err)
 	kv, err := kv.NewSQLKV(dbConn.SqlDB(), dbConn.DriverName())
 	require.NoError(t, err)
@@ -736,7 +736,7 @@ func TestParseKey(t *testing.T) {
 
 func runDataStoreTestWith(t *testing.T, storeName string, newStoreFn func(*testing.T) *dataStore, testFn func(*testing.T, context.Context, *dataStore)) {
 	t.Run(storeName, func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		store := newStoreFn(t)
 		testFn(t, ctx, store)
 	})
@@ -1955,7 +1955,7 @@ func (k *keysRecordingKV) Keys(ctx context.Context, section string, opt ListOpti
 }
 
 func TestDataStore_GetLatestResourceKey_ReadsOnlyNewestKey(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 	recorder := &keysRecordingKV{KV: setupBadgerKV(t)}
 	ds := newDataStore(recorder)
 

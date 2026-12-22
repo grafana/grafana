@@ -5,15 +5,12 @@ import { map, mergeMap } from 'rxjs/operators';
 
 import {
   type DataFrame,
-  DataTransformerID,
   FieldType,
   getFieldDisplayName,
   type KeyValue,
   type SelectableValue,
   standardTransformersRegistry,
-  type TransformerRegistryItem,
   type TransformerUIProps,
-  TransformerCategory,
   FieldMatcherID,
 } from '@grafana/data';
 import {
@@ -26,13 +23,11 @@ import { t } from '@grafana/i18n';
 import { getTemplateSrv } from '@grafana/runtime';
 import { InlineField, InlineSwitch, Input, Select } from '@grafana/ui';
 
-import darkImage from '../../images/dark/calculateField.svg';
-import lightImage from '../../images/light/calculateField.svg';
-
 import { BinaryOperationOptionsEditor } from './BinaryOperationOptionsEditor';
 import { CumulativeOptionsEditor } from './CumulativeOptionsEditor';
 import { IndexOptionsEditor } from './IndexOptionsEditor';
 import { ReduceRowOptionsEditor } from './ReduceRowOptionsEditor';
+import { TemplateOptionsEditor } from './TemplateOptionsEditor';
 import { UnaryOperationEditor } from './UnaryOperationEditor';
 import { WindowOptionsEditor } from './WindowOptionsEditor';
 import { LABEL_WIDTH } from './constants';
@@ -146,6 +141,10 @@ export const CalculateFieldTransformerEditor = (props: CalculateFieldTransformer
       value: CalculateFieldMode.WindowFunctions,
       label: t('transformers.calculate-field-transformer-editor.label.window-functions', 'Window functions'),
     },
+    {
+      value: CalculateFieldMode.Template,
+      label: t('transformers.calculate-field-transformer-editor.calculation-modes.label.template', 'Template'),
+    },
   ];
 
   useEffect(() => {
@@ -241,6 +240,14 @@ export const CalculateFieldTransformerEditor = (props: CalculateFieldTransformer
       {mode === CalculateFieldMode.Index && (
         <IndexOptionsEditor options={options} onChange={props.onChange}></IndexOptionsEditor>
       )}
+      {mode === CalculateFieldMode.Template && (
+        <TemplateOptionsEditor
+          names={state.names}
+          input={input}
+          options={options}
+          onChange={props.onChange}
+        ></TemplateOptionsEditor>
+      )}
       <InlineField
         labelWidth={LABEL_WIDTH}
         label={t('transformers.calculate-field-transformer-editor.label-alias', 'Alias')}
@@ -262,21 +269,3 @@ export const CalculateFieldTransformerEditor = (props: CalculateFieldTransformer
     </>
   );
 };
-
-export const getCalculateFieldTransformRegistryItem: () => TransformerRegistryItem<CalculateFieldTransformerOptions> =
-  () => ({
-    id: DataTransformerID.calculateField,
-    editor: CalculateFieldTransformerEditor,
-    transformation: standardTransformersRegistry.get('calculateField').transformation,
-    name: t(
-      'transformers.get-calculate-field-transform-registry-item.name.add-field-from-calculation',
-      'Add field from calculation'
-    ),
-    description: t(
-      'transformers.get-calculate-field-transform-registry-item.description.values-calculate-field',
-      'Use the row values to calculate a new field.'
-    ),
-    categories: new Set([TransformerCategory.CalculateNewFields]),
-    imageDark: darkImage,
-    imageLight: lightImage,
-  });

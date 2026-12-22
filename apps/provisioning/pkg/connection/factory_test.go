@@ -306,7 +306,7 @@ func TestFactory_Build(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			ctx := context.Background()
+			ctx := t.Context()
 
 			extras, expectedConnection, _ := tt.setupExtras(t, ctx)
 
@@ -342,7 +342,7 @@ func TestFactory_Build(t *testing.T) {
 func TestFactory_Build_EmitsSpan(t *testing.T) {
 	recorder := tracetest.NewSpanRecorder()
 	tp := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder))
-	t.Cleanup(func() { _ = tp.Shutdown(context.Background()) })
+	t.Cleanup(func() { _ = tp.Shutdown(context.WithoutCancel(t.Context())) })
 
 	mockConnection := connection.NewMockConnection(t)
 	extra := connection.NewMockExtra(t)
@@ -361,7 +361,7 @@ func TestFactory_Build_EmitsSpan(t *testing.T) {
 		Spec:       provisioning.ConnectionSpec{Type: provisioning.GithubConnectionType},
 	}
 
-	_, err = factory.Build(context.Background(), conn)
+	_, err = factory.Build(t.Context(), conn)
 	require.NoError(t, err)
 
 	var buildSpan sdktrace.ReadOnlySpan
@@ -490,7 +490,7 @@ func TestFactory_Mutate(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			ctx := context.Background()
+			ctx := t.Context()
 			var extras []connection.Extra
 			if tt.setupExtras != nil {
 				extras = append(extras, tt.setupExtras(t, ctx, tt.obj)...)
@@ -716,7 +716,7 @@ func TestFactory_Validate(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			ctx := context.Background()
+			ctx := t.Context()
 			extras := tt.setupExtras(t, ctx)
 
 			factory, err := connection.ProvideFactory(tt.enabled, extras, noopTracer)

@@ -9,6 +9,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 
 	"github.com/grafana/grafana-app-sdk/logging"
 	provisioning "github.com/grafana/grafana/apps/provisioning/pkg/apis/provisioning/v0alpha1"
@@ -118,7 +119,7 @@ func (l *testLogger) GetErrorLogs() []logEntry {
 }
 
 func TestJobProgressRecorderSetRefURLs(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 
 	// Create a progress recorder
 	mockProgressFn := func(ctx context.Context, status provisioning.JobStatus) error {
@@ -146,7 +147,7 @@ func TestJobProgressRecorderSetRefURLs(t *testing.T) {
 }
 
 func TestJobProgressRecorderSetRefURLsNil(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 
 	// Create a progress recorder
 	mockProgressFn := func(ctx context.Context, status provisioning.JobStatus) error {
@@ -168,7 +169,7 @@ func TestJobProgressRecorderSetRefURLsNil(t *testing.T) {
 }
 
 func TestJobProgressRecorderCompleteIncludesRefURLs(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 
 	// Create a progress recorder
 	mockProgressFn := func(ctx context.Context, status provisioning.JobStatus) error {
@@ -193,7 +194,7 @@ func TestJobProgressRecorderCompleteIncludesRefURLs(t *testing.T) {
 }
 
 func TestJobProgressRecorderWarningStatus(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 
 	// Create a progress recorder
 	mockProgressFn := func(ctx context.Context, status provisioning.JobStatus) error {
@@ -282,7 +283,7 @@ func TestJobProgressRecorderWarningStatus(t *testing.T) {
 }
 
 func TestJobProgressRecorderWarningWithErrors(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 
 	// Create a progress recorder
 	mockProgressFn := func(ctx context.Context, status provisioning.JobStatus) error {
@@ -331,7 +332,7 @@ func TestJobProgressRecorderWarningWithErrors(t *testing.T) {
 }
 
 func TestJobProgressRecorderWarningOnlyNoErrors(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 
 	// Create a progress recorder
 	mockProgressFn := func(ctx context.Context, status provisioning.JobStatus) error {
@@ -363,7 +364,7 @@ func TestJobProgressRecorderWarningOnlyNoErrors(t *testing.T) {
 }
 
 func TestJobProgressRecorderFolderFailureTracking(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 
 	// Create a progress recorder
 	mockProgressFn := func(ctx context.Context, status provisioning.JobStatus) error {
@@ -423,7 +424,7 @@ func TestJobProgressRecorderFolderFailureTracking(t *testing.T) {
 // each single-purpose worker records: push→writes, delete→deletes, move→creates
 // (a rename is recorded as create+delete, so count creates once), else→create+update+delete.
 func TestUpdateSummary_TotalChanges(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 	noop := func(ctx context.Context, status provisioning.JobStatus) error { return nil }
 
 	tests := []struct {
@@ -474,8 +475,34 @@ func TestUpdateSummary_TotalChanges(t *testing.T) {
 	}
 }
 
+func TestUpdateSummary_CountsWritesWithAnnotationWarnings(t *testing.T) {
+	ctx := t.Context()
+	noop := func(ctx context.Context, status provisioning.JobStatus) error { return nil }
+	recorder := NewJobProgressRecorder(noop, nil, provisioning.JobActionPull).(*jobProgressRecorder)
+
+	recorder.Record(ctx, NewPathOnlyResult("dash.json").
+		WithAction(repository.FileActionCreated).
+		WithError(fmt.Errorf("writing resource from file dash.json: %w", resources.ErrInvalidAnnotations)).
+		Build())
+	recorder.Record(ctx, NewPathOnlyResult("renamed.json").
+		WithAction(repository.FileActionCreated).
+		WithError(fmt.Errorf("%w; %w", &resources.ResourceManagedByOtherFileError{ResourceName: "old"}, resources.ErrInvalidAnnotations)).
+		Build())
+	recorder.Record(ctx, NewPathOnlyResult("bad path.json").
+		WithAction(repository.FileActionCreated).
+		WithWarning(&resources.UnsupportedPathError{Path: "bad path.json", Err: errors.New("invalid characters")}).
+		Build())
+
+	summaries := recorder.summary()
+	require.Len(t, summaries, 1)
+	require.Equal(t, int64(3), summaries[0].Warning)
+	require.Equal(t, int64(1), summaries[0].Create, "only the write warned for its annotations alone is a create, as on main for skipped deletes")
+	require.Equal(t, int64(1), summaries[0].Write)
+	require.Equal(t, int64(1), summaries[0].TotalChanges)
+}
+
 func TestJobProgressRecorderFolderFailureTrackingFromWarning(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 
 	mockProgressFn := func(ctx context.Context, status provisioning.JobStatus) error {
 		return nil
@@ -508,7 +535,7 @@ func TestJobProgressRecorderFolderFailureTrackingFromWarning(t *testing.T) {
 }
 
 func TestJobProgressRecorderFolderUIDTooLongFailureTrackingFromWarning(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 
 	mockProgressFn := func(ctx context.Context, status provisioning.JobStatus) error {
 		return nil
@@ -542,7 +569,7 @@ func TestJobProgressRecorderFolderUIDTooLongFailureTrackingFromWarning(t *testin
 }
 
 func TestJobProgressRecorderFolderValidationFailureTrackingFromWarning(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 
 	mockProgressFn := func(ctx context.Context, status provisioning.JobStatus) error {
 		return nil
@@ -575,7 +602,7 @@ func TestJobProgressRecorderFolderValidationFailureTrackingFromWarning(t *testin
 }
 
 func TestJobProgressRecorderHasDirPathFailedCreation(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 
 	// Create a progress recorder
 	mockProgressFn := func(ctx context.Context, status provisioning.JobStatus) error {
@@ -616,7 +643,7 @@ func TestJobProgressRecorderHasDirPathFailedCreation(t *testing.T) {
 }
 
 func TestJobProgressRecorderHasDirPathFailedDeletion(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 
 	// Create a progress recorder
 	mockProgressFn := func(ctx context.Context, status provisioning.JobStatus) error {
@@ -658,7 +685,7 @@ func TestJobProgressRecorderHasDirPathFailedDeletion(t *testing.T) {
 }
 
 func TestJobProgressRecorderHasChildPathFailedCreation(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 
 	mockProgressFn := func(ctx context.Context, status provisioning.JobStatus) error {
 		return nil
@@ -703,7 +730,7 @@ func TestJobProgressRecorderHasChildPathFailedCreation(t *testing.T) {
 }
 
 func TestJobProgressRecorderHasChildPathFailedUpdate(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 
 	mockProgressFn := func(ctx context.Context, status provisioning.JobStatus) error {
 		return nil
@@ -809,7 +836,7 @@ func TestJobProgressRecorderHasChildPathFailedUpdate(t *testing.T) {
 }
 
 func TestJobProgressRecorderFailedUpdatesTracking(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 
 	mockProgressFn := func(ctx context.Context, status provisioning.JobStatus) error {
 		return nil
@@ -844,7 +871,7 @@ func TestJobProgressRecorderFailedUpdatesTracking(t *testing.T) {
 }
 
 func TestJobProgressRecorderResetResults(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 
 	// Create a progress recorder
 	mockProgressFn := func(ctx context.Context, status provisioning.JobStatus) error {
@@ -885,7 +912,7 @@ func TestJobProgressRecorderResetResults(t *testing.T) {
 
 func TestJobProgressRecorderLogsWarningsAtWarnLevel(t *testing.T) {
 	logger := newTestLogger()
-	ctx := logging.Context(context.Background(), logger)
+	ctx := logging.Context(t.Context(), logger)
 
 	// Create a progress recorder
 	mockProgressFn := func(ctx context.Context, status provisioning.JobStatus) error {
@@ -921,7 +948,7 @@ func TestJobProgressRecorderLogsWarningsAtWarnLevel(t *testing.T) {
 
 func TestJobProgressRecorderLogsErrorsAtErrorLevel(t *testing.T) {
 	logger := newTestLogger()
-	ctx := logging.Context(context.Background(), logger)
+	ctx := logging.Context(t.Context(), logger)
 
 	// Create a progress recorder
 	mockProgressFn := func(ctx context.Context, status provisioning.JobStatus) error {
@@ -957,7 +984,7 @@ func TestJobProgressRecorderLogsErrorsAtErrorLevel(t *testing.T) {
 
 func TestJobProgressRecorderLogsSuccessAtInfoLevel(t *testing.T) {
 	logger := newTestLogger()
-	ctx := logging.Context(context.Background(), logger)
+	ctx := logging.Context(t.Context(), logger)
 
 	// Create a progress recorder
 	mockProgressFn := func(ctx context.Context, status provisioning.JobStatus) error {
@@ -990,7 +1017,7 @@ func TestJobProgressRecorderLogsSuccessAtInfoLevel(t *testing.T) {
 }
 
 func TestJobProgressRecorderIgnoredActionsDontCountAsErrors(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 
 	// Create a progress recorder
 	mockProgressFn := func(ctx context.Context, status provisioning.JobStatus) error {
@@ -1018,7 +1045,7 @@ func TestJobProgressRecorderIgnoredActionsDontCountAsErrors(t *testing.T) {
 }
 
 func TestJobProgressRecorderResultReasons(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 
 	t.Run("Record accumulates warning reasons from results", func(t *testing.T) {
 		mockProgressFn := func(ctx context.Context, status provisioning.JobStatus) error { return nil }
@@ -1095,7 +1122,7 @@ func TestJobProgressRecorderResultReasons(t *testing.T) {
 }
 
 func TestJobProgressRecorderCompleteWithWarningError(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 	mockProgressFn := func(ctx context.Context, status provisioning.JobStatus) error { return nil }
 
 	t.Run("warning-wrapped error completes in warning state and keeps its message", func(t *testing.T) {
@@ -1130,7 +1157,7 @@ func TestAsWarning(t *testing.T) {
 }
 
 func TestJobProgressRecorderTooManyErrorsConcurrency(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 
 	mockProgressFn := func(ctx context.Context, status provisioning.JobStatus) error { return nil }
 	recorder := NewJobProgressRecorder(mockProgressFn, nil, "").(*jobProgressRecorder)
@@ -1159,7 +1186,7 @@ func TestJobProgressRecorderTooManyErrorsConcurrency(t *testing.T) {
 }
 
 func TestJobProgressRecorder_UnsupportedPathWarningDoesNotBlockFolderCleanup(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 	newRecorder := func() *jobProgressRecorder {
 		return NewJobProgressRecorder(func(context.Context, provisioning.JobStatus) error { return nil }, nil, "").(*jobProgressRecorder)
 	}
@@ -1196,4 +1223,74 @@ func TestJobProgressRecorder_UnsupportedPathWarningDoesNotBlockFolderCleanup(t *
 
 		assert.True(t, recorder.HasDirPathFailedDeletion("old/"))
 	})
+}
+
+func TestJobProgressRecorderResetResultsKeepsOnlyTheWarnings(t *testing.T) {
+	ctx := t.Context()
+	recorder := NewJobProgressRecorder(func(context.Context, provisioning.JobStatus) error { return nil }, nil, "").(*jobProgressRecorder)
+
+	folderGVK := schema.GroupVersionKind{Group: "folder.grafana.app", Kind: "Folder"}
+	dashboardGVK := schema.GroupVersionKind{Group: "dashboard.grafana.app", Kind: "Dashboard"}
+	recorder.Record(ctx, NewGVKResult("folder-a", folderGVK).WithAction(repository.FileActionCreated).Build())
+	recorder.Record(ctx, NewGVKResult("folder-b", folderGVK).WithAction(repository.FileActionIgnored).WithWarning(assert.AnError).Build())
+	recorder.Record(ctx, NewGVKResult("dash-1", dashboardGVK).WithAction(repository.FileActionCreated).Build())
+
+	recorder.ResetResults(true)
+
+	recorder.mu.RLock()
+	defer recorder.mu.RUnlock()
+	require.Len(t, recorder.summaries, 1)
+	folders := recorder.summaries["folder.grafana.app:Folder"]
+	require.NotNil(t, folders)
+	assert.Equal(t, int64(1), folders.Warning)
+	assert.Len(t, folders.Warnings, 1)
+	assert.Zero(t, folders.Create)
+	assert.Zero(t, folders.Write)
+	assert.Zero(t, folders.TotalChanges)
+}
+
+func TestJobProgressRecorderRestoreWarnings(t *testing.T) {
+	ctx := t.Context()
+	recorder := NewJobProgressRecorder(func(context.Context, provisioning.JobStatus) error { return nil }, nil, "")
+
+	folderGVK := schema.GroupVersionKind{Group: "folder.grafana.app", Kind: "Folder"}
+	dashboardGVK := schema.GroupVersionKind{Group: "dashboard.grafana.app", Kind: "Dashboard"}
+	recorder.Record(ctx, NewGVKResult("folder-a", folderGVK).WithAction(repository.FileActionCreated).Build())
+	recorder.Record(ctx, NewGVKResult("dash-1", dashboardGVK).WithAction(repository.FileActionCreated).Build())
+	recorder.Record(ctx, NewGVKResult("dash-2", dashboardGVK).WithAction(repository.FileActionIgnored).WithWarning(assert.AnError).Build())
+
+	warnings := recorder.WarningSummaries()
+	require.Len(t, warnings, 1)
+	assert.Equal(t, "Dashboard", warnings[0].Kind)
+	assert.Equal(t, int64(1), warnings[0].Warning)
+	assert.Len(t, warnings[0].Warnings, 1)
+	assert.Zero(t, warnings[0].Create)
+
+	recorder.ResetResults(false)
+	recorder.Record(ctx, NewGVKResult("folder-a", folderGVK).WithAction(repository.FileActionUpdated).Build())
+
+	// The pull sets the repository status from this state, so it must not see the export warnings.
+	pullStatus := recorder.Complete(ctx, nil)
+	assert.Equal(t, provisioning.JobStateSuccess, pullStatus.State)
+	assert.Empty(t, pullStatus.Warnings)
+
+	recorder.RestoreWarnings(warnings)
+
+	jobStatus := recorder.Complete(ctx, nil)
+	assert.Equal(t, provisioning.JobStateWarning, jobStatus.State)
+	assert.Len(t, jobStatus.Warnings, 1)
+	require.Len(t, jobStatus.Summary, 2)
+	for _, summary := range jobStatus.Summary {
+		switch summary.Kind {
+		case "Folder":
+			assert.Equal(t, int64(1), summary.Update)
+			assert.Zero(t, summary.Create)
+			assert.Zero(t, summary.Warning)
+		case "Dashboard":
+			assert.Equal(t, int64(1), summary.Warning)
+			assert.Zero(t, summary.Create)
+		default:
+			t.Fatalf("unexpected kind %q", summary.Kind)
+		}
+	}
 }

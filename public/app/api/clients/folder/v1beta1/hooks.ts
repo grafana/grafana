@@ -24,6 +24,7 @@ import {
   AnnoKeyCreatedBy,
   AnnoKeyFolder,
   AnnoKeyGrantPermissions,
+  AnnoKeyManagerAllowsEdits,
   AnnoKeyManagerIdentity,
   AnnoKeyManagerKind,
   AnnoKeyUpdatedBy,
@@ -457,6 +458,7 @@ const appPlatformFolderToLegacyFolder = (
     // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
     managedBy: annotations?.[AnnoKeyManagerKind] as ManagerKind,
     managerId: annotations?.[AnnoKeyManagerIdentity],
+    managerAllowsEdits: annotations?.[AnnoKeyManagerAllowsEdits] === 'true',
     parentUid: annotations?.[AnnoKeyFolder],
     version: generation || 1,
     hasAcl: false,

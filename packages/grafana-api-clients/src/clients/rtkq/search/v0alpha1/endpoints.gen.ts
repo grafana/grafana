@@ -111,8 +111,13 @@ export type ExistsPredicate = {
 };
 export type FilterPredicate = {
   field: string;
-  /** Operator is "In", "NotIn" or "All" in v1. "In" matches any of the values, "NotIn" excludes all of them, and "All" requires the field to hold every value, which only a field holding a list of values can do. */
-  operator: string;
+  /** Operator is "In", "NotIn" or "All" in v1. "In" matches any of the values, "NotIn" excludes all of them, and "All" requires the field to hold every value, which only a field holding a list of values can do.
+    
+    Possible enum values:
+     - `"All"` requires the resources whose field holds every one of the values, which only a field holding a list of values can do.
+     - `"In"` keeps the resources whose field matches any of the values.
+     - `"NotIn"` keeps the resources whose field matches none of them. */
+  operator: 'All' | 'In' | 'NotIn';
   values: string[];
 };
 export type RangePredicate = {
@@ -200,7 +205,7 @@ export type HybridSearchResults = {
   kind?: string;
 };
 export type HybridSearchFilter = {
-  /** Field is uid or folder for all resources. A single dashboard resource type additionally supports datasource_uid and language (promql, logql, traceql or sql). Searches across multiple types support only uid and folder. */
+  /** Field can be uid for any resource or folder for namespaced resources. When a search includes dashboards, lifecycle accepts draft (draft dashboards only) or all (draft and published dashboards). Omitting lifecycle excludes drafts. In mixed searches, lifecycle applies only to dashboards. Dashboard-only searches also support datasource_uid and language (promql, logql, traceql or sql). */
   field: string;
   /** Values must contain at least one value. Values containing '*' are rejected. An empty folder value matches resources in the root folder. */
   values: string[];

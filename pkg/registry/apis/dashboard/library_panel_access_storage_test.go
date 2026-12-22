@@ -16,9 +16,46 @@ import (
 	requestcontext "k8s.io/apiserver/pkg/endpoints/request"
 	"k8s.io/apiserver/pkg/registry/rest"
 
+	dashv0 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v0alpha1"
+	common "github.com/grafana/grafana/pkg/apimachinery/apis/common/v0alpha1"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 )
+
+func TestLibraryPanelSettingsPrecedence(t *testing.T) {
+	type settings = map[string]any
+	first, second, empty := settings{"value": int64(1)}, settings{"value": int64(2)}, settings{}
+	object := func(spec, status settings) *dashv0.LibraryPanel {
+		p := &dashv0.LibraryPanel{Status: &dashv0.LibraryPanelStatus{Warnings: []string{"keep"}}}
+		if spec != nil {
+			p.Spec.AdditionalProperties = &common.Unstructured{Object: spec}
+		}
+		p.Status.Missing.Object = status
+		return p
+	}
+	for _, tc := range []struct {
+		name                                   string
+		oldSpec, oldStatus, spec, status, want settings
+	}{
+		{"legacy create", nil, nil, nil, first, first},
+		{"status absent after spec-only storage", first, nil, nil, nil, first},
+		{"old status wins over stale mirror", second, first, nil, nil, first},
+		{"clear spec-only storage through status", first, nil, first, empty, empty},
+		{"updated mirror wins over stale status", first, first, second, first, second},
+		{"explicit empty mirror", first, first, empty, first, empty},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			before, after := object(tc.oldSpec, tc.oldStatus), object(tc.spec, tc.status)
+			snapshot := before.DeepCopy()
+			syncLibraryPanelSettings(after, before)
+			require.Equal(t, snapshot, before)
+			require.Equal(t, tc.want, after.Status.Missing.Object)
+			require.NotNil(t, after.Spec.AdditionalProperties)
+			require.Equal(t, tc.want, after.Spec.AdditionalProperties.Object)
+			require.Equal(t, []string{"keep"}, after.Status.Warnings)
+		})
+	}
+}
 
 func TestLibraryPanelAccessStorageMaterializesAndAuthorizesUpdate(t *testing.T) {
 	oldPanel := testLibraryPanel("panel-a", "source")
@@ -47,7 +84,7 @@ func TestLibraryPanelAccessStorageMaterializesAndAuthorizesUpdate(t *testing.T) 
 		return updated, nil
 	})
 
-	ctx := requestcontext.WithNamespace(context.Background(), "stacks-1")
+	ctx := requestcontext.WithNamespace(t.Context(), "stacks-1")
 	updated, created, err := storage.Update(ctx, oldPanel.GetName(), patchInfo, nil, nil, false, &metav1.UpdateOptions{})
 	require.NoError(t, err)
 	require.False(t, created)
@@ -84,14 +121,14 @@ func TestLibraryPanelAccessStorageRejectsDeniedWrites(t *testing.T) {
 		func(context.Context, runtime.Object) error { return nil },
 	)
 
-	_, err := storage.Create(context.Background(), panel, nil, &metav1.CreateOptions{})
+	_, err := storage.Create(t.Context(), panel, nil, &metav1.CreateOptions{})
 	require.ErrorIs(t, err, denied)
 
-	_, _, err = storage.Update(context.Background(), panel.GetName(), rest.DefaultUpdatedObjectInfo(panel.DeepCopy()), nil, nil, false, &metav1.UpdateOptions{})
+	_, _, err = storage.Update(t.Context(), panel.GetName(), rest.DefaultUpdatedObjectInfo(panel.DeepCopy()), nil, nil, false, &metav1.UpdateOptions{})
 	require.ErrorIs(t, err, denied)
 	require.False(t, backend.updateCalled)
 
-	_, _, err = storage.Delete(context.Background(), panel.GetName(), nil, &metav1.DeleteOptions{})
+	_, _, err = storage.Delete(t.Context(), panel.GetName(), nil, &metav1.DeleteOptions{})
 	require.ErrorIs(t, err, denied)
 	require.False(t, backend.deleteCalled)
 }
@@ -117,7 +154,7 @@ func TestLibraryPanelAccessStorageRejectsConnectedDelete(t *testing.T) {
 		func(context.Context, runtime.Object) error { return nil },
 	)
 
-	ctx := requestcontext.WithNamespace(context.Background(), "stacks-1")
+	ctx := requestcontext.WithNamespace(t.Context(), "stacks-1")
 	_, _, err := storage.Delete(ctx, panel.GetName(), nil, &metav1.DeleteOptions{})
 	require.ErrorIs(t, err, connected)
 	require.Equal(t, panel.GetName(), validatedName)
@@ -145,7 +182,7 @@ func TestLibraryPanelAccessStorageDeleteLookupDoesNotRequireCallerReadAccess(t *
 		func(context.Context, runtime.Object) error { return nil },
 	)
 
-	ctx := requestcontext.WithNamespace(context.Background(), "stacks-1")
+	ctx := requestcontext.WithNamespace(t.Context(), "stacks-1")
 	ctx = identity.WithRequester(ctx, &identity.StaticRequester{OrgID: 1})
 	_, deleted, err := storage.Delete(ctx, panel.GetName(), nil, &metav1.DeleteOptions{})
 	require.NoError(t, err)
@@ -176,11 +213,11 @@ func TestLibraryPanelAccessStorageValidatesDestinationFolder(t *testing.T) {
 		},
 	)
 
-	_, err := storage.Create(context.Background(), testLibraryPanel("new-panel", "missing"), nil, &metav1.CreateOptions{})
+	_, err := storage.Create(t.Context(), testLibraryPanel("new-panel", "missing"), nil, &metav1.CreateOptions{})
 	require.ErrorIs(t, err, folderErr)
 
 	patchInfo := rest.DefaultUpdatedObjectInfo(testLibraryPanel("panel-a", "missing"))
-	_, _, err = storage.Update(context.Background(), oldPanel.GetName(), patchInfo, nil, nil, false, &metav1.UpdateOptions{})
+	_, _, err = storage.Update(t.Context(), oldPanel.GetName(), patchInfo, nil, nil, false, &metav1.UpdateOptions{})
 	require.ErrorIs(t, err, folderErr)
 	require.Equal(t, 2, validated)
 	require.False(t, backend.updateCalled)
@@ -202,7 +239,7 @@ func TestLibraryPanelAccessStoragePreservesWatchSupport(t *testing.T) {
 
 	watcher, ok := storage.(rest.Watcher)
 	require.True(t, ok)
-	actual, err := watcher.Watch(context.Background(), &metainternalversion.ListOptions{})
+	actual, err := watcher.Watch(t.Context(), &metainternalversion.ListOptions{})
 	require.NoError(t, err)
 	require.Same(t, expected, actual)
 }
@@ -260,7 +297,7 @@ func TestLibraryPanelAccessStorageAuthorizesCreateOnUpdate(t *testing.T) {
 		},
 	)
 
-	ctx := requestcontext.WithNamespace(context.Background(), "stacks-1")
+	ctx := requestcontext.WithNamespace(t.Context(), "stacks-1")
 	_, created, err := storage.Update(ctx, panel.GetName(), rest.DefaultUpdatedObjectInfo(panel), nil, nil, false, &metav1.UpdateOptions{})
 	require.NoError(t, err)
 	require.True(t, created)
@@ -285,7 +322,7 @@ func TestLibraryPanelAccessStorageRejectsDeniedCreateOnUpdate(t *testing.T) {
 		func(context.Context, runtime.Object) error { return nil },
 	)
 
-	_, _, err := storage.Update(context.Background(), panel.GetName(), rest.DefaultUpdatedObjectInfo(panel), nil, nil, false, &metav1.UpdateOptions{})
+	_, _, err := storage.Update(t.Context(), panel.GetName(), rest.DefaultUpdatedObjectInfo(panel), nil, nil, false, &metav1.UpdateOptions{})
 	require.ErrorIs(t, err, denied)
 	require.False(t, backend.updateCalled)
 }
@@ -306,7 +343,7 @@ func TestLibraryPanelAccessStorageCreateOnUpdateRetriesWhenPanelAppears(t *testi
 		func(context.Context, runtime.Object) error { return nil },
 	)
 
-	_, _, err := storage.Update(context.Background(), panel.GetName(), rest.DefaultUpdatedObjectInfo(panel), nil, nil, false, &metav1.UpdateOptions{})
+	_, _, err := storage.Update(t.Context(), panel.GetName(), rest.DefaultUpdatedObjectInfo(panel), nil, nil, false, &metav1.UpdateOptions{})
 	require.True(t, apierrors.IsConflict(err), "a racing create must not become an unauthorized update: %v", err)
 }
 

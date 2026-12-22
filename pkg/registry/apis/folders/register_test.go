@@ -2,10 +2,13 @@ package folders
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -31,10 +34,13 @@ import (
 	"k8s.io/client-go/dynamic"
 	dynamicfake "k8s.io/client-go/dynamic/fake"
 	clientrest "k8s.io/client-go/rest"
+	k8stesting "k8s.io/client-go/testing"
 	basecompatibility "k8s.io/component-base/compatibility"
 
 	"github.com/grafana/authlib/authn"
 	authtypes "github.com/grafana/authlib/types"
+	dashv1 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v1"
+	dashv2beta1 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v2beta1"
 	folders "github.com/grafana/grafana/apps/folder/pkg/apis/folder/v1"
 	pending "github.com/grafana/grafana/apps/folder/pkg/apis/folder/v1alpha1"
 	foldersv1beta1 "github.com/grafana/grafana/apps/folder/pkg/apis/folder/v1beta1"
@@ -45,6 +51,7 @@ import (
 	"github.com/grafana/grafana/pkg/infra/tracing"
 	"github.com/grafana/grafana/pkg/registry/apis/iam/resourcepermission/rpclient"
 	"github.com/grafana/grafana/pkg/services/accesscontrol"
+	"github.com/grafana/grafana/pkg/services/apiserver"
 	apiserverbuilder "github.com/grafana/grafana/pkg/services/apiserver/builder"
 	"github.com/grafana/grafana/pkg/services/apiserver/keysroutes"
 	"github.com/grafana/grafana/pkg/services/apiserver/restoptions"
@@ -58,6 +65,7 @@ import (
 )
 
 func TestPendingClientConditionalCleanupThroughAPI(t *testing.T) {
+	setOpenFeatureToggles(t, map[string]bool{featuremgmt.FlagFolderAsyncCascadeDeleteThroughController: false})
 	b := NewAPIService(nil, nil, featuremgmt.WithFeatures(), nil, nil, nil, nil, 4, nil, WithPendingDeletionResourceEnabled(true))
 	scheme := runtime.NewScheme()
 	metav1.AddToGroupVersion(scheme, schema.GroupVersion{Version: "v1"})
@@ -140,6 +148,7 @@ func TestFolderAPIBuilder_PendingDeletionSchema(t *testing.T) {
 func TestFolderAPIBuilder_PendingDeletionStorage(t *testing.T) {
 	for _, enabled := range []bool{false, true} {
 		t.Run(fmt.Sprint(enabled), func(t *testing.T) {
+			setOpenFeatureToggles(t, map[string]bool{featuremgmt.FlagFolderAsyncCascadeDeleteThroughController: false})
 			b := NewAPIService(nil, nil, featuremgmt.WithFeatures(), nil, nil, nil, nil, 4, nil, WithPendingDeletionResourceEnabled(enabled))
 			scheme := runtime.NewScheme()
 			require.NoError(t, b.InstallSchema(scheme))
@@ -239,6 +248,7 @@ func TestPendingDeleteUIDNamesThroughStorage(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			uid := tc.uid
+			setOpenFeatureToggles(t, map[string]bool{featuremgmt.FlagFolderAsyncCascadeDeleteThroughController: false})
 			b := NewAPIService(nil, nil, featuremgmt.WithFeatures(), nil, nil, nil, nil, 4, nil, WithPendingDeletionResourceEnabled(true))
 			scheme := runtime.NewScheme()
 			require.NoError(t, b.InstallSchema(scheme))
@@ -344,6 +354,54 @@ func TestFolderAPIBuilder_PendingDeletionWriterMatrix(t *testing.T) {
 	}
 }
 
+func TestFolderAPIBuilder_AsyncCascadeRegistersPendingDeletion(t *testing.T) {
+	for _, configured := range []bool{false, true} {
+		for _, async := range []bool{false, true} {
+			t.Run(fmt.Sprintf("configured=%t/async=%t", configured, async), func(t *testing.T) {
+				setOpenFeatureToggles(t, map[string]bool{featuremgmt.FlagFolderAsyncCascadeDeleteThroughController: async})
+				b := NewAPIService(nil, nil, featuremgmt.WithFeatures(), nil, nil, nil, nil, 4, nil, WithPendingDeletionResourceEnabled(configured))
+				require.Equal(t, configured || async, slices.Contains(b.GetGroupVersions(), pending.PendingFolderDeletionResourceInfo.GroupVersion()))
+			})
+		}
+	}
+}
+
+// Async cascade implies the pending writes, but only when the resource was registered at startup; a
+// flag turned on later must not make every delete fail for lack of it.
+func TestFolderAPIBuilder_AsyncCascadeImpliesPendingWrites(t *testing.T) {
+	for _, asyncAtStartup := range []bool{false, true} {
+		t.Run(fmt.Sprintf("asyncAtStartup=%t", asyncAtStartup), func(t *testing.T) {
+			setOpenFeatureToggles(t, map[string]bool{featuremgmt.FlagFolderAsyncCascadeDeleteThroughController: asyncAtStartup})
+			b := NewAPIService(&recordingAccessClient{}, nil, featuremgmt.WithFeatures(), nil, nil, nil, nil, 4, &recordingContentsDeleter{})
+			b.searcher = &fakeCascadeSearcher{}
+			scheme := runtime.NewScheme()
+			require.NoError(t, b.InstallSchema(scheme))
+			codecs := serializer.NewCodecFactory(scheme)
+			opts, err := restoptions.NewRESTOptionsGetterMemory(storagebackend.Config{Codec: codecs.LegacyCodec(b.GetGroupVersions()...)}, nil)
+			require.NoError(t, err)
+			info := genericapiserver.NewDefaultAPIGroupInfo(folders.GROUP, scheme, metav1.ParameterCodec, codecs)
+			require.NoError(t, b.UpdateAPIGroupInfo(&info, apiserverbuilder.APIGroupOptions{Scheme: scheme, OptsGetter: opts}))
+			setOpenFeatureToggles(t, map[string]bool{featuremgmt.FlagFolderAsyncCascadeDeleteThroughController: true})
+
+			ctx := identity.WithRequester(request.WithNamespace(t.Context(), "default"), &identity.StaticRequester{UserUID: "user", OrgID: 1})
+			store := info.VersionedResourcesStorageMap["v1"]["folders"].(grafanarest.Storage)
+			obj, err := store.Create(ctx, &folders.Folder{ObjectMeta: metav1.ObjectMeta{Name: "reports", Namespace: "default"}, Spec: folders.FolderSpec{Title: "Reports"}}, nil, &metav1.CreateOptions{})
+			require.NoError(t, err)
+			created := obj.(*folders.Folder)
+
+			_, _, err = store.Delete(ctx, created.Name, rest.ValidateAllObjectFunc, &metav1.DeleteOptions{})
+			require.NoError(t, err)
+			if !asyncAtStartup {
+				require.Nil(t, b.pendingDeletionStore)
+				return
+			}
+			entry, err := b.pendingDeletionStore.Get(ctx, created.Name+"-"+string(created.UID), &metav1.GetOptions{})
+			require.NoError(t, err)
+			require.Equal(t, created.Name, entry.(*pending.PendingFolderDeletion).Spec.FolderName)
+		})
+	}
+}
+
 func TestFolderAPIBuilder_PendingDeletionAuthorization(t *testing.T) {
 	service := authn.NewAccessTokenAuthInfo(authn.Claims[authn.AccessTokenClaims]{
 		Rest: authn.AccessTokenClaims{Permissions: []string{"folder.grafana.app/pendingfolderdeletions:create"}},
@@ -357,13 +415,13 @@ func TestFolderAPIBuilder_PendingDeletionAuthorization(t *testing.T) {
 		verb string
 		want authorizer.Decision
 	}{
-		{"no identity", context.Background(), "create", authorizer.DecisionDeny},
-		{"user", identity.WithRequester(context.Background(), &identity.StaticRequester{Type: authtypes.TypeUser}), "create", authorizer.DecisionDeny},
-		{"user-created service account", identity.WithRequester(context.Background(), &identity.StaticRequester{Type: authtypes.TypeServiceAccount}), "create", authorizer.DecisionDeny},
-		{"embedded service", identity.WithServiceIdentityContext(context.Background(), 1), "create", authorizer.DecisionAllow},
-		{"direct service", authtypes.WithAuthInfo(context.Background(), service), "create", authorizer.DecisionAllow},
-		{"wrong verb permission", authtypes.WithAuthInfo(context.Background(), service), "delete", authorizer.DecisionDeny},
-		{"delegated user", authtypes.WithAuthInfo(context.Background(), delegated), "create", authorizer.DecisionDeny},
+		{"no identity", t.Context(), "create", authorizer.DecisionDeny},
+		{"user", identity.WithRequester(t.Context(), &identity.StaticRequester{Type: authtypes.TypeUser}), "create", authorizer.DecisionDeny},
+		{"user-created service account", identity.WithRequester(t.Context(), &identity.StaticRequester{Type: authtypes.TypeServiceAccount}), "create", authorizer.DecisionDeny},
+		{"embedded service", identity.WithServiceIdentityContext(t.Context(), 1), "create", authorizer.DecisionAllow},
+		{"direct service", authtypes.WithAuthInfo(t.Context(), service), "create", authorizer.DecisionAllow},
+		{"wrong verb permission", authtypes.WithAuthInfo(t.Context(), service), "delete", authorizer.DecisionDeny},
+		{"delegated user", authtypes.WithAuthInfo(t.Context(), delegated), "create", authorizer.DecisionDeny},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			decision, _, _ := (&FolderAPIBuilder{}).GetAuthorizer().Authorize(tc.ctx, authorizer.AttributesRecord{
@@ -414,8 +472,8 @@ func TestFolderAPIBuilder_PendingDeletionAdmission(t *testing.T) {
 			}
 			attrs := admission.NewAttributesRecord(obj, old, pending.SchemeGroupVersion.WithKind("PendingFolderDeletion"), "default", obj.Name,
 				pending.SchemeGroupVersion.WithResource("pendingfolderdeletions"), "", op, nil, false, nil)
-			require.NoError(t, builder.Mutate(context.Background(), attrs, nil))
-			err := builder.Validate(context.Background(), attrs, nil)
+			require.NoError(t, builder.Mutate(t.Context(), attrs, nil))
+			err := builder.Validate(t.Context(), attrs, nil)
 			if tc.wantField != "" {
 				require.True(t, apierrors.IsInvalid(err), "expected validation status, got %v", err)
 				var status *apierrors.StatusError
@@ -453,8 +511,8 @@ func TestFolderDefaultResourcePermissionsUseRPClient(t *testing.T) {
 		b := &FolderAPIBuilder{resourcePermissions: rpclient.New(rpclient.Static(resourceClient), gr)}
 		_, meta := newFolder("root-uid", "")
 		id := &identity.StaticRequester{Type: authtypes.TypeUser, UserUID: "user-123"}
-		require.NoError(t, b.setDefaultFolderPermissions(context.Background(), nil, id, meta))
-		rp, err := resourceClient.Namespace("org-7").Get(context.Background(), rpclient.Name(gr, "root-uid"), metav1.GetOptions{})
+		require.NoError(t, b.setDefaultFolderPermissions(t.Context(), nil, id, meta))
+		rp, err := resourceClient.Namespace("org-7").Get(t.Context(), rpclient.Name(gr, "root-uid"), metav1.GetOptions{})
 		require.NoError(t, err)
 		permissions, found, err := unstructured.NestedSlice(rp.Object, "spec", "permissions")
 		require.NoError(t, err)
@@ -471,17 +529,17 @@ func TestFolderDefaultResourcePermissionsUseRPClient(t *testing.T) {
 		resourceClient := dyn.Resource(gvr)
 		b := &FolderAPIBuilder{resourcePermissions: rpclient.New(rpclient.Static(resourceClient), gr)}
 		_, meta := newFolder("nested-uid", "parent-uid")
-		require.NoError(t, b.setDefaultFolderPermissions(context.Background(), nil, &identity.StaticRequester{Type: authtypes.TypeUser, UserUID: "user-123"}, meta))
+		require.NoError(t, b.setDefaultFolderPermissions(t.Context(), nil, &identity.StaticRequester{Type: authtypes.TypeUser, UserUID: "user-123"}, meta))
 		require.Empty(t, dyn.Actions())
 		_, rootMeta := newFolder("root-uid", "")
-		require.NoError(t, (&FolderAPIBuilder{}).setDefaultFolderPermissions(context.Background(), nil, &identity.StaticRequester{}, rootMeta))
+		require.NoError(t, (&FolderAPIBuilder{}).setDefaultFolderPermissions(t.Context(), nil, &identity.StaticRequester{}, rootMeta))
 		require.Empty(t, dyn.Actions())
 	})
 
 	t.Run("after delete removes the matching permission", func(t *testing.T) {
 		rpName := rpclient.Name(gr, "root-uid")
 		dyn := newClient()
-		_, err := dyn.Resource(gvr).Namespace("org-7").Create(context.Background(), &unstructured.Unstructured{Object: map[string]any{
+		_, err := dyn.Resource(gvr).Namespace("org-7").Create(t.Context(), &unstructured.Unstructured{Object: map[string]any{
 			"apiVersion": iamv0.ResourcePermissionInfo.GroupVersion().String(), "kind": "ResourcePermission",
 			"metadata": map[string]any{"name": rpName, "namespace": "org-7"},
 		}}, metav1.CreateOptions{})
@@ -490,9 +548,148 @@ func TestFolderDefaultResourcePermissionsUseRPClient(t *testing.T) {
 		b := &FolderAPIBuilder{resourcePermissions: rpclient.New(rpclient.Static(resourceClient), gr)}
 		obj, _ := newFolder("root-uid", "")
 		b.afterDelete(obj, &metav1.DeleteOptions{})
-		_, err = resourceClient.Namespace("org-7").Get(context.Background(), rpName, metav1.GetOptions{})
+		_, err = resourceClient.Namespace("org-7").Get(t.Context(), rpName, metav1.GetOptions{})
 		require.True(t, apierrors.IsNotFound(err))
 	})
+}
+
+func TestFolderAPIBuilder_DashboardAppClients(t *testing.T) {
+	getters := []struct {
+		name string
+		get  func(*FolderAPIBuilder, context.Context) (*dynamic.NamespaceableResourceInterface, error)
+		gvr  schema.GroupVersionResource
+	}{
+		{"dashboards", (*FolderAPIBuilder).dashboardClient, dashv1.DashboardResourceInfo.GroupVersionResource()},
+		{"variables", (*FolderAPIBuilder).variableClient, dashv2beta1.VariableResourceInfo.GroupVersionResource()},
+		{"dashboard preferences", (*FolderAPIBuilder).dashboardPreferencesClient, prefsGVR},
+	}
+
+	t.Run("builds each client once from the rest config, for its own resource", func(t *testing.T) {
+		var (
+			mu    sync.Mutex
+			paths []string
+		)
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			mu.Lock()
+			paths = append(paths, r.URL.Path)
+			mu.Unlock()
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"kind":"Status","apiVersion":"v1","status":"Success"}`))
+		}))
+		t.Cleanup(srv.Close)
+		calls := 0
+		b := &FolderAPIBuilder{cascadeConfigProvider: apiserver.RestConfigProviderFunc(func(context.Context) (*clientrest.Config, error) {
+			calls++
+			return &clientrest.Config{Host: srv.URL}, nil
+		})}
+
+		want := make([]string, 0, len(getters))
+		for _, g := range getters {
+			client, err := g.get(b, t.Context())
+			require.NoError(t, err, g.name)
+			again, err := g.get(b, t.Context())
+			require.NoError(t, err, g.name)
+			require.Same(t, client, again, g.name)
+			require.NoError(t, (*client).Namespace("org-7").Delete(t.Context(), "x", metav1.DeleteOptions{}), g.name)
+			want = append(want, fmt.Sprintf("/apis/%s/%s/namespaces/org-7/%s/x", g.gvr.Group, g.gvr.Version, g.gvr.Resource))
+		}
+		require.Equal(t, len(getters), calls)
+		mu.Lock()
+		defer mu.Unlock()
+		require.Equal(t, want, paths)
+	})
+
+	t.Run("returns the injected client without a rest config provider", func(t *testing.T) {
+		dyn := newDashboardPreferencesFake()
+		injected := make([]dynamic.NamespaceableResourceInterface, len(getters))
+		for i, g := range getters {
+			injected[i] = dyn.Resource(g.gvr)
+		}
+		b := &FolderAPIBuilder{dashboardSvc: &injected[0], variableSvc: &injected[1], dashboardPreferencesSvc: &injected[2]}
+		for i, g := range getters {
+			client, err := g.get(b, t.Context())
+			require.NoError(t, err, g.name)
+			require.Same(t, &injected[i], client, g.name)
+
+			client, err = g.get(&FolderAPIBuilder{}, t.Context())
+			require.NoError(t, err, g.name)
+			require.Nil(t, client, g.name)
+		}
+	})
+
+	t.Run("a rest config error is returned and the next call builds the client", func(t *testing.T) {
+		fail := true
+		b := &FolderAPIBuilder{cascadeConfigProvider: apiserver.RestConfigProviderFunc(func(context.Context) (*clientrest.Config, error) {
+			if fail {
+				return nil, errors.New("not ready")
+			}
+			return &clientrest.Config{Host: "http://localhost"}, nil
+		})}
+		for _, g := range getters {
+			fail = true
+			_, err := g.get(b, t.Context())
+			require.ErrorContains(t, err, "get rest config: not ready", g.name)
+
+			fail = false
+			client, err := g.get(b, t.Context())
+			require.NoError(t, err, g.name)
+			require.NotNil(t, client, g.name)
+		}
+	})
+}
+
+// The three dashboard app clients have one type, so a mixed-up or missing client where the cascade
+// storage is built only shows up as a delete sent to the wrong resource, or not sent.
+func TestUpdateAPIGroupInfo_CascadeSweepsUseTheirOwnClients(t *testing.T) {
+	dashboardsGVR := dashv1.DashboardResourceInfo.GroupVersionResource()
+	variablesGVR := dashv2beta1.VariableResourceInfo.GroupVersionResource()
+	dyn := dynamicfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(), map[schema.GroupVersionResource]string{
+		dashboardsGVR: "DashboardList", variablesGVR: "VariableList", prefsGVR: "DashboardPreferencesList",
+	})
+	dashboards, variables, preferences := dyn.Resource(dashboardsGVR), dyn.Resource(variablesGVR), dyn.Resource(prefsGVR)
+	b := &FolderAPIBuilder{
+		searcher: &fakeCascadeSearcher{
+			dashboardsByFolder: map[string][]string{"f1": {"d1"}},
+			variablesByFolder:  map[string][]string{"f1": {"v1"}},
+		},
+		dashboardSvc:            &dashboards,
+		variableSvc:             &variables,
+		dashboardPreferencesSvc: &preferences,
+	}
+	scheme := runtime.NewScheme()
+	require.NoError(t, b.InstallSchema(scheme))
+	optsGetter, err := restoptions.NewRESTOptionsGetterMemory(storagebackend.Config{
+		Codec: serializer.NewCodecFactory(scheme).LegacyCodec(folders.FolderResourceInfo.GroupVersion()),
+	}, nil)
+	require.NoError(t, err)
+	info := genericapiserver.NewDefaultAPIGroupInfo(folders.GROUP, scheme, metav1.ParameterCodec, serializer.NewCodecFactory(scheme))
+
+	require.NoError(t, b.UpdateAPIGroupInfo(&info, apiserverbuilder.APIGroupOptions{Scheme: scheme, OptsGetter: optsGetter}))
+
+	type cascadeSweeps interface {
+		deleteDashboardsInFolder(ctx context.Context, namespace, folderUID string, options *metav1.DeleteOptions) error
+		deleteVariablesInFolder(ctx context.Context, namespace, folderUID string, options *metav1.DeleteOptions) error
+		deleteDashboardPreferencesOfFolder(ctx context.Context, namespace, folderUID string, options *metav1.DeleteOptions) error
+	}
+	require.NotEmpty(t, info.VersionedResourcesStorageMap)
+	for version, storage := range info.VersionedResourcesStorageMap {
+		sweeps, ok := storage["folders"].(cascadeSweeps)
+		require.True(t, ok, "version %s: the folder storage must be the cascade storage, got %T", version, storage["folders"])
+		dyn.ClearActions()
+		ctx := t.Context()
+
+		require.NoError(t, sweeps.deleteDashboardsInFolder(ctx, "default", "f1", &metav1.DeleteOptions{}), version)
+		require.NoError(t, sweeps.deleteVariablesInFolder(ctx, "default", "f1", &metav1.DeleteOptions{}), version)
+		require.NoError(t, sweeps.deleteDashboardPreferencesOfFolder(ctx, "default", "f1", &metav1.DeleteOptions{}), version)
+
+		var deletes []string
+		for _, a := range dyn.Actions() {
+			if d, ok := a.(k8stesting.DeleteAction); ok {
+				deletes = append(deletes, d.GetResource().Resource+"/"+d.GetName())
+			}
+		}
+		require.Equal(t, []string{"dashboards/d1", "variables/v1", "dashboardpreferences/folder-f1"}, deletes, "version %s", version)
+	}
 }
 
 func TestFolderAPIBuilder_Validate_Create(t *testing.T) {
@@ -628,7 +825,7 @@ func TestFolderAPIBuilder_Validate_Create(t *testing.T) {
 				tt.setupFn(us)
 			}
 
-			err := b.Validate(request.WithNamespace(context.Background(), "stacks-123"), admission.NewAttributesRecord(
+			err := b.Validate(request.WithNamespace(t.Context(), "stacks-123"), admission.NewAttributesRecord(
 				tt.input.obj,
 				nil,
 				folders.SchemeGroupVersion.WithKind("folder"),
@@ -687,7 +884,7 @@ func TestFolderAPIBuilder_Validate_CreateMissingParent(t *testing.T) {
 					},
 					Spec: folders.FolderSpec{Title: "child"},
 				}
-				err := b.Validate(request.WithNamespace(context.Background(), "default"), admission.NewAttributesRecord(
+				err := b.Validate(request.WithNamespace(t.Context(), "default"), admission.NewAttributesRecord(
 					obj, nil, folders.SchemeGroupVersion.WithKind("Folder"), "default", obj.Name,
 					folders.SchemeGroupVersion.WithResource("folders"), "", admission.Create,
 					nil, dryRun, &user.SignedInUser{},
@@ -843,7 +1040,7 @@ func TestFolderAPIBuilder_Validate_Delete(t *testing.T) {
 				searcher: sm,
 			}
 
-			err := b.Validate(context.Background(), admission.NewAttributesRecord(
+			err := b.Validate(t.Context(), admission.NewAttributesRecord(
 				nil,
 				obj,
 				folders.SchemeGroupVersion.WithKind("folder"),
@@ -865,6 +1062,89 @@ func TestFolderAPIBuilder_Validate_Delete(t *testing.T) {
 			require.NoError(t, err)
 		})
 	}
+}
+
+func TestTerminatingLabelIsRecognizedByTheFolderModule(t *testing.T) {
+	// The folder module keeps its own copy of the label, as it pins an older apimachinery.
+	f := &folders.Folder{ObjectMeta: metav1.ObjectMeta{Name: "f", Labels: map[string]string{utils.LabelKeyFolderTerminating: utils.LabelValueFolderTerminating}}}
+	meta, err := utils.MetaAccessor(f)
+	require.NoError(t, err)
+	require.True(t, folders.IsTerminating(meta))
+}
+
+func TestFolderAPIBuilder_Mutate_TerminatingLabel(t *testing.T) {
+	// The label blocks every change to a folder's tree, so only the server's cascade, whose writes skip
+	// admission, sets it. Clients can neither add it nor drop it by omission.
+	folderWith := func(labels map[string]string) *folders.Folder {
+		return &folders.Folder{Spec: folders.FolderSpec{Title: "title"}, ObjectMeta: metav1.ObjectMeta{Namespace: "stacks-123", Name: "f", Labels: labels}}
+	}
+	terminating := func() map[string]string {
+		return map[string]string{utils.LabelKeyFolderTerminating: utils.LabelValueFolderTerminating}
+	}
+	mutate := func(t *testing.T, op admission.Operation, obj, old *folders.Folder) *folders.Folder {
+		b := &FolderAPIBuilder{}
+		var oldObj runtime.Object
+		if old != nil {
+			oldObj = old
+		}
+		require.NoError(t, b.Mutate(t.Context(), admission.NewAttributesRecord(
+			obj, oldObj, folders.SchemeGroupVersion.WithKind("folder"), "stacks-123", "f",
+			folders.SchemeGroupVersion.WithResource("folders"), "", op, nil, false, &user.SignedInUser{},
+		), nil))
+		return obj
+	}
+
+	withToken := func(f *folders.Folder, token string) *folders.Folder {
+		f.Annotations = map[string]string{utils.AnnoKeyFolderTerminatingWalk: token}
+		return f
+	}
+
+	t.Run("a create drops it, so an exported folder can be applied again", func(t *testing.T) {
+		setCascadeToggles(t, false, false)
+		got := mutate(t, admission.Create, withToken(folderWith(map[string]string{"other": "x", utils.LabelKeyFolderTerminating: utils.LabelValueFolderTerminating}), "walk-1"), nil)
+		require.Equal(t, map[string]string{"other": "x"}, got.Labels)
+		require.NotContains(t, got.Annotations, utils.AnnoKeyFolderTerminatingWalk)
+	})
+
+	t.Run("an update keeps the walk's token and cannot change it", func(t *testing.T) {
+		got := mutate(t, admission.Update, withToken(folderWith(nil), "forged"), withToken(folderWith(terminating()), "walk-1"))
+		require.Equal(t, "walk-1", got.Annotations[utils.AnnoKeyFolderTerminatingWalk])
+	})
+
+	t.Run("an update without annotations keeps the walk's token", func(t *testing.T) {
+		got := mutate(t, admission.Update, folderWith(nil), withToken(folderWith(terminating()), "walk-1"))
+		require.Equal(t, "walk-1", got.Annotations[utils.AnnoKeyFolderTerminatingWalk])
+	})
+
+	t.Run("a label stamped without a token does not take one from the client", func(t *testing.T) {
+		got := mutate(t, admission.Update, withToken(folderWith(nil), "forged"), folderWith(terminating()))
+		require.NotContains(t, got.Annotations, utils.AnnoKeyFolderTerminatingWalk)
+	})
+
+	t.Run("clearing the label clears the token", func(t *testing.T) {
+		got := mutate(t, admission.Update, withToken(folderWith(map[string]string{utils.LabelKeyFolderTerminating: "false"}), "walk-1"), withToken(folderWith(terminating()), "walk-1"))
+		require.NotContains(t, got.Annotations, utils.AnnoKeyFolderTerminatingWalk)
+	})
+
+	t.Run("an update cannot add it", func(t *testing.T) {
+		got := mutate(t, admission.Update, folderWith(terminating()), folderWith(nil))
+		require.NotContains(t, got.Labels, utils.LabelKeyFolderTerminating)
+	})
+
+	t.Run("an update that omits it keeps it", func(t *testing.T) {
+		got := mutate(t, admission.Update, folderWith(map[string]string{"other": "x"}), folderWith(terminating()))
+		require.Equal(t, map[string]string{"other": "x", utils.LabelKeyFolderTerminating: utils.LabelValueFolderTerminating}, got.Labels)
+	})
+
+	t.Run("setting it to false removes it, to recover a folder a failed cascade left marked", func(t *testing.T) {
+		got := mutate(t, admission.Update, folderWith(map[string]string{utils.LabelKeyFolderTerminating: "false"}), folderWith(terminating()))
+		require.NotContains(t, got.Labels, utils.LabelKeyFolderTerminating)
+	})
+
+	t.Run("false on a folder without it is not stored", func(t *testing.T) {
+		got := mutate(t, admission.Update, folderWith(map[string]string{utils.LabelKeyFolderTerminating: "false"}), folderWith(nil))
+		require.NotContains(t, got.Labels, utils.LabelKeyFolderTerminating)
+	})
 }
 
 func TestFolderAPIBuilder_Validate_Update(t *testing.T) {
@@ -1037,7 +1317,7 @@ func TestFolderAPIBuilder_Validate_Update(t *testing.T) {
 				parents:  newParentsGetter(us),
 			}
 
-			err := b.Validate(context.Background(), admission.NewAttributesRecord(
+			err := b.Validate(t.Context(), admission.NewAttributesRecord(
 				tt.updatedObj,
 				obj,
 				folders.SchemeGroupVersion.WithKind("folder"),
@@ -1143,14 +1423,14 @@ func TestFolderAPIBuilder_Mutate_Create(t *testing.T) {
 				&user.SignedInUser{},
 			)
 
-			err := b.Validate(context.Background(), admAttr, nil)
+			err := b.Validate(t.Context(), admAttr, nil)
 			if tt.wantErr {
 				require.Error(t, err)
 				return
 			}
 			require.NoError(t, err)
 
-			err = b.Mutate(context.Background(), admAttr, nil)
+			err = b.Mutate(t.Context(), admAttr, nil)
 			require.NoError(t, err)
 			require.Equal(t, tt.input, tt.expected)
 		})
@@ -1249,14 +1529,14 @@ func TestFolderAPIBuilder_Mutate_Update(t *testing.T) {
 				&user.SignedInUser{},
 			)
 
-			err := b.Validate(context.Background(), admAttr, nil)
+			err := b.Validate(t.Context(), admAttr, nil)
 			if tt.wantErr {
 				require.Error(t, err)
 				return
 			}
 			require.NoError(t, err)
 
-			err = b.Mutate(context.Background(), admAttr, nil)
+			err = b.Mutate(t.Context(), admAttr, nil)
 			require.NoError(t, err)
 			require.Equal(t, tt.input, tt.expected)
 		})
@@ -1290,19 +1570,19 @@ func TestFolderAPIBuilder_Mutate_CascadeDeleteFinalizer(t *testing.T) {
 	t.Run("create with flag on stamps", func(t *testing.T) {
 		setOpenFeatureToggles(t, map[string]bool{featuremgmt.FlagFolderAsyncCascadeDeleteThroughController: true})
 		f := folderWithFinalizers()
-		require.NoError(t, newBuilder(t).Mutate(context.Background(), attrs(f, nil, admission.Create), nil))
+		require.NoError(t, newBuilder(t).Mutate(t.Context(), attrs(f, nil, admission.Create), nil))
 		require.Equal(t, []string{folders.CascadeDeleteFinalizer}, f.Finalizers)
 	})
 	t.Run("create with flag off strips", func(t *testing.T) {
 		setOpenFeatureToggles(t, map[string]bool{featuremgmt.FlagFolderAsyncCascadeDeleteThroughController: false})
 		f := folderWithFinalizers(folders.CascadeDeleteFinalizer)
-		require.NoError(t, newBuilder(t).Mutate(context.Background(), attrs(f, nil, admission.Create), nil))
+		require.NoError(t, newBuilder(t).Mutate(t.Context(), attrs(f, nil, admission.Create), nil))
 		require.Nil(t, f.Finalizers)
 	})
 	t.Run("update restores a dropped finalizer", func(t *testing.T) {
 		f := folderWithFinalizers()
 		old := folderWithFinalizers(folders.CascadeDeleteFinalizer)
-		require.NoError(t, newBuilder(t).Mutate(context.Background(), attrs(f, old, admission.Update), nil))
+		require.NoError(t, newBuilder(t).Mutate(t.Context(), attrs(f, old, admission.Update), nil))
 		require.Equal(t, []string{folders.CascadeDeleteFinalizer}, f.Finalizers)
 	})
 }

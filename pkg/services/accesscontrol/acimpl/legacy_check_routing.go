@@ -19,7 +19,7 @@ func (a *AccessControl) SetLegacyCheckClient(
 	namespace types.NamespaceFormatter,
 	reg prometheus.Registerer,
 ) error {
-	comparison, err := newLegacyCheckShadow(reg)
+	comparison, err := newLegacyCheckShadow(reg, a.legacyCheckShadowOptions...)
 	if err != nil {
 		return err
 	}

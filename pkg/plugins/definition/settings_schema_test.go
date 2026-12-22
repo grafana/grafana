@@ -43,10 +43,10 @@ func testPluginSchema() *pluginschema.PluginSchema {
 	}
 }
 
-func TestNewSettingsManifestPublishesThePluginSchema(t *testing.T) {
+func TestLoadSettingsPublishesThePluginSchema(t *testing.T) {
 	p := appWithRoutes(nil)
 	p.Schemas = map[string]*pluginschema.PluginSchema{SettingsAPIVersion: testPluginSchema()}
-	manifest, err := NewSettingsManifest(p, testMatcher)
+	manifest, err := loadSettings(p)
 	require.NoError(t, err)
 	require.Len(t, manifest.Versions, 1)
 	version := manifest.Versions[0]
@@ -58,10 +58,7 @@ func TestNewSettingsManifestPublishesThePluginSchema(t *testing.T) {
 	require.Contains(t, schemas, "Settings")
 	raw, err := json.Marshal(schemas[settingsSpecSchemaName])
 	require.NoError(t, err)
-	require.JSONEq(t, `{"type":"object","properties":{
-		"enabled":{"type":"boolean","description":"can be executed"},
-		"jsonData":{"type":"object","properties":{"message":{"type":"string"}},"required":["message"]}
-	}}`, string(raw))
+	require.JSONEq(t, `{"type":"object","properties":{"message":{"type":"string"}},"required":["message"]}`, string(raw))
 	require.Equal(t, []app.ManifestVersionKindSecureValue{{Key: "apiKey", Description: "a secret"}}, kind.SecureValues)
 
 	clients := version.OpenAPI.Paths[SettingsResourcesRoot+"/clients"]
@@ -81,7 +78,7 @@ func TestNewSettingsManifestPublishesThePluginSchema(t *testing.T) {
 	require.Equal(t, "getClients", p.Schemas[SettingsAPIVersion].Routes.Paths["/resources/clients"].Get.OperationId)
 }
 
-func TestNewSettingsManifestKeepsWhatItsFoundationDeclares(t *testing.T) {
+func TestLoadSettingsKeepsWhatItsFoundationDeclares(t *testing.T) {
 	foundation := &app.ManifestData{AppName: "example-app", Group: "example-app", Versions: []app.ManifestVersion{{
 		Name:   SettingsAPIVersion,
 		Served: true,
@@ -96,7 +93,7 @@ func TestNewSettingsManifestKeepsWhatItsFoundationDeclares(t *testing.T) {
 	}}}
 	p := appWithRoutes(nil, foundation)
 	p.Schemas = map[string]*pluginschema.PluginSchema{SettingsAPIVersion: testPluginSchema()}
-	manifest, err := NewSettingsManifest(p, testMatcher)
+	manifest, err := loadSettings(p)
 	require.NoError(t, err)
 	version := manifest.Versions[0]
 	require.Equal(t, "declared", version.OpenAPI.Paths[SettingsResourcesRoot+"/clients"].Get.OperationId)
@@ -105,7 +102,7 @@ func TestNewSettingsManifestKeepsWhatItsFoundationDeclares(t *testing.T) {
 	require.Len(t, foundation.Versions[0].OpenAPI.Components.Schemas, 1, "the foundation is left unchanged")
 }
 
-func TestNewSettingsManifestWithoutAPluginSchema(t *testing.T) {
+func TestLoadSettingsWithoutAPluginSchema(t *testing.T) {
 	for name, schemas := range map[string]map[string]*pluginschema.PluginSchema{
 		"no schema":                 nil,
 		"a schema without settings": {SettingsAPIVersion: {Routes: testPluginSchema().Routes}},
@@ -113,17 +110,31 @@ func TestNewSettingsManifestWithoutAPluginSchema(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			p := appWithRoutes(nil)
 			p.Schemas = schemas
-			manifest, err := NewSettingsManifest(p, testMatcher)
+			manifest, err := loadSettings(p)
 			require.NoError(t, err)
 			kind := manifest.Versions[0].Kinds[0]
 			require.NotNil(t, kind.Schema, "the settings kind is always described")
 			raw, err := json.Marshal(kind.Schema.AsOpenAPI3SchemasMap()[settingsSpecSchemaName])
 			require.NoError(t, err)
-			require.JSONEq(t, `{"type":"object","properties":{
-				"enabled":{"type":"boolean","description":"can be executed"},
-				"jsonData":{"type":"object","additionalProperties":true}
-			}}`, string(raw), "jsonData is any object")
+			require.JSONEq(t, `{"type":"object","additionalProperties":true}`, string(raw), "the spec is any object")
 			require.Empty(t, kind.SecureValues)
 		})
 	}
+}
+
+func TestLoadSettingsKeepsManifestSchema(t *testing.T) {
+	schema, err := app.VersionSchemaFromMap(map[string]any{
+		"Settings": map[string]any{"type": "object", "properties": map[string]any{"spec": map[string]any{"type": "object", "description": "plugin settings"}}},
+	}, "Settings")
+	require.NoError(t, err)
+	base := &app.ManifestData{Group: "example-app", Versions: []app.ManifestVersion{{
+		Name: SettingsAPIVersion, Served: true, Kinds: []app.ManifestVersionKind{{
+			Kind: "Settings", Resource: "app", Schema: schema, SecureValues: []app.ManifestVersionKindSecureValue{{Key: "token"}},
+		}},
+	}}}
+	settings, err := loadSettings(appWithRoutes(nil, base))
+	require.NoError(t, err)
+	kind := settings.Versions[0].Kinds[0]
+	require.Equal(t, schema, kind.Schema)
+	require.Equal(t, base.Versions[0].Kinds[0].SecureValues, kind.SecureValues)
 }
