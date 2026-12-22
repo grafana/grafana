@@ -13,6 +13,7 @@ import (
 
 	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/infra/tracing"
+	enginerule "github.com/grafana/grafana/pkg/services/ngalert/engine/rule"
 	"github.com/grafana/grafana/pkg/services/ngalert/eval"
 	"github.com/grafana/grafana/pkg/services/ngalert/metrics"
 	ngModels "github.com/grafana/grafana/pkg/services/ngalert/models"
@@ -322,19 +323,19 @@ func (st *Manager) ForgetStateByRuleUID(ctx context.Context, ruleKey ngModels.Ru
 
 // ResetStateByRuleUID removes the rule instances from cache and instanceStore and saves state history. If the state
 // history has to be saved, rule must not be nil.
-func (st *Manager) ResetStateByRuleUID(ctx context.Context, rule *ngModels.AlertRule, reason string) []StateTransition {
-	if rule == nil {
+func (st *Manager) ResetStateByRuleUID(ctx context.Context, r *enginerule.Rule, reason string) []StateTransition {
+	if r == nil {
 		return nil
 	}
 
-	ruleKey := rule.GetRuleKey()
+	ruleKey := r.RuleKey()
 	transitions := st.DeleteStateByRuleUID(ctx, ruleKey, reason)
 
 	if st.historian == nil || len(transitions) == 0 {
 		return transitions
 	}
 
-	ruleMeta := history_model.NewRuleMeta(rule, st.log)
+	ruleMeta := history_model.NewRuleMeta(r, st.log)
 	errCh := st.historian.Record(ctx, ruleMeta, transitions)
 	go func() {
 		err := <-errCh
@@ -352,12 +353,13 @@ func (st *Manager) ResetStateByRuleUID(ctx context.Context, rule *ngModels.Alert
 func (st *Manager) ProcessEvalResults(
 	ctx context.Context,
 	evaluatedAt time.Time,
-	alertRule *ngModels.AlertRule,
+	r *enginerule.Rule,
 	results eval.Results,
 	extraLabels data.Labels,
 	send Sender,
 ) (StateTransitions, error) {
 	logger := st.log.FromContext(ctx)
+	alertRule := newStateRule(r)
 
 	// Don't apply results to a cold cache, or we write spurious transitions to state history.
 	switch st.readiness.Ready() {
@@ -388,20 +390,20 @@ func (st *Manager) ProcessEvalResults(
 				return image
 			}
 			imageTaken = true
-			previous := st.cache.getLastScreenshotAttempt(alertRule.GetKey())
+			previous := st.cache.getLastScreenshotAttempt(alertRule.key)
 			if !previous.readyForRetry(st.clock) {
 				logger.Info("Skip taking image because last attempt was not successful")
 				// The backoff belongs to the rule, so an instance that starts alerting
 				// during the cooldown doesn't get a capture attempt of its own.
 				return nil
 			}
-			logger.Debug("Taking image", "dashboard", alertRule.GetDashboardUID(), "panel", alertRule.GetPanelID(), "reason", reason)
-			img, err := takeImage(ctx, st.images, alertRule)
-			st.cache.setLastScreenshotAttempt(alertRule.GetKey(), newScreenshotAttempt(previous, err, st.clock))
+			logger.Debug("Taking image", "dashboard", alertRule.DashboardUID, "panel", alertRule.PanelID, "reason", reason)
+			img, err := takeImage(ctx, st.images, r)
+			st.cache.setLastScreenshotAttempt(alertRule.key, newScreenshotAttempt(previous, err, st.clock))
 			if err != nil {
 				logger.Warn("Failed to take an image",
-					"dashboard", alertRule.GetDashboardUID(),
-					"panel", alertRule.GetPanelID(), "reason", reason,
+					"dashboard", alertRule.DashboardUID,
+					"panel", alertRule.PanelID, "reason", reason,
 					"error", err)
 				return nil
 			}
@@ -428,9 +430,9 @@ func (st *Manager) ProcessEvalResults(
 		statesToSend = st.updateLastSentAt(allChanges, evaluatedAt)
 	}
 
-	st.persister.Sync(ctx, span, alertRule.GetRuleKey(), allChanges)
+	st.persister.Sync(ctx, span, alertRule.ruleKey, allChanges)
 	if st.historian != nil {
-		st.historian.Record(ctx, history_model.NewRuleMeta(alertRule, logger), allChanges)
+		st.historian.Record(ctx, history_model.NewRuleMeta(r, logger), allChanges)
 	}
 
 	// Optional callback intended for sending the states to an alertmanager.
@@ -455,7 +457,7 @@ func (st *Manager) updateLastSentAt(states StateTransitions, evaluatedAt time.Ti
 	return result
 }
 
-func (st *Manager) setNextStateForRule(ctx context.Context, alertRule *ngModels.AlertRule, results eval.Results, extraLabels data.Labels, logger log.Logger, takeImageFn takeImageFn, now time.Time) []StateTransition {
+func (st *Manager) setNextStateForRule(ctx context.Context, alertRule *stateRule, results eval.Results, extraLabels data.Labels, logger log.Logger, takeImageFn takeImageFn, now time.Time) []StateTransition {
 	if results.IsNoData() && (alertRule.NoDataState == ngModels.Alerting || alertRule.NoDataState == ngModels.OK || alertRule.NoDataState == ngModels.KeepLast) { // If it is no data, check the mapping and switch all results to the new state
 		// aggregate UID of datasources that returned NoData into one and provide as auxiliary info via annotationa. See: https://github.com/grafana/grafana/issues/88184
 		var refIds strings.Builder
@@ -520,7 +522,7 @@ func (st *Manager) setNextStateForRule(ctx context.Context, alertRule *ngModels.
 	return transitions
 }
 
-func (st *Manager) setNextStateForAll(alertRule *ngModels.AlertRule, result eval.Result, logger log.Logger, extraAnnotations data.Labels, takeImageFn takeImageFn) []StateTransition {
+func (st *Manager) setNextStateForAll(alertRule *stateRule, result eval.Result, logger log.Logger, extraAnnotations data.Labels, takeImageFn takeImageFn) []StateTransition {
 	currentStates := st.cache.getStatesForRuleUID(alertRule.OrgID, alertRule.UID)
 	transitions := make([]StateTransition, 0, len(currentStates))
 	updated := ruleStates{
@@ -536,7 +538,7 @@ func (st *Manager) setNextStateForAll(alertRule *ngModels.AlertRule, result eval
 		updated.states[newState.CacheID] = newState
 		transitions = append(transitions, t)
 	}
-	st.cache.setRuleStates(alertRule.GetKey(), updated)
+	st.cache.setRuleStates(alertRule.key, updated)
 	return transitions
 }
 
@@ -570,7 +572,7 @@ func (st *Manager) Put(states []*State) {
 
 // processMissingSeriesStates finds cached states missing from the current evaluation,
 // resolves any that are stale, and returns them to be sent to the Alertmanager if needed.
-func (st *Manager) processMissingSeriesStates(logger log.Logger, evaluatedAt time.Time, alertRule *ngModels.AlertRule, takeImageFn takeImageFn) ([]StateTransition, int) {
+func (st *Manager) processMissingSeriesStates(logger log.Logger, evaluatedAt time.Time, alertRule *stateRule, takeImageFn takeImageFn) ([]StateTransition, int) {
 	missingTransitions := []StateTransition{}
 	staleStates := map[data.Fingerprint]struct{}{}
 
@@ -582,7 +584,7 @@ func (st *Manager) processMissingSeriesStates(logger log.Logger, evaluatedAt tim
 
 		// After this point, we know that the state is not in the current evaluation.
 		// Check if it's stale, and if so, resolve it.
-		missingEvalsToResolve := alertRule.GetMissingSeriesEvalsToResolve()
+		missingEvalsToResolve := alertRule.MissingSeriesEvalsToResolve
 
 		// 'Error' and 'NoData' states (including Pending with Error/NoData reason) should be resolved
 		// after 1 missing evaluation instead of waiting for the configured missing series evaluations.
@@ -621,7 +623,7 @@ func (st *Manager) processMissingSeriesStates(logger log.Logger, evaluatedAt tim
 	}
 
 	// deleteRuleStates holds a lock on the cache, thus the pre-computed map of states.
-	st.cache.deleteRuleStates(alertRule.GetKey(), func(s *State) bool {
+	st.cache.deleteRuleStates(alertRule.key, func(s *State) bool {
 		_, ok := staleStates[s.CacheID]
 		return ok
 	})

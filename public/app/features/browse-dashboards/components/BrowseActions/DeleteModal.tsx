@@ -9,6 +9,7 @@ import { getSelectedUIDs } from '../../utils/dashboards';
 import { DeletedDashboardsInfo } from '../DeletedDashboardsInfo';
 
 import { AffectedFolderContents } from './AffectedFolderContents';
+import { formatDirectContents } from './utils';
 
 export interface Props {
   isOpen: boolean;
@@ -59,6 +60,7 @@ export const DeleteModal = ({ onConfirm, onDismiss, selectedItems, ...props }: P
               defaultValue_one: 'Selected folder contains resources that will be deleted',
               defaultValue_other: 'Selected folders contain resources that will be deleted',
             })}
+            nonEmptyDetails={formatDirectContents}
           />
           <Space v={2} />
         </>

@@ -16,7 +16,7 @@ import (
 	"github.com/grafana/grafana/pkg/infra/tracing"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/services/ngalert/api/tooling/definitions"
-	"github.com/grafana/grafana/pkg/services/ngalert/engine/rule"
+	enginerule "github.com/grafana/grafana/pkg/services/ngalert/engine/rule"
 	"github.com/grafana/grafana/pkg/services/ngalert/eval"
 	"github.com/grafana/grafana/pkg/services/ngalert/metrics"
 	ngmodels "github.com/grafana/grafana/pkg/services/ngalert/models"
@@ -186,7 +186,7 @@ func NewScheduler(cfg SchedulerCfg, stateManager *state.Manager) *schedule {
 		seriesBudget:         cfg.SeriesBudget,
 		stateManager:         stateManager,
 		schedulableAlertRules: alertRulesRegistry{
-			rules:           make(map[ngmodels.AlertRuleKey]scheduledRule),
+			rules:           make(map[ngmodels.AlertRuleKey]*enginerule.Rule),
 			minRuleInterval: cfg.MinRuleInterval,
 			features:        cfg.FeatureToggles,
 		},
@@ -216,8 +216,8 @@ func (sch *schedule) Run(ctx context.Context) error {
 // Rules fetches the entire set of rules considered for evaluation by the scheduler on the next tick.
 // Such rules are not guaranteed to have been evaluated by the scheduler.
 // Rules returns all supplementary metadata for the rules that is stored by the scheduler - namely, the set of folder titles.
-func (sch *schedule) Rules() ([]*ngmodels.AlertRule, map[ngmodels.FolderKey]string) {
-	return sch.schedulableAlertRules.all()
+func (sch *schedule) Rules() ([]*enginerule.Rule, map[ngmodels.FolderKey]string) {
+	return sch.schedulableAlertRules.scheduled()
 }
 
 // Status fetches the health of a given scheduled rule, by key.
@@ -250,8 +250,8 @@ func (sch *schedule) deleteAlertRule(ctx context.Context, keys ...ngmodels.Alert
 		ruleRoutine.Stop(reason)
 	}
 	// Our best bet at this point is that we update the metrics with what we hope to schedule in the next tick.
-	alertRules, _ := sch.schedulableAlertRules.all()
-	sch.updateRulesMetrics(alertRules)
+	scheduled, _ := sch.schedulableAlertRules.scheduled()
+	sch.updateRulesMetrics(scheduled)
 }
 
 func (sch *schedule) getRuleStopReason(ctx context.Context, key ngmodels.RuleKey) error {
@@ -319,10 +319,6 @@ func (sch *schedule) processTick(ctx context.Context, dispatcherGroup *errgroup.
 
 	// this is the new current state. rulesDiff contains the previously existing rules that were different between this state and the previous state.
 	scheduled, folderTitles := sch.schedulableAlertRules.scheduled()
-	alertRules := make([]*ngmodels.AlertRule, 0, len(scheduled))
-	for _, s := range scheduled {
-		alertRules = append(alertRules, s.compat)
-	}
 
 	// registeredDefinitions is a map used for finding deleted alert rules
 	// initially it is assigned to all known alert rules from the previous cycle
@@ -330,7 +326,7 @@ func (sch *schedule) processTick(ctx context.Context, dispatcherGroup *errgroup.
 	// so, at the end, the remaining registered alert rules are the deleted ones
 	registeredDefinitions := sch.registry.keyMap()
 
-	sch.updateRulesMetrics(alertRules)
+	sch.updateRulesMetrics(scheduled)
 
 	readyToRun := make([]readyToRunItem, 0)
 	updatedRules := make([]ngmodels.AlertRuleKeyWithVersion, 0, len(updated)) // this is needed for tests only
@@ -356,30 +352,31 @@ func (sch *schedule) processTick(ctx context.Context, dispatcherGroup *errgroup.
 		sch.evalAppliedFunc,
 		sch.stopAppliedFunc,
 	)
-	for _, s := range scheduled {
-		item := s.compat
-		key := item.GetKey()
+	for _, rule := range scheduled {
+		key := rule.Key()
+		ruleType := rule.RuleKey().Type
 		logger := sch.log.FromContext(ctx).New(key.LogContext()...)
 
 		var folderTitle string
 		if !sch.disableGrafanaFolder {
-			title, ok := folderTitles[item.GetFolderKey()]
+			folderUID := rule.FolderUID()
+			title, ok := folderTitles[ngmodels.FolderKey{OrgID: key.OrgID, UID: folderUID}]
 			if ok {
 				folderTitle = title
 			} else {
-				missingFolder[item.NamespaceUID] = append(missingFolder[item.NamespaceUID], item.UID)
+				missingFolder[folderUID] = append(missingFolder[folderUID], key.UID)
 			}
 		}
 
-		rf := ruleWithFolder{rule: item, folderTitle: folderTitle}
+		rf := ruleWithFolder{rule: rule, folderTitle: folderTitle}
 		ruleRoutine, newRoutine := sch.registry.getOrCreate(ctx, rf, ruleFactory)
 
-		intervalSeconds := int64(s.engine.Interval().Seconds())
+		intervalSeconds := int64(rule.Interval().Seconds())
 		invalidInterval := intervalSeconds%int64(sch.baseInterval.Seconds()) != 0
 
-		if item.Type() != ruleRoutine.Type() {
+		if ruleType != ruleRoutine.Type() {
 			// Restart rules that need it. For now we just replace them, we'll shut them down at the end of the tick.
-			logger.Debug("Rule restarted because type changed", "old", ruleRoutine.Type(), "new", item.Type())
+			logger.Debug("Rule restarted because type changed", "old", ruleRoutine.Type(), "new", ruleType)
 			restartedRules = append(restartedRules, ruleRoutine)
 			sch.registry.del(key)
 			ruleRoutine, newRoutine = sch.registry.getOrCreate(ctx, rf, ruleFactory)
@@ -394,36 +391,34 @@ func (sch *schedule) processTick(ctx context.Context, dispatcherGroup *errgroup.
 		if invalidInterval {
 			// this is expected to be always false
 			// given that we validate interval during alert rule updates
-			logger.Warn("Rule has an invalid interval and will be ignored. Interval should be divided exactly by scheduler interval", "ruleInterval", s.engine.Interval(), "schedulerInterval", sch.baseInterval)
+			logger.Warn("Rule has an invalid interval and will be ignored. Interval should be divided exactly by scheduler interval", "ruleInterval", rule.Interval(), "schedulerInterval", sch.baseInterval)
 			continue
 		}
 
 		itemFrequency := intervalSeconds / int64(sch.baseInterval.Seconds())
-		offset := jitterOffsetInTicks(s.engine.EvalUnit(), s.engine.Interval(), sch.baseInterval, sch.jitterEvaluations)
+		offset := jitterOffsetInTicks(rule.EvalUnit(), rule.Interval(), sch.baseInterval, sch.jitterEvaluations)
 		isReadyToRun := intervalSeconds != 0 && (tickNum%itemFrequency)-offset == 0
 
 		if isReadyToRun {
 			logger.Debug("Rule is ready to run on the current tick", "tick", tick, "frequency", itemFrequency, "offset", offset)
 			readyToRun = append(readyToRun, readyToRunItem{ruleRoutine: ruleRoutine, Evaluation: Evaluation{
 				scheduledAt: tick,
-				rule:        item,
-				engine:      s.engine,
+				rule:        rule,
 				folderTitle: folderTitle,
 			}})
 		}
 		if _, isUpdated := updated[key]; isUpdated && !isReadyToRun {
 			// if we do not need to eval the rule, check the whether rule was just updated and if it was, notify evaluation routine about that
 			logger.Debug("Rule has been updated. Notifying evaluation routine")
-			go func(routine Rule, compat *ngmodels.AlertRule, engine *rule.Rule, folder string) {
+			go func(routine Rule, r *enginerule.Rule, folder string) {
 				routine.Update(&Evaluation{
-					rule:        compat,
-					engine:      engine,
+					rule:        r,
 					folderTitle: folder,
 				})
-			}(ruleRoutine, item, s.engine, folderTitle)
+			}(ruleRoutine, rule, folderTitle)
 			updatedRules = append(updatedRules, ngmodels.AlertRuleKeyWithVersion{
-				Version:      item.Version,
-				AlertRuleKey: item.GetKey(),
+				Version:      rule.Version(),
+				AlertRuleKey: key,
 			})
 		}
 
@@ -466,9 +461,9 @@ func (sch *schedule) processTick(ctx context.Context, dispatcherGroup *errgroup.
 func (sch *schedule) runJobFn(next readyToRunItem, prev ...readyToRunItem) func() {
 	return func() {
 		if len(prev) > 0 {
-			sch.log.Debug("Rule evaluation triggered by previous rule", append(next.rule.GetKey().LogContext(), "previousRule", prev[0].rule.UID)...)
+			sch.log.Debug("Rule evaluation triggered by previous rule", append(next.rule.Key().LogContext(), "previousRule", prev[0].rule.UID())...)
 		}
-		key := next.rule.GetKey()
+		key := next.rule.Key()
 		success, dropped := next.ruleRoutine.Eval(&next.Evaluation)
 		if !success {
 			sch.log.Debug("Scheduled evaluation was canceled because evaluation routine was stopped", append(key.LogContext(), "time", next.scheduledAt)...)
@@ -477,7 +472,7 @@ func (sch *schedule) runJobFn(next readyToRunItem, prev ...readyToRunItem) func(
 		if dropped != nil {
 			sch.log.Warn("Tick dropped because alert rule evaluation is too slow", append(key.LogContext(), "time", next.scheduledAt, "droppedTick", dropped.scheduledAt)...)
 			orgID := fmt.Sprint(key.OrgID)
-			sch.metrics.EvaluationMissed.WithLabelValues(orgID, next.rule.Title, "slow_evaluation").Inc()
+			sch.metrics.EvaluationMissed.WithLabelValues(orgID, next.rule.Title(), "slow_evaluation").Inc()
 		}
 	}
 }

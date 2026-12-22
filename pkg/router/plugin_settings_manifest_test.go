@@ -14,7 +14,6 @@ import (
 	appmanifestv1alpha2 "github.com/grafana/grafana-app-sdk/app/appmanifest/v1alpha2"
 	"github.com/grafana/grafana-app-sdk/routes"
 	clientv3 "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
-	"github.com/grafana/grafana/pkg/api/pluginproxy"
 	"github.com/grafana/grafana/pkg/plugins"
 	"github.com/grafana/grafana/pkg/plugins/definition"
 )
@@ -37,7 +36,7 @@ func TestPublishedSettingsManifestReplacesPluginJSONRoutes(t *testing.T) {
 			Body:      json.RawMessage(`{"grant_type": "client_credentials"}`),
 		},
 	}}}
-	require.NoError(t, legacy.LoadSettings(pluginproxy.MatchRoute))
+	require.NoError(t, legacy.LoadSettings())
 
 	backend, err := newPluginSettingsBackend(legacy, client, PluginDependencies{})
 	require.NoError(t, err)
@@ -52,7 +51,7 @@ func TestPublishedSettingsManifestReplacesPluginJSONRoutes(t *testing.T) {
 	data, err := decoded.Spec.ToManifestData()
 	require.NoError(t, err)
 	migrated := definition.PluginDefinition{JSONData: plugins.JSONData{ID: "example-app", Type: plugins.TypeApp}, Settings: &data}
-	require.NoError(t, migrated.LoadSettings(pluginproxy.MatchRoute))
+	require.NoError(t, migrated.LoadSettings())
 
 	require.Equal(t, proxyRoutesOf(t, legacy.Settings), proxyRoutesOf(t, migrated.Settings))
 }

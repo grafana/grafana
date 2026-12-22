@@ -25,7 +25,7 @@ func TestValidateKeeper(t *testing.T) {
 						Region: "us-east-1",
 						AssumeRole: &secretv1beta1.KeeperAWSAssumeRole{
 							AssumeRoleArn: "arn",
-							ExternalID:    "id",
+							ExternalID:    new("id"),
 						},
 					},
 				},
@@ -46,7 +46,7 @@ func TestValidateKeeper(t *testing.T) {
 					Region: "us-east-1",
 					AssumeRole: &secretv1beta1.KeeperAWSAssumeRole{
 						AssumeRoleArn: "arn",
-						ExternalID:    "id",
+						ExternalID:    new("id"),
 					},
 				},
 			},
@@ -86,7 +86,7 @@ func TestValidateKeeper(t *testing.T) {
 					Region: "us-east-1",
 					AssumeRole: &secretv1beta1.KeeperAWSAssumeRole{
 						AssumeRoleArn: "arn",
-						ExternalID:    "id",
+						ExternalID:    new("id"),
 					},
 				},
 			},
@@ -119,7 +119,7 @@ func TestValidateKeeper(t *testing.T) {
 					Region: "us-east-1",
 					AssumeRole: &secretv1beta1.KeeperAWSAssumeRole{
 						AssumeRoleArn: "arn",
-						ExternalID:    "id",
+						ExternalID:    new("id"),
 					},
 				},
 			},
@@ -156,7 +156,7 @@ func TestValidateKeeper(t *testing.T) {
 					Region: "us-east-1",
 					AssumeRole: &secretv1beta1.KeeperAWSAssumeRole{
 						AssumeRoleArn: "arn",
-						ExternalID:    "id",
+						ExternalID:    new("id"),
 					},
 				},
 			},

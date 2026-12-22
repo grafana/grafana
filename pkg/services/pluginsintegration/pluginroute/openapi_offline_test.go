@@ -172,3 +172,34 @@ func offlineManifest(t *testing.T) *app.ManifestData {
 		}},
 	}
 }
+
+func TestLiveOpenAPIInstalledPaths(t *testing.T) {
+	plugin := testPlugin()
+	manifest := offlineManifest(t)
+	plugin.Manifests[0] = manifest
+	opts := allowAll(testOptions())
+	opts.PluginInfo = plugin.JSONData.Info
+	root := "/apis/" + manifest.Group + "/v1alpha1"
+	base := root + "/namespaces/{namespace}/testkinds"
+	offline, err := BuildOpenAPI(plugin.JSONData.ID, manifest, "", OpenAPIOptions{PluginInfo: opts.PluginInfo, BuildVersion: opts.BuildVersion})
+	require.NoError(t, err)
+	require.Contains(t, offline.Paths.Paths, base+"/search")
+	require.Contains(t, offline.Paths.Paths, base+"/list-keys")
+
+	var live spec3.OpenAPI
+	getJSON(t, withRequester(loadHandler(t, plugin, opts)), "/openapi/v3"+root, &live)
+	require.NotContains(t, live.Paths.Paths, base+"/search")
+	require.NotContains(t, live.Paths.Paths, base+"/list-keys")
+	require.NotContains(t, live.Paths.Paths, root+"/testkinds/list-keys")
+	for _, path := range []string{base, base + "/{name}", base + "/{name}/reload"} {
+		require.Contains(t, live.Paths.Paths, path)
+		want, err := json.Marshal(offline.Paths.Paths[path])
+		require.NoError(t, err)
+		got, err := json.Marshal(live.Paths.Paths[path])
+		require.NoError(t, err)
+		require.JSONEq(t, string(want), string(got), path)
+	}
+	opts.Search = stubIndexClient{}
+	getJSON(t, withRequester(loadHandler(t, plugin, opts)), "/openapi/v3"+root, &live)
+	require.Contains(t, live.Paths.Paths, base+"/search")
+}

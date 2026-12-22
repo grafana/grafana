@@ -1,8 +1,5 @@
 import { expect, test } from './fixtures';
 import { flows } from './helpers';
-import { PINNED_FLAGS } from './pinnedFlags';
-
-test.use({ openFeature: { flags: PINNED_FLAGS } });
 
 test.describe(
   'Dashboard panels',
@@ -17,12 +14,12 @@ test.describe(
       const oldPanelTitle = 'New panel';
       const panelTitle = 'Unique';
 
-      await panels.selectByTitle(oldPanelTitle);
+      await panels.editActions(oldPanelTitle).openSettings();
       await sidebar.panelOptions.setTitle(panelTitle);
 
       await expect(panels.getPanels(panelTitle)).toHaveCount(1);
 
-      await panels.selectMenuItem(panelTitle, ['More...', 'Duplicate']);
+      await panels.editActions(panelTitle).duplicate();
 
       await expect(panels.getPanels(panelTitle)).toHaveCount(2);
 

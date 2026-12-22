@@ -8823,6 +8823,8 @@
       "editable-description": "Schreibgeschützt um alle Bearbeitung zu deaktivieren. Aktualisieren Sie das Dashboard, damit Änderungen wirksam werden",
       "editable-label": "Editierbar",
       "folder-label": "Ordner",
+      "hide-controls-in-kiosk-description": "",
+      "hide-controls-in-kiosk-label": "",
       "panel-options-graph-tooltip-description": "Steuert das Tooltip- und Hover-Highlight-Verhalten in verschiedenen Bereichen. Laden Sie das Dashboard neu, damit die Änderungen wirksam werden",
       "panel-options-graph-tooltip-label": "Graph-Tooltip",
       "panel-options-label": "Fenster-Optionen",
@@ -13514,6 +13516,9 @@
     },
     "clear": {
       "title": "Alles löschen"
+    },
+    "toggle-menu": {
+      "aria-label": ""
     }
   },
   "nav": {
