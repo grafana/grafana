@@ -7,7 +7,7 @@ plugin: apis: "preferences.grafana.app": {
 		v1alpha1: {routes: namespaced: _mergedRoutes, codegen: goServer: true}
 	}
 	kinds: Preferences: {
-		resource:    "preferences"
+		resource:     "preferences"
 		folderScoped: false
 		namingStrategy: {mode: "owner", owner: owners: ["namespace", "user", "team"]}
 		fixedNames: ["merged"]
