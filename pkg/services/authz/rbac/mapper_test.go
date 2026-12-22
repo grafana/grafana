@@ -303,7 +303,7 @@ func TestMapperRegistry_UnscopedActions(t *testing.T) {
 		{"notifications.alerting.grafana.app", "timeintervals", "alert.notifications.time-intervals:read", "alert.notifications.time-intervals:write", "alert.notifications.time-intervals:delete"},
 		{"alertenrichment.grafana.app", "alert-enrichments", "alert.enrichments:read", "alert.enrichments:write", "alert.enrichments:write"},
 		{"queries.grafana.app", "queries", "queries:read", "queries:write", "queries:write"},
-		{"comments.grafana.app", "comments", "notebooks.comments:read", "notebooks.comments:write", "notebooks.comments:write"},
+		{"comments.grafana.app", "comments", "comments:read", "comments:write", "comments:write"},
 	} {
 		t.Run(tc.group+"/"+tc.resource, func(t *testing.T) {
 			mapping, ok := reg.Get(tc.group, tc.resource, "")

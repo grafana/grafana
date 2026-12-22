@@ -2322,7 +2322,7 @@ func TestService_Check(t *testing.T) {
 				Verb:      "create",
 			},
 			permissions: []accesscontrol.Permission{
-				{Action: "notebooks.comments:write", Scope: "notebooks:*", Kind: "notebooks", Attribute: "*"},
+				{Action: "comments:write"},
 			},
 			expected: true,
 		},
@@ -2336,7 +2336,7 @@ func TestService_Check(t *testing.T) {
 				Verb:      "create",
 			},
 			permissions: []accesscontrol.Permission{
-				{Action: "notebooks.comments:read", Scope: "notebooks:*", Kind: "notebooks", Attribute: "*"},
+				{Action: "comments:read", Scope: "*", Kind: "", Attribute: "*"},
 			},
 			expected: false,
 		},
@@ -2350,7 +2350,7 @@ func TestService_Check(t *testing.T) {
 				Verb:      "create",
 			},
 			permissions: []accesscontrol.Permission{
-				{Action: "notebooks.comments:write", Scope: "folders:uid:parent", Kind: "folders", Attribute: "uid", Identifier: "parent"},
+				{Action: "comments:write", Scope: "folders:uid:parent", Kind: "folders", Attribute: "uid", Identifier: "parent"},
 			},
 			expected: false,
 		},
