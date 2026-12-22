@@ -1,6 +1,12 @@
 import { Subscription, type Unsubscribable } from 'rxjs';
 
-import { type SceneObjectUrlSyncHandler, type SceneObjectUrlValues, type VizPanel } from '@grafana/scenes';
+import {
+  sceneGraph,
+  SceneGridLayout,
+  type SceneObjectUrlSyncHandler,
+  type SceneObjectUrlValues,
+  type VizPanel,
+} from '@grafana/scenes';
 
 import { openPanelEditor } from '../panel-edit/openPanelEditor';
 import { createDashboardEditViewFor } from '../settings/createDashboardEditViewFor';
@@ -11,7 +17,6 @@ import { findEditPanel, getLibraryPanelBehavior } from '../utils/utils';
 import { type DashboardScene } from './DashboardScene';
 import { type LibraryPanelBehavior } from './LibraryPanelBehavior';
 import { UNCONFIGURED_PANEL_PLUGIN_ID } from './UnconfiguredPanel';
-import { DefaultGridLayoutManager } from './layout-default/DefaultGridLayoutManager';
 import { refuseWhilePlanning } from './refuseWhilePlanning';
 import { isFullDashboardEditing, type DashboardSceneState } from './types/dashboard';
 
@@ -67,12 +72,14 @@ export class DashboardSceneUrlSync implements SceneObjectUrlSyncHandler {
     this._libPanelSub = undefined;
   }
 
-  private getAutoFitPanels(): string | undefined {
-    if (this._scene.state.body instanceof DefaultGridLayoutManager) {
-      return this._scene.state.body.state.grid.state.UNSAFE_fitPanels ? 'true' : undefined;
-    }
+  private getGridLayouts(): SceneGridLayout[] {
+    return sceneGraph
+      .findAllObjects(this._scene.state.body, (obj) => obj instanceof SceneGridLayout)
+      .filter((obj): obj is SceneGridLayout => obj instanceof SceneGridLayout);
+  }
 
-    return undefined;
+  private getAutoFitPanels(): string | undefined {
+    return this.getGridLayouts().some((grid) => grid.state.UNSAFE_fitPanels) ? 'true' : undefined;
   }
 
   updateFromUrl(values: SceneObjectUrlValues): void {
@@ -184,12 +191,14 @@ export class DashboardSceneUrlSync implements SceneObjectUrlSyncHandler {
       update.shareView = undefined;
     }
 
-    const layout = this._scene.state.body;
-    if (layout instanceof DefaultGridLayoutManager) {
+    const grids = this.getGridLayouts();
+    if (grids.length > 0) {
       const UNSAFE_fitPanels = typeof values.autofitpanels === 'string';
 
-      if (!!layout.state.grid.state.UNSAFE_fitPanels !== UNSAFE_fitPanels) {
-        layout.state.grid.setState({ UNSAFE_fitPanels });
+      for (const grid of grids) {
+        if (Boolean(grid.state.UNSAFE_fitPanels) !== UNSAFE_fitPanels) {
+          grid.setState({ UNSAFE_fitPanels });
+        }
       }
     }
 
