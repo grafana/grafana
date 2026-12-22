@@ -3,8 +3,10 @@ import { useAsyncFn } from 'react-use';
 
 import { Trans, t } from '@grafana/i18n';
 import { Alert, Box, Button, Field, Stack, TextArea } from '@grafana/ui';
+import { appEvents } from 'app/core/app_events';
 import { useAppNotification } from 'app/core/copy/appNotification';
 import { getMessageFromError } from 'app/core/utils/errors';
+import { DashboardSavedEvent } from 'app/types/events';
 
 import { type SaveDashboardDrawer } from '../saving/SaveDashboardDrawer';
 import { type DashboardChangeInfo, SaveButton } from '../saving/shared';
@@ -69,6 +71,7 @@ export function SavePendingChangesForm({ dashboard, drawer, changeInfo }: Props)
         transformation_counts: dashboard.getTransformationCounts(saveModel),
         expression_counts: dashboard.getExpressionCounts(saveModel),
       });
+      appEvents.publish(new DashboardSavedEvent());
       notifyApp.success(t('dashboard-scene.use-save-dashboard.message-dashboard-saved', 'Dashboard saved'));
       dashboard.closeModal();
       dashboard.setState({ isDirty: false });
