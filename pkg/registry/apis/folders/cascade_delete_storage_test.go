@@ -3277,6 +3277,20 @@ func TestCascadeDelete_AsyncDeleteIsAccepted(t *testing.T) {
 		require.True(t, accepted(opts), "the folder is not gone yet, so the caller has to wait")
 	})
 
+	for _, async := range []bool{true, false} {
+		t.Run(fmt.Sprintf("provisioning's delete of its terminating folder is accepted, async=%v", async), func(t *testing.T) {
+			setCascadeToggles(t, false, async)
+			store := terminating("example.com/other", foldersv1.CascadeDeleteFinalizer)
+			store.existing["root"].Annotations = map[string]string{utils.AnnoKeyManagerKind: string(utils.ManagerKindRepo), utils.AnnoKeyManagerIdentity: "repo"}
+			ctx, _, err := identity.WithProvisioningIdentity(apirequest.WithNamespace(t.Context(), "default"), "default")
+			require.NoError(t, err)
+			opts := &metav1.DeleteOptions{}
+			_, _, err = (&cascadeDeleteStorage{Storage: store}).Delete(ctx, "root", nil, opts)
+			require.NoError(t, err)
+			require.True(t, accepted(opts), "the folder is not gone yet, so the caller has to wait")
+		})
+	}
+
 	t.Run("a failed delete is not", func(t *testing.T) {
 		setCascadeToggles(t, false, true)
 		opts := &metav1.DeleteOptions{}

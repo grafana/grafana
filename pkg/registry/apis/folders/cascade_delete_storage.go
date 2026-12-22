@@ -206,7 +206,12 @@ func (s *cascadeDeleteStorage) Delete(ctx context.Context, name string, deleteVa
 		if err != nil {
 			return nil, false, err
 		}
-		return s.Storage.Delete(withCascadeFinalizerOnDelete(ctx, false), name, deleteValidation, pinned)
+		obj, deleted, err := s.Storage.Delete(withCascadeFinalizerOnDelete(ctx, false), name, deleteValidation, pinned)
+		// Answer 202 for a folder still held by a finalizer wherever the cascade paths below would.
+		if folderAsyncCascadeDeleteEnabled(ctx) || (f.DeletionTimestamp != nil && hasCascadeDeleteFinalizer(f)) {
+			return acceptedIfPending(options, obj, deleted, err)
+		}
+		return obj, deleted, err
 	}
 	parentUID := f.GetAnnotations()[utils.AnnoKeyFolder]
 	isCascadeSubfolder, err := s.isCascadeSubfolderDelete(ctx, user, parentUID)
