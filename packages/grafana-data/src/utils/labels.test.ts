@@ -23,11 +23,12 @@ describe('parseLabels()', () => {
     expect(parseLabels('{foo="bar", baz="42"}')).toEqual({ foo: 'bar', baz: '42' });
   });
 
-  it('unescapes quotes, backslashes, and newlines in label values', () => {
-    expect(parseLabels('{job="a\\"b", path="c\\\\d", msg="line1\\nline2"}')).toEqual({
+  it('unescapes quotes, backslashes, newlines, and preserves other escapes in label values', () => {
+    expect(parseLabels('{job="a\\"b", path="c\\\\d", msg="line1\\nline2", matcher=~"\\d+"}')).toEqual({
       job: 'a"b',
       path: 'c\\d',
       msg: 'line1\nline2',
+      matcher: '\\d+',
     });
   });
 
