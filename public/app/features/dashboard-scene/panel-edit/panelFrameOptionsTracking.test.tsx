@@ -1,5 +1,5 @@
 import userEvent from '@testing-library/user-event';
-import { render, screen, waitFor } from 'test/test-utils';
+import { act, render, screen, waitFor } from 'test/test-utils';
 
 import { getPanelPlugin } from '@grafana/data/test';
 import { setPluginImportUtils } from '@grafana/runtime';
@@ -118,6 +118,46 @@ describe('panel frame option tracking', () => {
     await userEvent.tab();
 
     expect(panel.state.description).toBeUndefined();
+  });
+
+  it('leaves a missing description undefined when text is typed and deleted before leaving the field', async () => {
+    const panel = new VizPanel({ key: 'panel-2', title: 'Original title', pluginId: 'timeseries' });
+    const scene = new DashboardScene({ isEditing: true, body: DefaultGridLayoutManager.fromVizPanels([panel]) });
+    scene.activateSidebar();
+    render(<PanelDescriptionTextArea panel={panel} />);
+
+    await userEvent.type(screen.getByRole('textbox'), 'a{backspace}');
+    await userEvent.tab();
+
+    expect(panel.state.description).toBeUndefined();
+    expect(scene.state.sidebar.state.undoStack).toHaveLength(0);
+  });
+
+  it('restores a missing description to undefined when the first description is undone', async () => {
+    const panel = new VizPanel({ key: 'panel-2', title: 'Original title', pluginId: 'timeseries' });
+    const scene = new DashboardScene({ isEditing: true, body: DefaultGridLayoutManager.fromVizPanels([panel]) });
+    scene.activateSidebar();
+    render(<PanelDescriptionTextArea panel={panel} />);
+
+    await userEvent.type(screen.getByRole('textbox'), 'New description');
+    await userEvent.tab();
+    expect(panel.state.description).toBe('New description');
+
+    act(() => scene.state.sidebar.undoAction());
+
+    expect(panel.state.description).toBeUndefined();
+  });
+
+  it('restores the original text when clearing existing text is undone', async () => {
+    const { panel, scene } = setup();
+    scene.activateSidebar();
+    render(<PanelDescriptionTextArea panel={panel} />);
+
+    await userEvent.clear(screen.getByRole('textbox'));
+    await userEvent.tab();
+    act(() => scene.state.sidebar.undoAction());
+
+    expect(panel.state.description).toBe('Original description');
   });
 
   it('saves an empty description when existing text is cleared', async () => {
