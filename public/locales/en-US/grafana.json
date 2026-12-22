@@ -5080,6 +5080,7 @@
     },
     "manage-folder-nav": {
       "alert-rules": "Alert rules",
+      "dashboard-preferences": "Dashboard preferences",
       "dashboards": "Dashboards",
       "panels": "Panels",
       "variables": "Variables"

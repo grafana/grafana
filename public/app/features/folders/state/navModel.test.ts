@@ -5,9 +5,10 @@ import { ManagerKind } from 'app/features/apiserver/types';
 import { AccessControlAction } from 'app/types/accessControl';
 import { type FolderDTO } from 'app/types/folders';
 
-import { buildNavModel, getAlertingTabID, getVariablesTabID } from './navModel';
+import { buildNavModel, getAlertingTabID, getDashboardPreferencesTabID, getVariablesTabID } from './navModel';
 
 const GLOBAL_DASHBOARD_VARIABLES_FLAG = 'grafana.dashboardGlobalVariables';
+const DASHBOARD_PREFERENCES_FLAG = 'grafana.dashboardPreferences';
 
 jest.mock('@grafana/runtime', () => ({
   ...jest.requireActual('@grafana/runtime'),
@@ -141,6 +142,45 @@ describe('buildNavModel', () => {
       const variablesTab = navModel.children?.find((child) => child.id === getVariablesTabID(mockFolder.uid));
 
       expect(variablesTab).toBeUndefined();
+    });
+  });
+
+  describe('Dashboard preferences tab visibility', () => {
+    const findTab = (folder: FolderDTO) =>
+      buildNavModel(folder).children?.find((child) => child.id === getDashboardPreferencesTabID(folder.uid));
+
+    afterEach(() => {
+      config.sharedWithMeFolderUID = undefined;
+    });
+
+    it('adds the Dashboard preferences tab with the flag on', () => {
+      setTestFlags({ [DASHBOARD_PREFERENCES_FLAG]: true });
+
+      const tab = findTab(mockFolder);
+
+      expect(tab).toBeDefined();
+      expect(tab?.icon).toBe('sliders-v-alt');
+      expect(tab?.text).toBe('Dashboard preferences');
+      expect(tab?.url).toBe(`${mockFolder.url}/dashboard-preferences`);
+    });
+
+    it('hides the tab with the flag off', () => {
+      setTestFlags({ [DASHBOARD_PREFERENCES_FLAG]: false });
+
+      expect(findTab(mockFolder)).toBeUndefined();
+    });
+
+    it('hides the tab on a Git Sync folder', () => {
+      setTestFlags({ [DASHBOARD_PREFERENCES_FLAG]: true });
+
+      expect(findTab({ ...mockFolder, managedBy: ManagerKind.Repo })).toBeUndefined();
+    });
+
+    it('hides the tab on the Shared with me folder', () => {
+      setTestFlags({ [DASHBOARD_PREFERENCES_FLAG]: true });
+      config.sharedWithMeFolderUID = mockFolder.uid;
+
+      expect(findTab(mockFolder)).toBeUndefined();
     });
   });
 });
