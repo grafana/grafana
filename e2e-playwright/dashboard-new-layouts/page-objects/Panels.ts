@@ -127,7 +127,7 @@ export class Panels extends PageObject {
 
   /** Rests the pointer on the panel body, which opens its panel actions popover */
   async openActionsPopover(panelTitle: string) {
-    await test.step(`Open the panel actions popover of panel "${panelTitle}"`, async () => {
+    return test.step(`Open the panel actions popover of panel "${panelTitle}"`, async () => {
       await this.getBody(panelTitle).hover();
     });
   }
