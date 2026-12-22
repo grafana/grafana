@@ -45,11 +45,12 @@ export function DashboardSceneRenderer({ model }: SceneComponentProps<DashboardS
     isEditing,
     layoutOrchestrator,
     planning,
-    mode,
     uid,
     title,
   } = model.useState();
-  const composerSession = mode === 'composer' ? model.getComposerSession() : undefined;
+  // A session with no tool selected stays open in any mode. Its pins and tools bar show over the dashboard and an
+  // expanded panel, where its tools work, and never in the panel editor or settings.
+  const composerSession = model.getComposerSession();
 
   const scopesServices = useScopesServices();
   const { setRedirectEnabled } = useScopeActions();
@@ -205,7 +206,9 @@ export function DashboardSceneRenderer({ model }: SceneComponentProps<DashboardS
           />
         )}
         <DashboardOverlay dashboard={model} />
-        {dashboardComposerEnabled() && <ComposerOverAssistantEdit uid={uid} isEditing={Boolean(isEditing)} />}
+        {dashboardComposerEnabled() && (
+          <ComposerOverAssistantEdit uid={uid} isEditing={Boolean(isEditing)} sessionOpen={Boolean(composerSession)} />
+        )}
       </Page>
     </>
   );

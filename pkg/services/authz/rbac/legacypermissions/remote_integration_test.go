@@ -227,6 +227,12 @@ func TestIntegrationRemoteLegacyPermissionsIdentitiesWithoutUser(t *testing.T) {
 // authentication interceptor. It accepts a fixed test credential.
 func startRemoteReplica(t *testing.T, loader *legacypermissions.Loader) authzv1.LegacyAuthzServiceClient {
 	t.Helper()
+	return authzv1.NewLegacyAuthzServiceClient(startRemoteReplicaConnection(t, loader))
+}
+
+// startRemoteReplicaConnection serves one replica and returns a client connection with the dial options.
+func startRemoteReplicaConnection(t *testing.T, loader *legacypermissions.Loader, options ...grpc.DialOption) *grpc.ClientConn {
+	t.Helper()
 	listener := bufconn.Listen(1024 * 1024)
 	authenticate := func(ctx context.Context) (context.Context, error) {
 		md, _ := metadata.FromIncomingContext(ctx)
@@ -240,10 +246,11 @@ func startRemoteReplica(t *testing.T, loader *legacypermissions.Loader) authzv1.
 	go func() { _ = server.Serve(listener) }()
 	t.Cleanup(server.Stop)
 	t.Cleanup(func() { _ = listener.Close() })
-	connection, err := grpc.NewClient("passthrough:///remote-test", grpc.WithTransportCredentials(insecure.NewCredentials()), grpc.WithContextDialer(func(context.Context, string) (net.Conn, error) { return listener.Dial() }))
+	options = append([]grpc.DialOption{grpc.WithTransportCredentials(insecure.NewCredentials()), grpc.WithContextDialer(func(context.Context, string) (net.Conn, error) { return listener.Dial() })}, options...)
+	connection, err := grpc.NewClient("passthrough:///remote-test", options...)
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = connection.Close() })
-	return authzv1.NewLegacyAuthzServiceClient(connection)
+	return connection
 }
 
 // receivePermissions reads the stream to EOF with the test credential.

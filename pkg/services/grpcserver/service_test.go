@@ -13,7 +13,6 @@ import (
 	"github.com/grafana/authlib/authn"
 	"github.com/grafana/authlib/types"
 	"github.com/grafana/dskit/services"
-	goplugin "github.com/hashicorp/go-plugin"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -25,8 +24,10 @@ import (
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 
-	pluginv3 "github.com/grafana/grafana-app-sdk/plugin/genproto/grafana/plugin/v3"
-	"github.com/grafana/grafana-app-sdk/plugin/grpcplugin"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/auth"
+	pluginproto "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/v3/plugin"
+	sdkplugin "github.com/grafana/grafana-plugin-sdk-go/v3/plugin"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
 	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/modules"
 	v3 "github.com/grafana/grafana/pkg/plugins/backendplugin/v3"
@@ -103,14 +104,11 @@ func TestCoreAppsGRPCAuthentication(t *testing.T) {
 	t.Cleanup(svc.GetServer().Stop)
 	keyRetriever, err := v3.LocalKeyRetriever()
 	require.NoError(t, err)
-	opts := grpcplugin.ServeOpts{
-		Authenticator:    authn.NewAccessTokenAuthenticator(authn.NewAccessTokenVerifier(authn.VerifierConfig{AllowedAudiences: []string{group}}, keyRetriever)),
-		ConversionServer: coreAppsIdentityServer{},
-		RouteServer:      coreAppsIdentityServer{},
+	opts := grpcplugin.ServiceOptions{
+		Authentication: auth.Settings{Authenticator: authn.NewAccessTokenAuthenticator(authn.NewAccessTokenVerifier(authn.VerifierConfig{AllowedAudiences: []string{group}}, keyRetriever))},
 	}
-	for _, service := range opts.PluginSet() {
-		require.NoError(t, service.(goplugin.GRPCPlugin).GRPCServer(nil, svc.GetServer()))
-	}
+	handlers := sdkplugin.Handlers{Conversion: coreAppsIdentityServer{}, CallRoute: coreAppsIdentityServer{}}
+	require.NoError(t, grpcplugin.RegisterServices(svc.GetServer(), handlers, opts))
 	require.NoError(t, services.StartAndAwaitRunning(ctx, svc))
 	t.Cleanup(func() {
 		stopCtx, stop := context.WithTimeout(context.WithoutCancel(t.Context()), 5*time.Second)
@@ -126,9 +124,9 @@ func TestCoreAppsGRPCAuthentication(t *testing.T) {
 	token, err := exchanger.Exchange(ctx, authn.TokenExchangeRequest{Audiences: []string{group}, Namespace: namespace})
 	require.NoError(t, err)
 	withToken := metadata.AppendToOutgoingContext(ctx, "x-access-token", token.Token)
-	conversion := pluginv3.NewConversionServiceClient(conn)
-	request := &pluginv3.ConvertObjectsRequest{}
-	request.SetTarget(pluginv3.GroupVersionKind_builder{Group: new(group)}.Build())
+	conversion := pluginproto.NewConversionServiceClient(conn)
+	request := &pluginproto.ConvertObjectsRequest{}
+	request.SetTarget(pluginproto.GroupVersionKind_builder{Group: new(group), Version: new("v1")}.Build())
 	request.SetNamespace(namespace)
 	resp, err := conversion.ConvertObjects(withToken, request)
 	require.NoError(t, err)
@@ -140,10 +138,11 @@ func TestCoreAppsGRPCAuthentication(t *testing.T) {
 	_, err = conversion.ConvertObjects(withToken, request)
 	require.Equal(t, codes.PermissionDenied, status.Code(err))
 
-	route := &pluginv3.CallRouteRequest{}
+	route := &pluginproto.CallRouteRequest{}
 	route.SetGroup(group)
+	route.SetVersion("v1")
 	route.SetNamespace(namespace)
-	routes := pluginv3.NewRouteServiceClient(conn)
+	routes := pluginproto.NewRouteServiceClient(conn)
 	stream, err := routes.CallRoute(withToken, route)
 	require.NoError(t, err)
 	chunk, err := stream.Recv()
@@ -160,20 +159,20 @@ func TestCoreAppsGRPCAuthentication(t *testing.T) {
 }
 
 type coreAppsIdentityServer struct {
-	pluginv3.UnimplementedConversionServiceServer
-	pluginv3.UnimplementedRouteServiceServer
+	pluginproto.UnimplementedConversionServiceServer
+	pluginproto.UnimplementedRouteServiceServer
 }
 
-func (coreAppsIdentityServer) ConvertObjects(ctx context.Context, _ *pluginv3.ConvertObjectsRequest) (*pluginv3.ConvertObjectsResponse, error) {
+func (coreAppsIdentityServer) ConvertObjects(ctx context.Context, _ *pluginproto.ConvertObjectsRequest) (*pluginproto.ConvertObjectsResponse, error) {
 	info, _ := types.AuthInfoFrom(ctx)
-	resp := &pluginv3.ConvertObjectsResponse{}
+	resp := &pluginproto.ConvertObjectsResponse{}
 	resp.SetUid(info.GetNamespace())
 	return resp, nil
 }
 
-func (coreAppsIdentityServer) CallRoute(_ *pluginv3.CallRouteRequest, stream grpc.ServerStreamingServer[pluginv3.CallRouteResponse]) error {
+func (coreAppsIdentityServer) CallRoute(_ *pluginproto.CallRouteRequest, stream grpc.ServerStreamingServer[pluginproto.CallRouteResponse]) error {
 	info, _ := types.AuthInfoFrom(stream.Context())
-	resp := &pluginv3.CallRouteResponse{}
+	resp := &pluginproto.CallRouteResponse{}
 	resp.SetBody([]byte(info.GetNamespace()))
 	return stream.Send(resp)
 }

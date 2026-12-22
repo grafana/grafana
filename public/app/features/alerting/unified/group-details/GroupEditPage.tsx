@@ -357,7 +357,10 @@ function GroupEditForm({ rulerGroup, groupIdentifier }: GroupEditFormProps) {
           <Field
             noMargin
             label={t('alerting.group-edit.form.interval-label', 'Evaluation interval')}
-            description={t('alerting.group-edit.form.interval-description', 'How often is the group evaluated')}
+            description={t(
+              'alerting.group-edit.form.interval-description',
+              'How often is the group evaluated. Pick a preset or enter a custom interval using units like m and s, for example 2m30s. The default increment is 10 seconds.'
+            )}
             invalid={!!errors.interval}
             error={errors.interval?.message}
             className={styles.input}

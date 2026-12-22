@@ -315,11 +315,6 @@ export interface FeatureToggles {
   */
   alertingQueryOptimization?: boolean;
   /**
-  * Distributes alert rule evaluations more evenly over time, including spreading out rules within the same group. Disables sequential evaluation if enabled.
-  * @default false
-  */
-  jitterAlertRulesWithinGroups?: boolean;
-  /**
   * Enable audit logging with Kubernetes under app platform
   * @default true
   */
@@ -917,11 +912,6 @@ export interface FeatureToggles {
   * @default false
   */
   awsDatasourcesHttpProxy?: boolean;
-  /**
-  * Show transformation quick-start cards in empty transformations state
-  * @default false
-  */
-  transformationsEmptyPlaceholder?: boolean;
   /**
   * Enable TTL plugin instance manager
   * @default false

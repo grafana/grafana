@@ -1212,7 +1212,7 @@
     },
     "evaluation-group-creation-modal": {
       "description-group-name": "群組會在相同的評估間隔內評估其所有規則。",
-      "description-often-rules-group-evaluated": "評估的群組中所有規則的頻率。",
+      "description-often-rules-group-evaluated": "",
       "message": {
         "required": "必填。"
       },
@@ -1349,7 +1349,7 @@
       }
     },
     "for-input": {
-      "description-pending": "必須滿足閾值條件才能觸發警報的期間。選擇「無」表示條件一旦符合，即可觸發警報。"
+      "description-pending": ""
     },
     "for-validation-options": {
       "message": {
@@ -1605,6 +1605,10 @@
         "retry-rules-in-folder": "於「{{title}}」中再次嘗試載入規則",
         "rules-error": "無法載入錄製規則",
         "search-issues": "變更搜尋以查看結果"
+      },
+      "redirect": {
+        "dropped-filters": "",
+        "loading": ""
       },
       "routing": {
         "default-policy": "預設政策",
@@ -1895,7 +1899,7 @@
         "folder-label": "資料夾",
         "group-name-label": "評估群組名稱",
         "group-name-required": "群組名稱為必填",
-        "interval-description": "評估群組的頻率",
+        "interval-description": "",
         "interval-label": "評估間隔",
         "namespace-label": "命名空間",
         "namespace-required": "命名空間為必填",
@@ -2105,6 +2109,7 @@
         "datasource": "Alertmanager 資料來源",
         "datasource-autosync-badge": "自動同步",
         "datasource-prometheus-unsupported": "未分享完整設定。請改為上傳其 YAML 檔案。",
+        "datasource-types-error": "",
         "embedded-yaml-parse-error": "「alertmanager_config」中的 YAML 存在語法錯誤：{{message}}",
         "heading": "匯入通知設定",
         "invalid-alertmanager-config": "「alertmanager_config」金鑰必須為 Alertmanager 設定物件或 YAML 字串",
@@ -3231,6 +3236,7 @@
         "group-name": "評估群組名稱",
         "group-text": "所選群組中的所有規則都會每 {{evaluateEvery}} 評估一次。",
         "grouped-rule-description": "",
+        "interval-description": "",
         "interval-label": "評估間隔",
         "new-group": "新的評估群組",
         "pause": {
@@ -3255,7 +3261,7 @@
           "link-title": "警報規則評估"
         },
         "keep-firing-for": {
-          "label-description": "即使不再違反閾值條件，警報仍將繼續顯示為觸發的期間。選擇「無」表示警報將立即恢復正常。",
+          "label-description": "",
           "label-text": "保持觸發"
         },
         "pending-period": "待處理期間"
@@ -5113,6 +5119,24 @@
       }
     }
   },
+  "browse-resources": {
+    "feedback": {
+      "find": "",
+      "layout": "",
+      "missing": "",
+      "other": "",
+      "question": "",
+      "skip": "",
+      "slow": "",
+      "thanks": ""
+    },
+    "redirect": {
+      "dashboards": "",
+      "feedback": "",
+      "notebooks": "",
+      "switch-to-classic-view": ""
+    }
+  },
   "candlestick": {
     "additional-fields-options": {
       "label-ignore": "略過",
@@ -6297,6 +6321,8 @@
       "variable-adhoc-enable-group-by": "變更變數分組依據選項",
       "variable-allow-custom-value": "變更變數允許自訂值",
       "variable-constant-value": "變更變數值",
+      "variable-create-folder": "",
+      "variable-create-global": "",
       "variable-custom-all-value": "變更變數自訂所有數值",
       "variable-datasource": "變更變數資料來源",
       "variable-datasource-name-filter": "變更變數名稱篩選條件",
@@ -6547,12 +6573,6 @@
     },
     "modes": {
       "agent-edit": "代理程式編輯",
-      "composer": "撰寫器",
-      "composer-description": "指向任何項目，即可向助理詢問相關問題。",
-      "composer-no-permission": "您需要權限才能編輯此儀表板。",
-      "composer-opening": "正在開啟 Composer……",
-      "composer-save-first": "在使用撰寫器之前，請先儲存儀表板。",
-      "composer-unsupported": "目前此儀表板無法使用撰寫器。",
       "current": "儀表板模式：{{mode}}",
       "discard": "捨棄變更",
       "discard-body": "此操作將還原上次儲存的儀表板。",
@@ -7062,6 +7082,27 @@
         },
         "remove": "移除",
         "required-by": "由 {{names}} 要求",
+        "scope": {
+          "changed-while-creating": "",
+          "create-description": "",
+          "create-folder": "",
+          "create-global": "",
+          "creating": "",
+          "dashboard": "",
+          "dashboard-description": "",
+          "folder": "",
+          "folder-description": "",
+          "folder-note": "",
+          "global": "",
+          "global-description": "",
+          "global-note": "",
+          "keep-on-dashboard": "",
+          "label": "",
+          "name-taken-folder": "",
+          "name-taken-global": "",
+          "name-taken-in-dashboard-folder": "",
+          "not-added": ""
+        },
         "selection-options": {
           "allow-custom-values": "允許自訂值",
           "allow-custom-values-description": "允許使用者輸入數值",
@@ -7684,16 +7725,14 @@
         "discard": "捨棄",
         "keep-working": "繼續工作",
         "save": "儲存",
-        "stop-and-leave": "停止並離開",
+        "save-as-copy": "",
         "stop-and-switch": "停止並切換",
         "text": {
           "composer-stop-editing": "助理仍在變更此儀表板。切換至檢視模式將停止助理的作業。已完成的變更會予以保留。",
-          "leave-composer": "助理仍在變更此儀表板。離開撰寫器將停止該功能。它已完成的變更將會保留。",
           "save-changes-question": "要儲存您的變更嗎？"
         },
         "title": {
           "composer-stop-editing": "切換至檢視模式？",
-          "leave-composer": "要離開撰寫器嗎？",
           "unsaved-changes": "未儲存變更"
         }
       },
@@ -8709,6 +8748,8 @@
       "editable-description": "設定為唯讀以停用所有編輯。重新載入儀表板以使變更生效",
       "editable-label": "可编辑",
       "folder-label": "資料夾",
+      "hide-controls-in-kiosk-description": "",
+      "hide-controls-in-kiosk-label": "",
       "panel-options-graph-tooltip-description": "控制不同面板上的工具提示和游標懸停醒目提示行為。重新載入儀表板以使變更生效",
       "panel-options-graph-tooltip-label": "圖形工具提示",
       "panel-options-label": "面板選項",
@@ -13358,6 +13399,9 @@
     },
     "clear": {
       "title": "全部清除"
+    },
+    "toggle-menu": {
+      "aria-label": ""
     }
   },
   "nav": {
@@ -14059,6 +14103,10 @@
       "confirm-title": "未儲存的面板變更"
     },
     "sidebar": {
+      "comments": {
+        "title": "",
+        "tooltip": ""
+      },
       "outline": {
         "title": "外框",
         "tooltip": "內容大綱"
@@ -14903,9 +14951,38 @@
       "text-disabled": "已停用"
     },
     "plugin-docs": {
+      "breadcrumb-label": "",
+      "callout": {
+        "caution": "",
+        "important": "",
+        "note": "",
+        "tip": "",
+        "warning": ""
+      },
+      "copy-code": "",
+      "empty": {
+        "title": ""
+      },
+      "error": {
+        "title": ""
+      },
+      "grafana-com-link": "",
+      "loading": "",
+      "nav-heading": "",
+      "nav-version": "",
       "newer-only": {
         "link": "",
         "title": ""
+      },
+      "not-found": {
+        "link": "",
+        "title": ""
+      },
+      "unsupported": {
+        "title": ""
+      },
+      "video": {
+        "play": ""
       }
     },
     "plugin-enterprise-badge": {
@@ -16448,6 +16525,7 @@
       "hide-time-override-tooltip": "在設定相對時間或時間偏移時，隱藏面板標題中顯示的時間覆寫。",
       "interval": "間隔",
       "interval-tooltip": "評估的間隔會傳送至資料來源，並用於 $__interval 和 $__interval_ms。",
+      "invalid-time-span": "",
       "max-data-points": "最大資料點",
       "max-data-points-tooltip": "每個序列的最大資料點數。由某些資料來源直接使用，並用於計算自動間隔。",
       "min-interval": "最小間隔",
@@ -16489,15 +16567,22 @@
       "add-query": "新增查詢",
       "message": "新增查詢、運算式或轉換以開始使用"
     },
+    "query-name-input": "",
     "query-options-bar": {
-      "edit-option": "編輯 {{label}}",
       "inspect-queries": "檢查查詢",
+      "interval-not-available": "",
       "label": {
         "interval": "間隔",
         "max-data-points": "最大資料點",
         "min-interval": "最小間隔",
         "relative-time": "相對時間",
         "time-shift": "時間遷移"
+      },
+      "option-name": {
+        "default": "",
+        "interval-computed": "",
+        "not-set": "",
+        "set": ""
       },
       "placeholder": {
         "no-limit": "無限制"
@@ -16507,16 +16592,18 @@
     },
     "sidebar": {
       "add": "新增",
-      "add-below": "在 {{id}} 下方新增",
+      "add-below-card": "",
       "add-expression": "新增運算式",
       "add-expression-disabled": "儀表板資料來源不支援運算式",
       "add-query": "新增查詢",
       "add-saved-query": "新增已儲存的查詢",
       "add-transformation": "新增轉換",
-      "add-transformation-below": "在 {{id}} 下方新增轉換",
+      "add-transformation-below-card": "",
       "alerts-loading": "警示",
-      "card-click": "選取卡片 {{id}}",
-      "card-multi-select": "將卡片 {{id}} 納入批次選取",
+      "card-bulk-select": "",
+      "card-state-disabled": "",
+      "card-state-error": "",
+      "card-state-hidden": "",
       "data": "資料",
       "drag-announce-cancel": "",
       "drag-announce-drop": "",
@@ -16559,7 +16646,8 @@
     },
     "transformation-name": {
       "auto-placeholder": "（自動）",
-      "edit": "編輯轉換名稱"
+      "edit": "編輯轉換名稱",
+      "input": ""
     },
     "validation": {
       "duplicate-name": "查詢名稱已存在",
@@ -17360,6 +17448,13 @@
       "label-none": "無",
       "label-value": "值"
     },
+    "color-style-options": {
+      "label-default": "",
+      "label-fixed": "",
+      "label-gradient": "",
+      "label-solid": "",
+      "label-wash": ""
+    },
     "comparison": {
       "basis": "",
       "down": "",
@@ -17380,6 +17475,8 @@
       "label-percent": ""
     },
     "description-graph-mode": "統計面板圖表/迷你趨勢圖模式",
+    "description-label-text": "",
+    "description-show-label": "",
     "description-text-mode": "控制是否顯示名稱和數值，還是僅顯示名稱",
     "graph-mode": {
       "options": {
@@ -17394,10 +17491,14 @@
     "name-color-modcolor-mode-options": {
       "label": "彩色模式"
     },
+    "name-color-style": "",
     "name-comparison": "",
     "name-comparison-value": "",
+    "name-fixed-color": "",
     "name-graph-mode": "圖表模式",
+    "name-label-text": "",
     "name-layout": "",
+    "name-show-label": "",
     "name-show-percent-change": "顯示百分比變化",
     "name-size": "",
     "name-text-alignment": "文字對齊",
@@ -17409,13 +17510,36 @@
       "label-same-as-value": "與值相同",
       "label-standard": "標準"
     },
+    "placeholder-label-text": "",
     "presets": {
+      "bands": "",
+      "bands-desc": "",
+      "bands-wash": "",
+      "bands-wash-desc": "",
+      "columns": "",
+      "columns-desc": "",
+      "columns-wash": "",
+      "columns-wash-desc": "",
       "horizontal-threshold-value": "水平臨界值",
       "horizontal-threshold-value-desc": "水平，根據臨界值顯示數值色彩，無迷你圖",
       "horizontal-threshold-value-sparkline": "水平臨界值，含迷你圖",
       "horizontal-threshold-value-sparkline-desc": "水平，根據臨界值顯示數值色彩，區域迷你圖",
+      "large": "",
+      "large-desc": "",
+      "large-wash": "",
+      "large-wash-desc": "",
       "list": "清單",
       "list_desc": "精簡水平清單，居中，名稱和數值，迷你圖",
+      "medium": "",
+      "medium-desc": "",
+      "medium-tall": "",
+      "medium-tall-desc": "",
+      "medium-wash": "",
+      "medium-wash-desc": "",
+      "small": "",
+      "small-desc": "",
+      "small-wash": "",
+      "small-wash-desc": "",
       "threshold-background": "臨界值背景",
       "threshold-background-desc": "根據臨界值顯示背景色彩，無迷你圖",
       "threshold-background-sparkline": "臨界值背景，含迷你圖",
@@ -17430,6 +17554,10 @@
     "quick-edits": {
       "calculation": "計算",
       "color": "色彩",
+      "label-from-data": "",
+      "label-hidden": "",
+      "label-text": "",
+      "show-label": "",
       "text": "文字",
       "text-title-size": "標題大小",
       "text-value-size": "數值大小"
@@ -17871,11 +17999,15 @@
     "editor": {
       "aria-label-content": "文字內容",
       "aria-label-mode": "文字模式：{{mode}}",
+      "css-file": "",
+      "css-size-warning": "",
+      "edit-file": "",
       "feedback": "提供意見回饋",
       "footer-line-numbers": "行號",
       "format-bold": "B",
       "format-heading": "H",
       "format-italic": "I",
+      "formatting-actions": "",
       "language-plaintext": "純文字",
       "mode-code": "代碼",
       "mode-html": "HTML",
