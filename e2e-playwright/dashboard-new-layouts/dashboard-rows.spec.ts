@@ -28,7 +28,7 @@ test.describe('Dashboard rows', { tag: ['@dashboards'] }, () => {
     canvas,
   }) => {
     await importDashboardWithRow(page, selectors, controls, canvas, 'Row presentation');
-    await rows.openSettings('New row');
+    await rows.editActions('New row').openSettings();
 
     const rowTitle = 'New row';
     const row = rows.getContainer(rowTitle);
@@ -88,7 +88,7 @@ test.describe('Dashboard rows', { tag: ['@dashboards'] }, () => {
     await expect.poll(async () => (await row.boundingBox())!.height).toBeGreaterThan(initialHeight);
 
     await controls.enterEditMode();
-    await rows.openSettings(rowTitle);
+    await rows.editActions(rowTitle).openSettings();
     await expect(fillScreen).toBeChecked();
     await expect(hideHeader).toBeChecked();
     await expectRowHeaderToBeMarkedAsHidden(title);
@@ -105,7 +105,7 @@ test.describe('Dashboard rows', { tag: ['@dashboards'] }, () => {
   }) => {
     await test.step('Prepare a dashboard with two rows', async () => {
       await importDashboardWithRow(page, selectors, controls, canvas, 'Row collapse state');
-      await rows.openSettings('New row');
+      await rows.editActions('New row').openSettings();
       await sidebar.rowOptions.setTitle('Overview');
       await addRow(canvas, rows, sidebar, 'Details');
       await flows.dashboards.saveDashboard(page, controls, { reloadPageAfterSave: false });
@@ -179,7 +179,7 @@ test.describe('Dashboard rows', { tag: ['@dashboards'] }, () => {
     }) => {
       await test.step('Prepare a dashboard with a row below the initial viewport', async () => {
         await importDashboardWithRow(page, selectors, controls, canvas, 'Row links');
-        await rows.openSettings('New row');
+        await rows.editActions('New row').openSettings();
         await sidebar.rowOptions.setTitle('Overview');
         await addRow(canvas, rows, sidebar, 'Details');
         await flows.dashboards.saveDashboard(page, controls, { reloadPageAfterSave: false });
