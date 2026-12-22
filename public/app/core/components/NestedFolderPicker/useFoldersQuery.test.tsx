@@ -160,6 +160,23 @@ describe('useFoldersQuery', () => {
     expect(children.map((child) => child.parentManager)).toEqual(children.map(() => rootFolderItem.item));
   });
 
+  it('does not list the root among the empty folders when it has no subfolders', async () => {
+    server.use(getCustomSearchHandler([]));
+    const rootFolderItem = getCustomRootFolderItem({
+      title: 'Empty repo',
+      managedBy: ManagerKind.Repo,
+      uid: 'empty-repo',
+    });
+    const { result } = renderFoldersQuery({ rootFolderUID: 'empty-repo', rootFolderItem });
+
+    act(() => result.current.requestNextPage('empty-repo'));
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    // Everything under the root has loaded, which leaves no placeholders
+    expect(result.current.items).toEqual([rootFolderItem]);
+    expect(result.current.emptyFolders).toEqual(new Set());
+  });
+
   it('sends permission create without asking for the path to creatable folders by default', async () => {
     let searchParams: URLSearchParams | undefined;
     server.use(

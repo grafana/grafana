@@ -84,7 +84,8 @@ export function useFoldersQuery({
         const parentName = response.originalArgs?.folder;
         if (parentName) {
           responseByParent[parentName] = response;
-          if (isEmptyResponse(response)) {
+          // The root keeps its caret, also when nothing is under it
+          if (parentName !== rootFolderUID && isEmptyResponse(response)) {
             emptyFolders.add(parentName);
           }
         }
@@ -97,7 +98,7 @@ export function useFoldersQuery({
         emptyFolders,
       };
     });
-  }, [selectors]);
+  }, [selectors, rootFolderUID]);
 
   const state = useSelector(listAllFoldersSelector);
 
