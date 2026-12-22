@@ -1,4 +1,4 @@
-import { type FormEventHandler, useState } from 'react';
+import { type FormEventHandler, useCallback, useMemo, useState } from 'react';
 
 import {
   type TeamGroupDto,
@@ -26,8 +26,6 @@ interface Props {
   teamUid: string;
 }
 
-const headerTooltip = `Sync LDAP, OAuth or SAML groups with your Grafana teams.`;
-
 const TeamGroupSync = ({ isReadOnly, teamUid }: Props) => {
   const [isAddBoxVisible, setIsAddBoxVisible] = useState(false);
   const [newGroupId, setNewGroupId] = useState('');
@@ -51,41 +49,47 @@ const TeamGroupSync = ({ isReadOnly, teamUid }: Props) => {
     setNewGroupId('');
   };
 
-  const onRemoveGroup = async (groupId: string | undefined) => {
-    if (!groupId) {
-      return;
-    }
-    await removeTeamGroup({ teamId: teamUid, groupId });
-  };
+  const onRemoveGroup = useCallback(
+    async (groupId: string | undefined) => {
+      if (!groupId) {
+        return;
+      }
+      await removeTeamGroup({ teamId: teamUid, groupId });
+    },
+    [removeTeamGroup, teamUid]
+  );
 
   const isNewGroupValid = () => {
     return newGroupId.length > 1;
   };
 
-  const columns: Array<Column<TeamGroupDto>> = [
-    {
-      id: 'groupId',
-      header: t('teams.team-group-sync.external-group-id', 'External Group ID'),
-      sortType: 'string',
-    },
-    {
-      id: 'remove',
-      header: '',
-      disableGrow: true,
-      cell: ({ row: { original } }) => (
-        <Button
-          size="sm"
-          icon="trash-alt"
-          variant="secondary"
-          onClick={() => onRemoveGroup(original.groupId)}
-          disabled={isReadOnly}
-          aria-label={t('teams.team-group-sync.aria-label-remove', 'Remove group {{groupName}}', {
-            groupName: original.groupId,
-          })}
-        />
-      ),
-    },
-  ];
+  const columns = useMemo<Array<Column<TeamGroupDto>>>(
+    () => [
+      {
+        id: 'groupId',
+        header: t('teams.team-group-sync.external-group-id', 'External Group ID'),
+        sortType: 'string',
+      },
+      {
+        id: 'remove',
+        header: '',
+        disableGrow: true,
+        cell: ({ row: { original } }) => (
+          <Button
+            size="sm"
+            icon="trash-alt"
+            variant="secondary"
+            onClick={() => onRemoveGroup(original.groupId)}
+            disabled={isReadOnly}
+            aria-label={t('teams.team-group-sync.aria-label-remove', 'Remove group {{groupName}}', {
+              groupName: original.groupId,
+            })}
+          />
+        ),
+      },
+    ],
+    [isReadOnly, onRemoveGroup]
+  );
 
   return (
     <div>
@@ -99,13 +103,15 @@ const TeamGroupSync = ({ isReadOnly, teamUid }: Props) => {
             </Button>
           }
         >
-          {headerTooltip}{' '}
-          <TextLink
-            external
-            href="https://grafana.com/docs/grafana/latest/setup-grafana/configure-security/configure-team-sync/"
-          >
-            {t('teams.team-group-sync.learn-more', 'Learn more')}
-          </TextLink>
+          <Trans i18nKey="teams.team-group-sync.description">
+            Sync LDAP, OAuth or SAML groups with your Grafana teams.{' '}
+            <TextLink
+              external
+              href="https://grafana.com/docs/grafana/latest/setup-grafana/configure-security/configure-team-sync/"
+            >
+              Learn more
+            </TextLink>
+          </Trans>
         </EmptyState>
       )}
 

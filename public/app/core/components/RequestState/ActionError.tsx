@@ -4,7 +4,10 @@ import { getMessageFromError } from 'app/core/utils/errors';
 
 export function ActionError({ error }: { error: unknown }) {
   return (
-    <Alert severity="error" title={t('detail-rows.action-error', 'Unable to complete the request. Please try again.')}>
+    <Alert
+      severity="error"
+      title={t('request-state.action-error', 'Unable to complete the request. Please try again.')}
+    >
       {getMessageFromError(error)}
     </Alert>
   );

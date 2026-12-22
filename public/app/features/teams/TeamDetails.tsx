@@ -1,49 +1,46 @@
-import { useCallback } from 'react';
-
 import { t } from '@grafana/i18n';
 import { locationService } from '@grafana/runtime';
 import { Button, Stack } from '@grafana/ui';
-import { useGetTeamByIdQuery, useUpdateTeamMutation } from 'app/api/clients/legacy';
-import { ActionError } from 'app/core/components/DetailRows/ActionError';
+import { useUpdateTeamMutation } from 'app/api/clients/legacy';
 import { DetailRow, DetailTable, TextRow } from 'app/core/components/DetailRows/DetailRows';
-import { useAction } from 'app/core/components/DetailRows/useAction';
+import { useStoredAction } from 'app/core/components/DetailRows/useStoredAction';
+import { ActionError } from 'app/core/components/RequestState/ActionError';
 import { contextSrv } from 'app/core/services/context_srv';
 import { AccessControlAction } from 'app/types/accessControl';
-import { type Team } from 'app/types/teams';
 
-import { useTeamDeleteFlow } from './useTeamDeleteFlow';
+import { useGetTeam } from './hooks';
+import { canDeleteTeam, useTeamDeleteFlow } from './useTeamDeleteFlow';
 
 interface Props {
-  team: Team;
+  /** The team as the page URL names it, so that the page and this tab read the same cached team. */
+  uid: string;
 }
 
-export function TeamDetails({ team }: Props) {
-  const { run, error } = useAction();
-  const [updateTeam, update] = useUpdateTeamMutation();
-  // Same query as the page, so that a field closes once the team is read again and shows what the server stored.
-  // It refetches when the tab opens, because member changes go through the access-control API and leave the
-  // cached member count behind.
-  const stored = useGetTeamByIdQuery({ teamId: team.uid, accesscontrol: true }, { refetchOnMountOrArgChange: true });
-  const onDeleted = useCallback(() => locationService.push('/org/teams'), []);
-  const showDeleteModal = useTeamDeleteFlow({ source: 'details', onDeleted });
+export function TeamDetails({ uid }: Props) {
+  const stored = useGetTeam({ uid });
+  const { save, busy, error } = useStoredAction(stored);
+  const [updateTeam] = useUpdateTeamMutation();
+  const showDeleteModal = useTeamDeleteFlow({
+    source: 'details',
+    onDeleted: () => locationService.push('/org/teams'),
+  });
+  const team = stored.currentData;
+  if (!team) {
+    return null;
+  }
 
   const canWrite = contextSrv.hasPermissionInMetadata(AccessControlAction.ActionTeamsWrite, team);
-  const canDelete = contextSrv.hasPermissionInMetadata(AccessControlAction.ActionTeamsDelete, team);
   const provisioned = team.isProvisioned;
 
-  // Name and email are sent together, so a save waits until the previous one is stored.
-  const save = (field: 'name' | 'email') =>
+  // Name and email are sent together, so these rows wait for each other while busy.
+  const saveField = (field: 'name' | 'email') =>
     canWrite
       ? (value: string) =>
-          run(
+          save(
             updateTeam({
               teamId: team.uid,
               updateTeamCommand: { name: team.name, email: team.email ?? '', [field]: value.trim() },
-            })
-              .unwrap()
-              // Every save sends both fields from the stored team, so a row only closes once that team is current.
-              // A failed read keeps the row open, rather than letting the next save send stale values.
-              .then(() => stored.refetch().unwrap())
+            }).unwrap()
           )
       : undefined;
 
@@ -56,15 +53,15 @@ export function TeamDetails({ team }: Props) {
           value={team.name}
           required
           locked={provisioned ? t('teams.team-details.managed-externally', 'Managed externally') : undefined}
-          onSave={provisioned ? undefined : save('name')}
-          busy={update.isLoading || stored.isFetching}
+          onSave={provisioned ? undefined : saveField('name')}
+          busy={busy}
         />
         <TextRow
           label={t('teams.team-details.email', 'Email')}
           type="email"
           value={team.email ?? ''}
-          onSave={save('email')}
-          busy={update.isLoading || stored.isFetching}
+          onSave={saveField('email')}
+          busy={busy}
         />
         <DetailRow
           label={t('teams.team-details.numerical-identifier', 'Numerical identifier')}
@@ -81,7 +78,7 @@ export function TeamDetails({ team }: Props) {
         )}
         <DetailRow label={t('teams.team-details.members', 'Members')} value={String(team.memberCount)} />
       </DetailTable>
-      {canDelete && !provisioned && (
+      {canDeleteTeam(team) && (
         <div>
           <Button variant="destructive" onClick={() => showDeleteModal(team)}>
             {t('teams.team-details.delete-button', 'Delete team')}

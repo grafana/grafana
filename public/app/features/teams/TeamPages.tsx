@@ -1,125 +1,135 @@
-import { createSelector } from '@reduxjs/toolkit';
-import { memo, useRef } from 'react';
+import { type ReactNode } from 'react';
 import { useParams } from 'react-router-dom-v5-compat';
 
+import { type IconName, isTruthy } from '@grafana/data';
+import { t } from '@grafana/i18n';
 import { featureEnabled } from '@grafana/runtime';
 import { Page } from 'app/core/components/Page/Page';
-import { getNavModel } from 'app/core/selectors/navModel';
+import { LoadError } from 'app/core/components/RequestState/LoadState';
+import { SharedPreferences } from 'app/core/components/SharedPreferences/SharedPreferences';
 import { contextSrv } from 'app/core/services/context_srv';
 import { AccessControlAction } from 'app/types/accessControl';
-import { type StoreState, useSelector } from 'app/types/store';
+import { type Team } from 'app/types/teams';
 
 import { TeamDetails } from './TeamDetails';
 import { TeamFolders } from './TeamFolders';
 import TeamGroupSync from './TeamGroupSync';
 import TeamPermissions from './TeamPermissions';
-import { TeamPreferences } from './TeamPreferences';
 import { TeamRoles } from './TeamRoles';
 import { useGetTeam } from './hooks';
-import { canListTeamRoles, getTeamLoadingNav, isTeamManagedByScim } from './state/navModel';
 
 type TeamPageRouteParams = {
   uid: string;
   page?: string;
 };
 
-enum PageTypes {
-  // Shows the team details; the URL segment is kept for existing links.
-  Settings = 'settings',
-  Members = 'members',
-  Roles = 'roles',
-  Preferences = 'preferences',
-  Folders = 'folders',
-  GroupSync = 'groupsync',
+interface TeamTab {
+  /** The URL segment of the tab. */
+  id: string;
+  label: string;
+  icon: IconName;
+  render: () => ReactNode;
 }
 
-function getPageType(page: string | undefined): PageTypes | undefined {
-  switch (page) {
-    case PageTypes.Members:
-      return PageTypes.Members;
-    case PageTypes.Settings:
-      return PageTypes.Settings;
-    case PageTypes.Roles:
-      return PageTypes.Roles;
-    case PageTypes.Preferences:
-      return PageTypes.Preferences;
-    case PageTypes.Folders:
-      return PageTypes.Folders;
-    case PageTypes.GroupSync:
-      return PageTypes.GroupSync;
-    default:
-      return undefined;
-  }
+/**
+ * The tabs that the viewer may open for this team, in display order. The first one is the default.
+ *
+ * @param uid The team as the page URL names it, which older links do by numerical ID.
+ */
+function getTabs(team: Team, uid: string): TeamTab[] {
+  const can = (action: AccessControlAction) => contextSrv.hasPermissionInMetadata(action, team);
+  const canRead = can(AccessControlAction.ActionTeamsRead);
+  const canReadMembers = can(AccessControlAction.ActionTeamsPermissionsRead);
+  const canListRoles =
+    contextSrv.licensedAccessControlEnabled() &&
+    can(AccessControlAction.ActionTeamsRolesList) &&
+    contextSrv.hasPermission(AccessControlAction.ActionRolesList);
+
+  const tabs: Array<TeamTab | false> = [
+    {
+      // The segment predates the tab's name and is kept for existing links.
+      id: 'settings',
+      label: t('teams.build-nav-model.nav-model.text.team-details', 'Team details'),
+      icon: 'info-circle',
+      render: () => <TeamDetails uid={uid} />,
+    },
+    canReadMembers && {
+      id: 'members',
+      label: t('teams.build-nav-model.text.members', 'Members'),
+      icon: 'users-alt',
+      render: () => <TeamPermissions team={team} />,
+    },
+    canListRoles && {
+      id: 'roles',
+      label: t('teams.build-nav-model.text.roles', 'Roles'),
+      icon: 'key-skeleton-alt',
+      render: () => <TeamRoles team={team} />,
+    },
+    canRead && {
+      id: 'preferences',
+      label: t('teams.build-nav-model.text.preferences', 'Preferences'),
+      icon: 'sliders-v-alt',
+      render: () => (
+        <SharedPreferences
+          resourceUri={`team-${team.uid}`}
+          preferenceType="team"
+          disabled={!can(AccessControlAction.ActionTeamsWrite)}
+          // The tab already names the form.
+          legend={null}
+        />
+      ),
+    },
+    canRead && {
+      id: 'folders',
+      label: t('teams.build-nav-model.team-folders.text.folders', 'Folders'),
+      icon: 'folder-open',
+      render: () => <TeamFolders teamUid={team.uid} />,
+    },
+    // SCIM sets the members of provisioned teams, and would undo memberships added by external group sync.
+    featureEnabled('teamsync') &&
+      !team.isProvisioned &&
+      canReadMembers && {
+        id: 'groupsync',
+        label: t('teams.build-nav-model.team-group-sync.text.external-group-sync', 'External group sync'),
+        icon: 'sync',
+        render: () => (
+          <TeamGroupSync teamUid={team.uid} isReadOnly={!can(AccessControlAction.ActionTeamsPermissionsWrite)} />
+        ),
+      },
+  ];
+  return tabs.filter(isTruthy);
 }
 
-const pageNavSelector = createSelector(
-  [
-    (state: StoreState) => state.navIndex,
-    (_state: StoreState, pageName: PageTypes) => pageName,
-    (_state: StoreState, _pageName: PageTypes, teamUid: string) => teamUid,
-  ],
-  (navIndex, pageName, teamUid) => {
-    const teamLoadingNav = getTeamLoadingNav(pageName);
-    return getNavModel(navIndex, `team-${pageName}-${teamUid}`, teamLoadingNav).main;
-  }
-);
-
-const TeamPages = memo(() => {
-  const isSyncEnabled = useRef(featureEnabled('teamsync'));
-  const { uid: teamUid = '', page } = useParams<TeamPageRouteParams>();
-
-  const { data: team, isLoading } = useGetTeam({ uid: teamUid });
-
-  const requestedPage = getPageType(page) ?? PageTypes.Settings;
-  // Some tabs depend on the license, permissions or provisioning, so fall back to the details when they aren't shown.
-  const unavailable =
-    !!team &&
-    ((requestedPage === PageTypes.Roles && !canListTeamRoles(team)) ||
-      (requestedPage === PageTypes.GroupSync && isTeamManagedByScim(team)));
-  const currentPage = unavailable ? PageTypes.Settings : requestedPage;
-  const pageNav = useSelector((state) => pageNavSelector(state, currentPage, teamUid));
-
-  const renderPage = () => {
-    const canReadTeam = contextSrv.hasPermissionInMetadata(AccessControlAction.ActionTeamsRead, team!);
-    const canReadTeamPermissions = contextSrv.hasPermissionInMetadata(
-      AccessControlAction.ActionTeamsPermissionsRead,
-      team!
-    );
-    const canWriteTeamPermissions = contextSrv.hasPermissionInMetadata(
-      AccessControlAction.ActionTeamsPermissionsWrite,
-      team!
-    );
-
-    switch (currentPage) {
-      case PageTypes.Members:
-        if (canReadTeamPermissions) {
-          return <TeamPermissions team={team!} />;
-        }
-        return null;
-      case PageTypes.Settings:
-        return canReadTeam && <TeamDetails team={team!} />;
-      case PageTypes.Roles:
-        return canListTeamRoles(team!) && <TeamRoles team={team!} />;
-      case PageTypes.Preferences:
-        return canReadTeam && <TeamPreferences team={team!} />;
-      case PageTypes.Folders:
-        return canReadTeam && <TeamFolders teamUid={teamUid} />;
-      case PageTypes.GroupSync:
-        if (isSyncEnabled.current && canReadTeamPermissions) {
-          return <TeamGroupSync isReadOnly={!canWriteTeamPermissions} teamUid={teamUid} />;
-        }
-    }
-
-    return null;
-  };
+export default function TeamPages() {
+  const { uid = '', page } = useParams<TeamPageRouteParams>();
+  const { currentData: team, isFetching, error } = useGetTeam({ uid });
+  const tabs = team ? getTabs(team, uid) : [];
+  // A tab that the viewer may not open falls back to the default.
+  const active = tabs.find(({ id }) => id === page) ?? tabs.at(0);
 
   return (
-    <Page navId="teams" pageNav={pageNav}>
-      <Page.Contents isLoading={isLoading}>{team && Object.keys(team).length !== 0 && renderPage()}</Page.Contents>
+    <Page
+      navId="teams"
+      pageNav={{
+        text: team?.name ?? t('teams.team-pages.title', 'Team'),
+        subTitle: t(
+          'teams.build-nav-model.nav-model.subTitle.manage-members-and-settings',
+          'Manage members and settings'
+        ),
+        img: team?.avatarUrl,
+        url: `org/teams/edit/${uid}`,
+        children: tabs.map(({ id, label, icon }) => ({
+          text: label,
+          icon,
+          url: `org/teams/edit/${uid}/${id}`,
+          active: id === active?.id,
+        })),
+      }}
+    >
+      <Page.Contents isLoading={!team && isFetching}>
+        {active?.render()}
+        {!team && Boolean(error) && <LoadError error={error} />}
+      </Page.Contents>
     </Page>
   );
-});
-
-TeamPages.displayName = 'TeamPages';
-
-export default TeamPages;
+}

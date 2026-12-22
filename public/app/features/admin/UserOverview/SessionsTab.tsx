@@ -8,9 +8,9 @@ import {
   useAdminLogoutUserMutation,
   useAdminRevokeUserAuthTokenMutation,
 } from 'app/api/clients/legacy';
-import { ActionError } from 'app/core/components/DetailRows/ActionError';
-import { LoadState } from 'app/core/components/DetailRows/LoadState';
-import { type RunAction, useAction } from 'app/core/components/DetailRows/useAction';
+import { ActionError } from 'app/core/components/RequestState/ActionError';
+import { LoadState } from 'app/core/components/RequestState/LoadState';
+import { type RunAction, useAction } from 'app/core/components/RequestState/useAction';
 import { TagBadge } from 'app/core/components/TagFilter/TagBadge';
 import { formatDate } from 'app/core/internationalization/dates';
 import { contextSrv } from 'app/core/services/context_srv';

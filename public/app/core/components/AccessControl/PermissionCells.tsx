@@ -2,9 +2,8 @@ import { css } from '@emotion/css';
 
 import { type GrafanaTheme2 } from '@grafana/data';
 import { Trans, t } from '@grafana/i18n';
-import { Box, Button, Icon, Select, TextLink, Tooltip, useStyles2 } from '@grafana/ui';
-import { contextSrv } from 'app/core/services/context_srv';
-import { AccessControlAction } from 'app/types/accessControl';
+import { Avatar, Box, Button, Icon, Select, Tooltip, useStyles2 } from '@grafana/ui';
+import { UserLink } from 'app/features/admin/UserOverview/UserLink';
 
 import { type ResourcePermission } from './types';
 
@@ -14,46 +13,28 @@ interface Props {
   canSet: boolean;
   onRemove: (item: ResourcePermission) => void;
   onChange: (item: ResourcePermission, permission: string) => void;
-  /** Links users to their user page when the viewer can open it. */
-  linkUsers?: boolean;
 }
 
-export const PermissionListItem = ({ item, permissionLevels, canSet, onRemove, onChange, linkUsers }: Props) => {
-  return (
-    <tr>
-      <td>
-        <PermissionAvatar item={item} />
-      </td>
-      <td>
-        <PermissionName item={item} linkUsers={linkUsers} />
-      </td>
-      <td>
-        <PermissionInherited item={item} />
-      </td>
-      <td>
-        <PermissionLevelPicker item={item} permissionLevels={permissionLevels} canSet={canSet} onChange={onChange} />
-      </td>
-      <td>
-        <PermissionInfo item={item} />
-      </td>
-      <td>
-        <PermissionRemove item={item} canSet={canSet} onRemove={onRemove} />
-      </td>
-    </tr>
-  );
-};
-
-const PermissionAvatar = ({ item }: { item: ResourcePermission }) => {
+export const PermissionAvatar = ({ item }: { item: ResourcePermission }) => {
   if (item.teamId) {
-    return <img className="filter-table__avatar" src={item.teamAvatarUrl} alt={`Avatar for team ${item.teamId}`} />;
-  } else if (item.userId) {
-    return <img className="filter-table__avatar" src={item.userAvatarUrl} alt={`Avatar for user ${item.userId}`} />;
+    return item.teamAvatarUrl ? (
+      <Avatar src={item.teamAvatarUrl} alt={`Avatar for team ${item.teamId}`} />
+    ) : (
+      <Icon size="lg" name="users-alt" />
+    );
   }
-  return <Icon size="xl" name="shield" />;
+  if (item.userId) {
+    return item.userAvatarUrl ? (
+      <Avatar src={item.userAvatarUrl} alt={`Avatar for user ${item.userId}`} />
+    ) : (
+      <Icon size="lg" name="user" />
+    );
+  }
+  return <Icon size="lg" name="shield" />;
 };
 
 /** The user login, team name or basic role the permission is granted to. */
-export const getPermissionName = (item: ResourcePermission) => {
+const getPermissionName = (item: ResourcePermission) => {
   if (item.userId) {
     return item.userLogin;
   }
@@ -63,17 +44,10 @@ export const getPermissionName = (item: ResourcePermission) => {
   return item.builtInRole;
 };
 
-// Mirrors the access check of the user page route.
-const canOpenUserPage = () =>
-  contextSrv.hasPermission(AccessControlAction.OrgUsersRead) || contextSrv.hasPermission(AccessControlAction.UsersRead);
-
-export const PermissionName = ({ item, linkUsers }: { item: ResourcePermission; linkUsers?: boolean }) => {
-  if (item.userId && linkUsers && item.userUid && !item.isServiceAccount && canOpenUserPage()) {
-    return (
-      <TextLink color="primary" inline={false} href={`/admin/users/edit/${item.userUid}`}>
-        {item.userLogin ?? ''}
-      </TextLink>
-    );
+export const PermissionName = ({ item }: { item: ResourcePermission }) => {
+  // Service accounts have no user page.
+  if (item.userId && item.userUid && !item.isServiceAccount) {
+    return <UserLink uid={item.userUid} login={item.userLogin ?? ''} />;
   }
   return <span>{getPermissionName(item)} </span>;
 };
@@ -156,6 +130,7 @@ const getStyles = (theme: GrafanaTheme2) => ({
   }),
   inherited: css({
     color: theme.colors.text.secondary,
-    flexWrap: 'nowrap',
+    // The column shrinks to its content, which would otherwise break the label at every word.
+    whiteSpace: 'nowrap',
   }),
 });

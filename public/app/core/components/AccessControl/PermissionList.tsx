@@ -1,19 +1,21 @@
 import { useMemo } from 'react';
 
-import { Trans } from '@grafana/i18n';
-import { Box, Icon, Stack, Tooltip } from '@grafana/ui';
+import { t } from '@grafana/i18n';
+import { Box, type Column, InteractiveTable } from '@grafana/ui';
 
-import { PermissionListItem } from './PermissionListItem';
-import { PermissionTable } from './PermissionTable';
+import {
+  PermissionAvatar,
+  PermissionInfo,
+  PermissionInherited,
+  PermissionLevelPicker,
+  PermissionName,
+  PermissionRemove,
+} from './PermissionCells';
 import { type ResourcePermission } from './types';
 
 interface Props {
   title: string;
   permissionTooltip?: string;
-  /** Shows the list as an InteractiveTable, sortable by name and permission. */
-  interactiveTable?: boolean;
-  /** Links users to their user page. */
-  linkUsers?: boolean;
   compareKey: 'builtInRole' | 'userLogin' | 'team';
   items: ResourcePermission[];
   permissionLevels: string[];
@@ -22,11 +24,16 @@ interface Props {
   onChange: (resourcePermission: ResourcePermission, permission: string) => void;
 }
 
+const collator = new Intl.Collator(undefined, { sensitivity: 'base' });
+
+// Fixed widths keep the columns aligned between the role, user, service account and team tables,
+// which are separate tables stacked on top of each other.
+const ICON_COLUMN_WIDTH = 40;
+const PERMISSION_COLUMN_WIDTH = 240;
+
 export const PermissionList = ({
   title,
   permissionTooltip,
-  interactiveTable,
-  linkUsers,
   items,
   compareKey,
   permissionLevels,
@@ -60,65 +67,73 @@ export const PermissionList = ({
     return Object.keys(keep).map((k) => keep[k]);
   }, [items, compareKey]);
 
+  const columns = useMemo<Array<Column<ResourcePermission>>>(() => {
+    const compareNames = (a: ResourcePermission, b: ResourcePermission) =>
+      collator.compare(a[compareKey] ?? '', b[compareKey] ?? '');
+    return [
+      {
+        id: 'avatar',
+        header: '',
+        width: ICON_COLUMN_WIDTH,
+        cell: ({ row: { original } }) => <PermissionAvatar item={original} />,
+      },
+      {
+        id: 'name',
+        header: title,
+        sortType: (a, b) => compareNames(a.original, b.original),
+        cell: ({ row: { original } }) => <PermissionName item={original} />,
+      },
+      {
+        id: 'inherited',
+        header: '',
+        disableGrow: true,
+        cell: ({ row: { original } }) => <PermissionInherited item={original} />,
+      },
+      {
+        id: 'permission',
+        header: t('access-control.permission-list.permission', 'Permission'),
+        width: PERMISSION_COLUMN_WIDTH,
+        // Permission levels sort by their order (e.g. Member before Admin), then by name.
+        sortType: (a, b) =>
+          permissionLevels.indexOf(a.original.permission) - permissionLevels.indexOf(b.original.permission) ||
+          compareNames(a.original, b.original),
+        cell: ({ row: { original } }) => (
+          <PermissionLevelPicker
+            item={original}
+            permissionLevels={permissionLevels}
+            canSet={canSet}
+            onChange={onChange}
+          />
+        ),
+      },
+      {
+        id: 'info',
+        header: '',
+        disableGrow: true,
+        cell: ({ row: { original } }) => <PermissionInfo item={original} />,
+      },
+      {
+        id: 'remove',
+        header: '',
+        width: ICON_COLUMN_WIDTH,
+        cell: ({ row: { original } }) => <PermissionRemove item={original} canSet={canSet} onRemove={onRemove} />,
+      },
+    ];
+  }, [title, compareKey, permissionLevels, canSet, onRemove, onChange]);
+
   if (computed.length === 0) {
     return null;
   }
 
-  if (interactiveTable) {
-    return (
-      <Box marginBottom={3}>
-        <PermissionTable
-          title={title}
-          permissionTooltip={permissionTooltip}
-          linkUsers={linkUsers}
-          items={computed}
-          permissionLevels={permissionLevels}
-          canSet={canSet}
-          onRemove={onRemove}
-          onChange={onChange}
-        />
-      </Box>
-    );
-  }
-
   return (
-    <div>
-      <table className="filter-table gf-form-group">
-        <thead>
-          <tr>
-            <th style={{ width: '1%' }} />
-            <th>{title}</th>
-            <th style={{ width: '1%' }} />
-
-            <th style={{ width: '40%' }}>
-              <Stack gap={0.5} alignItems="center">
-                <Trans i18nKey="access-control.permission-list.permission">Permission</Trans>
-                {permissionTooltip && (
-                  <Tooltip content={permissionTooltip}>
-                    <Icon name="info-circle" />
-                  </Tooltip>
-                )}
-              </Stack>
-            </th>
-
-            <th style={{ width: '1%' }} />
-            <th style={{ width: '1%' }} />
-          </tr>
-        </thead>
-        <tbody>
-          {computed.map((item) => (
-            <PermissionListItem
-              item={item}
-              onRemove={onRemove}
-              onChange={onChange}
-              canSet={canSet}
-              key={item[compareKey]}
-              permissionLevels={permissionLevels}
-              linkUsers={linkUsers}
-            />
-          ))}
-        </tbody>
-      </table>
-    </div>
+    <Box marginBottom={3}>
+      <InteractiveTable
+        columns={columns}
+        data={computed}
+        headerTooltips={permissionTooltip ? { permission: { content: permissionTooltip } } : undefined}
+        // The items are unique by this key: it is what the duplicates above are merged on.
+        getRowId={(item) => item[compareKey] ?? ''}
+      />
+    </Box>
   );
 };

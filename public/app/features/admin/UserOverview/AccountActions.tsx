@@ -8,7 +8,7 @@ import {
   useAdminDisableUserMutation,
   useAdminEnableUserMutation,
 } from 'app/api/clients/legacy';
-import { type RunAction } from 'app/core/components/DetailRows/useAction';
+import { type RunAction } from 'app/core/components/RequestState/useAction';
 import { contextSrv } from 'app/core/services/context_srv';
 import { AccessControlAction } from 'app/types/accessControl';
 import { type UserDTO } from 'app/types/user';

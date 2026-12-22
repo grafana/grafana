@@ -25,32 +25,38 @@ const baseTeam: Team = {
   isProvisioned: false,
 };
 
-const setup = (team: Partial<Team> = {}) =>
+const mockTeam = (team: Partial<Team> = {}) =>
+  server.use(http.get('/api/teams/:uid', () => HttpResponse.json({ ...baseTeam, ...team })));
+
+const setup = () =>
   render(
     <>
-      <TeamDetails team={{ ...baseTeam, ...team }} />
+      <TeamDetails uid={baseTeam.uid} />
       <ModalRoot />
     </>
   );
 
 const getRow = (label: string) => screen.getByRole('row', { name: new RegExp(`^${label}`) });
+// The rows appear once the team is read.
+const findRow = (label: string) => screen.findByRole('row', { name: new RegExp(`^${label}`) });
 
 const grantAll = () => jest.spyOn(contextSrv, 'hasPermissionInMetadata').mockReturnValue(true);
 
 describe('TeamDetails', () => {
   beforeEach(() => {
     jest.spyOn(contextSrv, 'hasPermission').mockReturnValue(true);
+    mockTeam();
   });
 
   afterEach(() => {
     jest.restoreAllMocks();
   });
 
-  it('lists the team information', () => {
+  it('lists the team information', async () => {
     grantAll();
     setup();
 
-    expect(within(getRow('Name')).getByText(baseTeam.name)).toBeInTheDocument();
+    expect(within(await findRow('Name')).getByText(baseTeam.name)).toBeInTheDocument();
     expect(within(getRow('Email')).getByText(baseTeam.email!)).toBeInTheDocument();
     expect(within(getRow('Numerical identifier')).getByText(String(baseTeam.id))).toBeInTheDocument();
     expect(within(getRow('UID')).getByText(baseTeam.uid)).toBeInTheDocument();
@@ -59,34 +65,12 @@ describe('TeamDetails', () => {
     expect(screen.queryByRole('row', { name: /^External UID/ })).not.toBeInTheDocument();
   });
 
-  it('reads the team again each time it opens, so the member count is current', async () => {
+  it('shows SCIM provisioning and locks the name of provisioned teams', async () => {
     grantAll();
-    let requests = 0;
-    server.use(
-      http.get('/api/teams/:uid', () => {
-        requests++;
-        return HttpResponse.json(baseTeam);
-      })
-    );
-    const { rerender } = setup();
-    await waitFor(() => expect(requests).toBe(1));
+    mockTeam({ isProvisioned: true, externalUID: 'okta-group-1' });
+    setup();
 
-    // A new key remounts the details on the same store, like returning to the tab.
-    rerender(
-      <>
-        <TeamDetails key="again" team={baseTeam} />
-        <ModalRoot />
-      </>
-    );
-
-    await waitFor(() => expect(requests).toBe(2));
-  });
-
-  it('shows SCIM provisioning and locks the name of provisioned teams', () => {
-    grantAll();
-    setup({ isProvisioned: true, externalUID: 'okta-group-1' });
-
-    expect(within(getRow('Provisioned')).getByText('SCIM')).toBeInTheDocument();
+    expect(within(await findRow('Provisioned')).getByText('SCIM')).toBeInTheDocument();
     expect(within(getRow('External UID')).getByText('okta-group-1')).toBeInTheDocument();
     expect(within(getRow('Name')).getByText('Managed externally')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Edit Name' })).not.toBeInTheDocument();
@@ -94,14 +78,15 @@ describe('TeamDetails', () => {
     expect(screen.queryByRole('button', { name: 'Delete team' })).not.toBeInTheDocument();
   });
 
-  it('shows a placeholder when the team has no numerical identifier', () => {
+  it('shows a placeholder when the team has no numerical identifier', async () => {
     grantAll();
-    setup({ id: 0 });
+    mockTeam({ id: 0 });
+    setup();
 
-    expect(within(getRow('Numerical identifier')).getByText('—')).toBeInTheDocument();
+    expect(within(await findRow('Numerical identifier')).getByText('—')).toBeInTheDocument();
   });
 
-  it('hides edit and delete controls without write and delete access', () => {
+  it('hides edit and delete controls without write and delete access', async () => {
     jest
       .spyOn(contextSrv, 'hasPermissionInMetadata')
       .mockImplementation(
@@ -109,6 +94,7 @@ describe('TeamDetails', () => {
       );
     setup();
 
+    await findRow('Name');
     expect(screen.queryByRole('button', { name: /^Edit/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Delete team' })).not.toBeInTheDocument();
   });
@@ -127,7 +113,7 @@ describe('TeamDetails', () => {
     );
     const { user } = setup();
 
-    await user.click(screen.getByRole('button', { name: 'Edit Name' }));
+    await user.click(await screen.findByRole('button', { name: 'Edit Name' }));
     await user.type(screen.getByRole('textbox', { name: 'Name' }), ' 2');
     await user.click(screen.getByRole('button', { name: 'Save' }));
 
@@ -149,7 +135,7 @@ describe('TeamDetails', () => {
     );
     const { user } = setup();
 
-    await user.click(screen.getByRole('button', { name: 'Edit Name' }));
+    await user.click(await screen.findByRole('button', { name: 'Edit Name' }));
     const input = screen.getByRole('textbox', { name: 'Name' });
     await user.clear(input);
     await user.type(input, 'Renamed team');
@@ -163,7 +149,7 @@ describe('TeamDetails', () => {
     grantAll();
     const { user } = setup();
 
-    await user.click(screen.getByRole('button', { name: 'Edit Name' }));
+    await user.click(await screen.findByRole('button', { name: 'Edit Name' }));
     await user.clear(screen.getByRole('textbox', { name: 'Name' }));
 
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
@@ -174,7 +160,7 @@ describe('TeamDetails', () => {
     server.use(http.put('/api/teams/:uid', () => HttpResponse.json({ message: 'Team name taken' }, { status: 400 })));
     const { user } = setup();
 
-    await user.click(screen.getByRole('button', { name: 'Edit Name' }));
+    await user.click(await screen.findByRole('button', { name: 'Edit Name' }));
     await user.type(screen.getByRole('textbox', { name: 'Name' }), ' 2');
     await user.click(screen.getByRole('button', { name: 'Save' }));
 
@@ -196,12 +182,11 @@ describe('TeamDetails', () => {
     // The test renderer installs its own location service, so spy after rendering.
     const push = jest.spyOn(locationService, 'push');
 
-    await user.click(screen.getByRole('button', { name: 'Delete team' }));
+    await user.click(await screen.findByRole('button', { name: 'Delete team' }));
     const modal = await screen.findByRole('dialog');
     await user.click(within(modal).getByRole('button', { name: 'Delete' }));
 
     await waitFor(() => expect(deletedUid).toBe(baseTeam.uid));
     await waitFor(() => expect(push).toHaveBeenCalledWith('/org/teams'));
-    expect(deletedUid).toBe(baseTeam.uid);
   });
 });

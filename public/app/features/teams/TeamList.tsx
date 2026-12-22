@@ -31,7 +31,7 @@ import { TeamRolePicker } from '../../core/components/RolePicker/TeamRolePicker'
 import { EnterpriseAuthFeaturesCard } from '../admin/EnterpriseAuthFeaturesCard';
 
 import { useGetTeams } from './hooks';
-import { useTeamDeleteFlow } from './useTeamDeleteFlow';
+import { canDeleteTeam, useTeamDeleteFlow } from './useTeamDeleteFlow';
 
 type Cell<T extends keyof TeamWithRoles = keyof TeamWithRoles> = CellProps<TeamWithRoles, TeamWithRoles[T]>;
 
@@ -192,7 +192,6 @@ const TeamList = () => {
           }
 
           const canReadTeam = contextSrv.hasPermissionInMetadata(AccessControlAction.ActionTeamsRead, original);
-          const canDelete = contextSrv.hasPermissionInMetadata(AccessControlAction.ActionTeamsDelete, original);
 
           return (
             <Stack direction="row" justifyContent="flex-end" gap={2}>
@@ -212,7 +211,7 @@ const TeamList = () => {
               <Button
                 onClick={() => showDeleteModal(original)}
                 variant="secondary"
-                disabled={!canDelete || original.isProvisioned}
+                disabled={!canDeleteTeam(original)}
                 icon="trash-alt"
                 size="sm"
                 tooltip={

@@ -3,12 +3,20 @@ import { useCallback, useEffect, useRef } from 'react';
 import { t } from '@grafana/i18n';
 import { reportInteraction } from '@grafana/runtime';
 import { useLazySearchDashboardsAndFoldersQuery } from 'app/api/clients/dashboard/v0alpha1';
+import { useDeleteTeamByIdMutation } from 'app/api/clients/legacy';
 import { appEvents } from 'app/core/app_events';
 import { useAppNotification } from 'app/core/copy/appNotification';
+import { contextSrv } from 'app/core/services/context_srv';
+import { AccessControlAction } from 'app/types/accessControl';
 import { ShowModalReactEvent } from 'app/types/events';
+import { type Team } from 'app/types/teams';
 
 import { TeamDeleteModal } from './TeamDeleteModal';
-import { useDeleteTeam } from './hooks';
+
+/** Provisioned teams are deleted where they are provisioned, not here. */
+export function canDeleteTeam(team: Team) {
+  return !team.isProvisioned && contextSrv.hasPermissionInMetadata(AccessControlAction.ActionTeamsDelete, team);
+}
 
 interface Options {
   source: 'list' | 'details';
@@ -20,7 +28,7 @@ interface Options {
  * Teams that own folders cannot be deleted, so the modal blocks confirmation in that case.
  */
 export function useTeamDeleteFlow({ source, onDeleted }: Options) {
-  const [deleteTeam] = useDeleteTeam();
+  const [deleteTeam] = useDeleteTeamByIdMutation();
   const [triggerFoldersQuery] = useLazySearchDashboardsAndFoldersQuery();
   const notifyApp = useAppNotification();
   const foldersQueryRef = useRef<ReturnType<typeof triggerFoldersQuery> | null>(null);
@@ -63,7 +71,7 @@ export function useTeamDeleteFlow({ source, onDeleted }: Options) {
           props: {
             onConfirm: async () => {
               reportInteraction('grafana_teams_list_delete_modal_confirm_clicked', { source });
-              await deleteTeam({ uid: team.uid }).unwrap();
+              await deleteTeam({ teamId: team.uid }).unwrap();
               onDeleted?.();
             },
             teamName: team.name,

@@ -5,8 +5,8 @@ import { isTruthy } from '@grafana/data';
 import { t } from '@grafana/i18n';
 import { featureEnabled } from '@grafana/runtime';
 import { Alert } from '@grafana/ui';
-import { LoadError } from 'app/core/components/DetailRows/LoadState';
 import { Page } from 'app/core/components/Page/Page';
+import { LoadError } from 'app/core/components/RequestState/LoadState';
 import { contextSrv } from 'app/core/services/context_srv';
 import { AccessControlAction } from 'app/types/accessControl';
 

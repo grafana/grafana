@@ -1,6 +1,6 @@
 import { css } from '@emotion/css';
 import { sortBy } from 'lodash';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import * as React from 'react';
 import useAsyncFn from 'react-use/lib/useAsyncFn';
 
@@ -38,10 +38,8 @@ export type Props = {
   resourceId: ResourceId;
   canSetPermissions: boolean;
   permissionTooltip?: string;
-  /** Shows the lists as InteractiveTables, sortable by name and permission. */
-  interactiveTable?: boolean;
-  /** Links users to their user page. */
-  linkUsers?: boolean;
+  /** Called once a permission is added, changed or removed. */
+  onPermissionsChange?: () => void;
   getWarnings?: (items: ResourcePermission[]) => ResourcePermission[];
   epilogue?: (items: ResourcePermission[]) => React.ReactNode;
   queryParams?: Record<string, string>;
@@ -54,8 +52,7 @@ export const Permissions = ({
   resourceId,
   canSetPermissions,
   permissionTooltip,
-  interactiveTable,
-  linkUsers,
+  onPermissionsChange,
   addPermissionTitle,
   getWarnings,
   epilogue,
@@ -63,6 +60,10 @@ export const Permissions = ({
 }: Props) => {
   const styles = useStyles2(getStyles);
   const [isAdding, setIsAdding] = useState(false);
+  // After a change the lists stay on screen while they are read again, so that they keep their sort order.
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  // Starts the add form over: still showing what was just added would invite saving it again.
+  const [addFormKey, setAddFormKey] = useState(0);
   const [desc, setDesc] = useState(INITIAL_DESCRIPTION);
 
   const [permissions, fetchPermissions] = useAsyncFn(async () => {
@@ -80,48 +81,64 @@ export const Permissions = ({
     });
   }, [resource, fetchPermissions, queryParams]);
 
-  const onAdd = (state: SetPermission) => {
-    let promise: Promise<void> | null = null;
-    if (state.target === PermissionTarget.User || state.target === PermissionTarget.ServiceAccount) {
-      promise = setUserPermission(resource, resourceId, state.userUid!, state.permission, queryParams);
-    } else if (state.target === PermissionTarget.Team) {
-      promise = setTeamPermission(resource, resourceId, state.teamUid!, state.permission, queryParams);
-    } else if (state.target === PermissionTarget.BuiltInRole) {
-      promise = setBuiltInRolePermission(resource, resourceId, state.builtInRole!, state.permission, queryParams);
-    }
+  const onChanged = useCallback(() => {
+    setIsRefreshing(true);
+    setAddFormKey((key) => key + 1);
+    onPermissionsChange?.();
+    return fetchPermissions().finally(() => setIsRefreshing(false));
+  }, [fetchPermissions, onPermissionsChange]);
 
-    if (promise !== null) {
-      promise.then(fetchPermissions);
-    }
-  };
+  const onAdd = useCallback(
+    (state: SetPermission) => {
+      let promise: Promise<void> | null = null;
+      if (state.target === PermissionTarget.User || state.target === PermissionTarget.ServiceAccount) {
+        promise = setUserPermission(resource, resourceId, state.userUid!, state.permission, queryParams);
+      } else if (state.target === PermissionTarget.Team) {
+        promise = setTeamPermission(resource, resourceId, state.teamUid!, state.permission, queryParams);
+      } else if (state.target === PermissionTarget.BuiltInRole) {
+        promise = setBuiltInRolePermission(resource, resourceId, state.builtInRole!, state.permission, queryParams);
+      }
 
-  const onRemove = (item: ResourcePermission) => {
-    let promise: Promise<void> | null = null;
-    if (item.userUid) {
-      promise = setUserPermission(resource, resourceId, item.userUid, EMPTY_PERMISSION, queryParams);
-    } else if (item.teamUid) {
-      promise = setTeamPermission(resource, resourceId, item.teamUid, EMPTY_PERMISSION, queryParams);
-    } else if (item.builtInRole) {
-      promise = setBuiltInRolePermission(resource, resourceId, item.builtInRole, EMPTY_PERMISSION, queryParams);
-    }
+      if (promise !== null) {
+        promise.then(onChanged);
+      }
+    },
+    [resource, resourceId, queryParams, onChanged]
+  );
 
-    if (promise !== null) {
-      promise.then(fetchPermissions);
-    }
-  };
+  const onRemove = useCallback(
+    (item: ResourcePermission) => {
+      let promise: Promise<void> | null = null;
+      if (item.userUid) {
+        promise = setUserPermission(resource, resourceId, item.userUid, EMPTY_PERMISSION, queryParams);
+      } else if (item.teamUid) {
+        promise = setTeamPermission(resource, resourceId, item.teamUid, EMPTY_PERMISSION, queryParams);
+      } else if (item.builtInRole) {
+        promise = setBuiltInRolePermission(resource, resourceId, item.builtInRole, EMPTY_PERMISSION, queryParams);
+      }
 
-  const onChange = (item: ResourcePermission, permission: string) => {
-    if (item.permission === permission) {
-      return;
-    }
-    if (item.userUid || item.isServiceAccount) {
-      onAdd({ permission, userUid: item.userUid, target: PermissionTarget.User });
-    } else if (item.teamUid) {
-      onAdd({ permission, teamUid: item.teamUid, target: PermissionTarget.Team });
-    } else if (item.builtInRole) {
-      onAdd({ permission, builtInRole: item.builtInRole, target: PermissionTarget.BuiltInRole });
-    }
-  };
+      if (promise !== null) {
+        promise.then(onChanged);
+      }
+    },
+    [resource, resourceId, queryParams, onChanged]
+  );
+
+  const onChange = useCallback(
+    (item: ResourcePermission, permission: string) => {
+      if (item.permission === permission) {
+        return;
+      }
+      if (item.userUid || item.isServiceAccount) {
+        onAdd({ permission, userUid: item.userUid, target: PermissionTarget.User });
+      } else if (item.teamUid) {
+        onAdd({ permission, teamUid: item.teamUid, target: PermissionTarget.Team });
+      } else if (item.builtInRole) {
+        onAdd({ permission, builtInRole: item.builtInRole, target: PermissionTarget.BuiltInRole });
+      }
+    },
+    [onAdd]
+  );
 
   const teams = useMemo(
     () =>
@@ -156,15 +173,21 @@ export const Permissions = ({
     [permissions.value]
   );
 
-  const titleRole = t('access-control.permissions.role', 'Role');
-  const titleUser = t('access-control.permissions.user', 'User');
-  const titleServiceAccount = t('access-control.permissions.serviceaccount', 'Service Account');
-  const titleTeam = t('access-control.permissions.team', 'Team');
+  const lists = [
+    { title: t('access-control.permissions.role', 'Role'), items: builtInRoles, compareKey: 'builtInRole' },
+    { title: t('access-control.permissions.user', 'User'), items: users, compareKey: 'userLogin' },
+    {
+      title: t('access-control.permissions.serviceaccount', 'Service Account'),
+      items: serviceAccounts,
+      compareKey: 'userLogin',
+    },
+    { title: t('access-control.permissions.team', 'Team'), items: teams, compareKey: 'team' },
+  ] as const;
 
   // Also before the first fetch starts: it waits for the description, and until then an empty editor reads as a
   // resource with no permissions. Not through useAsyncFn's initial state, which would stop every later fetch
-  // from reporting loading, and with it the reset of the add form after a change.
-  if (permissions.loading || !(permissions.value || permissions.error)) {
+  // from reporting loading.
+  if ((permissions.loading && !isRefreshing) || !(permissions.value || permissions.error)) {
     return <PermissionsLoading />;
   }
 
@@ -183,54 +206,17 @@ export const Permissions = ({
             <Text>{emptyLabel}</Text>
           </Box>
         )}
-        <PermissionList
-          title={titleRole}
-          items={builtInRoles}
-          compareKey={'builtInRole'}
-          permissionLevels={desc.permissions}
-          onChange={onChange}
-          onRemove={onRemove}
-          canSet={canSetPermissions}
-          permissionTooltip={permissionTooltip}
-          interactiveTable={interactiveTable}
-          linkUsers={linkUsers}
-        />
-        <PermissionList
-          title={titleUser}
-          items={users}
-          compareKey={'userLogin'}
-          permissionLevels={desc.permissions}
-          onChange={onChange}
-          onRemove={onRemove}
-          canSet={canSetPermissions}
-          permissionTooltip={permissionTooltip}
-          interactiveTable={interactiveTable}
-          linkUsers={linkUsers}
-        />
-        <PermissionList
-          title={titleServiceAccount}
-          items={serviceAccounts}
-          compareKey={'userLogin'}
-          permissionLevels={desc.permissions}
-          onChange={onChange}
-          onRemove={onRemove}
-          canSet={canSetPermissions}
-          permissionTooltip={permissionTooltip}
-          interactiveTable={interactiveTable}
-          linkUsers={linkUsers}
-        />
-        <PermissionList
-          title={titleTeam}
-          items={teams}
-          compareKey={'team'}
-          permissionLevels={desc.permissions}
-          onChange={onChange}
-          onRemove={onRemove}
-          canSet={canSetPermissions}
-          permissionTooltip={permissionTooltip}
-          interactiveTable={interactiveTable}
-          linkUsers={linkUsers}
-        />
+        {lists.map((list, index) => (
+          <PermissionList
+            key={index}
+            {...list}
+            permissionLevels={desc.permissions}
+            onChange={onChange}
+            onRemove={onRemove}
+            canSet={canSetPermissions}
+            permissionTooltip={permissionTooltip}
+          />
+        ))}
         {canSetPermissions && (
           <>
             <Button
@@ -244,6 +230,7 @@ export const Permissions = ({
             </Button>
             <SlideDown in={isAdding}>
               <AddPermission
+                key={addFormKey}
                 title={addPermissionTitle}
                 onAdd={onAdd}
                 permissions={desc.permissions}

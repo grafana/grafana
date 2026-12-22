@@ -7,7 +7,7 @@ import { Alert, type Column, InteractiveTable, Stack } from '@grafana/ui';
 import { useListTeamsRolesQuery } from 'app/api/clients/legacy';
 import { useListUserRolesQuery } from 'app/api/clients/roles';
 import { getRoleColumn } from 'app/core/components/AccessControl/roleColumn';
-import { LoadError, LoadState } from 'app/core/components/DetailRows/LoadState';
+import { LoadError, LoadState } from 'app/core/components/RequestState/LoadState';
 import { contextSrv } from 'app/core/services/context_srv';
 import { getRoleLabel } from 'app/core/utils/roles';
 import { AccessControlAction } from 'app/types/accessControl';
