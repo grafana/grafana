@@ -7,9 +7,10 @@ import { Alert } from '@grafana/ui';
 import { useGetDashboardPreferencesQuery } from 'app/api/clients/dashboard/v2beta1';
 import { Page } from 'app/core/components/Page/Page';
 import { contextSrv } from 'app/core/services/context_srv';
+import { ORG_TIER_NAME } from 'app/features/dashboard-preferences/model';
 import { AccessControlAction } from 'app/types/accessControl';
 
-import { ORG_TIER_NAME, OrgDashboardPreferencesForm } from './OrgDashboardPreferencesForm';
+import { OrgDashboardPreferencesForm } from './OrgDashboardPreferencesForm';
 import { ORG_SETTINGS_URL, useOrgDashboardPreferencesEnabled, useOrgSettingsPageNav } from './orgSettingsNav';
 
 export default function OrgDashboardPreferencesPage() {

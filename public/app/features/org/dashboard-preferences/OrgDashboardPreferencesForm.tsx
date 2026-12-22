@@ -26,13 +26,12 @@ import {
   getGrafanaDefaults,
   isAllowedRefresh,
   isAllowedRefreshInterval,
+  ORG_TIER_NAME,
   type PreferenceField,
   type PreferenceValues,
   rebaseOnSave,
   toPreferenceValues,
 } from '../../dashboard-preferences/model';
-
-export const ORG_TIER_NAME = 'namespace';
 
 export interface OrgDashboardPreferencesFormProps {
   stored?: DashboardPreferences;
