@@ -107,6 +107,10 @@ func (s *streamSink) OnChunk(chunk *pluginv2.QueryChunkedDataResponse) error {
 // JSONL response.
 func (s *streamSink) finish() int {
 	s.commit()
+	if !s.committed() {
+		// Commit empty streams so the API server timeout filter forwards the JSONL headers.
+		s.w.WriteHeader(http.StatusOK)
+	}
 	return query.GetResponseCode(&backend.QueryDataResponse{Responses: s.failures})
 }
 
