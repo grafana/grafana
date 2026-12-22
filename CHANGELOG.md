@@ -2,6 +2,14 @@
 
 # 12.4.18 (2026-12-22)
 
+### Security
+
+- Security: Fix CVE-2026-110329
+- Security: Fix CVE-2026-111019
+- Security: Fix CVE-2026-130388
+- Security: Fix CVE-2026-130389
+- Security: Fix CVE-2026-142621
+
 <!-- 12.4.18 END -->
 <!-- 12.4.17 START -->
 

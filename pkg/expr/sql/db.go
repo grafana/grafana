@@ -22,6 +22,10 @@ type DB struct {
 	// It takes a refID and the raw SQL string, returning true if the query is allowed
 	// and false with an error if the query should be blocked. If nil, AllowQuery is used as the default.
 	queryGuard func(refID, rawSQL string) (bool, error)
+
+	// stockGroupBy leaves the engine's concurrent grouped aggregation in place.
+	// It exists so tests can compare results against it; it is not safe to set otherwise.
+	stockGroupBy bool
 }
 
 type QueryOption func(*QueryOptions)
@@ -87,6 +91,9 @@ func (db *DB) QueryFrames(ctx context.Context, tracer tracing.Tracer, name strin
 
 	// TODO: Check if it's wise to reuse the existing provider, rather than creating a new one
 	a := analyzer.NewDefault(pro)
+	if !db.stockGroupBy {
+		a.ExecBuilder.PriorityBuilder = &sequentialGroupByBuilder{base: a.ExecBuilder}
+	}
 
 	engine := sqle.New(a, &sqle.Config{
 		IsReadOnly: true,
