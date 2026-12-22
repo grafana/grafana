@@ -7,7 +7,10 @@ import { notebooksAvailable } from 'app/features/notebook/permissions';
  * A kind whose starred objects Grafana shows. The Stars resource stores names per API group and kind; this says how
  * those names are shown.
  */
-export interface StarredKind extends Pick<KindInfo, 'group' | 'kind' | 'getLabel' | 'icon'> {
+export interface StarredKind extends Pick<
+  KindInfo,
+  'group' | 'kind' | 'folderScoped' | 'getLabel' | 'getPluralLabel' | 'icon'
+> {
   /**
    * The kind string search rows and nav leaves carry. A kind of the dashboard index has the index's own spelling,
    * which the index filters on and labels its rows with. The rows of a kind's own search are labelled by the
@@ -59,8 +62,8 @@ function readAppKinds() {
   registered = kinds;
   endpointKinds = [
     NOTEBOOK,
-    ...kinds.flatMap(({ group, kind, resource, getLabel, icon, getRoute }) =>
-      getRoute ? [{ group, kind, resource, getLabel, icon, getRoute, searchKind: appKindKey({ group, kind }) }] : []
+    ...kinds.flatMap((info) =>
+      info.getRoute ? [{ ...info, getRoute: info.getRoute, searchKind: appKindKey(info) }] : []
     ),
   ];
   allKinds = [...STARRED_INDEX_KINDS, ...endpointKinds];
