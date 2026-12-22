@@ -12,7 +12,7 @@
 
 import * as common from '@grafana/schema';
 
-export const pluginVersion = "13.2.8";
+export const pluginVersion = "13.2.9";
 
 /**
  * Select the pie chart display style.
