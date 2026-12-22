@@ -1,4 +1,4 @@
-import { t } from '@grafana/i18n';
+import { Trans, t } from '@grafana/i18n';
 import { locationService } from '@grafana/runtime';
 import { Button, Stack } from '@grafana/ui';
 import { useUpdateTeamMutation } from 'app/api/clients/legacy';
@@ -81,7 +81,7 @@ export function TeamDetails({ uid }: Props) {
       {canDeleteTeam(team) && (
         <div>
           <Button variant="destructive" onClick={() => showDeleteModal(team)}>
-            {t('teams.team-details.delete-button', 'Delete team')}
+            <Trans i18nKey="teams.team-details.delete-button">Delete team</Trans>
           </Button>
         </div>
       )}

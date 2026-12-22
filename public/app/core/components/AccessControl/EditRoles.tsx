@@ -1,7 +1,7 @@
 import { skipToken } from '@reduxjs/toolkit/query';
 import { type ReactNode, useState } from 'react';
 
-import { t } from '@grafana/i18n';
+import { Trans, t } from '@grafana/i18n';
 import { Alert, Button, Stack } from '@grafana/ui';
 import { useListRolesQuery } from 'app/api/clients/roles';
 import { contextSrv } from 'app/core/services/context_srv';
@@ -34,13 +34,13 @@ export function EditRoles({ loadOptions = true, children }: Props) {
         <Stack gap={2}>
           {children({ roleOptions: options.data ?? [], isLoading: options.isFetching, disabled: !!options.error })}
           <Button variant="secondary" onClick={() => setEditing(false)}>
-            {t('access-control.edit-roles.done', 'Done')}
+            <Trans i18nKey="access-control.edit-roles.done">Done</Trans>
           </Button>
         </Stack>
       ) : (
         <div>
           <Button variant="secondary" icon="pen" onClick={() => setEditing(true)}>
-            {t('access-control.edit-roles.edit', 'Edit roles')}
+            <Trans i18nKey="access-control.edit-roles.edit">Edit roles</Trans>
           </Button>
         </div>
       )}

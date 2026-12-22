@@ -2,7 +2,7 @@ import { css } from '@emotion/css';
 import { type ReactNode, useState } from 'react';
 
 import { type GrafanaTheme2 } from '@grafana/data';
-import { t } from '@grafana/i18n';
+import { Trans, t } from '@grafana/i18n';
 import { Button, Input, RadioButtonGroup, Stack, useStyles2 } from '@grafana/ui';
 
 /** Saves a value and resolves to whether that succeeded. */
@@ -125,10 +125,10 @@ function Row({ label, display, locked, editor, children }: RowProps) {
               {children}
               <Stack gap={1}>
                 <Button type="submit" disabled={!editor.canSave}>
-                  {t('detail-rows.save', 'Save')}
+                  <Trans i18nKey="detail-rows.save">Save</Trans>
                 </Button>
                 <Button fill="text" disabled={editor.pending} onClick={editor.cancel}>
-                  {t('detail-rows.cancel', 'Cancel')}
+                  <Trans i18nKey="detail-rows.cancel">Cancel</Trans>
                 </Button>
               </Stack>
             </Stack>
@@ -144,7 +144,7 @@ function Row({ label, display, locked, editor, children }: RowProps) {
                 aria-label={t('detail-rows.edit-field', 'Edit {{field}}', { field: label })}
                 onClick={editor.start}
               >
-                {t('detail-rows.edit', 'Edit')}
+                <Trans i18nKey="detail-rows.edit">Edit</Trans>
               </Button>
             ) : (
               locked && <span className={styles.locked}>{locked}</span>
