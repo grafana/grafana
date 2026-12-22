@@ -66,3 +66,17 @@ func TestUnsupportedHooksAreNotDropped(t *testing.T) {
 		require.ErrorContains(t, err, "v1 Widget")
 	}
 }
+
+func TestAppManifestKeepsVersionRewrites(t *testing.T) {
+	group := manifest.GroupDefinition{
+		Group:    "sample.grafana.app",
+		Versions: []manifest.VersionDefinition{{Name: "v1", Served: true}, {Name: "v1alpha1", Rewrite: "v1"}},
+		Kinds: map[string]manifest.KindDefinition{"Widget": {
+			Resource: "widgets", Plural: "Widgets", Versions: map[string]manifest.VersionedKindDefinition{"v1": {}},
+		}},
+	}
+	out, err := AppManifest(group)
+	require.NoError(t, err)
+	require.Len(t, out.Versions, 2)
+	require.Equal(t, app.ManifestVersion{Name: "v1alpha1", Rewrite: "v1"}, out.Versions[1], "a rewrite is not served from kinds of its own")
+}
