@@ -1,6 +1,6 @@
 {
   "name": "get-document",
-  "version": "13.2.8",
+  "version": "13.2.9",
   "description": "Vendored fork of get-document — see VENDORED.md",
   "license": "MIT",
   "private": true,

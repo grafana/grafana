@@ -1,3 +1,13 @@
+<!-- 13.2.9 START -->
+
+# 13.2.9 (2026-12-22)
+
+### Bug fixes
+
+- **Azure Monitor:** Fix metrics queries skipping the Batch API after picking a metric namespace [#140864](https://github.com/grafana/grafana/pull/140864), [@bossinc](https://github.com/bossinc)
+- **Public dashboards:** Fix rendering across organizations [#140563](https://github.com/grafana/grafana/pull/140563), [@macabu](https://github.com/macabu)
+
+<!-- 13.2.9 END -->
 <!-- 13.2.8 START -->
 
 # 13.2.8 (2026-12-08)

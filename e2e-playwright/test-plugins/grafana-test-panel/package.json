@@ -1,6 +1,6 @@
 {
   "name": "@test-plugins/grafana-e2etest-panel",
-  "version": "13.2.8",
+  "version": "13.2.9",
   "private": true,
   "scripts": {
     "build": "webpack -c ./webpack.config.ts --env production",
