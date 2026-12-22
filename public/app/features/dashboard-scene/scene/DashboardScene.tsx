@@ -357,6 +357,13 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
       source,
       edit_session_id: this._editSession.id,
     });
+    if (this._editSession.assistantChanges) {
+      DashboardInteractions.editActorFirstChange({
+        edit_session_id: this._editSession.id,
+        actor: 'assistant',
+        mode: getDashboardMode(this.state),
+      });
+    }
   }
 
   public getEditSessionTracking(): Partial<DashboardEditSessionTracking> {
