@@ -23,8 +23,12 @@ func newMetrics(reg prometheus.Registerer, implementation string) *serverMetrics
 	return &serverMetrics{duration: duration}
 }
 
-func (m *serverMetrics) observe(started time.Time, status string) {
+func (m *serverMetrics) observe(started time.Time, err error) {
 	if m != nil {
+		status := "ok"
+		if err != nil {
+			status = "error"
+		}
 		m.duration.WithLabelValues(status).Observe(time.Since(started).Seconds())
 	}
 }
