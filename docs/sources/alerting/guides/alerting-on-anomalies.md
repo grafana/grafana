@@ -84,6 +84,7 @@ This example detects Pods that use more than twice the median CPU of the group. 
   1. `> 2` is the threshold. The query returns only members with a score above 2.
 
   A single outlier can't score above the square root of the number of members minus one. With five members, the highest possible score is 2, so this query never fires. Use a z-score for groups of ten or more members. At ten members, the highest possible score is 3, so a threshold of 2 detects only strong outliers. For smaller groups, use the median.
+
 - **Sensitivity:** The multiplier sets how far from the median counts as an outlier. A lower value detects smaller deviations, and a higher value detects only extreme ones.
 - **Idle signals:** A ratio can flag tiny differences when the signal is close to zero. Add a minimum value to the condition, for example `and <GROUP_QUERY> > 0.1`.
 - **Group size and mixed groups:** Use at least three members. Filter the query by namespace or workload so all members behave alike. Don't mix a group of busy nodes with a group of idle nodes.
