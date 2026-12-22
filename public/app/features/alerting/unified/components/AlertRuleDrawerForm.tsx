@@ -158,6 +158,7 @@ export function AlertRuleDrawerForm({
   };
 
   const onInvalid = () => {
+    setRejection(undefined);
     notifyApp.error(
       t('alerting.alert-rule-drawer.validation-error-title', 'Validation error'),
       t('alerting.alert-rule-drawer.validation-error-message', 'Please correct the errors in the form and try again.')
