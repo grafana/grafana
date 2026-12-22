@@ -7593,6 +7593,43 @@
       "save-error": "Failed to save dashboard preferences",
       "save-success": "Dashboard preferences saved"
     },
+    "form": {
+      "auto-refresh": {
+        "description": "How often a new dashboard refreshes its data.",
+        "label": "Auto refresh",
+        "off": "Off"
+      },
+      "cursor-sync": {
+        "crosshair": "Crosshair",
+        "description": "Share the cursor position across panels.",
+        "label": "Cursor sync",
+        "off": "Off",
+        "tooltip": "Tooltip"
+      },
+      "discard": "Discard",
+      "group": {
+        "loading": "Loading",
+        "panels": "Panels",
+        "refresh": "Refresh",
+        "time": "Time"
+      },
+      "intervals": {
+        "description": "The choices in the refresh picker.",
+        "invalid": "{{interval}} is not a valid refresh interval, or is below the minimum refresh interval",
+        "label": "Refresh intervals"
+      },
+      "preload": {
+        "description": "Load every panel when the dashboard opens, not when it scrolls into view.",
+        "label": "Preload panels"
+      },
+      "save": "Save preferences",
+      "time-range": {
+        "description": "The time range a new dashboard opens with.",
+        "label": "Default time range"
+      },
+      "unsaved_one": "{{count}} unsaved change",
+      "unsaved_other": "{{count}} unsaved changes"
+    },
     "row": {
       "default": "Grafana default",
       "default-reset": "Grafana default (reset)",
@@ -14562,45 +14599,10 @@
   },
   "org": {
     "dashboard-preferences": {
-      "auto-refresh": {
-        "description": "How often a new dashboard refreshes its data.",
-        "label": "Auto refresh",
-        "off": "Off"
-      },
-      "chain": "Grafana default › {{orgName}}",
-      "cursor-sync": {
-        "crosshair": "Crosshair",
-        "description": "Share the cursor position across panels.",
-        "label": "Cursor sync",
-        "off": "Off",
-        "tooltip": "Tooltip"
-      },
-      "discard": "Discard",
-      "group": {
-        "loading": "Loading",
-        "panels": "Panels",
-        "refresh": "Refresh",
-        "time": "Time"
-      },
-      "intervals": {
-        "description": "The choices in the refresh picker.",
-        "invalid": "{{interval}} is not a valid refresh interval, or is below the minimum refresh interval",
-        "label": "Refresh intervals"
-      },
+      "chain-grafana-default": "Grafana default",
       "intro": "New dashboards in this organization start with these values. Folders and people can change them for the dashboards they create. Existing dashboards don't change.",
       "load-error": "Failed to load dashboard preferences",
-      "preload": {
-        "description": "Load every panel when the dashboard opens, not when it scrolls into view.",
-        "label": "Preload panels"
-      },
-      "save": "Save preferences",
-      "time-range": {
-        "description": "The time range a new dashboard opens with.",
-        "label": "Default time range"
-      },
-      "title": "Dashboard preferences for {{orgName}}",
-      "unsaved_one": "{{count}} unsaved change",
-      "unsaved_other": "{{count}} unsaved changes"
+      "title": "Dashboard preferences for {{orgName}}"
     },
     "new-org-page": {
       "create": "Create",
