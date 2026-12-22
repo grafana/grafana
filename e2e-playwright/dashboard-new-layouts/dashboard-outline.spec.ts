@@ -62,7 +62,7 @@ test.describe(
       const dashboardPage = await gotoDashboardPage({ uid: PAGE_UNDER_TEST });
       await controls.enterEditMode();
 
-      await panels.openSettings('Panel #1');
+      await panels.editActions('Panel #1').openSettings();
       await sidebar.panelOptions.setTitle('Renamed panel');
       await sidebar.toolbar.clickButton('Outline');
       await expect(sidebar.contentOutline.getItem('Renamed panel')).toBeVisible();

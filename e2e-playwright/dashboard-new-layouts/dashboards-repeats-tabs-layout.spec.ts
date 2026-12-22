@@ -30,7 +30,7 @@ test.describe(
       await controls.enterEditMode();
 
       await canvas.groupPanels('tab');
-      await tabs.openSettings('New tab');
+      await tabs.editActions('New tab').openSettings();
 
       await sidebar.tabOptions.setTitle(`${REPEAT_TITLE_BASE}$c1`);
 
@@ -75,7 +75,7 @@ test.describe(
       await controls.enterEditMode();
 
       // select first/original repeat tab to activate sidebar
-      await tabs.openSettings(`${REPEAT_TITLE_BASE}${REPEAT_OPTIONS.at(0)}`);
+      await tabs.editActions(`${REPEAT_TITLE_BASE}${REPEAT_OPTIONS.at(0)}`).openSettings();
 
       await sidebar.tabOptions.setTitle(`${NEW_TITLE_BASE}$c1`);
 
@@ -96,7 +96,7 @@ test.describe(
 
       await controls.enterEditMode();
 
-      await panels.openSettingsByIndex(0);
+      await panels.editActionsByIndex(0).openSettings();
 
       await sidebar.panelOptions.setTitle('New edited panel');
 
@@ -350,7 +350,7 @@ test.describe(
 
       await controls.enterEditMode();
 
-      await tabs.openSettings(`${REPEAT_TITLE_BASE}${REPEAT_OPTIONS.at(0)}`);
+      await tabs.editActions(`${REPEAT_TITLE_BASE}${REPEAT_OPTIONS.at(0)}`).openSettings();
 
       await sidebar.tabOptions.repeatOptions.disableRepeatByVariable();
 

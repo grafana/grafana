@@ -17,7 +17,7 @@ test.describe(
       const initialBackground = await panelContainer.evaluate((el) => getComputedStyle(el).background);
       expect(initialBackground).not.toMatch(/rgba\(0, 0, 0, 0\)/);
 
-      await panels.openSettings(panelTitle);
+      await panels.editActions(panelTitle).openSettings();
       await sidebar.panelOptions.toggleTransparentBackground();
 
       const transparentBackground = await panelContainer.evaluate((el) => getComputedStyle(el).background);
