@@ -20,6 +20,7 @@ import {
   type DataLinkTransformationConfig,
 } from '@grafana/data';
 import { type CorrelationData } from '@grafana/runtime';
+import { type SceneVariableSet } from '@grafana/scenes';
 import { type RichHistorySearchFilters, type RichHistorySettings } from 'app/core/utils/richHistoryTypes';
 
 export type ExploreQueryParams = UrlQueryMap;
@@ -264,6 +265,11 @@ export interface ExploreItemState {
   correlations?: CorrelationData[];
 
   /**
+   * User-defined variables for this Explore pane
+   */
+  variableSet: SceneVariableSet;
+
+  /**
    * If set to true, all query rows will be collapsed initially and the content outline will be hidden
    */
   compact: boolean;
@@ -320,6 +326,7 @@ interface SupplementaryQuery {
   dataProvider?: Observable<DataQueryResponse>;
   dataSubscription?: SubscriptionLike;
   data?: DataQueryResponse;
+  variablesSnapshot?: string;
 }
 
 export type SupplementaryQueries = {

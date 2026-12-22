@@ -3664,6 +3664,21 @@
     },
     {
       "metadata": {
+        "name": "grafana.exploreVariables",
+        "resourceVersion": "1797855015250",
+        "creationTimestamp": "2026-12-21T12:10:15Z"
+      },
+      "spec": {
+        "description": "Enables custom variables in Explore panes",
+        "stage": "experimental",
+        "codeowner": "@grafana/sharing-squad",
+        "frontend": true,
+        "hideFromDocs": true,
+        "expression": "false"
+      }
+    },
+    {
+      "metadata": {
         "name": "grafana.extensionSidebarFloating",
         "resourceVersion": "1791987109868",
         "creationTimestamp": "2026-10-14T14:11:49Z"

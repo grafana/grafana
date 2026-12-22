@@ -76,6 +76,7 @@ type SetupOptions = {
   // Use AppChrome wrapper around ExplorePage - needed to test query library/history
   withAppChrome?: boolean;
   provider?: ComponentType<{ children: ReactNode }>;
+  featureFlags?: Record<string, boolean>;
 };
 
 type TearDownOptions = {
@@ -102,7 +103,7 @@ export function setupExplore(options?: SetupOptions): {
   container: HTMLElement;
   location: LocationService;
 } {
-  setTestFlags({});
+  setTestFlags(options?.featureFlags ?? {});
 
   const previousBackendSrv = getBackendSrv();
   setBackendSrv({

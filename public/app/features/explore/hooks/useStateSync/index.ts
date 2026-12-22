@@ -11,7 +11,7 @@ import { selectPanes } from '../../state/selectors';
 import { parseURL } from './parseURL';
 import { syncFromURL } from './synchronizer/fromURL';
 import { initializeFromURL } from './synchronizer/init';
-import { syncToURL, syncToURLPredicate } from './synchronizer/toURL';
+import { shouldReplaceURLHistory, syncToURL, syncToURLPredicate } from './synchronizer/toURL';
 
 /**
  * Bi-directionally syncs URL changes with Explore's state.
@@ -25,6 +25,7 @@ export function useStateSync(params: ExploreQueryParams) {
   const prevParams = useRef(params);
   const initState = useRef<'notstarted' | 'pending' | 'done'>('notstarted');
   const paused = useRef(false);
+  const pendingHistoryPush = useRef(false);
   const { warning } = useAppNotification();
 
   useEffect(() => {
@@ -41,12 +42,17 @@ export function useStateSync(params: ExploreQueryParams) {
     const unsubscribe = dispatch(
       addListener({
         predicate: (action) => syncToURLPredicate(paused, action),
-        effect: async (_, { cancelActiveListeners, delay, getState }) => {
+        effect: async (action, { cancelActiveListeners, delay, getState }) => {
+          if (initState.current === 'done' && !shouldReplaceURLHistory(action)) {
+            pendingHistoryPush.current = true;
+          }
           // The following 2 lines will debounce updates to avoid creating history entries when rapid changes
           // are committed to the store.
           cancelActiveListeners();
           await delay(200);
-          syncToURL(getState().explore, prevParams, initState, location);
+          const replace = !pendingHistoryPush.current;
+          pendingHistoryPush.current = false;
+          syncToURL(getState().explore, prevParams, initState, location, replace);
         },
       })
     );
@@ -82,7 +88,7 @@ export function useStateSync(params: ExploreQueryParams) {
     // from the url or as a result of migrations.
     if (!isURLOutOfSync && initState.current === 'notstarted') {
       initState.current = 'pending';
-      initializeFromURL(urlState, initState, orgId, dispatch, location);
+      initializeFromURL(urlState, initState, prevParams, orgId, dispatch, location);
     }
 
     prevParams.current = params;

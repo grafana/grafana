@@ -109,6 +109,7 @@ describe('urlDiff', () => {
       queries: false,
       range: false,
       panelsState: false,
+      variables: false,
     });
   });
 
@@ -117,6 +118,7 @@ describe('urlDiff', () => {
     expect(urlDiff(urlState(), urlState({ queries: [{ refId: 'B' }] })).queries).toBe(true);
     expect(urlDiff(urlState(), urlState({ range: { from: 'now-6h', to: 'now' } })).range).toBe(true);
     expect(urlDiff(urlState(), urlState({ panelsState: { trace: { spanId: '1' } } })).panelsState).toBe(true);
+    expect(urlDiff(urlState(), urlState({ variables: [{ name: 'env', query: 'dev,prod' }] })).variables).toBe(true);
   });
 
   it('treats a missing range as the default range', () => {
@@ -132,6 +134,7 @@ describe('urlDiff', () => {
       queries: true,
       range: true,
       panelsState: false,
+      variables: false,
     });
   });
 });

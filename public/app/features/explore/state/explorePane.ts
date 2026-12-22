@@ -12,6 +12,7 @@ import {
   type EventBusExtended,
 } from '@grafana/data';
 import { type CorrelationData } from '@grafana/runtime';
+import { type SceneVariable } from '@grafana/scenes';
 import { type DataQuery, type DataSourceRef } from '@grafana/schema';
 import { getQueryKeys } from 'app/core/utils/explore';
 import { getCorrelationsFromStorage } from 'app/features/correlations/utils';
@@ -23,6 +24,7 @@ import { datasourceReducer } from './datasource';
 import { queryReducer, runQueries } from './query';
 import { timeReducer, updateTime } from './time';
 import { makeExplorePaneState, loadAndInitDatasource, createEmptyQueryResponse, getRange } from './utils';
+import { setExploreVariables, variablesReducer } from './variables';
 //
 // Actions and Payloads
 //
@@ -154,6 +156,7 @@ export interface InitializeExploreOptions {
   editSavedQueryRef?: string;
   addingSavedQuery?: boolean;
   compact: boolean;
+  variables?: SceneVariable[];
 }
 
 /**
@@ -178,6 +181,7 @@ export const initializeExplore = createAsyncThunk(
       eventBridge,
       editSavedQueryRef,
       addingSavedQuery,
+      variables,
     }: InitializeExploreOptions,
     { dispatch, getState, fulfillWithValue }
   ) => {
@@ -209,6 +213,10 @@ export const initializeExplore = createAsyncThunk(
     }
 
     dispatch(updateTime({ exploreId }));
+
+    if (variables && variables.length > 0) {
+      dispatch(setExploreVariables({ exploreId, variables }));
+    }
 
     if (instance) {
       const correlations = await getCorrelationsFromStorage(dispatch, queries, instance.uid);
@@ -243,6 +251,7 @@ export const paneReducer = (state: ExploreItemState = makeExplorePaneState(), ac
   state = queryReducer(state, action);
   state = datasourceReducer(state, action);
   state = timeReducer(state, action);
+  state = variablesReducer(state, action);
 
   if (changeSizeAction.match(action)) {
     const containerWidth = Math.floor(action.payload.width);

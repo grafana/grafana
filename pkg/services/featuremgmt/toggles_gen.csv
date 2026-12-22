@@ -436,3 +436,4 @@ Created,Name,Stage,Owner,requiresDevMode,RequiresRestart,FrontendOnly
 2026-10-08,datasources.jsonQueryDataFormat,preview,@grafana/data-sources-plugins,false,false,false
 2026-12-10,grafana.cujTracking,experimental,@grafana/dashboards-squad,false,false,true
 2026-12-14,alerting.prometheusConversionRuleSequences,experimental,@grafana/alerting-squad,false,false,false
+2026-12-21,grafana.exploreVariables,experimental,@grafana/sharing-squad,false,false,true

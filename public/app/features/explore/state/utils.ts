@@ -33,6 +33,7 @@ import { setLastUsedDatasourceUID } from '../../../core/utils/explore';
 import { loadSupplementaryQueries } from '../utils/supplementaryQueries';
 
 import { DEFAULT_RANGE } from './constants';
+import { createExploreVariableSet } from './variables';
 
 export const MAX_HISTORY_AUTOCOMPLETE_ITEMS = 100;
 
@@ -74,6 +75,7 @@ export const makeExplorePaneState = (overrides?: Partial<ExploreItemState>): Exp
   supplementaryQueries: loadSupplementaryQueries(),
   panelsState: {},
   correlations: undefined,
+  variableSet: createExploreVariableSet(),
   compact: false,
   queriesChangedIndex: 0,
   queriesChangedIndexAtRun: 0,
