@@ -1,5 +1,5 @@
 import { css } from '@emotion/css';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { FormProvider, type SubmitErrorHandler, type UseFormWatch, useForm } from 'react-hook-form';
 import { useParams } from 'react-router-dom-v5-compat';
 
@@ -67,7 +67,6 @@ import {
   formValuesToRulerRuleDTO,
 } from '../../../utils/rule-form';
 import { fromRulerRule, fromRulerRuleAndRuleGroupIdentifier } from '../../../utils/rule-id';
-import { getRuleQualityFormFeedback, parseRuleQualityRejection } from '../../../utils/ruleQualityRejection';
 import { BacktestDropdownButton } from '../../backtesting/BacktestDropdownButton';
 import { GrafanaRuleExporter } from '../../export/GrafanaRuleExporter';
 import { AlertRuleNameAndMetric } from '../AlertRuleNameInput';
@@ -82,6 +81,7 @@ import { RuleQualityRejectionAlert } from '../RuleQualityRejection';
 import { QueryAndExpressionsStep } from '../query-and-alert-condition/QueryAndExpressionsStep';
 
 import { legacyRuleCacheTagsForUid } from './formValuesToAppPlatform';
+import { useRuleQualityRejection } from './useRuleQualityRejection';
 
 type Props = {
   existing?: RuleWithLocation;
@@ -133,8 +133,6 @@ export const AlertRuleForm = ({ existing, prefill, isManualRestore }: Props) => 
     handleSubmit,
     watch,
     formState: { isSubmitting },
-    getValues,
-    setValue,
     trigger,
   } = formAPI;
 
@@ -153,35 +151,8 @@ export const AlertRuleForm = ({ existing, prefill, isManualRestore }: Props) => 
   const showDataSourceDependantStep = Boolean(type && (isGrafanaManagedRuleByType(type) || !!dataSourceName));
 
   const [conditionErrorMsg, setConditionErrorMsg] = useState('');
-  const [rejection, setRejection] = useState<ReturnType<typeof getRuleQualityFormFeedback> & { folderUID?: string }>();
-  const folderUID = watch('folder')?.uid;
-  const qualityFeedback = rejection && rejection.folderUID === folderUID ? rejection : undefined;
-  const formRef = useRef<HTMLFormElement>(null);
-
-  useEffect(() => {
-    if (qualityFeedback) {
-      formRef.current?.querySelector<HTMLElement>('[data-rule-quality-invalid]')?.focus();
-    }
-  }, [qualityFeedback]);
-
-  const handleSaveError = (errorTitle: string, err: unknown, submittedFolderUID?: string) => {
-    const parsed = parseRuleQualityRejection(err);
-    if (!parsed || submittedFolderUID !== getValues('folder')?.uid) {
-      notifyApp.error(errorTitle, stringifyErrorLike(err));
-      return;
-    }
-
-    const feedback = getRuleQualityFormFeedback(parsed, existing ? (getRuleUID(existing.rule) ?? '') : '');
-    const annotations = getValues('annotations');
-    const presentKeys = new Set(annotations.map(({ key }) => key.trim()));
-    const missingAnnotations = [...feedback.annotations.keys()]
-      .filter((key) => !presentKeys.has(key))
-      .map((key) => ({ key, value: '' }));
-    if (missingAnnotations.length) {
-      setValue('annotations', [...annotations, ...missingAnnotations]);
-    }
-    setRejection({ ...feedback, folderUID: submittedFolderUID });
-  };
+  const existingUid = getRuleUID(existing?.rule);
+  const { qualityFeedback, handleRejection, clearRejection, formRef } = useRuleQualityRejection(formAPI, existingUid);
 
   const checkAlertCondition = (msg = '') => {
     setConditionErrorMsg(msg);
@@ -199,7 +170,7 @@ export const AlertRuleForm = ({ existing, prefill, isManualRestore }: Props) => 
       return;
     }
 
-    setRejection(undefined);
+    clearRejection();
     trackAlertRuleFormSaved({ formAction: existing ? 'update' : 'create', ruleType: type });
 
     const ruleDefinition = grafanaTypeRule ? formValuesToRulerGrafanaRuleDTO(values) : formValuesToRulerRuleDTO(values);
@@ -210,7 +181,14 @@ export const AlertRuleForm = ({ existing, prefill, isManualRestore }: Props) => 
 
     const targetRuleGroupIdentifier = getRuleGroupLocationFromFormValues(values);
 
-    const errorTitle = t('alerting.alert-rule-form.error-title', 'Failed to save alert rule');
+    function handleSaveError(err: unknown) {
+      if (!handleRejection(err, values.folder?.uid)) {
+        notifyApp.error(
+          t('alerting.alert-rule-form.error-title', 'Failed to save alert rule'),
+          stringifyErrorLike(err)
+        );
+      }
+    }
 
     // Rules still in an evaluation group are saved through the ruler API so they stay in their group.
     const isInEvaluationGroup = Boolean(existing && !isUngroupedRuleGroup(existing.group.name));
@@ -221,7 +199,6 @@ export const AlertRuleForm = ({ existing, prefill, isManualRestore }: Props) => 
           storeInLocalStorageValues(values);
         }
 
-        const existingUid = existing ? getRuleUID(existing.rule) : undefined;
         const savedUid = await upsertUngroupedGrafanaRule({ values, existingUid });
 
         dispatch(alertingApi.util.invalidateTags(legacyRuleCacheTagsForUid(savedUid)));
@@ -244,7 +221,7 @@ export const AlertRuleForm = ({ existing, prefill, isManualRestore }: Props) => 
         redirectToGrafanaRuleByUid(savedUid);
         return;
       } catch (err) {
-        handleSaveError(errorTitle, err, values.folder?.uid);
+        handleSaveError(err);
         return;
       }
     }
@@ -280,7 +257,7 @@ export const AlertRuleForm = ({ existing, prefill, isManualRestore }: Props) => 
 
       redirectToDetailsPage(ruleDefinition, targetRuleGroupIdentifier, saveResult);
     } catch (err) {
-      handleSaveError(errorTitle, err, values.folder?.uid);
+      handleSaveError(err);
     }
   };
 

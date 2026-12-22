@@ -5,7 +5,7 @@ import { Trans, t } from '@grafana/i18n';
 import { Alert, Stack, Text, TextLink } from '@grafana/ui';
 
 import { grafanaRulesNav } from '../../utils/navigation';
-import { RULE_QUALITY_SETTINGS_PATH, type RuleQualityRejection } from '../../utils/ruleQualityRejection';
+import { type RuleQualityRejection } from '../../utils/ruleQualityRejection';
 
 interface Props {
   rejection: RuleQualityRejection;
@@ -78,7 +78,7 @@ export function RuleQualityRejectionAlert({ rejection }: Props) {
               );
             })}
           </ul>
-          <TextLink href={locationUtil.assureBaseUrl(RULE_QUALITY_SETTINGS_PATH)} external>
+          <TextLink href={locationUtil.assureBaseUrl('/alerting/list/quality')} external>
             {t('alerting.rule-quality-rejection.settings-link', 'View rule quality policy settings')}
           </TextLink>
         </Stack>
