@@ -88,10 +88,31 @@ test.describe('Panels test: Stat layout overflow', { tag: ['@panels', '@stat'] }
     const content = dashboardPage.getByGrafanaSelector(selectors.components.Panels.Panel.content, {
       root: dashboardPage.getPanelById('5').locator,
     });
+    const stat = dashboardPage.getByGrafanaSelector(selectors.components.Panels.Visualization.BigValue.container, {
+      root: content,
+    });
     const title = content.getByText('Load', { exact: true });
     const value = content.getByText('25', { exact: true });
     await expect(title, 'stat title is rendered').toBeVisible();
     await expect(value, 'stat value is rendered').toBeVisible();
+
+    // only the gap may push the text past the stat's inner height, otherwise this would pass without counting the gap
+    const innerHeight = await stat.evaluate((el) => {
+      const style = getComputedStyle(el);
+      return el.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+    });
+    const titleBox = await title.boundingBox();
+    const valueBox = await value.boundingBox();
+    if (!titleBox || !valueBox) {
+      throw new Error('title or value has no bounding box');
+    }
+    // 1px tolerance matches the overflow check in BigValueLayout
+    expect(titleBox.height + valueBox.height, 'title and value fit without the gap').toBeLessThanOrEqual(
+      innerHeight + 1
+    );
+    expect(valueBox.y + valueBox.height - titleBox.y, 'title, gap and value are taller than the stat').toBeGreaterThan(
+      innerHeight + 1
+    );
 
     // negative overflow is the space between the text and that edge of the panel
     const titleOverflow = await getVerticalOverflow(content, title);
@@ -100,6 +121,31 @@ test.describe('Panels test: Stat layout overflow', { tag: ['@panels', '@stat'] }
       Math.abs(titleOverflow.top - valueOverflow.bottom),
       'space above the title matches the space below the value'
     ).toBeLessThanOrEqual(1);
+  });
+
+  test('keeps a fixed-size value that just fits inside the content area below a titled panel header', async ({
+    gotoDashboardPage,
+    selectors,
+  }) => {
+    const dashboardPage = await gotoDashboardPage({ uid: DASHBOARD_UID });
+    const content = dashboardPage.getByGrafanaSelector(selectors.components.Panels.Panel.content, {
+      root: dashboardPage.getPanelById('7').locator,
+    });
+    const value = content.getByText('42', { exact: true });
+    await expect(value, 'stat value is rendered').toBeVisible();
+
+    // dashboards always render the panel subheader, usually empty. If the empty subheader takes up its 8px
+    // bottom padding again, the content area shrinks while the overflow stays symmetric, so check both edges.
+    const contentBox = await content.boundingBox();
+    const valueBox = await value.boundingBox();
+    if (!contentBox || !valueBox) {
+      throw new Error('content or value has no bounding box');
+    }
+    expect(contentBox.height - valueBox.height, 'value leaves less room than an empty subheader takes').toBeLessThan(8);
+
+    const overflow = await getVerticalOverflow(content, value);
+    expect(overflow.top, 'value does not overflow the top of the content area').toBeLessThanOrEqual(0);
+    expect(overflow.bottom, 'value does not overflow the bottom of the content area').toBeLessThanOrEqual(0);
   });
 
   test('clips values that overflow evenly so they do not paint over the panel header', async ({
