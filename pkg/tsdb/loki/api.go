@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"path"
 	"strconv"
+	"strings"
 	"time"
 
 	jsoniter "github.com/json-iterator/go"
@@ -25,6 +26,10 @@ import (
 	"github.com/grafana/grafana/pkg/promlib/converter"
 	"github.com/grafana/grafana/pkg/tsdb/loki/instrumentation"
 )
+
+const lokiAPIPrefix = "/loki/api/v1"
+
+var errResourcePathOutsidePrefix = errors.New("resource path escapes the " + lokiAPIPrefix + " prefix")
 
 type LokiAPI struct {
 	client *http.Client
@@ -41,6 +46,12 @@ type RawLokiResponse struct {
 
 func newLokiAPI(client *http.Client, url string, log log.Logger, tracer trace.Tracer) *LokiAPI {
 	return &LokiAPI{client: client, url: url, log: log, tracer: tracer}
+}
+
+// isWithinLokiAPIPrefix reports whether p, once cleaned, stays under lokiAPIPrefix.
+func isWithinLokiAPIPrefix(p string) bool {
+	cleaned := path.Clean(p)
+	return cleaned == lokiAPIPrefix || strings.HasPrefix(cleaned, lokiAPIPrefix+"/")
 }
 
 func makeDataRequest(ctx context.Context, lokiDsUrl string, query lokiQuery) (*http.Request, error) {
@@ -250,6 +261,12 @@ func makeRawRequest(ctx context.Context, lokiDsUrl string, resourcePath string) 
 	resourceUrl, err := url.Parse(resourcePath)
 	if err != nil {
 		return nil, err
+	}
+
+	// resourceUrl.Path is percent-decoded and path.Join below collapses "../",
+	// so the prefix must be enforced here.
+	if !isWithinLokiAPIPrefix(resourceUrl.Path) {
+		return nil, errResourcePathOutsidePrefix
 	}
 
 	// we take the path and the query-string only
