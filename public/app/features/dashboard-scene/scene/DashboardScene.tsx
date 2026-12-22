@@ -1462,6 +1462,8 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
   /** Pending changes save through their plugin, not saveCompleted, and end the edit period as it does. */
   public pendingChangesSaved() {
     this._editSession = undefined;
+    // Leaving edit mode reads a still-dirty panel editor as a new manual edit.
+    this.state.editPanel?.dashboardSaved();
   }
 
   public async saveCompleted(
