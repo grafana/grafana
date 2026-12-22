@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/prometheus/client_golang/prometheus"
+	"github.com/prometheus/client_golang/prometheus/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -18,9 +19,6 @@ import (
 	dataapi "github.com/grafana/grafana-plugin-sdk-go/experimental/apis/datasource/v0alpha1"
 	"github.com/grafana/grafana-plugin-sdk-go/genproto/pluginv2"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
-	"github.com/grafana/grafana/pkg/expr"
-	"github.com/grafana/grafana/pkg/expr/metrics"
-	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/infra/tracing"
 	"github.com/grafana/grafana/pkg/plugins/backendplugin/chunked"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
@@ -83,6 +81,15 @@ func TestQueryDatasourcesStreaming(t *testing.T) {
 			wantReported:   http.StatusOK,
 		},
 		{
+			name:      "a recording rule can receive a buffered response from the streaming client",
+			recording: true,
+			client: &streamHandlerClient{fallback: &backend.QueryDataResponse{Responses: backend.Responses{
+				"A": {Status: backend.StatusOK},
+			}}},
+			wantHTTPStatus: http.StatusOK,
+			wantReported:   http.StatusOK,
+		},
+		{
 			name:           "an error before the first record is a regular error response",
 			client:         &streamHandlerClient{err: errors.New("the datasource is down")},
 			wantHTTPStatus: http.StatusInternalServerError,
@@ -137,18 +144,11 @@ func TestQueryDatasourcesStreaming(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			var reported []int
-			builder := &QueryAPIBuilder{
-				metrics: metrics.NewQueryServiceExpressionsMetrics(prometheus.NewRegistry()),
-				converter: &expr.ResultConverter{
-					Features: featuremgmt.WithFeatures(),
-					Tracer:   tracing.InitializeTracerForTest(),
-				},
-				instanceProvider:       mockInstanceProvider{client: tt.client},
-				tracer:                 tracing.InitializeTracerForTest(),
-				log:                    log.New("test"),
-				legacyDatasourceLookup: &mockLegacyDataSourceLookup{},
-				reportStatus:           func(_ context.Context, code int) { reported = append(reported, code) },
-			}
+			reg := prometheus.NewRegistry()
+			builder, err := NewQueryAPIBuilder(featuremgmt.WithFeatures(), mockInstanceProvider{client: tt.client},
+				nil, nil, reg, tracing.InitializeTracerForTest(), &mockLegacyDataSourceLookup{}, nil, 4,
+				func(_ context.Context, code int) { reported = append(reported, code) })
+			require.NoError(t, err)
 			ctx := claims.WithAuthInfo(identity.WithRequester(t.Context(), mockUser{}), &mockAuthInfo{})
 			req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/query", bytes.NewReader([]byte(streamHandlerQuery)))
 			req.Header.Set("Content-Type", "application/json")
@@ -162,6 +162,11 @@ func TestQueryDatasourcesStreaming(t *testing.T) {
 
 			builder.QueryDatasources(rec, req)
 
+			if tt.recording {
+				assert.Equal(t, 1.0, testutil.ToFloat64(builder.ruleRequests.WithLabelValues("recording", "single_prometheus_instant", "none")))
+			} else {
+				assert.Zero(t, testutil.CollectAndCount(builder.ruleRequests))
+			}
 			assert.Equal(t, tt.wantHTTPStatus, rec.Code)
 			assert.Equal(t, []int{tt.wantReported}, reported, "reportStatus is called once, with the status of the response")
 			assert.Zero(t, tt.client.queryDataCalls, "the query runs once, through QueryChunkedData")

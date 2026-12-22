@@ -30,6 +30,7 @@ import (
 	"github.com/grafana/grafana/pkg/services/datasources"
 	ds_service "github.com/grafana/grafana/pkg/services/datasources/service"
 	"github.com/grafana/grafana/pkg/services/dsquerierclient"
+	"github.com/grafana/grafana/pkg/services/ngalert/models"
 	service "github.com/grafana/grafana/pkg/services/query"
 	"github.com/grafana/grafana/pkg/setting"
 	"github.com/grafana/grafana/pkg/util/errhttp"
@@ -346,9 +347,20 @@ func handleQueryOrStream(
 		return nil, false, err
 	}
 
+	fromAlert := pq.headers[models.FromAlertHeaderName] == "true"
+	ruleType := models.RuleType(pq.headers["X-Rule-Type"])
+	if fromAlert {
+		// Count once before dispatch, including when streaming falls back to a buffered query.
+		if ruleType != models.RuleTypeRecording && ruleType != models.RuleTypeAlerting {
+			ruleType = "unknown"
+		}
+		inputs, expression := ruleQueryShape(pq.mReq.Queries)
+		b.ruleRequests.WithLabelValues(string(ruleType), inputs, expression).Inc()
+	}
+
 	accept := httpreq.Header.Get("Accept")
-	recording := accept == "application/jsonl" && pq.headers["FromAlert"] == "true" && pq.headers["X-Rule-Type"] == "recording"
-	if recording || (pq.headers["FromAlert"] != "true" && chunked.IsRequestingChunkedResponse(accept)) {
+	recording := accept == "application/jsonl" && fromAlert && ruleType == models.RuleTypeRecording
+	if recording || (!fromAlert && chunked.IsRequestingChunkedResponse(accept)) {
 		sink := newStreamSink(w)
 		if recording {
 			sink.contentType = accept
@@ -385,6 +397,47 @@ func handleQueryOrStream(
 
 	qdr, err = handlePreparedQuery(ctx, pq, b.concurrentQueryLimit)
 	return qdr, false, err
+}
+
+// ruleQueryShape counts datasource queries, including hidden ones, independently of
+// expression nodes. A join inside PromQL is still a single datasource query.
+func ruleQueryShape(queries []*simplejson.Json) (inputs, expression string) {
+	inputs, expression = "none", "none"
+	for _, q := range queries {
+		ds := q.Get("datasource")
+		uid := ds.Get("uid").MustString()
+		if uid == "" {
+			uid = ds.MustString() // legacy string datasource
+		}
+		node := expr.NodeTypeFromDatasourceUID(uid)
+		if node == expr.TypeDatasourceNode {
+			switch {
+			case inputs != "none":
+				inputs = "multiple"
+			case ds.Get("type").MustString() != datasources.DS_PROMETHEUS:
+				inputs = "single_other"
+			case q.Get("instant").MustBool() && !q.Get("range").MustBool():
+				inputs = "single_prometheus_instant"
+			default:
+				inputs = "single_prometheus_other"
+			}
+			continue
+		}
+
+		// Only use command names recognized by the expression engine as label values.
+		kind := "unknown"
+		if node == expr.TypeCMDNode {
+			if cmd, err := expr.GetExpressionCommandType(q.MustMap()); err == nil {
+				kind = cmd.String()
+			}
+		}
+		if expression == "none" {
+			expression = kind
+		} else if expression != kind {
+			expression = "mixed"
+		}
+	}
+	return inputs, expression
 }
 
 type rawResponderWrapper struct {
