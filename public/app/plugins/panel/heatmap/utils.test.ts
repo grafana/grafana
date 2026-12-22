@@ -679,6 +679,60 @@ describe('prepConfig', () => {
     orientSpy.mockRestore();
   });
 
+  it('sizes sparse cells with the x interval from the latest setData', () => {
+    const data: SparseHeatmap = [
+      [1000, 1000, 2000, 2000],
+      [1, 4, 1, 4],
+      [4, 16, 4, 16],
+      [5, 10, 15, 20],
+    ];
+    const withInterval = (interval: number) => {
+      const heatmapData = createSparseHeatmapData({
+        heatmapColors: { values: [0, 0, 0, 0], palette: ['#a'], minValue: 5, maxValue: 20 },
+      });
+      heatmapData.heatmap!.fields[0].config.interval = interval;
+      return heatmapData;
+    };
+    const dataRef = { current: withInterval(1500) };
+    const config = prepConfig({
+      initialData: dataRef.current,
+      dataRef,
+      theme,
+      timeZone: 'utc',
+      getTimeRange: () => timeRange,
+      exemplarColor: 'red',
+      yAxisConfig: { axisPlacement: AxisPlacement.Left },
+    }).getConfig();
+    const setData = config.hooks?.setData?.[0];
+    const drawClear = config.hooks?.drawClear?.[0];
+    const heatmapPaths = config.series?.[1]?.paths;
+    if (!setData || !drawClear || !heatmapPaths) {
+      throw new Error('Expected setData and drawClear hooks and a heatmap layer path builder');
+    }
+
+    const rect = jest.fn();
+    const mockU = createMockU(data);
+    // Matching the time range keeps the setData hook from queueing a setScale.
+    Object.assign(mockU, {
+      series: [{}, {}, {}],
+      scales: { x: { min: timeRange.from.valueOf(), max: timeRange.to.valueOf() } },
+    });
+    const orientSpy = jest.spyOn(uPlot, 'orient').mockImplementation(createOrientMock(data, { rect }));
+
+    // dataRef moves to the next frame before uPlot has committed it
+    dataRef.current = withInterval(3000);
+    drawClear(mockU);
+    heatmapPaths(mockU, 1, 0, data[0].length - 1);
+    expect(rect).toHaveBeenNthCalledWith(1, expect.anything(), -499.5, expect.any(Number), 1499, expect.any(Number));
+
+    rect.mockClear();
+    setData(mockU);
+    heatmapPaths(mockU, 1, 0, data[0].length - 1);
+    expect(rect).toHaveBeenNthCalledWith(1, expect.anything(), -1999.5, expect.any(Number), 2999, expect.any(Number));
+
+    orientSpy.mockRestore();
+  });
+
   describe('x-scale range callback', () => {
     it('returns time range when x-axis is time (isTime=true)', () => {
       const dataRef = { current: createMinimalHeatmapData() };

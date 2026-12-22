@@ -98,6 +98,7 @@ export function prepConfig(opts: PrepConfigOpts) {
 
   let heatmapType = data?.heatmap?.meta?.type;
   let fillValues = data?.heatmapColors?.values;
+  let xInterval = data?.heatmap?.fields[0]?.config.interval;
   const exemplarFillColor = theme.visualization.getColorByName(opts.exemplarColor);
 
   let qt: Quadtree;
@@ -116,8 +117,9 @@ export function prepConfig(opts: PrepConfigOpts) {
   });
 
   builder.addHook('setData', (u) => {
-    // Keep fills aligned with the data committed to uPlot; dataRef may advance before a deferred draw runs.
+    // Keep fills and the x interval aligned with the data committed to uPlot; dataRef may advance before a deferred draw runs.
     fillValues = dataRef.current?.heatmapColors?.values;
+    xInterval = dataRef.current?.heatmap?.fields[0]?.config.interval;
 
     if (!isTime) {
       return;
@@ -493,7 +495,7 @@ export function prepConfig(opts: PrepConfigOpts) {
         return yAxisReverse ? (yAlign === -1 ? 1 : yAlign === 1 ? -1 : 0) : yAlign;
       })(),
       ySizeDivisor,
-      getXInterval: () => dataRef.current?.heatmap?.fields[0]?.config.interval,
+      getXInterval: () => xInterval,
       disp: {
         fill: {
           values: () => fillValues!,
