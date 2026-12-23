@@ -9729,8 +9729,8 @@ packages:
     resolution: {integrity: sha512-w+5mJ3GuFL+NjVtJlvydShqE1eN3h3PbI7/5LAsYJP/2qtuMXjfL2LpHSRqo4b4eSF5K/DH1JXKUAHSB2UW50g==}
     engines: {node: '>= 0.4'}
 
-  es-toolkit@1.52.0:
-    resolution: {integrity: sha512-XTNEJQh1tY1ZJVcf6ayP/2n4ZPyaHlW2FWs7xvw5ddPuhUVjLD3olQVQS7kf58JbAB48iL0uL/jerTrjtV3lDA==}
+  es-toolkit@1.54.0:
+    resolution: {integrity: sha512-FJGi3boRWj37yPXkjLxSJnz0NZoDrBZbmWFz1EBu4bi57oeiOubUrucPwm4TEF4z5G4RIfD28utqMrXa/evTNQ==}
 
   es6-error@4.1.1:
     resolution: {integrity: sha512-Um/+FxMr9CISWh0bi5Zv0iOD+4cFh5qLeks1qhAopKVAJw3drgKbKySikp7wGhDL0HPeaja0P5ULZrxLkniUVg==}
@@ -19346,7 +19346,7 @@ snapshots:
       '@rsdoctor/utils': 1.6.3(@rspack/core@2.2.4(@swc/helpers@0.5.24))(webpack@5.105.0)
       '@rspack/resolver': 0.2.8(@emnapi/core@1.11.3)(@emnapi/runtime@1.11.3)
       browserslist-load-config: 1.0.3
-      es-toolkit: 1.52.0
+      es-toolkit: 1.54.0
       filesize: 11.0.22
       fs-extra: 11.4.1
       semver: 7.8.6
@@ -19365,7 +19365,7 @@ snapshots:
     dependencies:
       '@rsdoctor/types': 1.6.3(@rspack/core@2.2.4(@swc/helpers@0.5.24))(webpack@5.105.0)
       '@rsdoctor/utils': 1.6.3(@rspack/core@2.2.4(@swc/helpers@0.5.24))(webpack@5.105.0)
-      es-toolkit: 1.52.0
+      es-toolkit: 1.54.0
       path-browserify: 1.0.1
       source-map: 0.7.6
     transitivePeerDependencies:
@@ -23408,7 +23408,7 @@ snapshots:
       is-date-object: 1.1.0
       is-symbol: 1.1.1
 
-  es-toolkit@1.52.0: {}
+  es-toolkit@1.54.0: {}
 
   es6-error@4.1.1: {}
 
@@ -26779,7 +26779,7 @@ snapshots:
       dayjs: 1.11.23
       dompurify: 3.5.1
       elkjs: 0.12.1
-      es-toolkit: 1.52.0
+      es-toolkit: 1.54.0
       katex: 0.18.10
       khroma: 2.1.0
       marked: 16.3.0
