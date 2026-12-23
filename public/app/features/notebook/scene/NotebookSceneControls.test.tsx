@@ -1,11 +1,14 @@
+import { testWithStarsUser } from 'test/helpers/testWithStarsUser';
 import { getGrafanaContextMock } from 'test/mocks/getGrafanaContextMock';
 import { act, getWrapper, render, screen } from 'test/test-utils';
 
 import { getPanelPlugin } from '@grafana/data/test';
 import { selectors } from '@grafana/e2e-selectors';
-import { config, setPluginImportUtils } from '@grafana/runtime';
+import { config, setBackendSrv, setPluginImportUtils } from '@grafana/runtime';
 import { SceneRefreshPicker, SceneTimePicker, SceneTimeRange } from '@grafana/scenes';
+import { setupMockServer } from '@grafana/test-utils/server';
 import { setTestFlags } from '@grafana/test-utils/unstable';
+import { backendSrv } from 'app/core/services/backend_srv';
 import { contextSrv } from 'app/core/services/context_srv';
 import { KioskMode } from 'app/types/dashboard';
 
@@ -109,6 +112,60 @@ describe('NotebookSceneControls', () => {
     expect(screen.queryByText('Edit')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Time range selected/ })).toBeInTheDocument();
   });
+
+  describe('the star button', () => {
+    // The star button reads the stars through the app's own backend service.
+    setBackendSrv(backendSrv);
+    setupMockServer();
+    testWithStarsUser();
+
+    // In edit mode the undo and redo buttons join the row, and they go after the star.
+    it.each([
+      { mode: 'view', isEditing: false },
+      { mode: 'edit', isEditing: true },
+    ])('comes first in the row in $mode mode', async ({ isEditing }) => {
+      const scene = buildScene();
+      activate(scene);
+      if (isEditing) {
+        act(() => scene.onEnterEditMode());
+      }
+
+      render(<NotebookSceneControls model={scene} stickyOffset={0} />);
+
+      const star = await screen.findByRole('button', { name: 'Mark "My notebook" as favorite' });
+      expect(screen.getAllByRole('button')[0]).toBe(star);
+      expect(screen.queryAllByRole('button', { name: 'Undo' })).toHaveLength(isEditing ? 1 : 0);
+    });
+
+    it('is left out when embedded', () => {
+      const scene = buildScene();
+      activate(scene);
+
+      render(
+        <NotebookEmbeddedHost>
+          <NotebookSceneControls model={scene} stickyOffset={0} />
+        </NotebookEmbeddedHost>
+      );
+
+      expect(screen.getByRole('button', { name: /^Notebook mode:/ })).toBeInTheDocument();
+      expect(screen.queryByTestId(selectors.components.NavToolbar.markAsFavorite)).not.toBeInTheDocument();
+    });
+
+    it('is left out when kiosk mode is full', () => {
+      const scene = buildScene();
+      activate(scene);
+      const context = getGrafanaContextMock();
+      context.chrome.update({ kioskMode: KioskMode.Full });
+
+      render(<NotebookSceneControls model={scene} stickyOffset={0} />, {
+        wrapper: getWrapper({ renderWithRouter: true, grafanaContext: context }),
+      });
+
+      expect(screen.getByRole('button', { name: /Time range selected/ })).toBeInTheDocument();
+      expect(screen.queryByTestId(selectors.components.NavToolbar.markAsFavorite)).not.toBeInTheDocument();
+    });
+  });
+
   describe('sticky background', () => {
     afterEach(async () => {
       await act(async () => {

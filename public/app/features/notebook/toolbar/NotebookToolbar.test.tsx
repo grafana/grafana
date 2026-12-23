@@ -27,7 +27,7 @@ import { NotebookScene } from '../scene/NotebookScene';
 import { NotebookCellItem } from '../scene/layout-notebook/NotebookCellItem';
 import { NotebookLayoutManager } from '../scene/layout-notebook/NotebookLayoutManager';
 
-import { NotebookToolbar } from './NotebookToolbar';
+import { NotebookStarButton, NotebookToolbar } from './NotebookToolbar';
 
 jest.mock('app/api/clients/dashboard/v2beta1', () => ({
   useDeleteNotebookMutation: jest.fn(),
@@ -517,7 +517,7 @@ describe('NotebookToolbar', () => {
     // Seeded under the notebook kind: the star shows, and goes, only if the button reads and writes that kind.
     it('shows a starred notebook as a favorite, and unstars it', async () => {
       setMockStarred('dashboard.grafana.app', 'Notebook', ['nb1']);
-      const { user } = setup();
+      const { user } = render(<NotebookStarButton uid="nb1" scene={buildScene()} />);
 
       await user.click(await screen.findByRole('button', { name: 'Unmark "Q2 latency regression" as favorite' }));
 
@@ -526,20 +526,15 @@ describe('NotebookToolbar', () => {
       ).toBeInTheDocument();
     });
 
-    it('is left out when embedded, where only the edit toggle is offered', () => {
-      // The edit toggle renders for a user who may edit notebooks
-      const hasPermission = jest.spyOn(contextSrv, 'hasPermission').mockReturnValue(true);
+    it('is disabled before the notebook exists, and says why on hover', async () => {
+      const { user } = render(<NotebookStarButton uid={undefined} scene={buildScene()} />);
+      const star = screen.getByRole('button', { name: 'Mark as favorite' });
 
-      render(
-        <NotebookEmbeddedHost>
-          <NotebookToolbar uid="nb1" scene={buildScene()} />
-        </NotebookEmbeddedHost>
-      );
+      expect(star).toBeDisabled();
 
-      expect(screen.getByRole('button', { name: /^Notebook mode:/ })).toBeInTheDocument();
-      expect(screen.queryByTestId(selectors.components.NavToolbar.markAsFavorite)).not.toBeInTheDocument();
+      await user.hover(star);
 
-      hasPermission.mockRestore();
+      expect(await screen.findByRole('tooltip')).toHaveTextContent('Available once you write something');
     });
   });
 
@@ -579,17 +574,6 @@ describe('NotebookToolbar', () => {
       await user.click(screen.getByRole('button', { name: 'More actions' }));
 
       expect(screen.queryByRole('menuitem', { name: 'Copy as Markdown' })).not.toBeInTheDocument();
-    });
-
-    describe('for a user who can star', () => {
-      testWithStarsUser();
-
-      // Without it the star would appear with the uid and move the buttons beside it.
-      it('holds the place of the star button too', () => {
-        setupUnsaved();
-
-        expect(screen.getByRole('button', { name: 'Mark as favorite' })).toBeDisabled();
-      });
     });
   });
 });

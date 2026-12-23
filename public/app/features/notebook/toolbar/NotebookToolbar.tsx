@@ -30,16 +30,50 @@ import { NotebookDeletedEvent } from '../scene/events';
 import { transformNotebookSceneToSaveModel } from '../serialization/transformNotebookSceneToSaveModel';
 import { NOTEBOOKS_BASE_URL, notebookShareUrl } from '../urls';
 
+interface Props {
+  uid?: string;
+  scene: NotebookScene;
+}
+
 /**
- * The notebook view's action cluster: star, copy link, the edit toggle, and the "more actions" kebab
+ * The notebook view's action cluster: copy link, the edit toggle, and the "more actions" kebab
  * (export, IRM, delete). Embedded inline in the scene's own controls row (`NotebookScene.tsx`).
  *
  * Rendered for a notebook that does not exist yet as well, so that creating one by typing does not
- * push the document down once a uid shows up. Star, copy link and the kebab need a notebook that
+ * push the document down once a uid shows up. Copy link and the kebab need a notebook that
  * exists, so until there is one they are disabled and say why; the edit toggle works either way.
  */
-export function NotebookToolbar({ uid, scene }: { uid?: string; scene: NotebookScene }) {
+export function NotebookToolbar({ uid, scene }: Props) {
   return uid ? <NotebookActions uid={uid} scene={scene} /> : <UnavailableActions scene={scene} />;
+}
+
+/**
+ * The star, apart from the other actions because it leads the controls row while they end it. Like them it is
+ * disabled until the notebook exists, and left out of embedded hosts.
+ */
+export function NotebookStarButton({ uid, scene }: Props) {
+  const isEmbedded = useIsNotebookEmbedded();
+
+  // A user without stars gets no placeholder either: no button would take its place
+  if (isEmbedded || !canUseStars()) {
+    return null;
+  }
+
+  if (!uid) {
+    // The star button draws its icon a size up
+    return <UnavailableAction icon="star" iconSize="lg" label={t('stars.mark-as-starred', 'Mark as favorite')} />;
+  }
+
+  return (
+    <StarToolbarButton
+      variant="canvas"
+      group={CORE_KINDS.notebook.group}
+      kind={CORE_KINDS.notebook.kind}
+      id={uid}
+      // An untitled notebook is listed under its uid in the starred lists too
+      title={scene.state.title || uid}
+    />
+  );
 }
 
 function NotebookActions({ uid, scene }: { uid: string; scene: NotebookScene }) {
@@ -123,22 +157,12 @@ function NotebookActions({ uid, scene }: { uid: string; scene: NotebookScene }) 
   return (
     <>
       {!isEmbedded && (
-        <>
-          <StarToolbarButton
-            variant="canvas"
-            group={CORE_KINDS.notebook.group}
-            kind={CORE_KINDS.notebook.kind}
-            id={uid}
-            // An untitled notebook is listed under its uid in the starred lists too
-            title={scene.state.title || uid}
-          />
-          <ToolbarButton
-            variant="canvas"
-            icon="share-alt"
-            tooltip={t('notebooks.view.copy-link', 'Copy link')}
-            onClick={onCopyLink}
-          />
-        </>
+        <ToolbarButton
+          variant="canvas"
+          icon="share-alt"
+          tooltip={t('notebooks.view.copy-link', 'Copy link')}
+          onClick={onCopyLink}
+        />
       )}
       <NotebookEditToggle notebook={scene} />
       {!isEmbedded && (
@@ -175,7 +199,7 @@ function NotebookActions({ uid, scene }: { uid: string; scene: NotebookScene }) 
 }
 
 /**
- * Star, copy link and the kebab, disabled: there is no notebook to star, link to, export or delete
+ * Copy link and the kebab, disabled: there is no notebook to link to, export or delete
  * yet. They keep the sizing of the real ones so that nothing moves when the notebook is created. The
  * edit toggle is the real one throughout — entering edit mode does not require a uid.
  */
@@ -185,16 +209,7 @@ function UnavailableActions({ scene }: { scene: NotebookScene }) {
 
   return (
     <>
-      {!isEmbedded && (
-        <>
-          {/* Only for a user the real star button renders for, or the placeholder would be what moves */}
-          {canUseStars() && (
-            // The star button draws its icon a size up
-            <UnavailableAction icon="star" iconSize="lg" label={t('stars.mark-as-starred', 'Mark as favorite')} />
-          )}
-          <UnavailableAction icon="share-alt" label={t('notebooks.view.copy-link', 'Copy link')} />
-        </>
-      )}
+      {!isEmbedded && <UnavailableAction icon="share-alt" label={t('notebooks.view.copy-link', 'Copy link')} />}
       <NotebookEditToggle notebook={scene} />
       {!isEmbedded && <UnavailableAction icon="ellipsis-v" label={t('notebooks.view.more-actions', 'More actions')} />}
     </>
