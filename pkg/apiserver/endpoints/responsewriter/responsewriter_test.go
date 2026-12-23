@@ -13,8 +13,44 @@ import (
 	"k8s.io/apiserver/pkg/authentication/user"
 	"k8s.io/apiserver/pkg/endpoints/request"
 
+	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	grafanaresponsewriter "github.com/grafana/grafana/pkg/apiserver/endpoints/responsewriter"
 )
+
+func TestWrapHandlerPreservesPrometheusRuleConversion(t *testing.T) {
+	for _, conversion := range []bool{false, true} {
+		name := "ordinary request"
+		if conversion {
+			name = "Prometheus rule conversion"
+		}
+		t.Run(name, func(t *testing.T) {
+			type unrelatedKey struct{}
+			ctx := context.WithValue(t.Context(), unrelatedKey{}, "not forwarded")
+			if conversion {
+				ctx = utils.WithPrometheusRuleConversion(ctx)
+			}
+			req, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://localhost/apis/rules.alerting.grafana.app/v1beta1/namespaces/default/alertrules", nil)
+			require.NoError(t, err)
+
+			wrapped := grafanaresponsewriter.WrapHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if utils.IsPrometheusRuleConversion(r.Context()) {
+					w.Header().Set("Conversion", "true")
+				}
+				if r.Context().Value(unrelatedKey{}) != nil {
+					w.Header().Set("Unrelated", "forwarded")
+				}
+				w.WriteHeader(http.StatusNoContent)
+			}))
+			resp, err := wrapped(req)
+			require.NoError(t, err)
+			defer func() { require.NoError(t, resp.Body.Close()) }()
+
+			require.Equal(t, http.StatusNoContent, resp.StatusCode)
+			require.Equal(t, conversion, resp.Header.Get("Conversion") == "true")
+			require.Empty(t, resp.Header.Get("Unrelated"))
+		})
+	}
+}
 
 func TestResponseAdapter(t *testing.T) {
 	t.Run("should handle synchronous write", func(t *testing.T) {

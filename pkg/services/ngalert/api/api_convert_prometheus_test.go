@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/grafana/grafana-app-sdk/resource"
 	"github.com/open-feature/go-sdk/openfeature"
 	"github.com/open-feature/go-sdk/openfeature/memprovider"
 	"github.com/prometheus/client_golang/prometheus"
@@ -1958,6 +1959,7 @@ type convertPrometheusSrvOptions struct {
 	groupClients                 **groupwritertest.Clients
 	withoutRuleSequences         bool
 	requests                     *prometheus.CounterVec
+	ruleValidator                provisioning.RuleMutationValidator
 }
 
 // withGroupClients sets clients to the rules API that the server writes converted groups to.
@@ -2050,6 +2052,7 @@ func createConvertPrometheusSrv(t *testing.T, opts ...convertPrometheusSrvOption
 		folderService:                foldertest.NewFakeService(),
 		rulerSync:                    fakeRulerSyncChecker{},
 		requests:                     metrics.NewAPIMetrics(nil).ConvertRequests,
+		ruleValidator:                provisioning.NoopRuleMutationValidator{},
 	}
 
 	for _, opt := range opts {
@@ -2087,7 +2090,7 @@ func createConvertPrometheusSrv(t *testing.T, opts ...convertPrometheusSrvOption
 		log.New("test"),
 		&provisioning.NotificationSettingsValidatorProviderFake{},
 		options.fakeAccessControlRuleService,
-		provisioning.NoopRuleMutationValidator{},
+		options.ruleValidator,
 	)
 
 	cfg := &setting.UnifiedAlertingSettings{
@@ -2109,7 +2112,7 @@ func createConvertPrometheusSrv(t *testing.T, opts ...convertPrometheusSrvOption
 		log.New("test"),
 		&provisioning.NotificationSettingsValidatorProviderFake{},
 		options.fakeAccessControlRuleService,
-		provisioning.NoopRuleMutationValidator{},
+		options.ruleValidator,
 		func(int64) string { return "default" },
 	)
 	clients := groupwritertest.NewClientsWithRules(legacyService, &user.SignedInUser{OrgID: 1})
@@ -3058,6 +3061,84 @@ func TestGrafanaNamespacesToPrometheus(t *testing.T) {
 			require.NoError(t, err)
 			require.Len(t, result, 1)
 			require.Contains(t, result, tt.wantNamespace)
+		})
+	}
+}
+
+func TestRouteConvertPrometheusQualityEnforcement(t *testing.T) {
+	for _, rulesAPI := range []bool{false, true} {
+		name := "provisioning writer"
+		if rulesAPI {
+			name = "rules API writer"
+		}
+		t.Run(name, func(t *testing.T) {
+			var clients *groupwritertest.Clients
+			provenance := fakes.NewFakeProvisioningStore()
+			srv, _, ruleStore := createConvertPrometheusSrv(t, withGroupClients(&clients), withProvenanceStore(provenance), func(opts *convertPrometheusSrvOptions) {
+				opts.withoutRuleSequences = !rulesAPI
+				opts.ruleValidator = rejectingRuleValidator{}
+			})
+			req := createRequestCtx()
+			req.Req.Header.Set(disableProvenanceHeaderName, "true")
+			group := apimodels.PrometheusRuleGroup{
+				Name:     "group",
+				Interval: prommodel.Duration(time.Minute),
+				Rules:    []apimodels.PrometheusRule{{Alert: "Alert", Expr: "vector(1) > 0"}},
+			}
+
+			resp := srv.RouteConvertPrometheusPostRuleGroup(req, "namespace", group)
+			require.Equal(t, http.StatusAccepted, resp.Status(), string(resp.Body()))
+			imported := rulesInGroup(t, ruleStore)
+			require.Len(t, imported, 1)
+			original := imported[0].Copy()
+			require.Empty(t, original.Annotations["summary"])
+
+			group.Rules[0].Expr = "vector(2) > 0"
+			resp = srv.RouteConvertPrometheusPostRuleGroup(req, "namespace", group)
+			require.Equal(t, http.StatusAccepted, resp.Status(), string(resp.Body()))
+			imported = rulesInGroup(t, ruleStore)
+			require.Len(t, imported, 1)
+			stored := imported[0].Copy()
+			require.NotEqual(t, original.Data, stored.Data)
+			require.Empty(t, stored.Annotations["summary"])
+			manager, err := provenance.GetManagerProperties(t.Context(), stored, 1)
+			require.NoError(t, err)
+			require.Equal(t, utils.ManagerProperties{}, manager)
+			require.False(t, utils.IsPrometheusRuleConversion(req.Req.Context()))
+
+			writeRule := func(rule models.AlertRule, create bool) error {
+				if !rulesAPI {
+					if create {
+						_, err := srv.alertRuleService.CreateAlertRule(req.Req.Context(), req.SignedInUser, rule, utils.ManagerProperties{})
+						return err
+					}
+					_, err := srv.alertRuleService.UpdateAlertRule(req.Req.Context(), req.SignedInUser, rule, utils.ManagerProperties{})
+					return err
+				}
+				client, err := clients.ClientFor(v1beta1.AlertRuleKind())
+				require.NoError(t, err)
+				obj, err := legacy.AlertRuleToK8s(1, &rule, utils.ManagerProperties{}, func(int64) string { return "default" })
+				require.NoError(t, err)
+				id := resource.Identifier{Namespace: "default", Name: rule.UID}
+				if create {
+					_, err = client.Create(req.Req.Context(), id, obj, resource.CreateOptions{})
+				} else {
+					_, err = client.Update(req.Req.Context(), id, obj, resource.UpdateOptions{})
+				}
+				return err
+			}
+
+			edited := *stored.Copy()
+			edited.Title += " edited"
+			require.ErrorContains(t, writeRule(edited, false), "do not meet an alert rule quality policy")
+			created := *stored.Copy()
+			created.UID = "ordinary-create"
+			created.GUID = ""
+			created.Title = "Ordinary create"
+			require.ErrorContains(t, writeRule(created, true), "do not meet an alert rule quality policy")
+			unchanged := rulesInGroup(t, ruleStore)
+			require.Len(t, unchanged, 1)
+			require.Equal(t, stored.Title, unchanged[0].Title)
 		})
 	}
 }

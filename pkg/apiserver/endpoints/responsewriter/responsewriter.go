@@ -11,6 +11,7 @@ import (
 
 	"github.com/grafana/grafana-app-sdk/logging"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
+	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	"k8s.io/apiserver/pkg/authentication/user"
 	"k8s.io/apiserver/pkg/endpoints/request"
 	"k8s.io/apiserver/pkg/endpoints/responsewriter"
@@ -77,6 +78,10 @@ func isAbortHandlerPanic(r any) bool {
 func createLimitedContext(req *http.Request) (context.Context, context.CancelFunc, error) {
 	refCtx := req.Context()
 	newCtx := context.Background()
+
+	if utils.IsPrometheusRuleConversion(refCtx) {
+		newCtx = utils.WithPrometheusRuleConversion(newCtx)
+	}
 
 	if ns, ok := request.NamespaceFrom(refCtx); ok {
 		newCtx = request.WithNamespace(newCtx, ns)
