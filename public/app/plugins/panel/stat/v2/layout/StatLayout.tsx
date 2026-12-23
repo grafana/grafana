@@ -54,11 +54,11 @@ export function getChartPlacement(size: StatSize, format: StatLayoutFormat): Cha
 }
 
 // Share of the panel height the backdrop chart covers.
-const BACKDROP_HEIGHT: Record<StatSize, number> = { small: 0.55, medium: 0.5, large: 0.5 };
+export const BACKDROP_HEIGHT: Record<StatSize, number> = { small: 0.55, medium: 0.5, large: 0.5 };
 
 const SMALL_BACKDROP_GAP = 4;
-const MIN_CHART_WIDTH = 48;
-const MIN_CHART_HEIGHT = 24;
+export const MIN_CHART_WIDTH = 48;
+export const MIN_CHART_HEIGHT = 24;
 
 function getChartBox(
   placement: ChartPlacement,

@@ -1,6 +1,6 @@
 import { VizOrientation } from '@grafana/data';
 
-import { getMinBandHeight, getSeriesLayout } from './seriesLayout';
+import { getColorCellOrientation, getMinBandHeight, getSeriesLayout } from './seriesLayout';
 
 describe('getMinBandHeight', () => {
   it('fits the padding, label, stat and badge of each size', () => {
@@ -34,5 +34,20 @@ describe('getSeriesLayout', () => {
       chartPlacement: 'beside',
     });
     expect(layout.minHeight).toBeGreaterThan(0);
+  });
+});
+
+describe('getColorCellOrientation', () => {
+  const { Auto, Horizontal, Vertical } = VizOrientation;
+
+  it.each([
+    { saved: Auto, count: 10, expected: Auto },
+    { saved: undefined, count: 10, expected: Auto },
+    { saved: Horizontal, count: 15, expected: Horizontal },
+    { saved: Horizontal, count: 16, expected: Auto },
+    { saved: Vertical, count: 43, expected: Vertical },
+    { saved: Vertical, count: 44, expected: Auto },
+  ])('lays $count cells saved as $saved out as $expected', ({ saved, count, expected }) => {
+    expect(getColorCellOrientation(saved, count, 298, 102)).toBe(expected);
   });
 });
