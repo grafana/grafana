@@ -711,6 +711,97 @@ func TestPrepareObjectForUpdateOrphanedRelease(t *testing.T) {
 	})
 }
 
+func TestPrepareObjectForUpdateTakeoverBy(t *testing.T) {
+	editor := func(t *testing.T) context.Context {
+		return identity.WithRequester(t.Context(), &identity.StaticRequester{Type: authtypes.TypeUser, UserID: 2, OrgRole: authtypes.RoleEditor})
+	}
+	newStorage := func(t *testing.T) *Storage {
+		t.Helper()
+		repoStorage, _ := repositoryServer(t, http.StatusNotFound)
+		s := testStorage(t, nil)
+		s.configProvider = repoStorage.configProvider
+		return s
+	}
+	withTakeover := func(t *testing.T, obj *unstructured.Unstructured, value string) *unstructured.Unstructured {
+		t.Helper()
+		metaOf(t, obj).SetAnnotation(utils.AnnoKeyTakeoverBy, value)
+		return obj
+	}
+
+	t.Run("an orphan release cannot also set the annotation", func(t *testing.T) {
+		s := newStorage(t)
+		previous := managedUnstructured(t, true, false, nil)
+		obj := withTakeover(t, managedUnstructured(t, false, false, nil), "repo:other")
+
+		_, err := s.prepareObjectForUpdate(editor(t), obj, previous)
+		require.NoError(t, err)
+		require.Empty(t, metaOf(t, obj).GetAnnotation(utils.AnnoKeyTakeoverBy))
+	})
+
+	t.Run("an update that leaves the annotation out keeps it", func(t *testing.T) {
+		s := newStorage(t)
+		previous := withTakeover(t, managedUnstructured(t, false, false, nil), "repo:a")
+		obj := managedUnstructured(t, false, false, nil)
+
+		_, err := s.prepareObjectForUpdate(editor(t), obj, previous)
+		require.NoError(t, err)
+		require.Equal(t, "repo:a", metaOf(t, obj).GetAnnotation(utils.AnnoKeyTakeoverBy))
+	})
+
+	t.Run("an update that leaves the annotation out keeps it for an admin too", func(t *testing.T) {
+		s := newStorage(t)
+		previous := withTakeover(t, managedUnstructured(t, false, false, nil), "repo:a")
+		obj := managedUnstructured(t, false, false, nil)
+
+		_, err := s.prepareObjectForUpdate(testContext(t), obj, previous)
+		require.NoError(t, err)
+		require.Equal(t, "repo:a", metaOf(t, obj).GetAnnotation(utils.AnnoKeyTakeoverBy))
+	})
+
+	t.Run("an admin clears the annotation with an empty value", func(t *testing.T) {
+		s := newStorage(t)
+		previous := withTakeover(t, managedUnstructured(t, false, false, nil), "repo:a")
+		obj := managedUnstructured(t, false, false, nil)
+		obj.SetAnnotations(map[string]string{utils.AnnoKeyTakeoverBy: ""})
+
+		_, err := s.prepareObjectForUpdate(testContext(t), obj, previous)
+		require.NoError(t, err)
+		_, present := obj.GetAnnotations()[utils.AnnoKeyTakeoverBy]
+		require.False(t, present)
+	})
+
+	t.Run("an editor cannot clear the annotation", func(t *testing.T) {
+		s := newStorage(t)
+		previous := withTakeover(t, managedUnstructured(t, false, false, nil), "repo:a")
+		obj := managedUnstructured(t, false, false, nil)
+		obj.SetAnnotations(map[string]string{utils.AnnoKeyTakeoverBy: ""})
+
+		_, err := s.prepareObjectForUpdate(editor(t), obj, previous)
+		require.NoError(t, err)
+		require.Equal(t, "repo:a", metaOf(t, obj).GetAnnotation(utils.AnnoKeyTakeoverBy))
+	})
+
+	t.Run("an editor cannot change the annotation", func(t *testing.T) {
+		s := newStorage(t)
+		previous := withTakeover(t, managedUnstructured(t, false, false, nil), "repo:a")
+		obj := withTakeover(t, managedUnstructured(t, false, false, nil), "repo:b")
+
+		_, err := s.prepareObjectForUpdate(editor(t), obj, previous)
+		require.NoError(t, err)
+		require.Equal(t, "repo:a", metaOf(t, obj).GetAnnotation(utils.AnnoKeyTakeoverBy))
+	})
+
+	t.Run("an admin cannot change the annotation", func(t *testing.T) {
+		s := newStorage(t)
+		previous := withTakeover(t, managedUnstructured(t, false, false, nil), "repo:a")
+		obj := withTakeover(t, managedUnstructured(t, false, false, nil), "repo:b")
+
+		_, err := s.prepareObjectForUpdate(testContext(t), obj, previous)
+		require.NoError(t, err)
+		require.Equal(t, "repo:a", metaOf(t, obj).GetAnnotation(utils.AnnoKeyTakeoverBy))
+	})
+}
+
 func TestManagedAuthorizer_ManagerKindConflict(t *testing.T) {
 	_, provisioner, err := identity.WithProvisioningIdentity(t.Context(), "default")
 	require.NoError(t, err)
