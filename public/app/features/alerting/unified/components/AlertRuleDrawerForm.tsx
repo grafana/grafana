@@ -66,10 +66,11 @@ export function AlertRuleDrawerForm({
   const [rejection, setRejection] = useState<RuleQualityRejection>();
   const gmaOnlyListView = shouldUseGmaOnlyListView();
 
-  // Reset form and ref when drawer opens
+  // Reset form, ref and rejection when drawer opens.
   useEffect(() => {
     if (isOpen) {
       ruleCreatedRef.current = false;
+      setRejection(undefined);
       methods.reset(getDrawerDefaultValues(prefill));
     }
   }, [isOpen, prefill, methods]);
