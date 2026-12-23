@@ -156,10 +156,7 @@ func cosineDistance(a, b []float32) float64 {
 	// layer zero-pads shorter vectors to the column width; doing the
 	// same at the cosine math level (or comparing only the prefix) gives
 	// the same answer because the padded zeros contribute nothing.
-	n := len(a)
-	if len(b) < n {
-		n = len(b)
-	}
+	n := min(len(b), len(a))
 	if n == 0 {
 		return 2.0
 	}
