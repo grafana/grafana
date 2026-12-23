@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/grafana/grafana-plugin-sdk-go/backend"
@@ -86,9 +87,24 @@ func (s *Service) TransformData(ctx context.Context, now time.Time, req *Request
 		span.End()
 	}()
 
+	// Get which queries have the Hide property so those queries' results
+	// can be excluded from the response.
+	hidden, err := hiddenRefIDs(req.Queries)
+	if err != nil {
+		return nil, err
+	}
+
+	// Being the input of a SQL expression changes the format of a query's data. Nothing can
+	// use the result of a hidden SQL expression, so leave it out to keep its inputs unchanged.
+	pipelineReq := *req
+	pipelineReq.Queries = slices.DeleteFunc(slices.Clone(req.Queries), func(q Query) bool {
+		_, isHidden := hidden[q.RefID]
+		return isHidden && isSQLExpression(q)
+	})
+
 	// Build the pipeline from the request, checking for ordering issues (e.g. loops)
 	// and parsing graph nodes from the queries.
-	pipeline, err := s.buildPipeline(ctx, req)
+	pipeline, err := s.buildPipeline(ctx, &pipelineReq)
 	if err != nil {
 		return nil, err
 	}
@@ -97,13 +113,6 @@ func (s *Service) TransformData(ctx context.Context, now time.Time, req *Request
 	// inject their errors into the result vars during execution; downstream nodes
 	// fail via the existing Mode 1 dependency-error path.
 	responses, err := s.ExecutePipeline(ctx, now, pipeline)
-	if err != nil {
-		return nil, err
-	}
-
-	// Get which queries have the Hide property so those queries' results
-	// can be excluded from the response.
-	hidden, err := hiddenRefIDs(req.Queries)
 	if err != nil {
 		return nil, err
 	}
@@ -119,6 +128,16 @@ func (s *Service) TransformData(ctx context.Context, now time.Time, req *Request
 	}
 
 	return responses, nil
+}
+
+func isSQLExpression(query Query) bool {
+	if query.DataSource == nil || NodeTypeFromDatasourceUID(query.DataSource.UID) != TypeCMDNode {
+		return false
+	}
+	model := struct {
+		Type string `json:"type"`
+	}{}
+	return json.Unmarshal(query.JSON, &model) == nil && model.Type == TypeSQL.String()
 }
 
 func hiddenRefIDs(queries []Query) (map[string]struct{}, error) {
