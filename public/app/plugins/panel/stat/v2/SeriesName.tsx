@@ -1,47 +1,72 @@
 import { css } from '@emotion/css';
-import { type ReactNode, type SyntheticEvent, useCallback, useEffect, useState } from 'react';
+import * as React from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import useKey from 'react-use/lib/useKey';
 
-import { type GrafanaTheme2 } from '@grafana/data';
+import { type DisplayValue, formattedValueToString, type GrafanaTheme2 } from '@grafana/data';
 import { Popover, useStyles2 } from '@grafana/ui';
 import { getTooltipContainerStyles } from '@grafana/ui/internal';
 
-export function SeriesName({ name, children }: { name?: string; children: ReactNode }) {
-  const styles = useStyles2(getStyles);
-  const [card, setCard] = useState<HTMLElement | null>(null);
-  const hide = useCallback(() => setCard(null), []);
+interface SeriesNameProps {
+  name?: string;
+  value: DisplayValue;
+  linked: boolean;
+  children: (labelRef: React.Ref<HTMLDivElement>) => React.ReactNode;
+}
 
-  const show = ({ currentTarget, target }: SyntheticEvent<HTMLElement>) => {
-    const label = currentTarget.querySelector('[data-stat-label]');
-    const readable = label && !isTruncated(label);
-    setCard(!readable && target instanceof Node && currentTarget.contains(target) ? currentTarget : null);
-  };
+const isNode = (target: EventTarget): target is Node => 'nodeType' in target;
+
+function isCutOff(label: HTMLElement): boolean {
+  const text = label.ownerDocument.createRange();
+  text.selectNodeContents(label);
+  return text.getBoundingClientRect().width > label.getBoundingClientRect().width;
+}
+
+export function SeriesName({ name, value, linked, children }: SeriesNameProps) {
+  const styles = useStyles2(getStyles);
+  const [label, labelRef] = useState<HTMLElement | null>(null);
+  const [truncated, setTruncated] = useState(false);
+  const [card, setCard] = useState<HTMLElement | null>(null);
+  const content = useMemo(() => children(labelRef), [children]);
+
+  useEffect(() => {
+    if (!label) {
+      return;
+    }
+    const observer = new ResizeObserver(() => setTruncated(isCutOff(label)));
+    observer.observe(label);
+    return () => observer.disconnect();
+  }, [label, name]);
+
+  const hiddenName = !label || truncated ? name : undefined;
+  const hide = () => setCard(null);
+  const show = ({ currentTarget, target }: React.SyntheticEvent<HTMLElement>) =>
+    setCard(isNode(target) && currentTarget.contains(target) ? currentTarget : null);
+  const showOnKeyboardFocus = (event: React.FocusEvent<HTMLElement>) =>
+    (event.target.matches(':focus-visible') || !event.currentTarget.contains(event.target)) && show(event);
+  const focusProps =
+    hiddenName && !linked
+      ? { role: 'group', 'aria-label': `${hiddenName} ${formattedValueToString(value)}`, tabIndex: 0 }
+      : { tabIndex: linked ? undefined : -1 };
 
   return (
     <div
-      className={styles.focusRing}
+      {...focusProps}
+      className={styles.card}
       onMouseEnter={show}
       onMouseLeave={hide}
-      onFocus={(event) => (event.target.matches(':focus-visible') ? show(event) : hide())}
+      onFocus={showOnKeyboardFocus}
       onBlur={hide}
     >
-      {children}
-      {name && card && <SeriesNameTooltip name={name} card={card} onDismiss={hide} />}
+      {content}
+      {hiddenName && card && <SeriesNameTooltip name={hiddenName} card={card} onDismiss={hide} />}
     </div>
   );
 }
 
 function SeriesNameTooltip({ name, card, onDismiss }: { name: string; card: HTMLElement; onDismiss: () => void }) {
   const styles = useStyles2(getStyles);
-
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        onDismiss();
-      }
-    };
-    document.addEventListener('keydown', onKeyDown, true);
-    return () => document.removeEventListener('keydown', onKeyDown, true);
-  }, [onDismiss]);
+  useKey('Escape', onDismiss, { target: card.ownerDocument, options: { capture: true } });
 
   return (
     <Popover
@@ -55,26 +80,10 @@ function SeriesNameTooltip({ name, card, onDismiss }: { name: string; card: HTML
   );
 }
 
-export function useTruncatedLabel() {
-  const [truncated, setTruncated] = useState(false);
-  const labelRef = useCallback((label: HTMLElement | null) => {
-    if (!label) {
-      return;
-    }
-    const observer = new ResizeObserver(() => setTruncated(isTruncated(label)));
-    observer.observe(label);
-    return () => observer.disconnect();
-  }, []);
-  return { labelRef, truncated };
-}
-
-function isTruncated(element: Element): boolean {
-  return element.scrollWidth > element.clientWidth;
-}
-
 const getStyles = (theme: GrafanaTheme2) => ({
-  focusRing: css({
-    '[data-layout]:focus-visible, a:focus-visible > [data-layout]': {
+  card: css({
+    '&:focus-visible': { outline: 'none' },
+    '&:focus-visible > [data-layout], a:focus-visible > [data-layout], [data-layout]:focus-visible': {
       outline: `2px solid ${theme.colors.primary.main}`,
       outlineOffset: '-2px',
       boxShadow: `inset 0 0 0 3px ${theme.colors.background.canvas}`,

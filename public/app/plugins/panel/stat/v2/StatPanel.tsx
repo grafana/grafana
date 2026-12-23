@@ -1,5 +1,6 @@
 import { isNumber } from 'lodash';
-import { memo, useCallback, type JSX } from 'react';
+import { memoizeOne } from 'memoize-one';
+import { memo, type Ref, useCallback, useMemo, type JSX } from 'react';
 
 import {
   type FieldDisplay,
@@ -19,7 +20,7 @@ import { VizRepeater, type VizRepeaterRenderValueProps } from './VizRepeater/Viz
 import { StatChart } from './chart/StatChart';
 import { DEFAULT_FIXED_COLOR, resolveColorStyle } from './color/colorStyle';
 import { getStatColors } from './color/statColors';
-import { ComparisonBadge } from './comparison/ComparisonBadge';
+import { ComparisonBadge, getBadgeSize } from './comparison/ComparisonBadge';
 import { getComparisonContent, resolveComparison } from './comparison/comparison';
 import { getComparisonColor, getComparisonLabels } from './comparison/comparisonLabels';
 import { getComparisonInput } from './comparison/getComparisonInput';
@@ -27,8 +28,8 @@ import { resolveLabel, resolveShowLabel } from './label';
 import { StatLayout } from './layout/StatLayout';
 import { getSeriesLayout } from './layout/seriesLayout';
 import { resolveLayout, resolveSize } from './layout/typeSpec';
-import { useMeasureText } from './layout/useMeasureText';
-import { type CompactType, fitValueGrid, fitValueType } from './layout/valueFit';
+import { useMeasureWidest } from './layout/useMeasureWidest';
+import { type CardContent, type CompactType, fitValueGrid, fitValueType } from './layout/valueFit';
 import { type StatV2Options } from './types';
 
 export const StatPanel = memo(
@@ -49,10 +50,10 @@ export const StatPanel = memo(
       (
         valueProps: VizRepeaterRenderValueProps<FieldDisplay, CompactType | undefined>,
         menuProps: DataLinksContextMenuApi,
-        seriesName: string | undefined,
-        linked: boolean
+        labelRef: Ref<HTMLDivElement>,
+        linkName?: string
       ): JSX.Element => {
-        const { value, width, height, index, count, columns, alignmentFactors } = valueProps;
+        const { value, width, height, index, count, columns, alignmentFactors: compact } = valueProps;
         const { openMenu, targetClassName } = menuProps;
         const size = resolveSize(options.size);
         const comparison = resolveComparison(options, size);
@@ -84,9 +85,9 @@ export const StatPanel = memo(
             divider={{ left: index % columns > 0, top: index >= columns }}
             width={width}
             height={height}
-            compact={alignmentFactors}
-            seriesName={seriesName}
-            linked={linked}
+            compact={compact}
+            labelRef={labelRef}
+            linkName={linkName}
             colors={colors}
             onClick={openMenu}
             className={targetClassName}
@@ -108,7 +109,8 @@ export const StatPanel = memo(
               ))
             }
             comparison={
-              input && (
+              input &&
+              compact?.showBadge !== false && (
                 <ComparisonBadge
                   content={getComparisonContent(input, comparison.value, getComparisonLabels())}
                   color={comparisonColor}
@@ -128,18 +130,21 @@ export const StatPanel = memo(
     const renderValue = useCallback(
       (valueProps: VizRepeaterRenderValueProps<FieldDisplay, CompactType | undefined>): JSX.Element => {
         const { display, hasLinks, getLinks } = valueProps.value;
-        const seriesName = resolveLabel(options, display.title, replaceVariables) ?? display.title;
+        const name = resolveLabel(options, display.title, replaceVariables) || display.title;
         const links = hasLinks && getLinks ? getLinks() : [];
+        const linked = links.length > 0;
 
         return (
-          <SeriesName name={seriesName}>
-            {links.length > 0 ? (
-              <DataLinksContextMenu links={() => links}>
-                {(api) => renderComponent(valueProps, api, seriesName, true)}
-              </DataLinksContextMenu>
-            ) : (
-              renderComponent(valueProps, {}, seriesName, false)
-            )}
+          <SeriesName name={name} value={display} linked={linked}>
+            {(labelRef) =>
+              linked ? (
+                <DataLinksContextMenu links={() => links}>
+                  {(api) => renderComponent(valueProps, api, labelRef, name)}
+                </DataLinksContextMenu>
+              ) : (
+                renderComponent(valueProps, {}, labelRef)
+              )
+            }
           </SeriesName>
         );
       },
@@ -147,7 +152,29 @@ export const StatPanel = memo(
     );
 
     const showLabel = resolveShowLabel(options);
-    const measureText = useMeasureText();
+    const measureWidest = useMeasureWidest();
+
+    const measureCard = useMemo(
+      () =>
+        memoizeOne((values: FieldDisplay[]): CardContent => {
+          const size = resolveSize(options.size);
+          const comparison = resolveComparison(options, size);
+          const badges = values.flatMap((value) => {
+            const input = getComparisonInput(value, theme, timeZone, timeRange);
+            return input ? getComparisonContent(input, comparison.value, getComparisonLabels()).badgeText : [];
+          });
+          return {
+            theme,
+            size,
+            text: measureWidest(values.map(({ display }) => (display.prefix ?? '') + display.text)),
+            unit: measureWidest(values.map(({ display }) => display.suffix?.trim() ?? '')),
+            badge: badges.length
+              ? getBadgeSize(theme, size, badges, comparison.form === 'full', measureWidest)
+              : undefined,
+          };
+        }),
+      [options, theme, timeZone, timeRange, measureWidest]
+    );
 
     const getLayout = useCallback(
       (values: FieldDisplay[]) => {
@@ -157,21 +184,19 @@ export const StatPanel = memo(
           resolveLayout(size, options.layout),
           values.length
         );
-        if (size === 'small' && !showLabel && minWidth) {
-          const cell = fitValueGrid(values, size, width, height, minWidth, measureText);
-          return { orientation, minVizWidth: cell.minWidth, minVizHeight: cell.minHeight, wrap };
-        }
-        return { orientation, minVizWidth: minWidth, minVizHeight: minHeight, wrap };
+        const cell =
+          size === 'small' && !showLabel && minWidth
+            ? fitValueGrid(measureCard(values), { width, height }, values.length, minWidth)
+            : { minVizWidth: minWidth, minVizHeight: minHeight };
+        return { orientation, wrap, ...cell };
       },
-      [options.size, options.layout, showLabel, width, height, measureText]
+      [options.size, options.layout, showLabel, width, height, measureCard]
     );
 
     const getCompactType = useCallback(
       (values: FieldDisplay[], cellWidth: number, cellHeight: number) =>
-        showLabel
-          ? undefined
-          : fitValueType(theme, values, resolveSize(options.size), cellWidth, cellHeight, measureText),
-      [theme, options.size, showLabel, measureText]
+        showLabel ? undefined : fitValueType(measureCard(values), { width: cellWidth, height: cellHeight }),
+      [showLabel, measureCard]
     );
 
     const getValues = useCallback((): FieldDisplay[] => {

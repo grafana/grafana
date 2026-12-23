@@ -6,6 +6,7 @@ import { t } from '@grafana/i18n';
 import { Tooltip, useStyles2 } from '@grafana/ui';
 
 import { getTypeSpec } from '../layout/typeSpec';
+import { type MeasureWidest } from '../layout/useMeasureWidest';
 import { type StatSize } from '../types';
 
 import { type ComparisonContent, type ComparisonDirection } from './comparison';
@@ -64,6 +65,27 @@ function Triangle({ direction, className }: { direction: ComparisonDirection; cl
   );
 }
 
+const getFontSize = (height: number) => Math.round(height * 0.7);
+const getIconSize = (height: number) => Math.round(height * 0.5);
+
+export function getBadgeSize(
+  theme: GrafanaTheme2,
+  size: StatSize,
+  texts: string[],
+  showBasis: boolean,
+  measureWidest: MeasureWidest
+) {
+  const { badgeHeight } = getTypeSpec(size);
+  const { gridSize } = theme.spacing;
+  const fontSize = getFontSize(badgeHeight);
+  const textWidth = measureWidest(texts, theme.typography.fontFamily) * fontSize;
+  const basisHeight = showBasis ? theme.typography.body.lineHeight * fontSize : 0;
+  return {
+    width: textWidth + getIconSize(badgeHeight) + gridSize * (0.5 + 2 * 0.75),
+    height: Math.max(badgeHeight, basisHeight) + (size === 'large' ? gridSize * 0.5 : 0),
+  };
+}
+
 // Charts can sit behind the badge, so its background is the color mixed into the panel background and
 // never a transparent color.
 export function getBadgeBackground(theme: GrafanaTheme2, color: string): string {
@@ -99,18 +121,18 @@ const getStyles = (
     // Neutral text keeps contrast on any badge color.
     color: appearance?.text ?? theme.colors.text.primary,
     fontFamily: theme.typography.fontFamily,
-    fontSize: Math.round(height * 0.7),
+    fontSize: getFontSize(height),
     lineHeight: 1,
     whiteSpace: 'nowrap',
   }),
   icon: css({
-    width: Math.round(height * 0.5),
-    height: Math.round(height * 0.5),
+    width: getIconSize(height),
+    height: getIconSize(height),
     color: appearance?.icon ?? color,
     flexShrink: 0,
   }),
   basis: css({
-    fontSize: Math.round(height * 0.7),
+    fontSize: getFontSize(height),
     // On a colored fill the secondary text color is not readable, so the basis uses the stat's text color.
     color: appearance?.text ?? theme.colors.text.secondary,
     whiteSpace: 'nowrap',

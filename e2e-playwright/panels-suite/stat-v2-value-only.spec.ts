@@ -16,10 +16,8 @@ test.describe('Panels test: Stat v2 value only', { tag: ['@panels', '@stat'] }, 
     const cut = await cards.locator('span').evaluateAll((texts) => texts.filter((e) => e.scrollWidth > e.clientWidth));
     expect(cut, 'no value or unit is cut off').toHaveLength(0);
 
-    await cards.first().hover();
-    await expect(tooltip, 'the pointer names the first series').toHaveText('Backend-ops-01');
     await cards.first().click();
-    await expect(tooltip, 'a click closes the name').toBeHidden();
+    await expect(tooltip, 'the pointer names the first series').toHaveText('Backend-ops-01');
     await page.keyboard.press('Tab');
     await expect(tooltip, 'the keyboard names the next series').toHaveText('Backend-ops-02');
   });

@@ -8,7 +8,7 @@ export const DEFAULT_SIZE: StatSize = 'medium';
 export const LEGACY_SIZE: StatSize = 'small';
 export const DEFAULT_LAYOUT: StatLayoutFormat = 'wide';
 
-export const BADGE_MARGIN = 4;
+export const STAT_LINE_HEIGHT = 1.1;
 
 export interface StatTypeSpec {
   statFontFamily: string;
@@ -56,6 +56,10 @@ export function getTypeSpec(size: StatSize): StatTypeSpec {
 
 export function getPadding(theme: GrafanaTheme2, size: StatSize): number {
   return theme.spacing.gridSize * (size === 'small' ? 1.5 : 2);
+}
+
+export function getTopTrim(spec: StatTypeSpec): number {
+  return Math.round(spec.statFontSize * 0.27);
 }
 
 export function resolveSize(size: StatSize | undefined): StatSize {

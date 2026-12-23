@@ -1,100 +1,84 @@
-import { max, range, uniq } from 'lodash';
+import { range } from 'lodash';
 
-import { type FieldDisplay, type GrafanaTheme2 } from '@grafana/data';
+import { type Dimensions2D, type GrafanaTheme2 } from '@grafana/data';
 
 import { clamp } from '../VizRepeater/clamp';
 import { type StatSize } from '../types';
 
-import { BADGE_MARGIN, getPadding, getTypeSpec, type StatTypeSpec } from './typeSpec';
-import { type MeasureText } from './useMeasureText';
+import { getPadding, getTopTrim, getTypeSpec, STAT_LINE_HEIGHT } from './typeSpec';
 
-export type CompactType = Pick<StatTypeSpec, 'statFontSize' | 'unitFontSize'>;
+export interface CardContent {
+  theme: GrafanaTheme2;
+  size: StatSize;
+  text: number;
+  unit: number;
+  badge?: Dimensions2D;
+}
 
-type WidestValue = ReturnType<typeof getWidestValue>;
+export type CompactType = NonNullable<ReturnType<typeof fitValueType>>;
 
 export const COMPACT_PADDING = { x: 8, y: 4 };
 
 const MIN_STAT_FONT_SIZE = 14;
 const MIN_UNIT_FONT_SIZE = 12;
-const MIN_BADGE_WIDTH = 64;
-const UNIT_GAP = 4;
-const STAT_LINE_HEIGHT = 1.1;
-
-function getWidestValue(values: FieldDisplay[], measureText: MeasureText) {
-  const displays = values.map(({ display }) => display);
-  const getWidest = (texts: string[]) => max(uniq(texts.map((text) => text.replace(/\d/g, '0'))).map(measureText)) ?? 0;
-
-  return {
-    text: getWidest(displays.map(({ prefix = '', text }) => prefix + text)),
-    unit: getWidest(displays.map(({ suffix = '' }) => suffix.trim())),
-    hasBadge: displays.some(({ percentChange }) => percentChange != null),
-  };
-}
 
 function getUnitFontSize(size: StatSize, statFontSize: number): number {
   const spec = getTypeSpec(size);
   return Math.max(MIN_UNIT_FONT_SIZE, (statFontSize * spec.unitFontSize) / spec.statFontSize);
 }
 
-function getCell(widest: WidestValue, size: StatSize, statFontSize: number, padding = COMPACT_PADDING) {
-  const unitWidth = widest.unit ? UNIT_GAP + widest.unit * getUnitFontSize(size, statFontSize) : 0;
-  const badgeHeight = getTypeSpec(size).badgeHeight + (size === 'large' ? BADGE_MARGIN : 0);
-  const width = Math.max(widest.text * statFontSize + unitWidth, widest.hasBadge ? MIN_BADGE_WIDTH : 0);
-  const height = STAT_LINE_HEIGHT * statFontSize + (widest.hasBadge ? badgeHeight : 0);
-  return { width: Math.ceil(width + 2 * padding.x), height: Math.ceil(height + 2 * padding.y) };
+function getCard(content: CardContent, statFontSize: number, paddingX: number, paddingY: number): Dimensions2D {
+  const { theme, size, text, unit, badge } = content;
+  const unitWidth = unit && theme.spacing.gridSize / 2 + unit * getUnitFontSize(size, statFontSize);
+  return {
+    width: Math.max(text * statFontSize + unitWidth, badge?.width ?? 0) + 2 * paddingX,
+    height: STAT_LINE_HEIGHT * statFontSize + (badge?.height ?? 0) + paddingY,
+  };
 }
 
-function fits(widest: WidestValue, size: StatSize, statFontSize: number, width: number, height: number): boolean {
-  const cell = getCell(widest, size, statFontSize);
-  return cell.width <= width && cell.height <= height;
+function getCompactCard(content: CardContent, statFontSize: number): Dimensions2D {
+  return getCard(content, statFontSize, COMPACT_PADDING.x, 2 * COMPACT_PADDING.y);
 }
 
-export function fitValueType(
-  theme: GrafanaTheme2,
-  values: FieldDisplay[],
-  size: StatSize,
-  width: number,
-  height: number,
-  measureText: MeasureText
-): CompactType | undefined {
-  let { statFontSize } = getTypeSpec(size);
-  const widest = getWidestValue(values, measureText);
+const fits = (card: Dimensions2D, room: Dimensions2D) => card.width <= room.width && card.height <= room.height;
+
+function dropBadgeWithoutRoom(content: CardContent, room: Dimensions2D): CardContent {
+  const badgeCard = getCompactCard({ ...content, text: 0, unit: 0 }, MIN_STAT_FONT_SIZE);
+  return fits(badgeCard, room) ? content : { ...content, badge: undefined };
+}
+
+export function fitValueType(content: CardContent, room: Dimensions2D) {
+  const { theme, size, badge } = content;
+  const spec = getTypeSpec(size);
   const padding = getPadding(theme, size);
-  const fullSize = getCell(widest, size, statFontSize, { x: padding, y: widest.hasBadge ? padding / 2 : 0 });
-  if (fullSize.width <= width && fullSize.height <= height) {
+  const paddingTop = badge && size !== 'large' ? padding : padding - getTopTrim(spec);
+  if (fits(getCard(content, spec.statFontSize, padding, paddingTop), room)) {
     return undefined;
   }
 
-  while (statFontSize > MIN_STAT_FONT_SIZE && !fits(widest, size, statFontSize, width, height)) {
+  const compact = dropBadgeWithoutRoom(content, room);
+  let { statFontSize } = spec;
+  while (statFontSize > MIN_STAT_FONT_SIZE && !fits(getCompactCard(compact, statFontSize), room)) {
     statFontSize--;
   }
-  return { statFontSize, unitFontSize: getUnitFontSize(size, statFontSize) };
+  return { statFontSize, unitFontSize: getUnitFontSize(size, statFontSize), showBadge: Boolean(compact.badge) };
 }
 
-export function fitValueGrid(
-  values: FieldDisplay[],
-  size: StatSize,
-  width: number,
-  height: number,
-  minColumnWidth: number,
-  measureText: MeasureText
-): { minWidth: number; minHeight: number } {
-  const count = values.length;
-  const { statFontSize: fullFontSize } = getTypeSpec(size);
-  const widest = getWidestValue(values, measureText);
-  const smallestCell = getCell(widest, size, MIN_STAT_FONT_SIZE);
-  const designColumns = clamp(Math.floor(width / minColumnWidth), 1, count);
+export function fitValueGrid(content: CardContent, panel: Dimensions2D, count: number, minColumnWidth: number) {
+  const compact = dropBadgeWithoutRoom(content, panel);
+  const smallest = getCompactCard(compact, MIN_STAT_FONT_SIZE);
+  const { statFontSize: fullFontSize } = getTypeSpec(content.size);
+  const designColumns = clamp(Math.floor(panel.width / minColumnWidth), 1, count);
 
-  let minWidth = smallestCell.width;
+  let minVizWidth = Math.ceil(smallest.width);
   let statFontSize = MIN_STAT_FONT_SIZE - 1;
   for (const columns of [designColumns, ...range(1, count + 1)]) {
-    const cellWidth = Math.floor(width / columns);
-    const cellHeight = height / Math.ceil(count / columns);
-    while (statFontSize < fullFontSize && fits(widest, size, statFontSize + 1, cellWidth, cellHeight)) {
-      minWidth = cellWidth;
+    const cell = { width: Math.floor(panel.width / columns), height: panel.height / Math.ceil(count / columns) };
+    while (statFontSize < fullFontSize && fits(getCompactCard(compact, statFontSize + 1), cell)) {
+      minVizWidth = cell.width;
       statFontSize++;
     }
   }
 
-  return { minWidth, minHeight: smallestCell.height };
+  return { minVizWidth, minVizHeight: Math.ceil(smallest.height) };
 }
