@@ -7,13 +7,12 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	pluginproto "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/v3/plugin"
+	clientv3 "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc"
 	"k8s.io/kube-openapi/pkg/spec3"
-
-	pluginproto "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/v3/plugin"
-	clientv3 "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
 )
 
 // answeringRouteClient answers every route call with a status, a header and a
@@ -54,7 +53,7 @@ func TestRouteMuxHeadOnAGetRoute(t *testing.T) {
 	op := &spec3.Operation{}
 	manifest.Versions[1].OpenAPI.Paths["/both"] = spec3.PathProps{Get: op, Head: op}
 	client := &answeringRouteClient{}
-	b := &manifestBuilder{group: manifest.Group, manifest: manifest, pluginID: "example-app", clientV3: client}
+	b := &manifestBuilder{group: manifest, pluginID: "example-app", clientV3: client}
 	handler := b.routeMux(http.NotFoundHandler(), prometheus.NewRegistry())
 	root := "/apis/example.ext.grafana.app/v1alpha1/"
 	serve := func(method, path string) *httptest.ResponseRecorder {

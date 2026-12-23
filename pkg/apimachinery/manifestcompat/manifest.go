@@ -73,6 +73,19 @@ func versionKind(name, version string, k manifest.KindDefinition) (app.ManifestV
 		}
 		out.Schema = schema
 	}
+	if h := v.Health; h != nil {
+		out.Health = &app.ManifestVersionKindHealth{Endpoint: h.Endpoint}
+		if h.Details != nil {
+			details, err := app.VersionSchemaFromMap(maps.Clone(h.Details.AsOpenAPI3SchemasMap()), "HealthCheckDetails")
+			if err != nil {
+				return out, fmt.Errorf("health details: %w", err)
+			}
+			out.Health.Details = details
+		}
+	}
+	if q := v.Query; q != nil {
+		out.Query = &app.ManifestVersionKindQuery{Endpoint: q.Endpoint}
+	}
 	for _, value := range v.SecureValues {
 		out.SecureValues = append(out.SecureValues, app.ManifestVersionKindSecureValue(value))
 	}
