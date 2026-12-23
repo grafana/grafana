@@ -18,26 +18,6 @@ package playlist
 }
 
 playlistv1: {
-	kind:         "Playlist"
-	plural:       "playlists"
-	scope:        "Namespaced"
-	folderScoped: false
-	conversion:   true
-	search: {
-		global: true
-	}
-	validation: {
-		operations: [
-			"CREATE",
-			"UPDATE",
-		]
-	}
-	mutation: {
-		operations: [
-			"CREATE",
-			"UPDATE",
-		]
-	}
 	schema: {
 		#Item: #PlaylistItem
 		spec: {

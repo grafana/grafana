@@ -11,15 +11,10 @@ import (
 	"github.com/grafana/authlib/authn"
 	authzlib "github.com/grafana/authlib/authz"
 	authlibtypes "github.com/grafana/authlib/types"
-	apierrors "k8s.io/apimachinery/pkg/api/errors"
-	"k8s.io/apimachinery/pkg/runtime/schema"
-	"k8s.io/apiserver/pkg/endpoints/request"
-
 	"github.com/grafana/grafana-app-sdk/app"
 	"github.com/grafana/grafana-app-sdk/plugin/appadapter"
 	pluginproto "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/v3/plugin"
 	clientv3 "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
-
 	customv0alpha1 "github.com/grafana/grafana/apps/custom/pkg/apis/custom/v0alpha1"
 	custommanifest "github.com/grafana/grafana/apps/custom/pkg/apis/manifestdata"
 	customapp "github.com/grafana/grafana/apps/custom/pkg/app"
@@ -29,6 +24,9 @@ import (
 	"github.com/grafana/grafana/pkg/services/authz/rbac"
 	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
 	"github.com/grafana/grafana/pkg/util/errhttp"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/apiserver/pkg/endpoints/request"
 )
 
 // definitionsBackend serves custom.grafana.app itself, the CustomAPI,
@@ -162,7 +160,7 @@ func newDefinitionsBackend(deps PluginDependencies) (*definitionsBackend, error)
 		return nil, client, nil
 	}
 	// custom.grafana.app is a core group, built from Grafana's own app.
-	b, err := buildPluginBackend(customAPIPluginID, manifest, provider, deps, key, true)
+	b, err := buildPluginBackend(customAPIPluginID, manifest, nil, provider, deps, key, true)
 	if err != nil {
 		return nil, err
 	}

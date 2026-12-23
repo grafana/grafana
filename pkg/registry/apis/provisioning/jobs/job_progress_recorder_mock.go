@@ -355,6 +355,39 @@ func (_c *MockJobProgressRecorder_ResetResults_Call) RunAndReturn(run func(bool)
 	return _c
 }
 
+// RestoreWarnings provides a mock function with given fields: warnings
+func (_m *MockJobProgressRecorder) RestoreWarnings(warnings []v0alpha1.JobResourceSummary) {
+	_m.Called(warnings)
+}
+
+// MockJobProgressRecorder_RestoreWarnings_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'RestoreWarnings'
+type MockJobProgressRecorder_RestoreWarnings_Call struct {
+	*mock.Call
+}
+
+// RestoreWarnings is a helper method to define mock.On call
+//   - warnings []v0alpha1.JobResourceSummary
+func (_e *MockJobProgressRecorder_Expecter) RestoreWarnings(warnings interface{}) *MockJobProgressRecorder_RestoreWarnings_Call {
+	return &MockJobProgressRecorder_RestoreWarnings_Call{Call: _e.mock.On("RestoreWarnings", warnings)}
+}
+
+func (_c *MockJobProgressRecorder_RestoreWarnings_Call) Run(run func(warnings []v0alpha1.JobResourceSummary)) *MockJobProgressRecorder_RestoreWarnings_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].([]v0alpha1.JobResourceSummary))
+	})
+	return _c
+}
+
+func (_c *MockJobProgressRecorder_RestoreWarnings_Call) Return() *MockJobProgressRecorder_RestoreWarnings_Call {
+	_c.Call.Return()
+	return _c
+}
+
+func (_c *MockJobProgressRecorder_RestoreWarnings_Call) RunAndReturn(run func([]v0alpha1.JobResourceSummary)) *MockJobProgressRecorder_RestoreWarnings_Call {
+	_c.Run(run)
+	return _c
+}
+
 // ResultReasons provides a mock function with no fields
 func (_m *MockJobProgressRecorder) ResultReasons() []string {
 	ret := _m.Called()
@@ -735,6 +768,53 @@ func (_c *MockJobProgressRecorder_Variance_Call) Return(_a0 string) *MockJobProg
 }
 
 func (_c *MockJobProgressRecorder_Variance_Call) RunAndReturn(run func() string) *MockJobProgressRecorder_Variance_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// WarningSummaries provides a mock function with no fields
+func (_m *MockJobProgressRecorder) WarningSummaries() []v0alpha1.JobResourceSummary {
+	ret := _m.Called()
+
+	if len(ret) == 0 {
+		panic("no return value specified for WarningSummaries")
+	}
+
+	var r0 []v0alpha1.JobResourceSummary
+	if rf, ok := ret.Get(0).(func() []v0alpha1.JobResourceSummary); ok {
+		r0 = rf()
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]v0alpha1.JobResourceSummary)
+		}
+	}
+
+	return r0
+}
+
+// MockJobProgressRecorder_WarningSummaries_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'WarningSummaries'
+type MockJobProgressRecorder_WarningSummaries_Call struct {
+	*mock.Call
+}
+
+// WarningSummaries is a helper method to define mock.On call
+func (_e *MockJobProgressRecorder_Expecter) WarningSummaries() *MockJobProgressRecorder_WarningSummaries_Call {
+	return &MockJobProgressRecorder_WarningSummaries_Call{Call: _e.mock.On("WarningSummaries")}
+}
+
+func (_c *MockJobProgressRecorder_WarningSummaries_Call) Run(run func()) *MockJobProgressRecorder_WarningSummaries_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run()
+	})
+	return _c
+}
+
+func (_c *MockJobProgressRecorder_WarningSummaries_Call) Return(_a0 []v0alpha1.JobResourceSummary) *MockJobProgressRecorder_WarningSummaries_Call {
+	_c.Call.Return(_a0)
+	return _c
+}
+
+func (_c *MockJobProgressRecorder_WarningSummaries_Call) RunAndReturn(run func() []v0alpha1.JobResourceSummary) *MockJobProgressRecorder_WarningSummaries_Call {
 	_c.Call.Return(run)
 	return _c
 }

@@ -20,6 +20,7 @@ import (
 	clientrest "k8s.io/client-go/rest"
 
 	"github.com/grafana/grafana-app-sdk/app"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/conversion"
 	pluginproto "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/v3/plugin"
 	sdkmanifest "github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
 	"github.com/grafana/grafana-plugin-sdk-go/v3/plugin"
@@ -52,22 +53,34 @@ func NewV3AppInstaller(manifest sdkmanifest.GroupDefinition, kinds []v3resource.
 		return nil, err
 	}
 	return NewAppInstallerFromHandlers(*md, installKinds, func(cfg clientrest.Config) (AppHandlers, error) {
-		if newHandlers == nil {
-			return V3Handlers(plugin.Handlers{}), nil
-		}
-		var api resourceclient.APIClient
-		if cfg.Host != "" {
-			httpClient, err := clientrest.HTTPClientFor(&cfg)
+		var handlers plugin.Handlers
+		if newHandlers != nil {
+			var api resourceclient.APIClient
+			var err error
+			if cfg.Host != "" {
+				httpClient, err := clientrest.HTTPClientFor(&cfg)
+				if err != nil {
+					return nil, err
+				}
+				if api, err = resourceclient.NewHTTPAPIClient(cfg.Host, httpClient); err != nil {
+					return nil, err
+				}
+			}
+			handlers, err = newHandlers(api)
 			if err != nil {
 				return nil, err
 			}
-			if api, err = resourceclient.NewHTTPAPIClient(cfg.Host, httpClient); err != nil {
+		}
+		for _, kind := range manifest.Kinds {
+			if len(kind.Hooks.Conversions) == 0 {
+				continue
+			}
+			converter, err := conversion.New(manifest, handlers.Conversion)
+			if err != nil {
 				return nil, err
 			}
-		}
-		handlers, err := newHandlers(api)
-		if err != nil {
-			return nil, err
+			handlers.Conversion = converter
+			break
 		}
 		return V3Handlers(handlers), nil
 	})
@@ -76,7 +89,7 @@ func NewV3AppInstaller(manifest sdkmanifest.GroupDefinition, kinds []v3resource.
 // V3ManifestData converts one plugin SDK group to the app SDK manifest
 // used by the installer.
 func V3ManifestData(group sdkmanifest.GroupDefinition) (*app.ManifestData, error) {
-	return manifestcompat.AppManifest(group)
+	return manifestcompat.CoreAppManifest(group)
 }
 
 // KindsFromV3 describes grafana-plugin-sdk-go/v3 kinds for the installer. The
