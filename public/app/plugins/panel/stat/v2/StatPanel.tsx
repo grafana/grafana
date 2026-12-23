@@ -2,10 +2,8 @@ import { isNumber } from 'lodash';
 import { memo, useCallback, type JSX } from 'react';
 
 import {
-  type DisplayValueAlignmentFactors,
   type FieldDisplay,
   FieldType,
-  getDisplayValueAlignmentFactors,
   getFieldDisplayValues,
   type NumericRange,
   type PanelProps,
@@ -16,6 +14,7 @@ import { BigValueGraphMode } from '@grafana/schema';
 import { DataLinksContextMenu, useTheme2 } from '@grafana/ui';
 import { type DataLinksContextMenuApi } from '@grafana/ui/internal';
 
+import { SeriesName } from './SeriesName';
 import { VizRepeater, type VizRepeaterRenderValueProps } from './VizRepeater/VizRepeater';
 import { StatChart } from './chart/StatChart';
 import { DEFAULT_FIXED_COLOR, resolveColorStyle } from './color/colorStyle';
@@ -24,10 +23,12 @@ import { ComparisonBadge } from './comparison/ComparisonBadge';
 import { getComparisonContent, resolveComparison } from './comparison/comparison';
 import { getComparisonColor, getComparisonLabels } from './comparison/comparisonLabels';
 import { getComparisonInput } from './comparison/getComparisonInput';
-import { resolveLabel } from './label';
+import { resolveLabel, resolveShowLabel } from './label';
 import { StatLayout } from './layout/StatLayout';
 import { getSeriesLayout } from './layout/seriesLayout';
 import { resolveLayout, resolveSize } from './layout/typeSpec';
+import { useMeasureText } from './layout/useMeasureText';
+import { type CompactType, fitValueGrid, fitValueType } from './layout/valueFit';
 import { type StatV2Options } from './types';
 
 export const StatPanel = memo(
@@ -46,10 +47,12 @@ export const StatPanel = memo(
 
     const renderComponent = useCallback(
       (
-        valueProps: VizRepeaterRenderValueProps<FieldDisplay, DisplayValueAlignmentFactors>,
-        menuProps: DataLinksContextMenuApi
+        valueProps: VizRepeaterRenderValueProps<FieldDisplay, CompactType | undefined>,
+        menuProps: DataLinksContextMenuApi,
+        seriesName: string | undefined,
+        linked: boolean
       ): JSX.Element => {
-        const { value, width, height, index, count, columns } = valueProps;
+        const { value, width, height, index, count, columns, alignmentFactors } = valueProps;
         const { openMenu, targetClassName } = menuProps;
         const size = resolveSize(options.size);
         const comparison = resolveComparison(options, size);
@@ -81,6 +84,9 @@ export const StatPanel = memo(
             divider={{ left: index % columns > 0, top: index >= columns }}
             width={width}
             height={height}
+            compact={alignmentFactors}
+            seriesName={seriesName}
+            linked={linked}
             colors={colors}
             onClick={openMenu}
             className={targetClassName}
@@ -120,36 +126,52 @@ export const StatPanel = memo(
     );
 
     const renderValue = useCallback(
-      (valueProps: VizRepeaterRenderValueProps<FieldDisplay, DisplayValueAlignmentFactors>): JSX.Element => {
-        const { value } = valueProps;
-        const { getLinks, hasLinks } = value;
+      (valueProps: VizRepeaterRenderValueProps<FieldDisplay, CompactType | undefined>): JSX.Element => {
+        const { display, hasLinks, getLinks } = valueProps.value;
+        const seriesName = resolveLabel(options, display.title, replaceVariables) ?? display.title;
+        const links = hasLinks && getLinks ? getLinks() : [];
 
-        if (hasLinks && getLinks) {
-          return (
-            <DataLinksContextMenu links={getLinks}>
-              {(api) => {
-                return renderComponent(valueProps, api);
-              }}
-            </DataLinksContextMenu>
-          );
-        }
-
-        return renderComponent(valueProps, {});
+        return (
+          <SeriesName name={seriesName}>
+            {links.length > 0 ? (
+              <DataLinksContextMenu links={() => links}>
+                {(api) => renderComponent(valueProps, api, seriesName, true)}
+              </DataLinksContextMenu>
+            ) : (
+              renderComponent(valueProps, {}, seriesName, false)
+            )}
+          </SeriesName>
+        );
       },
-      [renderComponent]
+      [renderComponent, options, replaceVariables]
     );
 
+    const showLabel = resolveShowLabel(options);
+    const measureText = useMeasureText();
+
     const getLayout = useCallback(
-      (count: number) => {
+      (values: FieldDisplay[]) => {
         const size = resolveSize(options.size);
         const { orientation, minWidth, minHeight, wrap } = getSeriesLayout(
           size,
           resolveLayout(size, options.layout),
-          count
+          values.length
         );
+        if (size === 'small' && !showLabel && minWidth) {
+          const cell = fitValueGrid(values, size, width, height, minWidth, measureText);
+          return { orientation, minVizWidth: cell.minWidth, minVizHeight: cell.minHeight, wrap };
+        }
         return { orientation, minVizWidth: minWidth, minVizHeight: minHeight, wrap };
       },
-      [options.size, options.layout]
+      [options.size, options.layout, showLabel, width, height, measureText]
+    );
+
+    const getCompactType = useCallback(
+      (values: FieldDisplay[], cellWidth: number, cellHeight: number) =>
+        showLabel
+          ? undefined
+          : fitValueType(theme, values, resolveSize(options.size), cellWidth, cellHeight, measureText),
+      [theme, options.size, showLabel, measureText]
     );
 
     const getValues = useCallback((): FieldDisplay[] => {
@@ -190,7 +212,7 @@ export const StatPanel = memo(
     return (
       <VizRepeater
         getValues={getValues}
-        getAlignmentFactors={getDisplayValueAlignmentFactors}
+        getAlignmentFactors={getCompactType}
         renderValue={renderValue}
         width={width}
         height={height}

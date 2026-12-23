@@ -1,3 +1,5 @@
+import { type GrafanaTheme2 } from '@grafana/data';
+
 import { INTER_TIGHT_FONT_FAMILY } from '../fonts';
 import { type StatLayoutFormat, type StatSize } from '../types';
 
@@ -5,6 +7,8 @@ import { type StatLayoutFormat, type StatSize } from '../types';
 export const DEFAULT_SIZE: StatSize = 'medium';
 export const LEGACY_SIZE: StatSize = 'small';
 export const DEFAULT_LAYOUT: StatLayoutFormat = 'wide';
+
+export const BADGE_MARGIN = 4;
 
 export interface StatTypeSpec {
   statFontFamily: string;
@@ -48,6 +52,10 @@ const TYPE_SPECS: Record<StatSize, StatTypeSpec> = {
 
 export function getTypeSpec(size: StatSize): StatTypeSpec {
   return TYPE_SPECS[size];
+}
+
+export function getPadding(theme: GrafanaTheme2, size: StatSize): number {
+  return theme.spacing.gridSize * (size === 'small' ? 1.5 : 2);
 }
 
 export function resolveSize(size: StatSize | undefined): StatSize {

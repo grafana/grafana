@@ -3,7 +3,7 @@ import { VizOrientation } from '@grafana/data';
 import { type StatLayoutFormat, type StatSize } from '../types';
 
 import { type ChartPlacement } from './StatLayout';
-import { getTypeSpec } from './typeSpec';
+import { BADGE_MARGIN, getTypeSpec } from './typeSpec';
 
 export interface SeriesLayout {
   orientation: VizOrientation;
@@ -17,7 +17,6 @@ export interface SeriesLayout {
 const MIN_COLUMN_WIDTH = 176;
 const COLUMN_HEIGHT: Record<StatSize, number> = { small: 144, medium: 128, large: 208 };
 
-const BADGE_MARGIN = 4;
 const LAYOUT_PADDING = 16;
 
 export function getMinBandHeight(size: StatSize): number {

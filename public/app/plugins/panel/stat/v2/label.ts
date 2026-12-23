@@ -8,7 +8,7 @@ export function mapLegacyTextMode(textMode: string | undefined): boolean {
   return !(textMode && HIDDEN_LABEL_TEXT_MODES.has(textMode));
 }
 
-function resolveShowLabel(options: Partial<Pick<StatV2Options, 'showLabel' | 'textMode'>>): boolean {
+export function resolveShowLabel(options: Partial<Pick<StatV2Options, 'showLabel' | 'textMode'>>): boolean {
   return options.showLabel ?? mapLegacyTextMode(options.textMode);
 }
 

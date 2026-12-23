@@ -2,13 +2,15 @@ import { css, cx } from '@emotion/css';
 import { memo, type MouseEventHandler, type ReactNode } from 'react';
 import useMeasure from 'react-use/lib/useMeasure';
 
-import { colorManipulator, type DisplayValue, type GrafanaTheme2 } from '@grafana/data';
+import { colorManipulator, type DisplayValue, formattedValueToString, type GrafanaTheme2 } from '@grafana/data';
 import { clearButtonStyles, Stack, useStyles2, useTheme2 } from '@grafana/ui';
 
+import { useTruncatedLabel } from '../SeriesName';
 import { type StatColors } from '../color/statColors';
 import { type StatLayoutFormat, type StatSize } from '../types';
 
-import { getTypeSpec, type StatTypeSpec } from './typeSpec';
+import { getPadding, getTypeSpec, type StatTypeSpec } from './typeSpec';
+import { COMPACT_PADDING, type CompactType } from './valueFit';
 
 export interface StatLayoutProps {
   value: DisplayValue;
@@ -19,6 +21,9 @@ export interface StatLayoutProps {
   className?: string;
   divider?: { left?: boolean; top?: boolean };
   chartPlacement?: ChartPlacement;
+  compact?: CompactType;
+  seriesName?: string;
+  linked?: boolean;
   /** Background, stat and label colors. Without it the panel keeps the theme's colors. */
   colors?: Pick<StatColors, 'background' | 'text' | 'label'>;
   /** Makes the panel a button, used as the data links menu target. */
@@ -106,6 +111,9 @@ export const StatLayout = memo(
     className,
     divider,
     chartPlacement,
+    compact,
+    seriesName,
+    linked,
     colors,
     onClick,
     comparison,
@@ -115,11 +123,13 @@ export const StatLayout = memo(
     const spec = getTypeSpec(size);
     const badgeInHeader = size !== 'large';
     const placement = chartPlacement ?? getChartPlacement(size, format);
-    const padding = theme.spacing.gridSize * (size === 'small' ? 1.5 : 2);
+    const padding = compact ? COMPACT_PADDING.x : getPadding(theme, size);
     const gap = theme.spacing.gridSize;
     const styles = useStyles2(getStyles, spec, format, placement, padding, divider, colors);
+    const compactStyles = useStyles2(getCompactStyles);
     const [textRef, textSize] = useMeasure<HTMLDivElement>();
     const [headRef, headSize] = useMeasure<HTMLDivElement>();
+    const { labelRef, truncated } = useTruncatedLabel();
 
     const box = getChartBox(placement, size, { width, height }, textSize, headSize, padding, gap);
     const chart =
@@ -127,8 +137,20 @@ export const StatLayout = memo(
         ? renderChart({ ...box, width: Math.floor(box.width), height: Math.floor(box.height) })
         : null;
 
+    const label = value.title && (
+      <div ref={linked ? undefined : labelRef} className={styles.label} data-stat-label>
+        {value.title}
+      </div>
+    );
+    const trimTop = !value.title && !(badgeInHeader && comparison) && !compact;
+    const focusProps =
+      seriesName && !linked && (!value.title || truncated)
+        ? { role: 'group', 'aria-label': `${seriesName} ${formattedValueToString(value)}`, tabIndex: 0 }
+        : undefined;
+
     const content = (
       <>
+        {seriesName && linked && !value.title && <span className="sr-only">{seriesName}</span>}
         <Stack
           ref={textRef}
           direction="column"
@@ -143,17 +165,24 @@ export const StatLayout = memo(
             {badgeInHeader
               ? (value.title || comparison) && (
                   <div className={styles.header}>
-                    {value.title && <div className={styles.label}>{value.title}</div>}
+                    {label}
                     {comparison}
                   </div>
                 )
-              : value.title && <div className={styles.label}>{value.title}</div>}
-            <div className={cx(styles.stat, !value.title && !(badgeInHeader && comparison) && styles.statWithoutLabel)}>
-              <span>
+              : label}
+            <div
+              className={cx(styles.stat, trimTop && styles.statWithoutLabel)}
+              style={{ fontSize: compact?.statFontSize }}
+            >
+              <span className={compact && compactStyles.value}>
                 {value.prefix}
                 {value.text}
               </span>
-              {value.suffix && <span className={styles.unit}>{value.suffix}</span>}
+              {value.suffix && (
+                <span className={styles.unit} style={{ fontSize: compact?.unitFontSize }}>
+                  {value.suffix}
+                </span>
+              )}
             </div>
           </div>
           {!badgeInHeader && comparison}
@@ -162,12 +191,14 @@ export const StatLayout = memo(
       </>
     );
 
+    const cardStyle = { width, height, paddingBlock: compact && COMPACT_PADDING.y };
+
     if (onClick) {
       return (
         <button
           type="button"
           className={cx(clearButtonStyles(theme), styles.panel, className)}
-          style={{ width, height }}
+          style={cardStyle}
           data-layout={format}
           data-divider={getDividerAttribute(divider)}
           onClick={onClick}
@@ -179,8 +210,9 @@ export const StatLayout = memo(
 
     return (
       <div
+        {...focusProps}
         className={cx(styles.panel, className)}
-        style={{ width, height }}
+        style={cardStyle}
         data-layout={format}
         data-divider={getDividerAttribute(divider)}
       >
@@ -292,4 +324,14 @@ const getStyles = (
           minHeight: 0,
         }
   ),
+});
+
+const getCompactStyles = () => ({
+  value: css({
+    minWidth: 0,
+    marginInline: '-0.1em',
+    paddingInline: '0.1em',
+    overflowX: 'clip',
+    textOverflow: 'ellipsis',
+  }),
 });
