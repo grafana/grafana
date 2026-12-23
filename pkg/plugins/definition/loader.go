@@ -37,7 +37,8 @@ type Options struct {
 	// NOTE: these will eventually be represented in something like AppManifest
 	Schemas bool
 
-	// Load an app manifest file
+	// Fill in Manifests and Settings, the APIs the plugin declares as app
+	// manifests. The PluginManifest is loaded whatever this says.
 	AppManifest bool
 }
 
@@ -98,9 +99,7 @@ func loadInfo(rootfs fs.FS, jsondata plugins.JSONData, opts Options) (PluginDefi
 		JSONData: jsondata,
 	}
 
-	if opts.AppManifest {
-		loadAPIs(rootfs, &info)
-	}
+	loadAPIs(rootfs, &info)
 
 	if opts.Schemas {
 		fss, err := fs.Sub(rootfs, "schema")
@@ -122,7 +121,10 @@ func loadInfo(rootfs fs.FS, jsondata plugins.JSONData, opts Options) (PluginDefi
 
 	// The settings API is built from the schemas too, so this comes last.
 	if err := info.completePluginManifest(); err != nil {
-		warnOnce("Parts of the plugin settings manifest are not served", jsondata.ID, err)
+		warnOnce("Parts of the plugin manifest are not served", jsondata.ID, err)
+	}
+	if !opts.AppManifest {
+		info.Manifests, info.Settings = nil, nil
 	}
 	return info, nil
 }
@@ -157,8 +159,8 @@ func loadAPIs(rootfs fs.FS, info *PluginDefinition) {
 	} else if manifest != nil {
 		info.Manifests = append(info.Manifests, manifest)
 	}
-	// Readers that have moved to the PluginManifest read it whatever the
-	// plugin ships. Without one, they use the other fields.
+	// Every plugin has a PluginManifest, whatever it ships. When it cannot be
+	// built, readers use the other fields.
 	if info.Plugin, err = convertPluginManifest(*info); err != nil {
 		warnOnce("The plugin's app manifests cannot be converted to a plugin manifest", id, err)
 	}

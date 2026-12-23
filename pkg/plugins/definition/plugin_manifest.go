@@ -129,8 +129,8 @@ func appManifests(pm manifest.PluginManifest) ([]*app.ManifestData, error) {
 // convertPluginManifest builds the PluginManifest of a plugin that ships no
 // plugin.api.json, from plugin.json and the app manifests loaded from
 // app-sdk-manifest.json. Each group is converted as the router converts an app
-// manifest it serves, so the groups served do not change. It is nil for a
-// plugin other than an app that declares no API.
+// manifest it serves, so the groups served do not change. An app's settings
+// group is added by completePluginManifest.
 func convertPluginManifest(p PluginDefinition) (*manifest.PluginManifest, error) {
 	pm := manifest.PluginManifest{
 		ID:          p.JSONData.ID,
@@ -139,23 +139,15 @@ func convertPluginManifest(p PluginDefinition) (*manifest.PluginManifest, error)
 		Version:     p.JSONData.Info.Version,
 		Server:      p.JSONData.Backend,
 	}
-	switch {
-	case p.JSONData.Type == plugins.TypeApp:
-		raw, err := json.Marshal(p.JSONData)
-		if err != nil {
-			return nil, err
+	if iam := p.JSONData.IAM; iam != nil {
+		for _, permission := range iam.Permissions {
+			pm.Access.Permissions = append(pm.Access.Permissions, manifest.Permission{Action: permission.Action, Scope: permission.Scope})
 		}
-		if pm, err = manifestio.FromPluginJSON(bytes.NewReader(raw)); err != nil {
-			return nil, err
-		}
-	case len(p.Manifests) == 0:
-		return nil, nil
 	}
 	declared := p.Manifests
 	if p.Settings != nil {
-		// It replaces the settings group plugin.json implies, as LoadSettings
-		// builds on it rather than on plugin.json alone.
-		pm.APIs = slices.DeleteFunc(pm.APIs, func(g manifest.GroupDefinition) bool { return g.Group == p.JSONData.ID })
+		// Its access and roles are the plugin's. Its group is replaced by the
+		// settings API LoadSettings builds on it.
 		declared = append([]*app.ManifestData{p.Settings}, p.Manifests...)
 	}
 	for _, m := range declared {

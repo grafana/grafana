@@ -11,6 +11,7 @@ import (
 	"github.com/grafana/grafana-app-sdk/app"
 	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
 	"github.com/grafana/grafana/pkg/plugins"
+	"github.com/grafana/grafana/pkg/plugins/auth"
 	"github.com/stretchr/testify/require"
 )
 
@@ -200,9 +201,13 @@ func TestLoadInfoPluginManifest(t *testing.T) {
 
 	t.Run("a plugin other than an app", func(t *testing.T) {
 		ds := plugins.JSONData{ID: "test-datasource", Type: plugins.TypeDataSource, Name: "Test"}
+		ds.IAM = &auth.IAM{Permissions: []auth.Permission{{Action: "datasources:read", Scope: "datasources:*"}}}
 		info, err := loadInfo(fstest.MapFS{}, ds, Options{AppManifest: true})
 		require.NoError(t, err)
-		require.Nil(t, info.Plugin, "it declares no API")
+		require.NotNil(t, info.Plugin, "every plugin has one, even without an API")
+		require.Equal(t, "Test", info.Plugin.Title)
+		require.Empty(t, info.Plugin.APIs)
+		require.Equal(t, []manifest.Permission{{Action: "datasources:read", Scope: "datasources:*"}}, info.Plugin.Access.Permissions)
 
 		info, err = loadInfo(manifestFS(legacy), ds, Options{AppManifest: true})
 		require.NoError(t, err)
@@ -222,11 +227,13 @@ func TestLoadInfoPluginManifest(t *testing.T) {
 		require.Nil(t, info.Settings)
 	})
 
-	t.Run("no manifests asked for", func(t *testing.T) {
+	t.Run("no app manifests asked for", func(t *testing.T) {
 		info, err := loadInfo(manifestFS(legacy), app, Options{})
 		require.NoError(t, err)
-		require.Nil(t, info.Plugin)
+		require.NotNil(t, info.Plugin, "the plugin manifest is loaded anyway")
+		require.ElementsMatch(t, []string{"test-app", "legacy.ext.grafana.app"}, groupNames(info.Plugin))
 		require.Empty(t, info.Manifests)
+		require.Nil(t, info.Settings)
 	})
 }
 
