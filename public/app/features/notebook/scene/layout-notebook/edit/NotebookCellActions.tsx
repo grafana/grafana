@@ -48,7 +48,8 @@ export function NotebookCellActions({
         <IconButton
           name="arrow"
           size="sm"
-          variant={sourceMode ? 'primary' : 'secondary'}
+          variant="secondary"
+          className={cx(styles.sourceToggle, sourceMode && styles.sourceToggleOn)}
           // The tooltip is also the button's name, so it stays the same and aria-pressed says the state.
           tooltip={t('notebook.cell.markdown-source', 'Markdown source')}
           aria-pressed={sourceMode}
@@ -96,6 +97,18 @@ const getStyles = (theme: GrafanaTheme2) => ({
     },
     [theme.transitions.handleMotion('no-preference', 'reduce')]: {
       transition: theme.transitions.create('opacity'),
+    },
+  }),
+  // Each hover fill reaches 4px past its icon, so this leaves a visible gap between the two fills.
+  sourceToggle: css({
+    marginRight: theme.spacing(1.25),
+  }),
+  // A quiet selected fill: the primary variant is a solid block that outweighs the text beside it.
+  sourceToggleOn: css({
+    color: theme.colors.text.primary,
+    '&:before': {
+      opacity: 1,
+      backgroundColor: theme.colors.action.selected,
     },
   }),
   revealed: css({
