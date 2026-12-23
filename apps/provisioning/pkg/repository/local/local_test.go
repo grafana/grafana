@@ -1076,6 +1076,24 @@ func TestLocalRepository_Create(t *testing.T) {
 }
 
 func TestLocalRepository_Read(t *testing.T) {
+	rootWithOutsidePaths := func(t *testing.T) (string, *localRepository) {
+		parent := t.TempDir()
+		root := filepath.Join(parent, "repo")
+		require.NoError(t, os.Mkdir(root, 0o750))
+		require.NoError(t, os.Mkdir(filepath.Join(parent, "secret-dir"), 0o750))
+		require.NoError(t, os.WriteFile(filepath.Join(parent, "secret.txt"), []byte("secret"), 0o600))
+
+		return root, &localRepository{
+			config: &provisioning.Repository{
+				Spec: provisioning.RepositorySpec{
+					Local: &provisioning.LocalRepositoryConfig{Path: root},
+				},
+			},
+			resolver: &LocalFolderResolver{PermittedPrefixes: []string{root}},
+			path:     root,
+		}
+	}
+
 	testCases := []struct {
 		name        string
 		setup       func(t *testing.T) (string, *localRepository)
@@ -1202,6 +1220,24 @@ func TestLocalRepository_Read(t *testing.T) {
 				Modified: &metav1.Time{Time: time.Now()},
 			},
 			expectedErr: nil,
+		},
+		{
+			name:        "read directory outside the repository root",
+			setup:       rootWithOutsidePaths,
+			path:        "../secret-dir",
+			expectedErr: apierrors.NewBadRequest("the path '../secret-dir' escapes the repository root"),
+		},
+		{
+			name:        "read file outside the repository root",
+			setup:       rootWithOutsidePaths,
+			path:        "../secret.txt",
+			expectedErr: apierrors.NewBadRequest("the path '../secret.txt' escapes the repository root"),
+		},
+		{
+			name:        "read missing path outside the repository root",
+			setup:       rootWithOutsidePaths,
+			path:        "../does-not-exist.txt",
+			expectedErr: apierrors.NewBadRequest("the path '../does-not-exist.txt' escapes the repository root"),
 		},
 	}
 

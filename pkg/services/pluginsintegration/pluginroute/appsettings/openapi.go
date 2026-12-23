@@ -5,23 +5,22 @@ import (
 	"maps"
 	"reflect"
 
+	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
+	sdkopenapi "github.com/grafana/grafana-plugin-sdk-go/v3/openapi"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/routes"
+	apppluginV0 "github.com/grafana/grafana/pkg/apis/appplugin/v0alpha1"
 	"k8s.io/kube-openapi/pkg/common"
 	"k8s.io/kube-openapi/pkg/spec3"
 	"k8s.io/kube-openapi/pkg/validation/spec"
-
-	sdkmanifest "github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
-	sdkopenapi "github.com/grafana/grafana-plugin-sdk-go/v3/openapi"
-	sdkroutes "github.com/grafana/grafana-plugin-sdk-go/v3/routes"
-	apppluginV0 "github.com/grafana/grafana/pkg/apis/appplugin/v0alpha1"
 )
 
 func (b *Builder) GetOpenAPIDefinitions() common.GetOpenAPIDefinitions {
 	return apppluginV0.GetOpenAPIDefinitions
 }
 
-func (b *Builder) settingsKind() (sdkmanifest.VersionedKindDefinition, error) {
-	kind := sdkmanifest.VersionedKindDefinition{
-		Health: &sdkmanifest.Health{Endpoint: new(true)},
+func (b *Builder) settingsKind() (manifest.VersionedKindDefinition, error) {
+	kind := manifest.VersionedKindDefinition{
+		Health: &manifest.Health{Endpoint: new(true)},
 	}
 	if b.settings == nil {
 		return kind, nil
@@ -30,21 +29,21 @@ func (b *Builder) settingsKind() (sdkmanifest.VersionedKindDefinition, error) {
 		if v.Name != apppluginV0.VERSION || !v.Served {
 			continue
 		}
-		for _, k := range v.Kinds {
+		for _, name := range b.settings.KindNamesForVersion(v.Name) {
+			k := b.settings.Kinds[name]
 			if k.Resource != apppluginV0.APP_RESOURCE_NAME {
 				continue
 			}
-			for _, value := range k.SecureValues {
-				kind.SecureValues = append(kind.SecureValues, sdkmanifest.SecureValue(value))
-			}
+			declared := k.Versions[v.Name]
+			kind.SecureValues = append(kind.SecureValues, declared.SecureValues...)
 			// The SDK derives an unrestricted spec when none
 			// is declared. Keep the SDK default and its example in that case.
-			if k.Schema != nil {
-				raw := k.Schema.AsOpenAPI3SchemasMap()
+			if declared.Schema != nil {
+				raw := declared.Schema.AsOpenAPI3SchemasMap()
 				if len(raw) == 2 && reflect.DeepEqual(raw["spec"], map[string]any{"type": "object", "additionalProperties": true}) {
 					return kind, nil
 				}
-				schema, err := sdkmanifest.RawSchemaFromMap(raw, "Settings")
+				schema, err := manifest.RawSchemaFromMap(raw, "Settings")
 				if err != nil {
 					return kind, fmt.Errorf("settings schema: %w", err)
 				}
@@ -65,21 +64,21 @@ func (b *Builder) PostProcessOpenAPI(oas *spec3.OpenAPI) (*spec3.OpenAPI, error)
 
 	// Publish only the compiled routes. A rejected or disabled proxy must
 	// stay out of the document even when the manifest declares it.
-	routes := b.settingsRoutes()
-	paths := make(map[string]spec3.PathProps, len(routes.resources))
-	maps.Copy(paths, routes.resources)
+	settings := b.settingsRoutes()
+	paths := make(map[string]spec3.PathProps, len(settings.resources))
+	maps.Copy(paths, settings.resources)
 	if proxy := b.proxyRoutes(); proxy != nil {
 		maps.Copy(paths, proxy.paths)
 	}
-	group := sdkmanifest.GroupDefinition{
+	group := manifest.GroupDefinition{
 		Group: b.group,
-		Kinds: map[string]sdkmanifest.KindDefinition{"Settings": {
+		Kinds: map[string]manifest.KindDefinition{"Settings": {
 			Resource: apppluginV0.APP_RESOURCE_NAME, Plural: "Settings", FixedNames: []string{"instance"},
-			Versions: map[string]sdkmanifest.VersionedKindDefinition{version: kind},
+			Versions: map[string]manifest.VersionedKindDefinition{version: kind},
 		}},
-		Versions: []sdkmanifest.VersionDefinition{{
+		Versions: []manifest.VersionDefinition{{
 			Name: version, Served: true,
-			OpenAPI: sdkmanifest.VersionOpenAPI{Paths: paths, Components: sdkmanifest.OpenAPIComponents(routes.components)},
+			OpenAPI: manifest.VersionOpenAPI{Paths: paths, Components: settings.components},
 		}},
 	}
 	info := b.pluginJSON.Info
@@ -89,7 +88,7 @@ func (b *Builder) PostProcessOpenAPI(oas *spec3.OpenAPI) (*spec3.OpenAPI, error)
 		PluginVersion:   info.Version,
 		PluginBuildTime: info.Build.Time,
 		BuildVersion:    oas.Info.Version,
-		ReportRouteProblem: func(p sdkroutes.Problem) {
+		ReportRouteProblem: func(p routes.Problem) {
 			logger.Warn("skipping settings route in OpenAPI", "plugin", b.group, "reason", p.Error())
 		},
 	})

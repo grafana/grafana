@@ -5,11 +5,9 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
 	"github.com/stretchr/testify/require"
 	"k8s.io/kube-openapi/pkg/spec3"
-
-	"github.com/grafana/grafana-app-sdk/app"
-	manifestroutes "github.com/grafana/grafana-app-sdk/routes"
 )
 
 // BenchmarkLongRunning measures the check the API server's filters run, several
@@ -18,19 +16,16 @@ func BenchmarkLongRunning(b *testing.B) {
 	long := &spec3.Operation{}
 	long.AddExtension(testLongRunning, true)
 	short := &spec3.Operation{}
-	version := app.ManifestVersion{
-		Name:  "v1",
-		Kinds: []app.ManifestVersionKind{{Kind: "Thing", Plural: "Things", Resource: "things", Scope: "Namespaced"}},
-		OpenAPI: app.ManifestVersionOpenAPI{Paths: map[string]spec3.PathProps{
-			"/stream":                         {Get: long, Post: short},
-			"/report":                         {Get: short},
-			"/files/{path:*}":                 {Get: short},
-			"/namespaces/{namespace}/widgets": {Get: short, Post: short},
-			"/namespaces/{namespace}/things/{name}/reload": {Post: short},
-			"/namespaces/{namespace}/things/{name}/logs":   {Get: long},
-		}},
+	kinds := map[string]manifest.KindDefinition{"Thing": namespacedKind("things")}
+	paths := map[string]spec3.PathProps{
+		"/stream":                         {Get: long, Post: short},
+		"/report":                         {Get: short},
+		"/files/{path:*}":                 {Get: short},
+		"/namespaces/{namespace}/widgets": {Get: short, Post: short},
+		"/namespaces/{namespace}/things/{name}/reload": {Post: short},
+		"/namespaces/{namespace}/things/{name}/logs":   {Get: long},
 	}
-	routes, problems := manifestroutes.Parse(version, manifestroutes.Options{})
+	routes, problems := parseVersion(b, kinds, paths)
 	require.Empty(b, problems)
 	isLong := LongRunning("g.ext.grafana.app", []Version{{Name: "v1", Routes: routes}}, isTestLongRunning)
 

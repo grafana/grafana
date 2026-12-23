@@ -1,28 +1,16 @@
 package playlist
 
-manifest: {
-	appName:       "playlist"
-	groupOverride: "playlist.grafana.app"
-	versions: {
-		"v1": {
-			storage: true
-			codegen: {
-				ts: {enabled: false}
-				go: {enabled: true} // v1 is the generated version
-			}
-			kinds: [
-				playlistv1,
-			]
+plugin: apis: "playlist.grafana.app": {
+	preferredVersion: "v1"
+	versions: {v0alpha1: {}, v1: {}}
+	kinds: Playlist: {
+		folderScoped:  false
+		operatorState: true
+		capabilities: search: global: true
+		hooks: conversions: source: {
+			v1: target: v0alpha1: engine: "noop"
+			v0alpha1: target: v1: engine: "noop"
 		}
-		"v0alpha1": {
-			codegen: {
-				ts: {enabled: false}
-				go: {enabled: false} // v0alpha1 is now a thin wrapper around v1
-			}
-			kinds: [
-				playlistv1, // NOTE same content... will be removed soon
-			]
-		}
+		versions: {v1: playlistv1, v0alpha1: playlistv1}
 	}
-	roles: {}
 }

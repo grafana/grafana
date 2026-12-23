@@ -76,7 +76,7 @@ test.describe(
       await expect(sidebar.getContainer()).not.toBeVisible();
 
       // Open the settings of a panel — sidebar should reappear temporarily
-      await panels.openSettings('No Data Points Warning');
+      await panels.editActions('No Data Points Warning').openSettings();
 
       await expect(sidebar.getContainer()).toBeVisible();
       // The dock toggle is hidden during temp-show — the user shouldn't dock from this state

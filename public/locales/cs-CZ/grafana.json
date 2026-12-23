@@ -15,6 +15,11 @@
     "add-permissions": {
       "save": "Uložit"
     },
+    "edit-roles": {
+      "done": "",
+      "edit": "",
+      "options-error": ""
+    },
     "permission-list": {
       "permission": "Oprávnění"
     },
@@ -33,6 +38,9 @@
       "serviceaccount": "Účet služby",
       "team": "Tým",
       "user": "Uživatel"
+    },
+    "role-column": {
+      "role": ""
     }
   },
   "action-editor": {
@@ -276,19 +284,14 @@
       "cancel-button": "Zrušit"
     },
     "user-overview": {
-      "action-error": "",
       "assignment": "",
       "authentication": "",
       "basic": "",
-      "cancel": "",
       "created": "",
       "default": "",
       "details": "",
       "direct": "",
       "disabled": "",
-      "done": "",
-      "edit-field": "",
-      "edit-roles": "",
       "email": "",
       "enabled": "",
       "external-group-mapping": "",
@@ -296,8 +299,6 @@
       "grafana-admin": "",
       "inherited": "",
       "last-active": "",
-      "load-error": "",
-      "loading": "",
       "local": "",
       "login": "",
       "managed-externally": "",
@@ -312,10 +313,7 @@
       "organizations": "",
       "origin": "",
       "provisioned": "",
-      "role": "",
-      "role-options-error": "",
       "roles": "",
-      "save": "",
       "sessions": "",
       "source": "",
       "status": "",
@@ -331,7 +329,6 @@
       "confirmText-disable-user": "Zakázat uživatele",
       "delete-button": "Odstranit uživatele",
       "disable-button": "Deaktivovat uživatele",
-      "edit-button": "Upravit",
       "enable-button": "Aktivovat uživatele",
       "label-numerical-identifier": "Číselný identifikátor",
       "label-password": "Heslo",
@@ -3543,6 +3540,15 @@
       "title-grafanamanaged-alert": "Toto pravidlo není pravidlo výstrahy spravované Grafanou",
       "title-unknown-error": "Neznámá chyba"
     },
+    "rule-quality-rejection": {
+      "field-required": "",
+      "field-required-by": "",
+      "folder-link": "",
+      "group": "",
+      "required-by": "",
+      "settings-link": "",
+      "title": ""
+    },
     "rule-state": {
       "creating": "Vytváření",
       "deleting": "Odstraňování",
@@ -5094,6 +5100,34 @@
       "success-multiple": "Nástěnky byly odstraněny",
       "success-single": "Nástěnka byla odstraněna",
       "view-recently-deleted": "Zobrazit odstraněné nástěnky"
+    },
+    "delete-counts": {
+      "caption": "",
+      "caption-with-subfolders": "",
+      "alert-rules_one": "",
+      "alert-rules_few": "",
+      "alert-rules_many": "",
+      "alert-rules_other": "",
+      "dashboards_one": "",
+      "dashboards_few": "",
+      "dashboards_many": "",
+      "dashboards_other": "",
+      "library-panels_one": "",
+      "library-panels_few": "",
+      "library-panels_many": "",
+      "library-panels_other": "",
+      "recording-rules_one": "",
+      "recording-rules_few": "",
+      "recording-rules_many": "",
+      "recording-rules_other": "",
+      "subfolders_one": "",
+      "subfolders_few": "",
+      "subfolders_many": "",
+      "subfolders_other": "",
+      "variables_one": "",
+      "variables_few": "",
+      "variables_many": "",
+      "variables_other": ""
     },
     "delete-folder": {
       "read-only-message": "Chcete-li tuto složku odstranit, odeberte ji ze svého úložiště."
@@ -9330,6 +9364,14 @@
       "current-value": "Aktuální hodnota: {{currentValue}} ",
       "label-state-name": "Název stavu"
     }
+  },
+  "detail-rows": {
+    "cancel": "",
+    "edit": "",
+    "edit-field": "",
+    "no": "",
+    "save": "",
+    "yes": ""
   },
   "dimensions": {
     "background-size-editor": {
@@ -14766,6 +14808,55 @@
     }
   },
   "org": {
+    "dashboard-preferences": {
+      "auto-refresh": {
+        "description": "",
+        "label": "",
+        "off": ""
+      },
+      "chain": "",
+      "cursor-sync": {
+        "crosshair": "",
+        "description": "",
+        "label": "",
+        "off": "",
+        "tooltip": ""
+      },
+      "discard": "",
+      "group": {
+        "loading": "",
+        "panels": "",
+        "refresh": "",
+        "time": ""
+      },
+      "intervals": {
+        "description": "",
+        "invalid": "",
+        "label": ""
+      },
+      "intro": "",
+      "load-error": "",
+      "preload": {
+        "description": "",
+        "label": ""
+      },
+      "row": {
+        "default": "",
+        "revert": "",
+        "set-for": "",
+        "unsaved": ""
+      },
+      "save": "",
+      "time-range": {
+        "description": "",
+        "label": ""
+      },
+      "title": "",
+      "unsaved_one": "",
+      "unsaved_few": "",
+      "unsaved_many": "",
+      "unsaved_other": ""
+    },
     "new-org-page": {
       "create": "Vytvořit",
       "description": "Každá organizace obsahuje vlastní nástěnky, zdroje dat a konfiguraci, které nelze sdílet mezi organizacemi. Zatímco uživatelé mohou patřit k více organizacím, v nasazeních s více tenanty se nejčastěji používá více organizací.",
@@ -14784,6 +14875,10 @@
     },
     "select-org-page": {
       "description": "Byli jste pozváni do jiné organizace! Vyberte organizaci, kterou chcete nyní použít. Toto můžete kdykoli později změnit."
+    },
+    "settings-tabs": {
+      "dashboards": "",
+      "general": ""
     },
     "user-invite-form": {
       "back": "Zpět",
@@ -17257,6 +17352,13 @@
       "turned-off": "Automatické obnovení vypnuto"
     }
   },
+  "request-state": {
+    "action-error": "",
+    "forbidden": "",
+    "load-error": "",
+    "loading": "",
+    "not-found": ""
+  },
   "return-to-previous": {
     "button": {
       "label": "Zpět na {{title}}"
@@ -18336,7 +18438,7 @@
           "manage-members-and-settings": "Spravovat členy a nastavení"
         },
         "text": {
-          "settings": "Nastavení"
+          "team-details": ""
         }
       },
       "team-folders": {
@@ -18350,7 +18452,9 @@
         }
       },
       "text": {
-        "members": "Členové"
+        "members": "Členové",
+        "preferences": "",
+        "roles": ""
       }
     },
     "create-team": {
@@ -18382,12 +18486,25 @@
       "pro-tip": "Přiřaďte oprávnění ke složkám a nástěnkám týmům namísto uživatelům, abyste usnadnili správu. <2>Zjistěte víc</2>",
       "title": "Dosud jste nevytvořili žádné týmy"
     },
+    "team-details": {
+      "delete-button": "",
+      "email": "",
+      "external-uid": "",
+      "managed-externally": "",
+      "members": "",
+      "name": "",
+      "no": "",
+      "numerical-identifier": "",
+      "provisioned": "",
+      "provisioned-scim": "",
+      "uid": ""
+    },
     "team-group-sync": {
       "add-group": "Přidat skupinu",
       "add-group-button": "Přidat skupinu",
       "aria-label-remove": "Odebrat skupinu {{groupName}}",
+      "description": "",
       "external-group-id": "ID externí skupiny",
-      "external-group-sync": "Synchronizace externí skupiny",
       "label-add-external-group": "Přidat externí skupinu",
       "title-there-external-groups": "Neexistují žádné externí skupiny pro synchronizaci",
       "tooltip-add-external-group": "Příklad skupiny LDAP: {{example}}"
@@ -18407,6 +18524,7 @@
         "delete-modal-text": "Tato akce odstraní tým „<1>{{ teamName }}</1>“.",
         "title-edit-team": "Upravit tým",
         "tooltip-delete-button": "Odstranit tým {{teamName}}",
+        "tooltip-delete-provisioned": "",
         "tooltip-edit-team": "Upravit tým"
       },
       "failed-to-check-folders": "Nepodařilo se zjistit, zda tým vlastní složky. Zkuste to znovu.",
@@ -18425,16 +18543,15 @@
           "name": "Název",
           "path": "Úplná cesta"
         }
-      }
+      },
+      "title": ""
     },
-    "team-settings": {
-      "description-email": "Toto je volitelné a používá se především k nastavení avatara profilu týmu (prostřednictvím služby Gravatar)",
-      "label-email": "E-mail",
-      "label-name": "Název",
-      "label-numerical-identifier": "Číselný identifikátor",
-      "label-role": "Role",
-      "label-team-details": "Podrobnosti o týmu",
-      "save": "Uložit podrobnosti týmu"
+    "team-permissions": {
+      "permission-tooltip": ""
+    },
+    "team-roles": {
+      "empty": "",
+      "unavailable": ""
     }
   },
   "text": {

@@ -9,14 +9,14 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/grafana/grafana-app-sdk/app"
+	manifestroutes "github.com/grafana/grafana-app-sdk/routes"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/routes"
+	"github.com/grafana/grafana/pkg/apimachinery/manifestcompat"
+	"github.com/grafana/grafana/pkg/plugins"
 	"github.com/stretchr/testify/require"
 	"k8s.io/kube-openapi/pkg/spec3"
 	"k8s.io/kube-openapi/pkg/validation/spec"
-
-	"github.com/grafana/grafana-app-sdk/app"
-	manifestroutes "github.com/grafana/grafana-app-sdk/routes"
-
-	"github.com/grafana/grafana/pkg/plugins"
 )
 
 // appWithRoutes is an app loaded with routes and manifests, where, as the
@@ -87,7 +87,7 @@ func TestSettingsFromPluginJSON(t *testing.T) {
 		require.Len(t, paths, 3, "a route is declared once, though it is also matched with a trailing slash")
 
 		// The plugin proxy also matches a route's path with a trailing slash.
-		mux, err := settingsRouteMux(manifest.Versions[0])
+		mux, err := settingsRouteMux(manifest)
 		require.NoError(t, err)
 		root := "/namespaces/default/app/instance/proxy/"
 		for _, path := range []string{"api/items/1", "api/items/1/", "rooted", "rooted/"} {
@@ -223,7 +223,7 @@ func TestWithTrailingSlashesLeavesOutConflictingCopies(t *testing.T) {
 		}},
 	}}})
 	require.NoError(t, p.LoadSettings())
-	mux, err := settingsRouteMux(p.Settings.Versions[0])
+	mux, err := settingsRouteMux(p.Settings)
 	require.NoError(t, err)
 
 	root := "/namespaces/default/app/instance/proxy/"
@@ -282,11 +282,15 @@ type matchedRoute struct{ route *plugins.Route }
 
 func (matchedRoute) ServeHTTP(http.ResponseWriter, *http.Request) {}
 
-// settingsRouteMux parses a settings version's routes, and registers its
-// proxy routes on a mux the way the settings API mounts them, relative to the
-// version.
-func settingsRouteMux(version app.ManifestVersion) (*http.ServeMux, error) {
-	parsed, problems := manifestroutes.Parse(version, SettingsRouteOptions)
+// settingsRouteMux parses the routes of a settings manifest's first version as
+// the settings API serves its group, and registers its proxy routes on a mux
+// the way the settings API mounts them, relative to the version.
+func settingsRouteMux(settings *app.ManifestData) (*http.ServeMux, error) {
+	group, err := manifestcompat.GroupDefinition(settings)
+	if err != nil {
+		return nil, err
+	}
+	parsed, problems := routes.Parse(group, settings.Versions[0].Name, SettingsRouteOptions)
 	if len(problems) > 0 {
 		errs := make([]error, len(problems))
 		for i, p := range problems {
@@ -299,8 +303,8 @@ func settingsRouteMux(version app.ManifestVersion) (*http.ServeMux, error) {
 		if !IsBelow(r.Declared, SettingsProxyRoot) {
 			continue
 		}
-		for method, op := range manifestroutes.Operations(&r.Operations) {
-			route, err := ProxyRouteFor(r, method, op)
+		for method, op := range routes.Operations(&r.Operations) {
+			route, err := ProxyRouteFor(r.Declared, method, op)
 			if err != nil {
 				return nil, err
 			}

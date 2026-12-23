@@ -163,6 +163,18 @@ export class NotebookPageStateManager extends StateManagerBase<NotebookPageState
         throw new Error('Notebook not found');
       }
 
+      // A notebook whose delete has started stays readable until its comments are cleaned up, but to
+      // the reader it is already gone.
+      if (result.data.metadata.deletionTimestamp) {
+        if (!this.isSuperseded(seq)) {
+          this.setState({
+            isLoading: false,
+            loadError: { status: 404, message: t('notebooks.load.being-deleted', 'Notebook not found') },
+          });
+        }
+        return;
+      }
+
       const notebook = toNotebookResource(result.data);
 
       // Autosave advances the server's generation without reloading, so a cached scene's own generation goes

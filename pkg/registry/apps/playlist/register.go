@@ -5,13 +5,9 @@ import (
 	"fmt"
 
 	"k8s.io/apiserver/pkg/authorization/authorizer"
-	restclient "k8s.io/client-go/rest"
 
 	authlib "github.com/grafana/authlib/types"
 	"github.com/open-feature/go-sdk/openfeature"
-
-	"github.com/grafana/grafana-app-sdk/app"
-	"github.com/grafana/grafana-app-sdk/simple"
 
 	"github.com/grafana/grafana/apps/playlist/pkg/apis/manifestdata"
 	playlistapp "github.com/grafana/grafana/apps/playlist/pkg/app"
@@ -30,7 +26,7 @@ var (
 )
 
 type AppInstaller struct {
-	appsdkapiserver.AppInstaller
+	appsdkapiserver.PluginHandlersInstaller
 	accessClient authlib.AccessClient
 	logger       log.Logger
 }
@@ -51,19 +47,11 @@ func NewAppInstaller(accessClient authlib.AccessClient, enableReconcilers bool) 
 		accessClient: accessClient,
 		logger:       log.New("playlist.api"),
 	}
-	specificConfig := any(&playlistapp.PlaylistConfig{})
-	provider := simple.NewAppProvider(manifestdata.LocalManifest(), specificConfig, playlistapp.New)
-
-	appConfig := app.Config{
-		KubeConfig:     restclient.Config{}, // this will be overridden by the installer's InitializeApp method
-		ManifestData:   *manifestdata.LocalManifest().ManifestData,
-		SpecificConfig: specificConfig,
-	}
-	i, err := appsdkapiserver.NewDefaultAppInstaller(provider, appConfig, &manifestdata.GoTypeAssociator{})
+	i, err := appsdkapiserver.NewV3AppInstaller(manifestdata.Group(), playlistapp.Kinds(), nil)
 	if err != nil {
 		return nil, err
 	}
-	installer.AppInstaller = i
+	installer.PluginHandlersInstaller = i
 
 	return installer, nil
 }
