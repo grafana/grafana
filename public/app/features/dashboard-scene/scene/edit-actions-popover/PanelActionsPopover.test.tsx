@@ -1,27 +1,46 @@
+import { cloneDeep } from 'lodash';
 import { useContext } from 'react';
 import { createPortal } from 'react-dom';
 import { Subscription } from 'rxjs';
-import { act, render, screen, userEvent, within } from 'test/test-utils';
+import { getGrafanaContextMock } from 'test/mocks/getGrafanaContextMock';
+import { act, getWrapper, render, screen, userEvent, waitFor, within } from 'test/test-utils';
 
-import { presetsQuickEdit } from '@grafana/data';
+import {
+  getDefaultTimeRange,
+  LoadingState,
+  type PanelPluginVisualizationSuggestion,
+  presetsQuickEdit,
+  rangeQuickEdit,
+  thresholdsQuickEdit,
+  toDataFrame,
+} from '@grafana/data';
 import { getPanelPlugin } from '@grafana/data/test';
 import { selectors } from '@grafana/e2e-selectors';
 import { locationService, setPluginImportUtils } from '@grafana/runtime';
 import { FlagKeys } from '@grafana/runtime/internal';
-import { AdHocFiltersVariable, SceneVariableSet, VizPanel, VizPanelMenu } from '@grafana/scenes';
+import { AdHocFiltersVariable, SceneDataNode, SceneVariableSet, VizPanel, VizPanelMenu } from '@grafana/scenes';
 import { setTestFlags } from '@grafana/test-utils/unstable';
 import { Dropdown, ElementSelectionContext, IconButton, Menu } from '@grafana/ui';
 import { PanelChromeHeaderControlsContext } from '@grafana/ui/internal';
 import { appEvents } from 'app/core/app_events';
+import { areOptionEditorsPreloaded, preloadOptionEditors } from 'app/core/components/OptionsUI/registry';
 import { setMobileViewport } from 'app/features/dashboard-scene/utils/mobileViewportTestUtils';
+import { getPluginPresets } from 'app/features/panel/presets/getPresets';
+import { playlistSrv } from 'app/features/playlist/PlaylistSrv';
+import { barGaugePresetsSupplier } from 'app/plugins/panel/bargauge/presets';
+import { gaugePresetsSupplier } from 'app/plugins/panel/gauge/presets';
+import { KioskMode } from 'app/types/dashboard';
 import { ShowConfirmModalEvent } from 'app/types/events';
 
+import { type ComposerOverlayState, type ComposerSession } from '../../composer/ComposerSession';
+import { transformSceneToSaveModel } from '../../serialization/transformSceneToSaveModel';
 import { getCloneKey } from '../../utils/clone';
 import { DashboardInteractions } from '../../utils/interactions';
 import { activateFullSceneTree } from '../../utils/test-utils';
 import { tryGetExploreUrlForPanel } from '../../utils/urlBuilders';
 import { DashboardScene } from '../DashboardScene';
 import { VizPanelHeaderActions } from '../VizPanelHeaderActions';
+import { getDashboardMode } from '../dashboardModes';
 import { DashboardGridItem } from '../layout-default/DashboardGridItem';
 import { DefaultGridLayoutManager } from '../layout-default/DefaultGridLayoutManager';
 import { RowItem } from '../layout-rows/RowItem';
@@ -48,7 +67,35 @@ jest.mock('@grafana/runtime', () => ({
 }));
 const mockLocationServicePartial = jest.mocked(locationService.partial);
 
-// jsdom has no hover media features, which would turn off the edit actions used when the flag is off.
+// The preset cards render panel previews, which need the full plugin rendering pipeline, so each is a plain button.
+jest.mock('app/features/panel/components/VizTypePicker/VisualizationCardGrid', () => ({
+  VisualizationCardGrid: ({
+    items,
+    onItemClick,
+  }: {
+    items: PanelPluginVisualizationSuggestion[];
+    onItemClick: (item: PanelPluginVisualizationSuggestion, index: number) => void;
+  }) => (
+    <div>
+      {items.map((item, index) => (
+        <button key={item.hash} onClick={() => onItemClick(item, index)}>
+          {item.name}
+        </button>
+      ))}
+    </div>
+  ),
+}));
+
+jest.mock('app/core/components/OptionsUI/registry', () => {
+  const registry = jest.requireActual('app/core/components/OptionsUI/registry');
+  return {
+    ...registry,
+    areOptionEditorsPreloaded: jest.fn(registry.areOptionEditorsPreloaded),
+    preloadOptionEditors: jest.fn(registry.preloadOptionEditors),
+  };
+});
+
+// jsdom has no hover media features, which would turn off the edit actions used when `grafana.panelActionsPopover` is off.
 jest.mock('./EditActionsPopover', () => ({
   ...jest.requireActual('./EditActionsPopover'),
   useHoverPopoverSupported: () => true,
@@ -229,10 +276,6 @@ describe('<PanelActionsWrapper />', () => {
   });
 
   describe('when grafana.panelActionsPopover is on', () => {
-    beforeEach(async () => {
-      await setPanelActionsPopoverFlag(true);
-    });
-
     test('in view mode, Edit, Explore, Expand and More actions are shown, with Edit and Explore grouped', async () => {
       const panel = createPanel();
       createDashboard(panel);
@@ -250,10 +293,7 @@ describe('<PanelActionsWrapper />', () => {
       ]);
     });
 
-    test('in view mode on a small screen with mobile edit deprecation, Edit is not shown, like in the panel menu', async () => {
-      await act(async () => {
-        setTestFlags({ [FlagKeys.GrafanaPanelActionsPopover]: true, [FlagKeys.GrafanaMobileEditDeprecation]: true });
-      });
+    test('in view mode on a small screen, Edit is not shown, like in the panel menu', async () => {
       setMobileViewport();
       const panel = createPanel();
       createDashboard(panel);
@@ -376,7 +416,13 @@ describe('<PanelActionsWrapper />', () => {
       await user.click(within(getToolbar()).getByRole('button', { name: 'Expand (v)' }));
 
       expect(mockLocationServicePartial).toHaveBeenCalledWith({ viewPanel: panel.getPathId(), editPanel: undefined });
-      expect(DashboardInteractions.panelActionClicked).toHaveBeenCalledWith('view', 1, 'actions_popover', 'timeseries');
+      expect(DashboardInteractions.panelActionClicked).toHaveBeenCalledWith(
+        'view',
+        1,
+        'actions_popover',
+        'timeseries',
+        'view'
+      );
     });
 
     test('when the panel is expanded, Restore size returns to the dashboard', async () => {
@@ -394,7 +440,8 @@ describe('<PanelActionsWrapper />', () => {
         'restore',
         1,
         'actions_popover',
-        'timeseries'
+        'timeseries',
+        'view'
       );
     });
 
@@ -409,7 +456,13 @@ describe('<PanelActionsWrapper />', () => {
       await user.click(within(getToolbar()).getByRole('button', { name: 'Edit visualization (e)' }));
 
       expect(mockLocationServicePartial).toHaveBeenCalledWith({ editPanel: 1, viewPanel: undefined });
-      expect(DashboardInteractions.panelActionClicked).toHaveBeenCalledWith('edit', 1, 'actions_popover', 'timeseries');
+      expect(DashboardInteractions.panelActionClicked).toHaveBeenCalledWith(
+        'edit',
+        1,
+        'actions_popover',
+        'timeseries',
+        'view'
+      );
     });
 
     test('Explore links to the panel queries in Explore, and clicking it is reported', async () => {
@@ -433,15 +486,12 @@ describe('<PanelActionsWrapper />', () => {
         'explore',
         1,
         'actions_popover',
-        'timeseries'
+        'timeseries',
+        'view'
       );
     });
 
     test('when explicit sidebar opening is enabled, clicking Settings opens the panel settings', async () => {
-      setTestFlags({
-        [FlagKeys.GrafanaPanelActionsPopover]: true,
-        [FlagKeys.GrafanaDashboardSidebarExplicitOpen]: true,
-      });
       const panel = createPanel();
       const dashboard = createDashboard(panel, { isEditing: true });
       const user = userEvent.setup();
@@ -455,10 +505,6 @@ describe('<PanelActionsWrapper />', () => {
     });
 
     test('when explicit sidebar opening is enabled, Settings in a repeated row opens the source panel settings', async () => {
-      setTestFlags({
-        [FlagKeys.GrafanaPanelActionsPopover]: true,
-        [FlagKeys.GrafanaDashboardSidebarExplicitOpen]: true,
-      });
       const { dashboard, panel } = buildDashboardWithRepeatedRow();
       const user = userEvent.setup();
 
@@ -481,6 +527,58 @@ describe('<PanelActionsWrapper />', () => {
       await user.click(within(getToolbar()).getByRole('button', { name: 'Duplicate' }));
 
       expect(duplicatePanel).toHaveBeenCalledWith(panel);
+    });
+
+    test('reports Duplicate and a confirmed Remove with the edit mode, and the removal as the sidebar reports one', async () => {
+      const panel = createPanel();
+      const dashboard = createDashboard(panel, { isEditing: true });
+      jest.spyOn(dashboard, 'duplicatePanel').mockImplementation();
+      jest.spyOn(dashboard, 'removePanel').mockImplementation();
+      const panelActionClicked = jest.spyOn(DashboardInteractions, 'panelActionClicked').mockImplementation();
+      const trackDelete = jest.spyOn(DashboardInteractions, 'trackDeleteDashboardElement').mockImplementation();
+      const user = userEvent.setup();
+
+      renderWrapper(panel, { isEditing: true });
+      await hoverAndRest(screen.getByTestId('reference-child'));
+      await user.click(within(getToolbar()).getByRole('button', { name: 'Duplicate' }));
+      await user.click(within(getToolbar()).getByRole('button', { name: 'Remove (p r)' }));
+      expect(trackDelete).not.toHaveBeenCalled();
+      const [event] = mockPublishAppEvent.mock.calls[0];
+      act(() => event.payload.onConfirm());
+
+      expect(panelActionClicked.mock.calls).toEqual([
+        ['duplicate', 1, 'actions_popover', 'timeseries', 'edit'],
+        ['delete', 1, 'actions_popover', 'timeseries', 'edit'],
+      ]);
+      expect(trackDelete).toHaveBeenCalledWith('panel', 'actions_popover');
+    });
+
+    test('clicking Edit while viewing switches to edit mode, crediting the popover, and reports the view mode it was clicked in', async () => {
+      await act(async () => {
+        setTestFlags({
+          [FlagKeys.GrafanaDashboardPreviewMode]: true,
+          dashboardNewLayouts: true,
+        });
+      });
+      const panel = createPanel();
+      const dashboard = createDashboard(panel);
+      const setDashboardMode = jest.spyOn(dashboard, 'setDashboardMode');
+      jest.spyOn(DashboardInteractions, 'panelActionClicked').mockImplementation();
+      const user = userEvent.setup();
+
+      renderWrapper(panel);
+      await hoverAndRest(screen.getByTestId('reference-child'));
+      await user.click(within(getToolbar()).getByRole('button', { name: 'Edit visualization (e)' }));
+
+      expect(setDashboardMode).toHaveBeenCalledWith('edit', 'panel_actions_popover');
+      expect(getDashboardMode(dashboard.state)).toBe('edit');
+      expect(DashboardInteractions.panelActionClicked).toHaveBeenCalledWith(
+        'edit',
+        1,
+        'actions_popover',
+        'timeseries',
+        'view'
+      );
     });
 
     test('confirming Remove of an expanded panel removes it and returns to the dashboard', async () => {
@@ -671,6 +769,122 @@ describe('<PanelActionsWrapper />', () => {
       expect(getToolbarLayout()).toEqual(['Group into row', 'Group into tab', 'Delete']);
     });
 
+    test('in edit mode, deleting several selected panels reports each removal from the popover, with the edit mode', async () => {
+      const panel = createPanel();
+      const otherPanel = createPanel({ key: 'panel-2', title: 'Other panel' });
+      new DashboardScene({
+        editable: true,
+        meta: { canEdit: true, canSave: true },
+        isEditing: true,
+        body: DefaultGridLayoutManager.fromVizPanels([panel, otherPanel]),
+      });
+      const panelActionClicked = jest.spyOn(DashboardInteractions, 'panelActionClicked').mockImplementation();
+      const user = userEvent.setup();
+
+      renderWrapper(panel, { isEditing: true, selected: [{ id: 'panel-1' }, { id: 'panel-2' }] });
+      await hoverAndRest(screen.getByTestId('reference-child'));
+      await user.click(within(getToolbar()).getByRole('button', { name: 'Delete' }));
+      const [event] = mockPublishAppEvent.mock.calls[0];
+      act(() => event.payload.onConfirm());
+
+      expect(panelActionClicked.mock.calls).toEqual([
+        ['delete', 1, 'actions_popover', 'timeseries', 'edit'],
+        ['delete', 2, 'actions_popover', 'timeseries', 'edit'],
+      ]);
+    });
+
+    test('reports the dashboard mode, such as Composer, with each click', async () => {
+      const panel = createPanel();
+      createDashboard(panel, { mode: 'composer', isEditing: true });
+      const panelActionClicked = jest.spyOn(DashboardInteractions, 'panelActionClicked').mockImplementation();
+      const user = userEvent.setup();
+
+      renderWrapper(panel);
+      await hoverAndRest(screen.getByTestId('reference-child'));
+      await user.click(within(getToolbar()).getByRole('button', { name: 'Expand (v)' }));
+
+      expect(panelActionClicked).toHaveBeenCalledWith('view', 1, 'actions_popover', 'timeseries', 'composer');
+    });
+
+    describe('in a Composer session', () => {
+      /**
+       * The panel's actions on a dashboard in Composer with the Pointer tool on, so no pick is pending. The session
+       * stands in for what they read of it: whether its overlay holds the dashboard body.
+       */
+      function setupComposer() {
+        const panel = createPanel();
+        const dashboard = createDashboard(panel, { mode: 'composer', isEditing: true });
+        const listeners = new Set<() => void>();
+        let overlayState: Pick<ComposerOverlayState, 'picking' | 'paused' | 'capturing'> = {
+          picking: false,
+          paused: false,
+          capturing: false,
+        };
+        const session = {
+          subscribe: (listener: () => void) => {
+            listeners.add(listener);
+            return () => listeners.delete(listener);
+          },
+          getOverlayState: () => overlayState,
+        };
+        jest.spyOn(dashboard, 'getComposerSession').mockReturnValue(session as unknown as ComposerSession);
+        renderWrapper(panel);
+        /** Changes the overlay state, as a pick starting or ending, a turn or a capture do. */
+        const setOverlayState = (update: Partial<typeof overlayState>) =>
+          act(() => {
+            overlayState = { ...overlayState, ...update };
+            listeners.forEach((listener) => listener());
+          });
+        return { setOverlayState };
+      }
+
+      // Also finds the toolbar while a menu it opened hides it from assistive technology.
+      const queryToolbar = () => screen.queryByRole('toolbar', { name: 'Panel actions', hidden: true });
+
+      test('with the Pointer tool, the panel actions show and work', async () => {
+        setupComposer();
+        const user = userEvent.setup();
+
+        await hoverAndRest(screen.getByTestId('reference-child'));
+        await user.click(within(getToolbar()).getByRole('button', { name: 'Expand (v)' }));
+
+        expect(mockLocationServicePartial).toHaveBeenCalledWith(expect.objectContaining({ viewPanel: 'panel-1' }));
+      });
+
+      test.each([
+        ['a pick is pending, as with any tool but Pointer', { picking: true }],
+        ['a turn pauses the session', { paused: true }],
+        ['a capture renders', { capturing: true }],
+      ])('while %s, hovering a panel shows no panel actions', async (_, update) => {
+        const { setOverlayState } = setupComposer();
+        setOverlayState(update);
+
+        await hoverAndRest(screen.getByTestId('reference-child'));
+
+        expect(queryToolbar()).not.toBeInTheDocument();
+      });
+
+      test('a pick that starts closes the panel actions and the menu they opened, which show again on the next hover once it ends', async () => {
+        const { setOverlayState } = setupComposer();
+        const user = userEvent.setup();
+        await hoverAndRest(screen.getByTestId('reference-child'));
+        await user.click(within(getToolbar()).getByTestId(selectors.components.Panels.Panel.menu('Test panel')));
+        expect(await screen.findByRole('menuitem', { name: 'Inspect' })).toBeInTheDocument();
+
+        setOverlayState({ picking: true });
+
+        expect(screen.queryByRole('menuitem', { name: 'Inspect' })).not.toBeInTheDocument();
+        expect(queryToolbar()).not.toBeInTheDocument();
+
+        setOverlayState({ picking: false });
+
+        expect(queryToolbar()).not.toBeInTheDocument();
+        await user.unhover(screen.getByTestId('reference-child'));
+        await hoverAndRest(screen.getByTestId('reference-child'));
+        expect(getToolbar()).toBeInTheDocument();
+      });
+    });
+
     test('in edit mode, when an untitled panel without a drag handle is one of several selected panels, no separator trails the actions', async () => {
       const panel = createPanel({ title: '', hoverHeader: true });
       const otherPanel = createPanel({ key: 'panel-2', title: 'Other panel' });
@@ -728,16 +942,34 @@ describe('<PanelActionsWrapper />', () => {
     describe('with quick edits', () => {
       // Lets a test make the plugin stop offering the Legend quick edit, as a plugin can as the panel changes.
       let offersLegend = true;
+      let presets: PanelPluginVisualizationSuggestion[] = [];
       const withQuickEdits = getPanelPlugin({ id: 'with-quick-edits' })
         .setPanelOptions((builder) =>
-          builder.addBooleanSwitch({
-            path: 'legend.showLegend',
-            name: 'Visibility',
-            category: ['Legend'],
-            defaultValue: true,
-          })
+          builder
+            .addBooleanSwitch({
+              path: 'legend.showLegend',
+              name: 'Visibility',
+              category: ['Legend'],
+              defaultValue: true,
+            })
+            .addSelect({
+              path: 'legend.placement',
+              name: 'Placement',
+              category: ['Legend'],
+              settings: { isClearable: true, options: [{ label: 'Right', value: 'right' }] },
+            })
+            .addCustomEditor({
+              id: 'reset-placement',
+              path: 'legend',
+              name: 'Reset',
+              category: ['Legend'],
+              editor: ({ onChange }) => (
+                <button onClick={() => onChange({ placement: undefined })}>Reset placement</button>
+              ),
+            })
         )
-        .setPresetsSupplier(() => [])
+        .useFieldConfig()
+        .setPresetsSupplier(() => presets)
         .setQuickEdits(() => [
           ...(offersLegend
             ? [
@@ -745,7 +977,7 @@ describe('<PanelActionsWrapper />', () => {
                   id: 'legend',
                   title: 'Legend',
                   icon: 'list-ul' as const,
-                  optionIds: ['legend.showLegend'],
+                  optionIds: ['legend.showLegend', 'legend.placement', 'reset-placement'],
                   summary: ({ options }: { options: { legend: { showLegend: boolean } } }) => ({
                     text: options.legend.showLegend ? 'Shown' : 'Hidden',
                   }),
@@ -753,6 +985,8 @@ describe('<PanelActionsWrapper />', () => {
               ]
             : []),
           presetsQuickEdit(),
+          thresholdsQuickEdit(),
+          rangeQuickEdit(),
         ]);
       let deactivate: (() => void) | undefined;
 
@@ -767,22 +1001,47 @@ describe('<PanelActionsWrapper />', () => {
         // The active dashboard applies the edits, and its keyboard shortcuts unsubscribe from app events on deactivate.
         jest.mocked(appEvents.subscribe).mockReturnValue(new Subscription());
         await act(async () => {
-          setTestFlags({ [FlagKeys.GrafanaPanelActionsPopover]: true, [FlagKeys.GrafanaPanelQuickEdits]: true });
+          setTestFlags({ [FlagKeys.GrafanaPanelQuickEdits]: true });
         });
       });
 
       afterEach(() => {
-        deactivate?.();
+        // Deactivating ends a plan preview, and the popover is still rendered.
+        act(() => {
+          deactivate?.();
+          playlistSrv.setState({ isPlaying: false });
+        });
         deactivate = undefined;
         offersLegend = true;
+        presets = [];
       });
 
-      async function renderWithQuickEdits({ isEditing }: { isEditing: boolean }) {
-        const panel = createPanel({ pluginId: 'with-quick-edits', options: { legend: { showLegend: true } } });
-        deactivate = activateFullSceneTree(createDashboard(panel, { isEditing }));
+      async function renderWithQuickEdits({
+        isEditing,
+        initialPreset,
+        ...state
+      }: { isEditing: boolean; initialPreset?: PanelPluginVisualizationSuggestion } & Partial<
+        ConstructorParameters<typeof DashboardScene>[0]
+      >) {
+        const panel = createPanel({
+          pluginId: 'with-quick-edits',
+          options: { legend: { showLegend: true }, ...initialPreset?.options },
+          ...(initialPreset?.fieldConfig && { fieldConfig: cloneDeep(initialPreset.fieldConfig) }),
+          // Presets are only offered for a panel with data.
+          $data: new SceneDataNode({
+            data: {
+              state: LoadingState.Done,
+              series: [toDataFrame({ fields: [{ name: 'value', values: [1, 2] }] })],
+              timeRange: getDefaultTimeRange(),
+            },
+          }),
+        });
+        const dashboard = createDashboard(panel, { isEditing, ...state });
+        dashboard.setInitialSaveModel(transformSceneToSaveModel(dashboard));
+        deactivate = activateFullSceneTree(dashboard);
         renderWrapper(panel, { isEditing });
         await hoverAndRest(screen.getByTestId('reference-child'));
-        return { panel, user: userEvent.setup() };
+        return { dashboard, panel, user: userEvent.setup() };
       }
 
       test('in edit mode, Quick edits leads the panel actions', async () => {
@@ -791,11 +1050,324 @@ describe('<PanelActionsWrapper />', () => {
         expect(getToolbarLayout().slice(0, 3)).toEqual(['Quick edits', 'Edit visualization (e)', 'Panel settings']);
       });
 
-      test('in view mode, Quick edits is not shown', async () => {
+      test('in view mode, Quick edits leads the panel actions, before Edit', async () => {
+        await renderWithQuickEdits({ isEditing: false });
+
+        expect(getToolbarLayout().slice(0, 2)).toEqual(['Quick edits', 'Edit visualization (e)']);
+      });
+
+      test('in view mode, editor loading waits until Quick edits opens', async () => {
+        jest.mocked(areOptionEditorsPreloaded).mockReturnValueOnce(false);
+        const { user } = await renderWithQuickEdits({ isEditing: false });
+        const bolt = within(getToolbar()).getByRole('button', { name: 'Quick edits' });
+        expect(preloadOptionEditors).not.toHaveBeenCalled();
+
+        await user.click(bolt);
+        expect(preloadOptionEditors).toHaveBeenCalledTimes(1);
+        await user.click(within(getToolbar()).getByRole('button', { name: 'Legend: Shown' }));
+        const card = await screen.findByRole('dialog', { name: 'Legend' });
+        expect(within(card).getByRole('switch', { name: 'Visibility' })).toBeChecked();
+      });
+
+      test("in view mode, Quick edits is not shown on a dashboard that can't be edited", async () => {
+        await renderWithQuickEdits({ isEditing: false, editable: false });
+
+        expect(within(getToolbar()).getByRole('button', { name: 'Expand (v)' })).toBeInTheDocument();
+        expect(within(getToolbar()).queryByRole('button', { name: 'Quick edits' })).not.toBeInTheDocument();
+      });
+
+      test('in view mode on a small screen, Quick edits is not shown, like Edit', async () => {
+        await act(async () => {
+          setTestFlags({
+            [FlagKeys.GrafanaPanelActionsPopover]: true,
+            [FlagKeys.GrafanaPanelQuickEdits]: true,
+          });
+        });
+        setMobileViewport();
         await renderWithQuickEdits({ isEditing: false });
 
         expect(within(getToolbar()).getByRole('button', { name: 'Expand (v)' })).toBeInTheDocument();
         expect(within(getToolbar()).queryByRole('button', { name: 'Quick edits' })).not.toBeInTheDocument();
+      });
+
+      test.each([
+        { name: 'without dashboard modes', modes: false },
+        { name: 'with dashboard modes', modes: true },
+      ])(
+        'in view mode $name, a quick edit switches the dashboard to edit mode and changes the panel as an undoable edit',
+        async ({ modes }) => {
+          await act(async () => {
+            setTestFlags({
+              [FlagKeys.GrafanaPanelActionsPopover]: true,
+              [FlagKeys.GrafanaPanelQuickEdits]: true,
+              dashboardNewLayouts: true,
+              [FlagKeys.GrafanaDashboardPreviewMode]: modes,
+            });
+          });
+          const { dashboard, panel, user } = await renderWithQuickEdits({
+            isEditing: false,
+            ...(modes ? { mode: 'view' as const } : {}),
+          });
+
+          await user.click(within(getToolbar()).getByRole('button', { name: 'Quick edits' }));
+          await user.click(within(getToolbar()).getByRole('button', { name: 'Legend: Shown' }));
+          await user.click(
+            within(screen.getByRole('dialog', { name: 'Legend' })).getByRole('switch', { name: 'Visibility' })
+          );
+
+          expect(panel.state.options).toEqual({ legend: { showLegend: false } });
+          expect(dashboard.state).toMatchObject({ isEditing: true, ...(modes ? { mode: 'edit' } : {}) });
+          expect(dashboard.state.sidebar.state.undoStack.map(({ description }) => description)).toEqual([
+            'Legend: Visibility',
+          ]);
+          await waitFor(() => expect(dashboard.state.isDirty).toBe(true));
+        }
+      );
+
+      test("in view mode, Quick edits is not shown while a playlist plays, like the toolbar's Edit", async () => {
+        playlistSrv.setState({ isPlaying: true });
+        await renderWithQuickEdits({ isEditing: false });
+
+        expect(within(getToolbar()).getByRole('button', { name: 'Expand (v)' })).toBeInTheDocument();
+        expect(within(getToolbar()).queryByRole('button', { name: 'Quick edits' })).not.toBeInTheDocument();
+      });
+
+      test.each([
+        { mode: 'view', isEditing: false },
+        { mode: 'edit', isEditing: true },
+      ])('hides Quick edits throughout planning in $mode mode', async ({ isEditing }) => {
+        const { dashboard } = await renderWithQuickEdits({ isEditing });
+        expect(within(getToolbar()).getByRole('button', { name: 'Quick edits' })).toBeInTheDocument();
+
+        await act(async () => {
+          dashboard.setState({
+            planning: {
+              phase: 'preview',
+              planId: 'plan-1',
+              planTitle: 'Plan',
+              onBuild: jest.fn(),
+              onDismiss: jest.fn(),
+            },
+          });
+        });
+
+        expect(within(getToolbar()).queryByRole('button', { name: 'Quick edits' })).not.toBeInTheDocument();
+
+        act(() => dashboard.setState({ planning: { phase: 'building', planId: 'plan-1', planTitle: 'Plan' } }));
+        expect(within(getToolbar()).getByRole('button', { name: 'Expand (v)' })).toBeInTheDocument();
+        expect(within(getToolbar()).queryByRole('button', { name: 'Quick edits' })).not.toBeInTheDocument();
+
+        act(() => dashboard.setState({ planning: undefined }));
+        expect(within(getToolbar()).getByRole('button', { name: 'Quick edits' })).toBeInTheDocument();
+      });
+
+      test('in view mode, a field config quick edit switches the dashboard to edit mode as an undoable edit', async () => {
+        const { dashboard, panel, user } = await renderWithQuickEdits({ isEditing: false });
+
+        await user.click(within(getToolbar()).getByRole('button', { name: 'Quick edits' }));
+        await user.click(within(getToolbar()).getByRole('button', { name: 'Min / Max: Auto' }));
+        const card = screen.getByRole('dialog', { name: 'Min / Max' });
+        await user.type(within(card).getByRole('spinbutton', { name: /^Min/ }), '10');
+        await user.tab();
+
+        expect(panel.state.fieldConfig.defaults.min).toBe(10);
+        expect(dashboard.state.isEditing).toBe(true);
+        expect(dashboard.state.sidebar.state.undoStack.map(({ description }) => description)).toEqual([
+          'Standard options: Min',
+        ]);
+      });
+
+      test.each([
+        { mode: 'view', isEditing: false },
+        { mode: 'edit', isEditing: true },
+      ])('kiosk mode hides Quick edits but keeps other panel actions in $mode mode', async ({ isEditing }) => {
+        const grafanaContext = getGrafanaContextMock();
+        const panel = createPanel({ pluginId: 'with-quick-edits' });
+        deactivate = activateFullSceneTree(createDashboard(panel, { isEditing }));
+        render(
+          <PanelActionsWrapper panel={panel}>
+            <div>Panel</div>
+          </PanelActionsWrapper>,
+          { wrapper: getWrapper({ grafanaContext }) }
+        );
+        await hoverAndRest(screen.getByText('Panel'));
+        expect(within(getToolbar()).getByRole('button', { name: 'Quick edits' })).toBeInTheDocument();
+
+        act(() => grafanaContext.chrome.update({ kioskMode: KioskMode.Full }));
+
+        expect(within(getToolbar()).getByRole('button', { name: 'Expand (v)' })).toBeInTheDocument();
+        expect(within(getToolbar()).queryByRole('button', { name: 'Quick edits' })).not.toBeInTheDocument();
+      });
+
+      test('in view mode, applying a preset switches the dashboard to edit mode as an undoable edit', async () => {
+        presets = [
+          {
+            pluginId: 'with-quick-edits',
+            name: 'Hidden legend',
+            hash: 'hidden-legend',
+            options: { legend: { showLegend: false } },
+          },
+        ];
+        const { dashboard, panel, user } = await renderWithQuickEdits({ isEditing: false });
+
+        await user.click(within(getToolbar()).getByRole('button', { name: 'Quick edits' }));
+        await user.click(within(getToolbar()).getByRole('button', { name: 'Style' }));
+        await user.click(
+          within(screen.getByRole('dialog', { name: 'Style' })).getByRole('button', { name: 'Hidden legend' })
+        );
+
+        expect(panel.state.options).toEqual({ legend: { showLegend: false } });
+        expect(dashboard.state.isEditing).toBe(true);
+        expect(dashboard.state.sidebar.state.undoStack.map(({ description }) => description)).toEqual([
+          'Apply panel preset',
+        ]);
+      });
+
+      test.each([
+        { id: 'gauge', supplier: gaugePresetsSupplier, matching: 'Standard', other: 'Segmented' },
+        { id: 'bargauge', supplier: barGaugePresetsSupplier, matching: 'Basic', other: 'Basic vertical' },
+      ])(
+        'a matching $id preset with a null base threshold preserves view mode and redo',
+        async ({ id, supplier, matching, other }) => {
+          const plugin = getPanelPlugin({ id }).setPresetsSupplier(supplier);
+          presets = getPluginPresets(plugin, [toDataFrame({ fields: [{ name: 'value', values: [1, 2] }] })]);
+          const initialPreset = presets.find((preset) => preset.name === matching);
+          const { dashboard, panel, user } = await renderWithQuickEdits({ isEditing: false, initialPreset });
+          const { sidebar } = dashboard.state;
+          expect(panel.state.fieldConfig.defaults.thresholds?.steps[0].value).toBe(-Infinity);
+          expect(initialPreset?.fieldConfig?.defaults?.thresholds?.steps[0].value).toBeNull();
+
+          await user.click(within(getToolbar()).getByRole('button', { name: 'Quick edits' }));
+          await user.click(within(getToolbar()).getByRole('button', { name: 'Style' }));
+          const card = within(screen.getByRole('dialog', { name: 'Style' }));
+          const apply = (name: string) => user.click(card.getByRole('button', { name }));
+          await apply(matching);
+          expect(dashboard.state.isEditing).toBe(false);
+          expect(sidebar.state.undoStack).toHaveLength(0);
+
+          await apply(other);
+          const changed = panel.state.options;
+          act(() => sidebar.undoAction());
+          expect(panel.state.options).not.toEqual(changed);
+          await apply(matching);
+          act(() => sidebar.redoAction());
+          expect(panel.state.options).toEqual(changed);
+        }
+      );
+
+      test('a matching preset keeps view mode and preserves redo after undoing a change', async () => {
+        presets = [
+          {
+            pluginId: 'with-quick-edits',
+            name: 'Shown legend',
+            hash: 'shown-legend',
+            options: { legend: { showLegend: true } },
+          },
+          {
+            pluginId: 'with-quick-edits',
+            name: 'Hidden legend',
+            hash: 'hidden-legend',
+            options: { legend: { showLegend: false } },
+          },
+        ];
+        const { dashboard, panel, user } = await renderWithQuickEdits({ isEditing: false });
+        const { sidebar } = dashboard.state;
+
+        await user.click(within(getToolbar()).getByRole('button', { name: 'Quick edits' }));
+        await user.click(within(getToolbar()).getByRole('button', { name: 'Style' }));
+        const card = within(await screen.findByRole('dialog', { name: 'Style' }));
+        await user.click(card.getByRole('button', { name: 'Shown legend' }));
+        expect(dashboard.state.isEditing).toBe(false);
+        expect(sidebar.state.undoStack).toHaveLength(0);
+
+        await user.click(card.getByRole('button', { name: 'Hidden legend' }));
+        act(() => sidebar.undoAction());
+        expect(panel.state.options).toEqual({ legend: { showLegend: true } });
+        await user.click(card.getByRole('button', { name: 'Shown legend' }));
+        act(() => sidebar.redoAction());
+        expect(panel.state.options).toEqual({ legend: { showLegend: false } });
+      });
+
+      test('clearing an empty select leaves view mode intact but clearing a selection is undoable', async () => {
+        const { dashboard, panel, user } = await renderWithQuickEdits({ isEditing: false });
+        const { sidebar } = dashboard.state;
+        await user.click(within(getToolbar()).getByRole('button', { name: 'Quick edits' }));
+        await user.click(within(getToolbar()).getByRole('button', { name: 'Legend: Shown' }));
+        const placement = screen.getByRole('combobox', { name: 'Placement' });
+        await user.click(placement);
+        await user.keyboard('{Backspace}');
+        expect(dashboard.state.isEditing).toBe(false);
+        expect(sidebar.state.undoStack).toHaveLength(0);
+
+        await user.click(screen.getByText('Right'));
+        expect(panel.state.options).toMatchObject({ legend: { placement: 'right' } });
+        await user.click(placement);
+        await user.keyboard('{Backspace}');
+        expect(panel.state.options).toEqual({ legend: { showLegend: true } });
+        act(() => sidebar.undoAction());
+        expect(panel.state.options).toMatchObject({ legend: { placement: 'right' } });
+      });
+
+      test('resetting an absent property through an object editor preserves view mode and redo', async () => {
+        const { dashboard, panel, user } = await renderWithQuickEdits({ isEditing: false });
+        const { sidebar } = dashboard.state;
+        await user.click(within(getToolbar()).getByRole('button', { name: 'Quick edits' }));
+        await user.click(within(getToolbar()).getByRole('button', { name: 'Legend: Shown' }));
+        const card = within(screen.getByRole('dialog', { name: 'Legend' }));
+        const resetPlacement = () => user.click(card.getByRole('button', { name: 'Reset placement' }));
+
+        await resetPlacement();
+        expect(dashboard.state.isEditing).toBe(false);
+        expect(sidebar.state.undoStack).toHaveLength(0);
+
+        await user.click(card.getByRole('combobox', { name: 'Placement' }));
+        await user.click(screen.getByText('Right'));
+        act(() => sidebar.undoAction());
+        await resetPlacement();
+        act(() => sidebar.redoAction());
+        expect(panel.state.options).toEqual({ legend: { showLegend: true, placement: 'right' } });
+
+        await resetPlacement();
+        expect(panel.state.options).toEqual({ legend: { showLegend: true } });
+        act(() => sidebar.undoAction());
+        expect(panel.state.options).toEqual({ legend: { showLegend: true, placement: 'right' } });
+      });
+
+      test("in view mode, a control that emits the panel's current value leaves the dashboard in view mode", async () => {
+        const { dashboard, panel, user } = await renderWithQuickEdits({ isEditing: false });
+        const thresholds = panel.state.fieldConfig.defaults.thresholds;
+
+        await user.click(within(getToolbar()).getByRole('button', { name: 'Quick edits' }));
+        await user.click(within(getToolbar()).getByRole('button', { name: /^Thresholds/ }));
+        const card = screen.getByRole('dialog', { name: 'Thresholds' });
+        await user.click(within(card).getByDisplayValue('80'));
+        await user.tab();
+
+        expect(within(card).getByDisplayValue('80')).toBeInTheDocument();
+        expect(panel.state.fieldConfig.defaults.thresholds).toEqual(thresholds);
+        expect(dashboard.state.isEditing).toBe(false);
+      });
+
+      test.each([
+        { mode: 'view', isEditing: false },
+        { mode: 'edit', isEditing: true },
+      ])('in $mode mode, showing quick edits and opening a card report the mode', async ({ mode, isEditing }) => {
+        const shown = jest.spyOn(DashboardInteractions, 'panelQuickEditsShown').mockImplementation();
+        const opened = jest.spyOn(DashboardInteractions, 'panelQuickEditOpened').mockImplementation();
+        const { user } = await renderWithQuickEdits({ isEditing });
+
+        await user.click(within(getToolbar()).getByRole('button', { name: 'Quick edits' }));
+        await user.click(within(getToolbar()).getByRole('button', { name: 'Legend: Shown' }));
+
+        expect(shown).toHaveBeenCalledWith({ panel_type: 'with-quick-edits', panel_id: 1, mode });
+        expect(opened).toHaveBeenCalledWith({
+          quick_edit: 'legend',
+          panel_type: 'with-quick-edits',
+          panel_id: 1,
+          mode,
+        });
+        shown.mockRestore();
+        opened.mockRestore();
       });
 
       test('Quick edits swaps the panel actions for the quick edits, which change the panel', async () => {

@@ -28,6 +28,7 @@ test.describe(
       await canvas.addRow();
       await canvas.addRow();
 
+      await sidebar.toolbar.clickButton('Options');
       await rows.select(['New row', 'New row 2']);
       await sidebar.groupOptions.groupElementsInto('tab');
 
@@ -58,6 +59,7 @@ test.describe(
 
       // The fixture has three "New panel"s in a grid. Select the first and last by position
       // (they share the same title).
+      await sidebar.toolbar.clickButton('Options');
       await panels.selectByIndex([0, 2]);
       await sidebar.groupOptions.groupElementsInto('row');
 
@@ -84,6 +86,7 @@ test.describe(
       await canvas.groupPanels('tab');
       await canvas.addTab();
 
+      await sidebar.toolbar.clickButton('Options');
       await tabs.select(['New tab', 'New tab 1']);
 
       // Tabs can be grouped into a row, but not into another tab (one level of tabs) — the

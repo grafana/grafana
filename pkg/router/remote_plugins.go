@@ -9,19 +9,17 @@ import (
 	"net/http"
 	"sync"
 
-	"github.com/prometheus/client_golang/prometheus"
-	"google.golang.org/grpc"
-
 	"github.com/grafana/grafana-app-sdk/app"
-	appclientv3 "github.com/grafana/grafana-app-sdk/plugin/client/v3"
-	"github.com/grafana/grafana-app-sdk/plugin/grpcplugin"
 	"github.com/grafana/grafana-plugin-sdk-go/genproto/pluginv2"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/plugins"
 	backendgrpcplugin "github.com/grafana/grafana/pkg/plugins/backendplugin/grpcplugin"
 	"github.com/grafana/grafana/pkg/plugins/definition"
 	"github.com/grafana/grafana/pkg/services/pluginsintegration/baasbridge" //nolint:staticcheck // deprecated shim, used until HTTP operators move to gRPC
 	"github.com/grafana/grafana/pkg/services/pluginsintegration/pluginaccesscontrol"
+	"github.com/prometheus/client_golang/prometheus"
+	"google.golang.org/grpc"
 )
 
 // RemotePlugins builds the backends of plugin deployments that the router
@@ -67,10 +65,14 @@ func (p *RemotePlugins) Backend(entry definition.PluginDeployment, manifest *app
 		return nil, fmt.Errorf("plugin %q: missing manifest", id)
 	}
 	connectionID := cmp.Or(id, manifest.Group)
-	clients := func(context.Context, string) (plugins.Client, appclientv3.Client, error) {
+	clients := func(context.Context, string) (plugins.Client, grpcplugin.Client, error) {
 		return p.pluginClients(entry.Host, connectionID, manifest)
 	}
-	backend, err := buildPluginBackend(id, manifest, clients, p.deps, nil, trusted)
+	group, err := pluginGroup(entry.Definition, manifest)
+	if err != nil {
+		return nil, err
+	}
+	backend, err := buildPluginBackend(id, manifest, group, clients, p.deps, nil, trusted)
 	if err != nil {
 		return nil, err
 	}
@@ -98,7 +100,7 @@ func (p *RemotePlugins) Backend(entry definition.PluginDeployment, manifest *app
 func (p *RemotePlugins) SettingsBackend(ctx context.Context, entry definition.PluginDeployment) (Backend, error) {
 	plugin := entry.Definition
 	loadSettingsManifest(ctx, &plugin)
-	clients := func(context.Context, string) (plugins.Client, appclientv3.Client, error) {
+	clients := func(context.Context, string) (plugins.Client, grpcplugin.Client, error) {
 		client, _, err := p.pluginClients(entry.Host, plugin.JSONData.ID, plugin.Settings)
 		if err != nil {
 			return nil, nil, err
@@ -127,15 +129,46 @@ func (p *RemotePlugins) Close() {
 	p.closeConnections()
 }
 
-// PrepareRemotePlugin readies a deployment's plugin definition as the router
-// reads a local plugin's: it migrates the manifests' deprecated routes and
-// loads the settings manifest.
+// PrepareRemotePlugin converts legacy deployments before projecting the
+// authoritative groups for routing and discovery.
 func PrepareRemotePlugin(ctx context.Context, plugin *definition.PluginDefinition) {
-	for _, manifest := range plugin.Manifests {
-		definition.MigrateDeprecatedRoutes(manifest)
+	if pm := plugin.Plugin; pm != nil && plugin.JSONData.ID != "" && pm.ID != plugin.JSONData.ID {
+		warnPluginOnce(ctx, "router: ignoring mismatched plugin manifest", plugin.JSONData.ID, fmt.Errorf("manifest plugin ID %q", pm.ID))
+		plugin.Plugin = nil
+	}
+	if plugin.Plugin != nil {
+		preparePluginAPIs(ctx, plugin)
+		return
+	}
+
+	legacy := plugin.Manifests
+	for _, m := range legacy {
+		definition.MigrateDeprecatedRoutes(m)
 	}
 	definition.MigrateDeprecatedRoutes(plugin.Settings)
-	loadSettingsManifest(ctx, plugin)
+	// Core and bridge deployments have no plugin identity.
+	if plugin.JSONData.ID == "" {
+		return
+	}
+	err := plugin.FillPluginManifest()
+	preparePluginAPIs(ctx, plugin)
+	if err == nil {
+		return
+	}
+	warnPluginOnce(ctx, "router: parts of the plugin manifest are not served", plugin.JSONData.ID, err)
+	if plugin.Plugin == nil {
+		return
+	}
+	// Deployment sources count skipped groups when Backend rejects them.
+	// Keep their names for that check without restoring their legacy APIs.
+	for _, m := range legacy {
+		if m == nil {
+			continue
+		}
+		if _, ok := plugin.Group(m.Group); !ok {
+			plugin.Manifests = append(plugin.Manifests, &app.ManifestData{Group: m.Group})
+		}
+	}
 }
 
 // maxManifestBytes bounds a plugin manifest read from a file, which holds the
@@ -187,7 +220,7 @@ type pluginConnectionKey struct {
 // pluginClients returns the clients for a deployment's host. A host that is an
 // http or https URL is an operator written for apiextensions-apiserver, which
 // serves only the v3 calls, over HTTP; manifest declares its admission hooks.
-func (p *pluginConnections) pluginClients(host, pluginID string, manifest *app.ManifestData) (plugins.Client, appclientv3.Client, error) {
+func (p *pluginConnections) pluginClients(host, pluginID string, manifest *app.ManifestData) (plugins.Client, grpcplugin.Client, error) {
 	if host == "" {
 		return nil, nil, nil // no client exists
 	}

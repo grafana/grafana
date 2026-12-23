@@ -32,6 +32,19 @@ export type NotebookSearchQuery = Omit<SearchQuery, 'apiVersion' | 'kind' | 'con
 const notebookListTag = { type: 'Notebook' as const, id: 'LIST' };
 
 /**
+ * Leaves out notebooks whose delete has started but is held back while their comments are cleaned
+ * up. Such a notebook is still stored, so search would otherwise keep returning it. `NotIn` rather
+ * than `DoesNotExist`: the search endpoint only accepts `In` and `NotIn`, and `NotIn` keeps the
+ * notebooks that carry no such label.
+ */
+const TERMINATING_LABEL = 'grafana.app/terminating';
+const notTerminating = { key: TERMINATING_LABEL, operator: 'NotIn', values: ['true'] };
+
+function withoutTerminating(labelSelector: NotebookSearchQuery['labelSelector']): NotebookSearchQuery['labelSelector'] {
+  return { ...labelSelector, matchExpressions: [...(labelSelector?.matchExpressions ?? []), notTerminating] };
+}
+
+/**
  * Ceiling on how many notebooks one filter will accumulate. The pages are followed for the caller,
  * so without a stop a broad query would walk the whole library a page at a time.
  *
@@ -76,6 +89,7 @@ const notebookSearchAPI = dashboardAPIv2beta1.injectEndpoints({
           apiVersion: SEARCH_API_VERSION,
           kind: SEARCH_QUERY_KIND,
           ...queryArg,
+          labelSelector: withoutTerminating(queryArg.labelSelector),
           ...(pageParam ? { continue: pageParam } : {}),
         },
       }),
@@ -114,6 +128,7 @@ const notebookSearchAPI = dashboardAPIv2beta1.injectEndpoints({
           kind: SEARCH_QUERY_KIND,
           facets: [field],
           facetLimit: limit,
+          labelSelector: withoutTerminating(undefined),
           limit: 1,
         },
       }),
@@ -136,6 +151,7 @@ const notebookSearchAPI = dashboardAPIv2beta1.injectEndpoints({
           kind: SEARCH_QUERY_KIND,
           where: { text: { value: query, fields: ['title'] } },
           fields: ['title'],
+          labelSelector: withoutTerminating(undefined),
           limit,
         },
       }),

@@ -14,23 +14,10 @@ import (
 	"github.com/grafana/authlib/authz"
 	authlibtypes "github.com/grafana/authlib/types"
 	"github.com/grafana/dskit/services"
-	lru "github.com/hashicorp/golang-lru/v2"
-	"golang.org/x/sync/singleflight"
-	"google.golang.org/grpc"
-	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/status"
-	apidiscoveryv2 "k8s.io/api/apidiscovery/v2"
-	apierrors "k8s.io/apimachinery/pkg/api/errors"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/runtime/schema"
-	"k8s.io/apiserver/pkg/endpoints/request"
-
 	"github.com/grafana/grafana-app-sdk/app"
 	"github.com/grafana/grafana-app-sdk/logging"
-	appclientv3 "github.com/grafana/grafana-app-sdk/plugin/client/v3"
-	pluginv3 "github.com/grafana/grafana-app-sdk/plugin/genproto/grafana/plugin/v3"
 	"github.com/grafana/grafana-app-sdk/resource"
-
+	clientv3 "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
 	customv0alpha1 "github.com/grafana/grafana/apps/custom/pkg/apis/custom/v0alpha1"
 	"github.com/grafana/grafana/apps/custom/pkg/manifests"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
@@ -40,6 +27,15 @@ import (
 	"github.com/grafana/grafana/pkg/setting"
 	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
 	"github.com/grafana/grafana/pkg/util/errhttp"
+	lru "github.com/hashicorp/golang-lru/v2"
+	"golang.org/x/sync/singleflight"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+	apidiscoveryv2 "k8s.io/api/apidiscovery/v2"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/apiserver/pkg/endpoints/request"
 )
 
 const (
@@ -218,35 +214,16 @@ func (c *storedCustomAPIs) refresh(ctx context.Context, namespace string) (*stor
 
 // noPluginClient is the client provider of a runtime group without a plugin:
 // only its storage-backed kinds are served.
-func noPluginClient(context.Context, string) (plugins.Client, appclientv3.Client, error) {
+func noPluginClient(context.Context, string) (plugins.Client, clientv3.Client, error) {
 	return nil, nil, nil
 }
 
 // unreachablePluginClient is the client provider of a runtime group whose
 // plugin this router can't reach. Its kinds are still served from storage,
 // but every admission hook and route fails, so no write skips its hooks.
-func unreachablePluginClient(_ context.Context, pluginID string) (plugins.Client, appclientv3.Client, error) {
-	return nil, unreachablePlugin{pluginID: pluginID}, nil
-}
-
-type unreachablePlugin struct{ pluginID string }
-
-var _ appclientv3.Client = unreachablePlugin{}
-
-func (p unreachablePlugin) err() error {
-	return apierrors.NewServiceUnavailable(fmt.Sprintf("plugin %q serves this custom API, and this router can't reach plugins yet", p.pluginID))
-}
-
-func (p unreachablePlugin) AdmissionReview(context.Context, *pluginv3.AdmissionReviewRequest) (*pluginv3.AdmissionReviewResponse, error) {
-	return nil, p.err()
-}
-
-func (p unreachablePlugin) ConvertObjects(context.Context, *pluginv3.ConvertObjectsRequest) (*pluginv3.ConvertObjectsResponse, error) {
-	return nil, p.err()
-}
-
-func (p unreachablePlugin) CallRoute(context.Context, *pluginv3.CallRouteRequest) (grpc.ServerStreamingClient[pluginv3.CallRouteResponse], error) {
-	return nil, p.err()
+func unreachablePluginClient(_ context.Context, pluginID string) (plugins.Client, clientv3.Client, error) {
+	err := apierrors.NewServiceUnavailable(fmt.Sprintf("plugin %q serves this custom API, and this router can't reach plugins yet", pluginID))
+	return nil, clientv3.ClientFunc(func(context.Context) (clientv3.Client, error) { return nil, err }), nil
 }
 
 // backend builds the backend of one runtime group. Its key is derived from
@@ -272,7 +249,7 @@ func (c *storedCustomAPIs) backend(api manifests.API) (*customAPIBackend, error)
 			clients = unreachablePluginClient
 		}
 	}
-	b, err := buildPluginBackend(pluginID, api.Manifest, clients, deps, key, true)
+	b, err := buildPluginBackend(pluginID, api.Manifest, nil, clients, deps, key, true)
 	if err != nil {
 		return nil, err
 	}
@@ -468,7 +445,7 @@ func authorizeCustomAPI(req *http.Request, writeRole authlibtypes.RoleType, owne
 	// Session-authenticated middleware calls have no access token to check.
 	if requester.GetAccessToken() != "" {
 		verb, ok := rbac.ActionVerb(info.Verb)
-		if !ok || !authz.CheckServicePermissions(requester, info.APIGroup, info.Resource, verb).Allowed {
+		if !ok || !authz.CheckServicePermissions(requester, info.APIGroup, info.Resource, info.Subresource, verb).Allowed {
 			return false, "the calling service lacks delegated permission for this action"
 		}
 	}

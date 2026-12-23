@@ -10,6 +10,7 @@ import (
 
 	"github.com/grafana/grafana/pkg/api"
 	"github.com/grafana/grafana/pkg/infra/tracing"
+	"github.com/grafana/grafana/pkg/operators/runner"
 	"github.com/grafana/grafana/pkg/router"
 	"github.com/grafana/grafana/pkg/services/apiserver/standalone"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
@@ -102,4 +103,14 @@ func InitializeCloudRoutesLoader(*setting.Cfg, router.RoutesLoaderClients, traci
 // request.
 func InitializeRouterAdmission(*setting.Cfg) (router.Admission, error) {
 	return nil, nil
+}
+
+// InitializeRouterTokenAuthentication returns nothing: OSS routers verify only
+// signed access tokens.
+func InitializeRouterTokenAuthentication(*setting.Cfg) (router.TokenAuthentication, error) {
+	return nil, nil
+}
+
+func InitializeEnterpriseOperators() []runner.Operator {
+	return nil
 }

@@ -12,7 +12,7 @@ import {
 import { GraphDrawStyle, type GraphFieldConfig, PercentChangeColorMode } from '@grafana/schema';
 
 import { getTextColorForAlphaBackground } from '../../utils/colors';
-import { calculateFontSize } from '../../utils/measureText';
+import { calculateFontSize, measureText } from '../../utils/measureText';
 import { Sparkline } from '../Sparkline/Sparkline';
 
 import { BigValueColorMode, type Props, BigValueJustifyMode, BigValueTextMode } from './BigValueTypes';
@@ -226,11 +226,58 @@ export abstract class BigValueLayout {
     }
 
     if (this.justifyCenter) {
-      panelStyles.alignItems = 'center';
+      this.applyCenterAlignment(panelStyles);
       panelStyles.flexDirection = 'row';
     }
 
     return panelStyles;
+  }
+
+  /**
+   * `safe center` keeps the start (e.g. a wrapped title) visible when content unexpectedly overflows,
+   * but when the text is already known not to fit (fixed font sizes larger than the panel), it pushes
+   * all overflow to the bottom and clips the value. In that case plain `center` keeps the middle visible.
+   */
+  applyCenterAlignment(styles: CSSProperties) {
+    // 1px tolerance since auto-sized text is fitted to exactly maxTextHeight
+    const overflows = this.getTextContentHeight() > this.maxTextHeight + 1;
+    styles.alignItems = overflows ? 'center' : 'safe center';
+
+    if (overflows) {
+      // plain `center` also overflows upwards, which would paint over the panel header
+      styles.overflow = 'hidden';
+    } else {
+      delete styles.overflow;
+    }
+  }
+
+  getTextContentHeight(): number {
+    // with text mode none the value element is still rendered (so it still gets a gap), but it is empty
+    const valueHeight = this.props.textMode === BigValueTextMode.None ? 0 : this.valueFontSize * LINE_HEIGHT;
+    const itemHeights = [valueHeight];
+    let percentMarginTop = 0;
+
+    if (this.textValues.title) {
+      itemHeights.push(this.titleFontSize * LINE_HEIGHT);
+    }
+
+    // mirrors BigValue, which only renders the percent change when there is no onClick
+    const { percentChange } = this.props.value;
+    if (percentChange != null && !Number.isNaN(percentChange) && !this.props.onClick) {
+      const percentStyles = this.getPercentChangeStyles(percentChange, undefined, {}).containerStyles;
+      itemHeights.push(Number(percentStyles.fontSize) * Number(percentStyles.lineHeight));
+      percentMarginTop = Number(percentStyles.marginTop ?? 0);
+    }
+
+    const containerStyles = this.getValueAndTitleContainerStyles();
+    if (containerStyles.flexDirection !== 'column') {
+      return Math.max(...itemHeights);
+    }
+
+    // the container gap is in `ch`, which resolves against the inherited font size
+    const gap = containerStyles.gap ? measureText('0', this.props.theme.typography.fontSize).width * 0.75 : 0;
+    const totalItemHeight = itemHeights.reduce((sum, height) => sum + height, 0);
+    return totalItemHeight + gap * (itemHeights.length - 1) + percentMarginTop;
   }
 
   renderChart(): JSX.Element | null {
@@ -345,7 +392,7 @@ class WideNoChartLayout extends BigValueLayout {
 
   getPanelStyles() {
     const panelStyles = super.getPanelStyles();
-    panelStyles.alignItems = 'center';
+    this.applyCenterAlignment(panelStyles);
     return panelStyles;
   }
 }
@@ -460,6 +507,11 @@ export class StackedWithChartLayout extends BigValueLayout {
   getPanelStyles() {
     const styles = super.getPanelStyles();
     styles.flexDirection = 'column';
+    if (this.justifyCenter) {
+      // in a column alignItems is horizontal, so the vertical overflow check in applyCenterAlignment doesn't apply
+      styles.alignItems = 'safe center';
+      delete styles.overflow;
+    }
     return styles;
   }
 }
@@ -519,7 +571,7 @@ export class StackedWithNoChartLayout extends BigValueLayout {
 
   getPanelStyles() {
     const styles = super.getPanelStyles();
-    styles.alignItems = 'center';
+    this.applyCenterAlignment(styles);
     return styles;
   }
 }
