@@ -126,12 +126,26 @@ func appManifests(pm manifest.PluginManifest) ([]*app.ManifestData, error) {
 	return manifests, nil
 }
 
+// FillPluginManifest builds Plugin from the other fields when it is missing,
+// as the loader does for a plugin that ships no plugin.api.json, and completes
+// its settings group. What cannot be converted is left out, and the error says
+// what: Plugin is nil only when nothing valid is left.
+func (p *PluginDefinition) FillPluginManifest() error {
+	if p.Plugin != nil {
+		return nil
+	}
+	pm, errs := convertPluginManifest(*p)
+	p.Plugin = pm
+	return errors.Join(append(errs, p.completePluginManifest())...)
+}
+
 // convertPluginManifest builds the PluginManifest of a plugin that ships no
 // plugin.api.json, from plugin.json and the app manifests loaded from
 // app-sdk-manifest.json. Each group is converted as the router converts an app
-// manifest it serves, so the groups served do not change. An app's settings
-// group is added by completePluginManifest.
-func convertPluginManifest(p PluginDefinition) (*manifest.PluginManifest, error) {
+// manifest it serves, so the groups served do not change. A group, or its
+// access and roles, that cannot be converted is left out, with an error. An
+// app's settings group is added by completePluginManifest.
+func convertPluginManifest(p PluginDefinition) (*manifest.PluginManifest, []error) {
 	pm := manifest.PluginManifest{
 		ID:          p.JSONData.ID,
 		Title:       p.JSONData.Name,
@@ -150,29 +164,36 @@ func convertPluginManifest(p PluginDefinition) (*manifest.PluginManifest, error)
 		// settings API LoadSettings builds on it.
 		declared = append([]*app.ManifestData{p.Settings}, p.Manifests...)
 	}
+	var errs []error
 	for _, m := range declared {
-		group, err := manifestcompat.GroupDefinition(m)
-		if err != nil {
-			return nil, fmt.Errorf("group %q: %w", m.Group, err)
+		if m == nil {
+			continue
+		}
+		if group, err := manifestcompat.GroupDefinition(m); err != nil {
+			errs = append(errs, fmt.Errorf("group %q is left out: %w", m.Group, err))
+		} else {
+			pm.APIs = append(pm.APIs, group)
 		}
 		access, roles, err := manifestcompat.PluginAccess(m)
 		if err != nil {
-			return nil, fmt.Errorf("group %q: %w", m.Group, err)
+			errs = append(errs, fmt.Errorf("the access and roles of group %q are left out: %w", m.Group, err))
+			continue
 		}
 		pm.Access = manifest.MergeAccess(pm.Access, access)
-		if pm.Roles, err = manifest.MergeRoles(pm.Roles, roles); err != nil {
-			return nil, fmt.Errorf("group %q: %w", m.Group, err)
+		if merged, err := manifest.MergeRoles(pm.Roles, roles); err != nil {
+			errs = append(errs, fmt.Errorf("the roles of group %q are left out: %w", m.Group, err))
+		} else {
+			pm.Roles = merged
 		}
-		pm.APIs = append(pm.APIs, group)
 	}
-	return &pm, nil
+	return &pm, errs
 }
 
 // completePluginManifest replaces an app's settings group in the plugin
 // manifest with the settings API LoadSettings derives from it, plugin.json and
-// the schemas, so a reader of the manifest needs none of those. When that
-// fails, or the manifest is then invalid, it is dropped, and readers use the
-// other fields.
+// the schemas, so a reader of the manifest needs none of those. What is then
+// invalid is left out, as servableManifest leaves it out. When nothing valid
+// is left the manifest is dropped, and readers use the other fields.
 func (p *PluginDefinition) completePluginManifest() error {
 	if p.Plugin == nil {
 		return nil
@@ -181,32 +202,105 @@ func (p *PluginDefinition) completePluginManifest() error {
 	// LoadSettings replaces Settings, which stays the foundation it builds on
 	// for a reader that loads the settings again.
 	completed := *p
-	var loadErr error
+	var errs []error
 	if p.JSONData.Type == plugins.TypeApp {
-		loadErr = completed.LoadSettings()
-		if completed.Settings == nil {
-			p.Plugin = nil
-			return loadErr
+		if err := completed.LoadSettings(); err != nil {
+			errs = append(errs, err)
 		}
-		group, err := manifestcompat.GroupDefinition(completed.Settings)
-		if err != nil {
-			p.Plugin = nil
-			return errors.Join(loadErr, fmt.Errorf("the settings group cannot be converted: %w", err))
-		}
-		pm.APIs = slices.Clone(pm.APIs)
-		if i := slices.IndexFunc(pm.APIs, func(g manifest.GroupDefinition) bool { return g.Group == p.JSONData.ID }); i >= 0 {
-			pm.APIs[i] = group
-		} else {
-			pm.APIs = append([]manifest.GroupDefinition{group}, pm.APIs...)
+		pm.APIs = slices.DeleteFunc(slices.Clone(pm.APIs), func(g manifest.GroupDefinition) bool { return g.Group == p.JSONData.ID })
+		if completed.Settings != nil {
+			if group, err := manifestcompat.GroupDefinition(completed.Settings); err != nil {
+				errs = append(errs, fmt.Errorf("the settings group cannot be converted: %w", err))
+			} else {
+				pm.APIs = append([]manifest.GroupDefinition{group}, pm.APIs...)
+			}
 		}
 	}
-	if err := pm.Validate(); err != nil {
+	valid, err := servableManifest(pm)
+	errs = append(errs, err)
+	if valid == nil {
 		p.Plugin = nil
-		return errors.Join(loadErr, fmt.Errorf("the plugin manifest is invalid: %w", err))
+		return errors.Join(errs...)
 	}
-	p.Plugin = &pm
+	p.Plugin = valid
 	p.Settings = completed.Settings
-	return loadErr
+	return errors.Join(errs...)
+}
+
+// servableManifest is pm with what makes it invalid left out: each API group
+// that is invalid beside the settings group, then the roles, then the access.
+// It is nil when even the plugin's own properties and settings group are
+// invalid, because nothing of the plugin can then be served from it.
+func servableManifest(pm manifest.PluginManifest) (*manifest.PluginManifest, error) {
+	if err := pm.Validate(); err == nil {
+		return &pm, nil
+	}
+	base := pm
+	base.APIs, base.Roles, base.Access = nil, manifest.PluginRoles{}, manifest.PluginAccess{}
+	var others []manifest.GroupDefinition
+	for _, g := range pm.APIs {
+		if g.Group == pm.ID {
+			base.APIs = append(base.APIs, g)
+		} else {
+			others = append(others, g)
+		}
+	}
+	if err := base.Validate(); err != nil {
+		return nil, fmt.Errorf("the plugin manifest is invalid: %w", err)
+	}
+	var errs []error
+	for _, g := range others {
+		candidate := base
+		candidate.APIs = append(slices.Clone(base.APIs), g)
+		if err := candidate.Validate(); err != nil {
+			errs = append(errs, fmt.Errorf("group %q is left out: %w", g.Group, err))
+			continue
+		}
+		base.APIs = candidate.APIs
+	}
+	withRoles := base
+	withRoles.Roles = rolesFor(pm.Roles, base.APIs)
+	if err := withRoles.Validate(); err != nil {
+		errs = append(errs, fmt.Errorf("the roles are left out: %w", err))
+	} else {
+		base = withRoles
+	}
+	withAccess := base
+	withAccess.Access = pm.Access
+	if err := withAccess.Validate(); err != nil {
+		errs = append(errs, fmt.Errorf("the access is left out: %w", err))
+	} else {
+		base = withAccess
+	}
+	return &base, errors.Join(errs...)
+}
+
+// rolesFor is roles without what refers to groups not in apis: role kinds in
+// other groups, roles left with no kinds, and bindings to such roles.
+func rolesFor(roles manifest.PluginRoles, apis []manifest.GroupDefinition) manifest.PluginRoles {
+	served := map[string]bool{}
+	for _, g := range apis {
+		served[g.Group] = true
+	}
+	out := manifest.PluginRoles{}
+	if roles.Declare != nil {
+		out.Declare = map[string]manifest.Role{}
+	}
+	for name, role := range roles.Declare {
+		kinds := slices.DeleteFunc(slices.Clone(role.Kinds), func(k manifest.RoleKind) bool { return !served[k.Group] })
+		if len(role.Kinds) > 0 && len(kinds) == 0 {
+			continue
+		}
+		role.Kinds = kinds
+		out.Declare[name] = role
+	}
+	if b := roles.Bindings; b != nil {
+		declared := func(names []string) []string {
+			return slices.DeleteFunc(slices.Clone(names), func(name string) bool { _, ok := out.Declare[name]; return !ok })
+		}
+		out.Bindings = &manifest.RoleBindings{Viewer: declared(b.Viewer), Editor: declared(b.Editor), Admin: declared(b.Admin)}
+	}
+	return out
 }
 
 // StableErrorText is err's text with its lines sorted. Errors joined from maps

@@ -159,10 +159,11 @@ func loadAPIs(rootfs fs.FS, info *PluginDefinition) {
 	} else if manifest != nil {
 		info.Manifests = append(info.Manifests, manifest)
 	}
-	// Every plugin has a PluginManifest, whatever it ships. When it cannot be
-	// built, readers use the other fields.
-	if info.Plugin, err = convertPluginManifest(*info); err != nil {
-		warnOnce("The plugin's app manifests cannot be converted to a plugin manifest", id, err)
+	// Every plugin has a PluginManifest, whatever it ships. What cannot be
+	// converted is left out of it, and readers of the other fields still see it.
+	var errs []error
+	if info.Plugin, errs = convertPluginManifest(*info); len(errs) > 0 {
+		warnOnce("Parts of the plugin's app manifests are left out of its plugin manifest", id, errors.Join(errs...))
 	}
 }
 

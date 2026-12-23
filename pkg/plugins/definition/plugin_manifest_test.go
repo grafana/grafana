@@ -242,3 +242,38 @@ func TestStableErrorText(t *testing.T) {
 	require.Equal(t, StableErrorText(errors.Join(a, b)), StableErrorText(errors.Join(b, a)))
 	require.NotEqual(t, StableErrorText(errors.Join(a, b)), StableErrorText(a))
 }
+
+func TestServableManifestLeavesOutWhatIsInvalid(t *testing.T) {
+	def := decodeDefinition(t, pluginAPIJSON)
+	pm := *def.Plugin
+	served := pm.APIs[1]
+	core := served
+	core.Group = "dashboard.grafana.app"
+	pm.APIs = append(pm.APIs, core)
+	reader := manifest.Role{Title: "Reader", Kinds: []manifest.RoleKind{
+		{Group: "test-app", Kind: "Settings", Verbs: []string{"get"}},
+		{Group: "dashboard.grafana.app", Kind: "Settings", Verbs: []string{"get"}},
+	}}
+	gone := manifest.Role{Title: "Gone", Kinds: []manifest.RoleKind{{Group: "dashboard.grafana.app", Kind: "Settings", Verbs: []string{"get"}}}}
+	pm.Roles = manifest.PluginRoles{
+		Declare:  map[string]manifest.Role{"reader": reader, "gone": gone},
+		Bindings: &manifest.RoleBindings{Viewer: []string{"reader", "gone"}},
+	}
+
+	valid, err := servableManifest(pm)
+	require.ErrorContains(t, err, `group "dashboard.grafana.app" is left out`)
+	require.NotNil(t, valid)
+	require.Equal(t, []string{"test-app", "things.ext.grafana.app"}, groupNames(valid))
+	require.Equal(t, []manifest.RoleKind{reader.Kinds[0]}, valid.Roles.Declare["reader"].Kinds, "a role keeps its kinds in the groups left")
+	require.NotContains(t, valid.Roles.Declare, "gone")
+	require.Equal(t, []string{"reader"}, valid.Roles.Bindings.Viewer)
+	require.Len(t, valid.Access.Kinds, 1, "the access is kept")
+
+	t.Run("nothing is left without a valid settings group", func(t *testing.T) {
+		broken := *def.Plugin
+		broken.APIs = broken.APIs[1:]
+		valid, err := servableManifest(broken)
+		require.Error(t, err)
+		require.Nil(t, valid)
+	})
+}

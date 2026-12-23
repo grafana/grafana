@@ -10,7 +10,6 @@ import (
 	"sync"
 
 	"github.com/grafana/grafana-app-sdk/app"
-	"github.com/grafana/grafana-app-sdk/logging"
 	"github.com/grafana/grafana-plugin-sdk-go/genproto/pluginv2"
 	"github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
@@ -127,21 +126,25 @@ func (p *RemotePlugins) Close() {
 }
 
 // PrepareRemotePlugin readies a deployment's plugin definition as the router
-// reads a local plugin's. A PluginManifest, when the entry has one, is
-// preferred: the settings manifest, and the app manifests when the entry sends
-// none, are derived from it. One that belongs to another plugin is dropped, and
-// the entry's own app manifests are used. It then migrates the manifests'
-// deprecated routes and, without a PluginManifest, loads the settings manifest.
+// reads a local plugin's, serving as much of it as it can. A PluginManifest,
+// when the entry has one, is preferred: the settings manifest, and the app
+// manifests when the entry sends none, are derived from it. One that belongs to
+// another plugin is dropped. The manifests' deprecated routes are migrated, and
+// an entry without a PluginManifest gets one built from its other fields, as
+// the loader builds one for a local plugin. What cannot be used is logged and
+// left out, and the rest is served.
 func PrepareRemotePlugin(ctx context.Context, plugin *definition.PluginDefinition) {
 	if err := plugin.ApplyPluginManifest(); err != nil {
-		logging.FromContext(ctx).Warn("router: using the app manifests of a plugin whose plugin manifest cannot be read",
-			"pluginId", plugin.JSONData.ID, "err", err)
+		warnPluginOnce(ctx, "router: using the app manifests of a plugin whose plugin manifest cannot be used", plugin.JSONData.ID, err)
 		plugin.Plugin = nil
 	}
 	for _, manifest := range plugin.Manifests {
 		definition.MigrateDeprecatedRoutes(manifest)
 	}
 	definition.MigrateDeprecatedRoutes(plugin.Settings)
+	if err := plugin.FillPluginManifest(); err != nil {
+		warnPluginOnce(ctx, "router: parts of the plugin manifest are not served", plugin.JSONData.ID, err)
+	}
 	loadSettingsManifest(ctx, plugin)
 }
 

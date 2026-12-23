@@ -755,15 +755,20 @@ func loadSettingsManifest(ctx context.Context, plugin *definition.PluginDefiniti
 		return
 	}
 	if err := plugin.LoadSettings(); err != nil {
-		// Every poll loads each plugin's manifest again, and the reason does
-		// not change until the plugin does, so say it once.
-		if _, seen := settingsManifestWarned.LoadOrStore(plugin.JSONData.ID+"\x00"+definition.StableErrorText(err), struct{}{}); !seen {
-			logging.FromContext(ctx).Warn("router: parts of the plugin settings manifest are not served", "pluginId", plugin.JSONData.ID, "reason", err)
-		}
+		warnPluginOnce(ctx, "router: parts of the plugin settings manifest are not served", plugin.JSONData.ID, err)
 	}
 }
 
-// settingsManifestWarned holds the (plugin, reason) pairs loadSettingsManifest
-// has already logged. It is bounded by the plugins and the ways their
-// settings can be wrong.
-var settingsManifestWarned sync.Map
+// pluginWarned holds the (message, plugin, reason) triples warnPluginOnce has
+// logged. It is bounded by the plugins and the ways their manifests can be
+// wrong.
+var pluginWarned sync.Map
+
+// warnPluginOnce logs a warning about a plugin the first time it is given.
+// Every poll loads each plugin's manifests again, and the reason does not
+// change until the plugin does.
+func warnPluginOnce(ctx context.Context, msg, pluginID string, err error) {
+	if _, seen := pluginWarned.LoadOrStore(msg+"\x00"+pluginID+"\x00"+definition.StableErrorText(err), struct{}{}); !seen {
+		logging.FromContext(ctx).Warn(msg, "pluginId", pluginID, "reason", err)
+	}
+}

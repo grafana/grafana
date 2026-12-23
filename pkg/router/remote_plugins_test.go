@@ -728,11 +728,43 @@ func TestPrepareRemotePluginFallsBackFromUnreadablePluginManifest(t *testing.T) 
 	require.Nil(t, entry.Definition.Plugin, "the entry is decoded without it")
 
 	PrepareRemotePlugin(t.Context(), &entry.Definition)
-	require.Nil(t, entry.Definition.Plugin)
 	require.Len(t, entry.Definition.Manifests, 1)
 	require.Equal(t, "appsdktest.ext.grafana.app", entry.Definition.Manifests[0].Group)
+	require.NotNil(t, entry.Definition.Plugin, "one is built from the app manifests")
+	_, ok := entry.Definition.Group("appsdktest.ext.grafana.app")
+	require.True(t, ok)
 
 	p := newTestRemotePlugins(t, PluginDependencies{})
 	backend := remoteBackend(t, p, entry, false)
 	require.Equal(t, "appsdktest.ext.grafana.app", backend.Group().Name)
+}
+
+// An entry from a publisher that does not send a plugin manifest gets one,
+// with what cannot be converted left out and the rest still served.
+func TestPrepareRemotePluginFillsPluginManifest(t *testing.T) {
+	entry := testDeployment(testDeploymentHost)
+	// Its kind's plural differs between versions, which a group definition,
+	// with one plural for every version, cannot hold.
+	mismatched := &app.ManifestData{
+		AppName: "grafana-appsdktest-app", Group: "mismatched.ext.grafana.app", PreferredVersion: "v1",
+		Versions: []app.ManifestVersion{
+			{Name: "v1", Served: true, Kinds: []app.ManifestVersionKind{{Kind: "Thing", Plural: "Things", Scope: "Namespaced"}}},
+			{Name: "v2", Served: true, Kinds: []app.ManifestVersionKind{{Kind: "Thing", Plural: "Widgets", Scope: "Namespaced"}}},
+		},
+	}
+	entry.Definition.Manifests = append(entry.Definition.Manifests, mismatched)
+
+	PrepareRemotePlugin(t.Context(), &entry.Definition)
+	require.NotNil(t, entry.Definition.Plugin)
+	_, ok := entry.Definition.Group("appsdktest.ext.grafana.app")
+	require.True(t, ok, "the group that converts is kept")
+	_, ok = entry.Definition.Group("mismatched.ext.grafana.app")
+	require.False(t, ok, "the group that does not is left out")
+	_, ok = entry.Definition.Group("grafana-appsdktest-app")
+	require.True(t, ok, "the settings group is completed")
+	require.NotNil(t, entry.Definition.Settings)
+	require.Len(t, entry.Definition.Manifests, 2, "the app manifests are kept as sent")
+
+	p := newTestRemotePlugins(t, PluginDependencies{})
+	require.Equal(t, "appsdktest.ext.grafana.app", remoteBackend(t, p, entry, false).Group().Name)
 }
