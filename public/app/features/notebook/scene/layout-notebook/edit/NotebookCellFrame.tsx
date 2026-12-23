@@ -190,15 +190,9 @@ export function NotebookCellFrame({
   const isEditorCell = !collapsed && !body && (content?.kind === 'Markdown' || content?.kind === 'Code');
   const isMarkdownCell = !collapsed && !body && content?.kind === 'Markdown';
 
-  // Per cell and not saved: someone checking one block's Markdown doesn't want every block, or the
-  // next visit, to open as source. Leaving edit mode puts the cell back to the preview.
   const [sourceMode, setSourceMode] = useState(false);
-  const [wasEditing, setWasEditing] = useState(isEditing);
-  if (isEditing !== wasEditing) {
-    setWasEditing(isEditing);
-    if (!isEditing) {
-      setSourceMode(false);
-    }
+  if (!isEditing && sourceMode) {
+    setSourceMode(false);
   }
   const toggleSource = () => {
     const next = !sourceMode;

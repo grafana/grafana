@@ -143,7 +143,7 @@ Notebooks automatically save your changes.
 
 Text blocks show formatting as you type and hide Markdown characters, such as `#` and `**`, away from the cursor.
 To edit the Markdown itself, hover over a text block while you edit a notebook and click **Markdown source** at the top-right corner of the block.
-The block shows its raw Markdown in a monospace font. Click **Markdown source** again to go back to the formatted view.
+The block shows its raw Markdown in a fixed-width font. Click **Markdown source** again to go back to the formatted view.
 
 While a block shows its source, Enter adds a new line instead of a new block, so you can type multi-line Markdown such as fenced code blocks.
 Each block switches on its own, and every block goes back to the formatted view when you leave edit mode.

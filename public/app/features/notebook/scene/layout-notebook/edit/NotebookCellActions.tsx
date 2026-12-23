@@ -53,6 +53,8 @@ export function NotebookCellActions({
           // The tooltip is also the button's name, so it stays the same and aria-pressed says the state.
           tooltip={t('notebook.cell.markdown-source', 'Markdown source')}
           aria-pressed={sourceMode}
+          // Keeps focus in the editor: moving it here would make the format toolbar collapse the selection.
+          onMouseDown={(event) => event.preventDefault()}
           onClick={onToggleSource}
         />
       )}

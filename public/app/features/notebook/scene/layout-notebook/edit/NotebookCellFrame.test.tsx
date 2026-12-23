@@ -171,6 +171,14 @@ describe('NotebookCellFrame', () => {
       expect(sourceToggle()).toHaveAttribute('aria-pressed', 'false');
     });
 
+    it('leaves focus, and the selection, in the editor when clicked', () => {
+      const { cell } = buildCellInLayout(markdown);
+      renderFrame({ cell, isEditing: true, onDuplicate: () => {}, onDelete: () => {} });
+
+      // fireEvent returns false when the handler cancelled the default, which is what stops the button taking focus.
+      expect(fireEvent.mouseDown(sourceToggle())).toBe(false);
+    });
+
     it('is not offered on a code block', async () => {
       const { cell } = buildCellInLayout({ kind: 'Code', spec: { language: '', code: 'x' } });
       renderFrame({ cell, isEditing: true, onDuplicate: () => {}, onDelete: () => {} });
