@@ -11,6 +11,17 @@ import (
 	"time"
 
 	authlib "github.com/grafana/authlib/types"
+	pluginproto "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/v3/plugin"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
+	"github.com/grafana/grafana/pkg/apimachinery/identity"
+	"github.com/grafana/grafana/pkg/apimachinery/manifestcompat"
+	"github.com/grafana/grafana/pkg/apiserver/rest"
+	"github.com/grafana/grafana/pkg/infra/db"
+	"github.com/grafana/grafana/pkg/plugins/definition"
+	"github.com/grafana/grafana/pkg/services/featuremgmt"
+	"github.com/grafana/grafana/pkg/services/pluginsintegration/pluginroute"
+	"github.com/grafana/grafana/pkg/storage/unified/resource"
+	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc"
@@ -22,17 +33,6 @@ import (
 	"k8s.io/apiserver/pkg/authorization/authorizer"
 	"k8s.io/client-go/dynamic"
 	k8srest "k8s.io/client-go/rest"
-
-	pluginproto "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/v3/plugin"
-	"github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
-	"github.com/grafana/grafana/pkg/apimachinery/identity"
-	"github.com/grafana/grafana/pkg/apiserver/rest"
-	"github.com/grafana/grafana/pkg/infra/db"
-	"github.com/grafana/grafana/pkg/plugins/definition"
-	"github.com/grafana/grafana/pkg/services/featuremgmt"
-	"github.com/grafana/grafana/pkg/services/pluginsintegration/pluginroute"
-	"github.com/grafana/grafana/pkg/storage/unified/resource"
-	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
 )
 
 type selectableFieldConverter struct {
@@ -92,7 +92,9 @@ func TestPluginManifestSelectableFieldsAcrossVersions(t *testing.T) {
 	spec["versions"] = []any{v1, map[string]any{"name": "v2", "served": true, "kinds": []any{thing}}}
 	raw, err := json.Marshal(manifest)
 	require.NoError(t, err)
-	declared, err := definition.ParseManifest(raw)
+	parsed, err := definition.ParseManifest(raw)
+	require.NoError(t, err)
+	declared, err := manifestcompat.GroupDefinition(parsed)
 	require.NoError(t, err)
 
 	helper := setupHelperWithPlugin(t, rest.Mode5, testAppSetup{manifest: raw}, featuremgmt.FlagGrafanaUseRouterMiddleware)

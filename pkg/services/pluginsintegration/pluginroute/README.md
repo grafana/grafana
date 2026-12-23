@@ -1,6 +1,11 @@
 # Plugin Route handler
 
-`NewHandler(pluginID, manifest, Options)` builds one plugin's API server as an `http.Handler`.
+`NewHandler(pluginID, group, Options)` builds one plugin's API server as an `http.Handler`,
+from a plugin SDK v3 `manifest.GroupDefinition`, and uses no app SDK types. A caller holding
+an app SDK manifest, such as one loaded from `app-sdk-manifest.json`, converts it with
+`manifestcompat.GroupDefinition` first, as the router does. The kind storage, search and list
+keys packages, which the embedded API server shares, take the group or a kind definition and
+convert it to the app SDK model they still store themselves.
 It lives in `pkg/services/pluginsintegration` because it connects plugin definitions
 to Grafana's API server, storage, and access control. These dependencies belong in
 the main Grafana module, outside the standalone `pkg/plugins` module and `pkg/router`.
@@ -105,7 +110,7 @@ relative to the version root. A manifest from before app-sdk published routes
 there only has the deprecated `routes` and per-kind `routes`. Those are moved
 to the same paths when the manifest is loaded, by
 `definition.MigrateDeprecatedRoutes`, so this package never reads them, and
-`ValidateManifest` refuses a manifest that still has them. The components in the `openapi` section are
+`manifestcompat.GroupDefinition` refuses a manifest that still has them. The components in the `openapi` section are
 published in the spec and replace any component already published under the
 same name.
 
@@ -113,7 +118,7 @@ Paths under `namespaces/{namespace}/` are namespaced. A path of the form
 `{plural}/{name}/<subresource>` is a subresource of one object of that kind, and
 the plugin receives the stored object with the request. Which paths can be
 served, including catch-all segments, is decided by
-the app-sdk `routes` package (`github.com/grafana/grafana-app-sdk/routes`), which
+the plugin SDK `routes` package (`github.com/grafana/grafana-plugin-sdk-go/v3/routes`), which
 also checks a manifest when it is generated. A path it rejects is
 skipped with a warning, and left out of the spec and the authorizer as well.
 The router reserves the `app` settings resource and does not serve `TRACE` or
@@ -158,7 +163,7 @@ on its parent kind. Custom routes are left to their declared checks.
 
 A manifest route can also declare an access check on each operation, with the
 `x-grafana-declared-authz-*` extensions (see
-the app-sdk `routes` package). The route
+the plugin SDK `routes` package). The route
 handler runs it through the configured `AccessClient` before calling the plugin,
 and after reading the parent object, so a refused request never has the parent's
 secure values decrypted. The check's group is the manifest's, its namespace the

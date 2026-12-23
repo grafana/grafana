@@ -5,6 +5,11 @@ import (
 	"maps"
 	"strings"
 
+	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
+	sdkopenapi "github.com/grafana/grafana-plugin-sdk-go/v3/openapi"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/routes"
+	apppluginV0 "github.com/grafana/grafana/pkg/apis/appplugin/v0alpha1"
+	"github.com/grafana/grafana/pkg/services/apiserver/kindstore"
 	v1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
@@ -12,26 +17,19 @@ import (
 	"k8s.io/kube-openapi/pkg/spec3"
 	openapiutil "k8s.io/kube-openapi/pkg/util"
 	"k8s.io/kube-openapi/pkg/validation/spec"
-
-	"github.com/grafana/grafana-app-sdk/app"
-	"github.com/grafana/grafana-app-sdk/logging"
-	sdkmanifest "github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
-	sdkopenapi "github.com/grafana/grafana-plugin-sdk-go/v3/openapi"
-	sdkroutes "github.com/grafana/grafana-plugin-sdk-go/v3/routes"
-	apppluginV0 "github.com/grafana/grafana/pkg/apis/appplugin/v0alpha1"
-	"github.com/grafana/grafana/pkg/services/apiserver/kindstore"
 )
 
 func (b *manifestBuilder) GetOpenAPIDefinitions() common.GetOpenAPIDefinitions {
 	return func(ref common.ReferenceCallback) map[string]common.OpenAPIDefinition {
 		base := apppluginV0.GetOpenAPIDefinitions(ref)
-		if b.manifest != nil {
-			maps.Copy(base, kindstore.LoadOpenAPIDefinitions(ref, b.group, b.manifest))
-
-			// The route builder needs models for the unstructured Go types.
-			base[openapiutil.GetCanonicalTypeName(unstructured.Unstructured{})] = b.unstructuredOpenAPIDefinition("")
-			base[openapiutil.GetCanonicalTypeName(unstructured.UnstructuredList{})] = b.unstructuredOpenAPIDefinition("List")
+		// The group was checked when the handler was built, so this cannot fail.
+		if defs, err := kindstore.LoadGroupOpenAPIDefinitions(ref, b.group); err == nil {
+			maps.Copy(base, defs)
 		}
+
+		// The route builder needs models for the unstructured Go types.
+		base[openapiutil.GetCanonicalTypeName(unstructured.Unstructured{})] = b.unstructuredOpenAPIDefinition("")
+		base[openapiutil.GetCanonicalTypeName(unstructured.UnstructuredList{})] = b.unstructuredOpenAPIDefinition("List")
 		return base
 	}
 }
@@ -40,15 +38,15 @@ func (b *manifestBuilder) GetOpenAPIDefinitions() common.GetOpenAPIDefinitions {
 func (b *manifestBuilder) unstructuredOpenAPIDefinition(kindSuffix string) common.OpenAPIDefinition {
 	s := spec.Schema{SchemaProps: spec.SchemaProps{Type: []string{"object"}}}
 	gvks := []any{}
-	for _, version := range b.manifest.Versions {
+	for _, version := range b.group.Versions {
 		if !version.Served {
 			continue
 		}
-		for _, kind := range version.Kinds {
+		for _, kind := range b.group.KindNamesForVersion(version.Name) {
 			gvks = append(gvks, map[string]any{
-				"group":   b.group,
+				"group":   b.group.Group,
 				"version": version.Name,
-				"kind":    kind.Kind + kindSuffix,
+				"kind":    kind + kindSuffix,
 			})
 		}
 	}
@@ -68,7 +66,7 @@ func (b *manifestBuilder) unstructuredOpenAPIDefinition(kindSuffix string) commo
 // specVersion reads the group version from the title set by the API builder.
 func (b *manifestBuilder) specVersion(oas *spec3.OpenAPI) string {
 	if oas.Info != nil {
-		if version, ok := strings.CutPrefix(oas.Info.Title, b.group+"/"); ok && version != "" {
+		if version, ok := strings.CutPrefix(oas.Info.Title, b.group.Group+"/"); ok && version != "" {
 			return version
 		}
 	}
@@ -83,18 +81,15 @@ func (b *manifestBuilder) PostProcessOpenAPI(oas *spec3.OpenAPI) (*spec3.OpenAPI
 // only installed paths plus the custom routes mounted outside the API server.
 // A nil installed map selects the full offline contract.
 func (b *manifestBuilder) buildOpenAPI(version string, installed map[string]*spec3.Path) (*spec3.OpenAPI, error) {
-	v := b.servedVersion(schema.GroupVersion{Group: b.group, Version: version})
+	v := b.servedVersion(schema.GroupVersion{Group: b.group.Group, Version: version})
 	if v == nil {
-		return nil, fmt.Errorf("version %q is not served by %s", version, b.group)
+		return nil, fmt.Errorf("version %q is not served by %s", version, b.group.Group)
 	}
-	data, err := openAPIGroup(b.group, *v)
-	if err != nil {
-		return nil, err
-	}
+	data := openAPIGroup(b.group, *v)
 	custom := map[string]bool{}
-	for _, route := range parseManifestRoutes(*v, ignoreSkipped) {
+	for _, route := range parseManifestRoutes(b.group, version, ignoreSkipped) {
 		data.Versions[0].OpenAPI.Paths[route.Declared] = route.Operations
-		custom["/apis/"+b.group+"/"+version+"/"+route.SpecPath] = true
+		custom["/apis/"+b.group.Group+"/"+version+"/"+route.SpecPath] = true
 	}
 	info := b.opts.PluginInfo
 	doc, err := sdkopenapi.Build(&data, version, sdkopenapi.BuildOptions{
@@ -103,13 +98,13 @@ func (b *manifestBuilder) buildOpenAPI(version string, installed map[string]*spe
 		PluginBuildTime: info.Build.Time,
 		Description:     info.Description,
 		BuildVersion:    b.opts.BuildVersion,
-		ReportRouteProblem: func(p sdkroutes.Problem) {
-			logging.DefaultLogger.Warn("skipping manifest route in OpenAPI",
-				"group", b.group, "version", p.Version, "path", p.Path, "method", p.Method, "reason", p.Reason)
+		ReportRouteProblem: func(p routes.Problem) {
+			logger.Warn("skipping manifest route in OpenAPI",
+				"group", b.group.Group, "version", p.Version, "path", p.Path, "method", p.Method, "reason", p.Reason)
 		},
 	})
 	if err != nil {
-		return nil, fmt.Errorf("build OpenAPI for %s/%s: %w", b.group, version, err)
+		return nil, fmt.Errorf("build OpenAPI for %s/%s: %w", b.group.Group, version, err)
 	}
 	if installed != nil {
 		maps.DeleteFunc(doc.Paths.Paths, func(path string, _ *spec3.Path) bool {
@@ -119,38 +114,30 @@ func (b *manifestBuilder) buildOpenAPI(version string, installed map[string]*spe
 	return doc, nil
 }
 
-// App SDK capabilities can differ across versions. Project only the version
-// being served, and let the router supply the accepted operations.
-func openAPIGroup(group string, v app.ManifestVersion) (sdkmanifest.GroupDefinition, error) {
-	data := sdkmanifest.GroupDefinition{
-		Group: group,
-		Versions: []sdkmanifest.VersionDefinition{{
+// openAPIGroup is the part of group that the SDK describes for one served
+// version: its kinds' storage, without the kind routes, health checks or hooks
+// this handler serves differently or not at all. The router supplies the
+// version's accepted routes.
+func openAPIGroup(group manifest.GroupDefinition, v manifest.VersionDefinition) manifest.GroupDefinition {
+	data := manifest.GroupDefinition{
+		Group: group.Group,
+		Versions: []manifest.VersionDefinition{{
 			Name: v.Name, Served: v.Served,
-			OpenAPI: sdkmanifest.VersionOpenAPI{Paths: map[string]spec3.PathProps{}, Components: sdkmanifest.OpenAPIComponents(v.OpenAPI.Components)},
+			OpenAPI: manifest.VersionOpenAPI{Paths: map[string]spec3.PathProps{}, Components: v.OpenAPI.Components},
 		}},
-		Kinds: make(map[string]sdkmanifest.KindDefinition, len(v.Kinds)),
+		Kinds: map[string]manifest.KindDefinition{},
 	}
-	for _, k := range v.Kinds {
-		entry := sdkmanifest.VersionedKindDefinition{SelectableFields: k.SelectableFields}
-		if k.Schema != nil {
-			raw, err := sdkmanifest.RawSchemaFromMap(k.Schema.AsOpenAPI3SchemasMap(), k.Kind)
-			if err != nil {
-				return data, fmt.Errorf("schema for %s: %w", k.Kind, err)
-			}
-			entry.Schema = raw
-		}
-		for _, value := range k.SecureValues {
-			entry.SecureValues = append(entry.SecureValues, sdkmanifest.SecureValue(value))
-		}
-		kind := sdkmanifest.KindDefinition{
+	for _, name := range group.KindNamesForVersion(v.Name) {
+		k := group.Kinds[name]
+		entry := k.Versions[v.Name]
+		data.Kinds[name] = manifest.KindDefinition{
 			Resource: k.Resource, Plural: k.Plural, FixedNames: k.FixedNames, FolderScoped: k.FolderScoped,
-			Versions:     map[string]sdkmanifest.VersionedKindDefinition{v.Name: entry},
-			Capabilities: sdkmanifest.KindCapabilities{Storage: (*sdkmanifest.Storage)(k.Storage), Search: (*sdkmanifest.Search)(k.Search)},
+			ClusterScoped: k.ClusterScoped,
+			Versions: map[string]manifest.VersionedKindDefinition{v.Name: {
+				Schema: entry.Schema, SecureValues: entry.SecureValues, SelectableFields: entry.SelectableFields,
+			}},
+			Capabilities: manifest.KindCapabilities{Storage: k.Capabilities.Storage, Search: k.Capabilities.Search},
 		}
-		if k.Scope == "Cluster" {
-			kind.ClusterScoped = &sdkmanifest.ClusterScopedKind{UserReadable: k.UserReadable}
-		}
-		data.Kinds[k.Kind] = kind
 	}
-	return data, nil
+	return data
 }

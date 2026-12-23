@@ -4,8 +4,17 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"slices"
 
 	authlib "github.com/grafana/authlib/types"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
+	clientv3 "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
+	apppluginV0 "github.com/grafana/grafana/pkg/apis/appplugin/v0alpha1"
+	"github.com/grafana/grafana/pkg/infra/tracing"
+	"github.com/grafana/grafana/pkg/services/apiserver/builder"
+	"github.com/grafana/grafana/pkg/services/apiserver/kindstore"
+	"github.com/grafana/grafana/pkg/services/pluginsintegration/pluginaccesscontrol"
+	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	v1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -14,23 +23,13 @@ import (
 	"k8s.io/apiserver/pkg/registry/rest"
 	genericapiserver "k8s.io/apiserver/pkg/server"
 	"k8s.io/kube-openapi/pkg/validation/spec"
-
-	"github.com/grafana/grafana-app-sdk/app"
-	clientv3 "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
-	apppluginV0 "github.com/grafana/grafana/pkg/apis/appplugin/v0alpha1"
-	"github.com/grafana/grafana/pkg/infra/tracing"
-	"github.com/grafana/grafana/pkg/services/apiserver/builder"
-	"github.com/grafana/grafana/pkg/services/apiserver/kindstore"
-	"github.com/grafana/grafana/pkg/services/pluginsintegration/pluginaccesscontrol"
-	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
 )
 
 type getter = func(ctx context.Context, gvr schema.GroupVersionResource, name string) (runtime.Object, error)
 
 type manifestBuilder struct {
-	group         string
 	pluginID      string
-	manifest      *app.ManifestData
+	group         manifest.GroupDefinition
 	clientV3      clientv3.Client
 	decrypter     *secureValueLookup
 	accessChecker pluginaccesscontrol.AppAccessChecker
@@ -50,7 +49,7 @@ type manifestBuilder struct {
 
 // GetGroupVersions returns the served versions, preferred version first.
 func (b *manifestBuilder) GetGroupVersions() []schema.GroupVersion {
-	group := APIGroup(b.manifest)
+	group := APIGroup(b.group)
 	gvs := make([]schema.GroupVersion, len(group.Versions))
 	for i, v := range group.Versions {
 		gvs[i] = schema.GroupVersion{Group: group.Name, Version: v.Version}
@@ -70,51 +69,49 @@ func (b *manifestBuilder) InstallSchema(scheme *runtime.Scheme) error {
 		v1.AddToGroupVersion(scheme, gv)
 	}
 
-	if b.manifest != nil {
-		registered := map[schema.GroupVersionKind]bool{}
-		addKind := func(gvk schema.GroupVersionKind) error {
-			if registered[gvk] {
-				return nil
-			}
-			registered[gvk] = true
-			listGVK := gvk.GroupVersion().WithKind(gvk.Kind + "List")
-			// The metav1 types are registered in every served version above, and
-			// AddKnownTypeWithName panics when a GVK is already bound to a
-			// different Go type -- so a kind named Status would take the whole
-			// server down at startup.
-			for _, taken := range []schema.GroupVersionKind{gvk, listGVK} {
-				if scheme.Recognizes(taken) {
-					return fmt.Errorf("kind %s in %s claims the reserved kind name %q",
-						gvk.Kind, gvk.GroupVersion().String(), taken.Kind)
-				}
-			}
-			scheme.AddKnownTypeWithName(gvk, &unstructured.Unstructured{})
-			scheme.AddKnownTypeWithName(listGVK, &unstructured.UnstructuredList{})
+	registered := map[schema.GroupVersionKind]bool{}
+	addKind := func(gvk schema.GroupVersionKind) error {
+		if registered[gvk] {
 			return nil
 		}
-
-		// Server-side apply uses the internal version to track managed fields.
-		internalGV := schema.GroupVersion{Group: b.group, Version: runtime.APIVersionInternal}
-		for _, version := range b.manifest.Versions {
-			if !version.Served {
-				continue
+		registered[gvk] = true
+		listGVK := gvk.GroupVersion().WithKind(gvk.Kind + "List")
+		// The metav1 types are registered in every served version above, and
+		// AddKnownTypeWithName panics when a GVK is already bound to a
+		// different Go type -- so a kind named Status would take the whole
+		// server down at startup.
+		for _, taken := range []schema.GroupVersionKind{gvk, listGVK} {
+			if scheme.Recognizes(taken) {
+				return fmt.Errorf("kind %s in %s claims the reserved kind name %q",
+					gvk.Kind, gvk.GroupVersion().String(), taken.Kind)
 			}
-			gv := schema.GroupVersion{Group: b.group, Version: version.Name}
-			for _, r := range version.Kinds {
-				// The app resource is the settings URL, which this group never serves.
-				if r.Resource == apppluginV0.APP_RESOURCE_NAME {
-					return fmt.Errorf("kind %s in %s claims the reserved resource name %q",
-						r.Kind, gv.String(), r.Resource)
-				}
-				if err := addKind(gv.WithKind(r.Kind)); err != nil {
-					return err
-				}
-				if err := kindstore.AddFieldLabelConversions(scheme, gv.WithKind(r.Kind), r); err != nil {
-					return err
-				}
-				if err := addKind(internalGV.WithKind(r.Kind)); err != nil {
-					return err
-				}
+		}
+		scheme.AddKnownTypeWithName(gvk, &unstructured.Unstructured{})
+		scheme.AddKnownTypeWithName(listGVK, &unstructured.UnstructuredList{})
+		return nil
+	}
+
+	// Server-side apply uses the internal version to track managed fields.
+	internalGV := schema.GroupVersion{Group: b.group.Group, Version: runtime.APIVersionInternal}
+	for _, version := range b.group.Versions {
+		if !version.Served {
+			continue
+		}
+		gv := schema.GroupVersion{Group: b.group.Group, Version: version.Name}
+		for _, name := range b.group.KindNamesForVersion(version.Name) {
+			// The app resource is the settings URL, which this group never serves.
+			if resource := b.group.Kinds[name].Resource; resource == apppluginV0.APP_RESOURCE_NAME {
+				return fmt.Errorf("kind %s in %s claims the reserved resource name %q",
+					name, gv.String(), resource)
+			}
+			if err := addKind(gv.WithKind(name)); err != nil {
+				return err
+			}
+			if err := kindstore.AddKindDefinitionFieldLabelConversions(scheme, gv.WithKind(name), b.group.Kinds[name]); err != nil {
+				return err
+			}
+			if err := addKind(internalGV.WithKind(name)); err != nil {
+				return err
 			}
 		}
 	}
@@ -128,50 +125,46 @@ func (b *manifestBuilder) UpdateAPIGroupInfo(apiGroupInfo *genericapiserver.APIG
 	}
 	kinds := make(map[schema.GroupVersionResource]*kindstore.Store)
 
-	defs := kindstore.LoadOpenAPIDefinitions(func(name string) spec.Ref {
+	defs, err := kindstore.LoadGroupOpenAPIDefinitions(func(name string) spec.Ref {
 		return spec.MustCreateRef(name)
-	}, b.group, b.manifest)
+	}, b.group)
+	if err != nil {
+		return err
+	}
 
 	for _, gv := range b.GetGroupVersions() {
 		storage := map[string]rest.Storage{}
 
-		// Configure storage for manifest-defined kinds.
-		if b.manifest != nil {
-			for _, v := range b.manifest.Versions {
-				if v.Name != gv.Version {
-					continue
-				}
+		// Configure storage for the group's kinds.
+		for _, name := range b.group.KindNamesForVersion(gv.Version) {
+			def := b.group.Kinds[name]
+			var admission clientv3.AdmissionClient
+			var conversion clientv3.ConversionClient
+			if admits(def.Hooks, gv.Version) {
+				admission = b.clientV3
+			}
+			if len(def.Hooks.Conversions) > 0 {
+				conversion = b.clientV3
+			}
+			store, err := kindstore.NewForKindDefinition(gv.WithKind(name), def, admission, conversion, kindstore.Options{
+				StorageOptsGetter: opts.StorageOptsGetter,
+				NamespaceReadable: hardcodedNamespaceReadable(b.group.Group, def.Resource),
+			}, defs)
+			if err != nil {
+				return err
+			}
 
-				for _, kind := range v.Kinds {
-					var admission clientv3.AdmissionClient
-					var conversion clientv3.ConversionClient
-					if kind.Admission != nil {
-						admission = b.clientV3
-					}
-					if kind.Conversion {
-						conversion = b.clientV3
-					}
-					store, err := kindstore.New(gv.WithKind(kind.Kind), kind, admission, conversion, kindstore.Options{
-						StorageOptsGetter: opts.StorageOptsGetter,
-						NamespaceReadable: hardcodedNamespaceReadable(b.group, kind.Resource),
-					}, defs)
-					if err != nil {
-						return err
-					}
+			// Reject duplicate plurals rather than silently replacing a kind.
+			resource := store.DefaultQualifiedResource.Resource
+			if _, taken := storage[resource]; taken {
+				return fmt.Errorf("kind %s in %s claims the already registered resource %q",
+					name, gv.String(), resource)
+			}
+			storage[resource] = b.withListScope(resource, store)
+			kinds[gv.WithResource(resource)] = store
 
-					// Reject duplicate plurals rather than silently replacing a kind.
-					resource := store.DefaultQualifiedResource.Resource
-					if _, taken := storage[resource]; taken {
-						return fmt.Errorf("kind %s in %s claims the already registered resource %q",
-							kind.Kind, gv.String(), resource)
-					}
-					storage[resource] = b.withListScope(resource, store)
-					kinds[gv.WithResource(resource)] = store
-
-					if store.HasStatus() {
-						storage[resource+"/status"] = kindstore.NewStatusStore(store)
-					}
-				}
+			if store.HasStatus() {
+				storage[resource+"/status"] = kindstore.NewStatusStore(store)
 			}
 		}
 
@@ -192,6 +185,16 @@ func (b *manifestBuilder) UpdateAPIGroupInfo(apiGroupInfo *genericapiserver.APIG
 		return store.Get(ctx, name, &v1.GetOptions{})
 	}
 	return nil
+}
+
+// admits reports whether the plugin admits a kind's objects in a version: a
+// hook names a handler for it and at least one operation.
+func admits(hooks manifest.KindHooks, version string) bool {
+	declares := func(h manifest.AdmissionHook) bool {
+		_, ok := h.Handler(version)
+		return ok && len(h.Operations) > 0
+	}
+	return hooks.Mutation != nil && declares(*hooks.Mutation) || slices.ContainsFunc(hooks.Validation, declares)
 }
 
 func (b *manifestBuilder) AllowedV0Alpha1Resources() []string {
