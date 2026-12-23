@@ -9,10 +9,10 @@ import * as logsUtils from '../../utils';
 import { createLogLine } from '../mocks/logRow';
 
 import { LogDetailsContextProvider } from './LogDetailsContext';
-import { getStyles } from './LogLine';
 import { LogLineMenu, type LogLineMenuCustomItem } from './LogLineMenu';
 import { LogListContextProvider } from './LogListContext';
 import { defaultProps, defaultValue } from './__mocks__/LogListContext';
+import { getStyles } from './logLineStyles';
 import { type LogListModel } from './processing';
 
 jest.mock('../../utils', () => makeSpyable('../../utils'));

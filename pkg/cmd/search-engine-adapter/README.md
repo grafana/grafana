@@ -23,11 +23,15 @@ Starting the adapter does not enable Grafana's remote search backend. Set `exter
 With shared KV, Grafana and the adapter have separate jobs:
 
 1. Grafana’s external search backend checks the flag and looks up the active generation in KV. With no active generation, the search server schedules a background build and returns service unavailable.
-2. The external search backend claims the writer role in KV. The search server reads dashboards and builds the documents; the adapter writes them to a new concrete Elasticsearch index. Only the current writer can publish a completed generation.
-3. All replicas then query the published generation without rebuilding it. The adapter returns candidates from that index; Grafana checks the caller’s permissions and returns the results.
+2. To build a generation, the writer claims ownership in KV and subscribes to that namespace’s dashboard notifications before listing dashboards. Grafana builds the documents, and the adapter writes them to a new concrete Elasticsearch index. The writer applies notifications buffered during the build before publishing.
+3. Replicas query the published generation. The writer rereads changed dashboards from storage on each notification and updates that same index. If a dashboard document still cannot be built after retries, the writer removes its stale hit rather than authorize it against an old folder. The writer schedules another read of that dashboard without waiting for a new notification. The next writer can reuse the active generation after a clean handoff, if the schema matches and the adapter supports reconciliation. Otherwise, it builds a fresh generation while readers keep using the old one.
 
-This requires a KV store that supports `search/external-index` and an adapter that supports `index-generations`. The shared generation is a snapshot: it does not follow changes or imports. Enable this only for tests that do not need fresh dashboard search or lists.
+A healthy writer renews its one-minute lease every 20 seconds. On shutdown it can release the lease if it owns the published generation and no write outcome is uncertain. After an expired lease, the next writer builds a separate generation so a delayed write from the previous owner cannot overwrite documents in the replacement. Restarting a reader does not trigger a rebuild while the writer is healthy.
 
-Without shared KV, each process builds its own index. Use a single Grafana writer. To recover from a failed or interrupted build, disable the flag and restart the writer before re-enabling it. The next eligible search builds a fresh generation instead of adopting the previous index. Avoid dashboard imports: they can introduce older resource versions and do not trigger an external index rebuild.
+This requires the NATS notifier, a KV store that supports `search/external-index`, and an adapter that supports `index-generations`. With an adapter that supports `ListDocumentRefs`, the writer compares the index with storage after reusing a generation, hourly, and after reported notification loss. It rereads only changed resources. Older adapters continue to use NATS updates without reconciliation. Lease records are not compacted yet. Selector-based dashboard lists stay on Bleve until the shared index can report a current collection version.
+
+Without shared KV, each process builds its own index. Use a single Grafana writer. To recover from a failed or interrupted build, disable the flag and restart the writer before re-enabling it. The next eligible search builds a fresh generation instead of adopting the previous index.
+
+Dashboard imports do not trigger external index rebuilds. If a writer taking over cannot reuse the published Elasticsearch index because it is missing, it builds a replacement.
 
 Old generations still use Elasticsearch disk space and shards. Cleanup is manual: confirm an index is no longer used before deleting it.

@@ -16,6 +16,7 @@ import (
 	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/infra/tracing"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
+	enginerule "github.com/grafana/grafana/pkg/services/ngalert/engine/rule"
 	"github.com/grafana/grafana/pkg/services/ngalert/eval"
 	"github.com/grafana/grafana/pkg/services/ngalert/models"
 	"github.com/grafana/grafana/pkg/services/ngalert/schedule"
@@ -41,7 +42,7 @@ type backtestingEvaluator interface {
 }
 
 type stateManager interface {
-	ProcessEvalResults(context.Context, time.Time, *models.AlertRule, eval.Results, data.Labels, state.Sender) (state.StateTransitions, error)
+	ProcessEvalResults(context.Context, time.Time, *enginerule.Rule, eval.Results, data.Labels, state.Sender) (state.StateTransitions, error)
 	schedule.RuleStateProvider
 }
 
@@ -101,13 +102,24 @@ func (e *Engine) Test(ctx context.Context, user identity.Requester, rule *models
 	}
 
 	effectiveStrategy := e.jitterStrategy
-	if e.jitterStrategy == schedule.JitterByGroup && (rule.RuleGroup == "" || rule.NamespaceUID == "") ||
-		e.jitterStrategy == schedule.JitterByRule && rule.UID == "" {
-		logger.Warn(fmt.Sprintf("Jitter strategy is set to %s, but rule group or namespace is not set. Ignore jitter", e.jitterStrategy))
-		warns = append(warns, fmt.Sprintf("Jitter strategy is set to %s, but rule group or namespace is not set. Ignore jitter. The results of testing will be different than real evaluations", e.jitterStrategy))
+	if e.jitterStrategy != schedule.JitterNever && rule.UID == "" {
+		logger.Warn("Jitter is enabled, but rule UID is not set. Ignore jitter")
+		warns = append(warns, "Jitter is enabled, but rule UID is not set. Ignore jitter. The results of testing will be different than real evaluations")
 		effectiveStrategy = schedule.JitterNever
 	}
-	jitterOffset := schedule.JitterOffsetInDuration(rule, e.baseInterval, effectiveStrategy)
+
+	// Ensure fallback if empty string is passed
+	if folderTitle == "" {
+		folderTitle = "Backtesting"
+	}
+	r := enginerule.Decode(
+		[]*models.AlertRule{rule},
+		map[models.FolderKey]string{rule.GetFolderKey(): folderTitle},
+		nil,
+		enginerule.DecodeOptions{Features: e.featureToggles, MinInterval: e.minInterval},
+	)[0]
+
+	jitterOffset := schedule.JitterOffsetInDuration(r, e.baseInterval, effectiveStrategy)
 	firstEval, err := getFirstEvaluationTime(from, rule, e.baseInterval, jitterOffset)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %s", ErrInvalidInputData, err)
@@ -137,7 +149,7 @@ func (e *Engine) Test(ctx context.Context, user identity.Requester, rule *models
 		rule.GetEvalCondition().WithSource("backtesting"),
 		&schedule.AlertingResultsFromRuleState{
 			Manager: stateMgr,
-			Rule:    rule,
+			Key:     rule.GetKey(),
 		},
 	)
 	if err != nil {
@@ -169,11 +181,7 @@ func (e *Engine) Test(ctx context.Context, user identity.Requester, rule *models
 		return nil, err
 	}
 
-	// Ensure fallback if empty string is passed
-	if folderTitle == "" {
-		folderTitle = "Backtesting"
-	}
-	extraLabels := state.GetRuleExtraLabels(logger, rule, folderTitle, !e.disableGrafanaFolder, e.featureToggles)
+	extraLabels := state.GetRuleExtraLabels(r, folderTitle, !e.disableGrafanaFolder)
 
 	processFn := func(idx int, currentTime time.Time, results eval.Results) (bool, error) {
 		// init the builder. Do the best guess for the size of the result
@@ -183,7 +191,7 @@ func (e *Engine) Test(ctx context.Context, user identity.Requester, rule *models
 				builder.AddWarn(warn)
 			}
 		}
-		states, err := stateMgr.ProcessEvalResults(ruleCtx, currentTime, rule, results, extraLabels, nil)
+		states, err := stateMgr.ProcessEvalResults(ruleCtx, currentTime, r, results, extraLabels, nil)
 		if err != nil {
 			return false, err
 		}
@@ -250,7 +258,7 @@ func newBacktestingEvaluator(ctx context.Context, evalFactory eval.EvaluatorFact
 // NoopImageService is a no-op image service.
 type NoopImageService struct{}
 
-func (s *NoopImageService) NewImage(_ context.Context, _ *models.AlertRule) (*models.Image, error) {
+func (s *NoopImageService) NewImageForRule(_ context.Context, _ *enginerule.Rule) (*models.Image, error) {
 	return &models.Image{}, nil
 }
 

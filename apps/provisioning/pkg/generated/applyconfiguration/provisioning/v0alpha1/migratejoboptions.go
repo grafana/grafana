@@ -25,7 +25,9 @@ type MigrateJobOptionsApplyConfiguration struct {
 	// are exported to the repository — the folder hierarchy is still emitted so
 	// parent paths resolve, and the subsequent pull phase only takes ownership
 	// of those resources.
-	// Currently only unmanaged Dashboards are supported.
+	// A Folder ref includes its subfolders at any depth and the supported resources in them,
+	// skipping anything owned by another manager. The root folder cannot be selected; select
+	// its subfolders instead.
 	Resources []ResourceRefApplyConfiguration `json:"resources,omitempty"`
 	// GenerateNewFolderIDs writes a freshly generated identifier into each
 	// exported folder's metadata (_folder.json) instead of preserving the

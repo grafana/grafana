@@ -15,6 +15,11 @@
     "add-permissions": {
       "save": "保存"
     },
+    "edit-roles": {
+      "done": "",
+      "edit": "",
+      "options-error": ""
+    },
     "permission-list": {
       "permission": "権限"
     },
@@ -33,6 +38,9 @@
       "serviceaccount": "サービスアカウント",
       "team": "チーム",
       "user": "ユーザー"
+    },
+    "role-column": {
+      "role": ""
     }
   },
   "action-editor": {
@@ -276,19 +284,14 @@
       "cancel-button": "キャンセル"
     },
     "user-overview": {
-      "action-error": "",
       "assignment": "",
       "authentication": "",
       "basic": "",
-      "cancel": "",
       "created": "",
       "default": "",
       "details": "",
       "direct": "",
       "disabled": "",
-      "done": "",
-      "edit-field": "",
-      "edit-roles": "",
       "email": "",
       "enabled": "",
       "external-group-mapping": "",
@@ -296,8 +299,6 @@
       "grafana-admin": "",
       "inherited": "",
       "last-active": "",
-      "load-error": "",
-      "loading": "",
       "local": "",
       "login": "",
       "managed-externally": "",
@@ -312,10 +313,7 @@
       "organizations": "",
       "origin": "",
       "provisioned": "",
-      "role": "",
-      "role-options-error": "",
       "roles": "",
-      "save": "",
       "sessions": "",
       "source": "",
       "status": "",
@@ -331,7 +329,6 @@
       "confirmText-disable-user": "ユーザーを無効化",
       "delete-button": "ユーザーの削除",
       "disable-button": "無効のユーザー",
-      "edit-button": "編集",
       "enable-button": "ユーザーの有効化",
       "label-numerical-identifier": "数値ID",
       "label-password": "パスワード",
@@ -1212,7 +1209,7 @@
     },
     "evaluation-group-creation-modal": {
       "description-group-name": "グループはすべてのルールを同じ間隔で評価します。",
-      "description-often-rules-group-evaluated": "グループ内のすべてのルールが評価される頻度。",
+      "description-often-rules-group-evaluated": "",
       "message": {
         "required": "必須項目です。"
       },
@@ -1349,7 +1346,7 @@
       }
     },
     "for-input": {
-      "description-pending": "アラートをトリガーするために、しきい値の条件を満たす必要がある期間。「なし」を選択すると、条件が満たされた時点ですぐにアラートが発生します。"
+      "description-pending": ""
     },
     "for-validation-options": {
       "message": {
@@ -1605,6 +1602,10 @@
         "retry-rules-in-folder": "{{title}}のルールの読み込みを再試行",
         "rules-error": "記録ルールの読み込みに失敗しました",
         "search-issues": "検索条件を変更して結果を表示してください"
+      },
+      "redirect": {
+        "dropped-filters": "",
+        "loading": ""
       },
       "routing": {
         "default-policy": "デフォルトのポリシー",
@@ -1895,7 +1896,7 @@
         "folder-label": "フォルダ",
         "group-name-label": "評価グループ名",
         "group-name-required": "グループ名が必要です",
-        "interval-description": "グループの評価頻度",
+        "interval-description": "",
         "interval-label": "評価間隔",
         "namespace-label": "名前空間",
         "namespace-required": "名前空間が必要です",
@@ -2105,6 +2106,7 @@
         "datasource": "Alertmanagerデータソース",
         "datasource-autosync-badge": "自動同期",
         "datasource-prometheus-unsupported": "完全な設定を共有していません。代わりにYAMLファイルをアップロードしてください。",
+        "datasource-types-error": "",
         "embedded-yaml-parse-error": "「alertmanager_config」のYAMLに構文エラーがあります：{{message}}",
         "heading": "通知設定をインポート",
         "invalid-alertmanager-config": "「alertmanager_config」キーには、Alertmanagerの設定オブジェクトまたはYAML文字列を指定する必要があります",
@@ -3231,6 +3233,7 @@
         "group-name": "評価グループ名",
         "group-text": "選択したグループ内のすべてのルールは、{{evaluateEvery}}毎に評価されます。",
         "grouped-rule-description": "",
+        "interval-description": "",
         "interval-label": "評価間隔",
         "new-group": "新しい評価グループ",
         "pause": {
@@ -3255,7 +3258,7 @@
           "link-title": "アラートルールの評価"
         },
         "keep-firing-for": {
-          "label-description": "しきい値条件が満たされなくなっても、アラートが引き続き発生中と表示される期間。「なし」を選択すると、アラートはすぐに正常な状態に戻ります。",
+          "label-description": "",
           "label-text": "発生を継続"
         },
         "pending-period": "保留期間"
@@ -3428,6 +3431,15 @@
       "title-cannot-load-modify-export": "変更したエクスポートを読み込めません",
       "title-grafanamanaged-alert": "このルールはGrafana管理のアラートルールではありません",
       "title-unknown-error": "不明なエラー"
+    },
+    "rule-quality-rejection": {
+      "field-required": "",
+      "field-required-by": "",
+      "folder-link": "",
+      "group": "",
+      "required-by": "",
+      "settings-link": "",
+      "title": ""
     },
     "rule-state": {
       "creating": "作成中",
@@ -4933,6 +4945,16 @@
       "success-single": "ダッシュボードが削除されました",
       "view-recently-deleted": "削除済みのダッシュボードを表示"
     },
+    "delete-counts": {
+      "caption": "",
+      "caption-with-subfolders": "",
+      "alert-rules_other": "",
+      "dashboards_other": "",
+      "library-panels_other": "",
+      "recording-rules_other": "",
+      "subfolders_other": "",
+      "variables_other": ""
+    },
     "delete-folder": {
       "read-only-message": "このフォルダを削除するには、リポジトリからフォルダを削除してください。"
     },
@@ -5111,6 +5133,24 @@
         "deleted-newest": "削除済み（新しい順）",
         "deleted-oldest": "削除済み（古い順）"
       }
+    }
+  },
+  "browse-resources": {
+    "feedback": {
+      "find": "",
+      "layout": "",
+      "missing": "",
+      "other": "",
+      "question": "",
+      "skip": "",
+      "slow": "",
+      "thanks": ""
+    },
+    "redirect": {
+      "dashboards": "",
+      "feedback": "",
+      "notebooks": "",
+      "switch-to-classic-view": ""
     }
   },
   "candlestick": {
@@ -6297,6 +6337,8 @@
       "variable-adhoc-enable-group-by": "変数のグループ化オプションを変更",
       "variable-allow-custom-value": "変数でカスタム値を許可する設定を変更",
       "variable-constant-value": "変数の値を変更",
+      "variable-create-folder": "",
+      "variable-create-global": "",
       "variable-custom-all-value": "変数の「すべて」に対応するカスタム値を変更",
       "variable-datasource": "変数のデータソースを変更",
       "variable-datasource-name-filter": "変数名のフィルターを変更",
@@ -6547,12 +6589,6 @@
     },
     "modes": {
       "agent-edit": "エージェントによる編集中",
-      "composer": "Composer",
-      "composer-description": "対象を指定してAssistantに質問できます。",
-      "composer-no-permission": "このダッシュボードを編集する権限が必要です。",
-      "composer-opening": "Composerを開いています…",
-      "composer-save-first": "Composerを使用する前に、ダッシュボードを保存してください。",
-      "composer-unsupported": "現在、このダッシュボードではComposerを利用できません。",
       "current": "ダッシュボードのモード：{{mode}}",
       "discard": "変更を破棄",
       "discard-body": "最後に保存した状態のダッシュボードに戻ります。",
@@ -7062,6 +7098,27 @@
         },
         "remove": "削除",
         "required-by": "{{names}}で必須",
+        "scope": {
+          "changed-while-creating": "",
+          "create-description": "",
+          "create-folder": "",
+          "create-global": "",
+          "creating": "",
+          "dashboard": "",
+          "dashboard-description": "",
+          "folder": "",
+          "folder-description": "",
+          "folder-note": "",
+          "global": "",
+          "global-description": "",
+          "global-note": "",
+          "keep-on-dashboard": "",
+          "label": "",
+          "name-taken-folder": "",
+          "name-taken-global": "",
+          "name-taken-in-dashboard-folder": "",
+          "not-added": ""
+        },
         "selection-options": {
           "allow-custom-values": "カスタム値の入力を許可",
           "allow-custom-values-description": "ユーザーが値を入力できるようにします",
@@ -7684,16 +7741,14 @@
         "discard": "破棄",
         "keep-working": "作業を続ける",
         "save": "保存",
-        "stop-and-leave": "停止して終了",
+        "save-as-copy": "",
         "stop-and-switch": "停止して切り替える",
         "text": {
           "composer-stop-editing": "Assistantは引き続きこのダッシュボードに変更を加えています。表示モードに切り替えると、編集が停止します。すでに加えられた変更は保持されます。",
-          "leave-composer": "Assistantは引き続きこのダッシュボードを編集しています。Composerを終了すると、編集処理も停止します。すでに加えられた変更は保持されます。",
           "save-changes-question": "変更内容を保存しますか？"
         },
         "title": {
           "composer-stop-editing": "表示モードに切り替えますか？",
-          "leave-composer": "Composerを終了しますか？",
           "unsaved-changes": "未保存の変更"
         }
       },
@@ -8709,6 +8764,8 @@
       "editable-description": "すべての編集を無効にするには、読み取り専用に設定します。変更を有効にするには、ダッシュボードを再読み込みしてください",
       "editable-label": "編集可能",
       "folder-label": "フォルダ",
+      "hide-controls-in-kiosk-description": "",
+      "hide-controls-in-kiosk-label": "",
       "panel-options-graph-tooltip-description": "さまざまなパネルでヒントとホバーハイライトの動作を制御します。変更を有効にするには、ダッシュボードを再読み込みしてください",
       "panel-options-graph-tooltip-label": "グラフのツールチップ",
       "panel-options-label": "パネルオプション",
@@ -9061,6 +9118,14 @@
       "current-value": "現在の値: {{currentValue}} ",
       "label-state-name": "状態名"
     }
+  },
+  "detail-rows": {
+    "cancel": "",
+    "edit": "",
+    "edit-field": "",
+    "no": "",
+    "save": "",
+    "yes": ""
   },
   "dimensions": {
     "background-size-editor": {
@@ -13358,6 +13423,9 @@
     },
     "clear": {
       "title": "すべてをクリア"
+    },
+    "toggle-menu": {
+      "aria-label": ""
     }
   },
   "nav": {
@@ -14059,6 +14127,10 @@
       "confirm-title": "未保存のパネルの変更"
     },
     "sidebar": {
+      "comments": {
+        "title": "",
+        "tooltip": ""
+      },
       "outline": {
         "title": "概要",
         "tooltip": "コンテンツのアウトライン"
@@ -14349,6 +14421,52 @@
     }
   },
   "org": {
+    "dashboard-preferences": {
+      "auto-refresh": {
+        "description": "",
+        "label": "",
+        "off": ""
+      },
+      "chain": "",
+      "cursor-sync": {
+        "crosshair": "",
+        "description": "",
+        "label": "",
+        "off": "",
+        "tooltip": ""
+      },
+      "discard": "",
+      "group": {
+        "loading": "",
+        "panels": "",
+        "refresh": "",
+        "time": ""
+      },
+      "intervals": {
+        "description": "",
+        "invalid": "",
+        "label": ""
+      },
+      "intro": "",
+      "load-error": "",
+      "preload": {
+        "description": "",
+        "label": ""
+      },
+      "row": {
+        "default": "",
+        "revert": "",
+        "set-for": "",
+        "unsaved": ""
+      },
+      "save": "",
+      "time-range": {
+        "description": "",
+        "label": ""
+      },
+      "title": "",
+      "unsaved_other": ""
+    },
     "new-org-page": {
       "create": "作成",
       "description": "各組織には独自のダッシュボード、データソース、設定があり、これらは組織間で共有できません。ユーザーは複数の組織に所属することがありますが、複数組織はマルチテナント展開で最もよく使用されます。",
@@ -14367,6 +14485,10 @@
     },
     "select-org-page": {
       "description": "別の組織に招待されました！今使用したい組織を選択してください。この設定は後からいつでも変更できます。"
+    },
+    "settings-tabs": {
+      "dashboards": "",
+      "general": ""
     },
     "user-invite-form": {
       "back": "戻る",
@@ -14903,9 +15025,38 @@
       "text-disabled": "無効"
     },
     "plugin-docs": {
+      "breadcrumb-label": "",
+      "callout": {
+        "caution": "",
+        "important": "",
+        "note": "",
+        "tip": "",
+        "warning": ""
+      },
+      "copy-code": "",
+      "empty": {
+        "title": ""
+      },
+      "error": {
+        "title": ""
+      },
+      "grafana-com-link": "",
+      "loading": "",
+      "nav-heading": "",
+      "nav-version": "",
       "newer-only": {
         "link": "",
         "title": ""
+      },
+      "not-found": {
+        "link": "",
+        "title": ""
+      },
+      "unsupported": {
+        "title": ""
+      },
+      "video": {
+        "play": ""
       }
     },
     "plugin-enterprise-badge": {
@@ -16448,6 +16599,7 @@
       "hide-time-override-tooltip": "相対時間または時間シフトが設定されている場合、パネルヘッダーに表示される時間の上書きを非表示にします。",
       "interval": "間隔",
       "interval-tooltip": "データソースに送信され、$__intervalと$__interval_msで使用される評価間隔。",
+      "invalid-time-span": "",
       "max-data-points": "最大データポイント数",
       "max-data-points-tooltip": "系列あたりの最大データポイント数。一部のデータソースでは直接用いられ、自動間隔の計算に使用されます。",
       "min-interval": "最小間隔",
@@ -16489,15 +16641,22 @@
       "add-query": "クエリを追加",
       "message": "開始するには、クエリ、式、または変換を追加してください"
     },
+    "query-name-input": "",
     "query-options-bar": {
-      "edit-option": "{{label}}を編集",
       "inspect-queries": "クエリを検査",
+      "interval-not-available": "",
       "label": {
         "interval": "間隔",
         "max-data-points": "最大データポイント数",
         "min-interval": "最小間隔",
         "relative-time": "相対時間",
         "time-shift": "時間シフト"
+      },
+      "option-name": {
+        "default": "",
+        "interval-computed": "",
+        "not-set": "",
+        "set": ""
       },
       "placeholder": {
         "no-limit": "上限なし"
@@ -16507,16 +16666,18 @@
     },
     "sidebar": {
       "add": "追加",
-      "add-below": "{{id}}の下に追加",
+      "add-below-card": "",
       "add-expression": "式を追加",
       "add-expression-disabled": "式はダッシュボードのデータソースではサポートされていません",
       "add-query": "クエリを追加",
       "add-saved-query": "保存されたクエリを追加",
       "add-transformation": "変換を追加",
-      "add-transformation-below": "{{id}}の下に変換を追加",
+      "add-transformation-below-card": "",
       "alerts-loading": "アラート",
-      "card-click": "カード{{id}}を選択",
-      "card-multi-select": "カード{{id}}を一括選択に含める",
+      "card-bulk-select": "",
+      "card-state-disabled": "",
+      "card-state-error": "",
+      "card-state-hidden": "",
       "data": "データ",
       "drag-announce-cancel": "",
       "drag-announce-drop": "",
@@ -16559,7 +16720,8 @@
     },
     "transformation-name": {
       "auto-placeholder": "（自動）",
-      "edit": "変換名を編集"
+      "edit": "変換名を編集",
+      "input": ""
     },
     "validation": {
       "duplicate-name": "クエリ名はすでに存在します",
@@ -16700,6 +16862,13 @@
       "interval-selected": "自動更新の間隔を設定",
       "turned-off": "自動更新オフ"
     }
+  },
+  "request-state": {
+    "action-error": "",
+    "forbidden": "",
+    "load-error": "",
+    "loading": "",
+    "not-found": ""
   },
   "return-to-previous": {
     "button": {
@@ -17360,6 +17529,13 @@
       "label-none": "なし",
       "label-value": "値"
     },
+    "color-style-options": {
+      "label-default": "",
+      "label-fixed": "",
+      "label-gradient": "",
+      "label-solid": "",
+      "label-wash": ""
+    },
     "comparison": {
       "basis": "",
       "down": "",
@@ -17380,6 +17556,8 @@
       "label-percent": ""
     },
     "description-graph-mode": "統計パネルグラフ/スパークラインモード",
+    "description-label-text": "",
+    "description-show-label": "",
     "description-text-mode": "名前と値を表示するか、名前のみを表示するかを制御",
     "graph-mode": {
       "options": {
@@ -17394,10 +17572,14 @@
     "name-color-modcolor-mode-options": {
       "label": "カラーモード"
     },
+    "name-color-style": "",
     "name-comparison": "",
     "name-comparison-value": "",
+    "name-fixed-color": "",
     "name-graph-mode": "グラフモード",
+    "name-label-text": "",
     "name-layout": "",
+    "name-show-label": "",
     "name-show-percent-change": "変化率を表示",
     "name-size": "",
     "name-text-alignment": "テキストの配置",
@@ -17409,13 +17591,36 @@
       "label-same-as-value": "値と同じ",
       "label-standard": "標準"
     },
+    "placeholder-label-text": "",
     "presets": {
+      "bands": "",
+      "bands-desc": "",
+      "bands-wash": "",
+      "bands-wash-desc": "",
+      "columns": "",
+      "columns-desc": "",
+      "columns-wash": "",
+      "columns-wash-desc": "",
       "horizontal-threshold-value": "水平のしきい値",
       "horizontal-threshold-value-desc": "水平、しきい値に基づく値の色、スパークラインなし",
       "horizontal-threshold-value-sparkline": "水平、しきい値、スパークライン付き",
       "horizontal-threshold-value-sparkline-desc": "水平、しきい値に基づく値の色、面スパークライン",
+      "large": "",
+      "large-desc": "",
+      "large-wash": "",
+      "large-wash-desc": "",
       "list": "リスト",
       "list_desc": "コンパクトな水平リスト、中央揃え、名前と値、スパークライン",
+      "medium": "",
+      "medium-desc": "",
+      "medium-tall": "",
+      "medium-tall-desc": "",
+      "medium-wash": "",
+      "medium-wash-desc": "",
+      "small": "",
+      "small-desc": "",
+      "small-wash": "",
+      "small-wash-desc": "",
       "threshold-background": "しきい値の背景",
       "threshold-background-desc": "しきい値に基づく背景色、スパークラインなし",
       "threshold-background-sparkline": "しきい値の背景、スパークライン付き",
@@ -17430,6 +17635,10 @@
     "quick-edits": {
       "calculation": "計算方法",
       "color": "色",
+      "label-from-data": "",
+      "label-hidden": "",
+      "label-text": "",
+      "show-label": "",
       "text": "テキスト",
       "text-title-size": "タイトルのサイズ",
       "text-value-size": "値のサイズ"
@@ -17734,7 +17943,7 @@
           "manage-members-and-settings": "メンバーと設定を管理"
         },
         "text": {
-          "settings": "設定"
+          "team-details": ""
         }
       },
       "team-folders": {
@@ -17748,7 +17957,9 @@
         }
       },
       "text": {
-        "members": "メンバー"
+        "members": "メンバー",
+        "preferences": "",
+        "roles": ""
       }
     },
     "create-team": {
@@ -17780,12 +17991,25 @@
       "pro-tip": "管理を容易にするために、ユーザーではなくチームにフォルダとダッシュボードの権限を割り当てます。<2>詳細はこちら</2>",
       "title": "まだチームを作成していません"
     },
+    "team-details": {
+      "delete-button": "",
+      "email": "",
+      "external-uid": "",
+      "managed-externally": "",
+      "members": "",
+      "name": "",
+      "no": "",
+      "numerical-identifier": "",
+      "provisioned": "",
+      "provisioned-scim": "",
+      "uid": ""
+    },
     "team-group-sync": {
       "add-group": "グループを追加",
       "add-group-button": "グループを追加",
       "aria-label-remove": "グループ{{groupName}}を削除",
+      "description": "",
       "external-group-id": "外部グループID",
-      "external-group-sync": "外部グループ同期",
       "label-add-external-group": "外部グループを追加",
       "title-there-external-groups": "同期できる外部グループはありません",
       "tooltip-add-external-group": "LDAPグループの例：{{example}}"
@@ -17805,6 +18029,7 @@
         "delete-modal-text": "この操作により、チーム「<1>{{ teamName }}</1>」が削除されます。",
         "title-edit-team": "チームを編集",
         "tooltip-delete-button": "{{teamName}}を削除",
+        "tooltip-delete-provisioned": "",
         "tooltip-edit-team": "チームを編集"
       },
       "failed-to-check-folders": "チームがフォルダを所有しているかどうかの確認に失敗しました。再度お試しください。",
@@ -17823,16 +18048,15 @@
           "name": "名前",
           "path": "完全なパス"
         }
-      }
+      },
+      "title": ""
     },
-    "team-settings": {
-      "description-email": "これはオプションで、主にチームプロフィールのアバター設定（Gravatarサービス経由）に使用されます",
-      "label-email": "メールアドレス",
-      "label-name": "名前",
-      "label-numerical-identifier": "数値ID",
-      "label-role": "ロール",
-      "label-team-details": "チーム詳細",
-      "save": "チームの詳細を保存"
+    "team-permissions": {
+      "permission-tooltip": ""
+    },
+    "team-roles": {
+      "empty": "",
+      "unavailable": ""
     }
   },
   "text": {
@@ -17871,11 +18095,15 @@
     "editor": {
       "aria-label-content": "テキストの内容",
       "aria-label-mode": "テキストモード：{{mode}}",
+      "css-file": "",
+      "css-size-warning": "",
+      "edit-file": "",
       "feedback": "フィードバックを送信",
       "footer-line-numbers": "行番号",
       "format-bold": "B",
       "format-heading": "H",
       "format-italic": "I",
+      "formatting-actions": "",
       "language-plaintext": "プレーンテキスト",
       "mode-code": "コード",
       "mode-html": "HTML",
