@@ -42,8 +42,6 @@ declare module "@openfeature/core" {
     | "alertingUIUseFullyCompatBackendFilters"
     | "createAlertRuleFromPanel"
     | "dashboardNewLayouts"
-    | "dashboards.libraryPanelRepeatFromServerResolution"
-    | "dashboards.publicDashboardBadgeFromApi"
     | "dashboards.disableLiveSaveNotices"
     | "disableScriptedDashboards"
     | "dashboard.notebooks"

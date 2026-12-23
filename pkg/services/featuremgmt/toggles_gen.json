@@ -2146,7 +2146,8 @@
       "metadata": {
         "name": "dashboards.libraryPanelRepeatFromServerResolution",
         "resourceVersion": "1791320467097",
-        "creationTimestamp": "2026-10-06T21:01:07Z"
+        "creationTimestamp": "2026-10-06T21:01:07Z",
+        "deletionTimestamp": "2026-12-23T19:50:55Z"
       },
       "spec": {
         "description": "Migrates a library panel repeat on the frontend only when the server did not already resolve it, instead of deciding from dashboard sharing state",
@@ -2160,7 +2161,8 @@
       "metadata": {
         "name": "dashboards.publicDashboardBadgeFromApi",
         "resourceVersion": "1791322319214",
-        "creationTimestamp": "2026-10-06T21:31:59Z"
+        "creationTimestamp": "2026-10-06T21:31:59Z",
+        "deletionTimestamp": "2026-12-23T19:50:55Z"
       },
       "spec": {
         "description": "Resolves the dashboard toolbar public-share badge from the public dashboards API instead of the access.isPublic field on /dto",

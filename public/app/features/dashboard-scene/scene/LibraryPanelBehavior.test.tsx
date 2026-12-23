@@ -275,46 +275,9 @@ describe('LibraryPanelBehavior', () => {
     expect(queryRunner?.state?.dataLayerFilter?.panelId).toBe(dashboardPanelId);
   });
 
-  // Repeat carried on the library panel definition is migrated onto the enclosing DashboardGridItem.
-  // Under dynamic dashboards repeat is owned by the panel instance instead, so the migration is
-  // skipped — except for public and scripted dashboards, whose migrations still run in the frontend.
   describe('repeat migration', () => {
     afterEach(() => {
       setTestFlags({});
-    });
-
-    it('migrates repeat onto the grid item for legacy dashboards', async () => {
-      setTestFlags({ dashboardNewLayouts: false });
-
-      const { gridItem } = await buildTestSceneWithLibraryPanel({ repeat: 'server' });
-
-      expect(gridItem.state.variableName).toBe('server');
-      expect(gridItem.state.repeatDirection).toBe('h');
-      expect(gridItem.state.maxPerRow).toBe(4);
-    });
-
-    it('skips the migration for dynamic dashboards', async () => {
-      const { gridItem } = await buildTestSceneWithLibraryPanel({ repeat: 'server' });
-
-      expect(gridItem.state.variableName).toBeUndefined();
-    });
-
-    it('still migrates for a public dashboard', async () => {
-      const { gridItem } = await buildTestSceneWithLibraryPanel({
-        repeat: 'server',
-        meta: { publicDashboardEnabled: true },
-      });
-
-      expect(gridItem.state.variableName).toBe('server');
-    });
-
-    it('still migrates for a scripted dashboard', async () => {
-      const { gridItem } = await buildTestSceneWithLibraryPanel({
-        repeat: 'server',
-        meta: { fromScript: true },
-      });
-
-      expect(gridItem.state.variableName).toBe('server');
     });
 
     it('leaves the grid item alone when the library panel has no repeat', async () => {
@@ -357,15 +320,7 @@ describe('LibraryPanelBehavior', () => {
     });
   });
 
-  describe('repeat migration with dashboards.libraryPanelRepeatFromServerResolution enabled', () => {
-    beforeEach(() => {
-      setTestFlags({ [FlagKeys.DashboardsLibraryPanelRepeatFromServerResolution]: true });
-    });
-
-    afterEach(() => {
-      setTestFlags({});
-    });
-
+  describe('repeat migration from server resolution', () => {
     it('migrates repeat onto the grid item when the server did not resolve it', async () => {
       const { gridItem } = await buildTestSceneWithLibraryPanel({
         repeat: 'server',
@@ -476,23 +431,22 @@ describe('LibraryPanelBehavior', () => {
   });
 
   describe('horizontal repeat width', () => {
-    beforeEach(() => {
-      setTestFlags({ dashboardNewLayouts: false });
-    });
-
-    afterEach(() => {
-      setTestFlags({});
-    });
-
     it('expands a migrated horizontal repeat to the full grid width', async () => {
-      const { gridItem } = await buildTestSceneWithLibraryPanel({ repeat: 'server' });
+      const { gridItem } = await buildTestSceneWithLibraryPanel({
+        repeat: 'server',
+        meta: { libraryPanelRepeatUnresolved: true },
+      });
 
       expect(gridItem.state.repeatDirection).toBe('h');
       expect(gridItem.state.width).toBe(24);
     });
 
     it('keeps the grid item width for a migrated vertical repeat', async () => {
-      const { gridItem } = await buildTestSceneWithLibraryPanel({ repeat: 'server', repeatDirection: 'v' });
+      const { gridItem } = await buildTestSceneWithLibraryPanel({
+        repeat: 'server',
+        repeatDirection: 'v',
+        meta: { libraryPanelRepeatUnresolved: true },
+      });
 
       expect(gridItem.state.repeatDirection).toBe('v');
       expect(gridItem.state.width).toBe(10);
@@ -501,7 +455,7 @@ describe('LibraryPanelBehavior', () => {
     it('re-renders the grid after expanding a migrated horizontal repeat', async () => {
       const forceRender = jest.spyOn(SceneGridLayout.prototype, 'forceRender');
 
-      await buildTestSceneWithLibraryPanel({ repeat: 'server' });
+      await buildTestSceneWithLibraryPanel({ repeat: 'server', meta: { libraryPanelRepeatUnresolved: true } });
 
       // A single clone keeps the grid item's height, so performRepeat does not re-render the grid
       // and the new width would never be laid out.
@@ -510,8 +464,6 @@ describe('LibraryPanelBehavior', () => {
     });
 
     it('expands a horizontal repeat migrated under server resolution', async () => {
-      setTestFlags({ [FlagKeys.DashboardsLibraryPanelRepeatFromServerResolution]: true });
-
       const { gridItem } = await buildTestSceneWithLibraryPanel({
         repeat: 'server',
         meta: { libraryPanelRepeatUnresolved: true },
