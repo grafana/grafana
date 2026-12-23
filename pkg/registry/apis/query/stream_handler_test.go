@@ -163,7 +163,7 @@ func TestQueryDatasourcesStreaming(t *testing.T) {
 			builder.QueryDatasources(rec, req)
 
 			if tt.recording {
-				assert.Equal(t, 1.0, testutil.ToFloat64(builder.ruleRequests.WithLabelValues("recording", "single_prometheus_instant", "none")))
+				assert.Equal(t, 1.0, testutil.ToFloat64(builder.ruleRequests.WithLabelValues("recording", "1", "1", "0", "instant", "prometheus")))
 			} else {
 				assert.Zero(t, testutil.CollectAndCount(builder.ruleRequests))
 			}

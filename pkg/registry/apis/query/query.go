@@ -5,10 +5,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math/rand/v2"
 	"net/http"
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
@@ -354,8 +356,13 @@ func handleQueryOrStream(
 		if ruleType != models.RuleTypeRecording && ruleType != models.RuleTypeAlerting {
 			ruleType = "unknown"
 		}
-		inputs, expression := ruleQueryShape(pq.mReq.Queries)
-		b.ruleRequests.WithLabelValues(string(ruleType), inputs, expression).Inc()
+		shape := describeRuleQuery(pq.mReq.Queries)
+		b.ruleRequests.WithLabelValues(string(ruleType), countBucket(shape.datasourceCount, 3),
+			countBucket(shape.queryCount, 5), countBucket(shape.expressionCount, 5),
+			shape.queryType, shape.datasourceType).Inc()
+		if (shape.expressionCount > 0 || shape.queryCount > 1) && rand.IntN(ruleLogSampleInterval) == 0 {
+			defer shape.logSample(b.log, ruleType, pq.mReq.Queries, time.Now())
+		}
 	}
 
 	accept := httpreq.Header.Get("Accept")
@@ -397,47 +404,6 @@ func handleQueryOrStream(
 
 	qdr, err = handlePreparedQuery(ctx, pq, b.concurrentQueryLimit)
 	return qdr, false, err
-}
-
-// ruleQueryShape counts datasource queries, including hidden ones, independently of
-// expression nodes. A join inside PromQL is still a single datasource query.
-func ruleQueryShape(queries []*simplejson.Json) (inputs, expression string) {
-	inputs, expression = "none", "none"
-	for _, q := range queries {
-		ds := q.Get("datasource")
-		uid := ds.Get("uid").MustString()
-		if uid == "" {
-			uid = ds.MustString() // legacy string datasource
-		}
-		node := expr.NodeTypeFromDatasourceUID(uid)
-		if node == expr.TypeDatasourceNode {
-			switch {
-			case inputs != "none":
-				inputs = "multiple"
-			case ds.Get("type").MustString() != datasources.DS_PROMETHEUS:
-				inputs = "single_other"
-			case q.Get("instant").MustBool() && !q.Get("range").MustBool():
-				inputs = "single_prometheus_instant"
-			default:
-				inputs = "single_prometheus_other"
-			}
-			continue
-		}
-
-		// Only use command names recognized by the expression engine as label values.
-		kind := "unknown"
-		if node == expr.TypeCMDNode {
-			if cmd, err := expr.GetExpressionCommandType(q.MustMap()); err == nil {
-				kind = cmd.String()
-			}
-		}
-		if expression == "none" {
-			expression = kind
-		} else if expression != kind {
-			expression = "mixed"
-		}
-	}
-	return inputs, expression
 }
 
 type rawResponderWrapper struct {
