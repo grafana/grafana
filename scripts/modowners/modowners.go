@@ -156,10 +156,8 @@ func modules(fileSystem fs.FS, logger *log.Logger, args []string) error {
 
 func hasCommonElement(a []string, b []string) bool {
 	for _, u := range a {
-		for _, v := range b {
-			if u == v {
-				return true
-			}
+		if slices.Contains(b, u) {
+			return true
 		}
 	}
 	return false
