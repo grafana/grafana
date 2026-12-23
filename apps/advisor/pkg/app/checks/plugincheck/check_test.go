@@ -2,6 +2,7 @@ package plugincheck
 
 import (
 	"context"
+	"slices"
 	"testing"
 
 	"github.com/grafana/grafana-app-sdk/logging"
@@ -244,12 +245,7 @@ type mockPluginPreinstall struct {
 }
 
 func (m *mockPluginPreinstall) IsPinned(pluginID string) bool {
-	for _, p := range m.pinned {
-		if p == pluginID {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(m.pinned, pluginID)
 }
 
 type mockProvisionedPlugins struct {

@@ -763,12 +763,7 @@ func dropDependencyParent(plugin *pluginsv0alpha1.Plugin, parentID string) {
 }
 
 func hasDependencyParent(plugin *pluginsv0alpha1.Plugin, parentID string) bool {
-	for _, existing := range parseDependencyParents(plugin.Annotations) {
-		if existing == parentID {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(parseDependencyParents(plugin.Annotations), parentID)
 }
 
 func setAnnotation(plugin *pluginsv0alpha1.Plugin, key, value string) {

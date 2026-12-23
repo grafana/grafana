@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -268,12 +269,7 @@ func (r *githubRepository) checkBranchProtection(ctx context.Context) *provision
 }
 
 func (r *githubRepository) hasWriteWorkflow() bool {
-	for _, w := range r.config.Spec.Workflows {
-		if w == provisioning.WriteWorkflow {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(r.config.Spec.Workflows, provisioning.WriteWorkflow)
 }
 
 func (r *githubRepository) History(ctx context.Context, path, ref string) ([]provisioning.HistoryItem, error) {
