@@ -341,4 +341,5 @@ func TestResponseCollector_ConcurrentWrites(t *testing.T) {
 	}
 }
 
-func ptrFloat(v float64) *float64 { return &v }
+//go:fix inline
+func ptrFloat(v float64) *float64 { return new(v) }

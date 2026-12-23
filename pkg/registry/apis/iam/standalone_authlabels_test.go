@@ -135,7 +135,8 @@ type linkRow struct {
 	created           int64
 }
 
-func ptr(v int64) *int64 { return &v }
+//go:fix inline
+func ptr(v int64) *int64 { return new(v) }
 
 func searchPage(total int64, withLinkCreated bool, rows ...linkRow) *resourcepb.ResourceSearchResponse {
 	return searchPageExact(total, true, withLinkCreated, rows...)

@@ -1754,7 +1754,7 @@ func TestCascadeDelete_OneSyncWalkHoldsAFolderAtATime(t *testing.T) {
 		store.replayUpdate = map[string]bool{"root": true}
 		s, _ := newDashboardCascade(store, &fakeCascadeSearcher{})
 		options := forceDelete()
-		options.Preconditions = &metav1.Preconditions{ResourceVersion: ptr.To("1")}
+		options.Preconditions = &metav1.Preconditions{ResourceVersion: new("1")}
 
 		_, _, err := s.Delete(ctxWithNamespace(), "root", nil, options)
 		require.Error(t, err)
@@ -2470,8 +2470,8 @@ func TestCascadeDelete_FinalizerFolderChecksContentsAccess(t *testing.T) {
 		s := &cascadeDeleteStorage{Storage: store, accessClient: &recordingAccessClient{}}
 
 		for _, pre := range []*metav1.Preconditions{
-			{ResourceVersion: ptr.To("6")},
-			{UID: ptr.To(apitypes.UID("other"))},
+			{ResourceVersion: new("6")},
+			{UID: new(apitypes.UID("other"))},
 		} {
 			opts := forceDelete()
 			opts.Preconditions = pre
@@ -2481,7 +2481,7 @@ func TestCascadeDelete_FinalizerFolderChecksContentsAccess(t *testing.T) {
 		}
 
 		opts := forceDelete()
-		opts.Preconditions = &metav1.Preconditions{ResourceVersion: ptr.To("7")}
+		opts.Preconditions = &metav1.Preconditions{ResourceVersion: new("7")}
 		_, _, err := s.Delete(ctxWithNamespace(), "root", nil, opts)
 		require.NoError(t, err)
 		require.Equal(t, []string{"root"}, store.deleted)
@@ -2684,7 +2684,7 @@ func TestCascadeDelete_FinalizerFolderChecksContentsAccess(t *testing.T) {
 
 		kept := newStore()
 		s = &cascadeDeleteStorage{Storage: kept, accessClient: &recordingAccessClient{}}
-		opts := &metav1.DeleteOptions{Preconditions: &metav1.Preconditions{ResourceVersion: ptr.To("7")}}
+		opts := &metav1.DeleteOptions{Preconditions: &metav1.Preconditions{ResourceVersion: new("7")}}
 		_, _, err = s.Delete(requesterCtx(), "child", nil, opts)
 		require.NoError(t, err)
 		require.Equal(t, []string{"child"}, kept.deleted)

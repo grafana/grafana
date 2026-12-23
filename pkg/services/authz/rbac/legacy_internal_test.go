@@ -12,7 +12,6 @@ import (
 	"github.com/grafana/authlib/types"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc"
-	"k8s.io/utils/ptr"
 
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/services/accesscontrol"
@@ -141,7 +140,7 @@ func TestLegacyCheckInternalIdentityValidation(t *testing.T) {
 		{
 			name: "global user evaluation",
 			modify: func(r *legacyclient.LegacyCheckRequest) {
-				r.RequesterOrgID = ptr.To(int64(accesscontrol.GlobalOrgID))
+				r.RequesterOrgID = new(int64(accesscontrol.GlobalOrgID))
 			},
 		},
 		{
@@ -232,7 +231,7 @@ func TestLegacyCheckInternalClientPreservesUserGrants(t *testing.T) {
 
 	allowed, err := client.LegacyCheck(t.Context(), legacyclient.LegacyCheckRequest{
 		Namespace:      types.OrgNamespaceFormatter(legacyInternalTestOrgID),
-		RequesterOrgID: ptr.To[int64](legacyInternalTestOrgID),
+		RequesterOrgID: new(legacyInternalTestOrgID),
 		Subject:        subject,
 		Evaluator:      accesscontrol.EvalPermission("dashboards:create"),
 	})

@@ -320,8 +320,10 @@ func getUnionField[T ~string](m map[string]interface{}, key string) *T {
 }
 
 // Helper function to create int64 pointer
+//
+//go:fix inline
 func int64Ptr(i int64) *int64 {
-	return &i
+	return new(i)
 }
 
 // isTemplateVariable checks if a string is a Grafana template variable reference
@@ -605,7 +607,7 @@ func convertToRowsLayout(ctx context.Context, panels []interface{}, dsIndexProvi
 						element, name, err := buildElement(ctx, collapsedPanelMap, dsIndexProvider)
 						if err == nil {
 							elements[name] = element
-							rowElements = append(rowElements, buildGridItemKind(ctx, collapsedPanelMap, name, int64Ptr(yOffsetInRows(collapsedPanelMap, legacyRowY)), leIndexProvider))
+							rowElements = append(rowElements, buildGridItemKind(ctx, collapsedPanelMap, name, new(yOffsetInRows(collapsedPanelMap, legacyRowY)), leIndexProvider))
 						}
 					}
 				}
@@ -626,7 +628,7 @@ func convertToRowsLayout(ctx context.Context, panels []interface{}, dsIndexProvi
 				if currentRow.Spec.Layout.GridLayoutKind != nil {
 					currentRow.Spec.Layout.GridLayoutKind.Spec.Items = append(
 						currentRow.Spec.Layout.GridLayoutKind.Spec.Items,
-						buildGridItemKind(ctx, panelMap, elementName, int64Ptr(yOffsetInRows(panelMap, legacyRowY)), leIndexProvider),
+						buildGridItemKind(ctx, panelMap, elementName, new(yOffsetInRows(panelMap, legacyRowY)), leIndexProvider),
 					)
 				}
 			} else {
