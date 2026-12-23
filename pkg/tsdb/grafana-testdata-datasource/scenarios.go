@@ -1544,7 +1544,7 @@ func parseLabelsString(labelText string, seriesIndex int) data.Labels {
 
 	tags := make(data.Labels)
 
-	for _, keyval := range strings.Split(text, ",") {
+	for keyval := range strings.SplitSeq(text, ",") {
 		idx := strings.Index(keyval, "=")
 		key := strings.TrimSpace(keyval[:idx])
 		val := strings.TrimSpace(keyval[idx+1:])
