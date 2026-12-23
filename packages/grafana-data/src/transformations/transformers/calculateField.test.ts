@@ -1000,13 +1000,62 @@ describe('calculateField transformer w/ timeseries', () => {
     };
 
     const series = toDataFrame({
-      fields: [{ name: 'x', type: FieldType.number, values: [100, 100, null, 1, 1, 1] }],
+      fields: [{ name: 'x', type: FieldType.number, values: [90, 30, null, 6, 6] }],
     });
 
     await expect(transformDataFrame([cfg], [series])).toEmitValuesWith((received) => {
-      expect(received[0][0].fields[1].values).toEqual([100, 100, 100, 1, 1, 1]);
+      expect(received[0][0].fields[1].values).toEqual([90, 60, 30, 6, 6]);
     });
   });
+
+  it('calculates trailing moving average across consecutive nulls', async () => {
+    const cfg = {
+      id: DataTransformerID.calculateField,
+      options: {
+        mode: CalculateFieldMode.WindowFunctions,
+        window: {
+          windowAlignment: WindowAlignment.Trailing,
+          field: 'x',
+          windowSize: 2,
+          windowSizeMode: WindowSizeMode.Fixed,
+          reducer: ReducerID.mean,
+        },
+      },
+    };
+
+    const series = toDataFrame({
+      fields: [{ name: 'x', type: FieldType.number, values: [5, null, null, 4] }],
+    });
+
+    await expect(transformDataFrame([cfg], [series])).toEmitValuesWith((received) => {
+      expect(received[0][0].fields[1].values).toEqual([5, 5, 0, 4]);
+    });
+  });
+
+  it('calculates trailing moving average with window size 1 when a null is present', async () => {
+    const cfg = {
+      id: DataTransformerID.calculateField,
+      options: {
+        mode: CalculateFieldMode.WindowFunctions,
+        window: {
+          windowAlignment: WindowAlignment.Trailing,
+          field: 'x',
+          windowSize: 1,
+          windowSizeMode: WindowSizeMode.Fixed,
+          reducer: ReducerID.mean,
+        },
+      },
+    };
+
+    const series = toDataFrame({
+      fields: [{ name: 'x', type: FieldType.number, values: [5, null, 3] }],
+    });
+
+    await expect(transformDataFrame([cfg], [series])).toEmitValuesWith((received) => {
+      expect(received[0][0].fields[1].values).toEqual([5, 0, 3]);
+    });
+  });
+
   it('throws error when calculating moving average if window size < 1', async () => {
     const cfg = {
       id: DataTransformerID.calculateField,
