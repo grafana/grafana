@@ -17724,6 +17724,7 @@
     "description-graph-mode": "Stat panel graph / sparkline mode",
     "description-label-text": "Replaces the name from the data. Leave empty to use the name.",
     "description-show-label": "Show the name above the value",
+    "description-show-value": "Show the value below the name",
     "description-text-mode": "Control if name and value is displayed or just name",
     "graph-mode": {
       "options": {
@@ -17747,6 +17748,7 @@
     "name-layout": "Layout",
     "name-show-label": "Show label",
     "name-show-percent-change": "Show percent change",
+    "name-show-value": "Show value",
     "name-size": "Size",
     "name-text-alignment": "Text alignment",
     "name-text-mode": "Text mode",

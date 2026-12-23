@@ -16,6 +16,7 @@ export interface SeriesLayout {
 
 const MIN_COLUMN_WIDTH = 176;
 const COLUMN_HEIGHT: Record<StatSize, number> = { small: 144, medium: 128, large: 208 };
+const NAME_ONLY_HEIGHT = 24;
 
 const BADGE_MARGIN = 4;
 const LAYOUT_PADDING = 16;
@@ -30,7 +31,12 @@ export function getMinBandHeight(size: StatSize): number {
   return Math.ceil(2 * LAYOUT_PADDING + textHeight);
 }
 
-export function getSeriesLayout(size: StatSize, format: StatLayoutFormat, count: number): SeriesLayout {
+export function getSeriesLayout(
+  size: StatSize,
+  format: StatLayoutFormat,
+  count: number,
+  nameOnly = false
+): SeriesLayout {
   if (count <= 1) {
     return { orientation: VizOrientation.Vertical, format };
   }
@@ -48,7 +54,7 @@ export function getSeriesLayout(size: StatSize, format: StatLayoutFormat, count:
     orientation: VizOrientation.Vertical,
     format: size === 'large' ? 'tall' : 'wide',
     minWidth: MIN_COLUMN_WIDTH,
-    minHeight: COLUMN_HEIGHT[size],
+    minHeight: nameOnly ? NAME_ONLY_HEIGHT : COLUMN_HEIGHT[size],
     wrap: true,
   };
 }
