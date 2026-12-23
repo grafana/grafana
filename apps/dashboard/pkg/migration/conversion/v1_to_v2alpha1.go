@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"strconv"
 	"strings"
 
@@ -2449,9 +2450,7 @@ func buildVizConfig(panelMap map[string]interface{}) dashv2alpha1.DashboardVizCo
 	options := make(map[string]interface{})
 	if opts, ok := panelMap["options"].(map[string]interface{}); ok {
 		// Deep copy options to avoid modifying the original
-		for k, v := range opts {
-			options[k] = v
-		}
+		maps.Copy(options, opts)
 	}
 
 	// Handle Angular panel migrations
