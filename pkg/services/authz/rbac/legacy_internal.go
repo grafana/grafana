@@ -17,6 +17,7 @@ import (
 	"github.com/grafana/grafana/pkg/services/authn"
 	authzv1 "github.com/grafana/grafana/pkg/services/authz/proto/v1"
 	"github.com/grafana/grafana/pkg/services/org"
+	"github.com/grafana/grafana/pkg/services/sqlstore"
 )
 
 type embeddedLegacyCheckServer struct {
@@ -55,6 +56,10 @@ type legacyResolverCallerContext struct {
 func (c legacyResolverCallerContext) Value(key any) any {
 	if value := c.Context.Value(key); value != nil {
 		return value
+	}
+	if _, ok := key.(sqlstore.ContextSessionKey); ok {
+		// The RPC handler can outlive the caller's transaction after cancellation.
+		return nil
 	}
 	return c.caller.Value(key)
 }

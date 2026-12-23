@@ -188,7 +188,7 @@ func legacyScopeCacheable(ctx context.Context, resolver accesscontrol.ScopeAttri
 	if sqlstore.IsInTransaction(ctx) || req.globalIdentity != nil || req.internalRequester != nil {
 		return false
 	}
-	// The resolver may inherit this transaction after its requester is loaded.
+	// Forwarded caller metadata may still reflect uncommitted changes.
 	if clientCtx := inprocgrpc.ClientContext(ctx); clientCtx != nil && sqlstore.IsInTransaction(clientCtx) {
 		return false
 	}
