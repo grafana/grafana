@@ -12,7 +12,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apiserver/pkg/storage"
 
-	"github.com/grafana/grafana-app-sdk/app"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
 	"github.com/grafana/grafana/pkg/storage/unified/resource"
 )
 
@@ -24,15 +24,19 @@ const (
 )
 
 // AddFieldLabelConversions lets gvk be listed and watched by the selectable
-// fields kind declares. The API server checks every field selector against the
+// fields the version of kind that gvk names declares. The API server checks every field selector against the
 // scheme before it lists, and without this it accepts only metadata.name and
 // metadata.namespace. A field may be selected with or without a leading dot,
 // whichever way the kind declares it, and is passed on without one.
-func AddFieldLabelConversions(scheme *runtime.Scheme, gvk schema.GroupVersionKind, kind app.ManifestVersionKind) error {
-	if len(kind.SelectableFields) == 0 {
+func AddFieldLabelConversions(scheme *runtime.Scheme, gvk schema.GroupVersionKind, kind manifest.KindDefinition) error {
+	version, ok := kind.Versions[gvk.Version]
+	if !ok {
+		return fmt.Errorf("kind %s has no version %s", gvk.Kind, gvk.Version)
+	}
+	if len(version.SelectableFields) == 0 {
 		return nil
 	}
-	selectable := selectableFields(kind)
+	selectable := selectableFields(version.SelectableFields)
 	return scheme.AddFieldLabelConversionFunc(gvk, func(label, value string) (string, string, error) {
 		path := resource.SelectableFieldPath(label)
 		if path == fieldName || path == fieldNamespace || slices.Contains(selectable, path) {
@@ -42,11 +46,11 @@ func AddFieldLabelConversions(scheme *runtime.Scheme, gvk schema.GroupVersionKin
 	})
 }
 
-// selectableFields are the fields kind declares, as resource.SelectableFieldPath
-// writes them.
-func selectableFields(kind app.ManifestVersionKind) []string {
-	fields := make([]string, 0, len(kind.SelectableFields))
-	for _, f := range kind.SelectableFields {
+// selectableFields are the declared selectable fields, as
+// resource.SelectableFieldPath writes them.
+func selectableFields(declared []string) []string {
+	fields := make([]string, 0, len(declared))
+	for _, f := range declared {
 		fields = append(fields, resource.SelectableFieldPath(f))
 	}
 	return fields

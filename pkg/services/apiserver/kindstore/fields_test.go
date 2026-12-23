@@ -13,8 +13,8 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 
-	"github.com/grafana/grafana-app-sdk/app"
 	pluginproto "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/v3/plugin"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
 	clientv3 "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
 )
 
@@ -23,7 +23,7 @@ func TestAddFieldLabelConversions(t *testing.T) {
 
 	t.Run("a kind without selectable fields keeps the default conversion", func(t *testing.T) {
 		scheme := runtime.NewScheme()
-		require.NoError(t, AddFieldLabelConversions(scheme, gvk, app.ManifestVersionKind{Kind: "Thing"}))
+		require.NoError(t, AddFieldLabelConversions(scheme, gvk, testKind(gvk, manifest.KindDefinition{}, manifest.VersionedKindDefinition{})))
 		_, _, err := scheme.ConvertFieldLabel(gvk, "spec.foo", "bar")
 		require.Error(t, err)
 		_, _, err = scheme.ConvertFieldLabel(gvk, "metadata.name", "a")
@@ -32,9 +32,9 @@ func TestAddFieldLabelConversions(t *testing.T) {
 
 	t.Run("declared fields are accepted, and nothing else", func(t *testing.T) {
 		scheme := runtime.NewScheme()
-		require.NoError(t, AddFieldLabelConversions(scheme, gvk, app.ManifestVersionKind{
-			Kind: "Thing", SelectableFields: []string{"spec.foo", "spec.nested.count"},
-		}))
+		require.NoError(t, AddFieldLabelConversions(scheme, gvk, testKind(gvk, manifest.KindDefinition{}, manifest.VersionedKindDefinition{
+			SelectableFields: []string{"spec.foo", "spec.nested.count"},
+		})))
 		for _, label := range []string{"metadata.name", "metadata.namespace", "spec.foo", "spec.nested.count"} {
 			gotLabel, gotValue, err := scheme.ConvertFieldLabel(gvk, label, "v")
 			require.NoError(t, err, label)
@@ -51,9 +51,9 @@ func TestAddFieldLabelConversions(t *testing.T) {
 func TestAddFieldLabelConversionsWithALeadingDot(t *testing.T) {
 	gvk := schema.GroupVersionKind{Group: "example-app", Version: "v1", Kind: "Thing"}
 	scheme := runtime.NewScheme()
-	require.NoError(t, AddFieldLabelConversions(scheme, gvk, app.ManifestVersionKind{
-		Kind: "Thing", SelectableFields: []string{".spec.foo"},
-	}))
+	require.NoError(t, AddFieldLabelConversions(scheme, gvk, testKind(gvk, manifest.KindDefinition{}, manifest.VersionedKindDefinition{
+		SelectableFields: []string{".spec.foo"},
+	})))
 	for _, label := range []string{"spec.foo", ".spec.foo"} {
 		got, _, err := scheme.ConvertFieldLabel(gvk, label, "v")
 		require.NoError(t, err, label)
@@ -106,13 +106,10 @@ func TestSelectableAttrs(t *testing.T) {
 
 func TestNewSelectsBySelectableFields(t *testing.T) {
 	gvk := schema.GroupVersionKind{Group: "example-app", Version: "v1alpha1", Kind: "TestKind"}
-	kindWith := func(selectable ...string) app.ManifestVersionKind {
-		return app.ManifestVersionKind{
-			Kind: "TestKind", Plural: "TestKinds", Resource: "testkinds", Scope: "Namespaced",
-			SelectableFields: selectable,
-		}
+	kindWith := func(selectable ...string) manifest.KindDefinition {
+		return testKind(gvk, manifest.KindDefinition{}, manifest.VersionedKindDefinition{SelectableFields: selectable})
 	}
-	matches := func(t *testing.T, kind app.ManifestVersionKind, selector fields.Selector) bool {
+	matches := func(t *testing.T, kind manifest.KindDefinition, selector fields.Selector) bool {
 		t.Helper()
 		opts, _ := newStoreOpts(t, gvk)
 		s, err := New(gvk, kind, nil, nil, opts, nil)
@@ -150,7 +147,7 @@ func TestNewSelectsBySelectableFields(t *testing.T) {
 			return nil, nil
 		})
 		for name, tc := range map[string]struct {
-			kind    app.ManifestVersionKind
+			kind    manifest.KindDefinition
 			convert clientv3.ConversionClient
 			want    bool
 		}{
@@ -159,7 +156,9 @@ func TestNewSelectsBySelectableFields(t *testing.T) {
 			"selectable fields only":           {kindWith("spec.foo"), nil, false},
 		} {
 			opts, scoped := newStoreOpts(t, gvk)
-			tc.kind.Conversion = tc.convert != nil
+			if tc.convert != nil {
+				tc.kind.Hooks = pluginConversion
+			}
 			_, err := New(gvk, tc.kind, nil, tc.convert, opts, nil)
 			require.NoError(t, err, name)
 			require.Equal(t, tc.want, scoped.FieldSelectorsAfterDecode, name)
@@ -169,10 +168,7 @@ func TestNewSelectsBySelectableFields(t *testing.T) {
 
 func TestDeleteCollectionRefusesSelectableFields(t *testing.T) {
 	gvk := schema.GroupVersionKind{Group: "example-app", Version: "v1alpha1", Kind: "TestKind"}
-	kind := app.ManifestVersionKind{
-		Kind: "TestKind", Plural: "TestKinds", Resource: "testkinds", Scope: "Namespaced",
-		SelectableFields: []string{"spec.foo"},
-	}
+	kind := testKind(gvk, manifest.KindDefinition{}, manifest.VersionedKindDefinition{SelectableFields: []string{"spec.foo"}})
 	opts, _ := newStoreOpts(t, gvk)
 	s, err := New(gvk, kind, nil, nil, opts, nil)
 	require.NoError(t, err)

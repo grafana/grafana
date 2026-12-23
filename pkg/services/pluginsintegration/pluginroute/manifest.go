@@ -107,7 +107,7 @@ func (b *manifestBuilder) InstallSchema(scheme *runtime.Scheme) error {
 			if err := addKind(gv.WithKind(name)); err != nil {
 				return err
 			}
-			if err := kindstore.AddKindDefinitionFieldLabelConversions(scheme, gv.WithKind(name), b.group.Kinds[name]); err != nil {
+			if err := kindstore.AddFieldLabelConversions(scheme, gv.WithKind(name), b.group.Kinds[name]); err != nil {
 				return err
 			}
 			if err := addKind(internalGV.WithKind(name)); err != nil {
@@ -125,12 +125,9 @@ func (b *manifestBuilder) UpdateAPIGroupInfo(apiGroupInfo *genericapiserver.APIG
 	}
 	kinds := make(map[schema.GroupVersionResource]*kindstore.Store)
 
-	defs, err := kindstore.LoadGroupOpenAPIDefinitions(func(name string) spec.Ref {
+	defs := kindstore.LoadOpenAPIDefinitions(func(name string) spec.Ref {
 		return spec.MustCreateRef(name)
 	}, b.group)
-	if err != nil {
-		return err
-	}
 
 	for _, gv := range b.GetGroupVersions() {
 		storage := map[string]rest.Storage{}
@@ -146,7 +143,7 @@ func (b *manifestBuilder) UpdateAPIGroupInfo(apiGroupInfo *genericapiserver.APIG
 			if len(def.Hooks.Conversions) > 0 {
 				conversion = b.clientV3
 			}
-			store, err := kindstore.NewForKindDefinition(gv.WithKind(name), def, admission, conversion, kindstore.Options{
+			store, err := kindstore.New(gv.WithKind(name), def, admission, conversion, kindstore.Options{
 				StorageOptsGetter: opts.StorageOptsGetter,
 				NamespaceReadable: hardcodedNamespaceReadable(b.group.Group, def.Resource),
 			}, defs)

@@ -22,10 +22,7 @@ import (
 func (b *manifestBuilder) GetOpenAPIDefinitions() common.GetOpenAPIDefinitions {
 	return func(ref common.ReferenceCallback) map[string]common.OpenAPIDefinition {
 		base := apppluginV0.GetOpenAPIDefinitions(ref)
-		// The group was checked when the handler was built, so this cannot fail.
-		if defs, err := kindstore.LoadGroupOpenAPIDefinitions(ref, b.group); err == nil {
-			maps.Copy(base, defs)
-		}
+		maps.Copy(base, kindstore.LoadOpenAPIDefinitions(ref, b.group))
 
 		// The route builder needs models for the unstructured Go types.
 		base[openapiutil.GetCanonicalTypeName(unstructured.Unstructured{})] = b.unstructuredOpenAPIDefinition("")

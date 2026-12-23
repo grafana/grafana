@@ -13,8 +13,8 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apiserver/pkg/warning"
 
-	"github.com/grafana/grafana-app-sdk/app"
 	pluginproto "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/v3/plugin"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
 )
 
 type conversionClientFunc func(context.Context, *pluginproto.ConvertObjectsRequest) (*pluginproto.ConvertObjectsResponse, error)
@@ -46,7 +46,7 @@ func TestConversionSerializer(t *testing.T) {
 		}}.Build(), nil
 	})
 	opts, scoped := newStoreOpts(t, gvk)
-	_, err := New(gvk, app.ManifestVersionKind{Kind: gvk.Kind, Plural: "testkinds", Resource: "testkinds", Conversion: true}, nil, client, opts, nil)
+	_, err := New(gvk, testKind(gvk, manifest.KindDefinition{Hooks: pluginConversion}, manifest.VersionedKindDefinition{}), nil, client, opts, nil)
 	require.NoError(t, err)
 	require.NotNil(t, scoped.Serializer)
 	serializer := scoped.Serializer
@@ -83,7 +83,7 @@ func TestConversionSerializer(t *testing.T) {
 	require.Equal(t, 2, calls)
 
 	opts, scoped = newStoreOpts(t, gvk)
-	_, err = New(gvk, app.ManifestVersionKind{Kind: gvk.Kind, Plural: "testkinds", Resource: "testkinds"}, nil, nil, opts, nil)
+	_, err = New(gvk, testKind(gvk, manifest.KindDefinition{}, manifest.VersionedKindDefinition{}), nil, nil, opts, nil)
 	require.NoError(t, err)
 	require.Nil(t, scoped.Serializer)
 }
@@ -153,7 +153,7 @@ func TestConversionSerializerErrors(t *testing.T) {
 			client := conversionClientFunc(func(context.Context, *pluginproto.ConvertObjectsRequest) (*pluginproto.ConvertObjectsResponse, error) {
 				return tc.response, tc.err
 			})
-			_, err := New(gvk, app.ManifestVersionKind{Kind: gvk.Kind, Plural: "testkinds", Resource: "testkinds"}, nil, client, opts, nil)
+			_, err := New(gvk, testKind(gvk, manifest.KindDefinition{}, manifest.VersionedKindDefinition{}), nil, client, opts, nil)
 			require.NoError(t, err)
 			_, err = scoped.Serializer.Decode(t.Context(), []byte(`{"apiVersion":"example-app/v1","kind":"TestKind"}`), nil)
 			require.ErrorContains(t, err, tc.want)

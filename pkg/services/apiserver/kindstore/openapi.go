@@ -8,8 +8,8 @@ import (
 	"k8s.io/kube-openapi/pkg/common"
 	"k8s.io/kube-openapi/pkg/validation/spec"
 
-	"github.com/grafana/grafana-app-sdk/app"
-	"github.com/grafana/grafana-app-sdk/logging"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
+	sdkopenapi "github.com/grafana/grafana-plugin-sdk-go/v3/openapi"
 )
 
 // OpenAPIName is the key a kind's schema is published and looked up under.
@@ -17,49 +17,46 @@ func OpenAPIName(gvk schema.GroupVersionKind) string {
 	return gvk.Group + "." + gvk.Version + "." + gvk.Kind
 }
 
-// LoadOpenAPIDefinitions loads schemas for all served kinds, keyed by the group
-// the plugin is served under. That is not always the manifest's own group: a
-// manifest that declares none is served under the plugin id, and a definition
-// keyed any other way is one no kind can find. The caller decides which group that is.
-func LoadOpenAPIDefinitions(ref common.ReferenceCallback, group string, manifest *app.ManifestData) map[string]common.OpenAPIDefinition {
+// LoadOpenAPIDefinitions loads the schemas of the kinds in every version the
+// group serves. A version that rewrites to another serves that one's kinds,
+// which are loaded under the other version.
+func LoadOpenAPIDefinitions(ref common.ReferenceCallback, group manifest.GroupDefinition) map[string]common.OpenAPIDefinition {
 	defs := map[string]common.OpenAPIDefinition{}
-	if manifest == nil {
-		return defs
-	}
-	for _, version := range manifest.Versions {
-		if !version.Served {
+	for _, version := range group.Versions {
+		if !version.Served || version.Rewrite != "" {
 			continue
 		}
 
-		prefix := group + "." + version.Name
-		for _, kind := range version.Kinds {
-			if kind.Schema == nil {
+		prefix := group.Group + "." + version.Name
+		for _, name := range group.KindNamesForVersion(version.Name) {
+			kindSchema := group.Kinds[name].Versions[version.Name].Schema
+			if kindSchema == nil {
 				continue
 			}
 			gvk := schema.GroupVersionKind{
-				Group:   group,
+				Group:   group.Group,
 				Version: version.Name,
-				Kind:    kind.Kind,
+				Kind:    name,
 			}
-			k, err := kind.Schema.AsKubeOpenAPI(gvk, ref, prefix)
+			k, err := sdkopenapi.KubeDefinitions(kindSchema, gvk, ref, prefix)
 			if err != nil {
-				logging.DefaultLogger.Error("invalid manifest kind schema; the kind will be missing from the OpenAPI spec",
+				logger.Error("invalid manifest kind schema; the kind will be missing from the OpenAPI spec",
 					"gvk", gvk.String(), "error", err)
 				continue
 			}
 			// The SDK drops behavioral Kubernetes extensions during OpenAPI conversion.
 			// Restore the CRD schema markers before validation and field management consume it.
-			data, err := json.Marshal(kind.Schema.AsOpenAPI3SchemasMap())
+			data, err := json.Marshal(kindSchema.AsOpenAPI3SchemasMap())
 			var sources map[string]spec.Schema
 			if err == nil {
 				err = json.Unmarshal(data, &sources)
 			}
 			if err != nil {
-				logging.DefaultLogger.Warn("could not restore merge markers; using the SDK schema", "gvk", gvk.String(), "error", err)
+				logger.Warn("could not restore merge markers; using the SDK schema", "gvk", gvk.String(), "error", err)
 				maps.Copy(defs, k)
 				continue
 			}
-			nameForRef := app.KubeOpenAPIReferenceReplacerFunc(prefix, gvk)
+			nameForRef := manifest.KubeOpenAPIReferenceReplacerFunc(prefix, gvk)
 			for name, source := range sources {
 				target := nameForRef(name)
 				if _, ok := k[target]; !ok {

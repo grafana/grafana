@@ -10,7 +10,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/kube-openapi/pkg/validation/spec"
 
-	"github.com/grafana/grafana-app-sdk/app"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
 )
 
 // structuralFor builds the structural schema for a kind declared inline, the way
@@ -18,22 +18,12 @@ import (
 func structuralFor(t *testing.T, schemas string) (*Store, error) {
 	t.Helper()
 
-	manifest := testManifest(t)
-	manifest.Versions = []app.ManifestVersion{{
-		Name:   "v1alpha1",
-		Served: true,
-		Kinds: []app.ManifestVersionKind{{
-			Kind:   "TestKind",
-			Plural: "TestKinds", Resource: "testkinds",
-			Scope:  "Namespaced",
-			Schema: testVersionSchema(t, schemas),
-		}},
-	}}
+	gvk := schema.GroupVersionKind{Group: "example.ext.grafana.app", Version: "v1alpha1", Kind: "TestKind"}
+	group := testGroup(gvk, testKind(gvk, manifest.KindDefinition{}, manifest.VersionedKindDefinition{Schema: testSchema(t, schemas)}))
 	defs := LoadOpenAPIDefinitions(func(name string) spec.Ref {
 		return spec.MustCreateRef(name)
-	}, manifest.Group, manifest)
+	}, group)
 
-	gvk := schema.GroupVersionKind{Group: manifest.Group, Version: "v1alpha1", Kind: "TestKind"}
 	def, ok := defs[OpenAPIName(gvk)]
 	require.True(t, ok)
 
@@ -181,16 +171,10 @@ func TestStructuralSchemaDefaultsBesideRef(t *testing.T) {
 // Lifting happens on the structural schema alone; the definitions the validator
 // is built from keep their allOf.
 func TestStructuralSchemaLeavesDefinitions(t *testing.T) {
-	manifest := testManifest(t)
-	manifest.Versions = []app.ManifestVersion{{
-		Name: "v1alpha1", Served: true,
-		Kinds: []app.ManifestVersionKind{{
-			Kind: "TestKind", Plural: "TestKinds", Resource: "testkinds", Scope: "Namespaced",
-			Schema: testVersionSchema(t, secureValuesSchema),
-		}},
-	}}
-	defs := LoadOpenAPIDefinitions(func(name string) spec.Ref { return spec.MustCreateRef(name) }, manifest.Group, manifest)
-	def := defs[OpenAPIName(schema.GroupVersionKind{Group: manifest.Group, Version: "v1alpha1", Kind: "TestKind"})]
+	gvk := schema.GroupVersionKind{Group: "example.ext.grafana.app", Version: "v1alpha1", Kind: "TestKind"}
+	group := testGroup(gvk, testKind(gvk, manifest.KindDefinition{}, manifest.VersionedKindDefinition{Schema: testSchema(t, secureValuesSchema)}))
+	defs := LoadOpenAPIDefinitions(func(name string) spec.Ref { return spec.MustCreateRef(name) }, group)
+	def := defs[OpenAPIName(gvk)]
 	before, err := json.Marshal(defs)
 	require.NoError(t, err)
 
@@ -240,23 +224,17 @@ func TestPruneKeepsOpenObjects(t *testing.T) {
 }
 
 func TestOpenObjectsArePublishedAsPreserveUnknownFields(t *testing.T) {
-	manifest := testManifest(t)
-	manifest.Versions = []app.ManifestVersion{{
-		Name:   "v1alpha1",
-		Served: true,
-		Kinds: []app.ManifestVersionKind{{
-			Kind: "TestKind", Plural: "TestKinds", Resource: "testkinds", Scope: "Namespaced",
-			Schema: testVersionSchema(t, `{
+	gvk := schema.GroupVersionKind{Group: "example.ext.grafana.app", Version: "v1alpha1", Kind: "TestKind"}
+	group := testGroup(gvk, testKind(gvk, manifest.KindDefinition{}, manifest.VersionedKindDefinition{
+		Schema: testSchema(t, `{
 				"TestKind":{"type":"object","properties":{"spec":{"$ref":"#/components/schemas/spec"}},"required":["spec"]},
 				"spec":{"type":"object","properties":{
 					"config":{"type":"object","additionalProperties":true},
 					"typed":{"type":"object","additionalProperties":{"type":"string"}}
 				}}
 			}`),
-		}},
-	}}
-	defs := LoadOpenAPIDefinitions(func(name string) spec.Ref { return spec.MustCreateRef(name) }, manifest.Group, manifest)
-	gvk := schema.GroupVersionKind{Group: manifest.Group, Version: "v1alpha1", Kind: "TestKind"}
+	}))
+	defs := LoadOpenAPIDefinitions(func(name string) spec.Ref { return spec.MustCreateRef(name) }, group)
 	var found bool
 	for name, def := range defs {
 		if name == OpenAPIName(gvk) {
@@ -314,11 +292,11 @@ func TestOpenAPIDefinitionSurvivesUnsupportedMergeMarkerSource(t *testing.T) {
 		`{"type":"object","discriminator":{"propertyName":"kind"}}`,
 	} {
 		t.Run(property, func(t *testing.T) {
-			manifest := testManifest(t)
-			version := &manifest.Versions[0]
-			version.Kinds[0].Schema = testVersionSchema(t, `{"TestKind":{"type":"object","properties":{"spec":`+property+`}}}`)
-			defs := LoadOpenAPIDefinitions(func(name string) spec.Ref { return spec.MustCreateRef(name) }, manifest.Group, manifest)
-			gvk := schema.GroupVersionKind{Group: manifest.Group, Version: version.Name, Kind: "TestKind"}
+			gvk := schema.GroupVersionKind{Group: "example.ext.grafana.app", Version: "v0alpha1", Kind: "TestKind"}
+			group := testGroup(gvk, testKind(gvk, manifest.KindDefinition{}, manifest.VersionedKindDefinition{
+				Schema: testSchema(t, `{"TestKind":{"type":"object","properties":{"spec":`+property+`}}}`),
+			}))
+			defs := LoadOpenAPIDefinitions(func(name string) spec.Ref { return spec.MustCreateRef(name) }, group)
 			require.Contains(t, defs[OpenAPIName(gvk)].Schema.Properties, "spec")
 		})
 	}

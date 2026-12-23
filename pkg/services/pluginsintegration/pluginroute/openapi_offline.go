@@ -7,7 +7,6 @@ import (
 
 	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
 	"github.com/grafana/grafana/pkg/plugins"
-	"github.com/grafana/grafana/pkg/services/apiserver/kindstore"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/kube-openapi/pkg/spec3"
 )
@@ -51,8 +50,8 @@ func BuildOpenAPI(pluginID string, group manifest.GroupDefinition, version strin
 			pluginID, version, strings.Join(versions, ", "))
 	}
 
-	if err := kindstore.CheckGroupDefinition(group); err != nil {
-		return nil, fmt.Errorf("plugin %q: %w", pluginID, err)
+	if err := checkServable(pluginID, group); err != nil {
+		return nil, err
 	}
 	b := &manifestBuilder{
 		pluginID: pluginID,
