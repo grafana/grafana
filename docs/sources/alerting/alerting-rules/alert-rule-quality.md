@@ -96,9 +96,8 @@ Grafana enforces quality requirements when you create or update an alert rule in
 Moving a rule to another folder or evaluation group counts as an update.
 The ruler API skips enforcement when pausing a rule is the only change. Resuming a rule can still be rejected.
 
-Grafana doesn't enforce requirements on writes from file provisioning or Git Sync.
-Grafana also doesn't enforce requirements on the default Prometheus import path, even when you leave the imported rules editable.
-These rules can still have quality findings. Later edits through a supported path are subject to enforcement.
+Grafana doesn't enforce requirements on writes from file provisioning or Git Sync, or on requests to the Prometheus conversion API that don't set `X-Disable-Provenance`.
+The resulting rules can still have quality findings.
 
 ## Team policies
 
