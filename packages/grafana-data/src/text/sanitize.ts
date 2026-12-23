@@ -127,6 +127,10 @@ function sanitizeUntrustedSVGContent(unsanitizedString: string): string {
     RETURN_DOM_FRAGMENT: true,
   });
 
+  if (fragment === null) {
+    return '';
+  }
+
   const container = document.createElement('div');
   container.appendChild(fragment);
   for (const root of container.querySelectorAll(':scope > svg')) {

@@ -1,6 +1,6 @@
 module github.com/grafana/grafana/pkg/storage/unified/resourcepb
 
-go 1.26.12
+go 1.27.5
 
 require (
 	google.golang.org/grpc v1.84.0

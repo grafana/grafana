@@ -1,6 +1,6 @@
 module github.com/grafana/grafana/pkg/util/sqlite
 
-go 1.26.12
+go 1.27.5
 
 require modernc.org/sqlite v1.61.0
 

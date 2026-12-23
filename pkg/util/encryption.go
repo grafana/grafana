@@ -136,7 +136,7 @@ func Encrypt(payload []byte, secret string) ([]byte, error) {
 		return nil, err
 	}
 
-	//nolint:staticcheck
+	//nolint:staticcheck,gosec // Legacy CFB format. The IV is filled from rand.Reader above.
 	stream := cipher.NewCFBEncrypter(block, iv)
 	stream.XORKeyStream(ciphertext[saltLength+aes.BlockSize:], payload)
 
