@@ -37,7 +37,7 @@ export function NotebookSceneControls({ model, stickyOffset, onHeightChange }: P
   const controlsRef = useRef<HTMLDivElement>(null);
   const visualRefreshEnabled = useFlagGrafanaVisualDesignRefresh();
   const styles = useStyles2(getStyles);
-  const { timePicker, refreshPicker, isEditing, uid } = model.useState();
+  const { timePicker, refreshPicker, isEditing, uid, title } = model.useState();
   const { chrome } = useGrafana();
   const { kioskMode } = chrome.useState();
   // A display someone has put a notebook on: everything you would act on goes away — the star, save
@@ -81,7 +81,7 @@ export function NotebookSceneControls({ model, stickyOffset, onHeightChange }: P
           <NotebookSaveStatus autosave={model.autosave} reserveSpace={isEditing} />
           {/* The first button, but after the status: the space that one keeps is mostly blank, and would leave the
               star on its own to the left of a gap. */}
-          <NotebookStarButton uid={uid} scene={model} />
+          <NotebookStarButton uid={uid} title={title} />
           {isEditing && <NotebookEditHistoryControls history={model.editHistory} />}
         </>
       )}

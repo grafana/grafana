@@ -1,4 +1,5 @@
 import { createMemoryHistory } from 'history';
+import { NOTEBOOK_KIND } from 'test/helpers/testWithNotebooks';
 import { testWithStarsUser } from 'test/helpers/testWithStarsUser';
 import { act, fireEvent, render, screen, waitFor, within } from 'test/test-utils';
 
@@ -516,8 +517,8 @@ describe('NotebookToolbar', () => {
 
     // Seeded under the notebook kind: the star shows, and goes, only if the button reads and writes that kind.
     it('shows a starred notebook as a favorite, and unstars it', async () => {
-      setMockStarred('dashboard.grafana.app', 'Notebook', ['nb1']);
-      const { user } = render(<NotebookStarButton uid="nb1" scene={buildScene()} />);
+      setMockStarred(NOTEBOOK_KIND.group, NOTEBOOK_KIND.kind, ['nb1']);
+      const { user } = render(<NotebookStarButton uid="nb1" title="Q2 latency regression" />);
 
       await user.click(await screen.findByRole('button', { name: 'Unmark "Q2 latency regression" as favorite' }));
 
@@ -527,7 +528,7 @@ describe('NotebookToolbar', () => {
     });
 
     it('is disabled before the notebook exists, and says why on hover', async () => {
-      const { user } = render(<NotebookStarButton uid={undefined} scene={buildScene()} />);
+      const { user } = render(<NotebookStarButton uid={undefined} title="Q2 latency regression" />);
       const star = screen.getByRole('button', { name: 'Mark as favorite' });
 
       expect(star).toBeDisabled();

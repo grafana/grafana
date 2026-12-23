@@ -16,16 +16,18 @@ export const NOTEBOOK_KIND = {
  * `afterEach` test, so a test can take either away for itself.
  */
 export const testWithNotebooks = () => {
-  let permissions: typeof contextSrv.user.permissions;
+  let replaced: { restore: () => void };
 
   testWithFlags({ [FlagKeys.DashboardNotebooks]: true });
 
   beforeEach(() => {
-    permissions = contextSrv.user.permissions;
-    contextSrv.user.permissions = { ...permissions, [AccessControlAction.NotebooksRead]: true };
+    replaced = jest.replaceProperty(contextSrv.user, 'permissions', {
+      ...contextSrv.user.permissions,
+      [AccessControlAction.NotebooksRead]: true,
+    });
   });
 
   afterEach(() => {
-    contextSrv.user.permissions = permissions;
+    replaced.restore();
   });
 };

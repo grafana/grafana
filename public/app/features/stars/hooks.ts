@@ -7,13 +7,13 @@ import { type DashboardQueryResult, type SearchRow } from 'app/features/search/s
 import { useDispatch } from 'app/types/store';
 
 import { refetchStarred, useSearchStarredQuery } from './api';
-import { refetchStarredKindSearch, useStarredKindSearchQuery } from './kindSearch';
+import { refetchStarredEndpointKinds, useSearchStarredEndpointKindsQuery } from './kindSearch';
 import { getStarredEndpointKinds, STARRED_INDEX_KINDS, type StarredKind } from './kinds';
 import { byTitle, canUseStars, findStarredNames, STAR_SET_SUBSCRIPTION, userStarsFieldSelector } from './utils';
 
 /**
  * Get starred items from the app platform API. `skip` leaves the request unmade for a view that does not need the
- * stars yet; `data` is undefined until they are read.
+ * stars yet; `data` is undefined until they are read, and a skipped read is not loading.
  */
 export const useStarredItems = (group: string, kind: string, { skip = false }: { skip?: boolean } = {}) => {
   const canStar = canUseStars();
@@ -46,8 +46,8 @@ export const useStarredItems = (group: string, kind: string, { skip = false }: {
   return {
     ...response,
     data: starredItems,
-    // Ensure isLoading is true when data is undefined (still loading or uninitialized)
-    isLoading: starredItems === undefined ? true : response.isLoading,
+    // Loading until the stars are read. A skipped read is not on its way, so it is not loading
+    isLoading: !skip && starredItems === undefined,
   };
 };
 
@@ -121,26 +121,29 @@ export const useStarredSearch = ({ refetchOnMountOrArgChange }: { refetchOnMount
   // A set without an object of these kinds is searched too, with no request: its empty rows replace those of the
   // set before
   const { names } = useStarredNames(kinds);
-  const kindSearch = useStarredKindSearchQuery(names ?? skipToken, { refetchOnMountOrArgChange, refetchOnFocus: true });
+  const endpoints = useSearchStarredEndpointKindsQuery(names ?? skipToken, {
+    refetchOnMountOrArgChange,
+    refetchOnFocus: true,
+  });
 
   const rows = useMemo((): SearchRow[] | undefined => {
-    if (!kindSearch.data?.length) {
+    if (!endpoints.data?.length) {
       return indexed.rows;
     }
     // Each search answers in its own order; sorted together, every kind reads as one list
-    return [...(indexed.rows ?? []), ...kindSearch.data].sort(byTitle);
-  }, [indexed.rows, kindSearch.data]);
+    return [...(indexed.rows ?? []), ...endpoints.data].sort(byTitle);
+  }, [indexed.rows, endpoints.data]);
   const dispatch = useDispatch();
   const { refetch: refetchIndexed } = indexed;
   const refetch = useCallback(() => {
     refetchIndexed();
-    dispatch(refetchStarredKindSearch());
+    dispatch(refetchStarredEndpointKinds());
   }, [refetchIndexed, dispatch]);
 
   return {
     rows,
     // Until there is a row to show or both searches have answered
-    loading: !rows?.length && (indexed.loading || kindSearch.isLoading),
+    loading: !rows?.length && (indexed.loading || endpoints.isLoading),
     error: indexed.error,
     refetch,
   };

@@ -30,20 +30,15 @@ import { NotebookDeletedEvent } from '../scene/events';
 import { transformNotebookSceneToSaveModel } from '../serialization/transformNotebookSceneToSaveModel';
 import { NOTEBOOKS_BASE_URL, notebookShareUrl } from '../urls';
 
-interface Props {
-  uid?: string;
-  scene: NotebookScene;
-}
-
 /**
  * The notebook view's action cluster: copy link, the edit toggle, and the "more actions" kebab
  * (export, IRM, delete). Embedded inline in the scene's own controls row (`NotebookScene.tsx`).
  *
  * Rendered for a notebook that does not exist yet as well, so that creating one by typing does not
- * push the document down once a uid shows up. Copy link and the kebab need a notebook that
- * exists, so until there is one they are disabled and say why; the edit toggle works either way.
+ * push the document down once a uid shows up. Copy link and the kebab need a notebook that exists,
+ * so until there is one they are disabled and say why; the edit toggle works either way.
  */
-export function NotebookToolbar({ uid, scene }: Props) {
+export function NotebookToolbar({ uid, scene }: { uid?: string; scene: NotebookScene }) {
   return uid ? <NotebookActions uid={uid} scene={scene} /> : <UnavailableActions scene={scene} />;
 }
 
@@ -51,15 +46,18 @@ export function NotebookToolbar({ uid, scene }: Props) {
  * The star, apart from the other actions because it leads the controls row while they end it. Like them it is
  * disabled until the notebook exists, and left out of embedded hosts.
  */
-export function NotebookStarButton({ uid, scene }: Props) {
+export function NotebookStarButton({ uid, title }: { uid?: string; title: string }) {
   const isEmbedded = useIsNotebookEmbedded();
 
-  // A user without stars gets no placeholder either: no button would take its place
-  if (isEmbedded || !canUseStars()) {
+  if (isEmbedded) {
     return null;
   }
 
   if (!uid) {
+    // A user without stars gets no placeholder either: no button would take its place
+    if (!canUseStars()) {
+      return null;
+    }
     // The star button draws its icon a size up
     return <UnavailableAction icon="star" iconSize="lg" label={t('stars.mark-as-starred', 'Mark as favorite')} />;
   }
@@ -71,7 +69,7 @@ export function NotebookStarButton({ uid, scene }: Props) {
       kind={CORE_KINDS.notebook.kind}
       id={uid}
       // An untitled notebook is listed under its uid in the starred lists too
-      title={scene.state.title || uid}
+      title={title || uid}
     />
   );
 }
@@ -199,9 +197,9 @@ function NotebookActions({ uid, scene }: { uid: string; scene: NotebookScene }) 
 }
 
 /**
- * Copy link and the kebab, disabled: there is no notebook to link to, export or delete
- * yet. They keep the sizing of the real ones so that nothing moves when the notebook is created. The
- * edit toggle is the real one throughout — entering edit mode does not require a uid.
+ * Copy link and the kebab, disabled: there is no notebook to link to, export or delete yet. They keep
+ * the sizing of the real ones so that nothing moves when the notebook is created. The edit toggle is
+ * the real one throughout — entering edit mode does not require a uid.
  */
 function UnavailableActions({ scene }: { scene: NotebookScene }) {
   // A draft embed never gets a uid, so this branch renders for its whole session — same rule.

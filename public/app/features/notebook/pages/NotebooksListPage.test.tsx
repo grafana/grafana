@@ -11,6 +11,7 @@ import { contextSrv } from 'app/core/services/context_srv';
 import { AccessControlAction } from 'app/types/accessControl';
 
 import { NotebookAnalytics } from '../analytics/main';
+import { type NotebookListFilterState } from '../analytics/types';
 import { ROWS_PER_PAGE } from '../list/NotebooksTable';
 import {
   useLazyNotebookFieldFacetQuery,
@@ -676,6 +677,11 @@ describe('NotebooksListPage', () => {
       return [makeHit('nb1', 'Checkout error spike', ['errors']), makeHit('nb2', 'Q2 latency regression', ['latency'])];
     }
 
+    /** The filter set an event carries: every filter off, but for the ones given. */
+    function filters(on: Partial<NotebookListFilterState> = {}): NotebookListFilterState {
+      return { queryLength: 0, tagCount: 0, createdByMe: false, starred: false, ...on };
+    }
+
     // One event for a search somebody finished, not one per keystroke. Seven characters going out
     // as seven events is the failure this guards.
     it('reports a committed search once', async () => {
@@ -686,14 +692,7 @@ describe('NotebooksListPage', () => {
 
       await userEvent.type(await screen.findByPlaceholderText('Search notebooks by title...'), 'latency');
 
-      await waitFor(() =>
-        expect(mockListFiltered).toHaveBeenCalledWith('search', {
-          queryLength: 7,
-          tagCount: 0,
-          createdByMe: false,
-          starred: false,
-        })
-      );
+      await waitFor(() => expect(mockListFiltered).toHaveBeenCalledWith('search', filters({ queryLength: 7 })));
       expect(mockListFiltered).toHaveBeenCalledTimes(1);
     });
 
@@ -710,14 +709,7 @@ describe('NotebooksListPage', () => {
       await within(await screen.findByRole('listbox')).findByText('latency');
       await selectOptionInTest(screen.getByLabelText('Tag filter'), /^latency/);
 
-      await waitFor(() =>
-        expect(mockListFiltered).toHaveBeenCalledWith('tag', {
-          queryLength: 0,
-          tagCount: 1,
-          createdByMe: false,
-          starred: false,
-        })
-      );
+      await waitFor(() => expect(mockListFiltered).toHaveBeenCalledWith('tag', filters({ tagCount: 1 })));
       expect(mockListFiltered).toHaveBeenCalledTimes(1);
     });
 
@@ -729,14 +721,7 @@ describe('NotebooksListPage', () => {
 
       await userEvent.click(await screen.findByRole('button', { name: 'Filter by tag latency' }));
 
-      await waitFor(() =>
-        expect(mockListFiltered).toHaveBeenCalledWith('tag', {
-          queryLength: 0,
-          tagCount: 1,
-          createdByMe: false,
-          starred: false,
-        })
-      );
+      await waitFor(() => expect(mockListFiltered).toHaveBeenCalledWith('tag', filters({ tagCount: 1 })));
     });
 
     // Clicking a tag already in the filter narrows nothing, so there is nothing to report. The hook
@@ -757,17 +742,12 @@ describe('NotebooksListPage', () => {
       await userEvent.type(await screen.findByPlaceholderText('Search notebooks by title...'), 'latency');
 
       await waitFor(() =>
-        expect(mockListFiltered).toHaveBeenCalledWith('search', {
-          queryLength: 7,
-          tagCount: 1,
-          createdByMe: false,
-          starred: false,
-        })
+        expect(mockListFiltered).toHaveBeenCalledWith('search', filters({ queryLength: 7, tagCount: 1 }))
       );
       expect(mockListFiltered.mock.calls).toEqual([
-        ['tag', { queryLength: 0, tagCount: 1, createdByMe: false, starred: false }],
+        ['tag', filters({ tagCount: 1 })],
         // The tag is still on, which is the point of sending the whole set rather than the change.
-        ['search', { queryLength: 7, tagCount: 1, createdByMe: false, starred: false }],
+        ['search', filters({ queryLength: 7, tagCount: 1 })],
       ]);
     });
 
@@ -783,12 +763,7 @@ describe('NotebooksListPage', () => {
         await userEvent.click(await screen.findByLabelText('Created by me'));
 
         await waitFor(() =>
-          expect(mockListFiltered).toHaveBeenCalledWith('created_by_me', {
-            queryLength: 0,
-            tagCount: 0,
-            createdByMe: true,
-            starred: false,
-          })
+          expect(mockListFiltered).toHaveBeenCalledWith('created_by_me', filters({ createdByMe: true }))
         );
       } finally {
         contextSrv.user = originalUser;
@@ -809,27 +784,17 @@ describe('NotebooksListPage', () => {
         const checkbox = await screen.findByLabelText('Created by me');
         await userEvent.click(checkbox);
         await waitFor(() =>
-          expect(mockListFiltered).toHaveBeenCalledWith('created_by_me', {
-            queryLength: 0,
-            tagCount: 0,
-            createdByMe: true,
-            starred: false,
-          })
+          expect(mockListFiltered).toHaveBeenCalledWith('created_by_me', filters({ createdByMe: true }))
         );
 
         await userEvent.click(checkbox);
 
         await waitFor(() =>
-          expect(mockListFiltered).toHaveBeenCalledWith('created_by_me', {
-            queryLength: 0,
-            tagCount: 0,
-            createdByMe: false,
-            starred: false,
-          })
+          expect(mockListFiltered).toHaveBeenCalledWith('created_by_me', filters({ createdByMe: false }))
         );
         expect(mockListFiltered.mock.calls).toEqual([
-          ['created_by_me', { queryLength: 0, tagCount: 0, createdByMe: true, starred: false }],
-          ['created_by_me', { queryLength: 0, tagCount: 0, createdByMe: false, starred: false }],
+          ['created_by_me', filters({ createdByMe: true })],
+          ['created_by_me', filters({ createdByMe: false })],
         ]);
       } finally {
         contextSrv.user = originalUser;
@@ -866,25 +831,11 @@ describe('NotebooksListPage', () => {
 
       const searchBox = await screen.findByPlaceholderText('Search notebooks by title...');
       await userEvent.type(searchBox, 'latency');
-      await waitFor(() =>
-        expect(mockListFiltered).toHaveBeenCalledWith('search', {
-          queryLength: 7,
-          tagCount: 0,
-          createdByMe: false,
-          starred: false,
-        })
-      );
+      await waitFor(() => expect(mockListFiltered).toHaveBeenCalledWith('search', filters({ queryLength: 7 })));
 
       await userEvent.clear(searchBox);
 
-      await waitFor(() =>
-        expect(mockListFiltered).toHaveBeenCalledWith('search', {
-          queryLength: 0,
-          tagCount: 0,
-          createdByMe: false,
-          starred: false,
-        })
-      );
+      await waitFor(() => expect(mockListFiltered).toHaveBeenCalledWith('search', filters({ queryLength: 0 })));
     });
 
     // The event says somebody searched, so it goes out with the search rather than waiting for the
@@ -911,12 +862,7 @@ describe('NotebooksListPage', () => {
 
       // Nothing has landed for that request, and the event has already gone out.
       expect(await screen.findByRole('status', { name: 'Loading notebooks' })).toBeInTheDocument();
-      expect(mockListFiltered).toHaveBeenCalledWith('search', {
-        queryLength: 7,
-        tagCount: 0,
-        createdByMe: false,
-        starred: false,
-      });
+      expect(mockListFiltered).toHaveBeenCalledWith('search', filters({ queryLength: 7 }));
       expect(mockListFiltered).toHaveBeenCalledTimes(1);
     });
 
@@ -931,12 +877,7 @@ describe('NotebooksListPage', () => {
       await userEvent.type(await screen.findByPlaceholderText('Search notebooks by title...'), 'latency');
 
       expect(await screen.findByText('Failed to load notebooks')).toBeInTheDocument();
-      expect(mockListFiltered).toHaveBeenCalledWith('search', {
-        queryLength: 7,
-        tagCount: 0,
-        createdByMe: false,
-        starred: false,
-      });
+      expect(mockListFiltered).toHaveBeenCalledWith('search', filters({ queryLength: 7 }));
     });
   });
 });

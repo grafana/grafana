@@ -1,4 +1,5 @@
 import { API_VERSION as NOTEBOOK_API_VERSION } from '@grafana/api-clients/rtkq/dashboard/v2beta1';
+import { getAPIGroup } from '@grafana/runtime';
 import { type KindInfo } from '@grafana/runtime/unstable';
 import { appKindKey, CORE_KINDS, getAppKinds } from 'app/core/kinds/coreKinds';
 import { notebooksAvailable } from 'app/features/notebook/permissions';
@@ -28,9 +29,9 @@ export interface StarredEndpointKind extends StarredKind, Pick<KindInfo, 'resour
   getRoute: NonNullable<KindInfo['getRoute']>;
   /**
    * The version the kind's search endpoint is served at for the current user, or undefined when it is not served
-   * to them. A kind without it is served at the version its API group prefers.
+   * to them.
    */
-  searchVersion?: () => string | undefined;
+  searchVersion: () => Promise<string | undefined>;
 }
 
 /**
@@ -45,25 +46,38 @@ const NOTEBOOK: StarredEndpointKind = {
   searchKind: 'notebook',
   // Its API group prefers a version that does not serve it. The server refuses the search of a user it is not
   // available to, so that search is not made
-  searchVersion: () => (notebooksAvailable() ? NOTEBOOK_API_VERSION : undefined),
+  searchVersion: async () => (notebooksAvailable() ? NOTEBOOK_API_VERSION : undefined),
 };
 
-let registered: readonly KindInfo[] = [];
-let endpointKinds: readonly StarredEndpointKind[] = [NOTEBOOK];
-let allKinds: readonly StarredKind[] = [...STARRED_INDEX_KINDS, ...endpointKinds];
+// The app kinds the lists below were built from; undefined until the first read, which builds them
+let registered: readonly KindInfo[] | undefined;
+let endpointKinds: readonly StarredEndpointKind[] = [];
+let allKinds: readonly StarredKind[] = [];
 
 // Rebuilt when the registry's app kinds changed since the last read, and the same arrays until then: a view
 // memoizes on them, and reads them as the snapshot of the registry it follows
 function readAppKinds() {
   const kinds = getAppKinds();
-  if (kinds.length === registered.length && kinds.every((kind, index) => kind === registered[index])) {
+  if (kinds.length === registered?.length && kinds.every((kind, index) => kind === registered?.[index])) {
     return;
   }
   registered = kinds;
   endpointKinds = [
     NOTEBOOK,
     ...kinds.flatMap((info) =>
-      info.getRoute ? [{ ...info, getRoute: info.getRoute, searchKind: appKindKey(info) }] : []
+      info.getRoute
+        ? [
+            {
+              ...info,
+              getRoute: info.getRoute,
+              searchKind: appKindKey(info),
+              // An app owns its kind's versions, and core reads only the search results, which every version
+              // shares, so the version its API group prefers will do. There is none when the instance does not
+              // serve the group, as when the plugin is not installed, or when API discovery cannot answer
+              searchVersion: async () => (await getAPIGroup(info.group))?.preferredVersion,
+            },
+          ]
+        : []
     ),
   ];
   allKinds = [...STARRED_INDEX_KINDS, ...endpointKinds];

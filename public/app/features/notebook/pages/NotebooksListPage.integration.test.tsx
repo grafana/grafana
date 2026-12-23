@@ -1,4 +1,5 @@
 import { HttpResponse, delay, http } from 'msw';
+import { NOTEBOOK_KIND } from 'test/helpers/testWithNotebooks';
 import { testWithStarsUser } from 'test/helpers/testWithStarsUser';
 import { render, screen, waitFor, act } from 'test/test-utils';
 
@@ -226,7 +227,7 @@ describe('NotebooksListPage (integration)', () => {
     }
 
     it('narrows the list to the starred notebooks, and back when it is cleared', async () => {
-      setMockStarred('dashboard.grafana.app', 'Notebook', ['nb2']);
+      setMockStarred(NOTEBOOK_KIND.group, NOTEBOOK_KIND.kind, ['nb2']);
       const { api, user, checkbox } = await renderTwoNotebooks();
 
       await user.click(checkbox);

@@ -1,6 +1,7 @@
 import { http, HttpResponse } from 'msw';
 import { sendWindowFocus } from 'test/helpers/sendWindowFocus';
 import { testWithAppKind } from 'test/helpers/testWithAppKind';
+import { NOTEBOOK_KIND } from 'test/helpers/testWithNotebooks';
 import { STARS_USER_UID, testWithStarsUser } from 'test/helpers/testWithStarsUser';
 import { act, getWrapper, renderHook, waitFor } from 'test/test-utils';
 
@@ -22,7 +23,7 @@ import { dispatch, store } from 'app/store/store';
 import { itemStarred } from './analytics/main';
 import { invalidateStarredSearch } from './api';
 import { useStarredSearch } from './hooks';
-import { refetchStarredKindSearch } from './kindSearch';
+import { refetchStarredEndpointKinds } from './kindSearch';
 import { starsSrv } from './service';
 import { userStarsFieldSelector } from './utils';
 
@@ -264,7 +265,7 @@ describe('starsSrv error handling', () => {
 
 describe('starsSrv.resourceUpdated and resourceDeleted', () => {
   const DASHBOARD = { group: DASHBOARD_GROUP, kind: 'Dashboard', name: 'dash-one' };
-  const NOTEBOOK = { group: DASHBOARD_GROUP, kind: 'Notebook', name: 'nb-one' };
+  const NOTEBOOK = { group: NOTEBOOK_KIND.group, kind: NOTEBOOK_KIND.kind, name: 'nb-one' };
   const THING = { group: THING_GROUP, kind: THING_KIND, name: 't1' };
   const UNLISTED = { group: 'gone.ext.grafana.app', kind: 'Ghost', name: 'g1' };
 
@@ -276,16 +277,16 @@ describe('starsSrv.resourceUpdated and resourceDeleted', () => {
       searches: [invalidateStarredSearch()],
     },
     {
-      effect: 'searches the kinds with their own search again',
+      effect: 'searches the endpoint kinds again',
       desc: 'a starred notebook',
       ref: NOTEBOOK,
-      searches: [refetchStarredKindSearch()],
+      searches: [refetchStarredEndpointKinds()],
     },
     {
-      effect: 'searches the kinds with their own search again',
+      effect: 'searches the endpoint kinds again',
       desc: 'a starred app object',
       ref: THING,
-      searches: [refetchStarredKindSearch()],
+      searches: [refetchStarredEndpointKinds()],
     },
     { effect: 'searches nothing', desc: 'an object that is not starred', ref: { ...THING, name: 't2' }, searches: [] },
     {

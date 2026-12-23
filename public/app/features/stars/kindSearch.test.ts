@@ -14,7 +14,7 @@ import { appEvents } from 'app/core/app_events';
 import { addKinds } from 'app/core/kinds/coreKinds';
 import { backendSrv } from 'app/core/services/backend_srv';
 
-import { useStarredKindSearchQuery } from './kindSearch';
+import { useSearchStarredEndpointKindsQuery } from './kindSearch';
 
 const { group: GROUP, kind: KIND, version: VERSION, resource: RESOURCE } = MOCK_APP_KIND;
 const THING = 't1';
@@ -28,7 +28,7 @@ testWithAppKind();
 
 /** Searches for the starred objects of the test app kind that have these names. */
 const searchStarred = (names: string[]) =>
-  renderHook(() => useStarredKindSearchQuery([{ kind: 'things.ext.grafana.app/Thing', names }]), {
+  renderHook(() => useSearchStarredEndpointKindsQuery([{ kind: 'things.ext.grafana.app/Thing', names }]), {
     wrapper: getWrapper({}),
   });
 
@@ -42,7 +42,7 @@ const hit = (name: string, title: string) => ({
   fields: { title },
 });
 
-describe('useStarredKindSearchQuery', () => {
+describe('useSearchStarredEndpointKindsQuery', () => {
   afterEach(() => {
     jest.restoreAllMocks();
   });
@@ -124,7 +124,7 @@ describe('useStarredKindSearchQuery', () => {
     server.use(getKindSearchHandler(titled, [{ name: 'x1', title: 'report' }]));
 
     const { result } = renderHook(
-      () => useStarredKindSearchQuery([{ kind: 'titled.ext.grafana.app/Titled', names: ['x1'] }]),
+      () => useSearchStarredEndpointKindsQuery([{ kind: 'titled.ext.grafana.app/Titled', names: ['x1'] }]),
       { wrapper: getWrapper({}) }
     );
 
@@ -337,7 +337,7 @@ describe('useStarredKindSearchQuery', () => {
         getKindSearchHandler(NOTEBOOK_KIND, [{ name: 'nb-1', title: 'Checkout latency' }])
       );
 
-      const { result } = renderHook(() => useStarredKindSearchQuery([{ kind: 'notebook', names: ['nb-1'] }]), {
+      const { result } = renderHook(() => useSearchStarredEndpointKindsQuery([{ kind: 'notebook', names: ['nb-1'] }]), {
         wrapper: getWrapper({}),
       });
 

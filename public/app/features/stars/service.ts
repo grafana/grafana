@@ -1,15 +1,12 @@
 import { isEqual } from 'lodash';
 import { defer, distinctUntilChanged, filter, finalize, from, map, type Observable, of } from 'rxjs';
 
-import { type StarredResourceRef, type StarsSrv } from '@grafana/runtime/unstable';
+import { type StarsSrv } from '@grafana/runtime/unstable';
 import { collectionsAPIv1alpha1 } from 'app/api/clients/collections/v1alpha1';
-import { CORE_KINDS } from 'app/core/kinds/coreKinds';
 import { dispatch, store } from 'app/store/store';
-import { type ThunkResult } from 'app/types/store';
 
-import { invalidateStarredSearch, selectUserStars, setStarred } from './api';
-import { refetchStarredKindSearch } from './kindSearch';
-import { findStarredKind, STARRED_INDEX_KINDS } from './kinds';
+import { searchStarredAfterDelete, searchStarredAfterUpdate, setStarred } from './api';
+import { findStarredKind } from './kinds';
 import { canUseStars, findStarredNames, STAR_SET_SUBSCRIPTION, userStarsFieldSelector } from './utils';
 
 function starred(group: string, kind: string): Observable<readonly string[]> {
@@ -39,35 +36,6 @@ function starred(group: string, kind: string): Observable<readonly string[]> {
   });
 }
 
-/**
- * Searches again for the row of an object after a write to it. A write to an object that is not starred changes no
- * row, so the search is spared.
- */
-const searchAgain =
-  ({ group, kind, name }: StarredResourceRef): ThunkResult<void> =>
-  (dispatch, getState) => {
-    const starredKind = findStarredKind(group, kind);
-    if (!starredKind || !findStarredNames(selectUserStars(getState()), group, kind).includes(name)) {
-      return;
-    }
-    // The dashboard index lists its own kinds; every other kind is searched through its own API
-    dispatch(STARRED_INDEX_KINDS.includes(starredKind) ? invalidateStarredSearch() : refetchStarredKindSearch());
-  };
-
-/**
- * Searches again after an object was deleted. A folder takes its descendants with it, which may be starred though
- * the folder is not, so its deletion searches every starred dashboard and folder again.
- */
-const searchAfterDelete =
-  (ref: StarredResourceRef): ThunkResult<void> =>
-  (dispatch) => {
-    if (findStarredKind(ref.group, ref.kind) === CORE_KINDS.folder) {
-      dispatch(invalidateStarredSearch());
-      return;
-    }
-    dispatch(searchAgain(ref));
-  };
-
 // What analytics names as the origin of a star a plugin makes through the service
 const SERVICE_ORIGIN = 'StarsSrv';
 
@@ -82,6 +50,6 @@ export const starsSrv: StarsSrv = {
   star: (ref) => dispatch(setStarred(ref, true, SERVICE_ORIGIN)),
   unstar: (ref) => dispatch(setStarred(ref, false, SERVICE_ORIGIN)),
   starred,
-  resourceUpdated: (ref) => dispatch(searchAgain(ref)),
-  resourceDeleted: (ref) => dispatch(searchAfterDelete(ref)),
+  resourceUpdated: (ref) => dispatch(searchStarredAfterUpdate(ref)),
+  resourceDeleted: (ref) => dispatch(searchStarredAfterDelete(ref)),
 };

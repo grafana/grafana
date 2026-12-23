@@ -1,3 +1,5 @@
+import { NOTEBOOK_KIND } from 'test/helpers/testWithNotebooks';
+
 import { rangeUtil } from '@grafana/data';
 import { getPanelPlugin } from '@grafana/data/test';
 import { setPluginImportUtils } from '@grafana/runtime';
@@ -767,7 +769,7 @@ describe('NotebookAutosave', () => {
 
   // A starred notebook is listed under its title, and only its saves can say that the title changed.
   describe('the starred lists', () => {
-    const NOTEBOOK = { group: 'dashboard.grafana.app', kind: 'Notebook', name: 'nb-1' };
+    const NOTEBOOK = { group: NOTEBOOK_KIND.group, kind: NOTEBOOK_KIND.kind, name: 'nb-1' };
 
     // Most saves keep it, and each one told of would search the starred lists again.
     it('are not told of a save that keeps the title', async () => {

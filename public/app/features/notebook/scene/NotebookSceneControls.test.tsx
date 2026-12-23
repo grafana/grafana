@@ -137,6 +137,22 @@ describe('NotebookSceneControls', () => {
       expect(screen.queryAllByRole('button', { name: 'Undo' })).toHaveLength(isEditing ? 1 : 0);
     });
 
+    // Starring would fail for them, and a placeholder would hold the place of a button that never comes
+    it.each([
+      { desc: 'a notebook that exists', uid: 'nb1' },
+      { desc: 'a notebook not created yet', uid: undefined },
+    ])('is left out of $desc for a user who has no stars', ({ uid }) => {
+      jest.replaceProperty(contextSrv, 'isSignedIn', false);
+      const scene = buildScene();
+      scene.setState({ uid });
+      activate(scene);
+
+      render(<NotebookSceneControls model={scene} stickyOffset={0} />);
+
+      expect(screen.getByRole('button', { name: /Time range selected/ })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /as favorite/ })).not.toBeInTheDocument();
+    });
+
     it('is left out when embedded', () => {
       const scene = buildScene();
       activate(scene);
