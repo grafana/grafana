@@ -50,11 +50,10 @@ func ErrorStatus(ctx context.Context, err error) *metav1.Status {
 	}
 	// ErrorToAPIStatus uses a non-unwrapping type switch, so unwrap any APIStatus error first
 	// to preserve its HTTP code, reason, details, and public message.
-	var statusErr interface {
-		error
+	if statusErr, ok := errors.AsType[interface {
 		Status() metav1.Status
-	}
-	if errors.As(err, &statusErr) {
+		error
+	}](err); ok {
 		return responsewriters.ErrorToAPIStatus(statusErr)
 	}
 	return responsewriters.ErrorToAPIStatus(err)

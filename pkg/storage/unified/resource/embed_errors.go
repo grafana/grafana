@@ -64,8 +64,7 @@ func SkipEmbeddingProviderRetries(retry grpc.UnaryClientInterceptor) grpc.UnaryC
 			}
 			return err
 		}, opts...)
-		var final finalError
-		if errors.As(err, &final) {
+		if final, ok := errors.AsType[finalError](err); ok {
 			return final.err
 		}
 		return err
