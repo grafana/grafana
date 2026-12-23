@@ -645,7 +645,7 @@ func (srv *ConvertPrometheusSrv) postRuleGroups(c *contextmodel.ReqContext, prom
 	if writesThroughRulesAPI(c.Req.Context()) {
 		err = srv.groups.ReplaceGroups(c.Req.Context(), c.GetOrgID(), grafanaGroups, manager, versionMessage)
 	} else {
-		err = srv.alertRuleService.ReplaceRuleGroups(c.Req.Context(), c.SignedInUser, grafanaGroups, manager, versionMessage)
+		err = srv.alertRuleService.ImportPrometheusRuleGroups(c.Req.Context(), c.SignedInUser, grafanaGroups, manager, versionMessage)
 	}
 	if err != nil {
 		logger.Error("Failed to replace rule groups", "error", err)
