@@ -1545,6 +1545,15 @@ var (
 			Generate:     Generate{React: true},
 		},
 		{
+			Name:         "alerting.ruleQualityBackendChecks",
+			Description:  "Read the alert quality list and score from the backend instead of computing them in the browser.",
+			Stage:        FeatureStageExperimental,
+			Owner:        grafanaAlertingSquad,
+			HideFromDocs: true,
+			Expression:   "false",
+			Generate:     Generate{React: true},
+		},
+		{
 			Name:         "alerting.ruleQualityFixAll",
 			Description:  "Enable bulk fixes for alert rule quality issues on the alert quality page.",
 			Stage:        FeatureStageExperimental,

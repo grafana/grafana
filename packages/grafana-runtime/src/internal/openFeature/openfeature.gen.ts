@@ -32,6 +32,8 @@ export const FlagKeys = {
   AlertingOptimizer: "alerting.optimizer",
   /** Enable the alert quality tab, which surfaces the health of your alert rules and recommends actions to improve them. */
   AlertingRuleQuality: "alerting.ruleQuality",
+  /** Read the alert quality list and score from the backend instead of computing them in the browser. */
+  AlertingRuleQualityBackendChecks: "alerting.ruleQualityBackendChecks",
   /** Enable fixing alert rule quality issues with Grafana Assistant on the alert quality page. */
   AlertingRuleQualityFix: "alerting.ruleQualityFix",
   /** Enable bulk fixes for alert rule quality issues on the alert quality page. */
@@ -549,6 +551,17 @@ export const useFlagAlertingOptimizer = (options?: ReactFlagEvaluationOptions): 
  */
 export const useFlagAlertingRuleQuality = (options?: ReactFlagEvaluationOptions): boolean => {
   return useFlag("alerting.ruleQuality", false, options).value;
+};
+
+/**
+ * Read the alert quality list and score from the backend instead of computing them in the browser.
+ *
+ * **Details:**
+ * - flag key: `alerting.ruleQualityBackendChecks`
+ * - default value: `false`
+ */
+export const useFlagAlertingRuleQualityBackendChecks = (options?: ReactFlagEvaluationOptions): boolean => {
+  return useFlag("alerting.ruleQualityBackendChecks", false, options).value;
 };
 
 /**
