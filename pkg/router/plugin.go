@@ -290,15 +290,15 @@ func loadLocalPluginDefinitions(ctx context.Context, registry sources.Registry, 
 			}
 			return false
 		},
-		Schemas:     schemas,
-		AppManifest: true, // Load manifests
+		Schemas:               schemas,
+		ProjectPluginManifest: true,
 	})
 
 	if err != nil {
 		return nil, fmt.Errorf("error getting list of app plugins: %w", err)
 	}
 	for i := range pluginDefs {
-		preparePluginAPIs(ctx, &pluginDefs[i])
+		loadSettingsManifest(ctx, &pluginDefs[i])
 	}
 	return pluginDefs, nil
 }
@@ -500,6 +500,9 @@ func newPluginSettingsBackend(plugin definition.PluginDefinition, client PluginC
 	id := plugin.JSONData.ID
 	if !IsAppPluginID(id) || len(validation.IsDNS1123Label(id)) > 0 {
 		return nil, fmt.Errorf("plugin %q: invalid app plugin ID for a settings API group", id)
+	}
+	if err := appsettings.ValidateVersions(plugin); err != nil {
+		return nil, err
 	}
 	key, err := pluginManifestKeyData(plugin, nil, "")
 	if err != nil {

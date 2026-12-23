@@ -37,9 +37,12 @@ type Options struct {
 	// NOTE: these will eventually be represented in something like AppManifest
 	Schemas bool
 
-	// Fill in Manifests and Settings, the APIs the plugin declares as app
-	// manifests. The PluginManifest is loaded whatever this says.
+	// AppManifest keeps the legacy inputs for older deployment readers.
 	AppManifest bool
+
+	// ProjectPluginManifest fills Manifests and Settings from the authoritative
+	// plugin APIs for the router, retaining legacy inputs only as a fallback.
+	ProjectPluginManifest bool
 }
 
 func LoadPluginDefinition(ctx context.Context, pluginSources sources.Registry, opts Options) ([]PluginDefinition, error) {
@@ -117,8 +120,8 @@ func loadInfo(rootfs fs.FS, jsondata plugins.JSONData, opts Options) (PluginDefi
 		}
 	}
 
-	loadAPIs(rootfs, &info)
-	if !opts.AppManifest {
+	loadAPIs(rootfs, &info, opts)
+	if !opts.AppManifest && !opts.ProjectPluginManifest {
 		info.Manifests, info.Settings = nil, nil
 	}
 	return info, nil
@@ -128,21 +131,26 @@ func loadInfo(rootfs fs.FS, jsondata plugins.JSONData, opts Options) (PluginDefi
 // must not take down every other plugin's API: this runs during server startup
 // via DI, so the plugin is served without its manifest kinds instead of
 // failing the whole load.
-func loadAPIs(rootfs fs.FS, info *PluginDefinition) {
+func loadAPIs(rootfs fs.FS, info *PluginDefinition, opts Options) {
 	id := info.JSONData.ID
 	plugin, err := LoadPluginManifest(rootfs, id)
-	switch {
-	case err != nil:
+	if err != nil {
 		backend.Logger.Error("Skipping invalid plugin manifest", "pluginId", id, "error", err)
 		return
-	case plugin != nil:
-		info.Plugin = plugin
+	}
+	info.Plugin = plugin
+	if plugin == nil {
+		loadLegacyAPIs(rootfs, info)
+	}
+	if opts.ProjectPluginManifest || (opts.AppManifest && plugin != nil) {
 		if err := info.ApplyPluginManifest(); err != nil {
 			warnOnce("Skipping unsupported plugin APIs", id, err)
 		}
-		return
 	}
+}
 
+func loadLegacyAPIs(rootfs fs.FS, info *PluginDefinition) {
+	id := info.JSONData.ID
 	manifest, err := LoadManifest(rootfs)
 	if err != nil {
 		backend.Logger.Error("Skipping invalid app manifest", "pluginId", id, "error", err)

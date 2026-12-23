@@ -656,6 +656,21 @@ func testDeploymentWithPluginManifest(t *testing.T, plugin string) definition.Pl
 	return decoded
 }
 
+func TestRemoteSettingsVersionMatchesDiscovery(t *testing.T) {
+	p := newTestRemotePlugins(t, PluginDependencies{})
+	entry := testDeploymentWithPluginManifest(t, testPluginManifest)
+	PrepareRemotePlugin(t.Context(), &entry.Definition)
+	_, err := p.SettingsBackend(t.Context(), entry)
+	require.ErrorContains(t, err, `unsupported settings version "v1"`)
+	require.Contains(t, remoteBackend(t, p, entry, false).def.Kinds, "Thing")
+
+	entry = testDeploymentWithPluginManifest(t, strings.ReplaceAll(testPluginManifest, `"v1"`, `"v0alpha1"`))
+	PrepareRemotePlugin(t.Context(), &entry.Definition)
+	backend, err := p.SettingsBackend(t.Context(), entry)
+	require.NoError(t, err)
+	require.Equal(t, entry.Definition.Settings.Versions[0].Name, backend.Group().PreferredVersion.Version)
+}
+
 func TestRemotePluginsPrefersPluginManifest(t *testing.T) {
 	p := newTestRemotePlugins(t, PluginDependencies{})
 	entry := testDeploymentWithPluginManifest(t, testPluginManifest)

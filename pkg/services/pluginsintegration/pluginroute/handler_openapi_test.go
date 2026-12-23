@@ -59,6 +59,16 @@ func TestHandlerDoesNotBuildOpenAPIV2(t *testing.T) {
 	require.Zero(t, b.v2Builds.Load(), "v2 requests must not build a document")
 }
 
+func TestAppSettingsHandlerRejectsUnsupportedVersion(t *testing.T) {
+	plugin := settingsDefinition(testPlugin())
+	require.NoError(t, plugin.LoadSettings())
+	plugin.Settings.Versions[0].Name = "v1"
+
+	h, err := NewAppSettingsHandler(plugin, allowAll(testOptions()))
+	require.ErrorContains(t, err, `unsupported settings version "v1", only v0alpha1 is served`)
+	require.Nil(t, h)
+}
+
 func TestHandlerServesOnlyOpenAPIV3(t *testing.T) {
 	for _, name := range []string{"manifest", "multiple versions", "settings"} {
 		t.Run(name, func(t *testing.T) {

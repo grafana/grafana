@@ -103,6 +103,30 @@ type Builder struct {
 	routes     *settingsRoutes
 }
 
+// ValidateVersions keeps discovery and the settings handler in sync. Legacy
+// apps without a manifest get the built-in settings API.
+func ValidateVersions(plugin definition.PluginDefinition) error {
+	if plugin.Settings == nil && plugin.Plugin == nil {
+		return nil
+	}
+	if plugin.Settings != nil {
+		served := false
+		for _, v := range plugin.Settings.Versions {
+			if !v.Served {
+				continue
+			}
+			if v.Name != apppluginV0.VERSION {
+				return fmt.Errorf("plugin %q: unsupported settings version %q, only %s is served", plugin.JSONData.ID, v.Name, apppluginV0.VERSION)
+			}
+			served = true
+		}
+		if served {
+			return nil
+		}
+	}
+	return fmt.Errorf("plugin %q: settings must serve %s", plugin.JSONData.ID, apppluginV0.VERSION)
+}
+
 func NewBuilder(
 	plugin definition.PluginDefinition,
 	client PluginClient, // will only ever be called with the same plugin id!
@@ -113,6 +137,9 @@ func NewBuilder(
 	tracer tracing.Tracer, // needed for proxy
 	features featuremgmt.FeatureToggles, // needed for proxy
 ) (*Builder, error) {
+	if err := ValidateVersions(plugin); err != nil {
+		return nil, err
+	}
 	if client == nil || contextProvider == nil {
 		return nil, fmt.Errorf("plugin %q: settings require a plugin client and context provider", plugin.JSONData.ID)
 	}

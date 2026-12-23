@@ -190,6 +190,25 @@ func TestLoadInfoPluginManifest(t *testing.T) {
 		require.Equal(t, "legacy.ext.grafana.app", info.Manifests[0].Group)
 	})
 
+	t.Run("the router projects native and converted APIs", func(t *testing.T) {
+		opts := Options{ProjectPluginManifest: true}
+		native, err := loadInfo(fstest.MapFS{
+			pluginAPIManifestFile: &fstest.MapFile{Data: []byte(pluginAPIJSON)},
+		}, app, opts)
+		require.NoError(t, err)
+		require.Len(t, native.Manifests, 1)
+		require.Equal(t, "things.ext.grafana.app", native.Manifests[0].Group)
+		require.NotNil(t, native.Settings)
+		require.Equal(t, "v1", native.Settings.Versions[0].Name)
+
+		converted, err := loadInfo(manifestFS(legacy), app, opts)
+		require.NoError(t, err)
+		require.Len(t, converted.Manifests, 1)
+		require.Equal(t, "legacy.ext.grafana.app", converted.Manifests[0].Group)
+		require.NotNil(t, converted.Settings)
+		require.Contains(t, converted.Settings.Versions[0].OpenAPI.Paths, SettingsProxyRoot+"/upstream")
+	})
+
 	t.Run("converted from plugin.json alone", func(t *testing.T) {
 		info, err := loadInfo(fstest.MapFS{}, app, Options{AppManifest: true})
 		require.NoError(t, err)
