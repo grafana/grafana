@@ -22,7 +22,7 @@ type RuleMutationValidator interface {
 // A nil validator is tolerated so a legacyRuleService built without one, as some
 // tests do, does not panic.
 func (service *legacyRuleService) validateRuleMutations(ctx context.Context, rules []*models.AlertRule, manager utils.ManagerProperties) error {
-	if service.ruleValidator == nil || utils.IsPrometheusRuleConversion(ctx) {
+	if service.ruleValidator == nil {
 		return nil
 	}
 	mutated := make([]*models.AlertRule, 0, len(rules))

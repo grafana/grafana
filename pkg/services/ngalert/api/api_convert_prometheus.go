@@ -642,11 +642,10 @@ func (srv *ConvertPrometheusSrv) postRuleGroups(c *contextmodel.ReqContext, prom
 	}
 
 	// 3. Write the GMA rules, and their rule sequences when they're written through the rules API
-	ctx := utils.WithPrometheusRuleConversion(c.Req.Context())
-	if writesThroughRulesAPI(ctx) {
-		err = srv.groups.ReplaceGroups(ctx, c.GetOrgID(), grafanaGroups, manager, versionMessage)
+	if writesThroughRulesAPI(c.Req.Context()) {
+		err = srv.groups.ReplaceGroups(c.Req.Context(), c.GetOrgID(), grafanaGroups, manager, versionMessage)
 	} else {
-		err = srv.alertRuleService.ReplaceRuleGroups(ctx, c.SignedInUser, grafanaGroups, manager, versionMessage)
+		err = srv.alertRuleService.ImportPrometheusRuleGroups(c.Req.Context(), c.SignedInUser, grafanaGroups, manager, versionMessage)
 	}
 	if err != nil {
 		logger.Error("Failed to replace rule groups", "error", err)
