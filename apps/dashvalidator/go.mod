@@ -1,6 +1,6 @@
 module github.com/grafana/grafana/apps/dashvalidator
 
-go 1.26.12
+go 1.27.5
 
 require (
 	github.com/grafana/authlib/types v0.0.0-20260603144019-18cfcbc9496a
@@ -363,3 +363,5 @@ replace (
 	sigs.k8s.io/controller-runtime => sigs.k8s.io/controller-runtime v0.23.3
 	sigs.k8s.io/structured-merge-diff/v6 => sigs.k8s.io/structured-merge-diff/v6 v6.4.0
 )
+
+exclude k8s.io/client-go v12.0.0+incompatible

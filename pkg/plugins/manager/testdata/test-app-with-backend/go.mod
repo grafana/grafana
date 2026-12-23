@@ -1,6 +1,6 @@
 module github.com/grafana/grafana/pkg/plugins/manager/testdata/test-app-with-backend
 
-go 1.26.12
+go 1.27.5
 
 require github.com/grafana/grafana-plugin-sdk-go v0.292.0
 
