@@ -152,7 +152,10 @@ func narrowDelegated(delegated, restriction []string) []string {
 // covers reports whether a token delegating granted allows everything one
 // delegating requested allows: the same group or one granted's wildcard group
 // matches, the same resource and subresource or any if granted names none, and
-// the same verb or any if granted's is *.
+// the same verb, any if granted's is *, or list if granted's is get, since a
+// list request is also allowed by get. A resource's grant doesn't cover its
+// subresources: authlib lets it only while subresource grants are migrated,
+// and narrowing to one would outlast that.
 func covers(granted, requested string) bool {
 	if granted == requested {
 		return true
@@ -165,7 +168,7 @@ func covers(granted, requested string) bool {
 	if !ok || !groupMatches(g.Group, r.Group) {
 		return false
 	}
-	if g.Verb != "*" && g.Verb != r.Verb {
+	if g.Verb != "*" && g.Verb != r.Verb && (g.Verb != "get" || r.Verb != "list") {
 		return false
 	}
 	return g.Resource == "" || (g.Resource == r.Resource && g.Subresource == r.Subresource)

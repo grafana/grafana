@@ -234,6 +234,7 @@ func TestNarrowDelegated(t *testing.T) {
 		{"a delegated permission", []string{"dashboard.grafana.app/dashboards:get"}, []string{"dashboard.grafana.app/dashboards:get"}},
 		{"a resource of a group", []string{"folder.grafana.app/folders:get"}, []string{"folder.grafana.app/folders:get"}},
 		{"a verb of every verb", []string{"acme.ext.grafana.app/widgets:delete"}, []string{"acme.ext.grafana.app/widgets:delete"}},
+		{"list of get", []string{"dashboard.grafana.app/dashboards:list"}, []string{"dashboard.grafana.app/dashboards:list"}},
 		{"a subresource of a group", []string{"acme.ext.grafana.app/widgets/status:update"}, []string{"acme.ext.grafana.app/widgets/status:update"}},
 		{"a group of a wildcard group", []string{"loki.datasource.grafana.app:get"}, []string{"loki.datasource.grafana.app:get"}},
 		{"a group of a two-segment wildcard group", []string{"inventory.stacks-1.x.grafana.app:get"}, []string{"inventory.stacks-1.x.grafana.app:get"}},
@@ -262,4 +263,7 @@ func TestNarrowDelegated(t *testing.T) {
 			require.Equal(t, tc.want, got)
 		})
 	}
+
+	require.Empty(t, narrowDelegated([]string{"folder.grafana.app/folders:list"}, []string{"folder.grafana.app/folders:get"}),
+		"list doesn't cover get, which allows more")
 }
