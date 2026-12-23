@@ -591,6 +591,7 @@ func TestDashboardAPIBuilder_StandaloneLibraryPanelAdmissionEnforcesAccess(t *te
 				nil,
 				nil,
 				NoopDashboardLifecycleExtras{},
+				NoopNotebookDeleteExtras{},
 			)
 			require.True(t, dashboardBuilder.isStandalone)
 			admissionPlugin := apiserverbuilder.NewAdmissionFromBuilders([]apiserverbuilder.APIGroupBuilder{dashboardBuilder})
@@ -780,6 +781,7 @@ func TestDashboardAPIBuilder_StandaloneLibraryPanelMoveRequiresSourceAndDestinat
 		nil,
 		nil,
 		NoopDashboardLifecycleExtras{},
+		NoopNotebookDeleteExtras{},
 	)
 	admissionPlugin := apiserverbuilder.NewAdmissionFromBuilders([]apiserverbuilder.APIGroupBuilder{dashboardBuilder})
 
@@ -1372,7 +1374,7 @@ func (c *stalledPermissionClient) Delete(ctx context.Context, _ string, _ metav1
 
 func TestDashboardsAPIBuilderCollectsConversionMetrics(t *testing.T) {
 	migration.ResetForTesting()
-	b := NewAPIService(authlib.FixedAccessClient(true), nil, testutil.NewDataSourceProvider(testutil.StandardTestConfig), testutil.NewLibraryElementProvider(), nil, nil, nil, nil, NoopDashboardLifecycleExtras{})
+	b := NewAPIService(authlib.FixedAccessClient(true), nil, testutil.NewDataSourceProvider(testutil.StandardTestConfig), testutil.NewLibraryElementProvider(), nil, nil, nil, nil, NoopDashboardLifecycleExtras{}, NoopNotebookDeleteExtras{})
 
 	reg := prometheus.NewPedanticRegistry()
 	require.NoError(t, reg.Register(b))

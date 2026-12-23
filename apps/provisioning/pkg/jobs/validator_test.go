@@ -807,6 +807,65 @@ func TestValidateJob(t *testing.T) {
 			wantErr: false,
 		},
 		{
+			name: "push action with a folder",
+			job: &provisioning.Job{
+				ObjectMeta: metav1.ObjectMeta{Name: "test-job"},
+				Spec: provisioning.JobSpec{
+					Action:     provisioning.JobActionPush,
+					Repository: "test-repo",
+					Push: &provisioning.ExportJobOptions{
+						Resources: []provisioning.ResourceRef{{Name: "team", Kind: "Folder", Group: "folder.grafana.app"}},
+					},
+				},
+			},
+			supportedResources: []provisioning.SupportedResource{
+				{Group: "folder.grafana.app", Kind: "Folder"},
+			},
+			wantErr: false,
+		},
+		{
+			name: "push action with the root folder",
+			job: &provisioning.Job{
+				Name: "test-job",
+				Spec: provisioning.JobSpec{
+					Action:     provisioning.JobActionPush,
+					Repository: "test-repo",
+					Push: &provisioning.ExportJobOptions{
+						Resources: []provisioning.ResourceRef{{Name: "general", Kind: "Folder", Group: "folder.grafana.app"}},
+					},
+				},
+			},
+			supportedResources: []provisioning.SupportedResource{
+				{Group: "folder.grafana.app", Kind: "Folder"},
+			},
+			wantErr: true,
+			validateError: func(t *testing.T, err error) {
+				require.Contains(t, err.Error(), "spec.push.resources[0].name")
+				require.Contains(t, err.Error(), "the root folder cannot be selected; select all of its subfolders instead")
+			},
+		},
+		{
+			name: "migrate action with the root folder",
+			job: &provisioning.Job{
+				Name: "test-job",
+				Spec: provisioning.JobSpec{
+					Action:     provisioning.JobActionMigrate,
+					Repository: "test-repo",
+					Migrate: &provisioning.MigrateJobOptions{
+						Resources: []provisioning.ResourceRef{{Name: "general", Kind: "Folder"}},
+					},
+				},
+			},
+			supportedResources: []provisioning.SupportedResource{
+				{Group: "folder.grafana.app", Kind: "Folder"},
+			},
+			wantErr: true,
+			validateError: func(t *testing.T, err error) {
+				require.Contains(t, err.Error(), "spec.migrate.resources[0].name")
+				require.Contains(t, err.Error(), "the root folder cannot be selected; select all of its subfolders instead")
+			},
+		},
+		{
 			name: "push action with kind absent from configured set",
 			job: &provisioning.Job{
 				ObjectMeta: metav1.ObjectMeta{Name: "test-job"},

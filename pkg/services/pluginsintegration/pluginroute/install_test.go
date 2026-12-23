@@ -7,6 +7,9 @@ import (
 	"strings"
 	"testing"
 
+	pluginproto "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/v3/plugin"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
+	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc"
@@ -14,10 +17,6 @@ import (
 	"google.golang.org/grpc/status"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/apiserver/pkg/authorization/authorizer"
-
-	"github.com/grafana/grafana-app-sdk/app"
-	pluginproto "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/v3/plugin"
-	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
 )
 
 func TestManifestApplyCreateChecksAuthorizationAndAdmission(t *testing.T) {
@@ -31,22 +30,22 @@ func TestManifestApplyCreateChecksAuthorizationAndAdmission(t *testing.T) {
 		{name: "mutating admission", mutate: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			manifest := testPlugin().Manifests[0]
-			kind := &manifest.Versions[0].Kinds[0]
-			folderScoped := false
-			kind.FolderScoped = &folderScoped
-			kind.Admission = &app.AdmissionCapabilities{}
-			if tc.mutate {
-				kind.Admission.Mutation = &app.MutationCapability{Operations: []app.AdmissionOperation{app.AdmissionOperationCreate}}
-			} else {
-				kind.Admission.Validation = &app.ValidationCapability{Operations: []app.AdmissionOperation{app.AdmissionOperationCreate}}
-			}
+			group := testPlugin().Group
+			editKind(&group, "TestKind", func(k *manifest.KindDefinition) {
+				k.FolderScoped = new(false)
+				hook := pluginHook(manifest.AdmissionOperationCreate)
+				if tc.mutate {
+					k.Hooks.Mutation = &hook
+				} else {
+					k.Hooks.Validation = []manifest.AdmissionHook{hook}
+				}
+			})
 			client := &admissionClient{}
 			storage := &absentResourceClient{}
 			opts := allowAll(testOptions())
 			opts.ClientV3 = client
 			opts.Storage = UnifiedStorage(storage, nil, nil)
-			b, err := newManifestBuilder("example-app", manifest, opts)
+			b, err := newManifestBuilder("example-app", group, opts)
 			require.NoError(t, err)
 			const denied = "create is not granted"
 			authz := authorizer.AuthorizerFunc(func(_ context.Context, a authorizer.Attributes) (authorizer.Decision, string, error) {

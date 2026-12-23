@@ -2,12 +2,12 @@ import { type Page } from '@playwright/test';
 
 import { test, expect, type DashboardPage, type E2ESelectorGroups } from '@grafana/plugin-e2e';
 
-import { PINNED_FLAGS } from '../dashboard-new-layouts/pinnedFlags';
+import { clickPanelAction, openPanelMoreActions } from '../utils/panel-actions';
 
 const PANEL_UNDER_TEST = 'Value reducers 1';
 
 test.use({
-  openFeature: { flags: { ...PINNED_FLAGS, queryEditorNext: false } },
+  openFeature: { flags: { queryEditorNext: false } },
 });
 
 test.describe(
@@ -24,8 +24,7 @@ test.describe(
       await expect(panel).toBeVisible();
 
       // Open panel menu
-      const panelMenu = dashboardPage.getByGrafanaSelector(selectors.components.Panels.Panel.menu(PANEL_UNDER_TEST));
-      await panelMenu.click({ force: true });
+      await openPanelMoreActions(dashboardPage, selectors, PANEL_UNDER_TEST);
 
       // Hover over Inspect menu item to show submenu
       const inspectMenuItem = dashboardPage.getByGrafanaSelector(
@@ -46,11 +45,7 @@ test.describe(
       await expectSubMenuScenario(dashboardPage, selectors, page, 'Panel JSON', 'JSON');
 
       // Test edit panel scenario
-      await dashboardPage
-        .getByGrafanaSelector(selectors.components.Panels.Panel.menu(PANEL_UNDER_TEST))
-        .click({ force: true });
-      const editMenuItem = dashboardPage.getByGrafanaSelector(selectors.components.Panels.Panel.menuItems('Edit'));
-      await editMenuItem.click();
+      await clickPanelAction(dashboardPage, selectors, PANEL_UNDER_TEST, 'Edit visualization (e)');
 
       const queryInspectorButton = dashboardPage.getByGrafanaSelector(
         selectors.components.QueryTab.queryInspectorButton
@@ -156,8 +151,7 @@ const expectSubMenuScenario = async (
   await expect(panel).toBeVisible();
 
   // Open panel menu
-  const panelMenu = dashboardPage.getByGrafanaSelector(selectors.components.Panels.Panel.menu(PANEL_UNDER_TEST));
-  await panelMenu.click({ force: true });
+  await openPanelMoreActions(dashboardPage, selectors, PANEL_UNDER_TEST);
 
   // Hover over Inspect menu item to show submenu
   const inspectMenuItem = dashboardPage.getByGrafanaSelector(selectors.components.Panels.Panel.menuItems('Inspect'));

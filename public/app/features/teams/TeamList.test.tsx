@@ -2,6 +2,7 @@ import { HttpResponse, http } from 'msw';
 import { render, screen, userEvent, waitFor, within } from 'test/test-utils';
 
 import { setBackendSrv } from '@grafana/runtime';
+import { getSearchTeamsHandler } from '@grafana/test-utils/handlers';
 import { setupMockServer } from '@grafana/test-utils/server';
 import { MOCK_TEAMS } from '@grafana/test-utils/unstable';
 import { ModalRoot } from '@grafana/ui';
@@ -46,6 +47,22 @@ describe('TeamList', () => {
         })
       )
     );
+  });
+
+  it('disables the delete button for provisioned teams', async () => {
+    server.use(
+      getSearchTeamsHandler([
+        { name: 'SCIM team', uid: 'scim-team', id: 1, orgId: 1, isProvisioned: true, memberCount: 0 },
+        { name: 'Local team', uid: 'local-team', id: 2, orgId: 1, isProvisioned: false, memberCount: 0 },
+      ])
+    );
+    render(<TeamList />);
+
+    expect(await screen.findByRole('button', { name: 'Delete team SCIM team' })).toHaveAttribute(
+      'aria-disabled',
+      'true'
+    );
+    expect(screen.getByRole('button', { name: 'Delete team Local team' })).not.toHaveAttribute('aria-disabled', 'true');
   });
 
   describe('when user has access to create a team', () => {

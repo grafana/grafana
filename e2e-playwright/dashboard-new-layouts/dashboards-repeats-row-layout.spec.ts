@@ -10,7 +10,6 @@ import {
   getRowBox,
   moveRow,
 } from './helpers';
-import { PINNED_FLAGS } from './pinnedFlags';
 
 const REPEAT_TITLE_BASE = 'Row - ';
 const REPEAT_OPTIONS = [1, 2, 3, 4];
@@ -19,7 +18,6 @@ const getEditedName = (base: string) => `edited ${base}`;
 const getRepeatedPanelTitle = (row: number, panel: number) => `repeated-row-${row}-repeated-panel-${panel}`;
 
 test.use({
-  openFeature: { flags: PINNED_FLAGS },
   viewport: { width: 1920, height: 1080 },
 });
 
@@ -35,6 +33,7 @@ test.describe(
       await controls.enterEditMode();
 
       await canvas.groupPanels('row');
+      await rows.editActions('New row').openSettings();
 
       await sidebar.rowOptions.setTitle(`${REPEAT_TITLE_BASE}$c1`);
 
@@ -87,7 +86,7 @@ test.describe(
       await controls.enterEditMode();
 
       // select first/original repeat row to activate sidebar
-      await rows.select(`${REPEAT_TITLE_BASE}${REPEAT_OPTIONS.at(0)}`);
+      await rows.editActions(`${REPEAT_TITLE_BASE}${REPEAT_OPTIONS.at(0)}`).openSettings();
 
       await sidebar.rowOptions.setTitle(`${getEditedName(REPEAT_TITLE_BASE)}$c4`);
 
@@ -116,7 +115,7 @@ test.describe(
 
       await controls.enterEditMode();
 
-      await panels.selectByTitle('single panel row 1');
+      await panels.editActions('single panel row 1').openSettings();
       await sidebar.panelOptions.setTitle(getEditedName('single panel row $c4'));
 
       // close first row to load the second row
@@ -298,7 +297,7 @@ test.describe(
 
       await controls.enterEditMode();
 
-      await rows.select(`${REPEAT_TITLE_BASE}${REPEAT_OPTIONS.at(0)}`);
+      await rows.editActions(`${REPEAT_TITLE_BASE}${REPEAT_OPTIONS.at(0)}`).openSettings();
 
       await sidebar.rowOptions.repeatOptions.disableRepeatByVariable();
 
@@ -327,6 +326,7 @@ test.describe(
 
       // add a tab in first row
       await canvas.groupPanels('tab', rows.getContent(`${REPEAT_TITLE_BASE}1`));
+      await tabs.editActions('New tab', rows.getContent(`${REPEAT_TITLE_BASE}1`)).openSettings();
 
       await sidebar.tabOptions.setTitle('tab-row-$c4');
 
@@ -349,6 +349,7 @@ test.describe(
 
       // add a tab in first row
       await canvas.groupPanels('tab', rows.getContent(`${REPEAT_TITLE_BASE}1`));
+      await tabs.editActions('New tab', rows.getContent(`${REPEAT_TITLE_BASE}1`)).openSettings();
 
       await sidebar.tabOptions.setTitle('tab-$c1-row-$c4');
 
