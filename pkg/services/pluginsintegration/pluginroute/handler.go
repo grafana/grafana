@@ -368,13 +368,30 @@ func ValidateManifest(pluginID string, group manifest.GroupDefinition) error {
 	return validateVersionRewrites(pluginID, group)
 }
 
+// checkServable reports why the group cannot be served, if it cannot: a kind's
+// routes that do not resolve to paths, or hooks its storage cannot call.
+func checkServable(pluginID string, group manifest.GroupDefinition) error {
+	for _, version := range group.Versions {
+		if version.Rewrite != "" {
+			continue
+		}
+		if _, err := version.ResolvedPaths(group.Kinds); err != nil {
+			return fmt.Errorf("plugin %q: %w", pluginID, err)
+		}
+	}
+	if err := kindstore.CheckGroupDefinition(group); err != nil {
+		return fmt.Errorf("plugin %q: %w", pluginID, err)
+	}
+	return nil
+}
+
 func newManifestBuilder(pluginID string, group manifest.GroupDefinition, opts Options) (*manifestBuilder, error) {
 	if err := ValidateManifest(pluginID, group); err != nil {
 		return nil, err
 	}
 	// Fail here rather than when the server installs the group's storage.
-	if err := kindstore.CheckGroupDefinition(group); err != nil {
-		return nil, fmt.Errorf("plugin %q: %w", pluginID, err)
+	if err := checkServable(pluginID, group); err != nil {
+		return nil, err
 	}
 	if opts.AccessChecker == nil {
 		opts.AccessChecker = denyPluginAccess
