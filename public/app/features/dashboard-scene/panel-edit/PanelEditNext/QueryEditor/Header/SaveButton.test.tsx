@@ -96,25 +96,26 @@ describe('SaveButton', () => {
   });
 
   it('replaces the target query rather than the selected one', () => {
-    const updateSelectedQuery = jest.fn();
+    const replaceQuery = jest.fn();
     const setSelectedQuery = jest.fn();
     const target: DataQuery = { refId: 'B', datasource: { uid: 'prom', type: 'prometheus' } };
 
     renderWithQueryEditorProvider(<SaveButton target={makeQueryActionTarget(target)} />, {
       selectedQuery,
       uiStateOverrides: { cardType: QueryEditorType.Query, setSelectedQuery },
-      actionsOverrides: { updateSelectedQuery },
+      actionsOverrides: { replaceQuery },
     });
 
     const fromLibrary: DataQuery = { refId: 'X', datasource: { uid: 'prom', type: 'prometheus' } };
     capturedOnSelectQuery!(fromLibrary);
 
-    expect(updateSelectedQuery).toHaveBeenCalledWith({ ...fromLibrary, refId: 'B' }, 'B');
+    expect(replaceQuery).toHaveBeenCalledWith('B', [fromLibrary]);
     expect(setSelectedQuery).toHaveBeenCalledWith({ ...fromLibrary, refId: 'B' });
   });
 
   it('still replaces a single query in place via the single-query callback', () => {
     const updateSelectedQuery = jest.fn();
+    const replaceQuery = jest.fn();
     const setSelectedQuery = jest.fn();
     const runQueries = jest.fn();
     const addQuery = jest.fn();
@@ -122,14 +123,16 @@ describe('SaveButton', () => {
     renderWithQueryEditorProvider(<SaveButton target={makeQueryActionTarget(selectedQuery)} />, {
       selectedQuery,
       uiStateOverrides: { cardType: QueryEditorType.Query, setSelectedQuery },
-      actionsOverrides: { updateSelectedQuery, addQuery, runQueries },
+      actionsOverrides: { updateSelectedQuery, replaceQuery, addQuery, runQueries },
     });
 
     const single: DataQuery = { refId: 'X', datasource: { uid: 'prom', type: 'prometheus' } };
     capturedOnSelectQuery!(single);
 
-    expect(updateSelectedQuery).toHaveBeenCalledWith({ ...single, refId: 'A' }, 'A');
+    expect(replaceQuery).toHaveBeenCalledTimes(1);
+    expect(replaceQuery).toHaveBeenCalledWith('A', [single]);
     expect(setSelectedQuery).toHaveBeenCalledWith({ ...single, refId: 'A' });
+    expect(updateSelectedQuery).not.toHaveBeenCalled();
     expect(addQuery).not.toHaveBeenCalled();
     expect(runQueries).toHaveBeenCalledTimes(1);
   });

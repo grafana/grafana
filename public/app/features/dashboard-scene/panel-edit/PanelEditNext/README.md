@@ -222,7 +222,7 @@ Expressions don't count. On a panel without its own datasource, the panel's one 
 
 This only runs when `addQuery` gets a query that names a datasource, when `updateSelectedQuery` changes a query's datasource, or on `replaceQuery`. Typing, blank queries and expressions leave the panel datasource alone. The one exception is a panel on `-- Dashboard --`, where a blank query or a duplicate is a second Dashboard query, so the panel goes Mixed. The loaded datasource's `getDefaultQuery()` goes into new blank queries and into queries for that same datasource, and a query for any other datasource is added as it is. Here a `${ds}` ref or a ref by name does count as the datasource it points at right now, because the defaults are only filled in once and don't decide where the query runs.
 
-Replacing a query with several saved queries goes through `replaceQuery`. The first one takes the replaced query's place and refId, the rest go right after it with new refIds and the same defaults `addQuery` would give them. The whole list is built before anything is written, so the runner gets a single update and the panel datasource never passes through one in between.
+Replace goes through `replaceQuery`, with one saved query or several. Unlike `updateSelectedQuery`, which typing uses too, it works out the panel datasource even when the query's datasource stays the same, because a stored query can name a datasource its panel isn't on. The first saved query takes the replaced query's place and refId, the rest go right after it with new refIds and the same defaults `addQuery` would give them. The whole list is built before anything is written, so the runner gets a single update and the panel datasource never passes through one in between.
 
 ---
 

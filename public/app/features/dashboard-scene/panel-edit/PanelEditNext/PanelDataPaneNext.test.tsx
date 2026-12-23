@@ -993,6 +993,17 @@ describe('PanelDataPaneNext', () => {
       });
     });
 
+    it('leaves the panel data source alone while a query that names another data source is edited', () => {
+      mockQueryRunnerState.datasource = { type: 'prometheus', uid: 'prom-1' };
+      mockQueryRunnerState.queries = [{ refId: 'A', datasource: { type: 'prometheus', uid: 'prom-2' } }];
+      const edited = { refId: 'A', datasource: { type: 'prometheus', uid: 'prom-2' }, expr: 'up' };
+
+      dataPane.updateSelectedQuery(edited, 'A');
+
+      expect(mockQueryRunner.setState).toHaveBeenCalledTimes(1);
+      expect(mockQueryRunner.setState).toHaveBeenCalledWith({ queries: [edited] });
+    });
+
     it('switches the panel to the data source of its only query when that query is replaced', () => {
       mockQueryRunnerState.datasource = { type: 'prometheus', uid: 'prom-1' };
       mockQueryRunnerState.queries = [{ refId: 'A', datasource: { type: 'prometheus', uid: 'prom-1' } }];
@@ -1272,7 +1283,7 @@ describe('PanelDataPaneNext', () => {
     });
   });
 
-  describe('replacing a query with several saved queries', () => {
+  describe('replacing a query with saved queries', () => {
     const promDsSettings = {
       uid: 'prom-1',
       type: 'prometheus',
@@ -1415,6 +1426,31 @@ describe('PanelDataPaneNext', () => {
         { refId: 'B', datasource: prom1 },
       ]);
     });
+
+    it.each([
+      { panel: 'that data source', others: [], expected: { type: 'prometheus', uid: 'prom-2' } },
+      {
+        panel: 'Mixed',
+        others: [{ refId: 'B', datasource: { type: 'prometheus', uid: 'prom-1' } }],
+        expected: { type: 'mixed', uid: '-- Mixed --' },
+      },
+    ])(
+      'switches the panel to $panel when the replaced query already named the data source of the saved one',
+      ({ others, expected }) => {
+        const prom2 = { type: 'prometheus', uid: 'prom-2' };
+        mockQueryRunnerState.datasource = { type: 'prometheus', uid: 'prom-1' };
+        mockQueryRunnerState.queries = [{ refId: 'A', datasource: prom2 }, ...others];
+        const savedQuery = { refId: 'X', datasource: prom2, expr: 'up' };
+
+        dataPane.replaceQuery('A', [savedQuery]);
+
+        expect(mockQueryRunner.setState).toHaveBeenCalledTimes(1);
+        expect(mockQueryRunner.setState).toHaveBeenCalledWith({
+          queries: [{ ...savedQuery, refId: 'A' }, ...others],
+          datasource: expected,
+        });
+      }
+    );
 
     it.each([
       { name: 'the query is no longer there', refId: 'Z', replacements: [{ refId: 'X' }] },

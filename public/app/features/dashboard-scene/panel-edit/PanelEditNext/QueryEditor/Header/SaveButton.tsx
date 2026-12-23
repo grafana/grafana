@@ -19,7 +19,7 @@ interface SaveButtonProps {
 export function SaveButton({ target, parentRef }: SaveButtonProps) {
   const { queryLibraryEnabled, renderSavedQueryButtons, isEditingQuery, setIsEditingQuery } = useQueryLibraryContext();
   const { setSelectedQuery } = useQueryEditorUIContext();
-  const { updateSelectedQuery, replaceQuery, runQueries } = useActionsContext();
+  const { replaceQuery, runQueries } = useActionsContext();
   const { query: targetQuery, cardType, dsData } = target;
 
   const onUpdateSuccess = useCallback(() => {
@@ -32,13 +32,7 @@ export function SaveButton({ target, parentRef }: SaveButtonProps) {
     (query: DataQuery) => {
       // Replace the target query with the library query, preserving refId
       const originalRefId = targetQuery.refId;
-      updateSelectedQuery(
-        {
-          ...query,
-          refId: originalRefId, // Keep the original refId
-        },
-        originalRefId
-      );
+      replaceQuery(originalRefId, [query]);
 
       // Update selected query to the new query
       setSelectedQuery({ ...query, refId: originalRefId });
@@ -46,7 +40,7 @@ export function SaveButton({ target, parentRef }: SaveButtonProps) {
       // Run queries with the new query from library
       runQueries();
     },
-    [targetQuery.refId, updateSelectedQuery, setSelectedQuery, runQueries]
+    [targetQuery.refId, replaceQuery, setSelectedQuery, runQueries]
   );
 
   // Callback when the user selects a multi-query entry (e.g. a recent entry that ran several
