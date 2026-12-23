@@ -29,18 +29,19 @@ type TimeoutOpts struct {
 	RequestTimeoutMultiplier time.Duration // RequestTimeoutMultiplier used for plugin/HTTP request context timeout
 }
 
-type AuthOpts struct {
-	OrgID   int64
-	UserID  int64
-	OrgRole org.RoleType
-}
-
-func getRequestTimeout(opt TimeoutOpts) time.Duration {
+// RequestTimeout allows the renderer time to report a timeout before the HTTP request expires.
+func (opt TimeoutOpts) RequestTimeout() time.Duration {
 	if opt.RequestTimeoutMultiplier == 0 {
 		return opt.Timeout * 2 // default
 	}
 
 	return opt.Timeout * opt.RequestTimeoutMultiplier
+}
+
+type AuthOpts struct {
+	OrgID   int64
+	UserID  int64
+	OrgRole org.RoleType
 }
 
 type CommonOpts struct {
