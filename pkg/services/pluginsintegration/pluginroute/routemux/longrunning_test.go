@@ -6,13 +6,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
+	manifestroutes "github.com/grafana/grafana-plugin-sdk-go/v3/routes"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/stretchr/testify/require"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/kube-openapi/pkg/spec3"
-
-	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
-	manifestroutes "github.com/grafana/grafana-plugin-sdk-go/v3/routes"
 )
 
 const testLongRunning = "x-long"

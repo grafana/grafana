@@ -5,6 +5,11 @@ import (
 	"maps"
 	"strings"
 
+	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
+	sdkopenapi "github.com/grafana/grafana-plugin-sdk-go/v3/openapi"
+	sdkroutes "github.com/grafana/grafana-plugin-sdk-go/v3/routes"
+	apppluginV0 "github.com/grafana/grafana/pkg/apis/appplugin/v0alpha1"
+	"github.com/grafana/grafana/pkg/services/apiserver/kindstore"
 	v1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
@@ -12,12 +17,6 @@ import (
 	"k8s.io/kube-openapi/pkg/spec3"
 	openapiutil "k8s.io/kube-openapi/pkg/util"
 	"k8s.io/kube-openapi/pkg/validation/spec"
-
-	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
-	sdkopenapi "github.com/grafana/grafana-plugin-sdk-go/v3/openapi"
-	sdkroutes "github.com/grafana/grafana-plugin-sdk-go/v3/routes"
-	apppluginV0 "github.com/grafana/grafana/pkg/apis/appplugin/v0alpha1"
-	"github.com/grafana/grafana/pkg/services/apiserver/kindstore"
 )
 
 func (b *manifestBuilder) GetOpenAPIDefinitions() common.GetOpenAPIDefinitions {

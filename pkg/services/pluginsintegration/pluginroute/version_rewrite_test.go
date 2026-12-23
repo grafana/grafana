@@ -5,9 +5,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/stretchr/testify/require"
-
 	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
+	"github.com/stretchr/testify/require"
 )
 
 func rewriteManifest() manifest.GroupDefinition {

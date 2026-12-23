@@ -5,11 +5,10 @@ import (
 	"slices"
 
 	authlib "github.com/grafana/authlib/types"
-	"k8s.io/apiserver/pkg/authorization/authorizer"
-
 	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
 	"github.com/grafana/grafana-plugin-sdk-go/v3/resource"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
+	"k8s.io/apiserver/pkg/authorization/authorizer"
 )
 
 // maxOwnedTeams bounds the teams a user's owned names include, so listing does

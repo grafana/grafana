@@ -5,13 +5,12 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
+	manifestroutes "github.com/grafana/grafana-plugin-sdk-go/v3/routes"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/stretchr/testify/require"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/kube-openapi/pkg/spec3"
-
-	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
-	manifestroutes "github.com/grafana/grafana-plugin-sdk-go/v3/routes"
 )
 
 // A path with an encoded slash is never served by a route, since ServeMux and

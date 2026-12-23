@@ -4,11 +4,10 @@ import (
 	"testing"
 
 	authlib "github.com/grafana/authlib/types"
-	"github.com/stretchr/testify/require"
-	"k8s.io/apiserver/pkg/authorization/authorizer"
-
 	"github.com/grafana/grafana-plugin-sdk-go/v3/resource"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
+	"github.com/stretchr/testify/require"
+	"k8s.io/apiserver/pkg/authorization/authorizer"
 )
 
 func TestHardcodedNamespaceReadable(t *testing.T) {

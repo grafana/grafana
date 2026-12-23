@@ -9,10 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/stretchr/testify/require"
-
 	pluginproto "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/v3/plugin"
 	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
+	"github.com/stretchr/testify/require"
 )
 
 // stubConverter stands in for a plugin's conversion webhook: it moves each

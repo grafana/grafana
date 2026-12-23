@@ -7,11 +7,10 @@ import (
 	"testing"
 
 	"github.com/getkin/kin-openapi/openapi3"
-	"github.com/stretchr/testify/require"
-	"k8s.io/kube-openapi/pkg/spec3"
-
 	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
 	"github.com/grafana/grafana/pkg/plugins"
+	"github.com/stretchr/testify/require"
+	"k8s.io/kube-openapi/pkg/spec3"
 )
 
 func TestBuildOpenAPI(t *testing.T) {

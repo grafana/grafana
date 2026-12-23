@@ -8,9 +8,6 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/urfave/cli/v2"
-	"k8s.io/kube-openapi/pkg/spec3"
-
 	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest/manifestio"
 	sdkopenapi "github.com/grafana/grafana-plugin-sdk-go/v3/openapi"
 	"github.com/grafana/grafana-plugin-sdk-go/v3/routes"
@@ -18,6 +15,8 @@ import (
 	"github.com/grafana/grafana/pkg/cmd/grafana-cli/logger"
 	"github.com/grafana/grafana/pkg/services/pluginsintegration/pluginroute"
 	"github.com/grafana/grafana/pkg/setting"
+	"github.com/urfave/cli/v2"
+	"k8s.io/kube-openapi/pkg/spec3"
 )
 
 // writeOpenAPICommand renders the manifest with the same plugin SDK

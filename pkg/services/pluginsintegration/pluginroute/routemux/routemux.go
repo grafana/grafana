@@ -8,14 +8,13 @@ import (
 	"net/http"
 	"strings"
 
+	manifestroutes "github.com/grafana/grafana-plugin-sdk-go/v3/routes"
+	"github.com/grafana/grafana/pkg/services/apiserver/builder"
+	"github.com/grafana/grafana/pkg/util/errhttp"
 	"github.com/prometheus/client_golang/prometheus"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
-
-	manifestroutes "github.com/grafana/grafana-plugin-sdk-go/v3/routes"
-	"github.com/grafana/grafana/pkg/services/apiserver/builder"
-	"github.com/grafana/grafana/pkg/util/errhttp"
 )
 
 // Version is the routes one served version mounts.

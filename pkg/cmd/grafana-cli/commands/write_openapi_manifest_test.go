@@ -5,10 +5,9 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/stretchr/testify/require"
-
 	"github.com/grafana/grafana/pkg/apimachinery/manifestcompat"
 	"github.com/grafana/grafana/pkg/services/pluginsintegration/pluginroute"
+	"github.com/stretchr/testify/require"
 )
 
 // A manifest on its own is enough to render from: the app name stands in for

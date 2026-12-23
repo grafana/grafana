@@ -1,14 +1,12 @@
 package keysroutes
 
 import (
-	"k8s.io/apimachinery/pkg/runtime/schema"
-
 	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
-
 	"github.com/grafana/grafana/pkg/apimachinery/manifestcompat"
 	"github.com/grafana/grafana/pkg/infra/tracing"
 	"github.com/grafana/grafana/pkg/services/apiserver/builder"
 	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 )
 
 // BuildForServedGroups is BuildForServedGroupVersions for plugin SDK groups.

@@ -3,10 +3,9 @@ package routemux
 import (
 	"testing"
 
-	"k8s.io/kube-openapi/pkg/spec3"
-
 	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
 	manifestroutes "github.com/grafana/grafana-plugin-sdk-go/v3/routes"
+	"k8s.io/kube-openapi/pkg/spec3"
 )
 
 const testVersion = "v1"

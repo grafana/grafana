@@ -7,11 +7,10 @@ import (
 	"reflect"
 	"slices"
 
-	"k8s.io/kube-openapi/pkg/spec3"
-
 	"github.com/grafana/grafana-app-sdk/app"
 	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
 	sdkresource "github.com/grafana/grafana-plugin-sdk-go/v3/resource"
+	"k8s.io/kube-openapi/pkg/spec3"
 )
 
 // GroupDefinition reads an app SDK manifest as the plugin SDK group it

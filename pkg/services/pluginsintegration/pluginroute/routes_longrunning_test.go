@@ -3,10 +3,9 @@ package pluginroute
 import (
 	"testing"
 
+	manifestroutes "github.com/grafana/grafana-plugin-sdk-go/v3/routes"
 	"github.com/stretchr/testify/require"
 	"k8s.io/kube-openapi/pkg/spec3"
-
-	manifestroutes "github.com/grafana/grafana-plugin-sdk-go/v3/routes"
 )
 
 // The API server's request deadline ends a request that is not long-running.

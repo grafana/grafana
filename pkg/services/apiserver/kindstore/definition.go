@@ -1,14 +1,12 @@
 package kindstore
 
 import (
+	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
+	clientv3 "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
+	"github.com/grafana/grafana/pkg/apimachinery/manifestcompat"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/kube-openapi/pkg/common"
-
-	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
-	clientv3 "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
-
-	"github.com/grafana/grafana/pkg/apimachinery/manifestcompat"
 )
 
 // The entry points below take a plugin SDK declaration, so a host built on the

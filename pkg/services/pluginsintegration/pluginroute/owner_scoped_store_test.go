@@ -5,6 +5,9 @@ import (
 	"errors"
 	"testing"
 
+	authlib "github.com/grafana/authlib/types"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/resource"
+	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/stretchr/testify/require"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
@@ -18,10 +21,6 @@ import (
 	"k8s.io/apiserver/pkg/authorization/authorizer"
 	"k8s.io/apiserver/pkg/registry/rest"
 	apistorage "k8s.io/apiserver/pkg/storage"
-
-	authlib "github.com/grafana/authlib/types"
-	"github.com/grafana/grafana-plugin-sdk-go/v3/resource"
-	"github.com/grafana/grafana/pkg/apimachinery/identity"
 )
 
 func objectNamed(name string) *unstructured.Unstructured {

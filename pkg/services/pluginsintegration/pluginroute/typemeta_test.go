@@ -7,13 +7,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
 	"github.com/stretchr/testify/require"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/runtime/serializer"
-
-	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
 )
 
 func typeMetaSerializer(t *testing.T, mediaType string, strict bool) runtime.Serializer {

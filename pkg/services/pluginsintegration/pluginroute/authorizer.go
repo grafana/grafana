@@ -7,13 +7,12 @@ import (
 
 	authzlib "github.com/grafana/authlib/authz"
 	authlib "github.com/grafana/authlib/types"
-	"k8s.io/apiserver/pkg/authorization/authorizer"
-
 	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	apiserverauthorizer "github.com/grafana/grafana/pkg/services/apiserver/auth/authorizer"
 	"github.com/grafana/grafana/pkg/services/authz/rbac"
+	"k8s.io/apiserver/pkg/authorization/authorizer"
 )
 
 // clusterReadVerbs are the only verbs a user may run against a cluster-scoped
