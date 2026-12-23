@@ -18,7 +18,7 @@ import (
 	"k8s.io/kube-openapi/pkg/spec3"
 
 	pluginproto "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/v3/plugin"
-	sdkmanifest "github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
 	v3grpcplugin "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
 	manifestroutes "github.com/grafana/grafana-plugin-sdk-go/v3/routes"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
@@ -81,7 +81,7 @@ func hasRoutes(routes *builder.APIRoutes) bool {
 	return routes != nil && (len(routes.Root) > 0 || len(routes.Namespace) > 0)
 }
 
-func (b *manifestBuilder) servedVersion(gv schema.GroupVersion) *sdkmanifest.VersionDefinition {
+func (b *manifestBuilder) servedVersion(gv schema.GroupVersion) *manifest.VersionDefinition {
 	for i, version := range b.def.Versions {
 		if version.Name == gv.Version && version.Served {
 			return &b.def.Versions[i]
@@ -101,7 +101,7 @@ func (b *manifestBuilder) versionRoutes(gv schema.GroupVersion, skip func(manife
 
 // parseManifestRoutes resolves a version's custom routes, its own and its
 // kinds', from their OpenAPI paths.
-func parseManifestRoutes(group sdkmanifest.GroupDefinition, version string, skip func(manifestroutes.Problem)) []manifestroutes.Route {
+func parseManifestRoutes(group manifest.GroupDefinition, version string, skip func(manifestroutes.Problem)) []manifestroutes.Route {
 	routes, problems := manifestroutes.Parse(withoutProxyRoutes(group, version, skip), version, routeOptions)
 	for _, p := range problems {
 		skip(p)
@@ -112,7 +112,7 @@ func parseManifestRoutes(group sdkmanifest.GroupDefinition, version string, skip
 // withoutProxyRoutes returns the paths this API serves. Proxy routes are served
 // only by the app settings API, below its settings object, so a proxy operation
 // is refused. The copy shares everything else with group.
-func withoutProxyRoutes(group sdkmanifest.GroupDefinition, version string, skip func(manifestroutes.Problem)) sdkmanifest.GroupDefinition {
+func withoutProxyRoutes(group manifest.GroupDefinition, version string, skip func(manifestroutes.Problem)) manifest.GroupDefinition {
 	strip := func(paths map[string]spec3.PathProps, prefix string) map[string]spec3.PathProps {
 		out := make(map[string]spec3.PathProps, len(paths))
 		for path, props := range paths {
@@ -230,7 +230,7 @@ func (b *manifestBuilder) searchRoutes(gv schema.GroupVersion) ([]builder.APIRou
 	}
 
 	built, err := searchroutes.BuildForServedGroups(
-		[]sdkmanifest.GroupDefinition{b.def},
+		[]manifest.GroupDefinition{b.def},
 		map[schema.GroupVersion]bool{gv: true},
 		true,
 		true,
@@ -266,7 +266,7 @@ func (b *manifestBuilder) keysRoutes(gv schema.GroupVersion) *builder.APIRoutes 
 	}
 
 	built, err := keysroutes.BuildForServedGroups(
-		[]sdkmanifest.GroupDefinition{b.def},
+		[]manifest.GroupDefinition{b.def},
 		map[schema.GroupVersion]bool{gv: true},
 		b.opts.KeysAPIEnabled,
 		b.tracer,

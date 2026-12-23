@@ -13,7 +13,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/runtime/serializer"
 
-	sdkmanifest "github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
 )
 
 func typeMetaSerializer(t *testing.T, mediaType string, strict bool) runtime.Serializer {
@@ -87,7 +87,7 @@ func TestTypeMetaDefaultingDecode(t *testing.T) {
 // typeMetaPlugin serves TestKind outside folders, so a bare body is valid.
 func typeMetaPlugin() testAppPlugin {
 	plugin := testPlugin()
-	editKind(&plugin.Group, "TestKind", func(k *sdkmanifest.KindDefinition) { k.FolderScoped = new(false) })
+	editKind(&plugin.Group, "TestKind", func(k *manifest.KindDefinition) { k.FolderScoped = new(false) })
 	return plugin
 }
 

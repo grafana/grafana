@@ -14,7 +14,7 @@ import (
 	"k8s.io/kube-openapi/pkg/spec3"
 	"k8s.io/kube-openapi/pkg/validation/spec"
 
-	sdkmanifest "github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
 	manifestroutes "github.com/grafana/grafana-plugin-sdk-go/v3/routes"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 )
@@ -27,7 +27,7 @@ func TestRouteHandlerMissingParent(t *testing.T) {
 	gr := schema.GroupResource{Group: gv.Group, Resource: "testkinds"}
 	route := manifestroutes.Route{
 		Declared: "/namespaces/{namespace}/testkinds/{name}/reload", Namespaced: true, Subresource: "reload",
-		Kind:     &sdkmanifest.KindDefinition{Plural: "TestKinds", Resource: "testkinds"},
+		Kind:     &manifest.KindDefinition{Plural: "TestKinds", Resource: "testkinds"},
 		KindName: "TestKind",
 	}
 

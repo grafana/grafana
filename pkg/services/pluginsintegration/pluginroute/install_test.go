@@ -16,7 +16,7 @@ import (
 	"k8s.io/apiserver/pkg/authorization/authorizer"
 
 	pluginproto "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/v3/plugin"
-	sdkmanifest "github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
 	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
 )
 
@@ -31,14 +31,14 @@ func TestManifestApplyCreateChecksAuthorizationAndAdmission(t *testing.T) {
 		{name: "mutating admission", mutate: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			manifest := testPlugin().Group
-			editKind(&manifest, "TestKind", func(k *sdkmanifest.KindDefinition) {
+			groupDef := testPlugin().Group
+			editKind(&groupDef, "TestKind", func(k *manifest.KindDefinition) {
 				k.FolderScoped = new(false)
-				hook := pluginHook(sdkmanifest.AdmissionOperationCreate)
+				hook := pluginHook(manifest.AdmissionOperationCreate)
 				if tc.mutate {
 					k.Hooks.Mutation = &hook
 				} else {
-					k.Hooks.Validation = []sdkmanifest.AdmissionHook{hook}
+					k.Hooks.Validation = []manifest.AdmissionHook{hook}
 				}
 			})
 			client := &admissionClient{}
@@ -46,7 +46,7 @@ func TestManifestApplyCreateChecksAuthorizationAndAdmission(t *testing.T) {
 			opts := allowAll(testOptions())
 			opts.ClientV3 = client
 			opts.Storage = UnifiedStorage(storage, nil, nil)
-			b, err := newManifestBuilder("example-app", manifest, opts)
+			b, err := newManifestBuilder("example-app", groupDef, opts)
 			require.NoError(t, err)
 			const denied = "create is not granted"
 			authz := authorizer.AuthorizerFunc(func(_ context.Context, a authorizer.Attributes) (authorizer.Decision, string, error) {

@@ -5,7 +5,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/kube-openapi/pkg/common"
 
-	sdkmanifest "github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
 	clientv3 "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
 
 	"github.com/grafana/grafana/pkg/apimachinery/manifestcompat"
@@ -16,7 +16,7 @@ import (
 
 // CheckGroupDefinition reports why the store cannot serve the kinds of def, if
 // it cannot: it serves plugin callbacks only, not scripted hooks.
-func CheckGroupDefinition(def sdkmanifest.GroupDefinition) error {
+func CheckGroupDefinition(def manifest.GroupDefinition) error {
 	_, err := manifestcompat.AppManifest(def)
 	return err
 }
@@ -24,7 +24,7 @@ func CheckGroupDefinition(def sdkmanifest.GroupDefinition) error {
 // NewForKindDefinition is New for the version of kind that gvk names.
 func NewForKindDefinition(
 	gvk schema.GroupVersionKind,
-	kind sdkmanifest.KindDefinition,
+	kind manifest.KindDefinition,
 	admission clientv3.AdmissionClient,
 	conversion clientv3.ConversionClient,
 	opts Options,
@@ -39,7 +39,7 @@ func NewForKindDefinition(
 
 // AddKindDefinitionFieldLabelConversions is AddFieldLabelConversions for the
 // version of kind that gvk names.
-func AddKindDefinitionFieldLabelConversions(scheme *runtime.Scheme, gvk schema.GroupVersionKind, kind sdkmanifest.KindDefinition) error {
+func AddKindDefinitionFieldLabelConversions(scheme *runtime.Scheme, gvk schema.GroupVersionKind, kind manifest.KindDefinition) error {
 	projected, err := manifestcompat.VersionKind(gvk.Kind, gvk.Version, kind)
 	if err != nil {
 		return err
@@ -48,7 +48,7 @@ func AddKindDefinitionFieldLabelConversions(scheme *runtime.Scheme, gvk schema.G
 }
 
 // LoadGroupOpenAPIDefinitions is LoadOpenAPIDefinitions for a plugin SDK group.
-func LoadGroupOpenAPIDefinitions(ref common.ReferenceCallback, group string, def sdkmanifest.GroupDefinition) (map[string]common.OpenAPIDefinition, error) {
+func LoadGroupOpenAPIDefinitions(ref common.ReferenceCallback, group string, def manifest.GroupDefinition) (map[string]common.OpenAPIDefinition, error) {
 	projected, err := manifestcompat.AppManifest(def)
 	if err != nil {
 		return nil, err

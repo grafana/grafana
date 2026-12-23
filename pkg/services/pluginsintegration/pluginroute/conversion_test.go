@@ -12,7 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	pluginproto "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/v3/plugin"
-	sdkmanifest "github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
 )
 
 // stubConverter stands in for a plugin's conversion webhook: it moves each
@@ -55,11 +55,11 @@ func (c *stubConverter) ConvertObjects(_ context.Context, req *pluginproto.Conve
 // the plugin.
 func conversionPlugin() testAppPlugin {
 	plugin := testPlugin()
-	plugin.Group.Versions[1] = sdkmanifest.VersionDefinition{Name: "v2alpha1", Served: true}
-	editKind(&plugin.Group, "TestKind", func(k *sdkmanifest.KindDefinition) {
-		k.Hooks.Conversions = []sdkmanifest.ObjectConversion{{Engine: "plugin"}}
+	plugin.Group.Versions[1] = manifest.VersionDefinition{Name: "v2alpha1", Served: true}
+	editKind(&plugin.Group, "TestKind", func(k *manifest.KindDefinition) {
+		k.Hooks.Conversions = []manifest.ObjectConversion{{Engine: "plugin"}}
 		k.FolderScoped = new(false)
-		k.Versions["v2alpha1"] = sdkmanifest.VersionedKindDefinition{Schema: testSchema()}
+		k.Versions["v2alpha1"] = manifest.VersionedKindDefinition{Schema: testSchema()}
 	})
 	return plugin
 }

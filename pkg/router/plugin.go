@@ -24,7 +24,7 @@ import (
 	"github.com/grafana/grafana-app-sdk/app"
 	"github.com/grafana/grafana-app-sdk/logging"
 	"github.com/grafana/grafana-plugin-sdk-go/backend"
-	sdkmanifest "github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
 	clientv3 "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
 	"github.com/grafana/grafana/apps/secret/pkg/decrypt"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
@@ -502,7 +502,7 @@ type PluginBackend struct {
 	manifest  *app.ManifestData
 	// def is the group the manifest declares, as the handler serves it. The
 	// settings backend has none: it serves settings.
-	def    sdkmanifest.GroupDefinition
+	def    manifest.GroupDefinition
 	client PluginClientProvider
 	deps   PluginDependencies
 

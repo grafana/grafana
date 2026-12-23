@@ -8,7 +8,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/kube-openapi/pkg/spec3"
 
-	sdkmanifest "github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
 	"github.com/grafana/grafana/pkg/plugins"
 	"github.com/grafana/grafana/pkg/services/apiserver/kindstore"
 )
@@ -24,7 +24,7 @@ type OpenAPIOptions struct {
 }
 
 // ServedVersions returns the versions a group serves, preferred version first.
-func ServedVersions(group sdkmanifest.GroupDefinition) []string {
+func ServedVersions(group manifest.GroupDefinition) []string {
 	discovery := APIGroup(group)
 	out := make([]string, len(discovery.Versions))
 	for i, v := range discovery.Versions {
@@ -36,7 +36,7 @@ func ServedVersions(group sdkmanifest.GroupDefinition) []string {
 // BuildOpenAPI renders the OpenAPI v3 spec the router serves for one version of
 // a plugin's API group, without storage or a running plugin backend. An empty
 // version renders the preferred one.
-func BuildOpenAPI(pluginID string, group sdkmanifest.GroupDefinition, version string, opts OpenAPIOptions) (*spec3.OpenAPI, error) {
+func BuildOpenAPI(pluginID string, group manifest.GroupDefinition, version string, opts OpenAPIOptions) (*spec3.OpenAPI, error) {
 	if err := ValidateManifest(pluginID, group); err != nil {
 		return nil, err
 	}

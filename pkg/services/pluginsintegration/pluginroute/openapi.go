@@ -13,7 +13,7 @@ import (
 	openapiutil "k8s.io/kube-openapi/pkg/util"
 	"k8s.io/kube-openapi/pkg/validation/spec"
 
-	sdkmanifest "github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
 	sdkopenapi "github.com/grafana/grafana-plugin-sdk-go/v3/openapi"
 	sdkroutes "github.com/grafana/grafana-plugin-sdk-go/v3/routes"
 	apppluginV0 "github.com/grafana/grafana/pkg/apis/appplugin/v0alpha1"
@@ -119,25 +119,25 @@ func (b *manifestBuilder) buildOpenAPI(version string, installed map[string]*spe
 // version: its kinds' storage, without the kind routes, health checks or hooks
 // this handler serves differently or not at all. The router supplies the
 // version's accepted routes.
-func openAPIGroup(group sdkmanifest.GroupDefinition, v sdkmanifest.VersionDefinition) sdkmanifest.GroupDefinition {
-	data := sdkmanifest.GroupDefinition{
+func openAPIGroup(group manifest.GroupDefinition, v manifest.VersionDefinition) manifest.GroupDefinition {
+	data := manifest.GroupDefinition{
 		Group: group.Group,
-		Versions: []sdkmanifest.VersionDefinition{{
+		Versions: []manifest.VersionDefinition{{
 			Name: v.Name, Served: v.Served,
-			OpenAPI: sdkmanifest.VersionOpenAPI{Paths: map[string]spec3.PathProps{}, Components: v.OpenAPI.Components},
+			OpenAPI: manifest.VersionOpenAPI{Paths: map[string]spec3.PathProps{}, Components: v.OpenAPI.Components},
 		}},
-		Kinds: map[string]sdkmanifest.KindDefinition{},
+		Kinds: map[string]manifest.KindDefinition{},
 	}
 	for _, name := range group.KindNamesForVersion(v.Name) {
 		k := group.Kinds[name]
 		entry := k.Versions[v.Name]
-		data.Kinds[name] = sdkmanifest.KindDefinition{
+		data.Kinds[name] = manifest.KindDefinition{
 			Resource: k.Resource, Plural: k.Plural, FixedNames: k.FixedNames, FolderScoped: k.FolderScoped,
 			ClusterScoped: k.ClusterScoped,
-			Versions: map[string]sdkmanifest.VersionedKindDefinition{v.Name: {
+			Versions: map[string]manifest.VersionedKindDefinition{v.Name: {
 				Schema: entry.Schema, SecureValues: entry.SecureValues, SelectableFields: entry.SelectableFields,
 			}},
-			Capabilities: sdkmanifest.KindCapabilities{Storage: k.Capabilities.Storage, Search: k.Capabilities.Search},
+			Capabilities: manifest.KindCapabilities{Storage: k.Capabilities.Storage, Search: k.Capabilities.Search},
 		}
 	}
 	return data

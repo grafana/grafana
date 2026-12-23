@@ -15,19 +15,19 @@ import (
 	"k8s.io/apiserver/pkg/storage/storagebackend"
 	"k8s.io/kube-openapi/pkg/spec3"
 
-	sdkmanifest "github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
 	"github.com/grafana/grafana/pkg/services/apiserver/builder"
 	"github.com/grafana/grafana/pkg/storage/unified/apistore"
 )
 
 // testBuilder is a builder over the manifest, served under the group
 // NewmanifestBuilder would pick for it.
-func testBuilder(t *testing.T, manifest sdkmanifest.GroupDefinition) *manifestBuilder {
+func testBuilder(t *testing.T, groupDef manifest.GroupDefinition) *manifestBuilder {
 	t.Helper()
 
 	return &manifestBuilder{
-		group:    manifest.Group,
-		def:      manifest,
+		group:    groupDef.Group,
+		def:      groupDef,
 		pluginID: "example-app",
 		clientV3: &fakeRouteClient{},
 	}
@@ -86,20 +86,20 @@ func TestInstallSchema(t *testing.T) {
 // A kind's selectable fields are field selectors its version accepts; another
 // version that doesn't declare them keeps only the defaults.
 func TestInstallSchemaRegistersSelectableFields(t *testing.T) {
-	manifest := testManifest(t)
-	editKindVersion(&manifest, "TestKind", manifest.Versions[1].Name, func(v *sdkmanifest.VersionedKindDefinition) {
+	groupDef := testManifest(t)
+	editKindVersion(&groupDef, "TestKind", groupDef.Versions[1].Name, func(v *manifest.VersionedKindDefinition) {
 		v.SelectableFields = []string{"spec.testField"}
 	})
 	scheme := runtime.NewScheme()
-	require.NoError(t, testBuilder(t, manifest).InstallSchema(scheme))
+	require.NoError(t, testBuilder(t, groupDef).InstallSchema(scheme))
 
-	declared := schema.GroupVersionKind{Group: "example.ext.grafana.app", Version: manifest.Versions[1].Name, Kind: "TestKind"}
+	declared := schema.GroupVersionKind{Group: "example.ext.grafana.app", Version: groupDef.Versions[1].Name, Kind: "TestKind"}
 	_, _, err := scheme.ConvertFieldLabel(declared, "spec.testField", "1")
 	require.NoError(t, err)
 	_, _, err = scheme.ConvertFieldLabel(declared, "spec.other", "1")
 	require.Error(t, err)
 
-	other := schema.GroupVersionKind{Group: "example.ext.grafana.app", Version: manifest.Versions[0].Name, Kind: "TestKind"}
+	other := schema.GroupVersionKind{Group: "example.ext.grafana.app", Version: groupDef.Versions[0].Name, Kind: "TestKind"}
 	_, _, err = scheme.ConvertFieldLabel(other, "spec.testField", "1")
 	require.Error(t, err)
 	_, _, err = scheme.ConvertFieldLabel(other, "metadata.name", "a")
@@ -142,12 +142,12 @@ func TestUpdateAPIGroupInfo(t *testing.T) {
 	// lists no resource for it.
 	t.Run("a version without kinds installs no storage", func(t *testing.T) {
 		ping := spec3.PathProps{Get: &spec3.Operation{OperationProps: spec3.OperationProps{OperationId: "getPing"}}}
-		b := testBuilder(t, sdkmanifest.GroupDefinition{
+		b := testBuilder(t, manifest.GroupDefinition{
 			Group: "example.ext.grafana.app",
-			Versions: []sdkmanifest.VersionDefinition{{
+			Versions: []manifest.VersionDefinition{{
 				Name:    "v1",
 				Served:  true,
-				OpenAPI: sdkmanifest.VersionOpenAPI{Paths: map[string]spec3.PathProps{"/namespaces/{namespace}/ping": ping}},
+				OpenAPI: manifest.VersionOpenAPI{Paths: map[string]spec3.PathProps{"/namespaces/{namespace}/ping": ping}},
 			}},
 		})
 		info, opts := testAPIGroupOptions(t, b)
@@ -159,12 +159,12 @@ func TestUpdateAPIGroupInfo(t *testing.T) {
 	// the map, so the API would serve one kind under another kind's path.
 	t.Run("a kind claiming a taken resource is an error", func(t *testing.T) {
 		for _, plural := range []string{"things"} {
-			b := testBuilder(t, sdkmanifest.GroupDefinition{
+			b := testBuilder(t, manifest.GroupDefinition{
 				Group:    "example.ext.grafana.app",
-				Versions: []sdkmanifest.VersionDefinition{{Name: "v1", Served: true}},
-				Kinds: map[string]sdkmanifest.KindDefinition{
-					"Thing": {Resource: "things", Versions: inVersions(sdkmanifest.VersionedKindDefinition{}, "v1")},
-					"Other": {Resource: strings.ToLower(plural), Versions: inVersions(sdkmanifest.VersionedKindDefinition{}, "v1")},
+				Versions: []manifest.VersionDefinition{{Name: "v1", Served: true}},
+				Kinds: map[string]manifest.KindDefinition{
+					"Thing": {Resource: "things", Versions: inVersions(manifest.VersionedKindDefinition{}, "v1")},
+					"Other": {Resource: strings.ToLower(plural), Versions: inVersions(manifest.VersionedKindDefinition{}, "v1")},
 				},
 			})
 			info, opts := testAPIGroupOptions(t, b)
@@ -202,8 +202,8 @@ func TestUpdateAPIGroupInfo(t *testing.T) {
 func TestInstallSchemaRejectsReservedKindNames(t *testing.T) {
 	for _, kind := range []string{"Status", "WatchEvent", "ListOptions", "HealthCheckResult"} {
 		t.Run(kind, func(t *testing.T) {
-			manifest := testKindGroup(map[string]string{kind: strings.ToLower(kind) + "s"})
-			b := testBuilder(t, manifest)
+			groupDef := testKindGroup(map[string]string{kind: strings.ToLower(kind) + "s"})
+			b := testBuilder(t, groupDef)
 
 			require.NotPanics(t, func() {
 				err := b.InstallSchema(runtime.NewScheme())
@@ -216,8 +216,8 @@ func TestInstallSchemaRejectsReservedKindNames(t *testing.T) {
 // Every kind registers its list type too, so a kind named after another kind's
 // list is refused on the same grounds.
 func TestInstallSchemaRejectsReservedListName(t *testing.T) {
-	manifest := testKindGroup(map[string]string{"Thing": "things", "ThingList": "thinglists"})
-	b := testBuilder(t, manifest)
+	groupDef := testKindGroup(map[string]string{"Thing": "things", "ThingList": "thinglists"})
+	b := testBuilder(t, groupDef)
 
 	require.NotPanics(t, func() {
 		err := b.InstallSchema(runtime.NewScheme())
@@ -228,8 +228,8 @@ func TestInstallSchemaRejectsReservedListName(t *testing.T) {
 // A manifest may declare a kind named Settings: the settings types live in the
 // settings handler's own scheme, and the settings resource is "app".
 func TestSettingsKindIsAllowed(t *testing.T) {
-	manifest := testKindGroup(map[string]string{"Settings": "settings"})
-	b := testBuilder(t, manifest)
+	groupDef := testKindGroup(map[string]string{"Settings": "settings"})
+	b := testBuilder(t, groupDef)
 
 	scheme := runtime.NewScheme()
 	require.NoError(t, b.InstallSchema(scheme))
@@ -249,8 +249,8 @@ func TestSettingsKindIsAllowed(t *testing.T) {
 func TestInstallSchemaRejectsReservedResourceName(t *testing.T) {
 	for _, kind := range []string{"Settings", "App", "Thing"} {
 		t.Run(kind, func(t *testing.T) {
-			manifest := testKindGroup(map[string]string{kind: "app"})
-			b := testBuilder(t, manifest)
+			groupDef := testKindGroup(map[string]string{kind: "app"})
+			b := testBuilder(t, groupDef)
 
 			err := b.InstallSchema(runtime.NewScheme())
 			require.ErrorContains(t, err, "reserved resource name")
@@ -261,12 +261,12 @@ func TestInstallSchemaRejectsReservedResourceName(t *testing.T) {
 // A kind's folder scope applies to every version of it. Each version still
 // completes its own store, identified by the version it serves.
 func TestUpdateAPIGroupInfoFolderScope(t *testing.T) {
-	manifest := func(folderScoped *bool) sdkmanifest.GroupDefinition {
+	groupDef := func(folderScoped *bool) manifest.GroupDefinition {
 		group := testKindGroup(map[string]string{"Thing": "things"})
-		group.Versions = append(group.Versions, sdkmanifest.VersionDefinition{Name: "v2alpha1", Served: true})
-		editKind(&group, "Thing", func(k *sdkmanifest.KindDefinition) {
+		group.Versions = append(group.Versions, manifest.VersionDefinition{Name: "v2alpha1", Served: true})
+		editKind(&group, "Thing", func(k *manifest.KindDefinition) {
 			k.FolderScoped = folderScoped
-			k.Versions["v2alpha1"] = sdkmanifest.VersionedKindDefinition{}
+			k.Versions["v2alpha1"] = manifest.VersionedKindDefinition{}
 		})
 		return group
 	}
@@ -280,7 +280,7 @@ func TestUpdateAPIGroupInfoFolderScope(t *testing.T) {
 		"not folder scoped":        {new(false), false},
 	} {
 		t.Run(name, func(t *testing.T) {
-			b := testBuilder(t, manifest(tc.declared))
+			b := testBuilder(t, groupDef(tc.declared))
 			info, opts := testAPIGroupOptions(t, b)
 
 			recorder := &recordingOptsGetter{

@@ -10,7 +10,7 @@ import (
 	"k8s.io/apiserver/pkg/authorization/authorizer"
 	"k8s.io/kube-openapi/pkg/spec3"
 
-	sdkmanifest "github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	searchv0 "github.com/grafana/grafana/pkg/apis/search/v0alpha1"
@@ -326,10 +326,10 @@ func authorize(t *testing.T, b *manifestBuilder, caller identity.Requester, attr
 // kindstore.New refuses a kind without a plural, so it has no resource to
 // police.
 func TestKindPoliciesSkipKindsWithoutPlural(t *testing.T) {
-	require.Empty(t, kindPolicies(sdkmanifest.GroupDefinition{}))
-	policies := kindPolicies(sdkmanifest.GroupDefinition{
-		Versions: []sdkmanifest.VersionDefinition{{Name: "v1", Served: true}},
-		Kinds:    map[string]sdkmanifest.KindDefinition{"NoPlural": clusterKind("", false, "v1")},
+	require.Empty(t, kindPolicies(manifest.GroupDefinition{}))
+	policies := kindPolicies(manifest.GroupDefinition{
+		Versions: []manifest.VersionDefinition{{Name: "v1", Served: true}},
+		Kinds:    map[string]manifest.KindDefinition{"NoPlural": clusterKind("", false, "v1")},
 	})
 	require.Empty(t, policies)
 }

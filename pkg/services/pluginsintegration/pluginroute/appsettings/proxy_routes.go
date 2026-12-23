@@ -9,7 +9,7 @@ import (
 
 	"github.com/grafana/grafana-app-sdk/app"
 	manifestroutes "github.com/grafana/grafana-app-sdk/routes"
-	sdkmanifest "github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
 	sdkroutes "github.com/grafana/grafana-plugin-sdk-go/v3/routes"
 	apppluginV0 "github.com/grafana/grafana/pkg/apis/appplugin/v0alpha1"
 	"github.com/grafana/grafana/pkg/infra/log"
@@ -116,7 +116,7 @@ func mountedRoutes(routes []manifestroutes.Route) []sdkroutes.Route {
 			Pattern: r.Pattern, SpecPath: r.SpecPath, Operations: r.Operations, Authz: r.Authz,
 		}
 		if r.Kind != nil {
-			out[i].Kind = &sdkmanifest.KindDefinition{Resource: r.Kind.Resource, Plural: r.Kind.Plural}
+			out[i].Kind = &manifest.KindDefinition{Resource: r.Kind.Resource, Plural: r.Kind.Plural}
 			out[i].KindName = r.Kind.Kind
 		}
 	}

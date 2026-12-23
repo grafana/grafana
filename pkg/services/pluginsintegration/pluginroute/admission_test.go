@@ -12,7 +12,7 @@ import (
 	"k8s.io/apiserver/pkg/storage/storagebackend"
 
 	pluginproto "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/v3/plugin"
-	sdkmanifest "github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
 	"github.com/grafana/grafana/pkg/services/apiserver/builder"
 	"github.com/grafana/grafana/pkg/services/apiserver/kindstore"
 	"github.com/grafana/grafana/pkg/storage/unified/apistore"
@@ -57,13 +57,13 @@ func TestBuilderAdmissionDispatch(t *testing.T) {
 	scheme := runtime.NewScheme()
 	scheme.AddKnownTypeWithName(testAdmissionGVK, &unstructured.Unstructured{})
 	scheme.AddKnownTypeWithName(testAdmissionGVK.GroupVersion().WithKind("TestKindList"), &unstructured.UnstructuredList{})
-	mutation := pluginHook(sdkmanifest.AdmissionOperationAny)
-	store, err := kindstore.NewForKindDefinition(testAdmissionGVK, sdkmanifest.KindDefinition{
+	mutation := pluginHook(manifest.AdmissionOperationAny)
+	store, err := kindstore.NewForKindDefinition(testAdmissionGVK, manifest.KindDefinition{
 		Resource: "testkinds", Plural: "testkinds",
-		Versions: inVersions(sdkmanifest.VersionedKindDefinition{}, testAdmissionGVK.Version),
-		Hooks: sdkmanifest.KindHooks{
+		Versions: inVersions(manifest.VersionedKindDefinition{}, testAdmissionGVK.Version),
+		Hooks: manifest.KindHooks{
 			Mutation:   &mutation,
-			Validation: []sdkmanifest.AdmissionHook{pluginHook(sdkmanifest.AdmissionOperationAny)},
+			Validation: []manifest.AdmissionHook{pluginHook(manifest.AdmissionOperationAny)},
 		},
 	}, client, nil, kindstore.Options{
 		StorageOptsGetter: builder.APIGroupOptions{

@@ -3,7 +3,7 @@ package keysroutes
 import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 
-	sdkmanifest "github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
 
 	"github.com/grafana/grafana/pkg/apimachinery/manifestcompat"
 	"github.com/grafana/grafana/pkg/infra/tracing"
@@ -13,7 +13,7 @@ import (
 
 // BuildForServedGroups is BuildForServedGroupVersions for plugin SDK groups.
 func BuildForServedGroups(
-	groups []sdkmanifest.GroupDefinition,
+	groups []manifest.GroupDefinition,
 	served map[schema.GroupVersion]bool,
 	enabled bool,
 	tracer tracing.Tracer,

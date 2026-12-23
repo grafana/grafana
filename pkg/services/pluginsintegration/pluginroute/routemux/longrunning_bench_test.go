@@ -8,7 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"k8s.io/kube-openapi/pkg/spec3"
 
-	sdkmanifest "github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
 )
 
 // BenchmarkLongRunning measures the check the API server's filters run, several
@@ -17,7 +17,7 @@ func BenchmarkLongRunning(b *testing.B) {
 	long := &spec3.Operation{}
 	long.AddExtension(testLongRunning, true)
 	short := &spec3.Operation{}
-	kinds := map[string]sdkmanifest.KindDefinition{"Thing": namespacedKind("things")}
+	kinds := map[string]manifest.KindDefinition{"Thing": namespacedKind("things")}
 	paths := map[string]spec3.PathProps{
 		"/stream":                         {Get: long, Post: short},
 		"/report":                         {Get: short},

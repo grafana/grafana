@@ -11,7 +11,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/kube-openapi/pkg/spec3"
 
-	sdkmanifest "github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
 	manifestroutes "github.com/grafana/grafana-plugin-sdk-go/v3/routes"
 )
 
@@ -27,7 +27,7 @@ func TestLongRunning(t *testing.T) {
 	long.AddExtension(testLongRunning, true)
 	short := &spec3.Operation{}
 
-	kinds := map[string]sdkmanifest.KindDefinition{"Thing": namespacedKind("things")}
+	kinds := map[string]manifest.KindDefinition{"Thing": namespacedKind("things")}
 	paths := map[string]spec3.PathProps{
 		"/stream":                         {Get: long, Post: short},
 		"/report":                         {Get: short},
@@ -69,7 +69,7 @@ func TestLongRunning(t *testing.T) {
 }
 
 func TestLongRunningNone(t *testing.T) {
-	var kinds map[string]sdkmanifest.KindDefinition
+	var kinds map[string]manifest.KindDefinition
 	paths := map[string]spec3.PathProps{"/report": {Get: &spec3.Operation{}}}
 	routes, problems := parseVersion(t, kinds, paths)
 	require.Empty(t, problems)
@@ -80,7 +80,7 @@ func TestLongRunningMatchesServedRoute(t *testing.T) {
 	long := &spec3.Operation{}
 	long.AddExtension(testLongRunning, true)
 	short := &spec3.Operation{}
-	kinds := map[string]sdkmanifest.KindDefinition{"Thing": namespacedKind("things")}
+	kinds := map[string]manifest.KindDefinition{"Thing": namespacedKind("things")}
 	paths := map[string]spec3.PathProps{
 		"/%73tream":                        {Get: long},
 		"/stream":                          {Post: short},

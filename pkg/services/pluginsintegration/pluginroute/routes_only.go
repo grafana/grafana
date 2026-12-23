@@ -17,14 +17,14 @@ import (
 	"k8s.io/apiserver/pkg/endpoints/request"
 	genericfilters "k8s.io/apiserver/pkg/server/filters"
 
-	sdkmanifest "github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
 	"github.com/grafana/grafana/pkg/apiserver/endpoints/filters"
 	apiserverauthenticator "github.com/grafana/grafana/pkg/services/apiserver/auth/authenticator"
 	"github.com/grafana/grafana/pkg/util/errhttp"
 )
 
 // hasKinds reports whether any served version of a group declares a kind.
-func hasKinds(group sdkmanifest.GroupDefinition) bool {
+func hasKinds(group manifest.GroupDefinition) bool {
 	for _, version := range group.Versions {
 		if version.Served && len(group.KindNamesForVersion(version.Name)) > 0 {
 			return true

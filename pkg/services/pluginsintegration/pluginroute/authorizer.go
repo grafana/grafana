@@ -9,7 +9,7 @@ import (
 	authlib "github.com/grafana/authlib/types"
 	"k8s.io/apiserver/pkg/authorization/authorizer"
 
-	sdkmanifest "github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	apiserverauthorizer "github.com/grafana/grafana/pkg/services/apiserver/auth/authorizer"
@@ -42,7 +42,7 @@ type kindPolicy struct {
 
 // kindPolicies indexes a group's kinds by the resource name they are served
 // under.
-func kindPolicies(group sdkmanifest.GroupDefinition) map[string]kindPolicy {
+func kindPolicies(group manifest.GroupDefinition) map[string]kindPolicy {
 	policies := map[string]kindPolicy{}
 	for _, version := range group.Versions {
 		if !version.Served {

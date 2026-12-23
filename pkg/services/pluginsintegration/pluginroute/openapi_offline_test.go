@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"k8s.io/kube-openapi/pkg/spec3"
 
-	sdkmanifest "github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
 	"github.com/grafana/grafana/pkg/plugins"
 )
 
@@ -54,12 +54,12 @@ func TestBuildOpenAPI(t *testing.T) {
 }
 
 func TestBuildOpenAPIHybridRoute(t *testing.T) {
-	manifest := offlineManifest(t)
+	groupDef := offlineManifest(t)
 	hybrid, endpoint := true, false
-	editKind(&manifest, "TestKind", func(k *sdkmanifest.KindDefinition) {
-		k.Capabilities.Search = &sdkmanifest.Search{Endpoint: &endpoint, Hybrid: &hybrid}
+	editKind(&groupDef, "TestKind", func(k *manifest.KindDefinition) {
+		k.Capabilities.Search = &manifest.Search{Endpoint: &endpoint, Hybrid: &hybrid}
 	})
-	oas, err := BuildOpenAPI("example-app", manifest, "v1alpha1", OpenAPIOptions{})
+	oas, err := BuildOpenAPI("example-app", groupDef, "v1alpha1", OpenAPIOptions{})
 	require.NoError(t, err)
 
 	root := "/apis/example.ext.grafana.app/v1alpha1/namespaces/{namespace}/testkinds"
@@ -94,10 +94,10 @@ func TestBuildOpenAPIVersionSelection(t *testing.T) {
 	})
 
 	t.Run("a manifest without served versions is refused", func(t *testing.T) {
-		manifest := offlineManifest(t)
-		manifest.Versions[0].Served = false
+		groupDef := offlineManifest(t)
+		groupDef.Versions[0].Served = false
 		for _, version := range []string{"", "v1alpha1"} {
-			_, err := BuildOpenAPI("example-app", manifest, version, OpenAPIOptions{})
+			_, err := BuildOpenAPI("example-app", groupDef, version, OpenAPIOptions{})
 			require.ErrorContains(t, err, "no served versions")
 		}
 	})
@@ -109,20 +109,20 @@ func TestBuildOpenAPIVersionSelection(t *testing.T) {
 	})
 
 	t.Run("an invalid manifest is refused", func(t *testing.T) {
-		manifest := offlineManifest(t)
-		manifest.Group = "Bad_Group.example.com"
-		_, err := BuildOpenAPI("example-app", manifest, "", OpenAPIOptions{})
+		groupDef := offlineManifest(t)
+		groupDef.Group = "Bad_Group.example.com"
+		_, err := BuildOpenAPI("example-app", groupDef, "", OpenAPIOptions{})
 		require.ErrorContains(t, err, "invalid manifest group")
 	})
 }
 
 func TestServedVersions(t *testing.T) {
-	manifest := offlineManifest(t)
-	manifest.Versions = append(manifest.Versions,
-		sdkmanifest.VersionDefinition{Name: "v2alpha1", Served: true},
-		sdkmanifest.VersionDefinition{Name: "v0alpha1", Served: false})
-	require.Equal(t, []string{"v1alpha1", "v2alpha1"}, ServedVersions(manifest), "preferred version first, unserved left out")
-	require.Empty(t, ServedVersions(sdkmanifest.GroupDefinition{}))
+	groupDef := offlineManifest(t)
+	groupDef.Versions = append(groupDef.Versions,
+		manifest.VersionDefinition{Name: "v2alpha1", Served: true},
+		manifest.VersionDefinition{Name: "v0alpha1", Served: false})
+	require.Equal(t, []string{"v1alpha1", "v2alpha1"}, ServedVersions(groupDef), "preferred version first, unserved left out")
+	require.Empty(t, ServedVersions(manifest.GroupDefinition{}))
 }
 
 // responseRef returns the schema an operation's 200 response refers to.
@@ -135,7 +135,7 @@ func responseRef(t *testing.T, op *spec3.Operation) string {
 	return content.Schema.Ref.String()
 }
 
-func offlineManifest(t *testing.T) sdkmanifest.GroupDefinition {
+func offlineManifest(t *testing.T) manifest.GroupDefinition {
 	t.Helper()
 
 	schema := testVersionSchema(t, `{
@@ -143,13 +143,13 @@ func offlineManifest(t *testing.T) sdkmanifest.GroupDefinition {
 		"spec":{"type":"object","additionalProperties":false,"properties":{"testField":{"type":"string"}},"required":["testField"]}
 	}`)
 
-	return sdkmanifest.GroupDefinition{
+	return manifest.GroupDefinition{
 		Group:            "example.ext.grafana.app",
 		PreferredVersion: "v1alpha1",
-		Versions: []sdkmanifest.VersionDefinition{{
+		Versions: []manifest.VersionDefinition{{
 			Name:   "v1alpha1",
 			Served: true,
-			OpenAPI: sdkmanifest.VersionOpenAPI{Paths: map[string]spec3.PathProps{
+			OpenAPI: manifest.VersionOpenAPI{Paths: map[string]spec3.PathProps{
 				"/namespaces/{namespace}/testkinds/{name}/reload": {Post: &spec3.Operation{OperationProps: spec3.OperationProps{
 					OperationId: "reloadTestKind",
 					Responses: &spec3.Responses{ResponsesProps: spec3.ResponsesProps{
@@ -158,15 +158,15 @@ func offlineManifest(t *testing.T) sdkmanifest.GroupDefinition {
 				}}},
 			}},
 		}},
-		Kinds: map[string]sdkmanifest.KindDefinition{
+		Kinds: map[string]manifest.KindDefinition{
 			"TestKind": {
 				Resource: "testkinds",
 				Plural:   "TestKinds",
-				Versions: inVersions(sdkmanifest.VersionedKindDefinition{
+				Versions: inVersions(manifest.VersionedKindDefinition{
 					Schema: schema,
 					// Declared search fields are what enrol a kind in the
 					// generic search endpoint.
-					SearchFields: []sdkmanifest.SearchField{{Name: "testField", Path: "spec.testField", Type: "string"}},
+					SearchFields: []manifest.SearchField{{Name: "testField", Path: "spec.testField", Type: "string"}},
 				}, "v1alpha1"),
 			},
 		},
@@ -175,13 +175,13 @@ func offlineManifest(t *testing.T) sdkmanifest.GroupDefinition {
 
 func TestLiveOpenAPIInstalledPaths(t *testing.T) {
 	plugin := testPlugin()
-	manifest := offlineManifest(t)
-	plugin.Group = manifest
+	groupDef := offlineManifest(t)
+	plugin.Group = groupDef
 	opts := allowAll(testOptions())
 	opts.PluginInfo = plugin.Info
-	root := "/apis/" + manifest.Group + "/v1alpha1"
+	root := "/apis/" + groupDef.Group + "/v1alpha1"
 	base := root + "/namespaces/{namespace}/testkinds"
-	offline, err := BuildOpenAPI(plugin.ID, manifest, "", OpenAPIOptions{PluginInfo: opts.PluginInfo, BuildVersion: opts.BuildVersion})
+	offline, err := BuildOpenAPI(plugin.ID, groupDef, "", OpenAPIOptions{PluginInfo: opts.PluginInfo, BuildVersion: opts.BuildVersion})
 	require.NoError(t, err)
 	require.Contains(t, offline.Paths.Paths, base+"/search")
 	require.Contains(t, offline.Paths.Paths, base+"/list-keys")

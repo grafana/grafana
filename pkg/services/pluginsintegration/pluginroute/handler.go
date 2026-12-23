@@ -30,7 +30,7 @@ import (
 	clientrest "k8s.io/client-go/rest"
 	"k8s.io/kube-openapi/pkg/common"
 
-	sdkmanifest "github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
 	clientv3 "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
 	"github.com/grafana/grafana/apps/secret/pkg/decrypt"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
@@ -104,7 +104,7 @@ func (h *Handler) Destroy() {
 
 // APIGroup is the discovery document of a group: its served versions,
 // preferred version first.
-func APIGroup(group sdkmanifest.GroupDefinition) metav1.APIGroup {
+func APIGroup(group manifest.GroupDefinition) metav1.APIGroup {
 	g := metav1.APIGroup{Name: group.Group}
 	for _, v := range group.Versions {
 		if !v.Served {
@@ -141,7 +141,7 @@ func APIGroup(group sdkmanifest.GroupDefinition) metav1.APIGroup {
 // and put an identity.Requester in their context before invoking the handler.
 // A group without kinds gets a handler with no API server behind it, and
 // needs no storage provider.
-func NewHandler(pluginID string, group sdkmanifest.GroupDefinition, opts Options) (*Handler, error) {
+func NewHandler(pluginID string, group manifest.GroupDefinition, opts Options) (*Handler, error) {
 	b, err := newManifestBuilder(pluginID, group, opts)
 	if err != nil {
 		return nil, err
@@ -344,7 +344,7 @@ var (
 // ValidateManifest reports whether a group can be served for a plugin. It
 // checks only that the group and its versions are valid names: which groups a
 // plugin may serve is the caller's policy (see newPluginBackend in pkg/router).
-func ValidateManifest(pluginID string, group sdkmanifest.GroupDefinition) error {
+func ValidateManifest(pluginID string, group manifest.GroupDefinition) error {
 	if group.IsEmpty() {
 		return fmt.Errorf("plugin %q has an empty API group", pluginID)
 	}
@@ -369,7 +369,7 @@ func ValidateManifest(pluginID string, group sdkmanifest.GroupDefinition) error 
 	return validateVersionRewrites(pluginID, group)
 }
 
-func newManifestBuilder(pluginID string, group sdkmanifest.GroupDefinition, opts Options) (*manifestBuilder, error) {
+func newManifestBuilder(pluginID string, group manifest.GroupDefinition, opts Options) (*manifestBuilder, error) {
 	if err := ValidateManifest(pluginID, group); err != nil {
 		return nil, err
 	}

@@ -7,14 +7,14 @@ import (
 	"github.com/stretchr/testify/require"
 	"k8s.io/kube-openapi/pkg/spec3"
 
-	sdkmanifest "github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
 )
 
 // The index must accept every path a route can match, and may reject a path
 // only when no route can match it.
 func TestRouteIndexCandidate(t *testing.T) {
 	get := spec3.PathProps{Get: &spec3.Operation{}}
-	kinds := map[string]sdkmanifest.KindDefinition{
+	kinds := map[string]manifest.KindDefinition{
 		"Thing": namespacedKind("things"),
 		"Node":  clusterKind("nodes"),
 	}

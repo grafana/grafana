@@ -9,7 +9,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/kube-openapi/pkg/spec3"
 
-	sdkmanifest "github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
 	"github.com/grafana/grafana/pkg/plugins"
 )
 
@@ -112,10 +112,10 @@ func TestRoutesOnlyHandlerAuthorization(t *testing.T) {
 // it without any resource.
 func TestMixedManifestRoutesOnlyVersion(t *testing.T) {
 	plugin := testPlugin()
-	plugin.Group.Versions[1] = sdkmanifest.VersionDefinition{
+	plugin.Group.Versions[1] = manifest.VersionDefinition{
 		Name:   "v2alpha1",
 		Served: true,
-		OpenAPI: sdkmanifest.VersionOpenAPI{Paths: map[string]spec3.PathProps{
+		OpenAPI: manifest.VersionOpenAPI{Paths: map[string]spec3.PathProps{
 			"/namespaces/{namespace}/reports": {Get: testOperation("listReports")},
 		}},
 	}
@@ -165,11 +165,11 @@ func TestBuildOpenAPIRoutesOnly(t *testing.T) {
 func TestHasKinds(t *testing.T) {
 	require.True(t, hasKinds(testPlugin().Group))
 	require.False(t, hasKinds(routesOnlyPlugin().Group))
-	require.False(t, hasKinds(sdkmanifest.GroupDefinition{
+	require.False(t, hasKinds(manifest.GroupDefinition{
 		Group:    "example.ext.grafana.app",
-		Versions: []sdkmanifest.VersionDefinition{{Name: "v1", Served: false}},
-		Kinds: map[string]sdkmanifest.KindDefinition{
-			"Unserved": {Resource: "unserveds", Versions: inVersions(sdkmanifest.VersionedKindDefinition{}, "v1")},
+		Versions: []manifest.VersionDefinition{{Name: "v1", Served: false}},
+		Kinds: map[string]manifest.KindDefinition{
+			"Unserved": {Resource: "unserveds", Versions: inVersions(manifest.VersionedKindDefinition{}, "v1")},
 		},
 	}), "kinds of an unserved version are never stored")
 }

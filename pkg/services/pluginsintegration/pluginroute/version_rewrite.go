@@ -5,13 +5,13 @@ import (
 	"net/http"
 	"strings"
 
-	sdkmanifest "github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
 )
 
 // validateVersionRewrites checks that each version declared as a rewrite names
 // a served version that is not a rewrite itself, and declares nothing of its
 // own: it is served entirely from the version it names.
-func validateVersionRewrites(pluginID string, group sdkmanifest.GroupDefinition) error {
+func validateVersionRewrites(pluginID string, group manifest.GroupDefinition) error {
 	for _, v := range group.Versions {
 		if v.Rewrite == "" {
 			continue
@@ -27,7 +27,7 @@ func validateVersionRewrites(pluginID string, group sdkmanifest.GroupDefinition)
 	return nil
 }
 
-func findServedVersion(group sdkmanifest.GroupDefinition, name string) *sdkmanifest.VersionDefinition {
+func findServedVersion(group manifest.GroupDefinition, name string) *manifest.VersionDefinition {
 	for i := range group.Versions {
 		if v := &group.Versions[i]; v.Name == name && v.Served {
 			return v
@@ -41,7 +41,7 @@ func findServedVersion(group sdkmanifest.GroupDefinition, name string) *sdkmanif
 // parses it, so storage, custom routes and OpenAPI all answer as the target
 // version, and objects carry its apiVersion. A rewrite is not listed in
 // discovery: clients find it only by asking for it.
-func withVersionRewrites(group sdkmanifest.GroupDefinition, next http.Handler) http.Handler {
+func withVersionRewrites(group manifest.GroupDefinition, next http.Handler) http.Handler {
 	rewrites := map[string]string{}
 	for _, v := range group.Versions {
 		if v.Rewrite != "" {

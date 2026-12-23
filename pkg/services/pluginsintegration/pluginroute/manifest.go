@@ -16,7 +16,7 @@ import (
 	genericapiserver "k8s.io/apiserver/pkg/server"
 	"k8s.io/kube-openapi/pkg/validation/spec"
 
-	sdkmanifest "github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
 	clientv3 "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
 	apppluginV0 "github.com/grafana/grafana/pkg/apis/appplugin/v0alpha1"
 	"github.com/grafana/grafana/pkg/infra/tracing"
@@ -32,7 +32,7 @@ type manifestBuilder struct {
 	group    string
 	pluginID string
 	// def is the group the handler serves.
-	def           sdkmanifest.GroupDefinition
+	def           manifest.GroupDefinition
 	clientV3      clientv3.Client
 	decrypter     *secureValueLookup
 	accessChecker pluginaccesscontrol.AppAccessChecker
@@ -192,8 +192,8 @@ func (b *manifestBuilder) UpdateAPIGroupInfo(apiGroupInfo *genericapiserver.APIG
 
 // admits reports whether the plugin admits a kind's objects in a version: a
 // hook names a handler for it and at least one operation.
-func admits(hooks sdkmanifest.KindHooks, version string) bool {
-	declares := func(h sdkmanifest.AdmissionHook) bool {
+func admits(hooks manifest.KindHooks, version string) bool {
+	declares := func(h manifest.AdmissionHook) bool {
 		_, ok := h.Handler(version)
 		return ok && len(h.Operations) > 0
 	}

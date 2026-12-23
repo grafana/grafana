@@ -14,7 +14,7 @@ import (
 	"k8s.io/apiserver/pkg/endpoints/request"
 	"k8s.io/kube-openapi/pkg/spec3"
 
-	sdkmanifest "github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
 	manifestroutes "github.com/grafana/grafana-plugin-sdk-go/v3/routes"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
@@ -48,7 +48,7 @@ func TestRouteHandlerDeclaredAccess(t *testing.T) {
 	kindRoute := func(check authlib.CheckRequest) manifestroutes.Route {
 		return manifestroutes.Route{
 			Declared: "/namespaces/{namespace}/testkinds/{name}/reload", Namespaced: true, Subresource: "reload",
-			Kind:       &sdkmanifest.KindDefinition{Plural: "TestKinds", Resource: "testkinds"},
+			Kind:       &manifest.KindDefinition{Plural: "TestKinds", Resource: "testkinds"},
 			KindName:   "TestKind",
 			Operations: spec3.PathProps{Post: &spec3.Operation{}, Get: &spec3.Operation{}},
 			Authz:      map[string]authlib.CheckRequest{http.MethodPost: check, http.MethodGet: check},
@@ -144,11 +144,11 @@ func TestRouteHandlerDeclaredAccess(t *testing.T) {
 	t.Run("the check does not depend on how the route is called", func(t *testing.T) {
 		get := &spec3.Operation{}
 		get.AddExtension(manifestroutes.ExtensionAuthzResource, "reports")
-		routes, problems := manifestroutes.Parse(sdkmanifest.GroupDefinition{
+		routes, problems := manifestroutes.Parse(manifest.GroupDefinition{
 			Group: "example.ext.grafana.app",
-			Versions: []sdkmanifest.VersionDefinition{{
+			Versions: []manifest.VersionDefinition{{
 				Name:    "v1alpha1",
-				OpenAPI: sdkmanifest.VersionOpenAPI{Paths: map[string]spec3.PathProps{"/namespaces/{namespace}/report": {Get: get}}},
+				OpenAPI: manifest.VersionOpenAPI{Paths: map[string]spec3.PathProps{"/namespaces/{namespace}/report": {Get: get}}},
 			}},
 		}, "v1alpha1", routeOptions)
 		require.Empty(t, problems)
