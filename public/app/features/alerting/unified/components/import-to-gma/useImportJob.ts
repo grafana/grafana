@@ -11,7 +11,6 @@ import { ALERTING_IMPORT_SETTINGS_URL } from '../../settings/navigation';
 import { type Folder } from '../../types/rule-form';
 import { stringifyErrorLike } from '../../utils/misc';
 import { createListFilterLink } from '../../utils/navigation';
-import { type RuleQualityRejection, parseRuleQualityRejection } from '../../utils/ruleQualityRejection';
 import { useAutoSyncConfiguration } from '../settings/useAutoSyncConfiguration';
 
 import { type NotificationsLock } from './LockNotices';
@@ -89,8 +88,6 @@ export function useImportJob({
   const [importStatus, setImportStatus] = useState<ImportStatus>('idle');
   // What the failed request reported, shown in the confirm modal.
   const [importError, setImportError] = useState<string>();
-  // Set when the rules import was refused by the rule quality policy.
-  const [importRejection, setImportRejection] = useState<RuleQualityRejection>();
 
   // An import can turn sync on, which locks the notifications step. Keep the lock the import started with
   // until it is done, so the step isn't swapped out from under it.
@@ -107,7 +104,6 @@ export function useImportJob({
     setLockAtImport(liveNotificationsLock);
     setImportStatus('importing');
     setImportError(undefined);
-    setImportRejection(undefined);
 
     const values = getImportValues();
     const plan = getImportPlan(values);
@@ -169,7 +165,6 @@ export function useImportJob({
       setImportStatus(plan.willEnableAutoSync ? 'partial-error' : 'error');
       trackImportToGMAError({ notificationsSource: trackedNotificationsSource, rulesSource: trackedRulesSource });
       setImportError(stringifyErrorLike(err));
-      setImportRejection(parseRuleQualityRejection(err));
     }
   }, [
     getImportValues,
@@ -201,7 +196,6 @@ export function useImportJob({
     showConfirmModal,
     importStatus,
     importError,
-    importRejection,
     startImport,
     confirmImport,
     closeConfirm,
