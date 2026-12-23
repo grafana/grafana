@@ -179,7 +179,7 @@ func (h *handlersAdmitter) decodeAs(raw []byte, gvk schema.GroupVersionKind, lik
 	if reflect.TypeOf(decoded) == reflect.TypeOf(like) {
 		return decoded, nil
 	}
-	out, ok := reflect.New(reflect.TypeOf(like).Elem()).Interface().(runtime.Object)
+	out, ok := reflect.TypeAssert[runtime.Object](reflect.New(reflect.TypeOf(like).Elem()))
 	if !ok {
 		return nil, fmt.Errorf("object (%T) is not a runtime.Object", like)
 	}
