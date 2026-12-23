@@ -52,6 +52,7 @@ func TestIntegrationCustomApp(t *testing.T) {
 	})
 	t.Cleanup(func() { helper.Shutdown() })
 	ctx := t.Context()
+	helper.WaitForRouterGroup(customv0alpha1.APIGroup, "custom-apis")
 
 	apisGVR := customv0alpha1.CustomAPIKind().GroupVersionResource()
 	kindsGVR := customv0alpha1.CustomKindKind().GroupVersionResource()
