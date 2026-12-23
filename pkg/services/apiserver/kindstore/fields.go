@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
+	"github.com/grafana/grafana/pkg/storage/unified/resource"
 	"k8s.io/apimachinery/pkg/api/meta"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/fields"
@@ -11,9 +13,6 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apiserver/pkg/storage"
-
-	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
-	"github.com/grafana/grafana/pkg/storage/unified/resource"
 )
 
 // The fields every kind can be selected by, as the API server's default

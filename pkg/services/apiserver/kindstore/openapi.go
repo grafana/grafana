@@ -4,12 +4,11 @@ import (
 	"encoding/json"
 	"maps"
 
+	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
+	sdkopenapi "github.com/grafana/grafana-plugin-sdk-go/v3/openapi"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/kube-openapi/pkg/common"
 	"k8s.io/kube-openapi/pkg/validation/spec"
-
-	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
-	sdkopenapi "github.com/grafana/grafana-plugin-sdk-go/v3/openapi"
 )
 
 // OpenAPIName is the key a kind's schema is published and looked up under.
