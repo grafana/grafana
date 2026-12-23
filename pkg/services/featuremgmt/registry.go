@@ -715,14 +715,6 @@ var (
 			Expression:  "false",
 		},
 		{
-			Name:        "dashboards.libraryPanelHorizontalRepeatFullWidth",
-			Description: "Expands a horizontal repeat copied from a library panel definition to the full grid width, matching how horizontal repeats on dashboard panels are laid out",
-			Stage:       FeatureStageExperimental,
-			Generate:    Generate{React: true},
-			Owner:       grafanaDashboardsSquad,
-			Expression:  "false",
-		},
-		{
 			Name:        "dashboards.disableLiveSaveNotices",
 			Description: "Stops an open dashboard from subscribing to Grafana Live save notices",
 			Stage:       FeatureStageExperimental,

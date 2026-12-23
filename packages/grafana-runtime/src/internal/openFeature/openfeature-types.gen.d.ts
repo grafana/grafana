@@ -44,7 +44,6 @@ declare module "@openfeature/core" {
     | "dashboardNewLayouts"
     | "dashboards.libraryPanelRepeatFromServerResolution"
     | "dashboards.publicDashboardBadgeFromApi"
-    | "dashboards.libraryPanelHorizontalRepeatFullWidth"
     | "dashboards.disableLiveSaveNotices"
     | "disableScriptedDashboards"
     | "dashboard.notebooks"

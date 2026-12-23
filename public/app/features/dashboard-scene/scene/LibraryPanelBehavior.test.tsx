@@ -293,15 +293,6 @@ describe('LibraryPanelBehavior', () => {
       expect(gridItem.state.maxPerRow).toBe(4);
     });
 
-    it('keeps the grid item width for a horizontal repeat', async () => {
-      setTestFlags({ dashboardNewLayouts: false });
-
-      const { gridItem } = await buildTestSceneWithLibraryPanel({ repeat: 'server' });
-
-      expect(gridItem.state.variableName).toBe('server');
-      expect(gridItem.state.width).toBe(10);
-    });
-
     it('skips the migration for dynamic dashboards', async () => {
       const { gridItem } = await buildTestSceneWithLibraryPanel({ repeat: 'server' });
 
@@ -385,16 +376,6 @@ describe('LibraryPanelBehavior', () => {
       expect(gridItem.state.variableName).toBe('server');
       expect(gridItem.state.repeatDirection).toBe('h');
       expect(gridItem.state.maxPerRow).toBe(4);
-    });
-
-    it('keeps the grid item width for a horizontal repeat', async () => {
-      const { gridItem } = await buildTestSceneWithLibraryPanel({
-        repeat: 'server',
-        meta: { libraryPanelRepeatUnresolved: true },
-      });
-
-      expect(gridItem.state.variableName).toBe('server');
-      expect(gridItem.state.width).toBe(10);
     });
 
     it('preserves instance repeat options when library panel repeats are unresolved', async () => {
@@ -494,12 +475,9 @@ describe('LibraryPanelBehavior', () => {
     });
   });
 
-  describe('horizontal repeat width with dashboards.libraryPanelHorizontalRepeatFullWidth enabled', () => {
+  describe('horizontal repeat width', () => {
     beforeEach(() => {
-      setTestFlags({
-        dashboardNewLayouts: false,
-        [FlagKeys.DashboardsLibraryPanelHorizontalRepeatFullWidth]: true,
-      });
+      setTestFlags({ dashboardNewLayouts: false });
     });
 
     afterEach(() => {
@@ -532,10 +510,7 @@ describe('LibraryPanelBehavior', () => {
     });
 
     it('expands a horizontal repeat migrated under server resolution', async () => {
-      setTestFlags({
-        [FlagKeys.DashboardsLibraryPanelHorizontalRepeatFullWidth]: true,
-        [FlagKeys.DashboardsLibraryPanelRepeatFromServerResolution]: true,
-      });
+      setTestFlags({ [FlagKeys.DashboardsLibraryPanelRepeatFromServerResolution]: true });
 
       const { gridItem } = await buildTestSceneWithLibraryPanel({
         repeat: 'server',

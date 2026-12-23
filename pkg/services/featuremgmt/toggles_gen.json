@@ -2131,7 +2131,8 @@
       "metadata": {
         "name": "dashboards.libraryPanelHorizontalRepeatFullWidth",
         "resourceVersion": "1791472020296",
-        "creationTimestamp": "2026-10-08T15:07:00Z"
+        "creationTimestamp": "2026-10-08T15:07:00Z",
+        "deletionTimestamp": "2026-12-23T19:19:09Z"
       },
       "spec": {
         "description": "Expands a horizontal repeat copied from a library panel definition to the full grid width, matching how horizontal repeats on dashboard panels are laid out",

@@ -138,8 +138,6 @@ export const FlagKeys = {
   DashboardsDisableLiveSaveNotices: "dashboards.disableLiveSaveNotices",
   /** Disables public dashboards for the stack */
   DashboardsDisablePublicDashboards: "dashboards.disablePublicDashboards",
-  /** Expands a horizontal repeat copied from a library panel definition to the full grid width, matching how horizontal repeats on dashboard panels are laid out */
-  DashboardsLibraryPanelHorizontalRepeatFullWidth: "dashboards.libraryPanelHorizontalRepeatFullWidth",
   /** Migrates a library panel repeat on the frontend only when the server did not already resolve it, instead of deciding from dashboard sharing state */
   DashboardsLibraryPanelRepeatFromServerResolution: "dashboards.libraryPanelRepeatFromServerResolution",
   /** Resolves the dashboard toolbar public-share badge from the public dashboards API instead of the access.isPublic field on /dto */
@@ -1134,17 +1132,6 @@ export const useFlagDashboardsDisableLiveSaveNotices = (options?: ReactFlagEvalu
  */
 export const useFlagDashboardsDisablePublicDashboards = (options?: ReactFlagEvaluationOptions): boolean => {
   return useFlag("dashboards.disablePublicDashboards", false, options).value;
-};
-
-/**
- * Expands a horizontal repeat copied from a library panel definition to the full grid width, matching how horizontal repeats on dashboard panels are laid out
- *
- * **Details:**
- * - flag key: `dashboards.libraryPanelHorizontalRepeatFullWidth`
- * - default value: `false`
- */
-export const useFlagDashboardsLibraryPanelHorizontalRepeatFullWidth = (options?: ReactFlagEvaluationOptions): boolean => {
-  return useFlag("dashboards.libraryPanelHorizontalRepeatFullWidth", false, options).value;
 };
 
 /**

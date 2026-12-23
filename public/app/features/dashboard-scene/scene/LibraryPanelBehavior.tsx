@@ -123,9 +123,7 @@ export class LibraryPanelBehavior extends SceneObjectBase<LibraryPanelBehaviorSt
     if (libPanelModel.repeat && layoutElement instanceof DashboardGridItem) {
       if (this.shouldMigrateRepeat(layoutElement)) {
         const repeatDirection = libPanelModel.repeatDirection === 'h' ? 'h' : 'v';
-        const expandToGridWidth =
-          repeatDirection === 'h' &&
-          getFeatureFlagClient().getBooleanValue(FlagKeys.DashboardsLibraryPanelHorizontalRepeatFullWidth, false);
+        const expandToGridWidth = repeatDirection === 'h';
 
         layoutElement.setState({
           variableName: libPanelModel.repeat,
