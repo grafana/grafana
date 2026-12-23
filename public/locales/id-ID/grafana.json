@@ -15,6 +15,11 @@
     "add-permissions": {
       "save": "Simpan"
     },
+    "edit-roles": {
+      "done": "",
+      "edit": "",
+      "options-error": ""
+    },
     "permission-list": {
       "permission": "Izin"
     },
@@ -33,6 +38,9 @@
       "serviceaccount": "Akun Layanan",
       "team": "Tim",
       "user": "Pengguna"
+    },
+    "role-column": {
+      "role": ""
     }
   },
   "action-editor": {
@@ -276,19 +284,14 @@
       "cancel-button": "Batalkan"
     },
     "user-overview": {
-      "action-error": "",
       "assignment": "",
       "authentication": "",
       "basic": "",
-      "cancel": "",
       "created": "",
       "default": "",
       "details": "",
       "direct": "",
       "disabled": "",
-      "done": "",
-      "edit-field": "",
-      "edit-roles": "",
       "email": "",
       "enabled": "",
       "external-group-mapping": "",
@@ -296,8 +299,6 @@
       "grafana-admin": "",
       "inherited": "",
       "last-active": "",
-      "load-error": "",
-      "loading": "",
       "local": "",
       "login": "",
       "managed-externally": "",
@@ -312,10 +313,7 @@
       "organizations": "",
       "origin": "",
       "provisioned": "",
-      "role": "",
-      "role-options-error": "",
       "roles": "",
-      "save": "",
       "sessions": "",
       "source": "",
       "status": "",
@@ -331,7 +329,6 @@
       "confirmText-disable-user": "Nonaktifkan pengguna",
       "delete-button": "Hapus pengguna",
       "disable-button": "Nonaktifkan pengguna",
-      "edit-button": "Edit",
       "enable-button": "Aktifkan pengguna",
       "label-numerical-identifier": "Pengidentifikasi numerik",
       "label-password": "Kata sandi",
@@ -1212,7 +1209,7 @@
     },
     "evaluation-group-creation-modal": {
       "description-group-name": "Grup mengevaluasi semua aturannya selama interval evaluasi yang sama.",
-      "description-often-rules-group-evaluated": "Seberapa sering semua aturan dalam grup dievaluasi.",
+      "description-often-rules-group-evaluated": "",
       "message": {
         "required": "Diperlukan."
       },
@@ -1349,7 +1346,7 @@
       }
     },
     "for-input": {
-      "description-pending": "Periode ketika syarat ambang batas harus dipenuhi untuk memicu peringatan. Memilih \"Tidak Ada\" akan segera memicu peringatan setelah syarat terpenuhi."
+      "description-pending": ""
     },
     "for-validation-options": {
       "message": {
@@ -1605,6 +1602,10 @@
         "retry-rules-in-folder": "Coba lagi memuat aturan di {{title}}",
         "rules-error": "Gagal memuat aturan perekaman",
         "search-issues": "Ubah pencarian untuk melihat hasil"
+      },
+      "redirect": {
+        "dropped-filters": "",
+        "loading": ""
       },
       "routing": {
         "default-policy": "Kebijakan default",
@@ -1895,7 +1896,7 @@
         "folder-label": "Folder",
         "group-name-label": "Nama grup evaluasi",
         "group-name-required": "Nama grup wajib diisi",
-        "interval-description": "Seberapa sering grup dievaluasi",
+        "interval-description": "",
         "interval-label": "Interval evaluasi",
         "namespace-label": "Ruang nama",
         "namespace-required": "Ruang nama wajib diisi",
@@ -2105,6 +2106,7 @@
         "datasource": "Sumber data Alertmanager",
         "datasource-autosync-badge": "Sinkronisasi otomatis",
         "datasource-prometheus-unsupported": "Tidak membagikan konfigurasi lengkapnya. Alih-alih, unggah file YAML-nya.",
+        "datasource-types-error": "",
         "embedded-yaml-parse-error": "YAML di \"alertmanager_config\" memiliki kesalahan sintaksis: {{message}}",
         "heading": "Impor konfigurasi notifikasi",
         "invalid-alertmanager-config": "Kunci \"alertmanager_config\" harus berupa objek konfigurasi Alertmanager atau string YAML",
@@ -3231,6 +3233,7 @@
         "group-name": "Nama grup evaluasi",
         "group-text": "Semua aturan dalam grup yang dipilih dievaluasi setiap {{evaluateEvery}}.",
         "grouped-rule-description": "",
+        "interval-description": "",
         "interval-label": "Interval evaluasi",
         "new-group": "Grup evaluasi baru",
         "pause": {
@@ -3255,7 +3258,7 @@
           "link-title": "Evaluasi aturan peringatan"
         },
         "keep-firing-for": {
-          "label-description": "Periode ketika peringatan akan terus muncul sebagai menyala meskipun syarat ambang batas tidak lagi dilanggar. Memilih \"Tidak Ada\" berarti peringatan akan segera kembali normal.",
+          "label-description": "",
           "label-text": "Terus nyalakan untuk"
         },
         "pending-period": "Periode tertunda"
@@ -3428,6 +3431,15 @@
       "title-cannot-load-modify-export": "Tidak dapat memuat modifikasi ekspor",
       "title-grafanamanaged-alert": "Aturan ini bukan aturan peringatan yang dikelola Grafana",
       "title-unknown-error": "Kesalahan tidak diketahui"
+    },
+    "rule-quality-rejection": {
+      "field-required": "",
+      "field-required-by": "",
+      "folder-link": "",
+      "group": "",
+      "required-by": "",
+      "settings-link": "",
+      "title": ""
     },
     "rule-state": {
       "creating": "Membuat",
@@ -4933,6 +4945,16 @@
       "success-single": "Dasbor dihapus",
       "view-recently-deleted": "Lihat dasbor yang dihapus"
     },
+    "delete-counts": {
+      "caption": "",
+      "caption-with-subfolders": "",
+      "alert-rules_other": "",
+      "dashboards_other": "",
+      "library-panels_other": "",
+      "recording-rules_other": "",
+      "subfolders_other": "",
+      "variables_other": ""
+    },
     "delete-folder": {
       "read-only-message": "Untuk menghapus folder ini, hapus folder dari repositori Anda."
     },
@@ -6315,6 +6337,8 @@
       "variable-adhoc-enable-group-by": "Ubah opsi 'kelompokkan variabel berdasarkan'",
       "variable-allow-custom-value": "Ubah 'izinkan nilai kustom' variabel",
       "variable-constant-value": "Ubah nilai variabel",
+      "variable-create-folder": "",
+      "variable-create-global": "",
       "variable-custom-all-value": "Ubah nilai kustom variabel menjadi 'semua'",
       "variable-datasource": "Ubah sumber data variabel",
       "variable-datasource-name-filter": "Ubah filter nama variabel",
@@ -6565,12 +6589,6 @@
     },
     "modes": {
       "agent-edit": "Pengeditan agen",
-      "composer": "Composer",
-      "composer-description": "Tunjuk apa saja dan tanyakan kepada Assistant.",
-      "composer-no-permission": "Anda memerlukan izin untuk mengedit dasbor ini.",
-      "composer-opening": "Membuka Composer…",
-      "composer-save-first": "Simpan dasbor sebelum menggunakan Composer.",
-      "composer-unsupported": "Composer tidak tersedia untuk dasbor ini saat ini.",
       "current": "Mode dasbor: {{mode}}",
       "discard": "Buang perubahan",
       "discard-body": "Ini memulihkan dasbor yang terakhir disimpan.",
@@ -7080,6 +7098,27 @@
         },
         "remove": "Hapus",
         "required-by": "Diperlukan oleh {{names}}",
+        "scope": {
+          "changed-while-creating": "",
+          "create-description": "",
+          "create-folder": "",
+          "create-global": "",
+          "creating": "",
+          "dashboard": "",
+          "dashboard-description": "",
+          "folder": "",
+          "folder-description": "",
+          "folder-note": "",
+          "global": "",
+          "global-description": "",
+          "global-note": "",
+          "keep-on-dashboard": "",
+          "label": "",
+          "name-taken-folder": "",
+          "name-taken-global": "",
+          "name-taken-in-dashboard-folder": "",
+          "not-added": ""
+        },
         "selection-options": {
           "allow-custom-values": "Izinkan nilai kustom",
           "allow-custom-values-description": "Memungkinkan pengguna untuk memasukkan nilai",
@@ -7702,16 +7741,14 @@
         "discard": "Buang",
         "keep-working": "Terus bekerja",
         "save": "Simpan",
-        "stop-and-leave": "Hentikan dan keluar",
+        "save-as-copy": "",
         "stop-and-switch": "Berhenti dan alihkan",
         "text": {
           "composer-stop-editing": "Assistant masih melakukan perubahan pada dasbor ini. Alihkan ke Melihat akan menghentikannya. Perubahan yang sudah dibuat akan tetap ada.",
-          "leave-composer": "Assistant masih melakukan perubahan pada dasbor ini. Keluar dari Composer akan menghentikannya. Perubahan yang sudah dibuat akan tetap ada.",
           "save-changes-question": "Ingin menyimpan perubahan?"
         },
         "title": {
           "composer-stop-editing": "Alihkan ke Melihat?",
-          "leave-composer": "Keluar dari Composer?",
           "unsaved-changes": "Perubahan belum tersimpan"
         }
       },
@@ -8727,6 +8764,8 @@
       "editable-description": "Atur ke hanya baca untuk menonaktifkan semua pengeditan. Muat ulang dasbor agar perubahan diterapkan",
       "editable-label": "Dapat diedit",
       "folder-label": "Folder",
+      "hide-controls-in-kiosk-description": "",
+      "hide-controls-in-kiosk-label": "",
       "panel-options-graph-tooltip-description": "Mengontrol tooltip dan perilaku fungsi sorotan di berbagai panel. Muat ulang dasbor agar perubahan diterapkan",
       "panel-options-graph-tooltip-label": "Tooltip grafik",
       "panel-options-label": "Opsi panel",
@@ -9079,6 +9118,14 @@
       "current-value": "Nilai saat ini: {{currentValue}} ",
       "label-state-name": "Nama status"
     }
+  },
+  "detail-rows": {
+    "cancel": "",
+    "edit": "",
+    "edit-field": "",
+    "no": "",
+    "save": "",
+    "yes": ""
   },
   "dimensions": {
     "background-size-editor": {
@@ -13376,6 +13423,9 @@
     },
     "clear": {
       "title": "Hapus semua"
+    },
+    "toggle-menu": {
+      "aria-label": ""
     }
   },
   "nav": {
@@ -14077,6 +14127,10 @@
       "confirm-title": "Perubahan panel belum disimpan"
     },
     "sidebar": {
+      "comments": {
+        "title": "",
+        "tooltip": ""
+      },
       "outline": {
         "title": "Garis besar",
         "tooltip": "Garis besar konten"
@@ -14367,6 +14421,52 @@
     }
   },
   "org": {
+    "dashboard-preferences": {
+      "auto-refresh": {
+        "description": "",
+        "label": "",
+        "off": ""
+      },
+      "chain": "",
+      "cursor-sync": {
+        "crosshair": "",
+        "description": "",
+        "label": "",
+        "off": "",
+        "tooltip": ""
+      },
+      "discard": "",
+      "group": {
+        "loading": "",
+        "panels": "",
+        "refresh": "",
+        "time": ""
+      },
+      "intervals": {
+        "description": "",
+        "invalid": "",
+        "label": ""
+      },
+      "intro": "",
+      "load-error": "",
+      "preload": {
+        "description": "",
+        "label": ""
+      },
+      "row": {
+        "default": "",
+        "revert": "",
+        "set-for": "",
+        "unsaved": ""
+      },
+      "save": "",
+      "time-range": {
+        "description": "",
+        "label": ""
+      },
+      "title": "",
+      "unsaved_other": ""
+    },
     "new-org-page": {
       "create": "Buat",
       "description": "Setiap organisasi berisi dasbor, sumber data, dan konfigurasinya sendiri yang tidak dapat dibagikan antar-organisasi. Meskipun pengguna mungkin milik lebih dari satu organisasi, beberapa organisasi paling sering digunakan dalam penyebaran multi-penyewa.",
@@ -14385,6 +14485,10 @@
     },
     "select-org-page": {
       "description": "Anda telah diundang ke organisasi lain! Pilih organisasi yang ingin Anda gunakan sekarang. Anda bisa mengubahnya nanti kapan saja."
+    },
+    "settings-tabs": {
+      "dashboards": "",
+      "general": ""
     },
     "user-invite-form": {
       "back": "Kembali",
@@ -16495,6 +16599,7 @@
       "hide-time-override-tooltip": "Menyembunyikan penimpaan waktu yang ditampilkan di header panel saat waktu relatif atau pergeseran waktu ditetapkan.",
       "interval": "Interval",
       "interval-tooltip": "Interval yang dievaluasi yang dikirim ke sumber data dan digunakan dalam $__interval dan $__interval_ms.",
+      "invalid-time-span": "",
       "max-data-points": "Titik data maksimum",
       "max-data-points-tooltip": "Titik data maksimum per seri. Digunakan langsung oleh beberapa sumber data dan digunakan dalam perhitungan interval otomatis.",
       "min-interval": "Interval minimum",
@@ -16536,15 +16641,22 @@
       "add-query": "Tambahkan kueri",
       "message": "Tambahkan kueri, pola, atau transformasi untuk memulai"
     },
+    "query-name-input": "",
     "query-options-bar": {
-      "edit-option": "Edit {{label}}",
       "inspect-queries": "Periksa kueri",
+      "interval-not-available": "",
       "label": {
         "interval": "Interval",
         "max-data-points": "Titik data maksimum",
         "min-interval": "Interval minimum",
         "relative-time": "Waktu relatif",
         "time-shift": "Penggeseran waktu"
+      },
+      "option-name": {
+        "default": "",
+        "interval-computed": "",
+        "not-set": "",
+        "set": ""
       },
       "placeholder": {
         "no-limit": "Tanpa batas"
@@ -16554,16 +16666,18 @@
     },
     "sidebar": {
       "add": "Tambahkan",
-      "add-below": "Tambahkan di bawah {{id}}",
+      "add-below-card": "",
       "add-expression": "Tambah ekspresi",
       "add-expression-disabled": "Ekspresi tidak didukung dengan sumber data Dasbor",
       "add-query": "Tambahkan kueri",
       "add-saved-query": "Tambahkan kueri tersimpan",
       "add-transformation": "Tambahkan transformasi",
-      "add-transformation-below": "Tambahkan transformasi di bawah {{id}}",
+      "add-transformation-below-card": "",
       "alerts-loading": "Peringatan",
-      "card-click": "Pilih kartu {{id}}",
-      "card-multi-select": "Sertakan kartu {{id}} dalam pilihan massal",
+      "card-bulk-select": "",
+      "card-state-disabled": "",
+      "card-state-error": "",
+      "card-state-hidden": "",
       "data": "Data",
       "drag-announce-cancel": "",
       "drag-announce-drop": "",
@@ -16606,7 +16720,8 @@
     },
     "transformation-name": {
       "auto-placeholder": "(Otomatis)",
-      "edit": "Edit nama transformasi"
+      "edit": "Edit nama transformasi",
+      "input": ""
     },
     "validation": {
       "duplicate-name": "Nama kueri sudah ada",
@@ -16747,6 +16862,13 @@
       "interval-selected": "Atur interval muat ulang otomatis",
       "turned-off": "Muat ulang otomatis nonaktif"
     }
+  },
+  "request-state": {
+    "action-error": "",
+    "forbidden": "",
+    "load-error": "",
+    "loading": "",
+    "not-found": ""
   },
   "return-to-previous": {
     "button": {
@@ -17407,6 +17529,13 @@
       "label-none": "Tidak ada",
       "label-value": "Nilai"
     },
+    "color-style-options": {
+      "label-default": "",
+      "label-fixed": "",
+      "label-gradient": "",
+      "label-solid": "",
+      "label-wash": ""
+    },
     "comparison": {
       "basis": "",
       "down": "",
@@ -17427,6 +17556,8 @@
       "label-percent": ""
     },
     "description-graph-mode": "Grafik panel statistik/mode sparkline",
+    "description-label-text": "",
+    "description-show-label": "",
     "description-text-mode": "Kontrol jika nama dan nilai ditampilkan atau hanya nama",
     "graph-mode": {
       "options": {
@@ -17441,10 +17572,14 @@
     "name-color-modcolor-mode-options": {
       "label": "Mode warna"
     },
+    "name-color-style": "",
     "name-comparison": "",
     "name-comparison-value": "",
+    "name-fixed-color": "",
     "name-graph-mode": "Mode diagram",
+    "name-label-text": "",
     "name-layout": "",
+    "name-show-label": "",
     "name-show-percent-change": "Tampilkan perubahan persen",
     "name-size": "",
     "name-text-alignment": "Perataan teks",
@@ -17456,13 +17591,36 @@
       "label-same-as-value": "Sama dengan Nilai",
       "label-standard": "Standar"
     },
+    "placeholder-label-text": "",
     "presets": {
+      "bands": "",
+      "bands-desc": "",
+      "bands-wash": "",
+      "bands-wash-desc": "",
+      "columns": "",
+      "columns-desc": "",
+      "columns-wash": "",
+      "columns-wash-desc": "",
       "horizontal-threshold-value": "Nilai ambang batas horizontal",
       "horizontal-threshold-value-desc": "Horizontal, warna nilai dari ambang batas, tanpa sparkline",
       "horizontal-threshold-value-sparkline": "Nilai ambang batas horizontal dengan sparkline",
       "horizontal-threshold-value-sparkline-desc": "Horizontal, warna nilai dari ambang batas, sparkline area",
+      "large": "",
+      "large-desc": "",
+      "large-wash": "",
+      "large-wash-desc": "",
       "list": "Daftar",
       "list_desc": "Daftar horizontal ringkas, di tengah, nama dan nilai, sparkline",
+      "medium": "",
+      "medium-desc": "",
+      "medium-tall": "",
+      "medium-tall-desc": "",
+      "medium-wash": "",
+      "medium-wash-desc": "",
+      "small": "",
+      "small-desc": "",
+      "small-wash": "",
+      "small-wash-desc": "",
       "threshold-background": "Latar belakang ambang batas",
       "threshold-background-desc": "Warna latar belakang dari ambang batas, tanpa sparkline",
       "threshold-background-sparkline": "Latar belakang ambang batas dengan sparkline",
@@ -17477,6 +17635,10 @@
     "quick-edits": {
       "calculation": "Perhitungan",
       "color": "Warna",
+      "label-from-data": "",
+      "label-hidden": "",
+      "label-text": "",
+      "show-label": "",
       "text": "Teks",
       "text-title-size": "Ukuran judul",
       "text-value-size": "Ukuran nilai"
@@ -17781,7 +17943,7 @@
           "manage-members-and-settings": "Kelola anggota dan pengaturan"
         },
         "text": {
-          "settings": "Pengaturan"
+          "team-details": ""
         }
       },
       "team-folders": {
@@ -17795,7 +17957,9 @@
         }
       },
       "text": {
-        "members": "Anggota"
+        "members": "Anggota",
+        "preferences": "",
+        "roles": ""
       }
     },
     "create-team": {
@@ -17827,12 +17991,25 @@
       "pro-tip": "Tetapkan izin folder dan dasbor ke tim, bukan pengguna untuk memudahkan administrasi. <2>Pelajari selengkapnya</2>",
       "title": "Anda belum membuat tim"
     },
+    "team-details": {
+      "delete-button": "",
+      "email": "",
+      "external-uid": "",
+      "managed-externally": "",
+      "members": "",
+      "name": "",
+      "no": "",
+      "numerical-identifier": "",
+      "provisioned": "",
+      "provisioned-scim": "",
+      "uid": ""
+    },
     "team-group-sync": {
       "add-group": "Tambah grup",
       "add-group-button": "Tambah grup",
       "aria-label-remove": "Hapus grup {{groupName}}",
+      "description": "",
       "external-group-id": "ID Grup Eksternal",
-      "external-group-sync": "Sinkronisasi grup eksternal",
       "label-add-external-group": "Tambah grup eksternal",
       "title-there-external-groups": "Tidak ada grup eksternal untuk disinkronkan",
       "tooltip-add-external-group": "Contoh grup LDAP: {{example}}"
@@ -17852,6 +18029,7 @@
         "delete-modal-text": "Tindakan ini akan menghapus tim \"<1>{{ teamName }}</1>\".",
         "title-edit-team": "Edit tim",
         "tooltip-delete-button": "Hapus {{teamName}}",
+        "tooltip-delete-provisioned": "",
         "tooltip-edit-team": "Edit tim"
       },
       "failed-to-check-folders": "Gagal memeriksa apakah tim memiliki folder. Silakan coba lagi.",
@@ -17870,16 +18048,15 @@
           "name": "Nama",
           "path": "Jalur lengkap"
         }
-      }
+      },
+      "title": ""
     },
-    "team-settings": {
-      "description-email": "Hal ini opsional dan secara spesifik digunakan untuk mengatur avatar profil tim (melalui service Gravatar)",
-      "label-email": "Email",
-      "label-name": "Nama",
-      "label-numerical-identifier": "Pengidentifikasi numerik",
-      "label-role": "Peran",
-      "label-team-details": "Detail tim",
-      "save": "Simpan detail tim"
+    "team-permissions": {
+      "permission-tooltip": ""
+    },
+    "team-roles": {
+      "empty": "",
+      "unavailable": ""
     }
   },
   "text": {

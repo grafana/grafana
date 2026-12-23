@@ -14,9 +14,9 @@ import (
 	"github.com/hashicorp/go-version"
 	"go.opentelemetry.io/otel/codes"
 
-	"github.com/grafana/grafana/pkg/infra/httpclient/httpclientprovider"
 	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/infra/tracing"
+	"github.com/grafana/grafana/pkg/infra/tracing/httpmiddleware"
 	"github.com/grafana/grafana/pkg/setting"
 )
 
@@ -38,7 +38,7 @@ func ProvideGrafanaService(cfg *setting.Cfg, tracer tracing.Tracer) (*GrafanaSer
 	logger := log.New("grafana.update.checker")
 	cl, err := httpclient.New(httpclient.Options{
 		Middlewares: []httpclient.Middleware{
-			httpclientprovider.TracingMiddleware(logger, tracer),
+			httpmiddleware.TracingMiddleware(logger, tracer),
 		},
 	})
 	if err != nil {

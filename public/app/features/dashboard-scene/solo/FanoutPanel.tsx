@@ -55,12 +55,20 @@ export function FanoutPanel({
     gridAutoRows: `minmax(250px, auto)`,
     columnGap: theme.spacing(1),
     rowGap: theme.spacing(1),
-    height: '100%',
+    // Composer places picks and pins on this box, so it holds all its charts instead of letting them overflow it,
+    // and still fills the panel when they fit. Without flexShrink, a column flex parent (the dashboard body in panel
+    // view) shrinks it back to its minHeight. Without the width, a row flex parent sizes it to its widest legend.
+    height: 'max-content',
+    minHeight: '100%',
+    flexShrink: 0,
+    width: '100%',
   };
 
   return (
     <ElementSelectionContext.Provider value={selectionContext}>
-      <div style={style}>
+      {/* The expanded panel's own root is not rendered while it fans out: the grid takes its key, so lookups of
+          the panel's root (Composer's pins and highlights, and the panels a region covers) find the charts. */}
+      <div style={style} data-viz-panel-key={panel.state.key}>
         {groups.map((group, index) => {
           const dataNode = new SceneDataNode({
             data: {

@@ -33,6 +33,15 @@ export const addFilteredDisplayName = (role: RoleDto): Role => {
 };
 
 /**
+ * Names a role as "Group:Display name", as in the role picker, because display names such as "Reader" repeat
+ * across groups.
+ */
+export const getRoleLabel = (dto: RoleDto) => {
+  const role = addDisplayNameForFixedRole(addFilteredDisplayName(dto));
+  return role.filteredDisplayName || role.displayName || role.name;
+};
+
+/**
  * Global state store for picker open/closed state that survives component remounts.
  *
  * This store uses the observer pattern to notify React components when state changes.

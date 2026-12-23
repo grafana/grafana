@@ -107,6 +107,27 @@ func TestTenantConfigProvider_Get(t *testing.T) {
 		}, settings.selector)
 	})
 
+	for _, tc := range []struct {
+		name     string
+		settings string
+		want     bool
+	}{
+		{"signup defaults to disabled without a users section", "", false},
+		{"signup defaults to disabled without allow_sign_up", "[users]\nlogin_hint = email", false},
+		{"signup explicitly disabled", "[users]\nallow_sign_up = false", false},
+		{"signup explicitly enabled", "[users]\nallow_sign_up = true", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			iniFile, err := ini.Load([]byte(tc.settings))
+			require.NoError(t, err)
+			provider := &tenantConfigProvider{settings: &fakeIniLister{iniFile: iniFile}}
+
+			cfg, err := provider.Get(t.Context())
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, cfg.AllowUserSignUp)
+		})
+	}
+
 	t.Run("fills login fields", func(t *testing.T) {
 		iniFile := ini.Empty()
 
@@ -126,15 +147,12 @@ func TestTenantConfigProvider_Get(t *testing.T) {
 		require.NoError(t, err)
 		_, err = users.NewKey("password_hint", "a password hint")
 		require.NoError(t, err)
-		_, err = users.NewKey("allow_sign_up", "false")
-		require.NoError(t, err)
 
 		cfgProvider := &tenantConfigProvider{settings: &fakeIniLister{iniFile: iniFile}}
 		cfg, err := cfgProvider.Get(t.Context())
 		require.NoError(t, err)
 		assert.True(t, cfg.DisableLoginForm)
 		assert.True(t, cfg.LDAPAuthEnabled)
-		assert.False(t, cfg.AllowUserSignUp)
 		assert.Equal(t, "a login hint", cfg.LoginHint)
 		assert.Equal(t, "a password hint", cfg.PasswordHint)
 	})

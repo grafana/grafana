@@ -209,7 +209,7 @@ export function formChannelValuesToGrafanaChannelConfig(
     }),
     secureFields: secureFieldsFromValues,
     type: values.type,
-    version: values.version ?? existing?.version,
+    version: values.version ?? (existing?.type === values.type ? existing.version : undefined),
     name,
     disableResolveMessage:
       values.disableResolveMessage ?? existing?.disableResolveMessage ?? defaults.disableResolveMessage,

@@ -5,6 +5,13 @@ import (
 	"fmt"
 	"strings"
 
+	claims "github.com/grafana/authlib/types"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
+	clientv3 "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
+	"github.com/grafana/grafana/pkg/apimachinery/identity"
+	grafanaregistry "github.com/grafana/grafana/pkg/apiserver/registry/generic"
+	"github.com/grafana/grafana/pkg/infra/log"
+	"github.com/grafana/grafana/pkg/storage/unified/apistore"
 	apiextensionsv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
 	structuralschema "k8s.io/apiextensions-apiserver/pkg/apiserver/schema"
 	"k8s.io/apiextensions-apiserver/pkg/apiserver/validation"
@@ -24,18 +31,9 @@ import (
 	"k8s.io/apiserver/pkg/storage/names"
 	"k8s.io/kube-openapi/pkg/common"
 	"sigs.k8s.io/structured-merge-diff/v6/fieldpath"
-
-	claims "github.com/grafana/authlib/types"
-	"github.com/grafana/grafana-app-sdk/app"
-	"github.com/grafana/grafana-app-sdk/logging"
-	appclientv3 "github.com/grafana/grafana-app-sdk/plugin/client/v3"
-	"github.com/grafana/grafana/pkg/apimachinery/identity"
-	grafanaregistry "github.com/grafana/grafana/pkg/apiserver/registry/generic"
-	"github.com/grafana/grafana/pkg/storage/unified/apistore"
 )
 
-// ClusterScope is the manifest value for kinds that live outside a namespace.
-const ClusterScope = "Cluster"
+var logger = log.New("kindstore")
 
 // Options is what building a kind's storage needs from the API group installing
 // it. Named here rather than taking the installer's own options type, so this
@@ -59,11 +57,12 @@ type Options struct {
 	NamespaceReadable bool
 }
 
-func IsFolderScoped(kind app.ManifestVersionKind) bool {
-	if kind.Scope == ClusterScope {
+// isFolderScoped reports whether a kind's objects live in folders: namespaced
+// kinds do unless they opt out.
+func isFolderScoped(kind manifest.KindDefinition) bool {
+	if kind.ClusterScoped != nil {
 		return false
 	}
-	// namespaced resources are folder scoped by default
 	return kind.FolderScoped == nil || *kind.FolderScoped
 }
 
@@ -85,7 +84,7 @@ type Store struct {
 	namespaceReadable bool
 
 	// used for admission hooks
-	admission appclientv3.AdmissionClient
+	admission clientv3.AdmissionClient
 
 	// mutation and validation are the operations the manifest declared each
 	// admission capability for. Nil when the kind declares none.
@@ -106,8 +105,7 @@ type Store struct {
 	// or declares one apiextensions could not serve as a CRD either.
 	structural *structuralschema.Structural
 
-	// fieldManager tracks managedFields on create, which the generic create
-	// handler cannot do for an unstructured kind. See newFieldManager.
+	// fieldManager tracks managedFields even when callers create directly in storage.
 	fieldManager *managedfields.FieldManager
 }
 
@@ -118,15 +116,19 @@ var (
 	_ rest.ResetFieldsStrategy = (*Store)(nil)
 )
 
-// New builds unified storage for one manifest kind.
+// New builds unified storage for the version of kind that gvk names.
 func New(
 	gvk schema.GroupVersionKind,
-	kind app.ManifestVersionKind,
-	admission appclientv3.AdmissionClient,
-	conversion appclientv3.ConversionClient,
+	kind manifest.KindDefinition,
+	admission clientv3.AdmissionClient,
+	conversion clientv3.ConversionClient,
 	opts Options,
 	defs map[string]common.OpenAPIDefinition,
 ) (*Store, error) {
+	version, ok := kind.Versions[gvk.Version]
+	if !ok {
+		return nil, fmt.Errorf("kind %s has no version %s", gvk.Kind, gvk.Version)
+	}
 	// Manifest validation requires a resource, but a manifest built in code can
 	// omit it, and an empty resource name registers an unreachable path.
 	if kind.Resource == "" {
@@ -135,13 +137,17 @@ func New(
 	if opts.StorageOptsGetter == nil {
 		return nil, fmt.Errorf("kind %s has no storage options getter", gvk.Kind)
 	}
-	if kind.Conversion && conversion == nil {
+	hooks, err := versionHooks(kind.Hooks, gvk.Version)
+	if err != nil {
+		return nil, fmt.Errorf("kind %s: %w", gvk.Kind, err)
+	}
+	if hooks.conversion && conversion == nil {
 		return nil, fmt.Errorf("kind %s declares conversion but has no plugin client", gvk.Kind)
 	}
 
 	gr := schema.GroupResource{Group: gvk.Group, Resource: kind.Resource}
 	listGVK := gvk.GroupVersion().WithKind(gvk.Kind + "List")
-	clusterScoped := kind.Scope == ClusterScope
+	clusterScoped := kind.ClusterScoped != nil
 
 	keyFunc := grafanaregistry.NamespaceKeyFunc(gr)
 	if clusterScoped {
@@ -152,28 +158,22 @@ func New(
 		NameGenerator: names.SimpleNameGenerator,
 		gvk:           gvk,
 		clusterScoped: clusterScoped,
-		userReadable:  clusterScoped && kind.UserReadable,
+		userReadable:  clusterScoped && kind.ClusterScoped.UserReadable,
 		admission:     admission,
+		mutation:      newAdmissionOps(hooks.mutation),
+		validation:    newAdmissionOps(hooks.validation),
 
 		namespaceReadable: !clusterScoped && opts.NamespaceReadable,
 	}
 
-	if kind.Admission != nil {
-		if kind.Admission.SupportsAnyMutation() {
-			wrap.mutation = newAdmissionOps(kind.Admission.Mutation.Operations)
-		}
-		if kind.Admission.SupportsAnyValidation() {
-			wrap.validation = newAdmissionOps(kind.Admission.Validation.Operations)
-		}
-		// A declared hook fails the request when it cannot be reached, so a missing
-		// client would reject every write. Surface it at startup instead.
-		if admission == nil && (wrap.mutation != nil || wrap.validation != nil) {
-			return nil, fmt.Errorf("kind %s declares admission capabilities but has no plugin client", gvk.Kind)
-		}
+	// A declared hook fails the request when it cannot be reached, so a missing
+	// client would reject every write. Surface it at startup instead.
+	if admission == nil && (wrap.mutation != nil || wrap.validation != nil) {
+		return nil, fmt.Errorf("kind %s declares admission capabilities but has no plugin client", gvk.Kind)
 	}
 
 	// A kind may legally omit its schema; serve it without body validation.
-	if kind.Schema != nil {
+	if version.Schema != nil {
 		key := OpenAPIName(gvk)
 		def, found := defs[key]
 		if !found {
@@ -184,7 +184,7 @@ func New(
 
 		structural, err := newStructuralSchema(def.Schema, defs)
 		if err != nil {
-			logging.DefaultLogger.Warn("manifest kind schema is not structural; the kind is served without pruning or defaulting",
+			logger.Warn("manifest kind schema is not structural; the kind is served without pruning or defaulting",
 				"gvk", gvk.String(), "error", err)
 		} else {
 			wrap.structural = structural
@@ -192,16 +192,18 @@ func New(
 	}
 
 	// GetResetFields needs hasStatus, which the schema block above resolves.
-	fieldManager, err := newFieldManager(gvk, wrap.GetResetFields())
+	models, err := wrap.ManagedFieldsModels()
+	if err != nil {
+		return nil, fmt.Errorf("kind %s apply schema: %w", gvk.Kind, err)
+	}
+	fieldManager, err := wrap.newFieldManager(models)
 	if err != nil {
 		return nil, fmt.Errorf("kind %s: %w", gvk.Kind, err)
 	}
 	wrap.fieldManager = fieldManager
-	wrap.selectable = len(kind.SelectableFields) > 0
+	wrap.selectable = len(version.SelectableFields) > 0
 
-	// Scoped to this group+version+resource, so a kind that changes its folder
-	// scope between versions gets what each version declared.
-	folder := IsFolderScoped(kind)
+	folder := isFolderScoped(kind)
 	storageOpts := apistore.StorageOptions{
 		GVK:                  gvk,
 		EnableFolderSupport:  folder,
@@ -209,19 +211,16 @@ func New(
 		DeprecatedInternalID: apistore.DeprecatedID_None,
 	}
 	if conversion != nil {
-		storageOpts.Serializer = &conversionSerializer{
-			client: conversion,
-			gvk:    gvk,
-		}
+		storageOpts.Serializer = &conversionSerializer{client: conversion, gvk: gvk}
 		// Stored objects may be in another version than the one served, so a
 		// selectable field is matched only once the serializer has converted it.
-		storageOpts.FieldSelectorsAfterDecode = len(kind.SelectableFields) > 0
+		storageOpts.FieldSelectorsAfterDecode = len(version.SelectableFields) > 0
 	}
 	optsGetter := opts.StorageOptsGetter(storageOpts)
 
 	// Every kind is selected by its name and namespace, plus any selectable
 	// fields it declares.
-	attrFunc := selectableAttrs(selectableFields(kind))
+	attrFunc := selectableAttrs(selectableFields(version.SelectableFields))
 	predicateFunc := selectableMatcher(attrFunc)
 
 	store := &registry.Store{
@@ -241,7 +240,7 @@ func New(
 		DefaultQualifiedResource: gr,
 		// Used by discovery and error messages.
 		SingularQualifiedResource: schema.GroupResource{Group: gvk.Group, Resource: strings.ToLower(gvk.Kind)},
-		TableConvertor:            newTableConvertor(gr, gvk, kind),
+		TableConvertor:            newTableConvertor(gr, gvk, version.AdditionalPrinterColumns),
 		CreateStrategy:            wrap,
 		UpdateStrategy:            wrap,
 		DeleteStrategy:            wrap,
@@ -258,12 +257,12 @@ func New(
 }
 
 // newTableConvertor adds the manifest's printer columns to table output.
-func newTableConvertor(gr schema.GroupResource, gvk schema.GroupVersionKind, kind app.ManifestVersionKind) rest.TableConvertor {
-	if len(kind.AdditionalPrinterColumns) == 0 {
+func newTableConvertor(gr schema.GroupResource, gvk schema.GroupVersionKind, printerColumns []manifest.AdditionalPrinterColumn) rest.TableConvertor {
+	if len(printerColumns) == 0 {
 		return rest.NewDefaultTableConvertor(gr)
 	}
-	columns := make([]apiextensionsv1.CustomResourceColumnDefinition, 0, len(kind.AdditionalPrinterColumns))
-	for _, col := range kind.AdditionalPrinterColumns {
+	columns := make([]apiextensionsv1.CustomResourceColumnDefinition, 0, len(printerColumns))
+	for _, col := range printerColumns {
 		c := apiextensionsv1.CustomResourceColumnDefinition{
 			Name:        col.Name,
 			Type:        col.Type,
@@ -278,7 +277,7 @@ func newTableConvertor(gr schema.GroupResource, gvk schema.GroupVersionKind, kin
 	}
 	convertor, err := tableconvertor.New(columns)
 	if err != nil {
-		logging.DefaultLogger.Error("invalid additionalPrinterColumns; using default table output",
+		logger.Error("invalid additionalPrinterColumns; using default table output",
 			"gvk", gvk.String(), "error", err)
 		return rest.NewDefaultTableConvertor(gr)
 	}
@@ -388,18 +387,14 @@ func (s *Store) Recognizes(gvk schema.GroupVersionKind) bool {
 	return gvk == s.gvk
 }
 
-// Create fills in the managedFields the generic create handler could not.
-//
-// That handler diffs the submitted object against an empty live object it asks
-// the scheme for, which for an unstructured kind carries no GVK, so the diff
-// fails and it strips managedFields off the object it hands us. Redo the diff
-// here, against a live object that has its GVK. See newFieldManager.
+// Create also tracks ownership for callers that do not go through the create handler.
 func (s *Store) Create(ctx context.Context, obj runtime.Object, createValidation rest.ValidateObjectFunc, options *metav1.CreateOptions) (runtime.Object, error) {
 	return s.Store.Create(ctx, s.trackManagedFields(obj, options), createValidation, options)
 }
 
 func (s *Store) trackManagedFields(obj runtime.Object, options *metav1.CreateOptions) runtime.Object {
-	if _, ok := obj.(*unstructured.Unstructured); !ok {
+	u, ok := obj.(*unstructured.Unstructured)
+	if !ok || len(u.GetManagedFields()) > 0 {
 		return obj
 	}
 	manager := defaultFieldManager

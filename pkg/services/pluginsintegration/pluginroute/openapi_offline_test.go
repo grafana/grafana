@@ -7,11 +7,10 @@ import (
 	"testing"
 
 	"github.com/getkin/kin-openapi/openapi3"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
+	"github.com/grafana/grafana/pkg/plugins"
 	"github.com/stretchr/testify/require"
 	"k8s.io/kube-openapi/pkg/spec3"
-
-	"github.com/grafana/grafana-app-sdk/app"
-	"github.com/grafana/grafana/pkg/plugins"
 )
 
 func TestBuildOpenAPI(t *testing.T) {
@@ -54,10 +53,12 @@ func TestBuildOpenAPI(t *testing.T) {
 }
 
 func TestBuildOpenAPIHybridRoute(t *testing.T) {
-	manifest := offlineManifest(t)
+	group := offlineManifest(t)
 	hybrid, endpoint := true, false
-	manifest.Versions[0].Kinds[0].Search = &app.ManifestVersionKindSearch{Endpoint: &endpoint, Hybrid: &hybrid}
-	oas, err := BuildOpenAPI("example-app", manifest, "v1alpha1", OpenAPIOptions{})
+	editKind(&group, "TestKind", func(k *manifest.KindDefinition) {
+		k.Capabilities.Search = &manifest.Search{Endpoint: &endpoint, Hybrid: &hybrid}
+	})
+	oas, err := BuildOpenAPI("example-app", group, "v1alpha1", OpenAPIOptions{})
 	require.NoError(t, err)
 
 	root := "/apis/example.ext.grafana.app/v1alpha1/namespaces/{namespace}/testkinds"
@@ -92,36 +93,35 @@ func TestBuildOpenAPIVersionSelection(t *testing.T) {
 	})
 
 	t.Run("a manifest without served versions is refused", func(t *testing.T) {
-		manifest := offlineManifest(t)
-		manifest.Versions[0].Served = false
+		group := offlineManifest(t)
+		group.Versions[0].Served = false
 		for _, version := range []string{"", "v1alpha1"} {
-			_, err := BuildOpenAPI("example-app", manifest, version, OpenAPIOptions{})
+			_, err := BuildOpenAPI("example-app", group, version, OpenAPIOptions{})
 			require.ErrorContains(t, err, "no served versions")
 		}
 	})
 
 	t.Run("a manifest the handler refuses is reported", func(t *testing.T) {
-		manifest := offlineManifest(t)
-		manifest.Versions[0].Kinds[0].Kind = "Status"
-		_, err := BuildOpenAPI("example-app", manifest, "", OpenAPIOptions{})
+		group := renamedKind(offlineManifest(t), "Status")
+		_, err := BuildOpenAPI("example-app", group, "", OpenAPIOptions{})
 		require.ErrorContains(t, err, "reserved kind name")
 	})
 
 	t.Run("an invalid manifest is refused", func(t *testing.T) {
-		manifest := offlineManifest(t)
-		manifest.Group = "Bad_Group.example.com"
-		_, err := BuildOpenAPI("example-app", manifest, "", OpenAPIOptions{})
+		group := offlineManifest(t)
+		group.Group = "Bad_Group.example.com"
+		_, err := BuildOpenAPI("example-app", group, "", OpenAPIOptions{})
 		require.ErrorContains(t, err, "invalid manifest group")
 	})
 }
 
 func TestServedVersions(t *testing.T) {
-	manifest := offlineManifest(t)
-	manifest.Versions = append(manifest.Versions,
-		app.ManifestVersion{Name: "v2alpha1", Served: true},
-		app.ManifestVersion{Name: "v0alpha1", Served: false})
-	require.Equal(t, []string{"v1alpha1", "v2alpha1"}, ServedVersions(manifest), "preferred version first, unserved left out")
-	require.Nil(t, ServedVersions(nil))
+	group := offlineManifest(t)
+	group.Versions = append(group.Versions,
+		manifest.VersionDefinition{Name: "v2alpha1", Served: true},
+		manifest.VersionDefinition{Name: "v0alpha1", Served: false})
+	require.Equal(t, []string{"v1alpha1", "v2alpha1"}, ServedVersions(group), "preferred version first, unserved left out")
+	require.Empty(t, ServedVersions(manifest.GroupDefinition{}))
 }
 
 // responseRef returns the schema an operation's 200 response refers to.
@@ -134,34 +134,21 @@ func responseRef(t *testing.T, op *spec3.Operation) string {
 	return content.Schema.Ref.String()
 }
 
-func offlineManifest(t *testing.T) *app.ManifestData {
+func offlineManifest(t *testing.T) manifest.GroupDefinition {
 	t.Helper()
 
-	var schema app.VersionSchema
-	require.NoError(t, json.Unmarshal([]byte(`{
+	schema := testVersionSchema(t, `{
 		"TestKind":{"type":"object","properties":{"spec":{"$ref":"#/components/schemas/spec"}},"required":["spec"]},
 		"spec":{"type":"object","additionalProperties":false,"properties":{"testField":{"type":"string"}},"required":["testField"]}
-	}`), &schema))
+	}`)
 
-	return &app.ManifestData{
-		AppName:          "example",
+	return manifest.GroupDefinition{
 		Group:            "example.ext.grafana.app",
 		PreferredVersion: "v1alpha1",
-		Versions: []app.ManifestVersion{{
+		Versions: []manifest.VersionDefinition{{
 			Name:   "v1alpha1",
 			Served: true,
-			Kinds: []app.ManifestVersionKind{{
-				Kind:   "TestKind",
-				Plural: "TestKinds", Resource: "testkinds",
-				Scope:  "Namespaced",
-				Schema: &schema,
-				// Declared search fields are what enrol a kind in the
-				// generic search endpoint.
-				SearchFields: []app.ManifestVersionKindSearchField{{
-					Name: "testField", Path: "spec.testField", Type: "string",
-				}},
-			}},
-			OpenAPI: app.ManifestVersionOpenAPI{Paths: map[string]spec3.PathProps{
+			OpenAPI: manifest.VersionOpenAPI{Paths: map[string]spec3.PathProps{
 				"/namespaces/{namespace}/testkinds/{name}/reload": {Post: &spec3.Operation{OperationProps: spec3.OperationProps{
 					OperationId: "reloadTestKind",
 					Responses: &spec3.Responses{ResponsesProps: spec3.ResponsesProps{
@@ -170,5 +157,48 @@ func offlineManifest(t *testing.T) *app.ManifestData {
 				}}},
 			}},
 		}},
+		Kinds: map[string]manifest.KindDefinition{
+			"TestKind": {
+				Resource: "testkinds",
+				Plural:   "TestKinds",
+				Versions: inVersions(manifest.VersionedKindDefinition{
+					Schema: schema,
+					// Declared search fields are what enrol a kind in the
+					// generic search endpoint.
+					SearchFields: []manifest.SearchField{{Name: "testField", Path: "spec.testField", Type: "string"}},
+				}, "v1alpha1"),
+			},
+		},
 	}
+}
+
+func TestLiveOpenAPIInstalledPaths(t *testing.T) {
+	plugin := testPlugin()
+	group := offlineManifest(t)
+	plugin.Group = group
+	opts := allowAll(testOptions())
+	opts.PluginInfo = plugin.Info
+	root := "/apis/" + group.Group + "/v1alpha1"
+	base := root + "/namespaces/{namespace}/testkinds"
+	offline, err := BuildOpenAPI(plugin.ID, group, "", OpenAPIOptions{PluginInfo: opts.PluginInfo, BuildVersion: opts.BuildVersion})
+	require.NoError(t, err)
+	require.Contains(t, offline.Paths.Paths, base+"/search")
+	require.Contains(t, offline.Paths.Paths, base+"/list-keys")
+
+	var live spec3.OpenAPI
+	getJSON(t, withRequester(loadHandler(t, plugin, opts)), "/openapi/v3"+root, &live)
+	require.NotContains(t, live.Paths.Paths, base+"/search")
+	require.NotContains(t, live.Paths.Paths, base+"/list-keys")
+	require.NotContains(t, live.Paths.Paths, root+"/testkinds/list-keys")
+	for _, path := range []string{base, base + "/{name}", base + "/{name}/reload"} {
+		require.Contains(t, live.Paths.Paths, path)
+		want, err := json.Marshal(offline.Paths.Paths[path])
+		require.NoError(t, err)
+		got, err := json.Marshal(live.Paths.Paths[path])
+		require.NoError(t, err)
+		require.JSONEq(t, string(want), string(got), path)
+	}
+	opts.Search = stubIndexClient{}
+	getJSON(t, withRequester(loadHandler(t, plugin, opts)), "/openapi/v3"+root, &live)
+	require.Contains(t, live.Paths.Paths, base+"/search")
 }

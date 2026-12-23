@@ -15,6 +15,11 @@
     "add-permissions": {
       "save": "Сохранить"
     },
+    "edit-roles": {
+      "done": "",
+      "edit": "",
+      "options-error": ""
+    },
     "permission-list": {
       "permission": "Разрешение"
     },
@@ -33,6 +38,9 @@
       "serviceaccount": "Служебная учетная запись",
       "team": "Команда",
       "user": "Пользователь"
+    },
+    "role-column": {
+      "role": ""
     }
   },
   "action-editor": {
@@ -276,19 +284,14 @@
       "cancel-button": "Отмена"
     },
     "user-overview": {
-      "action-error": "",
       "assignment": "",
       "authentication": "",
       "basic": "",
-      "cancel": "",
       "created": "",
       "default": "",
       "details": "",
       "direct": "",
       "disabled": "",
-      "done": "",
-      "edit-field": "",
-      "edit-roles": "",
       "email": "",
       "enabled": "",
       "external-group-mapping": "",
@@ -296,8 +299,6 @@
       "grafana-admin": "",
       "inherited": "",
       "last-active": "",
-      "load-error": "",
-      "loading": "",
       "local": "",
       "login": "",
       "managed-externally": "",
@@ -312,10 +313,7 @@
       "organizations": "",
       "origin": "",
       "provisioned": "",
-      "role": "",
-      "role-options-error": "",
       "roles": "",
-      "save": "",
       "sessions": "",
       "source": "",
       "status": "",
@@ -331,7 +329,6 @@
       "confirmText-disable-user": "Отключить пользователя",
       "delete-button": "Удалить пользователя",
       "disable-button": "Отключить пользователя",
-      "edit-button": "Редактировать",
       "enable-button": "Включить пользователя",
       "label-numerical-identifier": "Числовой идентификатор",
       "label-password": "Пароль",
@@ -1233,7 +1230,7 @@
     },
     "evaluation-group-creation-modal": {
       "description-group-name": "Оценка всех правил группы осуществляется в одном и том же интервале оценки.",
-      "description-often-rules-group-evaluated": "Частота оценки всех правил в группе.",
+      "description-often-rules-group-evaluated": "",
       "message": {
         "required": "Обязательно."
       },
@@ -1370,7 +1367,7 @@
       }
     },
     "for-input": {
-      "description-pending": "Период, в течение которого должно быть выполнено пороговое условие для активации оповещения. Если выбрать «Нет», оповещение активируется сразу после выполнения условия."
+      "description-pending": ""
     },
     "for-validation-options": {
       "message": {
@@ -1644,6 +1641,10 @@
         "retry-rules-in-folder": "Повторить загрузку правил в {{title}}",
         "rules-error": "Не удалось загрузить правила записи",
         "search-issues": "Чтобы увидеть результаты, измените поисковый запрос"
+      },
+      "redirect": {
+        "dropped-filters": "",
+        "loading": ""
       },
       "routing": {
         "default-policy": "Политика по умолчанию",
@@ -1943,7 +1944,7 @@
         "folder-label": "Папка",
         "group-name-label": "Имя группы оценки",
         "group-name-required": "Необходимо указать имя группы",
-        "interval-description": "Частота оценки группы",
+        "interval-description": "",
         "interval-label": "Интервал оценки",
         "namespace-label": "Пространство имен",
         "namespace-required": "Требуется указать пространство имен",
@@ -2156,6 +2157,7 @@
         "datasource": "Источник данных Alertmanager",
         "datasource-autosync-badge": "Автосинхронизация",
         "datasource-prometheus-unsupported": "Не предоставляет свою полную конфигурацию. Вместо этого загрузите соответствующий YAML-файл.",
+        "datasource-types-error": "",
         "embedded-yaml-parse-error": "Ошибка синтаксиса YAML в alertmanager_config: {{message}}",
         "heading": "Импорт конфигурации уведомлений",
         "invalid-alertmanager-config": "Ключ alertmanager_config должен быть объектом конфигурации Alertmanager или YAML-строкой",
@@ -3321,6 +3323,7 @@
         "group-name": "Имя группы оценки",
         "group-text": "Все правила в выбранной группе оцениваются каждые {{evaluateEvery}}.",
         "grouped-rule-description": "",
+        "interval-description": "",
         "interval-label": "Интервал оценки",
         "new-group": "Новая группа оценки",
         "pause": {
@@ -3345,7 +3348,7 @@
           "link-title": "Оценка правила оповещения"
         },
         "keep-firing-for": {
-          "label-description": "Период, в течение которого оповещение будет продолжать отображаться как активное, даже если пороговое условие больше не нарушается. Если выбрать «Нет», оповещение сразу вернется в нормальное состояние.",
+          "label-description": "",
           "label-text": "Продолжать активацию для"
         },
         "pending-period": "Период ожидания"
@@ -3536,6 +3539,15 @@
       "title-cannot-load-modify-export": "Не удалось загрузить изменение экспорта",
       "title-grafanamanaged-alert": "Это правило не является правилом оповещения, управляемым Grafana",
       "title-unknown-error": "Неизвестная ошибка"
+    },
+    "rule-quality-rejection": {
+      "field-required": "",
+      "field-required-by": "",
+      "folder-link": "",
+      "group": "",
+      "required-by": "",
+      "settings-link": "",
+      "title": ""
     },
     "rule-state": {
       "creating": "Создается",
@@ -5089,6 +5101,34 @@
       "success-single": "Дашборд удален",
       "view-recently-deleted": "Просмотр удаленных дашбордов"
     },
+    "delete-counts": {
+      "caption": "",
+      "caption-with-subfolders": "",
+      "alert-rules_one": "",
+      "alert-rules_few": "",
+      "alert-rules_many": "",
+      "alert-rules_other": "",
+      "dashboards_one": "",
+      "dashboards_few": "",
+      "dashboards_many": "",
+      "dashboards_other": "",
+      "library-panels_one": "",
+      "library-panels_few": "",
+      "library-panels_many": "",
+      "library-panels_other": "",
+      "recording-rules_one": "",
+      "recording-rules_few": "",
+      "recording-rules_many": "",
+      "recording-rules_other": "",
+      "subfolders_one": "",
+      "subfolders_few": "",
+      "subfolders_many": "",
+      "subfolders_other": "",
+      "variables_one": "",
+      "variables_few": "",
+      "variables_many": "",
+      "variables_other": ""
+    },
     "delete-folder": {
       "read-only-message": "Если папка больше не нужна, удалите ее из репозитория."
     },
@@ -6486,6 +6526,8 @@
       "variable-adhoc-enable-group-by": "Изменить параметр группировки переменной",
       "variable-allow-custom-value": "Изменить параметр переменной «Разрешить пользовательские значения»",
       "variable-constant-value": "Изменить значение переменной",
+      "variable-create-folder": "",
+      "variable-create-global": "",
       "variable-custom-all-value": "Изменить пользовательское значение «Все» переменной",
       "variable-datasource": "Изменить источник данных переменной",
       "variable-datasource-name-filter": "Изменить фильтр по имени переменной",
@@ -6736,12 +6778,6 @@
     },
     "modes": {
       "agent-edit": "Редактирование агентом",
-      "composer": "Composer",
-      "composer-description": "Укажите на любой элемент и обратитесь к Assistant.",
-      "composer-no-permission": "Для редактирования этого дашборда требуется разрешение.",
-      "composer-opening": "Открытие Composer…",
-      "composer-save-first": "Сохраните дашборд, прежде чем использовать Composer.",
-      "composer-unsupported": "Composer сейчас недоступен для этого дашборда.",
       "current": "Режим дашборда: {{mode}}",
       "discard": "Отменить изменения",
       "discard-body": "Это действие восстановит последнюю сохраненную версию дашборда.",
@@ -7263,6 +7299,27 @@
         },
         "remove": "Удалить",
         "required-by": "Обязательно для {{names}}",
+        "scope": {
+          "changed-while-creating": "",
+          "create-description": "",
+          "create-folder": "",
+          "create-global": "",
+          "creating": "",
+          "dashboard": "",
+          "dashboard-description": "",
+          "folder": "",
+          "folder-description": "",
+          "folder-note": "",
+          "global": "",
+          "global-description": "",
+          "global-note": "",
+          "keep-on-dashboard": "",
+          "label": "",
+          "name-taken-folder": "",
+          "name-taken-global": "",
+          "name-taken-in-dashboard-folder": "",
+          "not-added": ""
+        },
         "selection-options": {
           "allow-custom-values": "Разрешить пользовательские значения",
           "allow-custom-values-description": "Позволяет пользователям вводить значения.",
@@ -7891,16 +7948,14 @@
         "discard": "Отменить",
         "keep-working": "Продолжить работу",
         "save": "Сохранить",
-        "stop-and-leave": "Остановить и выйти",
+        "save-as-copy": "",
         "stop-and-switch": "Остановить и переключиться",
         "text": {
           "composer-stop-editing": "Assistant всё еще вносит изменения в этот дашборд. При переходе в режим просмотра его работа будет остановлена. Уже внесенные изменения сохранятся.",
-          "leave-composer": "Assistant всё еще вносит изменения в этот дашборд. При выходе из Composer его работа будет остановлена. Уже внесенные изменения сохранятся.",
           "save-changes-question": "Сохранить изменения?"
         },
         "title": {
           "composer-stop-editing": "Перейти в режим просмотра?",
-          "leave-composer": "Выйти из Composer?",
           "unsaved-changes": "Несохраненные изменения"
         }
       },
@@ -8952,6 +9007,8 @@
       "editable-description": "Чтобы отключить редактирование, установите значение «только для чтения». Чтобы изменения вступили в силу, перезагрузите дашборд.",
       "editable-label": "Редактируемый",
       "folder-label": "Папка",
+      "hide-controls-in-kiosk-description": "",
+      "hide-controls-in-kiosk-label": "",
       "panel-options-graph-tooltip-description": "Управляет всплывающими подсказками и выделением при наведении курсора на разных панелях. Чтобы изменения вступили в силу, перезагрузите дашборд.",
       "panel-options-graph-tooltip-label": "Всплывающая подсказка графа",
       "panel-options-label": "Параметры панели",
@@ -9307,6 +9364,14 @@
       "current-value": "Текущее значение: {{currentValue}} ",
       "label-state-name": "Название состояния"
     }
+  },
+  "detail-rows": {
+    "cancel": "",
+    "edit": "",
+    "edit-field": "",
+    "no": "",
+    "save": "",
+    "yes": ""
   },
   "dimensions": {
     "background-size-editor": {
@@ -13727,6 +13792,9 @@
     },
     "clear": {
       "title": "Очистить всё"
+    },
+    "toggle-menu": {
+      "aria-label": ""
     }
   },
   "nav": {
@@ -14443,6 +14511,10 @@
       "confirm-title": "Несохраненные изменения на панели"
     },
     "sidebar": {
+      "comments": {
+        "title": "",
+        "tooltip": ""
+      },
       "outline": {
         "title": "Структура",
         "tooltip": "Структура содержимого"
@@ -14736,6 +14808,55 @@
     }
   },
   "org": {
+    "dashboard-preferences": {
+      "auto-refresh": {
+        "description": "",
+        "label": "",
+        "off": ""
+      },
+      "chain": "",
+      "cursor-sync": {
+        "crosshair": "",
+        "description": "",
+        "label": "",
+        "off": "",
+        "tooltip": ""
+      },
+      "discard": "",
+      "group": {
+        "loading": "",
+        "panels": "",
+        "refresh": "",
+        "time": ""
+      },
+      "intervals": {
+        "description": "",
+        "invalid": "",
+        "label": ""
+      },
+      "intro": "",
+      "load-error": "",
+      "preload": {
+        "description": "",
+        "label": ""
+      },
+      "row": {
+        "default": "",
+        "revert": "",
+        "set-for": "",
+        "unsaved": ""
+      },
+      "save": "",
+      "time-range": {
+        "description": "",
+        "label": ""
+      },
+      "title": "",
+      "unsaved_one": "",
+      "unsaved_few": "",
+      "unsaved_many": "",
+      "unsaved_other": ""
+    },
     "new-org-page": {
       "create": "Создать",
       "description": "Каждая организация имеет собственные дашборды, источники данных и конфигурацию, которые не могут быть общими для разных организаций. Хотя пользователи могут принадлежать к нескольким организациям, чаще всего несколько организаций используются в многоклиентских службах.",
@@ -14754,6 +14875,10 @@
     },
     "select-org-page": {
       "description": "Вы приглашены в другую организацию. Выберите организацию, услугами которой хотите воспользоваться прямо сейчас. Вы можете изменить выбор позже в любое время."
+    },
+    "settings-tabs": {
+      "dashboards": "",
+      "general": ""
     },
     "user-invite-form": {
       "back": "Назад",
@@ -16942,6 +17067,7 @@
       "hide-time-override-tooltip": "Скрывает информацию о переопределении времени, отображаемую в заголовке панели, если задано относительное время или временной сдвиг.",
       "interval": "Интервал",
       "interval-tooltip": "Оцениваемый интервал, который отправляется в источник данных и используется в $__interval и $__interval_ms.",
+      "invalid-time-span": "",
       "max-data-points": "Макс. количество точек данных",
       "max-data-points-tooltip": "Максимальное количество точек данных на ряд. Используется напрямую некоторыми источниками данных и при расчете автоматического интервала.",
       "min-interval": "Мин. интервал",
@@ -16986,15 +17112,22 @@
       "add-query": "Добавить запрос",
       "message": "Чтобы начать, добавьте запрос, выражение или преобразование"
     },
+    "query-name-input": "",
     "query-options-bar": {
-      "edit-option": "Редактировать {{label}}",
       "inspect-queries": "Проверить запросы",
+      "interval-not-available": "",
       "label": {
         "interval": "Интервал",
         "max-data-points": "Макс. количество точек данных",
         "min-interval": "Мин. интервал",
         "relative-time": "Относительное время",
         "time-shift": "Временной сдвиг"
+      },
+      "option-name": {
+        "default": "",
+        "interval-computed": "",
+        "not-set": "",
+        "set": ""
       },
       "placeholder": {
         "no-limit": "Без ограничений"
@@ -17004,16 +17137,18 @@
     },
     "sidebar": {
       "add": "Добавить",
-      "add-below": "Добавить под {{id}}",
+      "add-below-card": "",
       "add-expression": "Добавить выражение",
       "add-expression-disabled": "Выражения не поддерживаются для источника данных «Дашборд»",
       "add-query": "Добавить запрос",
       "add-saved-query": "Добавить сохраненный запрос",
       "add-transformation": "Добавить преобразование",
-      "add-transformation-below": "Добавить преобразование под {{id}}",
+      "add-transformation-below-card": "",
       "alerts-loading": "Оповещения",
-      "card-click": "Выбрать карту {{id}}",
-      "card-multi-select": "Добавьте карточку {{id}} в групповое выделение",
+      "card-bulk-select": "",
+      "card-state-disabled": "",
+      "card-state-error": "",
+      "card-state-hidden": "",
       "data": "Данные",
       "drag-announce-cancel": "",
       "drag-announce-drop": "",
@@ -17065,7 +17200,8 @@
     },
     "transformation-name": {
       "auto-placeholder": "(Авто)",
-      "edit": "Редактировать имя преобразования"
+      "edit": "Редактировать имя преобразования",
+      "input": ""
     },
     "validation": {
       "duplicate-name": "Имя запроса уже существует",
@@ -17215,6 +17351,13 @@
       "interval-selected": "Установить интервал автообновления",
       "turned-off": "Автобновление выключено"
     }
+  },
+  "request-state": {
+    "action-error": "",
+    "forbidden": "",
+    "load-error": "",
+    "loading": "",
+    "not-found": ""
   },
   "return-to-previous": {
     "button": {
@@ -17878,6 +18021,13 @@
       "label-none": "Нет",
       "label-value": "Значение"
     },
+    "color-style-options": {
+      "label-default": "",
+      "label-fixed": "",
+      "label-gradient": "",
+      "label-solid": "",
+      "label-wash": ""
+    },
     "comparison": {
       "basis": "",
       "down": "",
@@ -17898,6 +18048,8 @@
       "label-percent": ""
     },
     "description-graph-mode": "Граф панели статистики / режим спарклайна",
+    "description-label-text": "",
+    "description-show-label": "",
     "description-text-mode": "Управление отображением имени и значения или только имени",
     "graph-mode": {
       "options": {
@@ -17912,10 +18064,14 @@
     "name-color-modcolor-mode-options": {
       "label": "Цветовой режим"
     },
+    "name-color-style": "",
     "name-comparison": "",
     "name-comparison-value": "",
+    "name-fixed-color": "",
     "name-graph-mode": "Режим графа",
+    "name-label-text": "",
     "name-layout": "",
+    "name-show-label": "",
     "name-show-percent-change": "Показать процентное изменение",
     "name-size": "",
     "name-text-alignment": "Выравнивание текста",
@@ -17927,13 +18083,36 @@
       "label-same-as-value": "Аналогичный значению",
       "label-standard": "Стандартный"
     },
+    "placeholder-label-text": "",
     "presets": {
+      "bands": "",
+      "bands-desc": "",
+      "bands-wash": "",
+      "bands-wash-desc": "",
+      "columns": "",
+      "columns-desc": "",
+      "columns-wash": "",
+      "columns-wash-desc": "",
       "horizontal-threshold-value": "Горизонтальная ориентация, пороговое значение",
       "horizontal-threshold-value-desc": "Горизонтальная ориентация, цвет значений в зависимости от пороговых значений, без спарклайна",
       "horizontal-threshold-value-sparkline": "Горизонтальная ориентация, пороговое значение, со спарклайном",
       "horizontal-threshold-value-sparkline-desc": "Горизонтальная ориентация, цвет значений в зависимости от пороговых значений, область со спарклайном",
+      "large": "",
+      "large-desc": "",
+      "large-wash": "",
+      "large-wash-desc": "",
       "list": "Список",
       "list_desc": "Компактный горизонтальный список, по центру, имя и значение, спарклайн",
+      "medium": "",
+      "medium-desc": "",
+      "medium-tall": "",
+      "medium-tall-desc": "",
+      "medium-wash": "",
+      "medium-wash-desc": "",
+      "small": "",
+      "small-desc": "",
+      "small-wash": "",
+      "small-wash-desc": "",
       "threshold-background": "Пороговое значение, фон",
       "threshold-background-desc": "Цвет фона в зависимости от пороговых значений, без спарклайна",
       "threshold-background-sparkline": "Пороговое значение, фон, со спарклайном",
@@ -17948,6 +18127,10 @@
     "quick-edits": {
       "calculation": "Расчет",
       "color": "Цвет",
+      "label-from-data": "",
+      "label-hidden": "",
+      "label-text": "",
+      "show-label": "",
       "text": "Текст",
       "text-title-size": "Размер заголовка",
       "text-value-size": "Размер значения"
@@ -18255,7 +18438,7 @@
           "manage-members-and-settings": "Управление участниками и настройками"
         },
         "text": {
-          "settings": "Параметры"
+          "team-details": ""
         }
       },
       "team-folders": {
@@ -18269,7 +18452,9 @@
         }
       },
       "text": {
-        "members": "Участники"
+        "members": "Участники",
+        "preferences": "",
+        "roles": ""
       }
     },
     "create-team": {
@@ -18301,12 +18486,25 @@
       "pro-tip": "Назначайте разрешения для папок и дашбордов командам, а не отдельным пользователям, чтобы облегчить администрирование. <2>Подробнее</2>",
       "title": "Вы еще не создали ни одной команды"
     },
+    "team-details": {
+      "delete-button": "",
+      "email": "",
+      "external-uid": "",
+      "managed-externally": "",
+      "members": "",
+      "name": "",
+      "no": "",
+      "numerical-identifier": "",
+      "provisioned": "",
+      "provisioned-scim": "",
+      "uid": ""
+    },
     "team-group-sync": {
       "add-group": "Добавить группу",
       "add-group-button": "Добавить группу",
       "aria-label-remove": "Удалить группу {{groupName}}",
+      "description": "",
       "external-group-id": "Идентификатор внешней группы",
-      "external-group-sync": "Синхронизация внешней группы",
       "label-add-external-group": "Добавить внешнюю группу",
       "title-there-external-groups": "Нет внешних групп для синхронизации",
       "tooltip-add-external-group": "Пример группы LDAP: {{example}}"
@@ -18326,6 +18524,7 @@
         "delete-modal-text": "Это действие приведет к удалению команды «<1>{{ teamName }}</1>».",
         "title-edit-team": "Редактирование команды",
         "tooltip-delete-button": "Удалить {{teamName}}",
+        "tooltip-delete-provisioned": "",
         "tooltip-edit-team": "Редактировать команду"
       },
       "failed-to-check-folders": "Не удалось проверить, принадлежат ли команде какие-либо папки. Повторите попытку.",
@@ -18344,16 +18543,15 @@
           "name": "Имя",
           "path": "Полный путь"
         }
-      }
+      },
+      "title": ""
     },
-    "team-settings": {
-      "description-email": "Это необязательное действие, которое используется в основном для установки аватара профиля команды (с помощью сервиса Gravatar).",
-      "label-email": "Адрес электронной почты",
-      "label-name": "Имя",
-      "label-numerical-identifier": "Числовой идентификатор",
-      "label-role": "Роль",
-      "label-team-details": "Сведения о команде",
-      "save": "Сохранить сведения о команде"
+    "team-permissions": {
+      "permission-tooltip": ""
+    },
+    "team-roles": {
+      "empty": "",
+      "unavailable": ""
     }
   },
   "text": {

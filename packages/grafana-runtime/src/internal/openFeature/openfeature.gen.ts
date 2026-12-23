@@ -32,6 +32,8 @@ export const FlagKeys = {
   AlertingOptimizer: "alerting.optimizer",
   /** Enable the alert quality tab, which surfaces the health of your alert rules and recommends actions to improve them. */
   AlertingRuleQuality: "alerting.ruleQuality",
+  /** Read the alert quality list and score from the backend instead of computing them in the browser. */
+  AlertingRuleQualityBackendChecks: "alerting.ruleQualityBackendChecks",
   /** Enable fixing alert rule quality issues with Grafana Assistant on the alert quality page. */
   AlertingRuleQualityFix: "alerting.ruleQualityFix",
   /** Enable bulk fixes for alert rule quality issues on the alert quality page. */
@@ -136,12 +138,6 @@ export const FlagKeys = {
   DashboardsDisableLiveSaveNotices: "dashboards.disableLiveSaveNotices",
   /** Disables public dashboards for the stack */
   DashboardsDisablePublicDashboards: "dashboards.disablePublicDashboards",
-  /** Expands a horizontal repeat copied from a library panel definition to the full grid width, matching how horizontal repeats on dashboard panels are laid out */
-  DashboardsLibraryPanelHorizontalRepeatFullWidth: "dashboards.libraryPanelHorizontalRepeatFullWidth",
-  /** Migrates a library panel repeat on the frontend only when the server did not already resolve it, instead of deciding from dashboard sharing state */
-  DashboardsLibraryPanelRepeatFromServerResolution: "dashboards.libraryPanelRepeatFromServerResolution",
-  /** Resolves the dashboard toolbar public-share badge from the public dashboards API instead of the access.isPublic field on /dto */
-  DashboardsPublicDashboardBadgeFromApi: "dashboards.publicDashboardBadgeFromApi",
   /** Shows defined connections for a data source in the plugins detail page */
   DatasourceConnectionsTab: "datasourceConnectionsTab",
   /** Enables the Metrics Batch API for the Azure Monitor data source, allowing up to 50 resources to be queried in a single request */
@@ -228,6 +224,8 @@ export const FlagKeys = {
   GrafanaDashboardVariablesMigration: "grafana.dashboardVariablesMigration",
   /** Enables the auto-height feature for dashboard panels */
   GrafanaDashboardsAutoHeightPanels: "grafana.dashboardsAutoHeightPanels",
+  /** Preview replacements for deprecated APIs ahead of Grafana 14 */
+  GrafanaDeprecationsV14: "grafana.deprecationsV14",
   /** Enables the draft dashboard lifecycle: new dashboards can be created as drafts that stay hidden from list and search until they are published */
   GrafanaDraftDashboards: "grafana.draftDashboards",
   /** Check for the existence of logs when linking from the Trace View */
@@ -547,6 +545,17 @@ export const useFlagAlertingOptimizer = (options?: ReactFlagEvaluationOptions): 
  */
 export const useFlagAlertingRuleQuality = (options?: ReactFlagEvaluationOptions): boolean => {
   return useFlag("alerting.ruleQuality", false, options).value;
+};
+
+/**
+ * Read the alert quality list and score from the backend instead of computing them in the browser.
+ *
+ * **Details:**
+ * - flag key: `alerting.ruleQualityBackendChecks`
+ * - default value: `false`
+ */
+export const useFlagAlertingRuleQualityBackendChecks = (options?: ReactFlagEvaluationOptions): boolean => {
+  return useFlag("alerting.ruleQualityBackendChecks", false, options).value;
 };
 
 /**
@@ -1122,39 +1131,6 @@ export const useFlagDashboardsDisablePublicDashboards = (options?: ReactFlagEval
 };
 
 /**
- * Expands a horizontal repeat copied from a library panel definition to the full grid width, matching how horizontal repeats on dashboard panels are laid out
- *
- * **Details:**
- * - flag key: `dashboards.libraryPanelHorizontalRepeatFullWidth`
- * - default value: `false`
- */
-export const useFlagDashboardsLibraryPanelHorizontalRepeatFullWidth = (options?: ReactFlagEvaluationOptions): boolean => {
-  return useFlag("dashboards.libraryPanelHorizontalRepeatFullWidth", false, options).value;
-};
-
-/**
- * Migrates a library panel repeat on the frontend only when the server did not already resolve it, instead of deciding from dashboard sharing state
- *
- * **Details:**
- * - flag key: `dashboards.libraryPanelRepeatFromServerResolution`
- * - default value: `false`
- */
-export const useFlagDashboardsLibraryPanelRepeatFromServerResolution = (options?: ReactFlagEvaluationOptions): boolean => {
-  return useFlag("dashboards.libraryPanelRepeatFromServerResolution", false, options).value;
-};
-
-/**
- * Resolves the dashboard toolbar public-share badge from the public dashboards API instead of the access.isPublic field on /dto
- *
- * **Details:**
- * - flag key: `dashboards.publicDashboardBadgeFromApi`
- * - default value: `false`
- */
-export const useFlagDashboardsPublicDashboardBadgeFromApi = (options?: ReactFlagEvaluationOptions): boolean => {
-  return useFlag("dashboards.publicDashboardBadgeFromApi", false, options).value;
-};
-
-/**
  * Shows defined connections for a data source in the plugins detail page
  *
  * **Details:**
@@ -1599,10 +1575,10 @@ export const useFlagGrafanaDashboardSettingsRedesign = (options?: ReactFlagEvalu
  *
  * **Details:**
  * - flag key: `grafana.dashboardSidebarExplicitOpen`
- * - default value: `false`
+ * - default value: `true`
  */
 export const useFlagGrafanaDashboardSidebarExplicitOpen = (options?: ReactFlagEvaluationOptions): boolean => {
-  return useFlag("grafana.dashboardSidebarExplicitOpen", false, options).value;
+  return useFlag("grafana.dashboardSidebarExplicitOpen", true, options).value;
 };
 
 /**
@@ -1610,10 +1586,10 @@ export const useFlagGrafanaDashboardSidebarExplicitOpen = (options?: ReactFlagEv
  *
  * **Details:**
  * - flag key: `grafana.dashboardVariablesMigration`
- * - default value: `false`
+ * - default value: `true`
  */
 export const useFlagGrafanaDashboardVariablesMigration = (options?: ReactFlagEvaluationOptions): boolean => {
-  return useFlag("grafana.dashboardVariablesMigration", false, options).value;
+  return useFlag("grafana.dashboardVariablesMigration", true, options).value;
 };
 
 /**
@@ -1625,6 +1601,17 @@ export const useFlagGrafanaDashboardVariablesMigration = (options?: ReactFlagEva
  */
 export const useFlagGrafanaDashboardsAutoHeightPanels = (options?: ReactFlagEvaluationOptions): boolean => {
   return useFlag("grafana.dashboardsAutoHeightPanels", false, options).value;
+};
+
+/**
+ * Preview replacements for deprecated APIs ahead of Grafana 14
+ *
+ * **Details:**
+ * - flag key: `grafana.deprecationsV14`
+ * - default value: `false`
+ */
+export const useFlagGrafanaDeprecationsV14 = (options?: ReactFlagEvaluationOptions): boolean => {
+  return useFlag("grafana.deprecationsV14", false, options).value;
 };
 
 /**
@@ -1907,10 +1894,10 @@ export const useFlagGrafanaOtelLogDetails = (options?: ReactFlagEvaluationOption
  *
  * **Details:**
  * - flag key: `grafana.panelActionsPopover`
- * - default value: `false`
+ * - default value: `true`
  */
 export const useFlagGrafanaPanelActionsPopover = (options?: ReactFlagEvaluationOptions): boolean => {
-  return useFlag("grafana.panelActionsPopover", false, options).value;
+  return useFlag("grafana.panelActionsPopover", true, options).value;
 };
 
 /**

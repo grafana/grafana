@@ -7,16 +7,15 @@ import (
 	"testing"
 
 	authlib "github.com/grafana/authlib/types"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/routes"
+	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/stretchr/testify/require"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apiserver/pkg/endpoints/request"
 	"k8s.io/kube-openapi/pkg/spec3"
 	"k8s.io/kube-openapi/pkg/validation/spec"
-
-	"github.com/grafana/grafana-app-sdk/app"
-	manifestroutes "github.com/grafana/grafana-app-sdk/routes"
-	"github.com/grafana/grafana/pkg/apimachinery/identity"
 )
 
 // A route for a name with no stored object is sent to the plugin only when the
@@ -25,9 +24,10 @@ import (
 func TestRouteHandlerMissingParent(t *testing.T) {
 	gv := schema.GroupVersion{Group: "example.ext.grafana.app", Version: "v1alpha1"}
 	gr := schema.GroupResource{Group: gv.Group, Resource: "testkinds"}
-	route := manifestroutes.Route{
-		Path: "testkinds/{name}/reload", Namespaced: true, Subresource: "reload",
-		Kind: &app.ManifestVersionKind{Kind: "TestKind", Plural: "TestKinds", Resource: "testkinds"},
+	route := routes.Route{
+		Declared: "/namespaces/{namespace}/testkinds/{name}/reload", Namespaced: true, Subresource: "reload",
+		Kind:     &manifest.KindDefinition{Plural: "TestKinds", Resource: "testkinds"},
+		KindName: "TestKind",
 	}
 
 	serve := func(t *testing.T, allowMissingParent bool, getErr error) (*httptest.ResponseRecorder, *fakeRouteClient) {
@@ -35,11 +35,11 @@ func TestRouteHandlerMissingParent(t *testing.T) {
 		route := route
 		route.Operations = spec3.PathProps{Post: &spec3.Operation{}}
 		if allowMissingParent {
-			route.Operations.Post.Extensions = spec.Extensions{manifestroutes.ExtensionAllowMissingParent: true}
+			route.Operations.Post.Extensions = spec.Extensions{routes.ExtensionAllowMissingParent: true}
 		}
 		client := &fakeRouteClient{}
 		b := &manifestBuilder{
-			group:        gv.Group,
+			group:        manifest.GroupDefinition{Group: gv.Group},
 			clientV3:     client,
 			getter:       (&recordingGetter{err: getErr}).get,
 			kindPolicies: map[string]kindPolicy{"testkinds": {}},

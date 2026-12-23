@@ -28,7 +28,8 @@ Both types of templates can use the same keywords, functions, and comparison ope
 However, it's important to note that because notifications and alert rules operate in distinct contexts, some additional variables and functions are only available for either notification or alert rule templates. Refer to:
 
 - [Annotation and label template reference](/docs/grafana/<GRAFANA_VERSION>/alerting/alerting-rules/templates/reference/)
-- [Notification template reference](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/template-notifications/reference/)
+- [Grafana notification template reference](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/template-notifications/reference/)
+- [Legacy notification template reference](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/template-notifications/legacy-reference/)
 
 This documentation provides an overview of the functions and operators of the Go template language that are available for both notification and alert rule templates.
 
@@ -47,7 +48,7 @@ To print the value of something, use `{{` and `}}`. You can print the value of a
 
 In `text/template`, there is a special cursor called dot, written as `.`. You can think of this cursor as a variable whose value changes depending on where in the template it is used.
 
-At the start of notification templates, dot (`.`) refers to [Notification Data](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/template-notifications/reference/#notification-data).
+At the start of a notification template, dot (`.`) holds the notification data for the integration. For the available fields, refer to [Grafana notification data](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/template-notifications/reference/#notification-data) or [Legacy notification data](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/template-notifications/legacy-reference/#notification-data).
 
 ```
 {{ .Alerts }}
