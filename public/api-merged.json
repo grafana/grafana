@@ -12886,6 +12886,10 @@
         "record": {
           "$ref": "#/definitions/AlertRuleRecordExport"
         },
+        "sourceUrl": {
+          "description": "SourceURL is the external source that owns this provisioned rule.\nEmpty values are omitted so an export without a stored URL is unchanged.",
+          "type": "string"
+        },
         "title": {
           "type": "string"
         },
@@ -13184,6 +13188,10 @@
           }
         },
         "query": {
+          "type": "string"
+        },
+        "sourceUrl": {
+          "description": "SourceURL is the external source that owns this provisioned rule.",
           "type": "string"
         },
         "state": {
@@ -16577,6 +16585,10 @@
         "rule_group": {
           "type": "string"
         },
+        "sourceUrl": {
+          "description": "SourceURL is the external source that owns this provisioned rule.\nIt is returned on read and ignored by ruler writes.",
+          "type": "string"
+        },
         "title": {
           "type": "string"
         },
@@ -19415,6 +19427,12 @@
           "minLength": 1,
           "example": "eval_group_1"
         },
+        "sourceUrl": {
+          "description": "Optional http or https URL of the external source that owns this provisioned rule.\nAn empty value clears a previously stored URL.",
+          "type": "string",
+          "maxLength": 2048,
+          "example": "https://example.com/alerts/rule.yaml"
+        },
         "title": {
           "type": "string",
           "maxLength": 190,
@@ -20781,6 +20799,10 @@
           "$ref": "#/definitions/Provenance"
         },
         "query": {
+          "type": "string"
+        },
+        "sourceUrl": {
+          "description": "SourceURL is the external source that owns this provisioned rule.",
           "type": "string"
         },
         "type": {

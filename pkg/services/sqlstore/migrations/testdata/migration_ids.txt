@@ -447,6 +447,7 @@
 "add column external_alertmanager_uid in ngalert_configuration"
 "add manager_kind column to provenance_type table"
 "add manager_identity column to provenance_type table"
+"add source_url column to provenance_type table"
 "create library_element table v1"
 "add index library_element org_id-folder_id-name-kind"
 "create library_element_connection table v1"
