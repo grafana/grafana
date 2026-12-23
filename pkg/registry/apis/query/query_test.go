@@ -24,7 +24,6 @@ import (
 	dataapi "github.com/grafana/grafana-plugin-sdk-go/experimental/apis/datasource/v0alpha1"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	queryapi "github.com/grafana/grafana/pkg/apis/datasource/v0alpha1"
-	"github.com/grafana/grafana/pkg/components/simplejson"
 	"github.com/grafana/grafana/pkg/expr"
 	"github.com/grafana/grafana/pkg/expr/metrics"
 	"github.com/grafana/grafana/pkg/infra/log"
@@ -374,41 +373,12 @@ func TestRuleRequests(t *testing.T) {
 		require.NotContains(t, rec.Header().Get("Content-Type"), "jsonl")
 	}
 	require.NoError(t, testutil.GatherAndCompare(reg, strings.NewReader(`
-		# HELP grafana_ds_querier_rule_requests_total Rule query requests prepared for execution by rule type, datasource inputs and explicit server-side expression type.
+		# HELP grafana_ds_querier_rule_requests_total Rule query requests prepared for execution by rule, datasource and query types and counts of datasources, queries and explicit expressions.
 		# TYPE grafana_ds_querier_rule_requests_total counter
-		grafana_ds_querier_rule_requests_total{expression="math",inputs="single_prometheus_instant",rule_type="alerting"} 1
-		grafana_ds_querier_rule_requests_total{expression="math",inputs="single_prometheus_instant",rule_type="recording"} 1
-		grafana_ds_querier_rule_requests_total{expression="math",inputs="single_prometheus_instant",rule_type="unknown"} 1
+		grafana_ds_querier_rule_requests_total{datasource_count="1",datasource_type="prometheus",expression_count="1",query_count="1",query_type="instant",rule_type="alerting"} 1
+		grafana_ds_querier_rule_requests_total{datasource_count="1",datasource_type="prometheus",expression_count="1",query_count="1",query_type="instant",rule_type="recording"} 1
+		grafana_ds_querier_rule_requests_total{datasource_count="1",datasource_type="prometheus",expression_count="1",query_count="1",query_type="instant",rule_type="unknown"} 1
 	`), "grafana_ds_querier_rule_requests_total"))
-}
-
-func TestRuleQueryShape(t *testing.T) {
-	prom := simplejson.MustJson([]byte(`{"datasource":{"uid":"prom","type":"prometheus"},"instant":true,"expr":"a * on (job) group_left b"}`))
-	rangeQuery := simplejson.MustJson([]byte(`{"datasource":{"uid":"prom","type":"prometheus"},"instant":true,"range":true}`))
-	other := simplejson.MustJson([]byte(`{"datasource":{"uid":"foo","type":"custom-plugin"},"type":"math"}`))
-	reduce := simplejson.MustJson([]byte(`{"datasource":{"uid":"-100"},"type":"reduce"}`))
-	threshold := simplejson.MustJson([]byte(`{"datasource":{"uid":"__expr__"},"type":"threshold"}`))
-	unknown := simplejson.MustJson([]byte(`{"datasource":{"uid":"__expr__"},"type":"untrusted-type"}`))
-
-	for _, tc := range []struct {
-		name               string
-		queries            []*simplejson.Json
-		inputs, expression string
-	}{
-		{"PromQL join", []*simplejson.Json{prom}, "single_prometheus_instant", "none"},
-		{"range", []*simplejson.Json{rangeQuery}, "single_prometheus_other", "none"},
-		{"plugin with a type field", []*simplejson.Json{other}, "single_other", "none"},
-		{"same datasource twice", []*simplejson.Json{prom, prom}, "multiple", "none"},
-		{"same expression twice", []*simplejson.Json{reduce, prom, reduce}, "single_prometheus_instant", "reduce"},
-		{"multiple commands", []*simplejson.Json{other, reduce, threshold, prom}, "multiple", "mixed"},
-		{"unknown command", []*simplejson.Json{unknown}, "none", "unknown"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			inputs, expression := ruleQueryShape(tc.queries)
-			require.Equal(t, tc.inputs, inputs)
-			require.Equal(t, tc.expression, expression)
-		})
-	}
 }
 
 func TestMergeHeaders(t *testing.T) {

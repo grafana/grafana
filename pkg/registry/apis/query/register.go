@@ -100,8 +100,8 @@ func NewQueryAPIBuilder(
 		metrics:              metrics.NewQueryServiceExpressionsMetrics(registerer),
 		ruleRequests: promauto.With(registerer).NewCounterVec(prometheus.CounterOpts{
 			Name: "grafana_ds_querier_rule_requests_total",
-			Help: "Rule query requests prepared for execution by rule type, datasource inputs and explicit server-side expression type.",
-		}, []string{"rule_type", "inputs", "expression"}),
+			Help: "Rule query requests prepared for execution by rule, datasource and query types and counts of datasources, queries and explicit expressions.",
+		}, []string{"rule_type", "datasource_count", "query_count", "expression_count", "query_type", "datasource_type"}),
 		tracer:      tracer,
 		features:    features,
 		queryTypes:  queryTypes,
