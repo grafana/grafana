@@ -32,6 +32,7 @@ func TestWrapHandlerPreservesPrometheusRuleConversion(t *testing.T) {
 			req, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://localhost/apis/rules.alerting.grafana.app/v1beta1/namespaces/default/alertrules", nil)
 			require.NoError(t, err)
 
+			//nolint:bodyclose // WrapHandler returns a function; the response from calling it is closed below.
 			wrapped := grafanaresponsewriter.WrapHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if utils.IsPrometheusRuleConversion(r.Context()) {
 					w.Header().Set("Conversion", "true")
