@@ -39,7 +39,7 @@ func TestRouteHandlerMissingParent(t *testing.T) {
 		}
 		client := &fakeRouteClient{}
 		b := &manifestBuilder{
-			group:        gv.Group,
+			group:        manifest.GroupDefinition{Group: gv.Group},
 			clientV3:     client,
 			getter:       (&recordingGetter{err: getErr}).get,
 			kindPolicies: map[string]kindPolicy{"testkinds": {}},

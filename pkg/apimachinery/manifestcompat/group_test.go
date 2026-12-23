@@ -112,10 +112,38 @@ func TestGroupDefinitionAdmission(t *testing.T) {
 		require.NotNil(t, md.Versions[1].Kinds[0].Admission)
 	})
 
+	t.Run("validation and mutation apply independently", func(t *testing.T) {
+		v1 := validation(app.AdmissionOperationCreate)
+		v2 := validation()
+		v2.Mutation = &app.MutationCapability{Operations: []app.AdmissionOperation{app.AdmissionOperationUpdate}}
+		out, err := GroupDefinition(group(v1, v2))
+		require.NoError(t, err)
+		md, err := AppManifest(out)
+		require.NoError(t, err)
+		require.Equal(t, v1, md.Versions[0].Kinds[0].Admission)
+		require.Equal(t, &app.AdmissionCapabilities{Mutation: v2.Mutation}, md.Versions[1].Kinds[0].Admission)
+	})
+
+	t.Run("operation order does not matter", func(t *testing.T) {
+		out, err := GroupDefinition(group(validation(app.AdmissionOperationUpdate, app.AdmissionOperationCreate), validation(app.AdmissionOperationCreate, app.AdmissionOperationUpdate)))
+		require.NoError(t, err)
+		require.Equal(t, []manifest.AdmissionHook{{Operations: []manifest.AdmissionOperation{"UPDATE", "CREATE"}, Default: &manifest.HookHandler{Engine: "plugin"}}}, out.Kinds["Widget"].Hooks.Validation)
+	})
+
 	t.Run("different operations", func(t *testing.T) {
 		_, err := GroupDefinition(group(validation(app.AdmissionOperationCreate), validation(app.AdmissionOperationUpdate)))
 		require.ErrorContains(t, err, "admission operations must be the same")
 	})
+}
+
+func TestGroupDefinitionDefaultsResource(t *testing.T) {
+	m := &app.ManifestData{Group: "sample.ext.grafana.app", Versions: []app.ManifestVersion{{
+		Name: "v1", Served: true, Kinds: []app.ManifestVersionKind{{Kind: "Widget", Plural: "Widgets"}},
+	}}}
+	out, err := GroupDefinition(m)
+	require.NoError(t, err)
+	require.Equal(t, "widgets", out.Kinds["Widget"].Resource)
+	require.Empty(t, m.Versions[0].Kinds[0].Resource)
 }
 
 func TestGroupDefinitionRefusesDisagreeingVersions(t *testing.T) {

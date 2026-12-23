@@ -668,6 +668,19 @@ func TestRemotePluginsPrefersPluginManifest(t *testing.T) {
 	require.Empty(t, without.def.Kinds)
 }
 
+func TestRemotePluginKeyTracksOnlyServedGroup(t *testing.T) {
+	p := newTestRemotePlugins(t, PluginDependencies{})
+	key := func(raw string) string {
+		entry := testDeploymentWithPluginManifest(t, raw)
+		PrepareRemotePlugin(t.Context(), &entry.Definition)
+		return remoteBackend(t, p, entry, false).Key()
+	}
+
+	before := key(testPluginManifest)
+	require.Equal(t, before, key(strings.ReplaceAll(testPluginManifest, `"v1"`, `"v2"`)))
+	require.NotEqual(t, before, key(strings.ReplaceAll(testPluginManifest, `"Thing"`, `"Widget"`)))
+}
+
 func TestBuildPluginBackendRejectsMismatchedDeclaredGroup(t *testing.T) {
 	entry := testDeploymentWithPluginManifest(t, testPluginManifest)
 	declared, ok := entry.Definition.Group("appsdktest.ext.grafana.app")

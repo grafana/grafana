@@ -18,16 +18,15 @@ import (
 // The definition map, the validator lookup in UpdateAPIGroupInfo, and the
 // SDK document must agree on kindstore.OpenAPIName.
 func TestManifestKindOpenAPINames(t *testing.T) {
-	groupDef := testManifest(t)
+	group := testManifest(t)
 	b := &manifestBuilder{
-		group: groupDef.Group,
-		def:   groupDef,
+		group: group,
 	}
 	defs := b.GetOpenAPIDefinitions()(func(path string) spec.Ref {
 		return spec.MustCreateRef("#/definitions/" + path)
 	})
 
-	gvk := schema.GroupVersionKind{Group: groupDef.Group, Version: "v1alpha1", Kind: "TestKind"}
+	gvk := schema.GroupVersionKind{Group: group.Group, Version: "v1alpha1", Kind: "TestKind"}
 	name := kindstore.OpenAPIName(gvk)
 	require.Equal(t, "example.ext.grafana.app.v1alpha1.TestKind", name)
 
@@ -43,8 +42,8 @@ func TestManifestKindOpenAPINames(t *testing.T) {
 // A client matches a schema to its kind by the group-version-kind extension, which
 // the kind's own schema has to carry once it replaces the generic model.
 func TestPostProcessManifestKindGroupVersionKind(t *testing.T) {
-	groupDef := testManifest(t)
-	b := &manifestBuilder{group: groupDef.Group, def: groupDef}
+	group := testManifest(t)
+	b := &manifestBuilder{group: group}
 	oas, err := b.buildOpenAPI("v1alpha1", nil)
 	require.NoError(t, err)
 
@@ -53,7 +52,7 @@ func TestPostProcessManifestKindGroupVersionKind(t *testing.T) {
 		s, ok := oas.Components.Schemas[schemaName]
 		require.True(t, ok, "expected schema %s", schemaName)
 		require.Equal(t, []any{map[string]any{
-			"group":   groupDef.Group,
+			"group":   group.Group,
 			"version": "v1alpha1",
 			"kind":    kind,
 		}}, s.Extensions["x-kubernetes-group-version-kind"], schemaName)
@@ -63,16 +62,14 @@ func TestPostProcessManifestKindGroupVersionKind(t *testing.T) {
 }
 
 func TestPostProcessManifestKindRequestBodies(t *testing.T) {
-	groupDef := testManifest(t)
-	group := groupDef.Group
+	group := testManifest(t)
 	version := "v1alpha1"
 
 	b := &manifestBuilder{
-		group: groupDef.Group,
-		def:   groupDef,
+		group: group,
 	}
 
-	root := "/apis/" + group + "/" + version + "/"
+	root := "/apis/" + group.Group + "/" + version + "/"
 	base := root + "namespaces/{namespace}/testkinds"
 	oas, err := b.buildOpenAPI("v1alpha1", nil)
 	require.NoError(t, err)
@@ -115,22 +112,22 @@ func TestPostProcessManifestKindRequestBodies(t *testing.T) {
 
 	// Each version's spec is self-contained: other versions must not leak in
 	for name := range oas.Components.Schemas {
-		require.NotContains(t, name, group+".v0alpha1.", "other versions must not be injected into this version's spec")
+		require.NotContains(t, name, group.Group+".v0alpha1.", "other versions must not be injected into this version's spec")
 	}
 }
 
 func TestPostProcessManifestKindPostExample(t *testing.T) {
-	groupDef := testManifest(t)
+	group := testManifest(t)
 	version := "v1alpha1"
-	b := &manifestBuilder{group: groupDef.Group, def: groupDef}
+	b := &manifestBuilder{group: group}
 
-	root := "/apis/" + groupDef.Group + "/" + version + "/"
+	root := "/apis/" + group.Group + "/" + version + "/"
 	base := root + "namespaces/{namespace}/testkinds"
 	oas, err := b.buildOpenAPI("v1alpha1", nil)
 	require.NoError(t, err)
 
 	example := oas.Paths.Paths[base].Post.RequestBody.Content["application/json"].Example.(map[string]any)
-	require.Equal(t, groupDef.Group+"/"+version, example["apiVersion"])
+	require.Equal(t, group.Group+"/"+version, example["apiVersion"])
 	require.Equal(t, "TestKind", example["kind"])
 
 	// A namespaced kind that does not set folderScoped is folder-scoped, and
@@ -154,7 +151,7 @@ func TestPostProcessManifestKindPostExample(t *testing.T) {
 }
 
 func TestSpecVersion(t *testing.T) {
-	b := &manifestBuilder{group: "example.ext.grafana.app", pluginID: "example-app"}
+	b := &manifestBuilder{group: manifest.GroupDefinition{Group: "example.ext.grafana.app"}, pluginID: "example-app"}
 
 	// The builder framework stamps Info.Title with "<group>/<version>"
 	oas := &spec3.OpenAPI{Info: &spec.Info{InfoProps: spec.InfoProps{Title: "example.ext.grafana.app/v1alpha1"}}}
@@ -181,8 +178,8 @@ func TestDropUnstructuredModels(t *testing.T) {
 	}
 
 	t.Run("dropped once every kind has its own schema", func(t *testing.T) {
-		groupDef := testManifest(t)
-		b := &manifestBuilder{group: groupDef.Group, def: groupDef}
+		group := testManifest(t)
+		b := &manifestBuilder{group: group}
 
 		oas, err := b.buildOpenAPI("v1alpha1", nil)
 		require.NoError(t, err)
@@ -193,12 +190,12 @@ func TestDropUnstructuredModels(t *testing.T) {
 	})
 
 	t.Run("kept for a kind that declares no schema", func(t *testing.T) {
-		groupDef := testManifest(t)
-		addKind(&groupDef, "Schemaless", manifest.KindDefinition{
+		group := testManifest(t)
+		addKind(&group, "Schemaless", manifest.KindDefinition{
 			Resource: "schemaless", Plural: "schemaless",
 			Versions: inVersions(manifest.VersionedKindDefinition{}, "v1alpha1"),
 		})
-		b := &manifestBuilder{group: groupDef.Group, def: groupDef}
+		b := &manifestBuilder{group: group}
 
 		oas, err := b.buildOpenAPI("v1alpha1", nil)
 		require.NoError(t, err)
@@ -211,8 +208,8 @@ func TestDropUnstructuredModels(t *testing.T) {
 
 	// Route generation still needs the generic model before post-processing.
 	t.Run("still declared for route generation", func(t *testing.T) {
-		groupDef := testManifest(t)
-		b := &manifestBuilder{group: groupDef.Group, def: groupDef}
+		group := testManifest(t)
+		b := &manifestBuilder{group: group}
 
 		defs := b.GetOpenAPIDefinitions()(func(path string) spec.Ref {
 			return spec.MustCreateRef("#/definitions/" + path)
@@ -225,8 +222,8 @@ func TestDropUnstructuredModels(t *testing.T) {
 
 func TestAddRouteComponents(t *testing.T) {
 	const existing = "example.ext.grafana.app.v1alpha1.TestKindSpec"
-	groupDef := testManifest(t)
-	groupDef.Versions[1].OpenAPI = manifest.VersionOpenAPI{
+	group := testManifest(t)
+	group.Versions[1].OpenAPI = manifest.VersionOpenAPI{
 		Paths: map[string]spec3.PathProps{"/x": {Get: testOperation("getX")}},
 		Components: manifest.OpenAPIComponents{
 			Schemas:   map[string]spec.Schema{"Result": *spec.StringProperty(), existing: *spec.BoolProperty()},
@@ -234,7 +231,7 @@ func TestAddRouteComponents(t *testing.T) {
 			Examples:  map[string]*spec3.Example{"Sample": {ExampleProps: spec3.ExampleProps{Value: "x"}}},
 		},
 	}
-	b := &manifestBuilder{group: groupDef.Group, def: groupDef}
+	b := &manifestBuilder{group: group}
 
 	oas, err := b.buildOpenAPI("v1alpha1", nil)
 	require.NoError(t, err)
@@ -252,12 +249,12 @@ func TestPostProcessClusterScopedKind(t *testing.T) {
 	node.Versions["v1"] = manifest.VersionedKindDefinition{
 		Schema: testVersionSchema(t, `{"Node":{"type":"object","properties":{"spec":{"type":"object"}}}}`),
 	}
-	groupDef := manifest.GroupDefinition{
+	group := manifest.GroupDefinition{
 		Group:    "example.ext.grafana.app",
 		Versions: []manifest.VersionDefinition{{Name: "v1", Served: true}},
 		Kinds:    map[string]manifest.KindDefinition{"Node": node},
 	}
-	b := &manifestBuilder{group: groupDef.Group, def: groupDef}
+	b := &manifestBuilder{group: group}
 	root := "/apis/example.ext.grafana.app/v1/"
 	oas, err := b.buildOpenAPI("v1", nil)
 	require.NoError(t, err)
@@ -270,13 +267,13 @@ func TestPostProcessClusterScopedKind(t *testing.T) {
 }
 
 func TestOpenAPISkipsMissingOperationIDs(t *testing.T) {
-	groupDef := offlineManifest(t)
-	paths := groupDef.Versions[0].OpenAPI.Paths
+	group := offlineManifest(t)
+	paths := group.Versions[0].OpenAPI.Paths
 	paths["/empty"] = spec3.PathProps{Get: &spec3.Operation{}}
 	paths["/mixed"] = spec3.PathProps{Get: testOperation("readMixed"), Post: testOperation("")}
-	doc, err := BuildOpenAPI("example-app", groupDef, "", OpenAPIOptions{})
+	doc, err := BuildOpenAPI("example-app", group, "", OpenAPIOptions{})
 	require.NoError(t, err)
-	root := "/apis/" + groupDef.Group + "/v1alpha1"
+	root := "/apis/" + group.Group + "/v1alpha1"
 	require.NotContains(t, doc.Paths.Paths, root+"/empty")
 	mixed := doc.Paths.Paths[root+"/mixed"]
 	require.NotNil(t, mixed)

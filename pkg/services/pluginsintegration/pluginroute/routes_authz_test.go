@@ -62,7 +62,7 @@ func TestRouteHandlerDeclaredAccess(t *testing.T) {
 	serve := func(t *testing.T, access authlib.AccessChecker, route routes.Route, method string, verb string) (*httptest.ResponseRecorder, *fakeRouteClient) {
 		t.Helper()
 		client := &fakeRouteClient{}
-		b := &manifestBuilder{group: gv.Group, clientV3: client, getter: (&recordingGetter{obj: parent}).get, accessClient: access}
+		b := &manifestBuilder{group: manifest.GroupDefinition{Group: gv.Group}, clientV3: client, getter: (&recordingGetter{obj: parent}).get, accessClient: access}
 		req := httptest.NewRequest(method, "/x", nil)
 		ctx := identity.WithRequester(req.Context(), &identity.StaticRequester{Type: authlib.TypeUser, UserID: 1, OrgID: 2, Namespace: "org-2"})
 		if verb != "" {
@@ -160,7 +160,7 @@ func TestRouteHandlerDeclaredAccess(t *testing.T) {
 		} {
 			access := &recordingAccessClient{allowed: true}
 			client := &fakeRouteClient{}
-			b := &manifestBuilder{group: gv.Group, clientV3: client, accessClient: access}
+			b := &manifestBuilder{group: manifest.GroupDefinition{Group: gv.Group}, clientV3: client, accessClient: access}
 			req := httptest.NewRequest(http.MethodGet, target, nil)
 			ctx := identity.WithRequester(req.Context(), &identity.StaticRequester{Type: authlib.TypeUser, UserID: 1, OrgID: 2, Namespace: "org-2"})
 			ctx = request.WithRequestInfo(ctx, &request.RequestInfo{Verb: verb})
@@ -174,7 +174,7 @@ func TestRouteHandlerDeclaredAccess(t *testing.T) {
 	t.Run("a request without an identity is refused", func(t *testing.T) {
 		access := &recordingAccessClient{allowed: true}
 		client := &fakeRouteClient{}
-		b := &manifestBuilder{group: gv.Group, clientV3: client, accessClient: access}
+		b := &manifestBuilder{group: manifest.GroupDefinition{Group: gv.Group}, clientV3: client, accessClient: access}
 		req := httptest.NewRequest(http.MethodGet, "/x", nil)
 		req = withPathValues(req.WithContext(request.WithRequestInfo(req.Context(), &request.RequestInfo{Verb: "get"})),
 			namespaceParameter, "org-2")

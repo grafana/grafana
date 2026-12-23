@@ -23,7 +23,7 @@ func (b *manifestBuilder) GetOpenAPIDefinitions() common.GetOpenAPIDefinitions {
 	return func(ref common.ReferenceCallback) map[string]common.OpenAPIDefinition {
 		base := apppluginV0.GetOpenAPIDefinitions(ref)
 		// The group was checked when the handler was built, so this cannot fail.
-		if defs, err := kindstore.LoadGroupOpenAPIDefinitions(ref, b.group, b.def); err == nil {
+		if defs, err := kindstore.LoadGroupOpenAPIDefinitions(ref, b.group); err == nil {
 			maps.Copy(base, defs)
 		}
 
@@ -38,13 +38,13 @@ func (b *manifestBuilder) GetOpenAPIDefinitions() common.GetOpenAPIDefinitions {
 func (b *manifestBuilder) unstructuredOpenAPIDefinition(kindSuffix string) common.OpenAPIDefinition {
 	s := spec.Schema{SchemaProps: spec.SchemaProps{Type: []string{"object"}}}
 	gvks := []any{}
-	for _, version := range b.def.Versions {
+	for _, version := range b.group.Versions {
 		if !version.Served {
 			continue
 		}
-		for _, kind := range b.def.KindNamesForVersion(version.Name) {
+		for _, kind := range b.group.KindNamesForVersion(version.Name) {
 			gvks = append(gvks, map[string]any{
-				"group":   b.group,
+				"group":   b.group.Group,
 				"version": version.Name,
 				"kind":    kind + kindSuffix,
 			})
@@ -66,7 +66,7 @@ func (b *manifestBuilder) unstructuredOpenAPIDefinition(kindSuffix string) commo
 // specVersion reads the group version from the title set by the API builder.
 func (b *manifestBuilder) specVersion(oas *spec3.OpenAPI) string {
 	if oas.Info != nil {
-		if version, ok := strings.CutPrefix(oas.Info.Title, b.group+"/"); ok && version != "" {
+		if version, ok := strings.CutPrefix(oas.Info.Title, b.group.Group+"/"); ok && version != "" {
 			return version
 		}
 	}
@@ -81,15 +81,15 @@ func (b *manifestBuilder) PostProcessOpenAPI(oas *spec3.OpenAPI) (*spec3.OpenAPI
 // only installed paths plus the custom routes mounted outside the API server.
 // A nil installed map selects the full offline contract.
 func (b *manifestBuilder) buildOpenAPI(version string, installed map[string]*spec3.Path) (*spec3.OpenAPI, error) {
-	v := b.servedVersion(schema.GroupVersion{Group: b.group, Version: version})
+	v := b.servedVersion(schema.GroupVersion{Group: b.group.Group, Version: version})
 	if v == nil {
-		return nil, fmt.Errorf("version %q is not served by %s", version, b.group)
+		return nil, fmt.Errorf("version %q is not served by %s", version, b.group.Group)
 	}
-	data := openAPIGroup(b.def, *v)
+	data := openAPIGroup(b.group, *v)
 	custom := map[string]bool{}
-	for _, route := range parseManifestRoutes(b.def, version, ignoreSkipped) {
+	for _, route := range parseManifestRoutes(b.group, version, ignoreSkipped) {
 		data.Versions[0].OpenAPI.Paths[route.Declared] = route.Operations
-		custom["/apis/"+b.group+"/"+version+"/"+route.SpecPath] = true
+		custom["/apis/"+b.group.Group+"/"+version+"/"+route.SpecPath] = true
 	}
 	info := b.opts.PluginInfo
 	doc, err := sdkopenapi.Build(&data, version, sdkopenapi.BuildOptions{
@@ -100,11 +100,11 @@ func (b *manifestBuilder) buildOpenAPI(version string, installed map[string]*spe
 		BuildVersion:    b.opts.BuildVersion,
 		ReportRouteProblem: func(p routes.Problem) {
 			logger.Warn("skipping manifest route in OpenAPI",
-				"group", b.group, "version", p.Version, "path", p.Path, "method", p.Method, "reason", p.Reason)
+				"group", b.group.Group, "version", p.Version, "path", p.Path, "method", p.Method, "reason", p.Reason)
 		},
 	})
 	if err != nil {
-		return nil, fmt.Errorf("build OpenAPI for %s/%s: %w", b.group, version, err)
+		return nil, fmt.Errorf("build OpenAPI for %s/%s: %w", b.group.Group, version, err)
 	}
 	if installed != nil {
 		maps.DeleteFunc(doc.Paths.Paths, func(path string, _ *spec3.Path) bool {

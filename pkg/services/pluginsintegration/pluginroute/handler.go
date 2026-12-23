@@ -383,8 +383,7 @@ func newManifestBuilder(pluginID string, group manifest.GroupDefinition, opts Op
 		opts.Tracer = tracing.NewNoopTracerService()
 	}
 	return &manifestBuilder{
-		group:         group.Group,
-		def:           group,
+		group:         group,
 		pluginID:      pluginID,
 		clientV3:      opts.ClientV3,
 		decrypter:     newSecureValueLookup(opts.Decrypter),

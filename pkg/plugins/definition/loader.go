@@ -174,19 +174,16 @@ func loadAPIs(rootfs fs.FS, info *PluginDefinition) {
 // error, even when app-sdk-manifest.json is valid: the two must not silently
 // disagree about which APIs the plugin serves.
 func LoadManifests(rootfs fs.FS, pluginID string) ([]*app.ManifestData, error) {
-	raw, err := readRootFile(rootfs, pluginAPIManifestFile)
+	pm, err := LoadPluginManifest(rootfs, pluginID)
 	if err != nil {
 		return nil, err
 	}
-	if raw != nil {
-		pm, err := readPluginManifest(raw, pluginID)
-		if err == nil {
-			var manifests []*app.ManifestData
-			if manifests, err = appManifests(pm); err == nil {
-				return manifests, nil
-			}
+	if pm != nil {
+		manifests, err := appManifests(*pm)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", pluginAPIManifestFile, err)
 		}
-		return nil, fmt.Errorf("%s: %w", pluginAPIManifestFile, err)
+		return manifests, nil
 	}
 
 	manifest, err := LoadManifest(rootfs)
@@ -239,24 +236,14 @@ func LoadPluginManifest(rootfs fs.FS, pluginID string) (*manifest.PluginManifest
 	if err != nil || raw == nil {
 		return nil, err
 	}
-	pm, err := readPluginManifest(raw, pluginID)
+	pm, err := manifestio.Read(bytes.NewReader(raw))
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", pluginAPIManifestFile, err)
 	}
-	return &pm, nil
-}
-
-// readPluginManifest decodes the PluginManifest a plugin ships as
-// plugin.api.json. The SDK validates it.
-func readPluginManifest(raw []byte, pluginID string) (manifest.PluginManifest, error) {
-	pm, err := manifestio.Read(bytes.NewReader(raw))
-	if err != nil {
-		return manifest.PluginManifest{}, err
-	}
 	if pm.ID != pluginID {
-		return manifest.PluginManifest{}, fmt.Errorf("manifest plugin ID %q does not match installed plugin %q", pm.ID, pluginID)
+		return nil, fmt.Errorf("%s: manifest plugin ID %q does not match installed plugin %q", pluginAPIManifestFile, pm.ID, pluginID)
 	}
-	return pm, nil
+	return &pm, nil
 }
 
 // ParseManifest decodes the app-sdk AppManifest a plugin ships as

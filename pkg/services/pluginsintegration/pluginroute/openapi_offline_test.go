@@ -53,12 +53,12 @@ func TestBuildOpenAPI(t *testing.T) {
 }
 
 func TestBuildOpenAPIHybridRoute(t *testing.T) {
-	groupDef := offlineManifest(t)
+	group := offlineManifest(t)
 	hybrid, endpoint := true, false
-	editKind(&groupDef, "TestKind", func(k *manifest.KindDefinition) {
+	editKind(&group, "TestKind", func(k *manifest.KindDefinition) {
 		k.Capabilities.Search = &manifest.Search{Endpoint: &endpoint, Hybrid: &hybrid}
 	})
-	oas, err := BuildOpenAPI("example-app", groupDef, "v1alpha1", OpenAPIOptions{})
+	oas, err := BuildOpenAPI("example-app", group, "v1alpha1", OpenAPIOptions{})
 	require.NoError(t, err)
 
 	root := "/apis/example.ext.grafana.app/v1alpha1/namespaces/{namespace}/testkinds"
@@ -93,10 +93,10 @@ func TestBuildOpenAPIVersionSelection(t *testing.T) {
 	})
 
 	t.Run("a manifest without served versions is refused", func(t *testing.T) {
-		groupDef := offlineManifest(t)
-		groupDef.Versions[0].Served = false
+		group := offlineManifest(t)
+		group.Versions[0].Served = false
 		for _, version := range []string{"", "v1alpha1"} {
-			_, err := BuildOpenAPI("example-app", groupDef, version, OpenAPIOptions{})
+			_, err := BuildOpenAPI("example-app", group, version, OpenAPIOptions{})
 			require.ErrorContains(t, err, "no served versions")
 		}
 	})
@@ -108,19 +108,19 @@ func TestBuildOpenAPIVersionSelection(t *testing.T) {
 	})
 
 	t.Run("an invalid manifest is refused", func(t *testing.T) {
-		groupDef := offlineManifest(t)
-		groupDef.Group = "Bad_Group.example.com"
-		_, err := BuildOpenAPI("example-app", groupDef, "", OpenAPIOptions{})
+		group := offlineManifest(t)
+		group.Group = "Bad_Group.example.com"
+		_, err := BuildOpenAPI("example-app", group, "", OpenAPIOptions{})
 		require.ErrorContains(t, err, "invalid manifest group")
 	})
 }
 
 func TestServedVersions(t *testing.T) {
-	groupDef := offlineManifest(t)
-	groupDef.Versions = append(groupDef.Versions,
+	group := offlineManifest(t)
+	group.Versions = append(group.Versions,
 		manifest.VersionDefinition{Name: "v2alpha1", Served: true},
 		manifest.VersionDefinition{Name: "v0alpha1", Served: false})
-	require.Equal(t, []string{"v1alpha1", "v2alpha1"}, ServedVersions(groupDef), "preferred version first, unserved left out")
+	require.Equal(t, []string{"v1alpha1", "v2alpha1"}, ServedVersions(group), "preferred version first, unserved left out")
 	require.Empty(t, ServedVersions(manifest.GroupDefinition{}))
 }
 
@@ -174,13 +174,13 @@ func offlineManifest(t *testing.T) manifest.GroupDefinition {
 
 func TestLiveOpenAPIInstalledPaths(t *testing.T) {
 	plugin := testPlugin()
-	groupDef := offlineManifest(t)
-	plugin.Group = groupDef
+	group := offlineManifest(t)
+	plugin.Group = group
 	opts := allowAll(testOptions())
 	opts.PluginInfo = plugin.Info
-	root := "/apis/" + groupDef.Group + "/v1alpha1"
+	root := "/apis/" + group.Group + "/v1alpha1"
 	base := root + "/namespaces/{namespace}/testkinds"
-	offline, err := BuildOpenAPI(plugin.ID, groupDef, "", OpenAPIOptions{PluginInfo: opts.PluginInfo, BuildVersion: opts.BuildVersion})
+	offline, err := BuildOpenAPI(plugin.ID, group, "", OpenAPIOptions{PluginInfo: opts.PluginInfo, BuildVersion: opts.BuildVersion})
 	require.NoError(t, err)
 	require.Contains(t, offline.Paths.Paths, base+"/search")
 	require.Contains(t, offline.Paths.Paths, base+"/list-keys")

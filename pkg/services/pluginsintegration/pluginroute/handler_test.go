@@ -686,7 +686,7 @@ func TestAPIGroupPreferredVersion(t *testing.T) {
 			group := APIGroup(manifest)
 			require.Equal(t, tc.want, group.PreferredVersion.Version)
 			require.Equal(t, group.PreferredVersion, group.Versions[0])
-			builder := &manifestBuilder{def: manifest, group: manifest.Group}
+			builder := &manifestBuilder{group: manifest}
 			versions := builder.GetGroupVersions()
 			require.Len(t, versions, len(group.Versions))
 			for i, version := range versions {

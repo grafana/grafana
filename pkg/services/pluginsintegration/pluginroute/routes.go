@@ -81,9 +81,9 @@ func hasRoutes(apiRoutes *builder.APIRoutes) bool {
 }
 
 func (b *manifestBuilder) servedVersion(gv schema.GroupVersion) *manifest.VersionDefinition {
-	for i, version := range b.def.Versions {
+	for i, version := range b.group.Versions {
 		if version.Name == gv.Version && version.Served {
-			return &b.def.Versions[i]
+			return &b.group.Versions[i]
 		}
 	}
 	return nil
@@ -95,7 +95,7 @@ func (b *manifestBuilder) versionRoutes(gv schema.GroupVersion, skip func(routes
 	if b.servedVersion(gv) == nil {
 		return nil
 	}
-	return parseManifestRoutes(b.def, gv.Version, skip)
+	return parseManifestRoutes(b.group, gv.Version, skip)
 }
 
 // parseManifestRoutes resolves a version's custom routes, its own and its
@@ -183,7 +183,7 @@ func (b *manifestBuilder) routeMux(next http.Handler, reg prometheus.Registerer)
 		logger.Warn("skipping manifest route",
 			"group", gv.Group, "version", gv.Version, "path", p.Path, "method", p.Method, "reason", p.Reason)
 	})
-	return routemux.Wrap(b.group, versions, func(gv schema.GroupVersion, route routes.Route) http.Handler {
+	return routemux.Wrap(b.group.Group, versions, func(gv schema.GroupVersion, route routes.Route) http.Handler {
 		return b.routeHandler(gv, route)
 	}, next, reg)
 }
@@ -191,11 +191,11 @@ func (b *manifestBuilder) routeMux(next http.Handler, reg prometheus.Registerer)
 // routeVersions returns the custom routes of every served version.
 func (b *manifestBuilder) routeVersions(skip func(schema.GroupVersion, routes.Problem)) []routemux.Version {
 	var versions []routemux.Version
-	for _, version := range b.def.Versions {
+	for _, version := range b.group.Versions {
 		if !version.Served {
 			continue
 		}
-		gv := schema.GroupVersion{Group: b.group, Version: version.Name}
+		gv := schema.GroupVersion{Group: b.group.Group, Version: version.Name}
 		parsed := b.versionRoutes(gv, func(p routes.Problem) { skip(gv, p) })
 		versions = append(versions, routemux.Version{Name: version.Name, Routes: parsed})
 	}
@@ -206,7 +206,7 @@ func (b *manifestBuilder) routeVersions(skip func(schema.GroupVersion, routes.Pr
 // request timeout and in-flight limits consult before a request reaches
 // routeMux, to the route operations that declare routes.ExtensionLongRunning.
 func (b *manifestBuilder) withLongRunningRoutes(base request.LongRunningRequestCheck) request.LongRunningRequestCheck {
-	isLong := routemux.LongRunning(b.group, b.routeVersions(func(schema.GroupVersion, routes.Problem) {}), routes.IsLongRunning)
+	isLong := routemux.LongRunning(b.group.Group, b.routeVersions(func(schema.GroupVersion, routes.Problem) {}), routes.IsLongRunning)
 	if isLong == nil {
 		return base
 	}
@@ -229,7 +229,7 @@ func (b *manifestBuilder) searchRoutes(gv schema.GroupVersion) ([]builder.APIRou
 	}
 
 	built, err := searchroutes.BuildForServedGroups(
-		[]manifest.GroupDefinition{b.def},
+		[]manifest.GroupDefinition{b.group},
 		map[schema.GroupVersion]bool{gv: true},
 		true,
 		true,
@@ -265,7 +265,7 @@ func (b *manifestBuilder) keysRoutes(gv schema.GroupVersion) *builder.APIRoutes 
 	}
 
 	built, err := keysroutes.BuildForServedGroups(
-		[]manifest.GroupDefinition{b.def},
+		[]manifest.GroupDefinition{b.group},
 		map[schema.GroupVersion]bool{gv: true},
 		b.opts.KeysAPIEnabled,
 		b.tracer,

@@ -28,10 +28,8 @@ import (
 type getter = func(ctx context.Context, gvr schema.GroupVersionResource, name string) (runtime.Object, error)
 
 type manifestBuilder struct {
-	group    string
-	pluginID string
-	// def is the group the handler serves.
-	def           manifest.GroupDefinition
+	pluginID      string
+	group         manifest.GroupDefinition
 	clientV3      clientv3.Client
 	decrypter     *secureValueLookup
 	accessChecker pluginaccesscontrol.AppAccessChecker
@@ -51,7 +49,7 @@ type manifestBuilder struct {
 
 // GetGroupVersions returns the served versions, preferred version first.
 func (b *manifestBuilder) GetGroupVersions() []schema.GroupVersion {
-	group := APIGroup(b.def)
+	group := APIGroup(b.group)
 	gvs := make([]schema.GroupVersion, len(group.Versions))
 	for i, v := range group.Versions {
 		gvs[i] = schema.GroupVersion{Group: group.Name, Version: v.Version}
@@ -94,22 +92,22 @@ func (b *manifestBuilder) InstallSchema(scheme *runtime.Scheme) error {
 	}
 
 	// Server-side apply uses the internal version to track managed fields.
-	internalGV := schema.GroupVersion{Group: b.group, Version: runtime.APIVersionInternal}
-	for _, version := range b.def.Versions {
+	internalGV := schema.GroupVersion{Group: b.group.Group, Version: runtime.APIVersionInternal}
+	for _, version := range b.group.Versions {
 		if !version.Served {
 			continue
 		}
-		gv := schema.GroupVersion{Group: b.group, Version: version.Name}
-		for _, name := range b.def.KindNamesForVersion(version.Name) {
+		gv := schema.GroupVersion{Group: b.group.Group, Version: version.Name}
+		for _, name := range b.group.KindNamesForVersion(version.Name) {
 			// The app resource is the settings URL, which this group never serves.
-			if resource := b.def.Kinds[name].Resource; resource == apppluginV0.APP_RESOURCE_NAME {
+			if resource := b.group.Kinds[name].Resource; resource == apppluginV0.APP_RESOURCE_NAME {
 				return fmt.Errorf("kind %s in %s claims the reserved resource name %q",
 					name, gv.String(), resource)
 			}
 			if err := addKind(gv.WithKind(name)); err != nil {
 				return err
 			}
-			if err := kindstore.AddKindDefinitionFieldLabelConversions(scheme, gv.WithKind(name), b.def.Kinds[name]); err != nil {
+			if err := kindstore.AddKindDefinitionFieldLabelConversions(scheme, gv.WithKind(name), b.group.Kinds[name]); err != nil {
 				return err
 			}
 			if err := addKind(internalGV.WithKind(name)); err != nil {
@@ -129,7 +127,7 @@ func (b *manifestBuilder) UpdateAPIGroupInfo(apiGroupInfo *genericapiserver.APIG
 
 	defs, err := kindstore.LoadGroupOpenAPIDefinitions(func(name string) spec.Ref {
 		return spec.MustCreateRef(name)
-	}, b.group, b.def)
+	}, b.group)
 	if err != nil {
 		return err
 	}
@@ -138,8 +136,8 @@ func (b *manifestBuilder) UpdateAPIGroupInfo(apiGroupInfo *genericapiserver.APIG
 		storage := map[string]rest.Storage{}
 
 		// Configure storage for the group's kinds.
-		for _, name := range b.def.KindNamesForVersion(gv.Version) {
-			def := b.def.Kinds[name]
+		for _, name := range b.group.KindNamesForVersion(gv.Version) {
+			def := b.group.Kinds[name]
 			var admission clientv3.AdmissionClient
 			var conversion clientv3.ConversionClient
 			if admits(def.Hooks, gv.Version) {
@@ -150,7 +148,7 @@ func (b *manifestBuilder) UpdateAPIGroupInfo(apiGroupInfo *genericapiserver.APIG
 			}
 			store, err := kindstore.NewForKindDefinition(gv.WithKind(name), def, admission, conversion, kindstore.Options{
 				StorageOptsGetter: opts.StorageOptsGetter,
-				NamespaceReadable: hardcodedNamespaceReadable(b.group, def.Resource),
+				NamespaceReadable: hardcodedNamespaceReadable(b.group.Group, def.Resource),
 			}, defs)
 			if err != nil {
 				return err

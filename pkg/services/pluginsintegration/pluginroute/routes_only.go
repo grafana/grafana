@@ -46,7 +46,7 @@ func hasKinds(group manifest.GroupDefinition) bool {
 func newRoutesOnlyHandler(b *manifestBuilder, reg prometheus.Registerer) (*Handler, error) {
 	authz, err := b.unionAuthorizer()
 	if err != nil {
-		return nil, fmt.Errorf("%s: authorization: %w", b.group, err)
+		return nil, fmt.Errorf("%s: authorization: %w", b.group.Group, err)
 	}
 
 	documents, err := b.versionDocuments(b.GetGroupVersions())
@@ -92,7 +92,7 @@ func newRoutesOnlyHandler(b *manifestBuilder, reg prometheus.Registerer) (*Handl
 func (b *manifestBuilder) kindlessVersions() []schema.GroupVersion {
 	var out []schema.GroupVersion
 	for _, gv := range b.GetGroupVersions() {
-		if v := b.servedVersion(gv); v != nil && len(b.def.KindNamesForVersion(v.Name)) == 0 {
+		if v := b.servedVersion(gv); v != nil && len(b.group.KindNamesForVersion(v.Name)) == 0 {
 			out = append(out, gv)
 		}
 	}
@@ -110,9 +110,9 @@ func (b *manifestBuilder) versionDocuments(versions []schema.GroupVersion) (func
 	// Looked up by exact path, since this runs ahead of the API server on every
 	// request, and a ServeMux lookup costs far more.
 	documents := map[string]http.Handler{}
-	group := APIGroup(b.def)
+	group := APIGroup(b.group)
 	group.TypeMeta = metav1.TypeMeta{Kind: "APIGroup", APIVersion: "v1"}
-	documents["/apis/"+b.group] = jsonDocument(group)
+	documents["/apis/"+b.group.Group] = jsonDocument(group)
 	for _, gv := range versions {
 		documents["/apis/"+gv.String()] = jsonDocument(metav1.APIResourceList{
 			TypeMeta:     metav1.TypeMeta{Kind: "APIResourceList", APIVersion: "v1"},

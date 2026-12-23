@@ -30,8 +30,8 @@ func TestManifestApplyCreateChecksAuthorizationAndAdmission(t *testing.T) {
 		{name: "mutating admission", mutate: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			groupDef := testPlugin().Group
-			editKind(&groupDef, "TestKind", func(k *manifest.KindDefinition) {
+			group := testPlugin().Group
+			editKind(&group, "TestKind", func(k *manifest.KindDefinition) {
 				k.FolderScoped = new(false)
 				hook := pluginHook(manifest.AdmissionOperationCreate)
 				if tc.mutate {
@@ -45,7 +45,7 @@ func TestManifestApplyCreateChecksAuthorizationAndAdmission(t *testing.T) {
 			opts := allowAll(testOptions())
 			opts.ClientV3 = client
 			opts.Storage = UnifiedStorage(storage, nil, nil)
-			b, err := newManifestBuilder("example-app", groupDef, opts)
+			b, err := newManifestBuilder("example-app", group, opts)
 			require.NoError(t, err)
 			const denied = "create is not granted"
 			authz := authorizer.AuthorizerFunc(func(_ context.Context, a authorizer.Attributes) (authorizer.Decision, string, error) {

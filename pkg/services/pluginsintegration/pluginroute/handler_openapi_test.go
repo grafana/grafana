@@ -36,8 +36,8 @@ func (b *countedOpenAPIBuilder) GetOpenAPIDefinitions() common.GetOpenAPIDefinit
 
 func TestHandlerDoesNotBuildOpenAPIV2(t *testing.T) {
 	opts := allowAll(testOptions())
-	groupDef := testPlugin().Group
-	base, err := newManifestBuilder("example-app", groupDef, opts)
+	group := testPlugin().Group
+	base, err := newManifestBuilder("example-app", group, opts)
 	require.NoError(t, err)
 	b := &countedOpenAPIBuilder{manifestBuilder: base}
 	authz, err := b.unionAuthorizer()
@@ -47,7 +47,7 @@ func TestHandlerDoesNotBuildOpenAPIV2(t *testing.T) {
 	t.Cleanup(h.Destroy)
 	require.Zero(t, b.v2Builds.Load())
 	for range 3 {
-		for _, path := range []string{"/apis", "/apis/" + groupDef.Group + "/v1alpha1", "/openapi/v3", "/openapi/v3/apis/" + groupDef.Group + "/v1alpha1"} {
+		for _, path := range []string{"/apis", "/apis/" + group.Group + "/v1alpha1", "/openapi/v3", "/openapi/v3/apis/" + group.Group + "/v1alpha1"} {
 			require.Equal(t, http.StatusOK, get(t, withRequester(h), path).Code, path)
 		}
 	}
@@ -76,11 +76,11 @@ func TestHandlerServesOnlyOpenAPIV3(t *testing.T) {
 				versions = []schema.GroupVersion{{Group: plugin.ID, Version: apppluginV0.VERSION}}
 				resourcePath = "app/instance"
 			} else {
-				groupDef := plugin.Group
-				h, err = NewHandler(plugin.ID, groupDef, opts)
-				for _, version := range groupDef.Versions {
+				group := plugin.Group
+				h, err = NewHandler(plugin.ID, group, opts)
+				for _, version := range group.Versions {
 					if version.Served {
-						versions = append(versions, schema.GroupVersion{Group: groupDef.Group, Version: version.Name})
+						versions = append(versions, schema.GroupVersion{Group: group.Group, Version: version.Name})
 					}
 				}
 			}
@@ -115,9 +115,9 @@ func TestHandlerServesOnlyOpenAPIV3(t *testing.T) {
 func BenchmarkHandlerBuild(b *testing.B) {
 	for _, count := range []int{1, 10} {
 		b.Run(fmt.Sprintf("kinds=%d", count), func(b *testing.B) {
-			groupDef := testPlugin().Group
-			kind := groupDef.Kinds["TestKind"]
-			groupDef.Kinds = map[string]manifest.KindDefinition{}
+			group := testPlugin().Group
+			kind := group.Kinds["TestKind"]
+			group.Kinds = map[string]manifest.KindDefinition{}
 			for i := range count {
 				name := fmt.Sprintf("TestKind%d", i)
 				raw, err := json.Marshal(kind.Versions["v1alpha1"].Schema)
@@ -128,11 +128,11 @@ func BenchmarkHandlerBuild(b *testing.B) {
 				next.Plural = fmt.Sprintf("testkinds%d", i)
 				next.Resource = next.Plural
 				next.Versions = inVersions(manifest.VersionedKindDefinition{Schema: schema}, "v1alpha1")
-				groupDef.Kinds[name] = next
+				group.Kinds[name] = next
 			}
 			b.ReportAllocs()
 			for b.Loop() {
-				h, err := NewHandler("example-app", groupDef, allowAll(testOptions()))
+				h, err := NewHandler("example-app", group, allowAll(testOptions()))
 				require.NoError(b, err)
 				h.Destroy()
 			}

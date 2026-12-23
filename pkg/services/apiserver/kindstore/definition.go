@@ -46,10 +46,10 @@ func AddKindDefinitionFieldLabelConversions(scheme *runtime.Scheme, gvk schema.G
 }
 
 // LoadGroupOpenAPIDefinitions is LoadOpenAPIDefinitions for a plugin SDK group.
-func LoadGroupOpenAPIDefinitions(ref common.ReferenceCallback, group string, def manifest.GroupDefinition) (map[string]common.OpenAPIDefinition, error) {
-	projected, err := manifestcompat.AppManifest(def)
+func LoadGroupOpenAPIDefinitions(ref common.ReferenceCallback, group manifest.GroupDefinition) (map[string]common.OpenAPIDefinition, error) {
+	projected, err := manifestcompat.AppManifest(group)
 	if err != nil {
 		return nil, err
 	}
-	return LoadOpenAPIDefinitions(ref, group, projected), nil
+	return LoadOpenAPIDefinitions(ref, group.Group, projected), nil
 }

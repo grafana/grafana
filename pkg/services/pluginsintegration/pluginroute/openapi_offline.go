@@ -55,9 +55,8 @@ func BuildOpenAPI(pluginID string, group manifest.GroupDefinition, version strin
 		return nil, fmt.Errorf("plugin %q: %w", pluginID, err)
 	}
 	b := &manifestBuilder{
-		group:    group.Group,
 		pluginID: pluginID,
-		def:      group,
+		group:    group,
 		opts:     Options{PluginInfo: opts.PluginInfo, BuildVersion: opts.BuildVersion},
 	}
 	// Keep the server's reserved kind and resource checks without starting it.

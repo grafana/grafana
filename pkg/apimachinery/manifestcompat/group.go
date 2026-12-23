@@ -6,6 +6,7 @@ import (
 	"maps"
 	"reflect"
 	"slices"
+	"strings"
 
 	"github.com/grafana/grafana-app-sdk/app"
 	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
@@ -23,16 +24,15 @@ import (
 // so a kind whose versions disagree on them is refused rather than served
 // with one version's properties. Folder scope is the exception: the kind is
 // folder scoped when any version is, since its objects may already be in
-// folders. A kind's admission may be declared by only
-// some of its versions, with the same operations. Routes must already be in
-// the versions' OpenAPI paths, as definition.MigrateDeprecatedRoutes leaves them.
+// folders. Validation and mutation may each apply to a subset of versions,
+// with the same operations for each hook. Migrate deprecated version routes
+// to OpenAPI paths before calling GroupDefinition.
 func GroupDefinition(m *app.ManifestData) (manifest.GroupDefinition, error) {
 	if m == nil || m.IsEmpty() {
 		return manifest.GroupDefinition{}, errors.New("the manifest has no data")
 	}
 	out := manifest.GroupDefinition{Group: m.Group, PreferredVersion: m.PreferredVersion}
 	kinds := map[string]*kindVersions{}
-	var order []string
 	for _, v := range m.Versions {
 		routes := v.Routes //nolint:staticcheck // SA1019: only checked, to refuse routes that were not migrated.
 		if len(routes.Cluster) > 0 || len(routes.Namespaced) > 0 || len(routes.Schemas) > 0 {
@@ -52,59 +52,50 @@ func GroupDefinition(m *app.ManifestData) (manifest.GroupDefinition, error) {
 			}
 			kv, ok := kinds[k.Kind]
 			if !ok {
-				kv = &kindVersions{shared: shared, admission: k.Admission, versions: map[string]manifest.VersionedKindDefinition{}}
+				kv = &kindVersions{shared: shared, versions: map[string]manifest.VersionedKindDefinition{}}
 				kinds[k.Kind] = kv
-				order = append(order, k.Kind)
-			} else if err := kv.agree(shared, k.Admission); err != nil {
+			} else if err := kv.agree(shared); err != nil {
 				return manifest.GroupDefinition{}, fmt.Errorf("%s/%s %s: %w", m.Group, v.Name, k.Kind, err)
 			}
 			if _, duplicate := kv.versions[v.Name]; duplicate {
 				return manifest.GroupDefinition{}, fmt.Errorf("%s/%s: kind %s is declared more than once", m.Group, v.Name, k.Kind)
 			}
 			kv.versions[v.Name] = entry
-			if k.Admission != nil {
-				kv.admitted = append(kv.admitted, v.Name)
+			if err := kv.addAdmission(v.Name, k.Admission); err != nil {
+				return manifest.GroupDefinition{}, fmt.Errorf("%s/%s %s: %w", m.Group, v.Name, k.Kind, err)
 			}
 		}
 	}
-	if len(order) > 0 {
-		out.Kinds = make(map[string]manifest.KindDefinition, len(order))
+	if len(kinds) > 0 {
+		out.Kinds = make(map[string]manifest.KindDefinition, len(kinds))
 	}
-	for _, name := range order {
-		out.Kinds[name] = kinds[name].definition()
+	for name, kind := range kinds {
+		out.Kinds[name] = kind.definition()
 	}
 	return out, nil
 }
 
 // kindVersions collects one kind across the versions that declare it.
 type kindVersions struct {
-	shared    manifest.KindDefinition
-	admission *app.AdmissionCapabilities
-	// admitted are the versions that declare admission.
-	admitted []string
-	versions map[string]manifest.VersionedKindDefinition
+	shared               manifest.KindDefinition
+	validation, mutation admissionVersions
+	versions             map[string]manifest.VersionedKindDefinition
 }
 
 // agree checks that another version declares the kind as the first one did.
 // The kind is folder scoped when any version is.
-func (k *kindVersions) agree(shared manifest.KindDefinition, admission *app.AdmissionCapabilities) error {
+func (k *kindVersions) agree(shared manifest.KindDefinition) error {
 	if !reflect.DeepEqual(k.shared.FolderScoped, shared.FolderScoped) {
 		folderScoped := isFolderScoped(k.shared.FolderScoped) || isFolderScoped(shared.FolderScoped)
 		k.shared.FolderScoped = &folderScoped
 		if k.shared.ClusterScoped != nil {
-			// Folders hold only namespaced objects, so it means nothing here.
+			// Folders hold only namespaced objects.
 			k.shared.FolderScoped = nil
 		}
 	}
 	shared.FolderScoped = k.shared.FolderScoped
 	if !reflect.DeepEqual(k.shared, shared) {
 		return errors.New("its resource, scope, capabilities and conversion must be the same in every version")
-	}
-	if admission != nil && k.admission != nil && !reflect.DeepEqual(*admission, *k.admission) {
-		return errors.New("its admission operations must be the same in every version that declares admission")
-	}
-	if k.admission == nil {
-		k.admission = admission
 	}
 	return nil
 }
@@ -114,35 +105,72 @@ func isFolderScoped(folderScoped *bool) bool {
 	return folderScoped == nil || *folderScoped
 }
 
-// definition is the kind with its versions and admission hooks.
+// Admission depends on the operations present. Preserve their declared
+// order for export and keep duplicates visible to validation.
+func sameOperations(a, b []app.AdmissionOperation) bool {
+	if slices.Equal(a, b) {
+		return true
+	}
+	return slices.Equal(slices.Sorted(slices.Values(a)), slices.Sorted(slices.Values(b)))
+}
+
+type admissionVersions struct {
+	operations []app.AdmissionOperation
+	versions   []string
+}
+
+func (a *admissionVersions) add(version string, ops []app.AdmissionOperation) error {
+	if len(a.operations) == 0 {
+		a.operations = ops
+	} else if !sameOperations(a.operations, ops) {
+		return errors.New("admission operations must be the same in every version that declares the hook")
+	}
+	a.versions = append(a.versions, version)
+	return nil
+}
+
+func (k *kindVersions) addAdmission(version string, a *app.AdmissionCapabilities) error {
+	if a == nil {
+		return nil
+	}
+	if a.SupportsAnyValidation() {
+		if err := k.validation.add(version, a.Validation.Operations); err != nil {
+			return fmt.Errorf("validation: %w", err)
+		}
+	}
+	if a.SupportsAnyMutation() {
+		if err := k.mutation.add(version, a.Mutation.Operations); err != nil {
+			return fmt.Errorf("mutation: %w", err)
+		}
+	}
+	return nil
+}
+
+func (a admissionVersions) hook(total int) manifest.AdmissionHook {
+	h := manifest.AdmissionHook{}
+	for _, op := range a.operations {
+		h.Operations = append(h.Operations, manifest.AdmissionOperation(op))
+	}
+	plugin := manifest.HookHandler{Engine: "plugin"}
+	if len(a.versions) == total {
+		h.Default = &plugin
+	} else {
+		h.Versions = make(map[string]manifest.HookHandler, len(a.versions))
+		for _, v := range a.versions {
+			h.Versions[v] = plugin
+		}
+	}
+	return h
+}
+
 func (k *kindVersions) definition() manifest.KindDefinition {
 	out := k.shared
 	out.Versions = k.versions
-	if k.admission == nil {
-		return out
+	if len(k.validation.versions) > 0 {
+		out.Hooks.Validation = []manifest.AdmissionHook{k.validation.hook(len(k.versions))}
 	}
-	// A plugin callback for every version that declares admission, and no
-	// handler, so no call, for the others.
-	hook := func(ops []app.AdmissionOperation) manifest.AdmissionHook {
-		h := manifest.AdmissionHook{}
-		for _, op := range ops {
-			h.Operations = append(h.Operations, manifest.AdmissionOperation(op))
-		}
-		if len(k.admitted) == len(k.versions) {
-			h.Default = &manifest.HookHandler{Engine: "plugin"}
-			return h
-		}
-		h.Versions = make(map[string]manifest.HookHandler, len(k.admitted))
-		for _, v := range k.admitted {
-			h.Versions[v] = manifest.HookHandler{Engine: "plugin"}
-		}
-		return h
-	}
-	if v := k.admission.Validation; v != nil && len(v.Operations) > 0 {
-		out.Hooks.Validation = []manifest.AdmissionHook{hook(v.Operations)}
-	}
-	if m := k.admission.Mutation; m != nil && len(m.Operations) > 0 {
-		out.Hooks.Mutation = new(hook(m.Operations))
+	if len(k.mutation.versions) > 0 {
+		out.Hooks.Mutation = new(k.mutation.hook(len(k.versions)))
 	}
 	return out
 }
@@ -151,6 +179,9 @@ func (k *kindVersions) definition() manifest.KindDefinition {
 // across versions, without its versions or admission, and what it keeps per
 // version.
 func kindDefinition(m *app.ManifestData, k app.ManifestVersionKind) (manifest.KindDefinition, manifest.VersionedKindDefinition, error) {
+	if k.Resource == "" {
+		k.Resource = strings.ToLower(k.Plural)
+	}
 	shared := manifest.KindDefinition{
 		Resource: k.Resource, Plural: k.Plural,
 		FolderScoped: k.FolderScoped, FixedNames: slices.Clone(k.FixedNames),

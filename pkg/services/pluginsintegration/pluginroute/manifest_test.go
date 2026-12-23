@@ -75,11 +75,10 @@ func testManifest(t testing.TB) manifest.GroupDefinition {
 }
 
 func TestGetGroupVersions(t *testing.T) {
-	groupDef := testManifest(t)
-	groupDef.Versions = append(groupDef.Versions, manifest.VersionDefinition{Name: "unused", Served: false})
+	group := testManifest(t)
+	group.Versions = append(group.Versions, manifest.VersionDefinition{Name: "unused", Served: false})
 	b := &manifestBuilder{
-		group:    groupDef.Group,
-		def:      groupDef,
+		group:    group,
 		pluginID: "example-app",
 	}
 
@@ -92,15 +91,15 @@ func TestGetGroupVersions(t *testing.T) {
 
 // Only versions explicitly served by the manifest belong to its group.
 func TestGetGroupVersionsWithoutSettings(t *testing.T) {
-	groupDef := testManifest(t)
-	groupDef.Versions = slices.DeleteFunc(groupDef.Versions, func(v manifest.VersionDefinition) bool {
+	group := testManifest(t)
+	group.Versions = slices.DeleteFunc(group.Versions, func(v manifest.VersionDefinition) bool {
 		return v.Name == apppluginV0.VERSION
 	})
-	for name, kind := range groupDef.Kinds {
+	for name, kind := range group.Kinds {
 		delete(kind.Versions, apppluginV0.VERSION)
-		groupDef.Kinds[name] = kind
+		group.Kinds[name] = kind
 	}
-	b := testBuilder(t, groupDef)
+	b := testBuilder(t, group)
 
 	require.Equal(t, []schema.GroupVersion{
 		{Group: "example.ext.grafana.app", Version: "v1alpha1"},
@@ -109,11 +108,11 @@ func TestGetGroupVersionsWithoutSettings(t *testing.T) {
 }
 
 func TestGetGroupVersionsWithoutServedVersions(t *testing.T) {
-	groupDef := testManifest(t)
-	for i := range groupDef.Versions {
-		groupDef.Versions[i].Served = false
+	group := testManifest(t)
+	for i := range group.Versions {
+		group.Versions[i].Served = false
 	}
-	b := testBuilder(t, groupDef)
+	b := testBuilder(t, group)
 	require.Empty(t, b.GetGroupVersions())
 	require.ErrorContains(t, b.InstallSchema(runtime.NewScheme()), "no served versions")
 }

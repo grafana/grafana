@@ -357,20 +357,21 @@ func (pl PluginLoader) prepareBackends(ctx context.Context, pluginDefs []definit
 
 // Shared plugin metadata affects every group, but sibling manifests must not
 // invalidate each other's handlers and active watches.
-func pluginManifestKeyData(plugin definition.PluginDefinition, manifest *app.ManifestData, host string) ([]byte, error) {
+func pluginManifestKeyData(plugin definition.PluginDefinition, m *app.ManifestData, host string) ([]byte, error) {
+	// Deployments can supply the served group independently of the app
+	// manifest, which still provides operator webhooks and other metadata.
+	group := pluginGroup(plugin, m)
 	plugin.Manifests = nil
-	// It declares every group. Each group's manifest is derived from it, so
-	// the manifest below still changes when the group does.
 	plugin.Plugin = nil
-	if manifest != nil {
-		// Only the settings backend serves the settings manifest.
+	if m != nil {
 		plugin.Settings = nil
 	}
 	return json.Marshal(struct {
 		Definition definition.PluginDefinition
 		Manifest   *app.ManifestData
+		Group      *manifest.GroupDefinition
 		Host       string
-	}{plugin, manifest, host})
+	}{plugin, m, group, host})
 }
 
 // ErrNoServedVersions is returned for a manifest that declares no served
