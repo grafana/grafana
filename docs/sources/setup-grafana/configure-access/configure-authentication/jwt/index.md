@@ -159,6 +159,11 @@ For more information on JWKS endpoints, refer to [Auth0 docs](https://auth0.com/
 
 jwk_set_url = https://your-auth-provider.example.com/.well-known/jwks.json
 
+# Allow jwk_set_url to use http instead of https. Defaults to false.
+# Only enable this on a trusted private network: anyone who can tamper with
+# the response can forge tokens and sign in as any user.
+# allow_insecure_jwks_url = false
+
 # When the JWKS url requires an 'Authorization: Bearer <TOKEN>' header
 # jwk_set_bearer_token_file = /path/to/bearer_token
 
