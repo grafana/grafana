@@ -17,7 +17,7 @@ export interface NotebookBlockTypeOption {
 export function getNotebookBlockTypeOptions(): NotebookBlockTypeOption[] {
   return [
     { type: 'heading', icon: 'text-fields', label: t('notebook.add-block.heading', 'Heading') },
-    { type: 'paragraph', icon: 'align-left', label: t('notebook.add-block.paragraph', 'Paragraph') },
+    { type: 'paragraph', icon: 'align-left', label: t('notebook.add-block.paragraph', 'Text') },
     { type: 'code', icon: 'brackets-curly', label: t('notebook.add-block.code', 'Code') },
     { type: 'visualization', icon: 'graph-bar', label: t('notebook.add-block.visualization', 'Visualization') },
   ];

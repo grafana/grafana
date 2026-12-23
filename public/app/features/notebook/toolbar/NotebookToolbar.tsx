@@ -20,6 +20,7 @@ import { AttachToIncidentModal } from '../incidents/AttachToIncidentModal';
 import { DeclareIncidentModal } from '../incidents/DeclareIncidentModal';
 import { IrmMenuItem } from '../incidents/IrmMenuItem';
 import { canDeleteNotebooks } from '../permissions';
+import { MarkdownSourceToggle } from '../scene/MarkdownSourceToggle';
 import { NotebookEditToggle } from '../scene/NotebookEditToggle';
 import { useIsNotebookEmbedded } from '../scene/NotebookEmbeddedContext';
 import { type NotebookScene } from '../scene/NotebookScene';
@@ -127,6 +128,7 @@ function NotebookActions({ uid, scene }: { uid: string; scene: NotebookScene }) 
           onClick={onCopyLink}
         />
       )}
+      <MarkdownSourceToggle notebook={scene} />
       <NotebookEditToggle notebook={scene} />
       {!isEmbedded && (
         <Dropdown overlay={moreMenu} placement="bottom-end">
@@ -187,6 +189,7 @@ function UnavailableActions({ scene }: { scene: NotebookScene }) {
           aria-label={t('notebooks.view.copy-link', 'Copy link')}
         />
       )}
+      <MarkdownSourceToggle notebook={scene} />
       <NotebookEditToggle notebook={scene} />
       {!isEmbedded && (
         <Button

@@ -222,7 +222,7 @@ describe('NotebookCellRenderer', () => {
 
       expect(screen.getByRole('menu')).toBeInTheDocument();
       expect(screen.getByRole('menuitem', { name: 'Heading' })).toBeInTheDocument();
-      expect(screen.getByRole('menuitem', { name: 'Paragraph' })).toBeInTheDocument();
+      expect(screen.getByRole('menuitem', { name: 'Text' })).toBeInTheDocument();
       expect(screen.getByRole('menuitem', { name: 'Code' })).toBeInTheDocument();
       expect(screen.getByRole('menuitem', { name: 'Visualization' })).toBeInTheDocument();
     });
@@ -299,7 +299,7 @@ describe('NotebookCellRenderer', () => {
       const { user } = render(<NotebookCellRenderer cell={cell} isEditing={true} />);
 
       await user.type(await screen.findByLabelText('Markdown'), '/');
-      await user.click(screen.getByRole('menuitem', { name: 'Paragraph' }));
+      await user.click(screen.getByRole('menuitem', { name: 'Text' }));
 
       expect(screen.queryByRole('menu')).not.toBeInTheDocument();
       expect(cell.state.content).toEqual({ kind: 'Markdown', spec: { text: '' } });

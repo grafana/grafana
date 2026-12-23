@@ -1,5 +1,5 @@
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
-import { ensureSyntaxTree, syntaxTree } from '@codemirror/language';
+import { ensureSyntaxTree, HighlightStyle, syntaxHighlighting, syntaxTree } from '@codemirror/language';
 import {
   EditorSelection,
   type ChangeSpec,
@@ -19,6 +19,7 @@ import {
   type ViewUpdate,
 } from '@codemirror/view';
 import { type SyntaxNode, type SyntaxNodeRef, type Tree } from '@lezer/common';
+import { tags } from '@lezer/highlight';
 import { Strikethrough, TaskList } from '@lezer/markdown';
 
 import { type GrafanaTheme2 } from '@grafana/data';
@@ -681,7 +682,10 @@ export interface MarkdownEditorStyles {
  * leaving edit mode doesn't change how the cell reads — same theme numbers, same look, just live
  * instead of static.
  */
-function buildEditorStyles(theme: GrafanaTheme2): { theme: Extension; classes: MarkdownEditorStyles } {
+function buildEditorStyles(
+  theme: GrafanaTheme2,
+  fontFamily = theme.typography.fontFamily
+): { theme: Extension; classes: MarkdownEditorStyles } {
   const classes: MarkdownEditorStyles = {
     heading: 'cm-md-heading',
     heading1: 'cm-md-h1',
@@ -703,14 +707,14 @@ function buildEditorStyles(theme: GrafanaTheme2): { theme: Extension; classes: M
     '&': {
       backgroundColor: 'transparent',
       color: theme.colors.text.primary,
-      fontFamily: theme.typography.fontFamily,
+      fontFamily,
       fontSize: theme.typography.body.fontSize,
     },
     // @codemirror/view's own base theme hardcodes `.cm-scroller { fontFamily: 'monospace' }` for
     // every editor unconditionally — this is a document, not code, so it needs its own override to
     // read in the same proportional font MarkdownCell.tsx's static (non-editing) render uses.
     '.cm-scroller': {
-      fontFamily: theme.typography.fontFamily,
+      fontFamily,
     },
     '.cm-md-task-checkbox input': {
       width: '1em',
@@ -902,5 +906,31 @@ export function markdownLivePreview(theme: GrafanaTheme2): MarkdownLivePreview {
       EditorView.atomicRanges.of((view) => view.plugin(decorationPlugin)?.hidden ?? Decoration.none),
       keymap.of(buildKeymap()),
     ],
+  };
+}
+
+/**
+ * Source mode for the same editor: every marker stays visible and the text is monospace, for readers
+ * who would rather edit the raw Markdown. Same shape as markdownLivePreview so the editor can swap one
+ * for the other without remounting, and the same formatting keymap so Cmd+B/Cmd+I keep working.
+ */
+export function markdownSource(theme: GrafanaTheme2): MarkdownLivePreview {
+  const { theme: themeExtension } = buildEditorStyles(theme, theme.typography.fontFamilyMonospace);
+
+  const highlightStyle = HighlightStyle.define([
+    { tag: tags.heading, fontWeight: theme.typography.fontWeightBold },
+    { tag: tags.strong, fontWeight: theme.typography.fontWeightBold },
+    { tag: tags.emphasis, fontStyle: 'italic' },
+    { tag: tags.strikethrough, textDecoration: 'line-through' },
+    { tag: tags.link, color: theme.colors.text.link },
+    { tag: tags.url, color: theme.colors.text.link },
+    { tag: tags.quote, color: theme.colors.text.secondary },
+    { tag: [tags.processingInstruction, tags.meta, tags.contentSeparator], color: theme.colors.text.secondary },
+    { tag: tags.monospace, background: theme.colors.background.secondary },
+  ]);
+
+  return {
+    theme: themeExtension,
+    extensions: [markdownLanguageSupport, syntaxHighlighting(highlightStyle), keymap.of(buildKeymap())],
   };
 }
