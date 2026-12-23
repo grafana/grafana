@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 
 	"github.com/grafana/grafana-app-sdk/app"
 	"github.com/grafana/grafana-app-sdk/resource"
@@ -21,6 +22,8 @@ func AppManifest(group manifest.GroupDefinition) (*app.ManifestData, error) {
 	out := &app.ManifestData{Group: group.Group, PreferredVersion: group.PreferredVersion}
 	for _, v := range group.Versions {
 		if v.Rewrite != "" {
+			// The host serves an identical version from the version it names.
+			out.Versions = append(out.Versions, app.ManifestVersion{Name: v.Name, Rewrite: v.Rewrite})
 			continue
 		}
 		paths, err := v.ResolvedPaths(group.Kinds)
@@ -158,4 +161,23 @@ func operations(rule manifest.AdmissionHook, version string) ([]app.AdmissionOpe
 		ops = append(ops, app.AdmissionOperation(op))
 	}
 	return ops, nil
+}
+
+// CoreAppManifest projects a built-in group's conversion rules as a single
+// handler. The v3 installer compiles the original rules before serving them.
+func CoreAppManifest(group manifest.GroupDefinition) (*app.ManifestData, error) {
+	projected := group.DeepCopy()
+	for name, kind := range projected.Kinds {
+		if len(kind.Hooks.Conversions) > 0 {
+			kind.Hooks.Conversions = []manifest.ObjectConversion{{Engine: "plugin"}}
+			projected.Kinds[name] = kind
+		}
+	}
+	md, err := AppManifest(projected)
+	if err != nil {
+		return nil, err
+	}
+	md.AppName, _, _ = strings.Cut(group.Group, ".")
+	md.AppDisplayName = md.AppName
+	return md, nil
 }

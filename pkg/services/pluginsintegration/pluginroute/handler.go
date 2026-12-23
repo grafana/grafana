@@ -150,17 +150,24 @@ func NewHandler(pluginID string, manifest *app.ManifestData, opts Options) (*Han
 	if reg == nil {
 		reg = prometheus.NewRegistry()
 	}
+	var h *Handler
 	if !hasKinds(manifest) {
-		return newRoutesOnlyHandler(b, reg)
+		h, err = newRoutesOnlyHandler(b, reg)
+	} else {
+		var authz authorizer.Authorizer
+		if authz, err = b.unionAuthorizer(); err != nil {
+			return nil, fmt.Errorf("%s: authorization: %w", manifest.Group, err)
+		}
+		if b.documents, err = b.versionDocuments(b.kindlessVersions()); err != nil {
+			return nil, err
+		}
+		h, err = newServerHandler(b, opts, reg, authz, b.buildHandlerChain, b.installAPIGroup)
 	}
-	authz, err := b.unionAuthorizer()
 	if err != nil {
-		return nil, fmt.Errorf("%s: authorization: %w", manifest.Group, err)
-	}
-	if b.documents, err = b.versionDocuments(b.kindlessVersions()); err != nil {
 		return nil, err
 	}
-	return newServerHandler(b, opts, reg, authz, b.buildHandlerChain, b.installAPIGroup)
+	h.Handler = withVersionRewrites(manifest, h.Handler)
+	return h, nil
 }
 
 // NewAppSettingsHandler serves the settings API of an app plugin under its plugin
@@ -371,7 +378,7 @@ func ValidateManifest(pluginID string, manifest *app.ManifestData) error {
 			}
 		}
 	}
-	return nil
+	return validateVersionRewrites(pluginID, manifest)
 }
 
 func newManifestBuilder(pluginID string, manifest *app.ManifestData, opts Options) (*manifestBuilder, error) {

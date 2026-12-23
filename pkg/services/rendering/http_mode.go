@@ -81,7 +81,7 @@ func (rs *RenderingService) generateImageRendererURL(renderType RenderType, opts
 	queryParams.Add("url", url)
 	queryParams.Add("renderKey", renderKey)
 	queryParams.Add("domain", rs.domain)
-	queryParams.Add("timezone", isoTimeOffsetToPosixTz(opts.Timezone))
+	queryParams.Add("timezone", ToRendererTimezone(opts.Timezone))
 	queryParams.Add("encoding", string(renderType))
 	queryParams.Add("timeout", strconv.Itoa(int(opts.Timeout.Seconds())))
 

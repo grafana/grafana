@@ -61,6 +61,17 @@ func testPreferencesK8sAPIs(t *testing.T, routed bool) {
 		require.Equal(t, "monday", *got.Spec.WeekStart)
 		require.NotNil(t, got.Spec.Timezone)
 		require.Equal(t, "Europe/London", *got.Spec.Timezone)
+
+		// v1alpha1 is the same version as v1, served from the v1 object.
+		client := helper.Org1.Admin.RESTClient(t, &preferences.GroupVersion)
+		raw, err := client.Get().AbsPath("apis", "preferences.grafana.app", "v1alpha1",
+			"namespaces", "default", "preferences", adminUser).Do(t.Context()).Raw()
+		require.NoError(t, err, "GET v1alpha1: %s", string(raw))
+		alpha := &preferences.Preferences{}
+		require.NoError(t, json.Unmarshal(raw, alpha))
+		require.Equal(t, adminUser, alpha.Name)
+		require.NotNil(t, alpha.Spec.Theme)
+		require.Equal(t, "dark", *alpha.Spec.Theme)
 	})
 
 	t.Run("team preferences write", func(t *testing.T) {
