@@ -14406,6 +14406,7 @@
       "no-results": "No notebooks found",
       "partial-load-error": "Some notebooks could not be loaded",
       "search-placeholder": "Search notebooks by title...",
+      "starred": "Starred",
       "table": {
         "author": "Author",
         "copy-link": "Copy link",

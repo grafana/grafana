@@ -12,12 +12,13 @@ import { getStarredEndpointKinds, STARRED_INDEX_KINDS, type StarredKind } from '
 import { byTitle, canUseStars, findStarredNames, STAR_SET_SUBSCRIPTION, userStarsFieldSelector } from './utils';
 
 /**
- * Get starred items from the app platform API
+ * Get starred items from the app platform API. `skip` leaves the request unmade for a view that does not need the
+ * stars yet; `data` is undefined until they are read.
  */
-export const useStarredItems = (group: string, kind: string) => {
+export const useStarredItems = (group: string, kind: string, { skip = false }: { skip?: boolean } = {}) => {
   const canStar = canUseStars();
   const response = useListStarsQuery(
-    canStar ? { fieldSelector: userStarsFieldSelector() } : skipToken,
+    canStar && !skip ? { fieldSelector: userStarsFieldSelector() } : skipToken,
     STAR_SET_SUBSCRIPTION
   );
 

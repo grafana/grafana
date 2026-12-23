@@ -2377,7 +2377,7 @@
   },
   "public/app/features/notebook/list/useNotebooksList.ts": {
     "react-hooks/refs": {
-      "count": 8
+      "count": 7
     },
     "react-hooks/set-state-in-effect": {
       "count": 1

@@ -1,13 +1,16 @@
-import { HttpResponse, http } from 'msw';
+import { HttpResponse, delay, http } from 'msw';
+import { testWithStarsUser } from 'test/helpers/testWithStarsUser';
 import { render, screen, waitFor, act } from 'test/test-utils';
 
+import { type SearchQuery } from '@grafana/api-clients/rtkq/dashboard/v0alpha1';
 import { locationService, setBackendSrv } from '@grafana/runtime';
 import server, { setupMockServer } from '@grafana/test-utils/server';
-import { setTestFlags } from '@grafana/test-utils/unstable';
+import { setMockStarred, setTestFlags } from '@grafana/test-utils/unstable';
 import { backendSrv } from 'app/core/services/backend_srv';
 import { contextSrv } from 'app/core/services/context_srv';
 import { AccessControlAction } from 'app/types/accessControl';
 
+import { NotebookAnalytics } from '../analytics/main';
 import { NOTEBOOKS_PAGE_LIMIT } from '../list/useNotebooksList';
 
 import { NotebooksListPage } from './NotebooksListPage';
@@ -19,6 +22,7 @@ import { NotebooksListPage } from './NotebooksListPage';
 const NOTEBOOKS_FLAG = 'dashboard.notebooks';
 const NOTEBOOKS_URL = '/apis/dashboard.grafana.app/v2beta1/namespaces/:namespace/notebooks';
 const NOTEBOOKS_SEARCH_URL = `${NOTEBOOKS_URL}/search`;
+const STARS_URL = '/apis/collections.grafana.app/v1alpha1/namespaces/:namespace/stars';
 
 // The api clients issue their requests through the backend service, which msw then intercepts.
 setBackendSrv(backendSrv);
@@ -59,17 +63,19 @@ function hit(name: string, title: string) {
   };
 }
 
-/** Serves a search-backed list, counting searches and any attempt to create a notebook. */
-function setupNotebooksApi() {
-  const items = [hit('nb1', 'Checkout error spike')];
+/**
+ * Serves a search-backed list, counting searches and any attempt to create a notebook. Applies a filter on names, as
+ * the endpoint does, so a query that fails to narrow shows up as rows.
+ */
+function setupNotebooksApi(items = [hit('nb1', 'Checkout error spike')]) {
   let searchRequests = 0;
   let createRequests = 0;
-  const bodies: Array<Record<string, unknown>> = [];
+  const bodies: SearchQuery[] = [];
 
   server.use(
     http.post(NOTEBOOKS_SEARCH_URL, async ({ request }) => {
       // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- shape asserted by the test
-      const body = (await request.json()) as Record<string, unknown>;
+      const body = (await request.json()) as SearchQuery;
       // The tag filter's facet shares this path. It is not a search for rows, so it is answered
       // without being counted as one — otherwise "the list refetched" could pass on a facet.
       if (body.facets) {
@@ -77,9 +83,12 @@ function setupNotebooksApi() {
       }
       searchRequests++;
       bodies.push(body);
+      const filter = body.where?.filter;
+      const found =
+        filter?.field === 'name' ? items.filter((item) => filter.values.includes(item.resource.name)) : items;
       return HttpResponse.json({
-        metadata: { totalHits: items.length, totalHitsRelation: 'eq' },
-        items,
+        metadata: { totalHits: found.length, totalHitsRelation: 'eq' },
+        items: found,
       });
     }),
     // Still served, so a create would succeed rather than error. A test that only proved the request
@@ -203,5 +212,95 @@ describe('NotebooksListPage (integration)', () => {
 
     // The first request carries no cursor; each one after it carries the previous page's token.
     expect(cursors).toEqual([undefined, 'cursor-2', 'cursor-3']);
+  });
+
+  describe('the starred filter', () => {
+    testWithStarsUser();
+
+    /** Renders the page with two notebooks loaded and the filter off. */
+    async function renderTwoNotebooks() {
+      const api = setupNotebooksApi([hit('nb1', 'Checkout error spike'), hit('nb2', 'Q2 latency regression')]);
+      const { user } = render(<NotebooksListPage />);
+      expect(await screen.findByText('2 notebooks')).toBeInTheDocument();
+      return { api, user, checkbox: screen.getByRole('checkbox', { name: 'Starred' }) };
+    }
+
+    it('narrows the list to the starred notebooks, and back when it is cleared', async () => {
+      setMockStarred('dashboard.grafana.app', 'Notebook', ['nb2']);
+      const { api, user, checkbox } = await renderTwoNotebooks();
+
+      await user.click(checkbox);
+
+      expect(await screen.findByText('1 notebook')).toBeInTheDocument();
+      expect(screen.getByText('Q2 latency regression')).toBeInTheDocument();
+      expect(screen.queryByText('Checkout error spike')).not.toBeInTheDocument();
+      expect(api.getBodies()[1].where).toEqual({ filter: { field: 'name', operator: 'In', values: ['nb2'] } });
+
+      await user.click(checkbox);
+
+      expect(await screen.findByText('2 notebooks')).toBeInTheDocument();
+      expect(screen.getByText('Checkout error spike')).toBeInTheDocument();
+    });
+
+    // The server rejects an empty list of names, so a request here would come back as an error.
+    it('finds nothing, without a search, when no notebook is starred', async () => {
+      const { api, user, checkbox } = await renderTwoNotebooks();
+
+      await user.click(checkbox);
+
+      expect(await screen.findByText('No notebooks found')).toBeInTheDocument();
+      expect(screen.getByText('0 notebooks')).toBeInTheDocument();
+      expect(api.getSearchRequests()).toBe(1);
+      expect(screen.queryByText('Failed to load notebooks')).not.toBeInTheDocument();
+    });
+
+    it('shows a loading list, not an empty one, while the stars are read', async () => {
+      server.use(http.get(STARS_URL, () => delay('infinite')));
+      const { user, checkbox } = await renderTwoNotebooks();
+
+      await user.click(checkbox);
+
+      expect(await screen.findByRole('status', { name: 'Loading notebooks' })).toBeInTheDocument();
+      expect(screen.queryByText('No notebooks found')).not.toBeInTheDocument();
+    });
+
+    it('reports stars that could not be read, and keeps the filter so it can be cleared', async () => {
+      server.use(http.get(STARS_URL, () => HttpResponse.json({ message: 'stars exploded' }, { status: 500 })));
+      const { user, checkbox } = await renderTwoNotebooks();
+
+      await user.click(checkbox);
+
+      expect(await screen.findByText('Failed to load notebooks')).toBeInTheDocument();
+      expect(screen.queryByText('No notebooks found')).not.toBeInTheDocument();
+
+      await user.click(checkbox);
+
+      expect(await screen.findByText('Checkout error spike')).toBeInTheDocument();
+      expect(screen.queryByText('Failed to load notebooks')).not.toBeInTheDocument();
+    });
+
+    it('is not offered to a user who has no stars', async () => {
+      jest.replaceProperty(contextSrv, 'isSignedIn', false);
+      setupNotebooksApi();
+
+      render(<NotebooksListPage />);
+
+      expect(await screen.findByRole('checkbox', { name: 'Created by me' })).toBeInTheDocument();
+      expect(screen.queryByRole('checkbox', { name: 'Starred' })).not.toBeInTheDocument();
+    });
+
+    it('reports the filter going on and off', async () => {
+      const listFiltered = jest.spyOn(NotebookAnalytics, 'listFiltered').mockImplementation();
+      const { user, checkbox } = await renderTwoNotebooks();
+
+      await user.click(checkbox);
+      await user.click(checkbox);
+
+      expect(listFiltered.mock.calls).toEqual([
+        ['starred', { queryLength: 0, tagCount: 0, createdByMe: false, starred: true }],
+        ['starred', { queryLength: 0, tagCount: 0, createdByMe: false, starred: false }],
+      ]);
+      listFiltered.mockRestore();
+    });
   });
 });

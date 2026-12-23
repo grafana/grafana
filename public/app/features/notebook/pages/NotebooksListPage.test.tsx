@@ -687,7 +687,12 @@ describe('NotebooksListPage', () => {
       await userEvent.type(await screen.findByPlaceholderText('Search notebooks by title...'), 'latency');
 
       await waitFor(() =>
-        expect(mockListFiltered).toHaveBeenCalledWith('search', { queryLength: 7, tagCount: 0, createdByMe: false })
+        expect(mockListFiltered).toHaveBeenCalledWith('search', {
+          queryLength: 7,
+          tagCount: 0,
+          createdByMe: false,
+          starred: false,
+        })
       );
       expect(mockListFiltered).toHaveBeenCalledTimes(1);
     });
@@ -706,7 +711,12 @@ describe('NotebooksListPage', () => {
       await selectOptionInTest(screen.getByLabelText('Tag filter'), /^latency/);
 
       await waitFor(() =>
-        expect(mockListFiltered).toHaveBeenCalledWith('tag', { queryLength: 0, tagCount: 1, createdByMe: false })
+        expect(mockListFiltered).toHaveBeenCalledWith('tag', {
+          queryLength: 0,
+          tagCount: 1,
+          createdByMe: false,
+          starred: false,
+        })
       );
       expect(mockListFiltered).toHaveBeenCalledTimes(1);
     });
@@ -720,7 +730,12 @@ describe('NotebooksListPage', () => {
       await userEvent.click(await screen.findByRole('button', { name: 'Filter by tag latency' }));
 
       await waitFor(() =>
-        expect(mockListFiltered).toHaveBeenCalledWith('tag', { queryLength: 0, tagCount: 1, createdByMe: false })
+        expect(mockListFiltered).toHaveBeenCalledWith('tag', {
+          queryLength: 0,
+          tagCount: 1,
+          createdByMe: false,
+          starred: false,
+        })
       );
     });
 
@@ -746,12 +761,13 @@ describe('NotebooksListPage', () => {
           queryLength: 7,
           tagCount: 1,
           createdByMe: false,
+          starred: false,
         })
       );
       expect(mockListFiltered.mock.calls).toEqual([
-        ['tag', { queryLength: 0, tagCount: 1, createdByMe: false }],
+        ['tag', { queryLength: 0, tagCount: 1, createdByMe: false, starred: false }],
         // The tag is still on, which is the point of sending the whole set rather than the change.
-        ['search', { queryLength: 7, tagCount: 1, createdByMe: false }],
+        ['search', { queryLength: 7, tagCount: 1, createdByMe: false, starred: false }],
       ]);
     });
 
@@ -771,6 +787,7 @@ describe('NotebooksListPage', () => {
             queryLength: 0,
             tagCount: 0,
             createdByMe: true,
+            starred: false,
           })
         );
       } finally {
@@ -796,6 +813,7 @@ describe('NotebooksListPage', () => {
             queryLength: 0,
             tagCount: 0,
             createdByMe: true,
+            starred: false,
           })
         );
 
@@ -806,11 +824,12 @@ describe('NotebooksListPage', () => {
             queryLength: 0,
             tagCount: 0,
             createdByMe: false,
+            starred: false,
           })
         );
         expect(mockListFiltered.mock.calls).toEqual([
-          ['created_by_me', { queryLength: 0, tagCount: 0, createdByMe: true }],
-          ['created_by_me', { queryLength: 0, tagCount: 0, createdByMe: false }],
+          ['created_by_me', { queryLength: 0, tagCount: 0, createdByMe: true, starred: false }],
+          ['created_by_me', { queryLength: 0, tagCount: 0, createdByMe: false, starred: false }],
         ]);
       } finally {
         contextSrv.user = originalUser;
@@ -848,13 +867,23 @@ describe('NotebooksListPage', () => {
       const searchBox = await screen.findByPlaceholderText('Search notebooks by title...');
       await userEvent.type(searchBox, 'latency');
       await waitFor(() =>
-        expect(mockListFiltered).toHaveBeenCalledWith('search', { queryLength: 7, tagCount: 0, createdByMe: false })
+        expect(mockListFiltered).toHaveBeenCalledWith('search', {
+          queryLength: 7,
+          tagCount: 0,
+          createdByMe: false,
+          starred: false,
+        })
       );
 
       await userEvent.clear(searchBox);
 
       await waitFor(() =>
-        expect(mockListFiltered).toHaveBeenCalledWith('search', { queryLength: 0, tagCount: 0, createdByMe: false })
+        expect(mockListFiltered).toHaveBeenCalledWith('search', {
+          queryLength: 0,
+          tagCount: 0,
+          createdByMe: false,
+          starred: false,
+        })
       );
     });
 
@@ -882,7 +911,12 @@ describe('NotebooksListPage', () => {
 
       // Nothing has landed for that request, and the event has already gone out.
       expect(await screen.findByRole('status', { name: 'Loading notebooks' })).toBeInTheDocument();
-      expect(mockListFiltered).toHaveBeenCalledWith('search', { queryLength: 7, tagCount: 0, createdByMe: false });
+      expect(mockListFiltered).toHaveBeenCalledWith('search', {
+        queryLength: 7,
+        tagCount: 0,
+        createdByMe: false,
+        starred: false,
+      });
       expect(mockListFiltered).toHaveBeenCalledTimes(1);
     });
 
@@ -897,7 +931,12 @@ describe('NotebooksListPage', () => {
       await userEvent.type(await screen.findByPlaceholderText('Search notebooks by title...'), 'latency');
 
       expect(await screen.findByText('Failed to load notebooks')).toBeInTheDocument();
-      expect(mockListFiltered).toHaveBeenCalledWith('search', { queryLength: 7, tagCount: 0, createdByMe: false });
+      expect(mockListFiltered).toHaveBeenCalledWith('search', {
+        queryLength: 7,
+        tagCount: 0,
+        createdByMe: false,
+        starred: false,
+      });
     });
   });
 });

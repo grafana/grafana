@@ -39,6 +39,9 @@ export function NotebooksListPage() {
     createdByMe,
     setCreatedByMe,
     canFilterByMe,
+    starred,
+    setStarred,
+    canFilterByStarred,
     tagFilter,
     setTagFilter,
     addTagFilter,
@@ -53,18 +56,18 @@ export function NotebooksListPage() {
    * The diff checks tagFilter by identity on purpose: addTagFilter returns the same array when it
    * dedupes, so re-clicking a tag already filtered reports nothing.
    */
-  const previousFilters = useRef({ search: debouncedSearch.trim(), createdByMe, tagFilter });
+  const previousFilters = useRef({ search: debouncedSearch.trim(), createdByMe, starred, tagFilter });
 
   useEffect(() => {
     // Trimmed, as the request, isFiltered and filterKey all read it. Typing a space alone leaves
     // the filter where it was, so it is not a change to report.
     const search = debouncedSearch.trim();
     const previous = previousFilters.current;
-    previousFilters.current = { search, createdByMe, tagFilter };
+    previousFilters.current = { search, createdByMe, starred, tagFilter };
 
     // The whole filter set, not only the control that changed, so one event says which filters the
     // reader had on at once. A zero here also says which way the change went.
-    const filters = { queryLength: search.length, tagCount: tagFilter.length, createdByMe };
+    const filters = { queryLength: search.length, tagCount: tagFilter.length, createdByMe, starred };
 
     // As the filter commits, without waiting for its results. The event says that somebody
     // filtered, and a failed request does not make that less true.
@@ -74,8 +77,10 @@ export function NotebooksListPage() {
       NotebookAnalytics.listFiltered(NOTEBOOK_LIST_FILTER_TYPE.TAG, filters);
     } else if (createdByMe !== previous.createdByMe) {
       NotebookAnalytics.listFiltered(NOTEBOOK_LIST_FILTER_TYPE.CREATED_BY_ME, filters);
+    } else if (starred !== previous.starred) {
+      NotebookAnalytics.listFiltered(NOTEBOOK_LIST_FILTER_TYPE.STARRED, filters);
     }
-  }, [debouncedSearch, tagFilter, createdByMe]);
+  }, [debouncedSearch, tagFilter, createdByMe, starred]);
 
   if (!notebooksEnabled) {
     return <PageNotFound />;
@@ -183,6 +188,15 @@ export function NotebooksListPage() {
                       onChange={setTagFilter}
                       placeholder={t('notebooks.list.tag-filter-placeholder', 'Filter by tag')}
                     />
+                    {canFilterByStarred && (
+                      <Checkbox
+                        id="notebooks-starred"
+                        value={starred}
+                        onChange={(event) => setStarred(event.currentTarget.checked)}
+                        label={t('notebooks.list.starred', 'Starred')}
+                        data-testid={selectors.pages.Notebooks.List.starredCheckbox}
+                      />
+                    )}
                     {canFilterByMe && (
                       <Checkbox
                         id="notebooks-created-by-me"

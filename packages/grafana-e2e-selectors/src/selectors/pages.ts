@@ -1314,6 +1314,9 @@ export const versionedPages = {
       createdByMeCheckbox: {
         '13.3.0': 'data-testid notebooks list created-by-me-checkbox',
       },
+      starredCheckbox: {
+        '13.4.0': 'data-testid notebooks list starred-checkbox',
+      },
       table: {
         row: {
           '13.3.0': (uid: string) => `data-testid notebooks list row ${uid}`,
