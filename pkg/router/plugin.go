@@ -776,9 +776,12 @@ func loadSettingsManifest(ctx context.Context, plugin *definition.PluginDefiniti
 	if plugin.Plugin != nil {
 		return
 	}
-	if err := plugin.LoadSettings(); err != nil {
+	// The settings handler serves the plugin manifest's settings group. The
+	// settings app manifest is kept for the deployment key and plugin clients.
+	if err := plugin.FillPluginManifest(); err != nil {
 		warnPluginOnce(ctx, "router: parts of the plugin settings manifest are not served", plugin.JSONData.ID, err)
 	}
+	_ = plugin.LoadSettings() // FillPluginManifest reported the same errors
 }
 
 // pluginWarned holds the (message, plugin, reason) triples warnPluginOnce has

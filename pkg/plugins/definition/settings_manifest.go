@@ -10,13 +10,13 @@ import (
 	"slices"
 	"strings"
 
-	"k8s.io/kube-openapi/pkg/spec3"
-
 	"github.com/grafana/grafana-app-sdk/app"
-	"github.com/grafana/grafana-app-sdk/routes"
+	approutes "github.com/grafana/grafana-app-sdk/routes"
 	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest/manifestio"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/routes"
 	"github.com/grafana/grafana/pkg/apimachinery/manifestcompat"
 	"github.com/grafana/grafana/pkg/plugins"
+	"k8s.io/kube-openapi/pkg/spec3"
 )
 
 // The settings API's version, resource and the name of its one object. They
@@ -45,9 +45,13 @@ func IsBelow(path, root string) bool {
 	return path == root || strings.HasPrefix(path, root+"/")
 }
 
-// SettingsRouteOptions are the rules the settings manifest's routes are parsed
-// with, when it is loaded and when it is served.
-var SettingsRouteOptions = routes.Options{UnservedMethods: []string{http.MethodTrace}}
+// SettingsRouteOptions are the rules the settings group's routes are served
+// with. settingsManifestRouteOptions are the same rules for the app manifest
+// LoadSettings checks.
+var (
+	SettingsRouteOptions         = routes.Options{UnservedMethods: []string{http.MethodTrace}}
+	settingsManifestRouteOptions = approutes.Options{UnservedMethods: SettingsRouteOptions.UnservedMethods}
+)
 
 // LoadSettings derives the app settings group from the plugin.json data
 // available to both local and remote loaders. Explicit routes take precedence.
@@ -83,7 +87,7 @@ func (p *PluginDefinition) LoadSettings() error {
 			continue
 		}
 		candidate := withPaths(overlay, set.paths)
-		if _, problems := routes.Parse(candidate, SettingsRouteOptions); len(problems) > 0 {
+		if _, problems := approutes.Parse(candidate, settingsManifestRouteOptions); len(problems) > 0 {
 			errs = append(errs, fmt.Errorf("%s routes are left out: %w", set.name, problems[0]))
 			continue
 		}
@@ -199,7 +203,7 @@ func dropInvalidProxyOperations(proxy map[string]spec3.PathProps) []error {
 		props := proxy[path]
 		ops := routes.Operations(&props)
 		for _, method := range slices.Sorted(maps.Keys(ops)) {
-			_, err := ProxyRouteFor(routes.Route{Declared: path}, method, ops[method])
+			_, err := ProxyRouteFor(path, method, ops[method])
 			if err == nil {
 				continue
 			}
@@ -225,16 +229,16 @@ func withPaths(version app.ManifestVersion, paths map[string]spec3.PathProps) ap
 	return version
 }
 
-// ProxyRouteFor returns the plugin route a proxy route of the settings
-// manifest forwards an operation with.
-func ProxyRouteFor(route routes.Route, method string, op *spec3.Operation) (*plugins.Route, error) {
-	rel := strings.TrimPrefix(route.Declared, SettingsProxyRoot)
+// ProxyRouteFor returns the plugin route an operation of the settings proxy
+// route declared at path is forwarded with.
+func ProxyRouteFor(declared string, method string, op *spec3.Operation) (*plugins.Route, error) {
+	rel := strings.TrimPrefix(declared, SettingsProxyRoot)
 	forwarded, ok, err := ProxyRouteFromOperation(rel, method, op)
 	if err != nil {
-		return nil, fmt.Errorf("%s %s: %w", method, route.Declared, err)
+		return nil, fmt.Errorf("%s %s: %w", method, declared, err)
 	}
 	if !ok {
-		return nil, fmt.Errorf("%s %s: a route below the proxy subresource must declare %s", method, route.Declared, routes.ExtensionProxy)
+		return nil, fmt.Errorf("%s %s: a route below the proxy subresource must declare %s", method, declared, routes.ExtensionProxy)
 	}
 	return forwarded, nil
 }

@@ -6,24 +6,22 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/stretchr/testify/require"
-	"k8s.io/apimachinery/pkg/runtime"
-	"k8s.io/apimachinery/pkg/runtime/schema"
-	"k8s.io/apiserver/pkg/endpoints/request"
-	"k8s.io/kube-openapi/pkg/spec3"
-	"k8s.io/kube-openapi/pkg/validation/spec"
-
 	authlib "github.com/grafana/authlib/types"
 	"github.com/grafana/grafana-app-sdk/app"
-	manifestroutes "github.com/grafana/grafana-app-sdk/routes"
 	"github.com/grafana/grafana-plugin-sdk-go/backend"
-
+	"github.com/grafana/grafana-plugin-sdk-go/v3/routes"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	apppluginV0 "github.com/grafana/grafana/pkg/apis/appplugin/v0alpha1"
 	"github.com/grafana/grafana/pkg/infra/tracing"
 	"github.com/grafana/grafana/pkg/plugins"
 	"github.com/grafana/grafana/pkg/plugins/definition"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
+	"github.com/stretchr/testify/require"
+	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/apiserver/pkg/endpoints/request"
+	"k8s.io/kube-openapi/pkg/spec3"
+	"k8s.io/kube-openapi/pkg/validation/spec"
 )
 
 const exampleApp = "example-app"
@@ -96,8 +94,8 @@ func exampleRoutes(url string) []*plugins.Route {
 // pluginWithRoutes is an app as the loaders return it, with its settings
 // manifest. Proxy routes the settings manifest leaves out are matched in the
 // order plugin.json declares them.
-func pluginWithRoutes(routes []*plugins.Route, manifests ...*app.ManifestData) definition.PluginDefinition {
-	p := definition.PluginDefinition{JSONData: plugins.JSONData{ID: exampleApp, Type: plugins.TypeApp, Routes: routes}}
+func pluginWithRoutes(pluginRoutes []*plugins.Route, manifests ...*app.ManifestData) definition.PluginDefinition {
+	p := definition.PluginDefinition{JSONData: plugins.JSONData{ID: exampleApp, Type: plugins.TypeApp, Routes: pluginRoutes}}
 	for _, m := range manifests {
 		if m.Group == exampleApp { // as the loader does
 			p.Settings = m
@@ -105,8 +103,14 @@ func pluginWithRoutes(routes []*plugins.Route, manifests ...*app.ManifestData) d
 			p.Manifests = append(p.Manifests, m)
 		}
 	}
-	_ = p.LoadSettings()
+	_ = p.FillPluginManifest()
 	return p
+}
+
+// settingsBuilder serves the plugin's settings group as NewBuilder would.
+func settingsBuilder(plugin definition.PluginDefinition, opts Options) *Builder {
+	settings, _ := settingsGroup(plugin)
+	return &Builder{group: exampleApp, pluginJSON: plugin.JSONData, settings: settings, opts: opts}
 }
 
 // manifestDeclaring is the app manifest the settings manifest is founded on.
@@ -122,9 +126,9 @@ const (
 	declaredResources = "/namespaces/{namespace}/app/instance/resources/"
 )
 
-func proxyOperation(target manifestroutes.ProxyTarget) *spec3.Operation {
+func proxyOperation(target routes.ProxyTarget) *spec3.Operation {
 	op := &spec3.Operation{}
-	op.AddExtension(manifestroutes.ExtensionProxy, target)
+	op.AddExtension(routes.ExtensionProxy, target)
 	return op
 }
 
@@ -191,8 +195,8 @@ func TestManifestDeclaredProxyRoutes(t *testing.T) {
 	up := newUpstream(t)
 	manifest := manifestDeclaring(map[string]spec3.PathProps{
 		declaredProxy + "v2/{path:*}": {
-			Get:  proxyOperation(manifestroutes.ProxyTarget{URL: up.URL + "/v2"}),
-			Post: proxyOperation(manifestroutes.ProxyTarget{URL: up.URL + "/v2", ReqRole: authlib.RoleAdmin}),
+			Get:  proxyOperation(routes.ProxyTarget{URL: up.URL + "/v2"}),
+			Post: proxyOperation(routes.ProxyTarget{URL: up.URL + "/v2", ReqRole: authlib.RoleAdmin}),
 		},
 		declaredResources + "things": {Get: &spec3.Operation{}},
 	})
@@ -217,7 +221,7 @@ func TestManifestDeclaredProxyRoutes(t *testing.T) {
 
 	t.Run("match the rest of the path with a last {path}, as app-sdk does", func(t *testing.T) {
 		s := newProxyServer(t, pluginWithRoutes(nil, manifestDeclaring(map[string]spec3.PathProps{
-			declaredProxy + "files/{path}": {Get: proxyOperation(manifestroutes.ProxyTarget{URL: up.URL + "/files"})},
+			declaredProxy + "files/{path}": {Get: proxyOperation(routes.ProxyTarget{URL: up.URL + "/files"})},
 		})))
 		up.forwarded = nil
 		require.Equal(t, http.StatusOK, s.serve(viewer, http.MethodGet, "files/a/b"))
@@ -238,15 +242,14 @@ func TestManifestDeclaredProxyRoutes(t *testing.T) {
 func TestOpenAPIPublishesProxyRoutes(t *testing.T) {
 	const item = "/apis/" + exampleApp + "/v0alpha1/namespaces/{namespace}/app/instance"
 	publish := func(plugin definition.PluginDefinition) map[string]*spec3.Path {
-		b := &Builder{group: exampleApp, pluginJSON: plugin.JSONData, settings: plugin.Settings,
-			opts: Options{RegisterProxy: true}}
+		b := settingsBuilder(plugin, Options{RegisterProxy: true})
 		oas, err := b.PostProcessOpenAPI(&spec3.OpenAPI{Info: &spec.Info{}})
 		require.NoError(t, err)
 		return oas.Paths.Paths
 	}
 
 	plugin := pluginWithRoutes(exampleRoutes("https://example"))
-	disabled := &Builder{group: exampleApp, pluginJSON: plugin.JSONData, settings: plugin.Settings}
+	disabled := settingsBuilder(plugin, Options{})
 	doc, err := disabled.PostProcessOpenAPI(&spec3.OpenAPI{Info: &spec.Info{}})
 	require.NoError(t, err)
 	for path := range doc.Paths.Paths {
@@ -269,7 +272,7 @@ func TestOpenAPIPublishesProxyRoutes(t *testing.T) {
 	for path, p := range paths {
 		for _, op := range []*spec3.Operation{p.Get, p.Head, p.Post, p.Put, p.Patch, p.Delete, p.Options} {
 			if op != nil {
-				require.NotContains(t, op.Extensions, manifestroutes.ExtensionProxy, "%s publishes where it forwards to", path)
+				require.NotContains(t, op.Extensions, routes.ExtensionProxy, "%s publishes where it forwards to", path)
 			}
 		}
 	}
@@ -279,7 +282,7 @@ func TestOpenAPIPublishesProxyRoutes(t *testing.T) {
 	}
 
 	declared := publish(pluginWithRoutes(nil, manifestDeclaring(map[string]spec3.PathProps{
-		declaredProxy + "v2/{path:*}": {Get: proxyOperation(manifestroutes.ProxyTarget{URL: "https://example"})},
+		declaredProxy + "v2/{path:*}": {Get: proxyOperation(routes.ProxyTarget{URL: "https://example"})},
 	})))
 	require.Contains(t, declared, item+"/proxy/v2/{path}")
 }
@@ -294,7 +297,7 @@ func TestOpenAPIPublishesResourceRoutes(t *testing.T) {
 	plugin := pluginWithRoutes(nil, manifestDeclaring(map[string]spec3.PathProps{
 		declaredResources + "things/{id}": {Get: &spec3.Operation{OperationProps: spec3.OperationProps{OperationId: "getThing"}}},
 	}))
-	b = &Builder{group: exampleApp, pluginJSON: plugin.JSONData, settings: plugin.Settings}
+	b = settingsBuilder(plugin, Options{})
 	oas, err = b.PostProcessOpenAPI(&spec3.OpenAPI{Info: &spec.Info{}})
 	require.NoError(t, err)
 	require.NotContains(t, oas.Paths.Paths, item+"/resources", "the routes replace the opaque resources path")
@@ -322,7 +325,7 @@ func TestOpenAPIPublishesSettingsManifestComponents(t *testing.T) {
 		Responses: map[string]*spec3.Response{"Things": things},
 	}
 	plugin := pluginWithRoutes(nil, base)
-	b := &Builder{group: exampleApp, pluginJSON: plugin.JSONData, settings: plugin.Settings}
+	b := settingsBuilder(plugin, Options{})
 
 	oas, err := b.PostProcessOpenAPI(&spec3.OpenAPI{Info: &spec.Info{}})
 	require.NoError(t, err)
@@ -342,7 +345,7 @@ func TestOpenAPIKeepsDeclaredTrailingSlashes(t *testing.T) {
 		declaredResources + "things":  {Post: get},
 	})
 	plugin := pluginWithRoutes(nil, base)
-	b := &Builder{group: exampleApp, pluginJSON: plugin.JSONData, settings: plugin.Settings}
+	b := settingsBuilder(plugin, Options{})
 	oas, err := b.PostProcessOpenAPI(&spec3.OpenAPI{Info: &spec.Info{}})
 	require.NoError(t, err)
 	require.NotNil(t, oas.Paths.Paths[item+"/resources/things/"].Get)
