@@ -7,9 +7,6 @@ import {
   type SceneObject,
   SceneObjectBase,
   type SceneObjectState,
-  type SceneVariable,
-  type SceneVariables,
-  SceneVariableSet,
   type VizPanel,
 } from '@grafana/scenes';
 import { type Spec as DashboardV2Spec } from '@grafana/schema/apis/dashboard.grafana.app/v2';
@@ -29,6 +26,7 @@ import { DefaultGridLayoutManager } from '../layout-default/DefaultGridLayoutMan
 import { RowRepeaterBehavior } from '../layout-default/RowRepeaterBehavior';
 import { type TabItem } from '../layout-tabs/TabItem';
 import { TabsLayoutManager } from '../layout-tabs/TabsLayoutManager';
+import { buildLayoutEdit } from '../layouts-shared/buildLayoutEdit';
 import { convertRowToTab } from '../layouts-shared/convertRowToTab';
 import { convertTabToRow } from '../layouts-shared/convertTabToRow';
 import { canGroupSelection } from '../layouts-shared/groupLayout';
@@ -320,47 +318,11 @@ export class RowsLayoutManager
       throw new Error('Ungroup rows failed: parent is not a layout container');
     }
 
-    const previousLayout = this.clone({});
-    // Ungrouping moves the section-level variables of the dissolved rows up to the parent,
-    // so undo needs to restore the parent's variables in addition to restoring the layout
-    const previousVariableSet = parent.state.$variables;
-    const previousVariables =
-      previousVariableSet instanceof SceneVariableSet ? [...previousVariableSet.state.variables] : undefined;
-    const scene = getDashboardSceneFor(this);
-
-    // Undo replaces this layout with a detached clone, so redo cannot run the ungroup again
-    // (it would mutate this detached original while leaking variables into the live parent).
-    // Instead, the result of the first run is captured and redo re-installs it.
-    let nextLayout: DashboardLayoutManager | undefined;
-    let nextVariableSet: SceneVariables | undefined;
-    let nextVariables: SceneVariable[] | undefined;
-
     edit({
       meta: { actionId: 'row.ungroup' },
       description: t('dashboard.rows-layout.edit.ungroup-rows', 'Ungroup rows'),
-      source: scene,
-      perform: () => {
-        if (nextLayout) {
-          parent.switchLayout(nextLayout, true);
-          if (nextVariableSet instanceof SceneVariableSet && nextVariables) {
-            nextVariableSet.setState({ variables: nextVariables });
-          }
-          parent.setState({ $variables: nextVariableSet });
-          return;
-        }
-
-        performUngroup();
-        nextLayout = parent.getLayout();
-        nextVariableSet = parent.state.$variables;
-        nextVariables = nextVariableSet instanceof SceneVariableSet ? [...nextVariableSet.state.variables] : undefined;
-      },
-      undo: () => {
-        parent.switchLayout(previousLayout, true);
-        if (previousVariableSet instanceof SceneVariableSet && previousVariables) {
-          previousVariableSet.setState({ variables: previousVariables });
-        }
-        parent.setState({ $variables: previousVariableSet });
-      },
+      source: getDashboardSceneFor(this),
+      ...buildLayoutEdit(parent, performUngroup),
     });
   }
 
