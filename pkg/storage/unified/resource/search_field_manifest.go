@@ -96,7 +96,7 @@ func ManifestBackedProvider(manifests ...*app.ManifestData) (SearchFieldsProvide
 			}
 		}
 	}
-	return newMapProvider(fields, preferred)
+	return MapProvider(fields, preferred)
 }
 
 // ManifestKinds names the kind of each resource a manifest declares, with the
