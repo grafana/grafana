@@ -9,6 +9,7 @@ import (
 	"github.com/grafana/grafana-app-sdk/app"
 
 	alerting_historian "github.com/grafana/alerting/apps/historian/pkg/apis"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
 	advisor "github.com/grafana/grafana/apps/advisor/pkg/apis"
 	alerting_notifications "github.com/grafana/grafana/apps/alerting/notifications/pkg/apis"
 	alerting_rules "github.com/grafana/grafana/apps/alerting/rules/pkg/apis/manifestdata"
@@ -19,7 +20,6 @@ import (
 	dashboard "github.com/grafana/grafana/apps/dashboard/pkg/apis"
 	dashvalidator "github.com/grafana/grafana/apps/dashvalidator/pkg/apis/manifestdata"
 	dashvalidator1 "github.com/grafana/grafana/apps/dashvalidator/pkg/generated/manifestdata"
-	example "github.com/grafana/grafana/apps/example/pkg/apis/manifestdata"
 	folder "github.com/grafana/grafana/apps/folder/pkg/apis/manifestdata"
 	iam "github.com/grafana/grafana/apps/iam/pkg/apis"
 	live "github.com/grafana/grafana/apps/live/pkg/apis/manifestdata"
@@ -32,6 +32,7 @@ import (
 	secret "github.com/grafana/grafana/apps/secret/pkg/apis"
 	shorturl "github.com/grafana/grafana/apps/shorturl/pkg/apis"
 	userstorage "github.com/grafana/grafana/apps/userstorage/pkg/apis/manifestdata"
+	"github.com/grafana/grafana/pkg/apimachinery/manifestcompat"
 )
 
 func generatedAppManifests() []*app.ManifestData {
@@ -41,25 +42,32 @@ func generatedAppManifests() []*app.ManifestData {
 		alerting_notifications.LocalManifest().ManifestData,
 		alerting_rules.LocalManifest().ManifestData,
 		annotation.LocalManifest().ManifestData,
-		collections.LocalManifest().ManifestData,
+		coreManifest(collections.Group()),
 		correlations.LocalManifest().ManifestData,
 		custom.LocalManifest().ManifestData,
 		dashboard.LocalManifest().ManifestData,
 		dashvalidator.LocalManifest().ManifestData,
 		dashvalidator1.LocalManifest().ManifestData,
-		example.LocalManifest().ManifestData,
 		folder.LocalManifest().ManifestData,
 		iam.LocalManifest().ManifestData,
 		live.LocalManifest().ManifestData,
 		logsdrilldown.LocalManifest().ManifestData,
-		playlist.LocalManifest().ManifestData,
+		coreManifest(playlist.Group()),
 		plugins.LocalManifest().ManifestData,
-		preferences.LocalManifest().ManifestData,
+		coreManifest(preferences.Group()),
 		provisioning.LocalManifest().ManifestData,
 		quotas.LocalManifest().ManifestData,
 		secret.LocalManifest().ManifestData,
 		shorturl.LocalManifest().ManifestData,
-		userstorage.LocalManifest().ManifestData,
+		coreManifest(userstorage.Group()),
 		alerting_historian.LocalManifest().ManifestData,
 	}
+}
+
+func coreManifest(group manifest.GroupDefinition) *app.ManifestData {
+	md, err := manifestcompat.CoreAppManifest(group)
+	if err != nil {
+		panic(err)
+	}
+	return md
 }

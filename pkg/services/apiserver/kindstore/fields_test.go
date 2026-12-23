@@ -14,8 +14,8 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 
 	"github.com/grafana/grafana-app-sdk/app"
-	appclientv3 "github.com/grafana/grafana-app-sdk/plugin/client/v3"
-	pluginv3 "github.com/grafana/grafana-app-sdk/plugin/genproto/grafana/plugin/v3"
+	pluginproto "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/v3/plugin"
+	clientv3 "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
 )
 
 func TestAddFieldLabelConversions(t *testing.T) {
@@ -146,12 +146,12 @@ func TestNewSelectsBySelectableFields(t *testing.T) {
 	})
 
 	t.Run("a converted kind's fields are matched only once decoded", func(t *testing.T) {
-		convert := conversionClientFunc(func(context.Context, *pluginv3.ConvertObjectsRequest) (*pluginv3.ConvertObjectsResponse, error) {
+		convert := conversionClientFunc(func(context.Context, *pluginproto.ConvertObjectsRequest) (*pluginproto.ConvertObjectsResponse, error) {
 			return nil, nil
 		})
 		for name, tc := range map[string]struct {
 			kind    app.ManifestVersionKind
-			convert appclientv3.ConversionClient
+			convert clientv3.ConversionClient
 			want    bool
 		}{
 			"conversion and selectable fields": {kindWith("spec.foo"), convert, true},

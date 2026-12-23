@@ -41,15 +41,16 @@ type accessControlCheck struct {
 	name     string // user UID of the resource being checked
 }
 
-// Only verbs whose relation is defined on the authz model's "user" type may be
-// checked here. A check for a relation the type lacks fails the whole batch
-// (e.g. "relation 'user#create' not found"), blanking out all access control
-// metadata. The "user" type defines only get/update/delete, so VerbCreate
-// (org.users:add) and VerbGetPermissions (users.permissions:read) are omitted.
+// Checks are per user, so only verbs whose relation is defined on the authz
+// model's "user" type may be listed here. That type defines get, update,
+// delete, get_permissions and set_permissions; VerbCreate (org.users:add) is
+// omitted because it has no per-object relation and is governed by the
+// group_resource.
 var userAccessControlChecks = []accessControlCheck{
 	{action: "org.users:read", group: iamv0.GROUP, resource: "users", verb: utils.VerbList},
 	{action: "org.users:remove", group: iamv0.GROUP, resource: "users", verb: utils.VerbDelete},
 	{action: "org.users:write", group: iamv0.GROUP, resource: "users", verb: utils.VerbUpdate},
+	{action: "users.permissions:read", group: iamv0.GROUP, resource: "users", verb: utils.VerbGetPermissions},
 	{action: "users.roles:read", group: iamv0.GROUP, resource: "rolebindings", verb: utils.VerbList},
 }
 

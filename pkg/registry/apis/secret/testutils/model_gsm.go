@@ -14,6 +14,7 @@ import (
 	secretv1beta1 "github.com/grafana/grafana/apps/secret/pkg/apis/secret/v1beta1"
 	"github.com/grafana/grafana/apps/secret/pkg/decrypt"
 	"github.com/grafana/grafana/pkg/registry/apis/secret/contracts"
+	"github.com/grafana/grafana/pkg/registry/apis/secret/xkube"
 )
 
 type ModelSecureValue struct {
@@ -256,7 +257,7 @@ func (m *ModelGsm) Decrypt(ctx context.Context, decrypter, namespace, name strin
 					keeper := m.findKeeper(v.Namespace, v.Status.Keeper)
 					switch keeper.keeperType {
 					case secretv1beta1.AWSKeeperType:
-						exposedValue, err := m.modelSecretsManager.RetrieveReference(ctx, nil, *v.Spec.Ref)
+						exposedValue, err := m.modelSecretsManager.RetrieveReference(ctx, nil, xkube.Namespace(namespace), *v.Spec.Ref)
 						if err != nil {
 							return map[string]decrypt.DecryptResult{
 								name: decrypt.NewDecryptResultErr(fmt.Errorf("%w: %w", contracts.ErrDecryptFailed, err)),

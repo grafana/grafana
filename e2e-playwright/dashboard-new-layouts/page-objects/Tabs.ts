@@ -1,5 +1,6 @@
 import { test, type Locator } from '@playwright/test';
 
+import { SectionEditActions } from './EditActions';
 import { PageObject } from './PageObject';
 
 /**
@@ -59,5 +60,13 @@ export class Tabs extends PageObject {
         }
       });
     }
+  }
+
+  /**
+   * Returns the edit actions popover of a tab, opened through its title
+   * @param scope container to search within, defaults to the whole page
+   */
+  editActions(tabTitle: string, scope?: Locator): SectionEditActions<'Tab'> {
+    return new SectionEditActions(this.page, this.getTitle(tabTitle, scope), `tab "${tabTitle}"`, 'Tab');
   }
 }

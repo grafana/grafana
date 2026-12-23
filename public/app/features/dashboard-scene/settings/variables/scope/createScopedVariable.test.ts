@@ -4,6 +4,7 @@ import { dashboardAPIv2beta1 } from 'app/api/clients/dashboard/v2beta1';
 import { AnnoKeyFolder, AnnoKeyUseCrossDashboardVariables } from 'app/features/apiserver/types';
 import { dispatch } from 'app/store/store';
 
+import { addVariable } from '../../../actions/variable/addVariable';
 import { DashboardScene } from '../../../scene/DashboardScene';
 import { fetchPredefinedVariables, getPredefinedOrigin, toControlSourceRef } from '../../../utils/predefinedVariables';
 import { activateFullSceneTree } from '../../../utils/test-utils';
@@ -148,6 +149,23 @@ describe('createScopedVariable', () => {
       ['env', 'folder'],
       ['other', undefined],
     ]);
+  });
+
+  it('keeps the shared variable when the add of the dashboard copy is undone too', async () => {
+    fetchPredefinedVariablesMock.mockResolvedValue([sharedEnv({ type: 'folder', folderUid: 'folder-a' })]);
+    const { env, set, dashboard } = setup();
+    set.setState({ variables: set.state.variables.filter((v) => v !== env) });
+    addVariable({ source: set, addedObject: env });
+    await createScopedVariable(env, 'folder');
+
+    dashboard.state.sidebar.undoAction();
+    dashboard.state.sidebar.undoAction();
+
+    expect(set.state.variables.map((v) => [v.state.name, getPredefinedOrigin(v.state.origin)?.type])).toEqual([
+      ['env', 'folder'],
+      ['other', undefined],
+    ]);
+    expect(useCrossDashboardVariablesAnnotation(dashboard)).toBe('{"global":"none","folder":["env"]}');
   });
 
   it.each`
