@@ -400,9 +400,7 @@ func TestPluginBreakerGETDuringUnavailableClientFlood(t *testing.T) {
 				if i >= writers {
 					method, wantStatus = http.MethodGet, http.StatusOK
 				}
-				workers.Add(1)
-				go func() {
-					defer workers.Done()
+				workers.Go(func() {
 					<-startFlood
 					for range requestsPerWorker {
 						response := request(method)
@@ -413,7 +411,7 @@ func TestPluginBreakerGETDuringUnavailableClientFlood(t *testing.T) {
 							t.Errorf("GET returned unexpected resource: %s", response.Body.String())
 						}
 					}
-				}()
+				})
 			}
 			close(startFlood)
 			workers.Wait()

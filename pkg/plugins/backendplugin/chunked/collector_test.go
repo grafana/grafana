@@ -324,14 +324,12 @@ func TestResponseCollector_ConcurrentWrites(t *testing.T) {
 	var wg sync.WaitGroup
 	for i := range queries {
 		refID := queries[i].RefID
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			for j := range 5 {
 				f := data.NewFrame(refID, data.NewField("n", nil, []int64{int64(j)}))
 				assert.NoError(t, c.WriteFrame(ctx, refID, "0", f))
 			}
-		}()
+		})
 	}
 	wg.Wait()
 

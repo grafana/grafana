@@ -1101,15 +1101,13 @@ func (k *kvStorageBackend) acquireStorageLeases(ctx context.Context, kind string
 			return nil, nil, k.leaseAcquisitionError(ctx, requestErr, kind, name, err)
 		}
 		leases = append(leases, l)
-		watchers.Add(1)
-		go func() {
-			defer watchers.Done()
+		watchers.Go(func() {
 			select {
 			case <-l.Lost():
 				cancel()
 			case <-leaseCtx.Done():
 			}
-		}()
+		})
 	}
 
 	return leaseCtx, release, nil
