@@ -218,7 +218,8 @@ func GetBaseFrontendSettings(reqCtx *contextmodel.ReqContext, cfg *setting.Cfg, 
 	frontendSettings.UnifiedAlerting.DefaultRecordingRulesTargetDatasourceUID = cfg.UnifiedAlerting.RecordingRules.DefaultDatasourceUID
 
 	if cfg.UnifiedAlerting.Enabled != nil {
-		frontendSettings.UnifiedAlertingEnabled = *cfg.UnifiedAlerting.Enabled
+		_, disabledForOrg := cfg.UnifiedAlerting.DisabledOrgs[reqCtx.GetOrgID()]
+		frontendSettings.UnifiedAlertingEnabled = *cfg.UnifiedAlerting.Enabled && !disabledForOrg
 	}
 
 	if cfg.GeomapDefaultBaseLayerConfig != nil {
