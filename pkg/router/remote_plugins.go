@@ -9,10 +9,8 @@ import (
 	"net/http"
 	"sync"
 
-	"github.com/prometheus/client_golang/prometheus"
-	"google.golang.org/grpc"
-
 	"github.com/grafana/grafana-app-sdk/app"
+	"github.com/grafana/grafana-app-sdk/logging"
 	"github.com/grafana/grafana-plugin-sdk-go/genproto/pluginv2"
 	"github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
@@ -21,6 +19,8 @@ import (
 	"github.com/grafana/grafana/pkg/plugins/definition"
 	"github.com/grafana/grafana/pkg/services/pluginsintegration/baasbridge" //nolint:staticcheck // deprecated shim, used until HTTP operators move to gRPC
 	"github.com/grafana/grafana/pkg/services/pluginsintegration/pluginaccesscontrol"
+	"github.com/prometheus/client_golang/prometheus"
+	"google.golang.org/grpc"
 )
 
 // RemotePlugins builds the backends of plugin deployments that the router
@@ -69,7 +69,7 @@ func (p *RemotePlugins) Backend(entry definition.PluginDeployment, manifest *app
 	clients := func(context.Context, string) (plugins.Client, grpcplugin.Client, error) {
 		return p.pluginClients(entry.Host, connectionID, manifest)
 	}
-	backend, err := buildPluginBackend(id, manifest, clients, p.deps, nil, trusted)
+	backend, err := buildPluginBackend(id, manifest, pluginGroup(entry.Definition, manifest), clients, p.deps, nil, trusted)
 	if err != nil {
 		return nil, err
 	}
@@ -127,9 +127,16 @@ func (p *RemotePlugins) Close() {
 }
 
 // PrepareRemotePlugin readies a deployment's plugin definition as the router
-// reads a local plugin's: it migrates the manifests' deprecated routes and
-// loads the settings manifest.
+// reads a local plugin's. A PluginManifest, when the entry has one, is
+// preferred: the app manifests are derived from it. One this router cannot read
+// is dropped, and the entry's own app manifests are used. It then migrates the
+// manifests' deprecated routes and loads the settings manifest.
 func PrepareRemotePlugin(ctx context.Context, plugin *definition.PluginDefinition) {
+	if err := plugin.ApplyPluginManifest(); err != nil {
+		logging.FromContext(ctx).Warn("router: using the app manifests of a plugin whose plugin manifest cannot be read",
+			"pluginId", plugin.JSONData.ID, "err", err)
+		plugin.Plugin = nil
+	}
 	for _, manifest := range plugin.Manifests {
 		definition.MigrateDeprecatedRoutes(manifest)
 	}

@@ -342,7 +342,7 @@ func (pl PluginLoader) prepareBackends(ctx context.Context, pluginDefs []definit
 				logging.FromContext(ctx).Warn("router: skipping unfingerprintable plugin manifest", "pluginId", plugin.JSONData.ID, "err", err)
 				continue
 			}
-			backend, err := newPluginBackend(plugin.JSONData.ID, manifest, client, pl.deps.PluginDependencies, key)
+			backend, err := newPluginBackend(plugin, manifest, client, pl.deps.PluginDependencies, key)
 			if err != nil {
 				// One bad manifest must not keep its siblings or other plugins from loading.
 				logging.FromContext(ctx).Warn("router: skipping app plugin", "pluginId", plugin.JSONData.ID, "err", err)
@@ -360,6 +360,9 @@ func (pl PluginLoader) prepareBackends(ctx context.Context, pluginDefs []definit
 // invalidate each other's handlers and active watches.
 func pluginManifestKeyData(plugin definition.PluginDefinition, manifest *app.ManifestData, host string) ([]byte, error) {
 	plugin.Manifests = nil
+	// It declares every group. Each group's manifest is derived from it, so
+	// the manifest below still changes when the group does.
+	plugin.Plugin = nil
 	if manifest != nil {
 		// Only the settings backend serves the settings manifest.
 		plugin.Settings = nil
@@ -405,8 +408,21 @@ func (pl PluginLoader) Notify(ctx context.Context) (<-chan struct{}, error) {
 
 // newPluginBackend builds the backend for one plugin manifest. Its group must be
 // a plugin group (*.ext.grafana.app): plugins may not claim core groups.
-func newPluginBackend(pluginID string, manifest *app.ManifestData, client PluginClientProvider, deps PluginDependencies, key []byte) (*PluginBackend, error) {
-	return buildPluginBackend(pluginID, manifest, client, deps, key, false)
+func newPluginBackend(plugin definition.PluginDefinition, manifest *app.ManifestData, client PluginClientProvider, deps PluginDependencies, key []byte) (*PluginBackend, error) {
+	return buildPluginBackend(plugin.JSONData.ID, manifest, pluginGroup(plugin, manifest), client, deps, key, false)
+}
+
+// pluginGroup is the group the plugin's PluginManifest declares for the
+// manifest, which the backend serves in preference to converting the manifest.
+// It is nil when the plugin ships no PluginManifest.
+func pluginGroup(plugin definition.PluginDefinition, manifest *app.ManifestData) *manifest.GroupDefinition {
+	if manifest == nil {
+		return nil
+	}
+	if group, ok := plugin.Group(manifest.Group); ok {
+		return &group
+	}
+	return nil
 }
 
 // buildPluginBackend is newPluginBackend, where trusted lets the backend serve
@@ -415,7 +431,11 @@ func newPluginBackend(pluginID string, manifest *app.ManifestData, client Plugin
 // Grafana's own apps, and the core apps built from Grafana's own installers.
 // Local plugins, dev targets and plugin deployments are not, or they could
 // claim groups such as dashboards or IAM.
-func buildPluginBackend(pluginID string, manifest *app.ManifestData, client PluginClientProvider, deps PluginDependencies, key []byte, trusted bool) (_ *PluginBackend, err error) {
+//
+// declared is the group as the plugin's PluginManifest declares it, when it
+// has one. manifest is then its projection, still read by the rest of the
+// router; without one, the group is converted from manifest.
+func buildPluginBackend(pluginID string, manifest *app.ManifestData, declared *manifest.GroupDefinition, client PluginClientProvider, deps PluginDependencies, key []byte, trusted bool) (_ *PluginBackend, err error) {
 	// The plugin API builder panics on an invalid manifest. Plugins are loaded
 	// inside the reconcile loop, so a panic here would stop it for every group.
 	defer func() {
@@ -430,14 +450,20 @@ func buildPluginBackend(pluginID string, manifest *app.ManifestData, client Plug
 	if !trusted && !isPluginManifestGroup(manifest.Group) {
 		return nil, fmt.Errorf("plugin %q: API group %q must end in %s", pluginID, manifest.Group, pluginManifestGroupSuffix)
 	}
-	def, err := manifestcompat.GroupDefinition(manifest)
-	if err != nil {
-		return nil, fmt.Errorf("plugin %q: %w", pluginID, err)
+	def := declared
+	if def == nil {
+		converted, err := manifestcompat.GroupDefinition(manifest)
+		if err != nil {
+			return nil, fmt.Errorf("plugin %q: %w", pluginID, err)
+		}
+		def = &converted
+	} else if def.Group != manifest.Group {
+		return nil, fmt.Errorf("plugin %q: declared group %q does not match manifest group %q", pluginID, def.Group, manifest.Group)
 	}
-	if err := pluginroute.ValidateManifest(pluginID, def); err != nil {
+	if err := pluginroute.ValidateManifest(pluginID, *def); err != nil {
 		return nil, err
 	}
-	group := pluginroute.APIGroup(def)
+	group := pluginroute.APIGroup(*def)
 	if len(group.Versions) == 0 {
 		return nil, fmt.Errorf("plugin %q has %w", pluginID, ErrNoServedVersions)
 	}
@@ -450,7 +476,7 @@ func buildPluginBackend(pluginID string, manifest *app.ManifestData, client Plug
 		pluginID: pluginID,
 		group:    group,
 		manifest: manifest,
-		def:      def,
+		def:      *def,
 		client:   client,
 		deps:     deps,
 	}, nil

@@ -8,7 +8,6 @@ import (
 	"github.com/grafana/grafana-app-sdk/app"
 	"github.com/grafana/grafana-app-sdk/logging"
 	clientv3 "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
-
 	"github.com/grafana/grafana/pkg/plugins"
 )
 
@@ -82,7 +81,7 @@ func (l *coreAppsLoader) backend(a CoreApp) (*PluginBackend, error) {
 	}
 	// Core apps are built from Grafana's own installers, so they may serve
 	// core groups.
-	backend, err := buildPluginBackend(a.PluginID, a.Manifest, client, l.deps, key, true)
+	backend, err := buildPluginBackend(a.PluginID, a.Manifest, nil, client, l.deps, key, true)
 	if err != nil {
 		return nil, err
 	}

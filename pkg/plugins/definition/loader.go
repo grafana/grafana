@@ -14,8 +14,8 @@ import (
 	appmanifestV1alpha2 "github.com/grafana/grafana-app-sdk/app/appmanifest/v1alpha2"
 	"github.com/grafana/grafana-plugin-sdk-go/backend"
 	"github.com/grafana/grafana-plugin-sdk-go/experimental/pluginschema"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
 	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest/manifestio"
-	"github.com/grafana/grafana/pkg/apimachinery/manifestcompat"
 	"github.com/grafana/grafana/pkg/plugins"
 	"github.com/grafana/grafana/pkg/plugins/manager/sources"
 )
@@ -99,19 +99,29 @@ func loadInfo(rootfs fs.FS, jsondata plugins.JSONData, opts Options) (PluginDefi
 	}
 
 	if opts.AppManifest {
-		manifests, err := LoadManifests(rootfs, jsondata.ID)
-		if err != nil {
-			// A malformed manifest must not take down every other plugin's API:
-			// this runs during server startup via DI, so serve the plugin
-			// without its manifest kinds instead of failing the whole load.
-			backend.Logger.Error("Skipping invalid app manifest", "pluginId", jsondata.ID, "error", err)
-		}
-		for _, m := range manifests {
-			if m.Group == jsondata.ID {
+		// A malformed manifest must not take down every other plugin's API:
+		// this runs during server startup via DI, so serve the plugin
+		// without its manifest kinds instead of failing the whole load.
+		plugin, err := LoadPluginManifest(rootfs, jsondata.ID)
+		switch {
+		case err != nil:
+			backend.Logger.Error("Skipping invalid plugin manifest", "pluginId", jsondata.ID, "error", err)
+		case plugin != nil:
+			info.Plugin = &PluginManifest{Manifest: *plugin}
+			if err := info.ApplyPluginManifest(); err != nil {
+				backend.Logger.Error("Skipping invalid plugin manifest", "pluginId", jsondata.ID, "error", err)
+				info.Plugin = nil
+			}
+		default:
+			manifest, err := LoadManifest(rootfs)
+			if err != nil {
+				backend.Logger.Error("Skipping invalid app manifest", "pluginId", jsondata.ID, "error", err)
+			}
+			if manifest != nil && manifest.Group == jsondata.ID {
 				// It describes the settings API, not an API of its own.
-				info.Settings = m
-			} else {
-				info.Manifests = append(info.Manifests, m)
+				info.Settings = manifest
+			} else if manifest != nil {
+				info.Manifests = append(info.Manifests, manifest)
 			}
 		}
 	}
@@ -150,11 +160,14 @@ func LoadManifests(rootfs fs.FS, pluginID string) ([]*app.ManifestData, error) {
 		return nil, err
 	}
 	if raw != nil {
-		manifests, err := parsePluginManifest(raw, pluginID)
-		if err != nil {
-			return nil, fmt.Errorf("%s: %w", pluginAPIManifestFile, err)
+		pm, err := readPluginManifest(raw, pluginID)
+		if err == nil {
+			var manifests []*app.ManifestData
+			if manifests, err = appManifests(pm); err == nil {
+				return manifests, nil
+			}
 		}
-		return manifests, nil
+		return nil, fmt.Errorf("%s: %w", pluginAPIManifestFile, err)
 	}
 
 	manifest, err := LoadManifest(rootfs)
@@ -200,28 +213,31 @@ func readRootFile(rootfs fs.FS, name string) ([]byte, error) {
 	return raw, nil
 }
 
-// parsePluginManifest decodes the PluginManifest a plugin ships as
-// plugin.api.json into one app manifest per API group. The SDK validates it.
-func parsePluginManifest(raw []byte, pluginID string) ([]*app.ManifestData, error) {
-	pm, err := manifestio.Read(bytes.NewReader(raw))
-	if err != nil {
+// LoadPluginManifest returns the PluginManifest a plugin ships at the root of
+// its files as plugin.api.json, or nil if it has none.
+func LoadPluginManifest(rootfs fs.FS, pluginID string) (*manifest.PluginManifest, error) {
+	raw, err := readRootFile(rootfs, pluginAPIManifestFile)
+	if err != nil || raw == nil {
 		return nil, err
 	}
+	pm, err := readPluginManifest(raw, pluginID)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", pluginAPIManifestFile, err)
+	}
+	return &pm, nil
+}
+
+// readPluginManifest decodes the PluginManifest a plugin ships as
+// plugin.api.json. The SDK validates it.
+func readPluginManifest(raw []byte, pluginID string) (manifest.PluginManifest, error) {
+	pm, err := manifestio.Read(bytes.NewReader(raw))
+	if err != nil {
+		return manifest.PluginManifest{}, err
+	}
 	if pm.ID != pluginID {
-		return nil, fmt.Errorf("manifest plugin ID %q does not match installed plugin %q", pm.ID, pluginID)
+		return manifest.PluginManifest{}, fmt.Errorf("manifest plugin ID %q does not match installed plugin %q", pm.ID, pluginID)
 	}
-	manifests := make([]*app.ManifestData, 0, len(pm.APIs))
-	for _, api := range pm.APIs {
-		manifest, err := manifestcompat.AppManifest(api)
-		if err != nil {
-			return nil, fmt.Errorf("group %q: %w", api.Group, err)
-		}
-		manifest.AppName = pm.ID
-		manifest.AppDisplayName = pm.Title
-		applyPluginAccess(manifest, pm.Access, pm.Roles)
-		manifests = append(manifests, manifest)
-	}
-	return manifests, nil
+	return pm, nil
 }
 
 // ParseManifest decodes the app-sdk AppManifest a plugin ships as

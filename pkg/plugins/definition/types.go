@@ -18,6 +18,11 @@ type PluginDefinition struct {
 	// NOTE: this will soon be merged into ManifestData (automatically)
 	Schemas map[string]*pluginschema.PluginSchema `json:"schemas,omitempty"`
 
+	// Plugin is the plugin's PluginManifest, from plugin.api.json, when it ships
+	// one. It is the source of Manifests and Settings, and readers prefer it:
+	// see ApplyPluginManifest.
+	Plugin *PluginManifest `json:"plugin,omitempty"`
+
 	// When an app manifest is defined, we can use that
 	Manifests []*app.ManifestData `json:"manifests,omitempty"`
 
