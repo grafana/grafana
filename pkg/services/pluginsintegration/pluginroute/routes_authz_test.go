@@ -9,7 +9,7 @@ import (
 
 	authlib "github.com/grafana/authlib/types"
 	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
-	manifestroutes "github.com/grafana/grafana-plugin-sdk-go/v3/routes"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/routes"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	"github.com/grafana/grafana/pkg/services/pluginsintegration/baasbridge" //nolint:staticcheck
@@ -44,8 +44,8 @@ func TestRouteHandlerDeclaredAccess(t *testing.T) {
 			"annotations": map[string]any{utils.AnnoKeyFolder: "folder-a"},
 		},
 	}}
-	kindRoute := func(check authlib.CheckRequest) manifestroutes.Route {
-		return manifestroutes.Route{
+	kindRoute := func(check authlib.CheckRequest) routes.Route {
+		return routes.Route{
 			Declared: "/namespaces/{namespace}/testkinds/{name}/reload", Namespaced: true, Subresource: "reload",
 			Kind:       &manifest.KindDefinition{Plural: "TestKinds", Resource: "testkinds"},
 			KindName:   "TestKind",
@@ -53,13 +53,13 @@ func TestRouteHandlerDeclaredAccess(t *testing.T) {
 			Authz:      map[string]authlib.CheckRequest{http.MethodPost: check, http.MethodGet: check},
 		}
 	}
-	versionRoute := manifestroutes.Route{
+	versionRoute := routes.Route{
 		Declared: "/namespaces/{namespace}/report", Namespaced: true,
 		Operations: spec3.PathProps{Get: &spec3.Operation{}},
 		Authz:      map[string]authlib.CheckRequest{http.MethodGet: {Resource: "reports", Verb: "list"}},
 	}
 
-	serve := func(t *testing.T, access authlib.AccessChecker, route manifestroutes.Route, method string, verb string) (*httptest.ResponseRecorder, *fakeRouteClient) {
+	serve := func(t *testing.T, access authlib.AccessChecker, route routes.Route, method string, verb string) (*httptest.ResponseRecorder, *fakeRouteClient) {
 		t.Helper()
 		client := &fakeRouteClient{}
 		b := &manifestBuilder{group: gv.Group, clientV3: client, getter: (&recordingGetter{obj: parent}).get, accessClient: access}
@@ -103,7 +103,7 @@ func TestRouteHandlerDeclaredAccess(t *testing.T) {
 	t.Run("HEAD gets the GET operation's check", func(t *testing.T) {
 		withHead := versionRoute
 		withHead.Operations.Head = &spec3.Operation{}
-		for name, route := range map[string]manifestroutes.Route{
+		for name, route := range map[string]routes.Route{
 			"served by the GET operation":         versionRoute,
 			"declared without a check of its own": withHead,
 		} {
@@ -142,8 +142,8 @@ func TestRouteHandlerDeclaredAccess(t *testing.T) {
 	// change the API server's verb for the request, not the route's.
 	t.Run("the check does not depend on how the route is called", func(t *testing.T) {
 		get := &spec3.Operation{}
-		get.AddExtension(manifestroutes.ExtensionAuthzResource, "reports")
-		routes, problems := manifestroutes.Parse(manifest.GroupDefinition{
+		get.AddExtension(routes.ExtensionAuthzResource, "reports")
+		parsed, problems := routes.Parse(manifest.GroupDefinition{
 			Group: "example.ext.grafana.app",
 			Versions: []manifest.VersionDefinition{{
 				Name:    "v1alpha1",
@@ -151,7 +151,7 @@ func TestRouteHandlerDeclaredAccess(t *testing.T) {
 			}},
 		}, "v1alpha1", routeOptions)
 		require.Empty(t, problems)
-		require.Len(t, routes, 1)
+		require.Len(t, parsed, 1)
 
 		for verb, target := range map[string]string{
 			"list":  "/report",
@@ -165,7 +165,7 @@ func TestRouteHandlerDeclaredAccess(t *testing.T) {
 			ctx := identity.WithRequester(req.Context(), &identity.StaticRequester{Type: authlib.TypeUser, UserID: 1, OrgID: 2, Namespace: "org-2"})
 			ctx = request.WithRequestInfo(ctx, &request.RequestInfo{Verb: verb})
 			req = withPathValues(req.WithContext(ctx), namespaceParameter, "org-2")
-			b.routeHandler(gv, routes[0]).ServeHTTP(httptest.NewRecorder(), req)
+			b.routeHandler(gv, parsed[0]).ServeHTTP(httptest.NewRecorder(), req)
 			require.Equal(t, []authlib.CheckRequest{{Group: gv.Group, Resource: "reports", Namespace: "org-2", Verb: "get"}}, access.checks,
 				"called as %s, the declared GET is still checked as get", target)
 		}

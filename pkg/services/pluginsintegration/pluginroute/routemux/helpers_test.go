@@ -4,7 +4,7 @@ import (
 	"testing"
 
 	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
-	manifestroutes "github.com/grafana/grafana-plugin-sdk-go/v3/routes"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/routes"
 	"k8s.io/kube-openapi/pkg/spec3"
 )
 
@@ -12,14 +12,14 @@ const testVersion = "v1"
 
 // parseVersion parses the routes of version v1 of a group holding kinds, whose
 // version paths are paths.
-func parseVersion(t testing.TB, kinds map[string]manifest.KindDefinition, paths map[string]spec3.PathProps) ([]manifestroutes.Route, []manifestroutes.Problem) {
+func parseVersion(t testing.TB, kinds map[string]manifest.KindDefinition, paths map[string]spec3.PathProps) ([]routes.Route, []routes.Problem) {
 	t.Helper()
 	group := manifest.GroupDefinition{
 		Group:    "g.ext.grafana.app",
 		Versions: []manifest.VersionDefinition{{Name: testVersion, OpenAPI: manifest.VersionOpenAPI{Paths: paths}}},
 		Kinds:    kinds,
 	}
-	return manifestroutes.Parse(group, testVersion, manifestroutes.Options{})
+	return routes.Parse(group, testVersion, routes.Options{})
 }
 
 // namespacedKind is a namespaced kind served in v1.

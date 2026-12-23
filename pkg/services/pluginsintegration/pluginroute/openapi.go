@@ -7,7 +7,7 @@ import (
 
 	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
 	sdkopenapi "github.com/grafana/grafana-plugin-sdk-go/v3/openapi"
-	sdkroutes "github.com/grafana/grafana-plugin-sdk-go/v3/routes"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/routes"
 	apppluginV0 "github.com/grafana/grafana/pkg/apis/appplugin/v0alpha1"
 	"github.com/grafana/grafana/pkg/services/apiserver/kindstore"
 	v1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -98,7 +98,7 @@ func (b *manifestBuilder) buildOpenAPI(version string, installed map[string]*spe
 		PluginBuildTime: info.Build.Time,
 		Description:     info.Description,
 		BuildVersion:    b.opts.BuildVersion,
-		ReportRouteProblem: func(p sdkroutes.Problem) {
+		ReportRouteProblem: func(p routes.Problem) {
 			logger.Warn("skipping manifest route in OpenAPI",
 				"group", b.group, "version", p.Version, "path", p.Path, "method", p.Method, "reason", p.Reason)
 		},

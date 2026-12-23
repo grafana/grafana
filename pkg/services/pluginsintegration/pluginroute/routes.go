@@ -13,7 +13,7 @@ import (
 	pluginproto "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/v3/plugin"
 	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
 	v3grpcplugin "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
-	manifestroutes "github.com/grafana/grafana-plugin-sdk-go/v3/routes"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/routes"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	apppluginV0 "github.com/grafana/grafana/pkg/apis/appplugin/v0alpha1"
 	"github.com/grafana/grafana/pkg/infra/log"
@@ -32,8 +32,8 @@ import (
 )
 
 const (
-	namespaceParameter = manifestroutes.NamespaceParameter
-	nameParameter      = manifestroutes.NameParameter
+	namespaceParameter = routes.NamespaceParameter
+	nameParameter      = routes.NameParameter
 )
 
 // routeOptions are the parts of the manifest route rules that depend on this
@@ -41,7 +41,7 @@ const (
 // request back, and OPTIONS is answered 405 like any other undeclared method.
 var logger = log.New("plugins.route")
 
-var routeOptions = manifestroutes.Options{
+var routeOptions = routes.Options{
 	ReservedResources: []string{apppluginV0.APP_RESOURCE_NAME},
 	UnservedMethods:   []string{http.MethodTrace, http.MethodOptions},
 }
@@ -53,7 +53,7 @@ func (b *manifestBuilder) GetAPIRoutes(gv schema.GroupVersion) *builder.APIRoute
 		return nil
 	}
 
-	routes := &builder.APIRoutes{}
+	apiRoutes := &builder.APIRoutes{}
 
 	// A manifest whose search declarations cannot be read cannot be searched, but
 	// the rest of its API still works, so this drops search rather than the group.
@@ -62,22 +62,22 @@ func (b *manifestBuilder) GetAPIRoutes(gv schema.GroupVersion) *builder.APIRoute
 		logger.Error("invalid manifest search declarations; search, trash and hybrid routes are not served",
 			"group", gv.Group, "version", gv.Version, "error", err)
 	}
-	routes.Namespace = append(routes.Namespace, searchHandlers...)
+	apiRoutes.Namespace = append(apiRoutes.Namespace, searchHandlers...)
 
 	if keys := b.keysRoutes(gv); keys != nil {
-		routes.Root = append(routes.Root, keys.Root...)
-		routes.Namespace = append(routes.Namespace, keys.Namespace...)
+		apiRoutes.Root = append(apiRoutes.Root, keys.Root...)
+		apiRoutes.Namespace = append(apiRoutes.Namespace, keys.Namespace...)
 	}
 
-	if !hasRoutes(routes) {
+	if !hasRoutes(apiRoutes) {
 		return nil
 	}
-	return routes
+	return apiRoutes
 }
 
 // hasRoutes reports whether any custom route is mounted.
-func hasRoutes(routes *builder.APIRoutes) bool {
-	return routes != nil && (len(routes.Root) > 0 || len(routes.Namespace) > 0)
+func hasRoutes(apiRoutes *builder.APIRoutes) bool {
+	return apiRoutes != nil && (len(apiRoutes.Root) > 0 || len(apiRoutes.Namespace) > 0)
 }
 
 func (b *manifestBuilder) servedVersion(gv schema.GroupVersion) *manifest.VersionDefinition {
@@ -91,7 +91,7 @@ func (b *manifestBuilder) servedVersion(gv schema.GroupVersion) *manifest.Versio
 
 // versionRoutes returns the custom routes a served version mounts. skip is
 // told about each declared path, or method, that is not mounted.
-func (b *manifestBuilder) versionRoutes(gv schema.GroupVersion, skip func(manifestroutes.Problem)) []manifestroutes.Route {
+func (b *manifestBuilder) versionRoutes(gv schema.GroupVersion, skip func(routes.Problem)) []routes.Route {
 	if b.servedVersion(gv) == nil {
 		return nil
 	}
@@ -100,27 +100,27 @@ func (b *manifestBuilder) versionRoutes(gv schema.GroupVersion, skip func(manife
 
 // parseManifestRoutes resolves a version's custom routes, its own and its
 // kinds', from their OpenAPI paths.
-func parseManifestRoutes(group manifest.GroupDefinition, version string, skip func(manifestroutes.Problem)) []manifestroutes.Route {
-	routes, problems := manifestroutes.Parse(withoutProxyRoutes(group, version, skip), version, routeOptions)
+func parseManifestRoutes(group manifest.GroupDefinition, version string, skip func(routes.Problem)) []routes.Route {
+	parsed, problems := routes.Parse(withoutProxyRoutes(group, version, skip), version, routeOptions)
 	for _, p := range problems {
 		skip(p)
 	}
-	return routes
+	return parsed
 }
 
 // withoutProxyRoutes returns the paths this API serves. Proxy routes are served
 // only by the app settings API, below its settings object, so a proxy operation
 // is refused. The copy shares everything else with group.
-func withoutProxyRoutes(group manifest.GroupDefinition, version string, skip func(manifestroutes.Problem)) manifest.GroupDefinition {
+func withoutProxyRoutes(group manifest.GroupDefinition, version string, skip func(routes.Problem)) manifest.GroupDefinition {
 	strip := func(paths map[string]spec3.PathProps, prefix string) map[string]spec3.PathProps {
 		out := make(map[string]spec3.PathProps, len(paths))
 		for path, props := range paths {
-			for method, op := range manifestroutes.Operations(&props) {
-				if _, ok := op.Extensions[manifestroutes.ExtensionProxy]; !ok {
+			for method, op := range routes.Operations(&props) {
+				if _, ok := op.Extensions[routes.ExtensionProxy]; !ok {
 					continue
 				}
-				skip(manifestroutes.Problem{Version: version, Path: prefix + path, Method: method,
-					Reason: manifestroutes.ExtensionProxy + " is only served by the app settings API, declared in the manifest whose group is the plugin ID"})
+				skip(routes.Problem{Version: version, Path: prefix + path, Method: method,
+					Reason: routes.ExtensionProxy + " is only served by the app settings API, declared in the manifest whose group is the plugin ID"})
 				props = withoutOperation(props, method)
 			}
 			out[path] = props
@@ -142,7 +142,7 @@ func withoutProxyRoutes(group manifest.GroupDefinition, version string, skip fun
 		kind.Versions = maps.Clone(kind.Versions)
 		prefix := "/" + kind.Resource + "/{" + nameParameter + "}"
 		if kind.ClusterScoped == nil {
-			prefix = "/" + manifestroutes.NamespacedPrefix + prefix
+			prefix = "/" + routes.NamespacedPrefix + prefix
 		}
 		entry.Routes = strip(entry.Routes, prefix)
 		kind.Versions[version] = entry
@@ -173,45 +173,45 @@ func withoutOperation(props spec3.PathProps, method string) spec3.PathProps {
 	return props
 }
 
-func ignoreSkipped(manifestroutes.Problem) {}
+func ignoreSkipped(routes.Problem) {}
 
 // routeMux serves the manifest's custom routes and hands every other request
 // to next. It wraps the apiserver's handler, inside the filter chain, so a
 // request reaching a route has already been authenticated and authorized.
 func (b *manifestBuilder) routeMux(next http.Handler, reg prometheus.Registerer) http.Handler {
-	versions := b.routeVersions(func(gv schema.GroupVersion, p manifestroutes.Problem) {
+	versions := b.routeVersions(func(gv schema.GroupVersion, p routes.Problem) {
 		logger.Warn("skipping manifest route",
 			"group", gv.Group, "version", gv.Version, "path", p.Path, "method", p.Method, "reason", p.Reason)
 	})
-	return routemux.Wrap(b.group, versions, func(gv schema.GroupVersion, route manifestroutes.Route) http.Handler {
+	return routemux.Wrap(b.group, versions, func(gv schema.GroupVersion, route routes.Route) http.Handler {
 		return b.routeHandler(gv, route)
 	}, next, reg)
 }
 
 // routeVersions returns the custom routes of every served version.
-func (b *manifestBuilder) routeVersions(skip func(schema.GroupVersion, manifestroutes.Problem)) []routemux.Version {
+func (b *manifestBuilder) routeVersions(skip func(schema.GroupVersion, routes.Problem)) []routemux.Version {
 	var versions []routemux.Version
 	for _, version := range b.def.Versions {
 		if !version.Served {
 			continue
 		}
 		gv := schema.GroupVersion{Group: b.group, Version: version.Name}
-		routes := b.versionRoutes(gv, func(p manifestroutes.Problem) { skip(gv, p) })
-		versions = append(versions, routemux.Version{Name: version.Name, Routes: routes})
+		parsed := b.versionRoutes(gv, func(p routes.Problem) { skip(gv, p) })
+		versions = append(versions, routemux.Version{Name: version.Name, Routes: parsed})
 	}
 	return versions
 }
 
 // withLongRunningRoutes extends the API server's long-running check, which the
 // request timeout and in-flight limits consult before a request reaches
-// routeMux, to the route operations that declare manifestroutes.ExtensionLongRunning.
+// routeMux, to the route operations that declare routes.ExtensionLongRunning.
 func (b *manifestBuilder) withLongRunningRoutes(base request.LongRunningRequestCheck) request.LongRunningRequestCheck {
-	routes := routemux.LongRunning(b.group, b.routeVersions(func(schema.GroupVersion, manifestroutes.Problem) {}), manifestroutes.IsLongRunning)
-	if routes == nil {
+	isLong := routemux.LongRunning(b.group, b.routeVersions(func(schema.GroupVersion, routes.Problem) {}), routes.IsLongRunning)
+	if isLong == nil {
 		return base
 	}
 	return func(r *http.Request, info *request.RequestInfo) bool {
-		return base(r, info) || routes(r)
+		return base(r, info) || isLong(r)
 	}
 }
 
@@ -289,18 +289,18 @@ func (b *manifestBuilder) keysRoutes(gv schema.GroupVersion) *builder.APIRoutes 
 // allowsMissingParent is whether the route's operation for the method is
 // served when no object is stored under the name, so the plugin answers for
 // the name alone.
-func allowsMissingParent(route manifestroutes.Route, method string) bool {
-	op := manifestroutes.Operations(&route.Operations)[method]
+func allowsMissingParent(route routes.Route, method string) bool {
+	op := routes.Operations(&route.Operations)[method]
 	if op == nil {
 		return false
 	}
-	allowed, _ := op.Extensions[manifestroutes.ExtensionAllowMissingParent].(bool)
+	allowed, _ := op.Extensions[routes.ExtensionAllowMissingParent].(bool)
 	return allowed
 }
 
 // routeHandler forwards a manifest route to the plugin's v3 route service. A
 // kind subresource route also carries the parent object, named by the path.
-func (b *manifestBuilder) routeHandler(gv schema.GroupVersion, route manifestroutes.Route) http.HandlerFunc {
+func (b *manifestBuilder) routeHandler(gv schema.GroupVersion, route routes.Route) http.HandlerFunc {
 	path, resource := route.RequestPath(), ""
 	if route.Kind != nil {
 		resource = route.Kind.Resource
@@ -434,7 +434,7 @@ type routeCheck struct {
 // routeChecks completes a route's declared checks, by method, as far as they
 // can be before a request. A HEAD request reads what a GET does, so without a
 // check of its own it gets the GET operation's.
-func routeChecks(gv schema.GroupVersion, route manifestroutes.Route, parentResource string) map[string]routeCheck {
+func routeChecks(gv schema.GroupVersion, route routes.Route, parentResource string) map[string]routeCheck {
 	if len(route.Authz) == 0 {
 		return nil
 	}

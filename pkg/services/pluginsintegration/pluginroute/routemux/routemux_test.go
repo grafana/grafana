@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
-	manifestroutes "github.com/grafana/grafana-plugin-sdk-go/v3/routes"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/routes"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/stretchr/testify/require"
 	"k8s.io/apimachinery/pkg/runtime/schema"
@@ -22,14 +22,14 @@ func TestWrapEscapedPaths(t *testing.T) {
 		"/report": {Get: &spec3.Operation{}},
 		"/namespaces/{namespace}/things/{name}/logs": {Get: &spec3.Operation{}},
 	}
-	routes, problems := parseVersion(t, kinds, paths)
+	parsed, problems := parseVersion(t, kinds, paths)
 	require.Empty(t, problems)
 	const apiServer = 299
 	next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(apiServer) })
-	handler := Wrap("g.ext.grafana.app", []Version{{Name: "v1", Routes: routes}}, func(_ schema.GroupVersion, route manifestroutes.Route) http.Handler {
+	handler := Wrap("g.ext.grafana.app", []Version{{Name: "v1", Routes: parsed}}, func(_ schema.GroupVersion, route routes.Route) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Route", route.Declared)
-			w.Header().Set("Name", r.PathValue(manifestroutes.NameParameter))
+			w.Header().Set("Name", r.PathValue(routes.NameParameter))
 		})
 	}, next, prometheus.NewRegistry())
 
@@ -73,14 +73,14 @@ func TestWrapEscapedPaths(t *testing.T) {
 // below the namespace, as they always have, so dashboards keep matching.
 func TestMetricPath(t *testing.T) {
 	get := spec3.PathProps{Get: &spec3.Operation{}}
-	routes, problems := parseVersion(t, map[string]manifest.KindDefinition{"Thing": namespacedKind("things")}, map[string]spec3.PathProps{
+	parsed, problems := parseVersion(t, map[string]manifest.KindDefinition{"Thing": namespacedKind("things")}, map[string]spec3.PathProps{
 		"/report":                         get,
 		"/namespaces/{namespace}/widgets": get,
 		"/namespaces/{namespace}/things/{name}/reload": get,
 	})
 	require.Empty(t, problems)
 	got := map[string]string{}
-	for _, route := range routes {
+	for _, route := range parsed {
 		got[route.Declared] = metricPath(route)
 	}
 	require.Equal(t, map[string]string{

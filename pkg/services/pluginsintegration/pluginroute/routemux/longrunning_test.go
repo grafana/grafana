@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
-	manifestroutes "github.com/grafana/grafana-plugin-sdk-go/v3/routes"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/routes"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/stretchr/testify/require"
 	"k8s.io/apimachinery/pkg/runtime/schema"
@@ -36,10 +36,10 @@ func TestLongRunning(t *testing.T) {
 		"/namespaces/{namespace}/widgets": {Get: short},
 		"/namespaces/{namespace}/things/{name}/logs": {Get: long},
 	}
-	routes, problems := parseVersion(t, kinds, paths)
+	parsed, problems := parseVersion(t, kinds, paths)
 	require.Empty(t, problems)
 
-	isLong := LongRunning("g.ext.grafana.app", []Version{{Name: "v1", Routes: routes}}, isTestLongRunning)
+	isLong := LongRunning("g.ext.grafana.app", []Version{{Name: "v1", Routes: parsed}}, isTestLongRunning)
 	require.NotNil(t, isLong)
 
 	root := "/apis/g.ext.grafana.app/v1/"
@@ -70,9 +70,9 @@ func TestLongRunning(t *testing.T) {
 func TestLongRunningNone(t *testing.T) {
 	var kinds map[string]manifest.KindDefinition
 	paths := map[string]spec3.PathProps{"/report": {Get: &spec3.Operation{}}}
-	routes, problems := parseVersion(t, kinds, paths)
+	parsed, problems := parseVersion(t, kinds, paths)
 	require.Empty(t, problems)
-	require.Nil(t, LongRunning("g.ext.grafana.app", []Version{{Name: "v1", Routes: routes}}, isTestLongRunning))
+	require.Nil(t, LongRunning("g.ext.grafana.app", []Version{{Name: "v1", Routes: parsed}}, isTestLongRunning))
 }
 
 func TestLongRunningMatchesServedRoute(t *testing.T) {
@@ -94,13 +94,13 @@ func TestLongRunningMatchesServedRoute(t *testing.T) {
 		"/namespaces/{namespace}/%66ollow": {Post: long},
 		"/namespaces/{namespace}/things/{name}/%6cogs": {Get: long},
 	}
-	routes, problems := parseVersion(t, kinds, paths)
+	parsed, problems := parseVersion(t, kinds, paths)
 	require.Empty(t, problems)
-	versions := []Version{{Name: "v1", Routes: routes}}
+	versions := []Version{{Name: "v1", Routes: parsed}}
 	check := LongRunning("g.ext.grafana.app", versions, isTestLongRunning)
-	handler := Wrap("g.ext.grafana.app", versions, func(_ schema.GroupVersion, route manifestroutes.Route) http.Handler {
+	handler := Wrap("g.ext.grafana.app", versions, func(_ schema.GroupVersion, route routes.Route) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			ops := manifestroutes.Operations(&route.Operations)
+			ops := routes.Operations(&route.Operations)
 			op := ops[r.Method]
 			if r.Method == http.MethodHead && op == nil {
 				op = ops[http.MethodGet]

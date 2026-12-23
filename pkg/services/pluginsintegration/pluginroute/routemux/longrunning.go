@@ -3,7 +3,7 @@ package routemux
 import (
 	"net/http"
 
-	manifestroutes "github.com/grafana/grafana-plugin-sdk-go/v3/routes"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/routes"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/kube-openapi/pkg/spec3"
 )
@@ -30,7 +30,7 @@ func LongRunning(group string, versions []Version, isLongRunning func(*spec3.Ope
 	for _, version := range versions {
 		root := "/apis/" + schema.GroupVersion{Group: group, Version: version.Name}.String() + "/"
 		for _, route := range version.Routes {
-			ops := manifestroutes.Operations(&route.Operations)
+			ops := routes.Operations(&route.Operations)
 			hasLongRunning := false
 			for method, op := range ops {
 				isLong := isLongRunning(op)

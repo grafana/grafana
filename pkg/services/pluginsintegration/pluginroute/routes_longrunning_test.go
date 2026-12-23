@@ -3,7 +3,7 @@ package pluginroute
 import (
 	"testing"
 
-	manifestroutes "github.com/grafana/grafana-plugin-sdk-go/v3/routes"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/routes"
 	"github.com/stretchr/testify/require"
 	"k8s.io/kube-openapi/pkg/spec3"
 )
@@ -19,9 +19,9 @@ func TestLongRunningRoutes(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			p := plugin()
 			paths := p.Group.Versions[0].OpenAPI.Paths
-			paths["/things"].Get.AddExtension(manifestroutes.ExtensionLongRunning, true)
+			paths["/things"].Get.AddExtension(routes.ExtensionLongRunning, true)
 			stream := testOperation("stream")
-			stream.AddExtension(manifestroutes.ExtensionLongRunning, true)
+			stream.AddExtension(routes.ExtensionLongRunning, true)
 			paths["/%73tream"] = spec3.PathProps{Get: stream}
 			paths["/stream"] = spec3.PathProps{Post: testOperation("postStream")}
 			client := &fakeRouteClient{}

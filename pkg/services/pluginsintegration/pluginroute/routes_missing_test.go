@@ -8,7 +8,7 @@ import (
 
 	authlib "github.com/grafana/authlib/types"
 	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
-	manifestroutes "github.com/grafana/grafana-plugin-sdk-go/v3/routes"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/routes"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/stretchr/testify/require"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -24,7 +24,7 @@ import (
 func TestRouteHandlerMissingParent(t *testing.T) {
 	gv := schema.GroupVersion{Group: "example.ext.grafana.app", Version: "v1alpha1"}
 	gr := schema.GroupResource{Group: gv.Group, Resource: "testkinds"}
-	route := manifestroutes.Route{
+	route := routes.Route{
 		Declared: "/namespaces/{namespace}/testkinds/{name}/reload", Namespaced: true, Subresource: "reload",
 		Kind:     &manifest.KindDefinition{Plural: "TestKinds", Resource: "testkinds"},
 		KindName: "TestKind",
@@ -35,7 +35,7 @@ func TestRouteHandlerMissingParent(t *testing.T) {
 		route := route
 		route.Operations = spec3.PathProps{Post: &spec3.Operation{}}
 		if allowMissingParent {
-			route.Operations.Post.Extensions = spec.Extensions{manifestroutes.ExtensionAllowMissingParent: true}
+			route.Operations.Post.Extensions = spec.Extensions{routes.ExtensionAllowMissingParent: true}
 		}
 		client := &fakeRouteClient{}
 		b := &manifestBuilder{

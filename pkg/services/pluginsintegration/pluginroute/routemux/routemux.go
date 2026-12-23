@@ -8,7 +8,7 @@ import (
 	"net/http"
 	"strings"
 
-	manifestroutes "github.com/grafana/grafana-plugin-sdk-go/v3/routes"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/routes"
 	"github.com/grafana/grafana/pkg/services/apiserver/builder"
 	"github.com/grafana/grafana/pkg/util/errhttp"
 	"github.com/prometheus/client_golang/prometheus"
@@ -20,11 +20,11 @@ import (
 // Version is the routes one served version mounts.
 type Version struct {
 	Name   string
-	Routes []manifestroutes.Route
+	Routes []routes.Route
 }
 
 // HandlerFunc returns the handler serving every operation of one route.
-type HandlerFunc func(gv schema.GroupVersion, route manifestroutes.Route) http.Handler
+type HandlerFunc func(gv schema.GroupVersion, route routes.Route) http.Handler
 
 // Wrap serves the versions' routes and hands every other request to next. It
 // wraps the API server's handler, inside the filter chain, so a request
@@ -39,10 +39,10 @@ func Wrap(group string, versions []Version, handlerFor HandlerFunc, next http.Ha
 		root := "/apis/" + gv.String() + "/"
 		for _, route := range version.Routes {
 			handler := metrics.InstrumentHandler(gv.Group, gv.Version, metricPath(route), handlerFor(gv, route).ServeHTTP)
-			// manifestroutes.Parse has already registered every declared
+			// routes.Parse has already registered every declared
 			// pattern on a scratch mux, and definition.WithTrailingSlashes every
 			// pattern it adds, so registering them again cannot fail.
-			for method := range manifestroutes.Operations(&route.Operations) {
+			for method := range routes.Operations(&route.Operations) {
 				mux.Handle(method+" "+root+route.Pattern, handler)
 				mounted++
 			}
@@ -121,9 +121,9 @@ func methodNotAllowed(w http.ResponseWriter, r *http.Request, allowed []string) 
 // metricPath is the route's path below the version, or below the namespace,
 // as the custom route metrics have always labelled it: a kind route keeps the
 // kind's resource and name, so routes of different kinds stay apart.
-func metricPath(route manifestroutes.Route) string {
+func metricPath(route routes.Route) string {
 	if route.Kind != nil {
-		return route.Kind.Resource + "/{" + manifestroutes.NameParameter + "}/" + route.Subresource
+		return route.Kind.Resource + "/{" + routes.NameParameter + "}/" + route.Subresource
 	}
 	return route.RequestPath()
 }

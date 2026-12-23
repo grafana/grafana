@@ -4,14 +4,14 @@ import (
 	"net/url"
 	"strings"
 
-	manifestroutes "github.com/grafana/grafana-plugin-sdk-go/v3/routes"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/routes"
 )
 
 // routeIndex decides from a request's path alone whether it can be for a
 // manifest route, so the many requests for the API server's own resources go
 // straight to it without a ServeMux lookup, which is far more expensive.
 //
-// It relies on manifestroutes.Parse: a version route starts with a literal
+// It relies on routes.Parse: a version route starts with a literal
 // segment that is not a kind's plural, the settings resource, or namespaces,
 // and a kind route is below {plural}/{name}/ with a subresource that starts
 // with a literal segment other than status. So the first segment of a path
@@ -34,7 +34,7 @@ func newRouteIndex(group string) *routeIndex {
 	return &routeIndex{prefix: "/apis/" + group + "/", versions: map[string]*[2]scopeIndex{}}
 }
 
-func (x *routeIndex) add(version string, route manifestroutes.Route) {
+func (x *routeIndex) add(version string, route routes.Route) {
 	scopes := x.versions[version]
 	if scopes == nil {
 		scopes = &[2]scopeIndex{}

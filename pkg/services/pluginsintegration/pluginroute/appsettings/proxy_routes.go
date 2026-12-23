@@ -5,9 +5,9 @@ import (
 	"net/http"
 
 	"github.com/grafana/grafana-app-sdk/app"
-	manifestroutes "github.com/grafana/grafana-app-sdk/routes"
+	approutes "github.com/grafana/grafana-app-sdk/routes"
 	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
-	sdkroutes "github.com/grafana/grafana-plugin-sdk-go/v3/routes"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/routes"
 	apppluginV0 "github.com/grafana/grafana/pkg/apis/appplugin/v0alpha1"
 	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/plugins"
@@ -65,7 +65,7 @@ func compileSettingsRoutes(settings *app.ManifestData) (*settingsRoutes, error) 
 	version := settings.Versions[idx]
 	compiled.components = version.OpenAPI.Components
 
-	parsed, problems := manifestroutes.Parse(version, definition.SettingsRouteOptions)
+	parsed, problems := approutes.Parse(version, definition.SettingsRouteOptions)
 	if len(problems) > 0 {
 		errs := make([]error, len(problems))
 		for i, p := range problems {
@@ -78,14 +78,14 @@ func compileSettingsRoutes(settings *app.ManifestData) (*settingsRoutes, error) 
 		routes: map[string]map[string]*plugins.Route{},
 		paths:  map[string]spec3.PathProps{},
 	}
-	var proxied []manifestroutes.Route
+	var proxied []approutes.Route
 	for _, r := range parsed {
 		switch {
 		case definition.IsBelow(r.Declared, definition.SettingsResourcesRoot):
 			compiled.resources[r.Declared] = r.Operations
 		case definition.IsBelow(r.Declared, definition.SettingsProxyRoot):
 			byMethod := map[string]*plugins.Route{}
-			for method, op := range manifestroutes.Operations(&r.Operations) {
+			for method, op := range approutes.Operations(&r.Operations) {
 				route, err := definition.ProxyRouteFor(r, method, op)
 				if err != nil {
 					return nil, err
@@ -107,10 +107,10 @@ func compileSettingsRoutes(settings *app.ManifestData) (*settingsRoutes, error) 
 // mountedRoutes are the settings routes as routemux mounts them. The settings
 // manifest is still parsed as an app SDK manifest, while routemux mounts plugin
 // SDK routes; only what routemux and routeFor read is carried over.
-func mountedRoutes(routes []manifestroutes.Route) []sdkroutes.Route {
-	out := make([]sdkroutes.Route, len(routes))
-	for i, r := range routes {
-		out[i] = sdkroutes.Route{
+func mountedRoutes(declared []approutes.Route) []routes.Route {
+	out := make([]routes.Route, len(declared))
+	for i, r := range declared {
+		out[i] = routes.Route{
 			Declared: r.Declared, Namespaced: r.Namespaced, Subresource: r.Subresource,
 			Pattern: r.Pattern, SpecPath: r.SpecPath, Operations: r.Operations, Authz: r.Authz,
 		}
@@ -125,7 +125,7 @@ func mountedRoutes(routes []manifestroutes.Route) []sdkroutes.Route {
 // routeFor returns the plugin route a request is forwarded with. ServeMux
 // answers HEAD with a GET route, and the plugin proxy only uses a route for the
 // method it names, so the route is given the request's method.
-func (p *proxyRoutes) routeFor(route sdkroutes.Route, method string) *plugins.Route {
+func (p *proxyRoutes) routeFor(route routes.Route, method string) *plugins.Route {
 	byMethod := p.routes[route.Declared]
 	matched := byMethod[method]
 	if matched == nil && method == http.MethodHead {
@@ -141,13 +141,13 @@ func (p *proxyRoutes) routeFor(route sdkroutes.Route, method string) *plugins.Ro
 
 // handler serves each route through serve, with the one route it matched.
 func (p *proxyRoutes) handler(serve func(http.ResponseWriter, *http.Request, []*plugins.Route)) routemux.HandlerFunc {
-	return func(_ schema.GroupVersion, route sdkroutes.Route) http.Handler {
+	return func(_ schema.GroupVersion, route routes.Route) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			var routes []*plugins.Route
+			var forward []*plugins.Route
 			if matched := p.routeFor(route, r.Method); matched != nil {
-				routes = []*plugins.Route{matched}
+				forward = []*plugins.Route{matched}
 			}
-			serve(w, r, routes)
+			serve(w, r, forward)
 		})
 	}
 }

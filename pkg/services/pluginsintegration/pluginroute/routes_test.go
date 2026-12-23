@@ -16,7 +16,7 @@ import (
 	pluginproto "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/v3/plugin"
 	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
 	clientv3 "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
-	manifestroutes "github.com/grafana/grafana-plugin-sdk-go/v3/routes"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/routes"
 	"github.com/grafana/grafana/apps/secret/pkg/decrypt"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/services/apiserver/builder"
@@ -373,9 +373,9 @@ func TestVersionRoutesMuxPatterns(t *testing.T) {
 	gv := schema.GroupVersion{Group: "example.ext.grafana.app", Version: "v1alpha1"}
 
 	var skipped []string
-	routes := b.versionRoutes(gv, func(p manifestroutes.Problem) { skipped = append(skipped, p.Path) })
-	require.Len(t, routes, 1)
-	require.Equal(t, "flags/{flag-key}", routes[0].RequestPath(), "the declared path is kept for the spec and the plugin")
+	parsed := b.versionRoutes(gv, func(p routes.Problem) { skipped = append(skipped, p.Path) })
+	require.Len(t, parsed, 1)
+	require.Equal(t, "flags/{flag-key}", parsed[0].RequestPath(), "the declared path is kept for the spec and the plugin")
 	require.ElementsMatch(t, []string{
 		"/flags/{id}", "/v{version}", "/namespaces/{namespace}/testkinds/{name}/a//b",
 	}, skipped)
@@ -414,7 +414,7 @@ func TestVersionRoutesCatchAll(t *testing.T) {
 	gv := schema.GroupVersion{Group: "example.ext.grafana.app", Version: "v1alpha1"}
 
 	var skipped []string
-	b.versionRoutes(gv, func(p manifestroutes.Problem) { skipped = append(skipped, p.Path) })
+	b.versionRoutes(gv, func(p routes.Problem) { skipped = append(skipped, p.Path) })
 	require.Equal(t, []string{"/broken/{path:*}/more"}, skipped)
 
 	oas, err := b.buildOpenAPI(gv.Version, map[string]*spec3.Path{})
@@ -529,8 +529,8 @@ func TestRouteMuxWithoutRoutes(t *testing.T) {
 }
 
 var (
-	testVersionRoute = manifestroutes.Route{Declared: "/foobar"}
-	testKindRoute    = manifestroutes.Route{
+	testVersionRoute = routes.Route{Declared: "/foobar"}
+	testKindRoute    = routes.Route{
 		Declared:    "/namespaces/{namespace}/testkinds/{name}/reload",
 		Namespaced:  true,
 		Kind:        &manifest.KindDefinition{Plural: "TestKinds", Resource: "testkinds"},
@@ -911,8 +911,8 @@ func TestKindRoutesAreObjectRoutes(t *testing.T) {
 	group := groupDef
 	require.NoError(t, ValidateManifest("example-app", group))
 
-	var refresh *manifestroutes.Route
-	for _, route := range parseManifestRoutes(group, "v1alpha1", func(p manifestroutes.Problem) { t.Errorf("skipped: %v", p) }) {
+	var refresh *routes.Route
+	for _, route := range parseManifestRoutes(group, "v1alpha1", func(p routes.Problem) { t.Errorf("skipped: %v", p) }) {
 		if route.Declared == "/namespaces/{namespace}/testkinds/{name}/refresh" {
 			refresh = &route
 		}
@@ -1011,7 +1011,7 @@ func TestGetAPIRoutesWithInvalidSearchDeclarations(t *testing.T) {
 // refuses a proxy operation.
 func TestVersionRoutesRefuseProxyOperations(t *testing.T) {
 	proxy := &spec3.Operation{}
-	proxy.AddExtension(manifestroutes.ExtensionProxy, manifestroutes.ProxyTarget{URL: "https://example"})
+	proxy.AddExtension(routes.ExtensionProxy, routes.ProxyTarget{URL: "https://example"})
 	plain := &spec3.Operation{}
 	groupDef := testManifest(t)
 	groupDef.Versions[1].OpenAPI.Paths = map[string]spec3.PathProps{
@@ -1020,12 +1020,12 @@ func TestVersionRoutesRefuseProxyOperations(t *testing.T) {
 	b := &manifestBuilder{group: groupDef.Group, def: groupDef, pluginID: "example-app"}
 	gv := schema.GroupVersion{Group: "example.ext.grafana.app", Version: "v1alpha1"}
 
-	var skipped []manifestroutes.Problem
-	routes := b.versionRoutes(gv, func(p manifestroutes.Problem) { skipped = append(skipped, p) })
-	require.Len(t, routes, 1)
-	require.Equal(t, "mixed", routes[0].RequestPath())
-	require.NotNil(t, routes[0].Operations.Get)
-	require.Nil(t, routes[0].Operations.Post, "a proxy operation is not served here")
+	var skipped []routes.Problem
+	parsed := b.versionRoutes(gv, func(p routes.Problem) { skipped = append(skipped, p) })
+	require.Len(t, parsed, 1)
+	require.Equal(t, "mixed", parsed[0].RequestPath())
+	require.NotNil(t, parsed[0].Operations.Get)
+	require.Nil(t, parsed[0].Operations.Post, "a proxy operation is not served here")
 
 	require.Len(t, skipped, 1)
 	require.Equal(t, "/mixed", skipped[0].Path)
