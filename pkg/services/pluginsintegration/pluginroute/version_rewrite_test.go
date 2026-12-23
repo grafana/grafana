@@ -7,15 +7,18 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/grafana/grafana-app-sdk/app"
+	sdkmanifest "github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
 )
 
-func rewriteManifest() *app.ManifestData {
-	return &app.ManifestData{
+func rewriteManifest() sdkmanifest.GroupDefinition {
+	return sdkmanifest.GroupDefinition{
 		Group: "sample.grafana.app",
-		Versions: []app.ManifestVersion{
-			{Name: "v1", Served: true, Kinds: []app.ManifestVersionKind{{Kind: "Thing", Plural: "things", Resource: "things", Scope: "Namespaced"}}},
+		Versions: []sdkmanifest.VersionDefinition{
+			{Name: "v1", Served: true},
 			{Name: "v1alpha1", Rewrite: "v1"},
+		},
+		Kinds: map[string]sdkmanifest.KindDefinition{
+			"Thing": {Resource: "things", Plural: "things", Versions: inVersions(sdkmanifest.VersionedKindDefinition{}, "v1")},
 		},
 	}
 }
@@ -48,18 +51,20 @@ func TestWithVersionRewrites(t *testing.T) {
 func TestValidateVersionRewrites(t *testing.T) {
 	require.NoError(t, ValidateManifest("sample-app", rewriteManifest()))
 
-	for name, change := range map[string]func(*app.ManifestData){
-		"unknown target":  func(m *app.ManifestData) { m.Versions[1].Rewrite = "v2" },
-		"unserved target": func(m *app.ManifestData) { m.Versions[0].Served = false },
-		"served rewrite":  func(m *app.ManifestData) { m.Versions[1].Served = true },
-		"rewrite of a rewrite": func(m *app.ManifestData) {
-			m.Versions = append(m.Versions, app.ManifestVersion{Name: "v0alpha1", Rewrite: "v1alpha1"})
+	for name, change := range map[string]func(*sdkmanifest.GroupDefinition){
+		"unknown target":  func(m *sdkmanifest.GroupDefinition) { m.Versions[1].Rewrite = "v2" },
+		"unserved target": func(m *sdkmanifest.GroupDefinition) { m.Versions[0].Served = false },
+		"served rewrite":  func(m *sdkmanifest.GroupDefinition) { m.Versions[1].Served = true },
+		"rewrite of a rewrite": func(m *sdkmanifest.GroupDefinition) {
+			m.Versions = append(m.Versions, sdkmanifest.VersionDefinition{Name: "v0alpha1", Rewrite: "v1alpha1"})
 		},
-		"kinds of its own": func(m *app.ManifestData) { m.Versions[1].Kinds = m.Versions[0].Kinds },
+		"kinds of its own": func(m *sdkmanifest.GroupDefinition) {
+			editKind(m, "Thing", func(k *sdkmanifest.KindDefinition) { k.Versions["v1alpha1"] = k.Versions["v1"] })
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			m := rewriteManifest()
-			change(m)
+			change(&m)
 			require.Error(t, ValidateManifest("sample-app", m))
 		})
 	}

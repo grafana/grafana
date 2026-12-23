@@ -9,11 +9,10 @@ import (
 	authlib "github.com/grafana/authlib/types"
 	"k8s.io/apiserver/pkg/authorization/authorizer"
 
-	"github.com/grafana/grafana-app-sdk/app"
+	sdkmanifest "github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	apiserverauthorizer "github.com/grafana/grafana/pkg/services/apiserver/auth/authorizer"
-	"github.com/grafana/grafana/pkg/services/apiserver/kindstore"
 	"github.com/grafana/grafana/pkg/services/authz/rbac"
 )
 
@@ -41,41 +40,32 @@ type kindPolicy struct {
 	customRoutes map[string]bool
 }
 
-// kindPolicies indexes a manifest's kinds by the resource name they are served
-// under. Scope and readability must match across a kind's versions, so the
-// first version to declare a kind decides.
-func kindPolicies(manifest *app.ManifestData) map[string]kindPolicy {
-	if manifest == nil {
-		return nil
-	}
+// kindPolicies indexes a group's kinds by the resource name they are served
+// under.
+func kindPolicies(group sdkmanifest.GroupDefinition) map[string]kindPolicy {
 	policies := map[string]kindPolicy{}
-	for _, version := range manifest.Versions {
+	for _, version := range group.Versions {
 		if !version.Served {
 			continue
 		}
-		for _, kind := range version.Kinds {
+		for _, name := range group.KindNamesForVersion(version.Name) {
+			kind := group.Kinds[name]
 			if kind.Resource == "" {
 				continue // kindstore.New refuses these, so they have no resource
 			}
-			resource := kind.Resource
-			policy, seen := policies[resource]
-			if !seen {
-				policy = kindPolicy{
-					clusterScoped: kind.Scope == kindstore.ClusterScope,
-					userReadable:  kind.UserReadable,
-					customRoutes:  map[string]bool{},
-				}
+			if _, seen := policies[kind.Resource]; seen {
+				continue
 			}
-
-			if !seen {
-				policy.ownerFromName = ownerFromKind(manifest.Group, kind)
+			policies[kind.Resource] = kindPolicy{
+				clusterScoped: kind.ClusterScoped != nil,
+				userReadable:  kind.ClusterScoped != nil && kind.ClusterScoped.UserReadable,
+				ownerFromName: ownerFromKind(group.Group, kind),
+				customRoutes:  map[string]bool{},
 			}
-
-			policies[resource] = policy
 		}
 
 		// Only the first segment can be a subresource.
-		for _, route := range parseManifestRoutes(version, ignoreSkipped) {
+		for _, route := range parseManifestRoutes(group, version.Name, ignoreSkipped) {
 			if route.Kind == nil {
 				continue
 			}

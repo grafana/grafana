@@ -30,7 +30,7 @@ import (
 	clientrest "k8s.io/client-go/rest"
 	"k8s.io/kube-openapi/pkg/common"
 
-	"github.com/grafana/grafana-app-sdk/app"
+	sdkmanifest "github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
 	clientv3 "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
 	"github.com/grafana/grafana/apps/secret/pkg/decrypt"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
@@ -43,6 +43,7 @@ import (
 	apiserverauthenticator "github.com/grafana/grafana/pkg/services/apiserver/auth/authenticator"
 	apiserverauthorizer "github.com/grafana/grafana/pkg/services/apiserver/auth/authorizer"
 	"github.com/grafana/grafana/pkg/services/apiserver/builder"
+	"github.com/grafana/grafana/pkg/services/apiserver/kindstore"
 	"github.com/grafana/grafana/pkg/services/apiserver/options"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/services/pluginsintegration/pluginaccesscontrol"
@@ -101,15 +102,17 @@ func (h *Handler) Destroy() {
 	h.once.Do(h.destroy)
 }
 
-func APIGroup(m *app.ManifestData) metav1.APIGroup {
-	g := metav1.APIGroup{Name: m.Group}
-	for _, v := range m.Versions {
+// APIGroup is the discovery document of a group: its served versions,
+// preferred version first.
+func APIGroup(group sdkmanifest.GroupDefinition) metav1.APIGroup {
+	g := metav1.APIGroup{Name: group.Group}
+	for _, v := range group.Versions {
 		if !v.Served {
 			continue
 		}
 		gv := metav1.GroupVersionForDiscovery{GroupVersion: fmt.Sprintf("%s/%s", g.Name, v.Name), Version: v.Name}
 		g.Versions = append(g.Versions, gv)
-		if v.Name == m.PreferredVersion {
+		if v.Name == group.PreferredVersion {
 			g.PreferredVersion = gv
 		}
 	}
@@ -136,10 +139,10 @@ func APIGroup(m *app.ManifestData) metav1.APIGroup {
 // NewHandler installs resources, admission, custom routes and OpenAPI without
 // starting a listener or background hooks. The caller must authenticate requests
 // and put an identity.Requester in their context before invoking the handler.
-// A manifest without kinds gets a handler with no API server behind it, and
+// A group without kinds gets a handler with no API server behind it, and
 // needs no storage provider.
-func NewHandler(pluginID string, manifest *app.ManifestData, opts Options) (*Handler, error) {
-	b, err := newManifestBuilder(pluginID, manifest, opts)
+func NewHandler(pluginID string, group sdkmanifest.GroupDefinition, opts Options) (*Handler, error) {
+	b, err := newManifestBuilder(pluginID, group, opts)
 	if err != nil {
 		return nil, err
 	}
@@ -151,12 +154,12 @@ func NewHandler(pluginID string, manifest *app.ManifestData, opts Options) (*Han
 		reg = prometheus.NewRegistry()
 	}
 	var h *Handler
-	if !hasKinds(manifest) {
+	if !hasKinds(group) {
 		h, err = newRoutesOnlyHandler(b, reg)
 	} else {
 		var authz authorizer.Authorizer
 		if authz, err = b.unionAuthorizer(); err != nil {
-			return nil, fmt.Errorf("%s: authorization: %w", manifest.Group, err)
+			return nil, fmt.Errorf("%s: authorization: %w", group.Group, err)
 		}
 		if b.documents, err = b.versionDocuments(b.kindlessVersions()); err != nil {
 			return nil, err
@@ -166,7 +169,7 @@ func NewHandler(pluginID string, manifest *app.ManifestData, opts Options) (*Han
 	if err != nil {
 		return nil, err
 	}
-	h.Handler = withVersionRewrites(manifest, h.Handler)
+	h.Handler = withVersionRewrites(group, h.Handler)
 	return h, nil
 }
 
@@ -338,21 +341,18 @@ var (
 	_ builder.OpenAPIPostProcessor     = (*manifestBuilder)(nil)
 )
 
-// ValidateManifest reports whether a manifest can be served for a plugin. It
-// checks only that the group is a valid name: which groups a plugin may serve
-// is the caller's policy (see newPluginBackend in pkg/router).
-func ValidateManifest(pluginID string, manifest *app.ManifestData) error {
-	if manifest == nil {
-		return fmt.Errorf("missing manifest")
+// ValidateManifest reports whether a group can be served for a plugin. It
+// checks only that the group and its versions are valid names: which groups a
+// plugin may serve is the caller's policy (see newPluginBackend in pkg/router).
+func ValidateManifest(pluginID string, group sdkmanifest.GroupDefinition) error {
+	if group.IsEmpty() {
+		return fmt.Errorf("plugin %q has an empty API group", pluginID)
 	}
-	if manifest.IsEmpty() {
-		return fmt.Errorf("plugin %q has an empty app manifest", pluginID)
+	if len(validation.IsDNS1123Subdomain(group.Group)) > 0 {
+		return fmt.Errorf("plugin %q: invalid manifest group %q: must be a DNS subdomain", pluginID, group.Group)
 	}
-	if len(validation.IsDNS1123Subdomain(manifest.Group)) > 0 {
-		return fmt.Errorf("plugin %q: invalid manifest group %q: must be a DNS subdomain", pluginID, manifest.Group)
-	}
-	versions := make(map[string]bool, len(manifest.Versions))
-	for _, version := range manifest.Versions {
+	versions := make(map[string]bool, len(group.Versions))
+	for _, version := range group.Versions {
 		// Every version is looked up by its name, so a second one with the same
 		// name would never be served as declared, and its routes would be mounted
 		// twice.
@@ -365,27 +365,18 @@ func ValidateManifest(pluginID string, manifest *app.ManifestData) error {
 			return fmt.Errorf("plugin %q: version %s is declared more than once", pluginID, version.Name)
 		}
 		versions[version.Name] = true
-
-		// Loading a manifest moves these to the OpenAPI paths, so a manifest that
-		// still has them was not loaded through definition and would lose them.
-		routes := version.Routes //nolint:staticcheck // SA1019: only checked, to refuse a manifest that was not migrated.
-		if len(routes.Cluster) > 0 || len(routes.Namespaced) > 0 || len(routes.Schemas) > 0 {
-			return fmt.Errorf("plugin %q: version %s still has deprecated routes; load the manifest with definition.ParseManifest, or call definition.MigrateDeprecatedRoutes", pluginID, version.Name)
-		}
-		for _, kind := range version.Kinds {
-			if len(kind.Routes) > 0 {
-				return fmt.Errorf("plugin %q: kind %s in version %s still has its own routes; load the manifest with definition.ParseManifest, or call definition.MigrateDeprecatedRoutes", pluginID, kind.Kind, version.Name)
-			}
-		}
 	}
-	return validateVersionRewrites(pluginID, manifest)
+	return validateVersionRewrites(pluginID, group)
 }
 
-func newManifestBuilder(pluginID string, manifest *app.ManifestData, opts Options) (*manifestBuilder, error) {
-	if err := ValidateManifest(pluginID, manifest); err != nil {
+func newManifestBuilder(pluginID string, group sdkmanifest.GroupDefinition, opts Options) (*manifestBuilder, error) {
+	if err := ValidateManifest(pluginID, group); err != nil {
 		return nil, err
 	}
-
+	// Fail here rather than when the server installs the group's storage.
+	if err := kindstore.CheckGroupDefinition(group); err != nil {
+		return nil, fmt.Errorf("plugin %q: %w", pluginID, err)
+	}
 	if opts.AccessChecker == nil {
 		opts.AccessChecker = denyPluginAccess
 	}
@@ -393,8 +384,8 @@ func newManifestBuilder(pluginID string, manifest *app.ManifestData, opts Option
 		opts.Tracer = tracing.NewNoopTracerService()
 	}
 	return &manifestBuilder{
-		group:         manifest.Group,
-		manifest:      manifest,
+		group:         group.Group,
+		def:           group,
 		pluginID:      pluginID,
 		clientV3:      opts.ClientV3,
 		decrypter:     newSecureValueLookup(opts.Decrypter),
@@ -404,7 +395,7 @@ func newManifestBuilder(pluginID string, manifest *app.ManifestData, opts Option
 		store:         opts.Store,
 		tracer:        opts.Tracer,
 		opts:          opts,
-		kindPolicies:  kindPolicies(manifest),
+		kindPolicies:  kindPolicies(group),
 	}, nil
 }
 

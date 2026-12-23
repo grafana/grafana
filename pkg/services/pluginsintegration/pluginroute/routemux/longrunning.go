@@ -6,7 +6,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/kube-openapi/pkg/spec3"
 
-	manifestroutes "github.com/grafana/grafana-app-sdk/routes"
+	manifestroutes "github.com/grafana/grafana-plugin-sdk-go/v3/routes"
 )
 
 // longRunningMarker is the handler registered for each operation on the mux

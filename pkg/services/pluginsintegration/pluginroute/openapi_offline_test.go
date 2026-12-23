@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"k8s.io/kube-openapi/pkg/spec3"
 
-	"github.com/grafana/grafana-app-sdk/app"
+	sdkmanifest "github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
 	"github.com/grafana/grafana/pkg/plugins"
 )
 
@@ -56,7 +56,9 @@ func TestBuildOpenAPI(t *testing.T) {
 func TestBuildOpenAPIHybridRoute(t *testing.T) {
 	manifest := offlineManifest(t)
 	hybrid, endpoint := true, false
-	manifest.Versions[0].Kinds[0].Search = &app.ManifestVersionKindSearch{Endpoint: &endpoint, Hybrid: &hybrid}
+	editKind(&manifest, "TestKind", func(k *sdkmanifest.KindDefinition) {
+		k.Capabilities.Search = &sdkmanifest.Search{Endpoint: &endpoint, Hybrid: &hybrid}
+	})
 	oas, err := BuildOpenAPI("example-app", manifest, "v1alpha1", OpenAPIOptions{})
 	require.NoError(t, err)
 
@@ -101,9 +103,8 @@ func TestBuildOpenAPIVersionSelection(t *testing.T) {
 	})
 
 	t.Run("a manifest the handler refuses is reported", func(t *testing.T) {
-		manifest := offlineManifest(t)
-		manifest.Versions[0].Kinds[0].Kind = "Status"
-		_, err := BuildOpenAPI("example-app", manifest, "", OpenAPIOptions{})
+		group := renamedKind(offlineManifest(t), "Status")
+		_, err := BuildOpenAPI("example-app", group, "", OpenAPIOptions{})
 		require.ErrorContains(t, err, "reserved kind name")
 	})
 
@@ -118,10 +119,10 @@ func TestBuildOpenAPIVersionSelection(t *testing.T) {
 func TestServedVersions(t *testing.T) {
 	manifest := offlineManifest(t)
 	manifest.Versions = append(manifest.Versions,
-		app.ManifestVersion{Name: "v2alpha1", Served: true},
-		app.ManifestVersion{Name: "v0alpha1", Served: false})
+		sdkmanifest.VersionDefinition{Name: "v2alpha1", Served: true},
+		sdkmanifest.VersionDefinition{Name: "v0alpha1", Served: false})
 	require.Equal(t, []string{"v1alpha1", "v2alpha1"}, ServedVersions(manifest), "preferred version first, unserved left out")
-	require.Nil(t, ServedVersions(nil))
+	require.Empty(t, ServedVersions(sdkmanifest.GroupDefinition{}))
 }
 
 // responseRef returns the schema an operation's 200 response refers to.
@@ -134,34 +135,21 @@ func responseRef(t *testing.T, op *spec3.Operation) string {
 	return content.Schema.Ref.String()
 }
 
-func offlineManifest(t *testing.T) *app.ManifestData {
+func offlineManifest(t *testing.T) sdkmanifest.GroupDefinition {
 	t.Helper()
 
-	var schema app.VersionSchema
-	require.NoError(t, json.Unmarshal([]byte(`{
+	schema := testVersionSchema(t, `{
 		"TestKind":{"type":"object","properties":{"spec":{"$ref":"#/components/schemas/spec"}},"required":["spec"]},
 		"spec":{"type":"object","additionalProperties":false,"properties":{"testField":{"type":"string"}},"required":["testField"]}
-	}`), &schema))
+	}`)
 
-	return &app.ManifestData{
-		AppName:          "example",
+	return sdkmanifest.GroupDefinition{
 		Group:            "example.ext.grafana.app",
 		PreferredVersion: "v1alpha1",
-		Versions: []app.ManifestVersion{{
+		Versions: []sdkmanifest.VersionDefinition{{
 			Name:   "v1alpha1",
 			Served: true,
-			Kinds: []app.ManifestVersionKind{{
-				Kind:   "TestKind",
-				Plural: "TestKinds", Resource: "testkinds",
-				Scope:  "Namespaced",
-				Schema: &schema,
-				// Declared search fields are what enrol a kind in the
-				// generic search endpoint.
-				SearchFields: []app.ManifestVersionKindSearchField{{
-					Name: "testField", Path: "spec.testField", Type: "string",
-				}},
-			}},
-			OpenAPI: app.ManifestVersionOpenAPI{Paths: map[string]spec3.PathProps{
+			OpenAPI: sdkmanifest.VersionOpenAPI{Paths: map[string]spec3.PathProps{
 				"/namespaces/{namespace}/testkinds/{name}/reload": {Post: &spec3.Operation{OperationProps: spec3.OperationProps{
 					OperationId: "reloadTestKind",
 					Responses: &spec3.Responses{ResponsesProps: spec3.ResponsesProps{
@@ -170,18 +158,30 @@ func offlineManifest(t *testing.T) *app.ManifestData {
 				}}},
 			}},
 		}},
+		Kinds: map[string]sdkmanifest.KindDefinition{
+			"TestKind": {
+				Resource: "testkinds",
+				Plural:   "TestKinds",
+				Versions: inVersions(sdkmanifest.VersionedKindDefinition{
+					Schema: schema,
+					// Declared search fields are what enrol a kind in the
+					// generic search endpoint.
+					SearchFields: []sdkmanifest.SearchField{{Name: "testField", Path: "spec.testField", Type: "string"}},
+				}, "v1alpha1"),
+			},
+		},
 	}
 }
 
 func TestLiveOpenAPIInstalledPaths(t *testing.T) {
 	plugin := testPlugin()
 	manifest := offlineManifest(t)
-	plugin.Manifests[0] = manifest
+	plugin.Group = manifest
 	opts := allowAll(testOptions())
-	opts.PluginInfo = plugin.JSONData.Info
+	opts.PluginInfo = plugin.Info
 	root := "/apis/" + manifest.Group + "/v1alpha1"
 	base := root + "/namespaces/{namespace}/testkinds"
-	offline, err := BuildOpenAPI(plugin.JSONData.ID, manifest, "", OpenAPIOptions{PluginInfo: opts.PluginInfo, BuildVersion: opts.BuildVersion})
+	offline, err := BuildOpenAPI(plugin.ID, manifest, "", OpenAPIOptions{PluginInfo: opts.PluginInfo, BuildVersion: opts.BuildVersion})
 	require.NoError(t, err)
 	require.Contains(t, offline.Paths.Paths, base+"/search")
 	require.Contains(t, offline.Paths.Paths, base+"/list-keys")

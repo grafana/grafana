@@ -14,8 +14,8 @@ import (
 	"k8s.io/apiserver/pkg/endpoints/request"
 	"k8s.io/kube-openapi/pkg/spec3"
 
-	"github.com/grafana/grafana-app-sdk/app"
-	manifestroutes "github.com/grafana/grafana-app-sdk/routes"
+	sdkmanifest "github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
+	manifestroutes "github.com/grafana/grafana-plugin-sdk-go/v3/routes"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	"github.com/grafana/grafana/pkg/services/pluginsintegration/baasbridge" //nolint:staticcheck
@@ -47,14 +47,15 @@ func TestRouteHandlerDeclaredAccess(t *testing.T) {
 	}}
 	kindRoute := func(check authlib.CheckRequest) manifestroutes.Route {
 		return manifestroutes.Route{
-			Path: "testkinds/{name}/reload", Namespaced: true, Subresource: "reload",
-			Kind:       &app.ManifestVersionKind{Kind: "TestKind", Plural: "TestKinds", Resource: "testkinds"},
+			Declared: "/namespaces/{namespace}/testkinds/{name}/reload", Namespaced: true, Subresource: "reload",
+			Kind:       &sdkmanifest.KindDefinition{Plural: "TestKinds", Resource: "testkinds"},
+			KindName:   "TestKind",
 			Operations: spec3.PathProps{Post: &spec3.Operation{}, Get: &spec3.Operation{}},
 			Authz:      map[string]authlib.CheckRequest{http.MethodPost: check, http.MethodGet: check},
 		}
 	}
 	versionRoute := manifestroutes.Route{
-		Path: "report", Namespaced: true,
+		Declared: "/namespaces/{namespace}/report", Namespaced: true,
 		Operations: spec3.PathProps{Get: &spec3.Operation{}},
 		Authz:      map[string]authlib.CheckRequest{http.MethodGet: {Resource: "reports", Verb: "list"}},
 	}
@@ -143,10 +144,13 @@ func TestRouteHandlerDeclaredAccess(t *testing.T) {
 	t.Run("the check does not depend on how the route is called", func(t *testing.T) {
 		get := &spec3.Operation{}
 		get.AddExtension(manifestroutes.ExtensionAuthzResource, "reports")
-		routes, problems := manifestroutes.Parse(app.ManifestVersion{
-			Name:    "v1alpha1",
-			OpenAPI: app.ManifestVersionOpenAPI{Paths: map[string]spec3.PathProps{"/namespaces/{namespace}/report": {Get: get}}},
-		}, routeOptions)
+		routes, problems := manifestroutes.Parse(sdkmanifest.GroupDefinition{
+			Group: "example.ext.grafana.app",
+			Versions: []sdkmanifest.VersionDefinition{{
+				Name:    "v1alpha1",
+				OpenAPI: sdkmanifest.VersionOpenAPI{Paths: map[string]spec3.PathProps{"/namespaces/{namespace}/report": {Get: get}}},
+			}},
+		}, "v1alpha1", routeOptions)
 		require.Empty(t, problems)
 		require.Len(t, routes, 1)
 

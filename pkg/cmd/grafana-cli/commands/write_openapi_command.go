@@ -14,6 +14,7 @@ import (
 	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest/manifestio"
 	sdkopenapi "github.com/grafana/grafana-plugin-sdk-go/v3/openapi"
 	"github.com/grafana/grafana-plugin-sdk-go/v3/routes"
+	"github.com/grafana/grafana/pkg/apimachinery/manifestcompat"
 	"github.com/grafana/grafana/pkg/cmd/grafana-cli/logger"
 	"github.com/grafana/grafana/pkg/services/pluginsintegration/pluginroute"
 	"github.com/grafana/grafana/pkg/setting"
@@ -120,11 +121,15 @@ func openAPISpecs(c *cli.Context, target string) ([]openAPISpec, error) {
 	}
 	opts := pluginroute.OpenAPIOptions{PluginInfo: plugin.JSONData.Info, BuildVersion: setting.BuildVersion}
 	for _, m := range plugin.Manifests {
-		if err := pluginroute.ValidateManifest(plugin.JSONData.ID, m); err != nil {
+		group, err := manifestcompat.GroupDefinition(m)
+		if err != nil {
 			return nil, err
 		}
-		for _, v := range pluginroute.ServedVersions(m) {
-			specs = append(specs, openAPISpec{m.Group, v, func() (*spec3.OpenAPI, error) { return pluginroute.BuildOpenAPI(plugin.JSONData.ID, m, v, opts) }})
+		if err := pluginroute.ValidateManifest(plugin.JSONData.ID, group); err != nil {
+			return nil, err
+		}
+		for _, v := range pluginroute.ServedVersions(group) {
+			specs = append(specs, openAPISpec{group.Group, v, func() (*spec3.OpenAPI, error) { return pluginroute.BuildOpenAPI(plugin.JSONData.ID, group, v, opts) }})
 		}
 	}
 	return specs, nil

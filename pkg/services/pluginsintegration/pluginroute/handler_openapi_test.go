@@ -14,7 +14,7 @@ import (
 	"k8s.io/kube-openapi/pkg/common"
 	"k8s.io/kube-openapi/pkg/spec3"
 
-	"github.com/grafana/grafana-app-sdk/app"
+	sdkmanifest "github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
 	apppluginV0 "github.com/grafana/grafana/pkg/apis/appplugin/v0alpha1"
 )
 
@@ -37,7 +37,7 @@ func (b *countedOpenAPIBuilder) GetOpenAPIDefinitions() common.GetOpenAPIDefinit
 
 func TestHandlerDoesNotBuildOpenAPIV2(t *testing.T) {
 	opts := allowAll(testOptions())
-	manifest := testPlugin().Manifests[0]
+	manifest := testPlugin().Group
 	base, err := newManifestBuilder("example-app", manifest, opts)
 	require.NoError(t, err)
 	b := &countedOpenAPIBuilder{manifestBuilder: base}
@@ -73,12 +73,12 @@ func TestHandlerServesOnlyOpenAPIV3(t *testing.T) {
 			var versions []schema.GroupVersion
 			resourcePath := "testkinds"
 			if name == "settings" {
-				h, err = NewAppSettingsHandler(plugin, opts)
-				versions = []schema.GroupVersion{{Group: plugin.JSONData.ID, Version: apppluginV0.VERSION}}
+				h, err = NewAppSettingsHandler(settingsDefinition(plugin), opts)
+				versions = []schema.GroupVersion{{Group: plugin.ID, Version: apppluginV0.VERSION}}
 				resourcePath = "app/instance"
 			} else {
-				manifest := plugin.Manifests[0]
-				h, err = NewHandler(plugin.JSONData.ID, manifest, opts)
+				manifest := plugin.Group
+				h, err = NewHandler(plugin.ID, manifest, opts)
 				for _, version := range manifest.Versions {
 					if version.Served {
 						versions = append(versions, schema.GroupVersion{Group: manifest.Group, Version: version.Name})
@@ -116,19 +116,20 @@ func TestHandlerServesOnlyOpenAPIV3(t *testing.T) {
 func BenchmarkHandlerBuild(b *testing.B) {
 	for _, count := range []int{1, 10} {
 		b.Run(fmt.Sprintf("kinds=%d", count), func(b *testing.B) {
-			manifest := testPlugin().Manifests[0]
-			kind := manifest.Versions[0].Kinds[0]
-			manifest.Versions[0].Kinds = nil
+			manifest := testPlugin().Group
+			kind := manifest.Kinds["TestKind"]
+			manifest.Kinds = map[string]sdkmanifest.KindDefinition{}
 			for i := range count {
-				next := kind
-				next.Kind = fmt.Sprintf("TestKind%d", i)
-				raw, err := json.Marshal(kind.Schema)
+				name := fmt.Sprintf("TestKind%d", i)
+				raw, err := json.Marshal(kind.Versions["v1alpha1"].Schema)
 				require.NoError(b, err)
-				next.Schema = &app.VersionSchema{}
-				require.NoError(b, json.Unmarshal([]byte(strings.ReplaceAll(string(raw), "TestKind", next.Kind)), next.Schema))
+				schema := &sdkmanifest.RawSchema{}
+				require.NoError(b, json.Unmarshal([]byte(strings.ReplaceAll(string(raw), "TestKind", name)), schema))
+				next := kind
 				next.Plural = fmt.Sprintf("testkinds%d", i)
 				next.Resource = next.Plural
-				manifest.Versions[0].Kinds = append(manifest.Versions[0].Kinds, next)
+				next.Versions = inVersions(sdkmanifest.VersionedKindDefinition{Schema: schema}, "v1alpha1")
+				manifest.Kinds[name] = next
 			}
 			b.ReportAllocs()
 			for b.Loop() {

@@ -17,16 +17,16 @@ import (
 	"k8s.io/apiserver/pkg/endpoints/request"
 	genericfilters "k8s.io/apiserver/pkg/server/filters"
 
-	"github.com/grafana/grafana-app-sdk/app"
+	sdkmanifest "github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
 	"github.com/grafana/grafana/pkg/apiserver/endpoints/filters"
 	apiserverauthenticator "github.com/grafana/grafana/pkg/services/apiserver/auth/authenticator"
 	"github.com/grafana/grafana/pkg/util/errhttp"
 )
 
-// hasKinds reports whether any served version of a manifest declares a kind.
-func hasKinds(manifest *app.ManifestData) bool {
-	for _, version := range manifest.Versions {
-		if version.Served && len(version.Kinds) > 0 {
+// hasKinds reports whether any served version of a group declares a kind.
+func hasKinds(group sdkmanifest.GroupDefinition) bool {
+	for _, version := range group.Versions {
+		if version.Served && len(group.KindNamesForVersion(version.Name)) > 0 {
 			return true
 		}
 	}
@@ -93,7 +93,7 @@ func newRoutesOnlyHandler(b *manifestBuilder, reg prometheus.Registerer) (*Handl
 func (b *manifestBuilder) kindlessVersions() []schema.GroupVersion {
 	var out []schema.GroupVersion
 	for _, gv := range b.GetGroupVersions() {
-		if v := b.servedVersion(gv); v != nil && len(v.Kinds) == 0 {
+		if v := b.servedVersion(gv); v != nil && len(b.def.KindNamesForVersion(v.Name)) == 0 {
 			out = append(out, gv)
 		}
 	}
@@ -111,7 +111,7 @@ func (b *manifestBuilder) versionDocuments(versions []schema.GroupVersion) (func
 	// Looked up by exact path, since this runs ahead of the API server on every
 	// request, and a ServeMux lookup costs far more.
 	documents := map[string]http.Handler{}
-	group := APIGroup(b.manifest)
+	group := APIGroup(b.def)
 	group.TypeMeta = metav1.TypeMeta{Kind: "APIGroup", APIVersion: "v1"}
 	documents["/apis/"+b.group] = jsonDocument(group)
 	for _, gv := range versions {

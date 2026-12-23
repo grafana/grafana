@@ -26,6 +26,7 @@ import (
 	pluginproto "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/v3/plugin"
 	"github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
+	"github.com/grafana/grafana/pkg/apimachinery/manifestcompat"
 	"github.com/grafana/grafana/pkg/apiserver/rest"
 	"github.com/grafana/grafana/pkg/infra/db"
 	"github.com/grafana/grafana/pkg/plugins/definition"
@@ -92,7 +93,9 @@ func TestPluginManifestSelectableFieldsAcrossVersions(t *testing.T) {
 	spec["versions"] = []any{v1, map[string]any{"name": "v2", "served": true, "kinds": []any{thing}}}
 	raw, err := json.Marshal(manifest)
 	require.NoError(t, err)
-	declared, err := definition.ParseManifest(raw)
+	parsed, err := definition.ParseManifest(raw)
+	require.NoError(t, err)
+	declared, err := manifestcompat.GroupDefinition(parsed)
 	require.NoError(t, err)
 
 	helper := setupHelperWithPlugin(t, rest.Mode5, testAppSetup{manifest: raw}, featuremgmt.FlagGrafanaUseRouterMiddleware)

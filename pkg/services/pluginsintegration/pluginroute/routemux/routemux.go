@@ -13,7 +13,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 
-	manifestroutes "github.com/grafana/grafana-app-sdk/routes"
+	manifestroutes "github.com/grafana/grafana-plugin-sdk-go/v3/routes"
 	"github.com/grafana/grafana/pkg/services/apiserver/builder"
 	"github.com/grafana/grafana/pkg/util/errhttp"
 )
@@ -39,7 +39,7 @@ func Wrap(group string, versions []Version, handlerFor HandlerFunc, next http.Ha
 		gv := schema.GroupVersion{Group: group, Version: version.Name}
 		root := "/apis/" + gv.String() + "/"
 		for _, route := range version.Routes {
-			handler := metrics.InstrumentHandler(gv.Group, gv.Version, route.Path, handlerFor(gv, route).ServeHTTP)
+			handler := metrics.InstrumentHandler(gv.Group, gv.Version, metricPath(route), handlerFor(gv, route).ServeHTTP)
 			// manifestroutes.Parse has already registered every declared
 			// pattern on a scratch mux, and definition.WithTrailingSlashes every
 			// pattern it adds, so registering them again cannot fail.
@@ -117,4 +117,14 @@ func methodNotAllowed(w http.ResponseWriter, r *http.Request, allowed []string) 
 		Reason:  metav1.StatusReasonMethodNotAllowed,
 		Message: r.Method + " is not supported",
 	}}, w)
+}
+
+// metricPath is the route's path below the version, or below the namespace,
+// as the custom route metrics have always labelled it: a kind route keeps the
+// kind's resource and name, so routes of different kinds stay apart.
+func metricPath(route manifestroutes.Route) string {
+	if route.Kind != nil {
+		return route.Kind.Resource + "/{" + manifestroutes.NameParameter + "}/" + route.Subresource
+	}
+	return route.RequestPath()
 }

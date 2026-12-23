@@ -16,7 +16,7 @@ func (nopHandler) ServeHTTP(http.ResponseWriter, *http.Request) {}
 // deciding a request is not a manifest route is paid on nearly every call.
 func BenchmarkRouteMuxPassThrough(b *testing.B) {
 	manifest := testManifest(b)
-	builder := &manifestBuilder{group: manifest.Group, manifest: manifest, pluginID: "example-app"}
+	builder := &manifestBuilder{group: manifest.Group, def: manifest, pluginID: "example-app"}
 	handler := builder.routeMux(nopHandler{}, prometheus.NewRegistry())
 	for name, path := range map[string]string{
 		"list":   "/apis/example.ext.grafana.app/v1alpha1/namespaces/default/testkinds",
@@ -38,7 +38,7 @@ func BenchmarkRouteMuxPassThrough(b *testing.B) {
 // to a full handler whose manifest has any.
 func BenchmarkVersionDocumentsPassThrough(b *testing.B) {
 	manifest := testManifest(b)
-	builder := &manifestBuilder{group: manifest.Group, manifest: manifest, pluginID: "example-app"}
+	builder := &manifestBuilder{group: manifest.Group, def: manifest, pluginID: "example-app"}
 	documents, err := builder.versionDocuments(builder.kindlessVersions())
 	if err != nil {
 		b.Fatal(err)
@@ -56,7 +56,7 @@ func BenchmarkVersionDocumentsPassThrough(b *testing.B) {
 // call to the plugin, which is stubbed out.
 func BenchmarkRouteMuxManifestRoute(b *testing.B) {
 	manifest := testManifest(b)
-	builder := &manifestBuilder{group: manifest.Group, manifest: manifest, pluginID: "example-app", clientV3: &fakeRouteClient{}}
+	builder := &manifestBuilder{group: manifest.Group, def: manifest, pluginID: "example-app", clientV3: &fakeRouteClient{}}
 	handler := builder.routeMux(nopHandler{}, prometheus.NewRegistry())
 	for name, req := range map[string]*http.Request{
 		"version route":      httptest.NewRequest(http.MethodGet, "/apis/example.ext.grafana.app/v1alpha1/namespaces/default/foobar", nil),

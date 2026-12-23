@@ -20,7 +20,7 @@ import (
 	apistorage "k8s.io/apiserver/pkg/storage"
 
 	authlib "github.com/grafana/authlib/types"
-	"github.com/grafana/grafana-app-sdk/resource"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/resource"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 )
 

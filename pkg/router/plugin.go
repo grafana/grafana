@@ -24,9 +24,11 @@ import (
 	"github.com/grafana/grafana-app-sdk/app"
 	"github.com/grafana/grafana-app-sdk/logging"
 	"github.com/grafana/grafana-plugin-sdk-go/backend"
+	sdkmanifest "github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
 	clientv3 "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
 	"github.com/grafana/grafana/apps/secret/pkg/decrypt"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
+	"github.com/grafana/grafana/pkg/apimachinery/manifestcompat"
 	apppluginV0 "github.com/grafana/grafana/pkg/apis/appplugin/v0alpha1"
 	grafanarest "github.com/grafana/grafana/pkg/apiserver/rest"
 	"github.com/grafana/grafana/pkg/infra/tracing"
@@ -429,10 +431,14 @@ func buildPluginBackend(pluginID string, manifest *app.ManifestData, client Plug
 	if !trusted && !isPluginManifestGroup(manifest.Group) {
 		return nil, fmt.Errorf("plugin %q: API group %q must end in %s", pluginID, manifest.Group, pluginManifestGroupSuffix)
 	}
-	if err := pluginroute.ValidateManifest(pluginID, manifest); err != nil {
+	def, err := manifestcompat.GroupDefinition(manifest)
+	if err != nil {
+		return nil, fmt.Errorf("plugin %q: %w", pluginID, err)
+	}
+	if err := pluginroute.ValidateManifest(pluginID, def); err != nil {
 		return nil, err
 	}
-	group := pluginroute.APIGroup(manifest)
+	group := pluginroute.APIGroup(def)
 	if len(group.Versions) == 0 {
 		return nil, fmt.Errorf("plugin %q has %w", pluginID, ErrNoServedVersions)
 	}
@@ -445,6 +451,7 @@ func buildPluginBackend(pluginID string, manifest *app.ManifestData, client Plug
 		pluginID: pluginID,
 		group:    group,
 		manifest: manifest,
+		def:      def,
 		client:   client,
 		deps:     deps,
 	}, nil
@@ -493,8 +500,11 @@ type PluginBackend struct {
 	info      plugins.Info
 	group     metav1.APIGroup
 	manifest  *app.ManifestData
-	client    PluginClientProvider
-	deps      PluginDependencies
+	// def is the group the manifest declares, as the handler serves it. The
+	// settings backend has none: it serves settings.
+	def    sdkmanifest.GroupDefinition
+	client PluginClientProvider
+	deps   PluginDependencies
 
 	// settings is set for the backend that serves the plugin's settings API
 	// under its plugin ID. Its manifest, the settings manifest, is only
@@ -690,7 +700,7 @@ func (b *PluginBackend) loadManifest(cfg *setting.Cfg, opts pluginroute.Options,
 	opts.Store = b.deps.Unified
 	opts.HybridAPIEnabled = apiserverSection.Key(searchapi.ConfigKeyHybrid).MustBool(true)
 	opts.KeysAPIEnabled = apiserverSection.Key(keysapi.ConfigKey).MustBool(false)
-	return pluginroute.NewHandler(b.pluginID, b.manifest, opts)
+	return pluginroute.NewHandler(b.pluginID, b.def, opts)
 }
 
 // withAuthFailureOutcome records failed token exchanges on the request, for

@@ -9,6 +9,8 @@ import (
 
 	"github.com/grafana/grafana-app-sdk/app"
 	manifestroutes "github.com/grafana/grafana-app-sdk/routes"
+	sdkmanifest "github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
+	sdkroutes "github.com/grafana/grafana-plugin-sdk-go/v3/routes"
 	apppluginV0 "github.com/grafana/grafana/pkg/apis/appplugin/v0alpha1"
 	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/plugins"
@@ -97,16 +99,34 @@ func compileSettingsRoutes(settings *app.ManifestData) (*settingsRoutes, error) 
 		}
 	}
 	if len(proxied) > 0 {
-		proxy.version = routemux.Version{Name: version.Name, Routes: definition.WithTrailingSlashes(proxied)}
+		proxy.version = routemux.Version{Name: version.Name, Routes: mountedRoutes(definition.WithTrailingSlashes(proxied))}
 		compiled.proxy = proxy
 	}
 	return compiled, nil
 }
 
+// mountedRoutes are the settings routes as routemux mounts them. The settings
+// manifest is still parsed as an app SDK manifest, while routemux mounts plugin
+// SDK routes; only what routemux and routeFor read is carried over.
+func mountedRoutes(routes []manifestroutes.Route) []sdkroutes.Route {
+	out := make([]sdkroutes.Route, len(routes))
+	for i, r := range routes {
+		out[i] = sdkroutes.Route{
+			Declared: r.Declared, Namespaced: r.Namespaced, Subresource: r.Subresource,
+			Pattern: r.Pattern, SpecPath: r.SpecPath, Operations: r.Operations, Authz: r.Authz,
+		}
+		if r.Kind != nil {
+			out[i].Kind = &sdkmanifest.KindDefinition{Resource: r.Kind.Resource, Plural: r.Kind.Plural}
+			out[i].KindName = r.Kind.Kind
+		}
+	}
+	return out
+}
+
 // routeFor returns the plugin route a request is forwarded with. ServeMux
 // answers HEAD with a GET route, and the plugin proxy only uses a route for the
 // method it names, so the route is given the request's method.
-func (p *proxyRoutes) routeFor(route manifestroutes.Route, method string) *plugins.Route {
+func (p *proxyRoutes) routeFor(route sdkroutes.Route, method string) *plugins.Route {
 	byMethod := p.routes[route.Declared]
 	matched := byMethod[method]
 	if matched == nil && method == http.MethodHead {
@@ -122,7 +142,7 @@ func (p *proxyRoutes) routeFor(route manifestroutes.Route, method string) *plugi
 
 // handler serves each route through serve, with the one route it matched.
 func (p *proxyRoutes) handler(serve func(http.ResponseWriter, *http.Request, []*plugins.Route)) routemux.HandlerFunc {
-	return func(_ schema.GroupVersion, route manifestroutes.Route) http.Handler {
+	return func(_ schema.GroupVersion, route sdkroutes.Route) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			var routes []*plugins.Route
 			if matched := p.routeFor(route, r.Method); matched != nil {

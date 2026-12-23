@@ -15,8 +15,8 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/apiserver/pkg/authorization/authorizer"
 
-	"github.com/grafana/grafana-app-sdk/app"
 	pluginproto "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/v3/plugin"
+	sdkmanifest "github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
 	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
 )
 
@@ -31,16 +31,16 @@ func TestManifestApplyCreateChecksAuthorizationAndAdmission(t *testing.T) {
 		{name: "mutating admission", mutate: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			manifest := testPlugin().Manifests[0]
-			kind := &manifest.Versions[0].Kinds[0]
-			folderScoped := false
-			kind.FolderScoped = &folderScoped
-			kind.Admission = &app.AdmissionCapabilities{}
-			if tc.mutate {
-				kind.Admission.Mutation = &app.MutationCapability{Operations: []app.AdmissionOperation{app.AdmissionOperationCreate}}
-			} else {
-				kind.Admission.Validation = &app.ValidationCapability{Operations: []app.AdmissionOperation{app.AdmissionOperationCreate}}
-			}
+			manifest := testPlugin().Group
+			editKind(&manifest, "TestKind", func(k *sdkmanifest.KindDefinition) {
+				k.FolderScoped = new(false)
+				hook := pluginHook(sdkmanifest.AdmissionOperationCreate)
+				if tc.mutate {
+					k.Hooks.Mutation = &hook
+				} else {
+					k.Hooks.Validation = []sdkmanifest.AdmissionHook{hook}
+				}
+			})
 			client := &admissionClient{}
 			storage := &absentResourceClient{}
 			opts := allowAll(testOptions())

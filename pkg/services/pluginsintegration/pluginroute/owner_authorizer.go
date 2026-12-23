@@ -7,8 +7,8 @@ import (
 	authlib "github.com/grafana/authlib/types"
 	"k8s.io/apiserver/pkg/authorization/authorizer"
 
-	"github.com/grafana/grafana-app-sdk/app"
-	"github.com/grafana/grafana-app-sdk/resource"
+	sdkmanifest "github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/resource"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 )
 
@@ -66,12 +66,12 @@ const (
 
 // ownerFromKind is how a kind's naming strategy authorizes it, or nil when the
 // kind does not declare one.
-func ownerFromKind(group string, kind app.ManifestVersionKind) *ownerFromName {
+func ownerFromKind(group string, kind sdkmanifest.KindDefinition) *ownerFromName {
 	if owned := hardcodedOwnerFromName(group, kind.Resource); owned != nil {
 		return owned
 	}
 	strategy := kind.NamingStrategy
-	if strategy == nil || strategy.Mode != app.NamingStrategyModeOwner || strategy.Owner == nil {
+	if strategy == nil || strategy.Mode != sdkmanifest.NamingStrategyModeOwner || strategy.Owner == nil {
 		return nil
 	}
 	return &ownerFromName{

@@ -14,8 +14,8 @@ import (
 	"k8s.io/kube-openapi/pkg/spec3"
 	"k8s.io/kube-openapi/pkg/validation/spec"
 
-	"github.com/grafana/grafana-app-sdk/app"
-	manifestroutes "github.com/grafana/grafana-app-sdk/routes"
+	sdkmanifest "github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
+	manifestroutes "github.com/grafana/grafana-plugin-sdk-go/v3/routes"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 )
 
@@ -26,8 +26,9 @@ func TestRouteHandlerMissingParent(t *testing.T) {
 	gv := schema.GroupVersion{Group: "example.ext.grafana.app", Version: "v1alpha1"}
 	gr := schema.GroupResource{Group: gv.Group, Resource: "testkinds"}
 	route := manifestroutes.Route{
-		Path: "testkinds/{name}/reload", Namespaced: true, Subresource: "reload",
-		Kind: &app.ManifestVersionKind{Kind: "TestKind", Plural: "TestKinds", Resource: "testkinds"},
+		Declared: "/namespaces/{namespace}/testkinds/{name}/reload", Namespaced: true, Subresource: "reload",
+		Kind:     &sdkmanifest.KindDefinition{Plural: "TestKinds", Resource: "testkinds"},
+		KindName: "TestKind",
 	}
 
 	serve := func(t *testing.T, allowMissingParent bool, getErr error) (*httptest.ResponseRecorder, *fakeRouteClient) {

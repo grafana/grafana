@@ -54,7 +54,7 @@ func TestRouteMuxHeadOnAGetRoute(t *testing.T) {
 	op := &spec3.Operation{}
 	manifest.Versions[1].OpenAPI.Paths["/both"] = spec3.PathProps{Get: op, Head: op}
 	client := &answeringRouteClient{}
-	b := &manifestBuilder{group: manifest.Group, manifest: manifest, pluginID: "example-app", clientV3: client}
+	b := &manifestBuilder{group: manifest.Group, def: manifest, pluginID: "example-app", clientV3: client}
 	handler := b.routeMux(http.NotFoundHandler(), prometheus.NewRegistry())
 	root := "/apis/example.ext.grafana.app/v1alpha1/"
 	serve := func(method, path string) *httptest.ResponseRecorder {

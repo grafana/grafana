@@ -7,29 +7,25 @@ import (
 	"github.com/stretchr/testify/require"
 	"k8s.io/kube-openapi/pkg/spec3"
 
-	"github.com/grafana/grafana-app-sdk/app"
-	manifestroutes "github.com/grafana/grafana-app-sdk/routes"
+	sdkmanifest "github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
 )
 
 // The index must accept every path a route can match, and may reject a path
 // only when no route can match it.
 func TestRouteIndexCandidate(t *testing.T) {
 	get := spec3.PathProps{Get: &spec3.Operation{}}
-	version := app.ManifestVersion{
-		Name: "v1",
-		Kinds: []app.ManifestVersionKind{
-			{Kind: "Thing", Plural: "Things", Resource: "things", Scope: "Namespaced"},
-			{Kind: "Node", Plural: "Nodes", Resource: "nodes", Scope: "Cluster"},
-		},
-		OpenAPI: app.ManifestVersionOpenAPI{Paths: map[string]spec3.PathProps{
-			"/report":                         get,
-			"/files/{path:*}":                 get,
-			"/namespaces/{namespace}/widgets": get,
-			"/namespaces/{namespace}/things/{name}/reload": get,
-			"/nodes/{name}/rebuild/{step}":                 get,
-		}},
+	kinds := map[string]sdkmanifest.KindDefinition{
+		"Thing": namespacedKind("things"),
+		"Node":  clusterKind("nodes"),
 	}
-	routes, problems := manifestroutes.Parse(version, manifestroutes.Options{})
+	paths := map[string]spec3.PathProps{
+		"/report":                         get,
+		"/files/{path:*}":                 get,
+		"/namespaces/{namespace}/widgets": get,
+		"/namespaces/{namespace}/things/{name}/reload": get,
+		"/nodes/{name}/rebuild/{step}":                 get,
+	}
+	routes, problems := parseVersion(t, kinds, paths)
 	require.Empty(t, problems)
 	index := newRouteIndex("g.ext.grafana.app")
 	for _, route := range routes {

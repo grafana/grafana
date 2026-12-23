@@ -13,8 +13,6 @@ import (
 	openapiutil "k8s.io/kube-openapi/pkg/util"
 	"k8s.io/kube-openapi/pkg/validation/spec"
 
-	"github.com/grafana/grafana-app-sdk/app"
-	"github.com/grafana/grafana-app-sdk/logging"
 	sdkmanifest "github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
 	sdkopenapi "github.com/grafana/grafana-plugin-sdk-go/v3/openapi"
 	sdkroutes "github.com/grafana/grafana-plugin-sdk-go/v3/routes"
@@ -25,13 +23,14 @@ import (
 func (b *manifestBuilder) GetOpenAPIDefinitions() common.GetOpenAPIDefinitions {
 	return func(ref common.ReferenceCallback) map[string]common.OpenAPIDefinition {
 		base := apppluginV0.GetOpenAPIDefinitions(ref)
-		if b.manifest != nil {
-			maps.Copy(base, kindstore.LoadOpenAPIDefinitions(ref, b.group, b.manifest))
-
-			// The route builder needs models for the unstructured Go types.
-			base[openapiutil.GetCanonicalTypeName(unstructured.Unstructured{})] = b.unstructuredOpenAPIDefinition("")
-			base[openapiutil.GetCanonicalTypeName(unstructured.UnstructuredList{})] = b.unstructuredOpenAPIDefinition("List")
+		// The group was checked when the handler was built, so this cannot fail.
+		if defs, err := kindstore.LoadGroupOpenAPIDefinitions(ref, b.group, b.def); err == nil {
+			maps.Copy(base, defs)
 		}
+
+		// The route builder needs models for the unstructured Go types.
+		base[openapiutil.GetCanonicalTypeName(unstructured.Unstructured{})] = b.unstructuredOpenAPIDefinition("")
+		base[openapiutil.GetCanonicalTypeName(unstructured.UnstructuredList{})] = b.unstructuredOpenAPIDefinition("List")
 		return base
 	}
 }
@@ -40,15 +39,15 @@ func (b *manifestBuilder) GetOpenAPIDefinitions() common.GetOpenAPIDefinitions {
 func (b *manifestBuilder) unstructuredOpenAPIDefinition(kindSuffix string) common.OpenAPIDefinition {
 	s := spec.Schema{SchemaProps: spec.SchemaProps{Type: []string{"object"}}}
 	gvks := []any{}
-	for _, version := range b.manifest.Versions {
+	for _, version := range b.def.Versions {
 		if !version.Served {
 			continue
 		}
-		for _, kind := range version.Kinds {
+		for _, kind := range b.def.KindNamesForVersion(version.Name) {
 			gvks = append(gvks, map[string]any{
 				"group":   b.group,
 				"version": version.Name,
-				"kind":    kind.Kind + kindSuffix,
+				"kind":    kind + kindSuffix,
 			})
 		}
 	}
@@ -87,12 +86,9 @@ func (b *manifestBuilder) buildOpenAPI(version string, installed map[string]*spe
 	if v == nil {
 		return nil, fmt.Errorf("version %q is not served by %s", version, b.group)
 	}
-	data, err := openAPIGroup(b.group, *v)
-	if err != nil {
-		return nil, err
-	}
+	data := openAPIGroup(b.def, *v)
 	custom := map[string]bool{}
-	for _, route := range parseManifestRoutes(*v, ignoreSkipped) {
+	for _, route := range parseManifestRoutes(b.def, version, ignoreSkipped) {
 		data.Versions[0].OpenAPI.Paths[route.Declared] = route.Operations
 		custom["/apis/"+b.group+"/"+version+"/"+route.SpecPath] = true
 	}
@@ -104,7 +100,7 @@ func (b *manifestBuilder) buildOpenAPI(version string, installed map[string]*spe
 		Description:     info.Description,
 		BuildVersion:    b.opts.BuildVersion,
 		ReportRouteProblem: func(p sdkroutes.Problem) {
-			logging.DefaultLogger.Warn("skipping manifest route in OpenAPI",
+			logger.Warn("skipping manifest route in OpenAPI",
 				"group", b.group, "version", p.Version, "path", p.Path, "method", p.Method, "reason", p.Reason)
 		},
 	})
@@ -119,38 +115,30 @@ func (b *manifestBuilder) buildOpenAPI(version string, installed map[string]*spe
 	return doc, nil
 }
 
-// App SDK capabilities can differ across versions. Project only the version
-// being served, and let the router supply the accepted operations.
-func openAPIGroup(group string, v app.ManifestVersion) (sdkmanifest.GroupDefinition, error) {
+// openAPIGroup is the part of group that the SDK describes for one served
+// version: its kinds' storage, without the kind routes, health checks or hooks
+// this handler serves differently or not at all. The router supplies the
+// version's accepted routes.
+func openAPIGroup(group sdkmanifest.GroupDefinition, v sdkmanifest.VersionDefinition) sdkmanifest.GroupDefinition {
 	data := sdkmanifest.GroupDefinition{
-		Group: group,
+		Group: group.Group,
 		Versions: []sdkmanifest.VersionDefinition{{
 			Name: v.Name, Served: v.Served,
-			OpenAPI: sdkmanifest.VersionOpenAPI{Paths: map[string]spec3.PathProps{}, Components: sdkmanifest.OpenAPIComponents(v.OpenAPI.Components)},
+			OpenAPI: sdkmanifest.VersionOpenAPI{Paths: map[string]spec3.PathProps{}, Components: v.OpenAPI.Components},
 		}},
-		Kinds: make(map[string]sdkmanifest.KindDefinition, len(v.Kinds)),
+		Kinds: map[string]sdkmanifest.KindDefinition{},
 	}
-	for _, k := range v.Kinds {
-		entry := sdkmanifest.VersionedKindDefinition{SelectableFields: k.SelectableFields}
-		if k.Schema != nil {
-			raw, err := sdkmanifest.RawSchemaFromMap(k.Schema.AsOpenAPI3SchemasMap(), k.Kind)
-			if err != nil {
-				return data, fmt.Errorf("schema for %s: %w", k.Kind, err)
-			}
-			entry.Schema = raw
-		}
-		for _, value := range k.SecureValues {
-			entry.SecureValues = append(entry.SecureValues, sdkmanifest.SecureValue(value))
-		}
-		kind := sdkmanifest.KindDefinition{
+	for _, name := range group.KindNamesForVersion(v.Name) {
+		k := group.Kinds[name]
+		entry := k.Versions[v.Name]
+		data.Kinds[name] = sdkmanifest.KindDefinition{
 			Resource: k.Resource, Plural: k.Plural, FixedNames: k.FixedNames, FolderScoped: k.FolderScoped,
-			Versions:     map[string]sdkmanifest.VersionedKindDefinition{v.Name: entry},
-			Capabilities: sdkmanifest.KindCapabilities{Storage: (*sdkmanifest.Storage)(k.Storage), Search: (*sdkmanifest.Search)(k.Search)},
+			ClusterScoped: k.ClusterScoped,
+			Versions: map[string]sdkmanifest.VersionedKindDefinition{v.Name: {
+				Schema: entry.Schema, SecureValues: entry.SecureValues, SelectableFields: entry.SelectableFields,
+			}},
+			Capabilities: sdkmanifest.KindCapabilities{Storage: k.Capabilities.Storage, Search: k.Capabilities.Search},
 		}
-		if k.Scope == "Cluster" {
-			kind.ClusterScoped = &sdkmanifest.ClusterScopedKind{UserReadable: k.UserReadable}
-		}
-		data.Kinds[k.Kind] = kind
 	}
-	return data, nil
+	return data
 }

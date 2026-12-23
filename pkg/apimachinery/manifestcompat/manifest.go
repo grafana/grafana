@@ -53,6 +53,27 @@ func AppManifest(group manifest.GroupDefinition) (*app.ManifestData, error) {
 	return out, nil
 }
 
+// VersionKind is one version of a kind as AppManifest declares it.
+func VersionKind(name, version string, kind manifest.KindDefinition) (app.ManifestVersionKind, error) {
+	if _, ok := kind.Versions[version]; !ok {
+		return app.ManifestVersionKind{}, fmt.Errorf("kind %s has no version %s", name, version)
+	}
+	return versionKind(name, version, kind)
+}
+
+// AppManifests is AppManifest for each group, in order.
+func AppManifests(groups []manifest.GroupDefinition) ([]*app.ManifestData, error) {
+	out := make([]*app.ManifestData, 0, len(groups))
+	for _, group := range groups {
+		m, err := AppManifest(group)
+		if err != nil {
+			return nil, fmt.Errorf("group %s: %w", group.Group, err)
+		}
+		out = append(out, m)
+	}
+	return out, nil
+}
+
 func versionKind(name, version string, k manifest.KindDefinition) (app.ManifestVersionKind, error) {
 	v := k.Versions[version]
 	c := k.Capabilities

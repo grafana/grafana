@@ -4,7 +4,7 @@ import (
 	"net/url"
 	"strings"
 
-	manifestroutes "github.com/grafana/grafana-app-sdk/routes"
+	manifestroutes "github.com/grafana/grafana-plugin-sdk-go/v3/routes"
 )
 
 // routeIndex decides from a request's path alone whether it can be for a
@@ -61,7 +61,7 @@ func (x *routeIndex) add(version string, route manifestroutes.Route) {
 	if scope.roots == nil {
 		scope.roots = map[string]bool{}
 	}
-	root := routeRoot(route.Path)
+	root := routeRoot(route.RequestPath())
 	scope.roots[root] = true
 }
 
