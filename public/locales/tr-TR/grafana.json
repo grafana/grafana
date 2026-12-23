@@ -15,6 +15,11 @@
     "add-permissions": {
       "save": "Kaydet"
     },
+    "edit-roles": {
+      "done": "",
+      "edit": "",
+      "options-error": ""
+    },
     "permission-list": {
       "permission": "İzin"
     },
@@ -33,6 +38,9 @@
       "serviceaccount": "Hizmet Hesabı",
       "team": "Ekip",
       "user": "Kullanıcı"
+    },
+    "role-column": {
+      "role": ""
     }
   },
   "action-editor": {
@@ -276,19 +284,14 @@
       "cancel-button": "İptal"
     },
     "user-overview": {
-      "action-error": "",
       "assignment": "",
       "authentication": "",
       "basic": "",
-      "cancel": "",
       "created": "",
       "default": "",
       "details": "",
       "direct": "",
       "disabled": "",
-      "done": "",
-      "edit-field": "",
-      "edit-roles": "",
       "email": "",
       "enabled": "",
       "external-group-mapping": "",
@@ -296,8 +299,6 @@
       "grafana-admin": "",
       "inherited": "",
       "last-active": "",
-      "load-error": "",
-      "loading": "",
       "local": "",
       "login": "",
       "managed-externally": "",
@@ -312,10 +313,7 @@
       "organizations": "",
       "origin": "",
       "provisioned": "",
-      "role": "",
-      "role-options-error": "",
       "roles": "",
-      "save": "",
       "sessions": "",
       "source": "",
       "status": "",
@@ -331,7 +329,6 @@
       "confirmText-disable-user": "Kullanıcıyı devre dışı bırak",
       "delete-button": "Kullanıcıyı sil",
       "disable-button": "Kullanıcıyı devre dışı bırak",
-      "edit-button": "Düzenle",
       "enable-button": "Kullanıcıyı etkinleştir",
       "label-numerical-identifier": "Sayısal tanımlayıcı",
       "label-password": "Parola",
@@ -3471,6 +3468,15 @@
       "title-grafanamanaged-alert": "Bu kural Grafana tarafından yönetilen bir uyarı kuralı değil",
       "title-unknown-error": "Bilinmeyen hata"
     },
+    "rule-quality-rejection": {
+      "field-required": "",
+      "field-required-by": "",
+      "folder-link": "",
+      "group": "",
+      "required-by": "",
+      "settings-link": "",
+      "title": ""
+    },
     "rule-state": {
       "creating": "Oluşturuluyor",
       "deleting": "Siliniyor",
@@ -4990,6 +4996,22 @@
       "success-multiple": "Panolar silindi",
       "success-single": "Pano silindi",
       "view-recently-deleted": "Silinen panoları göster"
+    },
+    "delete-counts": {
+      "caption": "",
+      "caption-with-subfolders": "",
+      "alert-rules_one": "",
+      "alert-rules_other": "",
+      "dashboards_one": "",
+      "dashboards_other": "",
+      "library-panels_one": "",
+      "library-panels_other": "",
+      "recording-rules_one": "",
+      "recording-rules_other": "",
+      "subfolders_one": "",
+      "subfolders_other": "",
+      "variables_one": "",
+      "variables_other": ""
     },
     "delete-folder": {
       "read-only-message": "Bu klasörü silmek için lütfen klasörü deponuzdan kaldırın."
@@ -9178,6 +9200,14 @@
       "current-value": "Geçerli değer: {{currentValue}} ",
       "label-state-name": "Durum adı"
     }
+  },
+  "detail-rows": {
+    "cancel": "",
+    "edit": "",
+    "edit-field": "",
+    "no": "",
+    "save": "",
+    "yes": ""
   },
   "dimensions": {
     "background-size-editor": {
@@ -14520,6 +14550,53 @@
     }
   },
   "org": {
+    "dashboard-preferences": {
+      "auto-refresh": {
+        "description": "",
+        "label": "",
+        "off": ""
+      },
+      "chain": "",
+      "cursor-sync": {
+        "crosshair": "",
+        "description": "",
+        "label": "",
+        "off": "",
+        "tooltip": ""
+      },
+      "discard": "",
+      "group": {
+        "loading": "",
+        "panels": "",
+        "refresh": "",
+        "time": ""
+      },
+      "intervals": {
+        "description": "",
+        "invalid": "",
+        "label": ""
+      },
+      "intro": "",
+      "load-error": "",
+      "preload": {
+        "description": "",
+        "label": ""
+      },
+      "row": {
+        "default": "",
+        "revert": "",
+        "set-for": "",
+        "unsaved": ""
+      },
+      "save": "",
+      "time-range": {
+        "description": "",
+        "label": ""
+      },
+      "title": "",
+      "unsaved_one": "",
+      "unsaved_other": ""
+    },
     "new-org-page": {
       "create": "Oluştur",
       "description": "Her kuruluş kendi panolarını, veri kaynaklarını ve yapılandırmalarını içerir; bunlar kuruluşlar arasında paylaşılamaz. Başka bir kuruluşa davet edildiniz! Şu anda kullanmak istediğiniz kuruluşu seçin. Daha sonra istediğiniz zaman değiştirebilirsiniz.",
@@ -14538,6 +14615,10 @@
     },
     "select-org-page": {
       "description": "Başka bir kuruluşa davet edildiniz! Lütfen şu anda kullanmak istediğiniz kuruluşu seçin. Bunu daha sonra istediğiniz zaman değiştirebilirsiniz."
+    },
+    "settings-tabs": {
+      "dashboards": "",
+      "general": ""
     },
     "user-invite-form": {
       "back": "Geri",
@@ -16945,6 +17026,13 @@
       "turned-off": "Otomatik yenile kapalı"
     }
   },
+  "request-state": {
+    "action-error": "",
+    "forbidden": "",
+    "load-error": "",
+    "loading": "",
+    "not-found": ""
+  },
   "return-to-previous": {
     "button": {
       "label": "Şuraya geri dön: {{title}}"
@@ -18020,7 +18108,7 @@
           "manage-members-and-settings": "Üyeleri ve ayarları yönetin"
         },
         "text": {
-          "settings": "Ayarlar"
+          "team-details": ""
         }
       },
       "team-folders": {
@@ -18034,7 +18122,9 @@
         }
       },
       "text": {
-        "members": "Üyeler"
+        "members": "Üyeler",
+        "preferences": "",
+        "roles": ""
       }
     },
     "create-team": {
@@ -18066,12 +18156,25 @@
       "pro-tip": "Yönetimi kolaylaştırmak için klasör ve pano izinlerini kullanıcılardan yerine ekiplere atayın. <2>Daha fazla bilgi edinin</2>",
       "title": "Henüz bir ekip oluşturmadınız"
     },
+    "team-details": {
+      "delete-button": "",
+      "email": "",
+      "external-uid": "",
+      "managed-externally": "",
+      "members": "",
+      "name": "",
+      "no": "",
+      "numerical-identifier": "",
+      "provisioned": "",
+      "provisioned-scim": "",
+      "uid": ""
+    },
     "team-group-sync": {
       "add-group": "Grup ekle",
       "add-group-button": "Grup ekle",
       "aria-label-remove": "{{groupName}} grubunu kaldır",
+      "description": "",
       "external-group-id": "Harici Grup Kimliği",
-      "external-group-sync": "Harici grup senkronizasyonu",
       "label-add-external-group": "Harici grup ekle",
       "title-there-external-groups": "Senkronize edilecek harici grup yok",
       "tooltip-add-external-group": "LDAP grubu örneği: {{example}}"
@@ -18091,6 +18194,7 @@
         "delete-modal-text": "Bu işlem, \"<1>{{ teamName }}</1>\" ekibini silecektir.",
         "title-edit-team": "Ekibi düzenle",
         "tooltip-delete-button": "{{teamName}} ekibini sil",
+        "tooltip-delete-provisioned": "",
         "tooltip-edit-team": "Ekibi düzenle"
       },
       "failed-to-check-folders": "Ekibin klasörlere sahip olup olmadığı kontrol edilemedi. Lütfen tekrar deneyin.",
@@ -18109,16 +18213,15 @@
           "name": "Ad",
           "path": "Tam yol"
         }
-      }
+      },
+      "title": ""
     },
-    "team-settings": {
-      "description-email": "Bu isteğe bağlıdır ve esas olarak Gravatar hizmeti üzerinden ekip profil avatarını ayarlamak için kullanılır",
-      "label-email": "E-posta",
-      "label-name": "Ad",
-      "label-numerical-identifier": "Sayısal tanımlayıcı",
-      "label-role": "Rol",
-      "label-team-details": "Ekip bilgileri",
-      "save": "Ekip ayrıntılarını kaydet"
+    "team-permissions": {
+      "permission-tooltip": ""
+    },
+    "team-roles": {
+      "empty": "",
+      "unavailable": ""
     }
   },
   "text": {
