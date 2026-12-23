@@ -4,8 +4,8 @@
 from a plugin SDK v3 `manifest.GroupDefinition`, and uses no app SDK types. A caller holding
 an app SDK manifest, such as one loaded from `app-sdk-manifest.json`, converts it with
 `manifestcompat.GroupDefinition` first, as the router does. The kind storage, search and list
-keys packages, which the embedded API server shares, take the group or a kind definition and
-convert it to the app SDK model they still store themselves.
+keys packages, which the embedded API server shares, read the group or a kind definition
+directly.
 It lives in `pkg/services/pluginsintegration` because it connects plugin definitions
 to Grafana's API server, storage, and access control. These dependencies belong in
 the main Grafana module, outside the standalone `pkg/plugins` module and `pkg/router`.

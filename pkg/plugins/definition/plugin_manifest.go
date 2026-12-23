@@ -119,6 +119,28 @@ func (p PluginDefinition) Group(name string) (manifest.GroupDefinition, bool) {
 	return manifest.GroupDefinition{}, false
 }
 
+// SettingsGroup is the group that declares an app's settings API: the plugin
+// manifest's group named by the plugin ID, or else the settings manifest of a
+// plugin that has no plugin manifest, such as one whose ID a plugin manifest
+// does not allow. It is false when the plugin declares neither.
+func (p PluginDefinition) SettingsGroup() (*manifest.GroupDefinition, bool, error) {
+	if p.Plugin != nil {
+		group, ok := p.Group(p.JSONData.ID)
+		if !ok {
+			return nil, false, nil
+		}
+		return &group, true, nil
+	}
+	if p.Settings == nil {
+		return nil, false, nil
+	}
+	group, err := manifestcompat.GroupDefinition(p.Settings)
+	if err != nil {
+		return nil, false, fmt.Errorf("plugin %q: settings manifest: %w", p.JSONData.ID, err)
+	}
+	return &group, true, nil
+}
+
 // appManifests projects each API group of a plugin manifest as an app manifest.
 func appManifests(pm manifest.PluginManifest) ([]*app.ManifestData, error) {
 	var errs []error
