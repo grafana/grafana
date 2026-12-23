@@ -2,6 +2,7 @@ package definition
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -62,38 +63,46 @@ func (p *PluginDefinition) UnmarshalJSON(raw []byte) error {
 	return nil
 }
 
-// ApplyPluginManifest derives the app manifests that readers not yet on the
-// PluginManifest still use. Settings is always derived, because the manifest's
-// settings group is the complete settings API. Manifests are derived only when
-// the definition has none: app manifests sent beside the PluginManifest can
-// carry what it cannot, such as an HTTP operator's webhooks. A manifest that
-// belongs to another plugin is an error, and the definition is left as it was.
+// ApplyPluginManifest projects the plugin's APIs for app SDK consumers.
+// Only operator webhooks have to come from the deployment's app manifests.
 func (p *PluginDefinition) ApplyPluginManifest() error {
 	if p.Plugin == nil {
 		return nil
 	}
-	if p.Plugin.ID != p.JSONData.ID {
+	if p.JSONData.ID != "" && p.Plugin.ID != p.JSONData.ID {
 		return fmt.Errorf("manifest plugin ID %q does not match plugin %q", p.Plugin.ID, p.JSONData.ID)
 	}
-	manifests, err := appManifests(*p.Plugin)
-	if err != nil {
-		return err
-	}
-	var settings *app.ManifestData
-	apis := make([]*app.ManifestData, 0, len(manifests))
-	for _, m := range manifests {
-		if m.Group == p.JSONData.ID {
-			// It describes the settings API, not an API of its own.
-			settings = m
-		} else {
-			apis = append(apis, m)
+	pm := p.Plugin
+	p.JSONData.ID = pm.ID
+	p.JSONData.Backend = pm.Server
+	p.JSONData.Name = cmp.Or(pm.Title, p.JSONData.Name)
+	p.JSONData.Info.Version = cmp.Or(pm.Version, p.JSONData.Info.Version)
+	p.JSONData.Info.Description = cmp.Or(pm.Description, p.JSONData.Info.Description)
+	if p.JSONData.Type == "" {
+		if strings.HasSuffix(pm.ID, "-app") {
+			p.JSONData.Type = plugins.TypeApp
+		} else if strings.HasSuffix(pm.ID, "-datasource") {
+			p.JSONData.Type = plugins.TypeDataSource
 		}
 	}
-	p.Settings = settings
-	if len(p.Manifests) == 0 {
-		p.Manifests = apis
+
+	operators := make(map[string]*app.ManifestOperatorInfo)
+	for _, m := range p.Manifests {
+		if m != nil && m.Operator != nil {
+			operators[m.Group] = m.Operator
+		}
 	}
-	return nil
+	manifests, err := appManifests(*pm)
+	p.Manifests, p.Settings = nil, nil
+	for _, m := range manifests {
+		if m.Group == pm.ID {
+			p.Settings = m
+		} else {
+			m.Operator = operators[m.Group]
+			p.Manifests = append(p.Manifests, m)
+		}
+	}
+	return err
 }
 
 // Group is the API group the plugin manifest declares under name. It is false
@@ -112,40 +121,44 @@ func (p PluginDefinition) Group(name string) (manifest.GroupDefinition, bool) {
 
 // appManifests projects each API group of a plugin manifest as an app manifest.
 func appManifests(pm manifest.PluginManifest) ([]*app.ManifestData, error) {
+	var errs []error
 	manifests := make([]*app.ManifestData, 0, len(pm.APIs))
 	for _, api := range pm.APIs {
 		m, err := manifestcompat.AppManifest(api)
 		if err != nil {
-			return nil, fmt.Errorf("group %q: %w", api.Group, err)
+			errs = append(errs, fmt.Errorf("group %q: %w", api.Group, err))
+			continue
 		}
 		m.AppName = pm.ID
 		m.AppDisplayName = pm.Title
 		applyPluginAccess(m, pm.Access, pm.Roles)
 		manifests = append(manifests, m)
 	}
-	return manifests, nil
+	return manifests, errors.Join(errs...)
 }
 
-// FillPluginManifest builds Plugin from the other fields when it is missing,
-// as the loader does for a plugin that ships no plugin.api.json, and completes
-// its settings group. What cannot be converted is left out, and the error says
-// what: Plugin is nil only when nothing valid is left.
+// FillPluginManifest converts a legacy definition only when the plugin has
+// no native manifest. Keep the original settings declaration for older
+// readers, which apply plugin.json routes themselves.
 func (p *PluginDefinition) FillPluginManifest() error {
 	if p.Plugin != nil {
 		return nil
 	}
-	pm, errs := convertPluginManifest(*p)
-	p.Plugin = pm
-	return errors.Join(append(errs, p.completePluginManifest())...)
+	legacy := *p
+	var errs []error
+	if legacy.JSONData.Type == plugins.TypeApp {
+		if err := legacy.LoadSettings(); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	pm, conversionErrs := convertPluginManifest(legacy)
+	errs = append(errs, conversionErrs...)
+	valid, err := servableManifest(pm)
+	p.Plugin = valid
+	return errors.Join(append(errs, err)...)
 }
 
-// convertPluginManifest builds the PluginManifest of a plugin that ships no
-// plugin.api.json, from plugin.json and the app manifests loaded from
-// app-sdk-manifest.json. Each group is converted as the router converts an app
-// manifest it serves, so the groups served do not change. A group, or its
-// access and roles, that cannot be converted is left out, with an error. An
-// app's settings group is added by completePluginManifest.
-func convertPluginManifest(p PluginDefinition) (*manifest.PluginManifest, []error) {
+func convertPluginManifest(p PluginDefinition) (manifest.PluginManifest, []error) {
 	pm := manifest.PluginManifest{
 		ID:          p.JSONData.ID,
 		Title:       p.JSONData.Name,
@@ -160,8 +173,6 @@ func convertPluginManifest(p PluginDefinition) (*manifest.PluginManifest, []erro
 	}
 	declared := p.Manifests
 	if p.Settings != nil {
-		// Its access and roles are the plugin's. Its group is replaced by the
-		// settings API LoadSettings builds on it.
 		declared = append([]*app.ManifestData{p.Settings}, p.Manifests...)
 	}
 	var errs []error
@@ -186,45 +197,7 @@ func convertPluginManifest(p PluginDefinition) (*manifest.PluginManifest, []erro
 			pm.Roles = merged
 		}
 	}
-	return &pm, errs
-}
-
-// completePluginManifest replaces an app's settings group in the plugin
-// manifest with the settings API LoadSettings derives from it, plugin.json and
-// the schemas, so a reader of the manifest needs none of those. What is then
-// invalid is left out, as servableManifest leaves it out. When nothing valid
-// is left the manifest is dropped, and readers use the other fields.
-func (p *PluginDefinition) completePluginManifest() error {
-	if p.Plugin == nil {
-		return nil
-	}
-	pm := *p.Plugin
-	// LoadSettings replaces Settings, which stays the foundation it builds on
-	// for a reader that loads the settings again.
-	completed := *p
-	var errs []error
-	if p.JSONData.Type == plugins.TypeApp {
-		if err := completed.LoadSettings(); err != nil {
-			errs = append(errs, err)
-		}
-		pm.APIs = slices.DeleteFunc(slices.Clone(pm.APIs), func(g manifest.GroupDefinition) bool { return g.Group == p.JSONData.ID })
-		if completed.Settings != nil {
-			if group, err := manifestcompat.GroupDefinition(completed.Settings); err != nil {
-				errs = append(errs, fmt.Errorf("the settings group cannot be converted: %w", err))
-			} else {
-				pm.APIs = append([]manifest.GroupDefinition{group}, pm.APIs...)
-			}
-		}
-	}
-	valid, err := servableManifest(pm)
-	errs = append(errs, err)
-	if valid == nil {
-		p.Plugin = nil
-		return errors.Join(errs...)
-	}
-	p.Plugin = valid
-	p.Settings = completed.Settings
-	return errors.Join(errs...)
+	return pm, errs
 }
 
 // servableManifest is pm with what makes it invalid left out: each API group

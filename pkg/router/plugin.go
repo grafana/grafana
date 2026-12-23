@@ -298,7 +298,7 @@ func loadLocalPluginDefinitions(ctx context.Context, registry sources.Registry, 
 		return nil, fmt.Errorf("error getting list of app plugins: %w", err)
 	}
 	for i := range pluginDefs {
-		loadSettingsManifest(ctx, &pluginDefs[i])
+		preparePluginAPIs(ctx, &pluginDefs[i])
 	}
 	return pluginDefs, nil
 }
@@ -358,9 +358,17 @@ func (pl PluginLoader) prepareBackends(ctx context.Context, pluginDefs []definit
 // Shared plugin metadata affects every group, but sibling manifests must not
 // invalidate each other's handlers and active watches.
 func pluginManifestKeyData(plugin definition.PluginDefinition, m *app.ManifestData, host string) ([]byte, error) {
-	// Deployments can supply the served group independently of the app
-	// manifest, which still provides operator webhooks and other metadata.
-	group := pluginGroup(plugin, m)
+	group, err := pluginGroup(plugin, m)
+	if err != nil {
+		return nil, err
+	}
+	if group != nil {
+		// The group already covers the schemas and routes. Keep only the
+		// projected metadata (including access, roles and operator webhooks).
+		metadata := *m
+		metadata.Versions, metadata.Embed = nil, nil
+		m = &metadata
+	}
 	plugin.Manifests = nil
 	plugin.Plugin = nil
 	if m != nil {
@@ -409,20 +417,23 @@ func (pl PluginLoader) Notify(ctx context.Context) (<-chan struct{}, error) {
 // newPluginBackend builds the backend for one plugin manifest. Its group must be
 // a plugin group (*.ext.grafana.app): plugins may not claim core groups.
 func newPluginBackend(plugin definition.PluginDefinition, manifest *app.ManifestData, client PluginClientProvider, deps PluginDependencies, key []byte) (*PluginBackend, error) {
-	return buildPluginBackend(plugin.JSONData.ID, manifest, pluginGroup(plugin, manifest), client, deps, key, false)
+	group, err := pluginGroup(plugin, manifest)
+	if err != nil {
+		return nil, err
+	}
+	return buildPluginBackend(plugin.JSONData.ID, manifest, group, client, deps, key, false)
 }
 
-// pluginGroup is the group the plugin's PluginManifest declares for the
-// manifest, which the backend serves in preference to converting the manifest.
-// It is nil when the plugin ships no PluginManifest.
-func pluginGroup(plugin definition.PluginDefinition, manifest *app.ManifestData) *manifest.GroupDefinition {
-	if manifest == nil {
-		return nil
+// A stale app manifest must never reintroduce a group dropped during conversion.
+func pluginGroup(plugin definition.PluginDefinition, m *app.ManifestData) (*manifest.GroupDefinition, error) {
+	if m == nil || plugin.Plugin == nil {
+		return nil, nil
 	}
-	if group, ok := plugin.Group(manifest.Group); ok {
-		return &group
+	group, ok := plugin.Group(m.Group)
+	if !ok {
+		return nil, fmt.Errorf("plugin %q does not declare group %q", plugin.Plugin.ID, m.Group)
 	}
-	return nil
+	return &group, nil
 }
 
 // buildPluginBackend is newPluginBackend, where trusted lets the backend serve
@@ -748,9 +759,16 @@ func (e *authOutcomeExchanger) Exchange(ctx context.Context, r authn.TokenExchan
 	return res, err
 }
 
-// loadSettingsManifest describes the plugin's settings API, with the proxy
-// routes it serves, once its manifests are loaded. A plugin manifest's settings
-// group is that API already, completed when the plugin was loaded.
+func preparePluginAPIs(ctx context.Context, plugin *definition.PluginDefinition) {
+	if plugin.Plugin == nil {
+		loadSettingsManifest(ctx, plugin)
+		return
+	}
+	if err := plugin.ApplyPluginManifest(); err != nil {
+		warnPluginOnce(ctx, "router: skipping unsupported plugin APIs", plugin.JSONData.ID, err)
+	}
+}
+
 func loadSettingsManifest(ctx context.Context, plugin *definition.PluginDefinition) {
 	if plugin.Plugin != nil {
 		return

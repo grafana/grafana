@@ -99,8 +99,6 @@ func loadInfo(rootfs fs.FS, jsondata plugins.JSONData, opts Options) (PluginDefi
 		JSONData: jsondata,
 	}
 
-	loadAPIs(rootfs, &info)
-
 	if opts.Schemas {
 		fss, err := fs.Sub(rootfs, "schema")
 		if err != nil {
@@ -119,10 +117,7 @@ func loadInfo(rootfs fs.FS, jsondata plugins.JSONData, opts Options) (PluginDefi
 		}
 	}
 
-	// The settings API is built from the schemas too, so this comes last.
-	if err := info.completePluginManifest(); err != nil {
-		warnOnce("Parts of the plugin manifest are not served", jsondata.ID, err)
-	}
+	loadAPIs(rootfs, &info)
 	if !opts.AppManifest {
 		info.Manifests, info.Settings = nil, nil
 	}
@@ -143,8 +138,7 @@ func loadAPIs(rootfs fs.FS, info *PluginDefinition) {
 	case plugin != nil:
 		info.Plugin = plugin
 		if err := info.ApplyPluginManifest(); err != nil {
-			backend.Logger.Error("Skipping invalid plugin manifest", "pluginId", id, "error", err)
-			info.Plugin = nil
+			warnOnce("Skipping unsupported plugin APIs", id, err)
 		}
 		return
 	}
@@ -159,11 +153,8 @@ func loadAPIs(rootfs fs.FS, info *PluginDefinition) {
 	} else if manifest != nil {
 		info.Manifests = append(info.Manifests, manifest)
 	}
-	// Every plugin has a PluginManifest, whatever it ships. What cannot be
-	// converted is left out of it, and readers of the other fields still see it.
-	var errs []error
-	if info.Plugin, errs = convertPluginManifest(*info); len(errs) > 0 {
-		warnOnce("Parts of the plugin's app manifests are left out of its plugin manifest", id, errors.Join(errs...))
+	if err := info.FillPluginManifest(); err != nil {
+		warnOnce("Parts of the plugin manifest are not served", id, err)
 	}
 }
 

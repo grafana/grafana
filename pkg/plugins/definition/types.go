@@ -19,20 +19,13 @@ type PluginDefinition struct {
 	// NOTE: this will soon be merged into ManifestData (automatically)
 	Schemas map[string]*pluginschema.PluginSchema `json:"schemas,omitempty"`
 
-	// When an app manifest is defined, we can use that
+	// Legacy fields for older readers. ApplyPluginManifest replaces them
+	// with the APIs the router serves, preserving operator webhooks.
 	Manifests []*app.ManifestData `json:"manifests,omitempty"`
+	Settings  *app.ManifestData   `json:"settings,omitempty"`
 
-	// Settings describes an app's settings API, served under the plugin ID: the
-	// app resource and the routes of its resources and proxy subresources. The
-	// loader sets it to the app manifest whose group is the plugin ID, and
-	// LoadSettings completes it, with plugin.json's routes when that declares
-	// no proxy routes.
-	Settings *app.ManifestData `json:"settings,omitempty"`
-
-	// Plugin is the plugin's PluginManifest
-	// This is either loaded from plugin.api.json OR converted from plugin.json + app-sdk-manifest.json
-	// Its settings group is completed from plugin.json and the schemas, so when it is set a reader
-	// can ignore JSONData, Schemas, Manifests and Settings. It is written as plugin.api.json is.
+	// Plugin is authoritative for the plugin's APIs. It comes from plugin.api.json
+	// or, when absent, from plugin.json, schemas and app-sdk-manifest.json.
 	Plugin *manifest.PluginManifest `json:"plugin,omitempty"`
 }
 

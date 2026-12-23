@@ -681,6 +681,13 @@ func TestRemotePluginKeyTracksOnlyServedGroup(t *testing.T) {
 	require.NotEqual(t, before, key(strings.ReplaceAll(testPluginManifest, `"Thing"`, `"Widget"`)))
 }
 
+func TestRemotePluginRejectsUndeclaredGroup(t *testing.T) {
+	entry := testDeploymentWithPluginManifest(t, testPluginManifest)
+	stale := &app.ManifestData{Group: "stale.ext.grafana.app", Versions: []app.ManifestVersion{{Name: "v1", Served: true}}}
+	_, err := newTestRemotePlugins(t, PluginDependencies{}).Backend(entry, stale, false)
+	require.ErrorContains(t, err, "does not declare group")
+}
+
 func TestBuildPluginBackendRejectsMismatchedDeclaredGroup(t *testing.T) {
 	entry := testDeploymentWithPluginManifest(t, testPluginManifest)
 	declared, ok := entry.Definition.Group("appsdktest.ext.grafana.app")
@@ -695,9 +702,13 @@ func TestBuildPluginBackendRejectsMismatchedDeclaredGroup(t *testing.T) {
 func TestPrepareRemotePluginPrefersPluginManifest(t *testing.T) {
 	t.Run("an entry with only a plugin manifest", func(t *testing.T) {
 		entry := testDeploymentWithPluginManifest(t, testPluginManifest)
+		entry.Definition.JSONData = plugins.JSONData{}
 		entry.Definition.Manifests = nil
 
 		PrepareRemotePlugin(t.Context(), &entry.Definition)
+		require.Equal(t, "grafana-appsdktest-app", entry.Definition.JSONData.ID)
+		require.Equal(t, plugins.TypeApp, entry.Definition.JSONData.Type)
+		require.True(t, entry.Definition.JSONData.Backend)
 		require.NotNil(t, entry.Definition.Plugin)
 		require.Len(t, entry.Definition.Manifests, 1)
 		require.Equal(t, "appsdktest.ext.grafana.app", entry.Definition.Manifests[0].Group, "the app manifests are derived from the plugin manifest")
@@ -707,13 +718,21 @@ func TestPrepareRemotePluginPrefersPluginManifest(t *testing.T) {
 
 	// The entry's app manifests can carry what a plugin manifest cannot, such
 	// as an HTTP operator's webhooks.
-	t.Run("an entry's own app manifests are kept", func(t *testing.T) {
+	t.Run("only matching operator metadata is kept", func(t *testing.T) {
 		entry := testDeploymentWithPluginManifest(t, testPluginManifest)
 		entry.Definition.Manifests[0].Operator = &app.ManifestOperatorInfo{URL: "https://operator.example"}
+		entry.Definition.Manifests = append(entry.Definition.Manifests, &app.ManifestData{Group: "stale.ext.grafana.app"})
 
 		PrepareRemotePlugin(t.Context(), &entry.Definition)
 		require.Len(t, entry.Definition.Manifests, 1)
-		require.NotNil(t, entry.Definition.Manifests[0].Operator)
+		backend := remoteBackend(t, newTestRemotePlugins(t, PluginDependencies{}), entry, false)
+		published := publishedManifests([]Backend{backend}, nil)[backend.Group().Name]
+		require.NotNil(t, published)
+		require.NotNil(t, published.Operator)
+		require.Equal(t, "https://operator.example", published.Operator.URL)
+		require.Len(t, published.Versions, 1)
+		require.Len(t, published.Versions[0].Kinds, 1)
+		require.Equal(t, "Thing", published.Versions[0].Kinds[0].Kind)
 		require.NotNil(t, entry.Definition.Settings, "settings come from the plugin manifest")
 	})
 
@@ -776,8 +795,10 @@ func TestPrepareRemotePluginFillsPluginManifest(t *testing.T) {
 	_, ok = entry.Definition.Group("grafana-appsdktest-app")
 	require.True(t, ok, "the settings group is completed")
 	require.NotNil(t, entry.Definition.Settings)
-	require.Len(t, entry.Definition.Manifests, 2, "the app manifests are kept as sent")
+	require.Len(t, entry.Definition.Manifests, 2, "the source can still count skipped groups")
 
 	p := newTestRemotePlugins(t, PluginDependencies{})
+	_, err := p.Backend(entry, entry.Definition.Manifests[1], false)
+	require.ErrorContains(t, err, "does not declare group")
 	require.Equal(t, "appsdktest.ext.grafana.app", remoteBackend(t, p, entry, false).Group().Name)
 }

@@ -13,6 +13,7 @@ import (
 	"github.com/grafana/grafana/pkg/plugins"
 	"github.com/grafana/grafana/pkg/plugins/auth"
 	"github.com/stretchr/testify/require"
+	"k8s.io/kube-openapi/pkg/spec3"
 )
 
 // unreadablePluginJSON is a PluginManifest with a member this plugin SDK does
@@ -101,13 +102,13 @@ func TestApplyPluginManifest(t *testing.T) {
 		require.Equal(t, "test-app", def.Manifests[0].AppName)
 	})
 
-	t.Run("keeps the definition's own app manifests", func(t *testing.T) {
+	t.Run("replaces stale app manifests", func(t *testing.T) {
 		def := decodeDefinition(t, pluginAPIJSON)
 		def.Settings = &app.ManifestData{Group: "test-app"}
 		require.NoError(t, def.ApplyPluginManifest())
 
 		require.Len(t, def.Manifests, 1)
-		require.Equal(t, "stale.ext.grafana.app", def.Manifests[0].Group)
+		require.Equal(t, "things.ext.grafana.app", def.Manifests[0].Group)
 		require.NotEmpty(t, def.Settings.Versions, "settings come from the plugin manifest")
 	})
 
@@ -136,8 +137,6 @@ func TestLoadInfoPluginManifest(t *testing.T) {
 		Routes: []*plugins.Route{{Path: "upstream", Method: http.MethodGet, URL: "https://upstream.example"}},
 	}
 
-	// The settings group is completed as LoadSettings completes it, so a
-	// reader of the manifest needs neither plugin.json nor the schemas.
 	settingsPaths := func(t *testing.T, pm *manifest.PluginManifest) []string {
 		t.Helper()
 		group, ok := PluginDefinition{Plugin: pm}.Group("test-app")
@@ -170,12 +169,12 @@ func TestLoadInfoPluginManifest(t *testing.T) {
 		require.Len(t, info.Manifests, 1)
 		require.Equal(t, "things.ext.grafana.app", info.Manifests[0].Group)
 
-		paths := settingsPaths(t, info.Plugin)
-		require.True(t, hasProxyRoute(paths), "plugin.json's proxy routes are in the manifest: %v", paths)
+		require.False(t, hasProxyRoute(settingsPaths(t, info.Plugin)))
 		group, _ := info.Group("test-app")
 		require.Len(t, group.Versions, 1)
-		require.Equal(t, SettingsAPIVersion, group.Versions[0].Name, "the settings group is the one the settings API serves")
-		require.Equal(t, SettingsAPIVersion, info.Settings.Versions[0].Name)
+		require.Equal(t, "v1", group.Versions[0].Name)
+		require.Equal(t, "v1", info.Settings.Versions[0].Name)
+		require.Contains(t, info.Settings.Versions[0].OpenAPI.Paths, SettingsResourcesRoot+"/test")
 	})
 
 	t.Run("converted from plugin.json and app-sdk-manifest.json", func(t *testing.T) {
@@ -235,6 +234,30 @@ func TestLoadInfoPluginManifest(t *testing.T) {
 		require.Empty(t, info.Manifests)
 		require.Nil(t, info.Settings)
 	})
+}
+
+func TestLegacySettingsRetainExplicitProxyDeclaration(t *testing.T) {
+	// Even an invalid explicit proxy suppresses the fallback from plugin.json.
+	def := appWithRoutes([]*plugins.Route{{Path: "legacy", URL: "https://legacy.example"}})
+	def.Settings = &app.ManifestData{Group: def.JSONData.ID, Versions: []app.ManifestVersion{{
+		Name: SettingsAPIVersion, Served: true,
+		OpenAPI: app.ManifestVersionOpenAPI{Paths: map[string]spec3.PathProps{
+			SettingsProxyRoot + "/bad": {Get: &spec3.Operation{}},
+		}},
+	}}}
+	require.ErrorContains(t, def.FillPluginManifest(), "must declare")
+	require.NotNil(t, def.Plugin)
+	raw, err := json.Marshal(def)
+	require.NoError(t, err)
+
+	var legacy pluginDefinitionFields
+	require.NoError(t, json.Unmarshal(raw, &legacy))
+	old := PluginDefinition(legacy)
+	require.ErrorContains(t, old.LoadSettings(), "must declare")
+	require.Empty(t, settingsPaths(t, old.Settings))
+
+	require.NoError(t, def.ApplyPluginManifest())
+	require.Empty(t, settingsPaths(t, def.Settings))
 }
 
 func TestStableErrorText(t *testing.T) {

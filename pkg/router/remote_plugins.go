@@ -68,7 +68,11 @@ func (p *RemotePlugins) Backend(entry definition.PluginDeployment, manifest *app
 	clients := func(context.Context, string) (plugins.Client, grpcplugin.Client, error) {
 		return p.pluginClients(entry.Host, connectionID, manifest)
 	}
-	backend, err := buildPluginBackend(id, manifest, pluginGroup(entry.Definition, manifest), clients, p.deps, nil, trusted)
+	group, err := pluginGroup(entry.Definition, manifest)
+	if err != nil {
+		return nil, err
+	}
+	backend, err := buildPluginBackend(id, manifest, group, clients, p.deps, nil, trusted)
 	if err != nil {
 		return nil, err
 	}
@@ -125,27 +129,46 @@ func (p *RemotePlugins) Close() {
 	p.closeConnections()
 }
 
-// PrepareRemotePlugin readies a deployment's plugin definition as the router
-// reads a local plugin's, serving as much of it as it can. A PluginManifest,
-// when the entry has one, is preferred: the settings manifest, and the app
-// manifests when the entry sends none, are derived from it. One that belongs to
-// another plugin is dropped. The manifests' deprecated routes are migrated, and
-// an entry without a PluginManifest gets one built from its other fields, as
-// the loader builds one for a local plugin. What cannot be used is logged and
-// left out, and the rest is served.
+// PrepareRemotePlugin converts legacy deployments before projecting the
+// authoritative groups for routing and discovery.
 func PrepareRemotePlugin(ctx context.Context, plugin *definition.PluginDefinition) {
-	if err := plugin.ApplyPluginManifest(); err != nil {
-		warnPluginOnce(ctx, "router: using the app manifests of a plugin whose plugin manifest cannot be used", plugin.JSONData.ID, err)
+	if pm := plugin.Plugin; pm != nil && plugin.JSONData.ID != "" && pm.ID != plugin.JSONData.ID {
+		warnPluginOnce(ctx, "router: ignoring mismatched plugin manifest", plugin.JSONData.ID, fmt.Errorf("manifest plugin ID %q", pm.ID))
 		plugin.Plugin = nil
 	}
-	for _, manifest := range plugin.Manifests {
-		definition.MigrateDeprecatedRoutes(manifest)
+	if plugin.Plugin != nil {
+		preparePluginAPIs(ctx, plugin)
+		return
+	}
+
+	legacy := plugin.Manifests
+	for _, m := range legacy {
+		definition.MigrateDeprecatedRoutes(m)
 	}
 	definition.MigrateDeprecatedRoutes(plugin.Settings)
-	if err := plugin.FillPluginManifest(); err != nil {
-		warnPluginOnce(ctx, "router: parts of the plugin manifest are not served", plugin.JSONData.ID, err)
+	// Core and bridge deployments have no plugin identity.
+	if plugin.JSONData.ID == "" {
+		return
 	}
-	loadSettingsManifest(ctx, plugin)
+	err := plugin.FillPluginManifest()
+	preparePluginAPIs(ctx, plugin)
+	if err == nil {
+		return
+	}
+	warnPluginOnce(ctx, "router: parts of the plugin manifest are not served", plugin.JSONData.ID, err)
+	if plugin.Plugin == nil {
+		return
+	}
+	// Deployment sources count skipped groups when Backend rejects them.
+	// Keep their names for that check without restoring their legacy APIs.
+	for _, m := range legacy {
+		if m == nil {
+			continue
+		}
+		if _, ok := plugin.Group(m.Group); !ok {
+			plugin.Manifests = append(plugin.Manifests, &app.ManifestData{Group: m.Group})
+		}
+	}
 }
 
 // maxManifestBytes bounds a plugin manifest read from a file, which holds the
