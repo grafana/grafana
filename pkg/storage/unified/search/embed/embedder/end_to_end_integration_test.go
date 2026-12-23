@@ -161,7 +161,7 @@ func cosineDistance(a, b []float32) float64 {
 		return 2.0
 	}
 	var dot, normA, normB float64
-	for i := 0; i < n; i++ {
+	for i := range n {
 		x, y := float64(a[i]), float64(b[i])
 		dot += x * y
 		normA += x * x

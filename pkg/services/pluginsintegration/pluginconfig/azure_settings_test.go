@@ -248,7 +248,7 @@ func TestMergeAzureSettingsIsSafeForConcurrentRequests(t *testing.T) {
 	azureAdSettings := &pluginsso.Settings{Values: map[string]any{"token_url": "sso-token-url", "client_id": "sso-client-id"}}
 
 	var wg sync.WaitGroup
-	for i := 0; i < 8; i++ {
+	for range 8 {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
