@@ -2,10 +2,14 @@ package definition
 
 import (
 	"encoding/json"
+	"errors"
+	"net/http"
+	"strings"
 	"testing"
 	"testing/fstest"
 
 	"github.com/grafana/grafana-app-sdk/app"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
 	"github.com/grafana/grafana/pkg/plugins"
 	"github.com/stretchr/testify/require"
 )
@@ -31,19 +35,28 @@ func decodeDefinition(t *testing.T, plugin string) PluginDefinition {
 	return def
 }
 
+func groupNames(pm *manifest.PluginManifest) []string {
+	names := make([]string, 0, len(pm.APIs))
+	for _, api := range pm.APIs {
+		names = append(names, api.Group)
+	}
+	return names
+}
+
 func TestPluginDefinitionPluginManifestJSON(t *testing.T) {
 	t.Run("round trips", func(t *testing.T) {
 		def := decodeDefinition(t, pluginAPIJSON)
 		require.NotNil(t, def.Plugin)
-		require.NoError(t, def.Plugin.Err)
-		require.Equal(t, "test-app", def.Plugin.Manifest.ID)
+		require.Equal(t, "test-app", def.Plugin.ID)
+		require.Equal(t, "test-app", def.JSONData.ID, "the other fields are still read")
+		require.Len(t, def.Manifests, 1)
 
 		raw, err := json.Marshal(def)
 		require.NoError(t, err)
+		require.Contains(t, string(raw), `"kind":"PluginManifest"`, "it is written as plugin.api.json is")
 		var again PluginDefinition
 		require.NoError(t, json.Unmarshal(raw, &again))
-		require.NoError(t, again.Plugin.Err)
-		require.Equal(t, def.Plugin.Manifest, again.Plugin.Manifest)
+		require.Equal(t, def, again)
 
 		group, ok := again.Group("things.ext.grafana.app")
 		require.True(t, ok)
@@ -54,21 +67,19 @@ func TestPluginDefinitionPluginManifestJSON(t *testing.T) {
 
 	// A deployment list is decoded as a whole, so one entry whose manifest
 	// this router cannot read must not fail the others.
-	t.Run("an unreadable manifest is kept as an error", func(t *testing.T) {
+	t.Run("an unreadable manifest is dropped", func(t *testing.T) {
 		def := decodeDefinition(t, unreadablePluginJSON)
-		require.NotNil(t, def.Plugin)
-		require.Error(t, def.Plugin.Err)
+		require.Nil(t, def.Plugin)
 		require.Len(t, def.Manifests, 1, "the app manifests are still read")
-		_, ok := def.Group("things.ext.grafana.app")
-		require.False(t, ok)
 
-		_, err := json.Marshal(def)
-		require.Error(t, err, "an unreadable manifest is not written back as an empty one")
+		raw, err := json.Marshal(def)
+		require.NoError(t, err)
+		require.NotContains(t, string(raw), `"plugin"`)
 	})
 
 	t.Run("no plugin manifest", func(t *testing.T) {
 		var def PluginDefinition
-		require.NoError(t, json.Unmarshal([]byte(`{"jsonData":{"id":"test-app"},"manifests":[`+staleManifestJSON+`]}`), &def))
+		require.NoError(t, json.Unmarshal([]byte(`{"jsonData":{"id":"test-app"},"plugin":null,"manifests":[`+staleManifestJSON+`]}`), &def))
 		require.Nil(t, def.Plugin)
 		raw, err := json.Marshal(def)
 		require.NoError(t, err)
@@ -77,32 +88,35 @@ func TestPluginDefinitionPluginManifestJSON(t *testing.T) {
 }
 
 func TestApplyPluginManifest(t *testing.T) {
-	t.Run("replaces the app manifests and settings", func(t *testing.T) {
+	t.Run("derives the app manifests and settings", func(t *testing.T) {
 		def := decodeDefinition(t, pluginAPIJSON)
-		def.Settings = &app.ManifestData{Group: "test-app"}
+		def.Manifests = nil
 		require.NoError(t, def.ApplyPluginManifest())
 
 		require.NotNil(t, def.Settings)
 		require.Equal(t, "test-app", def.Settings.Group)
-		require.NotEmpty(t, def.Settings.Versions, "settings come from the plugin manifest")
 		require.Len(t, def.Manifests, 1)
 		require.Equal(t, "things.ext.grafana.app", def.Manifests[0].Group)
 		require.Equal(t, "test-app", def.Manifests[0].AppName)
 	})
 
-	t.Run("an unreadable manifest leaves the definition alone", func(t *testing.T) {
-		def := decodeDefinition(t, unreadablePluginJSON)
-		require.Error(t, def.ApplyPluginManifest())
+	t.Run("keeps the definition's own app manifests", func(t *testing.T) {
+		def := decodeDefinition(t, pluginAPIJSON)
+		def.Settings = &app.ManifestData{Group: "test-app"}
+		require.NoError(t, def.ApplyPluginManifest())
+
 		require.Len(t, def.Manifests, 1)
 		require.Equal(t, "stale.ext.grafana.app", def.Manifests[0].Group)
+		require.NotEmpty(t, def.Settings.Versions, "settings come from the plugin manifest")
 	})
 
 	t.Run("another plugin's manifest leaves the definition alone", func(t *testing.T) {
 		def := decodeDefinition(t, pluginAPIJSON)
+		def.Manifests = nil
 		def.JSONData.ID = "other-app"
 		require.ErrorContains(t, def.ApplyPluginManifest(), "does not match plugin")
-		require.Len(t, def.Manifests, 1)
-		require.Equal(t, "stale.ext.grafana.app", def.Manifests[0].Group)
+		require.Empty(t, def.Manifests)
+		require.Nil(t, def.Settings)
 	})
 
 	t.Run("no plugin manifest", func(t *testing.T) {
@@ -112,36 +126,112 @@ func TestApplyPluginManifest(t *testing.T) {
 	})
 }
 
-func TestLoadInfoKeepsPluginManifest(t *testing.T) {
-	legacy := `{"apiVersion":"apps.grafana.app/v1alpha2","kind":"AppManifest","spec":{"appName":"legacy","group":"legacy.ext.grafana.app","versions":[]}}`
+func TestLoadInfoPluginManifest(t *testing.T) {
+	legacy := `{"apiVersion":"apps.grafana.app/v1alpha2","kind":"AppManifest","spec":{"appName":"test-app","group":"legacy.ext.grafana.app","versions":[{"name":"v1","served":true}]}}`
+	app := plugins.JSONData{
+		ID:     "test-app",
+		Type:   plugins.TypeApp,
+		Name:   "Test App",
+		Routes: []*plugins.Route{{Path: "upstream", Method: http.MethodGet, URL: "https://upstream.example"}},
+	}
+
+	// The settings group is completed as LoadSettings completes it, so a
+	// reader of the manifest needs neither plugin.json nor the schemas.
+	settingsPaths := func(t *testing.T, pm *manifest.PluginManifest) []string {
+		t.Helper()
+		group, ok := PluginDefinition{Plugin: pm}.Group("test-app")
+		require.True(t, ok, "the manifest has a settings group")
+		var paths []string
+		for _, version := range group.Versions {
+			for path := range version.OpenAPI.Paths {
+				paths = append(paths, path)
+			}
+		}
+		return paths
+	}
+	hasProxyRoute := func(paths []string) bool {
+		for _, path := range paths {
+			if strings.HasPrefix(path, SettingsProxyRoot+"/upstream") {
+				return true
+			}
+		}
+		return false
+	}
 
 	t.Run("plugin.api.json is kept and preferred", func(t *testing.T) {
 		info, err := loadInfo(fstest.MapFS{
 			pluginAPIManifestFile: &fstest.MapFile{Data: []byte(pluginAPIJSON)},
 			appSDKManifestFile:    &fstest.MapFile{Data: []byte(legacy)},
-		}, plugins.JSONData{ID: "test-app"}, Options{AppManifest: true})
+		}, app, Options{AppManifest: true})
 		require.NoError(t, err)
 		require.NotNil(t, info.Plugin)
-		require.Equal(t, "test-app", info.Plugin.Manifest.ID)
+		require.ElementsMatch(t, []string{"test-app", "things.ext.grafana.app"}, groupNames(info.Plugin))
 		require.Len(t, info.Manifests, 1)
 		require.Equal(t, "things.ext.grafana.app", info.Manifests[0].Group)
+
+		paths := settingsPaths(t, info.Plugin)
+		require.True(t, hasProxyRoute(paths), "plugin.json's proxy routes are in the manifest: %v", paths)
+		group, _ := info.Group("test-app")
+		require.Len(t, group.Versions, 1)
+		require.Equal(t, SettingsAPIVersion, group.Versions[0].Name, "the settings group is the one the settings API serves")
+		require.Equal(t, SettingsAPIVersion, info.Settings.Versions[0].Name)
+	})
+
+	t.Run("converted from plugin.json and app-sdk-manifest.json", func(t *testing.T) {
+		info, err := loadInfo(manifestFS(legacy), app, Options{AppManifest: true})
+		require.NoError(t, err)
+		require.NotNil(t, info.Plugin)
+		require.Equal(t, "test-app", info.Plugin.ID)
+		require.Equal(t, "Test App", info.Plugin.Title)
+		require.ElementsMatch(t, []string{"test-app", "legacy.ext.grafana.app"}, groupNames(info.Plugin))
+		require.True(t, hasProxyRoute(settingsPaths(t, info.Plugin)))
+
+		require.Len(t, info.Manifests, 1, "the app manifests are kept as loaded")
+		require.Equal(t, "legacy.ext.grafana.app", info.Manifests[0].Group)
+	})
+
+	t.Run("converted from plugin.json alone", func(t *testing.T) {
+		info, err := loadInfo(fstest.MapFS{}, app, Options{AppManifest: true})
+		require.NoError(t, err)
+		require.NotNil(t, info.Plugin)
+		require.Equal(t, []string{"test-app"}, groupNames(info.Plugin))
+		require.Empty(t, info.Manifests)
+	})
+
+	t.Run("a plugin other than an app", func(t *testing.T) {
+		ds := plugins.JSONData{ID: "test-datasource", Type: plugins.TypeDataSource, Name: "Test"}
+		info, err := loadInfo(fstest.MapFS{}, ds, Options{AppManifest: true})
+		require.NoError(t, err)
+		require.Nil(t, info.Plugin, "it declares no API")
+
+		info, err = loadInfo(manifestFS(legacy), ds, Options{AppManifest: true})
+		require.NoError(t, err)
+		require.NotNil(t, info.Plugin)
+		require.Equal(t, []string{"legacy.ext.grafana.app"}, groupNames(info.Plugin))
 	})
 
 	t.Run("an invalid plugin.api.json is skipped", func(t *testing.T) {
+		other := app
+		other.ID = "other-app"
 		info, err := loadInfo(fstest.MapFS{
 			pluginAPIManifestFile: &fstest.MapFile{Data: []byte(pluginAPIJSON)},
-		}, plugins.JSONData{ID: "other-app"}, Options{AppManifest: true})
+		}, other, Options{AppManifest: true})
 		require.NoError(t, err)
 		require.Nil(t, info.Plugin)
 		require.Empty(t, info.Manifests)
 		require.Nil(t, info.Settings)
 	})
 
-	t.Run("app-sdk-manifest.json alone", func(t *testing.T) {
-		info, err := loadInfo(manifestFS(legacy), plugins.JSONData{ID: "test-app"}, Options{AppManifest: true})
+	t.Run("no manifests asked for", func(t *testing.T) {
+		info, err := loadInfo(manifestFS(legacy), app, Options{})
 		require.NoError(t, err)
 		require.Nil(t, info.Plugin)
-		require.Len(t, info.Manifests, 1)
-		require.Equal(t, "legacy.ext.grafana.app", info.Manifests[0].Group)
+		require.Empty(t, info.Manifests)
 	})
+}
+
+func TestStableErrorText(t *testing.T) {
+	a, b := errors.New("a"), errors.New("b")
+	require.Equal(t, StableErrorText(errors.Join(a, b)), StableErrorText(errors.Join(b, a)))
+	require.NotEqual(t, StableErrorText(errors.Join(a, b)), StableErrorText(a))
 }

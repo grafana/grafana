@@ -659,7 +659,7 @@ func testDeploymentWithPluginManifest(t *testing.T, plugin string) definition.Pl
 func TestRemotePluginsPrefersPluginManifest(t *testing.T) {
 	p := newTestRemotePlugins(t, PluginDependencies{})
 	entry := testDeploymentWithPluginManifest(t, testPluginManifest)
-	require.NoError(t, entry.Definition.Plugin.Err)
+	require.NotNil(t, entry.Definition.Plugin)
 
 	backend := remoteBackend(t, p, entry, false)
 	require.Contains(t, backend.def.Kinds, "Thing", "the declared group is served, not one converted from the app manifest")
@@ -680,13 +680,41 @@ func TestBuildPluginBackendRejectsMismatchedDeclaredGroup(t *testing.T) {
 }
 
 func TestPrepareRemotePluginPrefersPluginManifest(t *testing.T) {
-	entry := testDeploymentWithPluginManifest(t, testPluginManifest)
-	entry.Definition.Manifests[0].Group = "stale.ext.grafana.app"
+	t.Run("an entry with only a plugin manifest", func(t *testing.T) {
+		entry := testDeploymentWithPluginManifest(t, testPluginManifest)
+		entry.Definition.Manifests = nil
 
-	PrepareRemotePlugin(t.Context(), &entry.Definition)
-	require.NotNil(t, entry.Definition.Plugin)
-	require.Len(t, entry.Definition.Manifests, 1)
-	require.Equal(t, "appsdktest.ext.grafana.app", entry.Definition.Manifests[0].Group, "the app manifests are derived from the plugin manifest")
+		PrepareRemotePlugin(t.Context(), &entry.Definition)
+		require.NotNil(t, entry.Definition.Plugin)
+		require.Len(t, entry.Definition.Manifests, 1)
+		require.Equal(t, "appsdktest.ext.grafana.app", entry.Definition.Manifests[0].Group, "the app manifests are derived from the plugin manifest")
+		require.NotNil(t, entry.Definition.Settings)
+		require.Equal(t, "grafana-appsdktest-app", entry.Definition.Settings.Group)
+	})
+
+	// The entry's app manifests can carry what a plugin manifest cannot, such
+	// as an HTTP operator's webhooks.
+	t.Run("an entry's own app manifests are kept", func(t *testing.T) {
+		entry := testDeploymentWithPluginManifest(t, testPluginManifest)
+		entry.Definition.Manifests[0].Operator = &app.ManifestOperatorInfo{URL: "https://operator.example"}
+
+		PrepareRemotePlugin(t.Context(), &entry.Definition)
+		require.Len(t, entry.Definition.Manifests, 1)
+		require.NotNil(t, entry.Definition.Manifests[0].Operator)
+		require.NotNil(t, entry.Definition.Settings, "settings come from the plugin manifest")
+	})
+
+	// The publisher completed the settings group, so the router does not
+	// derive it again from plugin.json.
+	t.Run("the settings group is served as declared", func(t *testing.T) {
+		entry := testDeploymentWithPluginManifest(t, testPluginManifest)
+		entry.Definition.JSONData.Routes = []*plugins.Route{{Path: "upstream", URL: "https://upstream.example"}}
+
+		PrepareRemotePlugin(t.Context(), &entry.Definition)
+		for path := range entry.Definition.Settings.Versions[0].OpenAPI.Paths {
+			require.NotContains(t, path, "/proxy/")
+		}
+	})
 }
 
 // A deployment written by a newer plugin SDK still serves, from its app
@@ -697,7 +725,7 @@ func TestPrepareRemotePluginFallsBackFromUnreadablePluginManifest(t *testing.T) 
 		"kind": "PluginManifest",
 		"spec": {"id": "grafana-appsdktest-app", "server": true, "notYetKnown": true}
 	}`)
-	require.Error(t, entry.Definition.Plugin.Err)
+	require.Nil(t, entry.Definition.Plugin, "the entry is decoded without it")
 
 	PrepareRemotePlugin(t.Context(), &entry.Definition)
 	require.Nil(t, entry.Definition.Plugin)

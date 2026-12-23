@@ -99,53 +99,69 @@ func loadInfo(rootfs fs.FS, jsondata plugins.JSONData, opts Options) (PluginDefi
 	}
 
 	if opts.AppManifest {
-		// A malformed manifest must not take down every other plugin's API:
-		// this runs during server startup via DI, so serve the plugin
-		// without its manifest kinds instead of failing the whole load.
-		plugin, err := LoadPluginManifest(rootfs, jsondata.ID)
-		switch {
-		case err != nil:
-			backend.Logger.Error("Skipping invalid plugin manifest", "pluginId", jsondata.ID, "error", err)
-		case plugin != nil:
-			info.Plugin = &PluginManifest{Manifest: *plugin}
-			if err := info.ApplyPluginManifest(); err != nil {
-				backend.Logger.Error("Skipping invalid plugin manifest", "pluginId", jsondata.ID, "error", err)
-				info.Plugin = nil
-			}
-		default:
-			manifest, err := LoadManifest(rootfs)
-			if err != nil {
-				backend.Logger.Error("Skipping invalid app manifest", "pluginId", jsondata.ID, "error", err)
-			}
-			if manifest != nil && manifest.Group == jsondata.ID {
-				// It describes the settings API, not an API of its own.
-				info.Settings = manifest
-			} else if manifest != nil {
-				info.Manifests = append(info.Manifests, manifest)
+		loadAPIs(rootfs, &info)
+	}
+
+	if opts.Schemas {
+		fss, err := fs.Sub(rootfs, "schema")
+		if err != nil {
+			return info, fmt.Errorf("error accessing plugin fs %s: %w", jsondata.ID, err)
+		}
+
+		p := pluginschema.NewSchemaProvider(fss)
+		schema, err := p.Get("v0alpha1")
+		if err != nil {
+			return info, fmt.Errorf("error loading schema %s: %w", jsondata.ID, err)
+		}
+		if !schema.IsZero() {
+			info.Schemas = map[string]*pluginschema.PluginSchema{
+				"v0alpha1": schema,
 			}
 		}
 	}
 
-	if !opts.Schemas {
-		return info, nil
-	}
-
-	fss, err := fs.Sub(rootfs, "schema")
-	if err != nil {
-		return info, fmt.Errorf("error accessing plugin fs %s: %w", jsondata.ID, err)
-	}
-
-	p := pluginschema.NewSchemaProvider(fss)
-	schema, err := p.Get("v0alpha1")
-	if err != nil {
-		return info, fmt.Errorf("error loading schema %s: %w", jsondata.ID, err)
-	}
-	if !schema.IsZero() {
-		info.Schemas = map[string]*pluginschema.PluginSchema{
-			"v0alpha1": schema,
-		}
+	// The settings API is built from the schemas too, so this comes last.
+	if err := info.completePluginManifest(); err != nil {
+		warnOnce("Parts of the plugin settings manifest are not served", jsondata.ID, err)
 	}
 	return info, nil
+}
+
+// loadAPIs reads the APIs a plugin declares into info. A malformed manifest
+// must not take down every other plugin's API: this runs during server startup
+// via DI, so the plugin is served without its manifest kinds instead of
+// failing the whole load.
+func loadAPIs(rootfs fs.FS, info *PluginDefinition) {
+	id := info.JSONData.ID
+	plugin, err := LoadPluginManifest(rootfs, id)
+	switch {
+	case err != nil:
+		backend.Logger.Error("Skipping invalid plugin manifest", "pluginId", id, "error", err)
+		return
+	case plugin != nil:
+		info.Plugin = plugin
+		if err := info.ApplyPluginManifest(); err != nil {
+			backend.Logger.Error("Skipping invalid plugin manifest", "pluginId", id, "error", err)
+			info.Plugin = nil
+		}
+		return
+	}
+
+	manifest, err := LoadManifest(rootfs)
+	if err != nil {
+		backend.Logger.Error("Skipping invalid app manifest", "pluginId", id, "error", err)
+	}
+	if manifest != nil && manifest.Group == id {
+		// It describes the settings API, not an API of its own.
+		info.Settings = manifest
+	} else if manifest != nil {
+		info.Manifests = append(info.Manifests, manifest)
+	}
+	// Readers that have moved to the PluginManifest read it whatever the
+	// plugin ships. Without one, they use the other fields.
+	if info.Plugin, err = convertPluginManifest(*info); err != nil {
+		warnOnce("The plugin's app manifests cannot be converted to a plugin manifest", id, err)
+	}
 }
 
 // LoadManifests returns the API groups a plugin ships at the root of its files.

@@ -128,9 +128,10 @@ func (p *RemotePlugins) Close() {
 
 // PrepareRemotePlugin readies a deployment's plugin definition as the router
 // reads a local plugin's. A PluginManifest, when the entry has one, is
-// preferred: the app manifests are derived from it. One this router cannot read
-// is dropped, and the entry's own app manifests are used. It then migrates the
-// manifests' deprecated routes and loads the settings manifest.
+// preferred: the settings manifest, and the app manifests when the entry sends
+// none, are derived from it. One that belongs to another plugin is dropped, and
+// the entry's own app manifests are used. It then migrates the manifests'
+// deprecated routes and, without a PluginManifest, loads the settings manifest.
 func PrepareRemotePlugin(ctx context.Context, plugin *definition.PluginDefinition) {
 	if err := plugin.ApplyPluginManifest(); err != nil {
 		logging.FromContext(ctx).Warn("router: using the app manifests of a plugin whose plugin manifest cannot be read",
