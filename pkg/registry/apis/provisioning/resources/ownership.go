@@ -58,15 +58,46 @@ func TakeoverAllowlistFromContext(ctx context.Context) *TakeoverAllowlist {
 	return v
 }
 
+// RepoRef identifies the repository that asks to write a resource.
+type RepoRef struct {
+	Name string
+	UID  string
+}
+
+func (r RepoRef) manager() utils.ManagerProperties {
+	return utils.ManagerProperties{Kind: utils.ManagerKindRepo, Identity: r.Name}
+}
+
+// TakeoverMark returns the takeoverBy annotation value that lets the repository take over a resource.
+// The mark holds the repository UID, so a new repository with a reused name cannot use an old mark.
+func TakeoverMark(repo RepoRef) string {
+	return string(utils.ManagerKindRepo) + ":" + repo.Name + "@" + repo.UID
+}
+
+// takeoverAllowed reports whether the repository may claim an unmanaged resource.
+// A migration allowlist entry or a takeoverBy mark for the repository allows it.
+func takeoverAllowed(ctx context.Context, existing *unstructured.Unstructured, id ResourceIdentifier, repo RepoRef) bool {
+	if allowlist := TakeoverAllowlistFromContext(ctx); allowlist != nil && allowlist.Contains(id) {
+		return true
+	}
+	if repo.UID == "" {
+		return false
+	}
+	mark := existing.GetAnnotations()[utils.AnnoKeyTakeoverBy]
+	return mark != "" && mark == TakeoverMark(repo)
+}
+
 // CheckResourceOwnership validates that the requesting manager can modify the existing resource.
 // Returns an error if the existing resource is owned by a different manager that doesn't allow edits.
 // If existingResource is nil, no ownership conflict exists (new resource).
 // Unmanaged resources (no manager annotations) are rejected unless their identifier
-// appears in the takeover allowlist stored in ctx (set during migration).
-func CheckResourceOwnership(ctx context.Context, existingResource *unstructured.Unstructured, resourceName string, requestingManager utils.ManagerProperties) error {
+// appears in the takeover allowlist stored in ctx (set during migration),
+// or they carry a takeoverBy mark for the requesting repository (name and UID).
+func CheckResourceOwnership(ctx context.Context, existingResource *unstructured.Unstructured, resourceName string, repo RepoRef) error {
 	if existingResource == nil {
 		return nil
 	}
+	requestingManager := repo.manager()
 
 	existingMeta, err := utils.MetaAccessor(existingResource)
 	if err != nil {
@@ -75,12 +106,10 @@ func CheckResourceOwnership(ctx context.Context, existingResource *unstructured.
 
 	currentManager, hasManager := existingMeta.GetManagerProperties()
 	if !hasManager {
-		if allowlist := TakeoverAllowlistFromContext(ctx); allowlist != nil {
-			gvk := existingResource.GroupVersionKind()
-			id := ResourceIdentifier{Name: resourceName, Group: gvk.Group, Kind: gvk.Kind}
-			if allowlist.Contains(id) {
-				return nil
-			}
+		gvk := existingResource.GroupVersionKind()
+		id := ResourceIdentifier{Name: resourceName, Group: gvk.Group, Kind: gvk.Kind}
+		if takeoverAllowed(ctx, existingResource, id, repo) {
+			return nil
 		}
 		return NewResourceUnmanagedConflictError(resourceName, requestingManager)
 	}

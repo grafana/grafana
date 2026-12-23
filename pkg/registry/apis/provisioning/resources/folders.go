@@ -309,17 +309,17 @@ func (fm *FolderManager) EnsureFolderExists(ctx context.Context, folder Folder, 
 	if err == nil {
 		current, ok := obj.GetAnnotations()[utils.AnnoKeyManagerIdentity]
 		// takeover is set when the folder exists but is unmanaged and the
-		// migration allowlist permits claiming it. In that case we stamp repo
+		// migration allowlist or a takeoverBy mark permits claiming it. In that case we stamp repo
 		// ownership and force an update so the previously unmanaged folder
 		// becomes managed by this repository.
 		takeover := false
 		if !ok {
 			// EnsureFolderExists is the ownership gate for folders, so it must
-			// honour the same takeover allowlist as CheckResourceOwnership does
-			// for other resources. Without this, a selective migrate of a
+			// honour the same takeover rules (allowlist or takeoverBy mark) as
+			// CheckResourceOwnership does for other resources. Without this, a selective migrate of a
 			// resource living under a pre-existing unmanaged folder can never
 			// create its parent.
-			if !folderTakeoverAllowed(ctx, folder.ID) {
+			if !folderTakeoverAllowed(ctx, obj, folder.ID, RepoRef{Name: cfg.Name, UID: string(cfg.GetUID())}) {
 				return NewResourceUnmanagedConflictError(folder.ID, utils.ManagerProperties{
 					Kind:     utils.ManagerKindRepo,
 					Identity: cfg.Name,
@@ -430,10 +430,10 @@ func (fm *FolderManager) EnsureFolderExists(ctx context.Context, folder Folder, 
 			current, ok := obj.GetAnnotations()[utils.AnnoKeyManagerIdentity]
 			if !ok {
 				// Another sync raced us to create the folder, but it landed
-				// unmanaged. Honour the migration allowlist here too, mirroring
+				// unmanaged. Honour the allowlist and the takeoverBy mark here too, mirroring
 				// the primary path above, otherwise a concurrent migrate could
 				// still reject a folder we are allowed to take over.
-				if !folderTakeoverAllowed(ctx, folder.ID) {
+				if !folderTakeoverAllowed(ctx, obj, folder.ID, RepoRef{Name: cfg.Name, UID: string(cfg.GetUID())}) {
 					return NewResourceUnmanagedConflictError(folder.ID, utils.ManagerProperties{
 						Kind:     utils.ManagerKindRepo,
 						Identity: cfg.Name,
@@ -472,20 +472,16 @@ func mapFolderWriteError(folder Folder, err error, wrap string) error {
 	}
 }
 
-// folderTakeoverAllowed reports whether the migration takeover allowlist stored
-// in ctx permits claiming the given unmanaged folder. It mirrors the allowlist
-// gate in CheckResourceOwnership so folders and other resources share the same
-// takeover semantics during migration.
-func folderTakeoverAllowed(ctx context.Context, folderID string) bool {
-	allowlist := TakeoverAllowlistFromContext(ctx)
-	if allowlist == nil {
-		return false
-	}
-	return allowlist.Contains(ResourceIdentifier{
+// folderTakeoverAllowed reports whether the repository may claim the given
+// unmanaged folder. It uses the same check as CheckResourceOwnership, so folders
+// and other resources share the same takeover semantics.
+func folderTakeoverAllowed(ctx context.Context, existing *unstructured.Unstructured, folderID string, repo RepoRef) bool {
+	id := ResourceIdentifier{
 		Name:  folderID,
 		Group: FolderResource.Group,
 		Kind:  FolderKind.Kind,
-	})
+	}
+	return takeoverAllowed(ctx, existing, id, repo)
 }
 
 // claimUnmanagedFolder stamps repo ownership and the metadata-backed properties

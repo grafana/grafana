@@ -1105,6 +1105,7 @@ func TestEnsureFolderExists_DuplicateErrorCompatibility(t *testing.T) {
 // folder can never create its parent.
 func TestEnsureFolderExists_TakeoverAllowlist(t *testing.T) {
 	const repoName = "repo-a"
+	const repoUID = "repo-a-uid"
 	const folderID = "folder-id"
 
 	newRepo := func(t *testing.T) *repository.MockReaderWriter {
@@ -1112,6 +1113,7 @@ func TestEnsureFolderExists_TakeoverAllowlist(t *testing.T) {
 			ObjectMeta: metav1.ObjectMeta{
 				Name:      repoName,
 				Namespace: "default",
+				UID:       repoUID,
 			},
 			Spec: provisioning.RepositorySpec{
 				Sync: provisioning.SyncOptions{Target: provisioning.SyncTargetTypeFolder},
@@ -1180,6 +1182,78 @@ func TestEnsureFolderExists_TakeoverAllowlist(t *testing.T) {
 		require.Equal(t, repoName, manager, "the claimed folder should be managed by this repository")
 		title, _, _ := unstructured.NestedString(updatedObj.Object, "spec", "title")
 		require.Equal(t, "New Title", title)
+	})
+
+	markedFolder := func(name, mark string) *unstructured.Unstructured {
+		folder := unmanagedFolder(name, "Existing Title")
+		folder.SetAnnotations(map[string]string{utils.AnnoKeyTakeoverBy: mark})
+		return folder
+	}
+
+	t.Run("claims unmanaged folder that is marked for this repository", func(t *testing.T) {
+		repo := newRepo(t)
+
+		var updatedObj *unstructured.Unstructured
+		client := &fakeDynamicResourceClient{
+			getFn: func(name string) (*unstructured.Unstructured, error) {
+				return markedFolder(name, TakeoverMark(RepoRef{Name: repoName, UID: repoUID})), nil
+			},
+			updateFn: func(obj *unstructured.Unstructured) (*unstructured.Unstructured, error) {
+				updatedObj = obj.DeepCopy()
+				return obj, nil
+			},
+		}
+
+		fm := NewFolderManager(repo, client, NewEmptyFolderTree(), FolderKind)
+		err := fm.EnsureFolderExists(t.Context(), Folder{ID: folderID, Title: "New Title", Path: "Testing/"}, "")
+
+		require.NoError(t, err)
+		require.Equal(t, []string{folderID}, client.updateCalls)
+		require.NotNil(t, updatedObj)
+		require.Equal(t, repoName, updatedObj.GetAnnotations()[utils.AnnoKeyManagerIdentity])
+	})
+
+	t.Run("rejects unmanaged folder that is marked for another repository", func(t *testing.T) {
+		repo := newRepo(t)
+		client := &fakeDynamicResourceClient{
+			getFn: func(name string) (*unstructured.Unstructured, error) {
+				return markedFolder(name, TakeoverMark(RepoRef{Name: "other-repo", UID: "other-uid"})), nil
+			},
+		}
+
+		fm := NewFolderManager(repo, client, NewEmptyFolderTree(), FolderKind)
+		err := fm.EnsureFolderExists(t.Context(), Folder{ID: folderID, Title: "New Title"}, "")
+
+		var unmanagedErr *ResourceUnmanagedConflictError
+		require.True(t, errors.As(err, &unmanagedErr))
+		require.Empty(t, client.updateCalls)
+	})
+
+	t.Run("claims marked folder on the create-then-already-exists race path", func(t *testing.T) {
+		repo := newRepo(t)
+
+		var getCount int
+		client := &fakeDynamicResourceClient{
+			getFn: func(name string) (*unstructured.Unstructured, error) {
+				getCount++
+				if getCount == 1 {
+					return nil, apierrors.NewNotFound(schema.GroupResource{Group: "folder.grafana.app", Resource: "folders"}, name)
+				}
+				return markedFolder(name, TakeoverMark(RepoRef{Name: repoName, UID: repoUID})), nil
+			},
+			createFn: func(_ *unstructured.Unstructured) (*unstructured.Unstructured, error) {
+				return nil, apierrors.NewAlreadyExists(schema.GroupResource{Group: "folder.grafana.app", Resource: "folders"}, folderID)
+			},
+			updateFn: func(obj *unstructured.Unstructured) (*unstructured.Unstructured, error) {
+				return obj, nil
+			},
+		}
+
+		fm := NewFolderManager(repo, client, NewEmptyFolderTree(), FolderKind)
+		err := fm.EnsureFolderExists(t.Context(), Folder{ID: folderID, Title: "New Title", Path: "Testing/"}, "")
+
+		require.NoError(t, err)
+		require.Equal(t, []string{folderID}, client.updateCalls)
 	})
 
 	t.Run("rejects unmanaged folder when there is no allowlist", func(t *testing.T) {
