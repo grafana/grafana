@@ -14,6 +14,7 @@ import (
 	"github.com/grafana/grafana/pkg/infra/db"
 	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/services/annotations"
+	"github.com/grafana/grafana/pkg/services/sqlstore"
 	"github.com/grafana/grafana/pkg/setting"
 	"github.com/grafana/grafana/pkg/util/testutil"
 )
@@ -182,6 +183,112 @@ func TestIntegrationOldAnnotationsAreDeletedFirst(t *testing.T) {
 		return nil
 	})
 	require.NoError(t, err)
+}
+
+func TestIntegrationMaxAgeCleanup(t *testing.T) {
+	testutil.SkipIntegrationTestInShortMode(t)
+
+	const day = 24 * time.Hour
+	settings := annotations.CleanupSettings{
+		Alerting: setting.AnnotationCleanupSettings{MaxAge: 2 * day},
+		API:      setting.AnnotationCleanupSettings{MaxAge: 15 * day},
+		// Dashboard has no max age, so its annotations are kept.
+	}
+
+	for _, batchSize := range []int64{1, 2, 100} {
+		t.Run("batch size "+strconv.FormatInt(batchSize, 10), func(t *testing.T) {
+			store := db.InitTestDB(t) //nolint:staticcheck // legacy shared-DB test setup; migrate to NewTestStore
+			// IDs and ages are deliberately not in the same order.
+			insertAnnotations(t, store,
+				annotations.Item{ID: 1, DashboardID: 1, Created: createdAgo(10 * day)}, //nolint:staticcheck // Exercise legacy field compatibility.
+				annotations.Item{ID: 2, AlertID: 10, Created: createdAgo(10 * day)},
+				annotations.Item{ID: 3, AlertID: 10, Created: createdAgo(time.Hour)},
+				annotations.Item{ID: 4, AlertID: 10, Created: createdAgo(20 * day)},
+				annotations.Item{ID: 5, Created: createdAgo(10 * day)},
+				annotations.Item{ID: 6, Created: createdAgo(20 * day)},
+				annotations.Item{ID: 7, AlertID: 10, Created: createdAgo(3 * day)},
+			)
+
+			cfg := setting.NewCfg()
+			cfg.AnnotationCleanupJobBatchSize = batchSize
+			affected, _, err := ProvideCleanupService(store, cfg).Run(t.Context(), settings)
+			require.NoError(t, err)
+			assert.Equal(t, int64(4), affected)
+			assert.Equal(t, []int64{1, 3, 5}, annotationIDs(t, store))
+		})
+	}
+}
+
+func TestIntegrationMaxAgeCleanupContinuesAfterLastID(t *testing.T) {
+	testutil.SkipIntegrationTestInShortMode(t)
+
+	old := createdAgo(10 * 24 * time.Hour)
+	store := db.InitTestDB(t) //nolint:staticcheck // legacy shared-DB test setup; migrate to NewTestStore
+	insertAnnotations(t, store,
+		annotations.Item{ID: 2, AlertID: 10, Created: old},
+		annotations.Item{ID: 3, AlertID: 10, Created: old},
+	)
+
+	cfg := setting.NewCfg()
+	cfg.AnnotationCleanupJobBatchSize = 1
+	maxAge := setting.AnnotationCleanupSettings{MaxAge: 24 * time.Hour}
+	cleaner := NewXormStore(cfg, log.NewNopLogger(), &afterFirstBatchDB{DB: store, fn: func() {
+		insertAnnotations(t, store, annotations.Item{ID: 1, AlertID: 10, Created: old})
+	}}, nil, nil, nil)
+
+	_, err := cleaner.CleanAnnotations(t.Context(), maxAge, alertAnnotationType)
+	require.NoError(t, err)
+	assert.Equal(t, []int64{1}, annotationIDs(t, store), "a run must not read IDs it has already passed")
+
+	_, err = cleaner.CleanAnnotations(t.Context(), maxAge, alertAnnotationType)
+	require.NoError(t, err)
+	assert.Empty(t, annotationIDs(t, store), "the next run starts from the beginning")
+}
+
+// afterFirstBatchDB calls fn once, after the first batch. A batch is two sessions: select, then delete.
+type afterFirstBatchDB struct {
+	db.DB
+	sessions int
+	fn       func()
+}
+
+func (d *afterFirstBatchDB) WithDbSession(ctx context.Context, callback sqlstore.DBTransactionFunc) error {
+	err := d.DB.WithDbSession(ctx, callback)
+	d.sessions++
+	if d.sessions == 2 {
+		d.fn()
+	}
+	return err
+}
+
+func createdAgo(age time.Duration) int64 {
+	return time.Now().Add(-age).UnixMilli()
+}
+
+func insertAnnotations(t *testing.T, store db.DB, items ...annotations.Item) {
+	t.Helper()
+
+	err := store.WithDbSession(t.Context(), func(sess *db.Session) error {
+		for _, item := range items {
+			item.OrgID = 1
+			if _, err := sess.Insert(&item); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	require.NoError(t, err)
+}
+
+func annotationIDs(t *testing.T, store db.DB) []int64 {
+	t.Helper()
+
+	ids := make([]int64, 0)
+	err := store.WithDbSession(t.Context(), func(sess *db.Session) error {
+		return sess.SQL("SELECT id FROM annotation ORDER BY id").Find(&ids)
+	})
+	require.NoError(t, err)
+	return ids
 }
 
 func assertAnnotationCount(t *testing.T, fakeSQL db.DB, sql string, expectedCount int64) {
