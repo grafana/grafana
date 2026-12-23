@@ -169,6 +169,7 @@ func newWorkers(cfg Config, deps Dependencies, metrics jobs.JobMetrics) []jobs.W
 	)
 	migrationWorker := migrate.NewMigrationWorker(
 		migrate.NewNamespaceCleaner(deps.Clients),
+		migrate.NewTakeoverMarker(deps.Clients),
 		migrateExportWorker,
 		syncWorker,
 	)

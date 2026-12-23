@@ -16,17 +16,20 @@ import (
 
 type MigrationWorker struct {
 	namespaceCleaner NamespaceCleaner
+	takeoverMarker   TakeoverMarker
 	exportWorker     jobs.Worker
 	syncWorker       jobs.Worker
 }
 
 func NewMigrationWorker(
 	namespaceCleaner NamespaceCleaner,
+	takeoverMarker TakeoverMarker,
 	exportWorker jobs.Worker,
 	syncWorker jobs.Worker,
 ) *MigrationWorker {
 	return &MigrationWorker{
 		namespaceCleaner: namespaceCleaner,
+		takeoverMarker:   takeoverMarker,
 		exportWorker:     exportWorker,
 		syncWorker:       syncWorker,
 	}
