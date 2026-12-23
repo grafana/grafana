@@ -145,6 +145,21 @@ describe('VariableQueryRunner', () => {
 
       runner.queueRequest({ identifier, datasource });
     });
+
+    it.each([
+      { rootStateKey: 'dashboard-uid', dashboardUID: 'dashboard-uid' },
+      { rootStateKey: 'null', dashboardUID: undefined },
+      { rootStateKey: 'undefined', dashboardUID: undefined },
+    ])('sets dashboardUID to $dashboardUID for root state key "$rootStateKey"', ({ rootStateKey, dashboardUID }) => {
+      const variable = queryBuilder().withId('query').withRootStateKey(rootStateKey).withName('query').build();
+      const { identifier, runner, datasource, queryRunner } = getTestContext(variable);
+
+      runner.queueRequest({ identifier, datasource });
+
+      expect(queryRunner.runRequest).toHaveBeenCalledTimes(1);
+      const [, request] = jest.mocked(queryRunner.runRequest).mock.calls[0];
+      expect(request.dashboardUID).toBe(dashboardUID);
+    });
   });
 
   describe('error cases', () => {
