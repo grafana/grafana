@@ -1082,8 +1082,8 @@ func (k *kvStorageBackend) acquireStorageLeases(ctx context.Context, kind string
 		// Cancellation must not prevent cleanup, especially for auto-renewed leases.
 		releaseCtx, releaseCancel := context.WithTimeout(context.WithoutCancel(ctx), persistDeadline)
 		defer releaseCancel()
-		for i := len(leases) - 1; i >= 0; i-- {
-			if err := k.leaseManager.Release(releaseCtx, leases[i]); err != nil {
+		for i, lease := range slices.Backward(leases) {
+			if err := k.leaseManager.Release(releaseCtx, lease); err != nil {
 				k.log.Warn("failed to release storage lease", "name", names[i], "error", err)
 			}
 		}
