@@ -319,3 +319,23 @@ func TestServableManifestLeavesOutWhatIsInvalid(t *testing.T) {
 		require.Nil(t, valid)
 	})
 }
+
+// An app whose ID a plugin manifest does not allow keeps its settings routes,
+// declared by its settings manifest.
+func TestSettingsGroupWithoutAPluginManifest(t *testing.T) {
+	p := PluginDefinition{JSONData: plugins.JSONData{ID: "example-app-with-backend", Type: plugins.TypeApp,
+		Routes: []*plugins.Route{{Path: "api/*", URL: "https://example"}}}}
+	require.Error(t, p.FillPluginManifest(), "the ID does not end in -app")
+	require.Nil(t, p.Plugin)
+	require.NoError(t, p.LoadSettings())
+
+	group, ok, err := p.SettingsGroup()
+	require.NoError(t, err)
+	require.True(t, ok)
+	require.Equal(t, "example-app-with-backend", group.Group)
+	require.Contains(t, group.Versions[0].OpenAPI.Paths, SettingsProxyRoot+"/api/{path:*}")
+
+	_, ok, err = PluginDefinition{JSONData: p.JSONData}.SettingsGroup()
+	require.NoError(t, err)
+	require.False(t, ok, "nothing declares the settings")
+}

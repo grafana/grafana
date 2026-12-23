@@ -362,7 +362,13 @@ func pluginManifestKeyData(plugin definition.PluginDefinition, m *app.ManifestDa
 	if err != nil {
 		return nil, err
 	}
-	if group != nil {
+	if m == nil {
+		// The settings handler serves the settings group, which its projected
+		// app manifest may not fully describe.
+		if settings, ok := plugin.Group(plugin.JSONData.ID); ok {
+			group = &settings
+		}
+	} else if group != nil {
 		// The group already covers the schemas and routes. Keep only the
 		// projected metadata (including access, roles and operator webhooks).
 		metadata := *m
@@ -776,12 +782,9 @@ func loadSettingsManifest(ctx context.Context, plugin *definition.PluginDefiniti
 	if plugin.Plugin != nil {
 		return
 	}
-	// The settings handler serves the plugin manifest's settings group. The
-	// settings app manifest is kept for the deployment key and plugin clients.
-	if err := plugin.FillPluginManifest(); err != nil {
+	if err := plugin.LoadSettings(); err != nil {
 		warnPluginOnce(ctx, "router: parts of the plugin settings manifest are not served", plugin.JSONData.ID, err)
 	}
-	_ = plugin.LoadSettings() // FillPluginManifest reported the same errors
 }
 
 // pluginWarned holds the (message, plugin, reason) triples warnPluginOnce has

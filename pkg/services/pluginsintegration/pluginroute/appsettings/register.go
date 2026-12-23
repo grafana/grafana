@@ -103,38 +103,23 @@ type Builder struct {
 }
 
 // ValidateVersions keeps discovery and the settings handler in sync. An app
-// without a plugin manifest gets the built-in settings API.
+// that declares no settings group gets the built-in settings API.
 func ValidateVersions(plugin definition.PluginDefinition) error {
-	if plugin.Plugin == nil {
-		return nil
+	settings, ok, err := plugin.SettingsGroup()
+	if err != nil || !ok {
+		return err
 	}
-	settings, ok := settingsGroup(plugin)
-	if ok {
-		served := false
-		for _, v := range settings.Versions {
-			if !v.Served {
-				continue
-			}
-			if v.Name != apppluginV0.VERSION {
-				return fmt.Errorf("plugin %q: unsupported settings version %q, only %s is served", plugin.JSONData.ID, v.Name, apppluginV0.VERSION)
-			}
-			served = true
+	for _, v := range settings.Versions {
+		if v.Served && v.Name != apppluginV0.VERSION {
+			return fmt.Errorf("plugin %q: unsupported settings version %q, only %s is served", plugin.JSONData.ID, v.Name, apppluginV0.VERSION)
 		}
-		if served {
+	}
+	for _, v := range settings.Versions {
+		if v.Served {
 			return nil
 		}
 	}
 	return fmt.Errorf("plugin %q: settings must serve %s", plugin.JSONData.ID, apppluginV0.VERSION)
-}
-
-// settingsGroup is the plugin manifest's group named by the plugin ID, which
-// declares its settings.
-func settingsGroup(plugin definition.PluginDefinition) (*manifest.GroupDefinition, bool) {
-	group, ok := plugin.Group(plugin.JSONData.ID)
-	if !ok {
-		return nil, false
-	}
-	return &group, true
 }
 
 func NewBuilder(
@@ -153,7 +138,10 @@ func NewBuilder(
 	if client == nil || contextProvider == nil {
 		return nil, fmt.Errorf("plugin %q: settings require a plugin client and context provider", plugin.JSONData.ID)
 	}
-	settings, _ := settingsGroup(plugin)
+	settings, _, err := plugin.SettingsGroup()
+	if err != nil {
+		return nil, err
+	}
 	return &Builder{
 		group:           plugin.JSONData.ID,
 		pluginJSON:      plugin.JSONData,

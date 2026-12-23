@@ -57,7 +57,7 @@ func compileSettingsRoutes(settings *manifest.GroupDefinition) (*settingsRoutes,
 			idx = i
 		}
 	}
-	if idx < 0 || len(settings.Versions[idx].OpenAPI.Paths) == 0 {
+	if idx < 0 {
 		return compiled, nil
 	}
 	version := settings.Versions[idx]
