@@ -291,7 +291,9 @@ func allowedFunction(f *sqlparser.FuncExpr) (b bool) {
 		return
 	case "elt", "quote":
 		return
-	case "from_base64", "format":
+	case "from_base64", "to_base64", "format":
+		return
+	case "hex", "unhex", "bin", "oct":
 		return
 	case "regexp_substr", "regexp_replace", "regexp_instr", "regexp_like":
 		return
