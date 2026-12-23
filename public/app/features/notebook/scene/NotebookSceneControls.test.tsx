@@ -119,11 +119,11 @@ describe('NotebookSceneControls', () => {
     setupMockServer();
     testWithStarsUser();
 
-    // In edit mode the undo and redo buttons join the row, and they go after the star.
+    // In edit mode the undo and redo buttons join the row, and must not come between the star and the picker
     it.each([
-      { mode: 'view', isEditing: false },
-      { mode: 'edit', isEditing: true },
-    ])('comes first in the row in $mode mode', async ({ isEditing }) => {
+      { mode: 'view', isEditing: false, leftmost: 'Mark "My notebook" as favorite' },
+      { mode: 'edit', isEditing: true, leftmost: 'Undo' },
+    ])('comes right before the time range picker in $mode mode', async ({ isEditing, leftmost }) => {
       const scene = buildScene();
       activate(scene);
       if (isEditing) {
@@ -133,8 +133,12 @@ describe('NotebookSceneControls', () => {
       render(<NotebookSceneControls model={scene} stickyOffset={0} />);
 
       const star = await screen.findByRole('button', { name: 'Mark "My notebook" as favorite' });
-      expect(screen.getAllByRole('button')[0]).toBe(star);
-      expect(screen.queryAllByRole('button', { name: 'Undo' })).toHaveLength(isEditing ? 1 : 0);
+      const buttons = screen.getAllByRole('button');
+      // Moving backwards is the first button of the time range picker
+      expect(buttons[buttons.indexOf(star) + 1]).toBe(
+        screen.getByTestId(selectors.components.TimePicker.moveBackwardButton)
+      );
+      expect(buttons[0]).toHaveAccessibleName(leftmost);
     });
 
     // Starring would fail for them, and a placeholder would hold the place of a button that never comes

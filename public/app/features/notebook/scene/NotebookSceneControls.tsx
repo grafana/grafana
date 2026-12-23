@@ -79,10 +79,8 @@ export function NotebookSceneControls({ model, stickyOffset, onHeightChange }: P
               to be visible and retryable there too. The status says nothing until there is something to
               report. While editing it keeps its space, so the undo and redo buttons do not move. */}
           <NotebookSaveStatus autosave={model.autosave} reserveSpace={isEditing} />
-          {/* The first button, but after the status: the space that one keeps is mostly blank, and would leave the
-              star on its own to the left of a gap. */}
-          <NotebookStarButton uid={uid} title={title} />
           {isEditing && <NotebookEditHistoryControls history={model.editHistory} />}
+          <NotebookStarButton uid={uid} title={title} />
         </>
       )}
       <timePicker.Component model={timePicker} />

@@ -71,7 +71,7 @@ const starsAPI = collectionsAPIv1alpha1.enhanceEndpoints({ addTagTypes: [STARRED
 });
 
 /** The current user's star set as the cache holds it; undefined until it is read. */
-export const selectUserStars = (state: StoreState) =>
+const selectUserStars = (state: StoreState) =>
   collectionsAPIv1alpha1.endpoints.listStars.select({ fieldSelector: userStarsFieldSelector() })(state).data;
 
 /**

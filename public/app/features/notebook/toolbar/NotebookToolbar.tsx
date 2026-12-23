@@ -43,8 +43,8 @@ export function NotebookToolbar({ uid, scene }: { uid?: string; scene: NotebookS
 }
 
 /**
- * The star, apart from the other actions because it leads the controls row while they end it. Like them it is
- * disabled until the notebook exists, and left out of embedded hosts.
+ * The star, apart from the other actions because it goes before the time controls while they end the row. Like them
+ * it is disabled until the notebook exists, and left out of embedded hosts.
  */
 export function NotebookStarButton({ uid, title }: { uid?: string; title: string }) {
   const isEmbedded = useIsNotebookEmbedded();
