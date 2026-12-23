@@ -61,8 +61,8 @@ func TestHandlerDoesNotBuildOpenAPIV2(t *testing.T) {
 
 func TestAppSettingsHandlerRejectsUnsupportedVersion(t *testing.T) {
 	plugin := settingsDefinition(testPlugin())
-	require.NoError(t, plugin.LoadSettings())
-	plugin.Settings.Versions[0].Name = "v1"
+	require.NoError(t, plugin.FillPluginManifest())
+	plugin.Plugin.APIs[0].Versions[0].Name = "v1"
 
 	h, err := NewAppSettingsHandler(plugin, allowAll(testOptions()))
 	require.ErrorContains(t, err, `unsupported settings version "v1", only v0alpha1 is served`)

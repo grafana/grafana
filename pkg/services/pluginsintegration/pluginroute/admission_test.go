@@ -57,7 +57,7 @@ func TestBuilderAdmissionDispatch(t *testing.T) {
 	scheme.AddKnownTypeWithName(testAdmissionGVK, &unstructured.Unstructured{})
 	scheme.AddKnownTypeWithName(testAdmissionGVK.GroupVersion().WithKind("TestKindList"), &unstructured.UnstructuredList{})
 	mutation := pluginHook(manifest.AdmissionOperationAny)
-	store, err := kindstore.NewForKindDefinition(testAdmissionGVK, manifest.KindDefinition{
+	store, err := kindstore.New(testAdmissionGVK, manifest.KindDefinition{
 		Resource: "testkinds", Plural: "testkinds",
 		Versions: inVersions(manifest.VersionedKindDefinition{}, testAdmissionGVK.Version),
 		Hooks: manifest.KindHooks{

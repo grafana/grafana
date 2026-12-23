@@ -114,6 +114,25 @@ test.describe('Query Editor Next: Accessibility', { tag: ['@panels', '@queryEdit
     await optionsHandle.focus();
     await expect(optionsHandle).toBeFocused();
   });
+
+  test('sidebar buttons meet the minimum target size', async ({ gotoDashboardPage, page, scanForA11yViolations }) => {
+    await gotoDashboardPage({ uid: DASHBOARD_UID, queryParams: editPanelUrl() });
+
+    await addQueryButton(page).click();
+    await expect(page.locator('[data-query-sidebar-card="B"]')).toBeVisible();
+
+    const cardA = page.locator('[data-query-sidebar-card="A"]');
+    await cardA.hover();
+    await expect(cardA.getByRole('button', { name: 'Duplicate Query' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Add below A' })).toBeVisible();
+
+    const report = await scanForA11yViolations({
+      // One comma-separated selector: axe reads an array as a path into frames.
+      include: '[data-query-sidebar-card], [data-add-button], button[aria-label="More add options"]',
+      options: { runOnly: ['target-size'] },
+    });
+    expect(report).toHaveNoA11yViolations();
+  });
 });
 
 // ---------------------------------------------------------------------------

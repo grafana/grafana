@@ -264,18 +264,13 @@ func (b *manifestBuilder) keysRoutes(gv schema.GroupVersion) *builder.APIRoutes 
 		return nil
 	}
 
-	built, err := keysroutes.BuildForServedGroups(
+	built := keysroutes.BuildForServedGroups(
 		[]manifest.GroupDefinition{b.group},
 		map[schema.GroupVersion]bool{gv: true},
 		b.opts.KeysAPIEnabled,
 		b.tracer,
 		b.store,
 	)
-	if err != nil {
-		// The group was checked when the handler was built.
-		logger.Error("list keys routes are not served", "group", gv.Group, "version", gv.Version, "error", err)
-		return nil
-	}
 
 	// One manifest and one served version in, so at most one entry matches.
 	for _, gvRoutes := range built {

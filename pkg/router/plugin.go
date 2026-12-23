@@ -362,7 +362,13 @@ func pluginManifestKeyData(plugin definition.PluginDefinition, m *app.ManifestDa
 	if err != nil {
 		return nil, err
 	}
-	if group != nil {
+	if m == nil {
+		// The settings handler serves the settings group, which its projected
+		// app manifest may not fully describe.
+		if settings, ok := plugin.Group(plugin.JSONData.ID); ok {
+			group = &settings
+		}
+	} else if group != nil {
 		// The group already covers the schemas and routes. Keep only the
 		// projected metadata (including access, roles and operator webhooks).
 		metadata := *m
