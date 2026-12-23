@@ -14199,6 +14199,7 @@
         "tooltip-numbered-list": "Numbered list",
         "tooltip-strikethrough": "Strikethrough"
       },
+      "markdown-source": "Markdown source",
       "query": {
         "add": "Add query",
         "run": "Run query"
@@ -14451,11 +14452,6 @@
     "view": {
       "available-once-created": "Available once you write something",
       "copy-link": "Copy link",
-      "markdown-mode": "Text editing mode",
-      "markdown-mode-preview": "Preview",
-      "markdown-mode-preview-description": "Format Markdown as you type",
-      "markdown-mode-source": "Source",
-      "markdown-mode-source-description": "Edit text blocks as raw Markdown",
       "mode-current": "Notebook mode: {{mode}}",
       "mode-edit-description": "Edit text and panels.",
       "mode-editing": "Editing",

@@ -284,7 +284,7 @@ export interface NotebookExportedProperties extends EventProperty {
 export interface NotebookMarkdownSourceModeToggledProperties extends EventProperty {
   /** Identifier and join key for this notebook. Empty for a notebook that is not created yet. */
   notebookUid: string;
-  /** Whether Markdown cells now show their raw source (true) or the live preview (false). */
+  /** Whether the text block now shows its raw source (true) or the live preview (false). */
   enabled: boolean;
 }
 

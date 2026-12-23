@@ -116,7 +116,7 @@ const createExportedEvent = createNotebookEvent<NotebookExportedProperties>('exp
 /** Fired once a copy-link click actually put the link on the clipboard. */
 const createLinkCopiedEvent = createNotebookEvent<NotebookLinkCopiedProperties>('link_copied');
 
-/** Fired when the toolbar switches Markdown cells between the live preview and the raw source. */
+/** Fired when a text block switches between the live preview and its raw Markdown source. */
 const createMarkdownSourceModeToggledEvent =
   createNotebookEvent<NotebookMarkdownSourceModeToggledProperties>('markdown_source_mode_toggled');
 

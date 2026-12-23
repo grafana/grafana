@@ -11,7 +11,6 @@ import { type CellContentKind } from 'app/features/notebook/types';
 
 import { MarkdownFormatToolbar } from './MarkdownFormatToolbar';
 import { backspaceKeymap, navigationKeymap, scrollMarginExtension } from './focusExtension';
-import { useMarkdownSourceMode } from './markdownEditorMode';
 import {
   enclosingListKind,
   markdownLivePreview,
@@ -51,6 +50,8 @@ export interface MarkdownCellEditorProps {
   /** Backspace on an empty document asks the layout to delete this cell and move the caret. */
   onBackspace?: () => void;
   focusExtension?: Extension[];
+  /** Edit the raw Markdown instead of the live preview. Enter then adds a line instead of a new cell. */
+  sourceMode?: boolean;
 }
 
 export function MarkdownCellEditor({
@@ -61,9 +62,9 @@ export function MarkdownCellEditor({
   onNavigate,
   onBackspace,
   focusExtension,
+  sourceMode = false,
 }: MarkdownCellEditorProps) {
   const theme = useTheme2();
-  const [sourceMode] = useMarkdownSourceMode();
   const editorMode = useMemo(
     () => (sourceMode ? markdownSource(theme) : markdownLivePreview(theme)),
     [theme, sourceMode]

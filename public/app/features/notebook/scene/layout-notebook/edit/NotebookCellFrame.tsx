@@ -1,6 +1,6 @@
 import { css, cx } from '@emotion/css';
 import { Draggable } from '@hello-pangea/dnd';
-import { type KeyboardEvent, useEffect, useRef, useSyncExternalStore } from 'react';
+import { type KeyboardEvent, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 
 import { colorManipulator, type GrafanaTheme2 } from '@grafana/data';
 import { t } from '@grafana/i18n';
@@ -188,6 +188,23 @@ export function NotebookCellFrame({
   // an ArrowUp/Down boundary themselves. A Panel or Collapsed cell has no caret to do either with, so
   // the frame itself stands in for both below.
   const isEditorCell = !collapsed && !body && (content?.kind === 'Markdown' || content?.kind === 'Code');
+  const isMarkdownCell = !collapsed && !body && content?.kind === 'Markdown';
+
+  // Per cell and not saved: someone checking one block's Markdown doesn't want every block, or the
+  // next visit, to open as source. Leaving edit mode puts the cell back to the preview.
+  const [sourceMode, setSourceMode] = useState(false);
+  const [wasEditing, setWasEditing] = useState(isEditing);
+  if (isEditing !== wasEditing) {
+    setWasEditing(isEditing);
+    if (!isEditing) {
+      setSourceMode(false);
+    }
+  }
+  const toggleSource = () => {
+    const next = !sourceMode;
+    setSourceMode(next);
+    cell.getParentLayout().reportMarkdownSourceToggled(next);
+  };
 
   // Not elementName: it ends in a random suffix, which a screen reader would spell out.
   const panelTitle = usePanelTitle(body);
@@ -301,6 +318,8 @@ export function NotebookCellFrame({
             <NotebookCellActions
               onDuplicate={onDuplicate}
               onDelete={onDelete}
+              sourceMode={sourceMode}
+              onToggleSource={isMarkdownCell ? toggleSource : undefined}
               className={NOTEBOOK_CELL_CONTROLS_CLASS}
             />
           )}
@@ -312,6 +331,7 @@ export function NotebookCellFrame({
             className={cx(
               NOTEBOOK_CELL_CONTENT_CLASS,
               isEditing && onDuplicate && onDelete && (!body || collapsed) && styles.contentWithActions,
+              isEditing && onDuplicate && onDelete && isMarkdownCell && styles.contentWithSourceToggle,
               commentCount > 0 && (comments?.isActive ? styles.commentsActive : styles.commentsPresent)
             )}
           >
@@ -326,6 +346,7 @@ export function NotebookCellFrame({
               onFocusRequest={onFocusRequest}
               onNavigate={onNavigate}
               onBackspace={onBackspace}
+              sourceMode={isMarkdownCell && sourceMode}
               onDuplicate={onDuplicate}
               onDelete={onDelete}
             />
@@ -429,6 +450,10 @@ const getStyles = (theme: GrafanaTheme2) => ({
   }),
   contentWithActions: css({
     paddingRight: theme.spacing(4),
+  }),
+  // A text block's actions bar also holds the source toggle, so the text keeps clear of two buttons.
+  contentWithSourceToggle: css({
+    paddingRight: theme.spacing(7),
   }),
   // `&&&&`: a focused panel or collapsed cell paints its own dashed outline on this node (see frameFocusable),
   // which would otherwise replace these, the active one included.

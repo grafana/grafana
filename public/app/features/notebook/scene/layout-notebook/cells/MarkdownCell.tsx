@@ -75,6 +75,8 @@ export interface MarkdownCellProps {
   stickyTop?: number;
   /** Backspace while this cell's document is empty — the layout removes the cell and moves the caret. */
   onBackspace?: () => void;
+  /** Edit the raw Markdown instead of the live preview. */
+  sourceMode?: boolean;
 }
 
 export function MarkdownCell({
@@ -90,6 +92,7 @@ export function MarkdownCell({
   onNavigate,
   stickyTop,
   onBackspace,
+  sourceMode,
 }: MarkdownCellProps) {
   const styles = useStyles2(getStyles, stickyTop);
   const focusExtension = useFocusExtension({
@@ -201,6 +204,7 @@ export function MarkdownCell({
         onNavigate={onNavigate}
         onBackspace={onBackspace}
         focusExtension={focusExtension}
+        sourceMode={sourceMode}
       />
     </Suspense>
   );

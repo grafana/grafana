@@ -1,10 +1,8 @@
-import { act, render, screen } from 'test/test-utils';
+import { render, screen } from 'test/test-utils';
 
-import { store } from '@grafana/data';
 import { type CellContentKind } from 'app/features/notebook/types';
 
 import { MarkdownCellEditor } from './MarkdownCellEditor';
-import { MARKDOWN_SOURCE_MODE_STORAGE_KEY } from './markdownEditorMode';
 
 jest.mock('@grafana/ui/internal', () => {
   const { useEffect, useRef } = require('react');
@@ -81,10 +79,6 @@ const content: CellContentKind = { kind: 'Markdown', spec: { text: '**bold**' } 
 const emptyContent: CellContentKind = { kind: 'Markdown', spec: { text: '' } };
 
 describe('MarkdownCellEditor', () => {
-  afterEach(() => {
-    act(() => store.delete(MARKDOWN_SOURCE_MODE_STORAGE_KEY));
-  });
-
   it('uses notebook history instead of a separate CodeMirror history', () => {
     render(<MarkdownCellEditor content={content} onChange={jest.fn()} />);
 
@@ -158,9 +152,10 @@ describe('MarkdownCellEditor', () => {
     });
 
     it('stays in the cell in source mode, so raw Markdown such as a code fence can be typed', async () => {
-      store.set(MARKDOWN_SOURCE_MODE_STORAGE_KEY, true);
       const onSubmit = jest.fn();
-      const { user } = render(<MarkdownCellEditor content={content} onChange={jest.fn()} onSubmit={onSubmit} />);
+      const { user } = render(
+        <MarkdownCellEditor content={content} onChange={jest.fn()} onSubmit={onSubmit} sourceMode />
+      );
 
       await user.click(screen.getByLabelText('Markdown'));
       await user.keyboard('{Enter}');
@@ -168,11 +163,13 @@ describe('MarkdownCellEditor', () => {
       expect(onSubmit).not.toHaveBeenCalled();
     });
 
-    it('follows the setting when it changes while the cell is open', async () => {
+    it('follows the mode when it changes while the cell is open', async () => {
       const onSubmit = jest.fn();
-      const { user } = render(<MarkdownCellEditor content={content} onChange={jest.fn()} onSubmit={onSubmit} />);
+      const { user, rerender } = render(
+        <MarkdownCellEditor content={content} onChange={jest.fn()} onSubmit={onSubmit} />
+      );
 
-      act(() => store.set(MARKDOWN_SOURCE_MODE_STORAGE_KEY, true));
+      rerender(<MarkdownCellEditor content={content} onChange={jest.fn()} onSubmit={onSubmit} sourceMode />);
       await user.click(screen.getByLabelText('Markdown'));
       await user.keyboard('{Enter}');
 
