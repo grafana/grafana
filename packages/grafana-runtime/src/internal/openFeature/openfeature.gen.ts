@@ -14,6 +14,8 @@ import {
 
 // Flag key constants for programmatic access
 export const FlagKeys = {
+  /** Enables multiple points of integration for Adaptive Logs Time Machine. */
+  AdaptivelogsEnableTimeMachine: "adaptivelogs.enableTimeMachine",
   /** Enable configuration of alert enrichments in Grafana Cloud. */
   AlertEnrichment: "alertEnrichment",
   /** Enables the alert rule restore feature */
@@ -22,18 +24,24 @@ export const FlagKeys = {
   AlertingDataSourceManagedRouteProxy: "alerting.dataSourceManagedRouteProxy",
   /** Enables the separate Grafana-managed Alert rules and Recording rules list pages, replacing the combined rule list */
   AlertingGmaOnlyListView: "alerting.gmaOnlyListView",
+  /** Adds a Legacy groups tab to the Grafana-managed rule list pages, for converting evaluation groups into subfolders. Needs alerting.gmaOnlyListView */
+  AlertingLegacyGroupsMigration: "alerting.legacyGroupsMigration",
   /** Enable manually starting an Assistant investigation from the alert instance drawer. */
   AlertingManualAssistantInvestigation: "alerting.manualAssistantInvestigation",
+  /** Enable published findings in the Optimizer tab on the alert quality page. */
+  AlertingOptimizer: "alerting.optimizer",
   /** Enable the alert quality tab, which surfaces the health of your alert rules and recommends actions to improve them. */
   AlertingRuleQuality: "alerting.ruleQuality",
+  /** Read the alert quality list and score from the backend instead of computing them in the browser. */
+  AlertingRuleQualityBackendChecks: "alerting.ruleQualityBackendChecks",
   /** Enable fixing alert rule quality issues with Grafana Assistant on the alert quality page. */
   AlertingRuleQualityFix: "alerting.ruleQualityFix",
+  /** Enable bulk fixes for alert rule quality issues on the alert quality page. */
+  AlertingRuleQualityFixAll: "alerting.ruleQualityFixAll",
   /** Enable assistant reviews on the alert quality page. */
   AlertingRuleReviews: "alerting.ruleReviews",
   /** Automatically keeps imported notification configuration up to date with a Mimir or Cortex Alertmanager data source */
   AlertingSyncExternalAlertmanager: "alerting.syncExternalAlertmanager",
-  /** Show the Assistant Watchers banner on the alert rule list. Watchers are only available in Grafana Cloud. */
-  AlertingWatchersBanner: "alerting.watchersBanner",
   /** Enables enhanced stat mode for the Alert List panel with thresholds, value mappings, and linking */
   AlertingAlertListPanelEnhancements: "alertingAlertListPanelEnhancements",
   /** Rule backtesting API for alerting */
@@ -54,8 +62,6 @@ export const FlagKeys = {
   AlertingListViewV2PreviewToggle: "alertingListViewV2PreviewToggle",
   /** Enables the migration wizard UI to migrate alert rules and notification resources from external sources to Grafana Alerting */
   AlertingMigrationWizardUI: "alertingMigrationWizardUI",
-  /** Enables the new Alerting navigation structure with improved menu grouping */
-  AlertingNavigationV2: "alertingNavigationV2",
   /** Uses Prometheus rules as the primary source of truth for ruler-enabled data sources */
   AlertingPrometheusRulesPrimary: "alertingPrometheusRulesPrimary",
   /** Enables the UI functionality to recover and view deleted alert rules */
@@ -102,10 +108,16 @@ export const FlagKeys = {
   CrashDetection: "crashDetection",
   /** Enables creating alert rules from a panel using a drawer UI */
   CreateAlertRuleFromPanel: "createAlertRuleFromPanel",
-  /** Enables Critical User Journey (CUJ) tracking */
+  /** Deprecated: replaced by grafana.cujTracking. Enables Critical User Journey (CUJ) tracking */
   CujTracking: "cujTracking",
+  /** Copies the annotations a dashboard panel shows into a notebook when the panel is added to it */
+  DashboardNotebookAnnotations: "dashboard.notebookAnnotations",
   /** Enables commenting on Notebook cells */
   DashboardNotebookComments: "dashboard.notebookComments",
+  /** Adds a Create page action to notebooks that asks Grafana Assistant to build a Page telling the notebook's story */
+  DashboardNotebookCreatePage: "dashboard.notebookCreatePage",
+  /** Lets notebooks be organized in folders: a folder tree in the notebooks list, moving notebooks, and a folder picker when creating one */
+  DashboardNotebookFolders: "dashboard.notebookFolders",
   /** Enable notebooks, a resource in the dashboard API group for mixing text cells, code cells, and visualization panels */
   DashboardNotebooks: "dashboard.notebooks",
   /** Exposes the semantic (vector) search endpoint for dashboards under the dashboard API */
@@ -120,8 +132,6 @@ export const FlagKeys = {
   DashboardTemplates: "dashboardTemplates",
   /** Enables the Assistant button in the dashboard templates card */
   DashboardTemplatesAssistantButton: "dashboardTemplatesAssistantButton",
-  /** Enables undo/redo in dynamic dashboards */
-  DashboardUndoRedo: "dashboardUndoRedo",
   /** Enables dashboard validator app to run compatibility checks between a dashboard and data source */
   DashboardValidatorApp: "dashboardValidatorApp",
   /** Stops an open dashboard from subscribing to Grafana Live save notices */
@@ -150,10 +160,14 @@ export const FlagKeys = {
   DatasourcesQuerierNewName: "datasources.querier.newName",
   /** Data source query gateway */
   DatasourcesQueryGateway: "datasources.queryGateway",
+  /** Enable the option to color categorical palettes by value */
+  DatavizColorByValue: "dataviz.colorByValue",
   /** Enables additional experimental color schemes for visualizations. */
   DatavizExperimentalColorSchemes: "dataviz.experimentalColorSchemes",
   /** Enable the option to reverse by value color schemes */
   DatavizReverseColorScheme: "dataviz.reverseColorScheme",
+  /** Enables the new stat panel */
+  DatavizStatRefresh: "dataviz.statRefresh",
   /** Enables tabular numerals for visualization legend values */
   DatavizTabularNums: "dataviz.tabularNums",
   /** Disables legacy scripted dashboards, which are deprecated and will be removed in Grafana 14. Set to false to temporarily restore them. */
@@ -176,6 +190,12 @@ export const FlagKeys = {
   GlobalDashboardVariables: "globalDashboardVariables",
   /** Allow admins to make announcement banners dismissible by users */
   GrafanaAnnouncementBannerDismissible: "grafana.announcementBannerDismissible",
+  /** Lets Grafana Assistant show a conversation's canvas as tabs above the page */
+  GrafanaAssistantPageCanvas: "grafana.assistantPageCanvas",
+  /** Enable tracking of bootdata property access */
+  GrafanaBootdataAnalytics: "grafana.bootdataAnalytics",
+  /** Redirects the Dashboards and Notebooks lists to Browse resources when the app is available */
+  GrafanaBrowseResourcesRedirect: "grafana.browseResourcesRedirect",
   /** Shows dashboard tags in the command palette */
   GrafanaCmdkDashboardTags: "grafana.cmdkDashboardTags",
   /** Uses the hybrid (lexical + semantic) search endpoint as the dashboard search backend in the command palette */
@@ -184,6 +204,8 @@ export const FlagKeys = {
   GrafanaCmdkHybridSearchSkipRerank: "grafana.cmdkHybridSearchSkipRerank",
   /** Enables using the Config From Query Results transformation's Dynamic Field Name option */
   GrafanaConfigFromQueryDynamicName: "grafana.configFromQueryDynamicName",
+  /** Enables Critical User Journey (CUJ) tracking */
+  GrafanaCujTracking: "grafana.cujTracking",
   /** Enables custom dashboard templates for enterprise */
   GrafanaCustomDashboardTemplates: "grafana.customDashboardTemplates",
   /** Allows users to customise the mega menu by hiding top-level navigation items they are not interested in */
@@ -208,6 +230,8 @@ export const FlagKeys = {
   GrafanaDashboardVariablesMigration: "grafana.dashboardVariablesMigration",
   /** Enables the auto-height feature for dashboard panels */
   GrafanaDashboardsAutoHeightPanels: "grafana.dashboardsAutoHeightPanels",
+  /** Preview replacements for deprecated APIs ahead of Grafana 14 */
+  GrafanaDeprecationsV14: "grafana.deprecationsV14",
   /** Enables the draft dashboard lifecycle: new dashboards can be created as drafts that stay hidden from list and search until they are published */
   GrafanaDraftDashboards: "grafana.draftDashboards",
   /** Check for the existence of logs when linking from the Trace View */
@@ -224,6 +248,8 @@ export const FlagKeys = {
   GrafanaFilterablePanels: "grafana.filterablePanels",
   /** Shows folders the user cannot edit as read only in the folder picker, instead of hiding them */
   GrafanaFolderPickerFolderEditAccess: "grafana.folderPickerFolderEditAccess",
+  /** Shows the full path of each folder in the folder picker search results, instead of only its immediate parent */
+  GrafanaFolderPickerSearchFullPath: "grafana.folderPickerSearchFullPath",
   /** Adds an experimental Protomaps vector basemap to the geomap panel */
   GrafanaGeomapProtomapsBasemap: "grafana.geomapProtomapsBasemap",
   /** Enables usage of the new annotations API client */
@@ -234,8 +260,8 @@ export const FlagKeys = {
   GrafanaLogsInfiniteScrollTop: "grafana.logsInfiniteScrollTop",
   /** Opens the mega menu over the page while the pointer rests on its toggle, and docks it when the toggle is clicked on wide screens. The toggle in the docked menu's header closes it, in place of the footer's dock button */
   GrafanaMegaMenuPeekAndDock: "grafana.megaMenuPeekAndDock",
-  /** Disables dashboard edit mode (manual and assistant-driven) on mobile/small-screen viewports */
-  GrafanaMobileEditDeprecation: "grafana.mobileEditDeprecation",
+  /** Lets users resize the mega menu by dragging a handle on its edge */
+  GrafanaMegaMenuResizable: "grafana.megaMenuResizable",
   /** Enables multi-tenant fallback behavior */
   GrafanaMtFallback: "grafana.mtFallback",
   /** Hides homepage sections whose only backend is a legacy /api endpoint (firing alerts, IRM incidents and on-call, plugin offers) and skips the legacy datasource health probe, for multi-tenant stacks that do not serve /api */
@@ -264,6 +290,10 @@ export const FlagKeys = {
   GrafanaPanelOptionInterpolation: "grafana.panelOptionInterpolation",
   /** Let panel plugins register system transformations */
   GrafanaPanelPluginTransformations: "grafana.panelPluginTransformations",
+  /** Adds quick edits for a panel's most-changed options to the panel edit popover in dashboard edit mode */
+  GrafanaPanelQuickEdits: "grafana.panelQuickEdits",
+  /** Shows a Documentation tab on the plugin details page for plugins that ship catalog docs */
+  GrafanaPluginCatalogDocs: "grafana.pluginCatalogDocs",
   /** Pass React elements in plugin extension props by reference */
   GrafanaPluginExtensionReactElementProps: "grafana.pluginExtensionReactElementProps",
   /** Nest app plugin navigation items in the mega menu based on their URL path hierarchy */
@@ -274,6 +304,8 @@ export const FlagKeys = {
   GrafanaPreserveLoginTabTitle: "grafana.preserveLoginTabTitle",
   /** Disables creating new recorded queries while preserving access to existing queries */
   GrafanaRecordedQueriesDisableCreate: "grafana.recordedQueriesDisableCreate",
+  /** Enable tabs and an inline calendar in the compact time range picker */
+  GrafanaResponsiveTimePickerTabs: "grafana.responsiveTimePickerTabs",
   /** Enables Saved Dashboard Views: per-dashboard saved variable, filter and time range state */
   GrafanaSavedDashboardViews: "grafana.savedDashboardViews",
   /** Enables the dedicated Saved queries page and its navigation entry */
@@ -300,6 +332,8 @@ export const FlagKeys = {
   GraphiteBackendMode: "graphiteBackendMode",
   /** Render native histogram (exponential and NHCB) zero and negative heatmap buckets on a symlog y-axis */
   HeatmapNegativeLogBuckets: "heatmapNegativeLogBuckets",
+  /** Routes read-only user requests in the frontend from /api to the /apis endpoint. Depends on kubernetesUsersReadApi */
+  IamUseKubernetesUsersReadApi: "iam.useKubernetesUsersReadApi",
   /** Enables an inline version of Log Details that creates no new scrolls */
   InlineLogDetailsNoScrolls: "inlineLogDetailsNoScrolls",
   /** Adds support for Kubernetes correlations */
@@ -338,6 +372,8 @@ export const FlagKeys = {
   PluginsDisableMTPluginsFallback: "plugins.disableMTPluginsFallback",
   /** Initializes data source instance settings asynchronously from the API instead of synchronously from boot data */
   PluginsInitDataSourcesAsync: "plugins.initDataSourcesAsync",
+  /** Installs, updates and uninstalls plugins through the plugins API only, and falls back to the legacy API if that call fails */
+  PluginsUseMTPluginInstall: "plugins.useMTPluginInstall",
   /** Enables plugins setting from new apis */
   PluginsUseMTPluginSettings: "plugins.useMTPluginSettings",
   /** Enables plugins decoupling from bootdata */
@@ -380,8 +416,6 @@ export const FlagKeys = {
   ReportingHeaderSettings: "reportingHeaderSettings",
   /** Enables the new role picker drawer design */
   RolePickerDrawer: "rolePickerDrawer",
-  /** Enables Saved queries (query library) RBAC permissions */
-  SavedQueriesRBAC: "savedQueriesRBAC",
   /** Enables the use of scope filters in Grafana */
   ScopeFilters: "scopeFilters",
   /** Enable scope search to include all levels of the scope node tree */
@@ -400,26 +434,18 @@ export const FlagKeys = {
   SqlExpressionsColumnAutoComplete: "sqlExpressionsColumnAutoComplete",
   /** Enables option to position series names above bars in the state timeline panel */
   StateTimelineNameAboveBars: "stateTimeline.nameAboveBars",
-  /** Displays datasource provisioned and community dashboards in dashboard empty page, only when coming from datasource configuration page */
+  /** Displays data source provisioned and community dashboards in dashboard empty page, only when coming from data source configuration page */
   SuggestedDashboards: "suggestedDashboards",
   /** Enables the 'Customize with Assistant' button on suggested dashboard cards */
   SuggestedDashboardsAssistantButton: "suggestedDashboardsAssistantButton",
-  /** Sizes TableNG auto-width columns to fit their content instead of distributing evenly */
-  TableAutoColumnWidths: "table.autoColumnWidths",
   /** Enables TableNG in the panel inspector's Data tab, replacing the legacy Table (TableRT) */
   TableInspectDataTableNG: "table.inspectDataTableNG",
-  /** Enables configuring a fixed page size for paginated tables instead of deriving it from the panel height */
-  TablePaginationPageSize: "table.paginationPageSize",
-  /** Enables the refreshed table experience: reworked column headers and ad hoc column interactions */
+  /** Enables the refreshed table experience: reworked column headers and column interactions */
   TableRefresh: "table.refresh",
-  /** Catch-all toggle for new features developed as part of the Q3 table panel refresh */
-  TableRefreshNewFeatures: "table.refreshNewFeatures",
   /** Enables shared crosshair in table panel */
   TableSharedCrosshair: "tableSharedCrosshair",
-  /** Enables the new features in text panel */
+  /** Deprecated. All features have moved to grafana.newTextPanel. Enable grafana.newTextPanel instead; this toggle has no effect. */
   TextNewFeatures: "text.newFeatures",
-  /** Show transformation quick-start cards in empty transformations state */
-  TransformationsEmptyPlaceholder: "transformationsEmptyPlaceholder",
   /** Enables unified navbars */
   UnifiedNavbars: "unifiedNavbars",
   /** Routes short URL requests from /api to the /apis endpoint in the frontend. Depends on kubernetesShortURLs */
@@ -427,6 +453,17 @@ export const FlagKeys = {
   /** Allows authenticated API calls in actions */
   VizActionsAuth: "vizActionsAuth",
 } as const;
+
+/**
+ * Enables multiple points of integration for Adaptive Logs Time Machine.
+ *
+ * **Details:**
+ * - flag key: `adaptivelogs.enableTimeMachine`
+ * - default value: `false`
+ */
+export const useFlagAdaptivelogsEnableTimeMachine = (options?: ReactFlagEvaluationOptions): boolean => {
+  return useFlag("adaptivelogs.enableTimeMachine", false, options).value;
+};
 
 /**
  * Enable configuration of alert enrichments in Grafana Cloud.
@@ -473,6 +510,17 @@ export const useFlagAlertingGmaOnlyListView = (options?: ReactFlagEvaluationOpti
 };
 
 /**
+ * Adds a Legacy groups tab to the Grafana-managed rule list pages, for converting evaluation groups into subfolders. Needs alerting.gmaOnlyListView
+ *
+ * **Details:**
+ * - flag key: `alerting.legacyGroupsMigration`
+ * - default value: `false`
+ */
+export const useFlagAlertingLegacyGroupsMigration = (options?: ReactFlagEvaluationOptions): boolean => {
+  return useFlag("alerting.legacyGroupsMigration", false, options).value;
+};
+
+/**
  * Enable manually starting an Assistant investigation from the alert instance drawer.
  *
  * **Details:**
@@ -481,6 +529,17 @@ export const useFlagAlertingGmaOnlyListView = (options?: ReactFlagEvaluationOpti
  */
 export const useFlagAlertingManualAssistantInvestigation = (options?: ReactFlagEvaluationOptions): boolean => {
   return useFlag("alerting.manualAssistantInvestigation", false, options).value;
+};
+
+/**
+ * Enable published findings in the Optimizer tab on the alert quality page.
+ *
+ * **Details:**
+ * - flag key: `alerting.optimizer`
+ * - default value: `false`
+ */
+export const useFlagAlertingOptimizer = (options?: ReactFlagEvaluationOptions): boolean => {
+  return useFlag("alerting.optimizer", false, options).value;
 };
 
 /**
@@ -495,6 +554,17 @@ export const useFlagAlertingRuleQuality = (options?: ReactFlagEvaluationOptions)
 };
 
 /**
+ * Read the alert quality list and score from the backend instead of computing them in the browser.
+ *
+ * **Details:**
+ * - flag key: `alerting.ruleQualityBackendChecks`
+ * - default value: `false`
+ */
+export const useFlagAlertingRuleQualityBackendChecks = (options?: ReactFlagEvaluationOptions): boolean => {
+  return useFlag("alerting.ruleQualityBackendChecks", false, options).value;
+};
+
+/**
  * Enable fixing alert rule quality issues with Grafana Assistant on the alert quality page.
  *
  * **Details:**
@@ -503,6 +573,17 @@ export const useFlagAlertingRuleQuality = (options?: ReactFlagEvaluationOptions)
  */
 export const useFlagAlertingRuleQualityFix = (options?: ReactFlagEvaluationOptions): boolean => {
   return useFlag("alerting.ruleQualityFix", false, options).value;
+};
+
+/**
+ * Enable bulk fixes for alert rule quality issues on the alert quality page.
+ *
+ * **Details:**
+ * - flag key: `alerting.ruleQualityFixAll`
+ * - default value: `false`
+ */
+export const useFlagAlertingRuleQualityFixAll = (options?: ReactFlagEvaluationOptions): boolean => {
+  return useFlag("alerting.ruleQualityFixAll", false, options).value;
 };
 
 /**
@@ -525,17 +606,6 @@ export const useFlagAlertingRuleReviews = (options?: ReactFlagEvaluationOptions)
  */
 export const useFlagAlertingSyncExternalAlertmanager = (options?: ReactFlagEvaluationOptions): boolean => {
   return useFlag("alerting.syncExternalAlertmanager", false, options).value;
-};
-
-/**
- * Show the Assistant Watchers banner on the alert rule list. Watchers are only available in Grafana Cloud.
- *
- * **Details:**
- * - flag key: `alerting.watchersBanner`
- * - default value: `false`
- */
-export const useFlagAlertingWatchersBanner = (options?: ReactFlagEvaluationOptions): boolean => {
-  return useFlag("alerting.watchersBanner", false, options).value;
 };
 
 /**
@@ -646,17 +716,6 @@ export const useFlagAlertingListViewV2PreviewToggle = (options?: ReactFlagEvalua
  */
 export const useFlagAlertingMigrationWizardUI = (options?: ReactFlagEvaluationOptions): boolean => {
   return useFlag("alertingMigrationWizardUI", false, options).value;
-};
-
-/**
- * Enables the new Alerting navigation structure with improved menu grouping
- *
- * **Details:**
- * - flag key: `alertingNavigationV2`
- * - default value: `true`
- */
-export const useFlagAlertingNavigationV2 = (options?: ReactFlagEvaluationOptions): boolean => {
-  return useFlag("alertingNavigationV2", true, options).value;
 };
 
 /**
@@ -774,10 +833,10 @@ export const useFlagAssistantDashboardPlanEditing = (options?: ReactFlagEvaluati
  *
  * **Details:**
  * - flag key: `assistant.dashboardPlanning`
- * - default value: `false`
+ * - default value: `true`
  */
 export const useFlagAssistantDashboardPlanning = (options?: ReactFlagEvaluationOptions): boolean => {
-  return useFlag("assistant.dashboardPlanning", false, options).value;
+  return useFlag("assistant.dashboardPlanning", true, options).value;
 };
 
 /**
@@ -913,7 +972,7 @@ export const useFlagCreateAlertRuleFromPanel = (options?: ReactFlagEvaluationOpt
 };
 
 /**
- * Enables Critical User Journey (CUJ) tracking
+ * Deprecated: replaced by grafana.cujTracking. Enables Critical User Journey (CUJ) tracking
  *
  * **Details:**
  * - flag key: `cujTracking`
@@ -921,6 +980,17 @@ export const useFlagCreateAlertRuleFromPanel = (options?: ReactFlagEvaluationOpt
  */
 export const useFlagCujTracking = (options?: ReactFlagEvaluationOptions): boolean => {
   return useFlag("cujTracking", false, options).value;
+};
+
+/**
+ * Copies the annotations a dashboard panel shows into a notebook when the panel is added to it
+ *
+ * **Details:**
+ * - flag key: `dashboard.notebookAnnotations`
+ * - default value: `false`
+ */
+export const useFlagDashboardNotebookAnnotations = (options?: ReactFlagEvaluationOptions): boolean => {
+  return useFlag("dashboard.notebookAnnotations", false, options).value;
 };
 
 /**
@@ -932,6 +1002,28 @@ export const useFlagCujTracking = (options?: ReactFlagEvaluationOptions): boolea
  */
 export const useFlagDashboardNotebookComments = (options?: ReactFlagEvaluationOptions): boolean => {
   return useFlag("dashboard.notebookComments", false, options).value;
+};
+
+/**
+ * Adds a Create page action to notebooks that asks Grafana Assistant to build a Page telling the notebook's story
+ *
+ * **Details:**
+ * - flag key: `dashboard.notebookCreatePage`
+ * - default value: `false`
+ */
+export const useFlagDashboardNotebookCreatePage = (options?: ReactFlagEvaluationOptions): boolean => {
+  return useFlag("dashboard.notebookCreatePage", false, options).value;
+};
+
+/**
+ * Lets notebooks be organized in folders: a folder tree in the notebooks list, moving notebooks, and a folder picker when creating one
+ *
+ * **Details:**
+ * - flag key: `dashboard.notebookFolders`
+ * - default value: `false`
+ */
+export const useFlagDashboardNotebookFolders = (options?: ReactFlagEvaluationOptions): boolean => {
+  return useFlag("dashboard.notebookFolders", false, options).value;
 };
 
 /**
@@ -1009,17 +1101,6 @@ export const useFlagDashboardTemplates = (options?: ReactFlagEvaluationOptions):
  */
 export const useFlagDashboardTemplatesAssistantButton = (options?: ReactFlagEvaluationOptions): boolean => {
   return useFlag("dashboardTemplatesAssistantButton", false, options).value;
-};
-
-/**
- * Enables undo/redo in dynamic dashboards
- *
- * **Details:**
- * - flag key: `dashboardUndoRedo`
- * - default value: `false`
- */
-export const useFlagDashboardUndoRedo = (options?: ReactFlagEvaluationOptions): boolean => {
-  return useFlag("dashboardUndoRedo", false, options).value;
 };
 
 /**
@@ -1177,6 +1258,17 @@ export const useFlagDatasourcesQueryGateway = (options?: ReactFlagEvaluationOpti
 };
 
 /**
+ * Enable the option to color categorical palettes by value
+ *
+ * **Details:**
+ * - flag key: `dataviz.colorByValue`
+ * - default value: `false`
+ */
+export const useFlagDatavizColorByValue = (options?: ReactFlagEvaluationOptions): boolean => {
+  return useFlag("dataviz.colorByValue", false, options).value;
+};
+
+/**
  * Enables additional experimental color schemes for visualizations.
  *
  * **Details:**
@@ -1196,6 +1288,17 @@ export const useFlagDatavizExperimentalColorSchemes = (options?: ReactFlagEvalua
  */
 export const useFlagDatavizReverseColorScheme = (options?: ReactFlagEvaluationOptions): boolean => {
   return useFlag("dataviz.reverseColorScheme", false, options).value;
+};
+
+/**
+ * Enables the new stat panel
+ *
+ * **Details:**
+ * - flag key: `dataviz.statRefresh`
+ * - default value: `false`
+ */
+export const useFlagDatavizStatRefresh = (options?: ReactFlagEvaluationOptions): boolean => {
+  return useFlag("dataviz.statRefresh", false, options).value;
 };
 
 /**
@@ -1320,6 +1423,39 @@ export const useFlagGrafanaAnnouncementBannerDismissible = (options?: ReactFlagE
 };
 
 /**
+ * Lets Grafana Assistant show a conversation's canvas as tabs above the page
+ *
+ * **Details:**
+ * - flag key: `grafana.assistantPageCanvas`
+ * - default value: `false`
+ */
+export const useFlagGrafanaAssistantPageCanvas = (options?: ReactFlagEvaluationOptions): boolean => {
+  return useFlag("grafana.assistantPageCanvas", false, options).value;
+};
+
+/**
+ * Enable tracking of bootdata property access
+ *
+ * **Details:**
+ * - flag key: `grafana.bootdataAnalytics`
+ * - default value: `false`
+ */
+export const useFlagGrafanaBootdataAnalytics = (options?: ReactFlagEvaluationOptions): boolean => {
+  return useFlag("grafana.bootdataAnalytics", false, options).value;
+};
+
+/**
+ * Redirects the Dashboards and Notebooks lists to Browse resources when the app is available
+ *
+ * **Details:**
+ * - flag key: `grafana.browseResourcesRedirect`
+ * - default value: `false`
+ */
+export const useFlagGrafanaBrowseResourcesRedirect = (options?: ReactFlagEvaluationOptions): boolean => {
+  return useFlag("grafana.browseResourcesRedirect", false, options).value;
+};
+
+/**
  * Shows dashboard tags in the command palette
  *
  * **Details:**
@@ -1361,6 +1497,17 @@ export const useFlagGrafanaCmdkHybridSearchSkipRerank = (options?: ReactFlagEval
  */
 export const useFlagGrafanaConfigFromQueryDynamicName = (options?: ReactFlagEvaluationOptions): boolean => {
   return useFlag("grafana.configFromQueryDynamicName", false, options).value;
+};
+
+/**
+ * Enables Critical User Journey (CUJ) tracking
+ *
+ * **Details:**
+ * - flag key: `grafana.cujTracking`
+ * - default value: `false`
+ */
+export const useFlagGrafanaCujTracking = (options?: ReactFlagEvaluationOptions): boolean => {
+  return useFlag("grafana.cujTracking", false, options).value;
 };
 
 /**
@@ -1412,10 +1559,10 @@ export const useFlagGrafanaDashboardComposer = (options?: ReactFlagEvaluationOpt
  *
  * **Details:**
  * - flag key: `grafana.dashboardGlobalVariables`
- * - default value: `false`
+ * - default value: `true`
  */
 export const useFlagGrafanaDashboardGlobalVariables = (options?: ReactFlagEvaluationOptions): boolean => {
-  return useFlag("grafana.dashboardGlobalVariables", false, options).value;
+  return useFlag("grafana.dashboardGlobalVariables", true, options).value;
 };
 
 /**
@@ -1467,10 +1614,10 @@ export const useFlagGrafanaDashboardSettingsRedesign = (options?: ReactFlagEvalu
  *
  * **Details:**
  * - flag key: `grafana.dashboardSidebarExplicitOpen`
- * - default value: `false`
+ * - default value: `true`
  */
 export const useFlagGrafanaDashboardSidebarExplicitOpen = (options?: ReactFlagEvaluationOptions): boolean => {
-  return useFlag("grafana.dashboardSidebarExplicitOpen", false, options).value;
+  return useFlag("grafana.dashboardSidebarExplicitOpen", true, options).value;
 };
 
 /**
@@ -1478,10 +1625,10 @@ export const useFlagGrafanaDashboardSidebarExplicitOpen = (options?: ReactFlagEv
  *
  * **Details:**
  * - flag key: `grafana.dashboardVariablesMigration`
- * - default value: `false`
+ * - default value: `true`
  */
 export const useFlagGrafanaDashboardVariablesMigration = (options?: ReactFlagEvaluationOptions): boolean => {
-  return useFlag("grafana.dashboardVariablesMigration", false, options).value;
+  return useFlag("grafana.dashboardVariablesMigration", true, options).value;
 };
 
 /**
@@ -1493,6 +1640,17 @@ export const useFlagGrafanaDashboardVariablesMigration = (options?: ReactFlagEva
  */
 export const useFlagGrafanaDashboardsAutoHeightPanels = (options?: ReactFlagEvaluationOptions): boolean => {
   return useFlag("grafana.dashboardsAutoHeightPanels", false, options).value;
+};
+
+/**
+ * Preview replacements for deprecated APIs ahead of Grafana 14
+ *
+ * **Details:**
+ * - flag key: `grafana.deprecationsV14`
+ * - default value: `false`
+ */
+export const useFlagGrafanaDeprecationsV14 = (options?: ReactFlagEvaluationOptions): boolean => {
+  return useFlag("grafana.deprecationsV14", false, options).value;
 };
 
 /**
@@ -1584,6 +1742,17 @@ export const useFlagGrafanaFolderPickerFolderEditAccess = (options?: ReactFlagEv
 };
 
 /**
+ * Shows the full path of each folder in the folder picker search results, instead of only its immediate parent
+ *
+ * **Details:**
+ * - flag key: `grafana.folderPickerSearchFullPath`
+ * - default value: `false`
+ */
+export const useFlagGrafanaFolderPickerSearchFullPath = (options?: ReactFlagEvaluationOptions): boolean => {
+  return useFlag("grafana.folderPickerSearchFullPath", false, options).value;
+};
+
+/**
  * Adds an experimental Protomaps vector basemap to the geomap panel
  *
  * **Details:**
@@ -1639,14 +1808,14 @@ export const useFlagGrafanaMegaMenuPeekAndDock = (options?: ReactFlagEvaluationO
 };
 
 /**
- * Disables dashboard edit mode (manual and assistant-driven) on mobile/small-screen viewports
+ * Lets users resize the mega menu by dragging a handle on its edge
  *
  * **Details:**
- * - flag key: `grafana.mobileEditDeprecation`
+ * - flag key: `grafana.megaMenuResizable`
  * - default value: `false`
  */
-export const useFlagGrafanaMobileEditDeprecation = (options?: ReactFlagEvaluationOptions): boolean => {
-  return useFlag("grafana.mobileEditDeprecation", false, options).value;
+export const useFlagGrafanaMegaMenuResizable = (options?: ReactFlagEvaluationOptions): boolean => {
+  return useFlag("grafana.megaMenuResizable", false, options).value;
 };
 
 /**
@@ -1764,10 +1933,10 @@ export const useFlagGrafanaOtelLogDetails = (options?: ReactFlagEvaluationOption
  *
  * **Details:**
  * - flag key: `grafana.panelActionsPopover`
- * - default value: `false`
+ * - default value: `true`
  */
 export const useFlagGrafanaPanelActionsPopover = (options?: ReactFlagEvaluationOptions): boolean => {
-  return useFlag("grafana.panelActionsPopover", false, options).value;
+  return useFlag("grafana.panelActionsPopover", true, options).value;
 };
 
 /**
@@ -1801,6 +1970,28 @@ export const useFlagGrafanaPanelOptionInterpolation = (options?: ReactFlagEvalua
  */
 export const useFlagGrafanaPanelPluginTransformations = (options?: ReactFlagEvaluationOptions): boolean => {
   return useFlag("grafana.panelPluginTransformations", false, options).value;
+};
+
+/**
+ * Adds quick edits for a panel's most-changed options to the panel edit popover in dashboard edit mode
+ *
+ * **Details:**
+ * - flag key: `grafana.panelQuickEdits`
+ * - default value: `false`
+ */
+export const useFlagGrafanaPanelQuickEdits = (options?: ReactFlagEvaluationOptions): boolean => {
+  return useFlag("grafana.panelQuickEdits", false, options).value;
+};
+
+/**
+ * Shows a Documentation tab on the plugin details page for plugins that ship catalog docs
+ *
+ * **Details:**
+ * - flag key: `grafana.pluginCatalogDocs`
+ * - default value: `false`
+ */
+export const useFlagGrafanaPluginCatalogDocs = (options?: ReactFlagEvaluationOptions): boolean => {
+  return useFlag("grafana.pluginCatalogDocs", false, options).value;
 };
 
 /**
@@ -1856,6 +2047,17 @@ export const useFlagGrafanaPreserveLoginTabTitle = (options?: ReactFlagEvaluatio
  */
 export const useFlagGrafanaRecordedQueriesDisableCreate = (options?: ReactFlagEvaluationOptions): boolean => {
   return useFlag("grafana.recordedQueriesDisableCreate", true, options).value;
+};
+
+/**
+ * Enable tabs and an inline calendar in the compact time range picker
+ *
+ * **Details:**
+ * - flag key: `grafana.responsiveTimePickerTabs`
+ * - default value: `false`
+ */
+export const useFlagGrafanaResponsiveTimePickerTabs = (options?: ReactFlagEvaluationOptions): boolean => {
+  return useFlag("grafana.responsiveTimePickerTabs", false, options).value;
 };
 
 /**
@@ -1962,10 +2164,10 @@ export const useFlagGrafanaViewPanelPane = (options?: ReactFlagEvaluationOptions
  *
  * **Details:**
  * - flag key: `grafana.visualDesignRefresh`
- * - default value: `false`
+ * - default value: `true`
  */
 export const useFlagGrafanaVisualDesignRefresh = (options?: ReactFlagEvaluationOptions): boolean => {
-  return useFlag("grafana.visualDesignRefresh", false, options).value;
+  return useFlag("grafana.visualDesignRefresh", true, options).value;
 };
 
 /**
@@ -1999,6 +2201,17 @@ export const useFlagGraphiteBackendMode = (options?: ReactFlagEvaluationOptions)
  */
 export const useFlagHeatmapNegativeLogBuckets = (options?: ReactFlagEvaluationOptions): boolean => {
   return useFlag("heatmapNegativeLogBuckets", false, options).value;
+};
+
+/**
+ * Routes read-only user requests in the frontend from /api to the /apis endpoint. Depends on kubernetesUsersReadApi
+ *
+ * **Details:**
+ * - flag key: `iam.useKubernetesUsersReadApi`
+ * - default value: `false`
+ */
+export const useFlagIamUseKubernetesUsersReadApi = (options?: ReactFlagEvaluationOptions): boolean => {
+  return useFlag("iam.useKubernetesUsersReadApi", false, options).value;
 };
 
 /**
@@ -2208,6 +2421,17 @@ export const useFlagPluginsDisableMTPluginsFallback = (options?: ReactFlagEvalua
  */
 export const useFlagPluginsInitDataSourcesAsync = (options?: ReactFlagEvaluationOptions): boolean => {
   return useFlag("plugins.initDataSourcesAsync", false, options).value;
+};
+
+/**
+ * Installs, updates and uninstalls plugins through the plugins API only, and falls back to the legacy API if that call fails
+ *
+ * **Details:**
+ * - flag key: `plugins.useMTPluginInstall`
+ * - default value: `false`
+ */
+export const useFlagPluginsUseMTPluginInstall = (options?: ReactFlagEvaluationOptions): boolean => {
+  return useFlag("plugins.useMTPluginInstall", false, options).value;
 };
 
 /**
@@ -2442,17 +2666,6 @@ export const useFlagRolePickerDrawer = (options?: ReactFlagEvaluationOptions): b
 };
 
 /**
- * Enables Saved queries (query library) RBAC permissions
- *
- * **Details:**
- * - flag key: `savedQueriesRBAC`
- * - default value: `true`
- */
-export const useFlagSavedQueriesRBAC = (options?: ReactFlagEvaluationOptions): boolean => {
-  return useFlag("savedQueriesRBAC", true, options).value;
-};
-
-/**
  * Enables the use of scope filters in Grafana
  *
  * **Details:**
@@ -2552,7 +2765,7 @@ export const useFlagStateTimelineNameAboveBars = (options?: ReactFlagEvaluationO
 };
 
 /**
- * Displays datasource provisioned and community dashboards in dashboard empty page, only when coming from datasource configuration page
+ * Displays data source provisioned and community dashboards in dashboard empty page, only when coming from data source configuration page
  *
  * **Details:**
  * - flag key: `suggestedDashboards`
@@ -2574,17 +2787,6 @@ export const useFlagSuggestedDashboardsAssistantButton = (options?: ReactFlagEva
 };
 
 /**
- * Sizes TableNG auto-width columns to fit their content instead of distributing evenly
- *
- * **Details:**
- * - flag key: `table.autoColumnWidths`
- * - default value: `false`
- */
-export const useFlagTableAutoColumnWidths = (options?: ReactFlagEvaluationOptions): boolean => {
-  return useFlag("table.autoColumnWidths", false, options).value;
-};
-
-/**
  * Enables TableNG in the panel inspector's Data tab, replacing the legacy Table (TableRT)
  *
  * **Details:**
@@ -2596,18 +2798,7 @@ export const useFlagTableInspectDataTableNG = (options?: ReactFlagEvaluationOpti
 };
 
 /**
- * Enables configuring a fixed page size for paginated tables instead of deriving it from the panel height
- *
- * **Details:**
- * - flag key: `table.paginationPageSize`
- * - default value: `false`
- */
-export const useFlagTablePaginationPageSize = (options?: ReactFlagEvaluationOptions): boolean => {
-  return useFlag("table.paginationPageSize", false, options).value;
-};
-
-/**
- * Enables the refreshed table experience: reworked column headers and ad hoc column interactions
+ * Enables the refreshed table experience: reworked column headers and column interactions
  *
  * **Details:**
  * - flag key: `table.refresh`
@@ -2615,17 +2806,6 @@ export const useFlagTablePaginationPageSize = (options?: ReactFlagEvaluationOpti
  */
 export const useFlagTableRefresh = (options?: ReactFlagEvaluationOptions): boolean => {
   return useFlag("table.refresh", false, options).value;
-};
-
-/**
- * Catch-all toggle for new features developed as part of the Q3 table panel refresh
- *
- * **Details:**
- * - flag key: `table.refreshNewFeatures`
- * - default value: `false`
- */
-export const useFlagTableRefreshNewFeatures = (options?: ReactFlagEvaluationOptions): boolean => {
-  return useFlag("table.refreshNewFeatures", false, options).value;
 };
 
 /**
@@ -2640,7 +2820,7 @@ export const useFlagTableSharedCrosshair = (options?: ReactFlagEvaluationOptions
 };
 
 /**
- * Enables the new features in text panel
+ * Deprecated. All features have moved to grafana.newTextPanel. Enable grafana.newTextPanel instead; this toggle has no effect.
  *
  * **Details:**
  * - flag key: `text.newFeatures`
@@ -2648,17 +2828,6 @@ export const useFlagTableSharedCrosshair = (options?: ReactFlagEvaluationOptions
  */
 export const useFlagTextNewFeatures = (options?: ReactFlagEvaluationOptions): boolean => {
   return useFlag("text.newFeatures", false, options).value;
-};
-
-/**
- * Show transformation quick-start cards in empty transformations state
- *
- * **Details:**
- * - flag key: `transformationsEmptyPlaceholder`
- * - default value: `false`
- */
-export const useFlagTransformationsEmptyPlaceholder = (options?: ReactFlagEvaluationOptions): boolean => {
-  return useFlag("transformationsEmptyPlaceholder", false, options).value;
 };
 
 /**

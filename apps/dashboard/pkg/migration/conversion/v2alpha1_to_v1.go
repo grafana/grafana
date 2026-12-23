@@ -82,6 +82,9 @@ func convertDashboardSpec_V2alpha1_to_V1(ctx context.Context, in *dashv2alpha1.D
 	if in.Revision != nil {
 		dashboard["revision"] = *in.Revision
 	}
+	if in.HideControlsInKiosk != nil && *in.HideControlsInKiosk {
+		dashboard["hideControlsInKiosk"] = *in.HideControlsInKiosk
+	}
 
 	// Convert time settings
 	convertTimeSettingsToV1(&in.TimeSettings, dashboard)
@@ -2199,8 +2202,17 @@ func convertFieldColorToV1(color *dashv2alpha1.DashboardFieldColor) map[string]i
 	if color.FixedColor != nil {
 		colorMap["fixedColor"] = *color.FixedColor
 	}
+	if color.GradientColorTo != nil {
+		colorMap["gradientColorTo"] = *color.GradientColorTo
+	}
 	if color.SeriesBy != nil {
 		colorMap["seriesBy"] = string(*color.SeriesBy)
+	}
+	if color.Reverse != nil {
+		colorMap["reverse"] = *color.Reverse
+	}
+	if color.Assignment != nil {
+		colorMap["assignment"] = string(*color.Assignment)
 	}
 
 	return colorMap

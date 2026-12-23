@@ -119,9 +119,9 @@ func TestIntegrationProvisioning_DeleteJob(t *testing.T) {
 		tmpFile2 := filepath.Join(tmpDir, "resource-test-2.json")
 		tmpFile3 := filepath.Join(tmpDir, "resource-test-3.json")
 
-		require.NoError(t, os.WriteFile(tmpFile1, []byte(allPanelsModified), 0644))
-		require.NoError(t, os.WriteFile(tmpFile2, []byte(textOptionsModified), 0644))
-		require.NoError(t, os.WriteFile(tmpFile3, []byte(timelineDemoModified), 0644))
+		require.NoError(t, os.WriteFile(tmpFile1, []byte(allPanelsModified), 0o644))
+		require.NoError(t, os.WriteFile(tmpFile2, []byte(textOptionsModified), 0o644))
+		require.NoError(t, os.WriteFile(tmpFile3, []byte(timelineDemoModified), 0o644))
 
 		// Copy the temporary files to the provisioning path
 		helper.CopyToProvisioningPath(t, tmpFile1, "resource-test-1.json")        // UID: resourceref1
@@ -200,9 +200,9 @@ func TestIntegrationProvisioning_DeleteJob(t *testing.T) {
 			tmpMixed2 := filepath.Join(tmpDir, "mixed-test-2.json")
 			tmpMixed3 := filepath.Join(tmpDir, "mixed-test-3.json")
 
-			require.NoError(t, os.WriteFile(tmpMixed1, []byte(allPanelsModified), 0644))
-			require.NoError(t, os.WriteFile(tmpMixed2, []byte(textOptionsModified), 0644))
-			require.NoError(t, os.WriteFile(tmpMixed3, []byte(timelineDemoModified), 0644))
+			require.NoError(t, os.WriteFile(tmpMixed1, []byte(allPanelsModified), 0o644))
+			require.NoError(t, os.WriteFile(tmpMixed2, []byte(textOptionsModified), 0o644))
+			require.NoError(t, os.WriteFile(tmpMixed3, []byte(timelineDemoModified), 0o644))
 
 			helper.CopyToProvisioningPath(t, tmpMixed1, "mixed-test-1.json") // UID: resourceref1
 			helper.CopyToProvisioningPath(t, tmpMixed2, "mixed-test-2.json") // UID: resourceref2
@@ -246,7 +246,7 @@ func TestIntegrationProvisioning_DeleteJob(t *testing.T) {
 
 			// Write the modified dashboard to a temporary file first
 			tmpFolderDash := filepath.Join(tmpDir, "folder-dashboard.json")
-			require.NoError(t, os.WriteFile(tmpFolderDash, []byte(testDashboard), 0644))
+			require.NoError(t, os.WriteFile(tmpFolderDash, []byte(testDashboard), 0o644))
 
 			// Copy it to the folder structure using the helper
 			helper.CopyToProvisioningPath(t, tmpFolderDash, "test-folder/dashboard-in-folder.json")

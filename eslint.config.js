@@ -101,6 +101,13 @@ function withBaseRestrictedImportsConfig(config = {}) {
   return finalConfig;
 }
 
+function selfImportRestriction(packageName) {
+  return {
+    group: [packageName],
+    message: `'${packageName}' should not be imported by its own bare specifier. Use a relative import instead.`,
+  };
+}
+
 const datavizDefaultImportsRestrictions = [
   {
     group: ['@emotion/css'],
@@ -197,21 +204,6 @@ module.exports = [
       '@emotion/syntax-preference': [2, 'object'],
       'lodash/import-scope': [2, 'member'],
       'jest/no-focused-tests': 'error',
-      'import/order': [
-        'error',
-        {
-          pathGroups: [
-            {
-              pattern: 'img/**',
-              group: 'internal',
-            },
-          ],
-          groups: [['builtin', 'external'], 'internal', 'parent', 'sibling', 'index'],
-          'newlines-between': 'always',
-          alphabetize: { order: 'asc' },
-          pathGroupsExcludedImportTypes: ['builtin'],
-        },
-      ],
       'no-restricted-imports': ['error', baseImportConfig],
       'no-restricted-globals': ['error'].concat(restrictedGlobals),
       // React 19 related TransitionGroup rules to prevent usage of findDomNode. Remove once React 19 is the default
@@ -397,6 +389,75 @@ module.exports = [
   },
 
   {
+    // These blocks override the rules above, so the patterns they share are repeated here
+    name: 'grafana/packages-no-self-import-ui',
+    files: ['packages/grafana-ui/**/*.{ts,tsx}'],
+    ignores: ['**/*.{spec,test}.{ts,tsx}', '**/*.story.tsx'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        withBaseRestrictedImportsConfig({
+          patterns: [
+            {
+              group: ['@grafana/*/internal'],
+              message: "'internal' exports are not available in NPM packages because they are not published to NPM",
+            },
+            {
+              group: ['@grafana/runtime'],
+              message: "'@grafana/runtime' should not be imported from library packages",
+            },
+            selfImportRestriction('@grafana/ui'),
+          ],
+        }),
+      ],
+    },
+  },
+
+  {
+    name: 'grafana/packages-no-self-import-data',
+    files: ['packages/grafana-data/**/*.{ts,tsx}'],
+    ignores: ['**/*.{spec,test}.{ts,tsx}', '**/*.story.tsx'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        withBaseRestrictedImportsConfig({
+          patterns: [
+            {
+              group: ['@grafana/*/internal'],
+              message: "'internal' exports are not available in NPM packages because they are not published to NPM",
+            },
+            {
+              group: ['@grafana/runtime'],
+              message: "'@grafana/runtime' should not be imported from library packages",
+            },
+            selfImportRestriction('@grafana/data'),
+          ],
+        }),
+      ],
+    },
+  },
+
+  {
+    name: 'grafana/packages-no-self-import-runtime',
+    files: ['packages/grafana-runtime/**/*.{ts,tsx}'],
+    ignores: ['**/*.{spec,test}.{ts,tsx}', '**/*.story.tsx'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        withBaseRestrictedImportsConfig({
+          patterns: [
+            {
+              group: ['@grafana/*/internal'],
+              message: "'internal' exports are not available in NPM packages because they are not published to NPM",
+            },
+            selfImportRestriction('@grafana/runtime'),
+          ],
+        }),
+      ],
+    },
+  },
+
+  {
     name: 'grafana/e2e-selectors-serializable',
     files: ['packages/grafana-e2e-selectors/src/selectors/**/*.ts'],
     plugins: {
@@ -564,6 +625,7 @@ module.exports = [
         withBaseRestrictedImportsConfig({
           patterns: [
             ...datavizDefaultImportsRestrictions,
+            selfImportRestriction('@grafana/ui'),
             {
               group: ['@grafana/data'],
               importNames: ['getFieldDisplayName'],
@@ -585,6 +647,7 @@ module.exports = [
         withBaseRestrictedImportsConfig({
           patterns: [
             ...datavizDefaultImportsRestrictions,
+            selfImportRestriction('@grafana/ui'),
             {
               group: ['@grafana/data'],
               importNames: ['getFieldDisplayName'],

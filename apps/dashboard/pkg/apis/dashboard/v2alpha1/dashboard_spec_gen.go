@@ -791,6 +791,10 @@ type DashboardFieldColor struct {
 	GradientColorTo *string `json:"gradientColorTo,omitempty"`
 	// Some visualizations need to know how to assign a series color from by value color schemes.
 	SeriesBy *DashboardFieldColorSeriesByMode `json:"seriesBy,omitempty"`
+	// Reverse the order of the colors in a by value color scheme.
+	Reverse *bool `json:"reverse,omitempty"`
+	// How a categorical palette assigns its colors. Defaults to the palette's own assignment.
+	Assignment *DashboardFieldColorAssignment `json:"assignment,omitempty"`
 }
 
 // NewDashboardFieldColor creates a new DashboardFieldColor object.
@@ -880,6 +884,22 @@ const (
 // OpenAPIModelName returns the OpenAPI model name for DashboardFieldColorSeriesByMode.
 func (DashboardFieldColorSeriesByMode) OpenAPIModelName() string {
 	return "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2alpha1.DashboardFieldColorSeriesByMode"
+}
+
+// How a categorical palette picks a color: by the position of the series (seriesIndex),
+// by hashing the series name (seriesName), or by hashing each value (value).
+// +k8s:openapi-gen=true
+type DashboardFieldColorAssignment string
+
+const (
+	DashboardFieldColorAssignmentSeriesIndex DashboardFieldColorAssignment = "seriesIndex"
+	DashboardFieldColorAssignmentSeriesName  DashboardFieldColorAssignment = "seriesName"
+	DashboardFieldColorAssignmentValue       DashboardFieldColorAssignment = "value"
+)
+
+// OpenAPIModelName returns the OpenAPI model name for DashboardFieldColorAssignment.
+func (DashboardFieldColorAssignment) OpenAPIModelName() string {
+	return "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2alpha1.DashboardFieldColorAssignment"
 }
 
 // +k8s:openapi-gen=true
@@ -2513,6 +2533,8 @@ type DashboardSpec struct {
 	LiveNow *bool `json:"liveNow,omitempty"`
 	// When set to true, the dashboard will load all panels in the dashboard when it's loaded.
 	Preload bool `json:"preload"`
+	// When set to true, dashboard controls are hidden when viewing the dashboard in kiosk mode.
+	HideControlsInKiosk *bool `json:"hideControlsInKiosk,omitempty"`
 	// Plugins only. The version of the dashboard installed together with the plugin.
 	// This is used to determine if the dashboard should be updated when the plugin is updated.
 	Revision *uint16 `json:"revision,omitempty"`

@@ -37,7 +37,7 @@ func TestVerbAwareAccessChecker_DispatchesByVerb(t *testing.T) {
 				&recordingChecker{returnErr: writeErr},
 			)
 
-			err := checker.Check(context.Background(), authlib.CheckRequest{Verb: tt.verb}, "")
+			err := checker.Check(t.Context(), authlib.CheckRequest{Verb: tt.verb}, "")
 
 			if tt.expectReader {
 				assert.Same(t, readErr, err, "expected read checker to be called for verb %q", tt.verb)
@@ -54,7 +54,7 @@ func TestVerbAwareAccessChecker_PassesThroughAllowed(t *testing.T) {
 		&recordingChecker{returnErr: errors.New("should not be called")},
 	)
 
-	require.NoError(t, checker.Check(context.Background(), authlib.CheckRequest{Verb: utils.VerbGet}, ""))
+	require.NoError(t, checker.Check(t.Context(), authlib.CheckRequest{Verb: utils.VerbGet}, ""))
 }
 
 func TestVerbAwareAccessChecker_WithFallbackRoleIsNoOp(t *testing.T) {

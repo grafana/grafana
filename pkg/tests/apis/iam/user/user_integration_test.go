@@ -70,7 +70,7 @@ func TestIntegrationUsers(t *testing.T) {
 
 func doUserCRUDTestsUsingTheNewAPIs(t *testing.T, helper *apis.K8sTestHelper) {
 	t.Run("should create user and delete it using the new APIs as a GrafanaAdmin", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 
 		userClient := helper.GetResourceClient(apis.ResourceClientArgs{
 			User:      helper.Org1.Admin,
@@ -122,7 +122,7 @@ func doUserCRUDTestsUsingTheNewAPIs(t *testing.T, helper *apis.K8sTestHelper) {
 	})
 
 	t.Run("should update user using the new APIs as a GrafanaAdmin", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 
 		userClient := helper.GetResourceClient(apis.ResourceClientArgs{
 			User:      helper.Org1.Admin,
@@ -135,7 +135,7 @@ func doUserCRUDTestsUsingTheNewAPIs(t *testing.T, helper *apis.K8sTestHelper) {
 		require.NoError(t, err)
 		require.NotNil(t, created)
 		t.Cleanup(func() {
-			_ = userClient.Resource.Delete(context.Background(), created.GetName(), metav1.DeleteOptions{})
+			_ = userClient.Resource.Delete(context.WithoutCancel(t.Context()), created.GetName(), metav1.DeleteOptions{})
 		})
 
 		// Get the user to update
@@ -178,7 +178,7 @@ func doUserCRUDTestsUsingTheNewAPIs(t *testing.T, helper *apis.K8sTestHelper) {
 			helper.Org1.Viewer,
 		} {
 			t.Run(fmt.Sprintf("with basic role_%s", user.Identity.GetOrgRole()), func(t *testing.T) {
-				ctx := context.Background()
+				ctx := t.Context()
 				userClient := helper.GetResourceClient(apis.ResourceClientArgs{
 					User:      user,
 					Namespace: helper.Namespacer(helper.Org1.Admin.Identity.GetOrgID()),
@@ -196,7 +196,7 @@ func doUserCRUDTestsUsingTheNewAPIs(t *testing.T, helper *apis.K8sTestHelper) {
 	})
 
 	t.Run("should not be able to create a user with a duplicate email", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		userClient := helper.GetResourceClient(apis.ResourceClientArgs{
 			User:      helper.Org1.Admin,
 			Namespace: helper.Namespacer(helper.Org1.Admin.Identity.GetOrgID()),
@@ -222,7 +222,7 @@ func doUserCRUDTestsUsingTheNewAPIs(t *testing.T, helper *apis.K8sTestHelper) {
 	})
 
 	t.Run("should not be able to create a user with a duplicate login", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		userClient := helper.GetResourceClient(apis.ResourceClientArgs{
 			User:      helper.Org1.Admin,
 			Namespace: helper.Namespacer(helper.Org1.Admin.Identity.GetOrgID()),
@@ -248,7 +248,7 @@ func doUserCRUDTestsUsingTheNewAPIs(t *testing.T, helper *apis.K8sTestHelper) {
 	})
 
 	t.Run("should not be able to update a user with an existing email", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		userClient := helper.GetResourceClient(apis.ResourceClientArgs{
 			User:      helper.Org1.Admin,
 			Namespace: helper.Namespacer(helper.Org1.Admin.Identity.GetOrgID()),
@@ -291,7 +291,7 @@ func doUserCRUDTestsUsingTheNewAPIs(t *testing.T, helper *apis.K8sTestHelper) {
 	})
 
 	t.Run("should not be able to update a user with an existing login", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		userClient := helper.GetResourceClient(apis.ResourceClientArgs{
 			User:      helper.Org1.Admin,
 			Namespace: helper.Namespacer(helper.Org1.Admin.Identity.GetOrgID()),
@@ -336,7 +336,7 @@ func doUserCRUDTestsUsingTheNewAPIs(t *testing.T, helper *apis.K8sTestHelper) {
 
 func doUserCRUDTestsUsingTheLegacyAPIs(t *testing.T, helper *apis.K8sTestHelper) {
 	t.Run("should create user using legacy APIs and delete it using the new APIs", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		userClient := helper.GetResourceClient(apis.ResourceClientArgs{
 			User: helper.Org1.Admin,
 			GVR:  gvrUsers,
@@ -361,7 +361,7 @@ func doUserCRUDTestsUsingTheLegacyAPIs(t *testing.T, helper *apis.K8sTestHelper)
 		require.NotEmpty(t, rsp.Result.UID)
 
 		// Now try to fetch the user via the new API
-		user, err := userClient.Resource.Get(context.Background(), rsp.Result.UID, metav1.GetOptions{})
+		user, err := userClient.Resource.Get(t.Context(), rsp.Result.UID, metav1.GetOptions{})
 		require.NoError(t, err)
 		require.NotNil(t, user)
 
@@ -400,7 +400,7 @@ func doUserCRUDTestsUsingTheLegacyAPIs(t *testing.T, helper *apis.K8sTestHelper)
 // field-selector tests.
 func doUserListFilteringTest(t *testing.T, helper *apis.K8sTestHelper) {
 	t.Run("list is allowed at the API layer and filtered by permissions", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 
 		adminClient := helper.GetResourceClient(apis.ResourceClientArgs{
 			User:      helper.Org1.Admin,
@@ -416,7 +416,7 @@ func doUserListFilteringTest(t *testing.T, helper *apis.K8sTestHelper) {
 		require.NoError(t, err)
 		require.NotNil(t, created)
 		t.Cleanup(func() {
-			_ = adminClient.Resource.Delete(context.Background(), created.GetName(), metav1.DeleteOptions{})
+			_ = adminClient.Resource.Delete(context.WithoutCancel(t.Context()), created.GetName(), metav1.DeleteOptions{})
 		})
 
 		// A user with no basic role has no users:read permission.
@@ -441,7 +441,7 @@ func doUserListFilteringTest(t *testing.T, helper *apis.K8sTestHelper) {
 
 func doHiddenUsersTests(t *testing.T, helper *apis.K8sTestHelper) {
 	t.Run("should hide users from the hidden users list on Get and List", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 
 		const hiddenLogin = "hidden-integration-user"
 
@@ -467,7 +467,7 @@ func doHiddenUsersTests(t *testing.T, helper *apis.K8sTestHelper) {
 		// Cleanup: remove from hidden list first so that Delete can succeed.
 		t.Cleanup(func() {
 			delete(helper.GetEnv().Cfg.HiddenUsers, hiddenLogin)
-			_ = adminClient.Resource.Delete(context.Background(), createdUID, metav1.DeleteOptions{})
+			_ = adminClient.Resource.Delete(context.WithoutCancel(t.Context()), createdUID, metav1.DeleteOptions{})
 		})
 
 		// Get should return 404 when the requester is not the hidden user.
@@ -505,7 +505,7 @@ func doHiddenUsersTests(t *testing.T, helper *apis.K8sTestHelper) {
 	})
 
 	t.Run("should not be able to create a user whose login is in the hidden users list", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 
 		const hiddenLogin = "hidden-create-blocked-user"
 
@@ -537,7 +537,7 @@ func doHiddenUsersTests(t *testing.T, helper *apis.K8sTestHelper) {
 
 func doUserFieldSelectorTests(t *testing.T, helper *apis.K8sTestHelper) {
 	t.Run("should list users using field selectors", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 
 		var userNames []string
 
@@ -565,7 +565,7 @@ func doUserFieldSelectorTests(t *testing.T, helper *apis.K8sTestHelper) {
 		createUser("fs-user-3", "fs-user3@example.com", "fs-user3")
 
 		t.Cleanup(func() {
-			cleanupCtx := context.Background()
+			cleanupCtx := context.WithoutCancel(t.Context())
 			for _, name := range userNames {
 				_ = userClient.Resource.Delete(cleanupCtx, name, metav1.DeleteOptions{})
 			}
@@ -602,7 +602,7 @@ func doUserFieldSelectorTests(t *testing.T, helper *apis.K8sTestHelper) {
 
 func doUserStatusUpdateTests(t *testing.T, helper *apis.K8sTestHelper) {
 	t.Run("should update lastSeenAt via status subresource with the provided value", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 
 		userClient := helper.GetResourceClient(apis.ResourceClientArgs{
 			User:      helper.Org1.Admin,
@@ -616,7 +616,7 @@ func doUserStatusUpdateTests(t *testing.T, helper *apis.K8sTestHelper) {
 		require.NotNil(t, created)
 		createdUID := created.GetName()
 		t.Cleanup(func() {
-			_ = userClient.Resource.Delete(context.Background(), createdUID, metav1.DeleteOptions{})
+			_ = userClient.Resource.Delete(context.WithoutCancel(t.Context()), createdUID, metav1.DeleteOptions{})
 		})
 
 		// Get the user and check initial lastSeenAt (should be old — set to 10 years ago on creation)

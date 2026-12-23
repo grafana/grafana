@@ -18,7 +18,6 @@ const getStyles = (theme: GrafanaTheme2) => {
       borderRadius: theme.shape.radius.circle,
       width: theme.spacing(4),
       height: theme.spacing(4),
-      marginRight: theme.spacing(1),
     }),
   };
 };

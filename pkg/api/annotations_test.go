@@ -346,8 +346,8 @@ func TestAPI_Annotations(t *testing.T) {
 			server := SetupAPITestServer(t, func(hs *HTTPServer) {
 				hs.Cfg = setting.NewCfg()
 				repo := annotationstest.NewFakeAnnotationsRepo()
-				_ = repo.Save(context.Background(), &annotations.Item{ID: 1, DashboardID: 0, DashboardUID: ""})         //nolint:staticcheck // Exercise legacy field compatibility.
-				_ = repo.Save(context.Background(), &annotations.Item{ID: 2, DashboardID: 1, DashboardUID: "dashuid1"}) //nolint:staticcheck // Exercise legacy field compatibility.
+				_ = repo.Save(t.Context(), &annotations.Item{ID: 1, DashboardID: 0, DashboardUID: ""})         //nolint:staticcheck // Exercise legacy field compatibility.
+				_ = repo.Save(t.Context(), &annotations.Item{ID: 2, DashboardID: 1, DashboardUID: "dashuid1"}) //nolint:staticcheck // Exercise legacy field compatibility.
 				hs.annotationsRepo = repo
 				hs.Features = featuremgmt.WithFeatures()
 				dashService := &dashboards.FakeDashboardService{}
@@ -440,9 +440,9 @@ func TestService_AnnotationTypeScopeResolver(t *testing.T) {
 	organizationAnnotation := annotations.Item{ID: 2}
 
 	fakeAnnoRepo := annotationstest.NewFakeAnnotationsRepo()
-	_ = fakeAnnoRepo.Save(context.Background(), &rootDashboardAnnotation)
-	_ = fakeAnnoRepo.Save(context.Background(), &folderDashboardAnnotation)
-	_ = fakeAnnoRepo.Save(context.Background(), &organizationAnnotation)
+	_ = fakeAnnoRepo.Save(t.Context(), &rootDashboardAnnotation)
+	_ = fakeAnnoRepo.Save(t.Context(), &folderDashboardAnnotation)
+	_ = fakeAnnoRepo.Save(t.Context(), &organizationAnnotation)
 
 	type testCaseResolver struct {
 		desc    string
@@ -502,7 +502,7 @@ func TestService_AnnotationTypeScopeResolver(t *testing.T) {
 			prefix, resolver := AnnotationTypeScopeResolver(fakeAnnoRepo, features, dashSvc, &foldertest.FakeService{})
 			require.Equal(t, "annotations:id:", prefix)
 
-			resolved, err := resolver.Resolve(context.Background(), 1, tc.given)
+			resolved, err := resolver.Resolve(t.Context(), 1, tc.given)
 			if tc.wantErr != nil {
 				require.Error(t, err)
 				require.Equal(t, tc.wantErr, err)

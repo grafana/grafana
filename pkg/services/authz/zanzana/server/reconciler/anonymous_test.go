@@ -77,7 +77,7 @@ func wantAnonTuple(basicRole string) *openfgav1.TupleKey {
 }
 
 func TestAddAnonymousTuples(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 
 	t.Run("enabled with explicit Editor role", func(t *testing.T) {
 		dyn := newFakeSettingsClient(

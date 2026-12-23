@@ -149,4 +149,60 @@ describe('Limit transformer', () => {
       expect(result[0].fields).toEqual(expected);
     });
   });
+
+  it.each([7, 6, -7, -6, '-7', '-6'])(
+    'should keep the original frame when the limit %p does not trim it',
+    async (limitField) => {
+      const frame = toDataFrame({
+        fields: [
+          {
+            name: 'time',
+            type: FieldType.time,
+            values: [1000, 1001, 1002, 1003, 1004, 1005],
+            nanos: [1, 2, 3, 4, 5, 6],
+          },
+        ],
+      });
+      const cfg: DataTransformerConfig<LimitTransformerOptions> = {
+        id: DataTransformerID.limit,
+        options: { limitField },
+      };
+
+      await expect(transformDataFrame([cfg], [frame])).toEmitValuesWith(([[result]]) => {
+        expect(result).toBe(frame);
+        expect(result.length).toBe(6);
+      });
+    }
+  );
+
+  it.each([
+    { limitField: 2, values: [1000, 1001], nanos: [1, 2] },
+    { limitField: '-2', values: [1004, 1005], nanos: [5, 6] },
+    { limitField: 0, values: [], nanos: [] },
+  ])('should slice nanosecond offsets along with values for $limitField', async ({ limitField, values, nanos }) => {
+    const frame = toDataFrame({
+      fields: [
+        {
+          name: 'time',
+          type: FieldType.time,
+          values: [1000, 1001, 1002, 1003, 1004, 1005],
+          nanos: [1, 2, 3, 4, 5, 6],
+        },
+      ],
+    });
+    frame.fields[0].state = { calcs: { min: 1000 } };
+    const cfg: DataTransformerConfig<LimitTransformerOptions> = {
+      id: DataTransformerID.limit,
+      options: { limitField },
+    };
+
+    await expect(transformDataFrame([cfg], [frame])).toEmitValuesWith(([[result]]) => {
+      expect(result.length).toBe(values.length);
+      expect(result.fields[0].values).toEqual(values);
+      expect(result.fields[0].nanos).toEqual(nanos);
+      expect(result.fields[0].state?.calcs).toBeUndefined();
+      expect(frame.fields[0].nanos).toEqual([1, 2, 3, 4, 5, 6]);
+      expect(frame.fields[0].state?.calcs).toEqual({ min: 1000 });
+    });
+  });
 });

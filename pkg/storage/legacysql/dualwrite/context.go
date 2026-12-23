@@ -4,10 +4,11 @@ import (
 	"context"
 
 	"github.com/grafana/grafana-app-sdk/resource"
+
+	grafanarest "github.com/grafana/grafana/pkg/apiserver/rest"
 )
 
 type ctxKey struct{}
-type mirroredUpdateKey struct{}
 
 type dualWriteContext struct {
 	updatedSecureValues resource.InlineSecureValues
@@ -36,12 +37,11 @@ func getUpdatedSecureValues(ctx context.Context) resource.InlineSecureValues {
 }
 
 func withMirroredUpdate(ctx context.Context) context.Context {
-	return context.WithValue(ctx, mirroredUpdateKey{}, true)
+	return grafanarest.WithMirroredUpdate(ctx)
 }
 
 // IsMirroredUpdate reports whether dualWriter is copying an accepted legacy
 // update to Unified Storage.
 func IsMirroredUpdate(ctx context.Context) bool {
-	mirrored, _ := ctx.Value(mirroredUpdateKey{}).(bool)
-	return mirrored
+	return grafanarest.IsMirroredUpdate(ctx)
 }

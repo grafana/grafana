@@ -1,4 +1,4 @@
-import { type Page } from 'playwright-core';
+import { type Page } from '@playwright/test';
 
 import { test, expect, type E2ESelectorGroups } from '@grafana/plugin-e2e';
 

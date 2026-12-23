@@ -20,7 +20,11 @@ import { NeedHelpInfo } from './NeedHelpInfo';
 import { RuleEditorSection } from './RuleEditorSection';
 import { type DashboardResponse, useDashboardQuery } from './useDashboardQuery';
 
-const AnnotationsStep = () => {
+interface AnnotationsStepProps {
+  qualityErrors?: ReadonlyMap<string, string>;
+}
+
+const AnnotationsStep = ({ qualityErrors }: AnnotationsStepProps) => {
   const styles = useStyles2(getStyles);
   const [showPanelSelector, setShowPanelSelector] = useToggle(false);
 
@@ -135,10 +139,14 @@ const AnnotationsStep = () => {
     >
       <Stack direction="column" gap={1}>
         {fields.map((annotationField, index: number) => {
-          const isUrl = annotations[index]?.key?.toLocaleLowerCase().endsWith('url');
+          const currentAnnotation = annotations[index];
+          const isUrl = currentAnnotation?.key?.toLocaleLowerCase().endsWith('url');
           const ValueInputComponent = isUrl ? Input : TextArea;
           // eslint-disable-next-line
           const annotation = annotationField.key as Annotation;
+          const qualityRequirement = qualityErrors?.get(annotationField.key.trim());
+          const qualityError = currentAnnotation?.value.trim() ? undefined : qualityRequirement;
+          const error = errors.annotations?.[index]?.value?.message ?? qualityError;
           return (
             <div key={annotationField.id} className={styles.flexRow}>
               <div>
@@ -148,6 +156,7 @@ const AnnotationsStep = () => {
                   annotation={annotation}
                   index={index}
                   labelId={`annotation-${index}`}
+                  qualityRequired={Boolean(qualityRequirement)}
                 />
                 {selectedDashboardUid && selectedPanelId && annotationField.key === Annotation.dashboardUID && (
                   <DashboardAnnotationField
@@ -165,11 +174,13 @@ const AnnotationsStep = () => {
                       annotationField.key === Annotation.dashboardUID || annotationField.key === Annotation.panelID
                     }
                     className={cx(styles.flexRowItemMargin, styles.field)}
-                    invalid={!!errors.annotations?.[index]?.value?.message}
-                    error={errors.annotations?.[index]?.value?.message}
+                    invalid={Boolean(error)}
+                    error={error}
                     noMargin
                   >
                     <ValueInputComponent
+                      aria-required={qualityRequirement ? true : undefined}
+                      data-rule-quality-invalid={qualityError ? true : undefined}
                       data-testid={`annotation-value-${index}`}
                       id={`annotation-${index}`}
                       className={cx(styles.annotationValueInput, { [styles.textarea]: !isUrl })}
@@ -190,7 +201,7 @@ const AnnotationsStep = () => {
                       defaultValue={annotationField.value}
                     />
                   </Field>
-                  {!annotationLabels[annotation] && (
+                  {!annotationLabels[annotation] && !qualityRequirement && (
                     <Button
                       type="button"
                       className={styles.deleteAnnotationButton}

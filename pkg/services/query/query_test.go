@@ -24,6 +24,7 @@ import (
 	"github.com/grafana/grafana/pkg/infra/localcache"
 	"github.com/grafana/grafana/pkg/infra/tracing"
 	"github.com/grafana/grafana/pkg/plugins"
+	"github.com/grafana/grafana/pkg/plugins/backendplugin/chunked"
 	"github.com/grafana/grafana/pkg/registry/apis/query/clientapi"
 	"github.com/grafana/grafana/pkg/services/contexthandler"
 	"github.com/grafana/grafana/pkg/services/contexthandler/ctxkey"
@@ -62,7 +63,7 @@ func TestParseMetricRequest(t *testing.T) {
 				"type": "postgres"
 			}
 		}`)
-		parsedReq, err := tc.queryService.parseMetricRequest(context.Background(), tc.signedInUser, true, mr, false)
+		parsedReq, err := parseMetricRequest(t.Context(), tc.queryService.log, tc.queryService.dataSourceCache, tc.signedInUser, true, mr, false)
 		require.NoError(t, err)
 		require.NotNil(t, parsedReq)
 		assert.False(t, parsedReq.hasExpression)
@@ -88,7 +89,7 @@ func TestParseMetricRequest(t *testing.T) {
 		}`)
 		mr.From = ""
 		mr.To = ""
-		parsedReq, err := tc.queryService.parseMetricRequest(context.Background(), tc.signedInUser, true, mr, false)
+		parsedReq, err := parseMetricRequest(t.Context(), tc.queryService.log, tc.queryService.dataSourceCache, tc.signedInUser, true, mr, false)
 		require.NoError(t, err)
 		require.NotNil(t, parsedReq)
 		assert.False(t, parsedReq.hasExpression)
@@ -121,7 +122,7 @@ func TestParseMetricRequest(t *testing.T) {
 			"type": "math",
 			"expression": "$A - 50"
 		}`)
-		parsedReq, err := tc.queryService.parseMetricRequest(context.Background(), tc.signedInUser, true, mr, false)
+		parsedReq, err := parseMetricRequest(t.Context(), tc.queryService.log, tc.queryService.dataSourceCache, tc.signedInUser, true, mr, false)
 		require.NoError(t, err)
 		require.NotNil(t, parsedReq)
 		require.True(t, parsedReq.hasExpression)
@@ -129,7 +130,7 @@ func TestParseMetricRequest(t *testing.T) {
 		require.Contains(t, parsedReq.parsedQueries, "gIEkMvIVz")
 		require.Len(t, parsedReq.getFlattenedQueries(), 2)
 		// Make sure we end up with something valid
-		_, err = tc.queryService.handleExpressions(context.Background(), tc.signedInUser, parsedReq)
+		_, err = tc.queryService.handleExpressions(t.Context(), tc.signedInUser, parsedReq)
 		require.NoError(t, err)
 
 		t.Run("Should forward user and org ID to QueryData from expression request", func(t *testing.T) {
@@ -164,7 +165,7 @@ func TestParseMetricRequest(t *testing.T) {
 				"type": "testdata"
 			}
 		}`)
-		parsedReq, err := tc.queryService.parseMetricRequest(context.Background(), tc.signedInUser, true, mr, false)
+		parsedReq, err := parseMetricRequest(t.Context(), tc.queryService.log, tc.queryService.dataSourceCache, tc.signedInUser, true, mr, false)
 		require.NoError(t, err)
 		require.NotNil(t, parsedReq)
 		assert.False(t, parsedReq.hasExpression)
@@ -224,7 +225,7 @@ func TestParseMetricRequest(t *testing.T) {
 			"type": "math",
 			"expression": "$A_resample + $B_resample"
 		}`)
-		parsedReq, err := tc.queryService.parseMetricRequest(context.Background(), tc.signedInUser, true, mr, false)
+		parsedReq, err := parseMetricRequest(t.Context(), tc.queryService.log, tc.queryService.dataSourceCache, tc.signedInUser, true, mr, false)
 		require.NoError(t, err)
 		require.NotNil(t, parsedReq)
 		assert.True(t, parsedReq.hasExpression)
@@ -233,7 +234,7 @@ func TestParseMetricRequest(t *testing.T) {
 		assert.Contains(t, parsedReq.parsedQueries, "sEx6ZvSVk")
 		assert.Len(t, parsedReq.getFlattenedQueries(), 5)
 		// Make sure we end up with something valid
-		_, err = tc.queryService.handleExpressions(context.Background(), tc.signedInUser, parsedReq)
+		_, err = tc.queryService.handleExpressions(t.Context(), tc.signedInUser, parsedReq)
 		assert.NoError(t, err)
 	})
 
@@ -258,24 +259,24 @@ func TestParseMetricRequest(t *testing.T) {
 		reqCtx := &contextmodel.ReqContext{
 			Context: &web.Context{},
 		}
-		ctx := ctxkey.Set(context.Background(), reqCtx)
+		ctx := ctxkey.Set(t.Context(), reqCtx)
 
 		*httpreq = *httpreq.WithContext(ctx)
 		reqCtx.Req = httpreq
 
 		httpreq.Header.Add("X-Datasource-Uid", "gIEkMvIVz")
-		_, err = tc.queryService.parseMetricRequest(httpreq.Context(), tc.signedInUser, true, mr, false)
+		_, err = parseMetricRequest(httpreq.Context(), tc.queryService.log, tc.queryService.dataSourceCache, tc.signedInUser, true, mr, false)
 		require.NoError(t, err)
 
 		// With the second value it is OK
 		httpreq.Header.Add("X-Datasource-Uid", "sEx6ZvSVk")
-		_, err = tc.queryService.parseMetricRequest(httpreq.Context(), tc.signedInUser, true, mr, false)
+		_, err = parseMetricRequest(httpreq.Context(), tc.queryService.log, tc.queryService.dataSourceCache, tc.signedInUser, true, mr, false)
 		require.NoError(t, err)
 
 		// Single header with comma syntax
 		httpreq, _ = http.NewRequest(http.MethodPost, "http://localhost/", bytes.NewReader([]byte{}))
 		httpreq.Header.Set("X-Datasource-Uid", "gIEkMvIVz, sEx6ZvSVk")
-		_, err = tc.queryService.parseMetricRequest(httpreq.Context(), tc.signedInUser, true, mr, false)
+		_, err = parseMetricRequest(httpreq.Context(), tc.queryService.log, tc.queryService.dataSourceCache, tc.signedInUser, true, mr, false)
 		require.NoError(t, err)
 	})
 
@@ -294,7 +295,7 @@ func TestParseMetricRequest(t *testing.T) {
 				"type": "postgres"
 			}
 		}`)
-		_, err := tc.queryService.parseMetricRequest(context.Background(), tc.signedInUser, true, mr, false)
+		_, err := parseMetricRequest(t.Context(), tc.queryService.log, tc.queryService.dataSourceCache, tc.signedInUser, true, mr, false)
 		require.Error(t, err)
 	})
 
@@ -315,7 +316,7 @@ func TestParseMetricRequest(t *testing.T) {
 		}`)
 		mr.From = "1753944628000"
 		mr.To = "1753944629000"
-		parsedReq, err := tc.queryService.parseMetricRequest(context.Background(), tc.signedInUser, true, mr, false)
+		parsedReq, err := parseMetricRequest(t.Context(), tc.queryService.log, tc.queryService.dataSourceCache, tc.signedInUser, true, mr, false)
 		require.NoError(t, err)
 		require.NotNil(t, parsedReq)
 		assert.Len(t, parsedReq.parsedQueries, 1)
@@ -391,7 +392,7 @@ func TestParseMetricRequest(t *testing.T) {
 		}
 
 		// with flag enabled
-		parsedReq, err := tc.queryService.parseMetricRequest(context.Background(), tc.signedInUser, true, mr, true)
+		parsedReq, err := parseMetricRequest(t.Context(), tc.queryService.log, tc.queryService.dataSourceCache, tc.signedInUser, true, mr, true)
 		require.NoError(t, err)
 
 		// verify the query-structures were not mutated
@@ -411,7 +412,7 @@ func TestParseMetricRequest(t *testing.T) {
 		)
 
 		// with flag disabled
-		parsedReq2, err := tc.queryService.parseMetricRequest(context.Background(), tc.signedInUser, true, mr, false)
+		parsedReq2, err := parseMetricRequest(t.Context(), tc.queryService.log, tc.queryService.dataSourceCache, tc.signedInUser, true, mr, false)
 		require.NoError(t, err)
 
 		verifyTimestamps(parsedReq2,
@@ -442,7 +443,7 @@ func TestParseMetricRequest(t *testing.T) {
 		}`)
 		mr.From = ""
 		mr.To = ""
-		_, err := tc.queryService.parseMetricRequest(context.Background(), tc.signedInUser, true, mr, true)
+		_, err := parseMetricRequest(t.Context(), tc.queryService.log, tc.queryService.dataSourceCache, tc.signedInUser, true, mr, true)
 		require.Error(t, err)
 		require.ErrorContains(t, err, "'to'")
 	})
@@ -460,7 +461,7 @@ func TestParseMetricRequest(t *testing.T) {
 		}`)
 		mr.From = ""
 		mr.To = ""
-		_, err := tc.queryService.parseMetricRequest(context.Background(), tc.signedInUser, true, mr, true)
+		_, err := parseMetricRequest(t.Context(), tc.queryService.log, tc.queryService.dataSourceCache, tc.signedInUser, true, mr, true)
 		require.Error(t, err)
 		require.ErrorContains(t, err, "'to'")
 	})
@@ -479,7 +480,7 @@ func TestParseMetricRequest(t *testing.T) {
 		}`)
 		mr.From = ""
 		mr.To = ""
-		_, err := tc.queryService.parseMetricRequest(context.Background(), tc.signedInUser, true, mr, true)
+		_, err := parseMetricRequest(t.Context(), tc.queryService.log, tc.queryService.dataSourceCache, tc.signedInUser, true, mr, true)
 		require.Error(t, err)
 		require.ErrorContains(t, err, "'from'")
 	})
@@ -497,7 +498,7 @@ func TestParseMetricRequest(t *testing.T) {
 		}`)
 		mr.From = ""
 		mr.To = ""
-		_, err := tc.queryService.parseMetricRequest(context.Background(), tc.signedInUser, true, mr, true)
+		_, err := parseMetricRequest(t.Context(), tc.queryService.log, tc.queryService.dataSourceCache, tc.signedInUser, true, mr, true)
 		require.Error(t, err)
 		require.ErrorContains(t, err, "'from'")
 	})
@@ -543,7 +544,7 @@ func TestQueryDataMultipleSources(t *testing.T) {
 				Req:  req,
 			},
 		}
-		ctx := ctxkey.Set(context.Background(), reqCtx)
+		ctx := ctxkey.Set(t.Context(), reqCtx)
 
 		_, err = tc.queryService.QueryData(ctx, tc.signedInUser, true, reqDTO)
 		require.NoError(t, err)
@@ -598,7 +599,7 @@ func TestQueryDataMultipleSources(t *testing.T) {
 		}
 
 		// without query parameter
-		_, err = tc.queryService.QueryData(context.Background(), tc.signedInUser, true, reqDTO)
+		_, err = tc.queryService.QueryData(t.Context(), tc.signedInUser, true, reqDTO)
 		require.NoError(t, err)
 
 		httpreq, err := http.NewRequest(http.MethodPost, "http://localhost/ds/query?expression=true", bytes.NewReader([]byte{}))
@@ -607,7 +608,7 @@ func TestQueryDataMultipleSources(t *testing.T) {
 		reqCtx := &contextmodel.ReqContext{
 			Context: &web.Context{},
 		}
-		ctx := ctxkey.Set(context.Background(), reqCtx)
+		ctx := ctxkey.Set(t.Context(), reqCtx)
 
 		*httpreq = *httpreq.WithContext(ctx)
 		reqCtx.Req = httpreq
@@ -651,7 +652,7 @@ func TestQueryDataMultipleSources(t *testing.T) {
 			Debug:   false,
 		}
 
-		res, err := tc.queryService.QueryData(context.Background(), tc.signedInUser, true, reqDTO)
+		res, err := tc.queryService.QueryData(t.Context(), tc.signedInUser, true, reqDTO)
 
 		require.NoError(t, err)
 		require.Error(t, res.Responses["B"].Error)
@@ -680,7 +681,7 @@ func TestQueryDataMultipleSources(t *testing.T) {
 			Debug:   false,
 		}
 
-		_, err = tc.queryService.QueryData(context.Background(), tc.signedInUser, true, reqDTO)
+		_, err = tc.queryService.QueryData(t.Context(), tc.signedInUser, true, reqDTO)
 
 		require.NoError(t, err)
 	})
@@ -708,7 +709,7 @@ func TestQueryDataWithQSDSClient(t *testing.T) {
 		}`)
 		mr.From = "1754309340000"
 		mr.To = "1754309370000"
-		ctx := context.Background()
+		ctx := t.Context()
 		_, err := tc.queryService.QueryData(ctx, tc.signedInUser, true, mr)
 		require.NoError(t, err)
 
@@ -756,7 +757,7 @@ func TestQueryDataFromExpressionHeader(t *testing.T) {
 	t.Run("panel query without an expression is not marked", func(t *testing.T) {
 		tc := setup(t, false, nil)
 
-		_, err := tc.queryService.QueryData(context.Background(), tc.signedInUser, true, metricRequestWithQueries(t, dsQuery))
+		_, err := tc.queryService.QueryData(t.Context(), tc.signedInUser, true, metricRequestWithQueries(t, dsQuery))
 		require.NoError(t, err)
 
 		require.NotNil(t, tc.pluginContext.req)
@@ -766,7 +767,7 @@ func TestQueryDataFromExpressionHeader(t *testing.T) {
 	t.Run("expression request without the browser header is marked", func(t *testing.T) {
 		tc := setup(t, false, nil)
 
-		_, err := tc.queryService.QueryData(context.Background(), tc.signedInUser, true, metricRequestWithQueries(t,
+		_, err := tc.queryService.QueryData(t.Context(), tc.signedInUser, true, metricRequestWithQueries(t,
 			dsQuery,
 			`{"datasource": {"type": "__expr__", "uid": "__expr__"}, "refId": "B", "type": "math", "expression": "$A + 1"}`,
 		))
@@ -995,6 +996,10 @@ type testClient struct {
 	queryDataCalls           int
 	queryDataStubbedResponse *backend.QueryDataResponse
 	queryDataStubbedError    error
+}
+
+func (c *testClient) QueryChunkedData(ctx context.Context, req data.QueryDataRequest, _ chunked.RawChunkReceiver) (*backend.QueryDataResponse, error) {
+	return c.QueryData(ctx, req)
 }
 
 func (c *testClient) QueryData(ctx context.Context, req data.QueryDataRequest) (*backend.QueryDataResponse, error) {

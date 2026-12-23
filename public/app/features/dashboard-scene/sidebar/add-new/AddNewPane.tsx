@@ -20,6 +20,7 @@ import { AddButton } from './AddButton';
 import { AddFilters } from './AddFilters';
 import { AddLink } from './AddLink';
 import { AddNewSection } from './AddNewSection';
+import { AddQuestion } from './AddQuestion';
 import { AddRow } from './AddRow';
 import { AddTab } from './AddTab';
 import { AddVariable } from './AddVariable';
@@ -82,10 +83,12 @@ function AddNewPaneRenderer({ model }: SceneComponentProps<AddNewPane>) {
                           }}
                           aria-label={t('dashboard.sidebar.add.new-panel.title', 'Panel')}
                         >
-                          <SVG
-                            title={t('dashboard.sidebar.add.new-panel.button', 'Add new panel button')}
-                            src={addPanelSvg}
-                          />
+                          <div className={styles.illustration}>
+                            <SVG
+                              title={t('dashboard.sidebar.add.new-panel.button', 'Add new panel button')}
+                              src={addPanelSvg}
+                            />
+                          </div>
                         </div>
                       );
                     }}
@@ -137,6 +140,7 @@ function AddNewPaneRenderer({ model }: SceneComponentProps<AddNewPane>) {
           <AddVariable dashboardScene={dashboardScene} selectedElement={selectedObj} />
           <AddAnnotationQuery dashboardScene={dashboardScene} selectedElement={selectedObj} />
           <AddLink dashboardScene={dashboardScene} />
+          <AddQuestion dashboardScene={dashboardScene} selectedElement={selectedObj} />
         </AddNewSection>
       </ScrollContainer>
     </div>
@@ -165,15 +169,19 @@ function getStyles(theme: GrafanaTheme2) {
       '&:hover': {
         opacity: 1,
       },
+    }),
+    illustration: css({
+      // Matches the viewBox of add-panel.svg. react-inlinesvg inserts the svg only once the file has
+      // loaded, so the box must hold its size until then, or the buttons below jump under the pointer.
+      aspectRatio: '482 / 144.6',
+      maxHeight: theme.spacing(9),
+      marginLeft: 'auto',
+      marginRight: 'auto',
       svg: {
         color: theme.colors.accent.main,
         display: 'block',
-        width: 'auto',
-        maxWidth: '100%',
-        height: 'auto',
-        maxHeight: theme.spacing(9),
-        marginLeft: 'auto',
-        marginRight: 'auto',
+        width: '100%',
+        height: '100%',
       },
     }),
     pasteButton: css({

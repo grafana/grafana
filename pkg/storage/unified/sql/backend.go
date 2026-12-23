@@ -814,6 +814,7 @@ func (b *backend) GetResourceStats(ctx context.Context, nsr resource.NamespacedR
 		if err != nil {
 			return err
 		}
+		defer func() { _ = rows.Close() }()
 		for rows.Next() {
 			row := resource.ResourceStats{}
 			err = rows.Scan(&row.Namespace, &row.Group, &row.Resource, &row.Count, &row.ResourceVersion)
@@ -826,7 +827,7 @@ func (b *backend) GetResourceStats(ctx context.Context, nsr resource.NamespacedR
 				b.log.Debug("skipping stats for resource with count less than min count", "namespace", row.Namespace, "group", row.Group, "resource", row.Resource, "count", row.Count, "minCount", minCount)
 			}
 		}
-		return err
+		return rows.Err()
 	})
 
 	return res, err
@@ -1349,6 +1350,9 @@ func (b *backend) ListModifiedSince(ctx context.Context, key resource.Namespaced
 				return
 			}
 		}
+		if err := rows.Err(); err != nil {
+			yield(nil, err)
+		}
 	}
 
 	return latestRv, seq
@@ -1383,7 +1387,7 @@ func (b *backend) listAtRevision(ctx context.Context, req *resourcepb.ListReques
 	if req.NextPageToken != "" {
 		continueToken, err := GetContinueToken(req.NextPageToken)
 		if err != nil {
-			return 0, fmt.Errorf("get continue token (%q): %w", req.NextPageToken, err)
+			return 0, apierrors.NewBadRequest(fmt.Sprintf("invalid continue token: %v", err))
 		}
 		if !continueTokenMatchesListRequest(continueToken, req) {
 			return 0, apierrors.NewBadRequest("continue token scope does not match request")
@@ -1556,7 +1560,7 @@ func (b *backend) getHistory(ctx context.Context, req *resourcepb.ListRequest, c
 	if req.NextPageToken != "" {
 		continueToken, err := GetContinueToken(req.NextPageToken)
 		if err != nil {
-			return 0, fmt.Errorf("get continue token (%q): %w", req.NextPageToken, err)
+			return 0, apierrors.NewBadRequest(fmt.Sprintf("invalid continue token: %v", err))
 		}
 		listReq.StartRV = continueToken.ResourceVersion
 		listReq.SortAscending = continueToken.SortAscending
@@ -1683,6 +1687,10 @@ func (b *backend) listLatestRVs(ctx context.Context) (groupResourceRV, error) {
 	return since, nil
 }
 
+func (b *backend) FetchLatestRV(ctx context.Context, group, resource string) (int64, error) {
+	return b.fetchLatestRV(ctx, b.db, b.dialect, group, resource)
+}
+
 // fetchLatestRV returns the current maximum RV in the resource table
 func (b *backend) fetchLatestRV(ctx context.Context, x db.ContextExecer, d sqltemplate.Dialect, group, resource string) (int64, error) {
 	ctx, span := tracer.Start(ctx, "sql.backend.fetchLatestRV")
@@ -1771,51 +1779,42 @@ func (b *backend) ListResourceLastImportTimes(ctx context.Context) (map[resource
 }
 
 func (b *backend) GetResourceLastImportTimes(ctx context.Context) iter.Seq2[resource.ResourceLastImportTime, error] {
-	ctx, span := tracer.Start(ctx, "sql.backend.GetResourceLastImportTimes")
-	defer span.End()
-
-	queryDB := b.lastImportTimeDB(ctx)
-
-	// Delete old entries, if configured, and if enough time has passed since last deletion.
-	last := b.lastImportTimeDeletionTime.Load()
-	if b.lastImportTimeMaxAge > 0 && (last == nil || time.Since(*last) > limitLastImportTimesDeletion) {
-		now := time.Now()
-
-		res, err := dbutil.Exec(ctx, queryDB, sqlResourceLastImportTimeDelete, &sqlResourceLastImportTimeDeleteRequest{
-			SQLTemplate: sqltemplate.New(b.dialect),
-			Threshold:   now.Add(-b.lastImportTimeMaxAge),
-		})
-
-		if err != nil {
-			return func(yield func(resource.ResourceLastImportTime, error) bool) {
-				yield(resource.ResourceLastImportTime{}, err)
-			}
-		}
-
-		aff, err := res.RowsAffected()
-		if err == nil && aff > 0 {
-			b.log.Info("Deleted old last import times", "rows", aff)
-		}
-
-		b.lastImportTimeDeletionTime.Store(&now)
-	}
-
-	rows, err := dbutil.QueryRows(ctx, queryDB, sqlResourceLastImportTimeQuery, &sqlResourceLastImportTimeQueryRequest{
-		SQLTemplate: sqltemplate.New(b.dialect),
-	})
-	if err != nil {
-		return func(yield func(resource.ResourceLastImportTime, error) bool) {
-			yield(resource.ResourceLastImportTime{}, err)
-		}
-	}
-
 	return func(yield func(resource.ResourceLastImportTime, error) bool) {
-		closeOnDefer := true
-		defer func() {
-			if closeOnDefer {
-				_ = rows.Close() // Close while ignoring errors.
+		ctx, span := tracer.Start(ctx, "sql.backend.GetResourceLastImportTimes")
+		defer span.End()
+
+		queryDB := b.lastImportTimeDB(ctx)
+
+		// Delete old entries, if configured, and if enough time has passed since last deletion.
+		last := b.lastImportTimeDeletionTime.Load()
+		if b.lastImportTimeMaxAge > 0 && (last == nil || time.Since(*last) > limitLastImportTimesDeletion) {
+			now := time.Now()
+
+			res, err := dbutil.Exec(ctx, queryDB, sqlResourceLastImportTimeDelete, &sqlResourceLastImportTimeDeleteRequest{
+				SQLTemplate: sqltemplate.New(b.dialect),
+				Threshold:   now.Add(-b.lastImportTimeMaxAge),
+			})
+			if err != nil {
+				yield(resource.ResourceLastImportTime{}, err)
+				return
 			}
-		}()
+
+			aff, err := res.RowsAffected()
+			if err == nil && aff > 0 {
+				b.log.Info("Deleted old last import times", "rows", aff)
+			}
+
+			b.lastImportTimeDeletionTime.Store(&now)
+		}
+
+		rows, err := dbutil.QueryRows(ctx, queryDB, sqlResourceLastImportTimeQuery, &sqlResourceLastImportTimeQueryRequest{
+			SQLTemplate: sqltemplate.New(b.dialect),
+		})
+		if err != nil {
+			yield(resource.ResourceLastImportTime{}, err)
+			return
+		}
+		defer func() { _ = rows.Close() }()
 
 		for rows.Next() {
 			// If context has finished, return early.
@@ -1825,8 +1824,7 @@ func (b *backend) GetResourceLastImportTimes(ctx context.Context) iter.Seq2[reso
 			}
 
 			row := resource.ResourceLastImportTime{}
-			err = rows.Scan(&row.Namespace, &row.Group, &row.Resource, &row.LastImportTime)
-			if err != nil {
+			if err := rows.Scan(&row.Namespace, &row.Group, &row.Resource, &row.LastImportTime); err != nil {
 				yield(resource.ResourceLastImportTime{}, err)
 				return
 			}
@@ -1836,11 +1834,7 @@ func (b *backend) GetResourceLastImportTimes(ctx context.Context) iter.Seq2[reso
 			}
 		}
 
-		closeOnDefer = false
-
-		// Close and report error, if any.
-		err := rows.Close()
-		if err != nil {
+		if err := rows.Err(); err != nil {
 			yield(resource.ResourceLastImportTime{}, err)
 		}
 	}

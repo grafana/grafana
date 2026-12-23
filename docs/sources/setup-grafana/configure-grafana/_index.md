@@ -459,6 +459,22 @@ This is enabled by default on SSL-enabled connections.
 
 Only the MySQL driver supports isolation levels in Grafana. In case the value is empty, the driver's default isolation level is applied. Available options are "READ-UNCOMMITTED", "READ-COMMITTED", "REPEATABLE-READ" or "SERIALIZABLE".
 
+#### `mysql_interpolate_params`
+
+Only applicable for the `mysql` database.
+Set to `true` to send each parameterized query as a single statement instead of preparing, executing, and closing a statement, which halves the round trips to the database.
+The default is `false`.
+If the database [`url`](#url) sets `interpolateParams`, the URL value takes precedence.
+
+#### `mysql_max_allowed_packet`
+
+Only applicable for the `mysql` database.
+The packet size limit, in bytes, that the MySQL driver uses.
+Set to `0` to read `max_allowed_packet` from the server on each new connection.
+If empty, the driver default of 64 MiB is used, except that `0` is used when `mysql_interpolate_params` is what turns on interpolation.
+If the database [`url`](#url) sets `interpolateParams` or `maxAllowedPacket`, the URL values take precedence, and the implicit `0` is not added.
+With `mysql_interpolate_params` enabled, keep this value at or below the server's `max_allowed_packet`; `0` matches the server limit automatically.
+
 #### `ca_cert_path`
 
 The path to the CA certificate to use. On many Linux systems, certs can be found in `/etc/ssl/certs`.
@@ -758,6 +774,10 @@ Limits the amount of bytes that Grafana reads from responses of outgoing HTTP re
 
 Limits the number of rows that Grafana processes from SQL data sources. Default is `1000000`.
 
+#### `series_limit`
+
+Limits the number of series that Grafana processes from one Prometheus query. A query that returns more series fails with an error. Default is `0`, which means no limit.
+
 #### `user_agent`
 
 Sets a custom value for the `User-Agent` header for outgoing data proxy requests. If empty, the default value is `Grafana/<BuildVersion>` (for example `Grafana/13.0.0`).
@@ -1030,10 +1050,6 @@ List of allowed headers to be set by the user. Suggested to use for if authentic
 #### `csrf_always_check`
 
 Set to `true` to execute the CSRF check even if the login cookie is not in a request (default `false`).
-
-#### `enable_frontend_sandbox_for_plugins`
-
-Comma-separated list of plugins IDs to load inside the frontend sandbox.
 
 ### `[snapshots]`
 
@@ -2330,11 +2346,11 @@ This section configures where Grafana Alerting writes alert state history. Refer
 
 #### `enabled `
 
-Enables recording alert state history. Default is `false`.
+Enables recording alert state history. Default is `true`.
 
 #### `backend `
 
-Select the backend used to store alert state history. Supported values: `loki`, `prometheus`, `multiple`.
+Select the backend used to store alert state history. Supported values: `loki`, `prometheus`, `annotations`, `multiple`.
 
 #### `loki_remote_url `
 
@@ -2364,7 +2380,7 @@ Used only when `backend = multiple`. Comma-separated list of secondary backends 
 
 ### `[unified_alerting.state_history.annotations]`
 
-This section controls retention of annotations automatically created while evaluating alert rules when alerting state history backend is configured to be annotations (see setting [unified_alerting.state_history].backend)
+This section controls retention of annotations automatically created while evaluating alert rules when alerting state history backend is configured to be `annotations` (see setting [unified_alerting.state_history].backend)
 
 #### `max_age`
 
@@ -2610,7 +2626,12 @@ Set via environment variable: `GF_GRAFANA_COM_PROXY_TOKEN`.
 
 ### `[tracing.jaeger]`
 
-[Deprecated - use `tracing.opentelemetry.jaeger` or `tracing.opentelemetry.otlp` instead]
+{{< admonition type="warning" >}}
+This section is deprecated and will be removed in Grafana 14.
+Use [`[tracing.opentelemetry.otlp]`](#tracingopentelemetryotlp) to send traces instead.
+Jaeger accepts OTLP natively, so set `address` to the OTLP gRPC port of your Jaeger collector, by default `4317`.
+Set `sampler_type`, `sampler_param`, and `sampling_server_url` in [`[tracing.opentelemetry]`](#tracingopentelemetry), and use `custom_attributes` there in place of `always_included_tag`.
+{{< /admonition >}}
 
 Configure a Jaeger client in Grafana for distributed tracing.
 
@@ -2718,6 +2739,12 @@ Use a sampling server that supports the Jaeger remote sampling API, such as `jae
 
 ### `[tracing.opentelemetry.jaeger]`
 
+{{< admonition type="warning" >}}
+This section is deprecated and will be removed in Grafana 14.
+Use [`[tracing.opentelemetry.otlp]`](#tracingopentelemetryotlp) instead.
+Jaeger accepts OTLP natively, so set `address` to the OTLP gRPC port of your Jaeger collector, by default `4317`.
+{{< /admonition >}}
+
 Configure Grafana with a Jaeger client for distributed tracing.
 
 #### `address`
@@ -2727,6 +2754,10 @@ The `<HOST>:<PORT>` destination for reporting spans. For example, `localhost:142
 #### `propagation`
 
 The propagation specifies the text map propagation format. The values `jaeger` and `w3c` are supported. Add a comma (`,`) between values to specify multiple formats (for example, `"jaeger,w3c"`). The default value is `w3c`.
+
+{{< admonition type="note" >}}
+The `jaeger` value is deprecated and will be removed in Grafana 14. Use `w3c`.
+{{< /admonition >}}
 
 <hr>
 
@@ -2744,6 +2775,10 @@ The propagation specifies the text map propagation format.
 The values `jaeger` and `w3c` are supported.
 Add a comma (`,`) between values to specify multiple formats (for example, `"jaeger,w3c"`).
 The default value is `w3c`.
+
+{{< admonition type="note" >}}
+The `jaeger` value is deprecated and will be removed in Grafana 14. Use `w3c`.
+{{< /admonition >}}
 
 #### `insecure`
 
@@ -3096,6 +3131,15 @@ When enabled, preinstalled plugins without a pinned version are automatically up
 The default is `true`.
 
 To prevent automatic updates for specific plugins, pin them to a specific version using the format `plugin_id@version` in the `preinstall` setting.
+
+#### `arrow_query_data_plugins`
+
+Enter a comma-separated list of plugin identifiers that keep the Arrow data frame wire format for query responses.
+
+By default, Grafana asks backend plugins to encode query responses as Arrow data frames.
+When you enable the `datasources.jsonQueryDataFormat` [feature toggle](#feature_toggles), Grafana asks backend plugins for JSON data frames instead.
+JSON uses less memory than Arrow for responses that hold many small frames.
+Grafana always asks plugins in this list for Arrow, which encodes string-heavy responses with fewer allocations.
 
 <hr>
 
@@ -3524,6 +3568,12 @@ default_baselayer_config = `{
 #### `enable_custom_baselayers`
 
 Set this to `false` to disable loading other custom base maps and hide them in the Grafana UI. Default is `true`.
+
+#### `carto_api_key`
+
+The [CARTO API key](https://carto.com/basemaps/apikey/) for this Grafana instance. Grafana adds it to every request to CARTO, for panels on the default base map and panels that use the CARTO base map. Panels don't store the key, so it never appears in dashboard JSON.
+
+In the CARTO dashboard, restrict the key to your Grafana domain.
 
 ### `[rbac]`
 

@@ -129,21 +129,9 @@ export const VirtualizedSelectMenu = ({
     [options]
   );
 
-  // scroll the focused option into view when navigating with keyboard
-  const focusedIndex = flattenedOptions.findIndex(
-    (option: SelectableValue<unknown>) => option.value === focusedOption?.value
-  );
-  useLayoutEffect(() => {
-    listRef.current?.scrollToItem(focusedIndex);
-  }, [focusedIndex]);
-
-  if (!Array.isArray(children)) {
-    return null;
-  }
-
   // flatten the children to account for any categories
   // these will have array children that are the individual options
-  const flattenedChildren = children.flatMap((child, index) => {
+  const flattenedChildren = (Array.isArray(children) ? children : []).flatMap((child, index) => {
     if (hasArrayChildren(child)) {
       // need to remove the children from the category else they end up in the DOM twice
       const childWithoutChildren = React.cloneElement(child, {
@@ -176,6 +164,17 @@ export const VirtualizedSelectMenu = ({
         onClick={toggleAllOptions.selectAllClicked}
       ></ToggleAllOption>
     );
+  }
+
+  const focusedIndex = flattenedChildren.findIndex((child) => child.props.data === focusedOption);
+  useLayoutEffect(() => {
+    if (focusedIndex >= 0) {
+      listRef.current?.scrollToItem(focusedIndex);
+    }
+  }, [focusedIndex]);
+
+  if (!Array.isArray(children)) {
+    return null;
   }
 
   let longestOption = flattenedOptions.reduce((max, option) => {

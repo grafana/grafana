@@ -50,7 +50,7 @@ function clickSidebarCard(card: Locator, options?: { delay?: number }) {
 
 // Selected state lives on the card's select control, not the card container that also holds the actions.
 function cardSelectControl(card: Locator) {
-  return card.getByRole('button', { name: /^Select card/ });
+  return card.locator('[role="button"][aria-pressed]');
 }
 
 async function switchDatasource(
@@ -92,20 +92,14 @@ test.describe('Query Editor Next: Accessibility', { tag: ['@panels', '@queryEdit
   }) => {
     await gotoDashboardPage({ uid: DASHBOARD_UID, queryParams: editPanelUrl() });
 
-    await moreAddOptionsButton(page).click();
-    await page.getByRole('menuitem', { name: 'Add expression' }).click();
-    await page.getByRole('button', { name: 'Math', exact: true }).click();
-    await expect(page.locator('[data-query-sidebar-card="B"]')).toBeVisible();
-
     const handles = page.getByRole('separator', { name: 'Pane resize widget', includeHidden: true });
     await expect(handles).toHaveCount(3);
     const optionsHandle = handles.last();
     await expect(optionsHandle).toHaveAttribute('tabindex', '0');
 
-    const operation = page.getByRole('button', { name: 'Math', exact: true });
-    await operation.click();
-    await expect(page.getByRole('menuitem', { name: 'Math', exact: true })).toHaveCount(1);
-    await expect(page.getByRole('menuitem', { name: 'Reduce', exact: true })).toBeVisible();
+    const addOptions = moreAddOptionsButton(page);
+    await addOptions.click();
+    await expect(page.getByRole('menuitem', { name: 'Add expression' })).toBeVisible();
     await expect(optionsHandle).toHaveAttribute('tabindex', '-1');
 
     const report = await scanForA11yViolations({
@@ -115,10 +109,29 @@ test.describe('Query Editor Next: Accessibility', { tag: ['@panels', '@queryEdit
     expect(report).toHaveNoA11yViolations();
 
     await page.keyboard.press('Escape');
-    await expect(operation).toHaveAttribute('aria-expanded', 'false');
+    await expect(addOptions).toHaveAttribute('aria-expanded', 'false');
     await expect(optionsHandle).toHaveAttribute('tabindex', '0');
     await optionsHandle.focus();
     await expect(optionsHandle).toBeFocused();
+  });
+
+  test('sidebar buttons meet the minimum target size', async ({ gotoDashboardPage, page, scanForA11yViolations }) => {
+    await gotoDashboardPage({ uid: DASHBOARD_UID, queryParams: editPanelUrl() });
+
+    await addQueryButton(page).click();
+    await expect(page.locator('[data-query-sidebar-card="B"]')).toBeVisible();
+
+    const cardA = page.locator('[data-query-sidebar-card="A"]');
+    await cardA.hover();
+    await expect(cardA.getByRole('button', { name: 'Duplicate Query' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Add below A' })).toBeVisible();
+
+    const report = await scanForA11yViolations({
+      // One comma-separated selector: axe reads an array as a path into frames.
+      include: '[data-query-sidebar-card], [data-add-button], button[aria-label="More add options"]',
+      options: { runOnly: ['target-size'] },
+    });
+    expect(report).toHaveNoA11yViolations();
   });
 });
 
@@ -145,7 +158,7 @@ test.describe('Query Editor Next: Layout & Navigation', { tag: ['@panels', '@que
 
     await expect(page.getByRole('button', { name: 'Queries & Expressions' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Transformations' })).toBeVisible();
-    await expect(page.getByRole('button', { name: /Query Options/i })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Query options', exact: true })).toBeVisible();
   });
 
   test('sidebar can toggle between mini and full size', async ({ gotoDashboardPage, page }) => {
@@ -501,7 +514,7 @@ test.describe('Query Editor Next: Query Options', { tag: ['@panels', '@queryEdit
   test('can open the query options sidebar from the footer', async ({ gotoDashboardPage, page }) => {
     await gotoDashboardPage({ uid: DASHBOARD_UID, queryParams: editPanelUrl() });
 
-    await page.getByRole('button', { name: /Query Options/i }).click();
+    await page.getByRole('button', { name: 'Query options', exact: true }).click();
 
     await expect(page.getByRole('spinbutton', { name: 'Max data points' })).toBeVisible();
     await expect(page.getByRole('textbox', { name: 'Min interval' })).toBeVisible();
@@ -510,7 +523,7 @@ test.describe('Query Editor Next: Query Options', { tag: ['@panels', '@queryEdit
   test('can edit max data points', async ({ gotoDashboardPage, page }) => {
     await gotoDashboardPage({ uid: DASHBOARD_UID, queryParams: editPanelUrl() });
 
-    await page.getByRole('button', { name: /Edit Max data points/i }).click();
+    await page.getByRole('button', { name: /^Max data points/ }).click();
 
     const maxDataPointsInput = page.getByRole('spinbutton', { name: 'Max data points' });
     await expect(maxDataPointsInput).toBeVisible();
@@ -518,13 +531,13 @@ test.describe('Query Editor Next: Query Options', { tag: ['@panels', '@queryEdit
     await maxDataPointsInput.fill('500');
     await maxDataPointsInput.press('Tab');
 
-    await expect(page.getByRole('button', { name: /Edit Max data points/i })).toContainText('500');
+    await expect(page.getByRole('button', { name: 'Max data points 500' })).toBeVisible();
   });
 
   test('can set relative time override', async ({ gotoDashboardPage, page }) => {
     await gotoDashboardPage({ uid: DASHBOARD_UID, queryParams: editPanelUrl() });
 
-    await page.getByRole('button', { name: /Edit Relative time/i }).click();
+    await page.getByRole('button', { name: /^Relative time/ }).click();
 
     const relativeTimeInput = page.getByRole('textbox', { name: 'Relative time' });
     await expect(relativeTimeInput).toBeVisible();
@@ -532,13 +545,13 @@ test.describe('Query Editor Next: Query Options', { tag: ['@panels', '@queryEdit
     await relativeTimeInput.fill('1h');
     await relativeTimeInput.press('Tab');
 
-    await expect(page.getByRole('button', { name: /Edit Relative time/i })).toContainText('1h');
+    await expect(page.getByRole('button', { name: 'Relative time 1h' })).toBeVisible();
   });
 
   test('clicking outside closes the query options sidebar', async ({ gotoDashboardPage, page, selectors }) => {
     const dashboardPage = await gotoDashboardPage({ uid: DASHBOARD_UID, queryParams: editPanelUrl() });
 
-    await page.getByRole('button', { name: /Query Options/i }).click();
+    await page.getByRole('button', { name: 'Query options', exact: true }).click();
     const maxDataPointsInput = page.getByRole('spinbutton', { name: 'Max data points' });
     await expect(maxDataPointsInput).toBeVisible();
 

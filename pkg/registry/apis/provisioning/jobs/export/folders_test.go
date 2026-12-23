@@ -18,6 +18,7 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/apimachinery/pkg/util/sets"
 	"k8s.io/client-go/dynamic"
 	dynamicfake "k8s.io/client-go/dynamic/fake"
 	k8testing "k8s.io/client-go/testing"
@@ -356,7 +357,7 @@ func TestExportFolders(t *testing.T) {
 			repoResources := resources.NewMockRepositoryResources(t)
 			tt.setupResources(repoResources)
 
-			err := ExportFolders(context.Background(), "test-repo", v0alpha1.ExportJobOptions{
+			err := ExportFolders(t.Context(), v0alpha1.ExportJobOptions{
 				Path:   "grafana",
 				Branch: "feature/branch",
 			}, fakeFolderClient, repoResources, mockProgress)
@@ -407,7 +408,7 @@ func TestFolderMetaAccessor(t *testing.T) {
 		progress := jobs.NewMockJobProgressRecorder(t)
 		progress.On("SetMessage", mock.Anything, mock.Anything).Return().Twice()
 		// No Record calls expected since folder should be skipped
-		err = ExportFolders(context.Background(), "test-repo", v0alpha1.ExportJobOptions{
+		err = ExportFolders(t.Context(), v0alpha1.ExportJobOptions{
 			Path:   "grafana",
 			Branch: "feature/branch",
 		}, fakeFolderClient, mockRepoResources, progress)
@@ -447,7 +448,7 @@ func TestFolderMetaAccessor(t *testing.T) {
 			return opts.Ref == "feature/branch" && opts.Path == "grafana"
 		})).Return(nil)
 
-		err = ExportFolders(context.Background(), "test-repo", v0alpha1.ExportJobOptions{
+		err = ExportFolders(t.Context(), v0alpha1.ExportJobOptions{
 			Path:   "grafana",
 			Branch: "feature/branch",
 		}, fakeFolderClient, mockRepoResources, progress)
@@ -471,7 +472,7 @@ func TestFolderMetaAccessor(t *testing.T) {
 		mockRepoResources := resources.NewMockRepositoryResources(t)
 		progress := jobs.NewMockJobProgressRecorder(t)
 		progress.On("SetMessage", mock.Anything, mock.Anything).Return().Twice()
-		err := ExportFolders(context.Background(), "test-repo", v0alpha1.ExportJobOptions{
+		err := ExportFolders(t.Context(), v0alpha1.ExportJobOptions{
 			Path:   "grafana",
 			Branch: "feature/branch",
 		}, fakeFolderClient, mockRepoResources, progress)
@@ -513,7 +514,7 @@ func TestFolderMetaAccessor(t *testing.T) {
 			return opts.Ref == "feature/branch" && opts.Path == "grafana"
 		})).Return(nil)
 
-		err = ExportFolders(context.Background(), "test-repo", v0alpha1.ExportJobOptions{
+		err = ExportFolders(t.Context(), v0alpha1.ExportJobOptions{
 			Path:   "grafana",
 			Branch: "feature/branch",
 		}, fakeFolderClient, mockRepoResources, progress)
@@ -553,7 +554,7 @@ func TestFolderMetaAccessor(t *testing.T) {
 			return opts.Ref == "feature/branch" && opts.Path == "grafana"
 		})).Return(nil)
 
-		err = ExportFolders(context.Background(), "test-repo", v0alpha1.ExportJobOptions{
+		err = ExportFolders(t.Context(), v0alpha1.ExportJobOptions{
 			Path:   "grafana",
 			Branch: "feature/branch",
 		}, fakeFolderClient, mockRepoResources, progress)
@@ -602,7 +603,7 @@ func TestWriteFolderTree_PathCollisionFails(t *testing.T) {
 	repoResources := resources.NewMockRepositoryResources(t)
 	progress := jobs.NewMockJobProgressRecorder(t)
 
-	err := writeFolderTree(context.Background(), v0alpha1.ExportJobOptions{}, repoResources, tree, progress)
+	err := writeFolderTree(t.Context(), v0alpha1.ExportJobOptions{}, repoResources, tree, progress, nil)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "both export to path")
 }
@@ -618,6 +619,249 @@ func TestWriteFolderTree_NoCollisionProceeds(t *testing.T) {
 	repoResources.On("EnsureFolderTreeExists", mock.Anything, mock.Anything, mock.Anything).Return(nil)
 	progress := jobs.NewMockJobProgressRecorder(t)
 
-	err := writeFolderTree(context.Background(), v0alpha1.ExportJobOptions{}, repoResources, tree, progress)
+	err := writeFolderTree(t.Context(), v0alpha1.ExportJobOptions{}, repoResources, tree, progress, nil)
 	require.NoError(t, err)
+}
+
+func managedFolderObject(name, parentUID, managerKind string) *unstructured.Unstructured {
+	obj := folderObject(name, parentUID)
+	metadata := obj.Object["metadata"].(map[string]any)
+	annotations, _ := metadata["annotations"].(map[string]any)
+	if annotations == nil {
+		annotations = map[string]any{}
+	}
+	annotations["grafana.app/managedBy"] = managerKind
+	annotations["grafana.app/managerId"] = "manager-id"
+	metadata["annotations"] = annotations
+	return obj
+}
+
+func folderListClient(t *testing.T, items ...*unstructured.Unstructured) *resources.MockDynamicResourceInterface {
+	list := &unstructured.UnstructuredList{}
+	for _, item := range items {
+		list.Items = append(list.Items, *item)
+	}
+	client := resources.NewMockDynamicResourceInterface(t)
+	client.EXPECT().List(mock.Anything, mock.Anything).Return(list, nil)
+	return client
+}
+
+// In the folder trees of the cases, * marks a folder the caller named. A name in
+// parentheses after a folder shows who owns it.
+func TestListSubfolders(t *testing.T) {
+	tests := []struct {
+		name  string
+		items []*unstructured.Unstructured
+		named []string
+
+		wantDescendants            []string
+		wantDetached               []string
+		wantManagedNamed           []string
+		wantManagedSubfolderOwners map[string]string
+	}{
+		{
+			// a*
+			// other
+			name:         "named folder without subfolders",
+			items:        []*unstructured.Unstructured{folderObject("a", ""), folderObject("other", "")},
+			named:        []string{"a"},
+			wantDetached: []string{"a"},
+		},
+		{
+			// a
+			//   b
+			name:  "nothing named",
+			items: []*unstructured.Unstructured{folderObject("a", ""), folderObject("b", "a")},
+		},
+		{
+			// a*
+			//   b
+			//     c
+			//       d
+			//   sibling
+			name: "subfolders at any depth",
+			items: []*unstructured.Unstructured{
+				folderObject("a", ""), folderObject("b", "a"), folderObject("c", "b"), folderObject("d", "c"), folderObject("sibling", "a"),
+			},
+			named:           []string{"a"},
+			wantDescendants: []string{"b", "c", "d", "sibling"},
+			wantDetached:    []string{"a"},
+		},
+		{
+			// a*
+			//   a-child
+			// b
+			//   b-child
+			name: "folders outside the selection are not listed",
+			items: []*unstructured.Unstructured{
+				folderObject("a", ""), folderObject("a-child", "a"), folderObject("b", ""), folderObject("b-child", "b"),
+			},
+			named:           []string{"a"},
+			wantDescendants: []string{"a-child"},
+			wantDetached:    []string{"a"},
+		},
+		{
+			// a*
+			//   a-child
+			// b*
+			//   b-child
+			name: "two named folders at the top are both detached",
+			items: []*unstructured.Unstructured{
+				folderObject("a", ""), folderObject("a-child", "a"), folderObject("b", ""), folderObject("b-child", "b"),
+			},
+			named:           []string{"a", "b"},
+			wantDescendants: []string{"a-child", "b-child"},
+			wantDetached:    []string{"a", "b"},
+		},
+		{
+			// a*
+			//   b
+			//     c*
+			name: "named folder below another named folder keeps its parent",
+			items: []*unstructured.Unstructured{
+				folderObject("a", ""), folderObject("b", "a"), folderObject("c", "b"),
+			},
+			named:           []string{"a", "c"},
+			wantDescendants: []string{"b", "c"},
+			wantDetached:    []string{"a"},
+		},
+		{
+			// a* (terraform)
+			//   a-child
+			// b*
+			name: "named folder owned by another manager is reported and not walked",
+			items: []*unstructured.Unstructured{
+				managedFolderObject("a", "", "terraform"), folderObject("a-child", "a"), folderObject("b", ""),
+			},
+			named:            []string{"a", "b"},
+			wantDetached:     []string{"b"},
+			wantManagedNamed: []string{"a"},
+		},
+		{
+			// slo-a* (another app)
+			//   a-child
+			name: "named folder generated by another app is reported and not walked",
+			items: []*unstructured.Unstructured{
+				folderObject(sloAppResourcePrefix+"a", ""), folderObject("a-child", sloAppResourcePrefix+"a"),
+			},
+			named:            []string{sloAppResourcePrefix + "a"},
+			wantManagedNamed: []string{sloAppResourcePrefix + "a"},
+		},
+		{
+			// a*
+			//   b
+			//   d (terraform)
+			//     e
+			name: "subfolder owned by another manager is skipped with everything below it",
+			items: []*unstructured.Unstructured{
+				folderObject("a", ""), folderObject("b", "a"), managedFolderObject("d", "a", "terraform"), folderObject("e", "d"),
+			},
+			named:                      []string{"a"},
+			wantDescendants:            []string{"b"},
+			wantDetached:               []string{"a"},
+			wantManagedSubfolderOwners: map[string]string{"d": "terraform"},
+		},
+		{
+			// a*
+			//   slo-d (another app)
+			//     e
+			name: "subfolder generated by another app is skipped with everything below it",
+			items: []*unstructured.Unstructured{
+				folderObject("a", ""), folderObject(sloAppResourcePrefix+"d", "a"), folderObject("e", sloAppResourcePrefix+"d"),
+			},
+			named:                      []string{"a"},
+			wantDetached:               []string{"a"},
+			wantManagedSubfolderOwners: map[string]string{sloAppResourcePrefix + "d": "another app"},
+		},
+		{
+			// a*
+			//   d (terraform)
+			//     e*
+			name: "named folder below a managed folder is detached from the named folder above",
+			items: []*unstructured.Unstructured{
+				folderObject("a", ""), managedFolderObject("d", "a", "terraform"), folderObject("e", "d"),
+			},
+			named:                      []string{"a", "e"},
+			wantDetached:               []string{"a", "e"},
+			wantManagedSubfolderOwners: map[string]string{"d": "terraform"},
+		},
+		{
+			// a*
+			//   d* (terraform)
+			name: "named managed folder below a named folder is not reported as a skipped subfolder",
+			items: []*unstructured.Unstructured{
+				folderObject("a", ""), managedFolderObject("d", "a", "terraform"),
+			},
+			named:            []string{"a", "d"},
+			wantDetached:     []string{"a"},
+			wantManagedNamed: []string{"d"},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			listing, err := listSubfolders(t.Context(), folderListClient(t, tt.items...), sets.New(tt.named...))
+			require.NoError(t, err)
+
+			descendants := make([]string, 0, len(listing.descendants))
+			for _, d := range listing.descendants {
+				descendants = append(descendants, d.ID)
+			}
+			require.ElementsMatch(t, tt.wantDescendants, descendants)
+			require.ElementsMatch(t, tt.wantDetached, sets.List(listing.detachedFolderUIDs))
+			require.ElementsMatch(t, tt.wantManagedNamed, sets.List(listing.managedNamedFolderUIDs))
+			if tt.wantManagedSubfolderOwners == nil {
+				tt.wantManagedSubfolderOwners = map[string]string{}
+			}
+			require.Equal(t, tt.wantManagedSubfolderOwners, listing.managedSubfolderOwnerByUID)
+		})
+	}
+}
+
+func TestListSubfolders_DescendantsKeepTheirParentAndTitle(t *testing.T) {
+	child := folderObject("child-uid", "root-uid")
+	child.Object["spec"] = map[string]any{"title": "Child title"}
+	client := folderListClient(t, folderObject("root-uid", ""), child)
+
+	listing, err := listSubfolders(t.Context(), client, sets.New("root-uid"))
+	require.NoError(t, err)
+	require.Equal(t, []resources.Folder{{ID: "child-uid", Title: "Child title", ParentID: "root-uid"}}, listing.descendants)
+}
+
+func TestListSubfolders_ListErrorFails(t *testing.T) {
+	client := resources.NewMockDynamicResourceInterface(t)
+	client.EXPECT().List(mock.Anything, mock.Anything).Return(nil, errors.New("boom"))
+
+	_, err := listSubfolders(t.Context(), client, sets.New("a"))
+	require.ErrorContains(t, err, "list folders")
+	require.ErrorContains(t, err, "boom")
+}
+
+func TestListSubfolders_FolderLimit(t *testing.T) {
+	// The selected folder counts toward the limit, so the limit holds when it has MaxNumberOfFolders-1 subfolders.
+	build := func(t *testing.T, subfolders int, parent string) *resources.MockDynamicResourceInterface {
+		items := make([]*unstructured.Unstructured, 0, 1+subfolders)
+		items = append(items, folderObject("team", ""))
+		for i := range subfolders {
+			items = append(items, folderObject(fmt.Sprintf("sub-%d", i), parent))
+		}
+		return folderListClient(t, items...)
+	}
+
+	t.Run("selected folders at the limit pass", func(t *testing.T) {
+		_, err := listSubfolders(t.Context(), build(t, resources.MaxNumberOfFolders-1, "team"), sets.New("team"))
+		require.NoError(t, err)
+	})
+
+	t.Run("selected folders over the limit fail", func(t *testing.T) {
+		_, err := listSubfolders(t.Context(), build(t, resources.MaxNumberOfFolders, "team"), sets.New("team"))
+		require.EqualError(t, err, fmt.Sprintf("the selected folders contain %d folders, but at most %d folders can be exported",
+			resources.MaxNumberOfFolders+1, resources.MaxNumberOfFolders))
+	})
+
+	t.Run("folders outside the selection do not count", func(t *testing.T) {
+		listing, err := listSubfolders(t.Context(), build(t, resources.MaxNumberOfFolders+1, ""), sets.New("team"))
+		require.NoError(t, err)
+		require.Empty(t, listing.descendants)
+	})
 }

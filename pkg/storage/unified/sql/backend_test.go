@@ -13,7 +13,10 @@ import (
 	"github.com/DATA-DOG/go-sqlmock"
 	"github.com/grafana/dskit/services"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
@@ -140,6 +143,34 @@ func TestContinueTokenMatchesListRequest(t *testing.T) {
 	}
 }
 
+func TestBackend_malformedContinueToken(t *testing.T) {
+	t.Parallel()
+
+	be, ctx := setupBackendTest(t)
+	req := func(token string) *resourcepb.ListRequest {
+		return &resourcepb.ListRequest{
+			Options:       &resourcepb.ListOptions{Key: resKey},
+			Limit:         10,
+			NextPageToken: token,
+		}
+	}
+	noIteration := func(resource.ListIterator) error {
+		t.Fatal("malformed continuation must fail before iteration")
+		return nil
+	}
+
+	// "bogus" fails base64 decoding, the other decodes but is not a JSON token.
+	for _, token := range []string{"bogus", "bm90LWEtdG9rZW4="} {
+		_, err := be.listAtRevision(ctx, req(token), noIteration)
+		require.True(t, apierrors.IsBadRequest(err), "listAtRevision %q: got %v", token, err)
+		require.Contains(t, err.Error(), "invalid continue token")
+
+		_, err = be.getHistory(ctx, req(token), noIteration)
+		require.True(t, apierrors.IsBadRequest(err), "getHistory %q: got %v", token, err)
+		require.Contains(t, err.Error(), "invalid continue token")
+	}
+}
+
 func TestNewBackend(t *testing.T) {
 	t.Parallel()
 
@@ -221,7 +252,7 @@ func TestBackend_Init(t *testing.T) {
 
 		svc, ok := b.(services.Service)
 		require.True(t, ok)
-		require.NoError(t, services.StartAndAwaitRunning(context.Background(), svc))
+		require.NoError(t, services.StartAndAwaitRunning(t.Context(), svc))
 
 		// cannot start service twice
 		require.ErrorContains(t, services.StartAndAwaitRunning(ctx, svc), "invalid service state")
@@ -514,6 +545,17 @@ type readHistoryRow struct {
 	resource_version string
 	action           int
 	value            string
+}
+
+func TestBackendFetchLatestRVReadsOnlyRevision(t *testing.T) {
+	b, ctx := setupBackendTest(t)
+	b.SQLMock.ExpectQuery("select resource_version from resource_version").
+		WithArgs("catalog.example.test", "systemschemas").
+		WillReturnRows(sqlmock.NewRows([]string{"resource_version", "unix_timestamp"}).AddRow(1234, 0))
+	rv, err := resource.FetchLatestRV(ctx, b.backend, "catalog.example.test", "systemschemas")
+	require.NoError(t, err)
+	require.Equal(t, int64(1234), rv)
+	require.NoError(t, b.SQLMock.ExpectationsWereMet())
 }
 
 func TestBackend_ReadResource(t *testing.T) {
@@ -1375,4 +1417,100 @@ func TestListLatestMigrationReadStatementTimeout(t *testing.T) {
 			require.NoError(t, b.SQLMock.ExpectationsWereMet())
 		})
 	}
+}
+
+func TestBackend_rowIterationErrors(t *testing.T) {
+	t.Run("ListModifiedSince yields mid-stream errors", func(t *testing.T) {
+		b, ctx := setupBackendTest(t)
+		b.SQLMock.ExpectQuery("select resource_version from resource_version").
+			WillReturnRows(sqlmock.NewRows([]string{"resource_version", "unix_timestamp"}).AddRow(10, 0))
+		b.SQLMock.ExpectQuery("select from resource_history").
+			WillReturnRows(sqlmock.NewRows([]string{"namespace", "group", "resource", "name", "resource_version", "action", "value"}).
+				AddRow("ns", "gr", "rs", "a", 5, 1, []byte("{}")).
+				AddRow("ns", "gr", "rs", "b", 4, 1, []byte("{}")).
+				RowError(1, errTest))
+
+		_, seq := b.ListModifiedSince(ctx, resource.NamespacedResource{Namespace: "ns", Group: "gr", Resource: "rs"}, 1, nil)
+		var names []string
+		var iterErr error
+		for mr, err := range seq {
+			if err != nil {
+				iterErr = err
+				break
+			}
+			names = append(names, mr.Key.Name)
+		}
+		require.Equal(t, []string{"a"}, names)
+		require.ErrorIs(t, iterErr, errTest)
+		require.NoError(t, b.SQLMock.ExpectationsWereMet())
+	})
+
+	t.Run("GetResourceStats returns iteration errors", func(t *testing.T) {
+		b, ctx := setupBackendTest(t)
+		b.SQLMock.ExpectBegin()
+		b.SQLMock.ExpectQuery("select from resource").
+			WillReturnRows(sqlmock.NewRows([]string{"namespace", "group", "resource", "count", "resource_version"}).
+				AddRow("ns", "gr", "rs", 3, 10).
+				RowError(0, errTest))
+		b.SQLMock.ExpectRollback()
+
+		_, err := b.GetResourceStats(ctx, resource.NamespacedResource{Namespace: "ns"}, 0)
+		require.ErrorIs(t, err, errTest)
+		require.NoError(t, b.SQLMock.ExpectationsWereMet())
+	})
+
+	t.Run("GetResourceLastImportTimes queries lazily and yields iteration errors", func(t *testing.T) {
+		b, ctx := setupBackendTest(t)
+		b.SQLMock.ExpectQuery("select from resource_last_import_time").
+			WillReturnRows(sqlmock.NewRows([]string{"namespace", "group", "resource", "last_import_time"}).
+				AddRow("ns", "gr", "rs", time.Unix(100, 0)).
+				AddRow("ns", "gr", "rs2", time.Unix(100, 0)).
+				RowError(1, errTest))
+
+		seq := b.GetResourceLastImportTimes(ctx)
+		require.Error(t, b.SQLMock.ExpectationsWereMet(), "query must not run before the sequence is consumed")
+
+		var resources []string
+		var iterErr error
+		for row, err := range seq {
+			if err != nil {
+				iterErr = err
+				break
+			}
+			resources = append(resources, row.Resource)
+		}
+		require.Equal(t, []string{"rs"}, resources)
+		require.ErrorIs(t, iterErr, errTest)
+		require.NoError(t, b.SQLMock.ExpectationsWereMet())
+	})
+
+	t.Run("GetResourceBlob surfaces iteration errors instead of not found", func(t *testing.T) {
+		b, ctx := setupBackendTest(t)
+		b.SQLMock.ExpectBegin()
+		b.SQLMock.ExpectQuery("select from resource_blob").
+			WillReturnRows(sqlmock.NewRows([]string{"uuid", "value", "content_type"}).
+				AddRow("uid", []byte("{}"), "application/json").
+				RowError(0, errTest))
+		b.SQLMock.ExpectRollback()
+
+		rsp, err := b.GetResourceBlob(ctx, resKey, &utils.BlobInfo{UID: "uid"}, false)
+		require.Nil(t, rsp)
+		require.Equal(t, codes.Internal, status.Code(err))
+		require.ErrorContains(t, err, errTest.Error())
+		require.NoError(t, b.SQLMock.ExpectationsWereMet())
+	})
+
+	t.Run("GetResourceBlob returns scan errors before comparing uid", func(t *testing.T) {
+		b, ctx := setupBackendTest(t)
+		b.SQLMock.ExpectBegin()
+		b.SQLMock.ExpectQuery("select from resource_blob").
+			WillReturnRows(sqlmock.NewRows([]string{"uuid", "value"}).
+				AddRow("uid", []byte("{}")))
+		b.SQLMock.ExpectRollback()
+
+		rsp, err := b.GetResourceBlob(ctx, resKey, &utils.BlobInfo{UID: "uid"}, false)
+		require.Nil(t, rsp)
+		require.ErrorContains(t, err, "Scan")
+		require.NoError(t, b.SQLMock.ExpectationsWereMet())
+	})
 }

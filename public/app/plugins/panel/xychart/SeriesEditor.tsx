@@ -1,5 +1,5 @@
 import { css, cx } from '@emotion/css';
-import { Fragment, useId, useState } from 'react';
+import { useId, useState } from 'react';
 import { usePrevious } from 'react-use';
 
 import {
@@ -13,17 +13,13 @@ import {
   type GrafanaTheme2,
 } from '@grafana/data';
 import { Trans, t } from '@grafana/i18n';
-import { Button, Field, IconButton, Select, useStyles2 } from '@grafana/ui';
+import { Box, Button, Field, IconButton, Select, useStyles2 } from '@grafana/ui';
 import { FieldNamePicker } from '@grafana/ui/internal';
 import { LayerName } from 'app/core/components/Layers/LayerName';
 
 import { type Options, SeriesMapping, type XYSeriesConfig } from './panelcfg.gen';
 
-export const SeriesEditor = ({
-  value: seriesCfg,
-  onChange,
-  context,
-}: StandardEditorProps<XYSeriesConfig[], unknown, Options>) => {
+export const SeriesEditor = ({ value, onChange, context }: StandardEditorProps<XYSeriesConfig[], unknown, Options>) => {
   const style = useStyles2(getStyles);
 
   // reset opts when mapping changes (no way to do this in panel opts builder?)
@@ -34,8 +30,8 @@ export const SeriesEditor = ({
   const defaultFrame = { frame: { matcher: { id: FrameMatcherID.byIndex, options: 0 } } };
   const [selectedIdx, setSelectedIdx] = useState(0);
 
-  if (mappingChanged || seriesCfg == null) {
-    seriesCfg = [{ ...defaultFrame }];
+  const seriesCfg = mappingChanged || value == null ? [{ ...defaultFrame }] : value;
+  if (mappingChanged || value == null) {
     onChange([...seriesCfg]);
 
     if (selectedIdx > 0) {
@@ -44,15 +40,14 @@ export const SeriesEditor = ({
   }
 
   const addSeries = () => {
-    seriesCfg = seriesCfg.concat({ ...defaultFrame });
-    setSelectedIdx(seriesCfg.length - 1);
-    onChange([...seriesCfg]);
+    const next = seriesCfg.concat({ ...defaultFrame });
+    setSelectedIdx(next.length - 1);
+    onChange(next);
   };
 
   const deleteSeries = (index: number) => {
-    seriesCfg = seriesCfg.filter((s, i) => i !== index);
     setSelectedIdx(0);
-    onChange([...seriesCfg]);
+    onChange(seriesCfg.filter((s, i) => i !== index));
   };
 
   const series = seriesCfg[selectedIdx];
@@ -65,17 +60,19 @@ export const SeriesEditor = ({
         ? FieldNamePickerBaseNameMode.IncludeAll
         : FieldNamePickerBaseNameMode.OnlyBaseNames;
 
-  context.data.forEach((frame, frameIndex) => {
-    frame.fields.forEach((field, fieldIndex) => {
-      field.state = {
-        ...field.state,
-        origin: {
-          frameIndex,
-          fieldIndex,
-        },
-      };
-    });
-  });
+  const editorContext = {
+    ...context,
+    data: context.data.map((frame, frameIndex) => ({
+      ...frame,
+      fields: frame.fields.map((field, fieldIndex) => ({
+        ...field,
+        state: { ...field.state, origin: { frameIndex, fieldIndex } },
+      })),
+    })),
+  };
+  const updateSeries = (index: number, patch: Partial<XYSeriesConfig>) => {
+    onChange(seriesCfg.map((entry, i) => (i === index ? { ...entry, ...patch } : entry)));
+  };
 
   const frameInputId = useId();
   const xFieldInputId = useId();
@@ -112,10 +109,7 @@ export const SeriesEditor = ({
                   <LayerName
                     name={series.name?.fixed ?? `Series ${index + 1}`}
                     onChange={(v) => {
-                      series.name = {
-                        fixed: v === '' || v === `Series ${index + 1}` ? undefined : v,
-                      };
-                      onChange([...seriesCfg]);
+                      updateSeries(index, { name: { fixed: v === '' || v === `Series ${index + 1}` ? undefined : v } });
                     }}
                   />
                   <IconButton
@@ -132,8 +126,8 @@ export const SeriesEditor = ({
       )}
 
       {selectedIdx >= 0 && series != null && (
-        <Fragment key={formKey}>
-          <Field label={t('xychart.series-editor.label-frame', 'Frame')}>
+        <Box key={formKey} display="flex" direction="column" gap={2} marginBottom={2}>
+          <Field noMargin label={t('xychart.series-editor.label-frame', 'Frame')}>
             <Select
               inputId={frameInputId}
               placeholder={
@@ -148,40 +142,31 @@ export const SeriesEditor = ({
               }))}
               value={series.frame?.matcher.options}
               onChange={(opt) => {
-                if (opt == null) {
-                  delete series.frame;
-                } else {
-                  series.frame = {
-                    matcher: {
-                      id: FrameMatcherID.byIndex,
-                      options: Number(opt.value),
-                    },
-                  };
-                }
-
-                onChange([...seriesCfg]);
+                updateSeries(selectedIdx, {
+                  frame:
+                    opt == null
+                      ? undefined
+                      : {
+                          matcher: { id: FrameMatcherID.byIndex, options: Number(opt.value) },
+                        },
+                });
               }}
             />
           </Field>
-          <Field label={t('xychart.series-editor.label-x-field', 'X field')}>
+          <Field noMargin label={t('xychart.series-editor.label-x-field', 'X field')}>
             <FieldNamePicker
               id={xFieldInputId}
-              value={series.x?.matcher.options as string}
-              context={context}
+              value={typeof series.x?.matcher.options === 'string' ? series.x.matcher.options : undefined}
+              context={editorContext}
               onChange={(fieldName) => {
-                if (fieldName == null) {
-                  delete series.x;
-                } else {
-                  // TODO: reset any other dim that was set to fieldName
-                  series.x = {
-                    matcher: {
-                      id: FieldMatcherID.byName,
-                      options: fieldName,
-                    },
-                  };
-                }
-
-                onChange([...seriesCfg]);
+                updateSeries(selectedIdx, {
+                  x:
+                    fieldName == null
+                      ? undefined
+                      : {
+                          matcher: { id: FieldMatcherID.byName, options: fieldName },
+                        },
+                });
               }}
               item={{
                 id: 'x',
@@ -201,25 +186,20 @@ export const SeriesEditor = ({
               }}
             />
           </Field>
-          <Field label={t('xychart.series-editor.label-y-field', 'Y field')}>
+          <Field noMargin label={t('xychart.series-editor.label-y-field', 'Y field')}>
             <FieldNamePicker
               id={yFieldInputId}
-              value={series.y?.matcher?.options as string}
-              context={context}
+              value={typeof series.y?.matcher?.options === 'string' ? series.y.matcher.options : undefined}
+              context={editorContext}
               onChange={(fieldName) => {
-                if (fieldName == null) {
-                  delete series.y;
-                } else {
-                  // TODO: reset any other dim that was set to fieldName
-                  series.y = {
-                    matcher: {
-                      id: FieldMatcherID.byName,
-                      options: fieldName,
-                    },
-                  };
-                }
-
-                onChange([...seriesCfg]);
+                updateSeries(selectedIdx, {
+                  y:
+                    fieldName == null
+                      ? undefined
+                      : {
+                          matcher: { id: FieldMatcherID.byName, options: fieldName },
+                        },
+                });
               }}
               item={{
                 id: 'y',
@@ -240,25 +220,20 @@ export const SeriesEditor = ({
               }}
             />
           </Field>
-          <Field label={t('xychart.series-editor.label-size-field', 'Size field')}>
+          <Field noMargin label={t('xychart.series-editor.label-size-field', 'Size field')}>
             <FieldNamePicker
               id={sizeFieldInputId}
-              value={series.size?.matcher?.options as string}
-              context={context}
+              value={typeof series.size?.matcher?.options === 'string' ? series.size.matcher.options : undefined}
+              context={editorContext}
               onChange={(fieldName) => {
-                if (fieldName == null) {
-                  delete series.size;
-                } else {
-                  // TODO: reset any other dim that was set to fieldName
-                  series.size = {
-                    matcher: {
-                      id: FieldMatcherID.byName,
-                      options: fieldName,
-                    },
-                  };
-                }
-
-                onChange([...seriesCfg]);
+                updateSeries(selectedIdx, {
+                  size:
+                    fieldName == null
+                      ? undefined
+                      : {
+                          matcher: { id: FieldMatcherID.byName, options: fieldName },
+                        },
+                });
               }}
               item={{
                 id: 'size',
@@ -277,25 +252,20 @@ export const SeriesEditor = ({
               }}
             />
           </Field>
-          <Field label={t('xychart.series-editor.label-color-field', 'Color field')}>
+          <Field noMargin label={t('xychart.series-editor.label-color-field', 'Color field')}>
             <FieldNamePicker
               id={colorFieldInputId}
-              value={series.color?.matcher?.options as string}
-              context={context}
+              value={typeof series.color?.matcher?.options === 'string' ? series.color.matcher.options : undefined}
+              context={editorContext}
               onChange={(fieldName) => {
-                if (fieldName == null) {
-                  delete series.color;
-                } else {
-                  // TODO: reset any other dim that was set to fieldName
-                  series.color = {
-                    matcher: {
-                      id: FieldMatcherID.byName,
-                      options: fieldName,
-                    },
-                  };
-                }
-
-                onChange([...seriesCfg]);
+                updateSeries(selectedIdx, {
+                  color:
+                    fieldName == null
+                      ? undefined
+                      : {
+                          matcher: { id: FieldMatcherID.byName, options: fieldName },
+                        },
+                });
               }}
               item={{
                 id: 'color',
@@ -314,7 +284,7 @@ export const SeriesEditor = ({
               }}
             />
           </Field>
-        </Fragment>
+        </Box>
       )}
     </>
   );

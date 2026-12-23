@@ -17,6 +17,7 @@ import (
 	"github.com/grafana/grafana/pkg/infra/tracing"
 	ac "github.com/grafana/grafana/pkg/services/accesscontrol"
 	"github.com/grafana/grafana/pkg/services/accesscontrol/acimpl"
+	"github.com/grafana/grafana/pkg/services/accesscontrol/permreg"
 	"github.com/grafana/grafana/pkg/services/accesscontrol/resourcepermissions"
 	"github.com/grafana/grafana/pkg/services/apiserver"
 	"github.com/grafana/grafana/pkg/services/authz/rbac/legacypermissions"
@@ -67,7 +68,7 @@ func TestIntegrationProvideAuthZLegacyAccessClient(t *testing.T) {
 			catalog.Replace(map[string][]ac.Permission{string(org.RoleViewer): {grant}})
 			actionSets := resourcepermissions.NewActionSetService()
 			loader := legacypermissions.NewLoader(sql, catalog, actionSets, localcache.New(0, 0),
-				cfg, tc.features, &licensing.OSSLicensingService{}, nil)
+				cfg, &licensing.OSSLicensingService{}, nil)
 			service := &legacyCheckAccessControlService{
 				roles: map[string]*ac.RoleDTO{string(org.RoleViewer): {Permissions: []ac.Permission{grant}}},
 			}
@@ -78,6 +79,7 @@ func TestIntegrationProvideAuthZLegacyAccessClient(t *testing.T) {
 				sql, service, actionSets, &unusedLegacyCheckZanzanaClient{},
 				apiserver.ProvideEventualRestConfigProvider(), nil, loader, ac.NewScopeResolverRegistry(),
 				accessControl,
+				permreg.ProvidePermissionRegistry(),
 			)
 			require.NoError(t, err)
 			client := ProvideAuthZLegacyAccessClient(clients)

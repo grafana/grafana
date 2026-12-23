@@ -41,7 +41,7 @@ func TestIndexCacheTTLIdleOnlyConfig(t *testing.T) {
 func TestIndexCacheTTLIdleOnlyLoadsCustomINI(t *testing.T) {
 	t.Setenv("GF_UNIFIED_STORAGE_INDEX_CACHE_TTL_IDLE_ONLY", "")
 	path := filepath.Join(t.TempDir(), "custom.ini")
-	require.NoError(t, os.WriteFile(path, []byte("[unified_storage]\nindex_cache_ttl = 4h\nindex_cache_ttl_idle_only = true\n"), 0600))
+	require.NoError(t, os.WriteFile(path, []byte("[unified_storage]\nindex_cache_ttl = 4h\nindex_cache_ttl_idle_only = true\n"), 0o600))
 	cfg := NewCfg()
 	require.NoError(t, cfg.Load(CommandLineArgs{HomePath: "../../", Config: path}))
 	require.True(t, cfg.IndexCacheTTLIdleOnly)
@@ -81,7 +81,7 @@ func TestRerankHedgeDelayConfig(t *testing.T) {
 func TestRerankHedgeDelayLoadsCustomINI(t *testing.T) {
 	t.Setenv("GF_VECTOR_RERANKER_HEDGE_DELAY", "")
 	path := filepath.Join(t.TempDir(), "custom.ini")
-	require.NoError(t, os.WriteFile(path, []byte("[vector_reranker]\nhedge_delay = 750ms\n"), 0600))
+	require.NoError(t, os.WriteFile(path, []byte("[vector_reranker]\nhedge_delay = 750ms\n"), 0o600))
 	cfg := NewCfg()
 	require.NoError(t, cfg.Load(CommandLineArgs{HomePath: "../../", Config: path}))
 	require.Equal(t, 750*time.Millisecond, cfg.RerankHedgeDelay)
@@ -108,7 +108,7 @@ func TestRerankHedgeDelayExpandsEnvironmentValue(t *testing.T) {
 	t.Setenv("GF_VECTOR_RERANKER_HEDGE_DELAY", "")
 	t.Setenv("RERANK_DELAY_VALUE", "850ms")
 	path := filepath.Join(t.TempDir(), "custom.ini")
-	require.NoError(t, os.WriteFile(path, []byte("[vector_reranker]\nhedge_delay = $__env{RERANK_DELAY_VALUE}\n"), 0600))
+	require.NoError(t, os.WriteFile(path, []byte("[vector_reranker]\nhedge_delay = $__env{RERANK_DELAY_VALUE}\n"), 0o600))
 	cfg := NewCfg()
 	require.NoError(t, cfg.Load(CommandLineArgs{HomePath: "../../", Config: path}))
 	require.Equal(t, 850*time.Millisecond, cfg.RerankHedgeDelay)
@@ -117,7 +117,7 @@ func TestRerankHedgeDelayExpandsEnvironmentValue(t *testing.T) {
 func TestRerankHedgeDelayEnvironmentAddsKeyToExistingSection(t *testing.T) {
 	t.Setenv("GF_VECTOR_RERANKER_HEDGE_DELAY", "750ms")
 	path := filepath.Join(t.TempDir(), "custom.ini")
-	require.NoError(t, os.WriteFile(path, []byte("[vector_reranker]\nprovider = vertex\n"), 0600))
+	require.NoError(t, os.WriteFile(path, []byte("[vector_reranker]\nprovider = vertex\n"), 0o600))
 	cfg := NewCfg()
 	require.NoError(t, cfg.Load(CommandLineArgs{HomePath: "../../", Config: path}))
 	require.Equal(t, 750*time.Millisecond, cfg.RerankHedgeDelay)
@@ -1199,4 +1199,38 @@ func TestUnifiedStorageConfigResolvesAppPluginSettingsWildcard(t *testing.T) {
 	require.Zero(t, cfg.UnifiedStorageConfig("playlists.playlist.grafana.app").DualWriterMode, "the wildcard only applies to app plugin settings")
 	require.Zero(t, cfg.UnifiedStorageConfig("app.not-a-plugin").DualWriterMode, "the wildcard only matches *-app")
 	require.Empty(t, cfg.UnifiedStorage["app.wildcard-app"], "resolving must not write to the shared map")
+}
+
+func TestUnifiedStorageConfigSharedAppSettings(t *testing.T) {
+	cfg := NewCfg()
+	require.NoError(t, cfg.Load(CommandLineArgs{HomePath: "../../", Config: "../../conf/defaults.ini"}))
+	cfg.Raw.Section("unified_storage.app.plugins.grafana.app").Key("dualWriterMode").SetValue("2")
+	cfg.Raw.Section("unified_storage.app.*-app").Key("dualWriterMode").SetValue("5")
+	cfg.Raw.Section("unified_storage.app.explicit-app").Key("dualWriterMode").SetValue("0")
+	cfg.setUnifiedStorageConfig()
+
+	require.Equal(t, rest.Mode2, cfg.UnifiedStorageConfig("app.late-app").DualWriterMode)
+	require.NotContains(t, cfg.UnifiedStorage, "app.late-app")
+	require.Equal(t, rest.Mode2, cfg.UnifiedStorageConfig("app.grafana-example").DualWriterMode)
+	require.NotContains(t, cfg.UnifiedStorage, "app.grafana-example")
+	require.Equal(t, rest.Mode0, cfg.UnifiedStorageConfig("app.example").DualWriterMode)
+	require.Equal(t, rest.Mode0, cfg.UnifiedStorageConfig("app.example-plugin.ext.grafana.app").DualWriterMode)
+	require.Equal(t, rest.Mode2, cfg.UnifiedStorageConfig("app.explicit-app").DualWriterMode)
+	require.Equal(t, rest.Mode0, cfg.UnifiedStorage["app.explicit-app"].DualWriterMode, "lookups must not mutate the shared map")
+	require.Equal(t, rest.Mode0, cfg.UnifiedStorageConfig("app.other.grafana.app").DualWriterMode)
+	require.Equal(t, rest.Mode0, cfg.UnifiedStorageConfig("other.late-app").DualWriterMode)
+}
+
+func TestUnifiedStorageConfigAppWildcardIgnoresMigration(t *testing.T) {
+	cfg := NewCfg()
+	require.NoError(t, cfg.Load(CommandLineArgs{HomePath: "../../", Config: "../../conf/defaults.ini"}))
+	wildcard := cfg.Raw.Section("unified_storage.app.*-app")
+	wildcard.Key("dualWriterMode").SetValue("2")
+	wildcard.Key("enableMigration").SetValue("true")
+	cfg.setUnifiedStorageConfig()
+
+	want := UnifiedStorageConfig{DualWriterMode: rest.Mode2}
+	require.Equal(t, want, cfg.UnifiedStorage[AppPluginSettingsWildcard])
+	require.Equal(t, want, cfg.UnifiedStorageConfig("app.example-app"))
+	require.NotContains(t, cfg.UnifiedStorage, AppPluginSettingsResource)
 }

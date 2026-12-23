@@ -2401,8 +2401,8 @@ export type EnableDataSourceCacheApiArg = {
   /** Optional datasource type used to disambiguate datasource UID lookups. */
   dataSourceType?: string;
 };
-export type QueryMetricsWithExpressionsApiResponse = /** status 200 (empty) */
-  | QueryDataResponseContainsTheResultsFromAQueryDataRequest
+export type QueryMetricsWithExpressionsApiResponse =
+  | /** status 200 (empty) */ QueryDataResponseContainsTheResultsFromAQueryDataRequest
   | /** status 207 (empty) */ QueryDataResponseContainsTheResultsFromAQueryDataRequest;
 export type QueryMetricsWithExpressionsApiArg = {
   metricRequest: MetricRequest;
@@ -4186,6 +4186,18 @@ export type FieldRepresentsATypedColumnOfDataWithinAFrame = {
     of name and Labels should be unique for proper behavior in all situations. */
   name?: string;
 };
+export type ExperimentalFrameContinuationIsTheValueOfFrameMetaContinues = {
+  /** Fields has one entry for each field of the frame that continues. The entry is the index of the
+    same field in the earlier frame, or -1 for a new field. Each field of the earlier frame must have
+    exactly one entry. */
+  fields?: number[];
+  /** FillValue is the value of the new fields in the rows of the earlier frame. When it is nil, these
+    rows keep the zero value of the field type, which is null for a nullable field. LongToWide gives
+    the same values to the earlier rows of a series that starts late. */
+  fillValue?: number;
+  /** FrameID is the frame ID of the earlier frame, in the same refId. */
+  frameId?: string;
+};
 export type DataTopicIsUsedToIdentifyWhichTopicTheFrameShouldBeAssignedTo = string;
 export type InspectTypeIsATypeForTheInspectPropertyOfANotice = number;
 export type NoticeSeverityIsATypeForTheSeverityPropertyOfANotice = number;
@@ -4250,6 +4262,7 @@ export type FrameTypeIsA2NumberVersionMajorMinor = number[];
 export type FrameMetaMatches = {
   /** Channel is the path to a stream in grafana live that has real-time updates for this data. */
   channel?: string;
+  continues?: ExperimentalFrameContinuationIsTheValueOfFrameMetaContinues;
   /** Custom datasource specific values. */
   custom?: any;
   dataTopic?: DataTopicIsUsedToIdentifyWhichTopicTheFrameShouldBeAssignedTo;
@@ -4400,17 +4413,15 @@ export type PatchLibraryElementCommand = {
   folderId?: number;
   /** UID of the folder where the library element is stored. */
   folderUid?: string;
-  /** Kind of element to create, Use 1 for library panels or 2 for c.
-    Description:
-    - 1 - library panels */
-  kind?: 1;
+  /** Kind of library element to update. Use 1 for a library panel. */
+  kind: 1;
   /** The JSON model for the library element. */
   model?: any;
   /** Name of the library element. */
   name?: string;
   uid?: string;
-  /** Version of the library element you are updating. */
-  version?: number;
+  /** Current version of the library element. Use result.version from GET /api/library-elements/{uid}. */
+  version: number;
 };
 export type LibraryElementConnectionDtoIsTheFrontendDtoForElementConnections = {
   connectionId?: number;

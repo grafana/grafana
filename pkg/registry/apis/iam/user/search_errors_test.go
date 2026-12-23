@@ -42,7 +42,7 @@ func TestUnifiedSearchErrorStatus(t *testing.T) {
 				"login": validateLogin,
 			} {
 				t.Run(operation, func(t *testing.T) {
-					backend := NewUnifiedSearchClient(&MockClient{MockResponses: index.MockResponses, MockError: index.MockError}, nil)
+					backend := NewUnifiedSearchClient(&MockClient{MockResponses: index.MockResponses, MockError: index.MockError}, nil, nil)
 					err := validate(t.Context(), backend, "stacks-1", "user-1", "taken")
 					switch name {
 					case "plain":
@@ -58,8 +58,8 @@ func TestUnifiedSearchErrorStatus(t *testing.T) {
 				})
 			}
 
-			backend := NewUnifiedSearchClient(index, &setting.Cfg{})
-			handler := NewSearchHandler(tracing.NewNoopTracerService(), selectorForBackend(backend), nil)
+			backend := NewUnifiedSearchClient(index, &setting.Cfg{}, nil)
+			handler := NewSearchHandler(tracing.NewNoopTracerService(), selectorForBackend(backend), nil, nil)
 			req := httptest.NewRequest(http.MethodGet, "/searchUsers", nil)
 			req = req.WithContext(identity.WithRequester(req.Context(), &legacyuser.SignedInUser{Namespace: "stacks-1"}))
 			w := httptest.NewRecorder()
@@ -83,7 +83,7 @@ func TestUserAdmissionPreservesSearchErrorStatus(t *testing.T) {
 	} {
 		for _, operation := range []string{"create", "update email", "update login"} {
 			t.Run(name+"/"+operation, func(t *testing.T) {
-				backend := NewUnifiedSearchClient(&MockClient{MockResponses: index.MockResponses, MockError: index.MockError}, nil)
+				backend := NewUnifiedSearchClient(&MockClient{MockResponses: index.MockResponses, MockError: index.MockError}, nil, nil)
 				selector := selectorForBackend(backend)
 				ctx := identity.WithRequester(t.Context(), &legacyuser.SignedInUser{
 					Namespace: "stacks-1", IsGrafanaAdmin: true, OrgRole: authlib.RoleAdmin,

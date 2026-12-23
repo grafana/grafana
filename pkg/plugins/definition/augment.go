@@ -48,34 +48,23 @@ func AugmentOpenAPI(oas *spec3.OpenAPI, opts SettingsResource) (*spec3.OpenAPI, 
 	if cfg == nil {
 		return nil, fmt.Errorf("no route registered: %s", opts.Path)
 	}
-	if cfg.Post == nil {
-		return nil, fmt.Errorf("expecting POST under: %s", opts.Path)
-	}
+	// Read-only settings have no POST, and so nowhere to show the examples;
+	// everything else is described as for writable settings.
+	create := cfg.Post
 
 	// Replace the generic DataSourceSpec with the explicit one
 	settings := opts.Schema.SettingsSchema
 	if !settings.IsZero() {
 		resourceSpec := settings.Spec
 		if opts.IsApp {
-			resourceSpec = &spec.Schema{
-				SchemaProps: spec.SchemaProps{
-					Type: []string{"object"},
-					Properties: map[string]spec.Schema{
-						"pinned":   *spec.BooleanProperty().WithDescription("shows up in the sidebar"),
-						"enabled":  *spec.BooleanProperty().WithDescription("can be executed"),
-						"jsonData": *settings.Spec,
-					},
-				},
-			}
+			resourceSpec = AppSettingsSpec(settings)
 
 			example := map[string]any{
 				"metadata": map[string]any{
 					"name": app_INSTANCE_NAME,
 				},
 				"spec": map[string]any{
-					"enabled": true,
-					"pinned":  true,
-					// JSONData (from examples)
+					// The plugin settings (from examples)
 				},
 			}
 			opts.Resource.Example = example
@@ -124,8 +113,8 @@ func AugmentOpenAPI(oas *spec3.OpenAPI, opts SettingsResource) (*spec3.OpenAPI, 
 		}
 
 		examples := opts.Schema.SettingsExamples
-		if !examples.IsZero() {
-			for _, c := range cfg.Post.RequestBody.Content {
+		if !examples.IsZero() && create != nil && create.RequestBody != nil {
+			for _, c := range create.RequestBody.Content {
 				c.Examples = examples.Examples
 			}
 		}
@@ -303,4 +292,23 @@ func copyComponents(src *spec3.Components, dst *spec3.Components) {
 		}
 		maps.Copy(dst.RequestBodies, src.RequestBodies)
 	}
+}
+
+// AppSettingsSpec is the spec of an app's settings object as the settings API
+// describes it, in its OpenAPI and its manifest: the settings schema's spec,
+// which is the plugin's jsonData. Without one, it is any object (AnyJSONData).
+func AppSettingsSpec(settings *pluginschema.Settings) *spec.Schema {
+	if !settings.IsZero() && settings.Spec != nil {
+		return settings.Spec
+	}
+	return AnyJSONData()
+}
+
+// AnyJSONData is the spec of an app whose settings schema does not define
+// it: any object.
+func AnyJSONData() *spec.Schema {
+	return &spec.Schema{SchemaProps: spec.SchemaProps{
+		Type:                 []string{"object"},
+		AdditionalProperties: &spec.SchemaOrBool{Allows: true},
+	}}
 }

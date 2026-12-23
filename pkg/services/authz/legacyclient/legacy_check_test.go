@@ -194,6 +194,23 @@ func TestClient_LegacyCheckRequest(t *testing.T) {
 			},
 		},
 		{
+			name: "access policy carries token grants separately from the checked permission",
+			req: LegacyCheckRequest{
+				Namespace: "org-12", Evaluator: accesscontrol.EvalPermission("plugins.app:access", "plugins:id:grafana-ml-app"),
+				InternalIdentity: &LegacyInternalIdentity{AccessPolicy: &LegacyAccessPolicyIdentity{
+					UID: "policy-1", TokenPermissions: []string{"fixed:plugins:app:reader"},
+					AllowedActions: []string{"plugins.app:access"},
+				}},
+			},
+			want: &authzextv1.LegacyCheckRequest{
+				Namespace: "org-12", Expression: permission("plugins.app:access", "plugins:id:grafana-ml-app"),
+				InternalIdentity: &authzextv1.LegacyInternalIdentity{AccessPolicy: &authzextv1.LegacyAccessPolicyIdentity{
+					Uid: "policy-1", TokenPermissions: []string{"fixed:plugins:app:reader"},
+					AllowedActions: []string{"plugins.app:access"},
+				}},
+			},
+		},
+		{
 			name: "empty internal profile remains present for server validation",
 			req: LegacyCheckRequest{
 				Namespace: "org-12", Evaluator: accesscontrol.EvalPermission("dashboards:create"),
@@ -207,7 +224,7 @@ func TestClient_LegacyCheckRequest(t *testing.T) {
 		{
 			name: "nested expression and request options",
 			req: LegacyCheckRequest{
-				Namespace: "stacks-123", Subject: "user:checked-user", Teams: []string{"team-one"},
+				Namespace: "stacks-123", Subject: "user:checked-user",
 				SkipCache: true, SkipScopeResolution: true,
 				Evaluator: accesscontrol.EvalAll(
 					accesscontrol.EvalPermission("dashboards:read", "dashboards:uid:one", "dashboards:uid:two"),
@@ -218,7 +235,7 @@ func TestClient_LegacyCheckRequest(t *testing.T) {
 				),
 			},
 			want: &authzextv1.LegacyCheckRequest{
-				Namespace: "stacks-123", Subject: "user:checked-user", Teams: []string{"team-one"},
+				Namespace: "stacks-123", Subject: "user:checked-user",
 				SkipCache: true, SkipScopeResolution: true,
 				Expression: &authzextv1.LegacyExpression{
 					Node: &authzextv1.LegacyExpression_All{All: &authzextv1.LegacyExpressionList{
@@ -230,6 +247,14 @@ func TestClient_LegacyCheckRequest(t *testing.T) {
 						},
 					}},
 				},
+			},
+		},
+		{
+			name: "empty action is sent as a never-true any",
+			req:  LegacyCheckRequest{Namespace: "org-12", Subject: "user:u-1", Evaluator: accesscontrol.EvalPermission("")},
+			want: &authzextv1.LegacyCheckRequest{
+				Namespace: "org-12", Subject: "user:u-1",
+				Expression: &authzextv1.LegacyExpression{Node: &authzextv1.LegacyExpression_Any{Any: &authzextv1.LegacyExpressionList{}}},
 			},
 		},
 		{
@@ -275,7 +300,7 @@ func TestClient_LegacyCheckRejectsInvalidEvaluator(t *testing.T) {
 		wantErr   string
 	}{
 		{name: "missing evaluator", wantErr: "legacy evaluator is required"},
-		{name: "empty action", evaluator: accesscontrol.EvalPermission(""), wantErr: "legacy permission action is required"},
+		{name: "empty action with scopes", evaluator: accesscontrol.EvalPermission("", "dashboards:uid:missing"), wantErr: "legacy permission with scopes requires an action"},
 		{name: "custom evaluator", evaluator: unsupportedLegacyCheckEvaluator{}, wantErr: "unsupported legacy evaluator type"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -362,8 +387,8 @@ func TestPrepareLegacyCheckSnapshotsCallerData(t *testing.T) {
 		Subject:        "user:checked-user",
 		RequesterOrgID: &orgID,
 		Evaluator:      accesscontrol.EvalAll(children...),
-		Teams:          []string{"team-one"},
 		Restriction:    &LegacyActionRestriction{Actions: []string{"folders:read"}},
+		TeamIDs:        []int64{42},
 	}
 
 	call, err := client.PrepareLegacyCheck(req)
@@ -372,7 +397,7 @@ func TestPrepareLegacyCheckSnapshotsCallerData(t *testing.T) {
 
 	scopes[0] = "changed"
 	children[0] = accesscontrol.EvalPermission("changed")
-	req.Teams[0] = "changed"
+	req.TeamIDs[0] = 99
 	req.Restriction.Actions[0] = "changed"
 	orgID = 99
 
@@ -389,10 +414,39 @@ func TestPrepareLegacyCheckSnapshotsCallerData(t *testing.T) {
 		Subject:        "user:checked-user",
 		RequesterOrgId: proto.Int64(12),
 		Expression:     expression,
-		Teams:          []string{"team-one"},
 		Restriction:    &authzextv1.LegacyActionRestriction{Actions: []string{"folders:read"}},
+		TeamIds:        &authzextv1.LegacyTeamIDs{Ids: []int64{42}},
 	}
 	require.True(t, proto.Equal(want, server.request), "want %v, got %v", want, server.request)
+}
+
+func TestLegacyCheckTeamIDsPresence(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		ids  []int64
+		want *authzextv1.LegacyTeamIDs
+	}{
+		{name: "unavailable"},
+		{name: "empty", ids: []int64{}, want: &authzextv1.LegacyTeamIDs{}},
+		{name: "populated", ids: []int64{42}, want: &authzextv1.LegacyTeamIDs{Ids: []int64{42}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			server := &legacyCheckServer{}
+			client := newLegacyTransportClient(t, server)
+			allowed, err := client.LegacyCheck(t.Context(), LegacyCheckRequest{
+				Namespace: "org-12", Subject: "user:checked-user", TeamIDs: tc.ids,
+				Evaluator: accesscontrol.EvalPermission("dashboards:read"),
+			})
+			require.NoError(t, err)
+			require.True(t, allowed)
+
+			data, err := proto.Marshal(server.request)
+			require.NoError(t, err)
+			var decoded authzextv1.LegacyCheckRequest
+			require.NoError(t, proto.Unmarshal(data, &decoded))
+			require.True(t, proto.Equal(tc.want, decoded.TeamIds), "want %v, got %v", tc.want, decoded.TeamIds)
+		})
+	}
 }
 
 func TestPrepareLegacyCheckSnapshotsBackgroundPermissions(t *testing.T) {
@@ -427,4 +481,31 @@ func TestPrepareLegacyCheckSnapshotsBackgroundPermissions(t *testing.T) {
 		},
 	}
 	require.True(t, proto.Equal(want, server.request.GetInternalIdentity().GetBackground()))
+}
+
+func TestPrepareLegacyCheckSnapshotsAccessPolicyGrants(t *testing.T) {
+	server := &legacyCheckServer{}
+	client := newLegacyTransportClient(t, server)
+	policy := &LegacyAccessPolicyIdentity{
+		UID:              "policy-1",
+		TokenPermissions: []string{"folders:read"},
+		AllowedActions:   []string{"folders:read"},
+	}
+	call, err := client.PrepareLegacyCheck(LegacyCheckRequest{
+		Namespace:        "org-12",
+		InternalIdentity: &LegacyInternalIdentity{AccessPolicy: policy},
+		Evaluator:        accesscontrol.EvalPermission("folders:read"),
+	})
+	require.NoError(t, err)
+
+	policy.UID = "policy-2"
+	policy.TokenPermissions[0] = "folders:write"
+	policy.AllowedActions[0] = "folders:write"
+
+	_, err = call(t.Context())
+	require.NoError(t, err)
+	want := &authzextv1.LegacyAccessPolicyIdentity{
+		Uid: "policy-1", TokenPermissions: []string{"folders:read"}, AllowedActions: []string{"folders:read"},
+	}
+	require.True(t, proto.Equal(want, server.request.GetInternalIdentity().GetAccessPolicy()))
 }

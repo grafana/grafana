@@ -82,7 +82,7 @@ func TestMode1_Create(t *testing.T) {
 			dw, err := newStorage(kind, rest.Mode1, ls, us)
 			require.NoError(t, err)
 
-			obj, err := dw.Create(context.Background(), tt.input, func(context.Context, runtime.Object) error { return nil }, &metav1.CreateOptions{})
+			obj, err := dw.Create(t.Context(), tt.input, func(context.Context, runtime.Object) error { return nil }, &metav1.CreateOptions{})
 
 			if tt.wantErr {
 				require.Error(t, err)
@@ -160,7 +160,7 @@ func TestMode1_Get(t *testing.T) {
 			dw, err := newStorage(kind, rest.Mode1, ls, us)
 			require.NoError(t, err)
 
-			obj, err := dw.Get(context.Background(), "foo", &metav1.GetOptions{})
+			obj, err := dw.Get(t.Context(), "foo", &metav1.GetOptions{})
 
 			if tt.wantErr {
 				require.Error(t, err)
@@ -218,7 +218,7 @@ func TestMode1_List(t *testing.T) {
 			dw, err := newStorage(kind, rest.Mode1, ls, us)
 			require.NoError(t, err)
 
-			_, err = dw.List(context.Background(), &metainternalversion.ListOptions{})
+			_, err = dw.List(t.Context(), &metainternalversion.ListOptions{})
 
 			if tt.wantErr {
 				require.Error(t, err)
@@ -282,7 +282,7 @@ func TestMode1_Delete(t *testing.T) {
 			dw, err := newStorage(kind, rest.Mode1, ls, us)
 			require.NoError(t, err)
 
-			obj, _, err := dw.Delete(context.Background(), "foo", func(ctx context.Context, obj runtime.Object) error { return nil }, &metav1.DeleteOptions{})
+			obj, _, err := dw.Delete(t.Context(), "foo", func(ctx context.Context, obj runtime.Object) error { return nil }, &metav1.DeleteOptions{})
 
 			if tt.wantErr {
 				require.Error(t, err)
@@ -349,7 +349,7 @@ func TestMode1_Update(t *testing.T) {
 			dw, err := newStorage(kind, rest.Mode1, ls, us)
 			require.NoError(t, err)
 
-			obj, _, err := dw.Update(context.Background(), "foo", updatedObjInfoObj{}, func(ctx context.Context, obj runtime.Object) error { return nil }, func(ctx context.Context, obj, old runtime.Object) error { return nil }, false, &metav1.UpdateOptions{})
+			obj, _, err := dw.Update(t.Context(), "foo", updatedObjInfoObj{}, func(ctx context.Context, obj runtime.Object) error { return nil }, func(ctx context.Context, obj, old runtime.Object) error { return nil }, false, &metav1.UpdateOptions{})
 
 			if tt.wantErr {
 				require.Error(t, err)
@@ -373,12 +373,39 @@ func TestUpdateMarksOnlyUnifiedReplayAsMirrored(t *testing.T) {
 		getMode: func(context.Context) (bool, bool) { return false, false },
 	}
 
-	_, _, err := dw.Update(context.Background(), "foo", updatedObjInfoObj{}, nil, nil, false, &metav1.UpdateOptions{})
+	_, _, err := dw.Update(t.Context(), "foo", updatedObjInfoObj{}, nil, nil, false, &metav1.UpdateOptions{})
 	require.NoError(t, err)
 	require.Len(t, legacy.updateCalls, 1)
 	require.Len(t, unified.updateCalls, 1)
 	require.False(t, IsMirroredUpdate(legacy.updateCalls[0].args[0].(context.Context)))
 	require.True(t, IsMirroredUpdate(unified.updateCalls[0].args[0].(context.Context)))
+}
+
+func TestCreateMarksOnlyUnifiedReplayAsMirrored(t *testing.T) {
+	for name, errorIsOK := range map[string]bool{"in the foreground": false, "in the background": true} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				legacy := &fakeStorage{}
+				legacy.onCreate(exampleObj, nil)
+				unified := &fakeStorage{}
+				unified.onCreate(exampleObjNoRV, nil)
+				dw := &dualWriter{
+					legacy:  legacy,
+					unified: unified,
+					getMode: func(context.Context) (bool, bool) { return false, errorIsOK },
+				}
+
+				_, err := dw.Create(t.Context(), exampleObjNoRV.DeepCopyObject(), nil, &metav1.CreateOptions{})
+				require.NoError(t, err)
+				synctest.Wait()
+				require.Len(t, legacy.createCalls, 1)
+				require.Len(t, unified.createCalls, 1)
+				require.False(t, rest.IsMirroredCreate(legacy.createCalls[0].args[0].(context.Context)))
+				require.True(t, rest.IsMirroredCreate(unified.createCalls[0].args[0].(context.Context)))
+				require.False(t, rest.IsMirroredUpdate(unified.createCalls[0].args[0].(context.Context)), "the create marker is not the update one")
+			})
+		})
+	}
 }
 
 func TestMode1_UpdateBackgroundOutlivesRequest(t *testing.T) {

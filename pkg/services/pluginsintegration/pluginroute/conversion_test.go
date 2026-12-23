@@ -9,11 +9,9 @@ import (
 	"strings"
 	"testing"
 
+	pluginproto "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/v3/plugin"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
 	"github.com/stretchr/testify/require"
-
-	"github.com/grafana/grafana-app-sdk/app"
-	pluginv3 "github.com/grafana/grafana-app-sdk/plugin/genproto/grafana/plugin/v3"
-	"github.com/grafana/grafana/pkg/plugins/definition"
 )
 
 // stubConverter stands in for a plugin's conversion webhook: it moves each
@@ -21,15 +19,15 @@ import (
 type stubConverter struct {
 	stubClientV3
 	err      error
-	requests []*pluginv3.ConvertObjectsRequest
+	requests []*pluginproto.ConvertObjectsRequest
 }
 
-func (c *stubConverter) ConvertObjects(_ context.Context, req *pluginv3.ConvertObjectsRequest) (*pluginv3.ConvertObjectsResponse, error) {
+func (c *stubConverter) ConvertObjects(_ context.Context, req *pluginproto.ConvertObjectsRequest) (*pluginproto.ConvertObjectsResponse, error) {
 	c.requests = append(c.requests, req)
 	if c.err != nil {
 		return nil, c.err
 	}
-	converted := make([]*pluginv3.ConvertObjectsResponse_Object, 0, len(req.GetObjects()))
+	converted := make([]*pluginproto.ConvertObjectsResponse_Object, 0, len(req.GetObjects()))
 	for _, in := range req.GetObjects() {
 		var obj map[string]any
 		if err := json.Unmarshal(in, &obj); err != nil {
@@ -42,11 +40,11 @@ func (c *stubConverter) ConvertObjects(_ context.Context, req *pluginv3.ConvertO
 		if err != nil {
 			return nil, err
 		}
-		out := &pluginv3.ConvertObjectsResponse_Object{}
+		out := &pluginproto.ConvertObjectsResponse_Object{}
 		out.SetRaw(raw)
 		converted = append(converted, out)
 	}
-	rsp := &pluginv3.ConvertObjectsResponse{}
+	rsp := &pluginproto.ConvertObjectsResponse{}
 	rsp.SetUid(req.GetUid())
 	rsp.SetConverted(converted)
 	return rsp, nil
@@ -54,19 +52,14 @@ func (c *stubConverter) ConvertObjects(_ context.Context, req *pluginv3.ConvertO
 
 // conversionPlugin serves TestKind in v1alpha1 and v2alpha1, both converted by
 // the plugin.
-func conversionPlugin() definition.PluginDefinition {
+func conversionPlugin() testAppPlugin {
 	plugin := testPlugin()
-	folderScoped := false
-	kind := &plugin.Manifests[0].Versions[0].Kinds[0]
-	kind.Conversion = true
-	kind.FolderScoped = &folderScoped
-	plugin.Manifests[0].Versions[1] = app.ManifestVersion{
-		Name: "v2alpha1", Served: true,
-		Kinds: []app.ManifestVersionKind{{
-			Kind: "TestKind", Plural: "TestKinds", Resource: "testkinds", Scope: "Namespaced",
-			Schema: testSchema(), Conversion: true, FolderScoped: &folderScoped,
-		}},
-	}
+	plugin.Group.Versions[1] = manifest.VersionDefinition{Name: "v2alpha1", Served: true}
+	editKind(&plugin.Group, "TestKind", func(k *manifest.KindDefinition) {
+		k.Hooks.Conversions = []manifest.ObjectConversion{{Engine: "plugin"}}
+		k.FolderScoped = new(false)
+		k.Versions["v2alpha1"] = manifest.VersionedKindDefinition{Schema: testSchema()}
+	})
 	return plugin
 }
 
@@ -139,6 +132,6 @@ func TestHandlerConversionNeedsAPluginClient(t *testing.T) {
 	plugin := conversionPlugin()
 	opts := testOptions()
 	opts.ClientV3 = nil
-	_, err := NewHandler(plugin.JSONData.ID, plugin.Manifests[0], opts)
+	_, err := NewHandler(plugin.ID, plugin.Group, opts)
 	require.ErrorContains(t, err, "declares conversion but has no plugin client")
 }

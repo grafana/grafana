@@ -14,9 +14,13 @@ import (
 	"github.com/bwmarrin/snowflake"
 	authlib "github.com/grafana/authlib/types"
 	"github.com/stretchr/testify/require"
+	"go.opentelemetry.io/otel/codes"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 	"google.golang.org/grpc"
 	grpccodes "google.golang.org/grpc/codes"
 	grpcstatus "google.golang.org/grpc/status"
+	apiequality "k8s.io/apimachinery/pkg/api/equality"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	v1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -32,6 +36,7 @@ import (
 	"github.com/grafana/grafana/pkg/apimachinery/apis/common/v0alpha1"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
+	grafanarest "github.com/grafana/grafana/pkg/apiserver/rest"
 	"github.com/grafana/grafana/pkg/storage/unified/apistore/versionpolicy"
 	"github.com/grafana/grafana/pkg/storage/unified/resourceclient"
 	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
@@ -52,12 +57,12 @@ func TestPrepareObjectForStorage(t *testing.T) {
 		},
 	}
 
-	ctx := authlib.WithAuthInfo(context.Background(),
+	ctx := authlib.WithAuthInfo(t.Context(),
 		&identity.StaticRequester{UserID: 1, UserUID: "user-uid", Type: authlib.TypeUser},
 	)
 
 	t.Run("Error getting auth info from context", func(t *testing.T) {
-		_, err := s.prepareObjectForStorage(context.Background(), nil)
+		_, err := s.prepareObjectForStorage(t.Context(), nil)
 		require.Error(t, err)
 		require.True(t, apierrors.IsUnauthorized(err))
 		require.Contains(t, err.Error(), "missing auth info")
@@ -172,7 +177,7 @@ func TestPrepareObjectForStorage(t *testing.T) {
 		require.Nil(t, ts)
 
 		// Change the user... and only update metadata
-		ctx = authlib.WithAuthInfo(context.Background(),
+		updateCtx := authlib.WithAuthInfo(t.Context(),
 			&identity.StaticRequester{UserID: 1, UserUID: "user2", Type: authlib.TypeUser},
 		)
 
@@ -190,7 +195,7 @@ func TestPrepareObjectForStorage(t *testing.T) {
 		meta.SetGeneration(123) // will be removed
 
 		// Update status without changing generation or update metadata
-		_, err = s.prepareObjectForUpdate(ctx, updatedObject, insertedObject)
+		_, err = s.prepareObjectForUpdate(updateCtx, updatedObject, insertedObject)
 		require.NoError(t, err)
 		require.Equal(t, "user:user-uid", meta.GetUpdatedBy())
 		require.Equal(t, int64(1), meta.GetGeneration())
@@ -202,7 +207,7 @@ func TestPrepareObjectForStorage(t *testing.T) {
 		meta2, err := utils.MetaAccessor(dashboard2)
 		require.NoError(t, err)
 		meta2.SetFolder("xyz") // will bump generation
-		_, err = s.prepareObjectForUpdate(ctx, dashboard2, updatedObject)
+		_, err = s.prepareObjectForUpdate(updateCtx, dashboard2, updatedObject)
 		require.NoError(t, err)
 		require.Equal(t, "user:user2", meta2.GetUpdatedBy())
 		require.Equal(t, int64(2), meta2.GetGeneration())
@@ -405,11 +410,11 @@ func TestPrepareObjectForStorage(t *testing.T) {
 	})
 
 	t.Run("should fail invalid input", func(t *testing.T) {
-		_, err := s.prepareObjectForStorage(context.Background(), &dashv1.Dashboard{})
+		_, err := s.prepareObjectForStorage(t.Context(), &dashv1.Dashboard{})
 		require.Error(t, err)
 		require.Contains(t, err.Error(), "missing auth info")
 
-		_, err = s.prepareObjectForUpdate(context.Background(), &dashv1.Dashboard{}, &dashv1.Dashboard{})
+		_, err = s.prepareObjectForUpdate(t.Context(), &dashv1.Dashboard{}, &dashv1.Dashboard{})
 		require.Error(t, err)
 		require.Contains(t, err.Error(), "missing auth info")
 
@@ -588,13 +593,13 @@ func TestEnsureRepoManagedByParentFolder(t *testing.T) {
 	t.Run("skips when folder support is disabled", func(t *testing.T) {
 		s := &Storage{opts: StorageOptions{EnableFolderSupport: false}}
 		obj := makeDashboard(t, "some-folder", nil)
-		require.NoError(t, s.ensureRepoManagedByParentFolder(context.Background(), obj))
+		require.NoError(t, s.ensureRepoManagedByParentFolder(t.Context(), obj))
 	})
 
 	t.Run("skips when folder annotation is empty", func(t *testing.T) {
 		s := &Storage{opts: StorageOptions{EnableFolderSupport: true}}
 		obj := makeDashboard(t, "", nil)
-		require.NoError(t, s.ensureRepoManagedByParentFolder(context.Background(), obj))
+		require.NoError(t, s.ensureRepoManagedByParentFolder(t.Context(), obj))
 	})
 
 	t.Run("reads the parent folder from storage as the caller and refuses an unmanaged resource in a repo-managed folder", func(t *testing.T) {
@@ -611,7 +616,7 @@ func TestEnsureRepoManagedByParentFolder(t *testing.T) {
 			return serve(ctx, req)
 		}
 		s := &Storage{opts: StorageOptions{EnableFolderSupport: true}, store: store}
-		ctx := authlib.WithAuthInfo(context.Background(),
+		ctx := authlib.WithAuthInfo(t.Context(),
 			&identity.StaticRequester{UserID: 1, UserUID: "u1", Type: authlib.TypeUser, Namespace: "default"},
 		)
 
@@ -631,7 +636,7 @@ func TestEnsureRepoManagedByParentFolder(t *testing.T) {
 			store: storedFolderStore(t, &utils.ManagerProperties{Kind: utils.ManagerKindRepo, Identity: "my-repo"}),
 		}
 		obj := makeDashboard(t, "some-folder", &utils.ManagerProperties{Kind: utils.ManagerKindRepo, Identity: "my-repo"})
-		require.NoError(t, s.ensureRepoManagedByParentFolder(context.Background(), obj))
+		require.NoError(t, s.ensureRepoManagedByParentFolder(t.Context(), obj))
 	})
 
 	t.Run("returns a failed folder read with the status the API server sends", func(t *testing.T) {
@@ -697,7 +702,7 @@ func TestEnsureRepoManagedByParentFolder(t *testing.T) {
 						return tc.rsp, tc.err
 					}},
 				}
-				err := s.ensureRepoManagedByParentFolder(context.Background(), makeDashboard(t, "some-folder", nil))
+				err := s.ensureRepoManagedByParentFolder(t.Context(), makeDashboard(t, "some-folder", nil))
 				require.Error(t, err)
 				status := v1.Status{Code: http.StatusInternalServerError, Message: err.Error()}
 				if apiStatus, ok := err.(apierrors.APIStatus); ok { //nolint:errorlint // the API server reads the status without unwrapping
@@ -718,7 +723,7 @@ func TestEnsureRepoManagedByParentFolder(t *testing.T) {
 					return rsp, nil
 				}},
 			}
-			err := s.ensureRepoManagedByParentFolder(context.Background(), makeDashboard(t, "some-folder", nil))
+			err := s.ensureRepoManagedByParentFolder(t.Context(), makeDashboard(t, "some-folder", nil))
 			require.ErrorContains(t, err, "failed to decode folder some-folder")
 		}
 	})
@@ -736,7 +741,7 @@ func TestEnsureRepoManagedByParentFolder(t *testing.T) {
 				return nil, st.Err()
 			}},
 		}
-		err = s.ensureRepoManagedByParentFolder(context.Background(), makeDashboard(t, "some-folder", nil))
+		err = s.ensureRepoManagedByParentFolder(t.Context(), makeDashboard(t, "some-folder", nil))
 		require.Error(t, err)
 		apiStatus, ok := err.(apierrors.APIStatus) //nolint:errorlint // the API server requires an unwrapped APIStatus
 		require.True(t, ok)
@@ -762,7 +767,7 @@ func TestEnsureRepoManagedByParentFolder(t *testing.T) {
 			},
 		}
 
-		ctx := authlib.WithAuthInfo(context.Background(),
+		ctx := authlib.WithAuthInfo(t.Context(),
 			&identity.StaticRequester{UserID: 1, UserUID: "u1", Type: authlib.TypeUser},
 		)
 
@@ -790,7 +795,7 @@ func TestEnsureRepoManagedByParentFolder(t *testing.T) {
 			},
 		}
 
-		ctx := authlib.WithAuthInfo(context.Background(),
+		ctx := authlib.WithAuthInfo(t.Context(),
 			&identity.StaticRequester{UserID: 1, UserUID: "u1", Type: authlib.TypeUser},
 		)
 
@@ -819,7 +824,7 @@ func TestEnsureRepoManagedByParentFolder(t *testing.T) {
 			},
 		}
 
-		ctx := authlib.WithAuthInfo(context.Background(),
+		ctx := authlib.WithAuthInfo(t.Context(),
 			&identity.StaticRequester{UserID: 1, UserUID: "u1", Type: authlib.TypeUser},
 		)
 
@@ -860,7 +865,7 @@ func TestEnsureRepoManagedByParentFolder(t *testing.T) {
 			},
 		}
 
-		ctx := authlib.WithAuthInfo(context.Background(),
+		ctx := authlib.WithAuthInfo(t.Context(),
 			&identity.StaticRequester{UserID: 1, UserUID: "u1", Type: authlib.TypeUser},
 		)
 
@@ -894,7 +899,7 @@ func TestEnsureRepoManagedByParentFolder(t *testing.T) {
 			},
 		}
 
-		ctx := authlib.WithAuthInfo(context.Background(),
+		ctx := authlib.WithAuthInfo(t.Context(),
 			&identity.StaticRequester{UserID: 1, UserUID: "u1", Type: authlib.TypeUser},
 		)
 
@@ -924,7 +929,7 @@ func TestEnsureRepoManagedByParentFolder(t *testing.T) {
 			},
 		}
 
-		ctx := authlib.WithAuthInfo(context.Background(),
+		ctx := authlib.WithAuthInfo(t.Context(),
 			&identity.StaticRequester{UserID: 1, UserUID: "u1", Type: authlib.TypeUser},
 		)
 
@@ -958,7 +963,7 @@ func TestEnsureRepoManagedByParentFolder(t *testing.T) {
 			},
 		}
 
-		ctx := authlib.WithAuthInfo(context.Background(),
+		ctx := authlib.WithAuthInfo(t.Context(),
 			&identity.StaticRequester{UserID: 1, UserUID: "u1", Type: authlib.TypeUser},
 		)
 
@@ -987,7 +992,7 @@ func TestEnsureRepoManagedByParentFolder(t *testing.T) {
 			},
 		}
 
-		ctx := authlib.WithAuthInfo(context.Background(),
+		ctx := authlib.WithAuthInfo(t.Context(),
 			&identity.StaticRequester{UserID: 1, UserUID: "u1", Type: authlib.TypeUser},
 		)
 
@@ -1015,7 +1020,7 @@ func TestEnsureRepoManagedByParentFolder(t *testing.T) {
 			}},
 		}
 		obj := makeDashboard(t, "general", nil)
-		require.NoError(t, s.ensureRepoManagedByParentFolder(context.Background(), obj))
+		require.NoError(t, s.ensureRepoManagedByParentFolder(t.Context(), obj))
 	})
 }
 
@@ -1146,7 +1151,7 @@ func TestPrepareObjectForStorage_FolderSupportDisabled(t *testing.T) {
 		},
 	}
 
-	ctx := authlib.WithAuthInfo(context.Background(),
+	ctx := authlib.WithAuthInfo(t.Context(),
 		&identity.StaticRequester{UserID: 1, UserUID: "u1", Type: authlib.TypeUser},
 	)
 
@@ -1289,7 +1294,7 @@ func TestEncodeMaxVersionEnforcement(t *testing.T) {
 		reg := newGlobalCapRegistry(group, []string{"v2", "v1"}, "v1")
 		s := newStorage(dashv1.DashboardResourceInfo.GroupResource(), reg)
 
-		raw, err := s.encode(context.Background(), dashboardAt("v2"), true)
+		raw, err := s.encode(t.Context(), dashboardAt("v2"), true)
 
 		require.Error(t, err)
 		require.True(t, apierrors.IsBadRequest(err) || apierrors.IsConflict(err), "expected a 4xx, got %v", err)
@@ -1301,7 +1306,7 @@ func TestEncodeMaxVersionEnforcement(t *testing.T) {
 		reg := newGlobalCapRegistry(group, []string{"v2", "v1"}, "v2")
 		s := newStorage(dashv1.DashboardResourceInfo.GroupResource(), reg)
 
-		raw, err := s.encode(context.Background(), dashboardAt("v1"), true)
+		raw, err := s.encode(t.Context(), dashboardAt("v1"), true)
 		require.NoError(t, err)
 
 		out := &unstructured.Unstructured{}
@@ -1312,7 +1317,7 @@ func TestEncodeMaxVersionEnforcement(t *testing.T) {
 	t.Run("no policy set for the group leaves encode unchanged", func(t *testing.T) {
 		s := newStorage(dashv1.DashboardResourceInfo.GroupResource(), nil)
 
-		raw, err := s.encode(context.Background(), dashboardAt("v2"), true)
+		raw, err := s.encode(t.Context(), dashboardAt("v2"), true)
 		require.NoError(t, err)
 		require.NotEmpty(t, raw)
 	})
@@ -1332,7 +1337,7 @@ func TestEncodeMaxVersionEnforcement(t *testing.T) {
 		// The custom serializer converts up (persists v2) while the request declared v1 (<= cap). The old check read the
 		// declared version and let this through; the fix rejects against the persisted v2.
 		reg := newGlobalCapRegistry(group, []string{"v2", "v1"}, "v1")
-		raw, err := customSerializerStorage(reg, "v2").encode(context.Background(), dashboardAt("v1"), true)
+		raw, err := customSerializerStorage(reg, "v2").encode(t.Context(), dashboardAt("v1"), true)
 
 		require.Error(t, err)
 		require.True(t, apierrors.IsBadRequest(err), "expected a 4xx, got %v", err)
@@ -1342,7 +1347,7 @@ func TestEncodeMaxVersionEnforcement(t *testing.T) {
 
 	t.Run("custom serializer: persisted version at/under cap is allowed", func(t *testing.T) {
 		reg := newGlobalCapRegistry(group, []string{"v2", "v1"}, "v2")
-		raw, err := customSerializerStorage(reg, "v1").encode(context.Background(), dashboardAt("v1"), true)
+		raw, err := customSerializerStorage(reg, "v1").encode(t.Context(), dashboardAt("v1"), true)
 		require.NoError(t, err)
 		require.NotEmpty(t, raw)
 		out := &unstructured.Unstructured{}
@@ -1352,7 +1357,7 @@ func TestEncodeMaxVersionEnforcement(t *testing.T) {
 
 	t.Run("custom serializer: uncapped group encodes directly", func(t *testing.T) {
 		reg := newGlobalCapRegistry(group, []string{"v2", "v1"}, "") // no cap for the group
-		raw, err := customSerializerStorage(reg, "v2").encode(context.Background(), dashboardAt("v2"), true)
+		raw, err := customSerializerStorage(reg, "v2").encode(t.Context(), dashboardAt("v2"), true)
 		require.NoError(t, err)
 		require.NotEmpty(t, raw)
 	})
@@ -1371,7 +1376,7 @@ func TestEncodeMaxVersionEnforcement(t *testing.T) {
 			opts:       StorageOptions{VersionPolicy: reg},
 		}
 
-		raw, err := s.encode(context.Background(), &capWidget{Value: "hi"}, true)
+		raw, err := s.encode(t.Context(), &capWidget{Value: "hi"}, true)
 		require.NoError(t, err)
 		require.NotEmpty(t, raw)
 
@@ -1392,7 +1397,7 @@ func TestEncodeMaxVersionEnforcement(t *testing.T) {
 			},
 			opts: StorageOptions{VersionPolicy: reg},
 		}
-		raw, err := s.encode(context.Background(), dashboardAt("v1"), true)
+		raw, err := s.encode(t.Context(), dashboardAt("v1"), true)
 		require.True(t, apierrors.IsBadRequest(err), "expected a 4xx, got %v", err)
 		require.Contains(t, err.Error(), "does not match storage group")
 		require.Nil(t, raw)
@@ -1402,7 +1407,7 @@ func TestEncodeMaxVersionEnforcement(t *testing.T) {
 		reg := newGlobalCapRegistry(group, []string{"v2", "v1"}, "v1")
 		s := newStorage(dashv1.DashboardResourceInfo.GroupResource(), reg)
 		// enforceCap=false is used for deletion-related updates: a v2 write (over the v1 cap) is allowed.
-		raw, err := s.encode(context.Background(), dashboardAt("v2"), false)
+		raw, err := s.encode(t.Context(), dashboardAt("v2"), false)
 		require.NoError(t, err)
 		require.NotEmpty(t, raw)
 		out := &unstructured.Unstructured{}
@@ -1512,7 +1517,7 @@ func TestUpdateCapExemptsDeletion(t *testing.T) {
 			VersionPolicy:     newGlobalCapRegistry(group, []string{"v2", "v1"}, "v1"),
 		},
 	}
-	ctx := authlib.WithAuthInfo(context.Background(),
+	ctx := authlib.WithAuthInfo(t.Context(),
 		&identity.StaticRequester{UserID: 1, UserUID: "u1", Type: authlib.TypeUser})
 
 	// previous is stored above the v1 cap.
@@ -1592,7 +1597,7 @@ func TestCheckGVK(t *testing.T) {
 	// persist a correct apiVersion.
 	t.Run("encode persists the declared version", func(t *testing.T) {
 		s := &Storage{gr: gr, serializer: &jsonSerializer{}, opts: StorageOptions{GVK: v2GVK}}
-		raw, err := s.encode(context.Background(), &capWidget{Value: "hi"}, true)
+		raw, err := s.encode(t.Context(), &capWidget{Value: "hi"}, true)
 		require.NoError(t, err)
 		require.NotEmpty(t, raw)
 
@@ -1600,5 +1605,450 @@ func TestCheckGVK(t *testing.T) {
 		require.NoError(t, json.Unmarshal(raw, out))
 		require.Equal(t, group+"/v2", out.GetAPIVersion())
 		require.Equal(t, "Widget", out.GetKind())
+	})
+}
+
+func TestSemanticComparesTimes(t *testing.T) {
+	type spec struct {
+		Start *time.Time
+	}
+	start := time.Date(2026, 12, 8, 11, 0, 0, 0, time.UTC)
+	sameInstant := start.In(time.FixedZone("CET", 3600))
+	later := start.Add(time.Minute)
+
+	require.True(t, apiequality.Semantic.DeepEqual(spec{Start: &start}, spec{Start: &sameInstant}))
+	require.False(t, apiequality.Semantic.DeepEqual(spec{Start: &start}, spec{Start: &later}))
+	require.False(t, apiequality.Semantic.DeepEqual(spec{Start: &start}, spec{}))
+}
+
+type folderRead struct {
+	name      string
+	asService bool
+}
+
+// folderTreeStore serves the folders of tree by name, NotFound otherwise, and records every read.
+func folderTreeStore(t *testing.T, tree ...*folders.Folder) (*folderReadStore, *[]folderRead) {
+	t.Helper()
+	values := map[string][]byte{}
+	for _, f := range tree {
+		f.SetGroupVersionKind(folders.FolderResourceInfo.GroupVersionKind())
+		f.Namespace = "default"
+		value, err := json.Marshal(f)
+		require.NoError(t, err)
+		values[f.Name] = value
+	}
+	var reads []folderRead
+	return &folderReadStore{read: func(ctx context.Context, req *resourcepb.ReadRequest) (*resourcepb.ReadResponse, error) {
+		reads = append(reads, folderRead{name: req.Key.Name, asService: identity.IsServiceIdentity(ctx)})
+		value, ok := values[req.Key.Name]
+		if !ok {
+			return nil, grpcstatus.Error(grpccodes.NotFound, "folder not found")
+		}
+		return &resourcepb.ReadResponse{Value: value, ResourceVersion: 1}, nil
+	}}, &reads
+}
+
+func TestEnsureParentFolderWritable(t *testing.T) {
+	node, err := snowflake.NewNode(rand.Int64N(1024))
+	require.NoError(t, err)
+	ctx := authlib.WithAuthInfo(t.Context(),
+		&identity.StaticRequester{UserID: 1, UserUID: "user-uid", Type: authlib.TypeUser},
+	)
+	folder := func(name, parent string) *folders.Folder {
+		f := &folders.Folder{ObjectMeta: v1.ObjectMeta{Name: name}}
+		if parent != "" {
+			f.Annotations = map[string]string{utils.AnnoKeyFolder: parent}
+		}
+		return f
+	}
+	labelled := func(f *folders.Folder) *folders.Folder {
+		f.Labels = map[string]string{utils.LabelKeyFolderTerminating: utils.LabelValueFolderTerminating}
+		return f
+	}
+	finalizing := func(f *folders.Folder) *folders.Folder {
+		now := v1.Now()
+		f.DeletionTimestamp = &now
+		f.Finalizers = []string{folders.CascadeDeleteFinalizer}
+		return f
+	}
+	// newStorage stores dashboards over a folder store holding a (top) <- b <- c, plus x at the top.
+	newStorage := func(t *testing.T, a, b, c *folders.Folder) (*Storage, *[]folderRead) {
+		tree := []*folders.Folder{folder("x", "")}
+		for _, f := range []*folders.Folder{a, b, c} {
+			if f != nil {
+				tree = append(tree, f)
+			}
+		}
+		store, reads := folderTreeStore(t, tree...)
+		return &Storage{
+			gr:         dashv1.DashboardResourceInfo.GroupResource(),
+			serializer: &jsonSerializer{},
+			snowflake:  node,
+			store:      store,
+			opts: StorageOptions{
+				GVK:                 dashv1.DashboardResourceInfo.GroupVersionKind(),
+				EnableFolderSupport: true,
+			},
+		}, reads
+	}
+	dashboardIn := func(t *testing.T, folderUID string) *dashv1.Dashboard {
+		d := &dashv1.Dashboard{ObjectMeta: v1.ObjectMeta{Name: "dash", Namespace: "default", UID: "dash-uid"}}
+		meta, err := utils.MetaAccessor(d)
+		require.NoError(t, err)
+		meta.SetFolder(folderUID)
+		return d
+	}
+	requireTerminating := func(t *testing.T, err error, folderUID string, inherited bool) {
+		t.Helper()
+		require.True(t, apierrors.IsConflict(err), "want a conflict, got %v", err)
+		want := fmt.Sprintf("folder %q is being deleted", folderUID)
+		if inherited {
+			want = fmt.Sprintf("folder %q is inside a folder that is being deleted", folderUID)
+		}
+		require.ErrorContains(t, err, want)
+	}
+
+	t.Run("create into a folder whose grandparent has the terminating label is rejected", func(t *testing.T) {
+		s, _ := newStorage(t, labelled(folder("a", "")), folder("b", "a"), folder("c", "b"))
+		_, err := s.prepareObjectForStorage(ctx, dashboardIn(t, "c"))
+		requireTerminating(t, err, "c", true)
+		var status apierrors.APIStatus
+		require.ErrorAs(t, err, &status)
+		require.Equal(t, dashv1.DashboardResourceInfo.GroupResource().Group, status.Status().Details.Group, "the conflict is for the resource written")
+		require.Equal(t, "dash", status.Status().Details.Name)
+	})
+
+	t.Run("create into a folder whose parent has a deletion timestamp and the cascade finalizer is rejected", func(t *testing.T) {
+		s, _ := newStorage(t, folder("a", ""), finalizing(folder("b", "a")), folder("c", "b"))
+		_, err := s.prepareObjectForStorage(ctx, dashboardIn(t, "c"))
+		requireTerminating(t, err, "c", true)
+	})
+
+	t.Run("create into the terminating folder itself is rejected", func(t *testing.T) {
+		s, _ := newStorage(t, folder("a", ""), folder("b", "a"), labelled(folder("c", "b")))
+		_, err := s.prepareObjectForStorage(ctx, dashboardIn(t, "c"))
+		requireTerminating(t, err, "c", false)
+	})
+
+	t.Run("create outside the terminating tree is allowed", func(t *testing.T) {
+		s, _ := newStorage(t, labelled(folder("a", "")), folder("b", "a"), folder("c", "b"))
+		_, err := s.prepareObjectForStorage(ctx, dashboardIn(t, "x"))
+		require.NoError(t, err)
+	})
+
+	t.Run("move into a terminating tree is rejected", func(t *testing.T) {
+		s, _ := newStorage(t, labelled(folder("a", "")), folder("b", "a"), folder("c", "b"))
+		_, err := s.prepareObjectForUpdate(ctx, dashboardIn(t, "c"), dashboardIn(t, "x"))
+		requireTerminating(t, err, "c", true)
+	})
+
+	t.Run("the direct parent is read as the caller and ancestors as the service identity", func(t *testing.T) {
+		s, reads := newStorage(t, folder("a", ""), folder("b", "a"), folder("c", "b"))
+		_, err := s.prepareObjectForStorage(ctx, dashboardIn(t, "c"))
+		require.NoError(t, err)
+		require.Equal(t, []folderRead{{"c", false}, {"b", true}, {"a", true}}, *reads)
+	})
+
+	t.Run("a missing ancestor ends the walk and allows the write", func(t *testing.T) {
+		s, _ := newStorage(t, labelled(folder("a", "")), nil, folder("c", "b"))
+		_, err := s.prepareObjectForStorage(ctx, dashboardIn(t, "c"))
+		require.NoError(t, err)
+	})
+
+	t.Run("move out of a terminating tree is rejected", func(t *testing.T) {
+		s, _ := newStorage(t, labelled(folder("a", "")), folder("b", "a"), folder("c", "b"))
+		_, err := s.prepareObjectForUpdate(ctx, dashboardIn(t, "x"), dashboardIn(t, "c"))
+		requireTerminating(t, err, "c", true)
+	})
+
+	t.Run("move between two folders of the same terminating tree is rejected", func(t *testing.T) {
+		s, _ := newStorage(t, labelled(folder("a", "")), folder("b", "a"), folder("c", "b"))
+		_, err := s.prepareObjectForUpdate(ctx, dashboardIn(t, "b"), dashboardIn(t, "c"))
+		requireTerminating(t, err, "b", true)
+	})
+
+	t.Run("move out of a folder that no longer exists is allowed", func(t *testing.T) {
+		s, _ := newStorage(t, folder("a", ""), folder("b", "a"), folder("c", "b"))
+		_, err := s.prepareObjectForUpdate(ctx, dashboardIn(t, "x"), dashboardIn(t, "gone"))
+		require.NoError(t, err)
+	})
+
+	t.Run("move from the root reads nothing for the old side", func(t *testing.T) {
+		s, reads := newStorage(t, folder("a", ""), folder("b", "a"), folder("c", "b"))
+		_, err := s.prepareObjectForUpdate(ctx, dashboardIn(t, "x"), dashboardIn(t, ""))
+		require.NoError(t, err)
+		require.Equal(t, []folderRead{{"x", false}}, *reads)
+	})
+
+	t.Run("the old folder is read as the service identity", func(t *testing.T) {
+		s, reads := newStorage(t, folder("a", ""), folder("b", "a"), folder("c", "b"))
+		_, err := s.prepareObjectForUpdate(ctx, dashboardIn(t, "x"), dashboardIn(t, "c"))
+		require.NoError(t, err)
+		require.Equal(t, []folderRead{{"x", false}, {"c", true}, {"b", true}, {"a", true}}, *reads)
+	})
+
+	t.Run("a dual-write mirror of a move legacy storage accepted is not rejected", func(t *testing.T) {
+		// Legacy is the source of truth in these modes; rejecting the copy would leave the stores apart.
+		s, reads := newStorage(t, labelled(folder("a", "")), folder("b", "a"), folder("c", "b"))
+		_, err := s.prepareObjectForUpdate(grafanarest.WithMirroredUpdate(ctx), dashboardIn(t, "x"), dashboardIn(t, "c"))
+		require.NoError(t, err)
+		require.Equal(t, []folderRead{{"x", false}}, *reads, "only the existing parent read runs")
+	})
+
+	t.Run("a move between sibling folders reads each folder once", func(t *testing.T) {
+		s, reads := newStorage(t, folder("a", ""), folder("b", "a"), folder("c", "b"))
+		_, err := s.prepareObjectForUpdate(ctx, dashboardIn(t, "b"), dashboardIn(t, "c"))
+		require.NoError(t, err)
+		require.Equal(t, []folderRead{{"b", false}, {"a", true}, {"c", true}}, *reads)
+	})
+
+	t.Run("moving a folder that is itself being deleted is rejected", func(t *testing.T) {
+		s, _ := newStorage(t, folder("a", ""), nil, nil)
+		s.gr = folders.FolderResourceInfo.GroupResource()
+		s.opts.GVK = folders.FolderResourceInfo.GroupVersionKind()
+		moving := func(parent string) *folders.Folder {
+			f := folder("f", parent)
+			f.Namespace = "default"
+			f.UID = "f-uid"
+			return f
+		}
+		_, err := s.prepareObjectForUpdate(ctx, moving("x"), labelled(moving("a")))
+		requireTerminating(t, err, "f", false)
+	})
+
+	unavailableOn := func(store *folderReadStore, name string) {
+		read := store.read
+		store.read = func(ctx context.Context, req *resourcepb.ReadRequest) (*resourcepb.ReadResponse, error) {
+			if req.Key.Name == name {
+				return nil, grpcstatus.Error(grpccodes.Unavailable, "storage unavailable")
+			}
+			return read(ctx, req)
+		}
+	}
+
+	t.Run("one span per write records the reads the check added", func(t *testing.T) {
+		recorder := tracetest.NewSpanRecorder()
+		previousTracer := tracer
+		provider := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder))
+		tracer = provider.Tracer("test")
+		t.Cleanup(func() {
+			tracer = previousTracer
+			require.NoError(t, provider.Shutdown(context.WithoutCancel(t.Context())))
+		})
+		attrs := func(span sdktrace.ReadOnlySpan) map[string]any {
+			out := map[string]any{}
+			for _, kv := range span.Attributes() {
+				out[string(kv.Key)] = kv.Value.AsInterface()
+			}
+			return out
+		}
+		checkSpans := func() []sdktrace.ReadOnlySpan {
+			var out []sdktrace.ReadOnlySpan
+			for _, span := range recorder.Ended() {
+				if span.Name() == "apistore.checkFolderTreesNotTerminating" {
+					out = append(out, span)
+				}
+			}
+			return out
+		}
+
+		s, _ := newStorage(t, folder("a", ""), folder("b", "a"), folder("c", "b"))
+		_, err := s.prepareObjectForUpdate(ctx, dashboardIn(t, "x"), dashboardIn(t, "c"))
+		require.NoError(t, err)
+		spans := checkSpans()
+		require.Len(t, spans, 1, "a move checks both sides in one span")
+		require.Equal(t, map[string]any{
+			"resource":     "dashboards.dashboard.grafana.app",
+			"operation":    "move",
+			"folder_reads": int64(3), // c, b and a: x was already read for the repo-manager check
+			"outcome":      "allowed",
+		}, attrs(spans[0]))
+
+		s, _ = newStorage(t, labelled(folder("a", "")), folder("b", "a"), folder("c", "b"))
+		_, err = s.prepareObjectForStorage(ctx, dashboardIn(t, "c"))
+		require.Error(t, err)
+		spans = checkSpans()
+		require.Len(t, spans, 2)
+		require.Equal(t, map[string]any{
+			"resource":           "dashboards.dashboard.grafana.app",
+			"operation":          "create",
+			"folder_reads":       int64(2),
+			"outcome":            "rejected",
+			"terminating_folder": "a",
+		}, attrs(spans[1]))
+
+		s, _ = newStorage(t, folder("a", ""), folder("b", "a"), folder("c", "b"))
+		unavailableOn(s.store.(*folderReadStore), "b")
+		_, err = s.prepareObjectForStorage(ctx, dashboardIn(t, "c"))
+		require.True(t, apierrors.IsServiceUnavailable(err), "got %v", err)
+		spans = checkSpans()
+		require.Len(t, spans, 3)
+		require.Equal(t, "unavailable", attrs(spans[2])["outcome"])
+		require.Equal(t, codes.Error, spans[2].Status().Code, "a check that could not finish is an error")
+		require.Len(t, spans[2].Events(), 1, "the read's error is recorded on the span")
+		require.Equal(t, "exception", spans[2].Events()[0].Name)
+
+		s, _ = newStorage(t, folder("a", ""), folder("b", "a"), folder("c", "b"))
+		requestCtx, cancel := context.WithCancel(ctx)
+		read := s.store.(*folderReadStore).read
+		s.store.(*folderReadStore).read = func(ctx context.Context, req *resourcepb.ReadRequest) (*resourcepb.ReadResponse, error) {
+			if req.Key.Name == "b" {
+				// The client goes away mid-walk; a remote read then fails with a gRPC Canceled status.
+				cancel()
+				return nil, grpcstatus.Error(grpccodes.Canceled, "context canceled")
+			}
+			return read(ctx, req)
+		}
+		_, err = s.prepareObjectForStorage(requestCtx, dashboardIn(t, "c"))
+		require.ErrorIs(t, err, context.Canceled)
+		spans = checkSpans()
+		require.Len(t, spans, 4)
+		require.Equal(t, "canceled", attrs(spans[3])["outcome"], "a request that ended is not a storage failure")
+
+		s, _ = newStorage(t, folder("a", ""), folder("b", "a"), folder("c", "b"))
+		denyRead := s.store.(*folderReadStore).read
+		s.store.(*folderReadStore).read = func(ctx context.Context, req *resourcepb.ReadRequest) (*resourcepb.ReadResponse, error) {
+			if req.Key.Name == "b" {
+				return nil, grpcstatus.Error(grpccodes.PermissionDenied, "denied")
+			}
+			return denyRead(ctx, req)
+		}
+		_, err = s.prepareObjectForStorage(ctx, dashboardIn(t, "c"))
+		require.True(t, apierrors.IsInternalError(err), "got %v", err)
+		spans = checkSpans()
+		require.Len(t, spans, 5)
+		require.Equal(t, "denied", attrs(spans[4])["outcome"])
+	})
+
+	t.Run("a dual-write copy of a create legacy storage accepted is not rejected", func(t *testing.T) {
+		s, _ := newStorage(t, labelled(folder("a", "")), folder("b", "a"), folder("c", "b"))
+		_, err := s.prepareObjectForStorage(grafanarest.WithMirroredCreate(ctx), dashboardIn(t, "c"))
+		require.NoError(t, err)
+	})
+
+	t.Run("a backend error reading the folder moved out of returns a retryable error", func(t *testing.T) {
+		s, _ := newStorage(t, folder("a", ""), folder("b", "a"), folder("c", "b"))
+		unavailableOn(s.store.(*folderReadStore), "c")
+		_, err := s.prepareObjectForUpdate(ctx, dashboardIn(t, "x"), dashboardIn(t, "c"))
+		require.True(t, apierrors.IsServiceUnavailable(err), "got %v", err)
+	})
+
+	t.Run("a missing folder on one side of a move does not hide a backend error on the other", func(t *testing.T) {
+		// Destination c sits under a missing b; the source folder x cannot be read.
+		s, _ := newStorage(t, nil, nil, folder("c", "b"))
+		unavailableOn(s.store.(*folderReadStore), "x")
+		_, err := s.prepareObjectForUpdate(ctx, dashboardIn(t, "c"), dashboardIn(t, "x"))
+		require.True(t, apierrors.IsServiceUnavailable(err), "got %v", err)
+	})
+
+	t.Run("a refused service-identity read of a folder above fails the write", func(t *testing.T) {
+		s, _ := newStorage(t, folder("a", ""), folder("b", "a"), folder("c", "b"))
+		read := s.store.(*folderReadStore).read
+		s.store.(*folderReadStore).read = func(ctx context.Context, req *resourcepb.ReadRequest) (*resourcepb.ReadResponse, error) {
+			if req.Key.Name == "b" {
+				return nil, grpcstatus.Error(grpccodes.PermissionDenied, "denied")
+			}
+			return read(ctx, req)
+		}
+		_, err := s.prepareObjectForUpdate(ctx, dashboardIn(t, "c"), dashboardIn(t, "x"))
+		require.True(t, apierrors.IsInternalError(err), "a refusal says nothing about a delete in progress, got %v", err)
+	})
+
+	t.Run("a repo-managed create into a terminating tree is rejected before it is routed to the repository", func(t *testing.T) {
+		// A routed create would commit the file before the write is refused.
+		repo := utils.ManagerProperties{Kind: utils.ManagerKindRepo, Identity: "my-repo"}
+		managed := func(f *folders.Folder) *folders.Folder {
+			meta, err := utils.MetaAccessor(f)
+			require.NoError(t, err)
+			meta.SetManagerProperties(repo)
+			return f
+		}
+		s, _ := newStorage(t, labelled(managed(folder("a", ""))), managed(folder("b", "a")), managed(folder("c", "b")))
+		d := dashboardIn(t, "c")
+		meta, err := utils.MetaAccessor(d)
+		require.NoError(t, err)
+		meta.SetManagerProperties(repo)
+		meta.SetSourceProperties(utils.SourceProperties{Path: "dash.json"})
+
+		_, err = s.prepareObjectForStorage(ctx, d)
+		require.NotErrorIs(t, err, errResourceIsManagedInRepository)
+		requireTerminating(t, err, "c", true)
+	})
+
+	routedDashboardIn := func(t *testing.T, folderUID string) *dashv1.Dashboard {
+		d := dashboardIn(t, folderUID)
+		meta, err := utils.MetaAccessor(d)
+		require.NoError(t, err)
+		meta.SetManagerProperties(utils.ManagerProperties{Kind: utils.ManagerKindRepo, Identity: "my-repo"})
+		meta.SetSourceProperties(utils.SourceProperties{Path: "dash.json"})
+		return d
+	}
+
+	t.Run("a repo-managed create into a folder that does not exist yet is still routed", func(t *testing.T) {
+		// The repository creates the folder from the file's path.
+		s, _ := newStorage(t, folder("a", ""), nil, nil)
+		_, err := s.prepareObjectForStorage(ctx, routedDashboardIn(t, "new-folder"))
+		require.ErrorIs(t, err, errResourceIsManagedInRepository)
+	})
+
+	t.Run("a repo-managed create reads its folder as the service identity before it is routed", func(t *testing.T) {
+		// The repository write does not depend on the caller reading the folder.
+		s, reads := newStorage(t, folder("a", ""), folder("b", "a"), folder("c", "b"))
+		_, err := s.prepareObjectForStorage(ctx, routedDashboardIn(t, "c"))
+		require.ErrorIs(t, err, errResourceIsManagedInRepository)
+		require.Equal(t, []folderRead{{"c", true}, {"b", true}, {"a", true}}, *reads)
+	})
+
+	for name, mirrored := range map[string]func(context.Context) context.Context{
+		"create": grafanarest.WithMirroredCreate,
+		// An update copy creates the object when unified storage does not have it yet.
+		"upsert": grafanarest.WithMirroredUpdate,
+	} {
+		t.Run("a dual-write copy of a repo-managed "+name+" is routed without reading its folder", func(t *testing.T) {
+			// Legacy storage already accepted the write, so a failed folder read must not reject the copy.
+			s, reads := newStorage(t, folder("a", ""), folder("b", "a"), folder("c", "b"))
+			unavailableOn(s.store.(*folderReadStore), "c")
+			_, err := s.prepareObjectForStorage(mirrored(ctx), routedDashboardIn(t, "c"))
+			require.ErrorIs(t, err, errResourceIsManagedInRepository)
+			require.Empty(t, *reads)
+		})
+	}
+
+	t.Run("a move between folders under the same missing folder is allowed", func(t *testing.T) {
+		// The first walk's failed read must not be reused as a folder by the second.
+		s, _ := newStorage(t, nil, folder("b", "a"), folder("c", "b"))
+		_, err := s.prepareObjectForUpdate(ctx, dashboardIn(t, "b"), dashboardIn(t, "c"))
+		require.NoError(t, err)
+	})
+
+	t.Run("a dashboard carrying the terminating label can still move", func(t *testing.T) {
+		// Only a folder being deleted is held in place; the label means nothing on a dashboard.
+		s, _ := newStorage(t, folder("a", ""), folder("b", "a"), folder("c", "b"))
+		previous := dashboardIn(t, "c")
+		previous.Labels = map[string]string{utils.LabelKeyFolderTerminating: utils.LabelValueFolderTerminating}
+		_, err := s.prepareObjectForUpdate(ctx, dashboardIn(t, "x"), previous)
+		require.NoError(t, err)
+	})
+
+	t.Run("a create into the general folder reads nothing", func(t *testing.T) {
+		s, reads := newStorage(t, folder("a", ""), nil, nil)
+		_, err := s.prepareObjectForStorage(ctx, dashboardIn(t, "general"))
+		require.NoError(t, err)
+		require.Empty(t, *reads)
+	})
+
+	t.Run("a cycle above ends the walk and allows the write", func(t *testing.T) {
+		s, _ := newStorage(t, folder("a", "c"), folder("b", "a"), folder("c", "b"))
+		_, err := s.prepareObjectForStorage(ctx, dashboardIn(t, "c"))
+		require.NoError(t, err)
+	})
+
+	t.Run("an update that keeps the folder does not walk", func(t *testing.T) {
+		s, reads := newStorage(t, labelled(folder("a", "")), folder("b", "a"), folder("c", "b"))
+		updated := dashboardIn(t, "c")
+		updated.Spec.Object = map[string]any{"title": "changed"}
+		_, err := s.prepareObjectForUpdate(ctx, updated, dashboardIn(t, "c"))
+		require.NoError(t, err)
+		require.Empty(t, *reads)
 	})
 }

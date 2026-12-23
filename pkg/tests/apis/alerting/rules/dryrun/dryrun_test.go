@@ -89,7 +89,7 @@ func TestIntegrationDryRun(t *testing.T) {
 }
 
 func runDryRunTests(t *testing.T, helper *apis.K8sTestHelper, k ruleKind, mode grafanarest.DualWriterMode) {
-	ctx := context.Background()
+	ctx := t.Context()
 	client := helper.Org1.Admin.ResourceClient(t, k.gvr).Namespace(helper.Namespacer(helper.Org1.OrgID))
 	prefix := fmt.Sprintf("dryrun-%s", k.gvr.Resource)
 
@@ -266,7 +266,7 @@ func snapshot(t *testing.T, helper *apis.K8sTestHelper, k ruleKind, name string)
 	t.Helper()
 	var p persisted
 	orgID := helper.Org1.OrgID
-	err := helper.GetEnv().SQLStore.WithDbSession(context.Background(), func(sess *db.Session) error {
+	err := helper.GetEnv().SQLStore.WithDbSession(t.Context(), func(sess *db.Session) error {
 		var rows []struct {
 			Title     string
 			Version   int64
@@ -332,7 +332,7 @@ func statusCode(err error) int {
 
 func requireTitle(t *testing.T, client dynamic.ResourceInterface, name, want string) {
 	t.Helper()
-	current, err := client.Get(context.Background(), name, metav1.GetOptions{})
+	current, err := client.Get(t.Context(), name, metav1.GetOptions{})
 	require.NoError(t, err)
 	require.Equal(t, want, title(t, current))
 }

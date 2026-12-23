@@ -203,6 +203,9 @@ func convertDashboardSpec_V1_to_V2alpha1(in *dashv1.DashboardSpec, out *dashv2al
 			out.Revision = &revisionUint
 		}
 	}
+	if hideControlsInKiosk, ok := dashboard["hideControlsInKiosk"].(bool); ok && hideControlsInKiosk {
+		out.HideControlsInKiosk = &hideControlsInKiosk
+	}
 
 	// Transform time settings
 	out.TimeSettings = transformTimeSettings(dashboard, timeSettingsDefaults)
@@ -985,6 +988,14 @@ func transformVariableSortToEnum(sort interface{}) dashv2alpha1.DashboardVariabl
 			return dashv2alpha1.DashboardVariableSortNumericalAsc
 		case 4:
 			return dashv2alpha1.DashboardVariableSortNumericalDesc
+		case 5:
+			return dashv2alpha1.DashboardVariableSortAlphabeticalCaseInsensitiveAsc
+		case 6:
+			return dashv2alpha1.DashboardVariableSortAlphabeticalCaseInsensitiveDesc
+		case 7:
+			return dashv2alpha1.DashboardVariableSortNaturalAsc
+		case 8:
+			return dashv2alpha1.DashboardVariableSortNaturalDesc
 		default:
 			return dashv2alpha1.DashboardVariableSortDisabled
 		}
@@ -2412,26 +2423,13 @@ func transformDataLinks(panelMap map[string]interface{}) []dashv2alpha1.Dashboar
 	return result
 }
 
-// knownPanelProperties lists all properties defined in the Panel schema (dashboard_kind.cue)
-// that should NOT be passed to Angular migration handlers. Only "unknown" Angular-specific
-// properties should be passed to migration handlers.
-var knownPanelProperties = map[string]bool{
-	"type": true, "id": true, "pluginVersion": true, "targets": true,
-	"title": true, "description": true, "transparent": true, "datasource": true,
-	"gridPos": true, "links": true, "repeat": true, "repeatDirection": true,
-	"maxPerRow": true, "maxDataPoints": true, "transformations": true,
-	"interval": true, "timeFrom": true, "timeShift": true, "hideTimeOverride": true,
-	"timeCompare": true, "libraryPanel": true, "cacheTimeout": true,
-	"queryCachingTTL": true, "options": true, "fieldConfig": true, "autoMigrateFrom": true,
-}
-
 // extractAngularOptions extracts only the Angular-specific options from a panel map,
 // filtering out all known Panel schema properties. This is used to pass just the
 // Angular options to migration handlers (e.g., sparkline, valueName, format for singlestat).
 func extractAngularOptions(panelMap map[string]interface{}) map[string]interface{} {
 	result := make(map[string]interface{})
 	for key, value := range panelMap {
-		if !knownPanelProperties[key] {
+		if !migration.IsPanelProperty(key) {
 			result[key] = value
 		}
 	}
@@ -2706,10 +2704,26 @@ func buildFieldColor(colorMap map[string]interface{}) *dashv2alpha1.DashboardFie
 		fieldColor.FixedColor = &fixedColor
 	}
 
+	// gradientColorTo (optional)
+	if gradientColorTo, ok := colorMap["gradientColorTo"].(string); ok {
+		fieldColor.GradientColorTo = &gradientColorTo
+	}
+
 	// seriesBy (optional)
 	if seriesBy, ok := colorMap["seriesBy"].(string); ok {
 		sb := dashv2alpha1.DashboardFieldColorSeriesByMode(seriesBy)
 		fieldColor.SeriesBy = &sb
+	}
+
+	// reverse (optional)
+	if reverse, ok := colorMap["reverse"].(bool); ok {
+		fieldColor.Reverse = &reverse
+	}
+
+	// assignment (optional)
+	if assignment, ok := colorMap["assignment"].(string); ok {
+		a := dashv2alpha1.DashboardFieldColorAssignment(assignment)
+		fieldColor.Assignment = &a
 	}
 
 	return &fieldColor

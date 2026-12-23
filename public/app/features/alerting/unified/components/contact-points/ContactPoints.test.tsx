@@ -140,12 +140,6 @@ describe('contact points', () => {
         expect(await screen.findByText(/new contact point/i)).toBeInTheDocument();
       });
 
-      test('loads templates tab', async () => {
-        renderWithProvider(<ContactPointsPageContents />, { initialEntries: ['/?tab=templates'] });
-
-        expect(await screen.findByText(/new notification template/i)).toBeInTheDocument();
-      });
-
       test('defaults to contact points tab with invalid query param', async () => {
         renderWithProvider(<ContactPointsPageContents />, { initialEntries: ['/?tab=foo_bar'] });
 
@@ -173,18 +167,6 @@ describe('contact points', () => {
       });
     });
 
-    describe('templates tab', () => {
-      it('does not show a warning for a "misconfigured" template', async () => {
-        renderWithProvider(
-          <ContactPointsPageContents />,
-          { initialEntries: ['/?tab=templates'] },
-          { alertmanagerSourceName: GRAFANA_RULES_SOURCE_NAME }
-        );
-        await screen.findByText(/create notification templates/i);
-        expect(screen.queryByText(/^misconfigured$/i)).not.toBeInTheDocument();
-      });
-    });
-
     it('warns that legacy integrations are excluded when exporting all contact points', async () => {
       server.use(http.get('/api/v1/provisioning/contact-points/export/', () => HttpResponse.text('')));
       const user = userEvent.setup();
@@ -207,7 +189,7 @@ describe('contact points', () => {
       expect(screen.getAllByTestId('contact-point')).toHaveLength(5);
 
       // check for available actions – our mock 4 contact points, 1 of them is provisioned
-      expect(screen.getByRole('link', { name: 'add contact point' })).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'New contact point' })).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'export all' })).toBeInTheDocument();
 
       const unusedBadge = screen.getAllByLabelText('unused');
@@ -264,13 +246,13 @@ describe('contact points', () => {
     it('should disable certain actions if the user has no write permissions', async () => {
       grantUserPermissions([AccessControlAction.AlertingNotificationsRead]);
 
-      const { user } = renderWithProvider(<ContactPointsPageContents />);
+      renderWithProvider(<ContactPointsPageContents />);
 
       // wait for loading to be done
       await waitForElementToBeRemoved(screen.queryByText('Loading...'));
 
       // should disable create contact point
-      expect(screen.getByRole('link', { name: 'add contact point' })).toHaveAttribute('aria-disabled', 'true');
+      expect(screen.getByRole('link', { name: 'New contact point' })).toHaveAttribute('aria-disabled', 'true');
 
       // edit permission is based on API response - we should have 3 buttons
       const editButtons = await screen.findAllByRole('link', { name: /^edit$/i });
@@ -279,11 +261,6 @@ describe('contact points', () => {
       // there should be view buttons though - one for provisioned, and one for the un-editable contact point
       const viewButtons = screen.getAllByRole('link', { name: /^view$/i });
       expect(viewButtons).toHaveLength(2);
-
-      // check buttons in Notification Templates
-      const notificationTemplatesTab = screen.getByRole('tab', { name: 'Notification Templates' });
-      await user.click(notificationTemplatesTab);
-      expect(screen.getByRole('link', { name: 'New notification template' })).toHaveAttribute('aria-disabled', 'true');
     });
 
     it('allows deleting when not disabled', async () => {
@@ -436,7 +413,7 @@ describe('contact points', () => {
       expect(screen.getAllByTestId('contact-point')).toHaveLength(2);
 
       // check for available actions – export should be disabled
-      expect(screen.getByRole('link', { name: 'add contact point' })).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'New contact point' })).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'export all' })).not.toBeInTheDocument();
 
       // 1 of them is used by a route in the mock response
@@ -455,17 +432,6 @@ describe('contact points', () => {
         expect(button).toBeEnabled();
       });
     });
-
-    describe('templates tab', () => {
-      it('shows a warning when a template is misconfigured', async () => {
-        renderWithProvider(
-          <ContactPointsPageContents />,
-          { initialEntries: ['/?tab=templates'] },
-          { alertmanagerSourceName: MIMIR_DATASOURCE_UID }
-        );
-        expect((await screen.findAllByText(/^misconfigured$/i))[0]).toBeInTheDocument();
-      });
-    });
   });
 
   describe('Vanilla Alertmanager ', () => {
@@ -478,23 +444,18 @@ describe('contact points', () => {
     });
 
     it("should not allow any editing because it's not supported", async () => {
-      const { user } = renderWithProvider(<ContactPointsPageContents />, undefined, {
+      renderWithProvider(<ContactPointsPageContents />, undefined, {
         alertmanagerSourceName: alertManager.name,
       });
 
       await waitForElementToBeRemoved(screen.queryByText('Loading...'));
       expect(screen.queryByTestId(selectors.components.Alert.alertV2('error'))).not.toBeInTheDocument();
 
-      expect(screen.queryByRole('link', { name: 'add contact point' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: 'New contact point' })).not.toBeInTheDocument();
 
       const viewButton = screen.getByRole('link', { name: /^view$/i });
       expect(viewButton).toBeInTheDocument();
       expect(viewButton).toBeEnabled();
-
-      // check buttons in Notification Templates
-      const notificationTemplatesTab = screen.getByRole('tab', { name: 'Notification Templates' });
-      await user.click(notificationTemplatesTab);
-      expect(screen.queryByRole('link', { name: 'New notification template' })).not.toBeInTheDocument();
     });
   });
 

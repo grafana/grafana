@@ -1,6 +1,6 @@
 import React from 'react';
 
-import { CoreApp, type FieldConfigSource, type PanelPluginVisualizationSuggestion } from '@grafana/data';
+import { CoreApp } from '@grafana/data';
 import { selectors } from '@grafana/e2e-selectors';
 import { t, Trans } from '@grafana/i18n';
 import { type VizPanel } from '@grafana/scenes';
@@ -21,45 +21,7 @@ import { getPanelLinksChange, trackPanelSettingChange } from '../utils/trackPane
 import { getDashboardSceneFor } from '../utils/utils';
 
 import { PanelStylesSection } from './PanelStylesSection';
-
-export function createPresetApplyHandler(panel: VizPanel) {
-  return function onApplyPreset(preset: PanelPluginVisualizationSuggestion, prevFieldConfig: FieldConfigSource) {
-    const prevOptions = panel.state.options;
-    edit({
-      meta: { actionId: 'panel.applyPreset' },
-      description: t('dashboard.edit-actions.panel-preset', 'Apply panel preset'),
-      source: panel,
-      perform: () => {
-        if (preset.fieldConfig) {
-          const { defaults, overrides } = panel.state.fieldConfig;
-          const presetDefaults = preset.fieldConfig.defaults;
-          panel.onFieldConfigChange(
-            {
-              defaults: {
-                ...defaults,
-                ...presetDefaults,
-                custom: { ...defaults.custom, ...presetDefaults?.custom },
-                ...(presetDefaults?.color && { color: presetDefaults.color }),
-                ...(presetDefaults?.thresholds && { thresholds: presetDefaults.thresholds }),
-              },
-              overrides,
-            },
-            true
-          );
-        }
-        if (preset.options) {
-          panel.onOptionsChange({ ...panel.state.options, ...preset.options }, true);
-        }
-      },
-      undo: () => {
-        panel.onFieldConfigChange(prevFieldConfig, true);
-        if (preset.options) {
-          panel.onOptionsChange(prevOptions, true);
-        }
-      },
-    });
-  };
-}
+import { createPresetApplyHandler } from './createPresetApplyHandler';
 
 export function getPanelFrameOptions(panel: VizPanel): OptionsPaneCategoryDescriptor {
   const descriptor = new OptionsPaneCategoryDescriptor({
@@ -203,23 +165,32 @@ export function PanelFrameTitleInput({
 
 export function PanelDescriptionTextArea({ panel, id }: { panel: VizPanel; id?: string }) {
   const { description, subtitle } = panel.useState();
-  const value = description ?? subtitle ?? '';
-  const [prevValue, setPrevValue] = React.useState(value);
   // Default to description for now
-  let propName: 'description' | 'subtitle' = description ? 'description' : subtitle ? 'subtitle' : 'description';
+  const propName: 'description' | 'subtitle' = !description && subtitle ? 'subtitle' : 'description';
+  const value = (propName === 'subtitle' ? subtitle : description) ?? '';
+  const [prevValue, setPrevValue] = React.useState(value);
+  // The value as stored on focus, where a missing description is undefined rather than ''.
+  const rawPrevValue = React.useRef<string | undefined>(undefined);
 
   const onCommitDescriptionChange = (evt: React.ChangeEvent<HTMLTextAreaElement>) => {
+    if (value === prevValue) {
+      // onChange writes every keystroke to the panel, so typing and deleting leaves '' where the description was
+      // undefined. Putting the original back keeps the panel from reading as changed.
+      if (panel.state[propName] !== rawPrevValue.current) {
+        panel.setState({ [propName]: rawPrevValue.current });
+      }
+      return;
+    }
+
+    const originalValue = rawPrevValue.current;
     edit({
       meta: { actionId: 'panel.changeDescription' },
       description: t('dashboard.edit-actions.panel-description', 'panel description change'),
       source: panel,
       perform: () => panel.setState({ [propName]: value }),
-      undo: () => panel.setState({ [propName]: prevValue }),
+      undo: () => panel.setState({ [propName]: originalValue }),
     });
-    // The field commits on every blur, so only report a description that changed.
-    if (value !== prevValue) {
-      trackPanelSettingChange(panel, 'change_panel_description');
-    }
+    trackPanelSettingChange(panel, 'change_panel_description');
   };
 
   const onToggleSubtitle = (evt: React.ChangeEvent<HTMLInputElement>) => {
@@ -285,7 +256,10 @@ export function PanelDescriptionTextArea({ panel, id }: { panel: VizPanel; id?: 
           id={id}
           value={value}
           onChange={(evt) => panel.setState({ [propName]: evt.currentTarget.value })}
-          onFocus={() => setPrevValue(subtitle ?? description ?? '')}
+          onFocus={() => {
+            setPrevValue(value);
+            rawPrevValue.current = propName === 'subtitle' ? subtitle : description;
+          }}
           onBlur={onCommitDescriptionChange}
         />
       </Field>

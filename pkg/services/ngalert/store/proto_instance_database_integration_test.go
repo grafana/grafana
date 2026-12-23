@@ -2,7 +2,6 @@ package store_test
 
 import (
 	"bytes"
-	"context"
 	"fmt"
 	"strings"
 	"testing"
@@ -25,7 +24,7 @@ const baseIntervalSeconds = 10
 func TestIntegration_CompressedAlertRuleStateOperations(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	ng, _, ruleStore := tests.SetupTestEnv(t, baseIntervalSeconds)
 
 	const mainOrgID int64 = 1
@@ -126,11 +125,85 @@ func TestIntegration_CompressedAlertRuleStateOperations(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			instances := tc.setupInstances()
-			err := ng.InstanceStore.SaveAlertInstancesForRule(ctx, alertRule1.GetKeyWithGroup(), instances)
+			err := ng.InstanceStore.SaveAlertInstancesForRule(ctx, alertRule1.GetRuleKey(), instances)
 			require.NoError(t, err)
 			alerts, err := ng.InstanceStore.ListAlertInstances(ctx, tc.listQuery)
 			require.NoError(t, err)
 			tc.validate(t, alerts)
+		})
+	}
+}
+
+func TestIntegration_ListAlertInstancesByRuleUIDs(t *testing.T) {
+	testutil.SkipIntegrationTestInShortMode(t)
+
+	ctx := t.Context()
+	ng, _, ruleStore := tests.SetupTestEnv(t, baseIntervalSeconds)
+
+	rule1 := tests.CreateTestAlertRule(t, ctx, ruleStore, 60, 1)
+	rule2 := tests.CreateTestAlertRule(t, ctx, ruleStore, 60, 1)
+	rule3 := tests.CreateTestAlertRule(t, ctx, ruleStore, 60, 1)
+	otherOrgRule := tests.CreateTestAlertRule(t, ctx, ruleStore, 60, 2)
+
+	for _, rule := range []*models.AlertRule{rule1, rule2, rule3, otherOrgRule} {
+		instance := models.AlertInstanceGen(
+			models.InstanceMuts.WithOrgID(rule.OrgID),
+			models.InstanceMuts.WithRuleUID(rule.UID),
+			models.InstanceMuts.WithLabelsHash("hash-"+rule.UID),
+		)
+		require.NoError(t, ng.InstanceStore.SaveAlertInstancesForRule(ctx, rule.GetRuleKey(), []models.AlertInstance{*instance}))
+	}
+
+	ruleUIDsOf := func(instances []*models.AlertInstance) []string {
+		uids := make([]string, 0, len(instances))
+		for _, instance := range instances {
+			uids = append(uids, instance.RuleUID)
+		}
+		return uids
+	}
+
+	testCases := []struct {
+		name     string
+		query    models.ListAlertInstancesQuery
+		expected []string
+	}{
+		{
+			name:     "several rule UIDs",
+			query:    models.ListAlertInstancesQuery{RuleOrgID: 1, RuleUIDs: []string{rule1.UID, rule3.UID}},
+			expected: []string{rule1.UID, rule3.UID},
+		},
+		{
+			name:     "RuleUID and RuleUIDs are combined",
+			query:    models.ListAlertInstancesQuery{RuleOrgID: 1, RuleUID: rule2.UID, RuleUIDs: []string{rule3.UID}},
+			expected: []string{rule2.UID, rule3.UID},
+		},
+		{
+			name:     "no rule UIDs returns every rule in the org",
+			query:    models.ListAlertInstancesQuery{RuleOrgID: 1},
+			expected: []string{rule1.UID, rule2.UID, rule3.UID},
+		},
+		{
+			name:     "rule UIDs of another org are not returned",
+			query:    models.ListAlertInstancesQuery{RuleOrgID: 1, RuleUIDs: []string{rule2.UID, otherOrgRule.UID}},
+			expected: []string{rule2.UID},
+		},
+		{
+			name:     "other org",
+			query:    models.ListAlertInstancesQuery{RuleOrgID: 2},
+			expected: []string{otherOrgRule.UID},
+		},
+		{
+			name:     "unknown rule UID",
+			query:    models.ListAlertInstancesQuery{RuleOrgID: 1, RuleUIDs: []string{"unknown"}},
+			expected: []string{},
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			instances, err := ng.InstanceStore.ListAlertInstances(ctx, &tc.query)
+			require.NoError(t, err)
+			require.ElementsMatch(t, tc.expected, ruleUIDsOf(instances))
 		})
 	}
 }
@@ -143,7 +216,7 @@ func TestIntegration_SaveAlertInstancesForRule_DoesNotBlockOnOtherRulesMySQL(t *
 		t.Skip("lock behaviour is specific to MySQL")
 	}
 
-	ctx := context.Background()
+	ctx := t.Context()
 	ng, dbstore, ruleStore := tests.SetupTestEnv(t, baseIntervalSeconds)
 
 	rule1 := tests.CreateTestAlertRule(t, ctx, ruleStore, 60, 1)
@@ -158,8 +231,8 @@ func TestIntegration_SaveAlertInstancesForRule_DoesNotBlockOnOtherRulesMySQL(t *
 			),
 		}
 	}
-	require.NoError(t, ng.InstanceStore.SaveAlertInstancesForRule(ctx, rule1.GetKeyWithGroup(), instancesFor(rule1.UID)))
-	require.NoError(t, ng.InstanceStore.SaveAlertInstancesForRule(ctx, rule2.GetKeyWithGroup(), instancesFor(rule2.UID)))
+	require.NoError(t, ng.InstanceStore.SaveAlertInstancesForRule(ctx, rule1.GetRuleKey(), instancesFor(rule1.UID)))
+	require.NoError(t, ng.InstanceStore.SaveAlertInstancesForRule(ctx, rule2.GetRuleKey(), instancesFor(rule2.UID)))
 
 	holderHasLock := make(chan struct{})
 	releaseHolder := make(chan struct{})
@@ -187,7 +260,7 @@ func TestIntegration_SaveAlertInstancesForRule_DoesNotBlockOnOtherRulesMySQL(t *
 
 	saveDone := make(chan error, 1)
 	go func() {
-		saveDone <- ng.InstanceStore.SaveAlertInstancesForRule(ctx, rule2.GetKeyWithGroup(), instancesFor(rule2.UID))
+		saveDone <- ng.InstanceStore.SaveAlertInstancesForRule(ctx, rule2.GetRuleKey(), instancesFor(rule2.UID))
 	}()
 
 	select {
@@ -203,7 +276,7 @@ func TestIntegration_SaveAlertInstancesForRule_DoesNotBlockOnOtherRulesMySQL(t *
 	for range 5 {
 		unchangedDone := make(chan error, 1)
 		go func() {
-			unchangedDone <- ng.InstanceStore.SaveAlertInstancesForRule(ctx, rule2.GetKeyWithGroup(), unchanged)
+			unchangedDone <- ng.InstanceStore.SaveAlertInstancesForRule(ctx, rule2.GetRuleKey(), unchanged)
 		}()
 		select {
 		case err := <-unchangedDone:
@@ -231,7 +304,7 @@ func containsHash(t *testing.T, instances []*models.AlertInstance, hash string) 
 func TestIntegration_ProtoInstanceDBStore_VerifyCompressedData(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	ng, dbstore, ruleStore := tests.SetupTestEnv(t, baseIntervalSeconds)
 
 	alertRule := tests.CreateTestAlertRule(t, ctx, ruleStore, 60, 1)
@@ -248,7 +321,7 @@ func TestIntegration_ProtoInstanceDBStore_VerifyCompressedData(t *testing.T) {
 		),
 	}
 
-	err := ng.InstanceStore.SaveAlertInstancesForRule(ctx, alertRule.GetKeyWithGroup(), instances)
+	err := ng.InstanceStore.SaveAlertInstancesForRule(ctx, alertRule.GetRuleKey(), instances)
 	require.NoError(t, err)
 
 	// Query raw data from the database
@@ -297,7 +370,7 @@ func decompressAlertInstances(compressed []byte) ([]*pb.AlertInstance, error) {
 func TestIntegration_RecordingSeriesInRuleState(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	ng, dbstore, ruleStore := tests.SetupTestEnv(t, baseIntervalSeconds)
 
 	recording := tests.CreateTestAlertRule(t, ctx, ruleStore, 60, 1)
@@ -330,7 +403,7 @@ func TestIntegration_RecordingSeriesInRuleState(t *testing.T) {
 	}
 
 	t.Run("saved series are listed and are not alert instances", func(t *testing.T) {
-		require.NoError(t, seriesStore.SaveRecordingSeriesForRule(ctx, recording.GetKeyWithGroup(), series))
+		require.NoError(t, seriesStore.SaveRecordingSeriesForRule(ctx, recording.GetRuleKey(), series))
 
 		got, err := seriesStore.ListRecordingSeries(ctx, recording.OrgID)
 		require.NoError(t, err)
@@ -342,7 +415,7 @@ func TestIntegration_RecordingSeriesInRuleState(t *testing.T) {
 	})
 
 	t.Run("an empty set can be saved and keeps the row", func(t *testing.T) {
-		require.NoError(t, seriesStore.SaveRecordingSeriesForRule(ctx, recording.GetKeyWithGroup(), nil))
+		require.NoError(t, seriesStore.SaveRecordingSeriesForRule(ctx, recording.GetRuleKey(), nil))
 
 		got, err := seriesStore.ListRecordingSeries(ctx, recording.OrgID)
 		require.NoError(t, err)
@@ -351,9 +424,9 @@ func TestIntegration_RecordingSeriesInRuleState(t *testing.T) {
 	})
 
 	t.Run("saving alert instances for one rule keeps the series of another", func(t *testing.T) {
-		require.NoError(t, seriesStore.SaveRecordingSeriesForRule(ctx, recording.GetKeyWithGroup(), series))
+		require.NoError(t, seriesStore.SaveRecordingSeriesForRule(ctx, recording.GetRuleKey(), series))
 
-		require.NoError(t, ng.InstanceStore.SaveAlertInstancesForRule(ctx, alerting.GetKeyWithGroup(), []models.AlertInstance{instance(alerting, "h1")}))
+		require.NoError(t, ng.InstanceStore.SaveAlertInstancesForRule(ctx, alerting.GetRuleKey(), []models.AlertInstance{instance(alerting, "h1")}))
 
 		got, err := seriesStore.ListRecordingSeries(ctx, recording.OrgID)
 		require.NoError(t, err)
@@ -363,7 +436,7 @@ func TestIntegration_RecordingSeriesInRuleState(t *testing.T) {
 	t.Run("a full sync writes a row that has only series", func(t *testing.T) {
 		err := seriesStore.FullSyncWithSeries(ctx,
 			[]models.AlertInstance{instance(alerting, "h2")},
-			map[models.AlertRuleKey][]models.RecordingSeries{recording.GetKey(): series},
+			map[models.RuleKey][]models.RecordingSeries{recording.GetRuleKey(): series},
 			0, nil)
 		require.NoError(t, err)
 
@@ -391,10 +464,11 @@ func TestIntegration_RecordingSeriesInRuleState(t *testing.T) {
 	})
 
 	t.Run("deleting the series keeps the alert instances of the row", func(t *testing.T) {
-		mixed := alerting.GetKeyWithGroup()
+		// The series of a recording rule that shares the alert rule's UID live in the same row.
+		mixed := models.RuleKey{OrgID: alerting.OrgID, Type: models.RuleTypeRecording, UID: alerting.UID}
 		require.NoError(t, seriesStore.FullSyncWithSeries(ctx,
 			[]models.AlertInstance{instance(alerting, "h4")},
-			map[models.AlertRuleKey][]models.RecordingSeries{alerting.GetKey(): series},
+			map[models.RuleKey][]models.RecordingSeries{mixed: series},
 			0, nil))
 
 		require.NoError(t, seriesStore.DeleteRecordingSeriesForRule(ctx, mixed))
@@ -408,9 +482,9 @@ func TestIntegration_RecordingSeriesInRuleState(t *testing.T) {
 	})
 
 	t.Run("a full sync with only empty series sets leaves the table alone", func(t *testing.T) {
-		require.NoError(t, ng.InstanceStore.SaveAlertInstancesForRule(ctx, alerting.GetKeyWithGroup(), []models.AlertInstance{instance(alerting, "h5")}))
+		require.NoError(t, ng.InstanceStore.SaveAlertInstancesForRule(ctx, alerting.GetRuleKey(), []models.AlertInstance{instance(alerting, "h5")}))
 
-		err := seriesStore.FullSyncWithSeries(ctx, nil, map[models.AlertRuleKey][]models.RecordingSeries{recording.GetKey(): {}}, 0, nil)
+		err := seriesStore.FullSyncWithSeries(ctx, nil, map[models.RuleKey][]models.RecordingSeries{recording.GetRuleKey(): {}}, 0, nil)
 		require.NoError(t, err)
 
 		instances, err := ng.InstanceStore.ListAlertInstances(ctx, &models.ListAlertInstancesQuery{RuleOrgID: alerting.OrgID, RuleUID: alerting.UID})
@@ -419,12 +493,12 @@ func TestIntegration_RecordingSeriesInRuleState(t *testing.T) {
 	})
 
 	t.Run("a full sync does not keep the row of an empty set", func(t *testing.T) {
-		require.NoError(t, seriesStore.SaveRecordingSeriesForRule(ctx, recording.GetKeyWithGroup(), nil))
+		require.NoError(t, seriesStore.SaveRecordingSeriesForRule(ctx, recording.GetRuleKey(), nil))
 		require.EqualValues(t, 1, rowCount(t, recording))
 
 		err := seriesStore.FullSyncWithSeries(ctx,
 			[]models.AlertInstance{instance(alerting, "h6")},
-			map[models.AlertRuleKey][]models.RecordingSeries{recording.GetKey(): {}},
+			map[models.RuleKey][]models.RecordingSeries{recording.GetRuleKey(): {}},
 			0, nil)
 		require.NoError(t, err)
 
@@ -433,10 +507,10 @@ func TestIntegration_RecordingSeriesInRuleState(t *testing.T) {
 	})
 
 	t.Run("deleting the series of a series-only row removes the row", func(t *testing.T) {
-		require.NoError(t, seriesStore.SaveRecordingSeriesForRule(ctx, recording.GetKeyWithGroup(), series))
+		require.NoError(t, seriesStore.SaveRecordingSeriesForRule(ctx, recording.GetRuleKey(), series))
 		require.EqualValues(t, 1, rowCount(t, recording))
 
-		require.NoError(t, seriesStore.DeleteRecordingSeriesForRule(ctx, recording.GetKeyWithGroup()))
+		require.NoError(t, seriesStore.DeleteRecordingSeriesForRule(ctx, recording.GetRuleKey()))
 		require.EqualValues(t, 0, rowCount(t, recording))
 	})
 }

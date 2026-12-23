@@ -5,7 +5,11 @@ import { type GrafanaTheme2, VariableHide } from '@grafana/data';
 import { selectors } from '@grafana/e2e-selectors';
 import { Trans, t } from '@grafana/i18n';
 import { locationService } from '@grafana/runtime';
-import { useFlagGrafanaScopesDashboardsMegaMenu, useFlagScopeFilters } from '@grafana/runtime/internal';
+import {
+  useFlagGrafanaScopesDashboardsMegaMenu,
+  useFlagScopeFilters,
+  useFlagGrafanaResponsiveTimePickerTabs,
+} from '@grafana/runtime/internal';
 import {
   type SceneObjectState,
   SceneObjectBase,
@@ -23,6 +27,7 @@ import {
   SceneVariableSet,
 } from '@grafana/scenes';
 import { Box, Button, ButtonGroup, useStyles2 } from '@grafana/ui';
+import { TimeRangePickerContext } from '@grafana/ui/internal';
 import { useGrafana } from 'app/core/context/GrafanaContext';
 import { contextSrv } from 'app/core/services/context_srv';
 import { isDashboardNewLayoutsEnabled } from 'app/features/dashboard/api/utils';
@@ -127,6 +132,7 @@ export interface DashboardControlsState extends SceneObjectState {
   // Hides the dashboard-controls dropdown menu
   hideDashboardControls?: boolean;
   hidePlaylistNav?: boolean;
+  hideControlsInKiosk?: boolean;
 }
 
 export class DashboardControls extends SceneObjectBase<DashboardControlsState> {
@@ -190,14 +196,24 @@ export class DashboardControls extends SceneObjectBase<DashboardControlsState> {
     this.addActivationHandler(() => {
       let refreshPickerDeactivation: CancelActivationHandler | undefined;
 
-      if (this.state.hideTimeControls) {
-        refreshPickerDeactivation = this.state.refreshPicker.activate();
-      }
+      // The refresh picker only auto-refreshes while activated. Its component is not rendered when the time
+      // controls are hidden, or when kiosk mode hides all controls, so the model keeps it activated instead.
+      const syncRefreshPicker = () => {
+        const keepActive = Boolean(this.state.hideTimeControls || this.state.hideControlsInKiosk);
+        if (keepActive && !refreshPickerDeactivation) {
+          refreshPickerDeactivation = this.state.refreshPicker.activate();
+        } else if (!keepActive && refreshPickerDeactivation) {
+          refreshPickerDeactivation();
+          refreshPickerDeactivation = undefined;
+        }
+      };
+
+      syncRefreshPicker();
+      const stateSub = this.subscribeToState(syncRefreshPicker);
 
       return () => {
-        if (refreshPickerDeactivation) {
-          refreshPickerDeactivation();
-        }
+        stateSub.unsubscribe();
+        refreshPickerDeactivation?.();
       };
     });
   }
@@ -242,7 +258,10 @@ function DashboardControlsRenderer({ model }: SceneComponentProps<DashboardContr
     hideLinksControls,
     hideDashboardControls,
     hidePlaylistNav,
+    hideControlsInKiosk,
   } = model.useState();
+
+  const tabsEnabled = useFlagGrafanaResponsiveTimePickerTabs();
 
   const dashboard = getDashboardSceneFor(model);
   const { links, editPanel } = dashboard.useState();
@@ -255,6 +274,15 @@ function DashboardControlsRenderer({ model }: SceneComponentProps<DashboardContr
   const { chrome } = useGrafana();
   const { kioskMode } = chrome.useState();
   const dashboardNewLayoutsEnabled = isDashboardNewLayoutsEnabled();
+  const kioskHidesControls = hideControlsInKiosk === true && kioskMode === KioskMode.Full && !editPanel;
+
+  if (kioskHidesControls) {
+    return (
+      <Box padding={1}>
+        <RenderHiddenVariables dashboard={dashboard} />
+      </Box>
+    );
+  }
 
   if (!model.hasControls()) {
     // The controls row hosts the dashboard action buttons (with new layouts) and the panel edit
@@ -295,7 +323,9 @@ function DashboardControlsRenderer({ model }: SceneComponentProps<DashboardContr
       <div className={cx(styles.rightControls, editPanel && styles.rightControlsWrap)} data-dashboard-actions>
         {!hideTimeControls && (
           <div className={styles.fixedControls}>
-            <timePicker.Component model={timePicker} />
+            <TimeRangePickerContext.Provider value={tabsEnabled ? 'tabs' : 'legacy'}>
+              <timePicker.Component model={timePicker} />
+            </TimeRangePickerContext.Provider>
             <refreshPicker.Component model={refreshPicker} />
           </div>
         )}

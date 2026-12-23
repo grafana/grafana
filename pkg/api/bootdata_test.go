@@ -134,7 +134,7 @@ func setupTestEnvironment(t *testing.T, cfg *setting.Cfg, features featuremgmt.F
 		pluginsCDNService:    pluginsCDN,
 		pluginAssets:         pluginsAssets,
 		namespacer:           request.GetNamespaceMapper(cfg),
-		SocialService:        socialimpl.ProvideService(context.Background(), cfgProvider, features, &usagestats.UsageStatsMock{}, supportbundlestest.NewFakeBundleService(), remotecache.NewFakeCacheStorage(), nil, ssosettingstests.NewFakeService()),
+		SocialService:        socialimpl.ProvideService(t.Context(), cfgProvider, features, &usagestats.UsageStatsMock{}, supportbundlestest.NewFakeBundleService(), remotecache.NewFakeCacheStorage(), nil, ssosettingstests.NewFakeService()),
 		tracer:               tracing.InitializeTracerForTest(),
 		DataSourcesService:   &datafakes.FakeDataSourceService{},
 
@@ -598,7 +598,7 @@ func TestIntegrationHTTPServer_GetFrontendSettings_datasourceExtensions(t *testi
 		cfg := setting.NewCfg()
 		m, hs := setupTestEnvironment(t, cfg, featuremgmt.WithFeatures(), pluginStore, nil, nil)
 
-		_, err := hs.DataSourcesService.AddDataSource(context.Background(), &datasources.AddDataSourceCommand{
+		_, err := hs.DataSourcesService.AddDataSource(t.Context(), &datasources.AddDataSourceCommand{
 			Name:  "test-app",
 			Type:  "test-app",
 			OrgID: 1,
@@ -882,7 +882,7 @@ func TestIntegrationHTTPServer_GetFrontendSettings_translations(t *testing.T) {
 			recorder := httptest.NewRecorder()
 
 			if test.signedInUser != nil {
-				_, err := hs.DataSourcesService.AddDataSource(context.Background(), &datasources.AddDataSourceCommand{
+				_, err := hs.DataSourcesService.AddDataSource(t.Context(), &datasources.AddDataSourceCommand{
 					Name:  "test-app",
 					Type:  "test-app",
 					OrgID: 1,

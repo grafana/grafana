@@ -1,9 +1,15 @@
 package resources
 
 import (
+	"context"
 	"encoding/json"
+	"fmt"
 	"sort"
 	"strings"
+
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/client-go/dynamic"
 
 	folders "github.com/grafana/grafana/apps/folder/pkg/apis/folder/v1beta1"
 	provisioning "github.com/grafana/grafana/apps/provisioning/pkg/apis/provisioning/v0alpha1"
@@ -11,40 +17,32 @@ import (
 	foldermodel "github.com/grafana/grafana/pkg/services/folder"
 )
 
-// JSONPatchOperation represents a single JSON Patch (RFC 6902) operation.
-type JSONPatchOperation struct {
-	Op   string `json:"op"`
-	Path string `json:"path"`
-}
-
-// GetReleasePatch returns a JSON Patch payload that removes the ownership
+// GetReleasePatch returns a JSON Merge Patch (RFC 7396) that clears the ownership
 // annotations from a managed resource, effectively releasing it.
-func GetReleasePatch(item *provisioning.ResourceListItem) ([]byte, error) {
-	ops := []JSONPatchOperation{
-		{Op: "remove", Path: "/metadata/annotations/" + EscapePatchString(utils.AnnoKeyManagerKind)},
-		{Op: "remove", Path: "/metadata/annotations/" + EscapePatchString(utils.AnnoKeyManagerIdentity)},
-	}
-
-	if item.Path != "" {
-		ops = append(ops, JSONPatchOperation{
-			Op: "remove", Path: "/metadata/annotations/" + EscapePatchString(utils.AnnoKeySourcePath),
-		})
-	}
-	if item.Hash != "" {
-		ops = append(ops, JSONPatchOperation{
-			Op: "remove", Path: "/metadata/annotations/" + EscapePatchString(utils.AnnoKeySourceChecksum),
-		})
-	}
-
-	return json.Marshal(ops)
+// A merge patch ignores keys that are already gone, so a retry or a second worker
+// can send it again. A JSON Patch "remove" fails when any key is missing.
+func GetReleasePatch() ([]byte, error) {
+	return json.Marshal(map[string]any{
+		"metadata": map[string]any{
+			"annotations": map[string]any{
+				utils.AnnoKeyManagerKind:     nil,
+				utils.AnnoKeyManagerIdentity: nil,
+				utils.AnnoKeySourcePath:      nil,
+				utils.AnnoKeySourceChecksum:  nil,
+			},
+		},
+	})
 }
 
-// EscapePatchString escapes a string for use in a JSON Pointer (RFC 6901)
-// by replacing ~ with ~0 and / with ~1.
-func EscapePatchString(s string) string {
-	s = strings.ReplaceAll(s, "~", "~0")
-	s = strings.ReplaceAll(s, "/", "~1")
-	return s
+// ReleaseResource removes the ownership annotations from a managed resource.
+func ReleaseResource(ctx context.Context, client dynamic.ResourceInterface, name string) error {
+	patch, err := GetReleasePatch()
+	if err != nil {
+		return fmt.Errorf("get release patch: %w", err)
+	}
+
+	_, err = client.Patch(ctx, name, types.MergePatchType, patch, metav1.PatchOptions{})
+	return err
 }
 
 // SortResourceListForRelease orders items top-down by depth so that parent
@@ -61,8 +59,8 @@ func EscapePatchString(s string) string {
 //	folderA/subfolderB/dashboard.json (depth 3, resource)
 func SortResourceListForRelease(list *provisioning.ResourceList) {
 	sort.SliceStable(list.Items, func(i, j int) bool {
-		depthI := len(strings.Split(list.Items[i].Path, "/"))
-		depthJ := len(strings.Split(list.Items[j].Path, "/"))
+		depthI := releaseDepth(list.Items[i].Path)
+		depthJ := releaseDepth(list.Items[j].Path)
 		if depthI != depthJ {
 			return depthI < depthJ
 		}
@@ -75,6 +73,16 @@ func SortResourceListForRelease(list *provisioning.ResourceList) {
 
 		return false
 	})
+}
+
+// releaseDepth counts the segments of a repository path. The repository root ("") is
+// depth 0 so a sync-target root folder is released before the folders inside it.
+func releaseDepth(p string) int {
+	p = strings.Trim(p, "/")
+	if p == "" {
+		return 0
+	}
+	return strings.Count(p, "/") + 1
 }
 
 // SplitItems separates a resource list into folder items and non-folder items,

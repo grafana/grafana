@@ -77,7 +77,7 @@ func TestProvideScopeResolverRegistry_SharesLaterRegistrations(t *testing.T) {
 			resolver, ok := registry.Get("folders:uid:")
 			require.True(t, ok)
 
-			ctx := context.Background()
+			ctx := t.Context()
 			scopes, err := resolver.Resolve(ctx, 1, "folders:uid:child")
 			require.NoError(t, err)
 			require.Equal(t, []string{"folders:uid:parent"}, scopes)

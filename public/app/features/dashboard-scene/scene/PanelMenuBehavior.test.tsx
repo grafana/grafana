@@ -29,6 +29,7 @@ import { LS_STYLES_COPY_KEY } from 'app/core/constants';
 import { contextSrv } from 'app/core/services/context_srv';
 import { type GetExploreUrlArguments } from 'app/core/utils/explore';
 import { grantUserPermissions } from 'app/features/alerting/unified/mocks';
+import { type RuleFormValues } from 'app/features/alerting/unified/types/rule-form';
 import { scenesPanelToRuleFormValues } from 'app/features/alerting/unified/utils/rule-form';
 import { setMobileViewport } from 'app/features/dashboard-scene/utils/mobileViewportTestUtils';
 import * as storeModule from 'app/store/store';
@@ -65,6 +66,25 @@ jest.mock('app/store/store', () => ({
   dispatch: jest.fn(),
 }));
 
+jest.mock('app/features/alerting/unified/utils/rule-form', () =>
+  jest
+    .requireActual('test/helpers/partialMock')
+    .partialMock(jest.requireActual('app/features/alerting/unified/utils/rule-form'), {
+      scenesPanelToRuleFormValues: jest.fn((...args) =>
+        jest.requireActual('app/features/alerting/unified/utils/rule-form').scenesPanelToRuleFormValues(...args)
+      ),
+    })
+);
+
+afterEach(() => {
+  jest
+    .mocked(scenesPanelToRuleFormValues)
+    .mockReset()
+    .mockImplementation(
+      jest.requireActual('app/features/alerting/unified/utils/rule-form').scenesPanelToRuleFormValues
+    );
+});
+
 const getObservablePluginLinksMock = jest.fn().mockReturnValue(of([]));
 setGetObservablePluginLinks(getObservablePluginLinksMock);
 
@@ -87,9 +107,15 @@ describe('onRemovePanel', () => {
   });
 });
 
+const panelActionsPopoverOff = { [FlagKeys.GrafanaPanelActionsPopover]: false };
+
 describe('panelMenuBehavior', () => {
   beforeAll(() => {
     locationService.push('/d/dash-1?from=now-5m&to=now');
+  });
+
+  beforeEach(() => {
+    setTestFlags(panelActionsPopoverOff);
   });
 
   afterEach(() => {
@@ -133,7 +159,7 @@ describe('panelMenuBehavior', () => {
   });
 
   it.each(['view', 'agent'] as const)('opens panel editing from the %s menu and enters Editing', async (mode) => {
-    setTestFlags({ dashboardNewLayouts: true, 'grafana.dashboardPreviewMode': true });
+    setTestFlags({ ...panelActionsPopoverOff, dashboardNewLayouts: true, 'grafana.dashboardPreviewMode': true });
     const { scene, panel, menu } = await buildTestScene({});
     let deactivateMenu = () => {};
     try {
@@ -182,7 +208,7 @@ describe('panelMenuBehavior', () => {
     });
 
     it.each(['view', 'composer'] as const)('offers the legend toggle and Time settings in %s mode', async (mode) => {
-      setTestFlags({ dashboardNewLayouts: true, 'grafana.dashboardPreviewMode': true });
+      setTestFlags({ ...panelActionsPopoverOff, dashboardNewLayouts: true, 'grafana.dashboardPreviewMode': true });
       const { scene, menu, panel } = await buildTestScene({});
       panel.getPlugin = () => getPanelPlugin({ skipDataQuery: false });
       panel.setState({ options: { legend: legend({}) } });
@@ -321,6 +347,50 @@ describe('panelMenuBehavior', () => {
 
       groupBy?.onClick?.({} as React.MouseEvent);
       expect(headerActions.state.isGroupByPickerOpen).toBe(true);
+    });
+
+    it.each([
+      { isEditing: false, mode: 'view' },
+      { isEditing: true, mode: 'edit' },
+    ])(
+      'reports Copy as clicked in the menu of the panel actions popover, in $mode mode',
+      async ({ isEditing, mode }) => {
+        const track = jest.spyOn(DashboardInteractions, 'panelActionClicked').mockImplementation();
+        try {
+          const { scene, menu, panel } = await buildTestScene({});
+          scene.setState({ isEditing });
+          jest.spyOn(scene, 'copyPanel').mockImplementation();
+          panel.getPlugin = () => getPanelPlugin({ skipDataQuery: false });
+          menu.activate();
+          await waitFor(() => expect(menu.state.items?.length).toBeGreaterThan(0));
+
+          const moreMenu = menu.state.items?.find((i) => i.text === 'More...')?.subMenu ?? [];
+          moreMenu.find((i) => i.text === 'Copy')?.onClick?.({} as React.MouseEvent);
+
+          expect(track).toHaveBeenCalledTimes(1);
+          expect(track).toHaveBeenCalledWith('copy', 12, 'actions_popover_menu', 'table', mode);
+        } finally {
+          track.mockRestore();
+        }
+      }
+    );
+
+    it('reports Group by… as clicked in the menu of the panel actions popover', async () => {
+      const track = jest.spyOn(DashboardInteractions, 'panelActionClicked').mockImplementation();
+      try {
+        const { menu, panel } = await buildTestScene({});
+        panel.getPlugin = () => getPanelPlugin({ skipDataQuery: false });
+        panel.setState({ headerActions: new VizPanelHeaderActions({ isGroupByActionSupported: true }) });
+        menu.activate();
+        await waitFor(() => expect(menu.state.items?.length).toBeGreaterThan(0));
+
+        menu.state.items?.find((i) => i.text === 'Group by…')?.onClick?.({} as React.MouseEvent);
+
+        expect(track).toHaveBeenCalledTimes(1);
+        expect(track).toHaveBeenCalledWith('group_by', 12, 'actions_popover_menu', 'table', 'view');
+      } finally {
+        track.mockRestore();
+      }
     });
 
     it('does not offer Group by… when the panel does not support grouping', async () => {
@@ -1056,7 +1126,7 @@ describe('panelMenuBehavior', () => {
 
   describe('onCreateAlert', () => {
     beforeEach(() => {
-      jest.spyOn(storeModule, 'dispatch').mockImplementation(() => {});
+      jest.mocked(storeModule.dispatch).mockImplementation(() => {});
       jest.spyOn(locationService, 'push').mockImplementation(() => {});
     });
 
@@ -1065,14 +1135,12 @@ describe('panelMenuBehavior', () => {
 
       it('should open the new alert rule drawer with prefilled values on success', async () => {
         const { menu, panel, scene } = await buildTestScene({});
-        const mockFormValues = { someKey: 'someValue' };
+        const mockFormValues: Partial<RuleFormValues> = { name: 'someValue' };
 
         config.unifiedAlertingEnabled = true;
         grantUserPermissions([AccessControlAction.AlertingRuleRead, AccessControlAction.AlertingRuleUpdate]);
 
-        jest
-          .spyOn(require('app/features/alerting/unified/utils/rule-form'), 'scenesPanelToRuleFormValues')
-          .mockResolvedValue(mockFormValues);
+        jest.mocked(scenesPanelToRuleFormValues).mockResolvedValue(mockFormValues);
         const showModalSpy = jest.spyOn(scene, 'showModal');
 
         menu.activate();
@@ -1099,9 +1167,7 @@ describe('panelMenuBehavior', () => {
         config.unifiedAlertingEnabled = true;
         grantUserPermissions([AccessControlAction.AlertingRuleRead, AccessControlAction.AlertingRuleUpdate]);
 
-        jest
-          .spyOn(require('app/features/alerting/unified/utils/rule-form'), 'scenesPanelToRuleFormValues')
-          .mockResolvedValue(undefined);
+        jest.mocked(scenesPanelToRuleFormValues).mockResolvedValue(undefined);
         const showModalSpy = jest.spyOn(scene, 'showModal');
 
         menu.activate();
@@ -1120,9 +1186,7 @@ describe('panelMenuBehavior', () => {
       it('should show error notification and not open the drawer on failure', async () => {
         const { menu, panel, scene } = await buildTestScene({});
         const mockError = new Error('Test error');
-        jest
-          .spyOn(require('app/features/alerting/unified/utils/rule-form'), 'scenesPanelToRuleFormValues')
-          .mockRejectedValue(mockError);
+        jest.mocked(scenesPanelToRuleFormValues).mockRejectedValue(mockError);
         const showModalSpy = jest.spyOn(scene, 'showModal');
 
         menu.activate();
@@ -1146,14 +1210,12 @@ describe('panelMenuBehavior', () => {
 
       it('should navigate to /alerting/new and not open the drawer', async () => {
         const { menu, scene } = await buildTestScene({});
-        const mockFormValues = { someKey: 'someValue' };
+        const mockFormValues: Partial<RuleFormValues> = { name: 'someValue' };
 
         config.unifiedAlertingEnabled = true;
         grantUserPermissions([AccessControlAction.AlertingRuleRead, AccessControlAction.AlertingRuleUpdate]);
 
-        jest
-          .spyOn(require('app/features/alerting/unified/utils/rule-form'), 'scenesPanelToRuleFormValues')
-          .mockResolvedValue(mockFormValues);
+        jest.mocked(scenesPanelToRuleFormValues).mockResolvedValue(mockFormValues);
         const showModalSpy = jest.spyOn(scene, 'showModal');
 
         menu.activate();
@@ -1438,7 +1500,7 @@ describe('panelMenuBehavior', () => {
     });
 
     async function itemsWith({ notebooks, permission }: { notebooks: boolean; permission: boolean }) {
-      setTestFlags({ [FlagKeys.DashboardNotebooks]: notebooks });
+      setTestFlags({ ...panelActionsPopoverOff, [FlagKeys.DashboardNotebooks]: notebooks });
       mocks.contextSrv.hasPermission.mockReturnValue(permission);
 
       const { menu, panel } = await buildTestScene({});
@@ -1474,7 +1536,7 @@ describe('panelMenuBehavior', () => {
     });
 
     it('sits in its own section immediately above Remove while editing', async () => {
-      setTestFlags({ [FlagKeys.DashboardNotebooks]: true });
+      setTestFlags({ ...panelActionsPopoverOff, [FlagKeys.DashboardNotebooks]: true });
       mocks.contextSrv.hasPermission.mockReturnValue(true);
 
       const { scene, menu, panel } = await buildTestScene({});
@@ -1508,7 +1570,7 @@ describe('panelMenuBehavior', () => {
     });
 
     it('drops Copy from the More... submenu when blocked on mobile', async () => {
-      setTestFlags({ 'grafana.mobileEditDeprecation': true });
+      setTestFlags(panelActionsPopoverOff);
       setMobileViewport();
       const { menu, panel } = await buildTestScene({});
       panel.getPlugin = () => getPanelPlugin({ skipDataQuery: false });
@@ -1538,7 +1600,7 @@ describe('panelMenuBehavior', () => {
     });
 
     it('drops Edit from the menu when blocked on mobile', async () => {
-      setTestFlags({ 'grafana.mobileEditDeprecation': true });
+      setTestFlags(panelActionsPopoverOff);
       setMobileViewport();
       const { scene, menu, panel } = await buildTestScene({});
       scene.setState({ editable: true });
@@ -1551,7 +1613,7 @@ describe('panelMenuBehavior', () => {
     });
 
     it('still offers Edit for a session already in full editing', async () => {
-      setTestFlags({ 'grafana.mobileEditDeprecation': true });
+      setTestFlags(panelActionsPopoverOff);
       setMobileViewport();
       const { scene, menu, panel } = await buildTestScene({});
       scene.setState({ editable: true, isEditing: true });

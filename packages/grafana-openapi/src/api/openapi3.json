@@ -5746,6 +5746,30 @@
         "title": "Frame is a columnar data structure where each column is a Field.",
         "type": "object"
       },
+      "FrameContinuation": {
+        "description": "A later chunk of a frame in a chunked response has only data, so a producer cannot add fields to a\nframe that it already sent. When a wide time series gets a new series after its first chunk, the\nproducer starts a new frame with all the fields, and sets FrameMeta.Continues on its first chunk.\nA receiver that builds the full response joins the two frames with JoinContinuation, so that the\nresponse has the frame that one conversion of all rows gives. A frame can be continued only once,\nand its frame ID takes no more chunks after that.",
+        "properties": {
+          "fields": {
+            "description": "Fields has one entry for each field of the frame that continues. The entry is the index of the\nsame field in the earlier frame, or -1 for a new field. Each field of the earlier frame must have\nexactly one entry.",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "fillValue": {
+            "description": "FillValue is the value of the new fields in the rows of the earlier frame. When it is nil, these\nrows keep the zero value of the field type, which is null for a nullable field. LongToWide gives\nthe same values to the earlier rows of a series that starts late.",
+            "format": "double",
+            "type": "number"
+          },
+          "frameId": {
+            "description": "FrameID is the frame ID of the earlier frame, in the same refId.",
+            "type": "string"
+          }
+        },
+        "title": "Experimental: FrameContinuation is the value of FrameMeta.Continues.",
+        "type": "object"
+      },
       "FrameLabels": {
         "additionalProperties": {
           "type": "string"
@@ -5759,6 +5783,9 @@
           "channel": {
             "description": "Channel is the path to a stream in grafana live that has real-time updates for this data.",
             "type": "string"
+          },
+          "continues": {
+            "$ref": "#/components/schemas/FrameContinuation"
           },
           "custom": {
             "description": "Custom datasource specific values."
@@ -8188,7 +8215,7 @@
             "type": "string"
           },
           "kind": {
-            "description": "Kind of element to create, Use 1 for library panels or 2 for c.\nDescription:\n- 1 - library panels",
+            "description": "Kind of library element to update. Use 1 for a library panel.",
             "enum": [1],
             "format": "int64",
             "type": "integer"
@@ -8204,11 +8231,12 @@
             "type": "string"
           },
           "version": {
-            "description": "Version of the library element you are updating.",
+            "description": "Current version of the library element. Use result.version from GET /api/library-elements/{uid}.",
             "format": "int64",
             "type": "integer"
           }
         },
+        "required": ["kind", "version"],
         "type": "object"
       },
       "PatchPrefsCmd": {
@@ -11953,6 +11981,26 @@
               "$ref": "#/components/schemas/TestTemplatesResult"
             },
             "type": "array"
+          },
+          "warnings": {
+            "description": "Warnings are non-fatal. A warned template still renders and appears in Results.",
+            "items": {
+              "$ref": "#/components/schemas/TestTemplatesWarning"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "TestTemplatesWarning": {
+        "properties": {
+          "message": {
+            "description": "Message describes the problem and how to fix it.",
+            "type": "string"
+          },
+          "name": {
+            "description": "Name of the template definition the warning applies to.",
+            "type": "string"
           }
         },
         "type": "object"

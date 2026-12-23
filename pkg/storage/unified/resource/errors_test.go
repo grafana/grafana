@@ -408,7 +408,7 @@ func TestStatusError_HTTPCode(t *testing.T) {
 					w := httptest.NewRecorder()
 					// An unspecified status code (0) would panic in WriteHeader without the fallback.
 					require.NotPanics(t, func() {
-						require.Equal(t, int(tc.want), errhttp.Write(context.Background(), got, w))
+						require.Equal(t, int(tc.want), errhttp.Write(t.Context(), got, w))
 					})
 					require.Equal(t, int(tc.want), w.Code)
 				})
@@ -628,5 +628,32 @@ func TestStatusErrorFromGRPC_Passthroughs(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			require.ErrorIs(t, StatusErrorFromGRPC(tc.err), tc.err)
 		})
+	}
+}
+
+func TestAsErrorResult_ServicePermissionIsForbidden(t *testing.T) {
+	t.Parallel()
+
+	for name, tc := range map[string]struct {
+		serviceCall bool
+		sentinel    error
+	}{
+		"permission missing": {serviceCall: true, sentinel: ErrServicePermissionMissing},
+		"cannot delegate":    {serviceCall: false, sentinel: ErrServiceCannotDelegate},
+	} {
+		denied := missingServicePermissionError(tc.serviceCall, "folder.grafana.app", "folders", "", "get")
+		wrapped := fmt.Errorf("transactional operation: %w", denied)
+		for variant, err := range map[string]error{"bare": denied, "wrapped": wrapped} {
+			t.Run(name+"/"+variant, func(t *testing.T) {
+				t.Parallel()
+
+				got := AsErrorResult(err)
+				require.Equal(t, int32(http.StatusForbidden), got.Code, "an authorization outcome must not burn the 5xx error budget")
+				require.Equal(t, string(metav1.StatusReasonForbidden), got.Reason)
+				require.ErrorIs(t, err, tc.sentinel)
+				require.Contains(t, got.Message, "folder.grafana.app/folders:get")
+				require.True(t, apierrors.IsForbidden(StatusError(got)), "callers should see a typed Forbidden error")
+			})
+		}
 	}
 }

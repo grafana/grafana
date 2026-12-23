@@ -2,6 +2,7 @@ import { css, cx } from '@emotion/css';
 import {
   type ReactElement,
   useCallback,
+  useContext,
   useState,
   useRef,
   useImperativeHandle,
@@ -19,6 +20,7 @@ import { type IconName } from '../../types/icon';
 import { Icon } from '../Icon/Icon';
 import { Stack } from '../Layout/Stack/Stack';
 
+import { MenuSizeContext } from './MenuSizeContext';
 import { SubMenu } from './SubMenu';
 
 /** @internal */
@@ -28,10 +30,14 @@ export type MenuItemElement = HTMLAnchorElement & HTMLButtonElement & HTMLDivEle
 export interface MenuItemProps<T = unknown> {
   /** Label of the menu item */
   label: string;
+  /** Visual treatment for the menu item. */
+  variant?: 'default' | 'link';
   /** Description of item */
   description?: string;
   /** Aria label for accessibility support */
   ariaLabel?: string;
+  /** Id of an element describing the item, exposed as its accessible description */
+  ariaDescribedBy?: string;
   /** Aria checked for accessibility support */
   ariaChecked?: boolean;
   /** Target of the menu item (i.e. new window)  */
@@ -76,8 +82,10 @@ export const MenuItem = React.memo(
       url,
       icon,
       label,
+      variant = 'default',
       description,
       ariaLabel,
+      ariaDescribedBy,
       ariaChecked,
       target,
       onClick,
@@ -94,7 +102,8 @@ export const MenuItem = React.memo(
       iconColor,
       ...rest
     } = props;
-    const styles = useStyles2(getStyles);
+    const menuSize = useContext(MenuSizeContext);
+    const styles = useStyles2(getStyles, menuSize);
     // Ignore iconColor when destructive or disabled — those states own the colors.
     const resolvedIconColor = iconColor && !destructive && !disabled ? iconColor : undefined;
     const [isActive, setIsActive] = useState(active);
@@ -124,6 +133,7 @@ export const MenuItem = React.memo(
     const itemStyle = cx(
       {
         [styles.item]: true,
+        [styles.link]: variant === 'link' && !destructive && !disabled,
         [styles.active]: isActive,
         [styles.disabled]: disabled,
         [styles.destructive]: destructive && !disabled,
@@ -213,6 +223,7 @@ export const MenuItem = React.memo(
         data-role="menuitem" // used to identify menuitem in Menu.tsx
         ref={localRef}
         aria-label={ariaLabel}
+        aria-describedby={ariaDescribedBy}
         aria-checked={ariaChecked}
         // Announce to screen readers that this item opens a submenu, and whether it is
         // currently expanded, so nested items (e.g. under "More...") are discoverable.
@@ -229,7 +240,9 @@ export const MenuItem = React.memo(
               aria-hidden
             />
           )}
-          <span className={cx(styles.ellipsis, styles.label)}>{label}</span>
+          <span className={cx(styles.ellipsis, styles.label)} data-role="menuitem-label">
+            {label}
+          </span>
           <div className={cx(styles.rightWrapper, { [styles.withShortcut]: hasShortcut })}>
             {hasShortcut && (
               <div className={styles.shortcut}>
@@ -265,12 +278,17 @@ export const MenuItem = React.memo(
 
 MenuItem.displayName = 'MenuItem';
 
-const getStyles = (theme: GrafanaTheme2) => {
+const getStyles = (theme: GrafanaTheme2, size: 'sm' | 'md' | undefined) => {
   const visualRefreshEnabled = theme.flags.visualDesignRefresh;
   const menuPadding = theme.components.menu.padding * theme.spacing.gridSize;
-
   return {
     item: css({
+      ...(size
+        ? {
+            sm: theme.typography.bodySmall,
+            md: theme.typography.body,
+          }[size]
+        : {}),
       background: 'none',
       cursor: 'pointer',
       whiteSpace: 'nowrap',
@@ -279,8 +297,8 @@ const getStyles = (theme: GrafanaTheme2) => {
       flexDirection: 'column',
       alignItems: 'stretch',
       justifyContent: 'center',
-      padding: theme.spacing(0.5, 1.5),
-      minHeight: theme.spacing(4),
+      padding: theme.spacing(0.5, size === 'sm' ? 0.5 : 1.5),
+      minHeight: theme.spacing(size === 'sm' ? 3 : 4),
       borderRadius: getInternalRadius(theme, menuPadding, { parentBorderWidth: 0, parentBorderRadius: 'lg' }),
       margin: 0,
       border: 'none',
@@ -300,6 +318,16 @@ const getStyles = (theme: GrafanaTheme2) => {
         color: theme.colors.text.primary,
       }
     ),
+    link: css({
+      color: theme.colors.text.primary,
+      '&:hover, &:focus-visible': {
+        background: 'none',
+        color: theme.colors.text.primary,
+      },
+      '&:hover > * > [data-role="menuitem-label"], &:focus-visible > * > [data-role="menuitem-label"]': {
+        textDecoration: 'underline',
+      },
+    }),
     active: css({
       background: theme.colors.action.hover,
       // needed to show active items in forced colors mode

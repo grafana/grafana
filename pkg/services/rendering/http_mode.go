@@ -58,12 +58,7 @@ func (rs *RenderingService) renderCSVViaHTTP(ctx context.Context, renderKey stri
 }
 
 func (rs *RenderingService) generateImageRendererURL(renderType RenderType, opts Opts, renderKey string) (*url.URL, error) {
-	rendererUrl := rs.Cfg.RendererServerUrl
-	if renderType == RenderCSV {
-		rendererUrl += "/csv"
-	}
-
-	imageRendererURL, err := url.Parse(rendererUrl)
+	rendererURL, err := parseRendererEndpoint(rs.Cfg.RendererServerUrl, renderType)
 	if err != nil {
 		return nil, err
 	}
@@ -76,12 +71,38 @@ func (rs *RenderingService) generateImageRendererURL(renderType RenderType, opts
 	callbackQuery.Set("orgId", strconv.FormatInt(opts.OrgID, 10))
 	callbackPath.RawQuery = callbackQuery.Encode()
 
-	queryParams := imageRendererURL.Query()
-	url := rs.getGrafanaCallbackURL(callbackPath.String())
-	queryParams.Add("url", url)
-	queryParams.Add("renderKey", renderKey)
-	queryParams.Add("domain", rs.domain)
-	queryParams.Add("timezone", isoTimeOffsetToPosixTz(opts.Timezone))
+	callbackURL := rs.getGrafanaCallbackURL(callbackPath.String())
+	query := rendererQuery(rendererURL, callbackURL, rs.domain, renderType, opts)
+	query.Add("renderKey", renderKey)
+	rendererURL.RawQuery = query.Encode()
+	return rendererURL, nil
+}
+
+// BuildImageRendererURL builds the renderer endpoint for a complete Grafana callback URL.
+// Pass the original timezone in opts. Callers supply authentication separately.
+func BuildImageRendererURL(serverURL, callbackURL, domain string, renderType RenderType, opts Opts) (*url.URL, error) {
+	endpoint, err := parseRendererEndpoint(serverURL, renderType)
+	if err != nil {
+		return nil, err
+	}
+
+	endpoint.RawQuery = rendererQuery(endpoint, callbackURL, domain, renderType, opts).Encode()
+	return endpoint, nil
+}
+
+func parseRendererEndpoint(serverURL string, renderType RenderType) (*url.URL, error) {
+	if renderType == RenderCSV {
+		serverURL += "/csv"
+	}
+
+	return url.Parse(serverURL)
+}
+
+func rendererQuery(endpoint *url.URL, callbackURL, domain string, renderType RenderType, opts Opts) url.Values {
+	queryParams := endpoint.Query()
+	queryParams.Add("url", callbackURL)
+	queryParams.Add("domain", domain)
+	queryParams.Add("timezone", ToRendererTimezone(opts.Timezone))
 	queryParams.Add("encoding", string(renderType))
 	queryParams.Add("timeout", strconv.Itoa(int(opts.Timeout.Seconds())))
 
@@ -94,8 +115,7 @@ func (rs *RenderingService) generateImageRendererURL(renderType RenderType, opts
 		queryParams.Add("deviceScaleFactor", fmt.Sprintf("%f", opts.DeviceScaleFactor))
 	}
 
-	imageRendererURL.RawQuery = queryParams.Encode()
-	return imageRendererURL, nil
+	return queryParams
 }
 
 func (rs *RenderingService) doRequestAndWriteToFile(ctx context.Context, renderType RenderType, rendererURL *url.URL, timeoutOpts TimeoutOpts, headers map[string][]string) (*Result, error) {
@@ -106,8 +126,7 @@ func (rs *RenderingService) doRequestAndWriteToFile(ctx context.Context, renderT
 		return nil, err
 	}
 
-	// gives service some additional time to timeout and return possible errors.
-	reqContext, cancel := context.WithTimeout(ctx, getRequestTimeout(timeoutOpts))
+	reqContext, cancel := context.WithTimeout(ctx, timeoutOpts.RequestTimeout())
 	defer cancel()
 
 	resp, err := rs.doRequest(reqContext, rendererURL, headers)

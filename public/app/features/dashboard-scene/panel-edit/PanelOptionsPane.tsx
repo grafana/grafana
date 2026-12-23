@@ -1,12 +1,10 @@
 import { css } from '@emotion/css';
-import { useMemo } from 'react';
 import { useToggle } from 'react-use';
 
 import {
   type FieldConfigSource,
   getPanelOptionsWithDefaults,
   type GrafanaTheme2,
-  type PanelPluginMeta,
   restoreCustomOverrideRules,
   type SelectableValue,
 } from '@grafana/data';
@@ -14,7 +12,7 @@ import { clearCustomFieldConfig, clearCustomVarMappings } from '@grafana/data/in
 import { selectors } from '@grafana/e2e-selectors';
 import { t, Trans } from '@grafana/i18n';
 import { locationService, reportInteraction } from '@grafana/runtime';
-import { getPanelPluginMetaSync, useListedPanelPluginMetas } from '@grafana/runtime/internal';
+import { getPanelPluginMetaSync, usePanelPluginMeta } from '@grafana/runtime/internal';
 import {
   type DeepPartial,
   type SceneComponentProps,
@@ -201,15 +199,10 @@ function PanelOptionsPaneComponent({ model }: SceneComponentProps<PanelOptionsPa
   const onlyOverrides = listMode === OptionFilter.Overrides;
   const isScrollingLayout = useScrollReflowLimit();
 
-  const { value: listedPlugins = [] } = useListedPanelPluginMetas();
-  const pluginMeta: PanelPluginMeta = useMemo(() => {
-    let meta = listedPlugins.find((p) => p.id === pluginId);
-    if (!meta) {
-      const notFound = getPanelPluginNotFound(`Panel plugin not found (${pluginId})`, true);
-      meta = notFound.meta;
-    }
-    return meta;
-  }, [pluginId, listedPlugins]);
+  const { value: selectedPlugin, loading } = usePanelPluginMeta(pluginId);
+  const pluginMeta = loading
+    ? undefined
+    : (selectedPlugin ?? getPanelPluginNotFound(`Panel plugin not found (${pluginId})`, true).meta);
 
   return (
     <>
@@ -217,16 +210,20 @@ function PanelOptionsPaneComponent({ model }: SceneComponentProps<PanelOptionsPa
         <>
           <div className={styles.top}>
             <Stack gap={1}>
-              <img alt={pluginMeta.name} src={pluginMeta.info.logos.small} className={styles.pluginIcon} />
-              <Text
-                data-testid={selectors.components.PanelEditor.OptionsPane.header}
-                element="h2"
-                variant="body"
-                weight="medium"
-                truncate
-              >
-                {pluginMeta.name}
-              </Text>
+              {pluginMeta && (
+                <>
+                  <img alt={pluginMeta.name} src={pluginMeta.info.logos.small} className={styles.pluginIcon} />
+                  <Text
+                    data-testid={selectors.components.PanelEditor.OptionsPane.header}
+                    element="h2"
+                    variant="body"
+                    weight="medium"
+                    truncate
+                  >
+                    {pluginMeta.name}
+                  </Text>
+                </>
+              )}
               <Button
                 size="sm"
                 fill="text"

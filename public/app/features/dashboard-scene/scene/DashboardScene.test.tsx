@@ -37,10 +37,18 @@ import { type Spec as DashboardV2Spec, type VariableKind } from '@grafana/schema
 import { setTestFlags } from '@grafana/test-utils/unstable';
 import { appEvents } from 'app/core/app_events';
 import { LS_PANEL_COPY_KEY, LS_STYLES_COPY_KEY } from 'app/core/constants';
-import { AnnoKeyManagerKind, AnnoKeyUseCrossDashboardVariables, ManagerKind } from 'app/features/apiserver/types';
-import { getDashboardSrv } from 'app/features/dashboard/services/DashboardSrv';
-import { type DecoratedRevisionModel } from 'app/features/dashboard/types/revisionModels';
+import { contextSrv } from 'app/core/services/context_srv';
+import {
+  AnnoKeyManagerKind,
+  AnnoKeyUseCrossDashboardVariables,
+  LabelKeyLifecycle,
+  LifecycleDraft,
+  ManagerKind,
+} from 'app/features/apiserver/types';
 import { setDesktopViewport, setMobileViewport } from 'app/features/dashboard-scene/utils/mobileViewportTestUtils';
+import { getDashboardSrv } from 'app/features/dashboard/services/DashboardSrv';
+import { type DashboardModel } from 'app/features/dashboard/state/DashboardModel';
+import { type DecoratedRevisionModel } from 'app/features/dashboard/types/revisionModels';
 import { dashboardWatcher } from 'app/features/live/dashboard/dashboardWatcher';
 import { DashboardEventAction } from 'app/features/live/dashboard/types';
 import { TABLE_TRANSFORMATIONS_OWNER } from 'app/features/table/constants';
@@ -56,6 +64,7 @@ import { buildGridItemForPanel, transformSaveModelToScene } from '../serializati
 import * as DashboardTemplateExtensionModule from '../settings/enterprise-components/DashboardTemplateExtension';
 import { openShareDrawer } from '../sharing/ShareDrawer/openShareDrawer';
 import { DashboardSidebar } from '../sidebar/DashboardSidebar';
+import { registerDashboardPageStateCaches } from '../utils/cache';
 import { getCloneKey } from '../utils/clone';
 import { dashboardSceneGraph } from '../utils/dashboardSceneGraph';
 import { findVizPanelByKey } from '../utils/findVizPanel';
@@ -64,7 +73,6 @@ import { isEditEntryBlocked } from '../utils/mobileEditDeprecation';
 import { toControlSourceRef } from '../utils/predefinedVariables';
 import { createDeferred } from '../utils/test-utils';
 import { getLibraryPanelBehavior, isLibraryPanel } from '../utils/utils';
-import * as utils from '../utils/utils';
 
 import { DashboardControls } from './DashboardControls';
 import { DashboardScene } from './DashboardScene';
@@ -84,6 +92,22 @@ import { setPendingPlanBuild, takePendingPlanBuild } from './pendingPlanBuild';
 import { DashboardPlanningEvent } from './planningEvents';
 import { allowOrigins, getAllowedOrigins } from './sandbox-consent/sandboxConsent';
 import { isFullDashboardEditing, type DashboardSceneLike, type DashboardSceneState } from './types/dashboard';
+
+jest.mock('../settings/enterprise-components/DashboardTemplateExtension', () => ({
+  ...jest.requireActual('../settings/enterprise-components/DashboardTemplateExtension'),
+  getDashboardTemplateExtension: jest.fn(() =>
+    jest.requireActual('../settings/enterprise-components/DashboardTemplateExtension').getDashboardTemplateExtension()
+  ),
+}));
+
+afterEach(() => {
+  jest
+    .mocked(DashboardTemplateExtensionModule.getDashboardTemplateExtension)
+    .mockReset()
+    .mockImplementation(
+      jest.requireActual('../settings/enterprise-components/DashboardTemplateExtension').getDashboardTemplateExtension
+    );
+});
 
 const mockRestoreDashboardVersion = jest.fn();
 
@@ -384,21 +408,7 @@ describe('DashboardScene', () => {
         setTestFlags({});
       });
 
-      it('auto-enters edit mode normally on /dashboard/new on a mobile viewport when the toggle is off', () => {
-        setMobileViewport();
-        const scene = buildTestScene();
-        locationService.push('/dashboard/new');
-        const replaceSpy = jest.spyOn(locationService, 'replace');
-
-        scene.activate();
-
-        expect(scene.state.isEditing).toBe(true);
-        expect(scene.state.isDirty).toBe(true);
-        expect(replaceSpy).not.toHaveBeenCalled();
-      });
-
-      it('does not enter edit mode and warns instead, when the toggle is on and the viewport is mobile-sized', () => {
-        setTestFlags({ 'grafana.mobileEditDeprecation': true });
+      it('does not enter edit mode and warns instead, when the viewport is mobile-sized', () => {
         setMobileViewport();
         const scene = buildTestScene();
         scene.activate();
@@ -412,8 +422,7 @@ describe('DashboardScene', () => {
         ]);
       });
 
-      it('enters edit mode normally when the toggle is on but the viewport is not mobile-sized', () => {
-        setTestFlags({ 'grafana.mobileEditDeprecation': true });
+      it('enters edit mode normally when the viewport is not mobile-sized', () => {
         setDesktopViewport();
         const scene = buildTestScene();
         scene.activate();
@@ -423,18 +432,7 @@ describe('DashboardScene', () => {
         expect(scene.state.isEditing).toBe(true);
       });
 
-      it('enters edit mode normally on a mobile viewport when the toggle is off', () => {
-        setMobileViewport();
-        const scene = buildTestScene();
-        scene.activate();
-
-        scene.onEnterEditMode();
-
-        expect(scene.state.isEditing).toBe(true);
-      });
-
       it('redirects to /dashboards and warns instead of auto-entering edit mode when a new dashboard opens on mobile', () => {
-        setTestFlags({ 'grafana.mobileEditDeprecation': true });
         setMobileViewport();
         const scene = buildTestScene();
         locationService.push('/dashboard/new');
@@ -455,7 +453,6 @@ describe('DashboardScene', () => {
         setTestFlags({
           dashboardNewLayouts: true,
           'grafana.dashboardPreviewMode': true,
-          'grafana.mobileEditDeprecation': true,
         });
         setMobileViewport();
         const scene = buildTestScene({ meta: { canEdit: true, canSave: true } });
@@ -468,12 +465,6 @@ describe('DashboardScene', () => {
       });
 
       describe('after the window shrinks mid-session', () => {
-        const modesAndMobile = {
-          dashboardNewLayouts: true,
-          'grafana.dashboardPreviewMode': true,
-          'grafana.mobileEditDeprecation': true,
-        };
-
         function startEditingOnDesktop() {
           setTestFlags({ dashboardNewLayouts: true, 'grafana.dashboardPreviewMode': true });
           const scene = buildTestScene({ meta: { canEdit: true, canSave: true } });
@@ -486,7 +477,6 @@ describe('DashboardScene', () => {
           const scene = startEditingOnDesktop();
           const alertSpy = jest.spyOn(appEvents, 'emit');
           alertSpy.mockClear();
-          setTestFlags(modesAndMobile);
           setMobileViewport();
 
           expect(scene.setDashboardMode('edit')).toBe(true);
@@ -502,7 +492,6 @@ describe('DashboardScene', () => {
           const scene = startEditingOnDesktop();
           expect(scene.setDashboardMode('view')).toBe(true);
           expect(scene.state.isEditing).toBe(true);
-          setTestFlags(modesAndMobile);
           setMobileViewport();
 
           expect(scene.setDashboardMode('edit')).toBe(false);
@@ -515,7 +504,6 @@ describe('DashboardScene', () => {
 
       describe('onOpenSettings', () => {
         it('warns instead of opening settings when the viewport is mobile-sized', () => {
-          setTestFlags({ 'grafana.mobileEditDeprecation': true });
           setMobileViewport();
           const scene = buildTestScene({ meta: { canEdit: true, canSave: true } });
           scene.activate();
@@ -534,7 +522,6 @@ describe('DashboardScene', () => {
           const scene = buildTestScene({ meta: { canEdit: true, canSave: true } });
           scene.activate();
           scene.onEnterEditMode();
-          setTestFlags({ 'grafana.mobileEditDeprecation': true });
           setMobileViewport();
           const partialSpy = jest.spyOn(locationService, 'partial');
 
@@ -594,7 +581,7 @@ describe('DashboardScene', () => {
       });
 
       it('restores dashboard options after an Assistant layout replacement in Viewing', () => {
-        scene.state.sidebar.selectObject(scene);
+        scene.state.sidebar.openElementSettings(scene);
         scene.setDashboardMode('view');
         scene.setState({ sidebar: new DashboardSidebar() });
         scene.applyDashboardMode();
@@ -607,7 +594,7 @@ describe('DashboardScene', () => {
 
       it('does not reopen options for a panel removed in Viewing', async () => {
         const panel = findVizPanelByKey(scene, 'panel-1')!;
-        scene.state.sidebar.selectObject(panel);
+        scene.state.sidebar.openElementSettings(panel);
         scene.setDashboardMode('view');
         await scene.withAssistantWrite(async () => scene.removePanel(panel));
         scene.setDashboardMode('edit');
@@ -963,6 +950,26 @@ describe('DashboardScene', () => {
         expect(scene.state.meta.version).toEqual(2);
       });
 
+      it('Drops the cached scene under the old uid when a save as copy gives the scene the copy uid', async () => {
+        const removeSceneCache = jest.fn();
+        registerDashboardPageStateCaches({
+          clearDashboardCache: jest.fn(),
+          clearSceneCache: jest.fn(),
+          removeSceneCache,
+        });
+        const copyModel = { ...(scene.getSaveModel() as Dashboard), title: 'Copy' };
+
+        await scene.saveCompleted(
+          copyModel,
+          { slug: 'copy', uid: 'copy-uid', url: 'sss', version: 1, status: 'aaa' },
+          undefined,
+          { title: scene.state.title, description: scene.state.description, tags: scene.state.tags }
+        );
+
+        expect(scene.state.uid).toBe('copy-uid');
+        expect(removeSceneCache).toHaveBeenCalledWith('dash-1');
+      });
+
       it('Keeps "Allow" given before a new dashboard was first saved', async () => {
         const origin = 'https://images.example.com';
         scene.setState({ uid: '' });
@@ -983,7 +990,7 @@ describe('DashboardScene', () => {
         scene.setState({ meta: { ...scene.state.meta, canSave: true } });
 
         const publishSpy = jest.spyOn(appEvents, 'publish');
-        const hasActualSaveChangesSpy = jest.spyOn(utils, 'hasActualSaveChanges').mockReturnValue(true);
+        scene.setInitialSaveModel(scene.getSaveModel() as Dashboard);
 
         try {
           scene.setState({ title: 'Updated title' });
@@ -1007,7 +1014,6 @@ describe('DashboardScene', () => {
           expect(scene.state.isEditing).toBe(false);
         } finally {
           publishSpy.mockRestore();
-          hasActualSaveChangesSpy.mockRestore();
         }
       });
 
@@ -1015,7 +1021,7 @@ describe('DashboardScene', () => {
         scene.setState({ meta: { ...scene.state.meta, canSave: false } });
 
         const publishSpy = jest.spyOn(appEvents, 'publish');
-        const hasActualSaveChangesSpy = jest.spyOn(utils, 'hasActualSaveChanges').mockReturnValue(true);
+        scene.setInitialSaveModel(scene.getSaveModel() as Dashboard);
 
         scene.setState({ title: 'Updated title' });
         expect(scene.state.isDirty).toBe(true);
@@ -1029,7 +1035,83 @@ describe('DashboardScene', () => {
         expect(modalEvent.payload.onAltAction).toBeUndefined();
 
         publishSpy.mockRestore();
-        hasActualSaveChangesSpy.mockRestore();
+      });
+
+      describe('on a managed dashboard that cannot be edited', () => {
+        let publishSpy: jest.SpyInstance;
+
+        function confirmModal() {
+          const modalCall = publishSpy.mock.calls.find((call) => call[0] instanceof ShowConfirmModalEvent);
+          return modalCall?.[0] as ShowConfirmModalEvent | undefined;
+        }
+
+        beforeEach(() => {
+          publishSpy = jest.spyOn(appEvents, 'publish');
+          scene.setState({
+            meta: {
+              ...scene.state.meta,
+              canSave: true,
+              k8s: { annotations: { [AnnoKeyManagerKind]: ManagerKind.Plugin } },
+            },
+          });
+          scene.setInitialSaveModel(scene.getSaveModel() as Dashboard);
+          scene.setState({ title: 'Updated title' });
+          expect(scene.managedResourceCannotBeEdited()).toBe(true);
+        });
+
+        afterEach(() => {
+          publishSpy.mockRestore();
+        });
+
+        it('asks before exiting edit mode instead of discarding the edits', () => {
+          scene.exitEditMode({ skipConfirm: false });
+
+          expect(confirmModal()).toBeDefined();
+          expect(scene.state.isEditing).toBe(true);
+          expect(scene.state.title).toBe('Updated title');
+        });
+
+        it('discards the edits when the prompt is confirmed', () => {
+          scene.exitEditMode({ skipConfirm: false });
+          confirmModal()!.payload.onConfirm?.();
+
+          expect(scene.state.isEditing).toBe(false);
+          expect(scene.state.title).not.toBe('Updated title');
+        });
+
+        it('offers a copy, not a save over the original, and exits edit mode once the copy is saved', async () => {
+          scene.exitEditMode({ skipConfirm: false });
+          const modal = confirmModal()!;
+          expect(modal.payload.altActionText).toBe('Save as copy');
+
+          modal.payload.onAltAction?.();
+          await waitFor(() => expect(scene.state.overlay).toBeInstanceOf(SaveDashboardDrawer));
+
+          const overlay = scene.state.overlay as SaveDashboardDrawer;
+          expect(overlay.state.saveAsCopy).toBe(true);
+          overlay.state.onSaveSuccess!();
+          expect(scene.state.isEditing).toBe(false);
+        });
+
+        it('offers no save when the user cannot create dashboards', () => {
+          const hasEditPermissionInFolders = jest.replaceProperty(contextSrv, 'hasEditPermissionInFolders', false);
+          try {
+            scene.exitEditMode({ skipConfirm: false });
+
+            expect(confirmModal()).toBeDefined();
+            expect(confirmModal()!.payload.altActionText).toBeUndefined();
+            expect(confirmModal()!.payload.onAltAction).toBeUndefined();
+          } finally {
+            hasEditPermissionInFolders.restore();
+          }
+        });
+
+        it('exits without asking when skipConfirm is set', () => {
+          scene.exitEditMode({ skipConfirm: true });
+
+          expect(confirmModal()).toBeUndefined();
+          expect(scene.state.isEditing).toBe(false);
+        });
       });
 
       it('Should start the detect changes worker', () => {
@@ -2575,6 +2657,45 @@ describe('DashboardScene', () => {
     });
   });
 
+  describe('Lifecycle draft labels', () => {
+    const draftLabels = { team: 'a', [LabelKeyLifecycle]: LifecycleDraft };
+
+    function buildDraftScene() {
+      const scene = buildTestScene({ meta: { k8s: { labels: draftLabels } } });
+      scene.serializer.metadata = { k8s: { labels: draftLabels } };
+      return scene;
+    }
+
+    it.each([
+      { desc: 'the lifecycle label is draft', labels: draftLabels, expected: true },
+      { desc: 'the lifecycle label has another value', labels: { [LabelKeyLifecycle]: 'published' }, expected: false },
+      { desc: 'there is no lifecycle label', labels: { team: 'a' }, expected: false },
+    ])('isDraft returns $expected when $desc', ({ labels, expected }) => {
+      const scene = buildTestScene({ meta: { k8s: { labels } } });
+
+      expect(scene.isDraft()).toBe(expected);
+    });
+
+    it('sends the new labels on the next save after setK8sLabels', () => {
+      const scene = buildDraftScene();
+
+      scene.setK8sLabels({ team: 'a' });
+
+      expect(scene.serializer.getK8SMetadata()?.labels).toEqual({ team: 'a' });
+      expect(scene.isDraft()).toBe(false);
+    });
+
+    it('keeps the labels from setK8sLabels when later edits are discarded', () => {
+      const scene = buildDraftScene();
+      scene.onEnterEditMode();
+
+      scene.setK8sLabels({ team: 'a' });
+      scene.exitEditMode({ skipConfirm: true, restoreInitialState: true });
+
+      expect(scene.state.meta.k8s?.labels).toEqual({ team: 'a' });
+    });
+  });
+
   describe('When a dashboard is restored', () => {
     let scene: DashboardScene;
 
@@ -2618,9 +2739,7 @@ describe('DashboardScene', () => {
 
       dashboardWatcher.editing = false;
       const dash = { uid: 'dash-1', hasUnsavedChanges: () => true };
-      const getDashboardSrvSpy = jest
-        .spyOn(require('app/features/dashboard/services/DashboardSrv'), 'getDashboardSrv')
-        .mockReturnValue({ getCurrent: () => dash });
+      const getDashboardSrvSpy = jest.spyOn(getDashboardSrv(), 'getCurrent').mockReturnValue(dash as DashboardModel);
 
       dashboardWatcher.observer.next({
         type: LiveChannelEventType.Message,
@@ -2660,7 +2779,7 @@ describe('DashboardScene', () => {
       scene.onEnterEditMode();
 
       const restoreSpy = jest.fn().mockResolvedValue(true);
-      jest.spyOn(DashboardTemplateExtensionModule, 'getDashboardTemplateExtension').mockReturnValue({
+      jest.mocked(DashboardTemplateExtensionModule.getDashboardTemplateExtension).mockReturnValue({
         loadTemplate: jest.fn(),
         listHistory: jest.fn(),
         restore: restoreSpy,
@@ -4108,6 +4227,58 @@ describe('DashboardScene', () => {
   });
 
   describe('setPredefinedVariables', () => {
+    it('loads options for replacements after the variable set has been active before', async () => {
+      const scene = buildTestScene({ $variables: new SceneVariableSet({ variables: [] }) });
+      const variableSet = sceneGraph.getVariables(scene);
+      const globalVar = (query: string) =>
+        [
+          {
+            kind: 'CustomVariable' as const,
+            spec: {
+              name: 'globalVar',
+              current: { text: 'a', value: 'a' },
+              query,
+              origin: toControlSourceRef({ type: 'global' }),
+            },
+          },
+        ] as VariableKind[];
+
+      scene.setPredefinedVariables(globalVar('a,b'));
+      // Deactivating records the variable's value by name, as leaving and revisiting the dashboard does.
+      variableSet.activate()();
+
+      scene.setPredefinedVariables(globalVar('a,b,c'));
+      const deactivate = variableSet.activate();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      const variable = variableSet.getByName('globalVar') as MultiValueVariable;
+      expect(variable.state.options.map((option) => option.value)).toEqual(['a', 'b', 'c']);
+      deactivate();
+    });
+
+    it('registers one activation handler for repeated calls while the variable set is inactive', () => {
+      const scene = buildTestScene({ $variables: new SceneVariableSet({ variables: [] }) });
+      const variableSet = sceneGraph.getVariables(scene);
+      const globalVar = [
+        {
+          kind: 'CustomVariable' as const,
+          spec: {
+            name: 'globalVar',
+            current: { text: 'a', value: 'a' },
+            query: 'a,b',
+            origin: toControlSourceRef({ type: 'global' }),
+          },
+        },
+      ] as VariableKind[];
+      const addActivationHandler = jest.spyOn(variableSet, 'addActivationHandler');
+
+      scene.setPredefinedVariables(globalVar);
+      scene.setPredefinedVariables(globalVar);
+      scene.setPredefinedVariables(globalVar);
+
+      expect(addActivationHandler).toHaveBeenCalledTimes(1);
+    });
+
     it('should replace previous predefined variables on subsequent calls', () => {
       const scene = buildTestScene({ $variables: new SceneVariableSet({ variables: [] }) });
       const existingVarCount = sceneGraph.getVariables(scene).state.variables.length;

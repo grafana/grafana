@@ -3,6 +3,7 @@ package pluginconfig
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -16,8 +17,8 @@ import (
 	"github.com/stretchr/testify/require"
 	"gopkg.in/ini.v1"
 
-	appplugin "github.com/grafana/grafana-app-sdk/plugin"
 	"github.com/grafana/grafana-azure-sdk-go/v2/azsettings"
+	sdkauth "github.com/grafana/grafana-plugin-sdk-go/backend/auth"
 	"github.com/grafana/grafana/pkg/plugins"
 	"github.com/grafana/grafana/pkg/plugins/auth"
 	v3 "github.com/grafana/grafana/pkg/plugins/backendplugin/v3"
@@ -189,7 +190,7 @@ func TestPluginEnvVarsProvider_signingKeysEnvVars(t *testing.T) {
 	ctx := setOpenFeatureFlags(t, marketplaceLicensingOff)
 	jwks, err := v3.LocalSigningKeys()
 	require.NoError(t, err)
-	want := appplugin.EnvVarGrafanaJWKS + "=" + jwks
+	want := sdkauth.EnvVarGrafanaJWKS + "=" + jwks
 
 	envVars := func(localTokens bool) []string {
 		cfg := &PluginInstanceCfg{LocalPluginTokens: localTokens, Features: featuremgmt.WithFeatures()}
@@ -228,8 +229,8 @@ func TestPluginEnvVarsProvider_apiAccessEnvVars(t *testing.T) {
 
 	t.Run("passed to app plugins when Grafana signs tokens itself", func(t *testing.T) {
 		env := envVars(true, app(false))
-		assert.Contains(t, env, appplugin.EnvVarAPIAccessRouterURL+"=http://localhost:3000")
-		assert.Contains(t, env, appplugin.EnvVarAPIAccessTokenExchangeURL+"=http://localhost:3000"+pluginauth.TokenExchangePath)
+		assert.Contains(t, env, sdkauth.EnvVarAPIAccessRouterURL+"=http://localhost:3000")
+		assert.Contains(t, env, sdkauth.EnvVarAPIAccessTokenExchangeURL+"=http://localhost:3000"+pluginauth.TokenExchangePath)
 		pluginID, _, ok := v3.LookupLocalAccessPolicyToken(capToken(env))
 		require.True(t, ok)
 		assert.Equal(t, "example-app", pluginID)
@@ -238,8 +239,8 @@ func TestPluginEnvVarsProvider_apiAccessEnvVars(t *testing.T) {
 		cfg := &PluginInstanceCfg{LocalPluginTokens: true, LocalAPIURL: "http://127.0.0.1:3000", GrafanaAppURL: "https://grafana.example.com/", Features: featuremgmt.WithFeatures()}
 		provider := NewEnvVarsProvider(cfg, nil, &fakeSSOSettingsProvider{}, newTestMarketplaceLicensing(""))
 		env := provider.PluginEnvVars(ctx, app(false))
-		assert.Contains(t, env, appplugin.EnvVarAPIAccessRouterURL+"=http://127.0.0.1:3000")
-		assert.Contains(t, env, appplugin.EnvVarAPIAccessTokenExchangeURL+"=http://127.0.0.1:3000"+pluginauth.TokenExchangePath)
+		assert.Contains(t, env, sdkauth.EnvVarAPIAccessRouterURL+"=http://127.0.0.1:3000")
+		assert.Contains(t, env, sdkauth.EnvVarAPIAccessTokenExchangeURL+"=http://127.0.0.1:3000"+pluginauth.TokenExchangePath)
 	})
 	t.Run("does not fall back to the public URL", func(t *testing.T) {
 		cfg := &PluginInstanceCfg{LocalPluginTokens: true, GrafanaAppURL: "https://load-balancer.example.com/", Features: featuremgmt.WithFeatures()}
@@ -250,15 +251,40 @@ func TestPluginEnvVarsProvider_apiAccessEnvVars(t *testing.T) {
 		cfg := &PluginInstanceCfg{LocalPluginTokens: true, LocalAPIURL: "https://grafana.internal:8443/grafana/", Features: featuremgmt.WithFeatures()}
 		provider := NewEnvVarsProvider(cfg, nil, &fakeSSOSettingsProvider{}, newTestMarketplaceLicensing(""))
 		env := provider.PluginEnvVars(ctx, app(false))
-		require.Contains(t, env, appplugin.EnvVarAPIAccessRouterURL+"=https://grafana.internal:8443/grafana")
-		require.Contains(t, env, appplugin.EnvVarAPIAccessTokenExchangeURL+"=https://grafana.internal:8443/grafana"+pluginauth.TokenExchangePath)
+		require.Contains(t, env, sdkauth.EnvVarAPIAccessRouterURL+"=https://grafana.internal:8443/grafana")
+		require.Contains(t, env, sdkauth.EnvVarAPIAccessTokenExchangeURL+"=https://grafana.internal:8443/grafana"+pluginauth.TokenExchangePath)
 	})
 	t.Run("binds the started plugin's own manifest to its token", func(t *testing.T) {
-		pluginID, manifest, ok := v3.LookupLocalAccessPolicyToken(capToken(envVars(true, app(false))))
+		pluginID, manifests, ok := v3.LookupLocalAccessPolicyToken(capToken(envVars(true, app(false))))
 		require.True(t, ok)
 		require.Equal(t, "example-app", pluginID)
+		require.Len(t, manifests, 1)
+		manifest := manifests[0]
 		require.Equal(t, "example.ext.grafana.app", manifest.Group)
 		require.Equal(t, "dashboards", manifest.ExtraPermissions.AccessKinds[0].Resource)
+	})
+	t.Run("plugin.api.json supplies all groups and plugin access", func(t *testing.T) {
+		dir := t.TempDir()
+		raw := `{"apiVersion":"app.grafana.app/v1alpha1","kind":"PluginManifest","spec":{
+  "id":"example-app","server":true,
+  "access":{"kinds":[{"group":"folders.grafana.app","resource":"folders","actions":["get"]}]},
+  "apis":[{"group":"example.ext.grafana.app","versions":[{"name":"v1","served":true}]},
+  {"group":"example-app","versions":[{"name":"v1","served":true}],"kinds":{"Settings":{
+  "plural":"Settings","resource":"app","versions":{"v1":{"schemas":{"Settings":{"type":"object"}},"health":{"endpoint":true}}}}}}]}}`
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "plugin.api.json"), []byte(raw), 0o600))
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "app-sdk-manifest.json"), []byte(manifest), 0o600))
+		plugin := app(true)
+		plugin.FS = plugins.NewLocalFS(dir)
+		id, manifests, ok := v3.LookupLocalAccessPolicyToken(capToken(envVars(true, plugin)))
+		require.True(t, ok)
+		require.Equal(t, "example-app", id)
+		require.Len(t, manifests, 2)
+		require.Equal(t, "example.ext.grafana.app", manifests[0].Group)
+		policy := manifests[1]
+		require.Equal(t, id, policy.Group)
+		require.NotNil(t, policy.ExtraPermissions)
+		require.Len(t, policy.ExtraPermissions.AccessKinds, 1)
+		require.Equal(t, "folders", policy.ExtraPermissions.AccessKinds[0].Resource)
 	})
 	t.Run("not passed to app plugins without a manifest", func(t *testing.T) {
 		// A token on behalf of its caller would still carry the caller's org role.
@@ -292,7 +318,7 @@ func TestPluginEnvVarsProvider_apiAccessEnvVars(t *testing.T) {
 		t.Setenv("API_ACCESS_PASSWORD", "admin")
 		assert.NotEmpty(t, capToken(envVars(true, app(false))))
 	})
-	for _, name := range []string{appplugin.EnvVarAPIAccessRouterURL, "API_ACCESS_ROUTER_URL"} {
+	for _, name := range []string{sdkauth.EnvVarAPIAccessRouterURL, "API_ACCESS_ROUTER_URL"} {
 		t.Run("host API access takes precedence: "+name, func(t *testing.T) {
 			t.Setenv(name, "https://grafana.example.com")
 			assert.False(t, hasAPIAccess(envVars(true, app(false))), "the host environment is forwarded")
@@ -573,6 +599,50 @@ func mustAbs(t *testing.T, path string) string {
 	abs, err := filepath.Abs(path)
 	require.NoError(t, err)
 	return abs
+}
+
+func TestPluginEnvVarsProvider_logLevel(t *testing.T) {
+	ctx := setOpenFeatureFlags(t, marketplaceLicensingOff)
+	levels := map[string]string{"plugin.quiet": "warn", "plugin.verbose": "debug"}
+
+	tests := []struct {
+		name     string
+		pluginID string
+		settings map[string]string
+		want     []string
+	}{
+		{name: "level of the plugin's logger", pluginID: "quiet", want: []string{"GF_PLUGIN_LOG_LEVEL=warn"}},
+		{name: "nothing at debug, the SDK default", pluginID: "verbose", want: nil},
+		{
+			name:     "a log_level plugin setting comes last, so it wins",
+			pluginID: "quiet",
+			settings: map[string]string{"log_level": "error"},
+			want:     []string{"GF_PLUGIN_LOG_LEVEL=warn", "GF_PLUGIN_LOG_LEVEL=error"},
+		},
+	}
+	for _, tc := range tests {
+		for _, skipHostEnvVars := range []bool{true, false} {
+			t.Run(fmt.Sprintf("%s/skipHostEnvVars=%t", tc.name, skipHostEnvVars), func(t *testing.T) {
+				t.Setenv("GF_PLUGIN_LOG_LEVEL", "")
+				cfg := &PluginInstanceCfg{
+					PluginSettings: map[string]map[string]string{tc.pluginID: tc.settings},
+					Features:       featuremgmt.WithFeatures(),
+				}
+				provider := NewEnvVarsProvider(cfg, nil, &fakeSSOSettingsProvider{}, newTestMarketplaceLicensing(""))
+				provider.logLevelFor = func(loggerName string) string { return levels[loggerName] }
+
+				envVars := provider.PluginEnvVars(ctx, &plugins.Plugin{JSONData: plugins.JSONData{ID: tc.pluginID}, SkipHostEnvVars: skipHostEnvVars})
+
+				var got []string
+				for _, v := range envVars {
+					if strings.HasPrefix(v, "GF_PLUGIN_LOG_LEVEL=") {
+						got = append(got, v)
+					}
+				}
+				assert.Equal(t, tc.want, got)
+			})
+		}
+	}
 }
 
 func TestPluginEnvVarsProvider_skipHostEnvVars(t *testing.T) {

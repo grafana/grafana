@@ -7,7 +7,6 @@ import { type GrafanaTheme2, type SelectableValue } from '@grafana/data';
 import { selectors } from '@grafana/e2e-selectors';
 import { Trans, t } from '@grafana/i18n';
 import {
-  Alert,
   Button,
   Divider,
   Field,
@@ -141,7 +140,7 @@ export function GrafanaEvaluationBehaviorStep({
 
   const {
     setValue,
-    formState: { errors, defaultValues },
+    formState: { errors },
     control,
     register,
   } = useFormContext<RuleFormValues>();
@@ -155,8 +154,9 @@ export function GrafanaEvaluationBehaviorStep({
   const isGrafanaRecordingRule = isGrafanaRecordingRuleByType(type);
 
   const gmaOnlyListView = shouldUseGmaOnlyListView();
-  const wasGroupedRule = Boolean(existing && defaultValues?.group && !isUngroupedRuleGroup(defaultValues.group));
-  const showGroupSelection = !gmaOnlyListView && !isUngroupedRule;
+  // With the GMA list view, only existing rules keep their evaluation group; new and duplicated rules get their own interval.
+  const isGroupedRule = !isUngroupedRule;
+  const showGroupSelection = gmaOnlyListView ? Boolean(existing) && isGroupedRule : isGroupedRule;
 
   const pauseContentText = isGrafanaRecordingRule
     ? t('alerting.rule-form.evaluation.pause.recording', 'Turn on to pause evaluation for this recording rule.')
@@ -172,23 +172,28 @@ export function GrafanaEvaluationBehaviorStep({
       description={getDescription(isGrafanaRecordingRule)}
     >
       <Stack direction="column" justify-content="flex-start" align-items="flex-start">
-        {gmaOnlyListView && wasGroupedRule && (
-          <Alert
-            severity="warning"
-            title={t(
-              'alerting.rule-form.evaluation.ungroup-warning-title',
-              'This will remove the alert rule from its group'
-            )}
-          >
-            <Trans i18nKey="alerting.rule-form.evaluation.ungroup-warning">
-              This action is irreversible. After you save, you will not be able to add it back to a group.
+        {gmaOnlyListView && showGroupSelection && (
+          <Text variant="bodySmall" color="secondary">
+            <Trans i18nKey="alerting.rule-form.evaluation.grouped-rule-description">
+              This rule is in an evaluation group, which sets the interval for every rule in it. Evaluation groups are
+              being retired: new rules get their own interval.
             </Trans>
-          </Alert>
+          </Text>
         )}
         {showGroupSelection ? (
           <EvaluationGroupPicker enableProvisionedGroups={enableProvisionedGroups} />
         ) : (
-          <RuleEvaluationIntervalField inputId="evaluate-every-no-group" />
+          <RuleEvaluationIntervalField
+            inputId="evaluate-every-no-group"
+            description={
+              gmaOnlyListView
+                ? t(
+                    'alerting.rule-form.evaluation.ungrouped-rule-description',
+                    'This rule has its own evaluation interval. Older rules may still be in an evaluation group, where the group sets the interval.'
+                  )
+                : undefined
+            }
+          />
         )}
         {isGrafanaAlertingRule && (
           <>
@@ -631,7 +636,7 @@ export function EvaluationGroupCreationModal({
                   htmlFor={evaluateEveryId}
                   description={t(
                     'alerting.evaluation-group-creation-modal.description-often-rules-group-evaluated',
-                    'How often all rules in the group are evaluated.'
+                    'How often all rules in the group are evaluated. Pick a preset or enter a custom interval using units like m and s, for example 2m30s. The default increment is 10 seconds.'
                   )}
                 >
                   <Trans i18nKey="alerting.rule-form.evaluation.group.interval">Evaluation interval</Trans>
@@ -707,7 +712,7 @@ function ForInput({ evaluateEvery }: { evaluateEvery: string }) {
             htmlFor={evaluateForId}
             description={t(
               'alerting.for-input.description-pending',
-              'Period during which the threshold condition must be met to trigger an alert. Selecting "None" triggers the alert immediately once the condition is met.'
+              'Period during which the threshold condition must be met to trigger an alert. Selecting "None" triggers the alert immediately once the condition is met. You can also type a custom duration such as 2m30s.'
             )}
           >
             <Trans i18nKey="alerting.rule-form.evaluation-behaviour.pending-period">Pending period</Trans>
@@ -762,7 +767,7 @@ function KeepFiringFor({ evaluateEvery }: { evaluateEvery: string }) {
             htmlFor={keepFiringForId}
             description={t(
               'alerting.rule-form.evaluation-behaviour.keep-firing-for.label-description',
-              'Period during which the alert will continue to show up as firing even though the threshold condition is no longer breached. Selecting "None" means the alert will be back to normal immediately.'
+              'Period during which the alert will continue to show up as firing even though the threshold condition is no longer breached. Selecting "None" means the alert will be back to normal immediately. You can also type a custom duration such as 2m30s.'
             )}
           >
             <Trans i18nKey="alerting.rule-form.evaluation-behaviour.keep-firing-for.label-text">Keep firing for</Trans>

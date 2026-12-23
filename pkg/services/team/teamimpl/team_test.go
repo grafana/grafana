@@ -10,6 +10,7 @@ import (
 	"github.com/open-feature/go-sdk/openfeature/memprovider"
 	"github.com/stretchr/testify/require"
 
+	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/infra/tracing"
 	iamapi "github.com/grafana/grafana/pkg/registry/apis/iam"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
@@ -53,7 +54,7 @@ func TestIsK8sRedirectEnabledUsesResolvedStartupFeatures(t *testing.T) {
 				iamFeatures:       tt.features,
 			}
 			ctx := openfeature.WithTransactionContext(
-				context.Background(),
+				t.Context(),
 				openfeature.NewEvaluationContext(tt.targetingKey, nil),
 			)
 			require.Equal(t, tt.want, service.isK8sRedirectEnabled(ctx))
@@ -87,17 +88,48 @@ func TestIsK8sRedirectEnabledKeepsUsersAPIAtStartupAndRedirectDynamic(t *testing
 	client := openfeature.NewClient(domain)
 	service := &Service{
 		openFeatureClient: client,
-		iamFeatures:       iamapi.FeaturesFromFlags(context.Background(), client),
+		iamFeatures:       iamapi.FeaturesFromFlags(t.Context(), client),
 	}
-	require.True(t, service.isK8sRedirectEnabled(context.Background()))
+	require.True(t, service.isK8sRedirectEnabled(t.Context()))
 
 	// Users API availability is a startup value. A later legacy flag change does
 	// not alter it, while the request-time redirect remains a live kill switch.
 	setProvider(false, true)
-	require.True(t, service.isK8sRedirectEnabled(context.Background()))
+	require.True(t, service.isK8sRedirectEnabled(t.Context()))
 
 	setProvider(false, false)
-	require.False(t, service.isK8sRedirectEnabled(context.Background()))
+	require.False(t, service.isK8sRedirectEnabled(t.Context()))
+}
+
+type membershipsStore struct {
+	store
+}
+
+func (s *membershipsStore) GetMemberships(_ context.Context, orgID, userID int64, external bool) ([]*team.TeamMemberDTO, error) {
+	return []*team.TeamMemberDTO{{OrgID: 1, UserID: userID, External: external}, {OrgID: 2, UserID: userID, External: external}}, nil
+}
+
+func TestGetUserTeamMembershipsAcrossOrganizations(t *testing.T) {
+	tracer := tracing.InitializeTracerForTest()
+	service := &Service{
+		openFeatureClient: newStackRedirectClient(t),
+		iamFeatures:       iamapi.Features{UsersAPI: true},
+		k8sService:        &teamtest.FakeService{ExpectedMembers: []*team.TeamMemberDTO{{OrgID: 2, UserID: 42, External: true}}},
+		legacyService:     &LegacyService{store: &membershipsStore{}, tracer: tracer},
+		logger:            log.New("team"),
+		tracer:            tracer,
+	}
+	ctx := openfeature.WithTransactionContext(t.Context(), openfeature.NewEvaluationContext("enabled", nil))
+
+	all, err := service.GetUserTeamMemberships(ctx, 0, 42, true, true)
+	require.NoError(t, err)
+	require.Len(t, all, 2)
+	require.Equal(t, int64(1), all[0].OrgID)
+	require.Equal(t, int64(2), all[1].OrgID)
+
+	scoped, err := service.GetUserTeamMemberships(ctx, 2, 42, true, true)
+	require.NoError(t, err)
+	require.Equal(t, all[1:], scoped)
 }
 
 type membershipsByUIDStore struct {
@@ -154,7 +186,7 @@ func TestGetUserTeamMembershipsByUIDRouting(t *testing.T) {
 				k8sService:        &teamtest.FakeService{ExpectedMemberships: k8sMemberships, ExpectedError: tt.k8sErr},
 				legacyService:     &LegacyService{store: legacyStore, tracer: tracing.InitializeTracerForTest()},
 			}
-			ctx := openfeature.WithTransactionContext(context.Background(), openfeature.NewEvaluationContext(tt.targetingKey, nil))
+			ctx := openfeature.WithTransactionContext(t.Context(), openfeature.NewEvaluationContext(tt.targetingKey, nil))
 
 			got, err := service.GetUserTeamMembershipsByUID(ctx, &team.GetUserTeamMembershipsByUIDQuery{OrgID: 2, UserUID: "user-1", External: true})
 			if tt.wantErr != nil {

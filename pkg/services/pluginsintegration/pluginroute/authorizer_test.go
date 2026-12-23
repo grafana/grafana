@@ -6,26 +6,22 @@ import (
 
 	authnlib "github.com/grafana/authlib/authn"
 	claims "github.com/grafana/authlib/types"
-	"github.com/stretchr/testify/require"
-	"k8s.io/apiserver/pkg/authorization/authorizer"
-	"k8s.io/kube-openapi/pkg/spec3"
-
-	"github.com/grafana/grafana-app-sdk/app"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	searchv0 "github.com/grafana/grafana/pkg/apis/search/v0alpha1"
 	"github.com/grafana/grafana/pkg/services/accesscontrol/actest"
-	"github.com/grafana/grafana/pkg/services/apiserver/kindstore"
 	"github.com/grafana/grafana/pkg/services/pluginsintegration/pluginaccesscontrol"
 	"github.com/grafana/grafana/pkg/services/user"
+	"github.com/stretchr/testify/require"
+	"k8s.io/apiserver/pkg/authorization/authorizer"
+	"k8s.io/kube-openapi/pkg/spec3"
 )
 
 func TestGetAuthorizerManifestKinds(t *testing.T) {
 	manifest := testManifest(t)
-	manifest.Versions[1].Kinds = append(manifest.Versions[1].Kinds,
-		app.ManifestVersionKind{Kind: "Secret", Plural: "Secrets", Resource: "secrets", Scope: kindstore.ClusterScope},
-		app.ManifestVersionKind{Kind: "Setting", Plural: "Settings", Resource: "settings", Scope: kindstore.ClusterScope, UserReadable: true},
-	)
+	addKind(&manifest, "Secret", clusterKind("secrets", false, "v1alpha1"))
+	addKind(&manifest, "Setting", clusterKind("settings", true, "v1alpha1"))
 	manifest.Versions[1].OpenAPI.Paths["/secrets/{name}/rotate"] = spec3.PathProps{Post: &spec3.Operation{}}
 	manifest.Versions[1].OpenAPI.Paths["/settings/{name}/reload"] = spec3.PathProps{Post: &spec3.Operation{}}
 
@@ -34,7 +30,7 @@ func TestGetAuthorizerManifestKinds(t *testing.T) {
 		kindPolicies:  kindPolicies(manifest),
 		accessChecker: pluginaccesscontrol.NewAppAccessChecker(&actest.FakeAccessControl{ExpectedEvaluate: true}),
 	}
-	ctx := identity.WithRequester(context.Background(), &user.SignedInUser{UserID: 1, OrgID: 1})
+	ctx := identity.WithRequester(t.Context(), &user.SignedInUser{UserID: 1, OrgID: 1})
 
 	for _, tt := range []struct {
 		name     string
@@ -128,7 +124,7 @@ func TestGetAuthorizerAppAccessGatesKinds(t *testing.T) {
 		kindPolicies:  kindPolicies(testManifest(t)),
 		accessChecker: pluginaccesscontrol.NewAppAccessChecker(&actest.FakeAccessControl{ExpectedEvaluate: false}),
 	}
-	ctx := identity.WithRequester(context.Background(), &user.SignedInUser{UserID: 1, OrgID: 1})
+	ctx := identity.WithRequester(t.Context(), &user.SignedInUser{UserID: 1, OrgID: 1})
 
 	decision, reason, err := b.GetAuthorizer().Authorize(ctx,
 		authorizer.AttributesRecord{Resource: "testkinds", Verb: "get"})
@@ -146,7 +142,7 @@ func TestGetAuthorizerServiceTokenPermissions(t *testing.T) {
 		accessChecker: pluginaccesscontrol.NewAppAccessChecker(&actest.FakeAccessControl{ExpectedEvaluate: false}),
 	}
 	service := func(permissions ...string) context.Context {
-		return identity.WithRequester(context.Background(), &identity.StaticRequester{
+		return identity.WithRequester(t.Context(), &identity.StaticRequester{
 			Type: claims.TypeAccessPolicy, UserUID: "example-app", OrgID: 1,
 			AccessTokenClaims: &authnlib.Claims[authnlib.AccessTokenClaims]{Rest: authnlib.AccessTokenClaims{Permissions: permissions}},
 		})
@@ -165,7 +161,7 @@ func TestGetAuthorizerServiceTokenPermissions(t *testing.T) {
 	require.Equal(t, authorizer.DecisionDeny, authorize(service("plugins.app:access"), "test.ext.grafana.app"),
 		"without app access, an action name grants nothing")
 
-	user := identity.WithRequester(context.Background(), &user.SignedInUser{UserID: 1, OrgID: 1})
+	user := identity.WithRequester(t.Context(), &user.SignedInUser{UserID: 1, OrgID: 1})
 	require.Equal(t, authorizer.DecisionDeny, authorize(user, "test.ext.grafana.app"), "users still need app access")
 }
 
@@ -175,7 +171,7 @@ func TestGetAuthorizerRequiresIdentity(t *testing.T) {
 		kindPolicies:  kindPolicies(testManifest(t)),
 		accessChecker: pluginaccesscontrol.NewAppAccessChecker(&actest.FakeAccessControl{ExpectedEvaluate: true}),
 	}
-	decision, reason, err := b.GetAuthorizer().Authorize(context.Background(),
+	decision, reason, err := b.GetAuthorizer().Authorize(t.Context(),
 		authorizer.AttributesRecord{Resource: "testkinds", Verb: "get"})
 	require.Error(t, err)
 	require.Equal(t, authorizer.DecisionDeny, decision)
@@ -183,8 +179,7 @@ func TestGetAuthorizerRequiresIdentity(t *testing.T) {
 }
 
 // Status is written by the services that reconcile it, never by users. An
-// access policy writes it with update on the parent, since a grant cannot name
-// a subresource.
+// access policy needs an explicit status grant or a group-wide grant.
 func TestGetAuthorizerStatusOnlyWritableByServices(t *testing.T) {
 	b := &manifestBuilder{
 		pluginID:      "test-app",
@@ -197,7 +192,9 @@ func TestGetAuthorizerStatusOnlyWritableByServices(t *testing.T) {
 
 	for _, service := range []*identity.StaticRequester{
 		{Type: claims.TypeServiceAccount, UserUID: "svc", OrgID: 1},
-		accessPolicy(testGroup + "/testkinds:update"),
+		accessPolicy(testGroup + "/testkinds:update"), // Parent fallback during migration.
+		accessPolicy(testGroup + "/testkinds/status:update"),
+		accessPolicy(testGroup + ":update"),
 	} {
 		for _, verb := range []string{"update", "patch"} {
 			decision, reason := authorize(t, b, service, status(verb))
@@ -205,9 +202,9 @@ func TestGetAuthorizerStatusOnlyWritableByServices(t *testing.T) {
 		}
 	}
 
-	decision, reason := authorize(t, b, accessPolicy(testGroup+"/testkinds/status:update"), status("update"))
+	decision, reason := authorize(t, b, accessPolicy(testGroup+"/testkinds/other:update"), status("update"))
 	require.Equal(t, authorizer.DecisionDeny, decision)
-	require.Equal(t, "access policy does not grant example.ext.grafana.app/testkinds:update", reason)
+	require.Equal(t, "access policy does not grant example.ext.grafana.app/testkinds/status:update", reason)
 }
 
 // Storage is called with a token this server substitutes or exchanges, so an
@@ -230,6 +227,28 @@ func TestGetAuthorizerAccessPolicyVerbs(t *testing.T) {
 			decision, reason := authorize(t, b, readUpdate, authorizer.AttributesRecord{APIGroup: testGroup, Resource: resource, Verb: verb})
 			require.Equal(t, want, decision, "%s %s: %s", verb, resource, reason)
 		}
+	}
+}
+
+// The access policy that owns the group needs no token permission for it, and
+// no app access. Any other access policy is still held to its token.
+func TestGetAuthorizerOwnedBy(t *testing.T) {
+	b := &manifestBuilder{
+		pluginID:      "test-app",
+		kindPolicies:  kindPolicies(testManifest(t)),
+		accessChecker: pluginaccesscontrol.NewAppAccessChecker(&actest.FakeAccessControl{ExpectedEvaluate: false}),
+		opts: Options{OwnedBy: func(requester identity.Requester) bool {
+			return requester.GetUID() == "access-policy:owner"
+		}},
+	}
+	owner := accessPolicy()
+	owner.UserUID = "owner"
+	for _, verb := range []string{"get", "list", "create", "update", "delete", "deletecollection"} {
+		attr := authorizer.AttributesRecord{APIGroup: testGroup, Resource: "testkinds", Verb: verb}
+		decision, reason := authorize(t, b, owner, attr)
+		require.Equal(t, authorizer.DecisionAllow, decision, "%s: %s", verb, reason)
+		decision, _ = authorize(t, b, accessPolicy(), attr)
+		require.Equal(t, authorizer.DecisionDeny, decision, verb)
 	}
 }
 
@@ -277,8 +296,7 @@ const testGroup = "example.ext.grafana.app"
 func builderWithClusterKind(t *testing.T) *manifestBuilder {
 	t.Helper()
 	manifest := testManifest(t)
-	manifest.Versions[1].Kinds = append(manifest.Versions[1].Kinds,
-		app.ManifestVersionKind{Kind: "Secret", Plural: "Secrets", Resource: "secrets", Scope: kindstore.ClusterScope})
+	addKind(&manifest, "Secret", clusterKind("secrets", false, "v1alpha1"))
 	manifest.Versions[1].OpenAPI.Paths["/secrets/{name}/rotate"] = spec3.PathProps{Post: &spec3.Operation{}}
 	return &manifestBuilder{
 		pluginID:      "test-app",
@@ -299,7 +317,7 @@ func accessPolicy(permissions ...string) *identity.StaticRequester {
 
 func authorize(t *testing.T, b *manifestBuilder, caller identity.Requester, attr authorizer.Attributes) (authorizer.Decision, string) {
 	t.Helper()
-	decision, reason, err := b.GetAuthorizer().Authorize(identity.WithRequester(context.Background(), caller), attr)
+	decision, reason, err := b.GetAuthorizer().Authorize(identity.WithRequester(t.Context(), caller), attr)
 	require.NoError(t, err)
 	return decision, reason
 }
@@ -307,11 +325,11 @@ func authorize(t *testing.T, b *manifestBuilder, caller identity.Requester, attr
 // kindstore.New refuses a kind without a plural, so it has no resource to
 // police.
 func TestKindPoliciesSkipKindsWithoutPlural(t *testing.T) {
-	require.Nil(t, kindPolicies(nil))
-	policies := kindPolicies(&app.ManifestData{Versions: []app.ManifestVersion{{
-		Name: "v1", Served: true,
-		Kinds: []app.ManifestVersionKind{{Kind: "NoPlural", Scope: kindstore.ClusterScope}},
-	}}})
+	require.Empty(t, kindPolicies(manifest.GroupDefinition{}))
+	policies := kindPolicies(manifest.GroupDefinition{
+		Versions: []manifest.VersionDefinition{{Name: "v1", Served: true}},
+		Kinds:    map[string]manifest.KindDefinition{"NoPlural": clusterKind("", false, "v1")},
+	})
 	require.Empty(t, policies)
 }
 
@@ -320,8 +338,7 @@ func TestKindPoliciesSkipKindsWithoutPlural(t *testing.T) {
 // further down is still recognised.
 func TestGetAuthorizerParameterizedCustomRoute(t *testing.T) {
 	manifest := testManifest(t)
-	manifest.Versions[1].Kinds = append(manifest.Versions[1].Kinds,
-		app.ManifestVersionKind{Kind: "Secret", Plural: "Secrets", Resource: "secrets", Scope: kindstore.ClusterScope})
+	addKind(&manifest, "Secret", clusterKind("secrets", false, "v1alpha1"))
 	manifest.Versions[1].OpenAPI.Paths["/secrets/{name}/rotate/{key}"] = spec3.PathProps{Post: &spec3.Operation{}}
 	b := &manifestBuilder{
 		pluginID:      "test-app",
@@ -330,7 +347,7 @@ func TestGetAuthorizerParameterizedCustomRoute(t *testing.T) {
 	}
 	require.Equal(t, map[string]bool{"rotate": true}, b.kindPolicies["secrets"].customRoutes)
 
-	ctx := identity.WithRequester(context.Background(), &user.SignedInUser{UserID: 1, OrgID: 1})
+	ctx := identity.WithRequester(t.Context(), &user.SignedInUser{UserID: 1, OrgID: 1})
 	decision, reason, err := b.GetAuthorizer().Authorize(ctx,
 		authorizer.AttributesRecord{Resource: "secrets", Subresource: "rotate", Verb: "create"})
 	require.NoError(t, err)

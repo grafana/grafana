@@ -26,6 +26,7 @@ jest.mock('@grafana/assistant', () => {
 jest.mock('@openfeature/react-sdk', () => ({
   ...jest.requireActual('@openfeature/react-sdk'),
   useBooleanFlagValue: (_flag: string, defaultValue: boolean) => defaultValue,
+  useFlag: (_flag: string, defaultValue: boolean) => ({ value: defaultValue }),
 }));
 
 const log = createLogLine({ rowId: 'yep', uid: 'uid' });
@@ -103,6 +104,19 @@ test('hasLogsWithErrorAttributes is false when logs have no error fields', () =>
   );
 
   expect(screen.getByText('no-error-fields')).toBeInTheDocument();
+});
+
+test('Forwards onRenderedLogsChanged', () => {
+  const onRenderedLogsChanged = jest.fn();
+  const { result } = renderHook(() => useLogListContext(), {
+    wrapper: ({ children }: { children: ReactNode }) => (
+      <LogListContextProvider {...defaultProps} onRenderedLogsChanged={onRenderedLogsChanged}>
+        {children}
+      </LogListContextProvider>
+    ),
+  });
+
+  expect(result.current.onRenderedLogsChanged).toBe(onRenderedLogsChanged);
 });
 
 test('Identifies custom grammar', () => {
