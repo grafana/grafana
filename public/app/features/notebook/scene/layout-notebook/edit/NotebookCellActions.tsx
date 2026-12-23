@@ -46,7 +46,7 @@ export function NotebookCellActions({
     >
       {onToggleSource && (
         <IconButton
-          name="brackets-curly"
+          name="arrow"
           size="sm"
           variant={sourceMode ? 'primary' : 'secondary'}
           // The tooltip is also the button's name, so it stays the same and aria-pressed says the state.
