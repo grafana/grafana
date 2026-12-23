@@ -30,6 +30,7 @@ import { type DataQuery, type DataSourceRef } from '@grafana/schema';
 import { addQuery } from 'app/core/utils/query';
 import { getLastUsedDatasourceFromStorage } from 'app/features/dashboard/utils/dashboard';
 import { storeLastUsedDataSourceInLocalStorage } from 'app/features/datasources/components/picker/utils';
+import { SHARED_DASHBOARD_QUERY } from 'app/plugins/datasource/dashboard/constants';
 import { MIXED_DATASOURCE_NAME } from 'app/plugins/datasource/mixed/MixedDataSource';
 import { type QueryGroupOptions } from 'app/types/query';
 
@@ -81,9 +82,14 @@ function resolveNewQueryDatasource(
   return getDataSourceRef(panelDsSettings);
 }
 
+function hasMultipleDashboardQueries(uids: Array<string | undefined>): boolean {
+  return uids.filter((uid) => uid === SHARED_DASHBOARD_QUERY).length > 1;
+}
+
 /**
  * When in Mixed mode, checks if all non-expression queries share the same datasource.
  * Returns that common datasource ref if they do, or undefined if queries are heterogeneous.
+ * The Dashboard datasource only runs its first query, so several queries on it can't share it.
  */
 function getUniformDatasource(queries: DataQuery[]): DataSourceRef | undefined {
   const regularQueries = queries.filter((q) => !isExpressionReference(q.datasource));
@@ -96,8 +102,9 @@ function getUniformDatasource(queries: DataQuery[]): DataSourceRef | undefined {
     return undefined;
   }
 
-  const allSame = regularQueries.every((q) => q.datasource?.uid === firstDs.uid);
-  return allSame ? { ...firstDs } : undefined;
+  const uids = regularQueries.map((q) => q.datasource?.uid);
+  const allSame = uids.every((uid) => uid === firstDs.uid);
+  return allSame && !hasMultipleDashboardQueries(uids) ? { ...firstDs } : undefined;
 }
 
 function interpolateDatasourceKey(ref: DataSourceRef, scopedVars: ScopedVars): string | undefined {
@@ -119,13 +126,11 @@ function getPanelDatasourceUpdate(
     return datasource && { queries, datasource };
   }
 
-  const uids = new Set(
-    queries
-      .filter((query) => !isExpressionReference(query.datasource))
-      .map((query) => query.datasource?.uid ?? inheritedDatasource?.uid)
-  );
-  uids.delete(inheritedDatasource?.uid);
-  if (uids.size === 0) {
+  const uids = queries
+    .filter((query) => !isExpressionReference(query.datasource))
+    .map((query) => query.datasource?.uid ?? inheritedDatasource?.uid);
+  const allInherited = uids.every((uid) => uid === inheritedDatasource?.uid);
+  if (allInherited && !hasMultipleDashboardQueries(uids)) {
     return undefined;
   }
 
@@ -364,8 +369,16 @@ export class PanelDataPaneNext extends SceneObjectBase<PanelDataPaneNextState> {
     }
 
     const updatedQueries = mutator(queries[index], index, queries);
-    setQueryRunnerQueries(queryRunner, updatedQueries);
+    this.setQueries(queryRunner, updatedQueries);
     return updatedQueries;
+  }
+
+  private setQueries(queryRunner: SceneQueryRunner, queries: DataQuery[]) {
+    if (queryRunner.state.datasource?.uid === SHARED_DASHBOARD_QUERY) {
+      this.setQueriesWithPanelDatasource(queryRunner, queries, queryRunner.state.queries);
+    } else {
+      setQueryRunnerQueries(queryRunner, queries);
+    }
   }
 
   private setQueriesWithPanelDatasource(
@@ -487,7 +500,7 @@ export class PanelDataPaneNext extends SceneObjectBase<PanelDataPaneNextState> {
     if (callerDatasource && !isExpressionReference(callerDatasource)) {
       this.setQueriesWithPanelDatasource(queryRunner, updatedQueries, currentQueries);
     } else {
-      setQueryRunnerQueries(queryRunner, updatedQueries);
+      this.setQueries(queryRunner, updatedQueries);
     }
     if (currentQueries.length === 0) {
       queryRunner.runQueries();

@@ -15,7 +15,7 @@ import {
   type SceneQueryRunner,
   type VizPanel,
 } from '@grafana/scenes';
-import { type DataQuery } from '@grafana/schema';
+import { type DataQuery, type DataSourceRef } from '@grafana/schema';
 import { getLastUsedDatasourceFromStorage } from 'app/features/dashboard/utils/dashboard';
 import { storeLastUsedDataSourceInLocalStorage } from 'app/features/datasources/components/picker/utils';
 
@@ -1426,6 +1426,133 @@ describe('PanelDataPaneNext', () => {
       dataPane.replaceQuery(refId, replacements);
 
       expect(mockQueryRunner.setState).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('multiple Dashboard data source queries', () => {
+    const mixed = { type: 'mixed', uid: '-- Mixed --' };
+    const dashboard = { type: 'datasource', uid: '-- Dashboard --' };
+    const prom1 = { type: 'prometheus', uid: 'prom-1' };
+    const expression = { type: '__expr__', uid: '__expr__' };
+    const cpuPanelQuery = { refId: 'A', datasource: dashboard, panelId: 1 };
+    const memoryPanelQuery = { refId: 'B', datasource: dashboard, panelId: 2 };
+
+    beforeEach(() => {
+      mockGetDataSourceInstance.mockReset().mockResolvedValue({});
+      mockGetInstanceSettings.mockReset().mockImplementation((ref: DataSourceRef) => ref);
+      jest.mocked(mockQueryRunner.setState).mockImplementation((update) => {
+        Object.assign(mockQueryRunnerState, update);
+      });
+      dataPane.setState({ dsSettings: { ...dashboard, meta: {} } as DataSourceInstanceSettings });
+    });
+
+    afterEach(() => {
+      mockGetDataSourceInstance.mockReset();
+      mockGetInstanceSettings.mockReset();
+      jest.mocked(mockQueryRunner.setState).mockReset();
+    });
+
+    it('keeps a Mixed panel Mixed when a query is replaced with a second Dashboard query', () => {
+      mockQueryRunnerState.datasource = mixed;
+      mockQueryRunnerState.queries = [{ refId: 'A', datasource: prom1 }, memoryPanelQuery];
+
+      dataPane.updateSelectedQuery(cpuPanelQuery, 'A');
+
+      expect(mockQueryRunnerState.datasource).toEqual(mixed);
+      expect(mockQueryRunnerState.queries).toEqual([cpuPanelQuery, memoryPanelQuery]);
+    });
+
+    it.each([
+      { name: 'the other query is deleted', change: () => dataPane.deleteQuery('C') },
+      { name: 'the other query is deleted in bulk', change: () => dataPane.bulkDeleteQueries(['C']) },
+      { name: 'the other query moves to it', change: () => dataPane.changeDataSource(dashboard, 'C') },
+      { name: 'every query moves to it', change: () => dataPane.bulkChangeDataSource(['A', 'B', 'C'], dashboard) },
+      { name: 'they are reordered', change: () => dataPane.updateQueries([memoryPanelQuery, cpuPanelQuery]) },
+    ])('keeps a Mixed panel with two Dashboard queries Mixed when $name', async ({ change }) => {
+      mockQueryRunnerState.datasource = mixed;
+      mockQueryRunnerState.queries = [cpuPanelQuery, memoryPanelQuery, { refId: 'C', datasource: prom1 }];
+
+      await change();
+
+      expect(mockQueryRunnerState.datasource).toEqual(mixed);
+    });
+
+    it('moves a Mixed panel to the Dashboard data source when only one Dashboard query is left', () => {
+      mockQueryRunnerState.datasource = mixed;
+      mockQueryRunnerState.queries = [cpuPanelQuery, memoryPanelQuery];
+
+      dataPane.deleteQuery('B');
+
+      expect(mockQueryRunnerState.datasource).toEqual(dashboard);
+    });
+
+    it.each([
+      {
+        name: 'a saved query is added',
+        change: () => dataPane.addQuery(memoryPanelQuery),
+        added: { ...memoryPanelQuery, hide: false },
+      },
+      {
+        name: 'a blank query is added',
+        change: () => dataPane.addQuery(),
+        added: { refId: 'B', hide: false, datasource: dashboard },
+      },
+      {
+        name: 'its query is duplicated',
+        change: () => dataPane.duplicateQuery('A'),
+        added: { ...cpuPanelQuery, refId: 'B' },
+      },
+    ])('switches a Dashboard panel to Mixed in one update when $name', ({ change, added }) => {
+      mockQueryRunnerState.datasource = dashboard;
+      mockQueryRunnerState.queries = [cpuPanelQuery];
+
+      change();
+
+      expect(mockQueryRunner.setState).toHaveBeenCalledTimes(1);
+      expect(mockQueryRunner.setState).toHaveBeenCalledWith({ queries: [cpuPanelQuery, added], datasource: mixed });
+    });
+
+    it('counts a query that inherits the Dashboard data source and stamps it when the panel goes Mixed', () => {
+      mockQueryRunnerState.datasource = dashboard;
+      mockQueryRunnerState.queries = [{ refId: 'A', panelId: 1 }];
+
+      dataPane.addQuery(memoryPanelQuery);
+
+      expect(mockQueryRunner.setState).toHaveBeenCalledWith({
+        queries: [cpuPanelQuery, { ...memoryPanelQuery, hide: false }],
+        datasource: mixed,
+      });
+    });
+
+    it('switches a panel to Mixed when its only query is replaced with several Dashboard queries', () => {
+      mockQueryRunnerState.datasource = prom1;
+      mockQueryRunnerState.queries = [{ refId: 'A', datasource: prom1 }];
+
+      dataPane.replaceQuery('A', [cpuPanelQuery, memoryPanelQuery]);
+
+      expect(mockQueryRunner.setState).toHaveBeenCalledTimes(1);
+      expect(mockQueryRunner.setState).toHaveBeenCalledWith({
+        queries: [cpuPanelQuery, { ...memoryPanelQuery, hide: false }],
+        datasource: mixed,
+      });
+    });
+
+    it.each([
+      {
+        name: 'its query is replaced with another Dashboard query',
+        change: () => dataPane.replaceQuery('A', [memoryPanelQuery]),
+      },
+      { name: 'its query is hidden', change: () => dataPane.toggleQueryHide('A') },
+      { name: 'its query is deleted', change: () => dataPane.deleteQuery('A') },
+      { name: 'an expression is added', change: () => dataPane.addQuery({ datasource: expression }) },
+    ])('keeps a panel with one Dashboard query on the Dashboard data source when $name', ({ change }) => {
+      mockQueryRunnerState.datasource = dashboard;
+      mockQueryRunnerState.queries = [cpuPanelQuery];
+
+      change();
+
+      expect(mockQueryRunner.setState).toHaveBeenCalledTimes(1);
+      expect(mockQueryRunnerState.datasource).toBe(dashboard);
     });
   });
 
