@@ -132,7 +132,7 @@ require (
 	github.com/googleapis/gax-go/v2 v2.24.1 // @grafana/grafana-backend-group
 	github.com/gorilla/mux v1.8.1 // @grafana/grafana-backend-group
 	github.com/gorilla/websocket v1.5.4-0.20250319132907-e064f32e3674 // @grafana/grafana-app-platform-squad
-	github.com/grafana/alerting v0.0.0-20261217195417-0bbf36bcee57 // @grafana/alerting-backend
+	github.com/grafana/alerting v0.0.0-20261222135635-4e25ca2d65ec // @grafana/alerting-backend
 	github.com/grafana/alerting/apps/historian v0.0.0-20261124162315-60774c99f9aa // @grafana/alerting-backend
 	github.com/grafana/authlib v0.0.0-20261219071304-dc464b17feec // @grafana/identity-access-team
 	github.com/grafana/authlib/types v0.0.0-20261219071304-dc464b17feec // @grafana/identity-access-team
@@ -417,6 +417,7 @@ require (
 	github.com/cpuguy83/dockercfg v0.3.2 // indirect
 	github.com/cpuguy83/go-md2man/v2 v2.0.7 // indirect
 	github.com/davecgh/go-spew v1.1.2-0.20180830191138-d8f796af33cc // indirect
+	github.com/deepnoodle-ai/risor/go/v3 v3.0.1-0.20261210173208-6826b6a9a615 // indirect
 	github.com/dennwc/varint v1.0.0 // indirect
 	github.com/dgraph-io/ristretto/v2 v2.2.0 // indirect
 	github.com/diegoholiveira/jsonlogic/v3 v3.7.4 // indirect

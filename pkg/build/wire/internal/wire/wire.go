@@ -778,20 +778,14 @@ func (ig *injectorGen) nameInInjector(name string) bool {
 	if name == ig.errVar {
 		return true
 	}
-	for _, a := range ig.paramNames {
-		if a == name {
-			return true
-		}
+	if slices.Contains(ig.paramNames, name) {
+		return true
 	}
-	for _, l := range ig.localNames {
-		if l == name {
-			return true
-		}
+	if slices.Contains(ig.localNames, name) {
+		return true
 	}
-	for _, l := range ig.cleanupNames {
-		if l == name {
-			return true
-		}
+	if slices.Contains(ig.cleanupNames, name) {
+		return true
 	}
 	return ig.g.nameInFileScope(name)
 }

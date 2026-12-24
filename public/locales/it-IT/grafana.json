@@ -15,6 +15,11 @@
     "add-permissions": {
       "save": "Salva"
     },
+    "edit-roles": {
+      "done": "",
+      "edit": "",
+      "options-error": ""
+    },
     "permission-list": {
       "permission": "Autorizzazione"
     },
@@ -33,6 +38,9 @@
       "serviceaccount": "Account del servizio",
       "team": "Team",
       "user": "Utente"
+    },
+    "role-column": {
+      "role": ""
     }
   },
   "action-editor": {
@@ -276,19 +284,14 @@
       "cancel-button": "Annulla"
     },
     "user-overview": {
-      "action-error": "",
       "assignment": "",
       "authentication": "",
       "basic": "",
-      "cancel": "",
       "created": "",
       "default": "",
       "details": "",
       "direct": "",
       "disabled": "",
-      "done": "",
-      "edit-field": "",
-      "edit-roles": "",
       "email": "",
       "enabled": "",
       "external-group-mapping": "",
@@ -296,8 +299,6 @@
       "grafana-admin": "",
       "inherited": "",
       "last-active": "",
-      "load-error": "",
-      "loading": "",
       "local": "",
       "login": "",
       "managed-externally": "",
@@ -312,10 +313,7 @@
       "organizations": "",
       "origin": "",
       "provisioned": "",
-      "role": "",
-      "role-options-error": "",
       "roles": "",
-      "save": "",
       "sessions": "",
       "source": "",
       "status": "",
@@ -331,7 +329,6 @@
       "confirmText-disable-user": "Disabilita utente",
       "delete-button": "Elimina utente",
       "disable-button": "Disabilita utente",
-      "edit-button": "Modifica",
       "enable-button": "Abilita utente",
       "label-numerical-identifier": "Identificatore numerico",
       "label-password": "Password",
@@ -3471,6 +3468,15 @@
       "title-grafanamanaged-alert": "Questa regola non è una regola di avviso gestita da Grafana",
       "title-unknown-error": "Errore sconosciuto"
     },
+    "rule-quality-rejection": {
+      "field-required": "",
+      "field-required-by": "",
+      "folder-link": "",
+      "group": "",
+      "required-by": "",
+      "settings-link": "",
+      "title": ""
+    },
     "rule-state": {
       "creating": "Creazione",
       "deleting": "Eliminazione",
@@ -4990,6 +4996,22 @@
       "success-multiple": "Dashboard eliminate",
       "success-single": "Dashboard eliminata",
       "view-recently-deleted": "Visualizza dashboard eliminate"
+    },
+    "delete-counts": {
+      "caption": "",
+      "caption-with-subfolders": "",
+      "alert-rules_one": "",
+      "alert-rules_other": "",
+      "dashboards_one": "",
+      "dashboards_other": "",
+      "library-panels_one": "",
+      "library-panels_other": "",
+      "recording-rules_one": "",
+      "recording-rules_other": "",
+      "subfolders_one": "",
+      "subfolders_other": "",
+      "variables_one": "",
+      "variables_other": ""
     },
     "delete-folder": {
       "read-only-message": "Per eliminare questa cartella, rimuovila dal repository."
@@ -9178,6 +9200,14 @@
       "current-value": "Valore corrente: {{currentValue}} ",
       "label-state-name": "Nome stato"
     }
+  },
+  "detail-rows": {
+    "cancel": "",
+    "edit": "",
+    "edit-field": "",
+    "no": "",
+    "save": "",
+    "yes": ""
   },
   "dimensions": {
     "background-size-editor": {
@@ -14389,6 +14419,9 @@
       "count_one": "{{count}} blocco appunti",
       "count_other": "{{count}} blocchi appunti"
     },
+    "load": {
+      "being-deleted": ""
+    },
     "new": {
       "default-title-with-date": "{{date}} notebook"
     },
@@ -14520,6 +14553,53 @@
     }
   },
   "org": {
+    "dashboard-preferences": {
+      "auto-refresh": {
+        "description": "",
+        "label": "",
+        "off": ""
+      },
+      "chain": "",
+      "cursor-sync": {
+        "crosshair": "",
+        "description": "",
+        "label": "",
+        "off": "",
+        "tooltip": ""
+      },
+      "discard": "",
+      "group": {
+        "loading": "",
+        "panels": "",
+        "refresh": "",
+        "time": ""
+      },
+      "intervals": {
+        "description": "",
+        "invalid": "",
+        "label": ""
+      },
+      "intro": "",
+      "load-error": "",
+      "preload": {
+        "description": "",
+        "label": ""
+      },
+      "row": {
+        "default": "",
+        "revert": "",
+        "set-for": "",
+        "unsaved": ""
+      },
+      "save": "",
+      "time-range": {
+        "description": "",
+        "label": ""
+      },
+      "title": "",
+      "unsaved_one": "",
+      "unsaved_other": ""
+    },
     "new-org-page": {
       "create": "Crea",
       "description": "Ogni organizzazione dispone delle proprie dashboard, origini dei dati e configurazioni, che non possono essere condivise tra società. Sebbene gli utenti possano appartenere a più di un'organizzazione, quelle multiple vengono utilizzate più frequentemente nelle implementazioni multi-tenant.",
@@ -14538,6 +14618,10 @@
     },
     "select-org-page": {
       "description": "Sei stato invitato in un'altra organizzazione! Seleziona l'organizzazione che desideri utilizzare in questo momento. Puoi modificare questa scelta in qualsiasi momento."
+    },
+    "settings-tabs": {
+      "dashboards": "",
+      "general": ""
     },
     "user-invite-form": {
       "back": "Indietro",
@@ -16945,6 +17029,13 @@
       "turned-off": "Aggiornamento automatico disattivato"
     }
   },
+  "request-state": {
+    "action-error": "",
+    "forbidden": "",
+    "load-error": "",
+    "loading": "",
+    "not-found": ""
+  },
   "return-to-previous": {
     "button": {
       "label": "Torna a {{title}} "
@@ -18020,7 +18111,7 @@
           "manage-members-and-settings": "Gestisci membri e impostazioni"
         },
         "text": {
-          "settings": "Impostazioni"
+          "team-details": ""
         }
       },
       "team-folders": {
@@ -18034,7 +18125,9 @@
         }
       },
       "text": {
-        "members": "Membri"
+        "members": "Membri",
+        "preferences": "",
+        "roles": ""
       }
     },
     "create-team": {
@@ -18066,12 +18159,25 @@
       "pro-tip": "Assegna le autorizzazioni per le cartelle e i dashboard ai team anziché agli utenti per semplificare l'amministrazione. <2>Ulteriori informazioni</2>",
       "title": "Non hai ancora creato nessun team"
     },
+    "team-details": {
+      "delete-button": "",
+      "email": "",
+      "external-uid": "",
+      "managed-externally": "",
+      "members": "",
+      "name": "",
+      "no": "",
+      "numerical-identifier": "",
+      "provisioned": "",
+      "provisioned-scim": "",
+      "uid": ""
+    },
     "team-group-sync": {
       "add-group": "Aggiungi gruppo",
       "add-group-button": "Aggiungi gruppo",
       "aria-label-remove": "Rimuovi gruppo {{groupName}}",
+      "description": "",
       "external-group-id": "ID gruppo esterno",
-      "external-group-sync": "Sincronizzazione gruppo esterno",
       "label-add-external-group": "Aggiungi gruppo esterno",
       "title-there-external-groups": "Non sono presenti gruppi esterni con cui sincronizzarsi",
       "tooltip-add-external-group": "Esempio di gruppo LDAP: {{example}}"
@@ -18091,6 +18197,7 @@
         "delete-modal-text": "Questa azione eliminerà il team \"<1>{{ teamName }}</1>\".",
         "title-edit-team": "Modifica team",
         "tooltip-delete-button": "Elimina {{teamName}}",
+        "tooltip-delete-provisioned": "",
         "tooltip-edit-team": "Modifica team"
       },
       "failed-to-check-folders": "Impossibile verificare se il team è proprietario di cartelle. Riprova.",
@@ -18109,16 +18216,15 @@
           "name": "Nome",
           "path": "Percorso completo"
         }
-      }
+      },
+      "title": ""
     },
-    "team-settings": {
-      "description-email": "Questo è facoltativo e viene utilizzato principalmente per impostare l'avatar del profilo del team (tramite il servizio Gravatar)",
-      "label-email": "E-mail",
-      "label-name": "Nome",
-      "label-numerical-identifier": "Identificatore numerico",
-      "label-role": "Ruolo",
-      "label-team-details": "Dettagli team",
-      "save": "Salva dettagli del team"
+    "team-permissions": {
+      "permission-tooltip": ""
+    },
+    "team-roles": {
+      "empty": "",
+      "unavailable": ""
     }
   },
   "text": {
