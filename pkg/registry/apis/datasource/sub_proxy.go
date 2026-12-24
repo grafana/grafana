@@ -9,6 +9,7 @@ import (
 	"github.com/grafana/grafana-plugin-sdk-go/config"
 
 	authnlib "github.com/grafana/authlib/authn"
+	"github.com/grafana/authlib/authz"
 	authlib "github.com/grafana/authlib/types"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -22,9 +23,11 @@ import (
 	"github.com/grafana/grafana/pkg/infra/tracing"
 	"github.com/grafana/grafana/pkg/services/accesscontrol"
 	"github.com/grafana/grafana/pkg/services/apiserver/endpoints/request"
+	"github.com/grafana/grafana/pkg/services/authz/legacyclient"
 	"github.com/grafana/grafana/pkg/services/datasources"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/services/oauthtoken"
+	pluginac "github.com/grafana/grafana/pkg/services/pluginsintegration/pluginaccesscontrol"
 	"github.com/grafana/grafana/pkg/services/validations"
 	"github.com/grafana/grafana/pkg/setting"
 	"github.com/grafana/grafana/pkg/util/proxyutil"
@@ -245,9 +248,37 @@ func (b *DataSourceAPIBuilder) checkProxyRouteAccess(ctx context.Context, user i
 	// Route actions describe the required permission independently of the proxied HTTP method.
 	if check, ok := proxyRouteChecks[action]; ok {
 		req.Subresource, req.Verb = check.subresource, check.verb
+	} else if b.cfg.ProxyLegacyAccessClient != nil {
+		return b.checkLegacyProxyRouteAccess(ctx, user, ns, uid, action)
 	}
 	result, err := b.accessClient.Check(ctx, user, req, "")
 	return result.Allowed, err
+}
+
+func (b *DataSourceAPIBuilder) checkLegacyProxyRouteAccess(ctx context.Context, user identity.Requester, ns authlib.NamespaceInfo, uid, action string) (bool, error) {
+	if user == nil || user.GetIdentifier() == "" || action == "" {
+		return false, nil
+	}
+	if !user.IsIdentityType(authlib.TypeUser, authlib.TypeServiceAccount) {
+		return false, nil
+	}
+	orgID := user.GetOrgID()
+	if ns.OrgID < 1 || orgID != ns.OrgID || user.GetNamespace() != ns.Value {
+		return false, nil
+	}
+
+	// LegacyCheck evaluates the subject's grants, so check the calling service's
+	// delegated permission before evaluating the matched route's action.
+	permission := authz.CheckServicePermissions(user, b.GetGroupVersion().Group, "datasources", "proxy", action)
+	if !permission.Allowed {
+		return false, nil
+	}
+	return b.cfg.ProxyLegacyAccessClient.LegacyCheck(ctx, legacyclient.LegacyCheckRequest{
+		Namespace:      ns.Value,
+		RequesterOrgID: &orgID,
+		Subject:        user.GetUID(),
+		Evaluator:      pluginac.GetDataSourceRouteEvaluator(uid, action),
+	})
 }
 
 type proxyRouteCheck struct {
@@ -257,8 +288,8 @@ type proxyRouteCheck struct {
 
 // proxyRouteChecks maps plugin route actions (reqAction) to the datasource
 // subresource and verb that pkg/services/authz/rbac/mapper.go resolves back to
-// the same action, scoped to datasources:uid:<UID>. Unlisted actions are sent
-// as-is and rejected by authz as unsupported verbs.
+// the same action, scoped to datasources:uid:<UID>. Without a legacy client,
+// unmapped actions keep their original verb for the standard AuthZ check.
 var proxyRouteChecks = map[string]proxyRouteCheck{
 	datasources.ActionQuery:                                {"query", utils.VerbCreate},
 	datasources.ActionRead:                                 {"", utils.VerbGet},

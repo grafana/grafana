@@ -10,6 +10,8 @@ import (
 	"github.com/grafana/authlib/authz"
 	authlib "github.com/grafana/authlib/types"
 	"github.com/grafana/grafana/pkg/api/pluginproxy"
+	"github.com/grafana/grafana/pkg/apimachinery/identity"
+	"github.com/grafana/grafana/pkg/services/authz/legacyclient"
 	"github.com/grafana/grafana/pkg/services/authz/rbac"
 	"github.com/grafana/grafana/pkg/services/user"
 	"github.com/stretchr/testify/require"
@@ -78,6 +80,71 @@ func TestProxyRouteAccessChecker(t *testing.T) {
 			return authlib.CheckResponse{}, backendErr
 		}})
 		allowed, err := check(krequest.WithNamespace(t.Context(), "stacks-11"), &user.SignedInUser{}, "ds-1", "custom:action")
+		require.False(t, allowed)
+		require.Equal(t, backendErr, err)
+	}
+}
+
+type proxyLegacyClient func(legacyclient.LegacyCheckRequest) (bool, error)
+
+func (f proxyLegacyClient) LegacyCheck(_ context.Context, req legacyclient.LegacyCheckRequest) (bool, error) {
+	return f(req)
+}
+
+func TestProxyRouteLegacyDatasourceScope(t *testing.T) {
+	const action = "datasources.id:read"
+	ctx := krequest.WithNamespace(t.Context(), "stacks-11")
+	for _, tc := range []struct {
+		name                   string
+		identityType           authlib.IdentityType
+		subject                string
+		orgID                  int64
+		uid                    string
+		wantCheck, wantAllowed bool
+	}{
+		{"matching UID", authlib.TypeServiceAccount, "sa-1", 1, "ds-1", true, true},
+		{"different UID", authlib.TypeServiceAccount, "sa-1", 1, "ds-2", true, false},
+		{"missing subject", authlib.TypeUser, "", 1, "ds-1", false, false},
+		{"different org", authlib.TypeUser, "user-1", 2, "ds-1", false, false},
+		{"direct policy", authlib.TypeAccessPolicy, "policy-1", 1, "ds-1", false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			caller := &identity.StaticRequester{
+				Type: tc.identityType, UserUID: tc.subject, Namespace: "stacks-11", OrgID: tc.orgID,
+				AccessTokenClaims: &authn.Claims[authn.AccessTokenClaims]{Rest: authn.AccessTokenClaims{
+					DelegatedPermissions: []string{"*.datasource.grafana.app:*"},
+				}},
+			}
+			b := newAuthorizerTestBuilder(nil)
+			checked := false
+			b.cfg.ProxyLegacyAccessClient = proxyLegacyClient(func(req legacyclient.LegacyCheckRequest) (bool, error) {
+				checked = true
+				require.Equal(t, "service-account:sa-1", req.Subject)
+				return req.Evaluator.Evaluate(map[string][]string{action: {"datasources:uid:ds-1"}}), nil
+			})
+			allowed, err := b.checkProxyRouteAccess(ctx, caller, tc.uid, action)
+			require.NoError(t, err)
+			require.Equal(t, tc.wantCheck, checked)
+			require.Equal(t, tc.wantAllowed, allowed)
+		})
+	}
+}
+
+func TestProxyRouteMappedActionNeverRetries(t *testing.T) {
+	ctx := krequest.WithNamespace(t.Context(), "stacks-11")
+	caller := &identity.StaticRequester{
+		Type: authlib.TypeUser, UserUID: "user-1", Namespace: "stacks-11", OrgID: 1,
+		AccessTokenClaims: &authn.Claims[authn.AccessTokenClaims]{Rest: authn.AccessTokenClaims{DelegatedPermissions: []string{"*.datasource.grafana.app:*"}}},
+	}
+	for _, backendErr := range []error{nil, errors.New("authz unavailable")} {
+		b := newAuthorizerTestBuilder(proxyAccessClient{check: func(context.Context, authlib.AuthInfo, authlib.CheckRequest, string) (authlib.CheckResponse, error) {
+			return authlib.CheckResponse{}, backendErr
+		}})
+		b.cfg.ProxyLegacyAccessClient = proxyLegacyClient(func(legacyclient.LegacyCheckRequest) (bool, error) {
+			t.Fatal("a denied datasource check must not retry through LegacyCheck")
+			return false, nil
+		})
+		allowed, err := b.checkProxyRouteAccess(ctx, caller, "ds-1", "datasources:query")
 		require.False(t, allowed)
 		require.Equal(t, backendErr, err)
 	}
