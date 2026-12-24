@@ -4,7 +4,6 @@ import (
 	"context"
 	"time"
 
-	"github.com/grafana/authlib/types"
 	"github.com/prometheus/client_golang/prometheus"
 	"go.opentelemetry.io/otel/trace"
 
@@ -20,13 +19,13 @@ type timeoutLegacyUserPermissionsClient struct {
 	timeout time.Duration
 }
 
-func (c timeoutLegacyUserPermissionsClient) LegacyGetUserPermissions(ctx context.Context, caller types.AuthInfo, req legacyclient.LegacyGetUserPermissionsRequest) (legacyclient.LegacyGetUserPermissionsResponse, error) {
+func (c timeoutLegacyUserPermissionsClient) LegacyGetUserPermissions(ctx context.Context, req legacyclient.LegacyGetUserPermissionsRequest) (legacyclient.LegacyGetUserPermissionsResponse, error) {
 	if deadline, ok := ctx.Deadline(); c.timeout > 0 && (!ok || time.Until(deadline) > c.timeout) {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, c.timeout)
 		defer cancel()
 	}
-	return c.LegacyUserPermissionsClient.LegacyGetUserPermissions(ctx, caller, req)
+	return c.LegacyUserPermissionsClient.LegacyGetUserPermissions(ctx, req)
 }
 
 func newRemoteLegacyUserPermissionsClient(client *legacyclient.LegacyClient, timeout time.Duration) legacyclient.LegacyUserPermissionsClient {

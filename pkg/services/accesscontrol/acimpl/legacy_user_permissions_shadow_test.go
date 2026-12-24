@@ -40,7 +40,7 @@ type shadowLegacyClient struct {
 	get func(context.Context, legacyclient.LegacyGetUserPermissionsRequest) (legacyclient.LegacyGetUserPermissionsResponse, error)
 }
 
-func (c shadowLegacyClient) LegacyGetUserPermissions(ctx context.Context, _ types.AuthInfo, req legacyclient.LegacyGetUserPermissionsRequest) (legacyclient.LegacyGetUserPermissionsResponse, error) {
+func (c shadowLegacyClient) LegacyGetUserPermissions(ctx context.Context, req legacyclient.LegacyGetUserPermissionsRequest) (legacyclient.LegacyGetUserPermissionsResponse, error) {
 	return c.get(ctx, req)
 }
 

@@ -67,9 +67,9 @@ func (r *LegacyUserPermissionsRouter) forContext(ctx context.Context) (legacycli
 	return client, destination
 }
 
-func (r *LegacyUserPermissionsRouter) LegacyGetUserPermissions(ctx context.Context, caller types.AuthInfo, req legacyclient.LegacyGetUserPermissionsRequest) (legacyclient.LegacyGetUserPermissionsResponse, error) {
+func (r *LegacyUserPermissionsRouter) LegacyGetUserPermissions(ctx context.Context, req legacyclient.LegacyGetUserPermissionsRequest) (legacyclient.LegacyGetUserPermissionsResponse, error) {
 	client, _ := r.forContext(ctx)
-	return client.LegacyGetUserPermissions(ctx, caller, req)
+	return client.LegacyGetUserPermissions(ctx, req)
 }
 
 func (r *LegacyUserPermissionsRouter) LegacySearchUsersPermissions(ctx context.Context, caller types.AuthInfo, req legacyclient.LegacySearchUsersPermissionsRequest) (legacyclient.LegacySearchUsersPermissionsResponse, error) {

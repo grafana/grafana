@@ -6,7 +6,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/grafana/authlib/types"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/stretchr/testify/require"
 
@@ -33,7 +32,7 @@ type deadlineLegacyClient struct {
 	hasDeadline bool
 }
 
-func (c *deadlineLegacyClient) LegacyGetUserPermissions(ctx context.Context, _ types.AuthInfo, _ legacyclient.LegacyGetUserPermissionsRequest) (legacyclient.LegacyGetUserPermissionsResponse, error) {
+func (c *deadlineLegacyClient) LegacyGetUserPermissions(ctx context.Context, _ legacyclient.LegacyGetUserPermissionsRequest) (legacyclient.LegacyGetUserPermissionsResponse, error) {
 	c.deadline, c.hasDeadline = ctx.Deadline()
 	return legacyclient.LegacyGetUserPermissionsResponse{}, nil
 }
@@ -61,7 +60,7 @@ func TestTimeoutLegacyUserPermissionsClient(t *testing.T) {
 				t.Cleanup(cancel)
 			}
 			started := time.Now()
-			_, err := client.LegacyGetUserPermissions(ctx, nil, legacyclient.LegacyGetUserPermissionsRequest{})
+			_, err := client.LegacyGetUserPermissions(ctx, legacyclient.LegacyGetUserPermissionsRequest{})
 			require.NoError(t, err)
 			require.Equal(t, tc.wantMax > 0, next.hasDeadline)
 			if tc.wantMax > 0 {
