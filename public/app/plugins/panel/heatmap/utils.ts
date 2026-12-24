@@ -38,6 +38,8 @@ interface PathbuilderOpts {
   xAlign?: -1 | 0 | 1;
   yAlign?: -1 | 0 | 1;
   ySizeDivisor?: number;
+  /** Bucket width along x (e.g. the query step), used by sparse heatmaps to size cells */
+  getXInterval?: () => number | null | undefined;
   disp: {
     fill: {
       values: (u: uPlot, seriesIndex: number) => number[];
@@ -96,6 +98,7 @@ export function prepConfig(opts: PrepConfigOpts) {
 
   let heatmapType = data?.heatmap?.meta?.type;
   let fillValues = data?.heatmapColors?.values;
+  let xInterval = data?.heatmap?.fields[0]?.config.interval;
   const exemplarFillColor = theme.visualization.getColorByName(opts.exemplarColor);
 
   let qt: Quadtree;
@@ -114,8 +117,9 @@ export function prepConfig(opts: PrepConfigOpts) {
   });
 
   builder.addHook('setData', (u) => {
-    // Keep fills aligned with the data committed to uPlot; dataRef may advance before a deferred draw runs.
+    // Keep fills and the x interval aligned with the data committed to uPlot; dataRef may advance before a deferred draw runs.
     fillValues = dataRef.current?.heatmapColors?.values;
+    xInterval = dataRef.current?.heatmap?.fields[0]?.config.interval;
 
     if (!isTime) {
       return;
@@ -491,6 +495,7 @@ export function prepConfig(opts: PrepConfigOpts) {
         return yAxisReverse ? (yAlign === -1 ? 1 : yAlign === 1 ? -1 : 0) : yAlign;
       })(),
       ySizeDivisor,
+      getXInterval: () => xInterval,
       disp: {
         fill: {
           values: () => fillValues!,
@@ -772,15 +777,31 @@ export function heatmapPathsPoints(opts: PointsBuilderOpts, exemplarColor: strin
     return null;
   };
 }
+
+function minDistinctDelta(vals: number[]): number {
+  let minDelta = Infinity;
+
+  for (let i = 1; i < vals.length; i++) {
+    let delta = Math.abs(vals[i] - vals[i - 1]);
+
+    if (delta > 0 && delta < minDelta) {
+      minDelta = delta;
+    }
+  }
+
+  return minDelta;
+}
+
 // accepts xMax, yMin, yMax, count
 // xbinsize? x tile sizes are uniform?
 export function heatmapPathsSparse(opts: PathbuilderOpts) {
-  const { disp, each, gap = 1, hideLE = -Infinity, hideGE = Infinity } = opts;
+  const { disp, each, gap = 1, hideLE = -Infinity, hideGE = Infinity, getXInterval } = opts;
 
   const round = gap! >= CRISP_EDGES_GAP_MIN ? Math.round : (v: number) => v;
 
   return (u: uPlot, seriesIdx: number) => {
     const cellGap = Math.round(gap! * uPlot.pxRatio);
+    const xInterval = getXInterval?.();
 
     uPlot.orient(
       u,
@@ -840,8 +861,22 @@ export function heatmapPathsSparse(opts: PathbuilderOpts) {
           }
         }
 
-        // uniform x size (interval, step)
-        let xSizeUniform = xOffs.get(xMaxs.find((v) => v !== xMaxs[0])) - xOffs.get(xMaxs[0]);
+        // uniform x size (interval, step). Use the smallest gap between distinct x values rather
+        // than the first gap, which is too wide when the series starts with an isolated point and
+        // would make every cell overlap its neighbors. The interval is a lower bound: when points
+        // are sparser than the interval (e.g. a query step below the scrape interval), cells
+        // widen to the smallest gap instead of shrinking to slivers.
+        let minGap = minDistinctDelta(xMaxs);
+        let xStep =
+          xInterval != null && xInterval > 0
+            ? Number.isFinite(minGap)
+              ? Math.max(xInterval, minGap)
+              : xInterval
+            : minGap;
+        let xSizeUniform =
+          xStep > 0 && Number.isFinite(xStep)
+            ? xOffs.get(xMaxs[0]) - round(valToPosX(xMaxs[0] - xStep, scaleX, xDim, xOff))
+            : xOffs.get(xMaxs.find((v) => v !== xMaxs[0])) - xOffs.get(xMaxs[0]);
 
         for (let i = 0; i < dlen; i++) {
           if (counts[i] <= hideLE || counts[i] >= hideGE) {
