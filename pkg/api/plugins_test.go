@@ -2,6 +2,8 @@ package api
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -350,6 +352,157 @@ func Test_GetPluginAssets(t *testing.T) {
 				require.Equal(t, "Plugin not found", respJson["message"])
 			})
 	})
+}
+
+func Test_GetPluginAssets_CacheHeaders(t *testing.T) {
+	pluginDir := t.TempDir()
+	moduleContent := "module content"
+	require.NoError(t, os.WriteFile(filepath.Join(pluginDir, "module.js"), []byte(moduleContent), 0o600))
+	chunkContent := "chunk content"
+	require.NoError(t, os.WriteFile(filepath.Join(pluginDir, "chunk.js"), []byte(chunkContent), 0o600))
+	weakETag := func(content string) string {
+		sum := sha256.Sum256([]byte(content))
+		return `W/"` + hex.EncodeToString(sum[:]) + `"`
+	}
+	moduleETag := weakETag(moduleContent)
+	expectedETags := map[string]string{
+		"module.js": moduleETag,
+		"chunk.js":  weakETag(chunkContent),
+	}
+
+	tcs := []struct {
+		name                 string
+		env                  string
+		version              string
+		file                 string
+		rawQuery             string
+		ifNoneMatch          string
+		expectedStatus       int
+		expectedCacheControl string
+	}{
+		{
+			name:                 "module.js with matching _cache keeps public cache",
+			env:                  setting.Prod,
+			version:              "1.2.3",
+			file:                 "module.js",
+			rawQuery:             "_cache=1.2.3",
+			expectedStatus:       http.StatusOK,
+			expectedCacheControl: "public, max-age=3600",
+		},
+		{
+			name:                 "module.js without _cache keeps public cache",
+			env:                  setting.Prod,
+			version:              "1.2.3",
+			file:                 "module.js",
+			expectedStatus:       http.StatusOK,
+			expectedCacheControl: "public, max-age=3600",
+		},
+		{
+			name:                 "module.js with different _cache is not stored",
+			env:                  setting.Prod,
+			version:              "1.2.3",
+			file:                 "module.js",
+			rawQuery:             "_cache=1.2.4",
+			expectedStatus:       http.StatusOK,
+			expectedCacheControl: "no-store",
+		},
+		{
+			name:                 "module.js with different _cache in dev mode is not stored",
+			env:                  setting.Dev,
+			version:              "1.2.3",
+			file:                 "module.js",
+			rawQuery:             "_cache=1.2.4",
+			expectedStatus:       http.StatusOK,
+			expectedCacheControl: "no-store",
+		},
+		{
+			name:                 "module.js with matching _cache in dev mode keeps dev headers",
+			env:                  setting.Dev,
+			version:              "1.2.3",
+			file:                 "module.js",
+			rawQuery:             "_cache=1.2.3",
+			expectedStatus:       http.StatusOK,
+			expectedCacheControl: "max-age=0, must-revalidate, no-cache",
+		},
+		{
+			// The frontend uses encodeURI, which does not encode "+".
+			name:                 "module.js with unencoded plus in matching _cache keeps public cache",
+			env:                  setting.Prod,
+			version:              "1.2.3+build.1",
+			file:                 "module.js",
+			rawQuery:             "_cache=1.2.3+build.1",
+			expectedStatus:       http.StatusOK,
+			expectedCacheControl: "public, max-age=3600",
+		},
+		{
+			name:                 "module.js with encoded plus in matching _cache keeps public cache",
+			env:                  setting.Prod,
+			version:              "1.2.3+build.1",
+			file:                 "module.js",
+			rawQuery:             "_cache=1.2.3%2Bbuild.1",
+			expectedStatus:       http.StatusOK,
+			expectedCacheControl: "public, max-age=3600",
+		},
+		{
+			// Without a version the frontend sends a page load timestamp.
+			name:                 "module.js of a plugin without version keeps public cache",
+			env:                  setting.Prod,
+			version:              "",
+			file:                 "module.js",
+			rawQuery:             "_cache=1734500000000",
+			expectedStatus:       http.StatusOK,
+			expectedCacheControl: "public, max-age=3600",
+		},
+		{
+			name:                 "other file with different _cache keeps public cache",
+			env:                  setting.Prod,
+			version:              "1.2.3",
+			file:                 "chunk.js",
+			rawQuery:             "_cache=abcdef",
+			expectedStatus:       http.StatusOK,
+			expectedCacheControl: "public, max-age=3600",
+		},
+		{
+			name:                 "module.js with matching ETag returns not modified",
+			env:                  setting.Prod,
+			version:              "1.2.3",
+			file:                 "module.js",
+			rawQuery:             "_cache=1.2.3",
+			ifNoneMatch:          moduleETag,
+			expectedStatus:       http.StatusNotModified,
+			expectedCacheControl: "public, max-age=3600",
+		},
+	}
+
+	for _, tc := range tcs {
+		t.Run(tc.name, func(t *testing.T) {
+			p := createPlugin(plugins.JSONData{ID: "test-plugin", Info: plugins.Info{Version: tc.version}},
+				plugins.ClassExternal, plugins.NewLocalFS(pluginDir))
+			pluginRegistry := &pluginfakes.FakePluginRegistry{
+				Store: map[string]*plugins.Plugin{p.ID: p},
+			}
+			cfg := setting.NewCfg()
+			cfg.Env = tc.env
+
+			url := "/public/plugins/test-plugin/" + tc.file
+			pluginAssetScenario(t, "When calling GET on", url, "/public/plugins/:pluginId/*", cfg, pluginRegistry,
+				func(sc *scenarioContext) {
+					sc.fakeReqWithParams("GET", sc.url, map[string]string{})
+					sc.req.URL.RawQuery = tc.rawQuery
+					if tc.ifNoneMatch != "" {
+						sc.req.Header.Set("If-None-Match", tc.ifNoneMatch)
+					}
+					sc.exec()
+
+					require.Equal(t, tc.expectedStatus, sc.resp.Code)
+					assert.Equal(t, tc.expectedCacheControl, sc.resp.Header().Get("Cache-Control"))
+					assert.Equal(t, expectedETags[tc.file], sc.resp.Header().Get("ETag"))
+					if tc.expectedStatus == http.StatusOK {
+						assert.NotEmpty(t, sc.resp.Body.String())
+					}
+				})
+		})
+	}
 }
 
 func TestMakePluginResourceRequest(t *testing.T) {
