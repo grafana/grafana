@@ -305,6 +305,21 @@ describe('dragging a panel out of a custom grid', () => {
     });
   });
 
+  it('ignores the panel in the copy of a repeated legacy row', () => {
+    const { dashboard, grid, source, destination } = setupCustomGridDrag({ legacyRow: 'repeated' });
+    const copy = source.getVizPanels()[2];
+    const layoutBefore = describeItems(grid);
+    expect(copy.parent?.state.key).toBe('legacy-row-clone-1item-2');
+
+    grid.getDragHooks().onDragStart?.({ clientX: 0, clientY: 0 } as ReactPointerEvent, copy);
+    document.body.dispatchEvent(new MouseEvent('pointerup', { bubbles: true }));
+    jest.runAllTimers();
+
+    expect(getPanelKeys(destination)).toEqual(['panel-3']);
+    expect(describeItems(grid)).toBe(layoutBefore);
+    expect(dashboard.state.sidebar.state.undoStack).toEqual([]);
+  });
+
   function setupCustomGridDrag({ inTabs, legacyRow }: { inTabs?: boolean; legacyRow?: 'single' | 'repeated' } = {}) {
     const buildPanel = (id: number) => new VizPanel({ key: `panel-${id}`, title: `Panel ${id}`, pluginId: 'table' });
     const buildItem = (id: number, y: number) =>

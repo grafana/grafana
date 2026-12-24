@@ -4,6 +4,7 @@ import {
   CustomVariable,
   sceneGraph,
   SceneGridLayout,
+  SceneGridRow,
   type SceneObject,
   SceneVariableSet,
   VizPanel,
@@ -19,6 +20,7 @@ import { AutoGridLayout } from '../../scene/layout-auto-grid/AutoGridLayout';
 import { AutoGridLayoutManager } from '../../scene/layout-auto-grid/AutoGridLayoutManager';
 import { DashboardGridItem } from '../../scene/layout-default/DashboardGridItem';
 import { DefaultGridLayoutManager } from '../../scene/layout-default/DefaultGridLayoutManager';
+import { RowRepeaterBehavior } from '../../scene/layout-default/RowRepeaterBehavior';
 import { RowItem } from '../../scene/layout-rows/RowItem';
 import { RowsLayoutManager } from '../../scene/layout-rows/RowsLayoutManager';
 import { TabItem } from '../../scene/layout-tabs/TabItem';
@@ -212,20 +214,25 @@ describe('moveGridItem', () => {
       ]);
     });
 
-    test('undo keeps the height that a repeated panel has for the current variable values', () => {
+    test.each([
+      { moved: 'it', index: 1 },
+      { moved: 'another panel', index: 0 },
+    ])('undo of moving $moved keeps the height of a repeated panel for the current variable values', ({ index }) => {
       const source = buildCustomGrid(1, 2);
       const { dashboard, variable, move } = buildRowsScene(source, buildAutoGrid(3));
-      const [gridItem, repeated] = source.state.grid.state.children as DashboardGridItem[];
+      const items = source.state.grid.state.children as DashboardGridItem[];
+      const repeated = items[1];
       repeated.setRepeatByVariable('server');
       repeated.handleVariableName();
       expect(repeated.state.height).toBe(16);
 
-      move(gridItem);
+      move(items[index]);
       variable.changeValueTo(['a']);
+      repeated.setState({ y: 4 });
       dashboard.state.sidebar.undoAction();
 
       expect(getItemKeys(source)).toEqual(['item-1', 'item-2']);
-      expect(repeated.state.height).toBe(8);
+      expect([repeated.state.y, repeated.state.height]).toEqual([0, 8]);
     });
 
     describe.each([
@@ -319,6 +326,31 @@ describe('moveGridItem', () => {
     });
 
     test.each([
+      { grid: 'the grid that the panel left', id: 2, index: 0 },
+      { grid: 'the grid that the panel was dropped in', id: 3, index: 1 },
+    ])(
+      'undo and redo keep the place and size that the Assistant gave another panel in $grid',
+      async ({ id, index }) => {
+        const grids = [buildCustomGrid(1, 2), buildCustomGrid(3)];
+        const { dashboard, move } = buildRowsScene(grids[0], grids[1]);
+        const getOtherPanel = () => getItems(grids[index]).find(({ state }) => state.key === `item-${id}`)?.state;
+
+        move(getItems(grids[0])[0]);
+        await runAssistantCommand(dashboard, 'MOVE_PANEL', {
+          element: { name: dashboard.serializer.getElementIdForPanel(id) },
+          layoutItem: { spec: { x: 12, y: 20, width: 12, height: 4 } },
+        });
+        dashboard.state.sidebar.undoAction();
+        expect(getPanelsByRow(dashboard)).toEqual({ Source: [1, 2], Destination: [3], Other: [] });
+        expect(getOtherPanel()).toMatchObject({ x: 12, y: 20, width: 12, height: 4 });
+
+        dashboard.state.sidebar.redoAction();
+        expect(getPanelsByRow(dashboard)).toEqual({ Source: [2], Destination: [3, 1], Other: [] });
+        expect(getOtherPanel()).toMatchObject({ x: 12, y: 20, width: 12, height: 4 });
+      }
+    );
+
+    test.each([
       { build: buildAutoGrid, name: 'an auto grid' },
       { build: buildCustomGrid, name: 'a custom grid' },
     ])('undo and redo restore $name when the panel is dropped on the tab around it', ({ build }) => {
@@ -375,6 +407,52 @@ describe('moveGridItem', () => {
       dashboard.state.sidebar.undoAction();
 
       expect(getPanelsByRow(dashboard)).toEqual({ Source: [1, 2], Destination: [3], Other: [] });
+    });
+
+    test('undo takes the moved panel and not its outdated copy in a repeated legacy row', async () => {
+      const copiedRow = new SceneGridRow({
+        repeatSourceKey: 'legacy-row',
+        children: [new DashboardGridItem({ body: buildPanel(1) })],
+      });
+      const grid = new SceneGridLayout({ children: [new SceneGridRow({ key: 'legacy-row' }), copiedRow] });
+      const source = buildAutoGrid(1, 2);
+      const { dashboard, move } = buildRowsScene(source, buildAutoGrid(3), new DefaultGridLayoutManager({ grid }));
+
+      move(getItems(source)[0]);
+      await runAssistantCommand(dashboard, 'REMOVE_ROW', { path: '/rows/1', moveContentTo: '/rows/2' });
+      dashboard.state.sidebar.undoAction();
+
+      expect(copiedRow.state.children).toHaveLength(1);
+      expect(getPanelsByRow(dashboard)).toEqual({ Source: [1, 2], Other: [1, 3] });
+    });
+
+    test('the copies of a repeated legacy row follow it even if it is not on screen', () => {
+      const source = buildCustomGrid(1);
+      const [gridItem] = getItems(source);
+      const { dashboard, move } = buildRowsScene(source, buildAutoGrid(2));
+      const legacyRow = new SceneGridRow({
+        key: 'legacy-row',
+        $behaviors: [new RowRepeaterBehavior({ variableName: 'server' })],
+      });
+      source.state.grid.setState({ children: [legacyRow] });
+      gridItem.clearParent();
+      legacyRow.setState({ children: [gridItem as DashboardGridItem] });
+      const showOnScreen = () => legacyRow.activate()();
+      const getPanelsPerRow = () =>
+        source.state.grid.state.children.map((row) => row instanceof SceneGridRow && row.state.children.length);
+
+      showOnScreen();
+      expect(getPanelsPerRow()).toEqual([1, 1, 1, 1, 1]);
+
+      move(gridItem);
+      expect(getPanelsPerRow()).toEqual([0, 0, 0, 0, 0]);
+
+      dashboard.state.sidebar.undoAction();
+      showOnScreen();
+      expect(getPanelsPerRow()).toEqual([1, 1, 1, 1, 1]);
+
+      dashboard.state.sidebar.redoAction();
+      expect(getPanelsPerRow()).toEqual([0, 0, 0, 0, 0]);
     });
 
     test('undo leaves another panel with the same key where it is', () => {

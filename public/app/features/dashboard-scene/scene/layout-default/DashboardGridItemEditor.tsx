@@ -101,7 +101,7 @@ function editRepeatOption(
 
   const runNextStep = () => {
     const { variableName, repeatDirection, maxPerRow } = gridItem.state;
-    const restoreCurrentLayout = captureLayout(grid);
+    const restoreCurrentLayout = captureLayout(grid, gridItem);
 
     changeOptions();
     if (!dashboard.state.editPanel) {

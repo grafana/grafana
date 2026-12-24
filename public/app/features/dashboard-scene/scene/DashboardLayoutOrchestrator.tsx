@@ -230,7 +230,7 @@ export class DashboardLayoutOrchestrator extends SceneObjectBase<DashboardLayout
       // position (no-op for non-AutoGrid sources).
       this._commitSameLayoutReorder(sourceDropTarget, gridItem);
     } else if (gridItem && sourceDropTarget && effectiveDropTarget && sourceDropTarget !== effectiveDropTarget) {
-      const restoreSourceGrid = gridItem.parent && captureLayout(gridItem.parent);
+      const restoreSourceGrid = gridItem.parent && captureLayout(gridItem.parent, gridItem);
       this._pendingGridItem = gridItem;
 
       // Defer is needed so the legacy grid's own native drag-stop handling finishes first.

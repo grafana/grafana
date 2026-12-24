@@ -1,11 +1,14 @@
-import { intersection, isMatch, omit, pick, union, without } from 'lodash';
+import { difference, intersection, isMatch, omit, pick, union, without } from 'lodash';
 
 import { SceneGridLayout, type SceneObject, type SceneObjectState } from '@grafana/scenes';
+
+import { RowRepeaterBehavior } from '../layout-default/RowRepeaterBehavior';
 
 interface LayoutState extends SceneObjectState {
   rows?: LayoutObject[];
   children?: LayoutObject[];
   variableName?: string;
+  repeatSourceKey?: string;
 }
 
 export type LayoutObject = SceneObject<LayoutState>;
@@ -23,13 +26,28 @@ export function removeLayoutItem(item: LayoutObject) {
   }
 }
 
-export function captureLayout(layout: LayoutObject): () => void {
-  return captureItems(layout.parent instanceof SceneGridLayout ? layout.parent : layout);
+export function updateRowCopies({ state }: LayoutObject) {
+  state.$behaviors?.find((behavior) => behavior instanceof RowRepeaterBehavior)?.performRepeat(true);
 }
 
-function captureItems(layout: LayoutObject): () => void {
+export function captureLayout(layout: LayoutObject, changedItem: SceneObject): () => void {
+  const grid = layout.parent instanceof SceneGridLayout ? layout.parent : layout;
+  const items = getItems(grid);
+  const restoreItems = captureItems(grid, changedItem);
+
+  return () => {
+    restoreItems();
+
+    const newItems = difference(getItems(grid), items);
+    getItems(grid)
+      .filter(({ state }) => newItems.some((item) => item.state.repeatSourceKey === state.key))
+      .forEach(updateRowCopies);
+  };
+}
+
+function captureItems(layout: LayoutObject, changedItem: SceneObject): () => void {
   const items = getItems(layout);
-  const restoreItems = new Map(items.map((item) => [item, capturePosition(item)]));
+  const restoreItems = new Map(items.map((item) => [item, capturePosition(item, changedItem)]));
 
   return () => {
     const currentItems = getItems(layout);
@@ -38,14 +56,15 @@ function captureItems(layout: LayoutObject): () => void {
   };
 }
 
-function capturePosition(item: LayoutObject): () => void {
-  const position = pick(item.state, ['x', 'y', 'width', 'height', 'isCollapsed']);
-  const restoreChildren = item.state.children && captureItems(item);
+function capturePosition(item: LayoutObject, changedItem: SceneObject): () => void {
+  const capturedPosition = pick(item.state, ['x', 'y', 'width', 'height', 'isCollapsed']);
+  const restoreChildren = item.state.children && captureItems(item, changedItem);
 
   return () => {
-    const update = item.state.variableName ? omit(position, 'height') : position;
-    if (!isMatch(item.state, update)) {
-      item.setState(update);
+    const position = item.state.variableName ? omit(capturedPosition, 'height') : capturedPosition;
+    const hasOnlyShifted = isMatch(item.state, omit(position, ['y', 'isCollapsed']));
+    if ((item === changedItem || hasOnlyShifted) && !isMatch(item.state, position)) {
+      item.setState(position);
     }
     restoreChildren?.();
   };

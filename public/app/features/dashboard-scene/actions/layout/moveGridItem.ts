@@ -10,8 +10,10 @@ import {
   type LayoutObject,
   moveLayoutItem,
   removeLayoutItem,
+  updateRowCopies,
 } from '../../scene/layouts-shared/layoutItems';
 import { type DashboardDropTarget } from '../../scene/types/DashboardDropTarget';
+import { isRepeatCloneOrChildOf } from '../../utils/clone';
 import { getDashboardSceneFor } from '../../utils/utils';
 import { moveElement } from '../element/moveElement';
 
@@ -58,7 +60,7 @@ export function moveGridItem({
     sceneGraph.findObject(dashboard, (candidate) => candidate === object) !== null;
 
   const findPanel = () => {
-    const panels = dashboard.state.body.getVizPanels();
+    const panels = dashboard.state.body.getVizPanels().filter((candidate) => !isRepeatCloneOrChildOf(candidate));
     return panels.includes(panel) ? panel : (panels.find(({ state }) => state.key === panel.state.key) ?? panel);
   };
 
@@ -70,7 +72,7 @@ export function moveGridItem({
     return items.flatMap((item) => (item?.parent ? [{ layout: item.parent, item }] : []));
   };
 
-  const captureLayouts = (slots: LayoutSlot[]) => slots.map(({ layout }) => captureLayout(layout));
+  const captureLayouts = (slots: LayoutSlot[]) => slots.map(({ layout, item }) => captureLayout(layout, item));
 
   const moveToDestination = (): PanelPlace => {
     const slots = getSlots(panel);
@@ -119,6 +121,7 @@ export function moveGridItem({
 
     previousPlace = placeBeforeMove;
     currentTarget = target;
+    placeBeforeMove.slots.forEach(({ layout }) => updateRowCopies(layout));
 
     if (target instanceof TabItem && isOnDashboard(target)) {
       target.getParentLayout().switchToTab(target);
