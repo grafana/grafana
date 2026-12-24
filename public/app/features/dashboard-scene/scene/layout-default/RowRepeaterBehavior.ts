@@ -42,6 +42,11 @@ export class RowRepeaterBehavior extends SceneObjectBase<RowRepeaterBehaviorStat
     let isFirstRender = true;
 
     const sub = layout.subscribeToState(() => {
+      // Undo can restore a different row with the same key before this behavior deactivates.
+      if (!layout.state.children.includes(originalRow)) {
+        return;
+      }
+
       const repeatedRows = layout.state.children.filter(
         (child) => child instanceof SceneGridRow && child.state.repeatSourceKey === originalRow.state.key
       );
