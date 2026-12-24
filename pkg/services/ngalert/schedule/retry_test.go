@@ -102,3 +102,20 @@ func TestRetryOptions_ZeroInitialDelayRetriesImmediately(t *testing.T) {
 	require.ErrorIs(t, err, backoff.ErrExhausted)
 	require.Equal(t, []time.Duration{0, 0}, delays)
 }
+
+func TestRetryOptions_ZeroMaxDelayKeepsInitialDelay(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		cfg := RetryConfig{MaxAttempts: 4, InitialRetryDelay: time.Second}
+
+		var delays []time.Duration
+		opts := append(retryOptions(cfg), backoff.WithNotify(func(_ error, d time.Duration) {
+			delays = append(delays, d)
+		}))
+		_, err := backoff.Retry(context.Background(), func() (struct{}, error) {
+			return struct{}{}, errors.New("failed")
+		}, opts...)
+
+		require.ErrorIs(t, err, backoff.ErrExhausted)
+		require.Equal(t, []time.Duration{time.Second, time.Second, time.Second}, delays)
+	})
+}

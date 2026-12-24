@@ -10,6 +10,9 @@ func retryOptions(cfg RetryConfig) []backoff.RetryOption {
 		exp := backoff.NewExponentialBackOff()
 		exp.InitialInterval = cfg.InitialRetryDelay
 		exp.MaxInterval = cfg.MaxRetryDelay
+		if exp.MaxInterval <= 0 {
+			exp.MaxInterval = cfg.InitialRetryDelay
+		}
 		exp.RandomizationFactor = cfg.RandomizationFactor
 		b = exp
 	}
