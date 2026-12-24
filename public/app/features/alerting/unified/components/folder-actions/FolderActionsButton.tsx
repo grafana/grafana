@@ -24,9 +24,10 @@ import { DeleteModal } from './DeleteModal';
 import { PauseUnpauseActionMenuItem } from './PauseUnpauseActionMenuItem';
 interface Props {
   folderUID: string;
+  onRulesDeleted?: () => void;
 }
 
-export const FolderActionsButton = ({ folderUID }: Props) => {
+export const FolderActionsButton = ({ folderUID, onRulesDeleted }: Props) => {
   // state
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [isExporting, setIsExporting] = useState<boolean>(false);
@@ -54,7 +55,12 @@ export const FolderActionsButton = ({ folderUID }: Props) => {
     const result = await deleteGrafanaRulesFromFolder({ namespace: folderUID }).unwrap();
     const message = getFolderActionResultMessage('delete', { affected: result.deleted, skipped: result.skipped });
     appEvents.emit(AppEvents.alertSuccess, [message]);
-    await redirectToListView();
+    // V2 owns its paginated groups locally. V1 still relies on the Redux refresh and redirect.
+    if (onRulesDeleted) {
+      onRulesDeleted();
+    } else {
+      await redirectToListView();
+    }
   };
 
   const menuItems = (
