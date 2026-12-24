@@ -257,4 +257,32 @@ func TestIntegrationDuplicatesValidator(t *testing.T) {
 		require.False(t, reader2.isDatabaseAccessRestricted())
 		require.True(t, reader3.isDatabaseAccessRestricted())
 	})
+
+	t.Run("Duplicates validator should keep writing the dashboards that are not duplicated", func(t *testing.T) {
+		service := &dashboards.FakeDashboardProvisioning{}
+		var saved []string
+		service.On("GetProvisionedDashboardData", mock.Anything, mock.AnythingOfType("string")).Return([]*dashboards.DashboardProvisioning{}, nil)
+		service.On("SaveProvisionedDashboard", mock.Anything, mock.Anything, mock.Anything).
+			Run(func(args mock.Arguments) {
+				saved = append(saved, args.Get(1).(*dashboards.SaveDashboardDTO).Dashboard.Title)
+			}).
+			Return(&dashboards.Dashboard{}, nil)
+
+		reader, err := NewDashboardFileReader(&config{
+			Name: "duplicate-title", Type: "file", OrgID: 1,
+			Options: map[string]any{"path": "testdata/test-dashboards/duplicate-title-with-unique"},
+		}, logger, service, &fakeDashboardStore{}, folderSvc, cfgT)
+		require.NoError(t, err)
+		duplicateValidator := newDuplicateValidator(logger, []*FileReader{reader})
+
+		require.NoError(t, reader.walkDisk(t.Context()))
+		require.Len(t, saved, 3)
+		duplicateValidator.validate()
+
+		// the fake reports nothing as provisioned, so the next walk tries to save all three again
+		saved = nil
+		require.NoError(t, reader.walkDisk(t.Context()))
+		require.Equal(t, []string{"Unique title"}, saved)
+		require.True(t, reader.isDatabaseAccessRestricted())
+	})
 }
