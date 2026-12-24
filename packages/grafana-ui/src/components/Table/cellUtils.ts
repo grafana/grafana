@@ -1,4 +1,5 @@
 import { type Property } from 'csstype';
+import { parse as losslessParse, stringify as losslessStringify } from 'lossless-json';
 
 import {
   type ActionModel,
@@ -154,66 +155,8 @@ export function isJsonObjectOrArrayString(value: string): boolean {
  * preserving full precision for 64-bit integers and other large numbers.
  * Throws a SyntaxError if the input is not valid JSON.
  */
-export function formatJsonString(value: string, indent: string): string {
-  // Validate JSON syntax before formatting.
-  JSON.parse(value);
-
-  let result = '';
-  let depth = 0;
-  let inString = false;
-  let escaped = false;
-
-  for (let i = 0; i < value.length; i++) {
-    const ch = value[i];
-
-    if (inString) {
-      result += ch;
-      if (escaped) {
-        escaped = false;
-      } else if (ch === '\\') {
-        escaped = true;
-      } else if (ch === '"') {
-        inString = false;
-      }
-      continue;
-    }
-
-    if (ch === ' ' || ch === '\t' || ch === '\n' || ch === '\r') {
-      continue;
-    }
-
-    if (ch === '"') {
-      inString = true;
-      result += ch;
-    } else if (ch === '{' || ch === '[') {
-      const closing = ch === '{' ? '}' : ']';
-      let next = i + 1;
-      while (
-        next < value.length &&
-        (value[next] === ' ' || value[next] === '\t' || value[next] === '\n' || value[next] === '\r')
-      ) {
-        next++;
-      }
-      if (next < value.length && value[next] === closing) {
-        result += ch + closing;
-        i = next;
-      } else {
-        depth++;
-        result += ch + '\n' + indent.repeat(depth);
-      }
-    } else if (ch === '}' || ch === ']') {
-      depth--;
-      result += '\n' + indent.repeat(depth) + ch;
-    } else if (ch === ',') {
-      result += ',\n' + indent.repeat(depth);
-    } else if (ch === ':') {
-      result += ': ';
-    } else {
-      result += ch;
-    }
-  }
-
-  return result;
+export function formatJsonString(value: string, indent: string | number): string {
+  return losslessStringify(losslessParse(value), null, indent) ?? value;
 }
 
 /**
