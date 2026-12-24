@@ -5,10 +5,14 @@ import (
 )
 
 func retryOptions(cfg RetryConfig) []backoff.RetryOption {
-	b := backoff.NewExponentialBackOff()
-	b.InitialInterval = cfg.InitialRetryDelay
-	b.MaxInterval = cfg.MaxRetryDelay
-	b.RandomizationFactor = cfg.RandomizationFactor
+	var b backoff.BackOff = &backoff.ZeroBackOff{}
+	if cfg.InitialRetryDelay > 0 {
+		exp := backoff.NewExponentialBackOff()
+		exp.InitialInterval = cfg.InitialRetryDelay
+		exp.MaxInterval = cfg.MaxRetryDelay
+		exp.RandomizationFactor = cfg.RandomizationFactor
+		b = exp
+	}
 
 	// MaxAttempts is the only limit: the evaluation loops decide on the last
 	// attempt by counting, so an elapsed-time limit would stop retrying before

@@ -87,3 +87,18 @@ func TestRetryOptions_NoElapsedTimeLimit(t *testing.T) {
 		require.Equal(t, int(cfg.MaxAttempts), attempts)
 	})
 }
+
+func TestRetryOptions_ZeroInitialDelayRetriesImmediately(t *testing.T) {
+	cfg := RetryConfig{MaxAttempts: 3, MaxRetryDelay: time.Second}
+
+	var delays []time.Duration
+	opts := append(retryOptions(cfg), backoff.WithNotify(func(_ error, d time.Duration) {
+		delays = append(delays, d)
+	}))
+	_, err := backoff.Retry(context.Background(), func() (struct{}, error) {
+		return struct{}{}, errors.New("failed")
+	}, opts...)
+
+	require.ErrorIs(t, err, backoff.ErrExhausted)
+	require.Equal(t, []time.Duration{0, 0}, delays)
+}
